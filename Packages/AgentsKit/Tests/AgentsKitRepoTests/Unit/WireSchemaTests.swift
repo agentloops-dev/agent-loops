@@ -381,6 +381,17 @@ struct WireSchemaTests {
             "MeetingListRequest": Self.through(DaemonAPI.MeetingListRequest.self),
             "MeetingPage": Self.through(DaemonAPI.MeetingPage.self),
             "MeetingSetSpeakerRequest": Self.through(DaemonAPI.MeetingSetSpeakerRequest.self),
+            "MeetingActionItemField": Self.through(DaemonAPI.MeetingActionItemField.self),
+            "MeetingActionItemIssue": Self.through(DaemonAPI.MeetingActionItemIssue.self),
+            "MeetingActionItemState": Self.through(DaemonAPI.MeetingActionItemState.self),
+            "MeetingActionItem": Self.through(DaemonAPI.MeetingActionItem.self),
+            "MeetingAuthor": Self.through(DaemonAPI.MeetingAuthor.self),
+            "MeetingNotes": Self.through(DaemonAPI.MeetingNotes.self),
+            "MeetingRead": Self.through(DaemonAPI.MeetingRead.self),
+            "MeetingRequest": Self.through(DaemonAPI.MeetingRequest.self),
+            "MeetingSetActionItemRequest": Self.through(DaemonAPI.MeetingSetActionItemRequest.self),
+            "MeetingSetNotesRequest": Self.through(DaemonAPI.MeetingSetNotesRequest.self),
+            "MeetingChangedNotification": Self.through(DaemonAPI.MeetingChangedNotification.self),
         ]
         let all = samples.objectValue ?? [:]
         #expect(Set(all.keys) == Set(types.keys), "a sample with no Swift type, or a type with no sample")

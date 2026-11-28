@@ -10,6 +10,9 @@ extension DaemonAPI.Method {
     public static let meetingsSegments = "meetings/segments"
     public static let meetingsList = "meetings/list"
     public static let meetingsSetSpeaker = "meetings/setSpeaker"
+    public static let meetingsRead = "meetings/read"
+    public static let meetingsSetNotes = "meetings/setNotes"
+    public static let meetingsSetActionItem = "meetings/setActionItem"
 }
 
 extension DaemonAPI.Notification {
@@ -220,16 +223,139 @@ extension DaemonAPI {
         }
     }
 
-    /// meetings/changed, as the window reads it: the meeting and its last seq. The notes and
-    /// the action items it may carry are the Meeting tab's (#7586).
-    public struct MeetingChangedNotification: Decodable, Hashable, Sendable {
+    public enum MeetingActionItemField: String, Codable, Hashable, Sendable, CaseIterable {
+        case text, owner, due, dueOn, state, issue
+    }
+
+    public enum MeetingActionItemState: String, Codable, Hashable, Sendable, CaseIterable {
+        case proposed, approved, dismissed, filed
+    }
+
+    public enum MeetingAuthor: String, Codable, Hashable, Sendable, CaseIterable {
+        case agent, person
+    }
+
+    public struct MeetingActionItemIssue: Codable, Hashable, Sendable {
+        public var forge: String
+        public var repo: String
+        public var number: Int64
+        public var url: URL
+
+        public init(forge: String, repo: String, number: Int64, url: URL) {
+            self.forge = forge
+            self.repo = repo
+            self.number = number
+            self.url = url
+        }
+    }
+
+    public struct MeetingActionItem: Codable, Hashable, Sendable, Identifiable {
+        public var id: UUID
+        public var meetingID: UUID
+        public var text: String
+        public var owner: String?
+        public var due: String?
+        public var dueOn: String?
+        public var quote: String
+        public var segmentSeqs: [Int64]
+        public var state: MeetingActionItemState
+        public var issue: MeetingActionItemIssue?
+        public var editedByPerson: [MeetingActionItemField]
+        public var updatedAt: Date
+
+        public init(id: UUID, meetingID: UUID, text: String, quote: String, segmentSeqs: [Int64],
+                    state: MeetingActionItemState, updatedAt: Date, owner: String? = nil, due: String? = nil,
+                    dueOn: String? = nil, issue: MeetingActionItemIssue? = nil,
+                    editedByPerson: [MeetingActionItemField] = []) {
+            self.id = id
+            self.meetingID = meetingID
+            self.text = text
+            self.owner = owner
+            self.due = due
+            self.dueOn = dueOn
+            self.quote = quote
+            self.segmentSeqs = segmentSeqs
+            self.state = state
+            self.issue = issue
+            self.editedByPerson = editedByPerson
+            self.updatedAt = updatedAt
+        }
+    }
+
+    public struct MeetingNotes: Codable, Hashable, Sendable {
+        public var meetingID: UUID
+        public var markdown: String
+        public var revision: Int64
+        public var updatedAt: Date
+        public var updatedBy: MeetingAuthor
+
+        public init(meetingID: UUID, markdown: String, revision: Int64, updatedAt: Date,
+                    updatedBy: MeetingAuthor) {
+            self.meetingID = meetingID
+            self.markdown = markdown
+            self.revision = revision
+            self.updatedAt = updatedAt
+            self.updatedBy = updatedBy
+        }
+    }
+
+    public struct MeetingRead: Codable, Hashable, Sendable {
+        public var meeting: Meeting
+        public var notes: MeetingNotes?
+        public var actionItems: [MeetingActionItem]
+
+        public init(meeting: Meeting, notes: MeetingNotes? = nil, actionItems: [MeetingActionItem]) {
+            self.meeting = meeting
+            self.notes = notes
+            self.actionItems = actionItems
+        }
+    }
+
+    public struct MeetingRequest: Codable, Hashable, Sendable {
+        public var meetingID: UUID
+
+        public init(meetingID: UUID) {
+            self.meetingID = meetingID
+        }
+    }
+
+    public struct MeetingSetActionItemRequest: Codable, Hashable, Sendable {
+        public var meetingID: UUID
+        public var item: MeetingActionItem
+        public var baseUpdatedAt: Date?
+
+        public init(meetingID: UUID, item: MeetingActionItem, baseUpdatedAt: Date? = nil) {
+            self.meetingID = meetingID
+            self.item = item
+            self.baseUpdatedAt = baseUpdatedAt
+        }
+    }
+
+    public struct MeetingSetNotesRequest: Codable, Hashable, Sendable {
+        public var meetingID: UUID
+        public var markdown: String
+        public var baseRevision: Int64
+
+        public init(meetingID: UUID, markdown: String, baseRevision: Int64) {
+            self.meetingID = meetingID
+            self.markdown = markdown
+            self.baseRevision = baseRevision
+        }
+    }
+
+    public struct MeetingChangedNotification: Codable, Hashable, Sendable {
         public var meetingID: UUID
         public var meeting: Meeting?
+        public var notes: MeetingNotes?
+        public var actionItems: [MeetingActionItem]
         public var lastSeq: Int64
 
-        public init(meetingID: UUID, meeting: Meeting? = nil, lastSeq: Int64) {
+        public init(meetingID: UUID, meeting: Meeting? = nil, notes: MeetingNotes? = nil,
+                    actionItems: [MeetingActionItem] = [], lastSeq: Int64) {
             self.meetingID = meetingID
             self.meeting = meeting
+            self.notes = notes
+            self.actionItems = actionItems
             self.lastSeq = lastSeq
         }
     }

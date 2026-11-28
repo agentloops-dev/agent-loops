@@ -190,6 +190,86 @@ public enum MeetingLines {
         "Ended at \(clock(seconds)) · the agent has the last lines"
     }
 
+    public static let noMeeting = "No meeting for this session."
+    public static let edit = "Edit"
+    public static let save = "Save"
+    public static let cancel = "Cancel"
+    public static let tryAgain = "Try Again"
+    public static let filedLabel = "filed"
+
+    public static let actionItemsTitle = "Action items"
+
+    public static func actionCount(_ count: Int) -> String {
+        count == 1 ? "1 open" : "\(count) open"
+    }
+
+    public static func filedCount(_ count: Int) -> String {
+        count == 1 ? "1 filed" : "\(count) filed"
+    }
+
+    public static let agentAsksBeforeFiling = "The agent asks before it files"
+    public static let noActionItems = "No action items yet."
+    public static let firstActionItem = "The agent adds an item when someone says who does what. "
+        + "Each one quotes the words it came from."
+    public static let ownerChip = "Owner"
+    public static let dueChip = "Due"
+    public static let editedByYou = "edited by you"
+    public static let dismissedLine = "dismissed"
+
+    public static func fieldTitle(_ field: DaemonAPI.MeetingActionItemField) -> String {
+        switch field {
+        case .text: "The item"
+        case .owner: "owner"
+        case .due: "due date"
+        case .dueOn: "date"
+        case .state: "state"
+        case .issue: "issue"
+        }
+    }
+
+    public static func issueReference(_ issue: DaemonAPI.MeetingActionItemIssue) -> String {
+        "\(issue.repo)#\(issue.number)"
+    }
+
+    public static func quote(_ words: String) -> String { "“\(words)”" }
+
+    public static let notesTitle = "Notes"
+    public static let notesEmpty = "The agent writes the notes here as the meeting goes: a summary, "
+        + "the decisions and the open questions. You can edit them; the agent keeps your words."
+    public static let showMyEdit = "Show My Edit"
+
+    public static func notesRevision(_ notes: DaemonAPI.MeetingNotes, now: Date = Date()) -> String {
+        "revision \(notes.revision) · \(authorWord(notes.updatedBy)), \(LastUpdate.age(since: notes.updatedAt, now: now))"
+    }
+
+    public static func notesFailureLine(revision: Int64, author: DaemonAPI.MeetingAuthor) -> String {
+        "Your edit was not saved. You see revision \(revision), by \(authorWord(author))."
+    }
+
+    public static func notesEditFailure(changedElsewhere: Bool, reason: String? = nil) -> String {
+        let why = changedElsewhere ? "the agent saved a newer version first" : (reason ?? "the Mac mini did not answer")
+        return "Could not save your edit to the notes: \(why). Your words are not lost."
+    }
+
+    public static func itemEditFailure(field: DaemonAPI.MeetingActionItemField, value: String,
+                                       reason: String? = nil) -> String {
+        let why = reason ?? "the Mac mini did not answer"
+        return "Could not change the \(fieldTitle(field)) to \(value): \(why). The item is as it was."
+    }
+
+    public static func editFailureReason(_ error: Error) -> String {
+        guard let rpc = error as? JSONRPCError else { return "the Mac mini did not answer" }
+        if rpc.code == DaemonAPI.Failure.changedElsewhere { return "the agent saved a newer version first" }
+        if rpc.code == DaemonAPI.Failure.hostOffline { return "the Mac mini did not answer" }
+        let words = rpc.message.trimmingCharacters(in: .whitespacesAndNewlines)
+        let sentence = words.hasSuffix(".") ? String(words.dropLast()) : words
+        return String(sentence.prefix(1)).lowercased() + sentence.dropFirst()
+    }
+
+    private static func authorWord(_ author: DaemonAPI.MeetingAuthor) -> String {
+        author == .agent ? "the agent" : "you"
+    }
+
     // MARK: New Meeting
 
     public static let sheetTitle = "New Meeting"

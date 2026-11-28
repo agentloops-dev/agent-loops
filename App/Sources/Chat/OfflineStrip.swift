@@ -10,6 +10,12 @@ import SwiftUI
 struct OfflineStrip: View {
     @Environment(AppModel.self) private var model
     let host: MachineRef
+    let lastUpdate: Date?
+
+    init(host: MachineRef, lastUpdate: Date? = nil) {
+        self.host = host
+        self.lastUpdate = lastUpdate
+    }
 
     /// Whether `host` has a strip now. The control plane being away is the window's own
     /// strip, above everything.
@@ -22,18 +28,22 @@ struct OfflineStrip: View {
         if let text = Self.line(host, model: model) {
             Strip(tone: .neutral, symbol: MessageTone.offlineSymbol, busy: starting, line: text,
                   primary: primary, second: second) {
-                if let workspace, starting, let since = workspace.since {
-                    // How long the start has taken so far (#691, L1).
-                    TimelineView(.periodic(from: since, by: 1)) { context in
-                        Text(OfflineWords.elapsed(since: since, now: context.date))
-                            .appText(.fine).foregroundStyle(.secondary).monospacedDigit()
+                VStack(alignment: .leading, spacing: 2) {
+                    if let workspace, starting, let since = workspace.since {
+                        TimelineView(.periodic(from: since, by: 1)) { context in
+                            Text(OfflineWords.elapsed(since: since, now: context.date))
+                                .appText(.fine).foregroundStyle(.secondary).monospacedDigit()
+                        }
+                    } else if host != .mac, !offersStart, !starting, workspace?.hostState != "stopping",
+                              let next = model.hosts.nextTry[host] {
+                        TimelineView(.periodic(from: .now, by: 1)) { context in
+                            let seconds = max(0, Int(next.timeIntervalSince(context.date).rounded(.up)))
+                            Text(seconds > 0 ? "Next try in \(seconds) s" : "Trying…")
+                                .appText(.fine).foregroundStyle(.secondary).monospacedDigit()
+                        }
                     }
-                } else if host != .mac, !offersStart, !starting, workspace?.hostState != "stopping",
-                          let next = model.hosts.nextTry[host] {
-                    TimelineView(.periodic(from: .now, by: 1)) { context in
-                        let seconds = max(0, Int(next.timeIntervalSince(context.date).rounded(.up)))
-                        Text(seconds > 0 ? "Next try in \(seconds) s" : "Trying…")
-                            .appText(.fine).foregroundStyle(.secondary).monospacedDigit()
+                    if let lastUpdate {
+                        LastUpdateText(read: lastUpdate)
                     }
                 }
             }

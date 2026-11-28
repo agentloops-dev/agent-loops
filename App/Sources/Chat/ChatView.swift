@@ -398,7 +398,10 @@ struct ChatView: View {
         }
         StripStack(kinds: kinds) { kind in
             switch kind {
-            case .host: OfflineStrip(host: agent.host)
+            case .host:
+                let meetingID = model.meetings.meeting(for: agent.id)?.id
+                OfflineStrip(host: agent.host,
+                             lastUpdate: meetingID.flatMap { model.meetings.readsAt[$0] })
             case .folder: MissingFolderStrip(agent: agent)
             case .account: AccountMoveStrip(agent: agent, reason: reason ?? "")
             case .allowance: ContinueWhenBackStrip(agent: agent)

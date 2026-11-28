@@ -1658,5 +1658,135 @@
     "source": "call:us.zoom.xos",
     "index": 1,
     "name": "Ravi"
+  },
+  "MeetingActionItemField": "owner",
+  "MeetingActionItemIssue": {
+    "forge": "github",
+    "repo": "acme/checkout",
+    "number": 212,
+    "url": "https://github.com/acme/checkout/issues/212"
+  },
+  "MeetingActionItemState": "proposed",
+  "MeetingActionItem": {
+    "id": "6F9619FF-8B86-D011-B42D-00C04FC964FF",
+    "meetingID": "6F9619FF-8B86-D011-B42D-00C04FC964FF",
+    "text": "Make the postcode lookup optional.",
+    "owner": "Dana",
+    "due": "Fri 4 Dec",
+    "dueOn": "2026-12-04",
+    "quote": "Make the lookup optional by the end of next week.",
+    "segmentSeqs": [7],
+    "state": "proposed",
+    "issue": {
+      "forge": "github",
+      "repo": "acme/checkout",
+      "number": 212,
+      "url": "https://github.com/acme/checkout/issues/212"
+    },
+    "editedByPerson": ["owner"],
+    "updatedAt": 812345678.5
+  },
+  "MeetingAuthor": "person",
+  "MeetingNotes": {
+    "meetingID": "6F9619FF-8B86-D011-B42D-00C04FC964FF",
+    "markdown": "## Summary\nWe agreed to try it.",
+    "revision": 14,
+    "updatedAt": 812345678.5,
+    "updatedBy": "agent"
+  },
+  "MeetingRead": {
+    "meeting": {
+      "id": "6F9619FF-8B86-D011-B42D-00C04FC964FF",
+      "agentID": "6F9619FF-8B86-D011-B42D-00C04FC964FF",
+      "folder": "file:///tmp/folder/",
+      "title": "Planning",
+      "state": "ended",
+      "startedAt": 812345678.5,
+      "sources": ["mic"],
+      "speakers": [],
+      "lastSeq": 7,
+      "sentThroughSeq": 7,
+      "updatedAt": 812345678.5
+    },
+    "notes": {
+      "meetingID": "6F9619FF-8B86-D011-B42D-00C04FC964FF",
+      "markdown": "## Summary\nWe agreed to try it.",
+      "revision": 14,
+      "updatedAt": 812345678.5,
+      "updatedBy": "agent"
+    },
+    "actionItems": [
+      {
+        "id": "6F9619FF-8B86-D011-B42D-00C04FC964FF",
+        "meetingID": "6F9619FF-8B86-D011-B42D-00C04FC964FF",
+        "text": "Make the postcode lookup optional.",
+        "owner": "Dana",
+        "quote": "Make the lookup optional by the end of next week.",
+        "segmentSeqs": [7],
+        "state": "proposed",
+        "editedByPerson": ["owner"],
+        "updatedAt": 812345678.5
+      }
+    ]
+  },
+  "MeetingRequest": {
+    "meetingID": "6F9619FF-8B86-D011-B42D-00C04FC964FF"
+  },
+  "MeetingSetActionItemRequest": {
+    "meetingID": "6F9619FF-8B86-D011-B42D-00C04FC964FF",
+    "item": {
+      "id": "6F9619FF-8B86-D011-B42D-00C04FC964FF",
+      "meetingID": "6F9619FF-8B86-D011-B42D-00C04FC964FF",
+      "text": "Make the postcode lookup optional.",
+      "owner": "Dana",
+      "quote": "Make the lookup optional by the end of next week.",
+      "segmentSeqs": [7],
+      "state": "proposed",
+      "editedByPerson": ["owner"],
+      "updatedAt": 812345678.5
+    },
+    "baseUpdatedAt": 812345678.5
+  },
+  "MeetingSetNotesRequest": {
+    "meetingID": "6F9619FF-8B86-D011-B42D-00C04FC964FF",
+    "markdown": "## Summary\nWe agreed to try it.",
+    "baseRevision": 14
+  },
+  "MeetingChangedNotification": {
+    "meetingID": "6F9619FF-8B86-D011-B42D-00C04FC964FF",
+    "meeting": {
+      "id": "6F9619FF-8B86-D011-B42D-00C04FC964FF",
+      "agentID": "6F9619FF-8B86-D011-B42D-00C04FC964FF",
+      "folder": "file:///tmp/folder/",
+      "title": "Planning",
+      "state": "listening",
+      "startedAt": 812345678.5,
+      "sources": ["mic"],
+      "speakers": [],
+      "lastSeq": 7,
+      "sentThroughSeq": 5,
+      "updatedAt": 812345678.5
+    },
+    "notes": {
+      "meetingID": "6F9619FF-8B86-D011-B42D-00C04FC964FF",
+      "markdown": "## Summary\nWe agreed to try it.",
+      "revision": 14,
+      "updatedAt": 812345678.5,
+      "updatedBy": "agent"
+    },
+    "actionItems": [
+      {
+        "id": "6F9619FF-8B86-D011-B42D-00C04FC964FF",
+        "meetingID": "6F9619FF-8B86-D011-B42D-00C04FC964FF",
+        "text": "Make the postcode lookup optional.",
+        "owner": "Dana",
+        "quote": "Make the lookup optional by the end of next week.",
+        "segmentSeqs": [7],
+        "state": "proposed",
+        "editedByPerson": ["owner"],
+        "updatedAt": 812345678.5
+      }
+    ],
+    "lastSeq": 7
   }
 }

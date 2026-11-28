@@ -90,6 +90,32 @@ struct MeetingLinesTests {
         #expect(MeetingLines.earlierLine(259) == "259 earlier lines")
     }
 
+    @Test func meetingPaneWords() throws {
+        let m = Self.meeting()
+        let issue = DaemonAPI.MeetingActionItemIssue(forge: "github", repo: "acme/checkout", number: 212,
+                                                      url: try #require(URL(string: "https://github.com/acme/checkout/issues/212")))
+        let note = DaemonAPI.MeetingNotes(meetingID: m.id, markdown: "# Notes", revision: 14,
+                                          updatedAt: Self.start.addingTimeInterval(60), updatedBy: .agent)
+        let item = DaemonAPI.MeetingActionItem(id: UUID(), meetingID: m.id, text: "Send the tickets",
+                                                quote: "I'll send them today.", segmentSeqs: [4], state: .proposed,
+                                                updatedAt: Self.start, issue: issue, editedByPerson: [.owner])
+        #expect(MeetingLines.actionCount(12) == "12 open")
+        #expect(MeetingLines.actionCount(1) == "1 open")
+        #expect(MeetingLines.filedCount(12) == "12 filed")
+        #expect(MeetingLines.ownerChip == "Owner")
+        #expect(MeetingLines.fieldTitle(.due) == "due date")
+        #expect(MeetingLines.issueReference(issue) == "acme/checkout#212")
+        #expect(MeetingLines.quote(item.quote) == "“I'll send them today.”")
+        #expect(MeetingLines.notesRevision(note, now: Self.start.addingTimeInterval(120))
+                == "revision 14 · the agent, 1 min ago")
+        #expect(MeetingLines.notesFailureLine(revision: 15, author: .agent)
+                == "Your edit was not saved. You see revision 15, by the agent.")
+        #expect(MeetingLines.notesEditFailure(changedElsewhere: true)
+                == "Could not save your edit to the notes: the agent saved a newer version first. Your words are not lost.")
+        #expect(MeetingLines.itemEditFailure(field: .owner, value: "Sam", reason: "the Mac mini did not answer")
+                == "Could not change the owner to Sam: the Mac mini did not answer. The item is as it was.")
+    }
+
     @Test func calendarHint() throws {
         var calendar = Calendar(identifier: .gregorian)
         calendar.timeZone = try #require(TimeZone(identifier: "UTC"))
