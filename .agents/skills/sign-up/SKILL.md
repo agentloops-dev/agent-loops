@@ -20,9 +20,11 @@ against. It is never Alex's personal account.
   browser lease themselves. Never Safari, and never Alex's own Chrome profile, cookies or
   sign-ins.
 - **Never sign in to Alex's existing accounts** (DigitalOcean, AWS root, Microsoft, or any
-  other). The new account uses the agents' own mailbox, **agentloops@fastmail.com** (#1780,
-  #3912), not Alex's address. Accounts made before 2026-11-09 use agentstest@alexecollins.com
-  ("Email codes").
+  other). Two steps are exceptions, and only those steps: a GitHub organisation made from
+  `alexec`'s account (below), and approving a Codex device code on the person's ChatGPT
+  account (`.agents/skills/codex-device-code/SKILL.md`, #7517). The new account uses the
+  agents' own mailbox, **agentloops@fastmail.com** (#1780, #3912), not Alex's address.
+  Accounts made before 2026-11-09 use agentstest@alexecollins.com ("Email codes").
 - **Accept terms and conditions for Alex** without asking (Alex authorised it, 2026-10-16).
 - **Decline cookie banners**: turn off every optional group, then confirm. **Untick every
   marketing box** on the form; some are ticked by default.
@@ -175,8 +177,8 @@ What the 0.7 sign-ups found (2026-10-19). Pages change; read the page before you
 ### A GitHub organisation (free)
 
 From #4955 and #5064 (2026-11-12). An organisation is not a new sign-up: it is made from
-`alexec`'s own account, so it is the one exception to "never sign in to Alex's existing
-accounts", and only for this step.
+`alexec`'s own account, so it is an exception to "never sign in to Alex's existing
+accounts", and only for this step. The other exception is the Codex device-code skill.
 
 - **Alex's yes first, by a form**, with the name, and "not now" as an option. The name is
   published at once, and GitHub holds back a deleted organisation's name, so a wrong name
@@ -259,3 +261,9 @@ accounts", and only for this step.
   `browser_press_key`, then type the minified JSON.
 - Console tour pop-ups block clicks: press their Next or Done first.
 - Turn on a $20/month budget with an email alert (AWS Budgets).
+
+### Codex device code (not a new account)
+
+A ChatGPT plan has no API key. When a Codex card shows `https://auth.openai.com/codex/device`
+and a one-time code, follow `.agents/skills/codex-device-code/SKILL.md` (#7517). Do not make
+an OpenAI account here, and do not copy `auth.json`.
