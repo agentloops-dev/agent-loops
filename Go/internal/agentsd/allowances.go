@@ -25,13 +25,17 @@ import (
 // runtimes/allowancesChanged at most once a second.
 
 type allowanceBook struct {
-	allowMu      sync.Mutex
-	allowLoaded  bool
-	allowances   map[string]wire.AllowanceState
-	accounts     map[string]wire.RuntimeAccount
-	allowPending bool
-	allowTold    time.Time
-	allowStopped bool
+	allowMu       sync.Mutex
+	allowLoaded   bool
+	allowances    map[string]wire.AllowanceState
+	accounts      map[string]wire.RuntimeAccount
+	allowPending  bool
+	allowTold     time.Time
+	allowStopped  bool
+	allowChecking map[string]bool
+	// allowProbe, when set, answers a due check in place of starting a runtime. Tests set it
+	// under allowMu. Nil starts the runtime.
+	allowProbe func(ctx context.Context, runtimeID string, account *wire.AccountProfile, skip map[string]bool) bool
 }
 
 func (d *Daemon) allowancesPath() string { return filepath.Join(d.Store.Loc.Root, "allowances.json") }

@@ -352,6 +352,8 @@ func newWith(ctx context.Context, root string, opts startOptions) (*Daemon, erro
 	d.rematchLevels()
 	d.restoreRuns()
 	d.startWorkflowClock()
+	// An out runtime is asked again four hours after the last word that it is out (#7713).
+	d.startAllowanceChecks()
 	// Each folder's one watch (#173), which the first workflow scan starts too.
 	d.kickFolderWatches()
 	d.goJob("folder watches end", func() { <-ctx.Done(); d.stopFolderWatches() })
