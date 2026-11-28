@@ -196,8 +196,8 @@ var help = map[string][2]string{
 	"agents_control_heap_inuse_bytes":           {"gauge", "Go heap objects in use, in bytes."},
 	"agents_control_goroutines":                 {"gauge", "Number of Go goroutines."},
 	"agents_control_open_files":                 {"gauge", "Open process file descriptors, when available."},
-	"agents_control_store_files":                {"gauge", "Regular files in the folder store, counted during the sweep."},
-	"agents_control_store_bytes":                {"gauge", "Bytes in regular files in the folder store, counted during the sweep."},
+	"agents_control_store_files":                {"gauge", "Regular files in the folder store, counted on the 6-hour store-size cadence."},
+	"agents_control_store_bytes":                {"gauge", "Bytes in regular files in the folder store, counted on the 6-hour store-size cadence."},
 	"agents_control_build_info":                 {"gauge", "1, with this copy's version."},
 }
 

@@ -667,7 +667,7 @@ The metrics are:
 | `agents_control_pressure_io_full_avg60`, `agents_control_pressure_memory_full_avg60` | Linux PSI `full avg60`, in percent. They are 0 when PSI is not available |
 | `agents_control_memory_available_bytes`, `agents_control_swap_used_percent` | Available physical memory in bytes, and percent of swap in use |
 | `agents_control_heap_inuse_bytes`, `agents_control_goroutines`, `agents_control_open_files` | Go heap objects in use, goroutine count, and open file descriptor count. Open files are 0 when `/proc` is not available |
-| `agents_control_store_files`, `agents_control_store_bytes` | Regular file count and total bytes in a folder store, updated during the hourly sweep. They are 0 for other store types |
+| `agents_control_store_files`, `agents_control_store_bytes` | Regular file count and total bytes in a folder store, counted every 6 hours with the store-size measurement (#7690). They are 0 for other store types, and they stay at the last count until the next one. After a restart they stay 0 until that measurement |
 
 The control plane samples local load, memory, swap and process data every 15 seconds. It
 does not send network traffic for these measurements. Load above 2 per core or I/O PSI
