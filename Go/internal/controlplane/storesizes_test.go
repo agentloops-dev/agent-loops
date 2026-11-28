@@ -78,6 +78,64 @@ func TestStoreSizes(t *testing.T) {
 	}
 }
 
+// The hourly sweep walks a folder store only when the 6-hour store-size measurement is due.
+// The gauges keep the last count until then (#7690). The clock is the test's.
+func TestTheHourlySweepCountsTheFolderOnTheStoreSizeCadence(t *testing.T) {
+	t.Parallel()
+	ctx := context.Background()
+	folder := store.NewFolder(t.TempDir())
+	if _, err := folder.Put(ctx, "v1/note.json", []byte("hello"), store.Absent); err != nil {
+		t.Fatal(err)
+	}
+	clock := time.Date(2026, 11, 28, 17, 0, 0, 0, time.UTC)
+	measured := clock
+	s, err := New(Config{
+		Store:      folder,
+		PrivateKey: controllink.NewPrivateKey(),
+		URL:        "http://127.0.0.1:9",
+		Now:        func() time.Time { return clock },
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	events := &eventSweep{log: s.auditEntries}
+	swept := ""
+	sweep := func() {
+		t.Helper()
+		if _, err := s.sweepServing(events, &swept); err != nil {
+			t.Fatal(err)
+		}
+	}
+	sweep()
+	if folder.StatsCalls() != 1 {
+		t.Fatalf("the first sweep walked %d times", folder.StatsCalls())
+	}
+	files, bytes := s.metrics.storeSize()
+	if files == 0 || bytes == 0 {
+		t.Fatalf("the gauges were not set: %d files, %d bytes", files, bytes)
+	}
+	if _, err := folder.Put(ctx, "v1/more.json", []byte("more-bytes"), store.Absent); err != nil {
+		t.Fatal(err)
+	}
+	clock = measured.Add(storeSizesEvery - time.Minute)
+	sweep()
+	if n := folder.StatsCalls(); n != 1 {
+		t.Fatalf("an hourly sweep inside the cadence walked %d times", n)
+	}
+	if gotFiles, gotBytes := s.metrics.storeSize(); gotFiles != files || gotBytes != bytes {
+		t.Fatalf("gauges changed inside the cadence: %d files, %d bytes", gotFiles, gotBytes)
+	}
+	clock = measured.Add(storeSizesEvery + time.Minute)
+	sweep()
+	if n := folder.StatsCalls(); n != 2 {
+		t.Fatalf("a sweep when the cadence is due walked %d times", n)
+	}
+	gotFiles, gotBytes := s.metrics.storeSize()
+	if gotFiles <= files || gotBytes <= bytes {
+		t.Fatalf("gauges did not take the new file: %d files, %d bytes; was %d, %d", gotFiles, gotBytes, files, bytes)
+	}
+}
+
 // everyStoreSize is each page of reports/storeSizes, by id.
 func everyStoreSize(t *testing.T, s *controllink.Session) map[string]wire.StoreSize {
 	t.Helper()

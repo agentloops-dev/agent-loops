@@ -37,9 +37,13 @@ type Folder struct {
 
 func NewFolder(root string) *Folder { return &Folder{Root: root, index: newFolderIndex()} }
 
-// Stats returns the regular-file count and bytes in the folder store. Call it from the
-// periodic sweep, not on every metrics scrape.
+// Stats returns the regular-file count and bytes in the folder store. The control plane
+// calls it on the 6-hour store-size cadence, not on every hourly sweep and not on a
+// metrics scrape (#7690).
 func (f *Folder) Stats() (int64, int64, error) {
+	f.index.mu.Lock()
+	f.index.statsCalls++
+	f.index.mu.Unlock()
 	var files, size int64
 	err := filepath.WalkDir(f.Root, func(path string, entry fs.DirEntry, err error) error {
 		if err != nil {
@@ -300,6 +304,13 @@ func (f *Folder) RemoveLeftovers(before time.Time) int {
 	return f.removeLeftoversIn("", f.Root, before)
 }
 
+// StatsCalls is how many times Stats has walked the folder: for the tests.
+func (f *Folder) StatsCalls() int {
+	f.index.mu.Lock()
+	defer f.index.mu.Unlock()
+	return f.index.statsCalls
+}
+
 // LeftoverStats is how many names RemoveLeftovers has stat'ed: for the tests.
 func (f *Folder) LeftoverStats() int {
 	f.index.mu.Lock()
@@ -509,6 +520,8 @@ type folderIndex struct {
 	files   map[string]map[string]knownFile
 	folders map[string]listing
 	hashed  int
+	// statsCalls is how many times Stats has walked the folder: for the tests.
+	statsCalls int
 	// leftoverStats is how many names RemoveLeftovers has stat'ed: for the tests.
 	leftoverStats int
 	// stated is how many entries each folder's scans have stat'ed: for the tests.

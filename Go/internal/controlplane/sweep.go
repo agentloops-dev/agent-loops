@@ -1055,22 +1055,10 @@ func (s *Service) sweepServing(events *eventSweep, backupsSwept *string) (sweepR
 				return s.phase.now() == phaseServing
 			}
 		})
+	// The folder walk for the store gauges is inside measureStores, on the 6-hour cadence.
+	// The deletion sweep above still runs every hour (#7690).
 	if err == nil {
-		st := s.cfg.Store
-		if unwrapped, ok := st.(interface{ Unwrap() store.Store }); ok {
-			st = unwrapped.Unwrap()
-		}
-		if folder, ok := st.(*store.Folder); ok {
-			files, size, statsErr := folder.Stats()
-			if statsErr == nil {
-				s.metrics.setStoreSize(files, size)
-			} else {
-				s.log("store: capacity size not read: " + statsErr.Error())
-			}
-		}
-	}
-	if err == nil {
-		if sizesErr := s.measureStores(context.Background(), time.Now()); sizesErr != nil {
+		if sizesErr := s.measureStores(context.Background(), s.now()); sizesErr != nil {
 			s.log("store: sizes not measured: " + sizesErr.Error())
 		}
 	}
