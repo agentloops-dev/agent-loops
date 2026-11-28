@@ -281,6 +281,14 @@ func TestAllowanceCheckPassed(t *testing.T) {
 	if allowanceCheckPassed("grok", sdk.StopReasonEndTurn, failure, nil, "ok") {
 		t.Fatal("a failure passes")
 	}
+	warning := &sessionFailure{ID: "2", Category: "limit", Severity: "warning", Title: "retrying"}
+	if !allowanceCheckPassed("grok", sdk.StopReasonEndTurn, warning, nil, "ok") {
+		t.Fatal("a warning fails the check")
+	}
+	other := &sessionFailure{ID: "3", Category: "access", Severity: "error", Title: "sign in"}
+	if allowanceCheckPassed("grok", sdk.StopReasonEndTurn, other, nil, "ok") {
+		t.Fatal("an error that is not a limit passes")
+	}
 	status := "rejected"
 	window := &wire.RateLimitInfo{Status: &status}
 	if allowanceCheckPassed("claude", sdk.StopReasonEndTurn, nil, window, "ok") {

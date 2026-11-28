@@ -247,12 +247,15 @@ func (d *Daemon) probeAllowance(ctx context.Context, runtimeID string, account *
 	return passed
 }
 
-// allowanceCheckPassed is a probe that ended cleanly and answered OK.
+// allowanceCheckPassed is a probe that ended cleanly and answered OK. A warning is a retry
+// the runtime is making, as on a turn, so it does not fail the check (#7713).
 func allowanceCheckPassed(runtimeID string, stop sdk.StopReason, failure *sessionFailure, window *wire.RateLimitInfo, reply string) bool {
-	if stop != sdk.StopReasonEndTurn || failure != nil || rateLimitRejected(window) {
+	if stop != sdk.StopReasonEndTurn || rateLimitRejected(window) {
 		return false
 	}
-	if classifyLimit(runtimeID, nil, window, nil, "", reply).kind != limitNone {
+	// An error-severity typed failure, a recognised limit and paid extra usage all fail it.
+	// A warning is not an error, and classifyLimit leaves it out.
+	if classifyLimit(runtimeID, failure, window, nil, "", reply).kind != limitNone {
 		return false
 	}
 	r := strings.ToLower(strings.TrimSpace(reply))
