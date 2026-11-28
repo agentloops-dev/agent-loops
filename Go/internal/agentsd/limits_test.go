@@ -33,6 +33,12 @@ func TestALimitInWords(t *testing.T) {
 		{"copilot", nil, "", "Info: Disabled tools: a\nInfo: Model changed\nError: You have exceeded your monthly quota", limitSpent},
 		{"copilot", nil, "", "I fixed the check. The issue said: Error: You have exceeded your monthly quota", limitNone},
 		{"grok", nil, "", "Error: Usage balance exhausted", limitSpent},
+		{"grok", nil, "", "\n  Error: Usage balance exhausted\n", limitSpent},
+		// A provider error that carries a code is the real refusal (#7714).
+		{"grok", c(-32603), "API error (status 402 Payment Required): Grok Build usage balance exhausted", "", limitSpent},
+		// A longer reply that quotes the sentence stays available (#7714).
+		{"grok", nil, "", "The October log was API error (status 402 Payment Required): Grok Build usage balance exhausted", limitNone},
+		{"grok", nil, "", "usage balance exhausted", limitNone},
 		{"opencode", nil, "", "Free usage limit reached. Free models work in OpenCode (https://opencode.ai)", limitSpent},
 		{"claude", nil, "", "You've hit your limit, says the doc I read.", limitNone},
 		{"antigravity", nil, "", "Resource has been exhausted (e.g. check quota).", limitRateLimited},

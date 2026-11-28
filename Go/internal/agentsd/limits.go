@@ -233,7 +233,14 @@ func wordsLimit(runtimeID string, code *int, message, said string) limitKind {
 			return limitSpent
 		}
 	case "grok":
-		if says(func(s string) bool { return strings.Contains(strings.ToLower(s), "usage balance exhausted") }) {
+		// A provider error that carries a code still matches the spent-balance
+		// sentence in its message, so a real refusal is unchanged (#7714). The
+		// turn's own words are a refusal only when the short error line is the
+		// whole trimmed reply. A longer reply that quotes it stays available.
+		if code != nil && strings.Contains(strings.ToLower(message), "usage balance exhausted") {
+			return limitSpent
+		}
+		if says(func(s string) bool { return strings.EqualFold(s, "Error: Usage balance exhausted") }) {
 			return limitSpent
 		}
 	case "opencode":
