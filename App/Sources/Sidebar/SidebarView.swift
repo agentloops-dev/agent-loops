@@ -13,8 +13,12 @@ struct SidebarView: View {
     @Environment(SidebarStates.self) private var states
     /// A folder's window shows its own session here, not the main window's (#1089).
     @Environment(\.poppedChat) private var popped
+    @AppStorage(FeatureFlag.meetingMode.key, store: WindowDefaults.store) private var meetingModeOn = false
 
     private var agent: Agent? { popped.map { model.work.agent($0.id) } ?? model.selectedAgent }
+    private var panes: [SidebarPane] {
+        meetingModeOn ? SidebarPane.allCases : SidebarPane.allCases.filter { $0 != .meeting }
+    }
 
     /// The width of the whole window, so the column can refuse to take more than its
     /// share.
@@ -69,7 +73,7 @@ struct SidebarView: View {
     private func panePicker(iconsOnly: Bool) -> some View {
         Picker("", selection: Binding(get: { frame.pane },
                                       set: { frame.pane = $0 })) {
-            ForEach(SidebarPane.allCases) { pane in
+            ForEach(panes) { pane in
                 Group {
                     if iconsOnly {
                         Image(icon: pane.symbol)
@@ -114,6 +118,11 @@ struct SidebarView: View {
                     .opacity(frame.pane == .browser ? 1 : 0)
                     .allowsHitTesting(frame.pane == .browser)
             }
+            if shows(.meeting, state) {
+                MeetingPane(agent: agent)
+                    .opacity(frame.pane == .meeting ? 1 : 0)
+                    .allowsHitTesting(frame.pane == .meeting)
+            }
             if shows(.artifacts, state) {
                 ArtifactsPane(agent: agent, state: state)
                     .opacity(frame.pane == .artifacts ? 1 : 0)
@@ -146,10 +155,17 @@ struct SidebarView: View {
         .onChange(of: frame.pane) { _, pane in
             if pane == .terminal { state.shellToFocus = state.frontShell }
         }
+        .onChange(of: meetingModeOn) { _, on in
+            if !on {
+                state.opened.remove(.meeting)
+                if frame.pane == .meeting { frame.pane = .files }
+            }
+        }
     }
 
     private func shows(_ pane: SidebarPane, _ state: AgentPaneState) -> Bool {
-        frame.pane == pane || state.opened.contains(pane)
+        guard pane != .meeting || meetingModeOn else { return false }
+        return frame.pane == pane || state.opened.contains(pane)
     }
 }
 

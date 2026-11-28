@@ -120,6 +120,9 @@ struct AgentsCommands: Commands {
     private var keyFrame: SidebarFrame { folderWindow?.frame ?? frame }
     private var keyTerminal: FolderTerminalFrame { folderWindow?.terminal ?? terminal }
     private var keyRequests: WindowRequests { folderWindow?.requests ?? requests }
+    private var panes: [SidebarPane] {
+        meetingModeOn ? SidebarPane.allCases : SidebarPane.allCases.filter { $0 != .meeting }
+    }
     /// The key window's folder: a folder's own window's, or the main window's selected one.
     private var keyFolder: DaemonAPI.FolderSummary? {
         guard let folderWindow else { return model.selectedFolderSummary }
@@ -201,7 +204,7 @@ struct AgentsCommands: Commands {
                 .keyboardShortcut(MenuKeys.inspector)
                 .disabled(sessionAgent == nil || popped != nil || (!keyFrame.isOpen && !inspectorFits))
             Divider()
-            ForEach(Array(SidebarPane.allCases.enumerated()), id: \.element) { index, pane in
+            ForEach(Array(panes.enumerated()), id: \.element) { index, pane in
                 Button(pane.title) { show(pane) }
                     .keyboardShortcut(KeyEquivalent(Character("\(index + 1)")))
                     // Off while a question card is up: ⌘1…n answer that card instead. A

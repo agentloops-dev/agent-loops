@@ -2,12 +2,12 @@ import AgentsKitCore
 import Foundation
 import Observation
 
-/// Which of the seven panes the column is showing.
+/// Which pane the column is showing: seven, plus Meeting when its flag is on.
 ///
-/// One column, seven panes, taking turns. The spec's assumption, and the reason a pane
+/// One column, panes taking turns. The spec's assumption, and the reason a pane
 /// is a single case rather than a set.
 enum SidebarPane: String, CaseIterable, Identifiable, Sendable {
-    case files, changes, terminal, browser, artifacts, background, simulator
+    case files, changes, terminal, browser, meeting, artifacts, background, simulator
 
     var id: String { rawValue }
 
@@ -17,6 +17,7 @@ enum SidebarPane: String, CaseIterable, Identifiable, Sendable {
         case .changes: return "Changes"
         case .terminal: return "Terminal"
         case .browser: return "Browser"
+        case .meeting: return "Meeting"
         case .artifacts: return "Exchanged"
         case .background: return "Background"
         case .simulator: return "Simulator"
@@ -29,6 +30,7 @@ enum SidebarPane: String, CaseIterable, Identifiable, Sendable {
         case .changes: return "plusminus"
         case .terminal: return "apple.terminal"
         case .browser: return "globe"
+        case .meeting: return "waveform"
         case .artifacts: return "tray.full"
         case .background: return "person.crop.circle.badge.clock"
         case .simulator: return "iphone"
@@ -117,6 +119,7 @@ final class SidebarFrame {
         // the same reason.
         width = Self.clamp((defaults.object(forKey: widthKey) as? Double) ?? Self.readableWidth)
         pane = (defaults.string(forKey: paneKey).flatMap(SidebarPane.init(rawValue:))) ?? .files
+        if pane == .meeting, !FeatureFlag.meetingMode.isOn(in: WindowDefaults.store) { pane = .files }
     }
 
     /// The width at which the document pane clears the 60-character floor at the

@@ -21,6 +21,10 @@ import SwiftUI
 ///     {"cmd": "meeting", "meetingID": "…", "speaker": {"source": "…", "index": 1, "name": "…"}}
 ///     {"cmd": "meeting", "newMeeting": true, "calendar": {"title": "…", "attendees": ["…"]},
 ///      "callApps": [["us.zoom.xos", "Zoom"]]}                         New Meeting's sheet
+///     {"cmd": "meeting", "meetingID": "…", "walkRead": {"notes": {"markdown": "…", "revision": 14},
+///      "items": [...], "age": 300}}                                   Meeting pane's read
+///     {"cmd": "meeting", "meetingID": "…", "walkRead": {"failNotes": {"attempted": "…"},
+///      "failItem": {"field": "owner", "attempted": "Sam"}}}           Meeting pane's failures
 @MainActor
 enum WalkMeeting {
     /// This Mac's host, from the app model.
@@ -142,6 +146,18 @@ enum WalkMeeting {
                 return [:]
             }
         }
+        if let read = request["walkRead"] as? [String: Any] {
+            guard desk.meeting(id: id) != nil else { return ["ok": false, "error": "script a meeting first"] }
+            let notes = walkedNotes(read["notes"] as? [String: Any], id: id)
+            let items = (read["items"] as? [[String: Any]] ?? []).compactMap { walkedItem($0, id: id) }
+            let failedNotes = walkedFailedNotes(read["failNotes"] as? [String: Any])
+            let failedItem = walkedFailedItem(read["failItem"] as? [String: Any], items: items)
+            let age = walkedDouble(read["age"], fallback: 300)
+            desk.walkRead(id: id, notes: notes, items: items,
+                          readAt: Date().addingTimeInterval(-age),
+                          failedNotes: failedNotes, failedItem: failedItem)
+            return ["ok": true]
+        }
         if let capsule = request["capsule"] as? String {
             let states: [String: MeetingLines.CapsuleState] = [
                 "not-listening": .notListening, "starting": .starting, "listening": .listening,
@@ -155,6 +171,87 @@ enum WalkMeeting {
             return ["ok": true]
         }
         return nil
+    }
+
+    private static func walkedNotes(_ value: [String: Any]?, id: UUID) -> DaemonAPI.MeetingNotes? {
+        guard let value else { return nil }
+        return DaemonAPI.MeetingNotes(meetingID: id,
+                                      markdown: value["markdown"] as? String ?? "",
+                                      revision: walkedInt64(value["revision"], fallback: 14),
+                                      updatedAt: walkedDate(value["updatedAt"], fallback: Date().addingTimeInterval(-60)),
+                                      updatedBy: walkedAuthor(value["updatedBy"]))
+    }
+
+    private static func walkedItem(_ value: [String: Any], id: UUID) -> DaemonAPI.MeetingActionItem? {
+        guard let text = value["id"] as? String, let itemID = UUID(uuidString: text) else { return nil }
+        let state = (value["state"] as? String).flatMap(DaemonAPI.MeetingActionItemState.init(rawValue:)) ?? .proposed
+        let seqs = (value["segmentSeqs"] as? [Any] ?? []).compactMap { walkedInt64($0, fallback: -1) }
+            .filter { $0 >= 0 }
+        let edited = (value["editedByPerson"] as? [String] ?? []).compactMap(DaemonAPI.MeetingActionItemField.init(rawValue:))
+        var issue: DaemonAPI.MeetingActionItemIssue?
+        if let held = value["issue"] as? [String: Any], let repo = held["repo"] as? String,
+           let urlText = held["url"] as? String, let url = URL(string: urlText) {
+            issue = DaemonAPI.MeetingActionItemIssue(forge: held["forge"] as? String ?? "github",
+                                                     repo: repo,
+                                                     number: walkedInt64(held["number"], fallback: 1),
+                                                     url: url)
+        }
+        return DaemonAPI.MeetingActionItem(id: itemID, meetingID: id,
+                                          text: value["text"] as? String ?? "",
+                                          quote: value["quote"] as? String ?? "",
+                                          segmentSeqs: seqs, state: state,
+                                          updatedAt: walkedDate(value["updatedAt"], fallback: Date().addingTimeInterval(-90)),
+                                          owner: value["owner"] as? String,
+                                          due: value["due"] as? String,
+                                          dueOn: value["dueOn"] as? String,
+                                          issue: issue, editedByPerson: edited)
+    }
+
+    private static func walkedFailedNotes(_ value: [String: Any]?) -> MeetingFailedNotes? {
+        guard let value else { return nil }
+        let revision = walkedInt64(value["storedRevision"] ?? value["revision"], fallback: 14)
+        let author = walkedAuthor(value["storedBy"] ?? value["updatedBy"])
+        return MeetingFailedNotes(attempted: value["attempted"] as? String ?? "",
+                                  baseRevision: walkedInt64(value["baseRevision"], fallback: max(0, revision - 1)),
+                                  storedRevision: revision, storedBy: author,
+                                  line: MeetingLines.notesFailureLine(revision: revision, author: author))
+    }
+
+    private static func walkedFailedItem(_ value: [String: Any]?,
+                                         items: [DaemonAPI.MeetingActionItem]) -> MeetingFailedItem? {
+        guard let value else { return nil }
+        let id = (value["itemID"] as? String).flatMap(UUID.init(uuidString:)) ?? items.first?.id
+        guard let id else { return nil }
+        let field = (value["field"] as? String).flatMap(DaemonAPI.MeetingActionItemField.init(rawValue:)) ?? .owner
+        let attempted = value["attempted"] as? String ?? ""
+        let reason = value["reason"] as? String ?? "the Mac mini did not answer"
+        return MeetingFailedItem(itemID: id, field: field, attempted: attempted, reason: reason,
+                                 message: MeetingLines.itemEditFailure(field: field, value: attempted, reason: reason))
+    }
+
+    private static func walkedAuthor(_ value: Any?) -> DaemonAPI.MeetingAuthor {
+        (value as? String).flatMap(DaemonAPI.MeetingAuthor.init(rawValue:)) ?? .agent
+    }
+
+    private static func walkedDate(_ value: Any?, fallback: Date) -> Date {
+        guard value != nil else { return fallback }
+        return Date(timeIntervalSince1970: walkedDouble(value, fallback: fallback.timeIntervalSince1970))
+    }
+
+    private static func walkedDouble(_ value: Any?, fallback: Double) -> Double {
+        if let number = value as? NSNumber { return number.doubleValue }
+        if let number = value as? Double { return number }
+        if let number = value as? Int { return Double(number) }
+        if let text = value as? String, let number = Double(text) { return number }
+        return fallback
+    }
+
+    private static func walkedInt64(_ value: Any?, fallback: Int64) -> Int64 {
+        if let number = value as? NSNumber { return number.int64Value }
+        if let number = value as? Int64 { return number }
+        if let number = value as? Int { return Int64(number) }
+        if let text = value as? String, let number = Int64(text) { return number }
+        return fallback
     }
 
     /// What the last scripted call gave: `{"cmd": "meeting", "last": true}` reads it, as the

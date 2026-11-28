@@ -25,6 +25,11 @@ final class MeetingDesk {
     private(set) var level: Float = 0
     /// Starting a meeting from the sheet.
     private(set) var isStarting = false
+    private(set) var notes: [UUID: DaemonAPI.MeetingNotes] = [:]
+    private(set) var actionItems: [UUID: [DaemonAPI.MeetingActionItem]] = [:]
+    private(set) var readsAt: [UUID: Date] = [:]
+    private(set) var failedNotes: [UUID: MeetingFailedNotes] = [:]
+    private(set) var failedItems: [UUID: MeetingFailedItem] = [:]
 
     /// The most segments the window holds for a transcript: the last ones; earlier ones are
     /// a count over the first line.
@@ -33,6 +38,7 @@ final class MeetingDesk {
     /// The app model, for this Mac's host and the window's failure toast.
     @ObservationIgnored weak var model: AppModel?
     @ObservationIgnored private var reading: Set<UUID> = []
+    @ObservationIgnored private var readingNotes: Set<UUID> = []
     @ObservationIgnored private var levels: Task<Void, Never>?
 
     private var client: DaemonClient {
@@ -72,6 +78,16 @@ final class MeetingDesk {
     func changed(_ change: DaemonAPI.MeetingChangedNotification) {
         guard Self.isOn else { return }
         if let meeting = change.meeting { keep(meeting) }
+        var touched = change.meeting != nil
+        if let notes = change.notes {
+            self.notes[change.meetingID] = notes
+            touched = true
+        }
+        if !change.actionItems.isEmpty {
+            mergeActionItems(change.actionItems, into: change.meetingID)
+            touched = true
+        }
+        if touched { readsAt[change.meetingID] = Date() }
         guard let meeting = meeting(id: change.meetingID), segments[meeting.id] != nil else { return }
         let have = segments[meeting.id]?.last?.seq ?? 0
         if change.lastSeq > have { Task { await readAfter(meeting.id, have) } }
@@ -133,6 +149,119 @@ final class MeetingDesk {
         held.sort { $0.seq < $1.seq }
         if held.count > Self.kept { held.removeFirst(held.count - Self.kept) }
         segments[id] = held
+    }
+
+    func read(_ meeting: DaemonAPI.Meeting) async {
+        guard Self.isOn else { return }
+        let id = meeting.id
+        guard !readingNotes.contains(id) else { return }
+        readingNotes.insert(id)
+        defer { readingNotes.remove(id) }
+        do {
+            let read = try await client.call(DaemonAPI.Method.meetingsRead,
+                                             DaemonAPI.MeetingRequest(meetingID: id),
+                                             returning: DaemonAPI.MeetingRead.self)
+            keep(read.meeting)
+            if let notes = read.notes {
+                self.notes[id] = notes
+            } else {
+                self.notes[id] = nil
+            }
+            actionItems[id] = read.actionItems
+            readsAt[id] = Date()
+        } catch {
+            note("meetings: read of \(id) refused: \(error)")
+        }
+    }
+
+    func setNotes(_ meeting: DaemonAPI.Meeting, markdown: String) async {
+        let id = meeting.id
+        let stored = notes[id]
+        let base = stored?.revision ?? 0
+        let optimistic = DaemonAPI.MeetingNotes(meetingID: id, markdown: markdown, revision: base + 1,
+                                                 updatedAt: Date(), updatedBy: .person)
+        notes[id] = optimistic
+        failedNotes[id] = nil
+        do {
+            let saved = try await client.call(DaemonAPI.Method.meetingsSetNotes,
+                                              DaemonAPI.MeetingSetNotesRequest(meetingID: id, markdown: markdown,
+                                                                               baseRevision: base),
+                                              returning: DaemonAPI.MeetingNotes.self)
+            notes[id] = saved
+            readsAt[id] = Date()
+        } catch {
+            notes[id] = stored
+            let reason = MeetingLines.editFailureReason(error)
+            let changed = reason == "the agent saved a newer version first"
+            failedNotes[id] = MeetingFailedNotes(attempted: markdown, baseRevision: base,
+                                                  storedRevision: stored?.revision ?? 0,
+                                                  storedBy: stored?.updatedBy ?? .agent,
+                                                  line: MeetingLines.notesFailureLine(revision: stored?.revision ?? 0,
+                                                                                      author: stored?.updatedBy ?? .agent))
+            problem(MeetingLines.notesEditFailure(changedElsewhere: changed, reason: reason))
+        }
+    }
+
+    func setActionItem(_ meeting: DaemonAPI.Meeting, item: DaemonAPI.MeetingActionItem,
+                       field: DaemonAPI.MeetingActionItemField, value: String) async {
+        let id = meeting.id
+        let trimmed = String(value.trimmingCharacters(in: .whitespacesAndNewlines).prefix(100))
+        let attempted = Self.edited(item, field: field, value: trimmed)
+        let stored = actionItems[id]?.first { $0.id == item.id }
+        var held = actionItems[id] ?? []
+        Self.replace(attempted, in: &held)
+        actionItems[id] = held
+        failedItems[id] = nil
+        do {
+            let saved = try await client.call(
+                DaemonAPI.Method.meetingsSetActionItem,
+                DaemonAPI.MeetingSetActionItemRequest(meetingID: id, item: attempted,
+                                                      baseUpdatedAt: stored?.updatedAt),
+                returning: DaemonAPI.MeetingActionItem.self)
+            Self.replace(saved, in: &held)
+            actionItems[id] = held
+            readsAt[id] = Date()
+        } catch {
+            if let stored {
+                Self.replace(stored, in: &held)
+            } else {
+                held.removeAll { $0.id == item.id }
+            }
+            actionItems[id] = held
+            let reason = MeetingLines.editFailureReason(error)
+            let message = MeetingLines.itemEditFailure(field: field, value: trimmed, reason: reason)
+            failedItems[id] = MeetingFailedItem(itemID: item.id, field: field, attempted: trimmed,
+                                                 reason: reason, message: message)
+            problem(message)
+        }
+    }
+
+    private static func edited(_ item: DaemonAPI.MeetingActionItem,
+                               field: DaemonAPI.MeetingActionItemField,
+                               value: String) -> DaemonAPI.MeetingActionItem {
+        var edited = item
+        edited.updatedAt = Date()
+        if !edited.editedByPerson.contains(field) { edited.editedByPerson.append(field) }
+        switch field {
+        case .owner: edited.owner = value.isEmpty ? nil : value
+        case .due: edited.due = value.isEmpty ? nil : value
+        case .dueOn: edited.dueOn = value.isEmpty ? nil : value
+        case .text: edited.text = value
+        case .state: edited.state = DaemonAPI.MeetingActionItemState(rawValue: value) ?? item.state
+        case .issue: break
+        }
+        return edited
+    }
+
+    private static func replace(_ item: DaemonAPI.MeetingActionItem,
+                                in items: inout [DaemonAPI.MeetingActionItem]) {
+        if let at = items.firstIndex(where: { $0.id == item.id }) { items[at] = item } else { items.append(item) }
+    }
+
+    private func mergeActionItems(_ changed: [DaemonAPI.MeetingActionItem], into id: UUID) {
+        var held = actionItems[id] ?? []
+        for item in changed { Self.replace(item, in: &held) }
+        actionItems[id] = held
     }
 
     /// The segments before the first one held.
@@ -314,10 +443,35 @@ final class MeetingDesk {
     var walkLive: [UUID: (source: String, text: String)] = [:]
     /// A walk keeps a meeting it scripts, as `meetings/changed` would.
     func walkKeep(_ meeting: DaemonAPI.Meeting) { keep(meeting) }
+    /// A walk's read of notes, items and failure states, for the pane's screens.
+    func walkRead(id: UUID, notes: DaemonAPI.MeetingNotes?, items: [DaemonAPI.MeetingActionItem],
+                  readAt: Date, failedNotes: MeetingFailedNotes?, failedItem: MeetingFailedItem?) {
+        self.notes[id] = notes
+        self.actionItems[id] = items
+        self.readsAt[id] = readAt
+        self.failedNotes[id] = failedNotes
+        self.failedItems[id] = failedItem
+    }
     /// The meter's walked level, ticking as a listener's does.
     func walkMeter(_ on: Float?) {
         walkLevel = on
         if on != nil { watchLevel() }
     }
     #endif
+}
+
+struct MeetingFailedNotes: Hashable, Sendable {
+    let attempted: String
+    let baseRevision: Int64
+    let storedRevision: Int64
+    let storedBy: DaemonAPI.MeetingAuthor
+    let line: String
+}
+
+struct MeetingFailedItem: Hashable, Sendable {
+    let itemID: UUID
+    let field: DaemonAPI.MeetingActionItemField
+    let attempted: String
+    let reason: String
+    let message: String
 }

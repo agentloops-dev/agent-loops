@@ -75,6 +75,9 @@ struct MeetingTranscriptPage: View {
                     GapLine(icon: "pause.circle", text: MeetingLines.pausedAt(MeetingLines.elapsed(meeting, now: now)))
                 case .ended:
                     GapLine(icon: "stop", text: MeetingLines.endedAt(MeetingLines.elapsed(meeting, now: now)))
+                    if let readAt = desk.readsAt[meeting.id] {
+                        LastUpdateText(read: readAt)
+                    }
                 default:
                     EmptyView()
                 }
