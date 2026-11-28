@@ -45,8 +45,9 @@ folder: each entry is a path of one machine, and a sync could lose a folder (Ale
 | **Secret** | Keys, tokens and secret values | `~/.agents-secrets`, the Keychain | `gocloud.dev/secrets`, which the control plane uses already |
 
 A store holds one kind. A store that mixes kinds is split first: `workflows.json` held
-states and runs (the runs are in `workflow-runs.json` now), and `lineage.jsonl` holds links and
-changes of state. A connection is not split: its server, account and site are part of the
+states and runs (the runs are in `workflow-runs.json` now), and `lineage.jsonl` holds links,
+changes of state and node snapshots. Its forward and reverse maps are a cache in memory (#7701).
+A connection is not split: its server, account and site are part of the
 credential (above).
 
 ### The small-file type

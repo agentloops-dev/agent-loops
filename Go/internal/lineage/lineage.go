@@ -1,13 +1,17 @@
 // Package lineage is the graph of the SDLC (#2348, spec 2348-lineage): typed nodes (an
 // issue, a pull request, a session, a workflow run, a commit, ...) and typed links between
-// them (works-on, opens, fixes, ...). The store holds only links, so many-to-many needs
-// nothing more: a node is in the graph while a link names it.
+// them (works-on, opens, fixes, ...). Many-to-many needs nothing more: a node is in the
+// graph while a link names it.
 //
 // A session node also has a state (#4274): working, waiting, needs-you, stopped, archived or
 // deleted, each change with its time, so the graph says what each session is doing now.
 //
 // Store is the one way in, for reads and writes, so a graph database can replace the files
 // later (Alex, 2026-10-22). Files is today's store: an append-only <root>/lineage.jsonl.
+// On open, one read of that log builds three maps in memory (#7701, the decision on #7698):
+// the latest snapshot of each ref, the edges from each ref, and the edges to each ref. The
+// maps are a cache. They are not a file of their own. Rebuild reads the log again and calls
+// no forge.
 package lineage
 
 import (
@@ -64,6 +68,11 @@ const (
 	RelReviews = "reviews"
 	RelCloses  = "closes"
 	RelPartOf  = "part-of"
+	// RelBlockedBy is an issue blocked by another issue, and RelReferences is an issue or a
+	// pull request that names an issue, a pull request or a goal (#7698). The index stores
+	// them as it stores any other link: it does not give them a map of their own.
+	RelBlockedBy  = "blocked-by"
+	RelReferences = "references"
 	// RelReads and RelLinksTo are a session that read a doc, or named it in what it said (#3308).
 	RelReads   = "reads"
 	RelLinksTo = "links-to"
@@ -213,13 +222,14 @@ func checkWord(what, w string) error {
 	return nil
 }
 
-// line is one line of lineage.jsonl: a link started, a link ended, or a node's change of
-// state (with At).
+// line is one line of lineage.jsonl: a link started, a link ended, a node's change of
+// state (with At), or a copied node's snapshot. A snapshot line carries no edges (#7698).
 type line struct {
-	Link  *wire.LineageLink       `json:"link,omitempty"`
-	End   *wire.LineageEndRequest `json:"end,omitempty"`
-	State *stateLine              `json:"state,omitempty"`
-	At    *wire.Date              `json:"at,omitempty"`
+	Link     *wire.LineageLink       `json:"link,omitempty"`
+	End      *wire.LineageEndRequest `json:"end,omitempty"`
+	State    *stateLine              `json:"state,omitempty"`
+	Snapshot *Snapshot               `json:"snapshot,omitempty"`
+	At       *wire.Date              `json:"at,omitempty"`
 }
 
 type stateLine struct {
@@ -250,17 +260,24 @@ type Files struct {
 	links []wire.LineageLink
 	// active is the index in links of each active link.
 	active map[key]int
-	// byNode is the indexes in links of each node's links.
-	byNode map[wire.LineageNode][]int
+	// snapshots, forward and reverse are the in-memory index (#7701). snapshots is the
+	// latest copied node for each ref. forward is the indexes in links of the edges from a
+	// ref, oldest first; reverse is the edges to it. Delete them and Rebuild reads the log
+	// again. Nothing writes the maps as a file.
+	snapshots map[string]Snapshot
+	forward   map[string][]int
+	reverse   map[string][]int
 	// states is every change of state kept, oldest first; stateOf is the indexes in states
 	// of each node's changes.
 	states  []change
 	stateOf map[wire.LineageNode][]int
 	// agentsTopic is the topic of each agents node in links and states, by agentsKey.
 	agentsTopic map[string]string
-	appended    int
-	file        *os.File
-	now         func() time.Time
+	// topics is how OpenWith reads an agents node in the old ref form. Rebuild uses it.
+	topics   Topics
+	appended int
+	file     *os.File
+	now      func() time.Time
 }
 
 // Open reads path, keeping what it can: a line it cannot read is left out and the file set
@@ -272,12 +289,29 @@ func Open(path string, now func() time.Time) *Files { return OpenWith(path, now,
 
 // OpenWith is Open, with topics for the agents nodes of lines in the old form.
 func OpenWith(path string, now func() time.Time, topics Topics) *Files {
-	f := &Files{path: path, now: now, agentsTopic: map[string]string{}}
-	data, err := os.ReadFile(path)
+	f := &Files{path: path, now: now, topics: topics, agentsTopic: map[string]string{}}
+	f.rebuildLocked()
+	return f
+}
+
+// Rebuild drops the in-memory index and builds it again from one read of the log. It
+// calls no forge. The answers match an open of the same file.
+func (f *Files) Rebuild() {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	f.rebuildLocked()
+}
+
+// rebuildLocked is Open's read. Under mu, or before the store is shared. It reads the
+// log once, keeps the latest snapshot of each ref, and indexes the edges both ways.
+func (f *Files) rebuildLocked() {
+	data, err := os.ReadFile(f.path)
 	if err != nil && !errors.Is(err, os.ErrNotExist) {
-		log.Printf("%s: %v; starting with no links", filepath.Base(path), err)
+		log.Printf("%s: %v; starting with no links", filepath.Base(f.path), err)
 	}
-	ld := fileLoad{f: f, topics: topics, active: map[key]int{}}
+	// A fresh read names agents nodes as the file does, not as an older index did.
+	f.agentsTopic = map[string]string{}
+	ld := fileLoad{f: f, topics: f.topics, active: map[key]int{}}
 	raws := bytes.Split(data, []byte("\n"))
 	for len(raws) > 0 && len(raws[len(raws)-1]) == 0 {
 		raws = raws[:len(raws)-1]
@@ -288,33 +322,33 @@ func OpenWith(path string, now func() time.Time, topics Topics) *Files {
 		}
 	}
 	if ld.unreadable > 0 {
-		aside := fmt.Sprintf("%s.unreadable-%d", path, now().Unix())
+		aside := fmt.Sprintf("%s.unreadable-%d", f.path, f.now().Unix())
 		// store-bounds: kind=blob; size=100MiB of a file's copies (the newest stays whatever its size); count=3; age=90d; applied=on write and hourly sweep
 		if err := os.WriteFile(aside, data, 0o644); err != nil { //nolint:gosec // G306: the same mode as the lineage file it keeps
-			log.Printf("%s: could not keep the unreadable file as %s: %v", filepath.Base(path), filepath.Base(aside), err)
+			log.Printf("%s: could not keep the unreadable file as %s: %v", filepath.Base(f.path), filepath.Base(aside), err)
 		}
-		store.TrimSetAsides(path)
-		log.Printf("%s: %d lines could not be read; the file is kept as %s", filepath.Base(path), ld.unreadable, filepath.Base(aside))
+		store.TrimSetAsides(f.path)
+		log.Printf("%s: %d lines could not be read; the file is kept as %s", filepath.Base(f.path), ld.unreadable, filepath.Base(aside))
 	}
-	f.links, f.states = ld.links, ld.states
+	f.links, f.states, f.snapshots = ld.links, ld.states, ld.snapshots
 	f.appended = len(raws)
 	if f.prune() || ld.unreadable > 0 || ld.converted {
 		f.rewrite()
 	} else {
 		f.index()
 	}
-	return f
 }
 
-// fileLoad is what OpenWith has read of a lineage file so far: the links (the open ones by
-// key in active), the session states, the unreadable lines, and whether a node was
-// converted to its full form.
+// fileLoad is what a read of a lineage file has so far: the links (the open ones by key
+// in active), the latest snapshot of each ref, the session states, the unreadable lines,
+// and whether a node was converted to its full form.
 type fileLoad struct {
 	f          *Files
 	topics     Topics
 	converted  bool
 	links      []wire.LineageLink
 	states     []change
+	snapshots  map[string]Snapshot
 	active     map[key]int
 	unreadable int
 }
@@ -343,6 +377,10 @@ func (ld *fileLoad) fullLine(l *line) {
 		ld.full(&l.End.To)
 	case l.State != nil:
 		ld.full(&l.State.Node)
+	case l.Snapshot != nil:
+		n := wire.LineageNode{Kind: l.Snapshot.Type, Ref: l.Snapshot.Ref}
+		ld.full(&n)
+		l.Snapshot.Type, l.Snapshot.Ref = n.Kind, n.Ref
 	}
 }
 
@@ -368,8 +406,9 @@ func (ld *fileLoad) full(n *wire.LineageNode) {
 	f.noteTopic(*n)
 }
 
-// apply applies a read line: a link, the end of an open link, or a session's state. It
-// returns false for a line that is none of them.
+// apply applies a read line: a link, the end of an open link, a session's state, or a
+// copied node's snapshot. It returns false for a line that is none of them. A later
+// snapshot for the same ref replaces the one kept.
 func (ld *fileLoad) apply(l line) bool {
 	switch {
 	case l.Link != nil && checkNode(l.Link.From) == nil && checkNode(l.Link.To) == nil:
@@ -391,30 +430,41 @@ func (ld *fileLoad) apply(l line) bool {
 		}
 	case l.State != nil && l.At != nil && checkNode(l.State.Node) == nil:
 		ld.states = append(ld.states, change{l.State.Node, wire.LineageSessionState{State: l.State.State, At: *l.At}})
+	case l.Snapshot != nil && knownSnapshotState(l.Snapshot.State) &&
+		checkNode(wire.LineageNode{Kind: l.Snapshot.Type, Ref: l.Snapshot.Ref}) == nil:
+		s := *l.Snapshot
+		s.Title = cutRunes(s.Title, snapshotTitleMost)
+		s.Labels = boundLabels(s.Labels)
+		if ld.snapshots == nil {
+			ld.snapshots = map[string]Snapshot{}
+		}
+		ld.snapshots[s.Ref] = s
 	default:
 		return false
 	}
 	return true
 }
 
-// index makes active, byNode and stateOf again from links and states.
+// index makes active, the forward and reverse edges, and stateOf again from links and
+// states. snapshots is left as the read or the writes left it: it is not built from links.
 func (f *Files) index() {
 	f.active = map[key]int{}
-	f.byNode = map[wire.LineageNode][]int{}
+	f.forward = map[string][]int{}
+	f.reverse = map[string][]int{}
 	f.stateOf = map[wire.LineageNode][]int{}
 	f.agentsTopic = map[string]string{}
 	for i, c := range f.states {
 		f.stateOf[c.node] = append(f.stateOf[c.node], i)
 		f.noteTopic(c.node)
 	}
+	for _, s := range f.snapshots {
+		f.noteTopic(wire.LineageNode{Kind: s.Type, Ref: s.Ref})
+	}
 	for i, l := range f.links {
 		if l.EndedAt == nil {
 			f.active[keyOf(l)] = i
 		}
-		f.byNode[l.From] = append(f.byNode[l.From], i)
-		if l.To != l.From {
-			f.byNode[l.To] = append(f.byNode[l.To], i)
-		}
+		f.addEdge(i, l)
 		f.noteTopic(l.From)
 		f.noteTopic(l.To)
 	}
@@ -494,7 +544,26 @@ func (f *Files) Realias() {
 		links = append(links, l)
 	}
 	f.links = links
+	f.snapshots = f.aliasedSnapshots()
 	f.index()
+}
+
+// aliasedSnapshots names each snapshot by its repo's name now. Two that become one ref
+// keep the later forge time.
+func (f *Files) aliasedSnapshots() map[string]Snapshot {
+	if len(f.snapshots) == 0 {
+		return f.snapshots
+	}
+	next := make(map[string]Snapshot, len(f.snapshots))
+	for _, s := range f.snapshots {
+		n := f.canonLocked(wire.LineageNode{Kind: s.Type, Ref: s.Ref})
+		s.Type, s.Ref = n.Kind, n.Ref
+		if have, ok := next[s.Ref]; ok && have.UpdatedAt > s.UpdatedAt {
+			continue
+		}
+		next[s.Ref] = s
+	}
+	return next
 }
 
 // removedKindMilestone is the kind of a forge milestone's node, which #3878 removed: prune
@@ -596,8 +665,8 @@ func encode(l line) []byte {
 	return append(b, '\n')
 }
 
-// rewrite writes every link kept, ended ones whole, then every change of state kept, and
-// indexes them again.
+// rewrite writes every link kept, ended ones whole, then every change of state kept, then
+// one snapshot line per ref, and indexes them again. The maps themselves are not a file.
 func (f *Files) rewrite() {
 	var buf bytes.Buffer
 	for _, l := range f.links {
@@ -607,6 +676,15 @@ func (f *Files) rewrite() {
 		at := c.At
 		buf.Write(encode(line{State: &stateLine{c.node, c.State}, At: &at}))
 	}
+	refs := make([]string, 0, len(f.snapshots))
+	for ref := range f.snapshots {
+		refs = append(refs, ref)
+	}
+	sort.Strings(refs)
+	for _, ref := range refs {
+		s := f.snapshots[ref]
+		buf.Write(encode(line{Snapshot: &s}))
+	}
 	if f.file != nil {
 		f.file.Close()
 		f.file = nil
@@ -615,7 +693,7 @@ func (f *Files) rewrite() {
 	if err := store.WriteAtomically(f.path, buf.Bytes(), 0o644); err != nil {
 		log.Printf("%s: could not rewrite: %v", filepath.Base(f.path), err)
 	}
-	f.appended = len(f.links) + len(f.states)
+	f.appended = len(f.links) + len(f.states) + len(f.snapshots)
 	f.index()
 }
 
@@ -653,7 +731,8 @@ func (f *Files) append(l line) error {
 		return err
 	}
 	f.appended++
-	if f.appended > len(f.links)+len(f.states)+rewriteMargin || len(f.links) > MostLinks+rewriteMargin/2 ||
+	kept := len(f.links) + len(f.states) + len(f.snapshots)
+	if f.appended > kept+rewriteMargin || len(f.links) > MostLinks+rewriteMargin/2 ||
 		len(f.states) > MostStates+rewriteMargin/2 {
 		f.prune()
 		f.rewrite()
@@ -712,10 +791,7 @@ func (f *Files) Link(r wire.LineageLinkRequest, at time.Time) (wire.LineageLink,
 	i := len(f.links)
 	f.links = append(f.links, l)
 	f.active[k] = i
-	f.byNode[l.From] = append(f.byNode[l.From], i)
-	if l.To != l.From {
-		f.byNode[l.To] = append(f.byNode[l.To], i)
-	}
+	f.addEdge(i, l)
 	f.noteTopic(l.From)
 	f.noteTopic(l.To)
 	if err := f.append(line{Link: &l}); err != nil {
@@ -780,12 +856,16 @@ func (f *Files) stateNow(n wire.LineageNode) (wire.LineageSessionState, bool) {
 	return f.states[idx[len(idx)-1]].LineageSessionState, true
 }
 
-// linksOf is the indexes in links of a node's links, newest start first. Under mu.
+// linksOf is the indexes in links of a node's links, newest start first, read from the
+// forward and reverse indexes. Under mu. A link counts when this node is one of its ends,
+// so another kind that shares the ref is not this node.
 func (f *Files) linksOf(n wire.LineageNode) []int {
-	idx := f.byNode[n]
-	out := make([]int, 0, len(idx))
-	for i := len(idx) - 1; i >= 0; i-- {
-		out = append(out, idx[i])
+	raw := mergeNewest(f.forward[n.Ref], f.reverse[n.Ref])
+	out := make([]int, 0, len(raw))
+	for _, i := range raw {
+		if l := f.links[i]; l.From == n || l.To == n {
+			out = append(out, i)
+		}
 	}
 	return out
 }
@@ -814,13 +894,9 @@ func (f *Files) ActiveFrom(n wire.LineageNode, rel string) []wire.LineageLink {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	n = f.canonLocked(n)
-	var out []wire.LineageLink
-	for _, i := range f.linksOf(n) {
-		if l := f.links[i]; l.From == n && l.Rel == rel && l.EndedAt == nil {
-			out = append(out, l)
-		}
-	}
-	return out
+	return f.edges(f.forward[n.Ref], func(l wire.LineageLink) bool {
+		return l.From == n && l.Rel == rel && l.EndedAt == nil
+	})
 }
 
 func (f *Files) All() ([]wire.LineageLink, []wire.LineageStateChange) {
