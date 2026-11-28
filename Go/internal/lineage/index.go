@@ -2,7 +2,9 @@ package lineage
 
 import (
 	"fmt"
+	"slices"
 	"sort"
+	"time"
 	"unicode/utf8"
 
 	"github.com/agentloops-dev/agent-loops/Go/wire"
@@ -160,6 +162,7 @@ func (f *Files) Snapshot(ref string) (Snapshot, bool) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	s, ok := f.snapshots[ref]
+	s.Labels = slices.Clone(s.Labels)
 	return s, ok
 }
 
@@ -191,6 +194,10 @@ func (f *Files) PutSnapshot(s Snapshot) error {
 	}
 	f.mu.Lock()
 	defer f.mu.Unlock()
+	return f.putSnapshotLocked(s, true)
+}
+
+func (f *Files) putSnapshotLocked(s Snapshot, compact bool) error {
 	n := f.canonLocked(wire.LineageNode{Kind: s.Type, Ref: s.Ref})
 	s.Type, s.Ref = n.Kind, n.Ref
 	if f.snapshots == nil {
@@ -199,7 +206,7 @@ func (f *Files) PutSnapshot(s Snapshot) error {
 	prev, had := f.snapshots[s.Ref]
 	f.snapshots[s.Ref] = s
 	f.noteTopic(n)
-	if err := f.append(line{Snapshot: &s}); err != nil {
+	if err := f.appendLine(line{Snapshot: &s}, compact); err != nil {
 		if had {
 			f.snapshots[s.Ref] = prev
 		} else {
@@ -208,4 +215,66 @@ func (f *Files) PutSnapshot(s Snapshot) error {
 		return err
 	}
 	return nil
+}
+
+// Snapshots returns the copied nodes. An edge alone does not add a node to this list.
+func (f *Files) Snapshots() []Snapshot {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	out := make([]Snapshot, 0, len(f.snapshots))
+	for _, s := range f.snapshots {
+		s.Labels = slices.Clone(s.Labels)
+		out = append(out, s)
+	}
+	return out
+}
+
+// MergeSnapshot replaces the outgoing forge edges for a newer snapshot. The snapshot
+// follows the edge lines, so a failed append leaves the version open for retry.
+func (f *Files) MergeSnapshot(s Snapshot, edges []wire.LineageLinkRequest, at time.Time) ([]wire.LineageLink, error) {
+	s, err := prepareSnapshot(s)
+	if err != nil {
+		return nil, err
+	}
+	if len(encode(line{Snapshot: &s})) > lineMost+1 {
+		return nil, fmt.Errorf("snapshot %s exceeds the lineage line size", s.Ref)
+	}
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	from := f.canonLocked(wire.LineageNode{Ref: s.Ref, Kind: s.Type})
+	if old, ok := f.snapshots[from.Ref]; ok && (old.UpdatedAt > s.UpdatedAt ||
+		old.UpdatedAt == s.UpdatedAt && (s.State != SnapshotDeleted || old.State == SnapshotDeleted)) {
+		return nil, nil
+	}
+
+	want := make(map[key]bool, len(edges))
+	for _, e := range edges {
+		want[key{from, f.canonLocked(e.To), e.Rel}] = true
+	}
+	var changed []wire.LineageLink
+	for _, l := range f.edges(f.forward[from.Ref], func(l wire.LineageLink) bool {
+		return l.From == from && l.EndedAt == nil && l.Source == SourceForge &&
+			(l.Rel == RelPartOf || l.Rel == RelBlockedBy || l.Rel == RelReferences || l.Rel == RelFixes)
+	}) {
+		if want[keyOf(l)] {
+			continue
+		}
+		ended, err := f.endLocked(wire.LineageEndRequest{From: from, To: l.To, Rel: l.Rel}, at, false)
+		if err != nil {
+			return changed, err
+		}
+		changed = append(changed, ended...)
+	}
+	for _, e := range edges {
+		e.From, e.To, e.Source = from, f.canonLocked(e.To), SourceForge
+		if _, ok := f.active[key{from, e.To, e.Rel}]; ok {
+			continue
+		}
+		l, err := f.linkLocked(e, at, false)
+		if err != nil {
+			return changed, err
+		}
+		changed = append(changed, l)
+	}
+	return changed, f.putSnapshotLocked(s, false)
 }
