@@ -16,12 +16,14 @@ package lineage
 
 import (
 	"bytes"
+	"cmp"
 	"errors"
 	"fmt"
 	"log"
 	"os"
 	"path/filepath"
 	"regexp"
+	"slices"
 	"sort"
 	"sync"
 	"time"
@@ -118,13 +120,14 @@ const (
 // answer holds at most MostAnswer links or states, and a walk reaches at most MostNodes
 // nodes, at most MostDepth links away.
 const (
-	KeepEnded    = 90 * 24 * time.Hour
-	MostLinks    = 20_000
-	MostStates   = 20_000
-	MostAnswer   = 500
-	MostNodes    = 500
-	MostDepth    = 4
-	DefaultDepth = 2
+	KeepEnded     = 90 * 24 * time.Hour
+	MostLinks     = 20_000
+	MostStates    = 20_000
+	MostSnapshots = 20_000
+	MostAnswer    = 500
+	MostNodes     = 500
+	MostDepth     = 4
+	DefaultDepth  = 2
 	// rewriteMargin is how many lines past the links kept the file may grow before it is
 	// written again whole.
 	rewriteMargin = 2_000
@@ -132,6 +135,10 @@ const (
 
 // Store is the lineage graph, for reads and writes.
 type Store interface {
+	Snapshot(ref string) (Snapshot, bool)
+	Snapshots() []Snapshot
+	MergeSnapshot(s Snapshot, edges []wire.LineageLinkRequest, at time.Time) ([]wire.LineageLink, error)
+
 	// Link starts a link at at. When the same link (from, to, rel) is active already, it
 	// is the answer, unchanged.
 	Link(r wire.LineageLinkRequest, at time.Time) (wire.LineageLink, error)
@@ -576,7 +583,28 @@ func (f *Files) prune() bool {
 	kept := Bound(f.links, f.now())
 	dropped := len(kept) != len(f.links)
 	f.links = kept
-	return f.pruneStates() || dropped
+	statesDropped := f.pruneStates()
+	snapshotsDropped := f.pruneSnapshots()
+	return dropped || statesDropped || snapshotsDropped
+}
+
+// pruneSnapshots keeps the most recent copied nodes. Older refs remain resolvable on demand.
+func (f *Files) pruneSnapshots() bool {
+	over := len(f.snapshots) - MostSnapshots
+	if over <= 0 {
+		return false
+	}
+	oldest := make([]Snapshot, 0, len(f.snapshots))
+	for _, s := range f.snapshots {
+		oldest = append(oldest, s)
+	}
+	slices.SortFunc(oldest, func(a, b Snapshot) int {
+		return cmp.Or(cmp.Compare(a.UpdatedAt, b.UpdatedAt), cmp.Compare(a.Ref, b.Ref))
+	})
+	for _, s := range oldest[:over] {
+		delete(f.snapshots, s.Ref)
+	}
+	return true
 }
 
 // Bound is links, oldest start first, within the bounds at now: the links of a removed
@@ -700,7 +728,14 @@ func (f *Files) rewrite() {
 // append writes one line with one write on an O_APPEND descriptor, so it lands whole; a
 // file left ending in a torn line is given a newline first. The change is in links before,
 // so a file written again whole here holds it.
-func (f *Files) append(l line) error {
+func (f *Files) append(l line) error { return f.appendLine(l, true) }
+
+func (f *Files) appendLine(l line, compact bool) error {
+	// A poll can append past the maintenance threshold, but must leave compaction
+	// to the existing store maintenance.
+	if !compact && f.appended >= MostLinks+MostStates+MostSnapshots+2*rewriteMargin {
+		return fmt.Errorf("lineage poll must wait for store maintenance: %w", store.ErrLimit)
+	}
 	b := encode(l)
 	if b == nil {
 		return errors.New("could not encode the link")
@@ -712,7 +747,7 @@ func (f *Files) append(l line) error {
 		if err := os.MkdirAll(filepath.Dir(f.path), 0o755); err != nil { //nolint:gosec // G301: as readable as the lineage file in it
 			return err
 		}
-		// store-bounds: kind=graph; size=176MiB; age=until-deleted; applied=on write (20_000 links, 20_000 states and the lines past them, 4KiB a line, refused), at open and hourly sweep (ended links and old states 90d)
+		// store-bounds: kind=graph; size=251MiB; age=until-deleted; applied=on write (line size and poll append ceiling refused), at open and hourly sweep
 		file, err := os.OpenFile(f.path, os.O_WRONLY|os.O_APPEND|os.O_CREATE, 0o644)
 		if err != nil {
 			return err
@@ -732,8 +767,8 @@ func (f *Files) append(l line) error {
 	}
 	f.appended++
 	kept := len(f.links) + len(f.states) + len(f.snapshots)
-	if f.appended > kept+rewriteMargin || len(f.links) > MostLinks+rewriteMargin/2 ||
-		len(f.states) > MostStates+rewriteMargin/2 {
+	if compact && (f.appended > kept+rewriteMargin || len(f.links) > MostLinks+rewriteMargin/2 ||
+		len(f.states) > MostStates+rewriteMargin/2 || len(f.snapshots) > MostSnapshots+rewriteMargin/2) {
 		f.prune()
 		f.rewrite()
 	}
@@ -745,7 +780,7 @@ func (f *Files) Prune() int {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	before := len(f.links)
-	if !f.prune() {
+	if !f.prune() && f.appended <= len(f.links)+len(f.states)+len(f.snapshots)+rewriteMargin {
 		return 0
 	}
 	f.rewrite()
@@ -782,6 +817,10 @@ func (f *Files) Link(r wire.LineageLinkRequest, at time.Time) (wire.LineageLink,
 	}
 	f.mu.Lock()
 	defer f.mu.Unlock()
+	return f.linkLocked(r, at, true)
+}
+
+func (f *Files) linkLocked(r wire.LineageLinkRequest, at time.Time, compact bool) (wire.LineageLink, error) {
 	r.From, r.To = f.canonLocked(r.From), f.canonLocked(r.To)
 	l := wire.LineageLink{From: r.From, To: r.To, Rel: r.Rel, Source: r.Source, At: wire.DateOf(at)}
 	k := keyOf(l)
@@ -794,7 +833,7 @@ func (f *Files) Link(r wire.LineageLinkRequest, at time.Time) (wire.LineageLink,
 	f.addEdge(i, l)
 	f.noteTopic(l.From)
 	f.noteTopic(l.To)
-	if err := f.append(line{Link: &l}); err != nil {
+	if err := f.appendLine(line{Link: &l}, compact); err != nil {
 		// Not written, so not kept: the write failed before any rewrite.
 		f.links = f.links[:i]
 		f.index()
@@ -806,6 +845,10 @@ func (f *Files) Link(r wire.LineageLinkRequest, at time.Time) (wire.LineageLink,
 func (f *Files) End(r wire.LineageEndRequest, at time.Time) ([]wire.LineageLink, error) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
+	return f.endLocked(r, at, true)
+}
+
+func (f *Files) endLocked(r wire.LineageEndRequest, at time.Time, compact bool) ([]wire.LineageLink, error) {
 	r.From, r.To = f.canonLocked(r.From), f.canonLocked(r.To)
 	k := key{r.From, r.To, r.Rel}
 	i, on := f.active[k]
@@ -816,7 +859,7 @@ func (f *Files) End(r wire.LineageEndRequest, at time.Time) ([]wire.LineageLink,
 	f.links[i].EndedAt = &end
 	delete(f.active, k)
 	ended := f.links[i]
-	if err := f.append(line{End: &r, At: &end}); err != nil {
+	if err := f.appendLine(line{End: &r, At: &end}, compact); err != nil {
 		f.links[i].EndedAt = nil
 		f.active[k] = i
 		return nil, err

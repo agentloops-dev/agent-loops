@@ -374,6 +374,7 @@ func newWith(ctx context.Context, root string, opts startOptions) (*Daemon, erro
 	d.startReviews()
 	// The forge items that ask the person for something, as requests (#3865).
 	d.startForgeRequests()
+	d.goLoop("lineage forge poll", d.pollLineageEvery)
 	// The deploys waiting for the person, in Needs You (#3587).
 	d.startDeploys()
 	d.installDefaultToolsets()
