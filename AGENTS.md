@@ -8,6 +8,11 @@
 - **For a task a skill covers:** USE the skill in `.agents/skills/`.
 - **When a task calls for a specialist perspective:** ADOPT a persona from `.agents/personas/`.
 
+## Naming an issue to Alex
+
+- **Name the number and link it.** In every message Alex reads — a reply, a notice, a question card, a next-step prompt, or a comment on an issue or pull request — the first mention of an issue, epic or pull request carries a few words saying what it is and a Markdown link to it on its forge: `[#7033 (work goes by epic)](https://github.com/agentloops-dev/agent-loops/issues/7033)` or `[P#7243 (fix pushes need no ci lease)](https://github.com/agentloops-dev/agent-loops/pull/7243)`. A bare `#7033` makes Alex look it up. Use the forge's own address for Linear, Jira and the rest; a repeat mention in the same message needs no name or link.
+- This rule is for messages to Alex. The compact `#NNN` citations in this file, in specs, in commits and in commit lines stay as they are.
+
 ## Libraries before our own code
 
 - Before writing a parser, protocol, client, format or algorithm, look for a library. Use it when one fits.
