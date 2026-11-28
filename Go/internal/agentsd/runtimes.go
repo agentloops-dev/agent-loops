@@ -469,6 +469,7 @@ outer:
 
 // needsSignIn is the -32036 credentialWanted the window answers by lending this Mac's
 // sign-in (Lending.swift), for Claude and Codex on a host that has none of its own.
+// Grok is the same want with no lend: its device-code card is the answer (#7716).
 func (d *Daemon) needsSignIn(runtimeID string) error {
 	// A Mac's own agents use the Mac's own sign-in (in the Keychain for Claude): nothing is
 	// lent to them, and nothing is wanted (DaemonCore+Credentials, onServer false; #1138).
@@ -482,6 +483,10 @@ func (d *Daemon) needsSignIn(runtimeID string) error {
 		}
 	case "codex":
 		if d.ownCodexSignIn() {
+			return nil
+		}
+	case "grok":
+		if ownGrokSignIn() {
 			return nil
 		}
 	default:

@@ -16,7 +16,7 @@ import (
 // card lets that turn go. Before, the start was refused with "needs a key", so there was no
 // agent to show the card on.
 func TestANewAgentOnAServerWithNoSignInShowsTheFirstCard(t *testing.T) {
-	for _, runtimeID := range []string{"codex", "claude"} {
+	for _, runtimeID := range []string{"codex", "claude", "grok"} {
 		t.Run(runtimeID, func(t *testing.T) { firstCardOnANewAgent(t, runtimeID) })
 	}
 }

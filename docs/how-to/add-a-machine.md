@@ -185,13 +185,14 @@ does not ask. The server's agents use Claude as you, through this Mac, whenever 
 is awake. The sign-in itself stays on this Mac. Only your own machines get it. To not use
 this Mac's, sign Claude in on the server before an agent there needs it.
 
-### Sign Claude or Codex in on the server from the web page
+### Sign Claude, Codex or Grok in on the server from the web page
 
-With no Mac to lend a sign-in, sign Claude or Codex in on the server itself (#3349). The
-server needs no browser: the web page opens the sign-in page in yours.
+With no Mac to lend a sign-in, sign Claude, Codex or Grok in on the server itself (#3349, #7716).
+The server needs no browser: the web page opens the sign-in page in yours. A question card
+shows the same link and code when an agent on that server needs the runtime.
 
-1. On the web page, open **Machines ▸ Runtimes**. Under the server's heading, Claude or
-   Codex says **Not usable: not signed in**. Click **Sign In…**.
+1. On the web page, open **Machines ▸ Runtimes**. Under the server's heading, Claude, Codex
+   or Grok says **Not usable: not signed in**. Click **Sign In…**.
 2. Click the link, and sign in to your account on the page it opens. (The copy icon next
    to it copies the link.)
    - **Claude:** the page gives a code. Copy it, click the paste icon next to the code field, and
@@ -199,8 +200,11 @@ server needs no browser: the web page opens the sign-in page in yours.
      Claude makes a sign-in that lasts a year, kept on the server for Agent Loops only.
    - **Codex:** type the code the sheet shows on the page, then click **Done**. If OpenAI
      does not take the code, turn on device code sign-in in ChatGPT's security settings.
-3. Or click **Use an API Key Instead**, and paste an Anthropic or OpenAI API key. For
-   Claude, a token that `claude setup-token` made on another computer works too.
+   - **Grok:** type the code the sheet shows on the page, then click **Done**. Grok keeps
+     that sign-in on the server, in `~/.grok/auth.json`.
+3. Or, for Claude or Codex, click **Use an API Key Instead**, and paste an Anthropic or OpenAI
+   API key. For Claude, a token that `claude setup-token` made on another computer works too.
+   Grok's sheet has no API key. An xAI key is `XAI_API_KEY` in Secrets.
 
 The row then says **Signed in on this machine**. A server that uses this Mac's sign-in
 does not offer **Sign In…**.
