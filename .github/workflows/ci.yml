@@ -1011,10 +1011,11 @@ jobs:
     # `always()`, as in test-swift: a failed `changes` runs this job rather than skip it.
     if: ${{ always() && !cancelled() && (!inputs.jobs || contains(format(' {0} ', inputs.jobs), ' test ')) && needs.changes.outputs.gomac != 'skip' }}
     runs-on: xcode-27
-    # The limit of every job, as in `go` (#5673): the Go tests on a Mac take about 6 to 7
-    # minutes, and their restore about 1 to 2. The "Time left for" step below reads the same
-    # number as JOB_MINUTES; change them together.
-    timeout-minutes: 20
+    # The limit of every job, as in `go` (#5673): a cold Mac Go run took nearly 16 minutes
+    # (#7684), more than the 16 minutes its step had, so 30 leaves room for a cold cache and
+    # the steps after it. The "Time left for" step below reads the same number as JOB_MINUTES;
+    # change them together.
+    timeout-minutes: 30
     permissions:
       contents: read
       actions: write
@@ -1100,7 +1101,7 @@ jobs:
         if: env.GO != 'skip'
         env:
           START: ${{ steps.clock.outputs.start }}
-          JOB_MINUTES: 20
+          JOB_MINUTES: 30
           RESERVE: 3
         run: bash scripts/ci-time-left.sh
       # Each tracked file's time from its content, as in `go` (#5677): Go's test cache then runs
