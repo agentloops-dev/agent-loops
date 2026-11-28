@@ -1,0 +1,211 @@
+package lineage
+
+import (
+	"fmt"
+	"sort"
+	"unicode/utf8"
+
+	"github.com/agentloops-dev/agent-loops/Go/wire"
+)
+
+// A copied node is one snapshot line in the log (#7698). A later line for the same ref
+// replaces it. The bounds keep the line under the 4 KiB limit when the title is 100
+// non-ASCII characters and the ref is at its longest.
+const (
+	snapshotTitleMost  = 100
+	snapshotLabelsMost = 16
+	snapshotLabelMost  = 64
+
+	// The forge states a snapshot may name (#7698).
+	SnapshotOpen    = "open"
+	SnapshotClosed  = "closed"
+	SnapshotMerged  = "merged"
+	SnapshotDeleted = "deleted"
+)
+
+// Snapshot is the latest copied node for a ref: the fields the forge is master of, cut
+// to the bounds. Edges are not on it. UpdatedAt is the forge time, for a later poll to
+// dedupe (#7699).
+type Snapshot struct {
+	Ref       string    `json:"ref"`
+	Title     string    `json:"title,omitempty"`
+	State     string    `json:"state"`
+	Type      string    `json:"type"`
+	Labels    []string  `json:"labels,omitempty"`
+	UpdatedAt wire.Date `json:"updatedAt"`
+}
+
+func knownSnapshotState(state string) bool {
+	switch state {
+	case SnapshotOpen, SnapshotClosed, SnapshotMerged, SnapshotDeleted:
+		return true
+	default:
+		return false
+	}
+}
+
+// prepareSnapshot checks a snapshot and cuts its title and labels to the bounds. The ref
+// is checked as given: a repo move may lengthen it after this, as a link's ref may.
+func prepareSnapshot(s Snapshot) (Snapshot, error) {
+	if err := checkNode(wire.LineageNode{Kind: s.Type, Ref: s.Ref}); err != nil {
+		return Snapshot{}, err
+	}
+	if !knownSnapshotState(s.State) {
+		return Snapshot{}, fmt.Errorf("state %q: want open, closed, merged or deleted", s.State)
+	}
+	s.Title = cutRunes(s.Title, snapshotTitleMost)
+	s.Labels = boundLabels(s.Labels)
+	return s, nil
+}
+
+// boundLabels cuts each name to 64 bytes on a UTF-8 boundary, drops an empty name and a
+// duplicate, sorts by bytes, and keeps the first 16. Decided: duplicates go, because the
+// cap counts names. Alex can overrule.
+func boundLabels(in []string) []string {
+	if len(in) == 0 {
+		return nil
+	}
+	seen := make(map[string]bool, len(in))
+	out := make([]string, 0, len(in))
+	for _, name := range in {
+		name = cutUTF8Bytes(name, snapshotLabelMost)
+		if name == "" || seen[name] {
+			continue
+		}
+		seen[name] = true
+		out = append(out, name)
+	}
+	sort.Strings(out)
+	if len(out) > snapshotLabelsMost {
+		out = out[:snapshotLabelsMost]
+	}
+	return out
+}
+
+// cutRunes keeps the first n Unicode code points.
+func cutRunes(s string, n int) string {
+	if n <= 0 || s == "" {
+		return ""
+	}
+	i := 0
+	for range n {
+		if i >= len(s) {
+			return s
+		}
+		_, size := utf8.DecodeRuneInString(s[i:])
+		i += size
+	}
+	return s[:i]
+}
+
+// cutUTF8Bytes keeps the longest prefix of at most n bytes that is valid UTF-8.
+func cutUTF8Bytes(s string, n int) string {
+	if len(s) <= n {
+		return s
+	}
+	s = s[:n]
+	for s != "" && !utf8.ValidString(s) {
+		s = s[:len(s)-1]
+	}
+	return s
+}
+
+// addEdge records link i on the forward index of its start and, when the ends differ, on
+// the reverse index of its end. Indexes are oldest first. Under mu, with the maps made.
+func (f *Files) addEdge(i int, l wire.LineageLink) {
+	f.forward[l.From.Ref] = append(f.forward[l.From.Ref], i)
+	if l.To != l.From {
+		f.reverse[l.To.Ref] = append(f.reverse[l.To.Ref], i)
+	}
+}
+
+// mergeNewest merges two oldest-first index lists into one newest-first list. An index
+// that is in both is kept once.
+func mergeNewest(a, b []int) []int {
+	out := make([]int, 0, len(a)+len(b))
+	i, j := len(a)-1, len(b)-1
+	for i >= 0 || j >= 0 {
+		switch {
+		case j < 0 || (i >= 0 && a[i] > b[j]):
+			out = append(out, a[i])
+			i--
+		case i < 0 || b[j] > a[i]:
+			out = append(out, b[j])
+			j--
+		default:
+			out = append(out, a[i])
+			i--
+			j--
+		}
+	}
+	return out
+}
+
+// edges is the links at idx, newest first, that keep says. Under mu.
+func (f *Files) edges(idx []int, keep func(wire.LineageLink) bool) []wire.LineageLink {
+	var out []wire.LineageLink
+	for i := len(idx) - 1; i >= 0; i-- {
+		l := f.links[idx[i]]
+		if keep(l) {
+			out = append(out, l)
+		}
+	}
+	return out
+}
+
+// Snapshot is the latest copied node for ref, after a read of the log. ok is false when
+// the log has no snapshot for it. An edge may name such a ref: the edge stays, and this
+// does not invent a node.
+func (f *Files) Snapshot(ref string) (Snapshot, bool) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	s, ok := f.snapshots[ref]
+	return s, ok
+}
+
+// Forward is the links from n, newest start first, from the forward index. It does not
+// read the log.
+func (f *Files) Forward(n wire.LineageNode) []wire.LineageLink {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	n = f.canonLocked(n)
+	return f.edges(f.forward[n.Ref], func(l wire.LineageLink) bool { return l.From == n })
+}
+
+// Reverse is the links to n, newest start first, from the reverse index. It does not
+// read the log, and it is not cut at MostAnswer: a node's older incoming links stay when
+// newer ones would fill Links.
+func (f *Files) Reverse(n wire.LineageNode) []wire.LineageLink {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	n = f.canonLocked(n)
+	return f.edges(f.reverse[n.Ref], func(l wire.LineageLink) bool { return l.To == n })
+}
+
+// PutSnapshot records a copied node. A later call for the same ref replaces the snapshot.
+// The line is appended to the log. The maps are not written as their own file.
+func (f *Files) PutSnapshot(s Snapshot) error {
+	s, err := prepareSnapshot(s)
+	if err != nil {
+		return err
+	}
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	n := f.canonLocked(wire.LineageNode{Kind: s.Type, Ref: s.Ref})
+	s.Type, s.Ref = n.Kind, n.Ref
+	if f.snapshots == nil {
+		f.snapshots = map[string]Snapshot{}
+	}
+	prev, had := f.snapshots[s.Ref]
+	f.snapshots[s.Ref] = s
+	f.noteTopic(n)
+	if err := f.append(line{Snapshot: &s}); err != nil {
+		if had {
+			f.snapshots[s.Ref] = prev
+		} else {
+			delete(f.snapshots, s.Ref)
+		}
+		return err
+	}
+	return nil
+}

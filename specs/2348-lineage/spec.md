@@ -47,6 +47,12 @@ A graph that links the parts of the SDLC. The host keeps it. The other slices fi
     written again.
   - When the file has 2,000 lines more than the links it keeps, the host writes it again
     whole, through a temporary file and a rename. An ended link is then one line.
+  - **The index (#7701, the decision on #7698).** On open, one read builds three maps in
+    memory: the latest snapshot of each ref, the edges from each ref, and the edges to
+    each ref. The maps are not a file. `Rebuild` drops them and reads the log again, and
+    calls no forge. Existing walks read the maps. A copied node is a `snapshot` line
+    (`ref`, `title`, `state`, `type`, `labels`, `updatedAt`). A later line for the same
+    ref replaces it. Edges stay link lines. A link may name a ref that has no snapshot.
 - **Bounds:**
   - An ended link is kept for 90 days after its end.
   - The store keeps at most 20,000 links. The oldest ended links go first, then the oldest
