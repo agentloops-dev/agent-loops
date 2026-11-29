@@ -82,11 +82,14 @@ func TestFolderCheckpointAfterRestart(t *testing.T) {
 
 	// Leave an intact header and some data, but change a payload byte. A fresh
 	// copy must scan and hash the records from the store.
-	p := filepath.Join(root, checkpointDir, checkpointFile)
-	data, err := os.ReadFile(p)
+	scratch, err := os.OpenRoot(root)
+	must(t, err)
+	t.Cleanup(func() { must(t, scratch.Close()) })
+	p := filepath.Join(checkpointDir, checkpointFile)
+	data, err := scratch.ReadFile(p)
 	must(t, err)
 	data[len(data)-1] ^= 1
-	must(t, os.WriteFile(p, data, 0o600))
+	must(t, scratch.WriteFile(p, data, 0o600))
 
 	fourth := reopen()
 	got, err = fourth.List(ctx, "v1/")
