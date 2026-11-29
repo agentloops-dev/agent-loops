@@ -7,7 +7,7 @@
     "lint": {
       "executor": "nx:run-commands",
       "options": {
-        "command": "scripts/lint.sh shell zsh checks dupes",
+        "command": "scripts/lint.sh shell zsh checks design-tokens dupes",
         "cwd": "{workspaceRoot}"
       },
       "inputs": [

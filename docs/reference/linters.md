@@ -21,6 +21,7 @@ is what each target runs.
 | `repo-lint:lint` | shellcheck (`-S warning`, `.shellcheckrc`) | a finding | `go` (Linux) |
 | `repo-lint:lint` | `zsh -n` | a syntax error | `go` (Linux) |
 | `repo-lint:lint` | our text checks (`scripts/check-*.py` and the other self-tests) | a failure | `go` (Linux) |
+| `repo-lint:lint` | design token use (`scripts/check-design-tokens.py`) | a new finding or an obsolete entry in `design/usage-baseline.txt` | `go` (Linux) |
 | `repo-lint:lint` | jscpd (`.jscpd.json`) | a clone not in `.jscpd-baseline.txt` | `go` (Linux) |
 | `swift-lint:lint` | SwiftLint (`.swiftlint.yml`) | a finding not in `.swiftlint-baseline.json` | `swift-lint` (macOS) |
 
@@ -48,6 +49,20 @@ findings main had when they were made to fail. A finding that only moves stays i
 as no baseline holds a line number. jscpd's key is the pair of files of a clone, one line per
 clone, so a second clone between the same two files is new. Fix an old finding, then run
 `scripts/lint.sh --baseline` to drop it from the list. Never add a new finding to a baseline.
+
+## Design token use
+
+In `App/Sources`, `Remote/Sources` and `Shared/UI`, the check looks for numeric corner radii,
+`.font(.system(size: …))`, shadows, gradients, glass, materials and direct calls to
+`.alert(…)`. Use `HeldAlert` for alerts. In `Web/src` outside `theme/`, it checks CSS for
+numeric font sizes and border radii, shadows and gradients. It also checks JSX and TSX for
+inline style objects. The shadow check accepts values from the shadow tokens and `none`.
+
+If a value must stay, put `design-token-ignore RULE: reason` in a comment on the line
+where the finding starts. Use the rule name from the lint output. For example, a CSS
+declaration can end with `/* design-token-ignore radius: Match the image corners. */`.
+After a fix or suppression, run `scripts/lint.sh --baseline design-tokens`.
+This command removes obsolete entries and reports new findings.
 
 ## Cognitive complexity
 
