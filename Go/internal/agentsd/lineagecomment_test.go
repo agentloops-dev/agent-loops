@@ -1,7 +1,9 @@
 package agentsd
 
 import (
+	"bytes"
 	"context"
+	"errors"
 	"fmt"
 	"os"
 	"path/filepath"
@@ -47,6 +49,7 @@ type fakeCommenter struct {
 	mu    sync.Mutex
 	posts []string
 	ids   []string
+	fail  bool
 }
 
 func (f *fakeCommenter) comment(_ context.Context, r prCommentRecord, body string) (string, error) {
@@ -54,19 +57,21 @@ func (f *fakeCommenter) comment(_ context.Context, r prCommentRecord, body strin
 	defer f.mu.Unlock()
 	f.posts = append(f.posts, body)
 	f.ids = append(f.ids, r.ID)
+	if f.fail {
+		f.fail = false
+		return "", errors.New("forge unavailable")
+	}
 	return "77", nil
 }
 
 // #2352: a merge posts one comment with the PR's cost and its issue's; more cost later
 // edits that comment; tokens only says no cost; off says nothing.
 func TestAMergedPRSaysWhatItCost(t *testing.T) {
-	d, c := start(t, t.TempDir())
-	defer d.Shutdown()
+	root := t.TempDir()
 	fake := &fakeCommenter{}
-	was, wasAfter := prCommenter, prCommentAfter
-	prCommenter, prCommentAfter = fake.comment, time.Hour
-	defer func() { prCommenter, prCommentAfter = was, wasAfter }()
-
+	setFor(t, &prCommenter, fake.comment)
+	setFor(t, &prCommentAfter, time.Hour)
+	d, c := start(t, root)
 	dir := folder(t, c, 1)
 	d.repos = map[string]forgeRepo{dir: {"github", "alexec/agents"}}
 	c.call(t, 2, "folders/setPRCostComment", map[string]any{"folder": store.FolderURL(dir), "prCostComment": "cost"})
@@ -88,11 +93,31 @@ func TestAMergedPRSaysWhatItCost(t *testing.T) {
 	d.lineageEvent(event("checks.failed"))
 	d.lineageEvent(event("pr.merged"))
 	d.lineageSettle(2 * time.Second)
+	before, err := os.ReadFile(d.lineagePath())
+	if err != nil {
+		t.Fatal(err)
+	}
+	fake.fail = true
+	d.flushPRComments()
+	after, err := os.ReadFile(d.lineagePath())
+	if err != nil || !bytes.Equal(before, after) {
+		t.Fatalf("failed comment write changed the lineage log: %v", err)
+	}
+	d.commentMu.Lock()
+	retryScheduled := d.commentTimer != nil
+	d.commentMu.Unlock()
+	if !retryScheduled {
+		t.Fatal("failed comment write did not schedule a retry")
+	}
+	// The pending write survives a restart with no new merge or cost event.
+	d.Shutdown()
+	d, c = start(t, root)
 	d.flushPRComments()
 
-	if len(fake.posts) != 1 || fake.ids[0] != "" {
-		t.Fatalf("%q", fake.posts)
+	if len(fake.posts) != 2 || fake.ids[0] != "" || fake.ids[1] != "" || fake.posts[0] != fake.posts[1] {
+		t.Fatalf("%q %q", fake.posts, fake.ids)
 	}
+	fake.posts, fake.ids = fake.posts[1:], fake.ids[1:]
 	body := fake.posts[0]
 	for _, want := range []string{prCommentMark, "| Cost | $3.00 |", "| Tokens | 12.0k in, 500 out |", "| Sessions | 1 |",
 		"| Failed CI rounds | 1 |", "With the work on #7."} {
@@ -107,26 +132,30 @@ func TestAMergedPRSaysWhatItCost(t *testing.T) {
 		t.Fatalf("%d posts", len(fake.posts))
 	}
 	// More cost on the issue after the merge edits the same comment.
-	d.bankSessionCost(a.ID, wire.Cost{Amount: 4, Currency: "USD"})
+	add := wire.LineageCost{Cost: map[string]float64{"USD": 1}}
+	d.bankWork(&a, add)
 	d.lineageSettle(2 * time.Second)
+	fake.fail = true
 	d.flushPRComments()
-	if len(fake.posts) != 2 || fake.ids[1] != "77" || !strings.Contains(fake.posts[1], "| Cost | $4.00 |") {
+	d.flushPRComments()
+	if len(fake.posts) != 3 || fake.ids[1] != "77" || fake.ids[2] != "77" ||
+		fake.posts[1] != fake.posts[2] || !strings.Contains(fake.posts[2], "| Cost | $4.00 |") {
 		t.Fatalf("%q %q", fake.posts, fake.ids)
 	}
 	// Tokens only: no cost.
 	c.call(t, 3, "folders/setPRCostComment", map[string]any{"folder": store.FolderURL(dir), "prCostComment": "tokens"})
-	d.bankSessionCost(a.ID, wire.Cost{Amount: 5, Currency: "USD"})
+	d.bankWork(&a, add)
 	d.lineageSettle(2 * time.Second)
 	d.flushPRComments()
-	if len(fake.posts) != 3 || strings.Contains(fake.posts[2], "| Cost |") {
+	if len(fake.posts) != 4 || strings.Contains(fake.posts[3], "| Cost |") {
 		t.Fatalf("%q", fake.posts)
 	}
 	// Off: nothing more.
 	c.call(t, 4, "folders/setPRCostComment", map[string]any{"folder": store.FolderURL(dir), "prCostComment": "off"})
-	d.bankSessionCost(a.ID, wire.Cost{Amount: 6, Currency: "USD"})
+	d.bankWork(&a, add)
 	d.lineageSettle(2 * time.Second)
 	d.flushPRComments()
-	if len(fake.posts) != 3 {
+	if len(fake.posts) != 4 {
 		t.Fatalf("%q", fake.posts)
 	}
 }

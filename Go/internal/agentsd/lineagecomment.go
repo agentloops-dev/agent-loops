@@ -41,7 +41,8 @@ const (
 	// prCommentsKept bounds the file: the PRs merged longest ago go first.
 	prCommentsKept = 500
 	// prCommentKeep is how long after its merge a PR's comment is still edited.
-	prCommentKeep = 30 * 24 * time.Hour
+	prCommentKeep       = 30 * 24 * time.Hour
+	prCommentRetryAfter = 5 * time.Minute
 	// prCommentBytes is the largest record, with its ref.
 	prCommentBytes = 64 << 10
 )
@@ -59,6 +60,8 @@ type prCommentRecord struct {
 	ID       string    `json:"id,omitempty"`
 	Body     string    `json:"body,omitempty"`
 	MergedAt time.Time `json:"mergedAt"`
+	// Pending stays set until the forge accepts the current body.
+	Pending bool `json:"pending,omitempty"`
 	// Parts is the nodes the body added up, by ref: a change to one edits the comment.
 	Parts []string `json:"parts,omitempty"`
 }
@@ -144,8 +147,23 @@ func (d *Daemon) prMerged(repo forgeRepo, n int, pr wire.LineageNode) {
 		f.PRs[pr.Ref] = r
 	}
 	r.Folder, r.MergedAt = folder, nowFunc()
+	r.Pending = true
 	d.commentDirty[pr.Ref] = true
-	d.prCommentSoonLocked()
+	d.saveCommentsLocked()
+	d.schedulePRCommentsLocked(prCommentAfter)
+}
+
+// resumePRComments queues writes that were still pending when the host stopped.
+func (d *Daemon) resumePRComments() {
+	d.commentMu.Lock()
+	defer d.commentMu.Unlock()
+	now := nowFunc()
+	for ref, r := range d.prCommentsLocked().PRs {
+		if r.Pending && now.Sub(r.MergedAt) <= prCommentKeep {
+			d.commentDirty[ref] = true
+		}
+	}
+	d.schedulePRCommentsLocked(prCommentAfter)
 }
 
 // prCostChanged edits, soon, the comments that added up one of nodes.
@@ -160,20 +178,26 @@ func (d *Daemon) prCostChanged(nodes []wire.LineageNode) {
 	for _, n := range nodes {
 		changed[n.Ref] = true
 	}
+	save := false
 	for ref, r := range f.PRs {
 		for _, p := range r.Parts {
 			if changed[p] {
 				d.commentDirty[ref] = true
-				d.prCommentSoonLocked()
+				save = save || !r.Pending
+				r.Pending = true
 				break
 			}
 		}
 	}
+	if save {
+		d.saveCommentsLocked()
+	}
+	d.schedulePRCommentsLocked(prCommentAfter)
 }
 
-func (d *Daemon) prCommentSoonLocked() {
-	if d.commentTimer == nil {
-		d.commentTimer = time.AfterFunc(prCommentAfter, d.jobFunc("lineagecomment timer", func() { d.goJob("pr cost comments", d.flushPRComments) }))
+func (d *Daemon) schedulePRCommentsLocked(after time.Duration) {
+	if d.commentTimer == nil && len(d.commentDirty) > 0 {
+		d.commentTimer = time.AfterFunc(after, d.jobFunc("pr cost comments", d.flushPRComments))
 	}
 }
 
@@ -182,6 +206,9 @@ func (d *Daemon) flushPRComments() {
 	d.commentRun.Lock()
 	defer d.commentRun.Unlock()
 	d.commentMu.Lock()
+	if d.commentTimer != nil {
+		d.commentTimer.Stop()
+	}
 	d.commentTimer = nil
 	f := d.prCommentsLocked()
 	type job struct {
@@ -205,15 +232,18 @@ func (d *Daemon) flushPRComments() {
 	}
 
 	now := nowFunc()
+	var retry []string
 	for _, j := range jobs {
 		r := j.r
 		mode := d.prCostCommentOf(r.Folder)
 		if mode == wire.PRCostCommentOff || now.Sub(r.MergedAt) > prCommentKeep {
+			d.finishPRComment(j.ref, r.ID, r.Body)
 			continue
 		}
 		pr := forgeRepo{r.Forge, r.Path}.pr(r.Number)
-		body, parts := d.prCostBody(pr, mode)
+		body := d.prCostBody(j.ref, pr, mode)
 		if body == r.Body {
+			d.finishPRComment(j.ref, r.ID, body)
 			continue
 		}
 		commenter := prCommenter
@@ -223,15 +253,31 @@ func (d *Daemon) flushPRComments() {
 		id, err := commenter(d.ctx, r, body)
 		if err != nil {
 			log.Printf("lineage: the cost comment on %s was not posted: %v", pr.Ref, err)
+			retry = append(retry, j.ref)
 			continue
 		}
-		d.commentMu.Lock()
-		if cur, ok := f.PRs[j.ref]; ok {
-			cur.ID, cur.Body, cur.Parts = id, body, parts
-		}
-		d.commentMu.Unlock()
+		d.finishPRComment(j.ref, id, body)
 	}
-	d.saveComments()
+	d.commentMu.Lock()
+	defer d.commentMu.Unlock()
+	if len(jobs) > 0 {
+		d.saveCommentsLocked()
+	}
+	for _, ref := range retry {
+		if _, ok := f.PRs[ref]; ok {
+			d.commentDirty[ref] = true
+		}
+	}
+	d.schedulePRCommentsLocked(prCommentRetryAfter)
+}
+
+func (d *Daemon) finishPRComment(ref, id, body string) {
+	d.commentMu.Lock()
+	defer d.commentMu.Unlock()
+	if r, ok := d.prCommentsLocked().PRs[ref]; ok {
+		r.ID, r.Body = id, body
+		r.Pending = d.commentDirty[ref]
+	}
 }
 
 // bound holds a record to its largest: the body goes first, which the next change makes again,
@@ -246,16 +292,15 @@ func (r *prCommentRecord) bound(key int) bool {
 	return key+jsonSize(r) <= prCommentBytes
 }
 
-// saveComments writes the file, the PRs merged longest ago dropped past the bounds.
-func (d *Daemon) saveComments() {
-	d.commentMu.Lock()
-	defer d.commentMu.Unlock()
+// saveCommentsLocked writes the file, dropping the oldest PRs past the bounds.
+func (d *Daemon) saveCommentsLocked() {
 	f := d.prCommentsLocked()
 	oldest := nowFunc().Add(-prCommentKeep)
 	refs := make([]string, 0, len(f.PRs))
 	for ref, r := range f.PRs {
 		if r.MergedAt.Before(oldest) {
 			delete(f.PRs, ref)
+			delete(d.commentDirty, ref)
 			continue
 		}
 		refs = append(refs, ref)
@@ -264,12 +309,14 @@ func (d *Daemon) saveComments() {
 		sort.Slice(refs, func(i, j int) bool { return f.PRs[refs[i]].MergedAt.Before(f.PRs[refs[j]].MergedAt) })
 		for _, ref := range refs[:over] {
 			delete(f.PRs, ref)
+			delete(d.commentDirty, ref)
 		}
 	}
 	for ref, r := range f.PRs {
 		if !r.bound(len(ref)) {
 			log.Printf("lineage-comments.json: %.200q is too large to keep", ref)
 			delete(f.PRs, ref)
+			delete(d.commentDirty, ref)
 		}
 	}
 	// store-bounds: kind=document; count=500; size=64KiB a PR; age=30d; applied=write
@@ -278,9 +325,9 @@ func (d *Daemon) saveComments() {
 	}
 }
 
-// prCostBody is the comment on pr: its own total and the issues it fixes, and the refs it
-// added up. The caller refreshes the ledger's links first.
-func (d *Daemon) prCostBody(pr wire.LineageNode, mode wire.PRCostComment) (string, []string) {
+// prCostBody reads the total and records its parts before more work can be banked.
+// The caller refreshes the ledger's links first.
+func (d *Daemon) prCostBody(ref string, pr wire.LineageNode, mode wire.PRCostComment) string {
 	d.workMu.Lock()
 	f := d.costLedgerLocked()
 	c := f.Nodes[costKey(pr)]
@@ -295,13 +342,17 @@ func (d *Daemon) prCostBody(pr wire.LineageNode, mode wire.PRCostComment) (strin
 		parts = append(parts, issue)
 		lineage.AddCost(&total, f.Nodes[costKey(issue)].Banked)
 	}
-	d.workMu.Unlock()
-
 	refs := make([]string, len(parts))
 	for i, p := range parts {
 		refs[i] = p.Ref
 	}
-	return prCostText(total, d.sessionsOn(parts), failed, mode, pr, parts[1:]), refs
+	d.commentMu.Lock()
+	if r := d.prCommentsLocked().PRs[ref]; r != nil {
+		r.Parts = refs
+	}
+	d.commentMu.Unlock()
+	d.workMu.Unlock()
+	return prCostText(total, d.sessionsOn(parts), failed, mode, pr, parts[1:])
 }
 
 func blankLineageCost() wire.LineageCost { return wire.LineageCost{Cost: map[string]float64{}} }
