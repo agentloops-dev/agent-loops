@@ -183,7 +183,8 @@ func recoverSetupState(state map[wire.MachineSetupStepID]queuedReport, data []by
 			continue
 		}
 		before := state[entry.Step]
-		if !entry.At.After(before.At) && !(entry.At.IsZero() && before.At.IsZero()) {
+		legacy := entry.At.IsZero() && before.At.IsZero()
+		if !entry.At.After(before.At) && !legacy {
 			continue
 		}
 		entry.Detail, entry.Error = stateWords(entry.Detail), stateWords(entry.Error)
@@ -272,29 +273,9 @@ func sweepReports(root string, now time.Time) error {
 		if err != nil {
 			return err
 		}
-		state, err := readSetupState(root)
-		if err != nil {
-			return err
-		}
-		recoverSetupState(state.Steps, data)
 		cutoff := now.Add(-reportsAge)
-		latest := time.Time{}
-		for _, entry := range state.Steps {
-			if entry.At.After(latest) {
-				latest = entry.At
-			}
-		}
-		if state.Pending != nil && !state.Pending.At.After(cutoff) {
-			state.Pending = nil
-		}
-		if state.Installer == nil && state.Pending == nil && !latest.IsZero() && !latest.After(cutoff) {
-			if err := os.Remove(filepath.Join(root, setupStateFile)); err != nil && !errors.Is(err, os.ErrNotExist) {
-				return err
-			}
-		} else if len(state.Steps) > 0 {
-			if err := saveSetupState(root, state); err != nil {
-				return err
-			}
+		if err := sweepSetupState(root, data, cutoff); err != nil {
+			return err
 		}
 		if !info.ModTime().After(cutoff) && len(data) > 0 {
 			return replaceReports(file, nil)
@@ -305,6 +286,33 @@ func sweepReports(root string, now time.Time) error {
 		}
 		return nil
 	})
+}
+
+func sweepSetupState(root string, data []byte, cutoff time.Time) error {
+	state, err := readSetupState(root)
+	if err != nil {
+		return err
+	}
+	recoverSetupState(state.Steps, data)
+	latest := time.Time{}
+	for _, entry := range state.Steps {
+		if entry.At.After(latest) {
+			latest = entry.At
+		}
+	}
+	if state.Pending != nil && !state.Pending.At.After(cutoff) {
+		state.Pending = nil
+	}
+	if state.Installer == nil && state.Pending == nil && !latest.IsZero() && !latest.After(cutoff) {
+		if err := os.Remove(filepath.Join(root, setupStateFile)); err != nil && !errors.Is(err, os.ErrNotExist) {
+			return err
+		}
+	} else if len(state.Steps) > 0 {
+		if err := saveSetupState(root, state); err != nil {
+			return err
+		}
+	}
+	return nil
 }
 
 // ReportBatch is a snapshot of the report queue. The file identity ties its offset

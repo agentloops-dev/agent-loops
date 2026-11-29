@@ -414,29 +414,10 @@ func (st *storedSetup) report(r wire.MachineSetupReport, now time.Time) (time.Du
 		r = st.compared(r)
 	}
 	step := &st.Steps[i]
-	attempt := max(1, deref(r.Attempt))
-	if r.Attempt != nil && attempt < max(1, step.Attempt) {
+	if !st.acceptAttempt(step, r) {
 		return 0, false, nil
 	}
-	if attempt > max(1, step.Attempt) {
-		*step = storedSetupStep{ID: step.ID, Attempt: attempt, State: wire.MachineSetupStateWaiting}
-		if r.Step != wire.MachineSetupStepIDUser {
-			st.Ready = nil
-		}
-	} else if r.Attempt != nil && (step.State == wire.MachineSetupStateDone ||
-		step.State == wire.MachineSetupStateFailed && step.Attempt != 0) {
-		return 0, false, nil
-	}
-	if r.Attempt != nil {
-		step.Attempt = attempt
-	}
-	detail, problem := "", ""
-	if r.Detail != nil {
-		detail = *r.Detail
-	}
-	if r.Error != nil {
-		problem = *r.Error
-	}
+	detail, problem := deref(r.Detail), deref(r.Error)
 	step.mark(r)
 	if step.State == r.State {
 		// Said again, as a progress line. One with no words (the host says steps 1 and 2 are
@@ -470,22 +451,7 @@ func (st *storedSetup) report(r wire.MachineSetupReport, now time.Time) (time.Du
 			return 0, false, fail(invalidParams, "Step %s cannot be %s before the steps ahead of it are done.", r.Step, r.State)
 		}
 	}
-	if step.Started == nil {
-		t := now
-		step.Started = &t
-	}
-	step.State, step.Detail, step.Error = r.State, detail, problem
-	var took time.Duration
-	finished := false
-	if r.State == wire.MachineSetupStateDone || r.State == wire.MachineSetupStateFailed {
-		t := now
-		step.Ended = &t
-		if r.State == wire.MachineSetupStateDone {
-			took, finished = now.Sub(*step.Started), true
-		}
-	} else {
-		step.Ended = nil
-	}
+	took, finished := step.transition(r.State, detail, problem, now)
 	if r.State == wire.MachineSetupStateDone {
 		st.endWarned(now)
 	}
@@ -497,6 +463,47 @@ func (st *storedSetup) report(r wire.MachineSetupReport, now time.Time) (time.Du
 		st.Ready = &t
 	}
 	return took, finished, nil
+}
+
+func (step *storedSetupStep) transition(state wire.MachineSetupState, detail, problem string, now time.Time) (time.Duration, bool) {
+	if step.Started == nil {
+		t := now
+		step.Started = &t
+	}
+	step.State, step.Detail, step.Error = state, detail, problem
+	var took time.Duration
+	finished := false
+	if state == wire.MachineSetupStateDone || state == wire.MachineSetupStateFailed {
+		t := now
+		step.Ended = &t
+		if state == wire.MachineSetupStateDone {
+			took, finished = now.Sub(*step.Started), true
+		}
+	} else {
+		step.Ended = nil
+	}
+	return took, finished
+}
+
+// acceptAttempt keeps a replay from moving a finished step backwards.
+func (st *storedSetup) acceptAttempt(step *storedSetupStep, r wire.MachineSetupReport) bool {
+	attempt := max(1, deref(r.Attempt))
+	if r.Attempt != nil && attempt < max(1, step.Attempt) {
+		return false
+	}
+	if attempt > max(1, step.Attempt) {
+		*step = storedSetupStep{ID: step.ID, Attempt: attempt, State: wire.MachineSetupStateWaiting}
+		if r.Step != wire.MachineSetupStepIDUser {
+			st.Ready = nil
+		}
+	} else if r.Attempt != nil && (step.State == wire.MachineSetupStateDone ||
+		step.State == wire.MachineSetupStateFailed && step.Attempt != 0) {
+		return false
+	}
+	if r.Attempt != nil {
+		step.Attempt = attempt
+	}
+	return true
 }
 
 // mark takes what a report says of the step beside its state: from a pool, the script's hash and

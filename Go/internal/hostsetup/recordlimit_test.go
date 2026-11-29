@@ -46,7 +46,7 @@ func TestTheLimitsOfTheReports(t *testing.T) {
 	path := filepath.Join(l.Root, ReportsFile)
 	progress := []byte(`{"step":"projects","state":"running","detail":"` + whole + `"}` + "\n")
 	data = append(data, bytes.Repeat(progress, (reportsMost-len(data))/len(progress))...)
-	must(t, os.WriteFile(path, data, 0o600))
+	must(t, os.WriteFile(path, data, 0o600)) // #nosec G703 -- path is inside t.TempDir.
 	rep.Say(step, wire.MachineSetupStateDone, whole, "")
 	if n := size(); n > reportsMost {
 		t.Fatalf("%d bytes", n)

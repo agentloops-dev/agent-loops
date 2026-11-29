@@ -2020,25 +2020,30 @@ func (p *Providers) create(request ProviderCreate, who string, caller *Caller) (
 	p.log(fmt.Sprintf("workspace: create %s (%s/%s) by %s: ok in %s%s", name, id, found.ID, who,
 		secondsSince(began), joiningWords))
 	if runs {
-		deadline := time.Now().Add(p.timing.GiveUp)
-		if madeHost != "" {
-			if p.hooks.KeepJoin != nil {
-				p.hooks.KeepJoin(JoinWait{Name: name, Host: madeHost, Provider: id, Workspace: found.ID, Deadline: deadline})
-			} else {
-				p.hooks.MadeFor(madeHost, id, found.ID)
-			}
-		}
-		for _, c := range request.Clones {
-			if c = trimSpaces(c); c != "" {
-				clones = append(clones, c)
-			}
-		}
-		p.mu.Lock()
-		p.joining[name] = &joining{provider: id, workspace: found.ID, host: madeHost, deadline: deadline, clones: clones, caller: caller}
-		p.mu.Unlock()
-		go p.linkWhenJoined(name)
+		p.startJoinWait(name, madeHost, id, found.ID, clones, request.Clones, caller)
 	}
 	return ProviderCreated{Workspace: *found, Joining: runs}, nil
+}
+
+// startJoinWait records the deadline before the provider's join watcher begins.
+func (p *Providers) startJoinWait(name, madeHost, id, workspace string, clones, extraClones []string, caller *Caller) {
+	deadline := time.Now().Add(p.timing.GiveUp)
+	if madeHost != "" {
+		if p.hooks.KeepJoin != nil {
+			p.hooks.KeepJoin(JoinWait{Name: name, Host: madeHost, Provider: id, Workspace: workspace, Deadline: deadline})
+		} else {
+			p.hooks.MadeFor(madeHost, id, workspace)
+		}
+	}
+	for _, c := range extraClones {
+		if c = trimSpaces(c); c != "" {
+			clones = append(clones, c)
+		}
+	}
+	p.mu.Lock()
+	p.joining[name] = &joining{provider: id, workspace: workspace, host: madeHost, deadline: deadline, clones: clones, caller: caller}
+	p.mu.Unlock()
+	go p.linkWhenJoined(name)
 }
 
 // newMachineName is the name a new machine is made with: the one given, or else the
