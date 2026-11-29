@@ -18250,7 +18250,7 @@ export interface WorkflowArchiveRequest {
   archived: boolean;
 }
 
-/** One active broadcast of an agent: labelled workflow (#6954). */
+/** One broadcast of an agent: labelled workflow. */
 export interface WorkflowBroadcastStatus {
   id: UUID;
   startedAt: WireDate;
@@ -18259,6 +18259,10 @@ export interface WorkflowBroadcastStatus {
   reachable: number;
   /** The sessions that were told. */
   read: number;
+  endedAt?: WireDate;
+  endedBy?: string;
+  /** Readers who received the end message. */
+  endTold?: number;
   /** The match: details it is for, such as volume=/ (#6955). Absent with no match:. */
   matchKey?: string;
   /**
@@ -18304,6 +18308,12 @@ export interface WorkflowEnableRequest {
   folder: URLString;
   workflowID: string;
   enabled: boolean;
+}
+
+export interface WorkflowEndBroadcastRequest {
+  folder: URLString;
+  workflowID: string;
+  broadcastID: UUID;
 }
 
 /**
@@ -18508,6 +18518,14 @@ export interface WorkflowSummary {
    * (#5462), such as "Approved by you on Studio, 2026-11-14".
    */
   approvedFrom?: string;
+  /**
+   * Sessions that would match a new broadcast now. Sent for labelled workflows when the flag is on.
+   */
+  broadcastReachable?: number;
+  /** When the host read the broadcast status. */
+  broadcastsReadAt?: WireDate;
+  /** The most recently ended broadcast still in the store. */
+  lastEndedBroadcast?: WorkflowBroadcastStatus;
   /**
    * An agent: labelled workflow's broadcasts that are active (#6954), at most 10, the newest first.
    * Who read each is not sent.
@@ -21144,10 +21162,11 @@ export const Shapes: Record<string, { required: readonly string[]; optional: rea
   WorkflowApproval: { required: ["digest", "isNew"], optional: ["note"] },
   WorkflowApproveRequest: { required: ["folder", "workflowID", "digest"], optional: [] },
   WorkflowArchiveRequest: { required: ["folder", "workflowID", "archived"], optional: [] },
-  WorkflowBroadcastStatus: { required: ["id", "startedAt", "endsAt", "reachable", "read"], optional: ["matchKey", "level"] },
+  WorkflowBroadcastStatus: { required: ["id", "startedAt", "endsAt", "reachable", "read"], optional: ["endedAt", "endedBy", "endTold", "matchKey", "level"] },
   WorkflowClaim: { required: ["workflow", "trigger"], optional: ["schedule"] },
   WorkflowClaimed: { required: ["won"], optional: ["reserved"] },
   WorkflowEnableRequest: { required: ["folder", "workflowID", "enabled"], optional: [] },
+  WorkflowEndBroadcastRequest: { required: ["folder", "workflowID", "broadcastID"], optional: [] },
   WorkflowHours: { required: [], optional: ["between", "days", "timeZone", "named"] },
   WorkflowLimitSettings: { required: [], optional: ["total"] },
   WorkflowMCPClearMissedRequest: { required: ["folder", "workflowID", "name"], optional: ["server"] },
@@ -21157,7 +21176,7 @@ export const Shapes: Record<string, { required: readonly string[]; optional: rea
   WorkflowSchedule: { required: ["minutes", "hours", "startMinute", "endMinute", "days"], optional: [] },
   WorkflowSettings: { required: ["options", "labels"], optional: ["permissionMode", "runtimeID", "model", "effort", "permissionRequests", "sandbox"] },
   WorkflowSettingsRequest: { required: ["folder", "workflowID", "settings"], optional: ["cooldown", "hours", "labels", "whenDone", "continueWhenBack", "runsOn"] },
-  WorkflowSummary: { required: ["workflow", "isArchived", "isEnabled", "nextFireAtByTrigger", "isRunning", "holdsAFire", "queued"], optional: ["scope", "content", "overLimit", "totalLimit", "nextFireAt", "lastOutcome", "causingEvent", "causingEventName", "hearsFor", "readyMadeUpdatedAt", "newerReadyMade", "awaitingApproval", "deniedHere", "lastFiredAt", "lastFiredBy", "cooldownEndsAt", "hoursOpenAt", "offReason", "standingAgentID", "mcpTriggers", "approvedFrom", "broadcasts"] },
+  WorkflowSummary: { required: ["workflow", "isArchived", "isEnabled", "nextFireAtByTrigger", "isRunning", "holdsAFire", "queued"], optional: ["scope", "content", "overLimit", "totalLimit", "nextFireAt", "lastOutcome", "causingEvent", "causingEventName", "hearsFor", "readyMadeUpdatedAt", "newerReadyMade", "awaitingApproval", "deniedHere", "lastFiredAt", "lastFiredBy", "cooldownEndsAt", "hoursOpenAt", "offReason", "standingAgentID", "mcpTriggers", "approvedFrom", "broadcastReachable", "broadcastsReadAt", "lastEndedBroadcast", "broadcasts"] },
   WorkflowTo: { required: ["labels"], optional: ["notLabels", "runtime", "account"] },
   WorkflowWriteRequest: { required: ["workflowID", "content"], optional: [] },
   WorkflowsListRequest: { required: [], optional: ["folder", "scope"] },

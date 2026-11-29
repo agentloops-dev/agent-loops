@@ -322,7 +322,8 @@ that read the old words gets the new ones at its next turn. The workflow's coold
 as to any run. Its `workflow.ran` event says who was told now (`told`, `told_sessions`),
 how many hear it at their next turn (`next_turn`), and who was not told now and why
 (`not_told`). The workflow's page lists its active broadcasts, with how many sessions
-match now and how many were told.
+match now and how many were told. Before a run, the page shows how many sessions
+a new broadcast would reach.
 
 The broadcasts are in `broadcasts.json` in the app's folder, a bounded small file: 50
 broadcasts at most (an ended one goes first to make room, else a new one is refused and
@@ -359,6 +360,7 @@ A broadcast is **active** from its start to its end (#6955). It ends at the firs
   details, ends at any `until:` event);
 - the end of `for:`, 24 hours without it. This ends the broadcast, not the alarm: the disk
   stays low, and no new `machine.disk_low` comes until it was ok again;
+- selecting **End Now** beside that broadcast on the Mac workflow page;
 - turning the workflow off, archiving it, or deleting it.
 
 Nothing was queued, so at the end a session that did not read it gets nothing. A session

@@ -1468,6 +1468,27 @@
       }
     },
     {
+      "name": "workflows/endBroadcast",
+      "x-capability": "workflow-broadcasts/1",
+      "description": "End one labelled workflow broadcast now.",
+      "paramStructure": "by-name",
+      "params": [
+        {
+          "name": "params",
+          "required": true,
+          "schema": {
+            "$ref": "schema/workflows.schema.json#/definitions/WorkflowEndBroadcastRequest"
+          }
+        }
+      ],
+      "result": {
+        "name": "result",
+        "schema": {
+          "$ref": "schema/workflows.schema.json#/definitions/WorkflowSummary"
+        }
+      }
+    },
+    {
       "name": "workflows/limit",
       "x-capability": "workflows/1",
       "description": "How many workflows may be turned on at once. No total is the default.",

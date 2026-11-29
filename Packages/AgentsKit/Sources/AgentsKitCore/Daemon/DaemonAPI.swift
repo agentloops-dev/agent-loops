@@ -335,6 +335,7 @@ public enum DaemonAPI {
         public static let personasFiles = "personas/files"
         /// Save or delete one persona Markdown file.
         public static let personasSave = "personas/save"
+        public static let workflowsEndBroadcast = "workflows/endBroadcast"
         public static let workflowsRun = "workflows/run"
         /// Put one away, or bring it back. The user's one way of overruling a workflow
         /// an agent wrote, which is why it is here and not only in the file system.
@@ -2719,6 +2720,18 @@ public enum DaemonAPI {
         public init(workflowID: String, content: String) {
             self.workflowID = workflowID
             self.content = content
+        }
+    }
+
+    public struct WorkflowEndBroadcastRequest: Codable, Sendable {
+        public var folder: URL
+        public var workflowID: String
+        public var broadcastID: UUID
+
+        public init(folder: URL, workflowID: String, broadcastID: UUID) {
+            self.folder = folder
+            self.workflowID = workflowID
+            self.broadcastID = broadcastID
         }
     }
 

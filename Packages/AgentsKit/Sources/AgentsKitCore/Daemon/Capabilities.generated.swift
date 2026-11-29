@@ -276,6 +276,7 @@ public enum Capability {
     public static let workLaneBoard1 = "work.lane-board/1"
     public static let workSuggestLeads1 = "work.suggest-leads/1"
     public static let workTimeline1 = "work.timeline/1"
+    public static let workflowBroadcasts1 = "workflow-broadcasts/1"
     public static let workflow1 = "workflow/1"
     public static let workflows1 = "workflows/1"
     public static let worktrees1 = "worktrees/1"
@@ -718,6 +719,7 @@ public enum Capability {
         "workflows/delete": "workflows/1",
         "workflows/deny": "workflows/1",
         "workflows/enable": "workflows/1",
+        "workflows/endBroadcast": "workflow-broadcasts/1",
         "workflows/limit": "workflows/1",
         "workflows/list": "workflows/1",
         "workflows/mcpTrigger/clearMissed": "workflows/1",

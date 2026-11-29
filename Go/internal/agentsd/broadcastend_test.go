@@ -67,18 +67,64 @@ func raiseDisk(d *Daemon, name, volume, level string) {
 	d.raise(wire.EventDraft{Name: name, At: now(), Scope: macScope(), Sentence: volume + " " + name + ".", Details: details})
 }
 
+func diskStatuses(d *Daemon, dir string) []wire.WorkflowBroadcastStatus {
+	var summary wire.WorkflowSummary
+	d.setBroadcastStatuses(&summary, dir, "disk", wire.WorkflowTo{})
+	return summary.Broadcasts
+}
+
 // activeDisk waits for the workflow's active broadcasts to be n, and is them.
 func activeDisk(t *testing.T, d *Daemon, dir string, n int) []wire.WorkflowBroadcastStatus {
 	t.Helper()
 	var got []wire.WorkflowBroadcastStatus
 	waitFor(t, "the active broadcasts", func() bool {
-		got = d.broadcastStatuses(dir, "disk")
+		got = diskStatuses(d, dir)
 		return len(got) == n
 	})
 	return got
 }
 
 func turnText(d *Daemon, id wire.UUID) string { return d.broadcastTurnText(id) }
+
+func TestEndWorkflowBroadcastNow(t *testing.T) {
+	t.Parallel()
+
+	d, c, dir, lane := diskSetUp(t, t.TempDir())
+	defer d.Shutdown()
+	folderURL := store.FolderURL(dir)
+
+	var summary wire.WorkflowSummary
+	before, err := d.oneWorkflow(dir, "disk")
+	if err != nil || before.BroadcastReachable == nil || *before.BroadcastReachable != 1 {
+		t.Fatalf("reach before a run: %+v, %v", before.BroadcastReachable, err)
+	}
+
+	raiseDisk(d, "machine.disk_low", "/A", "low")
+	first := activeDisk(t, d, dir, 1)[0]
+	if text := turnText(d, lane.ID); !strings.Contains(text, "Disk is low") {
+		t.Fatalf("first turn: %q", text)
+	}
+	raiseDisk(d, "machine.disk_low", "/B", "critical")
+	activeDisk(t, d, dir, 2)
+
+	params := map[string]any{"folder": folderURL, "workflowID": "disk", "broadcastID": first.ID}
+	for _, id := range []int{4, 5} {
+		mustUnmarshal(t, c.call(t, id, "workflows/endBroadcast", params), &summary)
+		ended := summary.LastEndedBroadcast
+		if len(summary.Broadcasts) != 1 || summary.Broadcasts[0].ID == first.ID ||
+			ended == nil || ended.ID != first.ID || ended.EndedBy == nil || *ended.EndedBy != endedByPerson ||
+			ended.Read != 1 {
+			t.Fatalf("end now: active %+v, ended %+v", summary.Broadcasts, ended)
+		}
+	}
+	if text := turnText(d, lane.ID); strings.Count(text, "Disk space is normal again.") != 1 ||
+		!strings.Contains(text, "/B") {
+		t.Fatalf("end message and remaining broadcast: %q", text)
+	}
+	if text := turnText(d, lane.ID); text != "" {
+		t.Fatalf("repeated delivery: %q", text)
+	}
+}
 
 // A broadcast stays active until its until: event with the same match: details: two volumes
 // are two broadcasts, and an ok on one ends only that one. A session that never read it gets
@@ -125,7 +171,7 @@ func TestBroadcastEndsAtItsUntil(t *testing.T) {
 	// A level rise on /B replaces its words: the reader reads it again; /A stays read.
 	raiseDisk(d, "machine.disk_low", "/B", "critical")
 	waitFor(t, "the level to rise", func() bool {
-		for _, s := range d.broadcastStatuses(dir, "disk") {
+		for _, s := range diskStatuses(d, dir) {
 			if s.Level != nil && *s.Level == "critical" {
 				return true
 			}
@@ -224,7 +270,7 @@ func TestBroadcastEndsAfterARestartThatMissedItsEnd(t *testing.T) {
 
 	again, _ := start(t, root)
 	defer again.Shutdown()
-	if got := again.broadcastStatuses(dir, "disk"); len(got) != 0 {
+	if got := diskStatuses(again, dir); len(got) != 0 {
 		t.Fatalf("still active after the restart: %+v", got)
 	}
 	again.broadcastMu.Lock()
