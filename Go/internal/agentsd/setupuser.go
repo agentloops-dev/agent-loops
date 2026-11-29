@@ -82,13 +82,6 @@ func (d *Daemon) userSetupChanges() <-chan struct{} {
 	return d.userSetupChanged
 }
 
-// userSetupRunning says setup.sh runs here now.
-func (d *Daemon) userSetupRunning() bool {
-	d.userSetupMu.Lock()
-	defer d.userSetupMu.Unlock()
-	return d.userSetupRuns
-}
-
 // userSetupChangedLocked wakes userSetupChanges. userSetupMu is held.
 func (d *Daemon) userSetupChangedLocked() {
 	if d.userSetupChanged != nil {

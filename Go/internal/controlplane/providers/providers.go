@@ -1957,25 +1957,8 @@ func (p *Providers) create(request ProviderCreate, who string, caller *Caller) (
 	if err != nil {
 		return nil, err
 	}
-	if len(request.Projects)+len(request.Clones)+len(clones) > 100 {
-		return nil, invalid("Choose at most 100 repositories for this machine.")
-	}
-	for _, id := range request.Projects {
-		if !wire.ValidProjectID(id) {
-			return nil, invalid("One of the selected projects has an invalid id.")
-		}
-	}
-	clones = append(clones, request.Clones...)
-	for i, raw := range clones {
-		clones[i] = strings.TrimSpace(raw)
-		if len(clones[i]) > 2048 || !gitremote.ValidCloneURL(clones[i]) {
-			return nil, invalid("Use an HTTPS or SSH clone address without a user or password.")
-		}
-	}
-	if p.hooks.KeepPulls != nil && madeHost != "" && len(request.Projects)+len(clones) > 0 {
-		if err := p.hooks.KeepPulls(madeHost, person, request.Projects, clones); err != nil {
-			return nil, fail(CodeInternalError, "%s", errorWords(err))
-		}
+	if err := p.keepPulls(madeHost, person, request.Projects, request.Clones, clones); err != nil {
+		return nil, err
 	}
 	// Keep the same name, first-boot command and setup row through every attempt.
 	p.addMaking(id, name, madeHost)
@@ -2024,6 +2007,31 @@ func (p *Providers) create(request ProviderCreate, who string, caller *Caller) (
 		p.startJoinWait(name, madeHost, id, found.ID, deadline)
 	}
 	return ProviderCreated{Workspace: *found, Joining: made.Runs}, nil
+}
+
+// keepPulls validates the assignment before the provider can start the host.
+func (p *Providers) keepPulls(madeHost, person string, projects, extraClones, clones []string) error {
+	if len(projects)+len(extraClones)+len(clones) > 100 {
+		return invalid("Choose at most 100 repositories for this machine.")
+	}
+	for _, id := range projects {
+		if !wire.ValidProjectID(id) {
+			return invalid("One of the selected projects has an invalid id.")
+		}
+	}
+	clones = append(clones, extraClones...)
+	for i, raw := range clones {
+		clones[i] = strings.TrimSpace(raw)
+		if len(clones[i]) > 2048 || !gitremote.ValidCloneURL(clones[i]) {
+			return invalid("Use an HTTPS or SSH clone address without a user or password.")
+		}
+	}
+	if p.hooks.KeepPulls != nil && madeHost != "" && len(projects)+len(clones) > 0 {
+		if err := p.hooks.KeepPulls(madeHost, person, projects, clones); err != nil {
+			return fail(CodeInternalError, "%s", errorWords(err))
+		}
+	}
+	return nil
 }
 
 // startJoinWait records the deadline before the provider's join watcher begins.

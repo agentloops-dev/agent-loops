@@ -257,21 +257,7 @@ func TestAPoolMachineStopsAfterItsProjectsAndAClaimGoesOn(t *testing.T) {
 	must(t, os.MkdirAll(l.Root, 0o700))
 	must(t, os.WriteFile(filepath.Join(l.Root, "control-host.json"), []byte("{}"), 0o600))
 	const address = "https://example.test/org/app.git"
-	origin := t.TempDir()
-	git := func(dir string, args ...string) {
-		t.Helper()
-		if out, err := exec.Command("git", append([]string{"-C", dir}, args...)...).CombinedOutput(); err != nil {
-			t.Fatalf("git %v: %v: %s", args, err, out)
-		}
-	}
-	git(origin, "init", "-b", "main")
-	git(origin, "-c", "user.email=fixture@example.test", "-c", "user.name=Fixture", "commit", "--allow-empty", "-m", "Main")
-	git(origin, "switch", "-c", "setup-branch")
-	must(t, os.MkdirAll(filepath.Join(origin, ".agents"), 0o700))
-	must(t, os.WriteFile(filepath.Join(origin, SetupScript), []byte("echo \"$AGENTS_FROM_POOL\" > out.txt\n"), 0o600))
-	git(origin, "add", ".")
-	git(origin, "-c", "user.email=fixture@example.test", "-c", "user.name=Fixture", "commit", "-m", "Setup")
-	git(origin, "switch", "main")
+	origin := makePullFixture(t)
 	project := filepath.Join(o.Home, "app")
 	t.Setenv("AGENTS_CLONE_PARENT", o.Home)
 	t.Setenv("GIT_CONFIG_GLOBAL", filepath.Join(o.Home, "gitconfig"))
@@ -290,7 +276,7 @@ func TestAPoolMachineStopsAfterItsProjectsAndAClaimGoesOn(t *testing.T) {
 			if waitUser {
 				waitUser = false
 				// Your set-up leaves this Git configuration before the next read.
-				git(origin, "config", "--global", "url.file://"+origin+".insteadOf", address)
+				runPullFixtureGit(t, origin, "config", "--global", "url.file://"+origin+".insteadOf", address)
 				return json.Marshal(wire.MachineSetupWork{Pool: true, WaitUser: new(true)})
 			}
 			return json.Marshal(answer)
@@ -350,11 +336,7 @@ func TestAPoolMachineStopsAfterItsProjectsAndAClaimGoesOn(t *testing.T) {
 	if len(after) <= len(rs) {
 		t.Fatal("the claim's run wrote over what was said")
 	}
-	for _, id := range []wire.MachineSetupStepID{wire.MachineSetupStepIDProjects, wire.MachineSetupStepIDSignIn, wire.MachineSetupStepIDSmoke} {
-		if r := lastOf(after[len(rs):], id); r == nil || r.State != wire.MachineSetupStateDone {
-			t.Fatalf("%s: %+v", id, r)
-		}
-	}
+	checkClaimReports(t, after[len(rs):])
 	if b, _ := os.ReadFile(filepath.Join(project, "local.txt")); string(b) != "keep" {
 		t.Fatal("the second pull removed a local file")
 	}
@@ -371,6 +353,38 @@ func TestAPoolMachineStopsAfterItsProjectsAndAClaimGoesOn(t *testing.T) {
 	_ = Continue(ctx, o, deps, l.Root, wire.MachineSetupStepIDProjects)
 	if len(reports(t, l)) != said {
 		t.Fatal("a host that stopped said a step")
+	}
+}
+
+func checkClaimReports(t *testing.T, after []wire.MachineSetupReport) {
+	t.Helper()
+	for _, id := range []wire.MachineSetupStepID{wire.MachineSetupStepIDProjects, wire.MachineSetupStepIDSignIn, wire.MachineSetupStepIDSmoke} {
+		if r := lastOf(after, id); r == nil || r.State != wire.MachineSetupStateDone {
+			t.Fatalf("%s: %+v", id, r)
+		}
+	}
+}
+
+func makePullFixture(t *testing.T) string {
+	t.Helper()
+	origin := t.TempDir()
+	runPullFixtureGit(t, origin, "init", "-b", "main")
+	runPullFixtureGit(t, origin, "-c", "user.email=fixture@example.test", "-c", "user.name=Fixture", "commit", "--allow-empty", "-m", "Main")
+	runPullFixtureGit(t, origin, "switch", "-c", "setup-branch")
+	must(t, os.MkdirAll(filepath.Join(origin, ".agents"), 0o700))
+	must(t, os.WriteFile(filepath.Join(origin, SetupScript), []byte("echo \"$AGENTS_FROM_POOL\" > out.txt\n"), 0o600))
+	runPullFixtureGit(t, origin, "add", ".")
+	runPullFixtureGit(t, origin, "-c", "user.email=fixture@example.test", "-c", "user.name=Fixture", "commit", "-m", "Setup")
+	runPullFixtureGit(t, origin, "switch", "main")
+	return origin
+}
+
+func runPullFixtureGit(t *testing.T, dir string, args ...string) {
+	t.Helper()
+	cmd := exec.Command("git", args...) //nolint:gosec // G204: only the Git fixture's commands and test paths are used.
+	cmd.Dir = dir
+	if out, err := cmd.CombinedOutput(); err != nil {
+		t.Fatalf("git %v: %v: %s", args, err, out)
 	}
 }
 

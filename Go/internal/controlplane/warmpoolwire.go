@@ -158,7 +158,7 @@ func (b poolsBackend) PoolProjectIDs(ctx context.Context, person string, project
 			var err error
 			joined, err = b.s.joinedFolders(ctx)
 			if err != nil {
-				return nil, fmt.Errorf("Could not read the project's folders: %w", err)
+				return nil, fmt.Errorf("could not read the project's folders: %w", err)
 			}
 		}
 		for host, folders := range joined {

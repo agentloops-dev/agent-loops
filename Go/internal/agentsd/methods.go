@@ -44,7 +44,7 @@ func (d *Daemon) register() {
 	On(d, wire.CallSetupPullWork, func(ctx context.Context, c *Client, _ wire.Empty) (wire.MachineSetupWork, error) {
 		_, socket := c.conn.(*sockConn)
 		_, host := c.conn.(ownConn)
-		if c.Role != RoleControl || !(socket || host) {
+		if c.Role != RoleControl || !socket && !host {
 			return wire.MachineSetupWork{}, Invalid("Only the local installer can read this machine's pull work.")
 		}
 		return d.askSetupWork(ctx)

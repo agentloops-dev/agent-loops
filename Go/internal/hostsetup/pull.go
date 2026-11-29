@@ -27,7 +27,7 @@ func waitForPullWork(ctx context.Context, d Deps) (wire.MachineSetupWork, error)
 		work, err := call[wire.MachineSetupWork](d, wire.CallSetupPullWork.Name, wire.Empty{})
 		if err != nil {
 			if err := retry.wait(ctx, err, d.retryDelay, func(time.Time, string) {}); err != nil {
-				return work, fmt.Errorf("Could not read the projects to pull: %w", err)
+				return work, fmt.Errorf("could not read the projects to pull: %w", err)
 			}
 			continue
 		}
@@ -91,7 +91,7 @@ func registerPulledFolder(d Deps, folder, projectID string) error {
 		return err
 	}
 	if projectID != "" && (got.Project == nil || *got.Project != projectID) {
-		return errors.New("Could not add this folder to its project")
+		return errors.New("could not add this folder to its project")
 	}
 	if got.Folder.ArchivedAt != nil {
 		_, err = call[wire.FolderSummary](d, wire.CallFoldersUnarchive.Name, wire.FolderRequest{Folder: request.Folder})
@@ -140,72 +140,105 @@ func pullProject(ctx context.Context, home string, delay time.Duration, rep *Rep
 }
 
 func cloneOrFetch(ctx context.Context, dest string, remote gitremote.Remote, branch string) error {
-	if _, err := os.Lstat(dest); err == nil {
-		prefix, prefixErr := exec.CommandContext(ctx, "git", "-C", dest, "rev-parse", "--show-prefix").Output()
-		raw, err := exec.CommandContext(ctx, "git", "-C", dest, "config", "--local", "--get", "remote.origin.url").Output()
-		existing, ok := gitremote.ParseAddress(strings.TrimSpace(string(raw)))
-		if prefixErr != nil || strings.TrimSpace(string(prefix)) != "" || err != nil || !ok || existing.Host != remote.Host || existing.Path != remote.Path {
-			return fmt.Errorf("%s already exists and is not a clone of %s/%s", dest, remote.Host, remote.Path)
-		}
-		if err := pullGit(ctx, remote, "-C", dest, "fetch", "--", "origin"); err != nil {
-			return err
-		}
-		if branch != "" {
-			return pullGit(ctx, remote, "-C", dest, "switch", "--", branch)
-		}
-		return nil
+	parentPath, name := filepath.Dir(dest), filepath.Base(dest)
+	if !filepath.IsLocal(name) || name == "." {
+		return errors.New("invalid project folder name")
+	}
+	// The parent is the host's configured clone directory or a folder already in its catalog.
+	//nolint:gosec // G703: the directory is chosen on this host and the repository contributes one base name.
+	if err := os.MkdirAll(parentPath, 0o700); err != nil {
+		return err
+	}
+	parent, err := os.OpenRoot(parentPath)
+	if err != nil {
+		return err
+	}
+	defer parent.Close()
+	if _, err := parent.Lstat(name); err == nil {
+		return fetchProject(ctx, dest, remote, branch)
 	} else if !errors.Is(err, os.ErrNotExist) {
 		return err
 	}
-	if err := os.MkdirAll(filepath.Dir(dest), 0o700); err != nil {
+	return stageProjectClone(ctx, parent, name, remote, branch)
+}
+
+func fetchProject(ctx context.Context, dest string, remote gitremote.Remote, branch string) error {
+	prefix := exec.CommandContext(ctx, "git", "rev-parse", "--show-prefix")
+	prefix.Dir = dest
+	top, prefixErr := prefix.Output()
+	config := exec.CommandContext(ctx, "git", "config", "--local", "--get", "remote.origin.url")
+	config.Dir = dest
+	raw, err := config.Output()
+	existing, ok := gitremote.ParseAddress(strings.TrimSpace(string(raw)))
+	if prefixErr != nil || strings.TrimSpace(string(top)) != "" || err != nil || !ok || existing.Host != remote.Host || existing.Path != remote.Path {
+		return fmt.Errorf("%s already exists and is not a clone of %s/%s", dest, remote.Host, remote.Path)
+	}
+	if err := pullGit(ctx, dest, remote, "fetch", "--", "origin"); err != nil {
 		return err
 	}
-	// The installer lock covers this path. A process that stops mid-clone leaves only this staging folder.
-	stage := dest + ".agent-loops-pull"
-	if err := os.Mkdir(stage, 0o700); errors.Is(err, os.ErrExist) {
-		// Only remove staging that this host created.
-		info, statErr := os.Lstat(stage)
-		if statErr != nil || !info.IsDir() {
-			return fmt.Errorf("%s is not a pull staging directory", stage)
-		}
-		marker, statErr := os.Lstat(filepath.Join(stage, "pull-in-progress"))
-		if statErr != nil || !marker.Mode().IsRegular() {
-			return fmt.Errorf("%s already exists", stage)
-		}
-		if err := os.RemoveAll(filepath.Join(stage, "repository")); err != nil {
-			return err
-		}
-	} else if err != nil {
-		return err
-	} else if err := os.WriteFile(filepath.Join(stage, "pull-in-progress"), nil, 0o600); err != nil {
-		_ = os.Remove(stage)
-		return err
+	if branch != "" {
+		return pullGit(ctx, dest, remote, "switch", "--", branch)
 	}
+	return nil
+}
+
+func stageProjectClone(ctx context.Context, parent *os.Root, name string, remote gitremote.Remote, branch string) error {
+	// The installer lock covers this staging folder, which can remain after an interrupted clone.
+	stage := name + ".agent-loops-pull"
+	marker := filepath.Join(stage, "pull-in-progress")
 	staged := filepath.Join(stage, "repository")
+	if err := prepareCloneStage(parent, stage, marker, staged); err != nil {
+		return err
+	}
 	defer func() {
-		_ = os.RemoveAll(staged)
-		_ = os.Remove(filepath.Join(stage, "pull-in-progress"))
-		_ = os.Remove(stage)
+		_ = parent.RemoveAll(staged)
+		_ = parent.Remove(marker)
+		_ = parent.Remove(stage)
 	}()
 	args := []string{"clone"}
 	if branch != "" {
 		args = append(args, "--branch="+branch)
 	}
 	args = append(args, "--", remote.URL, staged)
-	if err := pullGit(ctx, remote, args...); err != nil {
+	if err := pullGit(ctx, parent.Name(), remote, args...); err != nil {
 		return err
 	}
-	if _, err := os.Lstat(dest); !errors.Is(err, os.ErrNotExist) {
-		return fmt.Errorf("%s appeared while Git ran", dest)
+	if _, err := parent.Lstat(name); !errors.Is(err, os.ErrNotExist) {
+		return fmt.Errorf("%s appeared while Git ran", filepath.Join(parent.Name(), name))
 	}
-	return os.Rename(staged, dest)
+	return parent.Rename(staged, name)
+}
+
+func prepareCloneStage(parent *os.Root, stage, marker, staged string) error {
+	err := parent.Mkdir(stage, 0o700)
+	if errors.Is(err, os.ErrExist) {
+		info, statErr := parent.Lstat(stage)
+		if statErr != nil || !info.IsDir() {
+			return fmt.Errorf("%s is not a pull staging directory", stage)
+		}
+		mark, statErr := parent.Lstat(marker)
+		if statErr != nil || !mark.Mode().IsRegular() {
+			return fmt.Errorf("%s already exists", stage)
+		}
+		return parent.RemoveAll(staged)
+	}
+	if err != nil {
+		return err
+	}
+	// store-bounds: not a store: an empty marker in the one staging directory for this checkout.
+	if err := parent.WriteFile(marker, nil, 0o600); err != nil {
+		_ = parent.Remove(stage)
+		return err
+	}
+	return nil
 }
 
 // Use the machine's Git configuration, including credentials set up by setup.sh.
-func pullGit(ctx context.Context, remote gitremote.Remote, args ...string) error {
+func pullGit(ctx context.Context, dir string, remote gitremote.Remote, args ...string) error {
 	ctx, cancel := context.WithTimeout(ctx, time.Hour)
 	defer cancel()
-	cmd := exec.CommandContext(ctx, "git", args...)
+	cmd := exec.CommandContext(ctx, "git", args...) //nolint:gosec // G702: direct Git invocation; URL is validated and positional values follow --.
+	cmd.Dir = dir
 	cmd.Env = append(os.Environ(), "GIT_TERMINAL_PROMPT=0", "LC_ALL=C")
 	cmd.WaitDelay = 2 * time.Second
 	procgroup.Own(cmd)
@@ -215,7 +248,7 @@ func pullGit(ctx context.Context, remote gitremote.Remote, args ...string) error
 			return ctx.Err()
 		}
 		if errors.Is(err, exec.ErrNotFound) {
-			return errors.New("Git is not installed on this machine")
+			return errors.New("this machine does not have Git installed")
 		}
 		var failed *exec.ExitError
 		words := ""
