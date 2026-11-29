@@ -341,24 +341,26 @@ struct PromptBar: View {
 
                 Spacer(minLength: 8)
 
-                // What else this runtime is holding in this folder, including work
-                // started somewhere else entirely.
-                Button {
-                    isShowingSessions = true
-                } label: {
-                    Image(icon: "clock.arrow.circlepath")
+                if !model.isAutoDraft {
+                    // What else this runtime is holding in this folder, including work
+                    // started somewhere else entirely.
+                    Button {
+                        isShowingSessions = true
+                    } label: {
+                        Image(icon: "clock.arrow.circlepath")
+                    }
+                    .buttonStyle(.paper)
+                    .appText(.fine)
+                    .disabled(model.draftCwd == nil || model.draftRuntimeID == nil)
+                    .help("Conversations this runtime is already holding here")
+                    .accessibilityLabel("Sessions")
                 }
-                .buttonStyle(.paper)
-                .appText(.fine)
-                .disabled(model.draftCwd == nil || model.draftRuntimeID == nil || model.isAutoDraft)
-                .help("Conversations this runtime is already holding here")
-                .accessibilityLabel("Sessions")
 
                 SelectCapsule(name: "Runtime",
                               title: model.draftRuntimeID.map(runtimeName) ?? "Runtime") { dismiss in
                     ScrollingChoices {
                         // Auto first (#2658): the app picks the runtime when the session starts.
-                        SelectChoice(title: LevelWords.auto, description: autoNote,
+                        SelectChoice(title: LevelWords.auto, description: nil,
                                      isChosen: model.isAutoDraft) {
                             chooseRuntime(LevelWords.autoID)
                             dismiss()
@@ -1061,24 +1063,20 @@ struct PromptBar: View {
         .equatable()
     }
 
-    /// The pills of a new session on Auto (#2658): Permission mode, Sandbox and Model, each
-    /// said as it is on the runtime Auto picks now. No Permission requests: on Auto they
-    /// follow the permission mode (FR-010).
+    /// Auto offers shared choices. Permission requests follow the permission mode.
     private var autoRow: some View {
-        let picked = model.draftAutoPreview?.runtimeID
-        return HStack(spacing: 10) {
+        HStack(spacing: 10) {
             LevelPill(field: .permission, chosen: model.draftLevels.permission?.rawValue,
-                      runtimeName: picked.map(runtimeName), owner: "auto",
-                      cell: { level in picked.flatMap { model.autoMappings.cell($0, .permission, level) } }) {
+                      runtimeName: nil, owner: "auto",
+                      cell: { _ in nil }) {
                 model.chooseDraftLevel(.permission, $0)
             }
             .equatable()
             SelectCapsule(name: LevelWords.sandboxField, title: LevelWords.sandbox(model.draftSandbox ?? .runtime)) { dismiss in
                 SelectGroupHeading(title: LevelWords.sandboxField)
                 ForEach(SandboxChoice.allCases, id: \.self) { choice in
-                    let cell = picked.flatMap { model.autoMappings.cell($0, .sandbox, choice.rawValue) }
                     SelectChoice(title: LevelWords.sandbox(choice),
-                                 description: cell.map { "\($0.words) on \(runtimeName($0.runtimeID))" } ?? LevelWords.meaning(sandbox: choice),
+                                 description: LevelWords.meaning(sandbox: choice),
                                  isChosen: (model.draftSandbox ?? .runtime) == choice,
                                  setBy: choice == .on ? nil : model.sandboxSettings.setBy) {
                         model.chooseDraftLevel(.sandbox, choice.rawValue)
@@ -1088,21 +1086,13 @@ struct PromptBar: View {
             }
             Spacer(minLength: 16)
             LevelPill(field: .model, chosen: model.draftLevels.model?.rawValue,
-                      runtimeName: picked.map(runtimeName), owner: "auto",
-                      cell: { level in picked.flatMap { model.autoMappings.cell($0, .model, level) } }) {
+                      runtimeName: nil, owner: "auto",
+                      cell: { _ in nil }) {
                 model.chooseDraftLevel(.model, $0)
             }
             .equatable()
         }
         .frame(maxWidth: .infinity, alignment: .leading)
-    }
-
-    /// Under Auto in the chooser: the runtime it picks now, or that none is included.
-    private var autoNote: String {
-        if model.autoSettings.excluded.count >= model.availableRuntimes.count, !model.availableRuntimes.isEmpty {
-            return LevelWords.noneIncluded
-        }
-        return LevelWords.picks(model.draftAutoPreview?.runtimeID.map(runtimeName))
     }
 
     /// No runtime Auto may use can take the session (FR-011): each runtime and why, with

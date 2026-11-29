@@ -372,6 +372,20 @@ func TestDeployReleaseKeepsPinnedArtifactOnReplay(t *testing.T) {
 	record(1, "v1.0.0")
 	record(2, "v1.0.0")
 	record(3, "v2.0.0")
+	facts, _ := d.deliveryFacts(wire.DateOf(now.Add(time.Hour)))
+	wantPins := map[string]string{
+		"github:deploy:alexec/agents#1": first,
+		"github:deploy:alexec/agents#2": first,
+		"github:deploy:alexec/agents#3": "agents:artifact:project#" + digest,
+	}
+	if len(facts) != len(wantPins) {
+		t.Fatalf("got %d deploy facts, want %d", len(facts), len(wantPins))
+	}
+	for _, fact := range facts {
+		if !slices.Equal(fact.ArtifactRefs, []string{wantPins[fact.Ref]}) {
+			t.Errorf("%s: got artifact refs %v, want %s", fact.Ref, fact.ArtifactRefs, wantPins[fact.Ref])
+		}
+	}
 	d.deployBookMu.Lock()
 	defer d.deployBookMu.Unlock()
 	for id, want := range map[int]string{1: first, 2: first, 3: "agents:artifact:project#" + digest} {

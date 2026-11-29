@@ -6,10 +6,10 @@ description: Start a session on Auto, choose which runtimes Auto uses and in wha
 
 # Use Auto
 
-**Auto** is a runtime choice that is not a runtime. On Auto, the app picks the runtime when
-the session starts, and gives that runtime its nearest setting for each value you chose. Use
-it when you do not want to set the model, the mode and the sandbox again for each runtime,
-or when one of your accounts runs out.
+With **Auto**, Agent Loops selects a runtime when the session starts. It maps the
+model, permission mode, and sandbox you select to settings for that runtime.
+Use Auto to let Agent Loops select another eligible runtime when one is out of
+allowance.
 
 ## Before you start
 
@@ -18,25 +18,26 @@ or when one of your accounts runs out.
 ## Start a session on Auto
 
 1. Click **New session** in a folder (or press ⌘N).
-2. Click the runtime above the prompt. **Auto** is the first item. Its line says the runtime
-   it picks now, such as **Picks Claude now**. On a new install, Auto is already chosen.
-3. Under the prompt, choose the values:
+2. Open the runtime chooser and select **Auto**. Auto is the default on a new install.
+3. Select the shared options:
    - **Permission mode**: **Plan**, **Ask**, **Approve for me** or **Bypass Permissions**.
    - **Sandbox**: **Default sandbox**, **Runtime sandbox** or **No sandbox**.
    - **Model**: **Fast**, **Balanced** or **Smart**.
 
-   Each value in a menu says what it is on the runtime Auto picks now, such as **Sonnet on
-   Claude**. On Auto there is no **Permission requests** pill: **Approve for me** and
-   **Bypass Permissions** say yes to each request, and the other two values give a card.
-4. Type the prompt and send it. The header of the session says **Auto · Claude**: Auto, and
-   the runtime it picked. The session stays on that runtime.
+   **Approve for me** and **Bypass Permissions** approve permission requests.
+   **Plan** and **Ask** show a request card. To use a runtime's own settings,
+   select that runtime in the chooser.
+4. Enter a prompt and send it. When the session starts, its header shows Auto
+   and the selected runtime, for example **Auto · Claude**.
 
-On iPhone and iPad, the form has **Runtime** (**Auto (Claude)**), **Model** (Fast, Balanced,
-Smart), **Permission mode** and **Sandbox** rows.
+The same options are available on Mac, iPhone, iPad, and web. If the session
+queues, Agent Loops selects the runtime when the session can start. It checks
+your settings and the types of attachments in the prompt. Later prompts in
+that session use its selected runtime.
 
-Auto picks the first runtime in your order that is included, installed, signed in, not out,
-and can give every value you chose. It tries a rate-limited runtime after all the others.
-A helper that an Auto session starts with no runtime is on Auto too, and Auto picks again.
+Auto uses the first eligible runtime in your order. It tries rate-limited
+runtimes after the other eligible runtimes. A helper that an Auto session starts
+without a named runtime uses Auto too.
 
 ## Choose the runtimes and their order
 
@@ -79,8 +80,8 @@ On iPhone, the tables show one runtime at a time: choose the runtime, and its va
 - **The prompt stays in the box, with a line such as "Claude: out; Codex: not signed in".**
   No included runtime can take the session with the values you chose. The line says why for
   each runtime. Include another runtime, sign one in, or choose other values.
-- **The Auto chooser says "No runtime included".** Every runtime is turned off on the Auto
-  page. Turn one on.
+- **All runtimes are excluded.** Turn on **Include** for at least one runtime on
+  the Auto settings page.
 - **The session ran out.** See [Keep going when a runtime runs out](keep-going-when-a-runtime-runs-out.md):
   under **Its allowance ran out**, choose **Continue at 07:00** or **Continue in new session**.
 

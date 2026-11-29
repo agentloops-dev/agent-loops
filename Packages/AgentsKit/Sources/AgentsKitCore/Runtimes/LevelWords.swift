@@ -104,16 +104,6 @@ public enum LevelWords {
         "\(value): \(native) on \(runtimeName)"
     }
 
-    // Auto in the chooser and the header.
-
-    /// The chooser's line under Auto: the runtime it picks now.
-    public static func picks(_ runtimeName: String?) -> String {
-        guard let runtimeName else { return "No runtime can start now" }
-        return "Picks \(runtimeName) now"
-    }
-
-    public static let noneIncluded = "No runtime included"
-
     /// An Auto agent's header: "Auto · Claude".
     public static func header(_ runtimeName: String) -> String { "\(auto) · \(runtimeName)" }
 

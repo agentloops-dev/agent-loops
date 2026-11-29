@@ -25,7 +25,7 @@ struct ChoiceChips: View {
             }
             runtimeChip
             // Which of the runtime's accounts (#840): only when it has more than one.
-            if !model.startAccounts.isEmpty {
+            if !model.isAutoStart, !model.startAccounts.isEmpty {
                 accountChip
             }
             // The values in the shared words (#2658, Story 6).
@@ -62,7 +62,8 @@ struct ChoiceChips: View {
             guard let chosen = model.startChosen[option.id] else { return false }
             return chosen != option.currentValue
         }.count
-        return own + model.startFolders.count + labels.count + (model.startClientPermission == nil ? 0 : 1)
+        let requests = !model.isAutoStart && model.startClientPermission != nil ? 1 : 0
+        return own + model.startFolders.count + labels.count + requests
     }
 
     private var moreChip: some View {
@@ -73,17 +74,12 @@ struct ChoiceChips: View {
         // Not "More": the page's own ⋯ in the navigation bar is called that.
         .accessibilityLabel("More choices")
         .accessibilityValue(count == 0 ? "" : "\(count) set")
-        .accessibilityHint("The runtime's own options, Permission requests, Reach and Labels")
+        .accessibilityHint(model.isAutoStart ? "Reach and Labels" : "The runtime's own options, Permission requests, Reach and Labels")
     }
 
-    /// The runtime Auto picks now, by name.
-    private var autoPicked: String? {
-        model.startAutoPreview?.runtimeID.map(PromptWords.runtimeName)
-    }
-
-    /// The runtime each value is said on: the one chosen, or the one Auto picks now.
+    /// The named runtime for the mapping shown in each choice.
     private var mappedRuntime: String? {
-        model.isAutoStart ? model.startAutoPreview?.runtimeID : model.startRuntimeID
+        model.isAutoStart ? nil : model.startRuntimeID
     }
 
     /// Model: Fast, Balanced, Smart, each with what it is on the runtime (Story 6); the
@@ -148,12 +144,9 @@ struct ChoiceChips: View {
         model.startRuntime?.runtime.name ?? PromptControlsState.unnamedRuntime
     }
 
-    /// "Auto · Claude" on Auto, as the chat's header says it (#4556), else the runtime's name.
+    /// Auto or the name of the selected runtime.
     private var runtimeTitle: String {
-        if model.isAutoStart {
-            if model.startAutoPicksNothing { return "\(LevelWords.auto) · no runtime" }
-            return autoPicked.map(LevelWords.header) ?? LevelWords.auto
-        }
+        if model.isAutoStart { return LevelWords.auto }
         return model.startRuntime?.runtime.name ?? "None set up on \(model.startHost == .mac ? "the Mac" : model.hostName(model.startHost))"
     }
 
@@ -172,7 +165,6 @@ struct ChoiceChips: View {
                 Task { await model.chooseRuntime(LevelWords.autoID) }
             } label: {
                 choiceLabel(LevelWords.auto, chosen: model.isAutoStart)
-                Text(LevelWords.picks(autoPicked))
             }
             if !outRuntimes.isEmpty {
                 Section("Available") {
@@ -354,13 +346,11 @@ struct ChoiceChips: View {
     @ViewBuilder
     private var sandboxChip: some View {
         if model.isAutoStart {
-            // On Auto, the three values, each said as it is on the runtime Auto picks now.
             let chosen = model.startSandbox ?? .runtime
             // While the organisation requires the sandbox, only On is in force (#998, #2891).
             let setBy = model.sandboxSettings.setBy
             Menu {
                 ForEach(SandboxChoice.allCases, id: \.self) { choice in
-                    let cell = mappedRuntime.flatMap { model.autoMappings.cell($0, .sandbox, choice.rawValue) }
                     if let setBy, choice != .on {
                         OrgPolicyMenuItem(name: LevelWords.sandbox(choice), mark: setBy)
                     } else {
@@ -368,7 +358,7 @@ struct ChoiceChips: View {
                             model.chooseStartLevel(.sandbox, choice.rawValue)
                         } label: {
                             choiceLabel(LevelWords.sandbox(choice), chosen: chosen == choice)
-                            Text(cell.map { "\($0.words) on \(PromptWords.runtimeName($0.runtimeID))" } ?? LevelWords.meaning(sandbox: choice))
+                            Text(LevelWords.meaning(sandbox: choice))
                         }
                     }
                 }
