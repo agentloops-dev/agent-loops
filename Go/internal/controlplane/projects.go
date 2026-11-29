@@ -235,11 +235,8 @@ func (s *Service) adoptJoinedProjects(ctx context.Context, host string, folders 
 		if p != nil && p.Repository != nil {
 			continue
 		}
-		if f.Origin != nil && repositories[f.Project] == nil {
-			repository := &wire.ProjectRepository{URL: *f.Origin, Branch: deref(f.Branch)}
-			if validateProjectRepository(repository) == nil {
-				repositories[f.Project] = repository
-			}
+		if repositories[f.Project] == nil {
+			repositories[f.Project] = joinedProjectRepository(f)
 		}
 		if _, seen := names[f.Project]; !seen && (p == nil || repositories[f.Project] != nil) {
 			ids = append(ids, f.Project)
@@ -416,6 +413,17 @@ func (m *Methods) setProject(ctx context.Context, request wire.ProjectSet, user 
 	}
 	m.s.projectsChanged(id, false)
 	return projectOnWire(*kept, nil, admin || kept.Owner == user), nil
+}
+
+func joinedProjectRepository(folder wire.JoinedFolder) *wire.ProjectRepository {
+	if folder.Origin == nil {
+		return nil
+	}
+	repository := &wire.ProjectRepository{URL: *folder.Origin, Branch: deref(folder.Branch)}
+	if validateProjectRepository(repository) != nil {
+		return nil
+	}
+	return repository
 }
 
 func validateProjectRepository(repository *wire.ProjectRepository) error {
