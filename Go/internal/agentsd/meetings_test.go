@@ -5,6 +5,7 @@ import (
 	"errors"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/agentloops-dev/agent-loops/Go/internal/agentsd/store"
 	"github.com/agentloops-dev/agent-loops/Go/wire"
@@ -101,6 +102,23 @@ func TestMeetingsMethodsEndToEnd(t *testing.T) {
 	mustUnmarshal(t, c.call(t, 14, "meetings/setState", map[string]any{"meetingID": m.ID, "state": "ended"}), &ended)
 	if ended.State != wire.MeetingStateEnded || ended.EndedAt == nil {
 		t.Fatalf("%+v", ended)
+	}
+
+	// The ended meeting with a custom title counts toward the next name in another folder.
+	var next wire.MeetingStarted
+	mustUnmarshal(t, c.call(t, 17, "meetings/start", map[string]any{
+		"folder": "file://" + t.TempDir(), "title": "", "sources": []string{"mic"}, "runtimeID": "claude",
+	}), &next)
+	day := next.Meeting.StartedAt.Time().Local().Format(time.DateOnly)
+	suffix := "-2"
+	if m.StartedAt.Time().Local().Format(time.DateOnly) != day {
+		suffix = "-1" // The test crossed midnight.
+	}
+	if want := "meeting-" + day + suffix; next.Meeting.Title != want {
+		t.Fatalf("meeting title = %q, want %q", next.Meeting.Title, want)
+	}
+	if err := d.Store.Delete(next.AgentID); err != nil {
+		t.Fatal(err)
 	}
 
 	// Deleting the session deletes its meeting.

@@ -503,20 +503,21 @@ public extension DaemonAPI {
         public var id: ProviderID
         public var name: String
         public var options: JSONValue?
-        /// Git URLs the new host clones once it has joined (#1122), as File ▸ Clone Folder
-        /// does, one after another. Nil or empty for none.
+        /// Git URLs the new host clones after Your set-up.
         public var clones: [String]?
+        public var projects: [String]?
         /// The repository to start it from (#1809), an https git address. A provider whose
         /// New Machine form has `repository`, such as Codespaces, makes the workspace from
-        /// it; any other has the host clone it once it joins, before `clones`.
+        /// it. Other providers have the host clone it before the other raw clone addresses.
         public var repository: String?
         public init(id: ProviderID, name: String, options: JSONValue? = nil, clones: [String]? = nil,
-                    repository: String? = nil) {
+                    repository: String? = nil, projects: [String]? = nil) {
             self.id = id
             self.name = name
             self.options = options
             self.clones = clones
             self.repository = repository
+            self.projects = projects
         }
     }
 

@@ -17,6 +17,7 @@ import (
 
 	"github.com/agentloops-dev/agent-loops/Go/internal/controlplane/records"
 	"github.com/agentloops-dev/agent-loops/Go/internal/controlplane/store"
+	"github.com/agentloops-dev/agent-loops/Go/internal/gitremote"
 	"github.com/agentloops-dev/agent-loops/Go/internal/workspacecommands"
 	"github.com/agentloops-dev/agent-loops/Go/wire"
 )
@@ -130,6 +131,8 @@ type Hooks struct {
 	// code, also after the control plane restarted and lost linkWhenJoined's wait. Nil keeps
 	// none.
 	MadeFor func(host, provider, workspace string)
+	// KeepPulls keeps the project ids and clone addresses before the provider starts the machine.
+	KeepPulls func(host, person string, projects, clones []string) error
 	// KeepJoin saves the wait's original deadline with the machine's set-up.
 	KeepJoin func(JoinWait)
 	// JoinWaits reads the waits that were active when the control plane stopped.
@@ -234,9 +237,6 @@ type joining struct {
 	workspace string
 	// host is the id it joins as, whose set-up step 2 fails when it does not join (#5765).
 	host string
-	// What it clones once it has joined (#1122), as the client that made it.
-	clones []string
-	caller *Caller
 }
 
 // makingRow is a make its provider has not answered yet (#6073): its name, and the host id
@@ -254,10 +254,6 @@ type notJoinedMake struct {
 
 // keptNotJoined is how many makes that never joined are kept: the oldest goes first.
 const keptNotJoined = 20
-
-// ClonePatience is WorkspaceProviders.clonePatience: how long one clone on a new host may
-// take before the next is sent.
-const ClonePatience = time.Hour
 
 // Providers is WorkspaceProviders (#691, plan.md): the providers' records, their last
 // lists, the links from hosts to workspaces, and every start and stop, one at a time per
@@ -1961,6 +1957,9 @@ func (p *Providers) create(request ProviderCreate, who string, caller *Caller) (
 	if err != nil {
 		return nil, err
 	}
+	if err := p.keepPulls(madeHost, person, request.Projects, request.Clones, clones); err != nil {
+		return nil, err
+	}
 	// Keep the same name, first-boot command and setup row through every attempt.
 	p.addMaking(id, name, madeHost)
 	defer p.dropMaking(id, name)
@@ -2005,13 +2004,38 @@ func (p *Providers) create(request ProviderCreate, who string, caller *Caller) (
 		if !expires.IsZero() && expires.Before(deadline) {
 			deadline = expires
 		}
-		p.startJoinWait(name, madeHost, id, found.ID, deadline, clones, request.Clones, caller)
+		p.startJoinWait(name, madeHost, id, found.ID, deadline)
 	}
 	return ProviderCreated{Workspace: *found, Joining: made.Runs}, nil
 }
 
+// keepPulls validates the assignment before the provider can start the host.
+func (p *Providers) keepPulls(madeHost, person string, projects, extraClones, clones []string) error {
+	if len(projects)+len(extraClones)+len(clones) > 100 {
+		return invalid("Choose at most 100 repositories for this machine.")
+	}
+	for _, id := range projects {
+		if !wire.ValidProjectID(id) {
+			return invalid("One of the selected projects has an invalid id.")
+		}
+	}
+	clones = append(clones, extraClones...)
+	for i, raw := range clones {
+		clones[i] = strings.TrimSpace(raw)
+		if len(clones[i]) > 2048 || !gitremote.ValidCloneURL(clones[i]) {
+			return invalid("Use an HTTPS or SSH clone address without a user or password.")
+		}
+	}
+	if p.hooks.KeepPulls != nil && madeHost != "" && len(projects)+len(clones) > 0 {
+		if err := p.hooks.KeepPulls(madeHost, person, projects, clones); err != nil {
+			return fail(CodeInternalError, "%s", errorWords(err))
+		}
+	}
+	return nil
+}
+
 // startJoinWait records the deadline before the provider's join watcher begins.
-func (p *Providers) startJoinWait(name, madeHost, id, workspace string, deadline time.Time, clones, extraClones []string, caller *Caller) {
+func (p *Providers) startJoinWait(name, madeHost, id, workspace string, deadline time.Time) {
 	if madeHost != "" {
 		if p.hooks.KeepJoin != nil {
 			p.hooks.KeepJoin(JoinWait{Name: name, Host: madeHost, Provider: id, Workspace: workspace, Deadline: deadline})
@@ -2019,13 +2043,8 @@ func (p *Providers) startJoinWait(name, madeHost, id, workspace string, deadline
 			p.hooks.MadeFor(madeHost, id, workspace)
 		}
 	}
-	for _, c := range extraClones {
-		if c = trimSpaces(c); c != "" {
-			clones = append(clones, c)
-		}
-	}
 	p.mu.Lock()
-	p.joining[name] = &joining{provider: id, workspace: workspace, host: madeHost, deadline: deadline, clones: clones, caller: caller}
+	p.joining[name] = &joining{provider: id, workspace: workspace, host: madeHost, deadline: deadline}
 	p.mu.Unlock()
 	go p.linkWhenJoined(name)
 }
@@ -2197,7 +2216,6 @@ func (p *Providers) linkWhenJoined(name string) {
 			delete(p.joining, name)
 			p.mu.Unlock()
 			p.LinkJoined(h.ID, wanted.provider, wanted.workspace, "")
-			p.clone(wanted.clones, h.ID, name, wanted.caller)
 			return
 		}
 		remaining := time.Until(wanted.deadline)
@@ -2375,28 +2393,6 @@ func (p *Providers) deleteWorkspace(id, workspace, who string) error {
 	p.log(fmt.Sprintf("workspace: delete %s by %s: ok", what, who))
 	p.Refresh(id)
 	return nil
-}
-
-// clone is WorkspaceProviders.clone (#1122): each folder sent to the new host as File ▸
-// Clone Folder sends it, one after another, as the client that made the workspace. The
-// URLs are not logged: one may hold a token.
-func (p *Providers) clone(urls []string, host, name string, caller *Caller) {
-	client, kind := records.NewUUID(), "mac"
-	if caller != nil {
-		client, kind = caller.Client, caller.Kind
-	}
-	for i, url := range urls {
-		reply := p.router.DeliverKept(MethodFoldersClone, rawOf(map[string]string{"url": url}), client, kind, host, ClonePatience)
-		outcome := "not answered"
-		switch {
-		case reply != nil && reply.Error != nil:
-			// Its code only: the host's words may name the URL.
-			outcome = fmt.Sprintf("failed (%d)", reply.Error.Code)
-		case reply != nil:
-			outcome = "ok"
-		}
-		p.log(fmt.Sprintf("workspace: %s clone %d of %d: %s", name, i+1, len(urls), outcome))
-	}
 }
 
 // deleteMachine deletes a linked host's workspace, then removes the host as Remove does

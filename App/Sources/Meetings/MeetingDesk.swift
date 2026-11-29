@@ -74,6 +74,34 @@ final class MeetingDesk {
         }
     }
 
+    /// Read the host's meetings for the local day, including meetings outside the first page.
+    func nextTitle() async -> String? {
+        let now = Date()
+        let calendar = Calendar(identifier: .gregorian)
+        let first = calendar.startOfDay(for: now)
+        var number = 1
+        var cursor: String?
+        do {
+            repeat {
+                let page = try await client.call(
+                    DaemonAPI.Method.meetingsList,
+                    DaemonAPI.MeetingListRequest(cursor: cursor, limit: DaemonAPI.MeetingListRequest.pageLimit),
+                    returning: DaemonAPI.MeetingPage.self)
+                for meeting in page.meetings where calendar.isDate(meeting.startedAt, inSameDayAs: now) {
+                    number += 1
+                }
+                if let last = page.meetings.last, last.startedAt < first { break }
+                cursor = page.cursor
+            } while cursor != nil
+            let format = Date.ISO8601FormatStyle(timeZone: calendar.timeZone)
+                .year().month().day().dateSeparator(.dash)
+            return "meeting-\(now.formatted(format))-\(number)"
+        } catch {
+            note("meetings: could not read meetings for the next title: \(error)")
+            return nil
+        }
+    }
+
     /// A `meetings/changed`: the meeting as it is now, and its new words for an open transcript.
     func changed(_ change: DaemonAPI.MeetingChangedNotification) {
         guard Self.isOn else { return }

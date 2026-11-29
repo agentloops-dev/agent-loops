@@ -167,7 +167,7 @@ public enum Capability {
     public static let machineAgentSecrets1 = "machine.agent-secrets/1"
     public static let machineRootSetup1 = "machine.root-setup/1"
     public static let machineSetupAttempt1 = "machine.setup-attempt/1"
-    public static let machineSetup1 = "machine.setup/1"
+    public static let machineSetupWork2 = "machine.setup-work/2"
     public static let machineUsage1 = "machine.usage/1"
     public static let machine1 = "machine/1"
     public static let machinesAll1 = "machines.all/1"
@@ -215,6 +215,7 @@ public enum Capability {
     public static let providersCarry2 = "providers.carry/2"
     public static let providersCarry3 = "providers.carry/3"
     public static let providersOauth1 = "providers.oauth/1"
+    public static let providersProjects1 = "providers.projects/1"
     public static let providers1 = "providers/1"
     public static let providers2 = "providers/2"
     public static let readapi1 = "readapi/1"
@@ -663,7 +664,7 @@ public enum Capability {
         "settings/userPart": "host.user-settings/4",
         "setup/approve": "host.machine-setup/1",
         "setup/deliver": "host.machine-setup/2",
-        "setup/projects": "machine.setup/1",
+        "setup/pullWork": "machine.setup-work/2",
         "setup/rootAgain": "machine.root-setup/1",
         "setup/rootCommand": "machine.root-setup/1",
         "setup/rootLog": "machine.root-setup/1",
@@ -913,7 +914,7 @@ public enum Capability {
         "machine/secretOps": "machine/1",
         "machine/secretRelease": "host.secret-release/1",
         "machine/setupStep": "machine/1",
-        "machine/setupWork": "machine/1",
+        "machine/setupWork": "machine.setup-work/2",
         "machine/status": "machine/1",
         "machines/agents": "machines/1",
         "machines/agentsChanges": "machines/1",
@@ -1131,6 +1132,7 @@ public enum Capability {
             "client.team/1",
         ],
         "control": [
+            "providers.projects/1",
             "machine.setup-attempt/1",
             "attention/1",
             "folders.send-seed/1",

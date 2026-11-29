@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"errors"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -52,8 +53,8 @@ func fakeHost(t *testing.T, l Layout, started *int) Deps {
 		Running: func(root string) bool { return *started > 0 },
 		Call: func(method string, params any) (json.RawMessage, error) {
 			switch method {
-			case wire.CallSetupProjects.Name:
-				return json.Marshal(wire.MachineSetupProjects{Finished: true, Folders: []string{}})
+			case wire.CallSetupPullWork.Name:
+				return json.Marshal(wire.MachineSetupWork{})
 			case wire.CallRuntimesInstall.Name:
 				p := "Downloading"
 				return json.Marshal(wire.RuntimeStatus{Runtime: wire.Runtime{ID: params.(wire.RuntimeRequest).RuntimeID},
@@ -255,22 +256,39 @@ func TestAPoolMachineStopsAfterItsProjectsAndAClaimGoesOn(t *testing.T) {
 	o.Smoke = true
 	must(t, os.MkdirAll(l.Root, 0o700))
 	must(t, os.WriteFile(filepath.Join(l.Root, "control-host.json"), []byte("{}"), 0o600))
-	project := t.TempDir()
-	must(t, os.MkdirAll(filepath.Join(project, ".agents"), 0o700))
-	must(t, os.WriteFile(filepath.Join(project, SetupScript), []byte("echo \"$AGENTS_FROM_POOL\" > out.txt\n"), 0o600))
+	const address = "https://example.test/org/app.git"
+	origin := makePullFixture(t)
+	project := filepath.Join(o.Home, "app")
+	t.Setenv("AGENTS_CLONE_PARENT", o.Home)
+	t.Setenv("GIT_CONFIG_GLOBAL", filepath.Join(o.Home, "gitconfig"))
 	started := 1
 	deps := fakeHost(t, l, &started)
-	base, polls := deps.Call, 0
-	problem := "app: Mac is offline"
-	answer := wire.MachineSetupProjects{Pool: true, Finished: true, Problem: &problem, Folders: []string{}}
+	base := deps.Call
+	problem := "app has no clone address"
+	answer := wire.MachineSetupWork{Pool: true, ProjectIds: []string{"prj-app"},
+		Repositories: []wire.MachineSetupRepository{{ID: "prj-app", Name: "app", Problem: &problem}}}
+	waitUser := false
+	folder := ""
 	smoke := &smokeHost{signedIn: true, state: wire.AgentStateFinished, message: "Hello.", finishCall: true}
 	deps.Call = func(method string, params any) (json.RawMessage, error) {
-		if method == wire.CallSetupProjects.Name {
-			if polls++; polls%2 == 1 {
-				detail := "Getting app"
-				return json.Marshal(wire.MachineSetupProjects{Pool: true, Detail: &detail, Folders: []string{}})
+		switch method {
+		case wire.CallSetupPullWork.Name:
+			if waitUser {
+				waitUser = false
+				// Your set-up leaves this Git configuration before the next read.
+				runPullFixtureGit(t, origin, "config", "--global", "url.file://"+origin+".insteadOf", address)
+				return json.Marshal(wire.MachineSetupWork{Pool: true, WaitUser: new(true)})
 			}
 			return json.Marshal(answer)
+		case wire.CallFoldersList.Name:
+			return json.Marshal([]wire.FolderSummary{})
+		case wire.CallFoldersAdd.Name:
+			added := params.(wire.AddFolderRequest)
+			if added.Project == nil || *added.Project != "prj-app" {
+				t.Fatalf("not attached to the project: %+v", added)
+			}
+			folder = string(added.Folder)
+			return json.Marshal(wire.FolderSummary{Project: added.Project})
 		}
 		if method == wire.CallAgentsOptions.Name || strings.HasPrefix(method, "agents/") {
 			return smoke.call(method, params)
@@ -283,7 +301,14 @@ func TestAPoolMachineStopsAfterItsProjectsAndAClaimGoesOn(t *testing.T) {
 	if r := lastOf(reports(t, l), wire.MachineSetupStepIDProjects); r.State != wire.MachineSetupStateFailed || *r.Error != problem {
 		t.Fatalf("%+v", r)
 	}
-	answer = wire.MachineSetupProjects{Pool: true, Finished: true, Folders: []string{project}}
+	answer.Repositories[0] = wire.MachineSetupRepository{ID: "prj-app", Name: "app",
+		Repository: &wire.ProjectRepository{URL: address, Branch: "setup-branch"}}
+	// An interrupted clone left a staging directory beside its final destination.
+	stage := project + ".agent-loops-pull"
+	must(t, os.MkdirAll(filepath.Join(stage, "repository"), 0o700))
+	must(t, os.WriteFile(filepath.Join(stage, "pull-in-progress"), nil, 0o600))
+	must(t, os.WriteFile(filepath.Join(stage, "repository", "partial"), nil, 0o600))
+	waitUser = true
 	if err := Run(context.Background(), o, deps); err != nil {
 		t.Fatal(err)
 	}
@@ -295,7 +320,15 @@ func TestAPoolMachineStopsAfterItsProjectsAndAClaimGoesOn(t *testing.T) {
 		t.Fatal("a pool machine went on to sign in")
 	}
 
+	if _, err := os.Stat(stage); !errors.Is(err, os.ErrNotExist) {
+		t.Fatalf("interrupted clone is still there: %v", err)
+	}
+	if !strings.HasSuffix(folder, "/app") {
+		t.Fatalf("registered folder: %s", folder)
+	}
+	must(t, os.WriteFile(filepath.Join(project, "local.txt"), []byte("keep"), 0o600))
 	o.FromPool = true
+	answer.Claimed = true
 	if err := Continue(context.Background(), o, deps, l.Root, wire.MachineSetupStepIDProjects); err != nil {
 		t.Fatal(err)
 	}
@@ -303,10 +336,9 @@ func TestAPoolMachineStopsAfterItsProjectsAndAClaimGoesOn(t *testing.T) {
 	if len(after) <= len(rs) {
 		t.Fatal("the claim's run wrote over what was said")
 	}
-	for _, id := range []wire.MachineSetupStepID{wire.MachineSetupStepIDProjects, wire.MachineSetupStepIDSignIn, wire.MachineSetupStepIDSmoke} {
-		if r := lastOf(after[len(rs):], id); r == nil || r.State != wire.MachineSetupStateDone {
-			t.Fatalf("%s: %+v", id, r)
-		}
+	checkClaimReports(t, after[len(rs):])
+	if b, _ := os.ReadFile(filepath.Join(project, "local.txt")); string(b) != "keep" {
+		t.Fatal("the second pull removed a local file")
 	}
 	if b, _ := os.ReadFile(filepath.Join(project, "out.txt")); strings.TrimSpace(string(b)) != "1" {
 		t.Fatalf("the script saw %q", b)
@@ -321,6 +353,57 @@ func TestAPoolMachineStopsAfterItsProjectsAndAClaimGoesOn(t *testing.T) {
 	_ = Continue(ctx, o, deps, l.Root, wire.MachineSetupStepIDProjects)
 	if len(reports(t, l)) != said {
 		t.Fatal("a host that stopped said a step")
+	}
+}
+
+func checkClaimReports(t *testing.T, after []wire.MachineSetupReport) {
+	t.Helper()
+	for _, id := range []wire.MachineSetupStepID{wire.MachineSetupStepIDProjects, wire.MachineSetupStepIDSignIn, wire.MachineSetupStepIDSmoke} {
+		if r := lastOf(after, id); r == nil || r.State != wire.MachineSetupStateDone {
+			t.Fatalf("%s: %+v", id, r)
+		}
+	}
+}
+
+func makePullFixture(t *testing.T) string {
+	t.Helper()
+	origin := t.TempDir()
+	runPullFixtureGit(t, origin, "init", "-b", "main")
+	runPullFixtureGit(t, origin, "-c", "user.email=fixture@example.test", "-c", "user.name=Fixture", "commit", "--allow-empty", "-m", "Main")
+	runPullFixtureGit(t, origin, "switch", "-c", "setup-branch")
+	must(t, os.MkdirAll(filepath.Join(origin, ".agents"), 0o700))
+	must(t, os.WriteFile(filepath.Join(origin, SetupScript), []byte("echo \"$AGENTS_FROM_POOL\" > out.txt\n"), 0o600))
+	runPullFixtureGit(t, origin, "add", ".")
+	runPullFixtureGit(t, origin, "-c", "user.email=fixture@example.test", "-c", "user.name=Fixture", "commit", "-m", "Setup")
+	runPullFixtureGit(t, origin, "switch", "main")
+	return origin
+}
+
+func runPullFixtureGit(t *testing.T, dir string, args ...string) {
+	t.Helper()
+	cmd := exec.Command("git", args...) //nolint:gosec // G204: only the Git fixture's commands and test paths are used.
+	cmd.Dir = dir
+	if out, err := cmd.CombinedOutput(); err != nil {
+		t.Fatalf("git %v: %v: %s", args, err, out)
+	}
+}
+
+func TestProjectPullRetriesTransientGitErrors(t *testing.T) {
+	for _, test := range []struct {
+		words string
+		retry bool
+	}{
+		{"fatal: unable to access 'https://example.test/app/': The requested URL returned error: 503", true},
+		{"fatal: unable to access 'https://example.test/app/': Could not resolve host: example.test", true},
+		{"ssh: connect to host example.test port 22: Operation timed out", true},
+		{"error: RPC failed; HTTP 403; The requested URL returned error: 403", false},
+		{"fatal: could not read Username for 'https://example.test': terminal prompts disabled", false},
+		{"Host key verification failed.", false},
+		{"remote: Repository not found.", false},
+	} {
+		if got := cloneNetworkError(test.words); got != test.retry {
+			t.Errorf("Retry = %t for %q, want %t", got, test.words, test.retry)
+		}
 	}
 }
 

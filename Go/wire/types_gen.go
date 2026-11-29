@@ -10224,28 +10224,6 @@ type MachineSetupDeliver struct {
 	Last *bool `json:"last,omitzero"`
 }
 
-// A project folder a pool machine gets: path is the folder on its sources, project the project id it joins there, and sources the person's machines that have it, those online first.
-type MachineSetupProject struct {
-	Path string `json:"path"`
-
-	Project *string `json:"project,omitzero"`
-
-	Sources []MachineSetupSource `json:"sources"`
-}
-
-// setup/projects: how the host's get of the pool's projects stands (#6890). pool is false for a machine no warm pool made, which gets none. finished with no problem: folders are the folders here.
-type MachineSetupProjects struct {
-	Pool bool `json:"pool"`
-
-	Finished bool `json:"finished"`
-
-	Detail *string `json:"detail,omitzero"`
-
-	Problem *string `json:"problem,omitzero"`
-
-	Folders []string `json:"folders"`
-}
-
 // machine/setupStep: a step of the installer on the machine (agents-host install --join), as it starts, goes on and ends (#5355).
 type MachineSetupReport struct {
 	Step MachineSetupStepID `json:"step"`
@@ -10271,12 +10249,15 @@ type MachineSetupReport struct {
 	Warning *bool `json:"warning,omitzero"`
 }
 
-type MachineSetupSource struct {
-	Machine MachineRef `json:"machine"`
+// The clone address of a project selected for a machine. A missing repository has a problem.
+type MachineSetupRepository struct {
+	ID string `json:"id"`
 
 	Name string `json:"name"`
 
-	Online bool `json:"online"`
+	Repository *ProjectRepository `json:"repository,omitzero"`
+
+	Problem *string `json:"problem,omitzero"`
 }
 
 type MachineSetupState string
@@ -10326,7 +10307,7 @@ const MachineSetupStepIDSmoke MachineSetupStepID = "smoke"
 const MachineSetupStepIDRoot MachineSetupStepID = "root"
 const MachineSetupStepIDUser MachineSetupStepID = "user"
 
-// machine/setupWork: what the set-up of the machine that asks has left (#6890, #6896). pool: a warm pool made it. claimed: a person claimed it, and from is the first of steps 6 to 8 that waits to run (absent: none does now). done: nothing is left to ask for. projects: the project folders to get, at their last commit. An unclaimed machine does step 6 and stops. waitUser (#7416): Your set-up is on its way to this machine or runs there, and its projects wait for it: ask again, less often each time. userFailed (#7546): Your set-up failed, so the projects, sign-in and smoke do not start: ask again only when Your set-up runs again (Run Again, Send Set-up). from on a machine that no pool made (pool false, #7559): Your set-up is done and the projects step has not begun, so the host runs steps 6 to 8 when no installer asks for the projects (a reboot ended it).
+// The set-up steps and project repositories assigned to the host that asks. Pull projects waits for Your set-up. An unclaimed pool machine stops before sign-in and smoke.
 type MachineSetupWork struct {
 	Pool bool `json:"pool"`
 
@@ -10343,7 +10324,11 @@ type MachineSetupWork struct {
 
 	From *MachineSetupStepID `json:"from,omitzero"`
 
-	Projects []MachineSetupProject `json:"projects"`
+	ProjectIds []string `json:"projectIds,omitzero"`
+
+	Repositories []MachineSetupRepository `json:"repositories,omitzero"`
+
+	Clones []string `json:"clones,omitzero"`
 }
 
 // machine/status on channel 0 (#691 US4): each agent working or waiting on a person, and the next scheduled workflow.
@@ -13563,9 +13548,12 @@ type ProviderCreate struct {
 
 	Options JSONValue `json:"options,omitzero"`
 
+	// Project ids for the host to pull after Your set-up.
+	Projects []string `json:"projects,omitzero"`
+
 	Clones []string `json:"clones,omitzero"`
 
-	// The repository to start it from (#1809), an https git address. A provider whose New Machine form has `repository`, such as Codespaces, makes the workspace from it; any other has the host clone it once it joins, before `clones`.
+	// The repository to start it from (#1809), an https git address. A provider whose New Machine form has `repository`, such as Codespaces, makes the workspace from it; any other has the host clone it after Your set-up, before the other raw clone addresses.
 	Repository *string `json:"repository,omitzero"`
 }
 
@@ -18615,7 +18603,7 @@ type WarmPool struct {
 	// The runtimes to install; none means those of the pool's projects.
 	Runtimes []string `json:"runtimes,omitzero"`
 
-	// The project folders to send, at their last commit.
+	// The project ids for machines in this pool to pull.
 	Projects []string `json:"projects,omitzero"`
 
 	// Machines kept ready (set up, unclaimed). 0 makes nothing. At most maxSize.

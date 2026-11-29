@@ -135,7 +135,7 @@ type fakePools struct {
 	readyAt       map[string]*time.Time
 }
 
-func (f *fakePools) Make(person, provider, name, size, region string) (string, error) {
+func (f *fakePools) Make(person, provider, name, size, region string, _ []string) (string, error) {
 	if f.failMake != nil {
 		return "", f.failMake
 	}
@@ -256,8 +256,11 @@ func (f *fakePools) Detail(provider, workspace string) string {
 	}
 	return ""
 }
-func (f *fakePools) ProjectsWait(string, []string) string { return f.wait }
-func (f *fakePools) ReadyAt(host string) *time.Time       { return f.readyAt[host] }
+func (f *fakePools) PoolProjectIDs(_ context.Context, _ string, projects []string) ([]string, error) {
+	return projects, nil
+}
+func (f *fakePools) ProjectProblem(string, []string) string { return f.wait }
+func (f *fakePools) ReadyAt(host string) *time.Time         { return f.readyAt[host] }
 func (f *fakePools) Bind(person, provider, workspace string, stop *int, projects []string) (string, error) {
 	f.bound = append(f.bound, person+":"+workspace)
 	f.boundProjects = append(f.boundProjects, projects)
