@@ -239,10 +239,8 @@ func (s *Store) Put(ctx context.Context, p Put) (_ Record, _ Version, _ bool, re
 		version.Entry = next.Last
 		version.Hold = next.Last.InitialHold
 
-		if subject != nil {
-			if err := s.indexReferrer(ctx, p.Topic, blobstore.Digest(subject.Digest), version.Digest); err != nil {
-				return Record{}, Version{}, false, err
-			}
+		if err := s.indexReferrer(ctx, p.Topic, subject, version.Digest); err != nil {
+			return Record{}, Version{}, false, err
 		}
 		if err := s.writeRecord(ctx, next, tag, rec == nil); err != nil {
 			if store.IsConflict(err) {

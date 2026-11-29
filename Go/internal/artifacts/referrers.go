@@ -59,8 +59,11 @@ func (s *Store) readReferrers(ctx context.Context, key string) ([]blobstore.Dige
 
 // Index before moving the artifact record. A failed index write cannot publish an
 // unindexed version. Reads check the committed version and skip failed writes.
-func (s *Store) indexReferrer(ctx context.Context, topic string, subject, referrer blobstore.Digest) error {
-	key := s.referrerKey(topic, subject)
+func (s *Store) indexReferrer(ctx context.Context, topic string, subject *ocispec.Descriptor, referrer blobstore.Digest) error {
+	if subject == nil {
+		return nil
+	}
+	key := s.referrerKey(topic, blobstore.Digest(subject.Digest))
 	for range writeTries {
 		refs, tag, err := s.readReferrers(ctx, key)
 		if err != nil {
