@@ -268,7 +268,7 @@ func TestAMadeMachineIsLinkedAsItJoinsAfterARestart(t *testing.T) {
 	}
 	// What providers/create does once the provider has made it.
 	before.s.madeStep(made, rep(wire.MachineSetupStepIDCreate, wire.MachineSetupStateRunning))
-	before.s.madeFor(made, "do-1", "ws-6075")
+	before.s.keepJoinWait(providers.JoinWait{Host: made, Provider: "do-1", Workspace: "ws-6075"})
 	before.s.Stop()
 
 	after := startPlaneWith(t, st, private, withProviders)
@@ -591,4 +591,41 @@ func TestTryAgainOnAYourSetUpWithNoScriptAsksTheSenderAgain(t *testing.T) {
 	if err := p.s.retrySetup(ctx, ran); err == nil || !strings.Contains(err.Error(), "Run Again") {
 		t.Fatalf("a script that ran: %v", err)
 	}
+}
+
+func TestMachineSetupAcknowledgesReportsFromEarlierAttempts(t *testing.T) {
+	t.Parallel()
+	now := time.Now()
+	st := newStoredSetup(now)
+	step := wire.MachineSetupStepIDCreate
+	for _, report := range []wire.MachineSetupReport{
+		{Step: step, State: wire.MachineSetupStateDone, Attempt: new(int64(1))},
+		{Step: step, State: wire.MachineSetupStateRunning, Attempt: new(int64(2))},
+		{Step: step, State: wire.MachineSetupStateDone, Attempt: new(int64(1))},
+	} {
+		if _, _, err := st.report(report, now); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if got := st.step(step); got.State != wire.MachineSetupStateRunning || got.Attempt != 2 {
+		t.Fatalf("stale report changed the current attempt: %+v", got)
+	}
+}
+
+func TestMachineSetupJoinDeadlineSurvivesControlPlaneRestart(t *testing.T) {
+	t.Parallel()
+	mem := store.NewMemory()
+	private := controllink.NewPrivateKey()
+	withProviders := func(c *Config) { c.ProviderHome = t.TempDir() }
+	before := startPlaneWith(t, mem, private, withProviders)
+	const host = "join-deadline-test"
+	before.s.madeStep(host, rep(wire.MachineSetupStepIDCreate, wire.MachineSetupStateDone))
+	before.s.keepJoinWait(providers.JoinWait{Host: host, Name: "joining-machine", Provider: "do-1",
+		Workspace: "waiting-workspace", Deadline: time.Now().Add(-time.Second)})
+	before.s.Stop()
+	after := startPlaneWith(t, mem, private, withProviders)
+	waitFor(t, func() bool {
+		st, _, err := after.s.readMachineSetup(t.Context(), host)
+		return err == nil && st != nil && st.step(wire.MachineSetupStepIDJoin).State == wire.MachineSetupStateFailed
+	})
 }

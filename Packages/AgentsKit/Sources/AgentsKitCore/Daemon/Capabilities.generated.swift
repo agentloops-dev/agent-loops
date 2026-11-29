@@ -166,6 +166,7 @@ public enum Capability {
     public static let machineAccounts2 = "machine.accounts/2"
     public static let machineAgentSecrets1 = "machine.agent-secrets/1"
     public static let machineRootSetup1 = "machine.root-setup/1"
+    public static let machineSetupAttempt1 = "machine.setup-attempt/1"
     public static let machineSetup1 = "machine.setup/1"
     public static let machineUsage1 = "machine.usage/1"
     public static let machine1 = "machine/1"
@@ -1130,6 +1131,7 @@ public enum Capability {
             "client.team/1",
         ],
         "control": [
+            "machine.setup-attempt/1",
             "attention/1",
             "folders.send-seed/1",
             "folders.signed-upload/1",

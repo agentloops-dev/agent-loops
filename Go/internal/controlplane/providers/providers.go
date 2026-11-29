@@ -130,6 +130,10 @@ type Hooks struct {
 	// code, also after the control plane restarted and lost linkWhenJoined's wait. Nil keeps
 	// none.
 	MadeFor func(host, provider, workspace string)
+	// KeepJoin saves the wait's original deadline with the machine's set-up.
+	KeepJoin func(JoinWait)
+	// JoinWaits reads the waits that were active when the control plane stopped.
+	JoinWaits func() []JoinWait
 	// Setup is a made machine's set-up as it stands (#6073), for its row while it is made and
 	// until it joins. Nil, or nil for a host, shows none.
 	Setup func(host string) *wire.MachineSetup
@@ -216,9 +220,16 @@ type heldProvider struct {
 	etag   string
 }
 
+// JoinWait identifies a made machine that has yet to join.
+type JoinWait struct {
+	Name, Host, Provider, Workspace string
+	Deadline                        time.Time
+}
+
 // joining is WorkspaceProviders.Joining: a workspace made here that installs on its first
 // boot, until it joins and is linked.
 type joining struct {
+	deadline  time.Time
 	provider  string
 	workspace string
 	// host is the id it joins as, whose set-up step 2 fails when it does not join (#5765).
@@ -407,6 +418,14 @@ func (p *Providers) BusyHost(provider, workspace string) string {
 // every ListEvery (FR-004).
 func (p *Providers) Start() {
 	p.load()
+	if p.hooks.JoinWaits != nil {
+		for _, wait := range p.hooks.JoinWaits() {
+			p.mu.Lock()
+			p.joining[wait.Name] = &joining{provider: wait.Provider, workspace: wait.Workspace, host: wait.Host, deadline: wait.Deadline}
+			p.mu.Unlock()
+			go p.linkWhenJoined(wait.Name)
+		}
+	}
 	if kept := p.Kept(); kept != nil {
 		kept.Load()
 	}
@@ -2001,20 +2020,30 @@ func (p *Providers) create(request ProviderCreate, who string, caller *Caller) (
 	p.log(fmt.Sprintf("workspace: create %s (%s/%s) by %s: ok in %s%s", name, id, found.ID, who,
 		secondsSince(began), joiningWords))
 	if runs {
-		if madeHost != "" {
-			p.hooks.MadeFor(madeHost, id, found.ID)
-		}
-		for _, c := range request.Clones {
-			if c = trimSpaces(c); c != "" {
-				clones = append(clones, c)
-			}
-		}
-		p.mu.Lock()
-		p.joining[name] = &joining{provider: id, workspace: found.ID, host: madeHost, clones: clones, caller: caller}
-		p.mu.Unlock()
-		go p.linkWhenJoined(name)
+		p.startJoinWait(name, madeHost, id, found.ID, clones, request.Clones, caller)
 	}
 	return ProviderCreated{Workspace: *found, Joining: runs}, nil
+}
+
+// startJoinWait records the deadline before the provider's join watcher begins.
+func (p *Providers) startJoinWait(name, madeHost, id, workspace string, clones, extraClones []string, caller *Caller) {
+	deadline := time.Now().Add(p.timing.GiveUp)
+	if madeHost != "" {
+		if p.hooks.KeepJoin != nil {
+			p.hooks.KeepJoin(JoinWait{Name: name, Host: madeHost, Provider: id, Workspace: workspace, Deadline: deadline})
+		} else {
+			p.hooks.MadeFor(madeHost, id, workspace)
+		}
+	}
+	for _, c := range extraClones {
+		if c = trimSpaces(c); c != "" {
+			clones = append(clones, c)
+		}
+	}
+	p.mu.Lock()
+	p.joining[name] = &joining{provider: id, workspace: workspace, host: madeHost, deadline: deadline, clones: clones, caller: caller}
+	p.mu.Unlock()
+	go p.linkWhenJoined(name)
 }
 
 // newMachineName is the name a new machine is made with: the one given, or else the
@@ -2152,15 +2181,11 @@ func (p *Providers) LinkJoined(host, provider, workspace, trust string) {
 	}
 }
 
-// linkWhenJoined links a made workspace's host once it has joined, within the start's time,
-// and clones its repositories. The join itself links a host whose code names its workspace
-// (MadeFor, #6075), so this wait, kept only in memory, is needed for the link only when the
-// control plane keeps no set-up; it still does the clones.
+// linkWhenJoined waits until the machine joins or its stored deadline passes.
 func (p *Providers) linkWhenJoined(name string) {
-	began := time.Now()
 	var last *joining
 	started := false
-	for time.Since(began) < p.timing.GiveUp {
+	for {
 		p.mu.Lock()
 		wanted := p.joining[name]
 		p.mu.Unlock()
@@ -2191,13 +2216,19 @@ func (p *Providers) linkWhenJoined(name string) {
 			p.clone(wanted.clones, h.ID, name, wanted.caller)
 			return
 		}
-		if !p.sleep(p.timing.LookEvery) {
+		remaining := time.Until(wanted.deadline)
+		if remaining <= 0 {
+			break
+		}
+		if !p.sleep(min(remaining, p.timing.LookEvery)) {
 			return
 		}
 	}
 	p.mu.Lock()
-	_, still := p.joining[name]
-	delete(p.joining, name)
+	still := p.joining[name] == last
+	if still {
+		delete(p.joining, name)
+	}
 	providerName := ""
 	if last != nil {
 		if held, ok := p.providers[last.provider]; ok {

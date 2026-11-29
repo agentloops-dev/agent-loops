@@ -9815,6 +9815,8 @@ export interface MachineSetupReport {
    * The SHA-256, in lower-case hexadecimal, of the script that the root or user step runs (#7167).
    */
   hash?: string;
+  /** The machine's step attempt. An absent value means attempt 1. */
+  attempt?: number;
   /**
    * The step is done with a warning in its detail, such as a provider that cannot run root set-up
    * (#7167).
@@ -20425,7 +20427,7 @@ export const Shapes: Record<string, { required: readonly string[]; optional: rea
   MachineSetupDeliver: { required: ["host"], optional: ["last"] },
   MachineSetupProject: { required: ["path", "sources"], optional: ["project"] },
   MachineSetupProjects: { required: ["pool", "finished", "folders"], optional: ["detail", "problem"] },
-  MachineSetupReport: { required: ["step", "state"], optional: ["detail", "error", "fromPool", "code", "hash", "warning"] },
+  MachineSetupReport: { required: ["step", "state"], optional: ["detail", "error", "fromPool", "code", "hash", "attempt", "warning"] },
   MachineSetupSource: { required: ["machine", "name", "online"], optional: [] },
   MachineSetupStep: { required: ["id", "state"], optional: ["startedAt", "endedAt", "detail", "error", "fromPool", "slower", "hash", "warning"] },
   MachineSetupWork: { required: ["pool", "claimed", "done", "projects"], optional: ["waitUser", "userFailed", "from"] },

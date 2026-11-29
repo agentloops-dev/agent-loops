@@ -10235,6 +10235,9 @@ type MachineSetupReport struct {
 	// The SHA-256, in lower-case hexadecimal, of the script that the root or user step runs (#7167).
 	Hash *string `json:"hash,omitzero"`
 
+	// The machine's step attempt. An absent value means attempt 1.
+	Attempt *int64 `json:"attempt,omitzero"`
+
 	// The step is done with a warning in its detail, such as a provider that cannot run root set-up (#7167).
 	Warning *bool `json:"warning,omitzero"`
 }

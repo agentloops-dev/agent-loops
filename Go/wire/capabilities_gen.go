@@ -165,6 +165,7 @@ const CapMachineAccounts1 = "machine.accounts/1"
 const CapMachineAccounts2 = "machine.accounts/2"
 const CapMachineAgentSecrets1 = "machine.agent-secrets/1"
 const CapMachineRootSetup1 = "machine.root-setup/1"
+const CapMachineSetupAttempt1 = "machine.setup-attempt/1"
 const CapMachineSetup1 = "machine.setup/1"
 const CapMachineUsage1 = "machine.usage/1"
 const CapMachine1 = "machine/1"
@@ -1254,6 +1255,7 @@ var DeclaredCapabilities = map[string][]string{
 		"client.team/1",
 	},
 	"control": {
+		"machine.setup-attempt/1",
 		"attention/1",
 		"folders.send-seed/1",
 		"folders.signed-upload/1",

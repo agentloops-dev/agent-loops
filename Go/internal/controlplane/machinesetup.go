@@ -94,6 +94,7 @@ func knownStep(id wire.MachineSetupStepID) bool { return slices.Contains(setupOr
 
 // storedSetupStep is a step as kept: times as times.
 type storedSetupStep struct {
+	Attempt  int64                   `json:"attempt,omitempty"`
 	ID       wire.MachineSetupStepID `json:"id"`
 	State    wire.MachineSetupState  `json:"state"`
 	Started  *time.Time              `json:"startedAt,omitempty"`
@@ -117,8 +118,10 @@ type storedSetup struct {
 	Expect string `json:"expectedCode,omitempty"`
 	// Provider and Workspace are the workspace a provider made this machine as (#6075): the
 	// host that joins as this id is linked to it, also after the control plane restarted.
-	Provider  string `json:"provider,omitempty"`
-	Workspace string `json:"workspace,omitempty"`
+	Provider     string     `json:"provider,omitempty"`
+	Workspace    string     `json:"workspace,omitempty"`
+	JoinName     string     `json:"joinName,omitempty"`
+	JoinDeadline *time.Time `json:"joinDeadline,omitempty"`
 	// Projects are the pool's projects of a machine that a person claimed (#6890): its step 6.
 	Projects []string `json:"projects,omitempty"`
 	// ScriptOnly is the set-up of a machine that no installer set up (#7155): a server that
@@ -411,13 +414,10 @@ func (st *storedSetup) report(r wire.MachineSetupReport, now time.Time) (time.Du
 		r = st.compared(r)
 	}
 	step := &st.Steps[i]
-	detail, problem := "", ""
-	if r.Detail != nil {
-		detail = *r.Detail
+	if !st.acceptAttempt(step, r) {
+		return 0, false, nil
 	}
-	if r.Error != nil {
-		problem = *r.Error
-	}
+	detail, problem := deref(r.Detail), deref(r.Error)
 	step.mark(r)
 	if step.State == r.State {
 		// Said again, as a progress line. One with no words (the host says steps 1 and 2 are
@@ -437,7 +437,9 @@ func (st *storedSetup) report(r wire.MachineSetupReport, now time.Time) (time.Du
 	}
 	switch r.State {
 	case wire.MachineSetupStateWaiting:
-		return 0, false, fail(invalidParams, "A step is made to wait again by Try Again.")
+		if r.Attempt == nil {
+			return 0, false, fail(invalidParams, "A step is made to wait again by Try Again.")
+		}
 	case wire.MachineSetupStateFailed:
 		// It stops the run: a step that never began has its start at the failure.
 	default:
@@ -445,26 +447,11 @@ func (st *storedSetup) report(r wire.MachineSetupReport, now time.Time) (time.Du
 		// steps that had not begun that wait for Try Again.
 		// Your set-up runs on the host (#7155): its failure stops only the steps that wait for it.
 		ended := r.State == wire.MachineSetupStateDone && step.State != wire.MachineSetupStateWaiting
-		if st.failedBesides(wire.MachineSetupStepIDUser) && !ended || !st.canStart(r.Step) {
+		if r.Attempt == nil && st.failedBesides(wire.MachineSetupStepIDUser) && !ended || !st.canStart(r.Step) {
 			return 0, false, fail(invalidParams, "Step %s cannot be %s before the steps ahead of it are done.", r.Step, r.State)
 		}
 	}
-	if step.Started == nil {
-		t := now
-		step.Started = &t
-	}
-	step.State, step.Detail, step.Error = r.State, detail, problem
-	var took time.Duration
-	finished := false
-	if r.State == wire.MachineSetupStateDone || r.State == wire.MachineSetupStateFailed {
-		t := now
-		step.Ended = &t
-		if r.State == wire.MachineSetupStateDone {
-			took, finished = now.Sub(*step.Started), true
-		}
-	} else {
-		step.Ended = nil
-	}
+	took, finished := step.transition(r.State, detail, problem, now)
 	if r.State == wire.MachineSetupStateDone {
 		st.endWarned(now)
 	}
@@ -476,6 +463,47 @@ func (st *storedSetup) report(r wire.MachineSetupReport, now time.Time) (time.Du
 		st.Ready = &t
 	}
 	return took, finished, nil
+}
+
+func (step *storedSetupStep) transition(state wire.MachineSetupState, detail, problem string, now time.Time) (time.Duration, bool) {
+	if step.Started == nil {
+		t := now
+		step.Started = &t
+	}
+	step.State, step.Detail, step.Error = state, detail, problem
+	var took time.Duration
+	finished := false
+	if state == wire.MachineSetupStateDone || state == wire.MachineSetupStateFailed {
+		t := now
+		step.Ended = &t
+		if state == wire.MachineSetupStateDone {
+			took, finished = now.Sub(*step.Started), true
+		}
+	} else {
+		step.Ended = nil
+	}
+	return took, finished
+}
+
+// acceptAttempt keeps a replay from moving a finished step backwards.
+func (st *storedSetup) acceptAttempt(step *storedSetupStep, r wire.MachineSetupReport) bool {
+	attempt := max(1, deref(r.Attempt))
+	if r.Attempt != nil && attempt < max(1, step.Attempt) {
+		return false
+	}
+	if attempt > max(1, step.Attempt) {
+		*step = storedSetupStep{ID: step.ID, Attempt: attempt, State: wire.MachineSetupStateWaiting}
+		if r.Step != wire.MachineSetupStepIDUser {
+			st.Ready = nil
+		}
+	} else if r.Attempt != nil && (step.State == wire.MachineSetupStateDone ||
+		step.State == wire.MachineSetupStateFailed && step.Attempt != 0) {
+		return false
+	}
+	if r.Attempt != nil {
+		step.Attempt = attempt
+	}
+	return true
 }
 
 // mark takes what a report says of the step beside its state: from a pool, the script's hash and
@@ -585,16 +613,42 @@ func (s *Service) madeStep(host string, report wire.MachineSetupReport) {
 	}
 }
 
-// madeFor is the providers' MadeFor hook (#6075): the workspace a made machine is, kept on its
-// set-up before it can join, so its join links it with no wait in memory.
-func (s *Service) madeFor(host, provider, workspace string) {
-	_, err := s.changeMachineSetup(context.Background(), host, true, func(st *storedSetup) error {
-		st.Provider, st.Workspace = provider, workspace
+// keepJoinWait stores the workspace and the join deadline on the machine's set-up.
+func (s *Service) keepJoinWait(wait providers.JoinWait) {
+	_, err := s.changeMachineSetup(context.Background(), wait.Host, true, func(st *storedSetup) error {
+		st.Provider, st.Workspace = wait.Provider, wait.Workspace
+		st.JoinName = wait.Name
+		if !wait.Deadline.IsZero() {
+			st.JoinDeadline = &wait.Deadline
+		}
 		return nil
 	})
 	if err != nil {
-		s.log("machine " + host + ": the workspace it was made as could not be kept: " + err.Error())
+		s.log("machine " + wait.Host + ": the workspace it was made as could not be kept: " + err.Error())
 	}
+}
+
+func (s *Service) joinWaits() []providers.JoinWait {
+	ctx := context.Background()
+	keys, err := s.cfg.Store.List(ctx, machineSetupPrefix)
+	if err != nil {
+		s.log("machine set-up: join deadlines could not be read: " + err.Error())
+		return nil
+	}
+	var waits []providers.JoinWait
+	for _, key := range keys {
+		host := strings.TrimSuffix(strings.TrimPrefix(key.Key, machineSetupPrefix), ".json")
+		st, _, err := s.readMachineSetup(ctx, host)
+		if err != nil || st == nil || st.JoinDeadline == nil || st.JoinName == "" {
+			continue
+		}
+		join := st.step(wire.MachineSetupStepIDJoin)
+		if join != nil && (join.State == wire.MachineSetupStateWaiting || join.State == wire.MachineSetupStateRunning) {
+			waits = append(waits, providers.JoinWait{Host: host, Name: st.JoinName,
+				Provider: st.Provider, Workspace: st.Workspace, Deadline: *st.JoinDeadline})
+		}
+	}
+	return waits
 }
 
 // madeWorkspace is the workspace a made machine was made as (madeFor), or nil.
@@ -613,7 +667,7 @@ func (st *storedSetup) retry() bool {
 			continue
 		}
 		for j := i; j < len(st.Steps); j++ {
-			st.Steps[j] = storedSetupStep{ID: st.Steps[j].ID, State: wire.MachineSetupStateWaiting}
+			st.Steps[j] = storedSetupStep{ID: st.Steps[j].ID, State: wire.MachineSetupStateWaiting, Attempt: st.Steps[j].Attempt}
 		}
 		st.Ready = nil
 		return true
