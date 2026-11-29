@@ -1044,7 +1044,7 @@
     },
     "DeployArtifact": {
       "type": "object",
-      "description": "One immutable thing that a build made or a deploy uses (#5262): a commit, an image digest, a Helm chart version, a package version, a mobile build, a hydrated commit. kind is an open string (commit, image, chart, package, build, hydrated-commit…); id is its digest or version in system (github, oci, testflight…); ref is its lineage ref, <system>:artifact:<topic>#<id>, when the source makes one. builtFrom are the refs of the changes it was built from (a commit's, a PR's); with none, the commit itself is the change.",
+      "description": "One immutable thing that a build made or a deploy uses (#5262): a commit, an image digest, a Helm chart version, a package version, a mobile build, a hydrated commit. kind is an open string (commit, image, chart, package, build, hydrated-commit…); id is its digest or version in system (github, oci, testflight…); ref is its lineage ref, <system>:artifact:<topic>#<id>, when the source makes one. An agents:artifact ref points to a manifest digest in the artifact store. Other systems keep their external refs. builtFrom are the refs of the changes it was built from (a commit's, a PR's); with none, the commit itself is the change.",
       "properties": {
         "kind": {
           "type": "string"
@@ -1072,6 +1072,37 @@
         "kind",
         "system",
         "id"
+      ],
+      "additionalProperties": false
+    },
+    "DeployArtifactPins": {
+      "type": "object",
+      "properties": {
+        "pins": {
+          "type": "object",
+          "additionalProperties": {
+            "$ref": "#/definitions/DeployArtifact"
+          }
+        }
+      },
+      "required": [
+        "pins"
+      ],
+      "additionalProperties": false
+    },
+    "DeployArtifactPinsAsk": {
+      "type": "object",
+      "properties": {
+        "refs": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "maxItems": 10
+        }
+      },
+      "required": [
+        "refs"
       ],
       "additionalProperties": false
     },

@@ -4641,7 +4641,7 @@ type Deploy struct {
 	Checks []DeployCheck `json:"checks,omitzero"`
 }
 
-// One immutable thing that a build made or a deploy uses (#5262): a commit, an image digest, a Helm chart version, a package version, a mobile build, a hydrated commit. kind is an open string (commit, image, chart, package, build, hydrated-commit…); id is its digest or version in system (github, oci, testflight…); ref is its lineage ref, <system>:artifact:<topic>#<id>, when the source makes one. builtFrom are the refs of the changes it was built from (a commit's, a PR's); with none, the commit itself is the change.
+// One immutable thing that a build made or a deploy uses (#5262): a commit, an image digest, a Helm chart version, a package version, a mobile build, a hydrated commit. kind is an open string (commit, image, chart, package, build, hydrated-commit…); id is its digest or version in system (github, oci, testflight…); ref is its lineage ref, <system>:artifact:<topic>#<id>, when the source makes one. An agents:artifact ref points to a manifest digest in the artifact store. Other systems keep their external refs. builtFrom are the refs of the changes it was built from (a commit's, a PR's); with none, the commit itself is the change.
 type DeployArtifact struct {
 	Kind string `json:"kind"`
 
@@ -4654,6 +4654,14 @@ type DeployArtifact struct {
 	Name *string `json:"name,omitzero"`
 
 	BuiltFrom []string `json:"builtFrom,omitzero"`
+}
+
+type DeployArtifactPins struct {
+	Pins map[string]DeployArtifact `json:"pins"`
+}
+
+type DeployArtifactPinsAsk struct {
+	Refs []string `json:"refs"`
 }
 
 // A condition with a state on a deploy or a target (#5262): an approval, a test, a health status, a soak time, a window, an App Review. kind is an open string (approval, test, health, soak, window, review…). when is before (it can hold the deploy) or after (it says how what runs there is). state is the model's, rawState the system's own word. Checks are details and events, not lineage nodes.

@@ -66,6 +66,7 @@ const CapCost1 = "cost/1"
 const CapCycletime1 = "cycletime/1"
 const CapDaemon1 = "daemon/1"
 const CapDailyChecks1 = "daily-checks/1"
+const CapDeploysArtifacts1 = "deploys.artifacts/1"
 const CapDeploysCopy1 = "deploys.copy/1"
 const CapDeploysDelivery1 = "deploys.delivery/1"
 const CapDeploysRead1 = "deploys.read/1"
@@ -924,6 +925,7 @@ var ControlCapabilities = pairs([][2]string{
 	{"control/setWeb", "control.local/1"},
 	{"control/status", "control/1"},
 	{"deploys/deliveryAll", "deploys.read/1"},
+	{"deploys/pinArtifacts", "deploys.artifacts/1"},
 	{"deploys/sync", "deploys.copy/1"},
 	{"docs/listAll", "docs.all/1"},
 	{"events/listAll", "machines.all/1"},

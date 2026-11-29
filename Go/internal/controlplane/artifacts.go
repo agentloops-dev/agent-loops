@@ -20,14 +20,10 @@ func (m *Methods) artifactsMethod(ctx context.Context, method string, params jso
 	if person == "" {
 		return nil, fail(notPermitted, "Only a person's app reads and writes artifacts.")
 	}
-	settings, err := m.s.users.Settings(ctx, person)
+	enabled, err := m.artifactFeaturesEnabled(ctx, person)
 	if err != nil {
 		return nil, err
 	}
-	var flags struct {
-		Artifacts bool `json:"artifacts"`
-	}
-	enabled := json.Unmarshal(settings.ArtifactFeatures, &flags) == nil && flags.Artifacts
 	switch method {
 	case "artifacts/put":
 		return m.putArtifact(ctx, params, person, enabled)
@@ -42,6 +38,61 @@ func (m *Methods) artifactsMethod(ctx context.Context, method string, params jso
 		return m.artifactPolicyMethod(ctx, method, params, person)
 	}
 	return nil, notFound(method)
+}
+
+func (m *Methods) artifactFeaturesEnabled(ctx context.Context, person string) (bool, error) {
+	settings, err := m.s.users.Settings(ctx, person)
+	if err != nil {
+		return false, err
+	}
+	var flags struct {
+		Artifacts bool `json:"artifacts"`
+	}
+	return json.Unmarshal(settings.ArtifactFeatures, &flags) == nil && flags.Artifacts, nil
+}
+
+func (m *Methods) pinDeployArtifacts(ctx context.Context, host string, params json.RawMessage) (any, error) {
+	request, err := require[wire.DeployArtifactPinsAsk](params, "DeployArtifactPinsAsk")
+	if err != nil {
+		return nil, err
+	}
+	if len(request.Refs) > 10 {
+		return nil, fail(invalidParams, "Send at most 10 deploy artifact refs.")
+	}
+	pins := wire.DeployArtifactPins{Pins: make(map[string]wire.DeployArtifact)}
+	if m.records.Host(host) == nil {
+		return nil, fail(noSuchHost, "No machine is called %s.", host)
+	}
+	person := m.s.ownerOf(host)
+	if person == "" || m.s.suspended(person) {
+		return pins, nil
+	}
+	enabled, err := m.artifactFeaturesEnabled(ctx, person)
+	if err != nil {
+		return nil, err
+	}
+	if !enabled {
+		return pins, nil
+	}
+	for _, raw := range request.Refs {
+		ref, err := artifacts.ParseRef(raw)
+		if err != nil || !ref.Stored() || m.artifactPolicyAccess(ref.Topic, ref.ID, person) != nil {
+			continue
+		}
+		rec, version, err := m.artifacts.Get(ctx, ref)
+		if errors.Is(err, artifacts.ErrNotFound) {
+			continue
+		}
+		if err != nil {
+			return nil, artifactFailure(err)
+		}
+		if version.Tombstone {
+			continue
+		}
+		pin := artifacts.VersionRef(rec.Topic, version.Digest)
+		pins.Pins[raw] = wire.DeployArtifact{Kind: rec.Kind, System: pin.System, ID: pin.ID, Ref: new(pin.String())}
+	}
+	return pins, nil
 }
 
 func (m *Methods) putArtifact(ctx context.Context, params json.RawMessage, person string, policy bool) (any, error) {

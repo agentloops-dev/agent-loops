@@ -2334,6 +2334,27 @@
       }
     },
     {
+      "name": "deploys/pinArtifacts",
+      "x-capability": "deploys.artifacts/1",
+      "description": "A machine asks for the immutable versions of stored artifacts named by a deploy. The control plane checks the machine owner and returns only refs and metadata.",
+      "paramStructure": "by-name",
+      "params": [
+        {
+          "name": "params",
+          "required": true,
+          "schema": {
+            "$ref": "schema/files.schema.json#/definitions/DeployArtifactPinsAsk"
+          }
+        }
+      ],
+      "result": {
+        "name": "result",
+        "schema": {
+          "$ref": "schema/files.schema.json#/definitions/DeployArtifactPins"
+        }
+      }
+    },
+    {
       "name": "deploys/sync",
       "x-capability": "deploys.copy/1",
       "description": "A host, on its channel 0 (#5496): every deploy it keeps, as deploys/delivery's figures need them, a few seconds after a change and when it connects, in place of the control plane's copy of its deploys. The copy keeps the machine store's bound.",
