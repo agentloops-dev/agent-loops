@@ -91,7 +91,7 @@ final class MeetingListener {
             }
         }
         guard !streams.isEmpty else {
-            phase = .ended
+            await stop()
             return
         }
         phase = .listening
