@@ -15,12 +15,14 @@ public enum WarmPoolWords {
     }
 
     /// The line under its name: *s-8vcpu-16gb · fra1 · claude, codex · projects Agents, website*.
-    public static func summary(_ pool: DaemonAPI.WarmPool) -> String {
+    public static func summary(_ pool: DaemonAPI.WarmPool, projectNames: [String: String] = [:]) -> String {
         var parts: [String] = []
         if let size = pool.size, !size.isEmpty { parts.append(size) }
         if let region = pool.region, !region.isEmpty { parts.append(region) }
         if let runtimes = pool.runtimes, !runtimes.isEmpty { parts.append(runtimes.joined(separator: ", ")) }
-        let projects = (pool.projects ?? []).map(projectName)
+        let projects = (pool.projects ?? []).map { key in
+            projectNames[key] ?? (key.hasPrefix("/") ? projectName(key) : "unavailable project")
+        }
         parts.append(projects.isEmpty ? "no projects" : "projects \(projects.joined(separator: ", "))")
         parts.append("Agents kept at the latest release")
         return parts.joined(separator: " · ")

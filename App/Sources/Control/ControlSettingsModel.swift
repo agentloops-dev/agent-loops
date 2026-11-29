@@ -33,6 +33,7 @@ final class ControlSettingsModel {
     /// The person's warm pools (#5366), as the control plane last listed them, and when.
     private(set) var pools: [DaemonAPI.WarmPool] = []
     private(set) var poolsReadAt: Date?
+    private(set) var poolProjectNames: [String: String] = [:]
     /// False on a control plane before warm pools: the section is not drawn.
     private(set) var poolsHere = true
     /// Each provider's price an hour by size, from its New Machine form, for a pool's cost.
@@ -555,8 +556,15 @@ final class ControlSettingsModel {
     /// and the section goes; one that cannot be reached keeps the last list, with its time.
     func loadPools() async {
         do {
-            pools = try await client.call(DaemonAPI.Method.poolList, DaemonAPI.Empty(), returning: DaemonAPI.WarmPools.self).pools
-            poolsReadAt = Date()
+            let listed = try await client.call(DaemonAPI.Method.poolList, DaemonAPI.Empty(),
+                                               returning: DaemonAPI.WarmPools.self).pools
+            let readAt = Date()
+            if listed.contains(where: { $0.projects?.isEmpty == false }),
+               let projects = try? await client.call(DaemonAPI.Method.projectsList, returning: DaemonAPI.ProjectList.self) {
+                poolProjectNames = Dictionary(uniqueKeysWithValues: projects.projects.map { ($0.id, $0.name) })
+            }
+            pools = listed
+            poolsReadAt = readAt
             poolsHere = true
             for provider in Set(pools.map(\.provider)) where poolPrices[provider] == nil {
                 guard case .success(let options) = await providerOptions(provider) else { continue }

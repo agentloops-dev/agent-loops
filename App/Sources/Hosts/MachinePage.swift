@@ -88,7 +88,6 @@ struct MachinePage: View {
                        !model.runsControlCopy(record) {
                         ControlMoveSection(host: host, record: record)
                     }
-                    // Offline too, so a send that stopped keeps its Retry.
                     MachineSendsSection(host: host)
                     MachineSessionsSection(host: host)
                     if offline {
