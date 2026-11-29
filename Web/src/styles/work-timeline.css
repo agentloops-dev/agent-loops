@@ -142,3 +142,17 @@
 @media (max-width: 600px) {
   .next-trailing { margin-left: 0; }
 }
+
+.work-goals { flex: none; min-width: 0; padding-block: 8px; border-bottom: 1px solid var(--paper-rule); }
+.work-goals > h2 { margin: 0 16px 6px; font-size: 0.75rem; font-weight: 600; }
+.work-goals > ul { display: flex; gap: 8px; overflow-x: auto; list-style: none; margin: 0; padding: 0 16px; }
+.work-goals li {
+  box-sizing: border-box; flex: 0 0 auto; width: 15rem; padding: 10px;
+  border: 1px solid var(--paper-rule); border-radius: var(--radius-card); background: var(--paper-raised);
+}
+.work-goals h3 { margin: 0 0 5px; font-size: 0.875rem; line-height: 1.3; font-weight: 600; overflow-wrap: anywhere; }
+.work-goal-progress, .work-goal-counts { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; font-size: 0.75rem; }
+.work-goal-counts { color: var(--paper-secondary); margin-top: 5px; }
+.work-goal-status { padding: 1px 6px; border: 1px solid var(--paper-rule); border-radius: 999px; color: var(--paper-secondary); }
+.work-goal-status[data-status="blocked"] { color: var(--tint-warning); border-color: var(--line-warning); }
+.work-goal-status[data-status="done"] { color: var(--tint-vouched); border-color: var(--line-vouched); }

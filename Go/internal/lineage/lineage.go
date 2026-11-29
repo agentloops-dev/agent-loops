@@ -139,6 +139,7 @@ const (
 type Store interface {
 	Snapshot(ref string) (Snapshot, bool)
 	Snapshots() []Snapshot
+	Reverse(n wire.LineageNode) []wire.LineageLink
 	PutSnapshot(s Snapshot) error
 	MergeSnapshot(s Snapshot, edges []wire.LineageLinkRequest, at time.Time) ([]wire.LineageLink, error)
 

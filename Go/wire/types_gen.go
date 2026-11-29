@@ -18810,6 +18810,48 @@ type WorkDismissLeadRequest struct {
 	Node LineageNode `json:"node"`
 }
 
+type WorkGoalStatus string
+
+const WorkGoalStatusNoIssues WorkGoalStatus = "noIssues"
+const WorkGoalStatusUnknown WorkGoalStatus = "unknown"
+const WorkGoalStatusBlocked WorkGoalStatus = "blocked"
+const WorkGoalStatusInProgress WorkGoalStatus = "inProgress"
+const WorkGoalStatusDone WorkGoalStatus = "done"
+
+// The selected project's goal summaries from the host's current lineage graph.
+type WorkGoalStrip struct {
+	Goals []WorkGoalSummary `json:"goals"`
+
+	// Missing issue states are being looked up in the background. Read again to pick up their answers.
+	Resolving bool `json:"resolving"`
+}
+
+type WorkGoalStripRequest struct {
+	// The project id.
+	Project string `json:"project"`
+}
+
+type WorkGoalSummary struct {
+	Ref string `json:"ref"`
+
+	Title string `json:"title"`
+
+	Done int64 `json:"done"`
+
+	Total int64 `json:"total"`
+
+	// Open issues, including those that are blocked.
+	Open int64 `json:"open"`
+
+	// Open issues with at least one open blocker in the graph.
+	Blocked int64 `json:"blocked"`
+
+	// Linked issues whose state is unknown.
+	Unresolved int64 `json:"unresolved"`
+
+	Status WorkGoalStatus `json:"status"`
+}
+
 // An open epic with no lead, as work/suggest-leads says it (#5458, epic #5457). node, title and url are the epic's; folder is a folder on this machine on its repo; milestone is its name and due its due date (YYYY-MM-DD) where the forge says them. done and total are its children closed and all (0 and 0 for a standing epic, whose plan is a query). high says an open child has the label priority:high, and ui that an open child is a story (a person can see or use it: a client changes); the order says why. start is the new-agent form Start lead fills: the prompt, the labels #<n> and lead, and no worktree. It starts nothing.
 type WorkLeadSuggestion struct {
 	Node LineageNode `json:"node"`

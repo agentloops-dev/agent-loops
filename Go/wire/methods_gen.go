@@ -436,6 +436,7 @@ var CallWakeSet = Method[WakeSettings, WakeSettings]{"wake/set"}
 var CallWakeSettings = Method[Empty, WakeSettings]{"wake/settings"}
 var CallWakeState = Method[Empty, WakeState]{"wake/state"}
 var CallWorkDismissLead = Method[WorkDismissLeadRequest, ForgeDone]{"work/dismiss-lead"}
+var CallWorkGoalStrip = Method[WorkGoalStripRequest, WorkGoalStrip]{"work/goal-strip"}
 var CallWorkSuggestLeads = Method[WorkSuggestLeadsRequest, WorkSuggestLeads]{"work/suggest-leads"}
 var CallWorkTimeline = Method[WorkTimelineRequest, WorkTimeline]{"work/timeline"}
 var CallWorkflowsApprove = Method[WorkflowApproveRequest, WorkflowSummary]{"workflows/approve"}

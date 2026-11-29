@@ -272,6 +272,7 @@ public enum Capability {
     public static let velocity1 = "velocity/1"
     public static let views1 = "views/1"
     public static let wake1 = "wake/1"
+    public static let workGoalStrip1 = "work.goal-strip/1"
     public static let workSuggestLeads1 = "work.suggest-leads/1"
     public static let workTimeline1 = "work.timeline/1"
     public static let workflow1 = "workflow/1"
@@ -713,6 +714,7 @@ public enum Capability {
         "wake/settings": "wake/1",
         "wake/state": "wake/1",
         "work/dismiss-lead": "work.suggest-leads/1",
+        "work/goal-strip": "work.goal-strip/1",
         "work/suggest-leads": "work.suggest-leads/1",
         "work/timeline": "work.timeline/1",
         "workflows/approve": "workflows/1",
