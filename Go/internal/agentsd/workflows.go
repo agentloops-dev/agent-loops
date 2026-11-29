@@ -120,6 +120,8 @@ type workflowFile struct {
 
 type workflowBook struct {
 	workflowMu       sync.Mutex
+	scheduleLeaseMu  sync.Mutex
+	schedulePending  map[string]pendingSchedule // under workflowMu
 	workflowRecs     *workflowRecords
 	workflowStarting map[wire.UUID]bool // runs whose agent has not returned from startFor
 	workflowRecsBad  bool

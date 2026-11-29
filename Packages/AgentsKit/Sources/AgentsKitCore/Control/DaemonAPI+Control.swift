@@ -20,10 +20,6 @@ public extension DaemonAPI.Method {
     static let setupRootLog = "setup/rootLog"
     /// `SetupRootAgain` → `Empty`, on the machine root.sh ran on (#7159): read its result again.
     static let setupRootAgain = "setup/rootAgain"
-    /// `{host, from, runtime, allowed}`: whether `host` may use `from`'s sign-in for a
-    /// runtime, relayed through the control plane (058, T091). An operator's, after the
-    /// window asked the person.
-    static let hostsLendSignIn = "machines/lendSignIn"
     /// `machines/sshHosts` (#610): the hosts in the control plane's ssh config, as `ssh -G`
     /// resolves each, with no network. `{destination}` resolves just that, as typed.
     /// `[SSHHost]`.
@@ -54,9 +50,6 @@ public extension DaemonAPI.Method {
     static let controlPlaneMove = "control/planeMove"
     /// `PlaneMove.Report` → `Empty`: the window says how that move stands.
     static let controlPlaneMoveReport = "control/planeMoveReport"
-    /// On the Mac's host (T091): start relaying a runtime's sign-in, and say what a server
-    /// needs to use it. Never the token.
-    static let relayGrant = "relay/grant"
     static let clientsList = "clients/list"
     static let clientsStartPairing = "clients/startPairing"
     static let clientsStopPairing = "clients/stopPairing"
@@ -338,8 +331,6 @@ public extension DaemonAPI {
         public var state: String
         public var reach: String
         public var machineID: String?
-        /// The hosts whose sign-in this one may use, by runtime (T091).
-        public var signInFrom: [String: MachineRef]?
         /// A server behind a bastion dials the control plane through a reverse tunnel the
         /// control plane holds over ssh (#435): how that session stands. Nil for a host
         /// that dials it directly.
@@ -655,48 +646,6 @@ public extension DaemonAPI {
             self.pin = pin
             self.controlKey = controlKey
             self.name = name
-        }
-    }
-
-    /// `machines/lendSignIn`.
-    struct LendSignIn: Codable, Sendable, Hashable {
-        public var host: MachineRef
-        public var from: MachineRef
-        public var runtime: String
-        public var allowed: Bool
-        public init(host: MachineRef, from: MachineRef, runtime: String, allowed: Bool) {
-            self.host = host
-            self.from = from
-            self.runtime = runtime
-            self.allowed = allowed
-        }
-    }
-
-    /// `tunnel/open`, from the borrowing host.
-    struct TunnelOpen: Codable, Sendable, Hashable {
-        public var runtime: String
-        public var ref: String
-        public init(runtime: String, ref: String) {
-            self.runtime = runtime
-            self.ref = ref
-        }
-    }
-
-    /// `relay/grant`'s request and answer: what the borrowing host's gate needs. The
-    /// stand-in holds no secret of the Mac's (S4).
-    struct RelayGrantRequest: Codable, Sendable, Hashable {
-        public var runtime: String
-        public init(runtime: String) { self.runtime = runtime }
-    }
-
-    struct RelayGrantReply: Codable, Sendable, Hashable {
-        public var runtime: String
-        public var caCertificate: String
-        public var standIn: String
-        public init(runtime: String, caCertificate: String, standIn: String) {
-            self.runtime = runtime
-            self.caCertificate = caCertificate
-            self.standIn = standIn
         }
     }
 

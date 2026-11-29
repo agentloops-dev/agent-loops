@@ -38,7 +38,14 @@ func (p *Prefixed) Delete(ctx context.Context, key string) error {
 }
 
 func (p *Prefixed) List(ctx context.Context, prefix string) ([]Key, error) {
-	keys, err := p.Inner.List(ctx, p.prefix+prefix)
+	return p.trimKeys(p.Inner.List(ctx, p.prefix+prefix))
+}
+
+func (p *Prefixed) ListSizes(ctx context.Context, prefix string) ([]Key, error) {
+	return p.trimKeys(ListSizes(ctx, p.Inner, p.prefix+prefix))
+}
+
+func (p *Prefixed) trimKeys(keys []Key, err error) ([]Key, error) {
 	if err != nil {
 		return nil, err
 	}

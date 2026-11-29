@@ -43,22 +43,14 @@ public enum ControlWire {
     public struct ChannelOpen: Codable, Equatable, Sendable {
         public var client: String
         public var device: UUID?
-        /// A tunnel between two hosts for a relayed sign-in (T091), not a client: the
-        /// runtime whose sign-in it carries. Its messages are bytes, base64 in a JSON string.
-        public var tunnel: String?
-        /// On the borrowing host's end: the reference it asked with, so it knows which of
-        /// its waiting connections this is.
-        public var tunnelRef: String?
         /// The control plane reads `fanOut` frames (#167): a broadcast may go up the uplink
         /// once for every channel opened this way, rather than once per channel. An older
         /// control plane leaves it out and is written to channel by channel.
         public var fanOut: Bool?
 
         public init(client: String, device: UUID? = nil,
-                    tunnel: String? = nil, tunnelRef: String? = nil, fanOut: Bool? = nil) {
+                    fanOut: Bool? = nil) {
             self.fanOut = fanOut
-            self.tunnel = tunnel
-            self.tunnelRef = tunnelRef
             self.client = client
             self.device = device
         }

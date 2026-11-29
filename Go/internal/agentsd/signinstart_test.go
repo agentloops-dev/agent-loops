@@ -1,7 +1,6 @@
 package agentsd
 
 import (
-	"context"
 	"os"
 	"path/filepath"
 	"strings"
@@ -11,7 +10,7 @@ import (
 	"github.com/agentloops-dev/agent-loops/Go/wire"
 )
 
-// #7609: a new Claude or Codex agent on a server with no sign-in of its own (and no lend)
+// #7609: a new Claude or Codex agent on a server with no sign-in of its own
 // starts, its first turn waits, and the first sign-in card shows on it. Signing in from the
 // card lets that turn go. Before, the start was refused with "needs a key", so there was no
 // agent to show the card on.
@@ -25,11 +24,10 @@ func firstCardOnANewAgent(t *testing.T, runtimeID string) {
 	fakeRuntimes(t)
 	home := fakeSignInTools(t)
 	setFor(t, &codexFinishWait, 200*time.Millisecond)
-	setFor(t, &claudeCheckTurn, func(context.Context, []string) error { return nil })
 	d, c := start(t, t.TempDir())
 	defer d.Shutdown()
 	asAServer(t)
-	d.SetTunneler(&fakeTunnels{})
+	d.SetJoinedControl()
 	if d.needsSignIn(runtimeID) == nil {
 		t.Fatal("the server has a sign-in already")
 	}
@@ -64,6 +62,9 @@ func firstCardOnANewAgent(t *testing.T, runtimeID string) {
 	signInFromTheCard(t, d, answer)
 	if d.needsSignIn(runtimeID) != nil {
 		t.Fatal("not signed in on the server")
+	}
+	if runtimeID == "claude" {
+		assertNoClaudeSignInLeak(t, []string{d.Store.Loc.Root, home}, d.claudeSignInFile())
 	}
 	waitFor(t, "the first turn", func() bool { return len(d.Store.Agent(id).QueuedPrompts) == 0 })
 	for _, e := range transcriptOf(d, id) {

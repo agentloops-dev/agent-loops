@@ -22,6 +22,7 @@ import {
 import { go } from "../route";
 import { keepWork, keptWorkRead } from "../model/workCache";
 import { Choice, workProjects } from "./Work";
+import { useGoalStrip, WorkGoalStrip } from "./WorkGoalStrip";
 import { choiceFrom, choiceWords, rememberEach, remembered } from "../model/workRemembered";
 import { EmptyState, ErrorStrip, FilterMenu, LabelChip, PlaceholderRows, PriorityChip, RefreshButton, StateIcon, WorkFooter } from "./WorkParts";
 import { pageCount, pageFooterState } from "../model/workFooter";
@@ -259,6 +260,10 @@ export function WorkTimeline({ store }: { store: Store }) {
   const projects = timelineProjects(store);
   const hostKey = hosts.map((h) => h.id).join(",");
   const projectKey = projects.map((p) => p.id).join(",");
+  const selected = projects.find((p) => p.id === project.value) ?? projects[0];
+  const selectedHosts = new Set([...selected?.folders ?? []].map((folder) => folder.split("|", 1)[0]));
+  const goalHosts = hosts.filter((host) => selectedHosts.has(host.id) && store.has(host.id, Capability.workGoalStrip1));
+  const goals = useGoalStrip(store, selected?.id ?? "", goalHosts.map((host) => host.id).join(","), asked.value);
   useEffect(() => { void loadTimeline(store); }, [asked.value, project.value, board.value, range.value, held.value, anchor.value, hostKey, projectKey]);
   useEffect(() => { void loadBoards(store); }, [hostKey]);
   // A machine sent new lineage to the control plane (#4276): the sessions again, no polling.
@@ -278,7 +283,9 @@ export function WorkTimeline({ store }: { store: Store }) {
   const shownCount = t && projects.length > 0 ? epicCount(timelineLines(t, Date.now(), true, new Set(), held.value), rangeWindow(range.value, anchor.value)) : undefined;
   // The read's state, the count and Last update are in the footer, as on the lists (#5971, the Mac's #5969); no strip.
   const footer = hosts.length === 0 || projects.length === 0 ? { kind: "none" as const }
-    : pageFooterState(t !== null, reading.value, fromDevice.value, problems, answered.value, machines.value);
+    : pageFooterState(t !== null || goals.goals.length > 0, reading.value, fromDevice.value, problems, answered.value, machines.value);
+  const timelineAt = t !== null ? plotAt.value : undefined;
+  const readAt = goals.at === undefined ? timelineAt : Math.min(goals.at, timelineAt ?? goals.at);
   const refresh = () => { asked.value++; void loadBoards(store, true); };
   return (
     <div class="work-list timeline-page work-footed">
@@ -317,6 +324,7 @@ export function WorkTimeline({ store }: { store: Store }) {
         : projects.length === 0 ? <EmptyState kind="timeline" title={noProjectTitle} line={noProject} />
         : (
           <>
+            {goals.goals.length > 0 && <WorkGoalStrip goals={goals.goals} />}
             {t === null && problems.length > 0 && !reading.value
               ? <ErrorStrip lines={problems} retry={refresh} middle title={couldNotReadTimeline} />
               : <Plot timeline={t ?? { epics: [], releases: [] }} drawn={t !== null} reading={reading.value}
@@ -324,7 +332,7 @@ export function WorkTimeline({ store }: { store: Store }) {
           </>
         )}
       <WorkFooter state={footer} retry={refresh} count={shownCount === undefined ? undefined : pageCount(shownCount, "epic")}
-        at={t !== null ? plotAt.value : undefined} />
+        at={readAt} />
     </div>
   );
 }

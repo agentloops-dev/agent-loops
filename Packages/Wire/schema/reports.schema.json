@@ -290,21 +290,6 @@
         }
       ]
     },
-    "ApplyAllowancesRequest": {
-      "type": "object",
-      "properties": {
-        "states": {
-          "type": "array",
-          "items": {
-            "$ref": "#/definitions/AllowanceState"
-          }
-        }
-      },
-      "required": [
-        "states"
-      ],
-      "additionalProperties": false
-    },
     "BudgetRaise": {
       "type": "object",
       "description": "A budget raised for one person for one UTC day (#998, FR-019), kept in the policy and swept the day after.",
@@ -2994,12 +2979,6 @@
         },
         "at": {
           "$ref": "core.schema.json#/definitions/WireDate"
-        },
-        "shared": {
-          "type": "array",
-          "items": {
-            "$ref": "#/definitions/AllowanceState"
-          }
         }
       },
       "required": [
@@ -3753,6 +3732,90 @@
       },
       "required": ["node"],
       "additionalProperties": false
+    },
+    "WorkGoalStatus": {
+      "type": "string",
+      "enum": [
+        "noIssues",
+        "unknown",
+        "blocked",
+        "inProgress",
+        "done"
+      ]
+    },
+    "WorkGoalStrip": {
+      "type": "object",
+      "description": "The selected project's goal summaries from the host's current lineage graph.",
+      "properties": {
+        "goals": {
+          "type": "array",
+          "items": {
+            "$ref": "#/definitions/WorkGoalSummary"
+          }
+        },
+        "resolving": {
+          "type": "boolean",
+          "description": "Missing issue states are being looked up in the background. Read again to pick up their answers."
+        }
+      },
+      "required": [
+        "goals",
+        "resolving"
+      ]
+    },
+    "WorkGoalStripRequest": {
+      "type": "object",
+      "properties": {
+        "project": {
+          "type": "string",
+          "description": "The project id."
+        }
+      },
+      "required": [
+        "project"
+      ]
+    },
+    "WorkGoalSummary": {
+      "type": "object",
+      "properties": {
+        "ref": {
+          "type": "string"
+        },
+        "title": {
+          "type": "string"
+        },
+        "done": {
+          "type": "integer"
+        },
+        "total": {
+          "type": "integer"
+        },
+        "open": {
+          "type": "integer",
+          "description": "Open issues, including those that are blocked."
+        },
+        "blocked": {
+          "type": "integer",
+          "description": "Open issues with at least one open blocker in the graph."
+        },
+        "unresolved": {
+          "type": "integer",
+          "description": "Linked issues whose state is unknown."
+        },
+        "status": {
+          "$ref": "#/definitions/WorkGoalStatus"
+        }
+      },
+      "required": [
+        "ref",
+        "title",
+        "done",
+        "total",
+        "open",
+        "blocked",
+        "unresolved",
+        "status"
+      ]
     },
     "WorkLeadSuggestion": {
       "type": "object",

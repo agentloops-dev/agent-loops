@@ -19,10 +19,10 @@ import (
 // agent, on every client: the person enters the code in any browser, a phone's too, and
 // chooses Accept. Codex keeps its own auth.json on this server and renews it there. Nothing is
 // sealed or sent through the control plane, and the Mac's host is not part of it. Once it is
-// made, the Mac's lent sign-in is closed and this one wins.
+// made, the server can run its queued turns.
 //
 // Grok uses the same card (#7716). `grok login --device-auth` prints a link and a code, and
-// Grok keeps the session in its own auth.json. Grok is not on the sign-in relay.
+// Grok keeps the session in its own auth.json on the server.
 
 // signInCardReplaced is what the chat says of a sign-in card whose code ran out or went with
 // a restart, once a new card takes its place.
@@ -38,7 +38,7 @@ type signInCardState struct {
 	// dismissed are the runtimes whose card the person dismissed: not raised again until restart.
 	dismissed map[string]bool
 	// held are the agents whose turn waits for a sign-in on this server (#7609): a new
-	// agent's first turn, kept in its queue until the card (or a key, or a lend) signs in.
+	// agent's first turn, kept in its queue until the runtime signs in on the server.
 	held map[wire.UUID]string
 }
 
@@ -173,13 +173,11 @@ func (d *Daemon) raiseSignInCard(agent wire.UUID, runtimeID string) {
 	})
 }
 
-// signInAlreadyHeld is a sign-in the card must not ask for again: Claude's own token, key or
-// lend, or Grok's session file or an xAI key already in the environment (#7716). A signed-out
-// mark, and Claude's end warning, still ask.
+// signInAlreadyHeld reports whether this runtime can already run on this server. A signed-out
+// mark or Claude's end warning still calls for a new sign-in.
 func (d *Daemon) signInAlreadyHeld(runtimeID string, out, endsSoon bool) bool {
-	if runtimeID == "claude" && !out && !endsSoon && (d.storedClaudeSignIn() != "" || ownClaudeSignIn() ||
-		d.relayFor("claude") == nil && d.needsSignIn("claude") == nil) {
-		return true // a sign-in of its own already (#7506), or nothing wanted: no control plane, no lend
+	if runtimeID == "claude" && !out && !endsSoon && d.needsSignIn("claude") == nil {
+		return true // a sign-in of its own already (#7506), or a standalone host
 	}
 	return runtimeID == "grok" && !out && ownGrokSignIn()
 }
@@ -202,7 +200,7 @@ func (d *Daemon) signInCardWords(runtimeID string, step wire.RuntimeSignInStep, 
 	mode := wire.ElicitationRequestMode{URL: &wire.ElicitationRequestModeURL{Value: string(step.URL)}}
 	if runtimeID == "claude" {
 		// Claude's page gives a code to paste back: a form with the link in its words (#7506).
-		msg = "Sign in on this server so it works when the Mac is away. Open " + string(step.URL) +
+		msg = "Open " + string(step.URL) +
 			" in any browser, sign in, and paste the code it gives."
 		title := "Sign Claude in on this server"
 		switch {
@@ -244,10 +242,9 @@ func (d *Daemon) serverName() string {
 }
 
 // holdsForSignIn says whether the agent's turn waits for a sign-in on this server (#7609).
-// A server with no sign-in of its own for Claude, Codex or Grok (and no lend, for the two
-// that have one) starts the agent all the same: its words stay in its queue, the first
-// sign-in card shows on every client, and the turn goes once a sign-in is made
-// (releaseSignInHolds). It is said once.
+// A server with no sign-in of its own for Claude, Codex or Grok starts the agent
+// all the same: its words stay in its queue, the first sign-in card shows on every client,
+// and the turn goes once a sign-in is made (releaseSignInHolds). It is said once.
 func (d *Daemon) holdsForSignIn(id wire.UUID) bool {
 	a := d.Store.Agent(id)
 	if a == nil || a.AccountID != nil || d.needsSignIn(a.RuntimeID) == nil {
@@ -299,10 +296,9 @@ func signInEnded(f *sessionFailure) bool {
 	return f != nil && f.isError() && slices.Contains(f.Actions, "login")
 }
 
-// usesOwnSignIn says whether runtimeID runs on a sign-in of this server's own, not the
-// Mac's lend and not an added account's.
+// usesOwnSignIn reports whether the agent uses this server's own sign-in.
 func (d *Daemon) usesOwnSignIn(a *wire.Agent) bool {
-	if macToolsHome != "" || a.AccountID != nil || d.relayFor(a.RuntimeID) != nil {
+	if macToolsHome != "" || a.AccountID != nil {
 		return false
 	}
 	// Still signed out: Codex deletes its auth.json once its sign-in fails, so the next turn

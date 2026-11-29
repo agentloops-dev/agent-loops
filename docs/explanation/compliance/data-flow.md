@@ -68,14 +68,10 @@ drawn as C4 diagrams in [Architecture](../architecture.md).
 | The control plane to a machine provider | Calls that start, stop and make machines | Sent to the machine that carries the provider, which runs its MCP server or CLI with the credentials it keeps (#3398), over HTTPS. |
 | The control plane to KMS | Calls to seal and open the control plane's key | HTTPS to Google Cloud KMS or HashiCorp Vault. |
 
-### A borrowed sign-in
+### Server sign-in
 
-A Linux server can borrow the Claude or Codex sign-in of its user's Mac. The runtime on
-the server then talks to a gate on its own loopback address. Each connection goes as a
-tunnel through the control plane to the Mac. TLS ends on the Mac, so the server and the
-control plane see only ciphertext. The Mac puts its own sign-in on the request and sends it
-on to Anthropic (`api.anthropic.com`) or OpenAI (`chatgpt.com`). The Mac's log of this,
-`machine-relay.log`, says only what was asked and how it was answered, and rolls at 1 MB.
+Claude and Codex get a sign-in for each server. The runtime on the server sends requests
+directly to its provider.
 
 ## At rest
 

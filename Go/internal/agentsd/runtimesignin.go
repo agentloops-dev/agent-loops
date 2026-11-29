@@ -4,7 +4,6 @@ import (
 	"context"
 	"crypto/rand"
 	"encoding/hex"
-	"errors"
 	"fmt"
 	"io"
 	"io/fs"
@@ -35,8 +34,7 @@ import (
 //   - An API key, for Claude or Codex: kept in the root for Claude, given to `codex login
 //     --with-api-key` for Codex. An xAI key is XAI_API_KEY in Secrets (#7515), not this path.
 //
-// A Mac signs its runtimes in in Runtimes, and lends servers its sign-in (056): none of this
-// is served there.
+// A Mac opens its runtime sign-in from Settings.
 
 // headlessSignInTime is how long a device code is valid before the card gets a new one.
 var headlessSignInTime = 15 * time.Minute
@@ -292,13 +290,9 @@ func (d *Daemon) finishHeadlessSignIn(ctx context.Context, r wire.RuntimeSignInF
 		}
 		s.end()
 		d.dropHeadless(s)
-		if err := d.checkOwnClaudeSignIn(ctx, "CLAUDE_CODE_OAUTH_TOKEN", token); err != nil {
-			return wire.RuntimeStatus{}, err
-		}
 		if err := d.keepClaudeSignIn("CLAUDE_CODE_OAUTH_TOKEN", token); err != nil {
 			return wire.RuntimeStatus{}, err
 		}
-		d.closeRelayForOwnSignIn("claude")
 		return d.signedInHere(rt), nil
 	}
 	// A device code (Codex, Grok) waits for the person to type it. The process ends when they have.
@@ -318,7 +312,6 @@ func (d *Daemon) finishHeadlessSignIn(ctx context.Context, r wire.RuntimeSignInF
 	if s.waitErr != nil || !d.deviceSignInKept(s.runtimeID) {
 		return wire.RuntimeStatus{}, &Error{Code: wire.FailureNeedsSignIn, Message: name + " did not sign in" + lastLine(s.out.text())}
 	}
-	d.closeRelayForOwnSignIn(s.runtimeID)
 	return d.signedInHere(rt), nil
 }
 
@@ -354,13 +347,9 @@ func (d *Daemon) signInWithKey(ctx context.Context, runtimeID, key string) (wire
 		if strings.HasPrefix(key, "sk-ant-oat") {
 			variable = "CLAUDE_CODE_OAUTH_TOKEN"
 		}
-		if err := d.checkOwnClaudeSignIn(ctx, variable, key); err != nil {
-			return wire.RuntimeStatus{}, err
-		}
 		if err := d.keepClaudeSignIn(variable, key); err != nil {
 			return wire.RuntimeStatus{}, err
 		}
-		d.closeRelayForOwnSignIn("claude")
 		return d.signedInHere(rt), nil
 	}
 	if runtimeID == "grok" {
@@ -388,59 +377,7 @@ func (d *Daemon) signInWithKey(ctx context.Context, runtimeID, key string) (wire
 	if err := cmd.Wait(); err != nil {
 		return wire.RuntimeStatus{}, &Error{Code: wire.FailureNeedsSignIn, Message: "Codex did not take that key" + lastLine(out.text())}
 	}
-	d.closeRelayForOwnSignIn("codex")
 	return d.signedInHere(rt), nil
-}
-
-// claudeCheckTurn runs one cheap turn of Claude with only the given sign-in, and says why
-// it failed. A variable so a test needs no Claude on the machine.
-var claudeCheckTurn = func(ctx context.Context, env []string) error {
-	cmd, err := runtimeTool("claude", env, "-p", "Reply with the word ok.", "--max-turns", "1")
-	if err != nil {
-		return err
-	}
-	out := &signInOutput{}
-	cmd.Stdout, cmd.Stderr = out, out
-	if err := cmd.Start(); err != nil {
-		return err
-	}
-	stop := context.AfterFunc(ctx, func() { _ = cmd.Process.Kill() })
-	defer stop()
-	if err := cmd.Wait(); err != nil {
-		return errors.New(strings.TrimPrefix(lastLine(out.text()), ": "))
-	}
-	return nil
-}
-
-// checkOwnClaudeSignIn is spec 7469 Q6.2: before the Mac's lent sign-in is closed for a
-// server's own, one cheap check turn must pass with the server's own sign-in alone. With no
-// lend open there is nothing to close and nothing to check. When it fails the sign-in is not
-// kept, so the lend stays and works, and the error says why.
-func (d *Daemon) checkOwnClaudeSignIn(ctx context.Context, variable, value string) error {
-	if d.relayFor("claude") == nil {
-		return nil
-	}
-	ctx, cancel := context.WithTimeout(ctx, 90*time.Second)
-	defer cancel()
-	env, err := d.signInEnvironment(runtimeByID("claude"))
-	if err != nil {
-		return err
-	}
-	env = append(env, variable+"="+value)
-	if err := claudeCheckTurn(ctx, env); err != nil {
-		return &Error{Code: wire.FailureNeedsSignIn, Message: "Claude did not answer a check turn with this sign-in, so this server keeps using the Mac's" +
-			strings.TrimSuffix(": "+err.Error(), ": ") + "."}
-	}
-	return nil
-}
-
-// closeRelayForOwnSignIn closes the gate of the Mac's lent sign-in once this server has its
-// own (#7470, 056 D7 replaced): the server's own sign-in wins, so it keeps working with the
-// Mac away. Nothing of the Mac's own sign-in is touched.
-func (d *Daemon) closeRelayForOwnSignIn(runtimeID string) {
-	if d.relayFor(runtimeID) != nil {
-		d.dropRelay(runtimeID, "this server signed in on itself")
-	}
 }
 
 // signedInHere is the runtime's status once it has signed in, told to every client.
@@ -707,10 +644,6 @@ func (d *Daemon) noteSignIn(s *wire.RuntimeStatus) {
 	}
 	if d.signedOutHere(s.Runtime.ID) {
 		in.SignedIn = false // its sign-in here ended (#7472)
-	}
-	if d.relayFor(s.Runtime.ID) != nil && (s.Runtime.ID != "claude" || d.storedClaudeSignIn() == "") && (s.Runtime.ID != "codex" || !in.SignedIn) {
-		relayed := true
-		in.Relayed = &relayed
 	}
 	s.SignIn = &in
 }

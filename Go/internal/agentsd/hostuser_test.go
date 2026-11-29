@@ -56,6 +56,9 @@ func TestABotsMachineAsksNobodyAndClaimsItsRuns(t *testing.T) {
 	}
 
 	// Claimed first: a lost claim runs nothing; a won one, or Run now, runs.
+	if d.claimRun("~/", "daily-checks", wire.ScheduleTriggerID(time.Now())) {
+		t.Fatal("a shared schedule ran without ownership")
+	}
 	w := wire.Workflow{RunsOn: []string{"review-bot"}}
 	if !d.claimsRuns(w) || d.claimsRuns(wire.Workflow{}) {
 		t.Fatal("which workflows claim")

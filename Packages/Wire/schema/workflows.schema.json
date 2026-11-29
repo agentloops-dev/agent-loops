@@ -2473,6 +2473,23 @@
       "additionalProperties": false,
       "description": "ResourceState (Daemon/DaemonAPI.swift), as its encode(to:) writes it (#116): every holder in `holds`, and the first again as `lease` for a reader from before counted holders. A host from before #116 sends only `lease`, so `holds`, `places` and `declared` may be missing."
     },
+    "ScheduleClaim": {
+      "type": "object",
+      "properties": {
+        "nextDue": {
+          "$ref": "core.schema.json#/definitions/WireDate"
+        },
+        "usingLease": {
+          "type": "boolean",
+          "description": "The host holds an unused lease for this occurrence."
+        },
+        "dispatch": {
+          "type": "string",
+          "description": "The dispatch token from workflows/fire, when accepting an offer."
+        }
+      },
+      "additionalProperties": false
+    },
     "ServedRequestKind": {
       "anyOf": [
         {
@@ -2633,6 +2650,10 @@
         },
         "dueAt": {
           "$ref": "core.schema.json#/definitions/WireDate"
+        },
+        "dispatch": {
+          "type": "string",
+          "description": "The control plane's offer of this occurrence to one host."
         }
       },
       "required": [
@@ -3146,6 +3167,9 @@
         },
         "trigger": {
           "type": "string"
+        },
+        "schedule": {
+          "$ref": "#/definitions/ScheduleClaim"
         }
       },
       "required": [
@@ -3160,6 +3184,10 @@
       "properties": {
         "won": {
           "type": "boolean"
+        },
+        "reserved": {
+          "type": "boolean",
+          "description": "The next occurrence named in the request is reserved for this host."
         }
       },
       "required": [

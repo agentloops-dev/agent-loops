@@ -37,7 +37,6 @@ export const Failure = {
   changedElsewhere: -32093,
   cloneFailed: -32026,
   couldNotSave: -32095,
-  credentialWanted: -32036,
   dayLimitReached: -32018,
   deleteRefused: -32051,
   eventRefused: -32050,
@@ -105,7 +104,6 @@ export const Failure = {
   setupScriptChanged: -32111,
   shellNotLive: -32011,
   shellWillNotStart: -32010,
-  signInWanted: -32070,
   signature: -32103,
   storeUnavailable: -32094,
   tooManyRequests: -32075,
@@ -845,10 +843,6 @@ export interface AppViewPolicy {
   frameDomains: string[];
   baseUriDomains: string[];
   refused: string[];
-}
-
-export interface ApplyAllowancesRequest {
-  states: AllowanceState[];
 }
 
 export interface Approval {
@@ -2900,8 +2894,6 @@ export interface ChannelLinkRequest {
 export interface ChannelOpen {
   client: string;
   device?: UUID;
-  tunnel?: string;
-  tunnelRef?: string;
   fanOut?: boolean;
   /**
    * The control plane reads a fan-out frame's l, each channel's lock member, and adds it to that
@@ -3929,7 +3921,6 @@ export interface ControlMachine {
   state: string;
   reach: string;
   machineID?: string;
-  signInFrom?: Record<string, MachineRef>;
   tunnel?: MachineTunnel;
   workspace?: MachineWorkspace;
   implementation?: string;
@@ -4208,13 +4199,6 @@ export interface CostState {
    * today (#998).
    */
   setBy?: PolicySetBy;
-}
-
-export interface CredentialsOffer {
-  runtimes: string[];
-  ownSignInOnly: boolean;
-  notRelayed?: Record<string, SignInWantedReason>;
-  signIns?: string[];
 }
 
 /**
@@ -7400,14 +7384,6 @@ export interface LeaseSnapshot {
 
 export interface LeaseTokenRequest {
   token: string;
-}
-
-/** machines/lendSignIn (T091). */
-export interface LendSignIn {
-  host: MachineRef;
-  from: MachineRef;
-  runtime: string;
-  allowed: boolean;
 }
 
 /**
@@ -13432,23 +13408,6 @@ export interface RelayDelivery {
   waiting?: number;
 }
 
-export interface RelayGrantReply {
-  runtime: string;
-  caCertificate: string;
-  standIn: string;
-}
-
-export interface RelayGrantRequest {
-  runtime: string;
-}
-
-export interface RelayOffer {
-  runtime: string;
-  socketPath: string;
-  caCertificate: string;
-  standIn: string;
-}
-
 /**
  * The tokens the machine's model relay counted from the provider's own answers (#999, FR-019):
  * fresh input, output, and cache reads and writes.
@@ -14352,7 +14311,6 @@ export type RuntimeAccountState =
 export interface RuntimeAllowances {
   rows: RuntimeAllowancesRow[];
   at: WireDate;
-  shared?: AllowanceState[];
 }
 
 export interface RuntimeAllowancesRow {
@@ -14434,8 +14392,6 @@ export interface RuntimeSession {
  */
 export interface RuntimeSignIn {
   signedIn: boolean;
-  /** A Mac lends it its own sign-in (056), so it runs without one of its own. */
-  relayed?: boolean;
 }
 
 /**
@@ -14638,6 +14594,14 @@ export type SandboxState =
   | "off"
   | "runtimeControlled"
   | "none";
+
+export interface ScheduleClaim {
+  nextDue?: WireDate;
+  /** The host holds an unused lease for this occurrence. */
+  usingLease?: boolean;
+  /** The dispatch token from workflows/fire, when accepting an offer. */
+  dispatch?: string;
+}
 
 /**
  * A machine or a client to seal a secret to (#3397): its id as the associated data names it
@@ -16243,10 +16207,6 @@ export interface SignInWaiting {
   expires: WireDate;
 }
 
-export type SignInWantedReason =
-  | "notSignedIn"
-  | "unreadable";
-
 /** A policy and its signature (#998): what a machine receives and keeps in <root>/policy.json. */
 export interface SignedPolicy {
   policy: OrgPolicy;
@@ -16696,6 +16656,8 @@ export interface TeamTrigger {
   runsOn: string[];
   event?: Event;
   dueAt?: WireDate;
+  /** The control plane's offer of this occurrence to one host. */
+  dispatch?: string;
 }
 
 /**
@@ -16871,12 +16833,6 @@ export interface TranscriptRequest {
   before?: number;
   limit: number;
   from?: number;
-}
-
-/** tunnel/open, from the borrowing host (T091). */
-export interface TunnelOpen {
-  runtime: string;
-  ref: string;
 }
 
 export interface TurnChangedFile {
@@ -17884,6 +17840,42 @@ export interface WorkDismissLeadRequest {
   node: LineageNode;
 }
 
+export type WorkGoalStatus =
+  | "noIssues"
+  | "unknown"
+  | "blocked"
+  | "inProgress"
+  | "done";
+
+/** The selected project's goal summaries from the host's current lineage graph. */
+export interface WorkGoalStrip {
+  goals: WorkGoalSummary[];
+  /**
+   * Missing issue states are being looked up in the background. Read again to pick up their
+   * answers.
+   */
+  resolving: boolean;
+}
+
+export interface WorkGoalStripRequest {
+  /** The project id. */
+  project: string;
+}
+
+export interface WorkGoalSummary {
+  ref: string;
+  title: string;
+  done: number;
+  total: number;
+  /** Open issues, including those that are blocked. */
+  open: number;
+  /** Open issues with at least one open blocker in the graph. */
+  blocked: number;
+  /** Linked issues whose state is unknown. */
+  unresolved: number;
+  status: WorkGoalStatus;
+}
+
 /**
  * An open epic with no lead, as work/suggest-leads says it (#5458, epic #5457). node, title and url
  * are the epic's; folder is a folder on this machine on its repo; milestone is its name and due its
@@ -18241,11 +18233,14 @@ export type WorkflowCause =
 export interface WorkflowClaim {
   workflow: string;
   trigger: string;
+  schedule?: ScheduleClaim;
 }
 
 /** workflows/claimRun's answer: won is false when another machine runs it. */
 export interface WorkflowClaimed {
   won: boolean;
+  /** The next occurrence named in the request is reserved for this host. */
+  reserved?: boolean;
 }
 
 /**
@@ -18755,7 +18750,6 @@ export interface Methods {
   "control/setWeb": { params: WebServe; result: WebRemoteStatus };
   "control/status": { params: Empty; result: ControlStatus };
   "cost/state": { params: Empty; result: CostState };
-  "credentials/offer": { params: CredentialsOffer; result: Empty };
   "cycletime/history": { params: Empty; result: CycleTimeHistory };
   "daemon/policyState": { params: Empty; result: PolicyState };
   "dailyChecks/setSettings": { params: DailyChecksSettings; result: DailyChecksSettings };
@@ -19100,6 +19094,7 @@ export interface Methods {
   "wake/set": { params: WakeSettings; result: WakeSettings };
   "wake/settings": { params: Empty; result: WakeSettings };
   "work/dismiss-lead": { params: WorkDismissLeadRequest; result: ForgeDone };
+  "work/goal-strip": { params: WorkGoalStripRequest; result: WorkGoalStrip };
   "work/suggest-leads": { params: WorkSuggestLeadsRequest; result: WorkSuggestLeads };
   "work/timeline": { params: WorkTimelineRequest; result: WorkTimeline };
   "workflows/approve": { params: WorkflowApproveRequest; result: WorkflowSummary };
@@ -19257,7 +19252,6 @@ export const MethodTarget = {
   "control/setWeb": "control",
   "control/status": "control",
   "cost/state": "host",
-  "credentials/offer": "host",
   "cycletime/history": "host",
   "daemon/policyState": "host",
   "dailyChecks/setSettings": "host",
@@ -19602,6 +19596,7 @@ export const MethodTarget = {
   "wake/set": "host",
   "wake/settings": "host",
   "work/dismiss-lead": "host",
+  "work/goal-strip": "host",
   "work/suggest-leads": "host",
   "work/timeline": "host",
   "workflows/approve": "host",
@@ -19752,7 +19747,6 @@ export const Shapes: Record<string, { required: readonly string[]; optional: rea
   AnswerSandboxRequest: { required: ["agentID", "carryOn"], optional: [] },
   AppViewCall: { required: ["id", "server", "tool", "resourceUri", "state"], optional: ["arguments", "result", "reason", "pinnable"] },
   AppViewPolicy: { required: ["connectDomains", "resourceDomains", "frameDomains", "baseUriDomains", "refused"], optional: [] },
-  ApplyAllowancesRequest: { required: ["states"], optional: [] },
   Approval: { required: ["kind", "key", "title", "line", "actions"], optional: ["digest", "since", "agentID"] },
   ApprovalAnswer: { required: ["folder", "kind", "key", "action"], optional: ["digest", "note"] },
   ApprovalReadRequest: { required: ["folder", "kind", "key"], optional: [] },
@@ -19914,7 +19908,7 @@ export const Shapes: Record<string, { required: readonly string[]; optional: rea
   ChannelLinkDecided: { required: ["request", "result"], optional: [] },
   ChannelLinkRemove: { required: ["channel", "identity"], optional: [] },
   ChannelLinkRequest: { required: ["request", "channel", "identity", "expires"], optional: ["name", "email", "for", "forName"] },
-  ChannelOpen: { required: ["client"], optional: ["device", "tunnel", "tunnelRef", "fanOut", "fanOutLock", "actor"] },
+  ChannelOpen: { required: ["client"], optional: ["device", "fanOut", "fanOutLock", "actor"] },
   ChannelSender: { required: ["channel", "identity"], optional: ["name", "email", "dkim"] },
   ChartHint: { required: ["mark", "x", "y"], optional: ["color", "title"] },
   CheckSuggestion: { required: ["id", "title", "prompt", "at"], optional: ["link", "urgent"] },
@@ -19980,7 +19974,7 @@ export const Shapes: Record<string, { required: readonly string[]; optional: rea
   ControlEndpoint: { required: ["url"], optional: ["pin"] },
   ControlHello: { required: ["v", "name", "control", "nonce", "copy"], optional: ["previous"] },
   ControlInstallProgress: { required: ["name", "step"], optional: [] },
-  ControlMachine: { required: ["id", "name", "platform", "version", "state", "reach"], optional: ["machineID", "signInFrom", "tunnel", "workspace", "implementation", "capabilities", "maturity", "missing", "owner", "capacity", "loadPerCore5", "capacityAt", "setup", "roles", "labels", "autoLabels"] },
+  ControlMachine: { required: ["id", "name", "platform", "version", "state", "reach"], optional: ["machineID", "tunnel", "workspace", "implementation", "capabilities", "maturity", "missing", "owner", "capacity", "loadPerCore5", "capacityAt", "setup", "roles", "labels", "autoLabels"] },
   ControlMove: { required: ["id", "from", "to", "toName", "phase", "startedAt", "updatedAt", "by"], optional: ["failedPhase", "address", "copied", "total", "forwardingUntil", "error"] },
   ControlMoveRequest: { required: ["machine"], optional: [] },
   ControlMoveResult: { required: ["move"], optional: [] },
@@ -19998,7 +19992,6 @@ export const Shapes: Record<string, { required: readonly string[]; optional: rea
   Cost: { required: ["amount", "currency"], optional: [] },
   CostLimits: { required: [], optional: ["perAgent", "daily", "perAgentTokens", "dailyTokens"] },
   CostState: { required: ["limits", "today", "day", "tokensToday"], optional: ["note", "organisation", "setBy"] },
-  CredentialsOffer: { required: ["runtimes", "ownSignInOnly"], optional: ["notRelayed", "signIns"] },
   CycleTimeBucket: { required: ["samples", "noStart"], optional: [] },
   CycleTimeHistory: { required: ["hours", "days", "now"], optional: ["timeZone"] },
   CycleTimeSample: { required: ["cycle", "level", "repo"], optional: ["coding", "pr"] },
@@ -20256,7 +20249,6 @@ export const Shapes: Record<string, { required: readonly string[]; optional: rea
   LeaseRequest: { required: ["token", "name"], optional: ["minutes", "wait"] },
   LeaseSnapshot: { required: ["resources", "at"], optional: [] },
   LeaseTokenRequest: { required: ["token"], optional: [] },
-  LendSignIn: { required: ["host", "from", "runtime", "allowed"], optional: [] },
   Levels: { required: [], optional: ["model", "permission", "permissionRequests"] },
   LineMember: { required: ["agentID", "askedAt", "isCallOpen"], optional: [] },
   LineageChanged: { required: ["host", "states"], optional: ["links"] },
@@ -20715,9 +20707,6 @@ export const Shapes: Record<string, { required: readonly string[]; optional: rea
   ReceiveStateRequest: { required: ["folder"], optional: [] },
   ReceiveUploadRequest: { required: ["upload", "offset", "data"], optional: [] },
   RelayDelivery: { required: ["needID", "device", "alert"], optional: ["publicKey", "headline", "waiting"] },
-  RelayGrantReply: { required: ["runtime", "caCertificate", "standIn"], optional: [] },
-  RelayGrantRequest: { required: ["runtime"], optional: [] },
-  RelayOffer: { required: ["runtime", "socketPath", "caCertificate", "standIn"], optional: [] },
   RelayTokens: { required: ["input", "output", "cacheRead", "cacheWrite"], optional: [] },
   RememberedOptionsRequest: { required: ["runtimeID", "cwd"], optional: [] },
   RemovalCheck: { required: ["blockedBy", "uncommitted", "unmerged"], optional: [] },
@@ -20780,13 +20769,13 @@ export const Shapes: Record<string, { required: readonly string[]; optional: rea
   ReviewPull: { required: ["url", "number", "title", "repo", "updatedAt"], optional: ["ref", "author", "opened"] },
   Runtime: { required: ["id", "name", "executable", "arguments", "installPage", "usesAppCopyOnly"], optional: ["install", "accountFolderVariable"] },
   RuntimeAccount: { required: ["runtimeID", "state", "authMethods", "canLogOut", "providers", "promptCapabilities", "canSteer", "checkedAt"], optional: ["currentProviderID", "signedInAs"] },
-  RuntimeAllowances: { required: ["rows", "at"], optional: ["shared"] },
+  RuntimeAllowances: { required: ["rows", "at"], optional: [] },
   RuntimeAllowancesRow: { required: ["credentialKey", "state"], optional: ["unusable", "setupNote", "accountID", "accountName", "tokensToday"] },
   RuntimeAssessmentCheck: { required: ["id", "area", "verdict", "evidence"], optional: [] },
   RuntimeAssessmentScore: { required: ["agentID", "runtimeID", "scoredAt", "checks"], optional: ["model", "runtimeVersion", "host", "reportPath"] },
   RuntimeRequest: { required: ["runtimeID"], optional: [] },
   RuntimeSession: { required: ["sessionID", "cwd"], optional: ["additionalDirectories", "title", "updatedAt", "isHeld"] },
-  RuntimeSignIn: { required: ["signedIn"], optional: ["relayed"] },
+  RuntimeSignIn: { required: ["signedIn"], optional: [] },
   RuntimeSignInFinish: { required: ["signInID"], optional: ["code", "cancel"] },
   RuntimeSignInKey: { required: ["runtimeID", "key"], optional: [] },
   RuntimeSignInStep: { required: ["signInID", "runtimeID", "url", "wantsCode"], optional: ["userCode"] },
@@ -20808,6 +20797,7 @@ export const Shapes: Record<string, { required: readonly string[]; optional: rea
   SaidSearchResult: { required: ["matches"], optional: [] },
   SandboxFailureRecord: { required: ["runtimeID", "detail", "hang", "recoveryOffered", "completedToolCalls"], optional: [] },
   SandboxSettings: { required: ["defaults"], optional: ["setBy"] },
+  ScheduleClaim: { required: [], optional: ["nextDue", "usingLease", "dispatch"] },
   SealRecipient: { required: ["id", "name", "publicKey"], optional: ["owner"] },
   SealRecipients: { required: ["recipients"], optional: ["user"] },
   SealedEnvelope: { required: ["encapsulated", "ciphertext"], optional: [] },
@@ -20986,7 +20976,7 @@ export const Shapes: Record<string, { required: readonly string[]; optional: rea
   TeamBot: { required: ["user", "name", "spentTodayUSD", "capped", "machines", "online", "workflows", "live"], optional: ["group", "groupName", "caps"] },
   TeamBotRun: { required: ["host", "hostName", "agent"], optional: ["workflow", "since"] },
   TeamPerson: { required: ["id", "name", "kind"], optional: ["githubLogin", "gitlabLogin", "linearLogin", "jiraLogin", "forgejoLogin", "bitbucketLogin", "azureDevOpsLogin", "you"] },
-  TeamTrigger: { required: ["workflow", "trigger", "runsOn"], optional: ["event", "dueAt"] },
+  TeamTrigger: { required: ["workflow", "trigger", "runsOn"], optional: ["event", "dueAt", "dispatch"] },
   TeamTriggerFired: { required: ["ran"], optional: [] },
   TeamTriggerSent: { required: ["taken"], optional: [] },
   TeamWorkflowRuns: { required: ["workflow", "runs"], optional: ["lastRunAt"] },
@@ -21002,7 +20992,6 @@ export const Shapes: Record<string, { required: readonly string[]; optional: rea
   TranscriptEntry: { required: ["id", "at", "kind"], optional: ["subagentID", "sender"] },
   TranscriptPage: { required: ["firstIndex", "total", "entries"], optional: [] },
   TranscriptRequest: { required: ["agentID", "limit"], optional: ["before", "from"] },
-  TunnelOpen: { required: ["runtime", "ref"], optional: [] },
   TurnChangedFile: { required: ["path", "state"], optional: ["relativePath"] },
   TurnChanges: { required: ["turn", "files"], optional: ["more", "cannotUndo", "onlyReported", "before", "after", "undone"] },
   TurnSummary: { required: ["id", "start", "end"], optional: ["ask", "outcome", "steps", "usage"] },
@@ -21074,6 +21063,9 @@ export const Shapes: Record<string, { required: readonly string[]; optional: rea
   WebRemoteStatus: { required: ["port", "served"], optional: ["reason", "detail"] },
   WebServe: { required: ["on"], optional: [] },
   WorkDismissLeadRequest: { required: ["node"], optional: [] },
+  WorkGoalStrip: { required: ["goals", "resolving"], optional: [] },
+  WorkGoalStripRequest: { required: ["project"], optional: [] },
+  WorkGoalSummary: { required: ["ref", "title", "done", "total", "open", "blocked", "unresolved", "status"], optional: [] },
   WorkLeadSuggestion: { required: ["node", "title", "done", "total", "start"], optional: ["url", "folder", "milestone", "due", "high", "ui", "standing"] },
   WorkReport: { required: ["outcome", "message", "at"], optional: ["block"] },
   WorkSuggestLeads: { required: ["suggestions", "more"], optional: ["errors"] },
@@ -21093,8 +21085,8 @@ export const Shapes: Record<string, { required: readonly string[]; optional: rea
   WorkflowApproveRequest: { required: ["folder", "workflowID", "digest"], optional: [] },
   WorkflowArchiveRequest: { required: ["folder", "workflowID", "archived"], optional: [] },
   WorkflowBroadcastStatus: { required: ["id", "startedAt", "endsAt", "reachable", "read"], optional: ["matchKey", "level"] },
-  WorkflowClaim: { required: ["workflow", "trigger"], optional: [] },
-  WorkflowClaimed: { required: ["won"], optional: [] },
+  WorkflowClaim: { required: ["workflow", "trigger"], optional: ["schedule"] },
+  WorkflowClaimed: { required: ["won"], optional: ["reserved"] },
   WorkflowEnableRequest: { required: ["folder", "workflowID", "enabled"], optional: [] },
   WorkflowHours: { required: [], optional: ["between", "days", "timeZone", "named"] },
   WorkflowLimitSettings: { required: [], optional: ["total"] },

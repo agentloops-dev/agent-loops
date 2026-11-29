@@ -215,11 +215,9 @@ test("runtimes: a server's Claude or Codex offers Sign In… only when it is not
   assert.equal(r.offersMachineSignIn(status("claude", "Claude")), false, "a Mac's runtime: no signIn");
   assert.equal(r.offersMachineSignIn(on({ signedIn: false })), true);
   assert.equal(r.offersMachineSignIn(on({ signedIn: true })), false);
-  assert.equal(r.offersMachineSignIn(on({ signedIn: false, relayed: true })), false, "the Mac lends it");
   assert.equal(r.machineSignInLine(status("claude", "Claude")), undefined);
   assert.equal(r.machineSignInLine(on({ signedIn: false })), "Not signed in on this machine");
   assert.equal(r.machineSignInLine(on({ signedIn: true })), "Signed in on this machine");
-  assert.equal(r.machineSignInLine(on({ signedIn: false, relayed: true })), "Uses the Mac’s sign-in");
   assert.equal(r.machineSignInWords.title("Claude", "codespace"), "Sign In to Claude on codespace");
   assert.equal(r.machineSignInWords.offersKey("grok"), false);
   assert.equal(r.machineSignInWords.offersKey("codex"), true);
@@ -299,7 +297,6 @@ test("a runtime's line on a machine's page: installed, and signed in where the m
   assert.equal(r.machineRuntimeLine(s(path)), "Installed");
   assert.equal(r.machineRuntimeLine(s(path, { signIn: { signedIn: true } })), "Installed · signed in");
   assert.equal(r.machineRuntimeLine(s(path, { signIn: { signedIn: false } })), "Installed · not signed in");
-  assert.equal(r.machineRuntimeLine(s(path, { signIn: { signedIn: false, relayed: true } })), "Installed · uses the Mac’s sign-in");
   assert.equal(r.machineRuntimeLine(s({ needsSignIn: { authMethods: [] } })), "Installed · not signed in");
   assert.equal(r.machineRuntimeLine(s({ missing: { lookedIn: [] } })), "Not installed");
   assert.equal(r.machineRuntimeLine(s({ installing: {} })), "Installing…");
@@ -339,7 +336,7 @@ const ready = { available: { path: "/p", supportsResume: true } };
 
 test("Your setup: on every machine says how many, one machine is named (#3744)", () => {
   assert.equal(summaryLine([["This Mac", at(ready)], ["devbox", at(ready, { signIn: { signedIn: true } })],
-    ["relay", at(ready, { signIn: { signedIn: false, relayed: true } })]]), "On all 3 machines");
+    ["server", at(ready, { signIn: { signedIn: true } })]]), "On all 3 machines");
   assert.equal(summaryLine([["This Mac", at(ready)]]), "On This Mac");
 });
 

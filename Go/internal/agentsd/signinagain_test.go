@@ -91,7 +91,7 @@ func TestAServersEndedGrokSignInShowsSignInAgain(t *testing.T) {
 	d, c := start(t, t.TempDir())
 	defer d.Shutdown()
 	asAServer(t)
-	d.SetTunneler(&fakeTunnels{})
+	d.SetJoinedControl()
 
 	var id wire.UUID
 	mustUnmarshal(t, c.call(t, 1, "agents/start", map[string]any{"runtimeID": "grok", "cwd": "file://" + t.TempDir(), "prompt": "signed out"}), &id)

@@ -181,18 +181,10 @@ With **Suggest folders on a host** off, nothing is listed and only the folder bo
    The folder appears under the server's heading. Start agents in it the usual way; the
    runtime menu offers the runtimes on the server.
 
-### Let the server use this Mac's Claude sign-in
-
-If Claude on the server has no sign-in of its own, the window lends it this Mac's, and
-does not ask. The server's agents use Claude as you, through this Mac, whenever this Mac
-is awake. The sign-in itself stays on this Mac. Only your own machines get it. To not use
-this Mac's, sign Claude in on the server before an agent there needs it.
-
 ### Sign Claude, Codex or Grok in on the server from the web page
 
-With no Mac to lend a sign-in, sign Claude, Codex or Grok in on the server itself (#3349, #7716).
-The server needs no browser: the web page opens the sign-in page in yours. A question card
-shows the same link and code when an agent on that server needs the runtime.
+Sign Claude, Codex or Grok in on each server. The web page opens the sign-in page in your
+browser. When an agent on a server needs to sign in, a question card gives you the link and code.
 
 1. On the web page, open **Machines ▸ Runtimes**. Under the server's heading, Claude, Codex
    or Grok says **Not usable: not signed in**. Click **Sign In…**.
@@ -209,8 +201,7 @@ shows the same link and code when an agent on that server needs the runtime.
    API key. For Claude, a token that `claude setup-token` made on another computer works too.
    Grok's sheet has no API key. An xAI key is `XAI_API_KEY` in Secrets.
 
-The row then says **Signed in on this machine**. A server that uses this Mac's sign-in
-does not offer **Sign In…**.
+The row then says **Signed in on this machine**. If the sign-in ends, use **Sign in again**.
 
 ### Git access on the server
 

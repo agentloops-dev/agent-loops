@@ -63,7 +63,6 @@ public enum Capability {
     public static let controlRotate1 = "control.rotate/1"
     public static let control1 = "control/1"
     public static let cost1 = "cost/1"
-    public static let credentials1 = "credentials/1"
     public static let cycletime1 = "cycletime/1"
     public static let daemon1 = "daemon/1"
     public static let dailyChecks1 = "daily-checks/1"
@@ -203,7 +202,6 @@ public enum Capability {
     public static let plugins1 = "plugins/1"
     public static let policyAsk1 = "policy.ask/1"
     public static let policy1 = "policy/1"
-    public static let pool1 = "pool/1"
     public static let pools1 = "pools/1"
     public static let preferences1 = "preferences/1"
     public static let presence1 = "presence/1"
@@ -218,7 +216,6 @@ public enum Capability {
     public static let providers1 = "providers/1"
     public static let providers2 = "providers/2"
     public static let readapi1 = "readapi/1"
-    public static let relay1 = "relay/1"
     public static let reportsChanges1 = "reports.changes/1"
     public static let reportsNodes2 = "reports.nodes/2"
     public static let reportsProblem1 = "reports.problem/1"
@@ -261,7 +258,6 @@ public enum Capability {
     public static let suggestions1 = "suggestions/1"
     public static let surface1 = "surface/1"
     public static let time1 = "time/1"
-    public static let tunnel1 = "tunnel/1"
     public static let usage1 = "usage/1"
     public static let user1 = "user/1"
     public static let user2 = "user/2"
@@ -272,6 +268,7 @@ public enum Capability {
     public static let velocity1 = "velocity/1"
     public static let views1 = "views/1"
     public static let wake1 = "wake/1"
+    public static let workGoalStrip1 = "work.goal-strip/1"
     public static let workSuggestLeads1 = "work.suggest-leads/1"
     public static let workTimeline1 = "work.timeline/1"
     public static let workflow1 = "workflow/1"
@@ -396,7 +393,6 @@ public enum Capability {
         "control/receive": "control.receive/1",
         "cost/setLimits": "cost/1",
         "cost/state": "cost/1",
-        "credentials/offer": "credentials/1",
         "cycletime/history": "cycletime/1",
         "daemon/lockReset": "host.lock/4",
         "daemon/ping": "daemon/1",
@@ -596,7 +592,6 @@ public enum Capability {
         "policy/setYours": "host.policy-layers/1",
         "policy/settleUntrustedYours": "host.policy-layers/1",
         "policy/yours": "host.policy-layers/1",
-        "pool/applyAllowances": "pool/1",
         "preferences/get": "preferences/1",
         "preferences/set": "preferences/1",
         "presence/report": "presence/1",
@@ -606,8 +601,6 @@ public enum Capability {
         "providers/keepSecrets": "providers.carry/1",
         "providers/oauth": "providers.carry/3",
         "providers/ssh": "providers.carry/2",
-        "relay/grant": "relay/1",
-        "relay/offer": "relay/1",
         "reports/features": "features/1",
         "reports/problem": "reports.problem/1",
         "requests/answer": "requests/1",
@@ -713,6 +706,7 @@ public enum Capability {
         "wake/settings": "wake/1",
         "wake/state": "wake/1",
         "work/dismiss-lead": "work.suggest-leads/1",
+        "work/goal-strip": "work.goal-strip/1",
         "work/suggest-leads": "work.suggest-leads/1",
         "work/timeline": "work.timeline/1",
         "workflows/approve": "workflows/1",
@@ -930,7 +924,6 @@ public enum Capability {
         "machines/joinRequests": "hosts.join/1",
         "machines/keep": "machines/1",
         "machines/lastHeard": "machines/1",
-        "machines/lendSignIn": "machines/1",
         "machines/link": "machines/1",
         "machines/list": "machines/2",
         "machines/listKept": "machines/2",
@@ -1050,7 +1043,6 @@ public enum Capability {
         "signIn/removeFromMe": "signin/1",
         "signIn/requests": "signin/1",
         "signIn/ticket": "org-identity/1",
-        "tunnel/open": "tunnel/1",
         "usage/rollup": "reports/1",
         "user/dropSecretOffer": "user/5",
         "user/removeSecret": "user/2",

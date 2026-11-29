@@ -251,12 +251,21 @@ func (f *Folder) removeEmptyFolders(dir string) {
 // List walks the folder the prefix names, or the one it ends in: v1/clients/ walks
 // v1/clients, v1/codes/ab walks v1/codes and keeps the keys starting ab.
 func (f *Folder) List(_ context.Context, prefix string) ([]Key, error) {
+	return f.list(prefix, true)
+}
+
+// ListSizes lists keys and file sizes without reading file contents.
+func (f *Folder) ListSizes(_ context.Context, prefix string) ([]Key, error) {
+	return f.list(prefix, false)
+}
+
+func (f *Folder) list(prefix string, tags bool) ([]Key, error) {
 	parts := strings.FieldsFunc(prefix, func(r rune) bool { return r == '/' })
 	if !strings.HasSuffix(prefix, "/") && prefix != "" && len(parts) > 0 {
 		parts = parts[:len(parts)-1]
 	}
 	var keys []Key
-	f.walk(strings.Join(parts, "/"), &keys)
+	f.walk(strings.Join(parts, "/"), &keys, tags)
 	out := []Key{}
 	for _, k := range keys {
 		if strings.HasPrefix(k.Key, prefix) {
@@ -385,7 +394,7 @@ func (f *Folder) removeLeftover(p string, lock bool, before time.Time) bool {
 }
 
 // walk lists one folder and those under it, from what is known where nothing changed.
-func (f *Folder) walk(folder string, keys *[]Key) {
+func (f *Folder) walk(folder string, keys *[]Key, tags bool) {
 	p := f.Root
 	if folder != "" {
 		p = filepath.Join(f.Root, filepath.FromSlash(folder))
@@ -397,22 +406,22 @@ func (f *Folder) walk(folder string, keys *[]Key) {
 		return
 	}
 	l, known := f.index.listing(folder)
-	if !known || l.stamp != st || !l.settled {
-		l = f.scan(folder, p, st)
+	if !known || l.stamp != st || !l.settled || (tags && !l.tagged) {
+		l = f.scan(folder, p, st, tags)
 	}
 	for _, e := range l.files {
 		*keys = append(*keys, Key{join(folder, e.name), e.etag, e.size})
 	}
 	for _, name := range l.folders {
-		f.walk(join(folder, name), keys)
+		f.walk(join(folder, name), keys, tags)
 	}
 }
 
 // scan reads a folder that changed: its entries again, and a file only if its stamp
 // moved.
-func (f *Folder) scan(folder, p string, st stamp) listing {
+func (f *Folder) scan(folder, p string, st stamp, tags bool) listing {
 	entries, _ := os.ReadDir(p)
-	l := listing{stamp: st}
+	l := listing{stamp: st, tagged: tags}
 	unreadable := false
 	stated := 0
 	for _, e := range entries {
@@ -432,7 +441,9 @@ func (f *Folder) scan(folder, p string, st stamp) listing {
 		case entry.isDir:
 			l.folders = append(l.folders, name)
 		case entry.isFile:
-			if tag, ok := f.index.etag(key, entry); ok {
+			if !tags {
+				l.files = append(l.files, named{name: name, size: entry.size})
+			} else if tag, ok := f.index.etag(key, entry); ok {
 				l.files = append(l.files, named{name, tag, entry.size})
 			} else if data, err := os.ReadFile(file); err == nil {
 				tag := SHA256Tag(data)
@@ -504,6 +515,7 @@ type listing struct {
 	stamp stamp
 	// Changed long enough ago that the same stamp means the same entries.
 	settled bool
+	tagged  bool
 	files   []named
 	folders []string
 }

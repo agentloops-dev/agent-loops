@@ -79,55 +79,6 @@ public struct RemovedTool: Codable, Hashable, Sendable {
     }
 }
 
-/// A runtime's sign-in relayed from the Mac to a server (047, research R12; Claude's, 056).
-///
-/// The sign-in stays on the Mac. On the server the runtime starts with a stand-in that holds
-/// no secret, pointed at the relay gate on loopback over TLS it is told to trust; the Mac's
-/// relay puts its own current token on each request and sends it on to `upstreamHost`.
-public struct SignInRelay: Codable, Hashable, Sendable {
-    /// Where the Mac's own sign-in is kept.
-    public enum MacSignInLocation: Codable, Hashable, Sendable {
-        /// A file, relative to the home folder (Codex's `~/.codex/auth.json`).
-        case file(String)
-        /// A generic password in the login Keychain, as `/usr/bin/security` reads it
-        /// (Claude's `Claude Code-credentials`, 056 research R5).
-        case keychain(service: String)
-    }
-
-    /// How the runtime on the server is pointed at the gate.
-    public enum Pointing: Codable, Hashable, Sendable {
-        /// A home of the app's own holding a config (with `{port}` for the gate's port) and
-        /// the stand-in sign-in file, named by `homeVariable` (Codex).
-        case home(homeVariable: String, configFile: String, signInFile: String, configTemplate: String)
-        /// Variables only; their values may hold `{port}` and `{standIn}` (Claude, 056 R7).
-        case environment([String: String])
-    }
-
-    public var upstreamHost: String
-    public var macSignIn: MacSignInLocation
-    public var pointing: Pointing
-    /// The variable naming the CA certificate the runtime is told to trust.
-    public var certificateVariable: String
-    /// Taken out of the environment of a relayed run, so no other sign-in wins over it.
-    public var clearedVariables: [String]
-    /// Where a server's own sign-in for this runtime may be, to tell whether it has one:
-    /// variables in the login environment, and a file relative to the home folder.
-    public var ownSignInVariables: [String]
-    public var ownSignInFile: String?
-
-    public init(upstreamHost: String, macSignIn: MacSignInLocation, pointing: Pointing,
-                certificateVariable: String, clearedVariables: [String] = [],
-                ownSignInVariables: [String] = [], ownSignInFile: String? = nil) {
-        self.upstreamHost = upstreamHost
-        self.macSignIn = macSignIn
-        self.pointing = pointing
-        self.certificateVariable = certificateVariable
-        self.clearedVariables = clearedVariables
-        self.ownSignInVariables = ownSignInVariables
-        self.ownSignInFile = ownSignInFile
-    }
-}
-
 /// How a removal is asked for.
 ///
 /// Five ways of asking, not five runtimes. Nothing downstream switches on a runtime id:
@@ -162,18 +113,13 @@ public struct ToolPolicy: Hashable, Sendable {
     /// Codex puts ChatGPT before an API key, D1). Methods not named keep their order after
     /// these. Empty keeps the rule for everyone else: the first one without a terminal.
     public var preferredAuthMethods: [String]
-    /// How this runtime's sign-in is relayed from the Mac to a server (047), or nil when it
-    /// is not.
-    public var relay: SignInRelay?
     public init(runtimeID: String,
                 removed: [RemovedTool] = [],
                 lever: Lever,
-                preferredAuthMethods: [String] = [],
-                relay: SignInRelay? = nil) {
+                preferredAuthMethods: [String] = []) {
         self.runtimeID = runtimeID
         self.removed = removed
         self.lever = lever
         self.preferredAuthMethods = preferredAuthMethods
-        self.relay = relay
     }
 }

@@ -145,10 +145,6 @@
         "code": -32095,
         "message": "couldNotSave"
       },
-      "credentialWanted": {
-        "code": -32036,
-        "message": "credentialWanted"
-      },
       "dayLimitReached": {
         "code": -32018,
         "message": "dayLimitReached"
@@ -416,10 +412,6 @@
       "shellWillNotStart": {
         "code": -32010,
         "message": "shellWillNotStart"
-      },
-      "signInWanted": {
-        "code": -32070,
-        "message": "signInWanted"
       },
       "signature": {
         "code": -32103,

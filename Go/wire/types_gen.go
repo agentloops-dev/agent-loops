@@ -842,10 +842,6 @@ type AppViewPolicy struct {
 	Refused []string `json:"refused"`
 }
 
-type ApplyAllowancesRequest struct {
-	States []AllowanceState `json:"states"`
-}
-
 type Approval struct {
 	Kind ApprovalKind `json:"kind"`
 
@@ -3115,10 +3111,6 @@ type ChannelOpen struct {
 
 	Device *UUID `json:"device,omitzero"`
 
-	Tunnel *string `json:"tunnel,omitzero"`
-
-	TunnelRef *string `json:"tunnelRef,omitzero"`
-
 	FanOut *bool `json:"fanOut,omitzero"`
 
 	// The control plane reads a fan-out frame's l, each channel's lock member, and adds it to that channel's copy (#3541).
@@ -4152,8 +4144,6 @@ type ControlMachine struct {
 
 	MachineID *string `json:"machineID,omitzero"`
 
-	SignInFrom map[string]MachineRef `json:"signInFrom,omitzero"`
-
 	Tunnel *MachineTunnel `json:"tunnel,omitzero"`
 
 	Workspace *MachineWorkspace `json:"workspace,omitzero"`
@@ -4426,16 +4416,6 @@ type CostState struct {
 
 	// Set when the organisation's budgets cap this person's own limits, or this person is at a budget today (#998).
 	SetBy *PolicySetBy `json:"setBy,omitzero"`
-}
-
-type CredentialsOffer struct {
-	Runtimes []string `json:"runtimes"`
-
-	OwnSignInOnly bool `json:"ownSignInOnly"`
-
-	NotRelayed map[string]SignInWantedReason `json:"notRelayed,omitzero"`
-
-	SignIns []string `json:"signIns,omitzero"`
 }
 
 // The landings in one hour or one day for cycle time (#6648): their samples, and how many merged PRs in it had no recorded start and so cannot be drawn.
@@ -7773,17 +7753,6 @@ type LeaseSnapshot struct {
 
 type LeaseTokenRequest struct {
 	Token string `json:"token"`
-}
-
-// machines/lendSignIn (T091).
-type LendSignIn struct {
-	Host MachineRef `json:"host"`
-
-	From MachineRef `json:"from"`
-
-	Runtime string `json:"runtime"`
-
-	Allowed bool `json:"allowed"`
 }
 
 // The values a session asks for in the words every runtime shares (#2658). Each is mapped to the runtime's own setting; a native value in startOptions for the same option wins.
@@ -13948,28 +13917,6 @@ type RelayDelivery struct {
 	Waiting *int64 `json:"waiting,omitzero"`
 }
 
-type RelayGrantReply struct {
-	Runtime string `json:"runtime"`
-
-	CaCertificate string `json:"caCertificate"`
-
-	StandIn string `json:"standIn"`
-}
-
-type RelayGrantRequest struct {
-	Runtime string `json:"runtime"`
-}
-
-type RelayOffer struct {
-	Runtime string `json:"runtime"`
-
-	SocketPath string `json:"socketPath"`
-
-	CaCertificate string `json:"caCertificate"`
-
-	StandIn string `json:"standIn"`
-}
-
 // The tokens the machine's model relay counted from the provider's own answers (#999, FR-019): fresh input, output, and cache reads and writes.
 type RelayTokens struct {
 	Input int64 `json:"input"`
@@ -14954,8 +14901,6 @@ type RuntimeAllowances struct {
 	Rows []RuntimeAllowancesRow `json:"rows"`
 
 	At Date `json:"at"`
-
-	Shared []AllowanceState `json:"shared,omitzero"`
 }
 
 type RuntimeAllowancesRow struct {
@@ -15097,9 +15042,6 @@ type RuntimeSession struct {
 // Whether a runtime is signed in on the machine itself (#3349), for one a client signs in there with no browser on the machine: Claude and Codex on a server. Absent on a Mac, which signs its runtimes in in Runtimes.
 type RuntimeSignIn struct {
 	SignedIn bool `json:"signedIn"`
-
-	// A Mac lends it its own sign-in (056), so it runs without one of its own.
-	Relayed *bool `json:"relayed,omitzero"`
 }
 
 // The end of a sign-in runtimes/signInStart began (#3349): the code the sign-in page gave, when the step wants one, or cancel to stop it.
@@ -15315,6 +15257,16 @@ const SandboxStateOn SandboxState = "on"
 const SandboxStateOff SandboxState = "off"
 const SandboxStateRuntimeControlled SandboxState = "runtimeControlled"
 const SandboxStateNone SandboxState = "none"
+
+type ScheduleClaim struct {
+	NextDue *Date `json:"nextDue,omitzero"`
+
+	// The host holds an unused lease for this occurrence.
+	UsingLease *bool `json:"usingLease,omitzero"`
+
+	// The dispatch token from workflows/fire, when accepting an offer.
+	Dispatch *string `json:"dispatch,omitzero"`
+}
 
 // A machine or a client to seal a secret to (#3397): its id as the associated data names it (m:<machine id> or c:<client id>), its name, and its P-256 key, X9.63. The control plane gives the key, and a client checks a machine's against the sealing key of that machine's addMachine in its person's lock before it seals to it (#3491, specs/3399-machine-lock D8), so a control plane cannot give one of its own. owner is the person whose machine it is, so an admin's client knows whose lock to read; none for a client recipient.
 type SealRecipient struct {
@@ -16899,11 +16851,6 @@ type SignInWaiting struct {
 	Expires Date `json:"expires"`
 }
 
-type SignInWantedReason string
-
-const SignInWantedReasonNotSignedIn SignInWantedReason = "notSignedIn"
-const SignInWantedReasonUnreadable SignInWantedReason = "unreadable"
-
 // A policy and its signature (#998): what a machine receives and keeps in <root>/policy.json.
 type SignedPolicy struct {
 	Policy OrgPolicy `json:"policy"`
@@ -17380,6 +17327,9 @@ type TeamTrigger struct {
 	Event *Event `json:"event,omitzero"`
 
 	DueAt *Date `json:"dueAt,omitzero"`
+
+	// The control plane's offer of this occurrence to one host.
+	Dispatch *string `json:"dispatch,omitzero"`
 }
 
 // workflows/fire's answer: ran is true when the machine took the trigger (it runs it, or records why not, as for any trigger); false when it cannot take it here (no such workflow, or runs-on: does not match this machine), and the control plane tries another.
@@ -17769,13 +17719,6 @@ type TranscriptRequest struct {
 	Limit int64 `json:"limit"`
 
 	From *int64 `json:"from,omitzero"`
-}
-
-// tunnel/open, from the borrowing host (T091).
-type TunnelOpen struct {
-	Runtime string `json:"runtime"`
-
-	Ref string `json:"ref"`
 }
 
 type TurnChangedFile struct {
@@ -18797,6 +18740,48 @@ type WorkDismissLeadRequest struct {
 	Node LineageNode `json:"node"`
 }
 
+type WorkGoalStatus string
+
+const WorkGoalStatusNoIssues WorkGoalStatus = "noIssues"
+const WorkGoalStatusUnknown WorkGoalStatus = "unknown"
+const WorkGoalStatusBlocked WorkGoalStatus = "blocked"
+const WorkGoalStatusInProgress WorkGoalStatus = "inProgress"
+const WorkGoalStatusDone WorkGoalStatus = "done"
+
+// The selected project's goal summaries from the host's current lineage graph.
+type WorkGoalStrip struct {
+	Goals []WorkGoalSummary `json:"goals"`
+
+	// Missing issue states are being looked up in the background. Read again to pick up their answers.
+	Resolving bool `json:"resolving"`
+}
+
+type WorkGoalStripRequest struct {
+	// The project id.
+	Project string `json:"project"`
+}
+
+type WorkGoalSummary struct {
+	Ref string `json:"ref"`
+
+	Title string `json:"title"`
+
+	Done int64 `json:"done"`
+
+	Total int64 `json:"total"`
+
+	// Open issues, including those that are blocked.
+	Open int64 `json:"open"`
+
+	// Open issues with at least one open blocker in the graph.
+	Blocked int64 `json:"blocked"`
+
+	// Linked issues whose state is unknown.
+	Unresolved int64 `json:"unresolved"`
+
+	Status WorkGoalStatus `json:"status"`
+}
+
 // An open epic with no lead, as work/suggest-leads says it (#5458, epic #5457). node, title and url are the epic's; folder is a folder on this machine on its repo; milestone is its name and due its due date (YYYY-MM-DD) where the forge says them. done and total are its children closed and all (0 and 0 for a standing epic, whose plan is a query). high says an open child has the label priority:high, and ui that an open child is a story (a person can see or use it: a client changes); the order says why. start is the new-agent form Start lead fills: the prompt, the labels #<n> and lead, and no worktree. It starts nothing.
 type WorkLeadSuggestion struct {
 	Node LineageNode `json:"node"`
@@ -19145,11 +19130,16 @@ type WorkflowClaim struct {
 	Workflow string `json:"workflow"`
 
 	Trigger string `json:"trigger"`
+
+	Schedule *ScheduleClaim `json:"schedule,omitzero"`
 }
 
 // workflows/claimRun's answer: won is false when another machine runs it.
 type WorkflowClaimed struct {
 	Won bool `json:"won"`
+
+	// The next occurrence named in the request is reserved for this host.
+	Reserved *bool `json:"reserved,omitzero"`
 }
 
 // How an agent: labelled workflow's words reach a session (#6954). next-turn: with its next turn, and an idle session is not started. steer: into a running turn at once, else with its next turn. wake: also starts an idle session. steer and wake reach 20 sessions at most at once; the rest hear it with their next turn.

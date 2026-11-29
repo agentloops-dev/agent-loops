@@ -1,0 +1,33 @@
+public extension DaemonAPI {
+    struct WorkGoalStripRequest: Codable, Sendable {
+        public let project: String
+
+        public init(project: String) { self.project = project }
+    }
+
+    struct WorkGoalStrip: Codable, Sendable {
+        public let goals: [WorkGoalSummary]
+        public let resolving: Bool
+    }
+
+    struct WorkGoalSummary: Codable, Sendable, Identifiable {
+        public let ref: String
+        public let title: String
+        public let done: Int
+        public let total: Int
+        public let open: Int
+        public let blocked: Int
+        public let unresolved: Int
+        public let status: WorkGoalStatus
+
+        public var id: String { ref }
+    }
+
+    enum WorkGoalStatus: String, Codable, Sendable {
+        case noIssues, unknown, blocked, inProgress, done
+    }
+}
+
+public extension DaemonAPI.Method {
+    static let workGoalStrip = "work/goal-strip"
+}

@@ -8,7 +8,6 @@ import (
 	"path/filepath"
 	"slices"
 	"sort"
-	"strconv"
 	"strings"
 	"sync"
 	"time"
@@ -311,14 +310,13 @@ func (d *Daemon) launchFor(r *runtimeDef, dir string) (acp.Launch, error) {
 	return d.launchAs(r, dir, nil)
 }
 
-// launchAs is launchFor on an added account (#840), nil for the runtime's own sign-in. An
-// added account is the folder's own sign-in, so a relayed one is not used for it.
+// launchAs is launchFor on an added account (#840), nil for the runtime's own sign-in.
 func (d *Daemon) launchAs(r *runtimeDef, dir string, account *wire.AccountProfile) (acp.Launch, error) {
 	return d.launchOn(r, dir, account, "")
 }
 
 // launchOn is launchAs for a session: an org account's relay counts the session's tokens
-// (#999). An org account is reached through the model relay, never the 056 relay (D8).
+// (#999). An org account uses the model relay.
 func (d *Daemon) launchOn(r *runtimeDef, dir string, account *wire.AccountProfile, agent wire.UUID) (acp.Launch, error) {
 	path, args, looked := d.locate(r)
 	// Until the app's copy is whole, the person's own (npx) still runs this session.
@@ -385,10 +383,8 @@ func (d *Daemon) launchOn(r *runtimeDef, dir string, account *wire.AccountProfil
 	return l, nil
 }
 
-// withRuntimeOwnEnv is env with what each runtime needs of its own: a relay, a sign-in made
-// here, or a home of its own in the root.
+// withRuntimeOwnEnv is env with what each runtime needs of its own: a local sign-in or a home in the root.
 func (d *Daemon) withRuntimeOwnEnv(r *runtimeDef, dir string, account *wire.AccountProfile, env []string) ([]string, error) {
-	root := d.Store.Loc.Root
 	switch r.ID {
 	case "claude":
 		// Claude Code gives a model newer than claude-opus-4-7 no to-do tools unless this
@@ -396,13 +392,7 @@ func (d *Daemon) withRuntimeOwnEnv(r *runtimeDef, dir string, account *wire.Acco
 		// the adapter sends as the session's plan: the plan strip and a first build's plan
 		// page read it. The person's own value, when set, is kept.
 		env = withClaudeTodoTools(env)
-		// A sign-in made on this server wins over the Mac's relay (#7470, 056 D7 replaced).
-		if rl := d.relayFor("claude"); rl != nil && account == nil && d.storedClaudeSignIn() == "" {
-			env = without(env, "ANTHROPIC_API_KEY", "ANTHROPIC_AUTH_TOKEN", "CLAUDE_CODE_USE_BEDROCK", "CLAUDE_CODE_USE_VERTEX",
-				"ANTHROPIC_BASE_URL", "CLAUDE_CODE_OAUTH_TOKEN", "NODE_EXTRA_CA_CERTS")
-			env = append(env, "ANTHROPIC_BASE_URL=https://127.0.0.1:"+strconv.Itoa(rl.port), "CLAUDE_CODE_OAUTH_TOKEN="+rl.standIn,
-				"NODE_EXTRA_CA_CERTS="+rl.caFile)
-		} else if account == nil && !d.signInRefusedHere(r.ID) && !hasVariable(env, "ANTHROPIC_API_KEY", "CLAUDE_CODE_OAUTH_TOKEN") {
+		if account == nil && !d.signInRefusedHere(r.ID) && !hasVariable(env, "ANTHROPIC_API_KEY", "CLAUDE_CODE_OAUTH_TOKEN") {
 			// A sign-in made here from a client (#3349).
 			if kv := d.storedClaudeSignIn(); kv != "" {
 				env = append(env, kv)
@@ -415,10 +405,6 @@ func (d *Daemon) withRuntimeOwnEnv(r *runtimeDef, dir string, account *wire.Acco
 				return nil, err
 			}
 			env = append(without(env, "CODEX_HOME"), "CODEX_HOME="+home)
-		}
-		if rl := d.relayFor("codex"); rl != nil && account == nil && !d.ownCodexSignIn() {
-			env = without(env, "OPENAI_API_KEY", "CODEX_HOME", "CODEX_CA_CERTIFICATE")
-			env = append(env, "CODEX_HOME="+filepath.Join(root, "runtimes", "codex-relay-home"), "CODEX_CA_CERTIFICATE="+rl.caFile)
 		}
 		env = append(env, "NO_BROWSER=1")
 	case "antigravity":
@@ -467,13 +453,9 @@ outer:
 	return out
 }
 
-// needsSignIn is the -32036 credentialWanted the window answers by lending this Mac's
-// sign-in (Lending.swift), for Claude and Codex on a host that has none of its own.
-// Grok is the same want with no lend: its device-code card is the answer (#7716).
+// needsSignIn reports a missing Claude, Codex or Grok sign-in on an enrolled server.
 func (d *Daemon) needsSignIn(runtimeID string) error {
-	// A Mac's own agents use the Mac's own sign-in (in the Keychain for Claude): nothing is
-	// lent to them, and nothing is wanted (DaemonCore+Credentials, onServer false; #1138).
-	if d.tunnels() == nil || macToolsHome != "" || d.relayFor(runtimeID) != nil {
+	if !d.joinedControl.Load() || macToolsHome != "" {
 		return nil
 	}
 	switch runtimeID {
@@ -493,8 +475,8 @@ func (d *Daemon) needsSignIn(runtimeID string) error {
 		return nil
 	}
 	r := runtimeByID(runtimeID)
-	return &Error{Code: CodeCredentialWanted, Message: r.Name + " on this server needs a key.",
-		Data: map[string]any{"runtime": runtimeID, "offered": false}}
+	return &Error{Code: wire.FailureNeedsSignIn, Message: "Sign in to " + r.Name + " on this server.",
+		Data: map[string]any{"runtimeID": runtimeID}}
 }
 
 // The tool policy is ToolPolicyCatalog.swift's levers, one per runtime, measured in 015

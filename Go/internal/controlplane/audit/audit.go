@@ -119,7 +119,6 @@ var hostActions = map[string]string{
 	"resources/declare":           "Declared a resource",
 	"resources/remove":            "Removed a resource",
 	"connections/disconnect":      "Disconnected an account",
-	"credentials/lend":            "Lent a sign-in",
 	"daemon/quit":                 "Quit a host",
 }
 
@@ -134,7 +133,6 @@ var controlActions = map[string]string{
 	"machines/startEnroll":       "Made a machine code",
 	"machines/install":           "Installed a machine over ssh",
 	"machines/update":            "Updated a machine",
-	"machines/lendSignIn":        "Lent a sign-in to a machine",
 	"machines/detect":            "Added the machines it found",
 	"control/setFolderDetection": "Changed folder detection",
 	"control/setAuditDays":       "Changed how long the audit is kept",
