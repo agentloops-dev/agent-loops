@@ -4163,6 +4163,7 @@ final class AppModel {
         DaemonAPI.Notification.personChanged, DaemonAPI.Notification.sandboxChanged, DaemonAPI.Notification.autoChanged,
         DaemonAPI.Notification.backupsChanged, DaemonAPI.Notification.runtimesAccountProfilesChanged,
         DaemonAPI.Notification.daemonPolicyStateChanged,
+        DaemonAPI.Notification.meetingsChanged,
     ]
 
     /// What is this Mac's own, from this Mac's host by an id of its own (#1496). Its
