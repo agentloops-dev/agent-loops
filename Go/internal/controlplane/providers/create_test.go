@@ -22,48 +22,57 @@ func (p *retryMakeProvider) CreateCarried(string, any, *string) (CarriedCreate, 
 func (p *retryMakeProvider) List() ([]MachineInfo, error) { return p.list() }
 
 func TestCreateRetriesWithAndWithoutWorkspace(t *testing.T) {
-	for _, known := range []bool{false, true} {
-		name := "before acceptance"
-		if known {
-			name = "with a workspace ID"
-		}
-		t.Run(name, func(t *testing.T) {
+	for _, tc := range []struct {
+		name  string
+		known bool
+		makes int
+		lists int
+	}{
+		{name: "before acceptance", makes: 2},
+		{name: "with a workspace ID", known: true, makes: 1, lists: 2},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
 			synctest.Test(t, func(t *testing.T) {
-				h := newHarness(t)
-				id := h.add()
-				workspace := MachineInfo{ID: "made-id", Name: "machine-1"}
-				transient := &ProviderFailure{Words: "Provider unavailable", Code: RetryCreate}
-				lists := 0
-				p := &retryMakeProvider{Provider: h.provider}
-				p.make = func() (CarriedCreate, error) {
-					if p.calls == 1 {
-						if known {
-							return CarriedCreate{Made: &workspace, Runs: true}, transient
-						}
-						return CarriedCreate{}, transient
-					}
-					return CarriedCreate{Made: &workspace, Runs: true}, nil
-				}
-				p.list = func() ([]MachineInfo, error) {
-					lists++
-					if lists == 1 {
-						return []MachineInfo{{ID: "other-id", Name: workspace.Name}}, nil
-					}
-					return []MachineInfo{workspace}, nil
-				}
-				h.providers.connections[id] = p
-				out, err := h.providers.makeWithRetry(id, workspace.Name, "h-made", "Asking", nil, nil)
-				if err != nil || out.Made == nil || out.Made.ID != workspace.ID || !out.Runs {
-					t.Fatalf("create = %#v, %v", out, err)
-				}
-				if known && (p.calls != 1 || lists != 2) || !known && (p.calls != 2 || lists != 0) {
-					t.Fatalf("create calls = %d, list calls = %d", p.calls, lists)
-				}
-				if got := h.madeSteps(); len(got) < 2 || got[0] != "h-made create waiting" || got[1] != "h-made create running" {
-					t.Fatalf("setup steps = %v", got)
-				}
+				checkCreateRetry(t, tc.known, tc.makes, tc.lists)
 			})
 		})
+	}
+}
+
+func checkCreateRetry(t *testing.T, known bool, wantMakes, wantLists int) {
+	t.Helper()
+	h := newHarness(t)
+	id := h.add()
+	workspace := MachineInfo{ID: "made-id", Name: "machine-1"}
+	transient := &ProviderFailure{Words: "Provider unavailable", Code: RetryCreate}
+	lists := 0
+	p := &retryMakeProvider{Provider: h.provider}
+	p.make = func() (CarriedCreate, error) {
+		if p.calls > 1 {
+			return CarriedCreate{Made: &workspace, Runs: true}, nil
+		}
+		if known {
+			return CarriedCreate{Made: &workspace, Runs: true}, transient
+		}
+		return CarriedCreate{}, transient
+	}
+	p.list = func() ([]MachineInfo, error) {
+		lists++
+		if lists == 1 {
+			return []MachineInfo{{ID: "other-id", Name: workspace.Name}}, nil
+		}
+		return []MachineInfo{workspace}, nil
+	}
+	h.providers.connections[id] = p
+	out, err := h.providers.makeWithRetry(id, workspace.Name, "h-made", "Asking", nil, nil)
+	if err != nil || out.Made == nil || out.Made.ID != workspace.ID || !out.Runs {
+		t.Fatalf("create = %#v, %v", out, err)
+	}
+	if p.calls != wantMakes || lists != wantLists {
+		t.Fatalf("create calls = %d, list calls = %d", p.calls, lists)
+	}
+	if got := h.madeSteps(); len(got) < 2 || got[0] != "h-made create waiting" || got[1] != "h-made create running" {
+		t.Fatalf("setup steps = %v", got)
 	}
 }
 
