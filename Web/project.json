@@ -18,7 +18,6 @@
       "{workspaceRoot}/App/Sources/Sidebar/SidebarState.swift",
       "{workspaceRoot}/Go/internal/agentsd/changes.go",
       "{workspaceRoot}/Packages/AgentsKit/Sources/AgentsKitCore/Model/BrowserSettings.swift",
-      "{workspaceRoot}/Packages/AgentsKit/Sources/AgentsKitCore/Model/DailyChecksSettings.swift",
       "{workspaceRoot}/Packages/AgentsKit/Sources/AgentsKitCore/Model/Maturity.swift",
       "{workspaceRoot}/Packages/AgentsKit/Sources/AgentsKitCore/Model/SessionPrompts.swift",
       "{workspaceRoot}/Packages/AgentsKit/Tests/AgentsKitTests/Fixtures/**/*",
@@ -29,7 +28,6 @@
       "{workspaceRoot}/Shared/UI/Chat/LiveTile.swift",
       "{workspaceRoot}/Shared/UI/Chat/NowCard.swift",
       "{workspaceRoot}/Shared/UI/Chat/TranscriptRows.swift",
-      "{workspaceRoot}/Shared/UI/DailyChecksControls.swift",
       "{workspaceRoot}/Shared/UI/EarlyFeaturesSection.swift",
       "{workspaceRoot}/design/icons.json",
       "{workspaceRoot}/scripts/perf-budgets.json"

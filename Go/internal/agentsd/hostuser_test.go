@@ -42,13 +42,13 @@ func TestABotsMachineAsksNobodyAndClaimsItsRuns(t *testing.T) {
 	if b, err := os.ReadFile(d.hostUserPath()); err != nil || !strings.Contains(string(b), "review-bot") {
 		t.Fatalf("%s %v", b, err)
 	}
-	for _, raw := range offeredTools(false, true, false, false) {
+	for _, raw := range offeredTools(false, true, false) {
 		if strings.Contains(string(raw), `"ask_question"`) {
 			t.Fatal("ask_question offered on a bot's machine")
 		}
 	}
 	found := false
-	for _, raw := range offeredTools(false, false, false, false) {
+	for _, raw := range offeredTools(false, false, false) {
 		found = found || strings.Contains(string(raw), `"ask_question"`)
 	}
 	if !found {
@@ -56,7 +56,7 @@ func TestABotsMachineAsksNobodyAndClaimsItsRuns(t *testing.T) {
 	}
 
 	// Claimed first: a lost claim runs nothing; a won one, or Run now, runs.
-	if d.claimRun("~/", "daily-checks", wire.ScheduleTriggerID(time.Now())) {
+	if d.claimRun("~/", "nightly", wire.ScheduleTriggerID(time.Now())) {
 		t.Fatal("a shared schedule ran without ownership")
 	}
 	w := wire.Workflow{RunsOn: []string{"review-bot"}}

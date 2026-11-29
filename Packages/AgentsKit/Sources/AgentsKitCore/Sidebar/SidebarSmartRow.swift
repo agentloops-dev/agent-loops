@@ -15,8 +15,7 @@ import Foundation
 /// that ended done with a file it showed that nobody has opened (`fileToSee`), the daily
 /// summary's too. Opening it, or Mark as Read, its Dismiss, takes it out. After its sessions,
 /// each folder's open pull requests with a review requested from the person (#3330, #5803),
-/// until they review them, they close or they are dismissed, then the read-only daily checks' suggestions (#3331), until one is
-/// started or dismissed.
+/// until they review them, they close or they are dismissed.
 ///
 /// Read off each folder's shelf (#165), so a folded smart row costs a sum of counts per
 /// folder and not a pass over every agent held; only an open one lists its sessions.
@@ -83,7 +82,7 @@ public enum SidebarSmartRow: String, CaseIterable, Hashable, Sendable {
             return agents(in: work, folders: folders, on: on).count
                 + (self == .needsYou ? folders.reduce(work.terminalRequests.count) { $0 + Self.ownApprovals(in: work, $1).count
                     + work.requests(in: $1.folder).count } : 0)
-                + pulls(in: work, folders: folders).count + suggestions(in: work, folders: folders).count
+                + pulls(in: work, folders: folders).count
         }
         return folders.reduce(self == .needsYou ? work.terminalRequests.count : 0) { total, key in
             let shelf = work.shelf(key)
@@ -106,7 +105,7 @@ public enum SidebarSmartRow: String, CaseIterable, Hashable, Sendable {
                     + Self.requestShift(in: work, key)
             case .forReview:
                 return total + Self.forReview(in: shelf).count + work.reviewPulls(in: key.folder).count
-                    + work.checkSuggestions(in: key.folder).count - pinnedHere
+                    - pinnedHere
             case .working:
                 return total + (shelf.counts[.running] ?? 0) - pinnedHere
             case .unread:
@@ -209,7 +208,6 @@ public enum SidebarSmartRow: String, CaseIterable, Hashable, Sendable {
             || !requests(in: work, folders: folders, query: query).isEmpty
             || !laterRequests(in: work, folders: folders, query: query).isEmpty
             || !pulls(in: work, folders: folders, query: query).isEmpty
-            || !suggestions(in: work, folders: folders, query: query).isEmpty
     }
 
     /// The sessions it gathers, newest started first, as a search leaves them.
@@ -366,25 +364,6 @@ public enum SidebarSmartRow: String, CaseIterable, Hashable, Sendable {
                 .map { (folder: key, pull: $0) }
         }
         .sorted { $0.pull.updatedAt > $1.pull.updatedAt }
-    }
-
-    /// The read-only daily checks' suggestions in the folders named, each with its folder
-    /// (#3331): only For Review lists them, after its pull requests, the urgent first, then
-    /// newest first. A search matches the title and the prompt.
-    @MainActor
-    public func suggestions(in work: AgentsModel, folders: [FolderKey], query: String = "")
-        -> [(folder: FolderKey, suggestion: CheckSuggestion)] {
-        guard self == .forReview else { return [] }
-        let words = query.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
-        return folders.flatMap { key in
-            work.checkSuggestions(in: key.folder)
-                .filter { words.isEmpty || "\($0.title) \($0.prompt)".lowercased().contains(words) }
-                .map { (folder: key, suggestion: $0) }
-        }
-        .sorted { a, b in
-            let (ua, ub) = (a.suggestion.urgent ?? false, b.suggestion.urgent ?? false)
-            return ua != ub ? ua : a.suggestion.at > b.suggestion.at
-        }
     }
 
     /// One folder's approvals drawn as rows of their own: every kind but a session's

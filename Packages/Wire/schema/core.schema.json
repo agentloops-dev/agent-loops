@@ -314,25 +314,6 @@
     "Changed": {
       "type": "boolean"
     },
-    "DailyChecksSettings": {
-      "type": "object",
-      "description": "The daily checks' one control, for all folders (#3355, #5853). It is the home folder's ready-made Daily checks workflow: enabled turns it on or off, and every is how many hours apart its schedules run, from midnight.",
-      "properties": {
-        "enabled": {
-          "type": "boolean",
-          "description": "The Daily checks workflow is on."
-        },
-        "every": {
-          "type": "integer",
-          "description": "How many hours apart the checks run, from midnight: 2, 3, 4, 6, 8 or 12. 4 by default."
-        }
-      },
-      "required": [
-        "enabled",
-        "every"
-      ],
-      "additionalProperties": false
-    },
     "DeliveredRoute": {
       "type": "object",
       "description": "One org route as a machine gets it (#999, FR-005, #3397): the route without its groups, fingerprint and stamps, and each secret as an admin's client sealed it to this machine (OrgRouteSealed's envelope). A cloud credential comes as it is, and the machine makes its own token. waiting: the machine may use the route but has no copy yet, and sealed is empty.",

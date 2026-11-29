@@ -159,3 +159,37 @@ func TestTheHourlySweepAppliesLateBounds(t *testing.T) {
 		t.Fatal("a transfer under way was deleted")
 	}
 }
+
+func TestOldCheckSuggestionsExpire(t *testing.T) {
+	home := t.TempDir()
+	d := &Daemon{}
+	d.PersonalHome = home
+	dir := filepath.Join(home, ".agents", "checks")
+	if err := os.MkdirAll(dir, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	path := filepath.Join(dir, "suggestions.json")
+	other := filepath.Join(dir, "other.json")
+	for _, file := range []string{path, other} {
+		if err := os.WriteFile(file, []byte("{}"), 0o600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	now := time.Now()
+	d.sweepOldCheckSuggestions(now)
+	if _, err := os.Stat(path); err != nil {
+		t.Fatal(err)
+	}
+	old := now.Add(-90*24*time.Hour - time.Minute)
+	if err := os.Chtimes(path, old, old); err != nil {
+		t.Fatal(err)
+	}
+	d.sweepOldCheckSuggestions(now)
+	if _, err := os.Stat(path); !os.IsNotExist(err) {
+		t.Fatalf("expired suggestions: %v", err)
+	}
+	d.sweepOldCheckSuggestions(now)
+	if _, err := os.Stat(other); err != nil {
+		t.Fatal(err)
+	}
+}

@@ -277,7 +277,6 @@ func TestTheBriefSaysTheRestWhereItApplies(t *testing.T) {
 // of it instead (#3608).
 var toolsBriefSkips = map[string]string{
 	"hang_up":        "voice mode's own words (agents.go)",
-	"check_folders":  "the Daily checks workflow's prompt",
 	"cancel_wait":    "every wait's answer",
 	"cancel_message": "message_session's refusal of a second message",
 	"list_stores":    "its own description: only work on the app's own stores uses it",
@@ -446,7 +445,7 @@ func TestThePersonasPromptFollowsTheBrief(t *testing.T) {
 
 	folder, home := t.TempDir(), t.TempDir()
 	write := func(base, id, text string) {
-		must(t, os.MkdirAll(filepath.Join(base, ".agents", "personas"), 0o755)) //nolint:gosec // G301: the mode this folder always had; only its error is new
+		must(t, os.MkdirAll(filepath.Join(base, ".agents", "personas"), 0o755))                          //nolint:gosec // G301: the mode this folder always had; only its error is new
 		must(t, os.WriteFile(filepath.Join(base, ".agents", "personas", id+".md"), []byte(text), 0o644)) //nolint:gosec // G306: the mode this file always had; only its error is new
 	}
 	write(folder, "reviewer", "---\nname: Reviewer\nmodel: x\n---\n\nReview as a sceptic.\n")
@@ -497,7 +496,7 @@ func TestASessionStartedAsAPersonaHasItsPrompt(t *testing.T) {
 	d, c := start(t, t.TempDir())
 	defer d.Shutdown()
 	work := t.TempDir()
-	must(t, os.MkdirAll(filepath.Join(work, ".agents", "personas"), 0o755)) //nolint:gosec // G301: the mode this folder always had; only its error is new
+	must(t, os.MkdirAll(filepath.Join(work, ".agents", "personas"), 0o755))                                                                //nolint:gosec // G301: the mode this folder always had; only its error is new
 	must(t, os.WriteFile(filepath.Join(work, ".agents", "personas", "pirate.md"), []byte("---\nname: Pirate\n---\n\nSay ARRR.\n"), 0o644)) //nolint:gosec // G306: the mode this file always had; only its error is new
 	var id wire.UUID
 	mustUnmarshal(t, c.call(t, 1, "agents/start", map[string]any{"runtimeID": "claude", "cwd": "file://" + work, "prompt": "say your brief", "persona": "pirate"}), &id)

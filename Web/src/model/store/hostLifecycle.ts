@@ -127,7 +127,6 @@ export const hostLifecycleMethods = {
       this.workflowPins.value = notOf(this.workflowPins.value);
       this.serverViews.value = notOf(this.serverViews.value);
       this.reviewPulls.value = notOf(this.reviewPulls.value);
-      this.checkSuggestions.value = notOf(this.checkSuggestions.value);
       this.leases.value = without(this.leases.value);
       this.hostedMCP.value = without(this.hostedMCP.value);
       this.mcpHealth.value = without(this.mcpHealth.value);
@@ -215,11 +214,9 @@ export const hostLifecycleMethods = {
       const flows = Object.fromEntries(Object.entries(this.workflowPins.value).filter(([key]) => !key.startsWith(`${host}|`)));
       const views = Object.fromEntries(Object.entries(this.serverViews.value).filter(([key]) => !key.startsWith(`${host}|`)));
       const reviews = Object.fromEntries(Object.entries(this.reviewPulls.value).filter(([key]) => !key.startsWith(`${host}|`)));
-      const suggestions = Object.fromEntries(Object.entries(this.checkSuggestions.value).filter(([key]) => !key.startsWith(`${host}|`)));
       for (const folder of listed) {
         views[`${host}|${folderKey(folder.folder)}`] = folder.views ?? [];
         reviews[`${host}|${folderKey(folder.folder)}`] = folder.reviews ?? [];
-        suggestions[`${host}|${folderKey(folder.folder)}`] = folder.suggestions ?? [];
         held[`${host}|${folderKey(folder.folder)}`] = folder.pins;
         sessions[`${host}|${folderKey(folder.folder)}`] = folder.sessions ?? [];
         flows[`${host}|${folderKey(folder.folder)}`] = folder.workflows ?? [];
@@ -229,7 +226,6 @@ export const hostLifecycleMethods = {
       this.workflowPins.value = flows;
       this.serverViews.value = views;
       this.reviewPulls.value = reviews;
-      this.checkSuggestions.value = suggestions;
     }).catch(failed("pins/list"));
     // A host from before #3863 has none.
     void this.link.call("requests/list", {}, host).then(({ requests }) => {

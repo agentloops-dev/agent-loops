@@ -59,11 +59,6 @@ struct SmartFold: View {
                     ForEach(row.pulls(in: model.work, folders: folders, query: query), id: \.pull.id) { item in
                         ReviewPullListRow(pull: item.pull, folder: item.folder, place: place(of: item.folder))
                     }
-                    ForEach(row.suggestions(in: model.work, folders: folders, query: query),
-                            id: \.suggestion.id) { item in
-                        CheckSuggestionListRow(suggestion: item.suggestion, folder: item.folder,
-                                               place: place(of: item.folder))
-                    }
                     LaterRows(requests: row.laterRequests(in: model.work, folders: folders, query: query)) {
                         place(of: $0)
                     }
@@ -376,53 +371,6 @@ private struct ReviewPullListRow: View {
     private func open() {
         if model.flags.isOn(.work), let ref = pull.ref { model.showWork(WorkPlace(kind: .pr, ref: ref)) } else { openURL(pull.url) }
         Task { await model.openReview(pull, in: folder) }
-    }
-}
-
-/// A suggestion of the read-only daily checks, under For Review (#3331). A click, or Start as a
-/// leading swipe, starts a session in its folder with its prompt and opens it; Dismiss, a
-/// trailing swipe, and in its menu, takes it out for good, as the Remote's row has them.
-private struct CheckSuggestionListRow: View {
-    @Environment(AppModel.self) private var model
-    @Environment(\.openURL) private var openURL
-    let suggestion: CheckSuggestion
-    let folder: FolderKey
-    let place: String?
-
-    var body: some View {
-        CheckSuggestionRowLabel(suggestion: suggestion, place: place)
-            .help("\(suggestion.title) · \(CheckSuggestionRowLabel.line(suggestion))")
-            .onTapGesture(perform: start)
-            .swipeActions(edge: .leading) {
-                SwipeAction("Start", systemImage: "play") {
-                    await model.startSuggestion(suggestion, in: folder)
-                }
-                .tint(Paper.accent)
-            }
-            .swipeActions(edge: .trailing) {
-                SwipeAction("Dismiss", systemImage: "xmark") {
-                    await model.dismissSuggestion(suggestion, in: folder)
-                }
-                .tint(.gray)
-            }
-            .contextMenu {
-                Button("Start Session", action: start)
-                if let link = suggestion.link {
-                    Button("Open Link") { openURL(link) }
-                }
-                Button("Dismiss", action: dismiss)
-            }
-            .accessibilityAddTraits(.isButton)
-            .accessibilityAction(named: "Start", start)
-            .accessibilityAction(named: "Dismiss", dismiss)
-    }
-
-    private func start() {
-        Task { await model.startSuggestion(suggestion, in: folder) }
-    }
-
-    private func dismiss() {
-        Task { await model.dismissSuggestion(suggestion, in: folder) }
     }
 }
 

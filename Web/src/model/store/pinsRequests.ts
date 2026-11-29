@@ -1,7 +1,7 @@
 // Part of the Store (#5384): pinsRequests.
 import { deferParams, isDeferred, type Later } from "../later";
 import { isTerminalRequest, secretUsesAskedBy } from "../secretUse";
-import type { WorkflowSummary, UUID, FileStamp, PinView, ReviewPull, CheckSuggestion, ViewPin, Request as PersonRequest, RequestUpdate } from "../../protocol/generated";
+import type { WorkflowSummary, UUID, FileStamp, PinView, ReviewPull, ViewPin, Request as PersonRequest, RequestUpdate } from "../../protocol/generated";
 import { toWireDate } from "../../protocol/dates";
 import { folderKey } from "../groups";
 import { omitting } from "../pendingWrites";
@@ -108,25 +108,6 @@ export const pinsRequestsMethods = {
     const key = `${host}|${folderKey(folder)}`;
     this.reviewPulls.value = { ...this.reviewPulls.value, [key]: pulls.map((p) => (p.url === url ? { ...p, opened: true } : p)) };
     await this.act("reviews/open", { folder: folder as never, url: url as never }, host);
-  },
-  /** A folder's suggestions of the daily checks (#3331), newest first. */
-  checkSuggestionsIn(this: Store, host: string, folder: string): CheckSuggestion[] {
-    return this.checkSuggestions.value[`${host}|${folderKey(folder)}`] ?? [];
-  },
-  dropSuggestion(this: Store, host: string, folder: string, id: string): void {
-    const key = `${host}|${folderKey(folder)}`;
-    this.checkSuggestions.value = { ...this.checkSuggestions.value, [key]: this.checkSuggestionsIn(host, folder).filter((s) => s.id !== id) };
-  },
-  /** Start on a suggestion of the daily checks (#3331): the host starts a session with its prompt; answers its id, or null. */
-  async startSuggestion(this: Store, host: string, folder: string, id: string): Promise<string | null> {
-    const started = await this.act("suggestions/start", { folder: folder as never, id }, host);
-    if (started) this.dropSuggestion(host, folder, id);
-    return started;
-  },
-  /** Dismiss on a suggestion of the daily checks (#3331): gone at once, then the host told, which keeps it out for good. */
-  async dismissSuggestion(this: Store, host: string, folder: string, id: string): Promise<void> {
-    this.dropSuggestion(host, folder, id);
-    await this.act("suggestions/dismiss", { folder: folder as never, id }, host);
   },
   /** A file of the folder's: a pinned page, or what an HTML page draws from. */
   readPage(this: Store, host: string, folder: string, path: string, knownStamp?: FileStamp) {

@@ -167,7 +167,7 @@ func TestAHostInSetupCannotTakeASchedule(t *testing.T) {
 
 	now := time.Now()
 	due := wire.DateOf(now)
-	claim := wire.WorkflowClaim{Workflow: "~/daily-checks", Trigger: wire.ScheduleTriggerID(now)}
+	claim := wire.WorkflowClaim{Workflow: "~/nightly", Trigger: wire.ScheduleTriggerID(now)}
 	if got, err := p.s.claimRun(ctx, joining, claim, now); err != nil || got.Won {
 		t.Fatalf("the machine in set-up took the schedule: %+v, %v", got, err)
 	}
