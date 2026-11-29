@@ -39,9 +39,9 @@ func workflowApplyLabelled(w *wire.Workflow, m map[string]yamlnode.Node) string 
 	toNode, hasTo := m["to"]
 	deliverNode, hasDeliver := m["deliver"]
 	if named != labelledMode {
-		for _, k := range []string{"to", "deliver", "until", "for", "match", "end-message", "hold-starts"} {
+		for _, k := range []string{"to", "deliver", "until", "for", "match", "end-message", "hold-starts", "hold-starts-except-high"} {
 			if _, has := m[k]; has {
-				return "`to:`, `deliver:`, `until:`, `for:`, `match:`, `end-message:` and `hold-starts:` are only for `agent: labelled`"
+				return "`" + k + ":` is only for `agent: labelled`"
 			}
 		}
 		return ""
@@ -75,6 +75,16 @@ func workflowApplyLabelled(w *wire.Workflow, m map[string]yamlnode.Node) string 
 			return "`hold-starts: true` needs `for:` to set the time limit"
 		}
 		w.HoldStarts = &hold
+	}
+	if n, ok := m["hold-starts-except-high"]; ok {
+		except, isBool := n.TypedJSON().(bool)
+		if !isBool {
+			return "`hold-starts-except-high:` must be true or false"
+		}
+		if except && (w.HoldStarts == nil || !*w.HoldStarts) {
+			return "`hold-starts-except-high: true` needs `hold-starts: true`"
+		}
+		w.HoldStartsExceptHigh = &except
 	}
 	return ""
 }
@@ -133,7 +143,7 @@ func workflowApplyBroadcastEnd(w *wire.Workflow, m map[string]yamlnode.Node) str
 func parseWorkflowTo(n yamlnode.Node) (wire.WorkflowTo, string) {
 	to := wire.WorkflowTo{Labels: []string{}}
 	if !n.IsMapping() {
-		return to, "`to:` must have `labels:`, and can have `not-labels:`, `runtime:` and `account:`"
+		return to, "`to:` must have `labels:` or `event-credential:` in a mapping"
 	}
 	for key, v := range n.Mapping {
 		switch key {
@@ -147,6 +157,12 @@ func parseWorkflowTo(n yamlnode.Node) (wire.WorkflowTo, string) {
 			} else {
 				to.NotLabels = labels
 			}
+		case "event-credential":
+			fromEvent, ok := v.TypedJSON().(bool)
+			if !ok {
+				return to, "`to: event-credential:` must be true or false"
+			}
+			to.EventCredential = &fromEvent
 		case "runtime", "account":
 			t, ok := v.Text()
 			if t = strings.TrimSpace(t); !ok || t == "" {
@@ -158,10 +174,14 @@ func parseWorkflowTo(n yamlnode.Node) (wire.WorkflowTo, string) {
 				to.Account = &t
 			}
 		default:
-			return to, "`to:` does not know `" + key + ":`; it takes labels, not-labels, runtime and account"
+			return to, "`to:` does not know `" + key + ":`; it takes labels, not-labels, runtime, account and event-credential"
 		}
 	}
-	if len(to.Labels) == 0 {
+	if to.EventCredential != nil && *to.EventCredential {
+		if to.Runtime != nil || to.Account != nil {
+			return to, "`to: event-credential: true` takes the runtime and account from the event"
+		}
+	} else if len(to.Labels) == 0 {
 		return to, "`to:` needs `labels:`, at least one, so that it sends to the sessions with them"
 	}
 	return to, ""
