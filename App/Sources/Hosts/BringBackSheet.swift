@@ -1,7 +1,7 @@
 import AgentsKitCore
 import SwiftUI
 
-/// Bring back from ‹host›… (#1473), the reverse of Send to ‹host›… (#1123): a host's
+/// Bring Back from ‹host›… (#1473): a host's
 /// branches come back into the repository at `folder` on this Mac, forward only. `from` is
 /// this Mac's host, which brings them back itself, through the control plane (#4640), since
 /// the window is sandboxed and reads no repository itself. The window only starts it and
@@ -14,6 +14,24 @@ struct BringBackFromHostRequest: Identifiable, Hashable {
 }
 
 extension AppModel {
+    /// The reachable servers from which this Mac can bring a folder back.
+    var bringBackSources: [MachineRef] {
+        hosts.servers.filter { $0 != .mac && !isOnThisMac($0) && !hostUnreachable($0) && !hosts.settingUp($0) }
+    }
+
+    /// What the host has at `destination`.
+    func receiveState(at destination: String, on host: MachineRef) async throws -> DaemonAPI.ReceiveState {
+        try await client(for: host).call(DaemonAPI.Method.foldersReceiveState,
+                                         DaemonAPI.ReceiveStateRequest(folder: destination),
+                                         returning: DaemonAPI.ReceiveState.self)
+    }
+
+    /// What Bring Back shows of the repository at `folder`.
+    func sendFacts(_ folder: URL, on from: MachineRef) async throws -> DaemonAPI.SendFacts {
+        try await client(for: from).call(DaemonAPI.Method.foldersSendFacts, DaemonAPI.SendFactsRequest(folder: folder),
+                                         returning: DaemonAPI.SendFacts.self)
+    }
+
     /// Starts bringing back what `request` names into this Mac's host `from`, which brings
     /// it back itself, through the control plane (#4640): it answers once it has checked the
     /// machine, and `bringBack/changed` says how it goes. The window is free the whole time,

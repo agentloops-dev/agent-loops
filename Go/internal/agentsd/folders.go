@@ -32,7 +32,6 @@ type folderState struct {
 	PersonalHome string
 	cloneMu      sync.Mutex
 	clones       map[string]wire.CloneSummary
-	sendState
 	seedBook
 	uploadBook
 	partsBook

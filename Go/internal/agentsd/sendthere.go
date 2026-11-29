@@ -13,8 +13,8 @@ import (
 )
 
 // start_session with send (#2929): before the session starts on another machine, the
-// branch the agent is on, with its uncommitted changes, goes to the folder there, as the
-// window's Send to ‹machine›… does (send.go, receive.go). This host packs it and sends each
+// branch the agent is on, with its uncommitted changes, goes to the folder there.
+// This host packs it and sends each
 // part through the control plane (machines/sendFolder), which hands it to that machine's
 // folders/receiveUpload; folders/receive there then makes the copy, or brings it up to
 // date. It never overwrites work done there: receive refuses first.

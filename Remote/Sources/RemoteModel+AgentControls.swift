@@ -751,7 +751,7 @@ extension RemoteModel {
         let ids = ["create", "join", "install", "compare", "runtimes", "projects", "signIn", "smoke"]
         var pooled = (0..<5).map { step(ids[$0], .done, 5400, 60, pool: true) }
         pooled[0] = step("create", .done, 5400, 0, pool: true)
-        pooled += [step("projects", .running, 14, nil, detail: "Sending shop (2 of 3)"),
+        pooled += [step("projects", .running, 14, nil),
                    step("signIn", .waiting, nil, nil), step("smoke", .waiting, nil, nil)]
         let failed = [step("create", .done, 300, 41, detail: "e2-standard-4 in us-central1"),
                       step("join", .done, 259, 12, detail: "Joined the control plane"),

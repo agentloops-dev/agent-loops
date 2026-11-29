@@ -45,7 +45,7 @@ struct MachinePicker: View {
     }
 }
 
-/// The picker opened from a menu item, in a sheet: its title says what a pick does ("Send to a Machine").
+/// The picker opened from a menu item, in a sheet: its title says what a pick does ("Bring Back from a Machine").
 struct MachinePickerSheet: View {
     let title: String
     var keep: (DaemonAPI.ControlMachine) -> Bool = { _ in true }
@@ -73,7 +73,7 @@ struct MachinePickerSheet: View {
 }
 
 /// What a menu item asks the picker sheet for: its title, the machines it offers and what a pick
-/// does. A pick runs once the sheet is down, so it can open a sheet of its own (Send to ‹machine›…).
+/// does. A pick runs once the sheet is down, so it can open a sheet of its own (Bring Back).
 struct MachinePickerAsk: Identifiable {
     let id = UUID()
     let title: String

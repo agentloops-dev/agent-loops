@@ -151,9 +151,6 @@ final class AppModel {
     /// Moves to another machine under way, by session, and those that stopped with a
     /// problem until they are put away (#4641). Each is a line on the session's row.
     var moves: [UUID: DaemonAPI.MoveNotification] = [:]
-    /// Sends under way from this Mac's host, and those that stopped with a problem (#4613).
-    /// Each is a row in the Folders column until it is a folder there, or is put away.
-    var sends: [FolderSend] = []
     /// Bring-backs under way into this Mac's host, and those that ended (#4640). Each is a
     /// row in the Folders column until it is put away; one that went well says what moved.
     var bringBacks: [FolderBringBack] = []
@@ -3738,10 +3735,6 @@ final class AppModel {
             guard let change = try? params?.decode(DaemonAPI.MeetingChangedNotification.self) else { return }
             meetings.changed(change)
 
-        case DaemonAPI.Notification.sendChanged:
-            guard let change = try? params?.decode(DaemonAPI.SendNotification.self) else { return }
-            sendChanged(change)
-
         case DaemonAPI.Notification.bringBackChanged:
             guard let change = try? params?.decode(DaemonAPI.BringBackNotification.self) else { return }
             bringBackChanged(change)
@@ -4208,7 +4201,6 @@ final class AppModel {
         async let person: Void = refreshPerson()
         async let runtimeStates: Void = refreshRuntimeAllowances()
         async let cloning: Void = refreshClones()
-        async let sending: Void = refreshSends()
         async let moving: Void = refreshMoves(on: .mac)
         async let bringing: Void = refreshBringBacks()
         async let wake: Void = refreshWakeState()
@@ -4229,7 +4221,7 @@ final class AppModel {
         async let dailyChecks: Void = refreshDailyChecksSettings()
         async let meetingsList: Void = meetings.refresh()
         _ = await (meetingsList, popped, runtimes, accounts, workflows, pinned, requests, permissions,
-                   elicitations, attention, resuming, cost, retention, clientPermissions, cloning, sending, bringing, moving, wake, leases, events, modes,
+                   elicitations, attention, resuming, cost, retention, clientPermissions, cloning, bringing, moving, wake, leases, events, modes,
                    transcript, runtimeStates, sandbox, person, disk, capacity, storeNotes, hostedMCP, mcpHealth, achievements, multiplier,
                    display, auto, dailyChecks)
     }
