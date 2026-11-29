@@ -62,7 +62,6 @@ const CapControlReceive1 = "control.receive/1"
 const CapControlRotate1 = "control.rotate/1"
 const CapControl1 = "control/1"
 const CapCost1 = "cost/1"
-const CapCredentials1 = "credentials/1"
 const CapCycletime1 = "cycletime/1"
 const CapDaemon1 = "daemon/1"
 const CapDailyChecks1 = "daily-checks/1"
@@ -202,7 +201,6 @@ const CapPins1 = "pins/1"
 const CapPlugins1 = "plugins/1"
 const CapPolicyAsk1 = "policy.ask/1"
 const CapPolicy1 = "policy/1"
-const CapPool1 = "pool/1"
 const CapPools1 = "pools/1"
 const CapPreferences1 = "preferences/1"
 const CapPresence1 = "presence/1"
@@ -217,7 +215,6 @@ const CapProvidersOauth1 = "providers.oauth/1"
 const CapProviders1 = "providers/1"
 const CapProviders2 = "providers/2"
 const CapReadapi1 = "readapi/1"
-const CapRelay1 = "relay/1"
 const CapReportsChanges1 = "reports.changes/1"
 const CapReportsNodes2 = "reports.nodes/2"
 const CapReportsProblem1 = "reports.problem/1"
@@ -260,7 +257,6 @@ const CapStoresSizes1 = "stores.sizes/1"
 const CapSuggestions1 = "suggestions/1"
 const CapSurface1 = "surface/1"
 const CapTime1 = "time/1"
-const CapTunnel1 = "tunnel/1"
 const CapUsage1 = "usage/1"
 const CapUser1 = "user/1"
 const CapUser2 = "user/2"
@@ -396,7 +392,6 @@ var HostCapabilities = pairs([][2]string{
 	{"control/receive", "control.receive/1"},
 	{"cost/setLimits", "cost/1"},
 	{"cost/state", "cost/1"},
-	{"credentials/offer", "credentials/1"},
 	{"cycletime/history", "cycletime/1"},
 	{"daemon/lockReset", "host.lock/4"},
 	{"daemon/ping", "daemon/1"},
@@ -596,7 +591,6 @@ var HostCapabilities = pairs([][2]string{
 	{"policy/setYours", "host.policy-layers/1"},
 	{"policy/settleUntrustedYours", "host.policy-layers/1"},
 	{"policy/yours", "host.policy-layers/1"},
-	{"pool/applyAllowances", "pool/1"},
 	{"preferences/get", "preferences/1"},
 	{"preferences/set", "preferences/1"},
 	{"presence/report", "presence/1"},
@@ -606,8 +600,6 @@ var HostCapabilities = pairs([][2]string{
 	{"providers/keepSecrets", "providers.carry/1"},
 	{"providers/oauth", "providers.carry/3"},
 	{"providers/ssh", "providers.carry/2"},
-	{"relay/grant", "relay/1"},
-	{"relay/offer", "relay/1"},
 	{"reports/features", "features/1"},
 	{"reports/problem", "reports.problem/1"},
 	{"requests/answer", "requests/1"},
@@ -995,7 +987,6 @@ var ControlCapabilities = pairs([][2]string{
 	{"machines/joinRequests", "hosts.join/1"},
 	{"machines/keep", "machines/1"},
 	{"machines/lastHeard", "machines/1"},
-	{"machines/lendSignIn", "machines/1"},
 	{"machines/link", "machines/1"},
 	{"machines/list", "machines/2"},
 	{"machines/listKept", "machines/2"},
@@ -1115,7 +1106,6 @@ var ControlCapabilities = pairs([][2]string{
 	{"signIn/removeFromMe", "signin/1"},
 	{"signIn/requests", "signin/1"},
 	{"signIn/ticket", "org-identity/1"},
-	{"tunnel/open", "tunnel/1"},
 	{"usage/rollup", "reports/1"},
 	{"user/dropSecretOffer", "user/5"},
 	{"user/removeSecret", "user/2"},

@@ -220,11 +220,4 @@ func TestWithWeekKeepsTheLastReadingOfEachWeek(t *testing.T) {
 	if len(weeks) != 7 || !slices.Equal(seven, []float64{3, 4, 5, 6, 7, 8}) {
 		t.Fatalf("six weeks of seven_day kept, the Opus one too, oldest first: %v", seven)
 	}
-	merged, more := withWeeks(nil, weeks)
-	if !more || len(merged) != len(weeks) {
-		t.Fatalf("another machine's weeks are taken in: %v", merged)
-	}
-	if _, more = withWeeks(merged, weeks); more {
-		t.Fatal("the same weeks again are no news")
-	}
 }

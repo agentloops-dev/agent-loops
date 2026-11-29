@@ -50,13 +50,6 @@ struct RuntimeAccountView: View {
         account.authMethods.compactMap(\.terminalCommand).first.flatMap(launch.providerSignOutCommand(from:))
     }
 
-    /// What servers borrow of this Mac's sign-in, and what stays here and why (049 D7), for a
-    /// runtime whose server runs borrow it. Nil with no servers.
-    private var serversNote: String? {
-        // The store window reads no sign-in of this Mac's; Agents Host lends them (058).
-        return nil
-    }
-
     var body: some View {
         VStack(alignment: .leading, spacing: 16) {
             Text(name).appText(.reading).fontWeight(.semibold)
@@ -97,10 +90,6 @@ struct RuntimeAccountView: View {
                         Text("To sign a provider out, run \(providerSignOut) in a terminal.")
                             .appText(.fine).foregroundStyle(.secondary)
                             .textSelection(.enabled)
-                            .fixedSize(horizontal: false, vertical: true)
-                    }
-                    if let servers = serversNote {
-                        Text(servers).appText(.fine).foregroundStyle(.secondary)
                             .fixedSize(horizontal: false, vertical: true)
                     }
                 }

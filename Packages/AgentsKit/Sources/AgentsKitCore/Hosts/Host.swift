@@ -38,9 +38,6 @@ public struct ServerHost: Codable, Hashable, Sendable, Identifiable {
     /// What was shown and accepted when it was added. `known_hosts` is what ssh checks;
     /// this is only so Settings can show it again.
     public var trustedFingerprint: String?
-    /// "Use this server's own sign-in only" (043, FR-014): nothing from Settings is ever
-    /// lent to it. For a box the person shares.
-    public var ownSignInOnly: Bool = false
     /// The folders last seen on it, so that after a rebuild the ones it no longer
     /// has can be shown as gone rather than offline (043, FR-019).
     public var knownFolders: [String] = []
@@ -67,7 +64,6 @@ public struct ServerHost: Codable, Hashable, Sendable, Identifiable {
         addedAt = try c.decode(Date.self, forKey: .addedAt)
         facts = (try? c.decodeIfPresent(ServerFacts.self, forKey: .facts)) ?? nil
         trustedFingerprint = try c.decodeIfPresent(String.self, forKey: .trustedFingerprint)
-        ownSignInOnly = try c.decode(Bool.self, forKey: .ownSignInOnly)
         knownFolders = try c.decode([String].self, forKey: .knownFolders)
     }
 

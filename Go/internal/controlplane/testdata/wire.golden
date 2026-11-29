@@ -115,7 +115,6 @@ control/status
     "signin.ask/1",
     "signin/1",
     "stores.sizes/1",
-    "tunnel/1",
     "user/1",
     "user/2",
     "user/3",
@@ -284,9 +283,6 @@ control/setFolderDetection
   ]
 }
 
-machines/lendSignIn
-{}
-
 control/status
 {
   "name": "Test plane",
@@ -399,7 +395,6 @@ control/status
     "signin.ask/1",
     "signin/1",
     "stores.sizes/1",
-    "tunnel/1",
     "user/1",
     "user/2",
     "user/3",
@@ -435,9 +430,6 @@ machines/list
     "state": "online",
     "reach": "dialOut",
     "machineID": "MACHINE-2",
-    "signInFrom": {
-      "claude": "mac"
-    },
     "implementation": "go",
     "owner": "<uuid>",
     "roles": [

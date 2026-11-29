@@ -422,13 +422,6 @@ public enum DaemonAPI {
         public static let daemonStatus = "daemon/status"
         /// Go now, rather than when idle. A server's daemon never leaves for being idle.
         public static let daemonQuit = "daemon/quit"
-        /// Which runtimes this window could lend a credential for, and whether this server
-        /// takes lends at all. Names only; sent on every connect to a server (043).
-        public static let credentialsOffer = "credentials/offer"
-        /// That this window relays a runtime's sign-in from the Mac (047): where the relay's
-        /// socket was forwarded to on the server, the certificate it answers with, and the
-        /// stand-in sign-in the runtime is given. Nothing secret; sent on every connect.
-        public static let relayOffer = "relay/offer"
         /// The folders at a path, before there is any folder or agent to scope it to:
         /// what the window browses to choose a server folder as a folder (037).
         public static let filesBrowse = "files/browse"
@@ -542,10 +535,6 @@ public enum DaemonAPI {
         /// Every runtime's state (065, US4), and the person saying one is back.
         public static let runtimesAllowances = "runtimes/allowances"
         public static let runtimesMarkAvailable = "runtimes/markAvailable"
-        /// What another daemon learned about a shared allowance (052, R6): the Mac's
-        /// window carries it between the Mac and each server. The name is 052's; renaming
-        /// it buys nothing.
-        public static let poolApplyAllowances = "pool/applyAllowances"
 
         /// Why the Mac is, or is not, being kept awake (024). A question about state,
         /// which is why it is `wake/state` while the notification below is
@@ -580,9 +569,6 @@ public enum DaemonAPI {
         public static let browserFrame = "browser/frame"
         public static let browserPageChanged = "browser/pageChanged"
         public static let agentPermission = "agent/permission"
-        /// A server's runtime refused the credential it was started with, or found none
-        /// (043, FR-016). `CredentialRefused`.
-        public static let credentialRefused = "credentials/refused"
         /// A runtime's status moved: installed, installing, or an install failed (048).
         /// Carries the `RuntimeStatus`; a window may just ask `runtimes/list` again.
         public static let runtimeChanged = "runtime/changed"
@@ -1949,16 +1935,6 @@ public enum DaemonAPI {
         }
     }
 
-    /// Setting or clearing either limit. The only way either changes.
-    ///
-    /// Each field is a double optional and the distinction is the whole point:
-    /// **absent** means "leave it as it is", **present and null** means "no limit".
-    /// A limit of zero is a limit; clearing one requires an explicit null.
-    public struct ApplyAllowances: Codable, Sendable {
-        public var states: [AllowanceState]
-        public init(states: [AllowanceState]) { self.states = states }
-    }
-
     /// One agent's own ceiling. Null means "no ceiling of its own": the app-wide
     /// per-agent limit applies again.
     public struct SetCeilingRequest: Codable, Sendable {
@@ -2680,14 +2656,6 @@ public enum DaemonAPI {
         /// Something only the Mac's own window may do, asked on a device's connection:
         /// forgetting a device (046).
         public static let notAllowed = -32060
-        /// A server daemon had to start a runtime for this request and has no sign-in to
-        /// start it with. Nothing was started, so the same request (same `sendID`) can be
-        /// sent again after `credentials/lend` (043). `data`: `runtime`, `offered`.
-        public static let credentialWanted = -32036
-        /// A server daemon had to start a runtime whose sign-in the Mac relays (056: Claude),
-        /// and there was no relay, the server is not "own sign-in only", and it has no
-        /// sign-in of its own. Nothing was started. `data`: `SignInWanted`.
-        public static let signInWanted = -32070
         /// The folder or file asked for is not there, or not any more (034).
         public static let fileGone = -32032
         /// `artifact/write` with a base: the file changed on disk since the edit began (#1858).
@@ -2697,7 +2665,6 @@ public enum DaemonAPI {
         public static let notPermitted = -32045
         /// A call for a host the control plane knows but cannot reach right now (058).
         /// Answered by the control plane at once, rather than left to time out.
-        /// (-32070 is `signInWanted` and -32080 `catalogRefused`: the control plane's own start at -32090.)
         public static let hostOffline = -32090
         /// A call naming a host the control plane has never enrolled, or has removed.
         public static let noSuchHost = -32091
@@ -3550,83 +3517,6 @@ public extension DaemonAPI {
 }
 
 public extension DaemonAPI {
-    /// `credentials/offer` (043).
-    struct CredentialsOffer: Codable, Hashable, Sendable {
-        public var runtimes: [String]
-        public var ownSignInOnly: Bool
-        /// Runtimes whose sign-in this window would relay but cannot now, and why (056), so
-        /// a server can say "not signed in" or "couldn't read it". Absent from older windows.
-        public var notRelayed: [String: SignInWanted.Reason]?
-        /// Runtimes whose file sign-in this window can lend from its Mac (049: OpenCode), so a
-        /// start there asks for it first. Absent from older windows.
-        public var signIns: [String]?
-
-        public init(runtimes: [String], ownSignInOnly: Bool, notRelayed: [String: SignInWanted.Reason]? = nil,
-                    signIns: [String]? = nil) {
-            self.runtimes = runtimes
-            self.ownSignInOnly = ownSignInOnly
-            self.notRelayed = notRelayed
-            self.signIns = signIns
-        }
-    }
-
-    /// The `data` of a `signInWanted` failure (056, contracts/relay.md).
-    struct SignInWanted: Codable, Hashable, Sendable {
-        public enum Reason: String, Codable, Hashable, Sendable {
-            /// No sign-in on the Mac the relay can lend: none, or not a Claude account's.
-            case notSignedIn
-            /// There is one, and the Mac could not read it.
-            case unreadable
-        }
-        public var runtime: String
-        public var reason: Reason
-
-        public init(runtime: String, reason: Reason) {
-            self.runtime = runtime
-            self.reason = reason
-        }
-    }
-
-    /// `relay/offer` (047): the Mac lends a runtime its own sign-in through a relay, without
-    /// the sign-in ever reaching the server. `socketPath` is the server end of the window's
-    /// reverse forward to the relay (made owner-only by sshd); `caCertificate` is the PEM the
-    /// runtime is told to trust for it; `standIn` is a sign-in file with no secret in it.
-    struct RelayOffer: Codable, Hashable, Sendable {
-        public var runtime: String
-        public var socketPath: String
-        public var caCertificate: String
-        public var standIn: String
-
-        public init(runtime: String, socketPath: String, caCertificate: String, standIn: String) {
-            self.runtime = runtime
-            self.socketPath = socketPath
-            self.caCertificate = caCertificate
-            self.standIn = standIn
-        }
-    }
-
-    /// `credentials/refused` (043): which agent stopped, and whether it was the token this
-    /// window lent (`lent`) or the server's own sign-in that was refused.
-    struct CredentialRefused: Codable, Hashable, Sendable {
-        public var agentID: UUID
-        public var runtime: String
-        public var lent: Bool
-        /// The refused sign-in was this Mac's own, relayed (056): signing in on the Mac is
-        /// the remedy, not Settings. Absent from older daemons.
-        public var relayed: Bool?
-        /// The refused key was one this Mac's sign-in file lent (049: OpenCode's): replacing
-        /// it on the Mac is the remedy. Absent from older daemons.
-        public var borrowed: Bool?
-
-        public init(agentID: UUID, runtime: String, lent: Bool, relayed: Bool? = nil, borrowed: Bool? = nil) {
-            self.agentID = agentID
-            self.runtime = runtime
-            self.lent = lent
-            self.relayed = relayed
-            self.borrowed = borrowed
-        }
-    }
-
     /// `runtime/signInNeeded`: which runtime wants signing in, and the agent it stopped.
     struct SignInNeeded: Codable, Hashable, Sendable {
         public var runtimeID: String
@@ -3636,14 +3526,6 @@ public extension DaemonAPI {
             self.runtimeID = runtimeID
             self.agentID = agentID
         }
-    }
-
-    /// The `data` of a `credentialWanted` failure (043).
-    struct CredentialWanted: Codable, Hashable, Sendable {
-        public var runtime: String
-        /// The connection offered a credential for this runtime: the window has one and
-        /// can lend it without asking. False means it has none to lend.
-        public var offered: Bool
     }
 }
 

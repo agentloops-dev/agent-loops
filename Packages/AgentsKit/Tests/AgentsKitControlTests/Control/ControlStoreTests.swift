@@ -117,7 +117,6 @@ struct ControlStoreTests {
         let ours = [DaemonAPI.Failure.hostOffline, DaemonAPI.Failure.noSuchHost, DaemonAPI.Failure.lastOperator,
                     DaemonAPI.Failure.changedElsewhere, DaemonAPI.Failure.storeUnavailable]
         #expect(Set(ours).count == ours.count)
-        #expect(!ours.contains(DaemonAPI.Failure.signInWanted))
         #expect(!ours.contains(DaemonAPI.Failure.catalogRefused))
     }
 }

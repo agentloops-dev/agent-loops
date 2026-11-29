@@ -19,7 +19,8 @@ replaces. Facts are from the vendors' docs, read 2026-11-27; what no doc says is
   browser on the same machine), Agents Host runs `claude setup-token` on the Mac and the token
   goes by the sealed-secret path (Q5). #7470 tries the server-side flow first on a scratch
   server and builds the fallback only if it fails.
-- **The relay is removed one release after a server's own sign-in ships** (Q6), as the epic says.
+- **The relay goes in #7473.** Alex confirmed that no one uses lent sign-ins. The server
+  sign-in tests in #7610 can run separately.
 
 ## Q1. `claude setup-token`: life, scope, renewal, revocation
 
@@ -100,19 +101,11 @@ Reuse what exists; add no new path:
   agent secret is sealed to the person's clients), and keeping the token out of the Mac's
   logs and out of the agent's reach on the Mac.
 
-## Q6. Moving servers off the relay
+## Q6. Server sign-in after the change
 
-1. A server's own sign-in is **never switched automatically**. The first Claude (or Codex)
-   turn on a server with no own sign-in still uses the relay, and the app shows a card
-   "Sign in on this server so it works when the Mac is away".
-2. When the own sign-in is made, the daemon runs one cheap check turn; if it passes, that
-   server's relay gate closes (no `ANTHROPIC_BASE_URL`, no Codex stand-in) and its own sign-in
-   wins. If it fails, the relay stays and the card says why.
-3. A server marked "Use this server's own sign-in only" (D6) never had a relay; it gets the card
-   at once.
-4. One release after the own sign-in ships, the relay (T091's host side, the stand-ins, the
-   gate) is removed in one PR. A server that still has no own sign-in then shows "Sign in
-   again". Removal is a child of the epic (new, below).
+Each server signs in to Claude and Codex as needed. When a server has no sign-in,
+a new agent waits and shows its server sign-in card. When a sign-in ends, the
+card asks the person to sign in again.
 
 ## 056 decisions
 
@@ -131,4 +124,4 @@ Reuse what exists; add no new path:
 - #7470 (Claude): run `setup-token` on the server, card for the URL and code, sealed fallback.
 - #7471 (Codex): device-auth card. It shares the card and "Sign in again" path with #7470; the
   first of the two to land makes it.
-- New: remove the relay one release after (blocked by #7470 and #7471).
+- #7473 removes the relay. #7610 covers the server sign-in walks.

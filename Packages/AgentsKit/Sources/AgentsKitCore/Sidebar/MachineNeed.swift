@@ -48,6 +48,6 @@ public extension RuntimeStatus {
     var needsSignIn: Bool {
         if case .needsSignIn = availability { return true }
         guard case .available = availability, let signIn else { return false }
-        return !signIn.signedIn && signIn.relayed != true
+        return !signIn.signedIn
     }
 }

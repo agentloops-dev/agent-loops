@@ -74,7 +74,7 @@ struct MachineNeedTests {
 
     @Test func signInNamesEachRuntimeNotSignedIn() {
         let runtimes = [notSignedIn, runtime("Codex", available, signIn: .init(signedIn: false)),
-                        runtime("Grok", available, signIn: .init(signedIn: false, relayed: true)),
+                        runtime("Grok", available, signIn: .init(signedIn: true)),
                         runtime("Copilot", available, signIn: .init(signedIn: true)),
                         runtime("OpenCode", .missing(lookedIn: []))]
         #expect(MachineNeed.most(row: row("online"), offline: false, runtimes: runtimes) == .signIn(["Claude", "Codex"]))

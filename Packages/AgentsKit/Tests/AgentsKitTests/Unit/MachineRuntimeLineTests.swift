@@ -23,8 +23,6 @@ struct MachineRuntimeLineTests {
         let path = RuntimeAvailability.available(path: "/p", supportsResume: true)
         #expect(status(path, signIn: .init(signedIn: true)).machineLine == "Installed · signed in")
         #expect(status(path, signIn: .init(signedIn: false)).machineLine == "Installed · not signed in")
-        #expect(status(path, signIn: .init(signedIn: false, relayed: true)).machineLine
-                == "Installed · uses the Mac’s sign-in")
     }
 
     @Test func eachOtherStateHasItsWords() {

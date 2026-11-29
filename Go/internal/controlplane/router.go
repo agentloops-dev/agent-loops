@@ -183,9 +183,7 @@ type clientSession struct {
 // target is who a channel on a host's uplink is for: a client session here, or the other
 // end of a tunnel between two hosts (T091).
 type target struct {
-	session      string
-	tunnelHost   string
-	tunnelOthers int
+	session string
 	// A kept request being delivered (#691 US3, channels), waiting on its reply.
 	kept string
 	// A stream a peer copy carries for one of its own clients (T065), and its channel.
@@ -854,12 +852,6 @@ func (r *Router) dropHostLocked(host string, gen int64, newState *hostState) {
 			// The peer hears the host is gone once, from the lease's release, as "gone":
 			// its clients keep their sockets, and what they asked is answered hostOffline
 			// there. (Swift also closes each channel, which ends those clients' sockets.)
-		case t.tunnelHost != "":
-			// A tunnel ends at both hosts with either.
-			if other := r.hosts[t.tunnelHost]; other != nil {
-				delete(other.channels, t.tunnelOthers)
-				other.conn.Send(closeFrame(t.tunnelOthers))
-			}
 		}
 	}
 	if newState != nil {
@@ -1090,13 +1082,6 @@ func (r *Router) hostLine(line, host string, gen int64, calls *hostCalls) {
 		}
 		return
 	}
-	if t.tunnelHost != "" {
-		// A tunnel's bytes go to the other host as they came, never read.
-		if other := r.hosts[t.tunnelHost]; other != nil {
-			other.conn.Send(channelFrame(t.tunnelOthers, f.msg))
-		}
-		return
-	}
 	r.hostToClientLocked(t.session, host, f.msg)
 }
 
@@ -1112,9 +1097,6 @@ func (r *Router) hostClosedChannelLocked(h *hostSession, t target, channel int, 
 		r.tellPeerLocked(t.peer, peerFrame(host, closeFrame(t.peerChannel)))
 	} else if t.session != "" {
 		r.detachLocked(t.session, 0)
-	} else if other := r.hosts[t.tunnelHost]; other != nil {
-		delete(other.channels, t.tunnelOthers)
-		other.conn.Send(closeFrame(t.tunnelOthers))
 	}
 }
 
@@ -1807,7 +1789,6 @@ func (r *Router) mayReachLocked(from Caller, host string) bool {
 	return r.owners.OwnerOf(host) == from.Person
 }
 
-
 // ServesItself says whether a host may answer a person's page itself (#1970): one this
 // router knows, and the person's own (FR-018).
 func (r *Router) ServesItself(person, host string) bool {
@@ -2149,27 +2130,4 @@ func (r *Router) NotifyFlags() map[string]bool {
 		flags[note.client], at[note.client] = *note.mayNotify, note.heardAt
 	}
 	return flags
-}
-
-// MARK: Tunnels between hosts (T091)
-
-// OpenTunnel joins a channel on each of two hosts, for a sign-in lender relays to
-// borrower, which asked with ref: what one sends on its end reaches the other untouched.
-// Either end closing, or either host going, closes both. False when either host is not
-// here.
-func (r *Router) OpenTunnel(borrower, lender, runtime, ref string) bool {
-	r.mu.Lock()
-	defer r.mu.Unlock()
-	near, far := r.hosts[borrower], r.hosts[lender]
-	if borrower == lender || near == nil || far == nil {
-		return false
-	}
-	nc, fc := near.next, far.next
-	near.next++
-	far.next++
-	near.channels[nc] = target{tunnelHost: lender, tunnelOthers: fc}
-	far.channels[fc] = target{tunnelHost: borrower, tunnelOthers: nc}
-	far.conn.Send(openFrame(fc, wire.ChannelOpen{Client: "tunnel:" + borrower, Tunnel: &runtime}))
-	near.conn.Send(openFrame(nc, wire.ChannelOpen{Client: "tunnel:" + lender, Tunnel: &runtime, TunnelRef: &ref}))
-	return true
 }
