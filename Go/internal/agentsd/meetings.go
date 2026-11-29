@@ -174,13 +174,9 @@ func (d *Daemon) readMeeting(id wire.UUID) (wire.MeetingRead, error) {
 // startMeeting makes the meeting's session in the folder, with the meeting's starter prompt,
 // then the meeting.
 func (d *Daemon) startMeeting(r wire.MeetingStartRequest, actor *wire.AuditActor) (wire.MeetingStarted, error) {
-	at := nowFunc()
 	title := ""
 	if r.Title != nil {
 		title = strings.TrimSpace(*r.Title)
-	}
-	if title == "" {
-		title = "Meeting " + at.Local().Format("2 Jan 15:04")
 	}
 	if len(r.Sources) == 0 || len(r.Sources) > store.MeetingSources {
 		return wire.MeetingStarted{}, Invalid("a meeting listens to 1 to %d sources", store.MeetingSources)
@@ -197,6 +193,14 @@ func (d *Daemon) startMeeting(r wire.MeetingStartRequest, actor *wire.AuditActor
 	id := store.NewUUID()
 	d.meetingStartMu.Lock()
 	defer d.meetingStartMu.Unlock()
+	at := nowFunc()
+	if title == "" {
+		name, err := nextMeetingTitle(d.meetings(), at)
+		if err != nil {
+			return wire.MeetingStarted{}, err
+		}
+		title = name
+	}
 	agentID, err := d.startAs(wire.StartRequest{RuntimeID: runtimeID, Cwd: r.Folder, Prompt: meetingStarter(id, title)}, actor)
 	if err != nil {
 		return wire.MeetingStarted{}, err
@@ -214,6 +218,33 @@ func (d *Daemon) startMeeting(r wire.MeetingStartRequest, actor *wire.AuditActor
 	}
 	d.meetingChanged(m, nil, nil)
 	return wire.MeetingStarted{Meeting: m, AgentID: agentID}, nil
+}
+
+// nextMeetingTitle counts starts across all folders, regardless of title or state.
+func nextMeetingTitle(meetings store.MeetingStore, at time.Time) (string, error) {
+	date := at.Local().Format(time.DateOnly)
+	number := 1
+pages:
+	for cursor := ""; ; {
+		page, err := meetings.List(cursor, store.MeetingsPage)
+		if err != nil {
+			return "", err
+		}
+		for _, meeting := range page.Meetings {
+			day := meeting.StartedAt.Time().Local().Format(time.DateOnly)
+			if day < date {
+				break pages
+			}
+			if day == date {
+				number++
+			}
+		}
+		if page.Cursor == nil {
+			break
+		}
+		cursor = *page.Cursor
+	}
+	return fmt.Sprintf("meeting-%s-%d", date, number), nil
 }
 
 // meetingStarter is the first prompt of a meeting's session: its job, and the tool it does it with.
