@@ -72,3 +72,11 @@ dialog.sheet:has(.settings-sheet) { width: min(760px, calc(100vw - 32px)); max-h
 dialog.sheet:has(.background-start) { width: min(760px, calc(100vw - 32px)); max-height: calc(100vh - 64px); }
 .background-start .chat.new-agent.in-background { height: auto; min-height: 0; }
 .background-start .in-background .new-heading { flex: none; overflow: visible; padding-top: 4px; }
+
+.lineage-graph label { display: grid; gap: 4px; }
+.lineage-graph-result { max-height: 280px; overflow: auto; overflow-wrap: anywhere; }
+.lineage-graph-result h3 { margin-block: 8px; }
+.lineage-graph-result p { margin-block: 4px; }
+.lineage-graph-result ul { list-style: none; margin: 0; padding: 0; }
+.lineage-graph-result li { padding-block: 4px; }
+.lineage-graph-result li + li { border-top: 1px solid var(--paper-rule); }
