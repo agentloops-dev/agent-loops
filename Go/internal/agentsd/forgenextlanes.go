@@ -1,0 +1,109 @@
+package agentsd
+
+import (
+	"cmp"
+	"slices"
+
+	"github.com/agentloops-dev/agent-loops/Go/internal/lineage"
+	"github.com/agentloops-dev/agent-loops/Go/wire"
+)
+
+type nextLane struct {
+	ref, title string
+	filter     laneFilter
+}
+
+// nextIssueOrder keeps the legacy order between lane slots. Within each hold
+// group, members take the first slots and each lane fills its own slots in
+// update order. This also gives a total order when lane queries overlap.
+func (d *Daemon) nextIssueOrder(items []wire.ForgeItem) map[wire.LineageNode]nextLane {
+	nextOrder(items)
+	st := d.lineage()
+	byRepo := map[forgeRepo][]nextLane{}
+	membership := map[wire.LineageNode]nextLane{}
+	for _, item := range items {
+		repo, _, ok := nodeOfRepo(item.Node)
+		if !ok || repo.forge != "github" {
+			continue
+		}
+		lanes, loaded := byRepo[repo]
+		if !loaded {
+			_, docs := d.issuePlanningDocs(repo, st)
+			for _, doc := range docs {
+				if filter, err := d.laneFilters.filter(doc); err == nil {
+					lanes = append(lanes, nextLane{doc.Ref, doc.Title, filter})
+				}
+			}
+			slices.SortFunc(lanes, func(a, b nextLane) int { return cmp.Compare(a.ref, b.ref) })
+			byRepo[repo] = lanes
+		}
+		if lane := nextLaneOf(st, item, repo, lanes); lane.ref != "" {
+			membership[item.Node] = lane
+		}
+	}
+	if len(membership) == 0 {
+		return membership
+	}
+
+	// Start with the legacy slot order, with unassigned issues last among
+	// issues with the same hold status.
+	slices.SortStableFunc(items, func(a, b wire.ForgeItem) int {
+		return cmp.Or(cmp.Compare(boolRank(onHold(a)), boolRank(onHold(b))),
+			cmp.Compare(boolRank(membership[a.Node].ref == ""), boolRank(membership[b.Node].ref == "")))
+	})
+	type laneSlots struct {
+		ref  string
+		held bool
+	}
+	slots := map[laneSlots][]int{}
+	for i, item := range items {
+		if lane, ok := membership[item.Node]; ok {
+			key := laneSlots{lane.ref, onHold(item)}
+			slots[key] = append(slots[key], i)
+		}
+	}
+	for _, indices := range slots {
+		if len(indices) < 2 {
+			continue
+		}
+		members := make([]wire.ForgeItem, 0, len(indices))
+		for _, i := range indices {
+			members = append(members, items[i])
+		}
+		newestFirst := membership[members[0].Node].filter.newestFirst
+		slices.SortStableFunc(members, func(a, b wire.ForgeItem) int {
+			if newestFirst {
+				return cmp.Compare(b.UpdatedAt, a.UpdatedAt)
+			}
+			return cmp.Compare(a.UpdatedAt, b.UpdatedAt)
+		})
+		for i, slot := range indices {
+			items[slot] = members[i]
+		}
+	}
+	return membership
+}
+
+func nextLaneOf(st lineage.Store, item wire.ForgeItem, repo forgeRepo, lanes []nextLane) nextLane {
+	if len(lanes) == 0 {
+		return nextLane{}
+	}
+	refs := st.ActiveFrom(st.Canon(item.Node), lineage.RelReferences)
+	for _, lane := range lanes {
+		if slices.ContainsFunc(refs, func(edge wire.LineageLink) bool {
+			return edge.To.Kind == lineage.KindLane && edge.To.Ref == lane.ref
+		}) {
+			return lane
+		}
+	}
+	labels := make([]string, 0, len(item.Labels))
+	for _, label := range item.Labels {
+		labels = append(labels, label.Name)
+	}
+	for _, lane := range lanes {
+		if match, _ := lane.filter.matches(item.State, labels, false); lane.filter.topic == repo.path && match {
+			return lane
+		}
+	}
+	return nextLane{}
+}
