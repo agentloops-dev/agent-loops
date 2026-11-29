@@ -123,10 +123,12 @@ public extension DaemonAPI {
         /// For a host code: the one line to run on the server, which installs the host and
         /// joins with the code (058, T071).
         public var command: String?
-        public init(text: String, expires: Date, command: String? = nil) {
+        public var setupId: String?
+        public init(text: String, expires: Date, command: String? = nil, setupId: String? = nil) {
             self.text = text
             self.expires = expires
             self.command = command
+            self.setupId = setupId
         }
     }
 

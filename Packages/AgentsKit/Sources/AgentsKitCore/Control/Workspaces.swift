@@ -158,6 +158,7 @@ public extension DaemonAPI {
         /// New Machine made it and the control plane waits for it to join (#4610): the row
         /// says Making….
         public var joining: Bool?
+        public var setupId: String?
         /// Why the control plane gave up waiting for it to join, once it did (#4610): the row
         /// says so, with Delete.
         public var notJoined: String?

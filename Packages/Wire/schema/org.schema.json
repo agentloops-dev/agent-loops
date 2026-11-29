@@ -945,7 +945,7 @@
         },
         "publicKey": {
           "$ref": "core.schema.json#/definitions/Base64",
-          "description": "With an `s:<client>` identity (#995): the key of the client that signs in, X9.63. The exchange's MAC is under the ECDH of it and the control plane's key, as a paired client's is."
+          "description": "For an `s:<client>` identity, the signing-in client's X9.63 key. For a `j:<setup>-0` identity, the guest key to register for a pending join. The pending guest also proves its first-boot credential."
         }
       },
       "required": [
@@ -981,6 +981,10 @@
         },
         "command": {
           "type": "string"
+        },
+        "setupId": {
+          "type": "string",
+          "description": "The pending setup that owns this install command, when the client asked for one."
         }
       },
       "required": [

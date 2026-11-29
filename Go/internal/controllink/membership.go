@@ -173,6 +173,15 @@ func Enroll(ctx context.Context, root string, code *Code, private []byte, hello 
 
 // EnrollAs is Enroll with the machine's roles (#7314); none means agents.
 func EnrollAs(ctx context.Context, root string, code *Code, private []byte, hello MachineHello, roles []string) (*Membership, error) {
+	return enrollAs(ctx, root, code, private, hello, roles, false)
+}
+
+// EnrollPreparedAs requires the key registered by the provider-created guest.
+func EnrollPreparedAs(ctx context.Context, root string, code *Code, private []byte, hello MachineHello, roles []string) (*Membership, error) {
+	return enrollAs(ctx, root, code, private, hello, roles, true)
+}
+
+func enrollAs(ctx context.Context, root string, code *Code, private []byte, hello MachineHello, roles []string, prepared bool) (*Membership, error) {
 	if !code.Host {
 		return nil, errors.New("that is not a host code")
 	}
@@ -180,9 +189,15 @@ func EnrollAs(ctx context.Context, root string, code *Code, private []byte, hell
 	if err != nil {
 		return nil, err
 	}
-	l, _, err := Join(ctx, code.URL, code.Pin, Credentials{
-		Identity: "e:" + code.ID(), Key: CodeKey(code.Secret), Kind: "host", ControlKey: code.ControlKey,
-	})
+	identity := "e:" + code.ID()
+	key := CodeKey(code.Secret)
+	if prepared {
+		key, err = PendingJoinKey(private, code.ControlKey, code.Secret, identity)
+		if err != nil {
+			return nil, err
+		}
+	}
+	l, _, err := Join(ctx, code.URL, code.Pin, Credentials{Identity: identity, Key: key, Kind: "host", ControlKey: code.ControlKey})
 	if err != nil {
 		return nil, fmt.Errorf("enrol: %w", err)
 	}
@@ -226,6 +241,12 @@ func EnrollAs(ctx context.Context, root string, code *Code, private []byte, hell
 		// addMachine with it, and pins the lock from the code, not from the control plane.
 		if err := SaveLockInvite(root, LockInvite{Key: code.Invite, Person: code.Lock.Person, Count: code.Lock.Count, Head: code.Lock.Head}); err != nil {
 			return nil, fmt.Errorf("enrol: keep the invite: %w", err)
+		}
+	}
+	if prepared {
+		// store-bounds: not a store: six display digits for the winning setup attempt
+		if err := os.WriteFile(filepath.Join(root, JoinDigitsFile), []byte(code.Digits()), 0o600); err != nil {
+			return nil, err
 		}
 	}
 	return m, m.Save(root)

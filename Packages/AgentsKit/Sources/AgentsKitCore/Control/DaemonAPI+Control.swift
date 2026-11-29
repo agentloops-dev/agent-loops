@@ -618,6 +618,23 @@ public extension DaemonAPI {
         public var changed: Int
     }
 
+    struct MachineSetupRetryRequest: Codable, Sendable, Hashable {
+        public var host: MachineRef?
+        public var setupId: String?
+        public var step: MachineSetupStep.ID?
+
+        public init(setupId: String) {
+            self.setupId = setupId
+            self.step = "join"
+        }
+    }
+
+    struct MachineSetupRetryResult: Codable, Sendable, Hashable {
+        public var state: MachineSetupStep.State?
+        public var attempt: Int64?
+        public var code: ControlCodeShown?
+    }
+
     struct MachineRequest: Codable, Sendable, Hashable {
         public var host: MachineRef
         public var purge: Bool?

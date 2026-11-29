@@ -471,12 +471,33 @@ func enrolWithCode(ctx context.Context, root, code, codeFile string, pin *agents
 		log.Printf("no membership in the root and no code to enrol with: not joining a control plane")
 		return nil
 	}
+	refresh := readJoinRefresh(root)
+	stopRefresh := func() {}
+	if refresh != nil {
+		first, err := controllink.ParseCode(code)
+		if err == nil && pin.Admits(first.ControlKey, first.URL) == nil {
+			refreshCtx, cancel := context.WithCancel(ctx)
+			done := make(chan struct{})
+			go func() {
+				defer close(done)
+				refreshJoinCode(refreshCtx, refresh, first, private, codeFile, dropletMetadata)
+			}()
+			stopRefresh = func() {
+				cancel()
+				<-done
+			}
+		}
+	}
 	member := enrol(ctx, code, codeFile, func(ctx context.Context, c *controllink.Code) (*controllink.Membership, error) {
 		// A code for another control plane is refused here, before it is used (FR-027).
 		if err := pin.Admits(c.ControlKey, c.URL); err != nil {
 			return nil, err
 		}
-		member, err := controllink.EnrollAs(ctx, root, c, private, hello, controllink.RolesOf(root))
+		enroll := controllink.EnrollAs
+		if refresh != nil && c.ID() != refresh.Original {
+			enroll = controllink.EnrollPreparedAs
+		}
+		member, err := enroll(ctx, root, c, private, hello, controllink.RolesOf(root))
 		var refusal *controllink.Refusal
 		if errors.As(err, &refusal) && refusal.Reason == controllink.Expired {
 			// store-bounds: not a store: one code id, replaced on expiry and removed on join
@@ -486,10 +507,14 @@ func enrolWithCode(ctx context.Context, root, code, codeFile string, pin *agents
 		}
 		return member, err
 	})
+	stopRefresh()
 	if member == nil {
 		return nil
 	}
 	os.Remove(codeFile)
+	if err := os.Remove(filepath.Join(root, controllink.JoinRefreshFile)); err != nil && !errors.Is(err, os.ErrNotExist) {
+		log.Printf("could not remove the join refresh file: %v", err)
+	}
 	if err := os.Remove(filepath.Join(root, controllink.JoinExpiryFile)); err != nil && !errors.Is(err, os.ErrNotExist) {
 		log.Printf("could not remove the expired join code marker: %v", err)
 	}

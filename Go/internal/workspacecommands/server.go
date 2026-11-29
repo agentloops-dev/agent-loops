@@ -42,7 +42,7 @@ func invalidParams(message string) *RPCError { return &RPCError{-32602, message}
 // Property is one argument of a tool.
 type Property struct {
 	Name        string
-	Kind        string // "string" or "object"
+	Kind        string // "string", "object" or "boolean"
 	Description string
 	MaxLength   int
 }
@@ -119,22 +119,33 @@ func (t Tool) check(arguments any) (map[string]any, error) {
 			}
 			return nil, invalidParams("unknown argument " + key + "; takes " + strings.Join(names, ", "))
 		}
-		switch property.Kind {
-		case "object":
-			if _, ok := given[key].(map[string]any); !ok {
-				return nil, invalidParams(key + " must be an object")
-			}
-		default:
-			s, ok := given[key].(string)
-			if !ok {
-				return nil, invalidParams(key + " must be a string")
-			}
-			if property.MaxLength > 0 && utf8.RuneCountInString(s) > property.MaxLength {
-				return nil, invalidParams(fmt.Sprintf("%s is over %d characters", key, property.MaxLength))
-			}
+		if err := property.check(given[key]); err != nil {
+			return nil, err
 		}
 	}
 	return given, nil
+}
+
+func (p Property) check(value any) error {
+	switch p.Kind {
+	case "boolean":
+		if _, ok := value.(bool); !ok {
+			return invalidParams(p.Name + " must be a boolean")
+		}
+	case "object":
+		if _, ok := value.(map[string]any); !ok {
+			return invalidParams(p.Name + " must be an object")
+		}
+	default:
+		s, ok := value.(string)
+		if !ok {
+			return invalidParams(p.Name + " must be a string")
+		}
+		if p.MaxLength > 0 && utf8.RuneCountInString(s) > p.MaxLength {
+			return invalidParams(fmt.Sprintf("%s is over %d characters", p.Name, p.MaxLength))
+		}
+	}
+	return nil
 }
 
 // Server is the command provider as an MCP server.
@@ -175,6 +186,14 @@ func NewServer(config Config, timing Timing, run Runner, version string) *Server
 		tools = append(tools, Tool{Name: "workspace_delete", Title: "Delete a workspace",
 			Description: "Deletes the workspace and everything on it.", Properties: id, Required: []string{"id"},
 			Annotations: map[string]any{"destructiveHint": true}})
+	}
+	if config.Making.JoinMarker != nil {
+		tools = append(tools, Tool{Name: "workspace_join_marker", Title: "Signal a pending join",
+			Description: "Set or clear a public join retry marker on the workspace.",
+			Properties: []Property{id[0],
+				{Name: "marker", Kind: "string", MaxLength: 64},
+				{Name: "remove", Kind: "boolean"},
+			}, Required: []string{"id", "marker"}})
 	}
 	return &Server{Provider: &Provider{Config: config, Timing: timing, Run: run}, Version: version, tools: tools}
 }
@@ -270,6 +289,12 @@ func (s *Server) call(tool Tool, arguments any) (any, error) {
 		if err = p.Delete(id); err == nil {
 			result = map[string]any{}
 		}
+	case "workspace_join_marker":
+		marker, _ := args["marker"].(string)
+		remove, _ := args["remove"].(bool)
+		if err = p.Config.Making.JoinMarker(p, id, marker, remove); err == nil {
+			result = map[string]any{}
+		}
 	}
 	if err != nil {
 		if failure, ok := err.(Failure); ok {
@@ -307,7 +332,7 @@ func (p *Provider) createResult(args map[string]any) (map[string]any, error) {
 
 func toolFailure(tool string, result map[string]any, failure Failure) map[string]any {
 	reply := map[string]any{"content": []any{map[string]any{"type": "text", "text": failure.Reason}}, "isError": true}
-	if tool == "workspace_create" || tool == "workspaces_list" {
+	if tool == "workspace_create" || tool == "workspaces_list" || tool == "workspace_join_marker" {
 		if result == nil {
 			result = map[string]any{}
 		}

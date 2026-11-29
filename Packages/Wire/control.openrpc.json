@@ -4449,27 +4449,27 @@
     },
     {
       "name": "machines/retrySetup",
-      "x-capability": "machines/1",
+      "x-capability": "machines.pending-join/1",
       "tags": [
         {
           "name": "web"
         }
       ],
-      "description": "Try Again on a machine's set-up (#5355): runs the failed step and the ones after it. Every step is safe to run again.",
+      "description": "Retry the failed step of a machine's setup (#5355), or replace the expired join code of an owner-bound pending setup (#7755).",
       "paramStructure": "by-name",
       "params": [
         {
           "name": "params",
           "required": true,
           "schema": {
-            "$ref": "schema/machines.schema.json#/definitions/MachineRequest"
+            "$ref": "schema/machines.schema.json#/definitions/MachineSetupRetryRequest"
           }
         }
       ],
       "result": {
         "name": "result",
         "schema": {
-          "$ref": "schema/core.schema.json#/definitions/Empty"
+          "$ref": "schema/machines.schema.json#/definitions/MachineSetupRetryResult"
         }
       }
     },

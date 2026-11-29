@@ -107,7 +107,9 @@ type Making struct {
 	// what it did, in words.
 	Prepare func(p *Provider, request *Request, values map[string]string) (*Request, []string, error)
 	// Made says what a make made, in words, with its values.
-	Made func(values map[string]string) string
+	Made       func(values map[string]string) string
+	CreatedID  func([]byte) string
+	JoinMarker func(p *Provider, id, marker string, remove bool) error
 	// NotMade is said after a create the provider refused, such as "No droplet was made."
 	NotMade string
 }

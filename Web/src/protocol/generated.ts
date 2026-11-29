@@ -3809,8 +3809,9 @@ export interface ControlAuth {
    */
   page?: number;
   /**
-   * With an `s:<client>` identity (#995): the key of the client that signs in, X9.63. The
-   * exchange's MAC is under the ECDH of it and the control plane's key, as a paired client's is.
+   * For an `s:<client>` identity, the signing-in client's X9.63 key. For a `j:<setup>-0` identity,
+   * the guest key to register for a pending join. The pending guest also proves its first-boot
+   * credential.
    */
   publicKey?: Base64;
 }
@@ -3860,6 +3861,8 @@ export interface ControlCodeShown {
   text: string;
   expires: WireDate;
   command?: string;
+  /** The pending setup that owns this install command, when the client asked for one. */
+  setupId?: string;
 }
 
 /**
@@ -9362,6 +9365,8 @@ export interface MachineDocsSource {
  */
 export interface MachineEnroll {
   as?: string;
+  /** Keep a pending setup for a pasted install command, so Retry can give that setup a new code. */
+  pendingSetup?: boolean;
 }
 
 /** A machine's EventsPage in events/listAll (#5592). */
@@ -9521,6 +9526,8 @@ export interface MachineInfo {
    * New Machine made it and the control plane waits for it to join: the row says Making… (#4610).
    */
   joining?: boolean;
+  /** The owner-only pending setup ID, also available after the join code expires. */
+  setupId?: string;
   /**
    * Why the control plane gave up waiting for it to join, once it did (#4610): the row says so,
    * with Delete.
@@ -9827,6 +9834,23 @@ export interface MachineSetupRepository {
   name: string;
   repository?: ProjectRepository;
   problem?: string;
+}
+
+/** Retry an existing host's setup, or retry the join of a pending setup. */
+export interface MachineSetupRetryRequest {
+  host?: MachineRef;
+  setupId?: string;
+  step?: MachineSetupStepID;
+}
+
+/**
+ * The new pending join attempt. Only a manual join returns a code and command, to the owner who
+ * requested it.
+ */
+export interface MachineSetupRetryResult {
+  state?: MachineSetupState;
+  attempt?: number;
+  code?: ControlCodeShown;
 }
 
 /** Read a pending setup.sh, or acknowledge the one this machine kept. */
@@ -12994,11 +13018,14 @@ export interface ProviderCarried {
 export interface ProviderCarry {
   provider: ProviderID;
   record: JSONValue;
-  call: "check" | "list" | "start" | "stop" | "options" | "create" | "delete";
+  call: "check" | "list" | "start" | "stop" | "options" | "create" | "delete" | "joinMarker";
   workspace?: string;
   name?: string;
   options?: JSONValue;
   firstBoot?: string;
+  /** A public pending-join marker for this workspace. It carries no secret. */
+  marker?: string;
+  removeMarker?: boolean;
   secrets?: Record<string, string>;
 }
 
@@ -18961,7 +18988,7 @@ export interface Methods {
   "machines/listKept": { params: KeptListQuery; result: KeptList };
   "machines/remove": { params: MachineRequest; result: Empty };
   "machines/retryKept": { params: KeptRequestID; result: Empty };
-  "machines/retrySetup": { params: MachineRequest; result: Empty };
+  "machines/retrySetup": { params: MachineSetupRetryRequest; result: MachineSetupRetryResult };
   "machines/setLabels": { params: MachineLabelsRequest; result: MachineLabelsResult };
   "machines/setMachineOptions": { params: MachineOptions; result: ControlMachine };
   "machines/start": { params: MachineRequest; result: ControlMachine };
@@ -20049,7 +20076,7 @@ export const Shapes: Record<string, { required: readonly string[]; optional: rea
   ControlCapacityBoard: { required: ["copies"], optional: [] },
   ControlCapacityCopy: { required: ["copy", "level", "reason", "loadPerCore", "loadPerCore5", "pressureMemoryFullAvg60", "pressureIOFullAvg60", "memoryAvailableBytes", "swapUsedPercent", "heapInuseBytes", "goroutines", "openFiles", "storeFiles", "storeBytes", "at"], optional: ["machine"] },
   ControlClientChanged: { required: [], optional: ["client", "removed"] },
-  ControlCodeShown: { required: ["text", "expires"], optional: ["command"] },
+  ControlCodeShown: { required: ["text", "expires"], optional: ["command", "setupId"] },
   ControlCutOff: { required: ["why"], optional: ["provider"] },
   ControlEligible: { required: ["ok", "reasons"], optional: ["address", "memoryBytes", "diskFreeBytes", "frozenSeconds"] },
   ControlEligibleReason: { required: ["reason", "text"], optional: [] },
@@ -20470,7 +20497,7 @@ export const Shapes: Record<string, { required: readonly string[]; optional: rea
   MachineCursor: { required: ["machine", "cursor"], optional: [] },
   MachineDoc: { required: ["machine", "machineName", "doc"], optional: [] },
   MachineDocsSource: { required: ["machine", "machineName", "source"], optional: [] },
-  MachineEnroll: { required: [], optional: ["as"] },
+  MachineEnroll: { required: [], optional: ["as", "pendingSetup"] },
   MachineEventsPage: { required: ["machine", "machineName", "page"], optional: [] },
   MachineFeatureUsage: { required: ["machine", "machineName", "usage"], optional: [] },
   MachineFolderSend: { required: ["host"], optional: ["state", "upload", "uploadSigned", "receive", "facts", "pack", "read", "moveIn", "seed"] },
@@ -20479,7 +20506,7 @@ export const Shapes: Record<string, { required: readonly string[]; optional: rea
   MachineForgeList: { required: ["machine", "machineName", "list"], optional: [] },
   MachineHello: { required: ["version", "platform", "machineID"], optional: ["host", "name", "implementation", "capabilities", "maturity", "control"] },
   MachineHelloAnswer: { required: [], optional: ["capabilities", "address"] },
-  MachineInfo: { required: ["id", "name", "state"], optional: ["ssh", "addresses", "tunnel", "hostKeyRenews", "cost", "idleTimeoutMinutes", "host", "reason", "joining", "notJoined", "setup"] },
+  MachineInfo: { required: ["id", "name", "state"], optional: ["ssh", "addresses", "tunnel", "hostKeyRenews", "cost", "idleTimeoutMinutes", "host", "reason", "joining", "setupId", "notJoined", "setup"] },
   MachineInstall: { required: ["destination"], optional: ["name", "key", "trust", "tunnel", "provider", "workspace"] },
   MachineJoinAsk: { required: ["name", "platform", "publicKey"], optional: ["version", "machineID", "person"] },
   MachineJoinDecision: { required: ["result"], optional: ["host", "controlKey", "name"] },
@@ -20507,6 +20534,8 @@ export const Shapes: Record<string, { required: readonly string[]; optional: rea
   MachineSetupDeliver: { required: ["host"], optional: ["last"] },
   MachineSetupReport: { required: ["step", "state"], optional: ["nextAttemptAt", "detail", "error", "fromPool", "code", "hash", "attempt", "warning"] },
   MachineSetupRepository: { required: ["id", "name"], optional: ["repository", "problem"] },
+  MachineSetupRetryRequest: { required: [], optional: ["host", "setupId", "step"] },
+  MachineSetupRetryResult: { required: [], optional: ["state", "attempt", "code"] },
   MachineSetupScriptRead: { required: [], optional: ["accepted"] },
   MachineSetupScriptResult: { required: [], optional: ["delivery", "id"] },
   MachineSetupStep: { required: ["id", "state"], optional: ["startedAt", "endedAt", "nextAttemptAt", "detail", "error", "fromPool", "slower", "hash", "warning"] },
@@ -20755,7 +20784,7 @@ export const Shapes: Record<string, { required: readonly string[]; optional: rea
   PromptRequest: { required: ["agentID", "text", "attachments", "from"], optional: ["sendID", "voice"] },
   ProviderAdd: { required: ["name", "kind"], optional: ["id", "commands", "machine", "secrets"] },
   ProviderCarried: { required: [], optional: ["result", "error", "code"] },
-  ProviderCarry: { required: ["provider", "record", "call"], optional: ["workspace", "name", "options", "firstBoot", "secrets"] },
+  ProviderCarry: { required: ["provider", "record", "call"], optional: ["workspace", "name", "options", "firstBoot", "marker", "removeMarker", "secrets"] },
   ProviderCreate: { required: [], optional: ["id", "name", "options", "projects", "clones", "repository"] },
   ProviderCreated: { required: ["workspace", "joining"], optional: [] },
   ProviderForget: { required: ["provider"], optional: [] },

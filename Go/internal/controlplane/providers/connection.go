@@ -288,6 +288,15 @@ func (c *Connection) Delete(id string) error {
 	return err
 }
 
+func (c *Connection) JoinMarker(id, marker string, remove bool) error {
+	_, err := c.call(Call{Tool: "workspace_join_marker", Arguments: map[string]any{
+		"id": "{id}", "marker": "{marker}", "remove": "{remove}",
+	}}, map[string]any{
+		"id": id, "marker": marker, "remove": remove,
+	}, c.timing.Quick)
+	return err
+}
+
 func (c *Connection) act(call Call, id string) (*MachineInfo, error) {
 	content, err := c.call(call, map[string]any{"id": id}, c.timing.Long)
 	if err != nil {

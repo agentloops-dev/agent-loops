@@ -324,10 +324,12 @@ func digitalOceanAPI(o map[string]any) (Config, error) {
 			"size":   text("Size", recommendedSize, "A size's slug, such as s-1vcpu-1gb or s-2vcpu-4gb."),
 			"image":  text("Image", digitalOceanImage, "An image with systemd, such as ubuntu-24-04-x64 or debian-12-x64."),
 		}},
-		Choices: account.choices,
-		Prepare: account.prepare,
-		Made:    account.made,
-		NotMade: "No droplet was made.",
+		Choices:    account.choices,
+		Prepare:    account.prepare,
+		Made:       account.made,
+		JoinMarker: account.joinMarker,
+		CreatedID:  createdDropletID,
+		NotMade:    "No droplet was made.",
 	}), nil
 }
 

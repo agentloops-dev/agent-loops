@@ -12,13 +12,63 @@ import (
 	"net/url"
 	"os"
 	"path/filepath"
+	"regexp"
 	"sort"
+	"strconv"
 	"strings"
 	"sync"
 	"time"
 
 	"golang.org/x/crypto/ssh"
 )
+
+var joinMarkerName = regexp.MustCompile(`^agentloops-join-[0-9a-f]{32}-[1-9][0-9]{0,9}$`)
+
+func createdDropletID(data []byte) string {
+	var result struct {
+		Droplet struct{ ID uint64 }
+	}
+	if json.Unmarshal(data, &result) != nil || result.Droplet.ID == 0 {
+		return ""
+	}
+	return strconv.FormatUint(result.Droplet.ID, 10)
+}
+
+func (d *digitalOcean) joinMarker(p *Provider, id, marker string, remove bool) error {
+	droplet, err := strconv.ParseUint(id, 10, 64)
+	if err != nil || droplet == 0 || strconv.FormatUint(droplet, 10) != id || !joinMarkerName.MatchString(marker) {
+		return Failure{Reason: "A join marker needs an exact Droplet ID and a valid marker."}
+	}
+	tags := d.base + "/v2/tags"
+	tag := tags + "/" + marker
+	if remove {
+		_, err = p.call(Request{Method: http.MethodDelete, URL: tag, Headers: d.headers},
+			nil, p.Timing.Quick, "clearing the join marker")
+		if f, ok := err.(Failure); ok && f.Status == http.StatusNotFound {
+			return nil
+		}
+		return err
+	}
+	_, err = p.call(Request{Method: http.MethodPost, URL: tags, Headers: d.headers,
+		Body: map[string]any{"name": marker}}, nil, p.Timing.Quick, "creating the join marker")
+	if err != nil {
+		if f, ok := err.(Failure); !ok || f.Status != http.StatusConflict && f.Status != http.StatusUnprocessableEntity {
+			return markerRefusal(err, "DigitalOcean needs tag:create to create the join marker.")
+		}
+	}
+	_, err = p.call(Request{Method: http.MethodPost, URL: tag + "/resources", Headers: d.headers,
+		Body: map[string]any{"resources": []any{map[string]any{"resource_id": id, "resource_type": "droplet"}}}},
+		nil, p.Timing.Quick, "sending the join marker")
+	return markerRefusal(err, "DigitalOcean needs tag:create and droplet:update to send the join marker.")
+}
+
+func markerRefusal(err error, words string) error {
+	if f, ok := err.(Failure); ok && (f.Status == http.StatusForbidden || f.Status == http.StatusUnauthorized) {
+		f.Reason = words
+		return f
+	}
+	return err
+}
 
 // DigitalOcean's set-up on its API (#6073, epic #6070): the steps a person did by hand on
 // DigitalOcean's site, done by the machine that carries the provider.

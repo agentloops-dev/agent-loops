@@ -556,6 +556,7 @@ func (s *Service) Start(ctx context.Context) (int, error) {
 	}
 	if s.providers != nil && s.phase.now() != phaseReceiving {
 		s.providers.Start()
+		s.resumePendingJoinDelivery()
 	}
 	go s.watchJoinFile()
 	s.log(fmt.Sprintf("listening on %s:%d for %s", s.cfg.Bind, port, s.cfg.URL))
@@ -1491,7 +1492,7 @@ func (s *Service) acceptVia(conn *Conn, webOrigin string, proved func(failed boo
 		return
 	}
 	// Only a client signing in says its key in the auth line.
-	if (id.Kind == 's') != (len(auth.PublicKey) > 0) {
+	if id.Kind != 'j' && (id.Kind == 's') != (len(auth.PublicKey) > 0) {
 		refuse(controllink.Refuse(controllink.BadMessage))
 		return
 	}
@@ -1519,6 +1520,8 @@ func (s *Service) acceptVia(conn *Conn, webOrigin string, proved func(failed boo
 		s.acceptVia(conn, pageOrigin, nil, host)
 	case 'p', 'e':
 		s.spend(conn, id.ID, webOrigin)
+	case 'j':
+		s.exchangePendingJoin(conn, id.ID, auth.PublicKey)
 	case 's':
 		s.signIns.pairing(conn, id.ID, auth.PublicKey, serverNonce)
 	case 'x':
@@ -1584,6 +1587,11 @@ func (s *Service) proveKey(auth *controllink.Auth, serverNonce []byte, bound []s
 				p.admitted, shared = err == nil, key
 				return key, err
 			}
+			if id.Kind == 'j' {
+				key, err := s.pendingJoinProof(id.ID, auth.PublicKey, private)
+				p.admitted, shared = err == nil, key
+				return key, err
+			}
 			key, c, h, err := s.keyWith(id, private)
 			p.client, p.host, p.admitted, shared = c, h, err == nil, key
 			return key, err
@@ -1615,7 +1623,7 @@ func (s *Service) phaseRefusal(phase string, kind byte) error {
 	case phase == phaseReceiving && kind != 'x':
 		// Being filled, so its records are not whole yet: not a verdict on anyone (#81).
 		return controllink.Refuse(controllink.Unavailable)
-	case (phase == phaseFrozen || phase == phaseForwarding) && (kind == 'p' || kind == 'e' || kind == 'w' || kind == 's'):
+	case (phase == phaseFrozen || phase == phaseForwarding) && (kind == 'p' || kind == 'e' || kind == 'w' || kind == 's' || kind == 'j'):
 		return controllink.Refuse(controllink.Unknown)
 	case phase == phaseForwarding && (kind == 'c' || kind == 'h') && s.phase.forwardingUntil().Before(time.Now()):
 		// Forwarding ended (30 days at most): anyone still to hear pairs again.
@@ -1926,6 +1934,18 @@ func (s *Service) codeProofKey(id controllink.Identity) ([]byte, error) {
 	if !wanted || secret == nil {
 		return nil, controllink.Refuse(controllink.Unknown)
 	}
+	if stored.PendingSetup != "" && stored.Made {
+		setup, _, err := s.readMachineSetup(context.Background(), stored.PendingSetup)
+		if err != nil {
+			return nil, notTheirs{controllink.Refuse(controllink.Unavailable)}
+		}
+		if setup == nil || setup.PendingJoin == nil || setup.PendingJoin.CodeID != id.ID {
+			return nil, controllink.Refuse(controllink.Unknown)
+		}
+		if setup.PendingJoin.Attempt > 1 {
+			return controllink.PendingJoinKey(s.privateKey(), setup.PendingJoin.GuestKey, secret, id.Text())
+		}
+	}
 	return controllink.CodeKey(secret), nil
 }
 
@@ -2197,6 +2217,11 @@ func (s *Service) spendHostCode(ctx context.Context, id string, stored *storedCo
 	} else if err := s.refuseBothRoles(a.MachineID, a.PublicKey); err != nil {
 		return nil, err
 	}
+	if stored.PendingSetup != "" {
+		if err := s.claimPendingJoin(ctx, stored.PendingSetup, id, a.PublicKey); err != nil {
+			return nil, err
+		}
+	}
 	want := s.joiningHostID(stored, a)
 	if controlOnly && stored.MadeHost == "" {
 		// Never the home host's id, mac: the control plane's own machine is not this one.
@@ -2306,6 +2331,10 @@ func (s *Service) hostEnrolled(ctx context.Context, id string, stored *storedCod
 		w = s.madeWorkspace(ctx, host)
 	}
 	if w != nil && s.providers != nil {
+		if stored.PendingSetup != "" && s.isReplacementJoin(ctx, host) {
+			go s.providers.LinkPreparedJoin(host, w.Provider, w.Workspace)
+			return
+		}
 		go s.providers.LinkJoined(host, w.Provider, w.Workspace, w.Trust)
 	}
 }

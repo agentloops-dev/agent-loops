@@ -172,6 +172,7 @@ const CapMachineSetupWork2 = "machine.setup-work/2"
 const CapMachineUsage1 = "machine.usage/1"
 const CapMachine1 = "machine/1"
 const CapMachinesAll1 = "machines.all/1"
+const CapMachinesPendingJoin1 = "machines.pending-join/1"
 const CapMachinesSetupDeliver1 = "machines.setup-deliver/1"
 const CapMachines1 = "machines/1"
 const CapMachines2 = "machines/2"
@@ -215,6 +216,7 @@ const CapProjects1 = "projects/1"
 const CapProvidersCarry1 = "providers.carry/1"
 const CapProvidersCarry2 = "providers.carry/2"
 const CapProvidersCarry3 = "providers.carry/3"
+const CapProvidersCarry4 = "providers.carry/4"
 const CapProvidersOauth1 = "providers.oauth/1"
 const CapProvidersProjects1 = "providers.projects/1"
 const CapProviders1 = "providers/1"
@@ -599,7 +601,7 @@ var HostCapabilities = pairs([][2]string{
 	{"preferences/set", "preferences/1"},
 	{"presence/report", "presence/1"},
 	{"processes/list", "processes/1"},
-	{"providers/carry", "providers.carry/1"},
+	{"providers/carry", "providers.carry/4"},
 	{"providers/forget", "providers.carry/1"},
 	{"providers/keepSecrets", "providers.carry/1"},
 	{"providers/oauth", "providers.carry/3"},
@@ -1004,7 +1006,7 @@ var ControlCapabilities = pairs([][2]string{
 	{"machines/projectSessions", "sessions.project/1"},
 	{"machines/remove", "machines/1"},
 	{"machines/retryKept", "machines/1"},
-	{"machines/retrySetup", "machines/1"},
+	{"machines/retrySetup", "machines.pending-join/1"},
 	{"machines/sendFolder", "folders.to-machine/1"},
 	{"machines/sessionCall", "sessions.elsewhere/1"},
 	{"machines/sessionEnded", "sessions.elsewhere/1"},

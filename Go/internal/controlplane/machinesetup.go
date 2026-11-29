@@ -120,10 +120,11 @@ type storedSetup struct {
 	Expect string `json:"expectedCode,omitempty"`
 	// Provider and Workspace are the workspace a provider made this machine as (#6075): the
 	// host that joins as this id is linked to it, also after the control plane restarted.
-	Provider     string     `json:"provider,omitempty"`
-	Workspace    string     `json:"workspace,omitempty"`
-	JoinName     string     `json:"joinName,omitempty"`
-	JoinDeadline *time.Time `json:"joinDeadline,omitempty"`
+	Provider     string       `json:"provider,omitempty"`
+	Workspace    string       `json:"workspace,omitempty"`
+	JoinName     string       `json:"joinName,omitempty"`
+	JoinDeadline *time.Time   `json:"joinDeadline,omitempty"`
+	PendingJoin  *pendingJoin `json:"pendingJoin,omitempty"`
 	// ProjectIDs and Clones are the repositories assigned when a machine is made.
 	ProjectIDs []string `json:"projectIds,omitempty"`
 	Clones     []string `json:"clones,omitempty"`
@@ -656,6 +657,9 @@ func (s *Service) keepProjectPulls(host, person string, projects, clones []strin
 // keepJoinWait stores the workspace and the join deadline on the machine's set-up.
 func (s *Service) keepJoinWait(wait providers.JoinWait) {
 	_, err := s.changeMachineSetup(context.Background(), wait.Host, true, func(st *storedSetup) error {
+		if st.PendingJoin != nil && st.Workspace != "" && (st.Provider != wait.Provider || st.Workspace != wait.Workspace) {
+			return fail(invalidParams, "The pending setup already belongs to a different workspace.")
+		}
 		st.Provider, st.Workspace = wait.Provider, wait.Workspace
 		st.JoinName = wait.Name
 		if !wait.Deadline.IsZero() {
@@ -684,8 +688,18 @@ func (s *Service) joinWaits() []providers.JoinWait {
 		}
 		join := st.step(wire.MachineSetupStepIDJoin)
 		if join != nil && (join.State == wire.MachineSetupStateWaiting || join.State == wire.MachineSetupStateRunning) {
+			deadline := *st.JoinDeadline
+			if p := st.PendingJoin; p != nil && p.Attempt > 1 && !p.DeliveryDeadline.IsZero() {
+				// The marker worker owns later deadlines.
+				waits = append(waits, providers.JoinWait{Host: host, Name: st.JoinName,
+					Provider: st.Provider, Workspace: st.Workspace, Failure: "Waiting for the new join code"})
+				continue
+			}
 			waits = append(waits, providers.JoinWait{Host: host, Name: st.JoinName,
-				Provider: st.Provider, Workspace: st.Workspace, Deadline: *st.JoinDeadline})
+				Provider: st.Provider, Workspace: st.Workspace, Deadline: deadline, Tracked: st.PendingJoin != nil})
+		} else if join != nil && join.State == wire.MachineSetupStateFailed {
+			waits = append(waits, providers.JoinWait{Host: host, Name: st.JoinName,
+				Provider: st.Provider, Workspace: st.Workspace, Failure: join.Error})
 		}
 	}
 	return waits
@@ -954,6 +968,10 @@ func (s *Service) setupStep(ctx context.Context, host string, report wire.Machin
 	var took time.Duration
 	var finished bool
 	_, err := s.changeMachineSetup(ctx, host, true, func(st *storedSetup) (err error) {
+		if report.Step == wire.MachineSetupStepIDJoin && st.PendingJoin != nil && st.PendingJoin.Attempt > 1 &&
+			s.records.Host(host) == nil {
+			return nil
+		}
 		took, finished, err = st.report(report, time.Now())
 		return err
 	})

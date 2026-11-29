@@ -209,6 +209,10 @@ struct ControlProvidersPage: View {
                         .buttonStyle(.paper)
                     } else if workspace.host == nil {
                         HStack(spacing: 8) {
+                            if let setup = workspace.setupId, workspace.notJoined != nil, provider.preset == "digitalocean-api" {
+                                Button("Retry") { Task { _ = await control.retryPendingJoin(setup) } }
+                                    .buttonStyle(.paper)
+                            }
                             linkToExistingHost(workspace, of: provider)
                             Button("Add as Machine…") {
                                 addingHost = .init(destination: workspace.ssh ?? "", name: workspace.name,

@@ -4048,7 +4048,7 @@ type ControlAuth struct {
 	// With a `w:<host>` identity (#1480): the port of that host's loopback listener. The socket then carries a page from the loopback origin on port <page>, whose own exchange follows the ok, bound to that origin.
 	Page *int64 `json:"page,omitzero"`
 
-	// With an `s:<client>` identity (#995): the key of the client that signs in, X9.63. The exchange's MAC is under the ECDH of it and the control plane's key, as a paired client's is.
+	// For an `s:<client>` identity, the signing-in client's X9.63 key. For a `j:<setup>-0` identity, the guest key to register for a pending join. The pending guest also proves its first-boot credential.
 	PublicKey Data `json:"publicKey,omitzero"`
 }
 
@@ -4106,6 +4106,9 @@ type ControlCodeShown struct {
 	Expires Date `json:"expires"`
 
 	Command *string `json:"command,omitzero"`
+
+	// The pending setup that owns this install command, when the client asked for one.
+	SetupId *string `json:"setupId,omitzero"`
 }
 
 // control/cutOff (#1002, D13): to every client of a suspended person, just before the control plane closes their sockets with 4403 suspended.
@@ -9827,6 +9830,9 @@ type MachineDocsSource struct {
 // machines/startEnroll (#1761): with as, a bot's machine code, an admin's only. Without, the caller's own, as before.
 type MachineEnroll struct {
 	As *string `json:"as,omitzero"`
+
+	// Keep a pending setup for a pasted install command, so Retry can give that setup a new code.
+	PendingSetup *bool `json:"pendingSetup,omitzero"`
 }
 
 // A machine's EventsPage in events/listAll (#5592).
@@ -9971,6 +9977,9 @@ type MachineInfo struct {
 
 	// New Machine made it and the control plane waits for it to join: the row says Making… (#4610).
 	Joining *bool `json:"joining,omitzero"`
+
+	// The owner-only pending setup ID, also available after the join code expires.
+	SetupId *string `json:"setupId,omitzero"`
 
 	// Why the control plane gave up waiting for it to join, once it did (#4610): the row says so, with Delete.
 	NotJoined *string `json:"notJoined,omitzero"`
@@ -10267,6 +10276,24 @@ type MachineSetupRepository struct {
 	Repository *ProjectRepository `json:"repository,omitzero"`
 
 	Problem *string `json:"problem,omitzero"`
+}
+
+// Retry an existing host's setup, or retry the join of a pending setup.
+type MachineSetupRetryRequest struct {
+	Host *MachineRef `json:"host,omitzero"`
+
+	SetupId *string `json:"setupId,omitzero"`
+
+	Step *MachineSetupStepID `json:"step,omitzero"`
+}
+
+// The new pending join attempt. Only a manual join returns a code and command, to the owner who requested it.
+type MachineSetupRetryResult struct {
+	State *MachineSetupState `json:"state,omitzero"`
+
+	Attempt *int64 `json:"attempt,omitzero"`
+
+	Code *ControlCodeShown `json:"code,omitzero"`
 }
 
 // Read a pending setup.sh, or acknowledge the one this machine kept.
@@ -13560,6 +13587,11 @@ type ProviderCarry struct {
 	Options JSONValue `json:"options,omitzero"`
 
 	FirstBoot *string `json:"firstBoot,omitzero"`
+
+	// A public pending-join marker for this workspace. It carries no secret.
+	Marker *string `json:"marker,omitzero"`
+
+	RemoveMarker *bool `json:"removeMarker,omitzero"`
 
 	Secrets map[string]string `json:"secrets,omitzero"`
 }

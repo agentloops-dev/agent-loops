@@ -173,6 +173,7 @@ public enum Capability {
     public static let machineUsage1 = "machine.usage/1"
     public static let machine1 = "machine/1"
     public static let machinesAll1 = "machines.all/1"
+    public static let machinesPendingJoin1 = "machines.pending-join/1"
     public static let machinesSetupDeliver1 = "machines.setup-deliver/1"
     public static let machines1 = "machines/1"
     public static let machines2 = "machines/2"
@@ -216,6 +217,7 @@ public enum Capability {
     public static let providersCarry1 = "providers.carry/1"
     public static let providersCarry2 = "providers.carry/2"
     public static let providersCarry3 = "providers.carry/3"
+    public static let providersCarry4 = "providers.carry/4"
     public static let providersOauth1 = "providers.oauth/1"
     public static let providersProjects1 = "providers.projects/1"
     public static let providers1 = "providers/1"
@@ -600,7 +602,7 @@ public enum Capability {
         "preferences/set": "preferences/1",
         "presence/report": "presence/1",
         "processes/list": "processes/1",
-        "providers/carry": "providers.carry/1",
+        "providers/carry": "providers.carry/4",
         "providers/forget": "providers.carry/1",
         "providers/keepSecrets": "providers.carry/1",
         "providers/oauth": "providers.carry/3",
@@ -942,7 +944,7 @@ public enum Capability {
         "machines/projectSessions": "sessions.project/1",
         "machines/remove": "machines/1",
         "machines/retryKept": "machines/1",
-        "machines/retrySetup": "machines/1",
+        "machines/retrySetup": "machines.pending-join/1",
         "machines/sendFolder": "folders.to-machine/1",
         "machines/sessionCall": "sessions.elsewhere/1",
         "machines/sessionEnded": "sessions.elsewhere/1",

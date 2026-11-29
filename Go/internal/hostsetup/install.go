@@ -176,13 +176,26 @@ func Run(ctx context.Context, o Options, d Deps) error {
 		done := func(step wire.MachineSetupStepID) bool {
 			return step == wire.MachineSetupStepIDSmoke && state.Steps[step].State == wire.MachineSetupStateDone
 		}
-		err = runAfterInstall(ctx, o, d, l, rep, digits, done, false)
+		err = runAfterInstall(ctx, o, d, l, rep, winningJoinDigits(l.Root, digits), done, false)
 	}
 	if ctx.Err() == nil {
-		saved.Finished = true
+		saved.Finished = l.joined() || !waitingForJoinRefresh(l.Root)
 		return errors.Join(err, keepInstaller(l.Root, saved))
 	}
 	return err
+}
+
+func waitingForJoinRefresh(root string) bool {
+	_, err := os.Stat(filepath.Join(root, controllink.JoinRefreshFile))
+	return err == nil
+}
+
+func winningJoinDigits(root, original string) string {
+	digits, err := os.ReadFile(filepath.Join(root, controllink.JoinDigitsFile))
+	if err == nil && len(digits) == len(original) && len(digits) > 0 {
+		return string(digits)
+	}
+	return original
 }
 
 func runAfterInstall(ctx context.Context, o Options, d Deps, l Layout, rep *Reporter, digits string, done func(wire.MachineSetupStepID) bool, projectsFromPool bool) error {
