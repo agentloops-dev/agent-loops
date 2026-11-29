@@ -27,6 +27,10 @@ func (m *Methods) artifactsMethod(ctx context.Context, method string, params jso
 	switch method {
 	case "artifacts/put":
 		return m.putArtifact(ctx, params, person, enabled)
+	case "artifacts/list":
+		return m.listArtifacts(ctx, params, person, enabled)
+	case "artifacts/restore":
+		return m.restoreArtifact(ctx, params, person, enabled)
 	case "artifacts/get":
 		return m.getArtifact(ctx, params, person, enabled)
 	case "artifacts/versions":
@@ -137,6 +141,11 @@ func (m *Methods) getArtifact(ctx context.Context, params json.RawMessage, perso
 	if err != nil {
 		return nil, artifactFailure(err)
 	}
+	if deref(request.ProjectScoped) || m.records.Project(ref.Topic) != nil {
+		if err := m.artifactBrowseAccess(ctx, ref.Topic, person, policy || !deref(request.ProjectScoped)); err != nil {
+			return nil, err
+		}
+	}
 	rec, v, err := m.artifacts.Get(ctx, ref)
 	if err != nil {
 		return nil, artifactFailure(err)
@@ -159,6 +168,11 @@ func (m *Methods) artifactVersions(ctx context.Context, params json.RawMessage, 
 	ref, err := artifacts.ParseRef(request.Ref)
 	if err != nil {
 		return nil, artifactFailure(err)
+	}
+	if deref(request.ProjectScoped) || m.records.Project(ref.Topic) != nil {
+		if err := m.artifactBrowseAccess(ctx, ref.Topic, person, policy || !deref(request.ProjectScoped)); err != nil {
+			return nil, err
+		}
 	}
 	if _, isDigest := ref.Digest(); isDigest || !ref.Stored() {
 		return nil, fail(invalidParams, "Name an artifact by its name ref, agents:artifact:<topic>#<id>.")
@@ -211,7 +225,7 @@ func artifactFailure(err error) error {
 
 func artifactWire(r artifacts.Record) wire.Artifact {
 	out := wire.Artifact{ID: r.ID, Topic: r.Topic, Ref: artifacts.NameRef(r.Topic, r.ID).String(), Name: r.Name,
-		Kind: wire.ArtifactKind(r.Kind), Labels: r.Labels, Head: string(r.Head), Versions: int64(r.Versions),
+		Kind: wire.ArtifactKind(r.Kind), Labels: r.Labels, Size: r.Size, Head: string(r.Head), Versions: int64(r.Versions),
 		Created: r.Created.UTC().Format(time.RFC3339Nano), Updated: r.Updated.UTC().Format(time.RFC3339Nano)}
 	for _, h := range r.Heads {
 		out.Heads = append(out.Heads, string(h))

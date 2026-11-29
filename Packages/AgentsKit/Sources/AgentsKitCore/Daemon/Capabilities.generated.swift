@@ -16,6 +16,7 @@ public enum Capability {
     public static let agents1 = "agents/1"
     public static let approvals1 = "approvals/1"
     public static let artifact1 = "artifact/1"
+    public static let artifactsBrowse1 = "artifacts.browse/1"
     public static let artifactsPolicy1 = "artifacts.policy/1"
     public static let artifacts1 = "artifacts/1"
     public static let attention1 = "attention/1"
@@ -805,7 +806,9 @@ public enum Capability {
         "approvals/put": "approvals/1",
         "artifacts/get": "artifacts/1",
         "artifacts/getPolicy": "artifacts.policy/1",
+        "artifacts/list": "artifacts.browse/1",
         "artifacts/put": "artifacts/1",
+        "artifacts/restore": "artifacts.browse/1",
         "artifacts/setPolicy": "artifacts.policy/1",
         "artifacts/verify": "artifacts.policy/1",
         "artifacts/versions": "artifacts/1",

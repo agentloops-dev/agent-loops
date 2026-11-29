@@ -38,7 +38,7 @@ extension AppModel {
             guard let agent = work.agent(id) else { return false }
             return agent.state != .archived
         case .folder(let key), .workflow(_, let key), .pin(_, let key), .archivedSessions(let key),
-             .archivedWorkflows(let key), .folderMCPServers(let key), .review(_, let key):
+             .archivedWorkflows(let key), .folderMCPServers(let key), .projectArtifacts(let key), .review(_, let key):
             return work.folder(key).map { !$0.folder.isArchived } ?? false
         case .work:
             return flags.isOn(.work)
