@@ -28,7 +28,7 @@ struct WorkLineageGraph: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
-            Text("Lineage graph").font(.title2)
+            Text("Lineage graph").appText(.title)
             if !model.lineageMachines.isEmpty {
                 Picker("Machine", selection: machine) {
                     ForEach(model.lineageMachines, id: \.id) { machine in
@@ -111,19 +111,19 @@ struct WorkLineageGraph: View {
     private func results(_ graph: DaemonAPI.LineageGraph) -> some View {
         ScrollView {
             LazyVStack(alignment: .leading, spacing: 8) {
-                Text("Nodes").font(.headline)
+                Text("Nodes").appText(.reading).fontWeight(.semibold)
                 ForEach(graph.nodes, id: \.self) { node in
-                    Text(verbatim: node.ref).monospaced()
+                    Text(verbatim: node.ref).appText(.code)
                 }
-                Text("Edges").font(.headline)
+                Text("Edges").appText(.reading).fontWeight(.semibold)
                 if graph.links.isEmpty {
                     Text("No links for this node.")
                 }
                 ForEach(graph.links, id: \.self) { link in
                     VStack(alignment: .leading, spacing: 2) {
-                        Text(verbatim: link.from.ref).monospaced()
+                        Text(verbatim: link.from.ref).appText(.code)
                         Text("↓ \(link.rel)\(link.endedAt == nil ? "" : " (ended)")")
-                        Text(verbatim: link.to.ref).monospaced()
+                        Text(verbatim: link.to.ref).appText(.code)
                     }
                     Divider()
                 }
