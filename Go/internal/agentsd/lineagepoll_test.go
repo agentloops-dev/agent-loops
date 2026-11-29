@@ -104,21 +104,7 @@ func TestLineagePollCopiesChangesAndDeletion(t *testing.T) {
 	if got, _ := st.Snapshot(node.Ref); got.State != "closed" || len(st.ActiveFrom(node, lineage.RelPartOf)) != 0 {
 		t.Fatalf("updated snapshot = %+v, parent = %+v", got, st.ActiveFrom(node, lineage.RelPartOf))
 	}
-	for _, complete := range []bool{false, true} {
-		srv := lineageInventoryServer(t, complete)
-		d.newForgeGitHub = func(string) forgeGitHub { return githubmcp.NewRealGitHub(srv.URL, func() string { return "t" }, nil) }
-		err := d.pollLineageIDs(t.Context(), source, st.Snapshots(), now.Add(time.Minute))
-		srv.Close()
-		if complete && err != nil {
-			t.Fatal(err)
-		}
-		if !complete {
-			if got, _ := st.Snapshot(node.Ref); err == nil || got.State != "closed" {
-				t.Fatalf("incomplete inventory: %v, snapshot = %+v", err, got)
-			}
-		}
-	}
-	d.newForgeGitHub = func(string) forgeGitHub { return forge }
+	checkLineageInventory(t, d, source, node, now.Add(time.Minute))
 	forge.mu.Lock()
 	forge.store = nil
 	forge.mu.Unlock()
@@ -133,6 +119,27 @@ func TestLineagePollCopiesChangesAndDeletion(t *testing.T) {
 	if got, _ := reopened.Snapshot(node.Ref); got.State != lineage.SnapshotDeleted ||
 		len(reopened.ActiveFrom(node, lineage.RelBlockedBy)) > 0 || len(reopened.ActiveFrom(node, lineage.RelReferences)) > 0 {
 		t.Fatalf("reopened deleted node = %+v, links = %+v", got, reopened.Links(node))
+	}
+}
+
+func checkLineageInventory(t *testing.T, d *Daemon, source wire.ForgeSource, node wire.LineageNode, now time.Time) {
+	t.Helper()
+	previous := d.newForgeGitHub
+	defer func() { d.newForgeGitHub = previous }()
+	st := d.lineage()
+	for _, complete := range []bool{false, true} {
+		srv := lineageInventoryServer(t, complete)
+		d.newForgeGitHub = func(string) forgeGitHub { return githubmcp.NewRealGitHub(srv.URL, func() string { return "t" }, nil) }
+		err := d.pollLineageIDs(t.Context(), source, st.Snapshots(), now)
+		srv.Close()
+		if complete && err != nil {
+			t.Fatal(err)
+		}
+		if !complete {
+			if got, _ := st.Snapshot(node.Ref); err == nil || got.State != "closed" {
+				t.Fatalf("incomplete inventory: %v, snapshot = %+v", err, got)
+			}
+		}
 	}
 }
 
