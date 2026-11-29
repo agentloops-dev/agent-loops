@@ -108,7 +108,7 @@ export function ReportsPane({ store, runtimeName, scope, seesMore, initial, metr
     <li key={g.id} class={bar === null ? "report-total" : ""}>
       <span class={bar === null ? "strong" : ""}>{g.name}</span>
       <span class="quiet small">{line(g, metric)}</span>
-      {bar !== null && <span class="report-bar" aria-hidden="true"><span style={{ width: `${Math.max(1, bar * 100)}%` }} /></span>}
+      {bar !== null && <span class="report-bar" aria-hidden="true"><span style={{ /* design-token-ignore inline-style: The bar width follows the reported share. */ width: `${Math.max(1, bar * 100)}%` }} /></span>}
     </li>
   );
   return (
@@ -330,7 +330,7 @@ function CountsPane({ store, runtimeName, scope, kind, initial }: { store: Store
     <li key={g.id} class={total ? "report-total" : ""}>
       <span class={total ? "strong" : ""}>{g.name}</span>
       <span class="quiet small">{page.words(g)}</span>
-      {!total && totals && <span class="report-bar" aria-hidden="true"><span style={{ width: `${Math.max(1, page.bar(g, totals.groups) * 100)}%` }} /></span>}
+      {!total && totals && <span class="report-bar" aria-hidden="true"><span style={{ /* design-token-ignore inline-style: The bar width follows the group share. */ width: `${Math.max(1, page.bar(g, totals.groups) * 100)}%` }} /></span>}
     </li>
   );
   return (
@@ -687,7 +687,7 @@ function Budget({ spent, budget }: { spent: number; budget: number }) {
   return (
     <div class="report-budget">
       <span class="strong">{budgetWords(spent, budget)}</span>
-      <span class={`report-bar${used >= 1 ? " over" : ""}`} aria-hidden="true"><span style={{ width: `${Math.max(1, used * 100)}%` }} /></span>
+      <span class={`report-bar${used >= 1 ? " over" : ""}`} aria-hidden="true"><span style={{ /* design-token-ignore inline-style: The bar width follows the allowance used. */ width: `${Math.max(1, used * 100)}%` }} /></span>
     </div>
   );
 }

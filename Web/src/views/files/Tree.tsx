@@ -153,7 +153,7 @@ export function Tree({ store, host, session, root, marks, changedAt, hidden }: {
   return (
     <ul ref={list} class="tree file-tree" role="tree" aria-label={`Files in ${nameOf(root)}`} tabIndex={0}
       aria-activedescendant={at(cursor) >= 0 ? rowID(session, cursor!) : undefined}
-      style={{ height: `${lines.length * rowHeight}px`, display: hidden ? "none" : undefined }} onKeyDown={onKey}>
+      hidden={hidden} style={{ /* design-token-ignore inline-style: The virtual tree height follows the number of rows. */ height: `${lines.length * rowHeight}px` }} onKeyDown={onKey}>
       {lines.slice(start, end).map((line, i) => {
         const top = { top: `${(start + i) * rowHeight}px`, height: `${rowHeight}px`, paddingLeft: `${indent(line.depth)}px` };
         if (line.kind === "note") return <li key={line.id} class="tree-row note faint small" role="none" style={top}>{line.words}</li>;

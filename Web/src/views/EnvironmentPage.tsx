@@ -21,7 +21,7 @@ import { useNarrow } from "./SecretsPage";
 import { SecretSheet, sentence } from "./UserScope";
 import { LastUpdate } from "./LastUpdate";
 import { Modal } from "./Modal";
-import { ask } from "./MessageKinds";
+import { FieldNote, ask } from "./MessageKinds";
 import { Icon } from "./Icon";
 
 function open(item: Pick<Item, "id"> | string | null): void {
@@ -144,8 +144,8 @@ export function EnvironmentPage({ store, down }: { store: Store; down: boolean }
   const reason = !host ? w.noMachine : !can ? w.tooOld : !online ? cannotReach(machine) : null;
   const listPane = (
     <div class="secrets-list" role="listbox" aria-label="Variables" tabIndex={0} onKeyDown={listKeys}>
-      {reason && <p class="hint attention">{reason}</p>}
-      {problem.value && <p class="hint failure">{problem.value}</p>}
+      {reason && <FieldNote tone="attention">{reason}</FieldNote>}
+      {problem.value && <FieldNote>{problem.value}</FieldNote>}
       {yours?.changedByHand && (
         <div class="banner attention" role="status">
           <p>{w.changedByHand}</p>
@@ -165,7 +165,7 @@ export function EnvironmentPage({ store, down }: { store: Store; down: boolean }
             {group.title}{group.file && <span class="env-group-file">{group.file}</span>}
             {group.uncommitted && <span class="env-mark">✎ {w.notCommitted}</span>}
           </h3>
-          {group.problem && <p class="hint failure env-problem">{group.problem}</p>}
+          {group.problem && <FieldNote name="env-problem">{group.problem}</FieldNote>}
           {group.items.map((item) => (
             <button key={item.id} type="button" role="option" aria-selected={selected?.id === item.id}
               class={`secrets-row${selected?.id === item.id ? " on" : ""}${item.needs ? " needs" : ""}`} onClick={() => open(item)}>

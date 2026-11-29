@@ -2,6 +2,7 @@
 // and pull request from forge/issues and forge/pulls on each machine, one row per ref, with what
 // lineage knows (reports/nodes: sessions, cost, lead time) under its title; the releases lineage
 // knows. A row opens its page.
+import { FieldNote } from "./MessageKinds";
 import { effect, useSignal } from "@preact/signals";
 import { Fragment, type ComponentChildren } from "preact";
 import { useEffect, useMemo, useRef } from "preact/hooks";
@@ -265,10 +266,10 @@ export function WorkList({ store, kind }: { store: Store; kind: WorkKind }) {
         : (
           <>
             {planProblem.value && (
-              <p class="work-plan-problem hint failure small" role="alert">
-                <span>{couldNotSetPriority}: {planProblem.value}</span>
+              <div class="work-plan-problem" role="alert">
+                <FieldNote>{couldNotSetPriority}: {planProblem.value}</FieldNote>
                 <button type="button" aria-label="Dismiss" onClick={() => { planProblem.value = null; }}><Icon name="x" /></button>
-              </p>
+              </div>
             )}
             {rows.length === 0
               ? <EmptyState kind={kind} title={empty.title}

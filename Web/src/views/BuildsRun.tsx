@@ -184,7 +184,7 @@ function Steps({ run, before, picked }: { run: BuildsRun; before: BuildsRun; pic
                   <td class="num quiet">{secondsWords(r.before)}</td>
                   <td class="num">{secondsWords(r.after)}</td>
                   <td class={`num ${cls}`}>{changeWords(r.change)}</td>
-                  <td class="builds-steps-bar"><span class={r.change >= 0 ? "slower" : "faster"} style={{ width: `${(Math.abs(r.change) / most) * 100}%` }} /></td>
+                  <td class="builds-steps-bar"><span class={r.change >= 0 ? "slower" : "faster"} style={{ /* design-token-ignore inline-style: The bar scales with the step duration change. */ width: `${(Math.abs(r.change) / most) * 100}%` }} /></td>
                 </tr>
               );
             })}
@@ -219,8 +219,8 @@ function QueuePanel({ store, from, repo, wait: w, open }: { store: Store; from: 
             <li key={j.name} class={j.name === w.job ? "strong" : ""} title={`${j.name}: a runner ${secondsWords(j.started - j.made)}, ran ${secondsWords(j.ended - j.started)}`}>
               <span>{j.name}</span>
               <span class="builds-queue-track">
-                <span class="builds-queue-wait" style={{ width: `${((j.started - j.made) / end) * 100}%` }} />
-                <span class="builds-queue-ran" style={{ width: `${Math.max(0.5, ((j.ended - j.started) / end) * 100)}%` }} />
+                <span class="builds-queue-wait" style={{ /* design-token-ignore inline-style: The bar scales with the measured queue wait. */ width: `${((j.started - j.made) / end) * 100}%` }} />
+                <span class="builds-queue-ran" style={{ /* design-token-ignore inline-style: The bar scales with the measured job duration. */ width: `${Math.max(0.5, ((j.ended - j.started) / end) * 100)}%` }} />
               </span>
             </li>
           ))}

@@ -303,11 +303,11 @@ function Crowd({ multiplier }: { multiplier: number | undefined }) {
 
   const you = layout.youScale;
   return (
-    <div class="crowd" ref={box} style={{ height: `${crowdHeight}px` }} aria-hidden="true">
-      <canvas ref={canvas} style={{ width: `${width}px`, height: `${crowdHeight}px` }} />
+    <div class="crowd" ref={box} style={{ /* design-token-ignore inline-style: The height follows the measured width of the crowd. */ height: `${crowdHeight}px` }} aria-hidden="true">
+      <canvas ref={canvas} style={{ /* design-token-ignore inline-style: The canvas dimensions follow the measured crowd size. */ width: `${width}px`, height: `${crowdHeight}px` }} />
       <svg class="crowd-you huddle" viewBox={`${-blobSize.width / 2 - 40} ${-blobSize.height / 2 - 40} ${blobSize.width + 80} ${blobSize.height + 80}`}
         width={(blobSize.width + 80) * you} height={(blobSize.height + 80) * you}
-        style={{ left: `${width / 2 - (blobSize.width + 80) * you / 2}px`, top: `${crowdHeight - 2 - (blobSize.height + 80) * you}px` }}>
+        style={{ /* design-token-ignore inline-style: The label follows the person in the crowd. */ left: `${width / 2 - (blobSize.width + 80) * you / 2}px`, top: `${crowdHeight - 2 - (blobSize.height + 80) * you}px` }}>
         <BlobParts fill="#fff" look={still ? { x: 0, y: 0 } : youLook} shut={youBlink} />
       </svg>
       {count.each > 1 && <span class="crowd-each quiet small">each Blob is {count.each} engineers</span>}

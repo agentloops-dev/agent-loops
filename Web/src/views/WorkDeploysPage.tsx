@@ -171,7 +171,7 @@ function Live({ live, first }: { live: DeployOnTarget; first: boolean }) {
           : <span class="strong">{words}</span>}
         {live.deploy.rollback ? <span class="deploys-chip rollback">Rollback</span> : first && <span class="deploys-chip live">Live</span>}
       </span>
-      {share && <span class="deploys-share"><span class="bar"><span style={{ width: `${live.share ?? 100}%` }} /></span>{share}</span>}
+      {share && <span class="deploys-share"><span class="bar"><span style={{ /* design-token-ignore inline-style: The bar width follows the live traffic share. */ width: `${live.share ?? 100}%` }} /></span>{share}</span>}
       {live.since !== undefined && <span class="deploys-since">{sinceWords(live.since)}</span>}
     </>
   );

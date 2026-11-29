@@ -6,6 +6,8 @@
 .message-icon.tone-failure { color: var(--tint-failure); }
 .message-icon.tone-success { color: var(--tint-vouched); }
 .message-icon.tone-neutral { color: var(--paper-secondary); }
+.field-note { color: var(--paper-ink); font-size: var(--type-fine); margin: 0; padding: 8px; }
+.field-note > .message-icon { display: inline-block; margin-inline-end: 4px; }
 .message-icon.spinner { width: 8px; height: 8px; }
 .message-words { flex: 1 1 0; min-width: 0; overflow-wrap: anywhere; }
 /* How old what is shown is (#5141): after a banner's words in its own colour; on its own, ink.secondary at the caption step. */

@@ -15,6 +15,16 @@ export function ToneIcon({ tone }: { tone: Tone }) {
   return <span class={`message-icon tone-${tone}`} aria-hidden="true"><Glyph of={toneGlyph[tone]} /></span>;
 }
 
+/** A note next to a field. The field can refer to it with aria-describedby. */
+export function FieldNote({ as: Tag = "p", tone = "failure", name, id, role, children }: {
+  as?: "p" | "span"; tone?: "failure" | "attention"; name?: string; id?: string; role?: "status" | "alert";
+  children: ComponentChildren;
+}) {
+  return <Tag class={`field-note${name ? ` ${name}` : ""}`} id={id} role={role}>
+    <ToneIcon tone={tone} /><span>{children}</span>
+  </Tag>;
+}
+
 /**
  * A banner: a condition of a pane or a page (offline, stale, a read that failed, a folder that has gone),
  * across the top of the pane, inset. It stays until the condition ends; the person cannot close it.
