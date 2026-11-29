@@ -358,6 +358,13 @@ func (c countedStore) List(ctx context.Context, prefix string) ([]store.Key, err
 	return keys, err
 }
 
+func (c countedStore) ListSizes(ctx context.Context, prefix string) ([]store.Key, error) {
+	start := time.Now()
+	keys, err := store.ListSizes(ctx, c.Store, prefix)
+	c.m.Store("list", err, time.Since(start))
+	return keys, err
+}
+
 // Folders is the store's, counted as a list.
 func (c countedStore) Folders(ctx context.Context, prefix string) ([]string, error) {
 	start := time.Now()

@@ -409,7 +409,7 @@ func sweepBusAt(ctx context.Context, st store.Store, now time.Time, kept int, ma
 	}
 	n := 0
 	for _, bus := range buses {
-		list, err := st.List(ctx, busLogPrefix(bus))
+		list, err := store.ListSizes(ctx, st, busLogPrefix(bus))
 		if err != nil {
 			return n, err
 		}

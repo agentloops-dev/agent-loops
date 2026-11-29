@@ -12,6 +12,7 @@ import (
 	"time"
 
 	"github.com/agentloops-dev/agent-loops/Go/internal/controllink"
+	"github.com/agentloops-dev/agent-loops/Go/internal/controlplane/records"
 	"github.com/agentloops-dev/agent-loops/Go/internal/controlplane/store"
 	"github.com/agentloops-dev/agent-loops/Go/wire"
 )
@@ -22,6 +23,68 @@ type busOps struct {
 	mu     sync.Mutex
 	counts map[string]int
 	listed []string
+}
+
+// sizedBus holds synthetic log metadata, so the test needs no GiB of envelope bodies.
+type sizedBus struct {
+	store.Store
+	keys    []store.Key
+	deleted map[string]bool
+}
+
+func (s *sizedBus) List(ctx context.Context, prefix string) ([]store.Key, error) {
+	if prefix != busPrefix && prefix != busLogPrefix("synthetic") {
+		return s.Store.List(ctx, prefix)
+	}
+	var keys []store.Key
+	for _, k := range s.keys {
+		if !s.deleted[k.Key] {
+			keys = append(keys, k)
+		}
+	}
+	return keys, nil
+}
+
+func (s *sizedBus) Delete(ctx context.Context, key string) error {
+	if strings.HasPrefix(key, busLogPrefix("synthetic")) {
+		s.deleted[key] = true
+		return nil
+	}
+	return s.Store.Delete(ctx, key)
+}
+
+func TestBusFirstHourlySweepEnforcesBothBounds(t *testing.T) {
+	t.Parallel()
+	ctx := context.Background()
+	now := time.Date(2026, 11, 28, 12, 0, 0, 0, time.UTC)
+	const count, size = 121_472, 12 << 10
+	s := &sizedBus{Store: store.NewMemory(), deleted: map[string]bool{}}
+	for i := range count {
+		at := now.Add(time.Duration(i-count) * time.Second)
+		s.keys = append(s.keys, store.Key{Key: busLogKey("synthetic", at, fmt.Sprintf("%032x", i)), Size: size})
+	}
+	deleted := 0
+	checkBatch := func() {
+		t.Helper()
+		if n := len(s.deleted) - deleted; n > busLogKept/10 {
+			t.Fatalf("one round deleted %d envelopes, limit %d", n, busLogKept/10)
+		}
+		deleted = len(s.deleted)
+	}
+	_, rounds, err := sweepRounds(ctx, records.New(s), func() time.Time { return now }, mostPerSweep, nil,
+		sweepPause, func(time.Duration) bool { checkBatch(); return true })
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := min(busLogKept, int(busLogMaxBytes/size))
+	keys, err := s.List(ctx, busLogPrefix("synthetic"))
+	if err != nil || len(keys) != want {
+		t.Fatalf("kept %d envelopes (%d bytes), want %d envelopes: %v", len(keys), len(keys)*size, want, err)
+	}
+	checkBatch()
+	if keys[0] != s.keys[count-want] {
+		t.Fatalf("after %d rounds, oldest kept key is %s", rounds, keys[0].Key)
+	}
 }
 
 func newBusOps(inner store.Store) *busOps { return &busOps{Store: inner, counts: map[string]int{}} }
@@ -51,6 +114,11 @@ func (b *busOps) Put(ctx context.Context, key string, data []byte, when store.Co
 func (b *busOps) List(ctx context.Context, prefix string) ([]store.Key, error) {
 	b.note("list", prefix)
 	return b.Store.List(ctx, prefix)
+}
+
+func (b *busOps) ListSizes(ctx context.Context, prefix string) ([]store.Key, error) {
+	b.note("list", prefix)
+	return store.ListSizes(ctx, b.Store, prefix)
 }
 
 func (b *busOps) Folders(ctx context.Context, prefix string) ([]string, error) {
@@ -166,9 +234,8 @@ func TestBusSweepsListTheLogAndTheLeasesOnly(t *testing.T) {
 	if strings.Join(listed, " ") != strings.Join(want, " ") {
 		t.Fatalf("listed %v, want %v", listed, want)
 	}
-	// Only the log's files were read for their tags (the leases were written here, so
-	// known): none of the ids.
-	if got := folder.HashedByListing(); got != 300 {
+	// Sweeping the cold log needs file sizes only. The leases were written in this store.
+	if got := folder.HashedByListing(); got != 0 {
 		t.Fatalf("hashed %d files", got)
 	}
 	ids, err := os.ReadDir(filepath.Join(folder.Root, busPrefix, bus, "ids"))
@@ -188,18 +255,23 @@ func TestBusSweepExpiresOldEnvelopesAndEnforcesByteLimit(t *testing.T) {
 	now := time.Date(2026, 11, 21, 12, 0, 0, 0, time.UTC)
 	seedBus(t, folder.Root, bus, 2, 100, now.Add(-20*24*time.Hour))
 	seedBus(t, folder.Root, bus, 3, 100, now.Add(-time.Hour))
-	all, err := folder.List(ctx, busLogPrefix(bus))
-	if err != nil || len(all) != 5 {
-		t.Fatalf("listed %d envelopes, %v; want 5", len(all), err)
-	}
-
-	n, err := sweepBusAt(ctx, folder, now, 100, 2*all[0].Size+1, 10*24*time.Hour, 10)
+	const kept, maxBytes = 3, 300
+	n, err := sweepBusAt(ctx, folder, now, kept, maxBytes, 10*24*time.Hour, 10)
 	if err != nil || n != 3 {
 		t.Fatalf("swept %d, %v; want 2 aged and 1 over the byte limit", n, err)
+	}
+	if got := folder.HashedByListing(); got != 0 {
+		t.Fatalf("cold sweep hashed %d files", got)
 	}
 	logs, err := folder.List(ctx, busLogPrefix(bus))
 	if err != nil || len(logs) != 2 {
 		t.Fatalf("%d envelopes remain, %v; want 2", len(logs), err)
+	}
+	if bytes := logs[0].Size + logs[1].Size; bytes > maxBytes {
+		t.Fatalf("kept %d bytes, limit %d", bytes, maxBytes)
+	}
+	if got := folder.HashedByListing(); got != len(logs) {
+		t.Fatalf("listing after the sweep hashed %d files, want %d", got, len(logs))
 	}
 	ids, err := folder.List(ctx, busPrefix+bus+"/ids/")
 	if err != nil || len(ids) != 2 {

@@ -33,6 +33,17 @@ type Store interface {
 	List(ctx context.Context, prefix string) ([]Key, error)
 }
 
+// ListSizes lists keys and sizes. Callers must not use entity tags from this listing.
+// Stores with a metadata-only listing can skip reading object bodies.
+func ListSizes(ctx context.Context, s Store, prefix string) ([]Key, error) {
+	if l, ok := s.(interface {
+		ListSizes(context.Context, string) ([]Key, error)
+	}); ok {
+		return l.ListSizes(ctx, prefix)
+	}
+	return s.List(ctx, prefix)
+}
+
 // FolderLister is a store that names the folders right under a prefix without reading
 // what is in them (#6569): a folder store reads one folder's entries, where a List walks
 // and stats every file below it.
