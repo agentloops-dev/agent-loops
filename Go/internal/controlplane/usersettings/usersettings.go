@@ -826,11 +826,7 @@ func cutName(name string) string {
 // RemovedSecretsKept after the removal (#6780), and says how many went. A secret set again
 // takes a version that is the time in milliseconds, so it is above a deleted one's. Each is
 // marked first, so a set at the same time is either kept or refused, never lost.
-func SweepRemovedSecrets(ctx context.Context, s store.Store, now time.Time, most int) (int, error) {
-	keys, err := s.List(ctx, Prefix)
-	if err != nil {
-		return 0, err
-	}
+func SweepRemovedSecrets(ctx context.Context, s store.Store, keys []store.Key, now time.Time, most int) (int, error) {
 	deleted := 0
 	for _, k := range keys {
 		if deleted >= most {

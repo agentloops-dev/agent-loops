@@ -18,7 +18,8 @@ const (
 	setupScriptMost = 512 << 10
 	setupSendsMost  = 100
 	setupSendAge    = 7 * 24 * time.Hour
-	setupUsers      = "v1/users/"
+	// store-bounds: kind=document; count=1; size=512KiB; age=until-deleted; applied=on write (refused)
+	setupUsers = "v1/users/"
 )
 
 type setupSendSlot struct {
@@ -128,7 +129,7 @@ func checkStoredSetupScript(state *machinelock.State, delivery wire.SetupDeliver
 	return nil
 }
 
-// store-bounds: kind=document; count=1 approved script per person, 100 pending sends per person; size=512KiB each; age=approval until replaced or removed, sends 7 days; applied=on write, acknowledgement and hourly sweep
+// store-bounds: kind=document; count=100 live sends per person; size=512KiB each; age=7d; applied=on write, acknowledgement and hourly sweep
 func (s *Service) storeSetupScript(ctx context.Context, host string, delivery wire.SetupScriptDelivery) error {
 	person, state, err := s.setupScriptLock(ctx, host)
 	if err != nil {
@@ -343,36 +344,26 @@ func (s *Service) prepareSetupScript(ctx context.Context, host string, st *store
 	return updated, err
 }
 
-func sweepSetupSends(ctx context.Context, st store.Store, now time.Time, most int) (int, error) {
-	people, err := store.Folders(ctx, st, setupUsers)
-	if err != nil {
-		return 0, err
-	}
+func sweepSetupSends(ctx context.Context, st store.Store, keys []store.Key, now time.Time, most int) (int, error) {
 	count := 0
-	for _, person := range people {
-		keys, err := st.List(ctx, setupSendsPrefix(person))
+	for _, key := range keys {
+		if count >= most {
+			break
+		}
+		if !strings.Contains(key.Key, "/setup-sends/") || !strings.HasSuffix(key.Key, ".json") {
+			continue
+		}
+		pending, _, err := readSetupScriptObject[storedSetupScript](ctx, st, key.Key)
 		if err != nil {
 			return count, err
 		}
-		for _, key := range keys {
-			if !strings.HasSuffix(key.Key, ".json") {
-				continue
-			}
-			pending, _, err := readSetupScriptObject[storedSetupScript](ctx, st, key.Key)
-			if err != nil {
-				return count, err
-			}
-			if pending == nil || pending.Accepted || pending.Expires == nil || now.Before(*pending.Expires) {
-				continue
-			}
-			if err := acceptSetupSend(ctx, st, key.Key, "", now); err != nil {
-				return count, err
-			}
-			count++
-			if count >= most {
-				return count, nil
-			}
+		if pending == nil || pending.Accepted || pending.Expires == nil || now.Before(*pending.Expires) {
+			continue
 		}
+		if err := acceptSetupSend(ctx, st, key.Key, "", now); err != nil {
+			return count, err
+		}
+		count++
 	}
 	return count, nil
 }
