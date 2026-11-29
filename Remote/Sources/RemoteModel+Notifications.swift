@@ -179,7 +179,7 @@ extension RemoteModel {
             work.notePoint(snapshot.agentChanges, of: .mac)
         }
         work.replacePermissions(snapshot.permissions, since: cards)
-        work.replaceElicitations(snapshot.elicitations, since: cards)
+        work.replaceCards(from: .mac, permissions: nil, elicitations: snapshot.elicitations, since: cards)
         work.replaceAttention(snapshot.attention)
         work.setResuming(snapshot.resuming)
         toNotifier { [deviceID = self.deviceID] notifier in await notifier.sweep(keeping: snapshot.attention, me: .device(deviceID)) }
