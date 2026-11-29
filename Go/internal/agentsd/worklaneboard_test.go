@@ -112,3 +112,40 @@ func TestWorkLaneBoardUsesDocumentFiltersAndCurrentBlockers(t *testing.T) {
 		t.Fatalf("closed blocker still shown: %+v", board.Lanes[0])
 	}
 }
+
+func TestStandingLaneMembershipAndOrder(t *testing.T) {
+	d, _, _, _ := forgeDaemon(t)
+	repo := forgeRepo{"github", "alexec/agents"}
+	st := d.lineage()
+	now := time.Now()
+	filter, err := compileLaneFilter("github", "repo:alexec/agents is:issue is:open no:parent-issue -label:bug -label:epic", "forge-next")
+	must(t, err)
+	lane := boardLane{filter: filter}
+	makeIssue := func(n int, priority, size string, age int, labels ...string) lineage.Snapshot {
+		return lineage.Snapshot{Ref: repo.issue(n).Ref, Type: lineage.KindIssue, State: lineage.SnapshotOpen,
+			CreatedAt: new(wire.DateOf(now.AddDate(0, 0, -age))), Priority: priority, Size: size, Labels: labels}
+	}
+	held := makeIssue(7, "high", "XS", 30)
+	held.OnHold = true
+	_, err = st.Link(wire.LineageLinkRequest{From: repo.issue(5), To: repo.issue(9),
+		Rel: lineage.RelPartOf, Source: lineage.SourceForge}, now)
+	must(t, err)
+	lane.collectIssues(st, []lineage.Snapshot{
+		makeIssue(1, "medium", "XS", 30),
+		makeIssue(2, "high", "S", 10),
+		makeIssue(3, "high", "XS", 1),
+		makeIssue(8, "high", "XS", 2),
+		makeIssue(4, "high", "XS", 20, "Bug"),
+		makeIssue(5, "high", "XS", 20),
+		makeIssue(6, "high", "XS", 20, "epic"),
+		held,
+	}, map[string][]wire.WorkLaneName{})
+	var got []string
+	for _, item := range lane.Issues {
+		got = append(got, item.Ref)
+	}
+	want := []string{repo.issue(8).Ref, repo.issue(3).Ref, repo.issue(2).Ref, repo.issue(1).Ref, held.Ref}
+	if !slices.Equal(got, want) {
+		t.Fatalf("standing lane contains %v, want %v", got, want)
+	}
+}

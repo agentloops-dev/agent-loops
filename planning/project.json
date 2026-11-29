@@ -1,0 +1,7 @@
+{
+  "name": "planning",
+  "$schema": "../node_modules/nx/schemas/project-schema.json",
+  "root": "planning",
+  "tags": ["inputs-only"],
+  "targets": {}
+}

@@ -112,22 +112,21 @@ func TestLineagePlanningPoll(t *testing.T) {
 	}
 }
 
-func TestLineagePlanningRepoGoals(t *testing.T) {
+func TestLineagePlanningRepoDocuments(t *testing.T) {
 	folder := filepath.Join("..", "..", "..")
 	scope := wire.Ref{Provider: "github", Topic: "agentloops-dev/agent-loops"}
-	count := 0
+	goals, lanes := 0, 0
 	err := readPlanningFolder(t.Context(), folder, scope, func(path string, s lineage.Snapshot, err error) {
-		if !strings.HasPrefix(path, "planning/goals/") {
-			return
-		}
 		if err != nil {
 			t.Errorf("%s: %v", path, err)
 		} else if s.Type == lineage.KindGoal {
-			count++
+			goals++
+		} else if s.Type == lineage.KindLane {
+			lanes++
 		}
 	})
-	if err != nil || count < 5 {
-		t.Fatalf("found %d goals: %v", count, err)
+	if err != nil || goals < 5 || lanes < 2 {
+		t.Fatalf("found %d goals and %d lanes: %v", goals, lanes, err)
 	}
 }
 
@@ -156,7 +155,7 @@ func TestLineagePlanningFormat(t *testing.T) {
 	}
 	for _, query := range []string{
 		"is:issue", "repo:upstream/work", "repo:upstream/work is:issue is:open is:closed",
-		"repo:upstream/work is:issue -label:feature", "repo:upstream/work is:issue label:x,y",
+		"repo:upstream/work is:issue no:label", "repo:upstream/work is:issue label:x,y",
 		"repo:upstream/work is:issue sort:updated-asc", "repo:upstream/work is:issue label:" + strings.Repeat("a", 64),
 	} {
 		if err := validateLaneFilter("github", query, "updated-asc"); err == nil {
