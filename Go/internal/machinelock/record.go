@@ -307,3 +307,27 @@ func SetupScriptOf(content []byte) (wire.SetupScriptApproval, error) {
 	}
 	return a, nil
 }
+
+// SignSetupDelivery gives a setup.sh the sender's signature. Unlike a live
+// request, the delivery can wait until its target connects. The approval
+// binds both the script's hash and scope to this signature.
+func SignSetupDelivery(key *ecdsa.PrivateKey, setup wire.SetupDeliver) (wire.SetupScriptDelivery, error) {
+	signature, err := SignData(key, setupDeliveryData(setup.Approval))
+	return wire.SetupScriptDelivery{Setup: setup, Sender: PublicKey(key), Signature: signature}, err
+}
+
+// CheckSetupSender checks the delivery's machine signature against the lock.
+func CheckSetupSender(state *State, delivery wire.SetupScriptDelivery) (Member, error) {
+	sender, ok := state.Member(delivery.Sender)
+	if !ok || sender.Kind != wire.LockEntryKindAddMachine {
+		return Member{}, ErrNotMember
+	}
+	if !VerifyData(delivery.Sender, setupDeliveryData(delivery.Setup.Approval), delivery.Signature) {
+		return Member{}, ErrForged
+	}
+	return sender, nil
+}
+
+func setupDeliveryData(approval wire.LockRecord) []byte {
+	return append([]byte("agents-setup-script-delivery/1\n"), RecordData(approval)...)
+}

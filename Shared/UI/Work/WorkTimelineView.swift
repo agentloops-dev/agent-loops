@@ -735,7 +735,7 @@ struct WorkTimelinePane: View {
         let line = row.line
         let waits = if case .waits = line.how { true } else { false }
         return HStack(alignment: .center, spacing: 10) {
-            RoundedRectangle(cornerRadius: 2).fill(colour).frame(width: 4).frame(maxHeight: .infinity)
+            RoundedRectangle(cornerRadius: Paper.Radius.pill).fill(colour).frame(width: 4).frame(maxHeight: .infinity)
             VStack(alignment: .leading, spacing: 3) {
                 HStack(alignment: .firstTextBaseline, spacing: 6) {
                     Text(line.title).appText(.supporting).fontWeight(.semibold).lineLimit(2)
@@ -1106,7 +1106,7 @@ private struct Drawing {
             // 8 times in 10: a thin bar after the forecast.
             if let band = line.band, axis.x(band.end) > rect.maxX {
                 let bar = CGRect(x: rect.maxX, y: mid - 2, width: axis.x(band.end) - rect.maxX, height: 4)
-                gc.fill(Path(roundedRect: bar, cornerRadius: 2), with: .color(later(line).opacity(0.35)))
+                gc.fill(Path(roundedRect: bar, cornerRadius: Paper.Radius.pill), with: .color(later(line).opacity(0.35)))
             }
             // The words: the title in the block, white on the solid span and the colour on the ghost; or after the block.
             var trailing = 0.0
@@ -1162,7 +1162,7 @@ private struct Drawing {
     func drawChip(_ gc: inout GraphicsContext, _ words: String, line: WorkTimeline.Line, x: Double, y: Double) {
         let width = WorkTimeline.chipWidth(words, measure: WorkTimelinePane.measure)
         let rect = CGRect(x: x, y: y - 8, width: width, height: 16)
-        let shape = Path(roundedRect: rect, cornerRadius: 8)
+        let shape = Path(roundedRect: rect, cornerRadius: Paper.Radius.control)
         let tint = Self.bandTint(line.priorityBand)
         let edge: Color = switch tint {
         case .failure: Paper.lineFailure

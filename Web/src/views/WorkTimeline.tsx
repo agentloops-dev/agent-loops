@@ -461,11 +461,11 @@ function Plot({ timeline: t, drawn, reading, working, goals, lanes }: {
   return (
     <div class="timeline">
       <div class="timeline-scroll" ref={scroller} onScroll={onScroll}>
-        <div class="timeline-content" style={{ width: `${axis.width + gutterWidth}px` }}>
+        <div class="timeline-content" style={{ /* design-token-ignore inline-style: The width follows the time axis and measured gutter. */ width: `${axis.width + gutterWidth}px` }}>
           {/* Each band's name on its first row (#6089, #6093): it stays at the leading edge while the plot scrolls in
               time, and moves with the rows. */}
-          <div class="timeline-gutter" style={{ width: `${gutterWidth}px` }} aria-hidden="true">
-            <div class="timeline-gutter-corner" style={{ height: `${axisHeight}px` }} />
+          <div class="timeline-gutter" style={{ /* design-token-ignore inline-style: The gutter width follows its measured content. */ width: `${gutterWidth}px` }} aria-hidden="true">
+            <div class="timeline-gutter-corner" style={{ /* design-token-ignore inline-style: The corner height follows the measured axis. */ height: `${axisHeight}px` }} />
             <svg width={gutterWidth} height={height}>{d.gutter()}</svg>
           </div>
           <div class="timeline-plot-column">
@@ -502,7 +502,7 @@ function Plot({ timeline: t, drawn, reading, working, goals, lanes }: {
                 )}
                 {items.map(({ line, line2 }) => (
                   <li key={line.id}>
-                    <button type="button" class="timeline-list-row" style={{ "--c": d.colour(line) }}
+                    <button type="button" class="timeline-list-row" style={{ /* design-token-ignore inline-style: The timeline maps each lane to a colour. */ "--c": d.colour(line) }}
                       aria-label={`${line.title}${spokenChip(line)}, ${line.done} of ${line.total} done, ${line2}`}
                       onClick={() => go({ nav: "work", section: "issue", item: line.epic })}>
                       <span class="edge" aria-hidden="true" />
@@ -514,7 +514,7 @@ function Plot({ timeline: t, drawn, reading, working, goals, lanes }: {
                         <span class={`quiet small${line.how.how === "waits" ? " waits" : ""}`}>{line2}</span>
                       </span>
                       <span class="timeline-list-progress small quiet" aria-hidden="true">
-                        <span class="track"><span class="fill" style={{ width: `${line.total ? Math.round(100 * line.done / line.total) : 0}%` }} /></span>
+                        <span class="track"><span class="fill" style={{ /* design-token-ignore inline-style: The bar width follows the fraction complete. */ width: `${line.total ? Math.round(100 * line.done / line.total) : 0}%` }} /></span>
                         {line.done} of {line.total}
                       </span>
                     </button>
@@ -616,7 +616,7 @@ class Drawing {
       const words = blockWords(l, axis, measure, { next: nextInRow(this.lines, l), left: left + 2, trailing: pill });
       out.push(
         <g key={`block ${l.id}`} class={`timeline-block${this.isWorking(l) ? " working" : ""}${l.how.how === "held" ? " held" : ""}`}
-          style={{ "--c": c }}>
+          style={{ /* design-token-ignore inline-style: The timeline maps each lane to a colour. */ "--c": c }}>
           {/* An epic a session is in a turn on now (#4265): a soft glow that breathes; with Reduce Motion, still. */}
           <defs>
             <clipPath id={solid}><rect x={wx} y={-100} width={wex - wx} height={height + 200} /></clipPath>
@@ -647,7 +647,7 @@ class Drawing {
             // ◐: a ring at Now, its left half filled; the half turns about the ring's centre.
             <g class="timeline-working">
               <circle cx={nowX} cy={mid} r={5} />
-              <path style={{ transformOrigin: `${nowX}px ${mid}px` }} d={`M${nowX},${mid - 5} A5,5 0 0 0 ${nowX},${mid + 5} Z`} />
+              <path style={{ /* design-token-ignore inline-style: The rotation point follows the current-time marker. */ transformOrigin: `${nowX}px ${mid}px` }} d={`M${nowX},${mid - 5} A5,5 0 0 0 ${nowX},${mid + 5} Z`} />
             </g>
           )}
           {/* → for a block that goes on past the right edge. */}

@@ -373,7 +373,7 @@ private struct EntryRow: View {
                         .environment(\.textFillsWidth, false)
                         .appText(.reading)
                         .padding(12)
-                        .paperWell(in: RoundedRectangle(cornerRadius: 12))
+                        .paperWell(in: RoundedRectangle(cornerRadius: Paper.Radius.card))
                         .copiesMessage(entry)
                 }
                 .padding(.leading, 60)
@@ -386,7 +386,7 @@ private struct EntryRow: View {
                     .environment(\.textFillsWidth, false)
                     .appText(.reading)
                     .padding(12)
-                    .paperWell(in: RoundedRectangle(cornerRadius: 12))
+                    .paperWell(in: RoundedRectangle(cornerRadius: Paper.Radius.card))
                     .copiesMessage(entry)
                     .padding(.leading, 60)
                     .frame(maxWidth: .infinity, alignment: .trailing)
@@ -611,9 +611,9 @@ struct QueuedPromptRow: View {
                 .lineLimit(1...12)
                 .focused($editorFocused)
                 .padding(12)
-                .paperWell(in: RoundedRectangle(cornerRadius: 12))
+                .paperWell(in: RoundedRectangle(cornerRadius: Paper.Radius.card))
                 .overlay {
-                    RoundedRectangle(cornerRadius: 12).strokeBorder(.tint, lineWidth: 1)
+                    RoundedRectangle(cornerRadius: Paper.Radius.card).strokeBorder(.tint, lineWidth: 1)
                 }
                 .onAppear { editorFocused = true }
                 // Sent while it was being changed: the change is asked for anyway, and the
@@ -672,9 +672,9 @@ struct QueuedPromptRow: View {
                 .appText(.reading)
                 .foregroundStyle(.secondary)
                 .padding(12)
-                .paperWell(in: RoundedRectangle(cornerRadius: 12))
+                .paperWell(in: RoundedRectangle(cornerRadius: Paper.Radius.card))
                 .overlay {
-                    RoundedRectangle(cornerRadius: 12)
+                    RoundedRectangle(cornerRadius: Paper.Radius.card)
                         .strokeBorder(.quaternary, style: StrokeStyle(lineWidth: 1, dash: [4, 3]))
                 }
                 // No title says it is waiting, so the label does; one element, so the
@@ -941,7 +941,7 @@ private struct ToolCallLine: View {
                     .padding(10)
             }
             .frame(maxHeight: 260)
-            .paperWell(in: RoundedRectangle(cornerRadius: 8))
+            .paperWell(in: RoundedRectangle(cornerRadius: Paper.Radius.card))
         }
     }
 

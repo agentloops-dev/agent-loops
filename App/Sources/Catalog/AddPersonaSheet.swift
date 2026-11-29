@@ -512,8 +512,8 @@ private struct PersonaFileReader: View {
             .padding(14)
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
-        .background(Paper.raised, in: RoundedRectangle(cornerRadius: 10))
-        .overlay(RoundedRectangle(cornerRadius: 10).strokeBorder(Paper.rule, lineWidth: 1))
+        .background(Paper.raised, in: RoundedRectangle(cornerRadius: Paper.Radius.card))
+        .overlay(RoundedRectangle(cornerRadius: Paper.Radius.card).strokeBorder(Paper.rule, lineWidth: 1))
     }
 }
 
@@ -527,6 +527,6 @@ private struct PersonaNote: View {
             .fixedSize(horizontal: false, vertical: true)
             .padding(10)
             .frame(maxWidth: .infinity, alignment: .leading)
-            .background((attention ? SharedInk.warning : SharedInk.reach).opacity(0.12), in: RoundedRectangle(cornerRadius: 8))
+            .background((attention ? SharedInk.warning : SharedInk.reach).opacity(0.12), in: RoundedRectangle(cornerRadius: Paper.Radius.control))
     }
 }

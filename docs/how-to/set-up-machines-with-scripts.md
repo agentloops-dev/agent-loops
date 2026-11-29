@@ -33,8 +33,8 @@ machines, has **Review…**: it shows what changed, and **Approve** approves it 
 Each runs with `bash -e` and no input. Its exit code is the result. Put your checks at the
 end, so that a check that fails makes the step fail.
 
-Scripts are not secret: Agent Loops sends `root.sh` to the provider in the machine's first
-boot. Do not put a token in a script.
+The provider receives `root.sh` for first boot. The control plane can read the approved
+`setup.sh`. Keep tokens in Secrets.
 
 ## An example: `gh`
 
@@ -98,9 +98,10 @@ hold it.
 
 ## What runs, and when
 
-You approve each script on a device of your machine lock before it is used, and again each
-time it changes. Agent Loops uses a script only when the file is the text you approved. With
-no lock, no script runs, and the step says so.
+Approve each script on a device in your machine lock. Approve changes before they can run.
+The control plane keeps the approved copy of `setup.sh` for new machines until you replace
+or remove its approval. A new machine gets that copy after it joins your lock, even if
+the approving machine is offline. Projects wait for the script to finish.
 
 ### Approving a script
 
@@ -115,10 +116,10 @@ says **Approve and Make Anyway**: keep tokens in Secrets, and read them with `ag
   making and says *root.sh changed*, with **Review root.sh**. After you approve it, the pool
   makes machines again and replaces its unclaimed ones, which ran the older `root.sh`. A
   claim from New Machine asks for `setup.sh` the same way.
-- **An agent's `make_machine`** cannot approve a script. When `setup.sh` changed, its card
-  says so, and the new machine is made without it. When `root.sh` changed, it asks nothing,
-  and tells the agent that you approve it with New Machine.
-- **Send Set-up…** on a machine's page shows the same change for that one machine.
+- **An agent's `make_machine`** cannot approve a script. When `setup.sh` changes, the last
+  approved copy is still in use. When `root.sh` changes, the make stops until you approve it.
+- **Send Set-up…** on a machine's page shows the changes for that machine. The control
+  plane keeps the send until the machine gets it or for seven days.
 
 This check is against mistakes. It is not a wall: agents on the machine with your scripts run
 as your user, and can change the files.

@@ -186,7 +186,7 @@ struct SubagentStepsView: View {
                     }
                     .padding(10)
                     .frame(maxWidth: .infinity, alignment: .leading)
-                    .paperWell(in: RoundedRectangle(cornerRadius: 8))
+                    .paperWell(in: RoundedRectangle(cornerRadius: Paper.Radius.card))
                 }
                 let steps = ChatThoughts.shown(TranscriptEntry.display(entries, subagent: item.id),
                                                showsThoughts: showsThoughts)

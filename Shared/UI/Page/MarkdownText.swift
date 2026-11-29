@@ -149,7 +149,7 @@ struct MarkdownText: View {
                     .textSelection(.enabled)
                     .padding(10)
             }
-            .paperWell(in: RoundedRectangle(cornerRadius: 8))
+            .paperWell(in: RoundedRectangle(cornerRadius: Paper.Radius.card))
             if codeRuns, caret == nil, let command = ShellCommand.runnable(tag: language, text: text) {
                 RunCommandBar(command: command)
             }

@@ -75,3 +75,21 @@ func DeleteAll(ctx context.Context, s Store) (int, error) {
 	}
 	return len(keys), nil
 }
+
+// FolderLock returns the folder transaction lock with the tenant prefix applied.
+func FolderLock(s Store) func(context.Context, string) (func(), error) {
+	switch s := s.(type) {
+	case *Folder:
+		return s.LockFolder
+	case *Prefixed:
+		lock := FolderLock(s.Inner)
+		if lock != nil {
+			return func(ctx context.Context, key string) (func(), error) {
+				return lock(ctx, s.prefix+key)
+			}
+		}
+	case interface{ Unwrap() Store }:
+		return FolderLock(s.Unwrap())
+	}
+	return nil
+}

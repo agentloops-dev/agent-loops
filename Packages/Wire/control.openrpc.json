@@ -7,6 +7,11 @@
   },
   "x-declared-capabilities": [
     {
+      "name": "providers.projects/1",
+      "by": "control",
+      "description": "The control plane accepts project ids in providers/create and keeps them for the new host to pull after Your set-up."
+    },
+    {
       "name": "machine.setup-attempt/1",
       "by": "control",
       "description": "The control plane accepts numbered set-up attempts and acknowledges replayed reports."
@@ -112,6 +117,27 @@
       }
     },
     {
+      "name": "artifacts/getPolicy",
+      "x-capability": "artifacts.policy/1",
+      "description": "Read configured and effective folder policy for a project, artifact or version.",
+      "paramStructure": "by-name",
+      "params": [
+        {
+          "name": "params",
+          "required": true,
+          "schema": {
+            "$ref": "schema/artifacts.schema.json#/definitions/ArtifactPolicyAsk"
+          }
+        }
+      ],
+      "result": {
+        "name": "result",
+        "schema": {
+          "$ref": "schema/artifacts.schema.json#/definitions/ArtifactPolicyResult"
+        }
+      }
+    },
+    {
       "name": "artifacts/put",
       "x-capability": "artifacts/1",
       "description": "A client (#5953): a new version of an artifact, as an OCI image manifest whose layers are blobs in the store; the head moves by a conditional write, and a writer whose parents are not the heads makes a second head, never an overwrite. The author is the caller's person.",
@@ -129,6 +155,48 @@
         "name": "result",
         "schema": {
           "$ref": "schema/artifacts.schema.json#/definitions/ArtifactPutResult"
+        }
+      }
+    },
+    {
+      "name": "artifacts/setPolicy",
+      "x-capability": "artifacts.policy/1",
+      "description": "An admin changes folder policy with a revision check.",
+      "paramStructure": "by-name",
+      "params": [
+        {
+          "name": "params",
+          "required": true,
+          "schema": {
+            "$ref": "schema/artifacts.schema.json#/definitions/ArtifactPolicySet"
+          }
+        }
+      ],
+      "result": {
+        "name": "result",
+        "schema": {
+          "$ref": "schema/artifacts.schema.json#/definitions/ArtifactPolicyResult"
+        }
+      }
+    },
+    {
+      "name": "artifacts/verify",
+      "x-capability": "artifacts.policy/1",
+      "description": "Check the folder artifact head, version log and manifests.",
+      "paramStructure": "by-name",
+      "params": [
+        {
+          "name": "params",
+          "required": true,
+          "schema": {
+            "$ref": "schema/artifacts.schema.json#/definitions/ArtifactVersionsAsk"
+          }
+        }
+      ],
+      "result": {
+        "name": "result",
+        "schema": {
+          "$ref": "schema/core.schema.json#/definitions/Empty"
         }
       }
     },
@@ -3655,6 +3723,27 @@
       }
     },
     {
+      "name": "machine/setupScript",
+      "x-capability": "machine.setup-script/1",
+      "description": "A machine in the lock reads or acknowledges its setup.sh.",
+      "paramStructure": "by-name",
+      "params": [
+        {
+          "name": "params",
+          "required": true,
+          "schema": {
+            "$ref": "schema/machines.schema.json#/definitions/MachineSetupScriptRead"
+          }
+        }
+      ],
+      "result": {
+        "name": "result",
+        "schema": {
+          "$ref": "schema/machines.schema.json#/definitions/MachineSetupScriptResult"
+        }
+      }
+    },
+    {
       "name": "machine/setupStep",
       "x-capability": "machine/1",
       "description": "A host, while agents-host install --join runs on it (#5355): a step started, going on, done or failed. The control plane keeps each step's start and end, so the time to ready is measured.",
@@ -3677,8 +3766,8 @@
     },
     {
       "name": "machine/setupWork",
-      "x-capability": "machine/1",
-      "description": "A host (#6890, #6896): what its set-up has left. A machine a warm pool made asks it for the pool's projects, and for the steps to run once a person claims it.",
+      "x-capability": "machine.setup-work/2",
+      "description": "A host reads its remaining set-up steps and the repositories it must pull.",
       "paramStructure": "by-name",
       "params": [
         {
@@ -3707,6 +3796,27 @@
           "required": true,
           "schema": {
             "$ref": "schema/machines.schema.json#/definitions/MachineStatus"
+          }
+        }
+      ],
+      "result": {
+        "name": "result",
+        "schema": {
+          "$ref": "schema/core.schema.json#/definitions/Empty"
+        }
+      }
+    },
+    {
+      "name": "machine/storeSetupScript",
+      "x-capability": "machine.setup-script/1",
+      "description": "A machine in the lock stores setup.sh with its signed approval.",
+      "paramStructure": "by-name",
+      "params": [
+        {
+          "name": "params",
+          "required": true,
+          "schema": {
+            "$ref": "schema/machines.schema.json#/definitions/SetupDeliver"
           }
         }
       ],

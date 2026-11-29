@@ -316,7 +316,7 @@ struct PromptBar: View {
         }
         .padding(10)
         .frame(minHeight: 94, alignment: .topLeading)
-        .paperRaised(in: RoundedRectangle(cornerRadius: 18))
+        .paperRaised(in: RoundedRectangle(cornerRadius: Paper.Radius.floating))
     }
 
     /// Why nothing can be sent on the Mac's host now, in its organisation's words (#998). A

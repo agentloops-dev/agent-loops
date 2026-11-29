@@ -144,3 +144,25 @@ trying it out only.
 
 - [Set up Agent Loops on this Mac](set-up-on-this-mac.md), for a single copy on a Mac.
 - [The control plane](../explanation/control-plane.md).
+
+## Protect artifacts with Object Lock
+
+Turn on S3 Object Lock for the bucket before you set artifact policy. You can leave the
+bucket's default retention unset. Agent Loops applies the policy to the manifest and
+the blobs of each version. Give the control plane's bucket credentials permission to
+read the Object Lock configuration and to read and set object retention and legal holds.
+To delete a blob, the credentials also need permission to delete its S3 object version.
+Some providers, including MinIO, require permission to bypass governance when Agent Loops
+upgrades a governance lock to compliance. The upgrade keeps the later retention date.
+
+The shared blob keeps the latest retention date and the strongest retention mode.
+A legal hold stays on that blob until the last held version releases it. Use the artifact
+policy API to change legal holds. Set bucket access and lifecycle rules that keep current
+artifact objects readable. S3 allows a delete marker to hide a protected version.
+[How S3 Object Lock works](https://docs.aws.amazon.com/AmazonS3/latest/userguide/object-lock.html)
+
+Each tenant has an `v1/artifacts/policy-transaction.json` record under its store prefix.
+Control plane copies use this record to make one artifact policy change or publish one
+artifact version at a time. If a copy stops during a change and the claim stays in use,
+stop all control plane copies that use the tenant's store. Set the contents of that record
+to the four bytes `free`, start the copies again and repeat the interrupted operation.

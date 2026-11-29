@@ -78,13 +78,25 @@ func TestSetupReportsAreSentInOrderAfterTheHostHasJoined(t *testing.T) {
 
 func TestARefusedSetupReportStaysAtItsOffset(t *testing.T) {
 	t.Parallel()
-	data := []byte("invalid\n" + `{"step":"install","state":"done","attempt":2}` + "\n")
+	data := []byte("invalid\n" + `{"step":"install","state":"waiting","attempt":2,"nextAttemptAt":"2026-11-29T09:00:00Z"}` + "\n" +
+		`{"step":"install","state":"running","attempt":2}` + "\n")
+	due := wire.DateOf(time.Date(2026, 11, 29, 9, 0, 0, 0, time.UTC))
 	offset := 0
 	accept := false
 	ask := func(_ context.Context, _ string, params any) (json.RawMessage, error) {
 		r := params.(wire.MachineSetupReport)
 		if r.Attempt == nil || *r.Attempt != 2 {
 			t.Fatalf("report: %+v", r)
+		}
+		switch r.State {
+		case wire.MachineSetupStateWaiting:
+			if r.NextAttemptAt == nil || *r.NextAttemptAt != due {
+				t.Fatalf("queued retry time = %v, want %v", r.NextAttemptAt, due)
+			}
+		case wire.MachineSetupStateRunning:
+			if r.NextAttemptAt != nil {
+				t.Fatalf("old report has a retry time: %v", *r.NextAttemptAt)
+			}
 		}
 		if !accept {
 			return nil, errors.New("control plane refused the report")

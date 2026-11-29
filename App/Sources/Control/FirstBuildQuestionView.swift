@@ -140,7 +140,7 @@ struct FirstBuildQuestionView: View {
             }
         }
         .padding(14)
-        .paperRaised(in: RoundedRectangle(cornerRadius: 18))
+        .paperRaised(in: RoundedRectangle(cornerRadius: Paper.Radius.card))
     }
 
     /// The idea that shows, faded into the next one; with Reduce Motion it just changes.

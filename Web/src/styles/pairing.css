@@ -17,7 +17,7 @@
 .pairing-card .huddle { display: block; margin-bottom: 16px; overflow: visible; }
 
 .pairing-card h1 {
-  font-size: 1.25rem;
+  font-size: var(--type-title);
   margin: 0 0 12px;
 }
 
@@ -57,7 +57,7 @@
 
 .pairing-note {
   color: var(--paper-secondary);
-  font-size: 0.75rem;
+  font-size: var(--type-fine);
 }
 
 /* The organisation's providers, first (#1002, FR-026): a full-width button each, then Use an Email. */
@@ -83,10 +83,10 @@
   margin: 0 0 16px;
 }
 
-.pairing-ask h2 { font-size: 0.875rem; margin: 0; }
+.pairing-ask h2 { font-size: var(--type-supporting); margin: 0; }
 
 .pairing-ask-code code {
-  font-size: 1.5rem;
+  font-size: var(--type-title);
   font-weight: 600;
   letter-spacing: 0.15em;
 }

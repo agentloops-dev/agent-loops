@@ -67,9 +67,10 @@ func (r *setupRetry) wait(ctx context.Context, err error, firstDelay time.Durati
 var setupHTTPStatus = regexp.MustCompile(`(?i)\b(?:answered |http[ /]+(?:status[ :]+)?|status(?: code)?[ :=]+|unexpected status |api error[: ]+|\bE)(408|429|500|502|503|504)\b|\b(408 Request Timeout|429 Too Many Requests|500 Internal Server Error|502 Bad Gateway|503 Service Unavailable|504 Gateway Timeout)\b`)
 
 func setupNetworkError(err error) bool {
+	var project projectNetworkError
 	var dns *net.DNSError
 	var socket *net.OpError
-	if errors.As(err, &dns) || errors.Is(err, context.DeadlineExceeded) ||
+	if errors.As(err, &project) || errors.As(err, &dns) || errors.Is(err, context.DeadlineExceeded) ||
 		errors.Is(err, io.EOF) || errors.Is(err, io.ErrUnexpectedEOF) ||
 		errors.As(err, &socket) && (socket.Timeout() || socket.Net == "unix" && errors.Is(socket, syscall.ENOENT)) {
 		return true
@@ -87,7 +88,7 @@ func setupNetworkError(err error) bool {
 		"couldn’t reach the internet to download", "no such host", "name resolution", "could not resolve host",
 		"connection refused", "connection reset", "connection timed out", "network is unreachable",
 		"i/o timeout", "client.timeout exceeded", "context deadline exceeded", "tls handshake timeout", "unexpected eof", "econnreset", "econnrefused", "etimedout",
-		"enotfound", "eai_again", "network error", "error sending request",
+		"enotfound", "eai_again", "network error", "error sending request", "this machine is not connected to the control plane",
 	} {
 		if strings.Contains(words, phrase) {
 			return true

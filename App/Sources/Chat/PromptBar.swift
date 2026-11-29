@@ -143,39 +143,37 @@ struct PromptBar: View {
     }
 
     var body: some View {
-        GlassEffectContainer(spacing: 12) {
-            VStack(alignment: .leading, spacing: 12) {
-                whereAndWhat
-                startingOnOut
-                setupScriptFailed
-                if draftLostSomething {
-                    Text(PromptWords.draftLostSomething)
-                        .appText(.fine)
-                        .foregroundStyle(.secondary)
-                }
-                if isCompleting {
-                    CommandList(commands: matchingCommands, selected: selectedCommand,
-                                choose: accept)
-                        .transition(.opacity)
-                }
-                if isMentioning {
-                    MentionList(mentions: mentions, selected: selectedMention, choose: accept)
-                        .transition(.opacity)
-                }
-                if agent == nil, let refusal = model.draftSandboxRefusal {
-                    sandboxRefusal(refusal)
-                }
-                if agent == nil, let reasons = model.draftAutoRefusal {
-                    autoRefusal(reasons)
-                }
-                // On its way (#87): a start can take seconds, making a worktree and a
-                // runtime. A send has only the spinner in the button (#5856).
-                if agent == nil, model.isStarting {
-                    Telling(host: recipient, doing: AgentState.startingLabel)
-                }
-                field
-                options
+        VStack(alignment: .leading, spacing: 12) {
+            whereAndWhat
+            startingOnOut
+            setupScriptFailed
+            if draftLostSomething {
+                Text(PromptWords.draftLostSomething)
+                    .appText(.fine)
+                    .foregroundStyle(.secondary)
             }
+            if isCompleting {
+                CommandList(commands: matchingCommands, selected: selectedCommand,
+                            choose: accept)
+                    .transition(.opacity)
+            }
+            if isMentioning {
+                MentionList(mentions: mentions, selected: selectedMention, choose: accept)
+                    .transition(.opacity)
+            }
+            if agent == nil, let refusal = model.draftSandboxRefusal {
+                sandboxRefusal(refusal)
+            }
+            if agent == nil, let reasons = model.draftAutoRefusal {
+                autoRefusal(reasons)
+            }
+            // On its way (#87): a start can take seconds, making a worktree and a
+            // runtime. A send has only the spinner in the button (#5856).
+            if agent == nil, model.isStarting {
+                Telling(host: recipient, doing: AgentState.startingLabel)
+            }
+            field
+            options
         }
         // The same column the transcript draws in, so the bar's edges track its edges
         // at every width (FR-021).
@@ -705,7 +703,7 @@ struct PromptBar: View {
         }
         .padding(10)
         .frame(minHeight: 94, alignment: .topLeading)
-        .paperRaised(in: RoundedRectangle(cornerRadius: 18))
+        .paperRaised(in: RoundedRectangle(cornerRadius: Paper.Radius.floating))
         // A file dragged onto the prompt is a file you are talking about.
         .dropDestination(for: URL.self) { urls, _ in
             for url in urls { attach(url) }
@@ -1124,7 +1122,7 @@ struct PromptBar: View {
             .controlSize(.small)
         }
         .padding(10)
-        .background(StateTint.warning.color?.opacity(0.07) ?? .clear, in: RoundedRectangle(cornerRadius: 8))
+        .background(StateTint.warning.color?.opacity(0.07) ?? .clear, in: RoundedRectangle(cornerRadius: Paper.Radius.control))
     }
 
     /// The command sandbox, beside the mode it is so often mistaken for (064, FR-004).
@@ -1270,7 +1268,7 @@ struct PromptBar: View {
             }
         }
         .padding(10)
-        .background(StateTint.warning.color?.opacity(0.07) ?? .clear, in: RoundedRectangle(cornerRadius: 8))
+        .background(StateTint.warning.color?.opacity(0.07) ?? .clear, in: RoundedRectangle(cornerRadius: Paper.Radius.control))
     }
 
     private var labelDraft: some View {

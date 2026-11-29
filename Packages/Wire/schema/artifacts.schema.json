@@ -178,6 +178,125 @@
       ],
       "additionalProperties": false
     },
+    "ArtifactPolicyAsk": {
+      "type": "object",
+      "properties": {
+        "topic": {
+          "type": "string"
+        },
+        "id": {
+          "type": "string"
+        },
+        "number": {
+          "type": "integer"
+        }
+      },
+      "required": [
+        "topic"
+      ],
+      "additionalProperties": false
+    },
+    "ArtifactPolicyResult": {
+      "type": "object",
+      "properties": {
+        "revision": {
+          "type": "string"
+        },
+        "configured": {
+          "$ref": "#/definitions/ArtifactPolicyRules"
+        },
+        "effective": {
+          "$ref": "#/definitions/ArtifactPolicyRules"
+        },
+        "enforcement": {
+          "type": "string"
+        },
+        "lockMode": {
+          "type": "string",
+          "enum": ["retention", "compliance"]
+        },
+        "retainUntil": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "hold": {
+          "type": "boolean"
+        },
+        "notice": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "revision",
+        "configured",
+        "effective",
+        "enforcement"
+      ],
+      "additionalProperties": false
+    },
+    "ArtifactPolicyRules": {
+      "type": "object",
+      "properties": {
+        "mutability": {
+          "type": "string",
+          "enum": [
+            "new-version-only",
+            "immutable"
+          ]
+        },
+        "retainDays": {
+          "type": "integer"
+        },
+        "mode": {
+          "type": "string",
+          "enum": ["retention", "compliance"]
+        }
+      },
+      "required": [
+        "mutability",
+        "retainDays"
+      ],
+      "additionalProperties": false
+    },
+    "ArtifactPolicySet": {
+      "type": "object",
+      "properties": {
+        "topic": {
+          "type": "string"
+        },
+        "id": {
+          "type": "string"
+        },
+        "number": {
+          "type": "integer"
+        },
+        "revision": {
+          "type": "string"
+        },
+        "policy": {
+          "$ref": "#/definitions/ArtifactPolicyRules"
+        },
+        "mode": {
+          "type": "string",
+          "enum": [
+            "retention",
+            "compliance"
+          ]
+        },
+        "retainUntil": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "hold": {
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "topic",
+        "revision"
+      ],
+      "additionalProperties": false
+    },
     "ArtifactPut": {
       "type": "object",
       "description": "artifacts/put: a new version of an artifact, or its first, which makes the record. At most 64 layers and 24 MiB in all.",
@@ -303,7 +422,11 @@
             "$ref": "#/definitions/ArtifactLayer"
           },
           "description": "Its files; absent in a listing."
-        }
+        },
+        "retainUntil": {"type": "string", "format": "date-time"},
+        "hold": {"type": "boolean"},
+        "enforcement": {"type": "string"},
+        "lockMode": {"type": "string", "enum": ["retention", "compliance"]}
       },
       "required": [
         "number",

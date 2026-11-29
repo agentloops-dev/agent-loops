@@ -10,7 +10,7 @@ public extension DaemonAPI {
         case mcpServers, agentConfig, runtimes, costLimits, notifications, accounts, timeZone, environment
         /// What agents call the person, Auto's settings and retention (#5573): set once by the
         /// Mac, which the control plane sends to each machine, in place of a call to each.
-        case person, auto, retention
+        case person, auto, retention, artifactFeatures
     }
 
     /// The timeZone part (#4818): the person's time zone, which their Mac sets from its own
@@ -77,6 +77,7 @@ public extension DaemonAPI {
         public var auto: JSONValue?
         /// How long archived agents are kept (#5573), as a `RetentionSettings`.
         public var retention: JSONValue?
+        public var artifactFeatures: JSONValue?
         public var updated: String?
 
         public subscript(part: UserSettingsPartName) -> JSONValue? {
@@ -92,6 +93,7 @@ public extension DaemonAPI {
             case .person: person
             case .auto: auto
             case .retention: retention
+            case .artifactFeatures: artifactFeatures
             }
         }
     }

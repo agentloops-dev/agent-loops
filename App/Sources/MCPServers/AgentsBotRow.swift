@@ -114,7 +114,7 @@ struct MakeAgentsBotSheet: View {
                             .padding(.horizontal, 12).padding(.vertical, 8)
                     }
                 }
-                .paperRaised(in: RoundedRectangle(cornerRadius: 8))
+                .paperRaised(in: RoundedRectangle(cornerRadius: Paper.Radius.card))
                 Text(Words.never).appText(.fine).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
                 Toggle(Words.publicToggle, isOn: $isPublic).appText(.supporting).disabled(step != .asking)
                 Text(Words.publicHelp).appText(.fine).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
@@ -154,7 +154,7 @@ struct MakeAgentsBotSheet: View {
             }
             .padding(12)
             .frame(maxWidth: .infinity, alignment: .leading)
-            .background(Paper.accent.opacity(0.1), in: RoundedRectangle(cornerRadius: 8))
+            .background(Paper.accent.opacity(0.1), in: RoundedRectangle(cornerRadius: Paper.Radius.control))
         case .failed(let why):
             SheetNote(text: why, reservesSpace: false)
         }

@@ -11,7 +11,7 @@
 .files-pick { display: inline-flex; gap: 4px; align-items: center; }
 .work-files-page .plus { color: var(--forge-open); font-variant-numeric: tabular-nums; }
 .work-files-page .minus { color: var(--forge-closed); font-variant-numeric: tabular-nums; }
-.work-files-page .change, .files-sheet .change { font-size: 0.75rem; color: var(--paper-tertiary); }
+.work-files-page .change, .files-sheet .change { font-size: var(--type-fine); color: var(--paper-tertiary); }
 .files-empty { padding: 40px 0; text-align: center; }
 
 .files-body { display: block; }
@@ -27,9 +27,9 @@
 .files-list li button:hover { background: var(--paper-wash); }
 .files-list .words { flex: 1; min-width: 0; overflow: hidden; display: flex; flex-direction: column; }
 .files-list .name, .files-list .folder { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.files-list .name { font-size: 0.8125rem; }
+.files-list .name { font-size: var(--type-supporting); }
 .files-list .counts { flex: none; }
-.files-list.placeholder .bar { display: block; height: 12px; margin: 6px 0; border-radius: 6px; background: var(--paper-wash); }
+.files-list.placeholder .bar { display: block; height: 12px; margin: 6px 0; border-radius: var(--radius-control); background: var(--paper-wash); }
 .files-list.placeholder .bar.short { width: 60%; }
 
 /* The cards: a bordered card per file, its header sticky while its lines scroll; a click on it collapses the card. */
@@ -38,16 +38,16 @@
 .work-files-page .files-card { margin: 0; }
 .files-card { border: 1px solid var(--paper-rule); border-radius: var(--radius-card); background: var(--paper-raised); }
 .files-card-head { box-sizing: border-box; position: sticky; top: 0; z-index: 1; display: flex; gap: 8px; align-items: center; width: 100%; padding: 8px 12px;
-  border: none; border-bottom: 1px solid var(--paper-rule); border-radius: var(--radius-card) var(--radius-card) 0 0;
+  border: none; border-bottom: 1px solid var(--paper-rule); border-radius: var(--radius-card) var(--radius-card) var(--radius-square) var(--radius-square);
   background: var(--paper-well); color: inherit; font: inherit; text-align: left; cursor: pointer; }
 .files-card.collapsed .files-card-head { border-bottom: none; border-radius: var(--radius-card); }
 .files-card-head .path { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font: 0.8125rem/1.4 var(--font-mono); }
 .files-card-head .spacer { flex: 1; }
 .files-card-head .counts { flex: none; }
-.files-card .file-diff { border-radius: 0 0 var(--radius-card) var(--radius-card); background: var(--paper-raised); }
+.files-card .file-diff { border-radius: var(--radius-square) var(--radius-square) var(--radius-card) var(--radius-card); background: var(--paper-raised); }
 .files-note { margin: 0; padding: 10px 12px; }
 .files-cards.placeholder .files-card-head { cursor: default; }
-.files-cards.placeholder .bar { display: block; height: 12px; width: 40%; border-radius: 6px; background: var(--paper-wash); }
+.files-cards.placeholder .bar { display: block; height: 12px; width: 40%; border-radius: var(--radius-control); background: var(--paper-wash); }
 .files-cards.placeholder .files-card-lines { height: 120px; }
 @media (prefers-reduced-motion: no-preference) {
   .files-cards.placeholder .bar, .files-list.placeholder .bar { animation: work-shimmer 1.6s ease-in-out infinite alternate; }

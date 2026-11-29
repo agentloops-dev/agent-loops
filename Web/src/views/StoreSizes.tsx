@@ -138,7 +138,7 @@ const columns = (now: number): Column<StoreRow>[] => [
     <ul class="stores-limits" title={limitTitle(r.store)}>
       {limitsOf(r.store).map((l) => (
         <li key={l.kind}>
-          {l.percent !== undefined && <span class={`report-bar${l.percent > 100 ? " over" : ""}`} aria-hidden="true"><span style={{ width: `${Math.max(1, Math.min(100, l.percent))}%` }} /></span>}
+          {l.percent !== undefined && <span class={`report-bar${l.percent > 100 ? " over" : ""}`} aria-hidden="true"><span style={{ /* design-token-ignore inline-style: The bar width follows the fraction of storage used. */ width: `${Math.max(1, Math.min(100, l.percent))}%` }} /></span>}
           <span class="small">{limitWords(l)}</span>
         </li>
       ))}

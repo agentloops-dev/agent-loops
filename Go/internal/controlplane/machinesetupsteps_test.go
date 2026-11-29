@@ -210,7 +210,7 @@ func TestAStepBesideAFailedOneStillEnds(t *testing.T) {
 }
 
 // #7167: a warm pool's machine is ready only once root set-up is done, its claim keeps root set-up
-// as the pool's, and your set-up runs after the claim, after the projects.
+// as the pool's, and Your set-up runs before the claim pulls projects again.
 func TestAPoolMachineNeedsRootSetUpAndItsClaimKeepsIt(t *testing.T) {
 	t.Parallel()
 	p, _, made, pool := poolPlane(t)
@@ -228,7 +228,7 @@ func TestAPoolMachineNeedsRootSetUpAndItsClaimKeepsIt(t *testing.T) {
 	if stage() != stageReady {
 		t.Fatal("not ready with root set-up and its projects")
 	}
-	if _, err := b.Bind(p.s.localOwner(), "do-1", "ws-1", nil, pool.Projects); err != nil {
+	if _, err := b.Bind(p.s.localOwner(), "do-1", "ws-1", nil, []string{"prj-app"}); err != nil {
 		t.Fatal(err)
 	}
 	stored, _, err := p.s.readMachineSetup(ctx, made)
@@ -241,7 +241,7 @@ func TestAPoolMachineNeedsRootSetUpAndItsClaimKeepsIt(t *testing.T) {
 	if next := stored.next(); next == nil || *next != wire.MachineSetupStepIDProjects {
 		t.Fatalf("next: %v", next)
 	}
-	for _, id := range []wire.MachineSetupStepID{wire.MachineSetupStepIDProjects, wire.MachineSetupStepIDUser,
+	for _, id := range []wire.MachineSetupStepID{wire.MachineSetupStepIDUser, wire.MachineSetupStepIDProjects,
 		wire.MachineSetupStepIDSignIn, wire.MachineSetupStepIDSmoke} {
 		for _, state := range []wire.MachineSetupState{wire.MachineSetupStateRunning, wire.MachineSetupStateDone} {
 			must(t, p.s.setupStep(ctx, made, rep(id, state)))
@@ -249,7 +249,7 @@ func TestAPoolMachineNeedsRootSetUpAndItsClaimKeepsIt(t *testing.T) {
 	}
 	stored, _, _ = p.s.readMachineSetup(ctx, made)
 	ids := stepIDs(stored)
-	if stored.Ready == nil || slices.Index(ids, wire.MachineSetupStepIDUser) != slices.Index(ids, wire.MachineSetupStepIDProjects)+1 {
+	if stored.Ready == nil || slices.Index(ids, wire.MachineSetupStepIDUser)+1 != slices.Index(ids, wire.MachineSetupStepIDProjects) {
 		t.Fatalf("%v %v", ids, stored.Ready)
 	}
 }
@@ -424,5 +424,42 @@ func TestAMadeMachinesProjectsWaitForTheSendersAnswer(t *testing.T) {
 	runSteps(t, pasted, now, setupSteps[:4]...)
 	if pasted.waitUser(now) {
 		t.Fatal("a pasted machine waits")
+	}
+}
+
+func TestSetupRetryTimeSurvivesStorageUntilTheStepMovesOn(t *testing.T) {
+	t.Parallel()
+	now := time.Date(2026, 11, 29, 9, 0, 0, 0, time.UTC)
+	step := wire.MachineSetupStepIDCreate
+	for _, state := range []wire.MachineSetupState{
+		wire.MachineSetupStateWaiting, wire.MachineSetupStateRunning, wire.MachineSetupStateNeedsYou,
+		wire.MachineSetupStateDone, wire.MachineSetupStateFailed,
+	} {
+		t.Run(string(state), func(t *testing.T) {
+			var old storedSetupStep
+			must(t, json.Unmarshal([]byte(`{"id":"create","state":"waiting"}`), &old))
+			st := newStoredSetup(now)
+			*st.step(step) = old
+			if st.wire(now, nil).Steps[0].NextAttemptAt != nil {
+				t.Fatal("old record has a retry time")
+			}
+
+			due := wire.DateOf(now.Add(time.Second))
+			_, _, err := st.report(wire.MachineSetupReport{Step: step, State: wire.MachineSetupStateWaiting,
+				Attempt: new(int64(1)), NextAttemptAt: &due}, now)
+			must(t, err)
+			data, err := json.Marshal(st)
+			must(t, err)
+			var kept storedSetup
+			must(t, json.Unmarshal(data, &kept))
+			if got := kept.wire(now, nil).Steps[0].NextAttemptAt; got == nil || *got != due {
+				t.Fatalf("retry date = %v, want %v", got, due)
+			}
+			_, _, err = kept.report(rep(step, state), now.Add(time.Second))
+			must(t, err)
+			if kept.step(step).NextAttemptAt != nil || kept.wire(now, nil).Steps[0].NextAttemptAt != nil {
+				t.Fatal("retry time was kept after the report cleared it")
+			}
+		})
 	}
 }

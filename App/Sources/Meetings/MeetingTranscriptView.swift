@@ -383,7 +383,7 @@ private struct LevelMeter: View {
     var body: some View {
         HStack(alignment: .center, spacing: 2) {
             ForEach(Self.shape.indices, id: \.self) { index in
-                RoundedRectangle(cornerRadius: 1.5)
+                RoundedRectangle(cornerRadius: Paper.Radius.pill)
                     .fill(Paper.accent)
                     .frame(width: 3, height: max(3, 15 * CGFloat(level) * Self.shape[index]))
             }

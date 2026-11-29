@@ -116,10 +116,9 @@ Put the wireframes where Alex can see them ("Where wireframes go", below).
 
 ## Stage 5: High-fidelity wireframes (gate 2)
 
-Make the same screens again, at high fidelity. Use the design tokens
-(`design/tokens.json`, `docs/reference/design-system.md`) and the look of each
-platform: Liquid Glass on the Mac, iPhone and iPad, and standard web patterns on the
-web.
+Make the same screens again, at high fidelity. Use Paper on the Mac, iPhone,
+iPad and web. Use the tokens in `design/tokens.json` and the standard components
+in `docs/reference/design-system.md`.
 
 **Gate 2: Alex reviews the UX.** Never skip this gate. Ask with `ask_question`, with a
 link to the pictures. When Alex asks for changes, change the wireframes and ask again.

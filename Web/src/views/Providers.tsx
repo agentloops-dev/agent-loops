@@ -18,7 +18,7 @@ import { MachinePicker } from "./MachinePicker";
 import { MachineDialog } from "./MachineDialog";
 import { makers } from "../model/machineFromRepository";
 import { adminsOnly, providerLine as groupLine } from "../model/teamGroups";
-import { ask } from "./MessageKinds";
+import { FieldNote, ask } from "./MessageKinds";
 import { hasWarmPools, useWarmPools, WarmPoolsSection } from "./WarmPools";
 import { marks, useTick } from "./MachineSetup";
 import { offersOneClick, oneClickPlan, oneClickWords, type OneClickPlan } from "../model/oneClickMake";
@@ -47,8 +47,8 @@ export function ProvidersSection({ store }: { store: Store }) {
     <section aria-labelledby="settings-providers">
       <h3 class="section-head" id="settings-providers">{words.heading}</h3>
       {off && <p class="hint">{off}</p>}
-      {problem && <p class="hint failure">{problem}</p>}
-      {said && <p class="hint failure">{said}</p>}
+      {problem && <FieldNote>{problem}</FieldNote>}
+      {said && <FieldNote>{said}</FieldNote>}
       {!off && providers?.map((p) => (
         <Fragment key={p.id}>
           <ProviderCard store={store} provider={p} say={setSaid} edit={() => setEditing(p)}

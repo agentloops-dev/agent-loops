@@ -24,7 +24,7 @@ import { auditAccount, type CardPart, cardParts, copiedSeconds, copyText, named,
 import { Modal } from "./Modal";
 import { SecretInfoLine } from "./SecretInfoLine";
 import { LastUpdate } from "./LastUpdate";
-import { ask } from "./MessageKinds";
+import { FieldNote, ask } from "./MessageKinds";
 import { Icon } from "./Icon";
 import { useNarrow } from "./SecretsPage";
 
@@ -190,9 +190,9 @@ export function AccountsPage({ store, down }: { store: Store; down: boolean }) {
 
   const listPane = (
     <div class="secrets-list" role="listbox" aria-label="Accounts" tabIndex={0} onKeyDown={listKeys}>
-      {problem.value && <p class="hint failure">{problem.value}</p>}
+      {problem.value && <FieldNote>{problem.value}</FieldNote>}
       {only && all.value.some((a) => accountSecretName(a) !== null) &&
-        <p class="hint attention"><Icon name="triangle-alert" />{" "}{onlyMachineLine(only, names)}</p>}
+        <FieldNote tone="attention">{onlyMachineLine(only, names)}</FieldNote>}
       {list.length === 0 && readAt.value !== undefined && <p class="hint">{w.none}</p>}
       {list.length > 0 && groups.length === 0 && search.value && (
         <p class="hint">{noMatch(search.value)}{" "}
@@ -415,7 +415,7 @@ function AccountDetail({ store, item, rows, down, save, remove }: {
           ))}
           {value !== null && !card && <code class="secret-shown no-select">{value}</code>}
           {value !== null && <span class="hint small">{revealWords.shown}</span>}
-          {problems.value[key] && <span class="hint failure" role="status">{problems.value[key]}</span>}
+          {problems.value[key] && <FieldNote as="span" role="status">{problems.value[key]}</FieldNote>}
         </dd>
       </>
     );

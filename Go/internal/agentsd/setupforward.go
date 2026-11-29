@@ -3,7 +3,6 @@ package agentsd
 import (
 	"bytes"
 	"context"
-	"encoding/json"
 	"log"
 	"os"
 	"path/filepath"
@@ -22,6 +21,7 @@ const setupForwardEvery = 2 * time.Second
 // what it said before the host had joined is sent when the host has.
 func (d *Daemon) StartSetupReports() {
 	d.resumeUserSetup()
+	d.goJob("pull stored setup.sh", d.watchSetupScripts)
 	d.goJob("resume installer", d.resumeInstaller)
 	d.goJob("setup reports", func() {
 		d.forwardSetupReports(d.ctx, filepath.Join(d.Store.Loc.Root, hostsetup.ReportsFile), setupForwardEvery)
@@ -59,8 +59,6 @@ func (d *Daemon) forwardSetupReports(ctx context.Context, file string, every tim
 	var retryAt time.Time
 	var backoff time.Duration
 	watch, next := true, time.Time{}
-	// An installer that still runs asks setup/projects within setupInstallerGone (#7559).
-	d.projectsAskedAt.Store(time.Now().UnixNano())
 	again := d.userSetupChanges()
 	for {
 		pause := every
@@ -121,8 +119,8 @@ func forwardSetupReportLines(ctx context.Context, ask askControl, data []byte, o
 		if end < 0 {
 			return offset, prelude, nil
 		}
-		var report wire.MachineSetupReport
-		if json.Unmarshal(rest[:end], &report) != nil {
+		report, err := hostsetup.DecodeReport(rest[:end])
+		if err != nil {
 			log.Printf("setup: skipping invalid report at offset %d", offset)
 			offset += end + 1
 			continue
@@ -138,6 +136,7 @@ func forwardSetupReportLines(ctx context.Context, ask askControl, data []byte, o
 		}
 		if !attempts {
 			report.Attempt = nil
+			report.NextAttemptAt = nil
 			if report.State == wire.MachineSetupStateWaiting && report.Detail != nil &&
 				strings.HasPrefix(*report.Detail, "Trying again in ") {
 				report.State = wire.MachineSetupStateRunning

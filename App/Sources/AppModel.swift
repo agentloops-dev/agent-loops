@@ -154,9 +154,6 @@ final class AppModel {
     /// Sends under way from this Mac's host, and those that stopped with a problem (#4613).
     /// Each is a row in the Folders column until it is a folder there, or is put away.
     var sends: [FolderSend] = []
-    /// The sends that ended, so an answer to `folders/send` that comes after the end adds
-    /// no row.
-    @ObservationIgnored var sendsEnded: Set<UUID> = []
     /// Bring-backs under way into this Mac's host, and those that ended (#4640). Each is a
     /// row in the Folders column until it is put away; one that went well says what moved.
     var bringBacks: [FolderBringBack] = []

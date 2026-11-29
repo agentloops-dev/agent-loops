@@ -67,6 +67,24 @@ struct MachineSetupWordsTests {
         #expect(MachineSetupWords.line(.init(id: "smoke", state: .waiting)) == "Not yet")
     }
 
+    @Test func projectPullShowsTheCurrentRetryDelayAndKeepsTheReason() {
+        let step = DaemonAPI.MachineSetupStep(id: "projects", state: .waiting,
+                                              detail: "Trying again in 30 s: Could not reach github.com.",
+                                              nextAttemptAt: start.addingTimeInterval(30))
+        #expect(MachineSetupWords.name(step) == "Pull projects")
+        #expect(MachineSetupWords.line(step, now: start.addingTimeInterval(11))
+            == "Trying again in 19 s: Could not reach github.com.")
+        #expect(MachineSetupWords.line(step, now: start.addingTimeInterval(31))
+            == "Trying again…: Could not reach github.com.")
+    }
+
+    @Test func projectPullShowsWhatItWaitsForAndWhenThereAreNoProjects() {
+        let waiting = DaemonAPI.MachineSetupStep(id: "projects", state: .waiting)
+        #expect(MachineSetupWords.line(waiting, waitingForUserSetup: true) == "Waiting for Your set-up.")
+        let done = DaemonAPI.MachineSetupStep(id: "projects", state: .done, detail: "No projects to prepare")
+        #expect(MachineSetupWords.line(done) == "No projects to pull.")
+    }
+
     @Test func timesAreShort() {
         #expect(MachineSetupWords.duration(42) == "42 s")
         #expect(MachineSetupWords.duration(120) == "2 min")
@@ -105,6 +123,16 @@ struct MachineSetupWordsTests {
         let json = #"{"id":"root","state":"done","detail":"x","warning":true,"hash":"ab12"}"#
         let step = try JSONDecoder().decode(DaemonAPI.MachineSetupStep.self, from: Data(json.utf8))
         #expect(step.warning == true && step.hash == "ab12")
+    }
+
+    @Test func retryTimeDecodesWhenPresent() throws {
+        let decoder = JSONDecoder()
+        let waiting = #"{"id":"install","state":"waiting","nextAttemptAt":800000000}"#
+        let step = try decoder.decode(DaemonAPI.MachineSetupStep.self, from: Data(waiting.utf8))
+        #expect(step.nextAttemptAt == Date(timeIntervalSinceReferenceDate: 800000000))
+        let older = #"{"id":"install","state":"waiting"}"#
+        let olderStep = try decoder.decode(DaemonAPI.MachineSetupStep.self, from: Data(older.utf8))
+        #expect(olderStep.nextAttemptAt == nil)
     }
 
     /// #7159: the root command sheet's words, and what its calls answer.

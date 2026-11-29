@@ -153,7 +153,7 @@ export function ContextMenu() {
     }
   };
   return (
-    <div class="popover context-menu" role="menu" ref={menu} style={{ left: `${left}px`, top: `${top}px` }} onKeyDown={keys}>
+    <div class="popover context-menu" role="menu" ref={menu} style={{ /* design-token-ignore inline-style: The menu follows its activation point. */ left: `${left}px`, top: `${top}px` }} onKeyDown={keys}>
       {shown.items.map((item) => item.heading
         ? <p key={item.label} class="context-menu-heading small" role="presentation">{item.label}</p>
         : (

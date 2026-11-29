@@ -5,6 +5,8 @@ import (
 	"testing"
 	"testing/synctest"
 	"time"
+
+	"github.com/agentloops-dev/agent-loops/Go/wire"
 )
 
 type retryMakeProvider struct {
@@ -64,6 +66,22 @@ func checkCreateRetry(t *testing.T, known bool, wantMakes, wantLists int) {
 		return []MachineInfo{workspace}, nil
 	}
 	h.providers.connections[id] = p
+	say := h.providers.hooks.SetupStep
+	var due *wire.Date
+	h.providers.hooks.SetupStep = func(host string, report wire.MachineSetupReport) {
+		switch report.State {
+		case wire.MachineSetupStateWaiting:
+			due = report.NextAttemptAt
+			if due == nil || !due.Time().After(time.Now()) {
+				t.Fatalf("waiting retry time = %v", due)
+			}
+		case wire.MachineSetupStateRunning:
+			if report.NextAttemptAt != nil || due == nil || time.Since(due.Time()).Abs() > time.Microsecond {
+				t.Fatalf("resumed at %v after scheduled retry %v, report: %+v", time.Now(), due, report)
+			}
+		}
+		say(host, report)
+	}
 	out, err := h.providers.makeWithRetry(id, workspace.Name, "h-made", "Asking", nil, nil)
 	if err != nil || out.Made == nil || out.Made.ID != workspace.ID || !out.Runs {
 		t.Fatalf("create = %#v, %v", out, err)

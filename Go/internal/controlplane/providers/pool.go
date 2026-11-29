@@ -16,7 +16,7 @@ import (
 // PoolMake makes a machine called name on a provider for a person, as providers/create does,
 // with the pool's size and region laid over what New Machine's form shows there. It returns the
 // provider's id of the workspace it made; the machine joins on its own first boot.
-func (p *Providers) PoolMake(person, provider, name, size, region string) (string, error) {
+func (p *Providers) PoolMake(person, provider, name, size, region string, projects []string) (string, error) {
 	options := p.formValues(person, provider)
 	if size = strings.TrimSpace(size); size != "" {
 		options["size"] = size
@@ -25,7 +25,7 @@ func (p *Providers) PoolMake(person, provider, name, size, region string) (strin
 		options["region"] = region
 	}
 	id := wire.ProviderID(provider)
-	created, err := p.create(ProviderCreate{ID: &id, Name: &name, Options: jsonValue(options)}, "warm pool", &Caller{Person: person})
+	created, err := p.create(ProviderCreate{ID: &id, Name: &name, Options: jsonValue(options), Projects: projects}, "warm pool", &Caller{Person: person})
 	if err != nil {
 		return "", err
 	}

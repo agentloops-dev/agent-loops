@@ -233,7 +233,7 @@ func (r *round) recordSteps() []func() error {
 func (r *round) orphanSteps() []func() error {
 	var steps []func() error
 	for i, step := range []func(context.Context, *records.Records, time.Time, int) (int, bool, error){
-		sweepOrphanLeases, sweepOrphanFolderLists, sweepRemovedOrgRoutes, sweepMachineNames, sweepScimNames, sweepRemovedOrgProviders, sweepRemovedSecrets,
+		sweepOrphanLeases, sweepOrphanFolderLists, sweepRemovedOrgRoutes, sweepMachineNames, sweepScimNames, sweepRemovedOrgProviders, sweepUserRecords,
 		sweepMachineSetups, sweepMachineVersions, sweepApprovalsOfGone, providers.SweepFailedMakes,
 	} {
 		steps = append(steps, func() error {
@@ -680,10 +680,18 @@ func sweepRemovedOrgRoutes(ctx context.Context, rs *records.Records, _ time.Time
 	return deleted, false, nil
 }
 
-// sweepRemovedSecrets deletes, at most most, people's removed secrets' tombstones 90 days
-// after their removal (#6780). full says it stopped at most.
-func sweepRemovedSecrets(ctx context.Context, rs *records.Records, now time.Time, most int) (deleted int, full bool, err error) {
-	deleted, err = usersettings.SweepRemovedSecrets(ctx, rs.Store, now, most)
+// sweepUserRecords lists the person's store prefix once for removed secrets and expired setup sends.
+func sweepUserRecords(ctx context.Context, rs *records.Records, now time.Time, most int) (int, bool, error) {
+	keys, err := rs.Store.List(ctx, usersettings.Prefix)
+	if err != nil {
+		return 0, false, err
+	}
+	secrets, err := usersettings.SweepRemovedSecrets(ctx, rs.Store, keys, now, most)
+	if err != nil {
+		return secrets, false, err
+	}
+	sends, err := sweepSetupSends(ctx, rs.Store, keys, now, most-secrets)
+	deleted := secrets + sends
 	return deleted, deleted >= most, err
 }
 

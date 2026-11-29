@@ -14,27 +14,37 @@ import (
 	"github.com/agentloops-dev/agent-loops/Go/wire"
 )
 
-// artifactsMethod answers artifacts/put, artifacts/get and artifacts/versions (#5953, spec
-// 5713 §1–2). Any person of the control plane may put and read an artifact; who may see a
-// project's artifacts, and the policy on them, are the policy tasks' (#5713 children 5, 9).
-// The author of a put is the caller's person, recorded, never what the call says.
+// artifactsMethod answers artifact reads, writes and folder policy calls.
 func (m *Methods) artifactsMethod(ctx context.Context, method string, params json.RawMessage, from Caller) (any, error) {
 	person := m.callerPerson(from)
 	if person == "" {
 		return nil, fail(notPermitted, "Only a person's app reads and writes artifacts.")
 	}
+	settings, err := m.s.users.Settings(ctx, person)
+	if err != nil {
+		return nil, err
+	}
+	var flags struct {
+		Artifacts bool `json:"artifacts"`
+	}
+	enabled := json.Unmarshal(settings.ArtifactFeatures, &flags) == nil && flags.Artifacts
 	switch method {
 	case "artifacts/put":
-		return m.putArtifact(ctx, params, person)
+		return m.putArtifact(ctx, params, person, enabled)
 	case "artifacts/get":
-		return m.getArtifact(ctx, params)
+		return m.getArtifact(ctx, params, person, enabled)
 	case "artifacts/versions":
-		return m.artifactVersions(ctx, params)
+		return m.artifactVersions(ctx, params, person, enabled)
+	case "artifacts/getPolicy", "artifacts/setPolicy", "artifacts/verify":
+		if !enabled {
+			return nil, fail(notSupported, "Turn on the artifacts feature to use artifact policy.")
+		}
+		return m.artifactPolicyMethod(ctx, method, params, person)
 	}
 	return nil, notFound(method)
 }
 
-func (m *Methods) putArtifact(ctx context.Context, params json.RawMessage, person string) (any, error) {
+func (m *Methods) putArtifact(ctx context.Context, params json.RawMessage, person string, policy bool) (any, error) {
 	request, err := require[wire.ArtifactPut](params, "ArtifactPut")
 	if err != nil {
 		return nil, err
@@ -43,16 +53,19 @@ func (m *Methods) putArtifact(ctx context.Context, params json.RawMessage, perso
 	put.Author = "person:" + person
 	rec, v, diverged, err := m.artifacts.Put(ctx, put)
 	if err != nil {
+		if errors.Is(err, artifacts.ErrPolicy) {
+			m.s.auditTo(m.s.personActor(person), "artifacts/put", "Refused an artifact write", artifacts.NameRef(put.Topic, put.ID).String())
+		}
 		return nil, artifactFailure(err)
 	}
-	out := wire.ArtifactPutResult{Artifact: artifactWire(rec), Version: versionWire(rec.Topic, v.Entry, v.Layers, nil)}
+	out := wire.ArtifactPutResult{Artifact: artifactWire(rec), Version: versionWire(rec.Topic, v.Entry, v.Layers, nil, policy && m.artifactPolicyAccess(rec.Topic, rec.ID, person) == nil)}
 	if diverged {
 		out.Diverged = &diverged
 	}
 	return out, nil
 }
 
-func (m *Methods) getArtifact(ctx context.Context, params json.RawMessage) (any, error) {
+func (m *Methods) getArtifact(ctx context.Context, params json.RawMessage, person string, policy bool) (any, error) {
 	request, err := require[wire.ArtifactGet](params, "ArtifactGet")
 	if err != nil {
 		return nil, err
@@ -71,10 +84,11 @@ func (m *Methods) getArtifact(ctx context.Context, params json.RawMessage) (any,
 			return nil, artifactFailure(err)
 		}
 	}
-	return wire.ArtifactGot{Artifact: artifactWire(rec), Version: versionWire(rec.Topic, v.Entry, v.Layers, content)}, nil
+	policy = policy && m.artifactPolicyAccess(rec.Topic, rec.ID, person) == nil
+	return wire.ArtifactGot{Artifact: artifactWire(rec), Version: versionWire(rec.Topic, v.Entry, v.Layers, content, policy)}, nil
 }
 
-func (m *Methods) artifactVersions(ctx context.Context, params json.RawMessage) (any, error) {
+func (m *Methods) artifactVersions(ctx context.Context, params json.RawMessage, person string, policy bool) (any, error) {
 	request, err := require[wire.ArtifactVersionsAsk](params, "ArtifactVersionsAsk")
 	if err != nil {
 		return nil, err
@@ -91,8 +105,9 @@ func (m *Methods) artifactVersions(ctx context.Context, params json.RawMessage) 
 		return nil, artifactFailure(err)
 	}
 	out := wire.ArtifactVersionPage{Versions: make([]wire.ArtifactVersion, 0, len(entries))}
+	policy = policy && m.artifactPolicyAccess(ref.Topic, ref.ID, person) == nil
 	for _, e := range entries {
-		out.Versions = append(out.Versions, versionWire(ref.Topic, e, nil, nil))
+		out.Versions = append(out.Versions, versionWire(ref.Topic, e, nil, nil, policy))
 	}
 	if next > 0 {
 		n := int64(next)
@@ -117,6 +132,12 @@ func artifactPut(r wire.ArtifactPut) artifacts.Put {
 // words; a store's own errors as asRPC says them.
 func artifactFailure(err error) error {
 	switch {
+	case errors.Is(err, artifacts.ErrPolicy):
+		return fail(notPermitted, "%s", strings.TrimPrefix(err.Error(), artifacts.ErrPolicy.Error()+": "))
+	case errors.Is(err, artifacts.ErrIntegrity):
+		return fail(storeUnavailable, "%s", err)
+	case errors.Is(err, blobstore.ErrMismatch):
+		return fail(storeUnavailable, "An artifact blob does not match its digest.")
 	case errors.Is(err, artifacts.ErrNotFound):
 		return fail(invalidParams, "There is no such artifact or version.")
 	case errors.Is(err, artifacts.ErrInvalid), errors.Is(err, artifacts.ErrLimit):
@@ -138,9 +159,24 @@ func artifactWire(r artifacts.Record) wire.Artifact {
 	return out
 }
 
-func versionWire(topic string, e artifacts.Entry, layers []ocispec.Descriptor, content [][]byte) wire.ArtifactVersion {
+func versionWire(topic string, e artifacts.Entry, layers []ocispec.Descriptor, content [][]byte, policy bool) wire.ArtifactVersion {
 	out := wire.ArtifactVersion{Number: int64(e.Number), Digest: string(e.Digest), Ref: artifacts.VersionRef(topic, e.Digest).String(),
 		Created: e.Created.UTC().Format(time.RFC3339Nano), Author: e.Author}
+	if policy && (e.RetainUntil != nil || e.Hold) {
+		if e.RetainUntil != nil {
+			value := e.RetainUntil.UTC().Format(time.RFC3339Nano)
+			out.RetainUntil = &value
+		}
+		out.Hold = &e.Hold
+		enforcement := e.Enforcement
+		if enforcement == "" {
+			enforcement = artifacts.StoreEnforcement
+		}
+		out.Enforcement = &enforcement
+		if enforcement == artifacts.BucketEnforcement && e.RetainUntil != nil {
+			out.LockMode = artifactLockMode(e.LockMode)
+		}
+	}
 	for _, p := range e.Parents {
 		out.Parents = append(out.Parents, string(p))
 	}

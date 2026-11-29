@@ -626,7 +626,7 @@ struct WorkCommentBox: View {
                 // The person's avatar comes with the forge's login for them (#4363); a person's glyph till then.
                 Image(icon: "person.crop.circle.fill")
                     // Sized to the timeline's avatar column, not to a text step: a marked decorative glyph.
-                    .font(.system(size: WorkTimelineEntry<EmptyView, EmptyView>.column))
+                    .glyph(size: WorkTimelineEntry<EmptyView, EmptyView>.column)
                     .foregroundStyle(.tertiary)
                     .frame(width: WorkTimelineEntry<EmptyView, EmptyView>.column)
                     .accessibilityHidden(true)

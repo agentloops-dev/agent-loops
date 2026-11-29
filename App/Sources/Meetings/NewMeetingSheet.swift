@@ -4,7 +4,7 @@ import EventKit
 import SwiftUI
 
 /// New Meeting (#7585, the gate-2 wireframes of #7329), behind the flag `meeting-mode`: the
-/// title (from the calendar event now, by EventKit), the folder, what to listen to (the
+/// title (with a calendar hint), the folder, what to listen to (the
 /// microphone, and the sound of each call app that runs), and the runtime. Start Listening
 /// makes the meeting's session and listens; the rising tone plays then (#7584).
 struct NewMeetingSheet: View {
@@ -14,6 +14,7 @@ struct NewMeetingSheet: View {
     let folder: FolderKey?
 
     @State private var title = ""
+    @State private var editedTitle = false
     @State private var calendarHint: String?
     @State private var chosenFolder: FolderKey?
     @State private var listensToMic = true
@@ -38,7 +39,7 @@ struct NewMeetingSheet: View {
             Text(MeetingLines.sheetTitle)
                 .appText(.title)
             field("Title") {
-                TextField("Meeting", text: $title, prompt: Text("Meeting"))
+                TextField("Meeting", text: Binding(get: { title }, set: editTitle), prompt: Text("Meeting"))
                     .textFieldStyle(.roundedBorder)
                 if let calendarHint { hint(calendarHint) }
             }
@@ -95,11 +96,21 @@ struct NewMeetingSheet: View {
             chosenFolder = folder.flatMap { key in folders.contains { $0.key == key } ? key : nil } ?? folders.first?.key
             callApps = MeetingDesk.runningCallApps()
             listensTo = Set(callApps.prefix(1).map(\.bundleID))
+            let nextTitle = await model.meetings.nextTitle()
+            if let nextTitle, !editedTitle, !Task.isCancelled { title = nextTitle }
+        }
+        .task {
             if let event = await MeetingCalendar.now() {
-                if title.isEmpty { title = event.title }
-                calendarHint = MeetingLines.calendarHint(start: event.start, end: event.end, attendees: event.attendees)
+                calendarHint = MeetingLines.calendarHint(title: event.title, start: event.start, end: event.end,
+                                                         attendees: event.attendees)
             }
         }
+    }
+
+    private func editTitle(_ words: String) {
+        guard title != words else { return }
+        title = words
+        editedTitle = true
     }
 
     private func field(_ label: String, @ViewBuilder _ content: () -> some View) -> some View {
@@ -153,7 +164,7 @@ extension MeetingDesk {
     #endif
 }
 
-/// The calendar event on now, for New Meeting's title (EventKit, on this Mac: no network).
+/// The calendar event on now, for New Meeting's hint (EventKit, on this Mac: no network).
 /// A scratch copy of the app never reads the person's calendar: a walk gives its own event.
 enum MeetingCalendar {
     struct Event: Sendable {

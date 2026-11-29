@@ -422,7 +422,7 @@ private struct WaitingNow: View {
                     .padding(.vertical, 8)
                 }
             }
-            .paperRaised(in: RoundedRectangle(cornerRadius: 10))
+            .paperRaised(in: RoundedRectangle(cornerRadius: Paper.Radius.card))
         }
     }
 }

@@ -44,7 +44,7 @@ export function MachineProcesses({ store, host, name, showsTotals = true, folds 
           {showsTotals && <div class="setting"><span>Memory</span><span>{machineMemoryWords(state.machine)}</span></div>}
           {state.processes.map((process) => (
             <div class="setting" key={process.pid} title={`Process ${process.pid}`}>
-              <span style={{ paddingLeft: `${Math.min(process.depth, 6) * 14}px` }}>
+              <span style={{ /* design-token-ignore inline-style: The indent follows the process tree depth. */ paddingLeft: `${Math.min(process.depth, 6) * 14}px` }}>
                 {process.name}
                 {process.depth === 0 && <span class="faint small"> Agent Loops’ daemon</span>}
                 {isSessionsOwn(process, state.processes) && (

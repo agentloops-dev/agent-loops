@@ -977,6 +977,40 @@ export interface ArtifactLayerPut {
   data: Base64;
 }
 
+export interface ArtifactPolicyAsk {
+  topic: string;
+  id?: string;
+  number?: number;
+}
+
+export interface ArtifactPolicyResult {
+  revision: string;
+  configured: ArtifactPolicyRules;
+  effective: ArtifactPolicyRules;
+  enforcement: string;
+  lockMode?: "retention" | "compliance";
+  retainUntil?: string;
+  hold?: boolean;
+  notice?: string;
+}
+
+export interface ArtifactPolicyRules {
+  mutability: "new-version-only" | "immutable";
+  retainDays: number;
+  mode?: "retention" | "compliance";
+}
+
+export interface ArtifactPolicySet {
+  topic: string;
+  id?: string;
+  number?: number;
+  revision: string;
+  policy?: ArtifactPolicyRules;
+  mode?: "retention" | "compliance";
+  retainUntil?: string;
+  hold?: boolean;
+}
+
 /**
  * artifacts/put: a new version of an artifact, or its first, which makes the record. At most 64
  * layers and 24 MiB in all.
@@ -1029,6 +1063,10 @@ export interface ArtifactVersion {
   tombstone?: boolean;
   /** Its files; absent in a listing. */
   layers?: ArtifactLayer[];
+  retainUntil?: string;
+  hold?: boolean;
+  enforcement?: string;
+  lockMode?: "retention" | "compliance";
 }
 
 /** artifacts/versions's answer: newest first. */
@@ -9754,35 +9792,14 @@ export interface MachineSetupDeliver {
 }
 
 /**
- * A project folder a pool machine gets: path is the folder on its sources, project the project id
- * it joins there, and sources the person's machines that have it, those online first.
- */
-export interface MachineSetupProject {
-  path: string;
-  project?: string;
-  sources: MachineSetupSource[];
-}
-
-/**
- * setup/projects: how the host's get of the pool's projects stands (#6890). pool is false for a
- * machine no warm pool made, which gets none. finished with no problem: folders are the folders
- * here.
- */
-export interface MachineSetupProjects {
-  pool: boolean;
-  finished: boolean;
-  detail?: string;
-  problem?: string;
-  folders: string[];
-}
-
-/**
  * machine/setupStep: a step of the installer on the machine (agents-host install --join), as it
  * starts, goes on and ends (#5355).
  */
 export interface MachineSetupReport {
   step: MachineSetupStepID;
   state: MachineSetupState;
+  /** When the next automatic attempt is due, while the step waits to retry. */
+  nextAttemptAt?: WireDate;
   detail?: string;
   error?: string;
   fromPool?: boolean;
@@ -9804,10 +9821,23 @@ export interface MachineSetupReport {
   warning?: boolean;
 }
 
-export interface MachineSetupSource {
-  machine: MachineRef;
+/** The clone address of a project selected for a machine. A missing repository has a problem. */
+export interface MachineSetupRepository {
+  id: string;
   name: string;
-  online: boolean;
+  repository?: ProjectRepository;
+  problem?: string;
+}
+
+/** Read a pending setup.sh, or acknowledge the one this machine kept. */
+export interface MachineSetupScriptRead {
+  accepted?: string;
+}
+
+/** A signed setup.sh for this machine, and an id to acknowledge an explicit send. */
+export interface MachineSetupScriptResult {
+  delivery?: SetupScriptDelivery;
+  id?: string;
 }
 
 export type MachineSetupState =
@@ -9827,6 +9857,8 @@ export interface MachineSetupStep {
   state: MachineSetupState;
   startedAt?: WireDate;
   endedAt?: WireDate;
+  /** When the next automatic attempt is due, while the step waits to retry. */
+  nextAttemptAt?: WireDate;
   detail?: string;
   error?: string;
   fromPool?: boolean;
@@ -9861,15 +9893,8 @@ export type MachineSetupStepID =
   | "user";
 
 /**
- * machine/setupWork: what the set-up of the machine that asks has left (#6890, #6896). pool: a warm
- * pool made it. claimed: a person claimed it, and from is the first of steps 6 to 8 that waits to
- * run (absent: none does now). done: nothing is left to ask for. projects: the project folders to
- * get, at their last commit. An unclaimed machine does step 6 and stops. waitUser (#7416): Your
- * set-up is on its way to this machine or runs there, and its projects wait for it: ask again, less
- * often each time. userFailed (#7546): Your set-up failed, so the projects, sign-in and smoke do
- * not start: ask again only when Your set-up runs again (Run Again, Send Set-up). from on a machine
- * that no pool made (pool false, #7559): Your set-up is done and the projects step has not begun,
- * so the host runs steps 6 to 8 when no installer asks for the projects (a reboot ended it).
+ * The set-up steps and project repositories assigned to the host that asks. Pull projects waits for
+ * Your set-up. An unclaimed pool machine stops before sign-in and smoke.
  */
 export interface MachineSetupWork {
   pool: boolean;
@@ -9883,7 +9908,9 @@ export interface MachineSetupWork {
    */
   retry?: MachineSetupStepID;
   from?: MachineSetupStepID;
-  projects: MachineSetupProject[];
+  projectIds?: string[];
+  repositories?: MachineSetupRepository[];
+  clones?: string[];
 }
 
 /**
@@ -12984,11 +13011,13 @@ export interface ProviderCreate {
   id?: ProviderID;
   name?: string;
   options?: JSONValue;
+  /** Project ids for the host to pull after Your set-up. */
+  projects?: string[];
   clones?: string[];
   /**
    * The repository to start it from (#1809), an https git address. A provider whose New Machine
    * form has `repository`, such as Codespaces, makes the workspace from it; any other has the host
-   * clone it once it joins, before `clones`.
+   * clone it after Your set-up, before the other raw clone addresses.
    */
   repository?: string;
 }
@@ -15686,6 +15715,16 @@ export interface SetupScriptApproval {
 }
 
 /**
+ * A durable delivery of setup.sh, signed by a machine of the lock for the scope in the signed
+ * approval.
+ */
+export interface SetupScriptDelivery {
+  setup: SetupDeliver;
+  sender: Base64;
+  signature: Base64;
+}
+
+/**
  * setup/scripts (#7167): this machine's two set-up scripts, root then setup, as a client reads them
  * to approve one.
  */
@@ -17390,6 +17429,11 @@ export interface UserSettings {
    * (user/setPolicy); a client cannot (user/setSettings refuses this part).
    */
   policy?: JSONValue;
+  /**
+   * The person's artifact feature flag on the control plane. The object has an artifacts boolean,
+   * off when absent.
+   */
+  artifactFeatures?: JSONValue;
   /** When a part last changed. */
   updated?: string;
 }
@@ -17430,7 +17474,8 @@ export type UserSettingsPartName =
   | "policy"
   | "person"
   | "auto"
-  | "retention";
+  | "retention"
+  | "artifactFeatures";
 
 /**
  * user/suspended (#1002, FR-018): to each machine of a suspended person, at hello before its
@@ -17654,7 +17699,7 @@ export interface WarmPool {
   region?: string;
   /** The runtimes to install; none means those of the pool's projects. */
   runtimes?: string[];
-  /** The project folders to send, at their last commit. */
+  /** The project ids for machines in this pool to pull. */
   projects?: string[];
   /** Machines kept ready (set up, unclaimed). 0 makes nothing. At most maxSize. */
   minReady: number;
@@ -19831,9 +19876,13 @@ export const Shapes: Record<string, { required: readonly string[]; optional: rea
   ArtifactGot: { required: ["artifact", "version"], optional: [] },
   ArtifactLayer: { required: ["mediaType", "digest", "size"], optional: ["title", "data"] },
   ArtifactLayerPut: { required: ["mediaType", "title", "data"], optional: [] },
+  ArtifactPolicyAsk: { required: ["topic"], optional: ["id", "number"] },
+  ArtifactPolicyResult: { required: ["revision", "configured", "effective", "enforcement"], optional: ["lockMode", "retainUntil", "hold", "notice"] },
+  ArtifactPolicyRules: { required: ["mutability", "retainDays"], optional: ["mode"] },
+  ArtifactPolicySet: { required: ["topic", "revision"], optional: ["id", "number", "policy", "mode", "retainUntil", "hold"] },
   ArtifactPut: { required: ["topic", "id", "layers"], optional: ["name", "kind", "labels", "parents", "capture", "tombstone"] },
   ArtifactPutResult: { required: ["artifact", "version"], optional: ["diverged"] },
-  ArtifactVersion: { required: ["number", "digest", "ref", "created", "author"], optional: ["parents", "capture", "tombstone", "layers"] },
+  ArtifactVersion: { required: ["number", "digest", "ref", "created", "author"], optional: ["parents", "capture", "tombstone", "layers", "retainUntil", "hold", "enforcement", "lockMode"] },
   ArtifactVersionPage: { required: ["versions"], optional: ["next"] },
   ArtifactVersionsAsk: { required: ["ref"], optional: ["before", "limit"] },
   ArtifactWriteRequest: { required: ["agentID", "path", "text"], optional: ["base"] },
@@ -20498,12 +20547,12 @@ export const Shapes: Record<string, { required: readonly string[]; optional: rea
   MachineSessionStart: { required: ["host", "start"], optional: [] },
   MachineSetup: { required: ["steps", "startedAt"], optional: ["readyAt"] },
   MachineSetupDeliver: { required: ["host"], optional: ["last"] },
-  MachineSetupProject: { required: ["path", "sources"], optional: ["project"] },
-  MachineSetupProjects: { required: ["pool", "finished", "folders"], optional: ["detail", "problem"] },
-  MachineSetupReport: { required: ["step", "state"], optional: ["detail", "error", "fromPool", "code", "hash", "attempt", "warning"] },
-  MachineSetupSource: { required: ["machine", "name", "online"], optional: [] },
-  MachineSetupStep: { required: ["id", "state"], optional: ["startedAt", "endedAt", "detail", "error", "fromPool", "slower", "hash", "warning"] },
-  MachineSetupWork: { required: ["pool", "claimed", "done", "projects"], optional: ["waitUser", "userFailed", "retry", "from"] },
+  MachineSetupReport: { required: ["step", "state"], optional: ["nextAttemptAt", "detail", "error", "fromPool", "code", "hash", "attempt", "warning"] },
+  MachineSetupRepository: { required: ["id", "name"], optional: ["repository", "problem"] },
+  MachineSetupScriptRead: { required: [], optional: ["accepted"] },
+  MachineSetupScriptResult: { required: [], optional: ["delivery", "id"] },
+  MachineSetupStep: { required: ["id", "state"], optional: ["startedAt", "endedAt", "nextAttemptAt", "detail", "error", "fromPool", "slower", "hash", "warning"] },
+  MachineSetupWork: { required: ["pool", "claimed", "done"], optional: ["waitUser", "userFailed", "retry", "from", "projectIds", "repositories", "clones"] },
   MachineStatus: { required: ["idle", "running"], optional: ["schedule"] },
   MachineStop: { required: ["host"], optional: ["confirmRunning"] },
   MachineTunnel: { required: ["up"], optional: ["problem"] },
@@ -20749,7 +20798,7 @@ export const Shapes: Record<string, { required: readonly string[]; optional: rea
   ProviderAdd: { required: ["name", "kind"], optional: ["id", "commands", "machine", "secrets"] },
   ProviderCarried: { required: [], optional: ["result", "error", "code"] },
   ProviderCarry: { required: ["provider", "record", "call"], optional: ["workspace", "name", "options", "firstBoot", "secrets"] },
-  ProviderCreate: { required: [], optional: ["id", "name", "options", "clones", "repository"] },
+  ProviderCreate: { required: [], optional: ["id", "name", "options", "projects", "clones", "repository"] },
   ProviderCreated: { required: ["workspace", "joining"], optional: [] },
   ProviderForget: { required: ["provider"], optional: [] },
   ProviderGroup: { required: ["provider"], optional: ["group"] },
@@ -20963,6 +21012,7 @@ export const Shapes: Record<string, { required: readonly string[]; optional: rea
   SetupRootLog: { required: ["text", "cut"], optional: [] },
   SetupScript: { required: ["name", "present", "approvals", "changed", "nextSeq"], optional: ["text", "hash", "size", "problem", "example", "approvedText", "approvedHash"] },
   SetupScriptApproval: { required: ["hash", "size"], optional: [] },
+  SetupScriptDelivery: { required: ["setup", "sender", "signature"], optional: [] },
   SetupScripts: { required: ["scripts"], optional: ["folder"] },
   SetupSend: { required: ["host", "approval"], optional: [] },
   SetupWanted: { required: ["host"], optional: [] },
@@ -21102,7 +21152,7 @@ export const Shapes: Record<string, { required: readonly string[]; optional: rea
   UserSecretRequest: { required: ["name"], optional: [] },
   UserSecretRow: { required: ["name", "updated", "machines"], optional: ["kind", "created", "hint", "lastOp", "backedUp", "leftOn", "version", "waiting", "needsApproval", "description", "savedBy"] },
   UserSecretSet: { required: ["name", "version", "values"], optional: ["kind", "needsApproval", "description", "offer"] },
-  UserSettings: { required: [], optional: ["mcpServers", "agentConfig", "agentConfigFiles", "runtimes", "costLimits", "notifications", "accounts", "timeZone", "environment", "person", "auto", "retention", "policy", "updated"] },
+  UserSettings: { required: [], optional: ["mcpServers", "agentConfig", "agentConfigFiles", "runtimes", "costLimits", "notifications", "accounts", "timeZone", "environment", "person", "auto", "retention", "policy", "artifactFeatures", "updated"] },
   UserSettingsChanged: { required: [], optional: ["parts", "agentConfigFiles", "secrets"] },
   UserSettingsPart: { required: ["part", "value"], optional: [] },
   UserSuspended: { required: ["user", "provider", "at"], optional: ["off"] },

@@ -6,6 +6,8 @@
 .message-icon.tone-failure { color: var(--tint-failure); }
 .message-icon.tone-success { color: var(--tint-vouched); }
 .message-icon.tone-neutral { color: var(--paper-secondary); }
+.field-note { color: var(--paper-ink); font-size: var(--type-fine); margin: 0; padding: 8px; }
+.field-note > .message-icon { display: inline-block; margin-inline-end: 4px; }
 .message-icon.spinner { width: 8px; height: 8px; }
 .message-words { flex: 1 1 0; min-width: 0; overflow-wrap: anywhere; }
 /* How old what is shown is (#5141): after a banner's words in its own colour; on its own, ink.secondary at the caption step. */
@@ -19,21 +21,21 @@
 .section-head-row > .last-update { margin-right: 8px; }
 .message-actions { flex: none; display: inline-flex; align-items: center; gap: 8px; flex-wrap: wrap; }
 /* A banner: inset at the top of its pane, under the toolbar; it comes and goes with a short animation. */
-.message-banner { display: flex; align-items: center; gap: 8px; margin: 8px 12px; padding: 7px 12px; font-size: 0.8125rem;
+.message-banner { display: flex; align-items: center; gap: 8px; margin: 8px 12px; padding: 7px 12px; font-size: var(--type-supporting);
   color: var(--paper-ink); background: var(--paper-raised); border: 1px solid var(--paper-rule);
   border-radius: var(--radius-card); animation: message-in 150ms ease-out; }
 /* Paper v2 (#4993): a tinted notice has a line in its colour and a 3px bar, as PaneBanner (#4999). */
-.message-banner.tone-attention { border-color: var(--line-attention); box-shadow: inset 3px 0 0 var(--tint-attention); }
-.message-banner.tone-warning { border-color: var(--line-warning); box-shadow: inset 3px 0 0 var(--tint-warning); }
-.message-banner.tone-failure { border-color: var(--line-failure); box-shadow: inset 3px 0 0 var(--tint-failure); }
-.message-banner.tone-success { border-color: var(--line-vouched); box-shadow: inset 3px 0 0 var(--tint-vouched); }
+.message-banner.tone-attention { border-color: var(--line-attention); box-shadow: var(--shadow-attention-bar); }
+.message-banner.tone-warning { border-color: var(--line-warning); box-shadow: var(--shadow-warning-bar); }
+.message-banner.tone-failure { border-color: var(--line-failure); box-shadow: var(--shadow-failure-bar); }
+.message-banner.tone-success { border-color: var(--line-vouched); box-shadow: var(--shadow-success-bar); }
 .message-toast.tone-success .message-icon { color: var(--tint-vouched); }
 @keyframes message-in { from { opacity: 0; transform: translateY(-4px); } }
 @keyframes toast-in { from { opacity: 0; transform: translateY(8px); } }
 /* The one toast: fixed at the bottom centre of the viewport, above the prompt bar. */
 .toasts { position: fixed; left: 50%; bottom: 24px; transform: translateX(-50%); z-index: 50; width: max-content;
   max-width: min(560px, calc(100vw - 32px)); pointer-events: none; }
-.message-toast { display: flex; align-items: center; gap: 10px; padding: 9px 12px 9px 14px; font-size: 0.8125rem;
+.message-toast { display: flex; align-items: center; gap: 10px; padding: 9px 12px 9px 14px; font-size: var(--type-supporting);
   color: var(--paper-ink); background: var(--paper-raised); border: 1px solid var(--paper-rule);
   border-radius: var(--radius-floating); box-shadow: var(--shadow-floating); pointer-events: auto;
   animation: toast-in 150ms ease-out; }

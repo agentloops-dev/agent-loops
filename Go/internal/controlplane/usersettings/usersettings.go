@@ -219,7 +219,7 @@ func partKind(part wire.UserSettingsPartName) (string, bool) {
 	case wire.UserSettingsPartNameMcpServers, wire.UserSettingsPartNameAgentConfig,
 		wire.UserSettingsPartNameRuntimes, wire.UserSettingsPartNameCostLimits, wire.UserSettingsPartNameNotifications,
 		wire.UserSettingsPartNameAccounts, wire.UserSettingsPartNameTimeZone, wire.UserSettingsPartNameEnvironment,
-		wire.UserSettingsPartNamePerson, wire.UserSettingsPartNameAuto, wire.UserSettingsPartNameRetention:
+		wire.UserSettingsPartNamePerson, wire.UserSettingsPartNameAuto, wire.UserSettingsPartNameRetention, wire.UserSettingsPartNameArtifactFeatures:
 		return "{", true
 	}
 	return "", false
@@ -228,7 +228,7 @@ func partKind(part wire.UserSettingsPartName) (string, bool) {
 // smallPart is a part with the smaller bound, MaxSmallPart.
 func smallPart(part wire.UserSettingsPartName) bool {
 	return part == wire.UserSettingsPartNamePerson || part == wire.UserSettingsPartNameAuto ||
-		part == wire.UserSettingsPartNameRetention
+		part == wire.UserSettingsPartNameRetention || part == wire.UserSettingsPartNameArtifactFeatures
 }
 
 // SetPart sets one part of a person's settings, or with a null value removes it from the
@@ -363,6 +363,8 @@ func partOf(s *wire.UserSettings, part wire.UserSettingsPartName) *wire.JSONValu
 		return &s.Auto
 	case wire.UserSettingsPartNameRetention:
 		return &s.Retention
+	case wire.UserSettingsPartNameArtifactFeatures:
+		return &s.ArtifactFeatures
 	}
 	return nil
 }
@@ -824,11 +826,7 @@ func cutName(name string) string {
 // RemovedSecretsKept after the removal (#6780), and says how many went. A secret set again
 // takes a version that is the time in milliseconds, so it is above a deleted one's. Each is
 // marked first, so a set at the same time is either kept or refused, never lost.
-func SweepRemovedSecrets(ctx context.Context, s store.Store, now time.Time, most int) (int, error) {
-	keys, err := s.List(ctx, Prefix)
-	if err != nil {
-		return 0, err
-	}
+func SweepRemovedSecrets(ctx context.Context, s store.Store, keys []store.Key, now time.Time, most int) (int, error) {
 	deleted := 0
 	for _, k := range keys {
 		if deleted >= most {

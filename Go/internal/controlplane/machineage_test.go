@@ -68,7 +68,7 @@ func TestMachineSetupsAgeOut(t *testing.T) {
 		t.Fatalf("%v: %d bytes", err, len(stored.Steps[0].Detail))
 	}
 	_, err = p.s.changeMachineSetup(t.Context(), "Waiting", false, func(s *storedSetup) error {
-		s.Projects = []string{strings.Repeat("x", machineSetupMost)}
+		s.ProjectIDs = []string{strings.Repeat("x", machineSetupMost)}
 		return nil
 	})
 	if err == nil {
