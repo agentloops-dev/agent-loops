@@ -1025,6 +1025,8 @@ type ArtifactPolicyResult struct {
 
 	Enforcement string `json:"enforcement"`
 
+	LockMode *string `json:"lockMode,omitzero"`
+
 	RetainUntil *string `json:"retainUntil,omitzero"`
 
 	Hold *bool `json:"hold,omitzero"`
@@ -1036,6 +1038,8 @@ type ArtifactPolicyRules struct {
 	Mutability string `json:"mutability"`
 
 	RetainDays int64 `json:"retainDays"`
+
+	Mode *string `json:"mode,omitzero"`
 }
 
 type ArtifactPolicySet struct {
@@ -1123,6 +1127,8 @@ type ArtifactVersion struct {
 	Hold *bool `json:"hold,omitzero"`
 
 	Enforcement *string `json:"enforcement,omitzero"`
+
+	LockMode *string `json:"lockMode,omitzero"`
 }
 
 // artifacts/versions's answer: newest first.
