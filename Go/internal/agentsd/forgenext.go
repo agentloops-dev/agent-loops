@@ -16,7 +16,8 @@ import (
 // forge/next (#5689, epic #5687): the work that is ready, in one order, with the reason for each
 // place, so a lead and Work take the same next item. The order is one for every folder (Alex,
 // 2026-11-15): on hold last, then priority, then size (Alex, 2026-11-24, #7034), then the oldest.
-// A milestone's due date gives no place (#7033). A standing epic's plan is in the same order (nextCompare), so the two never disagree.
+// A milestone's due date gives no place (#7033). Lane membership and update
+// order refine these keys for issues (#7712).
 
 // nextMost is how many rows forge/next gives.
 const nextMost = 100
@@ -149,20 +150,32 @@ func (d *Daemon) forgeNext(ctx context.Context, r wire.ForgeNextRequest) (wire.F
 		return wire.ForgeNext{}, err
 	}
 	var items []wire.ForgeItem
+	var lanes map[wire.LineageNode]nextLane
 	if r.Epic != nil {
 		items, err = d.forgeNextEpicChildren(ctx, method, *r.Epic, keep, tree)
+		if err == nil {
+			lanes = d.nextIssueOrder(items)
+		}
 	} else {
-		items, err = d.forgeNextFolderItems(ctx, method, r.Folder, epics, keep, tree, &out)
+		items, lanes, err = d.forgeNextFolderItems(ctx, method, r.Folder, epics, keep, tree, &out)
 	}
 	if err != nil {
 		return wire.ForgeNext{}, err
 	}
 	items = items[:min(len(items), nextMost)]
 	for n, i := range items {
-		aged := n+1 < len(items) && nextKeys(i, items[n+1]) == 0
+		lane := lanes[i.Node]
+		aged := lane.ref == "" && n+1 < len(items) && lanes[items[n+1].Node].ref == "" && nextKeys(i, items[n+1]) == 0
 		reasons := nextReasons(i, aged)
 		if tree.heldByEpic[i.Node] {
 			reasons[0] = "epic on hold"
+		}
+		if lane.ref != "" {
+			order := "least recently updated first"
+			if lane.filter.newestFirst {
+				order = "most recently updated first"
+			}
+			reasons = append(reasons, lane.title+" ("+order+")")
 		}
 		out.Rows = append(out.Rows, wire.ForgeNextRow{Item: i, Place: int64(n + 1), Reasons: reasons, OnHold: onHold(i)})
 	}
@@ -265,7 +278,6 @@ func (d *Daemon) forgeNextEpicChildren(ctx context.Context, method string, epic 
 		h, b := tree.from(i.Parent)
 		return held || h, b
 	})
-	nextOrder(items)
 	return items, nil
 }
 
@@ -274,16 +286,21 @@ func (d *Daemon) forgeNextEpicChildren(ctx context.Context, method string, epic 
 // It adds the errors of the forges to out.
 // An epic above an item that is on hold puts it on hold, and one with an open blocker leaves it
 // out (#7035); the epics and their own blockers are the tree's, not read again.
-func (d *Daemon) forgeNextFolderItems(ctx context.Context, method, folder string, epics bool, keep func(wire.ForgeItem) bool, tree nextEpicTree, out *wire.ForgeNext) ([]wire.ForgeItem, error) {
+func (d *Daemon) forgeNextFolderItems(ctx context.Context, method, folder string, epics bool, keep func(wire.ForgeItem) bool, tree nextEpicTree, out *wire.ForgeNext) ([]wire.ForgeItem, map[wire.LineageNode]nextLane, error) {
 	var err error
 	var all []wire.ForgeItem
 	if epics {
 		all = slices.DeleteFunc(slices.Clone(tree.all), func(i wire.ForgeItem) bool { return !keep(i) })
 	} else if all, err = d.forgeNextReadOpen(ctx, method, folder, false, keep, out); err != nil {
-		return nil, err
+		return nil, nil, err
 	}
 	all = tree.apply(all, func(i wire.ForgeItem) (bool, bool) { return tree.from(i.Parent) })
-	nextOrder(all)
+	var lanes map[wire.LineageNode]nextLane
+	if epics {
+		nextOrder(all)
+	} else {
+		lanes = d.nextIssueOrder(all)
+	}
 	var items []wire.ForgeItem
 	for len(all) > 0 && len(items) < nextMost {
 		page := all[:min(len(all), forgeListMost)]
@@ -291,7 +308,7 @@ func (d *Daemon) forgeNextFolderItems(ctx context.Context, method, folder string
 		blocked := tree.blocked
 		if !epics {
 			if blocked, err = d.openBlockers(ctx, method, page); err != nil {
-				return nil, err
+				return nil, nil, err
 			}
 		}
 		for _, i := range page {
@@ -300,7 +317,7 @@ func (d *Daemon) forgeNextFolderItems(ctx context.Context, method, folder string
 			}
 		}
 	}
-	return items, nil
+	return items, lanes, nil
 }
 
 // forgeNextReadOpen reads the folder's open issues (or epics) that keep keeps, as many pages
