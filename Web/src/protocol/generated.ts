@@ -18262,6 +18262,8 @@ export interface Workflow {
    * the broadcast is active and requires an explicit for: time limit.
    */
   holdStarts?: boolean;
+  /** When true, high-priority sessions can start during this hold. */
+  holdStartsExceptHigh?: boolean;
 }
 
 export interface WorkflowApproval {
@@ -18570,7 +18572,7 @@ export interface WorkflowSummary {
  * label of labels, none of notLabels, and the runtime and account when they are given.
  */
 export interface WorkflowTo {
-  /** Each a session label the session must have. At least one. */
+  /** Session labels that the session must have. At least one unless eventCredential is true. */
   labels: string[];
   /** not-labels: a session with any of them does not match. */
   notLabels?: string[];
@@ -18578,6 +18580,8 @@ export interface WorkflowTo {
   runtime?: string;
   /** An account profile's id, or default for the runtime's own sign-in. */
   account?: string;
+  /** When true, the event gives the runtime and account of the recipients. */
+  eventCredential?: boolean;
 }
 
 export type WorkflowTrigger = WorkflowTriggerStored;
@@ -21198,7 +21202,7 @@ export const Shapes: Record<string, { required: readonly string[]; optional: rea
   WorkTimelineSchedule: { required: ["places", "readAt", "rows"], optional: ["incomplete"] },
   WorkTimelineScheduleRow: { required: ["epic"], optional: ["startedAt", "startSource", "plannedStart", "finish", "blockers", "reason"] },
   WorkTimelineSegment: { required: [], optional: ["startedAt", "closedAt"] },
-  Workflow: { required: ["workflowID", "folder", "name", "triggers", "mode", "prompt", "unknownFields", "settings"], optional: ["problem", "cooldown", "hours", "enabled", "archived", "whenDone", "continueWhenBack", "muted", "runsOn", "to", "deliver", "until", "for", "match", "endMessage", "holdStarts"] },
+  Workflow: { required: ["workflowID", "folder", "name", "triggers", "mode", "prompt", "unknownFields", "settings"], optional: ["problem", "cooldown", "hours", "enabled", "archived", "whenDone", "continueWhenBack", "muted", "runsOn", "to", "deliver", "until", "for", "match", "endMessage", "holdStarts", "holdStartsExceptHigh"] },
   WorkflowApproval: { required: ["digest", "isNew"], optional: ["note"] },
   WorkflowApproveRequest: { required: ["folder", "workflowID", "digest"], optional: [] },
   WorkflowArchiveRequest: { required: ["folder", "workflowID", "archived"], optional: [] },
@@ -21217,7 +21221,7 @@ export const Shapes: Record<string, { required: readonly string[]; optional: rea
   WorkflowSettings: { required: ["options", "labels"], optional: ["permissionMode", "runtimeID", "model", "effort", "permissionRequests", "sandbox"] },
   WorkflowSettingsRequest: { required: ["folder", "workflowID", "settings"], optional: ["cooldown", "hours", "labels", "whenDone", "continueWhenBack", "runsOn"] },
   WorkflowSummary: { required: ["workflow", "isArchived", "isEnabled", "nextFireAtByTrigger", "isRunning", "holdsAFire", "queued"], optional: ["scope", "content", "overLimit", "totalLimit", "nextFireAt", "lastOutcome", "causingEvent", "causingEventName", "hearsFor", "readyMadeUpdatedAt", "newerReadyMade", "awaitingApproval", "deniedHere", "lastFiredAt", "lastFiredBy", "cooldownEndsAt", "hoursOpenAt", "offReason", "standingAgentID", "mcpTriggers", "approvedFrom", "broadcastReachable", "broadcastsReadAt", "lastEndedBroadcast", "broadcasts"] },
-  WorkflowTo: { required: ["labels"], optional: ["notLabels", "runtime", "account"] },
+  WorkflowTo: { required: ["labels"], optional: ["notLabels", "runtime", "account", "eventCredential"] },
   WorkflowWriteRequest: { required: ["workflowID", "content"], optional: [] },
   WorkflowsListRequest: { required: [], optional: ["folder", "scope"] },
   WorktreeRemovalRequest: { required: ["root", "confirmed", "folder"], optional: [] },
