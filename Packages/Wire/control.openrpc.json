@@ -7,6 +7,11 @@
   },
   "x-declared-capabilities": [
     {
+      "name": "providers.projects/1",
+      "by": "control",
+      "description": "The control plane accepts project ids in providers/create and keeps them for the new host to pull after Your set-up."
+    },
+    {
       "name": "machine.setup-attempt/1",
       "by": "control",
       "description": "The control plane accepts numbered set-up attempts and acknowledges replayed reports."
@@ -3677,8 +3682,8 @@
     },
     {
       "name": "machine/setupWork",
-      "x-capability": "machine/1",
-      "description": "A host (#6890, #6896): what its set-up has left. A machine a warm pool made asks it for the pool's projects, and for the steps to run once a person claims it.",
+      "x-capability": "machine.setup-work/2",
+      "description": "A host reads its remaining set-up steps and the repositories it must pull.",
       "paramStructure": "by-name",
       "params": [
         {

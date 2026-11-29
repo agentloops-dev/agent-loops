@@ -9,6 +9,7 @@ import (
 
 	"github.com/agentloops-dev/agent-loops/Go/internal/controllink"
 	"github.com/agentloops-dev/agent-loops/Go/internal/controlplane/providers"
+	"github.com/agentloops-dev/agent-loops/Go/internal/controlplane/records"
 	"github.com/agentloops-dev/agent-loops/Go/internal/controlplane/store"
 	"github.com/agentloops-dev/agent-loops/Go/wire"
 )
@@ -30,6 +31,11 @@ func poolPlane(t *testing.T) (p *plane, mac *fakeHost, made string, pool *stored
 	if _, err := st.Put(ctx, projectFoldersKey(mac.member.Host), folders, store.Absent); err != nil {
 		t.Fatal(err)
 	}
+	_, err := p.s.records.ChangeProject(ctx, "prj-app", func(*records.Project) (*records.Project, error) {
+		return &records.Project{ID: "prj-app", Name: "app", Owner: p.s.localOwner(),
+			Repository: &wire.ProjectRepository{URL: "https://example.org/owner/app.git", Branch: "main"}}, nil
+	})
+	must(t, err)
 	made = "poolhost6890"
 	shown, err := p.s.Codes().Issue(withMadeMachine(ctx, made), true, false, testCodeLife)
 	if err != nil {
@@ -77,11 +83,11 @@ func TestAPoolMachineIsReadyWithItsProjectsAndAClaimRunsTheRest(t *testing.T) {
 		return got.(wire.MachineSetupWork)
 	}
 	work := ask()
-	if !work.Pool || work.Claimed || work.Done || work.From != nil || len(work.Projects) != 1 {
+	if !work.Pool || work.Claimed || work.Done || work.From != nil || len(work.Repositories) != 1 {
 		t.Fatalf("%+v", work)
 	}
-	if got := work.Projects[0]; got.Path != "/Users/a/app" || *got.Project != "prj-app" || len(got.Sources) != 1 ||
-		string(got.Sources[0].Machine) != mac.member.Host || !got.Sources[0].Online {
+	if got := work.Repositories[0]; got.ID != "prj-app" || got.Repository == nil ||
+		got.Repository.URL != "https://example.org/owner/app.git" || got.Repository.Branch != "main" {
 		t.Fatalf("%+v", got)
 	}
 	if stage() != stageSettingUp {
@@ -96,7 +102,7 @@ func TestAPoolMachineIsReadyWithItsProjectsAndAClaimRunsTheRest(t *testing.T) {
 		t.Fatal("not ready with its projects")
 	}
 
-	host, err := b.Bind(p.s.localOwner(), "do-1", "ws-1", nil, pool.Projects)
+	host, err := b.Bind(p.s.localOwner(), "do-1", "ws-1", nil, []string{"prj-app"})
 	if err != nil || host != made {
 		t.Fatal(host, err)
 	}
@@ -110,7 +116,7 @@ func TestAPoolMachineIsReadyWithItsProjectsAndAClaimRunsTheRest(t *testing.T) {
 		if id != wire.MachineSetupStepIDProjects {
 			from = work.Retry
 		}
-		if !work.Claimed || work.Done || from == nil || *from != id || len(work.Projects) != 1 {
+		if !work.Claimed || work.Done || from == nil || *from != id || len(work.Repositories) != 1 {
 			t.Fatalf("%s: %+v", id, work)
 		}
 		must(t, p.s.setupStep(ctx, made, rep(id, wire.MachineSetupStateRunning)))
@@ -137,7 +143,7 @@ func TestAPoolMachineIsReadyWithItsProjectsAndAClaimRunsTheRest(t *testing.T) {
 func failAndTryAgain(t *testing.T, p *plane, made string, ask func() wire.MachineSetupWork) {
 	t.Helper()
 	ctx, id := context.Background(), wire.MachineSetupStepIDProjects
-	why := "app: Mac is offline"
+	why := "app has no clone address"
 	must(t, p.s.setupStep(ctx, made, wire.MachineSetupReport{Step: id, State: wire.MachineSetupStateFailed, Error: &why}))
 	if work := ask(); work.From != nil {
 		t.Fatalf("a failed step runs again by itself: %+v", work)
@@ -154,7 +160,7 @@ func TestAPoolMachineWhoseProjectsDidNotComeFailed(t *testing.T) {
 	t.Parallel()
 	p, _, made, pool := poolPlane(t)
 	ctx := context.Background()
-	why := "app: Mac is offline"
+	why := "app has no clone address"
 	must(t, p.s.setupStep(ctx, made, wire.MachineSetupReport{Step: wire.MachineSetupStepIDProjects, State: wire.MachineSetupStateFailed, Error: &why}))
 	b := poolsBackend{p.s}
 	if b.Stage("do-1", "ws-1", pool.Machines[0].MadeAt, time.Now()) != stageFailed || b.Detail("do-1", "ws-1") != why {
@@ -177,36 +183,36 @@ func TestAMachineBeingMadeIsItsPools(t *testing.T) {
 	}
 }
 
-// #6890: no machine is made, or old one deleted, while no machine that has the projects is online.
-func TestAPoolWaitsForAMachineThatHasItsProjects(t *testing.T) {
+// A pool only needs a project record, even when its joined folder is offline.
+func TestPoolUsesProjectMetadataWithoutAnOnlineSource(t *testing.T) {
 	t.Parallel()
 	p, mac, _, pool := poolPlane(t)
 	b := poolsBackend{p.s}
-	if why := b.ProjectsWait(pool.Owner, pool.Projects); why != "" {
-		t.Fatal(why)
-	}
 	mac.stop()
 	p.waitFor(func() bool { return !p.s.providers.PoolOnline(mac.member.Host) }, "the Mac offline")
-	if why := b.ProjectsWait(pool.Owner, pool.Projects); !strings.HasSuffix(why, " is offline, and it has app") {
+	ids, err := b.PoolProjectIDs(context.Background(), pool.Owner, pool.Projects)
+	if err != nil || len(ids) != 1 || ids[0] != "prj-app" || b.ProjectProblem(pool.Owner, ids) != "" {
+		t.Fatalf("project ids: %v, %v", ids, err)
+	}
+	if why := b.ProjectProblem(pool.Owner, []string{"missing"}); why != "missing is not a project" {
 		t.Fatal(why)
 	}
-	if why := b.ProjectsWait(pool.Owner, []string{"/Users/a/other"}); why != "No machine of yours has /Users/a/other in a project" {
+	if why := b.ProjectProblem("another-owner", ids); why != "prj-app is not a project" {
 		t.Fatal(why)
 	}
-	if why := b.ProjectsWait(pool.Owner, nil); why != "" {
+	_, err = p.s.records.ChangeProject(context.Background(), ids[0], func(project *records.Project) (*records.Project, error) {
+		project.Repository = nil
+		return project, nil
+	})
+	must(t, err)
+	if why := b.ProjectProblem(pool.Owner, ids); why != "app has no clone address" {
 		t.Fatal(why)
 	}
-
 	w, f := testPools(t)
-	f.wait = "Mac is offline, and it has app"
+	f.wait = "app has no clone address"
 	got, err := w.set(context.Background(), "alex", wire.WarmPoolSet{Name: "dev", Provider: "do", MinReady: 1, MaxSize: 2})
 	if err != nil || len(f.made) != 0 || got.WaitingBecause == nil || *got.WaitingBecause != f.wait {
 		t.Fatalf("%+v %v %v", got, f.made, err)
-	}
-	f.wait = ""
-	w.reconcileAll(context.Background())
-	if len(f.made) != 1 {
-		t.Fatal(f.made)
 	}
 }
 
@@ -249,7 +255,7 @@ func TestAPoolMachineThatIsNotLinkedYetHasItsProjects(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if !work.Pool || work.Done || len(work.Projects) != 1 {
+	if !work.Pool || work.Done || len(work.Repositories) != 1 {
 		t.Fatalf("%+v", work)
 	}
 }
@@ -267,7 +273,7 @@ func TestAFailedYourSetUpStopsTheProjects(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if work.UserFailed == nil || !*work.UserFailed || work.WaitUser != nil || len(work.Projects) != 0 {
+	if work.UserFailed == nil || !*work.UserFailed || work.WaitUser != nil || len(work.Repositories) != 0 {
 		t.Fatalf("%+v", work)
 	}
 	stored, _, _ := p.s.readMachineSetup(ctx, made)
@@ -297,7 +303,7 @@ func TestAMadeMachineRunsItsProjectsAfterYourSetUpRanAgain(t *testing.T) {
 			must(t, plane.p.s.setupStep(ctx, plane.host, rep(wire.MachineSetupStepIDUser, state)))
 		}
 	}
-	if work, err := pooled.s.setupWork(ctx, inPool); err != nil || !work.Pool || work.From != nil || len(work.Projects) != 1 {
+	if work, err := pooled.s.setupWork(ctx, inPool); err != nil || !work.Pool || work.From != nil || len(work.Repositories) != 1 {
 		t.Fatalf("the pool's machine: %+v %v", work, err)
 	}
 	work, err := p.s.setupWork(ctx, made)

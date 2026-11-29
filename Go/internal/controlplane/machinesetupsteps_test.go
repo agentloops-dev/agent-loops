@@ -210,7 +210,7 @@ func TestAStepBesideAFailedOneStillEnds(t *testing.T) {
 }
 
 // #7167: a warm pool's machine is ready only once root set-up is done, its claim keeps root set-up
-// as the pool's, and your set-up runs after the claim, after the projects.
+// as the pool's, and Your set-up runs before the claim pulls projects again.
 func TestAPoolMachineNeedsRootSetUpAndItsClaimKeepsIt(t *testing.T) {
 	t.Parallel()
 	p, _, made, pool := poolPlane(t)
@@ -228,7 +228,7 @@ func TestAPoolMachineNeedsRootSetUpAndItsClaimKeepsIt(t *testing.T) {
 	if stage() != stageReady {
 		t.Fatal("not ready with root set-up and its projects")
 	}
-	if _, err := b.Bind(p.s.localOwner(), "do-1", "ws-1", nil, pool.Projects); err != nil {
+	if _, err := b.Bind(p.s.localOwner(), "do-1", "ws-1", nil, []string{"prj-app"}); err != nil {
 		t.Fatal(err)
 	}
 	stored, _, err := p.s.readMachineSetup(ctx, made)
@@ -241,7 +241,7 @@ func TestAPoolMachineNeedsRootSetUpAndItsClaimKeepsIt(t *testing.T) {
 	if next := stored.next(); next == nil || *next != wire.MachineSetupStepIDProjects {
 		t.Fatalf("next: %v", next)
 	}
-	for _, id := range []wire.MachineSetupStepID{wire.MachineSetupStepIDProjects, wire.MachineSetupStepIDUser,
+	for _, id := range []wire.MachineSetupStepID{wire.MachineSetupStepIDUser, wire.MachineSetupStepIDProjects,
 		wire.MachineSetupStepIDSignIn, wire.MachineSetupStepIDSmoke} {
 		for _, state := range []wire.MachineSetupState{wire.MachineSetupStateRunning, wire.MachineSetupStateDone} {
 			must(t, p.s.setupStep(ctx, made, rep(id, state)))
@@ -249,7 +249,7 @@ func TestAPoolMachineNeedsRootSetUpAndItsClaimKeepsIt(t *testing.T) {
 	}
 	stored, _, _ = p.s.readMachineSetup(ctx, made)
 	ids := stepIDs(stored)
-	if stored.Ready == nil || slices.Index(ids, wire.MachineSetupStepIDUser) != slices.Index(ids, wire.MachineSetupStepIDProjects)+1 {
+	if stored.Ready == nil || slices.Index(ids, wire.MachineSetupStepIDUser)+1 != slices.Index(ids, wire.MachineSetupStepIDProjects) {
 		t.Fatalf("%v %v", ids, stored.Ready)
 	}
 }
