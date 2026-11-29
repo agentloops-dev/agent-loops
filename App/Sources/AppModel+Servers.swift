@@ -35,17 +35,10 @@ extension AppModel {
             let update = await Task.detached { AgentsModel.read(method, params, showing: shown.id, alsoShowing: shown.also) }.value
             await self?.receivedFromServer(host, method, params, update)
         }
-        hosts.offerFor = { [weak self] _ in self?.credentialOffer() }
-        hosts.lenderFor = { [weak self] id in
-            { [weak self] wanted in
-                guard let model = self else { return false }
-                return await model.answerCredentialWanted(wanted, on: id)
-            }
-        }
         hosts.toolsetWanted = { [weak self] id, runtimeID in
             guard let self else { return false }
             // One that works with no sign-in goes wherever this Mac has it (049: OpenCode's free
-            // models); on an "own sign-in only" server too, since nothing is lent to install it.
+            // models).
             if RuntimeLaunchCatalog.launch(for: runtimeID).lentSignIn != nil { return self.hasOnThisMac(runtimeID) }
             // No runtime takes a pasted key from Settings now that Gemini is retired (#3043).
             return false

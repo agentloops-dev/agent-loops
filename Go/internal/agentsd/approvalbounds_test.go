@@ -156,21 +156,6 @@ func TestAllowancesAgeOut(t *testing.T) {
 	}
 }
 
-// Another machine's allowance that aged out, or from a clock far ahead, is not taken back.
-func TestAnAgedAllowanceOfAnotherMachineIsNotTaken(t *testing.T) {
-	t.Parallel()
-
-	d, _ := start(t, t.TempDir())
-	defer d.Shutdown()
-	for _, ago := range []time.Duration{allowanceKept, -48 * time.Hour} {
-		s := availableState("claude:sign-in")
-		s.ChangedAt = wire.DateOf(time.Now().Add(-ago))
-		if d.applyAllowances([]wire.AllowanceState{s}) {
-			t.Fatalf("taken: %v ago", ago)
-		}
-	}
-}
-
 // #6748: a hundred accounts at most; one more is refused, and no account goes.
 func TestAddedAccountsHaveALimit(t *testing.T) {
 	t.Parallel()

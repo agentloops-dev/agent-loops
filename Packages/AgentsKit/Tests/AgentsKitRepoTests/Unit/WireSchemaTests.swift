@@ -211,8 +211,6 @@ struct WireSchemaTests {
             "Admitted": Self.through(DaemonAPI.Admitted.self),
             "ControlCodeShown": Self.through(DaemonAPI.ControlCodeShown.self),
             "MachineHello": Self.through(DaemonAPI.MachineHello.self),
-            "LendSignIn": Self.through(DaemonAPI.LendSignIn.self),
-            "TunnelOpen": Self.through(DaemonAPI.TunnelOpen.self),
             "ControlMoved": Self.through(DaemonAPI.ControlMoved.self),
             "ControlCapacityCopy": Self.through(DaemonAPI.ControlCapacityCopy.self),
             "ControlCapacityBoard": Self.through(DaemonAPI.ControlCapacityBoard.self),

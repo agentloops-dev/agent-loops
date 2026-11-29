@@ -2591,16 +2591,6 @@ final class AppModel {
         work.replaceRuntimeAllowances(allowances)
     }
 
-    /// The Mac's word on the plans it relays, to every connected server (052, R6).
-    private func sendSharedAllowances(_ allowances: RuntimeAllowances) async {
-        let shared = allowances.shared ?? []
-        guard !shared.isEmpty else { return }
-        for host in hosts.hosts.all where !hosts.isOffline(host.id) {
-            _ = try? await client(for: host.id).call(DaemonAPI.Method.poolApplyAllowances,
-                                                     DaemonAPI.ApplyAllowances(states: shared), returning: Bool.self)
-        }
-    }
-
     func refreshBackupState() async {
         guard let state = try? await macClient.call(DaemonAPI.Method.backupsState, DaemonAPI.Empty(),
                                                  returning: DaemonAPI.BackupState.self) else { return }
@@ -3689,9 +3679,6 @@ final class AppModel {
             applyToPopouts(update)
             if case .folderChanged = update { settleFolderSelection() }
             if added { await refreshWorkflows() }
-            // And the other way: every server hears what the Mac learned about a plan it
-            // relays (052, R6). Only a newer word changes anything there.
-            if case .runtimeAllowancesChanged(let allowances) = update { await sendSharedAllowances(allowances) }
             if case .attention(let change) = update { await notifier.apply(change) }
             return
         }
@@ -3990,10 +3977,6 @@ final class AppModel {
         guard await !server.isConnected else { return }
         guard (try? await server.connect(startIfNeeded: false, timeout: .seconds(5))) != nil else { return }
         let id = host.id
-        await server.setCredentialLender { [weak self] wanted in
-            await self?.answerCredentialWanted(wanted, on: id) ?? false
-        }
-        _ = try? await server.call(DaemonAPI.Method.credentialsOffer, credentialOffer())
         let shown = work.shown
         Task.detached(priority: .userInitiated) { [weak self] in
             for await note in server.notifications() {
@@ -4062,14 +4045,6 @@ final class AppModel {
         // modes and notices have no place in this window (037).
         switch method {
         case DaemonAPI.Notification.runtimesAllowancesChanged:
-            // A server's runtimes are its own; this window shows the Mac's (065). What it
-            // learned about a plan the Mac relays is the Mac's to know too (052, R6): its
-            // Codex spends the Mac's ChatGPT plan, so a refusal there is the Mac's plan out.
-            let shared = (try? params?.decode(RuntimeAllowances.self))?.shared ?? []
-            if !shared.isEmpty {
-                _ = try? await macClient.call(DaemonAPI.Method.poolApplyAllowances,
-                                           DaemonAPI.ApplyAllowances(states: shared), returning: Bool.self)
-            }
             return
         case DaemonAPI.Notification.costChanged:
             serverCosts[host] = try? params?.decode(DaemonAPI.CostState.self)
@@ -4080,14 +4055,6 @@ final class AppModel {
         case DaemonAPI.Notification.resourcesChanged, DaemonAPI.Notification.eventsChanged,
              DaemonAPI.Notification.mcpHostedChanged:
             // These describe the Mac's shared resources and event feed in this window.
-            return
-        case DaemonAPI.Notification.credentialRefused:
-            if let refused = try? params?.decode(DaemonAPI.CredentialRefused.self) {
-                // This Mac's own sign-in was refused through the relay (056): sign in here.
-                if refused.relayed == true { signInRuntimeID = refused.runtime }
-                // A key this Mac's sign-in file lent (049): its sheet names the command.
-                if refused.borrowed == true { signInRuntimeID = refused.runtime }
-            }
             return
         case DaemonAPI.Notification.wakeChanged, DaemonAPI.Notification.modesChanged,
              DaemonAPI.Notification.attentionChanged, DaemonAPI.Notification.storeNotesChanged,
@@ -4148,15 +4115,6 @@ final class AppModel {
         if let signed = await signedYours() {
             _ = try? await server.call(DaemonAPI.Method.policyApplyYours, signed,
                                        returning: DaemonAPI.PolicyApplyYoursResult.self)
-        }
-        // And what the Mac knows of the plans it relays (052, R6): a server's Codex
-        // spends the Mac's ChatGPT plan, so the Mac's word that it is out is the server's.
-        if let allowances = work.runtimeAllowances {
-            let shared = allowances.shared ?? []
-            if !shared.isEmpty {
-                _ = try? await server.call(DaemonAPI.Method.poolApplyAllowances,
-                                           DaemonAPI.ApplyAllowances(states: shared), returning: Bool.self)
-            }
         }
         serverCosts[host] = try? await server.call(DaemonAPI.Method.costState, returning: DaemonAPI.CostState.self)
         if let listed = try? await server.listAgents(DaemonAPI.ListRequest(includeArchived: false, lean: true)) {

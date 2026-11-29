@@ -48,6 +48,9 @@ type Daemon struct {
 	Store    *store.Store
 	handlers map[string]Handler
 
+	// joinedControl is true once this host is enrolled, including while offline.
+	joinedControl atomic.Bool
+
 	// requests are what agents asked people for (#3863), and who answers each, by id.
 	requests      requestStore
 	requestActors map[wire.UUID]*wire.AuditActor
@@ -59,11 +62,6 @@ type Daemon struct {
 
 	// erasures is the queue of runtime copies of deleted agents to erase (#1001).
 	erasures eraser
-
-	// tunneler opens tunnels through the control plane, to a host that lends a sign-in;
-	// empty when this host has no control plane. main sets it after a gate kept over the
-	// restart may be open (#7369), so it is read with no lock held (SetTunneler).
-	tunneler atomic.Pointer[tunnelerOf]
 
 	// browser is the machine's browser (#3533): one Chromium, started on first use.
 	browser *browser.Machine
@@ -87,10 +85,7 @@ type Daemon struct {
 	clients map[int64]*Client
 	unknown map[string]int
 	lives   map[wire.UUID]*live
-	relays  map[string]*relay
-	// relaysFileMu orders the writes of the kept lent sign-ins (relay.go, #7369).
-	relaysFileMu sync.Mutex
-	sent         map[wire.UUID]bool
+	sent    map[wire.UUID]bool
 	// watches is each watched agent folder's inotify, and interests who watches it.
 	watches   map[string]*folderWatch
 	interests map[string][]interest
@@ -196,7 +191,6 @@ type Daemon struct {
 	folderState
 	installBook
 	guardedStateHolder
-	macState
 	folderWatchState
 	loopBook
 	deviceBook
@@ -287,7 +281,7 @@ func newWith(ctx context.Context, root string, opts startOptions) (*Daemon, erro
 	// Shutdown ends this ctx last, so a goroutine that waits on d.ctx ends with the host (#5653).
 	ctx, cancel := context.WithCancel(ctx)
 	d := &Daemon{ctx: ctx, largeChat: make(chan struct{}, 1), Store: st, handlers: map[string]Handler{}, clients: map[int64]*Client{}, unknown: map[string]int{},
-		lives: map[wire.UUID]*live{}, relays: map[string]*relay{}, sent: map[wire.UUID]bool{},
+		lives: map[wire.UUID]*live{}, sent: map[wire.UUID]bool{},
 		watches: map[string]*folderWatch{}, interests: map[string][]interest{}, shells: map[shellKey]*shell{},
 		SettingsDir: filepath.Join(st.Loc.Root, "settings"), HostKey: controllink.HostKeyFile{Root: st.Loc.Root},
 		PersonKey: controllink.PersonKeyFile{Root: st.Loc.Root}}
@@ -329,8 +323,8 @@ func newWith(ctx context.Context, root string, opts startOptions) (*Daemon, erro
 	d.loadEvents()
 	d.loadRequests()
 	d.beginMCPApprovals()
-	// A sign-in lent to this machine before the restart, before the pick-ups ask for it (#7369).
-	d.reopenRelays()
+	d.removeOldSignInFiles()
+	d.joinedControl.Store(d.ownHostID() != "")
 	d.recover()
 	// A session archived or deleted while the host was not running loses its secrets (#3548).
 	d.sweepSessionSecrets()
@@ -540,8 +534,6 @@ func (d *Daemon) Shutdown() {
 	d.browser.Shutdown()
 	d.stopFolderWatches()
 	d.stopPins()
-	d.stopSignInRelays()
-	d.stopRelayGates()
 	d.stopModelRelay()
 	// The last chance for chat lines the disk refused: they live only in memory (#3245).
 	d.writeHeld()

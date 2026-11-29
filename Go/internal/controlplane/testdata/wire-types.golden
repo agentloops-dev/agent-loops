@@ -3,7 +3,7 @@ Admitted full
 Admitted zero
 {}
 ChannelOpen full
-{"client":"CLIENT","device":"DEVICE","tunnel":"TUNNEL","tunnelRef":"TUNNELREF","fanOut":true}
+{"client":"CLIENT","device":"DEVICE","fanOut":true}
 ChannelOpen zero
 {"client":""}
 ClientAnnounce full
@@ -23,7 +23,7 @@ ControlCodeShown full
 ControlCodeShown zero
 {"text":"","expires":0}
 ControlMachine full
-{"id":"ID","name":"NAME","platform":"PLATFORM","version":"VERSION","state":"STATE","reach":"REACH","machineID":"MACHINEID","signInFrom":{"KEY":"SIGNINFROM"},"tunnel":{"up":true,"problem":"PROBLEM"},"workspace":{"provider":"PROVIDER","providerName":"PROVIDERNAME","workspace":"WORKSPACE","workspaceName":"WORKSPACENAME","workspaceState":"WORKSPACESTATE","hostState":"HOSTSTATE","phase":"PHASE","since":813922215.25,"problem":"PROBLEM","stoppedBy":"STOPPEDBY","canStart":true,"canStop":true,"startWhenUsed":true,"stopWhenIdleMinutes":7,"cost":"COST","current":true,"startForSchedules":true,"tellsSchedule":true,"nextWorkflow":"NEXTWORKFLOW","nextWorkflowAt":813922215.25,"wakeAt":813922215.25},"implementation":"IMPLEMENTATION"}
+{"id":"ID","name":"NAME","platform":"PLATFORM","version":"VERSION","state":"STATE","reach":"REACH","machineID":"MACHINEID","tunnel":{"up":true,"problem":"PROBLEM"},"workspace":{"provider":"PROVIDER","providerName":"PROVIDERNAME","workspace":"WORKSPACE","workspaceName":"WORKSPACENAME","workspaceState":"WORKSPACESTATE","hostState":"HOSTSTATE","phase":"PHASE","since":813922215.25,"problem":"PROBLEM","stoppedBy":"STOPPEDBY","canStart":true,"canStop":true,"startWhenUsed":true,"stopWhenIdleMinutes":7,"cost":"COST","current":true,"startForSchedules":true,"tellsSchedule":true,"nextWorkflow":"NEXTWORKFLOW","nextWorkflowAt":813922215.25,"wakeAt":813922215.25},"implementation":"IMPLEMENTATION"}
 ControlMachine zero
 {"id":"","name":"","platform":"","version":"","state":"","reach":""}
 ControlStatus full
@@ -54,17 +54,9 @@ MachineRequest full
 {"host":"HOST","purge":true}
 MachineRequest zero
 {"host":""}
-LendSignIn full
-{"host":"HOST","from":"FROM","runtime":"RUNTIME","allowed":true}
-LendSignIn zero
-{"host":"","from":"","runtime":"","allowed":false}
 PresenceReport full
 {"watching":"WATCHING","active":true,"mayNotify":true}
 FolderDetection full
 {"enabled":true,"paths":["PATHS"]}
 FolderDetection zero
 {"enabled":false,"paths":null}
-TunnelOpen full
-{"runtime":"RUNTIME","ref":"REF"}
-TunnelOpen zero
-{"runtime":"","ref":""}

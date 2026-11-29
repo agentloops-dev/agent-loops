@@ -777,8 +777,7 @@ func transcriptText(t *testing.T, d *Daemon, id wire.UUID) string {
 }
 
 // T015: each runtime's launch on an org account: its own variables from the login
-// environment and the pass-through out first, then the relay, the stand-in and the
-// gateway's switches; the 056 relay is not used for it, and still is for the own sign-in.
+// environment and the pass-through out first, then adds the org route settings.
 func TestEachRuntimesOrgLaunch(t *testing.T) {
 	fakeRuntimes(t)
 	root := t.TempDir()
@@ -788,9 +787,6 @@ func TestEachRuntimesOrgLaunch(t *testing.T) {
 	t.Setenv("OPENAI_API_KEY", "sk-person-openai")
 	t.Setenv("AWS_PROFILE", "person")
 	d, _, public := orgMachine(t, root, newControlKeys(t))
-	d.mu.Lock()
-	d.relays["claude"] = &relay{port: 9, standIn: "lent", caFile: "/lent-ca.pem"}
-	d.mu.Unlock()
 	routes := []wire.DeliveredRoute{
 		testRoute(t, public, "ckey", 1, wire.OrgRouteKindKey, wire.OrgRouteVendorAnthropic, "", map[string]string{"apiKey": "k"}, "claude"),
 		testRoute(t, public, "cbed", 1, wire.OrgRouteKindBedrock, "", "", map[string]string{"apiKey": "k"}, "claude"),
@@ -854,16 +850,10 @@ func TestEachRuntimesOrgLaunch(t *testing.T) {
 	if d.accountProfile("opencode", "org:obed") != nil || d.accountProfile("claude", "org:cwrong") != nil {
 		t.Fatal("an org account the machine does not build")
 	}
-	// The own sign-in still goes through the lent sign-in, as before (FR-014).
-	l, _ := d.launchAs(runtimeByID("claude"), root, nil)
-	own := envOf(l.Env)
-	if own["ANTHROPIC_BASE_URL"] != "https://127.0.0.1:9" || own["NODE_EXTRA_CA_CERTS"] != "/lent-ca.pem" {
-		t.Fatalf("%v", own)
-	}
+
 }
 
-// checkNoPersonInOrgLaunch fails when an org launch's environment has the person's own
-// variables, or the 056 relay's.
+// checkNoPersonInOrgLaunch fails if an org launch uses the person's settings.
 func checkNoPersonInOrgLaunch(t *testing.T, e map[string]string) {
 	t.Helper()
 	for _, v := range []string{"sk-person", "https://person.example", "sk-person-openai"} {
@@ -876,9 +866,7 @@ func checkNoPersonInOrgLaunch(t *testing.T, e map[string]string) {
 	if _, ok := e["AWS_PROFILE"]; ok {
 		t.Fatal("AWS_PROFILE reached an org launch")
 	}
-	if e["NODE_EXTRA_CA_CERTS"] == "/lent-ca.pem" || strings.Contains(e["ANTHROPIC_BASE_URL"], ":9") {
-		t.Fatal("the 056 relay was used for an org account")
-	}
+
 }
 
 // T016, SC-004: "the org path only" for Claude: no way to a sign-in account on any path,

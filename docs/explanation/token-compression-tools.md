@@ -141,10 +141,6 @@ has ways to pass each runtime its own environment and plugins.
 | `PATH` | `LoginShellPath.environment()` in `Packages/AgentsKit/Sources/AgentsKit/Runtimes/LoginShellPath.swift`. The app's terminals use it too. | rtk: a folder of wrapper commands placed first |
 | Personal plugins | `~/.agents/plugins`. They reach Claude, Grok and Codex, but not Cursor or Copilot over ACP. | rtk: a plugin that carries its hook, with no change to the app |
 
-**On servers, `ANTHROPIC_BASE_URL` is already in use.** The sign-in relay sets it to point
-Claude at the Mac (`ToolPolicyCatalog.swift`), and Codex gets a base URL the same way. A
-Headroom proxy there would have to sit in front of the relay, not replace it.
-
 **The app can already measure the result.** After each turn it records input, output and
 cached-read tokens (`TurnUsage`), and it keeps a running cost per agent (`costToDate`). Only
 the last turn is kept, though. A fair comparison needs every turn's usage kept, for example

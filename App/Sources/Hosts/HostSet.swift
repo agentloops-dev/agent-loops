@@ -16,8 +16,6 @@ final class HostSet {
     private(set) var claude: [MachineRef: ServerConnection.Claude] = [:]
     private(set) var toolsets: [MachineRef: [String: ServerConnection.Claude]] = [:]
     @ObservationIgnored var toolsetWanted: (MachineRef, String) -> Bool = { _, _ in false }
-    @ObservationIgnored var offerFor: (MachineRef) -> DaemonAPI.CredentialsOffer? = { _ in nil }
-    @ObservationIgnored var lenderFor: (MachineRef) -> DaemonClient.CredentialLender? = { _ in nil }
     @ObservationIgnored var onNotification: ((MachineRef, String, JSONValue?) async -> Void)?
     @ObservationIgnored var onConnected: ((MachineRef) async -> Void)?
     @ObservationIgnored var onReachability: ((String, Bool) async -> Void)?

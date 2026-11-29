@@ -19,7 +19,7 @@ import (
 // agent, on every client: the person enters the code in any browser, a phone's too, and
 // chooses Accept. Codex keeps its own auth.json on this server and renews it there. Nothing is
 // sealed or sent through the control plane, and the Mac's host is not part of it. Once it is
-// made, the Mac's lent sign-in is closed and this one wins.
+// made, the server can run its queued turns.
 
 // signInCardReplaced is what the chat says of a sign-in card whose code ran out or went with
 // a restart, once a new card takes its place.
@@ -96,8 +96,8 @@ func (d *Daemon) raiseSignInCard(agent wire.UUID, runtimeID string) {
 	out := d.signedOutHere(runtimeID)
 	ends, endsSoon := d.claudeSignInEnds()
 	if runtimeID == "claude" && !out && !endsSoon && (d.storedClaudeSignIn() != "" || ownClaudeSignIn() ||
-		d.relayFor("claude") == nil && d.needsSignIn("claude") == nil) {
-		return // a sign-in of its own already (#7506), or nothing wanted: no control plane, no lend
+		d.needsSignIn("claude") == nil) {
+		return // a sign-in of its own already (#7506), or a standalone host
 	}
 	if gone {
 		return
@@ -188,7 +188,7 @@ func (d *Daemon) signInCardWords(runtimeID string, step wire.RuntimeSignInStep, 
 	mode := wire.ElicitationRequestMode{URL: &wire.ElicitationRequestModeURL{Value: string(step.URL)}}
 	if runtimeID == "claude" {
 		// Claude's page gives a code to paste back: a form with the link in its words (#7506).
-		msg = "Sign in on this server so it works when the Mac is away. Open " + string(step.URL) +
+		msg = "Open " + string(step.URL) +
 			" in any browser, sign in, and paste the code it gives."
 		title := "Sign Claude in on this server"
 		switch {
@@ -230,7 +230,7 @@ func (d *Daemon) serverName() string {
 }
 
 // holdsForSignIn says whether the agent's turn waits for a sign-in on this server (#7609).
-// A server with no sign-in of its own for Claude or Codex (and no lend) starts the agent
+// A server with no sign-in of its own for Claude or Codex starts the agent
 // all the same: its words stay in its queue, the first sign-in card shows on every client,
 // and the turn goes once a sign-in is made (releaseSignInHolds). It is said once.
 func (d *Daemon) holdsForSignIn(id wire.UUID) bool {
@@ -284,10 +284,9 @@ func signInEnded(f *sessionFailure) bool {
 	return f != nil && f.isError() && slices.Contains(f.Actions, "login")
 }
 
-// usesOwnSignIn says whether runtimeID runs on a sign-in of this server's own, not the
-// Mac's lend and not an added account's.
+// usesOwnSignIn reports whether the agent uses this server's own sign-in.
 func (d *Daemon) usesOwnSignIn(a *wire.Agent) bool {
-	if macToolsHome != "" || a.AccountID != nil || d.relayFor(a.RuntimeID) != nil {
+	if macToolsHome != "" || a.AccountID != nil {
 		return false
 	}
 	// Still signed out: Codex deletes its auth.json once its sign-in fails, so the next turn

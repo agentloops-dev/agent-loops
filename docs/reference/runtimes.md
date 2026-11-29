@@ -287,9 +287,9 @@ on Linux).
 | **Claude** | Scheduling, workflow, notification, worktree and two document tools taken away | `_meta.claudeCode.options.disallowedTools` | The work stays where the app can see it. |
 | | Your plugins from `~/.agents` | `_meta.claudeCode.options.plugins` | Shared plugins reach every agent. |
 | | Every `CLAUDE_*` variable removed from its environment | Environment | A runtime the app starts must not think it is another Claude session's child. This also drops a `CLAUDE_CONFIG_DIR` of yours. |
-| | On a server: this Mac's sign-in, through a relay | Environment | One sign-in, on the Mac. |
+| | On a server: Claude sign-in for this server | Environment | Agents can work when the Mac is offline. |
 | **Codex** | Sleep, automations, memories and ChatGPT apps off; its sub-agents and goals on; its question tool outside plan mode | `CODEX_CONFIG` | The work stays where the app can see it; questions reach you as a card. |
-| | On a server: this Mac's ChatGPT sign-in, through a relay | `CODEX_HOME` of the app's own | One sign-in, on the Mac. It also means the server's own `~/.codex/config.toml` is not read. |
+| | On a server: Codex sign-in for this server | Agent Loops sets `CODEX_HOME` | Agents can work when the Mac is offline. |
 | **Antigravity** | A home of the app's own, never `~/.gemini` | `GEMINI_HOME` | Its settings, conversations and sign-in stay in a folder of the app's own. |
 | | The agent's folder trusted | `AGY_ACP_DISABLE_WORKSPACE_TRUST` | The app trusts the agent's folder for that conversation only, so a folder's `.agents/hooks.json` runs without Antigravity asking first. |
 | | Its sign-in in a file, not the Keychain | `AGY_ACP_FORCE_FILE_STORAGE` | So it can be copied to a server without a Keychain prompt. |

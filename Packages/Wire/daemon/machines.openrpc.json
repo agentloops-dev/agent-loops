@@ -459,66 +459,6 @@
       }
     },
     {
-      "name": "pool/applyAllowances",
-      "x-capability": "pool/1",
-      "paramStructure": "by-name",
-      "params": [
-        {
-          "name": "params",
-          "required": true,
-          "schema": {
-            "$ref": "schema/reports.schema.json#/definitions/ApplyAllowancesRequest"
-          }
-        }
-      ],
-      "result": {
-        "name": "result",
-        "schema": {
-          "$ref": "schema/core.schema.json#/definitions/Changed"
-        }
-      }
-    },
-    {
-      "name": "relay/grant",
-      "x-capability": "relay/1",
-      "paramStructure": "by-name",
-      "params": [
-        {
-          "name": "params",
-          "required": true,
-          "schema": {
-            "$ref": "schema/connections.schema.json#/definitions/RelayGrantRequest"
-          }
-        }
-      ],
-      "result": {
-        "name": "result",
-        "schema": {
-          "$ref": "schema/connections.schema.json#/definitions/RelayGrantReply"
-        }
-      }
-    },
-    {
-      "name": "relay/offer",
-      "x-capability": "relay/1",
-      "paramStructure": "by-name",
-      "params": [
-        {
-          "name": "params",
-          "required": true,
-          "schema": {
-            "$ref": "schema/connections.schema.json#/definitions/RelayOffer"
-          }
-        }
-      ],
-      "result": {
-        "name": "result",
-        "schema": {
-          "$ref": "schema/core.schema.json#/definitions/Empty"
-        }
-      }
-    },
-    {
       "name": "retention/changed",
       "x-capability": "retention/1",
       "x-notification": true,

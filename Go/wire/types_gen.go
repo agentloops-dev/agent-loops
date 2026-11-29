@@ -842,10 +842,6 @@ type AppViewPolicy struct {
 	Refused []string `json:"refused"`
 }
 
-type ApplyAllowancesRequest struct {
-	States []AllowanceState `json:"states"`
-}
-
 type Approval struct {
 	Kind ApprovalKind `json:"kind"`
 
@@ -3115,10 +3111,6 @@ type ChannelOpen struct {
 
 	Device *UUID `json:"device,omitzero"`
 
-	Tunnel *string `json:"tunnel,omitzero"`
-
-	TunnelRef *string `json:"tunnelRef,omitzero"`
-
 	FanOut *bool `json:"fanOut,omitzero"`
 
 	// The control plane reads a fan-out frame's l, each channel's lock member, and adds it to that channel's copy (#3541).
@@ -4152,8 +4144,6 @@ type ControlMachine struct {
 
 	MachineID *string `json:"machineID,omitzero"`
 
-	SignInFrom map[string]MachineRef `json:"signInFrom,omitzero"`
-
 	Tunnel *MachineTunnel `json:"tunnel,omitzero"`
 
 	Workspace *MachineWorkspace `json:"workspace,omitzero"`
@@ -4426,16 +4416,6 @@ type CostState struct {
 
 	// Set when the organisation's budgets cap this person's own limits, or this person is at a budget today (#998).
 	SetBy *PolicySetBy `json:"setBy,omitzero"`
-}
-
-type CredentialsOffer struct {
-	Runtimes []string `json:"runtimes"`
-
-	OwnSignInOnly bool `json:"ownSignInOnly"`
-
-	NotRelayed map[string]SignInWantedReason `json:"notRelayed,omitzero"`
-
-	SignIns []string `json:"signIns,omitzero"`
 }
 
 // The landings in one hour or one day for cycle time (#6648): their samples, and how many merged PRs in it had no recorded start and so cannot be drawn.
@@ -7773,17 +7753,6 @@ type LeaseSnapshot struct {
 
 type LeaseTokenRequest struct {
 	Token string `json:"token"`
-}
-
-// machines/lendSignIn (T091).
-type LendSignIn struct {
-	Host MachineRef `json:"host"`
-
-	From MachineRef `json:"from"`
-
-	Runtime string `json:"runtime"`
-
-	Allowed bool `json:"allowed"`
 }
 
 // The values a session asks for in the words every runtime shares (#2658). Each is mapped to the runtime's own setting; a native value in startOptions for the same option wins.
@@ -13948,28 +13917,6 @@ type RelayDelivery struct {
 	Waiting *int64 `json:"waiting,omitzero"`
 }
 
-type RelayGrantReply struct {
-	Runtime string `json:"runtime"`
-
-	CaCertificate string `json:"caCertificate"`
-
-	StandIn string `json:"standIn"`
-}
-
-type RelayGrantRequest struct {
-	Runtime string `json:"runtime"`
-}
-
-type RelayOffer struct {
-	Runtime string `json:"runtime"`
-
-	SocketPath string `json:"socketPath"`
-
-	CaCertificate string `json:"caCertificate"`
-
-	StandIn string `json:"standIn"`
-}
-
 // The tokens the machine's model relay counted from the provider's own answers (#999, FR-019): fresh input, output, and cache reads and writes.
 type RelayTokens struct {
 	Input int64 `json:"input"`
@@ -14954,8 +14901,6 @@ type RuntimeAllowances struct {
 	Rows []RuntimeAllowancesRow `json:"rows"`
 
 	At Date `json:"at"`
-
-	Shared []AllowanceState `json:"shared,omitzero"`
 }
 
 type RuntimeAllowancesRow struct {
@@ -15097,9 +15042,6 @@ type RuntimeSession struct {
 // Whether a runtime is signed in on the machine itself (#3349), for one a client signs in there with no browser on the machine: Claude and Codex on a server. Absent on a Mac, which signs its runtimes in in Runtimes.
 type RuntimeSignIn struct {
 	SignedIn bool `json:"signedIn"`
-
-	// A Mac lends it its own sign-in (056), so it runs without one of its own.
-	Relayed *bool `json:"relayed,omitzero"`
 }
 
 // The end of a sign-in runtimes/signInStart began (#3349): the code the sign-in page gave, when the step wants one, or cancel to stop it.
@@ -16909,11 +16851,6 @@ type SignInWaiting struct {
 	Expires Date `json:"expires"`
 }
 
-type SignInWantedReason string
-
-const SignInWantedReasonNotSignedIn SignInWantedReason = "notSignedIn"
-const SignInWantedReasonUnreadable SignInWantedReason = "unreadable"
-
 // A policy and its signature (#998): what a machine receives and keeps in <root>/policy.json.
 type SignedPolicy struct {
 	Policy OrgPolicy `json:"policy"`
@@ -17782,13 +17719,6 @@ type TranscriptRequest struct {
 	Limit int64 `json:"limit"`
 
 	From *int64 `json:"from,omitzero"`
-}
-
-// tunnel/open, from the borrowing host (T091).
-type TunnelOpen struct {
-	Runtime string `json:"runtime"`
-
-	Ref string `json:"ref"`
 }
 
 type TurnChangedFile struct {

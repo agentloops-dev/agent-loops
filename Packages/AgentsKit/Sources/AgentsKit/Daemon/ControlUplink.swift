@@ -62,18 +62,6 @@ public final class ControlUplink: @unchecked Sendable {
         for channel in open { channel.end(tellingTheControlPlane: false) }
     }
 
-    /// A tunnel channel opened by the control plane. This host asks for no tunnel and
-    /// relays no sign-in, so a lender's is ended at once.
-    private func tunnelOpened(_ number: Int, runtime: String, ref: String?, on transport: any LineTransport) {
-        let channel = Channel(number: number, uplink: transport)
-        channel.onEnd = { [weak self] in _ = self?.lock.withLock { self?.channels.removeValue(forKey: number) } }
-        let replaced = lock.withLock { channels.updateValue(channel, forKey: number) }
-        replaced?.end(tellingTheControlPlane: false)
-        guard ref == nil else { return }
-        DaemonLog.shared.write("relay: asked to lend \(runtime)'s sign-in, which this host does not relay")
-        channel.end(tellingTheControlPlane: true)
-    }
-
     /// The network changed or the machine woke (#82): a wait between dials ends now, and
     /// the next is a second again. A dial in flight is left to finish.
     @discardableResult
@@ -186,8 +174,8 @@ public final class ControlUplink: @unchecked Sendable {
         switch frame {
         case .open(let number, let open):
             guard number > 0 else { return }
-            if let runtime = open.tunnel {
-                tunnelOpened(number, runtime: runtime, ref: open.tunnelRef, on: transport)
+            if open.client.hasPrefix("tunnel:") {
+                try? transport.write(line: ControlWire.close(number))
                 return
             }
             let channel = Channel(number: number, uplink: transport)
@@ -258,8 +246,6 @@ public final class ControlUplink: @unchecked Sendable {
         /// the daemon loses its connection instead (#167).
         private var inbound: BoundedLines!
         private let closed = ManagedAtomicFlag()
-        /// A tunnel's: take it off the uplink's list when it ends.
-        var onEnd: (@Sendable () -> Void)?
 
         static let inboundLimit = 8 << 20
 
@@ -290,7 +276,6 @@ public final class ControlUplink: @unchecked Sendable {
             guard closed.set() else { return }
             inbound.finish()
             if tellingTheControlPlane { try? uplink.write(line: ControlWire.close(number)) }
-            onEnd?()
         }
     }
 }

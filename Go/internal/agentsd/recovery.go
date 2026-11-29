@@ -269,7 +269,6 @@ func (d *Daemon) pickUp(id wire.UUID) {
 		n := pickUps(a) + 1
 		a.RestartPickUps = &n
 	})
-	// A sign-in lent to this host went with the last one: said, as a send would be refused.
 	if err := d.needsSignIn(a.RuntimeID); err != nil {
 		why := err.Error()
 		if e, ok := err.(*Error); ok {

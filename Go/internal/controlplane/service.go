@@ -200,7 +200,7 @@ type Service struct {
 	// lookupMachine is set by tests; nil asks DNS for the domain a machine's control role
 	// said (control/eligible, #7313).
 	lookupMachine func(ctx context.Context, host string) ([]netip.Addr, error)
-	records     *records.Records
+	records       *records.Records
 	// When the audit last said that the people are at their limit (#7019).
 	peopleFullMu   sync.Mutex
 	peopleFullSaid time.Time
@@ -695,9 +695,9 @@ func (s *Service) takeUp(ctx context.Context) error {
 	if err := s.records.Migrate(ctx); err != nil {
 		return err
 	}
-	// Git lending is removed (#7286): the lends a machine's record still holds are deleted.
-	if err := s.records.DropGitLends(ctx); err != nil {
-		s.log("the machines' git lends: " + err.Error())
+	// Remove obsolete credential settings from machine records.
+	if err := s.records.DropOldLends(ctx); err != nil {
+		s.log("obsolete machine credential settings: " + err.Error())
 	}
 	if err := s.ensureControlMachine(ctx); err != nil {
 		s.log("the control plane's own machine record: " + err.Error())
