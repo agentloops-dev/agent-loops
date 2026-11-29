@@ -204,12 +204,13 @@ extension AppModel {
     func answerElicitation(_ request: ElicitationRequest,
                            action: DaemonAPI.AnswerElicitationRequest.Action,
                            content: [String: JSONValue] = [:], reason: String? = nil) async -> Bool {
+        let host = host(ofAgent: request.agentID)
         let sendID = UUID()
         // An empty reason is No thanks (#4039).
         let reason = reason?.trimmingCharacters(in: .whitespacesAndNewlines)
         // The card goes at once, and comes back if the answer did not go (#4786).
-        let sent = await work.answering(request) { await attempt {
-            try await self.client(forAgent: request.agentID).call(DaemonAPI.Method.elicitationsAnswer,
+        let sent = await work.answering(request) { await attempt(on: host) {
+            try await self.client(for: host).call(DaemonAPI.Method.elicitationsAnswer,
                                        DaemonAPI.AnswerElicitationRequest(requestID: request.id,
                                                                           action: action,
                                                                           content: content,
