@@ -924,11 +924,11 @@ extension RemoteChatView {
     /// order, one at a time with "+N more". The limit's left the prompt bar for here.
     @ViewBuilder
     func strips(for agent: Agent) -> some View {
-        let reason = RemoteMissingFolderStrip.isShown(agent) ? nil : model.accountMoveReason(agent)
+        let reason = RemoteMissingFolderStrip.isShown(agent, model: model) ? nil : model.accountMoveReason(agent)
         let kinds = SessionStripKind.allCases.filter { kind in
             switch kind {
             case .host: HostOfflineStrip.isShown(agent.host, model: model)
-            case .folder: RemoteMissingFolderStrip.isShown(agent)
+            case .folder: RemoteMissingFolderStrip.isShown(agent, model: model)
             case .account: reason != nil
             case .allowance: RemoteContinueWhenBackStrip.isShown(agent, model: model)
             case .limit: agent.state != .archived

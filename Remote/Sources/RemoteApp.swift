@@ -332,9 +332,8 @@ struct RemoteView: View {
             Text(DeletionWords.confirmMessage(agent))
         }
         // Rename… from a session's menu or the chat's ··· (#751), asked here as Delete… is.
-        .alert("Rename Session",
-               isPresented: Binding(get: { model.renaming != nil }, set: { if !$0 { model.renaming = nil } }),
-               presenting: model.renaming) { agent in
+        .heldAlert({ _ in "Rename Session" }, item: { model.renaming },
+                   dismiss: { if model.renaming?.id == $0.id { model.renaming = nil } }) { agent in
             TextField(agent.titleFromRuntime ?? "Title", text: $model.renameText)
             Button("Rename") {
                 let title = model.renameText
@@ -344,22 +343,6 @@ struct RemoteView: View {
             Button("Cancel", role: .cancel) {}
         } message: { _ in
             Text("An empty title gives the session the runtime's name again.")
-        }
-        // A send refused because the folder has gone (#119), with the ways on.
-        .alert("This agent’s folder isn’t there",
-               isPresented: Binding(get: { model.folderGone != nil },
-                                    set: { if !$0 { model.folderGone = nil } }),
-               presenting: model.folderGone) { ask in
-            Button(MissingFolderWords.continueInFolder) {
-                Task { await model.continueInFolder(ask.agentID, text: ask.text, attachments: ask.attachments) }
-            }
-            if model.work.agent(ask.agentID)?.mayRecreateWorktree == true {
-                Button(MissingFolderWords.recreateWorktree) { Task { await model.recreateWorktree(ask.agentID) } }
-            }
-            Button(MissingFolderWords.archive, role: .destructive) { Task { await model.archive(ask.agentID) } }
-            Button("Cancel", role: .cancel) {}
-        } message: { ask in
-            Text(ask.message + " What you typed is still there.")
         }
     }
 

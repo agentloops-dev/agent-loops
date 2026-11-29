@@ -98,9 +98,8 @@ struct ControlProvidersPage: View {
         } message: { row in
             Text(Self.deleteFailedMessage(row.providerName))
         }
-        .alert("Trust \(trusting?.name ?? "")’s host key?",
-               isPresented: Binding(get: { trusting != nil }, set: { if !$0 { trusting = nil } }),
-               presenting: trusting) { trust in
+        .heldAlert({ "Trust \($0.name)’s host key?" }, item: { trusting },
+                   dismiss: { if trusting?.id == $0.id { trusting = nil } }) { trust in
             Button("Trust and Link") {
                 Task { await control.link(trust.host, to: trust.provider, workspace: trust.workspace, trust: trust.fingerprint) }
             }

@@ -162,7 +162,9 @@ struct WorktreeRow: View {
         .machinePickerSheet($picking)
         .sheet(item: $sending) { SendToHostSheet(request: $0).paperSheet() }
         .sheet(item: $bringingBack) { BringBackSheet(request: $0).paperSheet() }
-        .alert(alertTitle, isPresented: isAsking, presenting: asking) { check in
+        .heldAlert({ removalTitle($0.value) }, item: { asking.map(AlertValue.init) },
+                   dismiss: { if asking == $0.value { asking = nil } }) { shown in
+            let check = shown.value
             if check.blockedBy.isEmpty {
                 Button("Remove", role: .destructive) {
                     Task { await model.removeWorktree(worktree.root, in: folder, on: host, confirmed: true) }
@@ -170,7 +172,7 @@ struct WorktreeRow: View {
             }
             Button(check.blockedBy.isEmpty ? "Keep it" : "OK", role: .cancel) {}
         } message: { check in
-            Text(message(check))
+            Text(message(check.value))
         }
     }
 
@@ -211,12 +213,8 @@ struct WorktreeRow: View {
         }
     }
 
-    private var isAsking: Binding<Bool> {
-        Binding(get: { asking != nil }, set: { if !$0 { asking = nil } })
-    }
-
-    private var alertTitle: String {
-        asking?.blockedBy.isEmpty == false ? "\(worktree.name) is in use" : "Remove \(worktree.name)?"
+    private func removalTitle(_ check: DaemonAPI.RemovalCheck) -> String {
+        check.blockedBy.isEmpty ? "Remove \(worktree.name)?" : "\(worktree.name) is in use"
     }
 
     private func message(_ check: DaemonAPI.RemovalCheck) -> String {

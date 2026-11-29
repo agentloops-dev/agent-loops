@@ -69,16 +69,15 @@ struct RuntimesView: View {
                 }
             }
         }
-        .alert("Add a \(addingTo?.name ?? "") account", isPresented: Binding(get: { addingTo != nil },
-                                                                           set: { if !$0 { addingTo = nil } })) {
+        .heldAlert({ "Add a \($0.name) account" }, item: { addingTo },
+                   dismiss: { if addingTo == $0 { addingTo = nil } }) { runtime in
             TextField("Name, such as Work", text: $newName)
             Button("Add") {
-                guard let runtime = addingTo else { return }
                 // Not added: the scene's failure toast (#4737).
                 Task { if let why = await model.addAccount(runtimeID: runtime.id, name: newName) { model.report(why) } }
             }
             Button("Cancel", role: .cancel) {}
-        } message: {
+        } message: { _ in
             Text("You choose it when you start a session. \(AccountWords.signInOnTheMac)")
         }
         .confirmationDialog("Remove \(removing?.name ?? "this account")?",

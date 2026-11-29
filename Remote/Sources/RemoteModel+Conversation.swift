@@ -480,6 +480,7 @@ extension RemoteModel {
             // Its folder has gone (#119): said with the ways on, carrying what was typed.
             folderGone = FolderGoneAsk(agentID: agentID, message: error.message, text: what,
                                        attachments: attachments)
+            report(error.message + " What you typed is still there.")
             return false
         } catch let error where DaemonAPI.PolicyRefusal(error: error) != nil {
             // The organisation's policy refused the turn (#998): its own words, not a lost Mac.

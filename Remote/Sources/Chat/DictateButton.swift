@@ -1,7 +1,7 @@
 import SwiftUI
 
 /// A prompt bar's dictate button (#427), with our own words before the system's first ask
-/// and the alert when it cannot listen. The chat's bar and the new agent's bar use this one
+/// and a toast when it cannot listen. The chat's bar and the new agent's bar use this one
 /// (#2300), so the button cannot be in one and not in the other again. The bar keeps the
 /// `Dictation`, as it alone knows its field, its cursor and when it sends; `begin` starts it.
 struct DictateButton: View {
@@ -11,6 +11,7 @@ struct DictateButton: View {
     /// Sends the prompt after a held press ends.
     let send: () -> Void
 
+    @Environment(RemoteModel.self) private var model
     @State private var isPriming = false
 
     var body: some View {
@@ -28,15 +29,10 @@ struct DictateButton: View {
         // Voice mode listens already: one listener at a time (#2445).
         .disabled(VoiceMode.shared.isOn && !dictation.isListening)
         .sheet(isPresented: $isPriming) { primer.paperSheet() }
-        .alert("Dictation", isPresented: Binding(get: { dictation.problem != nil },
-                                                 set: { if !$0 { dictation.dismissProblem() } })) {
-            // Where a switch would fix it, offer to open the switch.
-            if let permission = dictation.problem?.permission {
-                Button("Open Settings") { UIApplication.shared.open(permission.settings) }
-            }
-            Button("OK", role: .cancel) {}
-        } message: {
-            Text(dictation.problem?.message ?? "")
+        .onChange(of: dictation.problem) { _, problem in
+            guard let problem else { return }
+            model.report(problem.message, settings: problem.permission?.settings)
+            dictation.dismissProblem()
         }
     }
 

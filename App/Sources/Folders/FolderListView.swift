@@ -438,12 +438,7 @@ struct FolderListView: View {
         } message: { _ in
             Text(DeletionWords.folderConfirmMessage)
         }
-        .alert("This folder cannot be deleted yet",
-               isPresented: Binding(get: { cannotDeleteFolder != nil }, set: { if !$0 { cannotDeleteFolder = nil } })) {
-            Button("OK") {}
-        } message: {
-            Text(cannotDeleteFolder ?? "")
-        }
+        .heldProblem("This folder cannot be deleted yet", problem: { cannotDeleteFolder }, dismiss: { cannotDeleteFolder = nil })
         // What this Mac and its hosts are doing, pinned at the foot: status lines rather
         // than somewhere to go, so not rows of the list. Each is absent when there is
         // nothing to say, which is most of the time (024 FR-015).

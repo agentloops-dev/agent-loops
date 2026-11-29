@@ -629,14 +629,14 @@ struct PromptBar: View {
                 .accessibilityLabel(dictation.isListening ? "Stop dictating" : "Dictate")
                 // Voice mode listens already, in this window or another (#2445).
                 .disabled(VoiceMode.shared.isOn && !dictation.isListening)
-                .alert("Dictation", isPresented: Binding(get: { dictation.problem != nil },
-                                                         set: { if !$0 { dictation.dismissProblem() } })) {
-                    if let permission = dictation.problem?.permission {
+                .heldAlert({ _ in "Dictation" }, item: { dictation.problem.map(AlertValue.init) },
+                           dismiss: { if dictation.problem == $0.value { dictation.dismissProblem() } }) { shown in
+                    if let permission = shown.value.permission {
                         Button("Open Settings") { openURL(permission.settings) }
                     }
                     Button("OK", role: .cancel) {}
-                } message: {
-                    Text(dictation.problem?.message ?? "")
+                } message: { shown in
+                    Text(shown.value.message)
                 }
 
                 // Voice mode (#2322), while Settings ▸ Appearance has it on: in this chat, or in a

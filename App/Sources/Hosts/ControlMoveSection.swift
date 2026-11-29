@@ -220,7 +220,7 @@ struct ControlMoveStrip: View {
     var body: some View {
         if model.showsControlPlaneMove, let move = model.controlMove.strip {
             let running = ControlMoveWords.running(move)
-            Strip(tone: move.phase == .failed ? .warning : .neutral,
+            PaneBanner(tone: move.phase == .failed ? .attention : .neutral,
                   busy: running,
                   line: ControlMoveWords.line(move),
                   detail: ControlMoveWords.forwarding(move),

@@ -65,7 +65,7 @@ start at `Web/src/views`. Some entries use a platform control or a shared CSS pa
 | Sheet note | `SheetNote` (`Messages.swift`). | `.sheet-note` in the sheet. See `AddMachineDialog.tsx`. |
 | Banner | `PaneBanner` (`Messages.swift`). | `MessageBanner` (`MessageKinds.tsx`). |
 | Toast | `Toast` (`Messages.swift`). | `Toasts` (`MessageKinds.tsx`). |
-| Alert | `.heldAlert` on Mac (`App/Sources/HeldAlert.swift`), SwiftUI `.alert` on Remote. | `Alerts` and `ask` (`MessageKinds.tsx`), which use a native `<dialog>`. |
+| Alert | `.heldAlert` (`Shared/UI/HeldAlert.swift`), which uses SwiftUI’s native alert. | `Alerts` and `ask` (`MessageKinds.tsx`), which use a native `<dialog>`. |
 | Notice or transcript row | `TranscriptRow` and `TurnView` (`Chat/TranscriptRows.swift`). | `EntryRow` and `TurnView` (`chat/Rows.tsx`). |
 
 ## Colour
@@ -232,7 +232,7 @@ the content that the person reads or types into (#4737).
 | **Sheet note** | The action of a sheet or a form: it failed, or it is in progress. | Beside or above the sheet's buttons, in a space that is kept for it (two lines, as the web's `.sheet-note`). | None. | When the action starts again, or the sheet closes. |
 | **Banner** | A condition of a pane or a page: offline, stale, a read that failed, a limit that is reached, a folder that has gone. | Across the top of the pane that it is about, inset, under the toolbar. Never over the content. | Only when the condition starts or ends, with a short animation. | When the condition ends. The person cannot close it. |
 | **Toast** | The result of an action that the person did outside a sheet: copied, archived, sent, or that it failed. | Floats at the bottom centre of the window (the web page: of the viewport), above the prompt bar. One at a time: a new toast replaces the last one. | None: it floats. | A success after 4 seconds; a toast with Undo after 8 seconds. A failure stays until the person closes it. The time stops while the pointer, the focus or VoiceOver is on the toast. |
-| **Alert** | A choice that blocks the work: the person must decide before the app can continue (Delete? Let it use this sign-in?). | Modal, from the platform (`HeldAlert` on the Mac, `.alert` on the Remote, `<dialog>` on the web). | None. | When the person chooses. |
+| **Alert** | A choice that blocks the work: the person must decide before the app can continue (Delete? Let it use this sign-in?). | Modal, from the platform (`HeldAlert` on Mac and Remote, `<dialog>` on the web). | None. | When the person chooses. |
 | **Notice or transcript row** | Work that the person did not start now: an agent's `notify`, a turn that failed, background work that failed. | Not on the page: the Notices list, the system notification, or a row in the transcript. | None. | As the notice or the transcript does. |
 
 To choose a kind, ask these questions in this order:
