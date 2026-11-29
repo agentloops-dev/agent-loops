@@ -121,6 +121,11 @@ public enum MachineSetupWords {
         step.id == "signIn" ? "Sign in" : name(step)
     }
 
+    /// A waiting step can show Retry after it starts or schedules another attempt.
+    public static func showsRetry(_ step: DaemonAPI.MachineSetupStep) -> Bool {
+        step.state != .waiting || step.startedAt != nil || step.nextAttemptAt != nil
+    }
+
     /// The one line under a step's name: what it is doing, or why it failed, or why it waits.
     /// A step done in a warm pool says so (#5366, board 4): step 1 says since when.
     public static func line(_ step: DaemonAPI.MachineSetupStep, now: Date = Date(),

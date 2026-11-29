@@ -113,7 +113,7 @@ struct MachineSetupSection<SignIn: View>: View {
     private func stepRow(_ step: DaemonAPI.MachineSetupStep, now: Date) -> some View {
         HStack(alignment: .firstTextBaseline, spacing: 8) {
             stepStatus(step, now: now)
-            if let onRetryStep {
+            if let onRetryStep, MachineSetupWords.showsRetry(step) {
                 Button("Retry") {
                     requestingRetry = true
                     Task {
