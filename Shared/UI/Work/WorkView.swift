@@ -114,6 +114,7 @@ private struct WorkListPane: View {
     #else
     private let compact = false
     @Environment(\.openSettings) private var openSettings
+    @State private var showsLineageGraph = false
     #endif
     /// Next ↗ on the Issues list (#5691): set only while this Mac can open the web page (#4937).
     @Environment(\.openWebPlace) private var openWebPlace
@@ -144,8 +145,18 @@ private struct WorkListPane: View {
         // On a phone the search is the navigation bar's; the menus scroll under it.
         .modifier(PhoneSearch(on: compact, text: $list.filter.text, prompt: WorkLook.searchPrompt(kind)))
         #endif
+        #if os(macOS)
+        .sheet(isPresented: $showsLineageGraph) { WorkLineageGraph(model: model) }
+        #endif
         // Refresh in the toolbar; a phone has pull to refresh in its place (lists.md section 3).
         .toolbar {
+            #if os(macOS)
+            if kind == .issue {
+                ToolbarItem(placement: .primaryAction) {
+                    Button("Lineage graph") { showsLineageGraph = true }
+                }
+            }
+            #endif
             if kind == .issue, let openWebPlace {
                 ToolbarItem(placement: .primaryAction) { nextLink(openWebPlace) }
             }

@@ -47,6 +47,7 @@ import {
 } from "./WorkParts";
 import { footerState, listBody, oldestRead, pageFooterState } from "../model/workFooter";
 import { WorkChecksPage, WorkCommentBox, WorkFilesChanged, WorkLabelsPicker, WorkMergeBox, WorkStatusMenu } from "./WorkActions";
+import { LineageGraphDialog } from "./LineageGraphDialog";
 import { WorkFilesPage } from "./WorkFilesPage";
 import { branchWords, mergeBox, mergedStrip, offers, pullStateWords, reviewersWords } from "../model/workPull";
 import { type PlanRead, WorkPlan } from "./WorkPlan";
@@ -98,6 +99,7 @@ effect(() => { if (route.value.nav === "work" && !route.value.item) fromList.val
 export function WorkList({ store, kind }: { store: Store; kind: WorkKind }) {
   // The list's state lives for the tab (#3257), so an item's page can go through it and Back finds it as it was.
   const l = workList(kind);
+  const showsLineageGraph = useSignal(false);
   const { filter, sort, lists, problem, more } = l;
   // The filters and the sort are in the address too (lists.md section 4), so a link or a reload keeps them. An address
   // that says none (the section's link, All issues) keeps the tab's, and the address then says them.
@@ -248,8 +250,12 @@ export function WorkList({ store, kind }: { store: Store; kind: WorkKind }) {
             <FilterMenu label="Sort" standard={defaultSort(kind)} value={sort.value} choices={sortChoices} onPick={(v) => { sort.value = v as WorkSort; }} />
           </span>
         </div>
+        {kind === "issue" && <button type="button" class="work-menu-button"
+          onClick={() => { showsLineageGraph.value = true; }}>Lineage graph</button>}
         <RefreshButton busy={l.loading.value} onClick={refresh} />
       </div>
+      {kind === "issue" && showsLineageGraph.value &&
+        <LineageGraphDialog store={store} close={() => { showsLineageGraph.value = false; }} />}
       {noForge
         ? <EmptyState kind={kind} title={connectForge(kind)} line={noForgeHere} action={{ words: "Settings ▸ Connectors", run: connectors }} />
         : firstRead ? <PlaceholderRows />
