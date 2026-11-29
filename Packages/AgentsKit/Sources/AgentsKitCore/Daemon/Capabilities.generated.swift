@@ -67,6 +67,7 @@ public enum Capability {
     public static let cycletime1 = "cycletime/1"
     public static let daemon1 = "daemon/1"
     public static let dailyChecks1 = "daily-checks/1"
+    public static let deploysArtifacts1 = "deploys.artifacts/1"
     public static let deploysCopy1 = "deploys.copy/1"
     public static let deploysDelivery1 = "deploys.delivery/1"
     public static let deploysRead1 = "deploys.read/1"
@@ -860,6 +861,7 @@ public enum Capability {
         "control/setWeb": "control.local/1",
         "control/status": "control/1",
         "deploys/deliveryAll": "deploys.read/1",
+        "deploys/pinArtifacts": "deploys.artifacts/1",
         "deploys/sync": "deploys.copy/1",
         "docs/listAll": "docs.all/1",
         "events/listAll": "machines.all/1",

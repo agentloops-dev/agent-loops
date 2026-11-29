@@ -139,3 +139,36 @@ func TestFolderArtifactPolicyRequiresThePersonsFlagAndEnforcesLocks(t *testing.T
 		t.Fatalf("lock enforcement with flag off: %s", got)
 	}
 }
+
+func TestDeployArtifactPinsRequireTheMachineOwnersFlag(t *testing.T) {
+	t.Parallel()
+	p := startPlane(t, store.NewMemory(), controllink.NewPrivateKey())
+	box := p.host("DEPLOY-MAC")
+	_, window := p.client("Window")
+	const source = "agents:artifact:project#build"
+	put := wire.ArtifactPut{Topic: "project", ID: "build", Kind: new(wire.ArtifactKindBuild),
+		Layers: []wire.ArtifactLayerPut{{MediaType: "text/plain", Title: "build", Data: []byte("build")}}}
+	var made wire.ArtifactPutResult
+	must(t, json.Unmarshal(call(t, window, "", "artifacts/put", put), &made))
+	params, err := json.Marshal(wire.DeployArtifactPinsAsk{Refs: []string{
+		source, made.Version.Ref, "agents:artifact:other#" + made.Version.Digest,
+		"agents:artifact:project#missing", "oci:artifact:registry/image#tag",
+	}})
+	must(t, err)
+	pins := func() map[string]wire.DeployArtifact {
+		t.Helper()
+		result, err := p.s.methods.HostSaid(box.member.Host, wire.CallDeploysPinArtifacts.Name, params)
+		must(t, err)
+		return result.(wire.DeployArtifactPins).Pins
+	}
+	if got := pins(); len(got) != 0 {
+		t.Fatalf("flag off: %+v", got)
+	}
+	call(t, window, "", "user/setSettings", wire.UserSettingsPart{
+		Part: wire.UserSettingsPartNameArtifactFeatures, Value: json.RawMessage(`{"artifacts":true}`),
+	})
+	if got := pins(); len(got) != 2 || got[source].ID != made.Version.Digest ||
+		deref(got[made.Version.Ref].Ref) != made.Version.Ref {
+		t.Fatalf("flag on: %+v", got)
+	}
+}

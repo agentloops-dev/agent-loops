@@ -669,6 +669,7 @@ var CallControlSetFolderDetection = Method[FolderDetection, FolderDetection]{"co
 var CallControlSetWeb = Method[WebServe, WebRemoteStatus]{"control/setWeb"}
 var CallControlStatus = Method[Empty, ControlStatus]{"control/status"}
 var CallDeploysDeliveryAll = Method[DeploysDeliveryRequest, DeploysDelivery]{"deploys/deliveryAll"}
+var CallDeploysPinArtifacts = Method[DeployArtifactPinsAsk, DeployArtifactPins]{"deploys/pinArtifacts"}
 var CallDeploysSync = Method[DeploysSync, Empty]{"deploys/sync"}
 var CallDocsListAll = Method[DocsListAllRequest, DocsListAll]{"docs/listAll"}
 var CallEventsListAll = Method[EventsListAllRequest, EventsListAll]{"events/listAll"}

@@ -18,7 +18,9 @@ import (
 
 	"github.com/agentloops-dev/agent-loops/Go/internal/agentsd/diskjson"
 	"github.com/agentloops-dev/agent-loops/Go/internal/agentsd/store"
+	"github.com/agentloops-dev/agent-loops/Go/internal/artifacts"
 	"github.com/agentloops-dev/agent-loops/Go/internal/lineage"
+	"github.com/agentloops-dev/agent-loops/Go/internal/mcpevents"
 	"github.com/agentloops-dev/agent-loops/Go/wire"
 )
 
@@ -60,6 +62,8 @@ type deployRecord struct {
 	Environments []string `json:"environments"`
 	// Seen is when the last event came.
 	Seen wire.Date `json:"seen"`
+	// ArtifactPins records the input ref of each pinned artifact so a repeat notice keeps its digest.
+	ArtifactPins map[string]wire.DeployArtifact `json:"artifactPins,omitempty"`
 }
 
 // deploysFile is the deploys kept, by ref, as last read from deployStore.
@@ -180,12 +184,13 @@ func (d *Daemon) lineageDeployEvent(e wire.Event) {
 		return
 	}
 	repo := forgeRepo{r.Provider, repoPath(r.Topic)}
-	envs := deployNoticeEnvironments(repo, &p)
+	envs, refs := deployNoticeEnvironments(repo, &p)
+	pins := d.pinDeployArtifacts(refs)
 	if len(envs) == 0 && p.Deploy.Target.Environment.Name != "" {
 		envs = append(envs, repo.node(lineage.KindEnvironment, "environment", p.Deploy.Target.Environment.Name).Ref)
 	}
 	deploy := repo.node(lineage.KindDeploy, "deploy", r.ID)
-	rec := d.keepDeploy(deploy.Ref, deployRecord{Deploy: p.Deploy, Environments: envs, Seen: wire.DateOf(nowFunc())})
+	rec := d.keepDeploy(deploy.Ref, deployRecord{Deploy: p.Deploy, Environments: envs, Seen: wire.DateOf(nowFunc()), ArtifactPins: pins})
 	// The control plane's copy of the deploys (#5496).
 	d.deploySyncSoon()
 	at := deployTime(rec)
@@ -216,21 +221,117 @@ func (d *Daemon) lineageDeployEvent(e wire.Event) {
 
 // deployNoticeEnvironments gives the environments that p's notices name, in order and once each.
 // It also adds to p's version each artifact that a notice names and the version does not have.
-func deployNoticeEnvironments(repo forgeRepo, p *deployEventPayload) []string {
+func deployNoticeEnvironments(repo forgeRepo, p *deployEventPayload) ([]string, []string) {
 	envs := []string{}
+	var refs []string
+	addEnv := func(env string) {
+		ref := repo.node(lineage.KindEnvironment, "environment", env).Ref
+		if !slices.Contains(envs, ref) {
+			envs = append(envs, ref)
+		}
+	}
 	for _, n := range p.Notices {
+		if env, ref, ok := mcpevents.StoredDeployNotice(n); ok {
+			addEnv(env)
+			refs = append(refs, ref.String())
+			continue
+		}
 		env, a, ok := deployNotice(n)
 		if !ok {
 			continue
 		}
-		if ref := repo.node(lineage.KindEnvironment, "environment", env).Ref; !slices.Contains(envs, ref) {
-			envs = append(envs, ref)
+		addEnv(env)
+		addDeployArtifact(&p.Deploy.Version, a)
+	}
+	p.Deploy.Version.Artifacts = slices.DeleteFunc(p.Deploy.Version.Artifacts, func(a wire.DeployArtifact) bool {
+		if a.Ref == nil || !strings.HasPrefix(*a.Ref, artifacts.System+":artifact:") {
+			return false
 		}
-		if !slices.ContainsFunc(p.Deploy.Version.Artifacts, func(x wire.DeployArtifact) bool { return x.Ref != nil && *x.Ref == *a.Ref }) {
-			p.Deploy.Version.Artifacts = append(p.Deploy.Version.Artifacts, a)
+		refs = append(refs, *a.Ref)
+		return true
+	})
+	return envs, refs
+}
+
+func addDeployArtifact(version *wire.DeployVersion, a wire.DeployArtifact) {
+	if a.Ref != nil && !slices.ContainsFunc(version.Artifacts, func(x wire.DeployArtifact) bool { return x.Ref != nil && *x.Ref == *a.Ref }) {
+		version.Artifacts = append(version.Artifacts, a)
+	}
+}
+
+func (d *Daemon) pinDeployArtifacts(refs []string) map[string]wire.DeployArtifact {
+	ask := d.askControl.Load()
+	if len(refs) == 0 || ask == nil || !d.controlHas(wire.CapDeploysArtifacts1) {
+		return nil
+	}
+	slices.Sort(refs)
+	refs = slices.Compact(refs)
+	ctx, cancel := context.WithTimeout(d.ctx, reportPatience)
+	defer cancel()
+	raw, err := (*ask)(ctx, wire.CallDeploysPinArtifacts.Name, wire.DeployArtifactPinsAsk{Refs: refs[:min(len(refs), 10)]})
+	if err != nil {
+		log.Printf("deploys: could not pin artifacts: %v", err)
+		return nil
+	}
+	var out wire.DeployArtifactPins
+	if err := json.Unmarshal(raw, &out); err != nil {
+		log.Printf("deploys: could not read pinned artifacts: %v", err)
+		return nil
+	}
+	return out.Pins
+}
+
+// keepDeployPins keeps the first digest of a name for this deploy or an earlier deploy of
+// the same release. Existing pins survive a repeated event without notices or a store outage.
+func keepDeployPins(rec *deployRecord, ref string, kept map[string]deployRecord) {
+	old := kept[ref]
+	if len(rec.ArtifactPins) == 0 && len(old.ArtifactPins) == 0 && (rec.Deploy.Version.Ref == nil ||
+		!strings.HasPrefix(*rec.Deploy.Version.Ref, artifacts.System+":artifact:")) {
+		return
+	}
+	release := deployReleaseKey(ref, rec.Deploy.Version)
+	prior := map[string]wire.DeployArtifact{}
+	for key, old := range kept {
+		if key != ref && (release == "" || release != deployReleaseKey(key, old.Deploy.Version)) {
+			continue
+		}
+		for raw, pin := range old.ArtifactPins {
+			if _, requested := rec.ArtifactPins[raw]; key == ref || requested {
+				prior[raw] = pin
+			}
 		}
 	}
-	return envs
+	// The same deploy has priority if it already has a pin.
+	maps.Copy(prior, old.ArtifactPins)
+	if len(prior) > 0 {
+		if rec.ArtifactPins == nil {
+			rec.ArtifactPins = prior
+		} else {
+			maps.Copy(rec.ArtifactPins, prior)
+		}
+	}
+	v := &rec.Deploy.Version
+	if v.Ref != nil && strings.HasPrefix(*v.Ref, artifacts.System+":artifact:") {
+		v.Ref = rec.ArtifactPins[*v.Ref].Ref
+	}
+	for _, raw := range slices.Sorted(maps.Keys(rec.ArtifactPins)) {
+		addDeployArtifact(v, rec.ArtifactPins[raw])
+	}
+}
+
+func deployReleaseKey(deployRef string, version wire.DeployVersion) string {
+	if version.Name == nil || *version.Name == "" {
+		return ""
+	}
+	if version.Ref != nil {
+		if ref, err := wire.ParseRef(*version.Ref); err == nil && ref.Type == "release" {
+			return *version.Ref
+		}
+	}
+	if ref, err := wire.ParseRef(deployRef); err == nil {
+		return forgeRepo{ref.Provider, repoPath(ref.Topic)}.release(*version.Name).Ref
+	}
+	return ""
 }
 
 // deployRunNode is the Actions run of dep's job url, or the zero node when the url names no run.
@@ -262,6 +363,8 @@ func (d *Daemon) keepDeploy(ref string, rec deployRecord) deployRecord {
 			}
 			old.Seen = rec.Seen
 			rec = old
+		} else {
+			keepDeployPins(&rec, ref, m)
 		}
 		m[ref] = rec
 		// Not left to the sweep: the control plane takes no more than deploysKept in one send.

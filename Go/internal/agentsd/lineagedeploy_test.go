@@ -1,6 +1,7 @@
 package agentsd
 
 import (
+	"context"
 	"encoding/json"
 	"fmt"
 	"slices"
@@ -339,5 +340,44 @@ func TestDeployTargets(t *testing.T) {
 	}
 	if !slices.Equal(lines, want) {
 		t.Fatalf("targets\n%s\nwant\n%s", strings.Join(lines, "\n"), strings.Join(want, "\n"))
+	}
+}
+
+func TestDeployReleaseKeepsPinnedArtifactOnReplay(t *testing.T) {
+	t.Parallel()
+	d, _ := start(t, t.TempDir())
+	defer d.Shutdown()
+	const source = "agents:artifact:project#build"
+	digest := "sha256:" + strings.Repeat("a", 64)
+	d.SetControlCapabilities(func() []string { return []string{wire.CapDeploysArtifacts1} })
+	d.SetControlAsk(func(_ context.Context, method string, params any) (json.RawMessage, error) {
+		if method != wire.CallDeploysPinArtifacts.Name {
+			return nil, fmt.Errorf("unexpected call %s", method)
+		}
+		if refs := params.(wire.DeployArtifactPinsAsk).Refs; !slices.Equal(refs, []string{source}) {
+			return nil, fmt.Errorf("unexpected refs %v", refs)
+		}
+		return json.Marshal(wire.DeployArtifactPins{Pins: map[string]wire.DeployArtifact{
+			source: {Kind: "build", System: "agents", ID: digest, Ref: new("agents:artifact:project#" + digest)},
+		}})
+	})
+	now := time.Now()
+	record := func(id int, tag string) {
+		d.lineageEvent(deployEvent(t, "deploy.succeeded", id, "release", "abc", tag, 500,
+			wire.DeployStateSucceeded, now, now, "prod="+source, "prod=testflight:com.example.app/42"))
+	}
+	record(1, "v1.0.0")
+	first := "agents:artifact:project#" + digest
+	digest = "sha256:" + strings.Repeat("b", 64)
+	record(1, "v1.0.0")
+	record(2, "v1.0.0")
+	record(3, "v2.0.0")
+	d.deployBookMu.Lock()
+	defer d.deployBookMu.Unlock()
+	for id, want := range map[int]string{1: first, 2: first, 3: "agents:artifact:project#" + digest} {
+		got := d.deploysFileLocked().Deploys[fmt.Sprintf("github:deploy:alexec/agents#%d", id)].Deploy.Version.Artifacts
+		if len(got) != 3 || got[0].ID != "abc" || *got[1].Ref != "testflight:artifact:com.example.app#42" || *got[2].Ref != want {
+			t.Errorf("deploy %d: got %+v, want commit, TestFlight and %s", id, got, want)
+		}
 	}
 }

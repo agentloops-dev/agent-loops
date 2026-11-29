@@ -4395,8 +4395,9 @@ export interface Deploy {
  * chart version, a package version, a mobile build, a hydrated commit. kind is an open string
  * (commit, image, chart, package, build, hydrated-commit…); id is its digest or version in system
  * (github, oci, testflight…); ref is its lineage ref, <system>:artifact:<topic>#<id>, when the
- * source makes one. builtFrom are the refs of the changes it was built from (a commit's, a PR's);
- * with none, the commit itself is the change.
+ * source makes one. An agents:artifact ref points to a manifest digest in the artifact store. Other
+ * systems keep their external refs. builtFrom are the refs of the changes it was built from (a
+ * commit's, a PR's); with none, the commit itself is the change.
  */
 export interface DeployArtifact {
   kind: string;
@@ -4405,6 +4406,14 @@ export interface DeployArtifact {
   ref?: string;
   name?: string;
   builtFrom?: string[];
+}
+
+export interface DeployArtifactPins {
+  pins: Record<string, DeployArtifact>;
+}
+
+export interface DeployArtifactPinsAsk {
+  refs: string[];
 }
 
 /**
@@ -20089,6 +20098,8 @@ export const Shapes: Record<string, { required: readonly string[]; optional: rea
   DeliveredRoute: { required: ["id", "name", "kind", "runtimes", "defaultFor", "secretFields", "version", "sealed", "sealVersion"], optional: ["vendor", "settings", "models", "waiting"] },
   Deploy: { required: ["system", "id", "target", "version", "state", "rawState"], optional: ["ref", "started", "finished", "rollback", "share", "observed", "url", "checks"] },
   DeployArtifact: { required: ["kind", "system", "id"], optional: ["ref", "name", "builtFrom"] },
+  DeployArtifactPins: { required: ["pins"], optional: [] },
+  DeployArtifactPinsAsk: { required: ["refs"], optional: [] },
   DeployCheck: { required: ["kind", "system", "when", "state", "rawState"], optional: ["id", "name", "url"] },
   DeployCheckEvent: { required: ["check", "target", "component", "environment", "tier"], optional: ["deploy"] },
   DeployComponent: { required: ["system", "id"], optional: ["kind", "name", "repo"] },
