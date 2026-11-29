@@ -57,7 +57,7 @@ func (d *Daemon) nextIssueOrder(items []wire.ForgeItem) map[wire.LineageNode]nex
 	}
 	slots := map[laneSlots][]int{}
 	for i, item := range items {
-		if lane, ok := membership[item.Node]; ok {
+		if lane, ok := membership[item.Node]; ok && !lane.filter.forgeNext {
 			key := laneSlots{lane.ref, onHold(item)}
 			slots[key] = append(slots[key], i)
 		}
@@ -66,16 +66,13 @@ func (d *Daemon) nextIssueOrder(items []wire.ForgeItem) map[wire.LineageNode]nex
 		if len(indices) < 2 {
 			continue
 		}
-		filter := membership[items[indices[0]].Node].filter
-		if filter.forgeNext {
-			continue
-		}
 		members := make([]wire.ForgeItem, 0, len(indices))
 		for _, i := range indices {
 			members = append(members, items[i])
 		}
+		newestFirst := membership[members[0].Node].filter.newestFirst
 		slices.SortStableFunc(members, func(a, b wire.ForgeItem) int {
-			if filter.newestFirst {
+			if newestFirst {
 				return cmp.Compare(b.UpdatedAt, a.UpdatedAt)
 			}
 			return cmp.Compare(a.UpdatedAt, b.UpdatedAt)
