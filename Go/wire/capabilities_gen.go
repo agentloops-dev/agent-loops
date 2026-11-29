@@ -268,6 +268,7 @@ const CapVelocity1 = "velocity/1"
 const CapViews1 = "views/1"
 const CapWake1 = "wake/1"
 const CapWorkGoalStrip1 = "work.goal-strip/1"
+const CapWorkLaneBoard1 = "work.lane-board/1"
 const CapWorkSuggestLeads1 = "work.suggest-leads/1"
 const CapWorkTimeline1 = "work.timeline/1"
 const CapWorkflow1 = "workflow/1"
@@ -706,6 +707,7 @@ var HostCapabilities = pairs([][2]string{
 	{"wake/state", "wake/1"},
 	{"work/dismiss-lead", "work.suggest-leads/1"},
 	{"work/goal-strip", "work.goal-strip/1"},
+	{"work/lane-board", "work.lane-board/1"},
 	{"work/suggest-leads", "work.suggest-leads/1"},
 	{"work/timeline", "work.timeline/1"},
 	{"workflows/approve", "workflows/1"},

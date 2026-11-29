@@ -18782,6 +18782,49 @@ type WorkGoalSummary struct {
 	Status WorkGoalStatus `json:"status"`
 }
 
+type WorkLaneBlocker struct {
+	Ref string `json:"ref"`
+
+	Lanes []WorkLaneName `json:"lanes"`
+
+	Unresolved bool `json:"unresolved"`
+}
+
+type WorkLaneBoard struct {
+	Lanes []WorkLaneColumn `json:"lanes"`
+
+	Resolving bool `json:"resolving"`
+}
+
+type WorkLaneBoardRequest struct {
+	// The project id.
+	Project string `json:"project"`
+}
+
+type WorkLaneColumn struct {
+	Ref string `json:"ref"`
+
+	Title string `json:"title"`
+
+	Issues []WorkLaneIssue `json:"issues"`
+
+	Incomplete bool `json:"incomplete"`
+}
+
+type WorkLaneIssue struct {
+	Ref string `json:"ref"`
+
+	Title string `json:"title"`
+
+	Blockers []WorkLaneBlocker `json:"blockers"`
+}
+
+type WorkLaneName struct {
+	Ref string `json:"ref"`
+
+	Title string `json:"title"`
+}
+
 // An open epic with no lead, as work/suggest-leads says it (#5458, epic #5457). node, title and url are the epic's; folder is a folder on this machine on its repo; milestone is its name and due its due date (YYYY-MM-DD) where the forge says them. done and total are its children closed and all (0 and 0 for a standing epic, whose plan is a query). high says an open child has the label priority:high, and ui that an open child is a story (a person can see or use it: a client changes); the order says why. start is the new-agent form Start lead fills: the prompt, the labels #<n> and lead, and no worktree. It starts nothing.
 type WorkLeadSuggestion struct {
 	Node LineageNode `json:"node"`

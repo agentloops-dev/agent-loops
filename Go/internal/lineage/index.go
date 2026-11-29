@@ -14,8 +14,9 @@ import (
 // replaces it. The bounds keep the line under the 4 KiB limit when the title is 100
 // non-ASCII characters and the ref is at its longest.
 const (
-	snapshotTitleMost  = 100
-	snapshotLabelsMost = 16
+	snapshotTitleMost = 100
+	// SnapshotLabelsMost is the maximum number of labels in a copied node.
+	SnapshotLabelsMost = 16
 	snapshotLabelMost  = 64
 
 	// The forge states a snapshot may name (#7698).
@@ -84,8 +85,8 @@ func boundLabels(in []string) []string {
 		out = append(out, name)
 	}
 	sort.Strings(out)
-	if len(out) > snapshotLabelsMost {
-		out = out[:snapshotLabelsMost]
+	if len(out) > SnapshotLabelsMost {
+		out = out[:SnapshotLabelsMost]
 	}
 	return out
 }

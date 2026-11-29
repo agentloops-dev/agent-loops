@@ -122,6 +122,11 @@ extension AppModel {
         return forgeMachines.filter { draws.contains($0.id) }
     }
 
+    var laneBoardMachines: [MachineRef] {
+        let capable = Set((controlPlaneHosts ?? []).filter { $0.has(Capability.workLaneBoard1) }.map(\.id))
+        return timelineMachines.map(\.id).filter { capable.contains($0) }
+    }
+
     var goalStripMachines: [MachineRef] {
         let capable = Set((controlPlaneHosts ?? []).filter { $0.has(Capability.workGoalStrip1) }.map(\.id))
         return timelineMachines.map(\.id).filter { capable.contains($0) }

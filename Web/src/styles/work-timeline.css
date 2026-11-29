@@ -156,3 +156,18 @@
 .work-goal-status { padding: 1px 6px; border: 1px solid var(--paper-rule); border-radius: 999px; color: var(--paper-secondary); }
 .work-goal-status[data-status="blocked"] { color: var(--tint-warning); border-color: var(--line-warning); }
 .work-goal-status[data-status="done"] { color: var(--tint-vouched); border-color: var(--line-vouched); }
+
+.work-lanes { flex: none; min-width: 0; padding-block: 8px; border-bottom: 1px solid var(--paper-rule); }
+.work-lanes h2 { margin: 0 16px 6px; font-size: 0.75rem; font-weight: 600; }
+.work-lane-columns { display: flex; gap: 8px; overflow-x: auto; list-style: none; margin: 0; padding: 0 16px; }
+.work-lane-column {
+  box-sizing: border-box; flex: 0 0 238px; max-height: 190px; display: flex; flex-direction: column;
+  padding: 10px; background: var(--paper-raised); border: 1px solid var(--paper-rule); border-radius: var(--radius-card);
+  overflow-wrap: anywhere;
+}
+.work-lane-column h3 { margin: 0 0 4px; font-size: 0.875rem; font-weight: 600; }
+.work-lane-column p { margin: 0 0 4px; font-size: 0.75rem; color: var(--paper-secondary); }
+.work-lane-issues { overflow-y: auto; list-style: none; padding: 0; margin: 0; font-size: 0.875rem; }
+.work-lane-issues > li { padding-block: 4px; border-bottom: 1px solid var(--paper-rule); }
+.work-lane-tags { display: flex; flex-wrap: wrap; gap: 4px; margin-top: 4px; font-size: 0.75rem; }
+.work-lane-tags span { padding: 1px 6px; border: 1px solid var(--line-warning); border-radius: 999px; color: var(--tint-warning); }

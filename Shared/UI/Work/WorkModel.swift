@@ -22,6 +22,7 @@ protocol WorkModel: AnyObject, Sendable {
     /// The machines that draw Work ▸ Timeline (`work/timeline`, #4173), the home one first. Core
     /// since #6044: the Remote has them too.
     var timelineMachines: [(id: MachineRef, name: String)] { get }
+    var laneBoardMachines: [MachineRef] { get }
     var goalStripMachines: [MachineRef] { get }
     /// The projects Work ▸ Timeline can draw: `workProjects` on the Mac; on the Remote, whose lists
     /// have no Project filter, New Session's projects (#6044).

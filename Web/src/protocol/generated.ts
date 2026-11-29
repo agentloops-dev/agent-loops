@@ -17876,6 +17876,40 @@ export interface WorkGoalSummary {
   status: WorkGoalStatus;
 }
 
+export interface WorkLaneBlocker {
+  ref: string;
+  lanes: WorkLaneName[];
+  unresolved: boolean;
+}
+
+export interface WorkLaneBoard {
+  lanes: WorkLaneColumn[];
+  resolving: boolean;
+}
+
+export interface WorkLaneBoardRequest {
+  /** The project id. */
+  project: string;
+}
+
+export interface WorkLaneColumn {
+  ref: string;
+  title: string;
+  issues: WorkLaneIssue[];
+  incomplete: boolean;
+}
+
+export interface WorkLaneIssue {
+  ref: string;
+  title: string;
+  blockers: WorkLaneBlocker[];
+}
+
+export interface WorkLaneName {
+  ref: string;
+  title: string;
+}
+
 /**
  * An open epic with no lead, as work/suggest-leads says it (#5458, epic #5457). node, title and url
  * are the epic's; folder is a folder on this machine on its repo; milestone is its name and due its
@@ -19095,6 +19129,7 @@ export interface Methods {
   "wake/settings": { params: Empty; result: WakeSettings };
   "work/dismiss-lead": { params: WorkDismissLeadRequest; result: ForgeDone };
   "work/goal-strip": { params: WorkGoalStripRequest; result: WorkGoalStrip };
+  "work/lane-board": { params: WorkLaneBoardRequest; result: WorkLaneBoard };
   "work/suggest-leads": { params: WorkSuggestLeadsRequest; result: WorkSuggestLeads };
   "work/timeline": { params: WorkTimelineRequest; result: WorkTimeline };
   "workflows/approve": { params: WorkflowApproveRequest; result: WorkflowSummary };
@@ -19597,6 +19632,7 @@ export const MethodTarget = {
   "wake/settings": "host",
   "work/dismiss-lead": "host",
   "work/goal-strip": "host",
+  "work/lane-board": "host",
   "work/suggest-leads": "host",
   "work/timeline": "host",
   "workflows/approve": "host",
@@ -21066,6 +21102,12 @@ export const Shapes: Record<string, { required: readonly string[]; optional: rea
   WorkGoalStrip: { required: ["goals", "resolving"], optional: [] },
   WorkGoalStripRequest: { required: ["project"], optional: [] },
   WorkGoalSummary: { required: ["ref", "title", "done", "total", "open", "blocked", "unresolved", "status"], optional: [] },
+  WorkLaneBlocker: { required: ["ref", "lanes", "unresolved"], optional: [] },
+  WorkLaneBoard: { required: ["lanes", "resolving"], optional: [] },
+  WorkLaneBoardRequest: { required: ["project"], optional: [] },
+  WorkLaneColumn: { required: ["ref", "title", "issues", "incomplete"], optional: [] },
+  WorkLaneIssue: { required: ["ref", "title", "blockers"], optional: [] },
+  WorkLaneName: { required: ["ref", "title"], optional: [] },
   WorkLeadSuggestion: { required: ["node", "title", "done", "total", "start"], optional: ["url", "folder", "milestone", "due", "high", "ui", "standing"] },
   WorkReport: { required: ["outcome", "message", "at"], optional: ["block"] },
   WorkSuggestLeads: { required: ["suggestions", "more"], optional: ["errors"] },
