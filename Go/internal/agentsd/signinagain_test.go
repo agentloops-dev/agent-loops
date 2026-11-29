@@ -2,6 +2,7 @@ package agentsd
 
 import (
 	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 	"time"
@@ -10,6 +11,60 @@ import (
 	"github.com/agentloops-dev/agent-loops/Go/internal/machinelock"
 	"github.com/agentloops-dev/agent-loops/Go/wire"
 )
+
+func TestCodexStartupFailureOnServer(t *testing.T) {
+	for _, tc := range []struct {
+		folder string
+		reason wire.EndedReason
+	}{
+		{folder: "codex-revoked", reason: wire.EndedReasonSignInRefused},
+		{folder: "codex-start-failed", reason: wire.EndedReasonProcessDied},
+	} {
+		t.Run(tc.folder, func(t *testing.T) {
+			fakeRuntimes(t)
+			fakeSignInTools(t)
+			d, c := start(t, t.TempDir())
+			defer d.Shutdown()
+			asAServer(t)
+			d.SetJoinedControl()
+			home, err := d.ensureCodexHome()
+			must(t, err)
+			must(t, os.WriteFile(filepath.Join(home, "auth.json"), []byte("{}"), 0o600))
+
+			cwd := filepath.Join(t.TempDir(), tc.folder)
+			must(t, os.Mkdir(cwd, 0o700))
+			var id wire.UUID
+			mustUnmarshal(t, c.call(t, 1, "agents/start", map[string]any{
+				"runtimeID": "codex", "cwd": "file://" + cwd, "prompt": "hello",
+			}), &id)
+			c.until(t, "stopped", ended(id, wire.AgentStateStopped))
+			if a := d.Store.Agent(id); a.EndedReason == nil || *a.EndedReason != tc.reason {
+				t.Fatalf("ended with %v, want %v", a.EndedReason, tc.reason)
+			}
+			if tc.reason == wire.EndedReasonSignInRefused {
+				if !d.signedOutHere("codex") || d.ownCodexSignIn() {
+					t.Fatal("Codex should have removed its credential and the daemon should have marked it signed out")
+				}
+				card := theCard(t, d)
+				if len(d.pendingElicitations()) != 1 || card.AgentID != id || card.Message == nil ||
+					!strings.Contains(*card.Message, "sign in again") {
+					t.Fatalf("expected one Sign in again card for %s, got %+v", id, card)
+				}
+				return
+			}
+			if d.signedOutHere("codex") || !d.ownCodexSignIn() || len(d.pendingElicitations()) != 0 {
+				t.Fatal("an unrelated startup failure changed the sign-in or raised a card")
+			}
+			for _, entry := range transcriptOf(d, id) {
+				if n := entry.Kind.Notice; n != nil && n.Value.Title == "Codex did not start" &&
+					n.Value.Detail != nil && strings.Contains(*n.Value.Detail, "Could not create the session directory") {
+					return
+				}
+			}
+			t.Fatal("the transcript did not report the startup failure")
+		})
+	}
+}
 
 // #7472: a server's own Claude sign-in that ends (revoked or expired) stops the turn saying
 // so, not with a general error, and shows one Sign in again card; signing in again from it

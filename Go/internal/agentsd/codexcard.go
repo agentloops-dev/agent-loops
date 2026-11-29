@@ -303,13 +303,18 @@ func (d *Daemon) usesOwnSignIn(a *wire.Agent) bool {
 	return false
 }
 
-// ownSignInEnded is a turn that failed because this server's own sign-in ended (#7472):
-// expired or revoked. It marks the runtime signed out, says so on the agent in place of a
-// general error, and raises one Sign in again card. It says whether it was that.
+// ownSignInEnded handles a turn failure if the agent uses the server's own sign-in.
 func (d *Daemon) ownSignInEnded(a *wire.Agent) bool {
 	if !d.usesOwnSignIn(a) {
 		return false
 	}
+	d.recordOwnSignInEnded(a)
+	return true
+}
+
+// recordOwnSignInEnded marks the runtime signed out and raises one Sign in again card.
+// At startup the caller can use the sign-in state from before the runtime ran (#7770).
+func (d *Daemon) recordOwnSignInEnded(a *wire.Agent) {
 	d.markSignedOut(a.RuntimeID, true)
 	d.headlessMu.Lock()
 	delete(d.signInCards.dismissed, a.RuntimeID) // a new end asks again
@@ -320,7 +325,6 @@ func (d *Daemon) ownSignInEnded(a *wire.Agent) bool {
 		Broadcast(d, wire.NotifyRuntimeChanged, d.statusOf(rt))
 	}
 	d.raiseSignInCard(a.ID, a.RuntimeID)
-	return true
 }
 
 // signedOutFile marks runtimeID's own sign-in on this server as ended (#7472), so the card

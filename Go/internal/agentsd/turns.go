@@ -2216,20 +2216,25 @@ func keepMode(a *wire.Agent, id string, v wire.JSONValue) {
 // openStartFailed ends a start whose runtime or session did not start, by why it failed:
 // its sandbox, no sign-in, or the process.
 func (l *live) openStartFailed(a *wire.Agent, rt *runtimeDef, account *wire.AccountProfile, err error,
-	stopped func(why wire.EndedReason, say func()) bool) bool {
+	usedOwnSignIn bool, stopped func(why wire.EndedReason, say func()) bool) bool {
 	d := l.d
 	log.Printf("agent %s: %v", l.id, err)
 	// Its sandbox first (064): a runtime that fell over because it could not set one up.
 	if detail := sandboxMatch(a.RuntimeID, err.Error()); detail != "" {
 		return stopped(wire.EndedReasonSandboxFailed, func() { d.recordSandboxFailure(l.id, detail, 0) })
 	}
+	code, detail := refusal(err)
+	authRefused := code != nil && *code == authRequired
+	// Codex wraps a revoked refresh token in a session/new internal error (#7770).
+	codexRevoked := rt.ID == "codex" && code != nil && *code == -32603 &&
+		strings.HasPrefix(err.Error(), "session/new: ") &&
+		strings.Contains(strings.ToLower(detail), "refresh token was revoked")
+	if usedOwnSignIn && (authRefused || codexRevoked) {
+		return stopped(wire.EndedReasonSignInRefused, func() { d.recordOwnSignInEnded(a) })
+	}
 	// A runtime with no sign-in refuses session/new with -32000 (#1430): it is not
 	// signed in, not crashed, and the Pool page says so.
-	if code, _ := refusal(err); code != nil && *code == authRequired {
-		// This server's own sign-in ended (#7472): a Sign in again card.
-		if account == nil && d.usesOwnSignIn(a) {
-			return stopped(wire.EndedReasonSignInRefused, func() { d.ownSignInEnded(a) })
-		}
+	if authRefused {
 		// An added account's sign-in is its own (#840): the runtime's is not in question.
 		if account == nil {
 			d.markNeedsSignIn(a.RuntimeID)
@@ -2376,6 +2381,8 @@ func (l *live) open(ctx context.Context, a *wire.Agent, quiet bool) bool {
 			d.record(l.id, notice("error", rt.Name+" did not start", "The brief could not be written: "+err.Error()))
 		})
 	}
+	// Codex can remove its auth file before returning the startup error.
+	usedOwnSignIn := account == nil && d.usesOwnSignIn(a)
 	s, err := acp.Start(ctx, launch, l, d.mcpServersFor(l.id), meta, compatibilityMeta, continuing, brief)
 	if err != nil {
 		d.dropAppTokens(l.id)
@@ -2386,7 +2393,7 @@ func (l *live) open(ctx context.Context, a *wire.Agent, quiet bool) bool {
 		return stopped(wire.EndedReasonCancelled, nil)
 	}
 	if err != nil {
-		return l.openStartFailed(a, rt, account, err, stopped)
+		return l.openStartFailed(a, rt, account, err, usedOwnSignIn, stopped)
 	}
 	own := d.descendants(s.Pid())
 	l.mu.Lock()
