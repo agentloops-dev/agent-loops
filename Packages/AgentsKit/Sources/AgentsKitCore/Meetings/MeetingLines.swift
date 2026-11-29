@@ -287,13 +287,14 @@ public enum MeetingLines {
     /// A call app's line in Listen to: "Zoom's sound (the others on the call)".
     public static func callAppLine(_ name: String) -> String { "\(name)'s sound (the others on the call)" }
 
-    /// The title's hint from the calendar: "From your calendar: 11:00–12:00, Priya, Sam".
-    public static func calendarHint(start: Date, end: Date, attendees: [String],
+    /// The title's hint from the calendar: "From your calendar: Planning, 11:00–12:00, Priya, Sam".
+    public static func calendarHint(title: String, start: Date, end: Date, attendees: [String],
                                     calendar: Calendar = .current, locale: Locale = .current) -> String {
         var style = Date.FormatStyle(date: .omitted, time: .shortened, locale: locale, calendar: calendar)
         style.timeZone = calendar.timeZone
         let times = "\(start.formatted(style))–\(end.formatted(style))"
-        let names = attendees.prefix(6).joined(separator: ", ")
-        return names.isEmpty ? "From your calendar: \(times)" : "From your calendar: \(times), \(names)"
+        let name = title.trimmingCharacters(in: .whitespacesAndNewlines)
+        let parts = (name.isEmpty ? [times] : [name, times]) + attendees.prefix(6)
+        return "From your calendar: \(parts.joined(separator: ", "))"
     }
 }

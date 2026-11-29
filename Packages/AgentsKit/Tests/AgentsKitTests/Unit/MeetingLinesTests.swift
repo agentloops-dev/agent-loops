@@ -128,8 +128,9 @@ struct MeetingLinesTests {
         var calendar = Calendar(identifier: .gregorian)
         calendar.timeZone = try #require(TimeZone(identifier: "UTC"))
         let start = try #require(calendar.date(from: DateComponents(year: 2026, month: 11, day: 27, hour: 11)))
-        let hint = MeetingLines.calendarHint(start: start, end: start.addingTimeInterval(3600), attendees: ["Priya", "Sam"],
+        let hint = MeetingLines.calendarHint(title: "Planning", start: start, end: start.addingTimeInterval(3600),
+                                             attendees: ["Priya", "Sam"],
                                              calendar: calendar, locale: Locale(identifier: "en_GB"))
-        #expect(hint == "From your calendar: 11:00–12:00, Priya, Sam")
+        #expect(hint == "From your calendar: Planning, 11:00–12:00, Priya, Sam")
     }
 }
