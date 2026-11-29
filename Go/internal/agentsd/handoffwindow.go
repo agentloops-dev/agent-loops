@@ -16,23 +16,6 @@ import (
 	"github.com/agentloops-dev/agent-loops/Go/wire"
 )
 
-// The hand-off in the real window (#5208, spike #5127). When the agents' browser is Google
-// Chrome (#5207), its window is real, just below the screen. hand_to_person then gives the
-// person that window, not the screencast: the "screen" lease is taken, the window with the
-// agent's tab comes onto the screen and Chrome to the front, and the card says so. The
-// person does the step there: a press-and-hold check, a Touch ID or iCloud Keychain passkey
-// prompt, a CAPTCHA, none of which the screencast carries. When the card comes down (Done,
-// Can't do it, or the hand-off ends any other way), the window goes back below the screen,
-// the app that was in front before comes back, and the lease is let go.
-//
-// Chrome for Testing on a Mac has the same window (#7259). Take over (Open on a live tile)
-// on the Mac that runs the browser gives the person that window the same way, by
-// browser/window, until the take-over window closes or the client's connection ends.
-//
-// When it cannot (a headless Chrome for Testing, another host than a Mac, no agents-drive,
-// the screen held by another agent), the card is as before: Open the page, on the
-// screencast; and a take over shows the screencast.
-
 // handOffWindowState is the Daemon's hand-offs in the real window, by the card's request id,
 // and the take overs in it, by client and session.
 type handOffWindowState struct {
@@ -45,8 +28,8 @@ type handOffWindowState struct {
 type windowHandOff struct {
 	agent wire.UUID
 	tab   string
-	// chrome is Google Chrome's pid; previous is the app that was in front before it.
-	chrome, previous int
+	// browserPID is Chromium's pid; previous is the app that was in front before it.
+	browserPID, previous int
 	// leased is whether the hand-off took the "screen" lease, so it lets it go.
 	leased bool
 }
@@ -155,17 +138,17 @@ func (d *Daemon) showRealWindow(agent, request wire.UUID, mustFront bool) (strin
 	tab := string(d.sessionTab(agent))
 	ctx, cancel := context.WithTimeout(context.Background(), windowWaitsLongest)
 	defer cancel()
-	chrome, err := showBrowserWindow(d, ctx, tab)
+	browserPID, err := showBrowserWindow(d, ctx, tab)
 	if err != nil {
 		letGo()
 		return "", 0, false
 	}
-	previous, err := frontApp(chrome)
+	previous, err := frontApp(browserPID)
 	if err != nil && !mustFront {
 		log.Printf("browser: the taken-over window is on the screen; agents-drive did not bring it to the front, so the client does: %v", err)
 		previous = 0
 	} else if err != nil {
-		log.Printf("browser: the hand-off's window is on the screen, but Chrome did not come to the front: %v", err)
+		log.Printf("browser: the hand-off's window is on the screen, but Chromium did not come to the front: %v", err)
 		if err := hideBrowserWindow(d, ctx, tab); err != nil {
 			log.Printf("browser: couldn't put the window back below the screen: %v", err)
 		}
@@ -176,16 +159,16 @@ func (d *Daemon) showRealWindow(agent, request wire.UUID, mustFront bool) (strin
 	if d.windows == nil {
 		d.windows = map[wire.UUID]windowHandOff{}
 	}
-	d.windows[request] = windowHandOff{agent: agent, tab: tab, chrome: chrome, previous: previous, leased: !held}
+	d.windows[request] = windowHandOff{agent: agent, tab: tab, browserPID: browserPID, previous: previous, leased: !held}
 	d.windowMu.Unlock()
-	log.Printf("browser: the hand-off's window is in front (Chrome pid %d, before it pid %d)", chrome, previous)
-	return realWindowWords(d.sessionTabURL(agent)), chrome, true
+	log.Printf("browser: the hand-off's window is in front (Chromium pid %d, before it pid %d)", browserPID, previous)
+	return realWindowWords(d.sessionTabURL(agent)), browserPID, true
 }
 
-// realWindowWords is the window as the card names it: "the agents' Chrome window, in front
+// realWindowWords is the window as the card names it: "the agents' browser window, in front
 // (accounts.google.com)".
 func realWindowWords(page string) string {
-	said := "the agents' Chrome window, in front"
+	said := "the agents' browser window, in front"
 	if u, err := url.Parse(page); err == nil && u.Hostname() != "" {
 		said += " (" + u.Hostname() + ")"
 	}
@@ -208,7 +191,7 @@ func (d *Daemon) hideHandOffWindow(request wire.UUID) {
 	if err := hideBrowserWindow(d, ctx, w.tab); err != nil {
 		log.Printf("browser: couldn't put the hand-off's window back below the screen: %v", err)
 	}
-	if w.previous > 0 && w.previous != w.chrome {
+	if w.previous > 0 && w.previous != w.browserPID {
 		if _, err := frontApp(w.previous); err != nil {
 			log.Printf("browser: the app that was in front before the hand-off (pid %d) did not come back: %v", w.previous, err)
 		}

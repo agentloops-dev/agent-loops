@@ -14,7 +14,7 @@ import (
 	"github.com/agentloops-dev/agent-loops/Go/wire"
 )
 
-// The hand-off in the real window (#5208): the agents' Google Chrome window comes onto the
+// The hand-off in the real window (#5208): the agents' Chromium window comes onto the
 // screen and to the front for the person, and goes back, with the app before it, when the
 // card comes down.
 
@@ -86,7 +86,7 @@ func TestAHandOffInTheRealWindow(t *testing.T) {
 	answered := make(chan browserReply, 1)
 	go func() { answered <- m.browserTool(2, "hand_to_person", press) }()
 	req := pendingHandOff(t, c)
-	if h := req.HandOff; h == nil || h.Window == nil || *h.Window != "the agents' Chrome window, in front" {
+	if h := req.HandOff; h == nil || h.Window == nil || *h.Window != "the agents' browser window, in front" {
 		t.Fatalf("%+v", req.HandOff)
 	}
 	if shown, hidden, fronted := w.calls(); len(shown) != 1 || len(hidden) != 0 || !slices.Equal(fronted, []int{chromePid}) {
@@ -153,10 +153,10 @@ func TestAHandOffWithNoRealWindow(t *testing.T) {
 func TestRealWindowWords(t *testing.T) {
 	t.Parallel()
 
-	if got := realWindowWords("https://accounts.google.com/v3/signin"); got != "the agents' Chrome window, in front (accounts.google.com)" {
+	if got := realWindowWords("https://accounts.google.com/v3/signin"); got != "the agents' browser window, in front (accounts.google.com)" {
 		t.Fatal(got)
 	}
-	if got := realWindowWords(""); got != "the agents' Chrome window, in front" {
+	if got := realWindowWords(""); got != "the agents' browser window, in front" {
 		t.Fatal(got)
 	}
 }
@@ -169,7 +169,7 @@ func TestATakeOverInTheRealWindow(t *testing.T) {
 	_, c, d, id := handOffSetUp(t)
 	var got wire.BrowserWindowResult
 	mustUnmarshal(t, c.call(t, 1, "browser/window", map[string]any{"agent": id, "show": true}), &got)
-	if !got.Shown || got.Window == nil || *got.Window != "the agents' Chrome window, in front" || !d.holdsScreen(id) {
+	if !got.Shown || got.Window == nil || *got.Window != "the agents' browser window, in front" || !d.holdsScreen(id) {
 		t.Fatalf("%+v, screen held %v", got, d.holdsScreen(id))
 	}
 	mustUnmarshal(t, c.call(t, 2, "browser/window", map[string]any{"agent": id, "show": false}), &got)

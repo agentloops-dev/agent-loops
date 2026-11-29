@@ -24,7 +24,6 @@ import (
 	"github.com/agentloops-dev/agent-loops/Go/internal/agentsd/acp"
 	"github.com/agentloops-dev/agent-loops/Go/internal/agentsd/diskjson"
 	"github.com/agentloops-dev/agent-loops/Go/internal/agentsd/store"
-	"github.com/agentloops-dev/agent-loops/Go/internal/browser"
 	"github.com/agentloops-dev/agent-loops/Go/wire"
 )
 
@@ -60,9 +59,6 @@ func TestMain(m *testing.M) {
 	releaseLayerHere = false
 	// The machine's memory pressure does not move a test's warm pool (#4514).
 	setPressureNow(func() string { return "" })
-	// The browser is Chrome for Testing, which a test fakes: never the machine's own Google
-	// Chrome, which GitHub's Linux runners have, with Xvfb (#5227).
-	browser.FindChrome = func() string { return "" }
 	// Nor does the load of the machine a test runs on raise machine.busy (#4578).
 	setCapacitySampler(func(context.Context) capacitySample { return capacitySample{} })
 	// No test asks the person's gh about merged pull requests unless it says so.

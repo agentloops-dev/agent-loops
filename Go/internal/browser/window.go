@@ -11,16 +11,7 @@ import (
 	"github.com/chromedp/chromedp"
 )
 
-// The hand-off in the real window (#5208): when the browser is Google Chrome (#5207), or
-// Chrome for Testing on a Mac (#7259), its window is real, just below the screen.
-// hand_to_person, and a person's take over on the Mac that runs it (#7259), move the window
-// with the agent's tab onto the screen, so the person does the step there (a press-and-hold
-// check, a Touch ID or iCloud Keychain passkey prompt, a CAPTCHA), and put it back below the
-// screen when the person is done. The screencast cannot carry those steps.
-
-// ErrNoWindow is ShowWindow's refusal when the browser has no real window to show: it is
-// not running, it is headless, or its window is on an Xvfb screen or off every screen,
-// where nobody sees it.
+// ErrNoWindow is returned when there is no local Chromium window to show.
 var ErrNoWindow = errors.New("the browser has no window on this machine's screen to show")
 
 // onScreen is where the window goes for the person, left and top: on the main display,
@@ -111,10 +102,10 @@ func setWindow(ctx context.Context, tab string, bounds *cdpbrowser.Bounds) error
 	return err
 }
 
-// The keeper (#5313): Google Chrome opens every window after its first one on the screen,
+// The keeper (#5313): Chromium can open every window after its first one on the screen,
 // at (0, 30) on this Mac: a tab an agent opens in a new window, a page's pop-up, a window
 // for a tab when the last window closed. The start moves only the first window below the
-// screen (moveBelowScreen), so those stayed in sight, and macOS called their pages hidden
+// screen (parkWindow), so those stayed in sight, and macOS called their pages hidden
 // when other windows covered them. The keeper moves each window that is not where it put
 // it back below the screen: at once when a page opens, and every keepEvery for a window
 // that moved some other way. While a hand-off has the window on the screen (ShowWindow),
@@ -123,9 +114,9 @@ func setWindow(ctx context.Context, tab string, bounds *cdpbrowser.Bounds) error
 // keepEvery is how often the keeper looks at every window.
 const keepEvery = 2 * time.Second
 
-// keepBelow keeps p's windows below the screen until p ends. Started once per browser
-// whose window is below the screen (not on an Xvfb screen, where nobody sees it).
-func (m *Machine) keepBelow(p *process) {
+// parkWindows keeps p's windows below the screen until p ends. Started once per browser
+// with a local window.
+func (m *Machine) parkWindows(p *process) {
 	ctx := p.ctxOf()
 	if ctx == nil {
 		return
@@ -165,15 +156,15 @@ func (m *Machine) keepBelow(p *process) {
 			continue
 		}
 		c, cancel := context.WithTimeout(ctx, keepEvery)
-		keepWindowsBelow(c, placed)
+		parkPageWindows(c, placed)
 		cancel()
 	}
 }
 
-// keepWindowsBelow moves every window of a page that is not as it was left (placed, by
+// parkPageWindows moves every window of a page that is not as it was left (placed, by
 // window) below the screen, and writes down where each one is then. A window macOS keeps
 // partly on the screen is moved once, not on every look.
-func keepWindowsBelow(ctx context.Context, placed map[cdpbrowser.WindowID]cdpbrowser.Bounds) {
+func parkPageWindows(ctx context.Context, placed map[cdpbrowser.WindowID]cdpbrowser.Bounds) {
 	targets, err := chromedp.CallBrowser(ctx, target.GetTargets, target.GetTargetsParams{})
 	if err != nil {
 		return
@@ -193,7 +184,7 @@ func keepWindowsBelow(ctx context.Context, placed map[cdpbrowser.WindowID]cdpbro
 		}
 		if moves := belowBounds(*w.Bounds); moves != nil {
 			if w.Bounds.WindowState != cdpbrowser.WindowStateNormal {
-				// Chrome moves only a normal window: a maximized or full-screen one is made
+				// Chromium moves only a normal window: a maximized or full-screen one is made
 				// normal first.
 				normal := &cdpbrowser.Bounds{WindowState: cdpbrowser.WindowStateNormal}
 				if _, err := chromedp.CallBrowser(ctx, cdpbrowser.SetWindowBounds, cdpbrowser.SetWindowBoundsParams{WindowID: w.WindowID, Bounds: normal}); err != nil {
@@ -218,7 +209,7 @@ func keepWindowsBelow(ctx context.Context, placed map[cdpbrowser.WindowID]cdpbro
 	}
 }
 
-// belowBounds is where a window at b goes to be below the screen, as moveBelowScreen puts
+// belowBounds is where a window at b goes to be below the screen, as parkWindow puts
 // the first one: all but one point to the left of the screen and as far down as macOS
 // lets it, at its own width. It is nil for a minimized window, which is not on the screen.
 func belowBounds(b cdpbrowser.Bounds) *cdpbrowser.Bounds {
