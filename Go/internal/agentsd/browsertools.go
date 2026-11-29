@@ -57,6 +57,8 @@ const browserNavigateNote = " This is the app's browser on this machine: it keep
 // timeout is a minute, and the first call also installs Node and Chromium.
 var browserCallLongest = 15 * time.Minute
 
+const browserLostWords = "The browser you were using stopped running."
+
 type browserToolList struct {
 	Package string            `json:"package"`
 	Version string            `json:"version"`
@@ -246,28 +248,14 @@ func (d *Daemon) driveBrowser(ctx context.Context, agent wire.UUID, name string,
 	d.browserMu.Lock()
 	previous := d.browserConnections[agent]
 	d.browserMu.Unlock()
-	if previous.Lost() {
-		d.forgetBrowserConnection(agent)
-		d.endBrowserSession(agent)
-		return failed(browser.ErrLost.Error())
+	if d.browserConnectionLost(agent, previous, false) {
+		return failed(browserLostWords)
 	}
 	connection := previous
+	closing := name == "browser_close"
 	defer func() {
-		if (isError || name == "browser_close") && connection.Exited != nil && !connection.Lost() {
-			// A CDP error can arrive just before the process is reaped.
-			timer := time.NewTimer(100 * time.Millisecond)
-			defer timer.Stop()
-			select {
-			case <-connection.Exited:
-			case <-timer.C:
-			}
-		}
-		if connection.Lost() {
-			d.forgetBrowserConnection(agent)
-			d.endBrowserSession(agent)
-			if name != "browser_close" {
-				content, isError, note = failed(browser.ErrLost.Error())
-			}
+		if d.browserConnectionLost(agent, connection, isError || closing) && !closing {
+			content, isError, note = failed(browserLostWords)
 		}
 	}()
 	// The tabs that open from here on are this agent's (#3916); the first call of its turn
@@ -301,7 +289,7 @@ func (d *Daemon) driveBrowser(ctx context.Context, agent wire.UUID, name string,
 	}
 	current, err := browserEndpoint(d.browser, previous)
 	if errors.Is(err, browser.ErrLost) {
-		return failed(browser.ErrLost.Error())
+		return failed(browserLostWords)
 	}
 	if err != nil {
 		return failed("The browser did not start: " + browserWords(err))
@@ -309,16 +297,10 @@ func (d *Daemon) driveBrowser(ctx context.Context, agent wire.UUID, name string,
 	connection = current
 	d.keepBrowserConnection(agent, connection)
 	if connection.Lost() {
-		return failed(browser.ErrLost.Error())
+		return failed(browserLostWords)
 	}
-	if name != "browser_close" && connection.Exited != nil {
-		go func() {
-			select {
-			case <-connection.Exited:
-				cancel()
-			case <-ctx.Done():
-			}
-		}()
+	if !closing {
+		d.cancelOnBrowserExit(ctx, cancel, connection)
 	}
 	drive, err := d.browserDriveFor(ctx, agent, folderPath(a), connection.Endpoint)
 	if err != nil {
@@ -341,6 +323,40 @@ func (d *Daemon) driveBrowser(ctx context.Context, agent wire.UUID, name string,
 	}
 	content, note = d.filterBrowserResult(res, drive.output)
 	return content, res.IsError, note
+}
+
+// browserConnectionLost clears a process once its exit has been reported or the
+// agent has closed it. A CDP error can arrive just before the process is reaped.
+func (d *Daemon) browserConnectionLost(agent wire.UUID, connection browser.Connection, wait bool) bool {
+	if wait && connection.Exited != nil && !connection.Lost() {
+		timer := time.NewTimer(100 * time.Millisecond)
+		defer timer.Stop()
+		select {
+		case <-connection.Exited:
+		case <-timer.C:
+		}
+	}
+	if !connection.Lost() {
+		return false
+	}
+	d.forgetBrowserConnection(agent)
+	d.endBrowserSession(agent)
+	return true
+}
+
+func (d *Daemon) cancelOnBrowserExit(ctx context.Context, cancel context.CancelFunc, connection browser.Connection) {
+	if connection.Exited == nil {
+		return
+	}
+	d.goJob("cancel browser call on process exit", func() {
+		select {
+		case <-connection.Exited:
+			cancel()
+		case <-ctx.Done():
+		case <-d.ctx.Done():
+			cancel()
+		}
+	})
 }
 
 // browserCallPrecheck refuses a browser call before the lease: no browser here, the browser

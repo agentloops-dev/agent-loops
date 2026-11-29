@@ -188,7 +188,7 @@ func processExited(done <-chan struct{}) bool {
 }
 
 // ErrLost means the caller must see the exit before starting a replacement.
-var ErrLost = errors.New("The browser you were using stopped running.")
+var ErrLost = errors.New("previous browser process exited")
 
 // Connect starts the browser if needed, unless the caller still needs to hear
 // that its previous process exited.

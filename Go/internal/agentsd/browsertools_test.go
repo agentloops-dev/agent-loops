@@ -258,8 +258,22 @@ func TestAnAgentDrivesTheBrowserUnderItsLease(t *testing.T) {
 }
 
 func TestBrowserToolReportsProcessExit(t *testing.T) {
-	for _, scenario := range []string{"during a call", "between turns", "tab closes", "Playwright disconnects", "agent closes browser"} {
-		t.Run(scenario, func(t *testing.T) {
+	const lost = "The browser you were using stopped running."
+	for _, tc := range []struct {
+		scenario string
+		tool     string
+		args     map[string]any
+		wantText string
+		wantErr  bool
+		sessions int
+	}{
+		{scenario: "during a call", tool: "browser_click", wantText: lost, wantErr: true, sessions: 2},
+		{scenario: "between turns", tool: "browser_snapshot", wantText: lost, wantErr: true, sessions: 2},
+		{scenario: "tab closes", tool: "browser_tabs", args: map[string]any{"action": "close"}, wantText: "The tab is closed.", wantErr: true, sessions: 1},
+		{scenario: "Playwright disconnects", tool: "browser_snapshot", wantText: "browser_snapshot failed: Playwright disconnected", wantErr: true, sessions: 2},
+		{scenario: "agent closes browser", tool: "browser_close", wantText: "Closed.", sessions: 2},
+	} {
+		t.Run(tc.scenario, func(t *testing.T) {
 			_, started := fakeBrowser(t)
 			exit := make(chan struct{})
 			connect := browserEndpoint
@@ -272,10 +286,11 @@ func TestBrowserToolReportsProcessExit(t *testing.T) {
 				}
 				return current, err
 			}
+			var disconnected atomic.Bool
 			open := openBrowserSession
 			openBrowserSession = func(ctx context.Context, start browserStart) (browserSession, error) {
 				session, err := open(ctx, start)
-				return browserExitTestSession{browserSession: session, scenario: scenario, exit: exit}, err
+				return browserExitTestSession{browserSession: session, scenario: tc.scenario, exit: exit, disconnected: &disconnected}, err
 			}
 
 			d, _ := start(t, t.TempDir())
@@ -287,37 +302,23 @@ func TestBrowserToolReportsProcessExit(t *testing.T) {
 				t.Fatalf("first use: %+v", r)
 			}
 
-			const lost = "The browser you were using stopped running."
-			switch scenario {
-			case "during a call":
-				r := m.browserTool(3, "browser_click", nil)
-				if !r.IsError || r.Content[0].Text != lost {
-					t.Fatalf("exit during call: %+v", r)
-				}
-			case "between turns":
+			if tc.scenario == "between turns" {
 				d.endBrowserDrive(a.ID)
 				close(exit)
-				r := m.browserTool(3, "browser_snapshot", nil)
-				if !r.IsError || r.Content[0].Text != lost || connections.Load() != 1 {
-					t.Fatalf("exit between turns: %+v, %d connections", r, connections.Load())
-				}
-			case "tab closes", "Playwright disconnects":
-				r := m.browserTool(3, "browser_tabs", map[string]any{"action": "close"})
-				if !r.IsError || r.Content[0].Text == lost {
-					t.Fatalf("process still up: %+v", r)
-				}
-			case "agent closes browser":
-				r := m.browserTool(3, "browser_close", nil)
-				if r.IsError || r.Content[0].Text != "Closed." {
-					t.Fatalf("intentional close: %+v", r)
-				}
 			}
-
+			disconnected.Store(tc.scenario == "Playwright disconnects")
+			r := m.browserTool(3, tc.tool, tc.args)
+			if r.IsError != tc.wantErr || r.Content[0].Text != tc.wantText {
+				t.Fatalf("got %+v, want error=%v and %q", r, tc.wantErr, tc.wantText)
+			}
+			if tc.scenario == "between turns" && connections.Load() != 1 {
+				t.Fatal("connected before reporting the lost process")
+			}
 			if r := m.browserTool(4, "browser_snapshot", nil); r.IsError {
-				t.Fatalf("call after %s: %+v", scenario, r)
+				t.Fatalf("call after %s: %+v", tc.scenario, r)
 			}
-			if scenario != "tab closes" && len(started()) != 2 {
-				t.Fatalf("expected a new Playwright session, got %d", len(started()))
+			if count := len(started()); count != tc.sessions {
+				t.Fatalf("got %d Playwright sessions, want %d", count, tc.sessions)
 			}
 		})
 	}
@@ -325,8 +326,9 @@ func TestBrowserToolReportsProcessExit(t *testing.T) {
 
 type browserExitTestSession struct {
 	browserSession
-	scenario string
-	exit     chan struct{}
+	scenario     string
+	exit         chan struct{}
+	disconnected *atomic.Bool
 }
 
 func (s browserExitTestSession) callTool(ctx context.Context, name string, args map[string]json.RawMessage) (*mcp.CallToolResult, error) {
@@ -338,7 +340,7 @@ func (s browserExitTestSession) callTool(ctx context.Context, name string, args 
 	case s.scenario == "agent closes browser" && name == "browser_close":
 		close(s.exit)
 		return &mcp.CallToolResult{Content: []mcp.Content{&mcp.TextContent{Text: "Closed."}}}, nil
-	case s.scenario == "Playwright disconnects" && name == "browser_tabs" && string(args["action"]) == `"close"`:
+	case s.disconnected.Swap(false):
 		return nil, errors.New("Playwright disconnected")
 	case s.scenario == "tab closes" && name == "browser_tabs" && string(args["action"]) == `"close"`:
 		return &mcp.CallToolResult{IsError: true, Content: []mcp.Content{&mcp.TextContent{Text: "The tab is closed."}}}, nil
