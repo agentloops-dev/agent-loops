@@ -916,7 +916,10 @@ func (m *Methods) retryMachineSetup(ctx context.Context, params json.RawMessage,
 	if err != nil {
 		return nil, err
 	}
-	return map[string]any{}, m.s.retrySetup(ctx, host)
+	if request.Step != nil {
+		return wire.MachineSetupRetryResult{}, m.s.retrySetup(ctx, host, *request.Step)
+	}
+	return wire.MachineSetupRetryResult{}, m.s.retrySetup(ctx, host)
 }
 
 // deletePreview is machines/deletePreview, Delete's question (#3979): the worktrees on the

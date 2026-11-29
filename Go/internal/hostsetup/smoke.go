@@ -182,7 +182,7 @@ func Smoke(ctx context.Context, o Options, d Deps, rep *Reporter, say func(strin
 		return fmt.Errorf("smoke session: %w", err)
 	}
 	rep.Say(step, wire.MachineSetupStateRunning, "Starting a session with "+runtime, "")
-	var retry setupRetry
+	retry := setupRetry{wake: rep.retryWake(step)}
 	for {
 		attemptCtx, cancel := retry.attemptContext(ctx)
 		err := smokeAttempt(attemptCtx, d, rep, say, folder, runtime)

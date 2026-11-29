@@ -31,7 +31,7 @@ func SignIn(ctx context.Context, o Options, d Deps, rep *Reporter, say func(stri
 	last := ""
 	var asked bool
 	var instructions string
-	var retry setupRetry
+	retry := setupRetry{wake: rep.retryWake(step)}
 	fail := func(err error) error {
 		rep.Say(step, wire.MachineSetupStateFailed, "", err.Error())
 		return fmt.Errorf("%s: %w", step, err)

@@ -1476,6 +1476,8 @@ final class AppModel {
     /// `control/status.maturity` (#6579): the levels of the control plane's capabilities that are
     /// not GA. Nil from one older than that, or before its status arrives.
     var controlPlaneMaturity: [String: String]?
+    var canRetryMachineSetupStep = false
+    var machineSetupReadAt: Date?
     /// What each part says of its levels, for Features (#6579): the control plane's and each
     /// host's. None without a control plane, and the window reads its own list.
     var partsMaturity: [[String: String]?] {
@@ -3963,6 +3965,8 @@ final class AppModel {
         controlPlaneListed = true
         controlPlaneName = status.name
         controlPlaneMaturity = status.maturity
+        canRetryMachineSetupStep = status.capabilities?.contains(Capability.machinesSetupStepRetry1) == true
+        machineSetupReadAt = .now
         macHostJoin = status.thisMacHost
         controlPlaneMachine = status.machineID
         // `.mac` is `client`, already. Every other host, including another machine's

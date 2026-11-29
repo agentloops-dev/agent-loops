@@ -9849,6 +9849,10 @@ export interface MachineSetupRepository {
 export interface MachineSetupRetryRequest {
   host?: MachineRef;
   setupId?: string;
+  /**
+   * For a joined machine, retry this step and its dependents. Omit it to retry the first failed
+   * step. For a pending setup, use join.
+   */
   step?: MachineSetupStepID;
 }
 
@@ -9935,6 +9939,8 @@ export interface MachineSetupWork {
   userFailed?: boolean;
   claimed: boolean;
   done: boolean;
+  /** The scheduled retry time to bring forward, if the host is still waiting. */
+  retryAt?: WireDate;
   /**
    * The next step this host must run after Try Again. The request stays until the host reports a
    * result.
@@ -20550,7 +20556,7 @@ export const Shapes: Record<string, { required: readonly string[]; optional: rea
   MachineSetupScriptRead: { required: [], optional: ["accepted"] },
   MachineSetupScriptResult: { required: [], optional: ["delivery", "id"] },
   MachineSetupStep: { required: ["id", "state"], optional: ["startedAt", "endedAt", "nextAttemptAt", "detail", "error", "fromPool", "slower", "hash", "warning"] },
-  MachineSetupWork: { required: ["pool", "claimed", "done"], optional: ["waitUser", "userFailed", "retry", "from", "projectIds", "repositories", "clones"] },
+  MachineSetupWork: { required: ["pool", "claimed", "done"], optional: ["waitUser", "userFailed", "retryAt", "retry", "from", "projectIds", "repositories", "clones"] },
   MachineStatus: { required: ["idle", "running"], optional: ["schedule"] },
   MachineStop: { required: ["host"], optional: ["confirmRunning"] },
   MachineTunnel: { required: ["up"], optional: ["problem"] },

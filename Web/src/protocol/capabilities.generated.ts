@@ -176,6 +176,7 @@ export const enum Capability {
   machinesAll1 = "machines.all/1",
   machinesPendingJoin1 = "machines.pending-join/1",
   machinesSetupDeliver1 = "machines.setup-deliver/1",
+  machinesSetupStepRetry1 = "machines.setup-step-retry/1",
   machines1 = "machines/1",
   machines2 = "machines/2",
   mailbox1 = "mailbox/1",
@@ -1126,6 +1127,7 @@ export const ControlCapabilities: Readonly<Record<string, Capability>> = {
   "machine/policy": Capability.hostPolicy1,
   "machine/projects": Capability.projects1,
   "machine/release": Capability.hostUpdate1,
+  "machine/setupChanged": Capability.machineSetupWork2,
   "machine/user": Capability.bots1,
   "machine/userSettings": Capability.hostUserSettings2,
   "notices/delivered": Capability.notices1,
@@ -1139,6 +1141,7 @@ export const DeclaredCapabilities: Readonly<Record<string, readonly Capability[]
     Capability.clientTeam1,
   ],
   control: [
+    Capability.machinesSetupStepRetry1,
     Capability.providersProjects1,
     Capability.machineSetupAttempt1,
     Capability.attention1,

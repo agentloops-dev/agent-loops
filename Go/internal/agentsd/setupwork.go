@@ -18,6 +18,14 @@ const setupWorkEvery = 5 * time.Second
 
 type machineSetupBook struct {
 	setupRuns atomic.Bool
+	setupWake chan struct{}
+}
+
+func (d *Daemon) wakeSetupWork() {
+	select {
+	case d.setupWake <- struct{}{}:
+	default:
+	}
 }
 
 func (d *Daemon) askSetupWork(ctx context.Context) (wire.MachineSetupWork, error) {
@@ -80,6 +88,11 @@ func (d *Daemon) continueSetup(ctx context.Context) bool {
 // while the installer waits for it, so it has its own lock.
 func (d *Daemon) retrySetupStep(work wire.MachineSetupWork) {
 	step := *work.Retry
+	if work.RetryAt != nil {
+		if err := hostsetup.WakeScheduledRetry(d.Store.Loc.Root, step, *work.RetryAt); err != nil {
+			log.Printf("set-up: wake %s: %v", step, err)
+		}
+	}
 	if step == wire.MachineSetupStepIDUser {
 		if d.controlHas(wire.CapMachineSetupScript1) {
 			d.userSetupMu.Lock()

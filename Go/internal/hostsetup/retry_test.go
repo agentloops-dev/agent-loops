@@ -134,3 +134,20 @@ func checkSetupRetry(t *testing.T, l Layout, step wire.MachineSetupStepID, probl
 		t.Fatalf("step %s: missing retry or completion: %+v", step, rs)
 	}
 }
+
+func TestRetryNowWakesTheScheduledAttempt(t *testing.T) {
+	t.Parallel()
+	step := wire.MachineSetupStepIDProjects
+	rep := MoreReports(t.Context(), t.TempDir())
+	wake := rep.retryWake(step)
+	retry := setupRetry{wake: wake}
+	ctx, cancel := context.WithTimeout(t.Context(), 3*time.Second)
+	defer cancel()
+	err := retry.wait(ctx, errors.New("HTTP 503"), 30*time.Second, func(due time.Time, _ string) {
+		must(t, WakeScheduledRetry(rep.root, step, wire.DateOf(wire.DateOf(due).Time())))
+		if wake(due.Add(time.Second)) {
+			t.Fatal("a previous click woke a later retry")
+		}
+	})
+	must(t, err)
+}

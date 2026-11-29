@@ -219,6 +219,10 @@ func (d *Daemon) localClient(id string) (wire.MachineClient, bool) {
 
 // Told is what the control plane tells this host on its uplink's channel 0.
 func (d *Daemon) Told(method string, params json.RawMessage) {
+	if method == wire.NotifyMachineSetupChanged.Name {
+		d.wakeSetupWork()
+		return
+	}
 	if method == wire.NotifyMachineUserSettings.Name {
 		d.toldUserSettings(params)
 		return
