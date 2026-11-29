@@ -79,7 +79,7 @@ func (d *Deps) defaults() {
 		d.Poll = time.Second
 	}
 	if d.JoinWait == 0 {
-		d.JoinWait = time.Minute
+		d.JoinWait = controllink.JoinRetryWindow
 	}
 	if d.RuntimeWait == 0 {
 		d.RuntimeWait = 10 * time.Minute
@@ -310,7 +310,8 @@ func installAgents(ctx context.Context, o Options, d Deps, l Layout, rep *Report
 	if l.joined() && d.Running(l.Root) {
 		return "Agents is installed and running here already", nil
 	}
-	if _, err := controllink.ParseCode(o.Join); err != nil && !l.joined() {
+	code, err := controllink.ParseCode(o.Join)
+	if err != nil && !l.joined() {
 		return "", fmt.Errorf("that is not a host code: %v", err)
 	}
 	if err := os.MkdirAll(l.Bin, 0o700); err != nil {
@@ -347,6 +348,9 @@ func installAgents(ctx context.Context, o Options, d Deps, l Layout, rep *Report
 	rep.Say(wire.MachineSetupStepIDInstall, wire.MachineSetupStateRunning, "Waiting for the host to join the control plane", "")
 	deadline := time.Now().Add(d.JoinWait)
 	for !l.joined() {
+		if expired, err := os.ReadFile(filepath.Join(l.Root, controllink.JoinExpiryFile)); err == nil && code != nil && string(expired) == code.ID() {
+			return "", errors.New("The join code expired before this machine could join. Get a new code and run its install command here.")
+		}
 		if time.Now().After(deadline) {
 			return "", fmt.Errorf("the host started but has not joined yet; its log is %s", filepath.Join(l.Root, "daemon.log"))
 		}

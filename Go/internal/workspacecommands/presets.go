@@ -240,13 +240,35 @@ agents_root_done() {
   systemctl restart "user@$uid.service"
 }
 ${rootBoot}
-cat > /home/agents/first-boot.sh <<'FIRSTBOOT'
+` + firstBootService + `
+wait
+`
+
+const firstBootService = `# Run as agents on this boot and on each boot until install succeeds.
+install -d -m 750 -g agents /var/lib/agents-first-boot || exit 1
+install -m 640 -g agents /dev/null /var/lib/agents-first-boot/first-boot.sh || exit 1
+cat > /var/lib/agents-first-boot/first-boot.sh <<'FIRSTBOOT'
 ${firstBoot}
 FIRSTBOOT
-chown agents:agents /home/agents/first-boot.sh
-su - agents -c "XDG_RUNTIME_DIR=/run/user/$uid sh ~/first-boot.sh"
-rm -f /home/agents/first-boot.sh
-wait
+cat > /etc/systemd/system/agents-first-boot.service <<UNIT
+[Unit]
+Description=Set up Agent Loops
+Wants=network-online.target user@$uid.service
+After=network-online.target user@$uid.service
+ConditionPathExists=/var/lib/agents-first-boot/first-boot.sh
+
+[Service]
+Type=oneshot
+User=agents
+Environment=XDG_RUNTIME_DIR=/run/user/$uid
+ExecStart=/bin/sh /var/lib/agents-first-boot/first-boot.sh
+ExecStartPost=+/bin/rm -f /var/lib/agents-first-boot/first-boot.sh
+TimeoutStartSec=infinity
+
+[Install]
+WantedBy=multi-user.target
+UNIT
+systemctl enable --now --no-block agents-first-boot.service || exit 1
 `
 
 // digitalOceanAPI is DigitalOcean droplets with a tag, through DigitalOcean's API with a
@@ -469,7 +491,6 @@ func gcpName(value, what string) error {
 // gave the user a group, the user's manager restarts after it, so the host has that group.
 const gcpStartup = `#!/bin/sh
 [ -f /var/lib/agents-first-boot-done ] && exit 0
-touch /var/lib/agents-first-boot-done
 id -u agents >/dev/null 2>&1 || useradd -m -s /bin/bash agents
 mkdir -p /home/agents/.ssh
 curl -fsS -H 'Metadata-Flavor: Google' \
@@ -490,12 +511,8 @@ agents_root_done() {
   systemctl restart "user@$uid.service"
 }
 ${rootBoot}
-cat > /home/agents/first-boot.sh <<'FIRSTBOOT'
-${firstBoot}
-FIRSTBOOT
-chown agents:agents /home/agents/first-boot.sh
-su - agents -c "XDG_RUNTIME_DIR=/run/user/$uid sh ~/first-boot.sh"
-rm -f /home/agents/first-boot.sh
+` + firstBootService + `
+touch /var/lib/agents-first-boot-done
 wait
 `
 

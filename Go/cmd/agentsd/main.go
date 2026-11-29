@@ -5,6 +5,7 @@ package main
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"log"
@@ -475,12 +476,21 @@ func enrolWithCode(ctx context.Context, root, code, codeFile string, pin *agents
 		if err := pin.Admits(c.ControlKey, c.URL); err != nil {
 			return nil, err
 		}
-		return controllink.EnrollAs(ctx, root, c, private, hello, controllink.RolesOf(root))
+		member, err := controllink.EnrollAs(ctx, root, c, private, hello, controllink.RolesOf(root))
+		var refusal *controllink.Refusal
+		if errors.As(err, &refusal) && refusal.Reason == controllink.Expired {
+			// store-bounds: not a store: one code id, replaced on expiry and removed on join
+			if writeErr := os.WriteFile(filepath.Join(root, controllink.JoinExpiryFile), []byte(c.ID()), 0o600); writeErr != nil {
+				log.Printf("could not record the join code's expiry: %v", writeErr)
+			}
+		}
+		return member, err
 	})
 	if member == nil {
 		return nil
 	}
 	os.Remove(codeFile)
+	os.Remove(filepath.Join(root, controllink.JoinExpiryFile))
 	log.Printf("enrolled as host %s with %s", member.Host, member.Name)
 	return member
 }

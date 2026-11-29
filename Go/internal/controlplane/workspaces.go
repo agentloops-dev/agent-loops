@@ -6,6 +6,7 @@ import (
 	"errors"
 	"time"
 
+	"github.com/agentloops-dev/agent-loops/Go/internal/controllink"
 	"github.com/agentloops-dev/agent-loops/Go/internal/controlplane/providers"
 	"github.com/agentloops-dev/agent-loops/Go/internal/controlplane/records"
 	"github.com/agentloops-dev/agent-loops/Go/wire"
@@ -68,19 +69,16 @@ func (s *Service) makeProviders() *providers.Providers {
 				return s.methods.previewStart(context.Background(), request,
 					Caller{Session: caller.Session, Client: caller.Client, Kind: caller.Kind, Person: caller.Person})
 			},
-			HostCommand: func(person string) (string, string, error) {
+			HostCommand: func(person string) (string, string, time.Time, error) {
 				// The code lives as long as the control plane waits for the machine to join
 				// (#4610): a machine that boots slowly still joins with it. The host id it joins
 				// as is chosen now, so its set-up is kept from step 1 (#5765).
 				host := records.NewHostID()
-				shown, err := s.codes.Issue(withMadeMachine(withCodeOwner(context.Background(), person), host), true, false, providers.StandardTiming.GiveUp)
+				shown, err := s.codes.Issue(withMadeMachine(withCodeOwner(context.Background(), person), host), true, false, controllink.JoinRetryWindow)
 				if err != nil {
-					return "", "", err
+					return "", "", time.Time{}, err
 				}
-				if shown.Command == nil {
-					return "", "", errors.New("This control plane gave no install command with its host code.")
-				}
-				return *shown.Command, host, nil
+				return controllink.FirstBootCommand(s.codes.URL, s.codes.Pin, shown.Text), host, shown.Expires.Time(), nil
 			},
 			SetupStep:    s.madeStep,
 			SetupNotSent: s.setupNotSent,
