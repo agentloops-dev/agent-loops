@@ -165,7 +165,7 @@ const CapMachineAccounts2 = "machine.accounts/2"
 const CapMachineAgentSecrets1 = "machine.agent-secrets/1"
 const CapMachineRootSetup1 = "machine.root-setup/1"
 const CapMachineSetupAttempt1 = "machine.setup-attempt/1"
-const CapMachineSetup1 = "machine.setup/1"
+const CapMachineSetupWork2 = "machine.setup-work/2"
 const CapMachineUsage1 = "machine.usage/1"
 const CapMachine1 = "machine/1"
 const CapMachinesAll1 = "machines.all/1"
@@ -213,6 +213,7 @@ const CapProvidersCarry1 = "providers.carry/1"
 const CapProvidersCarry2 = "providers.carry/2"
 const CapProvidersCarry3 = "providers.carry/3"
 const CapProvidersOauth1 = "providers.oauth/1"
+const CapProvidersProjects1 = "providers.projects/1"
 const CapProviders1 = "providers/1"
 const CapProviders2 = "providers/2"
 const CapReadapi1 = "readapi/1"
@@ -661,7 +662,7 @@ var HostCapabilities = pairs([][2]string{
 	{"settings/userPart", "host.user-settings/4"},
 	{"setup/approve", "host.machine-setup/1"},
 	{"setup/deliver", "host.machine-setup/2"},
-	{"setup/projects", "machine.setup/1"},
+	{"setup/pullWork", "machine.setup-work/2"},
 	{"setup/rootAgain", "machine.root-setup/1"},
 	{"setup/rootCommand", "machine.root-setup/1"},
 	{"setup/rootLog", "machine.root-setup/1"},
@@ -972,7 +973,7 @@ var ControlCapabilities = pairs([][2]string{
 	{"machine/secretOps", "machine/1"},
 	{"machine/secretRelease", "host.secret-release/1"},
 	{"machine/setupStep", "machine/1"},
-	{"machine/setupWork", "machine/1"},
+	{"machine/setupWork", "machine.setup-work/2"},
 	{"machine/status", "machine/1"},
 	{"machines/agents", "machines/1"},
 	{"machines/agentsChanges", "machines/1"},
@@ -1251,6 +1252,7 @@ var DeclaredCapabilities = map[string][]string{
 		"client.team/1",
 	},
 	"control": {
+		"providers.projects/1",
 		"machine.setup-attempt/1",
 		"attention/1",
 		"folders.send-seed/1",

@@ -59,8 +59,6 @@ func (d *Daemon) forwardSetupReports(ctx context.Context, file string, every tim
 	var retryAt time.Time
 	var backoff time.Duration
 	watch, next := true, time.Time{}
-	// An installer that still runs asks setup/projects within setupInstallerGone (#7559).
-	d.projectsAskedAt.Store(time.Now().UnixNano())
 	again := d.userSetupChanges()
 	for {
 		pause := every

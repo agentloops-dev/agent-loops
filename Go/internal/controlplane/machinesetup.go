@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"slices"
 	"sort"
 	"strings"
@@ -66,9 +67,8 @@ var setupOrder = []wire.MachineSetupStepID{
 // it begins or ends. Runtimes and projects run together. Projects wait for your set-up, so that a
 // project's script can use what it installed (#7416): the sender says, when it is asked for
 // setup.sh, whether it sends one, and the control plane adds the step then (setupAsked), before
-// the host gets its projects (machine/setupWork's waitUser). They do not wait on a machine a
-// person claimed from a warm pool, whose projects came before the claim, nor for a set-up that
-// came after they began (waitsFor). Smoke is last.
+// the host pulls its projects (machine/setupWork's waitUser). A script sent after a pull
+// began runs after it (waitsFor). Smoke is last.
 var setupWaits = map[wire.MachineSetupStepID][]wire.MachineSetupStepID{
 	wire.MachineSetupStepIDJoin:     {wire.MachineSetupStepIDCreate},
 	wire.MachineSetupStepIDInstall:  {wire.MachineSetupStepIDJoin},
@@ -123,8 +123,9 @@ type storedSetup struct {
 	Workspace    string     `json:"workspace,omitempty"`
 	JoinName     string     `json:"joinName,omitempty"`
 	JoinDeadline *time.Time `json:"joinDeadline,omitempty"`
-	// Projects are the pool's projects of a machine that a person claimed (#6890): its step 6.
-	Projects []string `json:"projects,omitempty"`
+	// ProjectIDs and Clones are the repositories assigned when a machine is made.
+	ProjectIDs []string `json:"projectIds,omitempty"`
+	Clones     []string `json:"clones,omitempty"`
 	// ScriptOnly is the set-up of a machine that no installer set up (#7155): a server that
 	// joined by hand, or a Mac, sent setup.sh. It has only the steps its host said.
 	ScriptOnly bool `json:"scriptOnly,omitempty"`
@@ -175,7 +176,7 @@ func (st *storedSetup) step(id wire.MachineSetupStepID) *storedSetupStep {
 }
 
 // waitsFor is what step id waits for in this set-up when it has them: setupWaits, but projects do
-// not wait for a set-up that comes after them: a claimed machine's, or a late one.
+// not wait for a late set-up that starts after they began.
 func (st *storedSetup) waitsFor(id wire.MachineSetupStepID) []wire.MachineSetupStepID {
 	return slices.DeleteFunc(slices.Clone(setupWaits[id]), func(w wire.MachineSetupStepID) bool {
 		return w == wire.MachineSetupStepIDUser && st.userAfterProjects()
@@ -183,7 +184,7 @@ func (st *storedSetup) waitsFor(id wire.MachineSetupStepID) []wire.MachineSetupS
 }
 
 // userAfterProjects says that Your set-up comes after this set-up's projects.
-func (st *storedSetup) userAfterProjects() bool { return st.claimed() || st.UserLate }
+func (st *storedSetup) userAfterProjects() bool { return st.UserLate }
 
 // userAskPatience is how long after a made machine's digits were compared its projects wait for
 // the sender's answer to setup/wanted (#7416). The control plane writes it within rootAgain's
@@ -200,6 +201,9 @@ func (st *storedSetup) waitUser(now time.Time) bool {
 	if user := st.step(wire.MachineSetupStepIDUser); user != nil {
 		// A failed one ends the wait (#7546): the projects do not start (userFailed).
 		return user.State != wire.MachineSetupStateDone && user.State != wire.MachineSetupStateFailed
+	}
+	if st.claimed() && !st.UserAsked {
+		return true
 	}
 	if st.Expect == "" || st.UserAsked {
 		return false
@@ -251,7 +255,7 @@ func (st *storedSetup) userFailed() bool {
 // madeNext is machine/setupWork's from for a machine that no pool made (#7559): Your set-up is
 // done, after a failure or not, and the projects step it held has not begun. The installer that
 // waited for it may be gone (a reboot during a long failure of Your set-up), so the host runs
-// steps 6 to 8 itself once no installer asks for the projects. A failed step waits for Try Again.
+// steps 6 to 8 itself when it can take the installer lock. A failed step waits for Try Again.
 func (st *storedSetup) madeNext() *wire.MachineSetupStepID {
 	if st.claimed() || st.ScriptOnly || st.UserLate || st.failed() {
 		return nil
@@ -304,7 +308,7 @@ func (st *storedSetup) waits(id wire.MachineSetupStepID) []wire.MachineSetupStep
 // a step already begun waits for: it came too late to run first. Your set-up can come at any time
 // (Send Set-up): one that comes after the projects began goes after them.
 func (st *storedSetup) add(id wire.MachineSetupStepID) error {
-	if id == wire.MachineSetupStepIDUser && !st.claimed() {
+	if id == wire.MachineSetupStepIDUser {
 		if projects := st.step(wire.MachineSetupStepIDProjects); projects != nil && projects.State != wire.MachineSetupStateWaiting {
 			st.UserLate = true
 		}
@@ -316,7 +320,7 @@ func (st *storedSetup) add(id wire.MachineSetupStepID) error {
 	}
 	at := slices.Index(setupOrder, id)
 	if id == wire.MachineSetupStepIDUser && st.userAfterProjects() {
-		// A claimed machine's projects came before the claim, and its set-up after it.
+		// A late script runs after the projects that already began.
 		at = slices.Index(setupOrder, wire.MachineSetupStepIDProjects)
 	}
 	i := slices.IndexFunc(st.Steps, func(s storedSetupStep) bool { return slices.Index(setupOrder, s.ID) > at })
@@ -624,6 +628,21 @@ func (s *Service) madeStep(host string, report wire.MachineSetupReport) {
 	if err := s.setupStep(context.Background(), host, report); err != nil {
 		s.log("machine " + host + ": set-up step " + string(report.Step) + " could not be kept: " + err.Error())
 	}
+}
+
+// keepProjectPulls records the work before the provider can start the new host.
+func (s *Service) keepProjectPulls(host, person string, projects, clones []string) error {
+	for _, id := range projects {
+		p := s.records.Project(id)
+		if p == nil || p.Owner != person || p.IsRemoved() {
+			return fmt.Errorf("%s is not a project of yours", id)
+		}
+	}
+	_, err := s.changeMachineSetup(context.Background(), host, true, func(st *storedSetup) error {
+		st.ProjectIDs, st.Clones = projects, clones
+		return nil
+	})
+	return err
 }
 
 // keepJoinWait stores the workspace and the join deadline on the machine's set-up.
@@ -940,7 +959,7 @@ func (s *Service) setupStep(ctx context.Context, host string, report wire.Machin
 			// Before the host's projects (#7416): they wait for the answer.
 			stored, _, err := s.readMachineSetup(ctx, host)
 			if err == nil && stored != nil && !stored.UserAsked {
-				s.setupAsked(ctx, host, !s.unclaimedPoolMachine(ctx, host) && s.setupWanted(ctx, host))
+				s.setupAsked(ctx, host, s.setupWanted(ctx, host))
 			}
 		}
 	}
@@ -1019,20 +1038,6 @@ func (s *Service) setupChanged(ctx context.Context, host string) {
 		described["setup"] = setup
 	}
 	s.router.BroadcastHost(host, "control/hostChanged", described)
-}
-
-// unclaimedPoolMachine says that host is a warm pool's machine that no person claimed yet: it
-// gets the person's setup.sh at the claim, not before (#7155).
-func (s *Service) unclaimedPoolMachine(ctx context.Context, host string) bool {
-	if s.pools == nil {
-		return false
-	}
-	stored, _, err := s.readMachineSetup(ctx, host)
-	if err != nil || stored == nil || stored.claimed() {
-		return false
-	}
-	p, err := s.pools.poolOf(ctx, s.records.Host(host), s.madeWorkspace(ctx, host))
-	return err == nil && p != nil
 }
 
 // setupWantedPatience is how long the control plane waits for the sender's answer to

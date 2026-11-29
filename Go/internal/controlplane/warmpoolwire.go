@@ -5,12 +5,9 @@ import (
 	"encoding/json"
 	"fmt"
 	"net/url"
-	"path/filepath"
-	"slices"
 	"strings"
 	"time"
 
-	"github.com/agentloops-dev/agent-loops/Go/internal/controlplane/providers"
 	"github.com/agentloops-dev/agent-loops/Go/wire"
 )
 
@@ -20,8 +17,8 @@ import (
 // poolsBackend is poolBackend over the providers and the machine set-up.
 type poolsBackend struct{ s *Service }
 
-func (b poolsBackend) Make(person, provider, name, size, region string) (string, error) {
-	return b.s.providers.PoolMake(person, provider, name, size, region)
+func (b poolsBackend) Make(person, provider, name, size, region string, projects []string) (string, error) {
+	return b.s.providers.PoolMake(person, provider, name, size, region, projects)
 }
 
 func (b poolsBackend) Delete(person, provider, workspace string) error {
@@ -73,9 +70,8 @@ func (b poolsBackend) Ping(provider, workspace string) bool {
 }
 
 // Bind gives a pool machine to a person: its owner and Stop when idle, then the catch-up (#5365).
-// The pool did the steps before projects (root set-up among them, #7167); the claim's steps
-// (projects, your set-up, sign in and smoke) wait to run again on the machine: its host asks for them with machine/setupWork (#6896). Step 6 brings the
-// pool's projects up to their last commit, and gets those the pool did not have yet.
+// The claim keeps the pool's root set-up and runtimes. It runs Your set-up, pulls the
+// current list of projects, then signs in and runs the smoke session.
 func (b poolsBackend) Bind(person, provider, workspace string, stopWhenIdle *int, projects []string) (string, error) {
 	host := b.s.providers.PoolHost(provider, workspace)
 	if host == nil {
@@ -92,7 +88,8 @@ func (b poolsBackend) Bind(person, provider, workspace string, stopWhenIdle *int
 			}
 			st.Steps[i] = storedSetupStep{ID: st.Steps[i].ID, State: wire.MachineSetupStateWaiting}
 		}
-		st.Ready, st.Projects = nil, projects
+		st.Ready, st.ProjectIDs = nil, projects
+		st.UserAsked, st.UserLate, st.UserAskedAt = false, false, nil
 		return nil
 	})
 	if err != nil {
@@ -149,83 +146,64 @@ func (b poolsBackend) Stopped(person, pool, why string) {
 	b.s.log(fmt.Sprintf("warm pool %s stopped: %s", pool, why))
 }
 
-// ProjectsWait is why a machine made now would not get the projects, or "" (#6890).
-func (b poolsBackend) ProjectsWait(person string, projects []string) string {
-	if len(projects) == 0 {
-		return ""
-	}
-	rows, err := b.s.setupProjects(context.Background(), person, "", projects)
-	if err != nil {
-		return "Where its projects are could not be read"
-	}
-	for _, row := range rows {
-		name := filepath.Base(row.Path)
-		if len(row.Sources) == 0 {
-			return "No machine of yours has " + row.Path + " in a project"
+// poolProjectIDs converts saved folder paths using joined records, including offline hosts.
+func (b poolsBackend) PoolProjectIDs(ctx context.Context, person string, projects []string) ([]string, error) {
+	ids := append([]string(nil), projects...)
+	var joined map[string][]wire.JoinedFolder
+	for i, value := range ids {
+		if wire.ValidProjectID(value) {
+			continue
 		}
-		if !row.Sources[0].Online {
-			return row.Sources[0].Name + " is offline, and it has " + name
+		if joined == nil {
+			var err error
+			joined, err = b.s.joinedFolders(ctx)
+			if err != nil {
+				return nil, fmt.Errorf("could not read the project's folders: %w", err)
+			}
+		}
+		for host, folders := range joined {
+			if b.s.ownerOf(host) != person {
+				continue
+			}
+			for _, folder := range folders {
+				if cleanFolder(string(folder.Folder)) == cleanFolder(value) && wire.ValidProjectID(folder.Project) {
+					if ids[i] != value && ids[i] != folder.Project {
+						return nil, fmt.Errorf("%s is in more than one project", value)
+					}
+					ids[i] = folder.Project
+				}
+			}
+		}
+	}
+	return ids, nil
+}
+
+func (b poolsBackend) ProjectProblem(person string, ids []string) string {
+	for _, id := range ids {
+		if got := b.s.setupRepository(person, id); got.Problem != nil {
+			return *got.Problem
 		}
 	}
 	return ""
 }
 
-// setupProjects is each project folder with the person's machines that have it in a project,
-// those online first. host, which gets them, and the pools' own machines are no source.
-func (s *Service) setupProjects(ctx context.Context, person, host string, projects []string) ([]wire.MachineSetupProject, error) {
-	out := []wire.MachineSetupProject{}
-	if len(projects) == 0 {
-		return out, nil
+func (s *Service) setupRepository(person, id string) wire.MachineSetupRepository {
+	p := s.records.Project(id)
+	if p == nil || p.Owner != person || p.IsRemoved() {
+		return wire.MachineSetupRepository{ID: id, Name: id, Problem: new(id + " is not a project")}
 	}
-	joined, err := s.joinedFolders(ctx)
-	if err != nil {
-		return nil, fail(storeUnavailable, "The machines' folders could not be read: %v", err)
+	if p.Repository == nil || p.Repository.URL == "" {
+		return wire.MachineSetupRepository{ID: id, Name: p.Name, Problem: new(p.Name + " has no clone address")}
 	}
-	pools, err := s.pools.all(ctx, "")
-	if err != nil {
-		return nil, fail(storeUnavailable, "The warm pools could not be read: %v", err)
-	}
-	pooled := map[string]bool{}
-	for _, p := range pools {
-		for _, m := range p.Machines {
-			pooled[p.Provider+"\x00"+m.Workspace] = true
-		}
-	}
-	for id := range joined {
-		link := providers.LinkOf(s.records.Host(id))
-		if id == host || s.records.Host(id) == nil || s.ownerOf(id) != person ||
-			link != nil && pooled[link.Provider+"\x00"+link.Workspace] {
-			delete(joined, id)
-		}
-	}
-	for _, path := range projects {
-		path = cleanFolder(path)
-		row := wire.MachineSetupProject{Path: path, Sources: []wire.MachineSetupSource{}}
-		for id, folders := range joined {
-			at := slices.IndexFunc(folders, func(f wire.JoinedFolder) bool { return cleanFolder(string(f.Folder)) == path })
-			h := s.records.Host(id)
-			if at < 0 || h == nil {
-				continue
-			}
-			row.Sources = append(row.Sources, wire.MachineSetupSource{Machine: wire.MachineRef(id), Name: h.Name, Online: s.providers.PoolOnline(id)})
-			if row.Project == nil {
-				row.Project = optional(folders[at].Project)
-			}
-		}
-		slices.SortFunc(row.Sources, onlineFirst)
-		out = append(out, row)
-	}
-	return out, nil
+	return wire.MachineSetupRepository{ID: id, Name: p.Name, Repository: p.Repository}
 }
 
-func onlineFirst(a, b wire.MachineSetupSource) int {
-	switch {
-	case a.Online && !b.Online:
-		return -1
-	case b.Online && !a.Online:
-		return 1
+func (s *Service) pullWork(work wire.MachineSetupWork, person string, ids, clones []string) wire.MachineSetupWork {
+	work.ProjectIds, work.Clones = ids, clones
+	for _, id := range ids {
+		work.Repositories = append(work.Repositories, s.setupRepository(person, id))
 	}
-	return strings.Compare(a.Name+string(a.Machine), b.Name+string(b.Machine))
+	return work
 }
 
 // cleanFolder is a folder's path, of a path or a file URL.
@@ -241,7 +219,7 @@ func cleanFolder(folder string) string {
 
 // setupWork is machine/setupWork: what the set-up of host has left (#6890, #6896).
 func (s *Service) setupWork(ctx context.Context, host string) (wire.MachineSetupWork, error) {
-	none := wire.MachineSetupWork{Done: true, Projects: []wire.MachineSetupProject{}}
+	none := wire.MachineSetupWork{Done: true}
 	stored, _, err := s.readMachineSetup(ctx, host)
 	if err == nil && stored != nil && stored.userNeverBegan(time.Now()) {
 		// Its sender said nothing more (#7544): it fails, with words, and the wait ends.
@@ -254,38 +232,43 @@ func (s *Service) setupWork(ctx context.Context, host string) (wire.MachineSetup
 	retry := stored.retryNext()
 	if stored != nil && stored.waitUser(time.Now()) {
 		// Your set-up first (#7416): the host asks again.
-		return wire.MachineSetupWork{Retry: retry, WaitUser: new(true), Projects: []wire.MachineSetupProject{}}, nil
+		return wire.MachineSetupWork{Retry: retry, WaitUser: new(true)}, nil
 	}
 	if stored != nil && stored.userFailed() {
 		// It failed (#7546): the projects do not start, and the host asks again when it runs again.
-		return wire.MachineSetupWork{UserFailed: new(true), Projects: []wire.MachineSetupProject{}}, nil
+		return wire.MachineSetupWork{UserFailed: new(true)}, nil
 	}
 	if s.pools == nil {
-		return madeWork(stored, none), nil
+		return s.madeWork(stored, none, s.ownerOf(host)), nil
 	}
 	if stored != nil && stored.claimed() {
 		work := wire.MachineSetupWork{Pool: true, Claimed: true, Done: stored.Ready != nil && !stored.failed(), From: stored.next(), Retry: retry}
 		if retry != nil && work.From != nil && *retry != *work.From {
 			work.From = nil
 		}
-		work.Projects, err = s.setupProjects(ctx, s.ownerOf(host), host, stored.Projects)
-		return work, err
+		return s.pullWork(work, s.ownerOf(host), stored.ProjectIDs, stored.Clones), nil
 	}
 	p, err := s.pools.poolOf(ctx, s.records.Host(host), s.madeWorkspace(ctx, host))
 	if err != nil {
 		return none, fail(storeUnavailable, "The warm pools could not be read: %v", err)
 	}
 	if p == nil {
-		return madeWork(stored, none), nil
+		return s.madeWork(stored, none, s.ownerOf(host)), nil
 	}
 	work := wire.MachineSetupWork{Pool: true, Retry: retry}
-	work.Projects, err = s.setupProjects(ctx, p.Owner, host, p.Projects)
-	return work, err
+	if stored != nil && stored.ProjectIDs != nil {
+		return s.pullWork(work, p.Owner, stored.ProjectIDs, stored.Clones), nil
+	}
+	ids, err := (poolsBackend{s}).PoolProjectIDs(ctx, p.Owner, p.Projects)
+	if err != nil {
+		return none, err
+	}
+	return s.pullWork(work, p.Owner, ids, nil), nil
 }
 
 // madeWork is machine/setupWork for a machine that no pool made: none, or the step its host runs
 // when no installer asks for its projects (#7559).
-func madeWork(stored *storedSetup, none wire.MachineSetupWork) wire.MachineSetupWork {
+func (s *Service) madeWork(stored *storedSetup, none wire.MachineSetupWork, person string) wire.MachineSetupWork {
 	if stored == nil {
 		return none
 	}
@@ -294,7 +277,7 @@ func madeWork(stored *storedSetup, none wire.MachineSetupWork) wire.MachineSetup
 	if none.Retry == nil {
 		none.From = stored.madeNext()
 	}
-	return none
+	return s.pullWork(none, person, stored.ProjectIDs, stored.Clones)
 }
 
 // startPools starts the reconcile loop, on a control plane that has providers.

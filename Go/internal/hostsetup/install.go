@@ -12,6 +12,7 @@ import (
 	"path/filepath"
 	"strings"
 	"sync"
+	"syscall"
 	"time"
 
 	"github.com/agentloops-dev/agent-loops/Go/internal/controllink"
@@ -216,7 +217,7 @@ func runAfterInstall(ctx context.Context, o Options, d Deps, l Layout, rep *Repo
 			return fmt.Errorf("%s: %w", wire.MachineSetupStepIDRoot, err)
 		}
 	}
-	pool, first := runtimesAndProjects(ctx, o, d, l.Logs, rep, say, failed, done, projectsFromPool)
+	pool, first := runtimesAndProjects(ctx, &o, d, l.Logs, rep, say, failed, done, projectsFromPool)
 	if first != nil || !o.Smoke || pool {
 		return first
 	}
@@ -232,7 +233,7 @@ func runAfterInstall(ctx context.Context, o Options, d Deps, l Layout, rep *Repo
 }
 
 // runtimesAndProjects runs the two independent parts of set-up together.
-func runtimesAndProjects(ctx context.Context, o Options, d Deps, logs string, rep *Reporter, say func(string, ...any),
+func runtimesAndProjects(ctx context.Context, o *Options, d Deps, logs string, rep *Reporter, say func(string, ...any),
 	failed func(wire.MachineSetupStepID, error) error, done func(wire.MachineSetupStepID) bool, projectsFromPool bool) (bool, error) {
 	var wg sync.WaitGroup
 	var mu sync.Mutex
@@ -245,14 +246,14 @@ func runtimesAndProjects(ctx context.Context, o Options, d Deps, logs string, re
 		}
 		mu.Unlock()
 	}
-	mine := o // step 6 puts the pool's folders in its own copy: step 5 reads o beside it
+	mine := *o // Step 6 adds folders while step 5 reads the options.
 	wg.Add(2)
 	go func() {
 		defer wg.Done()
 		if done(wire.MachineSetupStepIDRuntimes) {
 			return
 		}
-		if err := installRuntimes(ctx, o, d, rep, say); err != nil {
+		if err := installRuntimes(ctx, *o, d, rep, say); err != nil {
 			keep(failed(wire.MachineSetupStepIDRuntimes, err))
 		}
 	}()
@@ -268,6 +269,7 @@ func runtimesAndProjects(ctx context.Context, o Options, d Deps, logs string, re
 		}
 	}()
 	wg.Wait()
+	o.Projects = mine.Projects
 	return pool, first
 }
 
@@ -278,6 +280,14 @@ const controlOnlyStep = "None: this machine runs the control plane and no agents
 // host: on a machine that a person claimed from a warm pool (#6896), or after Try Again on a
 // failed Root set-up (#7159). root is the host's root.
 func Continue(ctx context.Context, o Options, d Deps, root string, from wire.MachineSetupStepID) error {
+	lock, err := lockInstaller(root)
+	if errors.Is(err, syscall.EWOULDBLOCK) {
+		return nil
+	}
+	if err != nil {
+		return err
+	}
+	defer lock.Close()
 	d.defaults()
 	rep := moreReports(ctx, root)
 	say := func(string, ...any) {}
@@ -296,13 +306,16 @@ func Continue(ctx context.Context, o Options, d Deps, root string, from wire.Mac
 			rep.Say(step, wire.MachineSetupStateFailed, "", err.Error())
 			return fmt.Errorf("%s: %w", step, err)
 		}
-		if _, err := runtimesAndProjects(ctx, o, d, filepath.Join(root, "logs"), rep, say, failed, func(wire.MachineSetupStepID) bool { return false }, false); err != nil {
+		if _, err := runtimesAndProjects(ctx, &o, d, filepath.Join(root, "logs"), rep, say, failed, func(wire.MachineSetupStepID) bool { return false }, false); err != nil {
 			return err
 		}
 		if !o.Smoke {
 			return nil
 		}
-		return Continue(ctx, o, d, root, wire.MachineSetupStepIDSignIn)
+		if err := SignIn(ctx, o, d, rep, say); err != nil {
+			return err
+		}
+		return Smoke(ctx, o, d, rep, say)
 	case wire.MachineSetupStepIDProjects:
 		if _, err := prepareProjects(ctx, &o, d, filepath.Join(root, "logs"), rep, say); err != nil {
 			rep.Say(wire.MachineSetupStepIDProjects, wire.MachineSetupStateFailed, "", err.Error())
@@ -571,56 +584,22 @@ func installRuntime(ctx context.Context, d Deps, id string, progress func(string
 	}
 }
 
-// poolProjects has the host get the projects of the pool that made this machine (#6890), and
-// puts their folders in o.Projects. pool is false for a machine that no pool made.
-func poolProjects(ctx context.Context, o *Options, d Deps, rep *Reporter) (pool bool, note string, err error) {
-	for {
-		got, err := call[wire.MachineSetupProjects](d, wire.CallSetupProjects.Name, wire.Empty{})
-		if err != nil {
-			return false, "", fmt.Errorf("the host did not get the pool's projects: %w", err)
-		}
-		if got.Finished {
-			if got.Problem != nil {
-				return got.Pool, "", fmt.Errorf("%s", *got.Problem)
-			}
-			if got.Pool {
-				o.Projects = got.Folders
-			}
-			if got.Detail != nil {
-				note = *got.Detail
-			}
-			return got.Pool, note, nil
-		}
-		if got.Detail != nil {
-			rep.Say(wire.MachineSetupStepIDProjects, wire.MachineSetupStateRunning, *got.Detail, "")
-		}
-		select {
-		case <-ctx.Done():
-			return false, "", ctx.Err()
-		case <-time.After(d.Poll):
-		}
-	}
-}
-
-// prepareProjects is step 6: a pool's projects are got (poolProjects), then each project
-// folder's .agents/setup.sh, one after another, so two scripts never fight over one cache. A
-// folder that is not here fails the step, and the others still run. pool says that a warm
-// pool made this machine.
+// prepareProjects pulls the repositories before running their local setup scripts.
 func prepareProjects(ctx context.Context, o *Options, d Deps, logs string, rep *Reporter, say func(string, ...any)) (bool, error) {
 	step := wire.MachineSetupStepIDProjects
-	// The host says the step's first line, "Looking for projects", once the step may begin: on
-	// a made machine, after Your set-up (#7416).
-	pool, note, err := poolProjects(ctx, o, d, rep)
+	work, err := waitForPullWork(ctx, d)
+	pool := work.Pool && !work.Claimed
 	if err != nil {
 		return pool, err
 	}
-	if len(o.Projects) == 0 {
+	folders, problems := pullProjects(ctx, *o, d, rep, work)
+	o.Projects = append(o.Projects, folders...)
+	if len(o.Projects) == 0 && len(problems) == 0 {
 		rep.projectsDone("No projects to prepare", pool)
-		say("Send projects: none")
+		say("Pull projects: none")
 		return pool, nil
 	}
 	rep.Say(step, wire.MachineSetupStateRunning, fmt.Sprintf("0 of %d projects", len(o.Projects)), "")
-	var problems []string
 	ran := 0
 	for i, project := range o.Projects {
 		name := filepath.Base(project)
@@ -650,10 +629,7 @@ func prepareProjects(ctx context.Context, o *Options, d Deps, logs string, rep *
 	if ran > 0 {
 		text += fmt.Sprintf(", %d set-up scripts ran", ran)
 	}
-	if note != "" {
-		text += "; " + note
-	}
-	rep.Say(step, wire.MachineSetupStateDone, text, "")
-	say("Send projects: %s", text)
+	rep.projectsDone(text, pool)
+	say("Pull projects: %s", text)
 	return pool, nil
 }

@@ -621,9 +621,9 @@
       }
     },
     {
-      "name": "setup/projects",
-      "x-capability": "machine.setup/1",
-      "description": "The installer on this machine (#6890): gets the pool's projects from the machines that have them, in the background, and says how it stands. Asked again until finished.",
+      "name": "setup/pullWork",
+      "x-capability": "machine.setup-work/2",
+      "description": "The local installer reads the projects assigned to this host and whether Your set-up is ready.",
       "paramStructure": "by-name",
       "params": [
         {
@@ -637,7 +637,7 @@
       "result": {
         "name": "result",
         "schema": {
-          "$ref": "schema/machines.schema.json#/definitions/MachineSetupProjects"
+          "$ref": "schema/machines.schema.json#/definitions/MachineSetupWork"
         }
       }
     },

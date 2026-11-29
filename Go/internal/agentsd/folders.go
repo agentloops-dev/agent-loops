@@ -561,28 +561,8 @@ func cloneParent() string {
 	return home
 }
 
-// cloneFailure is CloneFailure.explain, in a server's words.
 func cloneFailure(r gitRemote, stderr string) string {
-	low := strings.ToLower(stderr)
-	where := r.host + "/" + r.path
-	switch {
-	case strings.Contains(low, "could not resolve host"):
-		return "Could not reach " + r.host + ". Check the address and the network."
-	case strings.Contains(low, "repository not found"):
-		return "There is no repository at " + where + ", or this server is not allowed to read it."
-	case strings.Contains(low, "could not read username"), strings.Contains(low, "could not read password"), strings.Contains(low, "authentication failed"):
-		return where + " needs a sign-in this server does not have."
-	case strings.Contains(low, "permission denied (publickey)"):
-		return r.host + " did not accept this server's SSH key for " + where + "."
-	case strings.Contains(low, "host key verification failed"):
-		return r.host + " is not a known SSH host on this server. Connect to it once with ssh, then try again."
-	}
-	for _, l := range strings.Split(stderr, "\n") {
-		if m, ok := strings.CutPrefix(l, "fatal: "); ok {
-			return "Could not clone " + where + ": " + m
-		}
-	}
-	return "Could not clone " + where + "."
+	return gitremote.CloneFailure(gitremote.Remote{Host: r.host, Path: r.path}, stderr)
 }
 
 func (d *Daemon) cloneFolder(r wire.CloneRequest) (wire.FolderSummary, error) {

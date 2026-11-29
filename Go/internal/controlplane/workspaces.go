@@ -82,6 +82,7 @@ func (s *Service) makeProviders() *providers.Providers {
 			SetupStep:    s.madeStep,
 			SetupNotSent: s.setupNotSent,
 			KeepJoin:     s.keepJoinWait,
+			KeepPulls:    s.keepProjectPulls,
 			JoinWaits:    s.joinWaits,
 			Setup:        func(host string) *wire.MachineSetup { return s.machineSetup(context.Background(), host) },
 			BackUp:       s.backUpBeforeDelete,

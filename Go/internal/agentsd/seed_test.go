@@ -294,29 +294,6 @@ func TestASendWithNoSeedCarriesEverything(t *testing.T) {
 	}
 }
 
-// #7119: a pool machine gets a project from its origin, and the rest from the source.
-func TestAPoolMachineSeedsFromTheOrigin(t *testing.T) {
-	p := newSeedPlane(t)
-	p.commit(t, "unpushed")
-	var said []string
-	receive, err := func() (wire.ReceiveRequest, error) {
-		p.there.SetControlAsk((&setupPlane{d: p.here}).ask)
-		return p.there.packedThere("mac-id", p.src, p.folder, wire.ReceiveState{}, func(s string) { said = append(said, s) })
-	}()
-	must(t, err)
-	if receive.Seed == nil || receive.Bundle == nil || strings.Contains(*receive.Origin, "secret") {
-		t.Fatalf("%s", mustJSON(receive))
-	}
-	file, _ := p.there.incomingFile(*receive.Bundle)
-	if fi, err := os.Stat(file); err != nil || fi.Size() > seedSmall {
-		t.Fatalf("%v %v", fi, err)
-	}
-	if _, err := p.there.receiveInto(receive, false); err != nil {
-		t.Fatal(err)
-	}
-	p.arrived(t)
-}
-
 // #7119: a seed that hangs ends when its sender says so, with git's own children, and makes
 // no folder.
 func TestAStoppedSeedLeavesNothing(t *testing.T) {
@@ -413,4 +390,14 @@ func TestAFinishedSeedAnswersAtOnce(t *testing.T) {
 	if again, err := p.there.receiveSeed(r); err != nil || again.Problem == nil || time.Since(begun) > seedAnswer/2 {
 		t.Fatalf("%+v %v", again, err)
 	}
+}
+
+func putText(t *testing.T, path, text string) {
+	t.Helper()
+	must(t, os.WriteFile(path, []byte(text), 0o600))
+}
+
+func isFile(path string) bool {
+	fi, err := os.Stat(path) //nolint:gosec // G703: a folder of the test
+	return err == nil && !fi.IsDir()
 }
