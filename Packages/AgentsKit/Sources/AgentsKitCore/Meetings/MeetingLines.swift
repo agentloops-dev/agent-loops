@@ -179,10 +179,17 @@ public enum MeetingLines {
     }
 
     /// The transcript with nothing in it yet.
-    public static let emptyTitle = "Nothing heard yet"
-    public static let emptyText = "Start Listening plays a rising tone, so the room knows the Mac listens. Then the agent "
-        + "hears what is said at each pause, and writes the notes and the action items."
-    public static let emptyFoot = "Audio is never kept. Stop plays a falling tone."
+    public static func emptyTitle(_ state: CapsuleState) -> String {
+        switch state {
+        case .notListening: "No transcript yet"
+        case .starting: "Starting the transcript…"
+        case .listening: "Nothing heard yet"
+        case .paused: "No words kept before the pause"
+        case .ended: "No words were kept"
+        }
+    }
+
+    public static let emptyText = "Select Start Listening to begin the transcript. The Mac plays a tone when it starts."
 
     /// The line at the foot of a paused or ended meeting.
     public static func pausedAt(_ seconds: TimeInterval) -> String { "Paused at \(clock(seconds))" }

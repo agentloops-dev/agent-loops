@@ -5,8 +5,8 @@ import Foundation
 import Speech
 
 /// One stream of a meeting (#7584): its input, a `SpeechTranscriber` for its words, and a
-/// diarizer of its own for its voices (#7580). Both get the same audio from the feed, with
-/// its start on the fed clock, and `clock` makes that the meeting's time.
+/// diarizer of its own for its voices (#7580). Both get the same audio from the feed,
+/// and `clock` maps their results to the meeting's time.
 @MainActor
 final class MeetingStream {
     let source: String
@@ -96,8 +96,10 @@ final class MeetingStream {
         try await analyzer.start(inputSequence: stream)
         self.analyzer = analyzer
         analyzerInput = input
-        feed.transcriber(format) { buffer, fedStart in
-            input.yield(AnalyzerInput(buffer: buffer, bufferStartTime: CMTime(seconds: fedStart, preferredTimescale: 48_000)))
+        feed.transcriber(format) { buffer, _ in
+            // Resampling rounds to whole frames. Let Speech place each buffer after the
+            // previous converted buffer so a rounded duration cannot cause an overlap.
+            input.yield(AnalyzerInput(buffer: buffer, bufferStartTime: nil))
         }
         results = Task { [weak self] in
             do {
