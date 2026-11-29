@@ -254,7 +254,7 @@ export function SectionPage({ store, section, down }: { store: Store; section: E
   const artifactPolicyOn = useArtifactPolicyFlag(store, section === "settings" && admin === true, down);
   const more = section === "machines" ? controlFirst(store, machinePages(store.hosts.value, store.macHostID.value))
     : artifactPolicyOn ? [artifactPolicyPage] : [];
-  const open = openPage(section, routePageID(section, r), admin, more);
+  const open = openPage(section, routePageID(section, r, more), admin, more);
   // At most seven machines, then All Machines (N), the Machines page, after them (#5286).
   const making = section === "machines" ? makingRows(store.machinesMaking.value, store.providers.list.value, store.hosts.value,
     store.providers.pools.value.map((p) => p.name)) : [];
