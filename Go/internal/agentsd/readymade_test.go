@@ -458,12 +458,8 @@ func TestRetiredReadyMadeWorkflows(t *testing.T) {
 			sk := filepath.Join(home, ".agents", "skills", id, "SKILL.md")
 			page := filepath.Join(home, ".agents", "summaries", "2026-11-06-0800.md")
 			for path, text := range map[string]string{wf: workflow, sk: skill, page: "# Daily summary, Fri 6 Nov\n"} {
-				if err := os.MkdirAll(filepath.Dir(path), 0o750); err != nil {
-					t.Fatal(err)
-				}
-				if err := os.WriteFile(path, []byte(text), 0o600); err != nil {
-					t.Fatal(err)
-				}
+				must(t, os.MkdirAll(filepath.Dir(path), 0o750))
+				must(t, os.WriteFile(path, []byte(text), 0o600))
 			}
 			var list []wire.WorkflowSummary
 			mustUnmarshal(t, c.call(t, 1, "workflows/list", map[string]any{"scope": "user"}), &list)
