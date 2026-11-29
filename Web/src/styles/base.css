@@ -4,7 +4,7 @@
    The body's size is in rem of that root; before, the root was 13px and the body 0.8125 of
    it. */
 html {
-  font-size: 112.5%;
+  font-size: var(--type-root);
 }
 
 html,
@@ -18,7 +18,7 @@ body {
 }
 
 body {
-  font-size: 0.8125rem;
+  font-size: var(--type-supporting);
 }
 
 ::selection {
@@ -58,7 +58,7 @@ button.prominent {
   color: var(--accent);
   font-weight: 650;
   border-color: var(--accent);
-  box-shadow: inset 0 0 0 0.5px var(--accent);
+  box-shadow: var(--shadow-prominent-edge);
 }
 
 /* Fields: raised paper with an edge of 3:1 or more (WCAG 1.4.11); the focused one an accent edge

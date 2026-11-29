@@ -1,6 +1,6 @@
 /* US4: the files pane's tabs, the browser, a file, the changes and a live page. */
 .files .tabs button.tab { border: none; background: none; padding: 3px 10px; border-radius: var(--radius-control); }
-.files .tabs button.tab.chosen { background: var(--paper-raised); box-shadow: 0 0 0 1px var(--paper-rule); }
+.files .tabs button.tab.chosen { background: var(--paper-raised); box-shadow: var(--shadow-outer-rule); }
 .files ul { margin: 0; padding: 0; }
 .files li { padding: 0; }
 .pane-body { padding: 10px 12px; }
@@ -46,19 +46,19 @@
 /* Open File… (#415): a field over the window, and what it found under it. */
 .file-search-backdrop { position: fixed; inset: 0; z-index: 50; background: color-mix(in srgb, var(--paper-scrim) 8%, transparent); display: flex; justify-content: center; align-items: flex-start; }
 .file-search { margin-top: 48px; width: min(520px, calc(100vw - 32px)); display: flex; flex-direction: column; gap: 8px; }
-.file-search input { width: 100%; box-sizing: border-box; padding: 10px 12px; font: inherit; font-size: 0.9375rem; border-radius: 12px; border: 1px solid var(--paper-rule); background: var(--paper-raised); color: inherit; }
+.file-search input { width: 100%; box-sizing: border-box; padding: 10px 12px; font: inherit; font-size: var(--type-supporting); border-radius: var(--radius-card); border: 1px solid var(--paper-rule); background: var(--paper-raised); color: inherit; }
 .file-search .completions { margin: 0; }
 .file-search .hint { margin: 0 12px; }
 /* The Prompts list (#1658): as Open File…, with a heading, and two lines and a ··· to a row. */
-.prompt-list { background: var(--paper-raised); border: 1px solid var(--paper-rule); border-radius: 14px; box-shadow: var(--shadow-floating); padding: 12px; }
-.prompt-list h2 { margin: 0 4px; font-size: 0.9375rem; }
+.prompt-list { background: var(--paper-raised); border: 1px solid var(--paper-rule); border-radius: var(--radius-floating); box-shadow: var(--shadow-floating); padding: 12px; }
+.prompt-list h2 { margin: 0 4px; font-size: var(--type-supporting); }
 .prompt-list .prompt-earlier { display: flex; justify-content: space-between; align-items: center; gap: 8px; margin: 0 4px; }
 .prompt-list .completions { max-height: min(420px, 60vh); box-shadow: none; }
 .prompt-list .completions li { align-items: center; }
 .prompt-list .prompt-number { flex: none; min-width: 1.5em; text-align: right; font-variant-numeric: tabular-nums; }
 .prompt-list .prompt-words { flex: 1; min-width: 0; display: flex; flex-direction: column; }
 .prompt-list .prompt-title, .prompt-list .prompt-words > .small { overflow: hidden; text-overflow: ellipsis; }
-.prompt-list .prompt-ending { flex: none; font-size: 0.75rem; }
+.prompt-list .prompt-ending { flex: none; font-size: var(--type-fine); }
 .prompt-list .prompt-ending.failed { color: var(--tint-failure); font-weight: 700; }
 .prompt-list .prompt-ending.stopped { opacity: 0.6; }
 .prompt-list .prompt-row-menu { flex: none; margin-right: 0; overflow: visible; }
@@ -94,8 +94,8 @@ dialog.image-viewer::backdrop { background: color-mix(in srgb, var(--paper-scrim
 .image-viewer-stage { flex: 1; min-height: 0; display: flex; overflow: auto; touch-action: none; user-select: none; }
 dialog.image-viewer .image-viewer-arrow {
   position: absolute; top: 50%; transform: translateY(-50%);
-  width: 44px; height: 44px; padding: 0; border: 0; border-radius: 50%;
-  font-size: 28px; line-height: 40px; color: var(--paper-on-fill);
+  width: 44px; height: 44px; padding: 0; border: 0; border-radius: var(--radius-round);
+  font-size: var(--type-title); line-height: 40px; color: var(--paper-on-fill);
   background: color-mix(in srgb, var(--paper-scrim) 55%, transparent);
   opacity: 0; transition: opacity 150ms ease-out; cursor: pointer;
 }
@@ -128,7 +128,7 @@ dialog.image-viewer .image-viewer-frame:hover .image-viewer-arrow, dialog.image-
 .diff-line.added { background: var(--paper-wash); font-weight: 500; }
 .diff-line.removed { opacity: 0.55; text-decoration: line-through; text-decoration-color: color-mix(in srgb, currentColor 40%, transparent); }
 /* Changed words: a wash stronger than the line's own, never a colour (CodeLine, #545). */
-.diff-word { color: inherit; background: color-mix(in srgb, var(--paper-ink) 14%, transparent); border-radius: 2px; }
+.diff-word { color: inherit; background: color-mix(in srgb, var(--paper-ink) 14%, transparent); border-radius: var(--radius-track); }
 .live-page .page { line-height: 1.6; max-width: 70ch; margin: 0 auto; }
 .live-page .page.gone { opacity: 0.6; }
 .passage { padding: 2px 8px; margin: 0 -8px 10px; border-radius: var(--radius-control); transition: background 0.15s; }

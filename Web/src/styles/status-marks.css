@@ -3,13 +3,13 @@
   width: 16px;
   height: 16px;
   margin-top: 1px;
-  border-radius: 50%;
+  border-radius: var(--radius-round);
   border: 1.5px solid currentColor;
   box-sizing: border-box;
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  font-size: 0.625rem;
+  font-size: var(--type-status-mark);
   font-weight: 700;
   opacity: 0.55;
 }
@@ -20,10 +20,10 @@
 /* Waiting (#2456, #2657): no ring round the breathing beacon, and the beacon in the accent at full strength, as the
    working ring has no ring round it; the breath does the dimming. */
 .status.waiting { border: none; opacity: 1; color: var(--accent); }
-.status.stopped { font-size: 0.4375rem; }
+.status.stopped { font-size: var(--type-status-mark-small); }
 
-.section-head { font-size: 0.75rem; font-weight: 600; margin: 8px 8px 2px; }
-.subhead { font-size: 0.71875rem; font-weight: 500; opacity: 0.6; margin: 10px 8px 2px; }
+.section-head { font-size: var(--type-fine); font-weight: 600; margin: 8px 8px 2px; }
+.subhead { font-size: var(--type-fine); font-weight: 500; opacity: 0.6; margin: 10px 8px 2px; }
 .subhead.needs { opacity: 0.85; }
 .count { font-variant-numeric: tabular-nums; opacity: 0.55; font-weight: 400; }
 details.archived > summary { cursor: pointer; list-style-position: inside; }
@@ -67,7 +67,7 @@ button.link {
   flex-direction: column;
   align-items: flex-start;
   gap: 4px;
-  font-size: 0.75rem;
+  font-size: var(--type-fine);
   opacity: 0.85;
 }
 

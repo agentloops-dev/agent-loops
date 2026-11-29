@@ -173,6 +173,10 @@ The `shadow` and `focus` rows are in the table above: `shadow.floating` for a me
 prompt bar and a toast, `shadow.sheet` for a sheet or a dialog, and a focus ring of
 `focus.width` in the accent, `focus.gap` from the control.
 
+The web uses sharp inset shadows for rules that follow corners or leave the layout in
+place. Their tokens are in the `web` group in `design/tokens.json`. The web uses gradient
+tokens to draw the spinner, show context use and hatch the queue wait in build reports.
+
 ## Reading spacing
 
 Reading text (prose, messages) has a line height of 1.5 and a little letter and word

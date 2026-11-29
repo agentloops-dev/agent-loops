@@ -61,6 +61,8 @@ def name(path):
     named for what they draw (the tints, the labels, the forge's states, code's inks, the
     timeline), which keep the names the web page has always used."""
     head, rest = path[0], path[1:]
+    if head == "web":
+        return "--" + "-".join(rest)
     if head == "color":
         if rest[0] in ("tint", "label", "forge", "code", "timeline", "line"):
             return "--" + "-".join(rest)
@@ -122,7 +124,7 @@ def comment(token, indent):
 OUTPUTS = {
     # The :root blocks paper.css held before #4602, and the two lines it always had; since #4608
     # also the colours app.css named itself.
-    "Web/src/theme/tokens.css": {"groups": ("color", "shadow", "focus", "radius", "font", "type"), "dark": "media", "web": True},
+    "Web/src/theme/tokens.css": {"groups": ("color", "shadow", "focus", "radius", "font", "type", "web"), "dark": "media", "web": True},
     "www/tokens.css": {"groups": ("color", "shadow", "focus", "radius", "font", "type"), "dark": "media"},
     "docs/stylesheets/tokens.css": {"groups": ("color", "shadow", "focus", "radius", "font", "type"), "dark": "material"},
     "Go/internal/forgepages/tokens.css": {"groups": ("color", "shadow", "focus", "radius", "font", "type"), "dark": "light-dark"},
