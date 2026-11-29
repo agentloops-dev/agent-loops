@@ -88,6 +88,25 @@ func newFake(t *testing.T) *fake {
 	return f
 }
 
+func TestConnectReportsExitBeforeStartingAReplacement(t *testing.T) {
+	f := newFake(t)
+	first, err := f.m.Connect(Connection{}, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	close(f.crash)
+	if _, err := f.m.Connect(first, nil); !errors.Is(err, ErrLost) {
+		t.Fatalf("got %v, want %v", err, ErrLost)
+	}
+	if f.launches.Load() != 1 {
+		t.Fatal("started a replacement before the caller received the error")
+	}
+	next, err := f.m.Connect(Connection{}, nil)
+	if err != nil || next.Endpoint == first.Endpoint || next.Lost() {
+		t.Fatalf("replacement: %+v, %v", next, err)
+	}
+}
+
 func TestTheFirstUseInstallsAndStartsIt(t *testing.T) {
 	f := newFake(t)
 	var said []string

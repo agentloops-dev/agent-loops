@@ -150,7 +150,6 @@ type mode struct{ chrome, headed, below, webauthn bool }
 // loses what is typed in its pages. A test sets it.
 var windowBelowHere = runtime.GOOS == "darwin"
 
-
 // New is the machine's browser with its binaries under cache and its profile under root.
 func New(cache, root string, install func(func(string)) (Toolset, error), busy func() bool, env func() []string) *Machine {
 	return &Machine{
@@ -170,12 +169,56 @@ func New(cache, root string, install func(func(string)) (Toolset, error), busy f
 // it makes a Machine: GitHub's Linux runners have Chrome and Xvfb (#5227).
 var FindChrome = findChrome
 
+// Connection identifies one browser process. Exited closes when the process exits.
+type Connection struct {
+	Endpoint string
+	Exited   <-chan struct{}
+}
+
+// Lost reports whether the process has exited.
+func (c Connection) Lost() bool { return processExited(c.Exited) }
+
+func processExited(done <-chan struct{}) bool {
+	select {
+	case <-done:
+		return true
+	default:
+		return false
+	}
+}
+
+// ErrLost means the caller must see the exit before starting a replacement.
+var ErrLost = errors.New("The browser you were using stopped running.")
+
+// Connect starts the browser if needed, unless the caller still needs to hear
+// that its previous process exited.
+func (m *Machine) Connect(previous Connection, progress func(string)) (Connection, error) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	if previous.Lost() {
+		return Connection{}, ErrLost
+	}
+	if m.running != nil && m.running.done == previous.Exited {
+		m.lastUsed = time.Now()
+		return previous, nil
+	}
+	endpoint, err := m.endpointLocked(progress)
+	if err != nil {
+		return Connection{}, err
+	}
+	return Connection{Endpoint: endpoint, Exited: m.running.done}, nil
+}
+
 // Endpoint is the browser's CDP address (ws://127.0.0.1:<port>/devtools/browser/<id>),
 // after it installs and starts it when it must. Each call counts as use, so the browser
 // stays up while it is driven. progress hears each step of a first install.
 func (m *Machine) Endpoint(progress func(string)) (string, error) {
 	m.mu.Lock()
 	defer m.mu.Unlock()
+	return m.endpointLocked(progress)
+}
+
+func (m *Machine) endpointLocked(progress func(string)) (string, error) {
 	if m.stopped {
 		return "", errors.New("the host is stopping, so the browser was not started")
 	}
@@ -324,7 +367,7 @@ func (m *Machine) Headed() bool {
 		return false
 	}
 	restarted := false
-	if m.running != nil && !m.running.headed {
+	if m.running != nil && !processExited(m.running.done) && !m.running.headed {
 		m.restartLocked()
 		restarted = true
 	}
@@ -344,7 +387,7 @@ func (m *Machine) Passkeys() bool {
 		return false
 	}
 	restarted := false
-	if m.running != nil && !m.running.webauthn {
+	if m.running != nil && !processExited(m.running.done) && !m.running.webauthn {
 		m.restartLocked()
 		restarted = true
 	}
@@ -806,7 +849,17 @@ func run(opts []chromedp.ExecAllocatorOption, how mode, place func(context.Conte
 		stop()
 		return nil, "", err
 	}
-	return &process{endpoint: endpoint, pid: b.Process().Pid, done: ctx.Done(), stop: stop, headed: how.headed, chrome: how.chrome, webauthn: how.webauthn, store: cdpStore{ctx},
+	exited := make(chan struct{})
+	go func() {
+		// Keep waiting if the CDP context ends before Chromium is reaped.
+		_ = chromedp.WaitClosed(context.WithoutCancel(ctx))
+		close(exited)
+	}()
+	stopAndWait := func() {
+		stop()
+		<-exited
+	}
+	return &process{endpoint: endpoint, pid: b.Process().Pid, done: exited, stop: stopAndWait, headed: how.headed, chrome: how.chrome, webauthn: how.webauthn, store: cdpStore{ctx},
 		watch: func(opened func(string)) { watchPages(endpoint, opened) }}, version.UserAgent, nil
 }
 
