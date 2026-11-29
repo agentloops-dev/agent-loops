@@ -11,7 +11,6 @@ package hostsetup
 
 import (
 	"context"
-	"errors"
 	"log"
 	"os"
 	"path/filepath"
@@ -178,21 +177,10 @@ func (r *Reporter) Compared(detail, digits string) {
 }
 
 func (r *Reporter) say(report wire.MachineSetupReport) {
-	ctx := r.ctx
-	if ctx == nil {
-		ctx = context.Background()
+	if r.ctx != nil && r.ctx.Err() != nil {
+		return
 	}
-	for ctx.Err() == nil {
-		err := withReportLock(r.root, func() error { return recordReport(r.root, report) })
-		if !errors.Is(err, errReportQueueFull) {
-			if err != nil {
-				log.Printf("setup: step %s could not be kept: %v", report.Step, err)
-			}
-			return
-		}
-		select {
-		case <-ctx.Done():
-		case <-time.After(time.Second):
-		}
+	if err := withReportLock(r.root, func() error { return recordReport(r.root, report) }); err != nil {
+		log.Printf("setup: step %s could not be kept: %v", report.Step, err)
 	}
 }

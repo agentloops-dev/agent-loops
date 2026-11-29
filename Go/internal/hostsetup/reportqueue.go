@@ -17,8 +17,6 @@ import (
 
 const setupStateFile = "setup-state.json"
 
-var errReportQueueFull = errors.New("waiting for the control plane to take a set-up report")
-
 type queuedReport struct {
 	wire.MachineSetupReport
 	At time.Time `json:"recordedAt"`
@@ -26,7 +24,6 @@ type queuedReport struct {
 
 type setupState struct {
 	Steps     map[wire.MachineSetupStepID]queuedReport `json:"steps"`
-	Pending   *queuedReport                            `json:"pending,omitempty"`
 	Installer *installCheckpoint                       `json:"installer,omitempty"`
 }
 
@@ -88,10 +85,6 @@ func recordReport(root string, report wire.MachineSetupReport) error {
 	if err != nil {
 		return err
 	}
-	if err := flushPendingReport(file, state); err != nil {
-		return err
-	}
-	state.Pending = nil
 	// The report is written first. Recover the last transition if the process stopped
 	// before it could write the state file.
 	data, err := os.ReadFile(file)
@@ -125,14 +118,8 @@ func recordReport(root string, report wire.MachineSetupReport) error {
 	entry.Detail = stateWords(entry.Detail)
 	entry.Error = stateWords(entry.Error)
 	state.Steps[report.Step] = entry
-	if err := appendReport(file, data, append(line, '\n')); err != nil {
-		if !errors.Is(err, errReportQueueFull) {
-			return err
-		}
-		// There is no room made by removing acknowledged reports or progress.
-		// Keep the next report on disk with its state as producers wait for room.
-		pending := queuedReport{MachineSetupReport: report, At: entry.At}
-		state.Pending = &pending
+	if err := appendReport(file, data, append(line, '\n'), report.Step); err != nil {
+		return err
 	}
 	return saveSetupState(root, state)
 }
@@ -153,29 +140,6 @@ func stateWords(words *string) *string {
 	return new(cut(*words, 64))
 }
 
-func flushPendingReport(file string, state setupState) error {
-	if state.Pending == nil {
-		return nil
-	}
-	data, err := os.ReadFile(file)
-	if err != nil && !errors.Is(err, os.ErrNotExist) {
-		return err
-	}
-	line, err := json.Marshal(state.Pending)
-	if err != nil {
-		return err
-	}
-	line = append(line, '\n')
-	// A stop after the append and before clearing Pending can leave both copies.
-	if !bytes.HasSuffix(data, line) {
-		if err := appendReport(file, data, line); err != nil {
-			return err
-		}
-	}
-	state.Pending = nil
-	return saveSetupState(filepath.Dir(file), state)
-}
-
 func recoverSetupState(state map[wire.MachineSetupStepID]queuedReport, data []byte) {
 	for line := range bytes.SplitSeq(data, []byte("\n")) {
 		var entry queuedReport
@@ -192,16 +156,15 @@ func recoverSetupState(state map[wire.MachineSetupStepID]queuedReport, data []by
 	}
 }
 
-func appendReport(file string, data, line []byte) error {
+func appendReport(file string, data, line []byte, step wire.MachineSetupStepID) error {
 	whole := data[:bytes.LastIndexByte(data, '\n')+1]
 	if len(whole)+len(line) > reportsMost || len(whole) != len(data) {
 		offset := reportOffset(file, len(whole))
-		kept := trimReports(whole, offset, len(line), time.Time{})
+		kept := compactReports(whole[offset:], len(line), step, reportsMost)
 		if len(kept)+len(line) > reportsMost {
-			return errReportQueueFull
+			return errors.New("set-up reports exceed 2 MiB after compaction")
 		}
-		kept = append(kept, line...)
-		return replaceReports(file, kept)
+		return replaceReports(file, append(kept, line...))
 	}
 	// store-bounds: kind=log; size=2MiB; age=90d; applied=on write and hourly sweep
 	f, err := os.OpenFile(file, os.O_CREATE|os.O_APPEND|os.O_WRONLY, 0o600)
@@ -218,19 +181,60 @@ func appendReport(file string, data, line []byte) error {
 	return nil
 }
 
-func trimReports(data []byte, offset, extra int, expire time.Time) []byte {
-	kept := make([]byte, 0, len(data))
-	pos, total := 0, len(data)+extra
-	for line := range bytes.SplitAfterSeq(data, []byte("\n")) {
-		pos += len(line)
-		var entry queuedReport
-		malformed := json.Unmarshal(bytes.TrimSuffix(line, []byte("\n")), &entry) != nil
-		expired := !expire.IsZero() && !entry.At.IsZero() && !entry.At.After(expire)
-		if expired || total > reportsMost && (pos <= offset || malformed || entry.State == wire.MachineSetupStateRunning) {
-			total -= len(line)
+// compactReports keeps the latest unsent line for each step. Older running
+// lines go first, then older states of the same step. Retained lines stay in order.
+func compactReports(data []byte, incoming int, step wire.MachineSetupStepID, limit int) []byte {
+	type line struct {
+		data    []byte
+		step    wire.MachineSetupStepID
+		running bool
+	}
+	var lines []line
+	latest := map[wire.MachineSetupStepID]int{}
+	total := incoming
+	for raw := range bytes.SplitAfterSeq(data, []byte("\n")) {
+		var header struct {
+			Step  wire.MachineSetupStepID `json:"step"`
+			State wire.MachineSetupState  `json:"state"`
+		}
+		if json.Unmarshal(raw, &header) != nil || header.Step == "" {
 			continue
 		}
-		kept = append(kept, line...)
+		latest[header.Step] = len(lines)
+		lines = append(lines, line{data: raw, step: header.Step, running: header.State == wire.MachineSetupStateRunning})
+		total += len(raw)
+	}
+	if step != "" {
+		latest[step] = len(lines)
+	}
+	for _, running := range []bool{true, false} {
+		for i, item := range lines {
+			if total <= limit {
+				break
+			}
+			if item.running == running && latest[item.step] != i {
+				total -= len(item.data)
+				lines[i].data = nil
+			}
+		}
+	}
+	kept := make([]byte, 0, total)
+	for _, item := range lines {
+		kept = append(kept, item.data...)
+	}
+	return kept
+}
+
+func expireReports(data []byte, cutoff time.Time) []byte {
+	var kept []byte
+	for raw := range bytes.SplitAfterSeq(data, []byte("\n")) {
+		var entry struct {
+			At time.Time `json:"recordedAt"`
+		}
+		if json.Unmarshal(raw, &entry) == nil && !entry.At.IsZero() && !entry.At.After(cutoff) {
+			continue
+		}
+		kept = append(kept, raw...)
 	}
 	return kept
 }
@@ -280,8 +284,9 @@ func sweepReports(root string, now time.Time) error {
 		if !info.ModTime().After(cutoff) && len(data) > 0 {
 			return replaceReports(file, nil)
 		}
-		kept := trimReports(data, reportOffset(file, len(data)), 0, cutoff)
-		if len(kept) != len(data) {
+		offset := reportOffset(file, len(data))
+		kept := expireReports(data[offset:], cutoff)
+		if len(kept) != len(data)-offset {
 			return replaceReports(file, kept)
 		}
 		return nil
@@ -300,10 +305,7 @@ func sweepSetupState(root string, data []byte, cutoff time.Time) error {
 			latest = entry.At
 		}
 	}
-	if state.Pending != nil && !state.Pending.At.After(cutoff) {
-		state.Pending = nil
-	}
-	if state.Installer == nil && state.Pending == nil && !latest.IsZero() && !latest.After(cutoff) {
+	if state.Installer == nil && !latest.IsZero() && !latest.After(cutoff) {
 		if err := os.Remove(filepath.Join(root, setupStateFile)); err != nil && !errors.Is(err, os.ErrNotExist) {
 			return err
 		}
@@ -327,13 +329,7 @@ type ReportBatch struct {
 func ReadReportBatch(file string) (ReportBatch, error) {
 	var batch ReportBatch
 	err := withReportLock(filepath.Dir(file), func() error {
-		state, err := readSetupState(filepath.Dir(file))
-		if err != nil {
-			return err
-		}
-		if err := flushPendingReport(file, state); err != nil && !errors.Is(err, errReportQueueFull) {
-			return err
-		}
+		var err error
 		batch.info, err = os.Stat(file)
 		if err != nil {
 			return err

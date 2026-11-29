@@ -2,7 +2,6 @@ package hostsetup
 
 import (
 	"context"
-	"encoding/json"
 	"errors"
 	"fmt"
 	"os"
@@ -40,10 +39,6 @@ func lockInstaller(root string) (*os.File, error) {
 }
 
 func keepInstaller(root string, saved *installCheckpoint) error {
-	// Leave room for the full report that could not fit in the outbox.
-	if data, err := json.Marshal(saved); err != nil || len(data) > 16<<10 {
-		return errors.New("installer checkpoint exceeds 16 KiB")
-	}
 	return withReportLock(root, func() error {
 		state, err := readSetupState(root)
 		if err != nil {

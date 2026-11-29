@@ -55,7 +55,6 @@ func TestTheLimitsOfTheReports(t *testing.T) {
 	if rs[len(rs)-1].State != wire.MachineSetupStateDone || rs[1].State != wire.MachineSetupStateFailed {
 		t.Fatal("a terminal report was lost")
 	}
-
 }
 
 func TestTheLogOfASetupScriptStopsAtItsLargest(t *testing.T) {
@@ -180,30 +179,36 @@ func TestAReportBatchCannotAcknowledgeCompactedLines(t *testing.T) {
 	}
 }
 
-func TestAFullTerminalReportQueueKeepsTheNextReportOnDisk(t *testing.T) {
+func TestAFullTerminalReportQueueKeepsTheLatestStateForEachStep(t *testing.T) {
 	t.Parallel()
 	root := t.TempDir()
 	rep, err := NewReporter(root)
 	must(t, err)
 	file := filepath.Join(root, ReportsFile)
-	line := []byte(`{"step":"install","state":"done","detail":"` + strings.Repeat("x", detailMost) + `"}` + "\n")
-	full := bytes.Repeat(line, reportsMost/len(line))
-	must(t, os.WriteFile(file, full, 0o600))
+	older := []byte(`{"step":"install","state":"failed","attempt":1,"detail":"` + strings.Repeat("x", detailMost) + `"}` + "\n")
+	latest := []byte(`{"step":"install","state":"done","attempt":2}` + "\n" +
+		`{"step":"runtimes","state":"needs-you","attempt":1}` + "\n")
+	full := append(bytes.Repeat(older, (reportsMost-len(latest))/len(older)), latest...)
+	must(t, os.WriteFile(file, full, 0o600)) // #nosec G703 -- path is inside t.TempDir.
 	rep.Say(wire.MachineSetupStepIDProjects, wire.MachineSetupStateFailed, "Projects", strings.Repeat("é", problemMost/2))
 
 	batch, err := ReadReportBatch(file)
 	must(t, err)
-	state, err := readSetupState(root)
-	must(t, err)
-	if !bytes.Equal(batch.Data, full) || state.Pending == nil || state.Pending.Step != wire.MachineSetupStepIDProjects {
-		t.Fatal("the full queue or its pending report changed")
+	if len(batch.Data) > reportsMost || bytes.Count(batch.Data, older) >= bytes.Count(full, older) {
+		t.Fatal("older attempts did not make room")
 	}
-	must(t, batch.Accept(file, len(full)))
-	batch, err = ReadReportBatch(file)
-	must(t, err)
-	state, err = readSetupState(root)
-	must(t, err)
-	if state.Pending != nil || len(batch.Data) > reportsMost || !bytes.Contains(batch.Data[batch.Offset:], []byte(`"step":"projects"`)) {
-		t.Fatal("the pending report did not enter the queue after space opened")
+	if !bytes.Contains(batch.Data, latest) || !bytes.Contains(batch.Data, []byte(`"step":"projects","state":"failed"`)) {
+		t.Fatal("a step lost its latest state")
+	}
+}
+
+func TestReportCompactionDropsRedundantProgressBeforeOlderTerminalStates(t *testing.T) {
+	t.Parallel()
+	failed := `{"step":"projects","state":"failed","attempt":1}` + "\n"
+	progress := `{"step":"projects","state":"running","attempt":2}` + "\n"
+	latest := `{"step":"runtimes","state":"running","attempt":1}` + "\n"
+	kept := compactReports([]byte(failed+progress+latest), 10, wire.MachineSetupStepIDProjects, len(failed+latest)+10)
+	if string(kept) != failed+latest {
+		t.Fatalf("kept %s", kept)
 	}
 }
