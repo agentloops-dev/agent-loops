@@ -11,6 +11,10 @@ A Mac app, rebuilt one feature at a time against a written spec.
 Using the app? The docs are at https://docs.agentloops.dev/ (source in `docs/`;
 preview with `scripts/docs.sh serve`). This README is for building and working on it.
 
+The public website at [agentloops.dev](https://agentloops.dev/) uses `www/`.
+This repository stores project goals in [`planning/goals/`](planning/goals/).
+Lineage reads goal files there and lane files in `planning/lanes/`.
+
 The window lists the directories you work in on this Mac or on a Linux server, with
 each directory's agents beside it, grouped by what happens next: needs you, waiting,
 working, done, paused. Unread finished

@@ -229,9 +229,6 @@ def main():
     problems = Problems(root)
     pages, images = [], []
     for directory, subdirectories, files in os.walk(docs):
-        if directory == docs:
-            # Match the project record exclusions in mkdocs.yml.
-            subdirectories[:] = [name for name in subdirectories if name not in {"goals", "lanes"}]
         subdirectories.sort()
         for name in sorted(files):
             path = os.path.join(directory, name)

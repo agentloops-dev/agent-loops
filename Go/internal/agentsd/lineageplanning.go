@@ -125,7 +125,7 @@ func readPlanningFolder(ctx context.Context, folder string, scope wire.Ref, foun
 		return err
 	}
 	defer root.Close()
-	info, err := root.Lstat("docs")
+	info, err := root.Lstat("planning")
 	if errors.Is(err, fs.ErrNotExist) || err == nil && !info.IsDir() {
 		return nil
 	}
@@ -135,7 +135,7 @@ func readPlanningFolder(ctx context.Context, folder string, scope wire.Ref, foun
 	remaining := planningEntriesMost
 	var problems []error
 	for _, kind := range []string{lineage.KindGoal, lineage.KindLane} {
-		dir := filepath.Join("docs", kind+"s")
+		dir := filepath.Join("planning", kind+"s")
 		if info, err := root.Lstat(dir); errors.Is(err, fs.ErrNotExist) || err == nil && !info.IsDir() {
 			continue
 		} else if err != nil {
@@ -165,7 +165,7 @@ func walkPlanningDir(ctx context.Context, root *os.Root, dir string, remaining *
 		return err
 	}
 	if len(entries) > *remaining {
-		return fmt.Errorf("%s: more than %d entries under docs/goals and docs/lanes", dir, planningEntriesMost)
+		return fmt.Errorf("%s: more than %d entries under planning/goals and planning/lanes", dir, planningEntriesMost)
 	}
 	*remaining -= len(entries)
 	sort.Slice(entries, func(i, j int) bool { return entries[i].Name() < entries[j].Name() })
