@@ -159,6 +159,8 @@ struct AgentBrowserPane: View {
                         Image(uiImage: image)
                             .resizable()
                             .aspectRatio(contentMode: .fit)
+                            .offset(browser.scrollEcho(in: area))
+                            .clipped()
                             .accessibilityLabel("The page in the machine's browser")
                     }
                     TouchInput(pageSize: CGSize(width: frame.width, height: frame.height), typing: $typing,
