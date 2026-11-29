@@ -273,13 +273,6 @@ func (d *Daemon) driveBrowser(ctx context.Context, agent wire.UUID, name string,
 	}
 	ctx, cancel := context.WithTimeout(ctx, browserCallLongest)
 	defer cancel()
-	if name == "browser_navigate" && browser.ChecksBots(argString(args, "url")) && d.browser.Headed() {
-		// A site whose bot check refuses headless Chrome: the browser starts again with a
-		// window off-screen (#4272), and browserDriveFor starts Playwright on it.
-		previous, connection = browser.Connection{}, browser.Connection{}
-		d.keepBrowserConnection(agent, connection)
-		log.Printf("browser: a site that checks for bots, so the browser starts again headed")
-	}
 	if name == passkeyName && string(args["off"]) != "true" && d.browser.Passkeys() {
 		// A software passkey needs WebAuthn in the pages, which the browser starts with
 		// none of (#4084): it starts again with it (#4085), and its tabs close.

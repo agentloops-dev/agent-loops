@@ -3,6 +3,7 @@ package browser
 import (
 	"context"
 	"os"
+	"runtime"
 	"testing"
 	"time"
 
@@ -41,17 +42,20 @@ func TestSameBounds(t *testing.T) {
 	}
 }
 
-// TestARealChromeKeepsItsWindowsBelow starts the Google Chrome in AGENTS_TEST_GOOGLE_CHROME
+// TestARealChromiumKeepsItsWindowsBelow starts the Chromium in AGENTS_TEST_CHROMIUM
 // with a window on this machine's screen (#5313): take the "browser" lease. A window it
 // opens later comes up on the screen; the keeper moves it below the screen, faster than its
 // look every keepEvery. While a hand-off shows the window, nothing moves; after it, every
 // window goes back below.
-func TestARealChromeKeepsItsWindowsBelow(t *testing.T) {
-	exe := os.Getenv("AGENTS_TEST_GOOGLE_CHROME")
-	if exe == "" {
-		t.Skip("set AGENTS_TEST_GOOGLE_CHROME to Google Chrome to open real windows")
+func TestARealChromiumKeepsItsWindowsBelow(t *testing.T) {
+	if runtime.GOOS != "darwin" {
+		t.Skip("window parking uses macOS window placement")
 	}
-	p, err := launchChromium(exe, t.TempDir(), os.Environ(), mode{chrome: true, headed: true})
+	exe := os.Getenv("AGENTS_TEST_CHROMIUM")
+	if exe == "" {
+		t.Skip("set AGENTS_TEST_CHROMIUM to Chromium to open real windows")
+	}
+	p, err := launchChromium(exe, t.TempDir(), os.Environ(), mode{headed: true})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -60,10 +64,10 @@ func TestARealChromeKeepsItsWindowsBelow(t *testing.T) {
 		<-p.done
 	}()
 	if !p.below {
-		t.Fatal("Google Chrome with a window is not kept below the screen")
+		t.Fatal("Chromium with a window is not kept below the screen")
 	}
 	m := &Machine{running: p}
-	go m.keepBelow(p)
+	go m.parkWindows(p)
 	ctx := p.store.(cdpStore).ctx
 	bounds := func(tab target.ID) cdpbrowser.Bounds {
 		w, err := chromedp.CallBrowser(ctx, cdpbrowser.GetWindowForTarget, cdpbrowser.GetWindowForTargetParams{TargetID: tab})

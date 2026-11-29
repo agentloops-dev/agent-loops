@@ -1,0 +1,1 @@
+| Google sign-in through `browser_*` | agents | retired | The Chromium spike opened the sign-in page and submitted no credentials (#7771). | `Go/internal/browser/browser.go` | Sign in directly in Chrome or Safari (#7260). |

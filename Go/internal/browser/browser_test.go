@@ -18,7 +18,6 @@ import (
 
 	cdpbrowser "github.com/chromedp/cdproto/browser"
 	"github.com/chromedp/cdproto/cdp"
-	"github.com/chromedp/cdproto/page"
 	"github.com/chromedp/chromedp"
 )
 
@@ -30,8 +29,6 @@ type fake struct {
 	launches atomic.Int32
 	headed   atomic.Int32
 	webauthn atomic.Int32
-	chrome   atomic.Int32
-	profiles []string
 	stops    atomic.Int32
 	crash    chan struct{}
 	busy     atomic.Bool
@@ -62,18 +59,9 @@ func newFake(t *testing.T) *fake {
 		}
 		return "", errors.New("no PLAYWRIGHT_BROWSERS_PATH")
 	}
-	// No Google Chrome unless a test gives one (#5207): Chrome for Testing, as on Linux.
-	f.m.chrome = func() string { return "" }
-	// Chrome for Testing headless unless a test says it is on a Mac (#7259), as on Linux.
-	was := windowBelowHere
-	windowBelowHere = false
-	t.Cleanup(func() { windowBelowHere = was })
+	f.m.localWindow = false
 	f.m.launch = func(exe, profile string, env []string, how mode) (*process, error) {
 		n := f.launches.Add(1)
-		if how.chrome {
-			f.chrome.Add(1)
-			f.profiles = append(f.profiles, profile)
-		}
 		if how.headed {
 			f.headed.Add(1)
 		}
@@ -82,7 +70,7 @@ func newFake(t *testing.T) *fake {
 		}
 		f.crash = make(chan struct{})
 		return &process{endpoint: "ws://127.0.0.1:9222/devtools/browser/" + string(rune('a'+n-1)), pid: 1000 + int(n),
-			done: f.crash, stop: func() { f.stops.Add(1) }, headed: how.headed, below: how.below, chrome: how.chrome, webauthn: how.webauthn}, nil
+			done: f.crash, stop: func() { f.stops.Add(1) }, below: how.headed, webauthn: how.webauthn}, nil
 	}
 	t.Cleanup(f.m.Shutdown)
 	return f
@@ -164,39 +152,11 @@ func TestItStopsWhenIdleAndNotLeased(t *testing.T) {
 	}
 }
 
-// A site that checks for bots starts the browser again with a window (#4272), with no
-// second start while it is headed, and the start after it stops is headless again.
-func TestHeadedStartsItAgainWithAWindow(t *testing.T) {
-	f := newFake(t)
-	if runtime.GOOS != "darwin" {
-		f.m.Env = func() []string { return []string{"PATH=/usr/bin:/bin", "DISPLAY=:0"} }
-	}
-	mustStart(t, f.m)
-	if !f.m.Headed() || f.m.Running() || f.stops.Load() != 1 {
-		t.Fatal("the headless browser did not stop")
-	}
-	end, err := f.m.Endpoint(nil)
-	if err != nil || end != "ws://127.0.0.1:9222/devtools/browser/b" || f.headed.Load() != 1 {
-		t.Fatal(end, err, f.headed.Load())
-	}
-	if f.m.Headed() || f.stops.Load() != 1 {
-		t.Fatal("a headed browser started again")
-	}
-	f.m.Stop()
-	mustStart(t, f.m)
-	if f.launches.Load() != 3 || f.headed.Load() != 1 {
-		t.Fatal("the start after a stop was not headless", f.headed.Load())
-	}
-}
-
 // A software passkey starts the browser again with WebAuthn (#4085), with no second start
 // while it has it; a window it has stays; the start after it stops has none again.
 func TestPasskeysStartsItAgainWithWebAuthn(t *testing.T) {
 	f := newFake(t)
-	if runtime.GOOS != "darwin" {
-		f.m.Env = func() []string { return []string{"PATH=/usr/bin:/bin", "DISPLAY=:0"} }
-	}
-	f.m.Headed()
+	f.m.localWindow = true
 	mustStart(t, f.m)
 	if !f.m.Passkeys() || f.m.Running() || f.stops.Load() != 1 {
 		t.Fatal("the browser with no WebAuthn did not stop")
@@ -205,48 +165,23 @@ func TestPasskeysStartsItAgainWithWebAuthn(t *testing.T) {
 	if err != nil || end != "ws://127.0.0.1:9222/devtools/browser/b" || f.webauthn.Load() != 1 || f.headed.Load() != 2 {
 		t.Fatal(end, err, f.webauthn.Load(), f.headed.Load())
 	}
-	if f.m.Passkeys() || f.m.Headed() || f.stops.Load() != 1 {
+	if f.m.Passkeys() || f.stops.Load() != 1 {
 		t.Fatal("a browser with WebAuthn started again")
 	}
 	f.m.Stop()
 	mustStart(t, f.m)
-	if f.launches.Load() != 3 || f.webauthn.Load() != 1 || f.headed.Load() != 2 {
+	if f.launches.Load() != 3 || f.webauthn.Load() != 1 || f.headed.Load() != 3 {
 		t.Fatal("the start after a stop had WebAuthn", f.webauthn.Load(), f.headed.Load())
 	}
 }
 
-// A site that checks for bots keeps WebAuthn when it starts the browser again headed.
-func TestHeadedKeepsWebAuthn(t *testing.T) {
-	f := newFake(t)
-	if runtime.GOOS != "darwin" {
-		f.m.Env = func() []string { return []string{"PATH=/usr/bin:/bin", "DISPLAY=:0"} }
-	}
-	f.m.Passkeys()
-	mustStart(t, f.m)
-	if !f.m.Headed() {
-		t.Fatal("the headless browser did not stop")
-	}
-	mustStart(t, f.m)
-	if f.webauthn.Load() != 2 || f.headed.Load() != 1 {
-		t.Fatal(f.webauthn.Load(), f.headed.Load())
-	}
-}
-
-// On a Mac, Chrome for Testing always has a window, below the screen (#7259): a person can
-// be given it with the page as it is, so a site that checks for bots starts nothing again,
-// and the window is the one ShowWindow gives.
+// Chromium on macOS keeps a window below the screen for local takeover (#7259).
 func TestChromeForTestingOnAMacHasAWindowBelowTheScreen(t *testing.T) {
 	f := newFake(t)
-	windowBelowHere = true
-	if runtime.GOOS != "darwin" {
-		f.m.Env = func() []string { return []string{"PATH=/usr/bin:/bin", "DISPLAY=:0"} }
-	}
+	f.m.localWindow = true
 	mustStart(t, f.m)
-	if f.headed.Load() != 1 || f.chrome.Load() != 0 {
-		t.Fatal("Chrome for Testing did not start with a window", f.headed.Load(), f.chrome.Load())
-	}
-	if f.m.Headed() || f.stops.Load() != 0 {
-		t.Fatal("a site that checks for bots started a browser with a window again")
+	if f.headed.Load() != 1 {
+		t.Fatal("Chrome for Testing did not start with a window", f.headed.Load())
 	}
 	f.m.mu.Lock()
 	below := f.m.running.below
@@ -265,22 +200,9 @@ func TestAHeadlessBrowserHasNoWindowToShow(t *testing.T) {
 	}
 }
 
-// With no display, there is no window: the browser stays as it is.
-func TestHeadedNeedsADisplay(t *testing.T) {
-	if runtime.GOOS == "darwin" {
-		t.Skip("a Mac always has a window server")
-	}
-	f := newFake(t)
-	mustStart(t, f.m)
-	if f.m.Headed() || !f.m.Running() {
-		t.Fatal("stopped with no display")
-	}
-}
-
 // A headed start that fails starts it headless.
 func TestAFailedHeadedStartIsHeadless(t *testing.T) {
 	f := newFake(t)
-	f.m.Env = func() []string { return []string{"PATH=/usr/bin:/bin", "DISPLAY=:0"} }
 	launch := f.m.launch
 	f.m.launch = func(exe, profile string, env []string, how mode) (*process, error) {
 		if how.headed {
@@ -288,87 +210,9 @@ func TestAFailedHeadedStartIsHeadless(t *testing.T) {
 		}
 		return launch(exe, profile, env, how)
 	}
-	f.m.Headed()
+	f.m.localWindow = true
 	if _, err := f.m.Endpoint(nil); err != nil || f.launches.Load() != 1 {
 		t.Fatal(err, f.launches.Load())
-	}
-}
-
-// With Google Chrome on the machine, the browser is that Chrome (#5207): headed, on its own
-// profile, with nothing downloaded, for every site; a passkey still starts it again.
-func TestGoogleChromeIsTheBrowser(t *testing.T) {
-	f := newFake(t)
-	f.m.chrome = func() string { return "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome" }
-	if !f.m.Installed() {
-		t.Fatal("Google Chrome is a browser to start")
-	}
-	var said []string
-	if _, err := f.m.Endpoint(func(s string) { said = append(said, s) }); err != nil {
-		t.Fatal(err)
-	}
-	if strings.Join(said, "; ") != "Starting the browser" || f.chrome.Load() != 1 || f.headed.Load() != 1 {
-		t.Fatal("not Google Chrome, headed, with no download:", said, f.chrome.Load(), f.headed.Load())
-	}
-	if f.profiles[0] != f.m.ChromeProfile() || f.m.ChromeProfile() == f.m.Profile {
-		t.Fatal("not Google Chrome's own profile:", f.profiles)
-	}
-	if fi, err := os.Stat(f.m.ChromeProfile()); err != nil || fi.Mode().Perm() != 0o700 {
-		t.Fatal("the profile is the person's alone", err)
-	}
-	if f.m.Headed() || f.stops.Load() != 0 {
-		t.Fatal("a site that checks for bots started Google Chrome again")
-	}
-	if !f.m.Passkeys() {
-		t.Fatal("a passkey did not start it again")
-	}
-	mustStart(t, f.m)
-	if f.chrome.Load() != 2 || f.webauthn.Load() != 1 {
-		t.Fatal(f.chrome.Load(), f.webauthn.Load())
-	}
-	// Stopped, the next start is Google Chrome again, with no Headed first.
-	f.m.Stop()
-	if f.m.Headed() {
-		t.Fatal("Headed stopped a browser that is not running")
-	}
-	mustStart(t, f.m)
-	if f.chrome.Load() != 3 || f.headed.Load() != 3 {
-		t.Fatal(f.chrome.Load(), f.headed.Load())
-	}
-}
-
-// A Google Chrome that does not start leaves Chrome for Testing, as with no Chrome.
-func TestAFailedGoogleChromeStartsChromeForTesting(t *testing.T) {
-	f := newFake(t)
-	f.m.chrome = func() string { return "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome" }
-	launch := f.m.launch
-	f.m.launch = func(exe, profile string, env []string, how mode) (*process, error) {
-		if how.chrome {
-			return nil, errors.New("no Chrome")
-		}
-		return launch(exe, profile, env, how)
-	}
-	if _, err := f.m.Endpoint(nil); err != nil || f.launches.Load() != 1 || f.headed.Load() != 0 {
-		t.Fatal(err, f.launches.Load(), f.headed.Load())
-	}
-}
-
-func TestChecksBots(t *testing.T) {
-	for url, want := range map[string]bool{
-		"https://dash.cloudflare.com/login":        true,
-		"https://signup.live.com/":                 true,
-		"https://login.microsoftonline.com/common": true,
-		"https://sandbox-buy.paddle.com/checkout":  true,
-		"dash.cloudflare.com/login":                true,
-		"https://DASH.Cloudflare.COM":              true,
-		"https://example.com/?next=cloudflare.com": false,
-		"https://notcloudflare.com/":               false,
-		"https://github.com/":                      false,
-		"about:blank":                              false,
-		"":                                         false,
-	} {
-		if ChecksBots(url) != want {
-			t.Errorf("%q: want %v", url, want)
-		}
 	}
 }
 
@@ -493,189 +337,6 @@ func TestARealChromium(t *testing.T) {
 	}
 }
 
-// TestARealHeadedChromium starts the Chromium in AGENTS_TEST_CHROMIUM headed (#4272), and
-// checks that its window is off every screen and that it says the Chrome it is.
-func TestARealHeadedChromium(t *testing.T) {
-	exe := os.Getenv("AGENTS_TEST_CHROMIUM")
-	if exe == "" {
-		t.Skip("set AGENTS_TEST_CHROMIUM to a Chromium to start a real one")
-	}
-	p, err := launchChromium(exe, t.TempDir(), os.Environ(), mode{headed: true})
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer p.stop()
-	ctx := p.store.(cdpStore).ctx
-	v, err := chromedp.CallBrowser(ctx, cdpbrowser.GetVersion, cdp.Empty{})
-	if err != nil {
-		t.Fatal(err)
-	}
-	if strings.Contains(v.UserAgent, "Headless") || !p.headed {
-		t.Fatal(v.UserAgent)
-	}
-	if url := os.Getenv("AGENTS_TEST_BOT_CHECK"); url != "" {
-		// One page that checks, opened once, with no sign-in: its title after the check.
-		// A 403 with a challenge still loads; only a page that does not load fails here.
-		if _, err := chromedp.Run(ctx, chromedp.Navigate(url)); err != nil {
-			t.Fatal(err)
-		}
-		time.Sleep(15 * time.Second)
-		page, err := chromedp.Run(ctx, chromedp.Evaluate[[]any](`[document.title, location.href, navigator.webdriver, document.body.innerText.slice(0, 300)]`))
-		t.Logf("%s: %v (err %v)", url, page, err)
-	}
-	where, err := chromedp.Run(ctx, chromedp.Evaluate[[]float64](`[window.screenX, window.screenY, window.outerWidth]`))
-	if err != nil {
-		t.Fatal(err)
-	}
-	if len(where) != 3 || where[0] > -1000 && where[1] > -1000 || where[2] < 1000 {
-		t.Fatalf("the window is not off-screen: %v", where)
-	}
-}
-
-// TestARealGoogleChrome starts the Google Chrome in AGENTS_TEST_GOOGLE_CHROME as the
-// agents' browser (#5207) on a scratch profile, and checks that it says the Chrome it is,
-// that its window is below every screen, that it has no test flags, and that a screencast
-// (the chat tile, #4138) still paints from there.
-func TestARealGoogleChrome(t *testing.T) {
-	exe := os.Getenv("AGENTS_TEST_GOOGLE_CHROME")
-	if exe == "" {
-		t.Skip("set AGENTS_TEST_GOOGLE_CHROME to Google Chrome to start a real one")
-	}
-	p, err := launchChromium(exe, t.TempDir(), os.Environ(), mode{chrome: true, headed: true})
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer stopAndCheckXvfb(t, p)
-	ctx := p.store.(cdpStore).ctx
-	checkItSaysGoogleChrome(t, ctx, p.pid)
-	checkTheWindowIsBelowTheScreen(t, ctx, p.display)
-	// Below the screen, macOS says the window is occluded. The page must still be visible
-	// and draw frames: a hidden page runs no requestAnimationFrame, so Playwright's clicks
-	// wait for ever and a sign-in page stops after its first step (#5230).
-	drawn, err := chromedp.Run(ctx, chromedp.Evaluate[[]any](`new Promise(r => { const t = setTimeout(() => r([document.visibilityState, false]), 2000); requestAnimationFrame(() => { clearTimeout(t); r([document.visibilityState, true]); }); })`, chromedp.EvalAwaitPromise))
-	if err != nil {
-		t.Fatal(err)
-	}
-	if len(drawn) != 2 || drawn[0] != "visible" || drawn[1] != true {
-		t.Fatalf("the page below the screen is not visible, or draws no frame: %v", drawn)
-	}
-	checkItHasNoTestFlags(t, p.pid)
-	checkTheScreencastPaints(t, ctx)
-	if url := os.Getenv("AGENTS_TEST_BOT_CHECK"); url != "" {
-		// One page that checks, opened once: what it says after the check.
-		if _, err := chromedp.Run(ctx, chromedp.Navigate(url)); err != nil {
-			t.Fatal(err)
-		}
-		time.Sleep(15 * time.Second)
-		said, err := chromedp.Run(ctx, chromedp.Evaluate[[]any](`[document.title, location.href, document.body.innerText.slice(0, 300)]`))
-		t.Logf("%v (err %v)", said, err)
-	}
-}
-
-// stopAndCheckXvfb stops the browser and checks that its Xvfb stops with it (#5227): the
-// screen's socket goes.
-func stopAndCheckXvfb(t *testing.T, p *process) {
-	t.Helper()
-	p.stop()
-	<-p.done
-	if p.display == "" {
-		return
-	}
-	socket := "/tmp/.X11-unix/X" + strings.TrimPrefix(p.display, ":")
-	for i := 0; i < 60; i++ {
-		if _, err := os.Stat(socket); err != nil {
-			return
-		}
-		time.Sleep(100 * time.Millisecond)
-	}
-	t.Errorf("Xvfb %s still runs after Chrome stopped", p.display)
-}
-
-// checkItSaysGoogleChrome checks that the browser says the Chrome it is, that it is not
-// driven as a webdriver, and that WebAuthn is off.
-func checkItSaysGoogleChrome(t *testing.T, ctx context.Context, pid int) {
-	t.Helper()
-	// userAgentData is only in a secure context, which about:blank is not.
-	if _, err := chromedp.Run(ctx, chromedp.Navigate("https://example.com/")); err != nil {
-		t.Fatal(err)
-	}
-	says, err := chromedp.Run(ctx, chromedp.Evaluate[[]any](`[navigator.userAgentData.brands.map(b => b.brand).join(","), navigator.webdriver, navigator.userAgent, typeof PublicKeyCredential]`))
-	if err != nil {
-		t.Fatal(err)
-	}
-	t.Logf("it says %v", says)
-	if cmd, err := exec.Command("ps", "-o", "command=", "-p", strconv.Itoa(pid)).Output(); err == nil {
-		t.Logf("it runs as %s", cmd)
-	}
-	if !strings.Contains(says[0].(string), "Google Chrome") || says[1] != false || strings.Contains(says[2].(string), "Headless") || says[3] != "undefined" {
-		t.Fatalf("not the Chrome it is, or WebAuthn on: %v", says)
-	}
-}
-
-// checkTheWindowIsBelowTheScreen checks that the window is below every screen, or on an
-// Xvfb screen of its own.
-func checkTheWindowIsBelowTheScreen(t *testing.T, ctx context.Context, display string) {
-	t.Helper()
-	where, err := chromedp.Run(ctx, chromedp.Evaluate[[]float64](`[window.screenX, window.screenY, window.outerWidth, screen.availLeft, screen.height]`))
-	if err != nil {
-		t.Fatal(err)
-	}
-	t.Logf("the window is at %v", where)
-	if display != "" {
-		// A Linux machine with no display (#5227): an Xvfb screen of its own, which nobody sees.
-		t.Logf("it runs on the Xvfb screen %s", display)
-	} else if len(where) != 5 || where[0]+where[2]-where[3] > 1 && where[1] < where[4] {
-		// At most one point across shows, at the screen's left edge, or none below it.
-		t.Fatalf("the window is on the screen: %v", where)
-	}
-}
-
-// checkItHasNoTestFlags checks the browser's command line: no test flags, and a covered
-// window's pages stay visible.
-func checkItHasNoTestFlags(t *testing.T, pid int) {
-	t.Helper()
-	out, err := exec.Command("ps", "-o", "command=", "-p", strconv.Itoa(pid)).Output()
-	if err != nil {
-		t.Fatal(err)
-	}
-	for _, flag := range []string{"use-mock-keychain", "password-store", "enable-automation", "disable-sync", "disable-extensions", "headless", "user-agent", "mute-audio", "hide-scrollbars"} {
-		if strings.Contains(string(out), flag) {
-			t.Errorf("it has the test flag %s: %s", flag, out)
-		}
-	}
-	if !strings.Contains(string(out), "--disable-backgrounding-occluded-windows") {
-		t.Errorf("a covered window's pages would be hidden: %s", out)
-	}
-}
-
-// checkTheScreencastPaints checks that the chat tile's screencast (#4138) paints from below
-// the screen while the page changes.
-func checkTheScreencastPaints(t *testing.T, ctx context.Context) {
-	t.Helper()
-	frames := chromedp.Events(ctx, page.ScreencastFrame)
-	var painted atomic.Int32
-	go func() {
-		for ev, err := range frames {
-			if err != nil {
-				return
-			}
-			painted.Add(1)
-			_, _ = chromedp.Call(ctx, page.ScreencastFrameAck, page.ScreencastFrameAckParams{SessionID: ev.SessionID})
-		}
-	}()
-	if _, err := chromedp.Call(ctx, page.StartScreencast, page.StartScreencastParams{Format: page.StartScreencastFormatJpeg, EveryNthFrame: 1}); err != nil {
-		t.Fatal(err)
-	}
-	if _, err := chromedp.Run(ctx, chromedp.Evaluate[any](`setInterval(() => document.body.style.background = '#' + Math.floor(Math.random() * 0xffffff).toString(16).padStart(6, '0'), 50)`)); err != nil {
-		t.Fatal(err)
-	}
-	time.Sleep(3 * time.Second)
-	t.Logf("the screencast painted %d frames in 3 s", painted.Load())
-	if painted.Load() < 10 {
-		t.Fatalf("the screencast painted %d frames in 3 s", painted.Load())
-	}
-}
-
 func TestHeadedUserAgent(t *testing.T) {
 	const ua = "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) %s/156.0.0.0 Safari/537.36"
 	if got, want := headedUserAgent(fmt.Sprintf(ua, "HeadlessChrome")), fmt.Sprintf(ua, "Chrome"); got != want {
@@ -692,14 +353,16 @@ func mustStart(t *testing.T, m *Machine) {
 
 // TestARealWindowForThePerson (#5208) shows a real Google Chrome's window on the screen and
 // brings it to the front with agents-drive's "front", then puts both back. It moves a window
-// on this machine's screen: take the "screen" lease. AGENTS_TEST_GOOGLE_CHROME is Google
-// Chrome, AGENTS_TEST_DRIVE an agents-drive built from Host/AgentsDrive.
+// on this machine's screen: take the screen lease. AGENTS_TEST_DRIVE is agents-drive from Host/AgentsDrive.
 func TestARealWindowForThePerson(t *testing.T) {
-	exe, drive := os.Getenv("AGENTS_TEST_GOOGLE_CHROME"), os.Getenv("AGENTS_TEST_DRIVE")
-	if exe == "" || drive == "" {
-		t.Skip("set AGENTS_TEST_GOOGLE_CHROME and AGENTS_TEST_DRIVE to move a real window")
+	if runtime.GOOS != "darwin" {
+		t.Skip("local takeover uses the macOS window")
 	}
-	p, err := launchChromium(exe, t.TempDir(), os.Environ(), mode{chrome: true, headed: true})
+	exe, drive := os.Getenv("AGENTS_TEST_CHROMIUM"), os.Getenv("AGENTS_TEST_DRIVE")
+	if exe == "" || drive == "" {
+		t.Skip("set AGENTS_TEST_CHROMIUM and AGENTS_TEST_DRIVE to move a real window")
+	}
+	p, err := launchChromium(exe, t.TempDir(), os.Environ(), mode{headed: true})
 	if err != nil {
 		t.Fatal(err)
 	}
