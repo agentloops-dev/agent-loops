@@ -9,7 +9,7 @@
 set -eu
 
 # The one place the generator's version is pinned.
-ZENSICAL=zensical==0.0.65
+ZENSICAL=zensical==0.0.70
 
 root=$(CDPATH= cd -- "$(dirname -- "$0")/.." && pwd)
 cd "$root"
