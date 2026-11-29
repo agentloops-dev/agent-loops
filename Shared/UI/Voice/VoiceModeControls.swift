@@ -14,7 +14,11 @@ struct VoiceModeButton: View {
     let send: VoiceMode.Send
 
     @AppStorage(VoiceSettings.onKey, store: WindowDefaults.store) private var isEnabled = VoiceSettings.onAtFirst
+    #if os(macOS)
     @Environment(\.openURL) private var openURL
+    #else
+    @Environment(RemoteModel.self) private var model
+    #endif
     @State private var isPriming = false
     private var voice: VoiceMode { VoiceMode.shared }
     private var isOnHere: Bool { voice.isOn(in: agentID) }
@@ -60,17 +64,27 @@ struct VoiceModeButton: View {
                                 })
                 .paperSheet()
             }
-            #endif
-            .alert("Voice mode", isPresented: Binding(get: { voice.problem != nil },
-                                                      set: { if !$0 { voice.dismissProblem() } })) {
-                // Where a switch would fix it, offer to open the switch, as Dictate does (#2444).
-                if let permission = voice.problemPermission {
+            .onChange(of: voice.problem) { _, problem in
+                guard let problem else { return }
+                model.report(problem, settings: voice.problemPermission?.settings)
+                voice.dismissProblem()
+            }
+            #else
+            .heldAlert({ _ in "Voice mode" }, item: {
+                voice.problem.map { AlertValue(value: Dictation.Problem(message: $0, permission: voice.problemPermission)) }
+            }, dismiss: { shown in
+                if voice.problem == shown.value.message, voice.problemPermission == shown.value.permission {
+                    voice.dismissProblem()
+                }
+            }) { shown in
+                if let permission = shown.value.permission {
                     Button("Open Settings") { openURL(permission.settings) }
                 }
                 Button("OK", role: .cancel) {}
-            } message: {
-                Text(voice.problem ?? "")
+            } message: { shown in
+                Text(shown.value.message)
             }
+            #endif
         }
     }
 }

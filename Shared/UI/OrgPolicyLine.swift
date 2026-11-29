@@ -53,7 +53,7 @@ struct OrgPolicyStrip: View {
     var body: some View {
         // A grey strip (#5034): set by the organisation, nothing for the person to do here.
         if let state, state.startsNothing, let line = Self.line(state) {
-            Strip(tone: .neutral, symbol: "building.2", line: line, detail: Self.detail(state))
+            PaneBanner(tone: .neutral, symbol: "building.2", line: line, detail: Self.detail(state))
                 .paneBannerInset()
         }
     }

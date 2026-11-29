@@ -5,18 +5,18 @@ import SwiftUI
 /// person did outside a sheet. A failure ("Could not finish that") stays until it is closed; Undo after Archive (#1534) goes after
 /// `ToastTime.undo`. One at a time: a new one replaces the last.
 ///
-/// It was the "That did not work" alert before. An alert is now only for a choice that blocks
-/// the work (a host's git asking, a folder that has gone). A machine the provider would not
-/// make opens New Machine again with its reason (#4634), so it is not a toast.
+/// A send to a missing folder shows its failure here and its recovery actions in the chat.
+/// A machine the provider would not make opens New Machine again with its reason (#4634).
 enum RemoteToast: Identifiable, Equatable {
     case problem(String, UUID)
+    case reported(String, URL?, UUID)
     case archived(ArchiveUndo)
     /// Undo after Unarchive, Rename, the labels, Mute or Later (#4793).
     case changed(SessionUndo)
 
     var id: String {
         switch self {
-        case .problem(_, let id): "problem-\(id)"
+        case .problem(_, let id), .reported(_, _, let id): "problem-\(id)"
         case .archived(let undo): "archived-\(undo.id)"
         case .changed(let undo): "changed-\(undo.id)"
         }
@@ -25,7 +25,7 @@ enum RemoteToast: Identifiable, Equatable {
     /// The words say what happened, then what to do.
     var text: String {
         switch self {
-        case .problem(let text, _): "Could not finish that. \(text)"
+        case .problem(let text, _), .reported(let text, _, _): "Could not finish that. \(text)"
         case .archived(let undo): undo.line
         case .changed(let undo): undo.line
         }
@@ -37,6 +37,7 @@ enum RemoteToast: Identifiable, Equatable {
     func closed(in model: RemoteModel) {
         switch self {
         case .problem(let text, _): if model.problem == text { model.dismissProblem() }
+        case .reported: if model.reportedProblem == self { model.reportedProblem = nil }
         case .archived(let undo): model.dismissArchiveUndo(undo)
         case .changed(let undo): model.dismissSessionUndo(undo)
         }
@@ -60,6 +61,7 @@ final class RemoteToastLift {
 /// failure away before the person has read it.
 struct RemoteToasts: ViewModifier {
     @Environment(RemoteModel.self) private var model
+    @Environment(\.openURL) private var openURL
     @State private var toast: RemoteToast?
     @State private var lift = RemoteToastLift()
 
@@ -77,6 +79,9 @@ struct RemoteToasts: ViewModifier {
             .animation(ResponseMotion.response, value: toast?.id)
             .onChange(of: model.problem, initial: true) { _, problem in
                 if let problem { show(.problem(problem, UUID())) }
+            }
+            .onChange(of: model.reportedProblem, initial: true) { _, problem in
+                if let problem { show(problem) }
             }
             .onChange(of: model.archiveUndo?.id, initial: true) {
                 if let undo = model.archiveUndo {
@@ -120,7 +125,11 @@ struct RemoteToasts: ViewModifier {
             SessionUndoStrip(undo: undo,
                              perform: { Task { await model.undoSessionChange() } },
                              dismiss: { close(shown) })
-        case .problem:
+        case .reported(_, let settings?, _):
+            Toast(tone: .failure, text: shown.text, id: shown.id, dismiss: { close(shown) }) {
+                Button("Open Settings") { openURL(settings) }
+            }
+        case .problem, .reported:
             Toast(tone: .failure, text: shown.text, id: shown.id, dismiss: { close(shown) })
         }
     }

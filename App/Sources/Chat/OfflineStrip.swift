@@ -26,7 +26,7 @@ struct OfflineStrip: View {
 
     var body: some View {
         if let text = Self.line(host, model: model) {
-            Strip(tone: .neutral, symbol: MessageTone.offlineSymbol, busy: starting, line: text,
+            PaneBanner(tone: .neutral, symbol: MessageTone.offlineSymbol, busy: starting, line: text,
                   primary: primary, second: second) {
                 VStack(alignment: .leading, spacing: 2) {
                     if let workspace, starting, let since = workspace.since {

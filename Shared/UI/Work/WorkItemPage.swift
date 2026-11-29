@@ -959,12 +959,7 @@ struct WorkItemPage: View {
                 .fixedSize()
             }
         }
-        .alert(BuildTrendsLink.cannotOpen, isPresented: Binding(get: { trendsProblem != nil },
-                                                                set: { if !$0 { trendsProblem = nil } })) {
-            Button("OK") { trendsProblem = nil }
-        } message: {
-            Text(trendsProblem ?? "")
-        }
+        .heldProblem(BuildTrendsLink.cannotOpen, problem: { trendsProblem }, dismiss: { trendsProblem = nil })
     }
 
     // MARK: Writing

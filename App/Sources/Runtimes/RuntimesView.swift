@@ -78,24 +78,19 @@ struct RuntimesView: View {
                     .paperSheet()
             }
         }
-        .alert("Add a \(addingTo?.name ?? "") account", isPresented: Binding(get: { addingTo != nil },
-                                                                           set: { if !$0 { addingTo = nil } })) {
+        .heldAlert({ "Add a \($0.name) account" }, item: { addingTo },
+                   dismiss: { if addingTo == $0 { addingTo = nil } }) { runtime in
             TextField("Name, such as Work", text: $newName)
             Button("Add") {
-                guard let runtime = addingTo else { return }
                 let name = newName.trimmingCharacters(in: .whitespaces)
                 Task { addProblem = await model.addAccount(runtimeID: runtime.id, name: name) }
             }
             .disabled(newName.trimmingCharacters(in: .whitespaces).isEmpty)
             Button("Cancel", role: .cancel) {}
-        } message: {
+        } message: { _ in
             Text("You choose it when you start a session. Then sign it in here.")
         }
-        .alert("Not added", isPresented: Binding(get: { addProblem != nil }, set: { if !$0 { addProblem = nil } })) {
-            Button("OK", role: .cancel) {}
-        } message: {
-            Text(addProblem ?? "")
-        }
+        .heldProblem("Not added", problem: { addProblem }, dismiss: { addProblem = nil })
         .confirmationDialog("Remove \(removing?.name ?? "this account")?",
                             isPresented: Binding(get: { removing != nil }, set: { if !$0 { removing = nil } })) {
             Button("Remove", role: .destructive) {

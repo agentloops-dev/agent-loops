@@ -18,7 +18,7 @@ struct ControlAwayStrip: View {
         // How old what the window shows is (#5141): after the words, ticking.
         let read = model.controlPlaneAwayReadAt
         LastUpdateTimeline(read: read ?? .distantPast) { now in
-            Strip(tone: account == nil ? .neutral : .warning,
+            PaneBanner(tone: account == nil ? .neutral : .attention,
                   symbol: account == nil ? MessageTone.offlineSymbol : nil,
                   line: LastUpdate.banner(line, read: read, now: now),
                   primary: StripButton(title: "Try Again") { model.tryControlPlaneAgain() },

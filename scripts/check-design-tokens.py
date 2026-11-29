@@ -74,7 +74,7 @@ def findings(path, text, shadows):
     source, suppressions = source_and_suppressions(text, suffix, breaks)
     lines = source.splitlines()
     for rule, pattern in patterns.items():
-        if rule == "alert" and path == "App/Sources/HeldAlert.swift":
+        if rule == "alert" and path == "Shared/UI/HeldAlert.swift":
             continue
         for match in re.finditer(pattern, source, re.I if suffix == ".css" else 0):
             if suffix == ".css" and rule in {"radius", "type-step"}:
@@ -138,7 +138,7 @@ def selftest():
         .shadow(radius: 1) // design-token-ignore shadow: This is a focus ring.
     """) == []
     assert rules(swift, ".shadow(radius: 1) // design-token-ignore shadow: ") == ["shadow"]
-    assert rules("App/Sources/HeldAlert.swift", '.alert("Title") {}') == []
+    assert rules("Shared/UI/HeldAlert.swift", '.alert("Title") {}') == []
     assert rules(css, """
         .view {
             BORDER-RADIUS: var(--radius-code) 4px;
