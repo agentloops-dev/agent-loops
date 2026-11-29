@@ -3010,6 +3010,10 @@
         "holdStarts": {
           "type": "boolean",
           "description": "hold-starts: (#6957), for agent: labelled. True queues agent session starts in the folder while the broadcast is active and requires an explicit for: time limit."
+        },
+        "holdStartsExceptHigh": {
+          "type": "boolean",
+          "description": "When true, high-priority sessions can start during this hold."
         }
       },
       "required": [
@@ -4116,7 +4120,7 @@
           "items": {
             "type": "string"
           },
-          "description": "Each a session label the session must have. At least one."
+          "description": "Session labels that the session must have. At least one unless eventCredential is true."
         },
         "notLabels": {
           "type": "array",
@@ -4132,6 +4136,10 @@
         "account": {
           "type": "string",
           "description": "An account profile's id, or default for the runtime's own sign-in."
+        },
+        "eventCredential": {
+          "type": "boolean",
+          "description": "When true, the event gives the runtime and account of the recipients."
         }
       },
       "required": [
