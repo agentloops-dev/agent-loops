@@ -17873,6 +17873,8 @@ export interface WorkGoalSummary {
   blocked: number;
   /** Linked issues whose state is unknown. */
   unresolved: number;
+  /** Current linked issues, excluding issues known to be deleted. */
+  issueRefs?: string[];
   status: WorkGoalStatus;
 }
 
@@ -21101,7 +21103,7 @@ export const Shapes: Record<string, { required: readonly string[]; optional: rea
   WorkDismissLeadRequest: { required: ["node"], optional: [] },
   WorkGoalStrip: { required: ["goals", "resolving"], optional: [] },
   WorkGoalStripRequest: { required: ["project"], optional: [] },
-  WorkGoalSummary: { required: ["ref", "title", "done", "total", "open", "blocked", "unresolved", "status"], optional: [] },
+  WorkGoalSummary: { required: ["ref", "title", "done", "total", "open", "blocked", "unresolved", "status"], optional: ["issueRefs"] },
   WorkLaneBlocker: { required: ["ref", "lanes", "unresolved"], optional: [] },
   WorkLaneBoard: { required: ["lanes", "resolving"], optional: [] },
   WorkLaneBoardRequest: { required: ["project"], optional: [] },

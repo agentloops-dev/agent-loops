@@ -573,11 +573,12 @@ struct WorkTimelinePane: View {
                 } else {
                     // Once a minute; while a read runs, often, so the grey blocks shimmer when they draw.
                     let busy = !drawn || state.pending
+                    let membership = WorkTimeline.planningBands(timeline, goals: goals.items, lanes: lanes.items)
                     TimelineView(.animation(minimumInterval: busy && !reduceMotion ? 1.0 / 20 : 60)) { context in
                         if listed {
-                            epicList(timeline, now: context.date, drawn: drawn)
+                            epicList(timeline, now: context.date, drawn: drawn, membership: membership)
                         } else {
-                            plot(timeline, now: context.date, drawn: drawn, reading: state.pending)
+                            plot(timeline, now: context.date, drawn: drawn, reading: state.pending, membership: membership)
                         }
                     }
                 }
@@ -599,28 +600,31 @@ struct WorkTimelinePane: View {
         (state.problem.map { $0.components(separatedBy: "\n") } ?? []) + (timeline.errors ?? [])
     }
 
-    private func plot(_ timeline: DaemonAPI.WorkTimeline, now: Date, drawn: Bool, reading: Bool) -> some View {
+    private func plot(_ timeline: DaemonAPI.WorkTimeline, now: Date, drawn: Bool, reading: Bool,
+                      membership: [String: [WorkTimeline.PlanningBand]]) -> some View {
         GeometryReader { geo in
-            let visible = max(geo.size.width - Self.gutterWidth, 1)
             let content = state.content
-            let axis = WorkTimeline.Axis(interval: content, width: visible * content.duration / state.range.span)
             // The epics and children a session is in a turn on now (#4265): their open blocks glow.
             let working = WorkTimeline.workingNow(timeline, sessions: state.sessions, agents: model.workAgents)
             // Packed over the widest range's span, so a block keeps its row when the range changes or the plot
             // scrolls (#5506).
-            let lines = WorkTimeline.layout(
-                WorkTimeline.overlapping(WorkTimeline.lines(timeline, now: now, working: working, held: state.held), WorkTimeline.packSpan(state.anchor)))
+            let source = WorkTimeline.overlapping(
+                WorkTimeline.lines(timeline, now: now, working: working, held: state.held), WorkTimeline.packSpan(state.anchor))
+            let (lines, bands) = WorkTimeline.planningLayout(source, membership: membership)
+            let gutterWidth = bands.contains { $0.document != nil } ? 156.0 : Self.gutterWidth
+            let visible = max(geo.size.width - gutterWidth, 1)
+            let axis = WorkTimeline.Axis(interval: content, width: visible * content.duration / state.range.span)
             // S10 until a read draws, and while one runs with no epic in the window; S11 only after every read (#5925).
             let shows = WorkTimeline.shows(drawn: drawn, reading: reading,
-                                           epics: WorkTimeline.overlapping(lines, state.range.window(now: state.anchor)).count)
+                                           epics: WorkTimeline.overlapping(source, state.range.window(now: state.anchor)).count)
             let loading = shows == .loading
             let rows = max(WorkTimeline.rowCount(lines), 3)
             let height = max(WorkTimeline.rowTop(rows) + WorkTimeline.rowGap, geo.size.height - Self.axisHeight - Self.footHeight)
             let drawing = Drawing(lines: lines, axis: axis, now: now, height: height, offset: offset, visible: visible,
                                   night: scheme == .dark, loading: loading, moving: !reduceMotion,
-                                  bands: loading ? [] : WorkTimeline.bands(lines))
+                                  bands: loading ? [] : bands)
             HStack(spacing: 0) {
-            gutter(drawing)
+            gutter(drawing, width: gutterWidth)
             ScrollView(.horizontal) {
                 VStack(spacing: 0) {
                     // The axis at the top, the blocks under it, and Now's time at the foot (#5506).
@@ -657,6 +661,7 @@ struct WorkTimelinePane: View {
             // The window starts a screen in: a range's width is before it.
             .onAppear { scroll(to: visible) }
             .onChange(of: state.nowAsked) { scroll(to: visible) }
+            .onChange(of: gutterWidth) { scroll(to: visible) }
             .gesture(MagnifyGesture().onEnded { value in
                 // A pinch steps the range: apart is closer in, together further out.
                 if value.magnification > 1.25 || value.magnification < 0.8 {
@@ -677,7 +682,8 @@ struct WorkTimelinePane: View {
 
     /// A phone in portrait (#6044): the epics in the window, in the order they close, under *Now · 2:40 PM*, as
     /// the web page draws them under 700 px (note 36). A tap opens the epic.
-    private func epicList(_ timeline: DaemonAPI.WorkTimeline, now: Date, drawn: Bool) -> some View {
+    private func epicList(_ timeline: DaemonAPI.WorkTimeline, now: Date, drawn: Bool,
+                          membership: [String: [WorkTimeline.PlanningBand]]) -> some View {
         let working = WorkTimeline.workingNow(timeline, sessions: state.sessions, agents: model.workAgents)
         let lines = WorkTimeline.lines(timeline, now: now, working: working, held: state.held)
         let window = state.range.window(now: state.anchor)
@@ -695,14 +701,25 @@ struct WorkTimelinePane: View {
                     .frame(maxWidth: .infinity)
                     .listRowSeparator(.hidden)
             case .epics:
-                ForEach(rows) { row in
-                    Button { open(row.line) } label: {
-                        epicRow(row, colour: Drawing.colour(row.line, night: night), working: row.line.working > 0)
+                let groups = WorkTimeline.planningGroups(rows, line: \.line, membership: membership)
+                ForEach(groups) { group in
+                    if let band = group.band {
+                        Text(band.title).appText(.fine).fontWeight(.semibold)
+                            .accessibilityAddTraits(.isHeader)
+                    } else if groups.count > 1, !group.items.isEmpty {
+                        Text("Other epics").appText(.fine).fontWeight(.semibold)
+                            .accessibilityAddTraits(.isHeader)
                     }
-                    .buttonStyle(.plain)
-                    .accessibilityLabel(WorkTimeline.spoken([row.line], now: now).first?.words ?? row.line.title)
-                    .accessibilityHint("Opens the epic")
-                    .workWindowMenu(place(row.line))
+                    ForEach(group.items) { row in
+                        let line = row.line
+                        Button { open(line) } label: {
+                            epicRow(row, colour: Drawing.colour(line, night: night), working: line.working > 0)
+                        }
+                        .buttonStyle(.plain)
+                        .accessibilityLabel(WorkTimeline.spoken([line], now: now).first?.words ?? line.title)
+                        .accessibilityHint("Opens the epic")
+                        .workWindowMenu(place(line))
+                    }
                 }
             }
         }
@@ -743,19 +760,19 @@ struct WorkTimelinePane: View {
 
     /// Each band's name, on its first row, with a rule above every band but the first (#6089). It
     /// stays at the leading edge while the plot scrolls in time, and moves with the rows.
-    private func gutter(_ drawing: Drawing) -> some View {
+    private func gutter(_ drawing: Drawing, width: Double) -> some View {
         VStack(spacing: 0) {
             Color.clear.frame(height: Self.axisHeight)
             ZStack(alignment: .topLeading) {
-                ForEach(drawing.bands, id: \.band) { band in
+                ForEach(drawing.bands, id: \.id) { band in
                     if band.row > 0 {
                         Rectangle().fill(Paper.rule).frame(height: 1)
                             .offset(y: WorkTimeline.bandRuleY(band.row) - top)
                     }
                     Text(band.words).appText(.fine).fontWeight(.semibold)
                         .foregroundStyle(Drawing.bandTint(band.band).style(or: .secondary))
-                        .lineLimit(1)
-                        .padding(.leading, 12)
+                        .lineLimit(band.document == nil ? 1 : 2)
+                        .padding(.horizontal, 12)
                         .frame(height: WorkTimeline.blockHeight)
                         .offset(y: WorkTimeline.rowTop(band.row) - top)
                         .accessibilityHidden(true)
@@ -765,7 +782,7 @@ struct WorkTimelinePane: View {
             .clipped()
             Color.clear.frame(height: Self.footHeight)
         }
-        .frame(width: Self.gutterWidth)
+        .frame(width: width)
         .background(drawing.plot)
         .overlay(alignment: .trailing) { Rectangle().fill(Paper.rule).frame(width: 1) }
     }
@@ -841,7 +858,7 @@ struct WorkTimelinePane: View {
             .accessibilityChildren {
                 // A list in time order (section 5), each opening its epic's Plan.
                 ForEach(WorkTimeline.spoken(drawing.lines, now: drawing.now), id: \.line.id) { row in
-                    Button(row.words) { open(row.line) }
+                    Button(row.line.planningBand.map { "\($0.title), \(row.words)" } ?? row.words) { open(row.line) }
                 }
             }
     }

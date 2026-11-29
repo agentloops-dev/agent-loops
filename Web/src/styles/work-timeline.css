@@ -20,6 +20,9 @@
 .timeline-gutter svg { display: block; }
 .timeline-gutter-corner { position: sticky; top: 0; z-index: 1; background: var(--timeline-plot); border-bottom: 1px solid var(--paper-rule); }
 .timeline-plot-column { position: relative; flex: none; }
+.timeline-document-label { color: var(--timeline-faint); font-weight: 600; line-height: 13px; padding-top: 1px;
+  display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; }
+.timeline-list-band h3 { margin: 8px 0 4px; color: var(--timeline-faint); }
 .timeline-band-name text { font-weight: 600; fill: var(--timeline-faint); }
 .timeline-band-name.is-high text, .timeline-chip.is-high text { fill: var(--tint-failure); }
 .timeline-band-name.is-medium text, .timeline-chip.is-medium text { fill: var(--tint-warning); }

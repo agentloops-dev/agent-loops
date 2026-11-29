@@ -3802,6 +3802,13 @@
           "type": "integer",
           "description": "Linked issues whose state is unknown."
         },
+        "issueRefs": {
+          "type": "array",
+          "description": "Current linked issues, excluding issues known to be deleted.",
+          "items": {
+            "type": "string"
+          }
+        },
         "status": {
           "$ref": "#/definitions/WorkGoalStatus"
         }

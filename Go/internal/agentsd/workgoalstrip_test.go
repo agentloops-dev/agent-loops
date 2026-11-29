@@ -4,6 +4,7 @@ import (
 	"context"
 	"os"
 	"path/filepath"
+	"reflect"
 	"testing"
 	"time"
 
@@ -76,9 +77,9 @@ func TestWorkGoalStripUsesCurrentGraphAndResolvesMissingIssue(t *testing.T) {
 		t.Fatalf("wrong project: %+v", other)
 	}
 	want := wire.WorkGoalSummary{Ref: goal.Ref, Title: "Ship work", Done: 1, Total: 3, Open: 1, Blocked: 1,
-		Unresolved: 1, Status: wire.WorkGoalStatusBlocked}
+		Unresolved: 1, IssueRefs: []string{open.Ref, closed.Ref, missing.Ref}, Status: wire.WorkGoalStatusBlocked}
 	got := read("p1")
-	if !got.Resolving || len(got.Goals) != 1 || got.Goals[0] != want {
+	if !got.Resolving || len(got.Goals) != 1 || !reflect.DeepEqual(got.Goals[0], want) {
 		t.Fatalf("strip before forge responds = %+v, want %+v with resolving", got, want)
 	}
 	select {
@@ -94,13 +95,13 @@ func TestWorkGoalStripUsesCurrentGraphAndResolvesMissingIssue(t *testing.T) {
 	d.resolveSettle(5 * time.Second)
 	want.Done, want.Unresolved = 2, 0
 	got = read("p1")
-	if got.Resolving || len(got.Goals) != 1 || got.Goals[0] != want || len(started) != 0 {
+	if got.Resolving || len(got.Goals) != 1 || !reflect.DeepEqual(got.Goals[0], want) || len(started) != 0 {
 		t.Fatalf("strip after forge responds = %+v, want %+v with no more lookups", got, want)
 	}
 
 	must(t, st.PutSnapshot(lineage.Snapshot{Ref: blocker.Ref, Type: blocker.Kind, State: lineage.SnapshotClosed, UpdatedAt: wire.DateOf(now.Add(time.Second))}))
 	want.Blocked, want.Status = 0, wire.WorkGoalStatusInProgress
-	if got = read("p1"); len(got.Goals) != 1 || got.Goals[0] != want {
+	if got = read("p1"); len(got.Goals) != 1 || !reflect.DeepEqual(got.Goals[0], want) {
 		t.Fatalf("strip after closing the blocker = %+v, want %+v", got, want)
 	}
 }
