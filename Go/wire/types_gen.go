@@ -1008,6 +1008,54 @@ type ArtifactLayerPut struct {
 	Data Data `json:"data"`
 }
 
+type ArtifactPolicyAsk struct {
+	Topic string `json:"topic"`
+
+	ID *string `json:"id,omitzero"`
+
+	Number *int64 `json:"number,omitzero"`
+}
+
+type ArtifactPolicyResult struct {
+	Revision string `json:"revision"`
+
+	Configured ArtifactPolicyRules `json:"configured"`
+
+	Effective ArtifactPolicyRules `json:"effective"`
+
+	Enforcement string `json:"enforcement"`
+
+	RetainUntil *string `json:"retainUntil,omitzero"`
+
+	Hold *bool `json:"hold,omitzero"`
+
+	Notice *string `json:"notice,omitzero"`
+}
+
+type ArtifactPolicyRules struct {
+	Mutability string `json:"mutability"`
+
+	RetainDays int64 `json:"retainDays"`
+}
+
+type ArtifactPolicySet struct {
+	Topic string `json:"topic"`
+
+	ID *string `json:"id,omitzero"`
+
+	Number *int64 `json:"number,omitzero"`
+
+	Revision string `json:"revision"`
+
+	Policy *ArtifactPolicyRules `json:"policy,omitzero"`
+
+	Mode *string `json:"mode,omitzero"`
+
+	RetainUntil *string `json:"retainUntil,omitzero"`
+
+	Hold *bool `json:"hold,omitzero"`
+}
+
 // artifacts/put: a new version of an artifact, or its first, which makes the record. At most 64 layers and 24 MiB in all.
 type ArtifactPut struct {
 	Topic string `json:"topic"`
@@ -1069,6 +1117,12 @@ type ArtifactVersion struct {
 
 	// Its files; absent in a listing.
 	Layers []ArtifactLayer `json:"layers,omitzero"`
+
+	RetainUntil *string `json:"retainUntil,omitzero"`
+
+	Hold *bool `json:"hold,omitzero"`
+
+	Enforcement *string `json:"enforcement,omitzero"`
 }
 
 // artifacts/versions's answer: newest first.
@@ -18248,6 +18302,9 @@ type UserSettings struct {
 	// #2957, research R11: your layer, as a SignedYourPolicy. Only the keeper sets it (user/setPolicy); a client cannot (user/setSettings refuses this part).
 	Policy JSONValue `json:"policy,omitzero"`
 
+	// The person's artifact feature flag on the control plane. The object has an artifacts boolean, off when absent.
+	ArtifactFeatures JSONValue `json:"artifactFeatures,omitzero"`
+
 	// When a part last changed.
 	Updated *string `json:"updated,omitzero"`
 }
@@ -18284,6 +18341,7 @@ const UserSettingsPartNamePolicy UserSettingsPartName = "policy"
 const UserSettingsPartNamePerson UserSettingsPartName = "person"
 const UserSettingsPartNameAuto UserSettingsPartName = "auto"
 const UserSettingsPartNameRetention UserSettingsPartName = "retention"
+const UserSettingsPartNameArtifactFeatures UserSettingsPartName = "artifactFeatures"
 
 // user/suspended (#1002, FR-018): to each machine of a suspended person, at hello before its settings and within 5 seconds of a change; off: true ends it.
 type UserSuspended struct {

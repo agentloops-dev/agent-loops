@@ -977,6 +977,38 @@ export interface ArtifactLayerPut {
   data: Base64;
 }
 
+export interface ArtifactPolicyAsk {
+  topic: string;
+  id?: string;
+  number?: number;
+}
+
+export interface ArtifactPolicyResult {
+  revision: string;
+  configured: ArtifactPolicyRules;
+  effective: ArtifactPolicyRules;
+  enforcement: string;
+  retainUntil?: string;
+  hold?: boolean;
+  notice?: string;
+}
+
+export interface ArtifactPolicyRules {
+  mutability: "new-version-only" | "immutable";
+  retainDays: number;
+}
+
+export interface ArtifactPolicySet {
+  topic: string;
+  id?: string;
+  number?: number;
+  revision: string;
+  policy?: ArtifactPolicyRules;
+  mode?: "retention" | "compliance";
+  retainUntil?: string;
+  hold?: boolean;
+}
+
 /**
  * artifacts/put: a new version of an artifact, or its first, which makes the record. At most 64
  * layers and 24 MiB in all.
@@ -1029,6 +1061,9 @@ export interface ArtifactVersion {
   tombstone?: boolean;
   /** Its files; absent in a listing. */
   layers?: ArtifactLayer[];
+  retainUntil?: string;
+  hold?: boolean;
+  enforcement?: string;
 }
 
 /** artifacts/versions's answer: newest first. */
@@ -17366,6 +17401,11 @@ export interface UserSettings {
    * (user/setPolicy); a client cannot (user/setSettings refuses this part).
    */
   policy?: JSONValue;
+  /**
+   * The person's artifact feature flag on the control plane. The object has an artifacts boolean,
+   * off when absent.
+   */
+  artifactFeatures?: JSONValue;
   /** When a part last changed. */
   updated?: string;
 }
@@ -17406,7 +17446,8 @@ export type UserSettingsPartName =
   | "policy"
   | "person"
   | "auto"
-  | "retention";
+  | "retention"
+  | "artifactFeatures";
 
 /**
  * user/suspended (#1002, FR-018): to each machine of a suspended person, at hello before its
@@ -19789,9 +19830,13 @@ export const Shapes: Record<string, { required: readonly string[]; optional: rea
   ArtifactGot: { required: ["artifact", "version"], optional: [] },
   ArtifactLayer: { required: ["mediaType", "digest", "size"], optional: ["title", "data"] },
   ArtifactLayerPut: { required: ["mediaType", "title", "data"], optional: [] },
+  ArtifactPolicyAsk: { required: ["topic"], optional: ["id", "number"] },
+  ArtifactPolicyResult: { required: ["revision", "configured", "effective", "enforcement"], optional: ["retainUntil", "hold", "notice"] },
+  ArtifactPolicyRules: { required: ["mutability", "retainDays"], optional: [] },
+  ArtifactPolicySet: { required: ["topic", "revision"], optional: ["id", "number", "policy", "mode", "retainUntil", "hold"] },
   ArtifactPut: { required: ["topic", "id", "layers"], optional: ["name", "kind", "labels", "parents", "capture", "tombstone"] },
   ArtifactPutResult: { required: ["artifact", "version"], optional: ["diverged"] },
-  ArtifactVersion: { required: ["number", "digest", "ref", "created", "author"], optional: ["parents", "capture", "tombstone", "layers"] },
+  ArtifactVersion: { required: ["number", "digest", "ref", "created", "author"], optional: ["parents", "capture", "tombstone", "layers", "retainUntil", "hold", "enforcement"] },
   ArtifactVersionPage: { required: ["versions"], optional: ["next"] },
   ArtifactVersionsAsk: { required: ["ref"], optional: ["before", "limit"] },
   ArtifactWriteRequest: { required: ["agentID", "path", "text"], optional: ["base"] },
@@ -21058,7 +21103,7 @@ export const Shapes: Record<string, { required: readonly string[]; optional: rea
   UserSecretRequest: { required: ["name"], optional: [] },
   UserSecretRow: { required: ["name", "updated", "machines"], optional: ["kind", "created", "hint", "lastOp", "backedUp", "leftOn", "version", "waiting", "needsApproval", "description", "savedBy"] },
   UserSecretSet: { required: ["name", "version", "values"], optional: ["kind", "needsApproval", "description", "offer"] },
-  UserSettings: { required: [], optional: ["mcpServers", "agentConfig", "agentConfigFiles", "runtimes", "costLimits", "notifications", "accounts", "timeZone", "environment", "person", "auto", "retention", "policy", "updated"] },
+  UserSettings: { required: [], optional: ["mcpServers", "agentConfig", "agentConfigFiles", "runtimes", "costLimits", "notifications", "accounts", "timeZone", "environment", "person", "auto", "retention", "policy", "artifactFeatures", "updated"] },
   UserSettingsChanged: { required: [], optional: ["parts", "agentConfigFiles", "secrets"] },
   UserSettingsPart: { required: ["part", "value"], optional: [] },
   UserSuspended: { required: ["user", "provider", "at"], optional: ["off"] },

@@ -622,3 +622,26 @@ func (x *folderIndex) forgetFolder(folder string) {
 		}
 	}
 }
+
+// LockFolder serializes a multi-record operation across copies of a folder store.
+func (f *Folder) LockFolder(ctx context.Context, key string) (func(), error) {
+	p, err := f.file(key)
+	if err != nil {
+		return nil, err
+	}
+	f.folders.RLock()
+	lock, err := makeLock(filepath.Dir(p), p)
+	f.folders.RUnlock()
+	if err != nil {
+		return nil, Unavailable("cannot lock %s: %v", key, err)
+	}
+	if err := flock(lock, syscall.LOCK_EX); err != nil {
+		_ = lock.Close()
+		return nil, Unavailable("cannot lock %s: %v", key, err)
+	}
+	if err := ctx.Err(); err != nil {
+		_ = lock.Close()
+		return nil, err
+	}
+	return func() { _ = lock.Close() }, nil
+}

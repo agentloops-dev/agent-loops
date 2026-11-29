@@ -90,3 +90,52 @@ func TestArtifactsPutGetAndVersions(t *testing.T) {
 		}
 	}
 }
+
+func TestFolderArtifactPolicyRequiresThePersonsFlagAndEnforcesLocks(t *testing.T) {
+	t.Parallel()
+	p := startPlane(t, store.NewFolder(t.TempDir()), controllink.NewPrivateKey())
+	_, window := p.client("Window")
+	const ref = "agents:artifact:project#notes"
+	ask := wire.ArtifactPolicyAsk{Topic: "project", ID: str("notes")}
+	if got := callError(t, window, "", "artifacts/getPolicy", ask); !strings.Contains(got, "Turn on") {
+		t.Fatalf("policy available with flag off: %s", got)
+	}
+	flag := func(on bool) {
+		call(t, window, "", "user/setSettings", wire.UserSettingsPart{
+			Part:  wire.UserSettingsPartNameArtifactFeatures,
+			Value: json.RawMessage(map[bool]string{true: `{"artifacts":true}`, false: `{"artifacts":false}`}[on]),
+		})
+	}
+	flag(true)
+
+	kind := wire.ArtifactKindDocument
+	var made wire.ArtifactPutResult
+	must(t, json.Unmarshal(call(t, window, "", "artifacts/put", wire.ArtifactPut{Topic: "project", ID: "notes", Kind: &kind,
+		Layers: []wire.ArtifactLayerPut{{MediaType: "text/plain", Title: "notes", Data: []byte("notes")}}}), &made))
+	var view wire.ArtifactPolicyResult
+	must(t, json.Unmarshal(call(t, window, "", "artifacts/getPolicy", ask), &view))
+	if view.Enforcement != "store" || view.Configured.RetainDays != 0 {
+		t.Fatalf("default policy: %+v", view)
+	}
+
+	number := int64(1)
+	hold := true
+	mode := "compliance"
+	set := wire.ArtifactPolicySet{Topic: ask.Topic, ID: ask.ID, Number: &number, Hold: &hold, Mode: &mode}
+	must(t, json.Unmarshal(call(t, window, "", "artifacts/setPolicy", set), &view))
+	if view.Hold == nil || !*view.Hold || view.Notice == nil || !strings.Contains(*view.Notice, "Saved as retention") {
+		t.Fatalf("hold and downgrade: %+v", view)
+	}
+	call(t, window, "", "artifacts/verify", wire.ArtifactVersionsAsk{Ref: ref})
+
+	flag(false)
+	var got wire.ArtifactGot
+	must(t, json.Unmarshal(call(t, window, "", "artifacts/get", wire.ArtifactGet{Ref: ref}), &got))
+	if got.Version.Hold != nil || got.Version.Enforcement != nil {
+		t.Fatalf("lock fields visible with flag off: %+v", got.Version)
+	}
+	delete := wire.ArtifactPut{Topic: ask.Topic, ID: *ask.ID, Tombstone: &hold, Parents: []string{made.Version.Digest}}
+	if got := callError(t, window, "", "artifacts/put", delete); !strings.Contains(got, "legal hold") {
+		t.Fatalf("lock enforcement with flag off: %s", got)
+	}
+}

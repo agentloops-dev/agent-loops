@@ -121,6 +121,9 @@ func (s *Service) rotate(ctx context.Context, from Caller) error {
 	if err != nil {
 		return err
 	}
+	if err := s.methods.artifacts.KeepPreviousSigner(ctx, old.public, next, nextPublic); err != nil {
+		return err
+	}
 	// The keeper first: a stop before control.json is said is taken up at the next start.
 	if err := s.cfg.KeyKeeper.Rotate(ctx, old.private, next); err != nil {
 		return fail(storeUnavailable, "The new key could not be kept, so nothing changed: %v", err)
