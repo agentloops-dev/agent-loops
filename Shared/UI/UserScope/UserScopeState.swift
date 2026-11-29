@@ -122,6 +122,26 @@ final class UserScopeState {
         }
     }
 
+    var auto: AutoSettings? { try? settings?.auto?.decode(AutoSettings.self) }
+
+    func patchAuto(_ value: JSONValue, on control: DaemonClient?) async -> String? {
+        guard let control else { return "The control plane can’t be reached." }
+        let request = DaemonAPI.UserSettingsPart(part: .auto, value: value, expectedRevision: auto?.selectionRevision ?? 0)
+        do {
+            let result = try await control.call(DaemonAPI.Method.userSetSettings, request,
+                                                returning: DaemonAPI.UserSettingsPartSaved.self)
+            guard let saved = result.auto else { return "Auto settings could not be saved." }
+            if (saved.selectionRevision ?? 0) >= (auto?.selectionRevision ?? 0) {
+                settings?.auto = try JSONValue.encoding(saved)
+                readAt = Date()
+            }
+            return nil
+        } catch {
+            await load(control)
+            return UserScopeWords.refusal(error)
+        }
+    }
+
     /// Seals the value here to each of the person's machines and apps (#3397), and sends only
     /// the envelopes: the control plane never has it. `kind` is `card` for a card (#3531).
     /// `replacing` is the row replaced, for its version.

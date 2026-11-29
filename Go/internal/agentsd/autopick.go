@@ -3,6 +3,7 @@ package agentsd
 import (
 	"context"
 	"maps"
+	"math/rand/v2"
 	"reflect"
 	"slices"
 	"strings"
@@ -12,7 +13,7 @@ import (
 )
 
 // Auto (#2658): a runtime choice that is not a runtime. At agents/start the daemon picks the
-// first runtime in the person's order that is included, installed, signed in, not out, can
+// runtime from the person's order or by weight. It must be included, installed, signed in, have allowance,
 // honour every value asked for and takes what is attached (#3162); a rate-limited one is tried
 // after the others (FR-006).
 // The pick and the native settings it gave are kept on the agent, and its runtime never
@@ -39,6 +40,9 @@ func (d *Daemon) autoSettings() wire.AutoSettings {
 // setAutoSettings is auto/set: runtimes this host does not know are kept, so a Mac that
 // sends the same file to each machine does not lose a server's runtime (FR-017).
 func (d *Daemon) setAutoSettings(in wire.AutoSettings) (wire.AutoSettings, error) {
+	if err := wire.ValidateAutoSelection(in.SelectionMode, in.Weights); err != nil {
+		return wire.AutoSettings{}, Invalid("%s", err)
+	}
 	in = normalAuto(in)
 	if err := d.writeSetting("auto.json", in); err != nil {
 		return wire.AutoSettings{}, &Error{Code: wire.FailureCouldNotSave, Message: "auto.json: " + err.Error()}
@@ -271,19 +275,29 @@ func (d *Daemon) refusesNeeds(id string, needs wire.ACPPromptCapabilities) strin
 // why each runtime was not used. A helper of a sandboxed agent still gets no No sandbox, at its
 // start (FR-021). With a folder (a start, not a preview), a model its cached offer lacks is
 // asked of the runtime again before the runtime is passed by (#6891).
-func (d *Daemon) pickRuntime(l wire.Levels, sandbox *wire.SandboxChoice, needs wire.ACPPromptCapabilities, cwd wire.URL) (string, wire.NativeSetting, []wire.AutoSkip) {
-	settings := d.autoSettings()
-	skipped := []wire.AutoSkip{}
-	type candidate struct {
-		id     string
-		native wire.NativeSetting
+func (d *Daemon) pickRuntime(l wire.Levels, sandbox *wire.SandboxChoice, needs wire.ACPPromptCapabilities, cwd wire.URL, settings wire.AutoSettings, draw func(int64) int64) (string, wire.NativeSetting, []wire.AutoSkip) {
+	weighted := settings.SelectionMode != nil && *settings.SelectionMode == wire.AutoSelectionModeWeighted
+	order := settings.Order
+	var policy *wire.OrgPolicy
+	if weighted {
+		order = nil
+		policy = d.orgPolicy()
 	}
-	var limited []candidate
+	skipped := []wire.AutoSkip{}
+	var ready, limited []autoCandidate
 	skip := func(id, why string) { skipped = append(skipped, wire.AutoSkip{RuntimeID: id, Reason: why}) }
-	for _, id := range d.autoOrder(settings) {
+	for _, id := range d.autoOrder(wire.AutoSettings{Order: order}) {
 		rt := runtimeByID(id)
 		if slices.Contains(settings.Excluded, id) {
 			skip(id, "left out")
+			continue
+		}
+		weight := int64(1)
+		if configured, ok := settings.Weights[id]; weighted && ok {
+			weight = configured
+		}
+		if weight == 0 {
+			skip(id, "weight is 0")
 			continue
 		}
 		if p, _, _ := d.locate(rt); p == "" {
@@ -294,7 +308,7 @@ func (d *Daemon) pickRuntime(l wire.Levels, sandbox *wire.SandboxChoice, needs w
 			skip(id, "not signed in")
 			continue
 		}
-		if err := d.accountRefusal(id, d.defaultAccount(id)); err != nil {
+		if (weighted && d.runtimeRefusal(policy, id) != nil) || d.accountRefusal(id, d.defaultAccount(id)) != nil {
 			skip(id, "not allowed")
 			continue
 		}
@@ -316,22 +330,62 @@ func (d *Daemon) pickRuntime(l wire.Levels, sandbox *wire.SandboxChoice, needs w
 			}
 		}
 		native := nativeOf(cells)
+		if weighted && hasModelRule(policy, id) &&
+			d.modelRefusal(policy, id, stringValue(native.Options["model"]), d.runtimeOffers(id)) != nil {
+			skip(id, "model not allowed")
+			continue
+		}
+		candidate := autoCandidate{id: id, native: native, weight: weight}
 		if s, ok := d.credentialState(id); ok {
 			if isOutState(s) {
 				skip(id, "out")
 				continue
 			}
 			if s.Status.RateLimited != nil {
-				limited = append(limited, candidate{id, native})
+				limited = append(limited, candidate)
 				continue
 			}
 		}
-		return id, native, skipped
+		if !weighted {
+			return id, candidate.native, skipped
+		}
+		ready = append(ready, candidate)
 	}
-	if len(limited) > 0 {
-		return limited[0].id, limited[0].native, skipped
+	if len(ready) == 0 {
+		ready = limited
 	}
-	return "", wire.NativeSetting{}, skipped
+	if len(ready) == 0 {
+		return "", wire.NativeSetting{}, skipped
+	}
+	// Preview keeps a compatible runtime for clients that use it to check availability.
+	// Only a start draws by weight.
+	if !weighted || draw == nil {
+		return ready[0].id, ready[0].native, skipped
+	}
+	pick := drawAutoCandidate(ready, draw)
+	return pick.id, pick.native, skipped
+}
+
+type autoCandidate struct {
+	id     string
+	native wire.NativeSetting
+	weight int64
+}
+
+// Each candidate occupies an interval of its weight in a uniform integer draw.
+func drawAutoCandidate(candidates []autoCandidate, draw func(int64) int64) autoCandidate {
+	var total int64
+	for _, c := range candidates {
+		total += c.weight
+	}
+	ticket := draw(total)
+	for _, c := range candidates {
+		if ticket < c.weight {
+			return c
+		}
+		ticket -= c.weight
+	}
+	panic("Auto draw outside the weight interval")
 }
 
 // noRuntime is autoNoRuntime: the prompt stays, and the reasons say why (FR-011).
@@ -610,7 +664,7 @@ func (d *Daemon) autoPreview(r wire.AutoPreviewRequest) wire.AutoPreview {
 	if r.Needs != nil {
 		needs = *r.Needs
 	}
-	id, native, skipped := d.pickRuntime(d.autoLevels(r.Levels), r.Sandbox, needs, "")
+	id, native, skipped := d.pickRuntime(d.autoLevels(r.Levels), r.Sandbox, needs, "", d.autoSettings(), nil)
 	out := wire.AutoPreview{Skipped: skipped}
 	if id != "" {
 		out.RuntimeID, out.Native = &id, &native
@@ -623,6 +677,10 @@ func (d *Daemon) registerAuto() {
 		return d.autoSettings(), nil
 	})
 	On(d, wire.CallAutoSet, func(ctx context.Context, c *Client, s wire.AutoSettings) (wire.AutoSettings, error) {
+		d.settingsMu.Lock()
+		defer d.settingsMu.Unlock()
+		here := d.autoSettings()
+		s.SelectionMode, s.Weights, s.SelectionRevision = here.SelectionMode, here.Weights, here.SelectionRevision
 		return d.setAutoSettings(s)
 	})
 	On(d, wire.CallAutoMappings, func(ctx context.Context, c *Client, _ wire.Empty) (wire.AutoMappings, error) {
@@ -686,7 +744,7 @@ func (d *Daemon) resolveLevels(r *wire.StartRequest, by startedBy) (pick *wire.A
 		r.Levels = &levels
 	}
 	if auto {
-		id, native, skipped := d.pickRuntime(levels, r.Sandbox, needsOf(r.Attachments), r.Cwd)
+		id, native, skipped := d.pickRuntime(levels, r.Sandbox, needsOf(r.Attachments), r.Cwd, settings, rand.Int64N)
 		if id == "" {
 			return nil, nil, "", noRuntime(skipped)
 		}
@@ -697,9 +755,16 @@ func (d *Daemon) resolveLevels(r *wire.StartRequest, by startedBy) (pick *wire.A
 		}
 		pick = &wire.AutoPick{RuntimeID: id, Levels: levels, Native: native, Skipped: skipped}
 	}
-	var values map[string]wire.JSONValue
-	values, client = applyLevels(r.RuntimeID, levels, r.StartOptions.Values, settings, d.runtimeOffers(r.RuntimeID))
-	r.StartOptions.Values = values
+	if pick != nil && settings.SelectionMode != nil && *settings.SelectionMode == wire.AutoSelectionModeWeighted {
+		values := maps.Clone(pick.Native.Options)
+		if values == nil {
+			values = map[string]wire.JSONValue{}
+		}
+		maps.Copy(values, r.StartOptions.Values)
+		r.StartOptions.Values, client = values, pick.Native.ClientPermission
+	} else {
+		r.StartOptions.Values, client = applyLevels(r.RuntimeID, levels, r.StartOptions.Values, settings, d.runtimeOffers(r.RuntimeID))
+	}
 	if askOnly && client != nil {
 		client = requestCards
 	}

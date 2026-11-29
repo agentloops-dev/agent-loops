@@ -21,6 +21,7 @@ const CapAttention1 = "attention/1"
 const CapAttention2 = "attention/2"
 const CapAuditSinks1 = "audit.sinks/1"
 const CapAutoMachine1 = "auto-machine/1"
+const CapAutoWeights1 = "auto.weights/1"
 const CapAuto1 = "auto/1"
 const CapAutopilot1 = "autopilot/1"
 const CapBackupsStore1 = "backups.store/1"
@@ -271,6 +272,7 @@ const CapUser3 = "user/3"
 const CapUser4 = "user/4"
 const CapUser5 = "user/5"
 const CapUser6 = "user/6"
+const CapUser7 = "user/7"
 const CapVelocity1 = "velocity/1"
 const CapViews1 = "views/1"
 const CapWake1 = "wake/1"
@@ -1130,7 +1132,7 @@ var ControlCapabilities = pairs([][2]string{
 	{"user/setAgentConfigFile", "user/1"},
 	{"user/setPolicy", "host.policy-layers/1"},
 	{"user/setSecret", "user/2"},
-	{"user/setSettings", "user/6"},
+	{"user/setSettings", "user/7"},
 	{"user/settings", "user/1"},
 	{"workflows/claimRun", "bots/1"},
 	{"workflows/fire", "events.team/1"},
@@ -1268,6 +1270,7 @@ var DeclaredCapabilities = map[string][]string{
 		"folders.signed-upload/1",
 		"machine.accounts/1",
 		"user/3",
+		"user/6",
 	},
 	"host": {
 		"host.wire/1",
@@ -1290,6 +1293,7 @@ var DeclaredCapabilities = map[string][]string{
 		"host.lock/2",
 		"host.user-settings/3",
 		"folders.send-parts/1",
+		"auto.weights/1",
 		"host.user-parts/1",
 	},
 }

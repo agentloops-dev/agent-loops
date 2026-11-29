@@ -8157,6 +8157,10 @@
         "part": {
           "$ref": "#/definitions/UserSettingsPartName"
         },
+        "expectedRevision": {
+          "type": "integer",
+          "description": "For an Auto selection patch. Zero means no saved revision. Value may contain selectionMode and weight changes; null removes a weight."
+        },
         "value": {
           "$ref": "core.schema.json#/definitions/JSONValue"
         }
@@ -8185,6 +8189,15 @@
         "artifactFeatures"
       ],
       "description": "A part of a person's user settings (#1760, #2410). Each part has one fixed scope: MCP servers, agent configuration, runtimes, cost limits, notices (#2859), outside accounts (#3967) the time zone (#4818), the environment (#5259), and what agents call the person, Auto's settings and retention (#5573) follow the person. Resources belong to each machine. policy (#2957) is set only by the keeper, through user/setPolicy; user/setSettings refuses it."
+    },
+    "UserSettingsPartSaved": {
+      "type": "object",
+      "properties": {
+        "auto": {
+          "$ref": "core.schema.json#/definitions/AutoSettings"
+        }
+      },
+      "additionalProperties": false
     },
     "UserSuspended": {
       "type": "object",

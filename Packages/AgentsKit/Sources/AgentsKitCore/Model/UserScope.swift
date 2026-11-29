@@ -177,11 +177,17 @@ public extension DaemonAPI {
     struct UserSettingsPart: Codable, Sendable, Hashable {
         public var part: UserSettingsPartName
         public var value: JSONValue
+        public var expectedRevision: Int?
 
-        public init(part: UserSettingsPartName, value: JSONValue) {
+        public init(part: UserSettingsPartName, value: JSONValue, expectedRevision: Int? = nil) {
             self.part = part
             self.value = value
+            self.expectedRevision = expectedRevision
         }
+    }
+
+    struct UserSettingsPartSaved: Codable, Sendable, Hashable {
+        public var auto: AutoSettings?
     }
 
     /// `user/setSecret` (#3397): a secret as the person's client sealed it to each recipient of

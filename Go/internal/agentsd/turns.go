@@ -304,6 +304,10 @@ type startedBy struct {
 }
 
 func (d *Daemon) startFor(r wire.StartRequest, by startedBy) (wire.UUID, error) {
+	// The same start sent again (a window retrying) is the agent it made.
+	if id, ok := d.agentOfStartRequest(r.RequestID); ok {
+		return id, nil
+	}
 	// Auto picks the runtime, and the shared words become the runtime's own settings
 	// (#2658), before anything else reads them.
 	if by.agent != nil {
@@ -342,10 +346,6 @@ func (d *Daemon) startFor(r wire.StartRequest, by startedBy) (wire.UUID, error) 
 	policyNote, err = d.startAccount(&r, by, rt, policyNote)
 	if err != nil {
 		return "", err
-	}
-	// The same start sent again (a window retrying) is the agent it made.
-	if id, ok := d.agentOfStartRequest(r.RequestID); ok {
-		return id, nil
 	}
 	if r.DraftID != nil {
 		d.closeDraft(*r.DraftID)
@@ -462,7 +462,7 @@ func (d *Daemon) agentOfStartRequest(requestID *wire.UUID) (wire.UUID, bool) {
 		return "", false
 	}
 	for _, a := range d.Store.Agents() {
-		if a.StartRequestID != nil && *a.StartRequestID == *requestID {
+		if a.StartRequestID != nil && strings.EqualFold(string(*a.StartRequestID), string(*requestID)) {
 			return a.ID, true
 		}
 	}

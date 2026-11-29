@@ -88,7 +88,8 @@ extension AppModel {
            let value = try? JSONValue.encoding(here.resolved()), settings.person != value {
             _ = await userScope.set(.person, to: value, on: controlRequests)
         }
-        if let here = try? await macClient.call(DaemonAPI.Method.autoState, DaemonAPI.Empty(), returning: AutoSettings.self),
+        if userScope.auto?.selectionRevision == nil,
+           let here = try? await macClient.call(DaemonAPI.Method.autoState, DaemonAPI.Empty(), returning: AutoSettings.self),
            let value = try? JSONValue.encoding(here), settings.auto != value {
             _ = await userScope.set(.auto, to: value, on: controlRequests)
         }

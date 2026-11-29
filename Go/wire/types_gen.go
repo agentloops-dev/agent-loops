@@ -1550,6 +1550,11 @@ type AutoPreviewRequest struct {
 	Needs *ACPPromptCapabilities `json:"needs,omitzero"`
 }
 
+type AutoSelectionMode string
+
+const AutoSelectionModeOrdered AutoSelectionMode = "ordered"
+const AutoSelectionModeWeighted AutoSelectionMode = "weighted"
+
 // The person's Auto settings (#2658, FR-017), in <settings>/auto.json: the order Auto tries the runtimes in (one not named goes last, in the shipped order), the runtimes it never uses, and their own values for cells.
 type AutoSettings struct {
 	Order []string `json:"order"`
@@ -1557,6 +1562,14 @@ type AutoSettings struct {
 	Excluded []string `json:"excluded"`
 
 	Overrides []AutoOverride `json:"overrides"`
+
+	SelectionMode *AutoSelectionMode `json:"selectionMode,omitzero"`
+
+	// Runtime weights from 0 to 100. An absent weight is 1.
+	Weights map[string]int64 `json:"weights,omitzero"`
+
+	// Revision of the Auto part saved by the control plane.
+	SelectionRevision *int64 `json:"selectionRevision,omitzero"`
 
 	SetBy *PolicySetBy `json:"setBy,omitzero"`
 }
@@ -18350,6 +18363,9 @@ type UserSettingsChanged struct {
 type UserSettingsPart struct {
 	Part UserSettingsPartName `json:"part"`
 
+	// For an Auto selection patch. Zero means no saved revision. Value may contain selectionMode and weight changes; null removes a weight.
+	ExpectedRevision *int64 `json:"expectedRevision,omitzero"`
+
 	Value JSONValue `json:"value"`
 }
 
@@ -18369,6 +18385,10 @@ const UserSettingsPartNamePerson UserSettingsPartName = "person"
 const UserSettingsPartNameAuto UserSettingsPartName = "auto"
 const UserSettingsPartNameRetention UserSettingsPartName = "retention"
 const UserSettingsPartNameArtifactFeatures UserSettingsPartName = "artifactFeatures"
+
+type UserSettingsPartSaved struct {
+	Auto *AutoSettings `json:"auto,omitzero"`
+}
 
 // user/suspended (#1002, FR-018): to each machine of a suspended person, at hello before its settings and within 5 seconds of a change; off: true ends it.
 type UserSuspended struct {

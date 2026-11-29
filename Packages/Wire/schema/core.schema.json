@@ -202,6 +202,10 @@
       ],
       "additionalProperties": false
     },
+    "AutoSelectionMode": {
+      "type": "string",
+      "enum": ["ordered", "weighted"]
+    },
     "AutoSettings": {
       "type": "object",
       "description": "The person's Auto settings (#2658, FR-017), in <settings>/auto.json: the order Auto tries the runtimes in (one not named goes last, in the shipped order), the runtimes it never uses, and their own values for cells.",
@@ -223,6 +227,18 @@
           "items": {
             "$ref": "#/definitions/AutoOverride"
           }
+        },
+        "selectionMode": {
+          "$ref": "#/definitions/AutoSelectionMode"
+        },
+        "weights": {
+          "type": "object",
+          "description": "Runtime weights from 0 to 100. An absent weight is 1.",
+          "additionalProperties": { "type": "integer" }
+        },
+        "selectionRevision": {
+          "type": "integer",
+          "description": "Revision of the Auto part saved by the control plane."
         },
         "setBy": {
           "$ref": "org.schema.json#/definitions/PolicySetBy"

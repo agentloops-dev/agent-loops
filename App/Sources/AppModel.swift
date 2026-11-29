@@ -1476,6 +1476,7 @@ final class AppModel {
     /// `control/status.maturity` (#6579): the levels of the control plane's capabilities that are
     /// not GA. Nil from one older than that, or before its status arrives.
     var controlPlaneMaturity: [String: String]?
+    var autoSelectionWritesSupported: Bool?
     /// What each part says of its levels, for Features (#6579): the control plane's and each
     /// host's. None without a control plane, and the window reads its own list.
     var partsMaturity: [[String: String]?] {
@@ -3809,13 +3810,13 @@ final class AppModel {
 
         case DaemonAPI.Notification.autoChanged:
             guard let settings = try? params?.decode(AutoSettings.self) else { return }
-            let changed = autoSettings != settings
+            let changedHere = autoSettings != settings && autoSettings.selectionRevision == settings.selectionRevision
             autoSettings = settings
             Task {
                 await refreshAuto()
                 await refreshDraftAutoPreview()
                 // Set from the Remote or the web page on the Mac's host: the servers too (FR-017).
-                if changed { await pushAutoToServers(settings) }
+                if changedHere { await pushAutoToServers(settings) }
             }
 
         case DaemonAPI.Notification.policyEffectiveChanged:
@@ -3963,6 +3964,7 @@ final class AppModel {
         controlPlaneListed = true
         controlPlaneName = status.name
         controlPlaneMaturity = status.maturity
+        autoSelectionWritesSupported = status.capabilities?.contains(Capability.user7) == true
         macHostJoin = status.thisMacHost
         controlPlaneMachine = status.machineID
         // `.mac` is `client`, already. Every other host, including another machine's

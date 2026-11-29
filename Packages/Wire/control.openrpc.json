@@ -50,6 +50,11 @@
       "name": "user/3",
       "by": "control",
       "description": "The control plane still reads user/setSettings as 0.19.0 sent it. user/5 (#5259): a client may send the part environment, which an older control plane does not know (user/4, user/sealedSecret, shipped in 0.19.0 without it). user/6 (#5573): it may also send the parts person, auto and retention, which an older control plane refuses; the Mac then sends them to each machine itself."
+    },
+    {
+      "name": "user/6",
+      "by": "control",
+      "description": "The control plane accepts the legacy user/setSettings writes, including Auto settings without an expected revision."
     }
   ],
   "methods": [
@@ -7528,7 +7533,7 @@
     },
     {
       "name": "user/setSettings",
-      "x-capability": "user/6",
+      "x-capability": "user/7",
       "tags": [
         {
           "name": "web"
@@ -7547,7 +7552,7 @@
       "result": {
         "name": "result",
         "schema": {
-          "$ref": "schema/core.schema.json#/definitions/Empty"
+          "$ref": "schema/org.schema.json#/definitions/UserSettingsPartSaved"
         }
       }
     },
