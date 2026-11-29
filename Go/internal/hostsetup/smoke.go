@@ -191,7 +191,7 @@ func Smoke(ctx context.Context, o Options, d Deps, rep *Reporter, say func(strin
 			return nil
 		}
 		var modelError smokeModelError
-		if !errors.As(err, &modelError) && !(retry.last != nil && errors.Is(err, context.DeadlineExceeded)) {
+		if !errors.As(err, &modelError) && (retry.last == nil || !errors.Is(err, context.DeadlineExceeded)) {
 			return fail(err)
 		}
 		if err := retry.wait(ctx, err, d.retryDelay, func(next time.Time, detail string) {
@@ -255,7 +255,7 @@ func smokeAttempt(ctx context.Context, d Deps, rep *Reporter, say func(string, .
 			rep.Say(step, wire.MachineSetupStateRunning, "First word after "+shortDuration(first), "")
 		}
 		ended := agent.State == wire.AgentStateFinished || agent.State == wire.AgentStateStopped || agent.State == wire.AgentStateArchived
-		if ended && !(answered && finished) {
+		if ended && (!answered || !finished) {
 			if problem := smokeFailure(page.Entries, agent.EndedReason); problem != nil {
 				return problem
 			}

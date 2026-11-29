@@ -458,42 +458,28 @@ func installRuntimes(ctx context.Context, o Options, d Deps, rep *Reporter, say 
 		wg.Add(1)
 		go func() {
 			defer wg.Done()
-			var retry setupRetry
-			for {
-				attemptCtx, cancel := retry.attemptContext(ctx)
-				version, err := installRuntime(attemptCtx, d, id, func(p string) {
-					mu.Lock()
-					defer mu.Unlock()
-					progress[id] = p
-					reportProgress()
-				})
-				cancel()
-				if err == nil {
-					mu.Lock()
-					versions[id] = version
-					reportProgress()
-					mu.Unlock()
-					return
-				}
-				err = retry.wait(ctx, err, d.retryDelay, func(next time.Time, detail string) {
-					mu.Lock()
-					defer mu.Unlock()
-					retries[id] = retryNotice{next, detail}
-					reportProgress()
-					say("Install runtimes (%s): %s", id, detail)
-				})
+			version, err := installRuntimeWithRetry(ctx, d, id, func(p string) {
 				mu.Lock()
+				defer mu.Unlock()
 				delete(retries, id)
-				if err == nil {
-					progress[id] = "Installing again"
-					reportProgress()
-				}
-				mu.Unlock()
-				if err != nil {
-					errs[i] = fmt.Errorf("%s: %w", id, err)
-					return
-				}
+				progress[id] = p
+				reportProgress()
+			}, func(next time.Time, detail string) {
+				mu.Lock()
+				defer mu.Unlock()
+				retries[id] = retryNotice{next, detail}
+				reportProgress()
+				say("Install runtimes (%s): %s", id, detail)
+			})
+			mu.Lock()
+			defer mu.Unlock()
+			delete(retries, id)
+			if err != nil {
+				errs[i] = fmt.Errorf("%s: %w", id, err)
+				return
 			}
+			versions[id] = version
+			reportProgress()
 		}()
 	}
 	wg.Wait()
@@ -509,6 +495,23 @@ func installRuntimes(ctx context.Context, o Options, d Deps, rep *Reporter, say 
 	rep.Say(step, wire.MachineSetupStateDone, line(), "")
 	say("Install runtimes: %s", line())
 	return nil
+}
+
+// installRuntimeWithRetry asks for only the runtime that failed.
+func installRuntimeWithRetry(ctx context.Context, d Deps, id string, progress func(string), report func(time.Time, string)) (string, error) {
+	var retry setupRetry
+	for {
+		attemptCtx, cancel := retry.attemptContext(ctx)
+		version, err := installRuntime(attemptCtx, d, id, progress)
+		cancel()
+		if err == nil {
+			return version, nil
+		}
+		if err := retry.wait(ctx, err, d.retryDelay, report); err != nil {
+			return "", err
+		}
+		progress("Installing again")
+	}
 }
 
 // installRuntime asks the host to install one runtime and waits until it says it is

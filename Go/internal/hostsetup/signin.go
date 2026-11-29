@@ -32,33 +32,24 @@ func SignIn(ctx context.Context, o Options, d Deps, rep *Reporter, say func(stri
 	var asked bool
 	var instructions string
 	var retry setupRetry
-	retrying := false
 	fail := func(err error) error {
 		rep.Say(step, wire.MachineSetupStateFailed, "", err.Error())
 		return fmt.Errorf("%s: %w", step, err)
 	}
 	for {
-		all, err := call[[]wire.RuntimeStatus](d, wire.CallRuntimesList.Name, wire.Empty{})
-		if err != nil {
+		all, err := signInRuntimes(ctx, d, &retry, func(next time.Time, detail string) {
 			if last == "" {
 				rep.Say(step, wire.MachineSetupStateRunning, "Checking runtime sign-in", "")
 			}
-			if err := retry.wait(ctx, err, d.retryDelay, func(next time.Time, detail string) {
-				rep.retry(step, next, detail)
-				say("Sign in to runtimes: %s", detail)
-			}); err != nil {
-				if context.Cause(ctx) == errPersonWait {
-					return fail(errors.New(instructions))
-				}
-				return fail(err)
+			rep.retry(step, next, detail)
+			say("Sign in to runtimes: %s", detail)
+			last = detail
+		})
+		if err != nil {
+			if context.Cause(ctx) == errPersonWait {
+				return fail(errors.New(instructions))
 			}
-			retrying = true
-			continue
-		}
-		if retrying {
-			retrying = false
-			rep.Say(step, wire.MachineSetupStateRunning, "Checking runtime sign-in", "")
-			last = ""
+			return fail(err)
 		}
 		waiting, ready, lent := splitSignedIn(all, ids)
 		if len(waiting) == 0 {
@@ -97,6 +88,18 @@ func SignIn(ctx context.Context, o Options, d Deps, rep *Reporter, say func(stri
 			say("%s: %s", step, problem)
 			return ctx.Err()
 		case <-time.After(d.Poll):
+		}
+	}
+}
+
+func signInRuntimes(ctx context.Context, d Deps, retry *setupRetry, report func(time.Time, string)) ([]wire.RuntimeStatus, error) {
+	for {
+		all, err := call[[]wire.RuntimeStatus](d, wire.CallRuntimesList.Name, wire.Empty{})
+		if err == nil {
+			return all, nil
+		}
+		if err := retry.wait(ctx, err, d.retryDelay, report); err != nil {
+			return nil, err
 		}
 	}
 }
