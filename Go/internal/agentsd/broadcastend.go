@@ -165,6 +165,7 @@ func (d *Daemon) noteBroadcastsEnded(ended []broadcast) {
 	}
 	sort.Slice(ended, func(i, j int) bool { return ended[i].StartedAt.Time().Before(ended[j].StartedAt.Time()) })
 	told := map[string]bool{}
+	released := map[string]bool{}
 	for _, b := range ended {
 		by := ""
 		if b.EndedBy != nil {
@@ -180,6 +181,10 @@ func (d *Daemon) noteBroadcastsEnded(ended []broadcast) {
 		if k := workflowKey(b.Folder, b.WorkflowID); !told[k] {
 			told[k] = true
 			d.tellWorkflow(b.Folder, b.WorkflowID)
+		}
+		if b.HoldStarts && !released[b.Folder] {
+			released[b.Folder] = true
+			d.checkQueueSoon(b.Folder)
 		}
 	}
 	// An until: of a server's event is subscribed to only while a broadcast is active.

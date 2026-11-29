@@ -69,11 +69,33 @@ type broadcast struct {
 	StartEvent string `json:"startEvent,omitzero"`
 	Volume     string `json:"volume,omitzero"`
 	HasUntil   bool   `json:"hasUntil,omitzero"`
+	HoldStarts bool   `json:"holdStarts,omitzero"`
 	// Unreached is the sessions not told because 200 had read it.
 	Unreached int64 `json:"unreached,omitzero"`
 }
 
 func (b *broadcast) active(at time.Time) bool { return b.EndedAt == nil && at.Before(b.EndsAt.Time()) }
+
+// broadcastStartHold gives the reason to hold agent starts in this folder. The
+// broadcast's recipient labels govern message delivery only.
+func (d *Daemon) broadcastStartHold(folder string) string {
+	if d.broadcastFile == nil {
+		return ""
+	}
+	at := nowFunc()
+	d.broadcastMu.Lock()
+	var hold *broadcast
+	for _, b := range d.broadcastsLocked() {
+		if b.Folder == folder && b.HoldStarts && b.active(at) && (hold == nil || b.Name < hold.Name) {
+			hold = &b
+		}
+	}
+	d.broadcastMu.Unlock()
+	if hold == nil || !d.labelledWorkflowsOn() {
+		return ""
+	}
+	return "the workflow “" + hold.Name + "” is holding agent starts"
+}
 
 func (b *broadcast) readBy(id wire.UUID) bool {
 	for _, r := range b.Reads {
@@ -263,7 +285,8 @@ func (d *Daemon) startBroadcast(fr fireRequest, w wire.Workflow, text string) (b
 	}
 	b = broadcast{ID: store.NewUUID(), Folder: fr.folder, WorkflowID: fr.id, Name: w.Name, Text: text, Revision: 1,
 		EndText: broadcastEndText(w), To: *w.To, Deliver: deliverOf(w), StartedAt: wire.DateOf(at), StartedBy: by,
-		EndsAt: wire.DateOf(at.Add(broadcastForOf(w))), Reads: []broadcastRead{}, HasUntil: len(w.Until) > 0}
+		EndsAt: wire.DateOf(at.Add(broadcastForOf(w))), Reads: []broadcastRead{}, HasUntil: len(w.Until) > 0,
+		HoldStarts: w.HoldStarts != nil && *w.HoldStarts}
 	if fr.event != nil {
 		b.MatchKey, b.StartEvent, b.Volume = broadcastMatchKey(w.Match, fr.event), fr.event.Name, fr.event.Details["volume"]
 		if l := fr.event.Details["level"]; l != "" {

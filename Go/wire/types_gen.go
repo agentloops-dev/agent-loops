@@ -19163,6 +19163,9 @@ type Workflow struct {
 
 	// end-message: (#6955), for agent: labelled: the words a session that read the broadcast gets once, at its next turn after the end.
 	EndMessage *string `json:"endMessage,omitzero"`
+
+	// hold-starts: (#6957), for agent: labelled. True queues agent session starts in the folder while the broadcast is active and requires an explicit for: time limit.
+	HoldStarts *bool `json:"holdStarts,omitzero"`
 }
 
 type WorkflowApproval struct {

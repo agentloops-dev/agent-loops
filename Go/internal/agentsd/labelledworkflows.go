@@ -39,9 +39,9 @@ func workflowApplyLabelled(w *wire.Workflow, m map[string]yamlnode.Node) string 
 	toNode, hasTo := m["to"]
 	deliverNode, hasDeliver := m["deliver"]
 	if named != labelledMode {
-		for _, k := range []string{"to", "deliver", "until", "for", "match", "end-message"} {
+		for _, k := range []string{"to", "deliver", "until", "for", "match", "end-message", "hold-starts"} {
 			if _, has := m[k]; has {
-				return "`to:`, `deliver:`, `until:`, `for:`, `match:` and `end-message:` are only for `agent: labelled`"
+				return "`to:`, `deliver:`, `until:`, `for:`, `match:`, `end-message:` and `hold-starts:` are only for `agent: labelled`"
 			}
 		}
 		return ""
@@ -63,7 +63,20 @@ func workflowApplyLabelled(w *wire.Workflow, m map[string]yamlnode.Node) string 
 			return "`deliver:` must be next-turn, steer or wake, not \"" + t + "\""
 		}
 	}
-	return workflowApplyBroadcastEnd(w, m)
+	if why := workflowApplyBroadcastEnd(w, m); why != "" {
+		return why
+	}
+	if n, ok := m["hold-starts"]; ok {
+		hold, isBool := n.TypedJSON().(bool)
+		if !isBool {
+			return "`hold-starts:` must be true or false"
+		}
+		if hold && w.For == nil {
+			return "`hold-starts: true` needs `for:` to set the time limit"
+		}
+		w.HoldStarts = &hold
+	}
+	return ""
 }
 
 // workflowApplyBroadcastEnd reads what ends a broadcast (#6955): until:, with the grammar of
