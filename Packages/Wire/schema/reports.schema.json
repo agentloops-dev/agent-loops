@@ -1232,6 +1232,14 @@
             "$ref": "core.schema.json#/definitions/WireDate"
           }
         },
+        "artifactRefs": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "maxItems": 10,
+          "description": "Pinned stored artifact versions used by this deploy."
+        },
         "environments": {
           "type": "array",
           "items": {

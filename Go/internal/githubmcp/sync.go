@@ -17,6 +17,65 @@ import (
 // ChecksMost bounds the pull requests of one PullChecks call.
 const ChecksMost = 100
 
+// ItemNumbers reads one page of issue or pull request numbers from the repository list.
+func (g *RealGitHub) ItemNumbers(ctx context.Context, repo string, prs bool, state, cursor string, limit int) ([]int, string, error) {
+	owner, name, err := ownerName(repo)
+	if err != nil {
+		return nil, "", err
+	}
+	after, valid := strings.CutPrefix(cursor, listCursorPrefix)
+	if cursor != "" && (!valid || after == "") {
+		return nil, "", &GitHubError{Kind: Failed, Message: "GitHub inventory cursor is invalid; start again"}
+	}
+	f := SearchFilter{PRs: prs, State: state}
+	args := append([]string{"first: $first", "after: $after"}, listArgs(f)...)
+	query := fmt.Sprintf(`query($owner: String!, $name: String!, $first: Int!, $after: String) {
+  repository(owner: $owner, name: $name) {
+    items: %s(%s) { nodes { number } pageInfo { hasNextPage endCursor } }
+  }
+}`, listConnection(f), strings.Join(args, ", "))
+	vars := map[string]any{"owner": owner, "name": name, "first": max(1, min(limit, perPage)), "after": nil}
+	if after != "" {
+		vars["after"] = after
+	}
+	var data struct {
+		Repository *struct {
+			Items struct {
+				Nodes    []struct{ Number int }
+				PageInfo *struct {
+					HasNextPage *bool
+					EndCursor   string
+				}
+			}
+		}
+	}
+	if err := g.graphqlRead(ctx, query, vars, &data, true); err != nil {
+		return nil, "", err
+	}
+	if data.Repository == nil {
+		return nil, "", &GitHubError{Kind: NotFound, Message: "not found on GitHub"}
+	}
+	items := data.Repository.Items
+	incomplete := &GitHubError{Kind: Failed, Message: "GitHub returned an incomplete inventory page"}
+	if items.Nodes == nil || items.PageInfo == nil || items.PageInfo.HasNextPage == nil {
+		return nil, "", incomplete
+	}
+	numbers := make([]int, 0, len(items.Nodes))
+	for _, node := range items.Nodes {
+		if node.Number <= 0 {
+			return nil, "", incomplete
+		}
+		numbers = append(numbers, node.Number)
+	}
+	if *items.PageInfo.HasNextPage {
+		if items.PageInfo.EndCursor == "" || items.PageInfo.EndCursor == after {
+			return nil, "", incomplete
+		}
+		return numbers, listCursorPrefix + items.PageInfo.EndCursor, nil
+	}
+	return numbers, "", nil
+}
+
 // pullChecksFields are a pull request's state and its checks summary, as pullFields says them.
 const pullChecksFields = `number pullState: state isDraft mergeable reviewDecision autoMergeRequest { enabledAt }
   checkState: commits(last: 1) { nodes { commit { statusCheckRollup { state } } } }`

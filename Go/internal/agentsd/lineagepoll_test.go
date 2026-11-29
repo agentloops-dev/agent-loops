@@ -3,6 +3,10 @@ package agentsd
 import (
 	"bytes"
 	"context"
+	"encoding/json"
+	"io"
+	"net/http"
+	"net/http/httptest"
 	"os"
 	"strings"
 	"testing"
@@ -100,12 +104,10 @@ func TestLineagePollCopiesChangesAndDeletion(t *testing.T) {
 	if got, _ := st.Snapshot(node.Ref); got.State != "closed" || len(st.ActiveFrom(node, lineage.RelPartOf)) != 0 {
 		t.Fatalf("updated snapshot = %+v, parent = %+v", got, st.ActiveFrom(node, lineage.RelPartOf))
 	}
+	checkLineageInventory(t, d, source, node, now.Add(time.Minute))
 	forge.mu.Lock()
 	forge.store = nil
 	forge.mu.Unlock()
-	if err := d.pollLineageIDs(t.Context(), source, st.Snapshots(), now.Add(time.Minute)); err != nil {
-		t.Fatal(err)
-	}
 	deleted := logBytes()
 	poll(high)
 	if !bytes.HasPrefix(deleted, first) || !bytes.Equal(deleted, logBytes()) {
@@ -118,4 +120,46 @@ func TestLineagePollCopiesChangesAndDeletion(t *testing.T) {
 		len(reopened.ActiveFrom(node, lineage.RelBlockedBy)) > 0 || len(reopened.ActiveFrom(node, lineage.RelReferences)) > 0 {
 		t.Fatalf("reopened deleted node = %+v, links = %+v", got, reopened.Links(node))
 	}
+}
+
+func checkLineageInventory(t *testing.T, d *Daemon, source wire.ForgeSource, node wire.LineageNode, now time.Time) {
+	t.Helper()
+	previous := d.newForgeGitHub
+	defer func() { d.newForgeGitHub = previous }()
+	st := d.lineage()
+	for _, complete := range []bool{false, true} {
+		srv := lineageInventoryServer(t, complete)
+		d.newForgeGitHub = func(string) forgeGitHub { return githubmcp.NewRealGitHub(srv.URL, func() string { return "t" }, nil) }
+		err := d.pollLineageIDs(t.Context(), source, st.Snapshots(), now)
+		srv.Close()
+		if complete && err != nil {
+			t.Fatal(err)
+		}
+		if !complete {
+			if got, _ := st.Snapshot(node.Ref); err == nil || got.State != "closed" {
+				t.Fatalf("incomplete inventory: %v, snapshot = %+v", err, got)
+			}
+		}
+	}
+}
+
+func lineageInventoryServer(t *testing.T, complete bool) *httptest.Server {
+	t.Helper()
+	return httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		var req struct {
+			Query     string
+			Variables struct{ After *string }
+		}
+		if err := json.NewDecoder(r.Body).Decode(&req); err != nil || !strings.Contains(req.Query, "nodes { number }") {
+			t.Errorf("inventory query: %+v, %v", req, err)
+		}
+		switch {
+		case req.Variables.After == nil:
+			_, _ = io.WriteString(w, `{"data":{"repository":{"items":{"nodes":[{"number":5}],"pageInfo":{"hasNextPage":true,"endCursor":"next"}}}}}`)
+		case complete:
+			_, _ = io.WriteString(w, `{"data":{"repository":{"items":{"nodes":[],"pageInfo":{"hasNextPage":false}}}}}`)
+		default:
+			_, _ = io.WriteString(w, `{"data":{"repository":{"items":{"nodes":[null],"pageInfo":{"hasNextPage":false}}}}}`)
+		}
+	}))
 }

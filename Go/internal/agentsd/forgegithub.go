@@ -124,6 +124,35 @@ func (g githubForge) List(ctx context.Context, scope forgeScope, f forgeFilter, 
 	return p, err
 }
 
+// idPage reads item numbers from one repository and makes Lineage nodes from them.
+func (g githubForge) idPage(ctx context.Context, scope forgeScope, f forgeFilter, cursor string, limit int) (forgePage, bool, error) {
+	gh, err := g.d.forgeGitHub()
+	if err != nil {
+		return forgePage{}, true, err
+	}
+	reader, ok := gh.(interface {
+		ItemNumbers(context.Context, string, bool, string, string, int) ([]int, string, error)
+	})
+	if !ok {
+		return forgePage{}, false, nil
+	}
+	if !f.UpdatedBefore.IsZero() {
+		return forgePage{}, true, errors.New("GitHub inventory cursor uses a date window; start again")
+	}
+	s := scope.(githubScope)
+	repo := forgeRepo{"github", strings.ToLower(s.repos[0])}
+	numbers, next, err := reader.ItemNumbers(ctx, repo.path, f.PRs, f.State, cursor, limit)
+	p := forgePage{next: next}
+	nodeOf := repo.issue
+	if f.PRs {
+		nodeOf = repo.pr
+	}
+	for _, n := range numbers {
+		p.items = append(p.items, wire.ForgeItem{Node: nodeOf(n)})
+	}
+	return p, true, err
+}
+
 // githubNotFound is err as a method's answer: an item GitHub does not have is Invalid.
 func githubNotFound(method string, err error) error {
 	var ge *githubmcp.GitHubError

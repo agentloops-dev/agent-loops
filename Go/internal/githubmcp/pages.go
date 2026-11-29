@@ -513,7 +513,7 @@ func (g *RealGitHub) OpenIssues(ctx context.Context, repo string, filter IssueFi
 
 // WalkRepoIssues reads all issues in creation order, a page at a time. The
 // repository listing has no search result limit and includes full labels and bodies.
-func (g *RealGitHub) WalkRepoIssues(ctx context.Context, repo string, visit func(number int, state, body string, labels []string)) error {
+func (g *RealGitHub) WalkRepoIssues(ctx context.Context, repo string, visit func(number int, state, body string, labels []string, hasParent bool)) error {
 	if _, _, err := ownerName(repo); err != nil {
 		return err
 	}
@@ -528,7 +528,7 @@ func (g *RealGitHub) WalkRepoIssues(ctx context.Context, repo string, visit func
 				return err
 			}
 			if !item.isPR() {
-				visit(item.Number, item.State, item.Body, item.issue().Labels)
+				visit(item.Number, item.State, item.Body, item.issue().Labels, item.ParentIssueURL != "")
 			}
 		}
 		if len(list) < perPage {

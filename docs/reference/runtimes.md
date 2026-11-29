@@ -42,7 +42,10 @@ In every column:
   server itself. Claude and Codex sign in there through this Mac's own sign-ins, and OpenCode
   borrows the provider keys it is signed in with on this Mac, for each run. With no Mac,
   the web page signs Claude and Codex in on the server itself, with a link and a code or
-  an API key (#3349). See [Add a machine](../how-to/add-a-machine.md).
+  an API key (#3349). Grok on a server signs in there with `grok login --device-auth`.
+  The link and the code are a question card. Grok keeps the session in `~/.grok/auth.json`
+  (or `$GROK_HOME/auth.json` when that variable is already set). The app does not set
+  `GROK_HOME` and does not copy this Mac's session (#7716). See [Add a machine](../how-to/add-a-machine.md).
 
 ## What the app shows from a runtime
 
@@ -300,6 +303,7 @@ on Linux).
 | | A temporary folder of its own | `TMPDIR` | It walks that folder at every turn: 40 seconds before the first word with the Mac's own. |
 | | Its question tool off | `OPENCODE_ENABLE_QUESTION_TOOL` removed | Questions go through the app's `ask_question`. |
 | **Grok** | Asks, whatever you saved in its own config | `--permission-mode default` | The app's **Request cards** or **Always Approve** in the prompt permission capsule decides. |
+| | On a server: its own session, in the server's home | no `GROK_HOME` set | A device-code sign-in writes `~/.grok/auth.json` on the server. A `GROK_HOME` the person already set is left as it is. The Mac's session is not copied (#7716). |
 | | Its scheduler, workflow, monitor and feedback tools off; its subagents and question tool stay; the app's rules | `_meta.agentProfile.disallowedTools`, `_meta.rules` | Its `--disallowed-tools` does nothing here, so the list is in a profile of the app's. It was an allowlist until Grok 1.0.52 stopped giving the subagent tools it named (#1447). |
 | | Image and video generation off | `GROK_CONFIG_PATH`, a file of the app's | Its config file is the only place for them, and yours is yours. |
 | **Copilot** | Its session-store and workflow tools, your `software-factory` server and its built-in MCP servers off | `--excluded-tools`, `--disable-mcp-server`, `--disable-builtin-mcps` | The work stays where the app can see it. |

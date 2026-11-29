@@ -1075,6 +1075,9 @@ type ArtifactPut struct {
 	// Free labels, key to value: at most 32, a key at most 64 bytes and a value at most 256. A version carries them as dev.agentloops.label.<key> annotations.
 	Labels map[string]string `json:"labels,omitzero"`
 
+	// Stored artifact ref in the same topic. The server pins the subject to its version digest for Built from lineage.
+	Subject *string `json:"subject,omitzero"`
+
 	// The head (or heads) the writer saw: none for the first version, two or more to settle a divergence. A parent that is no longer a head makes a second head, never an overwrite.
 	Parents []string `json:"parents,omitzero"`
 
@@ -4741,6 +4744,9 @@ type DeployDeliveryFact struct {
 	Merges []Date `json:"merges,omitzero"`
 
 	Health []Date `json:"health,omitzero"`
+
+	// Pinned stored artifact versions used by this deploy.
+	ArtifactRefs []string `json:"artifactRefs,omitzero"`
 
 	Environments []DeployDeliveryEnvironment `json:"environments"`
 }
@@ -19210,6 +19216,9 @@ type Workflow struct {
 
 	// hold-starts: (#6957), for agent: labelled. True queues agent session starts in the folder while the broadcast is active and requires an explicit for: time limit.
 	HoldStarts *bool `json:"holdStarts,omitzero"`
+
+	// When true, high-priority sessions can start during this hold.
+	HoldStartsExceptHigh *bool `json:"holdStartsExceptHigh,omitzero"`
 }
 
 type WorkflowApproval struct {
@@ -19647,7 +19656,7 @@ func (v *WorkflowSummary) UnmarshalJSON(b []byte) error {
 
 // to: (#6954, the spike #6952): a session matches when it is in the workflow's folder, has every label of labels, none of notLabels, and the runtime and account when they are given.
 type WorkflowTo struct {
-	// Each a session label the session must have. At least one.
+	// Session labels that the session must have. At least one unless eventCredential is true.
 	Labels []string `json:"labels"`
 
 	// not-labels: a session with any of them does not match.
@@ -19658,6 +19667,9 @@ type WorkflowTo struct {
 
 	// An account profile's id, or default for the runtime's own sign-in.
 	Account *string `json:"account,omitzero"`
+
+	// When true, the event gives the runtime and account of the recipients.
+	EventCredential *bool `json:"eventCredential,omitzero"`
 }
 
 type WorkflowTrigger WorkflowTriggerStored

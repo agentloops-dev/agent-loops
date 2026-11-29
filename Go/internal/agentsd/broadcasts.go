@@ -66,10 +66,12 @@ type broadcast struct {
 	Reads      []broadcastRead      `json:"reads"`
 	// StartEvent and Volume are what started it, and HasUntil whether an event ends it, so
 	// the first disk look after a restart can end it (#6955).
-	StartEvent string `json:"startEvent,omitzero"`
-	Volume     string `json:"volume,omitzero"`
-	HasUntil   bool   `json:"hasUntil,omitzero"`
-	HoldStarts bool   `json:"holdStarts,omitzero"`
+	StartEvent             string `json:"startEvent,omitzero"`
+	Volume                 string `json:"volume,omitzero"`
+	HasUntil               bool   `json:"hasUntil,omitzero"`
+	HoldStarts             bool   `json:"holdStarts,omitzero"`
+	HoldStartsExceptHigh   bool   `json:"holdStartsExceptHigh,omitzero"`
+	StartedWithTriggersOff bool   `json:"startedWithTriggersOff,omitzero"`
 	// Unreached is the sessions not told because 200 had read it.
 	Unreached int64 `json:"unreached,omitzero"`
 }
@@ -78,7 +80,7 @@ func (b *broadcast) active(at time.Time) bool { return b.EndedAt == nil && at.Be
 
 // broadcastStartHold gives the reason to hold agent starts in this folder. The
 // broadcast's recipient labels govern message delivery only.
-func (d *Daemon) broadcastStartHold(folder string) string {
+func (d *Daemon) broadcastStartHold(folder string, highPriority bool) string {
 	if d.broadcastFile == nil {
 		return ""
 	}
@@ -86,6 +88,9 @@ func (d *Daemon) broadcastStartHold(folder string) string {
 	d.broadcastMu.Lock()
 	var hold *broadcast
 	for _, b := range d.broadcastsLocked() {
+		if b.HoldStartsExceptHigh && highPriority {
+			continue
+		}
 		if b.Folder == folder && b.HoldStarts && b.active(at) && (hold == nil || b.Name < hold.Name) {
 			hold = &b
 		}
@@ -208,7 +213,10 @@ func broadcastMatches(to wire.WorkflowTo, folder string, a *wire.Agent) bool {
 
 // toWords is to: as the history says it: "labelled a, b".
 func toWords(to wire.WorkflowTo) string {
-	words := "labelled " + strings.Join(to.Labels, ", ")
+	words := "that match"
+	if len(to.Labels) > 0 {
+		words = "labelled " + strings.Join(to.Labels, ", ")
+	}
 	if len(to.NotLabels) > 0 {
 		words += ", not " + strings.Join(to.NotLabels, ", ")
 	}
@@ -253,6 +261,22 @@ func (d *Daemon) fireBroadcast(fr fireRequest, w wire.Workflow) {
 		refuse(errLabelledWorkflowsOff.Message)
 		return
 	}
+	if fr.event == nil && fr.causingEvent != nil {
+		fr.event = d.event(*fr.causingEvent)
+	}
+	if w.To.EventCredential != nil && *w.To.EventCredential {
+		if fr.event == nil || fr.event.Details["runtime"] == "" || fr.event.Details["account"] == "" {
+			refuse("its event must give a runtime and account")
+			return
+		}
+		to := *w.To
+		runtime, account := fr.event.Details["runtime"], fr.event.Details["account"]
+		if account == "sign-in" {
+			account = "default"
+		}
+		to.Runtime, to.Account, to.EventCredential = &runtime, &account, nil
+		w.To = &to
+	}
 	text := d.broadcastText(w, fr)
 	if n := utf8.RuneCountInString(text); n > broadcastTextMost {
 		refuse(fmt.Sprintf("its words are %d characters, and a labelled workflow sends at most %d", n, broadcastTextMost))
@@ -286,7 +310,9 @@ func (d *Daemon) startBroadcast(fr fireRequest, w wire.Workflow, text string) (b
 	b = broadcast{ID: store.NewUUID(), Folder: fr.folder, WorkflowID: fr.id, Name: w.Name, Text: text, Revision: 1,
 		EndText: broadcastEndText(w), To: *w.To, Deliver: deliverOf(w), StartedAt: wire.DateOf(at), StartedBy: by,
 		EndsAt: wire.DateOf(at.Add(broadcastForOf(w))), Reads: []broadcastRead{}, HasUntil: len(w.Until) > 0,
-		HoldStarts: w.HoldStarts != nil && *w.HoldStarts}
+		HoldStarts:             w.HoldStarts != nil && *w.HoldStarts,
+		HoldStartsExceptHigh:   w.HoldStartsExceptHigh != nil && *w.HoldStartsExceptHigh,
+		StartedWithTriggersOff: isOff(w)}
 	if fr.event != nil {
 		b.MatchKey, b.StartEvent, b.Volume = broadcastMatchKey(w.Match, fr.event), fr.event.Name, fr.event.Details["volume"]
 		if l := fr.event.Details["level"]; l != "" {
@@ -718,8 +744,12 @@ func (d *Daemon) setBroadcastStatuses(summary *wire.WorkflowSummary, folder, wor
 		}
 		return s
 	}
-	reachable, readAt := reach(to), wire.DateOf(at)
-	summary.BroadcastReachable, summary.BroadcastsReadAt = &reachable, &readAt
+	readAt := wire.DateOf(at)
+	summary.BroadcastsReadAt = &readAt
+	if to.EventCredential == nil || !*to.EventCredential {
+		reachable := reach(to)
+		summary.BroadcastReachable = &reachable
+	}
 	for _, b := range active {
 		summary.Broadcasts = append(summary.Broadcasts, status(b))
 	}

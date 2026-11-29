@@ -1,10 +1,10 @@
 import AgentsKitCore
 import SwiftUI
 
-/// Sign In… on a server's Claude or Codex (#4035), as the web page's RuntimeSignInDialog
+/// Sign In… on a server's Claude, Codex or Grok (#4035, #7716), as the web page's RuntimeSignInDialog
 /// (#3349): the machine has no browser, so the runtime's own sign-in runs there and gives a
-/// link to open here. Claude's page then gives a code to paste back; Codex gives a code to
-/// type on its page. An API key is the other way in.
+/// link to open here. Claude's page then gives a code to paste back; Codex and Grok give a code to
+/// type on the page. An API key is the other way in for Claude and Codex. An xAI key is XAI_API_KEY in Secrets.
 ///
 /// Not modal (#5203): it is shown at the root (`RuntimeSignInAsk`), stays while the person
 /// goes to other pages, and at its medium height leaves the page under it working.
@@ -51,7 +51,9 @@ struct RuntimeSignInSheet: View {
                         } header: {
                             Text(RuntimeSignInWords.typeCode)
                         } footer: {
-                            Text(RuntimeSignInWords.codexNote)
+                            if let note = RuntimeSignInWords.deviceNote(runtime.id) {
+                                Text(note)
+                            }
                         }
                     } else if step.wantsCode {
                         Section(RuntimeSignInWords.pasteCode) {
@@ -74,9 +76,11 @@ struct RuntimeSignInSheet: View {
                         }
                     }
                 }
-                Section {
-                    Button(byKey ? RuntimeSignInWords.useAccount : RuntimeSignInWords.useKey) { switchWay() }
-                        .disabled(busy)
+                if RuntimeSignInWords.offersKey(runtime.id) {
+                    Section {
+                        Button(byKey ? RuntimeSignInWords.useAccount : RuntimeSignInWords.useKey) { switchWay() }
+                            .disabled(busy)
+                    }
                 }
             }
             .navigationTitle(RuntimeSignInWords.title(runtime.name, machine: machine))

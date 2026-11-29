@@ -1,6 +1,7 @@
-// Sign In… on a server's Claude or Codex (#3349): the machine has no browser, so the runtime's
-// own sign-in runs there and gives a link to open here. Claude's page then gives a code to paste
-// back; Codex gives a code to type on its page. An API key is the other way in.
+// Sign In… on a server's Claude, Codex or Grok (#3349, #7716): the machine has no browser, so the
+// runtime's own sign-in runs there and gives a link to open here. Claude's page then gives a code
+// to paste back; Codex and Grok give a code to type on the page. An API key is the other way in
+// for Claude and Codex. An xAI key is XAI_API_KEY in Secrets.
 // Not modal (#5203): a panel in the corner, drawn at the page's root from the store, so it stays
 // while the person goes to other pages and the page under it works.
 import { useEffect, useState } from "preact/hooks";
@@ -133,7 +134,7 @@ function RuntimeSignInDialog({ store, host, runtimeID, runtimeName, machine, clo
                   <code class="code-text" aria-label={words.codeLabel}>{step.userCode}</code>{" "}
                   <button type="button" onClick={() => copy(step.userCode!, "code")}>{copied === "code" ? words.copied : "Copy"}</button>
                 </p>
-                <p class="sheet-note">{words.codexNote}</p>
+                {words.deviceNote(runtimeID) && <p class="sheet-note">{words.deviceNote(runtimeID)}</p>}
               </>
             ) : step.wantsCode && (
               <div class="token-form">
@@ -152,7 +153,7 @@ function RuntimeSignInDialog({ store, host, runtimeID, runtimeName, machine, clo
         ) : !problem && <p class="sheet-note" role="status">{words.asking(runtimeName)}</p>}
         {problem && <p class="sheet-note failure" role="alert">{problem}</p>}
         <div class="sheet-actions">
-          <button type="button" class="link" onClick={switchWay} disabled={busy}>{byKey ? words.useAccount : words.useKey}</button>
+          {words.offersKey(runtimeID) && <button type="button" class="link" onClick={switchWay} disabled={busy}>{byKey ? words.useAccount : words.useKey}</button>}
           <button type="button" onClick={leave}>Cancel</button>
           {!byKey && !step && problem
             ? <button type="button" class="prominent" onClick={start}>Try Again</button>

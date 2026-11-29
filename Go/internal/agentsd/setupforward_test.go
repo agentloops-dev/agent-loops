@@ -4,7 +4,6 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
-	"os"
 	"path/filepath"
 	"sync"
 	"testing"
@@ -27,8 +26,15 @@ func TestSetupReportsAreSentInOrderAfterTheHostHasJoined(t *testing.T) {
 
 	d := &Daemon{}
 	ctx, cancel := context.WithCancel(context.Background())
-	defer cancel()
-	go d.forwardSetupReports(ctx, file, time.Millisecond)
+	done := make(chan struct{})
+	go func() {
+		defer close(done)
+		d.forwardSetupReports(ctx, file, time.Millisecond)
+	}()
+	t.Cleanup(func() {
+		cancel()
+		<-done
+	})
 	time.Sleep(20 * time.Millisecond) // not joined: nothing is lost
 
 	var mu sync.Mutex
@@ -73,7 +79,6 @@ func TestSetupReportsAreSentInOrderAfterTheHostHasJoined(t *testing.T) {
 			t.Fatalf("got %v, want %v", got, want)
 		}
 	}
-	_ = os.Remove(file)
 }
 
 func TestARefusedSetupReportStaysAtItsOffset(t *testing.T) {

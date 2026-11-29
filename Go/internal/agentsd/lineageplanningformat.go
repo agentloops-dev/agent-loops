@@ -169,14 +169,17 @@ func planningText(node ast.Node, source []byte) string {
 
 // GitHub's supported subset is a sequence of qualifiers, with double quotes around
 // label names that contain spaces or colons. Board membership is evaluated separately.
-var laneTerm = regexp.MustCompile(`^([a-z]+):(?:"([^"]+)"|([^"\s]+))(?:[ \t]+|$)`)
+var laneTerm = regexp.MustCompile(`^(-?[a-z]+):(?:"([^"]+)"|([^"\s]+))(?:[ \t]+|$)`)
 var laneRepo = regexp.MustCompile(`^[a-zA-Z0-9_.-]+/[a-zA-Z0-9_.-]+$`)
 
 type laneFilter struct {
 	topic       string
 	state       string
 	labels      []string
+	excluded    []string
+	parentless  bool
 	newestFirst bool
+	forgeNext   bool
 }
 
 func validateLaneFilter(forge, query, order string) error {
@@ -185,12 +188,12 @@ func validateLaneFilter(forge, query, order string) error {
 }
 
 func compileLaneFilter(forge, query, order string) (laneFilter, error) {
-	filter := laneFilter{newestFirst: order == "updated-desc"}
+	filter := laneFilter{newestFirst: order == "updated-desc", forgeNext: order == "forge-next"}
 	if forge != "github" {
 		return laneFilter{}, errors.New("lane forge must be github")
 	}
-	if order != "updated-asc" && order != "updated-desc" {
-		return laneFilter{}, errors.New("lane order must be updated-asc or updated-desc")
+	if order != "updated-asc" && order != "updated-desc" && !filter.forgeNext {
+		return laneFilter{}, errors.New("lane order must be updated-asc, updated-desc or forge-next")
 	}
 	if len(query) > 512 || strings.ContainsFunc(query, func(r rune) bool { return unicode.IsControl(r) && r != '\t' }) {
 		return laneFilter{}, errors.New("lane query must be at most 512 bytes and on one line")
@@ -209,6 +212,10 @@ func compileLaneFilter(forge, query, order string) (laneFilter, error) {
 			issue = true
 		case key == "is" && filter.state == "" && (bare == "open" || bare == "closed"):
 			filter.state = bare
+		case key == "no" && bare == "parent-issue" && !filter.parentless:
+			filter.parentless = true
+		case key == "-label" && validLaneLabel(quoted, bare):
+			filter.excluded = append(filter.excluded, quoted+bare)
 		case key == "label" && validLaneLabel(quoted, bare):
 			filter.labels = append(filter.labels, quoted+bare)
 		default:

@@ -2,10 +2,10 @@ import AgentsKitCore
 import Foundation
 
 /// Step 7 of a machine's set-up (#5361, epic #5353, "Sign-in", board 2 note 4): each runtime that
-/// is not signed in on a new machine signs in with the first thing that works. It tries a key from Secrets first,
-/// written on the machine as its own user. Else the runtime's device-code sign-in, shown as a card
-/// with the code and the link to its page, while the step says it waits for the person. A login is
-/// never copied from this Mac.
+/// is not signed in on a new machine signs in with the first supported way. It tries a key from
+/// Secrets for runtimes that use a key. Grok uses its subscription account and skips key lookup.
+/// When needed, the runtime's device-code sign-in appears in a card with the code and link. The
+/// step waits for the person. A login is never copied from this Mac.
 ///
 /// It runs while the machine's step 7 is running or waits for the person, from the window that
 /// hears of the machine, so the keys are written whether or not the page is open. The sign-ins a
@@ -13,7 +13,7 @@ import Foundation
 @MainActor
 @Observable
 final class MachineSignInDriver {
-    /// One runtime that a key did not sign in: what to do instead.
+    /// One runtime that still needs a sign-in from this Mac.
     struct Card: Identifiable, Equatable {
         var id: String { runtimeID }
         let runtimeID: String
@@ -31,9 +31,12 @@ final class MachineSignInDriver {
     @ObservationIgnored private var loops: [MachineRef: Task<Void, Never>] = [:]
     @ObservationIgnored private var tried: [MachineRef: Set<String>] = [:]
 
-    /// The runtimes that sign in on a machine from a client: the ones the machine's daemon has a
-    /// way for (runtimes/signInKey and runtimes/signInStart).
-    static let clientSignIn: Set<String> = ["claude", "codex"]
+    /// The runtimes that this client can sign in on a machine. Each supports runtimes/signInStart;
+    /// only some also support runtimes/signInKey.
+    static let clientSignIn: Set<String> = ["claude", "codex", "grok"]
+
+    /// These runtimes use account sign-in in setup, not a key from Secrets.
+    private static let accountSignInOnly: Set<String> = ["grok"]
 
     /// Called on each list of the control plane's machines: starts the loop for a machine that is at
     /// step 7.
@@ -79,13 +82,19 @@ final class MachineSignInDriver {
         cards[host] = nil
     }
 
-    /// Try a key from Secrets, then start sign-in on the server.
+    /// Try an allowed key from Secrets, then start sign-in on the server.
     private func attempt(_ status: RuntimeStatus, on host: MachineRef, model: AppModel) async {
         let id = status.runtime.id, name = status.runtime.name
         var card = Card(runtimeID: id, runtimeName: name)
-        let found = try? await model.macClient.call(DaemonAPI.Method.secretsSignInKey,
+        let found: DaemonAPI.SecretSignInKey?
+        if Self.accountSignInOnly.contains(id) {
+            found = nil
+            card.note = "Grok signs in with a Grok Build account. Machine setup does not use an API key."
+        } else {
+            found = try? await model.macClient.call(DaemonAPI.Method.secretsSignInKey,
                                                     DaemonAPI.SecretSignInKeyRequest(runtimeID: id),
                                                     returning: DaemonAPI.SecretSignInKey.self)
+        }
         if let key = found?.value, let secret = found?.name {
             if Self.clientSignIn.contains(id) {
                 do {

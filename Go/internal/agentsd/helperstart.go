@@ -237,9 +237,9 @@ type helperStartHold struct {
 }
 
 // helperHold gives the folder limits and the active hold for a new helper.
-func (d *Daemon) helperHold(folder string) (full string, hold helperStartHold) {
+func (d *Daemon) helperHold(folder string, priority *wire.SessionPriority) (full string, hold helperStartHold) {
 	full = d.helperLimitRefusal(folder)
-	if why := d.broadcastStartHold(folder); why != "" {
+	if why := d.broadcastStartHold(folder, priority != nil && *priority == wire.SessionPriorityHigh); why != "" {
 		return full, helperStartHold{reason: why, until: "the workflow releases its hold and " + scopeWords(folder) + " has a place free"}
 	}
 	if why := d.capacityHold(); why != "" {
@@ -304,7 +304,7 @@ func (d *Daemon) startSession(caller wire.UUID, args map[string]json.RawMessage)
 		return "", &Error{Code: code, Message: "Nothing was started: " + msg}
 	}
 	d.countProject(folder)
-	if full, hold := d.helperHold(folder); full != "" || hold.reason != "" || len(d.helperQueue(folder)) > 0 {
+	if full, hold := d.helperHold(folder, priority); full != "" || hold.reason != "" || len(d.helperQueue(folder)) > 0 {
 		return d.queueHelper(me, prompt, runtimeID, model, effort, mode, worktree, labels, priority, full, hold)
 	}
 	scope := limitScope(folder)
@@ -619,7 +619,7 @@ func (d *Daemon) nextFromQueue(folder string, overRunning bool) *wire.Agent {
 	scope := limitScope(folder)
 	reserved := d.reservedInLocked(scope)
 	for _, q := range d.helperQueue(folder) {
-		if _, starting := d.startingFromQueue[q.ID]; starting || d.broadcastStartHold(folderPath(&q)) != "" {
+		if _, starting := d.startingFromQueue[q.ID]; starting || d.broadcastStartHold(folderPath(&q), priorityRank(&q) == 0) != "" {
 			continue
 		}
 		if int64(len(d.helpersIn(folder))+reserved) >= notArchived {
@@ -858,7 +858,7 @@ func (d *Daemon) startAutoHelper(me *wire.Agent, args map[string]json.RawMessage
 		return "", &Error{Code: code, Message: "Nothing was started: " + msg}
 	}
 	d.countProject(folder)
-	if full, hold := d.helperHold(folder); full != "" || hold.reason != "" || len(d.helperQueue(folder)) > 0 {
+	if full, hold := d.helperHold(folder, priority); full != "" || hold.reason != "" || len(d.helperQueue(folder)) > 0 {
 		w := permissionWord(*levels.Permission)
 		m := ""
 		if levels.Model != nil {

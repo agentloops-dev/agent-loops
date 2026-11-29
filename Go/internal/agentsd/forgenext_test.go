@@ -3,6 +3,7 @@ package agentsd
 import (
 	"encoding/json"
 	"fmt"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -90,6 +91,88 @@ func TestNextCompare(t *testing.T) {
 	}
 	if r := strings.Join(nextReasons(wire.ForgeItem{Milestone: new("Later"), Labels: sized("size:huge")}, false), "; "); r != "no priority; no size" {
 		t.Errorf("reasons: %q", r)
+	}
+}
+
+func TestForgeNextUsesLaneOrder(t *testing.T) {
+	t.Parallel()
+	d, _, gh, _ := forgeDaemon(t)
+	folder := agentsFolder(t, d)
+	repo := forgeRepo{"github", "alexec/agents"}
+	st := d.lineage()
+	for _, lane := range []struct{ name, order string }{
+		{"bugs", "updated-asc"}, {"work", "updated-desc"},
+	} {
+		putPlanningDoc(st, lineage.Snapshot{
+			Ref: "github:lane:alexec/agents#" + lane.name, Title: lane.name,
+			Type: lineage.KindLane, State: lineage.SnapshotOpen, Forge: "github",
+			Query: "repo:alexec/agents is:issue is:open label:" + lane.name, Order: lane.order,
+		}, time.Now())
+	}
+	issue := func(number int, update string, labels ...string) githubmcp.Item {
+		i := planIssue(number, "open", labels...)
+		i.UpdatedAt = "2026-11-" + update + "T00:00:00Z"
+		return i
+	}
+	gh.open = []githubmcp.Item{
+		issue(1, "06", "priority:high", "size:XS"), // Orphan, despite its priority.
+		issue(2, "05", "bugs", "priority:high"),
+		issue(3, "04", "bugs"),
+		issue(4, "01", "work", "priority:high"),
+		issue(5, "03"), // An explicit stamp places this in work.
+		issue(6, "01", "bugs", "on hold"),
+		issue(7, "02", "bugs"),
+	}
+	gh.blockers = map[int][]githubmcp.Ref{7: {{Repo: repo.path, Number: 99, Open: true}}}
+	_, err := st.MergeSnapshot(lineage.Snapshot{
+		Ref: repo.issue(5).Ref, Type: lineage.KindIssue, State: lineage.SnapshotOpen,
+	}, lineageForgeEdges(wire.ForgeItem{Node: repo.issue(5)}, wire.ForgeItemDetail{
+		Body: "Lane: github:lane:alexec/agents#work",
+	}, nil), time.Now())
+	must(t, err)
+
+	next, err := d.forgeNext(t.Context(), wire.ForgeNextRequest{Folder: folder})
+	must(t, err)
+	want := []string{
+		"5: no priority; no size; work (most recently updated first)",
+		"3: no priority; no size; bugs (least recently updated first)",
+		"4: priority high; no size; work (most recently updated first)",
+		"2: priority high; no size; bugs (least recently updated first)",
+		"1: priority high; size XS",
+		"6: on hold; no priority; no size; bugs (least recently updated first)",
+	}
+	if got := nextRows(t, next); strings.Join(got, "\n") != strings.Join(want, "\n") {
+		t.Fatalf("rows:\n%s", strings.Join(got, "\n"))
+	}
+}
+
+func TestForgeNextUsesStandingLaneForParentlessIssues(t *testing.T) {
+	t.Parallel()
+	d, _, gh, _ := forgeDaemon(t)
+	folder := agentsFolder(t, d)
+	putPlanningDoc(d.lineage(), lineage.Snapshot{
+		Ref: "github:lane:alexec/agents#bugs", Title: "Bug lane",
+		Type: lineage.KindLane, State: lineage.SnapshotOpen, Forge: "github",
+		Query: "repo:alexec/agents is:issue is:open no:parent-issue label:bug", Order: "forge-next",
+	}, time.Now())
+	high := planIssue(1, "open", "bug", "priority:high")
+	high.UpdatedAt = "2026-11-03T00:00:00Z"
+	low := planIssue(2, "open", "bug", "priority:low")
+	low.UpdatedAt = "2026-11-01T00:00:00Z"
+	child := planIssue(3, "open", "bug", "priority:high")
+	child.ParentRepo, child.ParentNumber = "alexec/agents", 50
+	gh.epics = []githubmcp.Item{planIssue(50, "open", "epic")}
+	gh.open = []githubmcp.Item{low, child, high}
+
+	next, err := d.forgeNext(t.Context(), wire.ForgeNextRequest{Folder: folder})
+	must(t, err)
+	want := []string{
+		"1: priority high; no size; Bug lane (Work Next order)",
+		"2: priority low; no size; Bug lane (Work Next order)",
+		"3: priority high; no size",
+	}
+	if got := nextRows(t, next); !slices.Equal(got, want) {
+		t.Fatalf("rows: got %q, want %q", got, want)
 	}
 }
 

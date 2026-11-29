@@ -453,7 +453,7 @@ outer:
 	return out
 }
 
-// needsSignIn reports a missing Claude or Codex sign-in on an enrolled server.
+// needsSignIn reports a missing Claude, Codex or Grok sign-in on an enrolled server.
 func (d *Daemon) needsSignIn(runtimeID string) error {
 	if !d.joinedControl.Load() || macToolsHome != "" {
 		return nil
@@ -465,6 +465,10 @@ func (d *Daemon) needsSignIn(runtimeID string) error {
 		}
 	case "codex":
 		if d.ownCodexSignIn() {
+			return nil
+		}
+	case "grok":
+		if ownGrokSignIn() {
 			return nil
 		}
 	default:
