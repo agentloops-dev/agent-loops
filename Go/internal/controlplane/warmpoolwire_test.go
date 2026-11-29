@@ -105,7 +105,12 @@ func TestAPoolMachineIsReadyWithItsProjectsAndAClaimRunsTheRest(t *testing.T) {
 		t.Fatal(err)
 	}
 	for _, id := range setupSteps[5:] {
-		if work = ask(); !work.Claimed || work.Done || work.From == nil || *work.From != id || len(work.Projects) != 1 {
+		work = ask()
+		from := work.From
+		if id != wire.MachineSetupStepIDProjects {
+			from = work.Retry
+		}
+		if !work.Claimed || work.Done || from == nil || *from != id || len(work.Projects) != 1 {
 			t.Fatalf("%s: %+v", id, work)
 		}
 		must(t, p.s.setupStep(ctx, made, rep(id, wire.MachineSetupStateRunning)))
@@ -138,7 +143,7 @@ func failAndTryAgain(t *testing.T, p *plane, made string, ask func() wire.Machin
 		t.Fatalf("a failed step runs again by itself: %+v", work)
 	}
 	must(t, p.s.retrySetup(ctx, made))
-	if work := ask(); work.From == nil || *work.From != id {
+	if work := ask(); work.Retry == nil || *work.Retry != id {
 		t.Fatalf("Try Again: %+v", work)
 	}
 	must(t, p.s.setupStep(ctx, made, rep(id, wire.MachineSetupStateRunning)))
@@ -301,7 +306,7 @@ func TestAMadeMachineRunsItsProjectsAfterYourSetUpRanAgain(t *testing.T) {
 		t.Fatalf("%+v %v", work, err)
 	}
 	must(t, p.s.setupStep(ctx, made, rep(wire.MachineSetupStepIDProjects, wire.MachineSetupStateRunning)))
-	if work, err = p.s.setupWork(ctx, made); err != nil || !work.Done || work.From != nil {
+	if work, err = p.s.setupWork(ctx, made); err != nil || work.Done || work.From != nil {
 		t.Fatalf("once the projects began: %+v %v", work, err)
 	}
 }

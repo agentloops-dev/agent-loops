@@ -87,6 +87,9 @@ func (d *Daemon) forwardSetupReports(ctx context.Context, file string, every tim
 		if err != nil {
 			continue
 		}
+		if batch.Offset < len(batch.Data) {
+			watch = true
+		}
 		prelude = prelude || batch.Offset > 0
 		offset, started, refusal := forwardSetupReportLines(ctx, *ask, batch.Data, batch.Offset, prelude, d.controlHas(wire.CapMachineSetupAttempt1))
 		prelude = started

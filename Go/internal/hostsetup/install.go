@@ -178,7 +178,8 @@ func Run(ctx context.Context, o Options, d Deps) error {
 		err = runAfterInstall(ctx, o, d, l, rep, digits, done, false)
 	}
 	if ctx.Err() == nil {
-		return errors.Join(err, keepInstaller(l.Root, nil))
+		saved.Finished = true
+		return errors.Join(err, keepInstaller(l.Root, saved))
 	}
 	return err
 }

@@ -248,22 +248,26 @@ func (s *Service) setupWork(ctx context.Context, host string) (wire.MachineSetup
 		s.endUserNeverBegan(ctx, host)
 		stored, _, err = s.readMachineSetup(ctx, host)
 	}
-	if err == nil && stored != nil && stored.waitUser(time.Now()) {
-		// Your set-up first (#7416): the host asks again.
-		return wire.MachineSetupWork{WaitUser: new(true), Projects: []wire.MachineSetupProject{}}, nil
+	if err != nil {
+		return none, fail(storeUnavailable, "The machine's set-up could not be read: %v", err)
 	}
-	if err == nil && stored != nil && stored.userFailed() {
+	retry := stored.retryNext()
+	if stored != nil && stored.waitUser(time.Now()) {
+		// Your set-up first (#7416): the host asks again.
+		return wire.MachineSetupWork{Retry: retry, WaitUser: new(true), Projects: []wire.MachineSetupProject{}}, nil
+	}
+	if stored != nil && stored.userFailed() {
 		// It failed (#7546): the projects do not start, and the host asks again when it runs again.
 		return wire.MachineSetupWork{UserFailed: new(true), Projects: []wire.MachineSetupProject{}}, nil
 	}
 	if s.pools == nil {
 		return madeWork(stored, none), nil
 	}
-	if err != nil {
-		return none, fail(storeUnavailable, "The machine's set-up could not be read: %v", err)
-	}
 	if stored != nil && stored.claimed() {
-		work := wire.MachineSetupWork{Pool: true, Claimed: true, Done: stored.Ready != nil, From: stored.next()}
+		work := wire.MachineSetupWork{Pool: true, Claimed: true, Done: stored.Ready != nil && !stored.failed(), From: stored.next(), Retry: retry}
+		if retry != nil && work.From != nil && *retry != *work.From {
+			work.From = nil
+		}
 		work.Projects, err = s.setupProjects(ctx, s.ownerOf(host), host, stored.Projects)
 		return work, err
 	}
@@ -274,7 +278,7 @@ func (s *Service) setupWork(ctx context.Context, host string) (wire.MachineSetup
 	if p == nil {
 		return madeWork(stored, none), nil
 	}
-	work := wire.MachineSetupWork{Pool: true}
+	work := wire.MachineSetupWork{Pool: true, Retry: retry}
 	work.Projects, err = s.setupProjects(ctx, p.Owner, host, p.Projects)
 	return work, err
 }
@@ -285,8 +289,10 @@ func madeWork(stored *storedSetup, none wire.MachineSetupWork) wire.MachineSetup
 	if stored == nil {
 		return none
 	}
-	if from := stored.madeNext(); from != nil {
-		return wire.MachineSetupWork{From: from, Projects: []wire.MachineSetupProject{}}
+	none.Done = stored.Ready != nil && !stored.failed()
+	none.Retry = stored.retryNext()
+	if none.Retry == nil {
+		none.From = stored.madeNext()
 	}
 	return none
 }

@@ -66,7 +66,10 @@ when you click **Install** under **Runtimes**. The server needs glibc 2.28 or la
 3. **Install runtimes** (Claude and Codex, or each `--runtime <id>`) and **send projects**, at the same time. For each `--project <folder>` on the machine, a script `.agents/setup.sh` in the project runs with `bash -e`, as the machine's user, in the folder, with `AGENTS_SETUP=1`, `AGENTS_PROJECT`, `AGENTS_MACHINE` and `AGENTS_FROM_POOL` (`1` with `--from-pool`) and no credentials, for up to 10 minutes. Its exit code is the result, and its last lines are shown when it fails. Write it so that it is safe to run again. Put its own checks (`command -v node`, a version) at its end, so that a check that fails makes the run fail. A failure is for that project only: the machine is still ready for others. One script runs at a time on a machine. It runs again later when the project is sent to the machine, and when a send changes the script ([Send a folder to a server](send-a-folder-to-a-machine.md#the-projects-set-up-script)).
 4. **Smoke session** (step 8): once the first runtime is signed in, it starts one short session there with the runtime's cheapest model, in the first project (with none, in a scratch project inside the host's own folder, which it removes at the end, so the machine user's home does not become a folder), and checks that it answers and ends its turn. The step says the time to the first word. It fails after 2 minutes with the runtime's error. The session is archived either way. `--no-smoke` leaves it out.
 
-Run it again and it does only what is missing: a host that runs and has joined is left alone. That is also how **Try Again** works. It runs no cloud-init and no systemd one-shot units, so it works in a Docker container too.
+After the machine joins, select **Try Again** on its page to start from the first failed step.
+The machine runs the remaining steps when it connects to the control plane. A smoke session
+that passed stays passed. For **Root set-up**, the machine reads the result of root.sh again.
+The installer also works in a Docker container.
 
 ### Or let it ask to join
 

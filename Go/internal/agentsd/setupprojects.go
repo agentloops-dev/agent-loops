@@ -409,12 +409,13 @@ func (d *Daemon) seedHere(folder, origin string, say func(string)) ([]string, *w
 // continueSetup asks what the machine's set-up has left, and runs it. It says false when
 // nothing is left to ask for: no pool made the machine and nothing waits, or it is ready.
 func (d *Daemon) continueSetup(ctx context.Context) bool {
-	if d.setupRuns.Load() {
-		return true
-	}
 	work, err := d.askSetupWork(ctx)
 	if err != nil {
 		return !noSetupWork(err)
+	}
+	if work.Retry != nil {
+		d.retrySetupStep(work)
+		return true
 	}
 	made := !work.Pool && work.From != nil
 	if made && !d.installerGone() {
@@ -422,7 +423,7 @@ func (d *Daemon) continueSetup(ctx context.Context) bool {
 		return true
 	}
 	if !made && (!work.Pool || work.Done) {
-		return false
+		return !work.Done
 	}
 	if !made && !work.Claimed || work.From == nil || d.setupRuns.Swap(true) {
 		return true
@@ -436,18 +437,54 @@ func (d *Daemon) continueSetup(ctx context.Context) bool {
 			return
 		}
 		// A machine that no pool made has the steps its installer did not run (#7559).
-		o := hostsetup.Options{Name: d.ownName(), Home: home, FromPool: !made}
-		for _, p := range work.Projects {
-			if folder, err := d.poolFolder(filepath.Base(p.Path)); err == nil && isDir(folder) {
-				o.Projects = append(o.Projects, folder)
-			}
-		}
+		o := d.setupOptions(home, work)
 		deps := hostsetup.Deps{Call: d.callOwn}
 		if err := hostsetup.Continue(d.hostCtx(), o, deps, d.Store.Loc.Root, from); err != nil {
 			log.Printf("set-up: from %s: %v", from, err)
 		}
 	})
 	return true
+}
+
+// retrySetupStep runs the step supplied by the control plane. Your set-up can run
+// while the installer waits for it, so it has its own lock.
+func (d *Daemon) retrySetupStep(work wire.MachineSetupWork) {
+	step := *work.Retry
+	if step == wire.MachineSetupStepIDUser {
+		if err := d.runUserSetupAgain(); err != nil && !errors.Is(err, errSetupRuns) {
+			rep := hostsetup.MoreReports(d.hostCtx(), d.Store.Loc.Root)
+			rep.Say(step, wire.MachineSetupStateRunning, "Trying setup.sh again", "")
+			rep.Say(step, wire.MachineSetupStateFailed, "", err.Error())
+		}
+		return
+	}
+	if d.setupRuns.Swap(true) {
+		return
+	}
+	d.goJob("retry set-up step", func() {
+		defer d.setupRuns.Store(false)
+		home, err := os.UserHomeDir()
+		if err != nil {
+			log.Printf("set-up: no home folder: %v", err)
+			return
+		}
+		o := d.setupOptions(home, work)
+		o.Smoke = !work.Pool || work.Claimed
+		deps := hostsetup.Deps{Call: d.callOwn, RootFolder: rootSetupFolder}
+		if err := hostsetup.RetryStep(d.hostCtx(), o, deps, d.Store.Loc.Root, step); err != nil {
+			log.Printf("set-up: retry %s: %v", step, err)
+		}
+	})
+}
+
+func (d *Daemon) setupOptions(home string, work wire.MachineSetupWork) hostsetup.Options {
+	o := hostsetup.Options{Name: d.ownName(), Home: home, FromPool: work.Claimed}
+	for _, p := range work.Projects {
+		if folder, err := d.poolFolder(filepath.Base(p.Path)); err == nil && isDir(folder) {
+			o.Projects = append(o.Projects, folder)
+		}
+	}
+	return o
 }
 
 // ownConn is the connection of a call this host makes of itself: nothing is written to it.

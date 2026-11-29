@@ -14,6 +14,7 @@ import (
 // The checkpoint has only what the installer needs after the host joins. The join
 // credential stays in its existing one-time hand-off file.
 type installCheckpoint struct {
+	Finished    bool     `json:"finished,omitempty"`
 	Name        string   `json:"name"`
 	Digits      string   `json:"digits,omitempty"`
 	Runtimes    []string `json:"runtimes,omitempty"`
@@ -65,7 +66,7 @@ func ResumeInstaller(ctx context.Context, root, home string, deps Deps) (busy bo
 	}
 	defer lock.Close()
 	state, err := readSetupState(root)
-	if err != nil || state.Installer == nil {
+	if err != nil || state.Installer == nil || state.Installer.Finished {
 		return false, err
 	}
 	if !layout.joined() {
@@ -90,8 +91,9 @@ func ResumeInstaller(ctx context.Context, root, home string, deps Deps) (busy bo
 	projects := state.Steps[wire.MachineSetupStepIDProjects]
 	err = runAfterInstall(ctx, o, deps, layout, reporter, saved.Digits, done, projects.FromPool != nil && *projects.FromPool)
 	if ctx.Err() == nil {
-		if clearErr := keepInstaller(root, nil); clearErr != nil {
-			err = errors.Join(err, fmt.Errorf("clearing the set-up checkpoint: %w", clearErr))
+		saved.Finished = true
+		if keepErr := keepInstaller(root, saved); keepErr != nil {
+			err = errors.Join(err, fmt.Errorf("finishing the set-up checkpoint: %w", keepErr))
 		}
 	}
 	return false, err
