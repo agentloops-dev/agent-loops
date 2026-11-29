@@ -47,6 +47,7 @@ struct WorkflowPage: View {
     /// opening another in this same view — lets those go (#285). A bigger page of the
     /// same workflow is not a leaving.
     @State private var runsHeld: RunsHeld?
+    @AppStorage(FeatureFlag.labelledWorkflows.key, store: WindowDefaults.store) private var labelledWorkflowsOn = false
     @State private var confirmsDelete = false
     /// Which half of the page is on show (#863). Kept when another workflow is opened,
     /// so someone reading runs goes on reading runs.
@@ -154,7 +155,11 @@ struct WorkflowPage: View {
                 if workflow.problem != nil {
                     broken(workflow)
                 }
-                history(summary)
+                if showsBroadcasts(summary) {
+                    WorkflowBroadcastHistory(summary: summary)
+                } else {
+                    history(summary)
+                }
             case .configuration:
                 form(summary)
                 triggers(summary)
@@ -199,7 +204,7 @@ struct WorkflowPage: View {
                 // thing better and next to the file it is about — twice is a stutter,
                 // and the grey copy is the one carrying less.
                 if summary.workflow.problem == nil {
-                    Text(summary.workflow.summary)
+                    Text(showsBroadcasts(summary) ? WorkflowBroadcastWords.heading(summary.workflow) : summary.workflow.summary)
                         .appText(.supporting)
                         .foregroundStyle(.secondary)
                         .fixedSize(horizontal: false, vertical: true)
@@ -364,6 +369,10 @@ struct WorkflowPage: View {
     private func status(_ summary: WorkflowSummary) -> some View {
         VStack(alignment: .leading, spacing: 8) {
             sectionTitle("Status")
+            if showsBroadcasts(summary) {
+                WorkflowBroadcastStatusRows(summary: summary, host: place.host)
+                    .id(summary.id)
+            }
             VStack(alignment: .leading, spacing: 0) {
                 let lines = summary.statusLines
                 ForEach(Array(lines.enumerated()), id: \.element.id) { index, line in
@@ -377,6 +386,10 @@ struct WorkflowPage: View {
                                 keep: { await model.answerReadyMade(summary, take: false) })
             }
         }
+    }
+
+    private func showsBroadcasts(_ summary: WorkflowSummary) -> Bool {
+        labelledWorkflowsOn && summary.workflow.to != nil
     }
 
     private func statusRow(_ line: WorkflowStatusLine) -> some View {

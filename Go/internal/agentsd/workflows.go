@@ -639,8 +639,8 @@ func (d *Daemon) summaryLocked(folder, id string, over map[string]wire.WorkflowL
 		s.HearsFor = &bot
 	}
 	s.McpTriggers = d.mcpTriggerStatuses(folder, id)
-	if isLabelled(f.wf) {
-		s.Broadcasts = d.broadcastStatuses(folder, id)
+	if isLabelled(f.wf) && d.labelledWorkflowsOn() {
+		d.setBroadcastStatuses(&s, folder, id, *f.wf.To)
 	}
 	if f.scope == "user" {
 		if home := d.personalHome(); home != "" && loadReadyMade(home).has(id) {
@@ -1441,6 +1441,9 @@ func (d *Daemon) registerWorkflows() {
 	})
 	On(d, wire.CallWorkflowsApprove, func(ctx context.Context, c *Client, r wire.WorkflowApproveRequest) (wire.WorkflowSummary, error) {
 		return d.approveWorkflow(r, true)
+	})
+	On(d, wire.CallWorkflowsEndBroadcast, func(ctx context.Context, c *Client, r wire.WorkflowEndBroadcastRequest) (wire.WorkflowSummary, error) {
+		return d.endWorkflowBroadcast(r)
 	})
 	On(d, wire.CallWorkflowsRun, func(ctx context.Context, c *Client, r wire.WorkflowRequest) (wire.WorkflowSummary, error) {
 		return d.runWorkflow(r)

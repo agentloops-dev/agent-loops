@@ -51,6 +51,7 @@ Check the build and say whether it is green.
 | `until:` | Events, as `on:` takes them | For `agent: labelled` only (#6955): the events that end its broadcast. A server's event is heard only while a broadcast is active. See [When a broadcast ends](#when-a-broadcast-ends). |
 | `for:` | A length of time, such as `4h` or `2d` | For `agent: labelled` only: the most a broadcast lasts. Without it, 24 hours; 7 days at most. |
 | `match:` | A detail of the events, or a list of them, such as `volume` | For `agent: labelled` only: the details a start and an end must share, so two low volumes are two broadcasts. For a server's event, a detail of the server's own, such as `repo`. |
+| `hold-starts:` | `true` or `false` | For `agent: labelled` only. `true` queues agent starts in this folder while the broadcast is active. Set `for:` to give the time limit. |
 | `end-message:` | Words | For `agent: labelled` only: what a session that read the broadcast is told once, at its next turn after the end. |
 | `permission-mode:` | `plan`, `ask`, `approve-for-me` or `bypass-permissions`; or, on a named runtime, one of its own modes, such as `acceptEdits` | The mode the agent runs in. A workflow runs with nobody watching, so `plan` is how to say it must not change anything. The four words are the same on every runtime ([Use Auto](../how-to/use-auto.md#read-and-change-the-mappings) says what each is on each runtime): use them. On Auto, three of Claude's own modes are read as a word (#2873): `default` as `ask`, `auto` as `approve-for-me` and `bypassPermissions` as `bypass-permissions`. |
 | `permission-requests:` | `request-cards` or `yes-to-all` | Cursor, Grok and OpenCode only: whether each permission request is a card, or the app says yes to it. Without it, the value from Settings. On Auto it follows `permission-mode:`. |
@@ -322,7 +323,8 @@ that read the old words gets the new ones at its next turn. The workflow's coold
 as to any run. Its `workflow.ran` event says who was told now (`told`, `told_sessions`),
 how many hear it at their next turn (`next_turn`), and who was not told now and why
 (`not_told`). The workflow's page lists its active broadcasts, with how many sessions
-match now and how many were told.
+match now and how many were told. Before a run, the page shows how many sessions
+a new broadcast would reach.
 
 The broadcasts are in `broadcasts.json` in the app's folder, a bounded small file: 50
 broadcasts at most (an ended one goes first to make room, else a new one is refused and
@@ -359,9 +361,10 @@ A broadcast is **active** from its start to its end (#6955). It ends at the firs
   details, ends at any `until:` event);
 - the end of `for:`, 24 hours without it. This ends the broadcast, not the alarm: the disk
   stays low, and no new `machine.disk_low` comes until it was ok again;
+- selecting **End Now** beside that broadcast on the Mac workflow page;
 - turning the workflow off, archiving it, or deleting it.
 
-Nothing was queued, so at the end a session that did not read it gets nothing. A session
+At the end, a session that did not read the broadcast gets no message. A session
 that read it gets the end message once, at its next turn: a line that says the workflow
 ended, then `end-message:`. The end raises `workflow.completed` with no agent, and
 `ended_by` says why.
@@ -369,6 +372,11 @@ ended, then `end-message:`. The end raises `workflow.completed` with no agent, a
 After a restart, the disk's state decides: a broadcast started by `machine.disk_low`, with
 `until:`, whose volume is no longer low ended while the app was away. Other events rely on
 `for:`.
+
+With `hold-starts: true`, new sessions that agents start in this folder join the queue
+until the broadcast ends and a place is free. The queue includes high-priority starts
+and gives the workflow name as the reason. A person can still start a session, and
+sessions that are already running can still use their tools.
 
 ## One run at a time
 

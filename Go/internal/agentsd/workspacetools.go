@@ -447,7 +447,7 @@ func (d *Daemon) deleteFailedMake(since time.Time, agent wire.UUID, provider *wi
 // agentWho is an agent as the control plane's log and the card name it: "Claude (fix-login)".
 func (d *Daemon) agentWho(agent wire.UUID) string {
 	if agent == "" {
-		// The person, in a client: Send to ‹machine›… (#4613).
+		// A person requested the transfer in a client.
 		return "You"
 	}
 	a := d.Store.Agent(agent)

@@ -352,8 +352,18 @@ func (f *fakeRuntime) ResumeSession(_ context.Context, r sdk.ResumeSessionReques
 // one called signedout it wants a sign-in, as Cursor and Antigravity do (#1430).
 func (f *fakeRuntime) NewSession(_ context.Context, r sdk.NewSessionRequest) (sdk.NewSessionResponse, error) {
 	var out sdk.NewSessionResponse
-	if filepath.Base(r.Cwd) == "signedout" {
+	switch filepath.Base(r.Cwd) {
+	case "signedout":
 		return out, &sdk.RequestError{Code: authRequired, Message: "Authentication required"}
+	case "codex-revoked":
+		if err := os.Remove(filepath.Join(f.getenv("CODEX_HOME"), "auth.json")); err != nil {
+			return out, err
+		}
+		return out, &sdk.RequestError{Code: -32603, Message: "Internal error",
+			Data: map[string]any{"details": "Your access token could not be refreshed because your refresh token was revoked. You have been logged out."}}
+	case "codex-start-failed":
+		return out, &sdk.RequestError{Code: -32603, Message: "Internal error",
+			Data: map[string]any{"details": "Could not create the session directory"}}
 	}
 	b, _ := json.Marshal(r.Meta)
 	f.sandboxOff = strings.Contains(string(b), `"sandbox":{"enabled":false}`)

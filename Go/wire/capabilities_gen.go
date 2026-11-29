@@ -243,7 +243,6 @@ const CapRuntimesSignIn1 = "runtimes.sign-in/1"
 const CapRuntimes1 = "runtimes/1"
 const CapSandbox1 = "sandbox/1"
 const CapSealing1 = "sealing/1"
-const CapSend1 = "send/1"
 const CapSessionSummary1 = "session-summary/1"
 const CapSessionsElsewhere1 = "sessions.elsewhere/1"
 const CapSessionsMove1 = "sessions.move/1"
@@ -276,6 +275,7 @@ const CapWorkGoalStrip1 = "work.goal-strip/1"
 const CapWorkLaneBoard1 = "work.lane-board/1"
 const CapWorkSuggestLeads1 = "work.suggest-leads/1"
 const CapWorkTimeline1 = "work.timeline/1"
+const CapWorkflowBroadcasts1 = "workflow-broadcasts/1"
 const CapWorkflow1 = "workflow/1"
 const CapWorkflows1 = "workflows/1"
 const CapWorktrees1 = "worktrees/1"
@@ -459,11 +459,9 @@ var HostCapabilities = pairs([][2]string{
 	{"folders/receiveSeed", "folders.seed/1"},
 	{"folders/receiveState", "folders/1"},
 	{"folders/receiveUpload", "folders/1"},
-	{"folders/send", "send/1"},
 	{"folders/sendFacts", "folders/1"},
 	{"folders/sendPack", "folders/1"},
 	{"folders/sendRead", "folders/1"},
-	{"folders/sends", "send/1"},
 	{"folders/setDiskSpace", "folders/1"},
 	{"folders/setHelperLimits", "folders/1"},
 	{"folders/setPRCostComment", "lineage.comment/1"},
@@ -720,6 +718,7 @@ var HostCapabilities = pairs([][2]string{
 	{"workflows/delete", "workflows/1"},
 	{"workflows/deny", "workflows/1"},
 	{"workflows/enable", "workflows/1"},
+	{"workflows/endBroadcast", "workflow-broadcasts/1"},
 	{"workflows/limit", "workflows/1"},
 	{"workflows/list", "workflows/1"},
 	{"workflows/mcpTrigger/clearMissed", "workflows/1"},
@@ -786,7 +785,6 @@ var HostCapabilities = pairs([][2]string{
 	{"runtimes/allowancesChanged", "runtimes/1"},
 	{"sandbox/changed", "sandbox/1"},
 	{"selfUpdate/changed", "host.update/1"},
-	{"send/changed", "send/1"},
 	{"shell/output", "shell/1"},
 	{"shell/stateChanged", "shell/1"},
 	{"storage/writeFailed", "storage/1"},
@@ -850,7 +848,6 @@ var HostNotifications = set([]string{
 	"runtimes/allowancesChanged",
 	"sandbox/changed",
 	"selfUpdate/changed",
-	"send/changed",
 	"shell/output",
 	"shell/stateChanged",
 	"storage/writeFailed",

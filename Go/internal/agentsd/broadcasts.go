@@ -69,11 +69,33 @@ type broadcast struct {
 	StartEvent string `json:"startEvent,omitzero"`
 	Volume     string `json:"volume,omitzero"`
 	HasUntil   bool   `json:"hasUntil,omitzero"`
+	HoldStarts bool   `json:"holdStarts,omitzero"`
 	// Unreached is the sessions not told because 200 had read it.
 	Unreached int64 `json:"unreached,omitzero"`
 }
 
 func (b *broadcast) active(at time.Time) bool { return b.EndedAt == nil && at.Before(b.EndsAt.Time()) }
+
+// broadcastStartHold gives the reason to hold agent starts in this folder. The
+// broadcast's recipient labels govern message delivery only.
+func (d *Daemon) broadcastStartHold(folder string) string {
+	if d.broadcastFile == nil {
+		return ""
+	}
+	at := nowFunc()
+	d.broadcastMu.Lock()
+	var hold *broadcast
+	for _, b := range d.broadcastsLocked() {
+		if b.Folder == folder && b.HoldStarts && b.active(at) && (hold == nil || b.Name < hold.Name) {
+			hold = &b
+		}
+	}
+	d.broadcastMu.Unlock()
+	if hold == nil || !d.labelledWorkflowsOn() {
+		return ""
+	}
+	return "the workflow “" + hold.Name + "” is holding agent starts"
+}
 
 func (b *broadcast) readBy(id wire.UUID) bool {
 	for _, r := range b.Reads {
@@ -90,6 +112,8 @@ type broadcastBook struct {
 	broadcastFile *store.JSONFile[broadcast]
 	// broadcastCopy is the file as last written or read; nil before the first read.
 	broadcastCopy map[string]broadcast
+	// One batch of workflow status notifications for reads in the last five seconds.
+	broadcastReadUpdates map[string][2]string
 	// diskRechecked is whether the first disk look since the start has ended the broadcasts
 	// that ended while the daemon was away (#6955).
 	diskRechecked bool
@@ -261,7 +285,8 @@ func (d *Daemon) startBroadcast(fr fireRequest, w wire.Workflow, text string) (b
 	}
 	b = broadcast{ID: store.NewUUID(), Folder: fr.folder, WorkflowID: fr.id, Name: w.Name, Text: text, Revision: 1,
 		EndText: broadcastEndText(w), To: *w.To, Deliver: deliverOf(w), StartedAt: wire.DateOf(at), StartedBy: by,
-		EndsAt: wire.DateOf(at.Add(broadcastForOf(w))), Reads: []broadcastRead{}, HasUntil: len(w.Until) > 0}
+		EndsAt: wire.DateOf(at.Add(broadcastForOf(w))), Reads: []broadcastRead{}, HasUntil: len(w.Until) > 0,
+		HoldStarts: w.HoldStarts != nil && *w.HoldStarts}
 	if fr.event != nil {
 		b.MatchKey, b.StartEvent, b.Volume = broadcastMatchKey(w.Match, fr.event), fr.event.Name, fr.event.Details["volume"]
 		if l := fr.event.Details["level"]; l != "" {
@@ -546,23 +571,48 @@ func (d *Daemon) broadcastTurnText(id wire.UUID) string {
 	d.endBroadcastsOfStoppedWorkflows()
 	at := nowFunc()
 	d.broadcastMu.Lock()
-	defer d.broadcastMu.Unlock()
-	due := false
+	var due [][2]string
 	for _, b := range d.broadcastsLocked() {
 		if b.endDue(id, at) || b.active(at) && !b.readBy(id) && broadcastMatches(b.To, folder, a) {
-			due = true
-			break
+			due = append(due, [2]string{b.Folder, b.WorkflowID})
 		}
 	}
-	if !due {
+	if len(due) == 0 {
+		d.broadcastMu.Unlock()
 		return ""
 	}
 	var texts []string
-	_ = d.updateBroadcastsLocked(func(m map[string]broadcast) error {
+	err := d.updateBroadcastsLocked(func(m map[string]broadcast) error {
 		texts = takeBroadcasts(m, a, folder, at)
 		return nil
 	})
+	if err == nil {
+		d.queueBroadcastReadUpdatesLocked(due)
+	}
+	d.broadcastMu.Unlock()
 	return strings.Join(texts, "\n\n")
+}
+
+// queueBroadcastReadUpdatesLocked sends the latest counts once per workflow in a batch.
+func (d *Daemon) queueBroadcastReadUpdatesLocked(due [][2]string) {
+	if d.broadcastReadUpdates == nil {
+		d.broadcastReadUpdates = make(map[string][2]string)
+		time.AfterFunc(5*time.Second, d.jobFunc("broadcast read updates", func() {
+			d.broadcastMu.Lock()
+			pending := d.broadcastReadUpdates
+			d.broadcastReadUpdates = nil
+			d.broadcastMu.Unlock()
+			for _, item := range pending {
+				d.tellWorkflow(item[0], item[1])
+			}
+		}))
+	}
+	for _, item := range due {
+		if len(d.broadcastReadUpdates) >= broadcastsMost {
+			break
+		}
+		d.broadcastReadUpdates[workflowKey(item[0], item[1])] = item
+	}
 }
 
 // takeBroadcasts marks each due broadcast read by a, and is their words, the oldest first: the
@@ -620,42 +670,63 @@ func readIndex(reads []broadcastRead, id wire.UUID) int {
 	return -1
 }
 
-// broadcastStatuses is a workflow's active broadcasts for its summary, the newest first.
-func (d *Daemon) broadcastStatuses(folder, workflowID string) []wire.WorkflowBroadcastStatus {
+// setBroadcastStatuses adds a bounded view of the workflow's broadcasts and the count
+// for a new run. All counts use the same snapshot of this folder's live sessions.
+func (d *Daemon) setBroadcastStatuses(summary *wire.WorkflowSummary, folder, workflowID string, to wire.WorkflowTo) {
 	at := nowFunc()
 	d.broadcastMu.Lock()
-	var mine []broadcast
+	var active []broadcast
+	var ended *broadcast
 	for _, b := range d.broadcastsLocked() {
-		if b.Folder == folder && b.WorkflowID == workflowID && b.active(at) {
-			mine = append(mine, b)
+		if b.Folder != folder || b.WorkflowID != workflowID {
+			continue
+		}
+		if b.active(at) {
+			active = append(active, b)
+		} else if b.EndedAt != nil && (ended == nil || b.EndedAt.Time().After(ended.EndedAt.Time())) {
+			ended = &b
 		}
 	}
 	d.broadcastMu.Unlock()
-	if len(mine) == 0 {
-		return nil
-	}
-	sort.Slice(mine, func(i, j int) bool { return mine[i].StartedAt.Time().After(mine[j].StartedAt.Time()) })
-	if len(mine) > broadcastsListed {
-		mine = mine[:broadcastsListed]
-	}
-	agents := d.Store.Agents()
-	out := make([]wire.WorkflowBroadcastStatus, 0, len(mine))
-	for _, b := range mine {
-		reachable := int64(0)
+	sort.Slice(active, func(i, j int) bool { return active[i].StartedAt.Time().After(active[j].StartedAt.Time()) })
+	active = active[:min(len(active), broadcastsListed)]
+
+	agents := d.Store.LiveAgentsIn(folder)
+	reach := func(target wire.WorkflowTo) int64 {
+		var count int64
 		for i := range agents {
-			if broadcastMatches(b.To, folder, &agents[i]) {
-				reachable++
+			if broadcastMatches(target, folder, &agents[i]) {
+				count++
 			}
 		}
-		s := wire.WorkflowBroadcastStatus{ID: b.ID, StartedAt: b.StartedAt, EndsAt: b.EndsAt,
-			Reachable: reachable, Read: int64(len(b.Reads)), Level: b.Level}
-		if b.MatchKey != "" {
-			k := b.MatchKey
-			s.MatchKey = &k
-		}
-		out = append(out, s)
+		return count
 	}
-	return out
+	status := func(b broadcast) wire.WorkflowBroadcastStatus {
+		s := wire.WorkflowBroadcastStatus{ID: b.ID, StartedAt: b.StartedAt, EndsAt: b.EndsAt,
+			Reachable: reach(b.To), Read: int64(len(b.Reads)), Level: b.Level, EndedAt: b.EndedAt, EndedBy: b.EndedBy}
+		if b.MatchKey != "" {
+			s.MatchKey = &b.MatchKey
+		}
+		if b.EndedAt != nil && b.EndText != "" {
+			var told int64
+			for _, read := range b.Reads {
+				if read.EndToldAt != nil {
+					told++
+				}
+			}
+			s.EndTold = &told
+		}
+		return s
+	}
+	reachable, readAt := reach(to), wire.DateOf(at)
+	summary.BroadcastReachable, summary.BroadcastsReadAt = &reachable, &readAt
+	for _, b := range active {
+		summary.Broadcasts = append(summary.Broadcasts, status(b))
+	}
+	if ended != nil {
+		s := status(*ended)
+		summary.LastEndedBroadcast = &s
+	}
 }
 
 // sweepBroadcasts is the hourly sweep's part: it ends those whose time is up, drops those

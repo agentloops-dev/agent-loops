@@ -1,11 +1,13 @@
 package agentsd
 
 import (
+	"log"
 	"sort"
 	"strconv"
 	"strings"
 	"time"
 
+	"github.com/agentloops-dev/agent-loops/Go/internal/agentsd/store"
 	"github.com/agentloops-dev/agent-loops/Go/wire"
 )
 
@@ -20,6 +22,7 @@ const broadcastForMost = 7 * 24 * time.Hour
 // Who or what ended a broadcast: endedBy in broadcasts.json.
 const (
 	endedByEvent    = "event"
+	endedByPerson   = "person"
 	endedByTime     = "time"
 	endedByOff      = "off"
 	endedByArchived = "archived"
@@ -82,14 +85,22 @@ func (b *broadcast) endDue(id wire.UUID, at time.Time) bool {
 	return false
 }
 
-// endBroadcastsWhere ends each active broadcast for which by gives a reason, and says each on
-// the log. It is the broadcasts ended.
-func (d *Daemon) endBroadcastsWhere(by func(b *broadcast) string) []broadcast {
+// endBroadcastsWhere logs a save failure when there is no person waiting for a reply.
+func (d *Daemon) endBroadcastsWhere(by func(b *broadcast) string) {
+	if err := d.saveBroadcastEnds(by); err != nil {
+		log.Printf("workflows: could not save the end of a broadcast: %v", err)
+	}
+}
+
+// saveBroadcastEnds ends each broadcast for which by gives a reason and reports the
+// ends after the change is saved.
+func (d *Daemon) saveBroadcastEnds(by func(b *broadcast) string) error {
 	if d.broadcastFile == nil {
 		return nil
 	}
 	at := nowFunc()
 	var ended []broadcast
+	var err error
 	d.broadcastMu.Lock()
 	due := false
 	for _, b := range d.broadcastsLocked() {
@@ -99,7 +110,7 @@ func (d *Daemon) endBroadcastsWhere(by func(b *broadcast) string) []broadcast {
 		}
 	}
 	if due {
-		_ = d.updateBroadcastsLocked(func(m map[string]broadcast) error {
+		err = d.updateBroadcastsLocked(func(m map[string]broadcast) error {
 			for k, b := range m {
 				if b.EndedAt != nil {
 					continue
@@ -120,8 +131,31 @@ func (d *Daemon) endBroadcastsWhere(by func(b *broadcast) string) []broadcast {
 		})
 	}
 	d.broadcastMu.Unlock()
-	d.noteBroadcastsEnded(ended)
-	return ended
+	if err == nil {
+		d.noteBroadcastsEnded(ended)
+	}
+	return err
+}
+
+// endWorkflowBroadcast uses the same end path as an until: event. A repeated request
+// succeeds after the broadcast ends, and cannot affect another broadcast or folder.
+func (d *Daemon) endWorkflowBroadcast(r wire.WorkflowEndBroadcastRequest) (wire.WorkflowSummary, error) {
+	folder := store.FolderPath(r.Folder)
+	if !d.labelledWorkflowsOn() {
+		return wire.WorkflowSummary{}, errLabelledWorkflowsOff
+	}
+	if _, err := d.oneWorkflow(folder, r.WorkflowID); err != nil {
+		return wire.WorkflowSummary{}, err
+	}
+	if err := d.saveBroadcastEnds(func(b *broadcast) string {
+		if b.Folder == folder && b.WorkflowID == r.WorkflowID && b.ID == r.BroadcastID {
+			return endedByPerson
+		}
+		return ""
+	}); err != nil {
+		return wire.WorkflowSummary{}, err
+	}
+	return d.oneWorkflow(folder, r.WorkflowID)
 }
 
 // noteBroadcastsEnded raises workflow.completed, with no agent, for each, and tells clients.
@@ -131,6 +165,7 @@ func (d *Daemon) noteBroadcastsEnded(ended []broadcast) {
 	}
 	sort.Slice(ended, func(i, j int) bool { return ended[i].StartedAt.Time().Before(ended[j].StartedAt.Time()) })
 	told := map[string]bool{}
+	released := map[string]bool{}
 	for _, b := range ended {
 		by := ""
 		if b.EndedBy != nil {
@@ -147,6 +182,10 @@ func (d *Daemon) noteBroadcastsEnded(ended []broadcast) {
 			told[k] = true
 			d.tellWorkflow(b.Folder, b.WorkflowID)
 		}
+		if b.HoldStarts && !released[b.Folder] {
+			released[b.Folder] = true
+			d.checkQueueSoon(b.Folder)
+		}
 	}
 	// An until: of a server's event is subscribed to only while a broadcast is active.
 	d.kickMCPEvents()
@@ -154,6 +193,8 @@ func (d *Daemon) noteBroadcastsEnded(ended []broadcast) {
 
 func broadcastEndedWords(by string) string {
 	switch by {
+	case endedByPerson:
+		return " by request"
 	case endedByEvent:
 		return " at its until: event"
 	case endedByTime:

@@ -13423,10 +13423,7 @@ export interface ReceiveState {
   heads: string[];
 }
 
-/**
- * Asks a host about a folder a Mac will send a repository to (Send to ‹host›…, #1123). `folder` may
- * start with ~/.
- */
+/** Asks a host about a folder named for a transfer. `folder` may start with ~/. */
 export interface ReceiveStateRequest {
   folder: string;
 }
@@ -15080,7 +15077,7 @@ export interface SendFacts {
   untracked?: SendUntracked;
 }
 
-/** Asks this Mac's host about a repository to send (Send to ‹host›…, #1123). */
+/** Asks the source host about a Git repository for a transfer. */
 export interface SendFactsRequest {
   folder: URLString;
   /** Measures the untracked files too, with a bound (#7121). Only the Send sheet asks. */
@@ -15091,21 +15088,6 @@ export interface SendFactsRequest {
 export interface SendFile {
   id: UUID;
   size: number;
-}
-
-/**
- * send/changed (#4613): how a send that folders/send started goes. `sent` of `total` bytes are on
- * the other machine (0 of 0 while the bundle is made); `finished` once it ended, whichever way:
- * `received` is the folder it became there, or `problem` says why it stopped, in the person's
- * words.
- */
-export interface SendNotification {
-  send: SendSummary;
-  sent: number;
-  total: number;
-  finished: boolean;
-  problem?: string;
-  received?: FolderSummary;
 }
 
 /**
@@ -15148,41 +15130,6 @@ export interface SendRead {
 export interface SendReadRequest {
   id: UUID;
   offset: number;
-}
-
-/**
- * folders/send (#4613): Send to ‹machine›… from a client. This host sends `branches` of the
- * repository at `folder`, less the commits the folder there has, and with `includeChanges` its
- * uncommitted changes, to `destination` on `machine` (the control plane's id or name for it;
- * `machineName` is the name the person knows it by, for the words), through the control plane, as
- * start_session with send does (#2929). There `checkout` is checked out and `origin` set.
- */
-export interface SendRequest {
-  folder: URLString;
-  machine: string;
-  machineName?: string;
-  destination: string;
-  branches: string[];
-  checkout: string;
-  includeChanges: boolean;
-  /**
-   * With `includeChanges`, leaves out the files git does not track (#7121). Absent is false: they
-   * go.
-   */
-  leaveOutUntracked?: boolean;
-  origin?: string;
-}
-
-/**
- * One send folders/send started (#4613): the folder here, and the folder on the machine it goes to.
- */
-export interface SendSummary {
-  id: UUID;
-  folder: URLString;
-  machine: string;
-  machineName: string;
-  destination: string;
-  startedAt: WireDate;
 }
 
 /**
@@ -18283,6 +18230,11 @@ export interface Workflow {
    * once, at its next turn after the end.
    */
   endMessage?: string;
+  /**
+   * hold-starts: (#6957), for agent: labelled. True queues agent session starts in the folder while
+   * the broadcast is active and requires an explicit for: time limit.
+   */
+  holdStarts?: boolean;
 }
 
 export interface WorkflowApproval {
@@ -18303,7 +18255,7 @@ export interface WorkflowArchiveRequest {
   archived: boolean;
 }
 
-/** One active broadcast of an agent: labelled workflow (#6954). */
+/** One broadcast of an agent: labelled workflow. */
 export interface WorkflowBroadcastStatus {
   id: UUID;
   startedAt: WireDate;
@@ -18312,6 +18264,10 @@ export interface WorkflowBroadcastStatus {
   reachable: number;
   /** The sessions that were told. */
   read: number;
+  endedAt?: WireDate;
+  endedBy?: string;
+  /** Readers who received the end message. */
+  endTold?: number;
   /** The match: details it is for, such as volume=/ (#6955). Absent with no match:. */
   matchKey?: string;
   /**
@@ -18357,6 +18313,12 @@ export interface WorkflowEnableRequest {
   folder: URLString;
   workflowID: string;
   enabled: boolean;
+}
+
+export interface WorkflowEndBroadcastRequest {
+  folder: URLString;
+  workflowID: string;
+  broadcastID: UUID;
 }
 
 /**
@@ -18561,6 +18523,14 @@ export interface WorkflowSummary {
    * (#5462), such as "Approved by you on Studio, 2026-11-14".
    */
   approvedFrom?: string;
+  /**
+   * Sessions that would match a new broadcast now. Sent for labelled workflows when the flag is on.
+   */
+  broadcastReachable?: number;
+  /** When the host read the broadcast status. */
+  broadcastsReadAt?: WireDate;
+  /** The most recently ended broadcast still in the store. */
+  lastEndedBroadcast?: WorkflowBroadcastStatus;
   /**
    * An agent: labelled workflow's broadcasts that are active (#6954), at most 10, the newest first.
    * Who read each is not sent.
@@ -20945,13 +20915,10 @@ export const Shapes: Record<string, { required: readonly string[]; optional: rea
   SendFacts: { required: ["branches", "hasChanges"], optional: ["current", "origin", "untracked"] },
   SendFactsRequest: { required: ["folder"], optional: ["measureUntracked"] },
   SendFile: { required: ["id", "size"], optional: [] },
-  SendNotification: { required: ["send", "sent", "total", "finished"], optional: ["problem", "received"] },
   SendPack: { required: ["commits"], optional: ["bundle", "patch"] },
   SendPackRequest: { required: ["folder", "branches", "leavingOut", "includeChanges"], optional: ["leaveOutUntracked"] },
   SendRead: { required: ["data", "end"], optional: [] },
   SendReadRequest: { required: ["id", "offset"], optional: [] },
-  SendRequest: { required: ["folder", "machine", "destination", "branches", "checkout", "includeChanges"], optional: ["machineName", "leaveOutUntracked", "origin"] },
-  SendSummary: { required: ["id", "folder", "machine", "machineName", "destination", "startedAt"], optional: [] },
   SendUntracked: { required: ["files", "size", "largest", "buildOutput", "partial"], optional: [] },
   SendUntrackedItem: { required: ["path", "size"], optional: [] },
   SentBranch: { required: ["name", "commit"], optional: [] },
@@ -21202,14 +21169,15 @@ export const Shapes: Record<string, { required: readonly string[]; optional: rea
   WorkTimelineSchedule: { required: ["places", "readAt", "rows"], optional: ["incomplete"] },
   WorkTimelineScheduleRow: { required: ["epic"], optional: ["startedAt", "startSource", "plannedStart", "finish", "blockers", "reason"] },
   WorkTimelineSegment: { required: [], optional: ["startedAt", "closedAt"] },
-  Workflow: { required: ["workflowID", "folder", "name", "triggers", "mode", "prompt", "unknownFields", "settings"], optional: ["problem", "cooldown", "hours", "enabled", "archived", "whenDone", "continueWhenBack", "muted", "runsOn", "to", "deliver", "until", "for", "match", "endMessage"] },
+  Workflow: { required: ["workflowID", "folder", "name", "triggers", "mode", "prompt", "unknownFields", "settings"], optional: ["problem", "cooldown", "hours", "enabled", "archived", "whenDone", "continueWhenBack", "muted", "runsOn", "to", "deliver", "until", "for", "match", "endMessage", "holdStarts"] },
   WorkflowApproval: { required: ["digest", "isNew"], optional: ["note"] },
   WorkflowApproveRequest: { required: ["folder", "workflowID", "digest"], optional: [] },
   WorkflowArchiveRequest: { required: ["folder", "workflowID", "archived"], optional: [] },
-  WorkflowBroadcastStatus: { required: ["id", "startedAt", "endsAt", "reachable", "read"], optional: ["matchKey", "level"] },
+  WorkflowBroadcastStatus: { required: ["id", "startedAt", "endsAt", "reachable", "read"], optional: ["endedAt", "endedBy", "endTold", "matchKey", "level"] },
   WorkflowClaim: { required: ["workflow", "trigger"], optional: ["schedule"] },
   WorkflowClaimed: { required: ["won"], optional: ["reserved"] },
   WorkflowEnableRequest: { required: ["folder", "workflowID", "enabled"], optional: [] },
+  WorkflowEndBroadcastRequest: { required: ["folder", "workflowID", "broadcastID"], optional: [] },
   WorkflowHours: { required: [], optional: ["between", "days", "timeZone", "named"] },
   WorkflowLimitSettings: { required: [], optional: ["total"] },
   WorkflowMCPClearMissedRequest: { required: ["folder", "workflowID", "name"], optional: ["server"] },
@@ -21219,7 +21187,7 @@ export const Shapes: Record<string, { required: readonly string[]; optional: rea
   WorkflowSchedule: { required: ["minutes", "hours", "startMinute", "endMinute", "days"], optional: [] },
   WorkflowSettings: { required: ["options", "labels"], optional: ["permissionMode", "runtimeID", "model", "effort", "permissionRequests", "sandbox"] },
   WorkflowSettingsRequest: { required: ["folder", "workflowID", "settings"], optional: ["cooldown", "hours", "labels", "whenDone", "continueWhenBack", "runsOn"] },
-  WorkflowSummary: { required: ["workflow", "isArchived", "isEnabled", "nextFireAtByTrigger", "isRunning", "holdsAFire", "queued"], optional: ["scope", "content", "overLimit", "totalLimit", "nextFireAt", "lastOutcome", "causingEvent", "causingEventName", "hearsFor", "readyMadeUpdatedAt", "newerReadyMade", "awaitingApproval", "deniedHere", "lastFiredAt", "lastFiredBy", "cooldownEndsAt", "hoursOpenAt", "offReason", "standingAgentID", "mcpTriggers", "approvedFrom", "broadcasts"] },
+  WorkflowSummary: { required: ["workflow", "isArchived", "isEnabled", "nextFireAtByTrigger", "isRunning", "holdsAFire", "queued"], optional: ["scope", "content", "overLimit", "totalLimit", "nextFireAt", "lastOutcome", "causingEvent", "causingEventName", "hearsFor", "readyMadeUpdatedAt", "newerReadyMade", "awaitingApproval", "deniedHere", "lastFiredAt", "lastFiredBy", "cooldownEndsAt", "hoursOpenAt", "offReason", "standingAgentID", "mcpTriggers", "approvedFrom", "broadcastReachable", "broadcastsReadAt", "lastEndedBroadcast", "broadcasts"] },
   WorkflowTo: { required: ["labels"], optional: ["notLabels", "runtime", "account"] },
   WorkflowWriteRequest: { required: ["workflowID", "content"], optional: [] },
   WorkflowsListRequest: { required: [], optional: ["folder", "scope"] },

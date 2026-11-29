@@ -3006,6 +3006,10 @@
         "endMessage": {
           "type": "string",
           "description": "end-message: (#6955), for agent: labelled: the words a session that read the broadcast gets once, at its next turn after the end."
+        },
+        "holdStarts": {
+          "type": "boolean",
+          "description": "hold-starts: (#6957), for agent: labelled. True queues agent session starts in the folder while the broadcast is active and requires an explicit for: time limit."
         }
       },
       "required": [
@@ -3081,7 +3085,7 @@
     },
     "WorkflowBroadcastStatus": {
       "type": "object",
-      "description": "One active broadcast of an agent: labelled workflow (#6954).",
+      "description": "One broadcast of an agent: labelled workflow.",
       "properties": {
         "id": {
           "$ref": "core.schema.json#/definitions/UUID"
@@ -3099,6 +3103,16 @@
         "read": {
           "type": "integer",
           "description": "The sessions that were told."
+        },
+        "endedAt": {
+          "$ref": "core.schema.json#/definitions/WireDate"
+        },
+        "endedBy": {
+          "type": "string"
+        },
+        "endTold": {
+          "type": "integer",
+          "description": "Readers who received the end message."
         },
         "matchKey": {
           "type": "string",
@@ -3222,6 +3236,22 @@
         "workflowID",
         "enabled"
       ],
+      "additionalProperties": false
+    },
+    "WorkflowEndBroadcastRequest": {
+      "type": "object",
+      "properties": {
+        "folder": {
+          "$ref": "core.schema.json#/definitions/URLString"
+        },
+        "workflowID": {
+          "type": "string"
+        },
+        "broadcastID": {
+          "$ref": "core.schema.json#/definitions/UUID"
+        }
+      },
+      "required": ["folder", "workflowID", "broadcastID"],
       "additionalProperties": false
     },
     "WorkflowHours": {
@@ -4043,6 +4073,18 @@
         "approvedFrom": {
           "type": "string",
           "description": "Where this machine's approval came from when it is another machine's of the same person (#5462), such as \"Approved by you on Studio, 2026-11-14\"."
+        },
+        "broadcastReachable": {
+          "type": "integer",
+          "description": "Sessions that would match a new broadcast now. Sent for labelled workflows when the flag is on."
+        },
+        "broadcastsReadAt": {
+          "$ref": "core.schema.json#/definitions/WireDate",
+          "description": "When the host read the broadcast status."
+        },
+        "lastEndedBroadcast": {
+          "$ref": "#/definitions/WorkflowBroadcastStatus",
+          "description": "The most recently ended broadcast still in the store."
         },
         "broadcasts": {
           "type": "array",

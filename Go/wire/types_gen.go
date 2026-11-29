@@ -13976,7 +13976,7 @@ type ReceiveState struct {
 	Heads []string `json:"heads"`
 }
 
-// Asks a host about a folder a Mac will send a repository to (Send to ‹host›…, #1123). `folder` may start with ~/.
+// Asks a host about a folder named for a transfer. `folder` may start with ~/.
 type ReceiveStateRequest struct {
 	Folder string `json:"folder"`
 }
@@ -15730,7 +15730,7 @@ type SendFacts struct {
 	Untracked *SendUntracked `json:"untracked,omitzero"`
 }
 
-// Asks this Mac's host about a repository to send (Send to ‹host›…, #1123).
+// Asks the source host about a Git repository for a transfer.
 type SendFactsRequest struct {
 	Folder URL `json:"folder"`
 
@@ -15743,21 +15743,6 @@ type SendFile struct {
 	ID UUID `json:"id"`
 
 	Size int64 `json:"size"`
-}
-
-// send/changed (#4613): how a send that folders/send started goes. `sent` of `total` bytes are on the other machine (0 of 0 while the bundle is made); `finished` once it ended, whichever way: `received` is the folder it became there, or `problem` says why it stopped, in the person's words.
-type SendNotification struct {
-	Send SendSummary `json:"send"`
-
-	Sent int64 `json:"sent"`
-
-	Total int64 `json:"total"`
-
-	Finished bool `json:"finished"`
-
-	Problem *string `json:"problem,omitzero"`
-
-	Received *FolderSummary `json:"received,omitzero"`
 }
 
 // What folders/sendPack made (#1123): each branch at its commit, the bundle (none when the receiving host has every commit) and the patch (none when nothing is uncommitted).
@@ -15795,43 +15780,6 @@ type SendReadRequest struct {
 	ID UUID `json:"id"`
 
 	Offset int64 `json:"offset"`
-}
-
-// folders/send (#4613): Send to ‹machine›… from a client. This host sends `branches` of the repository at `folder`, less the commits the folder there has, and with `includeChanges` its uncommitted changes, to `destination` on `machine` (the control plane's id or name for it; `machineName` is the name the person knows it by, for the words), through the control plane, as start_session with send does (#2929). There `checkout` is checked out and `origin` set.
-type SendRequest struct {
-	Folder URL `json:"folder"`
-
-	Machine string `json:"machine"`
-
-	MachineName *string `json:"machineName,omitzero"`
-
-	Destination string `json:"destination"`
-
-	Branches []string `json:"branches"`
-
-	Checkout string `json:"checkout"`
-
-	IncludeChanges bool `json:"includeChanges"`
-
-	// With `includeChanges`, leaves out the files git does not track (#7121). Absent is false: they go.
-	LeaveOutUntracked *bool `json:"leaveOutUntracked,omitzero"`
-
-	Origin *string `json:"origin,omitzero"`
-}
-
-// One send folders/send started (#4613): the folder here, and the folder on the machine it goes to.
-type SendSummary struct {
-	ID UUID `json:"id"`
-
-	Folder URL `json:"folder"`
-
-	Machine string `json:"machine"`
-
-	MachineName string `json:"machineName"`
-
-	Destination string `json:"destination"`
-
-	StartedAt Date `json:"startedAt"`
 }
 
 // What a send of the uncommitted changes takes of files git neither tracks nor ignores (#7121): how many, their bytes, and the largest folders. `partial` when the measure stopped at its bound, so there is more; `buildOutput` when some are in a folder named as build output is (node_modules, build, .build, DerivedData, target, dist).
@@ -19215,6 +19163,9 @@ type Workflow struct {
 
 	// end-message: (#6955), for agent: labelled: the words a session that read the broadcast gets once, at its next turn after the end.
 	EndMessage *string `json:"endMessage,omitzero"`
+
+	// hold-starts: (#6957), for agent: labelled. True queues agent session starts in the folder while the broadcast is active and requires an explicit for: time limit.
+	HoldStarts *bool `json:"holdStarts,omitzero"`
 }
 
 type WorkflowApproval struct {
@@ -19241,7 +19192,7 @@ type WorkflowArchiveRequest struct {
 	Archived bool `json:"archived"`
 }
 
-// One active broadcast of an agent: labelled workflow (#6954).
+// One broadcast of an agent: labelled workflow.
 type WorkflowBroadcastStatus struct {
 	ID UUID `json:"id"`
 
@@ -19254,6 +19205,13 @@ type WorkflowBroadcastStatus struct {
 
 	// The sessions that were told.
 	Read int64 `json:"read"`
+
+	EndedAt *Date `json:"endedAt,omitzero"`
+
+	EndedBy *string `json:"endedBy,omitzero"`
+
+	// Readers who received the end message.
+	EndTold *int64 `json:"endTold,omitzero"`
 
 	// The match: details it is for, such as volume=/ (#6955). Absent with no match:.
 	MatchKey *string `json:"matchKey,omitzero"`
@@ -19302,6 +19260,14 @@ type WorkflowEnableRequest struct {
 	WorkflowID string `json:"workflowID"`
 
 	Enabled bool `json:"enabled"`
+}
+
+type WorkflowEndBroadcastRequest struct {
+	Folder URL `json:"folder"`
+
+	WorkflowID string `json:"workflowID"`
+
+	BroadcastID UUID `json:"broadcastID"`
 }
 
 // hours: (#4818): when a workflow may start, as the file says it. A fire outside it is held, and starts when it opens; Run now always runs.
@@ -19610,6 +19576,15 @@ type WorkflowSummary struct {
 
 	// Where this machine's approval came from when it is another machine's of the same person (#5462), such as "Approved by you on Studio, 2026-11-14".
 	ApprovedFrom *string `json:"approvedFrom,omitzero"`
+
+	// Sessions that would match a new broadcast now. Sent for labelled workflows when the flag is on.
+	BroadcastReachable *int64 `json:"broadcastReachable,omitzero"`
+
+	// When the host read the broadcast status.
+	BroadcastsReadAt *Date `json:"broadcastsReadAt,omitzero"`
+
+	// The most recently ended broadcast still in the store.
+	LastEndedBroadcast *WorkflowBroadcastStatus `json:"lastEndedBroadcast,omitzero"`
 
 	// An agent: labelled workflow's broadcasts that are active (#6954), at most 10, the newest first. Who read each is not sent.
 	Broadcasts []WorkflowBroadcastStatus `json:"broadcasts,omitzero"`
