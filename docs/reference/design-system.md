@@ -1,6 +1,6 @@
 ---
 diataxis: reference
-description: The look of the app, the docs site and the website — its principles, every token, the type steps, and where each surface reads them.
+description: The look of the app, the docs site and the website — its principles, tokens, type steps and standard components.
 ---
 
 # The design system
@@ -13,8 +13,8 @@ onto the tokens (#4607). The docs site and the website (agentloops.dev) move ont
 (#4600).
 
 The values come from one file, `design/tokens.json`. The tables on this page are made from
-that file by `scripts/design.sh gen`, and `scripts/design.sh check` fails when they do not
-agree with it, so this page cannot drift from the code.
+that file by `scripts/design.sh gen`, and `scripts/design.sh check` checks that the generated
+tables agree with it.
 
 ## Principles
 
@@ -42,6 +42,31 @@ agree with it, so this page cannot drift from the code.
   wash and selection), in light and in dark. `DesignTokensTests` checks each pair.
 - **Marketing is a size of the system, not a second look.** The website keeps its hero
   title with the two `display` type steps.
+
+## Components
+
+Use the standard component for each need. Use Paper tokens when you style it.
+If you need a new component, add it to the shared design system, list it here,
+and explain the need in the pull request.
+
+Swift file paths below start at `Shared/UI` unless given in full. Web file paths
+start at `Web/src/views`. Some entries use a platform control or a shared CSS pattern.
+
+| Need | Mac and Remote | Web |
+|---|---|---|
+| Button | SwiftUI `Button` with `.buttonStyle(.paper)` or `.buttonStyle(.paperProminent)` for the primary action. For labels that wrap, use `.paperCard` or `.paperProminentCard` (`Paper.swift`). | Native `<button>` with the shared button styles. Use `.prominent` for the primary action. See `Ask.tsx` and `Cards.tsx`. |
+| Row | Use `.paperRow()` for a Paper row and `PaperSelectionRow` for the selected sidebar background (`Paper.swift`). Reuse `RequestRowLabel` for a request (`ApprovalViews.swift`). | Reuse `SessionRow` (`SessionRow.tsx`) for sessions and `RequestRow` (`RequestRow.tsx`) for requests. |
+| Card | `AskCard` for a question or an approval (`Chat/AskCard.swift`). | `Ask` (`Ask.tsx`). See the question and approval cards in `Cards.tsx`. |
+| Section | SwiftUI `Section` in a `Form` or `List`. See `SignIn/SignInsSection.swift`. | A labelled `<section>` with a `.section-head` heading. See `MachineSetup.tsx`. |
+| Picker | SwiftUI `Picker` for a set of choices. Reuse `ProjectPicker` for projects (`ProjectPicker.swift`). | A labelled `<select>` for a set of choices. Reuse `MachinePicker` for machines (`MachinePicker.tsx`) and `ProjectModal` for projects (`ProjectPicker.tsx`). |
+| Empty state | `ContentUnavailableView` with the shared `icon:` initializer (`PaperIcon.swift`). | Use the `.chat.empty` pattern for an empty pane (see `Review.tsx`). Reuse `EmptyFolders` for the folder list (`NewFolder.tsx`). |
+| Field | A labelled SwiftUI `TextField` or `SecureField`. Reuse `LabelTagField` for labels (`LabelTagField.swift`). | A labelled native `<input>` or `<textarea>` with the `.field` pattern. See `Cards.tsx`. |
+| Field note | `FieldNote` (`Messages.swift`). | Text below the field. See the validation text in `Cards.tsx` and use the [screen reader rules](#screen-readers) below. |
+| Sheet note | `SheetNote` (`Messages.swift`). | `.sheet-note` in the sheet. See `AddMachineDialog.tsx`. |
+| Banner | `PaneBanner` (`Messages.swift`). | `MessageBanner` (`MessageKinds.tsx`). |
+| Toast | `Toast` (`Messages.swift`). | `Toasts` (`MessageKinds.tsx`). |
+| Alert | `.heldAlert` on Mac (`App/Sources/HeldAlert.swift`), SwiftUI `.alert` on Remote. | `Alerts` and `ask` (`MessageKinds.tsx`), which use a native `<dialog>`. |
+| Notice or transcript row | `TranscriptRow` and `TurnView` (`Chat/TranscriptRows.swift`). | `EntryRow` and `TurnView` (`chat/Rows.tsx`). |
 
 ## Colour
 

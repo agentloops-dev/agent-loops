@@ -48,6 +48,13 @@
 - **A page with cached data says "Last update <time ago>" (Alex, 2026-11-12, #5139).** Every page or pane that shows data from an earlier read (the local copy, a read while its source does not answer, a read when it opens, a poll of 30 s or more) shows the time of that read, with the same words on all three clients. A new page follows it too. The rule is in `docs/reference/design-system.md`, "How fresh the data is".
 - **The table of where each client stands** is `specs/071-web-remote/walks/parity.md`, a page that `scripts/docs-parts.py` makes from `docs-parts/parity/` (edit a part there and run it, #5386), a file per screen under `walks/parity/` (Mac / Remote / web, a row per feature; #2020). `scripts/parity-counts.py` counts the verdicts and the tiers. A parity line that changes a row updates it in the same branch.
 
+## Design system components
+
+Use the design system's tokens and [standard components](docs/reference/design-system.md#components)
+for all UI work. Do not make a new component in a feature. If the feature needs
+a new component, add it to the shared design system, update the component list,
+and explain the need in the pull request.
+
 ## Web/dist and generated.ts
 
 - **`Web/dist` is not checked in** (#473); it is in `.gitignore`. Agent Loops' build makes it with `scripts/web.sh dist` (the Node in `Web/.node-version`; without it, an empty one and a warning). The web app's packages are in the root pnpm workspace (`pnpm-lock.yaml`, #5628), not npm's. Run `scripts/web.sh build`, under the "build" lease, to see a web change without a Mac build.
