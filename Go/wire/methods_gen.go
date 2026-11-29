@@ -441,6 +441,7 @@ var CallWorkflowsArchive = Method[WorkflowArchiveRequest, WorkflowSummary]{"work
 var CallWorkflowsDelete = Method[WorkflowRequest, Empty]{"workflows/delete"}
 var CallWorkflowsDeny = Method[WorkflowApproveRequest, WorkflowSummary]{"workflows/deny"}
 var CallWorkflowsEnable = Method[WorkflowEnableRequest, WorkflowSummary]{"workflows/enable"}
+var CallWorkflowsEndBroadcast = Method[WorkflowEndBroadcastRequest, WorkflowSummary]{"workflows/endBroadcast"}
 var CallWorkflowsLimit = Method[Empty, WorkflowLimitSettings]{"workflows/limit"}
 var CallWorkflowsList = Method[WorkflowsListRequest, []WorkflowSummary]{"workflows/list"}
 var CallWorkflowsMcpTriggerClearMissed = Method[WorkflowMCPClearMissedRequest, WorkflowSummary]{"workflows/mcpTrigger/clearMissed"}

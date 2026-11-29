@@ -19162,7 +19162,7 @@ type WorkflowArchiveRequest struct {
 	Archived bool `json:"archived"`
 }
 
-// One active broadcast of an agent: labelled workflow (#6954).
+// One broadcast of an agent: labelled workflow.
 type WorkflowBroadcastStatus struct {
 	ID UUID `json:"id"`
 
@@ -19175,6 +19175,13 @@ type WorkflowBroadcastStatus struct {
 
 	// The sessions that were told.
 	Read int64 `json:"read"`
+
+	EndedAt *Date `json:"endedAt,omitzero"`
+
+	EndedBy *string `json:"endedBy,omitzero"`
+
+	// Readers who received the end message.
+	EndTold *int64 `json:"endTold,omitzero"`
 
 	// The match: details it is for, such as volume=/ (#6955). Absent with no match:.
 	MatchKey *string `json:"matchKey,omitzero"`
@@ -19223,6 +19230,14 @@ type WorkflowEnableRequest struct {
 	WorkflowID string `json:"workflowID"`
 
 	Enabled bool `json:"enabled"`
+}
+
+type WorkflowEndBroadcastRequest struct {
+	Folder URL `json:"folder"`
+
+	WorkflowID string `json:"workflowID"`
+
+	BroadcastID UUID `json:"broadcastID"`
 }
 
 // hours: (#4818): when a workflow may start, as the file says it. A fire outside it is held, and starts when it opens; Run now always runs.
@@ -19531,6 +19546,15 @@ type WorkflowSummary struct {
 
 	// Where this machine's approval came from when it is another machine's of the same person (#5462), such as "Approved by you on Studio, 2026-11-14".
 	ApprovedFrom *string `json:"approvedFrom,omitzero"`
+
+	// Sessions that would match a new broadcast now. Sent for labelled workflows when the flag is on.
+	BroadcastReachable *int64 `json:"broadcastReachable,omitzero"`
+
+	// When the host read the broadcast status.
+	BroadcastsReadAt *Date `json:"broadcastsReadAt,omitzero"`
+
+	// The most recently ended broadcast still in the store.
+	LastEndedBroadcast *WorkflowBroadcastStatus `json:"lastEndedBroadcast,omitzero"`
 
 	// An agent: labelled workflow's broadcasts that are active (#6954), at most 10, the newest first. Who read each is not sent.
 	Broadcasts []WorkflowBroadcastStatus `json:"broadcasts,omitzero"`

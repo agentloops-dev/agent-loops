@@ -272,6 +272,7 @@ const CapWorkGoalStrip1 = "work.goal-strip/1"
 const CapWorkLaneBoard1 = "work.lane-board/1"
 const CapWorkSuggestLeads1 = "work.suggest-leads/1"
 const CapWorkTimeline1 = "work.timeline/1"
+const CapWorkflowBroadcasts1 = "workflow-broadcasts/1"
 const CapWorkflow1 = "workflow/1"
 const CapWorkflows1 = "workflows/1"
 const CapWorktrees1 = "worktrees/1"
@@ -716,6 +717,7 @@ var HostCapabilities = pairs([][2]string{
 	{"workflows/delete", "workflows/1"},
 	{"workflows/deny", "workflows/1"},
 	{"workflows/enable", "workflows/1"},
+	{"workflows/endBroadcast", "workflow-broadcasts/1"},
 	{"workflows/limit", "workflows/1"},
 	{"workflows/list", "workflows/1"},
 	{"workflows/mcpTrigger/clearMissed", "workflows/1"},

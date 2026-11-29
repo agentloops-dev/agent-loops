@@ -1911,6 +1911,47 @@ final class AppModel {
         return listed
     }
 
+    var endingWorkflowBroadcasts: Set<UUID> = []
+
+    func refreshBroadcastStatus(_ summary: WorkflowSummary, on host: MachineRef) async {
+        guard let refreshed = try? await client(for: host).call(
+            DaemonAPI.Method.workflowsList, DaemonAPI.WorkflowsListRequest(folder: summary.folder),
+            returning: [WorkflowSummary].self
+        ), !Task.isCancelled, let current = refreshed.first(where: { $0.id == summary.id }) else { return }
+        keepBroadcastStatus(current, on: host)
+    }
+
+    func endWorkflowBroadcast(_ broadcast: UUID, of summary: WorkflowSummary, on host: MachineRef) async -> String? {
+        guard endingWorkflowBroadcasts.insert(broadcast).inserted else { return nil }
+        defer { endingWorkflowBroadcasts.remove(broadcast) }
+        do {
+            let ended = try await client(for: host).call(
+                DaemonAPI.Method.workflowsEndBroadcast,
+                DaemonAPI.WorkflowEndBroadcastRequest(folder: summary.folder, workflowID: summary.workflowID,
+                                                      broadcastID: broadcast),
+                returning: WorkflowSummary.self)
+            keepBroadcastStatus(ended, on: host)
+            return nil
+        } catch let error as JSONRPCError {
+            return error.message
+        } catch {
+            return "Could not reach this machine."
+        }
+    }
+
+    private func keepBroadcastStatus(_ summary: WorkflowSummary, on host: MachineRef) {
+        guard host == selectedFolderHost,
+              let current = workflows(in: summary.folder).first(where: { $0.id == summary.id }),
+              let read = summary.broadcastsReadAt, read >= (current.broadcastsReadAt ?? .distantPast)
+        else { return }
+        var updated = current
+        updated.broadcasts = summary.broadcasts
+        updated.broadcastReachable = summary.broadcastReachable
+        updated.broadcastsReadAt = read
+        updated.lastEndedBroadcast = summary.lastEndedBroadcast
+        work.upsert(updated)
+    }
+
     /// Run one now. The daemon still applies the in-flight, ceiling and archive rules,
     /// and says so on the summary, which is why nothing here second-guesses it first.
     func runWorkflow(_ summary: WorkflowSummary) async {

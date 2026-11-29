@@ -161,6 +161,7 @@ private struct WorkRow<Leading: View, Detail: View, Trailing: View>: View {
 /// selection lights it, as it does a session's row (066).
 struct WorkflowListRow: View {
     @Environment(AppModel.self) private var model
+    @AppStorage(FeatureFlag.labelledWorkflows.key, store: WindowDefaults.store) private var labelledWorkflowsOn = false
     /// In a folder's own window, how it opens what is picked (#1090).
     @Environment(\.windowOpen) private var windowOpen
 
@@ -180,7 +181,12 @@ struct WorkflowListRow: View {
             WorkflowStatusIcon(summary: summary, accented: true)
                 .appText(.fine)
         } detail: {
-            EmptyView()
+            if labelledWorkflowsOn, summary.broadcastReachable != nil, !summary.isUnapproved {
+                let words = WorkflowBroadcastWords.row(summary, ending: model.endingWorkflowBroadcasts)
+                Text(words)
+                    .padding(.leading, 22)
+                    .help(words)
+            }
         } trailing: {
             // When it last ran, as a session's row has its time (#755); nothing if it never
             // has. A running one counts from when this run started. Off is marked where it
