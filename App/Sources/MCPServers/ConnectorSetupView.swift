@@ -163,7 +163,7 @@ struct ConnectorSetupView: View {
                 .fixedSize(horizontal: false, vertical: true)
                 .frame(maxWidth: .infinity, alignment: .leading)
                 .padding(14)
-                .paperRaised(in: RoundedRectangle(cornerRadius: 10))
+                .paperRaised(in: RoundedRectangle(cornerRadius: Paper.Radius.card))
         } else if let c = setup.connection, c.state == .connected {
             VStack(alignment: .leading, spacing: 8) {
                 HStack(spacing: 12) {
@@ -189,7 +189,7 @@ struct ConnectorSetupView: View {
                 }
             }
             .padding(14)
-            .paperRaised(in: RoundedRectangle(cornerRadius: 10))
+            .paperRaised(in: RoundedRectangle(cornerRadius: Paper.Radius.card))
         } else {
             HStack(spacing: 12) {
                 ConnectorMark(letters: ConnectorSetupWords.letters(setup.forgeOrGitHub), filled: true)
@@ -205,7 +205,7 @@ struct ConnectorSetupView: View {
                     .buttonStyle(.paperProminent)
             }
             .padding(14)
-            .paperRaised(in: RoundedRectangle(cornerRadius: 10))
+            .paperRaised(in: RoundedRectangle(cornerRadius: Paper.Radius.card))
         }
     }
 
@@ -269,7 +269,7 @@ struct ConnectorSetupView: View {
         }
         .padding(14)
         .frame(maxWidth: .infinity, alignment: .leading)
-        .paperRaised(in: RoundedRectangle(cornerRadius: 10))
+        .paperRaised(in: RoundedRectangle(cornerRadius: Paper.Radius.card))
     }
 
     // MARK: Acting
@@ -438,7 +438,7 @@ private struct SlotCard: View {
         }
         .padding(14)
         .frame(maxWidth: .infinity, minHeight: 112, alignment: .topLeading)
-        .paperRaised(in: RoundedRectangle(cornerRadius: 10))
+        .paperRaised(in: RoundedRectangle(cornerRadius: Paper.Radius.card))
         .accessibilityElement(children: .contain)
     }
 
@@ -592,7 +592,7 @@ private struct SlotChange: View {
                         .padding(10)
                         .frame(maxWidth: .infinity, alignment: .topLeading)
                         .contentShape(Rectangle())
-                        .overlay(RoundedRectangle(cornerRadius: 8)
+                        .overlay(RoundedRectangle(cornerRadius: Paper.Radius.control)
                             .strokeBorder(choice.chosen ? Paper.accent : Paper.rule, lineWidth: choice.chosen ? 2 : 1))
                     }
                     .buttonStyle(.plain)
@@ -606,8 +606,8 @@ private struct SlotChange: View {
         }
         .padding(14)
         .frame(maxWidth: .infinity, alignment: .leading)
-        .background(Paper.raised, in: RoundedRectangle(cornerRadius: 10))
-        .overlay(RoundedRectangle(cornerRadius: 10).strokeBorder(Paper.accent, lineWidth: 2))
+        .background(Paper.raised, in: RoundedRectangle(cornerRadius: Paper.Radius.card))
+        .overlay(RoundedRectangle(cornerRadius: Paper.Radius.card).strokeBorder(Paper.accent, lineWidth: 2))
     }
 
     private struct Choice {
@@ -768,7 +768,7 @@ private struct CodespacesSheet: View {
                         .buttonStyle(.paper).disabled(working || isStarting(codespace))
                 }
                 .padding(10)
-                .paperRaised(in: RoundedRectangle(cornerRadius: 8))
+                .paperRaised(in: RoundedRectangle(cornerRadius: Paper.Radius.card))
             }
             HStack(spacing: 8) {
                 TextField("Codespace name", text: $displayName, prompt: Text("Folder name"))

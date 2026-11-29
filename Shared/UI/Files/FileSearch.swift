@@ -57,7 +57,7 @@ struct FileSearch: View {
                     }
                     .padding(.horizontal, 12)
                     .padding(.vertical, 10)
-                    .paperRaised(in: RoundedRectangle(cornerRadius: 12))
+                    .paperRaised(in: RoundedRectangle(cornerRadius: Paper.Radius.card))
                 if !found.isEmpty {
                     MentionList(mentions: found, selected: selected, choose: choose)
                 } else if searched, !term.isEmpty {

@@ -100,8 +100,8 @@ private struct ShellTab: View {
             .padding(.trailing, canClose ? 6 : 10)
             .padding(.vertical, 4)
             .background(isFront ? Paper.wash : (isHovered ? Paper.well : .clear),
-                        in: RoundedRectangle(cornerRadius: 6))
-            .contentShape(RoundedRectangle(cornerRadius: 6))
+                        in: RoundedRectangle(cornerRadius: Paper.Radius.control))
+            .contentShape(RoundedRectangle(cornerRadius: Paper.Radius.control))
         }
         .buttonStyle(.plain)
         .onHover { isHovered = $0 }

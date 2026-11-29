@@ -62,8 +62,11 @@ struct MermaidView: View {
             for (index, words) in label.lines.enumerated() {
                 let y = label.y + lineHeight * (Double(index) + 0.5)
                 // MermaidDiagram sizes every box for words at this size, so a scale step
-                // would spill them out of their shapes. Decorative: part of the picture.
-                context.draw(Text(words).font(.system(size: MermaidDiagram.fontSize)).foregroundStyle(.primary),
+                // would spill them out of their shapes.
+                let text = Text(words)
+                    .font(.system(size: MermaidDiagram.fontSize)) // design-token-ignore type-step: The layout uses this size.
+                    .foregroundStyle(.primary)
+                context.draw(text,
                              at: CGPoint(x: label.leading ? label.x : label.x + label.width / 2, y: y),
                              anchor: label.leading ? .leading : .center)
             }
@@ -73,11 +76,11 @@ struct MermaidView: View {
     private func path(_ box: MermaidDiagram.Box) -> Path {
         let rect = CGRect(x: box.x, y: box.y, width: box.width, height: box.height)
         switch box.shape {
-        case .rectangle: return Path(roundedRect: rect, cornerRadius: 3)
-        case .rounded: return Path(roundedRect: rect, cornerRadius: 10)
+        case .rectangle: return Path(roundedRect: rect, cornerRadius: Paper.Radius.code)
+        case .rounded: return Path(roundedRect: rect, cornerRadius: Paper.Radius.card)
         case .stadium: return Path(roundedRect: rect, cornerRadius: rect.height / 2)
         case .circle: return Path(ellipseIn: rect)
-        case .note: return Path(roundedRect: rect, cornerRadius: 2)
+        case .note: return Path(roundedRect: rect, cornerRadius: Paper.Radius.code)
         case .frame: return Path(rect)
         case .diamond:
             var path = Path()
@@ -166,7 +169,7 @@ struct MermaidFence<Code: View>: View {
             MermaidView(diagram: drawn)
                 .padding(10)
                 .frame(maxWidth: .infinity, alignment: .leading)
-                .paperWell(in: RoundedRectangle(cornerRadius: 8))
+                .paperWell(in: RoundedRectangle(cornerRadius: Paper.Radius.card))
         case .failure(let problem):
             VStack(alignment: .leading, spacing: 4) {
                 Text(problem.words).appText(.fine).foregroundStyle(.secondary)

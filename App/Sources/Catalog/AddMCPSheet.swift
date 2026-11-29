@@ -153,7 +153,7 @@ struct AddMCPSheet: View {
             }
             .padding(8)
             .frame(maxWidth: .infinity, alignment: .leading)
-            .background(Paper.raised, in: RoundedRectangle(cornerRadius: 8))
+            .background(Paper.raised, in: RoundedRectangle(cornerRadius: Paper.Radius.control))
         }
         .buttonStyle(.plain)
         .disabled(opening?.id == result.id)
@@ -187,7 +187,7 @@ struct AddMCPSheet: View {
                     }
                 }
                 .padding(8)
-                .background(Paper.raised, in: RoundedRectangle(cornerRadius: 8))
+                .background(Paper.raised, in: RoundedRectangle(cornerRadius: Paper.Radius.control))
             }
             if let addError {
                 HStack(alignment: .firstTextBaseline) {

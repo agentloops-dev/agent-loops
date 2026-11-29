@@ -110,9 +110,9 @@ struct WorkFilesPage: View {
     private var placeholders: some View {
         VStack(alignment: .leading, spacing: 8) {
             ForEach(0 ..< 3, id: \.self) { file in
-                RoundedRectangle(cornerRadius: 3).frame(width: 260, height: 12).padding(.top, file == 0 ? 0 : 10)
+                RoundedRectangle(cornerRadius: Paper.Radius.code).frame(width: 260, height: 12).padding(.top, file == 0 ? 0 : 10)
                 ForEach(0 ..< 6, id: \.self) { line in
-                    RoundedRectangle(cornerRadius: 2).frame(height: 9)
+                    RoundedRectangle(cornerRadius: Paper.Radius.pill).frame(height: 9)
                         .frame(maxWidth: CGFloat([520, 380, 460, 300, 560, 240][(line + file) % 6]))
                 }
             }
@@ -129,7 +129,7 @@ struct WorkFilesPage: View {
         VStack(spacing: 8) {
             Image(icon: "exclamationmark.triangle")
                 // The state's own glyph, larger than any text step: a marked decorative glyph.
-                .font(.system(size: 28))
+                .glyph(size: 28)
                 .foregroundStyle(.secondary)
                 .accessibilityHidden(true)
             Text("Could not read the files of \(WorkList.shortRef(ref))").appText(.reading).fontWeight(.semibold)

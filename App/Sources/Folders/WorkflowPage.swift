@@ -371,7 +371,7 @@ struct WorkflowPage: View {
                     statusRow(line)
                 }
             }
-            .paperRaised(in: RoundedRectangle(cornerRadius: 18))
+            .paperRaised(in: RoundedRectangle(cornerRadius: Paper.Radius.card))
             if summary.newerReadyMade != nil {
                 ReadyMadeChoice(take: { await model.answerReadyMade(summary, take: true) },
                                 keep: { await model.answerReadyMade(summary, take: false) })
@@ -439,7 +439,7 @@ struct WorkflowPage: View {
                         triggerRow(trigger, at: index, summary)
                     }
                 }
-                .paperRaised(in: RoundedRectangle(cornerRadius: 18))
+                .paperRaised(in: RoundedRectangle(cornerRadius: Paper.Radius.card))
             }
             if let statuses = summary.mcpTriggers, !statuses.isEmpty {
                 MCPTriggerLines(statuses: statuses) { status in
@@ -623,7 +623,7 @@ struct WorkflowPage: View {
                                 .appText(.fine).monospaced()
                                 .padding(.horizontal, 6)
                                 .padding(.vertical, 1)
-                                .background(.quaternary, in: RoundedRectangle(cornerRadius: 5))
+                                .background(.quaternary, in: RoundedRectangle(cornerRadius: Paper.Radius.code))
                         }
                     }
                 }
@@ -743,44 +743,42 @@ struct WorkflowPage: View {
         let workflow = summary.workflow
         return VStack(alignment: .leading, spacing: 8) {
             sectionTitle("What it does")
-            GlassEffectContainer(spacing: 12) {
-                VStack(alignment: .leading, spacing: 12) {
-                    fileRow(summary)
-                    agentRow(summary)
-                    block(workflow.prompt.isEmpty ? "(no prompt)" : workflow.prompt)
-                    if workflow.settingsLocked {
-                        note(Workflow.settingsLockedNote)
-                    }
-                    switch workflow.mode {
-                    case .triggering:
-                        note("This workflow resumes the agent that triggered it, so these do not apply.")
-                    case .standing:
-                        note("Applied when its standing agent is started, and again if it has to be replaced.")
-                    case .new:
-                        EmptyView()
-                    }
-                    // The prompt's two pills: the permission mode on the left, and the
-                    // model, its effort and the rest behind one pill on the right.
-                    if runsOn(workflow).isAuto {
-                        autoSettings(summary)
-                            .disabled(workflow.mode == .triggering || workflow.settingsLocked)
-                    } else if let runtime = RuntimeCatalog.runtime(id: runtimeID(workflow)) {
-                        HStack(alignment: .top, spacing: 10) {
-                            settingControl(name: "Permission mode",
-                                           setting: WorkflowSettings.Setting.permissionMode,
-                                           value: workflow.settings.permissionMode,
-                                           option: remembered.flatMap(ModeMemory.modeOption(in:)),
-                                           runtime: runtime,
-                                           chosen: binding(summary, \.permissionMode) { $0.permissionMode = $1 })
-                            Spacer(minLength: 16)
-                            modelPill(summary, runtime: runtime)
-                        }
-                        .disabled(workflow.mode == .triggering || workflow.settingsLocked)
-                        refusals(summary, runtime: runtime)
-                    }
-                    labelsRow(summary)
-                        .disabled(workflow.settingsLocked)
+            VStack(alignment: .leading, spacing: 12) {
+                fileRow(summary)
+                agentRow(summary)
+                block(workflow.prompt.isEmpty ? "(no prompt)" : workflow.prompt)
+                if workflow.settingsLocked {
+                    note(Workflow.settingsLockedNote)
                 }
+                switch workflow.mode {
+                case .triggering:
+                    note("This workflow resumes the agent that triggered it, so these do not apply.")
+                case .standing:
+                    note("Applied when its standing agent is started, and again if it has to be replaced.")
+                case .new:
+                    EmptyView()
+                }
+                // The prompt's two pills: the permission mode on the left, and the
+                // model, its effort and the rest behind one pill on the right.
+                if runsOn(workflow).isAuto {
+                    autoSettings(summary)
+                        .disabled(workflow.mode == .triggering || workflow.settingsLocked)
+                } else if let runtime = RuntimeCatalog.runtime(id: runtimeID(workflow)) {
+                    HStack(alignment: .top, spacing: 10) {
+                        settingControl(name: "Permission mode",
+                                       setting: WorkflowSettings.Setting.permissionMode,
+                                       value: workflow.settings.permissionMode,
+                                       option: remembered.flatMap(ModeMemory.modeOption(in:)),
+                                       runtime: runtime,
+                                       chosen: binding(summary, \.permissionMode) { $0.permissionMode = $1 })
+                        Spacer(minLength: 16)
+                        modelPill(summary, runtime: runtime)
+                    }
+                    .disabled(workflow.mode == .triggering || workflow.settingsLocked)
+                    refusals(summary, runtime: runtime)
+                }
+                labelsRow(summary)
+                    .disabled(workflow.settingsLocked)
             }
         }
         // Asked again when the runtime or the folder changes, and not otherwise: the
@@ -894,7 +892,7 @@ struct WorkflowPage: View {
                 }
                 .frame(maxWidth: .infinity, alignment: .leading)
                 .padding(14)
-                .paperRaised(in: RoundedRectangle(cornerRadius: 18))
+                .paperRaised(in: RoundedRectangle(cornerRadius: Paper.Radius.card))
             }
         }
     }
@@ -1158,7 +1156,7 @@ struct WorkflowPage: View {
                         .padding(.horizontal, 16)
                         .padding(.vertical, 13)
                         .frame(maxWidth: .infinity, alignment: .leading)
-                        .contentShape(RoundedRectangle(cornerRadius: 14))
+                        .contentShape(RoundedRectangle(cornerRadius: Paper.Radius.card))
                         .paperRow()
                 }
                 .buttonStyle(.plain)
@@ -1192,7 +1190,7 @@ struct WorkflowPage: View {
             .fixedSize(horizontal: false, vertical: true)
     }
 
-    /// The prompt, whole, exactly as it will be sent, in the bar's own glass.
+    /// The prompt, whole, exactly as it will be sent, in the prompt bar.
     ///
     /// Selectable and not editable. Monospaced because it is a thing that will be sent
     /// verbatim, and because the difference between two spaces and one can matter to
@@ -1204,7 +1202,7 @@ struct WorkflowPage: View {
             .frame(maxWidth: .infinity, alignment: .leading)
             .fixedSize(horizontal: false, vertical: true)
             .padding(14)
-            .paperRaised(in: RoundedRectangle(cornerRadius: 18))
+            .paperRaised(in: RoundedRectangle(cornerRadius: Paper.Radius.card))
     }
 
     private func url(_ workflow: Workflow) -> URL {

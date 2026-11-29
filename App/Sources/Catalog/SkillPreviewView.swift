@@ -120,8 +120,8 @@ struct SkillPreviewView: View {
         }
         // Tall enough for every file of a small skill, then it scrolls.
         .frame(height: min(CGFloat(preview.files.count) * 19 + 22, 150))
-        .background(Paper.raised, in: RoundedRectangle(cornerRadius: 8))
-        .overlay(RoundedRectangle(cornerRadius: 8).strokeBorder(Paper.rule, lineWidth: 1))
+        .background(Paper.raised, in: RoundedRectangle(cornerRadius: Paper.Radius.control))
+        .overlay(RoundedRectangle(cornerRadius: Paper.Radius.control).strokeBorder(Paper.rule, lineWidth: 1))
         .accessibilityLabel("\(preview.files.count) files")
     }
 
@@ -138,8 +138,8 @@ struct SkillPreviewView: View {
         }
         .frame(maxWidth: .infinity, alignment: .leading)
         .padding(10)
-        .background(Paper.raised, in: RoundedRectangle(cornerRadius: 8))
-        .overlay(RoundedRectangle(cornerRadius: 8).strokeBorder(Paper.rule, lineWidth: 1))
+        .background(Paper.raised, in: RoundedRectangle(cornerRadius: Paper.Radius.control))
+        .overlay(RoundedRectangle(cornerRadius: Paper.Radius.control).strokeBorder(Paper.rule, lineWidth: 1))
     }
 
     private func changeRow(_ kind: String, _ path: String) -> some View {
@@ -157,7 +157,7 @@ struct SkillPreviewView: View {
             .fixedSize(horizontal: false, vertical: true)
             .padding(10)
             .frame(maxWidth: .infinity, alignment: .leading)
-            .background(SharedInk.warning.opacity(0.14), in: RoundedRectangle(cornerRadius: 8))
+            .background(SharedInk.warning.opacity(0.14), in: RoundedRectangle(cornerRadius: Paper.Radius.control))
     }
 
     /// Frame E's notes: what is there already, and anything the preview found.
@@ -199,7 +199,7 @@ struct SkillPreviewView: View {
             .fixedSize(horizontal: false, vertical: true)
             .padding(10)
             .frame(maxWidth: .infinity, alignment: .leading)
-            .background((attention ? SharedInk.warning : SharedInk.reach).opacity(0.12), in: RoundedRectangle(cornerRadius: 8))
+            .background((attention ? SharedInk.warning : SharedInk.reach).opacity(0.12), in: RoundedRectangle(cornerRadius: Paper.Radius.control))
     }
 
     // MARK: The reader
@@ -217,8 +217,8 @@ struct SkillPreviewView: View {
             .padding(14)
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
-        .background(Paper.raised, in: RoundedRectangle(cornerRadius: 10))
-        .overlay(RoundedRectangle(cornerRadius: 10).strokeBorder(Paper.rule, lineWidth: 1))
+        .background(Paper.raised, in: RoundedRectangle(cornerRadius: Paper.Radius.card))
+        .overlay(RoundedRectangle(cornerRadius: Paper.Radius.card).strokeBorder(Paper.rule, lineWidth: 1))
     }
 
     // MARK: Add

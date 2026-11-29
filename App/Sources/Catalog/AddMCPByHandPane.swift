@@ -195,12 +195,12 @@ struct AddMCPByHandPane: View {
                     Text(text).appText(.code).textSelection(.enabled)
                         .padding(8)
                         .frame(maxWidth: .infinity, alignment: .leading)
-                        .background(Paper.raised, in: RoundedRectangle(cornerRadius: 8))
+                        .background(Paper.raised, in: RoundedRectangle(cornerRadius: Paper.Radius.control))
                 }
             }
             .padding(10)
             .frame(maxWidth: .infinity, alignment: .leading)
-            .background(Paper.raised.opacity(0.5), in: RoundedRectangle(cornerRadius: 8))
+            .background(Paper.raised.opacity(0.5), in: RoundedRectangle(cornerRadius: Paper.Radius.control))
         }
         // The sheet's note (#4737): its two lines are kept, so nothing moves when Add fails.
         SheetNote(text: addError)

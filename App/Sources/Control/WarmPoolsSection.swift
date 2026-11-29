@@ -148,7 +148,7 @@ struct WarmPoolsSection: View {
         }
         .padding(10)
         .frame(maxWidth: .infinity, alignment: .leading)
-        .overlay(RoundedRectangle(cornerRadius: 8).stroke(StateTint.attention.color?.opacity(0.4) ?? .secondary))
+        .overlay(RoundedRectangle(cornerRadius: Paper.Radius.control).stroke(StateTint.attention.color?.opacity(0.4) ?? .secondary))
         .padding(.horizontal, 16)
         .padding(.bottom, 10)
     }
