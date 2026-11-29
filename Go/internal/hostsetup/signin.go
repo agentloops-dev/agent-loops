@@ -2,8 +2,13 @@ package hostsetup
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
+	"io"
+	"os"
+	"path/filepath"
+	"slices"
 	"strings"
 	"time"
 
@@ -27,6 +32,7 @@ func SignIn(ctx context.Context, o Options, d Deps, rep *Reporter, say func(stri
 	if len(ids) == 0 {
 		ids = DefaultRuntimes
 	}
+	openCode := slices.Contains(ids, "opencode")
 	begun := time.Now()
 	last := ""
 	var asked bool
@@ -51,9 +57,16 @@ func SignIn(ctx context.Context, o Options, d Deps, rep *Reporter, say func(stri
 			}
 			return fail(err)
 		}
+		var openCodePath string
+		if openCode {
+			openCodePath = checkOpenCodeSignIn(all, rep.root)
+		}
 		waiting, ready := splitSignedIn(all, ids)
 		if len(waiting) == 0 {
 			line := strings.Join(ready, ", ") + " signed in"
+			if openCode {
+				line += ". Choose an OpenAI model when you start an OpenCode session."
+			}
 			rep.Say(step, wire.MachineSetupStateDone, line, "")
 			say("Sign in to runtimes: %s", line)
 			return nil
@@ -64,6 +77,13 @@ func SignIn(ctx context.Context, o Options, d Deps, rep *Reporter, say func(stri
 		state, line := wire.MachineSetupStateRunning, "Looking for keys in Secrets: "+strings.Join(waiting, ", ")
 		if asked || last != "" && elapsed > d.KeyWait {
 			state, line = wire.MachineSetupStateNeedsYou, "Waiting for you: "+strings.Join(waiting, ", ")
+		}
+		if openCodePath != "" {
+			line = "On this machine, run " + openCodeLoginCommand(rep.root, openCodePath) +
+				"\nChoose OpenAI, then ChatGPT Pro/Plus (headless). Use your existing subscription."
+			if state == wire.MachineSetupStateNeedsYou {
+				line = "Waiting for you: " + strings.Join(waiting, ", ") + ". " + line
+			}
 		}
 		if state == wire.MachineSetupStateNeedsYou && !asked {
 			asked = true
@@ -90,6 +110,58 @@ func SignIn(ctx context.Context, o Options, d Deps, rep *Reporter, say func(stri
 		case <-time.After(d.Poll):
 		}
 	}
+}
+
+// OpenCodeDataHome is the XDG_DATA_HOME used by Agent Loops' OpenCode processes.
+func OpenCodeDataHome(root string) string {
+	return filepath.Join(root, "runtimes", "opencode", "data")
+}
+
+func openCodeLoginCommand(root, binary string) string {
+	quote := func(s string) string { return "'" + strings.ReplaceAll(s, "'", `'\''`) + "'" }
+	return "env -u OPENCODE_AUTH_CONTENT XDG_DATA_HOME=" + quote(OpenCodeDataHome(root)) + " " + quote(binary) + " auth login"
+}
+
+// checkOpenCodeSignIn requires the local OpenAI OAuth entry for machine setup.
+// It returns the path used for sign-in instructions while the account is missing.
+func checkOpenCodeSignIn(all []wire.RuntimeStatus, root string) string {
+	for i := range all {
+		r := &all[i]
+		if r.Runtime.ID != "opencode" || r.Availability.Available == nil {
+			continue
+		}
+		signedIn := openCodeHasSubscription(root)
+		r.SignIn = &wire.RuntimeSignIn{SignedIn: signedIn}
+		if !signedIn {
+			return r.Availability.Available.Path
+		}
+		break
+	}
+	return ""
+}
+
+func openCodeHasSubscription(root string) bool {
+	file, err := os.Open(filepath.Join(OpenCodeDataHome(root), "opencode", "auth.json"))
+	if err != nil {
+		return false
+	}
+	defer file.Close()
+	const maxAuthSize = 1 << 20
+	data, err := io.ReadAll(io.LimitReader(file, maxAuthSize+1))
+	if err != nil || len(data) > maxAuthSize {
+		return false
+	}
+	var auth struct {
+		OpenAI struct {
+			Type    string
+			Access  string
+			Refresh string
+		}
+	}
+	if json.Unmarshal(data, &auth) != nil {
+		return false
+	}
+	return auth.OpenAI.Type == "oauth" && auth.OpenAI.Access != "" && auth.OpenAI.Refresh != ""
 }
 
 func signInRuntimes(ctx context.Context, d Deps, retry *setupRetry, report func(time.Time, string)) ([]wire.RuntimeStatus, error) {

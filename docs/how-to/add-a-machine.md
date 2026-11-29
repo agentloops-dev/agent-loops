@@ -64,6 +64,16 @@ needs an account sign-in. Open its link, sign in with an existing Grok Build sub
 account, type the code on that page, then click **Done** on the card. The sign-in stays on
 that machine. This setup flow does not read `XAI_API_KEY` or use an API key.
 
+### Sign OpenCode in during machine setup
+
+When **Sign-in** asks for OpenCode, run the command shown in that step in a terminal on the
+new machine. The command uses the installed OpenCode and the same data directory as Agent Loops.
+Choose **OpenAI**, then **ChatGPT Pro/Plus (headless)**. Open the link that OpenCode shows,
+sign in with an existing ChatGPT Plus or Pro account, and enter the one-time code.
+
+When setup detects the sign-in, choose an OpenAI model when you start an OpenCode session.
+The sign-in stays on that machine. See [OpenCode's ChatGPT sign-in guide](https://opencode.ai/docs/providers/#chatgpt).
+
 ### Set the machine up with one command
 
 `agentsd install --join '<host code>'` is the one installer. Run it on the machine, by hand or through any channel that reaches it (ssh, `docker exec`, `gh codespace ssh`). It does steps 3 to 6 and step 8 of a machine's set-up, and says each step to the control plane as it ends, so the machine's page shows them:

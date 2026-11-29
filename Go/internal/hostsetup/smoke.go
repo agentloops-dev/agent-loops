@@ -25,6 +25,12 @@ var cheapWords = []string{"haiku", "nano", "flash-lite", "lite", "mini", "flash"
 // CheapestModel is the cheapest model a runtime offers, by the first of cheapWords that any
 // of its models carries, or nil (the runtime's own default) when none does.
 func CheapestModel(options []wire.ConfigOption) *string {
+	return smokeModel(options, "")
+}
+
+// smokeModel can limit the smoke session to one provider. With a provider, use its
+// first model if none matches the usual preferences.
+func smokeModel(options []wire.ConfigOption, provider string) *string {
 	var model *wire.ConfigOption
 	for i := range options {
 		if options[i].Type == "select" && options[i].Category != nil && *options[i].Category == "model" {
@@ -59,7 +65,7 @@ func CheapestModel(options []wire.ConfigOption) *string {
 			}
 			_ = json.Unmarshal(item, &c)
 			var v string
-			if json.Unmarshal(c.Value, &v) == nil {
+			if json.Unmarshal(c.Value, &v) == nil && (provider == "" || strings.HasPrefix(v, provider+"/")) {
 				choices = append(choices, choice{v, strings.ToLower(v + " " + c.Name)})
 			}
 			if len(c.Options) > 0 {
@@ -75,6 +81,9 @@ func CheapestModel(options []wire.ConfigOption) *string {
 				return &v
 			}
 		}
+	}
+	if provider != "" && len(choices) > 0 {
+		return &choices[0].value
 	}
 	return nil
 }
@@ -219,7 +228,15 @@ func smokeAttempt(ctx context.Context, d Deps, rep *Reporter, say func(string, .
 	start := wire.StartRequest{RuntimeID: runtime, Cwd: cwd, Prompt: SmokePrompt, DraftID: &opts.DraftID,
 		Attachments: []wire.Attachment{}, AdditionalDirectories: []wire.URL{}, McpServers: []wire.MCPServer{},
 		Labels: []string{"machine-smoke"}}
-	model := CheapestModel(opts.Options)
+	var model *string
+	if runtime == "opencode" {
+		model = smokeModel(opts.Options, "openai")
+		if model == nil {
+			return errors.New("OpenCode offers no OpenAI model. Check its ChatGPT sign-in on this machine.")
+		}
+	} else {
+		model = CheapestModel(opts.Options)
+	}
 	if model != nil {
 		raw, _ := json.Marshal(*model)
 		start.StartOptions = wire.StartOptions{Values: map[string]wire.JSONValue{"model": raw}}
