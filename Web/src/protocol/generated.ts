@@ -9798,6 +9798,8 @@ export interface MachineSetupDeliver {
 export interface MachineSetupReport {
   step: MachineSetupStepID;
   state: MachineSetupState;
+  /** When the next automatic attempt is due, while the step waits to retry. */
+  nextAttemptAt?: WireDate;
   detail?: string;
   error?: string;
   fromPool?: boolean;
@@ -9855,6 +9857,8 @@ export interface MachineSetupStep {
   state: MachineSetupState;
   startedAt?: WireDate;
   endedAt?: WireDate;
+  /** When the next automatic attempt is due, while the step waits to retry. */
+  nextAttemptAt?: WireDate;
   detail?: string;
   error?: string;
   fromPool?: boolean;
@@ -20525,11 +20529,11 @@ export const Shapes: Record<string, { required: readonly string[]; optional: rea
   MachineSessionStart: { required: ["host", "start"], optional: [] },
   MachineSetup: { required: ["steps", "startedAt"], optional: ["readyAt"] },
   MachineSetupDeliver: { required: ["host"], optional: ["last"] },
-  MachineSetupReport: { required: ["step", "state"], optional: ["detail", "error", "fromPool", "code", "hash", "attempt", "warning"] },
+  MachineSetupReport: { required: ["step", "state"], optional: ["nextAttemptAt", "detail", "error", "fromPool", "code", "hash", "attempt", "warning"] },
   MachineSetupRepository: { required: ["id", "name"], optional: ["repository", "problem"] },
   MachineSetupScriptRead: { required: [], optional: ["accepted"] },
   MachineSetupScriptResult: { required: [], optional: ["delivery", "id"] },
-  MachineSetupStep: { required: ["id", "state"], optional: ["startedAt", "endedAt", "detail", "error", "fromPool", "slower", "hash", "warning"] },
+  MachineSetupStep: { required: ["id", "state"], optional: ["startedAt", "endedAt", "nextAttemptAt", "detail", "error", "fromPool", "slower", "hash", "warning"] },
   MachineSetupWork: { required: ["pool", "claimed", "done"], optional: ["waitUser", "userFailed", "retry", "from", "projectIds", "repositories", "clones"] },
   MachineStatus: { required: ["idle", "running"], optional: ["schedule"] },
   MachineStop: { required: ["host"], optional: ["confirmRunning"] },

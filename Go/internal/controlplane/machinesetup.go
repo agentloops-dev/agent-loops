@@ -94,15 +94,16 @@ func knownStep(id wire.MachineSetupStepID) bool { return slices.Contains(setupOr
 
 // storedSetupStep is a step as kept: times as times.
 type storedSetupStep struct {
-	Retry    bool                    `json:"retry,omitempty"`
-	Attempt  int64                   `json:"attempt,omitempty"`
-	ID       wire.MachineSetupStepID `json:"id"`
-	State    wire.MachineSetupState  `json:"state"`
-	Started  *time.Time              `json:"startedAt,omitempty"`
-	Ended    *time.Time              `json:"endedAt,omitempty"`
-	Detail   string                  `json:"detail,omitempty"`
-	Error    string                  `json:"error,omitempty"`
-	FromPool bool                    `json:"fromPool,omitempty"`
+	Retry         bool                    `json:"retry,omitempty"`
+	Attempt       int64                   `json:"attempt,omitempty"`
+	ID            wire.MachineSetupStepID `json:"id"`
+	State         wire.MachineSetupState  `json:"state"`
+	Started       *time.Time              `json:"startedAt,omitempty"`
+	Ended         *time.Time              `json:"endedAt,omitempty"`
+	NextAttemptAt *time.Time              `json:"nextAttemptAt,omitempty"`
+	Detail        string                  `json:"detail,omitempty"`
+	Error         string                  `json:"error,omitempty"`
+	FromPool      bool                    `json:"fromPool,omitempty"`
 	// Hash is the script that the root or user step ran (#7167); Warning, a step done with a
 	// warning in its words.
 	Hash    string `json:"hash,omitempty"`
@@ -429,8 +430,8 @@ func (st *storedSetup) report(r wire.MachineSetupReport, now time.Time) (time.Du
 		return 0, false, nil
 	}
 	detail, problem := deref(r.Detail), deref(r.Error)
-	step.mark(r)
 	if step.State == r.State {
+		step.mark(r)
 		// Said again, as a progress line. One with no words (the host says steps 1 and 2 are
 		// done when it has joined) keeps the words the step has.
 		if r.Detail != nil || r.Error != nil {
@@ -440,6 +441,7 @@ func (st *storedSetup) report(r wire.MachineSetupReport, now time.Time) (time.Du
 		return 0, false, nil
 	}
 	if step.runsAgain(r, now, detail, problem) {
+		step.mark(r)
 		st.sayNotStarted()
 		return 0, false, nil
 	}
@@ -462,6 +464,7 @@ func (st *storedSetup) report(r wire.MachineSetupReport, now time.Time) (time.Du
 			return 0, false, fail(invalidParams, "Step %s cannot be %s before the steps ahead of it are done.", r.Step, r.State)
 		}
 	}
+	step.mark(r)
 	took, finished := step.transition(r.State, detail, problem, now)
 	if r.State == wire.MachineSetupStateDone || r.State == wire.MachineSetupStateFailed {
 		step.Retry = false
@@ -525,8 +528,12 @@ func (st *storedSetup) acceptAttempt(step *storedSetupStep, r wire.MachineSetupR
 }
 
 // mark takes what a report says of the step beside its state: from a pool, the script's hash and
-// a warning.
+// a warning, or the time of a scheduled retry.
 func (step *storedSetupStep) mark(r wire.MachineSetupReport) {
+	step.NextAttemptAt = nil
+	if r.State == wire.MachineSetupStateWaiting && r.NextAttemptAt != nil {
+		step.NextAttemptAt = new(r.NextAttemptAt.Time())
+	}
 	if r.FromPool != nil && *r.FromPool {
 		step.FromPool = true
 	}
@@ -558,7 +565,7 @@ func (st *storedSetup) endWarned(now time.Time) {
 		s := &st.Steps[i]
 		if s.State == wire.MachineSetupStateWaiting && s.Warning && st.canStart(s.ID) && !st.failed() {
 			t := now
-			s.State, s.Started, s.Ended = wire.MachineSetupStateDone, &t, &t
+			s.State, s.Started, s.Ended, s.NextAttemptAt = wire.MachineSetupStateDone, &t, &t, nil
 		}
 	}
 }
@@ -754,6 +761,9 @@ func (st *storedSetup) wire(now time.Time, times map[wire.MachineSetupStepID][]f
 			Hash: optional(s.Hash), Warning: optional(s.Warning)}
 		if s.Started != nil {
 			row.StartedAt = optional(wire.DateOf(*s.Started))
+		}
+		if s.State == wire.MachineSetupStateWaiting && s.NextAttemptAt != nil {
+			row.NextAttemptAt = new(wire.DateOf(*s.NextAttemptAt))
 		}
 		if s.Ended != nil {
 			row.EndedAt = optional(wire.DateOf(*s.Ended))

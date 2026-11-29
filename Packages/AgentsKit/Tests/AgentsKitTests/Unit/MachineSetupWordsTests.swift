@@ -107,6 +107,16 @@ struct MachineSetupWordsTests {
         #expect(step.warning == true && step.hash == "ab12")
     }
 
+    @Test func retryTimeDecodesWhenPresent() throws {
+        let decoder = JSONDecoder()
+        let waiting = #"{"id":"install","state":"waiting","nextAttemptAt":800000000}"#
+        let step = try decoder.decode(DaemonAPI.MachineSetupStep.self, from: Data(waiting.utf8))
+        #expect(step.nextAttemptAt == Date(timeIntervalSinceReferenceDate: 800000000))
+        let older = #"{"id":"install","state":"waiting"}"#
+        let olderStep = try decoder.decode(DaemonAPI.MachineSetupStep.self, from: Data(older.utf8))
+        #expect(olderStep.nextAttemptAt == nil)
+    }
+
     /// #7159: the root command sheet's words, and what its calls answer.
     @Test func rootByHand() throws {
         #expect(MachineSetupWords.rootFailedAdvice("dev-3").contains("Or copy a command that you run as root there, then press Try Again."))

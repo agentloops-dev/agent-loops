@@ -21,8 +21,8 @@ func reports(t *testing.T, l Layout) []wire.MachineSetupReport {
 	data, _ := os.ReadFile(filepath.Join(l.Root, ReportsFile))
 	var out []wire.MachineSetupReport
 	for _, line := range bytes.Split(bytes.TrimSpace(data), []byte("\n")) {
-		var r wire.MachineSetupReport
-		if json.Unmarshal(line, &r) == nil {
+		r, err := DecodeReport(line)
+		if err == nil {
 			out = append(out, r)
 		}
 	}
