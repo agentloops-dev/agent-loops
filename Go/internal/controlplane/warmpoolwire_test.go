@@ -40,7 +40,7 @@ func poolPlane(t *testing.T) (p *plane, mac *fakeHost, made string, pool *stored
 		t.Fatal(err)
 	}
 	p.s.madeStep(made, rep(wire.MachineSetupStepIDCreate, wire.MachineSetupStateRunning))
-	p.s.madeFor(made, "do-1", "ws-1")
+	p.s.keepJoinWait(providers.JoinWait{Host: made, Provider: "do-1", Workspace: "ws-1"})
 	pool = &storedPool{ID: "pool1", Owner: p.s.localOwner(), Name: "dev", Provider: "do-1", MinReady: 1, MaxSize: 1,
 		Projects: []string{"/Users/a/app"},
 		Machines: []storedPoolMachine{{Name: "dev-1", Workspace: "ws-1", MadeAt: time.Now(), Version: p.s.cfg.Version}}}

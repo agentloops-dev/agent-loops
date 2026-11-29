@@ -13,8 +13,7 @@ import (
 	"github.com/agentloops-dev/agent-loops/Go/wire"
 )
 
-// #7247: a report is cut to its largest, what is running stops at its limit, and how a step ends
-// is said after that, up to the file's.
+// A full queue makes room for a terminal report before discarding unsent progress.
 func TestTheLimitsOfTheReports(t *testing.T) {
 	t.Parallel()
 	l := Layout{Root: t.TempDir()}
@@ -43,23 +42,20 @@ func TestTheLimitsOfTheReports(t *testing.T) {
 		must(t, err)
 		return info.Size()
 	}
-	for i := range 2000 {
-		rep.Say(step, wire.MachineSetupStateRunning, strconv.Itoa(i)+whole, "")
-	}
-	full := size()
-	if full > runningMost || full < runningMost-4<<10 {
-		t.Fatalf("%d bytes", full)
-	}
+	// Seed the nearly full queue without doing one disk sync per progress line.
+	path := filepath.Join(l.Root, ReportsFile)
+	progress := []byte(`{"step":"projects","state":"running","detail":"` + whole + `"}` + "\n")
+	data = append(data, bytes.Repeat(progress, (reportsMost-len(data))/len(progress))...)
+	must(t, os.WriteFile(path, data, 0o600))
 	rep.Say(step, wire.MachineSetupStateDone, whole, "")
-	if size() <= full {
-		t.Fatal("the end of the step was not said")
-	}
-	for i := range 2000 {
-		rep.Say(step, wire.MachineSetupStateDone, strconv.Itoa(i)+whole, "")
-	}
 	if n := size(); n > reportsMost {
 		t.Fatalf("%d bytes", n)
 	}
+	rs = reports(t, l)
+	if rs[len(rs)-1].State != wire.MachineSetupStateDone || rs[1].State != wire.MachineSetupStateFailed {
+		t.Fatal("a terminal report was lost")
+	}
+
 }
 
 func TestTheLogOfASetupScriptStopsAtItsLargest(t *testing.T) {
@@ -113,5 +109,101 @@ func TestTheSweepOfTheReportsAndTheScriptLogs(t *testing.T) {
 		if _, err := os.Stat(filepath.Join(logs, gone)); err == nil {
 			t.Fatal(gone)
 		}
+	}
+}
+
+func TestNewInstallerKeepsReportsAndIncrementsTheAttempt(t *testing.T) {
+	t.Parallel()
+	l := Layout{Root: t.TempDir()}
+	first, err := NewReporter(l.Root)
+	must(t, err)
+	step := wire.MachineSetupStepIDInstall
+	first.Say(step, wire.MachineSetupStateDone, "Installed", "")
+	second, err := NewReporter(l.Root)
+	must(t, err)
+	second.Say(step, wire.MachineSetupStateRunning, "Checking", "")
+	rs := reports(t, l)
+	if len(rs) != 2 || rs[0].Attempt == nil || *rs[0].Attempt != 1 || rs[1].Attempt == nil || *rs[1].Attempt != 2 {
+		t.Fatalf("reports: %+v", rs)
+	}
+	state, err := readSetupState(l.Root)
+	must(t, err)
+	current := state.Steps[step]
+	if current.State != wire.MachineSetupStateRunning || current.Detail == nil || *current.Detail != "Checking" {
+		t.Fatalf("state: %+v", current)
+	}
+}
+
+func TestInstallerResumesItsInterruptedStepFromDisk(t *testing.T) {
+	t.Parallel()
+	root := t.TempDir()
+	rep, err := NewReporter(root)
+	must(t, err)
+	must(t, keepInstaller(root, &installCheckpoint{Name: "test", Digits: "123456", ControlOnly: true}))
+	must(t, os.WriteFile(filepath.Join(root, "control-host.json"), []byte("{}"), 0o600))
+	rep.Say(wire.MachineSetupStepIDInstall, wire.MachineSetupStateRunning, "Joining", "")
+	busy, err := ResumeInstaller(t.Context(), root, t.TempDir(), Deps{})
+	must(t, err)
+	if busy {
+		t.Fatal("the interrupted installer still holds its lock")
+	}
+	state, err := readSetupState(root)
+	must(t, err)
+	if state.Installer != nil {
+		t.Fatal("the finished checkpoint stayed on disk")
+	}
+	for _, step := range []wire.MachineSetupStepID{wire.MachineSetupStepIDInstall, wire.MachineSetupStepIDCompare,
+		wire.MachineSetupStepIDRuntimes, wire.MachineSetupStepIDProjects} {
+		r := state.Steps[step]
+		if r.State != wire.MachineSetupStateDone || r.Attempt == nil || *r.Attempt != 1 {
+			t.Fatalf("step %s: %+v", step, r)
+		}
+	}
+}
+
+func TestAReportBatchCannotAcknowledgeCompactedLines(t *testing.T) {
+	t.Parallel()
+	root := t.TempDir()
+	rep, err := NewReporter(root)
+	must(t, err)
+	path := filepath.Join(root, ReportsFile)
+	rep.Say(wire.MachineSetupStepIDInstall, wire.MachineSetupStateDone, "First", "")
+	batch, err := ReadReportBatch(path)
+	must(t, err)
+	must(t, withReportLock(root, func() error { return replaceReports(path, nil) }))
+	rep.Say(wire.MachineSetupStepIDCompare, wire.MachineSetupStateDone, "Second", "")
+	must(t, batch.Accept(path, len(batch.Data)))
+	current, err := ReadReportBatch(path)
+	must(t, err)
+	if current.Offset != 0 {
+		t.Fatalf("the new report was marked sent: %d", current.Offset)
+	}
+}
+
+func TestAFullTerminalReportQueueKeepsTheNextReportOnDisk(t *testing.T) {
+	t.Parallel()
+	root := t.TempDir()
+	rep, err := NewReporter(root)
+	must(t, err)
+	file := filepath.Join(root, ReportsFile)
+	line := []byte(`{"step":"install","state":"done","detail":"` + strings.Repeat("x", detailMost) + `"}` + "\n")
+	full := bytes.Repeat(line, reportsMost/len(line))
+	must(t, os.WriteFile(file, full, 0o600))
+	rep.Say(wire.MachineSetupStepIDProjects, wire.MachineSetupStateFailed, "Projects", strings.Repeat("é", problemMost/2))
+
+	batch, err := ReadReportBatch(file)
+	must(t, err)
+	state, err := readSetupState(root)
+	must(t, err)
+	if !bytes.Equal(batch.Data, full) || state.Pending == nil || state.Pending.Step != wire.MachineSetupStepIDProjects {
+		t.Fatal("the full queue or its pending report changed")
+	}
+	must(t, batch.Accept(file, len(full)))
+	batch, err = ReadReportBatch(file)
+	must(t, err)
+	state, err = readSetupState(root)
+	must(t, err)
+	if state.Pending != nil || len(batch.Data) > reportsMost || !bytes.Contains(batch.Data[batch.Offset:], []byte(`"step":"projects"`)) {
+		t.Fatal("the pending report did not enter the queue after space opened")
 	}
 }

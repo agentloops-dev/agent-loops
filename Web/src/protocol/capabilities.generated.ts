@@ -166,6 +166,7 @@ export const Capability = {
   machineAccounts2: "machine.accounts/2",
   machineAgentSecrets1: "machine.agent-secrets/1",
   machineRootSetup1: "machine.root-setup/1",
+  machineSetupAttempt1: "machine.setup-attempt/1",
   machineSetup1: "machine.setup/1",
   machineUsage1: "machine.usage/1",
   machine1: "machine/1",
@@ -1133,6 +1134,7 @@ export const DeclaredCapabilities: Readonly<Record<string, readonly Capability[]
     "client.team/1",
   ],
   control: [
+    "machine.setup-attempt/1",
     "attention/1",
     "folders.send-seed/1",
     "folders.signed-upload/1",

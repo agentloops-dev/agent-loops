@@ -2980,6 +2980,10 @@
           "type": "string",
           "description": "The SHA-256, in lower-case hexadecimal, of the script that the root or user step runs (#7167)."
         },
+        "attempt": {
+          "type": "integer",
+          "description": "The machine's step attempt. An absent value means attempt 1."
+        },
         "warning": {
           "type": "boolean",
           "description": "The step is done with a warning in its detail, such as a provider that cannot run root set-up (#7167)."

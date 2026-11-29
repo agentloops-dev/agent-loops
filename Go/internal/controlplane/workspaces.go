@@ -84,7 +84,8 @@ func (s *Service) makeProviders() *providers.Providers {
 			},
 			SetupStep:    s.madeStep,
 			SetupNotSent: s.setupNotSent,
-			MadeFor:      s.madeFor,
+			KeepJoin:     s.keepJoinWait,
+			JoinWaits:    s.joinWaits,
 			Setup:        func(host string) *wire.MachineSetup { return s.machineSetup(context.Background(), host) },
 			BackUp:       s.backUpBeforeDelete,
 			Capacity: func(host string) (wire.CapacityLevel, *float64, time.Time, bool) {

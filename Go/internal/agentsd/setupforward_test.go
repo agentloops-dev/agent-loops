@@ -75,3 +75,32 @@ func TestSetupReportsAreSentInOrderAfterTheHostHasJoined(t *testing.T) {
 	}
 	_ = os.Remove(file)
 }
+
+func TestARefusedSetupReportStaysAtItsOffset(t *testing.T) {
+	t.Parallel()
+	data := []byte("invalid\n" + `{"step":"install","state":"done","attempt":2}` + "\n")
+	offset := 0
+	accept := false
+	ask := func(_ context.Context, _ string, params any) (json.RawMessage, error) {
+		r := params.(wire.MachineSetupReport)
+		if r.Attempt == nil || *r.Attempt != 2 {
+			t.Fatalf("report: %+v", r)
+		}
+		if !accept {
+			return nil, errors.New("control plane refused the report")
+		}
+		return nil, nil
+	}
+	for range 8 {
+		next, _, err := forwardSetupReportLines(t.Context(), ask, data, offset, true, true)
+		if next != len("invalid\n") || err == nil {
+			t.Fatalf("offset %d, error %v", next, err)
+		}
+		offset = next
+	}
+	accept = true
+	next, _, err := forwardSetupReportLines(t.Context(), ask, data, offset, true, true)
+	if next != len(data) || err != nil {
+		t.Fatalf("offset %d, error %v", next, err)
+	}
+}

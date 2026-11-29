@@ -11,13 +11,12 @@ package hostsetup
 
 import (
 	"context"
-	"encoding/json"
+	"errors"
 	"log"
 	"os"
 	"path/filepath"
 	"slices"
 	"strings"
-	"sync"
 	"time"
 
 	"github.com/agentloops-dev/agent-loops/Go/wire"
@@ -26,14 +25,12 @@ import (
 // ReportsFile is the file the installer says its steps in, in the host's root.
 const ReportsFile = "setup-reports.jsonl"
 
-// The limits of the reports (#7247): each text of a line is cut, and past runningMost only how a
-// step ends is kept, up to reportsMost.
+// The report limit makes room for new reports by removing acknowledged lines and progress.
 const (
 	detailMost  = 2 << 10
 	problemMost = 4 << 10
 	digitsMost  = 256
 	reportsMost = 2 << 20
-	runningMost = 1 << 20
 	reportsAge  = 90 * 24 * time.Hour
 )
 
@@ -71,15 +68,10 @@ func (l *scriptLog) Write(p []byte) (int, error) {
 	return len(p), nil
 }
 
-// Sweep holds root's set-up reports and its scripts' logs to their age, and the logs to their
-// count, the oldest going first. The reports are emptied and not removed: the host that sends
-// them begins again at a shorter file.
+// Sweep removes expired reports, step state and script logs.
 func Sweep(root string, now time.Time) {
-	path := filepath.Join(root, ReportsFile)
-	if info, err := os.Stat(path); err == nil && info.Size() > 0 && now.Sub(info.ModTime()) >= reportsAge {
-		if err := os.Truncate(path, 0); err != nil {
-			log.Printf("retention: %s: %v", ReportsFile, err)
-		}
+	if err := sweepReports(root, now); err != nil {
+		log.Printf("retention: set-up: %v", err)
 	}
 	paths, _ := filepath.Glob(filepath.Join(root, "logs", "setup-*.log")) // the pattern is a good one
 	type aged struct {
@@ -111,31 +103,25 @@ func Sweep(root string, now time.Time) {
 // Reporter appends steps to the reports file. It is safe for several goroutines (steps 5 and
 // 6 run together).
 type Reporter struct {
-	mu   sync.Mutex
-	path string
-	last map[wire.MachineSetupStepID]string
-	full bool
-	// ctx, when set, ends the run with the host that runs it (Continue): what fails because
-	// it ended is not the step's failure, and the next host runs the step again.
-	ctx context.Context
+	root string
+	ctx  context.Context
 }
 
-// NewReporter starts a run's reports afresh: lines of an earlier run are not said again.
+// NewReporter opens the existing report queue for an installer run.
 func NewReporter(root string) (*Reporter, error) {
-	if err := os.MkdirAll(root, 0o700); err != nil {
-		return nil, err
-	}
-	path := filepath.Join(root, ReportsFile)
-	// store-bounds: not a store: starts the reports again, declared where they are appended
-	if err := os.WriteFile(path, nil, 0o600); err != nil {
-		return nil, err
-	}
-	return &Reporter{path: path, last: map[wire.MachineSetupStepID]string{}}, nil
+	r := &Reporter{root: root}
+	return r, withReportLock(root, func() error {
+		// store-bounds: not a store: opens the existing report queue without writing.
+		f, err := os.OpenFile(filepath.Join(root, ReportsFile), os.O_APPEND|os.O_WRONLY|os.O_CREATE, 0o600)
+		if err != nil {
+			return err
+		}
+		return f.Close()
+	})
 }
 
-// moreReports goes on saying steps after those said already, for a run inside the host.
 func moreReports(ctx context.Context, root string) *Reporter {
-	return &Reporter{path: filepath.Join(root, ReportsFile), last: map[wire.MachineSetupStepID]string{}, ctx: ctx}
+	return &Reporter{root: root, ctx: ctx}
 }
 
 // MoreReports goes on saying steps after those said already, for a step the host runs itself
@@ -171,6 +157,15 @@ func (r *Reporter) Say(step wire.MachineSetupStepID, state wire.MachineSetupStat
 	r.say(report)
 }
 
+func (r *Reporter) projectsDone(detail string, pool bool) {
+	report := wire.MachineSetupReport{Step: wire.MachineSetupStepIDProjects, State: wire.MachineSetupStateDone,
+		Detail: new(cut(detail, detailMost))}
+	if pool {
+		report.FromPool = &pool
+	}
+	r.say(report)
+}
+
 // Compared says step 4 is done with the digits this machine shows for its join code (#5359,
 // #5765): the control plane compares them with the ones it made for a machine it made.
 func (r *Reporter) Compared(detail, digits string) {
@@ -183,37 +178,21 @@ func (r *Reporter) Compared(detail, digits string) {
 }
 
 func (r *Reporter) say(report wire.MachineSetupReport) {
-	r.mu.Lock()
-	defer r.mu.Unlock()
-	if r.ctx != nil && r.ctx.Err() != nil {
-		return
+	ctx := r.ctx
+	if ctx == nil {
+		ctx = context.Background()
 	}
-	step := report.Step
-	line, err := json.Marshal(report)
-	if err != nil || r.last[step] == string(line) {
-		return
-	}
-	r.last[step] = string(line)
-	// store-bounds: kind=log; size=2MiB; age=90d; applied=on write (what is said of a running step stops at 1MiB, 40KiB a line), each run, and hourly sweep
-	f, err := os.OpenFile(r.path, os.O_APPEND|os.O_WRONLY|os.O_CREATE, 0o600)
-	if err != nil {
-		return
-	}
-	defer f.Close()
-	info, err := f.Stat()
-	if err != nil {
-		return
-	}
-	limit := int64(reportsMost)
-	if report.State == wire.MachineSetupStateRunning {
-		limit = runningMost
-	}
-	if info.Size()+int64(len(line))+1 > limit {
-		if !r.full {
-			r.full = true
-			log.Printf("setup: %s is full; not every step's progress is said", ReportsFile)
+	for ctx.Err() == nil {
+		err := withReportLock(r.root, func() error { return recordReport(r.root, report) })
+		if !errors.Is(err, errReportQueueFull) {
+			if err != nil {
+				log.Printf("setup: step %s could not be kept: %v", report.Step, err)
+			}
+			return
 		}
-		return
+		select {
+		case <-ctx.Done():
+		case <-time.After(time.Second):
+		}
 	}
-	_, _ = f.Write(append(line, '\n'))
 }

@@ -7,6 +7,11 @@
   },
   "x-declared-capabilities": [
     {
+      "name": "machine.setup-attempt/1",
+      "by": "control",
+      "description": "The control plane accepts numbered set-up attempts and acknowledges replayed reports."
+    },
+    {
       "name": "client.wire/1",
       "by": "client",
       "description": "A client says its capabilities in ControlAuth on each connect, and reads -32008 as \"update this app\" (#1748). The control plane requires it of clients."
