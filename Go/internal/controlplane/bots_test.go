@@ -157,6 +157,29 @@ func TestABotRunsOncePerTriggerAndStopsAtItsCap(t *testing.T) {
 	}
 }
 
+func TestAHostInSetupCannotTakeASchedule(t *testing.T) {
+	t.Parallel()
+	p := startPlane(t, store.NewMemory(), controllink.NewPrivateKey())
+	joining := p.host("Joining").member.Host
+	ready := p.host("Ready").member.Host
+	ctx := t.Context()
+	must(t, p.s.BeginSetup(ctx, joining))
+
+	now := time.Now()
+	due := wire.DateOf(now)
+	claim := wire.WorkflowClaim{Workflow: "~/daily-checks", Trigger: wire.ScheduleTriggerID(now)}
+	if got, err := p.s.claimRun(ctx, joining, claim, now); err != nil || got.Won {
+		t.Fatalf("the machine in set-up took the schedule: %+v, %v", got, err)
+	}
+	trigger := wire.TeamTrigger{Workflow: claim.Workflow, Trigger: claim.Trigger, DueAt: &due}
+	if ran, answered := p.s.fireOn(joining, trigger); ran || !answered {
+		t.Fatalf("the machine in set-up was offered the schedule: ran %v, answered %v", ran, answered)
+	}
+	if got, err := p.s.claimRun(ctx, ready, claim, now); err != nil || !got.Won {
+		t.Fatalf("the machine with no set-up record could not take the schedule: %+v, %v", got, err)
+	}
+}
+
 // assertBotListedWithItsMachines checks that people/list shows the bot as a member of its
 // group, with its three machines.
 func assertBotListedWithItsMachines(t *testing.T, admin *controllink.Session, bot, group string) {

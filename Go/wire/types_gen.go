@@ -15316,6 +15316,16 @@ const SandboxStateOff SandboxState = "off"
 const SandboxStateRuntimeControlled SandboxState = "runtimeControlled"
 const SandboxStateNone SandboxState = "none"
 
+type ScheduleClaim struct {
+	NextDue *Date `json:"nextDue,omitzero"`
+
+	// The host holds an unused lease for this occurrence.
+	UsingLease *bool `json:"usingLease,omitzero"`
+
+	// The dispatch token from workflows/fire, when accepting an offer.
+	Dispatch *string `json:"dispatch,omitzero"`
+}
+
 // A machine or a client to seal a secret to (#3397): its id as the associated data names it (m:<machine id> or c:<client id>), its name, and its P-256 key, X9.63. The control plane gives the key, and a client checks a machine's against the sealing key of that machine's addMachine in its person's lock before it seals to it (#3491, specs/3399-machine-lock D8), so a control plane cannot give one of its own. owner is the person whose machine it is, so an admin's client knows whose lock to read; none for a client recipient.
 type SealRecipient struct {
 	ID string `json:"id"`
@@ -17380,6 +17390,9 @@ type TeamTrigger struct {
 	Event *Event `json:"event,omitzero"`
 
 	DueAt *Date `json:"dueAt,omitzero"`
+
+	// The control plane's offer of this occurrence to one host.
+	Dispatch *string `json:"dispatch,omitzero"`
 }
 
 // workflows/fire's answer: ran is true when the machine took the trigger (it runs it, or records why not, as for any trigger); false when it cannot take it here (no such workflow, or runs-on: does not match this machine), and the control plane tries another.
@@ -19187,11 +19200,16 @@ type WorkflowClaim struct {
 	Workflow string `json:"workflow"`
 
 	Trigger string `json:"trigger"`
+
+	Schedule *ScheduleClaim `json:"schedule,omitzero"`
 }
 
 // workflows/claimRun's answer: won is false when another machine runs it.
 type WorkflowClaimed struct {
 	Won bool `json:"won"`
+
+	// The next occurrence named in the request is reserved for this host.
+	Reserved *bool `json:"reserved,omitzero"`
 }
 
 // How an agent: labelled workflow's words reach a session (#6954). next-turn: with its next turn, and an idle session is not started. steer: into a running turn at once, else with its next turn. wake: also starts an idle session. steer and wake reach 20 sessions at most at once; the rest hear it with their next turn.

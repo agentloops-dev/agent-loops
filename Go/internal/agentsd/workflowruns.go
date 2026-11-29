@@ -464,8 +464,9 @@ func (d *Daemon) fire(fr fireRequest) {
 	// The daily checks are the person's, not a machine's (#3192, #3355): of their machines,
 	// the one that claims its schedule first runs them.
 	if fr.dueAt != nil && !fr.fromQueue && fr.folder == d.personalHome() && oneMachineWorkflows[fr.id] {
+		w := f.wf
 		d.workflowMu.Unlock()
-		if !d.claimRun(personalWorkflowFolder, fr.id, triggerID(fr, fr.event)) {
+		if !d.claimSchedule(personalWorkflowFolder, fr, w, nil) {
 			return
 		}
 		d.workflowMu.Lock()
@@ -1134,6 +1135,7 @@ func (d *Daemon) workflowTickOnce(at time.Time) {
 	if since != nil && since.Before(at) {
 		d.workflowSchedulesDueLocked(&due, *since, at)
 	}
+	d.retryScheduleClaimsLocked(&due, at)
 	alarms := d.alarmsDueLocked(at)
 	d.workflowMu.Unlock()
 	d.workflowTickAct(due, alarms, at)

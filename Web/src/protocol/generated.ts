@@ -14639,6 +14639,14 @@ export type SandboxState =
   | "runtimeControlled"
   | "none";
 
+export interface ScheduleClaim {
+  nextDue?: WireDate;
+  /** The host holds an unused lease for this occurrence. */
+  usingLease?: boolean;
+  /** The dispatch token from workflows/fire, when accepting an offer. */
+  dispatch?: string;
+}
+
 /**
  * A machine or a client to seal a secret to (#3397): its id as the associated data names it
  * (m:<machine id> or c:<client id>), its name, and its P-256 key, X9.63. The control plane gives
@@ -16696,6 +16704,8 @@ export interface TeamTrigger {
   runsOn: string[];
   event?: Event;
   dueAt?: WireDate;
+  /** The control plane's offer of this occurrence to one host. */
+  dispatch?: string;
 }
 
 /**
@@ -18277,11 +18287,14 @@ export type WorkflowCause =
 export interface WorkflowClaim {
   workflow: string;
   trigger: string;
+  schedule?: ScheduleClaim;
 }
 
 /** workflows/claimRun's answer: won is false when another machine runs it. */
 export interface WorkflowClaimed {
   won: boolean;
+  /** The next occurrence named in the request is reserved for this host. */
+  reserved?: boolean;
 }
 
 /**
@@ -20846,6 +20859,7 @@ export const Shapes: Record<string, { required: readonly string[]; optional: rea
   SaidSearchResult: { required: ["matches"], optional: [] },
   SandboxFailureRecord: { required: ["runtimeID", "detail", "hang", "recoveryOffered", "completedToolCalls"], optional: [] },
   SandboxSettings: { required: ["defaults"], optional: ["setBy"] },
+  ScheduleClaim: { required: [], optional: ["nextDue", "usingLease", "dispatch"] },
   SealRecipient: { required: ["id", "name", "publicKey"], optional: ["owner"] },
   SealRecipients: { required: ["recipients"], optional: ["user"] },
   SealedEnvelope: { required: ["encapsulated", "ciphertext"], optional: [] },
@@ -21024,7 +21038,7 @@ export const Shapes: Record<string, { required: readonly string[]; optional: rea
   TeamBot: { required: ["user", "name", "spentTodayUSD", "capped", "machines", "online", "workflows", "live"], optional: ["group", "groupName", "caps"] },
   TeamBotRun: { required: ["host", "hostName", "agent"], optional: ["workflow", "since"] },
   TeamPerson: { required: ["id", "name", "kind"], optional: ["githubLogin", "gitlabLogin", "linearLogin", "jiraLogin", "forgejoLogin", "bitbucketLogin", "azureDevOpsLogin", "you"] },
-  TeamTrigger: { required: ["workflow", "trigger", "runsOn"], optional: ["event", "dueAt"] },
+  TeamTrigger: { required: ["workflow", "trigger", "runsOn"], optional: ["event", "dueAt", "dispatch"] },
   TeamTriggerFired: { required: ["ran"], optional: [] },
   TeamTriggerSent: { required: ["taken"], optional: [] },
   TeamWorkflowRuns: { required: ["workflow", "runs"], optional: ["lastRunAt"] },
@@ -21134,8 +21148,8 @@ export const Shapes: Record<string, { required: readonly string[]; optional: rea
   WorkflowApproveRequest: { required: ["folder", "workflowID", "digest"], optional: [] },
   WorkflowArchiveRequest: { required: ["folder", "workflowID", "archived"], optional: [] },
   WorkflowBroadcastStatus: { required: ["id", "startedAt", "endsAt", "reachable", "read"], optional: ["matchKey", "level"] },
-  WorkflowClaim: { required: ["workflow", "trigger"], optional: [] },
-  WorkflowClaimed: { required: ["won"], optional: [] },
+  WorkflowClaim: { required: ["workflow", "trigger"], optional: ["schedule"] },
+  WorkflowClaimed: { required: ["won"], optional: ["reserved"] },
   WorkflowEnableRequest: { required: ["folder", "workflowID", "enabled"], optional: [] },
   WorkflowHours: { required: [], optional: ["between", "days", "timeZone", "named"] },
   WorkflowLimitSettings: { required: [], optional: ["total"] },

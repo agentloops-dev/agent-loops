@@ -133,6 +133,7 @@ func (d *Daemon) fireFromControl(t wire.TeamTrigger) bool {
 	}
 	sort.Strings(folders)
 	var fr *fireRequest
+	var workflow wire.Workflow
 	for _, folder := range folders {
 		w := d.workflowFiles[folder][id].wf
 		if !d.runsHere(w) || w.Problem != nil || isArchived(w) {
@@ -140,6 +141,7 @@ func (d *Daemon) fireFromControl(t wire.TeamTrigger) bool {
 		}
 		if f, matched := matchTeamTrigger(folder, id, w, t, time.Now()); matched {
 			fr = &f
+			workflow = w
 			break
 		}
 	}
@@ -149,8 +151,10 @@ func (d *Daemon) fireFromControl(t wire.TeamTrigger) bool {
 		return false
 	}
 	f := *fr
-	d.goAfterTurn("workflow fire", func() { d.fire(f) })
-	return true
+	if f.dueAt != nil && t.Dispatch != nil && !d.claimSchedule(f.folder, f, workflow, t.Dispatch) {
+		return false
+	}
+	return d.goAfterTurn("workflow fire", func() { d.fire(f) })
 }
 
 // matchTeamTrigger is the fire for a trigger sent by the control plane: a due time of one
@@ -197,6 +201,15 @@ func matchTeamTrigger(folder, id string, w wire.Workflow, t wire.TeamTrigger, no
 // teamFire decides how a bot's machine runs a runs-on: trigger it heard itself: true to go
 // on and run it here.
 func (d *Daemon) teamFire(fr fireRequest, w wire.Workflow) bool {
+	if fr.dueAt != nil {
+		key := d.scheduleLeaseKey(workflowName(fr.folder, fr.id))
+		if !d.hasScheduleLease(key, *fr.dueAt) {
+			if taken, ok := d.sendTrigger(fr, w); ok && taken {
+				return false
+			}
+		}
+		return d.claimSchedule(fr.folder, fr, w, nil)
+	}
 	switch scopeOf(fr) {
 	case scopeMachine:
 		return true

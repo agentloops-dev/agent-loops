@@ -68,6 +68,21 @@ func readSetupState(root string) (setupState, error) {
 	return state, err
 }
 
+// ReadyForSchedule checks the local steps before a machine starts shared scheduled work.
+// A machine with no set-up record can run.
+func ReadyForSchedule(root string) bool {
+	state, err := readSetupState(root)
+	if err != nil || state.Installer != nil && !state.Installer.Finished {
+		return false
+	}
+	for _, step := range state.Steps {
+		if step.State != wire.MachineSetupStateDone {
+			return false
+		}
+	}
+	return true
+}
+
 func saveSetupState(root string, state setupState) error {
 	data, err := json.Marshal(state)
 	if err != nil {
