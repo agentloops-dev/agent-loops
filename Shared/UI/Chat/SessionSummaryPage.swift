@@ -7,8 +7,6 @@ enum SessionSummaryWords {
     static let summary = "Summary"
     static let chat = "Chat"
     static let heading = "What is going on"
-    static let writing = "Writing a summary…"
-    static let notWritten = "No summary was written. It is written again when the next turn ends."
     static let lastTurn = "Last turn"
     static let openChat = "Open the chat"
     static let pickerHelp = "Show the session's summary or its whole chat"
@@ -85,8 +83,7 @@ struct SessionSummaryPage: View {
 }
 
 /// "What is going on": the paragraph and its "Last update" (#5139). Before the first one is
-/// written, "Writing a summary…" and the person's first prompt; when a write fails, the old
-/// text stays with its time.
+/// written, show the person's first prompt.
 private struct SummaryParagraph: View {
     let summary: SessionSummary?
     let firstPrompt: String?
@@ -104,10 +101,6 @@ private struct SummaryParagraph: View {
                     .foregroundStyle(Paper.tertiary)
                     .accessibilityAddTraits(.isHeader)
                 Spacer(minLength: 8)
-                if summary?.state == .writing, text != nil {
-                    ProgressView().controlSize(.mini)
-                        .accessibilityLabel(SessionSummaryWords.writing)
-                }
                 if text != nil, let at = summary?.at {
                     LastUpdateText(read: at)
                 }
@@ -118,9 +111,6 @@ private struct SummaryParagraph: View {
                     .textSelection(.enabled)
                     .fixedSize(horizontal: false, vertical: true)
             } else {
-                Text(summary?.state == .failed ? SessionSummaryWords.notWritten : SessionSummaryWords.writing)
-                    .appText(.reading)
-                    .foregroundStyle(Paper.secondary)
                 if let firstPrompt, !firstPrompt.isEmpty {
                     Text(SessionSummaryWords.asked(firstPrompt))
                         .appText(.supporting)

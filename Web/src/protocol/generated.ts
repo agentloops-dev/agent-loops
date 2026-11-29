@@ -447,9 +447,8 @@ export interface Agent {
    */
   project?: string;
   /**
-   * What is going on in the session, in a few sentences, written by a short call to the runtime's
-   * fastest model when a client opens the session in summary mode (#7321, epic #7318), not by the
-   * agent. Absent until one is written.
+   * What is going on in the session, in a few sentences, sent by the working agent when its status
+   * changes. Absent until one is written.
    */
   summary?: SessionSummary;
 }
@@ -15434,8 +15433,8 @@ export interface SessionSecrets {
 }
 
 /**
- * A session's summary (#7321): at most 600 characters of text, when it was written, the last turn
- * it read, and the model that wrote it.
+ * A session's summary (#7321): at most 600 characters of text, when it was written, the turn that
+ * supplied it, and the model when known.
  */
 export interface SessionSummary {
   /**
@@ -15445,7 +15444,7 @@ export interface SessionSummary {
   text: string;
   /** When the text was written: the view's Last update. */
   at?: WireDate;
-  /** The TurnSummary.id of the last turn the text read, so a turn is not read twice. */
+  /** The turn that supplied the recap. */
   throughTurn?: UUID;
   state: SessionSummaryState;
   /** The model that wrote the text. */
