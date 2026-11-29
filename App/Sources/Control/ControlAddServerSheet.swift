@@ -123,8 +123,8 @@ struct ControlAddServerSheet: View {
                 .lineLimit(4)
                 .padding(12)
                 .frame(maxWidth: .infinity, alignment: .leading)
-                .background(.background, in: RoundedRectangle(cornerRadius: 8))
-                .overlay { RoundedRectangle(cornerRadius: 8).strokeBorder(Color.secondary.opacity(0.3)) }
+                .background(.background, in: RoundedRectangle(cornerRadius: Paper.Radius.control))
+                .overlay { RoundedRectangle(cornerRadius: Paper.Radius.control).strokeBorder(Color.secondary.opacity(0.3)) }
                 // One element of its own: a label on the selectable Text overflows the stack (#1724).
                 .accessibilityElement(children: .ignore)
                 .accessibilityLabel("Command")

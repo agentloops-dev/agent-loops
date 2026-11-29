@@ -43,7 +43,7 @@ struct BlocksView: View {
                     .resizable()
                     .scaledToFit()
                     .frame(maxWidth: 420, maxHeight: 320)
-                    .clipShape(RoundedRectangle(cornerRadius: 8))
+                    .clipShape(RoundedRectangle(cornerRadius: Paper.Radius.control))
             } else {
                 Label("A picture that cannot be drawn here", icon: "photo")
                     .appText(.reading)
@@ -131,7 +131,7 @@ struct DiffView: View {
                     .padding(.vertical, 6)
             }
             .frame(maxHeight: maxHeight)
-            .paperWell(in: RoundedRectangle(cornerRadius: 8))
+            .paperWell(in: RoundedRectangle(cornerRadius: Paper.Radius.card))
         }
         .textSelection(.enabled)
     }
@@ -158,7 +158,7 @@ struct TerminalOutputView: View {
                     .padding(8)
             }
             .frame(maxHeight: 240)
-            .paperWell(in: RoundedRectangle(cornerRadius: 8))
+            .paperWell(in: RoundedRectangle(cornerRadius: Paper.Radius.card))
         }
     }
 }

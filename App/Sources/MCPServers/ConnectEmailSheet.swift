@@ -42,7 +42,7 @@ struct ConnectEmailSheet: View {
                             .padding(.horizontal, 12).padding(.vertical, 8)
                     }
                 }
-                .paperRaised(in: RoundedRectangle(cornerRadius: 8))
+                .paperRaised(in: RoundedRectangle(cornerRadius: Paper.Radius.card))
                 fields
                 Text(ConnectorSetupWords.sheetChoose(.email)).appText(.fine).foregroundStyle(.secondary)
                     .fixedSize(horizontal: false, vertical: true)

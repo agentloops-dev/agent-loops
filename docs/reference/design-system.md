@@ -143,7 +143,7 @@ Mac window and the iPhone and iPad app hold the same value.
 | code | `--radius-code` | `Paper.Radius.code` | `5px` | Code, inline and in a block. |
 | control | `--radius-control` | `Paper.Radius.control` | `7px` | Chips, the rail, inputs. |
 | card | `--radius-card` | `Paper.Radius.card` | `10px` | Rows, wells, cards. |
-| floating | `--radius-floating` | — | `16px` | Sheets, menus, the prompt bar (web). |
+| floating | `--radius-floating` | `Paper.Radius.floating` | `16px` | Sheets, menus, and the prompt bar. |
 | pill | `--radius-pill` | `Paper.Radius.pill` | `99px` | A state badge: round ends. |
 | shadow.floating | `--shadow-floating` | `Paper.Shadow.floating` | `0 4px 12px rgb(26 25 24 / 10%)`; dark `0 4px 12px rgb(0 0 0 / 40%)` | Menus, the prompt bar, toasts, with a rule line. |
 | shadow.sheet | `--shadow-sheet` | `Paper.Shadow.sheet` | `0 12px 32px rgb(26 25 24 / 18%)`; dark `0 12px 32px rgb(0 0 0 / 55%)` | Sheets and dialogs, over a dimmed page. |

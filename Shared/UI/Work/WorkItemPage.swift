@@ -488,7 +488,7 @@ struct WorkItemPage: View {
         VStack(spacing: 8) {
             Image(icon: "exclamationmark.triangle")
                 // The state's own glyph, larger than any text step: a marked decorative glyph.
-                .font(.system(size: 28))
+                .glyph(size: 28)
                 .foregroundStyle(.secondary)
                 .accessibilityHidden(true)
             Text("Could not read \(WorkList.shortRef(node.ref))").appText(.reading).fontWeight(.semibold)

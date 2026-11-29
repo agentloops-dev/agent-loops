@@ -130,7 +130,7 @@
   --radius-control: 7px;
   /* Rows, wells, cards. */
   --radius-card: 10px;
-  /* Sheets, menus, the prompt bar (web). */
+  /* Sheets, menus, and the prompt bar. */
   --radius-floating: 16px;
   /* A state badge: round ends. */
   --radius-pill: 99px;

@@ -80,7 +80,7 @@ struct MachineSetupSection<SignIn: View>: View {
                 .textSelection(.enabled)
                 .frame(maxWidth: .infinity, alignment: .leading)
                 .padding(8)
-                .background(.quaternary.opacity(0.5), in: RoundedRectangle(cornerRadius: 6))
+                .background(.quaternary.opacity(0.5), in: RoundedRectangle(cornerRadius: Paper.Radius.control))
         }
         Text(MachineSetupWords.rootFailedAdvice(row.name))
             .appText(.fine)

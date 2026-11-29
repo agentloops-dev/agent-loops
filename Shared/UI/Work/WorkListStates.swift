@@ -12,8 +12,8 @@ struct WorkPlaceholderRows: View {
             HStack(alignment: .top, spacing: 8) {
                 Circle().frame(width: 14, height: 14).padding(.top, 2)
                 VStack(alignment: .leading, spacing: 6) {
-                    RoundedRectangle(cornerRadius: 3).frame(height: 11).frame(maxWidth: i.isMultiple(of: 2) ? 360 : 280)
-                    RoundedRectangle(cornerRadius: 3).frame(width: 180, height: 9)
+                    RoundedRectangle(cornerRadius: Paper.Radius.code).frame(height: 11).frame(maxWidth: i.isMultiple(of: 2) ? 360 : 280)
+                    RoundedRectangle(cornerRadius: Paper.Radius.code).frame(width: 180, height: 9)
                 }
             }
             .foregroundStyle(Paper.wash)
@@ -51,7 +51,7 @@ struct WorkEmptyState: View {
         VStack(spacing: 8) {
             Image(icon: symbol)
                 // The empty state's own glyph, larger than any text step: a marked decorative glyph.
-                .font(.system(size: 28))
+                .glyph(size: 28)
                 .foregroundStyle(.tertiary)
                 .accessibilityHidden(true)
             Text(title).appText(.reading).fontWeight(.semibold)

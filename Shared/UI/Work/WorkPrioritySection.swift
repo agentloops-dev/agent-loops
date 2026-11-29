@@ -75,8 +75,8 @@ struct WorkPrioritySection: View {
             }
             .padding(.horizontal, 8)
             .frame(minHeight: 26)
-            .background(RoundedRectangle(cornerRadius: 6).fill(Paper.well))
-            .overlay(RoundedRectangle(cornerRadius: 6).strokeBorder(Paper.rule))
+            .background(RoundedRectangle(cornerRadius: Paper.Radius.control).fill(Paper.well))
+            .overlay(RoundedRectangle(cornerRadius: Paper.Radius.control).strokeBorder(Paper.rule))
             .contentShape(Rectangle())
         }
         .menuStyle(.button)

@@ -70,7 +70,7 @@ struct DigitalOceanConnect: View {
     private var header: some View {
         HStack(alignment: .top, spacing: 10) {
             // Decorative: the kind's name is beside it.
-            Image(icon: AddProviderSheet.Kind.digitalOcean.symbol).font(.system(size: 17)).foregroundStyle(.secondary)
+            Image(icon: AddProviderSheet.Kind.digitalOcean.symbol).glyph(size: 17).foregroundStyle(.secondary)
                 .frame(width: 24).accessibilityHidden(true)
             VStack(alignment: .leading, spacing: 2) {
                 Text(reconnecting?.name ?? AddProviderSheet.Kind.digitalOcean.title).fontWeight(.semibold)

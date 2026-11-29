@@ -165,7 +165,7 @@ struct RuntimesView: View {
                 .padding(.bottom, 8)
             }
         }
-        .paperRaised(in: RoundedRectangle(cornerRadius: 10))
+        .paperRaised(in: RoundedRectangle(cornerRadius: Paper.Radius.card))
     }
 
     /// The same reads as the page's open: the list, the allowances, the accounts, and each server.

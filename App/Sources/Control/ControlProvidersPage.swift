@@ -557,7 +557,7 @@ struct AddProviderSheet: View {
     private func kindRow(_ each: Kind) -> some View {
         HStack(spacing: 10) {
             // Decorative: the kind's name is beside it.
-            Image(icon: each.symbol).font(.system(size: 17)).foregroundStyle(.secondary)
+            Image(icon: each.symbol).glyph(size: 17).foregroundStyle(.secondary)
                 .frame(width: 24).accessibilityHidden(true)
             VStack(alignment: .leading, spacing: 1) {
                 Text(each.title)
@@ -579,7 +579,7 @@ struct AddProviderSheet: View {
     private func kindHeader(_ kind: Kind) -> some View {
         HStack(alignment: .top, spacing: 10) {
             // Decorative: the kind's name is beside it.
-            Image(icon: kind.symbol).font(.system(size: 17)).foregroundStyle(.secondary)
+            Image(icon: kind.symbol).glyph(size: 17).foregroundStyle(.secondary)
                 .frame(width: 24).accessibilityHidden(true)
             VStack(alignment: .leading, spacing: 2) {
                 Text(kind.title).fontWeight(.semibold)

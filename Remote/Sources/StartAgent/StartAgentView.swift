@@ -370,7 +370,7 @@ struct StartAgentView: View {
             }
             .padding(10)
             .frame(minHeight: 94, alignment: .topLeading)
-            .paperRaised(in: RoundedRectangle(cornerRadius: 18))
+            .paperRaised(in: RoundedRectangle(cornerRadius: Paper.Radius.floating))
         }
         .padding(.horizontal, 12)
         .padding(.vertical, 10)

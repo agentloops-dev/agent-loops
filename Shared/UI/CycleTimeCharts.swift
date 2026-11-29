@@ -119,7 +119,7 @@ private struct CycleTimeChartBody: View {
                 BarMark(x: .value("When", bar.start, unit: ChartRangeParts.unit(chart.range)),
                         y: .value("Cycle time", bar.value))
                     .foregroundStyle(Paper.accent.opacity(pickedBar == nil || pickedBar == bar ? 1 : 0.35))
-                    .cornerRadius(2)
+                    .cornerRadius(Paper.Radius.pill)
             }
             if chart.range != .day, pickedBar == nil, chart.p85 > 0 {
                 RuleMark(y: .value("P85", chart.p85))

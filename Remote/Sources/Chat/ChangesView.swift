@@ -124,7 +124,7 @@ private struct AfterTheEdit: View {
         }
         .padding(12)
         .frame(maxWidth: .infinity, alignment: .leading)
-        .paperWell(in: RoundedRectangle(cornerRadius: 12))
+        .paperWell(in: RoundedRectangle(cornerRadius: Paper.Radius.card))
     }
 }
 

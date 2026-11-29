@@ -212,7 +212,7 @@ struct WorkPlanSection: View {
         VStack(alignment: .leading, spacing: 6) {
             HStack(spacing: 10) {
                 title(standing: false).fixedSize()
-                RoundedRectangle(cornerRadius: 3).fill(Paper.wash).frame(width: 200, height: 8)
+                RoundedRectangle(cornerRadius: Paper.Radius.code).fill(Paper.wash).frame(width: 200, height: 8)
             }
             Label("No lead", icon: "person").appText(.supporting).foregroundStyle(.secondary)
                 .redacted(reason: .placeholder)
@@ -228,7 +228,7 @@ struct WorkPlanSection: View {
         VStack(spacing: 6) {
             Image(icon: "exclamationmark.triangle")
                 // The state's own glyph, larger than any text step: a marked decorative glyph.
-                .font(.system(size: 22))
+                .glyph(size: 22)
                 .foregroundStyle(Paper.forgeWaiting)
                 .accessibilityHidden(true)
             Text("Could not read the plan").fontWeight(.semibold)

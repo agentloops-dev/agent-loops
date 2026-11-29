@@ -114,7 +114,7 @@ struct ControlMoveSteps: View {
                 .foregroundStyle(state == .todo ? AnyShapeStyle(.tertiary) : AnyShapeStyle(.primary))
                 .frame(maxWidth: .infinity)
                 .padding(.vertical, 3)
-                .background(Self.fill(state), in: RoundedRectangle(cornerRadius: 5))
+                .background(Self.fill(state), in: RoundedRectangle(cornerRadius: Paper.Radius.code))
                 .accessibilityElement(children: .ignore)
                 .accessibilityLabel("\(step.title): \(Self.spoken(state))")
             }

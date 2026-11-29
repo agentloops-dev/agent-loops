@@ -53,7 +53,7 @@ private struct SessionParentDrag: ViewModifier {
                     // Only while the drag lasts: a drop that lands nowhere calls no exit.
                     if isTargeted, drag != nil {
                         let refused = model.parentDropTip?.refused == true
-                        RoundedRectangle(cornerRadius: 6)
+                        RoundedRectangle(cornerRadius: Paper.Radius.control)
                             .strokeBorder(refused ? Paper.lineFailure : Paper.accent, lineWidth: 2)
                             .allowsHitTesting(false)
                     }
@@ -221,7 +221,7 @@ private struct ParentDragGhost: View {
         .appText(.supporting)
         .padding(.horizontal, 10)
         .padding(.vertical, 5)
-        .paperRaised(in: .rect(cornerRadius: 8))
+        .paperRaised(in: .rect(cornerRadius: Paper.Radius.card))
     }
 }
 
@@ -245,7 +245,7 @@ struct ParentDropTipView: View {
             .padding(.horizontal, 10)
             .padding(.vertical, 6)
             .frame(maxWidth: .infinity, alignment: .leading)
-            .paperRaised(in: .rect(cornerRadius: 8))
+            .paperRaised(in: .rect(cornerRadius: Paper.Radius.card))
             .overlay(alignment: .leading) {
                 if tip.refused {
                     UnevenRoundedRectangle(topLeadingRadius: 8, bottomLeadingRadius: 8)
@@ -425,7 +425,7 @@ struct MoveUnderLeadSheet: View {
             .padding(.horizontal, 8)
             .padding(.vertical, 5)
             .contentShape(Rectangle())
-            .background(picked == option.placement ? Paper.wash : .clear, in: .rect(cornerRadius: 6))
+            .background(picked == option.placement ? Paper.wash : .clear, in: .rect(cornerRadius: Paper.Radius.control))
         }
         .buttonStyle(.plain)
         .disabled(option.refused)

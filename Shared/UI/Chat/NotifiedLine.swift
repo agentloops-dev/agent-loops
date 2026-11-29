@@ -23,7 +23,7 @@ struct NotifiedLine: View {
                             + [at.formatted(date: .omitted, time: .shortened), notice.outcomeText()])
                        .joined(separator: " \u{00B7} "))
         .background {
-            RoundedRectangle(cornerRadius: 6)
+            RoundedRectangle(cornerRadius: Paper.Radius.control)
                 .fill(Color.accentColor.opacity(highlighted == id ? 0.18 : 0))
                 .padding(-6)
         }
