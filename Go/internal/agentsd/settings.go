@@ -145,6 +145,9 @@ func (d *Daemon) setPreferences(change map[string]wire.JSONValue) (map[string]wi
 	}
 	if tell {
 		Broadcast(d, wire.NotifyPreferencesChanged, m)
+		if _, changed := change[labelledWorkflowsFlag]; changed && !d.labelledWorkflowsOn() {
+			d.checkEveryQueue()
+		}
 	}
 	return m, nil
 }

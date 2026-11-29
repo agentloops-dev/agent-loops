@@ -231,11 +231,21 @@ func (d *Daemon) helperLimitRefusal(folder string) string {
 	return strings.Join(full, " And ")
 }
 
-// helperHold is why an agent's helper start in folder waits now: full, the places its
-// limits have not got (helperLimitRefusal), and busy, the machine's level (capacityHold,
-// #4580). A person's start goes through neither: it is warned, never refused.
-func (d *Daemon) helperHold(folder string) (full, busy string) {
-	return d.helperLimitRefusal(folder), d.capacityHold()
+type helperStartHold struct {
+	reason string
+	until  string
+}
+
+// helperHold gives the folder limits and the active hold for a new helper.
+func (d *Daemon) helperHold(folder string) (full string, hold helperStartHold) {
+	full = d.helperLimitRefusal(folder)
+	if why := d.broadcastStartHold(folder); why != "" {
+		return full, helperStartHold{reason: why, until: "the workflow releases its hold and " + scopeWords(folder) + " has a place free"}
+	}
+	if why := d.capacityHold(); why != "" {
+		return full, helperStartHold{reason: why, until: "the machine has room and " + scopeWords(folder) + " has a place free"}
+	}
+	return full, helperStartHold{}
 }
 
 // startSession is start_session.
@@ -294,8 +304,8 @@ func (d *Daemon) startSession(caller wire.UUID, args map[string]json.RawMessage)
 		return "", &Error{Code: code, Message: "Nothing was started: " + msg}
 	}
 	d.countProject(folder)
-	if full, busy := d.helperHold(folder); full != "" || busy != "" || len(d.helperQueue(folder)) > 0 {
-		return d.queueHelper(me, prompt, runtimeID, model, effort, mode, worktree, labels, priority, full, busy)
+	if full, hold := d.helperHold(folder); full != "" || hold.reason != "" || len(d.helperQueue(folder)) > 0 {
+		return d.queueHelper(me, prompt, runtimeID, model, effort, mode, worktree, labels, priority, full, hold)
 	}
 	scope := limitScope(folder)
 	d.queueMu.Lock()
@@ -455,9 +465,10 @@ func withEffort(r wire.StartRequest, id, value string) wire.StartRequest {
 
 // queueHelper is queueHelper: a queued record, started by itself when there is a place.
 func (d *Daemon) queueHelper(caller *wire.Agent, prompt, runtimeID, model, effort string, mode *string, worktree *wire.WorktreeChoice,
-	labels []string, priority *wire.SessionPriority, full, busy string) (string, error) {
+	labels []string, priority *wire.SessionPriority, full string, hold helperStartHold) (string, error) {
 	folder := folderPath(caller)
-	// why is the whole reason it waits: the machine first, then the places.
+	// Give the active hold first, then the folder limits.
+	busy := hold.reason
 	why := full
 	if busy != "" {
 		why = busy
@@ -519,8 +530,7 @@ func (d *Daemon) queueHelper(caller *wire.Agent, prompt, runtimeID, model, effor
 	d.noteLineage(nil, a)
 	d.folderChanged(folder)
 	if busy != "" {
-		d.record(a.ID, runtimeNote("Queued by "+d.holderName(caller.ID)+": "+busy+". It starts by itself when the machine has room and "+
-			scopeWords(folder)+" has a place free."))
+		d.record(a.ID, runtimeNote("Queued by "+d.holderName(caller.ID)+": "+busy+". It starts by itself when "+hold.until+"."))
 	} else {
 		d.record(a.ID, runtimeNote("Queued by "+d.holderName(caller.ID)+". It starts by itself when "+scopeWords(folder)+" has a place free."))
 	}
@@ -532,14 +542,12 @@ func (d *Daemon) queueHelper(caller *wire.Agent, prompt, runtimeID, model, effor
 	}
 	ahead := "Others are queued ahead of it. "
 	switch {
-	case busy != "" && full == "":
-		ahead = upperFirst(busy) + ". "
 	case why != "":
-		ahead = upperFirst(why) + " "
+		ahead = strings.TrimSuffix(upperFirst(why), ".") + ". "
 	}
 	when := "once a running place and a not-archived place are both free"
 	if busy != "" {
-		when = "once the machine has room and " + scopeWords(folder) + " has a place free"
+		when = "once " + hold.until
 	}
 	note := fmt.Sprintf("Queued %s (id %s), %s in %s's queue: %sIt starts by itself, highest priority first, then the oldest, "+when+". Wait for it with wait_for_event on agent.ended as for any session, or take it off the queue with stop_session. "+
 		"%s now has %s.", quotedTitle(a.Title), a.ID, ordinal(position), scopeWords(folder), ahead, scopeTitle(folder), d.helperPlaces(folder))
@@ -611,7 +619,7 @@ func (d *Daemon) nextFromQueue(folder string, overRunning bool) *wire.Agent {
 	scope := limitScope(folder)
 	reserved := d.reservedInLocked(scope)
 	for _, q := range d.helperQueue(folder) {
-		if _, starting := d.startingFromQueue[q.ID]; starting {
+		if _, starting := d.startingFromQueue[q.ID]; starting || d.broadcastStartHold(folderPath(&q)) != "" {
 			continue
 		}
 		if int64(len(d.helpersIn(folder))+reserved) >= notArchived {
@@ -850,13 +858,13 @@ func (d *Daemon) startAutoHelper(me *wire.Agent, args map[string]json.RawMessage
 		return "", &Error{Code: code, Message: "Nothing was started: " + msg}
 	}
 	d.countProject(folder)
-	if full, busy := d.helperHold(folder); full != "" || busy != "" || len(d.helperQueue(folder)) > 0 {
+	if full, hold := d.helperHold(folder); full != "" || hold.reason != "" || len(d.helperQueue(folder)) > 0 {
 		w := permissionWord(*levels.Permission)
 		m := ""
 		if levels.Model != nil {
 			m = string(*levels.Model)
 		}
-		return d.queueHelper(me, prompt, autoRuntimeID, m, "", &w, worktree, labels, priority, full, busy)
+		return d.queueHelper(me, prompt, autoRuntimeID, m, "", &w, worktree, labels, priority, full, hold)
 	}
 	r := helperRequest(autoRuntimeID, folder, prompt, "", nil, worktree, labels)
 	r.Priority = priority

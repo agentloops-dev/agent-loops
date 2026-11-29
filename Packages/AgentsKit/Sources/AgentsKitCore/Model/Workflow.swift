@@ -96,6 +96,8 @@ public struct Workflow: Codable, Hashable, Sendable, Identifiable {
     public var to: WorkflowTo?
     public var until: [WorkflowTrigger]?
     public var endMessage: String?
+    /// Whether an active broadcast queues agent starts in its folder.
+    public var holdStarts: Bool?
     /// SHA-256 of the bytes this was read from, or nil when it was not read from a file.
     /// What runs is this copy, so it is this digest that must be the approved one, not
     /// the digest of whatever the file holds when it fires (security review). The
@@ -104,7 +106,7 @@ public struct Workflow: Codable, Hashable, Sendable, Identifiable {
 
     private enum CodingKeys: String, CodingKey {
         case workflowID, folder, name, triggers, mode, prompt, problem, unknownFields, settings,
-             cooldown, hours, enabled, archived, runsOn, whenDone, continueWhenBack, muted, to, until, endMessage
+             cooldown, hours, enabled, archived, runsOn, whenDone, continueWhenBack, muted, to, until, endMessage, holdStarts
     }
 
     /// Whether it is put away.
