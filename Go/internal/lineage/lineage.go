@@ -47,7 +47,9 @@ const (
 	KindWorkflow    = "workflow"
 	KindRelease     = "release"
 	// KindDoc is a doc behind the work (#3308): a file under specs/ or docs/, or a docs page.
-	KindDoc = "doc"
+	KindDoc  = "doc"
+	KindGoal = "goal"
+	KindLane = "lane"
 	// KindCIRun is a forge's CI run (#3581): a GitHub Actions run or a GitLab pipeline. Not
 	// KindWorkflowRun, which is an Agents workflow's run.
 	KindCIRun = "ci-run"
@@ -71,7 +73,7 @@ const (
 	RelCloses  = "closes"
 	RelPartOf  = "part-of"
 	// RelBlockedBy is an issue blocked by another issue, and RelReferences is an issue or a
-	// pull request that names an issue, a pull request or a goal (#7698). The index stores
+	// pull request that names an issue, a pull request, a goal or a lane (#7698). The index stores
 	// them as it stores any other link: it does not give them a map of their own.
 	RelBlockedBy  = "blocked-by"
 	RelReferences = "references"
@@ -137,6 +139,7 @@ const (
 type Store interface {
 	Snapshot(ref string) (Snapshot, bool)
 	Snapshots() []Snapshot
+	PutSnapshot(s Snapshot) error
 	MergeSnapshot(s Snapshot, edges []wire.LineageLinkRequest, at time.Time) ([]wire.LineageLink, error)
 
 	// Link starts a link at at. When the same link (from, to, rel) is active already, it
@@ -440,7 +443,7 @@ func (ld *fileLoad) apply(l line) bool {
 	case l.Snapshot != nil && knownSnapshotState(l.Snapshot.State) &&
 		checkNode(wire.LineageNode{Kind: l.Snapshot.Type, Ref: l.Snapshot.Ref}) == nil:
 		s := *l.Snapshot
-		s.Title = cutRunes(s.Title, snapshotTitleMost)
+		s.Title = BoundSnapshotTitle(s.Title)
 		s.Labels = boundLabels(s.Labels)
 		if ld.snapshots == nil {
 			ld.snapshots = map[string]Snapshot{}
