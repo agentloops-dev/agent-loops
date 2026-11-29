@@ -6,10 +6,68 @@ import (
 	"io"
 	"net/http"
 	"net/http/httptest"
+	"slices"
 	"strings"
 	"sync"
 	"testing"
 )
+
+func TestItemNumbersPagesByKindAndState(t *testing.T) {
+	for _, tc := range []struct {
+		name, connection, state, filter string
+		prs                             bool
+	}{
+		{"all issues", "issues", "all", "", false},
+		{"open issues", "issues", "open", "states: [OPEN]", false},
+		{"closed issues", "issues", "closed", "states: [CLOSED]", false},
+		{"all pulls", "pullRequests", "all", "", true},
+		{"open pulls", "pullRequests", "open", "states: [OPEN]", true},
+		{"closed pulls", "pullRequests", "closed", "states: [CLOSED, MERGED]", true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			s := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				var req struct {
+					Query     string
+					Variables struct {
+						Owner, Name string
+						After       *string
+						First       int
+					}
+				}
+				if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
+					t.Error(err)
+					return
+				}
+				want := "items: " + tc.connection + "(first: $first, after: $after, orderBy: {field: UPDATED_AT, direction: DESC}"
+				if tc.filter != "" {
+					want += ", " + tc.filter
+				}
+				want += ") { nodes { number } pageInfo { hasNextPage endCursor } }"
+				if !strings.Contains(req.Query, want) || req.Variables.Owner != "alexec" || req.Variables.Name != "agents" || req.Variables.First != 2 {
+					t.Errorf("request: %+v", req)
+				}
+				if req.Variables.After == nil {
+					_, _ = io.WriteString(w, `{"data":{"repository":{"items":{"nodes":[{"number":9},{"number":3}],"pageInfo":{"hasNextPage":true,"endCursor":"next"}}}}}`)
+					return
+				}
+				if *req.Variables.After != "next" {
+					t.Errorf("after: %s", *req.Variables.After)
+				}
+				_, _ = io.WriteString(w, `{"data":{"repository":{"items":{"nodes":[{"number":2}],"pageInfo":{"hasNextPage":false,"endCursor":"last"}}}}}`)
+			}))
+			t.Cleanup(s.Close)
+			g := NewRealGitHub(s.URL, func() string { return "t" }, nil)
+			numbers, next, err := g.ItemNumbers(t.Context(), "alexec/agents", tc.prs, tc.state, "", 2)
+			if err != nil || next == "" || !slices.Equal(numbers, []int{9, 3}) {
+				t.Fatalf("first page: %v, %q, %v", numbers, next, err)
+			}
+			numbers, next, err = g.ItemNumbers(t.Context(), "alexec/agents", tc.prs, tc.state, next, 2)
+			if err != nil || next != "" || !slices.Equal(numbers, []int{2}) {
+				t.Fatalf("last page: %v, %q, %v", numbers, next, err)
+			}
+		})
+	}
+}
 
 // #6349: Newest is a REST read with its ETag kept: while nothing changed, GitHub answers 304
 // (which costs no rate limit) and the mark is the same; a change is a new body, a new ETag and a
