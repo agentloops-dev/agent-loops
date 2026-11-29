@@ -24,5 +24,5 @@ with another runtime.
 
 ## Supporting decisions
 
-- [Supported runtimes and ACP options](../reference/runtimes.md)
-- [Continue when a runtime reaches its limit](../how-to/keep-going-when-a-runtime-runs-out.md)
+- [Supported runtimes and ACP options](../../docs/reference/runtimes.md)
+- [Continue when a runtime reaches its limit](../../docs/how-to/keep-going-when-a-runtime-runs-out.md)

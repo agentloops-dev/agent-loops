@@ -27,8 +27,8 @@ work is likely to land, what it may cost, and how those forecasts change.
 
 ## Supporting decisions
 
-- [Product direction: from idea to production](../explanation/direction.md#from-idea-to-production)
+- [Product direction: from idea to production](../../docs/explanation/direction.md#from-idea-to-production)
 - [Decision on delivery and health in Lineage](https://github.com/agentloops-dev/agent-loops/issues/3579)
-- [Autopilot start rules and limits](../explanation/autopilot.md)
-- [Forecasting, estimates, and cost reports](../reference/reports.md)
-- [Product direction: workflows with existing tools](../explanation/direction.md#bringing-other-tools-in)
+- [Autopilot start rules and limits](../../docs/explanation/autopilot.md)
+- [Forecasting, estimates, and cost reports](../../docs/reference/reports.md)
+- [Product direction: workflows with existing tools](../../docs/explanation/direction.md#bringing-other-tools-in)
