@@ -137,6 +137,7 @@ type storedSetup struct {
 	// UserAskedAt is when the sender was asked last (#7544): the clock of userSendPatience. A
 	// record from before it has none, and the compare step's end, when it was asked, is used.
 	UserAskedAt *time.Time `json:"userAskedAt,omitempty"`
+	UserPull    bool       `json:"userPull,omitempty"`
 }
 
 // claimed says that a person claimed the machine from a warm pool: the claim marks the steps
@@ -225,7 +226,7 @@ const userSendPatience = 15 * time.Minute
 // lost its link after it said so, and said nothing more. Each report from the machine has the
 // script's hash, so a step with none never began there.
 func (st *storedSetup) userNeverBegan(now time.Time) bool {
-	if !st.UserAsked || st.userAfterProjects() {
+	if !st.UserAsked || st.UserPull || st.userAfterProjects() {
 		return false
 	}
 	user := st.step(wire.MachineSetupStepIDUser)
@@ -958,7 +959,7 @@ func (s *Service) setupStep(ctx context.Context, host string, report wire.Machin
 			s.lockJoins.compared(ctx, host)
 			// Before the host's projects (#7416): they wait for the answer.
 			stored, _, err := s.readMachineSetup(ctx, host)
-			if err == nil && stored != nil && !stored.UserAsked {
+			if err == nil && stored != nil && !stored.UserAsked && !s.pullsSetupScript(host) {
 				s.setupAsked(ctx, host, s.setupWanted(ctx, host))
 			}
 		}
@@ -989,9 +990,9 @@ func (s *Service) retrySetup(ctx context.Context, host string) error {
 		if failed.ID == wire.MachineSetupStepIDCreate || failed.ID == wire.MachineSetupStepIDJoin {
 			return fail(invalidParams, "This machine must join the control plane before it can run its set-up again.")
 		}
-		askAgain = failed.ID == wire.MachineSetupStepIDUser && failed.Hash == ""
+		askAgain = failed.ID == wire.MachineSetupStepIDUser && failed.Hash == "" && !st.UserPull
 		st.retry()
-		if askAgain {
+		if failed.ID == wire.MachineSetupStepIDUser && failed.Hash == "" {
 			st.UserAskedAt = new(time.Now())
 		}
 		return nil

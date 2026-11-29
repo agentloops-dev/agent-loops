@@ -158,22 +158,32 @@ var errSetupRuns = Invalid("setup.sh runs on this machine now: wait for it to en
 
 // takeUserSetup is setup/deliver: it checks the delivery, keeps the copy and starts its run.
 func (d *Daemon) takeUserSetup(ctx context.Context, p wire.SetupDeliver) error {
+	signer, err := d.requestFrom(ctx)
+	if err != nil {
+		return err
+	}
+	return d.keepSetupDelivery(p, signer, false, func(made bool) error {
+		_, err := d.takeSetupDelivery(ctx, p.Script, p.Text, p.Approval, made)
+		return err
+	})
+}
+
+func (d *Daemon) keepSetupDelivery(p wire.SetupDeliver, signer string, pulled bool, check func(bool) error) error {
 	d.userSetupMu.Lock()
 	defer d.userSetupMu.Unlock()
-	if d.userSetupRuns {
-		return errSetupRuns
-	}
 	had, err := d.readUserSetup()
 	if err != nil {
 		log.Printf("set-up: %v; a new copy replaces it", err)
 		had = userSetup{}
 	}
-	made := p.Made != nil && *p.Made && d.setUpByInstaller() && !had.TookMade
-	signer, err := d.requestFrom(ctx)
-	if err != nil {
-		return err
+	if pulled && had.Text == p.Text && setupApprovalID(had.Approval) == setupApprovalID(p.Approval) {
+		return nil
 	}
-	if _, err := d.takeSetupDelivery(ctx, p.Script, p.Text, p.Approval, made); err != nil {
+	if d.userSetupRuns {
+		return errSetupRuns
+	}
+	made := p.Made != nil && *p.Made && p.Approval.Scope == machinelock.ScopeMade && d.setUpByInstaller() && !had.TookMade
+	if err := check(made); err != nil {
 		return err
 	}
 	u := userSetup{Text: p.Text, Hash: scriptHash(p.Text), Approval: p.Approval, From: signer, TookMade: had.TookMade || made, Running: true}
@@ -358,6 +368,9 @@ func (d *Daemon) sendSetup(ctx context.Context, p wire.SetupSend) error {
 	text, approval, err := d.approvedSetupScript("setup", scope)
 	if err != nil {
 		return err
+	}
+	if d.controlHas(wire.CapMachineSetupScript1) {
+		return d.storeSetupScript(ctx, wire.SetupDeliver{Script: "setup", Text: text, Approval: approval})
 	}
 	return d.deliverSetup(ctx, p.Host, text, approval, false, 2)
 }

@@ -254,6 +254,14 @@ that is over its largest already is kept, and can be changed to one no larger (#
 A removed client, machine, group, project, route or machine provider leaves a **tombstone** for 7 days, so
 the other copies of the control plane learn that it went. A removed person's stays longer (below).
 
+The control plane stores one signed copy of `setup.sh` for new machines per person
+(`v1/users/<person>/setup-script.json`). The copy stays until the person replaces or
+removes its approval. It also keeps up to 100 pending sends per person
+(`v1/users/<person>/setup-sends/<host>.json`). Each record is at most 512 KiB. It
+clears the text of a send when the target machine accepts it or when the hourly sweep
+finds it is seven days old. The delivery number prevents a repeat from running the
+script again. The target checks the signed approval before it runs the script.
+
 ### People, machines and clients
 
 | Records | Kind | What they keep | How long, how large | Applied |

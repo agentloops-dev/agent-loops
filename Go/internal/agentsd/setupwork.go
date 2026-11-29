@@ -81,6 +81,14 @@ func (d *Daemon) continueSetup(ctx context.Context) bool {
 func (d *Daemon) retrySetupStep(work wire.MachineSetupWork) {
 	step := *work.Retry
 	if step == wire.MachineSetupStepIDUser {
+		if d.controlHas(wire.CapMachineSetupScript1) {
+			d.userSetupMu.Lock()
+			had, err := d.readUserSetup()
+			d.userSetupMu.Unlock()
+			if err == nil && had.Text == "" {
+				return // The script poll takes an approval when it is available.
+			}
+		}
 		if err := d.runUserSetupAgain(); err != nil && !errors.Is(err, errSetupRuns) {
 			rep := hostsetup.MoreReports(d.hostCtx(), d.Store.Loc.Root)
 			rep.Say(step, wire.MachineSetupStateRunning, "Trying setup.sh again", "")

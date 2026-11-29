@@ -56,20 +56,27 @@ type approvedScript struct {
 
 // approvedSetup is machine-setup-approved.json.
 type approvedSetup struct {
-	Scripts  map[string]approvedScript  `json:"scripts"`
-	Counters machinelock.SenderCounters `json:"counters"`
+	Scripts     map[string]approvedScript  `json:"scripts"`
+	Counters    machinelock.SenderCounters `json:"counters"`
+	MadeRemoved *wire.LockRecord           `json:"madeRemoved,omitempty"`
 }
 
 type setupScriptsState struct {
 	setupScriptsMu sync.Mutex
+	setupPublishMu sync.Mutex
+	setupPublished string
 }
 
 func (d *Daemon) registerSetupScripts() {
 	On(d, wire.CallSetupScripts, func(_ context.Context, _ *Client, _ wire.Empty) (wire.SetupScripts, error) {
 		return d.setupScripts()
 	})
-	On(d, wire.CallSetupApprove, func(_ context.Context, _ *Client, p wire.SetupApprove) (wire.SetupScript, error) {
-		return d.approveSetupScript(p)
+	On(d, wire.CallSetupApprove, func(ctx context.Context, _ *Client, p wire.SetupApprove) (wire.SetupScript, error) {
+		result, err := d.approveSetupScript(p)
+		if err == nil && p.Script == "setup" && p.Approval.Scope == machinelock.ScopeMade && d.controlHas(wire.CapMachineSetupScript1) {
+			err = d.publishSetupScript(ctx)
+		}
+		return result, err
 	})
 }
 
@@ -132,7 +139,9 @@ func (d *Daemon) readSetupScript(file string, most int64) scriptFile {
 	return scriptFile{present: true, text: string(b)}
 }
 
-func (d *Daemon) approvedSetupPath() string { return filepath.Join(d.Store.Loc.Root, approvedSetupFile) }
+func (d *Daemon) approvedSetupPath() string {
+	return filepath.Join(d.Store.Loc.Root, approvedSetupFile)
+}
 
 // readApprovedSetup reads machine-setup-approved.json: none when it is missing. With one that
 // cannot be read, no script is approved.
@@ -326,6 +335,12 @@ func (d *Daemon) approveSetupScript(p wire.SetupApprove) (wire.SetupScript, erro
 	} else {
 		approved.Scripts[p.Script] = a
 	}
+	if p.Script == "setup" && r.Scope == machinelock.ScopeMade {
+		approved.MadeRemoved = nil
+		if machinelock.Removed(r) {
+			approved.MadeRemoved = &r
+		}
+	}
 	if err := d.keepApprovedSetup(approved); err != nil {
 		return wire.SetupScript{}, &Error{Code: wire.FailureCouldNotSave, Message: "The approval of " + file + " was not kept: " + err.Error()}
 	}
@@ -420,6 +435,9 @@ func (d *Daemon) scriptsBeforeMake(provider string) (string, error) {
 		if s.name == "root" {
 			return "", &Error{Code: wire.FailureSetupScriptChanged, Message: "Nothing was made: root.sh on this machine is new or changed since the person " +
 				"approved it, so a make stops. The person reviews it with New Machine in Agent Loops: an agent can’t approve it."}
+		}
+		if d.controlHas(wire.CapMachineSetupScript1) {
+			return " setup.sh is new or changed. The new machine uses the last approved copy, if there is one. Approve changes in New Machine or Machine scripts.", nil
 		}
 		return " setup.sh is new or changed since you approved it, so it is not sent to the new machine. Approve it with New Machine or Send Set-up.", nil
 	}

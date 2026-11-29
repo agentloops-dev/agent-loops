@@ -133,6 +133,7 @@ public enum Capability {
     public static let hostSecretSignIn1 = "host.secret-sign-in/1"
     public static let hostSecretTerminal1 = "host.secret-terminal/1"
     public static let hostSessionSecrets1 = "host.session-secrets/1"
+    public static let hostSetupScriptPull1 = "host.setup-script-pull/1"
     public static let hostSuspend1 = "host.suspend/1"
     public static let hostTeam1 = "host.team/1"
     public static let hostTerminalPairing1 = "host.terminal-pairing/1"
@@ -167,6 +168,7 @@ public enum Capability {
     public static let machineAgentSecrets1 = "machine.agent-secrets/1"
     public static let machineRootSetup1 = "machine.root-setup/1"
     public static let machineSetupAttempt1 = "machine.setup-attempt/1"
+    public static let machineSetupScript1 = "machine.setup-script/1"
     public static let machineSetupWork2 = "machine.setup-work/2"
     public static let machineUsage1 = "machine.usage/1"
     public static let machine1 = "machine/1"
@@ -913,9 +915,11 @@ public enum Capability {
         "machine/secretKey": "host.secret-release/1",
         "machine/secretOps": "machine/1",
         "machine/secretRelease": "host.secret-release/1",
+        "machine/setupScript": "machine.setup-script/1",
         "machine/setupStep": "machine/1",
         "machine/setupWork": "machine.setup-work/2",
         "machine/status": "machine/1",
+        "machine/storeSetupScript": "machine.setup-script/1",
         "machines/agents": "machines/1",
         "machines/agentsChanges": "machines/1",
         "machines/announce": "machines/1",
@@ -1156,6 +1160,7 @@ public enum Capability {
             "host.org-routes/2",
             "host.user-settings/1",
             "host.user-settings/2",
+            "host.setup-script-pull/1",
             "host.lock/1",
             "host.lock/2",
             "host.user-settings/3",

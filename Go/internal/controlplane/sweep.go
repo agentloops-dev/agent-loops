@@ -288,6 +288,8 @@ func (r *round) copySteps() []func() error {
 		func() error { return r.bounded("lineage graph", &r.report.usage, r.withRecords(sweepLineageGraph)) },
 		// The copy of the build timings (#5232): a stopped machine's, and a removed machine's.
 		func() error { return r.bounded("build timings", &r.report.usage, r.withRecords(sweepBuildTimings)) },
+		// Pending setup.sh sends expire after seven days.
+		func() error { return r.bounded("setup sends", &r.report.usage, r.withStore(sweepSetupSends)) },
 		// The copy of the deploys (#5496): a removed machine's.
 		func() error { return r.bounded("deploys", &r.report.usage, r.withRecords(sweepDeploys)) },
 		// A folder's leftovers: a walk of the whole folder, so once an hour.

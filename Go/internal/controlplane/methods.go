@@ -1581,6 +1581,19 @@ func (m *Methods) hostReported(ctx context.Context, host, method string, params 
 			return nil, true, err
 		}
 		return map[string]any{}, true, m.s.setupStep(ctx, host, report)
+	case wire.CallMachineSetupScript.Name:
+		p, err := require[wire.MachineSetupScriptRead](params, "MachineSetupScriptRead")
+		if err != nil {
+			return nil, true, err
+		}
+		result, err := m.s.setupScript(ctx, host, p)
+		return result, true, err
+	case wire.CallMachineStoreSetupScript.Name:
+		p, err := require[wire.SetupScriptDelivery](params, "SetupScriptDelivery")
+		if err != nil {
+			return nil, true, err
+		}
+		return wire.Empty{}, true, m.s.storeSetupScript(ctx, host, p)
 	case wire.CallMachineSetupWork.Name:
 		work, err := m.s.setupWork(ctx, host)
 		return work, true, err

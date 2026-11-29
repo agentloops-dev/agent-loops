@@ -9824,6 +9824,17 @@ export interface MachineSetupRepository {
   problem?: string;
 }
 
+/** Read a pending setup.sh, or acknowledge the one this machine kept. */
+export interface MachineSetupScriptRead {
+  accepted?: string;
+}
+
+/** A signed setup.sh for this machine, and an id to acknowledge an explicit send. */
+export interface MachineSetupScriptResult {
+  delivery?: SetupScriptDelivery;
+  id?: string;
+}
+
 export type MachineSetupState =
   | "waiting"
   | "running"
@@ -15697,6 +15708,16 @@ export interface SetupScriptApproval {
 }
 
 /**
+ * A durable delivery of setup.sh, signed by a machine of the lock for the scope in the signed
+ * approval.
+ */
+export interface SetupScriptDelivery {
+  setup: SetupDeliver;
+  sender: Base64;
+  signature: Base64;
+}
+
+/**
  * setup/scripts (#7167): this machine's two set-up scripts, root then setup, as a client reads them
  * to approve one.
  */
@@ -20503,6 +20524,8 @@ export const Shapes: Record<string, { required: readonly string[]; optional: rea
   MachineSetupDeliver: { required: ["host"], optional: ["last"] },
   MachineSetupReport: { required: ["step", "state"], optional: ["detail", "error", "fromPool", "code", "hash", "attempt", "warning"] },
   MachineSetupRepository: { required: ["id", "name"], optional: ["repository", "problem"] },
+  MachineSetupScriptRead: { required: [], optional: ["accepted"] },
+  MachineSetupScriptResult: { required: [], optional: ["delivery", "id"] },
   MachineSetupStep: { required: ["id", "state"], optional: ["startedAt", "endedAt", "detail", "error", "fromPool", "slower", "hash", "warning"] },
   MachineSetupWork: { required: ["pool", "claimed", "done"], optional: ["waitUser", "userFailed", "retry", "from", "projectIds", "repositories", "clones"] },
   MachineStatus: { required: ["idle", "running"], optional: ["schedule"] },
@@ -20964,6 +20987,7 @@ export const Shapes: Record<string, { required: readonly string[]; optional: rea
   SetupRootLog: { required: ["text", "cut"], optional: [] },
   SetupScript: { required: ["name", "present", "approvals", "changed", "nextSeq"], optional: ["text", "hash", "size", "problem", "example", "approvedText", "approvedHash"] },
   SetupScriptApproval: { required: ["hash", "size"], optional: [] },
+  SetupScriptDelivery: { required: ["setup", "sender", "signature"], optional: [] },
   SetupScripts: { required: ["scripts"], optional: ["folder"] },
   SetupSend: { required: ["host", "approval"], optional: [] },
   SetupWanted: { required: ["host"], optional: [] },

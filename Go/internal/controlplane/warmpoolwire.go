@@ -96,7 +96,9 @@ func (b poolsBackend) Bind(person, provider, workspace string, stopWhenIdle *int
 		return "", err
 	}
 	b.s.setupChanged(context.Background(), host.ID)
-	b.s.setupAsked(context.Background(), host.ID, b.s.setupWanted(context.Background(), host.ID))
+	if !b.s.pullsSetupScript(host.ID) {
+		b.s.setupAsked(context.Background(), host.ID, b.s.setupWanted(context.Background(), host.ID))
+	}
 	return host.ID, nil
 }
 
@@ -221,6 +223,9 @@ func cleanFolder(folder string) string {
 func (s *Service) setupWork(ctx context.Context, host string) (wire.MachineSetupWork, error) {
 	none := wire.MachineSetupWork{Done: true}
 	stored, _, err := s.readMachineSetup(ctx, host)
+	if err == nil && stored != nil && s.pullsSetupScript(host) {
+		stored, err = s.prepareSetupScript(ctx, host, stored)
+	}
 	if err == nil && stored != nil && stored.userNeverBegan(time.Now()) {
 		// Its sender said nothing more (#7544): it fails, with words, and the wait ends.
 		s.endUserNeverBegan(ctx, host)
