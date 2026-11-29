@@ -2,12 +2,15 @@ package hostsetup
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"strings"
 	"time"
 
 	"github.com/agentloops-dev/agent-loops/Go/wire"
 )
+
+var errPersonWait = errors.New("sign-in wait ended")
 
 // SignIn is step 7 (#5361, epic #5353): each runtime is signed in, and the step says which
 // are not. The installer does not sign anything in itself: it holds no key. The person's own
@@ -16,10 +19,7 @@ import (
 //
 // The step is running for KeyWait, which is the time a client takes to write a key it has,
 // and needs-you after it, with the runtimes that wait, so the person is told only when the
-// keys did not do it. It then waits for the person with no time limit (#6853): a person who
-// signs in an hour later, from the machine's runtimes or with the Mac's lent sign-in, still
-// gets step 8 and a Ready machine. Before, it failed after d.SignInWait, and nothing could
-// run steps 7 and 8 again. When the installer itself is stopped, the step says so.
+// keys did not do it. The person has 24 hours from the first needs-you report.
 func SignIn(ctx context.Context, o Options, d Deps, rep *Reporter, say func(string, ...any)) error {
 	d.defaults()
 	step := wire.MachineSetupStepIDSignIn
@@ -29,12 +29,27 @@ func SignIn(ctx context.Context, o Options, d Deps, rep *Reporter, say func(stri
 	}
 	begun := time.Now()
 	last := ""
-	var said wire.MachineSetupState
+	var asked bool
+	var instructions string
+	var retry setupRetry
+	fail := func(err error) error {
+		rep.Say(step, wire.MachineSetupStateFailed, "", err.Error())
+		return fmt.Errorf("%s: %w", step, err)
+	}
 	for {
-		all, err := call[[]wire.RuntimeStatus](d, wire.CallRuntimesList.Name, wire.Empty{})
+		all, err := signInRuntimes(ctx, d, &retry, func(next time.Time, detail string) {
+			if last == "" {
+				rep.Say(step, wire.MachineSetupStateRunning, "Checking runtime sign-in", "")
+			}
+			rep.retry(step, next, detail)
+			say("Sign in to runtimes: %s", detail)
+			last = detail
+		})
 		if err != nil {
-			rep.Say(step, wire.MachineSetupStateFailed, "", err.Error())
-			return fmt.Errorf("%s: %w", step, err)
+			if context.Cause(ctx) == errPersonWait {
+				return fail(errors.New(instructions))
+			}
+			return fail(err)
 		}
 		waiting, ready, lent := splitSignedIn(all, ids)
 		if len(waiting) == 0 {
@@ -47,20 +62,44 @@ func SignIn(ctx context.Context, o Options, d Deps, rep *Reporter, say func(stri
 		// running, and needs-you comes only after running was said.
 		elapsed := time.Since(begun)
 		state, line := wire.MachineSetupStateRunning, "Looking for keys in Secrets: "+strings.Join(waiting, ", ")
-		if said != "" && elapsed > d.KeyWait {
+		if asked || last != "" && elapsed > d.KeyWait {
 			state, line = wire.MachineSetupStateNeedsYou, "Waiting for you: "+strings.Join(waiting, ", ")
+		}
+		if state == wire.MachineSetupStateNeedsYou && !asked {
+			asked = true
+			var cancel context.CancelFunc
+			ctx, cancel = context.WithDeadlineCause(ctx, time.Now().Add(d.personWait), errPersonWait)
+			defer cancel()
+		}
+		if state == wire.MachineSetupStateNeedsYou {
+			instructions = line
 		}
 		if line != last {
 			rep.Say(step, state, line, "")
-			last, said = line, state
+			last = line
 		}
 		select {
 		case <-ctx.Done():
+			if context.Cause(ctx) == errPersonWait {
+				return fail(errors.New(instructions))
+			}
 			problem := fmt.Sprintf("The installer stopped before %s signed in. Run it again to finish the set-up.", strings.Join(waiting, ", "))
 			rep.Say(step, wire.MachineSetupStateFailed, "", problem)
 			say("%s: %s", step, problem)
 			return ctx.Err()
 		case <-time.After(d.Poll):
+		}
+	}
+}
+
+func signInRuntimes(ctx context.Context, d Deps, retry *setupRetry, report func(time.Time, string)) ([]wire.RuntimeStatus, error) {
+	for {
+		all, err := call[[]wire.RuntimeStatus](d, wire.CallRuntimesList.Name, wire.Empty{})
+		if err == nil {
+			return all, nil
+		}
+		if err := retry.wait(ctx, err, d.retryDelay, report); err != nil {
+			return nil, err
 		}
 	}
 }
