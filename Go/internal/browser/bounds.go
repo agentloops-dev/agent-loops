@@ -196,9 +196,9 @@ func (m *Machine) keepVisits(p *process) {
 	if len(p.visits) == 0 {
 		return
 	}
-	uses := readSites(m.profileOf(p))
+	uses := readSites(m.Profile)
 	p.take(uses)
-	writeSites(m.profileOf(p), uses)
+	writeSites(m.Profile, uses)
 }
 
 // sweepRunning holds the running browser's profile to its bounds, once an hour.
@@ -222,7 +222,7 @@ func (m *Machine) sweepRunning(now time.Time) {
 
 // sweepSites brings p's sites under their bounds, through the browser.
 func (m *Machine) sweepSites(ctx context.Context, p *process, now time.Time) error {
-	profile := m.profileOf(p)
+	profile := m.Profile
 	jar, err := p.store.cookies(ctx)
 	if err != nil {
 		return err
@@ -317,7 +317,7 @@ func (m *Machine) clearIdle(ctx context.Context, p *process, site string, origin
 			return err
 		}
 	}
-	m.forgetSite(m.profileOf(p), site)
+	m.forgetSite(m.Profile, site)
 	return nil
 }
 
@@ -337,7 +337,7 @@ func (m *Machine) forgetSite(profile, site string) {
 func (m *Machine) knownOrigins(p *process, site string) map[string]bool {
 	m.sitesMu.Lock()
 	defer m.sitesMu.Unlock()
-	uses := readSites(m.profileOf(p))
+	uses := readSites(m.Profile)
 	p.take(uses)
 	out := map[string]bool{}
 	for s, u := range uses {
@@ -350,7 +350,7 @@ func (m *Machine) knownOrigins(p *process, site string) map[string]bool {
 	return out
 }
 
-// Sweep holds the profiles that no browser has open to their bounds, hourly: one not used for
+// Sweep checks the idle profile every hour. A profile unused for
 // siteAge goes whole. When the profile in use has a site past its age and the browser is
 // stopped, it starts the browser, at most once a day, whose own sweep then clears the site.
 func (m *Machine) Sweep(now time.Time) {
@@ -359,9 +359,7 @@ func (m *Machine) Sweep(now time.Time) {
 		m.mu.Unlock()
 		return
 	}
-	for _, profile := range []string{m.Profile, m.ChromeProfile()} {
-		m.sweepIdleProfile(profile, now)
-	}
+	m.sweepIdleProfile(now)
 	wake := m.running == nil && now.Sub(m.woken) >= wakeEvery && m.Installed() && m.overdue(now)
 	if wake {
 		m.woken = now
@@ -376,13 +374,9 @@ func (m *Machine) Sweep(now time.Time) {
 
 // overdue is whether a site of the profile that the next start uses is past its age.
 func (m *Machine) overdue(now time.Time) bool {
-	profile := m.Profile
-	if m.chromeExe() != "" {
-		profile = m.ChromeProfile()
-	}
 	m.sitesMu.Lock()
 	defer m.sitesMu.Unlock()
-	for _, u := range readSites(profile) {
+	for _, u := range readSites(m.Profile) {
 		if now.Sub(u.Used) >= siteAge {
 			return true
 		}
@@ -392,8 +386,9 @@ func (m *Machine) overdue(now time.Time) bool {
 
 // sweepIdleProfile removes a profile whose browser has not run for siteAge. Under mu, so none
 // starts meanwhile.
-func (m *Machine) sweepIdleProfile(profile string, now time.Time) {
-	if m.running != nil && m.profileOf(m.running) == profile || heldOpen(profile) {
+func (m *Machine) sweepIdleProfile(now time.Time) {
+	profile := m.Profile
+	if m.running != nil || heldOpen(profile) {
 		return
 	}
 	var last time.Time

@@ -223,6 +223,13 @@ Open issues: `is:open label:integration notification`.
 | Local notifications | Mac, Remote | built | — | `App/Sources/Notifications/MacNotifier.swift`, `Remote/Sources/Notifications/DeviceNotifier.swift` | |
 | The attention widget | Remote | built | — | `RemoteWidget/Sources/AttentionWidget.swift` | |
 
+
+## Agents' browser sign-in
+
+| Integration | Clients that show it | State | Last checked | Where | Limits |
+|---|---|---|---|---|---|
+| Google sign-in through `browser_*` | agents | retired | The Chromium spike opened the sign-in page and submitted no credentials (#7771). | `Go/internal/browser/browser.go` | Sign in directly in Chrome or Safari (#7260). |
+| Microsoft sign-in through `browser_*` | agents | retired | The Chromium spike opened the sign-in page and submitted no credentials (#7771). | `Go/internal/browser/browser.go` | Sign in directly in Chrome or Safari (#7260). |
 ## Control plane hosting
 
 Open issues: `is:open label:integration "control plane"`.

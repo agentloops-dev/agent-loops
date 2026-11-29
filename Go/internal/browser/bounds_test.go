@@ -184,7 +184,8 @@ func TestTheDatabasesOnDiskNameTheirSites(t *testing.T) {
 
 func TestAProfileNotUsedFor90DaysGoes(t *testing.T) {
 	f, now := newFake(t), time.Now()
-	for _, p := range []string{f.m.Profile, f.m.ChromeProfile()} {
+	legacy := filepath.Join(filepath.Dir(f.m.Profile), "chrome-profile")
+	for _, p := range []string{f.m.Profile, legacy} {
 		putFile(t, filepath.Join(p, "Default", "Cookies"), 1)
 		writeSites(p, siteUses{"a.com": {Used: now}})
 	}
@@ -220,9 +221,9 @@ func TestAProfileNotUsedFor90DaysGoes(t *testing.T) {
 	}
 	f.m.Stop()
 	age(f.m.Profile)
-	putFile(t, filepath.Join(f.m.ChromeProfile(), "Local State"), 1)
+	age(legacy)
 	f.m.Sweep(now)
-	if there(f.m.Profile) || there(sitesFile(f.m.Profile)) || !there(f.m.ChromeProfile()) {
+	if there(f.m.Profile) || there(sitesFile(f.m.Profile)) || !there(legacy) || !there(sitesFile(legacy)) {
 		t.Fatal("not just the idle profile went")
 	}
 }
@@ -291,9 +292,9 @@ func TestChromesDownloadsGoPastTheirLimit(t *testing.T) {
 // TestARealSweep sweeps a real browser on a scratch profile: the one old site goes, cookies
 // and storage, the other stays, and the pages that open are seen.
 func TestARealSweep(t *testing.T) {
-	exe, how := os.Getenv("AGENTS_TEST_GOOGLE_CHROME"), mode{chrome: true, headed: true}
+	exe := os.Getenv("AGENTS_TEST_CHROMIUM")
 	if exe == "" {
-		t.Skip("set AGENTS_TEST_GOOGLE_CHROME to Google Chrome to start a real one")
+		t.Skip("set AGENTS_TEST_CHROMIUM to Chromium to start a real one")
 	}
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Set-Cookie", "in=v; Max-Age=8640000; HttpOnly")
@@ -304,12 +305,12 @@ func TestARealSweep(t *testing.T) {
 	old, other := srv.URL, strings.Replace(srv.URL, "127.0.0.1", "localhost", 1)
 
 	f := newFake(t)
-	f.m.chrome = func() string { return exe }
-	f.m.launch = func(exe, profile string, _ []string, _ mode) (*process, error) {
+	f.m.locate = func(Toolset, []string) (string, error) { return exe, nil }
+	f.m.launch = func(exe, profile string, _ []string, how mode) (*process, error) {
 		return launchChromium(exe, profile, os.Environ(), how)
 	}
 	mustStart(t, f.m)
-	p, profile := f.m.running, f.m.ChromeProfile()
+	p, profile := f.m.running, f.m.Profile
 	ctx := p.store.(cdpStore).ctx
 	stored := func(url string) string {
 		t.Helper()
