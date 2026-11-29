@@ -112,6 +112,27 @@
       }
     },
     {
+      "name": "artifacts/getPolicy",
+      "x-capability": "artifacts.policy/1",
+      "description": "Read configured and effective folder policy for a project, artifact or version.",
+      "paramStructure": "by-name",
+      "params": [
+        {
+          "name": "params",
+          "required": true,
+          "schema": {
+            "$ref": "schema/artifacts.schema.json#/definitions/ArtifactPolicyAsk"
+          }
+        }
+      ],
+      "result": {
+        "name": "result",
+        "schema": {
+          "$ref": "schema/artifacts.schema.json#/definitions/ArtifactPolicyResult"
+        }
+      }
+    },
+    {
       "name": "artifacts/put",
       "x-capability": "artifacts/1",
       "description": "A client (#5953): a new version of an artifact, as an OCI image manifest whose layers are blobs in the store; the head moves by a conditional write, and a writer whose parents are not the heads makes a second head, never an overwrite. The author is the caller's person.",
@@ -129,6 +150,48 @@
         "name": "result",
         "schema": {
           "$ref": "schema/artifacts.schema.json#/definitions/ArtifactPutResult"
+        }
+      }
+    },
+    {
+      "name": "artifacts/setPolicy",
+      "x-capability": "artifacts.policy/1",
+      "description": "An admin changes folder policy with a revision check.",
+      "paramStructure": "by-name",
+      "params": [
+        {
+          "name": "params",
+          "required": true,
+          "schema": {
+            "$ref": "schema/artifacts.schema.json#/definitions/ArtifactPolicySet"
+          }
+        }
+      ],
+      "result": {
+        "name": "result",
+        "schema": {
+          "$ref": "schema/artifacts.schema.json#/definitions/ArtifactPolicyResult"
+        }
+      }
+    },
+    {
+      "name": "artifacts/verify",
+      "x-capability": "artifacts.policy/1",
+      "description": "Check the folder artifact head, version log and manifests.",
+      "paramStructure": "by-name",
+      "params": [
+        {
+          "name": "params",
+          "required": true,
+          "schema": {
+            "$ref": "schema/artifacts.schema.json#/definitions/ArtifactVersionsAsk"
+          }
+        }
+      ],
+      "result": {
+        "name": "result",
+        "schema": {
+          "$ref": "schema/core.schema.json#/definitions/Empty"
         }
       }
     },

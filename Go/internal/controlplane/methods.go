@@ -53,7 +53,10 @@ func newMethods(s *Service) *Methods {
 	// Each service uses the store for its organisation. A caller cannot select a store.
 	maturityRecords, _ := maturity.New(s.cfg.Store, maturity.RegisteredFeatureIDs())
 	return &Methods{s: s, records: s.records, maturity: maturityRecords, router: s.router,
-		artifacts: artifacts.New(blobstore.NewKeyed(s.cfg.Store, artifacts.Prefix), s.cfg.Store, artifacts.Prefix)}
+		artifacts: artifacts.New(blobstore.NewKeyed(s.cfg.Store, artifacts.Prefix), s.cfg.Store, artifacts.Prefix).WithControlKey(func() ([]byte, []byte) {
+			keys := s.currentKeys()
+			return keys.private, keys.public
+		})}
 }
 
 // own is ControlMethods.own: the methods with no host named that are the control
@@ -61,7 +64,10 @@ func newMethods(s *Service) *Methods {
 // two features that each add one touch different lines (#2020).
 var own = methodSet(
 	"artifacts/get",
+	"artifacts/getPolicy",
 	"artifacts/put",
+	"artifacts/setPolicy",
+	"artifacts/verify",
 	"artifacts/versions",
 	"audit/export",
 	"audit/list",
@@ -263,6 +269,7 @@ func (m *Methods) setFrozen(frozen bool) {
 // line, sorted (#2020).
 var writes = methodSet(
 	"artifacts/put",
+	"artifacts/setPolicy",
 	"audit/setSinks",
 	"bots/make",
 	"bots/setCaps",
@@ -386,7 +393,7 @@ func (m *Methods) Handle(method string, params json.RawMessage, from Caller) (an
 		return m.completeMaturity(ctx, params, from)
 	case "machines/list":
 		return m.hostList(from, params)
-	case "artifacts/get", "artifacts/put", "artifacts/versions":
+	case "artifacts/get", "artifacts/getPolicy", "artifacts/put", "artifacts/setPolicy", "artifacts/verify", "artifacts/versions":
 		return m.artifactsMethod(ctx, method, params, from)
 	case "clients/list", "devices/list":
 		return m.ownClients(from), nil

@@ -21,6 +21,7 @@ control/status
   },
   "capabilities": [
     "approvals/1",
+    "artifacts.policy/1",
     "artifacts/1",
     "attention/1",
     "attention/2",
@@ -302,6 +303,7 @@ control/status
   },
   "capabilities": [
     "approvals/1",
+    "artifacts.policy/1",
     "artifacts/1",
     "attention/1",
     "attention/2",
