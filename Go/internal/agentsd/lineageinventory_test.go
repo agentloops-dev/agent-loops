@@ -68,7 +68,7 @@ func TestGitHubLineageInventoryRequestRate(t *testing.T) {
 			if err == nil {
 				t.Fatal("baseline inventory should fail")
 			}
-			<-time.After(time.Until(tick.Add(2 * time.Minute)))
+			time.Sleep(time.Until(tick.Add(2 * time.Minute))) //nolint:forbidigo // Advance synctest time to the old poll's next tick.
 		}
 		before := len(fixture.calls)
 		beforePeak := inventoryPeakMinute(fixture.calls)
@@ -79,7 +79,7 @@ func TestGitHubLineageInventoryRequestRate(t *testing.T) {
 		start = time.Now()
 		for time.Since(start) < window {
 			d.scanDueGitHubInventories(t.Context(), schedule, &inventory)
-			<-time.After(time.Minute)
+			time.Sleep(time.Minute) //nolint:forbidigo // Advance synctest time to the inventory loop's next tick.
 		}
 		after := len(fixture.calls)
 		afterPeak := inventoryPeakMinute(fixture.calls)
@@ -95,7 +95,7 @@ func TestGitHubLineageInventoryRequestRate(t *testing.T) {
 		if !due.Equal(want) {
 			t.Fatalf("first retry at %v, want %v", due, want)
 		}
-		<-time.After(time.Until(due))
+		time.Sleep(time.Until(due)) //nolint:forbidigo // Advance synctest time to the scheduled retry.
 		fixture.fail = nil
 		d.scanDueGitHubInventories(t.Context(), schedule, &inventory)
 		if len(fixture.calls) < after+30 || !fixture.calls[after].Equal(due) {
