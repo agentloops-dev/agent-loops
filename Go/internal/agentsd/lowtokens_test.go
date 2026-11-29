@@ -8,7 +8,7 @@ import (
 	"github.com/agentloops-dev/agent-loops/Go/wire"
 )
 
-const lowTokensFixture = `---
+const allowanceBroadcastFile = `---
 name: Low tokens
 on: cost.allowance_low
 until: cost.allowance_ok
@@ -33,11 +33,11 @@ func TestLowTokensBroadcast(t *testing.T) {
 	defer d.Shutdown()
 	dir := folder(t, c, 1)
 	const id = "low-tokens"
-	w := parseWorkflow(lowTokensFixture, id, dir)
+	w := parseWorkflow(allowanceBroadcastFile, id, dir)
 	if w.Problem != nil || w.Enabled == nil || *w.Enabled || len(w.UnknownFields) != 0 {
 		t.Fatalf("invalid disabled template: %+v", w)
 	}
-	writeLabelledWorkflow(t, dir, id, strings.Replace(lowTokensFixture, "enabled: false", "enabled: true", 1))
+	writeLabelledWorkflow(t, dir, id, strings.Replace(allowanceBroadcastFile, "enabled: false", "enabled: true", 1))
 	approveAll(t, c, store.FolderURL(dir))
 	c.call(t, 2, "preferences/set", map[string]any{labelledWorkflowsFlag: true})
 
