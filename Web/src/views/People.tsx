@@ -5,6 +5,7 @@
 // bots alone, with Make a Bot… and the bots stopped at a cap. What an organisation's provider controls
 // (#1002, FR-028) is said under each person in grey: Managed by, Waiting for first sign-in, Suspended
 // by, and Set by on a role, which only the provider changes then.
+import { FieldNote } from "./MessageKinds";
 import { useEffect } from "preact/hooks";
 import { useSignal } from "@preact/signals";
 import type { Store } from "../model/store";
@@ -381,7 +382,7 @@ function PeopleOrBots({ store, down, kind }: { store: Store; down: boolean; kind
       {said && <p class="hint">{said}</p>}
       {/* Each bot stopped at a cap, while it is true (#2073). */}
       {bots && shown?.admin && store.capped.value.map((reached) => (
-        <p key={reached.user} class="hint attention" role="status">{capReachedWords(reached)}</p>
+        <FieldNote key={reached.user} tone="attention" role="status">{capReachedWords(reached)}</FieldNote>
       ))}
       {!shown && !said && <p class="hint">Loading…</p>}
       {shown && (

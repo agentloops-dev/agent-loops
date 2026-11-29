@@ -115,7 +115,7 @@ export function Avatar({ login, size = 20, url, read }: { login: string; size?: 
   if (src.value) return <img class="work-avatar" src={src.value} alt="" title={login} aria-hidden="true" style={box} />;
   return (
     <span class="work-avatar" title={login} aria-hidden="true"
-      style={{ "--hue": avatarHue(login), ...box, fontSize: `${Math.round(size * 0.5)}px` }}>
+      style={{ /* design-token-ignore inline-style: The login sets the hue and the caller sets the avatar size. */ "--hue": avatarHue(login), ...box, fontSize: `${Math.round(size * 0.5)}px` }}>
       {login.replace(/^@/, "").charAt(0).toUpperCase()}
     </span>
   );
@@ -190,7 +190,7 @@ export function FilterMenu({ label, value, choices, any, always, standard, onPic
       </button>
       {open.value && (
         <div class="popover work-menu-list" role="menu" aria-label={label} ref={menu} onKeyDown={keys}
-          style={{ left: `${open.value.left}px`, top: `${open.value.top}px` }}>
+          style={{ /* design-token-ignore inline-style: The menu follows the clicked button. */ left: `${open.value.left}px`, top: `${open.value.top}px` }}>
           {all.map((c) => (
             <button key={c.value} type="button" role="menuitemradio" aria-checked={c.value === value} onClick={() => pick(c.value)}>{c.words}</button>
           ))}
@@ -214,9 +214,9 @@ export function RefreshButton({ busy, onClick }: { busy: boolean; onClick: () =>
 export function PlaceholderRows({ count = 6 }: { count?: number }) {
   return (
     <ul class="work-rows work-item-rows work-placeholder" aria-busy="true" aria-label="Loading">
-      {[62, 48, 70, 40, 56, 66].slice(0, count).map((w, i) => (
-        <li key={i} aria-hidden="true"><span class="work-row work-item-row">
-          <span class="dot" /><span class="work-row-main"><span class="bar" style={{ width: `${w}%` }} /><span class="bar short" style={{ width: `${w / 2}%` }} /></span>
+      {[0, 1, 2, 3, 4, 5].slice(0, count).map((key) => (
+        <li key={key} aria-hidden="true"><span class="work-row work-item-row">
+          <span class="dot" /><span class="work-row-main"><span class="bar" /><span class="bar short" /></span>
         </span></li>
       ))}
     </ul>

@@ -1,5 +1,6 @@
 // Settings ▸ Control plane ▸ Overview (#4252) on the page this Mac serves, as the window's: Serve Agents to browsers
 // on this Mac, with Try Again when it can't, and This Mac's control plane with Restart. Listed in ./sections.ts.
+import { FieldNote } from "../MessageKinds";
 import { useEffect, useState } from "preact/hooks";
 import { canTryAgain, isOff, overviewWords as words, runningLine, serveLine } from "../../model/controlOverview";
 import { describe } from "../../model/errors";
@@ -32,15 +33,15 @@ export function ControlOverviewSection({ store, down }: { store: Store; down: bo
         <>
           <label class="setting">
             <span>{words.serve}</span>
-            <input type="checkbox" role="switch" checked={!isOff(web)} disabled={down || busy !== null}
+            <input type="checkbox" role="switch" aria-invalid={canTryAgain(web) || undefined}
+              aria-describedby={canTryAgain(web) ? "serve-web-problem" : undefined} checked={!isOff(web)} disabled={down || busy !== null}
               onChange={(e) => {
                 const on = e.currentTarget.checked;
                 run("serve", () => store.setServeWeb(on));
               }} />
           </label>
-          <p class={`hint${canTryAgain(web) ? " failure" : ""}`}>
-            {serveLine(web)}{isOff(web) && ` ${words.offHere}`}
-          </p>
+          {canTryAgain(web) ? <FieldNote id="serve-web-problem">{serveLine(web)}</FieldNote>
+            : <p class="hint">{serveLine(web)}{isOff(web) && ` ${words.offHere}`}</p>}
           {canTryAgain(web) && (
             <button type="button" disabled={down || busy !== null} onClick={() => run("retry", () => store.retryWeb())}>
               {words.tryAgain}
@@ -59,7 +60,7 @@ export function ControlOverviewSection({ store, down }: { store: Store; down: bo
         </button>
       </div>
       <p class="hint">{words.restartHint}</p>
-      {problem && <p class="hint failure">{problem}</p>}
+      {problem && <FieldNote>{problem}</FieldNote>}
     </section>
   );
 }

@@ -61,7 +61,7 @@ start at `Web/src/views`. Some entries use a platform control or a shared CSS pa
 | Picker | SwiftUI `Picker` for a set of choices. Reuse `ProjectPicker` for projects (`ProjectPicker.swift`). | A labelled `<select>` for a set of choices. Reuse `MachinePicker` for machines (`MachinePicker.tsx`) and `ProjectModal` for projects (`ProjectPicker.tsx`). |
 | Empty state | `ContentUnavailableView` with the shared `icon:` initializer (`PaperIcon.swift`). | Use the `.chat.empty` pattern for an empty pane (see `Review.tsx`). Reuse `EmptyFolders` for the folder list (`NewFolder.tsx`). |
 | Field | A labelled SwiftUI `TextField` or `SecureField`. Reuse `LabelTagField` for labels (`LabelTagField.swift`). | A labelled native `<input>` or `<textarea>` with the `.field` pattern. See `Cards.tsx`. |
-| Field note | `FieldNote` (`Messages.swift`). | Text below the field. See the validation text in `Cards.tsx` and use the [screen reader rules](#screen-readers) below. |
+| Field note | `FieldNote` (`Messages.swift`). | `FieldNote` (`MessageKinds.tsx`). Give the note an ID and use the [screen reader rules](#screen-readers) below. |
 | Sheet note | `SheetNote` (`Messages.swift`). | `.sheet-note` in the sheet. See `AddMachineDialog.tsx`. |
 | Banner | `PaneBanner` (`Messages.swift`). | `MessageBanner` (`MessageKinds.tsx`). |
 | Toast | `Toast` (`Messages.swift`). | `Toasts` (`MessageKinds.tsx`). |
@@ -318,7 +318,7 @@ On the web, the fallbacks `--tint-success` and `--danger`, which no token declar
 `--tint-vouched` and `--tint-failure`.
 
 On the web, the kinds are components in `Web/src/views/MessageKinds.tsx` (#4740): `MessageBanner`,
-the one toast (`Toasts`), and `ask`, which asks a choice in the page's own `<dialog>` in place of
+`FieldNote`, the one toast (`Toasts`), and `ask`, which asks a choice in the page's own `<dialog>` in place of
 `window.confirm`. Their tones, times and button words are in `Web/src/model/messageKinds.ts`.
 
 On the Mac and the Remote, the kinds are `PaneBanner`, `FieldNote`, `SheetNote` and `Toast` in

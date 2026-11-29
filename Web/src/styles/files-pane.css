@@ -62,6 +62,7 @@
 .prompt-list .prompt-ending.failed { color: var(--tint-failure); font-weight: 700; }
 .prompt-list .prompt-ending.stopped { opacity: 0.6; }
 .prompt-list .prompt-row-menu { flex: none; margin-right: 0; overflow: visible; }
+.prompt-row-menu .popover { position: fixed; }
 .picture { max-width: 100%; height: auto; border-radius: var(--radius-control); background: var(--paper-well); }
 .picture-view { display: flex; flex-direction: column; gap: 8px; }
 .picture-view .picture { max-width: none; cursor: zoom-in; touch-action: none; }

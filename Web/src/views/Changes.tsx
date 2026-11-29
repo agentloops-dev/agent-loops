@@ -207,7 +207,7 @@ export function Changes({ store, host, session }: { store: Store; host: string; 
       <ul class="changed-files tree" aria-label="Changed files">
         {shown.map(({ node, depth }) => node.kind === "folder" ? (
           <li key={`folder:${node.key}`}>
-            <button class="row tree-row folder" style={{ paddingLeft: `${8 + depth * 14}px` }} aria-expanded={!collapsed.value.has(node.key)}
+            <button class="row tree-row folder" style={{ /* design-token-ignore inline-style: The folder indent follows its depth. */ paddingLeft: `${8 + depth * 14}px` }} aria-expanded={!collapsed.value.has(node.key)}
               onClick={() => toggle(node.key)}>
               <Icon name={collapsed.value.has(node.key) ? "chevron-right" : "chevron-down"} class="chevron" />
               <span class="title">{node.name}</span>
@@ -216,7 +216,7 @@ export function Changes({ store, host, session }: { store: Store; host: string; 
           </li>
         ) : (
           <li key={node.file.path}>
-            <button class={`row tree-row changed${open === node.file.path ? " chosen" : ""}`} style={{ paddingLeft: `${22 + depth * 14}px` }}
+            <button class={`row tree-row changed${open === node.file.path ? " chosen" : ""}`} style={{ /* design-token-ignore inline-style: The file indent follows its depth. */ paddingLeft: `${22 + depth * 14}px` }}
               aria-current={open === node.file.path}
               onClick={() => setPane(session, { changed: open === node.file.path ? undefined : node.file.path })}>
               <StatusSquare file={node.file} />

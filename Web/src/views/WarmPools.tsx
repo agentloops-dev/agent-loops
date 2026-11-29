@@ -14,7 +14,7 @@ import {
 } from "../model/warmPools";
 import { LastUpdate } from "./LastUpdate";
 import { Modal } from "./Modal";
-import { ask } from "./MessageKinds";
+import { FieldNote, ask } from "./MessageKinds";
 
 const poolsIntro = "A warm pool keeps machines ready: made, joined, with Agents, runtimes and the projects you choose, and signed in to nothing. New Machine takes one in seconds, and the pool makes another.";
 
@@ -50,7 +50,7 @@ export function WarmPoolsSection({ store, provider }: { store: Store; provider: 
         <button type="button" disabled={provider.mayUse === false} onClick={() => setEditing({})}>New Warm Pool…</button>
       </div>
       {pools.length === 0 && <p class="hint small">{poolsIntro}</p>}
-      {problem && <p class="hint failure">{problem}</p>}
+      {problem && <FieldNote>{problem}</FieldNote>}
       {pools.map((pool) => (
         <PoolCard key={pool.id} store={store} pool={pool} edit={() => setEditing({ pool })} remove={() => void remove(pool)} />
       ))}
