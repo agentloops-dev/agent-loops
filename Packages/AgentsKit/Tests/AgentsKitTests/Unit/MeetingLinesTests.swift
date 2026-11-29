@@ -21,6 +21,14 @@ struct MeetingLinesTests {
                                  speakerIndex: index, speakerSettled: true)
     }
 
+    @Test func emptyTranscriptTitleFollowsTheListeningState() {
+        #expect(MeetingLines.emptyTitle(.listening) == "Nothing heard yet")
+        #expect(MeetingLines.emptyTitle(.ended) == "No words were kept")
+        #expect(MeetingLines.emptyTitle(.paused) == "No words kept before the pause")
+        #expect(MeetingLines.emptyTitle(.starting) == "Starting the transcript…")
+        #expect(MeetingLines.emptyTitle(.notListening) == "No transcript yet")
+    }
+
     @Test func speakersAreNumberedInTheOrderHeardAcrossStreams() {
         let m = Self.meeting(speakers: [.init(source: "mic", index: 0, name: "Priya"),
                                         .init(source: Self.zoom, index: 0),

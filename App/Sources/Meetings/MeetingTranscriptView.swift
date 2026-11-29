@@ -19,7 +19,7 @@ struct MeetingTranscriptPage: View {
         let segments = desk.segments[current.id] ?? []
         Group {
             if segments.isEmpty, desk.liveLine(current) == nil {
-                empty
+                empty(desk.capsuleState(current))
             } else {
                 lines(current, segments)
             }
@@ -31,18 +31,22 @@ struct MeetingTranscriptPage: View {
         .task(id: current.id) { await desk.open(current) }
     }
 
-    private var empty: some View {
+    private func empty(_ state: MeetingLines.CapsuleState) -> some View {
         VStack(spacing: 8) {
-            Text(MeetingLines.emptyTitle)
+            Text(MeetingLines.emptyTitle(state))
                 .appText(.title)
                 .foregroundStyle(Paper.ink)
-            Text(MeetingLines.emptyText)
-                .appText(.reading)
-                .foregroundStyle(Paper.secondary)
-            Text(MeetingLines.emptyFoot)
-                .appText(.fine)
-                .foregroundStyle(Paper.tertiary)
-                .padding(.top, 4)
+            if state == .notListening {
+                Text(MeetingLines.emptyText)
+                    .appText(.reading)
+                    .foregroundStyle(Paper.secondary)
+            }
+            if state != .ended {
+                Text("The Mac does not keep audio.")
+                    .appText(.fine)
+                    .foregroundStyle(Paper.tertiary)
+                    .padding(.top, 4)
+            }
         }
         .multilineTextAlignment(.center)
         .frame(maxWidth: 420)
