@@ -7,6 +7,7 @@ import (
 	"log"
 	"os"
 	"path/filepath"
+	"strings"
 	"time"
 
 	"github.com/agentloops-dev/agent-loops/Go/internal/hostsetup"
@@ -134,6 +135,10 @@ func forwardSetupReportLines(ctx context.Context, ask askControl, data []byte, o
 		}
 		if !attempts {
 			report.Attempt = nil
+			if report.State == wire.MachineSetupStateWaiting && report.Detail != nil &&
+				strings.HasPrefix(*report.Detail, "Trying again in ") {
+				report.State = wire.MachineSetupStateRunning
+			}
 		}
 		if _, err := ask(ctx, wire.CallMachineSetupStep.Name, report); err != nil {
 			return offset, prelude, err

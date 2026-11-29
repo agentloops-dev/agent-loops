@@ -177,10 +177,14 @@ func (r *Reporter) Compared(detail, digits string) {
 }
 
 func (r *Reporter) say(report wire.MachineSetupReport) {
+	r.sayAt(report, nil)
+}
+
+func (r *Reporter) sayAt(report wire.MachineSetupReport, next *time.Time) {
 	if r.ctx != nil && r.ctx.Err() != nil {
 		return
 	}
-	if err := withReportLock(r.root, func() error { return recordReport(r.root, report) }); err != nil {
+	if err := withReportLock(r.root, func() error { return recordReport(r.root, report, next) }); err != nil {
 		log.Printf("setup: step %s could not be kept: %v", report.Step, err)
 	}
 }

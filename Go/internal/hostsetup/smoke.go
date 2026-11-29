@@ -3,6 +3,7 @@ package hostsetup
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"net/url"
 	"os"
@@ -181,10 +182,39 @@ func Smoke(ctx context.Context, o Options, d Deps, rep *Reporter, say func(strin
 		return fmt.Errorf("smoke session: %w", err)
 	}
 	rep.Say(step, wire.MachineSetupStateRunning, "Starting a session with "+runtime, "")
+	var retry setupRetry
+	for {
+		attemptCtx, cancel := retry.attemptContext(ctx)
+		err := smokeAttempt(attemptCtx, d, rep, say, folder, runtime)
+		cancel()
+		if err == nil {
+			return nil
+		}
+		var modelError smokeModelError
+		if !errors.As(err, &modelError) && !(retry.last != nil && errors.Is(err, context.DeadlineExceeded)) {
+			return fail(err)
+		}
+		if err := retry.wait(ctx, err, d.retryDelay, func(next time.Time, detail string) {
+			rep.retry(step, next, detail)
+			say("Smoke session: %s", detail)
+		}); err != nil {
+			return fail(err)
+		}
+		rep.Say(step, wire.MachineSetupStateRunning, "Starting a session with "+runtime, "")
+	}
+}
+
+// smokeModelError carries the runtime's reason from a session that has ended.
+type smokeModelError string
+
+func (e smokeModelError) Error() string { return string(e) }
+
+func smokeAttempt(ctx context.Context, d Deps, rep *Reporter, say func(string, ...any), folder, runtime string) error {
+	step := wire.MachineSetupStepIDSmoke
 	cwd := wire.URL((&url.URL{Scheme: "file", Path: folder}).String())
 	opts, err := call[wire.OptionsResponse](d, wire.CallAgentsOptions.Name, wire.OptionsRequest{RuntimeID: runtime, Cwd: cwd, McpServers: []wire.MCPServer{}})
 	if err != nil {
-		return fail(err)
+		return err
 	}
 	start := wire.StartRequest{RuntimeID: runtime, Cwd: cwd, Prompt: SmokePrompt, DraftID: &opts.DraftID,
 		Attachments: []wire.Attachment{}, AdditionalDirectories: []wire.URL{}, McpServers: []wire.MCPServer{},
@@ -197,7 +227,7 @@ func Smoke(ctx context.Context, o Options, d Deps, rep *Reporter, say func(strin
 	began := time.Now()
 	id, err := call[wire.UUID](d, wire.CallAgentsStart.Name, start)
 	if err != nil {
-		return fail(err)
+		return err
 	}
 	// Archive at the end, also when the run was cut off.
 	defer func() {
@@ -209,15 +239,15 @@ func Smoke(ctx context.Context, o Options, d Deps, rep *Reporter, say func(strin
 	for {
 		agents, err := call[[]wire.Agent](d, wire.CallAgentsList.Name, wire.ListRequest{})
 		if err != nil {
-			return fail(err)
+			return err
 		}
 		agent := findAgent(agents, id)
 		if agent == nil {
-			return fail(fmt.Errorf("the session is not on the host any more"))
+			return errors.New("the session is not on the host any more")
 		}
 		page, err := call[wire.TranscriptPage](d, wire.CallAgentsTranscript.Name, wire.TranscriptRequest{AgentID: id, Limit: 200})
 		if err != nil {
-			return fail(err)
+			return err
 		}
 		answered, finished := smokeReplied(page.Entries)
 		if answered && first == 0 {
@@ -225,6 +255,11 @@ func Smoke(ctx context.Context, o Options, d Deps, rep *Reporter, say func(strin
 			rep.Say(step, wire.MachineSetupStateRunning, "First word after "+shortDuration(first), "")
 		}
 		ended := agent.State == wire.AgentStateFinished || agent.State == wire.AgentStateStopped || agent.State == wire.AgentStateArchived
+		if ended && !(answered && finished) {
+			if problem := smokeFailure(page.Entries, agent.EndedReason); problem != nil {
+				return problem
+			}
+		}
 		switch {
 		case answered && (finished || ended):
 			text := smokeAnswered(first, finished, model)
@@ -232,23 +267,45 @@ func Smoke(ctx context.Context, o Options, d Deps, rep *Reporter, say func(strin
 			say("Smoke session: %s", text)
 			return nil
 		case ended:
-			why := "the session ended with no answer"
-			if agent.EndedReason != nil {
-				why += " (" + string(*agent.EndedReason) + ")"
-			}
-			return fail(fmt.Errorf("%s", why))
+			return errors.New("the session ended with no answer")
 		case agent.State == wire.AgentStateWaitingOnUser:
-			return fail(fmt.Errorf("the session stopped to ask a question; it was told to only say hello"))
+			return errors.New("the session stopped to ask a question; it was told to only say hello")
 		}
 		if time.Now().After(deadline) {
-			return fail(fmt.Errorf("the session did not answer in %s", d.SmokeWait))
+			return fmt.Errorf("the session did not answer in %s", d.SmokeWait)
 		}
 		select {
 		case <-ctx.Done():
-			return fail(ctx.Err())
+			return ctx.Err()
 		case <-time.After(d.Poll):
 		}
 	}
+}
+
+// smokeFailure reads the last error from the runtime. Some runtimes report the
+// failure as a notice and others return it as a runtime note.
+func smokeFailure(entries []wire.TranscriptEntry, reason *wire.EndedReason) error {
+	if reason == nil || *reason == wire.EndedReasonEndTurn {
+		return nil
+	}
+	switch *reason {
+	case wire.EndedReasonRateLimited:
+		return smokeModelError("HTTP 429: the runtime rate limit was reached")
+	case wire.EndedReasonRuntimeError, wire.EndedReasonProcessDied:
+		for i := len(entries) - 1; i >= 0; i-- {
+			kind := entries[i].Kind
+			if notice := kind.Notice; notice != nil && notice.Value.Severity == "error" {
+				if notice.Value.Detail != nil {
+					return smokeModelError(*notice.Value.Detail)
+				}
+				return smokeModelError(notice.Value.Title)
+			}
+			if note := kind.RuntimeNote; note != nil && setupNetworkError(errors.New(note.Value)) {
+				return smokeModelError(note.Value)
+			}
+		}
+	}
+	return fmt.Errorf("the session ended without completing the turn (%s)", *reason)
 }
 
 // findAgent is the session with this id in the host's list, or nil.

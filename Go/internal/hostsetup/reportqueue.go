@@ -19,7 +19,8 @@ const setupStateFile = "setup-state.json"
 
 type queuedReport struct {
 	wire.MachineSetupReport
-	At time.Time `json:"recordedAt"`
+	At            time.Time  `json:"recordedAt"`
+	NextAttemptAt *time.Time `json:"nextAttemptAt,omitempty"`
 }
 
 type setupState struct {
@@ -79,7 +80,7 @@ func saveSetupState(root string, state setupState) error {
 	return store.WriteAtomically(filepath.Join(root, setupStateFile), data, 0o600)
 }
 
-func recordReport(root string, report wire.MachineSetupReport) error {
+func recordReport(root string, report wire.MachineSetupReport, next *time.Time) error {
 	file := filepath.Join(root, ReportsFile)
 	state, err := readSetupState(root)
 	if err != nil {
@@ -106,10 +107,10 @@ func recordReport(root string, report wire.MachineSetupReport) error {
 	report.Attempt = &attempt
 	before, _ := json.Marshal(previous.MachineSetupReport)
 	after, _ := json.Marshal(report)
-	if bytes.Equal(before, after) {
+	if next == nil && previous.NextAttemptAt == nil && bytes.Equal(before, after) {
 		return saveSetupState(root, state)
 	}
-	entry := queuedReport{MachineSetupReport: report, At: time.Now().UTC()}
+	entry := queuedReport{MachineSetupReport: report, At: time.Now().UTC(), NextAttemptAt: next}
 	line, err := json.Marshal(entry)
 	if err != nil {
 		return err
@@ -229,7 +230,8 @@ func expireReports(data []byte, cutoff time.Time) []byte {
 	var kept []byte
 	for raw := range bytes.SplitAfterSeq(data, []byte("\n")) {
 		var entry struct {
-			At time.Time `json:"recordedAt"`
+			At            time.Time  `json:"recordedAt"`
+			NextAttemptAt *time.Time `json:"nextAttemptAt,omitempty"`
 		}
 		if json.Unmarshal(raw, &entry) == nil && !entry.At.IsZero() && !entry.At.After(cutoff) {
 			continue

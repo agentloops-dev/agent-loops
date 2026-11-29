@@ -11,6 +11,7 @@ import (
 	"io"
 	"log"
 	"net/http"
+	"net/url"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -625,15 +626,20 @@ func (t *macToolset) tidy() {
 }
 
 // download fetches url into file, and checks its size (when given) and its SHA-256.
-func download(url, file string, size int64, sha string, what string, progress func(int64)) error {
-	resp, err := http.Get(url)
+func download(address, file string, size int64, sha string, what string, progress func(int64)) error {
+	client := &http.Client{Timeout: installTimeout}
+	resp, err := client.Get(address)
 	if err != nil {
-		return installFailure("Couldn’t reach the internet to download " + what + ".")
+		var requestErr *url.Error
+		if errors.As(err, &requestErr) {
+			err = requestErr.Err
+		}
+		return installFailure("Couldn’t download " + what + ": " + err.Error())
 	}
 	defer resp.Body.Close()
 	if resp.StatusCode/100 != 2 {
-		host := url
-		if _, rest, ok := strings.Cut(url, "://"); ok {
+		host := address
+		if _, rest, ok := strings.Cut(address, "://"); ok {
 			host, _, _ = strings.Cut(rest, "/")
 		}
 		return installFailure(fmt.Sprintf("Couldn’t download %s: %s answered %d", what, host, resp.StatusCode))
@@ -962,10 +968,13 @@ func npmProblem(out, name string) error {
 			lines = append(lines, l)
 		}
 	}
-	last := ""
+	last, code := "", ""
 	for i, l := range lines {
-		if strings.HasPrefix(l, "code ") && i+1 < len(lines) {
-			last = lines[i+1]
+		if value, ok := strings.CutPrefix(l, "code "); ok {
+			code = value
+			if i+1 < len(lines) {
+				last = lines[i+1]
+			}
 			break
 		}
 	}
@@ -977,8 +986,12 @@ func npmProblem(out, name string) error {
 		return syscall.ENOSPC
 	case strings.Contains(out, "EINTEGRITY"):
 		return installFailure("The download didn’t match its checksum, so nothing was installed.")
-	case strings.Contains(out, "ENOTFOUND") || strings.Contains(out, "EAI_AGAIN") || strings.Contains(out, "ECONNREFUSED") || strings.Contains(out, "ETIMEDOUT"):
+	case strings.Contains(out, "ENOTFOUND") || strings.Contains(out, "EAI_AGAIN") || strings.Contains(out, "ECONNREFUSED") || strings.Contains(out, "ETIMEDOUT") || strings.Contains(out, "ECONNRESET"):
 		return installFailure("Couldn’t reach the internet to download " + name + ".")
+	}
+	switch code {
+	case "E408", "E429", "E500", "E502", "E503", "E504":
+		return installFailure("Couldn’t download " + name + ": npm answered " + code[1:])
 	}
 	return installFailure("Installing " + name + " failed: " + last)
 }

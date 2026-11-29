@@ -61,9 +61,11 @@ type Deps struct {
 	// ScriptTimeout bounds one project's script.
 	ScriptTimeout time.Duration
 	// SignInWait bounds step 8's wait for its runtime to be available, after step 7 said it
-	// was signed in (step 7 itself waits for the person with no limit, #6853); SmokeWait
+	// was signed in; SmokeWait
 	// bounds the smoke session's answer.
 	SignInWait, SmokeWait time.Duration
+	retryDelay            time.Duration
+	personWait            time.Duration
 	// RootFolder is where the first boot keeps root.sh and its result (RootFolder when empty);
 	// RootWait bounds the wait for that result (RootWait when zero).
 	RootFolder string
@@ -101,6 +103,12 @@ func (d *Deps) defaults() {
 	}
 	if d.SmokeWait == 0 {
 		d.SmokeWait = SmokeTimeout
+	}
+	if d.retryDelay == 0 {
+		d.retryDelay = time.Second
+	}
+	if d.personWait == 0 {
+		d.personWait = 24 * time.Hour
 	}
 	if d.Out == nil {
 		d.Out = io.Discard
@@ -160,7 +168,14 @@ func Run(ctx context.Context, o Options, d Deps) error {
 	} else {
 		rep.Say(wire.MachineSetupStepIDInstall, wire.MachineSetupStateDone, detail, "")
 		fmt.Fprintf(d.Out, "Install Agents: %s\n", detail)
-		err = runAfterInstall(ctx, o, d, l, rep, digits, func(wire.MachineSetupStepID) bool { return false }, false)
+		state, stateErr := readSetupState(l.Root)
+		if stateErr != nil {
+			return stateErr
+		}
+		done := func(step wire.MachineSetupStepID) bool {
+			return step == wire.MachineSetupStepIDSmoke && state.Steps[step].State == wire.MachineSetupStateDone
+		}
+		err = runAfterInstall(ctx, o, d, l, rep, digits, done, false)
 	}
 	if ctx.Err() == nil {
 		return errors.Join(err, keepInstaller(l.Root, nil))
@@ -406,6 +421,11 @@ func installRuntimes(ctx context.Context, o Options, d Deps, rep *Reporter, say 
 	versions := map[string]string{}
 	var mu sync.Mutex
 	progress := map[string]string{}
+	type retryNotice struct {
+		at     time.Time
+		detail string
+	}
+	retries := map[string]retryNotice{}
 	line := func() string {
 		var parts []string
 		for _, id := range ids {
@@ -419,27 +439,61 @@ func installRuntimes(ctx context.Context, o Options, d Deps, rep *Reporter, say 
 		}
 		return strings.Join(parts, " · ")
 	}
+	reportProgress := func() {
+		var next retryNotice
+		for _, id := range ids {
+			if retry, ok := retries[id]; ok && (next.at.IsZero() || retry.at.Before(next.at)) {
+				next = retry
+			}
+		}
+		if !next.at.IsZero() {
+			rep.retry(step, next.at, next.detail)
+		} else {
+			rep.Say(step, wire.MachineSetupStateRunning, line(), "")
+		}
+	}
 	var wg sync.WaitGroup
 	errs := make([]error, len(ids))
 	for i, id := range ids {
 		wg.Add(1)
 		go func() {
 			defer wg.Done()
-			version, err := installRuntime(ctx, d, id, func(p string) {
+			var retry setupRetry
+			for {
+				attemptCtx, cancel := retry.attemptContext(ctx)
+				version, err := installRuntime(attemptCtx, d, id, func(p string) {
+					mu.Lock()
+					defer mu.Unlock()
+					progress[id] = p
+					reportProgress()
+				})
+				cancel()
+				if err == nil {
+					mu.Lock()
+					versions[id] = version
+					reportProgress()
+					mu.Unlock()
+					return
+				}
+				err = retry.wait(ctx, err, d.retryDelay, func(next time.Time, detail string) {
+					mu.Lock()
+					defer mu.Unlock()
+					retries[id] = retryNotice{next, detail}
+					reportProgress()
+					say("Install runtimes (%s): %s", id, detail)
+				})
 				mu.Lock()
-				progress[id] = p
-				text := line()
+				delete(retries, id)
+				if err == nil {
+					progress[id] = "Installing again"
+					reportProgress()
+				}
 				mu.Unlock()
-				rep.Say(step, wire.MachineSetupStateRunning, text, "")
-			})
-			mu.Lock()
-			defer mu.Unlock()
-			if err != nil {
-				errs[i] = fmt.Errorf("%s: %w", id, err)
-				return
+				if err != nil {
+					errs[i] = fmt.Errorf("%s: %w", id, err)
+					return
+				}
 			}
-			versions[id] = version
-			rep.Say(step, wire.MachineSetupStateRunning, line(), "")
 		}()
 	}
 	wg.Wait()
