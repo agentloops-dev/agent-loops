@@ -285,12 +285,11 @@ func assertChannelsOnlyForOwnPerson(t *testing.T, people []*person) {
 	}
 }
 
-// hostNamingMethods are the control-plane methods that name a machine by host (and
-// lendSignIn by from too): each refuses another person's as not found.
+// hostNamingMethods are the control-plane methods that name a machine by host.
 var hostNamingMethods = map[string]bool{
 	"machines/update": true, "machines/checkAgain": true, "machines/remove": true,
-	"machines/lendSignIn": true, "machines/lastHeard": true,
-	"machines/link": true, "machines/unlink": true, "machines/start": true, "machines/stop": true, "machines/keep": true,
+	"machines/lastHeard": true,
+	"machines/link":      true, "machines/unlink": true, "machines/start": true, "machines/stop": true, "machines/keep": true,
 	"machines/deleteMachine": true, "machines/setMachineOptions": true, "machines/deletePreview": true,
 }
 
@@ -622,10 +621,8 @@ func TestAnInstallsHostCodeNamesItsWorkspace(t *testing.T) {
 	}
 }
 
-// FR-020, FR-021: a machine is told only its own user's windows, and lends and borrows a
-// sign-in only within one user. A lend made before the team tier by another
-// user's machine is neither shown nor used.
-func TestLendsAndWindowsStayWithinOneUser(t *testing.T) {
+// A machine hears only its own user's windows.
+func TestWindowsStayWithinOneUser(t *testing.T) {
 	t.Parallel()
 	p := startPlane(t, store.NewMemory(), controllink.NewPrivateKey())
 	ctx := context.Background()
@@ -652,35 +649,6 @@ func TestLendsAndWindowsStayWithinOneUser(t *testing.T) {
 		if c.Person == nil || *c.Person != sam.id {
 			t.Fatalf("another person's window told to Sam's machine: %+v", c)
 		}
-	}
-
-	// Sam cannot name Alex's machine as a lender.
-	if e := callError(t, sam.window, "", "machines/lendSignIn", wire.LendSignIn{Host: wire.MachineRef(samBox), From: wire.MachineRef(alexMac),
-		Runtime: "claude", Allowed: true}); !strings.Contains(e, "-32091") {
-		t.Fatalf("a lend from another user's machine: %s", e)
-	}
-	call(t, sam.window, "", "machines/lendSignIn", wire.LendSignIn{Host: wire.MachineRef(samBox), From: wire.MachineRef(samMac),
-		Runtime: "codex", Allowed: true})
-
-	// A lend from before the team tier, from Alex's Mac, is not shown and not used.
-	record := *p.s.Records().Host(samBox)
-	record.SignInFrom["claude"] = alexMac
-	if err := p.s.Records().SaveHost(ctx, record); err != nil {
-		t.Fatal(err)
-	}
-	var hosts []wire.ControlMachine
-	must(t, json.Unmarshal(call(t, sam.window, "", "machines/list", nil), &hosts))
-	for _, h := range hosts {
-		if string(h.ID) != samBox {
-			continue
-		}
-		if _, ok := h.SignInFrom["claude"]; ok || string(h.SignInFrom["codex"]) != samMac {
-			t.Fatalf("Sam's machine's lends: %+v", h.SignInFrom)
-		}
-	}
-	params, _ := json.Marshal(wire.TunnelOpen{Runtime: "claude", Ref: "r"})
-	if _, err := p.s.methods.HostSaid(samBox, "tunnel/open", params); err == nil || !strings.Contains(err.Error(), "-32045") {
-		t.Fatalf("a tunnel to another user's machine: %v", err)
 	}
 }
 

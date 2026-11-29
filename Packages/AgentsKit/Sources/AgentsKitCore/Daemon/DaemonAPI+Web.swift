@@ -269,7 +269,6 @@ public extension DaemonAPI {
                 Row(Method.viewsShow, params: ViewShowRequest.self, result: Empty.self, kind: .hostRequest),
                 // Acting
                 Row(Method.agentsStart, params: StartRequest.self, result: UUID.self, kind: .hostRequest),
-                Row(Method.credentialsOffer, params: CredentialsOffer.self, result: Empty.self, kind: .hostRequest),
                 Row(Method.runtimesMarkAvailable, params: MarkRuntimeAvailable.self, result: RuntimeAllowances.self,
                     kind: .hostRequest),
                 Row(Method.runtimesAddAccount, params: AddAccountRequest.self, result: AccountProfile.self, kind: .hostRequest),

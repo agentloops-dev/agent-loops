@@ -4137,26 +4137,6 @@
       }
     },
     {
-      "name": "machines/lendSignIn",
-      "x-capability": "machines/1",
-      "paramStructure": "by-name",
-      "params": [
-        {
-          "name": "params",
-          "required": true,
-          "schema": {
-            "$ref": "schema/org.schema.json#/definitions/LendSignIn"
-          }
-        }
-      ],
-      "result": {
-        "name": "result",
-        "schema": {
-          "$ref": "schema/core.schema.json#/definitions/Empty"
-        }
-      }
-    },
-    {
       "name": "machines/link",
       "x-capability": "machines/1",
       "tags": [
@@ -7141,27 +7121,6 @@
         "name": "result",
         "schema": {
           "$ref": "schema/org.schema.json#/definitions/SignInTicketResult"
-        }
-      }
-    },
-    {
-      "name": "tunnel/open",
-      "x-capability": "tunnel/1",
-      "description": "The borrowing host, on its channel 0 (T091).",
-      "paramStructure": "by-name",
-      "params": [
-        {
-          "name": "params",
-          "required": true,
-          "schema": {
-            "$ref": "schema/machines.schema.json#/definitions/TunnelOpen"
-          }
-        }
-      ],
-      "result": {
-        "name": "result",
-        "schema": {
-          "$ref": "schema/core.schema.json#/definitions/Empty"
         }
       }
     },

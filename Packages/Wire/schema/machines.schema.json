@@ -6025,23 +6025,6 @@
       ],
       "additionalProperties": false
     },
-    "TunnelOpen": {
-      "type": "object",
-      "description": "tunnel/open, from the borrowing host (T091).",
-      "properties": {
-        "runtime": {
-          "type": "string"
-        },
-        "ref": {
-          "type": "string"
-        }
-      },
-      "required": [
-        "runtime",
-        "ref"
-      ],
-      "additionalProperties": false
-    },
     "UpdateState": {
       "anyOf": [
         {

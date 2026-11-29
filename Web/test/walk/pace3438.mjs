@@ -1,6 +1,5 @@
-// The #3438 walk, on a scratch root whose Claude sign-in was given weekly readings by
-// pool/applyAllowances: the Runtimes page says the week against an even pace under Claude's
-// reading, then Past weeks, a bar per week that has reset. Screenshots go to <out dir>.
+// The #3438 walk uses a scratch root with local Claude allowance readings. The Runtimes page
+// shows the pace for the current week. Past weeks shows one bar for each week that has reset. Screenshots go to <out dir>.
 //
 //   node Web/test/walk/pace3438.mjs <WEB_URL> <browser code> <out dir> [profile]
 

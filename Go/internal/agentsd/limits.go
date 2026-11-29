@@ -600,19 +600,6 @@ func withWeek(weeks []wire.AllowanceReading, r wire.AllowanceReading) ([]wire.Al
 	}), true
 }
 
-// withWeeks is weeks with each of more taken in, as withWeek takes one: another machine's
-// weeks of a shared sign-in (pool/applyAllowances). True when one of them was news.
-func withWeeks(weeks, more []wire.AllowanceReading) ([]wire.AllowanceReading, bool) {
-	changed := false
-	for _, r := range more {
-		var ok bool
-		if weeks, ok = withWeek(weeks, r); ok {
-			changed = true
-		}
-	}
-	return weeks, changed
-}
-
 func sameReading(a, b wire.AllowanceReading) bool {
 	eq := func(x, y *float64) bool { return (x == nil) == (y == nil) && (x == nil || *x == *y) }
 	es := func(x, y *string) bool { return (x == nil) == (y == nil) && (x == nil || *x == *y) }

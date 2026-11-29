@@ -9,7 +9,7 @@ import (
 
 // A machine record that still holds the git lends of #1122 loses them on the next start
 // (#7286), and keeps every other field; a record with none is not written.
-func TestDropGitLendsDeletesOnlyTheLends(t *testing.T) {
+func TestDropOldLendsDeletesOnlyTheLends(t *testing.T) {
 	s := store.NewMemory()
 	lent := `{"id":"box","name":"Box","reach":{"dialOut":{}},"platform":"linux","version":"1","installed":false,"rev":3,` +
 		`"signInFrom":{"claude":"mac"},"gitFrom":{"github.com":"mac"},"later":7}`
@@ -20,16 +20,16 @@ func TestDropGitLendsDeletesOnlyTheLends(t *testing.T) {
 	must(t, err)
 	r := New(s)
 	must(t, r.Load(ctx))
-	if h := r.Host("box"); h == nil || !h.gitLends {
+	if h := r.Host("box"); h == nil || !h.oldLends {
 		t.Fatalf("the lends were not read: %+v", h)
 	}
-	must(t, r.DropGitLends(ctx))
+	must(t, r.DropOldLends(ctx))
 	box, err2 := s.Get(ctx, HostKey("box"))
 	must(t, err2)
 	var written map[string]any
 	must(t, json.Unmarshal(box.Data, &written))
 	if _, ok := written["gitFrom"]; ok || written["later"] != 7.0 || written["rev"] != 4.0 ||
-		written["signInFrom"].(map[string]any)["claude"] != "mac" {
+		written["signInFrom"] != nil {
 		t.Fatalf("box as written: %s", box.Data)
 	}
 	mac, err := s.Get(ctx, HostKey("mac"))
@@ -38,10 +38,10 @@ func TestDropGitLendsDeletesOnlyTheLends(t *testing.T) {
 		t.Fatalf("a record with no lends was written: %s", mac.Data)
 	}
 	// Again, and on a fresh read: nothing is left to write.
-	must(t, r.DropGitLends(ctx))
+	must(t, r.DropOldLends(ctx))
 	again := New(s)
 	must(t, again.Load(ctx))
-	if h := again.Host("box"); h == nil || h.gitLends || h.Rev != 4 {
+	if h := again.Host("box"); h == nil || h.oldLends || h.Rev != 4 {
 		t.Fatalf("read again: %+v", h)
 	}
 }

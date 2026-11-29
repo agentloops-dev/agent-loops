@@ -502,13 +502,13 @@ func enrolWithCode(ctx context.Context, root, code, codeFile string, pin *agents
 func keepUplink(ctx context.Context, cl commandLine, d *agentsd.Daemon, member *controllink.Membership, private []byte, hello controllink.MachineHello) {
 	loc := d.Store.Loc
 	up := &controllink.Uplink{Root: loc.Root, Member: member, Private: private, Hello: hello, Accept: d.Accept,
-		Lend: d.LendingPort, Rotated: func(key []byte) { d.ControlKeyRotated(key); d.MoveLocal(key) }}
+		Rotated: func(key []byte) { d.ControlKeyRotated(key); d.MoveLocal(key) }}
 	controlOnly := controllink.ControlOnly(loc.Root)
 	if controlOnly {
 		// The control role alone (#7314): the link is for the store copy and the handover.
-		up.Accept, up.Lend = agentsd.RefuseAgentWork, nil
+		up.Accept = agentsd.RefuseAgentWork
 	}
-	d.SetTunneler(up)
+	d.SetJoinedControl()
 	// The needs it shows nowhere go to the control plane, offered again on each return (#1367).
 	up.OnChange = func(connected bool, problem string) {
 		writeJoinStatus(loc.Root, connected, problem)

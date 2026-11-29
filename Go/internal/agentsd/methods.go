@@ -19,9 +19,6 @@ func (d *Daemon) register() {
 	})
 	d.registerWarmPool()
 	d.registerRequests()
-	// No runtime takes a pasted key now that Gemini, the last one that did, is retired
-	// (#3043): a window still offers its (always empty) list on every connect.
-	Quiet(d, wire.CallCredentialsOffer.Name)
 	d.registerFiles()
 	d.registerFeatures()
 	d.registerStoreSizes()
@@ -110,7 +107,6 @@ func (d *Daemon) register() {
 	d.registerPlugins()
 	d.registerWake()
 	d.registerSelfUpdate()
-	d.registerMacSignIn()
 	d.registerCatalog()
 	d.registerPersonaCatalog()
 	d.registerSimulators()
@@ -137,8 +133,7 @@ func (d *Daemon) register() {
 	d.registerAgentCalls()
 }
 
-// registerQuestionsAndRuntimes serves the questions that wait for an answer, the runtimes and
-// relay/offer.
+// registerQuestionsAndRuntimes serves questions and runtime calls.
 func (d *Daemon) registerQuestionsAndRuntimes() {
 	On(d, wire.CallPermissionsPending, func(ctx context.Context, c *Client, _ wire.Empty) ([]wire.PermissionRequest, error) {
 		return d.pendingPermissions(), nil
@@ -168,13 +163,6 @@ func (d *Daemon) registerQuestionsAndRuntimes() {
 	})
 	On(d, wire.CallRuntimesList, func(ctx context.Context, c *Client, _ wire.Empty) ([]wire.RuntimeStatus, error) {
 		return d.markRuntimes(d.runtimeStatuses()), nil
-	})
-	// relay/offer: a sign-in lent by another host (056, T091), from the window's lend.
-	On(d, wire.CallRelayOffer, func(ctx context.Context, c *Client, o wire.RelayOffer) (wire.Empty, error) {
-		if o.Runtime == "" {
-			return wire.Empty{}, Invalid("relay/offer: no runtime")
-		}
-		return wire.Empty{}, d.offerRelay(o)
 	})
 }
 

@@ -290,21 +290,6 @@
         }
       ]
     },
-    "ApplyAllowancesRequest": {
-      "type": "object",
-      "properties": {
-        "states": {
-          "type": "array",
-          "items": {
-            "$ref": "#/definitions/AllowanceState"
-          }
-        }
-      },
-      "required": [
-        "states"
-      ],
-      "additionalProperties": false
-    },
     "BudgetRaise": {
       "type": "object",
       "description": "A budget raised for one person for one UTC day (#998, FR-019), kept in the policy and swept the day after.",
@@ -2994,12 +2979,6 @@
         },
         "at": {
           "$ref": "core.schema.json#/definitions/WireDate"
-        },
-        "shared": {
-          "type": "array",
-          "items": {
-            "$ref": "#/definitions/AllowanceState"
-          }
         }
       },
       "required": [

@@ -2,8 +2,6 @@ package agentsd
 
 import (
 	"bytes"
-	"context"
-	"errors"
 	"io/fs"
 	"os"
 	"path/filepath"
@@ -15,7 +13,7 @@ import (
 )
 
 // #7471: a server's Codex signs in on the server: a card with the URL and the code, answered
-// from any client, and the Mac's lent sign-in closed once it is made.
+// from any client.
 func TestAServersCodexSignsInFromACard(t *testing.T) {
 	fakeRuntimes(t)
 	home := fakeSignInTools(t)
@@ -27,8 +25,7 @@ func TestAServersCodexSignsInFromACard(t *testing.T) {
 	// Its first turn ends before the control plane comes: a Claude turn queued with no
 	// sign-in would wait and show a Claude card of its own (#7609).
 	waitFor(t, "the first turn", func() bool { return len(d.Store.Agent(id).QueuedPrompts) == 0 })
-	d.SetTunneler(&fakeTunnels{})
-	lend(t, d, "codex", "stand-in")
+	d.SetJoinedControl()
 
 	d.raiseSignInCard(id, "codex")
 	card := theCard(t, d)
@@ -64,19 +61,12 @@ func TestAServersCodexSignsInFromACard(t *testing.T) {
 	if !d.ownCodexSignIn() {
 		t.Fatal("not signed in")
 	}
-	if d.relayFor("codex") != nil {
-		t.Fatal("the Mac's lent sign-in stayed open")
-	}
-	lend(t, d, "codex", "stand-in-2")
-	if d.relayFor("codex") != nil {
-		t.Fatal("a new lend opened over the server's own sign-in")
-	}
 	env, err := d.withRuntimeOwnEnv(runtimeByID("codex"), t.TempDir(), nil, nil)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if strings.Contains(strings.Join(env, "\n"), "codex-relay-home") {
-		t.Fatalf("Codex starts on the lend: %q", env)
+	if !hasVariable(env, "CODEX_HOME") {
+		t.Fatalf("Codex has no home: %q", env)
 	}
 }
 
@@ -147,67 +137,6 @@ func theCard(t *testing.T, d *Daemon) wire.ElicitationRequest {
 }
 
 // #7506: a server that still uses the Mac's Claude shows a card with the link and a field for
-// the code; the code signs it in only after one check turn passes, and then the lend closes.
-func TestAServersClaudeCardChecksBeforeTheLendCloses(t *testing.T) {
-	fakeRuntimes(t)
-	home := fakeSignInTools(t)
-	root := t.TempDir()
-	d, c := start(t, root)
-	defer d.Shutdown()
-	asAServer(t)
-	id := startAgent(t, c, 1, t.TempDir(), "")
-
-	d.raiseSignInCard(id, "claude")
-	if len(d.pendingElicitations()) != 0 {
-		t.Fatal("a card for a Claude with no control plane and no lend")
-	}
-	d.SetTunneler(&fakeTunnels{})
-	lend(t, d, "claude", "agents-relay-claude")
-	d.raiseSignInCard(id, "claude")
-	card := theCard(t, d)
-	if card.Mode.Form == nil || len(card.Mode.Form.Value.Properties) != 1 || card.Message == nil ||
-		!strings.Contains(*card.Message, "https://claude.ai/oauth/authorize") {
-		t.Fatalf("%+v", card)
-	}
-	answer := func(code string) error {
-		_, err := d.answerRequest(wire.RequestsAnswer{ID: card.ID, Answer: wire.RequestAnswer{Form: &wire.RequestFormAnswer{
-			Action: wire.AnswerElicitationRequestActionAccept, Content: map[string]wire.JSONValue{signInCodeField: wire.JSONValue(`"` + code + `"`)}}}}, nil)
-		return err
-	}
-	// The check turn fails: nothing is kept, the lend stays.
-	setFor(t, &claudeCheckTurn, func(context.Context, []string) error { return errors.New("401 Invalid bearer token") })
-	err := answer("good")
-	if err == nil || !strings.Contains(err.Error(), "check turn") || !strings.Contains(err.Error(), "401") {
-		t.Fatalf("a failed check: %v", err)
-	}
-	if d.storedClaudeSignIn() != "" || d.relayFor("claude") == nil {
-		t.Fatal("a failed check closed the lend or kept the sign-in")
-	}
-	// It passes, with the server's own token alone.
-	var env []string
-	setFor(t, &claudeCheckTurn, func(_ context.Context, e []string) error { env = e; return nil })
-	// The failed code is used up: the next turn shows a new card in the old one's place.
-	d.raiseSignInCard(id, "claude")
-	waitFor(t, "a new card", func() bool {
-		got := d.pendingElicitations()
-		if len(got) == 1 && got[0].ID != card.ID {
-			card = got[0]
-			return true
-		}
-		return false
-	})
-	if err := answer("good"); err != nil {
-		t.Fatal(err)
-	}
-	if !hasVariable(env, "CLAUDE_CODE_OAUTH_TOKEN") || hasVariable(env, "ANTHROPIC_BASE_URL") {
-		t.Fatalf("the check turn: %q", env)
-	}
-	if d.storedClaudeSignIn() == "" || d.relayFor("claude") != nil || len(d.pendingElicitations()) != 0 {
-		t.Fatal("not signed in on the server after a passing check")
-	}
-	assertNoClaudeSignInLeak(t, []string{root, home}, d.claudeSignInFile())
-}
-
 func assertNoClaudeSignInLeak(t *testing.T, roots []string, signInFile string) {
 	t.Helper()
 	for _, dir := range roots {

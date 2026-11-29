@@ -53,16 +53,6 @@
     "name": "name",
     "implementation": "implementation"
   },
-  "LendSignIn": {
-    "host": "box",
-    "from": "box",
-    "runtime": "runtime",
-    "allowed": true
-  },
-  "TunnelOpen": {
-    "runtime": "runtime",
-    "ref": "ref"
-  },
   "ControlMoved": {
     "url": "url",
     "pin": "pin",
@@ -167,8 +157,6 @@
   "ChannelOpen": {
     "client": "client",
     "device": "6F9619FF-8B86-D011-B42D-00C04FC964FF",
-    "tunnel": "tunnel",
-    "tunnelRef": "tunnelRef",
     "fanOut": true
   },
   "PolicyRules": {

@@ -225,7 +225,7 @@ export function accountState(account: AccountProfile): string {
 
 /** Whether a runtime's row offers Sign In… on its machine: Claude or Codex on a server, not signed in there. */
 export function offersMachineSignIn(status: RuntimeStatus): boolean {
-  return status.signIn !== undefined && !status.signIn.signedIn && !status.signIn.relayed;
+  return status.signIn !== undefined && !status.signIn.signedIn;
 }
 
 /** The line under a server's Claude or Codex: whether it is signed in on the machine. */
@@ -233,7 +233,7 @@ export function machineSignInLine(status: RuntimeStatus): string | undefined {
   const signIn = status.signIn;
   if (!signIn) return undefined;
   if (signIn.signedIn) return "Signed in on this machine";
-  return signIn.relayed ? "Uses the Mac’s sign-in" : "Not signed in on this machine";
+  return "Not signed in on this machine";
 }
 
 /** A runtime's line on a machine's page (#3629): installed or not, its version (#3674), and signed in where the machine says.
@@ -245,7 +245,7 @@ export function machineRuntimeLine(status: RuntimeStatus): string {
   const line = "available" in a
     ? !signIn ? installed
       : signIn.signedIn ? `${installed} · signed in`
-      : signIn.relayed ? `${installed} · uses the Mac’s sign-in` : `${installed} · not signed in`
+      : `${installed} · not signed in`
     : "needsSignIn" in a ? `${installed} · not signed in`
     : "missing" in a ? "Not installed"
     : "failed" in a ? `Can’t be used: ${a.failed.reason}`
@@ -317,7 +317,7 @@ export function machinesSummary(machines: readonly { host: string; status?: Runt
   const kind = (status: RuntimeStatus | undefined, host: string): (typeof order)[number] => {
     if (!status) return online(host) ? "Not known yet on" : "Offline:";
     const a = status.availability;
-    if ("available" in a) return status.signIn && !status.signIn.signedIn && !status.signIn.relayed ? "Not signed in on" : "On";
+    if ("available" in a) return status.signIn && !status.signIn.signedIn ? "Not signed in on" : "On";
     if ("needsSignIn" in a) return "Not signed in on";
     if ("missing" in a) return "Not on";
     if ("installing" in a) return "Installing on";

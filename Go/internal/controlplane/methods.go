@@ -124,7 +124,6 @@ var own = methodSet(
 	"machines/install",
 	"machines/joinRequests",
 	"machines/lastHeard",
-	"machines/lendSignIn",
 	"machines/list",
 	"messages/conversationsAll",
 	"lineage/forecastAll",
@@ -286,7 +285,6 @@ var writes = methodSet(
 	"machines/denyJoin",
 	"machines/detect",
 	"machines/install",
-	"machines/lendSignIn",
 	"machines/remove",
 	"machines/retrySetup",
 	"machines/setLabels",
@@ -531,8 +529,6 @@ func (m *Methods) Handle(method string, params json.RawMessage, from Caller) (an
 		return m.localMethod(ctx, method, params, from)
 	case "control/setFolderDetection":
 		return m.setFolderDetection(ctx, params)
-	case "machines/lendSignIn":
-		return m.lendSignIn(ctx, params, from)
 	case "machines/remove":
 		return m.removeMachine(ctx, params, from)
 	case "machines/retrySetup":
@@ -797,40 +793,6 @@ func (m *Methods) setFolderDetection(ctx context.Context, params json.RawMessage
 	return request, nil
 }
 
-// lendSignIn is machines/lendSignIn: one machine lends, or stops lending, a runtime's
-// sign-in to another machine of the same user.
-func (m *Methods) lendSignIn(ctx context.Context, params json.RawMessage, from Caller) (any, error) {
-	request, err := require[wire.LendSignIn](params, "LendSignIn")
-	if err != nil {
-		return nil, err
-	}
-	record := m.records.Host(string(request.Host))
-	if record == nil || m.records.Host(string(request.From)) == nil || !m.sameUser(record.ID, string(request.From)) {
-		return nil, fail(noSuchHost, "No such host.")
-	}
-	if err := m.refuseLendControlOnly(request.Host, request.From); err != nil {
-		return nil, err
-	}
-	lends := map[string]string{}
-	for k, v := range record.SignInFrom {
-		lends[k] = v
-	}
-	if request.Allowed {
-		lends[request.Runtime] = string(request.From)
-	} else {
-		delete(lends, request.Runtime)
-	}
-	record.SignInFrom = lends
-	if len(lends) == 0 {
-		record.SignInFrom = nil
-	}
-	if err := m.records.SaveHost(ctx, *record); err != nil {
-		return nil, err
-	}
-	m.s.announce("hostEnrolled", string(request.Host), from.Client)
-	return map[string]any{}, nil
-}
-
 // removeMachine is machines/remove: it takes one of the caller's machines off the control
 // plane.
 func (m *Methods) removeMachine(ctx context.Context, params json.RawMessage, from Caller) (any, error) {
@@ -897,15 +859,6 @@ func (m *Methods) refuseControlCopy(ctx context.Context, host string) error {
 		return fail(invalidParams, "%s", h.ControlOnlyRefusal())
 	}
 	return nil
-}
-
-// refuseLendControlOnly refuses a lend to or from a machine that only runs the control
-// plane (#7310): no runtime or git on it signs in for agents, and none of its agents uses one.
-func (m *Methods) refuseLendControlOnly(host, from wire.MachineRef) error {
-	if err := m.refuseControlOnly(string(host)); err != nil {
-		return err
-	}
-	return m.refuseControlOnly(string(from))
 }
 
 // retryMachineSetup is machines/retrySetup: Try Again on a machine's set-up (#5355).
@@ -1136,7 +1089,7 @@ func (m *Methods) removeHostIf(ctx context.Context, host string, from Caller, st
 func (m *Methods) hostRow(h records.MachineRecord) wire.ControlMachine {
 	state, _ := m.router.Described(h.ID)["state"].(string)
 	row := wire.ControlMachine{ID: wire.MachineRef(h.ID), Name: h.Name, Platform: h.Platform, Version: h.Version, State: state,
-		Reach: "dialOut", MachineID: h.MachineID, SignInFrom: hostIDs(m.sameUsers(h.ID, h.SignInFrom)),
+		Reach: "dialOut", MachineID: h.MachineID,
 		Owner: optional(m.s.ownerOf(h.ID))}
 	row.Roles = machineRoles(h)
 	if raw, ok := h.Extra["implementation"]; ok {
@@ -1486,7 +1439,6 @@ var startsWork = methodSet(
 	"links/check",
 	"machine/offerSecret",
 	"machine/pairWebPage",
-	"tunnel/open",
 	"workflows/claimRun",
 	"workflows/trigger",
 )
@@ -1597,8 +1549,6 @@ func (m *Methods) HostSaid(host, method string, params json.RawMessage) (any, er
 		return m.machineProviders(host, method, params)
 	case "backups/stored", "backups/upload", "backups/commit", "backups/download":
 		return m.backupsSaid(host, method, params)
-	case "tunnel/open":
-		return m.openTunnel(ctx, host, params)
 	}
 	return nil, notFound(method)
 }
@@ -1821,28 +1771,6 @@ func (m *Methods) backupsSaid(host, method string, params json.RawMessage) (any,
 	return m.s.backups.said(method, host, params)
 }
 
-// openTunnel is tunnel/open: only to a lender a person said yes to, for that runtime (T091).
-func (m *Methods) openTunnel(ctx context.Context, host string, params json.RawMessage) (any, error) {
-	request, err := require[wire.TunnelOpen](params, "TunnelOpen")
-	if err != nil {
-		return nil, err
-	}
-	if record := m.records.Host(host); record == nil || record.SignInFrom[request.Runtime] == "" {
-		if err := m.records.Load(ctx); err != nil {
-			// The records held are used, as they were before the read.
-			m.s.log("tunnel to " + host + ": the records could not be read again: " + err.Error())
-		}
-	}
-	record := m.records.Host(host)
-	if record == nil || record.SignInFrom[request.Runtime] == "" || !m.sameUser(host, record.SignInFrom[request.Runtime]) {
-		return nil, fail(notPermitted, "No host lends this host its %s sign-in.", request.Runtime)
-	}
-	if !m.router.OpenTunnel(host, record.SignInFrom[request.Runtime], request.Runtime, request.Ref) {
-		return nil, fail(hostOffline, "The host that lends this sign-in is offline.")
-	}
-	return map[string]any{}, nil
-}
-
 // hello is machine/hello: what the host says it is now, written only when it changed
 // something, and the home host settled.
 func (m *Methods) hello(ctx context.Context, host string, hello wire.MachineHello) error {
@@ -1982,27 +1910,6 @@ func sameHost(a, b records.MachineRecord) bool {
 	x, _ := records.Encode(a)
 	y, _ := records.Encode(b)
 	return string(x) == string(y)
-}
-
-// MARK: Lends between hosts (FR-021)
-
-// sameUser says two machines belong to the same user: only such a pair lends a sign-in
-// (FR-021).
-func (m *Methods) sameUser(a, b string) bool { return m.s.ownerOf(a) == m.s.ownerOf(b) }
-
-// sameUsers is a host's lends of only its own user's machines: one made before the team
-// tier by another user's machine is not shown, nor used (FR-021).
-func (m *Methods) sameUsers(host string, lends map[string]string) map[string]string {
-	if lends == nil {
-		return nil
-	}
-	out := map[string]string{}
-	for k, lender := range lends {
-		if m.sameUser(host, lender) {
-			out[k] = lender
-		}
-	}
-	return out
 }
 
 // readJoinFile is HostJoinFile.read: how this Mac's host's join stands, from its root's

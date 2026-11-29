@@ -6,7 +6,6 @@
 //	agentsctl hosts                                   control/status's hosts
 //	agentsctl call [-host H] METHOD ['{json}']        one request; prints the result
 //	agentsctl watch [-host H]                         prints notifications
-//	agentsctl lend -host H [-from mac]                lends -from's Claude sign-in to H (Lending.swift by hand)
 //	agentsctl turn -host H -runtime claude -cwd PATH [-allow] 'prompt'
 //	                                                  starts an agent, follows it to its end, prints it
 //	agentsctl device -host H -token T                 a device's stand-in (#1507): gives its push
@@ -70,13 +69,12 @@ func session(ctx context.Context) *controllink.Session {
 
 func main() {
 	if len(os.Args) < 2 {
-		die("usage: agentsctl pair|unpair|hosts|call|watch|lend|turn|device …")
+		die("usage: agentsctl pair|unpair|hosts|call|watch|turn|device …")
 	}
 	ctx := context.Background()
 	cmd, args := os.Args[1], os.Args[2:]
 	fs := flag.NewFlagSet(cmd, flag.ExitOnError)
 	host := fs.String("host", "", "a host id; empty for the control plane")
-	from := fs.String("from", "mac", "the host that lends")
 	rt := fs.String("runtime", "claude", "the runtime")
 	cwd := fs.String("cwd", "", "the agent's folder on the host")
 	allow := fs.Bool("allow", false, "answer every permission card with its first allow option, and every form with its first choices")
@@ -131,15 +129,12 @@ func main() {
 		fmt.Println("a device, with its push token; until stopped")
 		for range s.Notes {
 		}
-	case "lend":
-		s := session(ctx)
-		lend(ctx, s, *host, *from, *rt)
 	case "turn":
 		if len(rest) != 1 || *host == "" || *cwd == "" {
 			die("agentsctl turn -host H -runtime R -cwd PATH 'prompt'")
 		}
 		s := session(ctx)
-		turn(ctx, s, *host, *rt, *cwd, rest[0], *allow, time.Duration(*wait)*time.Second, *from)
+		turn(ctx, s, *host, *rt, *cwd, rest[0], *allow, time.Duration(*wait)*time.Second)
 	default:
 		die("unknown command %s", cmd)
 	}
@@ -219,31 +214,7 @@ func out(r json.RawMessage, err error) {
 	fmt.Println(string(b))
 }
 
-// lend is what the window does on -32036 (Lending.swift): the control plane lets the
-// lender lend, the lender grants a stand-in and its CA, the borrower is offered them.
-func lend(ctx context.Context, s *controllink.Session, host, from, runtime string) {
-	if _, err := s.Call(ctx, "", "machines/lendSignIn", map[string]any{"host": host, "from": from, "runtime": runtime, "allowed": true}); err != nil {
-		die("machines/lendSignIn: %v", err)
-	}
-	g, err := s.Call(ctx, from, "relay/grant", map[string]any{"runtime": runtime})
-	if err != nil {
-		die("relay/grant on %s: %v", from, err)
-	}
-	var grant struct {
-		CACertificate string `json:"caCertificate"`
-		StandIn       string `json:"standIn"`
-	}
-	if err := json.Unmarshal(g, &grant); err != nil {
-		die("relay/grant on %s: %v", from, err)
-	}
-	if _, err := s.Call(ctx, host, "relay/offer", map[string]any{"runtime": runtime, "socketPath": "tunnel",
-		"caCertificate": grant.CACertificate, "standIn": grant.StandIn}); err != nil {
-		die("relay/offer on %s: %v", host, err)
-	}
-	fmt.Printf("%s lends %s's sign-in to %s\n", from, runtime, host)
-}
-
-func turn(ctx context.Context, s *controllink.Session, host, rt, cwd, prompt string, allow bool, wait time.Duration, from string) {
+func turn(ctx context.Context, s *controllink.Session, host, rt, cwd, prompt string, allow bool, wait time.Duration) {
 	folder := "file://" + strings.TrimSuffix(cwd, "/") + "/"
 	if _, err := s.Call(ctx, host, "folders/add", map[string]any{"folder": folder}); err != nil {
 		fmt.Fprintf(os.Stderr, "folders/add: %v\n", err)
@@ -251,11 +222,7 @@ func turn(ctx context.Context, s *controllink.Session, host, rt, cwd, prompt str
 	start := map[string]any{"runtimeID": rt, "cwd": folder, "prompt": prompt, "attachments": []any{},
 		"startOptions": map[string]any{"values": map[string]any{}, "extraArguments": []any{}}}
 	r, err := s.Call(ctx, host, "agents/start", start)
-	if err != nil && strings.Contains(err.Error(), "-32036") {
-		fmt.Println("the host wants a sign-in (-32036); lending it, as the window does")
-		lend(ctx, s, host, from, rt)
-		r, err = s.Call(ctx, host, "agents/start", start)
-	}
+
 	if err != nil {
 		die("agents/start: %v", err)
 	}

@@ -23,8 +23,6 @@ func TestWireTypesKeepTheirBytes(t *testing.T) {
 		"ClientAnnounce":    func() any { return new(wire.ClientAnnounce) },
 		"MachineAnnounce":   func() any { return new(wire.MachineAnnounce) },
 		"MachineRequest":    func() any { return new(wire.MachineRequest) },
-		"LendSignIn":        func() any { return new(wire.LendSignIn) },
-		"TunnelOpen":        func() any { return new(wire.TunnelOpen) },
 		"FolderDetection":   func() any { return new(wire.FolderDetection) },
 		"ChannelOpen":       func() any { return new(wire.ChannelOpen) },
 		"PresenceReport":    func() any { return new(wire.PresenceReport) },

@@ -1098,12 +1098,6 @@
         "machineID": {
           "type": "string"
         },
-        "signInFrom": {
-          "type": "object",
-          "additionalProperties": {
-            "$ref": "machines.schema.json#/definitions/MachineRef"
-          }
-        },
         "tunnel": {
           "$ref": "machines.schema.json#/definitions/MachineTunnel"
         },
@@ -1391,37 +1385,6 @@
         "name",
         "version",
         "machineID"
-      ],
-      "additionalProperties": false
-    },
-    "CredentialsOffer": {
-      "type": "object",
-      "properties": {
-        "runtimes": {
-          "type": "array",
-          "items": {
-            "type": "string"
-          }
-        },
-        "ownSignInOnly": {
-          "type": "boolean"
-        },
-        "notRelayed": {
-          "type": "object",
-          "additionalProperties": {
-            "$ref": "#/definitions/SignInWantedReason"
-          }
-        },
-        "signIns": {
-          "type": "array",
-          "items": {
-            "type": "string"
-          }
-        }
-      },
-      "required": [
-        "runtimes",
-        "ownSignInOnly"
       ],
       "additionalProperties": false
     },
@@ -2534,31 +2497,6 @@
         "folder",
         "name",
         "project"
-      ],
-      "additionalProperties": false
-    },
-    "LendSignIn": {
-      "type": "object",
-      "description": "machines/lendSignIn (T091).",
-      "properties": {
-        "host": {
-          "$ref": "machines.schema.json#/definitions/MachineRef"
-        },
-        "from": {
-          "$ref": "machines.schema.json#/definitions/MachineRef"
-        },
-        "runtime": {
-          "type": "string"
-        },
-        "allowed": {
-          "type": "boolean"
-        }
-      },
-      "required": [
-        "host",
-        "from",
-        "runtime",
-        "allowed"
       ],
       "additionalProperties": false
     },
@@ -5842,10 +5780,6 @@
       "properties": {
         "signedIn": {
           "type": "boolean"
-        },
-        "relayed": {
-          "description": "A Mac lends it its own sign-in (056), so it runs without one of its own.",
-          "type": "boolean"
         }
       },
       "required": [
@@ -7570,13 +7504,6 @@
         "expires"
       ],
       "additionalProperties": false
-    },
-    "SignInWantedReason": {
-      "type": "string",
-      "enum": [
-        "notSignedIn",
-        "unreadable"
-      ]
     },
     "SignedPolicy": {
       "type": "object",

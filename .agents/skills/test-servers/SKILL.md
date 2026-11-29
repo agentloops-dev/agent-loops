@@ -84,10 +84,7 @@ has now and never touches `~/.ssh/known_hosts`.
 What the app installs there is **Claude's toolset**: Node and claude-agent-acp, pinned in
 `App/Resources/toolsets/claude/` (`scripts/update-claude-toolset.sh` makes a new pin), into
 `~/.agents-server/tools/claude/<id>/`, ~484 MB, ~15 s on this Mac's network. It installs as the
-server joins whenever Claude on this Mac is signed in with a Claude account (056): a server's
-Claude signs in through this Mac's host, relayed through the control plane (T091), and there is
-no token to paste. To show "this Mac isn't signed in" without signing anyone out, launch with
-`--env AGENTS_TEST_CLAUDE_KEYCHAIN_SERVICE=agents-walk-no-such-item` (it reaches this Mac's host).
+server joins. Sign Claude in on the server before a turn.
 
 After a walk, the Mac's token must be nowhere: pipe it (read with `security find-generic-password
 -s 'Claude Code-credentials' -w` and `claudeAiOauth.accessToken`, never echoed) into
@@ -145,8 +142,7 @@ menu's "Send to Claude". That fires with no input and leaves a modal "There was 
 the input to the Service" alert in the window (`swift $T/button.swift $APP_PID OK` dismisses it).
 
 An immediate `stopped` with `processDied` whose server log says `Authentication required` means
-Claude isn't signed in on the box (see §1), or the sign-in this Mac lends through the control
-plane (056, T091) did not reach it.
+Claude needs to sign in on the box (see §1).
 
 ## 4. The fake ssh, for install failures
 
@@ -176,7 +172,7 @@ host. Only the environment is read at launch, so each of these needs a fresh roo
 | First install | `devbox.sh fresh`, then the command again with a new code |
 | Remove | Settings ▸ Machines ▸ Remove: gone from every client at once, and its daemon still running on the box (FR-020) |
 | Files pane | open a server chat's files: it reads through `files/browse` on the host |
-| Zero-setup (043, 056) | `bare.sh rebuild`, join it with the command: Claude's toolset installs, a Claude agent answers with the sign-in this Mac lends |
+| Zero-setup (043, 056) | `bare.sh rebuild`, join it with the command: Claude's toolset installs, sign Claude in on the server and check that an agent answers |
 | Linux binary itself | `scripts/build-linux-agentsd.sh --check` |
 
 Record what you saw in the spec's `walks/` (058) or `walk/` (037), with screenshots beside it.
