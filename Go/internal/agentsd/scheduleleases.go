@@ -99,7 +99,8 @@ func (d *Daemon) changeScheduleLease(key string, due time.Time, used bool, next 
 	}
 	data, err := json.Marshal(leases)
 	if err == nil {
-		// store-bounds: kind=document; count=200 leases; size=256B per lease; age=due plus 24h; applied=on access
+		// The host discards a lease 24 hours after its due time.
+		// store-bounds: kind=document; count=200; size=51_202B; age=10d; applied=on access
 		err = store.WriteAtomically(d.scheduleLeasePath(), data, 0o600)
 	}
 	if err != nil {
