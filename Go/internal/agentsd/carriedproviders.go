@@ -145,7 +145,12 @@ func carriedFailure(err error) wire.ProviderCarried {
 
 func carriedResult(v any, err error) wire.ProviderCarried {
 	if err != nil {
-		return carriedError(err.Error())
+		out := carriedError(err.Error())
+		var failure *providers.ProviderFailure
+		if errors.As(err, &failure) && failure.Code == providers.RetryCreate {
+			out.Code = &failure.Code
+		}
+		return out
 	}
 	raw, err := json.Marshal(v)
 	if err != nil {
@@ -311,7 +316,15 @@ func (c *carriedProviders) call(request wire.ProviderCarry) wire.ProviderCarried
 		}
 		made, err := connection.CreateRooted(name, options, request.FirstBoot, rootBoot)
 		made.Root = sent
-		return carriedResult(made, err)
+		out := carriedResult(made, nil)
+		if err != nil {
+			out.Error = new(err.Error())
+			var failure *providers.ProviderFailure
+			if errors.As(err, &failure) && failure.Code != "" {
+				out.Code = &failure.Code
+			}
+		}
+		return out
 	case "delete":
 		err := connection.Delete(workspace)
 		if err == nil {
