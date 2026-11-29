@@ -37,11 +37,7 @@ func (c *laneFilterCache) resolveIssueLane(issue issueLaneInput, explicit string
 		if lane.Type != lineage.KindLane || lane.State != lineage.SnapshotOpen {
 			continue
 		}
-		filter, err := c.filter(lane)
-		if err != nil || !strings.EqualFold(filter.topic, issue.repo.path) {
-			continue
-		}
-		match, unknown := filter.matches(issue.state, issue.labels, issue.labelsTruncated)
+		match, unknown := c.matchIssueLane(issue, lane)
 		uncertain = uncertain || unknown
 		if match {
 			if ref != "" && ref != lane.Ref {
@@ -57,6 +53,14 @@ func (c *laneFilterCache) resolveIssueLane(issue issueLaneInput, explicit string
 		return "", "No lane query matches the issue."
 	}
 	return ref, ""
+}
+
+func (c *laneFilterCache) matchIssueLane(issue issueLaneInput, lane lineage.Snapshot) (match, uncertain bool) {
+	filter, err := c.filter(lane)
+	if err != nil || !strings.EqualFold(filter.topic, issue.repo.path) {
+		return false, false
+	}
+	return filter.matches(issue.state, issue.labels, issue.labelsTruncated)
 }
 
 // stampIssuePlanning adds attribution to a draft body. The caller supplies the goal

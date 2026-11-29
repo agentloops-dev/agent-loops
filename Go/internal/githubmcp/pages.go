@@ -511,6 +511,32 @@ func (g *RealGitHub) OpenIssues(ctx context.Context, repo string, filter IssueFi
 	return out, nil
 }
 
+// WalkRepoIssues reads all issues in creation order, a page at a time. The
+// repository listing has no search result limit and includes full labels and bodies.
+func (g *RealGitHub) WalkRepoIssues(ctx context.Context, repo string, visit func(number int, state, body string, labels []string)) error {
+	if _, _, err := ownerName(repo); err != nil {
+		return err
+	}
+	path := "repos/" + repo + "/issues?state=all&sort=created&direction=asc"
+	for page := 1; ; page++ {
+		var list []issueJSON
+		if err := g.get(ctx, query(path, page), false, &list); err != nil {
+			return err
+		}
+		for _, item := range list {
+			if err := ctx.Err(); err != nil {
+				return err
+			}
+			if !item.isPR() {
+				visit(item.Number, item.State, item.Body, item.issue().Labels)
+			}
+		}
+		if len(list) < perPage {
+			return nil
+		}
+	}
+}
+
 // searchIssues is one GitHub search for the query and every label. A number (2453 or
 // #2453) also finds that issue, first, when it is open and has the labels.
 func (g *RealGitHub) searchIssues(ctx context.Context, repo string, filter IssueFilter) ([]ListedIssue, error) {
