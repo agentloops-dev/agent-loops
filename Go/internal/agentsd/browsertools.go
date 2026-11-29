@@ -57,6 +57,8 @@ const browserNavigateNote = " This is the app's browser on this machine: it keep
 // timeout is a minute, and the first call also installs Node and Chromium.
 var browserCallLongest = 15 * time.Minute
 
+const browserLostWords = "The browser you were using stopped running."
+
 type browserToolList struct {
 	Package string            `json:"package"`
 	Version string            `json:"version"`
@@ -154,8 +156,8 @@ type browserStart struct {
 
 // browserEndpoint is the machine's browser's address, after it installs and starts it when
 // it must. A var so a test can give an address with no Chromium behind it.
-var browserEndpoint = func(m *browser.Machine) (string, error) {
-	return m.Endpoint(func(step string) { log.Printf("browser: %s", step) })
+var browserEndpoint = func(m *browser.Machine, previous browser.Connection) (browser.Connection, error) {
+	return m.Connect(previous, func(step string) { log.Printf("browser: %s", step) })
 }
 
 // openBrowserSession starts @playwright/mcp and connects to it over stdio. A var so a test
@@ -194,6 +196,8 @@ type browserDrive struct {
 type browserDriveState struct {
 	browserMu     sync.Mutex
 	browserDrives map[wire.UUID]*browserDrive
+	// The last process each agent used, even after its Playwright session ends.
+	browserConnections map[wire.UUID]browser.Connection
 }
 
 var browserLeaseName = map[string]json.RawMessage{"name": json.RawMessage(`"` + browser.Resource + `"`)}
@@ -223,7 +227,7 @@ func (d *Daemon) callBrowserTool(ctx context.Context, agent wire.UUID, name stri
 
 // driveBrowser does the call, and says what the agent gets, whether it failed, and its text
 // in one line for the record.
-func (d *Daemon) driveBrowser(ctx context.Context, agent wire.UUID, name string, args map[string]json.RawMessage) ([]any, bool, string) {
+func (d *Daemon) driveBrowser(ctx context.Context, agent wire.UUID, name string, args map[string]json.RawMessage) (content []any, isError bool, note string) {
 	failed := func(msg string) ([]any, bool, string) {
 		return []any{map[string]any{"type": "text", "text": msg}}, true, msg
 	}
@@ -241,6 +245,19 @@ func (d *Daemon) driveBrowser(ctx context.Context, agent wire.UUID, name string,
 		}
 		return []any{map[string]any{"type": "text", "text": words}}, false, words
 	}
+	d.browserMu.Lock()
+	previous := d.browserConnections[agent]
+	d.browserMu.Unlock()
+	if d.browserConnectionLost(agent, previous, false) {
+		return failed(browserLostWords)
+	}
+	connection := previous
+	closing := name == "browser_close"
+	defer func() {
+		if d.browserConnectionLost(agent, connection, isError || closing) && !closing {
+			content, isError, note = failed(browserLostWords)
+		}
+	}()
 	// The tabs that open from here on are this agent's (#3916); the first call of its turn
 	// opens its session's Agent Browser pane on the clients.
 	if d.driveBrowserAs(agent) {
@@ -259,14 +276,33 @@ func (d *Daemon) driveBrowser(ctx context.Context, agent wire.UUID, name string,
 	if name == "browser_navigate" && browser.ChecksBots(argString(args, "url")) && d.browser.Headed() {
 		// A site whose bot check refuses headless Chrome: the browser starts again with a
 		// window off-screen (#4272), and browserDriveFor starts Playwright on it.
+		previous, connection = browser.Connection{}, browser.Connection{}
+		d.keepBrowserConnection(agent, connection)
 		log.Printf("browser: a site that checks for bots, so the browser starts again headed")
 	}
 	if name == passkeyName && string(args["off"]) != "true" && d.browser.Passkeys() {
 		// A software passkey needs WebAuthn in the pages, which the browser starts with
 		// none of (#4084): it starts again with it (#4085), and its tabs close.
+		previous, connection = browser.Connection{}, browser.Connection{}
+		d.keepBrowserConnection(agent, connection)
 		log.Printf("browser: a software passkey, so the browser starts again with WebAuthn")
 	}
-	drive, err := d.browserDriveFor(ctx, agent, folderPath(a))
+	current, err := browserEndpoint(d.browser, previous)
+	if errors.Is(err, browser.ErrLost) {
+		return failed(browserLostWords)
+	}
+	if err != nil {
+		return failed("The browser did not start: " + browserWords(err))
+	}
+	connection = current
+	d.keepBrowserConnection(agent, connection)
+	if connection.Lost() {
+		return failed(browserLostWords)
+	}
+	if !closing {
+		d.cancelOnBrowserExit(ctx, cancel, connection)
+	}
+	drive, err := d.browserDriveFor(ctx, agent, folderPath(a), connection.Endpoint)
 	if err != nil {
 		return failed("The browser did not start: " + browserWords(err))
 	}
@@ -285,8 +321,42 @@ func (d *Daemon) driveBrowser(ctx context.Context, agent wire.UUID, name string,
 		d.endBrowserSession(agent)
 		return failed(fmt.Sprintf("%s failed: %v", name, err))
 	}
-	content, text := d.filterBrowserResult(res, drive.output)
-	return content, res.IsError, text
+	content, note = d.filterBrowserResult(res, drive.output)
+	return content, res.IsError, note
+}
+
+// browserConnectionLost clears a process once its exit has been reported or the
+// agent has closed it. A CDP error can arrive just before the process is reaped.
+func (d *Daemon) browserConnectionLost(agent wire.UUID, connection browser.Connection, wait bool) bool {
+	if wait && connection.Exited != nil && !connection.Lost() {
+		timer := time.NewTimer(100 * time.Millisecond)
+		defer timer.Stop()
+		select {
+		case <-connection.Exited:
+		case <-timer.C:
+		}
+	}
+	if !connection.Lost() {
+		return false
+	}
+	d.forgetBrowserConnection(agent)
+	d.endBrowserSession(agent)
+	return true
+}
+
+func (d *Daemon) cancelOnBrowserExit(ctx context.Context, cancel context.CancelFunc, connection browser.Connection) {
+	if connection.Exited == nil {
+		return
+	}
+	d.goJob("cancel browser call on process exit", func() {
+		select {
+		case <-connection.Exited:
+			cancel()
+		case <-ctx.Done():
+		case <-d.ctx.Done():
+			cancel()
+		}
+	})
 }
 
 // browserCallPrecheck refuses a browser call before the lease: no browser here, the browser
@@ -389,8 +459,8 @@ func (d *Daemon) browserCallTool(ctx context.Context, agent wire.UUID, name stri
 
 // browserDriveFor is this agent's @playwright/mcp on the browser as it runs now: started
 // on first use, and started again when Chromium was (its address changed). The browser
-// itself installs and starts here when it must, and each call counts as its use.
-func (d *Daemon) browserDriveFor(ctx context.Context, agent wire.UUID, cwd string) (*browserDrive, error) {
+// itself is already running at endpoint.
+func (d *Daemon) browserDriveFor(ctx context.Context, agent wire.UUID, cwd, endpoint string) (*browserDrive, error) {
 	d.browserMu.Lock()
 	if d.browserDrives == nil {
 		d.browserDrives = map[wire.UUID]*browserDrive{}
@@ -403,10 +473,6 @@ func (d *Daemon) browserDriveFor(ctx context.Context, agent wire.UUID, cwd strin
 	d.browserMu.Unlock()
 	drive.mu.Lock()
 	defer drive.mu.Unlock()
-	endpoint, err := browserEndpoint(d.browser)
-	if err != nil {
-		return nil, err
-	}
 	if drive.session != nil && drive.endpoint == endpoint {
 		return drive, nil
 	}
@@ -501,6 +567,23 @@ func outputLinks(text, output string) string {
 		}
 		return "(" + hint + ")"
 	})
+}
+
+func (d *Daemon) forgetBrowserConnection(agent wire.UUID) {
+	d.keepBrowserConnection(agent, browser.Connection{})
+}
+
+func (d *Daemon) keepBrowserConnection(agent wire.UUID, connection browser.Connection) {
+	d.browserMu.Lock()
+	defer d.browserMu.Unlock()
+	if connection.Endpoint == "" {
+		delete(d.browserConnections, agent)
+		return
+	}
+	if d.browserConnections == nil {
+		d.browserConnections = make(map[wire.UUID]browser.Connection)
+	}
+	d.browserConnections[agent] = connection
 }
 
 // endBrowserSession ends this agent's @playwright/mcp, if one runs, and keeps its lease.
