@@ -582,7 +582,10 @@ func TestAMadeMachineWhoseHostKeyIsNewIsLinkedAsItJoins(t *testing.T) {
 		t.Fatalf("%v %+v", err, made)
 	}
 	h.enroll("ttbq3gqg", "machine-38")
-	if !eventually(t, func() bool { l := LinkOf(h.records.Host("ttbq3gqg")); return l != nil && l.Workspace == "ws-machine-38" }) {
+	if !eventually(t, func() bool {
+		l := LinkOf(h.records.Host("ttbq3gqg"))
+		return l != nil && l.Workspace == "ws-machine-38"
+	}) {
 		t.Fatal("not linked")
 	}
 	if link := LinkOf(h.records.Host("ttbq3gqg")); link.KnownHosts != "" {
@@ -617,7 +620,7 @@ func TestAMadeMachineThatNeverJoinsIsSaidAndCanBeDeleted(t *testing.T) {
 		t.Fatal("never given up")
 	}
 	w := listed()
-	if deref(w.Joining) || !strings.Contains(*w.NotJoined, "didn’t join in") {
+	if deref(w.Joining) || !strings.Contains(*w.NotJoined, "the join code expired") {
 		t.Errorf("%+v", w)
 	}
 	// Delete on its row: the provider deletes it, and it is gone from the list.
@@ -1914,7 +1917,7 @@ func TestDeleteOnAFailedMakesRowForgetsIt(t *testing.T) {
 	}
 	again := NewProviders(Config{Store: h.store, Records: h.records, Router: h.router, Methods: h.methods,
 		Timing: quickTiming(),
-		Hooks: Hooks{Connect: func(ProviderRecord, map[string]string) (Provider, error) { return h.provider, nil }}})
+		Hooks:  Hooks{Connect: func(ProviderRecord, map[string]string) (Provider, error) { return h.provider, nil }}})
 	again.Start()
 	defer again.Stop()
 	if got := failedNames(again); len(got) != 0 {

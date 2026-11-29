@@ -471,8 +471,8 @@ func newHarness(t *testing.T, opts ...func(*harnessOptions)) *harness {
 				h.router.mu.Unlock()
 				h.router.setOnline(host, false)
 			},
-			HostCommand: func(string) (string, string, error) {
-				return "curl -fsSL https://cp.local/v1/install.sh | sh -s -- 'agents-control:2:h:secret'", "h-made", nil
+			HostCommand: func(string) (string, string, time.Time, error) {
+				return "curl -fsSL https://cp.local/v1/install.sh | sh -s -- 'agents-control:2:h:secret'", "h-made", time.Now().Add(o.timing.GiveUp), nil
 			},
 			SetupStep: func(host string, r wire.MachineSetupReport) {
 				h.setupMu.Lock()

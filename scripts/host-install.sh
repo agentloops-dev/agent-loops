@@ -33,20 +33,25 @@ else
 fi
 name=${name:-$(hostname)}
 
+# Retry downloads to files so curl can discard a partial response between attempts.
+download() {
+    curl --retry 5 --retry-connrefused --connect-timeout 10 --max-time 120 "$@"
+}
+
 fetch() {
     if [ "$pin" != "-" ]; then
         command -v curl >/dev/null 2>&1 || { echo "curl is needed to check the control plane's certificate." >&2; exit 1; }
         # The pin is base64url; curl wants base64 with its padding.
         b64=$(printf %s "$pin" | tr '_-' '/+')
         while [ $(( ${#b64} % 4 )) -ne 0 ]; do b64="$b64="; done
-        curl -fsS --insecure --pinnedpubkey "sha256//$b64" -o "$2" "$url$1"
+        download -fsS --insecure --pinnedpubkey "sha256//$b64" -o "$2" "$url$1"
     else
         # A publicly trusted certificate: the system's own roots have to be there.
         if [ ! -e /etc/ssl/certs/ca-certificates.crt ] && [ ! -d /etc/ssl/certs ] && [ ! -e /etc/pki/tls/certs/ca-bundle.crt ]; then
             echo "This machine has no CA certificates to check the control plane with. Install ca-certificates first." >&2
             exit 1
         fi
-        if command -v curl >/dev/null 2>&1; then curl -fsS -o "$2" "$url$1"; else wget -q -O "$2" "$url$1"; fi
+        if command -v curl >/dev/null 2>&1; then download -fsS -o "$2" "$url$1"; else wget -q -O "$2" "$url$1"; fi
     fi
 }
 
@@ -59,6 +64,11 @@ esac
 
 d="$HOME/.agents-server"
 umask 077
+# A made machine can boot again after join but before set-up finished. Continue
+# with its membership and installed host. The first-boot code has been spent.
+if [ "${AGENTS_FIRST_BOOT:-}" = 1 ] && [ -f "$d/root/control-host.json" ] && [ -x "$d/bin/current" ]; then
+    exec "$d/bin/current" install --join "$code" --name "$name"
+fi
 mkdir -p "$d/bin" "$d/root"
 tmp=$(mktemp -d)
 trap 'rm -rf "$tmp"' EXIT
@@ -73,7 +83,7 @@ get() {
 # roots check it. AGENTS_RELEASE_DOWNLOADS replaces them, for a test or a mirror.
 releases=${AGENTS_RELEASE_DOWNLOADS:-https://github.com/agentloops-dev/agents-releases/releases/download}
 public() {
-    if command -v curl >/dev/null 2>&1; then curl -fsSL -o "$2" "$1"; else wget -q -O "$2" "$1"; fi
+    if command -v curl >/dev/null 2>&1; then download -fsSL -o "$2" "$1"; else wget -q -O "$2" "$1"; fi
 }
 
 # The release's public keys, as Go/internal/releasesig/keys.go has them (a test keeps them

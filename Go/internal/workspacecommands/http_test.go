@@ -220,7 +220,9 @@ func TestDigitalOceanMakesADropletThatInstallsAsItsOwnUser(t *testing.T) {
 		made["image"] != "ubuntu-24-04-x64" || fmt.Sprint(made["tags"]) != "[agents team]" || fmt.Sprint(made["ssh_keys"]) != "[ab:cd]" {
 		t.Errorf("%v", made)
 	}
-	if !strings.Contains(userData, "\n"+firstBoot+"\n") || !strings.Contains(userData, "su - agents") ||
+	if !strings.Contains(userData, "\n"+firstBoot+"\n") || !strings.Contains(userData, "User=agents") ||
+		!strings.Contains(userData, "ExecStartPost=+/bin/rm -f /var/lib/agents-first-boot/first-boot.sh") ||
+		!strings.Contains(userData, "systemctl enable --now --no-block agents-first-boot.service") ||
 		!strings.Contains(userData, "loginctl enable-linger agents") || strings.Contains(userData, "sudo") {
 		t.Errorf("%s", userData)
 	}
