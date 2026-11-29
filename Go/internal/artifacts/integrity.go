@@ -186,7 +186,7 @@ func (s *Store) walkLog(ctx context.Context, rec Record, visit func(Entry) error
 
 // Verify checks the head, log links and committed manifests. Layer digests are
 // checked when their content is read.
-func (s *Store) Verify(ctx context.Context, topic, id string) error {
+func (s *Store) Verify(ctx context.Context, topic, id string) (resultErr error) {
 	if s.folderLock == nil {
 		return fmt.Errorf("%w: integrity verification requires a folder store", ErrInvalid)
 	}
@@ -194,7 +194,7 @@ func (s *Store) Verify(ctx context.Context, topic, id string) error {
 	if err != nil {
 		return err
 	}
-	defer unlock()
+	defer func() { resultErr = errors.Join(resultErr, unlock()) }()
 	rec, err := s.Record(ctx, topic, id)
 	if err != nil {
 		return err

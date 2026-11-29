@@ -21,7 +21,7 @@ const (
 // has no timeout. A second writer must never change a hold while the first can
 // still write to S3.
 func (s *Store) bucketTransaction(ctx context.Context) (func() error, error) {
-	// store-bounds: kind=document; count=one per tenant; size=32B; age=until-deleted; applied=on write (conditional put)
+	// store-bounds: kind=document; count=1; size=32B; age=until-deleted; applied=on write (conditional put)
 	key := s.prefix + "policy-transaction.json"
 	current, err := s.records.Get(ctx, key)
 	if err != nil {
@@ -155,7 +155,7 @@ func (s *Store) protectBlob(ctx context.Context, d, version blobstore.Digest, lo
 	prefix := s.prefix + "held-blobs/" + d.Hex() + "/"
 	key := prefix + version.Hex()
 	if lock.Hold {
-		// store-bounds: kind=document; count=one per held version per digest; size=1B; age=until-deleted; applied=on write (one fixed key)
+		// store-bounds: kind=document; size=1B; age=until-deleted; applied=on write (one fixed key)
 		if _, err := s.records.Put(ctx, key, []byte("1"), store.Absent); err != nil && !store.IsConflict(err) {
 			return err
 		}
