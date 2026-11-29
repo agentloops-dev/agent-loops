@@ -65,3 +65,23 @@ struct AlertWords: Identifiable, Equatable {
     let text: String
     var id: String { text }
 }
+
+/// A value held by an alert when the source has no identifier of its own.
+struct AlertValue<Value: Hashable>: Identifiable {
+    let value: Value
+    var id: Value { value }
+}
+
+extension View {
+    /// A held alert with one acknowledgment button. Clear only the problem it showed.
+    func heldProblem(_ title: String, problem: @escaping () -> String?,
+                     dismiss: @escaping () -> Void) -> some View {
+        heldAlert({ _ in title }, item: { problem().map(AlertWords.init) }, dismiss: { shown in
+            if problem() == shown.text { dismiss() }
+        }) { _ in
+            Button("OK", role: .cancel) {}
+        } message: { shown in
+            Text(shown.text)
+        }
+    }
+}

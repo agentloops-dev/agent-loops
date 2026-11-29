@@ -17,7 +17,7 @@ struct MissingFolderStrip: View {
     var body: some View {
         let refused = model.folderGone.flatMap { $0.agentID == agent.id ? $0 : nil }
         let path = MissingFolderWords.shortPath(agent.cwd)
-        Strip(tone: .warning, symbol: "folder.badge.questionmark", line: MissingFolderWords.label,
+        PaneBanner(tone: .attention, symbol: "folder.badge.questionmark", line: MissingFolderWords.label,
               detail: refused == nil ? path : path + " · " + MissingFolderWords.typedIsKept,
               primary: StripButton(title: MissingFolderWords.continueInFolder,
                                    help: "Start a new session in the folder that reads this one and carries on") {

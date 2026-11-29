@@ -133,12 +133,13 @@ struct ProjectPicker: View {
     private func asking(_ content: some View) -> some View {
         content
             .task(id: summary.project) { await load() }
-            .alert(naming.map { if case .new = $0 { ProjectWords.newProject } else { ProjectWords.rename } } ?? "",
-                   isPresented: Binding(get: { naming != nil }, set: { if !$0 { naming = nil } }),
-                   presenting: naming) { asked in
+            .heldAlert({ if case .new = $0 { ProjectWords.newProject } else { ProjectWords.rename } },
+                       item: { naming }, dismiss: { if naming?.id == $0.id { naming = nil } }) { asked in
                 TextField(ProjectWords.namePrompt, text: $name)
                 Button("Save") { Task { await save(asked) } }
                 Button("Cancel", role: .cancel) {}
+            } message: { _ in
+                EmptyView()
             }
     }
 

@@ -57,12 +57,7 @@ struct SpendingView: View {
                 control?.stop()
                 control = nil
             }
-            .alert("Agent Loops can’t open Reports", isPresented: Binding(get: { reportsProblem != nil },
-                                                                      set: { if !$0 { reportsProblem = nil } })) {
-                Button("OK") { reportsProblem = nil }
-            } message: {
-                Text(reportsProblem ?? "")
-            }
+            .heldProblem("Agent Loops can’t open Reports", problem: { reportsProblem }, dismiss: { reportsProblem = nil })
     }
 
     private func openReports() {

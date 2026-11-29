@@ -778,22 +778,16 @@ private struct ChangedOnDiskStrip: View {
     let takeTheirs: () -> Void
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 6) {
-            Label(SourceEditorWords.changed, icon: "exclamationmark.triangle")
-                .tinted(.warning)
-            HStack(spacing: 8) {
-                Button(comparing ? SourceEditorWords.hideCompare : SourceEditorWords.compare) { comparing.toggle() }
-                    .help("Your text beside the file on disk")
-                Button(SourceEditorWords.keepMine, action: keepMine)
-                    .help("Save your text over the file on disk")
-                Button(SourceEditorWords.takeTheirs, action: takeTheirs)
-                    .help("Take the file on disk; Undo gives your text back")
-                Spacer(minLength: 0)
-            }
+        PaneBanner(tone: .attention, announcement: SourceEditorWords.changed) {
+            Text(SourceEditorWords.changed)
+            Button(comparing ? SourceEditorWords.hideCompare : SourceEditorWords.compare) { comparing.toggle() }
+                .help("Your text beside the file on disk")
+        } actions: {
+            Button(SourceEditorWords.keepMine, action: keepMine)
+                .help("Save your text over the file on disk")
+            Button(SourceEditorWords.takeTheirs, action: takeTheirs)
+                .help("Take the file on disk; Undo gives your text back")
         }
-        .appText(.fine)
-        .padding(.horizontal, 10)
-        .padding(.vertical, 6)
-        Divider()
+        .paneBannerInset()
     }
 }

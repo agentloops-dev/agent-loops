@@ -17,7 +17,7 @@ struct RemoteContinueWhenBackStrip: View {
     var body: some View {
         // Grey: the chat carries on by itself.
         if let line = ContinueWhenBackWords.line(agent) {
-            Strip(tone: .neutral, symbol: ContinueWhenBackWords.symbol, line: line,
+            PaneBanner(tone: .neutral, symbol: ContinueWhenBackWords.symbol, line: line,
                   second: StripButton(title: ContinueWhenBackWords.cancel) {
                       Task { await model.cancelContinue(agent.id) }
                   })
