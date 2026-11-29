@@ -26,9 +26,8 @@ something particular done.
   control plane.
 - [Invite someone](invite-someone.md): add another person to your control plane, change
   their role, approve a machine that asks to join, and remove a person.
-- [Send a folder to a server](send-a-folder-to-a-machine.md): a repository on this Mac,
-  with its unpushed branches and uncommitted changes, made a folder on the server, and
-  the server's work brought back.
+- [Bring work back from a server](bring-work-back-from-a-server.md): bring branches and
+  uncommitted changes into a repository on this Mac.
 - [Set up new machines with your scripts](set-up-machines-with-scripts.md): your `root.sh`
   installs packages as root on each new machine's first boot.
 - [Start machines from Agent Loops](start-machines-from-agents.md): let the control plane
@@ -145,9 +144,8 @@ something particular done.
 ### Servers
 
 - [Add a machine](add-a-machine.md): make a Linux server a host of your control plane.
-- [Send a folder to a server](send-a-folder-to-a-machine.md): a repository on this Mac,
-  with its unpushed branches and uncommitted changes, made a folder on the server, and
-  the server's work brought back.
+- [Bring work back from a server](bring-work-back-from-a-server.md): bring branches and
+  uncommitted changes into a repository on this Mac.
 
 ### Automation
 

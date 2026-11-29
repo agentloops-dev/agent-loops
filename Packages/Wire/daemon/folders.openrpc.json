@@ -1669,26 +1669,6 @@
       }
     },
     {
-      "name": "folders/send",
-      "x-capability": "send/1",
-      "paramStructure": "by-name",
-      "params": [
-        {
-          "name": "params",
-          "required": true,
-          "schema": {
-            "$ref": "schema/machines.schema.json#/definitions/SendRequest"
-          }
-        }
-      ],
-      "result": {
-        "name": "result",
-        "schema": {
-          "$ref": "schema/machines.schema.json#/definitions/SendSummary"
-        }
-      }
-    },
-    {
       "name": "folders/sendFacts",
       "x-capability": "folders/1",
       "paramStructure": "by-name",
@@ -1745,29 +1725,6 @@
         "name": "result",
         "schema": {
           "$ref": "schema/machines.schema.json#/definitions/SendRead"
-        }
-      }
-    },
-    {
-      "name": "folders/sends",
-      "x-capability": "send/1",
-      "paramStructure": "by-name",
-      "params": [
-        {
-          "name": "params",
-          "required": true,
-          "schema": {
-            "$ref": "schema/core.schema.json#/definitions/Empty"
-          }
-        }
-      ],
-      "result": {
-        "name": "result",
-        "schema": {
-          "type": "array",
-          "items": {
-            "$ref": "schema/machines.schema.json#/definitions/SendNotification"
-          }
         }
       }
     },

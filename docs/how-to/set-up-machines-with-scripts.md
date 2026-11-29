@@ -171,8 +171,20 @@ on that machine, as root or with `sudo`, then press **Check**: Root set-up reads
 there. Where your user there has `sudo`, agents there can become root too (epic #7151, the
 spec's threat model).
 
+## The project's set-up script
+
+After a session transfer sends a project to a machine, the host runs `.agents/setup.sh`
+if the script is new, changed, or failed on its last run. The transfer does not wait for
+the script. The host runs one script at a time, with `bash -e`, as the machine's user,
+in the project folder, for up to 10 minutes. It sets `AGENTS_SETUP=1`, `AGENTS_PROJECT`,
+`AGENTS_MACHINE` and `AGENTS_FROM_POOL=0`. The script receives no credentials.
+
+Write the script so that it is safe to run again. Put its checks at the end. If the
+script fails, see `logs/setup-‹folder›.log` in the host's data folder. The log is limited
+to 1 MB. Use Git ignore rules for files that the script creates in the repository.
+Unignored files can stop the next transfer.
+
 ## See also
 
 - [Add a machine provider](add-a-machine-provider.md)
 - [Machine providers](../reference/machine-providers.md), `rootBoot`
-- A project's own `.agents/setup.sh`: [Send a folder to a server](send-a-folder-to-a-machine.md#the-projects-set-up-script)

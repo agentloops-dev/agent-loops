@@ -2667,21 +2667,6 @@
       }
     },
     {
-      "name": "send/changed",
-      "x-capability": "send/1",
-      "x-notification": true,
-      "paramStructure": "by-name",
-      "params": [
-        {
-          "name": "params",
-          "required": true,
-          "schema": {
-            "$ref": "schema/machines.schema.json#/definitions/SendNotification"
-          }
-        }
-      ]
-    },
-    {
       "name": "sessions/adopt",
       "x-capability": "sessions/1",
       "paramStructure": "by-name",

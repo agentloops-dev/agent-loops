@@ -88,7 +88,6 @@ struct MachinePage: View {
                        !model.runsControlCopy(record) {
                         ControlMoveSection(host: host, record: record)
                     }
-                    MachineSendsSection(host: host)
                     MachineSessionsSection(host: host)
                     if offline {
                         Section {

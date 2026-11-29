@@ -244,7 +244,6 @@ public enum Capability {
     public static let runtimes1 = "runtimes/1"
     public static let sandbox1 = "sandbox/1"
     public static let sealing1 = "sealing/1"
-    public static let send1 = "send/1"
     public static let sessionSummary1 = "session-summary/1"
     public static let sessionsElsewhere1 = "sessions.elsewhere/1"
     public static let sessionsMove1 = "sessions.move/1"
@@ -460,11 +459,9 @@ public enum Capability {
         "folders/receiveSeed": "folders.seed/1",
         "folders/receiveState": "folders/1",
         "folders/receiveUpload": "folders/1",
-        "folders/send": "send/1",
         "folders/sendFacts": "folders/1",
         "folders/sendPack": "folders/1",
         "folders/sendRead": "folders/1",
-        "folders/sends": "send/1",
         "folders/setDiskSpace": "folders/1",
         "folders/setHelperLimits": "folders/1",
         "folders/setPRCostComment": "lineage.comment/1",
@@ -787,7 +784,6 @@ public enum Capability {
         "runtimes/allowancesChanged": "runtimes/1",
         "sandbox/changed": "sandbox/1",
         "selfUpdate/changed": "host.update/1",
-        "send/changed": "send/1",
         "shell/output": "shell/1",
         "shell/stateChanged": "shell/1",
         "storage/writeFailed": "storage/1",

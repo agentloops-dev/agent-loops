@@ -40,7 +40,6 @@ func (d *Daemon) register() {
 	d.registerLockReset()
 	d.registerReceive()
 	d.registerSend()
-	d.registerFolderSend()
 	On(d, wire.CallSetupPullWork, func(ctx context.Context, c *Client, _ wire.Empty) (wire.MachineSetupWork, error) {
 		_, socket := c.conn.(*sockConn)
 		_, host := c.conn.(ownConn)

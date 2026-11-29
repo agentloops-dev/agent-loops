@@ -200,12 +200,11 @@ it (#2887). `list_machines` gives the agent the names of all your machines.
 
 The folder can be on that machine already. Or the agent can send it there first, with
 `send` (#2929): the branch the agent is on goes to the folder on that machine, with its
-uncommitted changes, as **Send to ‹server›…** does (see
-[Send a folder to a server](send-a-folder-to-a-machine.md)). The question card then says
+uncommitted changes. The question card then says
 which branch goes where. Agent Loops makes the folder if it is not there, and never overwrites
 work done there: a folder with changes or commits of its own on that machine stops the send
 before you are asked. For a send, the machine must be running; the agent can start it with
-`start_machine` first. To bring the work back, use **Bring Back from ‹server›…**, or the
+`start_machine` first. To bring the work back, use [Bring Back from a Machine…](bring-work-back-from-a-server.md), or the
 agent can, with `bring_back` (#2947): you say yes on its question card first. The agent that asked
 sees the new session in its own list of sessions, and can read it, message it, wait for it,
 stop it and archive it, as for a session in its own folder (#2927). No other agent can.
@@ -216,6 +215,12 @@ says what to do with the result, for example push a branch.
 The agent can't reach a session that started later because its machine was stopped: that
 session has no id when the agent asks. If the asking machine is offline when the session
 ends, the agent learns of the end the next time it asks for the session.
+
+For `start_session` with `send`, the destination host first tries to get commits from the
+repository’s HTTPS or SSH origin with its own credentials. If it cannot get the commits,
+the source host sends them. The source host sends a Git bundle with the remaining commits
+and a patch with the uncommitted changes through the control plane. The origin address
+goes to the destination without credentials. The same transfer is used by `move_session`.
 
 ## Let an agent move a session to another machine
 

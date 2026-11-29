@@ -44,7 +44,6 @@ App/Sources/Folders/SidebarSmartRows.swift <-> Remote/Sources/Sidebar/RemoteSide
 App/Sources/Folders/SidebarSmartRows.swift <-> Remote/Sources/Sidebar/RemoteSidebar.swift
 App/Sources/Folders/WorkflowPage.swift <-> Remote/Sources/Folders/WorkflowPage.swift
 App/Sources/Folders/WorkflowPage.swift <-> Remote/Sources/Folders/WorkflowPage.swift
-App/Sources/Hosts/BringBackSheet.swift <-> App/Sources/Hosts/SendToHostSheet.swift
 App/Sources/Hosts/MachinePage.swift <-> Remote/Sources/Sidebar/MachinesGroup.swift
 App/Sources/Hosts/MachinePage.swift <-> Remote/Sources/Sidebar/MachinesGroup.swift
 App/Sources/Hosts/MachinePage.swift <-> Remote/Sources/Sidebar/MachinesGroup.swift

@@ -85,14 +85,13 @@ struct WorktreeRow: View {
     @State private var isBusy = false
     /// What Remove build output freed, said under the row until the list changes.
     @State private var freed: String?
-    /// The Send to ‹host›… sheet up for this worktree (#1123).
     /// The Bring back from ‹host›… sheet up for this worktree (#1473).
     @State private var bringingBack: BringBackFromHostRequest?
-    /// The machine picker the row's Send to / Bring Back from item opened (#5621).
+    /// The machine picker the row's Bring Back menu item opens (#5621).
     @State private var picking: MachinePickerAsk?
 
     private var canClean: Bool { worktree.madeByApp && worktree.exists && worktree.isIdle }
-    /// Send to and Bring Back are from this Mac's worktrees only.
+    /// Bring Back is available for worktrees on this Mac.
     private var canBringBack: Bool { host == .mac && worktree.exists }
 
     var body: some View {

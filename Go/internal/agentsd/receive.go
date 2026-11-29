@@ -13,8 +13,8 @@ import (
 	"github.com/agentloops-dev/agent-loops/Go/wire"
 )
 
-// Send to ‹host›… (#1123): a Mac sends its repository here as a git bundle of the branches
-// it chose, plus a patch of its uncommitted changes, in parts of at most 16 MB
+// The source host sends a Git bundle of the selected branches and a patch of
+// its uncommitted changes in parts of at most 16 MB
 // (folders/receiveUpload). folders/receive then makes the copy, or brings it up to date.
 // It never overwrites work done here: changes or commits of the host's own stop it before
 // anything is changed. Changes that the last send put here are not the host's own: a

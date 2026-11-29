@@ -3,8 +3,7 @@
 // provider's size, and Stop when idle. The name and every other field come from what New Machine would make (the options
 // used last on the provider, else its first choices) and the next machine-N. Make is the confirmation, and closes the
 // sheet: the Machines group's Making row takes over, and the machine's page opens once it is listed. A make the provider
-// refuses opens it again on the same choices, with the reason. Projects to send are the Mac's only: Send to ‹machine›…
-// is the Mac's (#1123).
+// refuses opens it again on the same choices, with the reason.
 import { useEffect, useState } from "preact/hooks";
 import type { JSONValue } from "../protocol/generated";
 import type { NewMachineAsk, Store } from "../model/store";

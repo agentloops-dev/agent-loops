@@ -313,9 +313,7 @@ public enum DaemonAPI {
         public static let foldersClone = "folders/clone"
         /// The clones under way, for a window that connects in the middle of one.
         public static let foldersClones = "folders/clones"
-        /// Send to ‹host›… (#1123): what the host has at the folder a send names, one part
-        /// of the bundle or the patch, and the send itself, which makes or brings up to
-        /// date the host's copy and adds it as a folder.
+        /// What the host has at the path named for a transfer.
         public static let foldersReceiveState = "folders/receiveState"
         /// Bring Back from ‹machine›… (#4640): this Mac's host brings the branches back
         /// itself, through the control plane, and answers at once; `bringBack/changed` says
@@ -324,11 +322,6 @@ public enum DaemonAPI {
         public static let foldersBringBackFrom = "folders/bringBackFrom"
         public static let foldersBringingBack = "folders/bringingBack"
         public static let foldersSendFacts = "folders/sendFacts"
-        /// Send to ‹machine›… (#4613): this Mac's host sends the folder itself, through the
-        /// control plane, and answers at once; `send/changed` says how it goes, and
-        /// `folders/sends` lists the sends under way for a window that connects mid-send.
-        public static let foldersSend = "folders/send"
-        public static let foldersSends = "folders/sends"
         /// The folders a person may add as folders on this host (#656): the git
         /// repositories directly inside each of `paths`, and each of `folders` as typed.
         /// Adds nothing; the window adds the ones the person ticks with `folders/add`.
@@ -618,9 +611,6 @@ public enum DaemonAPI {
         /// A move to another machine went a step further, or ended either way (#4641).
         /// Carries `MoveNotification`.
         public static let moveChanged = "move/changed"
-        /// A send went a part further, or ended either way (#4613). Carries
-        /// `SendNotification`.
-        public static let sendChanged = "send/changed"
         /// A bring-back went a part further, or ended either way (#4640). Carries
         /// `BringBackNotification`.
         public static let bringBackChanged = "bringBack/changed"
@@ -3625,7 +3615,7 @@ public extension DaemonAPI {
         public var id: UUID { agentID }
     }
 
-    // MARK: Send to ‹host›… (#1123)
+    // MARK: Folder transfers
 
     /// `folders/receiveState`. `folder` is absolute on the host, or starts with ~/.
     struct ReceiveStateRequest: Codable, Hashable, Sendable {
@@ -3764,72 +3754,6 @@ public extension DaemonAPI {
         public init(data: Data, end: Bool) {
             self.data = data
             self.end = end
-        }
-    }
-
-    /// `folders/send` (#4613): `branches` of the repository at `folder` on this Mac's host, less
-    /// what the folder there has, and with `includeChanges` what is uncommitted, to
-    /// `destination` on `machine` (the control plane's id; `machineName` is for the words).
-    struct SendRequest: Codable, Hashable, Sendable {
-        public var folder: URL
-        public var machine: String
-        public var machineName: String?
-        public var destination: String
-        public var branches: [String]
-        public var checkout: String
-        public var includeChanges: Bool
-        /// Leaves out of the changes the files git does not track (#7121).
-        public var leaveOutUntracked: Bool?
-        public var origin: String?
-        public init(folder: URL, machine: String, machineName: String? = nil, destination: String, branches: [String],
-                    checkout: String, includeChanges: Bool, leaveOutUntracked: Bool? = nil, origin: String? = nil) {
-            self.folder = folder
-            self.machine = machine
-            self.machineName = machineName
-            self.destination = destination
-            self.branches = branches
-            self.checkout = checkout
-            self.includeChanges = includeChanges
-            self.leaveOutUntracked = leaveOutUntracked
-            self.origin = origin
-        }
-    }
-
-    /// One send under way: the folder here, and the folder on the machine it goes to.
-    struct SendSummary: Codable, Hashable, Sendable, Identifiable {
-        public var id: UUID
-        public var folder: URL
-        public var machine: String
-        public var machineName: String
-        public var destination: String
-        public var startedAt: Date
-        public init(id: UUID, folder: URL, machine: String, machineName: String, destination: String, startedAt: Date) {
-            self.id = id
-            self.folder = folder
-            self.machine = machine
-            self.machineName = machineName
-            self.destination = destination
-            self.startedAt = startedAt
-        }
-    }
-
-    /// `send/changed`: `sent` of `total` bytes are there (0 of 0 while the bundle is made).
-    /// Once `finished`, `received` is the folder it became there, or `problem` says why not.
-    struct SendNotification: Codable, Hashable, Sendable {
-        public var send: SendSummary
-        public var sent: Int
-        public var total: Int
-        public var finished: Bool
-        public var problem: String?
-        public var received: FolderSummary?
-        public init(send: SendSummary, sent: Int = 0, total: Int = 0, finished: Bool = false, problem: String? = nil,
-                    received: FolderSummary? = nil) {
-            self.send = send
-            self.sent = sent
-            self.total = total
-            self.finished = finished
-            self.problem = problem
-            self.received = received
         }
     }
 
