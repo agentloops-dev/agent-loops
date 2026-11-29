@@ -67,7 +67,6 @@ func (s *Service) measureStores(ctx context.Context, now time.Time) error {
 	if s.phase.now() != phaseServing {
 		return nil
 	}
-	s.countFolderStore()
 	record := storeSizesRecord{Stores: map[string]storesizes.Measure{}}
 	for _, r := range storesizes.Catalogue(wire.StoreOwnerControlPlane) {
 		select {
@@ -82,6 +81,8 @@ func (s *Service) measureStores(ctx context.Context, now time.Time) error {
 			record.Stores[r.ID] = r.Keys(ctx, s.cfg.Store, now)
 		}
 	}
+	// Save the folder checkpoint after the store listings have filled its index.
+	s.countFolderStore()
 	record.At = wire.DateOf(now)
 	data, err := records.Encode(record)
 	if err != nil {
