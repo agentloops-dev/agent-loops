@@ -1,10 +1,11 @@
 import AgentsKitCore
 import SwiftUI
 
-/// Sign In… on a server's Claude or Codex (#4698), as the web page's RuntimeSignInDialog (#3349)
+/// Sign In… on a server's Claude, Codex or Grok (#4698, #7716), as the web page's RuntimeSignInDialog (#3349)
 /// and the Remote's RuntimeSignInSheet (#4035): the machine has no browser, so the runtime's own
 /// sign-in runs there and gives a link to open here. Claude's page then gives a code to paste
-/// back; Codex gives a code to type on its page. An API key is the other way in.
+/// back; Codex and Grok give a code to type on the page. An API key is the other way in for
+/// Claude and Codex. An xAI key is XAI_API_KEY in Secrets.
 ///
 /// In a window of its own, not a sheet (#5203): a sign-in waits on the person's browser for
 /// minutes, and a sheet held the whole main window until it was done. The window stays open
@@ -38,8 +39,10 @@ struct ServerRuntimeSignInSheet: View {
             .paperForm()
             Divider()
             HStack {
-                Button(byKey ? RuntimeSignInWords.useAccount : RuntimeSignInWords.useKey) { switchWay() }
-                    .disabled(busy)
+                if RuntimeSignInWords.offersKey(runtime.id) {
+                    Button(byKey ? RuntimeSignInWords.useAccount : RuntimeSignInWords.useKey) { switchWay() }
+                        .disabled(busy)
+                }
                 Spacer()
                 Button("Cancel") { leave() }
                     .keyboardShortcut(.cancelAction)
@@ -86,7 +89,9 @@ struct ServerRuntimeSignInSheet: View {
                 } header: {
                     Text(RuntimeSignInWords.typeCode)
                 } footer: {
-                    Text(RuntimeSignInWords.codexNote).appText(.fine).foregroundStyle(.secondary)
+                    if let note = RuntimeSignInWords.deviceNote(runtime.id) {
+                        Text(note).appText(.fine).foregroundStyle(.secondary)
+                    }
                 }
             } else if step.wantsCode {
                 Section(RuntimeSignInWords.pasteCode) {
@@ -218,8 +223,8 @@ extension AppModel {
         await refreshServerRuntimes(host)
     }
 
-    /// Whether Sign In… is offered for a runtime on a server: Claude or Codex, not signed in, on
-    /// a machine that signs in from a client (#3349). This Mac's daemon refuses it.
+    /// Whether Sign In… is offered for a runtime on a server: Claude, Codex or Grok, not signed in, on
+    /// a machine that signs in from a client (#3349, #7716). This Mac's daemon refuses it.
     func offersServerSignIn(_ status: RuntimeStatus, on host: MachineRef) -> Bool {
         host != .mac && status.signIn != nil && status.needsSignIn && self.host(host, has: Capability.runtimesSignIn1)
     }

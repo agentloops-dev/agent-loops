@@ -21,16 +21,19 @@ import (
 	"github.com/creack/pty"
 )
 
-// Signing Claude or Codex in on a machine with no browser (#3349), from a client: the
-// runtime's own sign-in for a headless machine runs here, and its link and code go to the
+// Signing Claude, Codex or Grok in on a machine with no browser (#3349, #7716), from a client:
+// the runtime's own sign-in for a headless machine runs here, and its link and code go to the
 // client, which opens them in a browser of its own.
 //   - Claude: `claude setup-token`, in a terminal (it is an Ink app). It gives a link; the
 //     page there gives a code, which is typed back; the token it then prints is kept in the
 //     root and given to Claude as CLAUDE_CODE_OAUTH_TOKEN.
 //   - Codex: `codex login --device-auth`. It gives a link and a code to type there, and keeps
 //     the sign-in in its own auth.json when the person has.
-//   - An API key, for either: kept in the root for Claude, given to `codex login
-//     --with-api-key` for Codex.
+//   - Grok: `grok login --device-auth` (#7716). It gives a link and a code to type there, and
+//     keeps the sign-in in ~/.grok/auth.json (or $GROK_HOME/auth.json when that variable is
+//     already set). This daemon does not set GROK_HOME and does not copy the Mac's session.
+//   - An API key, for Claude or Codex: kept in the root for Claude, given to `codex login
+//     --with-api-key` for Codex. An xAI key is XAI_API_KEY in Secrets (#7515), not this path.
 //
 // A Mac signs its runtimes in in Runtimes, and lends servers its sign-in (056): none of this
 // is served there.
@@ -38,11 +41,15 @@ import (
 // headlessSignInTime is how long a device code is valid before the card gets a new one.
 var headlessSignInTime = 15 * time.Minute
 
-// codexFinishWait is how long Done waits for Codex to see the code typed; a test shortens it.
+// codexFinishWait is how long Done waits for a device-code sign-in to see the code typed.
+// A test shortens it. Codex and Grok both wait this long.
 var codexFinishWait = 20 * time.Second
 
 // headlessRuntimes are the runtimes a client signs in on a machine this way.
-var headlessRuntimes = map[string]bool{"claude": true, "codex": true}
+var headlessRuntimes = map[string]bool{"claude": true, "codex": true, "grok": true}
+
+// deviceCodeRuntime is a sign-in that prints a link and a one-time code (Codex, Grok).
+func deviceCodeRuntime(id string) bool { return id == "codex" || id == "grok" }
 
 type headlessSignInState struct {
 	headlessMu  sync.Mutex
@@ -124,13 +131,13 @@ func headlessRuntime(id string) (*runtimeDef, error) {
 }
 
 // endHeadlessSignIn ends a sign-in when its time is up or it is stopped. Only the code's own
-// time gives a new card: a Codex that fails at once must not loop.
+// time gives a new card: a sign-in that fails at once must not loop.
 func (d *Daemon) endHeadlessSignIn(life context.Context, s *headlessSignIn) {
 	<-life.Done()
 	s.end()
 	d.dropHeadless(s)
-	if life.Err() == context.DeadlineExceeded && s.runtimeID == "codex" {
-		d.replaceExpiredSignInCard(s.id)
+	if life.Err() == context.DeadlineExceeded && deviceCodeRuntime(s.runtimeID) {
+		d.replaceExpiredSignInCard(s.id, s.runtimeID)
 	}
 }
 
@@ -209,7 +216,7 @@ func (d *Daemon) startHeadlessSignIn(ctx context.Context, runtimeID string) (wir
 		if link == "" {
 			return false
 		}
-		if runtimeID == "codex" {
+		if deviceCodeRuntime(runtimeID) {
 			code := deviceCode.FindString(text[strings.Index(text, link)+len(link):])
 			if code == "" {
 				return false
@@ -294,25 +301,43 @@ func (d *Daemon) finishHeadlessSignIn(ctx context.Context, r wire.RuntimeSignInF
 		d.closeRelayForOwnSignIn("claude")
 		return d.signedInHere(rt), nil
 	}
-	// Codex has been waiting for the person to type the code; it ends when they have.
+	// A device code (Codex, Grok) waits for the person to type it. The process ends when they have.
+	name := s.runtimeID
+	if rt != nil && rt.Name != "" {
+		name = rt.Name
+	}
 	select {
 	case <-s.done:
 	case <-time.After(codexFinishWait):
 		return wire.RuntimeStatus{}, &Error{Code: wire.FailureNeedsSignIn,
-			Message: "Codex is still waiting. Type the code at " + s.url + ", then choose Done again."}
+			Message: name + " is still waiting. Type the code at " + s.url + ", then choose Done again."}
 	case <-ctx.Done():
 		return wire.RuntimeStatus{}, ctx.Err()
 	}
 	d.dropHeadless(s)
-	if s.waitErr != nil || !d.ownCodexSignIn() {
-		return wire.RuntimeStatus{}, &Error{Code: wire.FailureNeedsSignIn, Message: "Codex did not sign in" + lastLine(s.out.text())}
+	if s.waitErr != nil || !d.deviceSignInKept(s.runtimeID) {
+		return wire.RuntimeStatus{}, &Error{Code: wire.FailureNeedsSignIn, Message: name + " did not sign in" + lastLine(s.out.text())}
 	}
-	d.closeRelayForOwnSignIn("codex")
+	d.closeRelayForOwnSignIn(s.runtimeID)
 	return d.signedInHere(rt), nil
 }
 
+// deviceSignInKept says whether this device-code sign-in left a session on the server.
+// Grok's check is the session file only: an XAI_API_KEY already in the environment is not
+// this sign-in (#7515).
+func (d *Daemon) deviceSignInKept(runtimeID string) bool {
+	switch runtimeID {
+	case "codex":
+		return d.ownCodexSignIn()
+	case "grok":
+		return grokSessionSignIn()
+	}
+	return false
+}
+
 // signInWithKey is runtimes/signInKey: an API key for Claude (or a token from `claude
-// setup-token` on another computer), or for Codex.
+// setup-token` on another computer), or for Codex. Grok's xAI key is XAI_API_KEY in
+// Secrets (#7515): this call does not store one.
 func (d *Daemon) signInWithKey(ctx context.Context, runtimeID, key string) (wire.RuntimeStatus, error) {
 	rt, err := headlessRuntime(runtimeID)
 	if err != nil {
@@ -337,6 +362,10 @@ func (d *Daemon) signInWithKey(ctx context.Context, runtimeID, key string) (wire
 		}
 		d.closeRelayForOwnSignIn("claude")
 		return d.signedInHere(rt), nil
+	}
+	if runtimeID == "grok" {
+		return wire.RuntimeStatus{}, &Error{Code: CodeNotSupported,
+			Message: "An xAI key is XAI_API_KEY in Secrets. Sign Grok in with the device code."}
 	}
 	ctx, cancel := context.WithTimeout(ctx, 60*time.Second)
 	defer cancel()
@@ -510,7 +539,7 @@ var terminalOSC = regexp.MustCompile(`\x1b\][^\x07\x1b]*(\x07|\x1b\\)?|[\x00-\x0
 // replaces, and with a terminal for Claude's.
 func (d *Daemon) signInEnvironment(rt *runtimeDef) ([]string, error) {
 	env := without(loginEnvironment(),
-		"CLAUDE_CODE_OAUTH_TOKEN", "ANTHROPIC_API_KEY", "ANTHROPIC_AUTH_TOKEN", "OPENAI_API_KEY", "TERM", "BROWSER")
+		"CLAUDE_CODE_OAUTH_TOKEN", "ANTHROPIC_API_KEY", "ANTHROPIC_AUTH_TOKEN", "OPENAI_API_KEY", "XAI_API_KEY", "TERM", "BROWSER")
 	if rt.ID == "codex" && macToolsHome == "" && d.Store != nil {
 		home, err := d.ensureCodexHome()
 		if err != nil {
@@ -638,7 +667,31 @@ func (d *Daemon) storedClaudeSignIn() string {
 	return kv
 }
 
-// noteSignIn says on a server's Claude or Codex whether it is signed in on the machine.
+// grokAuthFile is where Grok keeps the session a device-code sign-in wrote (#7716).
+// GROK_HOME, when the person already set it, names the directory. This daemon never sets it,
+// so a server's session stays in that server's own home and the Mac's session is not copied.
+func grokAuthFile() string {
+	dir := os.Getenv("GROK_HOME")
+	if dir == "" {
+		home, _ := os.UserHomeDir()
+		dir = filepath.Join(home, ".grok")
+	}
+	return filepath.Join(dir, "auth.json")
+}
+
+// grokSessionSignIn says whether Grok's session file is on this machine. It does not read it.
+func grokSessionSignIn() bool {
+	_, err := os.Stat(grokAuthFile())
+	return err == nil
+}
+
+// ownGrokSignIn says whether this machine can run Grok: a session file, or an xAI key already
+// in the environment. The key is not written here (#7515).
+func ownGrokSignIn() bool {
+	return os.Getenv("XAI_API_KEY") != "" || grokSessionSignIn()
+}
+
+// noteSignIn says on a server's Claude, Codex or Grok whether it is signed in on the machine.
 func (d *Daemon) noteSignIn(s *wire.RuntimeStatus) {
 	if macToolsHome != "" || s.Availability.Available == nil || !headlessRuntimes[s.Runtime.ID] {
 		return
@@ -649,6 +702,8 @@ func (d *Daemon) noteSignIn(s *wire.RuntimeStatus) {
 		in.SignedIn = ownClaudeSignIn() || d.storedClaudeSignIn() != ""
 	case "codex":
 		in.SignedIn = d.ownCodexSignIn()
+	case "grok":
+		in.SignedIn = ownGrokSignIn()
 	}
 	if d.signedOutHere(s.Runtime.ID) {
 		in.SignedIn = false // its sign-in here ended (#7472)

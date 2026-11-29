@@ -2,6 +2,7 @@ package agentsd
 
 import (
 	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 	"time"
@@ -75,6 +76,42 @@ func TestAServersEndedSignInShowsSignInAgain(t *testing.T) {
 		t.Fatalf("not signed in again: %q", d.storedClaudeSignIn())
 	}
 	if s := statusFor(t, c, 4, "claude"); s.SignIn == nil || !s.SignIn.SignedIn {
+		t.Fatalf("status: %+v", s.SignIn)
+	}
+}
+
+// #7716: a server's own Grok session that ends shows one Sign in again card, the same
+// device-code card as the first sign-in.
+func TestAServersEndedGrokSignInShowsSignInAgain(t *testing.T) {
+	fakeRuntimes(t)
+	home := fakeSignInTools(t)
+	setFor(t, &codexFinishWait, 200*time.Millisecond)
+	must(t, os.MkdirAll(filepath.Join(home, ".grok"), 0o700))
+	must(t, os.WriteFile(filepath.Join(home, ".grok", "auth.json"), []byte("{}"), 0o600))
+	d, c := start(t, t.TempDir())
+	defer d.Shutdown()
+	asAServer(t)
+	d.SetTunneler(&fakeTunnels{})
+
+	var id wire.UUID
+	mustUnmarshal(t, c.call(t, 1, "agents/start", map[string]any{"runtimeID": "grok", "cwd": "file://" + t.TempDir(), "prompt": "signed out"}), &id)
+	c.until(t, "stopped", ended(id, wire.AgentStateStopped))
+	want := signedOutTitle("Grok", d.serverName())
+	card := theCard(t, d)
+	if card.Mode.URL == nil || card.Message == nil || !strings.Contains(*card.Message, want) ||
+		!strings.Contains(*card.Message, "sign in again") || !strings.Contains(*card.Message, "https://accounts.x.ai/oauth2/device") {
+		t.Fatalf("%+v", card)
+	}
+	if s := statusFor(t, c, 2, "grok"); s.SignIn == nil || s.SignIn.SignedIn {
+		t.Fatalf("status says signed in: %+v", s.SignIn)
+	}
+	must(t, os.WriteFile(filepath.Join(home, "entered"), nil, 0o600))
+	signInFromTheCard(t, d, wire.RequestsAnswer{ID: card.ID, Answer: wire.RequestAnswer{Form: &wire.RequestFormAnswer{
+		Action: wire.AnswerElicitationRequestActionAccept}}})
+	if d.signedOutHere("grok") || !grokSessionSignIn() {
+		t.Fatal("not signed in again")
+	}
+	if s := statusFor(t, c, 3, "grok"); s.SignIn == nil || !s.SignIn.SignedIn {
 		t.Fatalf("status: %+v", s.SignIn)
 	}
 }

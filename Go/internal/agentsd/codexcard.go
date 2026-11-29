@@ -20,6 +20,9 @@ import (
 // chooses Accept. Codex keeps its own auth.json on this server and renews it there. Nothing is
 // sealed or sent through the control plane, and the Mac's host is not part of it. Once it is
 // made, the Mac's lent sign-in is closed and this one wins.
+//
+// Grok uses the same card (#7716). `grok login --device-auth` prints a link and a code, and
+// Grok keeps the session in its own auth.json. Grok is not on the sign-in relay.
 
 // signInCardReplaced is what the chat says of a sign-in card whose code ran out or went with
 // a restart, once a new card takes its place.
@@ -67,9 +70,9 @@ func (d *Daemon) forgetSignInCardFor(id string) {
 	d.headlessMu.Unlock()
 }
 
-// replaceExpiredSignInCard starts a fresh device code when Codex expires its current one.
+// replaceExpiredSignInCard starts a fresh device code when the current one expires.
 // The normal turn path does not need to run again to raise the card.
-func (d *Daemon) replaceExpiredSignInCard(id string) {
+func (d *Daemon) replaceExpiredSignInCard(id, runtimeID string) {
 	d.headlessMu.Lock()
 	var agent wire.UUID
 	for _, card := range d.signInCards.cards {
@@ -80,14 +83,14 @@ func (d *Daemon) replaceExpiredSignInCard(id string) {
 	}
 	d.headlessMu.Unlock()
 	if agent != "" {
-		d.raiseSignInCard(agent, "codex")
+		d.raiseSignInCard(agent, runtimeID)
 	}
 }
 
 // raiseSignInCard shows the card for runtimeID's sign-in on agent, in the background, once:
 // a card still open for a sign-in that is still running is the card.
 func (d *Daemon) raiseSignInCard(agent wire.UUID, runtimeID string) {
-	if macToolsHome != "" || runtimeID != "codex" && runtimeID != "claude" {
+	if macToolsHome != "" || !headlessRuntimes[runtimeID] {
 		return
 	}
 	d.headlessMu.Lock()
@@ -95,9 +98,8 @@ func (d *Daemon) raiseSignInCard(agent wire.UUID, runtimeID string) {
 	d.headlessMu.Unlock()
 	out := d.signedOutHere(runtimeID)
 	ends, endsSoon := d.claudeSignInEnds()
-	if runtimeID == "claude" && !out && !endsSoon && (d.storedClaudeSignIn() != "" || ownClaudeSignIn() ||
-		d.relayFor("claude") == nil && d.needsSignIn("claude") == nil) {
-		return // a sign-in of its own already (#7506), or nothing wanted: no control plane, no lend
+	if d.signInAlreadyHeld(runtimeID, out, endsSoon) {
+		return
 	}
 	if gone {
 		return
@@ -171,6 +173,17 @@ func (d *Daemon) raiseSignInCard(agent wire.UUID, runtimeID string) {
 	})
 }
 
+// signInAlreadyHeld is a sign-in the card must not ask for again: Claude's own token, key or
+// lend, or Grok's session file or an xAI key already in the environment (#7716). A signed-out
+// mark, and Claude's end warning, still ask.
+func (d *Daemon) signInAlreadyHeld(runtimeID string, out, endsSoon bool) bool {
+	if runtimeID == "claude" && !out && !endsSoon && (d.storedClaudeSignIn() != "" || ownClaudeSignIn() ||
+		d.relayFor("claude") == nil && d.needsSignIn("claude") == nil) {
+		return true // a sign-in of its own already (#7506), or nothing wanted: no control plane, no lend
+	}
+	return runtimeID == "grok" && !out && ownGrokSignIn()
+}
+
 // signInCardWords is the card's words and its shape: a link for Codex's device code, a form
 // with a field for the code for Claude's (#7506); Sign in again when the sign-in here ended
 // (#7472), or ends within the warning.
@@ -179,10 +192,11 @@ func (d *Daemon) signInCardWords(runtimeID string, step wire.RuntimeSignInStep, 
 	if step.UserCode != nil {
 		code = *step.UserCode
 	}
-	msg := "Sign Codex in on this server, so it works when the Mac is away. Open " + string(step.URL) +
+	name := runtimeName(runtimeID)
+	msg := "Sign " + name + " in on this server, so it works when the Mac is away. Open " + string(step.URL) +
 		" in any browser and enter the code " + code + ", then choose Done."
 	if out {
-		msg = signedOutTitle("Codex", d.serverName()) + ": its sign-in on this server ended. To sign in again, open " +
+		msg = signedOutTitle(name, d.serverName()) + ": its sign-in on this server ended. To sign in again, open " +
 			string(step.URL) + " in any browser and enter the code " + code + ", then choose Done."
 	}
 	mode := wire.ElicitationRequestMode{URL: &wire.ElicitationRequestModeURL{Value: string(step.URL)}}
@@ -230,9 +244,10 @@ func (d *Daemon) serverName() string {
 }
 
 // holdsForSignIn says whether the agent's turn waits for a sign-in on this server (#7609).
-// A server with no sign-in of its own for Claude or Codex (and no lend) starts the agent
-// all the same: its words stay in its queue, the first sign-in card shows on every client,
-// and the turn goes once a sign-in is made (releaseSignInHolds). It is said once.
+// A server with no sign-in of its own for Claude, Codex or Grok (and no lend, for the two
+// that have one) starts the agent all the same: its words stay in its queue, the first
+// sign-in card shows on every client, and the turn goes once a sign-in is made
+// (releaseSignInHolds). It is said once.
 func (d *Daemon) holdsForSignIn(id wire.UUID) bool {
 	a := d.Store.Agent(id)
 	if a == nil || a.AccountID != nil || d.needsSignIn(a.RuntimeID) == nil {
@@ -300,6 +315,10 @@ func (d *Daemon) usesOwnSignIn(a *wire.Agent) bool {
 		return d.storedClaudeSignIn() != "" || ownClaudeSignIn()
 	case "codex":
 		return d.ownCodexSignIn()
+	case "grok":
+		// The session file only. An xAI key is a different credential (#7515): a turn that
+		// fails with only the key set is not this server's device-code sign-in ending.
+		return grokSessionSignIn()
 	}
 	return false
 }
@@ -353,7 +372,7 @@ func (d *Daemon) markSignedOut(runtimeID string, out bool) {
 		log.Printf("sign-in: %s signed out: %v", runtimeID, err)
 		return
 	}
-	// store-bounds: kind=key-value; count=2; age=until-deleted; applied=on write: one empty file each for Claude and Codex, removed on sign-in (#7472)
+	// store-bounds: kind=key-value; count=3; age=until-deleted; applied=on write: one empty file each for Claude, Codex and Grok, removed on sign-in (#7472)
 	if err := os.WriteFile(file, nil, 0o600); err != nil {
 		log.Printf("sign-in: %s signed out: %v", runtimeID, err)
 	}

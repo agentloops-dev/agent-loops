@@ -349,8 +349,14 @@ export const machineSignInWords = {
   pasteRefused: "Your browser did not allow the paste. Allow it for this page, then try again.",
   typeCode: "Then type this code on the page:",
   codexNote: "If OpenAI does not take the code, turn on device code sign-in in ChatGPT’s security settings.",
+  /** Codex's page is ChatGPT. Grok's device code is not. */
+  deviceNote: (runtimeID: string) => runtimeID === "codex"
+    ? "If OpenAI does not take the code, turn on device code sign-in in ChatGPT’s security settings."
+    : undefined,
   codeLabel: "Code",
   useKey: "Use an API Key Instead",
+  /** Claude and Codex take a key in this sheet. An xAI key is XAI_API_KEY in Secrets (#7515). */
+  offersKey: (runtimeID: string) => runtimeID !== "grok",
   useAccount: "Sign In to an Account Instead",
   keyLabel: "API key",
   keyNote: (runtimeID: string) => runtimeID === "claude"
@@ -368,7 +374,7 @@ export const machineSignInWords = {
 export function runtimesHint(hasMac: boolean): string {
   return hasMac ? "Install a runtime on the Mac, in Settings ▸ Agent Runtimes. Sign it in on the Mac, in Status."
     : "Runtimes run on your machines: add one with Add a Machine… in the sidebar’s Machines menu. "
-      + "Sign Claude or Codex in on a machine with Sign In… in its row.";
+      + "Sign Claude, Codex or Grok in on a machine with Sign In… in its row.";
 }
 
 /** Where an added account is signed in: the Mac's Runtimes page (#2255). */

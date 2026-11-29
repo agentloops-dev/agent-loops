@@ -221,6 +221,10 @@ test("runtimes: a server's Claude or Codex offers Sign In… only when it is not
   assert.equal(r.machineSignInLine(on({ signedIn: true })), "Signed in on this machine");
   assert.equal(r.machineSignInLine(on({ signedIn: false, relayed: true })), "Uses the Mac’s sign-in");
   assert.equal(r.machineSignInWords.title("Claude", "codespace"), "Sign In to Claude on codespace");
+  assert.equal(r.machineSignInWords.offersKey("grok"), false);
+  assert.equal(r.machineSignInWords.offersKey("codex"), true);
+  assert.equal(r.machineSignInWords.deviceNote("grok"), undefined);
+  assert.equal(r.machineSignInWords.deviceNote("codex"), r.machineSignInWords.codexNote);
 });
 
 test("runtimes hint: the Mac's panes with a Mac, the machines' own rows with none (#3382)", () => {
