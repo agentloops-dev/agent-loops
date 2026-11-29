@@ -56,9 +56,11 @@ type userSetup struct {
 	// TookMade says this machine took its one automatic send (rule 2).
 	TookMade bool `json:"tookMade,omitempty"`
 	// Running says a run began and has not ended: the host runs it again when it starts.
-	Running bool       `json:"running,omitempty"`
-	Ran     *time.Time `json:"ranAt,omitempty"`
-	Error   string     `json:"error,omitempty"`
+	Running bool `json:"running,omitempty"`
+	// SecretsDeadline keeps the same wait limit when the host resumes this run.
+	SecretsDeadline *time.Time `json:"secretsDeadline,omitempty"`
+	Ran             *time.Time `json:"ranAt,omitempty"`
+	Error           string     `json:"error,omitempty"`
 }
 
 type userSetupState struct {
@@ -212,7 +214,7 @@ func (d *Daemon) runUserSetupAgain() error {
 	if u.Text == "" {
 		return Invalid("No setup.sh was sent to this machine: use Send Set-up.")
 	}
-	u.Running = true
+	u.Running, u.SecretsDeadline = true, nil
 	if err := d.keepUserSetup(u); err != nil {
 		return &Error{Code: wire.FailureCouldNotSave, Message: "setup.sh's run was not kept: " + err.Error()}
 	}
@@ -270,7 +272,7 @@ func (d *Daemon) runUserSetup(ctx context.Context, u userSetup) {
 			return
 		}
 		at := time.Now()
-		now.Running, now.Ran, now.Error = false, &at, problem
+		now.Running, now.SecretsDeadline, now.Ran, now.Error = false, nil, &at, problem
 		if err := d.keepUserSetup(now); err != nil {
 			log.Printf("set-up: how setup.sh ended was not kept: %v", err)
 		}
@@ -281,13 +283,25 @@ func (d *Daemon) runUserSetup(ctx context.Context, u userSetup) {
 		return
 	}
 	waited := false
-	err = d.waitForSetupSecrets(ctx, names, func(words string) {
-		waited = true
-		say.SayScript(step, wire.MachineSetupStateNeedsYou, words, "", u.Hash)
-	})
-	if err != nil {
-		end(err.Error())
-		return
+	if len(names) > 0 {
+		if u.SecretsDeadline == nil {
+			u.SecretsDeadline = new(time.Now().Add(setupSecretsTimeout))
+			d.userSetupMu.Lock()
+			err = d.keepUserSetup(u)
+			d.userSetupMu.Unlock()
+			if err != nil {
+				end("setup.sh's secrets deadline was not kept: " + err.Error())
+				return
+			}
+		}
+		err = d.waitForSetupSecrets(ctx, names, *u.SecretsDeadline, func(words string) {
+			waited = true
+			say.SayScript(step, wire.MachineSetupStateNeedsYou, words, "", u.Hash)
+		})
+		if err != nil {
+			end(err.Error())
+			return
+		}
 	}
 	if waited {
 		say.SayScript(step, wire.MachineSetupStateRunning, "Running setup.sh", "", u.Hash)

@@ -2,6 +2,7 @@ package agentsd
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"log"
 	"net/http"
@@ -23,7 +24,7 @@ import (
 //  1. refuses the run, and names the secret, when one is not the person's or has Ask before use:
 //     nothing asks in the middle of a run;
 //  2. waits, in the state needs-you, until each one is on this machine: a client of the person
-//     seals a copy for it (#3397). The wait is not part of the run's time limit;
+//     seals a copy for it (#3397). The wait has its own 24-hour limit;
 //  3. starts the script with agents-secret on its PATH and a grant whose subject is this run, not
 //     a session: it gives only the declared names, and ends when the run ends (its process group
 //     is killed then too);
@@ -41,6 +42,9 @@ const (
 
 // setupSecretsPoll is how often the wait looks for the copies again. A test sets it shorter.
 var setupSecretsPoll = 5 * time.Second
+
+// setupSecretsTimeout bounds the wait for copies. A test sets it shorter.
+var setupSecretsTimeout = 24 * time.Hour
 
 // scriptGrant is the grant of one run of setup.sh: the names it declared, and its text's hash.
 type scriptGrant struct {
@@ -129,8 +133,10 @@ func (d *Daemon) setupSecretsState(names []string) (problem string, waiting []st
 }
 
 // waitForSetupSecrets waits until each of names is on this machine, and says what it waits for
-// with wait. It returns why the run cannot start, or ctx's error when the host stops.
-func (d *Daemon) waitForSetupSecrets(ctx context.Context, names []string, wait func(words string)) error {
+// with wait. At the deadline it returns those words as the reason the run cannot start.
+func (d *Daemon) waitForSetupSecrets(ctx context.Context, names []string, deadline time.Time, wait func(words string)) error {
+	timeout := time.NewTimer(time.Until(deadline))
+	defer timeout.Stop()
 	said := ""
 	for {
 		problem, waiting := d.setupSecretsState(names)
@@ -148,6 +154,8 @@ func (d *Daemon) waitForSetupSecrets(ctx context.Context, names []string, wait f
 		select {
 		case <-ctx.Done():
 			return ctx.Err()
+		case <-timeout.C:
+			return errors.New(said)
 		case <-time.After(setupSecretsPoll):
 		}
 	}
