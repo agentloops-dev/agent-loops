@@ -61,9 +61,8 @@ struct MermaidView: View {
             }
             for (index, words) in label.lines.enumerated() {
                 let y = label.y + lineHeight * (Double(index) + 0.5)
-                // MermaidDiagram sizes every box for words at this size, so a scale step
-                // would spill them out of their shapes.
                 let text = Text(words)
+                    // Decorative: the diagram layout measures its boxes at this font size.
                     .font(.system(size: MermaidDiagram.fontSize)) // design-token-ignore type-step: The layout uses this size.
                     .foregroundStyle(.primary)
                 context.draw(text,
