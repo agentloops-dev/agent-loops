@@ -988,6 +988,7 @@ export interface ArtifactPolicyResult {
   configured: ArtifactPolicyRules;
   effective: ArtifactPolicyRules;
   enforcement: string;
+  lockMode?: "retention" | "compliance";
   retainUntil?: string;
   hold?: boolean;
   notice?: string;
@@ -996,6 +997,7 @@ export interface ArtifactPolicyResult {
 export interface ArtifactPolicyRules {
   mutability: "new-version-only" | "immutable";
   retainDays: number;
+  mode?: "retention" | "compliance";
 }
 
 export interface ArtifactPolicySet {
@@ -1064,6 +1066,7 @@ export interface ArtifactVersion {
   retainUntil?: string;
   hold?: boolean;
   enforcement?: string;
+  lockMode?: "retention" | "compliance";
 }
 
 /** artifacts/versions's answer: newest first. */
@@ -19831,12 +19834,12 @@ export const Shapes: Record<string, { required: readonly string[]; optional: rea
   ArtifactLayer: { required: ["mediaType", "digest", "size"], optional: ["title", "data"] },
   ArtifactLayerPut: { required: ["mediaType", "title", "data"], optional: [] },
   ArtifactPolicyAsk: { required: ["topic"], optional: ["id", "number"] },
-  ArtifactPolicyResult: { required: ["revision", "configured", "effective", "enforcement"], optional: ["retainUntil", "hold", "notice"] },
-  ArtifactPolicyRules: { required: ["mutability", "retainDays"], optional: [] },
+  ArtifactPolicyResult: { required: ["revision", "configured", "effective", "enforcement"], optional: ["lockMode", "retainUntil", "hold", "notice"] },
+  ArtifactPolicyRules: { required: ["mutability", "retainDays"], optional: ["mode"] },
   ArtifactPolicySet: { required: ["topic", "revision"], optional: ["id", "number", "policy", "mode", "retainUntil", "hold"] },
   ArtifactPut: { required: ["topic", "id", "layers"], optional: ["name", "kind", "labels", "parents", "capture", "tombstone"] },
   ArtifactPutResult: { required: ["artifact", "version"], optional: ["diverged"] },
-  ArtifactVersion: { required: ["number", "digest", "ref", "created", "author"], optional: ["parents", "capture", "tombstone", "layers", "retainUntil", "hold", "enforcement"] },
+  ArtifactVersion: { required: ["number", "digest", "ref", "created", "author"], optional: ["parents", "capture", "tombstone", "layers", "retainUntil", "hold", "enforcement", "lockMode"] },
   ArtifactVersionPage: { required: ["versions"], optional: ["next"] },
   ArtifactVersionsAsk: { required: ["ref"], optional: ["before", "limit"] },
   ArtifactWriteRequest: { required: ["agentID", "path", "text"], optional: ["base"] },

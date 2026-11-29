@@ -76,7 +76,10 @@ func (m *Methods) setArtifactPolicy(ctx context.Context, request wire.ArtifactPo
 		return nil, fail(invalidParams, "Set policy rules for a project or artifact, or set a lock for a version.")
 	}
 	if request.Policy != nil {
-		update.Policy = artifacts.Policy{Mutability: string(request.Policy.Mutability), RetainDays: int(request.Policy.RetainDays)}
+		update.Policy = artifacts.Policy{Mutability: request.Policy.Mutability, RetainDays: int(request.Policy.RetainDays)}
+		if request.Mode == nil {
+			update.Mode = deref(request.Policy.Mode)
+		}
 	}
 	if request.RetainUntil != nil {
 		until, err := time.Parse(time.RFC3339Nano, *request.RetainUntil)
@@ -108,7 +111,7 @@ func (m *Methods) setArtifactPolicy(ctx context.Context, request wire.ArtifactPo
 	}
 	m.s.auditTo(actor, "artifacts/setPolicy", action, target)
 	notice := ""
-	if update.Mode == "compliance" {
+	if update.Mode == "compliance" && view.Enforcement == artifacts.StoreEnforcement {
 		notice = "Saved as retention. Agent Loops enforces it. The folder account can delete the files."
 	}
 	return artifactPolicyWire(view, notice), nil
@@ -119,9 +122,12 @@ func artifactPolicyWire(v artifacts.PolicyView, notice string) wire.ArtifactPoli
 		Revision:    v.Revision,
 		Configured:  artifactPolicyRules(v.Configured),
 		Effective:   artifactPolicyRules(v.Effective),
-		Enforcement: artifacts.StoreEnforcement,
+		Enforcement: v.Enforcement,
 		RetainUntil: artifactPolicyDate(v.Lock.RetainUntil),
 		Hold:        &v.Lock.Hold,
+	}
+	if v.Enforcement == artifacts.BucketEnforcement && v.Lock.RetainUntil != nil {
+		out.LockMode = artifactLockMode(v.Lock.Mode)
 	}
 	if notice != "" {
 		out.Notice = &notice
@@ -130,7 +136,11 @@ func artifactPolicyWire(v artifacts.PolicyView, notice string) wire.ArtifactPoli
 }
 
 func artifactPolicyRules(p artifacts.Policy) wire.ArtifactPolicyRules {
-	return wire.ArtifactPolicyRules{Mutability: p.Mutability, RetainDays: int64(p.RetainDays)}
+	out := wire.ArtifactPolicyRules{Mutability: p.Mutability, RetainDays: int64(p.RetainDays)}
+	if p.Mode != "" {
+		out.Mode = artifactLockMode(p.Mode)
+	}
+	return out
 }
 
 func artifactPolicyDate(t *time.Time) *string {
@@ -139,4 +149,11 @@ func artifactPolicyDate(t *time.Time) *string {
 	}
 	value := t.UTC().Format(time.RFC3339Nano)
 	return &value
+}
+
+func artifactLockMode(mode string) *string {
+	if mode == "" {
+		mode = "retention"
+	}
+	return &mode
 }

@@ -53,10 +53,30 @@ func newMethods(s *Service) *Methods {
 	// Each service uses the store for its organisation. A caller cannot select a store.
 	maturityRecords, _ := maturity.New(s.cfg.Store, maturity.RegisteredFeatureIDs())
 	return &Methods{s: s, records: s.records, maturity: maturityRecords, router: s.router,
-		artifacts: artifacts.New(blobstore.NewKeyed(s.cfg.Store, artifacts.Prefix), s.cfg.Store, artifacts.Prefix).WithControlKey(func() ([]byte, []byte) {
+		artifacts: artifactStore(s.cfg.Store).WithControlKey(func() ([]byte, []byte) {
 			keys := s.currentKeys()
 			return keys.private, keys.public
 		})}
+}
+
+// artifactStore preserves each tenant prefix while finding its bucket backend.
+func artifactStore(records store.Store) *artifacts.Store {
+	prefix := artifacts.Prefix
+	for backend := records; ; {
+		switch current := backend.(type) {
+		case *store.Prefixed:
+			prefix = current.Prefix() + prefix
+			backend = current.Inner
+		case interface{ Unwrap() store.Store }:
+			backend = current.Unwrap()
+		case interface {
+			ArtifactBucket(string) *blobstore.Bucket
+		}:
+			return artifacts.New(current.ArtifactBucket(prefix), records, artifacts.Prefix)
+		default:
+			return artifacts.New(blobstore.NewKeyed(records, artifacts.Prefix), records, artifacts.Prefix)
+		}
+	}
 }
 
 // own is ControlMethods.own: the methods with no host named that are the control

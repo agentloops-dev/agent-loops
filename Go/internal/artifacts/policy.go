@@ -23,12 +23,15 @@ const (
 type Policy struct {
 	Mutability string `json:"mutability"`
 	RetainDays int    `json:"retainDays"`
+	Mode       string `json:"mode,omitempty"`
 }
 
 // VersionLock is the protection on one committed version.
 type VersionLock struct {
 	RetainUntil *time.Time `json:"retainUntil,omitempty"`
 	Hold        bool       `json:"hold,omitempty"`
+	Mode        string     `json:"mode,omitempty"`
+	Enforcement string     `json:"enforcement,omitempty"`
 }
 
 type PolicyUpdate struct {
@@ -40,10 +43,11 @@ type PolicyUpdate struct {
 }
 
 type PolicyView struct {
-	Revision   string
-	Configured Policy
-	Effective  Policy
-	Lock       VersionLock
+	Enforcement string
+	Revision    string
+	Configured  Policy
+	Effective   Policy
+	Lock        VersionLock
 }
 
 func defaultPolicy(p Policy) Policy {
@@ -67,12 +71,15 @@ func (s *Store) policyKey(topic, id string, number int) string {
 	}
 }
 
-// policyTransaction serializes policy edits and folder writes across control copies.
-func (s *Store) policyTransaction(ctx context.Context) (func(), error) {
-	if s.folderLock == nil {
-		return func() {}, nil
+func (s *Store) policyTransaction(ctx context.Context) (func() error, error) {
+	if s.bucket != nil {
+		return s.bucketTransaction(ctx)
 	}
-	return s.folderLock(ctx, s.prefix+"policy-transaction")
+	if s.folderLock == nil {
+		return func() error { return nil }, nil
+	}
+	unlock, err := s.folderLock(ctx, s.prefix+"policy-transaction")
+	return func() error { unlock(); return nil }, err
 }
 
 func readPolicyRecord[T any](ctx context.Context, s store.Store, key string, value *T) (string, error) {
@@ -93,7 +100,10 @@ func (s *Store) policyView(ctx context.Context, topic, id string, entry Entry) (
 	if err != nil {
 		return view, err
 	}
-	view = PolicyView{Revision: revision, Configured: defaultPolicy(project), Effective: defaultPolicy(project)}
+	view = PolicyView{Enforcement: StoreEnforcement, Revision: revision, Configured: defaultPolicy(project), Effective: defaultPolicy(project)}
+	if s.bucket != nil {
+		view.Enforcement = BucketEnforcement
+	}
 	if id == "" {
 		return view, nil
 	}
@@ -104,6 +114,9 @@ func (s *Store) policyView(ctx context.Context, topic, id string, entry Entry) (
 	}
 	view.Configured = defaultPolicy(artifact)
 	view.Effective.RetainDays = max(project.RetainDays, artifact.RetainDays)
+	if artifact.Mode == complianceMode {
+		view.Effective.Mode = complianceMode
+	}
 	if artifact.Mutability == Immutable {
 		view.Effective.Mutability = Immutable
 	}
@@ -114,20 +127,23 @@ func (s *Store) policyView(ctx context.Context, topic, id string, entry Entry) (
 }
 
 func (s *Store) versionLock(ctx context.Context, id string, e Entry) (VersionLock, string, error) {
-	lock := VersionLock{RetainUntil: e.RetainUntil}
-	revision, err := readPolicyRecord(ctx, s.records, s.policyKey("", id, e.Number), &lock)
+	lock := VersionLock{RetainUntil: e.RetainUntil, Hold: e.InitialHold, Mode: e.LockMode, Enforcement: e.Enforcement}
+	var updated VersionLock
+	revision, err := readPolicyRecord(ctx, s.records, s.policyKey("", id, e.Number), &updated)
+	if revision != "" {
+		lock = updated
+	}
 	return lock, revision, err
 }
 
 func (s *Store) Policy(ctx context.Context, topic, id string, number int) (PolicyView, error) {
-	if s.folderLock == nil {
-		return PolicyView{}, fmt.Errorf("%w: folder policy requires a folder store", ErrInvalid)
+	if s.bucket != nil {
+		if err := s.requireBucketLock(ctx); err != nil {
+			return PolicyView{}, err
+		}
+	} else if s.folderLock == nil {
+		return PolicyView{}, fmt.Errorf("%w: artifact policy requires a folder or bucket store", ErrInvalid)
 	}
-	unlock, err := s.policyTransaction(ctx)
-	if err != nil {
-		return PolicyView{}, err
-	}
-	defer unlock()
 	return s.policyAt(ctx, topic, id, number)
 }
 
@@ -158,15 +174,19 @@ func (s *Store) policyAt(ctx context.Context, topic, id string, number int) (Pol
 }
 
 // SetPolicy applies an admin-authorized change. The caller verifies the admin role.
-func (s *Store) SetPolicy(ctx context.Context, u PolicyUpdate) (PolicyView, bool, error) {
-	if s.folderLock == nil {
-		return PolicyView{}, false, fmt.Errorf("%w: folder policy requires a folder store", ErrInvalid)
+func (s *Store) SetPolicy(ctx context.Context, u PolicyUpdate) (_ PolicyView, _ bool, resultErr error) {
+	if s.bucket != nil {
+		if err := s.requireBucketLock(ctx); err != nil {
+			return PolicyView{}, false, err
+		}
+	} else if s.folderLock == nil {
+		return PolicyView{}, false, fmt.Errorf("%w: artifact policy requires a folder or bucket store", ErrInvalid)
 	}
 	unlock, err := s.policyTransaction(ctx)
 	if err != nil {
 		return PolicyView{}, false, err
 	}
-	defer unlock()
+	defer func() { resultErr = errors.Join(resultErr, unlock()) }()
 
 	had, err := s.policyAt(ctx, u.Topic, u.ID, u.Number)
 	if err != nil {
@@ -176,24 +196,9 @@ func (s *Store) SetPolicy(ctx context.Context, u PolicyUpdate) (PolicyView, bool
 	if had.Revision != u.Revision {
 		return PolicyView{}, false, &store.ConflictError{Key: key}
 	}
-	rules := defaultPolicy(u.Policy)
-	var value any = rules
-	switch {
-	case u.Mode != "" && u.Mode != "retention" && u.Mode != "compliance":
-		return PolicyView{}, false, ErrInvalid
-	case u.Number > 0:
-		if had.Lock.RetainUntil != nil && s.now().Before(*had.Lock.RetainUntil) &&
-			(u.Lock.RetainUntil == nil || u.Lock.RetainUntil.Before(*had.Lock.RetainUntil)) {
-			return PolicyView{}, false, fmt.Errorf("%w: retention cannot end before %s", ErrPolicy, had.Lock.RetainUntil.Format(time.RFC3339))
-		}
-		if had.Lock.Hold && !sameDate(had.Lock.RetainUntil, u.Lock.RetainUntil) {
-			return PolicyView{}, false, fmt.Errorf("%w: lift the legal hold in a separate request", ErrPolicy)
-		}
-		value = u.Lock
-	case u.Policy.RetainDays < 0 || u.Policy.RetainDays > maxRetentionDays:
-		return PolicyView{}, false, fmt.Errorf("%w: retention days must be from 0 to %d", ErrInvalid, maxRetentionDays)
-	case rules.Mutability != Immutable && rules.Mutability != NewVersionOnly:
-		return PolicyView{}, false, fmt.Errorf("%w: unknown mutability", ErrInvalid)
+	value, err := s.policyUpdateValue(ctx, u, had.Lock)
+	if err != nil {
+		return PolicyView{}, false, err
 	}
 	data, err := json.Marshal(value)
 	if err != nil {
@@ -203,11 +208,54 @@ func (s *Store) SetPolicy(ctx context.Context, u PolicyUpdate) (PolicyView, bool
 	if u.Revision != "" {
 		when = store.Matching(u.Revision)
 	}
+	lifted := u.Number > 0 && had.Lock.Hold && !u.Lock.Hold
 	if _, err := s.records.Put(ctx, key, data, when); err != nil {
+		if lifted && s.bucket != nil {
+			err = errors.Join(err, s.restoreBucketHold(ctx, u))
+		}
 		return PolicyView{}, false, err
 	}
 	view, err := s.policyAt(ctx, u.Topic, u.ID, u.Number)
-	return view, u.Number > 0 && had.Lock.Hold && !u.Lock.Hold, err
+	return view, lifted, err
+}
+
+func (s *Store) policyUpdateValue(ctx context.Context, u PolicyUpdate, had VersionLock) (any, error) {
+	switch u.Mode {
+	case "", "retention", complianceMode:
+	default:
+		return nil, ErrInvalid
+	}
+	rules := defaultPolicy(u.Policy)
+	if s.bucket != nil && u.Mode == complianceMode {
+		if u.Number == 0 && rules.RetainDays == 0 || u.Number > 0 && u.Lock.RetainUntil == nil {
+			return nil, fmt.Errorf("%w: compliance requires a retention period", ErrInvalid)
+		}
+		rules.Mode = complianceMode
+	}
+	if u.Number > 0 {
+		return s.policyVersionUpdate(ctx, u, had, rules.Mode)
+	}
+	if rules.RetainDays < 0 || rules.RetainDays > maxRetentionDays {
+		return nil, fmt.Errorf("%w: retention days must be from 0 to %d", ErrInvalid, maxRetentionDays)
+	}
+	if rules.Mutability != Immutable && rules.Mutability != NewVersionOnly {
+		return nil, fmt.Errorf("%w: unknown mutability", ErrInvalid)
+	}
+	return rules, nil
+}
+
+func (s *Store) policyVersionUpdate(ctx context.Context, u PolicyUpdate, had VersionLock, mode string) (VersionLock, error) {
+	if had.RetainUntil != nil && s.now().Before(*had.RetainUntil) &&
+		(u.Lock.RetainUntil == nil || u.Lock.RetainUntil.Before(*had.RetainUntil)) {
+		return VersionLock{}, fmt.Errorf("%w: retention cannot end before %s", ErrPolicy, had.RetainUntil.Format(time.RFC3339))
+	}
+	if had.Hold && !sameDate(had.RetainUntil, u.Lock.RetainUntil) {
+		return VersionLock{}, fmt.Errorf("%w: lift the legal hold in a separate request", ErrPolicy)
+	}
+	if s.bucket != nil {
+		return s.setBucketVersionLock(ctx, u, had, mode)
+	}
+	return u.Lock, nil
 }
 
 func sameDate(a, b *time.Time) bool {
@@ -218,7 +266,7 @@ func sameDate(a, b *time.Time) bool {
 }
 
 func (s *Store) checkPolicy(ctx context.Context, rec *Record, p Put) (Policy, error) {
-	if s.folderLock == nil {
+	if s.folderLock == nil && s.bucket == nil {
 		return Policy{}, nil
 	}
 	view, err := s.policyView(ctx, p.Topic, p.ID, Entry{})
@@ -249,10 +297,10 @@ func (s *Store) checkPolicy(ctx context.Context, rec *Record, p Put) (Policy, er
 }
 
 func (s *Store) applyLock(ctx context.Context, id string, e *Entry) error {
-	if s.folderLock == nil {
+	if s.folderLock == nil && s.bucket == nil {
 		return nil
 	}
 	lock, _, err := s.versionLock(ctx, id, *e)
-	e.RetainUntil, e.Hold = lock.RetainUntil, lock.Hold
+	e.RetainUntil, e.Hold, e.Enforcement, e.LockMode = lock.RetainUntil, lock.Hold, lock.Enforcement, lock.Mode
 	return err
 }

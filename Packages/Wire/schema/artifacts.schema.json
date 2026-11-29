@@ -211,6 +211,10 @@
         "enforcement": {
           "type": "string"
         },
+        "lockMode": {
+          "type": "string",
+          "enum": ["retention", "compliance"]
+        },
         "retainUntil": {
           "type": "string",
           "format": "date-time"
@@ -242,6 +246,10 @@
         },
         "retainDays": {
           "type": "integer"
+        },
+        "mode": {
+          "type": "string",
+          "enum": ["retention", "compliance"]
         }
       },
       "required": [
@@ -417,7 +425,8 @@
         },
         "retainUntil": {"type": "string", "format": "date-time"},
         "hold": {"type": "boolean"},
-        "enforcement": {"type": "string"}
+        "enforcement": {"type": "string"},
+        "lockMode": {"type": "string", "enum": ["retention", "compliance"]}
       },
       "required": [
         "number",
