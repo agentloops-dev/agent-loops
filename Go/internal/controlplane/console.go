@@ -409,7 +409,7 @@ func (m *Methods) botRuns(ctx context.Context, bots map[string]*wire.TeamBot, no
 			Workflow  string        `json:"workflow"`
 			ClaimedAt records.Stamp `json:"claimedAt"`
 		}
-		if json.Unmarshal(data, &claim) != nil || claim.ClaimedAt.Time.IsZero() {
+		if json.Unmarshal(data, &claim) != nil || claim.ClaimedAt.IsZero() {
 			continue
 		}
 		owner := m.s.ownerOf(claim.Machine)
