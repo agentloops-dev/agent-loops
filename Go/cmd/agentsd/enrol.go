@@ -62,7 +62,7 @@ func enrolCode(ctx context.Context, code string,
 			log.Printf("could not enrol: the control plane refused the host code (%s); waiting for a new one", why)
 			return nil
 		}
-		wait := min(delay+rand.N(delay/4+1), enrolMaxDelay)
+		wait := min(delay+rand.N(delay/4+1), enrolMaxDelay) //nolint:gosec // G404: jitter does not protect a secret
 		log.Printf("could not enrol: %v; trying again in %s", err, wait.Round(time.Millisecond))
 		if !waitToEnrol(ctx, wait) {
 			break

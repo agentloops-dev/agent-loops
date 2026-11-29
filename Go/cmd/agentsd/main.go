@@ -480,7 +480,7 @@ func enrolWithCode(ctx context.Context, root, code, codeFile string, pin *agents
 		var refusal *controllink.Refusal
 		if errors.As(err, &refusal) && refusal.Reason == controllink.Expired {
 			// store-bounds: not a store: one code id, replaced on expiry and removed on join
-			if writeErr := os.WriteFile(filepath.Join(root, controllink.JoinExpiryFile), []byte(c.ID()), 0o600); writeErr != nil {
+			if writeErr := os.WriteFile(filepath.Join(root, controllink.JoinExpiryFile), []byte(c.ID()), 0o600); writeErr != nil { //nolint:gosec // G703: fixed file name in the host's own data root
 				log.Printf("could not record the join code's expiry: %v", writeErr)
 			}
 		}
@@ -490,7 +490,9 @@ func enrolWithCode(ctx context.Context, root, code, codeFile string, pin *agents
 		return nil
 	}
 	os.Remove(codeFile)
-	os.Remove(filepath.Join(root, controllink.JoinExpiryFile))
+	if err := os.Remove(filepath.Join(root, controllink.JoinExpiryFile)); err != nil && !errors.Is(err, os.ErrNotExist) {
+		log.Printf("could not remove the expired join code marker: %v", err)
+	}
 	log.Printf("enrolled as host %s with %s", member.Host, member.Name)
 	return member
 }
