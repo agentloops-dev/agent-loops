@@ -335,6 +335,7 @@ public extension DaemonAPI {
                 Row(Method.messagesReply, params: MessagesReplyRequest.self, result: MessagesReplied.self, kind: .hostRequest),
                 Row(Method.messagesMarkAllRead, params: MessagesMarkAllReadRequest.self, result: MessagesMarkedAllRead.self, kind: .hostRequest),
                 // Work ▸ Timeline on the web page (#4206).
+                Row(Method.workLaneBoard, params: WorkLaneBoardRequest.self, result: WorkLaneBoard.self, kind: .hostRequest),
                 Row(Method.workGoalStrip, params: WorkGoalStripRequest.self, result: WorkGoalStrip.self, kind: .hostRequest),
                 Row(Method.workTimeline, params: WorkTimelineRequest.self, result: WorkTimeline.self, kind: .hostRequest),
                 // New Session's Suggested section (#5457, #5461).

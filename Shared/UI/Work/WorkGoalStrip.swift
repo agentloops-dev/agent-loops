@@ -1,36 +1,36 @@
 import AgentsKitCore
 import SwiftUI
 
-struct WorkGoalStripRequest: Equatable, Sendable {
+struct WorkPlanningRequest: Equatable, Sendable {
     let project: String
     let hosts: [MachineRef]
     let refresh: Int
 }
 
-struct WorkGoalStripRead {
+struct WorkPlanningRead<Item: Sendable>: Sendable {
     let project: String
-    let goals: [DaemonAPI.WorkGoalSummary]
+    let items: [Item]
     let at: Date
 }
 
-/// A goal can be copied on several machines. Show the first copy in machine order.
-struct WorkGoalStripRows {
-    let items: [DaemonAPI.WorkGoalSummary]
+/// A document can be copied on several machines. Show the first copy in machine order.
+struct WorkPlanningRows<Item: Identifiable & Sendable> where Item.ID == String {
+    let items: [Item]
     let readAt: Date?
 
-    init(_ request: WorkGoalStripRequest, reads: [MachineRef: WorkGoalStripRead]) {
-        var seen: Set<String> = []
-        var items: [DaemonAPI.WorkGoalSummary] = []
+    init(_ request: WorkPlanningRequest, reads: [MachineRef: WorkPlanningRead<Item>], title: KeyPath<Item, String>) {
+        var seen: Set<Item.ID> = []
+        var items: [Item] = []
         var times: [Date] = []
         for host in request.hosts {
             guard let read = reads[host], read.project == request.project else { continue }
-            let added = read.goals.filter { seen.insert($0.ref).inserted }
+            let added = read.items.filter { seen.insert($0.id).inserted }
             if !added.isEmpty {
                 items.append(contentsOf: added)
                 times.append(read.at)
             }
         }
-        self.items = items.sorted { ($0.title, $0.ref) < ($1.title, $1.ref) }
+        self.items = items.sorted { ($0[keyPath: title], $0.id) < ($1[keyPath: title], $1.id) }
         readAt = times.min()
     }
 }

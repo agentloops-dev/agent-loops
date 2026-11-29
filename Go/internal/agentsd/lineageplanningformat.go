@@ -172,40 +172,54 @@ func planningText(node ast.Node, source []byte) string {
 var laneTerm = regexp.MustCompile(`^([a-z]+):(?:"([^"]+)"|([^"\s]+))(?:[ \t]+|$)`)
 var laneRepo = regexp.MustCompile(`^[a-zA-Z0-9_.-]+/[a-zA-Z0-9_.-]+$`)
 
+type laneFilter struct {
+	topic       string
+	state       string
+	labels      []string
+	newestFirst bool
+}
+
 func validateLaneFilter(forge, query, order string) error {
+	_, err := compileLaneFilter(forge, query, order)
+	return err
+}
+
+func compileLaneFilter(forge, query, order string) (laneFilter, error) {
+	filter := laneFilter{newestFirst: order == "updated-desc"}
 	if forge != "github" {
-		return errors.New("lane forge must be github")
+		return laneFilter{}, errors.New("lane forge must be github")
 	}
 	if order != "updated-asc" && order != "updated-desc" {
-		return errors.New("lane order must be updated-asc or updated-desc")
+		return laneFilter{}, errors.New("lane order must be updated-asc or updated-desc")
 	}
 	if len(query) > 512 || strings.ContainsFunc(query, func(r rune) bool { return unicode.IsControl(r) && r != '\t' }) {
-		return errors.New("lane query must be at most 512 bytes and on one line")
+		return laneFilter{}, errors.New("lane query must be at most 512 bytes and on one line")
 	}
-	var repo, issue, state bool
+	var issue bool
 	for query = strings.TrimSpace(query); query != ""; {
 		term := laneTerm.FindStringSubmatch(query)
 		if term == nil {
-			return errors.New("invalid lane query term")
+			return laneFilter{}, errors.New("invalid lane query term")
 		}
 		key, quoted, bare := term[1], term[2], term[3]
 		switch {
-		case key == "repo" && !repo && laneRepo.MatchString(bare):
-			repo = true
+		case key == "repo" && filter.topic == "" && laneRepo.MatchString(bare):
+			filter.topic = strings.ToLower(bare)
 		case key == "is" && !issue && bare == "issue":
 			issue = true
-		case key == "is" && !state && (bare == "open" || bare == "closed"):
-			state = true
+		case key == "is" && filter.state == "" && (bare == "open" || bare == "closed"):
+			filter.state = bare
 		case key == "label" && validLaneLabel(quoted, bare):
+			filter.labels = append(filter.labels, quoted+bare)
 		default:
-			return fmt.Errorf("unsupported or repeated lane query term %q", strings.TrimSpace(term[0]))
+			return laneFilter{}, fmt.Errorf("unsupported or repeated lane query term %q", strings.TrimSpace(term[0]))
 		}
 		query = query[len(term[0]):]
 	}
-	if !repo || !issue {
-		return errors.New("lane query must include repo:OWNER/REPO and is:issue")
+	if filter.topic == "" || !issue {
+		return laneFilter{}, errors.New("lane query must include repo:OWNER/REPO and is:issue")
 	}
-	return nil
+	return filter, nil
 }
 
 func validLaneLabel(quoted, bare string) bool {

@@ -3817,6 +3817,121 @@
         "status"
       ]
     },
+    "WorkLaneBlocker": {
+      "type": "object",
+      "properties": {
+        "ref": {
+          "type": "string"
+        },
+        "lanes": {
+          "type": "array",
+          "items": {
+            "$ref": "#/definitions/WorkLaneName"
+          }
+        },
+        "unresolved": {
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "ref",
+        "lanes",
+        "unresolved"
+      ]
+    },
+    "WorkLaneBoard": {
+      "type": "object",
+      "properties": {
+        "lanes": {
+          "type": "array",
+          "items": {
+            "$ref": "#/definitions/WorkLaneColumn"
+          }
+        },
+        "resolving": {
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "lanes",
+        "resolving"
+      ]
+    },
+    "WorkLaneBoardRequest": {
+      "type": "object",
+      "properties": {
+        "project": {
+          "type": "string",
+          "description": "The project id."
+        }
+      },
+      "required": [
+        "project"
+      ]
+    },
+    "WorkLaneColumn": {
+      "type": "object",
+      "properties": {
+        "ref": {
+          "type": "string"
+        },
+        "title": {
+          "type": "string"
+        },
+        "issues": {
+          "type": "array",
+          "items": {
+            "$ref": "#/definitions/WorkLaneIssue"
+          }
+        },
+        "incomplete": {
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "ref",
+        "title",
+        "issues",
+        "incomplete"
+      ]
+    },
+    "WorkLaneIssue": {
+      "type": "object",
+      "properties": {
+        "ref": {
+          "type": "string"
+        },
+        "title": {
+          "type": "string"
+        },
+        "blockers": {
+          "type": "array",
+          "items": {
+            "$ref": "#/definitions/WorkLaneBlocker"
+          }
+        }
+      },
+      "required": [
+        "ref",
+        "title",
+        "blockers"
+      ]
+    },
+    "WorkLaneName": {
+      "type": "object",
+      "properties": {
+        "ref": {
+          "type": "string"
+        },
+        "title": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "ref",
+        "title"
+      ]
+    },
     "WorkLeadSuggestion": {
       "type": "object",
       "description": "An open epic with no lead, as work/suggest-leads says it (#5458, epic #5457). node, title and url are the epic's; folder is a folder on this machine on its repo; milestone is its name and due its due date (YYYY-MM-DD) where the forge says them. done and total are its children closed and all (0 and 0 for a standing epic, whose plan is a query). high says an open child has the label priority:high, and ui that an open child is a story (a person can see or use it: a client changes); the order says why. start is the new-agent form Start lead fills: the prompt, the labels #<n> and lead, and no worktree. It starts nothing.",

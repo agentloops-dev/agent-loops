@@ -318,7 +318,9 @@ struct WorkTimelinePane: View {
     /// How far the rows are scrolled down: the band names in the gutter follow them (#6089).
     @State private var top: Double = 0
     @State private var hover: Hover?
-    @State private var goalReads: [MachineRef: WorkGoalStripRead] = [:]
+    @State private var goalReads: [MachineRef: WorkPlanningRead<DaemonAPI.WorkGoalSummary>] = [:]
+
+    @State private var laneReads: [MachineRef: WorkPlanningRead<DaemonAPI.WorkLaneColumn>] = [:]
 
     struct Hover: Equatable {
         var line: WorkTimeline.Line
@@ -355,6 +357,7 @@ struct WorkTimelinePane: View {
             #endif
         }
         .task(id: goalRequest) { await loadGoals(goalRequest) }
+        .task(id: laneRequest) { await loadLanes(laneRequest) }
         .workTask(id: state.ask) { await state.load(model: model) }
         // A machine sent new lineage to the control plane (#4276): the sessions again, no polling.
         .task(id: model.lineageChanges) {
@@ -374,34 +377,55 @@ struct WorkTimelinePane: View {
 
     private var projects: [WorkList.Project] { state.projects(model: model) }
 
-    private var goalRequest: WorkGoalStripRequest {
+    private var goalRequest: WorkPlanningRequest { planningRequest(model.goalStripMachines) }
+    private var laneRequest: WorkPlanningRequest { planningRequest(model.laneBoardMachines) }
+
+    private func planningRequest(_ machines: [MachineRef]) -> WorkPlanningRequest {
         let project = projects.first { $0.id == state.project } ?? projects.first
-        let hosts = model.goalStripMachines.filter { host in
+        let hosts = machines.filter { host in
             project?.folders.contains { $0.hasPrefix(host.rawValue + "|") } == true
         }
-        return WorkGoalStripRequest(project: project?.id ?? "", hosts: hosts, refresh: state.asked)
+        return WorkPlanningRequest(project: project?.id ?? "", hosts: hosts, refresh: state.asked)
     }
 
-    private func loadGoals(_ request: WorkGoalStripRequest) async {
+    private func loadLanes(_ request: WorkPlanningRequest) async {
+        laneReads = laneReads.filter { request.hosts.contains($0.key) && $0.value.project == request.project }
+        let params = DaemonAPI.WorkLaneBoardRequest(project: request.project)
+        await loadPlanning(request, read: { host in
+            let answer = try await model.forge(DaemonAPI.Method.workLaneBoard, params,
+                                               returning: DaemonAPI.WorkLaneBoard.self, on: host)
+            return (answer.lanes, answer.resolving)
+        }, remember: { laneReads[$0] = $1 })
+    }
+
+    private func loadGoals(_ request: WorkPlanningRequest) async {
         goalReads = goalReads.filter { request.hosts.contains($0.key) && $0.value.project == request.project }
+        let params = DaemonAPI.WorkGoalStripRequest(project: request.project)
+        await loadPlanning(request, read: { host in
+            let answer = try await model.forge(DaemonAPI.Method.workGoalStrip, params,
+                                               returning: DaemonAPI.WorkGoalStrip.self, on: host)
+            return (answer.goals, answer.resolving)
+        }, remember: { goalReads[$0] = $1 })
+    }
+
+    private func loadPlanning<Item: Sendable>(
+        _ request: WorkPlanningRequest,
+        read: @escaping @MainActor @Sendable (MachineRef) async throws -> ([Item], Bool),
+        remember: @escaping @MainActor @Sendable (MachineRef, WorkPlanningRead<Item>) -> Void
+    ) async {
         await withTaskGroup(of: Void.self) { group in
             for host in request.hosts {
-                group.addTask { await readGoals(request, on: host) }
+                group.addTask {
+                    // Give background lookups up to 30 seconds before the next normal refresh.
+                    for attempt in 0...15 {
+                        guard !Task.isCancelled, let (items, resolving) = try? await read(host),
+                              !Task.isCancelled else { return }
+                        await remember(host, WorkPlanningRead(project: request.project, items: items, at: .now))
+                        guard resolving, attempt < 15 else { return }
+                        try? await Task.sleep(for: .seconds(2))
+                    }
+                }
             }
-        }
-    }
-
-    private func readGoals(_ request: WorkGoalStripRequest, on host: MachineRef) async {
-        let params = DaemonAPI.WorkGoalStripRequest(project: request.project)
-        // Give the background lookups up to 30 seconds before the next normal refresh.
-        for attempt in 0...15 {
-            guard !Task.isCancelled,
-                  let answer = try? await model.forge(DaemonAPI.Method.workGoalStrip, params,
-                                                      returning: DaemonAPI.WorkGoalStrip.self, on: host),
-                !Task.isCancelled else { return }
-            goalReads[host] = WorkGoalStripRead(project: request.project, goals: answer.goals, at: .now)
-            guard answer.resolving, attempt < 15 else { return }
-            try? await Task.sleep(for: .seconds(2))
         }
     }
 
@@ -525,10 +549,16 @@ struct WorkTimelinePane: View {
             // whose later read failed stays at full opacity (#5967's rule).
             let lines = problems(timeline)
             let drawn = state.timeline != nil
-            let goals = WorkGoalStripRows(goalRequest, reads: goalReads)
+            let goals = WorkPlanningRows(goalRequest, reads: goalReads, title: \.title)
+            let lanes = WorkPlanningRows(laneRequest, reads: laneReads, title: \.title)
             VStack(spacing: 0) {
                 if !goals.items.isEmpty {
                     WorkGoalStrip(items: goals.items)
+                }
+                if !lanes.items.isEmpty {
+                    WorkLaneBoard(lanes: lanes.items) { ref in
+                        model.follow(WorkPlace(kind: .issue, ref: ref), window: openWorkWindow)
+                    }
                 }
                 if !drawn, !state.pending, !lines.isEmpty {
                     // Nothing read: what the machines said in the middle, with Try again.
@@ -551,11 +581,11 @@ struct WorkTimelinePane: View {
                         }
                     }
                 }
-                WorkPageBar(state: WorkLook.pageFooterState(drawn: drawn || !goals.items.isEmpty, reading: state.pending, fromDevice: state.fromDevice,
+                WorkPageBar(state: WorkLook.pageFooterState(drawn: drawn || !goals.items.isEmpty || !lanes.items.isEmpty, reading: state.pending, fromDevice: state.fromDevice,
                                                             lines: lines, answered: state.answered, machines: state.asking),
                             count: drawn ? WorkLook.pageCount(gantt ? WorkGantt.rows(timeline, now: .now, held: state.held).count
                                                                     : epics(timeline), "epic") : nil,
-                            read: [drawn ? state.plotRead : nil, goals.readAt].compactMap { $0 }.min()) { state.asked += 1 }
+                            read: [drawn ? state.plotRead : nil, goals.readAt, lanes.readAt].compactMap { $0 }.min()) { state.asked += 1 }
             }
         }
     }

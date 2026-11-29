@@ -21,23 +21,11 @@ func (d *Daemon) registerWorkGoalStrip() {
 
 func (d *Daemon) workGoalStrip(project string) wire.WorkGoalStrip {
 	st := d.lineage()
-	scopes := map[string]bool{}
-	for _, folder := range d.folderPaths() {
-		if projectOfFolder(folder) != project {
-			continue
-		}
-		ref, err := wire.ParseRef(d.docRefPrefix(folder) + "-")
-		if err != nil {
-			continue
-		}
-		ref.Type = lineage.KindGoal
-		node := st.Canon(lineage.NodeOf(lineage.KindGoal, ref))
-		scopes[goalScope(node.Ref)] = true
-	}
+	scopes := d.planningScopes(project, lineage.KindGoal, st)
 	out := wire.WorkGoalStrip{Goals: []wire.WorkGoalSummary{}}
 	var goals []lineage.Snapshot
 	for _, s := range st.Snapshots() {
-		if s.Type == lineage.KindGoal && s.State == lineage.SnapshotOpen && scopes[goalScope(s.Ref)] {
+		if s.Type == lineage.KindGoal && s.State == lineage.SnapshotOpen && scopes[planningScope(s.Ref)] {
 			goals = append(goals, s)
 		}
 	}
@@ -81,8 +69,25 @@ func (d *Daemon) workGoalStrip(project string) wire.WorkGoalStrip {
 	return out
 }
 
-// A goal ref is scoped to its repository, or to its folder when it has no remote.
-func goalScope(ref string) string {
+func (d *Daemon) planningScopes(project, kind string, st lineage.Store) map[string]bool {
+	scopes := map[string]bool{}
+	for _, folder := range d.folderPaths() {
+		if projectOfFolder(folder) != project {
+			continue
+		}
+		ref, err := wire.ParseRef(d.docRefPrefix(folder) + "-")
+		if err != nil {
+			continue
+		}
+		ref.Type = kind
+		node := st.Canon(lineage.NodeOf(kind, ref))
+		scopes[planningScope(node.Ref)] = true
+	}
+	return scopes
+}
+
+// A planning document ref is scoped to its repository, or to its folder when it has no remote.
+func planningScope(ref string) string {
 	scope, _, _ := strings.Cut(ref, "#")
 	return scope
 }

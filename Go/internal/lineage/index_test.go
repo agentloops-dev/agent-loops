@@ -185,7 +185,7 @@ func TestSnapshotBounds(t *testing.T) {
 	path := filepath.Join(t.TempDir(), "lineage.jsonl")
 	f := openAt(t, path, t0)
 	labels := []string{"zzz", "aaa", "aaa", strings.Repeat("b", 80)}
-	for i := range snapshotLabelsMost + 1 {
+	for i := range SnapshotLabelsMost + 1 {
 		labels = append(labels, "m"+strconv.Itoa(i))
 	}
 	must(t, f.PutSnapshot(Snapshot{
@@ -194,7 +194,7 @@ func TestSnapshotBounds(t *testing.T) {
 		UpdatedAt: wire.DateOf(t0),
 	}))
 	got, ok := f.Snapshot(issue("1").Ref)
-	if !ok || utf8.RuneCountInString(got.Title) != snapshotTitleMost || len(got.Labels) != snapshotLabelsMost {
+	if !ok || utf8.RuneCountInString(got.Title) != snapshotTitleMost || len(got.Labels) != SnapshotLabelsMost {
 		t.Fatalf("bounds: title %d, %d labels %+v", utf8.RuneCountInString(got.Title), len(got.Labels), got.Labels)
 	}
 	if got.Labels[0] != "aaa" || len(got.Labels[1]) != snapshotLabelMost || slices.Contains(got.Labels, "zzz") {

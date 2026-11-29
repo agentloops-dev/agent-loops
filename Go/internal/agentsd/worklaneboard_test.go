@@ -1,0 +1,114 @@
+package agentsd
+
+import (
+	"os"
+	"path/filepath"
+	"slices"
+	"testing"
+	"time"
+
+	"github.com/agentloops-dev/agent-loops/Go/internal/lineage"
+	"github.com/agentloops-dev/agent-loops/Go/wire"
+)
+
+func TestWorkLaneBoardUsesDocumentFiltersAndCurrentBlockers(t *testing.T) {
+	d, c, _, _ := forgeDaemon(t)
+	repo := forgeRepo{"github", "alexec/agents"}
+	var folder string
+	for _, path := range d.folderPaths() {
+		if d.folderRepo(path) == repo {
+			folder = path
+			break
+		}
+	}
+	if folder == "" {
+		t.Fatal("fixture folder missing")
+	}
+	must(t, os.MkdirAll(filepath.Join(folder, ".agents"), 0o700))
+	must(t, os.WriteFile(filepath.Join(folder, folderConfig), []byte(`{"project":"p1"}`), 0o600))
+	dir := filepath.Join(folder, "planning", "lanes")
+	must(t, os.MkdirAll(dir, 0o700))
+	doc := func(name, title, query, order string) {
+		t.Helper()
+		body := "---\ntype: lane\nref: " + name + "\nforge: github\nquery: '" + query + "'\norder: " + order +
+			"\n---\n# " + title + "\n\n## Rationale\nSort the known issues.\n"
+		must(t, os.WriteFile(filepath.Join(dir, name+".md"), []byte(body), 0o600))
+	}
+	const scope = "repo:alexec/agents is:issue is:open"
+	doc("delivery", "Delivery", scope+` label:"core work" label:ready`, "updated-asc")
+	doc("quality", "Quality", scope+" label:bug", "updated-desc")
+	now := time.Now()
+	d.pollPlanningDocs(t.Context(), now)
+
+	st := d.lineage()
+	put := func(n int, state string, at time.Time, labels ...string) {
+		t.Helper()
+		issue := repo.issue(n)
+		must(t, st.PutSnapshot(lineage.Snapshot{Ref: issue.Ref, Type: issue.Kind, State: state, UpdatedAt: wire.DateOf(at), Labels: labels}))
+	}
+	put(10, "open", now, "Core Work", "ready")
+	put(11, "open", now.Add(-time.Minute), "core work", "ready", "bug")
+	put(12, "open", now, "core work", "ready")
+	put(13, "open", now, "bug")
+	put(14, "closed", now, "core work", "ready")
+	put(15, "deleted", now, "bug")
+	labels := make([]string, lineage.SnapshotLabelsMost)
+	for i := range labels {
+		labels[i] = string(rune('a' + i))
+	}
+	put(16, "open", now, labels...)
+	link := func(from, to wire.LineageNode, rel string) {
+		t.Helper()
+		_, err := st.Link(wire.LineageLinkRequest{From: from, To: to, Rel: rel, Source: lineage.SourceForge}, now)
+		must(t, err)
+	}
+	link(repo.issue(11), repo.issue(13), lineage.RelBlockedBy)
+	link(repo.issue(13), repo.node(lineage.KindLane, lineage.KindLane, "delivery"), lineage.RelReferences)
+	read := func(project string) wire.WorkLaneBoard {
+		t.Helper()
+		var board wire.WorkLaneBoard
+		mustUnmarshal(t, c.call(t, 40, "work/lane-board", wire.WorkLaneBoardRequest{Project: project}), &board)
+		return board
+	}
+	if board := read("elsewhere"); len(board.Lanes) != 0 {
+		t.Fatalf("lanes outside project: %+v", board)
+	}
+	board := read("p1")
+	if len(board.Lanes) != 2 {
+		t.Fatalf("want two lanes, got %+v", board)
+	}
+	assertOrder := func(lane wire.WorkLaneColumn, numbers ...int) {
+		t.Helper()
+		want := make([]string, 0, len(numbers))
+		for _, n := range numbers {
+			want = append(want, repo.issue(n).Ref)
+		}
+		var got []string
+		for _, issue := range lane.Issues {
+			got = append(got, issue.Ref)
+		}
+		if !slices.Equal(got, want) {
+			t.Fatalf("%s: order %v, want %v", lane.Title, got, want)
+		}
+	}
+	assertOrder(board.Lanes[0], 11, 10, 12)
+	assertOrder(board.Lanes[1], 13, 11)
+	blockers := board.Lanes[0].Issues[0].Blockers
+	if len(blockers) != 1 || len(blockers[0].Lanes) != 1 || blockers[0].Lanes[0].Title != "Quality" ||
+		len(board.Lanes[1].Issues[1].Blockers) != 0 {
+		t.Fatalf("want a cross-lane tag only in Delivery, got %+v", board)
+	}
+	if !board.Lanes[0].Incomplete || !board.Lanes[1].Incomplete {
+		t.Fatalf("capped labels should mark the lanes incomplete: %+v", board)
+	}
+
+	put(13, "closed", now.Add(time.Second), "bug")
+	doc("delivery", "Delivery", scope+` label:"core work" label:ready`, "updated-desc")
+	d.pollPlanningDocs(t.Context(), now.Add(time.Second))
+	board = read("p1")
+	assertOrder(board.Lanes[0], 10, 12, 11)
+	assertOrder(board.Lanes[1], 11)
+	if len(board.Lanes[0].Issues[2].Blockers) > 0 {
+		t.Fatalf("closed blocker still shown: %+v", board.Lanes[0])
+	}
+}
