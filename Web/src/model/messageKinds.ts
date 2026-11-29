@@ -42,6 +42,7 @@ const verbs: Record<string, { label: string; destructive: boolean }> = {
   remove: { label: "Remove", destructive: true },
   delete: { label: "Delete", destructive: true },
   revoke: { label: "Revoke", destructive: true },
+  lift: { label: "Lift hold", destructive: true },
   disconnect: { label: "Disconnect", destructive: true },
   unlink: { label: "Unlink", destructive: true },
   stop: { label: "Stop", destructive: true },

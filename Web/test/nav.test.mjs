@@ -28,6 +28,17 @@ test("a member sees no admin page in a list, and opens the first they may use", 
   assert.equal(n.openPage("reports", undefined, false).id, "spend");
 });
 
+test("artifact policy opens under Policy only when the person has the flag", () => {
+  const page = n.artifactPolicyPage;
+  const route = n.pageRoute("settings", page);
+  assert.deepEqual(route, { nav: "settings", section: "policy", item: "artifactPolicy" });
+  const pages = n.pagesShown("settings", true, undefined, [page]).map((item) => item.id);
+  assert.equal(pages[pages.indexOf("policy") + 1], page.id);
+  assert.equal(n.openPage("settings", n.routePageID("settings", route, [page]), true, [page]), page);
+  assert.equal(n.openPage("settings", n.routePageID("settings", route), true).id, "policy");
+  assert.ok(!n.pagesShown("settings", false, undefined, [page]).includes(page));
+});
+
 test("every page has a title, and its group headings come in order", () => {
   for (const s of n.navSections) for (const p of n.navPages[s]) assert.ok(p.title, `${s}/${p.id}`);
   assert.deepEqual(n.groupedPages(n.navPages.reports).map(([g]) => g), ["Cost", "Output", "Plan", "Use", "Storage", "Saved", "Records"],
