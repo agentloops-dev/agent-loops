@@ -134,6 +134,29 @@ func TestInstallRefusesWhatIsNotAHostCode(t *testing.T) {
 	}
 }
 
+func TestInstallReportsAnExpiredJoinCode(t *testing.T) {
+	o, l := options(t)
+	private := controllink.NewPrivateKey()
+	public, _ := controllink.PublicKey(private)
+	_, secret := controllink.MakeCodeSecret(private)
+	code := &controllink.Code{Host: true, ControlKey: public, Secret: secret, URL: "https://cp.example", Name: "cp"}
+	o.Join = code.Text()
+	d := Deps{
+		JoinWait: time.Millisecond,
+		StartHost: func(binary, root, name string) (string, error) {
+			return "in the background", os.WriteFile(filepath.Join(root, controllink.JoinExpiryFile), []byte(code.ID()), 0o600)
+		},
+		Running: func(string) bool { return false },
+	}
+	if err := Run(t.Context(), o, d); err == nil || !strings.Contains(err.Error(), "join code expired") {
+		t.Fatalf("install = %v", err)
+	}
+	r := lastOf(reports(t, l), wire.MachineSetupStepIDInstall)
+	if r == nil || r.State != wire.MachineSetupStateFailed || r.Error == nil || !strings.Contains(*r.Error, "join code expired") {
+		t.Fatalf("install report = %+v", r)
+	}
+}
+
 func TestAFailedScriptFailsStepSixWithItsLastLinesAndStepFiveStillRuns(t *testing.T) {
 	o, l := options(t)
 	must(t, os.MkdirAll(l.Root, 0o700))

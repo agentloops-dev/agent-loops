@@ -117,7 +117,7 @@ type Hooks struct {
 	Connect func(record ProviderRecord, secrets map[string]string) (Provider, error)
 	// HostCommand is the one line that installs a host with a new host code, for a new
 	// workspace's first boot (US5), and the host id the machine joins as with it (#5765).
-	HostCommand func(person string) (command, host string, err error)
+	HostCommand func(person string) (command, host string, expires time.Time, err error)
 	// SetupStep keeps a step of a made machine's set-up (#5765, epic #5353): 1, create
 	// machine, as the provider makes it, and 2, join machine, until it joins. Nil keeps none.
 	SetupStep func(host string, report wire.MachineSetupReport)
@@ -353,8 +353,8 @@ func NewProviders(cfg Config) *Providers {
 		h.InstalledOver = func(string) string { return "" }
 	}
 	if h.HostCommand == nil {
-		h.HostCommand = func(string) (string, string, error) {
-			return "", "", providerFailure("This control plane can’t give out host codes.")
+		h.HostCommand = func(string) (string, string, time.Time, error) {
+			return "", "", time.Time{}, providerFailure("This control plane can’t give out host codes.")
 		}
 	}
 	if h.SetupStep == nil {
@@ -1938,7 +1938,7 @@ func (p *Providers) create(request ProviderCreate, who string, caller *Caller) (
 	}
 	// The install line holds a host code: passed on, never logged.
 	// The workspace's machine is the starter's (FR-028).
-	command, madeHost, err := p.hooks.HostCommand(person)
+	command, madeHost, expires, err := p.hooks.HostCommand(person)
 	if err != nil {
 		var f *Failure
 		if errors.As(err, &f) {
@@ -2020,14 +2020,13 @@ func (p *Providers) create(request ProviderCreate, who string, caller *Caller) (
 	p.log(fmt.Sprintf("workspace: create %s (%s/%s) by %s: ok in %s%s", name, id, found.ID, who,
 		secondsSince(began), joiningWords))
 	if runs {
-		p.startJoinWait(name, madeHost, id, found.ID, clones, request.Clones, caller)
+		p.startJoinWait(name, madeHost, id, found.ID, expires, clones, request.Clones, caller)
 	}
 	return ProviderCreated{Workspace: *found, Joining: runs}, nil
 }
 
 // startJoinWait records the deadline before the provider's join watcher begins.
-func (p *Providers) startJoinWait(name, madeHost, id, workspace string, clones, extraClones []string, caller *Caller) {
-	deadline := time.Now().Add(p.timing.GiveUp)
+func (p *Providers) startJoinWait(name, madeHost, id, workspace string, deadline time.Time, clones, extraClones []string, caller *Caller) {
 	if madeHost != "" {
 		if p.hooks.KeepJoin != nil {
 			p.hooks.KeepJoin(JoinWait{Name: name, Host: madeHost, Provider: id, Workspace: workspace, Deadline: deadline})
@@ -2237,11 +2236,10 @@ func (p *Providers) linkWhenJoined(name string) {
 	}
 	p.mu.Unlock()
 	if still && last != nil {
-		waited := durationWords(p.timing.GiveUp)
-		p.log(fmt.Sprintf("workspace: %s was made but didn't join in %s", name, waited))
+		p.log(fmt.Sprintf("workspace: %s was made but didn't join before its code expired", name))
 		// Said to every client (#4610): the row says so, with Delete, not only the log.
-		reason := fmt.Sprintf("Made at %s, but it didn’t join in %s. Delete it, or check its install and register it by hand.",
-			providerName, waited)
+		reason := fmt.Sprintf("Made at %s, but the join code expired before the machine joined. Delete the machine, or check its install and register it with a new code.",
+			providerName)
 		p.gaveUp(last.provider, last.workspace, name, reason)
 		p.setupStep(last.host, wire.MachineSetupStepIDJoin, wire.MachineSetupStateFailed, "", reason)
 	}
