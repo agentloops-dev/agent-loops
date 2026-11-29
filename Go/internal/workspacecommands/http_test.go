@@ -682,3 +682,40 @@ func TestACodespaceIsMadeFromItsRepository(t *testing.T) {
 		t.Errorf("%v %q", err, f.requests())
 	}
 }
+
+func TestCreateReportsRetryAndAcceptanceFromProvider(t *testing.T) {
+	for _, tc := range []struct {
+		status   int
+		retry    bool
+		accepted bool
+	}{
+		{http.StatusBadRequest, false, false},
+		{http.StatusUnauthorized, false, false},
+		{http.StatusUnprocessableEntity, false, false},
+		{http.StatusRequestTimeout, true, false},
+		{http.StatusTooManyRequests, true, false},
+		{http.StatusServiceUnavailable, true, false},
+		{http.StatusAccepted, true, true},
+	} {
+		t.Run(http.StatusText(tc.status), func(t *testing.T) {
+			c := Config{
+				Listing: &Listing{Request: &Request{Method: "GET", URL: "https://provider.invalid/machines"}},
+				Making:  Making{CreateRequest: &Request{Method: "POST", URL: "https://provider.invalid/machines"}},
+			}
+			s := NewServer(c, quick, nil, "test")
+			posts := 0
+			s.Provider.Fetch = func(r *http.Request, _ time.Duration) (int, http.Header, []byte, error) {
+				if r.Method == http.MethodPost {
+					posts++
+					return tc.status, nil, []byte(`{}`), nil
+				}
+				return http.StatusOK, nil, []byte(`[]`), nil
+			}
+			out := call(t, s, "workspace_create", `{"name":"machine-1"}`)
+			accepted, _ := at(out, "structuredContent.createAccepted").(bool)
+			if out["isError"] != true || at(out, "structuredContent.retryCreate") != tc.retry || accepted != tc.accepted || posts != 1 {
+				t.Fatalf("create reply = %v, POST calls = %d", out, posts)
+			}
+		})
+	}
+}

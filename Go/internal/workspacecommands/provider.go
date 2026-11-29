@@ -52,6 +52,8 @@ type Failure struct {
 	After  time.Duration
 	// Status is the HTTP status of a provider's refusal, or 0 (#6073).
 	Status int
+	// CreateAccepted says the create succeeded but its workspace could not be listed yet.
+	CreateAccepted bool
 }
 
 func (f Failure) Error() string { return f.Reason }
@@ -243,7 +245,7 @@ func (p *Provider) runListing(listing Listing) (Outcome, func([]byte) (any, erro
 	}
 	outcome := p.Run(listing.Command, p.Timing.Quick)
 	if outcome.Status != 0 || outcome.TimedOut {
-		return Outcome{}, nil, Failure{Reason: reason(outcome, listing.Command, "listing workspaces", p.Timing.Quick)}
+		return Outcome{}, nil, Failure{Reason: reason(outcome, listing.Command, "listing workspaces", p.Timing.Quick), Again: outcome.TimedOut}
 	}
 	return outcome, decode, nil
 }
@@ -524,14 +526,19 @@ func (p *Provider) CreateRooted(name string, options map[string]any, firstBoot, 
 	}
 	all, err = p.List()
 	if err != nil {
-		return Workspace{}, nil, err
+		var failure Failure
+		if errors.As(err, &failure) {
+			failure.CreateAccepted = true
+			return Workspace{}, said, failure
+		}
+		return Workspace{}, said, Failure{Reason: err.Error(), CreateAccepted: true}
 	}
 	for _, w := range all {
 		if w.Name == name || w.ID == name {
 			return w, said, nil
 		}
 	}
-	return Workspace{}, nil, Failure{Reason: name + " was made, but the list doesn't show it yet."}
+	return Workspace{}, said, Failure{Reason: name + " was made, but the list doesn't show it yet.", Again: true, CreateAccepted: true}
 }
 
 // make is a make's steps (#6073): Prepare, the create itself, and what it made, in words. A
@@ -645,7 +652,7 @@ func (p *Provider) do(template string, request *Request, values map[string]strin
 	p.log(fmt.Sprintf("workspace-commands: %s: %s", what, template))
 	outcome := p.Run(Fill(template, values, true), p.Timing.Long)
 	if outcome.Status != 0 || outcome.TimedOut {
-		return Failure{Reason: reason(outcome, template, doing, p.Timing.Long)}
+		return Failure{Reason: reason(outcome, template, doing, p.Timing.Long), Again: outcome.TimedOut}
 	}
 	return nil
 }

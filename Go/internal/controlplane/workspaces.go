@@ -70,11 +70,10 @@ func (s *Service) makeProviders() *providers.Providers {
 					Caller{Session: caller.Session, Client: caller.Client, Kind: caller.Kind, Person: caller.Person})
 			},
 			HostCommand: func(person string) (string, string, time.Time, error) {
-				// The code lives as long as the control plane waits for the machine to join
-				// (#4610): a machine that boots slowly still joins with it. The host id it joins
-				// as is chosen now, so its set-up is kept from step 1 (#5765).
+				// The same code covers both create retries and the join. Choose the host id
+				// now so all attempts use the same setup record.
 				host := records.NewHostID()
-				shown, err := s.codes.Issue(withMadeMachine(withCodeOwner(context.Background(), person), host), true, false, controllink.JoinRetryWindow)
+				shown, err := s.codes.Issue(withMadeMachine(withCodeOwner(context.Background(), person), host), true, false, 2*controllink.JoinRetryWindow)
 				if err != nil {
 					return "", "", time.Time{}, err
 				}

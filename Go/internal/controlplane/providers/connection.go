@@ -259,9 +259,10 @@ func (c *Connection) CreateRooted(name string, options any, firstBoot *string, r
 		}
 	}
 	content, err := c.call(*c.mapping.Create, values, c.timing.Long)
-	if err != nil {
+	if content == nil {
 		return CarriedCreate{}, err
 	}
+	accepted, _ := boolean(get(content, "createAccepted"))
 	runs, _ := boolean(get(content, "firstBootRuns"))
 	rootRuns, _ := boolean(get(content, "rootBootRuns"))
 	var said []string
@@ -272,11 +273,11 @@ func (c *Connection) CreateRooted(name string, options any, firstBoot *string, r
 			}
 		}
 	}
-	made := CarriedCreate{Runs: runs, Said: said, RootRuns: rootBoot != "" && rootRuns}
+	made := CarriedCreate{Runs: runs, Said: said, Accepted: accepted, RootRuns: rootBoot != "" && rootRuns}
 	if w := get(content, "workspace"); w != nil {
 		made.Made = c.mapping.Workspace(w)
 	}
-	return made, nil
+	return made, err
 }
 
 func (c *Connection) Delete(id string) error {

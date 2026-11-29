@@ -1961,33 +1961,14 @@ func (p *Providers) create(request ProviderCreate, who string, caller *Caller) (
 	if err != nil {
 		return nil, err
 	}
-	var made *MachineInfo
-	var runs bool
-	var said []string
-	var root rootSent
-	// Its row, with its set-up, until the provider answers (#6073): a client that opens now
-	// sees it being made.
+	// Keep the same name, first-boot command and setup row through every attempt.
 	p.addMaking(id, name, madeHost)
 	defer p.dropMaking(id, name)
-	// Step 1 of its set-up (#5765), from the press of Make: waiting for an earlier make on the
-	// same provider is part of it.
-	p.setupStep(madeHost, wire.MachineSetupStepIDCreate, wire.MachineSetupStateRunning,
-		"Asking "+provider.Name+" for "+name, "")
+	asking := "Asking " + provider.Name + " for " + name
+	p.setupStep(madeHost, wire.MachineSetupStepIDCreate, wire.MachineSetupStateRunning, asking, "")
 	turn := p.makeTurn(id)
 	turn.Lock()
-	_, err = p.providerCall(id, func(c Provider) (any, error) {
-		var err error
-		if rooted, ok := c.(Rooted); ok {
-			var out CarriedCreate
-			out, err = rooted.CreateCarried(name, options, &firstBoot)
-			made, runs, said, root = out.Made, out.Runs, out.Said, rootSent{out.Root, out.RootRuns}
-		} else if saying, ok := c.(Saying); ok {
-			made, runs, said, err = saying.CreateSaying(name, options, &firstBoot)
-		} else {
-			made, runs, err = c.Create(name, options, &firstBoot)
-		}
-		return nil, err
-	})
+	made, err := p.makeWithRetry(id, name, madeHost, asking, options, &firstBoot)
 	turn.Unlock()
 	if err != nil {
 		p.log(fmt.Sprintf("workspace: create %s at %s by %s: failed: %s", name, provider.Name, who, errorWords(err)))
@@ -1997,32 +1978,36 @@ func (p *Providers) create(request ProviderCreate, who string, caller *Caller) (
 	}
 	// What the provider said it did (#6073), else where and how long.
 	madeWords := "Made at " + provider.Name + " in " + secondsSince(began)
-	if len(said) > 0 {
-		madeWords = strings.Join(said, " ")
+	if len(made.Said) > 0 {
+		madeWords = strings.Join(made.Said, " ")
 	}
 	p.setupStep(madeHost, wire.MachineSetupStepIDCreate, wire.MachineSetupStateDone, madeWords, "")
-	p.rootStep(madeHost, provider.Name, root)
-	if runs {
+	p.rootStep(madeHost, provider.Name, rootSent{made.Root, made.RootRuns})
+	if made.Runs {
 		p.setupStep(madeHost, wire.MachineSetupStepIDJoin, wire.MachineSetupStateRunning,
 			"Waiting for "+name+" to start and join", "")
 	}
 	p.madeOn(person, id, used, form)
 	p.usedName(person, name)
 	p.Refresh(id)
-	found := p.listedMade(id, made, name)
+	found := p.listedMade(id, made.Made, name)
 	if found == nil {
 		return nil, fail(CodeProviderFailed, "%s made %s, but doesn’t list it yet. Refresh in a minute.", provider.Name, name)
 	}
 	joiningWords := ""
-	if runs {
+	if made.Runs {
 		joiningWords = ", joining on first boot"
 	}
 	p.log(fmt.Sprintf("workspace: create %s (%s/%s) by %s: ok in %s%s", name, id, found.ID, who,
 		secondsSince(began), joiningWords))
-	if runs {
-		p.startJoinWait(name, madeHost, id, found.ID, expires, clones, request.Clones, caller)
+	if made.Runs {
+		deadline := time.Now().Add(createRetryWindow)
+		if !expires.IsZero() && expires.Before(deadline) {
+			deadline = expires
+		}
+		p.startJoinWait(name, madeHost, id, found.ID, deadline, clones, request.Clones, caller)
 	}
-	return ProviderCreated{Workspace: *found, Joining: runs}, nil
+	return ProviderCreated{Workspace: *found, Joining: made.Runs}, nil
 }
 
 // startJoinWait records the deadline before the provider's join watcher begins.
@@ -2261,15 +2246,12 @@ func (p *Providers) listedState(provider, workspace string) string {
 
 // setupStep says one step of a made machine's set-up (#5765), when it has a host id.
 func (p *Providers) setupStep(host string, step wire.MachineSetupStepID, state wire.MachineSetupState, detail, problem string) {
+	p.saySetupStep(host, wire.MachineSetupReport{Step: step, State: state, Detail: optional(detail), Error: optional(problem)})
+}
+
+func (p *Providers) saySetupStep(host string, report wire.MachineSetupReport) {
 	if host == "" {
 		return
-	}
-	report := wire.MachineSetupReport{Step: step, State: state}
-	if detail != "" {
-		report.Detail = &detail
-	}
-	if problem != "" {
-		report.Error = &problem
 	}
 	p.hooks.SetupStep(host, report)
 	// A machine being made has no row of its own yet: its provider's row shows the step (#6073).

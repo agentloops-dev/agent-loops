@@ -27,8 +27,9 @@ type Carried struct {
 
 // CarriedCreate is providers/carry's create result.
 type CarriedCreate struct {
-	Made *MachineInfo `json:"made,omitempty"`
-	Runs bool         `json:"runs"`
+	Made     *MachineInfo `json:"made,omitempty"`
+	Runs     bool         `json:"runs"`
+	Accepted bool         `json:"accepted,omitempty"`
 	// Said is what the make did, one line a step (#6073); an older carrier says none.
 	Said []string `json:"said,omitempty"`
 	// Root is root set-up (#7154), as the carrier filled it in: none for no root.sh, or an
@@ -75,7 +76,11 @@ func Ask(router Router, host, name, method string, params any, patience time.Dur
 		return nil, providerFailure("It was added before providers ran on a machine: remove it, and add it again on one of your machines.")
 	}
 	if !router.Online(host) {
-		return nil, providerFailure("%s, which carries it, is offline.", name)
+		failure := providerFailure("%s, which carries it, is offline.", name)
+		if method == wire.CallProvidersCarry.Name {
+			failure.Code = RetryCreate
+		}
+		return nil, failure
 	}
 	raw := router.Ask(host, method, params, patience)
 	if raw == nil {
@@ -90,7 +95,7 @@ func Ask(router Router, host, name, method string, params any, patience time.Dur
 		if answer.Code != nil {
 			failure.Code = string(*answer.Code)
 		}
-		return nil, failure
+		return answer.Result, failure
 	}
 	return answer.Result, nil
 }
@@ -105,13 +110,10 @@ func (c *Carried) call(call string, request wire.ProviderCarry, into any) error 
 		request.Secrets = c.Secrets
 	}
 	result, err := Ask(c.Router, c.machine(), c.machineName(), wire.CallProvidersCarry.Name, request, c.patience())
-	if err != nil || into == nil || len(result) == 0 {
-		return err
-	}
-	if json.Unmarshal(result, into) != nil {
+	if into != nil && len(result) != 0 && json.Unmarshal(result, into) != nil {
 		return providerFailure("%s, which carries it, answered with something this control plane can’t read.", c.machineName())
 	}
-	return nil
+	return err
 }
 
 func (c *Carried) Check() (Checked, error) {

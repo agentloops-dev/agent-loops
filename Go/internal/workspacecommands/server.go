@@ -271,9 +271,15 @@ func (s *Server) call(tool Tool, arguments any) (any, error) {
 		rootBoot, _ := args["rootBoot"].(string)
 		var w Workspace
 		var said []string
-		if w, said, err = p.CreateRooted(name, options, firstBoot, rootBoot); err == nil {
-			result = map[string]any{"workspace": w.JSON(), "firstBootRuns": p.Config.Making.FirstBootRuns(),
+		w, said, err = p.CreateRooted(name, options, firstBoot, rootBoot)
+		if failure, ok := err.(Failure); err == nil || ok && failure.CreateAccepted {
+			result = map[string]any{"firstBootRuns": p.Config.Making.FirstBootRuns(),
 				"rootBootRuns": p.Config.Making.RootBootRuns()}
+			if err == nil {
+				result["workspace"] = w.JSON()
+			} else {
+				result["createAccepted"] = true
+			}
 			if len(said) > 0 {
 				lines := make([]any, len(said))
 				for i, line := range said {
@@ -289,7 +295,15 @@ func (s *Server) call(tool Tool, arguments any) (any, error) {
 	}
 	if err != nil {
 		if failure, ok := err.(Failure); ok {
-			return map[string]any{"content": []any{map[string]any{"type": "text", "text": failure.Reason}}, "isError": true}, nil
+			reply := map[string]any{"content": []any{map[string]any{"type": "text", "text": failure.Reason}}, "isError": true}
+			if tool.Name == "workspace_create" || tool.Name == "workspaces_list" {
+				if result == nil {
+					result = map[string]any{}
+				}
+				result["retryCreate"] = failure.Again
+				reply["structuredContent"] = result
+			}
+			return reply, nil
 		}
 		return nil, err
 	}
