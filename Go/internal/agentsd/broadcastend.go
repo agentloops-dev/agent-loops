@@ -1,6 +1,7 @@
 package agentsd
 
 import (
+	"log"
 	"sort"
 	"strconv"
 	"strings"
@@ -84,9 +85,16 @@ func (b *broadcast) endDue(id wire.UUID, at time.Time) bool {
 	return false
 }
 
-// endBroadcastsWhere ends each active broadcast for which by gives a reason, and says each on
-// the log after the change is saved.
-func (d *Daemon) endBroadcastsWhere(by func(b *broadcast) string) error {
+// endBroadcastsWhere logs a save failure when there is no person waiting for a reply.
+func (d *Daemon) endBroadcastsWhere(by func(b *broadcast) string) {
+	if err := d.saveBroadcastEnds(by); err != nil {
+		log.Printf("workflows: could not save the end of a broadcast: %v", err)
+	}
+}
+
+// saveBroadcastEnds ends each broadcast for which by gives a reason and reports the
+// ends after the change is saved.
+func (d *Daemon) saveBroadcastEnds(by func(b *broadcast) string) error {
 	if d.broadcastFile == nil {
 		return nil
 	}
@@ -139,7 +147,7 @@ func (d *Daemon) endWorkflowBroadcast(r wire.WorkflowEndBroadcastRequest) (wire.
 	if _, err := d.oneWorkflow(folder, r.WorkflowID); err != nil {
 		return wire.WorkflowSummary{}, err
 	}
-	if err := d.endBroadcastsWhere(func(b *broadcast) string {
+	if err := d.saveBroadcastEnds(func(b *broadcast) string {
 		if b.Folder == folder && b.WorkflowID == r.WorkflowID && b.ID == r.BroadcastID {
 			return endedByPerson
 		}
