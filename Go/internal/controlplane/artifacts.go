@@ -56,7 +56,7 @@ func (m *Methods) pinDeployArtifacts(ctx context.Context, host string, params js
 	if err != nil {
 		return nil, err
 	}
-	if len(request.Refs) > 10 {
+	if len(request.Refs) > artifacts.MaxDeployRefs {
 		return nil, fail(invalidParams, "Send at most 10 deploy artifact refs.")
 	}
 	pins := wire.DeployArtifactPins{Pins: make(map[string]wire.DeployArtifact)}
@@ -101,6 +101,18 @@ func (m *Methods) putArtifact(ctx context.Context, params json.RawMessage, perso
 		return nil, err
 	}
 	put := artifactPut(request)
+	if request.Subject != nil {
+		if !policy {
+			return nil, fail(notSupported, "Turn on the artifacts feature to set a subject.")
+		}
+		if err := m.artifactPolicyAccess(put.Topic, put.ID, person); err != nil {
+			return nil, err
+		}
+		put.Subject, err = artifacts.ParseRef(*request.Subject)
+		if err != nil {
+			return nil, artifactFailure(err)
+		}
+	}
 	put.Author = "person:" + person
 	rec, v, diverged, err := m.artifacts.Put(ctx, put)
 	if err != nil {

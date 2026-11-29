@@ -1075,6 +1075,9 @@ type ArtifactPut struct {
 	// Free labels, key to value: at most 32, a key at most 64 bytes and a value at most 256. A version carries them as dev.agentloops.label.<key> annotations.
 	Labels map[string]string `json:"labels,omitzero"`
 
+	// Stored artifact ref in the same topic. The server pins the subject to its version digest for Built from lineage.
+	Subject *string `json:"subject,omitzero"`
+
 	// The head (or heads) the writer saw: none for the first version, two or more to settle a divergence. A parent that is no longer a head makes a second head, never an overwrite.
 	Parents []string `json:"parents,omitzero"`
 
@@ -4741,6 +4744,9 @@ type DeployDeliveryFact struct {
 	Merges []Date `json:"merges,omitzero"`
 
 	Health []Date `json:"health,omitzero"`
+
+	// Pinned stored artifact versions used by this deploy.
+	ArtifactRefs []string `json:"artifactRefs,omitzero"`
 
 	Environments []DeployDeliveryEnvironment `json:"environments"`
 }

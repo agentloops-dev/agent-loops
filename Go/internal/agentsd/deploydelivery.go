@@ -8,6 +8,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/agentloops-dev/agent-loops/Go/internal/artifacts"
 	"github.com/agentloops-dev/agent-loops/Go/internal/lineage"
 	"github.com/agentloops-dev/agent-loops/Go/wire"
 )
@@ -99,6 +100,17 @@ func (d *Daemon) deliveryFacts(since wire.Date) ([]wire.DeployDeliveryFact, bool
 			}
 		}
 		fact.Environments = append(fact.Environments, deliveryEnvironments(rec)...)
+		for _, artifact := range rec.Deploy.Version.Artifacts {
+			if len(fact.ArtifactRefs) == artifacts.MaxDeployRefs {
+				break
+			}
+			if artifact.Ref != nil {
+				ref, err := artifacts.ParseRef(*artifact.Ref)
+				if _, pinned := ref.Digest(); err == nil && ref.Stored() && pinned {
+					fact.ArtifactRefs = append(fact.ArtifactRefs, *artifact.Ref)
+				}
+			}
+		}
 		facts = append(facts, fact)
 	}
 	// The newest deploys first, so a page's lead time fills from now back.
