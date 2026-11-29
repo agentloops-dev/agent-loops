@@ -17,7 +17,7 @@ struct ConnectorLevels: View {
                     .padding(.vertical, 1)
                     .foregroundStyle(level.reached ? AnyShapeStyle(Paper.accent) : AnyShapeStyle(.tertiary))
                     .background(level.reached ? Paper.accent.opacity(0.14) : Color.secondary.opacity(0.07),
-                                in: RoundedRectangle(cornerRadius: 4))
+                                in: RoundedRectangle(cornerRadius: Paper.Radius.code))
             }
         }
         .accessibilityElement(children: .ignore)

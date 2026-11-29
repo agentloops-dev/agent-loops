@@ -124,9 +124,13 @@ func checkSetupRetry(t *testing.T, l Layout, step wire.MachineSetupStepID, probl
 		if r.Step == step && r.State == wire.MachineSetupStateWaiting && r.Detail != nil &&
 			strings.HasPrefix(*r.Detail, "Trying again in ") && strings.Contains(*r.Detail, problem) {
 			found = true
+			if r.NextAttemptAt == nil {
+				t.Fatalf("step %s: queued retry has no time", step)
+			}
 		}
 	}
-	if !found || lastOf(rs, step).State != wire.MachineSetupStateDone {
+	last := lastOf(rs, step)
+	if !found || last.State != wire.MachineSetupStateDone || last.NextAttemptAt != nil {
 		t.Fatalf("step %s: missing retry or completion: %+v", step, rs)
 	}
 }

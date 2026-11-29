@@ -55,7 +55,7 @@ struct ProjectSlotsCard: View {
             }
             .padding(14)
             .frame(maxWidth: .infinity, alignment: .leading)
-            .paperRaised(in: RoundedRectangle(cornerRadius: 10))
+            .paperRaised(in: RoundedRectangle(cornerRadius: Paper.Radius.card))
             .task(id: setup.project) { await load() }
         }
     }

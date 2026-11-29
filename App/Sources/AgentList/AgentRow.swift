@@ -73,12 +73,7 @@ struct AgentRow: View {
             } message: {
                 Text(DeletionWords.confirmMessage(agent))
             }
-            .alert("This session cannot be deleted yet",
-                   isPresented: Binding(get: { cannotDelete != nil }, set: { if !$0 { cannotDelete = nil } })) {
-                Button("OK") {}
-            } message: {
-                Text(cannotDelete ?? "")
-            }
+            .heldProblem("This session cannot be deleted yet", problem: { cannotDelete }, dismiss: { cannotDelete = nil })
     }
 
     @ViewBuilder

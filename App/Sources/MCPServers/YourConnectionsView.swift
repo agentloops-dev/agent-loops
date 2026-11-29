@@ -100,7 +100,7 @@ struct YourConnectionsView: View {
     private func card(@ViewBuilder _ content: () -> some View) -> some View {
         VStack(spacing: 0, content: content)
             .frame(maxWidth: .infinity, alignment: .leading)
-            .paperRaised(in: RoundedRectangle(cornerRadius: 10))
+            .paperRaised(in: RoundedRectangle(cornerRadius: Paper.Radius.card))
     }
 
     private func connectionRow(_ c: DaemonAPI.Connection) -> some View {

@@ -161,8 +161,8 @@ struct PastedCode: View {
                 .fixedSize(horizontal: false, vertical: true)
                 .padding(12)
                 .frame(maxWidth: .infinity, alignment: .leading)
-                .background(Paper.raised, in: RoundedRectangle(cornerRadius: 8))
-                .overlay(RoundedRectangle(cornerRadius: 8).strokeBorder(Paper.rule, lineWidth: 1))
+                .background(Paper.raised, in: RoundedRectangle(cornerRadius: Paper.Radius.control))
+                .overlay(RoundedRectangle(cornerRadius: Paper.Radius.control).strokeBorder(Paper.rule, lineWidth: 1))
                 // One element of its own: a label on the selectable Text overflows the stack (#1724).
                 .accessibilityElement(children: .ignore)
                 .accessibilityLabel("Code")

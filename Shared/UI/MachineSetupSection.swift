@@ -80,11 +80,16 @@ struct MachineSetupSection<SignIn: View>: View {
                 .textSelection(.enabled)
                 .frame(maxWidth: .infinity, alignment: .leading)
                 .padding(8)
-                .background(.quaternary.opacity(0.5), in: RoundedRectangle(cornerRadius: 6))
+                .background(.quaternary.opacity(0.5), in: RoundedRectangle(cornerRadius: Paper.Radius.control))
         }
         Text(MachineSetupWords.rootFailedAdvice(row.name))
             .appText(.fine)
             .foregroundStyle(.secondary)
+    }
+
+    private var waitingForUserSetup: Bool {
+        guard let user = setup.steps.first(where: { $0.id == "user" }) else { return false }
+        return user.state != .done && user.state != .failed
     }
 
     private func stepRow(_ step: DaemonAPI.MachineSetupStep, now: Date) -> some View {
@@ -96,7 +101,7 @@ struct MachineSetupSection<SignIn: View>: View {
                 .accessibilityLabel(warned ? "Done, with a warning" : Self.stateWords(step.state))
             VStack(alignment: .leading, spacing: 2) {
                 Text(MachineSetupWords.name(step))
-                Text(MachineSetupWords.line(step, now: now))
+                Text(MachineSetupWords.line(step, now: now, waitingForUserSetup: waitingForUserSetup))
                     .appText(.fine)
                     .foregroundStyle(.secondary)
                     .lineLimit(2)

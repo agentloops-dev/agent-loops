@@ -26,7 +26,7 @@ struct CommandList: View {
             .frame(maxHeight: 220)
             .onChange(of: selected) { scroller.scrollTo(selected, anchor: .center) }
         }
-        .paperRaised(in: RoundedRectangle(cornerRadius: 14))
+        .paperRaised(in: RoundedRectangle(cornerRadius: Paper.Radius.floating))
     }
 
     private func row(_ command: SlashCommand, isSelected: Bool) -> some View {
@@ -51,7 +51,7 @@ struct CommandList: View {
         .frame(maxWidth: .infinity, alignment: .leading)
         .contentShape(Rectangle())
         .background(isSelected ? AnyShapeStyle(Paper.wash) : AnyShapeStyle(.clear),
-                    in: RoundedRectangle(cornerRadius: 7))
+                    in: RoundedRectangle(cornerRadius: Paper.Radius.control))
     }
 }
 
@@ -79,7 +79,7 @@ struct MentionList: View {
                         .frame(maxWidth: .infinity, alignment: .leading)
                         .contentShape(Rectangle())
                         .background(index == selected ? AnyShapeStyle(Paper.wash) : AnyShapeStyle(.clear),
-                                    in: RoundedRectangle(cornerRadius: 7))
+                                    in: RoundedRectangle(cornerRadius: Paper.Radius.control))
                         .id(index)
                         .onTapGesture { choose(mention) }
                     }
@@ -89,6 +89,6 @@ struct MentionList: View {
             .frame(maxHeight: 220)
             .onChange(of: selected) { scroller.scrollTo(selected, anchor: .center) }
         }
-        .paperRaised(in: RoundedRectangle(cornerRadius: 14))
+        .paperRaised(in: RoundedRectangle(cornerRadius: Paper.Radius.floating))
     }
 }

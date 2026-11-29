@@ -82,15 +82,11 @@ struct MachinePickerAsk: Identifiable {
 }
 
 extension MachinePickerAsk {
-    /// A folder's and a worktree's one item for Send to ‹machine›… (#1123) and Bring Back from ‹machine›… (#1473).
-    static let sendMenu = "Send to a Machine…"
     static let bringBackMenu = "Bring Back from a Machine…"
 
-    /// The picker over `targets`, titled for sending or bringing back.
-    static func send(_ targets: [MachineRef], bringBack: Bool = false, then pick: @escaping (MachineRef) -> Void) -> Self {
-        let allowed = Set(targets)
-        return MachinePickerAsk(title: bringBack ? "Bring Back from a Machine" : "Send to a Machine",
-                                keep: { allowed.contains($0.id) }, onPick: pick)
+    static func bringBack(_ sources: [MachineRef], then pick: @escaping (MachineRef) -> Void) -> Self {
+        let allowed = Set(sources)
+        return MachinePickerAsk(title: "Bring Back from a Machine", keep: { allowed.contains($0.id) }, onPick: pick)
     }
 }
 

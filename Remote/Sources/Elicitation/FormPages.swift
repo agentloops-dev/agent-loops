@@ -194,7 +194,7 @@ struct FormPages: View {
                 .focused($focusedField, equals: property.name)
                 .padding(.horizontal, 12)
                 .padding(.vertical, 10)
-                .paperWell(in: RoundedRectangle(cornerRadius: 12))
+                .paperWell(in: RoundedRectangle(cornerRadius: Paper.Radius.card))
         }
     }
 

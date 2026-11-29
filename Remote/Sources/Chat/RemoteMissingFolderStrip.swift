@@ -7,15 +7,20 @@ struct RemoteMissingFolderStrip: View {
     @Environment(RemoteModel.self) private var model
     let agent: Agent
 
-    static func isShown(_ agent: Agent) -> Bool {
-        agent.missingFolder != nil && agent.state != .archived
+    @MainActor
+    static func isShown(_ agent: Agent, model: RemoteModel) -> Bool {
+        agent.state != .archived && (agent.missingFolder != nil || model.folderGone?.agentID == agent.id)
     }
 
     var body: some View {
-        Strip(tone: .warning, symbol: "folder.badge.questionmark", line: MissingFolderWords.label,
-              detail: MissingFolderWords.shortPath(agent.cwd, home: ""),
+        let refused = model.folderGone.flatMap { $0.agentID == agent.id ? $0 : nil }
+        let path = MissingFolderWords.shortPath(agent.cwd, home: "")
+        PaneBanner(tone: .attention, symbol: "folder.badge.questionmark", line: MissingFolderWords.label,
+              detail: refused == nil ? path : path + " · " + MissingFolderWords.typedIsKept,
               primary: StripButton(title: MissingFolderWords.continueInFolder) {
-                  Task { await model.continueInFolder(agent.id) }
+                  Task {
+                      await model.continueInFolder(agent.id, text: refused?.text ?? "", attachments: refused?.attachments ?? [])
+                  }
               },
               second: StripButton(title: MissingFolderWords.archive) {
                   Task { await model.archive(agent.id) }

@@ -3,7 +3,6 @@ package agentsd
 import (
 	"bytes"
 	"context"
-	"encoding/json"
 	"log"
 	"os"
 	"path/filepath"
@@ -120,8 +119,8 @@ func forwardSetupReportLines(ctx context.Context, ask askControl, data []byte, o
 		if end < 0 {
 			return offset, prelude, nil
 		}
-		var report wire.MachineSetupReport
-		if json.Unmarshal(rest[:end], &report) != nil {
+		report, err := hostsetup.DecodeReport(rest[:end])
+		if err != nil {
 			log.Printf("setup: skipping invalid report at offset %d", offset)
 			offset += end + 1
 			continue
@@ -137,6 +136,7 @@ func forwardSetupReportLines(ctx context.Context, ask askControl, data []byte, o
 		}
 		if !attempts {
 			report.Attempt = nil
+			report.NextAttemptAt = nil
 			if report.State == wire.MachineSetupStateWaiting && report.Detail != nil &&
 				strings.HasPrefix(*report.Detail, "Trying again in ") {
 				report.State = wire.MachineSetupStateRunning

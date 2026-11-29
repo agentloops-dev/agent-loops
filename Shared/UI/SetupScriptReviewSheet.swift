@@ -22,7 +22,7 @@ struct ScriptDiffView: View {
             .padding(8)
         }
         .frame(minHeight: 80, maxHeight: 280)
-        .background(.quaternary.opacity(0.5), in: RoundedRectangle(cornerRadius: 6))
+        .background(.quaternary.opacity(0.5), in: RoundedRectangle(cornerRadius: Paper.Radius.control))
     }
 
     static func tint(_ mark: Character) -> Color {
@@ -73,7 +73,7 @@ struct SetupScriptReviewSheet: View {
                 }
                 .padding(10)
                 .frame(maxWidth: .infinity, alignment: .leading)
-                .overlay(RoundedRectangle(cornerRadius: 8).stroke(StateTint.failure.color?.opacity(0.4) ?? .secondary))
+                .overlay(RoundedRectangle(cornerRadius: Paper.Radius.control).stroke(StateTint.failure.color?.opacity(0.4) ?? .secondary))
             }
             ForEach(scripts) { script in
                 VStack(alignment: .leading, spacing: 6) {

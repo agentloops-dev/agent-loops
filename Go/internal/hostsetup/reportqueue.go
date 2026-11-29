@@ -23,6 +23,19 @@ type queuedReport struct {
 	NextAttemptAt *time.Time `json:"nextAttemptAt,omitempty"`
 }
 
+// DecodeReport reads a queued line and converts its on-disk retry time to a wire date.
+func DecodeReport(line []byte) (wire.MachineSetupReport, error) {
+	var entry queuedReport
+	if err := json.Unmarshal(line, &entry); err != nil {
+		return wire.MachineSetupReport{}, err
+	}
+	report := entry.MachineSetupReport
+	if report.State == wire.MachineSetupStateWaiting && entry.NextAttemptAt != nil {
+		report.NextAttemptAt = new(wire.DateOf(*entry.NextAttemptAt))
+	}
+	return report, nil
+}
+
 type setupState struct {
 	Steps     map[wire.MachineSetupStepID]queuedReport `json:"steps"`
 	Installer *installCheckpoint                       `json:"installer,omitempty"`
@@ -245,8 +258,7 @@ func expireReports(data []byte, cutoff time.Time) []byte {
 	var kept []byte
 	for raw := range bytes.SplitAfterSeq(data, []byte("\n")) {
 		var entry struct {
-			At            time.Time  `json:"recordedAt"`
-			NextAttemptAt *time.Time `json:"nextAttemptAt,omitempty"`
+			At time.Time `json:"recordedAt"`
 		}
 		if json.Unmarshal(raw, &entry) == nil && !entry.At.IsZero() && !entry.At.After(cutoff) {
 			continue

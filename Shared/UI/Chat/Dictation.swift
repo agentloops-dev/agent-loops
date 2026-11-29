@@ -127,14 +127,14 @@ final class Dictation {
     }
 
     /// Something to tell the person, and where to send them about it.
-    struct Problem {
+    struct Problem: Hashable {
         var message: String
         /// Set only when a switch somewhere would fix it.
         var permission: Permission?
     }
 
     /// The two the app asks for, and the list each one is on.
-    enum Permission {
+    enum Permission: Hashable {
         case microphone
         case speechRecognition
 

@@ -126,7 +126,7 @@ struct WorkflowPage: View {
                     statusRow(line)
                 }
             }
-            .paperRaised(in: RoundedRectangle(cornerRadius: 18))
+            .paperRaised(in: RoundedRectangle(cornerRadius: Paper.Radius.card))
             if summary.newerReadyMade != nil {
                 ReadyMadeChoice(take: { await model.answerReadyMade(summary, take: true) },
                                 keep: { await model.answerReadyMade(summary, take: false) })
@@ -260,7 +260,7 @@ struct WorkflowPage: View {
                     .frame(maxWidth: .infinity, alignment: .leading)
                     .fixedSize(horizontal: false, vertical: true)
                     .padding(14)
-                    .paperRaised(in: RoundedRectangle(cornerRadius: 18))
+                    .paperRaised(in: RoundedRectangle(cornerRadius: Paper.Radius.card))
             } else {
                 note("The workflow file could not be read from the machine.")
             }

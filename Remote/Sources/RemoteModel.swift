@@ -50,6 +50,7 @@ final class RemoteModel {
     var needsYouUpdatedAt: Date? { isConnected ? nil : lastReadAt }
     var lastHeardFrom: Date?
     var problem: String?
+    var reportedProblem: RemoteToast?
     /// Words for one chat's prompt bar, from elsewhere in the chat: an edit to a queued
     /// prompt that came too late (#1552). That agent's bar (#1679) takes them and sets this
     /// back to nil, so another iPad scene's bar leaves them.

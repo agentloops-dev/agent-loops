@@ -2910,6 +2910,10 @@
         "state": {
           "$ref": "#/definitions/MachineSetupState"
         },
+        "nextAttemptAt": {
+          "$ref": "core.schema.json#/definitions/WireDate",
+          "description": "When the next automatic attempt is due, while the step waits to retry."
+        },
         "detail": {
           "type": "string"
         },
@@ -3003,6 +3007,10 @@
         },
         "endedAt": {
           "$ref": "core.schema.json#/definitions/WireDate"
+        },
+        "nextAttemptAt": {
+          "$ref": "core.schema.json#/definitions/WireDate",
+          "description": "When the next automatic attempt is due, while the step waits to retry."
         },
         "detail": {
           "type": "string"

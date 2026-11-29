@@ -5,10 +5,10 @@
 .sub-app .settings-body .setting { display: flex; align-items: center; justify-content: space-between; gap: 12px;
   max-width: 420px; padding: 6px 8px; border-bottom: 1px solid var(--paper-rule); }
 .sub-app .settings-body select { font: inherit; color: inherit; background: var(--paper-raised); border: 1px solid var(--paper-rule); border-radius: var(--radius-control); }
-.sub-app .settings-body .hint { max-width: 420px; font-size: 0.75rem; line-height: 1.45; }
+.sub-app .settings-body .hint { max-width: 420px; font-size: var(--type-fine); line-height: 1.45; }
 .sub-app .settings-body .join-requests { max-width: 420px; }
 .sub-app .settings-body .people-list { list-style: none; margin: 0 0 8px; padding: 0; max-width: 420px; }
-.sub-app .settings-body .person .badge { margin-left: 6px; padding: 0 6px; font-size: 0.6875rem; border-radius: 8px;
+.sub-app .settings-body .person .badge { margin-left: 6px; padding: 0 6px; font-size: var(--type-fine); border-radius: var(--radius-control);
   border: 1px solid var(--paper-rule); opacity: 0.75; }
 .sub-app .settings-body .person-things { display: flex; flex-direction: column; gap: 2px; padding: 4px 8px 8px; }
 /* What an org provider controls (#1002, FR-028), in grey under the name. */
@@ -36,22 +36,22 @@ dialog.sheet:has(.account-details) { width: min(600px, calc(100vw - 32px)); max-
 /* A secret's value shown (#5115): in a well, wraps at any character, and can not be selected, so Copy is the only way
    to copy it and each copy is in the audit log. */
 .secret-shown { display: block; margin: 4px 0; padding: 6px 8px; background: var(--paper-well); border-radius: var(--radius-control);
-  font-family: var(--font-mono); font-size: 0.75rem; overflow-wrap: anywhere; user-select: none; -webkit-user-select: none; }
+  font-family: var(--font-mono); font-size: var(--type-code); overflow-wrap: anywhere; user-select: none; -webkit-user-select: none; }
 .secret-shown .card-part { display: flex; align-items: center; gap: 8px; }
 .secret-shown .card-part .part-label { min-width: 96px; font-family: var(--font-text); opacity: 0.7; }
 .secret-shown .card-part .part-value { flex: 1; }
 .sub-app .settings-body .hint.vouched { color: var(--tint-vouched); }
 .sub-app .settings-body .join-command { display: flex; flex-direction: column; gap: 4px; margin-top: 6px; }
 .sub-app .settings-body .join-command-line { display: flex; align-items: flex-start; gap: 6px; }
-.sub-app .settings-body .join-command .code-text { flex: 1; min-width: 0; font-family: var(--font-mono); font-size: 0.6875rem;
+.sub-app .settings-body .join-command .code-text { flex: 1; min-width: 0; font-family: var(--font-mono); font-size: var(--type-code);
   padding: 4px 6px; border: 1px solid var(--paper-rule); border-radius: var(--radius-control); background: var(--paper-ground);
   user-select: all; overflow-wrap: anywhere; }
 .sub-app .settings-body .settings-scope { margin-bottom: 20px; }
-.sub-app .settings-body .scope-head { font-size: 0.875rem; font-weight: 600; margin: 8px 8px 4px; }
+.sub-app .settings-body .scope-head { font-size: var(--type-supporting); font-weight: 600; margin: 8px 8px 4px; }
 .sub-app-row { display: flex; justify-content: space-between; align-items: center; }
 /* A machine's need under its row (#3764), and Status ▸ Runtimes' low allowance (#3956), as the window's grey line. */
 .sub-app-row .attention { color: var(--tint-attention); }
-.machine-need, .page-need { padding: 0 20px 6px; margin-top: -6px; font-size: 0.75rem; line-height: 1.35; }
+.machine-need, .page-need { padding: 0 20px 6px; margin-top: -6px; font-size: var(--type-fine); line-height: 1.35; }
 .machine-need .foot-start { margin-left: 6px; font-size: inherit; }
 /* A machine the control plane gave up waiting for (#4610): its reason in red, as the window's. */
 .machine-need.failure { color: var(--tint-failure); }
@@ -77,14 +77,14 @@ dialog.sheet:has(.account-details) { width: min(600px, calc(100vw - 32px)); max-
   padding: 0 6px; font: inherit; color: inherit; cursor: pointer; opacity: 0; }
 .machine-row:hover .machine-more, .machine-more:focus-visible { opacity: 1; }
 @media (hover: none) { .machine-more { display: none; } }
-.machine-swipe { position: absolute; inset: 0; display: flex; align-items: center; padding: 0 14px; font-size: 0.8125rem; font-weight: 600; color: var(--paper-on-fill);
+.machine-swipe { position: absolute; inset: 0; display: flex; align-items: center; padding: 0 14px; font-size: var(--type-supporting); font-weight: 600; color: var(--paper-on-fill);
   background: var(--tint-vouched); }
 .machine-swipe.trailing { justify-content: flex-end; }
 .machine-swipe.stop, .machine-swipe.remove { background: var(--paper-rule); color: inherit; }
 .machine-swipe.delete { background: var(--tint-failure); }
 .team-workflows { display: flex; flex-direction: column; gap: 12px; max-width: 720px; }
 .bot-card { border: 1px solid var(--paper-rule); border-radius: var(--radius-card); padding: 10px 12px; background: var(--paper-raised); }
-.bot-card h3 { margin: 0 0 2px; font-size: 0.875rem; }
+.bot-card h3 { margin: 0 0 2px; font-size: var(--type-supporting); }
 .requests { display: flex; flex-direction: column; gap: 8px; max-width: 560px; }
 .request-list { list-style: none; margin: 0; padding: 0; }
 .request { display: flex; justify-content: space-between; gap: 12px; align-items: center; padding: 8px; border-bottom: 1px solid var(--paper-rule); }
@@ -119,7 +119,7 @@ dialog.sheet:has(.account-details) { width: min(600px, calc(100vw - 32px)); max-
 /* Settings ▸ Machines ▸ Image Hosts (#7140): the list with Remove, and how fresh it is. */
 .image-hosts-head { display: flex; align-items: baseline; gap: 8px; max-width: 420px; }
 .image-hosts-fresh { margin-left: auto; display: inline-flex; gap: 6px; align-items: center; }
-.image-hosts-list { max-width: 420px; border: 1px solid var(--paper-rule); border-radius: 10px; background: var(--paper-raised); margin: 8px 0 10px; }
+.image-hosts-list { max-width: 420px; border: 1px solid var(--paper-rule); border-radius: var(--radius-card); background: var(--paper-raised); margin: 8px 0 10px; }
 .image-hosts .image-hosts-list .setting { max-width: none; border-bottom: none; padding: 6px 10px; }
 .image-hosts .image-hosts-row + .image-hosts-row { border-top: 1px solid var(--paper-rule); }
 .image-hosts-host { display: flex; flex-direction: column; min-width: 0; overflow-wrap: anywhere; }

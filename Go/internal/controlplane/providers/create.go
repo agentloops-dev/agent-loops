@@ -42,10 +42,15 @@ func (p *Providers) makeWithRetry(id, name, host, asking string, options any, fi
 		if wait <= 0 {
 			return created, err
 		}
-		p.saySetupStep(host, wire.MachineSetupReport{Step: wire.MachineSetupStepIDCreate,
+		next := now.Add(wait)
+		report := wire.MachineSetupReport{Step: wire.MachineSetupStepIDCreate,
 			State: wire.MachineSetupStateWaiting, Attempt: new(attempt),
-			Detail: new(fmt.Sprintf("Trying again in %.0f s: %s", wait.Seconds(), errorWords(err)))})
-		if !p.sleep(wait) || !time.Now().Before(deadline) {
+			Detail: new(fmt.Sprintf("Trying again in %.0f s: %s", wait.Seconds(), errorWords(err)))}
+		if next.Before(deadline) {
+			report.NextAttemptAt = new(wire.DateOf(next))
+		}
+		p.saySetupStep(host, report)
+		if !p.sleep(time.Until(next)) || !time.Now().Before(deadline) {
 			return created, err
 		}
 		delay = min(2*delay, 30*time.Second)

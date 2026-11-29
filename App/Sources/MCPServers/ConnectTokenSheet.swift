@@ -54,7 +54,7 @@ struct ConnectTokenSheet: View {
                             .padding(.horizontal, 12).padding(.vertical, 8)
                     }
                 }
-                .paperRaised(in: RoundedRectangle(cornerRadius: 8))
+                .paperRaised(in: RoundedRectangle(cornerRadius: Paper.Radius.card))
                 tokenFields
                 Text(ConnectorSetupWords.sheetChoose(words.provider)).appText(.fine).foregroundStyle(.secondary)
                     .fixedSize(horizontal: false, vertical: true)

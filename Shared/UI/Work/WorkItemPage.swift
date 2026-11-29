@@ -488,7 +488,7 @@ struct WorkItemPage: View {
         VStack(spacing: 8) {
             Image(icon: "exclamationmark.triangle")
                 // The state's own glyph, larger than any text step: a marked decorative glyph.
-                .font(.system(size: 28))
+                .glyph(size: 28)
                 .foregroundStyle(.secondary)
                 .accessibilityHidden(true)
             Text("Could not read \(WorkList.shortRef(node.ref))").appText(.reading).fontWeight(.semibold)
@@ -959,12 +959,7 @@ struct WorkItemPage: View {
                 .fixedSize()
             }
         }
-        .alert(BuildTrendsLink.cannotOpen, isPresented: Binding(get: { trendsProblem != nil },
-                                                                set: { if !$0 { trendsProblem = nil } })) {
-            Button("OK") { trendsProblem = nil }
-        } message: {
-            Text(trendsProblem ?? "")
-        }
+        .heldProblem(BuildTrendsLink.cannotOpen, problem: { trendsProblem }, dismiss: { trendsProblem = nil })
     }
 
     // MARK: Writing

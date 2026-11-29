@@ -213,7 +213,7 @@ struct AgentCard: View {
             .padding(.horizontal, 16)
             .padding(.vertical, 13)
             .frame(maxWidth: .infinity, alignment: .leading)
-            .contentShape(RoundedRectangle(cornerRadius: 14))
+            .contentShape(RoundedRectangle(cornerRadius: Paper.Radius.card))
             .paperRow()
         }
         .buttonStyle(.plain)

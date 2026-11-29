@@ -30,7 +30,7 @@ struct StaleBanner: View {
         if model.needsPairing {
             // Never paired, or forgotten by the Mac: the list below may still be what it
             // last knew, so the one thing to do is said here, on every screen.
-            Strip(tone: .warning, symbol: "qrcode.viewfinder", line: "Scan the code on your Mac to connect")
+            PaneBanner(tone: .attention, symbol: "qrcode.viewfinder", line: "Scan the code on your Mac to connect")
                 .paneBannerInset()
         } else if let refusal = model.controlPlaneRefusalLine, model.isStale {
             // The control plane's address refused (suspended, over a plan's limit): a
@@ -40,7 +40,7 @@ struct StaleBanner: View {
             let account = ControlRefusal.link(in: refusal)
             let read = model.lastReadAt
             LastUpdateTimeline(read: read ?? .distantPast) { now in
-                Strip(tone: account == nil ? .neutral : .warning, line: LastUpdate.banner(refusal, read: read, now: now),
+                PaneBanner(tone: account == nil ? .neutral : .attention, line: LastUpdate.banner(refusal, read: read, now: now),
                       primary: StripButton(title: "Try Again") { model.tryAgainNow() },
                       second: account.map { url in StripButton(title: "Open Account") { openURL(url) } })
             }
@@ -50,7 +50,7 @@ struct StaleBanner: View {
             // is shown is (#5141), ticking.
             let read = model.lastReadAt
             LastUpdateTimeline(read: read ?? .distantPast) { now in
-                Strip(tone: .neutral, symbol: MessageTone.offlineSymbol,
+                PaneBanner(tone: .neutral, symbol: MessageTone.offlineSymbol,
                       line: model.controlPlaneReach.banner(read: read, now: now))
             }
             .paneBannerInset()

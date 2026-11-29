@@ -86,7 +86,6 @@ struct WorktreeRow: View {
     /// What Remove build output freed, said under the row until the list changes.
     @State private var freed: String?
     /// The Send to ‹host›… sheet up for this worktree (#1123).
-    @State private var sending: SendToHostRequest?
     /// The Bring back from ‹host›… sheet up for this worktree (#1473).
     @State private var bringingBack: BringBackFromHostRequest?
     /// The machine picker the row's Send to / Bring Back from item opened (#5621).
@@ -94,7 +93,7 @@ struct WorktreeRow: View {
 
     private var canClean: Bool { worktree.madeByApp && worktree.exists && worktree.isIdle }
     /// Send to and Bring Back are from this Mac's worktrees only.
-    private var sendsToServers: Bool { host == .mac && worktree.exists }
+    private var canBringBack: Bool { host == .mac && worktree.exists }
 
     var body: some View {
         // An icon at the reading size, a semibold name, a grey line under it, as `AgentRow`.
@@ -142,27 +141,19 @@ struct WorktreeRow: View {
         }
         .frame(maxWidth: .infinity, alignment: .leading)
         .contextMenu {
-            // This Mac's worktree, sent to a server and added there (#1123). The worktrees are
-            // this Mac's host's, by its own id when it has one (#1496, #1536).
-            // One item each, which opens the one machine picker (#5621).
-            if sendsToServers, !model.sendTargets.isEmpty {
-                Button(MachinePickerAsk.sendMenu) {
-                    picking = .send(model.sendTargets) {
-                        sending = SendToHostRequest(folder: worktree.root, from: model.thisMacHostID ?? .mac, host: $0)
-                    }
-                }
-                // The server's branches, brought back into this worktree's repository (#1473).
+            if canBringBack, !model.bringBackSources.isEmpty {
                 Button(MachinePickerAsk.bringBackMenu) {
-                    picking = .send(model.sendTargets, bringBack: true) {
+                    picking = .bringBack(model.bringBackSources) {
                         bringingBack = BringBackFromHostRequest(folder: worktree.root, from: model.thisMacHostID ?? .mac, host: $0)
                     }
                 }
             }
         }
         .machinePickerSheet($picking)
-        .sheet(item: $sending) { SendToHostSheet(request: $0).paperSheet() }
         .sheet(item: $bringingBack) { BringBackSheet(request: $0).paperSheet() }
-        .alert(alertTitle, isPresented: isAsking, presenting: asking) { check in
+        .heldAlert({ removalTitle($0.value) }, item: { asking.map(AlertValue.init) },
+                   dismiss: { if asking == $0.value { asking = nil } }) { shown in
+            let check = shown.value
             if check.blockedBy.isEmpty {
                 Button("Remove", role: .destructive) {
                     Task { await model.removeWorktree(worktree.root, in: folder, on: host, confirmed: true) }
@@ -170,7 +161,7 @@ struct WorktreeRow: View {
             }
             Button(check.blockedBy.isEmpty ? "Keep it" : "OK", role: .cancel) {}
         } message: { check in
-            Text(message(check))
+            Text(message(check.value))
         }
     }
 
@@ -211,12 +202,8 @@ struct WorktreeRow: View {
         }
     }
 
-    private var isAsking: Binding<Bool> {
-        Binding(get: { asking != nil }, set: { if !$0 { asking = nil } })
-    }
-
-    private var alertTitle: String {
-        asking?.blockedBy.isEmpty == false ? "\(worktree.name) is in use" : "Remove \(worktree.name)?"
+    private func removalTitle(_ check: DaemonAPI.RemovalCheck) -> String {
+        check.blockedBy.isEmpty ? "Remove \(worktree.name)?" : "\(worktree.name) is in use"
     }
 
     private func message(_ check: DaemonAPI.RemovalCheck) -> String {

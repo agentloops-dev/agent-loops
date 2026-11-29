@@ -438,12 +438,7 @@ struct FolderListView: View {
         } message: { _ in
             Text(DeletionWords.folderConfirmMessage)
         }
-        .alert("This folder cannot be deleted yet",
-               isPresented: Binding(get: { cannotDeleteFolder != nil }, set: { if !$0 { cannotDeleteFolder = nil } })) {
-            Button("OK") {}
-        } message: {
-            Text(cannotDeleteFolder ?? "")
-        }
+        .heldProblem("This folder cannot be deleted yet", problem: { cannotDeleteFolder }, dismiss: { cannotDeleteFolder = nil })
         // What this Mac and its hosts are doing, pinned at the foot: status lines rather
         // than somewhere to go, so not rows of the list. Each is absent when there is
         // nothing to say, which is most of the time (024 FR-015).
@@ -505,7 +500,6 @@ struct FolderListView: View {
         #if DEBUG
         .walkSeesRequests(requests)
         #endif
-        .sendToHostSheet(requests)
         .machinePickerSheet(requests)
         .bringBackSheet(requests)
         // New Machine (#4634): the defaults chosen, Make to confirm.
@@ -1026,7 +1020,7 @@ private struct DropboxDrop: ViewModifier {
                         .transition(.opacity)
                 }
             }
-            .background(isTargeted || note != nil ? Paper.accent.opacity(0.18) : .clear, in: .rect(cornerRadius: 5))
+            .background(isTargeted || note != nil ? Paper.accent.opacity(0.18) : .clear, in: .rect(cornerRadius: Paper.Radius.code))
             .dropDestination(for: URL.self) { urls, _ in
                 let isFolder: (URL) -> Bool = {
                     $0.hasDirectoryPath || (try? $0.resourceValues(forKeys: [.isDirectoryKey]).isDirectory) == true
@@ -1102,18 +1096,10 @@ private struct FolderMenu: View {
         Button("Put Files in Drop Box…") { requests.dropboxFolder = summary.key }
             .disabled(model.hostUnreachable(summary.host) || !summary.exists)
         ShowHiddenViewsButton(folder: summary.key)
-        // This Mac's repository, sent to a server and added there (#1123).
-        // One item each, which opens the one machine picker (#5621).
-        if model.canSend(from: summary.host), !model.sendTargets.isEmpty {
-            Button(MachinePickerAsk.sendMenu) {
-                requests.machinePicker = .send(model.sendTargets) {
-                    requests.sendToHost = SendToHostRequest(folder: summary.folder.folder, from: summary.host, host: $0)
-                }
-            }
-            .disabled(!summary.exists)
-            // The server's branches, brought back into this Mac's repository (#1473).
+        // Bring the server’s branches back into this Mac’s repository (#1473).
+        if (summary.host == .mac || model.isOnThisMac(summary.host)), !model.bringBackSources.isEmpty {
             Button(MachinePickerAsk.bringBackMenu) {
-                requests.machinePicker = .send(model.sendTargets, bringBack: true) {
+                requests.machinePicker = .bringBack(model.bringBackSources) {
                     requests.bringBackFromHost = BringBackFromHostRequest(folder: summary.folder.folder, from: summary.host, host: $0)
                 }
             }

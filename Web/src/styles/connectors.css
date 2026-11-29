@@ -1,6 +1,6 @@
 /* A server's dot on an MCP Servers page (#753): filled when it answers or runs, the failure tint
    when it does not, hollow otherwise, as the window's. */
-.mcp-dot { display: inline-block; width: 9px; height: 9px; border-radius: 50%; vertical-align: 1px;
+.mcp-dot { display: inline-block; width: 9px; height: 9px; border-radius: var(--radius-round); vertical-align: 1px;
   border: 1.5px solid currentColor; box-sizing: border-box; opacity: 0.7; }
 .mcp-dot.good { background: currentColor; border-color: currentColor; opacity: 0.55; }
 .mcp-dot.failing { background: var(--tint-failure); border-color: var(--tint-failure); opacity: 1; }
@@ -8,7 +8,7 @@
 /* A connector's five levels (#1428): the reached ones in the accent, the others faint. As the
    window's ConnectorLevels. */
 .connector-levels { display: flex; flex-wrap: wrap; gap: 4px; margin: 4px 0 0; }
-.connector-levels span { font-size: 11px; padding: 0 5px; border-radius: 4px; opacity: 0.45;
+.connector-levels span { font-size: var(--type-fine); padding: 0 5px; border-radius: var(--radius-code); opacity: 0.45;
   background: color-mix(in srgb, currentColor 7%, transparent); }
 .connector-levels span.reached { color: var(--accent); opacity: 1;
   background: color-mix(in srgb, var(--accent) 14%, transparent); }
@@ -21,9 +21,9 @@
 /* A folder's Connectors set-up and the Connect sheet (#1336): the connection card, the slots in the
    window's grid, each with its mark (a tick once it read, a dashed circle when skipped), and the events. */
 .connector-setup { margin-bottom: 8px; }
-.setup-heading { font-size: 12px; font-weight: 600; text-transform: uppercase; letter-spacing: 0.02em;
+.setup-heading { font-size: var(--type-fine); font-weight: 600; text-transform: uppercase; letter-spacing: 0.02em;
   opacity: 0.6; margin: 18px 0 8px; }
-.setup-card { background: var(--paper-raised); border: 1px solid var(--paper-rule); border-radius: 10px;
+.setup-card { background: var(--paper-raised); border: 1px solid var(--paper-rule); border-radius: var(--radius-card);
   padding: 12px 14px; margin: 0; }
 .setup-card p { margin: 0 0 3px; }
 .setup-card.connection, .setup-card .connection, .connect-sheet .connection, .connections li.connection {
@@ -34,16 +34,16 @@
 .setup-row { display: flex; align-items: center; gap: 8px; margin: 0; }
 .setup-row .setup-heading { margin: 18px 0 8px; }
 .connector-setup .grow, .connections .grow, .connect-sheet .grow { flex: 1; min-width: 0; }
-.connector-mark { flex: none; width: 34px; height: 34px; border-radius: 50%; display: inline-flex; align-items: center;
-  justify-content: center; font-size: 13px; font-weight: 700; background: var(--paper-ink); color: var(--paper-ground); }
+.connector-mark { flex: none; width: 34px; height: 34px; border-radius: var(--radius-round); display: inline-flex; align-items: center;
+  justify-content: center; font-size: var(--type-supporting); font-weight: 700; background: var(--paper-ink); color: var(--paper-ground); }
 .connector-mark.soft { background: color-mix(in srgb, var(--accent) 15%, transparent); color: var(--accent); }
 .slot-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(230px, 1fr)); gap: 12px; }
 .setup-card.slot { min-height: 104px; }
 .setup-card.slot.changing { grid-column: 1 / -1; border: 2px solid var(--accent); }
 .slot-head { display: flex; align-items: center; gap: 6px; }
-.slot-kind { font-size: 12px; font-weight: 600; text-transform: uppercase; opacity: 0.6; flex: 1; }
-.slot-mark { flex: none; width: 14px; height: 14px; border-radius: 50%; border: 1.5px solid currentColor; opacity: 0.55;
-  display: inline-flex; align-items: center; justify-content: center; font-size: 10px; font-weight: 700; box-sizing: border-box; }
+.slot-kind { font-size: var(--type-fine); font-weight: 600; text-transform: uppercase; opacity: 0.6; flex: 1; }
+.slot-mark { flex: none; width: 14px; height: 14px; border-radius: var(--radius-round); border: 1.5px solid currentColor; opacity: 0.55;
+  display: inline-flex; align-items: center; justify-content: center; font-size: var(--type-fine); font-weight: 700; box-sizing: border-box; }
 .slot-mark.read { background: var(--accent); border-color: var(--accent); color: var(--paper-ground); opacity: 1; }
 .slot-mark.failed, .slot-mark.refused { color: var(--tint-warning); opacity: 1; }
 .slot-mark.skipped { border-style: dashed; }
@@ -63,14 +63,14 @@
 .connector-setup .attention, .connections .attention { color: var(--tint-warning); }
 .connect-sheet { max-width: 480px; }
 .connect-sheet ul.abilities { list-style: none; padding: 0; margin: 0 0 8px; background: var(--paper-raised);
-  border: 1px solid var(--paper-rule); border-radius: 8px; }
+  border: 1px solid var(--paper-rule); border-radius: var(--radius-control); }
 .connect-sheet ul.abilities li { padding: 7px 12px; border-top: 1px solid var(--paper-rule); }
 .connect-sheet ul.abilities li:first-child { border-top: 0; }
-.sign-in-code { padding: 10px 12px; border-radius: 8px; background: color-mix(in srgb, var(--accent) 10%, transparent); }
+.sign-in-code { padding: 10px 12px; border-radius: var(--radius-control); background: color-mix(in srgb, var(--accent) 10%, transparent); }
 .sign-in-code p { margin: 0 0 4px; }
 .connect-sheet .button-group { align-self: flex-start; margin-bottom: 8px; }
 .connect-sheet .token-form { display: flex; flex-direction: column; gap: 6px; margin: 0 0 8px; }
-.connect-sheet .token-form label { display: flex; flex-direction: column; gap: 2px; font-size: 0.8125rem; }
+.connect-sheet .token-form label { display: flex; flex-direction: column; gap: 2px; font-size: var(--type-supporting); }
 /* A sign-in's link or its pasted code, with its icon (#5866). The link is cut in its middle. */
 .sign-in-field { display: flex; align-items: center; gap: 8px; min-width: 0; }
 .sign-in-field a { display: flex; flex: 0 1 auto; min-width: 0; white-space: nowrap; }
@@ -79,13 +79,13 @@
 .connect-sheet .token-form p { margin: 0; }
 .connect-sheet .token-form .link { align-self: flex-start; }
 .connect-sheet .token-form .attention { color: var(--tint-warning); }
-.user-code { font-size: 1.5rem; font-weight: 600; letter-spacing: 0.06em; user-select: all; }
+.user-code { font-size: var(--type-title); font-weight: 600; letter-spacing: 0.06em; user-select: all; }
 
 /* The usage charts on Cost (#823), as Health draws them. */
 .usage-charts { margin-bottom: 24px; }
 .usage-charts .choice { margin: 0 4px 8px 0; }
 .usage-headline p { margin: 0; }
-.usage-figure { font-size: 1.75rem; font-weight: 600; font-variant-numeric: tabular-nums; }
+.usage-figure { font-size: var(--type-title); font-weight: 600; font-variant-numeric: tabular-nums; }
 .usage-bars { width: 100%; height: auto; display: block; margin: 8px 0 12px; }
 .usage-bar { fill: var(--accent); cursor: pointer; }
 .usage-bar.dim { opacity: 0.35; }

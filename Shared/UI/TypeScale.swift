@@ -152,7 +152,7 @@ private struct ScaledGlyph: ViewModifier {
     @ScaledMetric private var scale: CGFloat = 1
 
     func body(content: Content) -> some View {
-        content.font(.system(size: points * scale, weight: weight))
+        content.font(.system(size: points * scale, weight: weight)) // design-token-ignore type-step: This implements the scaled glyph helper.
     }
 }
 
@@ -354,8 +354,12 @@ private struct FigureText: ViewModifier {
 
     func body(content: Content) -> some View {
         switch size {
-        case .hero: content.font(.system(size: hero, weight: .heavy)).monospacedDigit()
-        case .big: content.font(.system(size: big, weight: .bold)).monospacedDigit()
+        case .hero:
+            content.font(.system(size: hero, weight: .heavy)) // design-token-ignore type-step: Hero figure scale.
+                .monospacedDigit()
+        case .big:
+            content.font(.system(size: big, weight: .bold)) // design-token-ignore type-step: Hero figure scale.
+                .monospacedDigit()
         }
     }
 }

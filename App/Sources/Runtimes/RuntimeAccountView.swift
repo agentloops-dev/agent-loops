@@ -103,7 +103,7 @@ struct RuntimeAccountView: View {
                         .appText(.code)
                         .textSelection(.enabled)
                         .padding(8)
-                        .paperWell(in: RoundedRectangle(cornerRadius: 6))
+                        .paperWell(in: RoundedRectangle(cornerRadius: Paper.Radius.control))
                     // An added Claude account (#840): the command opens Claude on its folder.
                     if terminalCommand.hasPrefix("CLAUDE_CONFIG_DIR=") {
                         Text("Then type /login in Claude, and sign in with the account you want here.")

@@ -10236,6 +10236,9 @@ type MachineSetupReport struct {
 
 	State MachineSetupState `json:"state"`
 
+	// When the next automatic attempt is due, while the step waits to retry.
+	NextAttemptAt *Date `json:"nextAttemptAt,omitzero"`
+
 	Detail *string `json:"detail,omitzero"`
 
 	Error *string `json:"error,omitzero"`
@@ -10295,6 +10298,9 @@ type MachineSetupStep struct {
 	StartedAt *Date `json:"startedAt,omitzero"`
 
 	EndedAt *Date `json:"endedAt,omitzero"`
+
+	// When the next automatic attempt is due, while the step waits to retry.
+	NextAttemptAt *Date `json:"nextAttemptAt,omitzero"`
 
 	Detail *string `json:"detail,omitzero"`
 
