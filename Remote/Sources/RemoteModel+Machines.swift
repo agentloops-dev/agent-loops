@@ -544,6 +544,12 @@ extension RemoteModel {
                     if self?.otherHosts[id] === other { self?.reachableHosts.remove(id) }
                 }
             }
+            // Load questions that were already open when the Remote connected. Keep any
+            // changes heard from this server while the read is in flight.
+            let cards = work.beginCardsRead()
+            let questions = try? await other.call(DaemonAPI.Method.elicitationsPending, returning: [ElicitationRequest].self)
+            work.replaceCards(from: id, permissions: nil, elicitations: questions, since: cards)
+            work.endCardsRead(cards)
             // A new connection is a new record there: where the person is, and what is open.
             presence?.connected()
         }

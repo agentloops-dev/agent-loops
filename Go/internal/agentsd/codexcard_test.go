@@ -91,6 +91,62 @@ func TestDismissingTheCodexCardStopsTheSignIn(t *testing.T) {
 	}
 }
 
+func TestAServersGrokSignsInFromACard(t *testing.T) {
+	fakeRuntimes(t)
+	home := fakeSignInTools(t)
+	setFor(t, &codexFinishWait, 200*time.Millisecond)
+	d, c := start(t, t.TempDir())
+	defer d.Shutdown()
+	asAServer(t)
+	id := startAgent(t, c, 1, t.TempDir(), "")
+	// Its first turn ends before the control plane comes: a Claude turn queued with no
+	// sign-in would wait and show a Claude card of its own (#7609).
+	waitFor(t, "the first turn", func() bool { return len(d.Store.Agent(id).QueuedPrompts) == 0 })
+	d.SetJoinedControl()
+
+	d.raiseSignInCard(id, "grok")
+	card := theCard(t, d)
+	if card.Mode.URL == nil || card.Mode.URL.Value != "https://accounts.x.ai/oauth2/device?user_code=2XA5-5PJM" ||
+		card.Message == nil || !strings.Contains(*card.Message, "2XA5-5PJM") || !strings.Contains(*card.Message, "Sign Grok in") {
+		t.Fatalf("%+v", card)
+	}
+	answer := wire.RequestsAnswer{ID: card.ID, Answer: wire.RequestAnswer{Form: &wire.RequestFormAnswer{Action: wire.AnswerElicitationRequestActionAccept}}}
+	if _, err := d.answerRequest(answer, nil); err == nil || !strings.Contains(err.Error(), "still waiting") {
+		t.Fatalf("Done before the code: %v", err)
+	}
+	must(t, os.WriteFile(filepath.Join(home, "entered"), nil, 0o600))
+	signInFromTheCard(t, d, answer)
+	if !grokSessionSignIn() || d.needsSignIn("grok") != nil {
+		t.Fatal("not signed in")
+	}
+}
+
+func TestExpiredGrokCardIsReplacedWithoutAnotherTurn(t *testing.T) {
+	fakeRuntimes(t)
+	fakeSignInTools(t)
+	setFor(t, &headlessSignInTime, 800*time.Millisecond)
+	d, c := start(t, t.TempDir())
+	defer d.Shutdown()
+	asAServer(t)
+	id := startAgent(t, c, 1, t.TempDir(), "")
+	d.raiseSignInCard(id, "grok")
+	first := theCard(t, d)
+
+	var replacement wire.ElicitationRequest
+	waitFor(t, "a replacement device-code card", func() bool {
+		for _, card := range d.pendingElicitations() {
+			if card.ID != first.ID {
+				replacement = card
+				return true
+			}
+		}
+		return false
+	})
+	if replacement.Mode.URL == nil || replacement.Mode.URL.Value != first.Mode.URL.Value {
+		t.Fatalf("replacement card %+v, first card %+v", replacement, first)
+	}
+}
+
 func TestExpiredCodexCardIsReplacedWithoutAnotherTurn(t *testing.T) {
 	fakeRuntimes(t)
 	fakeSignInTools(t)
