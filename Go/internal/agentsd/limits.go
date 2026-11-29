@@ -4,6 +4,7 @@ import (
 	"cmp"
 	"errors"
 	"log"
+	"maps"
 	"regexp"
 	"slices"
 	"strings"
@@ -344,11 +345,8 @@ func (d *Daemon) markOut(key string, why wire.AllowanceStateOutReason, until *wi
 }
 
 func (d *Daemon) raiseAllowanceOut(key, reason string, s wire.AllowanceState) {
-	runtimeID, _, _ := strings.Cut(key, ":")
-	details := map[string]string{"runtime": runtimeID, "reason": reason}
-	if id := keyAccount(key); id != "" {
-		details["account"] = id
-	}
+	details := allowanceEventDetails(key)
+	details["reason"] = reason
 	if o := s.Status.Out; o != nil && o.RetryAfter != nil {
 		details["retry_after"] = o.RetryAfter.Time().UTC().Format(time.RFC3339)
 	}
@@ -507,15 +505,21 @@ func (d *Daemon) notePlanWindow(l *live, key string, w *wire.RateLimitInfo) {
 	l.mu.Lock()
 	l.rateLimit = w
 	l.mu.Unlock()
-	at := time.Now()
+	// Keep crossing events in the order of their readings. Raising an event can
+	// start a workflow, so release allowMu before raising it.
+	d.allowReadingMu.Lock()
+	defer d.allowReadingMu.Unlock()
+	at := nowFunc()
 	t := wire.DateOf(at)
 	changed := false
+	var crossing *wire.EventDraft
 	d.allowMu.Lock()
 	states := d.allowancesLocked()
 	s, ok := states[key]
 	if !ok {
 		s = availableState(key)
 	}
+	previousLow := d.allowLow[key]
 	if w.RateLimitType != nil || w.ResetsAt != nil || w.Utilization != nil {
 		r := wire.AllowanceReading{Window: w.RateLimitType, Used: w.Utilization, ResetsAt: w.ResetsAt, Spent: rateLimitRejected(w),
 			NearlySpent: w.Status != nil && *w.Status == "allowed_warning", At: t}
@@ -523,6 +527,10 @@ func (d *Daemon) notePlanWindow(l *live, key string, w *wire.RateLimitInfo) {
 			u := *r.Used / 100
 			r.Used = &u
 		}
+		var windows map[string]bool
+		windows, crossing = allowanceCrossing(key, previousLow, r)
+		d.allowLow[key] = windows
+		changed = !maps.Equal(windows, previousLow)
 		if b := s.Reading; b == nil || !sameReading(*b, r) || at.Sub(b.At.Time()) >= readingKeptFor {
 			s.Reading, changed = &r, true
 		}
@@ -536,9 +544,15 @@ func (d *Daemon) notePlanWindow(l *live, key string, w *wire.RateLimitInfo) {
 	}
 	if changed {
 		states[key] = s
-		d.saveAllowancesLocked()
+		if !d.saveAllowancesLocked() {
+			d.allowLow[key] = previousLow
+			crossing = nil
+		}
 	}
 	d.allowMu.Unlock()
+	if crossing != nil {
+		d.raise(*crossing)
+	}
 	if changed {
 		d.tellAllowances()
 	}

@@ -24,17 +24,25 @@ import (
 // runtimes/allowancesChanged at most once a second.
 
 type allowanceBook struct {
-	allowMu       sync.Mutex
-	allowLoaded   bool
-	allowances    map[string]wire.AllowanceState
-	accounts      map[string]wire.RuntimeAccount
-	allowPending  bool
-	allowTold     time.Time
-	allowStopped  bool
-	allowChecking map[string]bool
+	allowMu        sync.Mutex
+	allowReadingMu sync.Mutex
+	allowLow       map[string]map[string]bool
+	allowLoaded    bool
+	allowances     map[string]wire.AllowanceState
+	accounts       map[string]wire.RuntimeAccount
+	allowPending   bool
+	allowTold      time.Time
+	allowStopped   bool
+	allowChecking  map[string]bool
 	// allowProbe, when set, answers a due check in place of starting a runtime. Tests set it
 	// under allowMu. Nil starts the runtime.
 	allowProbe func(ctx context.Context, runtimeID string, account *wire.AccountProfile, skip map[string]bool) bool
+}
+
+// storedAllowance keeps event state on disk with its credential.
+type storedAllowance struct {
+	wire.AllowanceState
+	LowWindows map[string]bool `json:"lowWindows,omitempty"`
 }
 
 func (d *Daemon) allowancesPath() string { return filepath.Join(d.Store.Loc.Root, "allowances.json") }
@@ -43,11 +51,13 @@ func (d *Daemon) allowancesLocked() map[string]wire.AllowanceState {
 	if !d.allowLoaded {
 		d.allowLoaded = true
 		d.allowances = map[string]wire.AllowanceState{}
-		var list []wire.AllowanceState
+		d.allowLow = map[string]map[string]bool{}
+		var list []storedAllowance
 		readStore(d.allowancesPath(), &list, "starting with every runtime available")
-		for _, s := range list {
-			if s, ok := agedAllowance(s, nowFunc()); ok {
+		for _, record := range list {
+			if s, ok := agedAllowance(record.AllowanceState, nowFunc()); ok {
 				d.allowances[s.CredentialKey] = s
+				d.allowLow[s.CredentialKey] = record.LowWindows
 			}
 		}
 	}
@@ -130,12 +140,12 @@ func allowanceRateLimitAt(s wire.AllowanceState) wire.Date {
 func (d *Daemon) boundAllowancesLocked(at time.Time) {
 	for key, s := range d.allowances {
 		s, ok := agedAllowance(s, at)
-		if ok && allowanceBytes(s) > allowanceMostBytes {
+		if ok && allowanceBytes(storedAllowance{s, d.allowLow[key]}) > allowanceMostBytes {
 			s.LastRateLimit, s.Reading, s.Weeks, s.RateLimitStreak = nil, nil, nil, []wire.Date{}
-			ok = allowanceBytes(s) <= allowanceMostBytes
+			ok = allowanceBytes(storedAllowance{s, d.allowLow[key]}) <= allowanceMostBytes
 		}
 		if !ok {
-			delete(d.allowances, key)
+			d.deleteAllowanceLocked(key)
 			continue
 		}
 		d.allowances[key] = s
@@ -144,11 +154,16 @@ func (d *Daemon) boundAllowancesLocked(at time.Time) {
 		return cmp.Or(cmp.Compare(allowanceNews(d.allowances[a]), allowanceNews(d.allowances[b])), cmp.Compare(a, b))
 	})
 	for _, key := range keys[:max(0, len(keys)-allowancesMost)] {
-		delete(d.allowances, key)
+		d.deleteAllowanceLocked(key)
 	}
 }
 
-func allowanceBytes(s wire.AllowanceState) int {
+func (d *Daemon) deleteAllowanceLocked(key string) {
+	delete(d.allowances, key)
+	delete(d.allowLow, key)
+}
+
+func allowanceBytes(s storedAllowance) int {
 	b, err := diskjson.Marshal(s)
 	if err != nil {
 		return allowanceMostBytes + 1
@@ -171,11 +186,11 @@ func (d *Daemon) sweepAllowances(at time.Time) {
 	}
 }
 
-func (d *Daemon) saveAllowancesLocked() {
+func (d *Daemon) saveAllowancesLocked() bool {
 	d.boundAllowancesLocked(nowFunc())
-	list := []wire.AllowanceState{}
-	for _, s := range d.allowances {
-		list = append(list, s)
+	list := []storedAllowance{}
+	for key, s := range d.allowances {
+		list = append(list, storedAllowance{s, d.allowLow[key]})
 	}
 	sort.Slice(list, func(i, j int) bool { return list[i].CredentialKey < list[j].CredentialKey })
 	b, err := diskjson.Marshal(list)
@@ -186,6 +201,7 @@ func (d *Daemon) saveAllowancesLocked() {
 	if err != nil {
 		log.Printf("allowances: could not save: %v", err)
 	}
+	return err == nil
 }
 
 // ownKey is a runtime's own credential: its sign-in.
@@ -391,11 +407,8 @@ func (d *Daemon) tellAllowances() {
 
 // raiseAllowanceBack is cost.allowance_back for a credential, how it came back.
 func (d *Daemon) raiseAllowanceBack(key, how string) {
-	runtime, _, _ := strings.Cut(key, ":")
-	details := map[string]string{"runtime": runtime, "how": how}
-	if id := keyAccount(key); id != "" {
-		details["account"] = id
-	}
+	details := allowanceEventDetails(key)
+	details["how"] = how
 	d.raise(wire.EventDraft{Name: "cost.allowance_back", At: now(), Scope: macScope(), Sentence: d.credentialName(key) + "’s allowance came back.",
 		Details: details})
 }
