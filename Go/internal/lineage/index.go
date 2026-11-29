@@ -37,6 +37,12 @@ type Snapshot struct {
 	Labels    []string  `json:"labels,omitempty"`
 	UpdatedAt wire.Date `json:"updatedAt"`
 
+	// Work order fields are copied before the label list is capped.
+	CreatedAt *wire.Date `json:"createdAt,omitempty"`
+	Priority  string     `json:"priority,omitempty"`
+	Size      string     `json:"size,omitempty"`
+	OnHold    bool       `json:"onHold,omitempty"`
+
 	// Project documents keep their relative location and the lane filter.
 	Path  string `json:"path,omitempty"`
 	Forge string `json:"forge,omitempty"`

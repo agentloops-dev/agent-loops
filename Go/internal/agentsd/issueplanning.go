@@ -17,6 +17,7 @@ type issueLaneInput struct {
 	state           string
 	labels          []string
 	labelsTruncated bool
+	hasParent       *bool
 }
 
 // resolveIssueLane accepts the lane documents in the issue's project. An explicit
@@ -60,7 +61,7 @@ func (c *laneFilterCache) matchIssueLane(issue issueLaneInput, lane lineage.Snap
 	if err != nil || !strings.EqualFold(filter.topic, issue.repo.path) {
 		return false, false
 	}
-	return filter.matches(issue.state, issue.labels, issue.labelsTruncated)
+	return filter.matches(issue.state, issue.labels, issue.labelsTruncated, issue.hasParent)
 }
 
 // stampIssuePlanning adds attribution to a draft body. The caller supplies the goal
@@ -142,7 +143,7 @@ func (d *Daemon) attributeNewIssue(repo forgeRepo, labels []string, body string,
 		}
 	}
 	slices.Sort(selected)
-	input := issueLaneInput{repo: repo, state: lineage.SnapshotOpen, labels: labels}
+	input := issueLaneInput{repo: repo, state: lineage.SnapshotOpen, labels: labels, hasParent: new(parent.Ref != "")}
 	stamped, _, err := d.laneFilters.stampIssuePlanning(body, selected, "", input, lanes)
 	if err != nil {
 		return body

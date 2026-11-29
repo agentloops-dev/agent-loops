@@ -459,6 +459,8 @@ type issueJSON struct {
 	Comments    int             `json:"comments"`
 	UpdatedAt   string          `json:"updated_at"`
 	Milestone   *issueMilestone `json:"milestone"`
+
+	ParentIssueURL string `json:"parent_issue_url"`
 }
 
 type issueMilestone struct {

@@ -60,7 +60,7 @@ func (d *Daemon) workLaneBoard(project string) wire.WorkLaneBoard {
 	if len(lanes) == 0 {
 		return out
 	}
-	known, membership := matchBoardIssues(lanes, snapshots)
+	known, membership := matchBoardIssues(st, lanes, snapshots)
 	links, unordered, graph := d.boardLinks(st, lanes, known, membership)
 	out.Resolving = graph.Resolving != nil && *graph.Resolving
 	for ref, issue := range graph.Resolved {
@@ -96,7 +96,7 @@ func (d *Daemon) boardLanes(snapshots []lineage.Snapshot, scopes map[string]bool
 	return lanes
 }
 
-func matchBoardIssues(lanes []boardLane, snapshots []lineage.Snapshot) (map[string]lineage.Snapshot, map[string][]wire.WorkLaneName) {
+func matchBoardIssues(st lineage.Store, lanes []boardLane, snapshots []lineage.Snapshot) (map[string]lineage.Snapshot, map[string][]wire.WorkLaneName) {
 	issues := map[string][]lineage.Snapshot{}
 	for _, lane := range lanes {
 		issues[lane.filter.topic] = nil
@@ -118,21 +118,32 @@ func matchBoardIssues(lanes []boardLane, snapshots []lineage.Snapshot) (map[stri
 	membership := map[string][]wire.WorkLaneName{}
 	for i := range lanes {
 		lane := &lanes[i]
-		lane.collectIssues(issues[lane.filter.topic], membership)
+		lane.collectIssues(st, issues[lane.filter.topic], membership)
 	}
 
 	return known, membership
 }
 
-func (lane *boardLane) collectIssues(issues []lineage.Snapshot, membership map[string][]wire.WorkLaneName) {
+func (lane *boardLane) collectIssues(st lineage.Store, issues []lineage.Snapshot, membership map[string][]wire.WorkLaneName) {
 	var matches []lineage.Snapshot
 	for _, issue := range issues {
-		match, uncertain := lane.filter.matches(issue.State, issue.Labels, len(issue.Labels) >= lineage.SnapshotLabelsMost)
+		var hasParent *bool
+		if lane.filter.parentless {
+			node := wire.LineageNode{Kind: lineage.KindIssue, Ref: issue.Ref}
+			hasParent = new(slices.ContainsFunc(st.ActiveFrom(node, lineage.RelPartOf), func(edge wire.LineageLink) bool {
+				return edge.Source == lineage.SourceForge && edge.To.Kind == lineage.KindIssue
+			}))
+		}
+		match, uncertain := lane.filter.matches(issue.State, issue.Labels, len(issue.Labels) >= lineage.SnapshotLabelsMost, hasParent)
 		lane.Incomplete = lane.Incomplete || uncertain
 		if match {
 			matches = append(matches, issue)
 			membership[issue.Ref] = append(membership[issue.Ref], wire.WorkLaneName{Ref: lane.Ref, Title: lane.Title})
 		}
+	}
+	if lane.filter.forgeNext {
+		lane.collectForgeNextIssues(matches)
+		return
 	}
 	slices.SortFunc(matches, func(a, b lineage.Snapshot) int {
 		order := cmp.Compare(a.UpdatedAt, b.UpdatedAt)
@@ -143,6 +154,30 @@ func (lane *boardLane) collectIssues(issues []lineage.Snapshot, membership map[s
 	})
 	for _, issue := range matches {
 		lane.Issues = append(lane.Issues, wire.WorkLaneIssue{Ref: issue.Ref, Title: issue.Title})
+	}
+}
+
+func (lane *boardLane) collectForgeNextIssues(matches []lineage.Snapshot) {
+	items := make([]wire.ForgeItem, 0, len(matches))
+	for _, issue := range matches {
+		item := wire.ForgeItem{Node: wire.LineageNode{Kind: issue.Type, Ref: issue.Ref}, Title: issue.Title,
+			CreatedAt: issue.CreatedAt}
+		if issue.CreatedAt == nil {
+			// Older snapshots contain labels but no work order fields.
+			item.Labels = forgeLabelsOf(issue.Labels, nil)
+			withPlanLabels(&item, forgeOwn{})
+			lane.Incomplete = true
+		} else {
+			item.Priority, item.OnHold = optional(issue.Priority), new(issue.OnHold)
+			if issue.Size != "" {
+				item.Labels = []wire.ForgeLabel{{Name: "size:" + issue.Size}}
+			}
+		}
+		items = append(items, item)
+	}
+	nextOrder(items)
+	for _, item := range items {
+		lane.Issues = append(lane.Issues, wire.WorkLaneIssue{Ref: item.Node.Ref, Title: item.Title})
 	}
 }
 
@@ -189,8 +224,8 @@ func (lane *boardLane) noteUnordered(nodes []wire.LineageNode, resolved map[stri
 			continue
 		}
 		r := resolved[node.Ref]
-		match, _ := lane.filter.matches(deref(r.State), r.Labels, false)
-		lane.Incomplete = lane.Incomplete || match || r.State == nil
+		match, uncertain := lane.filter.matches(deref(r.State), r.Labels, false, nil)
+		lane.Incomplete = lane.Incomplete || match || uncertain || r.State == nil
 	}
 }
 
@@ -229,7 +264,7 @@ func resolvedLaneNames(rawRef string, issue wire.LineageResolved, lanes []boardL
 	}
 	var names []wire.WorkLaneName
 	for _, lane := range lanes {
-		match, _ := lane.filter.matches(lineage.SnapshotOpen, issue.Labels, false)
+		match, _ := lane.filter.matches(lineage.SnapshotOpen, issue.Labels, false, nil)
 		if ref.Topic == lane.filter.topic && match {
 			names = append(names, wire.WorkLaneName{Ref: lane.Ref, Title: lane.Title})
 		}
@@ -237,14 +272,30 @@ func resolvedLaneNames(rawRef string, issue wire.LineageResolved, lanes []boardL
 	return names
 }
 
-func (f laneFilter) matches(state string, labels []string, truncated bool) (match, uncertain bool) {
+func (f laneFilter) matches(state string, labels []string, truncated bool, hasParent *bool) (match, uncertain bool) {
 	if state == lineage.SnapshotDeleted || (f.state != "" && state != f.state) {
 		return false, false
 	}
+	if f.parentless && deref(hasParent) {
+		return false, false
+	}
+	hasLabel := func(name string) bool {
+		return slices.ContainsFunc(labels, func(label string) bool { return strings.EqualFold(label, name) })
+	}
+	uncertain = f.parentless && hasParent == nil
 	for _, name := range f.labels {
-		if !slices.ContainsFunc(labels, func(label string) bool { return strings.EqualFold(label, name) }) {
-			return false, truncated
+		if !hasLabel(name) {
+			if !truncated {
+				return false, false
+			}
+			uncertain = true
 		}
 	}
-	return true, false
+	for _, name := range f.excluded {
+		if hasLabel(name) {
+			return false, false
+		}
+		uncertain = uncertain || truncated
+	}
+	return !uncertain, uncertain
 }
