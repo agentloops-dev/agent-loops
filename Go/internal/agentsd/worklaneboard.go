@@ -276,7 +276,7 @@ func (f laneFilter) matches(state string, labels []string, truncated bool, hasPa
 	if state == lineage.SnapshotDeleted || (f.state != "" && state != f.state) {
 		return false, false
 	}
-	if f.parentless && deref(hasParent) {
+	if f.parentless && hasParent != nil && *hasParent {
 		return false, false
 	}
 	hasLabel := func(name string) bool {
