@@ -90,9 +90,9 @@ iPhone and iPad cannot sign runtimes in: sign in on the Mac. Signing Claude or C
 this Mac also signs them in on your Linux servers: their requests go through this Mac.
 OpenCode on a server borrows the providers this Mac signed in to with a key; a browser
 sign-in such as ChatGPT stays on this Mac, and the sheet says which. Grok on a server signs
-in on the server. A question card shows the link and the device code. Grok keeps that
-sign-in in `~/.grok/auth.json`. An xAI key stays `XAI_API_KEY` in Secrets. For any other
-runtime on a server, sign in on the server itself; see
+in on the server with its subscription account. A question card shows the link and the device
+code. Grok keeps that sign-in in `~/.grok/auth.json`. Machine setup does not read `XAI_API_KEY`
+from Secrets for Grok. For any other runtime on a server, sign in on the server itself; see
 [Add a machine](add-a-machine.md).
 
 ## If it doesn't work
