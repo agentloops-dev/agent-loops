@@ -26,5 +26,5 @@ work already saved.
 
 ## Supporting decisions
 
-- [Product direction: availability and recovery](../explanation/direction.md#availability-and-recovery)
+- [Product direction: availability and recovery](../../docs/explanation/direction.md#availability-and-recovery)
 - [Server backup and restore](https://github.com/agentloops-dev/agent-loops/issues/1815)
