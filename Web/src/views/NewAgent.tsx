@@ -27,7 +27,7 @@ import { formFor, keepForm, keepLevels, keptForm, keptLevels } from "../model/st
 import { type AutoPick, autoLine, autoPersona, personaChoices, withPersonaLabels } from "../model/personas";
 import { sandboxCardTitle, sandboxChoiceWords, sandboxChoices, sandboxExplanation, sandboxOverrideWords, sandboxState,
   sandboxStateWords, sandboxWhy, startWithout, fixedSandbox, sandboxRefusedBy } from "../model/sandbox";
-import { autoID, autoWords, cellOf, fieldWords, followsSettings, levelMeaning, levelWords, matchLevel, noneIncluded, picksWords, sandboxValues } from "../model/levels";
+import { autoID, autoWords, cellOf, fieldWords, followsSettings, levelMeaning, levelWords, matchLevel, sandboxValues } from "../model/levels";
 import type { ACPPromptCapabilities, AutoPreview, ClientPermissionMode, Levels } from "../protocol/generated";
 import { attachmentNeeds } from "../model/attachments";
 import { accepted } from "../model/labels";
@@ -344,10 +344,10 @@ export function NewAgent({ store, host, folder, folderName, down, inBackground }
   const brokenPersonas = personas.value.filter((p) => p.problem !== undefined);
   const description = usablePersonas.find((p) => p.id === persona.value)?.description;
 
-  // What Auto would pick now, for "Picks Claude now" and each value's line (#2658).
+  // Check what can take the draft, including its attachment needs.
   const isAuto = chosenRuntime === autoID;
   useEffect(() => {
-    if (!chosenRuntime) return;
+    if (!isAuto) return;
     let current = true;
     void store.autoPreview(host, { cwd: cwd as never, levels: levels.value, ...(sandbox.value ? { sandbox: sandbox.value } : {}),
       ...(needs.value ? { needs: needs.value } : {}) })
@@ -386,11 +386,10 @@ export function NewAgent({ store, host, folder, folderName, down, inBackground }
   }
   const levelProps: LevelProps = {
     // On a named runtime too, so the menus show "⋯ <runtime>'s own" as the chat's do (#2889).
-    runtimeName: isAuto ? (autoPreview.value?.runtimeID ? runtimeNameOf(autoPreview.value.runtimeID) : undefined)
-      : chosenRuntime ? runtimeNameOf(chosenRuntime) : undefined,
+    runtimeName: chosenRuntime && !isAuto ? runtimeNameOf(chosenRuntime) : undefined,
     chosen: (field) => isAuto ? levels.value[field]
       : matchLevel(mappings, chosenRuntime ?? "", field, (id) => form.value.chosen[id] ?? form.value.options.find((o) => o.id === id)?.currentValue, levels.value[field]),
-    cell: (field, level) => cellOf(mappings, (isAuto ? autoPreview.value?.runtimeID : chosenRuntime) ?? "", field, level),
+    cell: (field, level) => isAuto ? undefined : cellOf(mappings, chosenRuntime ?? "", field, level),
     choose: (field, level) => {
       levels.value = { ...levels.value, [field]: level };
       if (field === "model" || field === "permission") keepLevels(levels.value);
@@ -405,11 +404,6 @@ export function NewAgent({ store, host, folder, folderName, down, inBackground }
   function runtimeNameOf(id: string): string {
     return listed.find((r) => r.runtime.id === id)?.runtime.name ?? id;
   }
-  // Under Auto in the chooser: what it picks now, or that none is included.
-  const excluded = store.autoSettings.value[store.macHostID.value]?.excluded ?? [];
-  const autoNote = runtimes.length && runtimes.every((r) => excluded.includes(r.runtime.id)) ? noneIncluded
-    : picksWords(autoPreview.value?.runtimeID ? runtimeNameOf(autoPreview.value.runtimeID) : undefined);
-
   const capabilityRuntime = isAuto ? autoPreview.value?.runtimeID : chosenRuntime;
   const capabilities = capabilityRuntime ? store.account(host, capabilityRuntime)?.promptCapabilities : undefined;
   // The runtime's accounts beyond its own sign-in (#840), the organisation's included (#999): the
@@ -439,8 +433,8 @@ export function NewAgent({ store, host, folder, folderName, down, inBackground }
     const w = where.value;
     const request: StartRequest = {
       runtimeID: chosenRuntime, cwd: folder as never, prompt: text, attachments,
-      startOptions: { values: form.value.chosen, extraArguments: [] },
-      ...(form.value.draftID ? { draftID: form.value.draftID as UUID } : {}),
+      startOptions: { values: isAuto ? {} : form.value.chosen, extraArguments: [] },
+      ...(!isAuto && form.value.draftID ? { draftID: form.value.draftID as UUID } : {}),
       additionalDirectories: folders.value as never[], mcpServers: [], labels: labels.value,
       ...(w.kind === "new" ? { worktree: { new: {} } } : w.kind === "existing" ? { worktree: { existing: { _0: w.root as never } } }
         : w.kind === "branch" ? { worktree: { branch: { _0: w.name } } } : w.kind === "named" ? { worktree: { named: { _0: w.name } } } : {}),
@@ -650,7 +644,7 @@ export function NewAgent({ store, host, folder, folderName, down, inBackground }
                 }}>
                 {!runtimes.length && <option value="">No runtime can start on this machine</option>}
                 {/* Auto first (#2658): the host picks the runtime when the session starts. */}
-                {runtimes.length > 0 && <option value={autoID}>{autoWords} — {autoNote}</option>}
+                {runtimes.length > 0 && <option value={autoID}>{autoWords}</option>}
                 {/* In runs only when one is out, as the window's chooser (065). */}
                 {runs.out.length ? <optgroup label="Available">{runs.available.map(runtimeOption)}</optgroup> : runs.available.map(runtimeOption)}
                 {runs.out.length > 0 && <optgroup label="Out">{runs.out.map(runtimeOption)}</optgroup>}
@@ -659,7 +653,7 @@ export function NewAgent({ store, host, folder, folderName, down, inBackground }
             </label>
             {/* Which of the runtime's accounts (#840, #999): only when it has more than one. One the
                 organisation's policy refuses is shown, dimmed, and cannot be chosen. */}
-            {choices.shows && <label class="pill select" title="Account">
+            {!isAuto && choices.shows && <label class="pill select" title="Account">
               <span aria-hidden="true">{choices.name(accountID.value)} ▾</span>
               <select aria-label="Account" value={chosenAccount?.id ?? ownSignInID} disabled={down}
                 onChange={(e) => {
@@ -695,8 +689,7 @@ export function NewAgent({ store, host, folder, folderName, down, inBackground }
             </div>
           )}
           {isAuto ? (
-            // On Auto: Permission mode, Sandbox and Model, each said as it is on the runtime Auto
-            // picks now; no Permission requests, which follow the mode (FR-010).
+            // Auto offers shared choices. Permission requests follow the permission mode.
             <div class="menus" role="group" aria-label="Settings for this session">
               <LevelSelect field="permission" levels={levelProps} own={[]} disabled={down} />
               <label class="pill select" title={fieldWords.sandbox}>
@@ -707,11 +700,10 @@ export function NewAgent({ store, host, folder, folderName, down, inBackground }
                     sandbox.value = v === "runtime" ? undefined : v;
                   }}>
                   {sandboxValues.map((v) => {
-                    const cell = levelProps.cell("sandbox", v);
                     // While the organisation requires the sandbox, each choice but On is shown, dimmed, not chosen (#998, #2891).
                     const refusedBy = sandboxRefusedBy(v, store.sandboxSetBy.value[host]);
                     return <option key={v} value={v} disabled={!!refusedBy} title={refusedBy ? line(refusedBy) : undefined}>
-                      {optionLabel(`${levelWords("sandbox", v)} — ${cell ? `${cell.words} on ${levelProps.runtimeName}` : levelMeaning("sandbox", v)}`, refusedBy)}</option>;
+                      {optionLabel(`${levelWords("sandbox", v)} — ${levelMeaning("sandbox", v)}`, refusedBy)}</option>;
                   })}
                 </select>
               </label>

@@ -70,7 +70,7 @@ import { hostNeedsUpdate } from "../model/capabilities";
 import { WorkingMark } from "./SessionRow";
 import { runningTool } from "../model/sidebar";
 import { composerReason } from "../model/orgPolicy";
-import { autoHeader, cellOf } from "../model/levels";
+import { autoHeader, autoID, autoWords, cellOf } from "../model/levels";
 import { PageTitle, chatCrumbs } from "./TopBar";
 import { startLineWords } from "../model/capacity";
 import { Icon } from "./Icon";
@@ -864,6 +864,7 @@ function Place({ store, host, agent }: { store: Store; host: string; agent: Agen
 
 /** The runtime the conversation is on (PromptBar's runtimeLabel): said, not offered. */
 function runtimeNameOn(store: Store, host: string, runtimeID: string): string {
+  if (runtimeID === autoID) return autoWords;
   return (store.runtimes.value[host] ?? []).find((r) => r.runtime.id === runtimeID)?.runtime.name ?? runtimeID;
 }
 
@@ -872,7 +873,7 @@ function RuntimeLabel({ store, host, agent }: { store: Store; host: string; agen
   const named = sessionRuntimeName(runtimeNameOn(store, host, agent.runtimeID), agent.runtimeID, agent.accountID,
     store.accountProfiles.value[host] ?? []);
   // An Auto agent says so, with the runtime it picked (#2658, FR-009).
-  const name = agent.auto ? autoHeader(named) : named;
+  const name = agent.auto && agent.runtimeID !== autoID ? autoHeader(named) : named;
   const title = agent.accountID === undefined ? "Runtime" : "Runtime and account";
   return <span class="pill" title={title} aria-label={`Runtime: ${name}`}>{name}</span>;
 }

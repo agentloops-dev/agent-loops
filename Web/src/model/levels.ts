@@ -57,8 +57,6 @@ export const bypassConfirm = {
 export const followsSettings = "follows Settings";
 export const ownWords = (runtimeName: string): string => `⋯ ${runtimeName}’s own`;
 export const onRuntime = (value: string, native: string, runtimeName: string): string => `${value}: ${native} on ${runtimeName}`;
-export const picksWords = (runtimeName: string | undefined): string => runtimeName ? `Picks ${runtimeName} now` : "No runtime can start now";
-export const noneIncluded = "No runtime included";
 export const autoHeader = (runtimeName: string): string => `${autoWords} · ${runtimeName}`;
 export const noRuntimeWords = (skipped: AutoSkip[], name: (id: string) => string): string =>
   skipped.length ? skipped.map((s) => `${name(s.runtimeID)}: ${s.reason}`).join("; ") : "No runtime can take this session.";
