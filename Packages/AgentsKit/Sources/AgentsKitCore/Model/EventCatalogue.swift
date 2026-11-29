@@ -201,13 +201,18 @@ public enum EventCatalogue {
         EventKind("person.away", .mac, [why], "You locked the screen or stepped away for 5 minutes.", macOnly: true),
         EventKind("person.back", .mac, [why], "You unlocked the screen or came back.", macOnly: true),
         EventKind("cost.limit_reached", .either, shown("limit") + about(), "A spending limit was reached."),
+        EventKind("cost.allowance_low", .mac,
+                  allowanceFilters + shown("left", "resets_at") + [EventDetail("reason", values: ["low", "on_course"])],
+                  "A runtime's allowance is low."),
+        EventKind("cost.allowance_ok", .mac, allowanceFilters + shown("left", "resets_at"),
+                  "A runtime's allowance has recovered."),
         EventKind("cost.allowance_out", .mac,
-                  shown("runtime", "until", "retry_after") + [EventDetail("reason", values: [
+                  allowanceFilters + shown("until", "retry_after") + [EventDetail("reason", values: [
                       "allowance spent", "credit used up", "paid extra usage began", "still rate limited",
                       "runtime failed", "learned from another host",
                   ])],
                   "A runtime's allowance ran out."),
-        EventKind("cost.allowance_back", .mac, shown("runtime") + [EventDetail("how", values: [
+        EventKind("cost.allowance_back", .mac, allowanceFilters + [EventDetail("how", values: [
                       "worked", "answering", "another host", "person", "time", "check",
                   ])],
                   "A runtime's allowance came back."),
@@ -229,6 +234,10 @@ public enum EventCatalogue {
     }
 
     private static func shown(_ keys: String...) -> [EventDetail] { keys.map { EventDetail($0) } }
+
+    private static let allowanceFilters = [
+        EventDetail("runtime", isFilter: true), EventDetail("account", isFilter: true),
+    ]
 
     private static let outcome = EventDetail("outcome", values: WorkOutcome.allCases.map(\.rawValue))
 
