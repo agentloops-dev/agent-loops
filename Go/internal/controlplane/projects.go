@@ -436,7 +436,13 @@ func (m *Methods) setProjectRepository(ctx context.Context, request wire.Project
 	if err := validateProjectRepository(request.Repository); err != nil {
 		return wire.Project{}, err
 	}
-	kept, err := m.records.ChangeProject(ctx, request.ID, func(p *records.Project) (*records.Project, error) {
+	return m.updateProject(ctx, request.ID, user, admin, func(next *records.Project) {
+		next.Repository = request.Repository
+	})
+}
+
+func (m *Methods) updateProject(ctx context.Context, id, user string, admin bool, update func(*records.Project)) (wire.Project, error) {
+	kept, err := m.records.ChangeProject(ctx, id, func(p *records.Project) (*records.Project, error) {
 		if p == nil || p.IsRemoved() {
 			return nil, fail(invalidParams, "There is no such project.")
 		}
@@ -444,13 +450,13 @@ func (m *Methods) setProjectRepository(ctx context.Context, request wire.Project
 			return nil, fail(notPermitted, "Only the project's owner or an admin can change it.")
 		}
 		next := *p
-		next.Repository = request.Repository
+		update(&next)
 		return &next, nil
 	})
 	if err != nil {
 		return wire.Project{}, err
 	}
-	m.s.projectsChanged(request.ID, false)
+	m.s.projectsChanged(id, false)
 	return projectOnWire(*kept, nil, true), nil
 }
 
