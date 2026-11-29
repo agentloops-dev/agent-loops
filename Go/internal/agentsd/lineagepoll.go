@@ -99,7 +99,7 @@ func (d *Daemon) pollLineage(ctx context.Context, cursors map[string]lineagePoll
 	return next
 }
 
-// Check IDs after the changed-since reads, so an inventory does not hold up other sources.
+// GitHub has its own inventory loop. Keep the existing schedule for other forges.
 func (d *Daemon) reconcileLineageIDs(ctx context.Context, sources []wire.ForgeSource, cursors map[string]lineagePollCursor, now time.Time) {
 	var snapshots []lineage.Snapshot
 	for _, s := range sources {
@@ -107,7 +107,7 @@ func (d *Daemon) reconcileLineageIDs(ctx context.Context, sources []wire.ForgeSo
 			return
 		}
 		c, known := cursors[s.Source]
-		if !known || now.Sub(c.IDsAt.Time()) < lineagePollIDEvery {
+		if s.Forge == "github" || !known || now.Sub(c.IDsAt.Time()) < lineagePollIDEvery {
 			continue
 		}
 		if snapshots == nil {
@@ -252,6 +252,10 @@ func lineageForgeEdges(item wire.ForgeItem, detail wire.ForgeItemDetail, blocker
 // IDs is the full check from #6349. Only consider nodes already copied, and only infer
 // a deletion from a complete read of their source.
 func (d *Daemon) pollLineageIDs(ctx context.Context, source wire.ForgeSource, snapshots []lineage.Snapshot, now time.Time) error {
+	return d.reconcileLineageInventory(ctx, source, snapshots, now, nil)
+}
+
+func (d *Daemon) reconcileLineageInventory(ctx context.Context, source wire.ForgeSource, snapshots []lineage.Snapshot, now time.Time, inventory *githubLineageInventory) error {
 	st := d.lineage()
 	missing := map[wire.LineageNode]lineage.Snapshot{}
 	for _, s := range snapshots {
@@ -263,8 +267,18 @@ func (d *Daemon) pollLineageIDs(ctx context.Context, source wire.ForgeSource, sn
 		}
 	}
 	r := wire.ForgeIdsRequest{Source: source.Source, Kinds: source.Kinds}
+	if inventory != nil {
+		// A kind with no cached nodes cannot yield a deletion.
+		var kinds []string
+		for n := range missing {
+			if !slices.Contains(kinds, n.Kind) {
+				kinds = append(kinds, n.Kind)
+			}
+		}
+		r.Kinds = kinds
+	}
 	for len(missing) > 0 {
-		page, err := d.forgeIds(ctx, r)
+		page, err := d.forgeIdsWithInventory(ctx, r, inventory)
 		if err != nil {
 			return err
 		}
@@ -275,6 +289,12 @@ func (d *Daemon) pollLineageIDs(ctx context.Context, source wire.ForgeSource, sn
 			break
 		}
 		r.PageCursor = page.NextPageCursor
+	}
+	if err := ctx.Err(); err != nil {
+		return err
+	}
+	if inventory != nil {
+		now = time.Now()
 	}
 	for _, s := range missing {
 		s.State = lineage.SnapshotDeleted
