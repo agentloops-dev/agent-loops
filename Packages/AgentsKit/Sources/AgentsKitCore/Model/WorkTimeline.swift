@@ -355,7 +355,8 @@ public enum WorkTimeline {
         /// Its chip's words, after its title (#6089): *High*, *Medium* or *Low*; nil for none.
         public var chip: String? { WorkPlan.priorityWords(priority) }
 
-        public var id: String { epic.ref }
+        public var planningBand: PlanningBand?
+        public var id: String { planningBand.map { "\($0.id)|\(epic.ref)" } ?? epic.ref }
 
         /// When the work stopped, on an open block where that was before Now (a minute's slack): the hover card says so.
         public func stopped(now: Date) -> Date? {
@@ -504,12 +505,92 @@ public enum WorkTimeline {
         return out
     }
 
+    public struct PlanningBand: Sendable, Hashable, Identifiable {
+        public let id: String
+        public let title: String
+    }
+
+    /// Index current goal and lane membership by epic. A direct link or a link to a child qualifies.
+    public static func planningBands(
+        _ timeline: DaemonAPI.WorkTimeline, goals: [DaemonAPI.WorkGoalSummary], lanes: [DaemonAPI.WorkLaneColumn]
+    ) -> [String: [PlanningBand]] {
+        var byIssue: [String: [Int]] = [:]
+        var bands: [PlanningBand] = []
+        func add(_ id: String, _ title: String, _ refs: [String]) {
+            let index = bands.count
+            bands.append(PlanningBand(id: id, title: title))
+            for ref in refs { byIssue[ref, default: []].append(index) }
+        }
+        for goal in goals { add(goal.ref, "Goal: \(goal.title)", goal.issueRefs ?? []) }
+        for lane in lanes { add(lane.ref, "Lane: \(lane.title)", lane.issues.map(\.ref)) }
+
+        var result: [String: [PlanningBand]] = [:]
+        for epic in timeline.epics {
+            let ref = epic.item.node.ref
+            let refs = [ref] + epic.children.map(\.item.node.ref)
+            let indices = Set(refs.flatMap { byIssue[$0] ?? [] })
+            if !indices.isEmpty { result[ref] = indices.sorted().map { bands[$0] } }
+        }
+        return result
+    }
+
+    public struct PlanningGroup<Item>: Identifiable {
+        public let band: PlanningBand?
+        public let items: [Item]
+
+        public var id: String? { band?.id }
+    }
+
+    /// A block can appear in every document it serves. Keep the priority layout for other blocks.
+    public static func planningGroups<Item>(
+        _ items: [Item], line: KeyPath<Item, Line>, membership: [String: [PlanningBand]]
+    ) -> [PlanningGroup<Item>] {
+        var groups: [PlanningBand: [Item]] = [:]
+        var other: [Item] = []
+        for item in items {
+            guard let bands = membership[item[keyPath: line].epic.ref] else {
+                other.append(item)
+                continue
+            }
+            for band in bands { groups[band, default: []].append(item) }
+        }
+        return groups.sorted { ($0.key.title, $0.key.id) < ($1.key.title, $1.key.id) }
+            .map { PlanningGroup(band: $0.key, items: $0.value) } + [PlanningGroup(band: nil, items: other)]
+    }
+
+    public static func planningLayout(
+        _ lines: [Line], membership: [String: [PlanningBand]]
+    ) -> (lines: [Line], bands: [Band]) {
+        var packed: [Line] = []
+        var labels: [Band] = []
+        var first = 0
+        for group in planningGroups(lines, line: \.self, membership: membership) {
+            let rows = layout(group.items)
+            let count = rowCount(rows)
+            if let document = group.band {
+                labels.append(Band(band: 2, words: document.title, row: first, rows: count, document: document))
+            } else {
+                labels += bands(rows).map { Band(band: $0.band, words: $0.words, row: first + $0.row, rows: $0.rows) }
+            }
+            packed += rows.map { line in
+                var line = line
+                line.planningBand = group.band
+                line.row += first
+                return line
+            }
+            first += count
+        }
+        return (packed, labels)
+    }
+
     /// The bands in use, each with its first row and its rows, the top first (#6089).
     public struct Band: Sendable, Hashable {
         public var band: Int
         public var words: String
         public var row: Int
         public var rows: Int
+        public var document: PlanningBand?
+        public var id: String { document?.id ?? String(band) }
     }
 
     public static func bands(_ lines: [Line]) -> [Band] {

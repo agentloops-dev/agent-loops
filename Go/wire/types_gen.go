@@ -18779,6 +18779,9 @@ type WorkGoalSummary struct {
 	// Linked issues whose state is unknown.
 	Unresolved int64 `json:"unresolved"`
 
+	// Current linked issues, excluding issues known to be deleted.
+	IssueRefs []string `json:"issueRefs,omitzero"`
+
 	Status WorkGoalStatus `json:"status"`
 }
 

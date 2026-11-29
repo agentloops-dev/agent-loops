@@ -18,6 +18,7 @@ public extension DaemonAPI {
         public let open: Int
         public let blocked: Int
         public let unresolved: Int
+        public let issueRefs: [String]?
         public let status: WorkGoalStatus
 
         public var id: String { ref }
