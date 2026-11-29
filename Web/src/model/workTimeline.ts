@@ -4,7 +4,7 @@
 // only that ghost, from Now.
 // No individual issue is drawn, and an epic on hold only with the On hold toggle on (Alex, 2026-11-24, 2026-11-25; #7335). The range, the blocks, their rows, the marks and the words; the
 // view draws them in SVG. Times are milliseconds since 1970.
-import type { Agent, ForgeItem, ForgeLabel, LineageNode, LineageSessionOn, WireDate, WorkTimeline, WorkTimelineBacktest } from "../protocol/generated";
+import type { Agent, ForgeItem, ForgeLabel, LineageNode, LineageSessionOn, WireDate, WorkGoalSummary, WorkLaneColumn, WorkTimeline, WorkTimelineBacktest } from "../protocol/generated";
 import { fromWireDate } from "../protocol/dates";
 import { shortAge, shortRef } from "./work";
 import { oneEach } from "./workLists";
@@ -228,8 +228,77 @@ export function layout(lines: readonly TimelineLine[], gap = packGap): TimelineL
   return [...out, ...held.map(({ l }, i) => ({ ...l, row: first + i }))];
 }
 
+interface PlanningBand { id: string; title: string }
+
+/** Index current goal and lane membership by epic, including links to its children. */
+export function planningBands(timeline: WorkTimeline, goals: readonly WorkGoalSummary[], lanes: readonly WorkLaneColumn[]) {
+  const byIssue = new Map<string, number[]>();
+  const documents: PlanningBand[] = [];
+  const add = (id: string, title: string, refs: readonly string[]) => {
+    const index = documents.length;
+    documents.push({ id, title });
+    for (const ref of refs) {
+      const found = byIssue.get(ref);
+      if (found) found.push(index);
+      else byIssue.set(ref, [index]);
+    }
+  };
+  for (const goal of goals) add(goal.ref, `Goal: ${goal.title}`, goal.issueRefs ?? []);
+  for (const lane of lanes) add(lane.ref, `Lane: ${lane.title}`, lane.issues.map((issue) => issue.ref));
+
+  const result = new Map<string, PlanningBand[]>();
+  for (const epic of timeline.epics) {
+    const ref = epic.item.node.ref;
+    const refs = [ref, ...epic.children.map((child) => child.item.node.ref)];
+    const indices = new Set(refs.flatMap((issue) => byIssue.get(issue) ?? []));
+    if (indices.size) result.set(ref, [...indices].sort((a, b) => a - b).map((index) => documents[index]!));
+  }
+  return result;
+}
+
+/** A block can appear in every document it serves. Other blocks keep their priority order. */
+export function planningGroups<Item>(items: readonly Item[], line: (item: Item) => TimelineLine,
+                                     membership: ReadonlyMap<string, PlanningBand[]>) {
+  const groups = new Map<PlanningBand, Item[]>();
+  const other: Item[] = [];
+  for (const item of items) {
+    const found = membership.get(line(item).epic);
+    if (!found) {
+      other.push(item);
+      continue;
+    }
+    for (const band of found) {
+      const members = groups.get(band);
+      if (members) members.push(item);
+      else groups.set(band, [item]);
+    }
+  }
+  return [
+    ...[...groups].sort(([a], [b]) => a.title < b.title ? -1 : a.title > b.title ? 1 : a.id < b.id ? -1 : 1)
+      .map(([document, items]) => ({ document, items })),
+    { document: undefined, items: other },
+  ];
+}
+
+export function planningLayout(lines: readonly TimelineLine[], membership: ReadonlyMap<string, PlanningBand[]>) {
+  const packed: TimelineLine[] = [];
+  const labels: TimelineBand[] = [];
+  let first = 0;
+  for (const { document, items } of planningGroups(lines, (line) => line, membership)) {
+    const rows = layout(items);
+    const count = rowCount(rows);
+    if (document) labels.push({ band: 2, words: document.title, row: first, rows: count, document });
+    else labels.push(...bands(rows).map((band) => ({ ...band, row: band.row + first })));
+    for (const row of rows) packed.push({
+      ...row, id: document ? `${document.id}|${row.id}` : row.id, row: row.row + first,
+    });
+    first += count;
+  }
+  return { lines: packed, bands: labels };
+}
+
 /** A band in use (#6089): its name, its first row and how many rows it has. */
-export interface TimelineBand { band: number; words: string; row: number; rows: number }
+export interface TimelineBand { band: number; words: string; row: number; rows: number; document?: PlanningBand }
 
 /** The bands in use, the top first. */
 export function bands(lines: readonly TimelineLine[]): TimelineBand[] {

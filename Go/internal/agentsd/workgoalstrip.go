@@ -105,6 +105,7 @@ func goalSummary(goal lineage.Snapshot, issues []wire.LineageNode, blockers map[
 		if status == lineage.SnapshotDeleted {
 			continue
 		}
+		out.IssueRefs = append(out.IssueRefs, issue.Ref)
 		out.Total++
 		switch status {
 		case lineage.SnapshotClosed:
@@ -118,6 +119,7 @@ func goalSummary(goal lineage.Snapshot, issues []wire.LineageNode, blockers map[
 			out.Unresolved++
 		}
 	}
+	slices.Sort(out.IssueRefs)
 	switch {
 	case out.Total == 0:
 		out.Status = wire.WorkGoalStatusNoIssues

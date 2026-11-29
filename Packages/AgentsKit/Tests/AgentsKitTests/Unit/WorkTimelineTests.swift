@@ -36,6 +36,27 @@ struct WorkTimelineTests {
 
     static let axis = WorkTimeline.Axis(interval: DateInterval(start: h(-24), end: h(24)), width: 960)
 
+    @Test func planningBandsKeepEveryMembershipAndLeaveOtherEpicsInPriorityBands() {
+        let timeline = DaemonAPI.WorkTimeline(epics: [
+            Self.epic(1, [Self.child(10, started: -3), Self.child(11, started: -2)]),
+            Self.epic(2, [Self.child(20, started: -1)]),
+        ])
+        let goal = DaemonAPI.WorkGoalSummary(
+            ref: "goal:delivery", title: "Delivery", done: 0, total: 2, open: 2, blocked: 0, unresolved: 0,
+            issueRefs: [Self.item(1).node.ref, Self.item(10).node.ref], status: .inProgress
+        )
+        let match = DaemonAPI.WorkLaneIssue(ref: Self.item(11).node.ref, title: "Issue 11", blockers: [])
+        let lane = DaemonAPI.WorkLaneColumn(ref: "lane:launch", title: "Launch", issues: [match], incomplete: false)
+        let membership = WorkTimeline.planningBands(timeline, goals: [goal], lanes: [lane])
+        let lines = WorkTimeline.lines(timeline, now: Self.now)
+        let result = WorkTimeline.planningLayout(lines, membership: membership)
+        #expect(result.bands.compactMap(\.document?.title) == ["Goal: Delivery", "Lane: Launch"])
+        #expect(result.lines.map(\.epic.ref) == [Self.item(1).node.ref, Self.item(1).node.ref, Self.item(2).node.ref])
+        #expect(result.lines.map(\.row) == [0, 1, 2])
+        #expect(Set(result.lines.map(\.id)).count == 3)
+        #expect(WorkTimeline.planningLayout(lines, membership: [:]).lines == WorkTimeline.layout(lines))
+    }
+
     @Test func theRangesPutNowInTheCentreAndWeekAtThreeQuarters() {
         #expect(WorkTimeline.Range.allCases.map(\.title) == ["1 Day", "2 Days", "Week"])
         let two = WorkTimeline.Range.twoDays.window(now: Self.now)
