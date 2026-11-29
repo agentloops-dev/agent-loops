@@ -426,3 +426,40 @@ func TestAMadeMachinesProjectsWaitForTheSendersAnswer(t *testing.T) {
 		t.Fatal("a pasted machine waits")
 	}
 }
+
+func TestSetupRetryTimeSurvivesStorageUntilTheStepMovesOn(t *testing.T) {
+	t.Parallel()
+	now := time.Date(2026, 11, 29, 9, 0, 0, 0, time.UTC)
+	step := wire.MachineSetupStepIDCreate
+	for _, state := range []wire.MachineSetupState{
+		wire.MachineSetupStateWaiting, wire.MachineSetupStateRunning, wire.MachineSetupStateNeedsYou,
+		wire.MachineSetupStateDone, wire.MachineSetupStateFailed,
+	} {
+		t.Run(string(state), func(t *testing.T) {
+			var old storedSetupStep
+			must(t, json.Unmarshal([]byte(`{"id":"create","state":"waiting"}`), &old))
+			st := newStoredSetup(now)
+			*st.step(step) = old
+			if st.wire(now, nil).Steps[0].NextAttemptAt != nil {
+				t.Fatal("old record has a retry time")
+			}
+
+			due := wire.DateOf(now.Add(time.Second))
+			_, _, err := st.report(wire.MachineSetupReport{Step: step, State: wire.MachineSetupStateWaiting,
+				Attempt: new(int64(1)), NextAttemptAt: &due}, now)
+			must(t, err)
+			data, err := json.Marshal(st)
+			must(t, err)
+			var kept storedSetup
+			must(t, json.Unmarshal(data, &kept))
+			if got := kept.wire(now, nil).Steps[0].NextAttemptAt; got == nil || *got != due {
+				t.Fatalf("retry date = %v, want %v", got, due)
+			}
+			_, _, err = kept.report(rep(step, state), now.Add(time.Second))
+			must(t, err)
+			if kept.step(step).NextAttemptAt != nil || kept.wire(now, nil).Steps[0].NextAttemptAt != nil {
+				t.Fatal("retry time was kept after the report cleared it")
+			}
+		})
+	}
+}
