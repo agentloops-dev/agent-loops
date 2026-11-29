@@ -57,6 +57,13 @@ it is done, **Runtimes** says Claude is installing. Codex installs the same way
 when you click **Install** under **Runtimes**. The server needs glibc 2.28 or later. Alpine
 (musl) can't run them.
 
+### Sign Grok in during machine setup
+
+When machine setup reaches **Sign-in**, the Mac window shows a Grok device-code card if Grok
+needs an account sign-in. Open its link, sign in with an existing Grok Build subscription
+account, type the code on that page, then click **Done** on the card. The sign-in stays on
+that machine. This setup flow does not read `XAI_API_KEY` or use an API key.
+
 ### Set the machine up with one command
 
 `agentsd install --join '<host code>'` is the one installer. Run it on the machine, by hand or through any channel that reaches it (ssh, `docker exec`, `gh codespace ssh`). It does steps 3 to 6 and step 8 of a machine's set-up, and says each step to the control plane as it ends, so the machine's page shows them:
@@ -195,11 +202,12 @@ browser. When an agent on a server needs to sign in, a question card gives you t
      Claude makes a sign-in that lasts a year, kept on the server for Agent Loops only.
    - **Codex:** type the code the sheet shows on the page, then click **Done**. If OpenAI
      does not take the code, turn on device code sign-in in ChatGPT's security settings.
-   - **Grok:** type the code the sheet shows on the page, then click **Done**. Grok keeps
-     that sign-in on the server, in `~/.grok/auth.json`.
+   - **Grok:** type the code the sheet shows on the page, then click **Done**. Sign in with
+     an existing Grok Build subscription account. Grok keeps that sign-in on the server, in
+     `~/.grok/auth.json`.
 3. Or, for Claude or Codex, click **Use an API Key Instead**, and paste an Anthropic or OpenAI
    API key. For Claude, a token that `claude setup-token` made on another computer works too.
-   Grok's sheet has no API key. An xAI key is `XAI_API_KEY` in Secrets.
+   Grok's sheet has no API key, and machine setup does not read an xAI key from Secrets.
 
 The row then says **Signed in on this machine**. If the sign-in ends, use **Sign in again**.
 
