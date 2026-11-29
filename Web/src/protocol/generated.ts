@@ -18766,6 +18766,9 @@ export interface Methods {
   "approvals/answer": { params: ApprovalAnswer; result: FolderSummary };
   "approvals/read": { params: ApprovalReadRequest; result: GuardedChangeReading };
   "artifact/write": { params: ArtifactWriteRequest; result: Empty };
+  "artifacts/get": { params: ArtifactGet; result: ArtifactGot };
+  "artifacts/getPolicy": { params: ArtifactPolicyAsk; result: ArtifactPolicyResult };
+  "artifacts/setPolicy": { params: ArtifactPolicySet; result: ArtifactPolicyResult };
   "attention/pending": { params: Empty; result: AttentionPending };
   "audit/export": { params: AuditQuery; result: AuditExport };
   "audit/list": { params: AuditQuery; result: AuditList };
@@ -19270,6 +19273,9 @@ export const MethodTarget = {
   "approvals/answer": "host",
   "approvals/read": "host",
   "artifact/write": "host",
+  "artifacts/get": "control",
+  "artifacts/getPolicy": "control",
+  "artifacts/setPolicy": "control",
   "attention/pending": "host",
   "audit/export": "control",
   "audit/list": "control",

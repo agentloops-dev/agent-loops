@@ -98,6 +98,16 @@ dialog.sheet:has(.account-details) { width: min(600px, calc(100vw - 32px)); max-
 .report-policy .budget-field input { width: 7em; text-align: right; }
 .report-policy .sheet-actions { display: flex; gap: 8px; align-items: center; justify-content: flex-end; }
 
+.artifact-policy, .artifact-policy form, .artifact-hold { display: flex; flex-direction: column; gap: 8px; }
+.artifact-policy { max-width: 520px; }
+.artifact-policy .setting { display: flex; align-items: center; justify-content: space-between; gap: 8px; flex-wrap: wrap; }
+.artifact-policy :is(button, select, .select-label) { align-self: flex-start; }
+.artifact-policy input[type="number"] { width: 8em; }
+.artifact-policy .artifact-reference { flex: 1 1 15em; min-width: 0; }
+.artifact-policy .sheet-actions { display: flex; justify-content: flex-end; }
+.artifact-hold { border: 1px solid var(--paper-rule); padding: 12px; border-radius: var(--radius-card); }
+.artifact-policy :is(p, h3) { margin: 0; }
+
 
 /* A machine page's Sessions (#5490). */
 .machine-session-group h4 { margin: 10px 0 2px; font-weight: 600; }
