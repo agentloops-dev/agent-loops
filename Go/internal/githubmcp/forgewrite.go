@@ -242,12 +242,16 @@ func (g *RealGitHub) issueID(ctx context.Context, repo string, number int) (int6
 
 // CreateIssue opens an issue in repo with labels (GitHub makes a label that the repo does not
 // have), and is its number and URL.
-func (g *RealGitHub) CreateIssue(ctx context.Context, repo, title string, labels []string) (int, string, error) {
+func (g *RealGitHub) CreateIssue(ctx context.Context, repo, title, body string, labels []string) (int, string, error) {
 	if _, _, err := ownerName(repo); err != nil {
 		return 0, "", err
 	}
-	body, _ := json.Marshal(map[string]any{"title": title, "labels": append([]string{}, labels...)})
-	data, err := g.do(ctx, http.MethodPost, fmt.Sprintf("repos/%s/issues", repo), body, false)
+	fields := map[string]any{"title": title, "labels": append([]string{}, labels...)}
+	if body != "" {
+		fields["body"] = body
+	}
+	payload, _ := json.Marshal(fields)
+	data, err := g.do(ctx, http.MethodPost, fmt.Sprintf("repos/%s/issues", repo), payload, false)
 	if err != nil {
 		return 0, "", err
 	}

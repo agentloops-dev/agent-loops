@@ -18,7 +18,7 @@ func TestLivePriorityField(t *testing.T) {
 	g, repo := liveGitHub(t)
 	ctx, cancel := context.WithTimeout(context.Background(), 2*time.Minute)
 	defer cancel()
-	n, url, err := g.CreateIssue(ctx, repo, "Live #6091: a priority ("+time.Now().UTC().Format("2006-01-02 15:04")+")", nil)
+	n, url, err := g.CreateIssue(ctx, repo, "Live #6091: a priority ("+time.Now().UTC().Format("2006-01-02 15:04")+")", "", nil)
 	if err != nil {
 		t.Fatalf("create: %v", err)
 	}

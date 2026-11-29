@@ -1,7 +1,9 @@
 package agentsd
 
 import (
+	"encoding/json"
 	"fmt"
+	"slices"
 	"strings"
 
 	"github.com/agentloops-dev/agent-loops/Go/internal/lineage"
@@ -97,4 +99,110 @@ func issuePlanningRef(raw, kind string) (string, error) {
 		return "", fmt.Errorf("expected a full %s ref, got %q", kind, raw)
 	}
 	return ref.String(), nil
+}
+
+// Agents choose a goal from its intended outcome and success criteria. This also
+// covers writes that go directly to a forge, outside the hosted GitHub connector.
+const issuePlanningBrief = "Before you file an issue, read the applicable goal and lane documents in " +
+	"planning/goals and planning/lanes. Add a Goal: line with the full goal ref for each goal the issue " +
+	"serves. Add a Lane: line with the full lane ref if a lane is explicitly chosen or exactly one " +
+	"lane query matches the new issue. Use the refs from the documents and leave uncertain attribution open."
+
+func (d *Daemon) attributeNewIssue(repo forgeRepo, labels []string, body string, parent wire.LineageNode) string {
+	st := d.lineage()
+	goals, lanes := d.issuePlanningDocs(repo, st)
+	if len(goals) == 0 && len(lanes) == 0 {
+		return body
+	}
+	// Existing references already carry attribution. Leave them in place.
+	hasGoal := false
+	for _, edge := range lineageForgeEdges(wire.ForgeItem{}, wire.ForgeItemDetail{Body: body}, nil) {
+		switch edge.To.Kind {
+		case lineage.KindGoal:
+			hasGoal = true
+		case lineage.KindLane:
+			lanes = nil
+		}
+	}
+	var selected []string
+	if !hasGoal {
+		if parent.Ref != "" {
+			for _, edge := range st.ActiveFrom(st.Canon(parent), lineage.RelReferences) {
+				if edge.To.Kind == lineage.KindGoal && slices.Contains(goals, edge.To.Ref) {
+					selected = append(selected, edge.To.Ref)
+				}
+			}
+		}
+		if len(selected) == 0 && len(goals) == 1 {
+			selected = goals
+		}
+	}
+	slices.Sort(selected)
+	input := issueLaneInput{repo: repo, state: lineage.SnapshotOpen, labels: labels}
+	stamped, _, err := d.laneFilters.stampIssuePlanning(body, selected, "", input, lanes)
+	if err != nil {
+		return body
+	}
+	return stamped
+}
+
+// The repo's documents and the documents in its project can describe the new issue.
+func (d *Daemon) issuePlanningDocs(repo forgeRepo, st lineage.Store) ([]string, []lineage.Snapshot) {
+	prefix := repo.forge + ":"
+	goalScopes := map[string]bool{prefix + "goal:" + repo.path: true}
+	laneScopes := map[string]bool{prefix + "lane:" + repo.path: true}
+	if folder := d.repoFolder(repo); folder != "" {
+		if project := projectOfFolder(folder); project != "" {
+			for scope := range d.planningScopes(project, lineage.KindGoal, st) {
+				goalScopes[scope] = true
+			}
+			for scope := range d.planningScopes(project, lineage.KindLane, st) {
+				laneScopes[scope] = true
+			}
+		}
+	}
+	var goals []string
+	var lanes []lineage.Snapshot
+	for _, doc := range st.Snapshots() {
+		if doc.State != lineage.SnapshotOpen {
+			continue
+		}
+		scope := planningScope(doc.Ref)
+		switch {
+		case doc.Type == lineage.KindGoal && goalScopes[scope]:
+			goals = append(goals, doc.Ref)
+		case doc.Type == lineage.KindLane && laneScopes[scope]:
+			lanes = append(lanes, doc)
+		}
+	}
+	return goals, lanes
+}
+
+// Preserve the upstream tool's arguments and validation. Only its create action
+// may get a body before the hosted connector sends the request to GitHub.
+func (d *Daemon) stampGitHubIssueCall(params json.RawMessage) json.RawMessage {
+	var call map[string]json.RawMessage
+	var args map[string]json.RawMessage
+	if json.Unmarshal(params, &call) != nil || json.Unmarshal(call["arguments"], &args) != nil {
+		return params
+	}
+	var draft struct {
+		Method string
+		Owner  string
+		Repo   string
+		Body   string
+		Labels []string
+	}
+	if json.Unmarshal(call["arguments"], &draft) != nil || draft.Method != "create" || draft.Owner == "" || draft.Repo == "" {
+		return params
+	}
+	repo := forgeRepo{"github", strings.ToLower(draft.Owner + "/" + draft.Repo)}
+	body := d.attributeNewIssue(repo, draft.Labels, draft.Body, wire.LineageNode{})
+	if body == draft.Body {
+		return params
+	}
+	args["body"], _ = json.Marshal(body)
+	call["arguments"], _ = json.Marshal(args)
+	stamped, _ := json.Marshal(call)
+	return stamped
 }
