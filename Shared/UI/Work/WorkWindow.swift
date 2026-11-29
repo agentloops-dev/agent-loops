@@ -97,6 +97,7 @@ final class WorkWindowModel: WorkModel, WorkWindowPages {
     var workLists: WorkLists { base.workLists }
     var forgeMachines: [(id: MachineRef, name: String)] { base.forgeMachines }
     var boardMachines: [(id: MachineRef, name: String)] { base.boardMachines }
+    var goalStripMachines: [MachineRef] { base.goalStripMachines }
     var timelineMachines: [(id: MachineRef, name: String)] { base.timelineMachines }
     var timelineProjects: [WorkList.Project] { base.timelineProjects }
     var deploysMachines: [(id: MachineRef, name: String)] { base.deploysMachines }
