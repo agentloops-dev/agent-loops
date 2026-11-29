@@ -94,7 +94,11 @@ def findings(path, text, shadows):
 
 def scan():
     registry = json.loads((ROOT / "design/tokens.json").read_text())
-    shadows = {f"--shadow-{name}" for name in registry["shadow"] if not name.startswith("$")}
+    shadows = {
+        f"--shadow-{name}"
+        for group in (registry["shadow"], registry.get("web", {}).get("shadow", {}))
+        for name in group if not name.startswith("$")
+    }
     paths = subprocess.check_output(
         ["git", "ls-files", "-z", "--cached", "--others", "--exclude-standard", "--", *PLACES],
         cwd=ROOT, text=True,

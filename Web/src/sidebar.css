@@ -28,7 +28,7 @@
 .with-sidebar .sidebar-head { gap: 6px; border-bottom: none; padding: 0 10px; }
 .with-sidebar .sidebar .scroll { padding: 0 6px 8px; }
 .with-sidebar .sidebar .row { box-sizing: border-box; }
-.with-sidebar .sidebar-head-label { font-size: 0.6875rem; font-weight: 600; color: var(--paper-secondary); margin: 12px 8px 4px; }
+.with-sidebar .sidebar-head-label { font-size: var(--type-fine); font-weight: 600; color: var(--paper-secondary); margin: 12px 8px 4px; }
 
 /* Activity: an icon in the accent, the page's name in the rows' type (#155, #495), and nothing at
    its end, which is only a session's (#587): the icon turns red when the page warns. */
@@ -40,14 +40,14 @@
 /* A folder's row: the disclosure, the name, and a grey count of its own sessions (#587). */
 .with-sidebar .row.folder { grid-template-columns: 16px minmax(0, 1fr) auto; align-items: center; padding: 0 8px 0 0;
   column-gap: 2px; }
-.with-sidebar .row.folder .disclosure { border: none; background: none; padding: 0; width: 16px; font-size: 0.75rem;
+.with-sidebar .row.folder .disclosure { border: none; background: none; padding: 0; width: 16px; font-size: var(--type-fine);
   opacity: 0.55; line-height: 1; }
 .with-sidebar .row.folder .pick { display: flex; flex-direction: column; align-items: flex-start; min-width: 0;
   border: none; background: none; padding: 4px 0; text-align: left; font: inherit; color: inherit; }
 /* The folder is its group's heading (#495): its name in grey, so the sessions under it read first. */
-.with-sidebar .row.folder .title { font-weight: 600; font-size: 0.75rem; color: var(--paper-secondary); max-width: 100%; }
-.with-sidebar .row.folder .subtitle { font-size: 0.71875rem; }
-.with-sidebar .row.folder .count { grid-column: 3; grid-row: 1; font-size: 0.6875rem; font-weight: 500; }
+.with-sidebar .row.folder .title { font-weight: 600; font-size: var(--type-fine); color: var(--paper-secondary); max-width: 100%; }
+.with-sidebar .row.folder .subtitle { font-size: var(--type-fine); }
+.with-sidebar .row.folder .count { grid-column: 3; grid-row: 1; font-size: var(--type-fine); font-weight: 500; }
 .with-sidebar .folder-fold.greyed .row, .with-sidebar .folder-fold.greyed .subhead { opacity: 0.55; }
 
 /* A folder's rows sit at the sidebar's edge under its heading, as a group's do (#495). */
@@ -57,21 +57,21 @@
    edge, then the chevron in the 18px mark column, the word at the title (8px on), and each
    workflow's mark under the word. */
 .with-sidebar details:is(.workflows, .sessions, .later) > summary { display: flex; align-items: baseline; list-style: none; cursor: pointer;
-  padding: 5px 8px; font-size: 0.75rem; color: color-mix(in srgb, currentColor 60%, transparent); }
+  padding: 5px 8px; font-size: var(--type-fine); color: color-mix(in srgb, currentColor 60%, transparent); }
 .with-sidebar details:is(.workflows, .sessions, .later) > summary::-webkit-details-marker { display: none; }
 .with-sidebar details:is(.workflows, .sessions, .later) > summary::before { content: "›"; display: inline-block; width: 18px; margin-right: 8px; text-align: center; opacity: 0.7; }
 .with-sidebar details:is(.workflows, .sessions, .later)[open] > summary::before { content: "⌄"; }
 .with-sidebar details:is(.workflows, .sessions, .later) > summary .count { margin-left: auto; font-variant-numeric: tabular-nums; }
 .with-sidebar details.workflows .row.workflow .pick { padding-left: calc(8px + 26px); }
 .with-sidebar details.workflows .workflow-group-heading { display: flex; padding: 5px 8px 3px 34px;
-  font-size: 0.6875rem; color: color-mix(in srgb, currentColor 60%, transparent); }
+  font-size: var(--type-fine); color: color-mix(in srgb, currentColor 60%, transparent); }
 .with-sidebar details.workflows .workflow-group-heading .count { margin-left: auto; font-variant-numeric: tabular-nums; }
 /* A folder's sessions under its Sessions row (#2312): one level in, as the workflows; a child one more a level. */
 .with-sidebar details.sessions .nav-item > .row.session { padding-left: calc(8px + 26px); }
 .with-sidebar details.sessions .nav-item.child > .row.session { padding-left: calc(8px + 26px + 26px * var(--indent, 1)); }
 /* A search for an epic (#3900): a heading for each issue, one level in as the Sessions row's title, its rows one more. */
 .with-sidebar .issue-group-heading { display: flex; gap: 6px; padding: 5px 8px 3px 34px;
-  font-size: 0.6875rem; color: color-mix(in srgb, currentColor 60%, transparent); }
+  font-size: var(--type-fine); color: color-mix(in srgb, currentColor 60%, transparent); }
 .with-sidebar .issue-group-heading .title { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .with-sidebar .issue-group-heading .count { margin-left: auto; font-variant-numeric: tabular-nums; }
 .with-sidebar .issue-group .nav-item > .row.session { padding-left: calc(8px + 26px); }
@@ -88,7 +88,7 @@
 .with-sidebar details.smart > summary .last-update { margin-left: 0.5em; font-weight: 400; color: var(--paper-secondary); white-space: nowrap; }
 
 /* Which folder a row is in, after its title, under a group at the top (#495). */
-.with-sidebar .sidebar .place { font-size: 0.6875rem; font-weight: 400; color: var(--paper-tertiary); }
+.with-sidebar .sidebar .place { font-size: var(--type-fine); font-weight: 400; color: var(--paper-tertiary); }
 /* The folder's name whole up to 40% of the line, then cut, so a long one never pushes the
    title out (#936); cut to "p" it said nothing (#587). */
 .with-sidebar .sidebar .title.placed { display: flex; align-items: baseline; min-width: 0; }
@@ -103,12 +103,12 @@
    accent but what lists it under Needs You (#817). */
 .sidebar-mark { width: 1rem; height: 1rem; margin-top: 1px; box-sizing: border-box;
   display: inline-flex; align-items: center; justify-content: center; color: var(--accent); }
-.sidebar-mark.needsYou { color: var(--tint-attention); font-size: 0.8125rem; }
-.sidebar-mark.queued, .sidebar-mark.paused, .sidebar-mark.done { font-size: 0.75rem; }
-.sidebar-mark.archived { color: color-mix(in srgb, var(--paper-ink) 55%, transparent); font-size: 0.75rem; }
+.sidebar-mark.needsYou { color: var(--tint-attention); font-size: var(--type-supporting); }
+.sidebar-mark.queued, .sidebar-mark.paused, .sidebar-mark.done { font-size: var(--type-fine); }
+.sidebar-mark.archived { color: color-mix(in srgb, var(--paper-ink) 55%, transparent); font-size: var(--type-fine); }
 /* Archiving needs approval (#584): the window's archive box, in the attention tint, as it is
    listed under Needs You (#817). */
-.sidebar-mark.asksToArchive { color: var(--tint-attention); font-size: 0.75rem; }
+.sidebar-mark.asksToArchive { color: var(--tint-attention); font-size: var(--type-fine); }
 /* Waiting for an OK (#773): a shield, in the attention tint as the hand is, whatever its kind. */
 .sidebar-mark.approval { color: var(--tint-attention); }
 .sidebar-mark.later { color: color-mix(in srgb, var(--paper-ink) 55%, transparent); }
@@ -120,7 +120,7 @@
 .review-pull > a.row .name { color: var(--accent); text-decoration: underline; }
 .review-pull.unread > a.row .name { font-weight: 600; }
 .review-pull > .dismiss { display: none; position: absolute; right: 8px; top: 50%; transform: translateY(-50%);
-  border: 0; border-radius: 5px; padding: 2px 8px; background: color-mix(in srgb, var(--paper-ink) 12%, transparent); color: inherit; font-size: 0.75rem; cursor: pointer; }
+  border: 0; border-radius: var(--radius-code); padding: 2px 8px; background: color-mix(in srgb, var(--paper-ink) 12%, transparent); color: inherit; font-size: var(--type-fine); cursor: pointer; }
 .review-pull:is(:hover, :focus-within) > .dismiss { display: inline-block; }
 .review-pull:is(:hover, :focus-within) :is(.when, .place) { visibility: hidden; }
 /* For Review's suggestions of the daily checks (#3331): the accent, an urgent one the attention tint;
@@ -129,8 +129,8 @@
 .sidebar-mark.suggestion.urgent { color: var(--tint-warning); }
 .nav-item.check-suggestion { position: relative; }
 .check-suggestion > .actions { display: none; position: absolute; right: 8px; top: 50%; transform: translateY(-50%); gap: 4px; }
-.check-suggestion > .actions > button { border: 0; border-radius: 5px; padding: 2px 8px;
-  background: color-mix(in srgb, var(--paper-ink) 12%, transparent); color: inherit; font-size: 0.75rem; cursor: pointer; }
+.check-suggestion > .actions > button { border: 0; border-radius: var(--radius-code); padding: 2px 8px;
+  background: color-mix(in srgb, var(--paper-ink) 12%, transparent); color: inherit; font-size: var(--type-fine); cursor: pointer; }
 .check-suggestion:is(:hover, :focus-within) > .actions { display: inline-flex; }
 .check-suggestion:is(:hover, :focus-within) :is(.when, .place) { visibility: hidden; }
 /* Two buttons are wider than the time: the text makes room for them, so the title is cut, not covered. */
@@ -144,11 +144,11 @@
 .row.page-row .pin-mark.warns { color: var(--tint-failure); }
 .row.page-row .title { font-weight: 400; }
 /* The Connectors row's count, small and grey just after the title (#1569). */
-.row.page-row .title .count { margin-left: 6px; font-size: 0.6875rem; font-variant-numeric: tabular-nums; }
+.row.page-row .title .count { margin-left: 6px; font-size: var(--type-fine); font-variant-numeric: tabular-nums; }
 
 /* A folder's Archived Sessions and Archived Workflows, in the chat's place (#499, #4451): a filter under the
    head, the sidebar's rows under a heading per day, the footer with Load more, and the states. */
-.with-sidebar .archived-page .column-head .quiet { font-size: 0.75rem; }
+.with-sidebar .archived-page .column-head .quiet { font-size: var(--type-fine); }
 .with-sidebar .archived-body { max-width: 760px; padding: 8px 12px; display: flex; flex-direction: column; min-height: 100%; box-sizing: border-box; }
 .with-sidebar .archived-filter { width: 260px; max-width: 100%; margin: 4px 8px 6px; box-sizing: border-box; padding: 5px 8px;
   border: 1px solid var(--paper-rule); border-radius: var(--radius-control); background: var(--paper-raised); color: inherit; font: inherit; }
@@ -156,8 +156,8 @@
 .with-sidebar .archived-rows.stale { opacity: 0.55; }
 .with-sidebar .archived-stale { margin: 6px 8px; }
 .with-sidebar .archived-middle { flex: 1; display: flex; flex-direction: column; justify-content: center; }
-.with-sidebar .archived-glyph { font-size: 2rem; opacity: 0.45; }
-.with-sidebar .archived-footer { display: flex; align-items: center; gap: 12px; padding: 14px 8px 8px; font-size: 0.75rem; }
+.with-sidebar .archived-glyph { font-size: var(--type-title); opacity: 0.45; }
+.with-sidebar .archived-footer { display: flex; align-items: center; gap: 12px; padding: 14px 8px 8px; font-size: var(--type-fine); }
 .with-sidebar .archived-footer > span:first-child { color: var(--paper-secondary); }
 .with-sidebar .archived-footer .spinner { width: 10px; height: 10px; }
 /* At a phone's width: the filter the full width, the title cut at one line, the footer centred. */
@@ -169,7 +169,7 @@
 /* Show all N under a fold's first archived matches, and More matches… after the folders (#193):
    fine and secondary, as the window's. */
 .sidebar button.link.show-all, .sidebar button.link.more-matches {
-  display: block; padding: 3px 8px; font-size: 0.75rem; color: var(--paper-secondary); cursor: pointer; text-align: left;
+  display: block; padding: 3px 8px; font-size: var(--type-fine); color: var(--paper-secondary); cursor: pointer; text-align: left;
 }
 .sidebar button.link.show-all:hover, .sidebar button.link.more-matches:hover { color: var(--paper-ink); }
 .with-sidebar .sidebar .session { padding: 5px 8px; }
@@ -182,8 +182,8 @@
 .with-sidebar :is(details.archived-folders, details.activity) > summary.sidebar-head-label { margin-left: 0; }
 .with-sidebar .row.archived-folder { align-items: baseline; column-gap: 8px; padding: 4px 8px 4px 18px; cursor: default; }
 .with-sidebar .row.archived-folder .title { font-weight: 400; color: var(--paper-secondary); }
-.with-sidebar .row.archived-folder .subtitle { font-size: 0.71875rem; color: var(--paper-tertiary); }
-.with-sidebar .row.archived-folder button.link { font-size: 0.75rem; cursor: pointer; }
+.with-sidebar .row.archived-folder .subtitle { font-size: var(--type-fine); color: var(--paper-tertiary); }
+.with-sidebar .row.archived-folder button.link { font-size: var(--type-fine); cursor: pointer; }
 .with-sidebar .row.archived-folder button.link:disabled { opacity: 0.45; cursor: default; }
 
 /* A row the keys or the list landed on. */
@@ -194,14 +194,14 @@
 .with-sidebar .sidebar-foot { border-top: 1px solid var(--paper-rule); }
 .with-sidebar .sidebar-foot .identity { border-top: none; }
 .with-sidebar .sidebar-foot .host-down { padding: 8px 12px 0; }
-.with-sidebar .foot-line { margin: 0; padding: 8px 12px 0; font-size: 0.75rem; color: var(--paper-secondary); }
+.with-sidebar .foot-line { margin: 0; padding: 8px 12px 0; font-size: var(--type-fine); color: var(--paper-secondary); }
 /* Start beside a stopped workspace's line (#961), as on its strip. */
 
 /* Nothing chosen: what the sidebar is for, and its keys. A chosen session that was deleted, the same (#2652). */
 .with-sidebar .session-deleted { display: flex; flex-direction: column; text-align: center; padding: 0 24px; gap: 4px; }
 .with-sidebar .session-deleted p { max-width: 380px; }
-.with-sidebar .session-deleted .glyph { font-size: 2.125rem; opacity: 0.6; }
-.with-sidebar .session-deleted h2 { font-size: 0.875rem; margin: 4px 0 2px; }
+.with-sidebar .session-deleted .glyph { font-size: var(--type-title); opacity: 0.6; }
+.with-sidebar .session-deleted h2 { font-size: var(--type-supporting); margin: 4px 0 2px; }
 .with-sidebar .session-deleted p { margin: 4px 0; line-height: 1.45; }
 
 /* An Activity page in the chat's place. Events is also a Reports page, in .sub-app (#3241), so its rows are under both. */
@@ -209,11 +209,11 @@
 .with-sidebar .activity-body ul { list-style: none; margin: 0; padding: 0; }
 .with-sidebar .activity-body li { padding: 6px 0; border-bottom: 1px solid var(--paper-rule); }
 :is(.with-sidebar, .sub-app) .event-list li { display: grid; grid-template-columns: 48px minmax(0, 1fr); column-gap: 8px; }
-:is(.with-sidebar, .sub-app) .event-list .when { font-size: 0.75rem; color: var(--paper-tertiary); font-variant-numeric: tabular-nums; }
+:is(.with-sidebar, .sub-app) .event-list .when { font-size: var(--type-fine); color: var(--paper-tertiary); font-variant-numeric: tabular-nums; }
 :is(.with-sidebar, .sub-app) .event-list .body { display: flex; flex-direction: column; gap: 2px; }
 .runtime-list li.out .strong { color: var(--tint-failure); }
 /* The share of the plan window used (#1097), under the reading's words. */
-.runtime-list .allowance-bar { max-width: 240px; height: 4px; margin: 4px 0 2px; border-radius: 2px; background: var(--paper-rule); overflow: hidden; }
+.runtime-list .allowance-bar { max-width: 240px; height: 4px; margin: 4px 0 2px; border-radius: var(--radius-track); background: var(--paper-rule); overflow: hidden; }
 .runtime-list .allowance-bar > span { display: block; height: 100%; background: var(--accent); }
 .runtime-list .allowance-bar.nearly-spent > span { background: var(--tint-warning); }
 .runtime-list .allowance-bar.spent > span { background: var(--tint-failure); }
@@ -221,7 +221,7 @@
 .runtime-list .past-weeks > p { margin: 0 0 2px; }
 .runtime-list .past-weeks ol { display: flex; gap: 6px; margin: 0; padding: 0; list-style: none; }
 .runtime-list .past-weeks li { display: flex; flex-direction: column; align-items: center; gap: 2px; }
-.runtime-list .past-weeks .week-bar { display: flex; flex-direction: column; justify-content: flex-end; width: 22px; height: 28px; border-radius: 2px; background: var(--paper-rule); overflow: hidden; }
+.runtime-list .past-weeks .week-bar { display: flex; flex-direction: column; justify-content: flex-end; width: 22px; height: 28px; border-radius: var(--radius-track); background: var(--paper-rule); overflow: hidden; }
 /* Status ▸ Runtimes (#3631, #3744): a runtime, its accounts and its machines in one line are one group, ruled off below. */
 .runtime-list, .runtime-list ul { list-style: none; margin: 0; padding: 0; }
 .sub-app .runtime-list > li { padding: 6px 0; border-bottom: 1px solid var(--paper-rule); }
@@ -235,14 +235,14 @@
 .runtime-list .past-weeks .week-bar.nearly-spent > span { background: var(--tint-warning); }
 .runtime-list .past-weeks .week-bar.spent > span { background: var(--tint-failure); }
 .runtime-list .past-weeks .small { font-variant-numeric: tabular-nums; }
-.with-sidebar .spending-today { font-size: 1.25rem; margin: 8px 0 4px; }
+.with-sidebar .spending-today { font-size: var(--type-title); margin: 8px 0 4px; }
 .with-sidebar .activity-body .close { color: var(--tint-failure); opacity: 1; }
 /* This browser's Settings (#846): a row per setting, its name then its control, under each section's heading. */
 .with-sidebar .settings-body > section { margin-bottom: 12px; }
 .with-sidebar .settings-body .setting { display: flex; align-items: center; justify-content: space-between; gap: 12px;
   max-width: 420px; padding: 6px 8px; border-bottom: 1px solid var(--paper-rule); }
 .with-sidebar .settings-body select { font: inherit; color: inherit; background: var(--paper-raised); border: 1px solid var(--paper-rule); border-radius: var(--radius-control); }
-.with-sidebar .settings-body .hint { max-width: 420px; font-size: 0.75rem; line-height: 1.45; }
+.with-sidebar .settings-body .hint { max-width: 420px; font-size: var(--type-fine); line-height: 1.45; }
 /* A setting's name with a line under it (#6254, Features' flag rows, #6604). */
 .settings-body .setting-words { display: flex; flex-direction: column; gap: 2px; }
 .settings-body .setting-words .hint { margin: 0; padding: 0; }
@@ -260,18 +260,18 @@
 :is(.with-sidebar, .sub-app) .settings-body .agents-change { display: flex; align-items: baseline; gap: 8px; padding: 4px 0; font-variant-numeric: tabular-nums; }
 :is(.with-sidebar, .sub-app) .settings-body .agents-change > a { flex: none; min-width: 3.5em; }
 :is(.with-sidebar, .sub-app) .settings-body .agents-change-title { flex: 1; min-width: 0; }
-:is(.with-sidebar, .sub-app) .settings-body .agents-version { margin: 0 0 2px; font-size: 1.25em; font-variant-numeric: tabular-nums; }
+:is(.with-sidebar, .sub-app) .settings-body .agents-version { margin: 0 0 2px; font-size: var(--type-reading); font-variant-numeric: tabular-nums; }
 
 /* A machine's worktrees (#3627): the page's rows, a section per folder, in its column. */
 :is(.with-sidebar, .sub-app) .settings-body .worktrees { max-width: 420px; }
 :is(.with-sidebar, .sub-app) .settings-body .worktrees ul { list-style: none; margin: 0; padding: 0; border: 0; background: none; }
 :is(.with-sidebar, .sub-app) .settings-body .worktrees .worktree { padding: 6px 8px; border-bottom: 1px solid var(--paper-rule); }
 :is(.with-sidebar, .sub-app) .settings-body .worktrees .worktree p { margin: 0; }
-:is(.with-sidebar, .sub-app) .settings-body .worktrees .worktrees-head { margin: 14px 8px 4px; font-size: 0.8125rem; }
-:is(.with-sidebar, .sub-app) .event-day { font-size: 0.75rem; font-weight: 600; margin: 14px 8px 4px; color: var(--paper-secondary); }
-:is(.with-sidebar, .sub-app) .event-list .event-name { font-family: var(--font-mono); font-size: 0.6875rem; }
+:is(.with-sidebar, .sub-app) .settings-body .worktrees .worktrees-head { margin: 14px 8px 4px; font-size: var(--type-supporting); }
+:is(.with-sidebar, .sub-app) .event-day { font-size: var(--type-fine); font-weight: 600; margin: 14px 8px 4px; color: var(--paper-secondary); }
+:is(.with-sidebar, .sub-app) .event-list .event-name { font-family: var(--font-mono); font-size: var(--type-code); }
 /* An event's ref (#4732): small, and one click selects all of it, to copy. */
-:is(.with-sidebar, .sub-app) .event-list .event-ref { font-family: var(--font-mono); font-size: 0.625rem; user-select: all; overflow-wrap: anywhere; }
+:is(.with-sidebar, .sub-app) .event-list .event-ref { font-family: var(--font-mono); font-size: var(--type-code); user-select: all; overflow-wrap: anywhere; }
 :is(.with-sidebar, .sub-app) .event-consequence { display: block; margin-left: 8px; }
 :is(.with-sidebar, .sub-app) .event-waiting { display: flex; width: 100%; flex-direction: column; align-items: flex-start; gap: 2px; text-align: left; border: 0; background: none; padding: 4px 8px; }
 :is(.with-sidebar, .sub-app) .event-waiting:hover { background: var(--paper-wash); }
@@ -285,7 +285,7 @@
 .context-menu-heading { margin: 0; padding: 5px 10px 2px; font-weight: 600; color: var(--paper-secondary); }
 .context-menu button[role=menuitemcheckbox] { display: flex; max-width: 300px; }
 :is(.context-menu, .session-menu .popover) button .tick { flex: none; display: inline-block; width: 1.2em; }
-.context-menu [role=menuitemcheckbox] + [role=menuitem] { margin-top: 4px; border-top: 1px solid var(--paper-rule); border-radius: 0; }
+.context-menu [role=menuitemcheckbox] + [role=menuitem] { margin-top: 4px; border-top: 1px solid var(--paper-rule); border-radius: initial; }
 
 /* A folder's pinned pages (#159): a mark in the accent and a title, as a session's row is tall. */
 .row.pin { grid-template-columns: minmax(0, 1fr); padding: 0; }
@@ -295,7 +295,7 @@
 .row.pin .title { font-weight: 400; }
 .row.pin.missing .title { opacity: 0.55; }
 /* A server view's count (#2033): grey, at the end, as a fold's. */
-.row.pin .count { font-size: 0.75rem; }
+.row.pin .count { font-size: var(--type-fine); }
 .row.pin.dragging { opacity: 0.4; }
 .group.pins { margin-bottom: 2px; }
 
@@ -309,21 +309,21 @@
   .depth-chat .with-sidebar .sidebar { display: none; }
   .with-sidebar .sidebar { border-right: none; }
   .with-sidebar .sidebar-head { flex-wrap: wrap; padding-bottom: 6px; }
-  .with-sidebar .sidebar-head h1.narrow-only { flex-basis: 100%; margin: 10px 0 2px; text-align: left; font-size: 1.375rem; }
+  .with-sidebar .sidebar-head h1.narrow-only { flex-basis: 100%; margin: 10px 0 2px; text-align: left; font-size: var(--type-title); }
   .with-sidebar .sidebar-head .search { flex: 1; }
 }
 
 /* A row with files dragged over it, which a drop puts in the folder's drop box (#231). */
-.with-sidebar .sidebar .drop-target { outline: 2px dashed var(--accent); outline-offset: -2px; border-radius: 6px; }
+.with-sidebar .sidebar .drop-target { outline: 2px dashed var(--accent); outline-offset: -2px; border-radius: var(--radius-control); }
 :is(.with-sidebar, .sub-app) .waiting-list li { display: flex; align-items: center; gap: 4px; }
-:is(.with-sidebar, .sub-app) .event-stop { border: 0; background: none; padding: 4px 8px; font-size: 0.75rem; opacity: 0.55; }
+:is(.with-sidebar, .sub-app) .event-stop { border: 0; background: none; padding: 4px 8px; font-size: var(--type-fine); opacity: 0.55; }
 :is(.with-sidebar, .sub-app) .event-stop:hover { opacity: 1; }
 :is(.with-sidebar, .sub-app) .event-head { display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: 8px; }
 :is(.with-sidebar, .sub-app) .event-head .section-head { margin-right: auto; }
-:is(.with-sidebar, .sub-app) .event-head select { font: inherit; font-size: 0.75rem; margin-right: 8px; }
+:is(.with-sidebar, .sub-app) .event-head select { font: inherit; font-size: var(--type-fine); margin-right: 8px; }
 :is(.with-sidebar, .sub-app) .event-open { border: 0; background: none; padding: 0; text-align: left; font: inherit; color: inherit; cursor: pointer; }
 :is(.with-sidebar, .sub-app) .event-open:hover { text-decoration: underline; }
-.event-detail dl { display: grid; grid-template-columns: max-content minmax(0, 1fr); gap: 4px 12px; margin: 0; font-size: 0.8125rem; }
+.event-detail dl { display: grid; grid-template-columns: max-content minmax(0, 1fr); gap: 4px 12px; margin: 0; font-size: var(--type-supporting); }
 .event-detail dl div { display: contents; }
 .event-detail dt { color: var(--paper-secondary); }
 .event-detail dd { margin: 0; overflow-wrap: anywhere; user-select: text; }
@@ -335,7 +335,7 @@
 .with-sidebar .nav-item.parent { display: flex; align-items: flex-start; }
 .with-sidebar .nav-item.parent > .row { flex: 1; min-width: 0; }
 .with-sidebar .fold-count { border: none; background: none; padding: 8px 6px; font: inherit; cursor: pointer;
-  font-size: 0.6875rem; color: var(--paper-secondary); white-space: nowrap; border-radius: var(--radius-card); }
+  font-size: var(--type-fine); color: var(--paper-secondary); white-space: nowrap; border-radius: var(--radius-card); }
 .with-sidebar .fold-count:hover { background: var(--paper-wash); color: var(--paper-ink); }
 .with-sidebar .fold-count .chevron { display: inline-block; margin-left: 3px; transition: transform 0.1s; }
 .with-sidebar .fold-count .chevron.open { transform: rotate(90deg); }
@@ -351,14 +351,14 @@
   }
 }
 /* Where files dropped on a row went (#934): under it, for a moment. Empty, it takes no room. */
-.with-sidebar .sidebar .drop-note { padding: 0 10px 4px 26px; font-size: 0.6875rem; color: var(--accent); }
+.with-sidebar .sidebar .drop-note { padding: 0 10px 4px 26px; font-size: var(--type-fine); color: var(--accent); }
 .with-sidebar .sidebar .drop-note:empty { padding: 0; }
 
 /* A tab holding one folder alone (#1089): ‹ All and the folder's name over its own list, and
    "✋ N elsewhere" under it while another folder needs the person. */
 .with-sidebar .sidebar-head button.link.back-all { flex: none; padding: 4px 2px; cursor: pointer; }
-.with-sidebar .sidebar-head h1.alone-title { flex-basis: 100%; margin: 6px 0 2px; font-size: 1.0625rem; text-align: left; }
-.sidebar button.link.elsewhere { display: block; margin: 12px 8px; padding: 0; font-size: 0.8125rem; cursor: pointer; text-align: left; }
+.with-sidebar .sidebar-head h1.alone-title { flex-basis: 100%; margin: 6px 0 2px; font-size: var(--type-reading); text-align: left; }
+.sidebar button.link.elsewhere { display: block; margin: 12px 8px; padding: 0; font-size: var(--type-supporting); cursor: pointer; text-align: left; }
 .sidebar button.link.elsewhere:hover { text-decoration: underline; }
 /* A machine asking to join (#994): the approvals' shield, its name, the code to check and its
    platform, then Deny and Approve. At the sidebar's top and in Settings ▸ People. */
@@ -367,12 +367,12 @@
   margin: 0 4px 6px; padding: 8px; border: 1px solid var(--paper-rule); border-radius: var(--radius-card); background: var(--paper-raised); }
 .join-request .body { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
 .join-request .title { font-weight: 400; overflow-wrap: anywhere; }
-.join-request .subtitle { font-size: 0.75rem; color: var(--paper-secondary); }
+.join-request .subtitle { font-size: var(--type-fine); color: var(--paper-secondary); }
 .join-request .join-actions { display: flex; justify-content: flex-end; gap: 6px; margin-top: 6px; }
 .with-sidebar .settings-body .join-requests { max-width: 420px; }
 /* Settings ▸ People (#994): a person's row, then their machines and clients. */
 .with-sidebar .settings-body .people-list { list-style: none; margin: 0 0 8px; padding: 0; max-width: 420px; }
-.with-sidebar .settings-body .person .badge { margin-left: 6px; padding: 0 6px; font-size: 0.6875rem; border-radius: 8px;
+.with-sidebar .settings-body .person .badge { margin-left: 6px; padding: 0 6px; font-size: var(--type-fine); border-radius: var(--radius-control);
   border: 1px solid var(--paper-rule); opacity: 0.75; }
 .with-sidebar .settings-body .person-things { display: flex; flex-direction: column; gap: 2px; padding: 4px 8px 8px; }
 /* What an org provider controls (#1002, FR-028), in grey under the name. */
@@ -380,25 +380,25 @@
 .with-sidebar .settings-body button.invite { margin: 4px 8px; }
 /* Make a Group… (#1761): the people to name, one checkbox each. */
 .group-people { border: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 4px; }
-.group-people legend { padding: 0; font-size: 0.8125rem; opacity: 0.7; }
+.group-people legend { padding: 0; font-size: var(--type-supporting); opacity: 0.7; }
 /* A bot stopped at its cap (#1761), for an admin. */
 .with-sidebar .settings-body .hint.attention { color: var(--tint-attention); }
 .with-sidebar .settings-body .hint.warning { color: var(--tint-warning); }
 button.destructive { color: var(--tint-failure); }
-button.prominent.destructive { background: var(--paper-raised); border-color: var(--tint-failure); box-shadow: inset 0 0 0 0.5px var(--tint-failure); color: var(--tint-failure); }
+button.prominent.destructive { background: var(--paper-raised); border-color: var(--tint-failure); box-shadow: var(--shadow-destructive-edge); color: var(--tint-failure); }
 .invite-code .code-text { font-family: var(--font-mono); padding: 6px 8px; border: 1px solid var(--paper-rule);
   border-radius: var(--radius-control); background: var(--paper-ground); user-select: all; overflow-wrap: anywhere; }
 .sheet .remove-lines { padding-left: 18px; min-height: 0; }
 /* Settings ▸ Control plane ▸ Clients (#4253): Pair a Client… and its kinds (#7270), and the device code dark on light whatever the theme. */
 .settings-body .pair-buttons { display: flex; flex-wrap: wrap; gap: 6px; padding: 6px 8px; }
 .invite-code .pair-kinds { align-self: flex-start; }
-.invite-code .pair-qr { width: 220px; height: 220px; align-self: center; padding: 10px; background: white; border-radius: 8px; }
+.invite-code .pair-qr { width: 220px; height: 220px; align-self: center; padding: 10px; background: white; border-radius: var(--radius-control); }
 /* Add a machine without a code (#994): the command to run, Copy, and what happens next. */
 .with-sidebar .settings-body .join-command { display: flex; flex-direction: column; gap: 4px; margin-top: 6px; }
 .with-sidebar .settings-body .join-command-line { display: flex; align-items: flex-start; gap: 6px; }
-.with-sidebar .settings-body .join-command .code-text { flex: 1; min-width: 0; font-family: var(--font-mono); font-size: 0.6875rem;
+.with-sidebar .settings-body .join-command .code-text { flex: 1; min-width: 0; font-family: var(--font-mono); font-size: var(--type-code);
   padding: 4px 6px; border: 1px solid var(--paper-rule); border-radius: var(--radius-control); background: var(--paper-ground);
   user-select: all; overflow-wrap: anywhere; }
 /* Settings' groups by subject (#2157): This browser, Machines and Control plane, each under its heading. */
 .with-sidebar .settings-body .settings-scope { margin-bottom: 20px; }
-.with-sidebar .settings-body .scope-head { font-size: 0.875rem; font-weight: 600; margin: 8px 8px 4px; }
+.with-sidebar .settings-body .scope-head { font-size: var(--type-supporting); font-weight: 600; margin: 8px 8px 4px; }

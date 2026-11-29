@@ -158,6 +158,31 @@
   --type-tracking-reading: 0.01em;
   /* Reading text: a little word spacing. */
   --type-word-spacing-reading: 0.06em;
+  --type-root: 112.5%;
+  --type-metric: clamp(3rem, 9vw, 5.5rem);
+  --type-status-mark: 0.625rem;
+  --type-status-mark-small: 0.4375rem;
+  --radius-square: 0;
+  --radius-round: 50%;
+  --radius-track: 2px;
+  --radius-card-inner: calc(var(--radius-card) - 1px);
+  --shadow-avatar-separator: 0 0 0 1.5px var(--paper-raised);
+  --shadow-outer-rule: 0 0 0 1px var(--paper-rule);
+  --shadow-timeline-separator: 0 0 0 3px var(--paper-ground);
+  --shadow-prominent-edge: inset 0 0 0 0.5px var(--accent);
+  --shadow-destructive-edge: inset 0 0 0 0.5px var(--tint-failure);
+  --shadow-selected-edge: inset 0 0 0 1px var(--accent);
+  --shadow-inner-rule: inset 0 0 0 1px var(--paper-rule);
+  --shadow-attention-edge: inset 0 0 0 1px var(--tint-attention);
+  --shadow-focus-inset: inset 0 0 0 var(--focus-width) var(--accent);
+  --shadow-selection-bar: inset 3px 0 0 var(--accent);
+  --shadow-diff-added-bar: inset 3px 0 0 var(--paper-diff-added-bar);
+  --shadow-diff-removed-bar: inset 3px 0 0 var(--paper-diff-removed-bar);
+  --shadow-attention-bar: inset 3px 0 0 var(--tint-attention);
+  --shadow-failure-bar: inset 3px 0 0 var(--tint-failure);
+  --shadow-success-bar: inset 3px 0 0 var(--tint-vouched);
+  --shadow-warning-bar: inset 3px 0 0 var(--tint-warning);
+  --gradient-queue-wait: repeating-linear-gradient(45deg, var(--paper-edge) 0 1.5px, var(--paper-wash) 1.5px 4px);
 }
 
 @media (prefers-color-scheme: dark) {
