@@ -165,14 +165,17 @@ func (d *Daemon) forgeNext(ctx context.Context, r wire.ForgeNextRequest) (wire.F
 	items = items[:min(len(items), nextMost)]
 	for n, i := range items {
 		lane := lanes[i.Node]
-		aged := lane.ref == "" && n+1 < len(items) && lanes[items[n+1].Node].ref == "" && nextKeys(i, items[n+1]) == 0
+		aged := (lane.ref == "" || lane.filter.forgeNext) && n+1 < len(items) &&
+			lanes[items[n+1].Node].ref == lane.ref && nextKeys(i, items[n+1]) == 0
 		reasons := nextReasons(i, aged)
 		if tree.heldByEpic[i.Node] {
 			reasons[0] = "epic on hold"
 		}
 		if lane.ref != "" {
 			order := "least recently updated first"
-			if lane.filter.newestFirst {
+			if lane.filter.forgeNext {
+				order = "Work Next order"
+			} else if lane.filter.newestFirst {
 				order = "most recently updated first"
 			}
 			reasons = append(reasons, lane.title+" ("+order+")")
