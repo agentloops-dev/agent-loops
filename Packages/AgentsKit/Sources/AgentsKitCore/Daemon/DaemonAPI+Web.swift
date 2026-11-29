@@ -756,6 +756,7 @@ public extension DaemonAPI {
                 Row(Method.projectsSet, params: ProjectSet.self, result: Project.self, kind: .controlRequest),
                 Row(Method.projectsSetSlot, params: ProjectSlotSet.self, result: Project.self, kind: .controlRequest),
                 Row(Method.projectsSetBoards, params: ProjectBoardsSet.self, result: Project.self, kind: .controlRequest),
+                Row(Method.projectsSetRepository, params: ProjectRepositorySet.self, result: Project.self, kind: .controlRequest),
                 Row(Method.projectsRemove, params: ProjectRequest.self, result: Empty.self, kind: .controlRequest),
                 // Bots run the team's workflows (#1761): in Settings ▸ People.
                 Row(Method.botsMake, params: BotMake.self, result: BotMade.self, kind: .controlRequest),

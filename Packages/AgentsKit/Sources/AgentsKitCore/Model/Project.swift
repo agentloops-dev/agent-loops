@@ -19,9 +19,10 @@ public extension DaemonAPI {
         public var slots: [ProjectSlot]?
         /// The boards in its Tasks slot (#3282), in their order.
         public var boards: [ProjectBoard]?
+        public var repository: ProjectRepository?
 
         public init(id: String, name: String, owner: String = "", folders: [ProjectFolder] = [], mayChange: Bool = true,
-                    slots: [ProjectSlot]? = nil, boards: [ProjectBoard]? = nil) {
+                    slots: [ProjectSlot]? = nil, boards: [ProjectBoard]? = nil, repository: ProjectRepository? = nil) {
             self.id = id
             self.name = name
             self.owner = owner
@@ -29,6 +30,29 @@ public extension DaemonAPI {
             self.mayChange = mayChange
             self.slots = slots
             self.boards = boards
+            self.repository = repository
+        }
+    }
+
+    /// The Git clone address and default branch for a project.
+    struct ProjectRepository: Codable, Sendable, Hashable {
+        public var url: String
+        public var branch: String
+
+        public init(url: String, branch: String) {
+            self.url = url
+            self.branch = branch
+        }
+    }
+
+    /// `projects/setRepository`. A nil repository clears the saved address.
+    struct ProjectRepositorySet: Codable, Sendable, Hashable {
+        public var id: String
+        public var repository: ProjectRepository?
+
+        public init(id: String, repository: ProjectRepository? = nil) {
+            self.id = id
+            self.repository = repository
         }
     }
 
@@ -172,6 +196,8 @@ public extension DaemonAPI.Method {
     static let projectsSetSlot = "projects/setSlot"
     /// `ProjectBoardsSet` → `Project`, the owner's or an admin's (#3282).
     static let projectsSetBoards = "projects/setBoards"
+    /// `ProjectRepositorySet` → `Project`, the owner's or an admin's.
+    static let projectsSetRepository = "projects/setRepository"
     /// `SetFolderProjectRequest` → `FolderSummary`, on the folder's machine (#2317).
     static let foldersSetProject = "folders/setProject"
 }

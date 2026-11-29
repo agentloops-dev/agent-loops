@@ -15,6 +15,7 @@ import (
 
 	"github.com/agentloops-dev/agent-loops/Go/internal/controlplane/records"
 	"github.com/agentloops-dev/agent-loops/Go/internal/controlplane/store"
+	"github.com/agentloops-dev/agent-loops/Go/internal/gitremote"
 	"github.com/agentloops-dev/agent-loops/Go/internal/safe"
 	"github.com/agentloops-dev/agent-loops/Go/wire"
 )
@@ -203,8 +204,13 @@ func cleanJoinedFolders(sent []wire.JoinedFolder) ([]wire.JoinedFolder, error) {
 // putJoinedFolders writes the machine's list over its last, and says whether it changed.
 // Only this machine writes its own list; the same list again changes nothing.
 func (s *Service) putJoinedFolders(ctx context.Context, host string, folders []wire.JoinedFolder) (bool, error) {
+	// Only the project record keeps repository metadata.
+	membership := slices.Clone(folders)
+	for i := range membership {
+		membership[i].Origin, membership[i].Branch = nil, nil
+	}
 	// The folders sent first, as many as fit: the machine sends the list again (#7248).
-	_, data, err := fitting(folders, projectFoldersBytes, func(some []wire.JoinedFolder) ([]byte, error) {
+	_, data, err := fitting(membership, projectFoldersBytes, func(some []wire.JoinedFolder) ([]byte, error) {
 		return records.Encode(storedProjectFolders{Folders: some})
 	})
 	if err != nil {
@@ -219,18 +225,28 @@ func (s *Service) putJoinedFolders(ctx context.Context, host string, folders []w
 }
 
 // adoptJoinedProjects adopts each id of folders that no project has, or a removed one has,
-// with its folder's name, and says whether it adopted or brought back any.
+// with its folder's name. It also fills repository metadata while the project is empty.
 func (s *Service) adoptJoinedProjects(ctx context.Context, host string, folders []wire.JoinedFolder) (bool, error) {
-	// The ids no project has, each once, adopted in one hold of the write lock (#2735).
-	var unknown []string
+	var ids []string
 	names := map[string]string{}
+	repositories := map[string]*wire.ProjectRepository{}
 	for _, f := range folders {
-		if s.records.Project(f.Project) == nil && !slices.Contains(unknown, f.Project) {
-			unknown = append(unknown, f.Project)
+		p := s.records.Project(f.Project)
+		if p != nil && p.Repository != nil {
+			continue
+		}
+		if f.Origin != nil && repositories[f.Project] == nil {
+			repository := &wire.ProjectRepository{URL: *f.Origin, Branch: deref(f.Branch)}
+			if validateProjectRepository(repository) == nil {
+				repositories[f.Project] = repository
+			}
+		}
+		if _, seen := names[f.Project]; !seen && (p == nil || repositories[f.Project] != nil) {
+			ids = append(ids, f.Project)
 			names[f.Project] = f.Name
 		}
 	}
-	if len(unknown) == 0 {
+	if len(ids) == 0 {
 		return false, nil
 	}
 	owner := s.ownerOf(host)
@@ -240,9 +256,16 @@ func (s *Service) adoptJoinedProjects(ctx context.Context, host string, folders 
 	changed := false
 	var taken map[string]string
 	refused := 0
-	err := s.records.ChangeProjects(ctx, unknown, func(id string, p *records.Project) (*records.Project, error) {
+	err := s.records.ChangeProjects(ctx, ids, func(id string, p *records.Project) (*records.Project, error) {
+		repository := repositories[id]
 		if p != nil && !p.IsRemoved() {
-			return nil, nil
+			if p.Repository != nil || repository == nil {
+				return nil, nil
+			}
+			next := *p
+			next.Repository = repository
+			changed = true
+			return &next, nil
 		}
 		if taken == nil {
 			// Read under the lock, after projects were read again.
@@ -254,6 +277,9 @@ func (s *Service) adoptJoinedProjects(ctx context.Context, host string, folders 
 			next := *p
 			next.Removed, next.RemovedAt = nil, nil
 			next.Name = freeProjectName(taken, p.Name, p.ID)
+			if next.Repository == nil {
+				next.Repository = repository
+			}
 			return &next, nil
 		}
 		if s.records.ProjectsOwnedBy(owner) >= mostOwnedProjects {
@@ -261,7 +287,7 @@ func (s *Service) adoptJoinedProjects(ctx context.Context, host string, folders 
 			refused++
 			return nil, nil
 		}
-		return &records.Project{ID: id, Name: freeProjectName(taken, names[id], id), Owner: owner, MadeAt: records.Now()}, nil
+		return &records.Project{ID: id, Name: freeProjectName(taken, names[id], id), Owner: owner, MadeAt: records.Now(), Repository: repository}, nil
 	})
 	if refused > 0 {
 		s.log(fmt.Sprintf("projects/joined from %s: %d project ids not adopted, as %s has %d projects already", host, refused, owner, mostOwnedProjects))
@@ -287,6 +313,12 @@ func (m *Methods) projectsMethod(ctx context.Context, method string, params json
 			return nil, err
 		}
 		return m.setProject(ctx, request, user, admin)
+	case "projects/setRepository":
+		request, err := require[wire.ProjectRepositorySet](params, "ProjectRepositorySet")
+		if err != nil {
+			return nil, err
+		}
+		return m.setProjectRepository(ctx, request, user, admin)
 	case "projects/setSlot":
 		request, err := require[wire.ProjectSlotSet](params, "ProjectSlotSet")
 		if err != nil {
@@ -339,7 +371,7 @@ func projectOnWire(p records.Project, folders []wire.ProjectFolder, mayChange bo
 	if folders == nil {
 		folders = []wire.ProjectFolder{}
 	}
-	out := wire.Project{ID: p.ID, Name: p.Name, Owner: p.Owner, Folders: folders, MayChange: mayChange}
+	out := wire.Project{ID: p.ID, Name: p.Name, Owner: p.Owner, Folders: folders, MayChange: mayChange, Repository: p.Repository}
 	if len(p.Slots) > 0 {
 		out.Slots = p.Slots
 	}
@@ -384,6 +416,42 @@ func (m *Methods) setProject(ctx context.Context, request wire.ProjectSet, user 
 	}
 	m.s.projectsChanged(id, false)
 	return projectOnWire(*kept, nil, admin || kept.Owner == user), nil
+}
+
+func validateProjectRepository(repository *wire.ProjectRepository) error {
+	if repository == nil {
+		return nil
+	}
+	if len(repository.URL) > 2048 || !gitremote.ValidCloneURL(repository.URL) {
+		return fail(invalidParams, "Give an HTTPS, SSH or SCP Git address of at most 2048 bytes, without a user or password.")
+	}
+	if len(repository.Branch) > 255 || strings.HasPrefix(repository.Branch, "-") ||
+		strings.ContainsAny(repository.Branch, "\x00\r\n") {
+		return fail(invalidParams, "Give a branch name of at most 255 bytes.")
+	}
+	return nil
+}
+
+func (m *Methods) setProjectRepository(ctx context.Context, request wire.ProjectRepositorySet, user string, admin bool) (wire.Project, error) {
+	if err := validateProjectRepository(request.Repository); err != nil {
+		return wire.Project{}, err
+	}
+	kept, err := m.records.ChangeProject(ctx, request.ID, func(p *records.Project) (*records.Project, error) {
+		if p == nil || p.IsRemoved() {
+			return nil, fail(invalidParams, "There is no such project.")
+		}
+		if !admin && p.Owner != user {
+			return nil, fail(notPermitted, "Only the project's owner or an admin can change it.")
+		}
+		next := *p
+		next.Repository = request.Repository
+		return &next, nil
+	})
+	if err != nil {
+		return wire.Project{}, err
+	}
+	m.s.projectsChanged(request.ID, false)
+	return projectOnWire(*kept, nil, true), nil
 }
 
 func (m *Methods) removeProject(ctx context.Context, id, user string, admin bool) error {

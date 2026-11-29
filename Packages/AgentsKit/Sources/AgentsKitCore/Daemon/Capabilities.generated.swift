@@ -207,6 +207,7 @@ public enum Capability {
     public static let presence1 = "presence/1"
     public static let processes1 = "processes/1"
     public static let projectsBoards1 = "projects.boards/1"
+    public static let projectsRepository1 = "projects.repository/1"
     public static let projectsSessions1 = "projects.sessions/1"
     public static let projects1 = "projects/1"
     public static let providersCarry1 = "providers.carry/1"
@@ -987,6 +988,7 @@ public enum Capability {
         "projects/sessions": "projects.sessions/1",
         "projects/set": "projects/1",
         "projects/setBoards": "projects.boards/1",
+        "projects/setRepository": "projects.repository/1",
         "projects/setSlot": "projects/1",
         "providers/add": "providers/1",
         "providers/create": "providers/2",

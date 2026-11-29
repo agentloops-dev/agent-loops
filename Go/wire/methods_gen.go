@@ -801,6 +801,7 @@ var CallProjectsRemove = Method[ProjectRequest, Empty]{"projects/remove"}
 var CallProjectsSessions = Method[ProjectSessionsRequest, ProjectSessions]{"projects/sessions"}
 var CallProjectsSet = Method[ProjectSet, Project]{"projects/set"}
 var CallProjectsSetBoards = Method[ProjectBoardsSet, Project]{"projects/setBoards"}
+var CallProjectsSetRepository = Method[ProjectRepositorySet, Project]{"projects/setRepository"}
 var CallProjectsSetSlot = Method[ProjectSlotSet, Project]{"projects/setSlot"}
 var CallProvidersAdd = Method[ProviderAdd, ProviderSummary]{"providers/add"}
 var CallProvidersCreate = Method[ProviderCreate, ProviderCreated]{"providers/create"}

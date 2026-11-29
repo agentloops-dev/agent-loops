@@ -7634,6 +7634,12 @@ type JoinedFolder struct {
 	Name string `json:"name"`
 
 	Project string `json:"project"`
+
+	// The origin clone address without credentials.
+	Origin *string `json:"origin,omitzero"`
+
+	// The local origin default branch, or the checked-out branch.
+	Branch *string `json:"branch,omitzero"`
 }
 
 // machines/keep: a request for a stopped host, kept until it is up. signed is the same request signed by the client (#3492, D6): a host that holds its person's lock takes only that, so the control plane keeps and delivers it as it is.
@@ -13257,7 +13263,7 @@ type Project struct {
 
 	Folders []ProjectFolder `json:"folders"`
 
-	// The caller is the owner or an admin, so may rename and remove it, and set its slots and boards.
+	// The caller is the owner or an admin, so may change or remove the project.
 	MayChange bool `json:"mayChange"`
 
 	// The project's Tasks, Code review and CI (#2669), one per slot: every folder in the project uses them. A slot that is not here is each folder's own.
@@ -13265,6 +13271,8 @@ type Project struct {
 
 	// The boards in the project's Tasks slot (#3282), in their order. Absent with none.
 	Boards []ProjectBoard `json:"boards,omitzero"`
+
+	Repository *ProjectRepository `json:"repository,omitzero"`
 }
 
 // One board in a project's Tasks slot (#3282): a GitHub Projects board, a Jira board, a Linear team, a GitLab group board or an Azure Boards board (a team's, #3816), by its address and a name (the team's). Work's Issues and Timeline narrow to one. A client sends name and url; the control plane reads forge, key and site from the url.
@@ -13329,6 +13337,20 @@ type ProjectMachineFolders struct {
 	MachineName string `json:"machineName"`
 
 	Folders []string `json:"folders"`
+}
+
+// The clone address and default branch for a project. An empty branch uses the remote default.
+type ProjectRepository struct {
+	URL string `json:"url"`
+
+	Branch string `json:"branch"`
+}
+
+// Set the project repository. Omit repository to clear it. Only the owner or an admin can change it.
+type ProjectRepositorySet struct {
+	ID string `json:"id"`
+
+	Repository *ProjectRepository `json:"repository,omitzero"`
 }
 
 // projects/remove (#2317): the project. Refused while a folder names it.

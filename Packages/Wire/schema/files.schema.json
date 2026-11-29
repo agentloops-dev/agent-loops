@@ -2592,7 +2592,7 @@
         },
         "mayChange": {
           "type": "boolean",
-          "description": "The caller is the owner or an admin, so may rename and remove it, and set its slots and boards."
+          "description": "The caller is the owner or an admin, so may change or remove the project."
         },
         "slots": {
           "type": "array",
@@ -2607,6 +2607,9 @@
           "items": {
             "$ref": "#/definitions/ProjectBoard"
           }
+        },
+        "repository": {
+          "$ref": "#/definitions/ProjectRepository"
         }
       },
       "required": [
@@ -2731,6 +2734,39 @@
       },
       "required": [
         "projects"
+      ],
+      "additionalProperties": false
+    },
+    "ProjectRepository": {
+      "type": "object",
+      "description": "The clone address and default branch for a project. An empty branch uses the remote default.",
+      "properties": {
+        "url": {
+          "type": "string"
+        },
+        "branch": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "url",
+        "branch"
+      ],
+      "additionalProperties": false
+    },
+    "ProjectRepositorySet": {
+      "type": "object",
+      "description": "Set the project repository. Omit repository to clear it. Only the owner or an admin can change it.",
+      "properties": {
+        "id": {
+          "type": "string"
+        },
+        "repository": {
+          "$ref": "#/definitions/ProjectRepository"
+        }
+      },
+      "required": [
+        "id"
       ],
       "additionalProperties": false
     },

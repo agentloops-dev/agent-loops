@@ -206,6 +206,7 @@ const CapPreferences1 = "preferences/1"
 const CapPresence1 = "presence/1"
 const CapProcesses1 = "processes/1"
 const CapProjectsBoards1 = "projects.boards/1"
+const CapProjectsRepository1 = "projects.repository/1"
 const CapProjectsSessions1 = "projects.sessions/1"
 const CapProjects1 = "projects/1"
 const CapProvidersCarry1 = "providers.carry/1"
@@ -1050,6 +1051,7 @@ var ControlCapabilities = pairs([][2]string{
 	{"projects/sessions", "projects.sessions/1"},
 	{"projects/set", "projects/1"},
 	{"projects/setBoards", "projects.boards/1"},
+	{"projects/setRepository", "projects.repository/1"},
 	{"projects/setSlot", "projects/1"},
 	{"providers/add", "providers/1"},
 	{"providers/create", "providers/2"},
