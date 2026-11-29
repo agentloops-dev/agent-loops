@@ -12,9 +12,46 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 
 	"golang.org/x/crypto/ssh"
 )
+
+func TestPendingJoinMarkerTargetsOnlyTheDropletID(t *testing.T) {
+	t.Parallel()
+	const marker = "agentloops-join-1234567890abcdef1234567890abcdef-2"
+	var requests []string
+	p := &Provider{Timing: quick, Fetch: func(r *http.Request, _ time.Duration) (int, http.Header, []byte, error) {
+		requests = append(requests, r.Method+" "+r.URL.Path)
+		if r.URL.Path == "/v2/tags/"+marker+"/resources" {
+			var body struct {
+				Resources []struct {
+					ID   string `json:"resource_id"`
+					Kind string `json:"resource_type"`
+				} `json:"resources"`
+			}
+			if err := json.NewDecoder(r.Body).Decode(&body); err != nil || len(body.Resources) != 1 ||
+				body.Resources[0].ID != "8397435" || body.Resources[0].Kind != "droplet" {
+				t.Fatalf("incorrect marker target: %+v, %v", body, err)
+			}
+		}
+		return http.StatusNoContent, nil, nil, nil
+	}}
+	account := digitalOcean{base: "https://provider.example"}
+	if err := account.joinMarker(p, "some-name", marker, false); err == nil || len(requests) != 0 {
+		t.Fatal("a display name was sent to the provider")
+	}
+	if err := account.joinMarker(p, "8397435", marker, false); err != nil {
+		t.Fatal(err)
+	}
+	if err := account.joinMarker(p, "8397435", marker, true); err != nil {
+		t.Fatal(err)
+	}
+	want := "POST /v2/tags, POST /v2/tags/" + marker + "/resources, DELETE /v2/tags/" + marker
+	if got := strings.Join(requests, ", "); got != want {
+		t.Fatalf("marker requests = %q", got)
+	}
+}
 
 // doAccount is a fake account's keys, regions and sizes, laid over fakeDigitalOcean.
 type doAccount struct {

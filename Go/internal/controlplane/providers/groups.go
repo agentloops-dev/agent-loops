@@ -75,9 +75,58 @@ func (p *Providers) SummariesFor(person string) []ProviderSummary {
 			}
 			s.Workspaces = mine
 		}
+		for i := range s.Workspaces {
+			p.showPendingJoin(string(s.ID), person, &s.Workspaces[i])
+		}
 		out = append(out, s)
 	}
 	return out
+}
+
+func (p *Providers) showPendingJoin(provider, person string, row *MachineInfo) {
+	if p.hooks.PendingJoin == nil || row.Host != nil {
+		return
+	}
+	host := p.pendingJoinHost(provider, row.ID)
+	if host == "" {
+		return
+	}
+	setup, known := p.hooks.PendingJoin(host, person)
+	if !known {
+		return
+	}
+	row.Setup, row.Joining, row.NotJoined = setup, nil, nil
+	if setup == nil {
+		return
+	}
+	row.SetupId = &host
+	for _, step := range setup.Steps {
+		if step.ID == wire.MachineSetupStepIDJoin {
+			if step.State == wire.MachineSetupStateFailed {
+				row.NotJoined = step.Error
+			} else {
+				row.Joining = new(true)
+			}
+			break
+		}
+	}
+}
+
+func (p *Providers) pendingJoinHost(provider, workspace string) string {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	for _, j := range p.joining {
+		if j.provider == provider && j.workspace == workspace {
+			return j.host
+		}
+	}
+	for i := len(p.notJoined) - 1; i >= 0; i-- {
+		j := p.notJoined[i]
+		if j.provider == provider && j.workspace == workspace {
+			return j.host
+		}
+	}
+	return ""
 }
 
 // adminMethods change a provider itself: only an admin's (#1761).

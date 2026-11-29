@@ -49,6 +49,7 @@ struct ControlAddServerSheet: View {
 
     // Run a command
     @State private var shown: DaemonAPI.ControlCodeShown?
+    @State private var replacingCode = false
     @State private var before: Set<MachineRef> = []
     @State private var joined: String?
     /// The host that joined, once it has: the sheet's last step picks its folders (#656).
@@ -137,8 +138,17 @@ struct ControlAddServerSheet: View {
                 .buttonStyle(.paper)
                 if let expires = shown?.expires {
                     TimelineView(.periodic(from: .now, by: 1)) { context in
-                        Text("Works once, for \(Self.left(until: expires, now: context.date)) · Linux, arm64 or x86-64")
-                            .appText(.supporting).foregroundStyle(.secondary)
+                        if expires <= context.date {
+                            Text("The join code expired.").appText(.supporting).foregroundStyle(.secondary)
+                            if let setup = shown?.setupId {
+                                Button("Retry") { replaceCode(setup) }
+                                    .buttonStyle(.paper)
+                                    .disabled(replacingCode)
+                            }
+                        } else {
+                            Text("Works once, for \(Self.left(until: expires, now: context.date)) · Linux, arm64 or x86-64")
+                                .appText(.supporting).foregroundStyle(.secondary)
+                        }
                     }
                 }
             }
@@ -165,17 +175,30 @@ struct ControlAddServerSheet: View {
     private func watchForJoin() async {
         await control.refresh()
         before = Set(control.hosts.map(\.id))
-        shown = await control.startCode(forHost: true)
+        shown = await control.startCode(forHost: true, pendingSetup: way == .command && prefill == nil)
         while !Task.isCancelled, joined == nil {
             try? await Task.sleep(for: .seconds(2))
             await control.refresh()
             guard way == .command || outcome != nil else { continue }
-            if let new = control.hosts.first(where: { !before.contains($0.id) && $0.answers }) {
+            let setup = way == .command ? shown?.setupId : nil
+            if let new = control.hosts.first(where: { host in
+                host.answers && (setup.map { host.id.rawValue == $0 } ?? !before.contains(host.id))
+            }) {
                 joined = new.name
                 // A moment to read "joined" on the page it happened on.
                 try? await Task.sleep(for: .seconds(1.5))
                 joinedHost = new.id
             }
+        }
+    }
+
+    private func replaceCode(_ setup: String) {
+        replacingCode = true
+        Task {
+            if let code = await control.retryPendingJoin(setup) {
+                shown = code
+            }
+            replacingCode = false
         }
     }
 

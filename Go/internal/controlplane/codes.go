@@ -55,8 +55,10 @@ type storedCode struct {
 	Made bool `json:"made,omitempty"`
 	// MadeHost is the host id a made machine joins as (#5765): its set-up began, under that
 	// id, when the machine was asked for.
-	MadeHost string        `json:"madeHost,omitempty"`
-	Expires  records.Stamp `json:"expires"`
+	MadeHost string `json:"madeHost,omitempty"`
+	// PendingSetup binds this code to the current join attempt in its setup row.
+	PendingSetup string        `json:"pendingSetup,omitempty"`
+	Expires      records.Stamp `json:"expires"`
 }
 
 // codeWorkspace is a provider's workspace that a host code is for, and the host key the
@@ -143,6 +145,11 @@ func (c *Codes) issue(ctx context.Context, host, browser bool, lifetime time.Dur
 		stored.Workspace = codeWorkspaceOf(ctx)
 		stored.MadeHost = madeMachine(ctx)
 		stored.Made = stored.MadeHost != ""
+		if pending, ok := ctx.Value(pendingJoinCodeKey{}).(pendingJoinCode); ok {
+			stored.MadeHost = pending.setup
+			stored.Made = pending.provider
+			stored.PendingSetup = pending.setup
+		}
 	} else if browser {
 		yes := true
 		stored.Browser = &yes

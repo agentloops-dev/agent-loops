@@ -572,7 +572,8 @@ public extension DaemonAPI {
                 Row(Method.hostsDeleteMachine, params: MachineRequest.self, result: Empty.self, kind: .controlRequest),
                 // Try Again on a machine's set-up (#5354), and warm pools: their cards, New Warm Pool…, Edit…,
                 // Delete… and New Machine's Start from (#5354).
-                Row(Method.hostsRetrySetup, params: MachineRequest.self, result: Empty.self, kind: .controlRequest),
+                Row(Method.hostsRetrySetup, params: MachineSetupRetryRequest.self, result: MachineSetupRetryResult.self,
+                    kind: .controlRequest),
                 Row(Method.poolList, params: Empty.self, result: WarmPools.self, kind: .controlRequest),
                 Row(Method.poolSet, params: WarmPoolSet.self, result: WarmPool.self, kind: .controlRequest),
                 Row(Method.poolDelete, params: WarmPoolRequest.self, result: Empty.self, kind: .controlRequest),

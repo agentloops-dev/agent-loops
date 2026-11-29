@@ -44,7 +44,7 @@ func (p *Providers) PoolDelete(person, provider, workspace string) error {
 			return p.removeWorkspace(h.ID, *link, fmt.Sprintf("%s (%s/%s)", h.Name, provider, workspace), "warm pool", Caller{Person: person})
 		}
 	}
-	return p.deleteWorkspace(provider, workspace, "warm pool")
+	return p.deleteWorkspace(provider, workspace, "warm pool", "")
 }
 
 // PoolHost is the host record of the machine in a workspace, once it has joined; nil before.

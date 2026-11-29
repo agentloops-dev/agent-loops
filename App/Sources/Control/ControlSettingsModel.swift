@@ -468,11 +468,13 @@ final class ControlSettingsModel {
 
     /// A code for a new client, or for a new host (frame G, Add by Code). A browser's is
     /// good only through the page's own listener (071 R2).
-    func startCode(forHost: Bool, browser: Bool = false) async -> DaemonAPI.ControlCodeShown? {
+    func startCode(forHost: Bool, browser: Bool = false, pendingSetup: Bool = false) async -> DaemonAPI.ControlCodeShown? {
         do {
             let shown: DaemonAPI.ControlCodeShown = if forHost {
                 // With an invite on the lock in the code, so the machine adds itself (#3491, D3).
-                try await LockState.invite(client.call(DaemonAPI.Method.hostsStartEnroll, returning: DaemonAPI.ControlCodeShown.self),
+                try await LockState.invite(client.call(DaemonAPI.Method.hostsStartEnroll,
+                    DaemonAPI.MachineEnroll(pendingSetup: pendingSetup && supportsPendingJoin ? true : nil),
+                    returning: DaemonAPI.ControlCodeShown.self),
                                            on: client, pins: LockPins(defaults: WindowDefaults.store, name: ControlConfig.lockPinName),
                                            account: ControlConfig.lockAccount)
             } else {
@@ -482,6 +484,27 @@ final class ControlSettingsModel {
             }
             problem = nil
             return shown
+        } catch let error as JSONRPCError {
+            problem = HostProblem.controlRefusal(error)
+        } catch {
+            problem = "The control plane can’t be reached."
+        }
+        return nil
+    }
+
+    private var supportsPendingJoin: Bool {
+        status?.capabilities?.contains(Capability.machinesPendingJoin1) == true
+    }
+
+    func retryPendingJoin(_ setup: String) async -> DaemonAPI.ControlCodeShown? {
+        do {
+            let reply = try await client.call(DaemonAPI.Method.hostsRetrySetup, DaemonAPI.MachineSetupRetryRequest(setupId: setup),
+                                              returning: DaemonAPI.MachineSetupRetryResult.self)
+            problem = nil
+            await refresh()
+            guard let code = reply.code else { return nil }
+            return await LockState.invite(code, on: client, pins: LockPins(defaults: WindowDefaults.store,
+                name: ControlConfig.lockPinName), account: ControlConfig.lockAccount)
         } catch let error as JSONRPCError {
             problem = HostProblem.controlRefusal(error)
         } catch {

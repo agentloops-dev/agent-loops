@@ -116,6 +116,10 @@ func (c *Carried) call(call string, request wire.ProviderCarry, into any) error 
 	return err
 }
 
+func (c *Carried) JoinMarker(id, marker string, remove bool) error {
+	return c.call("joinMarker", wire.ProviderCarry{Workspace: &id, Marker: &marker, RemoveMarker: &remove}, nil)
+}
+
 func (c *Carried) Check() (Checked, error) {
 	var out Checked
 	err := c.call("check", wire.ProviderCarry{}, &out)

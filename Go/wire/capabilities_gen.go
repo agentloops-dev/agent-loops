@@ -172,6 +172,7 @@ const CapMachineSetupWork2 = "machine.setup-work/2"
 const CapMachineUsage1 = "machine.usage/1"
 const CapMachine1 = "machine/1"
 const CapMachinesAll1 = "machines.all/1"
+const CapMachinesPendingJoin1 = "machines.pending-join/1"
 const CapMachinesSetupDeliver1 = "machines.setup-deliver/1"
 const CapMachines1 = "machines/1"
 const CapMachines2 = "machines/2"
@@ -1004,7 +1005,7 @@ var ControlCapabilities = pairs([][2]string{
 	{"machines/projectSessions", "sessions.project/1"},
 	{"machines/remove", "machines/1"},
 	{"machines/retryKept", "machines/1"},
-	{"machines/retrySetup", "machines/1"},
+	{"machines/retrySetup", "machines.pending-join/1"},
 	{"machines/sendFolder", "folders.to-machine/1"},
 	{"machines/sessionCall", "sessions.elsewhere/1"},
 	{"machines/sessionEnded", "sessions.elsewhere/1"},

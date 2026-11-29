@@ -756,6 +756,16 @@ func (m *Methods) startEnroll(ctx context.Context, params json.RawMessage, from 
 	var enroll wire.MachineEnroll
 	// The params are optional: none, or ones that do not read, are the defaults.
 	_ = json.Unmarshal(params, &enroll)
+	if deref(enroll.PendingSetup) {
+		if deref(enroll.As) != "" {
+			return nil, fail(invalidParams, "A pending setup is for your own machine.")
+		}
+		shown, setup, err := m.s.beginPendingJoin(ctx, m.callerPerson(from), true, false, controllink.CodeLifetime)
+		if err == nil {
+			shown.SetupId = &setup
+		}
+		return shown, err
+	}
 	if bot := deref(enroll.As); bot != "" {
 		if !m.s.isAdmin(m.callerPerson(from)) {
 			return nil, fail(notPermitted, "Only an admin can add a machine for a bot.")
@@ -892,6 +902,16 @@ func (m *Methods) refuseControlCopy(ctx context.Context, host string) error {
 
 // retryMachineSetup is machines/retrySetup: Try Again on a machine's set-up (#5355).
 func (m *Methods) retryMachineSetup(ctx context.Context, params json.RawMessage, from Caller) (any, error) {
+	request, err := require[wire.MachineSetupRetryRequest](params, "MachineSetupRetryRequest")
+	if err != nil {
+		return nil, err
+	}
+	if setup := deref(request.SetupId); setup != "" {
+		if request.Host != nil || deref(request.Step) != wire.MachineSetupStepIDJoin {
+			return nil, fail(invalidParams, "Name the pending setup ID and its join step.")
+		}
+		return m.s.retryPendingJoin(ctx, setup, m.callerPerson(from))
+	}
 	host, err := m.ownMachine(params, from)
 	if err != nil {
 		return nil, err

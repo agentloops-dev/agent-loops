@@ -89,7 +89,7 @@ func ResumeInstaller(ctx context.Context, root, home string, deps Deps) (busy bo
 		reporter.Say(wire.MachineSetupStepIDInstall, wire.MachineSetupStateDone, "The host is installed and has joined", "")
 	}
 	projects := state.Steps[wire.MachineSetupStepIDProjects]
-	err = runAfterInstall(ctx, o, deps, layout, reporter, saved.Digits, done, projects.FromPool != nil && *projects.FromPool)
+	err = runAfterInstall(ctx, o, deps, layout, reporter, winningJoinDigits(root, saved.Digits), done, projects.FromPool != nil && *projects.FromPool)
 	if ctx.Err() == nil {
 		saved.Finished = true
 		if keepErr := keepInstaller(root, saved); keepErr != nil {

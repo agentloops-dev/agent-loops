@@ -294,6 +294,9 @@ func (c *carriedProviders) call(request wire.ProviderCarry) wire.ProviderCarried
 		return carriedResult(connection.Stop(workspace))
 	case "options":
 		return carriedResult(connection.Options())
+	case "joinMarker":
+		remove := request.RemoveMarker != nil && *request.RemoveMarker
+		return carriedResult(nil, connection.JoinMarker(workspace, deref(request.Marker), remove))
 	case "create":
 		name := ""
 		if request.Name != nil {

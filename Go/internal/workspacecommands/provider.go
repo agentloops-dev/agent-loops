@@ -520,11 +520,20 @@ func (p *Provider) CreateRooted(name string, options map[string]any, firstBoot, 
 	if err != nil {
 		return Workspace{}, nil, err
 	}
-	said, err := p.make(request, values, name)
+	said, createdID, err := p.make(request, values, name)
 	if err != nil {
 		return Workspace{}, nil, err
 	}
 	all, err = p.List()
+	if createdID != "" {
+		for _, w := range all {
+			if w.ID == createdID {
+				return w, said, nil
+			}
+		}
+		// The create response is authoritative even before the list contains the Droplet.
+		return Workspace{ID: createdID, Name: name, State: Unknown}, said, nil
+	}
 	if err != nil {
 		var failure Failure
 		if errors.As(err, &failure) {
@@ -543,30 +552,37 @@ func (p *Provider) CreateRooted(name string, options map[string]any, firstBoot, 
 
 // make is a make's steps (#6073): Prepare, the create itself, and what it made, in words. A
 // create the provider refused says that nothing was made, when the preset says how.
-func (p *Provider) make(request *Request, values map[string]string, name string) ([]string, error) {
+func (p *Provider) make(request *Request, values map[string]string, name string) ([]string, string, error) {
 	making := p.Config.Making
 	var said []string
 	if making.Prepare != nil && request != nil {
 		var steps []string
 		var err error
 		if request, steps, err = making.Prepare(p, request, values); err != nil {
-			return nil, err
+			return nil, "", err
 		}
 		said = append(said, steps...)
 	}
 	// The first-boot command carries a host code: logged as the template, never filled in.
-	if err := p.do(making.Create, request, values, "create "+name, "making "+name); err != nil {
+	data, err := p.doResult(making.Create, request, values, "create "+name, "making "+name)
+	if err != nil {
 		var refused Failure
 		if making.NotMade != "" && errors.As(err, &refused) && refused.Status != 0 {
 			refused.Reason += " " + making.NotMade
-			return nil, refused
+			return nil, "", refused
 		}
-		return nil, err
+		return nil, "", err
 	}
 	if making.Made != nil {
 		said = append(said, making.Made(values))
 	}
-	return said, nil
+	if making.CreatedID != nil {
+		if id := making.CreatedID(data); id != "" {
+			return said, id, nil
+		}
+		return said, "", Failure{Reason: "The provider accepted the create but did not return the Droplet ID.", CreateAccepted: true}
+	}
+	return said, "", nil
 }
 
 // withIntegers is the request with each body value that is only ${key}, for an option of
@@ -644,17 +660,21 @@ func (p *Provider) Delete(id string) error {
 // do runs the command, or does the request in its place, with the values filled in. The log
 // says the template, never what was filled in: a first-boot command carries a host code.
 func (p *Provider) do(template string, request *Request, values map[string]string, what, doing string) error {
+	_, err := p.doResult(template, request, values, what, doing)
+	return err
+}
+
+func (p *Provider) doResult(template string, request *Request, values map[string]string, what, doing string) ([]byte, error) {
 	if request != nil {
 		p.log(fmt.Sprintf("workspace-commands: %s: %s", what, request.Said()))
-		_, err := p.call(*request, values, p.Timing.Long, doing)
-		return err
+		return p.call(*request, values, p.Timing.Long, doing)
 	}
 	p.log(fmt.Sprintf("workspace-commands: %s: %s", what, template))
 	outcome := p.Run(Fill(template, values, true), p.Timing.Long)
 	if outcome.Status != 0 || outcome.TimedOut {
-		return Failure{Reason: reason(outcome, template, doing, p.Timing.Long), Again: outcome.TimedOut}
+		return nil, Failure{Reason: reason(outcome, template, doing, p.Timing.Long), Again: outcome.TimedOut}
 	}
-	return nil
+	return nil, nil
 }
 
 // reason is why a command failed: its own last lines, or that its CLI isn't there.

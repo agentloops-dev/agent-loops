@@ -173,6 +173,7 @@ public enum Capability {
     public static let machineUsage1 = "machine.usage/1"
     public static let machine1 = "machine/1"
     public static let machinesAll1 = "machines.all/1"
+    public static let machinesPendingJoin1 = "machines.pending-join/1"
     public static let machinesSetupDeliver1 = "machines.setup-deliver/1"
     public static let machines1 = "machines/1"
     public static let machines2 = "machines/2"
@@ -942,7 +943,7 @@ public enum Capability {
         "machines/projectSessions": "sessions.project/1",
         "machines/remove": "machines/1",
         "machines/retryKept": "machines/1",
-        "machines/retrySetup": "machines/1",
+        "machines/retrySetup": "machines.pending-join/1",
         "machines/sendFolder": "folders.to-machine/1",
         "machines/sessionCall": "sessions.elsewhere/1",
         "machines/sessionEnded": "sessions.elsewhere/1",

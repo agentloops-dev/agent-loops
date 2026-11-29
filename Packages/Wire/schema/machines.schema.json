@@ -2325,6 +2325,10 @@
       "properties": {
         "as": {
           "type": "string"
+        },
+        "pendingSetup": {
+          "type": "boolean",
+          "description": "Keep a pending setup for a pasted install command, so Retry can give that setup a new code."
         }
       },
       "required": [],
@@ -2595,6 +2599,10 @@
         "joining": {
           "type": "boolean",
           "description": "New Machine made it and the control plane waits for it to join: the row says Making… (#4610)."
+        },
+        "setupId": {
+          "type": "string",
+          "description": "The owner-only pending setup ID, also available after the join code expires."
         },
         "notJoined": {
           "type": "string",
@@ -2956,6 +2964,28 @@
         "problem": {"type": "string"}
       },
       "required": ["id", "name"],
+      "additionalProperties": false
+    },
+    "MachineSetupRetryRequest": {
+      "type": "object",
+      "description": "Retry an existing host's setup, or retry the join of a pending setup.",
+      "properties": {
+        "host": { "$ref": "#/definitions/MachineRef" },
+        "setupId": { "type": "string" },
+        "step": { "$ref": "#/definitions/MachineSetupStepID" }
+      },
+      "required": [],
+      "additionalProperties": false
+    },
+    "MachineSetupRetryResult": {
+      "type": "object",
+      "description": "The new pending join attempt. Only a manual join returns a code and command, to the owner who requested it.",
+      "properties": {
+        "state": { "$ref": "#/definitions/MachineSetupState" },
+        "attempt": { "type": "integer" },
+        "code": { "$ref": "org.schema.json#/definitions/ControlCodeShown" }
+      },
+      "required": [],
       "additionalProperties": false
     },
     "MachineSetupScriptRead": {
@@ -3956,7 +3986,8 @@
             "stop",
             "options",
             "create",
-            "delete"
+            "delete",
+            "joinMarker"
           ]
         },
         "workspace": {
@@ -3970,6 +4001,13 @@
         },
         "firstBoot": {
           "type": "string"
+        },
+        "marker": {
+          "type": "string",
+          "description": "A public pending-join marker for this workspace. It carries no secret."
+        },
+        "removeMarker": {
+          "type": "boolean"
         },
         "secrets": {
           "type": "object",
