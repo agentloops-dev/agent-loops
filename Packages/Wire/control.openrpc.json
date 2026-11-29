@@ -97,6 +97,7 @@
     },
     {
       "name": "artifacts/get",
+      "tags": [{"name": "web"}],
       "x-capability": "artifacts/1",
       "description": "A client (#5953, spec 5713 §1–2): an artifact's record and the version its ref names, the head for a name or one version for a digest; with content, each layer's bytes.",
       "paramStructure": "by-name",
@@ -118,6 +119,7 @@
     },
     {
       "name": "artifacts/getPolicy",
+      "tags": [{"name": "web"}],
       "x-capability": "artifacts.policy/1",
       "description": "Read configured and effective folder policy for a project, artifact or version.",
       "paramStructure": "by-name",
@@ -160,6 +162,7 @@
     },
     {
       "name": "artifacts/setPolicy",
+      "tags": [{"name": "web"}],
       "x-capability": "artifacts.policy/1",
       "description": "An admin changes folder policy with a revision check.",
       "paramStructure": "by-name",

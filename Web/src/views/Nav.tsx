@@ -10,12 +10,13 @@ import { Fragment, type ComponentChildren } from "preact";
 import type { Store } from "../model/store";
 import { go, route, sectionOf } from "../route";
 import { flagOn } from "../model/featureFlags";
-import { gated, groupedPages, machinePages, navPages, openPage, pagesShown, sectionKeys, sectionsShown,
+import { artifactPolicyPage, gated, groupedPages, machinePages, navPages, openPage, pagesShown, sectionKeys, sectionsShown,
   type NavPage, type NavSection, pageRoute, routePageID, sectionTitle } from "../model/nav";
 import { adminOf, adminsOnly } from "../model/console";
 import { hostAnswers } from "../model/capabilities";
 import { needingYou, placedSessions } from "../model/overview";
 import { ActivityPageView } from "./Activity";
+import { useArtifactPolicyFlag } from "./ConsoleArtifactPolicy";
 import { ConsoleSection, MachinesPage, roleProblemOf } from "./ConsoleApp";
 import { requestCount } from "./ConsoleRecords";
 import { policyNotSaved } from "./ConsolePolicy";
@@ -250,8 +251,10 @@ export function SectionPage({ store, section, down }: { store: Store; section: E
   const admin = adminOf(store);
   const r = route.value;
   // A page per machine under Machines (#3626).
-  const more = section === "machines" ? controlFirst(store, machinePages(store.hosts.value, store.macHostID.value)) : [];
-  const open = openPage(section, routePageID(section, r), admin, more);
+  const artifactPolicyOn = useArtifactPolicyFlag(store, section === "settings" && admin === true, down);
+  const more = section === "machines" ? controlFirst(store, machinePages(store.hosts.value, store.macHostID.value))
+    : artifactPolicyOn ? [artifactPolicyPage] : [];
+  const open = openPage(section, routePageID(section, r, more), admin, more);
   // At most seven machines, then All Machines (N), the Machines page, after them (#5286).
   const making = section === "machines" ? makingRows(store.machinesMaking.value, store.providers.list.value, store.hosts.value,
     store.providers.pools.value.map((p) => p.name)) : [];
@@ -326,7 +329,7 @@ export function SectionPage({ store, section, down }: { store: Store; section: E
           ))}
         </nav>
       )}
-      {open && <PageView store={store} page={open} down={down} />}
+      {open && <PageView store={store} page={open} down={down} section={section} />}
       {registering.value && <AddMachineDialog store={store} close={() => { registering.value = false; }} />}
     </div>
   );
@@ -342,8 +345,9 @@ async function joinAsking(store: Store, row: MachineMaking): Promise<void> {
 }
 
 /** One page of a section, in the chat's place: Agents' Live Now and Projects too. */
-export function PageView({ store, page, down }: { store: Store; page: NavPage; down: boolean }) {
-  const section = sectionOfPage(page);
+export function PageView({ store, page, down, section = sectionOfPage(page) }: {
+  store: Store; page: NavPage; down: boolean; section?: Exclude<NavSection, "overview">;
+}) {
   const admin = adminOf(store);
   if (!gated(page, admin) && page.draw.kind === "activity") return <ActivityPageView store={store} page={page.draw.page} />;
   if (!gated(page, admin) && page.draw.kind === "settings") return <SettingsPage store={store} down={down} />;

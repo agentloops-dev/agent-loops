@@ -524,7 +524,11 @@ func (p *Provider) CreateRooted(name string, options map[string]any, firstBoot, 
 	if err != nil {
 		return Workspace{}, nil, err
 	}
-	all, err = p.List()
+	return p.findCreatedWorkspace(name, createdID, said)
+}
+
+func (p *Provider) findCreatedWorkspace(name, createdID string, said []string) (Workspace, []string, error) {
+	all, err := p.List()
 	if createdID != "" {
 		for _, w := range all {
 			if w.ID == createdID {

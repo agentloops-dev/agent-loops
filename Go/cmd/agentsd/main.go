@@ -512,7 +512,9 @@ func enrolWithCode(ctx context.Context, root, code, codeFile string, pin *agents
 		return nil
 	}
 	os.Remove(codeFile)
-	os.Remove(filepath.Join(root, controllink.JoinRefreshFile))
+	if err := os.Remove(filepath.Join(root, controllink.JoinRefreshFile)); err != nil && !errors.Is(err, os.ErrNotExist) {
+		log.Printf("could not remove the join refresh file: %v", err)
+	}
 	if err := os.Remove(filepath.Join(root, controllink.JoinExpiryFile)); err != nil && !errors.Is(err, os.ErrNotExist) {
 		log.Printf("could not remove the expired join code marker: %v", err)
 	}

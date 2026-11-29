@@ -119,26 +119,33 @@ func (t Tool) check(arguments any) (map[string]any, error) {
 			}
 			return nil, invalidParams("unknown argument " + key + "; takes " + strings.Join(names, ", "))
 		}
-		switch property.Kind {
-		case "boolean":
-			if _, ok := given[key].(bool); !ok {
-				return nil, invalidParams(key + " must be a boolean")
-			}
-		case "object":
-			if _, ok := given[key].(map[string]any); !ok {
-				return nil, invalidParams(key + " must be an object")
-			}
-		default:
-			s, ok := given[key].(string)
-			if !ok {
-				return nil, invalidParams(key + " must be a string")
-			}
-			if property.MaxLength > 0 && utf8.RuneCountInString(s) > property.MaxLength {
-				return nil, invalidParams(fmt.Sprintf("%s is over %d characters", key, property.MaxLength))
-			}
+		if err := property.check(given[key]); err != nil {
+			return nil, err
 		}
 	}
 	return given, nil
+}
+
+func (p Property) check(value any) error {
+	switch p.Kind {
+	case "boolean":
+		if _, ok := value.(bool); !ok {
+			return invalidParams(p.Name + " must be a boolean")
+		}
+	case "object":
+		if _, ok := value.(map[string]any); !ok {
+			return invalidParams(p.Name + " must be an object")
+		}
+	default:
+		s, ok := value.(string)
+		if !ok {
+			return invalidParams(p.Name + " must be a string")
+		}
+		if p.MaxLength > 0 && utf8.RuneCountInString(s) > p.MaxLength {
+			return invalidParams(fmt.Sprintf("%s is over %d characters", p.Name, p.MaxLength))
+		}
+	}
+	return nil
 }
 
 // Server is the command provider as an MCP server.

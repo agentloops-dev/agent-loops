@@ -117,6 +117,9 @@ func (c *Carried) call(call string, request wire.ProviderCarry, into any) error 
 }
 
 func (c *Carried) JoinMarker(id, marker string, remove bool) error {
+	if c.Router.Online(c.machine()) && !c.Router.HostCan(c.machine(), wire.CapProvidersCarry4) {
+		return providerFailure("Update the machine that carries this provider to send a new join code.")
+	}
 	return c.call("joinMarker", wire.ProviderCarry{Workspace: &id, Marker: &marker, RemoveMarker: &remove}, nil)
 }
 

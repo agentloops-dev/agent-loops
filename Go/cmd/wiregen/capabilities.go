@@ -121,17 +121,17 @@ func tsCapabilities(rpcs []*RPC) string {
 // The capabilities that Packages/Wire names, x-capability on each method (#1748), and the
 // capability of each method and notification. docs/explanation/versions.md says how they decide.
 
-export const Capability = {
+export const enum Capability {
 `)
 	for _, c := range capabilities(rpcs) {
-		fmt.Fprintf(&b, "  %s: %q,\n", capabilityWord(c), c)
+		fmt.Fprintf(&b, "  %s = %q,\n", capabilityWord(c), c)
 	}
-	b.WriteString("} as const;\n\nexport type Capability = (typeof Capability)[keyof typeof Capability];\n")
+	b.WriteString("}\n")
 	for _, rpc := range rpcs {
 		fmt.Fprintf(&b, "\n/** The capability of each method and notification in %s.openrpc.json. */\nexport const %sCapabilities: Readonly<Record<string, Capability>> = {\n",
 			rpcFile(rpc), rpcName(rpc))
 		for _, m := range rpc.Methods {
-			fmt.Fprintf(&b, "  %q: %q,\n", m.Name, m.Capability)
+			fmt.Fprintf(&b, "  %q: Capability.%s,\n", m.Name, capabilityWord(m.Capability))
 		}
 		b.WriteString("};\n")
 	}
@@ -140,7 +140,7 @@ export const Capability = {
 	for _, who := range by {
 		fmt.Fprintf(&b, "  %s: [\n", who)
 		for _, n := range names[who] {
-			fmt.Fprintf(&b, "    %q,\n", n)
+			fmt.Fprintf(&b, "    Capability.%s,\n", capabilityWord(n))
 		}
 		b.WriteString("  ],\n")
 	}
