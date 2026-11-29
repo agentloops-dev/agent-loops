@@ -132,6 +132,7 @@ const CapHostSecretRelease1 = "host.secret-release/1"
 const CapHostSecretSignIn1 = "host.secret-sign-in/1"
 const CapHostSecretTerminal1 = "host.secret-terminal/1"
 const CapHostSessionSecrets1 = "host.session-secrets/1"
+const CapHostSetupScriptPull1 = "host.setup-script-pull/1"
 const CapHostSuspend1 = "host.suspend/1"
 const CapHostTeam1 = "host.team/1"
 const CapHostTerminalPairing1 = "host.terminal-pairing/1"
@@ -166,6 +167,7 @@ const CapMachineAccounts2 = "machine.accounts/2"
 const CapMachineAgentSecrets1 = "machine.agent-secrets/1"
 const CapMachineRootSetup1 = "machine.root-setup/1"
 const CapMachineSetupAttempt1 = "machine.setup-attempt/1"
+const CapMachineSetupScript1 = "machine.setup-script/1"
 const CapMachineSetupWork2 = "machine.setup-work/2"
 const CapMachineUsage1 = "machine.usage/1"
 const CapMachine1 = "machine/1"
@@ -976,9 +978,11 @@ var ControlCapabilities = pairs([][2]string{
 	{"machine/secretKey", "host.secret-release/1"},
 	{"machine/secretOps", "machine/1"},
 	{"machine/secretRelease", "host.secret-release/1"},
+	{"machine/setupScript", "machine.setup-script/1"},
 	{"machine/setupStep", "machine/1"},
 	{"machine/setupWork", "machine.setup-work/2"},
 	{"machine/status", "machine/1"},
+	{"machine/storeSetupScript", "machine.setup-script/1"},
 	{"machines/agents", "machines/1"},
 	{"machines/agentsChanges", "machines/1"},
 	{"machines/announce", "machines/1"},
@@ -1280,6 +1284,7 @@ var DeclaredCapabilities = map[string][]string{
 		"host.org-routes/2",
 		"host.user-settings/1",
 		"host.user-settings/2",
+		"host.setup-script-pull/1",
 		"host.lock/1",
 		"host.lock/2",
 		"host.user-settings/3",

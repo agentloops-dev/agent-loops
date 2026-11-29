@@ -10260,6 +10260,18 @@ type MachineSetupRepository struct {
 	Problem *string `json:"problem,omitzero"`
 }
 
+// Read a pending setup.sh, or acknowledge the one this machine kept.
+type MachineSetupScriptRead struct {
+	Accepted *string `json:"accepted,omitzero"`
+}
+
+// A signed setup.sh for this machine, and an id to acknowledge an explicit send.
+type MachineSetupScriptResult struct {
+	Delivery *SetupScriptDelivery `json:"delivery,omitzero"`
+
+	ID *string `json:"id,omitzero"`
+}
+
 type MachineSetupState string
 
 const MachineSetupStateWaiting MachineSetupState = "waiting"
@@ -16335,6 +16347,15 @@ type SetupScriptApproval struct {
 	Hash string `json:"hash"`
 
 	Size int64 `json:"size"`
+}
+
+// A durable delivery of setup.sh, signed by a machine of the lock for the scope in the signed approval.
+type SetupScriptDelivery struct {
+	Setup SetupDeliver `json:"setup"`
+
+	Sender Data `json:"sender"`
+
+	Signature Data `json:"signature"`
 }
 
 // setup/scripts (#7167): this machine's two set-up scripts, root then setup, as a client reads them to approve one.

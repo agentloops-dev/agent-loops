@@ -2954,6 +2954,30 @@
       "required": ["id", "name"],
       "additionalProperties": false
     },
+    "MachineSetupScriptRead": {
+      "type": "object",
+      "description": "Read a pending setup.sh, or acknowledge the one this machine kept.",
+      "properties": {
+        "accepted": {
+          "type": "string"
+        }
+      },
+      "additionalProperties": false
+    },
+    "MachineSetupScriptResult": {
+      "type": "object",
+      "description": "A signed setup.sh for this machine, and an id to acknowledge an explicit send.",
+      "properties": {
+        "delivery": {
+          "$ref": "#/definitions/SetupScriptDelivery"
+        },
+        "id": {
+          "type": "string"
+
+        }
+      },
+      "additionalProperties": false
+    },
     "MachineSetupState": {
       "type": "string",
       "enum": [
@@ -5676,6 +5700,27 @@
         "approvals",
         "changed",
         "nextSeq"
+      ],
+      "additionalProperties": false
+    },
+    "SetupScriptDelivery": {
+      "type": "object",
+      "description": "A durable delivery of setup.sh, signed by a machine of the lock for the scope in the signed approval.",
+      "properties": {
+        "setup": {
+          "$ref": "#/definitions/SetupDeliver"
+        },
+        "sender": {
+          "$ref": "core.schema.json#/definitions/Base64"
+        },
+        "signature": {
+          "$ref": "core.schema.json#/definitions/Base64"
+        }
+      },
+      "required": [
+        "setup",
+        "sender",
+        "signature"
       ],
       "additionalProperties": false
     },

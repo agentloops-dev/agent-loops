@@ -248,3 +248,41 @@ func TestTheLastTryOfASetupDeliverSaysItIsTheLast(t *testing.T) {
 		t.Fatalf("last: %v", lasts)
 	}
 }
+
+func TestPulledSetupScriptRunsOnceWhenAcknowledgementIsLost(t *testing.T) {
+	t.Parallel()
+	d, phone, peer, state := lockedMachine(t)
+	defer d.Shutdown()
+	d.PersonalHome = t.TempDir()
+	const text = "echo run >> ran.txt\n"
+	approval := approvalOf(t, phone, state, "setup", machinelock.ScopeOf("h-1"), 1, text)
+	delivery, err := machinelock.SignSetupDelivery(peer, wire.SetupDeliver{Script: "setup", Text: text, Approval: approval})
+	must(t, err)
+	id := setupApprovalID(approval)
+	acknowledgements := 0
+	ask := func(_ context.Context, method string, params any) (json.RawMessage, error) {
+		p := params.(wire.MachineSetupScriptRead)
+		if method != wire.CallMachineSetupScript.Name {
+			t.Fatalf("unexpected method: %s", method)
+		}
+		if p.Accepted == nil {
+			return json.Marshal(wire.MachineSetupScriptResult{Delivery: &delivery, ID: &id})
+		}
+		acknowledgements++
+		if acknowledgements == 1 {
+			return nil, errors.New("connection reset")
+		}
+		return json.RawMessage("{}"), nil
+	}
+	var rejected string
+	if err := d.pullSetupScript(context.Background(), ask, &rejected); err == nil {
+		t.Fatal("the first acknowledgement did not fail")
+	}
+	userSetupEnded(t, d)
+	must(t, d.pullSetupScript(context.Background(), ask, &rejected))
+	ran, err := os.ReadFile(filepath.Join(d.PersonalHome, "ran.txt"))
+	must(t, err)
+	if string(ran) != "run\n" || acknowledgements != 2 {
+		t.Fatalf("setup.sh ran %q, acknowledgement calls %d", ran, acknowledgements)
+	}
+}

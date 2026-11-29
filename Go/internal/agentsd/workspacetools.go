@@ -62,6 +62,9 @@ func (d *Daemon) controlHas(capability string) bool {
 // (#5410). That answer comes after the link is up, so the sends that ControlUplinkChanged
 // starts found no capability yet: those that need one go again now.
 func (d *Daemon) ControlCapabilitiesKnown() {
+	d.setupPublishMu.Lock()
+	d.setupPublished = ""
+	d.setupPublishMu.Unlock()
 	if d.controlHas(wire.CapProjectsRepository1) {
 		d.sendJoinedSoon()
 	}

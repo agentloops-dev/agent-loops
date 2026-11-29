@@ -22,6 +22,7 @@ const setupForwardEvery = 2 * time.Second
 // what it said before the host had joined is sent when the host has.
 func (d *Daemon) StartSetupReports() {
 	d.resumeUserSetup()
+	d.goJob("pull stored setup.sh", d.watchSetupScripts)
 	d.goJob("resume installer", d.resumeInstaller)
 	d.goJob("setup reports", func() {
 		d.forwardSetupReports(d.ctx, filepath.Join(d.Store.Loc.Root, hostsetup.ReportsFile), setupForwardEvery)

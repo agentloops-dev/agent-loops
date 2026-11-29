@@ -3723,6 +3723,27 @@
       }
     },
     {
+      "name": "machine/setupScript",
+      "x-capability": "machine.setup-script/1",
+      "description": "A machine in the lock reads or acknowledges its setup.sh.",
+      "paramStructure": "by-name",
+      "params": [
+        {
+          "name": "params",
+          "required": true,
+          "schema": {
+            "$ref": "schema/machines.schema.json#/definitions/MachineSetupScriptRead"
+          }
+        }
+      ],
+      "result": {
+        "name": "result",
+        "schema": {
+          "$ref": "schema/machines.schema.json#/definitions/MachineSetupScriptResult"
+        }
+      }
+    },
+    {
       "name": "machine/setupStep",
       "x-capability": "machine/1",
       "description": "A host, while agents-host install --join runs on it (#5355): a step started, going on, done or failed. The control plane keeps each step's start and end, so the time to ready is measured.",
@@ -3775,6 +3796,27 @@
           "required": true,
           "schema": {
             "$ref": "schema/machines.schema.json#/definitions/MachineStatus"
+          }
+        }
+      ],
+      "result": {
+        "name": "result",
+        "schema": {
+          "$ref": "schema/core.schema.json#/definitions/Empty"
+        }
+      }
+    },
+    {
+      "name": "machine/storeSetupScript",
+      "x-capability": "machine.setup-script/1",
+      "description": "A machine in the lock stores setup.sh with its signed approval.",
+      "paramStructure": "by-name",
+      "params": [
+        {
+          "name": "params",
+          "required": true,
+          "schema": {
+            "$ref": "schema/machines.schema.json#/definitions/SetupDeliver"
           }
         }
       ],
