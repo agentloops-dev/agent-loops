@@ -94,6 +94,7 @@ func knownStep(id wire.MachineSetupStepID) bool { return slices.Contains(setupOr
 
 // storedSetupStep is a step as kept: times as times.
 type storedSetupStep struct {
+	Retry    bool                    `json:"retry,omitempty"`
 	Attempt  int64                   `json:"attempt,omitempty"`
 	ID       wire.MachineSetupStepID `json:"id"`
 	State    wire.MachineSetupState  `json:"state"`
@@ -414,6 +415,11 @@ func (st *storedSetup) report(r wire.MachineSetupReport, now time.Time) (time.Du
 		r = st.compared(r)
 	}
 	step := &st.Steps[i]
+	if step.Retry && !st.canStart(r.Step) {
+		// A report from the earlier run must not block the host's queue while
+		// this step waits for a prerequisite to run again.
+		return 0, false, nil
+	}
 	if !st.acceptAttempt(step, r) {
 		return 0, false, nil
 	}
@@ -452,6 +458,9 @@ func (st *storedSetup) report(r wire.MachineSetupReport, now time.Time) (time.Du
 		}
 	}
 	took, finished := step.transition(r.State, detail, problem, now)
+	if r.State == wire.MachineSetupStateDone || r.State == wire.MachineSetupStateFailed {
+		step.Retry = false
+	}
 	if r.State == wire.MachineSetupStateDone {
 		st.endWarned(now)
 	}
@@ -491,8 +500,12 @@ func (st *storedSetup) acceptAttempt(step *storedSetupStep, r wire.MachineSetupR
 	if r.Attempt != nil && attempt < max(1, step.Attempt) {
 		return false
 	}
+	if step.Retry && step.State == wire.MachineSetupStateWaiting && step.Attempt != 0 &&
+		attempt <= step.Attempt {
+		return false
+	}
 	if attempt > max(1, step.Attempt) {
-		*step = storedSetupStep{ID: step.ID, Attempt: attempt, State: wire.MachineSetupStateWaiting}
+		*step = storedSetupStep{ID: step.ID, Retry: step.Retry, FromPool: step.FromPool, Attempt: attempt, State: wire.MachineSetupStateWaiting}
 		if r.Step != wire.MachineSetupStepIDUser {
 			st.Ready = nil
 		}
@@ -660,19 +673,43 @@ func (s *Service) madeWorkspace(ctx context.Context, host string) *codeWorkspace
 	return &codeWorkspace{Provider: stored.Provider, Workspace: stored.Workspace}
 }
 
-// retry makes the first failed step, and every one after it, wait again.
+// retry makes the first failed step and the steps after it wait for the host.
 func (st *storedSetup) retry() bool {
-	for i := range st.Steps {
-		if st.Steps[i].State != wire.MachineSetupStateFailed {
+	failed := st.failedStep()
+	if failed == nil {
+		return false
+	}
+	for i := st.index(failed.ID); i < len(st.Steps); i++ {
+		step := &st.Steps[i]
+		if step.Warning && step.State == wire.MachineSetupStateDone {
 			continue
 		}
-		for j := i; j < len(st.Steps); j++ {
-			st.Steps[j] = storedSetupStep{ID: st.Steps[j].ID, State: wire.MachineSetupStateWaiting, Attempt: st.Steps[j].Attempt}
-		}
-		st.Ready = nil
-		return true
+		// A script on its way still comes from its sender. The host can rerun a copy
+		// it has already reported.
+		retry := step.ID != wire.MachineSetupStepIDUser || step.Hash != ""
+		*step = storedSetupStep{ID: step.ID, State: wire.MachineSetupStateWaiting,
+			Attempt: step.Attempt, FromPool: step.FromPool, Hash: step.Hash, Retry: retry}
 	}
-	return false
+	st.Ready = nil
+	return true
+}
+
+// retryNext returns the next step the host must run. Leave the request in the store until
+// the host reports how it ended, so it can pick it up after a disconnect or restart.
+func (st *storedSetup) retryNext() *wire.MachineSetupStepID {
+	if st == nil || st.failed() {
+		return nil
+	}
+	for _, step := range st.Steps {
+		if !step.Retry || step.State == wire.MachineSetupStateDone {
+			continue
+		}
+		if st.canStart(step.ID) {
+			return new(step.ID)
+		}
+		return nil
+	}
+	return nil
 }
 
 // medianOf is the middle of ds, or zero for none.
@@ -901,7 +938,10 @@ func (s *Service) setupStep(ctx context.Context, host string, report wire.Machin
 		if report.Step == wire.MachineSetupStepIDCompare && s.madeAndCompared(ctx, host) {
 			s.lockJoins.compared(ctx, host)
 			// Before the host's projects (#7416): they wait for the answer.
-			s.setupAsked(ctx, host, !s.unclaimedPoolMachine(ctx, host) && s.setupWanted(ctx, host))
+			stored, _, err := s.readMachineSetup(ctx, host)
+			if err == nil && stored != nil && !stored.UserAsked {
+				s.setupAsked(ctx, host, !s.unclaimedPoolMachine(ctx, host) && s.setupWanted(ctx, host))
+			}
 		}
 	}
 	s.setupChanged(ctx, host)
@@ -921,27 +961,19 @@ func (s *Service) madeAndCompared(ctx context.Context, host string) bool {
 
 // retrySetup is machines/retrySetup.
 func (s *Service) retrySetup(ctx context.Context, host string) error {
-	retried, root, askAgain := false, false, false
+	askAgain := false
 	stored, err := s.changeMachineSetup(ctx, host, false, func(st *storedSetup) error {
-		if failed := st.failedStep(); failed != nil {
-			if failed.ID == wire.MachineSetupStepIDUser {
-				if failed.Hash == "" {
-					// It never got a script (#7545): the sender is asked again, as at the compare
-					// step, and the 15 minutes of #7544 count from now.
-					now := time.Now()
-					*failed = storedSetupStep{ID: failed.ID, State: wire.MachineSetupStateWaiting}
-					st.UserAskedAt, st.Ready = &now, nil
-					askAgain = true
-					return nil
-				}
-				// Your set-up runs on the machine (#7155): its client runs it again there, with setup/run.
-				return fail(invalidParams, "Your set-up runs on the machine: run it again with Run Again on its page.")
-			}
-			root = failed.ID == wire.MachineSetupStepIDRoot
-		}
-		retried = st.retry()
-		if !retried {
+		failed := st.failedStep()
+		if failed == nil {
 			return fail(invalidParams, "No step of this machine's set-up has failed.")
+		}
+		if failed.ID == wire.MachineSetupStepIDCreate || failed.ID == wire.MachineSetupStepIDJoin {
+			return fail(invalidParams, "This machine must join the control plane before it can run its set-up again.")
+		}
+		askAgain = failed.ID == wire.MachineSetupStepIDUser && failed.Hash == ""
+		st.retry()
+		if askAgain {
+			st.UserAskedAt = new(time.Now())
 		}
 		return nil
 	})
@@ -959,49 +991,9 @@ func (s *Service) retrySetup(ctx context.Context, host string) error {
 		if !s.setupWanted(ctx, host) {
 			s.userNotSentAgain(ctx, host)
 		}
-		s.setupChanged(ctx, host)
-		return nil
-	}
-	if root {
-		// The machine reads root.sh's result again (#7159): the person may have run the copied
-		// root command there. Then it runs the steps after it, which never began.
-		s.rootAgain(ctx, host)
 	}
 	s.setupChanged(ctx, host)
 	return nil
-}
-
-// rootAgainPatience is how long Try Again waits for a machine to take setup/rootAgain: it answers
-// at once, and reports the step as it reads it.
-const rootAgainPatience = 10 * time.Second
-
-// rootAgain asks host to read root.sh's result again and run the steps after it (#7159). A
-// machine that does not take it keeps its Root set-up failed, and says why.
-func (s *Service) rootAgain(ctx context.Context, host string) {
-	answer := s.router.Ask(host, wire.CallSetupRootAgain.Name, wire.SetupRootAgain{Rest: true}, rootAgainPatience)
-	problem := ""
-	switch {
-	case answer == nil:
-		problem = "The machine did not answer, so root.sh’s result was not read again. Try again when it is online."
-	case len(answer.Error) > 0:
-		var refused struct {
-			Message string `json:"message"`
-		}
-		_ = json.Unmarshal(answer.Error, &refused)
-		problem = refused.Message
-		if problem == "" {
-			problem = "The machine did not read root.sh’s result again."
-		}
-	default:
-		return
-	}
-	_, _ = s.changeMachineSetup(ctx, host, false, func(st *storedSetup) error {
-		if step := st.step(wire.MachineSetupStepIDRoot); step != nil && step.State == wire.MachineSetupStateWaiting {
-			now := time.Now()
-			step.State, step.Error, step.Ended = wire.MachineSetupStateFailed, problem, &now
-		}
-		return nil
-	})
 }
 
 // machineSetup is a machine's set-up for its row, or none.

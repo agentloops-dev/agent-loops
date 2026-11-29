@@ -526,8 +526,8 @@ func TestYourSetUpWithNoAskTimeCountsFromTheCompare(t *testing.T) {
 }
 
 // #7545: Try Again on a Your set-up that never got a script asks its sender again, as the
-// automatic send does, and does not refuse as Run Again's setup/run would. A sender that does
-// not send it fails the step again, with words; a step that ran a script keeps the refusal.
+// automatic send does. A sender that does not send it fails the step again, with words.
+// A step that ran a script waits for the host to run its copy.
 func TestTryAgainOnAYourSetUpWithNoScriptAsksTheSenderAgain(t *testing.T) {
 	t.Parallel()
 	p := startPlane(t, store.NewMemory(), controllink.NewPrivateKey())
@@ -581,15 +581,18 @@ func TestTryAgainOnAYourSetUpWithNoScriptAsksTheSenderAgain(t *testing.T) {
 		}
 	}
 
-	// A Your set-up that ran a script and failed runs on the machine: Run Again, not this.
+	// A Your set-up that ran a script and failed runs again on the machine.
 	const ran = "ran"
 	made(ran)
 	hash := strings.Repeat("b", 64)
 	for _, state := range []wire.MachineSetupState{wire.MachineSetupStateRunning, wire.MachineSetupStateFailed} {
 		must(t, p.s.setupStep(ctx, ran, wire.MachineSetupReport{Step: wire.MachineSetupStepIDUser, State: state, Hash: &hash}))
 	}
-	if err := p.s.retrySetup(ctx, ran); err == nil || !strings.Contains(err.Error(), "Run Again") {
-		t.Fatalf("a script that ran: %v", err)
+	must(t, p.s.retrySetup(ctx, ran))
+	work, err := p.s.setupWork(ctx, ran)
+	must(t, err)
+	if work.Retry == nil || *work.Retry != wire.MachineSetupStepIDUser || work.WaitUser == nil || !*work.WaitUser {
+		t.Fatalf("the host must run the saved script before projects: %+v", work)
 	}
 }
 

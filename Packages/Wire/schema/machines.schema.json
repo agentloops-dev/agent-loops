@@ -3103,6 +3103,10 @@
         "done": {
           "type": "boolean"
         },
+        "retry": {
+          "description": "The next step this host must run after Try Again. The request stays until the host reports a result.",
+          "$ref": "#/definitions/MachineSetupStepID"
+        },
         "from": {
           "$ref": "#/definitions/MachineSetupStepID"
         },

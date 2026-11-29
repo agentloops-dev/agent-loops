@@ -148,8 +148,8 @@ func TestInstallerResumesItsInterruptedStepFromDisk(t *testing.T) {
 	}
 	state, err := readSetupState(root)
 	must(t, err)
-	if state.Installer != nil {
-		t.Fatal("the finished checkpoint stayed on disk")
+	if state.Installer == nil || !state.Installer.Finished {
+		t.Fatal("the installer did not save its options for Try Again")
 	}
 	for _, step := range []wire.MachineSetupStepID{wire.MachineSetupStepIDInstall, wire.MachineSetupStepIDCompare,
 		wire.MachineSetupStepIDRuntimes, wire.MachineSetupStepIDProjects} {

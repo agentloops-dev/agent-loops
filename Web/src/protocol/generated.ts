@@ -9897,6 +9897,11 @@ export interface MachineSetupWork {
   userFailed?: boolean;
   claimed: boolean;
   done: boolean;
+  /**
+   * The next step this host must run after Try Again. The request stays until the host reports a
+   * result.
+   */
+  retry?: MachineSetupStepID;
   from?: MachineSetupStepID;
   projects: MachineSetupProject[];
 }
@@ -20430,7 +20435,7 @@ export const Shapes: Record<string, { required: readonly string[]; optional: rea
   MachineSetupReport: { required: ["step", "state"], optional: ["detail", "error", "fromPool", "code", "hash", "attempt", "warning"] },
   MachineSetupSource: { required: ["machine", "name", "online"], optional: [] },
   MachineSetupStep: { required: ["id", "state"], optional: ["startedAt", "endedAt", "detail", "error", "fromPool", "slower", "hash", "warning"] },
-  MachineSetupWork: { required: ["pool", "claimed", "done", "projects"], optional: ["waitUser", "userFailed", "from"] },
+  MachineSetupWork: { required: ["pool", "claimed", "done", "projects"], optional: ["waitUser", "userFailed", "retry", "from"] },
   MachineStatus: { required: ["idle", "running"], optional: ["schedule"] },
   MachineStop: { required: ["host"], optional: ["confirmRunning"] },
   MachineTunnel: { required: ["up"], optional: ["problem"] },

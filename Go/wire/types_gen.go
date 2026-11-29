@@ -10309,6 +10309,9 @@ type MachineSetupWork struct {
 
 	Done bool `json:"done"`
 
+	// The next step this host must run after Try Again. The request stays until the host reports a result.
+	Retry *MachineSetupStepID `json:"retry,omitzero"`
+
 	From *MachineSetupStepID `json:"from,omitzero"`
 
 	Projects []MachineSetupProject `json:"projects"`

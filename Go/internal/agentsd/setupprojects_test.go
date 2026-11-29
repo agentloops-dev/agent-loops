@@ -393,3 +393,46 @@ func TestARunAgainAfterTheInstallerIsGoneStartsTheProjects(t *testing.T) {
 		return done
 	})
 }
+
+func TestTryAgainRunsAProjectsStepAfterReconnect(t *testing.T) {
+	t.Parallel()
+	d, p, src, _ := setupMachine(t)
+	defer d.Shutdown()
+	must(t, os.MkdirAll(filepath.Join(src, ".agents"), 0o700))
+	putText(t, filepath.Join(src, hostsetup.SetupScript), "exit 0\n")
+	sendGit(t, src, nil, "add", "-A")
+	sendGit(t, src, nil, "commit", "-q", "-m", "fix project setup")
+	root := d.Store.Loc.Root
+	rep, err := hostsetup.NewReporter(root)
+	must(t, err)
+	step := wire.MachineSetupStepIDProjects
+	rep.Say(step, wire.MachineSetupStateFailed, "", "The project script failed")
+	p.set(func() {
+		p.work.Claimed = true
+		p.work.Retry = &step
+	})
+	d.askControl.Store(nil)
+	ctx, cancel := context.WithCancel(context.Background())
+	ended := make(chan struct{})
+	go func() {
+		defer close(ended)
+		d.forwardSetupReports(ctx, filepath.Join(root, hostsetup.ReportsFile), time.Millisecond)
+	}()
+	defer func() {
+		cancel()
+		<-ended
+	}()
+	ask := askControl(p.ask)
+	d.askControl.Store(&ask)
+	waitFor(t, "the result of the projects retry", func() bool {
+		p.mu.Lock()
+		defer p.mu.Unlock()
+		for _, report := range p.said {
+			if report.Step == step && report.State == wire.MachineSetupStateDone {
+				p.work.Retry, p.work.Done = nil, true
+				return true
+			}
+		}
+		return false
+	})
+}
