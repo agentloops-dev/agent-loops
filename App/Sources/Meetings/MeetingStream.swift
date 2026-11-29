@@ -61,11 +61,15 @@ final class MeetingStream {
         input.close()
         feed.close()
         analyzerInput?.finish()
-        if let analyzer {
-            try? await analyzer.finalizeAndFinishThroughEndOfInput()
+        if feed.fedSeconds == 0 {
+            // Speech analysis can wait for input even after the input sequence ends.
+            results?.cancel()
+            if let diarizer { Task { await diarizer.finish() } }
+        } else {
+            if let analyzer { try? await analyzer.finalizeAndFinishThroughEndOfInput() }
+            await results?.value
+            await diarizer?.finish()
         }
-        await results?.value
-        await diarizer?.finish()
         analyzer = nil
         results = nil
         diarizer = nil
