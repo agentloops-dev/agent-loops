@@ -46,12 +46,14 @@ Check the build and say whether it is green.
 | `on:` `once` | `at:`, and optionally `time-zone:` and `grace:` | An alarm (#4966): runs once, at a set time, then archives itself. **At** is a date and a time, such as `"2026-11-13T09:15"`, in **time-zone** (an IANA name such as `Europe/London`), else in your time zone; a time with an offset, such as `"2026-11-13T09:15:00+01:00"`, is that instant. **Grace** is how late it may still run, from `1m` to `7d`; without it, an hour. When the time comes while the Mac is off or asleep or Agent Loops is stopped, it runs on wake or restart if it is still inside its grace; past it, it does not run: it is archived as missed (`workflow.refused`, `missed_while_closed`). Archived, the file stays, and its page keeps when it ran, what it started and how late. An alarm still waits for your approval, but it is on as soon as you approve it (Alex, 2026-11-12): approved after its time but inside its grace, it runs at once. `manage_workflows` refuses an alarm already past its grace. Its page shows the time it is due, and after it ran, "by its one-time alarm, 12 minutes late". It runs on each machine that runs the folder's workflows, as a schedule does, and is not sent to a bot's machines (`runs-on:` with a bot's name). |
 | `agent:` `triggering` | | Each run goes to the agent that set it off. For an event, it is the agent the event is about. A schedule, or an event with no agent, has no such agent, so it does not run. |
 | `agent:` `labelled` | `to:`, and optionally `deliver:` | Each run starts no agent: it sends the file's words to the sessions of the folder that match `to:`. Behind **Labelled workflows** in Settings ▸ This app ▸ Early Features. See [Send to labelled sessions](#send-to-labelled-sessions). |
-| `to:` | `labels:`, and optionally `not-labels:`, `runtime:` and `account:` | For `agent: labelled` only, and it needs it: a file with `agent: labelled` and no `to:` stops the workflow, and its page says why. A session matches when it has every label of `labels:` (at least one), none of `not-labels:`, ran on `runtime:` (the runtime Auto picked, on Auto), and is on `account:`, an account profile's id, or `default` for the runtime's own sign-in. |
+| `to:` | `labels:` or `event-credential:`, with optional filters | For `agent: labelled` only, and it needs it: a file with `agent: labelled` and no `to:` stops the workflow, and its page says why. A session matches when it has every label in `labels:`, none of `not-labels:`, ran on `runtime:` (the runtime Auto picked, on Auto), and is on `account:`, an account profile's id, or `default` for the runtime's own sign-in. |
+| `to: event-credential:` | `true` or `false` | With `true`, send to sessions that use the runtime and account in the trigger event. The event must supply both values. You can omit `labels:` or use it to limit delivery further. |
 | `deliver:` | `next-turn`, `steer` or `wake` | For `agent: labelled` only. Without it, `next-turn`. See [Send to labelled sessions](#send-to-labelled-sessions). |
 | `until:` | Events, as `on:` takes them | For `agent: labelled` only (#6955): the events that end its broadcast. A server's event is heard only while a broadcast is active. See [When a broadcast ends](#when-a-broadcast-ends). |
 | `for:` | A length of time, such as `4h` or `2d` | For `agent: labelled` only: the most a broadcast lasts. Without it, 24 hours; 7 days at most. |
 | `match:` | A detail of the events, or a list of them, such as `volume` | For `agent: labelled` only: the details a start and an end must share, so two low volumes are two broadcasts. For a server's event, a detail of the server's own, such as `repo`. |
 | `hold-starts:` | `true` or `false` | For `agent: labelled` only. `true` queues agent starts in this folder while the broadcast is active. Set `for:` to give the time limit. |
+| `hold-starts-except-high:` | `true` or `false` | With `hold-starts: true`, set this to `true` to let high-priority sessions start when capacity and folder limits permit. The default is `false`. |
 | `end-message:` | Words | For `agent: labelled` only: what a session that read the broadcast is told once, at its next turn after the end. |
 | `permission-mode:` | `plan`, `ask`, `approve-for-me` or `bypass-permissions`; or, on a named runtime, one of its own modes, such as `acceptEdits` | The mode the agent runs in. A workflow runs with nobody watching, so `plan` is how to say it must not change anything. The four words are the same on every runtime ([Use Auto](../how-to/use-auto.md#read-and-change-the-mappings) says what each is on each runtime): use them. On Auto, three of Claude's own modes are read as a word (#2873): `default` as `ask`, `auto` as `approve-for-me` and `bypassPermissions` as `bypass-permissions`. |
 | `permission-requests:` | `request-cards` or `yes-to-all` | Cursor, Grok and OpenCode only: whether each permission request is a card, or the app says yes to it. Without it, the value from Settings. On Auto it follows `permission-mode:`. |
@@ -324,7 +326,7 @@ as to any run. Its `workflow.ran` event says who was told now (`told`, `told_ses
 how many hear it at their next turn (`next_turn`), and who was not told now and why
 (`not_told`). The workflow's page lists its active broadcasts, with how many sessions
 match now and how many were told. Before a run, the page shows how many sessions
-a new broadcast would reach.
+a new broadcast would reach when the workflow has fixed recipients.
 
 The broadcasts are in `broadcasts.json` in the app's folder, a bounded small file: 50
 broadcasts at most (an ended one goes first to make room, else a new one is refused and
@@ -374,9 +376,10 @@ After a restart, the disk's state decides: a broadcast started by `machine.disk_
 `for:`.
 
 With `hold-starts: true`, new sessions that agents start in this folder join the queue
-until the broadcast ends and a place is free. The queue includes high-priority starts
-and gives the workflow name as the reason. A person can still start a session, and
-sessions that are already running can still use their tools.
+until the broadcast ends and a place is free. The queue gives the workflow name as
+the reason. Set `hold-starts-except-high: true` to let high-priority sessions start
+while this hold is active. A person can still start a session. Sessions that are
+already running can still use their tools.
 
 ## One run at a time
 
