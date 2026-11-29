@@ -1,0 +1,216 @@
+package agentsd
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"io"
+	"io/fs"
+	"log"
+	"os"
+	"path/filepath"
+	"sort"
+	"strings"
+	"syscall"
+	"time"
+
+	"github.com/agentloops-dev/agent-loops/Go/internal/agentsd/store"
+	"github.com/agentloops-dev/agent-loops/Go/internal/lineage"
+	"github.com/agentloops-dev/agent-loops/Go/wire"
+)
+
+type planningRecord struct {
+	path     string
+	snapshot lineage.Snapshot
+}
+
+type planningRecords map[string]planningRecord
+
+func (records planningRecords) note(st lineage.Store, path string, s lineage.Snapshot, err error) {
+	if err != nil {
+		log.Printf("lineage planning: %q: %v", path, err)
+	}
+	if s.Ref == "" {
+		return
+	}
+	s.Ref = st.Canon(wire.LineageNode{Kind: s.Type, Ref: s.Ref}).Ref
+	if prior, found := records[s.Ref]; found {
+		log.Printf("lineage planning: duplicate ref %s in %q and %q", s.Ref, prior.path, path)
+		prior.snapshot.State = lineage.SnapshotDeleted
+		records[s.Ref] = prior
+		return
+	}
+	if err != nil {
+		s.State = lineage.SnapshotDeleted
+	}
+	records[s.Ref] = planningRecord{path: path, snapshot: s}
+}
+
+// Poll the registered folders alongside the forge. The graph keeps the location and
+// lane filter. The goal and rationale text stays in the source document.
+func (d *Daemon) pollPlanningDocs(ctx context.Context, now time.Time) {
+	st := d.lineage()
+	records := planningRecords{}
+	complete := true
+	for _, folder := range d.Store.Folders() {
+		if ctx.Err() != nil {
+			return
+		}
+		path := store.FolderPath(folder.Folder)
+		scope, err := wire.ParseRef(d.docRefPrefix(path) + "-")
+		if err != nil {
+			log.Printf("lineage planning: %s: %v", path, err)
+			complete = false
+			continue
+		}
+		err = readPlanningFolder(ctx, path, scope, func(rel string, s lineage.Snapshot, err error) {
+			records.note(st, filepath.Join(path, filepath.FromSlash(rel)), s, err)
+		})
+		if err != nil {
+			log.Printf("lineage planning: %s: %v", path, err)
+			complete = false
+		}
+		if len(records) >= lineage.MostSnapshots {
+			complete = false
+			log.Printf("lineage planning: reached the graph snapshot limit")
+			break
+		}
+	}
+	if ctx.Err() != nil {
+		return
+	}
+	records.save(st, now, complete)
+}
+
+func (records planningRecords) save(st lineage.Store, now time.Time, complete bool) {
+	for ref, r := range records {
+		if r.snapshot.State == lineage.SnapshotOpen {
+			if old, ok := st.Snapshot(ref); !ok || !samePlanningDoc(old, r.snapshot) {
+				putPlanningDoc(st, r.snapshot, now)
+			}
+		}
+	}
+	for _, old := range st.Snapshots() {
+		if (old.Type != lineage.KindGoal && old.Type != lineage.KindLane) || old.State == lineage.SnapshotDeleted {
+			continue
+		}
+		r, seen := records[old.Ref]
+		if seen && r.snapshot.State == lineage.SnapshotDeleted || !seen && complete {
+			putPlanningDoc(st, lineage.Snapshot{Ref: old.Ref, Type: old.Type, State: lineage.SnapshotDeleted}, now)
+		}
+	}
+}
+
+func samePlanningDoc(a, b lineage.Snapshot) bool {
+	return a.State == b.State && a.Title == b.Title && a.Path == b.Path &&
+		a.Forge == b.Forge && a.Query == b.Query && a.Order == b.Order
+}
+
+func putPlanningDoc(st lineage.Store, s lineage.Snapshot, now time.Time) {
+	s.UpdatedAt = wire.DateOf(now)
+	if err := st.PutSnapshot(s); err != nil {
+		log.Printf("lineage planning: store %s: %v", s.Ref, err)
+	}
+}
+
+const (
+	planningEntriesMost = 1000
+	planningBytesMost   = 64 << 10
+	planningPathMost    = 256
+)
+
+func readPlanningFolder(ctx context.Context, folder string, scope wire.Ref, found func(string, lineage.Snapshot, error)) error {
+	root, err := os.OpenRoot(folder)
+	if err != nil {
+		return err
+	}
+	defer root.Close()
+	info, err := root.Lstat("docs")
+	if errors.Is(err, fs.ErrNotExist) || err == nil && !info.IsDir() {
+		return nil
+	}
+	if err != nil {
+		return err
+	}
+	remaining := planningEntriesMost
+	var problems []error
+	for _, kind := range []string{lineage.KindGoal, lineage.KindLane} {
+		dir := filepath.Join("docs", kind+"s")
+		if info, err := root.Lstat(dir); errors.Is(err, fs.ErrNotExist) || err == nil && !info.IsDir() {
+			continue
+		} else if err != nil {
+			problems = append(problems, err)
+			continue
+		}
+		problems = append(problems, walkPlanningDir(ctx, root, dir, &remaining, func(path string) error {
+			rel := filepath.ToSlash(path)
+			raw, err := readPlanningFile(root, path)
+			if err != nil {
+				return err
+			}
+			s, err := parsePlanningDoc(raw, rel, kind, scope)
+			found(rel, s, err)
+			return nil
+		}))
+	}
+	return errors.Join(problems...)
+}
+
+func walkPlanningDir(ctx context.Context, root *os.Root, dir string, remaining *int, visit func(string) error) error {
+	if err := ctx.Err(); err != nil {
+		return err
+	}
+	entries, err := planningEntries(root, dir, *remaining+1)
+	if err != nil {
+		return err
+	}
+	if len(entries) > *remaining {
+		return fmt.Errorf("%s: more than %d entries under docs/goals and docs/lanes", dir, planningEntriesMost)
+	}
+	*remaining -= len(entries)
+	sort.Slice(entries, func(i, j int) bool { return entries[i].Name() < entries[j].Name() })
+	var problems []error
+	for _, entry := range entries {
+		if err := ctx.Err(); err != nil {
+			return err
+		}
+		path := filepath.Join(dir, entry.Name())
+		if entry.IsDir() {
+			if len(path) < planningPathMost {
+				problems = append(problems, walkPlanningDir(ctx, root, path, remaining, visit))
+			}
+		} else if entry.Type().IsRegular() && strings.EqualFold(filepath.Ext(path), ".md") {
+			problems = append(problems, visit(path))
+		}
+	}
+	return errors.Join(problems...)
+}
+
+func planningEntries(root *os.Root, path string, count int) ([]fs.DirEntry, error) {
+	f, err := root.OpenFile(path, os.O_RDONLY|syscall.O_NONBLOCK, 0)
+	if err != nil {
+		return nil, err
+	}
+	defer f.Close()
+	entries, err := f.ReadDir(count)
+	if errors.Is(err, io.EOF) {
+		err = nil
+	}
+	return entries, err
+}
+
+func readPlanningFile(root *os.Root, path string) ([]byte, error) {
+	f, err := root.OpenFile(path, os.O_RDONLY|syscall.O_NONBLOCK, 0)
+	if err != nil {
+		return nil, err
+	}
+	defer f.Close()
+	info, err := f.Stat()
+	if err != nil {
+		return nil, err
+	}
+	if !info.Mode().IsRegular() {
+		return nil, fmt.Errorf("%s: expected a regular file", path)
+	}
+	return io.ReadAll(io.LimitReader(f, planningBytesMost+1))
+}

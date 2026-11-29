@@ -62,6 +62,7 @@ func (d *Daemon) pollLineageEvery(ctx context.Context) {
 }
 
 func (d *Daemon) pollLineage(ctx context.Context, cursors map[string]lineagePollCursor, now time.Time) map[string]lineagePollCursor {
+	d.pollPlanningDocs(ctx, now)
 	next := maps.Clone(cursors)
 	if next == nil {
 		next = map[string]lineagePollCursor{}
@@ -229,7 +230,7 @@ func lineageForgeEdges(item wire.ForgeItem, detail wire.ForgeItemDetail, blocker
 		case *ast.Text:
 			for word := range strings.FieldsSeq(string(link.Segment.Value(body))) {
 				ref, err := wire.ParseRef(strings.Trim(word, ".,;()[]"))
-				if err == nil && (ref.Type == lineage.KindIssue || ref.Type == wire.PullType(ref.Provider) || ref.Type == "goal") {
+				if err == nil && (ref.Type == lineage.KindIssue || ref.Type == wire.PullType(ref.Provider) || ref.Type == lineage.KindGoal || ref.Type == lineage.KindLane) {
 					kind := ref.Type
 					if kind == wire.PullType(ref.Provider) {
 						kind = lineage.KindPR

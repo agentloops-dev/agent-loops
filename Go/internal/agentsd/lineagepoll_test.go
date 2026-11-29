@@ -19,7 +19,7 @@ func TestLineagePollCopiesChangesAndDeletion(t *testing.T) {
 		Title: strings.Repeat("é", 120), UpdatedAt: at(1), ParentRepo: "alexec/agents", ParentNumber: 8}
 	forge.put(item)
 	forge.fakeForgeGitHub.mu.Lock()
-	forge.bodies = map[int]string{4: "See [the fix](https://github.com/alexec/agents/pull/9) and agents:goal:alexec/agents#speed."}
+	forge.bodies = map[int]string{4: "See [the fix](https://github.com/alexec/agents/pull/9) and agents:goal:alexec/agents#speed. Lane: github:lane:alexec/agents#planning."}
 	forge.blockers = map[int][]githubmcp.Ref{4: {{Repo: "alexec/agents", Number: 10}}}
 	forge.fakeForgeGitHub.mu.Unlock()
 
@@ -54,8 +54,12 @@ func TestLineagePollCopiesChangesAndDeletion(t *testing.T) {
 			t.Fatalf("edge target %s has a snapshot", ref.Ref)
 		}
 	}
-	if got := st.ActiveFrom(node, lineage.RelReferences); len(got) != 2 {
+	if got := st.ActiveFrom(node, lineage.RelReferences); len(got) != 3 {
 		t.Fatalf("references = %+v", got)
+	}
+	lane := repo.node(lineage.KindLane, lineage.KindLane, "planning")
+	if got := st.Links(lane).Links; len(got) != 1 || got[0].From != node || got[0].EndedAt != nil {
+		t.Fatalf("incoming lane reference = %+v", got)
 	}
 	var lookedUp []int
 	d.resolveMu.Lock()

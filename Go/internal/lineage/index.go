@@ -35,6 +35,12 @@ type Snapshot struct {
 	Type      string    `json:"type"`
 	Labels    []string  `json:"labels,omitempty"`
 	UpdatedAt wire.Date `json:"updatedAt"`
+
+	// Project documents keep their relative location and the lane filter.
+	Path  string `json:"path,omitempty"`
+	Forge string `json:"forge,omitempty"`
+	Query string `json:"query,omitempty"`
+	Order string `json:"order,omitempty"`
 }
 
 func knownSnapshotState(state string) bool {
@@ -55,7 +61,7 @@ func prepareSnapshot(s Snapshot) (Snapshot, error) {
 	if !knownSnapshotState(s.State) {
 		return Snapshot{}, fmt.Errorf("state %q: want open, closed, merged or deleted", s.State)
 	}
-	s.Title = cutRunes(s.Title, snapshotTitleMost)
+	s.Title = BoundSnapshotTitle(s.Title)
 	s.Labels = boundLabels(s.Labels)
 	return s, nil
 }
@@ -83,6 +89,9 @@ func boundLabels(in []string) []string {
 	}
 	return out
 }
+
+// BoundSnapshotTitle limits a title to the length stored in a snapshot.
+func BoundSnapshotTitle(title string) string { return cutRunes(title, snapshotTitleMost) }
 
 // cutRunes keeps the first n Unicode code points.
 func cutRunes(s string, n int) string {
