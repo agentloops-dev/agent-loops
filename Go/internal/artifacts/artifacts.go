@@ -129,7 +129,10 @@ type Entry struct {
 	Tombstone   bool               `json:"tombstone,omitempty"`
 	Previous    blobstore.Digest   `json:"previous,omitempty"`
 	RetainUntil *time.Time         `json:"retainUntil,omitempty"`
+	InitialHold bool               `json:"initialHold,omitempty"`
+	LockMode    string             `json:"lockMode,omitempty"`
 	Hold        bool               `json:"-"`
+	Enforcement string             `json:"enforcement,omitempty"`
 }
 
 // Version is a version with its files.
@@ -167,6 +170,7 @@ type Store struct {
 	records    store.Store
 	prefix     string
 	now        func() time.Time
+	bucket     *blobstore.Bucket
 	folderLock func(context.Context, string) (func(), error)
 	controlKey func() ([]byte, []byte)
 }
@@ -174,7 +178,8 @@ type Store struct {
 // New is the artifacts kept in records under prefix ("" or ending in "/"), with their bytes
 // in blobs.
 func New(blobs blobstore.Store, records store.Store, prefix string) *Store {
-	return &Store{blobs: blobs, records: records, prefix: prefix, now: time.Now, folderLock: store.FolderLock(records)}
+	bucket, _ := blobs.(*blobstore.Bucket)
+	return &Store{bucket: bucket, blobs: blobs, records: records, prefix: prefix, now: time.Now, folderLock: store.FolderLock(records)}
 }
 
 func (s *Store) dir() string { return s.prefix + "by-id/" }
@@ -187,7 +192,7 @@ func (s *Store) entryKey(id string, n int) string {
 
 // Put makes a new version, and the record with the first one. It answers the record as it
 // now is, the version, and whether the artifact has more than one head.
-func (s *Store) Put(ctx context.Context, p Put) (Record, Version, bool, error) {
+func (s *Store) Put(ctx context.Context, p Put) (_ Record, _ Version, _ bool, resultErr error) {
 	if err := checkPut(p); err != nil {
 		return Record{}, Version{}, false, err
 	}
@@ -195,7 +200,7 @@ func (s *Store) Put(ctx context.Context, p Put) (Record, Version, bool, error) {
 	if err != nil {
 		return Record{}, Version{}, false, err
 	}
-	defer unlock()
+	defer func() { resultErr = errors.Join(resultErr, unlock()) }()
 	var layers []ocispec.Descriptor
 	for range writeTries {
 		rec, tag, err := s.read(ctx, p.ID)
@@ -222,6 +227,12 @@ func (s *Store) Put(ctx context.Context, p Put) (Record, Version, bool, error) {
 		if err := s.sealRecord(&next); err != nil {
 			return Record{}, Version{}, false, err
 		}
+		if err := s.protectNewVersion(ctx, &next.Last, policy); err != nil {
+			return Record{}, Version{}, false, err
+		}
+		version.Entry = next.Last
+		version.Hold = next.Last.InitialHold
+
 		if err := s.writeRecord(ctx, next, tag, rec == nil); err != nil {
 			if store.IsConflict(err) {
 				// Another writer moved it first: read it again, and make this version again

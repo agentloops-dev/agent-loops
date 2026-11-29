@@ -168,8 +168,14 @@ func versionWire(topic string, e artifacts.Entry, layers []ocispec.Descriptor, c
 			out.RetainUntil = &value
 		}
 		out.Hold = &e.Hold
-		enforcement := artifacts.StoreEnforcement
+		enforcement := e.Enforcement
+		if enforcement == "" {
+			enforcement = artifacts.StoreEnforcement
+		}
 		out.Enforcement = &enforcement
+		if enforcement == artifacts.BucketEnforcement && e.RetainUntil != nil {
+			out.LockMode = artifactLockMode(e.LockMode)
+		}
 	}
 	for _, p := range e.Parents {
 		out.Parents = append(out.Parents, string(p))
