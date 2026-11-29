@@ -287,8 +287,7 @@ func (d *Daemon) endBroadcastsForEvent(end broadcastEnd) {
 	})
 }
 
-// endBroadcastsOfStoppedWorkflows ends the broadcasts of each workflow that is off, archived
-// or gone.
+// endBroadcastsOfStoppedWorkflows checks for changes to the workflow files.
 func (d *Daemon) endBroadcastsOfStoppedWorkflows() {
 	if d.broadcastFile == nil {
 		return
@@ -305,6 +304,7 @@ func (d *Daemon) endBroadcastsOfStoppedWorkflows() {
 		return
 	}
 	stopped := map[string]string{}
+	off := map[string]bool{}
 	d.workflowMu.Lock()
 	if d.workflowFiles == nil {
 		d.scanLocked()
@@ -317,14 +317,20 @@ func (d *Daemon) endBroadcastsOfStoppedWorkflows() {
 		case isArchived(f.wf):
 			stopped[k] = endedByArchived
 		case isOff(f.wf):
-			stopped[k] = endedByOff
+			off[k] = true
 		}
 	}
 	d.workflowMu.Unlock()
-	if len(stopped) == 0 {
+	if len(stopped) == 0 && len(off) == 0 {
 		return
 	}
-	d.endBroadcastsWhere(func(b *broadcast) string { return stopped[workflowKey(b.Folder, b.WorkflowID)] })
+	d.endBroadcastsWhere(func(b *broadcast) string {
+		key := workflowKey(b.Folder, b.WorkflowID)
+		if off[key] && !b.StartedWithTriggersOff {
+			return endedByOff
+		}
+		return stopped[key]
+	})
 }
 
 // recheckDiskBroadcasts is the first disk look after the daemon starts: a disk_low broadcast
