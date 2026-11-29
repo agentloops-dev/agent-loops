@@ -1022,7 +1022,12 @@ func (d *Daemon) enableWorkflow(r wire.WorkflowEnableRequest, by string) (wire.W
 		return wire.WorkflowSummary{}, err
 	}
 	if !r.Enabled {
-		d.endBroadcastsOfStoppedWorkflows() // turning it off ends its broadcasts (#6955)
+		d.endBroadcastsWhere(func(b *broadcast) string {
+			if b.Folder == folder && b.WorkflowID == r.WorkflowID {
+				return endedByOff
+			}
+			return ""
+		})
 	}
 	d.tellEveryWorkflow()
 	return d.oneWorkflow(folder, r.WorkflowID)
