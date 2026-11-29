@@ -184,10 +184,7 @@ struct FolderAgentsView: View {
         return label(folder)
     }
 
-    /// On: the one machine picker (#5621, the web's #5287): Auto first, then the machines that have a
-    /// folder of the project (#3279) and those a folder can be sent to. A machine with a folder of the
-    /// project opens it (the one here first); any other adds one, by the Send to ‹machine›… sheet
-    /// (#1123). A stopped machine starts when it is used. Not drawn for a project with one folder.
+    /// On: Auto, then the machines that have a folder of this project.
     @ViewBuilder private var machineMenu: some View {
         if let summary, let project = NewSessionProject.choice(of: summary.key, in: model.newSessionProjects),
            !project.hidesMachine {
@@ -195,12 +192,11 @@ struct FolderAgentsView: View {
             let onAuto = AutoMachine.chosen(summary.key, named: model.draftNamedMachine, pick: pick)
             let shown = onAuto ? AutoMachine.rowWords(pick) : model.hosts.label(summary.host)
             let withFolder = Set(project.folders.map(\.host))
-            let others = model.canSend(from: summary.host) && summary.exists ? Set(model.sendTargets) : []
             MachinePicker(
                 label: "On",
                 value: onAuto ? nil : summary.host,
                 title: "On \(shown)",
-                keep: { withFolder.contains($0.id) || others.contains($0.id) },
+                keep: { withFolder.contains($0.id) },
                 // Auto first, chosen at every start (#5375); greyed, with the control plane's
                 // words, when no machine fits.
                 any: AutoMachine.offered(pick)
@@ -216,8 +212,6 @@ struct FolderAgentsView: View {
                     ?? project.folders.first(where: { $0.host == picked }) {
                     model.draftNamedMachine = key
                     model.showFolder(key)
-                } else {
-                    requests.sendToHost = SendToHostRequest(folder: summary.folder.folder, from: summary.host, host: picked)
                 }
             }
             .buttonStyle(.plain)

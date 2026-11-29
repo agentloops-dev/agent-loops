@@ -8,7 +8,7 @@ public enum MachineSetupWords {
     public static let names: [String: String] = [
         "create": "Create machine", "join": "Join machine", "install": "Install Agents",
         "compare": "Compare digits", "root": "Root set-up", "runtimes": "Install runtimes", "user": "Your set-up",
-        "projects": "Send projects", "signIn": "Sign in to runtimes", "smoke": "Smoke session",
+        "projects": "Pull projects", "signIn": "Sign in to runtimes", "smoke": "Smoke session",
     ]
 
     public static func name(_ step: DaemonAPI.MachineSetupStep) -> String { names[step.id] ?? step.id }
@@ -123,11 +123,23 @@ public enum MachineSetupWords {
 
     /// The one line under a step's name: what it is doing, or why it failed, or why it waits.
     /// A step done in a warm pool says so (#5366, board 4): step 1 says since when.
-    public static func line(_ step: DaemonAPI.MachineSetupStep, now: Date = Date()) -> String {
+    public static func line(_ step: DaemonAPI.MachineSetupStep, now: Date = Date(),
+                            waitingForUserSetup: Bool = false) -> String {
         switch step.state {
         case .failed:
             return step.error ?? step.detail ?? "Failed"
         case .waiting:
+            if let due = step.nextAttemptAt {
+                let seconds = max(0, ceil(due.timeIntervalSince(now)))
+                let words = seconds > 0 ? "Trying again in \(duration(seconds))" : "Trying again…"
+                if let detail = step.detail, detail.hasPrefix("Trying again in "),
+                   let separator = detail.range(of: ": ") {
+                    return "\(words): \(detail[separator.upperBound...])"
+                }
+                if let reason = step.error ?? step.detail { return "\(words): \(reason)" }
+                return words
+            }
+            if step.id == "projects", waitingForUserSetup { return "Waiting for Your set-up." }
             return step.detail ?? "Not yet"
         case .needsYou:
             return step.detail ?? "Waiting for you"
@@ -135,6 +147,7 @@ public enum MachineSetupWords {
             let words = step.detail ?? "Working…"
             return step.slower == true ? "\(words) · Slower than usual" : words
         case .done:
+            if step.id == "projects", step.detail == "No projects to prepare" { return "No projects to pull." }
             guard step.fromPool == true else { return step.detail ?? "Done" }
             if step.id == "create", let made = step.endedAt ?? step.startedAt {
                 let since = made.formatted(date: Calendar.current.isDate(made, inSameDayAs: now) ? .omitted : .abbreviated,

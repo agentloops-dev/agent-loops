@@ -67,6 +67,24 @@ struct MachineSetupWordsTests {
         #expect(MachineSetupWords.line(.init(id: "smoke", state: .waiting)) == "Not yet")
     }
 
+    @Test func projectPullShowsTheCurrentRetryDelayAndKeepsTheReason() {
+        let step = DaemonAPI.MachineSetupStep(id: "projects", state: .waiting,
+                                              detail: "Trying again in 30 s: Could not reach github.com.",
+                                              nextAttemptAt: start.addingTimeInterval(30))
+        #expect(MachineSetupWords.name(step) == "Pull projects")
+        #expect(MachineSetupWords.line(step, now: start.addingTimeInterval(11))
+            == "Trying again in 19 s: Could not reach github.com.")
+        #expect(MachineSetupWords.line(step, now: start.addingTimeInterval(31))
+            == "Trying again…: Could not reach github.com.")
+    }
+
+    @Test func projectPullShowsWhatItWaitsForAndWhenThereAreNoProjects() {
+        let waiting = DaemonAPI.MachineSetupStep(id: "projects", state: .waiting)
+        #expect(MachineSetupWords.line(waiting, waitingForUserSetup: true) == "Waiting for Your set-up.")
+        let done = DaemonAPI.MachineSetupStep(id: "projects", state: .done, detail: "No projects to prepare")
+        #expect(MachineSetupWords.line(done) == "No projects to pull.")
+    }
+
     @Test func timesAreShort() {
         #expect(MachineSetupWords.duration(42) == "42 s")
         #expect(MachineSetupWords.duration(120) == "2 min")

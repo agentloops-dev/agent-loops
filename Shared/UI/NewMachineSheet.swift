@@ -16,19 +16,16 @@ struct NewMachineDraft: Equatable, Sendable {
     var clones: [String] = []
     /// Stop when idle, in minutes (0 is never), for a sheet that asks (#5358); nil when it does not.
     var stopWhenIdleMinutes: Int?
-    /// The project folders on this Mac to send to it once it has joined (#5358).
-    var projects: [URL] = []
+    /// The project IDs the machine pulls after Your set-up.
+    var projects: [String] = []
     /// Start from a warm pool (#5366): claim a ready machine of this provider and size.
     var fromPool = false
 }
 
 /// What the Mac's New Machine asks besides the provider's size (#5358): a sleep time and
-/// the projects to send. The Remote's sheet has none of it and draws the provider's form.
+/// the projects to pull. The Remote's sheet has none of it and draws the provider's form.
 struct NewMachineChoices {
-    /// The project folders on this Mac.
-    var projects: [URL]
-    /// Whether a project has uncommitted changes, which go with it.
-    var hasChanges: @MainActor (URL) async -> Bool
+    var loadProjects: @MainActor () async -> Result<MachineProjectList, NewMachineRefusal>
     /// The person's warm pools (#5366), for Start from; none on a control plane before pools.
     var pools: @MainActor () async -> [DaemonAPI.WarmPool] = { [] }
     /// The person's set-up scripts for a provider (#7157): nil when this Mac does not send them.
@@ -79,7 +76,7 @@ struct NewMachineSheet: View {
     /// not (you add a folder later, the wireframe).
     var showsClones = false
     /// The Mac's three choices (#5358): when set, the form shows only Size, Stop when idle and
-    /// Projects to send; name and every other field come from the provider's defaults.
+    /// Projects to pull; name and every other field come from the provider's defaults.
     var choices: NewMachineChoices?
     /// The provider's form, with the values to start with; nil for the default provider.
     let load: @MainActor (ProviderID?) async -> Result<DaemonAPI.ProviderOptions, Refusal>
@@ -93,8 +90,9 @@ struct NewMachineSheet: View {
     @State private var values: [String: JSONValue] = [:]
     @State private var clones = ""
     @State private var idleMinutes = WorkspaceLink.defaultIdleMinutes
-    @State private var sending: Set<URL> = []
-    @State private var changed: Set<URL> = []
+    @State private var selectedProjects: Set<String> = []
+    @State private var projectList: Result<MachineProjectList, NewMachineRefusal>?
+    @State private var readingProjects = false
     @State private var working = false
     @State private var problem: String?
     /// The person's warm pools, and whether Start from is on a pool (#5366).
@@ -121,6 +119,8 @@ struct NewMachineSheet: View {
         self.again = again
         _provider = State(initialValue: again?.provider ?? provider)
         _problem = State(initialValue: problem)
+        _selectedProjects = State(initialValue: Set(again?.projects ?? []))
+        _fromPool = State(initialValue: again?.fromPool ?? true)
     }
 
     /// One property of the schema: a string, integer, boolean or enum, with a title.
@@ -191,28 +191,16 @@ struct NewMachineSheet: View {
                             .appText(.fine).foregroundStyle(.secondary)
                     }
                 }
-                if let choices {
+                if choices != nil {
                     Picker("Stop when idle", selection: $idleMinutes) {
                         ForEach(MachineProviderWords.idleChoices, id: \.minutes) { Text($0.label).tag($0.minutes) }
                     }
-                    Section("Projects to send") {
-                        if choices.projects.isEmpty {
-                            Text("No projects on this Mac.").foregroundStyle(.secondary)
-                        }
-                        ForEach(choices.projects, id: \.self) { project in
-                            Toggle(isOn: Binding(get: { sending.contains(project) },
-                                                 set: { on in
-                                                     if on { sending.insert(project) } else { sending.remove(project) }
-                                                 })) {
-                                VStack(alignment: .leading, spacing: 1) {
-                                    Text(project.lastPathComponent)
-                                    if let words = projectLine(project) {
-                                        Text(words).appText(.fine).foregroundStyle(.secondary)
-                                    }
-                                }
-                            }
-                        }
-                    }
+                    MachineProjectsSection(
+                        list: projectList, selection: $selectedProjects, reading: readingProjects,
+                        pool: claimsFromPool ? matchingPool : nil,
+                        restoredSelection: Set(again?.projects ?? []),
+                        note: "The machine pulls the selected projects after Your set-up. Git uses the settings from setup.sh."
+                    )
                 }
                 if let setup = choices?.scripts(provider) {
                     scriptsSection(setup)
@@ -237,8 +225,11 @@ struct NewMachineSheet: View {
                 }
                 Spacer()
                 if working { ProgressView().controlSize(.small) }
-                Button("Cancel") { dismiss() }.keyboardShortcut(.cancelAction)
+                Button("Cancel") { dismiss() }
+                    .buttonStyle(.paper)
+                    .keyboardShortcut(.cancelAction)
                 Button("Make") { press() }
+                    .buttonStyle(.paperProminent)
                     .keyboardShortcut(.defaultAction)
                     .disabled(!ready)
             }
@@ -279,9 +270,19 @@ struct NewMachineSheet: View {
                 .paperSheet()
             }
         }
-        .task {
+        .task(id: provider) {
             guard let choices else { return }
-            for project in choices.projects where await choices.hasChanges(project) { changed.insert(project) }
+            readingProjects = true
+            let result = await choices.loadProjects()
+            guard !Task.isCancelled else { return }
+            readingProjects = false
+            if case .success(let list) = result {
+                let available = Set(list.projects.compactMap { project in
+                    project.repository.flatMap { GitRemote($0.url) }.map { _ in project.id }
+                })
+                selectedProjects.formIntersection(available)
+            }
+            projectList = result
         }
         .task {
             guard let choices, again == nil || again?.fromPool == true else { return }
@@ -321,16 +322,6 @@ struct NewMachineSheet: View {
         #else
         .pickerStyle(.inline)
         #endif
-    }
-
-    /// The line under a project: what the pool holds of it, and its uncommitted changes.
-    private func projectLine(_ project: URL) -> String? {
-        var parts: [String] = []
-        if claimsFromPool, matchingPool?.projects?.contains(project.path) == true { parts.append("in the pool") }
-        if changed.contains(project) { parts.append("uncommitted changes go with it") }
-        guard !parts.isEmpty else { return nil }
-        let line = parts.joined(separator: " · ")
-        return line.prefix(1).uppercased() + line.dropFirst()
     }
 
     /// The provider's refusal, what happens once it is made, and on iOS what it costs.
@@ -412,6 +403,7 @@ struct NewMachineSheet: View {
     private var trimmedName: String { name.trimmingCharacters(in: .whitespacesAndNewlines) }
     private var ready: Bool {
         !loading && !working && provider != nil && AddMachine.validName(trimmedName) && rootProblem == nil
+            && (choices == nil || (projectList != nil && !readingProjects))
     }
 
     /// A root.sh that is there and can't be used (over its limit, unreadable): a make would stop.
@@ -493,7 +485,6 @@ struct NewMachineSheet: View {
                 values = kept.values
                 clones = kept.clones.joined(separator: "\n")
                 idleMinutes = kept.stopWhenIdleMinutes ?? idleMinutes
-                sending = Set(kept.projects)
             } else {
                 // A name typed already stays when the provider changes.
                 if name.isEmpty || name.hasPrefix("machine-") { name = options.name ?? name }
@@ -524,9 +515,9 @@ struct NewMachineSheet: View {
         problem = nil
         let urls = clones.split(whereSeparator: \.isNewline).map { $0.trimmingCharacters(in: .whitespaces) }.filter { !$0.isEmpty }
         var draft = NewMachineDraft(provider: provider, name: trimmedName, values: chosen, clones: urls)
-        if let choices {
+        if choices != nil {
             draft.stopWhenIdleMinutes = idleMinutes
-            draft.projects = choices.projects.filter(sending.contains)
+            draft.projects = claimsFromPool ? [] : selectedProjects.sorted()
             draft.fromPool = claimsFromPool
         }
         Task {

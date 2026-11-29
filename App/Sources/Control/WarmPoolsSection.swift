@@ -49,7 +49,7 @@ struct WarmPoolsSection: View {
         }
         .padding(.leading, 12)
         .sheet(item: $editing) { edit in
-            WarmPoolSheet(control: control, provider: provider, pool: edit.pool, projects: model.newMachineChoices.projects)
+            WarmPoolSheet(control: control, provider: provider, pool: edit.pool, loadProjects: { await model.machineProjects() })
                 .paperSheet()
         }
         .sheet(item: $reviewing) { review in
@@ -73,7 +73,8 @@ struct WarmPoolsSection: View {
     private func card(_ pool: DaemonAPI.WarmPool) -> some View {
         ControlCard {
             ControlRow(dot: pool.state == .stopped ? .attention : .none, title: pool.name, chip: WarmPoolWords.chip(pool),
-                       chipTone: pool.state == .stopped ? .attention : .source, detail: WarmPoolWords.summary(pool)) {
+                       chipTone: pool.state == .stopped ? .attention : .source,
+                       detail: WarmPoolWords.summary(pool, projectNames: control.poolProjectNames)) {
                 Menu {
                     Button("Edit…") { editing = PoolEdit(pool: pool) }
                     Divider()
@@ -202,14 +203,13 @@ struct WarmPoolsSection: View {
 
 /// New Warm Pool… and Edit… (#5366, board 5, note 3): name, size, region, min ready and max
 /// size, the age after which a ready machine is replaced, the hours it runs, and the projects
-/// it sends, with what it costs. Save keeps it; the control plane makes or deletes at once.
+/// each machine pulls, with what it costs. Save keeps it; the control plane makes or deletes at once.
 struct WarmPoolSheet: View {
     @Environment(\.dismiss) private var dismiss
     let control: ControlSettingsModel
     let provider: DaemonAPI.ProviderSummary
     let pool: DaemonAPI.WarmPool?
-    /// The project folders on this Mac.
-    let projects: [URL]
+    let loadProjects: @MainActor () async -> Result<MachineProjectList, NewMachineRefusal>
 
     @State private var name = ""
     @State private var size = ""
@@ -220,7 +220,8 @@ struct WarmPoolSheet: View {
     @State private var runs: Runs = .always
     @State private var from = WarmPoolSheet.time(8, 0)
     @State private var to = WarmPoolSheet.time(19, 0)
-    @State private var sending: Set<String> = []
+    @State private var selectedProjects: Set<String> = []
+    @State private var projectList: Result<MachineProjectList, NewMachineRefusal>?
     @State private var sizes: [String] = []
     @State private var costs: [String: String] = [:]
     @State private var regions: [String] = []
@@ -275,21 +276,10 @@ struct WarmPoolSheet: View {
                     Text("In \(TimeZone.current.identifier). Outside these hours its ready machines are deleted and none are made.")
                         .appText(.fine).foregroundStyle(.secondary)
                 }
-                Section {
-                    if projects.isEmpty {
-                        Text("No projects on this Mac.").foregroundStyle(.secondary)
-                    }
-                    ForEach(projects, id: \.self) { project in
-                        Toggle(project.lastPathComponent, isOn: Binding(
-                            get: { sending.contains(project.path) },
-                            set: { on in if on { sending.insert(project.path) } else { sending.remove(project.path) } }))
-                    }
-                } header: {
-                    Text("Projects to send")
-                } footer: {
-                    Text("At their last commit, then each one’s .agents/setup.sh. A claim adds the rest.")
-                        .appText(.fine).foregroundStyle(.secondary)
-                }
+                MachineProjectsSection(
+                    list: projectList, selection: $selectedProjects,
+                    note: "Each machine pulls the projects after setup.sh. Then it runs each project’s .agents/setup.sh."
+                )
             }
             .formStyle(.grouped)
             .disabled(working)
@@ -305,15 +295,34 @@ struct WarmPoolSheet: View {
             HStack {
                 Spacer()
                 if working { ProgressView().controlSize(.small) }
-                Button("Cancel") { dismiss() }.keyboardShortcut(.cancelAction)
+                Button("Cancel") { dismiss() }
+                    .buttonStyle(.paper)
+                    .keyboardShortcut(.cancelAction)
                 Button("Save") { save() }
+                    .buttonStyle(.paperProminent)
                     .keyboardShortcut(.defaultAction)
-                    .disabled(working || loading || WarmPoolWords.formProblem(name: name, minReady: minReady, maxSize: maxSize) != nil)
+                    .disabled(working || loading || projectList == nil || WarmPoolWords.formProblem(name: name, minReady: minReady, maxSize: maxSize) != nil)
             }
         }
         .padding(28)
         .frame(width: 520)
         .task { await load() }
+        .task {
+            let result = await loadProjects()
+            let saved = pool?.projects ?? []
+            if case .success(let list) = result {
+                selectedProjects = Set(saved.map { key in
+                    guard key.hasPrefix("/") else { return key }
+                    let matches = list.projects.filter { project in
+                        project.folders.contains { $0.folder.path == key }
+                    }
+                    return matches.count == 1 ? matches[0].id : key
+                })
+            } else {
+                selectedProjects = Set(saved)
+            }
+            projectList = result
+        }
     }
 
     /// Reads the provider's sizes and regions, and puts the form on the pool or on what New
@@ -325,7 +334,6 @@ struct WarmPoolSheet: View {
             minReady = pool.minReady
             maxSize = pool.maxSize
             replaceAfter = WarmPoolWords.replaceChoices.map(\.seconds).min { abs($0 - (pool.replaceAfter ?? 86400)) < abs($1 - (pool.replaceAfter ?? 86400)) } ?? 86400
-            sending = Set(pool.projects ?? [])
             if let hours = pool.hours {
                 runs = Set(hours.days) == Set(1...5) ? .weekdays : .everyDay
                 from = Self.time(hours.from) ?? from
@@ -368,9 +376,7 @@ struct WarmPoolSheet: View {
         let set = DaemonAPI.WarmPoolSet(id: pool?.id, name: name.trimmingCharacters(in: .whitespaces), scope: .user,
                                         provider: provider.id, size: size.isEmpty ? nil : size,
                                         region: region.isEmpty ? nil : region, runtimes: pool?.runtimes,
-                                        projects: projects.map(\.path).filter(sending.contains) + (pool?.projects ?? []).filter { path in
-                                            sending.contains(path) && !projects.contains { $0.path == path }
-                                        },
+                                        projects: selectedProjects.sorted(),
                                         minReady: minReady, maxSize: maxSize, replaceAfter: replaceAfter, hours: hours)
         working = true
         problem = nil

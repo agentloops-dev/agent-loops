@@ -87,6 +87,11 @@ struct MachineSetupSection<SignIn: View>: View {
             .foregroundStyle(.secondary)
     }
 
+    private var waitingForUserSetup: Bool {
+        guard let user = setup.steps.first(where: { $0.id == "user" }) else { return false }
+        return user.state != .done && user.state != .failed
+    }
+
     private func stepRow(_ step: DaemonAPI.MachineSetupStep, now: Date) -> some View {
         let warned = MachineSetupWords.isWarned(step)
         return HStack(alignment: .firstTextBaseline, spacing: 8) {
@@ -96,7 +101,7 @@ struct MachineSetupSection<SignIn: View>: View {
                 .accessibilityLabel(warned ? "Done, with a warning" : Self.stateWords(step.state))
             VStack(alignment: .leading, spacing: 2) {
                 Text(MachineSetupWords.name(step))
-                Text(MachineSetupWords.line(step, now: now))
+                Text(MachineSetupWords.line(step, now: now, waitingForUserSetup: waitingForUserSetup))
                     .appText(.fine)
                     .foregroundStyle(.secondary)
                     .lineLimit(2)

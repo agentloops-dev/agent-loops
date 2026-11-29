@@ -505,7 +505,6 @@ struct FolderListView: View {
         #if DEBUG
         .walkSeesRequests(requests)
         #endif
-        .sendToHostSheet(requests)
         .machinePickerSheet(requests)
         .bringBackSheet(requests)
         // New Machine (#4634): the defaults chosen, Make to confirm.
@@ -1102,18 +1101,10 @@ private struct FolderMenu: View {
         Button("Put Files in Drop Box…") { requests.dropboxFolder = summary.key }
             .disabled(model.hostUnreachable(summary.host) || !summary.exists)
         ShowHiddenViewsButton(folder: summary.key)
-        // This Mac's repository, sent to a server and added there (#1123).
-        // One item each, which opens the one machine picker (#5621).
-        if model.canSend(from: summary.host), !model.sendTargets.isEmpty {
-            Button(MachinePickerAsk.sendMenu) {
-                requests.machinePicker = .send(model.sendTargets) {
-                    requests.sendToHost = SendToHostRequest(folder: summary.folder.folder, from: summary.host, host: $0)
-                }
-            }
-            .disabled(!summary.exists)
-            // The server's branches, brought back into this Mac's repository (#1473).
+        // Bring the server’s branches back into this Mac’s repository (#1473).
+        if (summary.host == .mac || model.isOnThisMac(summary.host)), !model.bringBackSources.isEmpty {
             Button(MachinePickerAsk.bringBackMenu) {
-                requests.machinePicker = .send(model.sendTargets, bringBack: true) {
+                requests.machinePicker = .bringBack(model.bringBackSources) {
                     requests.bringBackFromHost = BringBackFromHostRequest(folder: summary.folder.folder, from: summary.host, host: $0)
                 }
             }
