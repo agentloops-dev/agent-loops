@@ -1218,8 +1218,6 @@ struct WebFixturesTests {
                 "followsSettings": .string(LevelWords.followsSettings),
                 "own": .string(LevelWords.own("Claude")),
                 "on": .string(LevelWords.on("Balanced", native: "Sonnet 5", runtimeName: "Claude")),
-                "picks": .string(LevelWords.picks("Claude")),
-                "picksNone": .string(LevelWords.picks(nil)),
                 "header": .string(LevelWords.header("Claude")),
                 "noRuntime": .string(LevelWords.noRuntime([AutoSkip(runtimeID: "claude", reason: "out"),
                                                             AutoSkip(runtimeID: "codex", reason: "not signed in")]) {
