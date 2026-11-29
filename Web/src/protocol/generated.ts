@@ -7292,6 +7292,10 @@ export interface JoinedFolder {
   folder: URLString;
   name: string;
   project: string;
+  /** The origin clone address without credentials. */
+  origin?: string;
+  /** The local origin default branch, or the checked-out branch. */
+  branch?: string;
 }
 
 /**
@@ -12711,9 +12715,7 @@ export interface Project {
   name: string;
   owner: string;
   folders: ProjectFolder[];
-  /**
-   * The caller is the owner or an admin, so may rename and remove it, and set its slots and boards.
-   */
+  /** The caller is the owner or an admin, so may change or remove the project. */
   mayChange: boolean;
   /**
    * The project's Tasks, Code review and CI (#2669), one per slot: every folder in the project uses
@@ -12722,6 +12724,7 @@ export interface Project {
   slots?: ProjectSlot[];
   /** The boards in the project's Tasks slot (#3282), in their order. Absent with none. */
   boards?: ProjectBoard[];
+  repository?: ProjectRepository;
 }
 
 /**
@@ -12801,6 +12804,21 @@ export interface ProjectMachineFolders {
   machine: MachineRef;
   machineName: string;
   folders: string[];
+}
+
+/** The clone address and default branch for a project. An empty branch uses the remote default. */
+export interface ProjectRepository {
+  url: string;
+  branch: string;
+}
+
+/**
+ * Set the project repository. Omit repository to clear it. Only the owner or an admin can change
+ * it.
+ */
+export interface ProjectRepositorySet {
+  id: string;
+  repository?: ProjectRepository;
 }
 
 /** projects/remove (#2317): the project. Refused while a folder names it. */
@@ -19017,6 +19035,7 @@ export interface Methods {
   "projects/remove": { params: ProjectRequest; result: Empty };
   "projects/set": { params: ProjectSet; result: Project };
   "projects/setBoards": { params: ProjectBoardsSet; result: Project };
+  "projects/setRepository": { params: ProjectRepositorySet; result: Project };
   "projects/setSlot": { params: ProjectSlotSet; result: Project };
   "providers/add": { params: ProviderAdd; result: ProviderSummary };
   "providers/create": { params: ProviderCreate; result: ProviderCreated };
@@ -19520,6 +19539,7 @@ export const MethodTarget = {
   "projects/remove": "control",
   "projects/set": "control",
   "projects/setBoards": "control",
+  "projects/setRepository": "control",
   "projects/setSlot": "control",
   "providers/add": "control",
   "providers/create": "control",
@@ -20273,7 +20293,7 @@ export const Shapes: Record<string, { required: readonly string[]; optional: rea
   JoinDecided: { required: ["request", "result"], optional: [] },
   JoinRequest: { required: ["request", "name", "platform", "code", "expires", "for"], optional: ["forName"] },
   JoinRequestDecide: { required: ["request"], optional: [] },
-  JoinedFolder: { required: ["folder", "name", "project"], optional: [] },
+  JoinedFolder: { required: ["folder", "name", "project"], optional: ["origin", "branch"] },
   KeepRequest: { required: ["host", "method", "params"], optional: ["signed"] },
   KeptDelivered: { required: ["host", "id"], optional: ["agentID"] },
   KeptList: { required: ["kept"], optional: ["next", "counts"] },
@@ -20686,7 +20706,7 @@ export const Shapes: Record<string, { required: readonly string[]; optional: rea
   ProblemReportRequest: { required: ["happened", "expected", "client", "clientOS", "withLog"], optional: ["runtime"] },
   ProcessUsage: { required: ["pid", "parent", "depth", "name", "cpuPercent", "memory"], optional: ["agentId", "title"] },
   ProcessesState: { required: ["machine", "processes", "omitted"], optional: [] },
-  Project: { required: ["id", "name", "owner", "folders", "mayChange"], optional: ["slots", "boards"] },
+  Project: { required: ["id", "name", "owner", "folders", "mayChange"], optional: ["slots", "boards", "repository"] },
   ProjectBoard: { required: ["name", "url"], optional: ["forge", "key", "site"] },
   ProjectBoardsSet: { required: ["id", "boards"], optional: [] },
   ProjectFolder: { required: ["machine", "folder", "name"], optional: [] },
@@ -20695,6 +20715,8 @@ export const Shapes: Record<string, { required: readonly string[]; optional: rea
   ProjectList: { required: ["projects"], optional: [] },
   ProjectMachine: { required: ["machine", "machineName"], optional: [] },
   ProjectMachineFolders: { required: ["machine", "machineName", "folders"], optional: [] },
+  ProjectRepository: { required: ["url", "branch"], optional: [] },
+  ProjectRepositorySet: { required: ["id"], optional: ["repository"] },
   ProjectRequest: { required: ["id"], optional: [] },
   ProjectSession: { required: ["machine", "machineName", "session"], optional: [] },
   ProjectSessions: { required: ["sessions", "unreached"], optional: [] },

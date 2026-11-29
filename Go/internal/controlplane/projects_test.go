@@ -457,3 +457,68 @@ func TestAProjectsSessionsOnEveryMachine(t *testing.T) {
 		t.Fatal(e)
 	}
 }
+
+func TestProjectRepository(t *testing.T) {
+	t.Parallel()
+	p := startPlane(t, store.NewMemory(), controllink.NewPrivateKey())
+	_, owner := p.client("Owner")
+	member := p.invite(owner, "Member", wire.UserRoleMember)
+	mac := p.host("MAC")
+	box := p.host("BOX")
+	var made wire.Project
+	must(t, json.Unmarshal(call(t, owner, "", "projects/set", wire.ProjectSet{Name: "Code"}), &made))
+	folder := wire.JoinedFolder{Folder: "file:///code/", Name: "Code", Project: made.ID}
+
+	// Old hosts can still join. A bad address does not block membership or seed the project.
+	joinFolders(t, p, mac.member.Host, folder)
+	folder.Origin = new("https://user:password@example.com/team/repo.git")
+	joinFolders(t, p, mac.member.Host, folder)
+	if got := listedProjects(t, owner)[0]; got.Repository != nil || len(got.Folders) != 1 {
+		t.Fatalf("project after invalid origin: %+v", got)
+	}
+
+	first := wire.ProjectRepository{URL: "https://example.com/team/repo.git", Branch: "release/main"}
+	folder.Origin, folder.Branch = &first.URL, &first.Branch
+	joinFolders(t, p, mac.member.Host, folder)
+	folder.Origin = new("example.org:team/repo.git")
+	joinFolders(t, p, box.member.Host, folder)
+	if got := listedProjects(t, owner)[0].Repository; got == nil || *got != first {
+		t.Fatalf("first repository did not win: %+v", got)
+	}
+
+	method := wire.CallProjectsSetRepository.Name
+	replacement := wire.ProjectRepository{URL: "ssh://example.org/team/repo.git", Branch: "trunk"}
+	request := wire.ProjectRepositorySet{ID: made.ID, Repository: &replacement}
+	if e := callError(t, member.window, "", method, request); !strings.Contains(e, "owner or an admin") {
+		t.Fatal(e)
+	}
+	for _, bad := range []wire.ProjectRepository{
+		{URL: "ssh://git@example.org/team/repo.git"},
+		{URL: "git@example.org:team/repo.git"},
+		{URL: "https://example.org/repo?token=secret"},
+		{URL: "http://example.org/repo"},
+		{URL: "file:///tmp/repo"},
+		{URL: "ext::command"},
+		{URL: "https://example.org/" + strings.Repeat("a", 2048)},
+		{URL: replacement.URL, Branch: strings.Repeat("é", 128)},
+	} {
+		callError(t, owner, "", method, wire.ProjectRepositorySet{ID: made.ID, Repository: &bad})
+	}
+	var got wire.Project
+	must(t, json.Unmarshal(call(t, owner, "", method, request), &got))
+	if got.Repository == nil || *got.Repository != replacement {
+		t.Fatalf("updated repository: %+v", got.Repository)
+	}
+	stored, err := p.store.Get(t.Context(), records.ProjectKey(made.ID))
+	must(t, err)
+	var record records.Project
+	must(t, json.Unmarshal(stored.Data, &record))
+	if record.Repository == nil || *record.Repository != replacement {
+		t.Fatalf("stored repository: %+v", record.Repository)
+	}
+
+	call(t, owner, "", method, wire.ProjectRepositorySet{ID: made.ID})
+	if got := listedProjects(t, owner)[0].Repository; got != nil {
+		t.Fatalf("repository after clear: %+v", got)
+	}
+}

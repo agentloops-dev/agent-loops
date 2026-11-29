@@ -17,6 +17,7 @@ import (
 
 	"github.com/agentloops-dev/agent-loops/Go/internal/agentsd/diskjson"
 	"github.com/agentloops-dev/agent-loops/Go/internal/agentsd/store"
+	"github.com/agentloops-dev/agent-loops/Go/internal/gitremote"
 	"github.com/agentloops-dev/agent-loops/Go/wire"
 )
 
@@ -545,37 +546,9 @@ func (d *Daemon) findFolders(r wire.FoldersFindRequest) []wire.FoundFolder {
 
 type gitRemote struct{ url, host, path, folderName string }
 
-// parseRemote is GitRemote(url:): an HTTPS or SSH address, or scp style.
 func parseRemote(raw string) (gitRemote, bool) {
-	u := strings.TrimSpace(raw)
-	if u == "" || strings.HasPrefix(u, "-") || strings.ContainsAny(u, " \t\n") {
-		return gitRemote{}, false
-	}
-	var host, path string
-	if rest, ok := strings.CutPrefix(u, "https://"); ok {
-		host, path, _ = strings.Cut(rest, "/")
-	} else if rest, ok := strings.CutPrefix(u, "ssh://"); ok {
-		host, path, _ = strings.Cut(rest, "/")
-	} else if h, p, ok := strings.Cut(u, ":"); ok && !strings.Contains(h, "/") {
-		host, path = h, p
-	} else {
-		return gitRemote{}, false
-	}
-	if at := strings.LastIndex(host, "@"); at >= 0 {
-		host = host[at+1:]
-	}
-	if c := strings.Index(host, ":"); c >= 0 && !strings.HasPrefix(u, "ssh://") {
-		host = host[:c]
-	}
-	path = strings.Trim(path, "/")
-	if host == "" || path == "" {
-		return gitRemote{}, false
-	}
-	name := strings.TrimSuffix(filepath.Base(path), ".git")
-	if name == "" || name == "." || name == ".." {
-		return gitRemote{}, false
-	}
-	return gitRemote{url: u, host: strings.ToLower(host), path: strings.ToLower(strings.TrimSuffix(path, ".git")), folderName: name}, true
+	r, ok := gitremote.ParseAddress(raw)
+	return gitRemote{r.URL, r.Host, r.Path, r.FolderName}, ok
 }
 
 func (r gitRemote) identity() string { return r.host + "/" + r.path }

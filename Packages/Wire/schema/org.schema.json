@@ -2491,6 +2491,14 @@
         },
         "project": {
           "type": "string"
+        },
+        "origin": {
+          "type": "string",
+          "description": "The origin clone address without credentials."
+        },
+        "branch": {
+          "type": "string",
+          "description": "The local origin default branch, or the checked-out branch."
         }
       },
       "required": [

@@ -5,10 +5,12 @@ import (
 	"encoding/json"
 	"log"
 	"path/filepath"
+	"strings"
 	"sync"
 	"sync/atomic"
 
 	"github.com/agentloops-dev/agent-loops/Go/internal/agentsd/store"
+	"github.com/agentloops-dev/agent-loops/Go/internal/gitremote"
 	"github.com/agentloops-dev/agent-loops/Go/wire"
 )
 
@@ -147,6 +149,7 @@ func (d *Daemon) StartProjects() {
 // a valid project id.
 func (d *Daemon) joined() wire.ProjectsJoined {
 	out := wire.ProjectsJoined{Folders: []wire.JoinedFolder{}}
+	withRepository := d.controlHas(wire.CapProjectsRepository1)
 	for _, p := range d.Store.Folders() {
 		folder := store.FolderPath(p.Folder)
 		if !isDir(folder) {
@@ -154,10 +157,52 @@ func (d *Daemon) joined() wire.ProjectsJoined {
 		}
 		m, err := readFolderConfig(folder)
 		if id, _ := projectIn(m, err); id != "" {
-			out.Folders = append(out.Folders, wire.JoinedFolder{Folder: p.Folder, Name: filepath.Base(folder), Project: id})
+			joined := wire.JoinedFolder{Folder: p.Folder, Name: filepath.Base(folder), Project: id}
+			if withRepository {
+				joined.Origin, joined.Branch = joinedRepository(folder)
+			}
+			out.Folders = append(out.Folders, joined)
 		}
 	}
 	return out
+}
+
+// joinedRepository reads only local git facts. Remove the user from SSH addresses too.
+func joinedRepository(folder string) (origin, branch *string) {
+	address, err := git(folder, "remote", "get-url", "origin")
+	if err != nil {
+		return nil, nil
+	}
+	address = withoutCredential(address)
+	scheme, rest, isURL := strings.Cut(address, "://")
+	if !isURL {
+		rest = address
+	}
+	host, path, found := strings.Cut(rest, "/")
+	if !isURL {
+		host, path, found = strings.Cut(rest, ":")
+	}
+	if at := strings.LastIndexByte(host, '@'); at >= 0 && found {
+		host = host[at+1:]
+		if isURL {
+			address = scheme + "://" + host + "/" + path
+		} else {
+			address = host + ":" + path
+		}
+	}
+	if len(address) > 2048 || !gitremote.ValidCloneURL(address) {
+		return nil, nil
+	}
+
+	ref, err := git(folder, "symbolic-ref", "-q", "refs/remotes/origin/HEAD")
+	name, found := strings.CutPrefix(ref, "refs/remotes/origin/")
+	if err != nil || !found || name == "" {
+		name, _ = git(folder, "symbolic-ref", "-q", "--short", "HEAD")
+	}
+	if name != "" && len(name) <= 255 {
+		branch = &name
+	}
+	return &address, branch
 }
 
 // sendJoinedSoon sends projects/joined once for a burst of folder changes.
@@ -178,9 +223,10 @@ func (d *Daemon) sendJoined() {
 	if ask == nil {
 		return
 	}
+	joined := d.joined()
 	ctx, cancel := context.WithTimeout(d.ctx, reportPatience)
 	defer cancel()
-	answer, err := (*ask)(ctx, wire.CallProjectsJoined.Name, d.joined())
+	answer, err := (*ask)(ctx, wire.CallProjectsJoined.Name, joined)
 	if err != nil {
 		log.Printf("projects/joined: not sent, tried again on the next change: %v", err)
 		return

@@ -141,23 +141,10 @@ func (m *Methods) setProjectBoards(ctx context.Context, request wire.ProjectBoar
 	if err != nil {
 		return wire.Project{}, err
 	}
-	kept, err := m.records.ChangeProject(ctx, request.ID, func(p *records.Project) (*records.Project, error) {
-		if p == nil || p.IsRemoved() {
-			return nil, fail(invalidParams, "There is no such project.")
-		}
-		if !admin && p.Owner != user {
-			return nil, fail(notPermitted, "Only the project's owner or an admin can change it.")
-		}
-		next := *p
+	return m.updateProject(ctx, request.ID, user, admin, func(next *records.Project) {
 		next.Boards = nil
 		if len(boards) > 0 {
 			next.Boards = boards
 		}
-		return &next, nil
 	})
-	if err != nil {
-		return wire.Project{}, err
-	}
-	m.s.projectsChanged(request.ID, false)
-	return projectOnWire(*kept, nil, true), nil
 }

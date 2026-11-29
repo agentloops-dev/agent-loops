@@ -184,6 +184,7 @@ var own = methodSet(
 	"projects/sessions",
 	"projects/set",
 	"projects/setBoards",
+	"projects/setRepository",
 	"projects/setSlot",
 	"providers/setGroup",
 	"readApi/list",
@@ -318,6 +319,7 @@ var writes = methodSet(
 	"projects/remove",
 	"projects/set",
 	"projects/setBoards",
+	"projects/setRepository",
 	"projects/setSlot",
 	"providers/setGroup",
 	"readApi/make",
@@ -393,7 +395,7 @@ func (m *Methods) Handle(method string, params json.RawMessage, from Caller) (an
 		return m.peopleMethod(ctx, method, params, from)
 	case "groups/list", "groups/set", "groups/remove", "groups/setRole", "providers/setGroup":
 		return m.groupsMethod(ctx, method, params, from)
-	case "projects/list", "projects/set", "projects/remove", "projects/setSlot", "projects/setBoards", "projects/sessions":
+	case "projects/list", "projects/set", "projects/remove", "projects/setSlot", "projects/setBoards", "projects/setRepository", "projects/sessions":
 		return m.projectsMethod(ctx, method, params, from)
 	case wire.CallSessionsPreviewStart.Name:
 		request, err := require[wire.AutoMachineRequest](params, "AutoMachineRequest")

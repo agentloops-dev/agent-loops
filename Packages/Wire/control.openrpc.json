@@ -5655,6 +5655,31 @@
       }
     },
     {
+      "name": "projects/setRepository",
+      "x-capability": "projects.repository/1",
+      "tags": [
+        {
+          "name": "web"
+        }
+      ],
+      "paramStructure": "by-name",
+      "params": [
+        {
+          "name": "params",
+          "required": true,
+          "schema": {
+            "$ref": "schema/files.schema.json#/definitions/ProjectRepositorySet"
+          }
+        }
+      ],
+      "result": {
+        "name": "result",
+        "schema": {
+          "$ref": "schema/files.schema.json#/definitions/Project"
+        }
+      }
+    },
+    {
       "name": "projects/setSlot",
       "x-capability": "projects/1",
       "tags": [

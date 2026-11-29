@@ -223,3 +223,29 @@ func TestSessionsCarryTheirProject(t *testing.T) {
 		t.Fatalf("%+v", m)
 	}
 }
+
+func TestJoinedFolderRepository(t *testing.T) {
+	t.Parallel()
+	d, c := start(t, t.TempDir())
+	defer d.Shutdown()
+	dir := gitFolder(t, "https://user:password@example.org/team/repo.git?token=secret")
+	gitIn(t, dir, "symbolic-ref", "HEAD", "refs/heads/work")
+	gitIn(t, dir, "symbolic-ref", "refs/remotes/origin/HEAD", "refs/remotes/origin/release/main")
+	var summary wire.FolderSummary
+	mustUnmarshal(t, c.call(t, 1, "folders/add", map[string]any{"folder": store.FolderURL(dir)}), &summary)
+
+	if f := d.joined().Folders[0]; f.Origin != nil || f.Branch != nil {
+		t.Fatalf("metadata sent to an older control plane: %+v", f)
+	}
+	d.SetControlCapabilities(func() []string { return []string{wire.CapProjectsRepository1} })
+	f := d.joined().Folders[0]
+	if f.Origin == nil || *f.Origin != "https://example.org/team/repo.git" || f.Branch == nil || *f.Branch != "release/main" {
+		t.Fatalf("origin or its default branch missing: %+v", f)
+	}
+	gitIn(t, dir, "symbolic-ref", "--delete", "refs/remotes/origin/HEAD")
+	gitIn(t, dir, "remote", "set-url", "origin", "git@example.org:team/repo.git")
+	f = d.joined().Folders[0]
+	if f.Origin == nil || *f.Origin != "example.org:team/repo.git" || f.Branch == nil || *f.Branch != "work" {
+		t.Fatalf("origin or local branch missing: %+v", f)
+	}
+}

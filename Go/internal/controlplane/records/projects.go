@@ -33,24 +33,26 @@ type Project struct {
 	// here is each folder's own.
 	Slots []wire.ProjectSlot
 	// Boards is the boards in the project's Tasks slot (#3282), in their order.
-	Boards []wire.ProjectBoard
-	Extra  Extra
+	Boards     []wire.ProjectBoard
+	Repository *wire.ProjectRepository
+	Extra      Extra
 }
 
 type projectJSON struct {
-	ID        string             `json:"id"`
-	Name      string             `json:"name"`
-	Owner     string             `json:"owner"`
-	MadeAt    Stamp              `json:"madeAt"`
-	Rev       int                `json:"rev,omitempty"`
-	Removed   *bool              `json:"removed,omitempty"`
-	RemovedAt *Stamp             `json:"removedAt,omitempty"`
-	Slots     []wire.ProjectSlot  `json:"slots,omitempty"`
-	Boards    []wire.ProjectBoard `json:"boards,omitempty"`
+	ID         string                  `json:"id"`
+	Name       string                  `json:"name"`
+	Owner      string                  `json:"owner"`
+	MadeAt     Stamp                   `json:"madeAt"`
+	Rev        int                     `json:"rev,omitempty"`
+	Removed    *bool                   `json:"removed,omitempty"`
+	RemovedAt  *Stamp                  `json:"removedAt,omitempty"`
+	Slots      []wire.ProjectSlot      `json:"slots,omitempty"`
+	Boards     []wire.ProjectBoard     `json:"boards,omitempty"`
+	Repository *wire.ProjectRepository `json:"repository,omitempty"`
 }
 
 func (p Project) MarshalJSON() ([]byte, error) {
-	return encodeKeeping(projectJSON{p.ID, p.Name, p.Owner, p.MadeAt, p.Rev, p.Removed, p.RemovedAt, p.Slots, p.Boards}, p.Extra)
+	return encodeKeeping(projectJSON{p.ID, p.Name, p.Owner, p.MadeAt, p.Rev, p.Removed, p.RemovedAt, p.Slots, p.Boards, p.Repository}, p.Extra)
 }
 
 func (p *Project) UnmarshalJSON(data []byte) error {
@@ -59,7 +61,7 @@ func (p *Project) UnmarshalJSON(data []byte) error {
 	if err != nil {
 		return err
 	}
-	*p = Project{j.ID, j.Name, j.Owner, j.MadeAt, j.Rev, j.Removed, j.RemovedAt, j.Slots, j.Boards, extra}
+	*p = Project{j.ID, j.Name, j.Owner, j.MadeAt, j.Rev, j.Removed, j.RemovedAt, j.Slots, j.Boards, j.Repository, extra}
 	return nil
 }
 
