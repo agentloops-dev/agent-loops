@@ -86,6 +86,47 @@ func activeDisk(t *testing.T, d *Daemon, dir string, n int) []wire.WorkflowBroad
 
 func turnText(d *Daemon, id wire.UUID) string { return d.broadcastTurnText(id) }
 
+func TestRunNowWithTriggersOff(t *testing.T) {
+	t.Parallel()
+
+	d, c, dir, lane := diskSetUp(t, t.TempDir())
+	defer d.Shutdown()
+	url := store.FolderURL(dir)
+	writeLabelledWorkflow(t, dir, "pause", "---\nname: Pause\non: manual\nenabled: false\nagent: labelled\nto:\n  labels: lane\n"+
+		"deliver: steer\nend-message: Carry on.\n---\nPause work.\n")
+	approveAll(t, c, url)
+
+	params := map[string]any{"folder": url, "workflowID": "pause"}
+	var summary wire.WorkflowSummary
+	mustUnmarshal(t, c.call(t, 3, "workflows/run", params), &summary)
+	if summary.IsEnabled || len(summary.Broadcasts) != 1 {
+		t.Fatalf("Run Now with triggers off: %+v", summary)
+	}
+	if got := turnText(d, lane.ID); !strings.Contains(got, "Pause work.") {
+		t.Fatalf("first turn: %q", got)
+	}
+
+	params["enabled"] = true
+	summary = wire.WorkflowSummary{}
+	mustUnmarshal(t, c.call(t, 4, "workflows/enable", params), &summary)
+	if !summary.IsEnabled || len(summary.Broadcasts) != 1 {
+		t.Fatalf("Turn On: %+v", summary)
+	}
+	params["enabled"] = false
+	summary = wire.WorkflowSummary{}
+	mustUnmarshal(t, c.call(t, 5, "workflows/enable", params), &summary)
+	ended := summary.LastEndedBroadcast
+	if len(summary.Broadcasts) != 0 || ended == nil || ended.EndedBy == nil || *ended.EndedBy != endedByOff || ended.Read != 1 {
+		t.Fatalf("Turn Off: active %+v, ended %+v", summary.Broadcasts, ended)
+	}
+	if got := turnText(d, lane.ID); !strings.Contains(got, "Carry on.") {
+		t.Fatalf("end message: %q", got)
+	}
+	if got := turnText(d, lane.ID); got != "" {
+		t.Fatalf("duplicate delivery: %q", got)
+	}
+}
+
 func TestEndWorkflowBroadcastNow(t *testing.T) {
 	t.Parallel()
 

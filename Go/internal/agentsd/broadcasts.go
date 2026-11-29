@@ -66,11 +66,12 @@ type broadcast struct {
 	Reads      []broadcastRead      `json:"reads"`
 	// StartEvent and Volume are what started it, and HasUntil whether an event ends it, so
 	// the first disk look after a restart can end it (#6955).
-	StartEvent           string `json:"startEvent,omitzero"`
-	Volume               string `json:"volume,omitzero"`
-	HasUntil             bool   `json:"hasUntil,omitzero"`
-	HoldStarts           bool   `json:"holdStarts,omitzero"`
-	HoldStartsExceptHigh bool   `json:"holdStartsExceptHigh,omitzero"`
+	StartEvent             string `json:"startEvent,omitzero"`
+	Volume                 string `json:"volume,omitzero"`
+	HasUntil               bool   `json:"hasUntil,omitzero"`
+	HoldStarts             bool   `json:"holdStarts,omitzero"`
+	HoldStartsExceptHigh   bool   `json:"holdStartsExceptHigh,omitzero"`
+	StartedWithTriggersOff bool   `json:"startedWithTriggersOff,omitzero"`
 	// Unreached is the sessions not told because 200 had read it.
 	Unreached int64 `json:"unreached,omitzero"`
 }
@@ -309,8 +310,9 @@ func (d *Daemon) startBroadcast(fr fireRequest, w wire.Workflow, text string) (b
 	b = broadcast{ID: store.NewUUID(), Folder: fr.folder, WorkflowID: fr.id, Name: w.Name, Text: text, Revision: 1,
 		EndText: broadcastEndText(w), To: *w.To, Deliver: deliverOf(w), StartedAt: wire.DateOf(at), StartedBy: by,
 		EndsAt: wire.DateOf(at.Add(broadcastForOf(w))), Reads: []broadcastRead{}, HasUntil: len(w.Until) > 0,
-		HoldStarts:           w.HoldStarts != nil && *w.HoldStarts,
-		HoldStartsExceptHigh: w.HoldStartsExceptHigh != nil && *w.HoldStartsExceptHigh}
+		HoldStarts:             w.HoldStarts != nil && *w.HoldStarts,
+		HoldStartsExceptHigh:   w.HoldStartsExceptHigh != nil && *w.HoldStartsExceptHigh,
+		StartedWithTriggersOff: isOff(w)}
 	if fr.event != nil {
 		b.MatchKey, b.StartEvent, b.Volume = broadcastMatchKey(w.Match, fr.event), fr.event.Name, fr.event.Details["volume"]
 		if l := fr.event.Details["level"]; l != "" {
