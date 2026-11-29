@@ -322,6 +322,10 @@
           },
           "description": "Free labels, key to value: at most 32, a key at most 64 bytes and a value at most 256. A version carries them as dev.agentloops.label.<key> annotations."
         },
+        "subject": {
+          "type": "string",
+          "description": "Stored artifact ref in the same topic. The server pins the subject to its version digest for Built from lineage."
+        },
         "parents": {
           "type": "array",
           "items": {

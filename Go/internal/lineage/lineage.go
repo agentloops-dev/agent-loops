@@ -46,6 +46,7 @@ const (
 	KindBranch      = "branch"
 	KindWorkflow    = "workflow"
 	KindRelease     = "release"
+	KindArtifact    = "artifact"
 	// KindDoc is a doc behind the work (#3308): a file under specs/ or docs/, or a docs page.
 	KindDoc  = "doc"
 	KindGoal = "goal"
@@ -86,7 +87,9 @@ const (
 	RelSeenIn = "seen-in"
 	// RelDeploys is a deploy that puts out a release, or a commit when no v* tag names it (#5241).
 	// The deploy is part-of its environment, and the CI run that ran it builds it.
-	RelDeploys = "deploys"
+	RelDeploys   = "deploys"
+	RelBuiltFrom = "built-from"
+	RelUsedBy    = "used-by"
 	// RelBrings is a deploy that brings a PR (#5241): the PRs between the last deploy that
 	// succeeded in the same environment and this one. Computed for a walk's answer, never stored.
 	RelBrings = "brings"

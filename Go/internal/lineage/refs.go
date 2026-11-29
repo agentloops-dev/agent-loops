@@ -143,7 +143,7 @@ type Names struct{ topics map[string]string }
 func (m *Names) Name(n wire.LineageNode) wire.LineageNode {
 	n = Full(n, "")
 	r, ok := ParseNode(n)
-	if !ok || r.Provider != "agents" {
+	if !ok || r.Provider != "agents" || r.Type == KindArtifact {
 		return n
 	}
 	if m.topics == nil {
@@ -165,7 +165,7 @@ func (m *Names) Name(n wire.LineageNode) wire.LineageNode {
 func (m *Names) Ask(n wire.LineageNode) wire.LineageNode {
 	n = Full(n, "")
 	r, ok := ParseNode(n)
-	if !ok || r.Provider != "agents" {
+	if !ok || r.Provider != "agents" || r.Type == KindArtifact {
 		return n
 	}
 	if topic, known := m.topics[agentsKey(r)]; known && topic != r.Topic {

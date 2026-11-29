@@ -138,7 +138,8 @@ type Entry struct {
 // Version is a version with its files.
 type Version struct {
 	Entry
-	Layers []ocispec.Descriptor
+	Layers  []ocispec.Descriptor
+	Subject *ocispec.Descriptor
 }
 
 // Layer is one file to put.
@@ -161,6 +162,7 @@ type Put struct {
 	// session:<id> or unknown. Session is the session's id when there is one.
 	Author, Session string
 	Tombstone       bool
+	Subject         Ref
 	Layers          []Layer
 }
 
@@ -201,6 +203,10 @@ func (s *Store) Put(ctx context.Context, p Put) (_ Record, _ Version, _ bool, re
 		return Record{}, Version{}, false, err
 	}
 	defer func() { resultErr = errors.Join(resultErr, unlock()) }()
+	subject, err := s.pinSubject(ctx, p)
+	if err != nil {
+		return Record{}, Version{}, false, err
+	}
 	var layers []ocispec.Descriptor
 	for range writeTries {
 		rec, tag, err := s.read(ctx, p.ID)
@@ -220,7 +226,7 @@ func (s *Store) Put(ctx context.Context, p Put) (_ Record, _ Version, _ bool, re
 				return Record{}, Version{}, false, err
 			}
 		}
-		next, version, diverged, err := s.nextRecord(ctx, rec, p, layers, policy)
+		next, version, diverged, err := s.nextRecord(ctx, rec, p, layers, policy, subject)
 		if err != nil {
 			return Record{}, Version{}, false, err
 		}
@@ -233,6 +239,11 @@ func (s *Store) Put(ctx context.Context, p Put) (_ Record, _ Version, _ bool, re
 		version.Entry = next.Last
 		version.Hold = next.Last.InitialHold
 
+		if subject != nil {
+			if err := s.indexReferrer(ctx, p.Topic, blobstore.Digest(subject.Digest), version.Digest); err != nil {
+				return Record{}, Version{}, false, err
+			}
+		}
 		if err := s.writeRecord(ctx, next, tag, rec == nil); err != nil {
 			if store.IsConflict(err) {
 				// Another writer moved it first: read it again, and make this version again
@@ -306,7 +317,7 @@ func (s *Store) putLayers(ctx context.Context, p Put) ([]ocispec.Descriptor, err
 
 // nextRecord makes the version's manifest against rec (nil for a new artifact), stores it,
 // and returns the record that points at it.
-func (s *Store) nextRecord(ctx context.Context, rec *Record, p Put, layers []ocispec.Descriptor, policy Policy) (Record, Version, bool, error) {
+func (s *Store) nextRecord(ctx context.Context, rec *Record, p Put, layers []ocispec.Descriptor, policy Policy, subject *ocispec.Descriptor) (Record, Version, bool, error) {
 	now := s.now().UTC().Truncate(time.Millisecond)
 	var next Record
 	if rec == nil {
@@ -358,6 +369,7 @@ func (s *Store) nextRecord(ctx context.Context, rec *Record, p Put, layers []oci
 		ArtifactType: artifactType,
 		Config:       ocispec.DescriptorEmptyJSON,
 		Layers:       layers,
+		Subject:      subject,
 		Annotations:  annotations,
 	}
 	data, err := json.Marshal(manifest)
@@ -403,7 +415,7 @@ func (s *Store) nextRecord(ctx context.Context, rec *Record, p Put, layers []oci
 		}
 	}
 	next.Last = entry
-	return next, Version{Entry: entry, Layers: visibleLayers(layers)}, len(heads) > 1, nil
+	return next, Version{Entry: entry, Layers: visibleLayers(layers), Subject: subject}, len(heads) > 1, nil
 }
 
 // moveHeads is the heads after a version with these parents: each parent that is a head is
@@ -560,7 +572,7 @@ func (s *Store) Get(ctx context.Context, ref Ref) (Record, Version, error) {
 	if err != nil {
 		return Record{}, Version{}, err
 	}
-	v := Version{Entry: entry, Layers: visibleLayers(manifest.Layers)}
+	v := Version{Entry: entry, Layers: visibleLayers(manifest.Layers), Subject: manifest.Subject}
 	err = s.applyLock(ctx, rec.ID, &v.Entry)
 	return rec, v, err
 }
@@ -652,7 +664,7 @@ func versionOf(d blobstore.Digest, m ocispec.Manifest) (Version, error) {
 	return Version{
 		Entry: Entry{Number: n, Digest: d, Parents: parents, Created: created, Author: a[annotationAuthor],
 			Capture: a[annotationCapture], Tombstone: m.ArtifactType == tombstoneType},
-		Layers: visibleLayers(m.Layers),
+		Layers: visibleLayers(m.Layers), Subject: m.Subject,
 	}, nil
 }
 

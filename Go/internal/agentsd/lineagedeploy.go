@@ -268,7 +268,7 @@ func (d *Daemon) pinDeployArtifacts(refs []string) map[string]wire.DeployArtifac
 	refs = slices.Compact(refs)
 	ctx, cancel := context.WithTimeout(d.ctx, reportPatience)
 	defer cancel()
-	raw, err := (*ask)(ctx, wire.CallDeploysPinArtifacts.Name, wire.DeployArtifactPinsAsk{Refs: refs[:min(len(refs), 10)]})
+	raw, err := (*ask)(ctx, wire.CallDeploysPinArtifacts.Name, wire.DeployArtifactPinsAsk{Refs: refs[:min(len(refs), artifacts.MaxDeployRefs)]})
 	if err != nil {
 		log.Printf("deploys: could not pin artifacts: %v", err)
 		return nil

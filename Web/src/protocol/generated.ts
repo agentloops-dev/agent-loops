@@ -1028,6 +1028,11 @@ export interface ArtifactPut {
    */
   labels?: Record<string, string>;
   /**
+   * Stored artifact ref in the same topic. The server pins the subject to its version digest for
+   * Built from lineage.
+   */
+  subject?: string;
+  /**
    * The head (or heads) the writer saw: none for the first version, two or more to settle a
    * divergence. A parent that is no longer a head makes a second head, never an overwrite.
    */
@@ -4494,6 +4499,8 @@ export interface DeployDeliveryFact {
   rollback?: boolean;
   merges?: WireDate[];
   health?: WireDate[];
+  /** Pinned stored artifact versions used by this deploy. */
+  artifactRefs?: string[];
   environments: DeployDeliveryEnvironment[];
 }
 
@@ -19874,7 +19881,7 @@ export const Shapes: Record<string, { required: readonly string[]; optional: rea
   ArtifactPolicyResult: { required: ["revision", "configured", "effective", "enforcement"], optional: ["lockMode", "retainUntil", "hold", "notice"] },
   ArtifactPolicyRules: { required: ["mutability", "retainDays"], optional: ["mode"] },
   ArtifactPolicySet: { required: ["topic", "revision"], optional: ["id", "number", "policy", "mode", "retainUntil", "hold"] },
-  ArtifactPut: { required: ["topic", "id", "layers"], optional: ["name", "kind", "labels", "parents", "capture", "tombstone"] },
+  ArtifactPut: { required: ["topic", "id", "layers"], optional: ["name", "kind", "labels", "subject", "parents", "capture", "tombstone"] },
   ArtifactPutResult: { required: ["artifact", "version"], optional: ["diverged"] },
   ArtifactVersion: { required: ["number", "digest", "ref", "created", "author"], optional: ["parents", "capture", "tombstone", "layers", "retainUntil", "hold", "enforcement", "lockMode"] },
   ArtifactVersionPage: { required: ["versions"], optional: ["next"] },
@@ -20131,7 +20138,7 @@ export const Shapes: Record<string, { required: readonly string[]; optional: rea
   DeployCheckEvent: { required: ["check", "target", "component", "environment", "tier"], optional: ["deploy"] },
   DeployComponent: { required: ["system", "id"], optional: ["kind", "name", "repo"] },
   DeployDeliveryEnvironment: { required: ["name", "ref", "tier"], optional: [] },
-  DeployDeliveryFact: { required: ["ref", "component", "state", "at", "environments"], optional: ["rollback", "merges", "health"] },
+  DeployDeliveryFact: { required: ["ref", "component", "state", "at", "environments"], optional: ["rollback", "merges", "health", "artifactRefs"] },
   DeployDeliveryTarget: { required: ["component", "environment", "environmentRef", "tier", "ended", "failed", "rollbacks", "deploymentFrequency", "leadTime", "changeFailureRate", "recoveryTime"], optional: [] },
   DeployEnvironment: { required: ["system", "name", "tier"], optional: ["ephemeral", "url"] },
   DeployEvent: { required: ["deploy", "component", "environment", "tier"], optional: ["outcome"] },
