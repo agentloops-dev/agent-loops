@@ -103,7 +103,10 @@ func TestImmutableProjectPreventsASecondVersionAcrossFolderCopies(t *testing.T) 
 		}()
 	}
 	a, b := <-results, <-results
-	if !((a == nil && errors.Is(b, ErrPolicy)) || (b == nil && errors.Is(a, ErrPolicy))) {
+	if b == nil {
+		a, b = b, a
+	}
+	if a != nil || !errors.Is(b, ErrPolicy) {
 		t.Fatalf("puts: %v, %v", a, b)
 	}
 }

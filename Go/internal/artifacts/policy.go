@@ -56,11 +56,14 @@ func defaultPolicy(p Policy) Policy {
 func (s *Store) policyKey(topic, id string, number int) string {
 	switch {
 	case number > 0:
-		return fmt.Sprintf("%s%s/locks/%010d.json", s.dir(), id, number)
+		// store-bounds: kind=document; count=one per version; size=4KiB; age=until-deleted; applied=on write (refused)
+		return fmt.Sprintf("%sversion-locks/%s/%010d.json", s.prefix, id, number)
 	case id != "":
-		return s.dir() + id + "/policy.json"
+		// store-bounds: kind=document; count=one per artifact; size=4KiB; age=until-deleted; applied=on write (refused)
+		return s.prefix + "artifact-policies/" + id + ".json"
 	default:
-		return s.prefix + "by-topic/" + topic + "/policy.json"
+		// store-bounds: kind=document; count=one per project; size=4KiB; age=until-deleted; applied=on write (refused)
+		return s.prefix + "project-policies/" + topic + ".json"
 	}
 }
 
@@ -200,7 +203,6 @@ func (s *Store) SetPolicy(ctx context.Context, u PolicyUpdate) (PolicyView, bool
 	if u.Revision != "" {
 		when = store.Matching(u.Revision)
 	}
-	// store-bounds: kind=document; count=one per project, artifact or version; size=4KiB; age=until-deleted; applied=on write (refused)
 	if _, err := s.records.Put(ctx, key, data, when); err != nil {
 		return PolicyView{}, false, err
 	}
