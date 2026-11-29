@@ -65,7 +65,7 @@ struct WorkflowBroadcastStatusRows: View {
                         }
                     }
                 }
-                .paperRaised(in: RoundedRectangle(cornerRadius: 18))
+                .paperRaised(in: RoundedRectangle(cornerRadius: Paper.Radius.card))
                 if summary.broadcasts?.isEmpty == false {
                     Text(summary.workflow.prompt).appText(.reading)
                     if let message = summary.workflow.endMessage {
