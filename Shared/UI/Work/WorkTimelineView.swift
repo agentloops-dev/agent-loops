@@ -318,6 +318,7 @@ struct WorkTimelinePane: View {
     /// How far the rows are scrolled down: the band names in the gutter follow them (#6089).
     @State private var top: Double = 0
     @State private var hover: Hover?
+    @State private var goalReads: [MachineRef: WorkGoalStripRead] = [:]
 
     struct Hover: Equatable {
         var line: WorkTimeline.Line
@@ -353,6 +354,7 @@ struct WorkTimelinePane: View {
             ToolbarItemGroup(placement: .topBarTrailing) { navigationMenus }
             #endif
         }
+        .task(id: goalRequest) { await loadGoals(goalRequest) }
         .workTask(id: state.ask) { await state.load(model: model) }
         // A machine sent new lineage to the control plane (#4276): the sessions again, no polling.
         .task(id: model.lineageChanges) {
@@ -371,6 +373,37 @@ struct WorkTimelinePane: View {
     }
 
     private var projects: [WorkList.Project] { state.projects(model: model) }
+
+    private var goalRequest: WorkGoalStripRequest {
+        let project = projects.first { $0.id == state.project } ?? projects.first
+        let hosts = model.goalStripMachines.filter { host in
+            project?.folders.contains { $0.hasPrefix(host.rawValue + "|") } == true
+        }
+        return WorkGoalStripRequest(project: project?.id ?? "", hosts: hosts, refresh: state.asked)
+    }
+
+    private func loadGoals(_ request: WorkGoalStripRequest) async {
+        goalReads = goalReads.filter { request.hosts.contains($0.key) && $0.value.project == request.project }
+        await withTaskGroup(of: Void.self) { group in
+            for host in request.hosts {
+                group.addTask { await readGoals(request, on: host) }
+            }
+        }
+    }
+
+    private func readGoals(_ request: WorkGoalStripRequest, on host: MachineRef) async {
+        let params = DaemonAPI.WorkGoalStripRequest(project: request.project)
+        // Give the background lookups up to 30 seconds before the next normal refresh.
+        for attempt in 0...15 {
+            guard !Task.isCancelled,
+                  let answer = try? await model.forge(DaemonAPI.Method.workGoalStrip, params,
+                                                      returning: DaemonAPI.WorkGoalStrip.self, on: host),
+                !Task.isCancelled else { return }
+            goalReads[host] = WorkGoalStripRead(project: request.project, goals: answer.goals, at: .now)
+            guard answer.resolving, attempt < 15 else { return }
+            try? await Task.sleep(for: .seconds(2))
+        }
+    }
 
     // MARK: The bar
 
@@ -492,7 +525,11 @@ struct WorkTimelinePane: View {
             // whose later read failed stays at full opacity (#5967's rule).
             let lines = problems(timeline)
             let drawn = state.timeline != nil
+            let goals = WorkGoalStripRows(goalRequest, reads: goalReads)
             VStack(spacing: 0) {
+                if !goals.items.isEmpty {
+                    WorkGoalStrip(items: goals.items)
+                }
                 if !drawn, !state.pending, !lines.isEmpty {
                     // Nothing read: what the machines said in the middle, with Try again.
                     WorkEmptyState(symbol: "exclamationmark.triangle", title: WorkTimeline.couldNotRead,
@@ -514,11 +551,11 @@ struct WorkTimelinePane: View {
                         }
                     }
                 }
-                WorkPageBar(state: WorkLook.pageFooterState(drawn: drawn, reading: state.pending, fromDevice: state.fromDevice,
+                WorkPageBar(state: WorkLook.pageFooterState(drawn: drawn || !goals.items.isEmpty, reading: state.pending, fromDevice: state.fromDevice,
                                                             lines: lines, answered: state.answered, machines: state.asking),
                             count: drawn ? WorkLook.pageCount(gantt ? WorkGantt.rows(timeline, now: .now, held: state.held).count
                                                                     : epics(timeline), "epic") : nil,
-                            read: drawn ? state.plotRead : nil) { state.asked += 1 }
+                            read: [drawn ? state.plotRead : nil, goals.readAt].compactMap { $0 }.min()) { state.asked += 1 }
             }
         }
     }

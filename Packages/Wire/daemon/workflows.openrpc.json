@@ -1203,6 +1203,31 @@
       }
     },
     {
+      "name": "work/goal-strip",
+      "x-capability": "work.goal-strip/1",
+      "tags": [
+        {
+          "name": "web"
+        }
+      ],
+      "paramStructure": "by-name",
+      "params": [
+        {
+          "name": "params",
+          "required": true,
+          "schema": {
+            "$ref": "schema/reports.schema.json#/definitions/WorkGoalStripRequest"
+          }
+        }
+      ],
+      "result": {
+        "name": "result",
+        "schema": {
+          "$ref": "schema/reports.schema.json#/definitions/WorkGoalStrip"
+        }
+      }
+    },
+    {
       "name": "work/suggest-leads",
       "x-capability": "work.suggest-leads/1",
       "tags": [

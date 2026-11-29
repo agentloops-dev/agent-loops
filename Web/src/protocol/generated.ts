@@ -17884,6 +17884,42 @@ export interface WorkDismissLeadRequest {
   node: LineageNode;
 }
 
+export type WorkGoalStatus =
+  | "noIssues"
+  | "unknown"
+  | "blocked"
+  | "inProgress"
+  | "done";
+
+/** The selected project's goal summaries from the host's current lineage graph. */
+export interface WorkGoalStrip {
+  goals: WorkGoalSummary[];
+  /**
+   * Missing issue states are being looked up in the background. Read again to pick up their
+   * answers.
+   */
+  resolving: boolean;
+}
+
+export interface WorkGoalStripRequest {
+  /** The project id. */
+  project: string;
+}
+
+export interface WorkGoalSummary {
+  ref: string;
+  title: string;
+  done: number;
+  total: number;
+  /** Open issues, including those that are blocked. */
+  open: number;
+  /** Open issues with at least one open blocker in the graph. */
+  blocked: number;
+  /** Linked issues whose state is unknown. */
+  unresolved: number;
+  status: WorkGoalStatus;
+}
+
 /**
  * An open epic with no lead, as work/suggest-leads says it (#5458, epic #5457). node, title and url
  * are the epic's; folder is a folder on this machine on its repo; milestone is its name and due its
@@ -19100,6 +19136,7 @@ export interface Methods {
   "wake/set": { params: WakeSettings; result: WakeSettings };
   "wake/settings": { params: Empty; result: WakeSettings };
   "work/dismiss-lead": { params: WorkDismissLeadRequest; result: ForgeDone };
+  "work/goal-strip": { params: WorkGoalStripRequest; result: WorkGoalStrip };
   "work/suggest-leads": { params: WorkSuggestLeadsRequest; result: WorkSuggestLeads };
   "work/timeline": { params: WorkTimelineRequest; result: WorkTimeline };
   "workflows/approve": { params: WorkflowApproveRequest; result: WorkflowSummary };
@@ -19602,6 +19639,7 @@ export const MethodTarget = {
   "wake/set": "host",
   "wake/settings": "host",
   "work/dismiss-lead": "host",
+  "work/goal-strip": "host",
   "work/suggest-leads": "host",
   "work/timeline": "host",
   "workflows/approve": "host",
@@ -21074,6 +21112,9 @@ export const Shapes: Record<string, { required: readonly string[]; optional: rea
   WebRemoteStatus: { required: ["port", "served"], optional: ["reason", "detail"] },
   WebServe: { required: ["on"], optional: [] },
   WorkDismissLeadRequest: { required: ["node"], optional: [] },
+  WorkGoalStrip: { required: ["goals", "resolving"], optional: [] },
+  WorkGoalStripRequest: { required: ["project"], optional: [] },
+  WorkGoalSummary: { required: ["ref", "title", "done", "total", "open", "blocked", "unresolved", "status"], optional: [] },
   WorkLeadSuggestion: { required: ["node", "title", "done", "total", "start"], optional: ["url", "folder", "milestone", "due", "high", "ui", "standing"] },
   WorkReport: { required: ["outcome", "message", "at"], optional: ["block"] },
   WorkSuggestLeads: { required: ["suggestions", "more"], optional: ["errors"] },
