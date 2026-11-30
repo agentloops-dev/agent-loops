@@ -5,7 +5,6 @@ import (
 	"testing"
 
 	"github.com/agentloops-dev/agent-loops/Go/internal/agentsd/store"
-	"github.com/agentloops-dev/agent-loops/Go/internal/flaky"
 	"github.com/agentloops-dev/agent-loops/Go/wire"
 )
 
@@ -28,7 +27,6 @@ Use as few tokens as possible.
 `
 
 func TestLowTokensBroadcast(t *testing.T) {
-	flaky.UnderLoad(t, "#7904")
 	fakeRuntimes(t)
 	fakeCapacity(t)
 	d, c := start(t, t.TempDir())
@@ -62,7 +60,15 @@ func TestLowTokensBroadcast(t *testing.T) {
 		return len(summary.Broadcasts)
 	}
 	raise("cost.allowance_low", "codex", "sign-in")
-	waitFor(t, "the Low tokens broadcast", func() bool { return active() == 1 })
+	// Steer marks the session as read until it defers delivery to the next turn.
+	// The workflow records its run after it clears that mark.
+	waitFor(t, "Low tokens broadcast delivery to finish", func() bool {
+		e := lastEvent(d, "workflow.ran")
+		return e != nil && e.Details["workflow"] == id
+	})
+	if active() != 1 {
+		t.Fatal("the Low tokens broadcast is not active")
+	}
 	if text := turnText(d, receiver.ID); !strings.Contains(text, "Use as few tokens as possible.") {
 		t.Fatalf("matching session got %q", text)
 	}
