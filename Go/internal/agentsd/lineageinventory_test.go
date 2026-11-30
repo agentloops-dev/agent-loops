@@ -34,9 +34,9 @@ func (f *inventoryFixture) request(ctx context.Context) error {
 }
 
 func (f *inventoryFixture) Search(ctx context.Context, repos []string, filter githubmcp.SearchFilter, cursor string, limit int) (githubmcp.SearchPage, error) {
-	// The daemon polls for reviews outside the test's clock. Keep that poll out
-	// of the inventory fixture's request counts and injected failures.
-	if filter.Reviewer != "" {
+	// Background review polls and labelled request sweeps run outside the test clock.
+	// Keep both out of the inventory request counts and injected failures.
+	if filter.Reviewer != "" || filter.Label != "" {
 		return githubmcp.SearchPage{}, nil
 	}
 	if err := f.request(ctx); err != nil {
