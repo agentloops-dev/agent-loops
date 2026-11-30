@@ -76,8 +76,9 @@ type live struct {
 	// toolCalls is the tool calls recorded, by id, so a card waits for the call it names:
 	// the SDK hands a request over on a goroutine of its own, ahead of the notifications
 	// that came before it on the wire.
-	toolCalls map[string]bool
-	seen      *sync.Cond
+	toolCalls     map[string]bool
+	documentEdits map[string][]wire.ToolCallLocation
+	seen          *sync.Cond
 	// filing is the open tool calls that file a forge issue, by id (lineagefiled.go): the
 	// issue's address comes in a later update than the command. The value is the repository
 	// an fj call files on, none for the others.
@@ -1273,6 +1274,7 @@ func (d *Daemon) moveState(id wire.UUID, s wire.AgentState, fromArchive bool, fr
 // from the agent's last words (DaemonCore+DerivedEnding): needs_answer when it ends on a
 // question, done with its first sentence otherwise.
 func (d *Daemon) end(l *live, s wire.AgentState, why wire.EndedReason) {
+	d.checkpointAgentDocuments(d.Store.Agent(l.id), "", "unknown")
 	l.mu.Lock()
 	last, reported, showedFile, held := l.lastMessage.String(), l.reported, l.showedFile, l.heldBlock
 	l.heldBlock = nil
@@ -1687,6 +1689,7 @@ func (l *live) updateToolCall(tc *sdk.SessionUpdateToolCall) {
 	l.seen.Broadcast()
 	l.mu.Unlock()
 	l.noteToolCall(call, true)
+	l.checkpointDocumentTool(call)
 	d.noteDocLinks(l.id, said)
 }
 
@@ -1702,6 +1705,7 @@ func (l *live) updateToolCallUpdate(tc *sdk.SessionToolCallUpdate) {
 	l.evidence.takeCall(call)
 	l.mu.Unlock()
 	l.noteToolCall(call, false)
+	l.checkpointDocumentTool(call)
 }
 
 // updatePlan keeps the runtime's plan as the agent's one current plan, and records it.

@@ -604,6 +604,7 @@ const FailureWrongProtocolVersion = -32008
 // What the control plane answers (control.openrpc.json).
 var CallApprovalsList = Method[Empty, PersonApprovals]{"approvals/list"}
 var CallApprovalsPut = Method[PersonApprovalsPut, PersonApprovals]{"approvals/put"}
+var CallArtifactsDocument = Method[ArtifactDocumentAsk, ArtifactDocumentState]{"artifacts/document"}
 var CallArtifactsGet = Method[ArtifactGet, ArtifactGot]{"artifacts/get"}
 var CallArtifactsGetPolicy = Method[ArtifactPolicyAsk, ArtifactPolicyResult]{"artifacts/getPolicy"}
 var CallArtifactsList = Method[ArtifactListAsk, ArtifactListPage]{"artifacts/list"}

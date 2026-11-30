@@ -17,6 +17,7 @@ export const enum Capability {
   approvals1 = "approvals/1",
   artifact1 = "artifact/1",
   artifactsBrowse1 = "artifacts.browse/1",
+  artifactsDocument1 = "artifacts.document/1",
   artifactsPolicy1 = "artifacts.policy/1",
   artifacts1 = "artifacts/1",
   attention1 = "attention/1",
@@ -799,6 +800,7 @@ export const HostCapabilities: Readonly<Record<string, Capability>> = {
 export const ControlCapabilities: Readonly<Record<string, Capability>> = {
   "approvals/list": Capability.approvals1,
   "approvals/put": Capability.approvals1,
+  "artifacts/document": Capability.artifactsDocument1,
   "artifacts/get": Capability.artifacts1,
   "artifacts/getPolicy": Capability.artifactsPolicy1,
   "artifacts/list": Capability.artifactsBrowse1,

@@ -928,6 +928,41 @@ export interface Artifact {
   size?: number;
 }
 
+/** A machine reads or captures a bound document in one of its joined folders. */
+export interface ArtifactDocumentAsk {
+  folder: URLString;
+  topic: string;
+  id: string;
+  path: string;
+  mode: string;
+  branch?: string;
+  revision?: string;
+  head?: string;
+  knownContent?: string;
+  captureID?: string;
+  capture?: string;
+  author?: string;
+  cursor?: string;
+  layer?: ArtifactLayerPut;
+}
+
+/** An owned document to check out in the joined folder. */
+export interface ArtifactDocumentBinding {
+  id: string;
+  path: string;
+}
+
+/** The bound document head, or the accepted capture when the request contains bytes. */
+export interface ArtifactDocumentState {
+  head: string;
+  content: string;
+  diverged: boolean;
+  restore?: boolean;
+  bindings?: ArtifactDocumentBinding[];
+  next?: string;
+  layer?: ArtifactLayer;
+}
+
 /**
  * artifacts/get: an artifact by its ref, the head for a name (agents:artifact:<topic>#<id>) or one
  * version for a digest (agents:artifact:<topic>#sha256:…).
@@ -19853,6 +19888,9 @@ export const Shapes: Record<string, { required: readonly string[]; optional: rea
   ApprovalAnswer: { required: ["folder", "kind", "key", "action"], optional: ["digest", "note"] },
   ApprovalReadRequest: { required: ["folder", "kind", "key"], optional: [] },
   Artifact: { required: ["id", "topic", "ref", "name", "kind", "head", "versions", "created", "updated"], optional: ["labels", "heads", "deleted", "size"] },
+  ArtifactDocumentAsk: { required: ["folder", "topic", "id", "path", "mode"], optional: ["branch", "revision", "head", "knownContent", "captureID", "capture", "author", "cursor", "layer"] },
+  ArtifactDocumentBinding: { required: ["id", "path"], optional: [] },
+  ArtifactDocumentState: { required: ["head", "content", "diverged"], optional: ["restore", "bindings", "next", "layer"] },
   ArtifactGet: { required: ["ref"], optional: ["content", "projectScoped"] },
   ArtifactGot: { required: ["artifact", "version"], optional: [] },
   ArtifactLayer: { required: ["mediaType", "digest", "size"], optional: ["title", "data"] },

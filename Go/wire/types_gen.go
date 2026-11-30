@@ -958,6 +958,61 @@ type Artifact struct {
 	Size *int64 `json:"size,omitzero"`
 }
 
+// A machine reads or captures a bound document in one of its joined folders.
+type ArtifactDocumentAsk struct {
+	Folder URL `json:"folder"`
+
+	Topic string `json:"topic"`
+
+	ID string `json:"id"`
+
+	Path string `json:"path"`
+
+	Mode string `json:"mode"`
+
+	Branch *string `json:"branch,omitzero"`
+
+	Revision *string `json:"revision,omitzero"`
+
+	Head *string `json:"head,omitzero"`
+
+	KnownContent *string `json:"knownContent,omitzero"`
+
+	CaptureID *string `json:"captureID,omitzero"`
+
+	Capture *string `json:"capture,omitzero"`
+
+	Author *string `json:"author,omitzero"`
+
+	Cursor *string `json:"cursor,omitzero"`
+
+	Layer *ArtifactLayerPut `json:"layer,omitzero"`
+}
+
+// An owned document to check out in the joined folder.
+type ArtifactDocumentBinding struct {
+	ID string `json:"id"`
+
+	Path string `json:"path"`
+}
+
+// The bound document head, or the accepted capture when the request contains bytes.
+type ArtifactDocumentState struct {
+	Head string `json:"head"`
+
+	Content string `json:"content"`
+
+	Diverged bool `json:"diverged"`
+
+	Restore *bool `json:"restore,omitzero"`
+
+	Bindings []ArtifactDocumentBinding `json:"bindings,omitzero"`
+
+	Next *string `json:"next,omitzero"`
+
+	Layer *ArtifactLayer `json:"layer,omitzero"`
+}
+
 // artifacts/get: an artifact by its ref, the head for a name (agents:artifact:<topic>#<id>) or one version for a digest (agents:artifact:<topic>#sha256:…).
 type ArtifactGet struct {
 	Ref string `json:"ref"`

@@ -105,7 +105,11 @@ func (d *Daemon) registerHost() {
 		return wire.Empty{}, nil
 	})
 	On(d, wire.CallArtifactWrite, func(ctx context.Context, c *Client, r wire.ArtifactWriteRequest) (wire.Empty, error) {
-		return wire.Empty{}, d.writeArtifact(r)
+		author := "unknown"
+		if actor := c.actor(); actor != nil && actor.User != "" {
+			author = "person:" + actor.User
+		}
+		return wire.Empty{}, d.writeArtifact(r, author)
 	})
 	On(d, wire.CallDropboxPut, func(ctx context.Context, c *Client, r wire.DropboxPutRequest) (wire.DropboxPutResponse, error) {
 		return d.putInDropbox(r)
@@ -647,7 +651,7 @@ func (d *Daemon) watchDisk() {
 // MARK: files put in (DaemonCore+Artifacts, DaemonCore+Dropbox)
 
 // writeArtifact is artifact/write: a text file in the agent's folders, as the person typed it.
-func (d *Daemon) writeArtifact(r wire.ArtifactWriteRequest) error {
+func (d *Daemon) writeArtifact(r wire.ArtifactWriteRequest, author string) error {
 	a := d.Store.Agent(r.AgentID)
 	if a == nil {
 		return noSuchAgent()
@@ -675,6 +679,7 @@ func (d *Daemon) writeArtifact(r wire.ArtifactWriteRequest) error {
 		return &Error{Code: CodeInternal, Message: "Could not save " + filepath.Base(r.Path) + ": " + err.Error()}
 	}
 	d.pageEdits.remember(r.AgentID, r.Path, string(old), r.Text)
+	d.checkpointAgentDocuments(a, filepath.Clean(r.Path), author)
 	return nil
 }
 
