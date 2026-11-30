@@ -181,7 +181,7 @@ struct WorkflowListRow: View {
             WorkflowStatusIcon(summary: summary, accented: true)
                 .appText(.fine)
         } detail: {
-            if labelledWorkflowsOn, summary.broadcastReachable != nil, !summary.isUnapproved {
+            if labelledWorkflowsOn, !summary.isUnapproved, WorkflowBroadcastWords.hasStatus(summary) {
                 let words = WorkflowBroadcastWords.row(summary, ending: model.endingWorkflowBroadcasts)
                 Text(words)
                     .padding(.leading, 22)
