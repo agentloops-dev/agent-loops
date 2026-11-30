@@ -14,6 +14,11 @@ struct MachineProjectsSection: View {
     var pool: DaemonAPI.WarmPool?
     var restoredSelection: Set<String> = []
     let note: String
+    var allowsSearch = false
+
+    @State private var query = ""
+    @State private var page = 0
+    private static let pageSize = 8
 
     var body: some View {
         Section {
@@ -23,32 +28,7 @@ struct MachineProjectsSection: View {
                 if reading {
                     Text("Reading projects…").appText(.fine).foregroundStyle(.secondary)
                 }
-                if list.projects.isEmpty {
-                    Text("No projects.").foregroundStyle(.secondary)
-                }
-                ForEach(list.projects) { project in
-                    let remote = project.repository.flatMap { GitRemote($0.url) }
-                    let putBack = remote == nil && restoredSelection.contains(project.id)
-                    VStack(alignment: .leading, spacing: 2) {
-                        Toggle(project.name, isOn: Binding(
-                            get: { pool.map { $0.projects?.contains(project.id) == true } ?? selection.contains(project.id) },
-                            set: { on in
-                                if on { selection.insert(project.id) } else { selection.remove(project.id) }
-                            }
-                        ))
-                        #if os(macOS)
-                        .toggleStyle(.checkbox)
-                        #endif
-                        .disabled((remote == nil && !selection.contains(project.id)) || pool != nil)
-                        Text(repositoryLine(project, remote: remote, putBack: putBack))
-                            .appText(.fine)
-                            .foregroundStyle((putBack ? StateTint.failure : .none).style(or: .secondary))
-                            #if os(macOS)
-                            .padding(.leading, 20)
-                            #endif
-                    }
-                    .accessibilityElement(children: .combine)
-                }
+                projectRows(list.projects)
             case .failure(let refusal):
                 Text(refusal.message).appText(.fine).tinted(.failure)
             case nil:
@@ -60,6 +40,80 @@ struct MachineProjectsSection: View {
             Text(pool == nil ? note : "The machine pulls the projects saved on the warm pool.")
                 .appText(.fine).foregroundStyle(.secondary)
         }
+    }
+
+    @ViewBuilder
+    private func projectRows(_ projects: [DaemonAPI.Project]) -> some View {
+        let term = query.trimmingCharacters(in: .whitespacesAndNewlines)
+        let matches = term.isEmpty ? projects : projects.filter { $0.name.localizedStandardContains(term) }
+        let lastPage = max(0, (matches.count - 1) / Self.pageSize)
+        let currentPage = min(page, lastPage)
+        let start = allowsSearch ? currentPage * Self.pageSize : 0
+        let end = allowsSearch ? min(start + Self.pageSize, matches.count) : matches.count
+        let poolSelection = pool.map { Set($0.projects ?? []) }
+        let keyboardProject = keyboardChoice(in: matches, term: term)
+        if projects.isEmpty {
+            Text("No projects.").foregroundStyle(.secondary)
+        } else if allowsSearch {
+            TextField("Find projects", text: $query, prompt: Text("Project name"))
+                .accessibilityLabel("Find projects")
+                .onChange(of: query) { page = 0 }
+                .onSubmit {
+                    guard let keyboardProject else { return }
+                    selection.formSymmetricDifference([keyboardProject])
+                }
+            Text("\((poolSelection ?? selection).count) selected").appText(.fine).foregroundStyle(.secondary)
+            if keyboardProject != nil {
+                Text("Press Return to select or clear this project.").appText(.fine).foregroundStyle(.secondary)
+            } else if matches.isEmpty {
+                Text("No matching projects.").foregroundStyle(.secondary)
+            }
+        }
+        if allowsSearch, lastPage > 0 {
+            HStack {
+                Button("Previous projects") { page = currentPage - 1 }
+                    .buttonStyle(.paper)
+                    .disabled(currentPage == 0)
+                Text("\(start + 1)–\(end) of \(matches.count)")
+                    .appText(.fine).foregroundStyle(.secondary)
+                Button("Next projects") { page = currentPage + 1 }
+                    .buttonStyle(.paper)
+                    .disabled(currentPage == lastPage)
+            }
+        }
+        ForEach(matches[start..<end]) { project in
+            projectRow(project, poolSelection: poolSelection)
+        }
+    }
+
+    private func keyboardChoice(in matches: [DaemonAPI.Project], term: String) -> String? {
+        guard allowsSearch, pool == nil, !term.isEmpty, matches.count == 1, let project = matches.first,
+              let url = project.repository?.url, GitRemote(url) != nil else { return nil }
+        return project.id
+    }
+
+    private func projectRow(_ project: DaemonAPI.Project, poolSelection: Set<String>?) -> some View {
+        let remote = project.repository.flatMap { GitRemote($0.url) }
+        let putBack = remote == nil && restoredSelection.contains(project.id)
+        return VStack(alignment: .leading, spacing: 2) {
+            Toggle(project.name, isOn: Binding(
+                get: { (poolSelection ?? selection).contains(project.id) },
+                set: { on in
+                    if on { selection.insert(project.id) } else { selection.remove(project.id) }
+                }
+            ))
+            #if os(macOS)
+            .toggleStyle(.checkbox)
+            #endif
+            .disabled((remote == nil && !selection.contains(project.id)) || poolSelection != nil)
+            Text(repositoryLine(project, remote: remote, putBack: putBack))
+                .appText(.fine)
+                .foregroundStyle((putBack ? StateTint.failure : .none).style(or: .secondary))
+                #if os(macOS)
+                .padding(.leading, 20)
+                #endif
+        }
+        .accessibilityElement(children: .combine)
     }
 
     private func repositoryLine(_ project: DaemonAPI.Project, remote: GitRemote?, putBack: Bool) -> String {

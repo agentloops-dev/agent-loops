@@ -199,7 +199,8 @@ struct NewMachineSheet: View {
                         list: projectList, selection: $selectedProjects, reading: readingProjects,
                         pool: claimsFromPool ? matchingPool : nil,
                         restoredSelection: Set(again?.projects ?? []),
-                        note: "The machine pulls the selected projects after Your set-up. Git uses the settings from setup.sh."
+                        note: "The machine pulls the selected projects after Your set-up. Git uses the settings from setup.sh.",
+                        allowsSearch: true
                     )
                 }
                 if let setup = choices?.scripts(provider) {
