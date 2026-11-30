@@ -222,6 +222,7 @@ public enum Capability {
     public static let providersCarry2 = "providers.carry/2"
     public static let providersCarry3 = "providers.carry/3"
     public static let providersCarry4 = "providers.carry/4"
+    public static let providersCarry5 = "providers.carry/5"
     public static let providersOauth1 = "providers.oauth/1"
     public static let providersProjects1 = "providers.projects/1"
     public static let providers1 = "providers/1"
@@ -603,7 +604,7 @@ public enum Capability {
         "preferences/set": "preferences/1",
         "presence/report": "presence/1",
         "processes/list": "processes/1",
-        "providers/carry": "providers.carry/4",
+        "providers/carry": "providers.carry/5",
         "providers/forget": "providers.carry/1",
         "providers/keepSecrets": "providers.carry/1",
         "providers/oauth": "providers.carry/3",
@@ -1183,6 +1184,7 @@ public enum Capability {
             "host.user-settings/3",
             "folders.send-parts/1",
             "host.user-parts/1",
+            "providers.carry/4",
         ],
     ]
 }

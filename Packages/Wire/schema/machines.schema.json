@@ -4545,17 +4545,23 @@
             "options",
             "create",
             "delete",
-            "joinMarker"
-          ]
+            "joinMarker",
+            "groups_list",
+            "group_members",
+            "group_history"
+          ],
+          "description": "The three group calls require providers.carry/5."
         },
         "workspace": {
-          "type": "string"
+          "type": "string",
+          "description": "The provider group ID for group_members and group_history."
         },
         "name": {
           "type": "string"
         },
         "options": {
-          "$ref": "core.schema.json#/definitions/JSONValue"
+          "$ref": "core.schema.json#/definitions/JSONValue",
+          "description": "For group reads, a ProviderGroupPageOptions value."
         },
         "firstBoot": {
           "type": "string"
@@ -4631,6 +4637,25 @@
       ],
       "additionalProperties": false
     },
+    "ProviderGroupHistoryPage": {
+      "type": "object",
+      "properties": {
+        "history": {
+          "type": "array",
+          "items": {
+            "$ref": "#/definitions/MachineGroupHistoryEvent"
+          },
+          "maxItems": 200
+        },
+        "next": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "history"
+      ],
+      "additionalProperties": false
+    },
     "ProviderGroupMembersPage": {
       "type": "object",
       "properties": {
@@ -4648,6 +4673,15 @@
       "required": [
         "members"
       ],
+      "additionalProperties": false
+    },
+    "ProviderGroupPageOptions": {
+      "type": "object",
+      "properties": {
+        "cursor": {
+          "type": "string"
+        }
+      },
       "additionalProperties": false
     },
     "ProviderGroupsPage": {

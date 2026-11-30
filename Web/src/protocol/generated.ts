@@ -13239,9 +13239,12 @@ export interface ProviderCarried {
 export interface ProviderCarry {
   provider: ProviderID;
   record: JSONValue;
-  call: "check" | "list" | "start" | "stop" | "options" | "create" | "delete" | "joinMarker";
+  /** The three group calls require providers.carry/5. */
+  call: "check" | "list" | "start" | "stop" | "options" | "create" | "delete" | "joinMarker" | "groups_list" | "group_members" | "group_history";
+  /** The provider group ID for group_members and group_history. */
   workspace?: string;
   name?: string;
+  /** For group reads, a ProviderGroupPageOptions value. */
   options?: JSONValue;
   firstBoot?: string;
   /** A public pending-join marker for this workspace. It carries no secret. */
@@ -13293,9 +13296,18 @@ export interface ProviderGroup {
   group?: string;
 }
 
+export interface ProviderGroupHistoryPage {
+  history: MachineGroupHistoryEvent[];
+  next?: string;
+}
+
 export interface ProviderGroupMembersPage {
   members: MachineInfo[];
   next?: string;
+}
+
+export interface ProviderGroupPageOptions {
+  cursor?: string;
 }
 
 export interface ProviderGroupsPage {
@@ -21068,7 +21080,9 @@ export const Shapes: Record<string, { required: readonly string[]; optional: rea
   ProviderCreated: { required: ["workspace", "joining"], optional: [] },
   ProviderForget: { required: ["provider"], optional: [] },
   ProviderGroup: { required: ["provider"], optional: ["group"] },
+  ProviderGroupHistoryPage: { required: ["history"], optional: ["next"] },
   ProviderGroupMembersPage: { required: ["members"], optional: ["next"] },
+  ProviderGroupPageOptions: { required: [], optional: ["cursor"] },
   ProviderGroupsPage: { required: ["groups"], optional: ["next"] },
   ProviderList: { required: ["providers"], optional: [] },
   ProviderMachineGroup: { required: ["id", "name", "state"], optional: ["desired", "min", "max"] },

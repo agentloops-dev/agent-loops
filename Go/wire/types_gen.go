@@ -13915,12 +13915,15 @@ type ProviderCarry struct {
 
 	Record JSONValue `json:"record"`
 
+	// The three group calls require providers.carry/5.
 	Call string `json:"call"`
 
+	// The provider group ID for group_members and group_history.
 	Workspace *string `json:"workspace,omitzero"`
 
 	Name *string `json:"name,omitzero"`
 
+	// For group reads, a ProviderGroupPageOptions value.
 	Options JSONValue `json:"options,omitzero"`
 
 	FirstBoot *string `json:"firstBoot,omitzero"`
@@ -13969,10 +13972,20 @@ type ProviderGroup struct {
 	Group *string `json:"group,omitzero"`
 }
 
+type ProviderGroupHistoryPage struct {
+	History []MachineGroupHistoryEvent `json:"history"`
+
+	Next *string `json:"next,omitzero"`
+}
+
 type ProviderGroupMembersPage struct {
 	Members []MachineInfo `json:"members"`
 
 	Next *string `json:"next,omitzero"`
+}
+
+type ProviderGroupPageOptions struct {
+	Cursor *string `json:"cursor,omitzero"`
 }
 
 type ProviderGroupsPage struct {
