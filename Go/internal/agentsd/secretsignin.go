@@ -20,12 +20,13 @@ import (
 
 // signInSecretNames are the secrets step 7 looks for, per runtime, in order.
 var signInSecretNames = map[string][]string{
-	"claude":   {"ANTHROPIC_API_KEY", "CLAUDE_CODE_OAUTH_TOKEN"},
-	"codex":    {"OPENAI_API_KEY"},
-	"copilot":  {"COPILOT_GITHUB_TOKEN"},
-	"cursor":   {"CURSOR_API_KEY"},
-	"grok":     {"XAI_API_KEY"},
-	"opencode": {"OPENROUTER_API_KEY"},
+	"claude":  {"ANTHROPIC_API_KEY", "CLAUDE_CODE_OAUTH_TOKEN"},
+	"codex":   {"OPENAI_API_KEY"},
+	"copilot": {"COPILOT_GITHUB_TOKEN"},
+	"cursor":  {"CURSOR_API_KEY"},
+	"grok":    {"XAI_API_KEY"},
+	// OpenCode uses its own ChatGPT sign-in on the machine (#7723).
+	"opencode": {},
 }
 
 // signInKeyPlace is the place a read for a machine's sign-in is recorded at.

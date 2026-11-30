@@ -19,6 +19,34 @@ struct MachineBrowserTests {
         #expect(MachineBrowser.pagePoint(CGPoint(x: 1, y: 1), in: view, page: .zero) == nil)
     }
 
+    @MainActor
+    @Test func scrollMovesTheFittedImageUntilTheNextFrame() async throws {
+        let browser = MachineBrowser(client: DaemonClient(link: DisconnectedLink())) { _ in "Offline" }
+        let view = CGSize(width: 400, height: 600)
+        await browser.watch(session: UUID(), width: 400, height: 600, adding: true)
+        browser.received(DaemonAPI.Notification.browserPageChanged,
+                         try .encoding(DaemonAPI.BrowserPageState(status: .running)))
+        var frame = DaemonAPI.BrowserFrame(image: Data([0xFF, 0xD8]), ack: 1, width: 800, height: 600)
+        browser.received(DaemonAPI.Notification.browserFrame, try .encoding(frame))
+
+        browser.send(.init(kind: .wheel, deltaX: -20, deltaY: 40))
+        #expect(browser.scrollEcho(in: view) == CGSize(width: 10, height: -20))
+        browser.send(.init(kind: .wheel, deltaY: 1000))
+        #expect(browser.scrollEcho(in: view) == CGSize(width: 10, height: -75))
+
+        // The page can produce the same pixels at its scroll limit.
+        frame.ack += 1
+        browser.received(DaemonAPI.Notification.browserFrame, try .encoding(frame))
+        #expect(browser.scrollEcho(in: view) == .zero)
+        browser.send(.init(kind: .wheel, deltaY: 40, modifiers: 2))
+        #expect(browser.scrollEcho(in: view) == .zero)
+        await browser.unwatch()
+    }
+
+    private struct DisconnectedLink: DaemonLink {
+        func transport() async throws -> any LineTransport { throw DaemonClient.ConnectError.couldNotConnect }
+    }
+
     @Test func aKeyIsNamedAsThePageNamesIt() {
         let a = BrowserKeys.input(down: true, characters: "a", bare: "a", macKeyCode: 0, modifiers: 0)
         #expect(a.key == "a" && a.code == "KeyA" && a.keyCode == 65 && a.text == "a" && a.type == "keyDown")
