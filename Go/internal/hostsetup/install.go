@@ -485,7 +485,7 @@ func installRuntimes(ctx context.Context, o Options, d Deps, rep *Reporter, say 
 		wg.Add(1)
 		go func() {
 			defer wg.Done()
-			version, err := installRuntimeWithRetry(ctx, d, id, func(p string) {
+			version, err := installRuntimeWithRetry(ctx, d, id, rep.retryWake(step), func(p string) {
 				mu.Lock()
 				defer mu.Unlock()
 				delete(retries, id)
@@ -525,8 +525,8 @@ func installRuntimes(ctx context.Context, o Options, d Deps, rep *Reporter, say 
 }
 
 // installRuntimeWithRetry asks for only the runtime that failed.
-func installRuntimeWithRetry(ctx context.Context, d Deps, id string, progress func(string), report func(time.Time, string)) (string, error) {
-	var retry setupRetry
+func installRuntimeWithRetry(ctx context.Context, d Deps, id string, wake func(time.Time) bool, progress func(string), report func(time.Time, string)) (string, error) {
+	retry := setupRetry{wake: wake}
 	for {
 		attemptCtx, cancel := retry.attemptContext(ctx)
 		version, err := installRuntime(attemptCtx, d, id, progress)

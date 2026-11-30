@@ -108,6 +108,13 @@ func saveSetupState(root string, state setupState) error {
 	return store.WriteAtomically(filepath.Join(root, setupStateFile), data, 0o600)
 }
 
+func setupAttempt(attempt *int64) int64 {
+	if attempt == nil {
+		return 0
+	}
+	return *attempt
+}
+
 func recordReport(root string, report wire.MachineSetupReport, next *time.Time) error {
 	file := filepath.Join(root, ReportsFile)
 	state, err := readSetupState(root)
@@ -124,14 +131,12 @@ func recordReport(root string, report wire.MachineSetupReport, next *time.Time) 
 		recoverSetupState(state.Steps, data)
 	}
 	previous := state.Steps[report.Step]
-	attempt := int64(1)
-	if previous.Attempt != nil {
-		attempt = max(1, *previous.Attempt)
-	}
+	attempt := max(1, setupAttempt(previous.Attempt))
 	if report.State == wire.MachineSetupStateRunning &&
 		(previous.State == wire.MachineSetupStateDone || previous.State == wire.MachineSetupStateFailed) {
 		attempt++
 	}
+	attempt = max(attempt, setupAttempt(report.Attempt))
 	report.Attempt = &attempt
 	before, _ := json.Marshal(previous.MachineSetupReport)
 	after, _ := json.Marshal(report)

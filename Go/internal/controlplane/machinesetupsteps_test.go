@@ -463,3 +463,69 @@ func TestSetupRetryTimeSurvivesStorageUntilTheStepMovesOn(t *testing.T) {
 		})
 	}
 }
+
+func TestRetrySelectedSetupStep(t *testing.T) {
+	t.Parallel()
+	now := time.Now()
+	st := newStoredSetup(now)
+	runSteps(t, st, now, setupSteps...)
+	id := wire.MachineSetupStepIDRuntimes
+	st.step(id).Attempt = 1
+	if !st.retry(id) || st.Ready != nil || deref(st.retryNext()) != id {
+		t.Fatalf("the completed step was not queued: %+v", st)
+	}
+	for _, step := range st.Steps {
+		want := step.ID == id || step.ID == wire.MachineSetupStepIDSignIn || step.ID == wire.MachineSetupStepIDSmoke
+		if step.Retry != want {
+			t.Fatalf("%s: queued = %v, want %v", step.ID, step.Retry, want)
+		}
+	}
+	old := wire.MachineSetupReport{Step: id, State: wire.MachineSetupStateDone, Attempt: new(int64(1))}
+	_, _, err := st.report(old, now)
+	must(t, err)
+	if deref(st.retryNext()) != id {
+		t.Fatal("a replay of the previous attempt removed the retry")
+	}
+	due := wire.DateOf(now.Add(30 * time.Second))
+	waiting := wire.MachineSetupReport{Step: id, State: wire.MachineSetupStateWaiting, Attempt: new(int64(2)), NextAttemptAt: &due}
+	_, _, err = st.report(waiting, now)
+	must(t, err)
+	if st.retryNext() != nil {
+		t.Fatal("automatic backoff should wait for its deadline")
+	}
+	if !st.retry(id) || deref(st.retryNext()) != id || !st.step(id).RetryNow {
+		t.Fatal("Retry did not bring forward the scheduled attempt")
+	}
+	running := wire.MachineSetupReport{Step: id, State: wire.MachineSetupStateRunning, Attempt: new(int64(2))}
+	_, _, err = st.report(running, now)
+	must(t, err)
+	if step := st.step(id); step.RetryNow || step.NextAttemptAt != nil || step.State != wire.MachineSetupStateRunning {
+		t.Fatalf("the resumed attempt did not clear the backoff: %+v", step)
+	}
+}
+
+func TestRetrySetupRequestKeepsOfflineWork(t *testing.T) {
+	t.Parallel()
+	p := startPlane(t, store.NewMemory(), controllink.NewPrivateKey())
+	p.host("MACHINE-1")
+	machine := p.host("MACHINE-2")
+	_, window := p.client("Window")
+	ctx := t.Context()
+	host := machine.member.Host
+	for _, id := range setupSteps {
+		must(t, p.s.setupStep(ctx, host, rep(id, wire.MachineSetupStateDone)))
+	}
+
+	machine.stop()
+	p.waitFor(func() bool { state, _ := p.s.router.State(host); return !state.online() }, "machine offline")
+	id := wire.MachineSetupStepIDProjects
+	request := wire.MachineSetupRetryRequest{Host: new(wire.MachineRef(host)), Step: &id}
+	call(t, window, "", wire.CallMachinesRetrySetup.Name, request)
+	for range 2 {
+		work, err := p.s.setupWork(ctx, host)
+		must(t, err)
+		if work.Done || deref(work.Retry) != id {
+			t.Fatalf("the selected step did not stay queued: %+v", work)
+		}
+	}
+}

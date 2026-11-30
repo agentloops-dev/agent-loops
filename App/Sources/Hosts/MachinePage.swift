@@ -62,6 +62,10 @@ struct MachinePage: View {
                     if let row = model.hosts.controlRows[host], let setup = row.setup {
                         MachineSetupSection(row: row, setup: setup,
                                             onRetry: { Task { await retry(setup) } },
+                                            onRetryStep: model.canRetryMachineSetupStep ? { step in
+                                                await model.retrySetup(host, step: step)
+                                            } : nil,
+                                            readAt: model.machineSetupReadAt,
                                             onDelete: { Task { await model.deleteMachine(host) } },
                                             onRootCommand: { rootSheet = .command(failed: true) },
                                             onRootLog: { rootSheet = .log }) {

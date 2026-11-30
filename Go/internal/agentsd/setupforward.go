@@ -58,6 +58,7 @@ func (d *Daemon) forwardSetupReports(ctx context.Context, file string, every tim
 	prelude := false
 	var retryAt time.Time
 	var backoff time.Duration
+	var idleCheck time.Time
 	watch, next := true, time.Time{}
 	again := d.userSetupChanges()
 	for {
@@ -68,6 +69,8 @@ func (d *Daemon) forwardSetupReports(ctx context.Context, file string, every tim
 		select {
 		case <-ctx.Done():
 			return
+		case <-d.setupWake:
+			watch, next = true, time.Time{}
 		case <-again:
 			// Your set-up began or ended here (Run Again, Send Set-up): a machine whose installer
 			// is gone has the steps after it to run (#7559).
@@ -89,6 +92,10 @@ func (d *Daemon) forwardSetupReports(ctx context.Context, file string, every tim
 			watch = true
 		}
 		prelude = prelude || batch.Offset > 0
+		// A retry can be queued by a control plane copy that cannot tell this host.
+		if !watch && len(batch.Data) > 0 && time.Now().After(idleCheck) {
+			watch = true
+		}
 		offset, started, refusal := forwardSetupReportLines(ctx, *ask, batch.Data, batch.Offset, prelude, d.controlHas(wire.CapMachineSetupAttempt1))
 		prelude = started
 		if err := batch.Accept(file, offset); err != nil {
@@ -106,6 +113,7 @@ func (d *Daemon) forwardSetupReports(ctx context.Context, file string, every tim
 		if watch && offset == len(batch.Data) && time.Now().After(next) {
 			watch = d.continueSetup(ctx)
 			next = time.Now().Add(setupWorkEvery)
+			idleCheck = time.Now().Add(30 * time.Second)
 		}
 	}
 }

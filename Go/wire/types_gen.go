@@ -10266,6 +10266,7 @@ type MachineSetupRetryRequest struct {
 
 	SetupId *string `json:"setupId,omitzero"`
 
+	// For a joined machine, retry this step and its dependents. Omit it to retry the first failed step. For a pending setup, use join.
 	Step *MachineSetupStepID `json:"step,omitzero"`
 }
 
@@ -10351,6 +10352,9 @@ type MachineSetupWork struct {
 	Claimed bool `json:"claimed"`
 
 	Done bool `json:"done"`
+
+	// The scheduled retry time to bring forward, if the host is still waiting.
+	RetryAt *Date `json:"retryAt,omitzero"`
 
 	// The next step this host must run after Try Again. The request stays until the host reports a result.
 	Retry *MachineSetupStepID `json:"retry,omitzero"`

@@ -122,7 +122,7 @@ func pullProject(ctx context.Context, home string, delay time.Duration, rep *Rep
 		}
 	}
 	step := wire.MachineSetupStepIDProjects
-	var retry setupRetry
+	retry := setupRetry{wake: rep.retryWake(step)}
 	for {
 		rep.Say(step, wire.MachineSetupStateRunning, "Pulling "+filepath.Base(dest), "")
 		attempt, cancel := retry.attemptContext(ctx)

@@ -623,6 +623,11 @@ public extension DaemonAPI {
         public var setupId: String?
         public var step: MachineSetupStep.ID?
 
+        public init(host: MachineRef, step: MachineSetupStep.ID) {
+            self.host = host
+            self.step = step
+        }
+
         public init(setupId: String) {
             self.setupId = setupId
             self.step = "join"

@@ -7,11 +7,15 @@ import (
 	"io"
 	"math/rand/v2"
 	"net"
+	"os"
+	"path/filepath"
 	"regexp"
+	"strconv"
 	"strings"
 	"syscall"
 	"time"
 
+	"github.com/agentloops-dev/agent-loops/Go/internal/agentsd/store"
 	"github.com/agentloops-dev/agent-loops/Go/internal/controllink"
 	"github.com/agentloops-dev/agent-loops/Go/wire"
 )
@@ -20,6 +24,7 @@ type setupRetry struct {
 	deadline time.Time
 	delay    time.Duration
 	last     error
+	wake     func(time.Time) bool
 }
 
 func (r *setupRetry) attemptContext(ctx context.Context) (context.Context, context.CancelFunc) {
@@ -53,14 +58,57 @@ func (r *setupRetry) wait(ctx context.Context, err error, firstDelay time.Durati
 	}
 	report(next, fmt.Sprintf("Trying again in %g s: %s", max(1, wait.Round(time.Second).Seconds()), err))
 	r.delay = min(2*r.delay, 30*time.Second)
-	select {
-	case <-ctx.Done():
-		return ctx.Err()
-	case <-time.After(time.Until(next)):
-		if !time.Now().Before(r.deadline) {
-			return err
+	timer := time.NewTimer(time.Until(next))
+	defer timer.Stop()
+	var check <-chan time.Time
+	if r.wake != nil {
+		tick := time.NewTicker(250 * time.Millisecond)
+		defer tick.Stop()
+		check = tick.C
+	}
+	for {
+		select {
+		case <-ctx.Done():
+			return ctx.Err()
+		case <-check:
+			if r.wake(next) && time.Now().Before(r.deadline) {
+				return ctx.Err()
+			}
+		case <-timer.C:
+			if !time.Now().Before(r.deadline) {
+				return err
+			}
+			return ctx.Err()
 		}
-		return ctx.Err()
+	}
+}
+
+// A step can run in the installer process. The marker crosses that process boundary
+// and names one scheduled retry, so a later backoff cannot use a previous click.
+func retryMarker(root string, step wire.MachineSetupStepID) string {
+	return filepath.Join(root, "setup-retry-"+string(step))
+}
+
+// WakeScheduledRetry asks the installer to bring forward the displayed retry.
+func WakeScheduledRetry(root string, step wire.MachineSetupStepID, at wire.Date) error {
+	switch step {
+	case wire.MachineSetupStepIDRuntimes, wire.MachineSetupStepIDProjects,
+		wire.MachineSetupStepIDSignIn, wire.MachineSetupStepIDSmoke:
+		// store-bounds: not a store: one fixed-size marker per retrying step, overwritten in place.
+		return store.WriteAtomically(retryMarker(root, step), strconv.AppendFloat(nil, float64(at), 'f', -1, 64), 0o600)
+	default:
+		return nil
+	}
+}
+
+func (r *Reporter) retryWake(step wire.MachineSetupStepID) func(time.Time) bool {
+	return func(at time.Time) bool {
+		data, err := os.ReadFile(retryMarker(r.root, step))
+		if err != nil {
+			return false
+		}
+		when, err := strconv.ParseFloat(string(data), 64)
+		return err == nil && at.Sub(wire.Date(when).Time()).Abs() < time.Millisecond
 	}
 }
 

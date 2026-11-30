@@ -926,6 +926,7 @@ var NotifyMachineOrgRoutes = Notification[OrgRouteDelivery]{"machine/orgRoutes"}
 var NotifyMachinePolicy = Notification[MachinePolicy]{"machine/policy"}
 var NotifyMachineProjects = Notification[MachineProjects]{"machine/projects"}
 var NotifyMachineRelease = Notification[MachineRelease]{"machine/release"}
+var NotifyMachineSetupChanged = Notification[Empty]{"machine/setupChanged"}
 var NotifyMachineUser = Notification[MachineUser]{"machine/user"}
 var NotifyMachineUserSettings = Notification[MachineUserSettings]{"machine/userSettings"}
 var NotifyNoticesDelivered = Notification[NoticeDelivered]{"notices/delivered"}

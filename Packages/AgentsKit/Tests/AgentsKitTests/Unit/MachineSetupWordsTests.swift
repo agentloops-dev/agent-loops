@@ -67,6 +67,17 @@ struct MachineSetupWordsTests {
         #expect(MachineSetupWords.line(.init(id: "smoke", state: .waiting)) == "Not yet")
     }
 
+    @Test func retryNeedsAnAttempt() {
+        let id = "projects"
+        #expect(!MachineSetupWords.showsRetry(.init(id: id, state: .waiting, detail: "Waiting for Your set-up")))
+        #expect(MachineSetupWords.showsRetry(.init(id: id, state: .waiting, startedAt: .now)))
+        #expect(MachineSetupWords.showsRetry(.init(id: id, state: .waiting, nextAttemptAt: .now)))
+        let attemptedStates: [DaemonAPI.MachineSetupStep.State] = [.running, .needsYou, .failed, .done]
+        for state in attemptedStates {
+            #expect(MachineSetupWords.showsRetry(.init(id: id, state: state)))
+        }
+    }
+
     @Test func projectPullShowsTheCurrentRetryDelayAndKeepsTheReason() {
         let step = DaemonAPI.MachineSetupStep(id: "projects", state: .waiting,
                                               detail: "Trying again in 30 s: Could not reach github.com.",

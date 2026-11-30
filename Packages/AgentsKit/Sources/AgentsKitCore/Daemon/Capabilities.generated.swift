@@ -175,6 +175,7 @@ public enum Capability {
     public static let machinesAll1 = "machines.all/1"
     public static let machinesPendingJoin1 = "machines.pending-join/1"
     public static let machinesSetupDeliver1 = "machines.setup-deliver/1"
+    public static let machinesSetupStepRetry1 = "machines.setup-step-retry/1"
     public static let machines1 = "machines/1"
     public static let machines2 = "machines/2"
     public static let mailbox1 = "mailbox/1"
@@ -1118,6 +1119,7 @@ public enum Capability {
         "machine/policy": "host.policy/1",
         "machine/projects": "projects/1",
         "machine/release": "host.update/1",
+        "machine/setupChanged": "machine.setup-work/2",
         "machine/user": "bots/1",
         "machine/userSettings": "host.user-settings/2",
         "notices/delivered": "notices/1",
@@ -1131,6 +1133,7 @@ public enum Capability {
             "client.team/1",
         ],
         "control": [
+            "machines.setup-step-retry/1",
             "providers.projects/1",
             "machine.setup-attempt/1",
             "attention/1",
