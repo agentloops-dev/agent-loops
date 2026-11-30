@@ -4,9 +4,24 @@ import SwiftUI
 
 struct ProjectArtifactViewer: View {
     @State var artifact: DaemonAPI.StoredArtifact
+    let project: String
     let client: DaemonClient
     let cache: ProjectArtifactCache
     let revoke: () async -> Void
+    let openLinked: (DaemonAPI.StoredArtifact, String, DaemonAPI.ArtifactRead) -> Void
+
+    init(artifact: DaemonAPI.StoredArtifact, pinned: String?, lineageOpen: Bool, project: String,
+         client: DaemonClient, cache: ProjectArtifactCache, revoke: @escaping () async -> Void,
+         openLinked: @escaping (DaemonAPI.StoredArtifact, String, DaemonAPI.ArtifactRead) -> Void) {
+        _artifact = State(initialValue: artifact)
+        _selected = State(initialValue: pinned)
+        _lineageOpen = State(initialValue: lineageOpen)
+        self.project = project
+        self.client = client
+        self.cache = cache
+        self.revoke = revoke
+        self.openLinked = openLinked
+    }
 
     @State private var versions: [DaemonAPI.StoredArtifactVersion] = []
     @State private var before: Int?
@@ -18,23 +33,46 @@ struct ProjectArtifactViewer: View {
     @State private var historyProblem: String?
     @State private var actionProblem: String?
     @State private var refreshing = false
-    @State private var restoring = false
+    @State private(set) var restoring = false
     @State private var confirmRestore = false
     @State private var retry = 0
+
+    @State private var lineageOpen = false
+    @State var lineageRetry = 0
+    @State var lineage = ProjectArtifactLineage()
+
+    private var pinnedRef: String {
+        selected ?? "\(artifact.ref.prefix { $0 != "#" })#\(artifact.head)"
+    }
+
+    private var visibleVersion: DaemonAPI.StoredArtifactVersion? {
+        version?.ref == pinnedRef ? version : nil
+    }
+
+    @State var linkedNode: DaemonAPI.LineageNode?
+
+    var lineageRef: String? {
+        guard lineageOpen, let version = visibleVersion, version.tombstone != true else { return nil }
+        return version.ref
+    }
+
+    private var oldestRead: Date? {
+        [visibleVersion == nil ? nil : read, lineageRef == lineage.ref ? lineage.read : nil].compactMap { $0 }.min()
+    }
 
     private var selectedRef: String {
         selected ?? artifact.ref
     }
 
     private var layer: DaemonAPI.StoredArtifactLayer? {
-        guard let layers = version?.layers, layers.indices.contains(layerIndex) else { return nil }
+        guard let layers = visibleVersion?.layers, layers.indices.contains(layerIndex) else { return nil }
         return layers[layerIndex]
     }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 10) {
             HStack {
-                if let read { LastUpdateText(read: read) }
+                if let oldestRead { LastUpdateText(read: oldestRead) }
                 if refreshing { Text("Refreshing…").appText(.fine).foregroundStyle(Paper.secondary) }
             }
             if let actionProblem { PaneBanner(tone: .failure, actionProblem) }
@@ -56,9 +94,22 @@ struct ProjectArtifactViewer: View {
         }
         .task { await loadHistory() }
         .task(id: PreviewRequest(ref: selectedRef, retry: retry)) { await loadPreview() }
+        .task(id: LineageRequest(ref: lineageRef, retry: lineageRetry)) {
+            guard let ref = lineageRef else { return }
+            await DaemonClient.$patience.withValue(.seconds(20)) {
+                await loadLineage(ref)
+            }
+        }
+        .task(id: linkedNode) {
+            guard let linkedNode, let ref = lineageRef else { return }
+            await DaemonClient.$patience.withValue(.seconds(20)) {
+                await openLinkedVersion(linkedNode, from: ref)
+            }
+        }
+        .onChange(of: lineageRef) { linkedNode = nil }
         .confirmationDialog("Restore this version?", isPresented: $confirmRestore) {
             Button("Restore") {
-                guard let version else { return }
+                guard let version = visibleVersion else { return }
                 Task { await restore(version) }
             }
         } message: {
@@ -71,9 +122,14 @@ struct ProjectArtifactViewer: View {
         let retry: Int
     }
 
+    private struct LineageRequest: Equatable {
+        let ref: String?
+        let retry: Int
+    }
+
     private var actions: some View {
         HStack {
-            if let version {
+            if let version = visibleVersion {
                 Button("Download v\(version.number)") { download() }
                     .buttonStyle(.paperProminent)
                     .disabled(layer?.data == nil)
@@ -92,25 +148,40 @@ struct ProjectArtifactViewer: View {
     }
 
     private var content: some View {
-        VStack(alignment: .leading, spacing: 8) {
-            if let version, let layer {
-                if let layers = version.layers, layers.count > 1 {
-                    Picker("File", selection: $layerIndex) {
-                        ForEach(Array(layers.enumerated()), id: \.offset) { index, file in
-                            Text(file.title ?? "File \(index + 1)").tag(index)
+        ScrollView {
+            VStack(alignment: .leading, spacing: 8) {
+                preview
+                if let version = visibleVersion {
+                    metadata(version)
+                    if version.tombstone != true {
+                        Divider()
+                        DisclosureGroup("Lineage", isExpanded: $lineageOpen) {
+                            lineageContent
                         }
                     }
                 }
-                StoredArtifactPreview(layer: layer)
-                    .id(layer.digest)
-                    .frame(maxHeight: .infinity)
-            } else if refreshing && version == nil {
-                ProgressView("Reading version…").frame(maxWidth: .infinity, maxHeight: .infinity)
-            } else {
-                ContentUnavailableView("Preview unavailable", icon: "doc",
-                                       description: Text("Select another version from the list."))
             }
-            if let version { metadata(version) }
+            .frame(maxWidth: .infinity, alignment: .leading)
+        }
+    }
+
+    @ViewBuilder private var preview: some View {
+        if let version = visibleVersion, let layer {
+            if let layers = version.layers, layers.count > 1 {
+                Picker("File", selection: $layerIndex) {
+                    ForEach(Array(layers.enumerated()), id: \.offset) { index, file in
+                        Text(file.title ?? "File \(index + 1)").tag(index)
+                    }
+                }
+            }
+            StoredArtifactPreview(layer: layer)
+                .id(layer.digest)
+                .frame(height: 240)
+        } else if refreshing && visibleVersion == nil {
+            ProgressView("Reading version…").frame(maxWidth: .infinity, maxHeight: .infinity)
+        } else {
+            ContentUnavailableView("Preview unavailable", icon: "doc",
+                                   description: Text("Select another version from the list."))
         }
     }
 
@@ -193,7 +264,7 @@ struct ProjectArtifactViewer: View {
             await showKeptHistory(before: cursor)
         } catch {
             guard !Task.isCancelled else { return }
-            if artifactAccessLost(error) { await revoke() }
+            if artifactViewerAccessLost(error) { await revoke() }
             historyProblem = artifactError(error)
         }
     }
@@ -208,8 +279,7 @@ struct ProjectArtifactViewer: View {
 
     private func loadPreview() async {
         let ref = selectedRef
-        let topic = artifact.ref.prefix { $0 != "#" }
-        let pinned = selected ?? "\(topic)#\(artifact.head)"
+        let pinned = pinnedRef
         refreshing = true
         previewProblem = nil
         if let kept = await cache.version(pinned), !Task.isCancelled {
@@ -222,6 +292,13 @@ struct ProjectArtifactViewer: View {
             let request = DaemonAPI.ArtifactReadRequest(ref: ref, content: true)
             let got = try await client.call("artifacts/get", request, returning: DaemonAPI.ArtifactRead.self)
             try Task.checkCancellation()
+            if let selected, got.version.ref != selected || got.version.tombstone == true {
+                version = nil
+                read = nil
+                previewProblem = "This version is unavailable."
+                refreshing = false
+                return
+            }
             await cache.keep(got.artifact)
             await cache.keep(got.version)
             guard !Task.isCancelled else { return }
@@ -229,8 +306,17 @@ struct ProjectArtifactViewer: View {
             if let kept = await cache.version(got.version.ref), !Task.isCancelled { show(kept) }
         } catch {
             guard !Task.isCancelled else { return }
-            if artifactAccessLost(error) { await revoke() }
-            previewProblem = artifactError(error)
+            if artifactViewerAccessLost(error) {
+                lineage = ProjectArtifactLineage()
+                await revoke()
+            }
+            if selected != nil, (error as? JSONRPCError)?.code == JSONRPCError.invalidParams {
+                version = nil
+                read = nil
+                previewProblem = "This version is unavailable."
+            } else {
+                previewProblem = artifactError(error)
+            }
         }
         if !Task.isCancelled { refreshing = false }
     }
