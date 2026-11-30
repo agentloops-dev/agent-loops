@@ -290,7 +290,7 @@ func TestAPoolMachineStopsAfterItsProjectsAndAClaimGoesOn(t *testing.T) {
 			folder = string(added.Folder)
 			return json.Marshal(wire.FolderSummary{Project: added.Project})
 		}
-		if method == wire.CallAgentsOptions.Name || strings.HasPrefix(method, "agents/") {
+		if strings.HasPrefix(method, "agents/") {
 			return smoke.call(method, params)
 		}
 		return base(method, params)

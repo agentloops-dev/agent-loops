@@ -7,6 +7,7 @@ import (
 	"slices"
 	"strings"
 
+	"github.com/agentloops-dev/agent-loops/Go/internal/hostsetup"
 	"github.com/agentloops-dev/agent-loops/Go/internal/policylayers"
 	"github.com/agentloops-dev/agent-loops/Go/wire"
 )
@@ -271,7 +272,7 @@ func (d *Daemon) refusesNeeds(id string, needs wire.ACPPromptCapabilities) strin
 // why each runtime was not used. A helper of a sandboxed agent still gets no No sandbox, at its
 // start (FR-021). With a folder (a start, not a preview), a model its cached offer lacks is
 // asked of the runtime again before the runtime is passed by (#6891).
-func (d *Daemon) pickRuntime(l wire.Levels, sandbox *wire.SandboxChoice, needs wire.ACPPromptCapabilities, cwd wire.URL) (string, wire.NativeSetting, []wire.AutoSkip) {
+func (d *Daemon) pickRuntime(l wire.Levels, sandbox *wire.SandboxChoice, needs wire.ACPPromptCapabilities, cwd wire.URL, smoke bool) (string, wire.NativeSetting, []wire.AutoSkip) {
 	settings := d.autoSettings()
 	skipped := []wire.AutoSkip{}
 	type candidate struct {
@@ -316,15 +317,18 @@ func (d *Daemon) pickRuntime(l wire.Levels, sandbox *wire.SandboxChoice, needs w
 			}
 		}
 		native := nativeOf(cells)
-		if s, ok := d.credentialState(id); ok {
-			if isOutState(s) {
-				skip(id, "out")
-				continue
-			}
-			if s.Status.RateLimited != nil {
-				limited = append(limited, candidate{id, native})
-				continue
-			}
+		s, ok := d.credentialState(id)
+		if ok && isOutState(s) {
+			skip(id, "out")
+			continue
+		}
+		if why := d.setSmokeModel(rt, cwd, smoke, &native); why != "" {
+			skip(id, why)
+			continue
+		}
+		if ok && s.Status.RateLimited != nil {
+			limited = append(limited, candidate{id, native})
+			continue
 		}
 		return id, native, skipped
 	}
@@ -332,6 +336,27 @@ func (d *Daemon) pickRuntime(l wire.Levels, sandbox *wire.SandboxChoice, needs w
 		return limited[0].id, limited[0].native, skipped
 	}
 	return "", wire.NativeSetting{}, skipped
+}
+
+// setSmokeModel keeps the OpenCode smoke prompt on the provider set up in step 7.
+func (d *Daemon) setSmokeModel(rt *runtimeDef, cwd wire.URL, smoke bool, native *wire.NativeSetting) string {
+	if !smoke || rt.ID != "opencode" {
+		return ""
+	}
+	offers, err := d.refreshOffers(rt, cwd)
+	if err != nil {
+		_, message := errMessage(err)
+		return "could not read its models (" + message + ")"
+	}
+	model := hostsetup.OpenCodeSmokeModel(offers)
+	if model == nil {
+		return "offers no OpenAI model. Check its ChatGPT sign-in on this machine"
+	}
+	if native.Options == nil {
+		native.Options = map[string]wire.JSONValue{}
+	}
+	native.Options["model"] = jsonString(*model)
+	return ""
 }
 
 // noRuntime is autoNoRuntime: the prompt stays, and the reasons say why (FR-011).
@@ -610,7 +635,7 @@ func (d *Daemon) autoPreview(r wire.AutoPreviewRequest) wire.AutoPreview {
 	if r.Needs != nil {
 		needs = *r.Needs
 	}
-	id, native, skipped := d.pickRuntime(d.autoLevels(r.Levels), r.Sandbox, needs, "")
+	id, native, skipped := d.pickRuntime(d.autoLevels(r.Levels), r.Sandbox, needs, "", false)
 	out := wire.AutoPreview{Skipped: skipped}
 	if id != "" {
 		out.RuntimeID, out.Native = &id, &native
@@ -686,11 +711,15 @@ func (d *Daemon) resolveLevels(r *wire.StartRequest, by startedBy) (pick *wire.A
 		r.Levels = &levels
 	}
 	if auto {
-		id, native, skipped := d.pickRuntime(levels, r.Sandbox, needsOf(r.Attachments), r.Cwd)
+		smoke := r.Prompt == hostsetup.SmokePrompt && slices.Contains(r.Labels, hostsetup.SmokeLabel)
+		id, native, skipped := d.pickRuntime(levels, r.Sandbox, needsOf(r.Attachments), r.Cwd, smoke)
 		if id == "" {
 			return nil, nil, "", noRuntime(skipped)
 		}
 		r.RuntimeID = id
+		if smoke && id == "opencode" {
+			r.StartOptions.Values = map[string]wire.JSONValue{"model": native.Options["model"]}
+		}
 		if r.Sandbox != nil && native.Sandbox != nil {
 			s := *native.Sandbox
 			r.Sandbox = &s
