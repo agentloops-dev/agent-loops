@@ -28,24 +28,24 @@ func CheapestModel(options []wire.ConfigOption) *string {
 	return smokeModel(options, "")
 }
 
+func smokeModelOption(options []wire.ConfigOption) *wire.ConfigOption {
+	for i := range options {
+		if options[i].Type == "select" && options[i].Category != nil && *options[i].Category == "model" {
+			return &options[i]
+		}
+	}
+	for i := range options {
+		if options[i].Type == "select" && options[i].ID == "model" {
+			return &options[i]
+		}
+	}
+	return nil
+}
+
 // smokeModel can limit the smoke session to one provider. With a provider, use its
 // first model if none matches the usual preferences.
 func smokeModel(options []wire.ConfigOption, provider string) *string {
-	var model *wire.ConfigOption
-	for i := range options {
-		if options[i].Type == "select" && options[i].Category != nil && *options[i].Category == "model" {
-			model = &options[i]
-			break
-		}
-	}
-	if model == nil {
-		for i := range options {
-			if options[i].Type == "select" && options[i].ID == "model" {
-				model = &options[i]
-				break
-			}
-		}
-	}
+	model := smokeModelOption(options)
 	if model == nil {
 		return nil
 	}
@@ -218,12 +218,10 @@ type smokeModelError string
 
 func (e smokeModelError) Error() string { return string(e) }
 
-func smokeAttempt(ctx context.Context, d Deps, rep *Reporter, say func(string, ...any), folder, runtime string) error {
-	step := wire.MachineSetupStepIDSmoke
-	cwd := wire.URL((&url.URL{Scheme: "file", Path: folder}).String())
+func smokeRequest(d Deps, cwd wire.URL, runtime string) (wire.StartRequest, *string, error) {
 	opts, err := call[wire.OptionsResponse](d, wire.CallAgentsOptions.Name, wire.OptionsRequest{RuntimeID: runtime, Cwd: cwd, McpServers: []wire.MCPServer{}})
 	if err != nil {
-		return err
+		return wire.StartRequest{}, nil, err
 	}
 	start := wire.StartRequest{RuntimeID: runtime, Cwd: cwd, Prompt: SmokePrompt, DraftID: &opts.DraftID,
 		Attachments: []wire.Attachment{}, AdditionalDirectories: []wire.URL{}, McpServers: []wire.MCPServer{},
@@ -232,7 +230,7 @@ func smokeAttempt(ctx context.Context, d Deps, rep *Reporter, say func(string, .
 	if runtime == "opencode" {
 		model = smokeModel(opts.Options, "openai")
 		if model == nil {
-			return errors.New("OpenCode offers no OpenAI model. Check its ChatGPT sign-in on this machine.")
+			return wire.StartRequest{}, nil, errors.New("OpenCode offers no OpenAI model. Check its ChatGPT sign-in on this machine")
 		}
 	} else {
 		model = CheapestModel(opts.Options)
@@ -240,6 +238,16 @@ func smokeAttempt(ctx context.Context, d Deps, rep *Reporter, say func(string, .
 	if model != nil {
 		raw, _ := json.Marshal(*model)
 		start.StartOptions = wire.StartOptions{Values: map[string]wire.JSONValue{"model": raw}}
+	}
+	return start, model, nil
+}
+
+func smokeAttempt(ctx context.Context, d Deps, rep *Reporter, say func(string, ...any), folder, runtime string) error {
+	step := wire.MachineSetupStepIDSmoke
+	cwd := wire.URL((&url.URL{Scheme: "file", Path: folder}).String())
+	start, model, err := smokeRequest(d, cwd, runtime)
+	if err != nil {
+		return err
 	}
 	began := time.Now()
 	id, err := call[wire.UUID](d, wire.CallAgentsStart.Name, start)

@@ -57,16 +57,10 @@ func SignIn(ctx context.Context, o Options, d Deps, rep *Reporter, say func(stri
 			}
 			return fail(err)
 		}
-		var openCodePath string
-		if openCode {
-			openCodePath = checkOpenCodeSignIn(all, rep.root)
-		}
+		openCodePath := checkOpenCodeSignIn(all, rep.root, openCode)
 		waiting, ready := splitSignedIn(all, ids)
 		if len(waiting) == 0 {
-			line := strings.Join(ready, ", ") + " signed in"
-			if openCode {
-				line += ". Choose an OpenAI model when you start an OpenCode session."
-			}
+			line := signInDoneLine(ready, openCode)
 			rep.Say(step, wire.MachineSetupStateDone, line, "")
 			say("Sign in to runtimes: %s", line)
 			return nil
@@ -78,13 +72,7 @@ func SignIn(ctx context.Context, o Options, d Deps, rep *Reporter, say func(stri
 		if asked || last != "" && elapsed > d.KeyWait {
 			state, line = wire.MachineSetupStateNeedsYou, "Waiting for you: "+strings.Join(waiting, ", ")
 		}
-		if openCodePath != "" {
-			line = "On this machine, run " + openCodeLoginCommand(rep.root, openCodePath) +
-				"\nChoose OpenAI, then ChatGPT Pro/Plus (headless). Use your existing subscription."
-			if state == wire.MachineSetupStateNeedsYou {
-				line = "Waiting for you: " + strings.Join(waiting, ", ") + ". " + line
-			}
-		}
+		line = signInProgressLine(line, state, rep.root, openCodePath)
 		if state == wire.MachineSetupStateNeedsYou && !asked {
 			asked = true
 			var cancel context.CancelFunc
@@ -112,6 +100,26 @@ func SignIn(ctx context.Context, o Options, d Deps, rep *Reporter, say func(stri
 	}
 }
 
+func signInDoneLine(ready []string, openCode bool) string {
+	line := strings.Join(ready, ", ") + " signed in"
+	if openCode {
+		line += ". Choose an OpenAI model when you start an OpenCode session."
+	}
+	return line
+}
+
+func signInProgressLine(line string, state wire.MachineSetupState, root, openCodePath string) string {
+	if openCodePath == "" {
+		return line
+	}
+	instructions := "On this machine, run " + openCodeLoginCommand(root, openCodePath) +
+		"\nChoose OpenAI, then ChatGPT Pro/Plus (headless). Use your existing subscription."
+	if state == wire.MachineSetupStateNeedsYou {
+		return line + ". " + instructions
+	}
+	return instructions
+}
+
 // OpenCodeDataHome is the XDG_DATA_HOME used by Agent Loops' OpenCode processes.
 func OpenCodeDataHome(root string) string {
 	return filepath.Join(root, "runtimes", "opencode", "data")
@@ -124,7 +132,10 @@ func openCodeLoginCommand(root, binary string) string {
 
 // checkOpenCodeSignIn requires the local OpenAI OAuth entry for machine setup.
 // It returns the path used for sign-in instructions while the account is missing.
-func checkOpenCodeSignIn(all []wire.RuntimeStatus, root string) string {
+func checkOpenCodeSignIn(all []wire.RuntimeStatus, root string, requested bool) string {
+	if !requested {
+		return ""
+	}
 	for i := range all {
 		r := &all[i]
 		if r.Runtime.ID != "opencode" || r.Availability.Available == nil {
