@@ -29,7 +29,7 @@ import { parseQuery, queryMatches, type LabelQuery } from "../model/labels";
 import { searchPrompt, sidebarSearch } from "../model/sessionSearch";
 import { folderLine, groupLabel, keeper, keepsInUnread, machineMark, machineState, newSessionFolder, pinnedSessions, pinnedWorkflows,
   connectorsPlace, folderSessions, projectGroups, rememberedFolder, rememberFolder, sharedProjects, smartAgents, smartApprovals, smartPulls,
-  smartSuggestions, smartRows, smartTitles, withKept, groupsByIssue, issueGroups, type FolderKey, type ProjectGroup, type SmartRow } from "../model/sidebar";
+  smartRows, smartTitles, withKept, groupsByIssue, issueGroups, type FolderKey, type ProjectGroup, type SmartRow } from "../model/sidebar";
 import { endedLine } from "../model/connectorSetup";
 import { lastUpdateSpoken, pageReadAt } from "../model/lastUpdate";
 import { LastUpdate } from "./LastUpdate";
@@ -56,7 +56,6 @@ import { PinnedPageRows, ServerViewRows, showHiddenViewsItem } from "./Pins";
 import { RequestRow } from "./RequestRow";
 import { ApprovalRow, FailedWorkflowRow } from "./Approval";
 import { ReviewPullRow } from "./ReviewPull";
-import { CheckSuggestionRow } from "./CheckSuggestion";
 import { JoinRequests } from "./JoinRequest";
 import { LinkRequests } from "./ChannelLinks";
 import { SignInRequests } from "./SignInRequests";
@@ -519,13 +518,8 @@ function SmartFold({ row, store, folders, places, query, linkDown, readSince }: 
     pulls: store.reviewPullsIn(placed.host.id, placed.folder.folder.folder) }));
   const pulls = smartPulls(reviewing, query);
   if (row === "forReview") count += query ? smartPulls(reviewing).length : pulls.length;
-  // The daily checks' suggestions, each folder's, after them (#3331).
-  const checked = row !== "forReview" ? [] : folders.map((placed) => ({ folder: placed,
-    suggestions: store.checkSuggestionsIn(placed.host.id, placed.folder.folder.folder) }));
-  const suggestions = smartSuggestions(checked, query);
-  if (row === "forReview") count += query ? smartSuggestions(checked).length : suggestions.length;
   // Later alone keeps Needs You drawn (#4236).
-  if (parsed ? lines.length === 0 && asked.length === 0 && later.length === 0 && approvals.length === 0 && pulls.length === 0 && suggestions.length === 0
+  if (parsed ? lines.length === 0 && asked.length === 0 && later.length === 0 && approvals.length === 0 && pulls.length === 0
     : count === 0 && !keptPlace && deferred.length === 0) return null;
   const title = smartTitles[row];
   // How old the count is while the link is lost (#1163, #5141).
@@ -585,12 +579,6 @@ function SmartFold({ row, store, folders, places, query, linkDown, readSince }: 
         const host = placed.host.id;
         return <ReviewPullRow key={`${host}|${pull.url}`} store={store} host={host} folder={placed.folder.folder.folder} pull={pull}
           place={placeOf(places, placed.host, placed.folder, store.macHostID.value)} down={linkDown || !store.hostIsOnline(host)} />;
-      })}
-      {open && suggestions.map(({ folder: placed, suggestion }) => {
-        const host = placed.host.id;
-        return <CheckSuggestionRow key={`${host}|${suggestion.id}`} store={store} host={host} folder={placed.folder.folder.folder}
-          suggestion={suggestion} place={placeOf(places, placed.host, placed.folder, store.macHostID.value)}
-          down={linkDown || !store.hostIsOnline(host)} />;
       })}
       {open && later.length > 0 && <LaterGroup open={parsed !== undefined || folds.isLaterOpen()} count={later.length}>
         {later.map(({ host: on, folder: placed, request }) => {

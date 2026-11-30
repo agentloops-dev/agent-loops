@@ -2972,7 +2972,10 @@
       "properties": {
         "host": { "$ref": "#/definitions/MachineRef" },
         "setupId": { "type": "string" },
-        "step": { "$ref": "#/definitions/MachineSetupStepID" }
+        "step": {
+          "$ref": "#/definitions/MachineSetupStepID",
+          "description": "For a joined machine, retry this step and its dependents. Omit it to retry the first failed step. For a pending setup, use join."
+        }
       },
       "required": [],
       "additionalProperties": false
@@ -3103,6 +3106,10 @@
         },
         "done": {
           "type": "boolean"
+        },
+        "retryAt": {
+          "$ref": "core.schema.json#/definitions/WireDate",
+          "description": "The scheduled retry time to bring forward, if the host is still waiting."
         },
         "retry": {
           "description": "The next step this host must run after Try Again. The request stays until the host reports a result.",

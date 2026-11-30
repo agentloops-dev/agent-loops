@@ -648,10 +648,6 @@ extension RemoteModel {
            let change = try? notification.params?.decode(DaemonAPI.MoveNotification.self) {
             moveChanged(change)
         }
-        if notification.method == DaemonAPI.Notification.dailyChecksChanged,
-           let settings = try? notification.params?.decode(DailyChecksSettings.self) {
-            self.dailyChecksSettings = settings
-        }
         if notification.method == DaemonAPI.Notification.preferencesChanged,
            let preferences = try? notification.params?.decode(DaemonAPI.DisplayPreferences.self) {
             self.displayMirror.hostSaid(preferences)

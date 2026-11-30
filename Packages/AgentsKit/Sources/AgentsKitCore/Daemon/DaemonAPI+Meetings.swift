@@ -358,5 +358,15 @@ extension DaemonAPI {
             self.actionItems = actionItems
             self.lastSeq = lastSeq
         }
+
+        public init(from decoder: Decoder) throws {
+            let fields = try decoder.container(keyedBy: CodingKeys.self)
+            meetingID = try fields.decode(UUID.self, forKey: .meetingID)
+            meeting = try fields.decodeIfPresent(Meeting.self, forKey: .meeting)
+            notes = try fields.decodeIfPresent(MeetingNotes.self, forKey: .notes)
+            // Transcript and state updates omit this field when no action items changed.
+            actionItems = try fields.decodeIfPresent([MeetingActionItem].self, forKey: .actionItems) ?? []
+            lastSeq = try fields.decode(Int64.self, forKey: .lastSeq)
+        }
     }
 }

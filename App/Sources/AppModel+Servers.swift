@@ -276,6 +276,10 @@ extension AppModel {
         await machineCall(DaemonAPI.Method.hostsRetrySetup, host)
     }
 
+    func retrySetup(_ host: MachineRef, step: DaemonAPI.MachineSetupStep.ID) async {
+        await controlCall(DaemonAPI.Method.hostsRetrySetup, DaemonAPI.MachineSetupRetryRequest(host: host, step: step))
+    }
+
     /// Remove… on a registered machine (#3973): Agents forgets it; the computer stays.
     func removeMachine(_ host: MachineRef) async {
         await machineCall(DaemonAPI.Method.hostsRemove, host)

@@ -91,10 +91,6 @@ public extension DaemonAPI {
                 // runtime with background processes is kept.
                 Row(Method.wakeSettings, params: Empty.self, result: WakeSettings.self, kind: .hostRequest),
                 Row(Method.wakeSet, params: WakeSettings.self, result: WakeSettings.self, kind: .hostRequest),
-                // The daily checks' Off / On control and how often (#3355, #5853), for Settings.
-                Row(Method.dailyChecksSettings, params: Empty.self, result: DailyChecksSettings.self, kind: .hostRequest),
-                Row(Method.dailyChecksSetSettings, params: DailyChecksSettings.self, result: DailyChecksSettings.self,
-                    kind: .hostRequest),
                 // Auto (#2658): the order and cells, what it would pick now.
                 Row(Method.autoState, params: Empty.self, result: AutoSettings.self, kind: .hostRequest),
                 Row(Method.autoSet, params: AutoSettings.self, result: AutoSettings.self, kind: .hostRequest),
@@ -434,9 +430,6 @@ public extension DaemonAPI {
                 Row(Method.reviewsDismiss, params: ReviewDismissRequest.self, result: Empty.self, kind: .hostRequest),
                 // A press on a pull request in For Review, so its row is drawn read (#3464).
                 Row(Method.reviewsOpen, params: ReviewOpenRequest.self, result: Empty.self, kind: .hostRequest),
-                // Start and Dismiss on a suggestion of the daily checks in For Review (#3331).
-                Row(Method.suggestionsStart, params: SuggestionRequest.self, result: UUID.self, kind: .hostRequest),
-                Row(Method.suggestionsDismiss, params: SuggestionRequest.self, result: Empty.self, kind: .hostRequest),
                 Row(Method.pinsWrite, params: PinWriteRequest.self, result: Empty.self, kind: .hostRequest),
                 // Pin, Unpin and a drop among pinned sessions (#180), from every client alike.
                 Row(Method.pinsPinSession, params: PinSessionRequest.self, result: Empty.self, kind: .hostRequest),
@@ -819,8 +812,6 @@ public extension DaemonAPI {
                     kind: .hostNotification),
                 Row(Notification.modesChanged, params: RememberedModes.self, result: Empty.self, kind: .hostNotification),
                 Row(Notification.preferencesChanged, params: DisplayPreferences.self, result: Empty.self,
-                    kind: .hostNotification),
-                Row(Notification.dailyChecksChanged, params: DailyChecksSettings.self, result: Empty.self,
                     kind: .hostNotification),
                 Row(Notification.workflowChanged, params: WorkflowSummary.self, result: Empty.self, kind: .hostNotification),
                 Row(Notification.workflowRemoved, params: WorkflowRemovedNotification.self, result: Empty.self,

@@ -21,7 +21,7 @@ func TestScheduleLeaseIsConsumedOnceWhenTheClaimReplyIsLost(t *testing.T) {
 	d.toldHostUser(told)
 
 	due := time.Now().Truncate(time.Hour).Add(-time.Hour)
-	fr := fireRequest{folder: "/project", id: "daily-checks", dueAt: &due}
+	fr := fireRequest{folder: "/project", id: "nightly", dueAt: &due}
 	w := parseWorkflow("---\nname: Checks\non:\n  - schedule:\n      at: \":00\"\n---\nCheck.\n", fr.id, fr.folder)
 	leaseDue := nextSchedule(w, due)
 	if leaseDue == nil {
@@ -35,7 +35,7 @@ func TestScheduleLeaseIsConsumedOnceWhenTheClaimReplyIsLost(t *testing.T) {
 		}
 		return json.Marshal(wire.WorkflowClaimed{Won: true, Reserved: new(true)})
 	})
-	if !d.claimSchedule(personalWorkflowFolder, fr, w, nil) {
+	if !d.claimSchedule("~", fr, w, nil) {
 		t.Fatal("the first claim failed")
 	}
 	d.SetControlAsk(func(context.Context, string, any) (json.RawMessage, error) {
@@ -47,7 +47,7 @@ func TestScheduleLeaseIsConsumedOnceWhenTheClaimReplyIsLost(t *testing.T) {
 	var wins atomic.Int32
 	for range 2 {
 		wg.Go(func() {
-			if d.claimSchedule(personalWorkflowFolder, fr, w, nil) {
+			if d.claimSchedule("~", fr, w, nil) {
 				wins.Add(1)
 			}
 		})
@@ -57,7 +57,7 @@ func TestScheduleLeaseIsConsumedOnceWhenTheClaimReplyIsLost(t *testing.T) {
 		t.Fatalf("%d offline attempts won, want one", wins.Load())
 	}
 	d.SetControlAsk(nil)
-	if d.claimSchedule(personalWorkflowFolder, fr, w, nil) {
+	if d.claimSchedule("~", fr, w, nil) {
 		t.Fatal("the occurrence was still available after its lease was consumed on disk")
 	}
 }

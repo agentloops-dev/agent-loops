@@ -206,10 +206,6 @@ final class AppModel {
     /// This Mac). Nil until the daemon has said, including a daemon too old to know the
     /// method, which Settings draws as Off.
     private(set) var desktopControlSettings: DesktopControlSettings?
-    /// The daily checks' Off / On control and how often (#3355, #5853, Settings ▸ Agent
-    /// Configuration ▸ Workflows). Nil until the daemon has said, including a daemon too old
-    /// to know the method, which Settings leaves out.
-    private(set) var dailyChecksSettings: DailyChecksSettings?
     /// How this Mac's host updates Agents Host by itself (#2178). Nil from a host that
     /// cannot (a test's, or one older than the method), and Settings draws nothing for it.
     private(set) var selfUpdate: DaemonAPI.SelfUpdate?
@@ -1477,6 +1473,8 @@ final class AppModel {
     /// not GA. Nil from one older than that, or before its status arrives.
     var controlPlaneMaturity: [String: String]?
     var autoSelectionWritesSupported: Bool?
+    var canRetryMachineSetupStep = false
+    var machineSetupReadAt: Date?
     /// What each part says of its levels, for Features (#6579): the control plane's and each
     /// host's. None without a control plane, and the window reads its own list.
     var partsMaturity: [[String: String]?] {
@@ -2354,25 +2352,6 @@ final class AppModel {
         let mine = macHostElsewhere ?? .mac
         return work.agents.filter { $0.host == mine && $0.state != .archived }
             .sorted { $0.lastActivityAt > $1.lastActivityAt }
-    }
-
-    /// The daily checks' control (#3355, #5853). A daemon too old to know the method leaves this nil.
-    func refreshDailyChecksSettings() async {
-        dailyChecksSettings = try? await macClient.call(DaemonAPI.Method.dailyChecksSettings,
-                                                        DaemonAPI.Empty(),
-                                                        returning: DailyChecksSettings.self)
-    }
-
-    /// The person turned the daily checks on or off, or chose how often they run (#3355, #5853).
-    func setDailyChecksSettings(_ settings: DailyChecksSettings) async {
-        let before = dailyChecksSettings
-        dailyChecksSettings = settings
-        let saved = await attempt {
-            self.dailyChecksSettings = try await self.macClient.call(DaemonAPI.Method.dailyChecksSetSettings,
-                                                                     settings,
-                                                                     returning: DailyChecksSettings.self)
-        }
-        if !saved { dailyChecksSettings = before }
     }
 
     /// Every resource and who holds it (036). A daemon too old to know the method
@@ -3804,10 +3783,6 @@ final class AppModel {
             guard let settings = try? params?.decode(SandboxSettings.self) else { return }
             sandboxSettings = settings
 
-        case DaemonAPI.Notification.dailyChecksChanged:
-            guard let settings = try? params?.decode(DailyChecksSettings.self) else { return }
-            dailyChecksSettings = settings
-
         case DaemonAPI.Notification.autoChanged:
             guard let settings = try? params?.decode(AutoSettings.self) else { return }
             let changedHere = autoSettings != settings && autoSettings.selectionRevision == settings.selectionRevision
@@ -3965,6 +3940,8 @@ final class AppModel {
         controlPlaneName = status.name
         controlPlaneMaturity = status.maturity
         autoSelectionWritesSupported = status.capabilities?.contains(Capability.user7) == true
+        canRetryMachineSetupStep = status.capabilities?.contains(Capability.machinesSetupStepRetry1) == true
+        machineSetupReadAt = .now
         macHostJoin = status.thisMacHost
         controlPlaneMachine = status.machineID
         // `.mac` is `client`, already. Every other host, including another machine's
@@ -4093,7 +4070,7 @@ final class AppModel {
              DaemonAPI.Notification.attentionChanged, DaemonAPI.Notification.storeNotesChanged,
              DaemonAPI.Notification.achievementsChanged, DaemonAPI.Notification.preferencesChanged,
              DaemonAPI.Notification.multiplierChanged,
-             DaemonAPI.Notification.backupsChanged, DaemonAPI.Notification.dailyChecksChanged:
+             DaemonAPI.Notification.backupsChanged:
             // The achievements and display choices are the person's, kept on the Mac's own
             // host (#984, #1033). Settings ▸ Machines ▸ This Mac ▸ Backups is this Mac's (#1810).
             return
@@ -4191,7 +4168,8 @@ final class AppModel {
         DaemonAPI.Notification.signInNeeded, DaemonAPI.Notification.clientPermissionsChanged,
         DaemonAPI.Notification.personChanged, DaemonAPI.Notification.sandboxChanged, DaemonAPI.Notification.autoChanged,
         DaemonAPI.Notification.backupsChanged, DaemonAPI.Notification.runtimesAccountProfilesChanged,
-        DaemonAPI.Notification.daemonPolicyStateChanged, DaemonAPI.Notification.dailyChecksChanged,
+        DaemonAPI.Notification.daemonPolicyStateChanged,
+        DaemonAPI.Notification.meetingsChanged,
     ]
 
     /// What is this Mac's own, from this Mac's host by an id of its own (#1496). Its
@@ -4215,9 +4193,8 @@ final class AppModel {
         async let modes: Void = refreshModes()
         async let display: Void = refreshDisplayPreferences()
         async let auto: Void = refreshAuto()
-        async let dailyChecks: Void = refreshDailyChecksSettings()
         _ = await (runtimes, accounts, cost, retention, clientPermissions, sandbox, policy, person, runtimeStates, wake,
-                   storeNotes, achievements, leases, hostedMCP, events, modes, display, auto, dailyChecks)
+                   storeNotes, achievements, leases, hostedMCP, events, modes, display, auto)
     }
 
     func refreshEverything() async {
@@ -4261,12 +4238,11 @@ final class AppModel {
         async let transcript: Void = loadTranscript()
         async let popped: Void = loadPoppedTranscripts()
         async let auto: Void = refreshAuto()
-        async let dailyChecks: Void = refreshDailyChecksSettings()
         async let meetingsList: Void = meetings.refresh()
         _ = await (meetingsList, popped, runtimes, accounts, workflows, pinned, requests, permissions,
                    elicitations, attention, resuming, cost, retention, clientPermissions, cloning, bringing, moving, wake, leases, events, modes,
                    transcript, runtimeStates, sandbox, person, disk, capacity, storeNotes, hostedMCP, mcpHealth, achievements, multiplier,
-                   display, auto, dailyChecks)
+                   display, auto)
     }
 
     #if DEBUG

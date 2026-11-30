@@ -664,43 +664,13 @@ file once, so a folder's files may change then.
 Off is for a workflow you still use but want quiet for a while: while a test is flaky,
 or while you are away. Archive is for one you are putting away.
 
-## The daily checks
+## Ready-made versions
 
-**Daily checks** is one of your ready-made workflows (#3355), in
-`~/.agents/workflows/daily-checks.md`. It is off until you turn it on. By default it runs every
-4 hours from midnight (00:00, 04:00, 08:00, 12:00, 16:00 and 20:00). Its agent looks at the
-folders on that machine that had no work since the last check. It only reads: it never
-pushes, comments, sends a message or starts a session.
+The daemon removes unedited copies of the old Daily summary and Daily checks workflows
+and skills. It keeps edited copies and prevents the retired workflows from running.
+The daemon deletes the old Daily checks suggestions file 90 days after its last change.
+It also deletes saved Daily summary pages 90 days after their last change (#6714).
 
-**Settings ▸ Agent Configuration ▸ Workflows** has one control for it, for all folders, on the
-Mac, the iPhone and iPad, and the web page (#5853):
-
-- **Daily checks:** **Off** or **On**.
-- **How often:** with **On**, every 2, 3, 4, 6, 8 or 12 hours, from midnight. It is every 4
-  hours by default.
-
-The control changes the workflow file itself: `enabled:`, and the `on:` list, one schedule for
-each run. A change to the file by hand shows in the control.
-
-- It runs in your home folder, in ask mode (`permission-mode: ask`), on the Auto runtime, on
-  one of your machines: the first to claim that run from your control plane. A machine with no
-  control plane runs its own. It is never copied into a project's workflows. Its session is
-  archived when it is done.
-- Its agent calls [`check_folders`](agent-tools.md) for what looks wrong, using that machine's
-  `gh`: a workflow whose newest run on the default branch failed, a pull request in conflict
-  or unchanged for a week, an issue assigned to you that no session has, and a scheduled
-  workflow that missed its run. It can read more to decide (git, `gh`, connectors).
-- Each finding that needs you is kept as a suggestion, with a prompt that starts a session on
-  it, in `~/.agents/checks/suggestions.json` (the newest 50, for a week). The sidebar's **For
-  Review** lists them. An urgent one, such as a broken default branch, also sends a notice at
-  once.
-- There is no daily summary any more (#5853). Needs You, For Review and the notices show what
-  waits for you when it happens. The daemon removes your copy of the old **Daily summary**
-  workflow and its skill only when you did not edit them. An edited copy stays
-  yours. The daemon deletes a page it saved in `~/.agents/summaries/` 90 days after the page's
-  last change (#6714); copy a page to another folder to keep it.
-
-### Ready-made versions
 
 - A newer ready-made version replaces your copy only when you did not edit it. The daemon
   keeps the digest of each copy it makes in `~/.agents/settings/ready-made-workflows.json`.

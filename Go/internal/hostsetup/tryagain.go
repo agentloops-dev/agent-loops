@@ -37,7 +37,7 @@ func RetryStep(ctx context.Context, o Options, d Deps, root string, step wire.Ma
 	d.defaults()
 	rep := moreReports(ctx, root)
 	previous := state.Steps[step]
-	running := wire.MachineSetupReport{Step: step, State: wire.MachineSetupStateRunning, Detail: new("Trying again")}
+	running := wire.MachineSetupReport{Step: step, State: wire.MachineSetupStateRunning, Detail: new("Trying again"), Attempt: new(max(1, setupAttempt(previous.Attempt)) + 1)}
 	if step == wire.MachineSetupStepIDCompare {
 		running.Code = previous.Code
 		if running.Code == nil && state.Installer != nil && state.Installer.Digits != "" {
@@ -71,6 +71,10 @@ func retryStep(ctx context.Context, o Options, d Deps, rep *Reporter, previous q
 		return nil
 	}
 	switch step {
+	case wire.MachineSetupStepIDCreate, wire.MachineSetupStepIDJoin:
+		// Only the registered host takes this request. Check that it still answers
+		// the control plane without provisioning a second machine or replacing its key.
+		rep.Say(step, wire.MachineSetupStateDone, "The machine has joined", "")
 	case wire.MachineSetupStepIDInstall:
 		// Only the joined host takes this request. The installed program is already running.
 		rep.Say(step, wire.MachineSetupStateDone, "The host is installed and has joined", "")
@@ -93,10 +97,6 @@ func retryStep(ctx context.Context, o Options, d Deps, rep *Reporter, previous q
 	case wire.MachineSetupStepIDSignIn:
 		return SignIn(ctx, o, d, rep, say)
 	case wire.MachineSetupStepIDSmoke:
-		if previous.State == wire.MachineSetupStateDone {
-			rep.Say(step, wire.MachineSetupStateDone, "The smoke session passed already", "")
-			return nil
-		}
 		return Smoke(ctx, o, d, rep, say)
 	default:
 		return fmt.Errorf("the host cannot run set-up step %s again", step)

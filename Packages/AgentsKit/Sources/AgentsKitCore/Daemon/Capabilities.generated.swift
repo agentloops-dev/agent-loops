@@ -67,7 +67,6 @@ public enum Capability {
     public static let cost1 = "cost/1"
     public static let cycletime1 = "cycletime/1"
     public static let daemon1 = "daemon/1"
-    public static let dailyChecks1 = "daily-checks/1"
     public static let deploysArtifacts1 = "deploys.artifacts/1"
     public static let deploysCopy1 = "deploys.copy/1"
     public static let deploysDelivery1 = "deploys.delivery/1"
@@ -177,6 +176,7 @@ public enum Capability {
     public static let machinesAll1 = "machines.all/1"
     public static let machinesPendingJoin1 = "machines.pending-join/1"
     public static let machinesSetupDeliver1 = "machines.setup-deliver/1"
+    public static let machinesSetupStepRetry1 = "machines.setup-step-retry/1"
     public static let machines1 = "machines/1"
     public static let machines2 = "machines/2"
     public static let mailbox1 = "mailbox/1"
@@ -263,7 +263,6 @@ public enum Capability {
     public static let storage1 = "storage/1"
     public static let store1 = "store/1"
     public static let storesSizes1 = "stores.sizes/1"
-    public static let suggestions1 = "suggestions/1"
     public static let surface1 = "surface/1"
     public static let time1 = "time/1"
     public static let usage1 = "usage/1"
@@ -410,8 +409,6 @@ public enum Capability {
         "daemon/policyState": "host.policy/1",
         "daemon/quit": "daemon/1",
         "daemon/status": "daemon/1",
-        "dailyChecks/setSettings": "daily-checks/1",
-        "dailyChecks/settings": "daily-checks/1",
         "deploys/delivery": "deploys.delivery/1",
         "deploys/targets": "deploys.targets/1",
         "desktopControl/resume": "host.desktop-control/1",
@@ -699,8 +696,6 @@ public enum Capability {
         "skills/update-preview": "skills/1",
         "store/notes": "store/1",
         "stores/list": "stores.sizes/1",
-        "suggestions/dismiss": "suggestions/1",
-        "suggestions/start": "suggestions/1",
         "surface/identify": "surface/1",
         "time/history": "time/1",
         "usage/history": "usage/1",
@@ -760,7 +755,6 @@ public enum Capability {
         "clone/changed": "clone/1",
         "cost/changed": "cost/1",
         "daemon/policyStateChanged": "host.policy/1",
-        "dailyChecks/changed": "daily-checks/1",
         "desktopControl/liveFrame": "host.desktop-control/1",
         "device/changed": "device/1",
         "disk/changed": "disk/1",
@@ -1127,6 +1121,7 @@ public enum Capability {
         "machine/policy": "host.policy/1",
         "machine/projects": "projects/1",
         "machine/release": "host.update/1",
+        "machine/setupChanged": "machine.setup-work/2",
         "machine/user": "bots/1",
         "machine/userSettings": "host.user-settings/2",
         "notices/delivered": "notices/1",
@@ -1140,6 +1135,7 @@ public enum Capability {
             "client.team/1",
         ],
         "control": [
+            "machines.setup-step-retry/1",
             "providers.projects/1",
             "machine.setup-attempt/1",
             "attention/1",

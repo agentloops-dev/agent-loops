@@ -1862,13 +1862,6 @@
           "items": {
             "$ref": "forge.schema.json#/definitions/ReviewPull"
           }
-        },
-        "suggestions": {
-          "type": "array",
-          "description": "What the read-only daily checks found in it for the person (#3331), newest first, until a session is started from one or it is dismissed. Nil from a host with none.",
-          "items": {
-            "$ref": "sessions.schema.json#/definitions/CheckSuggestion"
-          }
         }
       },
       "required": [
@@ -2479,13 +2472,6 @@
           "description": "Its open pull requests waiting for the person's approval (#3330), newest first. Nil from a host with none.",
           "items": {
             "$ref": "forge.schema.json#/definitions/ReviewPull"
-          }
-        },
-        "suggestions": {
-          "type": "array",
-          "description": "What the read-only daily checks found in it for the person (#3331), newest first, until a session is started from one or it is dismissed. Nil from a host with none.",
-          "items": {
-            "$ref": "sessions.schema.json#/definitions/CheckSuggestion"
           }
         }
       },

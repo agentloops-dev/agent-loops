@@ -103,7 +103,7 @@ from the root (`agentsd/backups.go:69,72`). It holds nothing else.
 | `guarded-files.json` | Guarded file states | folders that exist | on save | no |
 | `org-routes/<id>.json`, `runtimes/org/…` | Org key routes, stand-in homes | 50 routes (`orgroutes.go:46`) | on delivery | no |
 | `runtimes/accounts/<rt>/<id>/` | Homes of added runtime accounts, **with the runtime's own transcripts** | conversations: 1,200 MB a home, 90 days (`accounthistory.go`, #6707); the rest goes with the account (`accounts.go`) | hourly; on remove | no |
-| `browser/profile/`, `browser/chrome-profile/`, and each one's `-sites.json` | Chromium profiles shared by every browser sign-in, and each site's last use | 200 sites, 256 MB of site data (a site used in the last 30 days stays), 90 days since last use; Chrome's downloads 1 GB (#6710) | hourly sweep, at each start | no |
+| `browser/profile/`, `browser/profile-sites.json` | Active Chromium profile and each site's last use | 200 sites, 256 MB of site data (a site used in the last 30 days stays), 90 days since last use; Chrome's downloads 1 GB (#6710) | hourly sweep, at each start | no |
 | `folders.json` | The folders of this machine | 10,000 of 16 KiB each, else refused; until deleted (no age, on purpose) | on write | no |
 | Small fixed files (`root-id.json`, `settings/*.json`, …) | Configuration | fixed shape | n/a | no |
 
@@ -136,7 +136,6 @@ from the root (`agentsd/backups.go:69,72`). It holds nothing else.
 |---|---|---|---|
 | `~/.agents/settings/*.json` | Settings that follow the person (see `docs/reference/agents-folder.md`) | fixed shape | n/a |
 | `~/.agents/summaries/*` | Daily summaries, none written since #5853 | the newest 3, 90 days after their last change (#6714) | hourly |
-| `~/.agents/checks/suggestions.json` | Daily-check findings | 50 suggestions, 200 dismissals (`dailychecks.go:38,48`); no 90-day age-out: an exception to the 90-day rule until [#7023](https://github.com/agentloops-dev/agent-loops/issues/7023) removes the daily checks (Alex, 2026-11-24) | on write |
 | `~/.agents-secrets/secrets.env`, `connections.json`, `provider-secrets.json` | Personal secrets, OAuth connections (Linux; the Keychain on a Mac), machine provider secrets | one per entry; `connections.json`: 16 of 64 KiB each (#6743) | the person edits them |
 | `~/.agents-secrets/sessions/<agent>.json` | Session-only secrets | Values go at archive; the file goes at delete; orphans are swept at start (`sessionsecrets.go:221-275`) | archive, delete, start |
 
@@ -391,7 +390,7 @@ newer than a row above for the same store.
 | `<root>/runtimes/accounts/<rt>/<id>/` | blob | Runtime account homes, with the runtimes' own transcripts | Conversations: 1,200 MB a home and 90 days, the oldest first; those of sessions not archived, or written in the last 24 hours, stay | `Go/internal/agentsd/accounthistory.go` | #6707 |
 | `<folder>/.agents/worktrees/` | blob | Agent worktrees | User-owned: no bound, on purpose | `docs/explanation/compliance/data-and-retention.md (In each folder)` | #6708 |
 | `<root>/backups/` | blob | This machine's backups | The newest Keep (1-10); 90 days; the newest good one stays; over 10 MB is made, with a warning | `Go/internal/agentsd/backups.go` (`pruneBackups`) | #6709 |
-| `<root>/browser/profile/`, `<root>/browser/chrome-profile/`, `<root>/browser/*-sites.json` | blob | Browser sign-ins and site storage, and each site's last use (key-value) | A site 90 days after its last use; over 200 sites or 256 MB the ones used longest ago, none used in the last 30 days; a profile not run for 90 days whole; caches emptied at start, 64 MB HTTP cache, Chrome's downloads 1 GB; the last uses 1,000 sites (Alex, 2026-11-24) | `Go/internal/browser/bounds.go` | #6710 |
+| `<root>/browser/profile/`, `<root>/browser/profile-sites.json` | blob | Browser sign-ins and site storage, and each site's last use (key-value) | A site 90 days after its last use; over 200 sites or 256 MB the ones used longest ago, none used in the last 30 days; a profile not run for 90 days whole; caches emptied at start, 64 MB HTTP cache, Chrome's downloads 1 GB; the last uses 1,000 sites (Alex, 2026-11-24) | `Go/internal/browser/bounds.go` | #6710 |
 | `<folder>/.agents/dropbox/` | blob | Files handed to workflows | 25 MB a file and 500 MB a folder from dropbox/put, which refuses; 90 days from the last change or arrival; what git tracks stays | `Go/internal/agentsd/dropbox.go`, `host.go` (`putInDropbox`) | #6711 |
 | `<folder>/.agents/reviews/runtimes/` | document | Runtime assessment reports | 1 MiB per report; newest 50 per machine; 90 days | `Go/internal/agentsd/assess_reports.go` | #6712 |
 | `~/.agents/dismissed-leads.json` | key-value | Dismissed epics | None: an entry goes only when its epic gets a lead | `Go/internal/agentsd/worksuggest.go:32,55-59,165` | #6713 |
@@ -407,7 +406,6 @@ newer than a row above for the same store.
 | `<root>/lock-seen.json` | key-value | Replay IDs of signed requests | 4,096 of 128 bytes each, 2 days, the one signed first goes first; a cutoff refuses what went | `Go/internal/agentsd/lockcheck.go` (`openLockSeen`) | #6723 |
 | `<root>/assessments/` | document | Runtime assessments | The newest 50; 90 days from the start; 256 KiB per file | `Go/internal/agentsd/assess_store.go` | #6724 |
 | `<folder>/.agents/pins.json` | key-value | Pinned pages, views, sessions and workflows, and hidden views | 10 of each and 50; 4 KiB a pin, 1 KiB a hidden view, 128 KiB a folder; until removed (no age, on purpose: a person's choices, committed with the folder) | `Go/internal/agentsd/pins.go` (`pinsFileMost`) | #6725 |
-| `~/.agents/checks/suggestions.json` | document | Daily-check findings and dismissals | 50 findings, 200 dismissals, 4 MiB (#7350); no 90-day age-out: an exception to the 90-day rule until [#7023](https://github.com/agentloops-dev/agent-loops/issues/7023) removes the daily checks (Alex, 2026-11-24) | `Go/internal/agentsd/dailychecks.go:39,49` | #6726, #7023 |
 | `~/.agents/mcp.removed.json` | key-value | Removed MCP servers | 100 of 256 KiB each, 90 days from the removal; refuses when full | `Go/internal/agentsd/removedconnectors.go` (`openRemovedConnectors`) | #6727 |
 | `<root>/review-dismissals.json` | key-value | Dismissed PR links | 2,000 of 8 KiB each, 90 days from the PR's last change or its dismissal, the oldest first; For Review leaves out a PR unchanged for 90 days; goes with its folder | `Go/internal/agentsd/reviews.go` (`openReviewMarks`) | #6728 |
 | `<root>/review-opened.json` | key-value | Opened PR links | 2,000 of 8 KiB each, 90 days from the PR's last change or its opening, the oldest first; goes with its folder | `Go/internal/agentsd/reviews.go` (`openReviewMarks`) | #6729 |

@@ -122,21 +122,6 @@ extension RemoteModel {
         work.agents.count { $0.state == .starting || $0.state == .running }
     }
 
-    /// The person turned the daily checks on or off, or chose how often (#3355, #5853). Nil when
-    /// it was set; else why not, and the control goes back to what it was.
-    func setDailyChecksSettings(_ settings: DailyChecksSettings) async -> String? {
-        let before = dailyChecksSettings
-        dailyChecksSettings = settings
-        do {
-            dailyChecksSettings = try await client.call(DaemonAPI.Method.dailyChecksSetSettings, settings,
-                                                        returning: DailyChecksSettings.self)
-            return nil
-        } catch {
-            dailyChecksSettings = before
-            return sentence(for: error)
-        }
-    }
-
     func refreshAuto() async {
         if let m = try? await client.call(DaemonAPI.Method.autoMappings, DaemonAPI.Empty(), returning: AutoMappings.self) {
             autoMappings = m

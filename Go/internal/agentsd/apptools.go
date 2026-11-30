@@ -101,7 +101,6 @@ func appToolCalls() []appTool {
 		{"move_session", (*Daemon).moveSessionTool},
 		{"move_worktree", (*Daemon).moveWorktree},
 		{"drive_screen", (*Daemon).driveScreen},
-		{"check_folders", (*Daemon).dailyChecks},
 		{"docs_search", (*Daemon).docsSearchTool},
 		{"docs_read", (*Daemon).docsReadTool},
 		{"estimate_issue", (*Daemon).estimateIssueTool},
@@ -403,7 +402,7 @@ func writeJSON(w http.ResponseWriter, v any, session string) {
 
 // offeredTools is the tools this host lists to a session: the Swift host's, those it does,
 // each with the optional description AppService adds to every schema.
-func offeredTools(movesItself, bot, desktopControl, checks bool) []json.RawMessage {
+func offeredTools(movesItself, bot, desktopControl bool) []json.RawMessage {
 	var all []map[string]json.RawMessage
 	if err := json.Unmarshal(wire.AppTools, &all); err != nil {
 		log.Printf("app tools: %v", err)
@@ -419,11 +418,10 @@ func offeredTools(movesItself, bot, desktopControl, checks bool) []json.RawMessa
 		_ = json.Unmarshal(t["name"], &name) // a tool with no name keeps ""
 		// A bot's machine has no ask tools: nobody answers there (#1761, FR-032). A host
 		// with no agents-drive beside it, or with desktop control Off, has no drive_screen
-		// (#3004, host.desktop-control/1, FR-004). Only a session in the person's home
-		// folder, as the Daily checks' is, has check_folders (#3355). meeting_notes is added
-		// by appToolsList, for a meeting's session only (#7583).
+		// (#3004, host.desktop-control/1, FR-004). appToolsList adds meeting_notes only
+		// to a meeting's session (#7583).
 		if !done[name] || name == meetingNotesName || name == "move_worktree" && !movesItself || askTools[name] && bot ||
-			name == "drive_screen" && !desktopControl || name == "check_folders" && !checks {
+			name == "drive_screen" && !desktopControl {
 			continue
 		}
 		if alwaysLoadedTools[name] {
@@ -487,7 +485,7 @@ func (d *Daemon) appToolsHandle(ctx context.Context, g *appGrant, method string,
 // appToolsList is the reply to tools/list: the app's tools offered to this agent, and the
 // machine's browser tools.
 func (d *Daemon) appToolsList(g *appGrant) map[string]any {
-	tools := offeredTools(g.movesItself, d.isBot(), d.offersDriveScreen(), d.inPersonalHome(g.agent))
+	tools := offeredTools(g.movesItself, d.isBot(), d.offersDriveScreen())
 	if _, ok := d.meetingOfAgent(g.agent); ok {
 		if t, ok := meetingNotesTool(); ok {
 			tools = append(tools, t)

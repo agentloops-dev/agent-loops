@@ -21,7 +21,7 @@ func TestScheduleReservationSurvivesPartialOutageAndLostClaimReply(t *testing.T)
 	due := time.Now().UTC().Truncate(time.Hour).Add(-time.Hour)
 	next := due.Add(time.Hour)
 	claim := wire.WorkflowClaim{
-		Workflow: "~/daily-checks", Trigger: wire.ScheduleTriggerID(due),
+		Workflow: "~/nightly", Trigger: wire.ScheduleTriggerID(due),
 		Schedule: &wire.ScheduleClaim{NextDue: new(wire.DateOf(next))},
 	}
 	got, err := p.s.claimRun(ctx, a, claim, due.Add(time.Second))

@@ -220,7 +220,7 @@ func cleanFolder(folder string) string {
 }
 
 // setupWork is machine/setupWork: what the set-up of host has left (#6890, #6896).
-func (s *Service) setupWork(ctx context.Context, host string) (wire.MachineSetupWork, error) {
+func (s *Service) setupWork(ctx context.Context, host string) (workResult wire.MachineSetupWork, workErr error) {
 	none := wire.MachineSetupWork{Done: true}
 	stored, _, err := s.readMachineSetup(ctx, host)
 	if err == nil && stored != nil && s.pullsSetupScript(host) {
@@ -235,11 +235,21 @@ func (s *Service) setupWork(ctx context.Context, host string) (wire.MachineSetup
 		return none, fail(storeUnavailable, "The machine's set-up could not be read: %v", err)
 	}
 	retry := stored.retryNext()
+	if retry != nil {
+		step := stored.step(*retry)
+		if step.RetryNow && step.NextAttemptAt != nil {
+			defer func() {
+				if workErr == nil && workResult.Retry != nil {
+					workResult.RetryAt = new(wire.DateOf(*step.NextAttemptAt))
+				}
+			}()
+		}
+	}
 	if stored != nil && stored.waitUser(time.Now()) {
 		// Your set-up first (#7416): the host asks again.
 		return wire.MachineSetupWork{Retry: retry, WaitUser: new(true)}, nil
 	}
-	if stored != nil && stored.userFailed() {
+	if stored != nil && stored.userFailed() && retry == nil {
 		// It failed (#7546): the projects do not start, and the host asks again when it runs again.
 		return wire.MachineSetupWork{UserFailed: new(true)}, nil
 	}
