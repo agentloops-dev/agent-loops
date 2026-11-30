@@ -320,6 +320,8 @@ struct MoveUnderLeadSheet: View {
     let agent: Agent
     @State private var query = ""
     @State private var picked: SessionPlacement?
+    @State private var moving = false
+    @State private var problem: String?
     @FocusState private var searchFocused: Bool
 
     private struct Option: Identifiable {
@@ -389,6 +391,9 @@ struct MoveUnderLeadSheet: View {
                     if let picked { scroller.scrollTo(Self.rowID(picked)) }
                 }
             }
+            if let problem {
+                SheetNote(text: problem, reservesSpace: false)
+            }
             HStack {
                 Spacer()
                 Button("Cancel", role: .cancel) { dismiss() }
@@ -398,6 +403,7 @@ struct MoveUnderLeadSheet: View {
                     .disabled(picked == nil || picked == current)
             }
         }
+        .disabled(moving)
         .padding(16)
         .frame(width: 420)
         .onAppear {
@@ -447,8 +453,17 @@ struct MoveUnderLeadSheet: View {
     }
 
     private func move() {
-        guard let picked, picked != current else { return }
-        dismiss()
-        Task { await model.setParent(agent.id, picked) }
+        guard !moving, let picked, picked != current else { return }
+        moving = true
+        problem = nil
+        Task {
+            let refusal = await model.setParent(agent.id, picked, showProblem: false)
+            moving = false
+            if let refusal {
+                problem = refusal
+            } else {
+                dismiss()
+            }
+        }
     }
 }

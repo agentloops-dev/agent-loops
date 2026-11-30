@@ -1,6 +1,7 @@
 package agentsd
 
 import (
+	"reflect"
 	"strings"
 	"testing"
 
@@ -66,8 +67,55 @@ func TestSetParentChecks(t *testing.T) {
 		t.Fatalf("%+v", got.Parent)
 	}
 	// An archived lead is not a parent.
-	d.change(a.ID, func(x *wire.Agent) { r := wire.AgentArchivedReasonByUser; x.State, x.ArchivedReason = wire.AgentStateArchived, &r })
+	d.change(a.ID, func(x *wire.Agent) {
+		r := wire.AgentArchivedReasonByUser
+		x.State, x.ArchivedReason = wire.AgentStateArchived, &r
+	})
 	refused(under(child.ID, a.ID), wire.FailureParentNotFound)
+}
+
+func TestRestoreStarterRefusesCycle(t *testing.T) {
+	t.Parallel()
+
+	d, c := start(t, t.TempDir())
+	defer d.Shutdown()
+	dir := t.TempDir()
+	starter := seeded(t, d, dir, nil)
+	lead := seededLead(t, d, dir, "Lead")
+	d.change(lead.ID, func(a *wire.Agent) { a.StartedByAgent = &starter.ID })
+	c.call(t, 1, "agents/setParent", map[string]any{"agentID": lead.ID, "placement": "top"})
+	c.call(t, 2, "agents/setParent", under(starter.ID, lead.ID))
+
+	ids := []wire.UUID{starter.ID, lead.ID}
+	before := make([]*wire.Agent, len(ids))
+	transcripts := make([][]wire.TranscriptEntry, len(ids))
+	for i, id := range ids {
+		before[i] = d.Store.Agent(id)
+		var err error
+		transcripts[i], _, err = d.Store.Transcript(id, 0)
+		if err != nil {
+			t.Fatal(err)
+		}
+	}
+	restore := map[string]any{"agentID": lead.ID, "placement": "starter"}
+	if err := c.callError(t, 3, "agents/setParent", restore); err == nil || err.Code != wire.FailureParentCycle {
+		t.Fatalf("restore starter: %+v, want cycle refusal", err)
+	}
+	for i, id := range ids {
+		if got := d.Store.Agent(id); !reflect.DeepEqual(got, before[i]) {
+			t.Errorf("refusal changed the record for %s", id)
+		}
+		if got, _, err := d.Store.Transcript(id, 0); err != nil || !reflect.DeepEqual(got, transcripts[i]) {
+			t.Errorf("refusal changed the transcript for %s: %v", id, err)
+		}
+	}
+
+	// Break the cycle and restore under a starter with no lead label.
+	c.call(t, 4, "agents/setParent", map[string]any{"agentID": starter.ID, "placement": "top"})
+	c.call(t, 5, "agents/setParent", restore)
+	if got, ok := d.Store.ParentOf(lead.ID); !ok || got != starter.ID {
+		t.Fatalf("restored parent: %s, want %s", got, starter.ID)
+	}
 }
 
 func TestSetParentDepthAndChildLimits(t *testing.T) {
@@ -89,6 +137,19 @@ func TestSetParentDepthAndChildLimits(t *testing.T) {
 	last := chain[len(chain)-1].ID
 	if _, err := d.setParent(wire.SetParentRequest{AgentID: leaf.ID, Placement: wire.SessionPlacementUnder, ParentID: &last}, wire.SessionParentSetByPerson); err == nil || err.(*Error).Code != wire.FailureParentTooDeep {
 		t.Fatalf("7 levels: %v", err)
+	}
+	legacy := seeded(t, d, dir, func(a *wire.Agent) {
+		a.StartedByAgent = &chain[0].ID
+		a.Labels = chain[0].Labels
+		a.Parent = &wire.SessionParent{SetAt: now(), SetBy: wire.SessionParentSetByPerson}
+	})
+	restore := wire.SetParentRequest{AgentID: legacy.ID, Placement: wire.SessionPlacementStarter}
+	// The starter is at the top, but the restored branch would be seven levels deep.
+	if _, err := d.setParent(wire.SetParentRequest{AgentID: chain[1].ID, Placement: wire.SessionPlacementUnder, ParentID: &legacy.ID}, wire.SessionParentSetByPerson); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := d.setParent(restore, wire.SessionParentSetByPerson); err == nil || err.(*Error).Code != wire.FailureParentTooDeep {
+		t.Fatalf("restore starter with subtree: %v", err)
 	}
 	// A lead moves with its subtree: L1 (with 4 levels below) under a new top lead is too deep
 	// only when the sum is over 6.
@@ -278,7 +339,10 @@ func TestDeletedLeadLetsGoOfItsChildren(t *testing.T) {
 		t.Fatal(err)
 	}
 	d.change(child.ID, func(a *wire.Agent) { a.ParentNotices = nil })
-	d.change(lead.ID, func(a *wire.Agent) { r := wire.AgentArchivedReasonByUser; a.State, a.ArchivedReason = wire.AgentStateArchived, &r })
+	d.change(lead.ID, func(a *wire.Agent) {
+		r := wire.AgentArchivedReasonByUser
+		a.State, a.ArchivedReason = wire.AgentStateArchived, &r
+	})
 	if err := d.delete(lead.ID); err != nil {
 		t.Fatal(err)
 	}
