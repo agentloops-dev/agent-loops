@@ -1,6 +1,7 @@
 [
   {"id": "client.achievements", "owner": "client", "scope": "person", "kind": "key-value", "maxRecords": 100, "atLimit": "write", "sources": ["App/Sources/AppModel+Achievements.swift"]},
   {"id": "client.agentsctl-pairing", "owner": "client", "scope": "person", "kind": "secret", "maxBytes": 4096, "maxRecords": 1, "atLimit": "write", "sources": ["Go/cmd/agentsctl/main.go"]},
+  {"id": "client.artifact-download", "owner": "client", "scope": "person", "kind": "blob", "maxBytes": 25165824, "maxRecords": 1, "atLimit": "write", "limitsNote": "The artifact RPC bounds each export. The person chooses its destination and retains the file.", "sources": ["App/Sources/Folders/ProjectArtifactViewer.swift"]},
   {"id": "client.attention-snapshot", "owner": "client", "scope": "person", "kind": "cache", "maxBytes": 65536, "maxRecords": 1, "atLimit": "write", "sources": ["Packages/AgentsKit/Sources/AgentsKitCore/Widget/AttentionSnapshotStore.swift"]},
   {"id": "client.browser-sites", "owner": "client", "scope": "person", "kind": "key-value", "maxRecords": 1000, "atLimit": "hourly", "sources": ["App/Sources/Sidebar/BrowserPaneStore.swift"]},
   {"id": "client.choices", "owner": "client", "scope": "person", "kind": "key-value", "maxRecords": 100, "atLimit": "write", "sources": ["Packages/AgentsKit/Sources/AgentsKitCore/Client/DisplayPreferenceMirror.swift"]},

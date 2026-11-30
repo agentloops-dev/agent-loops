@@ -269,6 +269,7 @@ struct ProjectArtifactViewer: View {
         panel.begin { response in
             guard response == .OK, let url = panel.url else { return }
             do {
+                // store-bounds: kind=blob; count=1 per download; size=24MiB from the RPC; age=until-deleted; applied=on read and save
                 try bytes.write(to: url, options: .atomic)
             } catch {
                 actionProblem = "Could not save the file. \(error.localizedDescription)"

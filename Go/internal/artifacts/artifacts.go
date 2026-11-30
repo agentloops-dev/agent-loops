@@ -215,9 +215,6 @@ func (s *Store) Put(ctx context.Context, p Put) (_ Record, _ Version, _ bool, re
 		if err != nil {
 			return Record{}, Version{}, false, err
 		}
-		if p.expectedHead != "" && (rec == nil || rec.Head != p.expectedHead || len(rec.Heads) > 1 || rec.Deleted) {
-			return Record{}, Version{}, false, &store.ConflictError{Key: s.recordKey(p.ID)}
-		}
 		if err := s.checkRecordForPut(ctx, rec, p); err != nil {
 			return Record{}, Version{}, false, err
 		}
@@ -264,6 +261,8 @@ func (s *Store) Put(ctx context.Context, p Put) (_ Record, _ Version, _ bool, re
 
 func (s *Store) checkRecordForPut(ctx context.Context, rec *Record, p Put) error {
 	switch {
+	case p.expectedHead != "" && (rec == nil || rec.Head != p.expectedHead || len(rec.Heads) > 1 || rec.Deleted):
+		return &store.ConflictError{Key: s.recordKey(p.ID)}
 	case rec == nil:
 		return s.checkNew(ctx, p)
 	case rec.Topic != p.Topic:

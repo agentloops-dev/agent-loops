@@ -36,6 +36,18 @@ func (m *Methods) artifactBrowseAccess(ctx context.Context, topic, person string
 	return fail(notPermitted, "You do not have access to this project's artifacts.")
 }
 
+// artifactReadRef authorizes a project before the caller can look up its record or bytes.
+func (m *Methods) artifactReadRef(ctx context.Context, raw, person string, scoped, enabled bool) (artifacts.Ref, error) {
+	ref, err := artifacts.ParseRef(raw)
+	if err != nil {
+		return artifacts.Ref{}, artifactFailure(err)
+	}
+	if scoped || m.records.Project(ref.Topic) != nil {
+		err = m.artifactBrowseAccess(ctx, ref.Topic, person, enabled || !scoped)
+	}
+	return ref, err
+}
+
 func (m *Methods) listArtifacts(ctx context.Context, params json.RawMessage, person string, enabled bool) (any, error) {
 	ask, err := require[wire.ArtifactListAsk](params, "ArtifactListAsk")
 	if err != nil {

@@ -137,14 +137,9 @@ func (m *Methods) getArtifact(ctx context.Context, params json.RawMessage, perso
 	if err != nil {
 		return nil, err
 	}
-	ref, err := artifacts.ParseRef(request.Ref)
+	ref, err := m.artifactReadRef(ctx, request.Ref, person, deref(request.ProjectScoped), policy)
 	if err != nil {
-		return nil, artifactFailure(err)
-	}
-	if deref(request.ProjectScoped) || m.records.Project(ref.Topic) != nil {
-		if err := m.artifactBrowseAccess(ctx, ref.Topic, person, policy || !deref(request.ProjectScoped)); err != nil {
-			return nil, err
-		}
+		return nil, err
 	}
 	rec, v, err := m.artifacts.Get(ctx, ref)
 	if err != nil {
@@ -165,14 +160,9 @@ func (m *Methods) artifactVersions(ctx context.Context, params json.RawMessage, 
 	if err != nil {
 		return nil, err
 	}
-	ref, err := artifacts.ParseRef(request.Ref)
+	ref, err := m.artifactReadRef(ctx, request.Ref, person, deref(request.ProjectScoped), policy)
 	if err != nil {
-		return nil, artifactFailure(err)
-	}
-	if deref(request.ProjectScoped) || m.records.Project(ref.Topic) != nil {
-		if err := m.artifactBrowseAccess(ctx, ref.Topic, person, policy || !deref(request.ProjectScoped)); err != nil {
-			return nil, err
-		}
+		return nil, err
 	}
 	if _, isDigest := ref.Digest(); isDigest || !ref.Stored() {
 		return nil, fail(invalidParams, "Name an artifact by its name ref, agents:artifact:<topic>#<id>.")
