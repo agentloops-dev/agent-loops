@@ -184,7 +184,8 @@ func TestComputeStartsStopsMakesAndDeletes(t *testing.T) {
 	}
 	script := body.Metadata.Items[0].Value
 	if body.Metadata.Items[0].Key != "startup-script" || !strings.Contains(script, "\n"+firstBoot+"\n") ||
-		!strings.Contains(script, "agents-first-boot-done") || !strings.Contains(script, "User=agents") {
+		!strings.Contains(script, "agents-first-boot-done") || strings.Contains(script, "\nUser=") ||
+		!strings.Contains(script, "ExecStart=/usr/sbin/runuser -u agents -- /bin/sh /var/lib/agents-first-boot/first-boot.sh\n") {
 		t.Errorf("%s", script)
 	}
 	// The keys are not Google's ssh-keys, whose user the guest agent makes a sudoer.
