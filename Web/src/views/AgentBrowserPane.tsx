@@ -292,8 +292,7 @@ export function AgentBrowserPane({ store, host, session }: { store: Store; host:
             if (e.data) send({ kind: "text", text: e.data });
             (e.currentTarget as HTMLTextAreaElement).value = "";
           }} />
-        {frame && fit ? <div class="agent-browser-viewport" style={{
-          /* design-token-ignore inline-style: The viewport fits the current frame to the pane. */
+        {frame && fit ? <div class="agent-browser-viewport" style={{ /* design-token-ignore inline-style: The viewport fits the current frame to the pane. */
           width: `${fit.width}px`, height: `${fit.height}px`,
         }}>
           <img ref={image} class="agent-browser-frame" alt="" draggable={false} onLoad={clearScrollEcho}
