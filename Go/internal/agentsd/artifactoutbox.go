@@ -21,6 +21,7 @@ const (
 	maxDocumentOutboxEntries = 1_000
 	maxDocumentOutboxBytes   = 256 << 20
 	maxDocumentCursors       = 10_000
+	maxDocumentCursorBytes   = 1 << 10
 )
 
 type queuedDocument struct {
@@ -80,23 +81,22 @@ func (d *Daemon) keepDocumentCursor(key string, state documentCursor) error {
 			return errors.New("the artifact checkout record limit is reached")
 		}
 	}
-	// store-bounds: kind=document; count=10,000 checkouts; size=fixed digests and an ID; age=until-deleted; applied=on write
-	if err := keepDocumentJSON(name, state); err != nil {
-		return err
-	}
-	d.cacheDocumentCursor(key, state)
-	return nil
-}
-
-func keepDocumentJSON(name string, state any) error {
-	if err := os.MkdirAll(filepath.Dir(name), 0o700); err != nil {
-		return err
-	}
 	data, err := json.Marshal(state)
 	if err != nil {
 		return err
 	}
-	return store.WriteAtomically(name, data, 0o600)
+	if len(data) > maxDocumentCursorBytes {
+		return errors.New("the artifact checkout record is too large")
+	}
+	if err := os.MkdirAll(dir, 0o700); err != nil {
+		return err
+	}
+	// store-bounds: kind=document; count=10_000 checkouts; size=1KiB; age=until-deleted; applied=refused on write
+	if err := store.WriteAtomically(name, data, 0o600); err != nil {
+		return err
+	}
+	d.cacheDocumentCursor(key, state)
+	return nil
 }
 
 func (d *Daemon) pendingDocument(key string) (*queuedDocument, error) {
@@ -206,7 +206,8 @@ func (d *Daemon) appendDocumentOutbox(key string, entry queuedDocument) error {
 	if err := os.MkdirAll(dir, 0o700); err != nil {
 		return err
 	}
-	// store-bounds: kind=document; count=1,000 captures; size=256MiB total; age=until-delivered; applied=on write
+	// Captures stay until the control plane acknowledges them.
+	// store-bounds: kind=document; count=1_000 captures; size=256MiB; age=until-deleted; applied=refused on write
 	return store.WriteAtomically(filepath.Join(dir, fmt.Sprintf("%020d-%s.json", sequence, key)), data, 0o600)
 }
 
@@ -283,7 +284,7 @@ func excludeOwnedDocuments(root string) error {
 			return nil
 		}
 	}
-	// This is Git's own exclude file, shared by the repository's worktrees.
+	// store-bounds: not a store: Git configuration shared by the repository's worktrees
 	file, err := os.OpenFile(name, os.O_CREATE|os.O_APPEND|os.O_WRONLY, 0o600)
 	if err != nil {
 		return err
