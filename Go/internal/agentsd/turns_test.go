@@ -24,6 +24,7 @@ import (
 	"github.com/agentloops-dev/agent-loops/Go/internal/agentsd/acp"
 	"github.com/agentloops-dev/agent-loops/Go/internal/agentsd/diskjson"
 	"github.com/agentloops-dev/agent-loops/Go/internal/agentsd/store"
+	"github.com/agentloops-dev/agent-loops/Go/internal/hostsetup"
 	"github.com/agentloops-dev/agent-loops/Go/wire"
 )
 
@@ -410,6 +411,13 @@ func (f *fakeRuntime) Prompt(ctx context.Context, p sdk.PromptRequest) (sdk.Prom
 	text, before := fakePromptWords(p.Prompt)
 	say := func(s string) {
 		f.send(ctx, sdk.SessionNotification{SessionId: p.SessionId, Update: sdk.UpdateAgentMessageText(s)})
+	}
+	if text == hostsetup.SmokePrompt {
+		if f.getenv("AGENTS_FAKE_SMOKE_SPENT") == "1" {
+			return f.promptTypedLimit(ctx, p.SessionId, text, say)
+		}
+		say("Hello.")
+		return sdk.PromptResponse{StopReason: sdk.StopReasonEndTurn}, nil
 	}
 	// What it was told besides the words: its system prompt and what came before them.
 	if strings.Contains(text, "say your brief") {

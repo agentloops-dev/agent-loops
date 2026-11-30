@@ -3,8 +3,12 @@ package hostsetup
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
+	"os"
+	"path/filepath"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 
@@ -14,6 +18,7 @@ import (
 // smokeHost is a host whose one session behaves as script says.
 type smokeHost struct {
 	signedIn   bool
+	startError error
 	state      wire.AgentState
 	reason     *wire.EndedReason
 	message    string
@@ -30,11 +35,10 @@ func (h *smokeHost) call(method string, params any) (json.RawMessage, error) {
 			a = wire.RuntimeAvailability{Available: &wire.RuntimeAvailabilityAvailable{Path: "/x"}}
 		}
 		return json.Marshal([]wire.RuntimeStatus{{Runtime: wire.Runtime{ID: "claude"}, Availability: a}})
-	case wire.CallAgentsOptions.Name:
-		cat := "model"
-		return json.Marshal(wire.OptionsResponse{DraftID: "d1", Options: []wire.ConfigOption{{ID: "model", Name: "Model", Category: &cat, Type: "select",
-			Options: json.RawMessage(`[{"value":"opus","name":"Opus"},{"value":"haiku","name":"Haiku"}]`)}}})
 	case wire.CallAgentsStart.Name:
+		if h.startError != nil {
+			return nil, h.startError
+		}
 		r := params.(wire.StartRequest)
 		h.started = &r
 		return json.Marshal(wire.UUID("a1"))
@@ -64,19 +68,19 @@ func runSmoke(t *testing.T, h *smokeHost, wait time.Duration) (error, *wire.Mach
 	if err != nil {
 		t.Fatal(err)
 	}
-	d := Deps{Call: h.call, Poll: time.Millisecond, SignInWait: 30 * time.Millisecond, SmokeWait: wait}
+	d := Deps{Call: h.call, Poll: time.Millisecond, SmokeWait: wait}
 	err = Smoke(context.Background(), o, d, rep, func(string, ...any) {})
 	return err, lastOf(reports(t, l), wire.MachineSetupStepIDSmoke), l
 }
 
-func TestSmokeAnswersWithTheCheapestModelAndArchives(t *testing.T) {
+func TestSmokeUsesAutoFastAndArchives(t *testing.T) {
 	h := &smokeHost{signedIn: true, state: wire.AgentStateFinished, message: "Hello.", finishCall: true}
 	err, r, _ := runSmoke(t, h, time.Second)
 	if err != nil || r == nil || r.State != wire.MachineSetupStateDone || !strings.Contains(*r.Detail, "first word") {
 		t.Fatalf("err=%v report=%+v", err, r)
 	}
-	if string(h.started.StartOptions.Values["model"]) != `"haiku"` {
-		t.Errorf("model = %s", h.started.StartOptions.Values["model"])
+	if h.started.RuntimeID != "auto" || h.started.Levels == nil || h.started.Levels.Model == nil || *h.started.Levels.Model != wire.ModelLevelFast {
+		t.Errorf("start request = %+v", h.started)
 	}
 	if h.archived != 1 {
 		t.Errorf("archived %d times", h.archived)
@@ -87,12 +91,15 @@ func TestSmokeAnswersWithTheCheapestModelAndArchives(t *testing.T) {
 // does not become a folder on the machine), and the scratch project is gone at the end.
 func TestSmokeRunsInAScratchProjectNotHome(t *testing.T) {
 	h := &smokeHost{signedIn: true, state: wire.AgentStateFinished, message: "Hello.", finishCall: true}
-	err, _, _ := runSmoke(t, h, time.Second)
+	err, _, l := runSmoke(t, h, time.Second)
 	if err != nil || h.started == nil {
 		t.Fatalf("err=%v started=%v", err, h.started)
 	}
 	if cwd := string(h.started.Cwd); !strings.HasSuffix(cwd, "/.agents-server/smoke") {
 		t.Errorf("cwd = %s", cwd)
+	}
+	if _, err := os.Stat(filepath.Join(l.Dir, "smoke")); !errors.Is(err, os.ErrNotExist) {
+		t.Fatalf("scratch project still exists: %v", err)
 	}
 }
 
@@ -108,19 +115,83 @@ func TestSmokeFailsWithTheRuntimesErrorAndStillArchives(t *testing.T) {
 	}
 }
 
-func TestSmokeFailsWhenNothingAnswersInTime(t *testing.T) {
-	h := &smokeHost{signedIn: true, state: wire.AgentStateRunning}
-	err, r, _ := runSmoke(t, h, 20*time.Millisecond)
-	if err == nil || r == nil || r.State != wire.MachineSetupStateFailed || !strings.Contains(*r.Error, "did not answer") {
-		t.Fatalf("err=%v report=%+v", err, r)
+func TestSmokeRequiresAnAnswerAndAFinishedTurn(t *testing.T) {
+	for _, h := range []*smokeHost{
+		{state: wire.AgentStateRunning},
+		{state: wire.AgentStateRunning, message: "Hello.", finishCall: true},
+		{state: wire.AgentStateStopped, message: "Hello.", finishCall: true},
+		{state: wire.AgentStateFinished},
+	} {
+		err, r, l := runSmoke(t, h, 20*time.Millisecond)
+		if err == nil || r == nil || r.State != wire.MachineSetupStateFailed || h.archived != 1 {
+			t.Fatalf("state=%s err=%v report=%+v archived=%d", h.state, err, r, h.archived)
+		}
+		if _, err := os.Stat(filepath.Join(l.Dir, "smoke")); !errors.Is(err, os.ErrNotExist) {
+			t.Fatalf("scratch project still exists: %v", err)
+		}
 	}
 }
 
-func TestSmokeSaysNothingWhileTheRuntimeNeedsASignIn(t *testing.T) {
-	h := &smokeHost{state: wire.AgentStateRunning}
-	err, r, _ := runSmoke(t, h, time.Second)
-	if err == nil || r != nil || h.started != nil {
-		t.Fatalf("err=%v report=%+v started=%v", err, r, h.started)
+func TestSmokeReportsTimeoutWhileStartIsStillInProgress(t *testing.T) {
+	o, l := options(t)
+	rep, err := NewReporter(l.Root)
+	if err != nil {
+		t.Fatal(err)
+	}
+	h := &smokeHost{}
+	release := make(chan struct{})
+	unblock := sync.OnceFunc(func() { close(release) })
+	defer unblock()
+	started := make(chan struct{})
+	done := make(chan error, 1)
+	deps := Deps{SmokeWait: 50 * time.Millisecond, Call: func(method string, params any) (json.RawMessage, error) {
+		if method == wire.CallAgentsStart.Name {
+			close(started)
+			<-release
+		}
+		return h.call(method, params)
+	}}
+	go func() { done <- Smoke(t.Context(), o, deps, rep, func(string, ...any) {}) }()
+	select {
+	case <-started:
+	case err := <-done:
+		t.Fatalf("smoke returned before the start call: %v", err)
+	}
+	deadline := time.After(time.Second)
+	tick := time.NewTicker(time.Millisecond)
+	defer tick.Stop()
+	for {
+		r := lastOf(reports(t, l), wire.MachineSetupStepIDSmoke)
+		if r != nil && r.State == wire.MachineSetupStateFailed {
+			if !strings.Contains(*r.Error, "did not answer and finish") {
+				t.Fatalf("unexpected failure: %s", *r.Error)
+			}
+			break
+		}
+		select {
+		case <-deadline:
+			t.Fatal("the deadline expired without a failure report while start was blocked")
+		case <-tick.C:
+		}
+	}
+	unblock()
+	if err := <-done; err == nil || h.archived != 1 {
+		t.Fatalf("err=%v archived=%d", err, h.archived)
+	}
+	if _, err := os.Stat(filepath.Join(l.Dir, "smoke")); !errors.Is(err, os.ErrNotExist) {
+		t.Fatalf("scratch project still exists: %v", err)
+	}
+}
+
+func TestSmokeReportsWhyAutoCannotStart(t *testing.T) {
+	reason := "No runtime can take this session. Claude: not signed in; Codex: out."
+	h := &smokeHost{startError: errors.New(reason)}
+	err, r, l := runSmoke(t, h, time.Second)
+	if err == nil || r == nil || r.State != wire.MachineSetupStateFailed || *r.Error != reason || h.archived != 0 {
+		t.Fatalf("err=%v report=%+v archived=%d", err, r, h.archived)
+	}
+	if _, err := os.Stat(filepath.Join(l.Dir, "smoke")); !errors.Is(err, os.ErrNotExist) {
+		t.Fatalf("scratch project still exists: %v", err)
 	}
 }
 
@@ -184,9 +255,8 @@ func TestSignInWaitsForTheClientThenNeedsYouThenIsDone(t *testing.T) {
 	}
 }
 
-// #6853: a person who signs in after SignInWait still finishes step 7. Before, the step
-// failed after SignInWait and nothing ran steps 7 and 8 again.
-func TestSignInKeepsWaitingPastSignInWait(t *testing.T) {
+// #6853: a person can sign in after the step asks for help.
+func TestSignInKeepsWaitingForThePerson(t *testing.T) {
 	h := &smokeHost{}
 	o, l := options(t)
 	o.Runtimes = []string{"claude"}
@@ -194,9 +264,9 @@ func TestSignInKeepsWaitingPastSignInWait(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	d := Deps{Call: signInAfterAsked(t, h, l, 50*time.Millisecond), Poll: time.Millisecond, KeyWait: time.Millisecond, SignInWait: 5 * time.Millisecond}
+	d := Deps{Call: signInAfterAsked(t, h, l, 50*time.Millisecond), Poll: time.Millisecond, KeyWait: time.Millisecond}
 	if err := SignIn(signInContext(t), o, d, rep, func(string, ...any) {}); err != nil {
-		t.Fatalf("a sign-in after SignInWait did not finish step 7: %v", err)
+		t.Fatalf("a delayed sign-in did not finish step 7: %v", err)
 	}
 	want := []wire.MachineSetupState{wire.MachineSetupStateRunning, wire.MachineSetupStateNeedsYou, wire.MachineSetupStateDone}
 	if got := signInStates(t, l); fmt.Sprint(got) != fmt.Sprint(want) {
@@ -241,7 +311,7 @@ func TestSignInSaysEachStateInOrderWhenTheDaemonIsSlow(t *testing.T) {
 		time.Sleep(15 * time.Millisecond)
 		return later(method, params)
 	}
-	d := Deps{Call: slow, Poll: time.Millisecond, KeyWait: time.Millisecond, SignInWait: 10 * time.Millisecond}
+	d := Deps{Call: slow, Poll: time.Millisecond, KeyWait: time.Millisecond}
 	if err := SignIn(signInContext(t), o, d, rep, func(string, ...any) {}); err != nil {
 		t.Fatal(err)
 	}
