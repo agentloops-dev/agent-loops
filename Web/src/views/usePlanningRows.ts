@@ -1,9 +1,9 @@
 import { useEffect, useMemo, useState } from "preact/hooks";
 import type { Store } from "../model/store";
 
-interface PlanningItem { ref: string; title: string }
+export interface PlanningItem { ref: string; title: string }
 interface Read<Item> { project: string; items: Item[]; at: number }
-type ReadHost<Item> = (store: Store, project: string, host: string) => Promise<{ items: Item[]; resolving: boolean }>;
+export type ReadHost<Item> = (store: Store, project: string, host: string) => Promise<{ items: Item[]; resolving: boolean }>;
 
 export function usePlanningRows<Item extends PlanningItem>(
   store: Store, project: string, hostKey: string, refresh: number, readHost: ReadHost<Item>,

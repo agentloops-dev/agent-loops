@@ -35,6 +35,7 @@ export type PageDraw =
   | { kind: "work"; work: WorkKind }
   | { kind: "timeline" }
   | { kind: "goals" }
+  | { kind: "lanes" }
   | { kind: "deploys" }
   | { kind: "next" }
   | { kind: "docs" }
@@ -103,6 +104,7 @@ export const navPages: Record<NavSection, readonly NavPage[]> = {
         { id: "deploys", title: "Deploys", group: "Work", flag: "work", draw: { kind: "deploys" } } satisfies NavPage,
         { id: "timeline", title: "Timeline", group: "Work", flag: "work", draw: { kind: "timeline" } } satisfies NavPage,
         { id: "goals", title: "Goals", group: "Work", flag: "work", draw: { kind: "goals" } } satisfies NavPage,
+        { id: "lanes", title: "Lanes", group: "Work", flag: "work", draw: { kind: "lanes" } } satisfies NavPage,
       ] : [],
     ]),
   ],

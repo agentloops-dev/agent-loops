@@ -23,8 +23,9 @@ import {
 import { go } from "../route";
 import { keepWork, keptWorkRead } from "../model/workCache";
 import { Choice, workProjects } from "./Work";
-import { planningProject as project, useGoalStrip } from "./WorkGoalStrip";
-import { useLaneBoard, WorkLaneBoard } from "./WorkLaneBoard";
+import { useGoalStrip } from "./WorkGoalStrip";
+import { planningProject as project } from "./WorkPlanningPage";
+import { useLaneBoard } from "./WorkLaneBoard";
 import { choiceFrom, choiceWords, rememberEach, remembered } from "../model/workRemembered";
 import { EmptyState, ErrorStrip, FilterMenu, LabelChip, PlaceholderRows, PriorityChip, RefreshButton, StateIcon, WorkFooter } from "./WorkParts";
 import { pageCount, pageFooterState } from "../model/workFooter";
@@ -327,7 +328,6 @@ export function WorkTimeline({ store }: { store: Store }) {
         : projects.length === 0 ? <EmptyState kind="timeline" title={noProjectTitle} line={noProject} />
         : (
           <>
-            {lanes.items.length > 0 && <WorkLaneBoard lanes={lanes.items} />}
             {t === null && problems.length > 0 && !reading.value
               ? <ErrorStrip lines={problems} retry={refresh} middle title={couldNotReadTimeline} />
               : <Plot timeline={t ?? { epics: [], releases: [] }} drawn={t !== null} reading={reading.value}
