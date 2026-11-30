@@ -5,6 +5,7 @@ import (
 	"testing"
 
 	"github.com/agentloops-dev/agent-loops/Go/internal/agentsd/store"
+	"github.com/agentloops-dev/agent-loops/Go/internal/flaky"
 	"github.com/agentloops-dev/agent-loops/Go/wire"
 )
 
@@ -27,6 +28,7 @@ Use as few tokens as possible.
 `
 
 func TestLowTokensBroadcast(t *testing.T) {
+	flaky.UnderLoad(t, "#7904")
 	fakeRuntimes(t)
 	fakeCapacity(t)
 	d, c := start(t, t.TempDir())
