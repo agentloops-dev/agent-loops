@@ -25,13 +25,10 @@ func TestCapabilitiesAreWhatTheHostServes(t *testing.T) {
 			t.Errorf("%s is in the list, and %s, one of its methods, is not served", c, method)
 		}
 	}
-	for _, c := range []string{wire.CapAgents1, wire.CapChatBranch1, wire.CapAgentsFind1, wire.CapProvidersCarry4} {
+	for _, c := range []string{wire.CapAgents1, wire.CapChatBranch1, wire.CapAgentsFind1, wire.CapProvidersCarry4, wire.CapProvidersCarry5} {
 		if !slices.Contains(list, c) {
 			t.Errorf("%s is not in the list", c)
 		}
-	}
-	if slices.Contains(list, wire.CapProvidersCarry5) {
-		t.Error("the host advertised group carry before it could serve the calls")
 	}
 	t.Setenv("AGENTS_TEST_DROP_CAPABILITIES", wire.CapChatBranch1)
 	if slices.Contains(d.Capabilities(), wire.CapChatBranch1) {
