@@ -20,7 +20,10 @@ public extension DaemonAPI.Notification {
 }
 
 public extension DaemonAPI {
-    struct MachineGroup: Codable, Sendable, Hashable {
+    typealias MachineGroup = MachineGroupResponse<MachineGroupPage>
+    typealias MachineGroupSummary = MachineGroupResponse<MachineGroupCounts>
+
+    struct MachineGroupFields: Codable, Sendable, Hashable {
         public var id: String
         public var name: String
         public var provider: ProviderID
@@ -36,8 +39,43 @@ public extension DaemonAPI {
         public var rev: Int
         public var forgotten: Bool?
         public var forgottenAt: Date?
+    }
+
+    struct MachineGroupPage: Codable, Sendable, Hashable {
         public var members: [MachineGroupMember]
         public var next: String?
+    }
+
+    struct MachineGroupCounts: Codable, Sendable, Hashable {
+        public var memberCount: Int
+        public var machineCount: Int
+    }
+
+    @dynamicMemberLookup
+    struct MachineGroupResponse<Details: Codable & Sendable & Hashable>: Codable, Sendable, Hashable {
+        public var group: MachineGroupFields
+        public var details: Details
+
+        public subscript<Value>(dynamicMember keyPath: WritableKeyPath<MachineGroupFields, Value>) -> Value {
+            get { group[keyPath: keyPath] }
+            set { group[keyPath: keyPath] = newValue }
+        }
+
+        public subscript<Value>(dynamicMember keyPath: WritableKeyPath<Details, Value>) -> Value {
+            get { details[keyPath: keyPath] }
+            set { details[keyPath: keyPath] = newValue }
+        }
+
+        // Both sets of fields are at the top level of the wire object.
+        public init(from decoder: any Decoder) throws {
+            group = try MachineGroupFields(from: decoder)
+            details = try Details(from: decoder)
+        }
+
+        public func encode(to encoder: any Encoder) throws {
+            try group.encode(to: encoder)
+            try details.encode(to: encoder)
+        }
     }
 
     struct MachineGroupApproveInstall: Codable, Sendable, Hashable {
@@ -245,25 +283,5 @@ public extension DaemonAPI {
             self.environment = environment
             self.rev = rev
         }
-    }
-
-    struct MachineGroupSummary: Codable, Sendable, Hashable {
-        public var id: String
-        public var name: String
-        public var provider: ProviderID
-        public var providerGroup: String
-        public var environment: MachineEnvironment
-        public var owner: String
-        public var install: MachineGroupInstallApproval?
-        public var listedAt: Date?
-        public var listProblem: String?
-        public var desired: Int?
-        public var min: Int?
-        public var max: Int?
-        public var rev: Int
-        public var forgotten: Bool?
-        public var forgottenAt: Date?
-        public var memberCount: Int
-        public var machineCount: Int
     }
 }
