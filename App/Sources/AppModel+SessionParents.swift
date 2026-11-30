@@ -76,8 +76,11 @@ extension AppModel {
     /// Under a lead, at the top or back under the starter: the row moves at once, the host is
     /// asked with the row's revision, and a refusal puts it back with the daemon's reason. A
     /// revision that moved on is read again and tried once more.
-    func setParent(_ id: UUID, _ placement: SessionPlacement, offeringUndo: Bool = true) async {
-        guard let agent = work.agent(id), SessionPlacement(of: agent) != placement else { return }
+    @discardableResult
+    func setParent(
+        _ id: UUID, _ placement: SessionPlacement, offeringUndo: Bool = true, showProblem: Bool = true
+    ) async -> String? {
+        guard let agent = work.agent(id), SessionPlacement(of: agent) != placement else { return nil }
         let leadTitle = placement.leadID.flatMap { work.agent($0) }.map(SessionParents.title)
         let undo = offeringUndo ? SessionUndo.parent(agent, to: placement, lead: leadTitle) : nil
         let host = agent.host
@@ -100,13 +103,14 @@ extension AppModel {
             }
             return false
         }
-        if sent {
-            offer(undo)
-            AccessibilityNotification.Announcement(SessionParents.moved(placement, lead: leadTitle) + ".").post()
-        } else {
+        guard sent else {
             let line = SessionParents.couldNotMove(SessionParents.title(agent), refusal ?? "")
-            problem = line
+            if showProblem { problem = line }
             AccessibilityNotification.Announcement(line).post()
+            return line
         }
+        offer(undo)
+        AccessibilityNotification.Announcement(SessionParents.moved(placement, lead: leadTitle) + ".").post()
+        return nil
     }
 }
