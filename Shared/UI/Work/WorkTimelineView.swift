@@ -390,11 +390,8 @@ struct WorkTimelinePane: View {
 
     private func loadLanes(_ request: WorkPlanningRequest) async {
         laneReads = laneReads.filter { request.hosts.contains($0.key) && $0.value.project == request.project }
-        let params = DaemonAPI.WorkLaneBoardRequest(project: request.project)
         await loadPlanning(request, read: { host in
-            let answer = try await model.forge(DaemonAPI.Method.workLaneBoard, params,
-                                               returning: DaemonAPI.WorkLaneBoard.self, on: host)
-            return (answer.lanes, answer.resolving)
+            try await readWorkLanes(model: model, project: request.project, host: host)
         }, remember: { laneReads[$0] = $1 })
     }
 
@@ -528,11 +525,6 @@ struct WorkTimelinePane: View {
             let goals = WorkPlanningRows(goalRequest, reads: goalReads, title: \.title)
             let lanes = WorkPlanningRows(laneRequest, reads: laneReads, title: \.title)
             VStack(spacing: 0) {
-                if !lanes.items.isEmpty {
-                    WorkLaneBoard(lanes: lanes.items) { ref in
-                        model.follow(WorkPlace(kind: .issue, ref: ref), window: openWorkWindow)
-                    }
-                }
                 if !drawn, !state.pending, !lines.isEmpty {
                     // Nothing read: what the machines said in the middle, with Try again.
                     WorkEmptyState(symbol: "exclamationmark.triangle", title: WorkTimeline.couldNotRead,

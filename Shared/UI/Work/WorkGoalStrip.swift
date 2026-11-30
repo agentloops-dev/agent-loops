@@ -150,27 +150,34 @@ func loadPlanning<Item: Sendable>(
     }
 }
 
-struct WorkGoalsPage: View {
-    let model: any WorkModel
+struct WorkPlanningPage<Item: Identifiable & Sendable, Content: View>: View where Item.ID == String {
+    let projects: [WorkList.Project]
     let selection: WorkTimelineState
+    let machines: [MachineRef]
+    let kind: WorkList.Kind
+    let title: KeyPath<Item, String>
+    let empty: String
+    let unavailable: String
+    let problem: String
+    let read: @MainActor @Sendable (String, MachineRef) async throws -> ([Item], Bool)
+    let content: ([Item]) -> Content
     @State private var refresh = 0
     @State private var completed: WorkPlanningRequest?
     @State private var answered = 0
-    @State private var reads: [MachineRef: WorkPlanningRead<DaemonAPI.WorkGoalSummary>] = [:]
+    @State private var reads: [MachineRef: WorkPlanningRead<Item>] = [:]
 
     var body: some View {
-        let projects = model.timelineProjects
         let selected = projects.first { $0.id == selection.project } ?? projects.first
-        let hosts = model.goalStripMachines.filter { host in
+        let hosts = machines.filter { host in
             selected?.folders.contains { $0.hasPrefix(host.rawValue + "|") } == true
         }
         let request = WorkPlanningRequest(project: selected?.id ?? "", hosts: hosts, refresh: refresh)
-        let rows = WorkPlanningRows(request, reads: reads, title: \.title)
+        let rows = WorkPlanningRows(request, reads: reads, title: title)
         let readAt = rows.readAt ?? hosts.compactMap { host in
             reads[host].flatMap { $0.project == request.project ? $0.at : nil }
         }.min()
         let reading = !hosts.isEmpty && completed != request
-        let unavailable = !reading && answered == 0
+        let failed = !reading && answered == 0
         VStack(spacing: 0) {
             if projects.count > 1 {
                 WorkFilterMenu(name: "Project",
@@ -183,13 +190,13 @@ struct WorkGoalsPage: View {
             }
             ScrollView {
                 if !rows.items.isEmpty {
-                    WorkGoalStrip(items: rows.items)
+                    content(rows.items)
                 } else if projects.isEmpty {
-                    WorkEmptyState(symbol: WorkList.Kind.goals.sidebarIcon, title: "No project to show")
-                } else if hosts.isEmpty || unavailable {
-                    WorkEmptyState(symbol: WorkList.Kind.goals.sidebarIcon, title: "Goals unavailable")
+                    WorkEmptyState(symbol: kind.sidebarIcon, title: "No project to show")
+                } else if hosts.isEmpty || failed {
+                    WorkEmptyState(symbol: kind.sidebarIcon, title: unavailable)
                 } else if !reading {
-                    WorkEmptyState(symbol: WorkList.Kind.goals.sidebarIcon, title: "No goals")
+                    WorkEmptyState(symbol: kind.sidebarIcon, title: empty)
                 }
             }
             .refreshable { refresh += 1 }
@@ -206,7 +213,7 @@ struct WorkGoalsPage: View {
             completed = nil
             reads = reads.filter { hosts.contains($0.key) && $0.value.project == request.project }
             let count = await loadPlanning(request, read: { host in
-                try await readWorkGoals(model: model, project: request.project, host: host)
+                try await read(request.project, host)
             }, remember: { reads[$0] = $1 })
             guard !Task.isCancelled else { return }
             answered = count
@@ -216,6 +223,6 @@ struct WorkGoalsPage: View {
 
     private func problems(_ request: WorkPlanningRequest) -> [String] {
         guard completed == request, !request.hosts.isEmpty, answered < request.hosts.count else { return [] }
-        return ["Some machines could not read goals."]
+        return [problem]
     }
 }

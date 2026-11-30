@@ -28,7 +28,14 @@ struct WorkView: View {
             } else if place.kind == .timeline {
                 WorkTimelinePane(model: model, state: model.workLists.timeline)
             } else if place.kind == .goals {
-                WorkGoalsPage(model: model, selection: model.workLists.timeline)
+                WorkPlanningPage(projects: model.timelineProjects, selection: model.workLists.timeline,
+                                 machines: model.goalStripMachines, kind: .goals, title: \.title,
+                                 empty: "No goals", unavailable: "Goals unavailable", problem: "Some machines could not read goals.",
+                                 read: { try await readWorkGoals(model: model, project: $0, host: $1) }) {
+                    WorkGoalStrip(items: $0)
+                }
+            } else if place.kind == .lanes {
+                WorkLanesPage(model: model, selection: model.workLists.timeline)
             } else {
                 WorkListPane(model: model, kind: place.kind, list: model.workLists[place.kind]).id(place.kind)
             }
@@ -93,6 +100,7 @@ extension WorkList.Kind {
         case .deploy: "server.rack"
         case .timeline: "timeline.selection"
         case .goals: "target"
+        case .lanes: "rectangle.split.3x1"
         }
     }
 
@@ -104,6 +112,7 @@ extension WorkList.Kind {
         case .deploy: "Every component in every environment: what is live, since when, and what goes next"
         case .timeline: "Your epics in time: when each started, what closed, and when it is forecast to close"
         case .goals: "Goals and their issue counts"
+        case .lanes: "Lanes and their ordered issues"
         }
     }
 }

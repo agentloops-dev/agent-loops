@@ -10,7 +10,7 @@ public enum WorkList {
         /// Deploys (#5270) is every component in every environment (`WorkDeploys`), Mac + web; its
         /// raw value is lineage's deploy kind, but a deploy node opens no Work page.
         /// Timeline (#4173) is the epics on a time axis (`WorkTimeline`), Core since #6044.
-        case issue, pr, release, deploy, timeline, goals
+        case issue, pr, release, deploy, timeline, goals, lanes
 
         public var id: Self { self }
 
@@ -22,6 +22,7 @@ public enum WorkList {
             case .deploy: "Deploys"
             case .timeline: "Timeline"
             case .goals: "Goals"
+            case .lanes: "Lanes"
             }
         }
 
@@ -667,7 +668,7 @@ public enum WorkList {
 
     /// The Work list a node's page is in: an issue, a PR or a release; nil for any other.
     public static func kind(of node: DaemonAPI.LineageNode) -> Kind? {
-        Kind(rawValue: node.kind).flatMap { $0 == .deploy || $0 == .timeline || $0 == .goals ? nil : $0 }
+        Kind(rawValue: node.kind).flatMap { $0 == .deploy || $0 == .timeline || $0 == .goals || $0 == .lanes ? nil : $0 }
     }
 
     // MARK: Actions (#3130)
