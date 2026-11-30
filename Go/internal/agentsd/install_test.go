@@ -388,8 +388,11 @@ mkdir -p "$p/node_modules/@x/adapter/dist" && echo 'ok' > "$p/node_modules/@x/ad
 	})
 	d.serveServerInstall(toolsets)
 
-	// Only the Node toolsets: a vendor's script or archive is the person's to run.
-	if d.recipe("codex") == nil || d.recipe("grok") != nil || d.recipe("opencode") != nil {
+	// Linux offers pinned Node toolsets and Grok's script.
+	if grok := d.recipe("grok"); grok == nil || grok.Script == nil {
+		t.Fatal("Grok needs a script recipe on Linux")
+	}
+	if d.recipe("codex") == nil || d.recipe("opencode") != nil || d.recipe("copilot") != nil || d.recipe("cursor") != nil {
 		t.Fatal("a server's recipes")
 	}
 	// musl, or a glibc older than Node's builds need, is refused before any download.
