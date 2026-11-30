@@ -39,23 +39,6 @@ enum StatusSecretsKind: Hashable {
     }
 }
 
-extension UserScopeState {
-    /// The person's outside accounts, from their settings.
-    var accounts: [DaemonAPI.OutsideAccount] {
-        (try? settings?.accounts?.decode(DaemonAPI.OutsideAccounts.self))?.accounts ?? []
-    }
-
-    /// A Status list's lines (#4161), newest operation first.
-    func statusLines(_ kind: StatusSecretsKind) -> [StatusSecretsWords.Line] {
-        let secrets = secrets?.secrets ?? []
-        return switch kind {
-        case .secrets: StatusSecretsWords.secretLines(secrets)
-        case .accounts: StatusSecretsWords.accountLines(accounts, secrets: secrets)
-        case .environment: []
-        }
-    }
-}
-
 /// The sidebar's Status ▸ Secrets and Status ▸ Accounts rows (#4161): the title, and at its end the
 /// age of the newest operation on any of them. Under it, in grey, the secret or account that operation was on, the
 /// operation when it is not a read, and the session that did it, when it is less than 4 hours old (#4931). The icon
@@ -67,16 +50,19 @@ struct StatusSecretsRow: View {
     var agentTitle: (UUID) -> String? = { _ in nil }
 
     var body: some View {
-        let lines = state.statusLines(kind)
-        let newest = StatusSecretsWords.newest(lines)
+        let newest: StatusSecretsWords.Line? = switch kind {
+        case .accounts: state.newestAccount
+        case .secrets: state.newestSecret
+        case .environment: nil
+        }
         TimelineView(.periodic(from: .now, by: 60)) { context in
-            let read = StatusSecretsWords.recentOperation(lines, now: context.date, agentTitle: agentTitle)
+            let read = StatusSecretsWords.recentOperation(newest, now: context.date, agentTitle: agentTitle)
             VStack(alignment: .leading, spacing: 1) {
                 HStack(alignment: .firstTextBaseline) {
                     Text(kind.title).foregroundStyle(.primary)
                     Spacer()
-                    if let newest {
-                        Text(StatusSecretsWords.ago(newest, now: context.date))
+                    if let at = newest?.at {
+                        Text(StatusSecretsWords.ago(at, now: context.date))
                             .foregroundStyle(.secondary).monospacedDigit()
                     }
                 }
