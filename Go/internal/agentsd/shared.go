@@ -14,6 +14,7 @@ import (
 
 	"github.com/agentloops-dev/agent-loops/Go/internal/agentsd/mcpcatalog"
 	"github.com/agentloops-dev/agent-loops/Go/internal/agentsd/store"
+	"github.com/agentloops-dev/agent-loops/Go/internal/hostsetup"
 	"github.com/agentloops-dev/agent-loops/Go/wire"
 )
 
@@ -120,7 +121,7 @@ func (d *Daemon) appHomes() map[string]string {
 	root := d.Store.Loc.Root
 	return map[string]string{
 		"antigravity": filepath.Join(root, "runtimes", "antigravity", "home"),
-		"opencode":    filepath.Join(root, "runtimes", "opencode", "data"),
+		"opencode":    hostsetup.OpenCodeDataHome(root),
 	}
 }
 
