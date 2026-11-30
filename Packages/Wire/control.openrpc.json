@@ -145,6 +145,27 @@
       }
     },
     {
+      "name": "artifacts/list",
+      "x-capability": "artifacts.browse/1",
+      "description": "List visible artifacts in a project.",
+      "paramStructure": "by-name",
+      "params": [
+        {
+          "name": "params",
+          "required": true,
+          "schema": {
+            "$ref": "schema/artifacts.schema.json#/definitions/ArtifactListAsk"
+          }
+        }
+      ],
+      "result": {
+        "name": "result",
+        "schema": {
+          "$ref": "schema/artifacts.schema.json#/definitions/ArtifactListPage"
+        }
+      }
+    },
+    {
       "name": "artifacts/put",
       "x-capability": "artifacts/1",
       "description": "A client (#5953): a new version of an artifact, as an OCI image manifest whose layers are blobs in the store; the head moves by a conditional write, and a writer whose parents are not the heads makes a second head, never an overwrite. The author is the caller's person.",
@@ -162,6 +183,27 @@
         "name": "result",
         "schema": {
           "$ref": "schema/artifacts.schema.json#/definitions/ArtifactPutResult"
+        }
+      }
+    },
+    {
+      "name": "artifacts/restore",
+      "x-capability": "artifacts.browse/1",
+      "description": "Append a version with the selected version's content.",
+      "paramStructure": "by-name",
+      "params": [
+        {
+          "name": "params",
+          "required": true,
+          "schema": {
+            "$ref": "schema/artifacts.schema.json#/definitions/ArtifactRestore"
+          }
+        }
+      ],
+      "result": {
+        "name": "result",
+        "schema": {
+          "$ref": "schema/artifacts.schema.json#/definitions/ArtifactGot"
         }
       }
     },

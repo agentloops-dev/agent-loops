@@ -925,6 +925,8 @@ export interface Artifact {
   deleted?: boolean;
   created: string;
   updated: string;
+  /** Total bytes in the current version, when known. */
+  size?: number;
 }
 
 /**
@@ -935,6 +937,8 @@ export interface ArtifactGet {
   ref: string;
   /** Also send each layer's bytes, at most 24 MiB in all; a larger version is refused. */
   content?: boolean;
+  /** Require the artifacts feature and access to an existing project. */
+  projectScoped?: boolean;
 }
 
 /** artifacts/get's answer: the record and the version the ref names. */
@@ -975,6 +979,23 @@ export interface ArtifactLayerPut {
   /** The file's name: no '/', at most 255 bytes. */
   title: string;
   data: Base64;
+}
+
+/** Read one page of the artifacts in a project. */
+export interface ArtifactListAsk {
+  topic: string;
+  name?: string;
+  kind?: ArtifactKind;
+  label?: string;
+  cursor?: string;
+  limit?: number;
+  changedSince?: string;
+}
+
+/** Project artifact summaries and the cursor for the next page. */
+export interface ArtifactListPage {
+  artifacts: Artifact[];
+  next?: string;
 }
 
 export interface ArtifactPolicyAsk {
@@ -1052,6 +1073,13 @@ export interface ArtifactPutResult {
   diverged?: boolean;
 }
 
+/** Append a copy of an older version when the selected artifact still has the expected head. */
+export interface ArtifactRestore {
+  ref: string;
+  version: string;
+  expectedHead: string;
+}
+
 /** One version: its manifest, as the record and the log say it. */
 export interface ArtifactVersion {
   /** Its place in the artifact's log, from 1. */
@@ -1089,6 +1117,8 @@ export interface ArtifactVersionsAsk {
   before?: number;
   /** At most 100; 0 is 50. */
   limit?: number;
+  /** Require the artifacts feature and access to an existing project. */
+  projectScoped?: boolean;
 }
 
 export interface ArtifactWriteRequest {
@@ -19823,20 +19853,23 @@ export const Shapes: Record<string, { required: readonly string[]; optional: rea
   Approval: { required: ["kind", "key", "title", "line", "actions"], optional: ["digest", "since", "agentID"] },
   ApprovalAnswer: { required: ["folder", "kind", "key", "action"], optional: ["digest", "note"] },
   ApprovalReadRequest: { required: ["folder", "kind", "key"], optional: [] },
-  Artifact: { required: ["id", "topic", "ref", "name", "kind", "head", "versions", "created", "updated"], optional: ["labels", "heads", "deleted"] },
-  ArtifactGet: { required: ["ref"], optional: ["content"] },
+  Artifact: { required: ["id", "topic", "ref", "name", "kind", "head", "versions", "created", "updated"], optional: ["labels", "heads", "deleted", "size"] },
+  ArtifactGet: { required: ["ref"], optional: ["content", "projectScoped"] },
   ArtifactGot: { required: ["artifact", "version"], optional: [] },
   ArtifactLayer: { required: ["mediaType", "digest", "size"], optional: ["title", "data"] },
   ArtifactLayerPut: { required: ["mediaType", "title", "data"], optional: [] },
+  ArtifactListAsk: { required: ["topic"], optional: ["name", "kind", "label", "cursor", "limit", "changedSince"] },
+  ArtifactListPage: { required: ["artifacts"], optional: ["next"] },
   ArtifactPolicyAsk: { required: ["topic"], optional: ["id", "number"] },
   ArtifactPolicyResult: { required: ["revision", "configured", "effective", "enforcement"], optional: ["lockMode", "retainUntil", "hold", "notice"] },
   ArtifactPolicyRules: { required: ["mutability", "retainDays"], optional: ["mode"] },
   ArtifactPolicySet: { required: ["topic", "revision"], optional: ["id", "number", "policy", "mode", "retainUntil", "hold"] },
   ArtifactPut: { required: ["topic", "id", "layers"], optional: ["name", "kind", "labels", "subject", "parents", "capture", "tombstone"] },
   ArtifactPutResult: { required: ["artifact", "version"], optional: ["diverged"] },
+  ArtifactRestore: { required: ["ref", "version", "expectedHead"], optional: [] },
   ArtifactVersion: { required: ["number", "digest", "ref", "created", "author"], optional: ["parents", "capture", "tombstone", "layers", "retainUntil", "hold", "enforcement", "lockMode"] },
   ArtifactVersionPage: { required: ["versions"], optional: ["next"] },
-  ArtifactVersionsAsk: { required: ["ref"], optional: ["before", "limit"] },
+  ArtifactVersionsAsk: { required: ["ref"], optional: ["before", "limit", "projectScoped"] },
   ArtifactWriteRequest: { required: ["agentID", "path", "text"], optional: ["base"] },
   AssessRuntimeRequest: { required: ["runtimeID", "folder"], optional: ["model"] },
   AssessRuntimeResult: { required: ["agentID", "reportPath"], optional: ["model"] },

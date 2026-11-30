@@ -77,6 +77,8 @@ public enum SidebarItem: Hashable, Sendable {
     case allMachines
     /// A folder's MCP servers (#753), under its folder when its `.agents/mcp.json` has any.
     case folderMCPServers(FolderKey)
+    /// The project artifact list on the Mac (#5958).
+    case projectArtifacts(FolderKey)
     /// A change waiting for an OK, on its Review page (#1472), by its `Approval.id`, from
     /// its row under Needs You or Review… on its card.
     case review(String, in: FolderKey)

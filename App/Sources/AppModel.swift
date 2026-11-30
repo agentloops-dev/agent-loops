@@ -805,6 +805,7 @@ final class AppModel {
             if folderPage == .archivedSessions { return .archivedSessions(key) }
             if folderPage == .archivedWorkflows { return .archivedWorkflows(key) }
             if folderPage == .mcpServers { return .folderMCPServers(key) }
+            if folderPage == .artifacts, artifactFeaturesOn { return .projectArtifacts(key) }
             if let openPin { return .pin(openPin, in: key) }
             if let selection { return .session(selection) }
             return composing ? .folder(key) : homeItem
@@ -838,6 +839,8 @@ final class AppModel {
                 showFolderPage(.archivedSessions, of: key)
             case .archivedWorkflows(let key):
                 showFolderPage(.archivedWorkflows, of: key)
+            case .projectArtifacts(let key):
+                if artifactFeaturesOn { showFolderPage(.artifacts, of: key) }
             case .folderMCPServers(let key):
                 showFolderPage(.mcpServers, of: key)
             case .review(let id, let key):
@@ -1206,6 +1209,7 @@ final class AppModel {
         case archivedWorkflows
         /// Its MCP servers and how each is doing (#753).
         case mcpServers
+        case artifacts
         /// A change waiting for an OK, by its `Approval.id` (#1472).
         case review(String)
     }
