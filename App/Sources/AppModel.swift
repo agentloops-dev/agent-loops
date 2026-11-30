@@ -2730,6 +2730,8 @@ final class AppModel {
         }
     }
 
+    @ObservationIgnored private var lastSummaryPreference: Bool?
+
     func refreshDisplayPreferences() async {
         guard let preferences = try? await macClient.call(DaemonAPI.Method.preferencesGet, Optional<String>.none,
                                                        returning: DaemonAPI.DisplayPreferences.self) else { return }
@@ -3781,6 +3783,11 @@ final class AppModel {
         case DaemonAPI.Notification.preferencesChanged:
             guard let preferences = try? params?.decode(DaemonAPI.DisplayPreferences.self) else { return }
             displayMirror.hostSaid(preferences)
+            let enabled = FeatureFlag.sessionSummary.isOn(in: preferences)
+            if lastSummaryPreference != enabled {
+                lastSummaryPreference = enabled
+                Task { await sendRuntimeChoicesToMachines() }
+            }
 
         case DaemonAPI.Notification.sandboxChanged:
             guard let settings = try? params?.decode(SandboxSettings.self) else { return }
@@ -5212,22 +5219,6 @@ final class AppModel {
         await act(.startNow, on: agentID) {
             try await self.client(forAgent: agentID).call(DaemonAPI.Method.agentsStartNow,
                                        DaemonAPI.AgentRequest(agentID: agentID))
-        }
-    }
-
-    /// Asks the session's host to write its summary again (#7322, `agents/summarise`): only
-    /// while the summary is shown (Alex on #7318), and the host writes only when a turn ended
-    /// since it last read. It answers at once; `agents/changed` brings the new text. Nothing
-    /// on a host without `session-summary/1`.
-    func summarise(_ agentID: UUID) async {
-        guard agent(agentID, has: Capability.sessionSummary1) else { return }
-        do {
-            _ = try await client(forAgent: agentID).call(DaemonAPI.Method.agentsSummarise,
-                                                         DaemonAPI.AgentRequest(agentID: agentID),
-                                                         returning: SessionSummary.self)
-        } catch {
-            // The page keeps the summary it has, with its time (gate 2, #7320).
-            Self.chatLog.info("agent \(agentID, privacy: .public): no summary asked: \(error.localizedDescription, privacy: .public)")
         }
     }
 

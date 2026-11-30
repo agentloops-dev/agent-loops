@@ -360,7 +360,7 @@ type Agent struct {
 	// The project its folder is in (#3276), as the folder's .agents/folder.json names it now. Absent for a folder in no project.
 	Project *string `json:"project,omitzero"`
 
-	// What is going on in the session, in a few sentences, written by a short call to the runtime's fastest model when a client opens the session in summary mode (#7321, epic #7318), not by the agent. Absent until one is written.
+	// What is going on in the session, in a few sentences, sent by the working agent when its status changes. Absent until one is written.
 	Summary *SessionSummary `json:"summary,omitzero"`
 }
 
@@ -16108,7 +16108,7 @@ type SessionSecrets struct {
 	Secrets []SessionSecret `json:"secrets"`
 }
 
-// A session's summary (#7321): at most 600 characters of text, when it was written, the last turn it read, and the model that wrote it.
+// A session's summary (#7321): at most 600 characters of text, when it was written, the turn that supplied it, and the model when known.
 type SessionSummary struct {
 	// What is going on: two to four sentences, at most 600 characters. Empty until the first is written.
 	Text string `json:"text"`
@@ -16116,7 +16116,7 @@ type SessionSummary struct {
 	// When the text was written: the view's Last update.
 	At *Date `json:"at,omitzero"`
 
-	// The TurnSummary.id of the last turn the text read, so a turn is not read twice.
+	// The turn that supplied the recap.
 	ThroughTurn *UUID `json:"throughTurn,omitzero"`
 
 	State SessionSummaryState `json:"state"`

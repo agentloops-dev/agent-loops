@@ -1647,5 +1647,27 @@
       ],
       "type": "object"
     }
+  },
+  {
+    "description": "Save a short recap for this session when its status changes.",
+    "inputSchema": {
+      "properties": {
+        "text": {
+          "type": "string",
+          "description": "Current status and next step."
+        },
+        "turn": {
+          "type": "string",
+          "description": "Turn ID from the current prompt."
+        }
+      },
+      "required": [
+        "text",
+        "turn"
+      ],
+      "type": "object"
+    },
+    "name": "update_session_summary",
+    "title": "Update session summary"
   }
 ]

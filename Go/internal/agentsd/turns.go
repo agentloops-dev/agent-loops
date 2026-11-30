@@ -26,6 +26,7 @@ import (
 // live is an agent with a runtime behind it: its session, its queue of prompts, and the
 // cards it is waiting on.
 type live struct {
+	summary summaryTurn
 	d       *Daemon
 	id      wire.UUID
 	mu      sync.Mutex
@@ -775,6 +776,12 @@ func (l *live) turn() bool {
 	if notices.text != "" {
 		bs = append([]wire.ContentBlock{textBlock(notices.text)}, bs...)
 		l.noticeTurn.Store(&turnEntry)
+	}
+	if a.Purpose == nil && d.flagOn(summaryFlag) {
+		l.beginSummaryTurn(turnEntry)
+		defer l.beginSummaryTurn("")
+		bs = append([]wire.ContentBlock{textBlock("Call update_session_summary with turn " + string(turnEntry) +
+			" when you reach a milestone, hit or clear a blocker, or need the person to act. Give the current status and next step before waiting.")}, bs...)
 	}
 	bs, s, stopped := l.addTurnBrief(bs)
 	if stopped || s == nil {

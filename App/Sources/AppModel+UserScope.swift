@@ -74,6 +74,8 @@ extension AppModel {
     }
 
     private func sendRuntimeChoices(to server: DaemonClient) async {
+        let recap = FeatureFlags.change(FeatureFlag.sessionSummary.rawValue, on: flags.isOn(.sessionSummary))
+        _ = try? await server.call(DaemonAPI.Method.preferencesSet, recap, returning: DaemonAPI.DisplayPreferences.self)
         _ = try? await server.call(DaemonAPI.Method.clientPermissionsSet, clientPermissions,
                                    returning: ClientPermissionSettings.self)
         _ = try? await server.call(DaemonAPI.Method.sandboxSet, sandboxSettings, returning: SandboxSettings.self)

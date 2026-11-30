@@ -442,9 +442,6 @@ struct ChatView: View {
                                cards: cards,
                                bottomInset: formHeight,
                                openChat: { showsChat = true })
-                // Written only while it is shown (Alex on #7318): when it opens, and again
-                // when a turn ends; the host reads only the turns since it last wrote.
-                .task(id: SummaryAsk(agent: agent)) { await model.summarise(agent.id) }
         } else {
             Transcript(agent: agent, bottomInset: formHeight, cards: cards)
         }
@@ -655,18 +652,5 @@ struct ChatView: View {
             .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { formHeight = $0 }
             // The window's toasts float above the bar (#4737).
             .liftsToasts()
-    }
-}
-
-/// When the summary asks its host again (#7322): when it opens, and when a turn ends.
-private struct SummaryAsk: Hashable {
-    let id: UUID
-    let state: AgentState
-    let reportAt: Date?
-
-    init(agent: Agent) {
-        id = agent.id
-        state = agent.state
-        reportAt = agent.report?.at
     }
 }
