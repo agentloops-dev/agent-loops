@@ -61,12 +61,10 @@ type Deps struct {
 	JoinWait, RuntimeWait time.Duration
 	// ScriptTimeout bounds one project's script.
 	ScriptTimeout time.Duration
-	// SignInWait bounds step 8's wait for its runtime to be available, after step 7 said it
-	// was signed in; SmokeWait
-	// bounds the smoke session's answer.
-	SignInWait, SmokeWait time.Duration
-	retryDelay            time.Duration
-	personWait            time.Duration
+	// SmokeWait bounds all attempts to get an answer and a finished turn.
+	SmokeWait  time.Duration
+	retryDelay time.Duration
+	personWait time.Duration
 	// RootFolder is where the first boot keeps root.sh and its result (RootFolder when empty);
 	// RootWait bounds the wait for that result (RootWait when zero).
 	RootFolder string
@@ -89,9 +87,6 @@ func (d *Deps) defaults() {
 	}
 	if d.ScriptTimeout == 0 {
 		d.ScriptTimeout = ScriptTimeout
-	}
-	if d.SignInWait == 0 {
-		d.SignInWait = 10 * time.Minute
 	}
 	if d.RootFolder == "" {
 		d.RootFolder = RootFolder

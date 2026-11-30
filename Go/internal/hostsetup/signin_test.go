@@ -71,7 +71,7 @@ func TestOpenCodeSmokeModelUsesOnlyOpenAI(t *testing.T) {
 		{"value":"openrouter/mini","name":"Mini"},
 		{"value":"openai/codex","name":"Codex"}
 	]`)}}
-	if model := smokeModel(options, "openai"); model == nil || *model != "openai/codex" {
+	if model := OpenCodeSmokeModel(options); model == nil || *model != "openai/codex" {
 		t.Fatalf("expected OpenAI model, got %v", model)
 	}
 	if model := smokeModel(options, "missing"); model != nil {
