@@ -4467,9 +4467,6 @@ type ControlStatus struct {
 
 	// Who this client belongs to (#994).
 	Person *ControlPerson `json:"person,omitzero"`
-
-	// The one line to run on a server so that it asks to join as this client's person, with no code (#994).
-	JoinCommand *string `json:"joinCommand,omitzero"`
 }
 
 type Cost struct {

@@ -9,10 +9,6 @@ import { managedBy, orgName, setBy, suspendedBy, waitingFirstSignIn } from "./si
 /** The roles, in the order the menu shows them. */
 export const roles: UserRole[] = ["admin", "member"];
 
-/** Under your own row, when the control plane gives a join command: a server joins as you with no code. */
-export const joinCommandTitle = "Add a machine without a code";
-export const joinCommandNote = "Run it on the machine. It shows a code; approve it here.";
-
 /** A role in a person's words. */
 export function roleWord(role: UserRole): string {
   return role === "admin" ? "Admin" : "Member";

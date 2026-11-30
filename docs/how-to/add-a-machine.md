@@ -88,14 +88,6 @@ The machine runs the remaining steps when it connects to the control plane. A sm
 that passed stays passed. For **Root set-up**, the machine reads the result of root.sh again.
 The installer also works in a Docker container.
 
-### Or let it ask to join
-
-A server can join with no code, by your approval (#994). In **Settings ▸ People**, copy the
-line under **Add a machine without a code**, and run it on the server. It says **Waiting
-for approval** and a short code. On your client, a card says **devbox wants to join as
-you**, with the same code: click **Approve**. See
-[Invite someone](invite-someone.md#approve-a-machine-that-asks-to-join).
-
 ### Or add it over ssh
 
 1. In the sidebar's **Machines** menu, choose **Register a Machine…**, then choose
