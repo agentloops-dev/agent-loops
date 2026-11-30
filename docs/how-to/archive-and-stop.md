@@ -153,7 +153,7 @@ it. An event or a chat that named it just says "another agent".
 - To change how long, up to 90 days, see **Settings ▸
   General ▸ Archived agents** in the [settings reference](../reference/settings.md).
 
-Deleting removes only what Agent Loops keeps. It never touches your files, your commits, or the
+Deleting removes only what Dragon Rider keeps. It never touches your files, your commits, or the
 runtime's own copy of the conversation.
 
 To put a whole folder away, see [Add a folder](add-a-folder.md).

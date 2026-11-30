@@ -17,7 +17,7 @@ import (
 // (policylayers.TrailersOn). The worktree's commit-msg hook and the agents' tool
 // commit_trailers ask it; an agent types no trailer by hand.
 //
-//   - Managed-by is Agent Loops, the app that ran the work (#7174). It does not say that the
+//   - Managed-by is Dragon Rider, the app that ran the work (#7174). It does not say that the
 //     app wrote the code: the runtime's own Co-authored-by says who did.
 //   - Runtime is the runtime's name (claude-code, codex, opencode) and Model the model's id,
 //     without Claude's claude- prefix (opus-5-5); another model's id stays as it is.

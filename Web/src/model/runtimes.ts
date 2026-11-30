@@ -346,6 +346,7 @@ export const machineSignInWords = {
   copied: "Copied",
   pasteCode: "Then paste the code the page gives:",
   pasteCodeLabel: "Paste Code",
+  codeFailed: "Could not sign in with that code. Try again for a new link.",
   pasteRefused: "Your browser did not allow the paste. Allow it for this page, then try again.",
   typeCode: "Then type this code on the page:",
   codexNote: "If OpenAI does not take the code, turn on device code sign-in in ChatGPT’s security settings.",

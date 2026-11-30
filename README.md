@@ -1,10 +1,10 @@
-# Agent Loops
+# Dragon Rider SEP
 
-Agent Loops is agentic software delivery: agents take the work from idea to epic, from epic
+Dragon Rider SEP is a software engineering platform for agentic delivery: agents take the work from idea to epic, from epic
 to merged pull request, and through deployment and rollback, and a person is not necessary
-for each step. Keep your editor and your coding agent. Agent Loops runs several agents at
+for each step. Keep your editor and your coding agent. Dragon Rider runs several agents at
 once, shows which one needs you, and lets you answer them from your phone.
-[Why Agent Loops](https://docs.agentloops.dev/explanation/why-agents/)
+[Why Dragon Rider](https://docs.agentloops.dev/explanation/why-agents/)
 
 A Mac app, rebuilt one feature at a time against a written spec.
 
@@ -27,32 +27,32 @@ by themselves on a schedule or when something happens.
 The way in is [agentloops.dev](https://agentloops.dev): sign up in a browser with Apple,
 Google or GitHub, and get a control plane of your own, with nothing to install. A person on
 their own is an account with one person. A Mac then joins it as a machine for its local
-folders: in Agent Loops, **Settings ▸ Control plane ▸ Connect to Another… ▸ Sign In to
+folders: in Dragon Rider, **Settings ▸ Control plane ▸ Connect to Another… ▸ Sign In to
 agentloops.dev**.
 
-On a Mac, Agent Loops is one app, **Agent Loops**: a download signed by us (Developer ID), not in
+On a Mac, Dragon Rider is one app, **Dragon Rider**: a download signed by us (Developer ID), not in
 the Mac App Store (#4224). It has the window, and it runs this Mac's agents and a control
 plane in the background, as two launch agents that macOS keeps running. The window starts
 no agent: it is a screen onto your agents, as the iPhone and iPad app is.
 
-The first time you open Agent Loops, it sets everything up with no question and no code: it
+The first time you open Dragon Rider, it sets everything up with no question and no code: it
 makes the control key, registers and starts the two launch agents, joins this Mac's host to
 the control plane, and pairs the window. Closing or quitting the window stops no agent.
 
-Beside the window and the iPhone and iPad app, Agent Loops serves itself as a web page for a
+Beside the window and the iPhone and iPad app, Dragon Rider serves itself as a web page for a
 browser on this Mac, at `http://localhost:8792`. **View ▸ Open in Browser** in the window,
 or **Open in Browser** in the menu bar, opens it and pairs that browser the first time. See
-[Use Agent Loops in a browser](https://docs.agentloops.dev/how-to/use-agents-in-a-browser/).
+[Use Dragon Rider in a browser](https://docs.agentloops.dev/how-to/use-agents-in-a-browser/).
 
 The control plane is yours: on your Mac, which is the default, or Hosted at agentloops.dev,
 or as several copies of `agents-control` in containers on hosting you rent, sharing an
 S3-compatible bucket. **Settings ▸ Control plane ▸ Connect to Another…** connects this Mac
 to another one. A Linux server becomes a host by running one command the window shows. See
-[Set up Agent Loops on this Mac](https://docs.agentloops.dev/how-to/set-up-on-this-mac/)
+[Set up Dragon Rider on this Mac](https://docs.agentloops.dev/how-to/set-up-on-this-mac/)
 and [The control plane](https://docs.agentloops.dev/explanation/control-plane/).
 
 The iPhone and iPad app is not in the App Store yet; its alpha is on TestFlight. The Mac
-app is its own download. Building from source, below, is for working on Agent Loops.
+app is its own download. Building from source, below, is for working on Dragon Rider.
 
 ## Build and run
 
@@ -65,7 +65,7 @@ The schemes:
 
 | Scheme | What it builds |
 |---|---|
-| `AgentsHost` | the Mac app, Agent Loops (`Agent Loops.app`): the window, with `agentsd` and `agents-control` (Go, built from `Go/`) |
+| `AgentsHost` | the Mac app, Dragon Rider (`Dragon Rider.app`): the window, with `agentsd` and `agents-control` (Go, built from `Go/`) |
 | `Remote` | the iPhone and iPad app |
 
 The web page lives in `Web/`: Preact and TypeScript, bundled by esbuild. Its build,
@@ -113,14 +113,14 @@ tree-sitter C grammars are the exception, and stay quiet with `-w`.
 ## The daemon
 
 The window runs nothing. The agents belong to a helper, `agentsd`, which is a host of the
-control plane. Agent Loops carries it at `Contents/Helpers/agentsd` and registers it with
+control plane. Dragon Rider carries it at `Contents/Helpers/agentsd` and registers it with
 macOS as a launch agent, so it runs with every window closed, starts at login, and never
 exits for being idle. On a Linux server the same daemon lives in `~/.agents-server`.
 
 The rest of this section is about the root every daemon keeps.
 
 ```sh
-# Is it running? (the launch agent that Agent Loops registers)
+# Is it running? (the launch agent that Dragon Rider registers)
 launchctl print gui/$(id -u)/com.alexecollins.agentshost.daemon | grep -E 'state|pid'
 
 # Everything it owns
@@ -143,12 +143,12 @@ ls ~/Library/Logs/Agents/
 ls ~/Library/Caches/com.alexecollins.agents/
 
 # By hand, as a host of a control plane, on a root of its own
-AGENTS_ROOT=/tmp/agents-branch "./build/DD-machine/Build/Products/Debug/Agent Loops.app/Contents/Helpers/agentsd" \
+AGENTS_ROOT=/tmp/agents-branch "./build/DD-machine/Build/Products/Debug/Dragon Rider.app/Contents/Helpers/agentsd" \
   --control-code '<host code>'
 ```
 
 Nothing is stored anywhere else, and the daemon is the only writer. To start again from
-nothing, stop both jobs (**Settings ▸ Machines ▸ This Mac ▸ Remove Agent Loops from This Mac…**,
+nothing, stop both jobs (**Settings ▸ Machines ▸ This Mac ▸ Remove Dragon Rider from This Mac…**,
 or `launchctl bootout` of both), and delete that directory.
 
 ## A second copy, beside the first
@@ -310,7 +310,7 @@ steps run out. It never touches the folder, or a worktree a process works in.
 It too arrives turned off.
 
 **Crash reports** (`.agents/workflows/crash-reports.md`, #392) runs once a day at 07:00. It
-reads the crash reports of Agent Loops (also under its old names, Agents and Agents Host), `agentsd` and `agents-control` written on
+reads the crash reports of Dragon Rider (also under its old names, Agents and Agents Host), `agentsd` and `agents-control` written on
 this Mac since its last run, with the window's crash notes and any of the Remote's reports
 already on the Mac, and files a `bug` issue for each distinct stack nothing tracks yet, or
 comments on the open one with the new count. It marks each crash live or scratch, changes

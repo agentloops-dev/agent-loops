@@ -29,7 +29,7 @@ export const imageHostsWords = {
   noneDetail: "Open a Work page with a blocked image and press Always allow.",
   firstRead: "Reading the list…",
   notRemoved: "Not removed. Try again.",
-  noMachine: "No machine keeps image hosts yet. Update Agent Loops on a machine to see them.",
+  noMachine: "No machine keeps image hosts yet. Update Dragon Rider on a machine to see them.",
 } as const;
 
 /** What a button says for a host: the host, or the end of a long one, which says who owns it. */

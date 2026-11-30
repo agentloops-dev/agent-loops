@@ -13,18 +13,18 @@ own documentation and from what the daemon already does (`Go/internal/agentsd/ru
 | **Copilot** | Yes, a token, not an API key: `COPILOT_GITHUB_TOKEN`, then `GH_TOKEN`, `GITHUB_TOKEN`. A fine-grained PAT (`github_pat_`) with the **Copilot Requests** permission, an OAuth `gho_` or an app `ghu_` token. Classic `ghp_` is refused. | Environment (overrides a stored login). Stored login: OS keychain `copilot-cli`; with no keychain, `~/.copilot/config.json` in plaintext. | `/login` ▸ device code at github.com/login/device. | One-time code. GitHub's device codes last 15 min (GitHub's OAuth docs; not on the Copilot page). | No. |
 | **Cursor** | Yes. `CURSOR_API_KEY` or `--api-key`, from the Cursor Dashboard. | Environment or flag. Stored login: "locally", path not documented. | `agent login` opens a browser; `NO_OPEN_BROWSER=1` prints the URL. **No device code.** | A URL only. Not in docs. | No. |
 | **Grok** | The CLI accepts `XAI_API_KEY`, but Agent Loops machine sign-in uses the subscription account flow (#7722). | Account session. Config is `~/.grok/config.toml` (or `$GROK_HOME`). | `grok login` (browser) and `grok login --device-auth` for ssh and headless hosts. | One-time code; lifetime not in docs. The CLI keeps the account session in its home. | No. |
-| **OpenCode** | Yes, per provider. Provider env vars (`OPENROUTER_API_KEY`, `AWS_BEARER_TOKEN_BEDROCK`, …), or `opencode auth login` for a key typed into its store. It works signed out on Zen's free models. | Its own `auth.json` (path not on the providers page) or the provider's variable. | Only for some providers: GitHub Copilot uses GitHub's device code (15 min). The rest take a key. | As Copilot for Copilot. | No. |
+| **OpenCode** | Machine setup uses the ChatGPT subscription sign-in (#7723). | OpenCode writes its OpenAI OAuth entry to `opencode/auth.json` under the data directory Agent Loops uses on that machine. | Follow the command in the setup step. Choose OpenAI and the ChatGPT subscription option. | OpenCode handles authorization. | No. |
 
 ## Result
 
-- **Most runtimes can take a key** (Copilot a token). A key can make step 7 automatic when the person has put it in Secrets. Grok is the exception: its machine setup uses the subscription account flow and does not read `XAI_API_KEY`.
-- **Only Codex, Grok and Copilot have a true device code** (Copilot and OpenCode-Copilot through GitHub). **Claude** has a browser link with a paste-back code. **Cursor** has a browser URL only. These are the sign-ins where step 7 says **waiting for you**.
+- **Most runtimes can take a key** (Copilot a token). A key can make step 7 automatic when the person has put it in Secrets. Grok and OpenCode use their subscription account flows.
+- **Codex, Grok and Copilot** have a device code. **Claude** has a browser link with a paste-back code. **Cursor** has a browser URL only. **OpenCode** runs its own sign-in from a terminal.
 - **No runtime documents one login on several machines**, so nothing is copied from the Mac. Codex's `auth.json` copy and the Enterprise access token are noted, not built.
 - **Where to write.** Use the runtime's documented sign-in method as the machine's user, never root. Grok keeps the subscription account session in its home on that machine; machine setup does not use a key.
 
 ## Secret names step 7 looks for
 
-`ANTHROPIC_API_KEY` or `CLAUDE_CODE_OAUTH_TOKEN` (Claude), `OPENAI_API_KEY` (Codex), `COPILOT_GITHUB_TOKEN` (Copilot), `CURSOR_API_KEY` (Cursor), and the provider's own variable (OpenCode). Grok signs in with its account on the machine (#7722).
+`ANTHROPIC_API_KEY` or `CLAUDE_CODE_OAUTH_TOKEN` (Claude), `OPENAI_API_KEY` (Codex), `COPILOT_GITHUB_TOKEN` (Copilot), and `CURSOR_API_KEY` (Cursor). Grok signs in with its account on the machine (#7722). OpenCode uses the machine's OpenAI OAuth entry (#7723).
 
 ## Not settled by reading (slice 6 measures it)
 

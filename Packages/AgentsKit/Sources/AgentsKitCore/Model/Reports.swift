@@ -29,14 +29,20 @@ public extension DaemonAPI {
         }
     }
 
-    /// Me, or every person (#1804). There is no group lens (#5278).
+    /// Me, every person (#1804), or a project across machines (#5277).
     enum ReportScopeKind: String, Codable, Sendable, Hashable, CaseIterable {
-        case me, org
+        case me, org, project
     }
 
     /// Whose rows a report adds up (#1804).
     struct ReportScope: Codable, Sendable, Hashable {
         public var kind: ReportScopeKind
+        public var project: String?
+
+        public init(kind: ReportScopeKind, project: String? = nil) {
+            self.kind = kind
+            self.project = project
+        }
     }
 
     /// A scope the caller may see, with its name (#1804).

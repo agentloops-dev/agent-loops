@@ -19,6 +19,9 @@ func TestSignInKeyGivesAKeyThatDoesNotAsk(t *testing.T) {
 	if err := d.saveSecret("XAI_API_KEY", flagged, true); err != nil {
 		t.Fatal(err)
 	}
+	if err := d.saveSecret("OPENROUTER_API_KEY", plain, false); err != nil {
+		t.Fatal(err)
+	}
 
 	got, err := d.signInKey("codex")
 	if err != nil || got.Name == nil || *got.Name != "OPENAI_API_KEY" || got.Value == nil || *got.Value != plain {
@@ -31,6 +34,10 @@ func TestSignInKeyGivesAKeyThatDoesNotAsk(t *testing.T) {
 	got, err = d.signInKey("claude")
 	if err != nil || got.Value != nil || len(got.Refused) != 0 || len(got.Looked) != 2 {
 		t.Fatalf("claude has none set: %+v %v", got, err)
+	}
+	got, err = d.signInKey("opencode")
+	if err != nil || got.Value != nil || len(got.Looked) != 0 || len(got.Refused) != 0 {
+		t.Fatalf("OpenCode uses no setup key: %+v %v", got, err)
 	}
 	if _, err := d.signInKey("nothing"); err == nil {
 		t.Fatal("an unknown runtime was answered")

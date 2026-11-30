@@ -357,7 +357,7 @@ func TestFreshLeavesAPastedTokenAlone(t *testing.T) {
 func TestARefusedRefreshIsDisconnected(t *testing.T) {
 	c, fake, store, now := carrier(t)
 	connect(t, c, fake)
-	// The person removed Agent Loops at DigitalOcean.
+	// The person removed Dragon Rider at DigitalOcean.
 	fake.mu.Lock()
 	fake.refresh = map[string]string{}
 	fake.mu.Unlock()

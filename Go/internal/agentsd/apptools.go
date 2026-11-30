@@ -75,6 +75,7 @@ func appToolCalls() []appTool {
 		{"wait_for_event", (*Daemon).waitForEvent},
 		{"cancel_wait", (*Daemon).cancelWait},
 		{"show_file", (*Daemon).showFile},
+		{"update_session_summary", (*Daemon).updateSessionSummary},
 		{"suggest_next_prompt", (*Daemon).suggestNextPrompt},
 		{"notify", (*Daemon).notify},
 		{"hang_up", (*Daemon).hangUp},

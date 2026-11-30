@@ -409,7 +409,7 @@ func TestAnIdleHostIsStoppedAndSaysSo(t *testing.T) {
 	}
 	h.router.setOnline(devbox, false)
 	r := h.waitFor("stopped", devbox, 5, func(r row) bool { return deref(r.Workspace.StoppedBy) != "" })
-	if deref(r.Workspace.StoppedBy) != "Stopped by Agent Loops after 2 minutes idle" {
+	if deref(r.Workspace.StoppedBy) != "Stopped by Dragon Rider after 2 minutes idle" {
 		t.Errorf("%q", deref(r.Workspace.StoppedBy))
 	}
 }
@@ -866,7 +866,7 @@ func TestAMakeShowsItsStepsOnItsRowUntilItJoins(t *testing.T) {
 	h.provider.mu.Lock()
 	h.provider.firstBootRuns = true
 	h.provider.createTakes = 300 * time.Millisecond
-	h.provider.said = []string{"Made an ssh key for Agent Loops and added it to your DigitalOcean account.",
+	h.provider.said = []string{"Made an ssh key for Dragon Rider and added it to your DigitalOcean account.",
 		"Made droplet machine-1 in San Francisco 3: 2 vCPUs · 4 GB · 80 GB disk · $24/month."}
 	h.provider.mu.Unlock()
 	done := make(chan error, 1)
@@ -905,7 +905,7 @@ func TestAMakeShowsItsStepsOnItsRowUntilItJoins(t *testing.T) {
 		}
 		return nil
 	})
-	if started == nil || *started != "Started machine-1; installing Agent Loops on it, then it joins" {
+	if started == nil || *started != "Started machine-1; installing Dragon Rider on it, then it joins" {
 		t.Errorf("step 2 says %v", started)
 	}
 }

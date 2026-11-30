@@ -6,12 +6,12 @@
 // so the keyboard opens inside the tap, as Safari asks; it closes when the host says the tap was not
 // in a field that takes text (#4088, the Remote's #4091).
 import { useSignal } from "@preact/signals";
-import { useEffect, useRef } from "preact/hooks";
+import { useEffect, useLayoutEffect, useRef } from "preact/hooks";
 import type { Store } from "../model/store";
 import type { BrowserInputRequest, BrowserNavigateAction, UUID } from "../protocol/generated";
 import { Capability } from "../protocol/capabilities.generated";
 import { describe } from "../model/errors";
-import { editCommand, keyInput, modifiers, otherHolder, pagePoint, stopped, touchTyped, words } from "../model/machineBrowser";
+import { editCommand, fitted, keyInput, modifiers, otherHolder, pagePoint, stopped, touchTyped, words } from "../model/machineBrowser";
 import { openAgentLink } from "../model/agentLink";
 
 /** A Mac, iPhone or iPad: its shortcuts are ⌘, not Ctrl. */
@@ -22,6 +22,10 @@ const unnamed = (e: KeyboardEvent) => e.isComposing || e.key === "Unidentified" 
 
 export function AgentBrowserPane({ store, host, session }: { store: Store; host: string; session: string }) {
   const area = useRef<HTMLDivElement>(null);
+  const image = useRef<HTMLImageElement>(null);
+  // A temporary translation of the current JPEG in page pixels.
+  const scrollEcho = useSignal<{ x: number; y: number } | null>(null);
+  const echoTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   /** The hidden field a touch screen's keyboard types into (#4088). */
   const keys = useRef<HTMLTextAreaElement>(null);
   /** The newest press came from a finger, not a mouse or a pen. */
@@ -45,6 +49,32 @@ export function AgentBrowserPane({ store, host, session }: { store: Store; host:
   const heard = store.browserFrame.value;
   const frame = answered.value && heard?.host === host && state.status === "running" && !state.noTab ? heard.frame : null;
   const holder = otherHolder(state, session);
+  const fit = frame && size.value ? fitted(frame, size.value) : null;
+
+  const clearScrollEcho = () => {
+    if (echoTimer.current !== null) clearTimeout(echoTimer.current);
+    echoTimer.current = null;
+    scrollEcho.value = null;
+  };
+  useEffect(() => clearScrollEcho, [host, session, hidden.value, state.url]);
+  useLayoutEffect(() => {
+    // A new frame may have the same JPEG (for example at the end of a page).
+    // Otherwise keep the echo until the new image has loaded.
+    if (!frame || image.current?.complete) clearScrollEcho();
+  }, [frame, size.value]);
+
+  const echoScroll = (x: number, y: number) => {
+    if (!frame || !Number.isFinite(x) || !Number.isFinite(y) || (x === 0 && y === 0)) return;
+    const offset = scrollEcho.peek();
+    const limitX = frame.width / 4;
+    const limitY = frame.height / 4;
+    scrollEcho.value = {
+      x: Math.min(Math.max((offset?.x ?? 0) - x, -limitX), limitX),
+      y: Math.min(Math.max((offset?.y ?? 0) - y, -limitY), limitY),
+    };
+    // A page at its limit may send no frame.
+    echoTimer.current ??= setTimeout(clearScrollEcho, 300);
+  };
 
   useEffect(() => {
     const seen = () => { hidden.value = document.hidden; };
@@ -56,8 +86,7 @@ export function AgentBrowserPane({ store, host, session }: { store: Store; host:
     const el = area.current;
     if (!el) return;
     const observer = new ResizeObserver(() => {
-      const r = el.getBoundingClientRect();
-      size.value = { width: Math.round(r.width), height: Math.round(r.height) };
+      size.value = { width: el.clientWidth, height: el.clientHeight };
     });
     observer.observe(el);
     return () => observer.disconnect();
@@ -116,6 +145,7 @@ export function AgentBrowserPane({ store, host, session }: { store: Store; host:
         for (const input of [next, ...outbox.current]) copies.current.get(input)?.("");
         copies.current.clear();
         outbox.current = [];
+        clearScrollEcho();
         problem.value = describe(error);
       }
     }
@@ -123,6 +153,11 @@ export function AgentBrowserPane({ store, host, session }: { store: Store; host:
   };
   const send = (input: BrowserInputRequest) => {
     if (state.status !== "running") return;
+    if (input.kind === "wheel" && !input.modifiers) {
+      echoScroll(input.deltaX ?? 0, input.deltaY ?? 0);
+    } else if (input.kind !== "mouse" || input.type !== "mouseMoved") {
+      clearScrollEcho();
+    }
     const last = outbox.current[outbox.current.length - 1];
     if (input.kind === "mouse" && input.type === "mouseMoved" && last?.kind === "mouse" && last.type === "mouseMoved") {
       outbox.current[outbox.current.length - 1] = input;
@@ -149,6 +184,7 @@ export function AgentBrowserPane({ store, host, session }: { store: Store; host:
     }
   };
   const navigate = async (action: BrowserNavigateAction, url?: string) => {
+    clearScrollEcho();
     try {
       await store.link.call("browser/navigate", url === undefined ? { action } : { action, url }, host);
       problem.value = null;
@@ -161,7 +197,8 @@ export function AgentBrowserPane({ store, host, session }: { store: Store; host:
     const el = area.current;
     if (!el || !frame) return null;
     const r = el.getBoundingClientRect();
-    return pagePoint({ x: e.clientX - r.left, y: e.clientY - r.top }, r, frame);
+    return pagePoint({ x: e.clientX - r.left - el.clientLeft, y: e.clientY - r.top - el.clientTop },
+      { width: el.clientWidth, height: el.clientHeight }, frame);
   };
   const button = (e: MouseEvent) => (e.button === 2 ? "right" : e.button === 1 ? "middle" : "left");
   const mouse = (e: MouseEvent, type: string, which: string | null) => {
@@ -172,6 +209,7 @@ export function AgentBrowserPane({ store, host, session }: { store: Store; host:
   };
 
   const running = state.status === "running";
+  const offset = scrollEcho.value;
   return (
     <div class="agent-browser">
       <form class="agent-browser-bar" onSubmit={(e) => {
@@ -254,7 +292,16 @@ export function AgentBrowserPane({ store, host, session }: { store: Store; host:
             if (e.data) send({ kind: "text", text: e.data });
             (e.currentTarget as HTMLTextAreaElement).value = "";
           }} />
-        {frame ? <img class="agent-browser-frame" alt="" draggable={false} src={`data:image/jpeg;base64,${frame.image}`} />
+        {frame && fit ? <div class="agent-browser-viewport" style={{ /* design-token-ignore inline-style: The viewport fits the current frame to the pane. */
+          width: `${fit.width}px`, height: `${fit.height}px`,
+        }}>
+          <img ref={image} class="agent-browser-frame" alt="" draggable={false} onLoad={clearScrollEcho}
+            style={offset ? {
+              /* design-token-ignore inline-style: The image follows the scroll distance. */
+              transform: `translate(${offset.x * fit.width / frame.width}px, ${offset.y * fit.height / frame.height}px)`,
+            } : undefined}
+            src={`data:image/jpeg;base64,${frame.image}`} />
+        </div>
           : !answered.value ? <p class="hint"><span class="spinner" /> {words.loading}</p>
           : state.status === "running" && state.noTab ? <div class="agent-browser-note"><strong>{words.noTabTitle}</strong><p>{words.noTab}</p></div>
           : state.status === "running" ? <p class="hint"><span class="spinner" /> {words.loading}</p>

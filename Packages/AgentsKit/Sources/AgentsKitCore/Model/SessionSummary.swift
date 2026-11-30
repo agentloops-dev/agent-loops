@@ -1,14 +1,12 @@
 import Foundation
 
-/// A session's summary (#7321, epic #7318): a few sentences of what is going on, written
-/// by a short call to the runtime's fastest model when a client opens the session in
-/// summary mode (`agents/summarise`), not by the agent.
+/// The working agent's last saved recap and its update time.
 public struct SessionSummary: Codable, Hashable, Sendable {
     /// Two to four sentences, at most 600 characters; empty until the first is written.
     public var text: String
     /// When the text was written: the view's "Last update".
     public var at: Date?
-    /// The `TurnSummary.id` of the last turn the text read, so a turn is not read twice.
+    /// The turn that supplied the recap.
     public var throughTurn: UUID?
     public var state: State
     /// The model that wrote the text.

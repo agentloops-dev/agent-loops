@@ -66,7 +66,7 @@ type Flow struct {
 	AccessSecret, RefreshSecret, ExpiresSecret, ScopeSecret string
 }
 
-// DigitalOceanClientID is the Agent Loops OAuth client on DigitalOcean (#6072): one public
+// DigitalOceanClientID is the Dragon Rider OAuth client on DigitalOcean (#6072): one public
 // client, registered once with POST /v1/oauth/register (client_name "Agent Loops"), with the
 // redirects https://oauth.agentloops.dev/oauth/callback and http://127.0.0.1/callback.
 // Its registration token is the operator's secret DIGITALOCEAN_OAUTH_REGISTRATION_TOKEN,
@@ -197,7 +197,7 @@ func (c *Carrier) Finish(ctx context.Context, provider, state, code, providerErr
 	delete(c.pending, state)
 	c.mu.Unlock()
 	if providerError == "access_denied" {
-		return Connected{}, failure(Denied, "You chose Deny, so Agent Loops isn't connected.")
+		return Connected{}, failure(Denied, "You chose Deny, so Dragon Rider isn't connected.")
 	}
 	if !ok || c.now().After(held.until) {
 		return Connected{}, failure(Expired, "That sign-in was started too long ago, or on another machine: start again.")
@@ -222,7 +222,7 @@ func (c *Carrier) Finish(ctx context.Context, provider, state, code, providerErr
 	}
 	if len(missing) > 0 {
 		_ = c.revoke(ctx, f, answer.AccessToken, answer.RefreshToken) // A refused grant is revoked when it can be; the refusal is what is said.
-		return Connected{}, failure(ScopeMissing, "%s gave Agent Loops less than it needs (no %s): connect again and allow all of it.",
+		return Connected{}, failure(ScopeMissing, "%s gave Dragon Rider less than it needs (no %s): connect again and allow all of it.",
 			f.Name, strings.Join(missing, ", "))
 	}
 	if status, words, err := c.accountStatus(ctx, f, answer.AccessToken); err == nil && status != "" && status != "active" {
@@ -406,7 +406,7 @@ func (c *Carrier) Fresh(ctx context.Context, provider string) (bool, error) {
 	if again[f.RefreshSecret] != "" && again[f.RefreshSecret] != refresh && !c.expiring(again[f.ExpiresSecret]) {
 		return true, nil
 	}
-	return false, failure(Disconnected, "%s disconnected Agent Loops: connect it again.", f.Name)
+	return false, failure(Disconnected, "%s disconnected Dragon Rider: connect it again.", f.Name)
 }
 
 func (c *Carrier) expiring(at string) bool {

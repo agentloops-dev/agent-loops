@@ -157,7 +157,6 @@ type Daemon struct {
 	elsewhere *store.JSONFile[elsewhereEntry]
 	idleBook
 	turnBook
-	summaryBook
 	meetingBook
 	findBook
 	optionBook

@@ -280,6 +280,22 @@ extension DaemonAPI {
             self.editedByPerson = editedByPerson
             self.updatedAt = updatedAt
         }
+
+        public init(from decoder: Decoder) throws {
+            let fields = try decoder.container(keyedBy: CodingKeys.self)
+            id = try fields.decode(UUID.self, forKey: .id)
+            meetingID = try fields.decode(UUID.self, forKey: .meetingID)
+            text = try fields.decode(String.self, forKey: .text)
+            owner = try fields.decodeIfPresent(String.self, forKey: .owner)
+            due = try fields.decodeIfPresent(String.self, forKey: .due)
+            dueOn = try fields.decodeIfPresent(String.self, forKey: .dueOn)
+            quote = try fields.decode(String.self, forKey: .quote)
+            segmentSeqs = try fields.decode([Int64].self, forKey: .segmentSeqs)
+            state = try fields.decode(MeetingActionItemState.self, forKey: .state)
+            issue = try fields.decodeIfPresent(MeetingActionItemIssue.self, forKey: .issue)
+            editedByPerson = try fields.decodeIfPresent([MeetingActionItemField].self, forKey: .editedByPerson) ?? []
+            updatedAt = try fields.decode(Date.self, forKey: .updatedAt)
+        }
     }
 
     public struct MeetingNotes: Codable, Hashable, Sendable {

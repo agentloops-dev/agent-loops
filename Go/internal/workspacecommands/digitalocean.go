@@ -73,7 +73,7 @@ func markerRefusal(err error, words string) error {
 // DigitalOcean's set-up on its API (#6073, epic #6070): the steps a person did by hand on
 // DigitalOcean's site, done by the machine that carries the provider.
 //
-//   - An ssh key for Agent Loops: one key pair on this machine, in its Folder, whose public
+//   - An ssh key for Dragon Rider: one key pair on this machine, in its Folder, whose public
 //     half is added to each DigitalOcean account once (found again by its fingerprint). Each
 //     droplet New Machine makes gets it, so DigitalOcean mails no root password, and this
 //     machine can reach the droplet with `ssh -i <Folder>/agent-loops-ssh/id_ed25519`.
@@ -375,7 +375,7 @@ func recommendedOf(sizes []doSize, region string) string {
 	return sizes[0].Slug
 }
 
-// prepare is a make's first step: the Agent Loops ssh key, on this machine and on the
+// prepare is a make's first step: the Dragon Rider ssh key, on this machine and on the
 // account, put in the droplet's ssh_keys. A token that may not read or add keys makes the
 // droplet with none, as before #6073; any other refusal ends the make with no droplet.
 func (d *digitalOcean) prepare(p *Provider, request *Request, _ map[string]string) (*Request, []string, error) {
@@ -384,7 +384,7 @@ func (d *digitalOcean) prepare(p *Provider, request *Request, _ map[string]strin
 	}
 	key, err := agentLoopsKey(p.Folder)
 	if err != nil {
-		return nil, nil, Failure{Reason: "Agent Loops could not make its ssh key: " + err.Error() + " No droplet was made."}
+		return nil, nil, Failure{Reason: "Dragon Rider could not make its ssh key: " + err.Error() + " No droplet was made."}
 	}
 	fingerprint := ssh.FingerprintLegacyMD5(key)
 	said := ""
@@ -393,18 +393,18 @@ func (d *digitalOcean) prepare(p *Provider, request *Request, _ map[string]strin
 	var refused Failure
 	switch {
 	case err == nil:
-		said = "The Agent Loops ssh key is on your DigitalOcean account."
+		said = "The Dragon Rider ssh key is on your DigitalOcean account."
 	case errors.As(err, &refused) && refused.Status == http.StatusNotFound:
 		public := strings.TrimSpace(string(ssh.MarshalAuthorizedKey(key)))
 		_, err = p.call(Request{Method: http.MethodPost, URL: d.base + "/v2/account/keys", Headers: d.headers,
 			Body: map[string]any{"name": agentLoopsKeyName, "public_key": public}}, map[string]string{},
-			p.Timing.Quick, "adding the Agent Loops ssh key")
+			p.Timing.Quick, "adding the Dragon Rider ssh key")
 		switch {
 		case err == nil:
-			said = "Made an ssh key for Agent Loops and added it to your DigitalOcean account."
+			said = "Made an ssh key for Dragon Rider and added it to your DigitalOcean account."
 		case errors.As(err, &refused) && refused.Status == http.StatusUnprocessableEntity:
 			// Another make added it in between: it is there.
-			said = "The Agent Loops ssh key is on your DigitalOcean account."
+			said = "The Dragon Rider ssh key is on your DigitalOcean account."
 		case errors.As(err, &refused) && (refused.Status == http.StatusUnauthorized || refused.Status == http.StatusForbidden):
 			return request, []string{noKeyWords}, nil
 		default:
@@ -428,8 +428,8 @@ func (d *digitalOcean) prepare(p *Provider, request *Request, _ map[string]strin
 	return &copied, []string{said}, nil
 }
 
-// noKeyWords say a make with no Agent Loops key: the token's scopes leave keys out.
-const noKeyWords = "Made no ssh key for Agent Loops: the token may not read or add ssh keys (ssh_key:read, ssh_key:create)."
+// noKeyWords say a make with no Dragon Rider key: the token's scopes leave keys out.
+const noKeyWords = "Made no ssh key for Dragon Rider: the token may not read or add ssh keys (ssh_key:read, ssh_key:create)."
 
 // made says what a make made, with the names and price of the account's choices as last read.
 func (d *digitalOcean) made(values map[string]string) string {

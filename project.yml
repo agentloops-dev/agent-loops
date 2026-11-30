@@ -127,7 +127,7 @@ targets:
       # The Home-screen widget (068). Same reason: it is not installed on its own, so it
       # ships inside this bundle and is versioned with it.
       - target: RemoteWidget
-      # Share ▸ Agent Loops (#4915): another app's screenshot, picture, text or link, handed to
+      # Share ▸ Dragon Rider (#4915): another app's screenshot, picture, text or link, handed to
       # New session through the app group. Shipped inside this bundle, as the widget is.
       - target: RemoteShare
     # The voice's models, copied into the bundle's Voice folder (#2322).
@@ -138,8 +138,8 @@ targets:
     info:
       path: Remote/Info.plist
       properties:
-        CFBundleDisplayName: Agent Loops
-        CFBundleName: Agent Loops
+        CFBundleDisplayName: Dragon Rider
+        CFBundleName: Dragon Rider
         CFBundleVersion: $(CURRENT_PROJECT_VERSION)
         CFBundleShortVersionString: $(MARKETING_VERSION)
         NSHumanReadableCopyright: © 2026 Alex Collins
@@ -244,7 +244,7 @@ targets:
     info:
       path: RemoteNotify/Info.plist
       properties:
-        CFBundleDisplayName: Agent Loops
+        CFBundleDisplayName: Dragon Rider
         CFBundleName: RemoteNotify
         CFBundleVersion: $(CURRENT_PROJECT_VERSION)
         CFBundleShortVersionString: $(MARKETING_VERSION)
@@ -302,7 +302,7 @@ targets:
     info:
       path: RemoteWidget/Info.plist
       properties:
-        CFBundleDisplayName: Agent Loops
+        CFBundleDisplayName: Dragon Rider
         CFBundleName: AgentsWidget
         CFBundleVersion: $(CURRENT_PROJECT_VERSION)
         CFBundleShortVersionString: $(MARKETING_VERSION)
@@ -333,7 +333,7 @@ targets:
           CODE_SIGN_IDENTITY: Apple Distribution
           PROVISIONING_PROFILE_SPECIFIER: Agents Remote Widget App Store
 
-  # Share ▸ Agent Loops (#4915): in another app's share sheet, it turns a screenshot, picture,
+  # Share ▸ Dragon Rider (#4915): in another app's share sheet, it turns a screenshot, picture,
   # file, text or link into what the paperclip would attach, leaves it in the app group, and
   # opens the Remote on New session. AgentsKitCore only, for `PhoneAttachment`'s rules: no
   # link to the Mac, no sign-in and no folder list in a share extension's small memory.
@@ -356,7 +356,7 @@ targets:
       path: RemoteShare/Info.plist
       properties:
         # What the share sheet shows under the icon.
-        CFBundleDisplayName: Agent Loops
+        CFBundleDisplayName: Dragon Rider
         CFBundleName: AgentsShare
         CFBundleVersion: $(CURRENT_PROJECT_VERSION)
         CFBundleShortVersionString: $(MARKETING_VERSION)
@@ -631,10 +631,10 @@ targets:
     info:
       path: Host/Info.plist
       properties:
-        # One app, Agent Loops (#4224, #5297): the window, the menu bar item and this Mac's
+        # One app, Dragon Rider (#7868): the window, the menu bar item and this Mac's
         # host. The menu bar, About, the Dock, notifications and Login Items say this name.
-        CFBundleDisplayName: Agent Loops
-        CFBundleName: Agent Loops
+        CFBundleDisplayName: Dragon Rider
+        CFBundleName: Dragon Rider
         CFBundleVersion: $(CURRENT_PROJECT_VERSION)
         CFBundleShortVersionString: $(MARKETING_VERSION)
         LSApplicationCategoryType: public.app-category.developer-tools
@@ -663,9 +663,8 @@ targets:
         # Agents Host to this app with no step from the person.
         PRODUCT_BUNDLE_IDENTIFIER: com.alexecollins.agents.host
         CODE_SIGN_ENTITLEMENTS: Host/AgentsHost.entitlements
-        # Agent Loops.app (#5297). agentsd's self-update renames an Agents.app or an
-        # Agents Host.app to it (takeNewName). The Swift module keeps its name.
-        PRODUCT_NAME: Agent Loops
+        # Dragon Rider.app (#7868). agentsd renames older bundles in takeNewName.
+        PRODUCT_NAME: Dragon Rider
         PRODUCT_MODULE_NAME: Agents
         # Still Agents Host's program name (#4225): each login item was registered with
         # BundleProgram Contents/MacOS/Agents Host, and launchd runs that path in whatever

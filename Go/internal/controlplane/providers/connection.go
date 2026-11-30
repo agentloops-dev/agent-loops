@@ -29,7 +29,7 @@ type Provider interface {
 }
 
 // Saying is a Provider whose make also says what it did, one line a step (#6073), such as
-// "Made an ssh key for Agent Loops and added it to your DigitalOcean account.": set-up step
+// "Made an ssh key for Dragon Rider and added it to your DigitalOcean account.": set-up step
 // 1's words. A Connection and a Carried one are; a stand-in need not be.
 type Saying interface {
 	CreateSaying(name string, options any, firstBoot *string) (made *MachineInfo, runs bool, said []string, err error)

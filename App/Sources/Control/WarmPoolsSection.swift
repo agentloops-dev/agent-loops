@@ -143,7 +143,7 @@ struct WarmPoolsSection: View {
                     .buttonStyle(.borderedProminent)
                     .help("Look at what changed in root.sh, and approve it for new machines")
             } else {
-                Text("Review it in Agent Loops on \(provider.machineName ?? "the machine that carries \(provider.name)").")
+                Text("Review it in Dragon Rider on \(provider.machineName ?? "the machine that carries \(provider.name)").")
                     .appText(.fine).foregroundStyle(.secondary)
             }
         }

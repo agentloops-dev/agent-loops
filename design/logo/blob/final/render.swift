@@ -1,6 +1,7 @@
 // The one renderer for every mark (#4615): scripts/design.sh marks compiles it and calls it.
 //   render in.svg size out.png          the SVG as a PNG of size by size, keeping transparency
 //                                       (Quick Look fills it white)
+//   render in.svg size out.png opaque   a PNG with no alpha, for a full-bleed icon
 //   render ico out.ico in.png [in.png…] the PNGs in one .ico, with ImageIO (the platform writes ICO)
 import AppKit
 import ImageIO
@@ -53,8 +54,9 @@ if a.count >= 4, a[1] == "ico" {
     guard CGImageDestinationFinalize(out) else { fail("cannot write \(a[2])") }
     exit(0)
 }
-guard a.count == 4, let image = NSImage(contentsOfFile: a[1]), let size = Int(a[2]) else {
-    fail("usage: render in.svg size out.png | render ico out.ico in.png…")
+let opaque = a.count == 5 && a[4] == "opaque"
+guard a.count == 4 || opaque, let image = NSImage(contentsOfFile: a[1]), let size = Int(a[2]) else {
+    fail("usage: render in.svg size out.png [opaque] | render ico out.ico in.png…")
 }
 let rep = NSBitmapImageRep(bitmapDataPlanes: nil, pixelsWide: size, pixelsHigh: size, bitsPerSample: 8,
                            samplesPerPixel: 4, hasAlpha: true, isPlanar: false,
@@ -64,6 +66,21 @@ NSGraphicsContext.current = NSGraphicsContext(bitmapImageRep: rep)
 NSGraphicsContext.current?.imageInterpolation = .high
 image.draw(in: NSRect(x: 0, y: 0, width: size, height: size))
 NSGraphicsContext.restoreGraphicsState()
+if opaque {
+    guard let drawn = rep.cgImage,
+          let context = CGContext(data: nil, width: size, height: size, bitsPerComponent: 8,
+                                  bytesPerRow: 0, space: CGColorSpace(name: CGColorSpace.sRGB)!,
+                                  bitmapInfo: CGImageAlphaInfo.noneSkipLast.rawValue),
+          let output = CGImageDestinationCreateWithURL(URL(fileURLWithPath: a[3]) as CFURL,
+                                                       "public.png" as CFString, 1, nil) else {
+        fail("cannot prepare opaque PNG")
+    }
+    context.draw(drawn, in: CGRect(x: 0, y: 0, width: size, height: size))
+    guard let flattened = context.makeImage() else { fail("cannot flatten PNG") }
+    CGImageDestinationAddImage(output, flattened, nil)
+    guard CGImageDestinationFinalize(output) else { fail("cannot write \(a[3])") }
+    exit(0)
+}
 do {
     try rep.representation(using: .png, properties: [:])!.write(to: URL(fileURLWithPath: a[3]))
 } catch {

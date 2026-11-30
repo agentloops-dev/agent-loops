@@ -360,7 +360,7 @@ type Agent struct {
 	// The project its folder is in (#3276), as the folder's .agents/folder.json names it now. Absent for a folder in no project.
 	Project *string `json:"project,omitzero"`
 
-	// What is going on in the session, in a few sentences, written by a short call to the runtime's fastest model when a client opens the session in summary mode (#7321, epic #7318), not by the agent. Absent until one is written.
+	// What is going on in the session, in a few sentences, sent by the working agent when its status changes. Absent until one is written.
 	Summary *SessionSummary `json:"summary,omitzero"`
 }
 
@@ -953,6 +953,9 @@ type Artifact struct {
 	Created string `json:"created"`
 
 	Updated string `json:"updated"`
+
+	// Total bytes in the current version, when known.
+	Size *int64 `json:"size,omitzero"`
 }
 
 // artifacts/get: an artifact by its ref, the head for a name (agents:artifact:<topic>#<id>) or one version for a digest (agents:artifact:<topic>#sha256:…).
@@ -961,6 +964,9 @@ type ArtifactGet struct {
 
 	// Also send each layer's bytes, at most 24 MiB in all; a larger version is refused.
 	Content *bool `json:"content,omitzero"`
+
+	// Require the artifacts feature and access to an existing project.
+	ProjectScoped *bool `json:"projectScoped,omitzero"`
 }
 
 // artifacts/get's answer: the record and the version the ref names.
@@ -1006,6 +1012,30 @@ type ArtifactLayerPut struct {
 	Title string `json:"title"`
 
 	Data Data `json:"data"`
+}
+
+// Read one page of the artifacts in a project.
+type ArtifactListAsk struct {
+	Topic string `json:"topic"`
+
+	Name *string `json:"name,omitzero"`
+
+	Kind *ArtifactKind `json:"kind,omitzero"`
+
+	Label *string `json:"label,omitzero"`
+
+	Cursor *string `json:"cursor,omitzero"`
+
+	Limit *int64 `json:"limit,omitzero"`
+
+	ChangedSince *string `json:"changedSince,omitzero"`
+}
+
+// Project artifact summaries and the cursor for the next page.
+type ArtifactListPage struct {
+	Artifacts []Artifact `json:"artifacts"`
+
+	Next *string `json:"next,omitzero"`
 }
 
 type ArtifactPolicyAsk struct {
@@ -1100,6 +1130,15 @@ type ArtifactPutResult struct {
 	Diverged *bool `json:"diverged,omitzero"`
 }
 
+// Append a copy of an older version when the selected artifact still has the expected head.
+type ArtifactRestore struct {
+	Ref string `json:"ref"`
+
+	Version string `json:"version"`
+
+	ExpectedHead string `json:"expectedHead"`
+}
+
 // One version: its manifest, as the record and the log say it.
 type ArtifactVersion struct {
 	// Its place in the artifact's log, from 1.
@@ -1152,6 +1191,9 @@ type ArtifactVersionsAsk struct {
 
 	// At most 100; 0 is 50.
 	Limit *int64 `json:"limit,omitzero"`
+
+	// Require the artifacts feature and access to an existing project.
+	ProjectScoped *bool `json:"projectScoped,omitzero"`
 }
 
 type ArtifactWriteRequest struct {
@@ -16079,7 +16121,7 @@ type SessionSecrets struct {
 	Secrets []SessionSecret `json:"secrets"`
 }
 
-// A session's summary (#7321): at most 600 characters of text, when it was written, the last turn it read, and the model that wrote it.
+// A session's summary (#7321): at most 600 characters of text, when it was written, the turn that supplied it, and the model when known.
 type SessionSummary struct {
 	// What is going on: two to four sentences, at most 600 characters. Empty until the first is written.
 	Text string `json:"text"`
@@ -16087,7 +16129,7 @@ type SessionSummary struct {
 	// When the text was written: the view's Last update.
 	At *Date `json:"at,omitzero"`
 
-	// The TurnSummary.id of the last turn the text read, so a turn is not read twice.
+	// The turn that supplied the recap.
 	ThroughTurn *UUID `json:"throughTurn,omitzero"`
 
 	State SessionSummaryState `json:"state"`

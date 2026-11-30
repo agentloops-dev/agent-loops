@@ -166,6 +166,8 @@ struct ContentView: View {
         } else if case .review(let id)? = model.folderPage, let key = model.selectedFolderKey {
             // A change waiting for an OK, on its own page (#1472).
             ReviewDestination(id: id, folder: key).paperGround()
+        } else if model.folderPage == .artifacts, let key = model.selectedFolderKey {
+            ProjectArtifactsPage(folder: key).paperGround()
         } else if model.folderPage == .mcpServers, let key = model.selectedFolderKey {
             // A folder's MCP servers, from its row in the sidebar (#753).
             MCPServersView(folder: key).paperGround()
@@ -496,7 +498,7 @@ struct ContentView: View {
         .onChange(of: model.needsPersonCount, initial: true) { _, count in
             NSApp.dockTile.badgeLabel = count > 0 ? "\(count)" : nil
         }
-        // How the agents are, on the Dock tile's Blob (#1317), always (#2156). Set only when
+        // Show agent status on the Dock tile (#1317), always (#2156). Set only when
         // the mood changes; the image changes with no animation.
         .onChange(of: model.iconMood, initial: true) { _, mood in
             DockMood.show(mood)

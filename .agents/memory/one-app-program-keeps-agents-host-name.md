@@ -1,12 +1,18 @@
 ---
 name: one-app-program-keeps-agents-host-name
-description: The Mac app is Agent Loops.app (#5297; was Agents.app, #4225), but its program is still Contents/MacOS/Agents Host; match every name in pgrep
+description: Dragon Rider.app keeps Contents/MacOS/Agents Host and the legacy ZIP bundle names for signed upgrades.
 metadata:
   type: project
 ---
 
-Since #4225 (2026-11-09) the window and Agents Host are one app, with Agents Host's bundle ID. It was `Agents.app`; since #5297 (2026-11-13) it is `Agent Loops.app` (`PRODUCT_NAME`; `PRODUCT_MODULE_NAME` stays `Agents`). Its program is still `Contents/MacOS/Agents Host` (`EXECUTABLE_NAME` in project.yml). #4229 removed the App Store window (`Agents Store.app`). agentsd's self-update renames an `Agents.app` or `Agents Host.app` to `Agent Loops.app` (takeNewName), and a release carries `Agents-<v>.zip` and `Agents-Host-<v>.zip` for the copies that fetch those names.
+Since #7868, the Mac app is `Dragon Rider.app`. Its bundle ID and the program
+`Contents/MacOS/Agents Host` stay the same. The login items use that program path
+inside the bundle.
 
-**Why:** each login item was registered with `BundleProgram Contents/MacOS/Agents Host`, and launchd runs that path in whatever bundle a self-update puts in place. A new program name would leave an updated alpha install with no host.
+The DMG contains `Dragon Rider.app`. The three update ZIPs keep their old file and
+bundle names because older updaters look for both. After the update passes the
+rollback period, the next host start can rename the installed bundle if the new
+name is available. See `takeNewName` and `scripts/release-host.sh`.
 
-**How to apply:** a `pgrep`/`ps` match on the window's process uses `(Agent Loops|Agents)\.app/Contents/MacOS/Agents( Host)? --walk …` (run-app's scripts do). Do not rename the program until every install has registered its login items again from a copy with the new name. See [[walk-what-you-ship]].
+Match the new and old names in scratch process checks. The run-app scripts show
+how to match only the process for a specific scratch root.

@@ -6,7 +6,7 @@ description: Open the Cost report's Spend, Tokens and Time tabs, read their char
 
 # See usage, cost and time
 
-Agent Loops keeps a record of what your agents cost, the tokens they used, and where their
+Dragon Rider keeps a record of what your agents cost, the tokens they used, and where their
 time went. The **Cost** report shows it in three tabs: **Spend**, **Tokens** and **Time**. Use them to
 see which days and which runtimes cost the most, and how long agents wait for you.
 They only show figures. To set a limit, see [Limit what agents spend](limit-spending.md).

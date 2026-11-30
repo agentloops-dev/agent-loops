@@ -783,6 +783,9 @@ struct FolderFold: View {
                     // match is one click away as it was.
                     searchMatches(fold)
                 } else {
+                    if summary.project != nil, model.artifactFeaturesOn {
+                        FolderPageRow(title: "Artifacts", systemImage: "archivebox", item: .projectArtifacts(key))
+                    }
                     // Its connectors (#753), under every group even with none yet (#1422):
                     // a page, red when one does not answer or a slot's connection ended,
                     // with how many (#1569). The project's, one row for all its folders (#3407).
@@ -1310,7 +1313,7 @@ private struct EmptyFolderList: View {
             if model.macRuntimesAvailable.isEmpty {
                 Text("No agent runtime found")
                     .appText(.reading).fontWeight(.semibold)
-                Text("Agent Loops runs the coding CLIs on this Mac. Install one here, or from its own page.")
+                Text("Dragon Rider runs the coding CLIs on this Mac. Install one here, or from its own page.")
                     .foregroundStyle(.secondary)
                     .fixedSize(horizontal: false, vertical: true)
                 ForEach(model.runtimes) { status in

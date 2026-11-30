@@ -133,7 +133,7 @@ func TestWaitingDeployIsAnApprovalAnsweredOnGitHub(t *testing.T) {
 	var s wire.FolderSummary
 	mustUnmarshal(t, c.call(t, 4, "approvals/answer", wire.ApprovalAnswer{Folder: url, Kind: wire.ApprovalKindDeploy, Key: a.Key,
 		Digest: a.Digest, Action: wire.ApprovalActionApprove}), &s)
-	if w := gh.writes(); !slices.Equal(w, []string{"deploy alexec/agents 77 [11] true Approved in Agent Loops"}) {
+	if w := gh.writes(); !slices.Equal(w, []string{"deploy alexec/agents 77 [11] true Approved in Dragon Rider"}) {
 		t.Fatalf("writes: %q", w)
 	}
 	for _, x := range s.Approvals {
@@ -191,7 +191,7 @@ func TestRefusedDeployAnswerSaysWhatGitHubNeeds(t *testing.T) {
 	}
 }
 
-// waitingApproval is a starter's Deployment waiting for an approval in Agent Loops (#5564).
+// waitingApproval is a starter's Deployment waiting for an approval in Dragon Rider (#5564).
 func waitingApproval(id int64) githubmcp.WaitingDeploy {
 	dep := githubmcp.Deployment{ID: id, SHA: "abc", Ref: "v0.1.0", Environment: "production",
 		Statuses: []githubmcp.DeploymentStatus{{ID: 900, State: "pending", At: "2026-11-15T10:00:00Z", URL: "https://github.com/alexec/agents/actions/runs/5"}}}
@@ -238,7 +238,7 @@ func TestApprovalDeployIsAnsweredWithItsWorkflow(t *testing.T) {
 		Digest: a.Digest, Action: wire.ApprovalActionApprove}), &wire.FolderSummary{}); err != nil {
 		t.Fatal(err)
 	}
-	if w := gh.writes(); !slices.Equal(w, []string{"approval alexec/agents 4242 deploy.yml v0.1.0 true Approved in Agent Loops"}) {
+	if w := gh.writes(); !slices.Equal(w, []string{"approval alexec/agents 4242 deploy.yml v0.1.0 true Approved in Dragon Rider"}) {
 		t.Fatalf("writes: %q", w)
 	}
 	if left, _ := deployApprovalsIn(d, "alexec/agents"); len(left) != 0 {

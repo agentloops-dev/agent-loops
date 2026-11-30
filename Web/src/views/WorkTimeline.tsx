@@ -23,7 +23,7 @@ import {
 import { go } from "../route";
 import { keepWork, keptWorkRead } from "../model/workCache";
 import { Choice, workProjects } from "./Work";
-import { useGoalStrip, WorkGoalStrip } from "./WorkGoalStrip";
+import { planningProject as project, useGoalStrip } from "./WorkGoalStrip";
 import { useLaneBoard, WorkLaneBoard } from "./WorkLaneBoard";
 import { choiceFrom, choiceWords, rememberEach, remembered } from "../model/workRemembered";
 import { EmptyState, ErrorStrip, FilterMenu, LabelChip, PlaceholderRows, PriorityChip, RefreshButton, StateIcon, WorkFooter } from "./WorkParts";
@@ -39,8 +39,6 @@ const heldToggleHelp = "Show the epics on hold too";
 // The range, the project and the board are what the Timeline had when it was last left (#5451).
 const kept = remembered("timeline");
 const range = signal<TimelineRange>(choiceFrom(kept, "range", "twoDays", timelineRanges));
-/** The project, by id; "" until one is picked, then the first one. */
-const project = signal<string>(choiceFrom(kept, "project", ""));
 /** The board the epics are narrowed to (#3282), by its url; "" for every board. */
 const board = signal<string>(choiceFrom(kept, "board", ""));
 /** The On hold toggle (#7335): the epics on hold are drawn too. Off by default; kept with the range. */
@@ -329,7 +327,6 @@ export function WorkTimeline({ store }: { store: Store }) {
         : projects.length === 0 ? <EmptyState kind="timeline" title={noProjectTitle} line={noProject} />
         : (
           <>
-            {goals.items.length > 0 && <WorkGoalStrip goals={goals.items} />}
             {lanes.items.length > 0 && <WorkLaneBoard lanes={lanes.items} />}
             {t === null && problems.length > 0 && !reading.value
               ? <ErrorStrip lines={problems} retry={refresh} middle title={couldNotReadTimeline} />

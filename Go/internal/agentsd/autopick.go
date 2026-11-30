@@ -8,6 +8,7 @@ import (
 	"slices"
 	"strings"
 
+	"github.com/agentloops-dev/agent-loops/Go/internal/hostsetup"
 	"github.com/agentloops-dev/agent-loops/Go/internal/policylayers"
 	"github.com/agentloops-dev/agent-loops/Go/wire"
 )
@@ -275,7 +276,7 @@ func (d *Daemon) refusesNeeds(id string, needs wire.ACPPromptCapabilities) strin
 // why each runtime was not used. A helper of a sandboxed agent still gets no No sandbox, at its
 // start (FR-021). With a folder (a start, not a preview), a model its cached offer lacks is
 // asked of the runtime again before the runtime is passed by (#6891).
-func (d *Daemon) pickRuntime(l wire.Levels, sandbox *wire.SandboxChoice, needs wire.ACPPromptCapabilities, cwd wire.URL, settings wire.AutoSettings, draw func(int64) int64) (string, wire.NativeSetting, []wire.AutoSkip) {
+func (d *Daemon) pickRuntime(l wire.Levels, sandbox *wire.SandboxChoice, needs wire.ACPPromptCapabilities, cwd wire.URL, settings wire.AutoSettings, smoke bool, draw func(int64) int64) (string, wire.NativeSetting, []wire.AutoSkip) {
 	weighted := settings.SelectionMode != nil && *settings.SelectionMode == wire.AutoSelectionModeWeighted
 	order := settings.Order
 	var policy *wire.OrgPolicy
@@ -295,7 +296,8 @@ func (d *Daemon) pickRuntime(l wire.Levels, sandbox *wire.SandboxChoice, needs w
 			skip(id, why)
 			continue
 		}
-		cells, why := d.cellsFor(runtimeByID(id), l, sandbox, settings, cwd)
+		rt := runtimeByID(id)
+		cells, why := d.cellsFor(rt, l, sandbox, settings, cwd)
 		if why != "" {
 			skip(id, why)
 			continue
@@ -306,18 +308,17 @@ func (d *Daemon) pickRuntime(l wire.Levels, sandbox *wire.SandboxChoice, needs w
 			skip(id, "no sandbox, which your policy requires")
 			continue
 		}
-		native := nativeOf(cells)
-		if weighted && hasModelRule(policy, id) &&
-			d.modelRefusal(policy, id, stringValue(native.Options["model"]), d.runtimeOffers(id)) != nil {
-			skip(id, "model not allowed")
-			continue
-		}
-		candidate := autoCandidate{id: id, native: native, weight: weight}
 		allowance, _ := d.credentialState(id)
 		if isOutState(allowance) {
 			skip(id, "out")
 			continue
 		}
+		native := nativeOf(cells)
+		if why := d.autoNativeRefusal(rt, cwd, smoke, weighted, policy, &native); why != "" {
+			skip(id, why)
+			continue
+		}
+		candidate := autoCandidate{id: id, native: native, weight: weight}
 		if allowance.Status.RateLimited != nil {
 			limited = append(limited, candidate)
 			continue
@@ -362,6 +363,18 @@ func (d *Daemon) autoRuntimeRefusal(id string, weight int64, excluded []string, 
 	return d.refusesNeeds(id, needs)
 }
 
+// autoNativeRefusal applies the setup smoke model before checking the candidate's model.
+func (d *Daemon) autoNativeRefusal(rt *runtimeDef, cwd wire.URL, smoke, weighted bool, policy *wire.OrgPolicy, native *wire.NativeSetting) string {
+	if why := d.setSmokeModel(rt, cwd, smoke, native); why != "" {
+		return why
+	}
+	if weighted && hasModelRule(policy, rt.ID) &&
+		d.modelRefusal(policy, rt.ID, stringValue(native.Options["model"]), d.runtimeOffers(rt.ID)) != nil {
+		return "model not allowed"
+	}
+	return ""
+}
+
 type autoCandidate struct {
 	id     string
 	native wire.NativeSetting
@@ -382,6 +395,27 @@ func drawAutoCandidate(candidates []autoCandidate, draw func(int64) int64) autoC
 		ticket -= c.weight
 	}
 	panic("Auto draw outside the weight interval")
+}
+
+// setSmokeModel keeps the OpenCode smoke prompt on the provider set up in step 7.
+func (d *Daemon) setSmokeModel(rt *runtimeDef, cwd wire.URL, smoke bool, native *wire.NativeSetting) string {
+	if !smoke || rt.ID != "opencode" {
+		return ""
+	}
+	offers, err := d.refreshOffers(rt, cwd)
+	if err != nil {
+		_, message := errMessage(err)
+		return "could not read its models (" + message + ")"
+	}
+	model := hostsetup.OpenCodeSmokeModel(offers)
+	if model == nil {
+		return "offers no OpenAI model. Check its ChatGPT sign-in on this machine"
+	}
+	if native.Options == nil {
+		native.Options = map[string]wire.JSONValue{}
+	}
+	native.Options["model"] = jsonString(*model)
+	return ""
 }
 
 // noRuntime is autoNoRuntime: the prompt stays, and the reasons say why (FR-011).
@@ -660,7 +694,7 @@ func (d *Daemon) autoPreview(r wire.AutoPreviewRequest) wire.AutoPreview {
 	if r.Needs != nil {
 		needs = *r.Needs
 	}
-	id, native, skipped := d.pickRuntime(d.autoLevels(r.Levels), r.Sandbox, needs, "", d.autoSettings(), nil)
+	id, native, skipped := d.pickRuntime(d.autoLevels(r.Levels), r.Sandbox, needs, "", d.autoSettings(), false, nil)
 	out := wire.AutoPreview{Skipped: skipped}
 	if id != "" {
 		out.RuntimeID, out.Native = &id, &native
@@ -740,11 +774,15 @@ func (d *Daemon) resolveLevels(r *wire.StartRequest, by startedBy) (pick *wire.A
 		r.Levels = &levels
 	}
 	if auto {
-		id, native, skipped := d.pickRuntime(levels, r.Sandbox, needsOf(r.Attachments), r.Cwd, settings, rand.Int64N)
+		smoke := r.Prompt == hostsetup.SmokePrompt && slices.Contains(r.Labels, hostsetup.SmokeLabel)
+		id, native, skipped := d.pickRuntime(levels, r.Sandbox, needsOf(r.Attachments), r.Cwd, settings, smoke, rand.Int64N)
 		if id == "" {
 			return nil, nil, "", noRuntime(skipped)
 		}
 		r.RuntimeID = id
+		if smoke && id == "opencode" {
+			r.StartOptions.Values = map[string]wire.JSONValue{"model": native.Options["model"]}
+		}
 		if r.Sandbox != nil && native.Sandbox != nil {
 			s := *native.Sandbox
 			r.Sandbox = &s

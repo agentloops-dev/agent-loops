@@ -1,14 +1,12 @@
 #!/bin/zsh
-# Build Agent Loops for a GitHub release (#669, #4225): the window and this Mac's host in one app,
+# Build Dragon Rider for a GitHub release (#669, #4225): the window and this Mac's host in one app,
 # signed with Developer ID, notarized and stapled, in a .dmg and a .zip, beside the Linux agentsd
 # and loops (#6448) as tarballs and a SHA256SUMS. The zip is for Macs that may not mount a disk
 # image (#675: CyberArk, no hdiutil): unzip, then move the app to ~/Applications, which needs no
 # admin rights.
 #
-# Agent Loops was Agents (#5297), and Agents Host before that (#4224). An Agents updates
-# itself from Agents-<version>.zip and wants an Agents.app in it; an Agents Host from
-# Agents-Host-<version>.zip, with an Agents Host.app. So the release also carries the same app
-# under each old name; once it runs, it renames itself Agent Loops.app (agentsd, takeNewName).
+# The DMG contains Dragon Rider.app. Each updater ZIP contains the same signed
+# bundle with the name its updater expects (#7868, #5297, #4225).
 #
 #   scripts/release-host.sh 0.2.0 [build]        everything, into build/release/
 #   scripts/release-host.sh --dry-run 0.2.0      ad-hoc signed, not notarized: proves the
@@ -55,20 +53,21 @@ signing=()
 (( dry )) && signing=(CODE_SIGN_STYLE=Manual CODE_SIGN_IDENTITY=- PROVISIONING_PROFILE_SPECIFIER=
     CODE_SIGN_ENTITLEMENTS= OTHER_CODE_SIGN_FLAGS=)
 
-print "archiving Agent Loops $version ($build)…"
+print "archiving Dragon Rider $version ($build)…"
 $xcodebuild archive -project Agents.xcodeproj -scheme AgentsHost -configuration Release \
     -destination 'generic/platform=macOS' -archivePath $out/AgentsHost.xcarchive \
     -skipPackagePluginValidation -skipMacroValidation \
-    MARKETING_VERSION=$version CURRENT_PROJECT_VERSION=$build $signing > $out/archive.log 2>&1 || {
+    MARKETING_VERSION=$version AGENTS_MARKETING_VERSION=$version CURRENT_PROJECT_VERSION=$build \
+    $signing > $out/archive.log 2>&1 || {
     grep -E "error:|BUILD FAILED|ARCHIVE FAILED" $out/archive.log | head -20 >&2
     print -u2 "archive failed; the log is $out/archive.log"
     exit 1
 }
 
-app="$out/export/Agent Loops.app"
+app="$out/export/Dragon Rider.app"
 if (( dry )); then
     mkdir -p $out/export
-    ditto "$out/AgentsHost.xcarchive/Products/Applications/Agent Loops.app" "$app"
+    ditto "$out/AgentsHost.xcarchive/Products/Applications/Dragon Rider.app" "$app"
 else
     cat > $out/export.plist <<EOF
 <?xml version="1.0" encoding="UTF-8"?>
@@ -90,17 +89,21 @@ fi
 # What the bundle must hold, signed: the helpers, the MCP servers it ships (#700) and the
 # Linux agentsd.
 for helper in agentsd agents-control github-mcp linear-mcp gitlab-mcp email-mcp jira-mcp slack-mcp googlechat-mcp whatsapp-mcp sentry-mcp betterstack-mcp forgejo-mcp bitbucket-mcp azuredevops-mcp azureboards-mcp workspace-commands loops; do
-    [[ -e "$app/Contents/Helpers/$helper" ]] || { print -u2 "Agent Loops has no Helpers/$helper"; exit 1 }
+    [[ -e "$app/Contents/Helpers/$helper" ]] || { print -u2 "Dragon Rider has no Helpers/$helper"; exit 1 }
 done
+[[ $("$app/Contents/Helpers/agentsd" --version) == "$version (go)" ]] ||
+    { print -u2 "agentsd does not report release version $version"; exit 1 }
+[[ $("$app/Contents/Helpers/agents-control" --version) == "agents-control $version (go)" ]] ||
+    { print -u2 "agents-control does not report release version $version"; exit 1 }
 codesign --verify --deep --strict "$app"
 print "signed: $(codesign -dvv "$app" 2>&1 | sed -n 's/^Authority=//p' | head -1)"
 
 dmg=$out/Agent-Loops-$version.dmg
 stage=$out/dmg
 mkdir -p $stage
-ditto "$app" "$stage/Agent Loops.app"
+ditto "$app" "$stage/Dragon Rider.app"
 ln -s /Applications $stage/Applications
-hdiutil create -quiet -volname "Agent Loops" -srcfolder $stage -fs HFS+ -format UDZO $dmg
+hdiutil create -quiet -volname "Dragon Rider" -srcfolder $stage -fs HFS+ -format UDZO $dmg
 rm -rf $stage
 
 if (( ! dry )); then
@@ -110,19 +113,27 @@ if (( ! dry )); then
     xcrun notarytool submit $dmg --key $ASC_KEY_PATH --key-id $ASC_KEY_ID \
         --issuer $ASC_ISSUER_ID --wait --timeout 30m
     xcrun stapler staple $dmg
+    xcrun stapler validate $dmg
     spctl --assess --type open --context context:primary-signature --verbose $dmg
     # Notarizing the image notarized the app inside it: staple its ticket for the zip too.
     xcrun stapler staple "$app"
 fi
-ditto -c -k --keepParent "$app" $out/Agent-Loops-$version.zip
-# For the self-update of an Agents or an Agents Host: the same app, signed and stapled, under
-# each old name.
+# Verify the copy from each archive. Copying or renaming it must preserve the
+# signature and ticket. The dry run checks the same paths with an ad hoc signature.
 bridge=$out/bridge
-for old zip in Agents Agents "Agents Host" Agents-Host; do
-    mkdir -p $bridge
-    ditto "$app" "$bridge/$old.app"
-    ditto -c -k --keepParent "$bridge/$old.app" $out/$zip-$version.zip
-    rm -rf $bridge
+for old zip in "Agent Loops" Agent-Loops Agents Agents "Agents Host" Agents-Host; do
+    mkdir -p "$bridge/source" "$bridge/unpacked"
+    ditto "$app" "$bridge/source/$old.app"
+    ditto -c -k --keepParent "$bridge/source/$old.app" "$out/$zip-$version.zip"
+    ditto -x -k "$out/$zip-$version.zip" "$bridge/unpacked"
+    packed="$bridge/unpacked/$old.app"
+    [[ -x "$packed/Contents/MacOS/Agents Host" ]]
+    codesign --verify --deep --strict "$packed"
+    if (( ! dry )); then
+        xcrun stapler validate "$packed"
+        spctl --assess --type execute --verbose "$packed"
+    fi
+    rm -rf "$bridge"
 done
 
 for arch in x86_64 aarch64; do
@@ -131,7 +142,7 @@ for arch in x86_64 aarch64; do
     $root/scripts/release-linux-tarball.sh $servers $root/Web/dist $arch $out/agentsd-linux-$arch-$version.tar.gz
 done
 # loops, the command-line client (#6448), on its own for macOS and Linux: a person who has no
-# Agent Loops.app, or a Linux machine, downloads it from here.
+# Dragon Rider.app, or a Linux machine, downloads it from here.
 loops_flags=()
 (( dry )) && loops_flags=(--dry-run)
 $root/scripts/build-loops.sh $loops_flags $version $out

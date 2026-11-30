@@ -315,7 +315,7 @@
         },
         "summary": {
           "$ref": "#/definitions/SessionSummary",
-          "description": "What is going on in the session, in a few sentences, written by a short call to the runtime's fastest model when a client opens the session in summary mode (#7321, epic #7318), not by the agent. Absent until one is written."
+          "description": "What is going on in the session, in a few sentences, sent by the working agent when its status changes. Absent until one is written."
         }
       },
       "required": [
@@ -1502,7 +1502,7 @@
     },
     "SessionSummary": {
       "type": "object",
-      "description": "A session's summary (#7321): at most 600 characters of text, when it was written, the last turn it read, and the model that wrote it.",
+      "description": "A session's summary (#7321): at most 600 characters of text, when it was written, the turn that supplied it, and the model when known.",
       "properties": {
         "text": {
           "type": "string",
@@ -1514,7 +1514,7 @@
         },
         "throughTurn": {
           "$ref": "core.schema.json#/definitions/UUID",
-          "description": "The TurnSummary.id of the last turn the text read, so a turn is not read twice."
+          "description": "The turn that supplied the recap."
         },
         "state": {
           "$ref": "#/definitions/SessionSummaryState"

@@ -41,7 +41,7 @@ func TestTheStarterReachesItsSessionOnAnotherMachine(t *testing.T) {
 	d.SetControlAsk(func(_ context.Context, method string, params any) (json.RawMessage, error) {
 		call, _ := params.(wire.MachineWorkspaceCall)
 		if call.Method != "machines/sessionCall" {
-			return nil, &controllink.AskError{Code: -32010, Message: "Agent Loops can’t ask that of the control plane."}
+			return nil, &controllink.AskError{Code: -32010, Message: "Dragon Rider can’t ask that of the control plane."}
 		}
 		var s wire.MachineSessionCall
 		b, _ := json.Marshal(call.Params)
@@ -149,7 +149,7 @@ func TestListThereAsksEveryMachineAtOnce(t *testing.T) {
 	d.SetControlAsk(func(_ context.Context, method string, params any) (json.RawMessage, error) {
 		call, _ := params.(wire.MachineWorkspaceCall)
 		if call.Method != "machines/sessionCall" {
-			return nil, &controllink.AskError{Code: -32010, Message: "Agent Loops can’t ask that of the control plane."}
+			return nil, &controllink.AskError{Code: -32010, Message: "Dragon Rider can’t ask that of the control plane."}
 		}
 		mu.Lock()
 		inFlight++

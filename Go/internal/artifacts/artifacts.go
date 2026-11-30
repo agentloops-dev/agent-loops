@@ -109,6 +109,7 @@ type Record struct {
 	Heads    []blobstore.Digest `json:"heads,omitempty"`
 	Versions int                `json:"versions"`
 	Deleted  bool               `json:"deleted,omitempty"`
+	Size     *int64             `json:"size,omitempty"`
 	Created  time.Time          `json:"created"`
 	Updated  time.Time          `json:"updated"`
 	// Last is the newest version's log line, so a line whose write was lost after the record
@@ -164,6 +165,7 @@ type Put struct {
 	Tombstone       bool
 	Subject         Ref
 	Layers          []Layer
+	expectedHead    blobstore.Digest
 }
 
 // Store is the artifacts of one organisation.
@@ -259,6 +261,8 @@ func (s *Store) Put(ctx context.Context, p Put) (_ Record, _ Version, _ bool, re
 
 func (s *Store) checkRecordForPut(ctx context.Context, rec *Record, p Put) error {
 	switch {
+	case p.expectedHead != "" && (rec == nil || rec.Head != p.expectedHead || len(rec.Heads) > 1 || rec.Deleted):
+		return &store.ConflictError{Key: s.recordKey(p.ID)}
 	case rec == nil:
 		return s.checkNew(ctx, p)
 	case rec.Topic != p.Topic:
@@ -336,6 +340,11 @@ func (s *Store) nextRecord(ctx context.Context, rec *Record, p Put, layers []oci
 	}
 	next.Versions++
 	next.Updated = now
+	var size int64
+	for _, layer := range visibleLayers(layers) {
+		size += layer.Size
+	}
+	next.Size = &size
 
 	capture := p.Capture
 	if capture == "" {

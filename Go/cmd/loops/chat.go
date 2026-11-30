@@ -182,7 +182,7 @@ func runChat(ctx context.Context, c noter, p place, o options, a chatArgs, t ter
 	case t.keys == nil:
 		return &exit{code: exitError, msg: fmt.Sprintf("%s has no sessions yet, and there is nothing to send.\nStart one: loops \"what this folder needs\"", p.folderName())}
 	default:
-		f.print(fmt.Sprintf("%s · %s · %s", f.t.st.bold(f.t.st.paint(roleBrand, "Agent Loops")), p.folderName(), p.machineName()),
+		f.print(fmt.Sprintf("%s · %s · %s", f.t.st.bold(f.t.st.paint(roleBrand, "Dragon Rider")), p.folderName(), p.machineName()),
 			f.t.st.paint(roleQuiet, "No sessions here yet. Type what this one should do."), "")
 	}
 	return f.loop(ctx)
@@ -403,7 +403,7 @@ func (f *live) attach(ctx context.Context, a wire.Agent, others int) error {
 		return err
 	}
 	st := f.t.st
-	head := fmt.Sprintf("%s · %s (%s) · %s", st.bold(st.paint(roleBrand, "Agent Loops")), f.p.folderName(), f.p.machineName(), a.RuntimeID)
+	head := fmt.Sprintf("%s · %s (%s) · %s", st.bold(st.paint(roleBrand, "Dragon Rider")), f.p.folderName(), f.p.machineName(), a.RuntimeID)
 	if m := modelOf(a); m != "" {
 		head += " · " + m
 	}

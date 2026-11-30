@@ -48,9 +48,9 @@ function* liveViews(store: Store): Generator<MoodCounts> {
   }
 }
 
-/** The tab's title: Agent Loops, or the folder a tab holds alone (#1089), after how many need the person. */
+/** The tab's title: Dragon Rider, or the folder a tab holds alone (#1089), after how many need the person. */
 export function titleFor(count: number, folder?: string): string {
-  const name = folder ?? "Agent Loops";
+  const name = folder ?? "Dragon Rider";
   return count > 0 ? `(${count}) ${name}` : name;
 }
 
@@ -97,7 +97,7 @@ export function startPresence(store: Store): void {
     const held = alone.value;
     document.title = titleFor(needsPersonCount(store), held && decodeURIComponent(held.folder.replace(/\/+$/, "").split("/").pop() ?? ""));
   });
-  // The Blob's mood on the favicon (#1317), changed only when the mood does.
+  // The status on the favicon (#1317), changed only when the mood does.
   effect(() => {
     const href = faviconFor[iconMood(liveViews(store))];
     const icon = document.querySelector<HTMLLinkElement>("link[rel=icon]");

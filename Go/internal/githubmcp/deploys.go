@@ -34,7 +34,7 @@ type WaitingDeploy struct {
 	Reviewers []string
 	// CanApprove says whether the connection's owner may approve every one of Environments.
 	CanApprove bool
-	// Approval is set for a deploy that waits for an approval in Agent Loops, not for an
+	// Approval is set for a deploy that waits for an approval in Dragon Rider, not for an
 	// environment's reviewers (#5564): Run is then the Deployment's (no id), Environments its one
 	// environment (no id), and the answer is AnswerApproval, not ReviewDeployments.
 	Approval *DeployApproval
@@ -109,7 +109,7 @@ type pendingJSON struct {
 }
 
 // WaitingDeploys are the repo's runs waiting for an environment's reviewers, then its
-// Deployments waiting for an approval in Agent Loops (#5564, approvals.go): only workflow's (a
+// Deployments waiting for an approval in Dragon Rider (#5564, approvals.go): only workflow's (a
 // file name) when it is set, only branch's (a branch or a tag) when it is set.
 func (g *RealGitHub) WaitingDeploys(ctx context.Context, repo, workflow, branch string) ([]WaitingDeploy, error) {
 	if _, _, err := ownerName(repo); err != nil {

@@ -528,7 +528,7 @@ func (p *Providers) HostSaid(host, method string, params json.RawMessage) (any, 
 			return nil, err
 		}
 		if !AgentWorkspaceMethods[call.Method] {
-			return nil, fail(CodeNotPermitted, "Agent Loops can’t ask that of the control plane.")
+			return nil, fail(CodeNotPermitted, "Dragon Rider can’t ask that of the control plane.")
 		}
 		return p.AgentCall(host, call.Agent, call.Method, call.Params, call.Deliver)
 	case MethodHostStatus:
@@ -1832,7 +1832,7 @@ func (p *Providers) stopped(host string) {
 	p.mu.Lock()
 	if minutes, ok := p.idleStopping[host]; ok {
 		delete(p.idleStopping, host)
-		p.stoppedBy[host] = "Stopped by Agent Loops after " + minuteWords(minutes) + " idle"
+		p.stoppedBy[host] = "Stopped by Dragon Rider after " + minuteWords(minutes) + " idle"
 	}
 	delete(p.statuses, host)
 	p.mu.Unlock()
@@ -2226,7 +2226,7 @@ func (p *Providers) linkWhenJoined(name string) {
 		if !started && p.listedState(wanted.provider, wanted.workspace) == "running" {
 			started = true
 			p.setupStep(wanted.host, wire.MachineSetupStepIDJoin, wire.MachineSetupStateRunning,
-				"Started "+name+"; installing Agent Loops on it, then it joins", "")
+				"Started "+name+"; installing Dragon Rider on it, then it joins", "")
 		}
 		for _, h := range p.records.Hosts() {
 			ours := h.ID == wanted.host || !wanted.tracked && h.Name == name

@@ -28,7 +28,7 @@ func TestWeightedAutoDrawAndEligibility(t *testing.T) {
 	var needs wire.ACPPromptCapabilities
 	check := func(ticket, total int64, want string) []wire.AutoSkip {
 		t.Helper()
-		id, _, skipped := d.pickRuntime(d.autoLevels(nil), nil, needs, "", settings, func(sum int64) int64 {
+		id, _, skipped := d.pickRuntime(d.autoLevels(nil), nil, needs, "", settings, false, func(sum int64) int64 {
 			if sum != total || total == 0 {
 				t.Fatalf("draw total = %d, want %d", sum, total)
 			}

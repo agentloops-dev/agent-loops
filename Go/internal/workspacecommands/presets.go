@@ -244,6 +244,8 @@ ${rootBoot}
 wait
 `
 
+// runuser keeps a root supervisor below systemd for the installer socket check (#7919).
+// The first-boot script and the host still run as agents.
 const firstBootService = `# Run as agents on this boot and on each boot until install succeeds.
 install -d -m 750 -g agents /var/lib/agents-first-boot || exit 1
 install -m 640 -g agents /dev/null /var/lib/agents-first-boot/first-boot.sh || exit 1
@@ -252,17 +254,16 @@ ${firstBoot}
 FIRSTBOOT
 cat > /etc/systemd/system/agents-first-boot.service <<UNIT
 [Unit]
-Description=Set up Agent Loops
+Description=Set up Dragon Rider
 Wants=network-online.target user@$uid.service
 After=network-online.target user@$uid.service
 ConditionPathExists=/var/lib/agents-first-boot/first-boot.sh
 
 [Service]
 Type=oneshot
-User=agents
 Environment=XDG_RUNTIME_DIR=/run/user/$uid
-ExecStart=/bin/sh /var/lib/agents-first-boot/first-boot.sh
-ExecStartPost=+/bin/rm -f /var/lib/agents-first-boot/first-boot.sh
+ExecStart=/usr/sbin/runuser -u agents -- /bin/sh /var/lib/agents-first-boot/first-boot.sh
+ExecStartPost=/bin/rm -f /var/lib/agents-first-boot/first-boot.sh
 TimeoutStartSec=infinity
 
 [Install]

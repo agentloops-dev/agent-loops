@@ -11,14 +11,17 @@ is not in the Mac App Store. The iPhone and iPad app (the Remote) goes to TestFl
 the App Store. Pushing a version tag on main publishes a release. The tag starts the
 `release` workflow, which:
 
-- builds Agent Loops, with agentsd and agents-control inside it;
-- signs it with Developer ID, notarizes it and staples it, as `Agent-Loops-<version>.dmg`;
+- builds Dragon Rider, with agentsd and agents-control inside it;
+- signs it with Developer ID and puts `Dragon Rider.app` in `Agent-Loops-<version>.dmg`.
+  It notarizes and staples the disk image.
 - staples the same app and zips it as `Agent-Loops-<version>.zip`, for Macs that cannot
   mount a disk image;
 - zips the same signed app again under each old name: `Agents.app`, as
   `Agents-<version>.zip`, and `Agents Host.app`, as `Agents-Host-<version>.zip`. An install
-  of the earlier Agents or Agents Host updates itself from its zip. When it runs, agentsd
-  renames it to `Agent Loops.app`, one time, so no second app stays (#5297, #4225);
+  of the earlier Agents or Agents Host updates itself from its zip. The current
+  updater also uses its existing zip and bundle names. After the new version passes
+  the rollback period, the next host start renames the bundle to `Dragon Rider.app`
+  if that name is available (#7868, #5297, #4225);
 - builds the static Linux agentsd (Go) as `agentsd-linux-<arch>-<version>.tar.gz`, with
   the MCP servers beside it, each file with its `.sha256`. A Linux machine's first install
   takes it when its control plane's server folder has no host for the machine (#5787):

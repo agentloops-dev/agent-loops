@@ -2190,7 +2190,7 @@ func codeForPage(stored *storedCode, fromPage bool) error {
 		return nil
 	}
 	if browser {
-		return fail(invalidParams, "That code is for a browser. Paste it in the Agent Loops page.")
+		return fail(invalidParams, "That code is for a browser. Paste it in the Dragon Rider page.")
 	}
 	return fail(invalidParams, "That code is for a window or a phone. Get a browser’s code from Pair a Client… or Add a Browser….")
 }

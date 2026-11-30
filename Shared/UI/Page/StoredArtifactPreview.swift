@@ -1,0 +1,85 @@
+#if os(macOS)
+import AgentsKitCore
+import AppKit
+import PDFKit
+import SwiftUI
+
+/// A read-only file from an immutable artifact version. Use the document and image
+/// views for their formats, and the system PDF view for PDF navigation and selection.
+struct StoredArtifactPreview: View {
+    let layer: DaemonAPI.StoredArtifactLayer
+
+    @State private var zoom = ImageZoom()
+
+    var body: some View {
+        Group {
+            if let data = layer.data {
+                preview(data)
+            } else {
+                unavailable
+            }
+        }
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .background(Paper.well, in: .rect(cornerRadius: Paper.Radius.code))
+    }
+
+    @ViewBuilder private func preview(_ data: Data) -> some View {
+        let type = layer.mediaType.lowercased().split(separator: ";").first
+        if type == "application/pdf", let document = PDFDocument(data: data) {
+            PDFPreview(document: document)
+        } else if type?.hasPrefix("image/") == true, let image = NSImage(data: data) {
+            ZoomingImage(image: image, zoom: zoom, label: layer.title ?? "Image")
+        } else if type == "text/markdown" {
+            ScrollView {
+                MarkdownText(markdown: text(data))
+                    .textSelection(.enabled)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .padding(12)
+            }
+        } else if type?.hasPrefix("text/") == true || type == "application/json" {
+            ScrollView {
+                Text(formattedText(data, json: type == "application/json"))
+                    .fontDesign(.monospaced)
+                    .textSelection(.enabled)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .padding(12)
+            }
+        } else {
+            unavailable
+        }
+    }
+
+    private var unavailable: some View {
+        ContentUnavailableView("Preview unavailable", icon: "doc",
+                               description: Text(layer.data == nil ? "This file's content is unavailable." : "Download the file to open it."))
+    }
+
+    private func text(_ data: Data) -> String {
+        let limit = 512 * 1024
+        let shown = String(decoding: data.prefix(limit), as: UTF8.self)
+        return data.count > limit ? shown + "\n\nDownload the file to read the rest." : shown
+    }
+
+    private func formattedText(_ data: Data, json: Bool) -> String {
+        guard json, data.count <= 512 * 1024,
+              let value = try? JSONSerialization.jsonObject(with: data),
+              let pretty = try? JSONSerialization.data(withJSONObject: value, options: [.prettyPrinted, .sortedKeys])
+        else { return text(data) }
+        return text(pretty)
+    }
+}
+
+private struct PDFPreview: NSViewRepresentable {
+    let document: PDFDocument
+
+    func makeNSView(context: Context) -> PDFView {
+        let view = PDFView()
+        view.autoScales = true
+        return view
+    }
+
+    func updateNSView(_ view: PDFView, context: Context) {
+        if view.document !== document { view.document = document }
+    }
+}
+#endif

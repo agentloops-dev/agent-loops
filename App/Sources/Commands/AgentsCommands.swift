@@ -129,7 +129,7 @@ struct AgentsCommands: Commands {
         // The standard Show/Hide Sidebar (⌃⌘S) for the folders column.
         SidebarCommands()
 
-        // Agent Loops ▸ Install loops Command… (#6875): Settings ▸ Machines ▸ This Mac, whose
+        // Dragon Rider ▸ Install loops Command… (#6875): Settings ▸ Machines ▸ This Mac, whose
         // Command line section installs it, as VS Code and Docker put theirs in the app menu.
         CommandGroup(after: .appSettings) {
             Button(LoopsCommand.menuItem) { model.settingsPaneAsked = .machines; openSettings() }
@@ -370,7 +370,7 @@ struct AgentsCommands: Commands {
         // The main window, and a folder's own (#1089). The windows open are listed
         // below these by the system, by title.
         CommandGroup(before: .windowList) {
-            Button("Agent Loops (All Folders)") { model.bringMainWindowForward(opening: openWindow) }
+            Button("Dragon Rider (All Folders)") { model.bringMainWindowForward(opening: openWindow) }
                 .keyboardShortcut(pageZoom == nil ? KeyboardShortcut("0") : nil)
             Button("Open Folder in New Window") {
                 guard let key = model.selectedFolderKey else { return }
@@ -456,7 +456,7 @@ struct AgentsCommands: Commands {
         CommandGroup(replacing: .printItem) {}
 
         CommandGroup(replacing: .help) {
-            Button("Agent Loops Help") { NSWorkspace.shared.open(HelpSite.url) }
+            Button("Dragon Rider Help") { NSWorkspace.shared.open(HelpSite.url) }
                 .keyboardShortcut("?")
             Divider()
             Button("Report a Problem…") { requests.showsReportProblem = true }
@@ -482,7 +482,7 @@ struct AgentsCommands: Commands {
             control.stop()
             guard let why else { return }
             let alert = NSAlert()
-            alert.messageText = "Agent Loops can’t open in a browser"
+            alert.messageText = "Dragon Rider can’t open in a browser"
             alert.informativeText = why
             alert.runModal()
         }

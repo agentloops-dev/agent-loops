@@ -215,7 +215,7 @@ func (d *Daemon) sealingKeyProblem() string {
 func keyProblemWords(cause string) string {
 	fix := "Check that the user agentsd runs as can read the file control-host-key in its root, then restart agentsd."
 	if goruntime.GOOS == "darwin" {
-		fix = "Quit Agent Loops on this Mac and open it again. When macOS asks if Agent Loops can use its key, choose Always Allow."
+		fix = "Quit Dragon Rider on this Mac and open it again. When macOS asks if Dragon Rider can use its key, choose Always Allow."
 	}
 	return "This machine's key for its secrets does not read. Agents here cannot use the secrets kept here, and no secret is saved here, until it does. " +
 		fix + " (" + cause + ")"

@@ -1,4 +1,4 @@
-// loops is Agent Loops on the command line (epic #6443): a thin client of the control
+// loops is Dragon Rider on the command line (epic #6443): a thin client of the control
 // plane, as the window is one, that works in the folder of the directory it runs in. It
 // grows from agentsctl's pairing (controllink). It keeps one file, the pairing, in
 // ~/.config/loops/hosts.json (0600), and no cache: every command reads fresh.
@@ -167,7 +167,7 @@ func dialWith(ctx context.Context, o *options, mode joinMode) (*controllink.Sess
 	}
 	m := h.pick(o.control)
 	if m == nil && o.control == "" && mode == joinAsk {
-		// No pairing: on a Mac with Agent Loops, ask it for one (#6875).
+		// No pairing: on a Mac with Dragon Rider, ask it for one (#6875).
 		switch err := pairFromApp(ctx, os.Stderr); {
 		case err == nil:
 			if h, err = readHosts(); err != nil {

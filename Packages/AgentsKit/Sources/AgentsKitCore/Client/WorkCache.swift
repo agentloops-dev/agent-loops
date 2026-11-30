@@ -48,6 +48,8 @@ public protocol WorkCaching: CacheStore {
     func kept(_ page: String, asked: String) async -> WorkCache.PageAnswer?
     /// Keeps a page's answer for what it asked, read now, in place of the last one.
     func keep(_ page: String, asked: String, json: Data) async
+    /// Removes the answers for one page namespace, for example after access is revoked.
+    func forgetPages(_ page: String) async
 }
 
 extension WorkCaching {
@@ -631,6 +633,10 @@ public actor WorkCache: WorkCaching {
         try? run("INSERT OR REPLACE INTO page(page, asked, read, used, json) VALUES(?, ?, ?, ?, ?)",
                  [.text(page), .text(asked), .real(at), .real(at), .blob(json)])
         trim()
+    }
+
+    public func forgetPages(_ page: String) {
+        try? run("DELETE FROM page WHERE page = ?", [.text(page)])
     }
 
     // MARK: Bounds

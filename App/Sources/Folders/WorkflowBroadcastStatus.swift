@@ -13,6 +13,10 @@ enum WorkflowBroadcastWords {
         "Active since \(time(broadcast.startedAt)), read by \(broadcast.read) of \(broadcast.reachable)"
     }
 
+    static func hasStatus(_ summary: WorkflowSummary) -> Bool {
+        summary.broadcasts?.isEmpty == false || summary.broadcastsReadAt != nil || summary.broadcastReachable != nil
+    }
+
     static func row(_ summary: WorkflowSummary, ending: Set<UUID>) -> String {
         let broadcasts = summary.broadcasts ?? []
         if let first = broadcasts.first(where: { !ending.contains($0.id) }) {
@@ -52,7 +56,7 @@ struct WorkflowBroadcastStatusRows: View {
                 if let read = summary.broadcastsReadAt { LastUpdateText(read: read) }
                 if refreshing { Text("Refreshing…").appText(.fine).foregroundStyle(.secondary) }
             }
-            if let reachable = summary.broadcastReachable {
+            if WorkflowBroadcastWords.hasStatus(summary) {
                 VStack(spacing: 0) {
                     if let broadcasts = summary.broadcasts, !broadcasts.isEmpty {
                         ForEach(broadcasts) { broadcast in
@@ -60,7 +64,7 @@ struct WorkflowBroadcastStatusRows: View {
                             activeRow(broadcast)
                         }
                     } else {
-                        broadcastRow("Not active", symbol: "circle", details: inactiveDetails(reachable)) {
+                        broadcastRow("Not active", symbol: "circle", details: inactiveDetails()) {
                             EmptyView()
                         }
                     }
@@ -86,13 +90,16 @@ struct WorkflowBroadcastStatusRows: View {
         }
     }
 
-    private func inactiveDetails(_ reachable: Int) -> [String] {
-        let reach = switch reachable {
+    private func inactiveDetails() -> [String] {
+        let reach: String? = switch summary.broadcastReachable {
+        case nil: nil
         case 0: "No sessions match now. New sessions can receive the message while it is active."
         case 1: "Would reach 1 session now"
-        default: "Would reach \(reachable) sessions now"
+        case let reachable?: "Would reach \(reachable) sessions now"
         }
-        guard let ended = summary.lastEndedBroadcast, let at = ended.endedAt else { return [reach] }
+        guard let ended = summary.lastEndedBroadcast, let at = ended.endedAt else {
+            return [reach].compactMap { $0 }
+        }
         let reason = WorkflowBroadcastWords.reason(ended)
         let end = "Ended at \(WorkflowBroadcastWords.time(at))" + (reason.isEmpty ? "" : " \(reason)")
         let told = ended.endTold.map { "\($0) of \(ended.read) readers received the end message" }
