@@ -191,56 +191,61 @@ func Smoke(ctx context.Context, o Options, d Deps, rep *Reporter, say func(strin
 		}
 		return true
 	}
-	began := time.Now()
-	retry := setupRetry{wake: rep.retryWake(step)}
-	spent := map[string]bool{}
-	var result error
-	for ctx.Err() == nil {
-		report(func() { rep.Say(step, wire.MachineSetupStateRunning, "Starting a session with Auto", "") })
-		err := smokeAttempt(ctx, d, folder, began, func(detail string) {
-			report(func() { rep.Say(step, wire.MachineSetupStateRunning, detail, "") })
-		}, func(detail string) {
-			if complete(nil, detail) {
-				say("Smoke session: %s", detail)
-			}
-		})
-		if err == nil {
-			if ctx.Err() == nil || finished {
-				return nil
-			}
-			break
-		}
-		result = err
-		var allowance smokeAllowanceError
-		if errors.As(err, &allowance) {
-			if spent[allowance.runtime] {
-				break
-			}
-			spent[allowance.runtime] = true
-			report(func() { last = err })
-			// The host marks this credential out before it stops the turn.
-			// A fresh Auto start can then pick another eligible runtime.
-			continue
-		}
-		var modelError smokeModelError
-		if !errors.As(err, &modelError) || !setupNetworkError(err) {
-			break
-		}
-		report(func() { last = err })
-		if err := retry.wait(ctx, err, d.retryDelay, func(next time.Time, detail string) {
-			report(func() { rep.retry(step, next, detail) })
+	result := runSmokeAttempts(ctx, d, folder, rep.retryWake(step), func(detail string) {
+		report(func() { rep.Say(step, wire.MachineSetupStateRunning, detail, "") })
+	}, func(detail string) {
+		if complete(nil, detail) {
 			say("Smoke session: %s", detail)
-		}); err != nil {
-			result = err
-			break
 		}
+	}, func(err error) {
+		report(func() { last = err })
+	}, func(next time.Time, detail string) {
+		report(func() { rep.retry(step, next, detail) })
+		say("Smoke session: %s", detail)
+	})
+	if finished {
+		return nil
 	}
 	if !complete(result, "") {
 		result = reportTimeout()
 	}
 	say("%s: %v", step, result)
 	return fmt.Errorf("%s: %w", step, result)
+}
 
+// runSmokeAttempts retries only a spent allowance or a transient runtime failure.
+func runSmokeAttempts(ctx context.Context, d Deps, folder string, wake func(time.Time) bool,
+	progress, done func(string), remember func(error), reportRetry func(time.Time, string)) error {
+	began := time.Now()
+	retry := setupRetry{wake: wake}
+	spent := map[string]bool{}
+	for ctx.Err() == nil {
+		progress("Starting a session with Auto")
+		err := smokeAttempt(ctx, d, folder, began, progress, done)
+		if err == nil {
+			return nil
+		}
+		var allowance smokeAllowanceError
+		if errors.As(err, &allowance) {
+			if spent[allowance.runtime] {
+				return err
+			}
+			spent[allowance.runtime] = true
+			remember(err)
+			// The host marks this credential out before it stops the turn.
+			// A fresh Auto start can then pick another eligible runtime.
+			continue
+		}
+		var modelError smokeModelError
+		if !errors.As(err, &modelError) || !setupNetworkError(err) {
+			return err
+		}
+		remember(err)
+		if err := retry.wait(ctx, err, d.retryDelay, reportRetry); err != nil {
+			return err
+		}
+	}
+	return ctx.Err()
 }
 
 type smokeAllowanceError struct {

@@ -322,22 +322,13 @@ func (d *Daemon) pickRuntime(l wire.Levels, sandbox *wire.SandboxChoice, needs w
 			skip(id, "out")
 			continue
 		}
-		if smoke && id == "opencode" {
-			model, why := d.openCodeSmokeModel(rt, cwd)
-			if why != "" {
-				skip(id, why)
-				continue
-			}
-			if native.Options == nil {
-				native.Options = map[string]wire.JSONValue{}
-			}
-			native.Options["model"] = jsonString(*model)
+		if why := d.setSmokeModel(rt, cwd, smoke, &native); why != "" {
+			skip(id, why)
+			continue
 		}
-		if ok {
-			if s.Status.RateLimited != nil {
-				limited = append(limited, candidate{id, native})
-				continue
-			}
+		if ok && s.Status.RateLimited != nil {
+			limited = append(limited, candidate{id, native})
+			continue
 		}
 		return id, native, skipped
 	}
@@ -347,17 +338,25 @@ func (d *Daemon) pickRuntime(l wire.Levels, sandbox *wire.SandboxChoice, needs w
 	return "", wire.NativeSetting{}, skipped
 }
 
-// openCodeSmokeModel keeps the smoke prompt on the provider set up in step 7.
-func (d *Daemon) openCodeSmokeModel(rt *runtimeDef, cwd wire.URL) (*string, string) {
+// setSmokeModel keeps the OpenCode smoke prompt on the provider set up in step 7.
+func (d *Daemon) setSmokeModel(rt *runtimeDef, cwd wire.URL, smoke bool, native *wire.NativeSetting) string {
+	if !smoke || rt.ID != "opencode" {
+		return ""
+	}
 	offers, err := d.refreshOffers(rt, cwd)
 	if err != nil {
 		_, message := errMessage(err)
-		return nil, "could not read its models (" + message + ")"
+		return "could not read its models (" + message + ")"
 	}
-	if model := hostsetup.OpenCodeSmokeModel(offers); model != nil {
-		return model, ""
+	model := hostsetup.OpenCodeSmokeModel(offers)
+	if model == nil {
+		return "offers no OpenAI model. Check its ChatGPT sign-in on this machine"
 	}
-	return nil, "offers no OpenAI model. Check its ChatGPT sign-in on this machine"
+	if native.Options == nil {
+		native.Options = map[string]wire.JSONValue{}
+	}
+	native.Options["model"] = jsonString(*model)
+	return ""
 }
 
 // noRuntime is autoNoRuntime: the prompt stays, and the reasons say why (FR-011).
