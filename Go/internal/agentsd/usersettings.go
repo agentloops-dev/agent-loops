@@ -515,6 +515,8 @@ func personSays(p wire.PersonSettings) [2]string {
 
 // applyAutoPart is the part auto (#5573): Auto's settings, kept as auto/set keeps them.
 func (d *Daemon) applyAutoPart(raw wire.JSONValue) error {
+	d.settingsMu.Lock()
+	defer d.settingsMu.Unlock()
 	var a wire.AutoSettings
 	if err := json.Unmarshal(raw, &a); err != nil {
 		return errors.New("not Auto's settings")

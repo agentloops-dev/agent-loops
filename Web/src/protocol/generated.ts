@@ -1522,6 +1522,10 @@ export interface AutoPreviewRequest {
   needs?: ACPPromptCapabilities;
 }
 
+export type AutoSelectionMode =
+  | "ordered"
+  | "weighted";
+
 /**
  * The person's Auto settings (#2658, FR-017), in <settings>/auto.json: the order Auto tries the
  * runtimes in (one not named goes last, in the shipped order), the runtimes it never uses, and
@@ -1531,6 +1535,11 @@ export interface AutoSettings {
   order: string[];
   excluded: string[];
   overrides: AutoOverride[];
+  selectionMode?: AutoSelectionMode;
+  /** Runtime weights from 0 to 100. An absent weight is 1. */
+  weights?: Record<string, number>;
+  /** Revision of the Auto part saved by the control plane. */
+  selectionRevision?: number;
   setBy?: PolicySetBy;
 }
 
@@ -17457,6 +17466,11 @@ export interface UserSettingsChanged {
 /** user/setSettings (#1760): one part set, or with a null value removed from the user scope. */
 export interface UserSettingsPart {
   part: UserSettingsPartName;
+  /**
+   * For an Auto selection patch. Zero means no saved revision. Value may contain selectionMode and
+   * weight changes; null removes a weight.
+   */
+  expectedRevision?: number;
   value: JSONValue;
 }
 
@@ -17481,6 +17495,10 @@ export type UserSettingsPartName =
   | "auto"
   | "retention"
   | "artifactFeatures";
+
+export interface UserSettingsPartSaved {
+  auto?: AutoSettings;
+}
 
 /**
  * user/suspended (#1002, FR-018): to each machine of a suspended person, at hello before its
@@ -19214,7 +19232,7 @@ export interface Methods {
   "user/secretOffers": { params: Empty; result: SecretOffers };
   "user/secretRecipients": { params: Empty; result: SealRecipients };
   "user/setSecret": { params: UserSecretSet; result: Empty };
-  "user/setSettings": { params: UserSettingsPart; result: Empty };
+  "user/setSettings": { params: UserSettingsPart; result: UserSettingsPartSaved };
   "user/settings": { params: Empty; result: UserSettings };
   "velocity/history": { params: Empty; result: VelocityHistory };
   "views/call": { params: ViewCallRequest; result: JSONValue };
@@ -19935,7 +19953,7 @@ export const Shapes: Record<string, { required: readonly string[]; optional: rea
   AutoPick: { required: ["runtimeID", "levels", "native", "skipped"], optional: [] },
   AutoPreview: { required: ["skipped"], optional: ["runtimeID", "native"] },
   AutoPreviewRequest: { required: ["cwd"], optional: ["levels", "sandbox", "needs"] },
-  AutoSettings: { required: ["order", "excluded", "overrides"], optional: ["setBy"] },
+  AutoSettings: { required: ["order", "excluded", "overrides"], optional: ["selectionMode", "weights", "selectionRevision", "setBy"] },
   AutoSkip: { required: ["runtimeID", "reason"], optional: [] },
   AutopilotRequest: { required: ["folder"], optional: [] },
   AutopilotResumeRequest: { required: ["folder", "ref"], optional: [] },
@@ -21169,7 +21187,8 @@ export const Shapes: Record<string, { required: readonly string[]; optional: rea
   UserSecretSet: { required: ["name", "version", "values"], optional: ["kind", "needsApproval", "description", "offer"] },
   UserSettings: { required: [], optional: ["mcpServers", "agentConfig", "agentConfigFiles", "runtimes", "costLimits", "notifications", "accounts", "timeZone", "environment", "person", "auto", "retention", "policy", "artifactFeatures", "updated"] },
   UserSettingsChanged: { required: [], optional: ["parts", "agentConfigFiles", "secrets"] },
-  UserSettingsPart: { required: ["part", "value"], optional: [] },
+  UserSettingsPart: { required: ["part", "value"], optional: ["expectedRevision"] },
+  UserSettingsPartSaved: { required: [], optional: ["auto"] },
   UserSuspended: { required: ["user", "provider", "at"], optional: ["off"] },
   UserTimeZone: { required: ["identifier"], optional: [] },
   VelocityBucket: { required: ["merged", "reverted"], optional: [] },

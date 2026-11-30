@@ -35,8 +35,10 @@ queues, Dragon Rider selects the runtime when the session can start. It checks
 your settings and the types of attachments in the prompt. Later prompts in
 that session use its selected runtime.
 
-Auto uses the first eligible runtime in your order. It tries rate-limited
-runtimes after the other eligible runtimes. A helper that an Auto session starts
+With **Ordered**, Auto uses the first eligible runtime in your order. With
+**Weighted**, Auto selects at random from the eligible runtimes with positive
+weights. In both methods, Auto uses the rate-limited runtimes only when no other
+runtime is eligible. A helper that an Auto session starts
 without a named runtime uses Auto too.
 
 ## Choose the runtimes and their order
@@ -50,8 +52,11 @@ without a named runtime uses Auto too.
    **↓**; on the Mac, **Move Up** and **Move Down** are also in its menu). Auto tries the
    runtimes from the top.
 
-The order and the switches are the same on the Mac, the Remote and the web page. The Mac
-sends them to each of your machines.
+On the Mac, set **Method** to **Weighted** to set each runtime's weight.
+Enter a whole number from 0 to 100. A higher weight gives an eligible runtime
+a greater chance. A weight of 0 leaves it out. **Reset** sets its weight to 1.
+Switching methods keeps the order and the weights. If no runtime can start,
+Agent Loops tells you why and keeps your draft.
 
 ## Read and change the mappings
 

@@ -24,6 +24,7 @@ public enum Capability {
     public static let attention2 = "attention/2"
     public static let auditSinks1 = "audit.sinks/1"
     public static let autoMachine1 = "auto-machine/1"
+    public static let autoWeights1 = "auto.weights/1"
     public static let auto1 = "auto/1"
     public static let autopilot1 = "autopilot/1"
     public static let backupsStore1 = "backups.store/1"
@@ -273,6 +274,7 @@ public enum Capability {
     public static let user4 = "user/4"
     public static let user5 = "user/5"
     public static let user6 = "user/6"
+    public static let user7 = "user/7"
     public static let velocity1 = "velocity/1"
     public static let views1 = "views/1"
     public static let wake1 = "wake/1"
@@ -1067,7 +1069,7 @@ public enum Capability {
         "user/setAgentConfigFile": "user/1",
         "user/setPolicy": "host.policy-layers/1",
         "user/setSecret": "user/2",
-        "user/setSettings": "user/6",
+        "user/setSettings": "user/7",
         "user/settings": "user/1",
         "workflows/claimRun": "bots/1",
         "workflows/fire": "events.team/1",
@@ -1146,6 +1148,7 @@ public enum Capability {
             "folders.signed-upload/1",
             "machine.accounts/1",
             "user/3",
+            "user/6",
         ],
         "host": [
             "host.wire/1",
@@ -1168,6 +1171,7 @@ public enum Capability {
             "host.lock/2",
             "host.user-settings/3",
             "folders.send-parts/1",
+            "auto.weights/1",
             "host.user-parts/1",
         ],
     ]
