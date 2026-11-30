@@ -38,7 +38,7 @@ func TestConflictRiskAnalysisIsListedAndAnswersWhereThereIsNoForge(t *testing.T)
 	t.Parallel()
 
 	var listed bool
-	for _, raw := range offeredTools(false, false, false, false) {
+	for _, raw := range offeredTools(false, false, false) {
 		listed = listed || strings.Contains(string(raw), `"conflict_risk_analysis"`)
 	}
 	if !listed {

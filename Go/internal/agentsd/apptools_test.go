@@ -118,13 +118,12 @@ func TestTheAppsToolsAreServedToEachRuntime(t *testing.T) {
 	mustUnmarshal(t, list["result"], &tools)
 	// drive_screen is the one tool this host may not offer at all: on a host with no
 	// agents-drive beside it (#3004, host.desktop-control/1), and on every host while desktop
-	// control is Off (FR-004), as it is here. Nor is check_folders, but in the person's home
-	// folder (#3355).
+	// control is Off (FR-004), as it is here.
 	if d.desktopControlOn() || d.offersDriveScreen() {
 		t.Fatal("desktop control is on while it is Off")
 	}
 	// meeting_notes is listed only in a meeting's session (#7583).
-	want := len(appToolCalls()) - 3
+	want := len(appToolCalls()) - 2
 	// After them, Playwright's browser tools, where this host can install the browser (#3534).
 	if d.offersBrowser() {
 		list, _ := browserTools()
@@ -221,7 +220,7 @@ func TestDriveScreenIsOfferedOnlyWhileDesktopControlIsOn(t *testing.T) {
 	t.Parallel()
 
 	offers := func(desktopControl bool) bool {
-		for _, raw := range offeredTools(false, false, desktopControl, false) {
+		for _, raw := range offeredTools(false, false, desktopControl) {
 			if strings.Contains(string(raw), `"name":"drive_screen"`) {
 				return true
 			}
@@ -243,7 +242,7 @@ func TestTheToolsEveryLaneCallsAreAlwaysLoaded(t *testing.T) {
 	t.Parallel()
 
 	marked := map[string]bool{}
-	for _, raw := range offeredTools(false, false, false, false) {
+	for _, raw := range offeredTools(false, false, false) {
 		var tool struct {
 			Name string `json:"name"`
 			Meta struct {

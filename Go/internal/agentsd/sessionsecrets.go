@@ -423,3 +423,10 @@ func (d *Daemon) setSessionNeedsApproval(agent wire.UUID, name string, on bool) 
 	d.mcpChanged()
 	return nil
 }
+
+func agentTitle(a *wire.Agent) string {
+	if a.Title != nil && strings.TrimSpace(*a.Title) != "" {
+		return strings.TrimSpace(*a.Title)
+	}
+	return "Untitled session"
+}

@@ -693,9 +693,6 @@ final class RemoteModel {
     /// own settings are Mac + web (#2923).
     var autoMappings = AutoMappings()
 
-    /// The daily checks' Off / On control and how often (#3355, #5853), from the Mac's host. Nil
-    /// until it has said, or from a host too old to know the method.
-    var dailyChecksSettings: DailyChecksSettings?
 
     /// Each runtime's sandbox default, read from the Mac, for "Use runtime default (Off)".
     var sandboxSettings = SandboxSettings()

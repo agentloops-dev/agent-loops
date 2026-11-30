@@ -142,8 +142,7 @@ func TestWorkSuggestLeads(t *testing.T) {
 }
 
 // TestNoPersonalHomeWritesNoRelativePath: a scratch daemon with no personal home wrote
-// dismissed-leads.json into its working folder, the checkout it started from (#5815). The list
-// goes to its root, and the checks and summaries, which need a home, are not written.
+// dismissed-leads.json into its working folder, the checkout it started from (#5815).
 func TestNoPersonalHomeWritesNoRelativePath(t *testing.T) {
 	t.Parallel()
 
@@ -163,9 +162,6 @@ func TestNoPersonalHomeWritesNoRelativePath(t *testing.T) {
 	}
 	if got, _ := d.dismissedLeads.Read(); len(got) != 1 {
 		t.Fatalf("read back %v", got)
-	}
-	if err := writeChecks("", checksRecord{}); err == nil {
-		t.Fatal("checks were written with no home")
 	}
 }
 

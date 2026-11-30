@@ -2,7 +2,7 @@
 import type { ExportImportBusy } from "../exports";
 import { type HeardLiveFrame } from "../liveTile";
 import { computed, signal, type ReadonlySignal, type Signal } from "@preact/signals";
-import type { Agent, BrowserFrame, BrowserPageState, LiveSource, ControlMachine, ElicitationRequest, PermissionRequest, FolderSummary, TranscriptEntry, TurnSummary, WorkflowSummary, DraftOptionsNotification, JSONValue, AccountProfile, CloneSummary, LeaseSnapshot, HostedMCPSnapshot, MCPHealthSnapshot, DiskState, CapacityState, EventsPage, PinView, ReviewPull, CheckSuggestion, MachineJoinStatus, Maturity, RequiredCapabilities, KeptDelivered, KeptRequest, Approval, Achievements, Multiplier, FolderWorktrees, WorktreeSize, BackupState, CapReached, ChannelLinkRequest, ConnectReport, ControlPerson, DailyChecksSettings, DesktopControlSettings, WakeSettings, JoinRequest, PeopleList, PersonRow, SecretsLeft, PolicyView, PolicyState, PassThroughName, SignInRequest, CatalogRequest, BudgetRequest, RemoveRequest, Connection, MoveNotification, Request as PersonRequest, OutsideAccount, ListRevision, PlaneMoveReport, UserSecretRow, WebRemoteStatus, WireDate, SecretOffer } from "../../protocol/generated";
+import type { Agent, BrowserFrame, BrowserPageState, LiveSource, ControlMachine, ElicitationRequest, PermissionRequest, FolderSummary, TranscriptEntry, TurnSummary, WorkflowSummary, DraftOptionsNotification, JSONValue, AccountProfile, CloneSummary, LeaseSnapshot, HostedMCPSnapshot, MCPHealthSnapshot, DiskState, CapacityState, EventsPage, PinView, ReviewPull, MachineJoinStatus, Maturity, RequiredCapabilities, KeptDelivered, KeptRequest, Approval, Achievements, Multiplier, FolderWorktrees, WorktreeSize, BackupState, CapReached, ChannelLinkRequest, ConnectReport, ControlPerson, DesktopControlSettings, WakeSettings, JoinRequest, PeopleList, PersonRow, SecretsLeft, PolicyView, PolicyState, PassThroughName, SignInRequest, CatalogRequest, BudgetRequest, RemoveRequest, Connection, MoveNotification, Request as PersonRequest, OutsideAccount, ListRevision, PlaneMoveReport, UserSecretRow, WebRemoteStatus, WireDate, SecretOffer } from "../../protocol/generated";
 import { type Artifact } from "../artifacts";
 import { folderKey, type FolderView } from "../groups";
 import { decideMacHostNotice, steadyNotice, type MacHostNotice } from "../macHostNotice";
@@ -194,8 +194,6 @@ export class Work {
   /** Each host's open requests to the person (#3864), oldest first: Needs You's rows. */
   readonly personRequests = signal<Record<string, PersonRequest[]>>({});
 
-  /** Each folder's suggestions of the daily checks by `host|folder` (#3331), newest first, kept by pins/changed. */
-  readonly checkSuggestions = signal<Record<string, CheckSuggestion[]>>({});
 
   /** Bumped by pages/changed: a page shown may have changed on disk; read it again. */
   readonly pageRevisions = signal<Record<string, number>>({});
@@ -268,13 +266,6 @@ export class Work {
    * host too old to know the method, which leaves the section out. */
   readonly wakeSettings = signal<WakeSettings | null>(null);
 
-  /** The daily checks' Off / On control and how often they run (#3355, #5853), for Settings ▸
-   * Workflows: null until the Mac's host has said, or from a host too old to know the method, which
-   * leaves it out. */
-  readonly dailyChecks = signal<DailyChecksSettings | null>(null);
-
-  /** Each host's folders' worktrees (#790), as `worktrees/all` last answered: asked when Activity ▸
-   * Worktrees is shown, not kept up by the host. */
   readonly worktreeLists = signal<Record<string, FolderWorktrees[]>>({});
 
   /** Each worktree's size as `worktrees/sized` said since the list, by host and root: newer than it. */

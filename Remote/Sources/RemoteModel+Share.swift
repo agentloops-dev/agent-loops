@@ -377,9 +377,4 @@ extension RemoteModel {
         let request = AutoPreviewRequest(cwd: folder, levels: startLevels, sandbox: startSandbox, needs: startAttachmentNeeds)
         startAutoPreview = try? await askForStart(DaemonAPI.Method.autoPreview, request, returning: AutoPreview.self)
     }
-
-    func refreshDailyChecksSettings() async {
-        dailyChecksSettings = try? await client.call(DaemonAPI.Method.dailyChecksSettings, DaemonAPI.Empty(),
-                                                     returning: DailyChecksSettings.self)
-    }
 }

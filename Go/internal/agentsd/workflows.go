@@ -323,6 +323,9 @@ func (d *Daemon) scanLocked() {
 		scanUserWorkflowFiles(home, files)
 	}
 	for _, folder := range d.folderPaths() {
+		if folder == home {
+			continue // The home workflows were read above with user scope.
+		}
 		scanFolderWorkflowFiles(folder, files)
 		if home == "" || !pushesToForge(folder) {
 			continue
@@ -345,6 +348,9 @@ func scanUserWorkflowFiles(home string, files map[string]map[string]*workflowFil
 		path, _ := workflowPath(home, id)
 		text, digest, why := readWorkflowFile(path)
 		f := workflowFileOf(home, id, text, digest, why)
+		if slices.Contains(retiredReadyMade, id) {
+			f.wf.Enabled = new(false)
+		}
 		f.sourceFolder, f.scope = home, "user"
 		if files[home] == nil {
 			files[home] = map[string]*workflowFile{}
@@ -374,7 +380,7 @@ func scanFolderWorkflowFiles(folder string, files map[string]map[string]*workflo
 // forge, when the folder has no workflow of the same id.
 func (d *Daemon) scanSharedUserWorkflowsLocked(folder, home string, files map[string]map[string]*workflowFile) {
 	for _, id := range workflowIDs(home) {
-		if files[folder][id] != nil || files[home][id] == nil || oneMachineWorkflows[id] {
+		if files[folder][id] != nil || files[home][id] == nil || slices.Contains(retiredReadyMade, id) {
 			continue
 		}
 		user := *files[home][id]
@@ -900,8 +906,6 @@ func (d *Daemon) tellEveryWorkflow() {
 	for f := range folders {
 		_, _ = d.sendFolder(f) // a folder no longer listed has nothing to tell
 	}
-	// The daily checks' control is the home folder's Daily checks workflow (#3355, #5853).
-	Broadcast(d, wire.NotifyDailyChecksChanged, d.dailyChecksSettings())
 }
 
 func (d *Daemon) oneWorkflow(folder, id string) (wire.WorkflowSummary, error) {
@@ -980,6 +984,10 @@ func (d *Daemon) enableWorkflow(r wire.WorkflowEnableRequest, by string) (wire.W
 	if err := d.canRememberLocked(r.WorkflowID, folder); err != nil {
 		d.workflowMu.Unlock()
 		return wire.WorkflowSummary{}, err
+	}
+	if r.Enabled && f.scope == "user" && slices.Contains(retiredReadyMade, r.WorkflowID) {
+		d.workflowMu.Unlock()
+		return wire.WorkflowSummary{}, Invalid("This ready-made workflow was retired.")
 	}
 	if r.Enabled && isOff(f.wf) && !isArchived(f.wf) {
 		if err := d.enableWorkflowLimitLocked(folder, r.WorkflowID, f); err != nil {

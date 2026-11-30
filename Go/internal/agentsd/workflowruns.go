@@ -3,6 +3,7 @@ package agentsd
 import (
 	"fmt"
 	"log"
+	"slices"
 	"sort"
 	"strings"
 	"time"
@@ -292,6 +293,9 @@ func workflowRefusalSet(set func(*wire.WorkflowRefusal)) *wire.WorkflowRefusal {
 func (d *Daemon) refusalOfStateLocked(fr fireRequest, f *workflowFile) *wire.WorkflowRefusal {
 	r := workflowRefusalSet
 	w := f.wf
+	if f.scope == "user" && slices.Contains(retiredReadyMade, fr.id) {
+		return r(func(x *wire.WorkflowRefusal) { x.Disabled = &struct{}{} })
+	}
 	exempt := isArchived(w) || (!fr.byHand && isOff(w))
 	if !exempt {
 		awaiting, denied := d.approvalOf(fr.folder, fr.id, f)
@@ -453,20 +457,6 @@ func (d *Daemon) fire(fr fireRequest) {
 			return
 		}
 		if d.claimsRuns(w) && !fr.byHand && !fr.fromControl && !d.teamFire(fr, w) {
-			return
-		}
-		d.workflowMu.Lock()
-		if f = d.fileLocked(fr.folder, fr.id); f == nil {
-			d.workflowMu.Unlock()
-			return
-		}
-	}
-	// The daily checks are the person's, not a machine's (#3192, #3355): of their machines,
-	// the one that claims its schedule first runs them.
-	if fr.dueAt != nil && !fr.fromQueue && fr.folder == d.personalHome() && oneMachineWorkflows[fr.id] {
-		w := f.wf
-		d.workflowMu.Unlock()
-		if !d.claimSchedule(personalWorkflowFolder, fr, w, nil) {
 			return
 		}
 		d.workflowMu.Lock()

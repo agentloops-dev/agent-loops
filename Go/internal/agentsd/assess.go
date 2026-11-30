@@ -105,7 +105,6 @@ var appToolMethods = map[string]string{
 	"bring_back":             "branches/bringBack",
 	"move_session":           "sessions/move",
 	"drive_screen":           "screen/drive",
-	"check_folders":          "folders/check",
 	"docs_search":            "docs/search",
 	"docs_read":              "docs/read",
 	"estimate_issue":         "issues/estimate",

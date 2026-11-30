@@ -2004,79 +2004,6 @@
       }
     },
     {
-      "name": "dailyChecks/changed",
-      "x-capability": "daily-checks/1",
-      "description": "The daily checks' control changed (#3355, #5853): by dailyChecks/setSettings, or by a change to the home folder's Daily checks workflow. Sent with every workflow change.",
-      "x-notification": true,
-      "tags": [
-        {
-          "name": "web"
-        }
-      ],
-      "paramStructure": "by-name",
-      "params": [
-        {
-          "name": "params",
-          "required": true,
-          "schema": {
-            "$ref": "schema/core.schema.json#/definitions/DailyChecksSettings"
-          }
-        }
-      ]
-    },
-    {
-      "name": "dailyChecks/setSettings",
-      "x-capability": "daily-checks/1",
-      "description": "Sets the daily checks' control (#3355, #5853): turns the home folder's Daily checks workflow on or off and sets how often it runs. It answers the settings as they now are.",
-      "tags": [
-        {
-          "name": "web"
-        }
-      ],
-      "paramStructure": "by-name",
-      "params": [
-        {
-          "name": "params",
-          "required": true,
-          "schema": {
-            "$ref": "schema/core.schema.json#/definitions/DailyChecksSettings"
-          }
-        }
-      ],
-      "result": {
-        "name": "result",
-        "schema": {
-          "$ref": "schema/core.schema.json#/definitions/DailyChecksSettings"
-        }
-      }
-    },
-    {
-      "name": "dailyChecks/settings",
-      "x-capability": "daily-checks/1",
-      "description": "The daily checks' control (#3355, #5853), read from the home folder's Daily checks workflow. dailyChecks/changed says when it changes.",
-      "tags": [
-        {
-          "name": "web"
-        }
-      ],
-      "paramStructure": "by-name",
-      "params": [
-        {
-          "name": "params",
-          "required": true,
-          "schema": {
-            "$ref": "schema/core.schema.json#/definitions/Empty"
-          }
-        }
-      ],
-      "result": {
-        "name": "result",
-        "schema": {
-          "$ref": "schema/core.schema.json#/definitions/DailyChecksSettings"
-        }
-      }
-    },
-    {
       "name": "elicitations/answer",
       "x-capability": "elicitations/1",
       "tags": [
@@ -2773,58 +2700,6 @@
           }
         }
       ]
-    },
-    {
-      "name": "suggestions/dismiss",
-      "x-capability": "suggestions/1",
-      "description": "Take a suggestion of the daily checks out of the sidebar's For Review (#3331) for good: the host keeps the dismissal, so For Review does not list it again, and the checks do not keep it again.",
-      "tags": [
-        {
-          "name": "web"
-        }
-      ],
-      "paramStructure": "by-name",
-      "params": [
-        {
-          "name": "params",
-          "required": true,
-          "schema": {
-            "$ref": "schema/sessions.schema.json#/definitions/SuggestionRequest"
-          }
-        }
-      ],
-      "result": {
-        "name": "result",
-        "schema": {
-          "$ref": "schema/core.schema.json#/definitions/Empty"
-        }
-      }
-    },
-    {
-      "name": "suggestions/start",
-      "x-capability": "suggestions/1",
-      "description": "Start on a suggestion of the daily checks in For Review (#3331): the host starts a session in its folder with its prompt, on the Auto runtime, and takes the suggestion out. The result is the new session's id.",
-      "tags": [
-        {
-          "name": "web"
-        }
-      ],
-      "paramStructure": "by-name",
-      "params": [
-        {
-          "name": "params",
-          "required": true,
-          "schema": {
-            "$ref": "schema/sessions.schema.json#/definitions/SuggestionRequest"
-          }
-        }
-      ],
-      "result": {
-        "name": "result",
-        "schema": {
-          "$ref": "schema/core.schema.json#/definitions/UUID"
-        }
-      }
     },
     {
       "name": "usage/history",

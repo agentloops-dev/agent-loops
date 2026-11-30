@@ -140,6 +140,7 @@ func (d *Daemon) sweepHourly() {
 	d.sweepSmallStores(nowFunc())
 	d.sweepAssessReports(nowFunc())
 	d.sweepOldSummaries(nowFunc())
+	d.sweepOldCheckSuggestions(nowFunc())
 	d.sweepAssessments(nowFunc())
 	d.sweepMeetings(nowFunc())
 	d.sweepRequests(nowFunc())
@@ -310,5 +311,23 @@ func (d *Daemon) stampArchived(id wire.UUID) {
 	a.ArchivedAt = &t
 	if err := d.Store.Save(*a); err != nil {
 		log.Printf("retention: %s: %v", id, err)
+	}
+}
+
+// sweepOldCheckSuggestions removes the retired checks' file after 90 days.
+// Only the daemon's legacy path is eligible. Leave links in place.
+func (d *Daemon) sweepOldCheckSuggestions(now time.Time) {
+	home := d.personalHome()
+	dir := filepath.Join(".agents", "checks")
+	if home == "" || !ownFolders(home, dir) {
+		return
+	}
+	path := filepath.Join(home, dir, "suggestions.json")
+	info, err := os.Lstat(path)
+	if err != nil || !info.Mode().IsRegular() || now.Sub(info.ModTime()) < 90*24*time.Hour {
+		return
+	}
+	if err := os.Remove(path); err != nil && !os.IsNotExist(err) {
+		log.Printf("retention: could not delete old check suggestions: %v", err)
 	}
 }
