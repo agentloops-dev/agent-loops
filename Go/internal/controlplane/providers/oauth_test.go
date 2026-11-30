@@ -81,7 +81,7 @@ func TestAnOAuthDenyAndAMachineTooOld(t *testing.T) {
 			address, state := "https://example.com/a", "s2"
 			return rawOf(wire.ProviderCarried{Result: rawOf(wire.ProviderOAuthCarried{URL: &address, State: &state})})
 		}
-		words, code := "DigitalOcean gave Agent Loops less than it needs.", "scope_missing"
+		words, code := "DigitalOcean gave Dragon Rider less than it needs.", "scope_missing"
 		return rawOf(wire.ProviderCarried{Error: &words, Code: &code})
 	}
 	h.must(MethodProvidersOAuthStart, map[string]any{"preset": "digitalocean-api"})
@@ -103,7 +103,7 @@ func TestAnOAuthDenyAndAMachineTooOld(t *testing.T) {
 	h.router.lacks[carrier+" "+wire.CapProvidersCarry3] = true
 	h.router.mu.Unlock()
 	if _, err := h.call(MethodProvidersOAuthStart, map[string]any{"preset": "digitalocean-api"}); err == nil ||
-		!strings.Contains(err.Error(), "update Agent Loops") {
+		!strings.Contains(err.Error(), "update Dragon Rider") {
 		t.Fatalf("%v", err)
 	}
 }

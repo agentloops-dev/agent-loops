@@ -1,7 +1,7 @@
 {
   "id": "/",
-  "name": "Agent Loops",
-  "short_name": "Agent Loops",
+  "name": "Dragon Rider SEP",
+  "short_name": "Dragon Rider",
   "description": "Read, answer and steer your coding agents.",
   "start_url": "/",
   "scope": "/",

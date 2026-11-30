@@ -38,7 +38,7 @@ In every column:
   needs signing in** or **Not asked yet**.
 - **App tools available**: the tools on [Tools the app gives agents](agent-tools.md).
 - **On a server**: an agent in a server folder is offered only the runtimes on that
-  server. Claude, Codex and OpenCode are the exceptions: Agent Loops installs them on the
+  server. Claude, Codex and OpenCode are the exceptions: Dragon Rider installs them on the
   server itself. Claude and Codex sign in there through this Mac's own sign-ins, and OpenCode
   borrows the provider keys it is signed in with on this Mac, for each run. With no Mac,
   the web page signs Claude and Codex in on the server itself, with a link and a code or
@@ -292,7 +292,7 @@ on Linux).
 | | Every `CLAUDE_*` variable removed from its environment | Environment | A runtime the app starts must not think it is another Claude session's child. This also drops a `CLAUDE_CONFIG_DIR` of yours. |
 | | On a server: Claude sign-in for this server | Environment | Agents can work when the Mac is offline. |
 | **Codex** | Sleep, automations, memories and ChatGPT apps off; its sub-agents and goals on; its question tool outside plan mode | `CODEX_CONFIG` | The work stays where the app can see it; questions reach you as a card. |
-| | On a server: Codex sign-in for this server | Agent Loops sets `CODEX_HOME` | Agents can work when the Mac is offline. |
+| | On a server: Codex sign-in for this server | Dragon Rider sets `CODEX_HOME` | Agents can work when the Mac is offline. |
 | **Antigravity** | A home of the app's own, never `~/.gemini` | `GEMINI_HOME` | Its settings, conversations and sign-in stay in a folder of the app's own. |
 | | The agent's folder trusted | `AGY_ACP_DISABLE_WORKSPACE_TRUST` | The app trusts the agent's folder for that conversation only, so a folder's `.agents/hooks.json` runs without Antigravity asking first. |
 | | Its sign-in in a file, not the Keychain | `AGY_ACP_FORCE_FILE_STORAGE` | So it can be copied to a server without a Keychain prompt. |

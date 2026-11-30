@@ -9,7 +9,6 @@ import { askFoot, askPlaceholder, askTitle, askWaiting, emailPlaceholder, looksL
   suspendedFootUnpaired, suspendedLine, useEmail } from "../model/signIn";
 import { onThisMac } from "../place";
 import type { Session } from "../session";
-import { Huddle } from "./Huddle";
 
 /** The org providers' buttons, and Use an Email (FR-026, FR-011). Nothing when there are none. */
 function OrgSignIn({ session, busy }: { session: Session; busy: boolean }) {
@@ -127,22 +126,21 @@ export function Pairing({ session }: { session: Session }) {
         {session.wasForgotten.value && (
           <p class="pairing-forgotten" role="status">This browser was forgotten. Pair it again to carry on.</p>
         )}
-        {/* The mark of a team (#1007): no prompt here, so the Blobs only look around. */}
-        <Huddle focused={false} typed={0} />
+        <img class="pairing-mark" src="/assets/dragon-rider.svg" width="64" height="64" alt="Dragon Rider" />
         <h1>Connect this browser to your agents</h1>
         <OrgSignIn session={session} busy={busy} />
         <AskSignIn session={session} busy={busy} />
         {onThisMac() ? (
           <p>
-            Get a code from Agent Loops on this Mac:{" "}
+            Get a code from Dragon Rider on this Mac:{" "}
             <strong>Settings ▸ Control plane ▸ Clients ▸ Pair a Client… ▸ Browser</strong>. Paste it here. Or choose{" "}
-            <strong>Open in Browser</strong> in Agent Loops' menu bar item: it opens this page paired.
+            <strong>Open in Browser</strong> in Dragon Rider's menu bar item: it opens this page paired.
           </p>
         ) : (
           // The page on the control plane's own domain (#1459): any paired window or phone makes one.
           <p>
             {org && "Or pair with a code. "}
-            Get a code from Agent Loops where it is already connected: on a Mac,{" "}
+            Get a code from Dragon Rider where it is already connected: on a Mac,{" "}
             <strong>Settings ▸ Control plane ▸ Clients ▸ Pair a Client… ▸ Browser</strong>; on an iPhone or iPad,{" "}
             <strong>Add a Browser…</strong> at the foot of the sidebar. Paste it here.
           </p>
@@ -183,7 +181,7 @@ export function Unsupported() {
       <div class="pairing-card">
         <h1>This browser isn't supported</h1>
         <p>
-          It can't keep a key that can't be copied out of it, which is how Agent Loops knows it's you. Use the current Safari or
+          It can't keep a key that can't be copied out of it, which is how Dragon Rider knows it's you. Use the current Safari or
           Chrome.
         </p>
       </div>

@@ -120,7 +120,7 @@ func signInProgressLine(line string, state wire.MachineSetupState, root, openCod
 	return instructions
 }
 
-// OpenCodeDataHome is the XDG_DATA_HOME used by Agent Loops' OpenCode processes.
+// OpenCodeDataHome is the XDG_DATA_HOME used by Dragon Rider's OpenCode processes.
 func OpenCodeDataHome(root string) string {
 	return filepath.Join(root, "runtimes", "opencode", "data")
 }

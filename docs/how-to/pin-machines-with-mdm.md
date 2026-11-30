@@ -25,7 +25,7 @@ any other key is still used, but that key is ignored, and the machine's log says
 - It joins, and pairs with, only the pinned control plane. A code or an address of another
   control plane is refused with "Set by your organisation. This Mac may join
   control.acme.dev only."
-- On the Mac, Agent Loops starts no control plane of its own, at first open or with **Use This
+- On the Mac, Dragon Rider starts no control plane of its own, at first open or with **Use This
   Mac Only**: a control plane of its own is another control plane. In the window, **Forget This Mac…** is refused while the window
   is paired with the pinned control plane.
 - With **Must join**, until the machine has joined the pinned control plane, it starts no
@@ -54,7 +54,7 @@ stronger, because nobody else can have it.
 
 ## Pin a Mac
 
-Agent Loops reads its preferences domain, `com.alexecollins.agents.host`. An older window from
+Dragon Rider reads its preferences domain, `com.alexecollins.agents.host`. An older window from
 the App Store reads `com.alexecollins.agents.store`. One profile sets both.
 Only the values that the profile forces count. A person's own `defaults write` pins
 nothing.
@@ -118,8 +118,8 @@ nothing.
     </plist>
     ```
 
-2. Push it with your MDM to the Macs that use Agent Loops.
-3. On a Mac, quit Agent Loops and open it again, or wait for its next start. Agent Loops
+2. Push it with your MDM to the Macs that use Dragon Rider.
+3. On a Mac, quit Dragon Rider and open it again, or wait for its next start. Dragon Rider
    reads the profile at each start of the machine.
 4. Join as usual: in **Settings ▸ Control plane**, click **Connect to Another…**, then
    **Use a Code…**, and paste a Mac code from **Pair a Client…** on the pinned control plane. See
@@ -156,7 +156,7 @@ When both are there, the file wins over a Mac's profile.
 
 ## What this does not protect against
 
-`agentsd` and Agent Loops run as the user of the machine, and never ask for admin rights.
+`agentsd` and Dragon Rider run as the user of the machine, and never ask for admin rights.
 They read the profile and the file, and never write them. A user who changes the program
 can avoid the pin. The pin stops mistakes and ordinary use, as the policy does. See
 [Organisation policy](../explanation/organisation-policy.md).

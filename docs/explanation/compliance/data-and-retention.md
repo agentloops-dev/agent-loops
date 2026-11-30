@@ -1,12 +1,12 @@
 ---
 diataxis: explanation
 devices: [mac, iphone, ipad, web, server]
-description: "What each store of Agent Loops keeps, how long and how large, when that bound is applied, how it is backed up and restored, and what is not backed up today."
+description: "What each store of Dragon Rider keeps, how long and how large, when that bound is applied, how it is backed up and restored, and what is not backed up today."
 ---
 
 # Data and retention
 
-Agent Loops keeps plain files, not a database. Most stores have a bound: a time, a count or a
+Dragon Rider keeps plain files, not a database. Most stores have a bound: a time, a count or a
 size. Some have none. A conversation is kept for 90 days and 10 MB at most. This
 page lists the stores, then says what a backup holds and what it does not.
 
@@ -208,7 +208,7 @@ These are in `<folder>/.agents/`.
 
 ## Outside our folders
 
-Agent Loops starts these tools. It does not own what they keep, so
+Dragon Rider starts these tools. It does not own what they keep, so
 these have no kind.
 
 | Store | What it keeps | How long, how large |
@@ -221,7 +221,7 @@ these have no kind.
 | `~/.claude/history.jsonl`, Codex's history and indexes | Each runtime's own history | **Not erased** |
 | Docker images and named volumes | What Docker workspaces pulled and kept | **Delete Machine** removes the workspace's container, its volumes and its image, when no other container uses them (#3728). Docker keeps an image with a second tag or a child image. |
 | DigitalOcean, Codespaces, EC2 and GCP machines | Cloud machines | **No limit in count.** A linked machine stops after **2 hours** idle by default: no turn running, no answer waited on, no terminal open (#3729). Each machine's **Stop when idle** sets the time, or **Never**, on the Mac and the web. A stopped machine keeps its disk; only **Delete Machine** removes one. |
-| `~/.ssh/config` (or `AGENTS_SSH_CONFIG`) | A block for each codespace | A codespace's block goes when **Delete Machine** deletes it (#3746). A codespace deleted outside Agent Loops keeps its block. The one block that agentsd keeps for all codespaces is written again each time it prepares ssh. |
+| `~/.ssh/config` (or `AGENTS_SSH_CONFIG`) | A block for each codespace | A codespace's block goes when **Delete Machine** deletes it (#3746). A codespace deleted outside Dragon Rider keeps its block. The one block that agentsd keeps for all codespaces is written again each time it prepares ssh. |
 | `/tmp/agents-tunnels-<uid>-<pid>` | ssh control sockets | Removed at a clean stop; one whose process is gone goes when a control plane's tunnels start (#3649) |
 | `$TMPDIR/agents-output-*` | Output that the Mac window opened in TextEdit | 1 day: the Mac window removes older copies when it starts (#3747) |
 
@@ -387,7 +387,7 @@ deletes its store, its usage, the invites its sign-in used, its email link, the 
 its sign-in link. It does not delete the
 account's machines. It leaves the operator's backups of it, and Stripe's own records.
 
-## Agent Loops on the Mac
+## Dragon Rider on the Mac
 
 | Store | Kind | What it keeps | How long, how large |
 | --- | --- | --- | --- |
@@ -417,7 +417,7 @@ What the Mac window and the Remote keep in their defaults, and the web page in
 | `copy/` in the cache folder (Mac, Remote) | cache | The local copy: machines, folders, records, the ends of 20 chats and Work's pictures | 90 days since it was read from its host. 200 MiB on the Mac, 50 MiB on the Remote, the oldest out first. A record is 16 MiB at most. A machine that the control plane no longer lists goes, with its chats. A larger record that an older build kept is not read, and goes at the next sweep (#7252). | On write, hourly, when the machines are listed, and on **Forget** |
 | IndexedDB `agents` › `copy` (web) | cache | The local copy: machines, folders, records, the ends of 20 chats and Work's pictures | 90 days since it was read from its host. 50 MiB, the oldest out first. A record is 16 MiB at most. A machine that the control plane no longer lists goes, with its chats. A larger record that an older build kept is not read (#7253). | On write, at sign-in, hourly, when the machines are listed, and on **Forget** |
 | `work-cache.sqlite`, in the cache folder (Mac, Remote); IndexedDB `agents` › `work` (web) | cache | Forge items, bodies, comments and Work page answers | 90 days since it was read from the forge. 200 MiB on the Mac, 50 MiB on the Remote and the web page, least recently shown out first. An item is 4 KiB and any other record 4 MiB at most. A larger record that an older build kept is not read, and goes when the cache opens, or at sign-in on the web page (#7252, #7253). | On write, at start, hourly, and on **Forget** |
-| `shared-inbox.json` (Remote) | blob | What was shared to Agent Loops | 100 shares and 10 MB in all: a share over either is refused, with a message in the share sheet, and nothing that waits goes to make room. A share that the Remote did not take in 90 days is deleted, and New session then says so (Alex, 2026-11-24). Deleted when New session takes it, and on **Forget** (#6795). | On write, on take, and hourly while the Remote runs |
+| `shared-inbox.json` (Remote) | blob | What was shared to Dragon Rider | 100 shares and 10 MB in all: a share over either is refused, with a message in the share sheet, and nothing that waits goes to make room. A share that the Remote did not take in 90 days is deleted, and New session then says so (Alex, 2026-11-24). Deleted when New session takes it, and on **Forget** (#6795). | On write, on take, and hourly while the Remote runs |
 | `attention-snapshot.json` (Remote) | cache | The widget's rows | 12 rows and 64 KiB: the oldest rows that do not fit are left out, and the count stays. Stale after 15 minutes; 90 days (#7252) | On write, and on **Forget** |
 | `remote.startFolders` (Remote) | key-value | The folders you add to a new session on the Remote, each with its machine | 100 folders, each a path of 1,024 bytes and a machine id of 64: one past that is refused, with a message. No age, on purpose: a folder is your choice. It stays until you remove it, until the control plane no longer lists its machine, or until **Forget**. An offline machine's stays (#6798). | On write, when the machines are listed, and on **Forget** |
 | `machinePicker.pinned` (`agents.machinePicker.pinned` on the web page) | key-value | Pinned machines | 100 machine ids of 64 bytes each: one past that is refused, with a message. No age, on purpose: a pin is your choice. It stays until you remove it, or until the control plane no longer lists its machine. An offline machine's stays (#6797). | On write, and when the machines are listed |

@@ -46,14 +46,14 @@ only `v1/hosts/` gets the folder renamed. A restore of an older backup puts its
 A change made while the backup runs can be missed. A change made after the backup is lost
 with the restore.
 
-## On a Mac (Agent Loops)
+## On a Mac (Dragon Rider)
 
-The control plane's folder is `~/Library/Application Support/Agents Control`. Agent Loops
+The control plane's folder is `~/Library/Application Support/Agents Control`. Dragon Rider
 keeps the control key in the keychain, not in that folder.
 
 ### Back up
 
-1. In Agent Loops, open **Settings ▸ Control plane**, click **Move…** beside **Move to Another
+1. In Dragon Rider, open **Settings ▸ Control plane**, click **Move…** beside **Move to Another
    Machine**, then click **Save Key…** and save
    `control-key`. Close the sheet; nothing moves.
 2. In Terminal, give the key to the backup, then delete the file:
@@ -71,10 +71,10 @@ keeps the control key in the keychain, not in that folder.
 
 ### Restore on a new Mac
 
-Do this before Agent Loops starts the control plane on the new Mac for the first time. On a
-Mac that has run one already, quit Agent Loops and move its `Agents Control` folder aside.
+Do this before Dragon Rider starts the control plane on the new Mac for the first time. On a
+Mac that has run one already, quit Dragon Rider and move its `Agents Control` folder aside.
 
-1. Install Agent Loops, but do not open it yet.
+1. Install Dragon Rider, but do not open it yet.
 2. In Terminal:
 
    ```sh
@@ -83,7 +83,7 @@ Mac that has run one already, quit Agent Loops and move its `Agents Control` fol
        --home ~/Library/Application\ Support/Agents\ Control
    ```
 
-3. Open Agent Loops. When it starts, it puts the restored `control-key` into the keychain
+3. Open Dragon Rider. When it starts, it puts the restored `control-key` into the keychain
    and deletes the file.
 
 Your windows, phones, iPads and machines connect again with the pairings they have. They

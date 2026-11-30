@@ -187,7 +187,7 @@ func (c *carriedProviders) carry(request wire.ProviderCarry) wire.ProviderCarrie
 	}
 	out := c.call(request)
 	if out.Error != nil && c.oauth.Connected(values) && strings.Contains(*out.Error, " answered 401") {
-		// The token was refused although it is fresh: the person removed Agent Loops there.
+		// The token was refused although it is fresh: the person removed Dragon Rider there.
 		code := provideroauth.Disconnected
 		out.Code = &code
 	}

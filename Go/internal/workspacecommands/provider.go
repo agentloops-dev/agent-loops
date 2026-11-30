@@ -129,7 +129,7 @@ type Provider struct {
 	// os.LookupEnv when nil.
 	Fetch Fetcher
 	Env   Environment
-	// Folder is where it keeps what it makes for itself, such as the Agent Loops ssh key of
+	// Folder is where it keeps what it makes for itself, such as the Dragon Rider ssh key of
 	// a DigitalOcean provider (#6073): the folder it was started in. None keeps nothing.
 	Folder string
 	// google keeps Google Cloud's access tokens until they end.

@@ -60,4 +60,4 @@ something up, not for reading through.
 - [The `loops` command](loops.md): every command, flag, exit code and JSON object of the
   command line client.
 - [Feature matrix of coding-agent apps](feature-matrix.md): which apps for running several
-  coding agents have which features, Agent Loops included.
+  coding agents have which features, Dragon Rider included.

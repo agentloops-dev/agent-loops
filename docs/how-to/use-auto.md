@@ -6,9 +6,9 @@ description: Start a session on Auto, choose which runtimes Auto uses and in wha
 
 # Use Auto
 
-With **Auto**, Agent Loops selects a runtime when the session starts. It maps the
+With **Auto**, Dragon Rider selects a runtime when the session starts. It maps the
 model, permission mode, and sandbox you select to settings for that runtime.
-Use Auto to let Agent Loops select another eligible runtime when one is out of
+Use Auto to let Dragon Rider select another eligible runtime when one is out of
 allowance.
 
 ## Before you start
@@ -31,7 +31,7 @@ allowance.
    and the selected runtime, for example **Auto · Claude**.
 
 The same options are available on Mac, iPhone, iPad, and web. If the session
-queues, Agent Loops selects the runtime when the session can start. It checks
+queues, Dragon Rider selects the runtime when the session can start. It checks
 your settings and the types of attachments in the prompt. Later prompts in
 that session use its selected runtime.
 

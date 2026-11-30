@@ -187,7 +187,7 @@ function PolicyEditor({ store, down, topic, id, name, head, versions }: {
     {result && <>
       {id && <h3 class="section-head">{name}</h3>}
       <p class="hint">{bucket ? "Bucket with Object Lock." :
-        "Folder store. Agent Loops enforces policy. The folder account can delete the files."}</p>
+        "Folder store. Dragon Rider enforces policy. The folder account can delete the files."}</p>
       {!id && !result.revision && !editing.value ? <>
         <p class="strong">No project policy for {name}</p>
         <p class="hint">The default allows new versions. Existing version locks still apply.</p>
@@ -274,7 +274,7 @@ function VersionHold({ store, down, topic, id, number, name, close }: {
     {result && <>
       <p class="strong">Legal hold is {result.hold ? "on" : "off"}</p>
       {result.retainUntil && <p>Kept until {new Date(result.retainUntil).toLocaleDateString(undefined, { dateStyle: "medium" })}.{" "}
-        {result.enforcement !== "bucket-lock" ? "Agent Loops enforces retention. The folder account can delete the files."
+        {result.enforcement !== "bucket-lock" ? "Dragon Rider enforces retention. The folder account can delete the files."
           : result.lockMode === "compliance" ? "No one can shorten the bucket’s compliance lock."
           : "The bucket’s governance lock enforces retention."}</p>}
       {result.hold && <p class="hint">The hold protects this version until an admin lifts it.</p>}

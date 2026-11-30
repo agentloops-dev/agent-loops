@@ -1,8 +1,8 @@
-// How a machine updates Agent Loops by itself (#6114): the words, the same as AgentsKit's SelfUpdateWords on the Mac.
+// How a machine updates Dragon Rider by itself (#6114): the words, the same as AgentsKit's SelfUpdateWords on the Mac.
 import type { SelfUpdate } from "../protocol/generated";
 
 /** The row's label: the Mac's switch says the same. */
-export const automaticUpdates = "Update Agent Loops automatically";
+export const automaticUpdates = "Update Dragon Rider automatically";
 
 /** The row's value: a machine that cannot update itself does not, whatever its switch says. */
 export const updateValue = (update: SelfUpdate) => update.autoUpdate && update.state !== "cannot" ? "On" : "Off";
@@ -15,7 +15,7 @@ export function updateLine(update: SelfUpdate): string {
     case "downloading": return `Downloading ${release}…`;
     case "waiting": return `${release} is ready. It installs when no agent is in a turn.`;
     case "restarting": return `Installed ${release}. Restarting…`;
-    case "failed": case "cannot": return update.message ?? "Agent Loops cannot update itself.";
+    case "failed": case "cannot": return update.message ?? "Dragon Rider cannot update itself.";
     default: return "Up to date.";
   }
 }

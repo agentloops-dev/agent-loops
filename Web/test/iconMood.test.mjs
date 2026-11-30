@@ -19,5 +19,5 @@ test("a waiting question wins over work", () => {
 });
 
 test("happy is the bundle's favicon", () => {
-  assert.equal(faviconFor.happy, "/assets/favicon.png");
+  assert.equal(faviconFor.happy, "/assets/favicon.ico");
 });

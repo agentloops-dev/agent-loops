@@ -218,10 +218,10 @@ func newSelfUpdater(file, app, running string) *selfUpdater {
 // cannot is why this copy never updates itself, or "".
 func (u *selfUpdater) cannot() string {
 	if _, ok := releaseVersion(u.running); !ok {
-		return "This copy of Agent Loops is a development build, so it does not update itself."
+		return "This copy of Dragon Rider is a development build, so it does not update itself."
 	}
 	if strings.Contains(u.app, "/AppTranslocation/") {
-		return "macOS runs this copy of Agent Loops from a temporary place. Move it to Applications in your home folder, then open it again, so it can update itself."
+		return "macOS runs this copy of Dragon Rider from a temporary place. Move it to Applications in your home folder, then open it again, so it can update itself."
 	}
 	return ""
 }
@@ -290,13 +290,13 @@ func (u *selfUpdater) Named(version string) {
 		return
 	}
 	if version == u.rolledBack {
-		why := "Agent Loops " + version + " did not stay running here, so this machine went back to " + u.running +
+		why := "Dragon Rider " + version + " did not stay running here, so this machine went back to " + u.running +
 			". It waits for the next release."
 		u.set(func(s *wire.SelfUpdate) { s.State, s.Message = wire.SelfUpdateStateFailed, &why })
 		return
 	}
 	if err := u.writable(u.app); err != nil {
-		why := "Agent Loops is in a folder you can change only as an administrator (" + filepath.Dir(u.app) +
+		why := "Dragon Rider is in a folder you can change only as an administrator (" + filepath.Dir(u.app) +
 			"). Move it to Applications in your home folder, then open it again, so it can update itself."
 		u.set(func(s *wire.SelfUpdate) { s.State, s.Message = wire.SelfUpdateStateCannot, &why })
 		return
@@ -329,7 +329,7 @@ func (u *selfUpdater) update(version string) error {
 	u.set(func(s *wire.SelfUpdate) { s.State, s.Message = wire.SelfUpdateStateDownloading, nil })
 	work, err := os.MkdirTemp(filepath.Dir(u.app), updateFolderPrefix)
 	if err != nil {
-		return fmt.Errorf("Agent Loops could not make a folder beside itself for the update: %w", err)
+		return fmt.Errorf("Dragon Rider could not make a folder beside itself for the update: %w", err)
 	}
 	swapped := false
 	defer func() {
@@ -344,7 +344,7 @@ func (u *selfUpdater) update(version string) error {
 		return err
 	}
 	if v, err := u.version(next); err != nil || v != version {
-		return fmt.Errorf("The download is not Agent Loops %s (it says %q), so it was not installed.", version, v)
+		return fmt.Errorf("The download is not Dragon Rider %s (it says %q), so it was not installed.", version, v)
 	}
 	if err := u.verify(next, u.app); err != nil {
 		return fmt.Errorf("The download's signature or notarisation did not check out, so it was not installed: %v", err)
@@ -362,14 +362,14 @@ func (u *selfUpdater) update(version string) error {
 		return err
 	}
 	swapped = true
-	log.Printf("self-update: Agent Loops %s is in place of %s", version, u.running)
+	log.Printf("self-update: Dragon Rider %s is in place of %s", version, u.running)
 	u.set(func(s *wire.SelfUpdate) { s.State, s.Message = wire.SelfUpdateStateRestarting, nil })
 	// A turn that started since is not cut: the restart waits for it too.
 	if err := u.betweenTurns(); err != nil && !errors.Is(err, errTurnedOff) {
 		return err
 	}
 	if err := u.restart(); err != nil {
-		return fmt.Errorf("Agent Loops %s is installed. Quit and open Agent Loops to finish: %v", version, err)
+		return fmt.Errorf("Dragon Rider %s is installed. Quit and open Dragon Rider to finish: %v", version, err)
 	}
 	return nil
 }
@@ -381,7 +381,7 @@ func (u *selfUpdater) update(version string) error {
 func (u *selfUpdater) putInPlace(version, work, next string) error {
 	mark := selfUpdateMarkFile{From: u.running, To: version, Old: strings.TrimPrefix(next, work+string(filepath.Separator))}
 	if err := writeSelfUpdateMark(work, mark); err != nil {
-		return fmt.Errorf("Agent Loops could not keep a note of the update: %w", err)
+		return fmt.Errorf("Dragon Rider could not keep a note of the update: %w", err)
 	}
 	err := u.swap(u.app, next)
 	if err == nil {
@@ -390,17 +390,17 @@ func (u *selfUpdater) putInPlace(version, work, next string) error {
 	log.Printf("self-update: no swap in one step (%v): two renames", err)
 	mark.Old = "old.app"
 	if err := writeSelfUpdateMark(work, mark); err != nil {
-		return fmt.Errorf("Agent Loops could not keep a note of the update: %w", err)
+		return fmt.Errorf("Dragon Rider could not keep a note of the update: %w", err)
 	}
 	old := filepath.Join(work, mark.Old)
 	if err := os.Rename(u.app, old); err != nil {
-		return fmt.Errorf("Agent Loops could not move itself aside: %w", err)
+		return fmt.Errorf("Dragon Rider could not move itself aside: %w", err)
 	}
 	if err := os.Rename(next, u.app); err != nil {
 		if back := os.Rename(old, u.app); back != nil {
-			return fmt.Errorf("Agent Loops could not put the new copy in its place (%w), nor itself back from %s: %v", err, old, back) //nolint:staticcheck // ST1005: it starts with the app's name
+			return fmt.Errorf("Dragon Rider could not put the new copy in its place (%w), nor itself back from %s: %v", err, old, back) //nolint:staticcheck // ST1005: it starts with the app's name
 		}
-		return fmt.Errorf("Agent Loops could not put the new copy in its place: %w", err)
+		return fmt.Errorf("Dragon Rider could not put the new copy in its place: %w", err)
 	}
 	return nil
 }
@@ -499,7 +499,7 @@ func (u *selfUpdater) checkSigned(src releaseSource, version, sums string) error
 	}
 	var sig bytes.Buffer
 	if err := u.fetch(u.ctx, src.base+releasesig.SigName, src.pin, &sig, releasesig.Limit); err != nil {
-		return fmt.Errorf("Agent Loops could not download release %s's signature, so it was not installed: %w (%w)", version, errUnsigned, err) //nolint:staticcheck // ST1005: the person reads it as the update's message
+		return fmt.Errorf("Dragon Rider could not download release %s's signature, so it was not installed: %w (%w)", version, errUnsigned, err) //nolint:staticcheck // ST1005: the person reads it as the update's message
 	}
 	if err := u.signed([]byte(sums), sig.Bytes()); err != nil {
 		log.Printf("self-update: %s: release %s: %v", src.base, version, err)
@@ -514,7 +514,7 @@ func (u *selfUpdater) downloadFrom(src releaseSource, version, work string) (str
 	name := u.asset(version)
 	var sums strings.Builder
 	if err := u.fetch(u.ctx, src.base+"SHA256SUMS", src.pin, &sums, 1<<16); err != nil {
-		return "", fmt.Errorf("Agent Loops could not download release %s's checksums: %w", version, err)
+		return "", fmt.Errorf("Dragon Rider could not download release %s's checksums: %w", version, err)
 	}
 	if err := u.checkSigned(src, version, sums.String()); err != nil {
 		return "", err
@@ -533,7 +533,7 @@ func (u *selfUpdater) downloadFrom(src releaseSource, version, work string) (str
 	err = u.fetch(u.ctx, src.base+name, src.pin, io.MultiWriter(f, h), selfUpdateLimit)
 	f.Close()
 	if err != nil {
-		return "", fmt.Errorf("Agent Loops could not download release %s: %w", version, err)
+		return "", fmt.Errorf("Dragon Rider could not download release %s: %w", version, err)
 	}
 	if got := hex.EncodeToString(h.Sum(nil)); got != want {
 		os.Remove(zip)
@@ -546,7 +546,7 @@ func (u *selfUpdater) downloadFrom(src releaseSource, version, work string) (str
 func (u *selfUpdater) unpackZip(version, work, zip string) (string, error) {
 	out := filepath.Join(work, "new")
 	if err := u.unpack(zip, out); err != nil {
-		return "", fmt.Errorf("Agent Loops could not unpack release %s: %w", version, err)
+		return "", fmt.Errorf("Dragon Rider could not unpack release %s: %w", version, err)
 	}
 	os.Remove(zip)
 	next := filepath.Join(out, updateArchiveAppName)
@@ -639,7 +639,7 @@ func settleSelfUpdates(app, running, settingsFile string, swap func(a, b string)
 				log.Printf("self-update: no app at %s, and the old copy did not go back: %v", app, err)
 				continue
 			}
-			log.Printf("self-update: no app at %s: Agent Loops %s went back", app, mark.From)
+			log.Printf("self-update: no app at %s: Dragon Rider %s went back", app, mark.From)
 			os.RemoveAll(work)
 			back = true
 			continue
@@ -657,11 +657,11 @@ func settleSelfUpdates(app, running, settingsFile string, swap func(a, b string)
 			continue
 		}
 		if err := swapBack(app, old, swap); err != nil {
-			log.Printf("self-update: Agent Loops %s did not stay up, and %s did not go back: %v", mark.To, mark.From, err)
+			log.Printf("self-update: Dragon Rider %s did not stay up, and %s did not go back: %v", mark.To, mark.From, err)
 			keep = append(keep, work)
 			continue
 		}
-		log.Printf("self-update: Agent Loops %s started %d times without staying up: %s went back", mark.To, selfUpdateTries, mark.From)
+		log.Printf("self-update: Dragon Rider %s started %d times without staying up: %s went back", mark.To, selfUpdateTries, mark.From)
 		settings := readSelfUpdateSettings(settingsFile)
 		settings.RolledBack = mark.To
 		if err := writeSelfUpdateSettings(settingsFile, settings); err != nil {

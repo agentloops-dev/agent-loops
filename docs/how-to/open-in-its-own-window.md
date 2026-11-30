@@ -68,7 +68,7 @@ Do one of these:
 - Right-click the heading and choose **Open in New Window**.
 - Select the folder and choose **Window ▸ Open Folder in New Window** (Option-Command-O).
 - Choose **Window ▸ Open Folder Window**, then the folder.
-- Right-click the Agent Loops icon in the Dock and choose the folder.
+- Right-click the Dragon Rider icon in the Dock and choose the folder.
 
 The window has a sidebar of only that folder: its **Pinned** and
 **Needs You**, its sessions, its workflows, **Archived Sessions** and **Archived Workflows**, and **Project Settings…** at the
@@ -81,7 +81,7 @@ to go to the first of them.
 
 To bring the main window back, choose **Window ▸ Agents (All Folders)** (Command-0).
 If you close the main window, the folder windows stay open. A folder window opens again
-when Agent Loops starts. A notification for a session in that folder opens in its window.
+when Dragon Rider starts. A notification for a session in that folder opens in its window.
 
 **iPad**
 
@@ -126,7 +126,7 @@ Do one of these:
 
 The window has its own **Back** and **Forward** (Command-[ and Command-]). A link to a
 different item, or from one doc to another, opens in the same window. A link to a list, a session or **Start Agent**
-opens in the main window. The window opens again when Agent Loops starts.
+opens in the main window. The window opens again when Dragon Rider starts.
 
 A conversation's window has no **Back** and **Forward**. It marks the conversation read, as
 its page in Messages does. When you open it again, it reads the messages again.

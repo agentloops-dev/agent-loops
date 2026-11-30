@@ -1,6 +1,6 @@
-// The Blob's mood on the tab's favicon (#1317), as the window draws it on its Dock tile
+// The status shown on the tab’s favicon (#1317), as the window draws it on its Dock tile
 // (IconMood.swift): quizzical while a question waits, happy while an agent works, asleep with
-// neither. The images are scripts/design.sh marks's. Always on: no switch (#2156).
+// neither. The images come from the Dragon Rider artwork. Always on: no switch (#2156).
 
 export type IconMood = "asleep" | "happy" | "quizzical";
 
@@ -21,7 +21,7 @@ export function iconMood(views: Iterable<MoodCounts>): IconMood {
 }
 
 export const faviconFor: Record<IconMood, string> = {
-  happy: "/assets/favicon.png",
-  asleep: "/assets/favicon-asleep.png",
-  quizzical: "/assets/favicon-quizzical.png",
+  happy: "/assets/favicon.ico",
+  asleep: "/assets/favicon-asleep.ico",
+  quizzical: "/assets/favicon-quizzical.ico",
 };

@@ -12,9 +12,7 @@
 #   scripts/design.sh check           write nothing; fail when a token file is not what the JSON
 #                                     makes (scripts/lint.sh runs it, so CI fails on a stale file)
 #   scripts/design.sh selftest        scripts/design.py's own test
-#   scripts/design.sh marks           draw the Blob (#1237) for the web, website and docs.
-#                                     Copy the approved Dragon Rider app icons for Mac,
-#                                     iPhone and iPad, the Dock moods and the menu bar mark.
+#   scripts/design.sh marks           copy the Dragon Rider marks and render the Blob artwork
 #   scripts/design.sh marks --check   write nothing; fail when a mark is not what `marks` makes
 #                                     (CI's `apps` job, #4615): the same bytes, or for a PNG the
 #                                     same size and every channel within 8/255
@@ -85,8 +83,6 @@ marks() {
 	for MOOD in asleep quizzical; do
 		echo "$SVG$BODY$TILE$(face 28 $MOOD)</svg>" | svg tile-$MOOD.svg
 	done
-	# www's mark in the page (#1986) is the tile itself
-	cp "$SRC/tile.svg" "$(put www/assets/icon.svg)"
 
 	dragon="$root/design/logo/dragon-rider/assets"
 	# Give the vector a menu bar size and keep its viewBox and paths.
@@ -97,14 +93,6 @@ marks() {
 	render() { # svg size path
 		"$work/render" "$SRC/$1" "$2" "$(put "$3")"
 	}
-	# ico path: a favicon.ico at 16, 32 and 48 px, the heavy smile at 16 and 32
-	ico() {
-		"$work/render" "$SRC/tile-small.svg" 16 "$work/16.png"
-		"$work/render" "$SRC/tile-small.svg" 32 "$work/32.png"
-		"$work/render" "$SRC/tile.svg" 48 "$work/48.png"
-		"$work/render" ico "$(put "$1")" "$work/16.png" "$work/32.png" "$work/48.png"
-	}
-
 	# Use the approved Mac icons at their native resolutions.
 	MAC=App/Resources/Assets.xcassets/AppIcon.appiconset
 	for s in 16 32 128 256 512; do
@@ -119,31 +107,33 @@ marks() {
 		"$(put Remote/Resources/Assets.xcassets/AppIcon.appiconset/icon-1024.png)"
 
 	render tile.svg 1024 design/logo/blob/final/tile-1024.png
-	# the docs site: its logo and favicon, and a favicon.ico at the site's root, where a browser
-	# looks for one
-	render tile.svg 256 docs/assets/logo.png
-	render tile.svg 64 docs/assets/favicon.png
-	ico docs/favicon.ico
-	# the web page: the favicon its mood swaps (Web/src/model/iconMood.ts), and installed as an
-	# app (#791) the tile for Chrome, full bleed for a maskable icon and for iOS's home screen,
-	# which rounds it itself
-	# (no favicon.ico: the tab's one icon link changes with the mood, and an .ico beside it would
-	# keep the happy Blob)
-	render tile.svg 64 Web/assets/favicon.png
-	render tile.svg 192 Web/assets/icon-192.png
-	render tile.svg 512 Web/assets/icon-512.png
-	render ios.svg 512 Web/assets/icon-maskable-512.png
-	render ios.svg 180 Web/assets/apple-touch-icon.png
-	# www (#1986): the same favicon and the same full-bleed touch icon as the web page
-	render tile.svg 64 www/assets/favicon.png
-	ico www/assets/favicon.ico
-	render ios.svg 180 www/assets/apple-touch-icon.png
 
-	# The Dock uses Dragon Rider artwork. The web page still uses the Blob favicons.
+	# Copy the approved web and docs assets from the production artwork.
+	copy_dragon() { cp "$dragon/$1" "$(put "$2")"; }
+	copy_dragon favicon-active.ico Web/assets/favicon.ico
+	copy_dragon favicon-idle.ico Web/assets/favicon-asleep.ico
+	copy_dragon favicon-needs-attention.ico Web/assets/favicon-quizzical.ico
+	copy_dragon web-icon-192.png Web/assets/icon-192.png
+	copy_dragon web-icon-512.png Web/assets/icon-512.png
+	copy_dragon web-maskable-512.png Web/assets/icon-maskable-512.png
+	copy_dragon apple-touch-icon-180.png Web/assets/apple-touch-icon.png
+	copy_dragon site-docs-logo.svg Web/assets/dragon-rider.svg
+	copy_dragon site-docs-logo.svg www/assets/icon.svg
+	copy_dragon favicon-active.ico www/assets/favicon.ico
+	copy_dragon favicon-active-32.png www/assets/favicon.png
+	copy_dragon apple-touch-icon-180.png www/assets/apple-touch-icon.png
+	copy_dragon wordmark-light.svg www/assets/wordmark-light.svg
+	copy_dragon wordmark-dark.svg www/assets/wordmark-dark.svg
+	copy_dragon favicon-active-32.png docs/assets/favicon.png
+	copy_dragon site-docs-logo-256.png docs/assets/logo.png
+	copy_dragon favicon-active.ico docs/favicon.ico
+	copy_dragon site-docs-logo.svg Go/internal/paperpage/dragon-rider.svg
+	copy_dragon site-docs-logo.svg deploy/site/www/oauth/dragon-rider.svg
+
+	# The Dock uses the approved idle and needs-attention assets.
 	cp "$dragon/dock-idle-1024.png" "$(put App/Resources/Assets.xcassets/DockAsleep.imageset/dock.png)"
 	cp "$dragon/dock-needs-attention-1024.png" "$(put App/Resources/Assets.xcassets/DockQuizzical.imageset/dock.png)"
 	for MOOD in asleep quizzical; do
-		render tile-$MOOD.svg 64 "Web/assets/favicon-$MOOD.png"
 		render tile-$MOOD.svg 1024 design/logo/blob/final/tile-$MOOD-1024.png
 	done
 	rm -rf "$work"

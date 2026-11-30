@@ -1,6 +1,6 @@
 package main
 
-// Pairing from the app (#6875): loops with no pairing, on a Mac where Agent Loops runs, asks
+// Pairing from the app (#6875): loops with no pairing, on a Mac where Dragon Rider runs, asks
 // this Mac's agentsd for a pairing over its local socket (clients/pairTerminal). A person
 // approves it once in Needs you there. The window then makes a one-use client code for this
 // Mac's control plane and puts this terminal's key in the machine lock, so there is no code to
@@ -29,8 +29,8 @@ import (
 	"github.com/agentloops-dev/agent-loops/Go/wire"
 )
 
-// errNoApp says this machine has no Agent Loops to pair from.
-var errNoApp = errors.New("no Agent Loops on this Mac")
+// errNoApp says this machine has no Dragon Rider to pair from.
+var errNoApp = errors.New("no Dragon Rider on this Mac")
 
 // appSocket is this Mac's agentsd socket: $AGENTS_ROOT's, else the standard root's. Empty on
 // another OS, or when there is none.
@@ -56,7 +56,7 @@ var appSocket = func() string {
 // appCallWait is how long one call may take: agentsd holds it up to 45 s on the request.
 var appCallWait = 90 * time.Second
 
-// pairFromApp pairs this terminal through Agent Loops on this Mac. errNoApp when there is no
+// pairFromApp pairs this terminal through Dragon Rider on this Mac. errNoApp when there is no
 // app to ask; else the pairing is kept, or the error has words.
 func pairFromApp(ctx context.Context, say io.Writer) error {
 	socket := appSocket()
@@ -90,7 +90,7 @@ func pairFromApp(ctx context.Context, say io.Writer) error {
 	}
 	code, err := controllink.ParseCode(text)
 	if err != nil {
-		return &exit{code: exitError, msg: fmt.Sprintf("Agent Loops gave a code that is not a pairing code: %v", err)}
+		return &exit{code: exitError, msg: fmt.Sprintf("Dragon Rider gave a code that is not a pairing code: %v", err)}
 	}
 	if err := h.room(text, code.URL); err != nil {
 		return err
@@ -122,7 +122,7 @@ func askApp(ctx context.Context, socket string, r wire.TerminalPairingRequest, s
 		case err != nil && first && !errors.As(err, &refused):
 			return "", errNoApp // nothing answers there: the app is not running
 		case errors.As(err, &refused) && refused.code == methodNotFound:
-			return "", errNoApp // an Agent Loops from before #6875
+			return "", errNoApp // an Dragon Rider from before #6875
 		case err != nil:
 			return "", err
 		}
