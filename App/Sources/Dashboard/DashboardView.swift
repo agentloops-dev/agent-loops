@@ -530,7 +530,7 @@ private struct DashboardApprovalCard: View {
             .buttonStyle(.paperProminent)
             .disabled(busy || !writes)
             .help(writes ? "Approve pull request #\(pr.number) on its forge"
-                         : "This Mac's host cannot write to the forge: update Agent Loops")
+                         : "This Mac's host cannot write to the forge: update Dragon Rider")
         }
     }
 

@@ -32,12 +32,17 @@ type selfUpdateRig struct {
 	told     []wire.SelfUpdate
 }
 
-// newSelfUpdateRig is an Agent Loops.app at 0.11.0 in a folder of its own, and a release
+// newSelfUpdateRig is a Dragon Rider.app at 0.11.0 in a folder of its own, and a release
 // 0.12.0 served as GitHub serves one.
 func newSelfUpdateRig(t *testing.T, zip []byte) *selfUpdateRig {
 	t.Helper()
+	return selfUpdateRigAt(t, zip, appName)
+}
+
+func selfUpdateRigAt(t *testing.T, zip []byte, installedName string) *selfUpdateRig {
+	t.Helper()
 	dir := t.TempDir()
-	r := &selfUpdateRig{app: filepath.Join(dir, appName)}
+	r := &selfUpdateRig{app: filepath.Join(dir, installedName)}
 	must(t, os.MkdirAll(r.app, 0o755)) //nolint:gosec // G301: the mode this folder always had; only its error is new
 	must(t, os.WriteFile(filepath.Join(r.app, "which"), []byte("old"), 0o644))
 	sum := sha256.Sum256(zip)
@@ -57,7 +62,7 @@ func newSelfUpdateRig(t *testing.T, zip []byte) *selfUpdateRig {
 	u.ctx, u.pause = t.Context(), 5*time.Millisecond
 	u.turns = func() int { return int(r.turns.Load()) }
 	u.unpack = func(zip, out string) error {
-		next := filepath.Join(out, appName)
+		next := filepath.Join(out, "Agent Loops.app")
 		must(t, os.MkdirAll(next, 0o755))                                       //nolint:gosec // G301: the mode this folder always had; only its error is new
 		return os.WriteFile(filepath.Join(next, "which"), []byte("new"), 0o644) //nolint:gosec // G306: the mode this file always had; only its error is new
 	}
@@ -125,7 +130,7 @@ func TestSelfUpdateWaitsForTheTurnToEnd(t *testing.T) {
 		t.Fatalf("%v", r.leftovers())
 	}
 	// One swap, so the app was never missing: the old copy is where the new one was.
-	if m := r.mark(t); m.Old != filepath.Join("new", appName) {
+	if m := r.mark(t); m.Old != filepath.Join("new", updateArchiveAppName) {
 		t.Fatalf("not swapped in one step: %+v", m)
 	}
 	if keep, back := r.settle("0.12.0"); len(keep) != 1 || back {
@@ -199,7 +204,16 @@ func TestSelfUpdateCutBetweenRenamesPutsTheOldCopyBack(t *testing.T) {
 // A new copy that starts selfUpdateTries times without staying up is swapped back, and its
 // release is not taken again (#2710).
 func TestSelfUpdateRollsBackACopyThatDoesNotStayUp(t *testing.T) {
-	r := newSelfUpdateRig(t, []byte("zip"))
+	for _, name := range []string{"Dragon Rider.app", "Agent Loops.app", "Agents.app", "Agents Host.app"} {
+		t.Run(name, func(t *testing.T) {
+			checkSelfUpdateRollback(t, name)
+		})
+	}
+}
+
+func checkSelfUpdateRollback(t *testing.T, installedName string) {
+	t.Helper()
+	r := selfUpdateRigAt(t, []byte("zip"), installedName)
 	r.updated(t)
 	for i := 1; i <= selfUpdateTries; i++ {
 		if keep, back := r.settle("0.12.0"); len(keep) != 1 || back {
@@ -352,12 +366,11 @@ func TestEnclosingApp(t *testing.T) {
 	}
 }
 
-// Agents' and Agents Host's copies take Agent Loops' name once (#5297, #4225), and only
-// when nothing else has it.
+// All supported legacy bundles take the new name only when it is available.
 func TestTakeNewName(t *testing.T) {
 	t.Parallel()
 
-	for _, oldName := range oldAppNames {
+	for _, oldName := range []string{"Agent Loops.app", "Agents.app", "Agents Host.app"} {
 		t.Run(oldName, func(t *testing.T) {
 			dir := t.TempDir()
 			old := filepath.Join(dir, oldName)
@@ -373,7 +386,7 @@ func TestTakeNewName(t *testing.T) {
 			if again, moved := takeNewName(now, os.Rename); moved || again != now {
 				t.Fatalf("renamed again: %s", again)
 			}
-			// Another Agent Loops.app beside it: it keeps its name.
+			// Another Dragon Rider.app beside it: it keeps its name.
 			must(t, os.MkdirAll(old, 0o755)) //nolint:gosec // G301: the mode this folder always had; only its error is new
 			if kept, moved := takeNewName(old, os.Rename); moved || kept != old {
 				t.Fatalf("took the name of the app beside it: %s", kept)

@@ -28,7 +28,7 @@ the newest one.
 
 Do one of these.
 
-**From Agent Loops.app, on a Mac that has it.** The app has `loops` in it, and its first-run
+**From Dragon Rider.app, on a Mac that has it.** The app has `loops` in it, and its first-run
 set-up links it to `~/.local/bin/loops` for you. It does not ask a question, and it does
 not need an administrator password (#6875). The link goes to the app, so when the app
 updates itself, `loops` updates too.
@@ -51,7 +51,7 @@ To make the link by hand:
 
 ```sh
 mkdir -p ~/.local/bin
-ln -sf "/Applications/Agent Loops.app/Contents/Helpers/loops" ~/.local/bin/loops
+ln -sf "/Applications/Dragon Rider.app/Contents/Helpers/loops" ~/.local/bin/loops
 ```
 
 **From a checkout of this repository.** `.agents/skills/ship-app/scripts/ship.sh
