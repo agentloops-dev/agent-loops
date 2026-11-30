@@ -45,16 +45,38 @@ try {
   check(/^https:\/\/claude\.(ai|com)\/.*oauth\/authorize\?/.test(link), `the link is Claude's: ${link.slice(0, 60)}…`);
   await page.shot(`${out}/web-sheet.png`);
 
-  // A code Claude does not take says so in the sheet.
-  await page.eval(`(() => { const data = new DataTransfer(); data.setData("text/plain", " not-a-real-code#walk ");
-    document.querySelector(".runtime-sign-in input[aria-label=Code]").dispatchEvent(new ClipboardEvent("paste", { clipboardData: data, bubbles: true, cancelable: true })); })()`);
+  const input = ".runtime-sign-in input[aria-label=Code]";
+  const paste = (text) => `(() => {
+    const data = new DataTransfer();
+    data.setData("text/plain", ${JSON.stringify(text)});
+    document.querySelector(${JSON.stringify(input)}).dispatchEvent(
+      new ClipboardEvent("paste", { clipboardData: data, bubbles: true, cancelable: true })
+    );
+  })()`;
+  await page.eval(paste(" \t\n "));
   await sleep(200);
-  await page.shot(`${out}/web-code.png`);
-  await page.eval(`document.querySelector(".runtime-sign-in button[type=submit]").click()`);
+  check(await page.eval(`!!document.querySelector(${JSON.stringify(input)}) &&
+    !document.querySelector(".runtime-sign-in [role=alert]") &&
+    !document.querySelector(".runtime-sign-in button[aria-label='Paste Code']").disabled`),
+    "whitespace leaves paste ready");
+
+  await page.eval(`${paste(" not-a-real-code#walk ")}; ${paste(" duplicate-code#walk ")};`);
+  await page.waitFor(`document.querySelector(".runtime-sign-in button[aria-label='Paste Code']")?.disabled`);
+  check(await page.eval(`(() => {
+    const field = document.querySelector(${JSON.stringify(input)});
+    return field.type === "password" && field.value === "" &&
+      !document.querySelector(".runtime-sign-in").textContent.includes("not-a-real-code#walk");
+  })()`), "the pending code stays out of the field and the panel");
+  await page.shot(`${out}/web-pending.png`);
   await page.waitFor(`document.querySelector(".runtime-sign-in [role=alert]")`, 100_000);
   const said = await page.eval(`document.querySelector(".runtime-sign-in [role=alert]").textContent`);
-  check(said.startsWith("Claude did not take that code"), `refused: ${said}`);
+  check(said === "Could not sign in with that code. Try again for a new link.", `refused: ${said}`);
   await page.shot(`${out}/web-error.png`);
+  await page.press("Try Again");
+  await page.waitFor(`document.querySelector(${JSON.stringify(input)})`);
+  await page.eval(paste(" second-test-code#walk "));
+  await page.waitFor(`document.querySelector(".runtime-sign-in [role=alert]")`, 100_000);
+  check(true, "a fresh sign-in accepts a second paste without pressing Sign In");
 
   // An API key instead.
   await page.press("Use an API Key Instead");
