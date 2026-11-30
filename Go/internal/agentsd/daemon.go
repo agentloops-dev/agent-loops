@@ -204,6 +204,7 @@ type Daemon struct {
 	teamPeopleCache
 	// pageEdits is what the person changed on live pages since each agent's last turn.
 	pageEdits pageEdits
+	documents documentCapture
 	// undoNotes is the files put back by Undo These Changes since each agent's last turn (#3437).
 	undoNotes  undoNotes
 	policyOnce sync.Once
@@ -356,6 +357,7 @@ func newWith(ctx context.Context, root string, opts startOptions) (*Daemon, erro
 	d.checkReleaseTagsEveryHour()
 	d.saveFeaturesEveryMinute()
 	d.watchDisk()
+	d.startDocumentCapture()
 	// A timer for each active broadcast's end (#6955).
 	d.scheduleBroadcastEnds()
 	// The machine's capacity, ok, near or full (#4578).

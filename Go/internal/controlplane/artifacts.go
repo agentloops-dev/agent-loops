@@ -105,6 +105,15 @@ func (m *Methods) putArtifact(ctx context.Context, params json.RawMessage, perso
 		return nil, err
 	}
 	put := artifactPut(request)
+	rec, err := m.artifacts.Record(ctx, put.Topic, put.ID)
+	if err != nil && !errors.Is(err, artifacts.ErrNotFound) {
+		return nil, artifactFailure(err)
+	}
+	if rec.Source != nil {
+		if err := m.artifactBrowseAccess(ctx, put.Topic, person, policy); err != nil {
+			return nil, err
+		}
+	}
 	if request.Subject != nil {
 		if !policy {
 			return nil, fail(notSupported, "Turn on the artifacts feature to set a subject.")

@@ -790,6 +790,9 @@ func (d *Daemon) removeWorktree(r wire.WorktreeRemovalRequest) (wire.WorktreeRem
 	}
 	folder := store.FolderPath(r.Folder)
 	if isDir(f.root) && !f.entry.prunable {
+		if err := d.checkpointDocuments(folder, f.root, "", "unknown"); err != nil {
+			return wire.WorktreeRemoved{}, worktreeFailed("Could not save artifact versions: " + err.Error())
+		}
 		args := []string{"worktree", "remove"}
 		if f.uncommitted > 0 {
 			args = append(args, "--force")

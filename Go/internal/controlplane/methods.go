@@ -1682,6 +1682,9 @@ func (m *Methods) hostReported(ctx context.Context, host, method string, params 
 		}
 		answer, err := m.s.keepBuildsSync(ctx, host, sync, m.s.now())
 		return answer, true, err
+	case wire.CallArtifactsDocument.Name:
+		answer, err := m.artifactDocument(ctx, host, params)
+		return answer, true, err
 	case wire.CallDeploysPinArtifacts.Name:
 		answer, err := m.pinDeployArtifacts(ctx, host, params)
 		return answer, true, err

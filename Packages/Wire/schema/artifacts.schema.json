@@ -81,6 +81,102 @@
       ],
       "additionalProperties": false
     },
+    "ArtifactDocumentAsk": {
+      "type": "object",
+      "description": "A machine reads or captures a bound document in one of its joined folders.",
+      "properties": {
+        "folder": {
+          "$ref": "core.schema.json#/definitions/URLString"
+        },
+        "topic": {
+          "type": "string"
+        },
+        "id": {
+          "type": "string"
+        },
+        "path": {
+          "type": "string"
+        },
+        "mode": {
+          "type": "string"
+        },
+        "branch": {
+          "type": "string"
+        },
+        "revision": {
+          "type": "string"
+        },
+        "head": {
+          "type": "string"
+        },
+        "knownContent": {
+          "type": "string"
+        },
+        "captureID": {
+          "type": "string"
+        },
+        "capture": {
+          "type": "string"
+        },
+        "author": {
+          "type": "string"
+        },
+        "cursor": { "type": "string" },
+        "layer": {
+          "$ref": "#/definitions/ArtifactLayerPut"
+        }
+      },
+      "required": [
+        "folder",
+        "topic",
+        "id",
+        "path",
+        "mode"
+      ],
+      "additionalProperties": false
+    },
+    "ArtifactDocumentBinding": {
+      "type": "object",
+      "description": "An owned document to check out in the joined folder.",
+      "properties": {
+        "id": { "type": "string" },
+        "path": { "type": "string" }
+      },
+      "required": ["id", "path"],
+      "additionalProperties": false
+    },
+    "ArtifactDocumentState": {
+      "type": "object",
+      "description": "The bound document head, or the accepted capture when the request contains bytes.",
+      "properties": {
+        "head": {
+          "type": "string"
+        },
+        "content": {
+          "type": "string"
+        },
+        "diverged": {
+          "type": "boolean"
+        },
+        "restore": {
+          "type": "boolean"
+        },
+        "bindings": {
+          "type": "array",
+          "items": { "$ref": "#/definitions/ArtifactDocumentBinding" }
+        },
+        "next": { "type": "string" },
+        "layer": {
+          "$ref": "#/definitions/ArtifactLayer"
+        }
+      },
+      "required": [
+        "head",
+        "content",
+        "diverged"
+      ],
+      "additionalProperties": false
+    },
     "ArtifactGet": {
       "type": "object",
       "description": "artifacts/get: an artifact by its ref, the head for a name (agents:artifact:<topic>#<id>) or one version for a digest (agents:artifact:<topic>#sha256:\u2026).",

@@ -101,6 +101,27 @@
       }
     },
     {
+      "name": "artifacts/document",
+      "x-capability": "artifacts.document/1",
+      "description": "On channel 0, a machine reads or captures a document bound to one of its own joined folders. The control plane checks its owner and the Artifacts feature flag.",
+      "paramStructure": "by-name",
+      "params": [
+        {
+          "name": "params",
+          "required": true,
+          "schema": {
+            "$ref": "schema/artifacts.schema.json#/definitions/ArtifactDocumentAsk"
+          }
+        }
+      ],
+      "result": {
+        "name": "result",
+        "schema": {
+          "$ref": "schema/artifacts.schema.json#/definitions/ArtifactDocumentState"
+        }
+      }
+    },
+    {
       "name": "artifacts/get",
       "tags": [{"name": "web"}],
       "x-capability": "artifacts/1",
