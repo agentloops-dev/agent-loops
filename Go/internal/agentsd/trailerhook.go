@@ -63,7 +63,7 @@ var gitHookNames = []string{
 // trailerHookBody is agents-hook. It finds the folder's own hooks folder at each run: the last
 // core.hooksPath of a scope other than this worktree's, else the repository's hooks folder.
 const trailerHookBody = `#!/bin/sh
-# Agent Loops writes this file (#6372). It runs the folder's own hook of the same name, and on
+# Dragon Rider writes this file (#6372). It runs the folder's own hook of the same name, and on
 # commit-msg, in an agent's session, writes the commit's trailer block from git/trailers.
 # It never refuses a commit of its own. git commit --no-verify skips it.
 hook=$(basename "$0")
@@ -522,7 +522,7 @@ func trailerLine(l string) (key, value string, ok bool) {
 // the session, beside agents-secret.
 func writeTrailersShim(bin, agentsd string) error {
 	script := "#!/bin/sh\n" +
-		"# agents-trailers MSGFILE (#6372): Agent Loops writes this file. The worktree's commit-msg hook runs it to write the commit's trailer block.\n" +
+		"# agents-trailers MSGFILE (#6372): Dragon Rider writes this file. The worktree's commit-msg hook runs it to write the commit's trailer block.\n" +
 		"exec " + shellQuote(agentsd) + " trailers \"$@\"\n"
 	return writeCommand(filepath.Join(bin, trailersCommandName), script)
 }

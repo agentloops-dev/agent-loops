@@ -50,8 +50,8 @@ const (
 const (
 	orgSetBy          = "Set by your organisation."
 	orgStopAllWords   = "Your organisation has stopped all agent work."
-	orgNoPolicyWords  = "Agent Loops has no policy from your organisation. Connect to the network."
-	orgUpdateWords    = "Update Agent Loops to follow your organisation's policy."
+	orgNoPolicyWords  = "Dragon Rider has no policy from your organisation. Connect to the network."
+	orgUpdateWords    = "Update Dragon Rider to follow your organisation's policy."
 	orgUnmeteredWords = "Your organisation cannot measure this runtime's use."
 )
 

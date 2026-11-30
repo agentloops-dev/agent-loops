@@ -17,6 +17,11 @@ var tokens string
 //go:embed page.css
 var page string
 
+// Mark is the approved Dragon Rider logo for pages that serve no other assets.
+//
+//go:embed dragon-rider.svg
+var Mark string
+
 // Style is the CSS for a page's <style> element: the design tokens, then the page's rules.
 var Style = tokens + page
 

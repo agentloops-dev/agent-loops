@@ -146,7 +146,7 @@ func (d *Daemon) waitForSetupSecrets(ctx context.Context, names []string, deadli
 		if len(waiting) == 0 {
 			return nil
 		}
-		if words := "Open Agent Loops to send " + andList(waiting) + " to this machine."; words != said {
+		if words := "Open Dragon Rider to send " + andList(waiting) + " to this machine."; words != said {
 			said = words
 			log.Printf("set-up: setup.sh waits for %s", andList(waiting))
 			wait(words)

@@ -392,7 +392,7 @@ func (d *Daemon) finishSignIn(flow *signInFlow, redirect *loopback, plan mcpcata
 			log.Printf("mcp sign-in: %s: its client could not be kept: %v", name, err)
 		}
 	}
-	redirect.finish("Signed in to "+name, "The next agent you start has it. You can close this tab and go back to Agent Loops.")
+	redirect.finish("Signed in to "+name, "The next agent you start has it. You can close this tab and go back to Dragon Rider.")
 	return wire.MCPSignInStatus{SignedIn: &struct{}{}}
 }
 
@@ -569,7 +569,7 @@ func (lb *loopback) serve(w http.ResponseWriter, r *http.Request) {
 		h.Set("Content-Type", "text/plain")
 		w.WriteHeader(http.StatusBadRequest)
 		// A browser that went away has no one to read it.
-		_, _ = w.Write([]byte("This isn't the sign-in Agent Loops is waiting for."))
+		_, _ = w.Write([]byte("This isn't the sign-in Dragon Rider is waiting for."))
 		return
 	}
 	first := false

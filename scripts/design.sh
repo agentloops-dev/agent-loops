@@ -12,10 +12,7 @@
 #   scripts/design.sh check           write nothing; fail when a token file is not what the JSON
 #                                     makes (scripts/lint.sh runs it, so CI fails on a stale file)
 #   scripts/design.sh selftest        scripts/design.py's own test
-#   scripts/design.sh marks           draw the Blob (#1237) and write every mark made from it: the
-#                                     SVG parts in design/logo/blob/final/, the Mac and iOS app
-#                                     icons, the Dock moods, the menu bar template, and the icons,
-#                                     favicons and touch icons of the web page, the docs site and www
+#   scripts/design.sh marks           draw the Blob assets and copy the Dragon Rider web and docs marks
 #   scripts/design.sh marks --check   write nothing; fail when a mark is not what `marks` makes
 #                                     (CI's `apps` job, #4615): the same bytes, or for a PNG the
 #                                     same size and every channel within 8/255
@@ -94,8 +91,6 @@ marks() {
 		mac "$(face 28 $MOOD)" | svg mac-$MOOD.svg
 		echo "$SVG$BODY$TILE$(face 28 $MOOD)</svg>" | svg tile-$MOOD.svg
 	done
-	# www's mark in the page (#1986) is the tile itself
-	cp "$SRC/tile.svg" "$(put www/assets/icon.svg)"
 
 	# The menu bar mark (Agents Host's, in the one app since #4225): a template of outline, eyes
 	# and smile in one colour, so it follows a light or dark menu bar; the eyes and smile cut
@@ -107,14 +102,6 @@ marks() {
 	render() { # svg size path
 		"$work/render" "$SRC/$1" "$2" "$(put "$3")"
 	}
-	# ico path: a favicon.ico at 16, 32 and 48 px, the heavy smile at 16 and 32
-	ico() {
-		"$work/render" "$SRC/tile-small.svg" 16 "$work/16.png"
-		"$work/render" "$SRC/tile-small.svg" 32 "$work/32.png"
-		"$work/render" "$SRC/tile.svg" 48 "$work/48.png"
-		"$work/render" ico "$(put "$1")" "$work/16.png" "$work/32.png" "$work/48.png"
-	}
-
 	# the Mac app: one since #4225, so one icon set (#1237)
 	MAC=App/Resources/Assets.xcassets/AppIcon.appiconset
 	for s in 16 32 128 256 512; do
@@ -131,34 +118,36 @@ marks() {
 	sips -s format png "$work/ios.jpg" --out "$(put Remote/Resources/Assets.xcassets/AppIcon.appiconset/icon-1024.png)" >/dev/null
 
 	render tile.svg 1024 design/logo/blob/final/tile-1024.png
-	# the docs site: its logo and favicon, and a favicon.ico at the site's root, where a browser
-	# looks for one
-	render tile.svg 256 docs/assets/logo.png
-	render tile.svg 64 docs/assets/favicon.png
-	ico docs/favicon.ico
-	# the web page: the favicon its mood swaps (Web/src/model/iconMood.ts), and installed as an
-	# app (#791) the tile for Chrome, full bleed for a maskable icon and for iOS's home screen,
-	# which rounds it itself
-	# (no favicon.ico: the tab's one icon link changes with the mood, and an .ico beside it would
-	# keep the happy Blob)
-	render tile.svg 64 Web/assets/favicon.png
-	render tile.svg 192 Web/assets/icon-192.png
-	render tile.svg 512 Web/assets/icon-512.png
-	render ios.svg 512 Web/assets/icon-maskable-512.png
-	render ios.svg 180 Web/assets/apple-touch-icon.png
-	# www (#1986): the same favicon and the same full-bleed touch icon as the web page
-	render tile.svg 64 www/assets/favicon.png
-	ico www/assets/favicon.ico
-	render ios.svg 180 www/assets/apple-touch-icon.png
+
+	# Copy the approved web and docs assets from the production artwork.
+	dragon() { cp "$root/design/logo/dragon-rider/assets/$1" "$(put "$2")"; }
+	dragon favicon-active.ico Web/assets/favicon.ico
+	dragon favicon-idle.ico Web/assets/favicon-asleep.ico
+	dragon favicon-needs-attention.ico Web/assets/favicon-quizzical.ico
+	dragon web-icon-192.png Web/assets/icon-192.png
+	dragon web-icon-512.png Web/assets/icon-512.png
+	dragon web-maskable-512.png Web/assets/icon-maskable-512.png
+	dragon apple-touch-icon-180.png Web/assets/apple-touch-icon.png
+	dragon site-docs-logo.svg Web/assets/dragon-rider.svg
+	dragon site-docs-logo.svg www/assets/icon.svg
+	dragon favicon-active.ico www/assets/favicon.ico
+	dragon favicon-active-32.png www/assets/favicon.png
+	dragon apple-touch-icon-180.png www/assets/apple-touch-icon.png
+	dragon wordmark-light.svg www/assets/wordmark-light.svg
+	dragon wordmark-dark.svg www/assets/wordmark-dark.svg
+	dragon favicon-active-32.png docs/assets/favicon.png
+	dragon site-docs-logo-256.png docs/assets/logo.png
+	dragon favicon-active.ico docs/favicon.ico
+	dragon site-docs-logo.svg Go/internal/paperpage/dragon-rider.svg
+	dragon site-docs-logo.svg deploy/site/www/oauth/dragon-rider.svg
 
 	# the moods (#1317): the Dock tile's images, which the app sets while it runs (the happy
-	# Blob is the bundle's own icon), and the favicons the web page swaps between
+	# Blob is the bundle's own icon)
 	for MOOD in asleep quizzical; do
 		NAME=Dock$(echo $MOOD | awk '{print toupper(substr($0,1,1)) substr($0,2)}')
 		render mac-$MOOD.svg 1024 "App/Resources/Assets.xcassets/$NAME.imageset/dock.png"
 		printf '{\n  "images" : [\n    { "filename" : "dock.png", "idiom" : "universal", "scale" : "2x" }\n  ],\n  "info" : { "author" : "xcode", "version" : 1 }\n}\n' \
 			>"$(put "App/Resources/Assets.xcassets/$NAME.imageset/Contents.json")"
-		render tile-$MOOD.svg 64 "Web/assets/favicon-$MOOD.png"
 		render tile-$MOOD.svg 1024 design/logo/blob/final/tile-$MOOD-1024.png
 	done
 	rm -rf "$work"
@@ -201,7 +190,7 @@ case "${1:-} ${2:-}" in
 		echo "design.sh: run scripts/design.sh marks and commit what it writes" >&2
 		exit 1
 	fi
-	echo "design.sh: every mark is what the Blob source makes ($(wc -l <"$out/.marks" | tr -d ' ') files)"
+	echo "design.sh: every mark matches its source ($(wc -l <"$out/.marks" | tr -d ' ') files)"
 	;;
 "icons " | "icons --check")
 	# lucide-static's npm tarball, at the version and integrity design/icons.json pins: the SVGs

@@ -66,10 +66,10 @@ func TestWaitingDeploysAndTheirAnswer(t *testing.T) {
 	if only, _ := g.WaitingDeploys(ctx, "o/r", "nightly.yml", ""); len(only) != 0 {
 		t.Fatalf("by workflow: %+v", only)
 	}
-	if err := g.ReviewDeployments(ctx, "o/r", 1, []int64{11}, true, "Approved in Agent Loops"); err != nil {
+	if err := g.ReviewDeployments(ctx, "o/r", 1, []int64{11}, true, "Approved in Dragon Rider"); err != nil {
 		t.Fatal(err)
 	}
-	if err := g.ReviewDeployments(ctx, "o/r", 1, []int64{11}, false, "Rejected in Agent Loops"); err != nil {
+	if err := g.ReviewDeployments(ctx, "o/r", 1, []int64{11}, false, "Rejected in Dragon Rider"); err != nil {
 		t.Fatal(err)
 	}
 	if err := g.ReviewDeployments(ctx, "o/r", 1, nil, true, ""); err == nil {
@@ -85,15 +85,15 @@ func TestWaitingDeploysAndTheirAnswer(t *testing.T) {
 	defer mu.Unlock()
 	posts := slices.DeleteFunc(slices.Clone(got), func(s string) bool { return !strings.HasPrefix(s, "POST") })
 	if !slices.Equal(posts, []string{
-		`POST /repos/o/r/actions/runs/1/pending_deployments {"comment":"Approved in Agent Loops","environment_ids":[11],"state":"approved"}`,
-		`POST /repos/o/r/actions/runs/1/pending_deployments {"comment":"Rejected in Agent Loops","environment_ids":[11],"state":"rejected"}`,
+		`POST /repos/o/r/actions/runs/1/pending_deployments {"comment":"Approved in Dragon Rider","environment_ids":[11],"state":"approved"}`,
+		`POST /repos/o/r/actions/runs/1/pending_deployments {"comment":"Rejected in Dragon Rider","environment_ids":[11],"state":"rejected"}`,
 	}) {
 		t.Fatalf("posts: %q", posts)
 	}
 }
 
 // #5564: a Deployment of the task deploy:approval whose newest status is pending waits for an
-// approval in Agent Loops; one answered, of another task or with no workflow does not. Approve
+// approval in Dragon Rider; one answered, of another task or with no workflow does not. Approve
 // sets it queued and dispatches its workflow at its ref; a refused dispatch sets it pending
 // again; Reject sets it inactive.
 func TestApprovalDeploysAndTheirAnswer(t *testing.T) {
@@ -156,21 +156,21 @@ func TestApprovalDeploysAndTheirAnswer(t *testing.T) {
 	mu.Lock()
 	got = nil
 	mu.Unlock()
-	if err := g.AnswerApproval(ctx, "o/r", *w.Approval, true, "Approved in Agent Loops"); err != nil {
+	if err := g.AnswerApproval(ctx, "o/r", *w.Approval, true, "Approved in Dragon Rider"); err != nil {
 		t.Fatal(err)
 	}
-	if err := g.AnswerApproval(ctx, "o/r", *w.Approval, false, "Rejected in Agent Loops"); err != nil {
+	if err := g.AnswerApproval(ctx, "o/r", *w.Approval, false, "Rejected in Dragon Rider"); err != nil {
 		t.Fatal(err)
 	}
 	refuse = true
-	if err := g.AnswerApproval(ctx, "o/r", *w.Approval, true, "Approved in Agent Loops"); err == nil {
+	if err := g.AnswerApproval(ctx, "o/r", *w.Approval, true, "Approved in Dragon Rider"); err == nil {
 		t.Fatal("a refused dispatch")
 	}
 	want := []string{
-		`POST /repos/o/r/deployments/7/statuses {"auto_inactive":false,"description":"Approved in Agent Loops","state":"queued"}`,
+		`POST /repos/o/r/deployments/7/statuses {"auto_inactive":false,"description":"Approved in Dragon Rider","state":"queued"}`,
 		`POST /repos/o/r/actions/workflows/deploy.yml/dispatches {"inputs":{"deployment":"7"},"ref":"v0.1.0"}`,
-		`POST /repos/o/r/deployments/7/statuses {"auto_inactive":false,"description":"Rejected in Agent Loops","state":"inactive"}`,
-		`POST /repos/o/r/deployments/7/statuses {"auto_inactive":false,"description":"Approved in Agent Loops","state":"queued"}`,
+		`POST /repos/o/r/deployments/7/statuses {"auto_inactive":false,"description":"Rejected in Dragon Rider","state":"inactive"}`,
+		`POST /repos/o/r/deployments/7/statuses {"auto_inactive":false,"description":"Approved in Dragon Rider","state":"queued"}`,
 		`POST /repos/o/r/actions/workflows/deploy.yml/dispatches {"inputs":{"deployment":"7"},"ref":"v0.1.0"}`,
 		`POST /repos/o/r/deployments/7/statuses {"auto_inactive":false,"description":"Not started: deploy.yml could not be dispatched","state":"pending"}`,
 	}

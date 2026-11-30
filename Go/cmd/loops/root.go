@@ -36,7 +36,7 @@ func newApp(ctx context.Context, out io.Writer) *app {
 func (a *app) root() *cobra.Command {
 	r := &cobra.Command{
 		Use:           `loops ["prompt"]`,
-		Short:         "Agent Loops on the command line",
+		Short:         "Dragon Rider on the command line",
 		SilenceUsage:  true,
 		SilenceErrors: true,
 		Args:          cobra.ArbitraryArgs,
@@ -111,7 +111,7 @@ func parse(args []string) (options, []string, error) {
 // helpText is the wireframe's help layout, filled with the commands registered today.
 func helpText(c *cobra.Command) string {
 	var b strings.Builder
-	b.WriteString("Agent Loops on the command line. Works in the folder of this directory.\n\n")
+	b.WriteString("Dragon Rider on the command line. Works in the folder of this directory.\n\n")
 	b.WriteString("USAGE\n")
 	if c == c.Root() {
 		b.WriteString("  loops [\"prompt\"]            choose a recent session in this folder, or start one\n")

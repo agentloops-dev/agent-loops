@@ -283,7 +283,7 @@ func (d *Daemon) makeMachine(agent wire.UUID, args map[string]json.RawMessage) (
 		if made.Joining {
 			return "Made " + made.Workspace.Name + "." + at + " It joins as the host " + made.Workspace.Name + " on its first boot: wait for server.online.", nil
 		}
-		return "Made " + made.Workspace.Name + "." + at + " It can’t install Agent Loops on its first boot, so the person adds it from " +
+		return "Made " + made.Workspace.Name + "." + at + " It can’t install Dragon Rider on its first boot, so the person adds it from " +
 			"Settings ▸ Machine Providers with Add as Machine….", nil
 	})
 }
@@ -363,7 +363,7 @@ func (d *Daemon) machineHost(agent wire.UUID, args map[string]json.RawMessage, d
 	}
 	if machine.Host == nil {
 		return "", &Error{Code: wire.FailureNoSuchHost, Message: "Nothing was " + done + ": the machine " + machine.Name + " at " +
-			provider.Name + " has no host, so Agent Loops does not run there. list_machines says why."}
+			provider.Name + " has no host, so Dragon Rider does not run there. list_machines says why."}
 	}
 	return *machine.Host, nil
 }

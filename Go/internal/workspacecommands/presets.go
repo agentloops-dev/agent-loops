@@ -252,7 +252,7 @@ ${firstBoot}
 FIRSTBOOT
 cat > /etc/systemd/system/agents-first-boot.service <<UNIT
 [Unit]
-Description=Set up Agent Loops
+Description=Set up Dragon Rider
 Wants=network-online.target user@$uid.service
 After=network-online.target user@$uid.service
 ConditionPathExists=/var/lib/agents-first-boot/first-boot.sh

@@ -46,7 +46,7 @@ func TestSessionsOnADownOrDeletedMachineHoldNoRunningPlace(t *testing.T) {
 			}
 			return nil, &controllink.AskError{Code: wire.FailureNoSuchHost, Message: "No machine is called " + s.Host + "."}
 		}
-		return nil, &controllink.AskError{Code: -32010, Message: "Agent Loops can’t ask that of the control plane."}
+		return nil, &controllink.AskError{Code: -32010, Message: "Dragon Rider can’t ask that of the control plane."}
 	})
 	set := func(h ...wire.AgentMachinesHost) {
 		mu.Lock()

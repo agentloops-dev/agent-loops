@@ -17,7 +17,7 @@ it and no port needs opening. See [Folders, hosts and worktrees](../explanation/
 ## Before you start
 
 - A window paired with your control plane. See
-  [Set up Agent Loops on this Mac](set-up-on-this-mac.md).
+  [Set up Dragon Rider on this Mac](set-up-on-this-mac.md).
 - A Linux machine on x86-64 or ARM64. This guide calls it `devbox.example.com`.
 - The server can reach the control plane's address over HTTPS. If the control plane runs
   on your Mac, that means the server is on the same network as the Mac and can resolve its
@@ -67,7 +67,7 @@ that machine. This setup flow does not read `XAI_API_KEY` or use an API key.
 ### Sign OpenCode in during machine setup
 
 When **Sign-in** asks for OpenCode, run the command shown in that step in a terminal on the
-new machine. The command uses the installed OpenCode and the same data directory as Agent Loops.
+new machine. The command uses the installed OpenCode and the same data directory as Dragon Rider.
 Choose **OpenAI**, then **ChatGPT Pro/Plus (headless)**. Open the link that OpenCode shows,
 sign in with an existing ChatGPT Plus or Pro account, and enter the one-time code.
 
@@ -118,7 +118,7 @@ you**, with the same code: click **Approve**. See
    nothing is installed: remove the old key with `ssh-keygen -R` if the server was rebuilt,
    and try again.
 
-   The sheet ticks through **Checking the system…** and **Installing Agent Loops…**, then says
+   The sheet ticks through **Checking the system…** and **Installing Dragon Rider…**, then says
    **devbox joined.**
 
 The key is read once, for this install. The control plane keeps neither the key nor the ssh
@@ -169,7 +169,7 @@ gh auth login --with-token <<<"$(agents-secret GH_TOKEN)"
 ```
 
 - The run gets `agents-secret` on its `PATH`. It gives only the names that the script declares, and only while the run goes on. Each read is recorded, with the place `setup.sh` and the script's hash.
-- A new machine has no copy of your secrets until one of your apps seals one for it. Until then the step waits as **Needs you** and says *Open Agent Loops to send GH_TOKEN to this machine.* After 24 hours, the step fails with the same message. **Try Again** starts a new wait. The script has a separate 10-minute limit.
+- A new machine has no copy of your secrets until one of your apps seals one for it. Until then the step waits as **Needs you** and says *Open Dragon Rider to send GH_TOKEN to this machine.* After 24 hours, the step fails with the same message. **Try Again** starts a new wait. The script has a separate 10-minute limit.
 - A declared secret that is not one of yours, or that has **Ask before use**, fails the step before the script runs, and the step names it. Nothing asks while the script runs.
 - A project's `.agents/setup.sh` gets no secrets.
 - A tool that writes a token to its own file (`gh auth login`, `npm login`, `~/.netrc`) leaves it there, and every agent on that machine can read that file.
@@ -209,7 +209,7 @@ browser. When an agent on a server needs to sign in, a question card gives you t
    to it copies the link.)
    - **Claude:** the page gives a code. Copy it, click the paste icon next to the code field, and
      click **Sign In**. You cannot type in the field.
-     Claude makes a sign-in that lasts a year, kept on the server for Agent Loops only.
+     Claude makes a sign-in that lasts a year, kept on the server for Dragon Rider only.
    - **Codex:** type the code the sheet shows on the page, then click **Done**. If OpenAI
      does not take the code, turn on device code sign-in in ChatGPT's security settings.
    - **Grok:** type the code the sheet shows on the page, then click **Done**. Sign in with
@@ -232,7 +232,7 @@ A second Mac joins with a Mac code from Pair a Client…. Its window pairs and i
 
 1. In the window on the first Mac, open **Settings ▸ Clients**, click **Pair a Client…**, choose **Mac**, and
    copy the code.
-2. On the other Mac, install and open Agent Loops. Open **Settings ▸ Control plane**, click
+2. On the other Mac, install and open Dragon Rider. Open **Settings ▸ Control plane**, click
    **Connect to Another…**, then **Use a Code…**. Paste the code, click **Next**, and then
    **Connect**.
 
@@ -253,7 +253,7 @@ If the server is a workspace of a provider you have added (a Docker container, a
 droplet, a Codespace), open **Settings ▸ Machine Providers** and choose **Add as
 Host…** beside it. Add a Machine opens over ssh, with the address the provider gives already
 filled in. Once the server joins, it is linked to its workspace, so it can be started and
-stopped from Agent Loops. See [Start workspaces from Agent Loops](start-machines-from-agents.md).
+stopped from Dragon Rider. See [Start workspaces from Dragon Rider](start-machines-from-agents.md).
 
 **New Machine…** on a provider's card has **Clone these folders**: git URLs, one a line.
 Once the new workspace joins, it clones each one, and they appear under its heading. A
@@ -281,7 +281,7 @@ its row under **Machines** in the sidebar. To update it over ssh:
 3. Click **Update**. If the server's key is new to this Mac, check it, then click **Trust and
    Update**.
 
-The control plane checks that the server is that host, copies its version of Agent Loops there,
+The control plane checks that the server is that host, copies its version of Dragon Rider there,
 and starts the host again. Its agents, folders and membership stay. It stops the host for a
 moment, so do it when no agent there is in the middle of a turn.
 
@@ -292,7 +292,7 @@ Otherwise, add it again: click **Add a Machine…** and run the new command on t
 
 - **That is not a join code.** The command was changed on its way. Copy it again.
 - **Hosts other than Macs run Linux.** The machine is not Linux.
-- **… is not a machine the host is built for.** Agent Loops hosts need x86-64 or ARM64.
+- **… is not a machine the host is built for.** Dragon Rider hosts need x86-64 or ARM64.
 - **This machine has no CA certificates to check the control plane with.** Install
   `ca-certificates` on the server.
 - **The download did not match its checksum.** Something between the server and the
@@ -305,4 +305,4 @@ Otherwise, add it again: click **Add a Machine…** and run the new command on t
 
 - [Folders, hosts and worktrees](../explanation/folders-machines-worktrees.md).
 - [The control plane](../explanation/control-plane.md).
-- [Start workspaces from Agent Loops](start-machines-from-agents.md).
+- [Start workspaces from Dragon Rider](start-machines-from-agents.md).

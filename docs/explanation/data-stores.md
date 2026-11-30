@@ -1,7 +1,7 @@
 ---
 diataxis: explanation
 devices: [mac, iphone, ipad, web, server]
-description: "Why no data store of Agent Loops grows without bound: the rules every store follows, the kinds of store, where each limit is enforced, and how the limits are kept true."
+description: "Why no data store of Dragon Rider grows without bound: the rules every store follows, the kinds of store, where each limit is enforced, and how the limits are kept true."
 ---
 
 # How data stores stay bounded
