@@ -1,11 +1,13 @@
 package agentsd
 
 import (
+	"encoding/json"
 	"strings"
 	"testing"
 
 	"github.com/agentloops-dev/agent-loops/Go/internal/agentsd/store"
 	"github.com/agentloops-dev/agent-loops/Go/internal/citimings"
+	"github.com/agentloops-dev/agent-loops/Go/internal/githubmcp"
 	"github.com/agentloops-dev/agent-loops/Go/wire"
 )
 
@@ -237,6 +239,53 @@ func TestAutopilotLaneRequest(t *testing.T) {
 	}
 	if r = autopilotLaneRequest("/x", issue, nil); r.Prompt != "#7: Fix it" {
 		t.Fatalf("%q", r.Prompt)
+	}
+}
+
+// Autopilot starts a ready issue in Approve for me before the first turn (#7962).
+func TestAutopilotLaneApprovesOnFirstTurn(t *testing.T) {
+	t.Parallel()
+
+	fakeRuntimes(t)
+	d, c, gh, _ := forgeDaemon(t)
+	folder := agentsFolder(t, d)
+	d.SettingsDir = t.TempDir()
+	var excluded []string
+	for _, id := range autoShippedOrder {
+		if id != "grok" {
+			excluded = append(excluded, id)
+		}
+	}
+	c.call(t, 1, "auto/set", wire.AutoSettings{Order: []string{"grok"}, Excluded: excluded})
+
+	// The fake forge returns 404 for the detail, so the lane uses the issue title
+	// as its first prompt. The fake runtime asks for permission when it reads it.
+	issue := planIssue(404, "open", "priority:high")
+	issue.Title = "Please ask, then write hi.txt"
+	gh.mu.Lock()
+	gh.open = []githubmcp.Item{issue}
+	gh.mu.Unlock()
+	d.autopilotLanes(t.Context(), folder, wire.AutopilotModeHigh)
+
+	lanes := d.Store.AgentsIn(folder)
+	if len(lanes) != 1 {
+		t.Fatalf("started %d lanes, want 1", len(lanes))
+	}
+	id := lanes[0].ID
+	var permission wire.PermissionRequest
+	card, finished := aCard(&permission), ended(id, wire.AgentStateFinished)
+	c.until(t, "the first turn to finish or ask for permission", func(method string, params json.RawMessage) bool {
+		return card(method, params) || finished(method, params)
+	})
+	if permission.ID != "" {
+		t.Fatal("the first turn asked for manual permission")
+	}
+	a := d.Store.Agent(id)
+	if a.Levels == nil || a.Levels.Permission == nil || *a.Levels.Permission != wire.PermissionLevelApproveForMe {
+		t.Fatalf("effective levels: %s, want Approve for me", mustJSON(a.Levels))
+	}
+	if a.Report == nil || a.Report.Message != "I wrote hi.txt." {
+		t.Fatalf("first turn report: %+v", a.Report)
 	}
 }
 
