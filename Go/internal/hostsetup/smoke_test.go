@@ -8,6 +8,7 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 
@@ -128,6 +129,57 @@ func TestSmokeRequiresAnAnswerAndAFinishedTurn(t *testing.T) {
 		if _, err := os.Stat(filepath.Join(l.Dir, "smoke")); !errors.Is(err, os.ErrNotExist) {
 			t.Fatalf("scratch project still exists: %v", err)
 		}
+	}
+}
+
+func TestSmokeReportsTimeoutWhileStartIsStillInProgress(t *testing.T) {
+	o, l := options(t)
+	rep, err := NewReporter(l.Root)
+	if err != nil {
+		t.Fatal(err)
+	}
+	h := &smokeHost{}
+	release := make(chan struct{})
+	unblock := sync.OnceFunc(func() { close(release) })
+	defer unblock()
+	started := make(chan struct{})
+	done := make(chan error, 1)
+	deps := Deps{SmokeWait: 50 * time.Millisecond, Call: func(method string, params any) (json.RawMessage, error) {
+		if method == wire.CallAgentsStart.Name {
+			close(started)
+			<-release
+		}
+		return h.call(method, params)
+	}}
+	go func() { done <- Smoke(t.Context(), o, deps, rep, func(string, ...any) {}) }()
+	select {
+	case <-started:
+	case err := <-done:
+		t.Fatalf("smoke returned before the start call: %v", err)
+	}
+	deadline := time.After(time.Second)
+	tick := time.NewTicker(time.Millisecond)
+	defer tick.Stop()
+	for {
+		r := lastOf(reports(t, l), wire.MachineSetupStepIDSmoke)
+		if r != nil && r.State == wire.MachineSetupStateFailed {
+			if !strings.Contains(*r.Error, "did not answer and finish") {
+				t.Fatalf("unexpected failure: %s", *r.Error)
+			}
+			break
+		}
+		select {
+		case <-deadline:
+			t.Fatal("the deadline expired without a failure report while start was blocked")
+		case <-tick.C:
+		}
+	}
+	unblock()
+	if err := <-done; err == nil || h.archived != 1 {
+		t.Fatalf("err=%v archived=%d", err, h.archived)
+	}
+	if _, err := os.Stat(filepath.Join(l.Dir, "smoke")); !errors.Is(err, os.ErrNotExist) {
+		t.Fatalf("scratch project still exists: %v", err)
 	}
 }
 

@@ -9,6 +9,7 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/agentloops-dev/agent-loops/Go/wire"
@@ -147,52 +148,99 @@ func Smoke(ctx context.Context, o Options, d Deps, rep *Reporter, say func(strin
 		return fail(err)
 	}
 	defer cleanup()
-	ctx, cancel := context.WithTimeout(ctx, d.SmokeWait)
+	timeout := fmt.Errorf("the session did not answer and finish in %s", d.SmokeWait)
+	ctx, cancel := context.WithTimeoutCause(ctx, d.SmokeWait, timeout)
 	defer cancel()
+	// An RPC can still be in progress at the deadline. Report the failure then,
+	// and keep waiting for the RPC so a late start can still be archived.
+	var reportMu sync.Mutex
+	var last, timedOut error
+	var finished bool
+	reportTimeout := func() error {
+		reportMu.Lock()
+		defer reportMu.Unlock()
+		if !finished && timedOut == nil {
+			timedOut = context.Cause(ctx)
+			if timedOut == timeout && last != nil {
+				timedOut = fmt.Errorf("%w: %s", timeout, last)
+			}
+			rep.Say(step, wire.MachineSetupStateFailed, "", timedOut.Error())
+		}
+		return timedOut
+	}
+	stopReport := context.AfterFunc(ctx, func() { _ = reportTimeout() })
+	defer stopReport()
+	report := func(update func()) {
+		reportMu.Lock()
+		defer reportMu.Unlock()
+		if ctx.Err() == nil {
+			update()
+		}
+	}
+	complete := func(err error, detail string) bool {
+		reportMu.Lock()
+		defer reportMu.Unlock()
+		if ctx.Err() != nil {
+			return false
+		}
+		finished = true
+		if err != nil {
+			rep.Say(step, wire.MachineSetupStateFailed, "", err.Error())
+		} else {
+			rep.Say(step, wire.MachineSetupStateDone, detail, "")
+		}
+		return true
+	}
 	began := time.Now()
 	retry := setupRetry{wake: rep.retryWake(step)}
 	spent := map[string]bool{}
-	var last error
+	var result error
 	for ctx.Err() == nil {
-		rep.Say(step, wire.MachineSetupStateRunning, "Starting a session with Auto", "")
-		err := smokeAttempt(ctx, d, rep, say, folder, began)
+		report(func() { rep.Say(step, wire.MachineSetupStateRunning, "Starting a session with Auto", "") })
+		err := smokeAttempt(ctx, d, folder, began, func(detail string) {
+			report(func() { rep.Say(step, wire.MachineSetupStateRunning, detail, "") })
+		}, func(detail string) {
+			if complete(nil, detail) {
+				say("Smoke session: %s", detail)
+			}
+		})
 		if err == nil {
-			return nil
-		}
-		if ctx.Err() != nil {
+			if ctx.Err() == nil || finished {
+				return nil
+			}
 			break
 		}
+		result = err
 		var allowance smokeAllowanceError
 		if errors.As(err, &allowance) {
 			if spent[allowance.runtime] {
-				return fail(err)
+				break
 			}
 			spent[allowance.runtime] = true
-			last = err
+			report(func() { last = err })
 			// The host marks this credential out before it stops the turn.
 			// A fresh Auto start can then pick another eligible runtime.
 			continue
 		}
 		var modelError smokeModelError
 		if !errors.As(err, &modelError) || !setupNetworkError(err) {
-			return fail(err)
+			break
 		}
-		last = err
+		report(func() { last = err })
 		if err := retry.wait(ctx, err, d.retryDelay, func(next time.Time, detail string) {
-			rep.retry(step, next, detail)
+			report(func() { rep.retry(step, next, detail) })
 			say("Smoke session: %s", detail)
-		}); err != nil && ctx.Err() == nil {
-			return fail(err)
+		}); err != nil {
+			result = err
+			break
 		}
 	}
-	if errors.Is(ctx.Err(), context.Canceled) {
-		return fail(ctx.Err())
+	if !complete(result, "") {
+		result = reportTimeout()
 	}
-	timeout := fmt.Errorf("the session did not answer and finish in %s", d.SmokeWait)
-	if last != nil {
-		timeout = fmt.Errorf("%w: %s", timeout, last)
-	}
-	return fail(timeout)
+	say("%s: %v", step, result)
+	return fmt.Errorf("%s: %w", step, result)
+
 }
 
 type smokeAllowanceError struct {
@@ -206,8 +254,7 @@ type smokeModelError string
 
 func (e smokeModelError) Error() string { return string(e) }
 
-func smokeAttempt(ctx context.Context, d Deps, rep *Reporter, say func(string, ...any), folder string, began time.Time) error {
-	step := wire.MachineSetupStepIDSmoke
+func smokeAttempt(ctx context.Context, d Deps, folder string, began time.Time, progress, done func(string)) error {
 	cwd := wire.URL((&url.URL{Scheme: "file", Path: folder}).String())
 	start := wire.StartRequest{RuntimeID: "auto", Cwd: cwd, Prompt: SmokePrompt,
 		Attachments: []wire.Attachment{}, AdditionalDirectories: []wire.URL{}, McpServers: []wire.MCPServer{},
@@ -241,7 +288,7 @@ func smokeAttempt(ctx context.Context, d Deps, rep *Reporter, say func(string, .
 		answered := smokeReplied(page.Entries)
 		if answered && first == 0 {
 			first = time.Since(began)
-			rep.Say(step, wire.MachineSetupStateRunning, "First word after "+shortDuration(first), "")
+			progress("First word after " + shortDuration(first))
 		}
 		switch agent.State {
 		case wire.AgentStateFinished, wire.AgentStateStopped, wire.AgentStateArchived:
@@ -254,9 +301,7 @@ func smokeAttempt(ctx context.Context, d Deps, rep *Reporter, say func(string, .
 			if agent.State != wire.AgentStateFinished || !answered {
 				return errors.New("the session ended without an answer and a finished turn")
 			}
-			text := "Answered with " + agent.RuntimeID + ", first word after " + shortDuration(first)
-			rep.Say(step, wire.MachineSetupStateDone, text, "")
-			say("Smoke session: %s", text)
+			done("Answered with " + agent.RuntimeID + ", first word after " + shortDuration(first))
 			return nil
 		case wire.AgentStateWaitingOnUser:
 			return errors.New("the session stopped to ask a question; it was told to only say hello")
