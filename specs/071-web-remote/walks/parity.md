@@ -64,7 +64,7 @@ The surfaces: **Desk** is the Mac window (and the Windows and Linux shells, #445
 |---|---|---|---|---|---|
 | Engineer, agent work | Engineer (agent work) | yes | yes | yes | Core |
 | Engineer, set-up (folders, connectors, Agent Configuration, Folder Settings, own usage, Docs, Messages) | Engineer (set-up) | yes | yes | no | Mac + web |
-| Lead | Lead | yes | a link to the web page; Velocity, Cycle time and Timeline stay native | no (Velocity, Cycle time and Timeline stay) | Web + Mac link (Velocity, Cycle time, Timeline: Core) |
+| Lead | Lead | yes | a link to the web page; Velocity, Cycle time, Timeline and Goals stay native | no (Velocity, Cycle time, Timeline and Goals stay) | Web + Mac link (Velocity, Cycle time, Timeline, Goals: Core) |
 | Admin | Admin | yes | no; a link only where an engineer looks for it (Edit in Console) | no | Web only, or Web + Mac link |
 | Report reader | Report reader | yes | a link to the web page (Reports, #4938) | no | Web + Mac link |
 
