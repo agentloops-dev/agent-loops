@@ -5,7 +5,7 @@ import SwiftUI
 /// first (#3743): its CPU, load and capacity (#4582), memory and worst disk on one line. Then the detail, most of it
 /// closed until the person opens it: the disk that matters with the others folded, a row
 /// per folder's worktrees (#3627), the runtimes installed there (#3629), resources only
-/// when one is declared or held, and its processes (#3453). The Agent Loops version it runs, since
+/// when one is declared or held, and its processes (#3453). The Dragon Rider version it runs, since
 /// when and with what changes, comes after the summary (#5273). Read with
 /// `machine/usage` when it opens and every few seconds while it is open, never otherwise.
 /// A machine a provider made has its provider's options and Unlink here (#3975: Settings ▸
@@ -100,7 +100,7 @@ struct MachinePage: View {
                         }
                     } else if !answersUsage {
                         Section {
-                            Text("Update Agent Loops on \(name) to see its CPU, memory and disks here.")
+                            Text("Update Dragon Rider on \(name) to see its CPU, memory and disks here.")
                                 .foregroundStyle(.secondary)
                         }
                     } else {

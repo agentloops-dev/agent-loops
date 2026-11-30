@@ -59,7 +59,7 @@ both logs. It leaves out codes, keys and tokens.
 `~/Library/Logs/Agents`.
 
 From Terminal, the same report comes from
-`"$HOME/Applications/Agent Loops.app/Contents/MacOS/Agents Host" --diagnose`. The program in the
+`"$HOME/Applications/Dragon Rider.app/Contents/MacOS/Agents Host" --diagnose`. The program in the
 app keeps its old name, `Agents Host`.
 
 ## After an update

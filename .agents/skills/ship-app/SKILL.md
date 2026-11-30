@@ -31,7 +31,7 @@ and stops: nothing is installed or relaunched. Use it to prove a change to this 
 
 `--install-cli` also puts `loops`, the command-line client, on the PATH (#6559). With the
 Mac install, `~/.local/bin/loops` becomes a link to
-`~/Applications/Agent Loops.app/Contents/Helpers/loops`, so `loops` updates each time the
+`~/Applications/Dragon Rider.app/Contents/Helpers/loops`, so `loops` updates each time the
 app does. With `--no-mac`, the script builds `loops` alone (`scripts/go-github-mcp.sh
 --force loops`) and copies it to `~/.local/bin/loops`. When `~/.local/bin` is not on the
 PATH, the script says so. A failed install does not stop the rest, but the script exits 1.
@@ -93,7 +93,7 @@ walks (run-app), the Nx builds and the tests stay on Debug.
 This section runs by default. Use `--no-mac` to skip it.
 
 Since 058 the Mac runs:
-- **Agent Loops** (was Agents, and Agents Host), at `~/Applications/Agent Loops.app`. Its two launch agents
+- **Agent Loops** (was Agents, and Agents Host), at `~/Applications/Dragon Rider.app`. Its two launch agents
   (`com.alexecollins.agentshost.control` and `.daemon`) are the control plane and this
   Mac's host, registered under Login Items. The script swaps the new bundle in and
   `launchctl kickstart -k`s both jobs. The jobs name their app by bundle id only, so
@@ -125,7 +125,7 @@ The Mac half runs detached (`--restart`), because restarting the host ends this
 session's turn. Its log is `/tmp/main-restart-all-<sha>.log`. When the session comes
 back, the log must show:
 - both `com.alexecollins.agentshost.*` jobs with pids, programs in
-  `~/Applications/Agent Loops.app`, and `CLAUDE vars: 0`;
+  `~/Applications/Dragon Rider.app`, and `CLAUDE vars: 0`;
 - a `window:` line;
 - no `FAILED:` line. That line, and a notification, mean the jobs still run from
   another copy: run `ship.sh --check-host`.

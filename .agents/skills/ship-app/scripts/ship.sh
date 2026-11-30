@@ -5,12 +5,12 @@
 # The Mac install runs by default. Pass --no-mac to leave Agents and the login-item jobs
 # alone. A development run does not run this script.
 #
-# Agent Loops is swapped in at ~/Applications/Agent Loops.app, where its Login Items point, and launchd
+# Agent Loops is swapped in at ~/Applications/Dragon Rider.app, where its Login Items point, and launchd
 # restarts both jobs from it. It is staged in ~/Applications/AgentsLive/<sha>-<time>/ first,
 # never moved from build/DD-host: every build in the main checkout writes over that. The
 # relaunch is this file detached (`--restart`), because the host it restarts is usually the
 # one running the session that started it. The copies under the app's old names
-# (~/Applications/Agents.app, #5297, and ~/Applications/Agents Host.app, #4225) and the App
+# (~/Applications/Agent Loops.app, #7868, ~/Applications/Agents.app, #5297, and ~/Applications/Agents Host.app, #4225) and the App
 # Store window's (a live copy) go, the first time.
 #
 # A device install is detached the same way (`--install-device`), one per device, and does
@@ -58,9 +58,9 @@
 set -u
 setopt pipefail
 
-HOSTAPP_AT=$HOME/Applications/"Agent Loops.app"
+HOSTAPP_AT=$HOME/Applications/"Dragon Rider.app"
 # Where the app was installed under its old names: Agents (#5297), and Agents Host (#4225).
-OLD_HOSTAPPS_AT=($HOME/Applications/Agents.app $HOME/Applications/"Agents Host.app")
+OLD_HOSTAPPS_AT=($HOME/Applications/"Agent Loops.app" $HOME/Applications/Agents.app $HOME/Applications/"Agents Host.app")
 ROOT="$HOME/Library/Application Support/Agents"
 GUI=gui/$(id -u)
 # Agents' two jobs.
@@ -198,7 +198,7 @@ restart() { # live-folder sha delay
   for before in $HOSTAPP_AT $OLD_HOSTAPPS_AT; do
     [[ -d $before ]] && mv "$before" "$HOME/Applications/AgentsLive/host-before-$SHA-$(date +%H%M%S)-${before:t:r:gs/ /-/}.app"
   done
-  mv "$LIVE/Agent Loops.app" "$HOSTAPP_AT"
+  mv "$LIVE/Dragon Rider.app" "$HOSTAPP_AT"
   echo "$(date) Agent Loops $SHA at $HOSTAPP_AT"
   only_installed_host
   restart_host_jobs
@@ -363,7 +363,7 @@ fi
 SHA=$(git -C "$REPO" rev-parse --short HEAD)
 LOGS=/tmp/ship-app-$SHA; (( BUILD_ONLY )) && LOGS+=-build-only; mkdir -p $LOGS
 CONFIG=Live
-HOSTAPP=$REPO/build/DD-host/Build/Products/$CONFIG/"Agent Loops.app"
+HOSTAPP=$REPO/build/DD-host/Build/Products/$CONFIG/"Dragon Rider.app"
 IOSAPP=$REPO/build/DD-ios/Build/Products/$CONFIG-iphoneos/Agents.app
 echo "$( (( BUILD_ONLY )) && echo "build only, $REPO" || echo "main, $REPO") $SHA  logs $LOGS"
 if [[ -n $(git -C "$REPO" --no-optional-locks status --porcelain --untracked-files=no) ]]; then
@@ -496,9 +496,9 @@ if (( MAC )); then
   # what a build or a later ship is writing. Agents moves on from here into place.
   LIVE=$HOME/Applications/AgentsLive/$SHA-$(date +%Y%m%d-%H%M%S)
   mkdir -p $LIVE.partial
-  ditto $HOSTAPP "$LIVE.partial/Agent Loops.app" \
-    && codesign --verify --deep --strict "$LIVE.partial/Agent Loops.app" 2>/dev/null \
-    && ! codesign -dv "$LIVE.partial/Agent Loops.app/Contents/Helpers/agentsd" 2>&1 | grep -q 'TeamIdentifier=not set' \
+  ditto $HOSTAPP "$LIVE.partial/Dragon Rider.app" \
+    && codesign --verify --deep --strict "$LIVE.partial/Dragon Rider.app" 2>/dev/null \
+    && ! codesign -dv "$LIVE.partial/Dragon Rider.app/Contents/Helpers/agentsd" 2>&1 | grep -q 'TeamIdentifier=not set' \
     || { echo "the Mac builds are not signed by the team (built with CODE_SIGNING_ALLOWED=NO?); rebuild without --no-build" >&2
          rm -rf $LIVE.partial; exit 1; }
   mv $LIVE.partial $LIVE
@@ -516,7 +516,7 @@ if (( INSTALL_CLI )); then
   CLI_AT=$HOME/.local/bin/loops
   mkdir -p ${CLI_AT:h}
   if (( MAC )); then
-    if [[ -x "$LIVE/Agent Loops.app/Contents/Helpers/loops" ]]; then
+    if [[ -x "$LIVE/Dragon Rider.app/Contents/Helpers/loops" ]]; then
       rm -f $CLI_AT && ln -s "$HOSTAPP_AT/Contents/Helpers/loops" $CLI_AT
       echo "$(date +%T) linked $CLI_AT to $HOSTAPP_AT/Contents/Helpers/loops"
     else

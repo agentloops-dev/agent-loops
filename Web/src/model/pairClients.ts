@@ -77,7 +77,7 @@ export const commandLine = {
   hint: "loops starts and continues sessions from a terminal. Put it on your PATH, then pair it with a Mac's code from Pair a Client…. On a Mac with Dragon Rider it needs no code: run any loops command, and approve it in Needs you on that Mac.",
   releases: "Each release has loops for darwin and linux, arm64 and amd64, on the releases page of agentloops-dev/agents-releases.",
   lines: [
-    { label: "On a Mac with Dragon Rider (set-up does this for you)", line: "mkdir -p ~/.local/bin && ln -sf \"/Applications/Agent Loops.app/Contents/Helpers/loops\" ~/.local/bin/loops" },
+    { label: "On a Mac with Dragon Rider (set-up does this for you)", line: "mkdir -p ~/.local/bin && ln -sf \"/Applications/Dragon Rider.app/Contents/Helpers/loops\" ~/.local/bin/loops" },
     { label: "On Linux or a Mac, from a release download", line: "tar -xzf loops-<os>-<arch>-<version>.tar.gz && install -m 755 loops ~/.local/bin/loops" },
   ],
 } as const;

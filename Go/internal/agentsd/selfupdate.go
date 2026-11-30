@@ -49,10 +49,8 @@ import (
 // person cannot change, such as /Applications for a standard user, says so and stays.
 // A development build, or a copy with no team, never updates itself.
 //
-// Dragon Rider was Agents, and Agents Host before that, with the same bundle ID (#4224,
-// #5297). A release's copy that runs from an Agents.app or an Agents Host.app takes the new
-// name once (takeNewName), so an earlier install moves across with no step from the person,
-// and no second app stays beside it.
+// Dragon Rider keeps the bundle ID of Agent Loops, Agents and Agents Host. After an
+// update has passed its rollback period, the next host start renames the bundle (#7868).
 //
 // A Linux machine updates itself by the same steps (#5788, epic #5785), with these
 // differences (selfupdate_linux.go):
@@ -70,10 +68,12 @@ import (
 
 const selfUpdateFile = "self-update.json"
 
-// The app's name (#5297), and its names before it: Agents (#4225) and Agents Host.
-const appName = "Agent Loops.app"
+const appName = "Dragon Rider.app"
 
-var oldAppNames = []string{"Agents.app", "Agents Host.app"}
+// Old and new updaters read the same zip and expect the same bundle inside it.
+const updateArchiveAppName = "Agent Loops.app"
+
+var oldAppNames = []string{updateArchiveAppName, "Agents.app", "Agents Host.app"}
 
 // An update's folder beside the app is updateFolderPrefix and a random end; Agents Host's
 // were oldUpdateFolderPrefix.
@@ -114,7 +114,7 @@ const releaseDownloads = "https://github.com/agentloops-dev/agents-releases/rele
 // selfUpdater is one Mac host's updater; nil on a host that is not in an app.
 type selfUpdater struct {
 	file    string
-	app     string // the app this host runs from (Agent Loops.app)
+	app     string // the bundle this host runs from
 	running string // this copy's version
 	tell    func(wire.SelfUpdate)
 	turns   func() int
@@ -434,8 +434,7 @@ func (u *selfUpdater) betweenTurns() error {
 }
 
 // download fetches the release's file and its sum, checks the one against the other, and
-// opens it in work. It is the new copy: on a Mac the new Agent Loops.app, which goes where
-// this copy is, whatever that is named.
+// opens it in work. It replaces the installed bundle at its current path.
 func (u *selfUpdater) download(version, work string) (string, error) {
 	var lastErr, unsigned, refusal error
 	for _, src := range u.sources(version) {
@@ -543,17 +542,16 @@ func (u *selfUpdater) downloadFrom(src releaseSource, version, work string) (str
 	return zip, nil
 }
 
-// unpackZip unpacks a checked zip in work. It is the new Agent Loops.app, which goes where
-// this copy is, whatever that is named.
+// unpackZip reads the bundle name that the old updater also expects.
 func (u *selfUpdater) unpackZip(version, work, zip string) (string, error) {
 	out := filepath.Join(work, "new")
 	if err := u.unpack(zip, out); err != nil {
 		return "", fmt.Errorf("Dragon Rider could not unpack release %s: %w", version, err)
 	}
 	os.Remove(zip)
-	next := filepath.Join(out, appName)
+	next := filepath.Join(out, updateArchiveAppName)
 	if fi, err := os.Stat(next); err != nil || !fi.IsDir() {
-		return "", fmt.Errorf("Release %s holds no %s.", version, appName)
+		return "", fmt.Errorf("Release %s holds no %s.", version, updateArchiveAppName)
 	}
 	return next, nil
 }
@@ -726,7 +724,7 @@ func newerRelease(named, running string) bool {
 	return false
 }
 
-// enclosingApp is the outermost-first .app the executable is in: Agent Loops.app for
+// enclosingApp is the outermost-first .app the executable is in: Dragon Rider.app for
 // Contents/Helpers/agentsd. "" when it is in none.
 func enclosingApp(executable string) string {
 	for dir := filepath.Dir(executable); dir != "/" && dir != "."; dir = filepath.Dir(dir) {
@@ -737,11 +735,8 @@ func enclosingApp(executable string) string {
 	return ""
 }
 
-// takeNewName is where a release's copy of the app runs from once it has Agent Loops' name
-// (#5297, #4225): an Agents.app or an Agents Host.app becomes an Agent Loops.app beside it,
-// once, so the old bundle is gone. It stays where it is when something else has the name
-// there, or the rename fails. moved is whether it was renamed: what runs from the old path
-// then restarts, from the new one.
+// takeNewName moves a bundle with a legacy name to Dragon Rider.app beside it. The
+// caller must use a rename that refuses to replace an occupied destination.
 func takeNewName(app string, rename func(a, b string) error) (now string, moved bool) {
 	if !slices.Contains(oldAppNames, filepath.Base(app)) {
 		return app, false

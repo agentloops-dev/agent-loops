@@ -16,7 +16,7 @@ import (
 )
 
 // registerSelfUpdate serves selfUpdate/status and selfUpdate/set on a Mac whose host runs
-// from an Agent Loops.app (#2178). A test's host serves neither: it is in no bundle a
+// from an installed app bundle (#2178). A test's host serves neither: it is in no bundle a
 // release could replace.
 func (d *Daemon) registerSelfUpdate() {
 	if testing.Testing() {
@@ -33,24 +33,23 @@ func (d *Daemon) registerSelfUpdate() {
 	if app == "" {
 		return
 	}
-	// A release's copy of Agents or Agents Host takes Agent Loops' name once (#5297,
-	// #4225); a development build keeps the name ship.sh gave it. Every job runs from the old path until it
-	// restarts, so all of them start again from the new one.
-	if _, release := releaseVersion(buildinfo.Version); release {
-		if _, moved := takeNewName(app, os.Rename); moved {
-			if err := restartLaunchAgents(); err != nil {
-				log.Printf("self-update: Agent Loops has its new name; quit and open Agent Loops to run it: %v", err)
-			}
-			return
-		}
-	}
 	file := filepath.Join(d.Store.Loc.Root, selfUpdateFile)
 	keep, back := settleSelfUpdates(app, buildinfo.Version, file, exchangePaths)
 	if back {
 		if err := restartLaunchAgents(); err != nil {
-			log.Printf("self-update: the old copy is back; quit and open Dragon Rider to run it: %v", err)
+			log.Printf("self-update: the old copy is back; quit and open the app to run it: %v", err)
 		}
 		return
+	}
+	// Keep the original path until the update is healthy. Rollback uses that path,
+	// and an older release may expect its own bundle name when it starts again.
+	if _, release := releaseVersion(buildinfo.Version); release && len(keep) == 0 {
+		if now, moved := takeNewName(app, renameAppExclusively); moved {
+			if err := restartLaunchAgents(); err != nil {
+				log.Printf("self-update: open Dragon Rider at %s to register its login items: %v", now, err)
+			}
+			return
+		}
 	}
 	if len(keep) > 0 {
 		d.goJob("self-update-settle", func() {
@@ -73,6 +72,10 @@ func (d *Daemon) registerSelfUpdate() {
 		}
 	}
 	d.serveSelfUpdate(u)
+}
+
+func renameAppExclusively(from, to string) error {
+	return unix.RenamexNp(from, to, unix.RENAME_EXCL)
 }
 
 // exchangePaths swaps two paths in one step (renamex_np with RENAME_SWAP, #2710).

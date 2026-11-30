@@ -193,6 +193,19 @@ struct WireSchemaTests {
         #expect(schema.errors(try JSONValue.encoding(DaemonAPI.PersonaAddAnswer(persona: managed)), against: "PersonaAddAnswer") == [])
     }
 
+    @Test func artifactLineageRequestKeepsTheProjectAndVersion() throws {
+        let schema = try WireSchema(Self.readSchema())
+        let ref = "agents:artifact:relay#sha256:" + String(repeating: "a", count: 64)
+        let request = DaemonAPI.LineageWalkAllRequest(
+            node: .init(kind: "artifact", ref: ref), depth: 1, scope: .init(kind: .project, project: "relay")
+        )
+        let encoded = try JSONValue.encoding(request)
+        #expect(schema.errors(encoded, against: "LineageWalkAllRequest") == [])
+        #expect(encoded["scope"] == .object(["kind": .string("project"), "project": .string("relay")]))
+        #expect(encoded["node"]?["ref"] == .string(ref))
+        #expect(encoded["depth"]?.intValue == 1)
+    }
+
     /// The control plane's types (#1313), which the Go control plane now takes from the
     /// schema: a sample of each, with every field set, read with today's decoder and written
     /// with today's encoder, fits the schema and comes back whole, so neither has a field

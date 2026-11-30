@@ -108,11 +108,11 @@ struct HostSettings: Codable, Sendable, Equatable {
         }
         guard let data = read(key(paths), paths),
               (try? JSONDecoder().decode(HostSettings.self, from: data)) == nil else { return nil }
-        return "Agent Loops' settings could not be read (perhaps a newer build saved them), so it starts "
+        return "Dragon Rider' settings could not be read (perhaps a newer build saved them), so it starts "
             + "with the defaults. What was saved is kept aside, under its own name, and never written over."
     }
 
-    static let notKept = "Agent Loops' settings on this Mac could not be saved, so they hold only until it quits. "
+    static let notKept = "Dragon Rider' settings on this Mac could not be saved, so they hold only until it quits. "
         + "The file holds the settings of \(entriesMost) Macs at most, 64 KB each."
 
     /// A value that would not decode is copied aside first, so the defaults written now
