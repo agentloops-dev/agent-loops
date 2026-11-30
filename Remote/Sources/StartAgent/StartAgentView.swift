@@ -66,7 +66,7 @@ struct StartAgentView: View {
         .task(id: SuggestionsAsk(key: key, can: model.suggestsLeads(on: key.host))) {
             await model.loadSuggestions(in: key)
         }
-        // Share ▸ Agent Loops while this page is already on screen (#4915).
+        // Share ▸ Dragon Rider while this page is already on screen (#4915).
         .onChange(of: model.sharedArrivals) { takeShared() }
         // Voice mode turned on in a chat (another window on an iPad): one listener (#2445).
         .onChange(of: VoiceMode.shared.isOn) { _, isOn in

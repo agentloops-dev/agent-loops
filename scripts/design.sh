@@ -13,9 +13,10 @@
 #                                     makes (scripts/lint.sh runs it, so CI fails on a stale file)
 #   scripts/design.sh selftest        scripts/design.py's own test
 #   scripts/design.sh marks           draw the Blob (#1237) and write every mark made from it: the
-#                                     SVG parts in design/logo/blob/final/, the Mac and iOS app
-#                                     icons, the Dock moods, the menu bar template, and the icons,
-#                                     favicons and touch icons of the web page, the docs site and www
+#                                     SVG parts in design/logo/blob/final/, the Mac app icon, the
+#                                     Dock moods, the menu bar template, and the icons, favicons
+#                                     and touch icons of the web page, the docs site and www.
+#                                     Also copy the approved Dragon Rider icon for iOS.
 #   scripts/design.sh marks --check   write nothing; fail when a mark is not what `marks` makes
 #                                     (CI's `apps` job, #4615): the same bytes, or for a PNG the
 #                                     same size and every channel within 8/255
@@ -125,10 +126,9 @@ marks() {
 		render $two $((s * 2)) "$MAC/icon_${s}x${s}@2x.png"
 	done
 
-	# iOS wants no alpha: through JPEG and back drops it
-	"$work/render" "$SRC/ios.svg" 1024 "$work/ios.png"
-	sips -s format jpeg -s formatOptions best "$work/ios.png" --out "$work/ios.jpg" >/dev/null
-	sips -s format png "$work/ios.jpg" --out "$(put Remote/Resources/Assets.xcassets/AppIcon.appiconset/icon-1024.png)" >/dev/null
+	# The approved iPhone and iPad icon is full bleed and has no alpha.
+	cp "$root/design/logo/dragon-rider/assets/iphone-ipad-icon-1024.png" \
+		"$(put Remote/Resources/Assets.xcassets/AppIcon.appiconset/icon-1024.png)"
 
 	render tile.svg 1024 design/logo/blob/final/tile-1024.png
 	# the docs site: its logo and favicon, and a favicon.ico at the site's root, where a browser
@@ -201,7 +201,7 @@ case "${1:-} ${2:-}" in
 		echo "design.sh: run scripts/design.sh marks and commit what it writes" >&2
 		exit 1
 	fi
-	echo "design.sh: every mark is what the Blob source makes ($(wc -l <"$out/.marks" | tr -d ' ') files)"
+	echo "design.sh: every mark matches its source ($(wc -l <"$out/.marks" | tr -d ' ') files)"
 	;;
 "icons " | "icons --check")
 	# lucide-static's npm tarball, at the version and integrity design/icons.json pins: the SVGs

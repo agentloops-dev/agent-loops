@@ -65,7 +65,14 @@ struct ProjectArtifactBrowser: View {
     @State private var cursors: [String] = []
     @State private var next: String?
     @State private var rows: [DaemonAPI.StoredArtifact] = []
-    @State private var selected: DaemonAPI.StoredArtifact?
+    @State private var selected: Selection?
+    @State private var back: [Selection] = []
+
+    private struct Selection {
+        var artifact: DaemonAPI.StoredArtifact
+        var version: String?
+        var lineageOpen = false
+    }
     @State private var read: Date?
     @State private var problem: String?
     @State private var refreshing = false
@@ -79,18 +86,25 @@ struct ProjectArtifactBrowser: View {
         VStack(alignment: .leading, spacing: 12) {
             HStack {
                 if selected != nil {
-                    Button("Artifacts", icon: "chevron.left") { selected = nil }
+                    Button(back.isEmpty ? "Artifacts" : "Back", icon: "chevron.left") {
+                        selected = back.popLast()
+                    }
                         .buttonStyle(.paper)
                 }
-                Text(selected?.name ?? "\(title) / Artifacts")
+                Text(selected?.artifact.name ?? "\(title) / Artifacts")
                     .appText(.title)
                     .fontWeight(.semibold)
                     .lineLimit(1)
                 Spacer()
             }
             if let selected {
-                ProjectArtifactViewer(artifact: selected, client: client, cache: cache, revoke: revoke)
-                    .id(selected.ref)
+                ProjectArtifactViewer(artifact: selected.artifact, pinned: selected.version,
+                                      lineageOpen: selected.lineageOpen, project: project,
+                                      client: client, cache: cache, revoke: revoke) { previous, version, target in
+                    back.append(Selection(artifact: previous, version: version, lineageOpen: true))
+                    self.selected = Selection(artifact: target.artifact, version: target.version.ref)
+                }
+                .id(ViewerIdentity(artifact: selected.artifact.ref, version: selected.version, depth: back.count))
             } else {
                 browser
             }
@@ -98,6 +112,12 @@ struct ProjectArtifactBrowser: View {
         .padding(20)
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         .background(Paper.ground)
+    }
+
+    private struct ViewerIdentity: Hashable {
+        let artifact: String
+        let version: String?
+        let depth: Int
     }
 
     private var browser: some View {
@@ -173,7 +193,7 @@ struct ProjectArtifactBrowser: View {
         } else {
             Table(rows) {
                 TableColumn("Name") { row in
-                    Button(row.name) { selected = row }
+                    Button(row.name) { selected = Selection(artifact: row) }
                         .buttonStyle(.link)
                 }
                 TableColumn("Kind") { Text($0.kind.capitalized) }.width(min: 75, ideal: 95)
@@ -220,6 +240,7 @@ struct ProjectArtifactBrowser: View {
     private func revoke() async {
         await cache.forget()
         selected = nil
+        back.removeAll()
         rows = []
         next = nil
         read = nil

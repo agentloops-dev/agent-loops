@@ -80,3 +80,61 @@ an available wake path time to finish, so a failure shows a lost wake even
 without a timer race. Progress after restart requires a turn once the daemon
 is back and stays up. These bounds describe one handoff. They do not establish
 the same properties for other resources or daemon operations.
+
+## Check the Go restart trace
+
+From the repository root, run this command with the repository's Go toolchain,
+Java 11 or later, and `shasum` on the path. The script downloads the pinned
+TLC release into a temporary directory. Set `TLA2TOOLS_JAR` to a local copy
+to run without downloading it. The script checks the SHA-256 in both cases.
+
+```sh
+specs/036-resource-leases/model/validate-trace.sh
+```
+
+The race-enabled test runs two daemon instances in succession on one scratch
+store. It calls the same save phase as `resources/end` and stops the first
+daemon before the publish phase receives the in-memory grant. It starts the
+second daemon normally and runs the lease timer's expiry work at the saved
+deadline. This simulates the interruption at a fixed point in the handoff.
+The test does not kill an operating system process or wait for a timer.
+
+| Go observation | Model action |
+| --- | --- |
+| The first agent holds the resource. The second agent is in line and has an open wait. | `Init` |
+| The saved book shows the second agent as the sole holder. Its line entry is gone. Its wait is still open and its grant has no event position. | `Handoff` |
+| The test stops the daemon and discards the unpublished events. The book still shows the grant and the wait remains open. | `Crash` |
+| Startup reloads the lease. It clears the wait without a grant event or a resume prompt. | `Reload`, then `Reconcile`. The test samples the state after both actions. |
+| The saved lease expires. The fake runtime received zero prompts. | `Expire` |
+
+The test logs the resource, agent and wait IDs, grant times, event positions,
+queued prompts and all ACP prompt deliveries. The validator maps the two agent
+IDs to model roles. It checks ownership, line membership, wait state, grant
+event count, prompt queue length and the count of ACP deliveries at each
+recorded step. Counting all deliveries also exposes repeated sends in this
+single-wait fixture.
+
+The bounded model run checks for silent expiry. The trace run checks whether
+the same model admits the observed steps and checks exclusive ownership and
+at most one turn along that path. The invalid control appends a fabricated
+`SendPrompt` with one ACP delivery after the observed expiry. TLC must reject
+that step after accepting the entire recorded prefix.
+
+The source of the missing wake is Go's startup reconciliation. For an agent
+that holds the resource and still has its open line wait, `reconcileLineWaits`
+calls `endWait` with quiet cancellation. At this interruption point the
+grant has never reached the event log, so there is no matched wait or queued
+prompt to resume. Expiry releases the resource. The observed execution agrees
+with the model, whose `NoSilentExpiry` invariant fails.
+
+### Recorded results
+
+On macOS with Java 21.0.13.1, TLC 2.16 (revision `cdddf55`) ran with one
+worker. These are elapsed times, including Java startup. The Go command
+took 19.29 s including compilation. The test itself took 0.06 s.
+
+| Check | Result | Distinct states | Elapsed |
+| --- | --- | ---: | ---: |
+| Bounded model | `NoSilentExpiry` failed at `Expire` (exit 12) | 23 | 0.73 s |
+| Recorded Go trace | All observations admitted (exit 0) | 6 | 0.68 s |
+| Invalid control | First disallowed action is `SendPrompt`, observation 6 (exit 11) | 6 | 0.68 s |
