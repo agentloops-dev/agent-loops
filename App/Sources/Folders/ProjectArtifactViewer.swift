@@ -122,7 +122,7 @@ struct ProjectArtifactViewer: View {
             if let until = version.retainUntil { Text("Kept until \(artifactDate(until)).") }
             if version.hold == true { Text("Legal hold is on.") }
             if version.enforcement == "store" {
-                Text("Agent Loops enforces retention. The folder account can delete the files.")
+                Text("Dragon Rider enforces retention. The folder account can delete the files.")
             } else if version.enforcement == "bucket-lock" {
                 Text("The bucket enforces \(version.lockMode ?? "retention").")
             }

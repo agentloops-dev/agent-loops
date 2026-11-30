@@ -23,7 +23,7 @@ struct SelfUpdateSection: View {
             } header: {
                 Text("Updates")
             } footer: {
-                Text("Agent Loops updates to the release your control plane runs. It never asks for an administrator password, and it restarts only when no agent is in a turn.")
+                Text("Dragon Rider updates to the release your control plane runs. It never asks for an administrator password, and it restarts only when no agent is in a turn.")
                     .appText(.fine)
                     .foregroundStyle(.secondary)
             }

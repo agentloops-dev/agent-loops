@@ -631,10 +631,10 @@ targets:
     info:
       path: Host/Info.plist
       properties:
-        # One app, Agent Loops (#4224, #5297): the window, the menu bar item and this Mac's
+        # One app, Dragon Rider (#7868): the window, the menu bar item and this Mac's
         # host. The menu bar, About, the Dock, notifications and Login Items say this name.
-        CFBundleDisplayName: Agent Loops
-        CFBundleName: Agent Loops
+        CFBundleDisplayName: Dragon Rider
+        CFBundleName: Dragon Rider
         CFBundleVersion: $(CURRENT_PROJECT_VERSION)
         CFBundleShortVersionString: $(MARKETING_VERSION)
         LSApplicationCategoryType: public.app-category.developer-tools
@@ -663,9 +663,8 @@ targets:
         # Agents Host to this app with no step from the person.
         PRODUCT_BUNDLE_IDENTIFIER: com.alexecollins.agents.host
         CODE_SIGN_ENTITLEMENTS: Host/AgentsHost.entitlements
-        # Agent Loops.app (#5297). agentsd's self-update renames an Agents.app or an
-        # Agents Host.app to it (takeNewName). The Swift module keeps its name.
-        PRODUCT_NAME: Agent Loops
+        # Dragon Rider.app (#7868). agentsd renames older bundles in takeNewName.
+        PRODUCT_NAME: Dragon Rider
         PRODUCT_MODULE_NAME: Agents
         # Still Agents Host's program name (#4225): each login item was registered with
         # BundleProgram Contents/MacOS/Agents Host, and launchd runs that path in whatever

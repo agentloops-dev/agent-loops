@@ -59,7 +59,7 @@ keeps the control key in the keychain, not in that folder.
 2. In Terminal, give the key to the backup, then delete the file:
 
    ```sh
-   control="/Applications/Agent Loops.app/Contents/Helpers/agents-control"
+   control="/Applications/Dragon Rider.app/Contents/Helpers/agents-control"
    "$control" backup --home ~/Library/Application\ Support/Agents\ Control \
        --to /Volumes/Backup/agents-control-$(date +%F) --key-fd 3 3< control-key
    rm control-key
@@ -78,7 +78,7 @@ Mac that has run one already, quit Agent Loops and move its `Agents Control` fol
 2. In Terminal:
 
    ```sh
-   control="/Applications/Agent Loops.app/Contents/Helpers/agents-control"
+   control="/Applications/Dragon Rider.app/Contents/Helpers/agents-control"
    "$control" restore --from /Volumes/Backup/agents-control-2026-10-21 \
        --home ~/Library/Application\ Support/Agents\ Control
    ```
