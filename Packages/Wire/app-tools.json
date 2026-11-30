@@ -1,27 +1,5 @@
 [
   {
-    "description": "Save a short recap for this session when its status changes.",
-    "inputSchema": {
-      "properties": {
-        "text": {
-          "type": "string",
-          "description": "Current status and next step."
-        },
-        "turn": {
-          "type": "string",
-          "description": "Turn ID from the current prompt."
-        }
-      },
-      "required": [
-        "text",
-        "turn"
-      ],
-      "type": "object"
-    },
-    "name": "update_session_summary",
-    "title": "Update session summary"
-  },
-  {
     "description": "Open a file in the app's files pane, beside the conversation, at the line you name. Use it when the person needs to be looking at something to follow what you are saying: the function you are about to change, the config that explains the failure, the test that is wrong.\n\nA Markdown file opens as a page the person reads and can type on, and the page follows your edits: each time you change the file, the page shows what changed and goes there. So when you begin writing a document, show it once, at the start, and then just write — a Markdown file does not have to exist yet; the page opens empty and fills as you write it. A line you name on a Markdown file takes them to the part of the page that holds it. For a flowchart or a sequence diagram, write it as Mermaid: a ```mermaid fence in the document, or a file named *.mmd shown here (graph/flowchart with its node shapes and links, no subgraphs; sequenceDiagram with participants, messages, notes, loop/alt/opt). For any other diagram, write an SVG file beside the document and reference it as an image.\n\nFor a chart, show a Vega-Lite spec (a file named *.vl.json: one mark of bar, line, point or area; encoding x, y and an optional color field; data.values inline or data.url naming a CSV beside it), or show a CSV with `chart` saying how to draw it. Either is drawn as a chart, and the conversation shows a card for every file shown here, with a preview of a chart, a diagram or a picture.\n\nIt shows; it does not edit, select or run anything. Any other file has to exist, and every file has to be inside the folders this agent was given.\n\nNot for every file you touch. Files you changed are already marked in that pane, and every edit you make is already in the conversation, so calling this on each one takes the person's window away from them for nothing. One file, when there is one worth looking at.",
     "inputSchema": {
       "properties": {
@@ -1669,5 +1647,27 @@
       ],
       "type": "object"
     }
+  },
+  {
+    "description": "Save a short recap for this session when its status changes.",
+    "inputSchema": {
+      "properties": {
+        "text": {
+          "type": "string",
+          "description": "Current status and next step."
+        },
+        "turn": {
+          "type": "string",
+          "description": "Turn ID from the current prompt."
+        }
+      },
+      "required": [
+        "text",
+        "turn"
+      ],
+      "type": "object"
+    },
+    "name": "update_session_summary",
+    "title": "Update session summary"
   }
 ]
