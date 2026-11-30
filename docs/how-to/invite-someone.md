@@ -88,11 +88,7 @@ set by the provider: change them in the provider's group, not here.
 
 ## Approve a machine that asks to join
 
-A machine can join without a code. In **Settings ▸ People**, under your own row, copy the
-line under **Add a machine without a code**, and run it on the server. The server shows
-a short code, and waits.
-
-On each of your clients, a card says **‹name› wants to join as you**, with the code.
+When a machine asks to join, it shows a short code. On each of your clients, a card says **‹name› wants to join as you**, with the code.
 
 1. Check that the machine shows the same code.
 2. Click **Approve**. The machine joins as yours, and is in your machines list.

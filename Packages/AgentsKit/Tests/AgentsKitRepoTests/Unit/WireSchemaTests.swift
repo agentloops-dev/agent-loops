@@ -88,6 +88,17 @@ struct WireSchemaTests {
         "WorkflowTrigger": through(WorkflowTrigger.self),
     ]
 
+    @Test func controlStatusReadsAnOlderJoinCommandAndDropsIt() throws {
+        let schema = try WireSchema(Self.readSchema())
+        let current: JSONValue = ["name": "Local", "version": "1.0", "machineID": "local"]
+        let legacy: JSONValue = ["name": "Local", "version": "1.0", "machineID": "local", "joinCommand": "old command"]
+        let written = try Self.through(DaemonAPI.ControlStatus.self)(legacy)
+
+        #expect(written == current)
+        #expect(schema.errors(written, against: "ControlStatus") == [])
+        #expect(!schema.errors(legacy, against: "ControlStatus").isEmpty)
+    }
+
     static func walk(_ value: JSONValue, _ found: ([String: JSONValue]) -> Void) {
         switch value {
         case .object(let object):

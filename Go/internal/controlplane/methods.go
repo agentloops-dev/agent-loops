@@ -1003,9 +1003,6 @@ func (m *Methods) status(from Caller) wire.ControlStatus {
 	status := wire.ControlStatus{Name: settings.Name, Version: m.s.cfg.Version, HomeHost: (*wire.MachineRef)(settings.HomeHost),
 		MachineID: settings.MachineID, StartedAt: new(dateOf(m.s.started)), Port: new(int64(m.s.cfg.Port)),
 		You: optional(wire.UUID(from.Client)), Person: m.me(from)}
-	if command := m.s.joinCommand(m.callerPerson(from)); command != "" {
-		status.JoinCommand = &command
-	}
 	m.mu.Lock()
 	status.Web = m.web
 	m.mu.Unlock()

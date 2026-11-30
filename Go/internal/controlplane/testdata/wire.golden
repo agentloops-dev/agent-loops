@@ -146,8 +146,7 @@ control/status
     "name": "Local owner",
     "role": "admin",
     "localOwner": true
-  },
-  "joinCommand": "curl -fsSL <url>/v1/install.sh | sh -s -- --join '<url>' '-' '<uuid>'"
+  }
 }
 
 machines/list
@@ -436,8 +435,7 @@ control/status
     "name": "Local owner",
     "role": "admin",
     "localOwner": true
-  },
-  "joinCommand": "curl -fsSL <url>/v1/install.sh | sh -s -- --join '<url>' '-' '<uuid>'"
+  }
 }
 
 machines/list

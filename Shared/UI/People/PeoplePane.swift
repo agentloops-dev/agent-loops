@@ -14,8 +14,7 @@ import UIKit
 /// With `kind: .bot` it is Settings ▸ Bots (#2132), a pane of its own: each bot's group, cap
 /// and machines, Make a Bot…, and the bots stopped at a cap.
 ///
-/// One view for the Mac's Settings pane and the Remote's Settings page (the web page's is
-/// `Web/src/views/People.tsx`).
+/// The Mac Settings pane. The web page uses `Web/src/views/People.tsx`.
 struct PeoplePane: View {
     /// The control plane, or nil while it cannot be reached.
     let control: DaemonClient?
@@ -88,9 +87,6 @@ struct PeoplePane: View {
                                   remove: { removing = person },
                                   setCap: { botSheet = BotSheetItem(bot: person) },
                                   addMachine: { machineFor = person })
-                    if person.isYou, let joinCommand = people.joinCommand, !joinCommand.isEmpty {
-                        JoinCommandSection(command: joinCommand)
-                    }
                 }
                 Section {
                     if list.admin {
@@ -276,33 +272,6 @@ private struct PersonSection: View {
             if admin, PeopleWords.canRemove(person) {
                 Button("Remove…", role: .destructive, action: remove)
             }
-        }
-        .paperListRow()
-    }
-}
-
-/// Add a machine without a code (#994): the line to run on a server so that it asks to
-/// join as this person, with Copy. The machine then shows a code, approved on its card.
-private struct JoinCommandSection: View {
-    let command: String
-    @State private var copied = false
-
-    var body: some View {
-        Section {
-            Text(command)
-                .appText(.code)
-                .textSelection(.enabled)
-                .fixedSize(horizontal: false, vertical: true)
-            Button(copied ? "Copied" : "Copy") {
-                copyToPasteboard(command)
-                copied = true
-            }
-        } header: {
-            Text(PeopleWords.joinCommandTitle)
-        } footer: {
-            Text(PeopleWords.joinCommandFoot)
-                .appText(.fine)
-                .foregroundStyle(.secondary)
         }
         .paperListRow()
     }

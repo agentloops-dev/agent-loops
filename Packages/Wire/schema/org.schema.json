@@ -1379,10 +1379,6 @@
         "person": {
           "$ref": "#/definitions/ControlPerson",
           "description": "Who this client belongs to (#994)."
-        },
-        "joinCommand": {
-          "type": "string",
-          "description": "The one line to run on a server so that it asks to join as this client's person, with no code (#994)."
         }
       },
       "required": [

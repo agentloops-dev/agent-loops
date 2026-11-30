@@ -4256,11 +4256,6 @@ export interface ControlStatus {
   required?: RequiredCapabilities;
   /** Who this client belongs to (#994). */
   person?: ControlPerson;
-  /**
-   * The one line to run on a server so that it asks to join as this client's person, with no code
-   * (#994).
-   */
-  joinCommand?: string;
 }
 
 export interface Cost {
@@ -20134,7 +20129,7 @@ export const Shapes: Record<string, { required: readonly string[]; optional: rea
   ControlPushItem: { required: ["needID", "alert"], optional: ["headline"] },
   ControlReceive: { required: ["url"], optional: ["pin"] },
   ControlReceiveRequest: { required: ["move", "url", "controlKey", "key"], optional: [] },
-  ControlStatus: { required: ["name", "version", "machineID"], optional: ["homeHost", "startedAt", "port", "you", "web", "restartable", "publicWeb", "publicViews", "thisMacHost", "folderDetection", "unjoinedTunnels", "capabilities", "maturity", "required", "person", "joinCommand"] },
+  ControlStatus: { required: ["name", "version", "machineID"], optional: ["homeHost", "startedAt", "port", "you", "web", "restartable", "publicWeb", "publicViews", "thisMacHost", "folderDetection", "unjoinedTunnels", "capabilities", "maturity", "required", "person"] },
   Cost: { required: ["amount", "currency"], optional: [] },
   CostLimits: { required: [], optional: ["perAgent", "daily", "perAgentTokens", "dailyTokens"] },
   CostState: { required: ["limits", "today", "day", "tokensToday"], optional: ["note", "organisation", "setBy"] },
