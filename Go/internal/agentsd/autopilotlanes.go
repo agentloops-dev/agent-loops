@@ -154,8 +154,8 @@ func (d *Daemon) autopilotStanding(ctx context.Context, folder string) []wire.Fo
 	return out
 }
 
-// autopilotLaneRequest is a lane's request: Auto, the issue's own prompt (the forge's Start),
-// the labels #<n> and lane, the Software Engineer persona, no worktree (the lane moves into one).
+// autopilotLaneRequest starts a lane on Auto in Approve for me. The lane gets the forge's
+// prompt, the labels #<n> and lane, and the Software Engineer persona. It moves into its own worktree.
 func autopilotLaneRequest(folder string, issue wire.ForgeItem, start *wire.ForgeStart) wire.StartRequest {
 	prompt, labels := issue.Title, []string{autopilotLaneLabel}
 	if _, n, ok := nodeOfRepo(issue.Node); ok {
@@ -165,7 +165,7 @@ func autopilotLaneRequest(folder string, issue wire.ForgeItem, start *wire.Forge
 	if start != nil && strings.TrimSpace(start.Prompt) != "" {
 		prompt = start.Prompt
 	}
-	r := helperRequest(autoRuntimeID, folder, prompt, "", nil, nil, labels)
+	r := helperRequest(autoRuntimeID, folder, prompt, "", new("approve-for-me"), nil, labels)
 	r.Persona = new(autopilotLanePersona)
 	return r
 }
