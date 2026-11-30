@@ -27,6 +27,8 @@ struct WorkView: View {
                 #endif
             } else if place.kind == .timeline {
                 WorkTimelinePane(model: model, state: model.workLists.timeline)
+            } else if place.kind == .goals {
+                WorkGoalsPage(model: model, selection: model.workLists.timeline)
             } else {
                 WorkListPane(model: model, kind: place.kind, list: model.workLists[place.kind]).id(place.kind)
             }
@@ -90,6 +92,7 @@ extension WorkList.Kind {
         case .release: "shippingbox"
         case .deploy: "server.rack"
         case .timeline: "timeline.selection"
+        case .goals: "target"
         }
     }
 
@@ -100,6 +103,7 @@ extension WorkList.Kind {
         case .release: "The releases lineage knows, and what went into each"
         case .deploy: "Every component in every environment: what is live, since when, and what goes next"
         case .timeline: "Your epics in time: when each started, what closed, and when it is forecast to close"
+        case .goals: "Goals and their issue counts"
         }
     }
 }
