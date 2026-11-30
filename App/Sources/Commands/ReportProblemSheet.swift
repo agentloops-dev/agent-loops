@@ -109,7 +109,7 @@ struct ReportProblemSheet: View {
             do {
                 report = try await model.problemReport(request)
             } catch {
-                failure = "Agent Loops on this Mac could not make the report: \(error.localizedDescription)"
+                failure = "Dragon Rider on this Mac could not make the report: \(error.localizedDescription)"
             }
         }
     }

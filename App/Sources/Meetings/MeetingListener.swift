@@ -55,7 +55,7 @@ final class MeetingListener {
         streams = meeting.sources.map { MeetingStream(source: $0, input: input(for: $0)) }
         if meeting.sources.contains(DaemonAPI.MeetingSource.mic), !isWalked(DaemonAPI.MeetingSource.mic),
            !(await AVCaptureDevice.requestAccess(for: .audio)) {
-            problem = "Agent Loops may not use the microphone: System Settings ▸ Privacy & Security ▸ Microphone."
+            problem = "Dragon Rider may not use the microphone: System Settings ▸ Privacy & Security ▸ Microphone."
             streams.removeAll { $0.source == DaemonAPI.MeetingSource.mic }
         }
         var prepared: [MeetingStream] = []

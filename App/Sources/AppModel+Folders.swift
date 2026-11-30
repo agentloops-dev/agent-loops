@@ -170,7 +170,7 @@ extension AppModel {
         liveFolders.reduce(work.terminalRequests.count) { $0 + work.attentionCount(in: $1.key) + work.requestBadgeShift(in: $1.key.folder) }
     }
 
-    /// The Blob's mood on the Dock tile (#1317), from the same groups the sidebar shows.
+    /// Agent status on the Dock tile (#1317), from the same groups the sidebar shows.
     var iconMood: IconMood {
         IconMood(counts: liveFolders.lazy.map { self.work.counts(in: $0.key) })
     }

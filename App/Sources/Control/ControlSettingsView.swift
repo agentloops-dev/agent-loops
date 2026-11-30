@@ -235,7 +235,7 @@ struct ControlBrowserCard: View {
     var body: some View {
         ControlCard {
             ControlRow(dot: web?.served == false ? .attention : .none,
-                       title: "Use Agent Loops in Safari or Chrome on this Mac", detail: detail) {
+                       title: "Use Dragon Rider in Safari or Chrome on this Mac", detail: detail) {
                 if web?.served == true {
                     Button("Open in Browser") {
                         opening = true
@@ -257,7 +257,7 @@ struct ControlBrowserCard: View {
 
     private var detail: String {
         guard let web, !web.isOff else { return BrowserOpening.offWords }
-        return web.served ? "\(web.summary) The first time, it pairs that browser too." : "\(web.summary) Try Again is beside Serve Agent Loops to browsers on this Mac."
+        return web.served ? "\(web.summary) The first time, it pairs that browser too." : "\(web.summary) Try Again is beside Serve Dragon Rider to browsers on this Mac."
     }
 }
 

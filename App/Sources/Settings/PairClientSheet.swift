@@ -127,7 +127,7 @@ struct PairClientSheet: View {
         let left = max(0, Int(expires.timeIntervalSince(now)))
         let time = left == 0 ? "It has run out; close this and ask again." : "It works once, for \(left / 60):\(String(format: "%02d", left % 60))."
         if kind == .browser { return "\(browserWhere) That browser can then do all this window can. \(time)" }
-        return "On the other Mac, open Agent Loops, choose Connect to a control plane and paste this. That Mac can then do all this window can. \(time)"
+        return "On the other Mac, open Dragon Rider, choose Connect to a control plane and paste this. That Mac can then do all this window can. \(time)"
     }
 
     /// Where to paste a browser's code: the page on the control plane's own domain, for a
@@ -137,10 +137,10 @@ struct PairClientSheet: View {
         let anywhere = control.status?.publicWeb
         guard let web = control.status?.web else {
             if let anywhere { return "In any browser, open \(anywhere) and paste it in." }
-            return "Turn on Serve Agent Loops to browsers on this Mac in Settings ▸ Control plane first."
+            return "Turn on Serve Dragon Rider to browsers on this Mac in Settings ▸ Control plane first."
         }
         let here = web.served ? "On this Mac, open \(web.address) and paste it in."
-            : "\(web.summary) Press Try Again beside Serve Agent Loops to browsers on this Mac in Settings ▸ Control plane, then open \(web.address) on this Mac and paste it in."
+            : "\(web.summary) Press Try Again beside Serve Dragon Rider to browsers on this Mac in Settings ▸ Control plane, then open \(web.address) on this Mac and paste it in."
         guard let anywhere else { return here }
         return "In any browser, open \(anywhere) and paste it in. \(here)"
     }
