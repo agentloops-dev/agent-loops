@@ -157,6 +157,11 @@ func (m *Methods) listMachines(facts []machineFacts, q wire.MachineListQuery) (a
 	if plain {
 		return rows, nil
 	}
+	return wire.MachineList{Machines: rows, Next: next, Total: int64(len(shown)), Counts: filter.counts(facts)}, nil
+}
+
+// counts applies the other filters to each facet so its alternatives stay visible.
+func (filter machineFilter) counts(facts []machineFacts) wire.MachineCounts {
 	counts := wire.MachineCounts{State: map[string]int64{}, Labels: map[string]int64{}, Provider: map[string]int64{},
 		Os: map[string]int64{}, Version: map[string]int64{}}
 	for _, f := range facts {
@@ -178,7 +183,7 @@ func (m *Methods) listMachines(facts []machineFacts, q wire.MachineListQuery) (a
 			counts.Version[f.version]++
 		}
 	}
-	return wire.MachineList{Machines: rows, Next: next, Total: int64(len(shown)), Counts: counts}, nil
+	return counts
 }
 
 func slicesContains(list []string, s string) bool {
