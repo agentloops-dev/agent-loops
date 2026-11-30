@@ -287,47 +287,24 @@ func (d *Daemon) pickRuntime(l wire.Levels, sandbox *wire.SandboxChoice, needs w
 	var ready, limited []autoCandidate
 	skip := func(id, why string) { skipped = append(skipped, wire.AutoSkip{RuntimeID: id, Reason: why}) }
 	for _, id := range d.autoOrder(wire.AutoSettings{Order: order}) {
-		rt := runtimeByID(id)
-		if slices.Contains(settings.Excluded, id) {
-			skip(id, "left out")
-			continue
-		}
 		weight := int64(1)
 		if configured, ok := settings.Weights[id]; weighted && ok {
 			weight = configured
 		}
-		if weight == 0 {
-			skip(id, "weight is 0")
-			continue
-		}
-		if p, _, _ := d.locate(rt); p == "" {
-			skip(id, "not installed")
-			continue
-		}
-		if d.needsSignIn(id) != nil {
-			skip(id, "not signed in")
-			continue
-		}
-		if (weighted && d.runtimeRefusal(policy, id) != nil) || d.accountRefusal(id, d.defaultAccount(id)) != nil {
-			skip(id, "not allowed")
-			continue
-		}
-		if why := d.refusesNeeds(id, needs); why != "" {
+		if why := d.autoRuntimeRefusal(id, weight, settings.Excluded, weighted, policy, needs); why != "" {
 			skip(id, why)
 			continue
 		}
-		cells, why := d.cellsFor(rt, l, sandbox, settings, cwd)
+		cells, why := d.cellsFor(runtimeByID(id), l, sandbox, settings, cwd)
 		if why != "" {
 			skip(id, why)
 			continue
 		}
 		// The effective sandbox rule (#998, #2957): a runtime that cannot turn its own on
 		// is not used.
-		if d.sandboxRequired() {
-			if _, ok := requiredSandbox(id); !ok {
-				skip(id, "no sandbox, which your policy requires")
-				continue
-			}
+		if _, ok := requiredSandbox(id); !ok && d.sandboxRequired() {
+			skip(id, "no sandbox, which your policy requires")
+			continue
 		}
 		native := nativeOf(cells)
 		if weighted && hasModelRule(policy, id) &&
@@ -336,15 +313,14 @@ func (d *Daemon) pickRuntime(l wire.Levels, sandbox *wire.SandboxChoice, needs w
 			continue
 		}
 		candidate := autoCandidate{id: id, native: native, weight: weight}
-		if s, ok := d.credentialState(id); ok {
-			if isOutState(s) {
-				skip(id, "out")
-				continue
-			}
-			if s.Status.RateLimited != nil {
-				limited = append(limited, candidate)
-				continue
-			}
+		allowance, _ := d.credentialState(id)
+		if isOutState(allowance) {
+			skip(id, "out")
+			continue
+		}
+		if allowance.Status.RateLimited != nil {
+			limited = append(limited, candidate)
+			continue
 		}
 		if !weighted {
 			return id, candidate.native, skipped
@@ -364,6 +340,26 @@ func (d *Daemon) pickRuntime(l wire.Levels, sandbox *wire.SandboxChoice, needs w
 	}
 	pick := drawAutoCandidate(ready, draw)
 	return pick.id, pick.native, skipped
+}
+
+// autoRuntimeRefusal checks the eligibility rules that do not need a runtime's mappings.
+func (d *Daemon) autoRuntimeRefusal(id string, weight int64, excluded []string, weighted bool, policy *wire.OrgPolicy, needs wire.ACPPromptCapabilities) string {
+	if slices.Contains(excluded, id) {
+		return "left out"
+	}
+	if weight == 0 {
+		return "weight is 0"
+	}
+	if path, _, _ := d.locate(runtimeByID(id)); path == "" {
+		return "not installed"
+	}
+	if d.needsSignIn(id) != nil {
+		return "not signed in"
+	}
+	if (weighted && d.runtimeRefusal(policy, id) != nil) || d.accountRefusal(id, d.defaultAccount(id)) != nil {
+		return "not allowed"
+	}
+	return d.refusesNeeds(id, needs)
 }
 
 type autoCandidate struct {

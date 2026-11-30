@@ -28,28 +28,16 @@ func editAutoPart(had, value json.RawMessage, expected *int64) (json.RawMessage,
 	}
 
 	if expected == nil {
-		// Preserve selection and fields an older client cannot round-trip.
-		delete(edit, "selectionMode")
-		delete(edit, "weights")
-		delete(edit, "selectionRevision")
-		for _, name := range []string{"selectionMode", "weights", "selectionRevision"} {
-			if raw := fields[name]; raw != nil {
-				edit[name] = raw
-			}
-		}
+		retainAutoSelection(fields, edit)
 		fields = edit
 	} else {
 		if revision != *expected {
-			return nil, nil, fmt.Errorf("%w: Auto settings changed. Try again.", ErrInvalid)
+			return nil, nil, fmt.Errorf("%w: Auto settings changed", ErrInvalid)
 		}
 		if err := applySelectionPatch(fields, edit); err != nil {
 			return nil, nil, err
 		}
-		for _, name := range []string{"order", "excluded", "overrides"} {
-			if fields[name] == nil {
-				fields[name] = json.RawMessage("[]")
-			}
-		}
+		ensureAutoLists(fields)
 	}
 
 	next, err := json.Marshal(fields)
@@ -71,6 +59,24 @@ func editAutoPart(had, value json.RawMessage, expected *int64) (json.RawMessage,
 		return nil, nil, fmt.Errorf("%w: invalid Auto settings", ErrInvalid)
 	}
 	return canonical(next), &saved, nil
+}
+
+// The legacy write replaces the settings it knows. Keep the selection fields on record.
+func retainAutoSelection(had, edit map[string]json.RawMessage) {
+	for _, name := range []string{"selectionMode", "weights", "selectionRevision"} {
+		delete(edit, name)
+		if raw := had[name]; raw != nil {
+			edit[name] = raw
+		}
+	}
+}
+
+func ensureAutoLists(fields map[string]json.RawMessage) {
+	for _, name := range []string{"order", "excluded", "overrides"} {
+		if fields[name] == nil {
+			fields[name] = json.RawMessage("[]")
+		}
+	}
 }
 
 func applySelectionPatch(fields, edit map[string]json.RawMessage) error {
