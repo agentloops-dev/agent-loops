@@ -123,23 +123,28 @@ final class MachineSignInDriver {
         cards[host, default: []].append(card)
     }
 
-    /// Done on a card: Claude's code, or Codex's once the code was typed there.
-    func finish(_ runtimeID: String, on host: MachineRef, code: String?, model: AppModel) async {
+    /// Submits the pasted code, or checks the sign-in after the person types the device code.
+    func finish(_ runtimeID: String, on host: MachineRef, code: String?, signInID: String? = nil, model: AppModel) async {
         guard let at = cards[host]?.firstIndex(where: { $0.runtimeID == runtimeID }),
-              let step = cards[host]?[at].step else { return }
+              let card = cards[host]?[at], !card.busy, let step = card.step else { return }
+        if step.wantsCode {
+            guard signInID == step.signInID, let code, !code.isEmpty else { return }
+        }
         cards[host]?[at].busy = true
         cards[host]?[at].problem = nil
         do {
             try await model.runtimeSignInFinish(
-                .init(signInID: step.signInID, code: step.wantsCode ? code?.trimmingCharacters(in: .whitespacesAndNewlines) : nil),
+                .init(signInID: step.signInID, code: step.wantsCode ? code : nil),
                 on: host)
             cards[host]?.removeAll { $0.runtimeID == runtimeID }
         } catch {
             guard let now = cards[host]?.firstIndex(where: { $0.runtimeID == runtimeID }) else { return }
             cards[host]?[now].busy = false
-            cards[host]?[now].problem = Self.words(error)
-            // Claude starts again after a code it did not take.
-            if step.wantsCode { cards[host]?[now].step = nil }
+            cards[host]?[now].problem = step.wantsCode ? RuntimeSignInWords.codeFailed : Self.words(error)
+            if step.wantsCode {
+                cards[host]?[now].step = nil
+                try? await model.runtimeSignInFinish(.init(signInID: step.signInID, cancel: true), on: host)
+            }
         }
     }
 

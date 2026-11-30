@@ -16,7 +16,6 @@ struct RuntimeSignInSheet: View {
 
     @State private var step: DaemonAPI.RuntimeSignInStep?
     @State private var byKey = false
-    @State private var code = ""
     @State private var key = ""
     @State private var busy = false
     @State private var problem: String?
@@ -24,7 +23,7 @@ struct RuntimeSignInSheet: View {
 
     private var machine: String { model.machineName(host) }
     private var ready: Bool {
-        byKey ? !key.trimmed.isEmpty : step.map { !$0.wantsCode || !code.trimmed.isEmpty } ?? false
+        byKey ? !key.trimmed.isEmpty : step?.wantsCode == false
     }
 
     var body: some View {
@@ -57,7 +56,9 @@ struct RuntimeSignInSheet: View {
                         }
                     } else if step.wantsCode {
                         Section(RuntimeSignInWords.pasteCode) {
-                            PastedCodeField(code: $code)
+                            PastedCodeField(busy: busy) { code in
+                                Task { await finish(code: code, signInID: step.signInID) }
+                            }
                         }
                     }
                 } else if problem == nil {
@@ -106,7 +107,6 @@ struct RuntimeSignInSheet: View {
 
     private func start() async {
         step = nil
-        code = ""
         problem = nil
         do {
             step = try await model.runtimeSignInStart(runtime.id, on: host)
@@ -133,7 +133,13 @@ struct RuntimeSignInSheet: View {
         if !byKey { Task { await start() } }
     }
 
-    private func finish() async {
+    private func finish(code: String? = nil, signInID: String? = nil) async {
+        guard !busy else { return }
+        if let signInID {
+            guard !byKey, step?.signInID == signInID, step?.wantsCode == true else { return }
+        } else {
+            guard ready else { return }
+        }
         busy = true
         problem = nil
         defer { busy = false }
@@ -141,15 +147,19 @@ struct RuntimeSignInSheet: View {
             if byKey {
                 try await model.runtimeSignInKey(runtime.id, key: key.trimmed, on: host)
             } else if let step {
-                try await model.runtimeSignInFinish(.init(signInID: step.signInID, code: step.wantsCode ? code.trimmed : nil),
+                try await model.runtimeSignInFinish(.init(signInID: step.signInID, code: code),
                                                     on: host)
             }
             step = nil
             dismiss()
         } catch {
-            problem = Self.words(error)
-            // Claude starts again after a code it did not take.
-            if !byKey, step?.wantsCode == true { step = nil }
+            if code != nil {
+                problem = RuntimeSignInWords.codeFailed
+                cancelStep()
+                step = nil
+            } else {
+                problem = Self.words(error)
+            }
         }
     }
 
