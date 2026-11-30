@@ -61,6 +61,7 @@ start at `Web/src/views`. Some entries use a platform control or a shared CSS pa
 | Picker | SwiftUI `Picker` for a set of choices. Reuse `ProjectPicker` for projects (`ProjectPicker.swift`). | A labelled `<select>` for a set of choices. Reuse `MachinePicker` for machines (`MachinePicker.tsx`) and `ProjectModal` for projects (`ProjectPicker.tsx`). |
 | Machine project choices | `MachineProjectsSection` in the New Machine and Warm Pool forms. It uses native checkboxes and `LastUpdateText`. | See #7625. |
 | Empty state | `ContentUnavailableView` with the shared `icon:` initializer (`PaperIcon.swift`). | Use the `.chat.empty` pattern for an empty pane (see `Review.tsx`). Reuse `EmptyFolders` for the folder list (`NewFolder.tsx`). |
+| Stored file preview | On Mac, `StoredArtifactPreview` uses the document and image views, system PDF view, and selectable text. It shows a download message for other formats. | See #5958 for the Mac preview. |
 | Field | A labelled SwiftUI `TextField` or `SecureField`. Reuse `LabelTagField` for labels (`LabelTagField.swift`). | A labelled native `<input>` or `<textarea>` with the `.field` pattern. See `Cards.tsx`. |
 | Field note | `FieldNote` (`Messages.swift`). | `FieldNote` (`MessageKinds.tsx`). Give the note an ID and use the [screen reader rules](#screen-readers) below. |
 | Sheet note | `SheetNote` (`Messages.swift`). | `.sheet-note` in the sheet. See `AddMachineDialog.tsx`. |

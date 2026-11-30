@@ -166,6 +166,8 @@ struct ContentView: View {
         } else if case .review(let id)? = model.folderPage, let key = model.selectedFolderKey {
             // A change waiting for an OK, on its own page (#1472).
             ReviewDestination(id: id, folder: key).paperGround()
+        } else if model.folderPage == .artifacts, let key = model.selectedFolderKey {
+            ProjectArtifactsPage(folder: key).paperGround()
         } else if model.folderPage == .mcpServers, let key = model.selectedFolderKey {
             // A folder's MCP servers, from its row in the sidebar (#753).
             MCPServersView(folder: key).paperGround()

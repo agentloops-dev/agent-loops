@@ -6,7 +6,7 @@
   "definitions": {
     "Artifact": {
       "type": "object",
-      "description": "An artifact's record (#5953, spec 5713 §1): its name, kind, labels and head. Its versions are OCI image manifests in the blob store.",
+      "description": "An artifact's record (#5953, spec 5713 \u00a71): its name, kind, labels and head. Its versions are OCI image manifests in the blob store.",
       "properties": {
         "id": {
           "type": "string",
@@ -62,6 +62,10 @@
         "updated": {
           "type": "string",
           "format": "date-time"
+        },
+        "size": {
+          "type": "integer",
+          "description": "Total bytes in the current version, when known."
         }
       },
       "required": [
@@ -79,7 +83,7 @@
     },
     "ArtifactGet": {
       "type": "object",
-      "description": "artifacts/get: an artifact by its ref, the head for a name (agents:artifact:<topic>#<id>) or one version for a digest (agents:artifact:<topic>#sha256:…).",
+      "description": "artifacts/get: an artifact by its ref, the head for a name (agents:artifact:<topic>#<id>) or one version for a digest (agents:artifact:<topic>#sha256:\u2026).",
       "properties": {
         "ref": {
           "type": "string"
@@ -87,6 +91,10 @@
         "content": {
           "type": "boolean",
           "description": "Also send each layer's bytes, at most 24 MiB in all; a larger version is refused."
+        },
+        "projectScoped": {
+          "type": "boolean",
+          "description": "Require the artifacts feature and access to an existing project."
         }
       },
       "required": [
@@ -178,6 +186,57 @@
       ],
       "additionalProperties": false
     },
+    "ArtifactListAsk": {
+      "type": "object",
+      "description": "Read one page of the artifacts in a project.",
+      "properties": {
+        "topic": {
+          "type": "string"
+        },
+        "name": {
+          "type": "string"
+        },
+        "kind": {
+          "$ref": "#/definitions/ArtifactKind"
+        },
+        "label": {
+          "type": "string"
+        },
+        "cursor": {
+          "type": "string"
+        },
+        "limit": {
+          "type": "integer"
+        },
+        "changedSince": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "topic"
+      ],
+      "additionalProperties": false
+    },
+    "ArtifactListPage": {
+      "type": "object",
+      "description": "Project artifact summaries and the cursor for the next page.",
+      "properties": {
+        "artifacts": {
+          "type": "array",
+          "items": {
+            "$ref": "#/definitions/Artifact"
+          }
+        },
+        "next": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "artifacts"
+      ],
+      "additionalProperties": false
+    },
     "ArtifactPolicyAsk": {
       "type": "object",
       "properties": {
@@ -213,7 +272,10 @@
         },
         "lockMode": {
           "type": "string",
-          "enum": ["retention", "compliance"]
+          "enum": [
+            "retention",
+            "compliance"
+          ]
         },
         "retainUntil": {
           "type": "string",
@@ -249,7 +311,10 @@
         },
         "mode": {
           "type": "string",
-          "enum": ["retention", "compliance"]
+          "enum": [
+            "retention",
+            "compliance"
+          ]
         }
       },
       "required": [
@@ -382,6 +447,27 @@
       ],
       "additionalProperties": false
     },
+    "ArtifactRestore": {
+      "type": "object",
+      "description": "Append a copy of an older version when the selected artifact still has the expected head.",
+      "properties": {
+        "ref": {
+          "type": "string"
+        },
+        "version": {
+          "type": "string"
+        },
+        "expectedHead": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "ref",
+        "version",
+        "expectedHead"
+      ],
+      "additionalProperties": false
+    },
     "ArtifactVersion": {
       "type": "object",
       "description": "One version: its manifest, as the record and the log say it.",
@@ -397,7 +483,7 @@
         },
         "ref": {
           "type": "string",
-          "description": "agents:artifact:<topic>#sha256:…: the immutable form."
+          "description": "agents:artifact:<topic>#sha256:\u2026: the immutable form."
         },
         "parents": {
           "type": "array",
@@ -427,10 +513,23 @@
           },
           "description": "Its files; absent in a listing."
         },
-        "retainUntil": {"type": "string", "format": "date-time"},
-        "hold": {"type": "boolean"},
-        "enforcement": {"type": "string"},
-        "lockMode": {"type": "string", "enum": ["retention", "compliance"]}
+        "retainUntil": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "hold": {
+          "type": "boolean"
+        },
+        "enforcement": {
+          "type": "string"
+        },
+        "lockMode": {
+          "type": "string",
+          "enum": [
+            "retention",
+            "compliance"
+          ]
+        }
       },
       "required": [
         "number",
@@ -476,6 +575,10 @@
         "limit": {
           "type": "integer",
           "description": "At most 100; 0 is 50."
+        },
+        "projectScoped": {
+          "type": "boolean",
+          "description": "Require the artifacts feature and access to an existing project."
         }
       },
       "required": [

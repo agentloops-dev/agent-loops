@@ -953,6 +953,9 @@ type Artifact struct {
 	Created string `json:"created"`
 
 	Updated string `json:"updated"`
+
+	// Total bytes in the current version, when known.
+	Size *int64 `json:"size,omitzero"`
 }
 
 // artifacts/get: an artifact by its ref, the head for a name (agents:artifact:<topic>#<id>) or one version for a digest (agents:artifact:<topic>#sha256:…).
@@ -961,6 +964,9 @@ type ArtifactGet struct {
 
 	// Also send each layer's bytes, at most 24 MiB in all; a larger version is refused.
 	Content *bool `json:"content,omitzero"`
+
+	// Require the artifacts feature and access to an existing project.
+	ProjectScoped *bool `json:"projectScoped,omitzero"`
 }
 
 // artifacts/get's answer: the record and the version the ref names.
@@ -1006,6 +1012,30 @@ type ArtifactLayerPut struct {
 	Title string `json:"title"`
 
 	Data Data `json:"data"`
+}
+
+// Read one page of the artifacts in a project.
+type ArtifactListAsk struct {
+	Topic string `json:"topic"`
+
+	Name *string `json:"name,omitzero"`
+
+	Kind *ArtifactKind `json:"kind,omitzero"`
+
+	Label *string `json:"label,omitzero"`
+
+	Cursor *string `json:"cursor,omitzero"`
+
+	Limit *int64 `json:"limit,omitzero"`
+
+	ChangedSince *string `json:"changedSince,omitzero"`
+}
+
+// Project artifact summaries and the cursor for the next page.
+type ArtifactListPage struct {
+	Artifacts []Artifact `json:"artifacts"`
+
+	Next *string `json:"next,omitzero"`
 }
 
 type ArtifactPolicyAsk struct {
@@ -1100,6 +1130,15 @@ type ArtifactPutResult struct {
 	Diverged *bool `json:"diverged,omitzero"`
 }
 
+// Append a copy of an older version when the selected artifact still has the expected head.
+type ArtifactRestore struct {
+	Ref string `json:"ref"`
+
+	Version string `json:"version"`
+
+	ExpectedHead string `json:"expectedHead"`
+}
+
 // One version: its manifest, as the record and the log say it.
 type ArtifactVersion struct {
 	// Its place in the artifact's log, from 1.
@@ -1152,6 +1191,9 @@ type ArtifactVersionsAsk struct {
 
 	// At most 100; 0 is 50.
 	Limit *int64 `json:"limit,omitzero"`
+
+	// Require the artifacts feature and access to an existing project.
+	ProjectScoped *bool `json:"projectScoped,omitzero"`
 }
 
 type ArtifactWriteRequest struct {

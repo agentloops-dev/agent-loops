@@ -1,0 +1,254 @@
+import AgentsKitCore
+import SwiftUI
+
+extension AppModel {
+    var artifactFeaturesOn: Bool {
+        (try? userScope.settings?.artifactFeatures?.decode(DaemonAPI.ArtifactFeatures.self))?.artifacts == true
+    }
+}
+
+struct ProjectArtifactsSetting: View {
+    @Environment(AppModel.self) private var model
+    @State private var saving = false
+    @State private var problem: String?
+
+    var body: some View {
+        Section {
+            Toggle("Artifacts", isOn: Binding(get: { model.artifactFeaturesOn }, set: set))
+                .disabled(saving || model.userScope.settings == nil)
+            if let problem { Text(problem).foregroundStyle(Paper.secondary) }
+        } footer: {
+            Text("Browse project artifacts and their versions.")
+                .appText(.fine)
+                .foregroundStyle(Paper.secondary)
+        }
+        .paperListRow()
+    }
+
+    private func set(_ enabled: Bool) {
+        saving = true
+        Task {
+            problem = await model.setUserPart(.artifactFeatures, DaemonAPI.ArtifactFeatures(artifacts: enabled))
+            saving = false
+        }
+    }
+}
+
+struct ProjectArtifactsPage: View {
+    @Environment(AppModel.self) private var model
+    let folder: FolderKey
+
+    var body: some View {
+        if model.artifactFeaturesOn, let summary = model.work.folder(folder), let project = summary.project,
+           let client = model.controlRequests, let pairing = ControlConfig.client, let store = model.workCache {
+            ProjectArtifactBrowser(project: project, title: model.projectNames.name(of: project) ?? summary.name,
+                                   client: client, cache: ProjectArtifactCache(store: store, client: pairing, project: project))
+                .id("\(pairing)/\(project)")
+        } else {
+            ContentUnavailableView("Artifacts unavailable", icon: "archivebox",
+                                   description: Text("Check Settings and your connection to the control plane."))
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
+        }
+    }
+}
+
+struct ProjectArtifactBrowser: View {
+    let project: String
+    let title: String
+    let client: DaemonClient
+    @State var cache: ProjectArtifactCache
+
+    @State private var name = ""
+    @State private var kind = ""
+    @State private var label = ""
+    @State private var pageQuery: DaemonAPI.ArtifactListRequest?
+    @State private var cursors: [String] = []
+    @State private var next: String?
+    @State private var rows: [DaemonAPI.StoredArtifact] = []
+    @State private var selected: DaemonAPI.StoredArtifact?
+    @State private var read: Date?
+    @State private var problem: String?
+    @State private var refreshing = false
+    @State private var reload = 0
+
+    private var query: DaemonAPI.ArtifactListRequest {
+        .init(topic: project, name: filter(name), kind: filter(kind), label: filter(label))
+    }
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            HStack {
+                if selected != nil {
+                    Button("Artifacts", icon: "chevron.left") { selected = nil }
+                        .buttonStyle(.paper)
+                }
+                Text(selected?.name ?? "\(title) / Artifacts")
+                    .appText(.title)
+                    .fontWeight(.semibold)
+                    .lineLimit(1)
+                Spacer()
+            }
+            if let selected {
+                ProjectArtifactViewer(artifact: selected, client: client, cache: cache, revoke: revoke)
+                    .id(selected.ref)
+            } else {
+                browser
+            }
+        }
+        .padding(20)
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .background(Paper.ground)
+    }
+
+    private var browser: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            HStack {
+                if let read { LastUpdateText(read: read) }
+                if refreshing { Text("Refreshing…").appText(.fine).foregroundStyle(Paper.secondary) }
+                Spacer()
+                Button("Refresh", icon: "arrow.clockwise") { reload += 1 }
+                    .buttonStyle(.paper)
+                    .disabled(refreshing)
+            }
+            HStack {
+                TextField("Search by name", text: $name)
+                Picker("Kind", selection: $kind) {
+                    Text("All kinds").tag("")
+                    ForEach(["archive", "binary", "build", "document", "image", "other", "package"], id: \.self) { kind in
+                        Text(kind.capitalized).tag(kind)
+                    }
+                }
+                .fixedSize()
+                TextField("Filter by label key", text: $label)
+            }
+            if let problem {
+                PaneBanner(tone: .failure, read == nil ? "Could not read artifacts." : "Could not refresh artifacts.", detail: problem) {
+                    Button("Retry") { reload += 1 }.buttonStyle(.paper)
+                }
+            }
+            results
+            HStack {
+                Text("\(rows.count) artifacts on this page").appText(.fine).foregroundStyle(Paper.secondary)
+                Spacer()
+                if !cursors.isEmpty {
+                    Button("Previous page") { cursors.removeLast() }.buttonStyle(.paper).disabled(refreshing)
+                }
+                if let next {
+                    Button("Next page") { cursors.append(next) }.buttonStyle(.paper).disabled(refreshing)
+                }
+            }
+        }
+        .task(id: Load(query: query, cursor: pageQuery == query ? cursors.last : nil, reload: reload)) {
+            var request = query
+            if pageQuery != query {
+                pageQuery = query
+                cursors = []
+                rows = []
+                next = nil
+                read = nil
+                if query.name != nil || query.label != nil {
+                    do { try await Task.sleep(for: .milliseconds(250)) } catch { return }
+                }
+            } else {
+                request.cursor = cursors.last
+            }
+            await load(request)
+        }
+    }
+
+    @ViewBuilder private var results: some View {
+        if rows.isEmpty {
+            if refreshing && read == nil {
+                ProgressView("Reading artifacts…").frame(maxWidth: .infinity, maxHeight: .infinity)
+            } else if problem == nil {
+                ContentUnavailableView(
+                    name.isEmpty && kind.isEmpty && label.isEmpty && next == nil ? "No artifacts in \(title)" : "No matches on this page",
+                    icon: "archivebox",
+                    description: Text(next == nil ? "Artifacts appear when a build or session adds them." : "Open the next page to continue.")
+                )
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
+            } else {
+                Spacer()
+            }
+        } else {
+            Table(rows) {
+                TableColumn("Name") { row in
+                    Button(row.name) { selected = row }
+                        .buttonStyle(.link)
+                }
+                TableColumn("Kind") { Text($0.kind.capitalized) }.width(min: 75, ideal: 95)
+                TableColumn("Size") { row in
+                    if let bytes = row.size { Text(artifactSize(bytes)) } else { Text("—") }
+                }.width(min: 70, ideal: 90)
+                TableColumn("Changed") { Text(artifactDate($0.updated)) }.width(min: 100, ideal: 120)
+            }
+        }
+    }
+
+    private struct Load: Equatable {
+        let query: DaemonAPI.ArtifactListRequest
+        let cursor: String?
+        let reload: Int
+    }
+
+    private func load(_ request: DaemonAPI.ArtifactListRequest) async {
+        refreshing = true
+        problem = nil
+        if let kept = await cache.list(request), !Task.isCancelled {
+            next = kept.0.next
+            rows = kept.1
+            read = kept.2
+        }
+        do {
+            let page = try await client.call("artifacts/list", request, returning: DaemonAPI.ArtifactListPage.self)
+            try Task.checkCancellation()
+            await cache.keepList(request, page: page)
+            try Task.checkCancellation()
+            if let kept = await cache.list(request), !Task.isCancelled {
+                next = kept.0.next
+                rows = kept.1
+                read = kept.2
+            }
+        } catch {
+            guard !Task.isCancelled else { return }
+            if artifactAccessLost(error) { await revoke() }
+            problem = artifactError(error)
+        }
+        if !Task.isCancelled { refreshing = false }
+    }
+
+    private func revoke() async {
+        await cache.forget()
+        selected = nil
+        rows = []
+        next = nil
+        read = nil
+    }
+
+    private func filter(_ value: String) -> String? {
+        let trimmed = value.trimmingCharacters(in: .whitespacesAndNewlines)
+        return trimmed.isEmpty ? nil : trimmed
+    }
+}
+
+func artifactError(_ error: any Error) -> String {
+    (error as? JSONRPCError)?.message ?? error.localizedDescription
+}
+
+func artifactAccessLost(_ error: any Error) -> Bool {
+    (error as? JSONRPCError)?.code == DaemonAPI.Failure.notPermitted
+}
+
+func artifactSize(_ count: Int64) -> String {
+    ByteCountFormatter.string(fromByteCount: count, countStyle: .file)
+}
+
+func artifactDate(_ raw: String) -> String {
+    artifactTimestamp(raw).formatted(date: .abbreviated, time: .shortened)
+}
+
+func artifactTimestamp(_ raw: String) -> Date {
+    (try? Date.ISO8601FormatStyle(includingFractionalSeconds: true).parse(raw))
+        ?? (try? Date.ISO8601FormatStyle().parse(raw))
+        ?? .distantPast
+}

@@ -172,3 +172,72 @@ func TestDeployArtifactPinsRequireTheMachineOwnersFlag(t *testing.T) {
 		t.Fatalf("flag on: %+v", got)
 	}
 }
+
+func TestArtifactBrowseRequiresProjectAccessAndRestoreChecksHead(t *testing.T) {
+	t.Parallel()
+	p := startPlane(t, store.NewMemory(), controllink.NewPrivateKey())
+	_, owner := p.client("Owner")
+	guest := p.invite(owner, "Guest", wire.UserRoleMember)
+	var project wire.Project
+	must(t, json.Unmarshal(call(t, owner, "", "projects/set", wire.ProjectSet{Name: "Relay"}), &project))
+	query := wire.ArtifactListAsk{Topic: project.ID, Label: str("team"), Limit: new(int64(1))}
+	if got := callError(t, owner, "", "artifacts/list", query); !strings.Contains(got, "Turn on") {
+		t.Fatal(got)
+	}
+	for _, client := range []string{"owner", "guest"} {
+		window := owner
+		if client == "guest" {
+			window = guest.window
+		}
+		call(t, window, "", "user/setSettings", wire.UserSettingsPart{
+			Part: wire.UserSettingsPartNameArtifactFeatures, Value: json.RawMessage(`{"artifacts":true}`),
+		})
+	}
+	if got := callError(t, guest.window, "", "artifacts/list", query); !strings.Contains(got, "access") {
+		t.Fatal(got)
+	}
+	kind := wire.ArtifactKindDocument
+	put := func(topic, id, content string, parents ...string) wire.ArtifactPutResult {
+		t.Helper()
+		var out wire.ArtifactPutResult
+		must(t, json.Unmarshal(call(t, owner, "", "artifacts/put", wire.ArtifactPut{
+			Topic: topic, ID: id, Kind: &kind, Labels: map[string]string{"team": "relay"}, Parents: parents,
+			Layers: []wire.ArtifactLayerPut{{MediaType: "text/plain", Title: "notes.txt", Data: []byte(content)}},
+		}), &out))
+		return out
+	}
+	first := put(project.ID, "a-notes", "first")
+	head := put(project.ID, "a-notes", "second", first.Version.Digest)
+	put("other", "b-notes", "private")
+	put(project.ID, "c-notes", "third")
+	var page wire.ArtifactListPage
+	must(t, json.Unmarshal(call(t, owner, "", "artifacts/list", query), &page))
+	if len(page.Artifacts) != 1 || page.Artifacts[0].ID != "a-notes" || page.Next == nil || deref(page.Artifacts[0].Size) != 6 {
+		t.Fatalf("%+v", page)
+	}
+	query.Cursor = page.Next
+	page = wire.ArtifactListPage{}
+	must(t, json.Unmarshal(call(t, owner, "", "artifacts/list", query), &page))
+	if len(page.Artifacts) != 1 || page.Artifacts[0].ID != "c-notes" || page.Next != nil {
+		t.Fatalf("%+v", page)
+	}
+	peek := wire.ArtifactGet{Ref: first.Version.Ref, Content: new(true)}
+	if got := callError(t, guest.window, "", "artifacts/get", peek); !strings.Contains(got, "access") {
+		t.Fatal(got)
+	}
+	restore := wire.ArtifactRestore{Ref: first.Artifact.Ref, Version: first.Version.Ref, ExpectedHead: first.Version.Digest}
+	if got := callError(t, owner, "", "artifacts/restore", restore); !strings.Contains(got, "changed") {
+		t.Fatal(got)
+	}
+	restore.ExpectedHead = head.Version.Digest
+	var made wire.ArtifactGot
+	must(t, json.Unmarshal(call(t, owner, "", "artifacts/restore", restore), &made))
+	if made.Version.Number != 3 || len(made.Version.Parents) != 1 || made.Version.Parents[0] != head.Version.Digest {
+		t.Fatalf("%+v", made.Version)
+	}
+	peek.Ref = made.Version.Ref
+	must(t, json.Unmarshal(call(t, owner, "", "artifacts/get", peek), &made))
+	if len(made.Version.Layers) != 1 || string(made.Version.Layers[0].Data) != "first" {
+		t.Fatalf("%+v", made.Version)
+	}
+}

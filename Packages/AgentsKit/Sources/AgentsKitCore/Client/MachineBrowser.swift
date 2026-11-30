@@ -17,6 +17,8 @@ public final class MachineBrowser {
     public private(set) var state = DaemonAPI.BrowserPageState(status: .stopped)
     /// The newest frame: a JPEG, and the page's size in CSS pixels.
     public private(set) var frame: DaemonAPI.BrowserFrame?
+    /// The provisional translation of the current JPEG, in page pixels.
+    public private(set) var scrollEcho: CGPoint = .zero
     /// A call that failed, said under the page; cleared by the next one that works.
     public private(set) var problem: String?
     /// What the host said after the person's last click: whether the page's focus is in a
@@ -37,6 +39,7 @@ public final class MachineBrowser {
     /// The person's input, sent one call at a time, in order.
     @ObservationIgnored private var outbox: [DaemonAPI.BrowserInputRequest] = []
     @ObservationIgnored private var sender: Task<Void, Never>?
+    @ObservationIgnored private var scrollEchoTimer: Task<Void, Never>?
 
     public init(client: DaemonClient, describe: @escaping @MainActor (any Error) -> String) {
         self.client = client
@@ -47,6 +50,7 @@ public final class MachineBrowser {
     public func watch(session: UUID, width: Int, height: Int, adding: Bool) async {
         if adding { watchers += 1 }
         guard watchers > 0, width > 0, height > 0 else { return }
+        clearScrollEcho()
         size = (width, height)
         if self.session != session {
             // Another session's page is not this one's.
@@ -72,6 +76,7 @@ public final class MachineBrowser {
     public func unwatch() async {
         guard watchers > 0 else { return }
         watchers -= 1
+        clearScrollEcho()
         guard watchers == 0 else { return }
         frame = nil
         _ = try? await client.call(DaemonAPI.Method.browserUnwatch, DaemonAPI.Empty())
@@ -88,10 +93,12 @@ public final class MachineBrowser {
         switch method {
         case DaemonAPI.Notification.browserFrame:
             guard watchers > 0, let f = try? params?.decode(DaemonAPI.BrowserFrame.self) else { return }
+            clearScrollEcho()
             frame = f
             Task { _ = try? await self.client.call(DaemonAPI.Method.browserAck, DaemonAPI.BrowserAckRequest(ack: f.ack)) }
         case DaemonAPI.Notification.browserPageChanged:
             guard let s = try? params?.decode(DaemonAPI.BrowserPageState.self) else { return }
+            if s.url != state.url || s.status != .running || s.sessionHasNoTab { clearScrollEcho() }
             state = s
             if s.status != .running || s.sessionHasNoTab { frame = nil }
         default:
@@ -103,6 +110,11 @@ public final class MachineBrowser {
     /// replaced by it: only where the pointer is now matters.
     public func send(_ input: DaemonAPI.BrowserInputRequest) {
         guard state.status == .running else { return }
+        if input.kind == .wheel, let frame, input.modifiers ?? 0 == 0 {
+            echoScroll(input, in: frame)
+        } else if input.kind != .mouse || input.type != "mouseMoved" {
+            clearScrollEcho()
+        }
         if input.kind == .mouse, input.type == "mouseMoved", let last = outbox.last,
            last.kind == .mouse, last.type == "mouseMoved" {
             outbox[outbox.count - 1] = input
@@ -127,6 +139,7 @@ public final class MachineBrowser {
             } catch {
                 // Input queued behind a failure is not sent later, out of context.
                 outbox.removeAll()
+                clearScrollEcho()
                 problem = describe(error)
             }
         }
@@ -158,6 +171,7 @@ public final class MachineBrowser {
 
     /// Back, Forward, Reload, or an address typed in the bar.
     public func navigate(_ action: DaemonAPI.BrowserNavigateAction, to address: String? = nil) async {
+        clearScrollEcho()
         do {
             _ = try await client.call(DaemonAPI.Method.browserNavigate,
                                       DaemonAPI.BrowserNavigateRequest(action: action, url: address))
@@ -165,6 +179,38 @@ public final class MachineBrowser {
         } catch {
             problem = describe(error)
         }
+    }
+
+    private func echoScroll(_ input: DaemonAPI.BrowserInputRequest, in frame: DaemonAPI.BrowserFrame) {
+        let x = input.deltaX ?? 0
+        let y = input.deltaY ?? 0
+        guard x.isFinite, y.isFinite, x != 0 || y != 0 else { return }
+        // The JPEG cannot show new pixels. Limit the exposed area and restore it if
+        // the page produces no frame, for example when the scroll reaches an edge.
+        let limitX = frame.width / 4
+        let limitY = frame.height / 4
+        scrollEcho = CGPoint(x: min(max(scrollEcho.x - x, -limitX), limitX),
+                             y: min(max(scrollEcho.y - y, -limitY), limitY))
+        guard scrollEchoTimer == nil else { return }
+        scrollEchoTimer = Task { [weak self] in
+            try? await Task.sleep(for: .milliseconds(300))
+            guard !Task.isCancelled else { return }
+            self?.clearScrollEcho()
+        }
+    }
+
+    private func clearScrollEcho() {
+        scrollEchoTimer?.cancel()
+        scrollEchoTimer = nil
+        if scrollEcho != .zero { scrollEcho = .zero }
+    }
+
+    /// Scale the translation by the same factor as the fitted JPEG.
+    public func scrollEcho(in view: CGSize) -> CGSize {
+        guard scrollEcho != .zero, let frame, frame.width > 0 else { return .zero }
+        let page = CGSize(width: frame.width, height: frame.height)
+        let scale = Self.fitted(page, in: view).width / page.width
+        return CGSize(width: scrollEcho.x * scale, height: scrollEcho.y * scale)
     }
 
     /// Where in the page a point of the view is, in CSS pixels, when the page is drawn to
