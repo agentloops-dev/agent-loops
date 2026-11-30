@@ -240,7 +240,7 @@ extension RemoteModel {
         let phase: ScenePhase = isActive ? .active : phase
         presence?.scenePhase(phase)
         if phase == .active {
-            // Share ▸ Agent Loops may have left something while this was away (#4915).
+            // Share ▸ Dragon Rider may have left something while this was away (#4915).
             lookForShared()
             attentionRefreshTask?.cancel()
             attentionRefreshTask = Task { [weak self] in

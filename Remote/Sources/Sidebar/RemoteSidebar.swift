@@ -343,7 +343,7 @@ struct RemoteSidebar: View {
         .scrollContentBackground(.hidden)
         .background(Paper.sidebar)
         .toolbarBackground(Paper.sidebar, for: .navigationBar)
-        .navigationTitle("Agent Loops")
+        .navigationTitle("Dragon Rider")
         // The + (#5447): New Session, Add Folder… and Clone Git URL… on a machine (#4036), New Machine.
         .toolbar {
             if !model.needsPairing {

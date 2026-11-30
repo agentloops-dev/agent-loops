@@ -2,7 +2,7 @@ import AgentsKitCore
 import UIKit
 import UniformTypeIdentifiers
 
-/// Share ▸ Agent Loops (#4915): what another app shares goes to the Remote's New session.
+/// Share ▸ Dragon Rider (#4915): what another app shares goes to the Remote's New session.
 ///
 /// The extension does no more than it must, inside a share extension's small memory limit:
 /// it turns each item into what the paperclip would attach (`SharedItems`, by
@@ -21,7 +21,7 @@ final class ShareViewController: UIViewController {
     override func viewDidLoad() {
         super.viewDidLoad()
         view.backgroundColor = .systemBackground
-        label.text = "Sending to Agent Loops…"
+        label.text = "Sending to Dragon Rider…"
         label.font = .preferredFont(forTextStyle: .body)
         label.adjustsFontForContentSizeCategory = true
         label.textAlignment = .center
@@ -52,7 +52,7 @@ final class ShareViewController: UIViewController {
         if await openRemote() {
             extensionContext?.completeRequest(returningItems: nil)
         } else {
-            finish(saying: "Saved. Open Agent Loops to finish.")
+            finish(saying: "Saved. Open Dragon Rider to finish.")
         }
     }
 
