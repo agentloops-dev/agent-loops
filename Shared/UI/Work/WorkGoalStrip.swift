@@ -112,3 +112,110 @@ private struct WorkGoalCard: View {
         }
     }
 }
+
+@MainActor
+func readWorkGoals(model: any WorkModel, project: String, host: MachineRef) async throws
+    -> ([DaemonAPI.WorkGoalSummary], Bool) {
+    let answer = try await model.forge(DaemonAPI.Method.workGoalStrip, DaemonAPI.WorkGoalStripRequest(project: project),
+                                       returning: DaemonAPI.WorkGoalStrip.self, on: host)
+    return (answer.goals, answer.resolving)
+}
+
+@MainActor
+@discardableResult
+func loadPlanning<Item: Sendable>(
+    _ request: WorkPlanningRequest,
+    read: @escaping @MainActor @Sendable (MachineRef) async throws -> ([Item], Bool),
+    remember: @escaping @MainActor @Sendable (MachineRef, WorkPlanningRead<Item>) -> Void
+) async -> Int {
+    await withTaskGroup(of: Bool.self) { group in
+        for host in request.hosts {
+            group.addTask {
+                // Give background lookups up to 30 seconds before the next normal refresh.
+                for attempt in 0...15 {
+                    guard !Task.isCancelled, let (items, resolving) = try? await read(host),
+                          !Task.isCancelled else { return false }
+                    await remember(host, WorkPlanningRead(project: request.project, items: items, at: .now))
+                    guard resolving, attempt < 15 else { break }
+                    try? await Task.sleep(for: .seconds(2))
+                }
+                return true
+            }
+        }
+        var answered = 0
+        while let ok = await group.next() {
+            if ok { answered += 1 }
+        }
+        return answered
+    }
+}
+
+struct WorkGoalsPage: View {
+    let model: any WorkModel
+    let selection: WorkTimelineState
+    @State private var refresh = 0
+    @State private var completed: WorkPlanningRequest?
+    @State private var answered = 0
+    @State private var reads: [MachineRef: WorkPlanningRead<DaemonAPI.WorkGoalSummary>] = [:]
+
+    var body: some View {
+        let projects = model.timelineProjects
+        let selected = projects.first { $0.id == selection.project } ?? projects.first
+        let hosts = model.goalStripMachines.filter { host in
+            selected?.folders.contains { $0.hasPrefix(host.rawValue + "|") } == true
+        }
+        let request = WorkPlanningRequest(project: selected?.id ?? "", hosts: hosts, refresh: refresh)
+        let rows = WorkPlanningRows(request, reads: reads, title: \.title)
+        let readAt = rows.readAt ?? hosts.compactMap { host in
+            reads[host].flatMap { $0.project == request.project ? $0.at : nil }
+        }.min()
+        let reading = !hosts.isEmpty && completed != request
+        let unavailable = !reading && answered == 0
+        VStack(spacing: 0) {
+            if projects.count > 1 {
+                WorkFilterMenu(name: "Project",
+                               selection: Binding(get: { request.project }, set: { selection.project = $0 }),
+                               options: projects.map(\.id), words: { id in projects.first { $0.id == id }?.name ?? id },
+                               named: true)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .padding(.horizontal, 16).padding(.vertical, 8)
+                Divider()
+            }
+            ScrollView {
+                if !rows.items.isEmpty {
+                    WorkGoalStrip(items: rows.items)
+                } else if projects.isEmpty {
+                    WorkEmptyState(symbol: WorkList.Kind.goals.sidebarIcon, title: "No project to show")
+                } else if hosts.isEmpty || unavailable {
+                    WorkEmptyState(symbol: WorkList.Kind.goals.sidebarIcon, title: "Goals unavailable")
+                } else if !reading {
+                    WorkEmptyState(symbol: WorkList.Kind.goals.sidebarIcon, title: "No goals")
+                }
+            }
+            .refreshable { refresh += 1 }
+            WorkPageBar(state: WorkLook.pageFooterState(drawn: readAt != nil, reading: reading, fromDevice: false,
+                                                         lines: problems(request)),
+                        count: nil, read: readAt) { refresh += 1 }
+        }
+        .toolbar {
+            ToolbarItem(placement: .primaryAction) {
+                WorkRefreshButton(running: reading) { refresh += 1 }
+            }
+        }
+        .task(id: request) {
+            completed = nil
+            reads = reads.filter { hosts.contains($0.key) && $0.value.project == request.project }
+            let count = await loadPlanning(request, read: { host in
+                try await readWorkGoals(model: model, project: request.project, host: host)
+            }, remember: { reads[$0] = $1 })
+            guard !Task.isCancelled else { return }
+            answered = count
+            completed = request
+        }
+    }
+
+    private func problems(_ request: WorkPlanningRequest) -> [String] {
+        guard completed == request, !request.hosts.isEmpty, answered < request.hosts.count else { return [] }
+        return ["Some machines could not read goals."]
+    }
+}

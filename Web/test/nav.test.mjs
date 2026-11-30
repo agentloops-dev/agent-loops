@@ -90,6 +90,10 @@ test("each section is its own address, and #/ is the Overview", async () => {
     assert.equal(r.routeHash(pr, undefined), "#/work/pr/github%3Aalexec%2FAgents%2399");
     assert.deepEqual(r.parseRoute("#/work/pr/github%3Aalexec%2FAgents%2399"), pr);
     assert.deepEqual(r.parseRoute("#/work/issue"), { nav: "work", section: "issue" });
+    const goals = r.parseRoute("#/work/goals");
+    assert.deepEqual(goals, { nav: "work", section: "goals" });
+    assert.equal(n.routePageID("work", goals), "goals");
+    assert.equal(r.routeHash(goals, undefined), "#/work/goals");
     // A session is in Agents, at the address it always had: every notice and link still opens it.
     const chat = { host: "mac", folder: "file:///w/a", session: "S1" };
     assert.equal(r.routeHash(chat, undefined), "#/h/mac/p/file%3A%2F%2F%2Fw%2Fa/s/S1");
@@ -223,8 +227,9 @@ test("a page whose feature flag is off is in no list and opens by no address, an
   assert.equal(f.sectionTitle("work"), "Docs and Messages");
   assert.equal(f.sectionOf({ nav: "work", section: "docs" }), "work");
   f.preferencesSaid({ "flag:work": true });
-  assert.deepEqual(titles(), ["Messages", "Issues", "Next", "Pull requests", "Releases", "Deploys", "Timeline"]);
+  assert.deepEqual(titles(), ["Messages", "Issues", "Next", "Pull requests", "Releases", "Deploys", "Timeline", "Goals"]);
   assert.equal(f.sectionTitle("work"), "Work");
   assert.equal(f.sectionOf({ nav: "work", section: "pr" }), "work");
   assert.equal(f.openPage("work", undefined, true).id, "issue");
+  assert.equal(f.openPage("work", "goals", true).draw.kind, "goals");
 });

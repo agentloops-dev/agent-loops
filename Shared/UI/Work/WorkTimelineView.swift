@@ -400,33 +400,9 @@ struct WorkTimelinePane: View {
 
     private func loadGoals(_ request: WorkPlanningRequest) async {
         goalReads = goalReads.filter { request.hosts.contains($0.key) && $0.value.project == request.project }
-        let params = DaemonAPI.WorkGoalStripRequest(project: request.project)
         await loadPlanning(request, read: { host in
-            let answer = try await model.forge(DaemonAPI.Method.workGoalStrip, params,
-                                               returning: DaemonAPI.WorkGoalStrip.self, on: host)
-            return (answer.goals, answer.resolving)
+            try await readWorkGoals(model: model, project: request.project, host: host)
         }, remember: { goalReads[$0] = $1 })
-    }
-
-    private func loadPlanning<Item: Sendable>(
-        _ request: WorkPlanningRequest,
-        read: @escaping @MainActor @Sendable (MachineRef) async throws -> ([Item], Bool),
-        remember: @escaping @MainActor @Sendable (MachineRef, WorkPlanningRead<Item>) -> Void
-    ) async {
-        await withTaskGroup(of: Void.self) { group in
-            for host in request.hosts {
-                group.addTask {
-                    // Give background lookups up to 30 seconds before the next normal refresh.
-                    for attempt in 0...15 {
-                        guard !Task.isCancelled, let (items, resolving) = try? await read(host),
-                              !Task.isCancelled else { return }
-                        await remember(host, WorkPlanningRead(project: request.project, items: items, at: .now))
-                        guard resolving, attempt < 15 else { return }
-                        try? await Task.sleep(for: .seconds(2))
-                    }
-                }
-            }
-        }
     }
 
     // MARK: The bar
@@ -552,9 +528,6 @@ struct WorkTimelinePane: View {
             let goals = WorkPlanningRows(goalRequest, reads: goalReads, title: \.title)
             let lanes = WorkPlanningRows(laneRequest, reads: laneReads, title: \.title)
             VStack(spacing: 0) {
-                if !goals.items.isEmpty {
-                    WorkGoalStrip(items: goals.items)
-                }
                 if !lanes.items.isEmpty {
                     WorkLaneBoard(lanes: lanes.items) { ref in
                         model.follow(WorkPlace(kind: .issue, ref: ref), window: openWorkWindow)
