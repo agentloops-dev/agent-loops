@@ -127,7 +127,7 @@ private struct ScanSheet: View {
                 } else {
                     ContentUnavailableView("Can't use the camera",
                                            icon: "camera",
-                                           description: Text("Allow Agent Loops to use the camera in Settings, "
+                                           description: Text("Allow Dragon Rider to use the camera in Settings, "
                                                              + "then try again."))
                 }
             }

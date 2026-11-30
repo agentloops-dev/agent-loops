@@ -12,7 +12,8 @@
 #   scripts/design.sh check           write nothing; fail when a token file is not what the JSON
 #                                     makes (scripts/lint.sh runs it, so CI fails on a stale file)
 #   scripts/design.sh selftest        scripts/design.py's own test
-#   scripts/design.sh marks           draw the Blob assets and copy the Dragon Rider web and docs marks
+#   scripts/design.sh marks           draw the Mac Blob assets and copy the Dragon Rider marks
+#                                     for iOS, the web app, the website and the docs
 #   scripts/design.sh marks --check   write nothing; fail when a mark is not what `marks` makes
 #                                     (CI's `apps` job, #4615): the same bytes, or for a PNG the
 #                                     same size and every channel within 8/255
@@ -112,10 +113,9 @@ marks() {
 		render $two $((s * 2)) "$MAC/icon_${s}x${s}@2x.png"
 	done
 
-	# iOS wants no alpha: through JPEG and back drops it
-	"$work/render" "$SRC/ios.svg" 1024 "$work/ios.png"
-	sips -s format jpeg -s formatOptions best "$work/ios.png" --out "$work/ios.jpg" >/dev/null
-	sips -s format png "$work/ios.jpg" --out "$(put Remote/Resources/Assets.xcassets/AppIcon.appiconset/icon-1024.png)" >/dev/null
+	# The approved iPhone and iPad icon is full bleed and has no alpha.
+	cp "$root/design/logo/dragon-rider/assets/iphone-ipad-icon-1024.png" \
+		"$(put Remote/Resources/Assets.xcassets/AppIcon.appiconset/icon-1024.png)"
 
 	render tile.svg 1024 design/logo/blob/final/tile-1024.png
 
