@@ -181,6 +181,12 @@ func (f *fakeServer) handle(message map[string]any) {
 		if f.mode == "no-stop" || f.dropped {
 			names = names[:2]
 		}
+		switch f.mode {
+		case "groups-list":
+			names = append(names, "groups_list")
+		case "group-tools":
+			names = append(names, "groups_list", "group_members")
+		}
 		var tools []any
 		for _, n := range names {
 			tools = append(tools, map[string]any{"name": n, "inputSchema": map[string]any{"type": "object"}})
@@ -233,6 +239,17 @@ func TestAWellBehavedOneIsReadAsTheContractSays(t *testing.T) {
 	}
 	if w, err := c.Start("devbox"); err != nil || w == nil || w.State != "running" {
 		t.Errorf("%v %+v", err, w)
+	}
+}
+
+func TestMachineGroupProviderRequiresBothReadTools(t *testing.T) {
+	for _, mode := range []string{"groups-list", "group-tools"} {
+		t.Run(mode, func(t *testing.T) {
+			checked, err := fake(t, mode, fiveSeconds).Check()
+			if err != nil || contains(checked.Capabilities, "groups") != (mode == "group-tools") {
+				t.Fatalf("group tools %q: %v %+v", mode, err, checked)
+			}
+		})
 	}
 }
 

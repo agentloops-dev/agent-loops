@@ -174,6 +174,7 @@ public enum Capability {
     public static let machineSetupWork2 = "machine.setup-work/2"
     public static let machineUsage1 = "machine.usage/1"
     public static let machine1 = "machine/1"
+    public static let machineGroups1 = "machineGroups/1"
     public static let machinesAll1 = "machines.all/1"
     public static let machinesPendingJoin1 = "machines.pending-join/1"
     public static let machinesSetupDeliver1 = "machines.setup-deliver/1"
@@ -921,6 +922,18 @@ public enum Capability {
         "machine/setupWork": "machine.setup-work/2",
         "machine/status": "machine/1",
         "machine/storeSetupScript": "machine.setup-script/1",
+        "machineGroups/approveInstall": "machineGroups/1",
+        "machineGroups/discover": "machineGroups/1",
+        "machineGroups/get": "machineGroups/1",
+        "machineGroups/history": "machineGroups/1",
+        "machineGroups/installAgain": "machineGroups/1",
+        "machineGroups/linkMember": "machineGroups/1",
+        "machineGroups/list": "machineGroups/1",
+        "machineGroups/refresh": "machineGroups/1",
+        "machineGroups/register": "machineGroups/1",
+        "machineGroups/remove": "machineGroups/1",
+        "machineGroups/set": "machineGroups/1",
+        "machineGroups/stopInstall": "machineGroups/1",
         "machines/agents": "machines/1",
         "machines/agentsChanges": "machines/1",
         "machines/announce": "machines/1",
@@ -1095,6 +1108,7 @@ public enum Capability {
         "control/lockChanged": "lock/1",
         "control/lockJoinDecided": "lock-join/1",
         "control/lockJoinRequested": "lock-join/1",
+        "control/machineGroupChanged": "machineGroups/1",
         "control/moveChanged": "control.move/1",
         "control/moved": "control/1",
         "control/notice": "org-identity/1",
