@@ -16963,6 +16963,11 @@ type SetupDeliver struct {
 	Made *bool `json:"made,omitzero"`
 }
 
+// setup/open (#7929): the script to open for editing.
+type SetupOpen struct {
+	Script string `json:"script"`
+}
+
 // setup/rootAgain (#7159): read root.sh's result on this machine again.
 type SetupRootAgain struct {
 	// Then run the steps after Root set-up too, as Try Again does after it failed.

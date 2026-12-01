@@ -6201,6 +6201,23 @@
       ],
       "additionalProperties": false
     },
+    "SetupOpen": {
+      "type": "object",
+      "description": "setup/open (#7929): the script to open for editing.",
+      "properties": {
+        "script": {
+          "type": "string",
+          "enum": [
+            "root",
+            "setup"
+          ]
+        }
+      },
+      "required": [
+        "script"
+      ],
+      "additionalProperties": false
+    },
     "SetupRootAgain": {
       "type": "object",
       "description": "setup/rootAgain (#7159): read root.sh's result on this machine again.",

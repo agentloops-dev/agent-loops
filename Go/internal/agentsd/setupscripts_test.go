@@ -366,3 +366,25 @@ func TestSetUpScriptsGiveThePinnedExamples(t *testing.T) {
 		t.Errorf("an unpinned copy gave an example")
 	}
 }
+
+// #7929: setup/open opens root.sh or setup.sh in the folder of setup/scripts, and no other file;
+// a script that is not there is fileGone.
+func TestSetupOpenOpensOnlyTheTwoScripts(t *testing.T) {
+	t.Parallel()
+	d, _, _, _, _ := senderWith(t, "#!/bin/bash\n")
+	var opened []string
+	open := func(path string) error { opened = append(opened, path); return nil }
+	must(t, d.openSetupScript("setup", open))
+	if want := filepath.Join(d.PersonalHome, ".agents", "machine-setup", "setup.sh"); len(opened) != 1 || opened[0] != want {
+		t.Fatalf("opened %v, want %s", opened, want)
+	}
+	if err := d.openSetupScript("root", open); codeOf(err) != wire.FailureFileGone {
+		t.Errorf("a missing root.sh: %v", err)
+	}
+	if err := d.openSetupScript("../setup", open); codeOf(err) != CodeInvalidParams {
+		t.Errorf("another file: %v", err)
+	}
+	if len(opened) != 1 {
+		t.Errorf("opened %v", opened)
+	}
+}

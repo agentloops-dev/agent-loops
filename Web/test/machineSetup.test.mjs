@@ -139,3 +139,10 @@ test("Root set-up's words are the Mac's (#7154, #7159, #7161)", () => {
   assert.equal(w.rootCommandAfter, "It runs the root.sh that you approved, once. Then press Check.");
   assert.equal(w.rootSudoWarning("box"), "Where your user on box has sudo, agents there can become root too.");
 });
+
+test("Root set-up and Your set-up link to root.sh and setup.sh (#7929)", async () => {
+  const { stepScript } = await load("src/views/MachineScripts.tsx");
+  assert.equal(stepScript({ id: "root", state: "done" }), "root");
+  assert.equal(stepScript({ id: "user", state: "waiting" }), "setup");
+  assert.equal(stepScript({ id: "install", state: "done" }), undefined);
+});

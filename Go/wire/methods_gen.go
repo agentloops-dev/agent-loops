@@ -388,6 +388,7 @@ var CallSettingsPassThrough = Method[Empty, PassThroughState]{"settings/passThro
 var CallSettingsUserPart = Method[UserPartRequest, UserPartHere]{"settings/userPart"}
 var CallSetupApprove = Method[SetupApprove, SetupScript]{"setup/approve"}
 var CallSetupDeliver = Method[SetupDeliver, Empty]{"setup/deliver"}
+var CallSetupOpen = Method[SetupOpen, Empty]{"setup/open"}
 var CallSetupPullWork = Method[Empty, MachineSetupWork]{"setup/pullWork"}
 var CallSetupRootAgain = Method[SetupRootAgain, Empty]{"setup/rootAgain"}
 var CallSetupRootCommand = Method[Empty, SetupRootCommand]{"setup/rootCommand"}

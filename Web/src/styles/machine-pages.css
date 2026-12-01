@@ -175,7 +175,7 @@
 /* A machine's set-up steps (#5354, boards 2 to 4), as the window's MachineSetupSection: a mark, the name and one line,
    the time on the right; a step's sign-in cards under it. */
 .setup-steps { list-style: none; margin: 0 0 8px; padding: 0; }
-.setup-step { display: grid; grid-template-columns: 1.5rem 1fr auto; align-items: baseline; gap: 2px 8px; padding: 5px 0;
+.setup-step { display: grid; grid-template-columns: 1.5rem 1fr auto auto; align-items: baseline; gap: 2px 8px; padding: 5px 0;
   border-top: 1px solid var(--paper-rule); }
 .setup-step:first-child { border-top: 0; }
 .setup-mark { display: inline-flex; align-self: center; font-size: var(--type-reading); opacity: 0.6; }
@@ -188,6 +188,9 @@
 .setup-line { overflow-wrap: anywhere; }
 .setup-time { font-variant-numeric: tabular-nums; }
 .setup-actions { grid-column: 2 / -1; }
+.setup-script { grid-column: 2 / -1; }
+/* Retry (#7627) in its own column beside the time, so it never wraps under the mark or onto the script link (#7929). */
+.setup-step > button { grid-column: 4; grid-row: 1; }
 .setup-sign-in { grid-column: 2 / -1; list-style: none; margin: 4px 0 0; padding: 0; }
 .setup-sign-in li { display: flex; align-items: center; gap: 8px; justify-content: space-between; padding: 8px 12px; margin-top: 4px;
   border: 1px solid var(--paper-rule); border-radius: var(--radius-control); background: var(--paper-raised); }

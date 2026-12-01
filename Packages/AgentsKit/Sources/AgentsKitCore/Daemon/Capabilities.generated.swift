@@ -141,6 +141,7 @@ public enum Capability {
     public static let hostSecretTerminal1 = "host.secret-terminal/1"
     public static let hostSessionEnvironments1 = "host.session-environments/1"
     public static let hostSessionSecrets1 = "host.session-secrets/1"
+    public static let hostSetupOpen1 = "host.setup-open/1"
     public static let hostSetupScriptPull1 = "host.setup-script-pull/1"
     public static let hostSuspend1 = "host.suspend/1"
     public static let hostTeam1 = "host.team/1"
@@ -684,6 +685,7 @@ public enum Capability {
         "settings/userPart": "host.user-settings/4",
         "setup/approve": "host.machine-setup/1",
         "setup/deliver": "host.machine-setup/2",
+        "setup/open": "host.setup-open/1",
         "setup/pullWork": "machine.setup-work/2",
         "setup/rootAgain": "machine.root-setup/1",
         "setup/rootCommand": "machine.root-setup/1",

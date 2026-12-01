@@ -12,6 +12,9 @@ public extension DaemonAPI.Method {
     static let setupSend = "setup/send"
     /// Run Again, and Try Again of your set-up (#7155): the machine runs the copy it was sent again.
     static let setupRun = "setup/run"
+    /// root.sh or setup.sh's link on its set-up step, from the web page (#7929): the sender opens
+    /// the script in its text editor, never in a terminal.
+    static let setupOpen = "setup/open"
 }
 
 public extension DaemonAPI {
@@ -93,6 +96,15 @@ public extension DaemonAPI {
         public init(script: String, approval: LockRecord) {
             self.script = script
             self.approval = approval
+        }
+    }
+
+    /// `setup/open` (#7929): `root` or `setup`.
+    struct SetupOpen: Codable, Sendable, Hashable {
+        public var script: String
+
+        public init(script: String) {
+            self.script = script
         }
     }
 

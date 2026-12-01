@@ -16122,6 +16122,11 @@ export interface SetupDeliver {
   made?: boolean;
 }
 
+/** setup/open (#7929): the script to open for editing. */
+export interface SetupOpen {
+  script: "root" | "setup";
+}
+
 /** setup/rootAgain (#7159): read root.sh's result on this machine again. */
 export interface SetupRootAgain {
   /** Then run the steps after Root set-up too, as Try Again does after it failed. */
@@ -19729,6 +19734,7 @@ export interface Methods {
   "sessions/previewStart": { params: AutoMachineRequest; result: AutoMachinePick };
   "settings/passThrough": { params: Empty; result: PassThroughState };
   "setup/approve": { params: SetupApprove; result: SetupScript };
+  "setup/open": { params: SetupOpen; result: Empty };
   "setup/rootAgain": { params: SetupRootAgain; result: Empty };
   "setup/rootCommand": { params: Empty; result: SetupRootCommand };
   "setup/rootLog": { params: Empty; result: SetupRootLog };
@@ -20078,6 +20084,7 @@ export const HostMethods = new Set<keyof Methods>([
   "selfUpdate/status",
   "settings/passThrough",
   "setup/approve",
+  "setup/open",
   "setup/rootAgain",
   "setup/rootCommand",
   "setup/rootLog",
@@ -21446,6 +21453,7 @@ export const Shapes: Record<string, { required: readonly string[]; optional: rea
   SettleUntrustedYourPolicyRequest: { required: ["file", "revision", "sign"], optional: [] },
   SetupApprove: { required: ["script", "approval"], optional: [] },
   SetupDeliver: { required: ["script", "text", "approval"], optional: ["made"] },
+  SetupOpen: { required: ["script"], optional: [] },
   SetupRootAgain: { required: ["rest"], optional: [] },
   SetupRootCommand: { required: ["command", "hash"], optional: [] },
   SetupRootLog: { required: ["text", "cut"], optional: [] },
