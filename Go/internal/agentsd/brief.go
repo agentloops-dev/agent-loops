@@ -383,7 +383,7 @@ const worktreesBrief = "For a branch of your own, move into a worktree with move
 const meetingNotesBrief = "This session keeps a meeting's notes. Use meeting_notes for all of it: read (the meeting, " +
 	"its speakers, the notes, the action items, and its words from afterSeq), write_notes (Markdown over the " +
 	"baseRevision read gave), add_actions (each with its quote word for word and the seqs it is in), update_action " +
-	"(state, issue, text, owner, due; never a field the person edited) and set_speaker (name Speaker <n>)."
+	"(text, owner, due; never a field the person edited) and set_speaker (name Speaker <n>). The app files action items after 90 seconds. Record them as soon as they are agreed, with a short summary safe to share on the forge. Do not file them yourself."
 
 // residueBrief is Briefing.residue: a runtime's tool the tool policy could not take away,
 // said out loud (ToolPolicyCatalog). Copilot's search_code_subagent rejected every spelling

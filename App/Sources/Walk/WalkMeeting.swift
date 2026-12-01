@@ -204,7 +204,9 @@ enum WalkMeeting {
                                           owner: value["owner"] as? String,
                                           due: value["due"] as? String,
                                           dueOn: value["dueOn"] as? String,
-                                          issue: issue, editedByPerson: edited)
+                                          issue: issue, editedByPerson: edited,
+                                          fileAfter: (value["filesIn"] as? Double).map { Date().addingTimeInterval($0) },
+                                          filingError: value["filingError"] as? String)
     }
 
     private static func walkedFailedNotes(_ value: [String: Any]?) -> MeetingFailedNotes? {
