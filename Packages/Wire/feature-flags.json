@@ -44,6 +44,12 @@
       "issue": 7535
     },
     {
+      "name": "session-refs",
+      "title": "Session work and capacity",
+      "about": "On the Mac: edit the issues and pull requests a session works on, put a session under any live session, and see the project's working and total session limits with its queue.",
+      "issue": 7932
+    },
+    {
       "name": "session-summary",
       "title": "Session summary",
       "about": "On the Mac: a session opens on its summary (what is going on, the goal and plan, the last turn and what waits for you), with the full chat one click away.",

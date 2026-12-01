@@ -5427,6 +5427,8 @@ final class AppModel {
     var parentDrag: ParentDrag?
     /// The session the Move Under Lead… sheet is open for (#7539).
     var movingUnderLead: UUID?
+    /// The session whose Edit Work Refs sheet is open (#7938).
+    var editingRefs: UUID?
     /// What a drop where the pointer is would do, or why not, while a row is dragged (#7539).
     var parentDropTip: ParentDropTip?
 
