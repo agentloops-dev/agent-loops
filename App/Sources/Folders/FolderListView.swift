@@ -542,7 +542,6 @@ struct FolderListView: View {
     }
 
     /// The rows above Work's lists: the Dashboard and Docs each with its flag on (#6572), and Messages.
-    @ViewBuilder
     private func workListRow(_ kind: WorkList.Kind) -> some View {
         HStack { Text(kind.title).foregroundStyle(.primary); Spacer() }
             .help(kind.sidebarHelp)
@@ -550,6 +549,7 @@ struct FolderListView: View {
             .appText(.supporting).sidebarInk(.work(kind)).tag(SidebarItem.work(kind))
     }
 
+    @ViewBuilder
     private var workPages: some View {
         if model.flags.isOn(.dashboard) {
             // The Dashboard (#5534, a PoC): each work item on this Mac and its sessions, with
