@@ -6,7 +6,7 @@
 import { useEffect, useState } from "preact/hooks";
 import type { ControlMachine, MachineSetup, MachineSetupState, MachineSetupStep } from "../protocol/generated";
 import type { Store } from "../model/store";
-import { failedStep, foldedLine, isReady, showsRetry, stepLine, stepName, stepStateWords, stepTime } from "../model/machineSetup";
+import { failedStep, foldedLine, isReady, isWarned, rootFailedAdvice, showsRetry, stepLine, stepName, stepStateWords, stepTime } from "../model/machineSetup";
 import { hostAnswers } from "../model/capabilities";
 import { deleteQuestion } from "../model/machineRow";
 import { offersMachineSignIn } from "../model/runtimes";
@@ -15,7 +15,6 @@ import { needsSignIn } from "./OfflineStrip";
 import { signInRuntime } from "./RuntimeSignInDialog";
 import { Icon, type IconName } from "./Icon";
 import { MachineScriptActions, RootSetupActions, showsSetupScripts } from "./MachineScripts";
-import { isWarned, rootFailedAdvice } from "../model/machineSetup";
 import { ask } from "./MessageKinds";
 
 export const marks: Record<MachineSetupState, IconName> = {
