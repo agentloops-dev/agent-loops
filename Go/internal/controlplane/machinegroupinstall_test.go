@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"os"
 	"strings"
 	"sync"
 	"testing"
@@ -47,7 +48,14 @@ func (f *fakeGroupInstaller) InstallGroupMember(ctx context.Context, _ string, _
 	if err != nil {
 		return err
 	}
-	_, err = controllink.Enroll(ctx, f.t.TempDir(), parsed, controllink.NewPrivateKey(), fakeHello(name))
+	// A folder of its own, not t.TempDir: a join's files can still be written as the test
+	// ends, and TempDir's cleanup fails the test on a folder that is not empty yet.
+	root, err := os.MkdirTemp("", "group-join-")
+	if err != nil {
+		return err
+	}
+	f.t.Cleanup(func() { _ = os.RemoveAll(root) })
+	_, err = controllink.Enroll(ctx, root, parsed, controllink.NewPrivateKey(), fakeHello(name))
 	f.mu.Lock()
 	f.joined = append(f.joined, err)
 	f.mu.Unlock()
