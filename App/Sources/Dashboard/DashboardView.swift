@@ -28,6 +28,8 @@ struct DashboardView: View {
     @State private var hold = DashboardHold()
     /// Changes when a move falls due, so the board is built again then.
     @State private var tick = 0
+    /// The session whose chat is open in the drawer (Peek, #5535).
+    @State private var peeking: UUID?
 
     private var board: Dashboard.Board {
         _ = tick
@@ -61,6 +63,13 @@ struct DashboardView: View {
             .frame(maxWidth: .infinity, alignment: .center)
         }
         .navigationTitle("Dashboard")
+        .overlay(alignment: .trailing) {
+            if let id = peeking {
+                DashboardPeek(id: id) { peeking = nil }
+                    .transition(.move(edge: .trailing))
+            }
+        }
+        .animation(.default, value: peeking)
         .animation(.default, value: board.rows.mapValues { $0.map(\.id) })
         .task(id: due) {
             // A row that changed state moves to its new section when its 2 seconds end (#5770).
@@ -161,7 +170,7 @@ struct DashboardView: View {
                         .foregroundStyle(Paper.secondary)
                     ForEach(items) { item in
                         DashboardRow(item: item, epicTitle: item.epic.flatMap { epicTitles[$0.ref] }, keysFor: keys,
-                                     reread: { await forge.read(model) })
+                                     peeking: $peeking, reread: { await forge.read(model) })
                     }
                 }
             }
@@ -325,6 +334,8 @@ private struct DashboardRow: View {
     let epicTitle: String?
     /// The session whose card takes the keys, of the whole page.
     let keysFor: UUID?
+    /// The session open in the Dashboard's drawer (Peek, #5535).
+    @Binding var peeking: UUID?
     /// Read the forge again: after an approval, so the row leaves Needs you.
     let reread: () async -> Void
 
@@ -346,6 +357,7 @@ private struct DashboardRow: View {
                     DashboardPullChip(pr: pr) { open($0) }
                 }
                 ActivityTime(date: item.lastActivity)
+                DashboardRowActions(item: item, peeking: $peeking, reread: reread)
             }
             .appText(.supporting)
             // The pull request waits for the person's approval: approved here, or opened to read first.
@@ -601,6 +613,198 @@ private struct DashboardApprovalCard: View {
             } catch {
                 failed = WorkList.failureWords(error)
             }
+        }
+    }
+}
+
+/// A row's actions (#5535), on its first line: Message, Stop (asks first), Retry on a failed row, Peek, and the
+/// ⋯ menu, which acts on the work item. No Merge for now. Message and Retry open the session in the chat, as a
+/// row's session does; Peek opens its chat in the Dashboard's own drawer and leaves the main window alone.
+private struct DashboardRowActions: View {
+    @Environment(AppModel.self) private var model
+    @Environment(\.openWindow) private var openWindow
+    @Environment(\.showMainWindow) private var showMainWindow
+    @Environment(\.openURL) private var openURL
+    let item: Dashboard.Item
+    @Binding var peeking: UUID?
+    let reread: () async -> Void
+
+    @State private var confirmingStop = false
+    @State private var confirmingArchive = false
+    @State private var busy = false
+
+    private var stoppable: [Agent] {
+        item.sessions.map(\.agent).filter { model.canStop($0) }
+    }
+
+    private var archivable: [UUID] {
+        item.sessions.map(\.agent).filter { $0.state != .archived }.map(\.id)
+    }
+
+    var body: some View {
+        HStack(spacing: 2) {
+            if let session = item.messageSession {
+                let id = session.agent.id
+                action("Message", icon: "bubble.left", help: "Open its chat with the prompt ready") {
+                    model.offeredPrompt = PromptOffer(agentID: id, words: "")
+                    model.openSessionFromDashboard(id, ownWindow: showMainWindow != nil, opening: openWindow)
+                }
+                action("Peek", icon: "sidebar.right", help: "Read its chat here, in a drawer") {
+                    peeking = peeking == id ? nil : id
+                }
+            }
+            if !stoppable.isEmpty {
+                action("Stop", icon: "stop.circle", help: "Stop \(stoppable.count == 1 ? "its session" : "its sessions")") {
+                    confirmingStop = true
+                }
+            }
+            if let failed = item.failedSession {
+                action("Retry", icon: "arrow.clockwise",
+                       help: "Carry on in the same folder: a new session that reads the failed one") {
+                    retry(failed.agent.id)
+                }
+                .disabled(busy)
+            }
+            menu
+        }
+        .foregroundStyle(Paper.secondary)
+        .confirmationDialog(stoppable.count == 1 ? "Stop this session?" : "Stop \(stoppable.count) sessions?",
+                            isPresented: $confirmingStop) {
+            Button("Stop", role: .destructive) {
+                Task { for agent in stoppable { await model.stop(agent.id) } }
+            }
+            Button("Cancel", role: .cancel) {}
+        } message: {
+            Text("\(item.title) stops where it is. You can send a message to carry on.")
+        }
+        .confirmationDialog("Archive this work?", isPresented: $confirmingArchive) {
+            Button("Archive") { Task { await model.archive(sessions: archivable, workflows: []) } }
+            Button("Cancel", role: .cancel) {}
+        } message: {
+            Text("Archives \(archivable.count == 1 ? "its session" : "its \(archivable.count) sessions"). Undo is offered after.")
+        }
+    }
+
+    private func action(_ name: String, icon: String, help: String, _ run: @escaping () -> Void) -> some View {
+        Button(action: run) {
+            Image(icon: icon).frame(width: 22, height: 22).contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .help(help)
+        .accessibilityLabel(name)
+    }
+
+    private var menu: some View {
+        Menu {
+            if let url = item.forgeURL {
+                Button(item.pullRequest?.url != nil ? "Open Pull Request on the Forge" : "Open Issue on the Forge") {
+                    openURL(url)
+                }
+            }
+            if let pr = item.pullRequest, let node = pr.node, pr.state == "open" {
+                Button("Re-run CI") { rerun(node) }
+                    .disabled(busy || !model.forgeWrites(on: .mac))
+            }
+            if item.subject != .session {
+                Button("Start a Session on This Item") { startSession() }
+            }
+            Divider()
+            Button("Archive Sessions…") { confirmingArchive = true }
+                .disabled(archivable.isEmpty)
+        } label: {
+            Image(icon: "ellipsis").frame(width: 22, height: 22).contentShape(Rectangle())
+        }
+        .menuStyle(.borderlessButton)
+        .menuIndicator(.hidden)
+        .fixedSize()
+        .help("More actions for this work")
+        .accessibilityLabel("More")
+    }
+
+    /// A new session in the failed one's folder that reads it and carries on, opened in the chat.
+    private func retry(_ id: UUID) {
+        busy = true
+        Task {
+            defer { busy = false }
+            guard await model.continueInFolder(id), let made = model.selection else { return }
+            model.openSessionFromDashboard(made, ownWindow: showMainWindow != nil, opening: openWindow)
+        }
+    }
+
+    private func rerun(_ node: DaemonAPI.LineageNode) {
+        busy = true
+        Task {
+            defer { busy = false }
+            _ = try? await model.forge(DaemonAPI.Method.forgeRerun, DaemonAPI.ForgeNodeRequest(node: node),
+                                       returning: DaemonAPI.ForgeDone.self, on: .mac)
+            await reread()
+        }
+    }
+
+    /// The new-session form in the row's folder, labelled with the issue or the pull request.
+    private func startSession() {
+        let label: String
+        switch item.subject {
+        case .issue(let n): label = "#\(n)"
+        case .pullRequest(let n): label = "P#\(n)"
+        case .session: return
+        }
+        _ = model.offerStart(AppViewStart(prompt: "", labels: [label]), in: FolderKey(host: .mac, folder: item.folder))
+        model.showMainFromDashboard(ownWindow: showMainWindow != nil, opening: openWindow)
+    }
+}
+
+/// Peek (#5535): a session's chat in a drawer on the Dashboard's right edge, its own chat as a session's window
+/// has it (`PoppedChatWindow`), so the main window's selection does not move and the Dashboard stays in place.
+private struct DashboardPeek: View {
+    @Environment(AppModel.self) private var model
+    @Environment(\.openWindow) private var openWindow
+    @Environment(\.showMainWindow) private var showMainWindow
+    let id: UUID
+    let close: () -> Void
+    @State private var chat: PoppedChat?
+    @State private var frame = SidebarFrame()
+    @State private var states = SidebarStates()
+    @State private var requests = WindowRequests()
+
+    var body: some View {
+        VStack(spacing: 0) {
+            HStack(spacing: 8) {
+                Text(model.work.agent(id)?.title ?? "Session").appText(.supporting).lineLimit(1)
+                Spacer()
+                Button("Open Chat") {
+                    model.openSessionFromDashboard(id, ownWindow: showMainWindow != nil, opening: openWindow)
+                }
+                .buttonStyle(.paper)
+                Button(action: close) { Image(icon: "xmark").frame(width: 22, height: 22) }
+                    .buttonStyle(.plain)
+                    .help("Close the drawer")
+                    .accessibilityLabel("Close")
+            }
+            .padding(10)
+            Divider()
+            if let chat, model.work.agent(id) != nil {
+                ChatView()
+                    .environment(\.poppedChat, chat)
+                    .environment(\.windowHasInspector, false)
+            } else {
+                ProgressView().controlSize(.small).frame(maxWidth: .infinity, maxHeight: .infinity)
+            }
+        }
+        .frame(width: 420)
+        .frame(maxHeight: .infinity)
+        .background(Paper.ground)
+        .overlay(alignment: .leading) { Rectangle().fill(Paper.rule).frame(width: 1) }
+        .environment(frame)
+        .environment(states)
+        .environment(requests)
+        .task(id: id) {
+            if let chat { model.closePopout(chat) }
+            chat = model.openPopout(id)
+        }
+        .onDisappear {
+            if let chat { model.closePopout(chat) }
+            chat = nil
         }
     }
 }

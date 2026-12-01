@@ -312,4 +312,28 @@ struct DashboardTests {
         #expect(gone.isEmpty)
         #expect(hold.nextDue == nil)
     }
+
+    /// #5535: Message writes to the session that did something last; Retry continues the failed one.
+    @Test func rowActionsPickTheLatestSessionAndTheFailedOne() {
+        let b = board([agent("old", labels: ["#1"], at: now.addingTimeInterval(-300)),
+                       agent("new", labels: ["#1"], ended: .processDied, at: now.addingTimeInterval(-10))],
+                      groups: ["old": .running, "new": .finished])
+        let row = b.rows.values.joined().first
+        #expect(row?.messageSession?.agent.title == "new")
+        #expect(row?.failedSession?.agent.title == "new")
+        let plain = board([agent("a", labels: ["#2"])]).rows.values.joined().first
+        #expect(plain?.failedSession == nil)
+    }
+
+    /// #5535: the ⋯ menu's Open goes to the pull request, else the issue.
+    @Test func theForgeAddressIsThePullRequestsElseTheIssues() {
+        var i = issue(3, "Issue")
+        i.url = "https://example.test/issues/3"
+        var p = pull(4, checks: "passing")
+        p.url = "https://example.test/pull/4"
+        let both = board([agent("a", labels: ["#3", "P#4"])], issues: [i], pulls: [p]).rows.values.joined().first
+        #expect(both?.forgeURL?.absoluteString == "https://example.test/pull/4")
+        let issueOnly = board([agent("b", labels: ["#3"])], issues: [i]).rows.values.joined().first
+        #expect(issueOnly?.forgeURL?.absoluteString == "https://example.test/issues/3")
+    }
 }

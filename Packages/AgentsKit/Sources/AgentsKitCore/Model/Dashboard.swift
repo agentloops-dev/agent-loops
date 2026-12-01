@@ -88,9 +88,11 @@ public enum Dashboard {
         public var draft: Bool
         public var review: String?
         public var labels: [String]
+        /// Its address on the forge, for the row's ⋯ menu (#5535).
+        public var url: String?
 
         public init(node: DaemonAPI.LineageNode?, number: Int, state: String? = nil, checks: String? = nil, draft: Bool = false,
-                    review: String? = nil, labels: [String] = []) {
+                    review: String? = nil, labels: [String] = [], url: String? = nil) {
             self.node = node
             self.number = number
             self.state = state
@@ -98,6 +100,7 @@ public enum Dashboard {
             self.draft = draft
             self.review = review
             self.labels = labels
+            self.url = url
         }
 
         /// It waits for the person to approve it (#5534): open, ready for review, with a review
@@ -136,6 +139,24 @@ public enum Dashboard {
         public var startedAt: Date
         /// The folder of its first session, for a row with no issue.
         public var folder: URL
+        /// The issue's address on the forge, where the forge listed it (#5535).
+        public var url: String?
+
+        /// The session that Message writes to (#5535): the one that did something last.
+        public var messageSession: Session? {
+            sessions.max { ($0.agent.lastActivityAt, $0.id.uuidString) < ($1.agent.lastActivityAt, $1.id.uuidString) }
+        }
+
+        /// The session that Retry continues (#5535): the failed one that did something last.
+        public var failedSession: Session? {
+            sessions.filter { $0.mark == .failed }
+                .max { ($0.agent.lastActivityAt, $0.id.uuidString) < ($1.agent.lastActivityAt, $1.id.uuidString) }
+        }
+
+        /// Where the ⋯ menu's Open on the forge goes: the pull request's address, else the issue's.
+        public var forgeURL: URL? {
+            (pullRequest?.url ?? url).flatMap { URL(string: $0) }
+        }
 
         /// "#5534" or "PR #5560"; nil for a session's own row.
         public var refText: String? {
@@ -220,6 +241,7 @@ public enum Dashboard {
                                          title: forge?.title ?? "Issue #\(n)", epic: forge?.parent, pullRequest: nil,
                                          sessions: [], mark: .done, lastActivity: .distantPast, startedAt: .distantFuture,
                             folder: agent.folderPath)
+                item.url = forge?.url
             } else if let n = pullN {
                 id = "\(repo ?? path(agent.folderPath))!\(n)"
                 let forge = repo.flatMap { pullBy["\($0)#\(n)"] }
@@ -237,7 +259,7 @@ public enum Dashboard {
                 let forge = repo.flatMap { pullBy["\($0)#\(n)"] }
                 item.pullRequest = PullRequest(node: forge?.node, number: n, state: forge?.state, checks: forge?.checks,
                                                draft: forge?.draft ?? false, review: forge?.review,
-                                               labels: forge?.labels.map(\.name) ?? [])
+                                               labels: forge?.labels.map(\.name) ?? [], url: forge?.url)
             }
             if shows { item.sessions.append(session) }
             item.lastActivity = max(item.lastActivity, agent.lastActivityAt)
