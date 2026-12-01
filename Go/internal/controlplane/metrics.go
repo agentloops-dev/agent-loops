@@ -155,14 +155,26 @@ func (m *Metrics) Bus(result string) {
 	m.add("agents_control_bus_events_total", label("result", result), 1)
 }
 
+// storePrefix is a key's first part, so a count names the family of keys read (#8201). It
+// is bounded: the families are fixed, and a host's or repository's name is deeper.
+func storePrefix(key string) string {
+	if i := strings.IndexByte(key, '/'); i >= 0 {
+		key = key[:i]
+	}
+	if key == "" || len(key) > 32 {
+		return "other"
+	}
+	return key
+}
+
 // Store counts a store operation (get, put, delete, list), whether it failed, and its time.
-func (m *Metrics) Store(op string, err error, took time.Duration) {
+func (m *Metrics) Store(op, key string, err error, took time.Duration) {
 	if m == nil {
 		return
 	}
 	m.mu.Lock()
 	defer m.mu.Unlock()
-	m.add("agents_control_store_operations_total", label("op", op), 1)
+	m.add("agents_control_store_operations_total", label("op", op, "prefix", storePrefix(key)), 1)
 	if err != nil {
 		m.add("agents_control_store_errors_total", label("op", op), 1)
 	}
@@ -174,7 +186,7 @@ var help = map[string][2]string{
 	"agents_control_requests_total":             {"counter", "Requests from clients, by method and result (ok, error, routed, refused)."},
 	"agents_control_request_seconds":            {"histogram", "Time the control plane took to answer its own requests, by method."},
 	"agents_control_events_sent_total":          {"counter", "Notifications sent to clients, by method, one for each client sent to."},
-	"agents_control_store_operations_total":     {"counter", "Store operations, by op."},
+	"agents_control_store_operations_total":     {"counter", "Store operations, by op and the first part of the key."},
 	"agents_control_store_errors_total":         {"counter", "Store operations that failed, by op."},
 	"agents_control_store_seconds":              {"histogram", "Time each store operation took, by op."},
 	"agents_control_hosts_connected":            {"gauge", "Machines whose uplink this copy holds."},
@@ -328,7 +340,7 @@ type countedStore struct {
 func (c countedStore) Get(ctx context.Context, key string) (*store.Object, error) {
 	start := time.Now()
 	o, err := c.Store.Get(ctx, key)
-	c.m.Store("get", err, time.Since(start))
+	c.m.Store("get", key, err, time.Since(start))
 	return o, err
 }
 
@@ -340,28 +352,28 @@ func (c countedStore) Put(ctx context.Context, key string, data []byte, when sto
 	if store.IsConflict(err) {
 		counted = nil
 	}
-	c.m.Store("put", counted, time.Since(start))
+	c.m.Store("put", key, counted, time.Since(start))
 	return etag, err
 }
 
 func (c countedStore) Delete(ctx context.Context, key string) error {
 	start := time.Now()
 	err := c.Store.Delete(ctx, key)
-	c.m.Store("delete", err, time.Since(start))
+	c.m.Store("delete", key, err, time.Since(start))
 	return err
 }
 
 func (c countedStore) List(ctx context.Context, prefix string) ([]store.Key, error) {
 	start := time.Now()
 	keys, err := c.Store.List(ctx, prefix)
-	c.m.Store("list", err, time.Since(start))
+	c.m.Store("list", prefix, err, time.Since(start))
 	return keys, err
 }
 
 func (c countedStore) ListSizes(ctx context.Context, prefix string) ([]store.Key, error) {
 	start := time.Now()
 	keys, err := store.ListSizes(ctx, c.Store, prefix)
-	c.m.Store("list", err, time.Since(start))
+	c.m.Store("list", prefix, err, time.Since(start))
 	return keys, err
 }
 
@@ -369,7 +381,7 @@ func (c countedStore) ListSizes(ctx context.Context, prefix string) ([]store.Key
 func (c countedStore) Folders(ctx context.Context, prefix string) ([]string, error) {
 	start := time.Now()
 	names, err := store.Folders(ctx, c.Store, prefix)
-	c.m.Store("list", err, time.Since(start))
+	c.m.Store("list", prefix, err, time.Since(start))
 	return names, err
 }
 
