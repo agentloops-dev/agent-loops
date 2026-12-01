@@ -144,8 +144,9 @@ func (p *Providers) GroupCarrier(id wire.ProviderID) string {
 
 // InstallGroupMember installs Agents on a machine group's member (#7971): the provider's
 // carrying machine runs install.sh with code over its own ssh to destination, so no key or
-// token leaves it. The owner must still be able to use the provider.
-func (p *Providers) InstallGroupMember(_ context.Context, owner string, id wire.ProviderID, destination, name, code string) error {
+// token leaves it. The owner must still be able to use the provider. With noRuntimes, the
+// member's environment runs no sessions, and it gets the host only (#8086).
+func (p *Providers) InstallGroupMember(_ context.Context, owner string, id wire.ProviderID, destination, name, code string, noRuntimes bool) error {
 	record, ok := p.record(string(id))
 	if !ok {
 		return providerFailure("That provider was removed.")
@@ -158,7 +159,11 @@ func (p *Providers) InstallGroupMember(_ context.Context, owner string, id wire.
 		return providerFailure("Update %s, which carries %s, to install on machine group members.", p.hostName(machine), record.Name)
 	}
 	defer p.installingOn(machine)()
+	var hostOnly *bool
+	if noRuntimes {
+		hostOnly = new(true)
+	}
 	_, err := Ask(p.router, machine, p.hostName(machine), wire.CallProvidersSSH.Name, wire.ProviderSSH{
-		Provider: id, Op: "installMember", Destination: destination, Name: &name, HostCode: &code}, carriedInstallPatience)
+		Provider: id, Op: "installMember", Destination: destination, Name: &name, HostCode: &code, NoRuntimes: hostOnly}, carriedInstallPatience)
 	return err
 }

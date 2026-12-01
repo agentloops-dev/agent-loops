@@ -45,6 +45,9 @@ type Options struct {
 	// ControlOnly is a machine with the control role alone (#7314): the host joins with roles
 	// ["control"] and takes no agent work, so steps 5 to 8 have nothing to do.
 	ControlOnly bool
+	// NoRuntimes is a machine whose environment runs no sessions (#8086): the host joins and
+	// starts, and step 5 installs no runtime, with no sign-in or smoke after it.
+	NoRuntimes bool
 }
 
 // Deps are what the installer does outside itself, so a test can stand in for each.
@@ -152,7 +155,7 @@ func Run(ctx context.Context, o Options, d Deps) error {
 		digits = code.Digits()
 	}
 	saved := &installCheckpoint{Name: o.Name, Digits: digits, Runtimes: o.Runtimes,
-		Projects: o.Projects, Smoke: o.Smoke, ControlOnly: o.ControlOnly}
+		Projects: o.Projects, Smoke: o.Smoke, ControlOnly: o.ControlOnly, NoRuntimes: o.NoRuntimes}
 	if err := keepInstaller(l.Root, saved); err != nil {
 		return err
 	}
@@ -226,7 +229,7 @@ func runAfterInstall(ctx context.Context, o Options, d Deps, l Layout, rep *Repo
 		}
 	}
 	pool, first := runtimesAndProjects(ctx, &o, d, l.Logs, rep, say, failed, done, projectsFromPool)
-	if first != nil || !o.Smoke || pool {
+	if first != nil || !o.Smoke || pool || o.NoRuntimes {
 		return first
 	}
 	if !done(wire.MachineSetupStepIDSignIn) {
@@ -261,6 +264,11 @@ func runtimesAndProjects(ctx context.Context, o *Options, d Deps, logs string, r
 		if done(wire.MachineSetupStepIDRuntimes) {
 			return
 		}
+		if o.NoRuntimes {
+			rep.Say(wire.MachineSetupStepIDRuntimes, wire.MachineSetupStateDone, noRuntimesStep, "")
+			say("%s", noRuntimesStep)
+			return
+		}
 		if err := installRuntimes(ctx, *o, d, rep, say); err != nil {
 			keep(failed(wire.MachineSetupStepIDRuntimes, err))
 		}
@@ -284,6 +292,9 @@ func runtimesAndProjects(ctx context.Context, o *Options, d Deps, logs string, r
 // controlOnlyStep is what steps 5 and 6 say on a control-only machine.
 const controlOnlyStep = "None: this machine runs the control plane and no agents"
 
+// noRuntimesStep is what step 5 says on a machine whose environment runs no sessions.
+const noRuntimesStep = "None: sessions do not run in this machine's environment"
+
 // Continue runs the set-up from step from (root, projects, sign-in or smoke) to the end, inside the
 // host: on a machine that a person claimed from a warm pool (#6896), or after Try Again on a
 // failed Root set-up (#7159). root is the host's root.
@@ -297,6 +308,13 @@ func Continue(ctx context.Context, o Options, d Deps, root string, from wire.Mac
 	}
 	defer lock.Close()
 	d.defaults()
+	if state, err := readSetupState(root); err == nil && state.Installer != nil && state.Installer.NoRuntimes {
+		o.NoRuntimes = true
+	}
+	if o.NoRuntimes && (from == wire.MachineSetupStepIDSignIn || from == wire.MachineSetupStepIDSmoke) {
+		// No runtime to sign in to, nor a session to check with.
+		return nil
+	}
 	rep := moreReports(ctx, root)
 	say := func(string, ...any) {}
 	switch from {
@@ -317,7 +335,7 @@ func Continue(ctx context.Context, o Options, d Deps, root string, from wire.Mac
 		if _, err := runtimesAndProjects(ctx, &o, d, filepath.Join(root, "logs"), rep, say, failed, func(wire.MachineSetupStepID) bool { return false }, false); err != nil {
 			return err
 		}
-		if !o.Smoke {
+		if !o.Smoke || o.NoRuntimes {
 			return nil
 		}
 		if err := SignIn(ctx, o, d, rep, say); err != nil {
@@ -328,6 +346,9 @@ func Continue(ctx context.Context, o Options, d Deps, root string, from wire.Mac
 		if _, err := prepareProjects(ctx, &o, d, filepath.Join(root, "logs"), rep, say); err != nil {
 			rep.Say(wire.MachineSetupStepIDProjects, wire.MachineSetupStateFailed, "", err.Error())
 			return err
+		}
+		if o.NoRuntimes {
+			return nil
 		}
 		fallthrough
 	case wire.MachineSetupStepIDSignIn:

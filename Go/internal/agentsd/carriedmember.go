@@ -25,6 +25,8 @@ func (c *carriedProviders) installMember(request wire.ProviderSSH, progress func
 	installer := &hostinstall.Installer{
 		Log:      func(format string, args ...any) { log.Printf(format, args...) },
 		Progress: progress,
+		// The member's environment runs no sessions: the host only (#8086).
+		NoRuntimes: request.NoRuntimes != nil && *request.NoRuntimes,
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), carriedCallTimeout)
 	defer cancel()
