@@ -148,10 +148,10 @@
 
 /* Work ▸ Goals and Work ▸ Lanes (#8027): the list at the left, the selected record's detail beside it. */
 .work-planning { flex: 1 1 auto; min-height: 0; display: grid; grid-template-columns: 280px minmax(0, 1fr); }
-.work-planning-list { list-style: none; margin: 0; padding: 8px 0; overflow-y: auto; border-right: 1px solid var(--paper-rule); }
+.work-planning-list { list-style: none; margin: 0; padding: 8px 10px; overflow-y: auto; border-right: 1px solid var(--paper-rule); }
 .work-planning-list button {
   display: flex; flex-direction: column; gap: 2px; width: 100%; padding: 8px 20px; text-align: left;
-  border: 0; background: none; color: inherit; font: inherit; cursor: pointer; overflow-wrap: anywhere;
+  border: 0; border-radius: var(--radius-control); background: none; color: inherit; font: inherit; cursor: pointer; overflow-wrap: anywhere;
 }
 .work-planning-list button:hover { background: var(--paper-wash); }
 .work-planning-list button.chosen { background: var(--paper-selection); box-shadow: var(--shadow-selection-bar); }
@@ -161,6 +161,7 @@
 .work-planning-detail > * { max-width: 760px; }
 .work-planning-detail > h2 { margin: 0 0 16px; font-size: var(--type-title); font-weight: 600; }
 .work-planning-description, .work-planning-document { margin-bottom: 16px; }
+.work-planning-document :is(h1, h2, h3, h4) { margin: 16px 0 6px; font-size: var(--type-reading); font-weight: 600; }
 .work-planning-back { display: none; }
 .work-planning-issues h3 { margin: 4px 0 6px; font-size: var(--type-reading); font-weight: 600; }
 .work-planning-note { margin: 0 0 6px; color: var(--paper-secondary); font-size: var(--type-supporting); }

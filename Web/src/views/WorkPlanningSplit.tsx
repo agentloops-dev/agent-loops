@@ -33,7 +33,7 @@ export function WorkPlanningSplit({ kind, records }: { kind: "goals" | "lanes"; 
       <ul class="work-planning-list" aria-label={name}>
         {records.map((record) => (
           <li key={record.ref}>
-            <button type="button" class={record.ref === selected?.ref ? "chosen" : undefined}
+            <button type="button" class={record.ref === selected?.ref ? "work-planning-row chosen" : "work-planning-row"}
               aria-current={record.ref === selected?.ref ? "true" : undefined}
               onClick={() => { setSelection(record.ref); setOpened(true); }}>
               <strong>{record.title}</strong>
