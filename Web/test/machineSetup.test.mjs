@@ -86,3 +86,15 @@ test("the steps fold after a day", () => {
   assert.equal(w.foldedLine(ready, at(222 + 86400)), "Set up in 3 min 42 s");
   assert.equal(w.foldedLine(setup(6), at(222 + 86400)), null);
 });
+
+test("Your set-up has its own name and holds Pull projects while it waits", () => {
+  const root = { id: "root", state: "done" };
+  const user = { id: "user", state: "needs-you", detail: "Waiting for this machine to be in your lock." };
+  const projects = { id: "projects", state: "waiting" };
+  assert.equal(w.stepName(root), "Root set-up");
+  assert.equal(w.stepName(user), "Your set-up");
+  assert.equal(w.stepName(projects), "Pull projects");
+  assert.equal(w.stepLine(user), user.detail);
+  assert.equal(w.stepLine(projects, at(0), true, true), "Waiting for Your set-up.");
+  assert.equal(w.stepLine(projects), "Not yet");
+});
