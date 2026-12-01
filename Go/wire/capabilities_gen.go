@@ -134,6 +134,7 @@ const CapHostSecretGrants2 = "host.secret-grants/2"
 const CapHostSecretRelease1 = "host.secret-release/1"
 const CapHostSecretSignIn1 = "host.secret-sign-in/1"
 const CapHostSecretTerminal1 = "host.secret-terminal/1"
+const CapHostSessionEnvironments1 = "host.session-environments/1"
 const CapHostSessionSecrets1 = "host.session-secrets/1"
 const CapHostSetupScriptPull1 = "host.setup-script-pull/1"
 const CapHostSuspend1 = "host.suspend/1"
@@ -1195,6 +1196,7 @@ var ControlCapabilities = pairs([][2]string{
 	{"control/userSettingsChanged", "user/1"},
 	{"control/webChanged", "control/1"},
 	{"machine/clients", "machine/1"},
+	{"machine/environment", "host.session-environments/1"},
 	{"machine/installProgress", "machine/1"},
 	{"machine/lock", "host.lock/1"},
 	{"machine/lockJoinChanged", "host.lock/2"},
@@ -1257,6 +1259,7 @@ var ControlNotifications = set([]string{
 	"control/userSettingsChanged",
 	"control/webChanged",
 	"machine/clients",
+	"machine/environment",
 	"machine/installProgress",
 	"machine/lock",
 	"machine/lockJoinChanged",
@@ -1294,6 +1297,7 @@ var DeclaredCapabilities = map[string][]string{
 		"agents.move-worktree/1",
 		"host.team/1",
 		"host.suspend/1",
+		"host.session-environments/1",
 		"host.policy-layers/1",
 		"host.browser-settings/1",
 		"host.secret-approval/1",

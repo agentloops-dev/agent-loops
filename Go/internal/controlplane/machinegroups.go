@@ -147,8 +147,15 @@ func (m *Methods) setMachineGroup(ctx context.Context, request wire.MachineGroup
 	if request.Name != nil {
 		group.Name = *request.Name
 	}
-	if request.Environment != nil && *request.Environment != group.Environment {
-		return nil, fail(invalidParams, "This control plane cannot change a machine group's environment yet.")
+	environmentChanged := request.Environment != nil && *request.Environment != group.Environment
+	if environmentChanged {
+		if !records.ValidMachineEnvironment(*request.Environment) {
+			return nil, fail(invalidParams, "Choose development, test, staging or production.")
+		}
+		if err := m.s.confirmGroupEnvironment(ctx, group.ID, deref(request.ConfirmRunning)); err != nil {
+			return nil, err
+		}
+		group.Environment = *request.Environment
 	}
 	saved, err := m.s.machineGroups.Put(ctx, *group, request.Rev)
 	if errors.Is(err, records.ErrMachineGroupChanged) || errors.Is(err, records.ErrMachineGroupMissing) {
@@ -160,6 +167,10 @@ func (m *Methods) setMachineGroup(ctx context.Context, request wire.MachineGroup
 	}
 	if err != nil {
 		return nil, fail(storeUnavailable, "The machine group could not be saved.")
+	}
+	if environmentChanged {
+		m.s.updateMachineGroupEnvironment(ctx, saved.ID)
+		m.s.announce("machineGroupEnvironmentChanged", saved.ID, person)
 	}
 	m.s.machineGroupChanged(*saved)
 	return saved.MachineGroup, nil

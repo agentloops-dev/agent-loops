@@ -264,6 +264,7 @@ export interface AddFolderRequest {
 
 /** What either announce is answered with: who the new party now is. */
 export interface Admitted {
+  environment?: MachineEnvironment;
   client?: UUID;
   host?: MachineRef;
 }
@@ -9643,6 +9644,8 @@ export interface MachineGroupSSH {
 }
 
 export interface MachineGroupSet {
+  /** Approve stopping the running sessions affected by the environment change. */
+  confirmRunning?: boolean;
   id: string;
   name?: string;
   environment?: MachineEnvironment;
@@ -9700,6 +9703,7 @@ export interface MachineHello {
  * no list, so the host asks it nothing new.
  */
 export interface MachineHelloAnswer {
+  environment?: MachineEnvironment;
   /** The control plane's capabilities (#1748), as control/status says them to a client. */
   capabilities?: string[];
   /**
@@ -11380,6 +11384,7 @@ export interface OptionsResponse {
  * only by policy/stopAll and policy/raise.
  */
 export interface OrgPolicy {
+  sessionEnvironments?: MachineEnvironment[];
   /** One more at each change. A machine refuses a lower one (FR-008). */
   version: number;
   issued: WireDate;
@@ -12755,6 +12760,7 @@ export type PolicyRuleName =
   | "marketplaces.allowed"
   | "marketplaces.customServers"
   | "environment"
+  | "sessionEnvironments"
   | "connectorTools"
   | "commitTrailers.Managed-by"
   | "commitTrailers.Runtime"
@@ -12773,6 +12779,7 @@ export type PolicyRuleName =
  * your and a folder's layer (FR-002). Every field is optional: absent sets nothing.
  */
 export interface PolicyRules {
+  sessionEnvironments?: MachineEnvironment[];
   permissionMode?: PermissionLevel;
   permissionRequests?: ClientPermissionMode;
   sandbox?: SandboxChoice;
@@ -20097,7 +20104,7 @@ export const Shapes: Record<string, { required: readonly string[]; optional: rea
   ActivityToken: { required: ["agentID", "environment", "startedAt"], optional: ["token"] },
   AddAccountRequest: { required: ["runtimeID", "name"], optional: [] },
   AddFolderRequest: { required: ["folder"], optional: ["project"] },
-  Admitted: { required: [], optional: ["client", "host"] },
+  Admitted: { required: [], optional: ["environment", "client", "host"] },
   AdoptRequest: { required: ["runtimeID", "sessionID", "cwd"], optional: [] },
   Agent: { required: ["id", "runtimeID", "cwd", "state", "startOptions", "advertisedOptions", "availableCommands", "createdAt", "lastActivityAt"], optional: ["revision", "title", "labels", "priority", "prioritySet", "prioritySource", "runtimeSessionID", "runtimeKeepsCopy", "browserUsedAt", "isUnread", "isMuted", "reportSeenAt", "endedReason", "archivedReason", "usage", "lastTurnUsage", "costToDate", "costCeiling", "tokensToDate", "tokenCeiling", "plans", "background", "additionalDirectories", "mcpServers", "queuedPrompts", "suggestedPrompts", "startedByWorkflow", "purpose", "startedByRun", "startedByAgent", "parent", "parentNotices", "chainDepth", "eventWait", "worktree", "pendingMove", "startingPoint", "startRequestID", "persona", "restartPickUps", "report", "outcomeAsked", "archiveRequest", "afterTurn", "archivedAt", "archiveWhy", "sandboxOverride", "effectiveSandbox", "pendingSandboxFailure", "desktopControlPause", "missingFolder", "listsLeftOut", "titleIsPersons", "runtimeTitle", "madeInRoot", "queuedStart", "branchedFrom", "movedFrom", "fileToSee", "continueWhenBack", "runningTool", "accountID", "auto", "clientPermission", "levels", "voiceHungUpAt", "goal", "project", "summary"] },
   AgentChanges: { required: ["epoch", "revision", "removed", "all"], optional: [] },
@@ -20808,10 +20815,10 @@ export const Shapes: Record<string, { required: readonly string[]; optional: rea
   MachineGroupRequest: { required: ["id"], optional: [] },
   MachineGroupRevision: { required: ["id", "rev"], optional: [] },
   MachineGroupSSH: { required: ["user"], optional: ["port"] },
-  MachineGroupSet: { required: ["id", "rev"], optional: ["name", "environment"] },
+  MachineGroupSet: { required: ["id", "rev"], optional: ["confirmRunning", "name", "environment"] },
   MachineGroupSummary: { required: ["id", "name", "provider", "providerGroup", "environment", "owner", "rev", "memberCount", "machineCount"], optional: ["install", "listedAt", "listProblem", "desired", "min", "max", "forgotten", "forgottenAt"] },
   MachineHello: { required: ["version", "platform", "machineID"], optional: ["host", "name", "implementation", "capabilities", "maturity", "control"] },
-  MachineHelloAnswer: { required: [], optional: ["capabilities", "address"] },
+  MachineHelloAnswer: { required: [], optional: ["environment", "capabilities", "address"] },
   MachineInfo: { required: ["id", "name", "state"], optional: ["ssh", "addresses", "tunnel", "hostKeyRenews", "cost", "idleTimeoutMinutes", "host", "reason", "joining", "setupId", "notJoined", "setup"] },
   MachineInstall: { required: ["destination"], optional: ["name", "key", "trust", "tunnel", "provider", "group", "member", "workspace"] },
   MachineJoinAsk: { required: ["name", "platform", "publicKey"], optional: ["version", "machineID", "person"] },
@@ -20933,7 +20940,7 @@ export const Shapes: Record<string, { required: readonly string[]; optional: rea
   OTLPExport: { required: ["endpoint", "every"], optional: ["lastSent", "lastFailure", "failedAt"] },
   OptionsRequest: { required: ["runtimeID", "cwd", "mcpServers"], optional: [] },
   OptionsResponse: { required: ["draftID", "options", "commands"], optional: [] },
-  OrgPolicy: { required: ["version", "issued", "changedBy", "requires"], optional: ["permissionMode", "permissionRequests", "sandbox", "runtimes", "marketplaces", "budgets", "helpers", "environment", "workflows", "noticeLimits", "archiveMyChats", "stopAll", "requireFollowing", "groups", "notices", "commitTrailers"] },
+  OrgPolicy: { required: ["version", "issued", "changedBy", "requires"], optional: ["sessionEnvironments", "permissionMode", "permissionRequests", "sandbox", "runtimes", "marketplaces", "budgets", "helpers", "environment", "workflows", "noticeLimits", "archiveMyChats", "stopAll", "requireFollowing", "groups", "notices", "commitTrailers"] },
   OrgProvider: { required: ["id", "name", "preset", "issuer", "clientID"], optional: ["accountClaim", "tenant", "scopes", "join", "on", "order", "secret", "version", "created", "changed", "redirectURI", "scim"] },
   OrgProviderCheck: { required: ["ok", "missing", "jwksKeys", "redirectURI"], optional: [] },
   OrgProviderKept: { required: ["provider", "rev"], optional: [] },
@@ -21049,7 +21056,7 @@ export const Shapes: Record<string, { required: readonly string[]; optional: rea
   PolicyRefuseMore: { required: ["request"], optional: [] },
   PolicyRuleBudgets: { required: [], optional: ["perAgent", "daily", "perAgentTokens", "dailyTokens"] },
   PolicyRuleLine: { required: ["rule", "title", "words"], optional: [] },
-  PolicyRules: { required: [], optional: ["permissionMode", "permissionRequests", "sandbox", "budgets", "helpers", "workflows", "noticeLimits", "archiveMyChats", "runtimes", "marketplaces", "environment", "connectorTools", "commitTrailers"] },
+  PolicyRules: { required: [], optional: ["sessionEnvironments", "permissionMode", "permissionRequests", "sandbox", "budgets", "helpers", "workflows", "noticeLimits", "archiveMyChats", "runtimes", "marketplaces", "environment", "connectorTools", "commitTrailers"] },
   PolicyRuntimeRule: { required: [], optional: ["models", "reach"] },
   PolicySet: { required: ["policy"], optional: ["rev"] },
   PolicySetBy: { required: ["by", "rule", "words"], optional: ["layer"] },

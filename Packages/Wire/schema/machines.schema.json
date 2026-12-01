@@ -2947,6 +2947,7 @@
     "MachineGroupSet": {
       "type": "object",
       "properties": {
+        "confirmRunning": {"type": "boolean", "description": "Approve stopping the running sessions affected by the environment change."},
         "id": {
           "type": "string"
         },
@@ -3083,6 +3084,7 @@
       "type": "object",
       "description": "The control plane's answer to machine/hello (#4100): what it can do, so the host asks only what it answers, such as machine/accounts with machine.accounts/1. An older control plane answers {}: no list, so the host asks it nothing new.",
       "properties": {
+        "environment": {"$ref": "#/definitions/MachineEnvironment"},
         "capabilities": {
           "type": "array",
           "description": "The control plane's capabilities (#1748), as control/status says them to a client.",

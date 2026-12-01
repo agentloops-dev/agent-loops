@@ -60,8 +60,12 @@ func autoLabels(h records.MachineRecord, groupName string) []string {
 func machineLabels(h records.MachineRecord, automatic []string) []string {
 	seen := map[string]bool{}
 	var out []string
-	for _, l := range append(append([]string(nil), automatic...), h.Labels...) {
-		if !seen[strings.ToLower(l)] {
+	for _, l := range automatic {
+		seen[strings.ToLower(l)] = true
+		out = append(out, l)
+	}
+	for _, l := range h.Labels {
+		if labelKey(l) != "group" && labelKey(l) != "environment" && !seen[strings.ToLower(l)] {
 			seen[strings.ToLower(l)] = true
 			out = append(out, l)
 		}

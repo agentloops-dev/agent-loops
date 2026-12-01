@@ -49,7 +49,8 @@ type Daemon struct {
 	handlers map[string]Handler
 
 	// joinedControl is true once this host is enrolled, including while offline.
-	joinedControl atomic.Bool
+	joinedControl      atomic.Bool
+	machineEnvironment atomic.Pointer[wire.MachineEnvironment]
 
 	// requests are what agents asked people for (#3863), and who answers each, by id.
 	requests      requestStore

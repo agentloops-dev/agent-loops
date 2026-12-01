@@ -135,6 +135,7 @@ public enum Capability {
     public static let hostSecretRelease1 = "host.secret-release/1"
     public static let hostSecretSignIn1 = "host.secret-sign-in/1"
     public static let hostSecretTerminal1 = "host.secret-terminal/1"
+    public static let hostSessionEnvironments1 = "host.session-environments/1"
     public static let hostSessionSecrets1 = "host.session-secrets/1"
     public static let hostSetupScriptPull1 = "host.setup-script-pull/1"
     public static let hostSuspend1 = "host.suspend/1"
@@ -1134,6 +1135,7 @@ public enum Capability {
         "control/userSettingsChanged": "user/1",
         "control/webChanged": "control/1",
         "machine/clients": "machine/1",
+        "machine/environment": "host.session-environments/1",
         "machine/installProgress": "machine/1",
         "machine/lock": "host.lock/1",
         "machine/lockJoinChanged": "host.lock/2",
@@ -1170,6 +1172,7 @@ public enum Capability {
             "agents.move-worktree/1",
             "host.team/1",
             "host.suspend/1",
+            "host.session-environments/1",
             "host.policy-layers/1",
             "host.browser-settings/1",
             "host.secret-approval/1",

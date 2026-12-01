@@ -183,3 +183,29 @@ func TestResolveFoldersWithRulesAndBehindAreNeverNil(t *testing.T) {
 		t.Fatal(err)
 	}
 }
+
+func TestSessionEnvironmentsIntersectAndKeepAnEmptyList(t *testing.T) {
+	org := Layer{Ref: wire.PolicyLayerRef{Kind: "organisation"}, Rules: wire.PolicyRules{
+		SessionEnvironments: []wire.MachineEnvironment{wire.MachineEnvironmentTest, wire.MachineEnvironmentStaging},
+	}}
+	you := Layer{Ref: wire.PolicyLayerRef{Kind: "you"}, Rules: wire.PolicyRules{
+		SessionEnvironments: []wire.MachineEnvironment{wire.MachineEnvironmentTest, wire.MachineEnvironmentProduction},
+	}}
+	folder := Layer{Ref: wire.PolicyLayerRef{Kind: "folder"}, Rules: wire.PolicyRules{
+		SessionEnvironments: []wire.MachineEnvironment{wire.MachineEnvironmentStaging},
+	}}
+	for _, tc := range []struct {
+		layers []Layer
+		want   string
+	}{
+		{nil, `["development","test"]`},
+		{[]Layer{org}, `["test","staging"]`},
+		{[]Layer{org, you}, `["test"]`},
+		{[]Layer{org, you, folder}, `[]`},
+	} {
+		rule := ruleOf(Resolve(tc.layers), wire.PolicyRuleNameSessionEnvironments)
+		if string(rule.Value) != tc.want {
+			t.Fatalf("got %s, want %s", rule.Value, tc.want)
+		}
+	}
+}

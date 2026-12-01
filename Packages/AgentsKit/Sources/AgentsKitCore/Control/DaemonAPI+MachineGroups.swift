@@ -277,7 +277,11 @@ public extension DaemonAPI {
         public var environment: MachineEnvironment?
         public var rev: Int
 
-        public init(id: String, name: String? = nil, environment: MachineEnvironment? = nil, rev: Int) {
+        public var confirmRunning: Bool?
+
+        public init(id: String, name: String? = nil, environment: MachineEnvironment? = nil,
+                    rev: Int, confirmRunning: Bool? = nil) {
+            self.confirmRunning = confirmRunning
             self.id = id
             self.name = name
             self.environment = environment
