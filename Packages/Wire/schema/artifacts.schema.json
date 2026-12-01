@@ -770,6 +770,35 @@
         "blobs"
       ],
       "additionalProperties": false
+    },
+    "OwnedDocument": {
+      "type": "object",
+      "description": "An owned document that a prompt can attach. Attach it as a resource link to its ref; the host checks it out in the session's folder before the prompt goes.",
+      "properties": {
+        "ref": { "type": "string", "description": "agents:artifact:<topic>#<id>" },
+        "path": { "type": "string", "description": "Its path in the folder, under .agents/artifacts/." },
+        "title": { "type": "string" }
+      },
+      "required": ["ref", "path", "title"],
+      "additionalProperties": false
+    },
+    "OwnedDocumentList": {
+      "type": "object",
+      "description": "artifacts/owned's answer: empty when the folder has no project, the artifacts feature is off or this machine has no access.",
+      "properties": {
+        "documents": { "type": "array", "items": { "$ref": "#/definitions/OwnedDocument" } }
+      },
+      "required": ["documents"],
+      "additionalProperties": false
+    },
+    "OwnedDocumentsAsk": {
+      "type": "object",
+      "description": "artifacts/owned (#7995): the owned documents that a prompt in this folder can attach. The folder is a joined folder, or a linked worktree of one.",
+      "properties": {
+        "folder": { "$ref": "core.schema.json#/definitions/URLString" }
+      },
+      "required": ["folder"],
+      "additionalProperties": false
     }
   }
 }

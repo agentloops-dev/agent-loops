@@ -29,6 +29,20 @@ public struct Attachment: Codable, Hashable, Sendable, Identifiable {
                           byteCount: size ?? nil)
     }
 
+    /// An owned document of the folder's project, sent by its artifact ref (#7995). The
+    /// host checks it out under the session's folder before the prompt goes, and sends the
+    /// runtime a link to that file.
+    public static func ownedDocument(ref: String, title: String) -> Attachment {
+        Attachment(block: .resourceLink(uri: ref, name: title, mimeType: nil, size: nil),
+                   displayName: title)
+    }
+
+    /// Whether this is an owned document, which the host checks out first (#7995).
+    public var isOwnedDocument: Bool {
+        guard case .resourceLink(let uri, _, _, _, _) = block else { return false }
+        return uri.hasPrefix("agents:artifact:")
+    }
+
     /// A picture, sent by value.
     public static func image(_ data: Data, mimeType: String, name: String) -> Attachment {
         Attachment(block: .image(data: data, mimeType: mimeType, uri: nil),

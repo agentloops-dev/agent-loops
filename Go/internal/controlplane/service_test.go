@@ -988,7 +988,13 @@ func TestToolsetFilesAreTheNamedOnesOnly(t *testing.T) {
 	if data, ok := toolsetFile("claude/manifest.json", folder); !ok || string(data) != `{"runtimeID":"claude"}` {
 		t.Fatalf("manifest: %q %v", data, ok)
 	}
-	for _, name := range []string{"claude/mac-node.json", "claude/../claude/manifest.json", "opencode/manifest.json", "claude/package.json"} {
+	// OpenCode's archive manifest, for a Linux host's first use of it (#8123).
+	must(t, os.MkdirAll(filepath.Join(folder, "opencode"), 0o750))
+	must(t, os.WriteFile(filepath.Join(folder, "opencode", "manifest.json"), []byte(`{"runtimeID":"opencode"}`), 0o600))
+	if _, ok := toolsetFile("opencode/manifest.json", folder); !ok {
+		t.Fatal("OpenCode's manifest was not handed out")
+	}
+	for _, name := range []string{"claude/mac-node.json", "claude/../claude/manifest.json", "opencode/package.json", "claude/package.json"} {
 		if _, ok := toolsetFile(name, folder); ok {
 			t.Fatalf("%s was handed out", name)
 		}

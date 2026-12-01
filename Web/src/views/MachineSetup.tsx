@@ -6,7 +6,7 @@
 import { useEffect, useState } from "preact/hooks";
 import type { ControlMachine, MachineSetup, MachineSetupState, MachineSetupStep } from "../protocol/generated";
 import type { Store } from "../model/store";
-import { failedStep, foldedLine, isReady, stepLine, stepName, stepStateWords, stepTime } from "../model/machineSetup";
+import { failedStep, foldedLine, isReady, showsRetry, stepLine, stepName, stepStateWords, stepTime } from "../model/machineSetup";
 import { hostAnswers } from "../model/capabilities";
 import { deleteQuestion } from "../model/machineRow";
 import { offersMachineSignIn } from "../model/runtimes";
@@ -63,6 +63,10 @@ export function MachineSetupSection({ store, row, setup }: { store: Store; row: 
               <span class="small quiet setup-line">{stepLine(step, now, hostAnswers(row.state), waitingForUser)}</span>
             </span>
             <span class="small quiet setup-time">{stepTime(step, now)}</span>
+            {showsRetry(step) && (
+              <button type="button" class="small" aria-label={`Retry ${stepName(step)}`}
+                onClick={() => void store.retrySetup(row.id, step.id)}>Retry</button>
+            )}
             {step.id === "root" && step.state === "failed" && <RootSetupActions store={store} row={row} failed />}
             {step.id === "user" && scripts && <MachineScriptActions store={store} row={row} step={step} />}
             {step.id === "signIn" && (step.state === "running" || step.state === "needs-you") && (

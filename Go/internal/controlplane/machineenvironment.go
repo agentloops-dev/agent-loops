@@ -51,11 +51,19 @@ func (s *Service) confirmGroupEnvironment(ctx context.Context, group string, con
 }
 
 func (s *Service) updateMachineGroupEnvironment(ctx context.Context, group string) {
+	// The group is read once, not once for each of its machines (#8120).
+	record, err := s.machineGroups.Get(ctx, group)
+	if err != nil {
+		record = nil
+	}
 	for _, machine := range s.records.Hosts() {
 		if deref(machine.Group) != group {
 			continue
 		}
-		environment := s.machineEnvironment(machine)
+		environment := machine.EffectiveEnvironment()
+		if record != nil && record.Owner == s.ownerOf(machine.ID) {
+			environment = record.Environment
+		}
 		if err := s.records.ChangeHost(ctx, machine.ID, func(h *records.MachineRecord) bool {
 			if deref(h.Group) != group || h.EffectiveEnvironment() == environment {
 				return false
@@ -65,7 +73,7 @@ func (s *Service) updateMachineGroupEnvironment(ctx context.Context, group strin
 		}); err != nil {
 			s.log("could not update the environment on " + machine.ID + ": " + err.Error())
 		}
-		s.sendMachineEnvironment(machine.ID)
+		s.router.Tell(machine.ID, wire.NotifyMachineEnvironment.Name, wire.MachineHelloAnswer{Environment: &environment})
 		s.router.BroadcastHost(machine.ID, "control/hostChanged", s.router.Described(machine.ID))
 	}
 }

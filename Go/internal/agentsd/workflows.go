@@ -754,6 +754,32 @@ func (d *Daemon) summaryNextFiresLocked(s *wire.WorkflowSummary, f *workflowFile
 	s.NextFireAt = next
 }
 
+// nextFireLocked is the summary's NextFireAt alone, for the host's schedule (#7888): nil
+// when the workflow is archived, off, over the limit, waits for approval, is denied here
+// or cannot be read, as summaryLocked says. It reads no session, broadcast or other file.
+func (d *Daemon) nextFireLocked(folder, id string, f *workflowFile, over map[string]wire.WorkflowLimit) *wire.Date {
+	st := d.stateLocked(folder, id, false)
+	archived, enabled := isArchived(f.wf), !isOff(f.wf)
+	if f.scope == "user" && folder != d.personalHome() {
+		enabled = st != nil && st.UserEnabled != nil && *st.UserEnabled
+		archived = st != nil && st.UserArchived
+	}
+	if _, overLimit := over[folder+"/"+id]; archived || !enabled || overLimit || f.wf.Problem != nil {
+		return nil
+	}
+	if awaiting, denied := d.approvalOf(folder, id, f); awaiting != nil || denied != nil {
+		return nil
+	}
+	win := d.windowLocked(f.wf)
+	var next *wire.Date
+	for _, t := range f.wf.Triggers {
+		if at := d.summaryTriggerNextLocked(t, st, win); at != nil && (next == nil || *at < *next) {
+			next = at
+		}
+	}
+	return next
+}
+
 // summaryTriggerNextLocked is the next fire of one trigger: its schedule's next open half
 // hour, or an alarm's time until it is handled.
 func (d *Daemon) summaryTriggerNextLocked(t wire.WorkflowTrigger, st *workflowState, win *hoursWindow) *wire.Date {
@@ -906,6 +932,19 @@ func (d *Daemon) tellEveryWorkflow() {
 	for f := range folders {
 		_, _ = d.sendFolder(f) // a folder no longer listed has nothing to tell
 	}
+}
+
+// listedWorkflow is workflows/list with a workflow named (#7888): that one row, from the
+// files as last read, for a page that shows one workflow's status. The clock and the file
+// watches read the files again; this reads no other workflow's summary.
+func (d *Daemon) listedWorkflow(folder, id string) []wire.WorkflowSummary {
+	d.workflowMu.Lock()
+	defer d.workflowMu.Unlock()
+	f := d.fileLocked(folder, id)
+	if f == nil || folder != d.personalHome() && !d.listedHere(f.wf) {
+		return []wire.WorkflowSummary{}
+	}
+	return []wire.WorkflowSummary{d.summaryLocked(folder, id, d.ceilingsLocked())}
 }
 
 func (d *Daemon) oneWorkflow(folder, id string) (wire.WorkflowSummary, error) {
@@ -1435,6 +1474,9 @@ func (d *Daemon) registerWorkflows() {
 			if r.Scope == nil || *r.Scope != "user" {
 				folder = store.FolderPath(*r.Folder)
 			}
+		}
+		if r.WorkflowID != nil && folder != "" {
+			return d.listedWorkflow(folder, *r.WorkflowID), nil
 		}
 		return d.workflowSummaries(folder), nil
 	})

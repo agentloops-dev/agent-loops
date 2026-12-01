@@ -64,6 +64,7 @@ var CallAgentsUnqueue = Method[UnqueueRequest, Empty]{"agents/unqueue"}
 var CallApprovalsAnswer = Method[ApprovalAnswer, FolderSummary]{"approvals/answer"}
 var CallApprovalsRead = Method[ApprovalReadRequest, GuardedChangeReading]{"approvals/read"}
 var CallArtifactWrite = Method[ArtifactWriteRequest, Empty]{"artifact/write"}
+var CallArtifactsOwned = Method[OwnedDocumentsAsk, OwnedDocumentList]{"artifacts/owned"}
 var CallAttentionPending = Method[Empty, AttentionPending]{"attention/pending"}
 var CallAutoMappings = Method[Empty, AutoMappings]{"auto/mappings"}
 var CallAutoPreview = Method[AutoPreviewRequest, AutoPreview]{"auto/preview"}

@@ -15,6 +15,12 @@ final class MachineGroupsModel {
     private(set) var refreshing: Set<String> = []
     /// Why the last read of the list or a group failed; the cache keeps what it last read.
     private(set) var problem: String?
+    /// The group whose page is on screen. Only its members are read again when it changes: a
+    /// page once opened and closed is not (#8120).
+    var shown: String?
+    /// The groups whose members are read again now, and those changed again while that read ran.
+    private var rereading: Set<String> = []
+    private var changedAgain: Set<String> = []
     /// A refused edit (#7972 "recovery for failed edits"): the group's page says it, with what
     /// was asked, until the person looks at the group again.
     private(set) var conflict: Conflict?
@@ -80,13 +86,51 @@ final class MachineGroupsModel {
     /// group's members are read again when it changed.
     func changed(_ summary: DaemonAPI.MachineGroupSummary) async {
         // A member's install state changes neither the counts nor the list's time, but it
-        // writes the group, so its revision says the open page is stale.
-        let rev = cache.groups[summary.group.id]?.rev
-        let open = cache.groupReadAt[summary.group.id] != nil
+        // writes the group, so its revision says the shown page is stale.
+        let id = summary.group.id
+        let rev = cache.groups[id]?.rev
         cache.apply(summary)
-        if open, rev != summary.group.rev {
-            await self.open(summary.group.id)
+        if shown == id, rev != summary.group.rev {
+            await reread(id)
         }
+    }
+
+    /// The shown page's members read again (#8120): as many as were read before, so a page that
+    /// showed more keeps its place, and put in the cache at once. An install writes the group
+    /// for each member's step, so a change that comes while a read runs gives one more read
+    /// after it, not one for each change.
+    private func reread(_ id: String) async {
+        guard !rereading.contains(id) else {
+            changedAgain.insert(id)
+            return
+        }
+        rereading.insert(id)
+        defer { rereading.remove(id) }
+        repeat {
+            changedAgain.remove(id)
+            let shownCount = max(cache.memberIDs[id]?.count ?? 0, 1)
+            do {
+                var pages = [try await client.call(DaemonAPI.Method.machineGroupsGet, DaemonAPI.MachineGroupGet(id: id),
+                                                   returning: DaemonAPI.MachineGroup.self)]
+                var count = pages[0].details.members.count
+                while count < shownCount, let cursor = pages.last?.details.next {
+                    let page = try await client.call(DaemonAPI.Method.machineGroupsGet, DaemonAPI.MachineGroupGet(id: id, cursor: cursor),
+                                                     returning: DaemonAPI.MachineGroup.self)
+                    pages.append(page)
+                    count += page.details.members.count
+                }
+                var fresh = cache
+                let read = Date()
+                for (index, page) in pages.enumerated() {
+                    fresh.apply(page, appending: index > 0, at: read)
+                }
+                cache = fresh
+                problem = nil
+            } catch {
+                problem = ControlSettingsModel.refusal(error)
+                return
+            }
+        } while changedAgain.contains(id)
     }
 
     /// Refresh: the provider is listed again now, and the page shows what it said.

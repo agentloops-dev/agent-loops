@@ -121,8 +121,19 @@ public enum MachineGroupWords {
     /// and linked to no provider. Never linked by itself; Link… asks.
     public static func possibleMatches(_ member: DaemonAPI.MachineGroupMember,
                                        among machines: [DaemonAPI.ControlMachine]) -> [DaemonAPI.ControlMachine] {
+        possibleMatches(member, in: possibleMatchCandidates(among: machines))
+    }
+
+    /// The machines that can be a member's possible match, by name: a page of members looks each
+    /// one up here, so it reads the machines once, not once for each member (#8120).
+    public static func possibleMatchCandidates(among machines: [DaemonAPI.ControlMachine]) -> [String: [DaemonAPI.ControlMachine]] {
+        Dictionary(grouping: machines.filter { $0.group == nil && $0.workspace == nil }, by: \.name)
+    }
+
+    public static func possibleMatches(_ member: DaemonAPI.MachineGroupMember,
+                                       in candidates: [String: [DaemonAPI.ControlMachine]]) -> [DaemonAPI.ControlMachine] {
         guard member.machine == nil, member.install == nil else { return [] }
-        return machines.filter { $0.group == nil && $0.workspace == nil && $0.name == member.name }
+        return candidates[member.name] ?? []
     }
 
     /// The banner over a group's page when an install failed.
