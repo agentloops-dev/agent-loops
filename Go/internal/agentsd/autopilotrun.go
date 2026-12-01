@@ -125,7 +125,7 @@ func (d *Daemon) autopilotLeads(ctx context.Context, folder string, mode wire.Au
 			row.State = wire.AutopilotRowStatePaused
 		}
 		if o.start {
-			id, err := d.startFor(autopilotLeadRequest(folder, o.epic, o.prev), startedBy{owner: wire.SessionLabelOwnerAgent})
+			id, err := d.startWithinLimits(folder, autopilotLeadRequest(folder, o.epic, o.prev))
 			if err != nil {
 				_, row.Reason = errMessage(err)
 				row.Reason = "start failed: " + row.Reason
