@@ -855,16 +855,39 @@ func (d *Daemon) continueInNewSession(r wire.ContinueInNewSessionRequest) (wire.
 			return existing, nil
 		}
 	}
-	a := d.Store.Agent(r.AgentID)
+	// The chat is claimed in one change with the check that it is paused: its own wait
+	// (continueNow) must not send it on between the check and the archive, or its turn
+	// would run on after the archive and the retry would find it running.
+	var claimed bool
+	var wait *wire.ContinueWhenBack
+	a := d.change(r.AgentID, func(s *wire.Agent) {
+		if !pausedBySpentAllowance(s) || handoffHolds(s) {
+			return
+		}
+		claimed, wait = true, s.ContinueWhenBack
+		s.ContinueWhenBack = nil
+		if len(s.QueuedPrompts) > 0 && sentToContinue(&s.QueuedPrompts[0]) {
+			s.QueuedPrompts = append([]wire.QueuedPrompt{}, s.QueuedPrompts[1:]...)
+		}
+	})
 	if a == nil {
 		return "", noSuchAgent()
 	}
-	if !pausedBySpentAllowance(a) {
+	if !claimed {
 		return "", &Error{Code: CodeInvalidParams, Message: "Only a chat whose allowance ran out can continue in a new session."}
 	}
 	start := continuationStart(a, r.RequestID)
 	id, err := d.start(start)
 	if err != nil {
+		// A start that fails leaves the chat waiting as it was.
+		if wait != nil {
+			d.change(r.AgentID, func(s *wire.Agent) {
+				if s.ContinueWhenBack == nil && pausedBySpentAllowance(s) {
+					s.ContinueWhenBack = wait
+					d.armContinue(r.AgentID, *wait)
+				}
+			})
+		}
 		return "", err
 	}
 	d.change(id, func(s *wire.Agent) {
