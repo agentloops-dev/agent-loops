@@ -73,6 +73,10 @@
           "$ref": "#/definitions/SessionPrioritySource",
           "description": "Where priority comes from (#5846); absent is none."
         },
+        "capacityWait": {
+          "type": "string",
+          "description": "Why this session's next turn waits for project admission. Absent when its turn is eligible or no turn is pending."
+        },
         "state": {
           "$ref": "#/definitions/AgentState"
         },

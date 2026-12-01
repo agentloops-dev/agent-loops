@@ -255,6 +255,7 @@ const CapRuntimes1 = "runtimes/1"
 const CapSandbox1 = "sandbox/1"
 const CapSealing1 = "sealing/1"
 const CapSessionSummary1 = "session-summary/1"
+const CapSessionsAdmission1 = "sessions.admission/1"
 const CapSessionsElsewhere1 = "sessions.elsewhere/1"
 const CapSessionsMove1 = "sessions.move/1"
 const CapSessionsMoving1 = "sessions.moving/1"
@@ -458,13 +459,17 @@ var HostCapabilities = pairs([][2]string{
 	{"folders/bringBack", "folders/1"},
 	{"folders/bringBackFrom", "bring.back/1"},
 	{"folders/bringingBack", "bring.back/1"},
+	{"folders/cancelProjectPendingStart", "sessions.admission/1"},
 	{"folders/clone", "folders/1"},
 	{"folders/clones", "folders/1"},
+	{"folders/configureProjectAdmission", "sessions.admission/1"},
 	{"folders/delete", "folders/1"},
 	{"folders/find", "folders/1"},
 	{"folders/keepGuardedChange", "folders/1"},
 	{"folders/list", "folders/1"},
 	{"folders/notCommitted", "folders.not-committed/1"},
+	{"folders/projectAdmission", "sessions.admission/1"},
+	{"folders/projectPendingStarts", "sessions.admission/1"},
 	{"folders/readGuardedChange", "folders/1"},
 	{"folders/receive", "folders/1"},
 	{"folders/receiveSeed", "folders.seed/1"},
@@ -986,6 +991,7 @@ var ControlCapabilities = pairs([][2]string{
 	{"machine/secretKey", "host.secret-release/1"},
 	{"machine/secretOps", "machine/1"},
 	{"machine/secretRelease", "host.secret-release/1"},
+	{"machine/sessionAdmission", "sessions.admission/1"},
 	{"machine/setupScript", "machine.setup-script/1"},
 	{"machine/setupStep", "machine/1"},
 	{"machine/setupWork", "machine.setup-work/2"},
@@ -1206,6 +1212,7 @@ var ControlCapabilities = pairs([][2]string{
 	{"machine/lockJoinChanged", "host.lock/2"},
 	{"machine/orgRoutes", "host.org-routes/2"},
 	{"machine/policy", "host.policy/1"},
+	{"machine/projectAdmissionChanged", "sessions.admission/1"},
 	{"machine/projects", "projects/1"},
 	{"machine/release", "host.update/1"},
 	{"machine/setupChanged", "machine.setup-work/2"},
@@ -1269,6 +1276,7 @@ var ControlNotifications = set([]string{
 	"machine/lockJoinChanged",
 	"machine/orgRoutes",
 	"machine/policy",
+	"machine/projectAdmissionChanged",
 	"machine/projects",
 	"machine/release",
 	"machine/setupChanged",

@@ -564,6 +564,8 @@ func (d *Daemon) setLabels(r wire.SetLabelsRequest) (wire.Agent, error) {
 // unarchive is the move unarchivedByUser: back to how it ended, finished for a turn that
 // ended itself and stopped otherwise; from anything but archived, nothing.
 func (d *Daemon) unarchive(id wire.UUID) error {
+	d.admission.mu.Lock()
+	defer d.admission.mu.Unlock()
 	a := d.Store.Agent(id)
 	if a == nil {
 		return noSuchAgent()
@@ -571,12 +573,16 @@ func (d *Daemon) unarchive(id wire.UUID) error {
 	if a.State != wire.AgentStateArchived {
 		return nil
 	}
+	admitted, err := d.reserveSession(folderPath(a), id, false)
+	if err != nil {
+		return err
+	}
 	next := wire.AgentStateStopped
 	if a.EndedReason != nil && *a.EndedReason == wire.EndedReasonEndTurn {
 		next = wire.AgentStateFinished
 	}
 	var said *wire.EndedReason
-	d.changeFromArchive(id, func(a *wire.Agent) {
+	changed := d.changeFromArchive(id, func(a *wire.Agent) {
 		if a.EndedReason == nil {
 			a.EndedReason, said = reason(wire.EndedReasonUnrecognised), reason(wire.EndedReasonUnrecognised)
 		}
@@ -587,6 +593,12 @@ func (d *Daemon) unarchive(id wire.UUID) error {
 		a.State, a.ArchivedAt, a.ArchivedReason, a.AfterTurn, a.IsUnread = next, nil, nil, nil, &unread
 		a.ArchiveWhy = nil
 	})
+	if changed == nil {
+		if admitted {
+			d.reconcileAdmission(folderPath(a), id, true)
+		}
+		return &Error{Code: wire.FailureCouldNotSave, Message: "Could not restore the session."}
+	}
 	d.record(id, stateChanged(next, said))
 	return nil
 }

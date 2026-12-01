@@ -218,6 +218,18 @@ func (d *Daemon) moveUnder(child wire.UUID, next *wire.SessionParent, t wire.Dat
 
 // startUnder checks and sets a new session's parent (StartRequest.parentID) on its record,
 // not saved yet. The caller holds parentMu until the record is saved, then calls
+// startWithStarter validates a new session's implicit placement with parentMu held.
+func (d *Daemon) startWithStarter(a *wire.Agent, at wire.Date) error {
+	starter := *a.StartedByAgent
+	if d.Store.Agent(upperID(starter)) == nil {
+		// Keep the historical starter ID when its record is gone.
+		a.Parent = &wire.SessionParent{SetAt: at, SetBy: wire.SessionParentSetByAgent}
+		return nil
+	}
+	_, err := d.checkParent(a.ID, starter)
+	return err
+}
+
 // startedUnder.
 func (d *Daemon) startUnder(a *wire.Agent, parentID wire.UUID, t wire.Date) error {
 	p, err := d.checkParent("", parentID)
