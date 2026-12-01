@@ -384,41 +384,7 @@ func (d *Daemon) startFor(r wire.StartRequest, by startedBy) (wire.UUID, error) 
 	t := now()
 	a := d.newStartedAgent(r, by, path, options, pick, client, t)
 	a.Worktree = wt
-	if r.Purpose == nil {
-		if by.queued == nil {
-			a.LegacyRefScope = d.startRefScope(path)
-		}
-		var evidence []wire.LineageLink
-		if by.queued != nil {
-			evidence = d.refEvidence(by.queued)
-		}
-		migrateRefLabels(&a, evidence)
-		if _, err := applyRefChanges(&a, edit, by.owner, add, remove); err != nil {
-			if wt != nil {
-				undoWorktree(*r.Worktree, wt)
-			}
-			return "", err
-		}
-	}
-	// Under a lead from the start (#7538): checked and saved under one hold of parentMu.
-	if r.ParentID != nil {
-		d.parentMu.Lock()
-		if err := d.startUnder(&a, *r.ParentID, t); err != nil {
-			d.parentMu.Unlock()
-			if wt != nil {
-				undoWorktree(*r.Worktree, wt)
-			}
-			return "", err
-		}
-	}
-	err = d.Store.Save(a)
-	if r.ParentID != nil {
-		if err == nil {
-			d.startedUnder(a, t)
-		}
-		d.parentMu.Unlock()
-	}
-	if err != nil {
+	if err := d.saveStartedAgent(&a, r, by, edit, add, remove, t); err != nil {
 		if wt != nil {
 			undoWorktree(*r.Worktree, wt)
 		}
@@ -438,6 +404,36 @@ func (d *Daemon) startFor(r wire.StartRequest, by startedBy) (wire.UUID, error) 
 		return "", err
 	}
 	return a.ID, nil
+}
+
+// saveStartedAgent saves the refs and parent with the new session.
+func (d *Daemon) saveStartedAgent(a *wire.Agent, r wire.StartRequest, by startedBy, edit wire.SetRefsRequest,
+	add map[wire.SessionRefKey]wire.SessionRefInput, remove map[wire.SessionRefKey]bool, t wire.Date) error {
+	if r.Purpose == nil {
+		var evidence []wire.LineageLink
+		if by.queued == nil {
+			a.LegacyRefScope = d.startRefScope(folderPath(a))
+		} else {
+			evidence = d.refEvidence(by.queued)
+		}
+		migrateRefLabels(a, evidence)
+		if _, err := applyRefChanges(a, edit, by.owner, add, remove); err != nil {
+			return err
+		}
+	}
+	if r.ParentID == nil {
+		return d.Store.Save(*a)
+	}
+	d.parentMu.Lock()
+	defer d.parentMu.Unlock()
+	if err := d.startUnder(a, *r.ParentID, t); err != nil {
+		return err
+	}
+	if err := d.Store.Save(*a); err != nil {
+		return err
+	}
+	d.startedUnder(*a, t)
+	return nil
 }
 
 // startAccount sets the account the start runs on, and checks that it may run there. It

@@ -443,35 +443,8 @@ func (d *Daemon) setRefLabels(id wire.UUID, add, remove []string, actor wire.Ses
 		}
 		migrated := migrateRefLabels(a, evidence)
 		beforeRefs, beforeUnresolved := a.WorksOn, a.UnresolvedRefs
-		a.WorksOn = slices.Clone(beforeRefs)
-		byLabel := make(map[string]wire.SessionLabel, len(labels))
-		for _, label := range labels {
-			byLabel[labelKey(label.Value)] = label
-		}
-		taken := make(map[wire.SessionRefKey]bool)
-		for i, ref := range a.WorksOn {
-			if ref.LegacyLabel == nil {
-				continue
-			}
-			label, kept := byLabel[labelKey(*ref.LegacyLabel)]
-			if !kept {
-				if actor == wire.SessionLabelOwnerAgent && ref.Owner == wire.SessionLabelOwnerPerson {
-					return false, Invalid("An agent cannot remove a work ref that belongs to the person.")
-				}
-				taken[workRefKey(ref)] = true
-			} else if label.Owner == wire.SessionLabelOwnerPerson {
-				a.WorksOn[i].Owner = label.Owner
-			}
-		}
-		a.WorksOn = slices.DeleteFunc(a.WorksOn, func(ref wire.SessionWorkRef) bool { return taken[workRefKey(ref)] })
-		a.UnresolvedRefs = slices.DeleteFunc(slices.Clone(a.UnresolvedRefs), func(ref wire.UnresolvedSessionRef) bool {
-			_, kept := byLabel[labelKey(ref.Label)]
-			return !kept
-		})
-		for _, label := range labels {
-			if !hasSessionLabel(a, label.Value) {
-				migrateRefLabel(a, label, nil)
-			}
+		if err := syncRefLabels(a, labels, actor); err != nil {
+			return false, err
 		}
 		if !slices.Equal(beforeRefs, a.WorksOn) || !slices.Equal(beforeUnresolved, a.UnresolvedRefs) {
 			if err := d.recordRefRemovals(a, beforeRefs, node); err != nil {
@@ -487,4 +460,39 @@ func (d *Daemon) setRefLabels(id wire.UUID, add, remove []string, actor wire.Ses
 		return wire.Agent{}, err
 	}
 	return *got, nil
+}
+
+// syncRefLabels applies legacy edits to their exact ref mappings.
+func syncRefLabels(a *wire.Agent, labels []wire.SessionLabel, actor wire.SessionLabelOwner) error {
+	a.WorksOn = slices.Clone(a.WorksOn)
+	byLabel := make(map[string]wire.SessionLabel, len(labels))
+	for _, label := range labels {
+		byLabel[labelKey(label.Value)] = label
+	}
+	taken := make(map[wire.SessionRefKey]bool)
+	for i, ref := range a.WorksOn {
+		if ref.LegacyLabel == nil {
+			continue
+		}
+		label, kept := byLabel[labelKey(*ref.LegacyLabel)]
+		if !kept {
+			if actor == wire.SessionLabelOwnerAgent && ref.Owner == wire.SessionLabelOwnerPerson {
+				return Invalid("An agent cannot remove a work ref that belongs to the person.")
+			}
+			taken[workRefKey(ref)] = true
+		} else if label.Owner == wire.SessionLabelOwnerPerson {
+			a.WorksOn[i].Owner = label.Owner
+		}
+	}
+	a.WorksOn = slices.DeleteFunc(a.WorksOn, func(ref wire.SessionWorkRef) bool { return taken[workRefKey(ref)] })
+	a.UnresolvedRefs = slices.DeleteFunc(slices.Clone(a.UnresolvedRefs), func(ref wire.UnresolvedSessionRef) bool {
+		_, kept := byLabel[labelKey(ref.Label)]
+		return !kept
+	})
+	for _, label := range labels {
+		if !hasSessionLabel(a, label.Value) {
+			migrateRefLabel(a, label, nil)
+		}
+	}
+	return nil
 }
