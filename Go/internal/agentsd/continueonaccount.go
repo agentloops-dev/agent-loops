@@ -48,6 +48,9 @@ func (d *Daemon) continueOnAccount(r wire.ContinueOnAccountRequest) (wire.UUID, 
 			}
 		}
 	}
+	if err := handoffRefusal(a); err != nil {
+		return "", err
+	}
 	if !pausedBySpentAllowance(a) {
 		return "", &Error{Code: CodeInvalidParams, Message: "Only a chat whose allowance ran out can continue on another account."}
 	}

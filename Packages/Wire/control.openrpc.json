@@ -7,6 +7,11 @@
   },
   "x-declared-capabilities": [
     {
+      "name": "user/8",
+      "by": "control",
+      "description": "The control plane saves allowance continuation in a revisioned Auto settings patch."
+    },
+    {
       "name": "machines.setup-step-retry/1",
       "by": "control",
       "description": "The control plane accepts a step when a client retries a joined machine's set-up."

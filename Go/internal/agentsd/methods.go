@@ -215,10 +215,14 @@ func (d *Daemon) registerAgentCalls() {
 		if d.findAdmissionStart(r.AgentID) != nil {
 			return wire.Empty{}, d.cancelAdmissionStart(r.AgentID, "")
 		}
-		if d.Store.Agent(r.AgentID) == nil {
+		a := d.Store.Agent(r.AgentID)
+		if a == nil {
 			return wire.Empty{}, &Error{Code: CodeNoSuchAgent, Message: "no agent " + string(r.AgentID)}
 		}
 		d.actedOn(r.AgentID, c.actor())
+		if err := handoffRefusal(a); err != nil {
+			return wire.Empty{}, err
+		}
 		d.noteAdminStop(r.AgentID, r.ByAdmin != nil && *r.ByAdmin)
 		d.live(r.AgentID).cancel()
 		if a := d.Store.Agent(r.AgentID); a != nil && a.CapacityWait != nil {
@@ -487,17 +491,25 @@ func (d *Daemon) archiveSweeping(id wire.UUID, by wire.AgentArchivedReason, swee
 	}
 	d.admission.mu.Lock()
 	t := now()
+	var refused error
 	archived := d.change(id, func(a *wire.Agent) {
+		if state := handoffStatus(a); state == wire.AllowanceHandoffStatusPending || state == wire.AllowanceHandoffStatusReview {
+			refused = handoffRefusal(a)
+			return
+		}
 		a.State, a.ArchivedAt, a.ArchivedReason = wire.AgentStateArchived, &t, &by
 		if r := a.ArchiveRequest; a.ArchiveWhy == nil && r != nil && r.Requested != nil {
 			a.ArchiveWhy = r.Requested.Reason // why it asked, for the archived record (#6067)
 		}
 		a.ArchiveRequest, a.AfterTurn, a.ContinueWhenBack, a.RunningTool = nil, nil, nil, nil
 	})
-	if archived != nil {
+	if refused == nil && archived != nil {
 		d.reconcileAdmission(folderPath(archived), id, false)
 	}
 	d.admission.mu.Unlock()
+	if refused != nil {
+		return refused
+	}
 	if archived == nil {
 		return &Error{Code: wire.FailureCouldNotSave, Message: "Could not archive the session."}
 	}
@@ -507,6 +519,7 @@ func (d *Daemon) archiveSweeping(id wire.UUID, by wire.AgentArchivedReason, swee
 	// Archived first, then its turn and runtime ended: the turn's ending finds it archived
 	// and leaves it so (#1611).
 	d.live(id).halt()
+	d.archiveUnacceptedReplacement(id)
 	d.dropRequestsOf(id, wire.RequestEndedWhyAskerEnded) // a lost form too (#4990)
 	if a := d.Store.Agent(id); a != nil {
 		details := map[string]string{"by": "you"}

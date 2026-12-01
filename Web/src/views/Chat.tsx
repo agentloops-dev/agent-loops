@@ -264,7 +264,7 @@ export function Chat({ store, host, session, down: linkDown }: { store: Store; h
       // With no Mac, no window shows terminal output (#3425).
       hasMac: store.hasMac.value,
     };
-  }, [host, session, agent?.pendingSandboxFailure, agent?.state, agent?.endedReason, agent?.continueWhenBack,
+  }, [host, session, agent?.pendingSandboxFailure, agent?.state, agent?.endedReason, agent?.continueWhenBack, agent?.allowanceHandoff,
     down, !agent || agent.state === "archived", store.has(host, Capability.chatBranch1),
     store.has(host, Capability.changesUndo1), store.has(host, Capability.chatContinueWhenBack1),
     store.has(host, Capability.chatContinueInNewSession1), store.has(host, Capability.chatContinueOnAccount1),
@@ -718,7 +718,8 @@ export function Chat({ store, host, session, down: linkDown }: { store: Store; h
         ...(hostDown ? [{ kind: "host" as const, node: <OfflineStrip store={store} host={host} /> }] : []),
         ...(folderStripApplies(store, host, agent) ? [{ kind: "folder" as const, node: <MissingFolderStrip store={store} host={host} agent={agent} /> }] : []),
         ...(accountMoveReason(store, host, agent) ? [{ kind: "account" as const, node: <AccountMoveStrip store={store} host={host} agent={agent} /> }] : []),
-        ...(continueStripApplies(store, host, agent) ? [{ kind: "allowance" as const, node: <ContinueStrip store={store} host={host} agent={agent} disabled={down} /> }] : []),
+        ...(continueStripApplies(store, host, agent) ? [{ kind: "allowance" as const, node: <ContinueStrip store={store} host={host} agent={agent} disabled={down}
+          open={(id) => { if (agent) go({ host, folder: folderPath(agent), session: id }); }} /> }] : []),
         ...(agent && costLimitApplies(agent, store.costs.value[host]) ? [{ kind: "limit" as const, node: <CostLimitStrip agent={agent} costs={store.costs.value[host]}
           goOn={() => void store.letAgentGoOn(host, agent)} /> }] : []),
       ]} />

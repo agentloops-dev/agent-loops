@@ -383,16 +383,6 @@ func (d *Daemon) applyLimit(l *live, lim limit, worked bool) (why wire.EndedReas
 			note = name + "’s allowance ran out. Its provider says it resets at " + poolTime(lim.resetsAt.Time(), at) + "; the app checks before using it again."
 		}
 		d.record(l.id, runtimeNote(note))
-		// The wait's own turn refused again: it waits again, for the next time (#1859).
-		l.mu.Lock()
-		sent := l.lastSent
-		l.mu.Unlock()
-		// So does a workflow's run or a helper set to (#1918): nobody watches those.
-		if sentToContinue(sent) || d.continuesByItself(a) {
-			if _, err := d.waitForAllowance(l.id, key); err != nil {
-				log.Printf("limits: %s cannot wait for its allowance: %v", l.id, err)
-			}
-		}
 		return wire.EndedReasonAllowanceSpent, true, time.Time{}
 	case limitCreditGone:
 		s := d.markOut(key, wire.AllowanceStateOutReasonCreditUsedUp, nil, wire.AllowanceStateSourceWords, nil)
@@ -642,7 +632,7 @@ func (l *live) retryLater(at time.Time) {
 		moved := l.stops != stops || l.turnSeq != seq
 		l.mu.Unlock()
 		a := l.d.Store.Agent(l.id)
-		if moved || a == nil || a.State != wire.AgentStateStopped || a.EndedReason == nil || *a.EndedReason != wire.EndedReasonRateLimited ||
+		if moved || a == nil || (a.PredecessorID != nil && !l.d.allowanceFirstTurnAccepted(a)) || a.State != wire.AgentStateStopped || a.EndedReason == nil || *a.EndedReason != wire.EndedReasonRateLimited ||
 			a.ArchivedAt != nil || len(a.QueuedPrompts) > 0 {
 			return
 		}

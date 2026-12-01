@@ -280,6 +280,13 @@ export type AfterTurn =
 
 export interface Agent {
   id: UUID;
+  allowanceHandoff?: AllowanceHandoff;
+  predecessorID?: UUID;
+  logicalChildID?: UUID;
+  replacementCount?: number;
+  handoffNoticeIDs?: UUID[];
+  handoffAccepted?: boolean;
+  handoffDispatchStarted?: boolean;
   /**
    * Where this record's last change is in its host's order of changes (#4785): a number per host
    * that goes up with each change to any of its records, kept on disk. Ask for the records changed
@@ -734,6 +741,25 @@ export interface AgentsImportRequest {
   upload: UUID;
   folder?: URLString;
 }
+
+export type AllowanceContinuation =
+  | "off"
+  | "whenBack"
+  | "newSession";
+
+export interface AllowanceHandoff {
+  successorID: UUID;
+  turnID: UUID;
+  at: WireDate;
+  noticePending?: boolean;
+  status: AllowanceHandoffStatus;
+}
+
+export type AllowanceHandoffStatus =
+  | "pending"
+  | "accepted"
+  | "failed"
+  | "review";
 
 export interface AllowanceReading {
   window?: string;
@@ -1548,6 +1574,7 @@ export interface AutoSettings {
   selectionMode?: AutoSelectionMode;
   /** Runtime weights from 0 to 100. An absent weight is 1. */
   weights?: Record<string, number>;
+  allowanceContinuation?: AllowanceContinuation;
   /** Revision of the Auto part saved by the control plane. */
   selectionRevision?: number;
   setBy?: PolicySetBy;
@@ -11857,6 +11884,7 @@ export interface PagesChangedNotification {
 }
 
 export interface ParentNotice {
+  runtimeID?: string;
   id: UUID;
   about: UUID;
   change: ParentNoticeChange;
@@ -11878,7 +11906,8 @@ export type ParentNoticeChange =
   | "parent"
   | "noParent"
   | "joined"
-  | "left";
+  | "left"
+  | "replaced";
 
 /**
  * An outbox (#7538): pending goes with the next turn, in the same record write that takes its
@@ -15581,6 +15610,10 @@ export interface SessionCallReply {
  * sends machine as the starter's machine; the control plane sends it on as the ended session's.
  */
 export interface SessionEnded {
+  predecessorID?: UUID;
+  successorID?: UUID;
+  runtimeID?: string;
+  finalSessionID?: UUID;
   machine: string;
   session: UUID;
   starter: UUID;
@@ -20197,7 +20230,7 @@ export const Shapes: Record<string, { required: readonly string[]; optional: rea
   AddFolderRequest: { required: ["folder"], optional: ["project"] },
   Admitted: { required: [], optional: ["client", "host"] },
   AdoptRequest: { required: ["runtimeID", "sessionID", "cwd"], optional: [] },
-  Agent: { required: ["id", "runtimeID", "cwd", "state", "startOptions", "advertisedOptions", "availableCommands", "createdAt", "lastActivityAt"], optional: ["revision", "title", "labels", "priority", "prioritySet", "prioritySource", "capacityWait", "runtimeSessionID", "runtimeKeepsCopy", "browserUsedAt", "isUnread", "isMuted", "reportSeenAt", "endedReason", "archivedReason", "usage", "lastTurnUsage", "costToDate", "costCeiling", "tokensToDate", "tokenCeiling", "plans", "background", "additionalDirectories", "mcpServers", "queuedPrompts", "suggestedPrompts", "startedByWorkflow", "purpose", "startedByRun", "startedByAgent", "parent", "parentNotices", "chainDepth", "eventWait", "worktree", "pendingMove", "startingPoint", "startRequestID", "persona", "restartPickUps", "report", "outcomeAsked", "archiveRequest", "afterTurn", "archivedAt", "archiveWhy", "sandboxOverride", "effectiveSandbox", "pendingSandboxFailure", "desktopControlPause", "missingFolder", "listsLeftOut", "titleIsPersons", "runtimeTitle", "madeInRoot", "queuedStart", "branchedFrom", "movedFrom", "fileToSee", "continueWhenBack", "runningTool", "accountID", "auto", "clientPermission", "levels", "voiceHungUpAt", "goal", "project", "summary", "worksOn", "refsRevision", "unresolvedRefs", "legacyRefScope", "removedWorkRefs"] },
+  Agent: { required: ["id", "runtimeID", "cwd", "state", "startOptions", "advertisedOptions", "availableCommands", "createdAt", "lastActivityAt"], optional: ["allowanceHandoff", "predecessorID", "logicalChildID", "replacementCount", "handoffNoticeIDs", "handoffAccepted", "handoffDispatchStarted", "revision", "title", "labels", "priority", "prioritySet", "prioritySource", "capacityWait", "runtimeSessionID", "runtimeKeepsCopy", "browserUsedAt", "isUnread", "isMuted", "reportSeenAt", "endedReason", "archivedReason", "usage", "lastTurnUsage", "costToDate", "costCeiling", "tokensToDate", "tokenCeiling", "plans", "background", "additionalDirectories", "mcpServers", "queuedPrompts", "suggestedPrompts", "startedByWorkflow", "purpose", "startedByRun", "startedByAgent", "parent", "parentNotices", "chainDepth", "eventWait", "worktree", "pendingMove", "startingPoint", "startRequestID", "persona", "restartPickUps", "report", "outcomeAsked", "archiveRequest", "afterTurn", "archivedAt", "archiveWhy", "sandboxOverride", "effectiveSandbox", "pendingSandboxFailure", "desktopControlPause", "missingFolder", "listsLeftOut", "titleIsPersons", "runtimeTitle", "madeInRoot", "queuedStart", "branchedFrom", "movedFrom", "fileToSee", "continueWhenBack", "runningTool", "accountID", "auto", "clientPermission", "levels", "voiceHungUpAt", "goal", "project", "summary", "worksOn", "refsRevision", "unresolvedRefs", "legacyRefScope", "removedWorkRefs"] },
   AgentChanges: { required: ["epoch", "revision", "removed", "all"], optional: [] },
   AgentConfigEditorFile: { required: ["path", "content"], optional: [] },
   AgentConfigEditorRequest: { required: ["kind"], optional: ["folder"] },
@@ -20220,6 +20253,7 @@ export const Shapes: Record<string, { required: readonly string[]; optional: rea
   AgentsExport: { required: ["file", "agents", "name"], optional: [] },
   AgentsExportRequest: { required: [], optional: ["agentID", "folder"] },
   AgentsImportRequest: { required: ["upload"], optional: ["folder"] },
+  AllowanceHandoff: { required: ["successorID", "turnID", "at", "status"], optional: ["noticePending"] },
   AllowanceReading: { required: ["spent", "nearlySpent", "at"], optional: ["window", "used", "resetsAt"] },
   AllowanceState: { required: ["credentialKey", "entryID", "status", "since", "changedAt", "learnedFrom", "spent", "rateLimitStreak"], optional: ["lastRateLimit", "reading", "weeks", "modelsOut"] },
   AllowanceStateModelOut: { required: ["model", "since", "retryAfter"], optional: ["name"] },
@@ -20285,7 +20319,7 @@ export const Shapes: Record<string, { required: readonly string[]; optional: rea
   AutoPick: { required: ["runtimeID", "levels", "native", "skipped"], optional: [] },
   AutoPreview: { required: ["skipped"], optional: ["runtimeID", "native"] },
   AutoPreviewRequest: { required: ["cwd"], optional: ["levels", "sandbox", "needs"] },
-  AutoSettings: { required: ["order", "excluded", "overrides"], optional: ["selectionMode", "weights", "selectionRevision", "setBy"] },
+  AutoSettings: { required: ["order", "excluded", "overrides"], optional: ["selectionMode", "weights", "allowanceContinuation", "selectionRevision", "setBy"] },
   AutoSkip: { required: ["runtimeID", "reason"], optional: [] },
   AutopilotRequest: { required: ["folder"], optional: [] },
   AutopilotResumeRequest: { required: ["folder", "ref"], optional: [] },
@@ -21060,7 +21094,7 @@ export const Shapes: Record<string, { required: readonly string[]; optional: rea
   OutsideAccount: { required: ["service"], optional: ["description", "address", "username", "plan", "monthlyCostUsd", "card", "secret", "twoFactor", "issue", "made", "edited", "lastOp", "tokenExpires", "notes", "projects", "addedBy", "askBeforeUse"] },
   OutsideAccounts: { required: ["accounts"], optional: [] },
   PagesChangedNotification: { required: ["folder", "folders"], optional: [] },
-  ParentNotice: { required: ["id", "about", "change", "at"], optional: ["was", "again"] },
+  ParentNotice: { required: ["id", "about", "change", "at"], optional: ["runtimeID", "was", "again"] },
   ParentNotices: { required: [], optional: ["pending", "more", "sentWith", "sent"] },
   PassThroughName: { required: ["name"], optional: ["runtime", "setBy"] },
   PassThroughState: { required: ["names"], optional: [] },
@@ -21372,7 +21406,7 @@ export const Shapes: Record<string, { required: readonly string[]; optional: rea
   ServerReachabilityChange: { required: ["server", "online"], optional: [] },
   SessionCall: { required: ["from", "session", "op"], optional: ["message", "replace", "reason", "project", "watch"] },
   SessionCallReply: { required: ["said"], optional: ["title", "ended"] },
-  SessionEnded: { required: ["machine", "session", "starter", "how"], optional: ["title"] },
+  SessionEnded: { required: ["machine", "session", "starter", "how"], optional: ["predecessorID", "successorID", "runtimeID", "finalSessionID", "title"] },
   SessionLabel: { required: ["value", "owner", "addedAt"], optional: [] },
   SessionMoveIn: { required: ["upload", "folder", "from"], optional: ["carryOn"] },
   SessionMovedFrom: { required: ["machine", "at"], optional: [] },

@@ -1315,7 +1315,7 @@ func (d *Daemon) restoreRuns() {
 			a = d.Store.Agent(*r.AgentID)
 			if a == nil || a.State == wire.AgentStateArchived {
 				why = "its agent is gone"
-			} else if !inFlight(a.State) && a.RestartPickUps == nil {
+			} else if !inFlight(a.State) && a.RestartPickUps == nil && a.ContinueWhenBack == nil && !handoffHolds(a) {
 				why = "its agent had already ended"
 			}
 		}

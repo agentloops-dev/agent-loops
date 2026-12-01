@@ -1477,6 +1477,7 @@ final class AppModel {
     /// not GA. Nil from one older than that, or before its status arrives.
     var controlPlaneMaturity: [String: String]?
     var autoSelectionWritesSupported: Bool?
+    var allowanceContinuationWritesSupported = false
     var canRetryMachineSetupStep = false
     var machineSetupReadAt: Date?
     /// What each part says of its levels, for Features (#6579): the control plane's and each
@@ -3950,6 +3951,7 @@ final class AppModel {
         controlPlaneListed = true
         controlPlaneName = status.name
         controlPlaneMaturity = status.maturity
+        allowanceContinuationWritesSupported = status.capabilities?.contains(Capability.user8) == true
         autoSelectionWritesSupported = status.capabilities?.contains(Capability.user7) == true
         canRetryMachineSetupStep = status.capabilities?.contains(Capability.machinesSetupStepRetry1) == true
         machineSetupReadAt = .now
@@ -4696,8 +4698,8 @@ final class AppModel {
     /// A host too old to know `agentID` lists its newest instead, which is not this one.
     /// Whether its host answered, with it or without it (#2743).
     @discardableResult
-    func loadWholeAgent(_ id: UUID) async -> Bool {
-        let host = host(ofAgent: id)
+    func loadWholeAgent(_ id: UUID, on knownHost: MachineRef? = nil) async -> Bool {
+        let host = knownHost ?? host(ofAgent: id)
         guard let listed = try? await client(for: host).call(DaemonAPI.Method.agentsList, DaemonAPI.ListRequest.whole(id),
                                                              returning: [Agent].self) else { return false }
         guard var whole = listed.first(where: { $0.id == id }) else { return true }

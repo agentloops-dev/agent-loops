@@ -28,33 +28,11 @@ def svg(title, content, box="0 0 100 100"):
 
 
 def mark(small=False, dark=False, mono=False):
-    name = "14a-small-cobalt.svg" if small else "14a-cobalt.svg"
-    paths = ET.parse(SOURCE / name).getroot().findall(f"{SVG_NS}path")
-    lines = []
-    for index, path in enumerate(paths):
-        # A single silhouette keeps the head clear at menu-bar size. Retain the
-        # near orbit with a break where it crosses the neck.
-        if mono and index == 0:
-            continue
-        fill = path.attrib["fill"]
-        if index == 1 and dark:
-            fill = LIGHT
-        if mono:
-            fill = "#000000" if not dark else LIGHT
-        rule = ' fill-rule="evenodd"' if "fill-rule" in path.attrib else ""
-        lines.append(f'  <path fill="{fill}"{rule} d="{path.attrib["d"]}"/>')
-        if mono and index == 1:
-            lines.append('  <path d="M34 83L61 68" fill="none" stroke="#000" stroke-width="9"/>')
-    if mono:
-        # Apply the crossing as an alpha cut in the neck only. The front band
-        # remains solid, with a narrow transparent seam above it.
-        neck, cut, orbit = lines
-        return (
-            '  <defs><mask id="neck" maskUnits="userSpaceOnUse" x="0" y="0" width="100" height="100">'
-            '<rect width="100" height="100" fill="#fff"/>' + cut + '</mask></defs>\n'
-            f'  <g mask="url(#neck)">{neck}</g>\n{orbit}'
-        )
-    return "\n".join(lines)
+    name = "14a-small.svg" if small else "14a.svg"
+    path = ET.parse(SOURCE / name).getroot().find(f"{SVG_NS}path")
+    fill = LIGHT if dark else "#000000" if mono else path.attrib["fill"]
+    rule = ' fill-rule="evenodd"' if "fill-rule" in path.attrib else ""
+    return f'  <path fill="{fill}"{rule} d="{path.attrib["d"]}"/>'
 
 
 def badge(state):

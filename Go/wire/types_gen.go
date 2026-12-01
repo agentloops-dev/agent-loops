@@ -185,6 +185,20 @@ const AfterTurnArchive AfterTurn = "archive"
 type Agent struct {
 	ID UUID `json:"id"`
 
+	AllowanceHandoff *AllowanceHandoff `json:"allowanceHandoff,omitzero"`
+
+	PredecessorID *UUID `json:"predecessorID,omitzero"`
+
+	LogicalChildID *UUID `json:"logicalChildID,omitzero"`
+
+	ReplacementCount *int64 `json:"replacementCount,omitzero"`
+
+	HandoffNoticeIDs []UUID `json:"handoffNoticeIDs,omitzero"`
+
+	HandoffAccepted *bool `json:"handoffAccepted,omitzero"`
+
+	HandoffDispatchStarted *bool `json:"handoffDispatchStarted,omitzero"`
+
 	// Where this record's last change is in its host's order of changes (#4785): a number per host that goes up with each change to any of its records, kept on disk. Ask for the records changed since with ListRequest.changedSince.
 	Revision *int64 `json:"revision,omitzero"`
 
@@ -678,6 +692,31 @@ type AgentsImportRequest struct {
 
 	Folder *URL `json:"folder,omitzero"`
 }
+
+type AllowanceContinuation string
+
+const AllowanceContinuationOff AllowanceContinuation = "off"
+const AllowanceContinuationWhenBack AllowanceContinuation = "whenBack"
+const AllowanceContinuationNewSession AllowanceContinuation = "newSession"
+
+type AllowanceHandoff struct {
+	SuccessorID UUID `json:"successorID"`
+
+	TurnID UUID `json:"turnID"`
+
+	At Date `json:"at"`
+
+	NoticePending *bool `json:"noticePending,omitzero"`
+
+	Status AllowanceHandoffStatus `json:"status"`
+}
+
+type AllowanceHandoffStatus string
+
+const AllowanceHandoffStatusPending AllowanceHandoffStatus = "pending"
+const AllowanceHandoffStatusAccepted AllowanceHandoffStatus = "accepted"
+const AllowanceHandoffStatusFailed AllowanceHandoffStatus = "failed"
+const AllowanceHandoffStatusReview AllowanceHandoffStatus = "review"
 
 type AllowanceReading struct {
 	Window *string `json:"window,omitzero"`
@@ -1677,6 +1716,8 @@ type AutoSettings struct {
 
 	// Runtime weights from 0 to 100. An absent weight is 1.
 	Weights map[string]int64 `json:"weights,omitzero"`
+
+	AllowanceContinuation *AllowanceContinuation `json:"allowanceContinuation,omitzero"`
 
 	// Revision of the Auto part saved by the control plane.
 	SelectionRevision *int64 `json:"selectionRevision,omitzero"`
@@ -12446,6 +12487,8 @@ type PagesChangedNotification struct {
 }
 
 type ParentNotice struct {
+	RuntimeID *string `json:"runtimeID,omitzero"`
+
 	ID UUID `json:"id"`
 
 	About UUID `json:"about"`
@@ -12468,6 +12511,7 @@ const ParentNoticeChangeParent ParentNoticeChange = "parent"
 const ParentNoticeChangeNoParent ParentNoticeChange = "noParent"
 const ParentNoticeChangeJoined ParentNoticeChange = "joined"
 const ParentNoticeChangeLeft ParentNoticeChange = "left"
+const ParentNoticeChangeReplaced ParentNoticeChange = "replaced"
 
 // An outbox (#7538): pending goes with the next turn, in the same record write that takes its words; sent is what that turn took, until the runtime answers it.
 type ParentNotices struct {
@@ -16406,6 +16450,14 @@ type SessionCallReply struct {
 
 // machines/sessionEnded through machine/machines, then agents/endedElsewhere (#2927): a session started from another machine has ended, so its starter's wait on agent.ended can wake. The host sends machine as the starter's machine; the control plane sends it on as the ended session's.
 type SessionEnded struct {
+	PredecessorID *UUID `json:"predecessorID,omitzero"`
+
+	SuccessorID *UUID `json:"successorID,omitzero"`
+
+	RuntimeID *string `json:"runtimeID,omitzero"`
+
+	FinalSessionID *UUID `json:"finalSessionID,omitzero"`
+
 	Machine string `json:"machine"`
 
 	Session UUID `json:"session"`
