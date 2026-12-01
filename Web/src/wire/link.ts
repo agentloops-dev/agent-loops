@@ -58,7 +58,9 @@ export type LinkState =
   // from `/readyz` since the handshake's own close carries none, in place of "can't reach".
   // `heardAt` is when the page last heard the control plane (#5141), for the "Last update" line;
   // absent when it never did since the page opened.
-  | { kind: "down"; since: number; heardAt?: number; crowded?: boolean; refusalLine?: string }
+  // `gone` when that refusal said the hosted account is deleted (410, #6785, #7626): the page
+  // tries once a day, and offers Connect to Another… in place of Try Now.
+  | { kind: "down"; since: number; heardAt?: number; crowded?: boolean; refusalLine?: string; gone?: boolean }
   | { kind: "unpaired" }
   | { kind: "forgotten" }
   | { kind: "wrongControlPlane" }
@@ -179,6 +181,12 @@ export const suspendedReason = "suspended";
 
 /** How long, in ms, the page waits on `/readyz` for a refusal's words (#3111). */
 const refusalWait = 5000;
+/** How long, in ms, the page waits before it tries an address that said `gone` again (#7626):
+ * a day, in case the operator restores the account. */
+const goneRetry = 24 * 60 * 60 * 1000;
+
+/** A refusal's words, and whether it said the hosted account is deleted. */
+type Refusal = { line: string; gone: boolean };
 
 /** A call waiting for its reply, and the route it went on: a host, or null for the control plane. */
 type Pending = {
@@ -709,20 +717,25 @@ export class Link {
     this.pending.clear();
   }
 
-  private down(crowded = false, refusalLine?: string): void {
+  private down(crowded = false, refusal?: Refusal): void {
     this.clearTimers();
-    if (this.state.kind !== "down" || (this.state.crowded ?? false) !== crowded || this.state.refusalLine !== refusalLine) {
+    const refusalLine = refusal?.line;
+    const gone = refusal?.gone ?? false;
+    if (this.state.kind !== "down" || (this.state.crowded ?? false) !== crowded || this.state.refusalLine !== refusalLine ||
+      (this.state.gone ?? false) !== gone) {
       if (this.state.kind !== "down") log("link.down");
       const since = this.state.kind === "down" ? this.state.since : Date.now();
       const heardAt = this.heardAt ?? undefined;
-      this.set({ kind: "down", since, ...(heardAt !== undefined ? { heardAt } : {}), ...(crowded ? { crowded } : {}), ...(refusalLine ? { refusalLine } : {}) });
+      this.set({ kind: "down", since, ...(heardAt !== undefined ? { heardAt } : {}), ...(crowded ? { crowded } : {}),
+        ...(refusalLine ? { refusalLine } : {}), ...(gone ? { gone } : {}) });
     }
     // Out of sight it waits: the tab's return calls retryNow (#170).
     if (this.stopped || this.options.hidden()) return;
     // A refusal: trying again soon would only be refused again (#2235), so the next
-    // wait jumps straight to the longest rather than climbing to it.
+    // wait jumps straight to the longest rather than climbing to it. A deleted account
+    // (#7626): once a day.
     if (refusalLine) this.attempt = this.options.backoff.length - 1;
-    const delay = retryDelay(this.options.backoff, this.attempt, this.options.random());
+    const delay = gone ? goneRetry : retryDelay(this.options.backoff, this.attempt, this.options.random());
     this.attempt++;
     this.retry = setTimeout(() => void this.dial(), delay);
   }
@@ -734,14 +747,14 @@ export class Link {
   private async closedBeforeOpen(): Promise<void> {
     this.down();
     const dial = this.dials;
-    const line = await this.refusalLine();
-    if (line && !this.stopped && dial === this.dials && this.state.kind === "down" && !this.socket) this.down(false, line);
+    const refusal = await this.refusal();
+    if (refusal && !this.stopped && dial === this.dials && this.state.kind === "down" && !this.socket) this.down(false, refusal);
   }
 
   /** The words a refusal answered with, from `/readyz` next to this link's own
    * WebSocket address: the handshake's close event carries no body, so this is the
    * only way to them. Undefined for an ordinary failure to reach the address at all. */
-  private async refusalLine(): Promise<string | undefined> {
+  private async refusal(): Promise<Refusal | undefined> {
     try {
       const url = new URL(this.options.url);
       url.protocol = url.protocol === "wss:" ? "https:" : "http:";
@@ -754,7 +767,7 @@ export class Link {
       const kind = response.headers.get("Agents-Refusal");
       if (!kind) return undefined;
       const text = (await response.text()).trim();
-      return text ? text.slice(0, 200) : kind;
+      return { line: text ? text.slice(0, 200) : kind, gone: kind === "gone" };
     } catch {
       return undefined;
     }

@@ -157,7 +157,7 @@ public final class WebSocketLink: NSObject, LineTransport, URLSessionWebSocketDe
                 let line = await Self.refusalLine(session: session, socketURL: task?.originalRequest?.url, kind: kind)
                 self.lock.withLock { self.task = nil; self.session = nil }
                 session?.invalidateAndCancel()
-                waiting.resume(throwing: ControlRefusal(line: line))
+                waiting.resume(throwing: ControlRefusal(line: line, kind: kind))
                 self.continuation.finish(throwing: error)
             }
             return

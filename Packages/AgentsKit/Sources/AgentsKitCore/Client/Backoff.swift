@@ -120,6 +120,12 @@ public final class Backoff: @unchecked Sendable {
         lock.withLock { next = longest }
     }
 
+    /// A refusal that says not to come back soon at all (a deleted hosted account, `gone`,
+    /// #7626): the next wait is `wait`, longer than `longest`. A nudge still cuts it short.
+    public func holdOff(for wait: Duration) {
+        lock.withLock { next = max(wait, longest) }
+    }
+
     /// No longer going back: the next loss starts from the first wait.
     public func settle() {
         lock.withLock {
