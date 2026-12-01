@@ -320,6 +320,30 @@
         "summary": {
           "$ref": "#/definitions/SessionSummary",
           "description": "What is going on in the session, in a few sentences, sent by the working agent when its status changes. Absent until one is written."
+        },
+        "worksOn": {
+          "type": "array",
+          "items": {
+            "$ref": "#/definitions/SessionWorkRef"
+          }
+        },
+        "refsRevision": {
+          "type": "integer"
+        },
+        "unresolvedRefs": {
+          "type": "array",
+          "items": {
+            "$ref": "#/definitions/UnresolvedSessionRef"
+          }
+        },
+        "legacyRefScope": {
+          "$ref": "#/definitions/SessionRefScope"
+        },
+        "removedWorkRefs": {
+          "type": "array",
+          "items": {
+            "$ref": "#/definitions/SessionWorkRef"
+          }
         }
       },
       "required": [
@@ -1504,6 +1528,80 @@
       ],
       "description": "Where a session's priority comes from (#5846): set on it, its issue's, its starter's, or none."
     },
+    "SessionRefInput": {
+      "type": "object",
+      "properties": {
+        "key": {
+          "$ref": "#/definitions/SessionRefKey"
+        },
+        "scopePath": {
+          "type": "string"
+        },
+        "itemKey": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "key"
+      ],
+      "additionalProperties": false
+    },
+    "SessionRefKey": {
+      "type": "object",
+      "properties": {
+        "provider": {
+          "type": "string"
+        },
+        "instance": {
+          "type": "string"
+        },
+        "scopeKind": {
+          "type": "string"
+        },
+        "scopeID": {
+          "type": "string"
+        },
+        "itemKind": {
+          "type": "string"
+        },
+        "itemID": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "provider",
+        "instance",
+        "scopeKind",
+        "scopeID",
+        "itemKind",
+        "itemID"
+      ],
+      "additionalProperties": false
+    },
+    "SessionRefScope": {
+      "type": "object",
+      "properties": {
+        "provider": {
+          "type": "string"
+        },
+        "instance": {
+          "type": "string"
+        },
+        "scopeKind": {
+          "type": "string"
+        },
+        "scopeID": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "provider",
+        "instance",
+        "scopeKind",
+        "scopeID"
+      ],
+      "additionalProperties": false
+    },
     "SessionSummary": {
       "type": "object",
       "description": "A session's summary (#7321): at most 600 characters of text, when it was written, the turn that supplied it, and the model when known.",
@@ -1542,6 +1640,29 @@
         "failed"
       ],
       "description": "Where a session's summary is: being written; written; or the last try failed, and the text of the one before it stays."
+    },
+    "SessionWorkRef": {
+      "type": "object",
+      "properties": {
+        "ref": {
+          "$ref": "#/definitions/SessionRefInput"
+        },
+        "owner": {
+          "$ref": "#/definitions/SessionLabelOwner"
+        },
+        "addedAt": {
+          "$ref": "core.schema.json#/definitions/WireDate"
+        },
+        "legacyLabel": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "ref",
+        "owner",
+        "addedAt"
+      ],
+      "additionalProperties": false
     },
     "SessionsListRequest": {
       "type": "object",
@@ -1654,6 +1775,39 @@
         },
         "priority": {
           "$ref": "#/definitions/SessionPriority"
+        }
+      },
+      "required": [
+        "agentID"
+      ],
+      "additionalProperties": false
+    },
+    "SetRefsRequest": {
+      "type": "object",
+      "properties": {
+        "agentID": {
+          "$ref": "core.schema.json#/definitions/UUID"
+        },
+        "add": {
+          "type": "array",
+          "items": {
+            "$ref": "#/definitions/SessionRefInput"
+          }
+        },
+        "remove": {
+          "type": "array",
+          "items": {
+            "$ref": "#/definitions/SessionRefKey"
+          }
+        },
+        "keepLabels": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "expectedRevision": {
+          "type": "integer"
         }
       },
       "required": [
@@ -1805,6 +1959,12 @@
         "parentID": {
           "$ref": "core.schema.json#/definitions/UUID",
           "description": "Puts the new session under this lead at once (#7538), with the checks of agents/setParent: a live session on this host labelled lead, within the depth and child limits."
+        },
+        "worksOn": {
+          "type": "array",
+          "items": {
+            "$ref": "#/definitions/SessionRefInput"
+          }
         }
       },
       "required": [
@@ -2908,6 +3068,22 @@
       "required": [
         "agentID",
         "promptID"
+      ],
+      "additionalProperties": false
+    },
+    "UnresolvedSessionRef": {
+      "type": "object",
+      "properties": {
+        "label": {
+          "type": "string"
+        },
+        "reason": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "label",
+        "reason"
       ],
       "additionalProperties": false
     }

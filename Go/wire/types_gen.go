@@ -365,6 +365,16 @@ type Agent struct {
 
 	// What is going on in the session, in a few sentences, sent by the working agent when its status changes. Absent until one is written.
 	Summary *SessionSummary `json:"summary,omitzero"`
+
+	WorksOn []SessionWorkRef `json:"worksOn,omitzero"`
+
+	RefsRevision *int64 `json:"refsRevision,omitzero"`
+
+	UnresolvedRefs []UnresolvedSessionRef `json:"unresolvedRefs,omitzero"`
+
+	LegacyRefScope *SessionRefScope `json:"legacyRefScope,omitzero"`
+
+	RemovedWorkRefs []SessionWorkRef `json:"removedWorkRefs,omitzero"`
 }
 
 type AgentArchivedReason string
@@ -16482,6 +16492,38 @@ const SessionPrioritySourceIssue SessionPrioritySource = "issue"
 const SessionPrioritySourceStarter SessionPrioritySource = "starter"
 const SessionPrioritySourceNone SessionPrioritySource = "none"
 
+type SessionRefInput struct {
+	Key SessionRefKey `json:"key"`
+
+	ScopePath *string `json:"scopePath,omitzero"`
+
+	ItemKey *string `json:"itemKey,omitzero"`
+}
+
+type SessionRefKey struct {
+	Provider string `json:"provider"`
+
+	Instance string `json:"instance"`
+
+	ScopeKind string `json:"scopeKind"`
+
+	ScopeID string `json:"scopeID"`
+
+	ItemKind string `json:"itemKind"`
+
+	ItemID string `json:"itemID"`
+}
+
+type SessionRefScope struct {
+	Provider string `json:"provider"`
+
+	Instance string `json:"instance"`
+
+	ScopeKind string `json:"scopeKind"`
+
+	ScopeID string `json:"scopeID"`
+}
+
 // A secret kept for one session only (#3548): only that session's agent can use it (fill_secret, its environment, its MCP servers), and its host deletes it when the session is archived. No value.
 type SessionSecret struct {
 	AgentID UUID `json:"agentID"`
@@ -16561,6 +16603,16 @@ type SessionSummaryState string
 const SessionSummaryStateWriting SessionSummaryState = "writing"
 const SessionSummaryStateWritten SessionSummaryState = "written"
 const SessionSummaryStateFailed SessionSummaryState = "failed"
+
+type SessionWorkRef struct {
+	Ref SessionRefInput `json:"ref"`
+
+	Owner SessionLabelOwner `json:"owner"`
+
+	AddedAt Date `json:"addedAt"`
+
+	LegacyLabel *string `json:"legacyLabel,omitzero"`
+}
 
 type SessionsListRequest struct {
 	RuntimeID string `json:"runtimeID"`
@@ -16683,6 +16735,18 @@ type SetProviderRequest struct {
 	RuntimeID string `json:"runtimeID"`
 
 	ProviderID string `json:"providerID"`
+}
+
+type SetRefsRequest struct {
+	AgentID UUID `json:"agentID"`
+
+	Add []SessionRefInput `json:"add,omitzero"`
+
+	Remove []SessionRefKey `json:"remove,omitzero"`
+
+	KeepLabels []string `json:"keepLabels,omitzero"`
+
+	ExpectedRevision *int64 `json:"expectedRevision,omitzero"`
 }
 
 type SetSandboxRequest struct {
@@ -17614,6 +17678,8 @@ type StartRequest struct {
 
 	// Puts the new session under this lead at once (#7538), with the checks of agents/setParent: a live session on this host labelled lead, within the depth and child limits.
 	ParentID *UUID `json:"parentID,omitzero"`
+
+	WorksOn []SessionRefInput `json:"worksOn,omitzero"`
 }
 
 // The agent on another machine that started a session with start_session (#2887). The control plane writes machine and who; the asking host writes agent.
@@ -18389,6 +18455,12 @@ type UnqueueRequest struct {
 	AgentID UUID `json:"agentID"`
 
 	PromptID UUID `json:"promptID"`
+}
+
+type UnresolvedSessionRef struct {
+	Label string `json:"label"`
+
+	Reason string `json:"reason"`
 }
 
 // A copy of your layer on disk that fails the signature check (#3230): signed with a person key this machine does not have, such as on another Mac before the root moved here. Shown, never applied, until the person signs it again here (policy/settleUntrustedYours).

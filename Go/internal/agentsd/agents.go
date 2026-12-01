@@ -49,6 +49,7 @@ func (d *Daemon) registerAgents() {
 		return wire.Empty{}, d.startNow(r.AgentID)
 	})
 	d.registerParents()
+	d.registerSessionRefs()
 	On(d, wire.CallAgentsRename, func(ctx context.Context, c *Client, r wire.RenameRequest) (wire.Agent, error) {
 		return d.rename(r)
 	})
@@ -554,15 +555,7 @@ func vocabulary(folder string, agents []wire.Agent) []wire.SessionLabel {
 }
 
 func (d *Daemon) setLabels(r wire.SetLabelsRequest) (wire.Agent, error) {
-	a := d.Store.Agent(r.AgentID)
-	if a == nil {
-		return wire.Agent{}, &Error{Code: CodeNoSuchAgent, Message: "That session no longer exists."}
-	}
-	labels, err := changeLabels(a.Labels, r.Add, r.Remove, vocabulary(folderPath(a), d.Store.Agents()))
-	if err != nil {
-		return wire.Agent{}, err
-	}
-	return *d.change(a.ID, func(a *wire.Agent) { a.Labels = labels }), nil
+	return d.setRefLabels(r.AgentID, r.Add, r.Remove, wire.SessionLabelOwnerPerson)
 }
 
 // unarchive is the move unarchivedByUser: back to how it ended, finished for a turn that

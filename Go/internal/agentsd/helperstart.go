@@ -530,6 +530,8 @@ func (d *Daemon) queueHelper(caller *wire.Agent, prompt, runtimeID, model, effor
 	if title != "" {
 		a.Title = &title
 	}
+	a.LegacyRefScope = d.startRefScope(folder)
+	migrateRefLabels(&a, nil)
 	if err := d.Store.Save(a); err != nil {
 		return "", &Error{Code: wire.FailureCouldNotSave, Message: "Nothing was started: the queued agent could not be saved: " + err.Error()}
 	}
