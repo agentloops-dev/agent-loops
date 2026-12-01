@@ -4,7 +4,7 @@
 // After 24 hours ready the steps fold into one line. Read from the control plane's row, which it pushes as the machine
 // changes (`ControlMachine.setup`); the page says when it last heard (#5139).
 import { useEffect, useState } from "preact/hooks";
-import type { ControlMachine, MachineSetup, MachineSetupState } from "../protocol/generated";
+import type { ControlMachine, MachineSetup, MachineSetupState, MachineSetupStep } from "../protocol/generated";
 import type { Store } from "../model/store";
 import { failedStep, foldedLine, isReady, stepLine, stepName, stepStateWords, stepTime } from "../model/machineSetup";
 import { hostAnswers } from "../model/capabilities";
@@ -15,6 +15,7 @@ import { needsSignIn } from "./OfflineStrip";
 import { signInRuntime } from "./RuntimeSignInDialog";
 import { Icon, type IconName } from "./Icon";
 import { MachineScriptActions, RootSetupActions, showsSetupScripts } from "./MachineScripts";
+import { isWarned, rootFailedAdvice } from "../model/machineSetup";
 import { ask } from "./MessageKinds";
 
 export const marks: Record<MachineSetupState, IconName> = {
@@ -56,7 +57,7 @@ export function MachineSetupSection({ store, row, setup }: { store: Store; row: 
       <ol class="setup-steps">
         {setup.steps.map((step) => (
           <li key={step.id} class={`setup-step ${step.state}`}>
-            <span class="setup-mark"><Icon name={marks[step.state]} title={stepStateWords[step.state]} /></span>
+            <StepMark step={step} />
             <span class="setup-words">
               <span>{stepName(step)}</span>
               <span class="small quiet setup-line">{stepLine(step, now, hostAnswers(row.state), waitingForUser)}</span>
@@ -72,7 +73,9 @@ export function MachineSetupSection({ store, row, setup }: { store: Store; row: 
       </ol>
       {failed && (
         <>
-          <p class="failure" role="alert">{failed.error ?? `${stepName(failed)} failed.`}</p>
+          {failed.id === "root" && showsSetupScripts(store, row.id, Capability.machineRootSetup1)
+            ? <RootFailed machine={row.name} lines={failed.detail} />
+            : <p class="failure" role="alert">{failed.error ?? `${stepName(failed)} failed.`}</p>}
           <div class="row-actions">
             <button type="button" onClick={() => void store.retrySetup(row.id)}>Try Again</button>
             <button type="button" class="destructive" onClick={() => void remove()}>Delete Machine…</button>
@@ -87,6 +90,28 @@ export function MachineSetupSection({ store, row, setup }: { store: Store; row: 
       <h3 class="section-head" id="machine-setup">Set-up</h3>
       {folded ? <details><summary>{folded}</summary>{steps}</details> : steps}
     </section>
+  );
+}
+
+/** A step's mark: a warning for one done with a warning (#7154, *Not run*), as the window's MachineSetupSection. */
+function StepMark({ step }: { step: MachineSetupStep }) {
+  const warned = isWarned(step);
+  return (
+    <span class={warned ? "setup-mark warned" : "setup-mark"}>
+      <Icon name={warned ? "triangle-alert" : marks[step.state]} title={warned ? "Done, with a warning" : stepStateWords[step.state]} />
+    </span>
+  );
+}
+
+/** A failed Root set-up (#7154, gate 2's *page root failed*): root.log's last lines, and that a fixed root.sh needs a
+ * new machine. */
+function RootFailed({ machine, lines }: { machine: string; lines: string | undefined }) {
+  return (
+    <div role="alert">
+      <p class="failure">root.sh failed.</p>
+      {lines && <pre class="setup-output">{lines}</pre>}
+      <p class="small quiet">{rootFailedAdvice(machine)}</p>
+    </div>
   );
 }
 

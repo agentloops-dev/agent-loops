@@ -23,6 +23,31 @@ export function isReady(setup: MachineSetup): boolean {
   return setup.readyAt !== undefined || (setup.steps.length > 0 && setup.steps.every((s) => s.state === "done"));
 }
 
+/** A step done with a warning (#7154): a provider that can't run root set-up says *Put it in the image.* */
+export function isWarned(step: MachineSetupStep): boolean {
+  return step.state === "done" && step.warning === true;
+}
+
+/** Under a failed Root set-up (#7154): root.sh runs once, on the first boot, so a fixed one needs a new machine. */
+export function rootFailedAdvice(machine: string): string {
+  return `Fix root.sh, then make a new machine: ${machine} can’t run it again by itself. `
+    + "Or copy a command that you run as root there, then press Try Again. You can start sessions here.";
+}
+
+/** The root command sheet's lead (#7159): for a machine that no provider made, or one whose root.sh failed. */
+export function rootCommandLead(machine: string, failed: boolean): string {
+  return failed ? `Run this as root, or with sudo, on ${machine}:`
+    : `No provider makes ${machine}, so Agent Loops can’t be root there. Run this as root, or with sudo, on ${machine}:`;
+}
+
+/** Under the command (#7159). */
+export const rootCommandAfter = "It runs the root.sh that you approved, once. Then press Check.";
+
+/** Sudo on the machine is root for its agents (#7151, section 8). */
+export function rootSudoWarning(machine: string): string {
+  return `Where your user on ${machine} has sudo, agents there can become root too.`;
+}
+
 /** The step that stopped the run, if one failed. */
 export function failedStep(setup: MachineSetup): MachineSetupStep | undefined {
   return setup.steps.find((s) => s.state === "failed");
@@ -60,14 +85,15 @@ const seconds = (from: Date, to: Date) => (to.getTime() - from.getTime()) / 1000
 /** The chip in the page's header: *Setting up · 7 of 8*, *Ready · 3 min 42 s*, *Set-up failed · step 6 of 8*. */
 export function setupChip(setup: MachineSetup, now = new Date()): string {
   const total = setup.steps.length;
+  // A failed step first: Run Again of Your set-up can fail on a machine that was ready (#7155).
+  const failed = failedStep(setup);
+  if (failed) return `Set-up failed · step ${setup.steps.indexOf(failed) + 1} of ${total}`;
   if (isReady(setup)) {
     const ends = setup.steps.flatMap((s) => (s.endedAt === undefined ? [] : [s.endedAt]));
     const end = setup.readyAt !== undefined ? fromWireDate(setup.readyAt)
       : ends.length ? fromWireDate(Math.max(...ends) as typeof ends[number]) : now;
     return `Ready · ${duration(seconds(fromWireDate(setup.startedAt), end))}`;
   }
-  const failed = failedStep(setup);
-  if (failed) return `Set-up failed · step ${setup.steps.indexOf(failed) + 1} of ${total}`;
   return `Setting up · ${position(setup)} of ${total}`;
 }
 
@@ -121,7 +147,8 @@ export function stepLine(step: MachineSetupStep, now = new Date(), machineOnline
 /** The time a step took, or has taken so far; null before it began; *pool* for one a warm pool did. */
 export function stepTime(step: MachineSetupStep, now = new Date()): string | null {
   if (step.fromPool && step.state === "done") return "pool";
-  if (step.startedAt === undefined) return null;
+  // A step done with a warning ran nothing (#7154): no time.
+  if (isWarned(step) || step.startedAt === undefined) return null;
   return duration(seconds(fromWireDate(step.startedAt), step.endedAt !== undefined ? fromWireDate(step.endedAt) : now));
 }
 
