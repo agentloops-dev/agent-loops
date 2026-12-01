@@ -278,6 +278,7 @@ public extension DaemonAPI {
         public var startedAt: Date?
         public var endedAt: Date?
         public var nextAttemptAt: Date?
+        public var retryQueued: Bool?
         /// One line of what it is doing or did; for a failed Root set-up, root.log's last lines (#7154).
         public var detail: String?
         /// Why it failed, in the words of the provider or the machine.
@@ -291,12 +292,13 @@ public extension DaemonAPI {
 
         public init(id: String, state: State, startedAt: Date? = nil, endedAt: Date? = nil, detail: String? = nil,
                     error: String? = nil, fromPool: Bool? = nil, slower: Bool? = nil, hash: String? = nil,
-                    warning: Bool? = nil, nextAttemptAt: Date? = nil) {
+                    warning: Bool? = nil, nextAttemptAt: Date? = nil, retryQueued: Bool? = nil) {
             self.id = id
             self.state = state
             self.startedAt = startedAt
             self.endedAt = endedAt
             self.nextAttemptAt = nextAttemptAt
+            self.retryQueued = retryQueued
             self.detail = detail
             self.error = error
             self.fromPool = fromPool
