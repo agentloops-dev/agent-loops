@@ -16679,9 +16679,9 @@ type SessionSecrets struct {
 	Secrets []SessionSecret `json:"secrets"`
 }
 
-// A session's summary (#7321): at most 600 characters of text, when it was written, the turn that supplied it, and the model when known.
+// A session's SITREP (#7321, #8003): at most 1,000 UTF-8 bytes of text, when it was written, the turn that supplied it, and the model when known. State writing with no text means a SITREP was asked for and has not come; failed means the ask failed and may be sent again.
 type SessionSummary struct {
-	// What is going on: two to four sentences, at most 600 characters. Empty until the first is written.
+	// The working agent's report in short sentences, at most 1,000 UTF-8 bytes. Empty until the first is written.
 	Text string `json:"text"`
 
 	// When the text was written: the view's Last update.

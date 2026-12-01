@@ -107,6 +107,10 @@ type live struct {
 	denied string
 	// lastUpdate is when the runtime last sent a session/update (opencoderefusal.go).
 	lastUpdate atomic.Int64
+	// firstOutput is what this live knows of the first output of an allowance
+	// replacement's first prompt (allowancehandoff.go, #8037): firstOutputUnknown until
+	// it looks, then seen, or none to look for.
+	firstOutput atomic.Int32
 	// noticeTurn is the prompt entry of a turn that told parent notices (#7538), until the
 	// runtime answers it.
 	noticeTurn atomic.Pointer[wire.UUID]
@@ -869,8 +873,8 @@ func (l *live) turn() bool {
 	if a.Purpose == nil && d.flagOn(summaryFlag) {
 		l.beginSummaryTurn(turnEntry)
 		defer l.beginSummaryTurn("")
-		bs = append([]wire.ContentBlock{textBlock("Call update_session_summary with turn " + string(turnEntry) +
-			" when you reach a milestone, hit or clear a blocker, or need the person to act. Give the current status and next step before waiting.")}, bs...)
+		defer l.endSitrepRequest(q.ID)
+		bs = append([]wire.ContentBlock{textBlock("Call update_session_summary with turn " + string(turnEntry) + sitrepBrief)}, bs...)
 	}
 	bs, s, stopped := l.addTurnBrief(bs)
 	if stopped || s == nil {
@@ -1392,7 +1396,7 @@ func (d *Daemon) end(l *live, s wire.AgentState, why wire.EndedReason) {
 	}
 	why = d.endedReasonFor(l.id, s, why)
 	before := d.Store.Agent(l.id)
-	d.settleAllowanceFirstTurn(before, s == wire.AgentStateFinished && why == wire.EndedReasonEndTurn,
+	d.settleAllowanceFirstTurn(before, l.acceptedByOutput() || s == wire.AgentStateFinished && why == wire.EndedReasonEndTurn,
 		why == wire.EndedReasonAllowanceSpent || why == wire.EndedReasonRateLimited)
 	var wait *wire.ContinueWhenBack
 	var claim *wire.AllowanceHandoff
@@ -1715,6 +1719,9 @@ func (l *live) Update(n sdk.SessionNotification) {
 			l.noteLate()
 		}
 	}
+	if beginsWork(u) {
+		l.noteFirstOutput()
+	}
 	// What a message chunk held back goes before any other update (#1001).
 	if u.AgentMessageChunk == nil {
 		l.flushHeld()
@@ -1966,6 +1973,7 @@ func isAppToolTitle(title string) bool {
 // "" when the turn was stopped.
 func (l *live) Permission(ctx context.Context, p sdk.RequestPermissionRequest) string {
 	d := l.d
+	l.noteFirstOutput()
 	l.waitForToolCall(string(p.ToolCall.ToolCallId), 500*time.Millisecond)
 	req := wire.PermissionRequest{ID: store.NewUUID(), AgentID: l.id, ToolCall: toolCall(p.ToolCall), AskedAt: now(),
 		Options: []wire.PermissionOption{}}
