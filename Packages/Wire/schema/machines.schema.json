@@ -2334,6 +2334,15 @@
       "required": [],
       "additionalProperties": false
     },
+    "MachineEnvironment": {
+      "type": "string",
+      "enum": [
+        "development",
+        "test",
+        "staging",
+        "production"
+      ]
+    },
     "MachineEventsPage": {
       "type": "object",
       "description": "A machine's EventsPage in events/listAll (#5592).",
@@ -2489,6 +2498,542 @@
       ],
       "additionalProperties": false
     },
+    "MachineGroup": {
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string"
+        },
+        "name": {
+          "type": "string"
+        },
+        "provider": {
+          "$ref": "core.schema.json#/definitions/ProviderID"
+        },
+        "providerGroup": {
+          "type": "string"
+        },
+        "environment": {
+          "$ref": "#/definitions/MachineEnvironment"
+        },
+        "owner": {
+          "type": "string"
+        },
+        "install": {
+          "$ref": "#/definitions/MachineGroupInstallApproval"
+        },
+        "listedAt": {
+          "$ref": "core.schema.json#/definitions/WireDate"
+        },
+        "listProblem": {
+          "type": "string"
+        },
+        "desired": {
+          "type": "integer"
+        },
+        "min": {
+          "type": "integer"
+        },
+        "max": {
+          "type": "integer"
+        },
+        "rev": {
+          "type": "integer"
+        },
+        "forgotten": {
+          "type": "boolean"
+        },
+        "forgottenAt": {
+          "$ref": "core.schema.json#/definitions/WireDate"
+        },
+        "members": {
+          "type": "array",
+          "items": {
+            "$ref": "#/definitions/MachineGroupMember"
+          },
+          "maxItems": 500
+        },
+        "next": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "id",
+        "name",
+        "provider",
+        "providerGroup",
+        "environment",
+        "owner",
+        "rev",
+        "members"
+      ],
+      "additionalProperties": false
+    },
+    "MachineGroupApproveInstall": {
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string"
+        },
+        "newMembers": {
+          "type": "boolean"
+        },
+        "ssh": {
+          "$ref": "#/definitions/MachineGroupSSH"
+        },
+        "rev": {
+          "type": "integer"
+        }
+      },
+      "required": [
+        "id",
+        "newMembers",
+        "ssh",
+        "rev"
+      ],
+      "additionalProperties": false
+    },
+    "MachineGroupDiscover": {
+      "type": "object",
+      "properties": {
+        "provider": {
+          "$ref": "core.schema.json#/definitions/ProviderID"
+        }
+      },
+      "required": [
+        "provider"
+      ],
+      "additionalProperties": false
+    },
+    "MachineGroupDiscovered": {
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string"
+        },
+        "name": {
+          "type": "string"
+        },
+        "state": {
+          "type": "string"
+        },
+        "desired": {
+          "type": "integer"
+        },
+        "min": {
+          "type": "integer"
+        },
+        "max": {
+          "type": "integer"
+        },
+        "registered": {
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "id",
+        "name",
+        "state",
+        "registered"
+      ],
+      "additionalProperties": false
+    },
+    "MachineGroupDiscovery": {
+      "type": "object",
+      "properties": {
+        "groups": {
+          "type": "array",
+          "items": {
+            "$ref": "#/definitions/MachineGroupDiscovered"
+          },
+          "maxItems": 50
+        },
+        "more": {
+          "type": "integer"
+        }
+      },
+      "required": [
+        "groups"
+      ],
+      "additionalProperties": false
+    },
+    "MachineGroupGet": {
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string"
+        },
+        "cursor": {
+          "type": "string"
+        },
+        "limit": {
+          "type": "integer"
+        }
+      },
+      "required": [
+        "id"
+      ],
+      "additionalProperties": false
+    },
+    "MachineGroupHistory": {
+      "type": "object",
+      "properties": {
+        "events": {
+          "type": "array",
+          "items": {
+            "$ref": "#/definitions/MachineGroupHistoryEvent"
+          },
+          "maxItems": 200
+        },
+        "next": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "events"
+      ],
+      "additionalProperties": false
+    },
+    "MachineGroupHistoryEvent": {
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string"
+        },
+        "at": {
+          "$ref": "core.schema.json#/definitions/WireDate"
+        },
+        "state": {
+          "type": "string"
+        },
+        "description": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "at",
+        "state"
+      ],
+      "additionalProperties": false
+    },
+    "MachineGroupHistoryQuery": {
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string"
+        },
+        "cursor": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "id"
+      ],
+      "additionalProperties": false
+    },
+    "MachineGroupInstallAgain": {
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string"
+        },
+        "member": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "id",
+        "member"
+      ],
+      "additionalProperties": false
+    },
+    "MachineGroupInstallApproval": {
+      "type": "object",
+      "properties": {
+        "approvedBy": {
+          "type": "string"
+        },
+        "approvedAt": {
+          "$ref": "core.schema.json#/definitions/WireDate"
+        },
+        "newMembers": {
+          "type": "boolean"
+        },
+        "ssh": {
+          "$ref": "#/definitions/MachineGroupSSH"
+        }
+      },
+      "required": [
+        "approvedBy",
+        "approvedAt",
+        "newMembers",
+        "ssh"
+      ],
+      "additionalProperties": false
+    },
+    "MachineGroupLinkMember": {
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string"
+        },
+        "member": {
+          "type": "string"
+        },
+        "machine": {
+          "$ref": "#/definitions/MachineRef"
+        }
+      },
+      "required": [
+        "id",
+        "member",
+        "machine"
+      ],
+      "additionalProperties": false
+    },
+    "MachineGroupListQuery": {
+      "type": "object",
+      "properties": {
+        "provider": {
+          "$ref": "core.schema.json#/definitions/ProviderID"
+        },
+        "environment": {
+          "$ref": "#/definitions/MachineEnvironment"
+        }
+      },
+      "additionalProperties": false
+    },
+    "MachineGroupMember": {
+      "type": "object",
+      "properties": {
+        "providerId": {
+          "type": "string"
+        },
+        "name": {
+          "type": "string"
+        },
+        "state": {
+          "type": "string"
+        },
+        "address": {
+          "type": "string"
+        },
+        "machine": {
+          "$ref": "#/definitions/MachineRef"
+        },
+        "seenAt": {
+          "$ref": "core.schema.json#/definitions/WireDate"
+        },
+        "missingSince": {
+          "$ref": "core.schema.json#/definitions/WireDate"
+        },
+        "install": {
+          "$ref": "#/definitions/MachineGroupMemberInstall"
+        }
+      },
+      "required": [
+        "providerId",
+        "name",
+        "state",
+        "seenAt"
+      ],
+      "additionalProperties": false
+    },
+    "MachineGroupMemberInstall": {
+      "type": "object",
+      "properties": {
+        "state": {
+          "type": "string"
+        },
+        "at": {
+          "$ref": "core.schema.json#/definitions/WireDate"
+        },
+        "failure": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "state",
+        "at"
+      ],
+      "additionalProperties": false
+    },
+    "MachineGroupRegister": {
+      "type": "object",
+      "properties": {
+        "provider": {
+          "$ref": "core.schema.json#/definitions/ProviderID"
+        },
+        "providerGroup": {
+          "type": "string"
+        },
+        "environment": {
+          "$ref": "#/definitions/MachineEnvironment"
+        },
+        "name": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "provider",
+        "providerGroup",
+        "environment"
+      ],
+      "additionalProperties": false
+    },
+    "MachineGroupRemove": {
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string"
+        },
+        "removeMachines": {
+          "type": "boolean"
+        },
+        "rev": {
+          "type": "integer"
+        }
+      },
+      "required": [
+        "id",
+        "removeMachines",
+        "rev"
+      ],
+      "additionalProperties": false
+    },
+    "MachineGroupRequest": {
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "id"
+      ],
+      "additionalProperties": false
+    },
+    "MachineGroupRevision": {
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string"
+        },
+        "rev": {
+          "type": "integer"
+        }
+      },
+      "required": [
+        "id",
+        "rev"
+      ],
+      "additionalProperties": false
+    },
+    "MachineGroupSSH": {
+      "type": "object",
+      "properties": {
+        "user": {
+          "type": "string"
+        },
+        "port": {
+          "type": "integer"
+        }
+      },
+      "required": [
+        "user"
+      ],
+      "additionalProperties": false
+    },
+    "MachineGroupSet": {
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string"
+        },
+        "name": {
+          "type": "string"
+        },
+        "environment": {
+          "$ref": "#/definitions/MachineEnvironment"
+        },
+        "rev": {
+          "type": "integer"
+        }
+      },
+      "required": [
+        "id",
+        "rev"
+      ],
+      "additionalProperties": false
+    },
+    "MachineGroupSummary": {
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string"
+        },
+        "name": {
+          "type": "string"
+        },
+        "provider": {
+          "$ref": "core.schema.json#/definitions/ProviderID"
+        },
+        "providerGroup": {
+          "type": "string"
+        },
+        "environment": {
+          "$ref": "#/definitions/MachineEnvironment"
+        },
+        "owner": {
+          "type": "string"
+        },
+        "install": {
+          "$ref": "#/definitions/MachineGroupInstallApproval"
+        },
+        "listedAt": {
+          "$ref": "core.schema.json#/definitions/WireDate"
+        },
+        "listProblem": {
+          "type": "string"
+        },
+        "desired": {
+          "type": "integer"
+        },
+        "min": {
+          "type": "integer"
+        },
+        "max": {
+          "type": "integer"
+        },
+        "rev": {
+          "type": "integer"
+        },
+        "forgotten": {
+          "type": "boolean"
+        },
+        "forgottenAt": {
+          "$ref": "core.schema.json#/definitions/WireDate"
+        },
+        "memberCount": {
+          "type": "integer"
+        },
+        "machineCount": {
+          "type": "integer"
+        }
+      },
+      "required": [
+        "id",
+        "name",
+        "provider",
+        "providerGroup",
+        "environment",
+        "owner",
+        "rev",
+        "memberCount",
+        "machineCount"
+      ],
+      "additionalProperties": false
+    },
     "MachineHello": {
       "type": "object",
       "description": "machine/hello, on every connect of an uplink. `implementation` is `swift` or `go` (#1134).",
@@ -2641,6 +3186,12 @@
         },
         "provider": {
           "$ref": "core.schema.json#/definitions/ProviderID"
+        },
+        "group": {
+          "type": "string"
+        },
+        "member": {
+          "type": "string"
         },
         "workspace": {
           "type": "string"
@@ -3994,17 +4545,23 @@
             "options",
             "create",
             "delete",
-            "joinMarker"
-          ]
+            "joinMarker",
+            "groups_list",
+            "group_members",
+            "group_history"
+          ],
+          "description": "The three group calls require providers.carry/5."
         },
         "workspace": {
-          "type": "string"
+          "type": "string",
+          "description": "The provider group ID for group_members and group_history."
         },
         "name": {
           "type": "string"
         },
         "options": {
-          "$ref": "core.schema.json#/definitions/JSONValue"
+          "$ref": "core.schema.json#/definitions/JSONValue",
+          "description": "For group reads, a ProviderGroupPageOptions value."
         },
         "firstBoot": {
           "type": "string"
@@ -4080,6 +4637,72 @@
       ],
       "additionalProperties": false
     },
+    "ProviderGroupHistoryPage": {
+      "type": "object",
+      "properties": {
+        "history": {
+          "type": "array",
+          "items": {
+            "$ref": "#/definitions/MachineGroupHistoryEvent"
+          },
+          "maxItems": 200
+        },
+        "next": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "history"
+      ],
+      "additionalProperties": false
+    },
+    "ProviderGroupMembersPage": {
+      "type": "object",
+      "properties": {
+        "members": {
+          "type": "array",
+          "items": {
+            "$ref": "#/definitions/MachineInfo"
+          },
+          "maxItems": 200
+        },
+        "next": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "members"
+      ],
+      "additionalProperties": false
+    },
+    "ProviderGroupPageOptions": {
+      "type": "object",
+      "properties": {
+        "cursor": {
+          "type": "string"
+        }
+      },
+      "additionalProperties": false
+    },
+    "ProviderGroupsPage": {
+      "type": "object",
+      "properties": {
+        "groups": {
+          "type": "array",
+          "items": {
+            "$ref": "#/definitions/ProviderMachineGroup"
+          },
+          "maxItems": 200
+        },
+        "next": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "groups"
+      ],
+      "additionalProperties": false
+    },
     "ProviderList": {
       "type": "object",
       "description": "providers/list and control/providersChanged.",
@@ -4093,6 +4716,35 @@
       },
       "required": [
         "providers"
+      ],
+      "additionalProperties": false
+    },
+    "ProviderMachineGroup": {
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string"
+        },
+        "name": {
+          "type": "string"
+        },
+        "state": {
+          "type": "string"
+        },
+        "desired": {
+          "type": "integer"
+        },
+        "min": {
+          "type": "integer"
+        },
+        "max": {
+          "type": "integer"
+        }
+      },
+      "required": [
+        "id",
+        "name",
+        "state"
       ],
       "additionalProperties": false
     },
@@ -4374,6 +5026,7 @@
         },
         "capabilities": {
           "type": "array",
+          "description": "Includes groups when the provider serves both groups_list and group_members.",
           "items": {
             "type": "string"
           }

@@ -16,6 +16,8 @@ func (d *Daemon) Capabilities() []string {
 		_, ok := d.handlers[m]
 		return ok || slices.Contains(carriedMethods, m)
 	}, wire.DeclaredCapabilities["host"]...)
+	// Group carry dispatch will advertise this version when all three calls work.
+	list = slices.DeleteFunc(list, func(c string) bool { return c == wire.CapProvidersCarry5 })
 	if drop := os.Getenv("AGENTS_TEST_DROP_CAPABILITIES"); drop != "" {
 		gone := strings.Split(drop, ",")
 		list = slices.DeleteFunc(list, func(c string) bool { return slices.Contains(gone, c) })

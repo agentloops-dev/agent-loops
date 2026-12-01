@@ -28,7 +28,7 @@ import (
 const (
 	// store-bounds: kind=document; size=1MiB (16KiB a record, tombstones 1MiB more); age=until-deleted; applied=on write, and the hourly sweep forgets a client whose key expired
 	ClientsPrefix = "v1/clients/"
-	// store-bounds: kind=document; size=1MiB (32KiB a record, tombstones 1MiB more); age=until-deleted; applied=on write, and the hourly sweep removes a machine with no workspace whose key expired
+	// store-bounds: kind=document; size=1MiB for standalone machines (32KiB a record, tombstones 1MiB more) and 2000 group members; age=until-deleted; applied=on write, and the hourly sweep removes a machine with no workspace whose key expired
 	MachinesPrefix = "v1/machines/"
 	// OldMachinesPrefix is where builds before #2316 kept machines: moved to
 	// MachinesPrefix when a store opens or is copied (#2662).

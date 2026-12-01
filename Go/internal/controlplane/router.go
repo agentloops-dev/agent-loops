@@ -2055,7 +2055,9 @@ func (r *Router) BroadcastControlEach(method string, params func(person string) 
 	// Asked outside the lock: it reads records and the providers.
 	lines := map[string]string{}
 	for person := range persons {
-		lines[person] = wrap("", notification(method, params(person)))
+		if value := params(person); value != nil {
+			lines[person] = wrap("", notification(method, value))
+		}
 	}
 	r.mu.Lock()
 	defer r.mu.Unlock()

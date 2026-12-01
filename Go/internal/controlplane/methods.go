@@ -144,6 +144,9 @@ var own = methodSet(
 	"groups/remove",
 	"groups/set",
 	"groups/setRole",
+	"machineGroups/get",
+	"machineGroups/list",
+	"machineGroups/set",
 	"machines/approveJoin",
 	"machines/checkAgain",
 	"machines/deletePreview",
@@ -312,6 +315,7 @@ var writes = methodSet(
 	"groups/remove",
 	"groups/set",
 	"groups/setRole",
+	"machineGroups/set",
 	"machines/approveJoin",
 	"machines/denyJoin",
 	"machines/detect",
@@ -414,6 +418,8 @@ func (m *Methods) Handle(method string, params json.RawMessage, from Caller) (an
 		return m.status(from), nil
 	case "maturity/complete":
 		return m.completeMaturity(ctx, params, from)
+	case "machineGroups/get", "machineGroups/list", "machineGroups/set":
+		return m.machineGroupMethod(ctx, method, params, from)
 	case "machines/list":
 		return m.hostList(from, params)
 	case "artifacts/get", "artifacts/getPolicy", "artifacts/list", "artifacts/put", "artifacts/restore", "artifacts/setPolicy", "artifacts/verify", "artifacts/versions":
@@ -1056,11 +1062,18 @@ func (m *Methods) hostList(from Caller, params json.RawMessage) (any, error) {
 		}
 	}
 	var rows []machineFacts
+	groupNames := map[string]string{}
 	admin := m.s.isAdmin(m.callerPerson(from))
 	for _, h := range m.records.Machines() {
 		// A machine with only the control role is shown to admins only (#6609).
 		if (h.ControlOnly() && admin) || (!h.ControlOnly() && m.owns(from, h.ID)) {
-			rows = append(rows, m.machineFactsOf(h))
+			groupID := deref(h.Group)
+			name, cached := groupNames[groupID]
+			if !cached && groupID != "" {
+				name = m.machineGroupLabel(h)
+				groupNames[groupID] = name
+			}
+			rows = append(rows, m.machineFactsOf(h, name))
 		}
 	}
 	return m.listMachines(rows, query)
@@ -1139,11 +1152,17 @@ func (m *Methods) removeHostIf(ctx context.Context, host string, from Caller, st
 
 // hostRow is one machines/list row, as it stands now.
 func (m *Methods) hostRow(h records.MachineRecord) wire.ControlMachine {
+	automatic := autoLabels(h, m.machineGroupLabel(h))
+	return m.hostRowWithLabels(h, machineLabels(h, automatic), automatic)
+}
+
+func (m *Methods) hostRowWithLabels(h records.MachineRecord, labels, automatic []string) wire.ControlMachine {
 	state, _ := m.router.Described(h.ID)["state"].(string)
 	row := wire.ControlMachine{ID: wire.MachineRef(h.ID), Name: h.Name, Platform: h.Platform, Version: h.Version, State: state,
 		Reach: "dialOut", MachineID: h.MachineID,
 		Owner: optional(m.s.ownerOf(h.ID))}
 	row.Roles = machineRoles(h)
+	row.Group, row.Environment = h.Group, h.Environment
 	if raw, ok := h.Extra["implementation"]; ok {
 		var impl string
 		// An implementation that is not a string is not said.
@@ -1160,7 +1179,7 @@ func (m *Methods) hostRow(h records.MachineRecord) wire.ControlMachine {
 		level, at := n.level, wire.DateOf(n.at)
 		row.Capacity, row.LoadPerCore5, row.CapacityAt = &level, n.load5, &at
 	}
-	row.Labels, row.AutoLabels = machineLabels(h), autoLabels(h)
+	row.Labels, row.AutoLabels = labels, automatic
 	row.Workspace = m.router.Workspace(h.ID)
 	row.Setup = m.s.machineSetup(context.Background(), h.ID)
 	if m.s.tunnels != nil {

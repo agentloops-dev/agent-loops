@@ -41,10 +41,11 @@ func joinTeamRefusal(message, version string, missing []string) *RPCError {
 	return &RPCError{Code: updateToJoinTeam, Message: message, Data: data}
 }
 
-// capabilities is the control plane's own list: it answers every method of
-// control.openrpc.json (TestControlPlaneAnswersItsDocument), and declares the rest.
+// capabilities is the control plane's own list: it answers the registered machine group methods and the rest of control.openrpc.json.
 func capabilities() []string {
-	return wire.Served(wire.ControlCapabilities, wire.ControlNotifications, func(string) bool { return true },
+	return wire.Served(wire.ControlCapabilities, wire.ControlNotifications, func(method string) bool {
+		return !strings.HasPrefix(method, "machineGroups/") || own[method]
+	},
 		wire.DeclaredCapabilities["control"]...)
 }
 
