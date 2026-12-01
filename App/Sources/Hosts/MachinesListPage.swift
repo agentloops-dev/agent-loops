@@ -27,6 +27,12 @@ struct MachinesListPage: View {
     @State private var stopping: (hosts: [MachineRef], names: [String])?
     /// Delete…, asked once the machines said what work on them is not pushed.
     @State private var deleting: (hosts: [MachineRef], question: String)?
+    /// Machine groups are in work (#7972): their filters show only with the flag on.
+    @AppStorage(FeatureFlag.machineGroups.key, store: WindowDefaults.store) private var groupsOn = false
+    /// The person's machine groups' names by ID; nil from a control plane without them.
+    @State private var groupNames: [String: String]?
+
+    private var showsGroups: Bool { groupsOn && groupNames != nil }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
@@ -50,6 +56,7 @@ struct MachinesListPage: View {
             guard !Task.isCancelled else { return }
             await read(choice)
         }
+        .task(id: groupsOn) { await readGroups() }
         // The control plane's level, read again as the page opens (#6591).
         .task(id: model.showsControlPlaneMachine) {
             if model.showsControlPlaneMachine, let control = model.controlRequests { await model.controlCapacity.read(control) }
@@ -100,7 +107,52 @@ struct MachinesListPage: View {
                 }
             }
             .fixedSize()
+            if showsGroups { groupFilters }
             Spacer()
+        }
+    }
+
+    /// Machine group and Environment (#7972, gate 2 board "Machines filters").
+    @ViewBuilder
+    private var groupFilters: some View {
+        let names = (groupNames ?? [:]).sorted { $0.value.localizedStandardCompare($1.value) == .orderedAscending }
+        Picker("Machine group", selection: $choice.group) {
+            Text("All machine groups").tag(String?.none)
+            ForEach(names, id: \.key) { Text($0.value).tag(Optional($0.key)) }
+        }
+        .fixedSize()
+        Picker("Environment", selection: $choice.environment) {
+            Text("All environments").tag(DaemonAPI.MachineEnvironment?.none)
+            ForEach(DaemonAPI.MachineEnvironment.allCases, id: \.self) {
+                Text(MachineGroupWords.title($0)).tag(Optional($0))
+            }
+        }
+        .fixedSize()
+    }
+
+    /// A machine's state, then its environment and group when groups show.
+    private func stateLine(_ row: DaemonAPI.ControlMachine) -> String {
+        var parts = [MachineListChoice.stateWords(row)]
+        if showsGroups {
+            parts.append(MachineGroupWords.title(row.environment ?? .development))
+            if let group = row.group { parts.append(groupNames?[group] ?? "Machine group") }
+        }
+        return parts.joined(separator: " · ")
+    }
+
+    private func readGroups() async {
+        guard groupsOn, let control = model.controlRequests else {
+            groupNames = nil
+            choice.group = nil
+            choice.environment = nil
+            return
+        }
+        do {
+            let groups = try await control.call(DaemonAPI.Method.machineGroupsList, DaemonAPI.MachineGroupListQuery(),
+                                                returning: [DaemonAPI.MachineGroupSummary].self)
+            groupNames = Dictionary(groups.map { ($0.group.id, $0.group.name) }, uniquingKeysWith: { first, _ in first })
+        } catch {
+            groupNames = nil
         }
     }
 
@@ -160,7 +212,7 @@ struct MachinesListPage: View {
                     if model.runsControlPlane(row.id) {
                         controlLines(row)
                     } else {
-                        Text(MachineListChoice.stateWords(row)).appText(.fine).foregroundStyle(.secondary).lineLimit(1)
+                        Text(stateLine(row)).appText(.fine).foregroundStyle(.secondary).lineLimit(1)
                     }
                 }
             }
