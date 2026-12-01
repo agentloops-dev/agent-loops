@@ -835,59 +835,16 @@ func (d *Daemon) continueInNewSession(r wire.ContinueInNewSessionRequest) (wire.
 	}
 	// A retry of a start that already happened answers with that session. When this chat
 	// is still paused, the first try's archive did not finish, so this try archives it.
-	if r.RequestID != nil {
-		var existing wire.UUID
-		for _, s := range d.Store.Agents() {
-			if s.StartRequestID != nil && *s.StartRequestID == *r.RequestID {
-				existing = s.ID
-				break
-			}
-		}
-		if existing != "" {
-			if a := d.Store.Agent(r.AgentID); a != nil && a.State != wire.AgentStateArchived {
-				if !pausedBySpentAllowance(a) {
-					return "", &Error{Code: CodeInvalidParams, Message: "Only a chat whose allowance ran out can continue in a new session."}
-				}
-				if err := d.archive(r.AgentID); err != nil {
-					return "", err
-				}
-			}
-			return existing, nil
-		}
+	if existing, err := d.answerContinuationRetry(r); existing != "" || err != nil {
+		return existing, err
 	}
-	// The chat is claimed in one change with the check that it is paused: its own wait
-	// (continueNow) must not send it on between the check and the archive, or its turn
-	// would run on after the archive and the retry would find it running.
-	var claimed bool
-	var wait *wire.ContinueWhenBack
-	a := d.change(r.AgentID, func(s *wire.Agent) {
-		if !pausedBySpentAllowance(s) || handoffHolds(s) {
-			return
-		}
-		claimed, wait = true, s.ContinueWhenBack
-		s.ContinueWhenBack = nil
-		if len(s.QueuedPrompts) > 0 && sentToContinue(&s.QueuedPrompts[0]) {
-			s.QueuedPrompts = append([]wire.QueuedPrompt{}, s.QueuedPrompts[1:]...)
-		}
-	})
-	if a == nil {
-		return "", noSuchAgent()
-	}
-	if !claimed {
-		return "", &Error{Code: CodeInvalidParams, Message: "Only a chat whose allowance ran out can continue in a new session."}
-	}
-	start := continuationStart(a, r.RequestID)
-	id, err := d.start(start)
+	a, wait, err := d.claimPausedChat(r.AgentID)
 	if err != nil {
-		// A start that fails leaves the chat waiting as it was.
-		if wait != nil {
-			d.change(r.AgentID, func(s *wire.Agent) {
-				if s.ContinueWhenBack == nil && pausedBySpentAllowance(s) {
-					s.ContinueWhenBack = wait
-					d.armContinue(r.AgentID, *wait)
-				}
-			})
-		}
+		return "", err
+	}
+	id, err := d.start(continuationStart(a, r.RequestID))
+	if err != nil {
+		d.restoreWait(r.AgentID, wait) // a start that fails leaves the chat waiting as it was
 		return "", err
 	}
 	d.change(id, func(s *wire.Agent) {
@@ -901,6 +858,76 @@ func (d *Daemon) continueInNewSession(r wire.ContinueInNewSessionRequest) (wire.
 		return "", err
 	}
 	return id, nil
+}
+
+// answerContinuationRetry is the session that r's requestID already started, with the old
+// chat archived when its first try left it paused; "" when r is a first try.
+func (d *Daemon) answerContinuationRetry(r wire.ContinueInNewSessionRequest) (wire.UUID, error) {
+	if r.RequestID == nil {
+		return "", nil
+	}
+	var existing wire.UUID
+	for _, s := range d.Store.Agents() {
+		if s.StartRequestID != nil && *s.StartRequestID == *r.RequestID {
+			existing = s.ID
+			break
+		}
+	}
+	if existing == "" {
+		return "", nil
+	}
+	if a := d.Store.Agent(r.AgentID); a != nil && a.State != wire.AgentStateArchived {
+		if !pausedBySpentAllowance(a) {
+			return "", errNotPausedToContinue()
+		}
+		if err := d.archive(r.AgentID); err != nil {
+			return "", err
+		}
+	}
+	return existing, nil
+}
+
+func errNotPausedToContinue() error {
+	return &Error{Code: CodeInvalidParams, Message: "Only a chat whose allowance ran out can continue in a new session."}
+}
+
+// claimPausedChat checks that the chat is paused by its spent allowance in the same change
+// that clears its wait and any prompt that wait sent: its own wait (continueNow) must not
+// send it on between the check and the archive, or its turn would run on after the archive
+// and a retry would find it running. It returns the chat and the wait it had.
+func (d *Daemon) claimPausedChat(id wire.UUID) (*wire.Agent, *wire.ContinueWhenBack, error) {
+	var claimed bool
+	var wait *wire.ContinueWhenBack
+	a := d.change(id, func(s *wire.Agent) {
+		if !pausedBySpentAllowance(s) || handoffHolds(s) {
+			return
+		}
+		claimed, wait = true, s.ContinueWhenBack
+		s.ContinueWhenBack = nil
+		if len(s.QueuedPrompts) > 0 && sentToContinue(&s.QueuedPrompts[0]) {
+			s.QueuedPrompts = append([]wire.QueuedPrompt{}, s.QueuedPrompts[1:]...)
+		}
+	})
+	if a == nil {
+		return nil, nil, noSuchAgent()
+	}
+	if !claimed {
+		return nil, nil, errNotPausedToContinue()
+	}
+	return a, wait, nil
+}
+
+// restoreWait puts back the wait that claimPausedChat took, when the chat still has none.
+func (d *Daemon) restoreWait(id wire.UUID, wait *wire.ContinueWhenBack) {
+	if wait == nil {
+		return
+	}
+	d.change(id, func(s *wire.Agent) {
+		if s.ContinueWhenBack == nil && pausedBySpentAllowance(s) {
+			s.ContinueWhenBack = wait
+			d.armContinue(id, *wait)
+		}
+	})
 }
 
 func continuationStart(a *wire.Agent, requestID *wire.UUID) wire.StartRequest {
