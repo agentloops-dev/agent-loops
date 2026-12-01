@@ -350,7 +350,7 @@ private struct DashboardRow: View {
                     .padding(.leading, 24)
             }
             ForEach(item.sessions) { session in
-                DashboardSessionLine(session: session)
+                DashboardSessionLine(session: session, rowMark: item.mark)
                 if session.mark == .needsYou {
                     DashboardCards(agentID: session.agent.id)
                         .environment(\.cardKeys, session.agent.id == keysFor)
@@ -435,12 +435,17 @@ private struct DashboardPullChip: View {
 private struct DashboardSessionLine: View {
     @Environment(AppModel.self) private var model
     let session: Dashboard.Session
+    /// The row's own mark: the line draws its mark only when it differs, so an icon shows once (#5807).
+    let rowMark: Dashboard.Mark
 
     var body: some View {
         let agent = session.agent
         Button { model.openAgent(agent.id) } label: {
             HStack(alignment: .center, spacing: 8) {
+                // Hidden, not removed, so the titles stay in line; the status text says the state.
                 DashboardMark(mark: session.mark, agent: session.agent)
+                    .opacity(session.mark == rowMark ? 0 : 1)
+                    .accessibilityHidden(session.mark == rowMark)
                 Text(title(agent)).lineLimit(1)
                 // High or low (#5849), as the session list marks it.
                 if let chip = WorkPriorityChip(agent) { chip }
