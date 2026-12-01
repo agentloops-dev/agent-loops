@@ -3,7 +3,7 @@ import SwiftUI
 
 /// The Dashboard (#5511, PoC #5534): one place to see what is being worked on, on this Mac. The
 /// counts on top, the epics' cards with their progress, then a row per work item under Needs you,
-/// Working and Waiting (#5698), each with its sessions, its pull request and checks; finished work leaves (#5695).
+/// Working, Waiting (#5698) and Done (finished, not read yet; #5850), each with its sessions, its pull request and checks; finished work leaves (#5695).
 /// What waits on the person is answered on its row, with the chat's own cards. A row's title
 /// opens its Work page; a session opens its chat. No releases and no cost (Alex, 2026-11-14).
 ///
@@ -82,7 +82,7 @@ struct DashboardView: View {
         .padding(.top, 40)
     }
 
-    /// ✋ 2 need you · ● 3 working · the beacon and 2 waiting: each one lists only its section.
+    /// ✋ 2 need you · ● 3 working · the beacon and 2 waiting · ✓ 2 done: each one lists only its section.
     private func counts(_ board: Dashboard.Board) -> some View {
         HStack(spacing: 10) {
             ForEach(Dashboard.Section.allCases) { section in
@@ -191,6 +191,7 @@ extension Dashboard.Section {
         case .needsYou: .needsYou
         case .working: .working
         case .waiting: .waiting
+        case .done: .done
         }
     }
 
@@ -199,6 +200,7 @@ extension Dashboard.Section {
         case .needsYou: n == 1 ? "needs you" : "need you"
         case .working: "working"
         case .waiting: "waiting"
+        case .done: "done"
         }
     }
 }
