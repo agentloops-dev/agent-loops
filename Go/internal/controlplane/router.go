@@ -14,6 +14,7 @@ import (
 	"github.com/agentloops-dev/agent-loops/Go/internal/controlplane/notices"
 	"github.com/agentloops-dev/agent-loops/Go/internal/controlplane/providers"
 	"github.com/agentloops-dev/agent-loops/Go/internal/controlplane/records"
+	"github.com/agentloops-dev/agent-loops/Go/internal/fastjson"
 	"github.com/agentloops-dev/agent-loops/Go/internal/machinelock"
 	"github.com/agentloops-dev/agent-loops/Go/wire"
 	"github.com/coder/websocket"
@@ -1273,7 +1274,7 @@ func (r *Router) DeliverKept(method string, params any, client, kind, host strin
 // DeliverSigned is DeliverKept for a request its sender signed (#3492): a client's kept
 // request, or a machine's call to another machine. It goes as it was signed.
 func (r *Router) DeliverSigned(d wire.LockDelivery, client, kind, host string, patience time.Duration) *message {
-	if !json.Valid([]byte(d.Params)) {
+	if !fastjson.Valid([]byte(d.Params)) {
 		return nil
 	}
 	return r.deliver(func(id string) string { return signedRequest(id, d) }, client, kind, host, patience)
