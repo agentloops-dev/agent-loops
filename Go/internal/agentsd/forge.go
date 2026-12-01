@@ -774,6 +774,9 @@ func (d *Daemon) forgeItem(ctx context.Context, kind string, r wire.ForgeItemReq
 	if err != nil {
 		return wire.ForgeItemDetail{}, forgeCannotErr(method, f, err)
 	}
+	if out.Start != nil {
+		out.Start.WorksOn = forgeWorkRefs(out.Item)
+	}
 	out.Actions = f.Caps().itemActions(out)
 	if kind == lineage.KindPR {
 		out.Viewer = d.forgeViewer(f.Name())

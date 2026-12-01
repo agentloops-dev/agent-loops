@@ -206,7 +206,7 @@ func (d *Daemon) namingBrief(a *wire.Agent) string {
 	return "You are " + you + "; I am " + name + ". In a question to me (a form card, a turn " +
 		"ending on my answer, a question in a reply), write \"" + runtime + " (this agent) will…\" " +
 		"and \"" + name + ", do you want…?\", never a bare \"I\" or \"you\". Elsewhere, plain \"I\" " +
-		"and \"you\" are fine. Name other agents by their title; refer to me by name or " + refer + "."
+		"and \"you\" are fine. Name other agents by their title; refer to me by name or " + refer + "." + workRefsLine(a)
 }
 
 // personName is PersonSettings.effectiveName: the name set, else the first name of this
@@ -286,7 +286,7 @@ func workflowsBrief(runtimeID string) string {
 
 // helpersBrief is Briefing.helpers (028, #940): every agent is told, a helper too, with the
 // limits said before the first call rather than learnt from a refusal.
-const helpersBrief = "For work that can run alongside yours, use start_session within my limits " +
+const helpersBrief = "For work that can run alongside yours, use start_session (works_on supplies the full forge refs for its work) within my limits " +
 	"on how many may run and be kept. Stop the sessions you started with stop_session when they are done, and " +
 	"archive them once their work is merged or abandoned. Do not start one for work you could " +
 	"simply do yourself. When one you started asks for a permission (agent.asked_permission), you may " +
@@ -321,7 +321,7 @@ func toolsBrief(browser, screen, bot, github bool) string {
 	lines := []string{
 		"- notify: tell me that something happened, when you have no question for me.",
 		"- set_session_refs: add or remove work refs for this session. Use each item's full forge identity.",
-		"- set_session_labels: label this session #<n> for an issue or P#<n> for a pull request. This links them to it.",
+		"- set_session_labels: add or remove labels used to organize this session. Use set_session_refs for forge work.",
 		"- set_session_priority: set this session's priority, or one you started (start_session takes priority too), when I give it one its issue does not: a higher one goes first for a shared resource. Leave it unset and it follows its issue, else its starter.",
 		"- docs_search, then docs_read: find the docs for your work, in this folder and its docs connectors.",
 		"- estimate_issue: say what an issue or an epic will cost and take.",

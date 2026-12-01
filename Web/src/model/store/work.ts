@@ -1,4 +1,5 @@
 // What the page holds, as the Work class: its state, in slices (#5384).
+import type { Start } from "../../views/chat/appViewBridge";
 import type { ExportImportBusy } from "../exports";
 import { type HeardLiveFrame } from "../liveTile";
 import { computed, signal, type ReadonlySignal, type Signal } from "@preact/signals";
@@ -165,7 +166,7 @@ export class Work {
 
   /** A new agent a view filled in (#834, agents/start-agent), for the new-agent form on that
    *  folder to take: the prompt, the labels and the worktree. Starting it is still the person's move. */
-  readonly offeredStart = signal<{ host: string; folder: string; start: { prompt: string; labels: string[]; worktree?: string | undefined; branch?: string | undefined } } | null>(null);
+  readonly offeredStart = signal<{ host: string; folder: string; start: Start } | null>(null);
 
   /**
    * How to draw each CSV an agent showed as a chart (#836), by `host|path`: from `agent/showFile`
