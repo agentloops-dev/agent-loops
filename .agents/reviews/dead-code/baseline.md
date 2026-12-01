@@ -134,3 +134,22 @@ Added 2026-10-29 (`2026-10-29.md`, the first complete `GOOS=darwin -test` scan):
   and an Apple API, not old-build shims (added 2026-11-28).
 - `Go/internal/controlplane/mesh.go` "copies that hold hosts": the narrow grep matches
   `old host` inside "hold hosts". It is not a compatibility reader (added 2026-11-28).
+- `Go/internal/agentsd/sessionrefs.go` (`legacyRefEvidence`, `compatibleRefLabel`,
+  `setRefLabels`, `syncRefLabels`), `sessionreflineage.go` `hasLegacyRefCoordinates`,
+  `wire.Agent.LegacyRefScope`, `SessionWorkRef.legacyLabel` and the other "legacy label"
+  readers of #8005: "legacy" is the session-label API, which agents (`set_session_labels`)
+  and clients still call beside typed refs. Live (added 2026-12-01).
+- `admissionstarts.go` `compatibilityRow`, `sessionadmission.go` `legacyPendingStart`,
+  `sessionadmission/admission.go` legacy admission, `controlplane/setupscript.go`
+  `legacyUnknown`, `teamevents.go` ("older hosts … without calling claimRun") and
+  `usersettings/auto.go` (a legacy client's write): peers of another version, live in
+  v0.x (added 2026-12-01).
+- `DaemonAPI.swift` `agentsSetRefs`: a mirror of `agents/setRefs`, as the other wire
+  mirrors (added 2026-12-01).
+- First-start cleanups `removeOldSignInFiles` (#7774), `retiredReadyMade` and
+  `sweepOldCheckSuggestions` (#7876) and `takeNewName` (#7953): each has a caller; whether
+  to keep them is D6, for Alex. Not dead (added 2026-12-01).
+- `hostsetup/reportqueue.go` (an entry with no time), `artifacts/integrity.go`
+  `legacyDigest`, `browser.go` `endLeftover`'s retired profile and `lineageplanning.go`'s
+  legacy planning path: readers of older records, in D5 (#6023). Not dead
+  (added 2026-12-01).
