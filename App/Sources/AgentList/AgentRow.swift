@@ -427,8 +427,12 @@ struct AgentRow: View {
                 // Branching leaves the original alone and carries the history so far.
                 Button("Branch") { Task { await model.fork(agent.id) } }
                 // Under a lead (#7539): the sheet with every placement, and the top at once.
+                // The issues and pull requests it works on (#7938, flag session-refs).
+                if model.canEditRefs(agent) {
+                    Button(SessionWorkRefs.editTitle) { model.editingRefs = agent.id }
+                }
                 if model.canSetParent(agent) {
-                    Button(SessionParents.moveUnderLead) { model.movingUnderLead = agent.id }
+                    Button(model.parentMenuTitle) { model.movingUnderLead = agent.id }
                     if SessionParents.effectiveParent(of: agent) != nil {
                         Button(SessionParents.moveToTop) { Task { await model.setParent(agent.id, .top) } }
                     }

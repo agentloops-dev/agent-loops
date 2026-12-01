@@ -10551,6 +10551,14 @@ export interface Meeting {
   sentThroughSeq: number;
   /** Its segments aged out (90 days): the notes and the action items stay. */
   segmentsRemoved?: boolean;
+  /**
+   * The meeting's Markdown file (#8016), relative to its folder, as docs/meetings/<name>.md: its
+   * notes and the issues it filed. Chosen at the first write and kept, so a new title or another
+   * meeting of the same title never moves or overwrites it. Absent before the first write.
+   */
+  notesFile?: string;
+  /** Why the last write of notesFile failed; absent after a write that worked. */
+  notesFileError?: string;
   updatedAt: WireDate;
 }
 
@@ -11895,6 +11903,34 @@ export interface OutsideAccount {
 /** The accounts part of the person's settings (#3967), and machine/accounts' answer. */
 export interface OutsideAccounts {
   accounts: OutsideAccount[];
+}
+
+/**
+ * An owned document that a prompt can attach. Attach it as a resource link to its ref; the host
+ * checks it out in the session's folder before the prompt goes.
+ */
+export interface OwnedDocument {
+  /** agents:artifact:<topic>#<id> */
+  ref: string;
+  /** Its path in the folder, under .agents/artifacts/. */
+  path: string;
+  title: string;
+}
+
+/**
+ * artifacts/owned's answer: empty when the folder has no project, the artifacts feature is off or
+ * this machine has no access.
+ */
+export interface OwnedDocumentList {
+  documents: OwnedDocument[];
+}
+
+/**
+ * artifacts/owned (#7995): the owned documents that a prompt in this folder can attach. The folder
+ * is a joined folder, or a linked worktree of one.
+ */
+export interface OwnedDocumentsAsk {
+  folder: URLString;
 }
 
 /**
@@ -13576,6 +13612,11 @@ export interface ProviderSSH {
    * it, from the address and pin it names.
    */
   hostCode?: string;
+  /**
+   * installMember (#8086): the member's environment runs no sessions, so install.sh gets
+   * --no-runtimes and installs the host only, with no runtime, toolset or MCP server.
+   */
+  noRuntimes?: boolean;
   destination: string;
   /** The codespace's name, for gh. */
   codespace?: string;
@@ -18707,6 +18748,12 @@ export interface Workflow {
   holdStarts?: boolean;
   /** When true, high-priority sessions can start during this hold. */
   holdStartsExceptHigh?: boolean;
+  /**
+   * priority: (#8047): high, medium or low; absent for none. Each session a run starts is started
+   * with it, so it wins over the priority the session would take from its issue;
+   * set_session_priority on the session still overrides it.
+   */
+  priority?: SessionPriority;
 }
 
 export interface WorkflowApproval {
@@ -18934,6 +18981,11 @@ export interface WorkflowSettingsRequest {
   whenDone?: string;
   continueWhenBack?: boolean;
   /**
+   * The priority: to write (#8047): high, medium or low; empty or none takes priority: out. Left
+   * out means left alone.
+   */
+  priority?: string;
+  /**
    * runs-on: (#1761, FR-034), which replaced hosts:: labels a machine must all have to run it: its
    * id, its os (macos, linux), its provider, and its user's or bot's name. None runs on every
    * machine of each person who turned it on.
@@ -19046,6 +19098,11 @@ export interface WorkflowWriteRequest {
 export interface WorkflowsListRequest {
   folder?: URLString;
   scope?: "folder" | "user";
+  /**
+   * Only this workflow of the folder, from the files as last read: no new scan of every folder's
+   * workflows (#7888).
+   */
+  workflowID?: string;
 }
 
 export type WorktreeChoice =
@@ -20872,7 +20929,7 @@ export const Shapes: Record<string, { required: readonly string[]; optional: rea
   MarketplacesListAnswer: { required: ["marketplaces"], optional: ["problem"] },
   MarketplacesListRequest: { required: [], optional: ["kind", "destination"] },
   MaturityCompletion: { required: ["featureId", "completionId", "buildId", "success", "completed", "eligible", "backgroundRefresh"], optional: ["sessionId"] },
-  Meeting: { required: ["id", "agentID", "folder", "title", "state", "startedAt", "sources", "speakers", "lastSeq", "sentThroughSeq", "updatedAt"], optional: ["endedAt", "segmentsRemoved"] },
+  Meeting: { required: ["id", "agentID", "folder", "title", "state", "startedAt", "sources", "speakers", "lastSeq", "sentThroughSeq", "updatedAt"], optional: ["endedAt", "segmentsRemoved", "notesFile", "notesFileError"] },
   MeetingActionItem: { required: ["id", "meetingID", "text", "quote", "segmentSeqs", "state", "updatedAt"], optional: ["owner", "due", "dueOn", "issue", "editedByPerson", "fileAfter", "filingRepo", "filingError"] },
   MeetingActionItemIssue: { required: ["forge", "repo", "number", "url"], optional: [] },
   MeetingAppendRequest: { required: ["meetingID", "segments"], optional: [] },
@@ -20964,6 +21021,9 @@ export const Shapes: Record<string, { required: readonly string[]; optional: rea
   OrgRoutesMine: { required: ["routes"], optional: [] },
   OutsideAccount: { required: ["service"], optional: ["description", "address", "username", "plan", "monthlyCostUsd", "card", "secret", "twoFactor", "issue", "made", "edited", "lastOp", "tokenExpires", "notes", "projects", "addedBy", "askBeforeUse"] },
   OutsideAccounts: { required: ["accounts"], optional: [] },
+  OwnedDocument: { required: ["ref", "path", "title"], optional: [] },
+  OwnedDocumentList: { required: ["documents"], optional: [] },
+  OwnedDocumentsAsk: { required: ["folder"], optional: [] },
   PagesChangedNotification: { required: ["folder", "folders"], optional: [] },
   ParentNotice: { required: ["id", "about", "change", "at"], optional: ["runtimeID", "was", "again"] },
   ParentNotices: { required: [], optional: ["pending", "more", "sentWith", "sent"] },
@@ -21119,7 +21179,7 @@ export const Shapes: Record<string, { required: readonly string[]; optional: rea
   ProviderOAuthStarted: { required: ["url", "state", "machine"], optional: ["machineName"] },
   ProviderOptions: { required: ["schema"], optional: ["id", "values", "name"] },
   ProviderRequest: { required: [], optional: ["id"] },
-  ProviderSSH: { required: ["provider", "op", "destination"], optional: ["hostCode", "codespace", "knownHosts", "name", "renew", "trust"] },
+  ProviderSSH: { required: ["provider", "op", "destination"], optional: ["hostCode", "noRuntimes", "codespace", "knownHosts", "name", "renew", "trust"] },
   ProviderSSHResult: { required: [], optional: ["knownHosts", "needsTrust"] },
   ProviderSecretsKeep: { required: ["provider", "secrets"], optional: [] },
   ProviderSummary: { required: ["id", "name", "kind", "secrets", "capabilities", "contract", "workspaces", "current"], optional: ["preset", "listedAt", "problem", "group", "mayUse", "default", "machine", "machineName", "machineOffline", "sshToolMissing", "oauth"] },
@@ -21525,7 +21585,7 @@ export const Shapes: Record<string, { required: readonly string[]; optional: rea
   WorkTimelineSchedule: { required: ["places", "readAt", "rows"], optional: ["incomplete"] },
   WorkTimelineScheduleRow: { required: ["epic"], optional: ["startedAt", "startSource", "plannedStart", "finish", "blockers", "reason"] },
   WorkTimelineSegment: { required: [], optional: ["startedAt", "closedAt"] },
-  Workflow: { required: ["workflowID", "folder", "name", "triggers", "mode", "prompt", "unknownFields", "settings"], optional: ["problem", "cooldown", "hours", "enabled", "archived", "whenDone", "continueWhenBack", "muted", "runsOn", "to", "deliver", "until", "for", "match", "endMessage", "holdStarts", "holdStartsExceptHigh"] },
+  Workflow: { required: ["workflowID", "folder", "name", "triggers", "mode", "prompt", "unknownFields", "settings"], optional: ["problem", "cooldown", "hours", "enabled", "archived", "whenDone", "continueWhenBack", "muted", "runsOn", "to", "deliver", "until", "for", "match", "endMessage", "holdStarts", "holdStartsExceptHigh", "priority"] },
   WorkflowApproval: { required: ["digest", "isNew"], optional: ["note"] },
   WorkflowApproveRequest: { required: ["folder", "workflowID", "digest"], optional: [] },
   WorkflowArchiveRequest: { required: ["folder", "workflowID", "archived"], optional: [] },
@@ -21542,11 +21602,11 @@ export const Shapes: Record<string, { required: readonly string[]; optional: rea
   WorkflowRequest: { required: ["folder", "workflowID"], optional: [] },
   WorkflowSchedule: { required: ["minutes", "hours", "startMinute", "endMinute", "days"], optional: [] },
   WorkflowSettings: { required: ["options", "labels"], optional: ["permissionMode", "runtimeID", "model", "effort", "permissionRequests", "sandbox"] },
-  WorkflowSettingsRequest: { required: ["folder", "workflowID", "settings"], optional: ["cooldown", "hours", "labels", "whenDone", "continueWhenBack", "runsOn"] },
+  WorkflowSettingsRequest: { required: ["folder", "workflowID", "settings"], optional: ["cooldown", "hours", "labels", "whenDone", "continueWhenBack", "priority", "runsOn"] },
   WorkflowSummary: { required: ["workflow", "isArchived", "isEnabled", "nextFireAtByTrigger", "isRunning", "holdsAFire", "queued"], optional: ["scope", "content", "overLimit", "totalLimit", "nextFireAt", "lastOutcome", "causingEvent", "causingEventName", "hearsFor", "readyMadeUpdatedAt", "newerReadyMade", "awaitingApproval", "deniedHere", "lastFiredAt", "lastFiredBy", "cooldownEndsAt", "hoursOpenAt", "offReason", "standingAgentID", "mcpTriggers", "approvedFrom", "broadcastReachable", "broadcastsReadAt", "lastEndedBroadcast", "broadcasts"] },
   WorkflowTo: { required: ["labels"], optional: ["notLabels", "runtime", "account", "eventCredential"] },
   WorkflowWriteRequest: { required: ["workflowID", "content"], optional: [] },
-  WorkflowsListRequest: { required: [], optional: ["folder", "scope"] },
+  WorkflowsListRequest: { required: [], optional: ["folder", "scope", "workflowID"] },
   WorktreeRemovalRequest: { required: ["root", "confirmed", "folder"], optional: [] },
   WorktreeRemoved: { required: ["removedBranch"], optional: [] },
   WorktreeSize: { required: ["bytes", "partial"], optional: [] },

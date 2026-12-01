@@ -5,7 +5,7 @@
 // sheet: the Machines group's Making row takes over, and the machine's page opens once it is listed. A make the provider
 // refuses opens it again on the same choices, with the reason.
 import { useEffect, useState } from "preact/hooks";
-import type { JSONValue, SetupScript } from "../protocol/generated";
+import type { JSONValue, Project, SetupScript } from "../protocol/generated";
 import type { NewMachineAsk, Store } from "../model/store";
 import type { NewMachineDraft } from "../model/store/shared";
 import { describe } from "../model/errors";
@@ -13,6 +13,7 @@ import { choiceLabel, createRequest, formFields, makers, withValues, type FormFi
 import { validMachineName } from "../model/addMachine";
 import { defaultIdleMinutes, idleChoices } from "../model/machineProviders";
 import { matchingPools, newMachineLine, startFromLine } from "../model/warmPools";
+import { canPull, matchProjects, pageOf, repositoryLine, returnChoice } from "../model/machineProjects";
 import { approveSetupScript, needsMadeApproval, ScriptDiff, showsSetupScripts } from "./MachineScripts";
 import { Modal } from "./Modal";
 
@@ -33,6 +34,14 @@ export function NewMachineSheet({ store, ask }: { store: Store; ask: NewMachineA
   const [problem, setProblem] = useState(ask.problem);
   const [idle, setIdle] = useState(ask.again?.stopWhenIdleMinutes ?? defaultIdleMinutes);
   const [fromPool, setFromPool] = useState(ask.again?.fromPool ?? true);
+  const [projects, setProjects] = useState<Project[] | null>(null);
+  const [projectsProblem, setProjectsProblem] = useState("");
+  const [picked, setPicked] = useState<Set<string>>(new Set());
+  const [term, setTerm] = useState("");
+  const [page, setPage] = useState(0);
+  useEffect(() => {
+    store.link.call("projects/list", {}).then((l) => setProjects(l.projects), (e: unknown) => setProjectsProblem(describe(e)));
+  }, []);
   useEffect(() => { if (providers === null) void store.providers.load(); }, []);
   // The person's warm pools, for Start from; a refused make that was not a claim asks no pool again.
   useEffect(() => { if (!ask.again || ask.again.fromPool) void store.providers.loadPools(); }, []);
@@ -91,7 +100,7 @@ export function NewMachineSheet({ store, ask }: { store: Store; ask: NewMachineA
       setWorking(false);
     }
     close();
-    void store.makeMachine(draft);
+    void store.makeMachine(draft.fromPool || !picked.size ? draft : { ...draft, projects: [...picked] });
   };
   const set = (key: string, value: string) => setFields(fields.map((g) => (g.key === key ? { ...g, value } : g)));
   const title = choices.length > 1 || !choices[0] ? "New Machine" : `New Machine on ${choices[0].name}`;
@@ -152,6 +161,17 @@ export function NewMachineSheet({ store, ask }: { store: Store; ask: NewMachineA
               {idleChoices.map((c) => <option key={c.minutes} value={String(c.minutes)}>{c.label}</option>)}
             </select>
           </label>
+          {!claims && (
+            <fieldset class="pool-projects">
+              <legend>Projects to pull</legend>
+              {projectsProblem ? <p class="small failure" role="alert">{projectsProblem}</p>
+                : projects === null ? <p class="small quiet">Reading projects…</p>
+                : projects.length === 0 ? <p class="small quiet">No projects.</p>
+                : <ProjectChoices projects={projects} picked={picked} setPicked={setPicked} term={term} setTerm={setTerm}
+                    page={page} setPage={setPage} />}
+              <p class="small quiet">The machine pulls each one from its Git address, then runs its .agents/setup.sh.</p>
+            </fieldset>
+          )}
         </div>
         {problem && <p class="small failure" role="alert">{problem}</p>}
         <p class="small quiet">It joins as a machine by itself once it has started. The provider charges for it from when it is made.</p>
@@ -162,5 +182,45 @@ export function NewMachineSheet({ store, ask }: { store: Store; ask: NewMachineA
         </div>
       </form>
     </Modal>
+  );
+}
+
+function ProjectChoices({ projects, picked, setPicked, term, setTerm, page, setPage }: {
+  projects: Project[]; picked: Set<string>; setPicked: (p: Set<string>) => void;
+  term: string; setTerm: (t: string) => void; page: number; setPage: (n: number) => void;
+}) {
+  const matches = matchProjects(projects, term);
+  const shown = pageOf(matches, page);
+  const flip = (id: string, on: boolean) => {
+    const next = new Set(picked);
+    if (on) next.add(id); else next.delete(id);
+    setPicked(next);
+  };
+  const only = returnChoice(matches, term);
+  return (
+    <>
+      <label>Find projects
+        <input type="search" value={term} placeholder="Project name" autocomplete="off"
+          onInput={(e) => { setTerm((e.target as HTMLInputElement).value); setPage(0); }}
+          onKeyDown={(e) => { if (e.key === "Enter") { e.preventDefault(); e.stopPropagation(); if (only) flip(only.id, !picked.has(only.id)); } }} />
+      </label>
+      <p class="small quiet">{picked.size} selected</p>
+      {only ? <p class="small quiet">Press Return to select or clear this project.</p>
+        : matches.length === 0 && <p class="small quiet">No matching projects.</p>}
+      {shown.last > 0 && (
+        <div class="row-actions">
+          <button type="button" disabled={shown.page === 0} onClick={() => setPage(shown.page - 1)}>Previous projects</button>
+          <span class="small quiet">{shown.from}–{shown.to} of {matches.length}</span>
+          <button type="button" disabled={shown.page === shown.last} onClick={() => setPage(shown.page + 1)}>Next projects</button>
+        </div>
+      )}
+      {shown.items.map((p) => (
+        <label key={p.id}>
+          <input type="checkbox" checked={picked.has(p.id)} disabled={!canPull(p) && !picked.has(p.id)}
+            onChange={(e) => flip(p.id, (e.target as HTMLInputElement).checked)} />{p.name}
+          <span class="small quiet"> {repositoryLine(p)}</span>
+        </label>
+      ))}
+    </>
   );
 }

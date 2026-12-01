@@ -11189,6 +11189,12 @@ type Meeting struct {
 	// Its segments aged out (90 days): the notes and the action items stay.
 	SegmentsRemoved *bool `json:"segmentsRemoved,omitzero"`
 
+	// The meeting's Markdown file (#8016), relative to its folder, as docs/meetings/<name>.md: its notes and the issues it filed. Chosen at the first write and kept, so a new title or another meeting of the same title never moves or overwrites it. Absent before the first write.
+	NotesFile *string `json:"notesFile,omitzero"`
+
+	// Why the last write of notesFile failed; absent after a write that worked.
+	NotesFileError *string `json:"notesFileError,omitzero"`
+
 	UpdatedAt Date `json:"updatedAt"`
 }
 
@@ -12515,6 +12521,27 @@ type OutsideAccount struct {
 // The accounts part of the person's settings (#3967), and machine/accounts' answer.
 type OutsideAccounts struct {
 	Accounts []OutsideAccount `json:"accounts"`
+}
+
+// An owned document that a prompt can attach. Attach it as a resource link to its ref; the host checks it out in the session's folder before the prompt goes.
+type OwnedDocument struct {
+	// agents:artifact:<topic>#<id>
+	Ref string `json:"ref"`
+
+	// Its path in the folder, under .agents/artifacts/.
+	Path string `json:"path"`
+
+	Title string `json:"title"`
+}
+
+// artifacts/owned's answer: empty when the folder has no project, the artifacts feature is off or this machine has no access.
+type OwnedDocumentList struct {
+	Documents []OwnedDocument `json:"documents"`
+}
+
+// artifacts/owned (#7995): the owned documents that a prompt in this folder can attach. The folder is a joined folder, or a linked worktree of one.
+type OwnedDocumentsAsk struct {
+	Folder URL `json:"folder"`
 }
 
 // What the host says on a folder's pull request when it merges (#2352): nothing (off, the default), the tokens and time only, or the cost too. Kept in the folder's .agents/folder.json, so the repo's people choose what a public repo publishes.
@@ -14301,6 +14328,9 @@ type ProviderSSH struct {
 
 	// install's and installMember's host code: the server runs the control plane's install.sh with it, from the address and pin it names.
 	HostCode *string `json:"hostCode,omitzero"`
+
+	// installMember (#8086): the member's environment runs no sessions, so install.sh gets --no-runtimes and installs the host only, with no runtime, toolset or MCP server.
+	NoRuntimes *bool `json:"noRuntimes,omitzero"`
 
 	Destination string `json:"destination"`
 
@@ -19841,6 +19871,9 @@ type Workflow struct {
 
 	// When true, high-priority sessions can start during this hold.
 	HoldStartsExceptHigh *bool `json:"holdStartsExceptHigh,omitzero"`
+
+	// priority: (#8047): high, medium or low; absent for none. Each session a run starts is started with it, so it wins over the priority the session would take from its issue; set_session_priority on the session still overrides it.
+	Priority *SessionPriority `json:"priority,omitzero"`
 }
 
 type WorkflowApproval struct {
@@ -20185,6 +20218,9 @@ type WorkflowSettingsRequest struct {
 
 	ContinueWhenBack *bool `json:"continueWhenBack,omitzero"`
 
+	// The priority: to write (#8047): high, medium or low; empty or none takes priority: out. Left out means left alone.
+	Priority *string `json:"priority,omitzero"`
+
 	// runs-on: (#1761, FR-034), which replaced hosts:: labels a machine must all have to run it: its id, its os (macos, linux), its provider, and its user's or bot's name. None runs on every machine of each person who turned it on.
 	RunsOn []string `json:"runsOn,omitzero"`
 }
@@ -20328,6 +20364,9 @@ type WorkflowsListRequest struct {
 	Folder *URL `json:"folder,omitzero"`
 
 	Scope *string `json:"scope,omitzero"`
+
+	// Only this workflow of the folder, from the files as last read: no new scan of every folder's workflows (#7888).
+	WorkflowID *string `json:"workflowID,omitzero"`
 }
 
 type WorktreeChoice struct {

@@ -17,6 +17,12 @@ public enum SessionParents {
         agent.state != .archived && agent.labels.contains { $0.value.caseInsensitiveCompare(leadLabel) == .orderedSame }
     }
 
+    /// A session that can have sessions under it whatever its role (#7936): live, and not a
+    /// session the app runs for itself.
+    public static func isEligibleParent(_ agent: Agent) -> Bool {
+        agent.state != .archived && agent.purpose == nil
+    }
+
     /// The session this one is under in the tree: its parent when one is set (none when the
     /// parent says the top), else its starter.
     public static func effectiveParent(of agent: Agent) -> UUID? {
@@ -45,7 +51,7 @@ public enum SessionParents {
             case .tooDeep(let levels):
                 "Too deep. Sessions can go \(SessionParents.levelsMost) levels down; this move makes \(levels)."
             case .full(let lead): "\(lead) has \(SessionParents.childrenMost) sessions under it, the most it can have."
-            case .notLead(let target): "\(target) is not a lead."
+            case .notLead(let target): "\(target) cannot have sessions under it."
             }
         }
 
@@ -56,7 +62,7 @@ public enum SessionParents {
             case .cycle: "Under this session"
             case .tooDeep: "Too deep: \(SessionParents.levelsMost) levels"
             case .full: "Full: \(SessionParents.childrenMost) sessions under it"
-            case .notLead: "Not a lead"
+            case .notLead: "Not eligible"
             }
         }
     }
@@ -129,8 +135,12 @@ public enum SessionParents {
         }
 
         /// Why `child` (nil for a session not started yet) cannot go under `lead`, or nil.
-        public func refusal(moving child: Agent?, under lead: Agent) -> Refusal? {
-            guard SessionParents.isLead(lead) else { return .notLead(SessionParents.title(lead)) }
+        /// With `anyRole` (#7938, the flag `session-refs`), any live session can be a parent,
+        /// as the daemon allows since #7936; else only a lead.
+        public func refusal(moving child: Agent?, under lead: Agent, anyRole: Bool = false) -> Refusal? {
+            guard anyRole ? SessionParents.isEligibleParent(lead) : SessionParents.isLead(lead) else {
+                return .notLead(SessionParents.title(lead))
+            }
             if let child {
                 if child.id == lead.id { return .itself }
                 if isInSubtree(lead.id, of: child.id) {
@@ -170,13 +180,14 @@ public enum SessionParents {
 
     /// The live leads of `agents` (one host's), for `child` (nil in New Session): those of
     /// `folder` first, then by title. The child itself is left out.
-    public static func choices(for child: Agent?, folder: URL?, in agents: [Agent]) -> [Choice] {
+    /// With `anyRole` (#7938), every live session is listed, of any role.
+    public static func choices(for child: Agent?, folder: URL?, in agents: [Agent], anyRole: Bool = false) -> [Choice] {
         let index = Index(agents)
-        let leads = agents.filter { isLead($0) && $0.id != child?.id }
+        let leads = agents.filter { (anyRole ? isEligibleParent($0) : isLead($0)) && $0.id != child?.id }
         return leads.map { lead in
             let kids = index.descendants(of: lead.id).filter { index.parent(of: $0.id) == lead.id && $0.state != .archived }
             return Choice(lead: lead, under: kids.count, isDirector: kids.contains(where: isLead),
-                          refusal: index.refusal(moving: child, under: lead))
+                          refusal: index.refusal(moving: child, under: lead, anyRole: anyRole))
         }
         .sorted { first, second in
             let a = first.lead.folderPath == folder, b = second.lead.folderPath == folder
@@ -199,6 +210,11 @@ public enum SessionParents {
     public static let searchPrompt = "Search leads"
     public static let leadsHeading = "Leads on this Mac"
     public static let moveUnderLead = "Move Under Lead…"
+    /// With any live session as a parent (#7938): the menu item, the field and the heading.
+    public static let chooseParent = "Choose Parent…"
+    public static let searchSessions = "Find a session"
+    public static let sessionsHeading = "Sessions on this Mac"
+    public static let parentNote = "Only eligible sessions can be chosen. Placement is checked again when saved."
     public static let moveToTop = "Move to Top"
     public static let underNoSession = "Under no session"
     public static let underItsStarter = "Under its starter"
@@ -218,8 +234,11 @@ public enum SessionParents {
 
     /// The Move sheet's title and its line under it.
     public static func sheetTitle(_ session: String) -> String { "Move \(session)" }
-    public static func sheetLine(lead: String?, starter: String?) -> String {
-        let now = lead.map { "Now under \($0)." } ?? "Now under no lead."
+    /// With any live session as a parent (#7938): "Choose parent for Search index review".
+    public static func chooseTitle(_ session: String) -> String { "Choose parent for \(session)" }
+
+    public static func sheetLine(lead: String?, starter: String?, anyRole: Bool = false) -> String {
+        let now = lead.map { "Now under \($0)." } ?? (anyRole ? "Now under no session." : "Now under no lead.")
         return [now, starter.map { "Started by \($0)." }].compactMap { $0 }.joined(separator: " ")
     }
 

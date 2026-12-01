@@ -9,12 +9,40 @@ public struct FileMention: Hashable, Sendable, Identifiable {
     /// What is shown: the path relative to the folder it was found in.
     public var relativePath: String
 
-    public var id: String { url.path }
-    public var name: String { url.lastPathComponent }
+    /// The title of an owned document of the folder's project (#7995); nil for a file.
+    public var ownedTitle: String?
+
+    public var id: String { ownedTitle == nil ? url.path : url.absoluteString }
+    public var name: String { ownedTitle ?? url.lastPathComponent }
+    public var isOwnedDocument: Bool { ownedTitle != nil }
 
     public init(url: URL, relativePath: String) {
         self.url = url
         self.relativePath = relativePath
+    }
+
+    /// An owned document, offered in the same list as files. Its ref is its address, and
+    /// the line under its name says what it is (#7995).
+    public init?(ownedRef ref: String, title: String) {
+        guard let url = URL(string: ref) else { return nil }
+        self.url = url
+        self.relativePath = "Owned document"
+        self.ownedTitle = title
+    }
+
+    /// The owned documents whose title holds what was typed.
+    public static func owned(_ documents: [(ref: String, title: String)], matching term: String, limit: Int = 10) -> [FileMention] {
+        let needle = term.lowercased()
+        return documents
+            .filter { needle.isEmpty || $0.title.lowercased().contains(needle) }
+            .prefix(limit)
+            .compactMap { FileMention(ownedRef: $0.ref, title: $0.title) }
+    }
+
+    /// What choosing it puts on the prompt.
+    public var attachment: Attachment {
+        guard let ownedTitle else { return .file(url) }
+        return .ownedDocument(ref: url.absoluteString, title: ownedTitle)
     }
 }
 

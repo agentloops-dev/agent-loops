@@ -87,6 +87,15 @@ test("the steps fold after a day", () => {
   assert.equal(w.foldedLine(setup(6), at(222 + 86400)), null);
 });
 
+test("the projects step says Pull projects and Retry follows the Mac's rule (#7625)", () => {
+  assert.equal(w.setupStepNames.projects, "Pull projects");
+  assert.equal(w.showsRetry({ id: "smoke", state: "waiting" }), false);
+  assert.equal(w.showsRetry({ id: "smoke", state: "waiting", nextAttemptAt: start + 30 }), true);
+  assert.equal(w.showsRetry({ id: "smoke", state: "failed" }), true);
+  assert.equal(w.stepLine({ id: "projects", state: "waiting", nextAttemptAt: start + 30, detail: "No route" }, at(0)), "Trying again in 30 s: No route");
+  assert.equal(w.stepLine({ id: "projects", state: "done", detail: "No projects to prepare" }), "No projects to pull.");
+});
+
 test("Your set-up has its own name and holds Pull projects while it waits", () => {
   const root = { id: "root", state: "done" };
   const user = { id: "user", state: "needs-you", detail: "Waiting for this machine to be in your lock." };

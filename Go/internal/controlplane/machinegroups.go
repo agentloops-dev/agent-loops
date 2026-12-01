@@ -24,7 +24,7 @@ type MachineGroupHistoryProvider interface {
 // (#7971), and says which machine that is, so each one runs at most a few at a time.
 type MachineGroupInstaller interface {
 	GroupCarrier(provider wire.ProviderID) string
-	InstallGroupMember(ctx context.Context, owner string, provider wire.ProviderID, destination, name, code string) error
+	InstallGroupMember(ctx context.Context, owner string, provider wire.ProviderID, destination, name, code string, noRuntimes bool) error
 }
 
 func groupSummary(g records.MachineGroupRecord) wire.MachineGroupSummary {

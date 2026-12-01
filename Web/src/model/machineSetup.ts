@@ -9,6 +9,11 @@ export const setupStepNames: Record<string, string> = {
   root: "Root set-up", runtimes: "Install runtimes", user: "Your set-up", projects: "Pull projects", signIn: "Sign in to runtimes", smoke: "Smoke session",
 };
 
+/** A waiting step shows Retry once it has started or has another attempt due, as the window's showsRetry. */
+export function showsRetry(step: MachineSetupStep): boolean {
+  return step.state !== "waiting" || step.startedAt !== undefined || step.nextAttemptAt !== undefined;
+}
+
 export function stepName(step: MachineSetupStep): string {
   return setupStepNames[step.id] ?? step.id;
 }
@@ -99,6 +104,15 @@ export function stepLine(step: MachineSetupStep, now = new Date(), machineOnline
     case "failed": return step.error ?? step.detail ?? "Failed";
     case "waiting":
       if (step.retryQueued) return machineOnline ? "Retry queued." : "Retry queued until the machine reconnects.";
+      if (step.nextAttemptAt !== undefined) {
+        const left = Math.max(0, Math.ceil(seconds(now, fromWireDate(step.nextAttemptAt))));
+        const words = left > 0 ? `Trying again in ${duration(left)}` : "Trying again…";
+        const reason = step.error ?? step.detail;
+        const detail = step.detail ?? "";
+        const sep = detail.indexOf(": ");
+        if (detail.startsWith("Trying again in ") && sep >= 0) return `${words}: ${detail.slice(sep + 2)}`;
+        return reason ? `${words}: ${reason}` : words;
+      }
       if (step.id === "projects" && waitingForUserSetup) return "Waiting for Your set-up.";
       return step.detail ?? "Not yet";
     case "needs-you": return step.detail ?? "Waiting for you";
@@ -107,6 +121,7 @@ export function stepLine(step: MachineSetupStep, now = new Date(), machineOnline
       return step.slower ? `${words} · Slower than usual` : words;
     }
     case "done": {
+      if (step.id === "projects" && step.detail === "No projects to prepare") return "No projects to pull.";
       if (!step.fromPool) return step.detail ?? "Done";
       const at = step.endedAt ?? step.startedAt;
       if (step.id === "create" && at !== undefined) {

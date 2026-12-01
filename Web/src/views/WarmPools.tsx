@@ -290,7 +290,7 @@ function WarmPoolDialog({ store, provider, pool, close }: { store: Store; provid
             </>
           )}
           <fieldset class="pool-projects">
-            <legend>Projects to send</legend>
+            <legend>Projects to pull</legend>
             {projects.length === 0 && <p class="small quiet">No projects on the Mac.</p>}
             {projects.map((p) => (
               <label key={p} title={p}><input type="checkbox" checked={sending.has(p)}
