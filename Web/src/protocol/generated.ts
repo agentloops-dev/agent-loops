@@ -13584,6 +13584,11 @@ export interface ProviderSSH {
    * it, from the address and pin it names.
    */
   hostCode?: string;
+  /**
+   * installMember (#8086): the member's environment runs no sessions, so install.sh gets
+   * --no-runtimes and installs the host only, with no runtime, toolset or MCP server.
+   */
+  noRuntimes?: boolean;
   destination: string;
   /** The codespace's name, for gh. */
   codespace?: string;
@@ -21117,7 +21122,7 @@ export const Shapes: Record<string, { required: readonly string[]; optional: rea
   ProviderOAuthStarted: { required: ["url", "state", "machine"], optional: ["machineName"] },
   ProviderOptions: { required: ["schema"], optional: ["id", "values", "name"] },
   ProviderRequest: { required: [], optional: ["id"] },
-  ProviderSSH: { required: ["provider", "op", "destination"], optional: ["hostCode", "codespace", "knownHosts", "name", "renew", "trust"] },
+  ProviderSSH: { required: ["provider", "op", "destination"], optional: ["hostCode", "noRuntimes", "codespace", "knownHosts", "name", "renew", "trust"] },
   ProviderSSHResult: { required: [], optional: ["knownHosts", "needsTrust"] },
   ProviderSecretsKeep: { required: ["provider", "secrets"], optional: [] },
   ProviderSummary: { required: ["id", "name", "kind", "secrets", "capabilities", "contract", "workspaces", "current"], optional: ["preset", "listedAt", "problem", "group", "mayUse", "default", "machine", "machineName", "machineOffline", "sshToolMissing", "oauth"] },

@@ -2,6 +2,7 @@ package controlplane
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"os"
@@ -11,6 +12,7 @@ import (
 	"time"
 
 	"github.com/agentloops-dev/agent-loops/Go/internal/controllink"
+	"github.com/agentloops-dev/agent-loops/Go/internal/controlplane/store"
 	"github.com/agentloops-dev/agent-loops/Go/internal/flaky"
 	"github.com/agentloops-dev/agent-loops/Go/wire"
 )
@@ -21,6 +23,8 @@ type fakeGroupInstaller struct {
 	t     *testing.T
 	mu    sync.Mutex
 	calls []string
+	// hostOnly is each install's noRuntimes (#8086).
+	hostOnly []bool
 	fail  error
 	hold  chan struct{}
 	// held is told each install that waits on hold.
@@ -31,9 +35,10 @@ type fakeGroupInstaller struct {
 
 func (f *fakeGroupInstaller) GroupCarrier(wire.ProviderID) string { return "carrier" }
 
-func (f *fakeGroupInstaller) InstallGroupMember(ctx context.Context, _ string, _ wire.ProviderID, destination, name, code string) error {
+func (f *fakeGroupInstaller) InstallGroupMember(ctx context.Context, _ string, _ wire.ProviderID, destination, name, code string, noRuntimes bool) error {
 	f.mu.Lock()
 	f.calls = append(f.calls, destination)
+	f.hostOnly = append(f.hostOnly, noRuntimes)
 	fail, hold, held := f.fail, f.hold, f.held
 	f.mu.Unlock()
 	if hold != nil {
@@ -167,6 +172,10 @@ func TestMachineGroupInstallJoinsTheApprovedMembers(t *testing.T) {
 	}
 	if installer.calls[0] != "ssh://root@203.0.113.1:2222" && installer.calls[1] != "ssh://root@203.0.113.1:2222" {
 		t.Fatalf("destinations %v", installer.calls)
+	}
+	// Sessions do not run in staging by default, so each member gets the host only (#8086).
+	if installer.hostOnly[0] != true || installer.hostOnly[1] != true {
+		t.Fatalf("noRuntimes %v, want the host only in staging", installer.hostOnly)
 	}
 
 	// A list later: the installed members are not installed again, and a new member is
@@ -306,4 +315,36 @@ func TestMachineGroupStopInstallVoidsTheRunningTry(t *testing.T) {
 	if got := installer.count(); got != 1 {
 		t.Fatalf("%d installs after the stop", got)
 	}
+}
+
+// A member gets runtimes only when the organisation's sessionEnvironments lets sessions run
+// in its group's environment (#8086): with no policy, development and test.
+func TestMachineGroupInstallHasRuntimesOnlyWhereSessionsRun(t *testing.T) {
+	t.Parallel()
+	p, _, _ := installPlane(t)
+	ctx := t.Context()
+	check := func(when string, want map[wire.MachineEnvironment]bool) {
+		t.Helper()
+		for environment, runs := range want {
+			if got := p.s.sessionsRunIn(ctx, environment); got != runs {
+				t.Errorf("%s: sessions run in %s = %v, want %v", when, environment, got, runs)
+			}
+		}
+	}
+	check("no policy", map[wire.MachineEnvironment]bool{wire.MachineEnvironmentDevelopment: true, wire.MachineEnvironmentTest: true,
+		wire.MachineEnvironmentStaging: false, wire.MachineEnvironmentProduction: false})
+	when := store.Absent
+	keep := func(policy wire.OrgPolicy) {
+		t.Helper()
+		raw, err := json.Marshal(policy)
+		must(t, err)
+		tag, err := p.s.cfg.Store.Put(ctx, policyKey, raw, when)
+		must(t, err)
+		when = store.Matching(tag)
+	}
+	keep(wire.OrgPolicy{Version: 1, SessionEnvironments: []wire.MachineEnvironment{wire.MachineEnvironmentStaging}})
+	check("staging only", map[wire.MachineEnvironment]bool{wire.MachineEnvironmentDevelopment: false,
+		wire.MachineEnvironmentStaging: true, wire.MachineEnvironmentProduction: false})
+	keep(wire.OrgPolicy{Version: 2, SessionEnvironments: []wire.MachineEnvironment{}})
+	check("none", map[wire.MachineEnvironment]bool{wire.MachineEnvironmentDevelopment: false, wire.MachineEnvironmentTest: false})
 }

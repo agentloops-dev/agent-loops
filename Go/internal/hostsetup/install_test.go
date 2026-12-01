@@ -439,6 +439,45 @@ func TestAControlOnlyMachineJoinsAndInstallsNoAgents(t *testing.T) {
 	}
 }
 
+// #8086: a machine whose environment runs no sessions joins and starts its host, and asks
+// it for no runtime, sign-in or smoke session; the checkpoint keeps it for a resume.
+func TestANoRuntimesMachineInstallsNoRuntime(t *testing.T) {
+	o, l := options(t)
+	private := controllink.NewPrivateKey()
+	public, _ := controllink.PublicKey(private)
+	_, secret := controllink.MakeCodeSecret(private)
+	o.Join = (&controllink.Code{Host: true, ControlKey: public, Secret: secret, URL: "https://cp.example", Name: "cp"}).Text()
+	o.NoRuntimes, o.Smoke = true, true
+	started := 0
+	deps := fakeHost(t, l, &started)
+	call := deps.Call
+	var asked []string
+	deps.Call = func(method string, params any) (json.RawMessage, error) {
+		asked = append(asked, method)
+		return call(method, params)
+	}
+	if err := Run(context.Background(), o, deps); err != nil {
+		t.Fatal(err)
+	}
+	for _, method := range asked {
+		if strings.HasPrefix(method, "runtimes/") || strings.HasPrefix(method, "agents/") {
+			t.Fatalf("a machine with no runtimes asked its host %s", method)
+		}
+	}
+	rs := reports(t, l)
+	if r := lastOf(rs, wire.MachineSetupStepIDRuntimes); r == nil || r.State != wire.MachineSetupStateDone || *r.Detail != noRuntimesStep {
+		t.Fatalf("runtimes = %+v", r)
+	}
+	if lastOf(rs, wire.MachineSetupStepIDSignIn) != nil || lastOf(rs, wire.MachineSetupStepIDSmoke) != nil {
+		t.Fatal("a machine with no runtimes signed in or ran a smoke session")
+	}
+	state, err := readSetupState(l.Root)
+	must(t, err)
+	if state.Installer == nil || !state.Installer.NoRuntimes {
+		t.Fatalf("checkpoint %+v", state.Installer)
+	}
+}
+
 // A run of the installer marks the checkout, so a send of the same script runs nothing (#7158).
 func TestRunScriptMarksTheCheckout(t *testing.T) {
 	project := t.TempDir()

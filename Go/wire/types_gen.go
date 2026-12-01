@@ -14308,6 +14308,9 @@ type ProviderSSH struct {
 	// install's and installMember's host code: the server runs the control plane's install.sh with it, from the address and pin it names.
 	HostCode *string `json:"hostCode,omitzero"`
 
+	// installMember (#8086): the member's environment runs no sessions, so install.sh gets --no-runtimes and installs the host only, with no runtime, toolset or MCP server.
+	NoRuntimes *bool `json:"noRuntimes,omitzero"`
+
 	Destination string `json:"destination"`
 
 	// The codespace's name, for gh.
