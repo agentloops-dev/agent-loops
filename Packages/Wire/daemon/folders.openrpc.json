@@ -33,6 +33,27 @@
       "description": "Write a file an agent may read, whole (#415). With `base`, refused with fileChanged when the file changed on disk since the edit began (#1858), so nobody's change is written over unseen."
     },
     {
+      "name": "artifacts/owned",
+      "x-capability": "artifacts.attach/1",
+      "description": "The owned documents of the folder's project that a prompt can attach (#7995). A prompt or start whose attachments hold a resource link to one of these refs has it checked out under the session's folder first, and is refused when the checkout cannot be made.",
+      "paramStructure": "by-name",
+      "params": [
+        {
+          "name": "params",
+          "required": true,
+          "schema": {
+            "$ref": "schema/artifacts.schema.json#/definitions/OwnedDocumentsAsk"
+          }
+        }
+      ],
+      "result": {
+        "name": "result",
+        "schema": {
+          "$ref": "schema/artifacts.schema.json#/definitions/OwnedDocumentList"
+        }
+      }
+    },
+    {
       "name": "autopilot/resume",
       "x-capability": "autopilot/1",
       "tags": [
