@@ -126,52 +126,55 @@ function AllowanceChoice({ store, host, applied, down }: {
   const changes = store.userScopeChanges.value;
   const [saved, setSaved] = useState<{ settings: AutoSettings | undefined; at: number }>();
   const [draft, setDraft] = useState<AllowanceContinuation>();
-  const [busy, setBusy] = useState(false);
+  const [reload, setReload] = useState(0);
   const [failure, setFailure] = useState("");
   useEffect(() => {
     if (!supported || down) return;
     let active = true;
     void store.link.call("user/settings", {}).then(({ auto }) => {
-      if (active) setSaved({ settings: auto as unknown as AutoSettings | undefined, at: Date.now() });
+      if (!active) return;
+      const settings = auto as unknown as AutoSettings | undefined;
+      setSaved((prior) => (prior?.settings?.selectionRevision ?? 0) > (settings?.selectionRevision ?? 0)
+        ? prior : { settings, at: Date.now() });
     }).catch(() => {
       if (active) setFailure("Could not load the allowance choice.");
     });
     return () => { active = false; };
-  }, [store, supported, down, changes]);
+  }, [store, supported, down, changes, reload]);
   const choice = saved?.settings?.allowanceContinuation;
-  const save = async () => {
-    setBusy(true);
+  const save = async (next: AllowanceContinuation) => {
+    setDraft(next);
     setFailure("");
     try {
       const reply = await store.link.call("user/setSettings", {
         part: "auto", expectedRevision: saved?.settings?.selectionRevision ?? 0,
-        value: { allowanceContinuation: draft ?? choice ?? "off" },
+        value: { allowanceContinuation: next },
       });
       if (!reply.auto) throw new Error("No saved choice");
       setSaved({ settings: reply.auto, at: Date.now() });
     } catch {
-      setFailure("Could not save the allowance choice. Try again.");
+      setFailure("Could not save the allowance choice. Choose again to retry.");
+      setReload((value) => value + 1);
     } finally {
       setDraft(undefined);
-      setBusy(false);
     }
   };
   return <div>
     <label class="setting">
       <span>When allowance runs out</span>
-      <select value={draft ?? choice ?? "off"} disabled={!supported || !saved || down || busy}
-        onChange={(event) => setDraft(event.currentTarget.value as AllowanceContinuation)}>
+      <select value={draft ?? choice ?? ""} disabled={!supported || !saved || down || draft !== undefined}
+        onChange={(event) => void save(event.currentTarget.value as AllowanceContinuation)}>
+        {choice === undefined && <option value="" disabled>Use existing settings</option>}
         {Object.entries(allowanceChoices).map(([value, title]) => <option key={value} value={value}>{title}</option>)}
       </select>
     </label>
-    <button type="button" disabled={!supported || !saved || down || busy} onClick={() => void save()}>Save choice</button>
     {saved && <p><LastUpdate at={saved.at} /></p>}
     {failure && <p class="failure small" role="alert">{failure}</p>}
     {!supported ? <p class="hint">Update the control plane to save a choice.</p>
       : host && !store.has(host, Capability.autoContinuation1) ? <p class="hint">Update this machine to apply the choice.</p>
       : host && choice && applied.allowanceContinuation !== choice ? <p class="hint">Settings are saved and waiting for this machine.</p>
       : <p class="hint">{choice === undefined
-        ? "Existing folder and workflow waits apply until you save a choice."
+        ? "Existing folder and workflow waits apply until you choose an option."
         : "This choice applies to future allowance stops."}</p>}
   </div>;
 }

@@ -8,7 +8,6 @@ struct AutoSettingsView: View {
     @Environment(AppModel.self) private var model
     @State private var pendingSelection: AutoSettings?
     @State private var failedPatch: JSONValue?
-    @State private var continuationDraft: AllowanceContinuation?
     @State private var saveProblem: String?
 
     private var selection: AutoSettings {
@@ -132,21 +131,23 @@ struct AutoSettingsView: View {
 
     private var continuationSection: some View {
         Section {
-            Picker("When allowance runs out", selection: Binding(
-                get: { continuationDraft ?? selection.allowanceContinuation ?? .off },
-                set: { continuationDraft = $0 }
-            )) {
-                ForEach(AllowanceContinuation.allCases, id: \.self) { choice in
-                    Text(choice.title).tag(choice)
+            Picker("When allowance runs out", selection: Binding<AllowanceContinuation?>(
+                get: { selection.allowanceContinuation },
+                set: { choice in
+                    guard let choice, choice != selection.allowanceContinuation else { return }
+                    save(.object(["allowanceContinuation": .string(choice.rawValue)]))
                 }
-            }
-            Button("Save choice") {
-                let choice = continuationDraft ?? selection.allowanceContinuation ?? .off
-                save(.object(["allowanceContinuation": .string(choice.rawValue)]))
+            )) {
+                if selection.allowanceContinuation == nil {
+                    Text("Use existing settings").tag(nil as AllowanceContinuation?)
+                }
+                ForEach(AllowanceContinuation.allCases, id: \.self) { choice in
+                    Text(choice.title).tag(Optional(choice))
+                }
             }
         } footer: {
             if selection.allowanceContinuation == nil {
-                Text("Existing folder and workflow waits apply until you save a choice.")
+                Text("Existing folder and workflow waits apply until you choose an option.")
             } else {
                 Text("This choice applies to future allowance stops.")
             }
@@ -178,7 +179,6 @@ struct AutoSettingsView: View {
                 saveProblem = failure
                 failedPatch = patch
             }
-            if continuation != nil { continuationDraft = nil }
             pendingSelection = nil
         }
     }
