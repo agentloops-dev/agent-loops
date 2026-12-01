@@ -196,10 +196,15 @@ func errMessage(err error) (int, string) {
 
 // helperLimitRefusal is why the folder has no place for another helper now, or "".
 func (d *Daemon) helperLimitRefusal(folder string) string {
-	running, notArchived, _ := d.helperLimitsIn(folder)
 	d.queueMu.Lock()
+	defer d.queueMu.Unlock()
+	return d.helperLimitRefusalLocked(folder)
+}
+
+// helperLimitRefusalLocked is helperLimitRefusal with queueMu held.
+func (d *Daemon) helperLimitRefusalLocked(folder string) string {
+	running, notArchived, _ := d.helperLimitsIn(folder)
 	reserved := d.reservedInLocked(limitScope(folder))
-	d.queueMu.Unlock()
 	quotedList := func(as []wire.Agent) string {
 		if len(as) == 0 {
 			return ""
@@ -983,4 +988,30 @@ func upperFirst(s string) string {
 		return s
 	}
 	return strings.ToUpper(s[:1]) + s[1:]
+}
+
+// startWithinLimits is startFor for a start with no starting agent (Autopilot's lanes and leads):
+// it checks the folder's helper limits and reserves the place under queueMu in one step, as
+// startSession does, so a start_session landing between the check and the start cannot take the
+// place (#8112). It returns the refusal as an error when the folder has no place.
+func (d *Daemon) startWithinLimits(folder string, r wire.StartRequest) (wire.UUID, error) {
+	scope := limitScope(folder)
+	d.queueMu.Lock()
+	if !d.hasProjectAdmission(folder) {
+		if why := d.helperLimitRefusalLocked(folder); why != "" {
+			d.queueMu.Unlock()
+			return "", Invalid("%s", why)
+		}
+	}
+	if d.reservedHelpers == nil {
+		d.reservedHelpers = map[string]int{}
+	}
+	d.reservedHelpers[scope]++
+	d.queueMu.Unlock()
+	defer func() {
+		d.queueMu.Lock()
+		d.reservedHelpers[scope]--
+		d.queueMu.Unlock()
+	}()
+	return d.startFor(r, startedBy{owner: wire.SessionLabelOwnerAgent})
 }

@@ -1,7 +1,6 @@
-// Start a Machine from a Repository (#1809): the repository, a provider that makes machines, its
-// New Machine form, and Start. What comes next is said in the sheet: joining on its first boot,
-// or made but to add as a host in the Mac app. As New Machine (#2131), from Add a Machine… or a
-// provider's New Machine…, the repository is optional and the machine is named here.
+// New Machine (#2131), from Add a Machine… or a provider's New Machine…: a name, an optional
+// repository (#1809), a provider that makes machines, its form, and Start. What comes next is said
+// in the sheet: joining on its first boot, or made but to add as a host in the Mac app.
 import { useEffect, useState } from "preact/hooks";
 import type { ProviderID } from "../protocol/generated";
 import type { Store } from "../model/store";
@@ -12,8 +11,8 @@ import {
 import { addMachineWords, validMachineName } from "../model/addMachine";
 import { Modal } from "./Modal";
 
-export function MachineDialog({ store, close, machine = false, picked }: {
-  store: Store; close: () => void; machine?: boolean; picked?: string | undefined;
+export function MachineDialog({ store, close, picked }: {
+  store: Store; close: () => void; picked?: string | undefined;
 }) {
   const providers = store.providers.list.value;
   const [text, setText] = useState("");
@@ -38,11 +37,9 @@ export function MachineDialog({ store, close, machine = false, picked }: {
   const repository = repositoryOf(text);
   const typed = !!text.trim();
   const named = typedName.trim();
-  const name = machine && named ? named : repository ? machineName(repository.name, suffix) : "";
-  // A repository, or for New Machine a good name and no half-typed repository.
-  const ready = !!chosen && (machine
-    ? !(typed && !repository) && (named ? validMachineName(named) : !!repository)
-    : !!repository);
+  const name = named ? named : repository ? machineName(repository.name, suffix) : "";
+  // A good name, or a repository to name it from, and no half-typed repository.
+  const ready = !!chosen && !(typed && !repository) && (named ? validMachineName(named) : !!repository);
   const start = async () => {
     if (!ready) return;
     setStep({ kind: "starting" });
@@ -58,30 +55,26 @@ export function MachineDialog({ store, close, machine = false, picked }: {
   };
   const busy = step.kind === "starting";
   const done = step.kind === "said" && !step.failed;
-  const title = machine ? addMachineWords.machineTitle : words.title;
+  const title = addMachineWords.machineTitle;
   return (
     <Modal label={title} close={close}>
       <form class="sheet-body connect-sheet provider-sheet" onSubmit={(e) => { e.preventDefault(); void start(); }}>
         <h2>{title}</h2>
         {providers !== null && choices.length === 0 ? <p class="sheet-note">{words.noMakers}</p> : (
           <div class="token-form">
-            {machine && (
-              <>
-                <label>Name
-                  <input type="text" value={typedName} placeholder={addMachineWords.namePrompt} disabled={busy || done} autofocus
-                    autocomplete="off" autocapitalize="off" spellcheck={false}
-                    onInput={(e) => setTypedName((e.target as HTMLInputElement).value)} />
-                </label>
-                <p class={`small ${named && !validMachineName(named) ? "failure" : "quiet"}`}>{addMachineWords.nameNote}</p>
-              </>
-            )}
-            <label>{machine ? addMachineWords.repositoryOptional : "Repository"}
-              <input type="url" value={text} placeholder={words.repositoryPrompt} disabled={busy || done} autofocus={!machine}
+            <label>Name
+              <input type="text" value={typedName} placeholder={addMachineWords.namePrompt} disabled={busy || done} autofocus
+                autocomplete="off" autocapitalize="off" spellcheck={false}
+                onInput={(e) => setTypedName((e.target as HTMLInputElement).value)} />
+            </label>
+            <p class={`small ${named && !validMachineName(named) ? "failure" : "quiet"}`}>{addMachineWords.nameNote}</p>
+            <label>{addMachineWords.repositoryOptional}
+              <input type="url" value={text} placeholder={words.repositoryPrompt} disabled={busy || done}
                 autocomplete="off" autocapitalize="off" spellcheck={false}
                 onInput={(e) => setText((e.target as HTMLInputElement).value)} />
             </label>
-            {machine && !typed && blank && <p class="small quiet">{words.blankNote(choices.find((p) => p.id === chosen)?.name ?? "The provider", blank)}</p>}
-            {(!machine || typed) && <p class={`small ${repository || !typed ? "quiet" : "failure"}`}>{words.repositoryNote(repository, typed)}</p>}
+            {!typed && blank && <p class="small quiet">{words.blankNote(choices.find((p) => p.id === chosen)?.name ?? "The provider", blank)}</p>}
+            {typed && <p class={`small ${repository || !typed ? "quiet" : "failure"}`}>{words.repositoryNote(repository, typed)}</p>}
             <label>Provider
               <select value={chosen} disabled={busy || done} onChange={(e) => setProvider((e.target as HTMLSelectElement).value)}>
                 {choices.map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}

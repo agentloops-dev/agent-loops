@@ -214,12 +214,11 @@ struct FolderListView: View {
             // With Work's flag off (#6572) the rows left have no header, and no list is read ahead.
             if model.flags.isOn(.work) {
                 Section(isExpanded: $showsWorkLists) {
+                    // Goals at the top of Work, above Docs and Messages (Alex, 2026-12-01, #8027).
+                    workListRow(.goals)
                     workPages
-                    ForEach(WorkList.Kind.allCases) { kind in
-                        HStack { Text(kind.title).foregroundStyle(.primary); Spacer() }
-                            .help(kind.sidebarHelp)
-                            .activityIcon(kind.sidebarIcon)
-                            .appText(.supporting).sidebarInk(.work(kind)).tag(SidebarItem.work(kind))
+                    ForEach(WorkList.Kind.allCases.filter { $0 != .goals }) { kind in
+                        workListRow(kind)
                     }
                     // Work shown: its first list read ahead, so the page draws at once (#4930), and again when a machine
                     // joins or a folder is added (#6152); after the sessions' first list, not before it (#6311).
@@ -543,6 +542,13 @@ struct FolderListView: View {
     }
 
     /// The rows above Work's lists: the Dashboard and Docs each with its flag on (#6572), and Messages.
+    private func workListRow(_ kind: WorkList.Kind) -> some View {
+        HStack { Text(kind.title).foregroundStyle(.primary); Spacer() }
+            .help(kind.sidebarHelp)
+            .activityIcon(kind.sidebarIcon)
+            .appText(.supporting).sidebarInk(.work(kind)).tag(SidebarItem.work(kind))
+    }
+
     @ViewBuilder
     private var workPages: some View {
         if model.flags.isOn(.dashboard) {

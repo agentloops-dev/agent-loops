@@ -1,4 +1,4 @@
-// Start a Machine from a Repository (#1809): what an https repository is, the machine's name,
+// A machine from a repository (#1809), as New Machine makes one: what an https repository is, the machine's name,
 // the providers that make machines, the provider's form without `repository`, and the request.
 import { test } from "node:test";
 import assert from "node:assert/strict";

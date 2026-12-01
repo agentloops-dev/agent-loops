@@ -32,6 +32,7 @@ const (
 	autopilotOnHold       = "on hold"
 	autopilotModeHigh     = "mode high"
 	autopilotLeadStopping = "lead keeps stopping"
+	autopilotMainRedWait  = "main red"
 )
 
 // A lead of an open epic that stops or ends is replaced after autopilotStalledFor, at most
@@ -125,7 +126,7 @@ func (d *Daemon) autopilotLeads(ctx context.Context, folder string, mode wire.Au
 			row.State = wire.AutopilotRowStatePaused
 		}
 		if o.start {
-			id, err := d.startFor(autopilotLeadRequest(folder, o.epic, o.prev), startedBy{owner: wire.SessionLabelOwnerAgent})
+			id, err := d.startWithinLimits(folder, autopilotLeadRequest(folder, o.epic, o.prev))
 			if err != nil {
 				_, row.Reason = errMessage(err)
 				row.Reason = "start failed: " + row.Reason
@@ -240,10 +241,12 @@ type autopilotRoom struct {
 	mainRed  bool // main has been red for too long (#5902)
 }
 
-// wait is why the room has no place for a start: the helper limits, the open-PR limit or the
-// machine's capacity; "" when it has one.
+// wait is why the room has no place for a start: main's pause, the helper limits, the open-PR
+// limit or the machine's capacity; "" when it has one.
 func (r autopilotRoom) wait() string {
 	switch {
+	case r.mainRed:
+		return autopilotMainRedWait
 	case r.limit:
 		return autopilotLimitRunning
 	case r.prLimit > 0 && r.openPRs >= r.prLimit:
@@ -299,7 +302,7 @@ func autopilotLeadPlan(epics []autopilotEpic, mode wire.AutopilotMode, room auto
 		o := autopilotOutcome{epic: e.row.Item, prev: e.prev}
 		switch {
 		case room.mainRed:
-			o.why = "main red"
+			o.why = autopilotMainRedWait
 		case e.prev != "" && e.capped && !e.row.OnHold:
 			o.why, o.paused = autopilotLeadStopping, true
 		case e.row.OnHold:

@@ -10,7 +10,9 @@ public enum WorkList {
         /// Deploys (#5270) is every component in every environment (`WorkDeploys`), Mac + web; its
         /// raw value is lineage's deploy kind, but a deploy node opens no Work page.
         /// Timeline (#4173) is the epics on a time axis (`WorkTimeline`), Core since #6044.
-        case issue, pr, release, deploy, timeline, goals, lanes
+        /// The order is the sidebar's (Alex, 2026-12-01, #8027): Goals first, then Lanes and
+        /// Timeline after Issues.
+        case goals, issue, lanes, timeline, pr, release, deploy
 
         public var id: Self { self }
 

@@ -115,9 +115,6 @@ export const priorityBand = (l: Pick<TimelineLine, "priority"> & { how?: Timelin
 /** A block's chip, after its title (#6089): High, Medium or Low; undefined for none. */
 export const chipWords = (l: Pick<TimelineLine, "priority">) => priorityWords(l.priority);
 
-/** A band's name at the plot's leading edge (#6089, #7335). */
-export const bandWords = (band: number) => ["High", "Medium", "None", "Low", onHoldWords][band] ?? "None";
-
 /** How wide the mark of an epic on hold with no work yet is, in pixels (#7335): a short dimmed mark at Now. */
 export const heldMarkWidth = 10;
 
@@ -204,28 +201,18 @@ export function packSpan(anchor: number): Interval {
 
 const byStart = (a: TimelineLine, b: TimelineLine) => a.from - b.from || (a.id < b.id ? -1 : a.id > b.id ? 1 : 0);
 
-/** Each priority is a band of rows, High at the top, then Medium, none and Low (#6089, #6093). In a band,
- * each block goes in the first row that is free at its start, sorted by it, then by id (#5506),
- * so a block never moves into a higher band's row. It packs in time, not in pixels: a row is busy until the block's
- * reach and `gap` after it, so the rows do not change with the range. A block that waits for the person has no end: it
- * holds its row while it is open. A label outside a block takes no room. A band with no block takes no row. */
+/** The rows of one group (#8027): each block goes in the first row that is free at its start, sorted by it, then by
+ * id (#5506). It packs in time, not in pixels: a row is busy until the block's reach and `gap` after it, so the rows do
+ * not change with the range. A block that waits for the person has no end: it holds its row while it is open. An epic
+ * on hold packs as any other; it is drawn in grey. A label outside a block takes no room. */
 export function layout(lines: readonly TimelineLine[], gap = packGap): TimelineLine[] {
-  const out: TimelineLine[] = [];
-  let first = 0;
-  for (let band = 0; band <= 3; band++) {
-    const busy: number[] = [];
-    for (const line of lines.filter((l) => priorityBand(l) === band).sort(byStart)) {
-      let row = 0;
-      while ((busy[row] ?? -Infinity) > line.from) row++;
-      busy[row] = line.how.how === "waits" ? Infinity : reach(line) + gap;
-      out.push({ ...line, row: first + row });
-    }
-    first += busy.length;
-  }
-  // The epics on hold (#7335): below the rest, a row each, in the order of forge/next (the read's order breaks a tie).
-  const held = lines.filter((l) => priorityBand(l) === heldBand)
-    .map((l, i) => ({ l, i })).sort((a, b) => nextRank({ priority: a.l.priority }) - nextRank({ priority: b.l.priority }) || a.i - b.i);
-  return [...out, ...held.map(({ l }, i) => ({ ...l, row: first + i }))];
+  const busy: number[] = [];
+  return [...lines].sort(byStart).map((line) => {
+    let row = 0;
+    while ((busy[row] ?? -Infinity) > line.from) row++;
+    busy[row] = line.how.how === "waits" ? Infinity : reach(line) + gap;
+    return { ...line, row };
+  });
 }
 
 interface PlanningBand { id: string; title: string }
@@ -235,10 +222,8 @@ export type TimelineGrouping = "goal" | "lane";
 export const timelineGroupings: readonly TimelineGrouping[] = ["goal", "lane"];
 export const groupingTitle: Record<TimelineGrouping, string> = { goal: "Goal", lane: "Lane" };
 
-/** The set of bands drawn (#8020): the one a person chose, else Goal, or Lane when only lanes were read. */
-export function timelineGrouping(chosen: TimelineGrouping | "", goals: boolean, lanes: boolean): TimelineGrouping {
-  return chosen || (!goals && lanes ? "lane" : "goal");
-}
+/** The group of the epics that serve no goal, or are in no lane (#8027): the last one. */
+export const ungrouped = (grouping: TimelineGrouping): PlanningBand => ({ id: "", title: grouping === "goal" ? "No goal" : "No lane" });
 
 /** Index current goal and lane membership by epic, including links to its children. `grouping` keeps only that set's
  * bands (#8020); none keeps both. */
@@ -270,9 +255,10 @@ export function planningBands(timeline: WorkTimeline, goals: readonly WorkGoalSu
   return result;
 }
 
-/** A block can appear in every document it serves. Other blocks keep their priority order. */
+/** The Timeline's only grouping (#8020, #8027): a group per goal or lane, by title, then the epics in none. A block
+ * appears in every document it serves. A group with no epic is left out. */
 export function planningGroups<Item>(items: readonly Item[], line: (item: Item) => TimelineLine,
-                                     membership: ReadonlyMap<string, PlanningBand[]>) {
+                                     membership: ReadonlyMap<string, PlanningBand[]>, grouping: TimelineGrouping) {
   const groups = new Map<PlanningBand, Item[]>();
   const other: Item[] = [];
   for (const item of items) {
@@ -290,40 +276,29 @@ export function planningGroups<Item>(items: readonly Item[], line: (item: Item) 
   return [
     ...[...groups].sort(([a], [b]) => a.title < b.title ? -1 : a.title > b.title ? 1 : a.id < b.id ? -1 : 1)
       .map(([document, items]) => ({ document, items })),
-    { document: undefined, items: other },
+    ...other.length > 0 ? [{ document: ungrouped(grouping), items: other }] : [],
   ];
 }
 
-export function planningLayout(lines: readonly TimelineLine[], membership: ReadonlyMap<string, PlanningBand[]>) {
+export function planningLayout(lines: readonly TimelineLine[], membership: ReadonlyMap<string, PlanningBand[]>, grouping: TimelineGrouping) {
   const packed: TimelineLine[] = [];
   const labels: TimelineBand[] = [];
   let first = 0;
-  for (const { document, items } of planningGroups(lines, (line) => line, membership)) {
+  for (const { document, items } of planningGroups(lines, (line) => line, membership, grouping)) {
     const rows = layout(items);
     const count = rowCount(rows);
-    if (document) labels.push({ band: 2, words: document.title, row: first, rows: count, document });
-    else labels.push(...bands(rows).map((band) => ({ ...band, row: band.row + first })));
-    for (const row of rows) packed.push({
-      ...row, id: document ? `${document.id}|${row.id}` : row.id, row: row.row + first,
-    });
+    labels.push({ words: document.title, row: first, rows: count, document });
+    for (const row of rows) packed.push({ ...row, id: `${document.id}|${row.id}`, row: row.row + first });
     first += count;
   }
   return { lines: packed, bands: labels };
 }
 
-/** A band in use (#6089): its name, its first row and how many rows it has. */
-export interface TimelineBand { band: number; words: string; row: number; rows: number; document?: PlanningBand }
+/** A group in use (#8027): its name, its first row and how many rows it has. */
+export interface TimelineBand { words: string; row: number; rows: number; document: PlanningBand }
 
-/** The bands in use, the top first. */
-export function bands(lines: readonly TimelineLine[]): TimelineBand[] {
-  const by = new Map<number, number[]>();
-  for (const l of lines) by.set(priorityBand(l), [...by.get(priorityBand(l)) ?? [], l.row]);
-  return [...by].map(([band, rows]) => ({ band, words: bandWords(band), row: Math.min(...rows), rows: Math.max(...rows) - Math.min(...rows) + 1 }))
-    .sort((a, b) => a.row - b.row);
-}
-
-/** The band names' gutter at the plot's leading edge (#6089), in pixels. */
-export const bandGutter = 64;
+/** The group names' gutter at the plot's leading edge (#6089, #8027), in pixels: a goal's or a lane's title. */
+export const bandGutter = 156;
 
 /** Where the rule above a band's first row goes: in the gap between the rows. */
 export const bandRuleY = (row: number) => rowTop(row) - rowGap / 2;
@@ -697,8 +672,10 @@ export function epicRows(lines: readonly TimelineLine[], window: Interval, now: 
  * epic is in it; `empty` (S11) only when every read ended and the window has none; else the epics. A device's copy with
  * no epic is not "no epic" while the machines are read. */
 export function timelineShows(drawn: boolean, reading: boolean, rows: number): "loading" | "empty" | "epics" {
+  // Not drawn yet (no read, or its goals or lanes still to come, #8162): the grey rows, never a layout that then jumps.
+  if (!drawn) return "loading";
   if (rows > 0) return "epics";
-  return !drawn || reading ? "loading" : "empty";
+  return reading ? "loading" : "empty";
 }
 
 /** The empty card (S11): "No open epic in these 2 days" (#7334: a closed epic is not drawn, so it names none). */

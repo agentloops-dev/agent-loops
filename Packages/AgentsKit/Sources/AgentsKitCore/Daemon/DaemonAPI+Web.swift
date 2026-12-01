@@ -618,7 +618,7 @@ public extension DaemonAPI {
                 Row(Method.hostsUpdate, params: JSONValue.self, result: JSONValue.self, kind: .controlRequest),
                 Row(Method.hostsSetMachineOptions, params: MachineOptions.self, result: ControlMachine.self,
                     kind: .controlRequest),
-                // Start a Machine from a Repository (#1809): the provider's form, then the machine.
+                // New Machine (#2131): the provider's form, then the machine, with an optional repository (#1809).
                 Row(Method.providersOptions, params: ProviderRequest.self, result: ProviderOptions.self, kind: .controlRequest),
                 Row(Method.providersCreate, params: ProviderCreate.self, result: ProviderCreated.self, kind: .controlRequest),
                 // The guided DigitalOcean Connect (#6074): the consent page, then what the hand-back page gave.
