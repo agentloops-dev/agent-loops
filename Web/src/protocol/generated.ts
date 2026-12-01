@@ -19070,6 +19070,11 @@ export interface WorkflowWriteRequest {
 export interface WorkflowsListRequest {
   folder?: URLString;
   scope?: "folder" | "user";
+  /**
+   * Only this workflow of the folder, from the files as last read: no new scan of every folder's
+   * workflows (#7888).
+   */
+  workflowID?: string;
 }
 
 export type WorktreeChoice =
@@ -21570,7 +21575,7 @@ export const Shapes: Record<string, { required: readonly string[]; optional: rea
   WorkflowSummary: { required: ["workflow", "isArchived", "isEnabled", "nextFireAtByTrigger", "isRunning", "holdsAFire", "queued"], optional: ["scope", "content", "overLimit", "totalLimit", "nextFireAt", "lastOutcome", "causingEvent", "causingEventName", "hearsFor", "readyMadeUpdatedAt", "newerReadyMade", "awaitingApproval", "deniedHere", "lastFiredAt", "lastFiredBy", "cooldownEndsAt", "hoursOpenAt", "offReason", "standingAgentID", "mcpTriggers", "approvedFrom", "broadcastReachable", "broadcastsReadAt", "lastEndedBroadcast", "broadcasts"] },
   WorkflowTo: { required: ["labels"], optional: ["notLabels", "runtime", "account", "eventCredential"] },
   WorkflowWriteRequest: { required: ["workflowID", "content"], optional: [] },
-  WorkflowsListRequest: { required: [], optional: ["folder", "scope"] },
+  WorkflowsListRequest: { required: [], optional: ["folder", "scope", "workflowID"] },
   WorktreeRemovalRequest: { required: ["root", "confirmed", "folder"], optional: [] },
   WorktreeRemoved: { required: ["removedBranch"], optional: [] },
   WorktreeSize: { required: ["bytes", "partial"], optional: [] },

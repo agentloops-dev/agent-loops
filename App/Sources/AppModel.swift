@@ -1913,7 +1913,7 @@ final class AppModel {
 
     func refreshBroadcastStatus(_ summary: WorkflowSummary, on host: MachineRef) async {
         guard let refreshed = try? await client(for: host).call(
-            DaemonAPI.Method.workflowsList, DaemonAPI.WorkflowsListRequest(folder: summary.folder),
+            DaemonAPI.Method.workflowsList, DaemonAPI.WorkflowsListRequest(folder: summary.folder, workflowID: summary.workflowID),
             returning: [WorkflowSummary].self
         ), !Task.isCancelled, let current = refreshed.first(where: { $0.id == summary.id }) else { return }
         keepBroadcastStatus(current, on: host)

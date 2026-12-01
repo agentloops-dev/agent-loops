@@ -2831,7 +2831,13 @@ public enum DaemonAPI {
         public var folder: URL?
         /// `user` lists the files in the person's workflow folder.
         public var scope: String?
-        public init(folder: URL? = nil, scope: String? = nil) { self.folder = folder; self.scope = scope }
+        /// With `folder`, only this workflow, from the files as the host last read them (#7888).
+        public var workflowID: String?
+        public init(folder: URL? = nil, scope: String? = nil, workflowID: String? = nil) {
+            self.folder = folder
+            self.scope = scope
+            self.workflowID = workflowID
+        }
     }
 
     public struct WorkflowWriteRequest: Codable, Sendable {

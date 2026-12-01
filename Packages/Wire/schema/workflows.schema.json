@@ -4247,6 +4247,10 @@
             "folder",
             "user"
           ]
+        },
+        "workflowID": {
+          "description": "Only this workflow of the folder, from the files as last read: no new scan of every folder's workflows (#7888).",
+          "type": "string"
         }
       },
       "additionalProperties": false
