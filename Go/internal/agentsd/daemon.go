@@ -44,9 +44,10 @@ type Daemon struct {
 	ctx context.Context
 	// opts are the daemon's own (#5926): set by New, and changed only by a test, as a test
 	// once changed the process's environment while its daemon ran.
-	opts     atomic.Pointer[startOptions]
-	Store    *store.Store
-	handlers map[string]Handler
+	opts      atomic.Pointer[startOptions]
+	Store     *store.Store
+	admission sessionAdmission
+	handlers  map[string]Handler
 
 	// joinedControl is true once this host is enrolled, including while offline.
 	joinedControl atomic.Bool

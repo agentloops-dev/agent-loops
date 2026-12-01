@@ -251,6 +251,7 @@ public enum Capability {
     public static let sandbox1 = "sandbox/1"
     public static let sealing1 = "sealing/1"
     public static let sessionSummary1 = "session-summary/1"
+    public static let sessionsAdmission1 = "sessions.admission/1"
     public static let sessionsElsewhere1 = "sessions.elsewhere/1"
     public static let sessionsMove1 = "sessions.move/1"
     public static let sessionsMoving1 = "sessions.moving/1"
@@ -452,13 +453,17 @@ public enum Capability {
         "folders/bringBack": "folders/1",
         "folders/bringBackFrom": "bring.back/1",
         "folders/bringingBack": "bring.back/1",
+        "folders/cancelProjectPendingStart": "sessions.admission/1",
         "folders/clone": "folders/1",
         "folders/clones": "folders/1",
+        "folders/configureProjectAdmission": "sessions.admission/1",
         "folders/delete": "folders/1",
         "folders/find": "folders/1",
         "folders/keepGuardedChange": "folders/1",
         "folders/list": "folders/1",
         "folders/notCommitted": "folders.not-committed/1",
+        "folders/projectAdmission": "sessions.admission/1",
+        "folders/projectPendingStarts": "sessions.admission/1",
         "folders/readGuardedChange": "folders/1",
         "folders/receive": "folders/1",
         "folders/receiveSeed": "folders.seed/1",
@@ -918,6 +923,7 @@ public enum Capability {
         "machine/secretKey": "host.secret-release/1",
         "machine/secretOps": "machine/1",
         "machine/secretRelease": "host.secret-release/1",
+        "machine/sessionAdmission": "sessions.admission/1",
         "machine/setupScript": "machine.setup-script/1",
         "machine/setupStep": "machine/1",
         "machine/setupWork": "machine.setup-work/2",

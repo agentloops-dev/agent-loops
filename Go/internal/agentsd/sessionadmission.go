@@ -1,0 +1,517 @@
+package agentsd
+
+import (
+	"context"
+	"crypto/sha256"
+	"encoding/hex"
+	"encoding/json"
+	"errors"
+	"os"
+	"path/filepath"
+	"sync"
+	"syscall"
+	"time"
+
+	"github.com/agentloops-dev/agent-loops/Go/internal/agentsd/store"
+	controlstore "github.com/agentloops-dev/agent-loops/Go/internal/controlplane/store"
+	"github.com/agentloops-dev/agent-loops/Go/internal/sessionadmission"
+	"github.com/agentloops-dev/agent-loops/Go/wire"
+)
+
+const admissionPatience = 5 * time.Second
+
+type sessionAdmission struct {
+	mu sync.Mutex
+	// These turns entered before enrollment or still hold a claim.
+	executing map[wire.UUID]string
+}
+
+type admissionScope struct {
+	key     string
+	project string
+	remote  bool
+}
+
+func (d *Daemon) admissionScope(folder string) admissionScope {
+	project := projectOfFolder(folder)
+	identity := folder
+	if project != "" {
+		identity = "project:" + project
+	}
+	sum := sha256.Sum256([]byte(identity))
+	return admissionScope{key: hex.EncodeToString(sum[:]), project: project, remote: project != "" && d.joinedControl.Load()}
+}
+
+type admissionHostState struct {
+	Remote bool `json:"remote"`
+	// Ownership tokens are kept before requesting a place. An uncertain reply can be
+	// retried without allocating another place for the same turn.
+	Claims map[wire.UUID]admissionIntent `json:"claims"`
+}
+
+type admissionIntent struct {
+	Releasing  bool      `json:"releasing,omitempty"`
+	Dispatched bool      `json:"dispatched,omitempty"`
+	WorkerPID  int       `json:"workerPID,omitempty"`
+	Total      string    `json:"total,omitempty"`
+	Working    string    `json:"working,omitempty"`
+	WorkingAt  time.Time `json:"workingAt,omitzero"`
+}
+
+func (d *Daemon) admissionDir() string { return filepath.Join(d.Store.Loc.Root, "session-admission") }
+
+func (d *Daemon) admissionState(scope admissionScope) (*admissionHostState, error) {
+	path := filepath.Join(d.admissionDir(), scope.key+".json")
+	data, err := os.ReadFile(path)
+	if errors.Is(err, os.ErrNotExist) {
+		return nil, nil
+	}
+	if err != nil || len(data) > 512<<10 {
+		return nil, sessionadmission.ErrUnavailable
+	}
+	var state admissionHostState
+	if json.Unmarshal(data, &state) != nil || state.Claims == nil || state.Remote != scope.remote {
+		return nil, sessionadmission.ErrUnavailable
+	}
+	return &state, nil
+}
+
+func (d *Daemon) saveAdmissionState(scope admissionScope, state *admissionHostState) error {
+	data, err := json.Marshal(state)
+	if err != nil {
+		return err
+	}
+	if len(data) > 512<<10 || len(state.Claims) > sessionadmission.MaxSessions {
+		return sessionadmission.ErrUnavailable
+	}
+	if err := os.MkdirAll(d.admissionDir(), 0o700); err != nil {
+		return err
+	}
+	// store-bounds: kind=document; count=one per admitted folder or project; size=512KiB a record; age=until-deleted; applied=on write
+	return store.WriteAtomically(filepath.Join(d.admissionDir(), scope.key+".json"), data, 0o600)
+}
+
+func (d *Daemon) admissionCall(scope admissionScope, request sessionadmission.Request) (sessionadmission.Answer, error) {
+	ctx, cancel := context.WithTimeout(d.ctx, admissionPatience)
+	defer cancel()
+	request.Project = scope.project
+	if !scope.remote {
+		host := d.Store.RootID
+		ledger := sessionadmission.Ledger{
+			Store: controlstore.NewFolder(filepath.Join(d.admissionDir(), "local")),
+			Key:   scope.key + ".json",
+		}
+		return ledger.Apply(ctx, host, []string{host}, request)
+	}
+	ask := d.askControl.Load()
+	if ask == nil {
+		return sessionadmission.Answer{}, sessionadmission.ErrUnavailable
+	}
+	data, err := (*ask)(ctx, wire.CallMachineSessionAdmission.Name, request)
+	if err != nil {
+		return sessionadmission.Answer{}, sessionadmission.ErrUnavailable
+	}
+	var answer sessionadmission.Answer
+	if json.Unmarshal(data, &answer) != nil {
+		return sessionadmission.Answer{}, sessionadmission.ErrUnavailable
+	}
+	return answer, nil
+}
+
+// admissionReady is called with the admission mutex held. The durable host marker
+// stops legacy writes through a disconnect or restart.
+func (d *Daemon) admissionReady(folder string, scope admissionScope, state *admissionHostState) (sessionadmission.Answer, error) {
+	answer, err := d.admissionCall(scope, sessionadmission.Request{Operation: sessionadmission.Snapshot})
+	if err != nil || answer.Ready {
+		if err == nil && !answer.Active {
+			err = sessionadmission.ErrUnavailable
+		}
+		return answer, err
+	}
+	for _, runningScope := range d.admission.executing {
+		if runningScope == scope.key {
+			return answer, sessionadmission.ErrUnavailable
+		}
+	}
+	inventory := make(map[string]sessionadmission.Claim)
+	for _, a := range d.Store.LiveAgents() {
+		if !sameProject(folder, &a) || legacyPendingStart(&a) {
+			continue
+		}
+		intent := state.Claims[a.ID]
+		if intent.Total == "" {
+			intent.Total = string(store.NewUUID())
+		}
+		state.Claims[a.ID] = intent
+		inventory[string(a.ID)] = sessionadmission.Claim{Total: intent.Total, At: time.Now().UTC()}
+	}
+	if err := d.saveAdmissionState(scope, state); err != nil {
+		return answer, err
+	}
+	answer, err = d.admissionCall(scope, sessionadmission.Request{
+		Operation: sessionadmission.Enroll, Inventory: inventory, Limits: d.admissionLimits(folder),
+	})
+	if err == nil && !answer.Active {
+		err = sessionadmission.ErrUnavailable
+	}
+	return answer, err
+}
+
+func legacyPendingStart(a *wire.Agent) bool {
+	return a.State == wire.AgentStateQueued && a.QueuedStart != nil && a.RuntimeSessionID == nil
+}
+
+func (d *Daemon) admissionLimits(folder string) sessionadmission.Limits {
+	limits := d.admissionFolderLimits(folder)
+	project := projectOfFolder(folder)
+	if project != "" {
+		for _, entry := range d.Store.Folders() {
+			other := store.FolderPath(entry.Folder)
+			if other == folder || projectOfFolder(other) != project {
+				continue
+			}
+			limits = limits.Tightest(d.admissionFolderLimits(other))
+		}
+	}
+	return limits
+}
+
+func (d *Daemon) admissionFolderLimits(folder string) sessionadmission.Limits {
+	effective := d.effective(folder)
+	read := func(name wire.PolicyRuleName) int {
+		r := effectiveRule(effective, name)
+		var value int
+		if r != nil && r.Decides != nil && json.Unmarshal(r.Value, &value) == nil {
+			return value
+		}
+		return sessionadmission.UnsetLimit
+	}
+	return sessionadmission.Limits{
+		Working: read(wire.PolicyRuleNameHelpersMostRunning),
+		Total:   read(wire.PolicyRuleNameHelpersMostNotArchived),
+		Pending: read(wire.PolicyRuleNameHelpersMostQueued),
+	}
+}
+
+func (d *Daemon) admissionReserve(scope admissionScope, reservation sessionadmission.Reserve) (sessionadmission.Claim, error) {
+	answer, err := d.admissionCall(scope, sessionadmission.Request{
+		Operation: sessionadmission.ReservePlaces, Reservation: reservation,
+	})
+	if err != nil {
+		return sessionadmission.Claim{}, err
+	}
+	switch answer.Wait {
+	case sessionadmission.ErrWorking.Error():
+		return sessionadmission.Claim{}, sessionadmission.ErrWorking
+	case sessionadmission.ErrTotal.Error():
+		return sessionadmission.Claim{}, sessionadmission.ErrTotal
+	case sessionadmission.ErrQueue.Error():
+		return sessionadmission.Claim{}, sessionadmission.ErrQueue
+	case sessionadmission.ErrMachine.Error():
+		return sessionadmission.Claim{}, sessionadmission.ErrMachine
+	case sessionadmission.ErrWorkflow.Error():
+		return sessionadmission.Claim{}, sessionadmission.ErrWorkflow
+	}
+	return answer.Claim, nil
+}
+
+func (d *Daemon) admissionRelease(scope admissionScope, id wire.UUID, token string, total bool) error {
+	_, err := d.admissionCall(scope, sessionadmission.Request{
+		Operation:   sessionadmission.ReleasePlaces,
+		Reservation: sessionadmission.Reserve{Session: string(id), Token: token, Total: total},
+	})
+	return err
+}
+
+// reserveSession is used before making a session visible. The caller holds the admission
+// mutex until the live record is saved or the operation is abandoned.
+func (d *Daemon) reserveSession(folder string, id wire.UUID, working bool) (bool, error) {
+	scope := d.admissionScope(folder)
+	state, err := d.admissionState(scope)
+	if err != nil || state == nil {
+		return false, err
+	}
+	if _, err := d.admissionReady(folder, scope, state); err != nil {
+		return true, err
+	}
+	intent := state.Claims[id]
+	if intent.Total == "" {
+		intent.Total = string(store.NewUUID())
+		intent.WorkingAt = time.Now().UTC()
+	}
+	if working {
+		intent.Working = intent.Total
+	}
+	state.Claims[id] = intent
+	if err := d.saveAdmissionState(scope, state); err != nil {
+		return true, err
+	}
+	_, err = d.admissionReserve(scope, sessionadmission.Reserve{
+		Session: string(id), Token: intent.Total, At: intent.WorkingAt, Total: true, Working: working,
+	})
+	if errors.Is(err, sessionadmission.ErrWorking) || errors.Is(err, sessionadmission.ErrTotal) {
+		delete(state.Claims, id)
+		_ = d.saveAdmissionState(scope, state)
+	}
+	return true, err
+}
+
+func (d *Daemon) beginAdmittedTurn(a *wire.Agent) (func(), error) {
+	d.admission.mu.Lock()
+	defer d.admission.mu.Unlock()
+	a = d.Store.Agent(a.ID)
+	if a == nil || a.State == wire.AgentStateArchived || a.State == wire.AgentStateQueued || !hasTurn(a) {
+		return nil, sessionadmission.ErrUnavailable
+	}
+	folder := folderPath(a)
+	scope := d.admissionScope(folder)
+	state, err := d.admissionState(scope)
+	if err != nil {
+		return nil, err
+	}
+	if state != nil {
+		snapshot, err := d.admissionReady(folder, scope, state)
+		if err != nil {
+			return nil, err
+		}
+		intent := state.Claims[a.ID]
+		claim := snapshot.Claims[string(a.ID)]
+		if intent.Dispatched || intent.Releasing {
+			if intent.Dispatched && !admissionWorkerExited(intent) {
+				return nil, sessionadmission.ErrUnavailable
+			}
+			d.reconcileAdmission(folder, a.ID, false)
+			snapshot, err = d.admissionReady(folder, scope, state)
+			if err != nil {
+				return nil, err
+			}
+			state, err = d.admissionState(scope)
+			if err != nil {
+				return nil, err
+			}
+			intent = state.Claims[a.ID]
+			claim = snapshot.Claims[string(a.ID)]
+			if intent.Dispatched || intent.Releasing {
+				return nil, sessionadmission.ErrUnavailable
+			}
+		}
+		if claim.Total == "" || claim.Total != intent.Total {
+			return nil, sessionadmission.ErrUnavailable
+		}
+		if intent.Working == "" || claim.Working == "" && time.Since(intent.WorkingAt) > 23*time.Hour {
+			intent.Working, intent.WorkingAt = string(store.NewUUID()), time.Now().UTC()
+			state.Claims[a.ID] = intent
+			if err := d.saveAdmissionState(scope, state); err != nil {
+				return nil, err
+			}
+		}
+		if claim.Working == "" {
+			_, err = d.admissionReserve(scope, sessionadmission.Reserve{
+				Session: string(a.ID), Token: intent.Working, At: intent.WorkingAt, Working: true,
+			})
+			if err != nil {
+				return nil, err
+			}
+		} else if claim.Working != intent.Working {
+			return nil, sessionadmission.ErrUnavailable
+		}
+	}
+	if d.admission.executing == nil {
+		d.admission.executing = make(map[wire.UUID]string)
+	}
+	d.admission.executing[a.ID] = scope.key
+	return func() {
+		d.admission.mu.Lock()
+		delete(d.admission.executing, a.ID)
+		d.confirmAdmissionTurnEnded(folder, a.ID)
+		d.reconcileAdmission(folder, a.ID, false)
+		d.admission.mu.Unlock()
+		d.admissionReleased(folder, a.ID)
+	}, nil
+}
+
+// An attached worker has no locally verifiable process group. Its last active
+// claim remains held after an unconfirmed exit.
+func admissionWorkerExited(intent admissionIntent) bool {
+	return intent.WorkerPID > 1 && errors.Is(syscall.Kill(-intent.WorkerPID, 0), syscall.ESRCH)
+}
+
+func (d *Daemon) markAdmittedWorker(folder string, id wire.UUID, pid int) error {
+	d.admission.mu.Lock()
+	defer d.admission.mu.Unlock()
+	scope := d.admissionScope(folder)
+	state, err := d.admissionState(scope)
+	if err != nil || state == nil {
+		return err
+	}
+	intent, claimed := state.Claims[id]
+	if !claimed {
+		// This turn entered under the legacy policy before the inventory freeze.
+		return nil
+	}
+	intent.Dispatched, intent.WorkerPID = true, pid
+	state.Claims[id] = intent
+	return d.saveAdmissionState(scope, state)
+}
+
+func (d *Daemon) confirmAdmissionTurnEnded(folder string, id wire.UUID) {
+	scope := d.admissionScope(folder)
+	state, err := d.admissionState(scope)
+	if err != nil || state == nil {
+		return
+	}
+	intent, ok := state.Claims[id]
+	if !ok || !intent.Dispatched {
+		return
+	}
+	intent.Dispatched, intent.WorkerPID = false, 0
+	state.Claims[id] = intent
+	_ = d.saveAdmissionState(scope, state)
+}
+
+// reconcileAdmission releases claims only after the turn stopped and the archived or
+// absent session is confirmed in the durable session store.
+func (d *Daemon) reconcileAdmission(folder string, id wire.UUID, releaseTotal bool) {
+	scope := d.admissionScope(folder)
+	if _, running := d.admission.executing[id]; running {
+		return
+	}
+	state, err := d.admissionState(scope)
+	if err != nil || state == nil {
+		return
+	}
+	intent, ok := state.Claims[id]
+	if !ok || intent.Dispatched && !admissionWorkerExited(intent) {
+		return
+	}
+	if intent.Working != "" {
+		intent.Dispatched, intent.WorkerPID, intent.Releasing = false, 0, true
+		state.Claims[id] = intent
+		if d.saveAdmissionState(scope, state) != nil {
+			return
+		}
+		if d.admissionRelease(scope, id, intent.Working, false) != nil {
+			return
+		}
+		intent.Working, intent.Releasing = "", false
+		state.Claims[id] = intent
+	}
+	a := d.Store.Agent(id)
+	if releaseTotal || a == nil || a.State == wire.AgentStateArchived {
+		if d.admissionRelease(scope, id, intent.Total, true) != nil {
+			return
+		}
+		delete(state.Claims, id)
+	}
+	_ = d.saveAdmissionState(scope, state)
+}
+
+func (d *Daemon) admissionReleased(folder string, except wire.UUID) {
+	if !d.hasProjectAdmission(folder) {
+		return
+	}
+	d.goAfterTurn("project admission released", func() {
+		scope := d.admissionScope(folder)
+		for _, pending := range d.admissionPendingStarts() {
+			if d.admissionScope(store.FolderPath(pending.Request.Cwd)).key == scope.key {
+				_ = d.retryAdmissionStart(pending)
+			}
+		}
+		d.wakeAdmittedTurns(folder, except)
+	})
+}
+
+func (d *Daemon) wakeAdmittedTurns(folder string, except wire.UUID) {
+	if state, err := d.admissionState(d.admissionScope(folder)); err != nil || state == nil {
+		return
+	}
+	for _, a := range d.Store.LiveAgents() {
+		if a.ID != except && sameProject(folder, &a) && hasTurn(&a) && (a.CapacityWait != nil || a.State == wire.AgentStateStarting) {
+			d.live(a.ID).kick()
+		}
+	}
+}
+
+// syncAdmission enrolls participating folders and retries work after remote releases.
+// Local releases also kick the queue without waiting for this pass.
+func (d *Daemon) syncAdmission() {
+	folders := make(map[string]string)
+	for _, entry := range d.Store.Folders() {
+		folder := store.FolderPath(entry.Folder)
+		scope := d.admissionScope(folder)
+		folders[scope.key] = folder
+	}
+	for _, folder := range folders {
+		d.syncAdmissionFolder(folder)
+	}
+	for _, start := range d.admissionPendingStarts() {
+		if d.going() {
+			return
+		}
+		_ = d.retryAdmissionStart(start)
+	}
+}
+
+func (d *Daemon) syncAdmissionFolder(folder string) {
+	d.admission.mu.Lock()
+	defer d.admission.mu.Unlock()
+	scope := d.admissionScope(folder)
+	state, err := d.admissionState(scope)
+	if err != nil {
+		return
+	}
+	if state == nil {
+		if !scope.remote || !d.controlHas(wire.CapSessionsAdmission1) {
+			return
+		}
+		answer, err := d.admissionCall(scope, sessionadmission.Request{Operation: sessionadmission.Snapshot})
+		if err != nil || !answer.Preparing {
+			return
+		}
+		state = &admissionHostState{Remote: scope.remote, Claims: make(map[wire.UUID]admissionIntent)}
+		if d.saveAdmissionState(scope, state) != nil {
+			return
+		}
+	}
+	if _, err := d.admissionReady(folder, scope, state); err != nil {
+		return
+	}
+	pending := make(map[wire.UUID]bool)
+	for _, start := range d.admissionPendingStarts() {
+		pending[start.ID] = true
+	}
+	for id := range state.Claims {
+		a := d.Store.Agent(id)
+		if a == nil && !pending[id] || a != nil && a.State == wire.AgentStateArchived {
+			d.reconcileAdmission(folder, id, false)
+		}
+	}
+	d.wakeAdmittedTurns(folder, "")
+}
+
+func (d *Daemon) configureAdmission(folder string, limits sessionadmission.Limits) (sessionadmission.Answer, error) {
+	d.admission.mu.Lock()
+	defer d.admission.mu.Unlock()
+	scope := d.admissionScope(folder)
+	state, err := d.admissionState(scope)
+	if err != nil {
+		return sessionadmission.Answer{}, err
+	}
+	answer, err := d.admissionCall(scope, sessionadmission.Request{Operation: sessionadmission.Configure, Limits: limits})
+	if err != nil {
+		return answer, err
+	}
+	if state == nil {
+		state = &admissionHostState{Remote: scope.remote, Claims: make(map[wire.UUID]admissionIntent)}
+		if err := d.saveAdmissionState(scope, state); err != nil {
+			return answer, err
+		}
+	}
+	d.goAfterTurn("project admission", d.syncAdmission)
+	return answer, nil
+}
+
+func (d *Daemon) hasProjectAdmission(folder string) bool {
+	state, err := d.admissionState(d.admissionScope(folder))
+	return err != nil || state != nil
+}

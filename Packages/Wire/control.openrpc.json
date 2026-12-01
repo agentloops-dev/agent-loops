@@ -3820,6 +3820,27 @@
       }
     },
     {
+      "name": "machine/sessionAdmission",
+      "x-capability": "sessions.admission/1",
+      "description": "On the authenticated machine channel only. Transacts on the person's project admission ledger.",
+      "paramStructure": "by-name",
+      "params": [
+        {
+          "name": "params",
+          "required": true,
+          "schema": {
+            "$ref": "schema/core.schema.json#/definitions/JSONValue"
+          }
+        }
+      ],
+      "result": {
+        "name": "result",
+        "schema": {
+          "$ref": "schema/core.schema.json#/definitions/JSONValue"
+        }
+      }
+    },
+    {
       "name": "machine/setupChanged",
       "x-capability": "machine.setup-work/2",
       "description": "Tell the host to read its set-up work again after a person requests Retry.",

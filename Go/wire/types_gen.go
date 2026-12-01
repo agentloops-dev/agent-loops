@@ -205,6 +205,9 @@ type Agent struct {
 	// Where priority comes from (#5846); absent is none.
 	PrioritySource *SessionPrioritySource `json:"prioritySource,omitzero"`
 
+	// Why this session's next turn waits for project admission. Absent when its turn is eligible or no turn is pending.
+	CapacityWait *string `json:"capacityWait,omitzero"`
+
 	State AgentState `json:"state"`
 
 	RuntimeSessionID *string `json:"runtimeSessionID,omitzero"`
@@ -13455,6 +13458,36 @@ type Project struct {
 	Repository *ProjectRepository `json:"repository,omitzero"`
 }
 
+type ProjectAdmissionConfigure struct {
+	Folder URL `json:"folder"`
+
+	Limits *ProjectAdmissionLimits `json:"limits,omitzero"`
+}
+
+type ProjectAdmissionLimits struct {
+	Working int64 `json:"working"`
+
+	Total int64 `json:"total"`
+
+	Pending int64 `json:"pending"`
+}
+
+type ProjectAdmissionSummary struct {
+	Preparing bool `json:"preparing"`
+
+	Active bool `json:"active"`
+
+	Available bool `json:"available"`
+
+	Limits ProjectAdmissionLimits `json:"limits"`
+
+	Working int64 `json:"working"`
+
+	Total int64 `json:"total"`
+
+	ReadAt Date `json:"readAt"`
+}
+
 // One board in a project's Tasks slot (#3282): a GitHub Projects board, a Jira board, a Linear team, a GitLab group board or an Azure Boards board (a team's, #3816), by its address and a name (the team's). Work's Issues and Timeline narrow to one. A client sends name and url; the control plane reads forge, key and site from the url.
 type ProjectBoard struct {
 	Name string `json:"name"`
@@ -13517,6 +13550,38 @@ type ProjectMachineFolders struct {
 	MachineName string `json:"machineName"`
 
 	Folders []string `json:"folders"`
+}
+
+type ProjectPendingStart struct {
+	ID UUID `json:"id"`
+
+	Machine string `json:"machine"`
+
+	At Date `json:"at"`
+
+	Title *string `json:"title,omitzero"`
+
+	Wait string `json:"wait"`
+}
+
+type ProjectPendingStartCancel struct {
+	Folder URL `json:"folder"`
+
+	ID UUID `json:"id"`
+}
+
+type ProjectPendingStarts struct {
+	Starts []ProjectPendingStart `json:"starts"`
+
+	After *string `json:"after,omitzero"`
+}
+
+type ProjectPendingStartsRequest struct {
+	Folder URL `json:"folder"`
+
+	After *string `json:"after,omitzero"`
+
+	Limit *int64 `json:"limit,omitzero"`
 }
 
 // The clone address and default branch for a project. An empty branch uses the remote default.

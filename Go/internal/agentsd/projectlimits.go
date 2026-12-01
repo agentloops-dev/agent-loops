@@ -196,6 +196,7 @@ func (d *Daemon) checkProjectQueues() {
 			case <-ctx.Done():
 				return
 			case <-tick.C:
+				d.syncAdmission()
 				if d.askControl.Load() == nil {
 					continue
 				}

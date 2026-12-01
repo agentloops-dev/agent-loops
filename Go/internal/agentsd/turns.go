@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"log"
 	"maps"
+	"os"
 	"strings"
 	"sync"
 	"sync/atomic"
@@ -20,6 +21,7 @@ import (
 	"github.com/agentloops-dev/agent-loops/Go/internal/agentsd/redact"
 	"github.com/agentloops-dev/agent-loops/Go/internal/agentsd/store"
 	"github.com/agentloops-dev/agent-loops/Go/internal/safe"
+	"github.com/agentloops-dev/agent-loops/Go/internal/sessionadmission"
 	"github.com/agentloops-dev/agent-loops/Go/wire"
 )
 
@@ -298,14 +300,17 @@ func (d *Daemon) startAs(r wire.StartRequest, actor *wire.AuditActor) (wire.UUID
 // startedBy is who a start is for: an agent that started it (a helper), the owner its
 // labels are given, and the queued record it takes the place of.
 type startedBy struct {
-	agent  *wire.UUID
-	owner  wire.SessionLabelOwner
-	queued *wire.Agent
+	agent   *wire.UUID
+	owner   wire.SessionLabelOwner
+	queued  *wire.Agent
+	pending *pendingAdmissionStart
 	// actor is the person whose call started it, when one did (#1751).
 	actor *wire.AuditActor
 }
 
 func (d *Daemon) startFor(r wire.StartRequest, by startedBy) (wire.UUID, error) {
+	original := r
+
 	// The same start sent again (a window retrying) is the agent it made.
 	if id, ok := d.agentOfStartRequest(r.RequestID); ok {
 		return id, nil
@@ -364,6 +369,15 @@ func (d *Daemon) startFor(r wire.StartRequest, by startedBy) (wire.UUID, error) 
 	t := now()
 	a := d.newStartedAgent(r, by, path, options, pick, client, t)
 	a.Worktree = wt
+	pending := pendingAdmissionStart{ID: a.ID, At: time.Now().UTC(), Request: original,
+		Starter: by.agent, Owner: by.owner, Actor: by.actor}
+	if by.pending != nil {
+		pending = *by.pending
+		a.ID = pending.ID
+	} else if by.queued == nil && r.RequestID != nil && sessionadmission.ValidID(string(*r.RequestID)) && d.hasProjectAdmission(folderPath(&a)) {
+		a.ID = d.admissionStartID(*r.RequestID)
+		pending.ID = a.ID
+	}
 	// Under a lead from the start (#7538): checked and saved under one hold of parentMu.
 	if r.ParentID != nil {
 		d.parentMu.Lock()
@@ -375,7 +389,45 @@ func (d *Daemon) startFor(r wire.StartRequest, by startedBy) (wire.UUID, error) 
 			return "", err
 		}
 	}
-	err = d.Store.Save(a)
+	d.admission.mu.Lock()
+	if by.pending == nil && r.RequestID != nil {
+		if id, exists := d.agentOfStartRequest(r.RequestID); exists || d.findAdmissionStart(a.ID) != nil {
+			d.admission.mu.Unlock()
+			if r.ParentID != nil {
+				d.parentMu.Unlock()
+			}
+			if wt != nil {
+				undoWorktree(*r.Worktree, wt)
+			}
+			if !exists {
+				id = a.ID
+			}
+			return id, nil
+		}
+	}
+	admitted, admissionErr := d.reserveStart(folderPath(&a), pending, by.pending != nil)
+	if admissionErr == nil {
+		if admitted {
+			// The first prompt and the admitted record survive the same crash.
+			attachments := r.Attachments
+			if attachments == nil {
+				attachments = []wire.Attachment{}
+			}
+			a.QueuedPrompts = []wire.QueuedPrompt{{ID: store.NewUUID(), Text: r.Prompt, Attachments: attachments,
+				QueuedAt: t, From: wire.PromptOriginPerson, Preface: startVoicePreface(r)}}
+		}
+		err = d.Store.Save(a)
+		if err != nil && admitted {
+			d.reconcileAdmission(folderPath(&a), a.ID, true)
+			_ = os.Remove(d.admissionStartPath(a.ID))
+		}
+	} else {
+		err = admissionErr
+	}
+	if err == nil && admitted {
+		_ = os.Remove(d.admissionStartPath(a.ID))
+	}
+	d.admission.mu.Unlock()
 	if r.ParentID != nil {
 		if err == nil {
 			d.startedUnder(a, t)
@@ -386,6 +438,10 @@ func (d *Daemon) startFor(r wire.StartRequest, by startedBy) (wire.UUID, error) 
 		if wt != nil {
 			undoWorktree(*r.Worktree, wt)
 		}
+		if admitted && pendingStartWait(err) && by.pending == nil && by.queued == nil {
+			d.tellChanged(pending.compatibilityRow(), nil)
+			return a.ID, nil
+		}
 		return "", err
 	}
 	d.actedOn(a.ID, by.actor)
@@ -395,6 +451,10 @@ func (d *Daemon) startFor(r wire.StartRequest, by startedBy) (wire.UUID, error) 
 	d.recordStartNotes(a.ID, r, wt, pick, policyNote)
 	if r.Purpose == nil {
 		d.goJob("starting point", func() { d.takeStartingPoint(a.ID, path) })
+	}
+	if admitted {
+		d.live(a.ID).kick()
+		return a.ID, nil
 	}
 	// Started from voice mode (#2375): its first reply is heard, as a voice prompt's is.
 	if err := d.enqueue(a.ID, wire.QueuedPrompt{ID: store.NewUUID(), Text: r.Prompt, Attachments: r.Attachments,
@@ -747,12 +807,41 @@ func (l *live) turn() bool {
 		return false
 	}
 
+	if !hasTurn(a) || a.State == wire.AgentStateArchived || a.State == wire.AgentStateQueued {
+		return false
+	}
+	release, err := d.beginAdmittedTurn(a)
+	if err != nil {
+		if d.hasProjectAdmission(folderPath(a)) {
+			wait := sessionadmission.ErrUnavailable.Error()
+			if errors.Is(err, sessionadmission.ErrWorking) {
+				wait = err.Error()
+			}
+			if a.CapacityWait == nil || *a.CapacityWait != wait {
+				d.change(a.ID, func(a *wire.Agent) { a.CapacityWait = &wait })
+			}
+		}
+		return false
+	}
+	defer release()
+	if a.CapacityWait != nil {
+		d.change(a.ID, func(a *wire.Agent) { a.CapacityWait = nil })
+	}
 	// A runtime kept warm since a start that differs from this one's is not reused (#4044).
 	if !noSession && !d.warmFits(l, a) {
 		noSession = true
 	}
 	if noSession && !l.open(ctx, a, false) {
 		return false
+	}
+	l.mu.Lock()
+	admittedWorker := l.session
+	l.mu.Unlock()
+	if admittedWorker != nil {
+		if err := d.markAdmittedWorker(folderPath(a), a.ID, admittedWorker.Pid()); err != nil {
+			d.end(l, wire.AgentStateStopped, wire.EndedReasonRuntimeError)
+			return false
+		}
 	}
 	q, notices, taken := l.takeTurnWords()
 	if !taken {

@@ -2,6 +2,7 @@ package agentsd
 
 import (
 	"encoding/json"
+	"errors"
 	"fmt"
 	"slices"
 	"strings"
@@ -9,6 +10,7 @@ import (
 	"time"
 
 	"github.com/agentloops-dev/agent-loops/Go/internal/agentsd/store"
+	"github.com/agentloops-dev/agent-loops/Go/internal/sessionadmission"
 	"github.com/agentloops-dev/agent-loops/Go/wire"
 )
 
@@ -238,7 +240,9 @@ type helperStartHold struct {
 
 // helperHold gives the folder limits and the active hold for a new helper.
 func (d *Daemon) helperHold(folder string, priority *wire.SessionPriority) (full string, hold helperStartHold) {
-	full = d.helperLimitRefusal(folder)
+	if !d.hasProjectAdmission(folder) {
+		full = d.helperLimitRefusal(folder)
+	}
 	if why := d.broadcastStartHold(folder, priority != nil && *priority == wire.SessionPriorityHigh); why != "" {
 		return full, helperStartHold{reason: why, until: "the workflow releases its hold and " + scopeWords(folder) + " has a place free"}
 	}
@@ -304,7 +308,7 @@ func (d *Daemon) startSession(caller wire.UUID, args map[string]json.RawMessage)
 		return "", &Error{Code: code, Message: "Nothing was started: " + msg}
 	}
 	d.countProject(folder)
-	if full, hold := d.helperHold(folder, priority); full != "" || hold.reason != "" || len(d.helperQueue(folder)) > 0 {
+	if full, hold := d.helperHold(folder, priority); !d.hasProjectAdmission(folder) && (full != "" || hold.reason != "" || len(d.helperQueue(folder)) > 0) {
 		return d.queueHelper(me, prompt, runtimeID, model, effort, mode, worktree, labels, priority, full, hold)
 	}
 	scope := limitScope(folder)
@@ -362,6 +366,9 @@ func helperPermissionMode(me *wire.Agent, args map[string]json.RawMessage, mode 
 // helperStartedNote tells the caller which helper started, its places and its worktree.
 func (d *Daemon) helperStartedNote(folder string, id wire.UUID) string {
 	a := d.Store.Agent(id)
+	if a == nil {
+		return fmt.Sprintf("Queued a start (id %s) until the project has a place.", id)
+	}
 	note := fmt.Sprintf("Started %s (id %s). %s now has %s.", quotedTitle(a.Title), id, scopeTitle(folder), d.helperPlaces(folder))
 	if w := a.Worktree; w != nil {
 		note += " It is working in worktree " + w.Name
@@ -579,6 +586,9 @@ func (d *Daemon) startFromQueue(folder string) {
 			return
 		}
 		d.startQueued(*next, folder)
+		if d.hasProjectAdmission(folder) {
+			return
+		}
 	}
 }
 
@@ -622,10 +632,10 @@ func (d *Daemon) nextFromQueue(folder string, overRunning bool) *wire.Agent {
 		if _, starting := d.startingFromQueue[q.ID]; starting || d.broadcastStartHold(folderPath(&q), priorityRank(&q) == 0) != "" {
 			continue
 		}
-		if int64(len(d.helpersIn(folder))+reserved) >= notArchived {
+		if !d.hasProjectAdmission(folder) && int64(len(d.helpersIn(folder))+reserved) >= notArchived {
 			return nil
 		}
-		if int64(len(d.runningHelpers(folder))+reserved) >= running && !overRunning {
+		if !d.hasProjectAdmission(folder) && int64(len(d.runningHelpers(folder))+reserved) >= running && !overRunning {
 			return nil
 		}
 		if d.startingFromQueue == nil {
@@ -704,6 +714,9 @@ func (d *Daemon) startQueued(q wire.Agent, folder string) {
 	}
 	if err == nil {
 		_, err = d.startFor(r, startedBy{agent: q.StartedByAgent, owner: wire.SessionLabelOwnerAgent, queued: &reuse})
+	}
+	if pendingStartWait(err) || errors.Is(err, sessionadmission.ErrUnavailable) {
+		return
 	}
 	if err != nil {
 		_, why := errMessage(err)
@@ -858,7 +871,7 @@ func (d *Daemon) startAutoHelper(me *wire.Agent, args map[string]json.RawMessage
 		return "", &Error{Code: code, Message: "Nothing was started: " + msg}
 	}
 	d.countProject(folder)
-	if full, hold := d.helperHold(folder, priority); full != "" || hold.reason != "" || len(d.helperQueue(folder)) > 0 {
+	if full, hold := d.helperHold(folder, priority); !d.hasProjectAdmission(folder) && (full != "" || hold.reason != "" || len(d.helperQueue(folder)) > 0) {
 		w := permissionWord(*levels.Permission)
 		m := ""
 		if levels.Model != nil {
@@ -875,6 +888,9 @@ func (d *Daemon) startAutoHelper(me *wire.Agent, args map[string]json.RawMessage
 		return "", &Error{Code: code, Message: "Nothing was started: " + msg}
 	}
 	a := d.Store.Agent(id)
+	if a == nil {
+		return d.helperStartedNote(folder, id), nil
+	}
 	return fmt.Sprintf("Started %s (id %s) on Auto, which picked %s. %s now has %s.", quotedTitle(a.Title), id,
 		runtimeName(a.RuntimeID), scopeTitle(folder), d.helperPlaces(folder)), nil
 }

@@ -304,6 +304,11 @@ export interface Agent {
   prioritySet?: SessionPriority;
   /** Where priority comes from (#5846); absent is none. */
   prioritySource?: SessionPrioritySource;
+  /**
+   * Why this session's next turn waits for project admission. Absent when its turn is eligible or
+   * no turn is pending.
+   */
+  capacityWait?: string;
   state: AgentState;
   runtimeSessionID?: string;
   /**
@@ -12828,6 +12833,27 @@ export interface Project {
   repository?: ProjectRepository;
 }
 
+export interface ProjectAdmissionConfigure {
+  folder: URLString;
+  limits?: ProjectAdmissionLimits;
+}
+
+export interface ProjectAdmissionLimits {
+  working: number;
+  total: number;
+  pending: number;
+}
+
+export interface ProjectAdmissionSummary {
+  preparing: boolean;
+  active: boolean;
+  available: boolean;
+  limits: ProjectAdmissionLimits;
+  working: number;
+  total: number;
+  readAt: WireDate;
+}
+
 /**
  * One board in a project's Tasks slot (#3282): a GitHub Projects board, a Jira board, a Linear
  * team, a GitLab group board or an Azure Boards board (a team's, #3816), by its address and a name
@@ -12905,6 +12931,30 @@ export interface ProjectMachineFolders {
   machine: MachineRef;
   machineName: string;
   folders: string[];
+}
+
+export interface ProjectPendingStart {
+  id: UUID;
+  machine: string;
+  at: WireDate;
+  title?: string;
+  wait: string;
+}
+
+export interface ProjectPendingStartCancel {
+  folder: URLString;
+  id: UUID;
+}
+
+export interface ProjectPendingStarts {
+  starts: ProjectPendingStart[];
+  after?: string;
+}
+
+export interface ProjectPendingStartsRequest {
+  folder: URLString;
+  after?: string;
+  limit?: number;
 }
 
 /** The clone address and default branch for a project. An empty branch uses the remote default. */
@@ -19865,7 +19915,7 @@ export const Shapes: Record<string, { required: readonly string[]; optional: rea
   AddFolderRequest: { required: ["folder"], optional: ["project"] },
   Admitted: { required: [], optional: ["client", "host"] },
   AdoptRequest: { required: ["runtimeID", "sessionID", "cwd"], optional: [] },
-  Agent: { required: ["id", "runtimeID", "cwd", "state", "startOptions", "advertisedOptions", "availableCommands", "createdAt", "lastActivityAt"], optional: ["revision", "title", "labels", "priority", "prioritySet", "prioritySource", "runtimeSessionID", "runtimeKeepsCopy", "browserUsedAt", "isUnread", "isMuted", "reportSeenAt", "endedReason", "archivedReason", "usage", "lastTurnUsage", "costToDate", "costCeiling", "tokensToDate", "tokenCeiling", "plans", "background", "additionalDirectories", "mcpServers", "queuedPrompts", "suggestedPrompts", "startedByWorkflow", "purpose", "startedByRun", "startedByAgent", "parent", "parentNotices", "chainDepth", "eventWait", "worktree", "pendingMove", "startingPoint", "startRequestID", "persona", "restartPickUps", "report", "outcomeAsked", "archiveRequest", "afterTurn", "archivedAt", "archiveWhy", "sandboxOverride", "effectiveSandbox", "pendingSandboxFailure", "desktopControlPause", "missingFolder", "listsLeftOut", "titleIsPersons", "runtimeTitle", "madeInRoot", "queuedStart", "branchedFrom", "movedFrom", "fileToSee", "continueWhenBack", "runningTool", "accountID", "auto", "clientPermission", "levels", "voiceHungUpAt", "goal", "project", "summary"] },
+  Agent: { required: ["id", "runtimeID", "cwd", "state", "startOptions", "advertisedOptions", "availableCommands", "createdAt", "lastActivityAt"], optional: ["revision", "title", "labels", "priority", "prioritySet", "prioritySource", "capacityWait", "runtimeSessionID", "runtimeKeepsCopy", "browserUsedAt", "isUnread", "isMuted", "reportSeenAt", "endedReason", "archivedReason", "usage", "lastTurnUsage", "costToDate", "costCeiling", "tokensToDate", "tokenCeiling", "plans", "background", "additionalDirectories", "mcpServers", "queuedPrompts", "suggestedPrompts", "startedByWorkflow", "purpose", "startedByRun", "startedByAgent", "parent", "parentNotices", "chainDepth", "eventWait", "worktree", "pendingMove", "startingPoint", "startRequestID", "persona", "restartPickUps", "report", "outcomeAsked", "archiveRequest", "afterTurn", "archivedAt", "archiveWhy", "sandboxOverride", "effectiveSandbox", "pendingSandboxFailure", "desktopControlPause", "missingFolder", "listsLeftOut", "titleIsPersons", "runtimeTitle", "madeInRoot", "queuedStart", "branchedFrom", "movedFrom", "fileToSee", "continueWhenBack", "runningTool", "accountID", "auto", "clientPermission", "levels", "voiceHungUpAt", "goal", "project", "summary"] },
   AgentChanges: { required: ["epoch", "revision", "removed", "all"], optional: [] },
   AgentConfigEditorFile: { required: ["path", "content"], optional: [] },
   AgentConfigEditorRequest: { required: ["kind"], optional: ["folder"] },
@@ -20811,6 +20861,9 @@ export const Shapes: Record<string, { required: readonly string[]; optional: rea
   ProcessUsage: { required: ["pid", "parent", "depth", "name", "cpuPercent", "memory"], optional: ["agentId", "title"] },
   ProcessesState: { required: ["machine", "processes", "omitted"], optional: [] },
   Project: { required: ["id", "name", "owner", "folders", "mayChange"], optional: ["slots", "boards", "repository"] },
+  ProjectAdmissionConfigure: { required: ["folder"], optional: ["limits"] },
+  ProjectAdmissionLimits: { required: ["working", "total", "pending"], optional: [] },
+  ProjectAdmissionSummary: { required: ["preparing", "active", "available", "limits", "working", "total", "readAt"], optional: [] },
   ProjectBoard: { required: ["name", "url"], optional: ["forge", "key", "site"] },
   ProjectBoardsSet: { required: ["id", "boards"], optional: [] },
   ProjectFolder: { required: ["machine", "folder", "name"], optional: [] },
@@ -20819,6 +20872,10 @@ export const Shapes: Record<string, { required: readonly string[]; optional: rea
   ProjectList: { required: ["projects"], optional: [] },
   ProjectMachine: { required: ["machine", "machineName"], optional: [] },
   ProjectMachineFolders: { required: ["machine", "machineName", "folders"], optional: [] },
+  ProjectPendingStart: { required: ["id", "machine", "at", "wait"], optional: ["title"] },
+  ProjectPendingStartCancel: { required: ["folder", "id"], optional: [] },
+  ProjectPendingStarts: { required: ["starts"], optional: ["after"] },
+  ProjectPendingStartsRequest: { required: ["folder"], optional: ["after", "limit"] },
   ProjectRepository: { required: ["url", "branch"], optional: [] },
   ProjectRepositorySet: { required: ["id"], optional: ["repository"] },
   ProjectRequest: { required: ["id"], optional: [] },
