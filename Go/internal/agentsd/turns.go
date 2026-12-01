@@ -254,8 +254,8 @@ func (d *Daemon) editAgentRecord(id wire.UUID, moveOn, mayUnarchive bool, edit f
 	if told := d.changeTold; told != nil {
 		told(*a)
 	}
-	d.tellChanged(*a, &before)
 	d.noteLineage(&before, *a)
+	d.tellChanged(*a, &before)
 	d.folderChanged(folderPath(a))
 	// A folder quiet after working says folder.idle (#1368).
 	if before.State != a.State {
@@ -394,8 +394,8 @@ func (d *Daemon) startFor(r wire.StartRequest, by startedBy) (wire.UUID, error) 
 		return "", err
 	}
 	d.actedOn(a.ID, by.actor)
-	d.tellChanged(a, nil)
 	d.noteLineage(nil, a)
+	d.tellChanged(a, nil)
 	d.folderChanged(folderPath(&a))
 	d.recordStartNotes(a.ID, r, wt, pick, policyNote)
 	if r.Purpose == nil {
@@ -428,16 +428,29 @@ func (d *Daemon) saveStartedAgent(a *wire.Agent, r wire.StartRequest, by started
 		} else {
 			evidence = d.refEvidence(by.queued)
 		}
+		if by.queued == nil && by.replaces == nil {
+			removeConflictingStartLabels(a, add)
+		}
 		migrateRefLabels(a, evidence)
 		if _, err := applyRefChanges(a, edit, by.owner, add, remove); err != nil {
 			return err
 		}
 	}
-	if r.ParentID == nil {
+	parent, nested := store.EffectiveParent(a)
+	if r.ParentID == nil && (!nested || by.replaces != nil || by.queued != nil) {
 		return d.Store.Save(*a)
 	}
 	d.parentMu.Lock()
 	defer d.parentMu.Unlock()
+	if r.ParentID == nil {
+		if d.Store.Agent(parent) == nil {
+			// Keep starter provenance when the starter is gone, with no placement under it.
+			a.Parent = &wire.SessionParent{SetAt: t, SetBy: wire.SessionParentSetByAgent}
+		} else if _, err := d.checkParent(a.ID, parent); err != nil {
+			return err
+		}
+		return d.Store.Save(*a)
+	}
 	if err := d.startUnder(a, *r.ParentID, t); err != nil {
 		return err
 	}
@@ -566,6 +579,7 @@ func (d *Daemon) newStartedAgent(r wire.StartRequest, by startedBy, path string,
 		a.PrioritySet, a.Priority, a.PrioritySource = q.PrioritySet, q.Priority, q.PrioritySource
 		a.WorksOn, a.RefsRevision, a.UnresolvedRefs = q.WorksOn, q.RefsRevision, q.UnresolvedRefs
 		a.LegacyRefScope, a.RemovedWorkRefs = q.LegacyRefScope, q.RemovedWorkRefs
+		a.Parent, a.ParentNotices = q.Parent, q.ParentNotices
 	}
 	if title != "" && a.Title == nil {
 		a.Title = &title

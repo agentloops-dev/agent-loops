@@ -475,6 +475,58 @@
         "worktree": {
           "description": "Optional. Where the new session works. Leave out to work in the folder. \"new\" makes a fresh git worktree, on its own branch, named from the prompt — for parallel work that should not touch the same files. Or a worktree of this repository that is already there: its name, as `git worktree list` shows it, or its branch, with or without agents/ and origin/ (agents/fix-github-issue-42, origin/agents/fix-github-issue-42), when exactly one worktree has that branch. Or the name of a branch not checked out anywhere, local or on a remote, to make a fresh worktree on that branch. Or a new name with no slash, such as fix-github-issue-42, to make a fresh worktree with that name, on the branch agents/<name>. On another machine, \"new\" or a branch name.",
           "type": "string"
+        },
+        "works_on": {
+          "description": "Work refs for the new session, with the full forge identity of each item.",
+          "type": "array",
+          "maxItems": 32,
+          "items": {
+            "type": "object",
+            "properties": {
+              "key": {
+                "type": "object",
+                "properties": {
+                  "provider": {
+                    "type": "string"
+                  },
+                  "instance": {
+                    "type": "string"
+                  },
+                  "scopeKind": {
+                    "type": "string"
+                  },
+                  "scopeID": {
+                    "type": "string"
+                  },
+                  "itemKind": {
+                    "type": "string"
+                  },
+                  "itemID": {
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "provider",
+                  "instance",
+                  "scopeKind",
+                  "scopeID",
+                  "itemKind",
+                  "itemID"
+                ],
+                "additionalProperties": false
+              },
+              "scopePath": {
+                "type": "string"
+              },
+              "itemKey": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "key"
+            ],
+            "additionalProperties": false
+          }
         }
       },
       "required": [
@@ -529,7 +581,7 @@
     "title": "Archive this session or one you started"
   },
   {
-    "description": "Add or remove your own labels on this session. The person's labels are theirs. A label #n or P#n (or a Linear key, such as ENG-4) also links this session to that issue or pull request; removing the label ends the link.",
+    "description": "Add or remove your own labels on this session. The person's labels are theirs. Use set_session_refs to change work refs.",
     "inputSchema": {
       "properties": {
         "add": {

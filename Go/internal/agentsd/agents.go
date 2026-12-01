@@ -789,7 +789,7 @@ func (d *Daemon) continueInNew(r wire.ContinueInNewRequest) (wire.UUID, error) {
 	}
 	start := wire.StartRequest{RuntimeID: a.RuntimeID, Cwd: cwd, Prompt: prompt, Attachments: []wire.Attachment{},
 		StartOptions: a.StartOptions, AdditionalDirectories: a.AdditionalDirectories, McpServers: a.McpServers,
-		RequestID: r.RequestID, Sandbox: a.SandboxOverride, Labels: labels, AccountID: r.AccountID}
+		RequestID: r.RequestID, Sandbox: a.SandboxOverride, Labels: labels, WorksOn: personWorkRefs(a), AccountID: r.AccountID}
 	// Continue on Auto (#2658, FR-022): an Auto session whose runtime ran out carries on where
 	// Auto would start one now, with its values; its own runtime's options stay behind.
 	if r.Auto != nil && *r.Auto && a.Auto != nil {
@@ -922,7 +922,7 @@ func (d *Daemon) continueInFolder(r wire.ContinueInFolderRequest) (wire.UUID, er
 	}
 	id, err := d.start(wire.StartRequest{RuntimeID: a.RuntimeID, Cwd: store.FolderURL(folder), Prompt: prompt,
 		Attachments: r.Attachments, StartOptions: a.StartOptions, AdditionalDirectories: a.AdditionalDirectories,
-		McpServers: a.McpServers, RequestID: r.RequestID, Sandbox: a.SandboxOverride, Labels: labels, AccountID: a.AccountID})
+		McpServers: a.McpServers, RequestID: r.RequestID, Sandbox: a.SandboxOverride, Labels: labels, WorksOn: personWorkRefs(a), AccountID: a.AccountID})
 	if err != nil {
 		return "", err
 	}

@@ -7471,6 +7471,8 @@ type ForgeStart struct {
 	Labels []string `json:"labels"`
 
 	Worktree *string `json:"worktree,omitzero"`
+
+	WorksOn []SessionRefInput `json:"worksOn,omitzero"`
 }
 
 // A move an issue's workflow allows now (#3260): its id, which forge/close takes, and its name, as Start Progress. category is the status category it goes to: new, indeterminate or done.
@@ -17663,7 +17665,7 @@ type StartRequest struct {
 	// The line the control plane made when Auto picked this machine (#5375), "Auto chose Mac mini: you last started here.": the session's chat says it first. A client sends what sessions/previewStart gave in text.
 	AutoChose *string `json:"autoChose,omitzero"`
 
-	// Puts the new session under this lead at once (#7538), with the checks of agents/setParent: a live session on this host labelled lead, within the depth and child limits.
+	// Puts the new session under this parent, with the checks of agents/setParent: a live session on this host, within the depth and child limits.
 	ParentID *UUID `json:"parentID,omitzero"`
 
 	WorksOn []SessionRefInput `json:"worksOn,omitzero"`

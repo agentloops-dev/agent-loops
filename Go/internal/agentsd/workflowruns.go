@@ -617,6 +617,13 @@ func (d *Daemon) runAgent(w wire.Workflow, run workflowRun, fr fireRequest) (wir
 	if refused != nil {
 		return "", refused
 	}
+	event := fr.event
+	if event == nil && fr.causingEvent != nil {
+		event = d.event(*fr.causingEvent)
+	}
+	if event != nil {
+		r.WorksOn = d.eventWorkRefs(*event)
+	}
 	id, err := d.startFor(r, startedBy{owner: wire.SessionLabelOwnerAgent})
 	if err != nil {
 		_, msg := errMessage(err)
@@ -725,11 +732,9 @@ func (d *Daemon) runAgentNoteStarted(w wire.Workflow, run workflowRun, fr fireRe
 	})
 	if e := fr.event; e != nil {
 		d.lineageHealthStarted(*e, id)
-		d.lineagePRStarted(*e, id)
 	} else if fr.causingEvent != nil {
 		if e := d.event(*fr.causingEvent); e != nil {
 			d.lineageHealthStarted(*e, id)
-			d.lineagePRStarted(*e, id)
 		}
 	}
 	if w.Mode == wire.WorkflowModeStanding {

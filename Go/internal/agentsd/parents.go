@@ -11,7 +11,7 @@ import (
 )
 
 // Session parents (#7538, specs/7535-session-parents/spec.md): a session works under a live
-// lead on this host. The parent is one field on the child's record; the store indexes the
+// parent on this host. The parent is one field on the child's record; the store indexes the
 // children. A change is told to the child and to its old and new leads on their next turns,
 // by notices kept on each recipient's record (an outbox), taken in the same write as the
 // turn's words, and cleared when the runtime answers.
@@ -23,7 +23,7 @@ const (
 	parentChildrenMost = 100
 	// parentNoticesMost is the most notices pending on a record; past it, "and N more".
 	parentNoticesMost = 32
-	// leadLabel is the label a parent has.
+	// leadLabel identifies an epic lead.
 	leadLabel = "lead"
 	// noticeTitleMost and noticeTextMost bound a notice's words.
 	noticeTitleMost = 80
@@ -70,10 +70,7 @@ func (d *Daemon) checkParent(child, parentID wire.UUID) (*wire.Agent, error) {
 		return nil, parentRefused(wire.FailureParentNotFound, "There is no session %s on this machine.", parentID)
 	}
 	if p.State == wire.AgentStateArchived {
-		return nil, parentRefused(wire.FailureParentNotFound, "%s is archived. Put the session under a live lead.", agentName(p.Title))
-	}
-	if !hasSessionLabel(p, leadLabel) {
-		return nil, parentRefused(wire.FailureParentNotLead, "%s is not a lead. Label it lead first.", agentName(p.Title))
+		return nil, parentRefused(wire.FailureParentNotFound, "%s is archived. Put the session under a live parent.", agentName(p.Title))
 	}
 	if err := d.checkParentTree(child, p); err != nil {
 		return nil, err
@@ -93,7 +90,6 @@ func (d *Daemon) checkParent(child, parentID wire.UUID) (*wire.Agent, error) {
 }
 
 // checkParentTree checks the effective ancestry and subtree, with parentMu held.
-// Starter placement also uses it, since a starter need not be a live lead.
 func (d *Daemon) checkParentTree(child wire.UUID, p *wire.Agent) error {
 	if p.ID == child {
 		return parentRefused(wire.FailureParentCycle, "A session cannot work under itself.")
@@ -153,10 +149,8 @@ func (d *Daemon) setParent(r wire.SetParentRequest, by wire.SessionParentSetBy) 
 		next = &wire.SessionParent{SetAt: t, SetBy: by}
 	case wire.SessionPlacementStarter:
 		if c.Parent != nil && c.StartedByAgent != nil {
-			if starter := d.Store.Agent(upperID(*c.StartedByAgent)); starter != nil {
-				if err := d.checkParentTree(c.ID, starter); err != nil {
-					return wire.Agent{}, err
-				}
+			if _, err := d.checkParent(c.ID, *c.StartedByAgent); err != nil {
+				return wire.Agent{}, err
 			}
 		}
 	default:
@@ -217,7 +211,7 @@ func (d *Daemon) moveUnder(child wire.UUID, next *wire.SessionParent, t wire.Dat
 		}
 		d.record(child, runtimeNote("Now under "+agentName(title)+"."))
 	} else if hadOld {
-		d.record(child, runtimeNote("No longer under a lead."))
+		d.record(child, runtimeNote("No longer under an assigned parent."))
 	}
 	return *a, nil
 }
@@ -472,13 +466,13 @@ func (d *Daemon) noticeLine(to wire.UUID, n wire.ParentNotice) string {
 		return replacementNotice(n.About, n.ID, deref(n.RuntimeID))
 
 	case wire.ParentNoticeChangeParent:
-		line := fmt.Sprintf("You now work under %s (session %s), a lead. Report to it with message_session; it can read you with read_session.", d.titleOf(n.About), n.About)
+		line := fmt.Sprintf("You now work under %s (session %s). Report to it with message_session; it can read you with read_session.", d.titleOf(n.About), n.About)
 		if me := d.Store.Agent(to); me != nil && me.StartedByAgent != nil {
 			line += " You were started by " + d.titleOf(*me.StartedByAgent) + "; that does not change."
 		}
 		return line
 	case wire.ParentNoticeChangeNoParent:
-		return "You no longer work under " + d.titleOf(n.About) + ". You have no lead now."
+		return "You no longer work under " + d.titleOf(n.About) + ". You have no assigned parent now."
 	case wire.ParentNoticeChangeJoined:
 		c := d.Store.Agent(n.About)
 		if c == nil {

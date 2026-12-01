@@ -7091,6 +7091,7 @@ export interface ForgeStart {
   prompt: string;
   labels: string[];
   worktree?: string;
+  worksOn?: SessionRefInput[];
 }
 
 /**
@@ -16782,8 +16783,8 @@ export interface StartRequest {
    */
   autoChose?: string;
   /**
-   * Puts the new session under this lead at once (#7538), with the checks of agents/setParent: a
-   * live session on this host labelled lead, within the depth and child limits.
+   * Puts the new session under this parent, with the checks of agents/setParent: a live session on
+   * this host, within the depth and child limits.
    */
   parentID?: UUID;
   worksOn?: SessionRefInput[];
@@ -20679,7 +20680,7 @@ export const Shapes: Record<string, { required: readonly string[]; optional: rea
   ForgeSource: { required: ["source", "forge", "kinds"], optional: ["folder"] },
   ForgeSources: { required: ["sources"], optional: ["errors"] },
   ForgeStanding: { required: ["labels", "any", "not", "lanes"], optional: ["milestone", "parent", "error"] },
-  ForgeStart: { required: ["prompt", "labels"], optional: ["worktree"] },
+  ForgeStart: { required: ["prompt", "labels"], optional: ["worktree", "worksOn"] },
   ForgeTransition: { required: ["id", "name"], optional: ["category"] },
   FoundFolder: { required: ["folder", "exists", "isRepository", "isFolder"], optional: ["typed"] },
   GitTrailers: { required: ["lines"], optional: [] },

@@ -85,11 +85,11 @@ func (d *Daemon) autopilotLanes(ctx context.Context, folder string, mode wire.Au
 // epic has no lead and does not need one, because the child is its only ready child and no other
 // open child waits for it. It returns the epic's ref.
 func (d *Daemon) autopilotStray(ctx context.Context, child wire.ForgeItem) (string, bool) {
-	if child.Parent == nil || d.leadOf(*child.Parent) != nil {
+	if child.Parent == nil || d.leadOf(wire.ForgeItem{Node: *child.Parent}) != nil {
 		return "", false
 	}
 	epic, children, standing, err := d.forgePlanRead(ctx, "autopilot", *child.Parent)
-	if err != nil || standing != nil || epic.State != "open" || !hasLabel(epic, "epic") {
+	if err != nil || standing != nil || epic.State != "open" || !hasLabel(epic, "epic") || d.leadOf(epic) != nil {
 		return "", false
 	}
 	if !strayOf(children, child.Node) {
@@ -167,6 +167,7 @@ func autopilotLaneRequest(folder string, issue wire.ForgeItem, start *wire.Forge
 	}
 	r := helperRequest(autoRuntimeID, folder, prompt, "", new("approve-for-me"), nil, labels)
 	r.Persona = new(autopilotLanePersona)
+	r.WorksOn = forgeWorkRefs(issue)
 	return r
 }
 

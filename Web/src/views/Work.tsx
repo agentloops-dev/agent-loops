@@ -624,16 +624,11 @@ export function WorkPage({ store, kind, ref }: { store: Store; kind: WorkKind; r
   const lead = isEpic ? epicLead(node, Object.values(store.agents.value).flat()) : undefined;
   const leadAt = lead ? sessionHost(store.agents.value, lead.id) : undefined;
   const startsLead = isEpic && !lead && writes && item?.state === "open" ? got?.start : undefined;
-  const startLead = () => {
-    if (!detail.value || !startsLead) return;
+  const openStart = () => {
+    const offer = startsLead ? leadStart(startsLead, item?.url) : start;
+    if (!detail.value || !offer) return;
     if (!item?.folder) { said.value = { words: "No folder on this machine is on this issue's repo.", failed: true }; return; }
-    const why = offerStart(store, detail.value.host, item.folder, leadStart(startsLead, item.url));
-    if (why) said.value = { words: why, failed: true };
-  };
-  const startAgent = () => {
-    if (!detail.value || !start) return;
-    if (!item?.folder) { said.value = { words: "No folder on this machine is on this issue's repo.", failed: true }; return; }
-    const why = offerStart(store, detail.value.host, item.folder, { prompt: start.prompt, labels: start.labels, worktree: start.worktree });
+    const why = offerStart(store, detail.value.host, item.folder, offer);
     if (why) said.value = { words: why, failed: true };
   };
   const labelsEdit = (kind === "issue" || kind === "pr") && writes && item && takesLabels(item.node);
@@ -652,7 +647,7 @@ export function WorkPage({ store, kind, ref }: { store: Store; kind: WorkKind; r
   const nothingRead = !detail.value && forgeProblem.value !== null;
   const loading = fromForge(kind) && !detail.value && !forgeProblem.value;
   const narrowStart = start ? (
-    <button type="button" class="prominent work-start" disabled={writing.value} onClick={startAgent}
+    <button type="button" class="prominent work-start" disabled={writing.value} onClick={openStart}
       title="The new-agent form in this issue's folder, filled in for it"><Icon name="sparkles" />Start Agent</button>
   ) : lead ? (
     // Open lead (bordered), with a dot for the lead's state: green while it works, the attention colour when it needs you.
@@ -661,7 +656,7 @@ export function WorkPage({ store, kind, ref }: { store: Store; kind: WorkKind; r
       <PersonGlyph />Open lead<span class={`dot ${lead.state === "waitingOnUser" ? "attention" : ["starting", "running"].includes(lead.state) ? "working" : "quiet"}`} aria-hidden="true" />
     </button>
   ) : startsLead && (
-    <button type="button" class="prominent work-start" onClick={startLead}
+    <button type="button" class="prominent work-start" onClick={openStart}
       title="The new-session form in this epic's folder, filled in for a lead"><Icon name="sparkles" />Start lead</button>
   );
 

@@ -13,8 +13,9 @@
 // again; and the form's runtime, choices and reach are kept between starts.
 import { useSignal } from "@preact/signals";
 import { useEffect, useRef } from "preact/hooks";
-import type { AccountProfile, Attachment, BranchSummary, ClientPermissionSettings, ConfigOption, JSONValue, Persona, PolicySetBy, RuntimeStatus, SandboxChoice, SlashCommand, StartRequest, UUID, WorktreeSize,
+import type { AccountProfile, Attachment, BranchSummary, ClientPermissionSettings, ConfigOption, JSONValue, Persona, PolicySetBy, RuntimeStatus, SandboxChoice, SessionRefInput, SlashCommand, StartRequest, UUID, WorktreeSize,
   WorktreeSummary } from "../protocol/generated";
+import { Capability } from "../protocol/capabilities.generated";
 import { flagOn } from "../model/featureFlags";
 import type { SandboxWillNotStart, Store } from "../model/store";
 import { drawable, modeOption, modeStartsOn } from "../model/options";
@@ -142,6 +143,7 @@ export function NewAgent({ store, host, folder, folderName, down, inBackground }
   const promptText = useRef("");
   /** The folder the personas came for, when they came: asked again once the host answers if not (#1096). */
   const personasFor = useRef("");
+  const workRefs = useRef<SessionRefInput[] | undefined>(undefined);
   /** A new worktree a view named (#834), or a branch it named (#837), made the place once the folder is
    *  known to be a repository. */
   const offeredWorktree = useRef<Where | undefined>(undefined);
@@ -164,6 +166,7 @@ export function NewAgent({ store, host, folder, folderName, down, inBackground }
     where.value = { kind: "folder" };
     folders.value = keptForm(storage).folders;
     labels.value = [];
+    workRefs.current = undefined;
     offeredWorktree.current = undefined;
     listedFor.current = "";
     refusal.value = null;
@@ -226,6 +229,7 @@ export function NewAgent({ store, host, folder, folderName, down, inBackground }
     filled.value += 1;
     // Added to those on the form, held to what a session takes, as a label typed here is.
     labels.value = [...labels.value, ...accepted(offered.start.labels, labels.value)];
+    workRefs.current = offered.start.worksOn;
     offeredWorktree.current = offered.start.branch ? { kind: "branch", name: offered.start.branch }
       : offered.start.worktree ? { kind: "named", name: offered.start.worktree } : undefined;
     if (listedFor.current === `${host}|${folderKey(folder)}`) placeOffered();
@@ -459,8 +463,10 @@ export function NewAgent({ store, host, folder, folderName, down, inBackground }
         if (pick.text) request.autoChose = pick.text;
       } else if (pick?.text && pick.machine) request.autoChose = pick.text;
     }
+    if (workRefs.current && store.has(target.host, Capability.agentsRefs1)) request.worksOn = workRefs.current;
     const id = await store.start(target.host, request);
     if (!id) return false;
+    workRefs.current = undefined;
     // Kept for a stopped workspace (#691 US3): shown here until the agent it makes opens.
     if (typeof id === "object" && "kept" in id) {
       store.finishStartRequest(host, folder);

@@ -134,7 +134,7 @@ func (d *Daemon) workSuggestLeads(ctx context.Context, r wire.WorkSuggestLeadsRe
 		if e.State != "open" || deref(e.Level) != "epic" {
 			continue
 		}
-		if d.leadOf(e.Node) != nil {
+		if d.leadOf(e) != nil {
 			led[e.Node.Ref] = true
 			continue
 		}
@@ -330,5 +330,5 @@ func leadStartOf(i wire.ForgeItem) wire.ForgeStart {
 	} else {
 		lead += "."
 	}
-	return wire.ForgeStart{Prompt: first + "\n\n" + lead, Labels: labels}
+	return wire.ForgeStart{Prompt: first + "\n\n" + lead, Labels: labels, WorksOn: forgeWorkRefs(i)}
 }

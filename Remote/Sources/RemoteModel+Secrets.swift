@@ -268,7 +268,7 @@ extension RemoteModel {
     /// `voice`: said in voice mode, so its replies are spoken, as on the Mac; `started` is
     /// told the new session's id (Alex, 2026-10-29).
     func startAgent(prompt: String, attachments: [Attachment] = [], labels: [String] = [],
-                    in folder: FolderKey, page: UUID, voice: Bool = false,
+                    worksOn: [SessionRefInput]? = nil, in folder: FolderKey, page: UUID, voice: Bool = false,
                     started: (UUID) -> Void = { _ in }) async -> Bool {
         let words = prompt.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !words.isEmpty, !isStarting else { return false }
@@ -322,6 +322,7 @@ extension RemoteModel {
             levels: Levels(model: startLevels.model, permission: startLevels.permission,
                            permissionRequests: isAutoStart ? nil : startClientPermission))
         request.autoChose = auto?.autoChose
+        if host(target.host, has: Capability.agentsRefs1) { request.worksOn = worksOn }
         startingPage = page
         defer { startingPage = nil }
         let sent = await send(start: request, on: target.host, told: started)

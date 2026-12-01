@@ -264,6 +264,15 @@ func (d *Daemon) startSession(caller wire.UUID, args map[string]json.RawMessage)
 	if err != nil {
 		return "", err
 	}
+	var refs []wire.SessionRefInput
+	if raw, ok := args["works_on"]; ok {
+		if err := json.Unmarshal(raw, &refs); err != nil {
+			return "", Invalid("Invalid work refs.")
+		}
+		if _, _, err := refChanges(wire.SetRefsRequest{Add: refs}); err != nil {
+			return "", err
+		}
+	}
 	effort := strings.TrimSpace(argString(args, "effort"))
 	priority, err := startPriority(args)
 	if err != nil {
@@ -274,7 +283,7 @@ func (d *Daemon) startSession(caller wire.UUID, args map[string]json.RawMessage)
 		if effort != "" {
 			return "", Invalid("Nothing was started: on Auto the effort follows the model's level (fast, balanced or smart), so name no effort, or name a runtime.")
 		}
-		return d.startAutoHelper(me, args, prompt, model, labels, priority)
+		return d.startAutoHelper(me, args, prompt, model, labels, refs, priority)
 	}
 	if mode, err = helperPermissionMode(me, args, mode); err != nil {
 		return "", err
@@ -292,7 +301,9 @@ func (d *Daemon) startSession(caller wire.UUID, args map[string]json.RawMessage)
 	}
 	// Another machine has runtimes, folders and limits of its own (#2887).
 	if onMachine(args) != "" {
-		return d.startOnMachine(me, args, withPriority(withEffort(helperRequest(runtimeID, "", prompt, model, mode, nil, labels), effortID, effort), priority))
+		r := withPriority(withEffort(helperRequest(runtimeID, "", prompt, model, mode, nil, labels), effortID, effort), priority)
+		r.WorksOn = refs
+		return d.startOnMachine(me, args, r)
 	}
 	if why := d.unavailableRuntime(rt); why != "" {
 		return "", Invalid("Nothing was started: %s.", why)
@@ -305,7 +316,7 @@ func (d *Daemon) startSession(caller wire.UUID, args map[string]json.RawMessage)
 	}
 	d.countProject(folder)
 	if full, hold := d.helperHold(folder, priority); full != "" || hold.reason != "" || len(d.helperQueue(folder)) > 0 {
-		return d.queueHelper(me, prompt, runtimeID, model, effort, mode, worktree, labels, priority, full, hold)
+		return d.queueHelper(me, prompt, runtimeID, model, effort, mode, worktree, labels, refs, priority, full, hold)
 	}
 	scope := limitScope(folder)
 	d.queueMu.Lock()
@@ -319,8 +330,9 @@ func (d *Daemon) startSession(caller wire.UUID, args map[string]json.RawMessage)
 		d.reservedHelpers[scope]--
 		d.queueMu.Unlock()
 	}()
-	id, err := d.startFor(withPriority(withEffort(helperRequest(runtimeID, folder, prompt, model, mode, worktree, labels), effortID, effort), priority),
-		startedBy{agent: &caller, owner: wire.SessionLabelOwnerAgent})
+	r := withPriority(withEffort(helperRequest(runtimeID, folder, prompt, model, mode, worktree, labels), effortID, effort), priority)
+	r.WorksOn = refs
+	id, err := d.startFor(r, startedBy{agent: &caller, owner: wire.SessionLabelOwnerAgent})
 	if err != nil {
 		code, msg := errMessage(err)
 		return "", &Error{Code: code, Message: "Nothing was started: " + msg}
@@ -465,7 +477,7 @@ func withEffort(r wire.StartRequest, id, value string) wire.StartRequest {
 
 // queueHelper is queueHelper: a queued record, started by itself when there is a place.
 func (d *Daemon) queueHelper(caller *wire.Agent, prompt, runtimeID, model, effort string, mode *string, worktree *wire.WorktreeChoice,
-	labels []string, priority *wire.SessionPriority, full string, hold helperStartHold) (string, error) {
+	labels []string, refs []wire.SessionRefInput, priority *wire.SessionPriority, full string, hold helperStartHold) (string, error) {
 	folder := folderPath(caller)
 	// Give the active hold first, then the folder limits.
 	busy := hold.reason
@@ -523,13 +535,17 @@ func (d *Daemon) queueHelper(caller *wire.Agent, prompt, runtimeID, model, effor
 	if title != "" {
 		a.Title = &title
 	}
-	a.LegacyRefScope = d.startRefScope(folder)
-	migrateRefLabels(&a, nil)
-	if err := d.Store.Save(a); err != nil {
-		return "", &Error{Code: wire.FailureCouldNotSave, Message: "Nothing was started: the queued agent could not be saved: " + err.Error()}
+	r := wire.StartRequest{WorksOn: refs}
+	edit := wire.SetRefsRequest{Add: refs}
+	add, remove, err := refChanges(edit)
+	if err != nil {
+		return "", err
 	}
-	d.tellChanged(a, nil)
+	if err := d.saveStartedAgent(&a, r, startedBy{owner: wire.SessionLabelOwnerAgent}, edit, add, remove, t); err != nil {
+		return "", err
+	}
 	d.noteLineage(nil, a)
+	d.tellChanged(a, nil)
 	d.folderChanged(folder)
 	if busy != "" {
 		d.record(a.ID, runtimeNote("Queued by "+d.holderName(caller.ID)+": "+busy+". It starts by itself when "+hold.until+"."))
@@ -813,7 +829,7 @@ func (d *Daemon) runtimeChoices(callerRuntime string) string {
 
 // startAutoHelper is start_session on Auto (#2658, FR-012): the levels in the shared words,
 // none looser than the caller's own permission mode, which it takes when it names none.
-func (d *Daemon) startAutoHelper(me *wire.Agent, args map[string]json.RawMessage, prompt, model string, labels []string, priority *wire.SessionPriority) (string, error) {
+func (d *Daemon) startAutoHelper(me *wire.Agent, args map[string]json.RawMessage, prompt, model string, labels []string, refs []wire.SessionRefInput, priority *wire.SessionPriority) (string, error) {
 	var own *wire.PermissionLevel
 	if me.Levels != nil {
 		own = me.Levels.Permission
@@ -850,6 +866,7 @@ func (d *Daemon) startAutoHelper(me *wire.Agent, args map[string]json.RawMessage
 		r := helperRequest(autoRuntimeID, "", prompt, "", nil, nil, labels)
 		r.Priority = priority
 		r.Levels = levels
+		r.WorksOn = refs
 		d.helperRequests(&r, me)
 		return d.startOnMachine(me, args, r)
 	}
@@ -866,11 +883,12 @@ func (d *Daemon) startAutoHelper(me *wire.Agent, args map[string]json.RawMessage
 		if levels.Model != nil {
 			m = string(*levels.Model)
 		}
-		return d.queueHelper(me, prompt, autoRuntimeID, m, "", &w, worktree, labels, priority, full, hold)
+		return d.queueHelper(me, prompt, autoRuntimeID, m, "", &w, worktree, labels, refs, priority, full, hold)
 	}
 	r := helperRequest(autoRuntimeID, folder, prompt, "", nil, worktree, labels)
 	r.Priority = priority
 	r.Levels = levels
+	r.WorksOn = refs
 	id, err := d.startFor(r, startedBy{agent: &me.ID, owner: wire.SessionLabelOwnerAgent})
 	if err != nil {
 		code, msg := errMessage(err)
