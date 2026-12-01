@@ -3,6 +3,7 @@ package agentsd
 import (
 	"encoding/json"
 	"strings"
+	"sync"
 	"testing"
 
 	"github.com/agentloops-dev/agent-loops/Go/internal/agentsd/store"
@@ -58,9 +59,25 @@ func TestSessionSummaryFollowsTheWorkingTurn(t *testing.T) {
 		t.Fatalf("lost blocker: %+v", got)
 	}
 	flag(true)
-	must(t, update(second, strings.Repeat("é", 900)))
-	if got := read(); len([]rune(got.Text)) != summaryTextLimit || *got.ThroughTurn != second {
+	// An exact fit of multibyte text is kept whole.
+	exact := strings.Repeat("é", summaryTextLimit/2)
+	must(t, update(second, exact))
+	if got := read(); got.Text != exact || *got.ThroughTurn != second {
 		t.Fatalf("new turn: %+v", got)
+	}
+	// Over the limit: the longest prefix ending in a complete sentence stays.
+	long := "Built it. " + strings.Repeat("é", 300) + ". " + strings.Repeat("é", 300) + "."
+	must(t, update(second, long))
+	if got := read(); got.Text != "Built it. "+strings.Repeat("é", 300)+"." || len(got.Text) > summaryTextLimit {
+		t.Fatalf("cropped: %d bytes %q", len(got.Text), got.Text[:9])
+	}
+	// No complete sentence fits: the previous SITREP is kept.
+	kept := read()
+	if update(second, strings.Repeat("é", 700)) == nil {
+		t.Fatal("accepted text with no sentence in the limit")
+	}
+	if got := read(); got.Text != kept.Text {
+		t.Fatal("lost the previous SITREP")
 	}
 	after, _, err := d.Store.Transcript(a.ID, 0)
 	must(t, err)
@@ -111,5 +128,59 @@ func TestSessionSummaryOptInFollowsTheOwner(t *testing.T) {
 		if host.flagOn(summaryFlag) != enabled {
 			t.Fatalf("host did not apply %v", enabled)
 		}
+	}
+}
+
+func TestSitrepRequestIsSingleAndSkippedWhenAnswered(t *testing.T) {
+	d, _ := start(t, t.TempDir())
+	t.Cleanup(d.Shutdown)
+	a := seeded(t, d, t.TempDir(), func(a *wire.Agent) { a.State = wire.AgentStateRunning })
+	queued := func() int { return len(d.Store.Agent(a.ID).QueuedPrompts) }
+	if _, err := d.summarise(wire.AgentRequest{AgentID: a.ID}); err != nil || queued() != 0 {
+		t.Fatalf("asked with the feature off: %v %d", err, queued())
+	}
+	_, err := d.setPreferences(map[string]wire.JSONValue{summaryFlag: asJSON(true)})
+	must(t, err)
+	var wg sync.WaitGroup
+	for range 5 {
+		wg.Go(func() { _, _ = d.summarise(wire.AgentRequest{AgentID: a.ID}) })
+	}
+	wg.Wait()
+	if queued() != 1 {
+		t.Fatalf("%d requests queued, want 1", queued())
+	}
+	if got, _ := d.summarise(wire.AgentRequest{AgentID: a.ID}); got.State != wire.SessionSummaryStateWriting || got.Text != "" {
+		t.Fatalf("pending: %+v", got)
+	}
+	// A spontaneous update satisfies the queued request.
+	l := d.live(a.ID)
+	turn := store.NewUUID()
+	l.beginSummaryTurn(turn)
+	_, err = d.updateSessionSummary(a.ID, map[string]json.RawMessage{"text": asJSON("Working."), "turn": asJSON(turn)})
+	must(t, err)
+	if queued() != 0 {
+		t.Fatal("the answered request still waits")
+	}
+	// A saved SITREP is only read.
+	if _, err := d.summarise(wire.AgentRequest{AgentID: a.ID}); err != nil || queued() != 0 {
+		t.Fatalf("asked again: %v", err)
+	}
+}
+
+func TestSitrepRequestFailureAllowsRetry(t *testing.T) {
+	d, _ := start(t, t.TempDir())
+	t.Cleanup(d.Shutdown)
+	a := seeded(t, d, t.TempDir(), func(a *wire.Agent) { a.State = wire.AgentStateRunning })
+	_, err := d.setPreferences(map[string]wire.JSONValue{summaryFlag: asJSON(true)})
+	must(t, err)
+	_, _ = d.summarise(wire.AgentRequest{AgentID: a.ID})
+	q := d.Store.Agent(a.ID).QueuedPrompts[0]
+	d.live(a.ID).endSitrepRequest(q.ID)
+	if got := d.savedSummary(a.ID); got.State != wire.SessionSummaryStateFailed {
+		t.Fatalf("after a turn with no SITREP: %+v", got)
+	}
+	_, _ = d.summarise(wire.AgentRequest{AgentID: a.ID})
+	if got := d.savedSummary(a.ID); got.State != wire.SessionSummaryStateWriting {
+		t.Fatalf("no retry: %+v", got)
 	}
 }

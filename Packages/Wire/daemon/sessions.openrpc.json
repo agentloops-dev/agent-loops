@@ -1439,7 +1439,7 @@
       "name": "agents/summarise",
       "x-capability": "session-summary/1",
       "tags": [],
-      "description": "Read the working agent's saved recap. The text is empty until the first update.",
+      "description": "Read the working agent's saved SITREP. With Session summary on and no SITREP saved, it also asks the session for one (a turn at rest, the next turn when running) and answers with state writing; concurrent calls share one request. If the ask fails the state is failed and a later call asks again. The text is empty until the first update.",
       "paramStructure": "by-name",
       "params": [
         {
