@@ -119,27 +119,27 @@ const (
 	planningPathMost    = 256
 )
 
+// planningRoots are where a folder keeps its goal and lane records, in the order they are
+// looked for: docs/goals and docs/lanes, where Docs finds them too (#8021), then the legacy
+// planning/goals and planning/lanes of a project that has not moved them. For each kind, the
+// first folder that exists is read and the other is not, so a moved record has one ref.
+var planningRoots = []string{"docs", "planning"}
+
 func readPlanningFolder(ctx context.Context, folder string, scope wire.Ref, found func(string, lineage.Snapshot, error)) error {
 	root, err := os.OpenRoot(folder)
 	if err != nil {
 		return err
 	}
 	defer root.Close()
-	info, err := root.Lstat("planning")
-	if errors.Is(err, fs.ErrNotExist) || err == nil && !info.IsDir() {
-		return nil
-	}
-	if err != nil {
-		return err
-	}
 	remaining := planningEntriesMost
 	var problems []error
 	for _, kind := range []string{lineage.KindGoal, lineage.KindLane} {
-		dir := filepath.Join("planning", kind+"s")
-		if info, err := root.Lstat(dir); errors.Is(err, fs.ErrNotExist) || err == nil && !info.IsDir() {
-			continue
-		} else if err != nil {
+		dir, err := planningDir(root, kind)
+		if err != nil {
 			problems = append(problems, err)
+			continue
+		}
+		if dir == "" {
 			continue
 		}
 		problems = append(problems, walkPlanningDir(ctx, root, dir, &remaining, func(path string) error {
@@ -156,6 +156,22 @@ func readPlanningFolder(ctx context.Context, folder string, scope wire.Ref, foun
 	return errors.Join(problems...)
 }
 
+// planningDir is the first of planningRoots with a folder for kind's records, or "" when none has.
+func planningDir(root *os.Root, kind string) (string, error) {
+	for _, top := range planningRoots {
+		dir := filepath.Join(top, kind+"s")
+		info, err := root.Lstat(dir)
+		if errors.Is(err, fs.ErrNotExist) || errors.Is(err, syscall.ENOTDIR) || err == nil && !info.IsDir() {
+			continue
+		}
+		if err != nil {
+			return "", err
+		}
+		return dir, nil
+	}
+	return "", nil
+}
+
 func walkPlanningDir(ctx context.Context, root *os.Root, dir string, remaining *int, visit func(string) error) error {
 	if err := ctx.Err(); err != nil {
 		return err
@@ -165,7 +181,7 @@ func walkPlanningDir(ctx context.Context, root *os.Root, dir string, remaining *
 		return err
 	}
 	if len(entries) > *remaining {
-		return fmt.Errorf("%s: more than %d entries under planning/goals and planning/lanes", dir, planningEntriesMost)
+		return fmt.Errorf("%s: more than %d entries of goal and lane records", dir, planningEntriesMost)
 	}
 	*remaining -= len(entries)
 	sort.Slice(entries, func(i, j int) bool { return entries[i].Name() < entries[j].Name() })

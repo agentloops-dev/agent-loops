@@ -6,7 +6,8 @@
     "deploy",
     "scripts",
     "host",
-    "planning"
+    "planning-goals",
+    "planning-lanes"
   ],
   "namedInputs": {
     "go-source": [
@@ -18,8 +19,8 @@
       "generator-sources"
     ],
     "go-test-reads": [
-      "{workspaceRoot}/planning/goals/**/*.md",
-      "{workspaceRoot}/planning/lanes/**/*.md",
+      "{workspaceRoot}/docs/goals/**/*.md",
+      "{workspaceRoot}/docs/lanes/**/*.md",
       "{workspaceRoot}/Packages/AgentsKit/Tests/AgentsKitTests/Fixtures/**/*",
       "{workspaceRoot}/Web/test/vectors.json",
       "{workspaceRoot}/deploy/**/*",

@@ -12,8 +12,10 @@ Using the app? The docs are at https://docs.agentloops.dev/ (source in `docs/`;
 preview with `scripts/docs.sh serve`). This README is for building and working on it.
 
 The public website at [agentloops.dev](https://agentloops.dev/) uses `www/`.
-This repository stores project goals in [`planning/goals/`](planning/goals/).
-Lineage reads goal files there and lane files in `planning/lanes/`.
+This repository stores project goals in [`docs/goals/`](docs/goals/) and lanes in
+[`docs/lanes/`](docs/lanes/), where Docs finds them; they are not pages of the docs site.
+Lineage reads them there, or in `planning/goals/` and `planning/lanes/` in a project
+that has not moved them.
 
 The window lists the directories you work in on this Mac or on a Linux server, with
 each directory's agents beside it, grouped by what happens next: needs you, waiting,

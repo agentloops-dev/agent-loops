@@ -30,8 +30,8 @@ machines. Its administrators can see who took an action and investigate problems
 
 ## Supporting decisions
 
-- [Product direction: organisation reports](../../docs/explanation/direction.md#reports)
-- [Product direction: hosting, trust, and data principles](../../docs/explanation/direction.md#principles)
+- [Product direction: organisation reports](../explanation/direction.md#reports)
+- [Product direction: hosting, trust, and data principles](../explanation/direction.md#principles)
 - [Decision on audit records and attribution](https://github.com/agentloops-dev/agent-loops/issues/996)
 - [Decision on organisation policy and budgets](https://github.com/agentloops-dev/agent-loops/issues/998)
 - [Decision on sealing customer secrets to their machines](https://github.com/agentloops-dev/agent-loops/issues/3401)
