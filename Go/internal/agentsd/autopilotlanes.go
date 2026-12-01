@@ -18,7 +18,10 @@ import (
 // the folder's helper limits, its open-PR limit and the machine's capacity; at most one lane a
 // run; a ready child of an open epic with no lead gets a lane too when the epic needs no lead (#5944); in mode high only an issue of priority high. A linux-ok issue goes to a Linux machine
 // that is online, else the project's machine that Auto picks when it has several (#5876), else
-// this one; a start that fails there runs here.
+// this one; a start that fails there runs here. While the folder's main pause stands (the paused
+// "main" row that autopilotLeads writes, #5902), it starts no lane and waits with "main red"; a
+// stray child of an epic whose row is paused (over budget, or its lead keeps stopping) gets none
+// (#8111).
 
 // autopilotLaneLabel is the label a lane has besides its issue's number.
 const autopilotLaneLabel = "lane"
@@ -53,7 +56,7 @@ func (d *Daemon) autopilotLanes(ctx context.Context, folder string, mode wire.Au
 			}
 			continue
 		}
-		if epic, ok := d.autopilotStray(ctx, r.Item); ok {
+		if epic, ok := d.autopilotStray(ctx, folder, r.Item); ok {
 			top, why = &r, "child of "+epic+", which has no lead"
 			break
 		}
@@ -61,8 +64,12 @@ func (d *Daemon) autopilotLanes(ctx context.Context, folder string, mode wire.Au
 	if top == nil {
 		return
 	}
-	room := autopilotRoom{limit: d.helperLimitRefusal(folder) != "", capacity: d.capacityLevel()}
-	room.openPRs, room.prLimit = d.autopilotOpenPRs(ctx, folder)
+	// The recorded pause, not a fresh read of CI: it holds across a restart, as the leads read it.
+	room := autopilotRoom{limit: d.helperLimitRefusal(folder) != "", capacity: d.capacityLevel(),
+		mainRed: d.autopilotRowState(folder, autopilotMainRef) == wire.AutopilotRowStatePaused}
+	if !room.mainRed {
+		room.openPRs, room.prLimit = d.autopilotOpenPRs(ctx, folder)
+	}
 	row := wire.AutopilotRow{Ref: top.Item.Node.Ref, Kind: wire.AutopilotRowKindLane, State: wire.AutopilotRowStateWaiting, Reason: room.wait()}
 	if row.Reason != "" && why != "" {
 		row.Reason += "; " + why
@@ -83,9 +90,11 @@ func (d *Daemon) autopilotLanes(ctx context.Context, folder string, mode wire.Au
 
 // autopilotStray says whether a ready child of an open epic gets a lane with no lead (#5944): the
 // epic has no lead and does not need one, because the child is its only ready child and no other
-// open child waits for it. It returns the epic's ref.
-func (d *Daemon) autopilotStray(ctx context.Context, child wire.ForgeItem) (string, bool) {
-	if child.Parent == nil || d.leadOf(wire.ForgeItem{Node: *child.Parent}) != nil {
+// open child waits for it. An epic whose row is paused (over budget, or its lead keeps stopping)
+// gets no lane (#8111). It returns the epic's ref.
+func (d *Daemon) autopilotStray(ctx context.Context, folder string, child wire.ForgeItem) (string, bool) {
+	if child.Parent == nil || d.leadOf(wire.ForgeItem{Node: *child.Parent}) != nil ||
+		d.autopilotRowState(folder, child.Parent.Ref) == wire.AutopilotRowStatePaused {
 		return "", false
 	}
 	epic, children, standing, err := d.forgePlanRead(ctx, "autopilot", *child.Parent)

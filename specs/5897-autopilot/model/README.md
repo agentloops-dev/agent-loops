@@ -54,7 +54,7 @@ those of the search up to it.
 | --- | --- | --- | ---: | ---: | ---: |
 | `Fixed` | none (all four fixes) | Safety and `PauseHolds` hold (exit 0) | 4409 | 1348 | 21 |
 | `Progress` | none, no other starters | `ReadyStarts`, `StatusTells` hold (exit 0) | 54 | 37 | 9 |
-| `Current` | all four, as the code is | `LimitHolds` violated (exit 12) | 91 | 48 | 5 |
+| `Current` | `CheckAtomic`, `RepairRow` (#8112, #8113), as the code is | `LimitHolds` violated (exit 12) | 87 | 48 | 5 |
 | `OwnLanes` | lanes not counted | `LimitHolds` violated (exit 12) | 41 | 30 | 8 |
 | `Race` | check, then start | `LimitHolds` violated (exit 12) | 87 | 48 | 5 |
 | `Pause` | lanes ignore the pause | `PauseHolds` violated (exit 13) | 123 | 65 | 5 |
@@ -77,15 +77,18 @@ a lost ready lane across the crash. The crash falls between `startFor` and
 | #8113 A crash between Autopilot's start and its note leaves the status wrong | Wake, Choose a, StartSession a, Crash, Restart, then every run skips a | `Status` |
 
 `Fixed` is not today's Go. It becomes true when the four bugs are fixed, and
-`Current` is today's Go.
+`Current` is today's Go: since #8110 and #8111 it sets `CountsOwnLanes` and
+`LanesHonourPause` to `TRUE`, and the race of #8112 is its first counterexample.
+`TestAutopilotLanesHonourMainPause` replays the `Pause` counterexample against
+`autopilotLanes` and asserts that no lane starts while the `main` row is paused.
 
 ## Map to the Go code
 
 | Model step | Source |
 | --- | --- |
 | `Wake` | [`startAutopilot`](../../../Go/internal/agentsd/autopilotrun.go) and `autopilotMainCheck` (`autopilotMainRed` reads CI, then `autopilotPause` or `autopilotResume` writes the `main` row). |
-| `Choose` | [`autopilotLanes`](../../../Go/internal/agentsd/autopilotlanes.go) takes the top row of `forge/next` that is not taken (`takenIssues` reads live sessions' `WorksOn` and labels) and reads `autopilotRoom.wait`. It does not read the `main` pause (#8111). |
-| `StartSession` | `autopilotStartLane` calls `startFor`, which saves the agent record. The session has no `StartedByAgent`, so `helpersIn` leaves it out (#8110), and nothing reserves its place (#8112). |
+| `Choose` | [`autopilotLanes`](../../../Go/internal/agentsd/autopilotlanes.go) takes the top row of `forge/next` that is not taken (`takenIssues` reads live sessions' `WorksOn` and labels) and reads `autopilotRoom.wait`, which waits with `main red` while the paused `main` row stands (`mainRed`, #8111). `autopilotStray` gives no lane to a child of an epic whose row is paused. |
+| `StartSession` | `autopilotStartLane` calls `startFor`, which saves the agent record. Since #8110 `helpersIn` counts it (`isAutopilotLane`), but nothing reserves its place (#8112). |
 | `Note` | `autopilotNote` rewrites `autopilot-status.json` and raises `autopilot.started`. |
 | `Crash`, `Restart` | The loop's memory goes; `autopilot-status.json` and the agent records stay. Startup does not repair a row (#8113). |
 | `OtherStart` | [`startSession`](../../../Go/internal/agentsd/helperstart.go) checks the limit and reserves its place before `startFor`. |
