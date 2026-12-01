@@ -257,7 +257,7 @@ struct WorkTimelineTests {
         return epic
     }
 
-    @Test func eachPriorityIsABandOfRowsHighAtTheTop() {
+    @Test func blocksPackByStartWhateverTheirPriority() {
         let forecast = DaemonAPI.WorkTimelineForecast(low: Self.h(1), mid: Self.h(2), high: Self.h(4))
         let timeline = DaemonAPI.WorkTimeline(epics: [
             // No priority, and it starts first.
@@ -518,6 +518,8 @@ struct WorkTimelineTests {
         let both = WorkTimeline.merge([first, DaemonAPI.WorkTimeline(
             epics: [Self.epic(44, [Self.child(45, started: -2)])], releases: [])])
         #expect(WorkTimeline.shows(drawn: false, reading: true, epics: 0) == .loading)
+        // Rows waiting for their goals or lanes are not drawn yet (#8162).
+        #expect(WorkTimeline.shows(drawn: false, reading: false, epics: count(both)) == .loading)
         #expect(WorkTimeline.shows(drawn: true, reading: true, epics: count(first)) == .loading)
         #expect(WorkTimeline.shows(drawn: true, reading: true, epics: count(both)) == .epics)
         #expect(WorkTimeline.shows(drawn: true, reading: false, epics: count(both)) == .epics)

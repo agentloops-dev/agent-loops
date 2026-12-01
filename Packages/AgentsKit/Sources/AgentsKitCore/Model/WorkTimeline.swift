@@ -787,8 +787,11 @@ public enum WorkTimeline {
     public enum Shows: Sendable, Equatable { case loading, empty, epics }
 
     public static func shows(drawn: Bool, reading: Bool, epics: Int) -> Shows {
+        // Not drawn yet (no read, or its goals or lanes still to come, #8162): the grey rows, never a layout that
+        // then jumps.
+        guard drawn else { return .loading }
         if epics > 0 { return .epics }
-        return !drawn || reading ? .loading : .empty
+        return reading ? .loading : .empty
     }
 
     /// The empty card (S11): "No open epic in these 2 days" (#7334: a closed epic is not drawn, so it names none).

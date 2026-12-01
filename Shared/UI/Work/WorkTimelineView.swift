@@ -525,7 +525,12 @@ struct WorkTimelinePane: View {
     /// The set of groups drawn (#8020): Goal until a person picks Lane (#8027).
     private var grouping: WorkTimeline.Grouping { state.grouping ?? .goal }
     /// Whether the chosen set has its first answer, so the plot can draw its groups (#8027).
-    private var planned: Bool { grouping == .goal ? goalsAnswered == goalRequest : lanesAnswered == laneRequest }
+    /// With no machine to read that set from yet, it waits for the Timeline's own read: the machines may not be known.
+    private var planned: Bool {
+        let request = grouping == .goal ? goalRequest : laneRequest
+        let answered = grouping == .goal ? goalsAnswered : lanesAnswered
+        return answered == request && (!request.hosts.isEmpty || !state.pending)
+    }
 
     /// The boards read, and the one picked when the machines no longer list it.
     private var boardOptions: [String] {

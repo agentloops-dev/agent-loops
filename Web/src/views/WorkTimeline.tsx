@@ -297,7 +297,9 @@ export function WorkTimeline({ store }: { store: Store }) {
   // device's copy of it), so it never draws a layout that then jumps.
   const grouped: TimelineGrouping = grouping.value || "goal";
   const planning = grouped === "goal" ? goals : lanes;
-  const planned = planning.readAt !== undefined || !planning.reading;
+  const planningHosts = grouped === "goal" ? goalHosts : laneHosts;
+  // With no machine to read that set from, it waits for the Timeline's own read: the machines may not be known yet.
+  const planned = planning.readAt !== undefined || (!planning.reading && (planningHosts.length > 0 || (answered.value > 0 && !reading.value)));
   return (
     <div class="work-list timeline-page work-footed">
       {/* The filter bar of parts.md section 4 (note 31 and 32): Project and Board at the leading edge, the title line, then

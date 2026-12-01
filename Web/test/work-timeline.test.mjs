@@ -368,6 +368,8 @@ test("the window is loading, not empty, until every read ended (#5925)", () => {
   const first = { epics: [], releases: [] };
   const both = t.mergeTimelines([first, { epics: [epic(42, [child(1, { started: -2 })])], releases: [] }]);
   assert.equal(t.timelineShows(false, true, 0), "loading");
+  // Rows waiting for their goals or lanes are not drawn yet (#8162).
+  assert.equal(t.timelineShows(false, false, rows(both)), "loading");
   assert.equal(t.timelineShows(true, true, rows(first)), "loading");
   assert.equal(t.timelineShows(true, true, rows(both)), "epics");
   assert.equal(t.timelineShows(true, false, rows(both)), "epics");
