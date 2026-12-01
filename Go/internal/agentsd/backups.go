@@ -1037,6 +1037,24 @@ func (d *Daemon) restoreAgent(id wire.UUID, raw []byte, files map[string]string,
 	if err := boundConversation(files); err != nil {
 		return false, err
 	}
+	d.admission.mu.Lock()
+	defer d.admission.mu.Unlock()
+	if d.Store.Agent(id) != nil {
+		return false, nil
+	}
+	admitted := false
+	if a.State != wire.AgentStateArchived {
+		var err error
+		admitted, err = d.reserveSession(folderPath(&a), id, false)
+		if err != nil {
+			return false, err
+		}
+	}
+	defer func() {
+		if admitted && d.Store.Agent(id) == nil {
+			d.reconcileAdmission(folderPath(&a), id, true)
+		}
+	}()
 	folder := d.Store.Loc.Agent(string(id))
 	if err := os.MkdirAll(folder, 0o755); err != nil {
 		return false, err

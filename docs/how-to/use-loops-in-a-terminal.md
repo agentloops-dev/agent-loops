@@ -47,29 +47,20 @@ shell's `PATH`, the section shows the line to add, with **Copy**. For zsh, add t
 export PATH="$HOME/.local/bin:$PATH"
 ```
 
-To make the link by hand:
+To make the link by hand, use the path to your installed app. This example uses
+the Applications folder in your home folder:
 
 ```sh
 mkdir -p ~/.local/bin
-ln -sf "/Applications/Dragon Rider.app/Contents/Helpers/loops" ~/.local/bin/loops
+ln -s "$HOME/Applications/Dragon Rider.app/Contents/Helpers/loops" ~/.local/bin/loops
 ```
 
-**From a checkout of this repository.** `.agents/skills/ship-app/scripts/ship.sh
+**From a source checkout you already have.** `.agents/skills/ship-app/scripts/ship.sh
 --install-cli` makes the same link in `~/.local/bin` when it installs the app. With
 `--no-mac`, it builds `loops` and copies it there.
 
-**From a release download, on any Mac or Linux computer.** Each release has
-`loops-<os>-<arch>-<version>.tar.gz` for `darwin` and `linux`, `arm64` and `amd64`, on the
-[releases page](https://github.com/agentloops-dev/agent-loops/releases/latest).
-Download the one for your computer, compare it with the release's `SHA256SUMS` (which `SHA256SUMS.sig` signs), and put
-`loops` on your `PATH`:
-
-```sh
-tar -xzf loops-linux-amd64-<version>.tar.gz
-install -m 755 loops ~/.local/bin/loops
-```
-
-The macOS programs are signed with Developer ID and notarized.
+Standalone downloads for Mac and Linux are pending. If you do not have `loops`, you can
+[use Dragon Rider in a browser](use-agents-in-a-browser.md).
 
 ## Pair the terminal
 
