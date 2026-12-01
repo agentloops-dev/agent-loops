@@ -186,13 +186,15 @@ export const sessionSearchMethods = {
   async askLeadProgress(this: Store, host: string, id: string, key: string, turn: string): Promise<void> {
     // A call that fails keeps what the row said: the next wake asks again.
     const walked = await this.link.call("lineage/walk", { node: { kind: "session", ref: sessionRef(id) }, depth: 1 }, host).catch(() => null);
-    if (!walked || this.leadAsked.get(key) !== turn) return;
+    if (!walked) return;
     const epic = leadEpic(id, walked.links);
     const plan = epic ? await this.link.call("forge/plan", { node: epic }, host).catch(() => null) : undefined;
     if (plan === null || this.leadAsked.get(key) !== turn) return;
-    const words = plan ? leadProgressWords(plan) : undefined;
-    const { [key]: _, ...rest } = this.leadProgress.value;
-    this.leadProgress.value = words ? { ...rest, [key]: words } : rest;
+    const words = plan && leadProgressWords(plan);
+    const progress = { ...this.leadProgress.value };
+    if (words) progress[key] = words;
+    else delete progress[key];
+    this.leadProgress.value = progress;
   },
   /** The next page from each host that has more, newest first as the host lists them; every host at once (#5572). */
   async searchMore(this: Store): Promise<void> {
