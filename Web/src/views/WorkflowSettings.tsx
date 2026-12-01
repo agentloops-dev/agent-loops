@@ -1,7 +1,7 @@
 // A workflow's settings on its page (#162; the window's WorkflowPage form and the Remote's): the
 // runtime a run will use and why (#2764), the permission mode on the left and the model, effort and the runtime's other options
 // on the right, as the prompt's menus are laid out; then its labels, in the tag input sessions
-// use; and, under the triggers, its cooldown, its hours (#4820) and what a run may do when done (#433). Each control writes its one key in the file through
+// use; and, under the triggers, its cooldown, its hours (#4820) what a run may do when done (#433) and the priority of the sessions it starts (#8048). Each control writes its one key in the file through
 // the daemon (`workflows/settings`) and is drawn from what the file says, so a refusal leaves the
 // menu where the file is and the daemon's sentence beside it.
 //
@@ -23,6 +23,7 @@ import {
   startingAt, toggling, type HoursChoice,
 } from "../model/workflowHours";
 import { labelKey } from "../model/labels";
+import { workflowPriorityChoices, workflowPriorityTitle, type WorkflowPriorityChoice } from "../model/sessionPriority";
 import { OptionControl } from "./PromptMenus";
 import { LabelField } from "./Labels";
 import { Icon } from "./Icon";
@@ -253,6 +254,23 @@ export function WhenDoneMenu({ summary, disabled, change }: {
     <div class="menus" role="group" aria-label="When done">
       <OptionControl option={option} value={current} disabled={disabled}
         onChange={(v) => { if (typeof v === "string" && v !== current) change({ whenDone: v as WhenDone }); }} />
+    </div>
+  );
+}
+
+/** The priority of the sessions its runs start (#8048, the window's Priority menu of #8047), writing `priority:`. */
+export function PriorityMenu({ summary, disabled, change }: {
+  summary: WorkflowSummary; disabled: boolean; change: (change: Change) => void;
+}) {
+  const current: WorkflowPriorityChoice = summary.workflow.priority ?? "none";
+  const option: ConfigOption = {
+    id: "priority", name: "Priority", type: "select", currentValue: null,
+    options: workflowPriorityChoices.map((p) => ({ value: p, name: workflowPriorityTitle(p) })),
+  };
+  return (
+    <div class="menus" role="group" aria-label="Priority">
+      <OptionControl option={option} value={current} disabled={disabled}
+        onChange={(v) => { if (typeof v === "string" && v !== current) change({ priority: v }); }} />
     </div>
   );
 }

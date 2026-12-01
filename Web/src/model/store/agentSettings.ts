@@ -14,7 +14,7 @@ import { type SandboxWillNotStart, isSandboxRefusal } from "./shared";
 export const agentSettingsMethods = {
   /**
    * One setting, its label list, its cooldown, the computers it runs on or what a run may do
-   * when done (#162, #317, #433), written
+   * when done, or the priority of the sessions it starts (#162, #317, #433, #8048), written
    * to the file through the daemon as the window's page writes it. `change` is applied to what
    * the file says when the call is sent, after any earlier change to the same workflow has been
    * answered, so two quick changes cannot undo each other. The answer replaces the one summary;
@@ -22,7 +22,7 @@ export const agentSettingsMethods = {
    * the controls, or null.
    */
   setWorkflowSettings(this: Store, host: string, summary: WorkflowSummary,
-                      change: { settings?: (s: WorkflowSettings) => WorkflowSettings; cooldown?: string; hours?: WorkflowHours; labels?: (labels: string[]) => string[]; runsOn?: string[]; whenDone?: WhenDone; continueWhenBack?: boolean }): Promise<string | null> {
+                      change: { settings?: (s: WorkflowSettings) => WorkflowSettings; cooldown?: string; hours?: WorkflowHours; labels?: (labels: string[]) => string[]; runsOn?: string[]; whenDone?: WhenDone; continueWhenBack?: boolean; priority?: string }): Promise<string | null> {
     const { folder, workflowID } = summary.workflow;
     const key = `${host}|${folderKey(folder)}|${workflowID}`;
     const send = async (): Promise<string | null> => {
@@ -38,6 +38,7 @@ export const agentSettingsMethods = {
           ...(change.runsOn !== undefined ? { runsOn: change.runsOn } : {}),
           ...(change.whenDone !== undefined ? { whenDone: change.whenDone } : {}),
           ...(change.continueWhenBack !== undefined ? { continueWhenBack: change.continueWhenBack } : {}),
+          ...(change.priority !== undefined ? { priority: change.priority } : {}),
         }, host);
         this.placeWorkflow(updated, host);
         return null;
