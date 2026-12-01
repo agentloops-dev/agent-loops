@@ -32,7 +32,7 @@ export function goalRecord(goal: WorkGoalSummary): PlanningRecord {
   return {
     ref: goal.ref,
     title: goal.title,
-    line: statusWords[goal.status],
+    line: `${goal.done} of ${goal.total} done · ${statusWords[goal.status]}`,
     description: goal.description,
     document: goal.document,
     issues: goal.issues ?? [],

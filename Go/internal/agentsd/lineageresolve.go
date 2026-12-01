@@ -11,6 +11,8 @@ import (
 	"sync/atomic"
 	"time"
 
+	"golang.org/x/time/rate"
+
 	"github.com/agentloops-dev/agent-loops/Go/internal/lineage"
 	"github.com/agentloops-dev/agent-loops/Go/wire"
 )
@@ -39,6 +41,11 @@ const (
 	// resolvePerWalk is how many nodes one walk sends to be asked, the nearest first; the
 	// rest go on the next walk, which resolving asks for.
 	resolvePerWalk = 50
+	// resolveEvery and resolveBurst pace the forge's lookups (Alex, 2026-12-01, #8027): after
+	// a burst of resolveBurst, one starts each resolveEvery, so a page that counts many issues
+	// (Goals, Lanes) costs the forge's rate limit a steady trickle, not a spike.
+	resolveEvery = 500 * time.Millisecond
+	resolveBurst = 4
 )
 
 // resolveLookup asks the forge for a node's title, state and labels. Tests set a daemon's
@@ -71,6 +78,9 @@ type lineageResolveBook struct {
 	resolveIdle chan struct{}
 	// resolveLookup, when set, is asked in place of forgeResolveNode.
 	resolveLookup resolveLookup
+	// resolvePace spaces the lookups (resolveEvery, resolveBurst); made at the first ask. A
+	// test with its own resolveLookup and no resolvePace is not paced.
+	resolvePace *rate.Limiter
 	// priorityQueued is true while a refresh of every session's priority waits on the linker
 	// (refreshPrioritiesSoon), so a burst of reads costs one (#5847).
 	priorityQueued atomic.Bool
@@ -164,7 +174,14 @@ func (d *Daemon) resolveInBackground(n wire.LineageNode) {
 	if ctx == nil {
 		ctx = context.Background()
 	}
-	d.resolveNode(ctx, n)
+	if pace := d.resolvePacer(); pace != nil {
+		// Shutdown ends the wait; the node is then asked no more, as a cancelled lookup is not.
+		if err := pace.Wait(ctx); err == nil {
+			d.resolveNode(ctx, n)
+		}
+	} else {
+		d.resolveNode(ctx, n)
+	}
 	d.resolveMu.Lock()
 	delete(d.resolveAsking, n)
 	if len(d.resolveAsking) == 0 && d.resolveIdle != nil {
@@ -172,6 +189,17 @@ func (d *Daemon) resolveInBackground(n wire.LineageNode) {
 		d.resolveIdle = nil
 	}
 	d.resolveMu.Unlock()
+}
+
+// resolvePacer is the limiter that spaces the lookups, or nil when a test's own lookup runs
+// with none set.
+func (d *Daemon) resolvePacer() *rate.Limiter {
+	d.resolveMu.Lock()
+	defer d.resolveMu.Unlock()
+	if d.resolvePace == nil && d.resolveLookup == nil {
+		d.resolvePace = rate.NewLimiter(rate.Every(resolveEvery), resolveBurst)
+	}
+	return d.resolvePace
 }
 
 // resolveSettle waits up to wait for the nodes being asked.

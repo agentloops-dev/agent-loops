@@ -106,7 +106,7 @@ extension WorkList.Kind {
         case .release: "The releases lineage knows, and what went into each"
         case .deploy: "Every component in every environment: what is live, since when, and what goes next"
         case .timeline: "Your epics in time: when each started, what closed, and when it is forecast to close"
-        case .goals: "Goals and the open issues that serve each"
+        case .goals: "Goals and their issue counts"
         case .lanes: "Lanes and their ordered issues"
         }
     }

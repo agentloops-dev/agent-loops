@@ -5,16 +5,31 @@ export interface PlanningItem { ref: string; title: string }
 interface Read<Item> { project: string; items: Item[]; at: number }
 export type ReadHost<Item> = (store: Store, project: string, host: string) => Promise<{ items: Item[]; resolving: boolean }>;
 
+// The last read of each page from each machine, kept while the web page is open (#8027): a page
+// opened again draws its counts at once, with Last update, and reads again behind them.
+const keptReads = new WeakMap<ReadHost<never>, Map<string, Read<PlanningItem>>>();
+
+function keptFor<Item extends PlanningItem>(readHost: ReadHost<Item>): Map<string, Read<Item>> {
+  let kept = keptReads.get(readHost as ReadHost<never>);
+  if (!kept) {
+    kept = new Map();
+    keptReads.set(readHost as ReadHost<never>, kept);
+  }
+  return kept as Map<string, Read<Item>>;
+}
+
 export function usePlanningRows<Item extends PlanningItem>(
   store: Store, project: string, hostKey: string, refresh: number, readHost: ReadHost<Item>,
 ) {
-  const [reads, setReads] = useState<Record<string, Read<Item>>>({});
+  const [reads, setReads] = useState<Record<string, Read<Item>>>(() => Object.fromEntries(
+    [...keptFor(readHost)].filter(([host, read]) => hostKey.split(",").includes(host) && read.project === project)));
   const request = useMemo(() => ({ project, hostKey, refresh }), [project, hostKey, refresh]);
   const [result, setResult] = useState<{ request: typeof request; answered: number }>();
   useEffect(() => {
     const hosts = hostKey ? hostKey.split(",") : [];
+    const kept = keptFor(readHost);
     setReads((previous) => Object.fromEntries(hosts.flatMap((host) => {
-      const read = previous[host];
+      const read = previous[host]?.project === project ? previous[host] : kept.get(host);
       return read?.project === project ? [[host, read]] : [];
     })));
     let active = true;
@@ -25,6 +40,7 @@ export function usePlanningRows<Item extends PlanningItem>(
           const answer = await readHost(store, project, host);
           if (!active) return false;
           const read = { project, items: answer.items, at: Date.now() };
+          kept.set(host, read);
           setReads((previous) => ({ ...previous, [host]: read }));
           // Give background lookups up to 30 seconds before the next normal refresh.
           if (!answer.resolving || attempt >= 15) return true;

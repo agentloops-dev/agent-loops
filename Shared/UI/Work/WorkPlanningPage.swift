@@ -13,6 +13,21 @@ struct WorkPlanningRead<Item: Sendable>: Sendable {
     let at: Date
 }
 
+/// The last read of Goals and of Lanes from each machine, kept while the app runs (#8027): a page
+/// opened again draws its counts at once, with Last update, and reads again behind them.
+@MainActor
+enum WorkPlanningKept {
+    private static var reads: [String: Any] = [:]
+
+    static func read<Item: Sendable>(_ kind: WorkList.Kind, _ host: MachineRef) -> WorkPlanningRead<Item>? {
+        reads["\(kind.rawValue)|\(host.rawValue)"] as? WorkPlanningRead<Item>
+    }
+
+    static func keep<Item: Sendable>(_ kind: WorkList.Kind, _ host: MachineRef, _ read: WorkPlanningRead<Item>) {
+        reads["\(kind.rawValue)|\(host.rawValue)"] = read
+    }
+}
+
 /// A document can be copied on several machines. Show the first copy in machine order.
 struct WorkPlanningRows<Item: Identifiable & Sendable> where Item.ID == String {
     let items: [Item]
@@ -138,9 +153,17 @@ struct WorkPlanningPage<Item: Identifiable & Sendable, Content: View>: View wher
         .task(id: request) {
             completed = nil
             reads = reads.filter { hosts.contains($0.key) && $0.value.project == request.project }
+            for host in hosts where reads[host] == nil {
+                if let kept: WorkPlanningRead<Item> = WorkPlanningKept.read(kind, host), kept.project == request.project {
+                    reads[host] = kept
+                }
+            }
             let count = await loadPlanning(request, read: { host in
                 try await read(request.project, host)
-            }, remember: { reads[$0] = $1 })
+            }, remember: { [kind] host, read in
+                reads[host] = read
+                WorkPlanningKept.keep(kind, host, read)
+            })
             guard !Task.isCancelled else { return }
             answered = count
             completed = request
