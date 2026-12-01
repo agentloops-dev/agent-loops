@@ -12,10 +12,8 @@ import (
 // Wake, Choose, StartSession and Note actions. The test logs one "TLC row" for each run, and
 // specs/5897-autopilot/model/validate-trace.sh replays the rows against the model.
 //
-// It records today's behaviour, which breaks the limit: a lane that Autopilot starts has no
-// StartedByAgent, so helpersIn and runningHelpers do not count it, and the room never fills
-// (the model's CountsOwnLanes = FALSE). The bug filed with the model fixes that; this test
-// then fails, and the fix flips the assertions and sets CountsOwnLanes in Trace.cfg.
+// A lane that Autopilot starts counts against the limits (#8110, the model's CountsOwnLanes
+// = TRUE): with the default running limit of 3, the fourth run starts nothing.
 func TestAutopilotLaneLimitTrace(t *testing.T) {
 	t.Parallel()
 
@@ -24,7 +22,8 @@ func TestAutopilotLaneLimitTrace(t *testing.T) {
 	folder := agentsFolder(t, d)
 	d.SettingsDir = t.TempDir()
 
-	_, notArchived, _ := d.helperLimitsIn(folder)
+	running, notArchived, _ := d.helperLimitsIn(folder)
+	notArchived = min(running, notArchived) // the loop stops at the first limit that is full
 	runs := int(notArchived) + 1
 	gh.mu.Lock()
 	for n := 0; n < runs; n++ {
@@ -44,11 +43,15 @@ func TestAutopilotLaneLimitTrace(t *testing.T) {
 			}
 		}
 		t.Logf("run %d: lanes=%d counted=%d limit=%d refused=%t started rows=%d", run, len(lanes), counted, notArchived, refused, started)
-		t.Log("TLC row [run |-> " + strconv.Itoa(run) + ", lanes |-> " + strconv.Itoa(len(lanes)) +
-			", counted |-> " + strconv.Itoa(counted) + ", limit |-> " + strconv.FormatInt(notArchived, 10) + "]")
-		if len(lanes) != run || counted != 0 || refused {
-			t.Fatalf("run %d: %d lanes, %d counted, refused %t; want %d lanes, none counted, no refusal (the bug this records)",
-				run, len(lanes), counted, refused, run)
+		if len(lanes) > run-1 {
+			// Only a run that started a lane is a step of the model; the refused run is not.
+			t.Log("TLC row [run |-> " + strconv.Itoa(run) + ", lanes |-> " + strconv.Itoa(len(lanes)) +
+				", counted |-> " + strconv.Itoa(counted) + ", limit |-> " + strconv.FormatInt(notArchived, 10) + "]")
+		}
+		wantLanes := min(run, int(notArchived))
+		if len(lanes) != wantLanes || counted != wantLanes || refused != (wantLanes == int(notArchived)) {
+			t.Fatalf("run %d: %d lanes, %d counted, refused %t; want %d lanes counted, refused once the limit is reached",
+				run, len(lanes), counted, refused, wantLanes)
 		}
 	}
 }
