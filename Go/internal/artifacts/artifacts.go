@@ -613,7 +613,7 @@ func (s *Store) Get(ctx context.Context, ref Ref) (Record, Version, error) {
 			return Record{}, Version{}, ErrNotFound
 		}
 		v.Entry = entry
-		v.Entry.setGitMetadata(manifest)
+		v.setGitMetadata(manifest)
 		err = s.applyLock(ctx, rec.ID, &v.Entry)
 		return rec, v, err
 	}
@@ -630,7 +630,7 @@ func (s *Store) Get(ctx context.Context, ref Ref) (Record, Version, error) {
 		return Record{}, Version{}, err
 	}
 	v := Version{Entry: entry, Layers: visibleLayers(manifest.Layers), Subject: manifest.Subject}
-	v.Entry.setGitMetadata(manifest)
+	v.setGitMetadata(manifest)
 	err = s.applyLock(ctx, rec.ID, &v.Entry)
 	return rec, v, err
 }

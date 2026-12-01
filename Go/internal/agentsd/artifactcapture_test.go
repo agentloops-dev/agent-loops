@@ -106,10 +106,15 @@ func TestTrackedRestoreRequiresACleanCheckoutOnTheSelectedBranch(t *testing.T) {
 		}
 	}
 	runGit("init", "-b", "main")
+	root, err := os.OpenRoot(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer root.Close()
 	const name = "plan.md"
 	write := func(text string) {
 		t.Helper()
-		if err := os.WriteFile(filepath.Join(dir, name), []byte(text), 0o644); err != nil {
+		if err := root.WriteFile(name, []byte(text), 0o600); err != nil {
 			t.Fatal(err)
 		}
 	}
