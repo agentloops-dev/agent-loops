@@ -286,7 +286,8 @@ public actor WorkCache: WorkCaching {
             throw CacheError(message: "could not open \(file?.path ?? "memory"): \(message)")
         }
         handle = Handle(opened)
-        // A cache that just closed can still be in its sweep (#6788): wait for its lock, do not fail to open.
+        // A cache that just closed can still be in its sweep (#6788): wait for its lock, do not fail to open. Each write
+        // transaction begins IMMEDIATE (#7463): SQLite calls no busy handler when a read lock changes to a write lock.
         sqlite3_busy_timeout(opened, 5000)
         let tables = ["item", "answer", "detail", "page"]
         // The kept rows' bytes are a running count in `size`, kept by triggers (#6643), so `bytes()` reads one row.
@@ -306,7 +307,7 @@ public actor WorkCache: WorkCaching {
             "CREATE TABLE IF NOT EXISTS answer(query TEXT NOT NULL, host TEXT NOT NULL, used REAL NOT NULL, json BLOB NOT NULL, PRIMARY KEY(query, host))",
             "CREATE TABLE IF NOT EXISTS detail(key TEXT PRIMARY KEY, read REAL NOT NULL, used REAL NOT NULL, json BLOB NOT NULL)",
             "CREATE TABLE IF NOT EXISTS page(page TEXT NOT NULL, asked TEXT NOT NULL, read REAL NOT NULL, used REAL NOT NULL, json BLOB NOT NULL, PRIMARY KEY(page, asked))",
-            "BEGIN",
+            "BEGIN IMMEDIATE",
             "CREATE TABLE IF NOT EXISTS size(bytes INTEGER NOT NULL)",
             "INSERT INTO size(bytes) SELECT \(sums) WHERE NOT EXISTS (SELECT 1 FROM size)",
         ] + triggers + ["COMMIT"] where sqlite3_exec(opened, sql, nil, nil, nil) != SQLITE_OK {
@@ -476,7 +477,7 @@ public actor WorkCache: WorkCaching {
     /// undo a newer one; an item whose row is over `bounds.itemBytes` after trimming is not kept, and
     /// its earlier copy goes, so no answer read now draws the item as it was (#7198).
     private func keep(items: [DaemonAPI.ForgeItem], at: Date) {
-        guard !items.isEmpty, (try? run("BEGIN")) != nil else { return }
+        guard !items.isEmpty, (try? run("BEGIN IMMEDIATE")) != nil else { return }
         defer { try? run("COMMIT") }
         load(items.map { Self.key($0.node) })
         for item in items {
@@ -668,7 +669,7 @@ public actor WorkCache: WorkCaching {
 
     /// Removes what an older build kept over the largest size, once: every write since is bounded.
     private func dropLarge() {
-        guard !droppedLarge, (try? run("BEGIN")) != nil else { return }
+        guard !droppedLarge, (try? run("BEGIN IMMEDIATE")) != nil else { return }
         droppedLarge = true
         let before = bytes()
         for (table, most) in [("item", bounds.itemBytes), ("answer", bounds.recordBytes), ("detail", bounds.recordBytes), ("page", bounds.recordBytes)] {
@@ -696,7 +697,7 @@ public actor WorkCache: WorkCaching {
     /// Ages records out before a draw, at most once an hour: the first draw can come before the first sweep.
     private func ageIfDue() {
         if let aged, abs(now().timeIntervalSince(aged)) < Self.sweepEvery { return }
-        guard (try? run("BEGIN")) != nil else { return }
+        guard (try? run("BEGIN IMMEDIATE")) != nil else { return }
         let gone = ageOut()
         try? run("COMMIT")
         if gone { vacuum() }
@@ -752,7 +753,7 @@ public actor WorkCache: WorkCaching {
     /// no kept answer or body holds; then the lists' answers, the least recently drawn first, with the items that no
     /// other kept answer holds. One transaction, and each table is read once (#6643).
     func trim() {
-        guard (try? run("BEGIN")) != nil else { return }
+        guard (try? run("BEGIN IMMEDIATE")) != nil else { return }
         writeDrawn()
         let gone = ageOut()
         var total = bytes()
