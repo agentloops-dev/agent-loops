@@ -42,6 +42,6 @@ public extension MarkdownLink {
         guard !path.isEmpty, case .file(let file) = target(of: link, onPage: URL(filePath: "/" + path)) else { return nil }
         let named = file.path(percentEncoded: false)
         guard named.count > 1 else { return nil }
-        return docRef[...hash] + named.dropFirst()
+        return String(docRef[...hash]) + String(named.dropFirst())
     }
 }
