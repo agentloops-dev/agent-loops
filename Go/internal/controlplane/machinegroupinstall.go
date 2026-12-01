@@ -151,6 +151,21 @@ func (m *Methods) ownGroupFor(ctx context.Context, id, person string) (*records.
 	return group, nil
 }
 
+// lockOwnGroup is the group at rev, for its owner, with groupSync held; on an error the
+// lock is not held.
+func (m *Methods) lockOwnGroup(ctx context.Context, id string, rev int64, person string) (*records.MachineGroupRecord, error) {
+	m.s.groupSync.Lock()
+	group, err := m.ownGroupFor(ctx, id, person)
+	if err == nil && (rev <= 0 || rev != group.Rev) {
+		err = fail(invalidParams, "This group changed. Look at it again.")
+	}
+	if err != nil {
+		m.s.groupSync.Unlock()
+		return nil, err
+	}
+	return group, nil
+}
+
 // approveMachineGroupInstall is machineGroups/approveInstall: the owner's approval to install
 // agentsd on each member that has no machine now, and with newMembers on each that joins
 // later. A new approval replaces the last: the installs of the last one stop first.
@@ -161,15 +176,9 @@ func (m *Methods) approveMachineGroupInstall(ctx context.Context, request wire.M
 	if m.s.groupInstaller == nil {
 		return wire.MachineGroup{}, m.s.providersOff()
 	}
-	m.s.groupSync.Lock()
-	group, err := m.ownGroupFor(ctx, request.ID, person)
+	group, err := m.lockOwnGroup(ctx, request.ID, request.Rev, person)
 	if err != nil {
-		m.s.groupSync.Unlock()
 		return wire.MachineGroup{}, err
-	}
-	if request.Rev <= 0 || request.Rev != group.Rev {
-		m.s.groupSync.Unlock()
-		return wire.MachineGroup{}, fail(invalidParams, "This group changed. Look at it again.")
 	}
 	replaced := group.Install != nil
 	group.Install = &wire.MachineGroupInstallApproval{ApprovedBy: person, ApprovedAt: wire.DateOf(m.s.now()),
@@ -202,15 +211,9 @@ func (m *Methods) approveMachineGroupInstall(ctx context.Context, request wire.M
 // stopMachineGroupInstall is machineGroups/stopInstall: no install starts from now, and the
 // tries that run are stopped, with their host codes voided. The installed members stay.
 func (m *Methods) stopMachineGroupInstall(ctx context.Context, request wire.MachineGroupRevision, person string) (wire.MachineGroup, error) {
-	m.s.groupSync.Lock()
-	group, err := m.ownGroupFor(ctx, request.ID, person)
+	group, err := m.lockOwnGroup(ctx, request.ID, request.Rev, person)
 	if err != nil {
-		m.s.groupSync.Unlock()
 		return wire.MachineGroup{}, err
-	}
-	if request.Rev <= 0 || request.Rev != group.Rev {
-		m.s.groupSync.Unlock()
-		return wire.MachineGroup{}, fail(invalidParams, "This group changed. Look at it again.")
 	}
 	group.Install = nil
 	for i := range group.Members {

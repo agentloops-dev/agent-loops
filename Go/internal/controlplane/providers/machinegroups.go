@@ -157,19 +157,7 @@ func (p *Providers) InstallGroupMember(_ context.Context, owner string, id wire.
 	if machine != "" && p.router.Online(machine) && !p.router.HostCan(machine, wire.CapProvidersCarry6) {
 		return providerFailure("Update %s, which carries %s, to install on machine group members.", p.hostName(machine), record.Name)
 	}
-	p.mu.Lock()
-	if p.installing == nil {
-		p.installing = map[string]int{}
-	}
-	p.installing[machine]++
-	p.mu.Unlock()
-	defer func() {
-		p.mu.Lock()
-		if p.installing[machine]--; p.installing[machine] <= 0 {
-			delete(p.installing, machine)
-		}
-		p.mu.Unlock()
-	}()
+	defer p.installingOn(machine)()
 	_, err := Ask(p.router, machine, p.hostName(machine), wire.CallProvidersSSH.Name, wire.ProviderSSH{
 		Provider: id, Op: "installMember", Destination: destination, Name: &name, HostCode: &code}, carriedInstallPatience)
 	return err
