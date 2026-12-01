@@ -77,7 +77,8 @@ a lost ready lane across the crash. The crash falls between `startFor` and
 | #8113 A crash between Autopilot's start and its note leaves the status wrong | Wake, Choose a, StartSession a, Crash, Restart, then every run skips a | `Status` |
 
 `Fixed` is not today's Go. It becomes true when the four bugs are fixed, and
-`Current` is today's Go.
+`Current` is today's Go, except that `CountsOwnLanes` (#8110) and `CheckAtomic` (#8112) are fixed in the code and
+not yet `TRUE` in `Current.cfg`; `TestAutopilotStartRechecksLimit` replays the `Race` counterexample against the Go.
 
 ## Map to the Go code
 
@@ -85,7 +86,7 @@ a lost ready lane across the crash. The crash falls between `startFor` and
 | --- | --- |
 | `Wake` | [`startAutopilot`](../../../Go/internal/agentsd/autopilotrun.go) and `autopilotMainCheck` (`autopilotMainRed` reads CI, then `autopilotPause` or `autopilotResume` writes the `main` row). |
 | `Choose` | [`autopilotLanes`](../../../Go/internal/agentsd/autopilotlanes.go) takes the top row of `forge/next` that is not taken (`takenIssues` reads live sessions' `WorksOn` and labels) and reads `autopilotRoom.wait`. It does not read the `main` pause (#8111). |
-| `StartSession` | `autopilotStartLane` calls `startFor`, which saves the agent record. The session has no `StartedByAgent`, so `helpersIn` leaves it out (#8110), and nothing reserves its place (#8112). |
+| `StartSession` | `autopilotStartLane` calls `startWithinLimits`, which checks the folder's limits and reserves the place under `queueMu` (`CheckAtomic = TRUE`, #8112), then `startFor`, which saves the agent record. `helpersIn` counts the lane (#8110). |
 | `Note` | `autopilotNote` rewrites `autopilot-status.json` and raises `autopilot.started`. |
 | `Crash`, `Restart` | The loop's memory goes; `autopilot-status.json` and the agent records stay. Startup does not repair a row (#8113). |
 | `OtherStart` | [`startSession`](../../../Go/internal/agentsd/helperstart.go) checks the limit and reserves its place before `startFor`. |

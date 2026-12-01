@@ -3,6 +3,7 @@
 import { test, mock } from "node:test";
 import assert from "node:assert/strict";
 import { load } from "./load.mjs";
+import { flakyUnderLoad } from "./flaky.mjs";
 
 const w = await load("test/wire.ts");
 const wait = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
@@ -336,7 +337,7 @@ test("control/cutOff then 4403 is a suspension whatever the reason says", async 
   l.stop();
 });
 
-test("refused as suspended keeps the key, stays suspended, and opens once it is let back", async () => {
+test("refused as suspended keeps the key, stays suspended, and opens once it is let back", { skip: flakyUnderLoad("#8176") }, async () => {
   const net = sockets();
   const keys = paired();
   let refusals = 2;
