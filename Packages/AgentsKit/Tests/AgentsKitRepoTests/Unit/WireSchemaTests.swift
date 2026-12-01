@@ -88,6 +88,19 @@ struct WireSchemaTests {
         "WorkflowTrigger": through(WorkflowTrigger.self),
     ]
 
+    @Test func typedWorkRefsFitTheSchema() throws {
+        let schema = try WireSchema(Self.readSchema())
+        let key = SessionRefKey(provider: "github", instance: "github.com", scopeKind: "repository",
+                                scopeID: "owner/repo", itemKind: "issue", itemID: "12")
+        let ref = SessionRefInput(key: key)
+        let edit = DaemonAPI.SetRefsRequest(agentID: UUID(), add: [ref], keepLabels: ["OPS-42"], expectedRevision: 1)
+        var start = DaemonAPI.StartRequest(runtimeID: "codex", cwd: URL(filePath: "/p"), prompt: "Read issue 12")
+        start.worksOn = [ref]
+        #expect(schema.errors(try JSONValue.encoding(edit), against: "SetRefsRequest") == [])
+        #expect(schema.errors(try JSONValue.encoding(start), against: "StartRequest") == [])
+        #expect(try Self.through(SessionRefInput.self)(JSONValue.encoding(ref)) == JSONValue.encoding(ref))
+    }
+
     @Test func controlStatusReadsAnOlderJoinCommandAndDropsIt() throws {
         let schema = try WireSchema(Self.readSchema())
         let current: JSONValue = ["name": "Local", "version": "1.0", "machineID": "local"]

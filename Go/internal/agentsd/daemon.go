@@ -327,6 +327,7 @@ func newWith(ctx context.Context, root string, opts startOptions) (*Daemon, erro
 	d.removeOldSignInFiles()
 	d.joinedControl.Store(d.ownHostID() != "")
 	d.recover()
+	d.goJob("recover work ref links", d.recoverSessionRefLinks)
 	// A session archived or deleted while the host was not running loses its secrets (#3548).
 	d.sweepSessionSecrets()
 	d.startErasures()

@@ -79,16 +79,17 @@ func (d *Daemon) issuePriority(n wire.LineageNode) (wire.SessionPriority, bool) 
 	return p, true
 }
 
-// labelIssues are the issues a's labels name: #n, a key (ENG-4), AB#n, and the issues each P#n's
-// pull request fixes or closes.
+// labelIssues supplies the scheduler with issues from typed refs and the legacy labels
+// that still use the existing forge cache. A PR contributes the issues it fixes or closes.
 func (d *Daemon) labelIssues(a wire.Agent) []wire.LineageNode {
 	folder := folderPath(&a)
 	var out []wire.LineageNode
-	for _, l := range a.Labels {
-		n, ok := d.labelNode(folder, l.Value)
-		if !ok {
-			continue
+	seen := make(map[wire.LineageNode]bool)
+	add := func(n wire.LineageNode) {
+		if seen[n] {
+			return
 		}
+		seen[n] = true
 		switch n.Kind {
 		case lineage.KindIssue:
 			out = append(out, n)
@@ -97,6 +98,22 @@ func (d *Daemon) labelIssues(a wire.Agent) []wire.LineageNode {
 				if link.EndedAt == nil && link.From == n && (link.Rel == lineage.RelFixes || link.Rel == lineage.RelCloses) {
 					out = append(out, link.To)
 				}
+			}
+		}
+	}
+	mapped := make(map[string]bool)
+	for _, ref := range a.WorksOn {
+		if hasLegacyRefCoordinates(ref.Ref) {
+			add(refNode(ref.Ref))
+			if ref.LegacyLabel != nil {
+				mapped[labelKey(*ref.LegacyLabel)] = true
+			}
+		}
+	}
+	for _, label := range a.Labels {
+		if !mapped[labelKey(label.Value)] {
+			if n, ok := d.labelNode(folder, label.Value); ok {
+				add(n)
 			}
 		}
 	}

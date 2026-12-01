@@ -523,6 +523,7 @@ func (d *Daemon) archiveSweeping(id wire.UUID, by wire.AgentArchivedReason, swee
 // listed is one agent as agents/list gives it: lean when asked, and an archived agent's
 // commands left out unless asked for.
 func (d *Daemon) listed(a wire.Agent, r wire.ListRequest) wire.Agent {
+	a = d.migratedSessionRefs(a)
 	if r.Lean {
 		return leaned(a)
 	}

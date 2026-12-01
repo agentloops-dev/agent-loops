@@ -68,6 +68,7 @@ type appTool struct {
 func appToolCalls() []appTool {
 	return []appTool{
 		{"set_session_labels", (*Daemon).setSessionLabels},
+		{"set_session_refs", (*Daemon).setSessionRefs},
 		{"set_session_priority", (*Daemon).setSessionPriority},
 		{"lease_resource", (*Daemon).leaseResourceTool},
 		{"release_resource", (*Daemon).releaseResource},
@@ -592,11 +593,7 @@ func (d *Daemon) setSessionLabels(id wire.UUID, args map[string]json.RawMessage)
 	if len(add) == 0 && len(remove) == 0 {
 		return "", Invalid("Nothing changed: give labels in add, remove, or both.")
 	}
-	a := d.Store.Agent(id)
-	if a == nil {
-		return "", &Error{Code: CodeNoSuchAgent, Message: "That conversation is not open any more, so nothing was changed."}
-	}
-	labels, err := changeLabelsAs(wire.SessionLabelOwnerAgent, a.Labels, add, remove, vocabulary(folderPath(a), d.Store.Agents()))
+	got, err := d.setRefLabels(id, add, remove, wire.SessionLabelOwnerAgent)
 	if err != nil {
 		msg := err.Error()
 		if e, ok := err.(*Error); ok {
@@ -604,8 +601,7 @@ func (d *Daemon) setSessionLabels(id wire.UUID, args map[string]json.RawMessage)
 		}
 		return "", Invalid("Nothing changed: %s", msg)
 	}
-	got := d.change(id, func(a *wire.Agent) { a.Labels = labels })
-	if got == nil || len(got.Labels) == 0 {
+	if len(got.Labels) == 0 {
 		return "This session has no labels now.", nil
 	}
 	var values []string
