@@ -99,7 +99,13 @@ struct MachineGroupPage: View {
                 Text(groups.problem ?? "Loading…").appText(.supporting).foregroundStyle(.secondary)
             }
         }
-        .task(id: id) { await groups.open(id) }
+        .task(id: id) {
+            groups.shown = id
+            await groups.open(id)
+        }
+        .onDisappear {
+            if groups.shown == id { groups.shown = nil }
+        }
         .sheet(item: $sheet) { sheet in
             if let group {
                 sheetView(sheet, group).paperSheet()
@@ -200,7 +206,9 @@ struct MachineGroupPage: View {
     }
 
     private func memberTable(_ members: [DaemonAPI.MachineGroupMember], approved: Bool) -> some View {
-        Grid(alignment: .leading, horizontalSpacing: 16, verticalSpacing: 0) {
+        // The machines that could match, by name, once for the page, not once for each member.
+        let candidates = MachineGroupWords.possibleMatchCandidates(among: control.hosts)
+        return Grid(alignment: .leading, horizontalSpacing: 16, verticalSpacing: 0) {
             GridRow {
                 Text("Member")
                 Text("Provider state")
@@ -213,7 +221,7 @@ struct MachineGroupPage: View {
             .padding(.vertical, 8)
             ForEach(members, id: \.providerID) { member in
                 Divider().gridCellUnsizedAxes(.horizontal)
-                let matches = MachineGroupWords.possibleMatches(member, among: control.hosts)
+                let matches = MachineGroupWords.possibleMatches(member, in: candidates)
                 let state = MachineGroupWords.state(of: member, approved: approved, possibleMatch: !matches.isEmpty)
                 GridRow {
                     Text(member.name).fontWeight(.semibold).lineLimit(1)
