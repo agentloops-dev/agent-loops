@@ -94,8 +94,9 @@ func TestWorkLaneBoardUsesDocumentFiltersAndCurrentBlockers(t *testing.T) {
 	// The forge's order, whatever the lane's own (#8027): no priority or age here, so the lowest number first.
 	assertOrder(board.Lanes[0], 10, 11, 12)
 	assertOrder(board.Lanes[1], 11, 13)
-	if lane := board.Lanes[0]; deref(lane.Description) != "Sort the known issues." || lane.Document != nil {
-		t.Fatalf("lane text: description %q, document %v", deref(lane.Description), lane.Document)
+	if lane := board.Lanes[0]; deref(lane.Description) != "Sort the known issues." || lane.Document != nil ||
+		deref(lane.DocRef) != "github:doc:alexec/agents#docs/lanes/delivery.md" {
+		t.Fatalf("lane text: description %q, document %v, doc ref %q", deref(lane.Description), lane.Document, deref(lane.DocRef))
 	}
 	blockers := board.Lanes[0].Issues[1].Blockers
 	if len(blockers) != 1 || len(blockers[0].Lanes) != 1 || blockers[0].Lanes[0].Title != "Quality" ||

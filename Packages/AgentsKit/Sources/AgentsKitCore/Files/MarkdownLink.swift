@@ -30,3 +30,18 @@ public enum MarkdownLink: Equatable, Sendable {
         URL(filePath: url.path(percentEncoded: false)).standardizedFileURL
     }
 }
+
+public extension MarkdownLink {
+    /// The document a relative link names, as Docs names it, from the document Docs names `docRef`
+    /// (`<forge>:doc:<repo>#<path>`, #8175): `../explanation/direction.md` on `…#docs/goals/a.md` is
+    /// `…#docs/explanation/direction.md`. Nil for a link with a scheme, a `file:` link, a link to only
+    /// a `#fragment`, or a ref with no path.
+    static func docRef(of link: URL, onDoc docRef: String) -> String? {
+        guard !link.isFileURL, link.scheme == nil, let hash = docRef.firstIndex(of: "#") else { return nil }
+        let path = docRef[docRef.index(after: hash)...]
+        guard !path.isEmpty, case .file(let file) = target(of: link, onPage: URL(filePath: "/" + path)) else { return nil }
+        let named = file.path(percentEncoded: false)
+        guard named.count > 1 else { return nil }
+        return docRef[...hash] + named.dropFirst()
+    }
+}

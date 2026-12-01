@@ -27,6 +27,7 @@ export function laneRecord(lane: WorkLaneColumn): PlanningRecord {
     line: lane.issues.length === 1 ? "1 open issue" : `${lane.issues.length} open issues`,
     description: lane.description,
     document: lane.document,
+    docRef: lane.docRef,
     issues: lane.issues,
     note: lane.incomplete ? "Results incomplete" : undefined,
   };

@@ -15,7 +15,7 @@ struct WorkGoalsPage: View {
                          read: { try await readWorkGoals(model: model, project: $0, host: $1) }) { goals, refresh in
             WorkPlanningSplit(kind: .goals, records: goals.map(WorkPlanningRecord.init(goal:)), open: { ref in
                 model.follow(WorkPlace(kind: .issue, ref: ref), window: openWorkWindow)
-            }, refresh: refresh)
+            }, openDoc: { model.showWorkDoc($0) }, refresh: refresh)
         }
     }
 }
@@ -34,7 +34,7 @@ struct WorkLanesPage: View {
                          read: { try await readWorkLanes(model: model, project: $0, host: $1) }) { lanes, refresh in
             WorkPlanningSplit(kind: .lanes, records: lanes.map(WorkPlanningRecord.init(lane:)), open: { ref in
                 model.follow(WorkPlace(kind: .issue, ref: ref), window: openWorkWindow)
-            }, refresh: refresh)
+            }, openDoc: { model.showWorkDoc($0) }, refresh: refresh)
         }
     }
 }

@@ -64,7 +64,7 @@ func (d *Daemon) workGoalStrip(project string) wire.WorkGoalStrip {
 	sessions := d.issueSessions()
 	for _, goal := range goals {
 		summary := goalSummary(goal, members[goal.Ref], blockers, graph.Resolved)
-		summary.Description, summary.Document = texts[goal.Ref].fields()
+		summary.Description, summary.Document, summary.DocRef = texts[goal.Ref].fields()
 		summary.Issues = withSessions(goalIssues(st, members[goal.Ref], blockers, graph.Resolved), sessions)
 		out.Goals = append(out.Goals, summary)
 	}

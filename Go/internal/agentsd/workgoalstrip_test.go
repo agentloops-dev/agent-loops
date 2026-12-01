@@ -81,6 +81,8 @@ func TestWorkGoalStripUsesCurrentGraphAndResolvesMissingIssue(t *testing.T) {
 	want := wire.WorkGoalSummary{Ref: goal.Ref, Title: "Ship work", Done: 1, Total: 3, Open: 1, Blocked: 1,
 		Unresolved: 1, IssueRefs: []string{open.Ref, closed.Ref, missing.Ref}, Status: wire.WorkGoalStatusBlocked,
 		Description: new("People can deliver work."), Document: new("## Success criteria\n\n- Someone can trace a release to its issue."),
+		// Docs' name for the document, so a relative link in it opens the document it names (#8175).
+		DocRef: new("github:doc:alexec/agents#planning/goals/delivery/ship.md"),
 		Issues: []wire.WorkLaneIssue{{Ref: open.Ref, Blockers: []wire.WorkLaneBlocker{}, Blocked: new(true)}}}
 	got := read("p1")
 	if !got.Resolving || len(got.Goals) != 1 || !reflect.DeepEqual(got.Goals[0], want) {
