@@ -41,6 +41,10 @@
       },
       "additionalProperties": false
     },
+    "AllowanceContinuation": {
+      "type": "string",
+      "enum": ["off", "whenBack", "newSession"]
+    },
     "AutoField": {
       "type": "string",
       "description": "A field Auto maps (#2658): the model level, the permission mode, the permission requests and the sandbox.",
@@ -235,6 +239,9 @@
           "type": "object",
           "description": "Runtime weights from 0 to 100. An absent weight is 1.",
           "additionalProperties": { "type": "integer" }
+        },
+        "allowanceContinuation": {
+          "$ref": "#/definitions/AllowanceContinuation"
         },
         "selectionRevision": {
           "type": "integer",

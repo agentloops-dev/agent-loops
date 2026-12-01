@@ -19,6 +19,7 @@ enum ContinueWhenBackWords {
     /// Whether the chat offers the buttons: paused by a spent allowance, and not waiting yet.
     static func offers(_ agent: Agent) -> Bool {
         agent.state == .stopped && agent.endedReason == .allowanceSpent && agent.continueWhenBack == nil
+            && (agent.allowanceHandoff == nil || agent.allowanceHandoff?.status == .failed)
     }
 
     /// The last "Its allowance ran out" line in these turns, the one the buttons sit under.
@@ -47,6 +48,20 @@ enum ContinueWhenBackWords {
         guard let wait = agent.continueWhenBack else { return nil }
         let time = PoolWords.time(wait.at, now: now)
         return wait.resetKnown ? "Continues at \(time)" : "Continues when it is back · tries at \(time)"
+    }
+
+    static func replacement(_ agent: Agent) -> (line: String, link: UUID?, title: String)? {
+        switch agent.allowanceHandoff?.status {
+        case .pending:
+            return ("Starting a new session", nil, "")
+        case .review:
+            return ("Check the new session before continuing", agent.allowanceHandoff?.successorID, "View new session")
+        case .accepted:
+            return ("Continued in a new session", agent.allowanceHandoff?.successorID, "View new session")
+        case .failed, nil:
+            guard let id = agent.predecessorID else { return nil }
+            return ("Continues an earlier session", id, "View earlier session")
+        }
     }
 }
 

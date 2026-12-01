@@ -31,6 +31,7 @@ struct AutoSettingsView: View {
     var body: some View {
         Form {
             selectionSection
+            continuationSection
             Section {
                 if weighted {
                     ForEach(order, id: \.self) { runtimeID in
@@ -102,7 +103,7 @@ struct AutoSettingsView: View {
             if let saveProblem {
                 LabeledContent {
                     if let failedPatch {
-                        Button("Retry") { save(failedPatch) }.disabled(!canEditSelection)
+                        Button("Retry") { save(failedPatch) }
                     }
                 } label: {
                     Text(saveProblem)
@@ -128,8 +129,36 @@ struct AutoSettingsView: View {
         .paperListRow()
     }
 
+    private var continuationSection: some View {
+        Section {
+            Picker("When allowance runs out", selection: Binding<AllowanceContinuation?>(
+                get: { selection.allowanceContinuation },
+                set: { choice in
+                    guard let choice, choice != selection.allowanceContinuation else { return }
+                    save(.object(["allowanceContinuation": .string(choice.rawValue)]))
+                }
+            )) {
+                if selection.allowanceContinuation == nil {
+                    Text("Use existing settings").tag(nil as AllowanceContinuation?)
+                }
+                ForEach(AllowanceContinuation.allCases, id: \.self) { choice in
+                    Text(choice.title).tag(Optional(choice))
+                }
+            }
+        } footer: {
+            if selection.allowanceContinuation == nil {
+                Text("Existing folder and workflow waits apply until you choose an option.")
+            } else {
+                Text("This choice applies to future allowance stops.")
+            }
+        }
+        .disabled(!model.allowanceContinuationWritesSupported || model.userScope.settings == nil)
+        .paperListRow()
+    }
+
     private func save(_ patch: JSONValue) {
-        guard pendingSelection == nil, canEditSelection else { return }
+        let continuation = patch["allowanceContinuation"]?.stringValue.flatMap(AllowanceContinuation.init(rawValue:))
+        guard pendingSelection == nil, continuation == nil ? canEditSelection : model.allowanceContinuationWritesSupported else { return }
         var wanted = selection
         if let mode = patch["selectionMode"]?.stringValue {
             wanted.selectionMode = AutoSelectionMode(rawValue: mode)
@@ -141,6 +170,7 @@ struct AutoSettingsView: View {
             }
             wanted.weights = values
         }
+        if let continuation { wanted.allowanceContinuation = continuation }
         pendingSelection = wanted
         failedPatch = nil
         saveProblem = nil

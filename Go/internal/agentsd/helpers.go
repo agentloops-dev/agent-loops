@@ -56,6 +56,7 @@ func (d *Daemon) helpersIn(folder string) []wire.Agent {
 	projects := projectsOfFolders{folder: project}
 	for _, a := range d.Store.LiveAgents() {
 		if a.StartedByAgent != nil && a.State != wire.AgentStateArchived && a.State != wire.AgentStateQueued && !isLead(&a) &&
+			(a.PredecessorID == nil || d.allowanceFirstTurnAccepted(&a) || !d.allowanceDispatchBlocked(&a)) &&
 			inLimitScope(folder, project, projects, &a) {
 			out = append(out, a)
 		}
@@ -66,13 +67,18 @@ func (d *Daemon) helpersIn(folder string) []wire.Agent {
 // uniqueAgents is as, each id once: a session this machine's agent started on another
 // machine is in thereAgents and in the project's count both.
 func uniqueAgents(as []wire.Agent) []wire.Agent {
-	seen := map[wire.UUID]bool{}
+	seen := map[wire.UUID]int{}
 	var out []wire.Agent
 	for _, a := range as {
-		if !seen[a.ID] {
-			seen[a.ID] = true
-			out = append(out, a)
+		id := logicalChild(&a)
+		if i, ok := seen[id]; ok {
+			if allowanceReplacementCount(&a) > allowanceReplacementCount(&out[i]) {
+				out[i] = a
+			}
+			continue
 		}
+		seen[id] = len(out)
+		out = append(out, a)
 	}
 	return out
 }

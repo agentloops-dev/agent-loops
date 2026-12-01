@@ -313,21 +313,24 @@ func (d *Daemon) startAs(r wire.StartRequest, actor *wire.AuditActor) (wire.UUID
 // startedBy is who a start is for: an agent that started it (a helper), the owner its
 // labels are given, and the queued record it takes the place of.
 type startedBy struct {
-	agent  *wire.UUID
-	owner  wire.SessionLabelOwner
-	queued *wire.Agent
+	agent    *wire.UUID
+	owner    wire.SessionLabelOwner
+	queued   *wire.Agent
+	replaces *wire.Agent
 	// actor is the person whose call started it, when one did (#1751).
 	actor *wire.AuditActor
 }
 
 func (d *Daemon) startFor(r wire.StartRequest, by startedBy) (wire.UUID, error) {
 	// The same start sent again (a window retrying) is the agent it made.
-	if id, ok := d.agentOfStartRequest(r.RequestID); ok {
-		return id, nil
+	if by.replaces == nil {
+		if id, ok := d.agentOfStartRequest(r.RequestID); ok {
+			return id, nil
+		}
 	}
 	// Auto picks the runtime, and the shared words become the runtime's own settings
 	// (#2658), before anything else reads them.
-	if by.agent != nil {
+	if by.agent != nil && by.replaces == nil {
 		starter := d.Store.Agent(*by.agent)
 		d.helperRequests(&r, starter)
 		d.inheritRequests(&r, starter)
@@ -398,6 +401,10 @@ func (d *Daemon) startFor(r wire.StartRequest, by startedBy) (wire.UUID, error) 
 	if r.Purpose == nil {
 		d.goJob("starting point", func() { d.takeStartingPoint(a.ID, path) })
 	}
+	if by.replaces != nil {
+		d.live(a.ID).kick()
+		return a.ID, nil
+	}
 	// Started from voice mode (#2375): its first reply is heard, as a voice prompt's is.
 	if err := d.enqueue(a.ID, wire.QueuedPrompt{ID: store.NewUUID(), Text: r.Prompt, Attachments: r.Attachments,
 		QueuedAt: t, From: wire.PromptOriginPerson, Preface: startVoicePreface(r)}, false); err != nil {
@@ -409,10 +416,15 @@ func (d *Daemon) startFor(r wire.StartRequest, by startedBy) (wire.UUID, error) 
 // saveStartedAgent saves the refs and parent with the new session.
 func (d *Daemon) saveStartedAgent(a *wire.Agent, r wire.StartRequest, by startedBy, edit wire.SetRefsRequest,
 	add map[wire.SessionRefKey]wire.SessionRefInput, remove map[wire.SessionRefKey]bool, t wire.Date) error {
+	if old := by.replaces; old != nil {
+		prepareAllowanceSuccessor(a, old, r)
+	}
 	if r.Purpose == nil {
 		var evidence []wire.LineageLink
 		if by.queued == nil {
-			a.LegacyRefScope = d.startRefScope(folderPath(a))
+			if a.LegacyRefScope == nil {
+				a.LegacyRefScope = d.startRefScope(folderPath(a))
+			}
 		} else {
 			evidence = d.refEvidence(by.queued)
 		}
@@ -612,7 +624,11 @@ func (d *Daemon) enqueue(id wire.UUID, q wire.QueuedPrompt, first bool) error {
 		q.Attachments = []wire.Attachment{}
 	}
 	q = d.withViewContext(id, q)
+	var refused error
 	a := d.change(id, func(a *wire.Agent) {
+		if refused = handoffRefusal(a); refused != nil {
+			return
+		}
 		if first {
 			a.QueuedPrompts = append([]wire.QueuedPrompt{q}, a.QueuedPrompts...)
 		} else {
@@ -626,6 +642,9 @@ func (d *Daemon) enqueue(id wire.UUID, q wire.QueuedPrompt, first bool) error {
 	})
 	if a == nil {
 		return &Error{Code: CodeNoSuchAgent, Message: "That agent is not here."}
+	}
+	if refused != nil {
+		return refused
 	}
 	d.live(id).kick()
 	return nil
@@ -695,6 +714,14 @@ func textBlock(text string) wire.ContentBlock {
 // run sends what is queued, one turn at a time, until the queue is empty or a turn was
 // stopped: a stop leaves the queue where it is (drainQueue).
 func (l *live) run() {
+	defer func() {
+		a := l.d.Store.Agent(l.id)
+		if handoffStatus(a) == wire.AllowanceHandoffStatusPending {
+			l.d.startAllowanceHandoff(l.id)
+		} else if a != nil && a.ContinueWhenBack != nil {
+			l.d.armContinue(l.id, *a.ContinueWhenBack)
+		}
+	}()
 	// A wait that cleared or came due in a turn could not resume it then (#3173).
 	defer l.d.resumeIfCleared(l.id)
 	// The runtime left goes to the warm pool, which may release it (#4044).
@@ -707,7 +734,7 @@ func (l *live) run() {
 		// A queued record's words wait for its place: only startQueued takes it out of the
 		// queue, on the runtime Auto picks then (#4380). A day rolling over or a message
 		// kicks it too.
-		if a == nil || a.State == wire.AgentStateQueued || !hasTurn(a) {
+		if a == nil || a.State == wire.AgentStateQueued || l.d.allowanceDispatchBlocked(a) || !hasTurn(a) {
 			l.running = false
 			l.mu.Unlock()
 			return
@@ -874,12 +901,21 @@ func (l *live) takeTurnWords() (wire.QueuedPrompt, turnNotices, bool) {
 	tn := turnNotices{entry: store.NewUUID()}
 	var told []wire.ParentNotice
 	var more int64
-	d.change(l.id, func(a *wire.Agent) {
+	if d.change(l.id, func(a *wire.Agent) {
+		if d.allowanceDispatchBlocked(a) {
+			return
+		}
 		q, a.QueuedPrompts, taken = nextTurn(a.QueuedPrompts)
 		if taken {
+			if a.PredecessorID != nil && q.ID == a.ID {
+				started := true
+				a.HandoffDispatchStarted = &started
+			}
 			told, more = takeNotices(a, tn.entry)
 		}
-	})
+	}) == nil {
+		taken = false
+	}
 	if !taken {
 		return q, tn, false
 	}
@@ -1310,7 +1346,7 @@ func (d *Daemon) moveState(id wire.UUID, s wire.AgentState, fromArchive bool, fr
 func (d *Daemon) end(l *live, s wire.AgentState, why wire.EndedReason) {
 	d.checkpointAgentDocuments(d.Store.Agent(l.id), "", "unknown")
 	l.mu.Lock()
-	last, reported, showedFile, held := l.lastMessage.String(), l.reported, l.showedFile, l.heldBlock
+	last, reported, showedFile, held, sent := l.lastMessage.String(), l.reported, l.showedFile, l.heldBlock, l.lastSent
 	l.heldBlock = nil
 	l.kicksAtEnd = l.kicks
 	l.mu.Unlock()
@@ -1328,6 +1364,16 @@ func (d *Daemon) end(l *live, s wire.AgentState, why wire.EndedReason) {
 		return
 	}
 	why = d.endedReasonFor(l.id, s, why)
+	before := d.Store.Agent(l.id)
+	d.settleAllowanceFirstTurn(before, s == wire.AgentStateFinished && why == wire.EndedReasonEndTurn,
+		why == wire.EndedReasonAllowanceSpent || why == wire.EndedReasonRateLimited)
+	var wait *wire.ContinueWhenBack
+	var claim *wire.AllowanceHandoff
+	if s == wire.AgentStateStopped && why == wire.EndedReasonAllowanceSpent {
+		if before != nil && (before.PredecessorID == nil || d.allowanceFirstTurnAccepted(before)) {
+			wait, claim = d.allowanceStopPlan(before, sent)
+		}
+	}
 	var requested, archiveNow, keptBlock bool
 	l.forgetTools()
 	d.endScreenDrive(l.id)
@@ -1345,48 +1391,63 @@ func (d *Daemon) end(l *live, s wire.AgentState, why wire.EndedReason) {
 			keptBlock = setFinishedTurnReport(a, last, held)
 		}
 		requested, archiveNow = d.settleArchiveRequest(a, s, why, showedFile)
+		if !archiveNow && a.State != wire.AgentStateArchived && a.ContinueWhenBack == nil {
+			a.ContinueWhenBack = wait
+			if claim != nil {
+				a.AllowanceHandoff = claim
+			}
+		}
 	}) == nil {
 		if a := d.Store.Agent(l.id); a != nil && a.State == wire.AgentStateArchived {
 			d.endArchivedTurn(l.id, a)
 			return
 		}
 	}
-	d.record(l.id, stateChanged(s, reason(why)))
+	d.publishTurnEnding(l.id, s, why, requested, archiveNow, keptBlock)
+}
+
+// publishTurnEnding runs the effects of a saved turn ending. A continuing
+// allowance stop keeps the workflow and the logical child wait open.
+func (d *Daemon) publishTurnEnding(id wire.UUID, s wire.AgentState, why wire.EndedReason, requested, archiveNow, keptBlock bool) {
+	d.record(id, stateChanged(s, reason(why)))
 	// A stopped session holds nothing (#6190): a runtime that died, or an error that ended
 	// the turn, let go of its leases at once, not when they run out, so its line moves. Only
 	// the daemon's going keeps them: the next start picks the session up with them.
 	if s == wire.AgentStateStopped && why != wire.EndedReasonDaemonGone {
-		d.dropLeases(l.id, "holderStopped")
+		d.dropLeases(id, "holderStopped")
 	}
 	if keptBlock {
-		d.keptBlock(l.id)
+		d.keptBlock(id)
 	}
 	// A move asked for in this turn is made now, before the ending is heard and before an
 	// archive, so the worktree left is removed either way (053).
 	// An agent that moved itself and goes on in the new folder has not finished (#1955):
 	// no agent.finished, its workflow run goes on, and those waiting on it wait on.
-	goesOn := d.afterTurnMove(l.id, s, requested || archiveNow)
+	goesOn := d.afterTurnMove(id, s, requested || archiveNow)
 	// The event after the record (042): what a waiting agent hears and what the log keeps.
-	if !goesOn {
-		d.raiseAgentEnding(l.id, s, reason(why), archiveNow)
-		d.workflowRunFinished(l.id)
+	current := d.Store.Agent(id)
+	continuing := current != nil && (handoffHolds(current) || current.ContinueWhenBack != nil ||
+		(current.PredecessorID != nil && !d.allowanceFirstTurnAccepted(current)))
+	if !goesOn && !continuing {
+		d.raiseAgentEnding(id, s, reason(why), archiveNow)
+		d.workflowRunFinished(id)
 	}
-	d.afterArchiveRequest(l.id, requested, archiveNow)
+	d.afterArchiveRequest(id, requested, archiveNow)
 	// What the turn did to the app's own files is looked at as it ends (guardedTurnEnded).
-	d.guardedTurnEnded(l.id)
+	d.guardedTurnEnded(id)
 	// A place may have come free for a queued helper, and those waiting on it may go on.
-	if a := d.Store.Agent(l.id); a != nil {
+	if a := d.Store.Agent(id); a != nil {
 		d.checkQueueSoon(folderPath(a))
 	}
-	if goesOn {
+	if goesOn || continuing {
 		return
 	}
-	d.agentEnded(l.id)
+	d.agentEnded(id)
 	if s == wire.AgentStateFinished {
-		d.scoreAssessmentIfDue(l.id)
+		d.scoreAssessmentIfDue(id)
 	}
 	// A move to another machine asked for in this turn goes now (#3717).
-	d.afterTurnMachineMove(l.id, s)
+	d.afterTurnMachineMove(id, s)
 }
 
 // endArchivedTurn is the rest of the ending of a turn its archive cut off (#1611), after its

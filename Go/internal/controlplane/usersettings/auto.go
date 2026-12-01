@@ -63,7 +63,7 @@ func editAutoPart(had, value json.RawMessage, expected *int64) (json.RawMessage,
 
 // The legacy write replaces the settings it knows. Keep the selection fields on record.
 func retainAutoSelection(had, edit map[string]json.RawMessage) {
-	for _, name := range []string{"selectionMode", "weights", "selectionRevision"} {
+	for _, name := range []string{"selectionMode", "weights", "selectionRevision", "allowanceContinuation"} {
 		delete(edit, name)
 		if raw := had[name]; raw != nil {
 			edit[name] = raw
@@ -80,6 +80,13 @@ func ensureAutoLists(fields map[string]json.RawMessage) {
 }
 
 func applySelectionPatch(fields, edit map[string]json.RawMessage) error {
+	if raw, changed := edit["allowanceContinuation"]; changed {
+		var choice wire.AllowanceContinuation
+		if err := json.Unmarshal(raw, &choice); err != nil || !wire.ValidAllowanceContinuation(choice) {
+			return fmt.Errorf("%w: invalid allowance continuation", ErrInvalid)
+		}
+		fields["allowanceContinuation"] = raw
+	}
 	weights := map[string]int64{}
 	if raw := fields["weights"]; raw != nil {
 		if err := json.Unmarshal(raw, &weights); err != nil {

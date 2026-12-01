@@ -91,7 +91,8 @@ type Daemon struct {
 	interests map[string][]interest
 	shells    map[shellKey]*shell
 	// agentMu orders every read-change-save of an agent record.
-	agentMu sync.Mutex
+	agentMu   sync.Mutex
+	handoffMu sync.Mutex
 	// parentMu holds every check and write of a session parent on this host (#7538), so two
 	// moves cannot each pass the cycle check and make a cycle together.
 	parentMu sync.Mutex
@@ -339,6 +340,7 @@ func newWith(ctx context.Context, root string, opts startOptions) (*Daemon, erro
 	d.adoptBackground()
 	// A lease's line and the waits for it agree again (#2361).
 	d.reconcileLineWaits()
+	d.recoverAllowanceHandoffs()
 	d.resumeBlocks()
 	d.resumeContinues()
 	d.checkEveryQueue()
