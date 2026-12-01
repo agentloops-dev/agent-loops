@@ -18,6 +18,8 @@ public enum FeatureFlag: String, CaseIterable, Sendable {
     case meetingMode = "meeting-mode"
     /// Session parents (#7535).
     case sessionParents = "session-parents"
+    /// Session work and capacity (#7932).
+    case sessionRefs = "session-refs"
     /// Session summary (#7318).
     case sessionSummary = "session-summary"
     /// Store sizes (#6907).
@@ -39,6 +41,7 @@ public enum FeatureFlag: String, CaseIterable, Sendable {
         case .machineScripts: "Machine scripts"
         case .meetingMode: "Meeting mode"
         case .sessionParents: "Session parents"
+        case .sessionRefs: "Session work and capacity"
         case .sessionSummary: "Session summary"
         case .storeSizes: "Store sizes"
         case .suggested: "Suggested"
@@ -54,9 +57,10 @@ public enum FeatureFlag: String, CaseIterable, Sendable {
         case .dashboard: "The Dashboard on the Mac: each work item with its sessions. The window opens to it."
         case .docs: "Docs in the sidebar, and the Docs section on a work item's page. On the Mac and the web page."
         case .labelledWorkflows: "On the Mac: a workflow with agent: labelled sends a message to each session with its labels, until: ends it, and the workflow's page shows it active with End now."
-        case .machineScripts: "On the Mac: your root.sh and setup.sh set up each new machine. A failed Root set-up shows its last lines and what to do."
+        case .machineScripts: "On the Mac and web: approve root.sh and setup.sh for new machines. The set-up steps show progress and failures."
         case .meetingMode: "On the Mac: the app listens to a meeting, and an agent keeps the notes and files the action items."
         case .sessionParents: "Put a session under a lead or director: in New Session, and by a drag in the sidebar. On the Mac."
+        case .sessionRefs: "On the Mac: edit the issues and pull requests a session works on, put a session under any live session, and see the project's working and total session limits with its queue."
         case .sessionSummary: "On the Mac: a session opens on its summary (what is going on, the goal and plan, the last turn and what waits for you), with the full chat one click away."
         case .storeSizes: "Reports ▸ Store sizes on the web page: how large each data store is, and how much of its limits it uses."
         case .suggested: "New Session ▸ Suggested: the epics with no lead."
@@ -75,6 +79,7 @@ public enum FeatureFlag: String, CaseIterable, Sendable {
         case .machineScripts: 7151
         case .meetingMode: 7327
         case .sessionParents: 7535
+        case .sessionRefs: 7932
         case .sessionSummary: 7318
         case .storeSizes: 6907
         case .suggested: 6572

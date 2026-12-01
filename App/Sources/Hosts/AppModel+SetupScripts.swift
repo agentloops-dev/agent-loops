@@ -187,7 +187,7 @@ extension AppModel {
 // MARK: Settings ▸ Machines ▸ Machine scripts (#7512)
 
 extension AppModel {
-    /// The Machine scripts page in Settings ▸ Machines: behind its flag, on a Mac whose host
+    /// The Machine scripts row of Settings ▸ Machines (#7271): behind its flag, on a Mac whose host
     /// reads the scripts.
     var showsMachineScriptsSettings: Bool {
         flags.isOn(.machineScripts) && host(.mac, has: Capability.hostMachineSetup2)

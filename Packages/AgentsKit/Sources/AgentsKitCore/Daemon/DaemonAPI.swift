@@ -260,6 +260,15 @@ public enum DaemonAPI {
         /// paired client (#111). Not in `ConnectionRole.agentMethods`, so no agent and no
         /// workflow can raise a ceiling over agents.
         public static let foldersSetHelperLimits = "folders/setHelperLimits"
+        /// A project's working and total session limits and their use (#7937, epic #7932):
+        /// `available` false when the project cannot confirm capacity now.
+        public static let foldersProjectAdmission = "folders/projectAdmission"
+        /// Sets a project's session limits; with none, it starts the project's migration (#7937).
+        public static let foldersConfigureProjectAdmission = "folders/configureProjectAdmission"
+        /// A page of the project's pending starts: requests with no admitted session yet (#7937).
+        public static let foldersProjectPendingStarts = "folders/projectPendingStarts"
+        /// Cancels one pending start that this machine owns (#7937).
+        public static let foldersCancelProjectPendingStart = "folders/cancelProjectPendingStart"
         /// The person pinning a folder to the top of the sidebar, or unpinning it, from
         /// any client. Not in `ConnectionRole.agentMethods`: the sidebar is the person's.
         public static let foldersSetPinned = "folders/setPinned"
@@ -701,6 +710,104 @@ public enum DaemonAPI {
     public struct FolderRequest: Codable, Sendable {
         public var folder: URL
         public init(folder: URL) { self.folder = folder }
+    }
+
+    /// A project's session limits (#7937): working turns, admitted sessions and pending starts.
+    public struct ProjectAdmissionLimits: Codable, Sendable, Hashable {
+        public var working: Int
+        public var total: Int
+        public var pending: Int
+
+        public init(working: Int, total: Int, pending: Int) {
+            self.working = working
+            self.total = total
+            self.pending = pending
+        }
+    }
+
+    /// `folders/projectAdmission` (#7937): the limits, the places in use and when they were
+    /// read. `available` false means the project cannot confirm capacity: starts wait.
+    /// `preparing` is the migration before the limits apply; `active` that they apply.
+    public struct ProjectAdmissionSummary: Codable, Sendable, Hashable {
+        public var preparing: Bool
+        public var active: Bool
+        public var available: Bool
+        public var limits: ProjectAdmissionLimits
+        public var working: Int
+        public var total: Int
+        public var readAt: Date
+
+        public init(preparing: Bool = false, active: Bool, available: Bool, limits: ProjectAdmissionLimits,
+                    working: Int, total: Int, readAt: Date) {
+            self.preparing = preparing
+            self.active = active
+            self.available = available
+            self.limits = limits
+            self.working = working
+            self.total = total
+            self.readAt = readAt
+        }
+    }
+
+    /// `folders/configureProjectAdmission`: nil `limits` starts the migration.
+    public struct ProjectAdmissionConfigure: Codable, Sendable {
+        public var folder: URL
+        public var limits: ProjectAdmissionLimits?
+
+        public init(folder: URL, limits: ProjectAdmissionLimits?) {
+            self.folder = folder
+            self.limits = limits
+        }
+    }
+
+    /// One pending start (#7937): a request with no admitted session yet, and why it waits.
+    public struct ProjectPendingStart: Codable, Sendable, Hashable, Identifiable {
+        public var id: UUID
+        public var machine: String
+        public var at: Date
+        public var title: String?
+        public var wait: String
+
+        public init(id: UUID, machine: String, at: Date, title: String? = nil, wait: String) {
+            self.id = id
+            self.machine = machine
+            self.at = at
+            self.title = title
+            self.wait = wait
+        }
+    }
+
+    public struct ProjectPendingStartsRequest: Codable, Sendable {
+        public var folder: URL
+        public var after: String?
+        public var limit: Int?
+
+        public init(folder: URL, after: String? = nil, limit: Int? = nil) {
+            self.folder = folder
+            self.after = after
+            self.limit = limit
+        }
+    }
+
+    /// A page of pending starts, oldest first; `after` is the next page's cursor.
+    public struct ProjectPendingStarts: Codable, Sendable, Hashable {
+        public var starts: [ProjectPendingStart]
+        public var after: String?
+
+        public init(starts: [ProjectPendingStart], after: String? = nil) {
+            self.starts = starts
+            self.after = after
+        }
+    }
+
+    public struct ProjectPendingStartCancel: Codable, Sendable {
+        public var folder: URL
+        public var id: UUID
+
+        public init(folder: URL, id: UUID) {
+            self.folder = folder
+            self.id = id
+        }
     }
 
     /// What Autopilot starts in a folder (#5898, epic #5897). Off starts nothing; high starts only
@@ -2888,9 +2995,13 @@ public enum DaemonAPI {
         /// `continue-when-back: true` to write (#1918), or false to take the line out. Left
         /// out means left alone, as `whenDone` is.
         public var continueWhenBack: Bool?
+        /// The `priority:` to write (#8047): `high`, `medium` or `low`, and `none` or empty
+        /// takes the line out. Left out means left alone, as `whenDone` is.
+        public var priority: String?
         public init(folder: URL, workflowID: String, settings: WorkflowSettings, cooldown: String? = nil,
                     hours: WorkflowHours? = nil, labels: [String]? = nil, runsOn: [String]? = nil,
-                    whenDone: String? = nil, continueWhenBack: Bool? = nil) {
+                    whenDone: String? = nil, continueWhenBack: Bool? = nil, priority: String? = nil) {
+            self.priority = priority
             self.hours = hours
             self.whenDone = whenDone
             self.continueWhenBack = continueWhenBack

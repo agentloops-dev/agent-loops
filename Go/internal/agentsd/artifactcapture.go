@@ -362,12 +362,10 @@ func (d *Daemon) syncDocument(ctx context.Context, root *os.Root, doc documentCh
 		// change this worktree or its base.
 		return nil
 	case state.Layer != nil && (info == nil || initialized):
-		if ask.Mode == artifacts.Owned {
-			if err := excludeOwnedDocuments(doc.root); err != nil {
-				return err
-			}
+		if ask.Mode == artifacts.Tracked && !cleanTrackedCheckout(doc) {
+			return nil
 		}
-		if err := installDocument(root, ask.Path, info, digest, state); err != nil {
+		if err := installSyncedDocument(root, doc, info, digest, state); err != nil {
 			return err
 		}
 		digest = state.Content
@@ -384,6 +382,26 @@ func (d *Daemon) syncDocument(ctx context.Context, root *os.Root, doc documentCh
 		return nil
 	}
 	return d.keepDocumentCursor(key, documentCursor{Head: state.Head, Content: digest, Accepted: cursor.Accepted})
+}
+
+func installSyncedDocument(root *os.Root, doc documentCheckout, info os.FileInfo, digest string, state wire.ArtifactDocumentState) error {
+	if doc.ask.Mode == artifacts.Owned {
+		if err := excludeOwnedDocuments(doc.root); err != nil {
+			return err
+		}
+	}
+	return installDocument(root, doc.ask.Path, info, digest, state)
+}
+
+// A saved snapshot can match the sync cursor while the working file still has
+// uncommitted edits. Check Git before applying an explicit restore.
+func cleanTrackedCheckout(doc documentCheckout) bool {
+	branch, err := git(doc.root, "symbolic-ref", "--quiet", "--short", "HEAD")
+	if err != nil || branch != deref(doc.ask.Branch) {
+		return false
+	}
+	status, err := git(doc.root, "--literal-pathspecs", "status", "--porcelain", "--", doc.ask.Path)
+	return err == nil && status == ""
 }
 
 func installDocument(root *os.Root, path string, info os.FileInfo, digest string, state wire.ArtifactDocumentState) error {

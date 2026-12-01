@@ -99,7 +99,7 @@ func (m *Methods) restoreArtifact(ctx context.Context, params json.RawMessage, p
 	if !isVersion || nameIsDigest || ask.ExpectedHead == "" {
 		return nil, fail(invalidParams, "Use the artifact name, a version ref, and the expected head.")
 	}
-	rec, version, err := m.artifacts.Restore(ctx, name, selected, blobstore.Digest(ask.ExpectedHead), "person:"+person)
+	rec, version, err := m.artifacts.RestoreBranch(ctx, name, selected, blobstore.Digest(ask.ExpectedHead), "person:"+person, deref(ask.Branch))
 	if err != nil {
 		return nil, artifactFailure(err)
 	}

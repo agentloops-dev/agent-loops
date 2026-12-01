@@ -16,7 +16,7 @@ struct RemoteContinueWhenBackStrip: View {
 
     var body: some View {
         // Grey: the chat carries on by itself.
-        if let replacement = ContinueWhenBackWords.replacement(agent) {
+        if let replacement = ContinueWhenBackWords.replacement(agent, known: { model.work.agent($0) != nil }) {
             PaneBanner(tone: agent.allowanceHandoff?.status == .review ? .attention : .neutral,
                        symbol: ContinueWhenBackWords.symbol, line: replacement.line,
                        second: replacement.link.map { id in

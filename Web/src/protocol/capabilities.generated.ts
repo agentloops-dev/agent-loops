@@ -227,6 +227,7 @@ export const enum Capability {
   providersCarry3 = "providers.carry/3",
   providersCarry4 = "providers.carry/4",
   providersCarry5 = "providers.carry/5",
+  providersCarry6 = "providers.carry/6",
   providersOauth1 = "providers.oauth/1",
   providersProjects1 = "providers.projects/1",
   providers1 = "providers/1",
@@ -621,7 +622,7 @@ export const HostCapabilities: Readonly<Record<string, Capability>> = {
   "providers/forget": Capability.providersCarry1,
   "providers/keepSecrets": Capability.providersCarry1,
   "providers/oauth": Capability.providersCarry3,
-  "providers/ssh": Capability.providersCarry2,
+  "providers/ssh": Capability.providersCarry6,
   "reports/features": Capability.features1,
   "reports/problem": Capability.reportsProblem1,
   "requests/answer": Capability.requests1,
@@ -1206,5 +1207,6 @@ export const DeclaredCapabilities: Readonly<Record<string, readonly Capability[]
     Capability.autoWeights1,
     Capability.hostUserParts1,
     Capability.providersCarry4,
+    Capability.providersCarry2,
   ],
 };

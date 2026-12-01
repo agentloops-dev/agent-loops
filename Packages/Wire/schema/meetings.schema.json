@@ -61,6 +61,14 @@
           "type": "boolean",
           "description": "Its segments aged out (90 days): the notes and the action items stay."
         },
+        "notesFile": {
+          "type": "string",
+          "description": "The meeting's Markdown file (#8016), relative to its folder, as docs/meetings/<name>.md: its notes and the issues it filed. Chosen at the first write and kept, so a new title or another meeting of the same title never moves or overwrites it. Absent before the first write."
+        },
+        "notesFileError": {
+          "type": "string",
+          "description": "Why the last write of notesFile failed; absent after a write that worked."
+        },
         "updatedAt": {
           "$ref": "core.schema.json#/definitions/WireDate"
         }

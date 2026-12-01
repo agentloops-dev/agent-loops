@@ -278,3 +278,33 @@ func TestFolderDocFile(t *testing.T) {
 		}
 	}
 }
+
+// Goal and lane records live in docs/goals and docs/lanes so Docs lists and finds them (#8021).
+func TestDocsFindsGoalAndLaneRecords(t *testing.T) {
+	t.Parallel()
+
+	personalHomeFor(t, t.TempDir())
+	d, c := start(t, t.TempDir())
+	defer d.Shutdown()
+	folder := gitFolder(t, "git@github.com:Alexec/Agents.git")
+	c.call(t, 1, "folders/add", map[string]any{"folder": "file://" + folder})
+	writeFile(t, filepath.Join(folder, "docs", "goals", "ship.md"), planningGoalFixture)
+	writeFile(t, filepath.Join(folder, "docs", "lanes", "planning.md"), planningLaneFixture)
+
+	var list wire.DocsList
+	mustUnmarshal(t, c.call(t, 2, "docs/list", wire.DocsListRequest{}), &list)
+	titles := map[string]string{}
+	for _, doc := range list.Docs {
+		titles[doc.Ref] = doc.Title
+	}
+	if titles["github:doc:alexec/agents#docs/goals/ship.md"] != "Ship work" ||
+		titles["github:doc:alexec/agents#docs/lanes/planning.md"] == "" {
+		t.Fatalf("docs/list: %v", titles)
+	}
+
+	var found wire.DocsSearch
+	mustUnmarshal(t, c.call(t, 3, "docs/search", wire.DocsSearchRequest{Query: "ready to plan"}), &found)
+	if len(found.Results) != 1 || found.Results[0].Doc.Ref != "github:doc:alexec/agents#docs/lanes/planning.md" {
+		t.Fatalf("docs/search: %+v", found.Results)
+	}
+}

@@ -78,6 +78,24 @@ select:focus-visible, textarea:focus-visible {
 }
 ::placeholder { color: var(--paper-tertiary); opacity: 1; }
 input[type=checkbox], input[type=radio], input[type=range], progress { accent-color: var(--accent); }
+/* A switch (#8020): a checkbox with role="switch" draws as the platforms' switch, a track with a knob. Off is the
+   edge's track (3:1, WCAG 1.4.11); on is the accent, as the Mac's and the Remote's. Its label is beside it. */
+input[type=checkbox][role=switch] {
+  appearance: none; flex: none; position: relative; width: 32px; height: 18px; margin: 0;
+  border: 1px solid var(--paper-edge); border-radius: var(--radius-pill); background: var(--paper-wash); cursor: pointer;
+  transition: background-color 0.15s, border-color 0.15s;
+}
+input[type=checkbox][role=switch]::before {
+  content: ""; position: absolute; top: 1px; left: 1px; width: 14px; height: 14px;
+  border-radius: var(--radius-pill); background: var(--paper-edge); transition: transform 0.15s;
+}
+input[type=checkbox][role=switch]:checked { background: var(--accent); border-color: var(--accent); }
+input[type=checkbox][role=switch]:checked::before { background: var(--paper-on-fill); transform: translateX(14px); }
+input[type=checkbox][role=switch]:disabled { opacity: 0.45; cursor: default; }
+input[type=checkbox][role=switch]:focus-visible { outline: var(--focus-width) solid var(--accent); outline-offset: var(--focus-gap); }
+@media (prefers-reduced-motion: reduce) {
+  input[type=checkbox][role=switch], input[type=checkbox][role=switch]::before { transition: none; }
+}
 
 a { color: var(--accent); }
 /* Said, not left to the browser: a link in the chat shows the hand (#515). */

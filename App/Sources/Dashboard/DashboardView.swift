@@ -3,7 +3,7 @@ import SwiftUI
 
 /// The Dashboard (#5511, PoC #5534): one place to see what is being worked on, on this Mac. The
 /// counts on top, the epics' cards with their progress, then a row per work item under Needs you,
-/// Working and Waiting (#5698), each with its sessions, its pull request and checks; finished work leaves (#5695).
+/// Working, Waiting (#5698) and Done (finished, not read yet; #5850), each with its sessions, its pull request and checks; finished work leaves (#5695).
 /// What waits on the person is answered on its row, with the chat's own cards. A row's title
 /// opens its Work page; a session opens its chat. No releases and no cost (Alex, 2026-11-14).
 ///
@@ -103,7 +103,7 @@ struct DashboardView: View {
         .padding(.top, 40)
     }
 
-    /// ✋ 2 need you · ● 3 working · the beacon and 2 waiting: each one lists only its section.
+    /// ✋ 2 need you · ● 3 working · the beacon and 2 waiting · ✓ 2 done: each one lists only its section.
     private func counts(_ board: Dashboard.Board) -> some View {
         HStack(spacing: 10) {
             ForEach(Dashboard.Section.allCases) { section in
@@ -212,6 +212,7 @@ extension Dashboard.Section {
         case .needsYou: .needsYou
         case .working: .working
         case .waiting: .waiting
+        case .done: .done
         }
     }
 
@@ -220,6 +221,7 @@ extension Dashboard.Section {
         case .needsYou: n == 1 ? "needs you" : "need you"
         case .working: "working"
         case .waiting: "waiting"
+        case .done: "done"
         }
     }
 }
@@ -352,7 +354,7 @@ private struct DashboardRow: View {
                     .padding(.leading, 24)
             }
             ForEach(item.sessions) { session in
-                DashboardSessionLine(session: session)
+                DashboardSessionLine(session: session, rowMark: item.mark)
                 if session.mark == .needsYou {
                     DashboardCards(agentID: session.agent.id)
                         .environment(\.cardKeys, session.agent.id == keysFor)
@@ -440,12 +442,17 @@ private struct DashboardSessionLine: View {
     @Environment(\.openWindow) private var openWindow
     @Environment(\.showMainWindow) private var showMainWindow
     let session: Dashboard.Session
+    /// The row's own mark: the line draws its mark only when it differs, so an icon shows once (#5807).
+    let rowMark: Dashboard.Mark
 
     var body: some View {
         let agent = session.agent
         Button { model.openSessionFromDashboard(agent.id, ownWindow: showMainWindow != nil, opening: openWindow) } label: {
             HStack(alignment: .center, spacing: 8) {
+                // Hidden, not removed, so the titles stay in line; the status text says the state.
                 DashboardMark(mark: session.mark, agent: session.agent)
+                    .opacity(session.mark == rowMark ? 0 : 1)
+                    .accessibilityHidden(session.mark == rowMark)
                 Text(title(agent)).lineLimit(1)
                 // High or low (#5849), as the session list marks it.
                 if let chip = WorkPriorityChip(agent) { chip }

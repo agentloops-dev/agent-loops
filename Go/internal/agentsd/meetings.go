@@ -34,6 +34,8 @@ type meetingBook struct {
 	meetingQueue        map[wire.UUID]meetingQueued
 	meetingActionMu     sync.Mutex
 	meetingActionActive map[wire.UUID]bool
+	// meetingFileMu orders the writes of the meetings' Markdown files (#8016).
+	meetingFileMu sync.Mutex
 }
 
 // meetings is this root's store of meetings.
@@ -156,7 +158,9 @@ func (d *Daemon) registerMeetings() {
 }
 
 // sayMeeting says a change of the notes or the items, with the meeting as it is now.
+// The meeting's Markdown file is written first (#8016), so the change says its name or its failure.
 func (d *Daemon) sayMeeting(id wire.UUID, notes *wire.MeetingNotes, items []wire.MeetingActionItem) {
+	d.writeMeetingFile(id)
 	m, err := d.meetings().Meeting(id)
 	if err != nil {
 		log.Printf("meeting %s: %v", id, err)
