@@ -1,6 +1,8 @@
 import { useEffect, useState } from "preact/hooks";
 import type { Store } from "../model/store";
 import type { ControlMachine, MachineSetupStep, SetupRootCommand, SetupRootLog, SetupScript } from "../protocol/generated";
+import { Failure } from "../protocol/generated";
+import { CallFailed } from "../wire/link";
 import { Capability } from "../protocol/capabilities.generated";
 import { describe } from "../model/errors";
 import { rootCommandAfter, rootCommandLead, rootSudoWarning } from "../model/machineSetup";
@@ -176,28 +178,23 @@ export function stepScript(step: MachineSetupStep): "root" | "setup" | undefined
   return step.id === "root" ? "root" : step.id === "user" ? "setup" : undefined;
 }
 
-/** root.sh or setup.sh as a link on its step (#7929), as the Mac window's: it opens the script on the Mac that keeps
- * it, in TextEdit, so it does not run. The web page has no editor for it, and cannot write a new one. */
+/** root.sh or setup.sh as a link on its step (#7929), as the Mac window's: `setup/open` opens the script on the Mac that
+ * keeps it, in its text editor, so it does not run. The web page has no editor for it, and writes no new one. */
 export function ScriptLink({ store, step }: { store: Store; step: MachineSetupStep }) {
   const sender = store.macHostID.value;
   const name = stepScript(step);
   const [note, setNote] = useState<{ text: string; failed: boolean }>();
-  if (!name || !sender || !showsSetupScripts(store, sender, Capability.hostMachineSetup1) || !store.has(sender, Capability.mac1)) {
-    return null;
-  }
+  if (!name || !sender || !showsSetupScripts(store, sender, Capability.hostSetupOpen1)) return null;
   const file = `${name}.sh`;
   const open = async () => {
     setNote(undefined);
     try {
-      const { folder, scripts } = await store.link.call("setup/scripts", {}, sender);
-      if (!folder) throw new Error("Your Mac has no home folder for scripts.");
-      if (!scripts.find((script) => script.name === name)?.present) {
-        throw new Error(`${file} is not on your Mac yet. Make it with New ${file} in Settings ▸ Machines ▸ Machine scripts on your Mac.`);
-      }
-      await store.link.call("mac/open", { path: `${folder}/${file}`, app: "TextEdit" }, sender);
-      setNote({ text: `${file} is open in TextEdit on your Mac.`, failed: false });
+      await store.link.call("setup/open", { script: name }, sender);
+      setNote({ text: `${file} is open in the text editor on your Mac.`, failed: false });
     } catch (error) {
-      setNote({ text: describe(error), failed: true });
+      setNote({ text: error instanceof CallFailed && error.code === Failure.fileGone
+        ? `${file} is not on your Mac yet. Make it with New ${file} in Settings ▸ Machines ▸ Machine scripts there.`
+        : describe(error), failed: true });
     }
   };
   return (

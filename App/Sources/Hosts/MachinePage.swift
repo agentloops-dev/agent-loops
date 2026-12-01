@@ -140,12 +140,7 @@ struct MachinePage: View {
             }
         }
         .navigationTitle(name)
-        .alert("The script can’t be opened", isPresented: Binding(get: { scriptProblem != nil },
-                                                                 set: { if !$0 { scriptProblem = nil } })) {
-            Button("OK", role: .cancel) {}
-        } message: {
-            Text(scriptProblem ?? "")
-        }
+        .heldProblem("The script can’t be opened", problem: { scriptProblem }, dismiss: { scriptProblem = nil })
         .sheet(item: $rootSheet) { shown in
             switch shown {
             case .command(let failed): RootCommandSheet(host: host, name: name, failed: failed).paperSheet()
