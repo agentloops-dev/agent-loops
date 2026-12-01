@@ -98,8 +98,8 @@ public extension DaemonAPI {
         }
     }
 
-    /// Settings ▸ You ▸ Accounts (#3967): one outside account of the person's. It holds no secret:
-    /// `card` and `secret` are the names of secrets in Settings ▸ You ▸ Secrets, or where one is.
+    /// Status ▸ Accounts (#3967): one outside account of the person's. It holds no secret:
+    /// `card` and `secret` are the names of secrets in Status ▸ Secrets, or where one is.
     struct OutsideAccount: Codable, Sendable, Hashable, Identifiable {
         public var service: String
         /// What it is for and who uses it (#4164), so an agent can tell it from the other
@@ -390,7 +390,7 @@ public extension DaemonAPI.Notification {
 
 /// The words for settings with a fixed scope (#2410) and the Secrets page.
 public enum UserScopeWords {
-    /// Settings ▸ You ▸ Secrets (#3632).
+    /// Status ▸ Secrets (#3632).
     public static let secretsTitle = "Secrets"
     public static let yoursOnEveryMachine = "Yours, on every machine"
     /// Under "This Mac's" at the top of the `~/.agents` pages and editors (#2704): what goes to

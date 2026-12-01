@@ -29,7 +29,7 @@ against. It is never Alex's personal account.
 - **Decline cookie banners**: turn off every optional group, then confirm. **Untick every
   marketing box** on the form; some are ticked by default.
 - **Pay only with a Privacy.com card** with a spend limit, after Alex's form for the charge.
-  Type it with `fill_secret` (its name in Settings ▸ Secrets, such as `PRIVACY_CARD_2`). Never
+  Type it with `fill_secret` (its name in Status ▸ Secrets, such as `PRIVACY_CARD_2`). Never
   print, log, screenshot or store a card number, and take no snapshot or screenshot while a
   card number shows.
 - **Codes:** an email code or link comes from the `email` MCP server (#3912), which reads
@@ -76,7 +76,7 @@ In one form, ask Alex to approve the account (and its plan and monthly cost, whe
 and for what the forms need beyond the mailbox address: the name and, where a service
 bills, the phone. The billing name and address are in the card secret (`PRIVACY_CARD`, #5569):
 fill each line with `fill_secret` and its `part` (`name`, `line1`, `line2`, `city`, `state`, `zip`,
-`country`). When the card has no address, ask Alex to add it with Replace… in Settings ▸ Secrets. Keep the phone and the address out of the tracker,
+`country`). When the card has no address, ask Alex to add it with Replace… in Status ▸ Secrets. Keep the phone and the address out of the tracker,
 the repo and issues. When other sign-up sessions run alongside, pass the answers to them with
 `message_session` so that Alex answers once.
 
@@ -94,7 +94,7 @@ the tab with `browser_close` when done.
 The `email` server's event `email.received` watches INBOX and the Junk folder (Fastmail's
 **Spam**) when no `folder` is given, so a code the server took for spam still comes, and Mail
 need not run. `scripts/mail-code.py` runs the server (`email-mcp`, in Dragon Rider.app) with
-`EMAIL_PASSWORD` from Settings ▸ Secrets, and prints only the code or the link:
+`EMAIL_PASSWORD` from Status ▸ Secrets, and prints only the code or the link:
 
 1. **Before** you press the button that sends the mail, start the wait:
    `scripts/mail-code.py start --from '*@gitlab.com'` (the sender's address, a glob). It keeps
@@ -118,11 +118,11 @@ agentloops@fastmail.com where the site lets you, or ask Alex with `ask_question`
 ## Where things live
 
 - **Passwords:** make it with `generate_secret` (#4000) on the password field, named
-  `<PROVIDER>_PASSWORD`: it is saved in Settings ▸ Secrets and typed in unseen. Fill a confirm
+  `<PROVIDER>_PASSWORD`: it is saved in Status ▸ Secrets and typed in unseen. Fill a confirm
   field, and later sign-ins, with `fill_secret` and the same name. Give the site's rules as
   `rules` when it states them in words. On a change-password page, set `replace: true`; the
   old value stays as `<NAME>_PREVIOUS`. Older accounts (0.7) kept theirs in the Keychain item
-  `agents-signup:<domain>`: agentsd copies each one into Settings ▸ Secrets at start (#5043), as
+  `agents-signup:<domain>`: agentsd copies each one into Status ▸ Secrets at start (#5043), as
   `<PROVIDER>_PASSWORD` (the domain's first label; `AWS_PASSWORD`, `GOOGLE_WORKSPACE_PASSWORD`,
   `OKTA_INTEGRATOR_PASSWORD`), with Ask before use on, unless that name is set already. Sign in
   with `fill_secret` and that name; never read the Keychain item yourself. A site that has not
@@ -149,7 +149,7 @@ agentloops@fastmail.com where the site lets you, or ask Alex with `ask_question`
   `scripts/okta-signin.mjs`, which keeps its key in `~/.agents/secrets/okta-integrator-passkey.json`.
 - **Accounts:** `manage_accounts` with action `add` (#3967): service, a description (what it is
   for and who uses it, so another agent can tell it from the other accounts of the service, #4164), address, plan, monthly
-  cost, card (its name in Settings ▸ You ▸ Secrets), secret (its name there, or where it is), the
+  cost, card (its name in Status ▸ Secrets), secret (its name there, or where it is), the
   2FA method, the issue, the date made, when the token expires, the projects that use it
   (none: all) and notes. Never a secret value, a password or a card number: the control
   plane refuses one that looks like a token, a key or a card number.

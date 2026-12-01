@@ -100,7 +100,7 @@
   {
     "name": "manage_accounts",
     "title": "The person's outside accounts",
-    "description": "The person's outside accounts (gitlab.com, AWS, Slack and the like), as Settings ▸ You ▸ Accounts in the app keeps them for every machine of theirs. Before you make an account on a service, list with service to find out whether there is one already, and use it. list gives each account's id, service and description only, and whether it asks before use; get with its id gives the whole account. A get of an account that asks before use (each one asks, at first) waits on the person's approval: when the answer says to wait, wait with wait_for_event on the request it names, then call get again. When you make one, add it, with a description. An account holds no secret: card and secret are the names of secrets in Settings ▸ You ▸ Secrets (or where one is), never a value; a value that looks like a token, a key or a card number is refused. add puts in a new account at once; one that would replace the account with the same service and address asks the person first, with each changed field, and changes nothing unless they say yes. Give every field again when you change one: a field you leave out is lost. remove with ids takes accounts out, such as one a new account replaced: one an agent added goes at once; one the person added asks them first, and nothing is removed unless they say yes. import adds the old registry's files in ~/.agents/accounts/ on this machine, once.",
+    "description": "The person's outside accounts (gitlab.com, AWS, Slack and the like), as Status ▸ Accounts in the app keeps them for every machine of theirs. Before you make an account on a service, list with service to find out whether there is one already, and use it. list gives each account's id, service and description only, and whether it asks before use; get with its id gives the whole account. A get of an account that asks before use (each one asks, at first) waits on the person's approval: when the answer says to wait, wait with wait_for_event on the request it names, then call get again. When you make one, add it, with a description. An account holds no secret: card and secret are the names of secrets in Status ▸ Secrets (or where one is), never a value; a value that looks like a token, a key or a card number is refused. add puts in a new account at once; one that would replace the account with the same service and address asks the person first, with each changed field, and changes nothing unless they say yes. Give every field again when you change one: a field you leave out is lost. remove with ids takes accounts out, such as one a new account replaced: one an agent added goes at once; one the person added asks them first, and nothing is removed unless they say yes. import adds the old registry's files in ~/.agents/accounts/ on this machine, once.",
     "inputSchema": {
       "type": "object",
       "properties": {
@@ -168,11 +168,11 @@
             },
             "card": {
               "type": "string",
-              "description": "The card it bills, by its name in Settings ▸ You ▸ Secrets. Never the number."
+              "description": "The card it bills, by its name in Status ▸ Secrets. Never the number."
             },
             "secret": {
               "type": "string",
-              "description": "Its token or key, by its name in Settings ▸ You ▸ Secrets or where it is. Never the value."
+              "description": "Its token or key, by its name in Status ▸ Secrets or where it is. Never the value."
             },
             "twoFactor": {
               "type": "string",
@@ -1429,7 +1429,7 @@
       "destructiveHint": true,
       "openWorldHint": true
     },
-    "description": "Put one of the person's secrets into a GitHub repository's Actions secrets, without you seeing its value. Name the secret you asked for with ask_secret (a session-only one, or one in Settings ▸ Secrets) in secret, and the CI secret's name in name. The app reads the value, seals it to the repository's public key and puts it with the person's GitHub connection; the value goes in no argument, result or transcript. It replaces a CI secret of the same name. When the secret is not set, ask for it with ask_secret first. Never put a secret's value in set_ci_variable, a file or a command.",
+    "description": "Put one of the person's secrets into a GitHub repository's Actions secrets, without you seeing its value. Name the secret you asked for with ask_secret (a session-only one, or one in Status ▸ Secrets) in secret, and the CI secret's name in name. The app reads the value, seals it to the repository's public key and puts it with the person's GitHub connection; the value goes in no argument, result or transcript. It replaces a CI secret of the same name. When the secret is not set, ask for it with ask_secret first. Never put a secret's value in set_ci_variable, a file or a command.",
     "inputSchema": {
       "type": "object",
       "properties": {

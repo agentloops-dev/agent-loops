@@ -238,8 +238,8 @@ struct FolderListView: View {
             // the list, so they take its selection and keys, each with its icon in the
             // accent beside the plain title (#155), and folding as a folder does.
             // Status (#3998): what is going on, and no settings. Each runtime once, with the
-            // accounts and a line per machine (#3631), and the record of what happened. The
-            // person's connectors, secrets and outside accounts are in Settings ▸ You.
+            // accounts and a line per machine (#3631), the record of what happened, and the
+            // person's secrets, outside accounts and environment variables.
             Section(isExpanded: $showsStatus) {
                 RuntimesRow().activityIcon("cpu", warns: runtimesTally.map { $0.noneWorking || $0.isLow } ?? false,
                                            tint: runtimesTally?.isLow == true ? .warning : .failure)

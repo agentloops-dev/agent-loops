@@ -9,7 +9,7 @@ import (
 )
 
 // capture_secret (#4028): agentsd reads a value the page shows once (an app password, an
-// API token), saves it in Settings ▸ Secrets, and puts it in the filter, as fill_secret
+// API token), saves it in Status ▸ Secrets, and puts it in the filter, as fill_secret
 // does (#3530). The agent is told "<NAME> saved (N characters)", never the value, and
 // never what the element said when nothing matched.
 
@@ -17,12 +17,12 @@ const captureSecretName = "capture_secret"
 
 // captureSecretTool is capture_secret as tools/list sends it, with the browser tools.
 var captureSecretTool = json.RawMessage(`{"name":"capture_secret","title":"Save a value the page shows as a secret",` +
-	`"description":"Save a value that the browser's page shows once, such as an app password or an API token, as one of the person's secrets (Settings ▸ Secrets), without you seeing it. ` +
+	`"description":"Save a value that the browser's page shows once, such as an app password or an API token, as one of the person's secrets (Status ▸ Secrets), without you seeing it. ` +
 	`Name the element that shows it as browser_click does (target: a reference from browser_snapshot, or a selector); its text, or a field's value, is read. ` +
 	`Give pattern to take only the first match, e.g. glpat-[A-Za-z0-9_-]{20,}. You get \"<NAME> saved (N characters)\", never the value; from then on page reads show <secret NAME>. ` +
 	`Never read a token with browser_snapshot before you capture it.",` +
 	`"inputSchema":{"type":"object","properties":{` +
-	`"secret":{"type":"string","description":"The name to save it as in Settings ▸ Secrets, e.g. GITLAB_TOKEN. Refused when it exists, unless replace is true."},` +
+	`"secret":{"type":"string","description":"The name to save it as in Status ▸ Secrets, e.g. GITLAB_TOKEN. Refused when it exists, unless replace is true."},` +
 	`"target":{"type":"string","description":"Exact target element reference from the page snapshot, or a unique element selector"},` +
 	`"element":{"type":"string","description":"The element, in words, for the person: e.g. \"New token\"."},` +
 	`"pattern":{"type":"string","description":"A regular expression (Go syntax); the first match is saved. Without it, the whole text, trimmed."},` +

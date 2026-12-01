@@ -81,7 +81,7 @@ is the user's email to approve the link. See [Channels](../reference/channels.md
 
 ## Add the connector
 
-1. Put the key in your secrets, in **Settings ▸ Secrets**, as `GOOGLE_CHAT_CREDENTIALS`: the
+1. Put the key in your secrets, in **Status ▸ Secrets**, as `GOOGLE_CHAT_CREDENTIALS`: the
    key file's JSON, or its path on the machine. When the subscription is not
    `agents-chat` in the key's project, also set `GOOGLE_CHAT_SUBSCRIPTION`, as
    `projects/<project>/subscriptions/<name>` or a name in the key's project.
