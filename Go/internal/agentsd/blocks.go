@@ -94,6 +94,15 @@ func (d *Daemon) waitTarget(name string, caller *wire.Agent) (*wire.Agent, error
 			target = found
 		}
 	}
+	// A start queued for a place has its session ID before it has a record (#8080): the
+	// wait is on that ID, and wakes when the admitted session ends.
+	if target == nil && isUUID(name) && d.Store.Agent(wire.UUID(strings.ToUpper(name))) == nil {
+		pending, err := d.pendingWaitTarget(name, folder)
+		if err != nil {
+			return nil, err
+		}
+		target = pending
+	}
 	// One it started on another machine (#2927).
 	if target == nil && (!isUUID(name) || d.Store.Agent(wire.UUID(strings.ToUpper(name))) == nil) {
 		if there, err := d.waitThere(name, caller.ID); there != nil || err != nil {
@@ -124,6 +133,20 @@ func (d *Daemon) waitTarget(name string, caller *wire.Agent) (*wire.Agent, error
 		return nil, &endedAlready{id: target.ID, title: title, how: how}
 	}
 	return target, nil
+}
+
+// pendingWaitTarget is the queued start whose ID is name, as a session row, or nil; one
+// of another folder or project is refused, as a session there is (#8080).
+func (d *Daemon) pendingWaitTarget(name, folder string) (*wire.Agent, error) {
+	start := d.pendingStartNamed(name)
+	if start == nil {
+		return nil, nil
+	}
+	row := start.compatibilityRow()
+	if !sameProject(folder, &row) {
+		return nil, blockRefusal(name + " is in another folder, not in " + scopeWords(folder) + ". You can only wait on agents in " + scopeWords(folder) + ".")
+	}
+	return &row, nil
 }
 
 // waitTargetByTitle is the one session of the folder or project on this machine, not
@@ -792,6 +815,10 @@ func (d *Daemon) closeWaitsEndedWhileDown(id wire.UUID, waits []wire.Wait) {
 		}
 		t := d.Store.Agent(w.AgentID)
 		if t == nil {
+			// A start still queued for a place has not begun, so it has not ended (#8080).
+			if d.findAdmissionStart(w.AgentID) != nil {
+				continue
+			}
 			// One on another machine is asked once this host is on its control plane (#2927).
 			if d.thereNamed(id, string(w.AgentID)) != nil {
 				continue
