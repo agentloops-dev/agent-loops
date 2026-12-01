@@ -117,7 +117,7 @@ func TestMeetingActionTimerAndWithdrawal(t *testing.T) {
 	d.scheduleMeetingAction(items[2], 0)
 	select {
 	case <-postStarted:
-	case <-time.After(5 * time.Second):
+	case <-afterLimit(t):
 		t.Fatal("scratch forge did not receive the second create request")
 	}
 	withdraw(7, items[2])
