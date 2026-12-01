@@ -51,6 +51,35 @@ struct SidebarTreeTests {
         #expect(folded.last?.isUnfolded == false && folded.last?.children == 1)
     }
 
+    /// A lead's fold says "started" only for the rows it started (#7980): a session moved
+    /// under it from another starter makes the fold say "under it".
+    @Test func aFoldWithAMovedChildDoesNotSayStarted() {
+        let director = session(.finished, "director", at: 1)
+        let other = session(.finished, "other", at: 2)
+        let own = session(.finished, "own", at: 3, by: director)
+        var moved = session(.finished, "moved", at: 4, by: other)
+        moved.parent = SessionParent(id: director.id, setAt: t0)
+        let rows = SidebarTree.rows([director, other, own, moved], starter: { _ in nil },
+                                    isOpen: { $0 != director.id }, followsParent: true)
+        let fold = rows.first { $0.id == director.id }
+        #expect(fold?.children == 2 && fold?.started == 1)
+        #expect(fold?.foldLabel == "Show 2 sessions under it")
+        #expect(fold?.foldHelp == "Show the 2 sessions under it")
+
+        let started = SidebarTree.rows([director, own], starter: { _ in nil }, isOpen: { _ in true }).first
+        #expect(started?.foldLabel == "Hide 1 started session")
+        #expect(started?.foldHelp == "Hide the sessions it started")
+    }
+
+    /// VoiceOver hears a child's real level (#7980), also past the indent's cap.
+    @Test func aDeepChildSaysItsRealLevel() {
+        var chain = [session(.finished, "s0", at: 0)]
+        for level in 1...5 { chain.append(session(.finished, "s\(level)", at: Double(level), by: chain[level - 1])) }
+        let rows = SidebarTree.rows(chain, starter: { _ in nil }, isOpen: { _ in true })
+        #expect(rows.map(\.indent) == [0, 1, 2, 3, 3, 3])
+        #expect(rows.map(\.spokenLevel) == [nil, "level 2", "level 3", "level 4", "level 5", "level 6"])
+    }
+
     /// A tree in each list (#587): a child stands on its own where its parent is not
     /// listed, and is found under a listed grandparent through a starter listed elsewhere.
     @Test func aChildWithoutItsParentInTheListStandsAlone() {

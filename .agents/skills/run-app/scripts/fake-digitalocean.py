@@ -14,9 +14,18 @@ Add a provider with the digitalocean-api preset, its option api set to http://12
 and any DIGITALOCEAN_API_TOKEN. By hand:
 
     python3 .agents/skills/run-app/scripts/fake-digitalocean.py <port>
+
+For a review at scale (#8120): FAKE_DO_SCALE=<pools>x<members> adds that many pools, load-01 …,
+of that many members each, in pages of per_page as DigitalOcean gives them; FAKE_DO_CHURN=<n>
+replaces n members of each of them at each member list, as a pool that scales does. GET /_calls
+says how many times each path was read (the pool ID and page left out), and DELETE /_calls
+starts the count again.
 """
 import json
+import os
 import sys
+import threading
+from collections import Counter
 from datetime import datetime, timedelta, timezone
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from urllib.parse import parse_qs, urlparse
@@ -42,7 +51,26 @@ PREFIX = {"p-staging": "ledger-stg", "p-test": "ledger-tst", "p-batch": "batch-d
 BASE_ID = {"p-staging": 41000, "p-test": 42000, "p-batch": 43000}
 
 
+SCALE = os.environ.get("FAKE_DO_SCALE", "")
+CHURN = int(os.environ.get("FAKE_DO_CHURN", "0") or 0)
+CALLS = Counter()
+LOCK = threading.Lock()
+# Each load pool's first member number: churn moves it on, so members leave and join.
+FIRST = {}
+if SCALE:
+    count, size = (int(n) for n in SCALE.split("x"))
+    for n in range(1, count + 1):
+        pool_id = f"p-load-{n:02d}"
+        POOLS.append(pool(pool_id, f"load-{n:02d}", size, size, size * 2))
+        SIZES[pool_id], PREFIX[pool_id], BASE_ID[pool_id], FIRST[pool_id] = size, f"load-{n:02d}", 100000 * (n + 1), 1
+
+
 def droplets(pool_id):
+    if pool_id in FIRST:
+        first = FIRST[pool_id]
+        return [{"id": BASE_ID[pool_id] + n, "name": f"{PREFIX[pool_id]}-{n:04d}", "status": "active",
+                 "networks": {"v4": [{"type": "public", "ip_address": f"192.0.2.{(n % 200) + 1}"}]}}
+                for n in range(first, first + SIZES[pool_id])]
     rows = []
     for n in range(1, SIZES[pool_id] + 1):
         droplet_id = BASE_ID[pool_id] + n
@@ -62,8 +90,15 @@ def history(pool_id):
     ]
 
 
-def page(key, rows):
-    return {key: rows, "links": {}, "meta": {"total": len(rows)}}
+def page(key, rows, query=None):
+    """One page of rows, as DigitalOcean pages them: per_page (at most 200) and page."""
+    query = query or {}
+    per = min(int((query.get("per_page") or ["20"])[0]), 200)
+    number = int((query.get("page") or ["1"])[0])
+    links = {}
+    if number * per < len(rows):
+        links = {"pages": {"next": f"http://127.0.0.1:{PORT}/?page={number + 1}&per_page={per}"}}
+    return {key: rows[(number - 1) * per:number * per], "links": links, "meta": {"total": len(rows)}}
 
 
 class Handler(BaseHTTPRequestHandler):
@@ -78,15 +113,30 @@ class Handler(BaseHTTPRequestHandler):
         self.end_headers()
         self.wfile.write(data)
 
+    def do_DELETE(self):
+        if self.path == "/_calls":
+            with LOCK:
+                CALLS.clear()
+            return self.send({})
+        return self.send({"id": "not_found", "message": "Not in the fake."}, 404)
+
     def do_GET(self):
         url = urlparse(self.path)
         query = parse_qs(url.query)
         parts = [p for p in url.path.split("/") if p]
+        if url.path == "/_calls":
+            with LOCK:
+                return self.send(dict(CALLS))
+        counted = "/".join("{id}" if p.startswith("p-") else p for p in parts)
+        if url.path == "/v2/droplets":
+            counted += "?tag_name=" + (query.get("tag_name") or [""])[0]
+        with LOCK:
+            CALLS["/" + counted] += 1
         if url.path == "/v2/account":
             return self.send({"account": {"email": "walk@example.com", "uuid": "walk", "status": "active",
                                           "team": {"name": "Scratch team", "uuid": "team"}}})
         if url.path == "/v2/droplets/autoscale":
-            return self.send(page("autoscale_pools", POOLS))
+            return self.send(page("autoscale_pools", POOLS, query))
         if len(parts) >= 4 and parts[:3] == ["v2", "droplets", "autoscale"]:
             found = next((p for p in POOLS if p["id"] == parts[3]), None)
             if not found:
@@ -94,14 +144,18 @@ class Handler(BaseHTTPRequestHandler):
             if len(parts) == 4:
                 return self.send({"autoscale_pool": found})
             if parts[4] == "members":
-                members = [{"droplet_id": d["id"], "status": d["status"]} for d in droplets(found["id"])]
-                return self.send(page("droplets", members))
+                with LOCK:
+                    if CHURN and found["id"] in FIRST and (query.get("page") or ["1"])[0] == "1":
+                        FIRST[found["id"]] += CHURN
+                    members = [{"droplet_id": d["id"], "status": d["status"]} for d in droplets(found["id"])]
+                return self.send(page("droplets", members, query))
             if parts[4] == "history":
                 return self.send(page("history", history(found["id"])))
         if url.path == "/v2/droplets":
             tag = (query.get("tag_name") or [""])[0]
-            rows = [d for p in POOLS if tag in ("", p["name"]) for d in droplets(p["id"])] if tag != "agents" else []
-            return self.send(page("droplets", rows))
+            with LOCK:
+                rows = [d for p in POOLS if tag in ("", p["name"]) for d in droplets(p["id"])] if tag != "agents" else []
+            return self.send(page("droplets", rows, query))
         if url.path in ("/v2/sizes", "/v2/regions", "/v2/images", "/v2/ssh_keys"):
             key = parts[-1]
             return self.send(page(key, []))

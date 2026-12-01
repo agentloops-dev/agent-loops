@@ -22,8 +22,11 @@ public enum SidebarTree {
         public let agent: Agent
         /// How many parents it sits under in the list: 0 at the top.
         public let depth: Int
-        /// How many of the list's rows it started itself: the rows its fold shows.
+        /// How many of the list's rows sit under it: the rows its fold shows. With session
+        /// parents (#7539) a lead holds rows it did not start.
         public let children: Int
+        /// How many of `children` it started itself (#7980).
+        public let started: Int
         /// For a parent, whether its children are shown.
         public let isUnfolded: Bool
         public var id: UUID { agent.id }
@@ -31,6 +34,36 @@ public enum SidebarTree {
         public var isChild: Bool { depth > 0 }
         /// How many indents in it is drawn.
         public var indent: Int { min(depth, SidebarTree.maxIndent) }
+        /// Its outline level, the top 1, as VoiceOver says it (#7980): the real depth, not
+        /// the indent, which stops at `maxIndent`.
+        public var level: Int { depth + 1 }
+
+        public init(agent: Agent, depth: Int, children: Int, started: Int? = nil, isUnfolded: Bool) {
+            self.agent = agent
+            self.depth = depth
+            self.children = children
+            self.started = started ?? children
+            self.isUnfolded = isUnfolded
+        }
+
+        /// What its fold says to VoiceOver (#7980): "started" only when it started every
+        /// row under it, so a lead that holds moved sessions does not claim them.
+        public var foldLabel: String {
+            let noun = children == 1 ? "session" : "sessions"
+            let what = started == children ? "started \(noun)" : "\(noun) under it"
+            return "\(isUnfolded ? "Hide" : "Show") \(children) \(what)"
+        }
+
+        /// The fold's tooltip, in the same words.
+        public var foldHelp: String {
+            if started == children {
+                return isUnfolded ? "Hide the sessions it started" : "Show the \(children) sessions it started"
+            }
+            return isUnfolded ? "Hide the sessions under it" : "Show the \(children) sessions under it"
+        }
+
+        /// The level VoiceOver says after a child's title, nil at the top (#7980).
+        public var spokenLevel: String? { isChild ? "level \(level)" : nil }
     }
 
     /// `list`, in its order, with each session taken out from where it was and put under
@@ -91,7 +124,8 @@ public enum SidebarTree {
         func rows(of agent: Agent, depth: Int) -> [Row] {
             let own = children[agent.id] ?? []
             let open = !own.isEmpty && isOpen(agent.id)
-            let row = Row(agent: agent, depth: depth, children: own.count, isUnfolded: open)
+            let row = Row(agent: agent, depth: depth, children: own.count,
+                          started: own.count(where: { $0.startedByAgent == agent.id }), isUnfolded: open)
             guard open else { return [row] }
             return [row] + own.flatMap { rows(of: $0, depth: depth + 1) }
         }

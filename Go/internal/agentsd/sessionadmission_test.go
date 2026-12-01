@@ -6,7 +6,6 @@ import (
 	"testing"
 	"time"
 
-	"github.com/agentloops-dev/agent-loops/Go/internal/flaky"
 	"github.com/agentloops-dev/agent-loops/Go/internal/sessionadmission"
 	"github.com/agentloops-dev/agent-loops/Go/wire"
 )
@@ -53,7 +52,6 @@ func TestProjectAdmissionWakesPendingStartAndKeepsItsID(t *testing.T) {
 // session has a record, the wait stays open over a restart's check, and it closes when
 // the admitted child ends, or when the start is cancelled (#8080).
 func TestAWaitOnAQueuedStartWakesWhenItEnds(t *testing.T) {
-	flaky.UnderLoad(t, "#8121")
 	fakeRuntimes(t)
 	fakeCapacity(t)
 	d, c := start(t, t.TempDir())
@@ -127,10 +125,26 @@ func TestAWaitOnAQueuedStartWakesWhenItEnds(t *testing.T) {
 	})
 
 	// Once a place is free the child runs with the same ID, and its end closes the wait.
+	// The closed wait resumes the lead, and the lead's next turn puts a new report in
+	// place of the block (#8121): after that, its resume prompt says how the child ended.
 	c.call(t, 7, "agents/stop", map[string]any{"agentID": first})
+	finished := "(id " + string(child) + "): finished"
 	waitFor(t, "the admitted child's end to close the wait", func() bool {
-		w := waits(lead.ID)
-		return len(w) == 1 && w[0].Ending != nil && w[0].Ending.How.Finished != nil
+		if w := waits(lead.ID); len(w) == 1 && w[0].Ending != nil && w[0].Ending.How.Finished != nil {
+			return true
+		}
+		said := userMessages(d, lead.ID)
+		if a := d.Store.Agent(lead.ID); a != nil {
+			for _, p := range a.QueuedPrompts {
+				said = append(said, p.Text)
+			}
+		}
+		for _, u := range said {
+			if strings.HasPrefix(u, "The wait you reported has cleared") && strings.Contains(u, finished) {
+				return true
+			}
+		}
+		return false
 	})
 }
 

@@ -524,7 +524,7 @@ func (p *Providers) HostSaid(host, method string, params json.RawMessage) (any, 
 	switch method {
 	case MethodHostMachines:
 		var call MachineWorkspaceCall
-		if err := requireParams(params, &call, "MachineWorkspaceCall", "agent", "method", "params"); err != nil {
+		if err := requireMachineCall(params, &call); err != nil {
 			return nil, err
 		}
 		if !AgentWorkspaceMethods[call.Method] {

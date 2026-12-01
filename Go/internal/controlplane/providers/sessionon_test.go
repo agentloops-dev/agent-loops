@@ -2,10 +2,13 @@ package providers
 
 import (
 	"encoding/json"
+	"reflect"
+	"strings"
 	"testing"
 	"time"
 
 	"github.com/agentloops-dev/agent-loops/Go/internal/controlplane/records"
+	"github.com/agentloops-dev/agent-loops/Go/internal/fastjson"
 	"github.com/agentloops-dev/agent-loops/Go/wire"
 )
 
@@ -613,5 +616,54 @@ func TestASetupDeliverThatFailsIsToldToTheSetUp(t *testing.T) {
 	}
 	if len(told) != 3 || told[2].code != CodeHostOffline {
 		t.Fatalf("a send that went, or an offline target: %+v", told)
+	}
+}
+
+// A part of a send is read by the fast scanner (#7280): it says what the one for a small
+// call says, for a call that is well formed and for one that is not.
+func TestALargePartIsReadAsASmallOneIs(t *testing.T) {
+	data := strings.Repeat("QUJD", 1<<15)
+	upload := records.NewUUID()
+	part := `{"upload":"` + upload + `","offset":0,"data":"` + data + `"}`
+	delivery := &wire.LockDelivery{Method: MethodReceiveUpload, Params: part, Lock: wire.LockSignature{At: 1, Key: []byte{4}, Sig: []byte{1}}}
+	line := rawOf(MachineWorkspaceCall{Agent: "Claude (fix-login)", Method: MethodSendFolder,
+		Params: rawOf(map[string]any{"host": "devbox", "uploadSigned": true}), Deliver: delivery})
+	if len(line) < fastjson.Large {
+		t.Fatal("not a large call")
+	}
+	if !IsPart(MethodHostMachines, line) || IsPart("machine/status", line) {
+		t.Error("a part is not told")
+	}
+	var call, whole MachineWorkspaceCall
+	if err := requireMachineCall(line, &call); err != nil {
+		t.Fatal(err)
+	}
+	if err := decodeJSON(line, &whole); err != nil {
+		t.Fatal(err)
+	}
+	if !reflect.DeepEqual(call, whole) || call.Deliver == nil || call.Deliver.Params != part {
+		t.Errorf("read as %+v, not as %+v", call, whole)
+	}
+	if err := requireUploadPart(json.RawMessage(part)); err != nil {
+		t.Error(err)
+	}
+	for why, bad := range map[string]string{
+		"no data":    `{"upload":"` + upload + `","offset":0,"pad":"` + data + `"}`,
+		"null data":  `{"upload":"` + upload + `","offset":0,"data":null,"pad":"` + data + `"}`,
+		"not base64": `{"upload":"` + upload + `","offset":0,"data":"!` + data + `"}`,
+		"not JSON":   `{"upload":"` + upload + `","offset":0,"data":"` + data + `"`,
+	} {
+		if err := requireUploadPart(json.RawMessage(bad)); failureOf(err) == nil || failureOf(err).Code != CodeInvalidParams {
+			t.Errorf("%s: %v", why, err)
+		}
+	}
+	for why, bad := range map[string]string{
+		"no agent":      `{"method":"m","params":{},"pad":"` + data + `"}`,
+		"no params":     `{"agent":"a","method":"m","pad":"` + data + `"}`,
+		"not an object": `["` + data + `"]`,
+	} {
+		if err := requireMachineCall(json.RawMessage(bad), &MachineWorkspaceCall{}); failureOf(err) == nil || failureOf(err).Code != CodeInvalidParams {
+			t.Errorf("%s: %v", why, err)
+		}
 	}
 }
