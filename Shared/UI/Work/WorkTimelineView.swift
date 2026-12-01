@@ -315,8 +315,11 @@ struct WorkTimelinePane: View {
     @State private var top: Double = 0
     @State private var hover: Hover?
     @State private var goalReads: [MachineRef: WorkPlanningRead<DaemonAPI.WorkGoalSummary>] = [:]
-
     @State private var laneReads: [MachineRef: WorkPlanningRead<DaemonAPI.WorkLaneColumn>] = [:]
+    /// The requests that have their first answer (or this device's copy): the plot waits for the chosen set's, so it
+    /// never draws a layout that then jumps (#8027).
+    @State private var goalsAnswered: WorkPlanningRequest?
+    @State private var lanesAnswered: WorkPlanningRequest?
 
     struct Hover: Equatable {
         var line: WorkTimeline.Line
@@ -326,7 +329,7 @@ struct WorkTimelinePane: View {
     nonisolated static let axisHeight: Double = 26
     nonisolated static let footHeight: Double = 26
     /// The gutter at the leading edge with each band's name (#6089).
-    nonisolated static let gutterWidth: Double = 64
+    nonisolated static let gutterWidth: Double = 156
 
     var body: some View {
         VStack(spacing: 0) {
@@ -387,16 +390,38 @@ struct WorkTimelinePane: View {
 
     private func loadLanes(_ request: WorkPlanningRequest) async {
         laneReads = laneReads.filter { request.hosts.contains($0.key) && $0.value.project == request.project }
+        for host in request.hosts where laneReads[host] == nil {
+            if let kept: WorkPlanningRead<DaemonAPI.WorkLaneColumn> = WorkPlanningKept.read(.lanes, host),
+               kept.project == request.project { laneReads[host] = kept }
+        }
+        if !laneReads.isEmpty { lanesAnswered = request }
         await loadPlanning(request, read: { host in
             try await readWorkLanes(model: model, project: request.project, host: host)
-        }, remember: { laneReads[$0] = $1 })
+        }, remember: { host, read in
+            laneReads[host] = read
+            WorkPlanningKept.keep(.lanes, host, read)
+            lanesAnswered = request
+        })
+        guard !Task.isCancelled else { return }
+        lanesAnswered = request
     }
 
     private func loadGoals(_ request: WorkPlanningRequest) async {
         goalReads = goalReads.filter { request.hosts.contains($0.key) && $0.value.project == request.project }
+        for host in request.hosts where goalReads[host] == nil {
+            if let kept: WorkPlanningRead<DaemonAPI.WorkGoalSummary> = WorkPlanningKept.read(.goals, host),
+               kept.project == request.project { goalReads[host] = kept }
+        }
+        if !goalReads.isEmpty { goalsAnswered = request }
         await loadPlanning(request, read: { host in
             try await readWorkGoals(model: model, project: request.project, host: host)
-        }, remember: { goalReads[$0] = $1 })
+        }, remember: { host, read in
+            goalReads[host] = read
+            WorkPlanningKept.keep(.goals, host, read)
+            goalsAnswered = request
+        })
+        guard !Task.isCancelled else { return }
+        goalsAnswered = request
     }
 
     // MARK: The bar
@@ -486,24 +511,21 @@ struct WorkTimelinePane: View {
     }
     #endif
 
-    /// The Goal / Lane switch (#8020): the bands of one set at a time. Shown once a machine read goals or lanes.
-    @ViewBuilder
+    /// The Goal / Lane switch (#8020): the Timeline's only grouping (#8027).
     private var groupingPicker: some View {
-        if hasGoals || hasLanes {
-            Picker("Group by", selection: Binding(get: { grouping }, set: { state.grouping = $0 })) {
-                ForEach(WorkTimeline.Grouping.allCases) { Text($0.title).tag($0) }
-            }
-            .pickerStyle(.segmented)
-            .labelsHidden()
-            .fixedSize()
-            .accessibilityLabel("Group by")
+        Picker("Group by", selection: Binding(get: { grouping }, set: { state.grouping = $0 })) {
+            ForEach(WorkTimeline.Grouping.allCases) { Text($0.title).tag($0) }
         }
+        .pickerStyle(.segmented)
+        .labelsHidden()
+        .fixedSize()
+        .accessibilityLabel("Group by")
     }
 
-    private var hasGoals: Bool { !WorkPlanningRows(goalRequest, reads: goalReads, title: \.title).items.isEmpty }
-    private var hasLanes: Bool { !WorkPlanningRows(laneRequest, reads: laneReads, title: \.title).items.isEmpty }
-    /// The set of bands drawn (#8020).
-    private var grouping: WorkTimeline.Grouping { WorkTimeline.grouping(state.grouping, goals: hasGoals, lanes: hasLanes) }
+    /// The set of groups drawn (#8020): Goal until a person picks Lane (#8027).
+    private var grouping: WorkTimeline.Grouping { state.grouping ?? .goal }
+    /// Whether the chosen set has its first answer, so the plot can draw its groups (#8027).
+    private var planned: Bool { grouping == .goal ? goalsAnswered == goalRequest : lanesAnswered == laneRequest }
 
     /// The boards read, and the one picked when the machines no longer list it.
     private var boardOptions: [String] {
@@ -544,7 +566,7 @@ struct WorkTimelinePane: View {
             // What runs or failed, the count and Last update are in the footer bar (#5969), not in strips; a plot
             // whose later read failed stays at full opacity (#5967's rule).
             let lines = problems(timeline)
-            let drawn = state.timeline != nil
+            let drawn = state.timeline != nil && planned
             let goals = WorkPlanningRows(goalRequest, reads: goalReads, title: \.title)
             let lanes = WorkPlanningRows(laneRequest, reads: laneReads, title: \.title)
             VStack(spacing: 0) {
@@ -592,8 +614,8 @@ struct WorkTimelinePane: View {
             // scrolls (#5506).
             let source = WorkTimeline.overlapping(
                 WorkTimeline.lines(timeline, now: now, working: working, held: state.held), WorkTimeline.packSpan(state.anchor))
-            let (lines, bands) = WorkTimeline.planningLayout(source, membership: membership)
-            let gutterWidth = bands.contains { $0.document != nil } ? 156.0 : Self.gutterWidth
+            let (lines, bands) = WorkTimeline.planningLayout(source, membership: membership, grouping: grouping)
+            let gutterWidth = Self.gutterWidth
             let visible = max(geo.size.width - gutterWidth, 1)
             let axis = WorkTimeline.Axis(interval: content, width: visible * content.duration / state.range.span)
             // S10 until a read draws, and while one runs with no epic in the window; S11 only after every read (#5925).
@@ -683,15 +705,10 @@ struct WorkTimelinePane: View {
                     .frame(maxWidth: .infinity)
                     .listRowSeparator(.hidden)
             case .epics:
-                let groups = WorkTimeline.planningGroups(rows, line: \.line, membership: membership)
+                let groups = WorkTimeline.planningGroups(rows, line: \.line, membership: membership, grouping: grouping)
                 ForEach(groups) { group in
-                    if let band = group.band {
-                        Text(band.title).appText(.fine).fontWeight(.semibold)
-                            .accessibilityAddTraits(.isHeader)
-                    } else if groups.count > 1, !group.items.isEmpty {
-                        Text("Other epics").appText(.fine).fontWeight(.semibold)
-                            .accessibilityAddTraits(.isHeader)
-                    }
+                    Text(group.band.title).appText(.fine).fontWeight(.semibold)
+                        .accessibilityAddTraits(.isHeader)
                     ForEach(group.items) { row in
                         let line = row.line
                         Button { open(line) } label: {
@@ -752,8 +769,8 @@ struct WorkTimelinePane: View {
                             .offset(y: WorkTimeline.bandRuleY(band.row) - top)
                     }
                     Text(band.words).appText(.fine).fontWeight(.semibold)
-                        .foregroundStyle(Drawing.bandTint(band.band).style(or: .secondary))
-                        .lineLimit(band.document == nil ? 1 : 2)
+                        .foregroundStyle(.secondary)
+                        .lineLimit(2)
                         .padding(.horizontal, 12)
                         .frame(height: WorkTimeline.blockHeight)
                         .offset(y: WorkTimeline.rowTop(band.row) - top)
@@ -949,7 +966,7 @@ private struct Drawing {
     var loading = false
     /// Not Reduce Motion: the working blocks' ◐ turns in the overlay, on the glow's clock.
     var moving = true
-    /// The priority bands in use (#6089): a rule above each but the first.
+    /// The goal or lane groups in use (#8027): a rule above each but the first.
     var bands: [WorkTimeline.Band] = []
 
     /// A band's name and a chip's words take the priority chip's tint (#6089): High the failure's
@@ -1051,7 +1068,7 @@ private struct Drawing {
         let shown = lines.filter { axis.x($0.from) <= seen.upperBound && axis.x(WorkTimeline.reach($0)) >= seen.lowerBound }
         let left = offset, right = offset + visible
 
-        // A rule above each priority band but the first (#6089).
+        // A rule above each group but the first (#8027).
         for band in bands where band.row > 0 {
             let y = WorkTimeline.bandRuleY(band.row)
             gc.fill(Path(CGRect(x: 0, y: y - 0.5, width: axis.width, height: 1)), with: .color(Paper.rule))
