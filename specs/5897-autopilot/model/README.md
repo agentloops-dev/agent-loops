@@ -110,16 +110,15 @@ and `shasum`:
 specs/5897-autopilot/model/validate-trace.sh
 ```
 
-`TestAutopilotLaneLimitTrace` runs `autopilotLanes` six times against a fake
-forge with six ready issues, the default limit of 5, and logs the number of
-lanes and `helpersIn` after each run. The validator replays the rows against
-`LaneTrace.tla`:
+`TestAutopilotLaneLimitTrace` runs `autopilotLanes` four times against a fake
+forge with four ready issues and the default running limit of 3, and logs the
+number of lanes and `helpersIn` after each run that started a lane. The
+validator replays the rows against `LaneTrace.tla`:
 
 | Check | Result | Distinct states |
 | --- | --- | ---: |
-| `Trace`: today's Go (`CountsOwnLanes = FALSE`) | All six runs admitted (exit 0) | 64 |
-| `TraceFixed`: the limit counted | The sixth run is rejected after five (exit 11, `step = 6`) | 63 |
+| `Trace`: the limit counted (`CountsOwnLanes = TRUE`), the three runs that started a lane | Admitted (exit 0) | |
+| `TraceFixed`: the same, and a fourth lane as the old Go started | Rejected (exit 11, `step = 4`) | |
 
-The test asserts today's behaviour (six lanes, none counted). When #8110 is
-fixed it fails; the fix flips its assertions and sets `CountsOwnLanes = TRUE` in
-`Trace.cfg`.
+Since #8110 `helpersIn` counts a lane that Autopilot starts (`isAutopilotLane`), so the
+fourth run starts none and is no row. The test asserts it.

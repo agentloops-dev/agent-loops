@@ -23,7 +23,7 @@ cat "$scratch/go.log"
 [ "$go_status" -eq 0 ] || exit "$go_status"
 {
     printf '%s\n' '---- MODULE RecordedLaneTrace ----' 'Observed == <<' \
-        '    [run |-> 0, lanes |-> 0, counted |-> 0, limit |-> 5],'
+        '    [run |-> 0, lanes |-> 0, counted |-> 0, limit |-> 3],'
     awk '/TLC row / { sub(/^.*TLC row /, "    "); if (rows++) printf ",\n"; printf "%s", $0 }
          END { if (!rows) exit 1; printf "\n" }' "$scratch/go.log"
     printf '%s\n' '>>' '===='
@@ -48,8 +48,12 @@ check() {
     fi
 }
 
-# The model that is today's Go admits the six recorded runs. The model with the limit counted
-# (the fix) rejects the sixth run, after accepting the five before it.
+# The Go that counts Autopilot's own lanes (#8110) is a run of the model with the limit counted:
+# the three runs that started a lane are admitted, and the fourth, which started none, is refused
+# (it is no row). The same model rejects a fourth lane, as the old Go started one.
 check Trace LaneTrace 0 'Model checking completed. No error has been found.'
+rows=$(grep -c '^    \[run' "$scratch/RecordedLaneTrace.tla")
+sed '$d' "$scratch/RecordedLaneTrace.tla" | sed '$d' >"$scratch/Extra.tmp"
+{ cat "$scratch/Extra.tmp"; printf '    ,[run |-> 4, lanes |-> 4, counted |-> 4, limit |-> 3]\n>>\n====\n'; } >"$scratch/RecordedLaneTrace.tla"
 check TraceFixed LaneTrace 11 'Deadlock reached'
-grep -Fxq '/\ step = 6' TraceFixed.log
+grep -Fxq "/\\ step = $((rows))" TraceFixed.log
