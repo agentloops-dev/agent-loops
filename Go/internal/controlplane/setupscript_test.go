@@ -44,6 +44,25 @@ func TestStoredSetupScriptSurvivesTheSenderDisconnect(t *testing.T) {
 	send := script(machinelock.ScopeOf(target.member.Host), 2, content)
 	key, err := machinelock.MachineSigner(sender.private)
 	must(t, err)
+	compare := func(host string) {
+		t.Helper()
+		_, err := p.s.changeMachineSetup(ctx, host, true, func(s *storedSetup) error {
+			s.Expect = "123456"
+			step := s.step(wire.MachineSetupStepIDCompare)
+			step.State, step.Ended = wire.MachineSetupStateDone, new(time.Now())
+			return nil
+		})
+		must(t, err)
+	}
+	// Without an approval, setupWork allows projects and does not add Your set-up.
+	compare(other.member.Host)
+	work, err := p.s.setupWork(ctx, other.member.Host)
+	must(t, err)
+	withoutScript, _, err := p.s.readMachineSetup(ctx, other.member.Host)
+	must(t, err)
+	if deref(work.WaitUser) || withoutScript.step(wire.MachineSetupStepIDUser) != nil {
+		t.Fatalf("machine with no setup.sh has to wait: %+v", work)
+	}
 	for _, delivery := range []wire.SetupDeliver{made, send} {
 		signed, err := machinelock.SignSetupDelivery(key, delivery)
 		must(t, err)
@@ -77,14 +96,8 @@ func TestStoredSetupScriptSurvivesTheSenderDisconnect(t *testing.T) {
 	}
 
 	// An installer that showed its join digits must wait for Your set-up.
-	_, err = p.s.changeMachineSetup(ctx, target.member.Host, true, func(s *storedSetup) error {
-		s.Expect = "123456"
-		compare := s.step(wire.MachineSetupStepIDCompare)
-		compare.State, compare.Ended = wire.MachineSetupStateDone, new(time.Now())
-		return nil
-	})
-	must(t, err)
-	work, err := p.s.setupWork(ctx, target.member.Host)
+	compare(target.member.Host)
+	work, err = p.s.setupWork(ctx, target.member.Host)
 	must(t, err)
 	if work.WaitUser == nil || !*work.WaitUser {
 		t.Fatalf("projects can start before setup.sh: %+v", work)
@@ -92,6 +105,22 @@ func TestStoredSetupScriptSurvivesTheSenderDisconnect(t *testing.T) {
 	got = pull(target, nil)
 	if got.Delivery == nil || got.Delivery.Setup.Made == nil || !*got.Delivery.Setup.Made || got.ID != nil || got.Delivery.Setup.Text != text {
 		t.Fatalf("approved setup.sh: %+v", got)
+	}
+	stored, _, err := p.s.readMachineSetup(ctx, target.member.Host)
+	must(t, err)
+	user := stored.index(wire.MachineSetupStepIDUser)
+	if user < 0 || user >= stored.index(wire.MachineSetupStepIDProjects) || stored.Steps[user].State != wire.MachineSetupStateNeedsYou {
+		t.Fatalf("Your set-up should precede Pull projects while delivery is pending: %+v", stored.Steps)
+	}
+	report := wire.MachineSetupReport{
+		Step: wire.MachineSetupStepIDUser, State: wire.MachineSetupStateFailed,
+		Hash: new(machinelock.ContentHash([]byte(text))), Error: new("setup.sh exited with status 1"),
+	}
+	must(t, p.s.setupStep(ctx, target.member.Host, report))
+	work, err = p.s.setupWork(ctx, target.member.Host)
+	must(t, err)
+	if !deref(work.UserFailed) || work.From != nil {
+		t.Fatalf("projects can start after setup.sh failed: %+v", work)
 	}
 }
 

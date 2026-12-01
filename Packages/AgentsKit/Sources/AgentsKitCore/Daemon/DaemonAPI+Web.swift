@@ -230,6 +230,13 @@ public extension DaemonAPI {
                 // A machine's page: its CPU, memory and disks (#3626).
                 Row(Method.machineUsage, params: Empty.self, result: MachineUsageState.self, kind: .hostRequest),
                 Row(Method.capacityState, params: Empty.self, result: CapacityState.self, kind: .hostRequest),
+                Row(Method.setupScripts, params: Empty.self, result: SetupScripts.self, kind: .hostRequest),
+                Row(Method.setupApprove, params: SetupApprove.self, result: SetupScript.self, kind: .hostRequest),
+                Row(Method.setupSend, params: SetupSend.self, result: Empty.self, kind: .hostRequest),
+                Row(Method.setupRun, params: Empty.self, result: Empty.self, kind: .hostRequest),
+                Row(Method.setupRootAgain, params: SetupRootAgain.self, result: Empty.self, kind: .hostRequest),
+                Row(Method.setupRootCommand, params: Empty.self, result: SetupRootCommand.self, kind: .hostRequest),
+                Row(Method.setupRootLog, params: Empty.self, result: SetupRootLog.self, kind: .hostRequest),
                 // Backups of the machine, in Settings (#1810).
                 Row(Method.backupsState, params: Empty.self, result: BackupState.self, kind: .hostRequest),
                 Row(Method.backupsConfigure, params: BackupSettings.self, result: BackupState.self, kind: .hostRequest),

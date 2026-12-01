@@ -28,7 +28,7 @@
     {
       "name": "machine-scripts",
       "title": "Machine scripts",
-      "about": "On the Mac: your root.sh and setup.sh set up each new machine. A failed Root set-up shows its last lines and what to do.",
+      "about": "On the Mac and web: approve root.sh and setup.sh for new machines. The set-up steps show progress and failures.",
       "issue": 7151
     },
     {

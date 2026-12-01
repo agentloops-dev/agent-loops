@@ -68,7 +68,10 @@ struct MachinePage: View {
                                             readAt: model.machineSetupReadAt,
                                             onDelete: { Task { await model.deleteMachine(host) } },
                                             onRootCommand: { rootSheet = .command(failed: true) },
-                                            onRootLog: { rootSheet = .log }) {
+                                            onRootLog: { rootSheet = .log },
+                                            userSetup: model.showsMachineScripts(host) ? {
+                                                AnyView(MachineScriptsSection(host: host, row: row))
+                                            } : nil) {
                             MachineSignInCards(host: host)
                         }
                         // From a warm pool, or a claim that found it empty (#5366, board 4).
@@ -81,9 +84,9 @@ struct MachinePage: View {
                        row.workspace == nil, row.platform.lowercased().hasPrefix("linux"), model.host(host, has: Capability.machineRootSetup1) {
                         OwnServerRootSection(name: name) { rootSheet = .command(failed: false) }
                     }
-                    // The person's setup.sh: what it ran, Send Set-up… and Run Again (#7155).
-                    if let row = model.hosts.controlRows[host], model.showsMachineScripts(host) {
-                        MachineScriptsSection(host: host, row: row)
+                    if let row = model.hosts.controlRows[host], model.showsMachineScripts(host),
+                       MachineScriptWords.step(row.setup) == nil, row.setup.map(MachineSetupWords.isReady) ?? true {
+                        Section("Your set-up") { MachineScriptsSection(host: host, row: row) }
                     }
                     // It runs the control plane too: its level and figures, for an admin (#6591).
                     if model.runsControlPlane(host) { ControlPlaneSection(host: host) }
