@@ -54,7 +54,7 @@
     {
       "name": "host.session-secrets/1",
       "by": "host",
-      "description": "The host keeps secrets for one session only (#3548): an ask_secret answer with sessionOnly, and secrets/sessionList, secrets/sessionSet and secrets/sessionRemove for Settings ▸ Secrets. Only that session's agent can use one, and the host deletes it when the session is archived."
+      "description": "The host keeps secrets for one session only (#3548): an ask_secret answer with sessionOnly, and secrets/sessionList, secrets/sessionSet and secrets/sessionRemove for Status ▸ Secrets. Only that session's agent can use one, and the host deletes it when the session is archived."
     },
     {
       "name": "host.desktop-control/1",

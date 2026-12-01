@@ -2274,7 +2274,7 @@ final class AppModel {
         return cleared
     }
 
-    /// Settings ▸ Secrets (#3548): this Mac's secrets for one session only. Nil from a daemon
+    /// Status ▸ Secrets (#3548): this Mac's secrets for one session only. Nil from a daemon
     /// too old to know the method.
     func sessionSecrets() async -> SessionSecrets? {
         try? await macClient.call(DaemonAPI.Method.secretsSessionList, DaemonAPI.Empty(), returning: SessionSecrets.self)
@@ -2304,7 +2304,7 @@ final class AppModel {
         }
     }
 
-    /// Settings ▸ You ▸ Secrets ▸ On This Machine (#5122): the secrets this Mac's host keeps for
+    /// Status ▸ Secrets ▸ On This Machine (#5122): the secrets this Mac's host keeps for
     /// itself, which agents saved. Nil from a daemon too old to know the method.
     func localSecrets() async throws -> LocalSecrets? {
         do {
@@ -5833,5 +5833,5 @@ extension AppModel: WorkModel {
     }
 }
 
-/// Settings ▸ You ▸ Secrets ▸ For One Session (#3548), through this Mac's host.
+/// Status ▸ Secrets ▸ For One Session (#3548), through this Mac's host.
 extension AppModel: LocalSecretsSource {}

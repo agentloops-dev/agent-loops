@@ -19,7 +19,7 @@
 /* A secret's last 4 and its not-backed-up line (#4159). */
 .secret-hint { margin-inline-start: 6px; }
 .secret-warning { color: var(--tint-warning); }
-/* Settings ▸ You ▸ Accounts ▸ Details… (#5116): each field, its value, and its Copy (or Reveal) at the end. */
+/* Status ▸ Accounts (#5116): each field, its value, and its Copy (or Reveal) at the end. */
 dialog.sheet:has(.account-details) { width: min(600px, calc(100vw - 32px)); max-height: calc(100vh - 64px); }
 .account-details hr { border: none; border-top: 1px solid var(--paper-rule); width: 100%; margin: 0; }
 .details { display: grid; grid-template-columns: max-content minmax(0, 1fr) max-content; gap: 6px 12px; margin: 0; align-items: baseline; }

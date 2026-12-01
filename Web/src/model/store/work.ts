@@ -391,7 +391,7 @@ export class Work {
 
   capExpiry: ReturnType<typeof setTimeout> | null = null;
 
-  /** Counts each control/userSettingsChanged (#1760): Settings ▸ You ▸ Secrets loads again when it moves. */
+  /** Counts each control/userSettingsChanged (#1760): Status ▸ Secrets loads again when it moves. */
   readonly userScopeChanges = signal(0);
 
   /** Status ▸ Secrets and Status ▸ Accounts (#4161): the person's secret rows and accounts, read when the Status section

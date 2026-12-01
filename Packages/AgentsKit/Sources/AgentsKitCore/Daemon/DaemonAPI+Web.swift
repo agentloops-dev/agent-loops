@@ -74,7 +74,7 @@ public extension DaemonAPI {
                 Row(Method.secretsSessionSet, params: SessionSecretSetRequest.self, result: SessionSecrets.self, kind: .hostRequest),
                 Row(Method.secretsSessionRemove, params: SessionSecretRemoveRequest.self, result: SessionSecrets.self, kind: .hostRequest),
                 Row(Method.secretsSetNeedsApproval, params: SecretNeedsApprovalRequest.self, result: Empty.self, kind: .hostRequest),
-                // Settings ▸ You ▸ Secrets ▸ On This Machine (#5122): what agents saved on the machine.
+                // Status ▸ Secrets ▸ On This Machine (#5122): what agents saved on the machine.
                 Row(Method.secretsLocalList, params: Empty.self, result: LocalSecrets.self, kind: .hostRequest),
                 Row(Method.secretsLocalRemove, params: LocalSecretRemoveRequest.self, result: LocalSecrets.self, kind: .hostRequest),
                 // Status ▸ Environment (#5260): the files of variables, one written, and As a session sees it.
