@@ -12523,6 +12523,27 @@ type OutsideAccounts struct {
 	Accounts []OutsideAccount `json:"accounts"`
 }
 
+// An owned document that a prompt can attach. Attach it as a resource link to its ref; the host checks it out in the session's folder before the prompt goes.
+type OwnedDocument struct {
+	// agents:artifact:<topic>#<id>
+	Ref string `json:"ref"`
+
+	// Its path in the folder, under .agents/artifacts/.
+	Path string `json:"path"`
+
+	Title string `json:"title"`
+}
+
+// artifacts/owned's answer: empty when the folder has no project, the artifacts feature is off or this machine has no access.
+type OwnedDocumentList struct {
+	Documents []OwnedDocument `json:"documents"`
+}
+
+// artifacts/owned (#7995): the owned documents that a prompt in this folder can attach. The folder is a joined folder, or a linked worktree of one.
+type OwnedDocumentsAsk struct {
+	Folder URL `json:"folder"`
+}
+
 // What the host says on a folder's pull request when it merges (#2352): nothing (off, the default), the tokens and time only, or the cost too. Kept in the folder's .agents/folder.json, so the repo's people choose what a public repo publishes.
 type PRCostComment string
 

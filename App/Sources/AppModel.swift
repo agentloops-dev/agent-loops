@@ -5425,6 +5425,8 @@ final class AppModel {
 
     /// The row being dragged onto a lead in the sidebar (#7539), while the drag lasts.
     var parentDrag: ParentDrag?
+    /// The session tree the pickers and the drag read, until the sessions change (#7978).
+    @ObservationIgnored let parentTreeCache = ParentTreeCache()
     /// The session the Move Under Lead… sheet is open for (#7539).
     var movingUnderLead: UUID?
     /// The session whose Edit Work Refs sheet is open (#7938).

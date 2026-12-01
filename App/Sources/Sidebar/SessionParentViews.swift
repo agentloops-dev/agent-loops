@@ -89,7 +89,7 @@ private struct LeadDrop: DropDelegate {
     /// Nil when the drop is no move at all (not a lead, or the lead it is under now).
     private var tip: ParentDropTip? {
         guard let child, SessionParents.isLead(lead) else { return nil }
-        if let refusal = model.parentRefusal(moving: child, under: lead) {
+        if let refusal = model.parentRefusal(moving: child, under: lead, childHeight: model.parentDrag?.height) {
             return ParentDropTip(words: refusal.words, refused: true)
         }
         guard child.parent?.id != lead.id else { return nil }

@@ -208,6 +208,8 @@ type Daemon struct {
 	// pageEdits is what the person changed on live pages since each agent's last turn.
 	pageEdits pageEdits
 	documents documentCapture
+	// sessionDocs are the owned documents checked out for each session (#7995).
+	sessionDocs sessionDocuments
 	// undoNotes is the files put back by Undo These Changes since each agent's last turn (#3437).
 	undoNotes  undoNotes
 	policyOnce sync.Once
