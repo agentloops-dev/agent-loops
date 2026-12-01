@@ -147,3 +147,32 @@ func TestWorkGoalIssuesFollowTheWorkOrder(t *testing.T) {
 		t.Fatalf("blocked and on hold %+v", rows)
 	}
 }
+
+// An issue's row names the sessions that are not archived and are labelled with it (#8027).
+func TestPlanningRowsNameTheirOpenSessions(t *testing.T) {
+	t.Parallel()
+
+	d, _ := start(t, t.TempDir())
+	defer d.Shutdown()
+	folder := t.TempDir()
+	d.repos = map[string]forgeRepo{folder: {"github", "alexec/agents"}}
+	working := seeded(t, d, folder, func(a *wire.Agent) {
+		a.Title = new("Fix the crash")
+		a.State = wire.AgentStateRunning
+		a.Labels = []wire.SessionLabel{{Value: "#12", Owner: wire.SessionLabelOwnerAgent}}
+	})
+	seeded(t, d, folder, func(a *wire.Agent) {
+		a.Title = new("Old try")
+		a.State = wire.AgentStateArchived
+		a.Labels = []wire.SessionLabel{{Value: "#12", Owner: wire.SessionLabelOwnerAgent}}
+	})
+
+	rows := withSessions([]wire.WorkLaneIssue{
+		{Ref: "github:issue:alexec/agents#12", Title: "Crash"},
+		{Ref: "github:issue:alexec/agents#13", Title: "Other"},
+	}, d.issueSessions())
+	want := []wire.WorkLaneSession{{ID: string(working.ID), Title: "Fix the crash", State: wire.AgentStateRunning}}
+	if !reflect.DeepEqual(rows[0].Sessions, want) || rows[1].Sessions != nil {
+		t.Fatalf("sessions %+v, %+v; want %+v and none", rows[0].Sessions, rows[1].Sessions, want)
+	}
+}

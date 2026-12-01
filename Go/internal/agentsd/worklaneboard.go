@@ -75,6 +75,7 @@ func (d *Daemon) workLaneBoard(project string) wire.WorkLaneBoard {
 		}
 	}
 	texts := d.planningTexts(project, lineage.KindLane, st, docs)
+	sessions := d.issueSessions()
 	for _, lane := range lanes {
 		lane.Description, lane.Document = texts[lane.Ref].fields()
 		lane.noteUnordered(unordered[lane.Ref], graph.Resolved)
@@ -85,6 +86,7 @@ func (d *Daemon) workLaneBoard(project string) wire.WorkLaneBoard {
 				row.Blocked = new(true)
 			}
 		}
+		lane.Issues = withSessions(lane.Issues, sessions)
 		out.Lanes = append(out.Lanes, lane.WorkLaneColumn)
 	}
 	return out

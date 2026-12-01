@@ -61,10 +61,11 @@ func (d *Daemon) workGoalStrip(project string) wire.WorkGoalStrip {
 	graph = d.resolvedGraph(graph)
 	out.Resolving = graph.Resolving != nil && *graph.Resolving
 	texts := d.planningTexts(project, lineage.KindGoal, st, goals)
+	sessions := d.issueSessions()
 	for _, goal := range goals {
 		summary := goalSummary(goal, members[goal.Ref], blockers, graph.Resolved)
 		summary.Description, summary.Document = texts[goal.Ref].fields()
-		summary.Issues = goalIssues(st, members[goal.Ref], blockers, graph.Resolved)
+		summary.Issues = withSessions(goalIssues(st, members[goal.Ref], blockers, graph.Resolved), sessions)
 		out.Goals = append(out.Goals, summary)
 	}
 	slices.SortFunc(out.Goals, func(a, b wire.WorkGoalSummary) int {
@@ -190,6 +191,48 @@ func goalIssues(st lineage.Store, issues []wire.LineageNode, blockers map[wire.L
 		out = append(out, row)
 	}
 	return out
+}
+
+// issueSessions are the sessions on this machine that are not archived, by the issue each works
+// on or is labelled with (lower case), as forge/next counts an issue taken (#8027).
+func (d *Daemon) issueSessions() map[string][]wire.WorkLaneSession {
+	out := map[string][]wire.WorkLaneSession{}
+	for _, a := range d.Store.Agents() {
+		if a.State == wire.AgentStateArchived {
+			continue
+		}
+		session := wire.WorkLaneSession{ID: string(a.ID), Title: agentTitle(&a), State: a.State}
+		seen := map[string]bool{}
+		add := func(ref string) {
+			ref = strings.ToLower(ref)
+			if !seen[ref] {
+				seen[ref] = true
+				out[ref] = append(out[ref], session)
+			}
+		}
+		for _, ref := range a.WorksOn {
+			if ref.Ref.Key.ItemKind == "issue" {
+				add(refNode(ref.Ref).Ref)
+			}
+		}
+		for _, n := range d.labelIssues(a) {
+			add(n.Ref)
+		}
+	}
+	for _, list := range out {
+		slices.SortFunc(list, func(a, b wire.WorkLaneSession) int { return cmp.Or(cmp.Compare(a.Title, b.Title), cmp.Compare(a.ID, b.ID)) })
+	}
+	return out
+}
+
+// withSessions gives each row its open sessions (#8027).
+func withSessions(rows []wire.WorkLaneIssue, sessions map[string][]wire.WorkLaneSession) []wire.WorkLaneIssue {
+	for i := range rows {
+		if list := sessions[strings.ToLower(rows[i].Ref)]; len(list) > 0 {
+			rows[i].Sessions = list
+		}
+	}
+	return rows
 }
 
 // laneIssueOf is a detail row of Goals or Lanes (#8027): the issue, its priority and whether it

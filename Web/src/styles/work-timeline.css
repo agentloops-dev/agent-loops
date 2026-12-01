@@ -173,5 +173,6 @@
   .work-planning[data-opened] > .work-planning-list, .work-planning:not([data-opened]) > .work-planning-detail { display: none; }
   .work-planning-back { display: inline-flex; align-items: center; gap: 4px; margin-bottom: 12px; }
 }
+.work-planning-session { display: flex; align-items: center; gap: 6px; margin-top: 4px; color: var(--paper-secondary); }
 .work-lane-tags { display: flex; flex-wrap: wrap; gap: 4px; margin-top: 4px; font-size: var(--type-fine); }
 .work-lane-tags > span:not(.work-label, .work-planning-ref) { padding: 1px 6px; border: 1px solid var(--line-warning); border-radius: var(--radius-pill); color: var(--tint-warning); }

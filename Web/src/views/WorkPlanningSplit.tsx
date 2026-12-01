@@ -9,6 +9,7 @@ import type { WorkLaneIssue } from "../protocol/generated";
 import { renderMarkdown } from "../render/markdown";
 import { routeHash } from "../route";
 import { Icon } from "./Icon";
+import { LeadState } from "./WorkPlan";
 import { OnHoldChip, PriorityChip } from "./WorkParts";
 
 export interface PlanningRecord {
@@ -83,6 +84,10 @@ function PlanningIssue({ issue }: { issue: WorkLaneIssue }) {
           ...blocker.lanes.map((lane) => <span key={`${blocker.ref} ${lane.ref}`}>Blocked by {lane.title}</span>),
         ])}
       </div>
+      {/* Its open sessions (#8027): the title and the state, as the Plan's lead line says them. */}
+      {issue.sessions?.map((session) => (
+        <div key={session.id} class="work-planning-session small">“{session.title}” <LeadState state={session.state} /></div>
+      ))}
     </li>
   );
 }

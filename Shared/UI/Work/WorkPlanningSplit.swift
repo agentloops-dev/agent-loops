@@ -221,6 +221,14 @@ private struct WorkPlanningIssueRow: View {
                             }
                         }
                     }
+                    // Its open sessions (#8027): the title and the state, as the Plan's lead line says them.
+                    ForEach(issue.sessions ?? []) { session in
+                        HStack(spacing: 6) {
+                            Text("“\(session.title)”").lineLimit(1)
+                            WorkLeadState(state: session.state)
+                        }
+                        .appText(.fine)
+                    }
                 }
                 .frame(maxWidth: .infinity, alignment: .leading)
             }

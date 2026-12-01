@@ -33,8 +33,17 @@ public extension DaemonAPI {
         public var onHold: Bool?
         /// An issue it is blocked by is still open (#8027); nil when none is.
         public var blocked: Bool?
+        /// The sessions on the host that are not archived and work on it (#8027); nil when none.
+        public var sessions: [WorkLaneSession]?
 
         public var id: String { ref }
+    }
+
+    /// A session on an issue of Goals or Lanes (#8027).
+    struct WorkLaneSession: Codable, Sendable, Identifiable, Hashable {
+        public let id: String
+        public let title: String
+        public let state: AgentState
     }
 
     struct WorkLaneBlocker: Codable, Sendable, Identifiable {
