@@ -58,7 +58,7 @@ import (
 const (
 	sealedSecretsInfo    = "com.alexecollins.agents.sealedsecret.v1"
 	sealedSecretsVersion = 1
-	// sealedFromUser is a secret of the person's (Settings ▸ You ▸ Secrets) sent with the flag on: the person's client
+	// sealedFromUser is a secret of the person's (Status ▸ Secrets) sent with the flag on: the person's client
 	// sealed the flag, and the sync owns the record.
 	sealedFromUser = "user"
 	// sealedLocal names this machine's store in the associated data (sealedSessionStore a
@@ -685,7 +685,7 @@ func removePlainSecrets(home string, names ...string) error {
 	return nil
 }
 
-// syncUserSecrets keeps the secrets of the person's (Settings ▸ You ▸ Secrets) in sealed.json
+// syncUserSecrets keeps the secrets of the person's (Status ▸ Secrets) in sealed.json
 // (#4014, #4177): each one sent is sealed here, flagged or with the flag off as sent, and
 // one the control plane sent before (before) or the sync sealed before, and no longer sends,
 // goes. kept are names whose newer version here stays as it is. A secret the person set here
@@ -828,7 +828,7 @@ func (d *Daemon) setNeedsApproval(r wire.SecretNeedsApprovalRequest) error {
 		return Invalid("This machine has no personal home to keep secrets in.")
 	}
 	if d.isUserSecret(r.Name) {
-		return Invalid("%s comes from Settings ▸ You ▸ Secrets: change Ask before use there, where your client seals it.", r.Name)
+		return Invalid("%s comes from Status ▸ Secrets: change Ask before use there, where your client seals it.", r.Name)
 	}
 	if r.NeedsApproval {
 		v, ok := d.plainSecrets(home).Value(r.Name)
@@ -866,7 +866,7 @@ func (d *Daemon) setNeedsApproval(r wire.SecretNeedsApprovalRequest) error {
 	return nil
 }
 
-// isUserSecret is whether name is a secret of the person's (Settings ▸ You ▸ Secrets): its flag is its client's to seal.
+// isUserSecret is whether name is a secret of the person's (Status ▸ Secrets): its flag is its client's to seal.
 func (d *Daemon) isUserSecret(name string) bool {
 	d.userScopeMu.Lock()
 	defer d.userScopeMu.Unlock()

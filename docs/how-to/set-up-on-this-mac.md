@@ -20,22 +20,14 @@ plane on this Mac is an option for a person who wants nothing remote.
 ## Before you start
 
 - A Mac on which you can install apps in your home folder.
-- Dragon Rider is a free download from us. It is not in the Mac App Store, because it runs
-  programs for your agents. The iPhone and iPad app is in the App Store and on TestFlight.
+- A Dragon Rider disk image (`.dmg`) or ZIP archive (`.zip`) that you already have. The public
+  installer is pending. If you do not have an installer, [start in a browser](../tutorials/sign-up-for-the-hosted-service.md).
 
 ## Steps
 
 ### Install Dragon Rider
 
-1. Download Dragon Rider, a free download from us. It is not in the Mac App Store, because it
-   runs programs for your agents.
-
-   Download it from the [releases page](https://github.com/agentloops-dev/agent-loops/releases/latest),
-   which stays public.
-
-   The release has `Agent-Loops-<version>.dmg` and `Agent-Loops-<version>.zip`, with the same app in
-   them. Neither needs admin rights. If your Mac does not open a disk image (because of a
-   company policy, for example), download the `.zip` instead and double-click it.
+1. Double-click the disk image to open it or the ZIP archive to extract the app.
 2. Drag Dragon Rider into `~/Applications`, the Applications folder in your home folder. You can
    always write to it. `/Applications` asks for an admin's password.
 

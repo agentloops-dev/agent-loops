@@ -5,7 +5,7 @@ import Observation
 import AppKit
 #endif
 
-/// Reveal and Copy on Settings ▸ You ▸ Secrets (#5112, #5115;
+/// Reveal and Copy on Status ▸ Secrets (#5112, #5115;
 /// `specs/5112-view-copy-secrets-accounts/wireframes.md`, sections 1 to 6). The window asks the
 /// control plane for its own sealed copy (`user/sealedSecret`, which writes the audit entry
 /// first), opens it with its own key, and shows or copies the value. It keeps the value only

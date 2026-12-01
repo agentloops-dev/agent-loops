@@ -17,7 +17,8 @@ how every agent in the app works.
 
 ## Before you start
 
-- A Mac.
+- A Mac with Dragon Rider installed or an installer you already have.
+  If you need an installer, see [Set up Dragon Rider on this Mac](../how-to/set-up-on-this-mac.md).
 - One coding agent signed in on this Mac. This tutorial uses **Claude Code**, signed in
   with `claude` and `/login` in Terminal. The app talks to Claude through a small adapter:
   it runs it with your own Node if you have one, and otherwise installs its own copy in
@@ -29,9 +30,8 @@ how every agent in the app works.
 On a Mac, Dragon Rider is one app. The window you work in and the part that runs your agents
 are in it.
 
-1. Download Dragon Rider, a free download from us.
-   Open `Agent-Loops-<version>.dmg`, and drag Dragon Rider into `~/Applications`.
-   [Set up Dragon Rider on this Mac](../how-to/set-up-on-this-mac.md) says more about this step.
+1. If Dragon Rider is already installed, go to step 2. Otherwise, open your disk image
+   or ZIP archive and drag Dragon Rider into `~/Applications`.
 2. Open Dragon Rider. It shows **Let's build your idea.** with one box. Behind it, Dragon Rider
    starts this Mac's host and its control plane, and pairs the window. They keep running when you
    close the window or quit Dragon Rider.

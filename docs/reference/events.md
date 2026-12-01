@@ -222,7 +222,7 @@ they are `machine.`.
 | `account.changed` | — | service, address, machine, agent, change | `manage_accounts` added an account (`change` is `added`), put one in another's place (`edited`), or took one out (`removed`, #5253). |
 | `secret.read` | — | name, machine, agent, use, place | agentsd gave a session a secret (#4156). `use` is `fill` (`fill_secret`; `place` is the field's domain), `ci` (`set_ci_secret`; `owner/repo`), `mcp` (an HTTP MCP server's header or url, filled by agentsd on each request; the server's name) or `env` (given at the session's start: its own secrets as variables, `place` is `session`, and each MCP server's `${NAME}`, the server's name) or `command` (`agents-secret NAME`, #4178; `place` is `agents-secret`, or `terminal` with no agent for a call with no session's grant that a person allowed, #4179). Never the value or its hint. Every value is sealed in `~/.agents-secrets/sealed.json`, which only agentsd opens, so each read goes through agentsd and is recorded. |
 | `secret.denied` | — | name, machine, agent, use, place | A person denied a use of a secret with Ask before use. |
-| `secret.changed` | — | name, machine, change, agent | A secret was set (`change` is `added`), replaced (`replaced`) or removed (`removed`) on this machine: in Settings ▸ Secrets, by `ask_secret`, or as a session's own. `agent` is there for a session's own secret. |
+| `secret.changed` | — | name, machine, change, agent | A secret was set (`change` is `added`), replaced (`replaced`) or removed (`removed`) on this machine: in Status ▸ Secrets, by `ask_secret`, or as a session's own. `agent` is there for a session's own secret. |
 | `server.offline` | — | server | A server's connection dropped. Raised once, while the Dragon Rider window is open. |
 | `server.online` | — | server | A server that was offline is back. Raised once, while the Dragon Rider window is open. |
 | `system.restarted` | — | reason, down_since, down_for, down_for_text | Dragon Rider started again, on a Mac or a server. `reason` is `stopped` (a clean stop was recorded), `crashed` (it was alive and never said it stopped) or `first_start` (nothing was recorded). `down_since` is when it stopped or was last alive; `down_for` is the gap in seconds and `down_for_text` in words ("3 min", or "unknown"). See [Restarts](#restarts). |
@@ -784,7 +784,7 @@ It is read only.
   a secret", "Replaced a secret" or "Removed a secret", with the target `NAME · use · place`
   (`GITHUB_TOKEN · fill · github.com`) and the machine's person and the machine as who did it.
   Reads are kept at most once per secret, session, place and minute, with the count
-  (`· 12 times`). A person's Set and Remove in Settings ▸ Secrets are their own entries ("Set a
+  (`· 12 times`). A person's Set and Remove in Status ▸ Secrets are their own entries ("Set a
   secret", "Removed a secret", `user/setSecret` and `user/removeSecret`). Never a value. An
   operation stays in `secret-ops-pending.json` on the machine, with an `id`, until the control
   plane answers (#6464): a stop, or a send that failed, loses none. The machine sends what waits

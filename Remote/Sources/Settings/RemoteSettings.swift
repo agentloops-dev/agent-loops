@@ -1,9 +1,7 @@
 import AgentsKitCore
 import SwiftUI
 
-/// Settings (#846): You first, as on the Mac (#3998): lines that open Status ▸ Secrets (#5257) and Status ▸ Accounts
-/// (#5258), which are Core (#4032, #4033); this app alone (Voice; Live Activities, which only a phone or an iPad has
-/// (#1657); and Sidebar, kept on the Mac's host and the same on every client: #1033, #2079), and
+/// Settings (#846): Voice, Notifications, Sidebar and Features, followed by Policy, Machines and
 /// Help. Control plane, machine, user and agent configuration settings are Mac + web (#2796,
 /// #2798): the Remote does not have them, but for Agents ▸ Policy (#2957), the daily
 /// summary's control (#3351), which are Core, and a machine's Image Hosts (#7140).
@@ -14,34 +12,6 @@ struct RemoteSettings: View {
     var body: some View {
         NavigationStack {
             Form {
-                // The person's own, on every machine of theirs (#3998), as the Mac's Settings ▸ You.
-                Section {
-                    // The secrets and the accounts have pages of their own, under Status (#5257, #5258): a line each here.
-                    Button {
-                        model.sidebarItem = .secretsStatus
-                        dismiss()
-                    } label: {
-                        Label(SecretsPage.openSecrets, icon: "key")
-                    }
-                    // Environment variables have a page of their own too, Status ▸ Environment (#5260).
-                    Button {
-                        model.sidebarItem = .environmentStatus
-                        dismiss()
-                    } label: {
-                        Label(EnvironmentPage.open, icon: "terminal")
-                    }
-                    Button {
-                        model.sidebarItem = .accountsStatus
-                        dismiss()
-                    } label: {
-                        Label(AccountsPage.openAccounts, icon: "person.crop.rectangle.stack")
-                    }
-                } header: {
-                    Text(SettingsScope.you.title)
-                } footer: {
-                    Text(SecretsPage.settingsLine + " " + AccountsPage.settingsLine)
-                }
-                .paperListRow()
                 Section(SettingsScope.thisApp.title) {
                     SettingsPageLink("Voice", systemImage: "waveform") { VoiceSettingsSection() }
                     // The notice limits are rules of Agents ▸ Policy now (#2957, FR-023).
