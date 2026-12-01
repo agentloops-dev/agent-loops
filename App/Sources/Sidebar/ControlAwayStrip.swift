@@ -10,6 +10,7 @@ import SwiftUI
 struct ControlAwayStrip: View {
     @Environment(AppModel.self) private var model
     @Environment(\.openURL) private var openURL
+    @Environment(\.openSettings) private var openSettings
     @State private var connecting = false
 
     var body: some View {
@@ -27,12 +28,23 @@ struct ControlAwayStrip: View {
         let read = model.controlPlaneAwayReadAt
         return LastUpdateTimeline(read: read ?? .distantPast) { now in
             PaneBanner(tone: .attention, line: LastUpdate.banner(line, read: read, now: now),
-                  primary: HostScenes.model == nil ? nil : StripButton(title: ConnectAnother.Words.connect) { connecting = true },
+                  primary: StripButton(title: ConnectAnother.Words.connect) { connectAnother() },
                   second: nil)
         }
         .paneBannerInset()
         .sheet(isPresented: $connecting) {
             if let host = HostScenes.model { ConnectAnotherSheet(host: host).paperSheet() }
+        }
+    }
+
+    /// The sheet over this window when this Mac's host is here to join; else Settings ▸
+    /// Control plane, where the person connects the window and its machines to another.
+    private func connectAnother() {
+        if HostScenes.model != nil {
+            connecting = true
+        } else {
+            model.settingsPaneAsked = .controlPlane
+            openSettings()
         }
     }
 
