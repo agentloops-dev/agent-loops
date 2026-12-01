@@ -9,7 +9,7 @@ import { Strip } from "./Strip";
 
 export function ContinueStrip({ store, host, agent, disabled, open }: { store: Store; host: string; agent: Agent | undefined; disabled: boolean; open: (id: string) => void }) {
   if (!agent || !continueStripApplies(store, host, agent)) return null;
-  const replacement = replacementLine(agent);
+  const replacement = replacementLine(agent, (id) => !!store.agent(host, id));
   if (replacement) {
     const { target, label } = replacement;
     return <Strip tone={agent.allowanceHandoff?.status === "review" ? "warning" : "neutral"}

@@ -3,6 +3,7 @@ import AgentsKitCore
 import AppKit
 import PDFKit
 import SwiftUI
+import UniformTypeIdentifiers
 
 /// A read-only file from an immutable artifact version. Use the document and image
 /// views for their formats, and the system PDF view for PDF navigation and selection.
@@ -24,7 +25,7 @@ struct StoredArtifactPreview: View {
     }
 
     @ViewBuilder private func preview(_ data: Data) -> some View {
-        let type = layer.mediaType.lowercased().split(separator: ";").first
+        let type = previewMediaType
         if type == "application/pdf", let document = PDFDocument(data: data) {
             PDFPreview(document: document)
         } else if type?.hasPrefix("image/") == true, let image = NSImage(data: data) {
@@ -47,6 +48,15 @@ struct StoredArtifactPreview: View {
         } else {
             unavailable
         }
+    }
+
+    private var previewMediaType: String? {
+        let declared = layer.mediaType.lowercased().split(separator: ";").first.map(String.init)
+        guard declared == "application/octet-stream", let title = layer.title else { return declared }
+        let suffix = (title as NSString).pathExtension.lowercased()
+        // Older captures can have no MIME type for Markdown on the recording machine.
+        if suffix == "md" || suffix == "markdown" { return "text/markdown" }
+        return UTType(filenameExtension: suffix)?.preferredMIMEType ?? declared
     }
 
     private var unavailable: some View {

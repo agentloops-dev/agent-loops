@@ -1010,6 +1010,16 @@ type Artifact struct {
 
 	// Total bytes in the current version, when known.
 	Size *int64 `json:"size,omitzero"`
+
+	Branches map[string]ArtifactBranchHeads `json:"branches,omitzero"`
+
+	LatestBranch *string `json:"latestBranch,omitzero"`
+}
+
+type ArtifactBranchHeads struct {
+	Head string `json:"head"`
+
+	Heads []string `json:"heads,omitzero"`
 }
 
 // A machine reads or captures a bound document in one of its joined folders.
@@ -1227,6 +1237,9 @@ type ArtifactPut struct {
 	Tombstone *bool `json:"tombstone,omitzero"`
 
 	Layers []ArtifactLayerPut `json:"layers"`
+
+	// Resolve the current competing heads on this tracked branch. Parents must match the entire current head set.
+	ResolutionBranch *string `json:"resolutionBranch,omitzero"`
 }
 
 // artifacts/put's answer.
@@ -1246,6 +1259,8 @@ type ArtifactRestore struct {
 	Version string `json:"version"`
 
 	ExpectedHead string `json:"expectedHead"`
+
+	Branch *string `json:"branch,omitzero"`
 }
 
 // One version: its manifest, as the record and the log say it.
@@ -1280,6 +1295,10 @@ type ArtifactVersion struct {
 	Enforcement *string `json:"enforcement,omitzero"`
 
 	LockMode *string `json:"lockMode,omitzero"`
+
+	Branch *string `json:"branch,omitzero"`
+
+	Revision *string `json:"revision,omitzero"`
 }
 
 // artifacts/versions's answer: newest first.
@@ -1303,6 +1322,8 @@ type ArtifactVersionsAsk struct {
 
 	// Require the artifacts feature and access to an existing project.
 	ProjectScoped *bool `json:"projectScoped,omitzero"`
+
+	Branch *string `json:"branch,omitzero"`
 }
 
 type ArtifactWriteRequest struct {
@@ -14272,13 +14293,13 @@ type ProviderRequest struct {
 	ID *ProviderID `json:"id,omitzero"`
 }
 
-// providers/ssh (#3398): the machine that carries a codespaces provider starts a codespace's agentsd over ssh (`start`), reads its host key (`hostKey`), installs Agents in it with a host code from the control plane (`install`, #3497), or holds an ssh session to it that GitHub counts as use while its machine works (`keepAwake`, renewed each few minutes, and `letSleep`, #4637), with the token it keeps. Its result is ProviderSSHResult.
+// providers/ssh (#3398): the machine that carries a codespaces provider starts a codespace's agentsd over ssh (`start`), reads its host key (`hostKey`), installs Agents in it with a host code from the control plane (`install`, #3497), installs Agents on a machine group's member over the carrying machine's own ssh (`installMember`, #7971, providers.carry/6), or holds an ssh session to it that GitHub counts as use while its machine works (`keepAwake`, renewed each few minutes, and `letSleep`, #4637), with the token it keeps. Its result is ProviderSSHResult.
 type ProviderSSH struct {
 	Provider ProviderID `json:"provider"`
 
 	Op string `json:"op"`
 
-	// install's host code: the codespace runs the control plane's install.sh with it, from the address and pin it names.
+	// install's and installMember's host code: the server runs the control plane's install.sh with it, from the address and pin it names.
 	HostCode *string `json:"hostCode,omitzero"`
 
 	Destination string `json:"destination"`
@@ -16658,9 +16679,9 @@ type SessionSecrets struct {
 	Secrets []SessionSecret `json:"secrets"`
 }
 
-// A session's summary (#7321): at most 600 characters of text, when it was written, the turn that supplied it, and the model when known.
+// A session's SITREP (#7321, #8003): at most 1,000 UTF-8 bytes of text, when it was written, the turn that supplied it, and the model when known. State writing with no text means a SITREP was asked for and has not come; failed means the ask failed and may be sent again.
 type SessionSummary struct {
-	// What is going on: two to four sentences, at most 600 characters. Empty until the first is written.
+	// The working agent's report in short sentences, at most 1,000 UTF-8 bytes. Empty until the first is written.
 	Text string `json:"text"`
 
 	// When the text was written: the view's Last update.

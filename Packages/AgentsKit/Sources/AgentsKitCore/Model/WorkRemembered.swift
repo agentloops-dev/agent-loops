@@ -36,14 +36,19 @@ public enum WorkRemembered {
 
     /// Work ▸ Timeline's range, project and board as words.
     /// `held` is the On hold toggle (#7335): `held=on`, as the web page keeps it.
-    public static func timeline(range: WorkTimeline.Range, project: String, board: String, held: Bool = false) -> String {
-        words([("range", range == .twoDays ? "" : range.rawValue), ("project", project), ("board", board), ("held", held ? "on" : "")])
+    /// `group` is the Goal / Lane switch (#8020) once a person chose one: `group=goal` or `group=lane`.
+    public static func timeline(range: WorkTimeline.Range, project: String, board: String, held: Bool = false,
+                                group: WorkTimeline.Grouping? = nil) -> String {
+        words([("range", range == .twoDays ? "" : range.rawValue), ("project", project), ("board", board), ("held", held ? "on" : ""),
+               ("group", group?.rawValue ?? "")])
     }
 
-    /// Work ▸ Timeline's range, project, board and On hold toggle from words; the defaults for what they leave out.
-    public static func timeline(_ words: String?) -> (range: WorkTimeline.Range, project: String, board: String, held: Bool) {
+    /// Work ▸ Timeline's range, project, board, On hold switch and Goal / Lane switch from words; the defaults for what they leave out.
+    public static func timeline(_ words: String?)
+        -> (range: WorkTimeline.Range, project: String, board: String, held: Bool, group: WorkTimeline.Grouping?) {
         let q = values(words)
-        return (q["range"].flatMap(WorkTimeline.Range.init(rawValue:)) ?? .twoDays, q["project"] ?? "", q["board"] ?? "", q["held"] == "on")
+        return (q["range"].flatMap(WorkTimeline.Range.init(rawValue:)) ?? .twoDays, q["project"] ?? "", q["board"] ?? "", q["held"] == "on",
+                q["group"].flatMap(WorkTimeline.Grouping.init(rawValue:)))
     }
 
     private static func words(_ pairs: [(String, String)]) -> String {

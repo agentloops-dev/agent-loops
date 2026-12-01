@@ -42,7 +42,16 @@ struct ProjectArtifactsPage: View {
         if model.artifactFeaturesOn, let summary = model.work.folder(folder), let project = summary.project,
            let client = model.controlRequests, let pairing = ControlConfig.client, let store = model.workCache {
             ProjectArtifactBrowser(project: project, title: model.projectNames.name(of: project) ?? summary.name,
-                                   client: client, cache: ProjectArtifactCache(store: store, client: pairing, project: project))
+                                   client: client, cache: ProjectArtifactCache(store: store, client: pairing, project: project)) {
+                let worktrees = try? await model.worktreeClient(folder.host).call(
+                    DaemonAPI.Method.worktreesList, DaemonAPI.WorktreesListRequest(folder: folder.folder),
+                    returning: DaemonAPI.WorktreesListResponse.self)
+                let checkout = worktrees?.worktrees.first { worktree in
+                    if worktree.root.standardizedFileURL == folder.folder { return true }
+                    return folder.host == .mac && worktree.root.resolvingSymlinksInPath() == folder.folder.resolvingSymlinksInPath()
+                }
+                return checkout?.branch
+            }
                 .id("\(pairing)/\(project)")
         } else {
             ContentUnavailableView("Artifacts unavailable", icon: "archivebox",
@@ -57,6 +66,7 @@ struct ProjectArtifactBrowser: View {
     let title: String
     let client: DaemonClient
     @State var cache: ProjectArtifactCache
+    let checkoutBranch: () async -> String?
 
     @State private var name = ""
     @State private var kind = ""
@@ -100,7 +110,7 @@ struct ProjectArtifactBrowser: View {
             if let selected {
                 ProjectArtifactViewer(artifact: selected.artifact, pinned: selected.version,
                                       lineageOpen: selected.lineageOpen, project: project,
-                                      client: client, cache: cache, revoke: revoke) { previous, version, target in
+                                      client: client, cache: cache, checkoutBranch: checkoutBranch, revoke: revoke) { previous, version, target in
                     back.append(Selection(artifact: previous, version: version, lineageOpen: true))
                     self.selected = Selection(artifact: target.artifact, version: target.version.ref)
                 }

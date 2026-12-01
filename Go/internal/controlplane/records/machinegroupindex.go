@@ -62,14 +62,16 @@ func (g *MachineGroupStore) reserveSlot(ctx context.Context, slots map[string]ma
 		if slot.Provider != string(group.Provider) || slot.Group != group.ProviderGroup {
 			continue
 		}
-		if slot.Owner != group.Owner {
-			return "", ErrMachineGroupExists
-		}
 		current, _, err := g.read(ctx, id)
 		if err != nil {
 			return "", err
 		}
-		if current != nil {
+		// A removed group keeps its slot until the sweep, and the pool can be registered
+		// again at once, in a slot of its own.
+		if current != nil && current.Removed() {
+			continue
+		}
+		if slot.Owner != group.Owner || current != nil {
 			return "", ErrMachineGroupExists
 		}
 		// The same owner can retry after a partial create. A concurrent sweep

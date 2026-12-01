@@ -7,6 +7,11 @@ docs_dir: docs
 # The footer on every page: the privacy and terms pages (#1856).
 copyright: <a href="/privacy/">Privacy</a> · <a href="/terms/">Terms</a>
 strict: true
+# Goal and lane records (#8021) live in docs/ so the app's Docs finds them, but they are the
+# repository's planning, not pages of the public site: they link to private issues (#1064).
+exclude_docs: |
+  goals/
+  lanes/
 
 theme:
   name: material

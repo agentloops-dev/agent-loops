@@ -159,5 +159,7 @@ func (d *Daemon) cancelAdmissionStart(id wire.UUID, folder string) error {
 		return err
 	}
 	Broadcast(d, wire.NotifyAgentRemoved, wire.AgentRemovedNotification{AgentID: id})
+	// A wait on the start ends with it: the session will never run (#8080).
+	d.goAfterTurn("close waits", func() { d.closeWaits(start.ID, wire.WaitEndingHow{Gone: &struct{}{}}) })
 	return nil
 }

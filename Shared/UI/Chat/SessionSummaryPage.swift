@@ -6,7 +6,10 @@ import SwiftUI
 enum SessionSummaryWords {
     static let summary = "Summary"
     static let chat = "Chat"
-    static let heading = "What is going on"
+    static let heading = "SITREP"
+    static let waiting = "Waiting for the SITREP…"
+    static let writing = "Writing…"
+    static let notWrittenAgain = "Not written again after the last turn"
     static let lastTurn = "Last turn"
     static let openChat = "Open the chat"
     static let pickerHelp = "Show the session's summary or its whole chat"
@@ -27,7 +30,7 @@ enum SessionSummaryWords {
 }
 
 /// A session on its summary (#7322, the wireframes Alex approved at gate 2, #7320): in the
-/// transcript's place, what is going on (the paragraph the host writes, `Agent.summary`),
+/// transcript's place, what is going on (the working agent's SITREP, `Agent.summary`),
 /// the goal and plan, the last turn, what waits for the person, and the Now card at the
 /// foot. The whole chat is one click away. An Ask is answered here as in the chat.
 struct SessionSummaryPage: View {
@@ -82,7 +85,7 @@ struct SessionSummaryPage: View {
     }
 }
 
-/// "What is going on": the paragraph and its "Last update" (#5139). Before the first one is
+/// "SITREP": the report and its "Last update" (#5139). Before the first one is
 /// written, show the person's first prompt.
 private struct SummaryParagraph: View {
     let summary: SessionSummary?
@@ -93,6 +96,15 @@ private struct SummaryParagraph: View {
         return text
     }
 
+    /// A SITREP was asked for and has not come (#8003); a failed ask shows nothing, and the next open asks again.
+    private var isPending: Bool { text == nil && summary?.state == .writing }
+
+    /// A new text is being written over an old one (#7477).
+    private var isRewriting: Bool { text != nil && summary?.state == .writing }
+
+    /// The write failed and an old text stays: the newest turns are not in it (#7477).
+    private var isStale: Bool { text != nil && summary?.state == .failed }
+
     var body: some View {
         VStack(alignment: .leading, spacing: 6) {
             HStack(alignment: .firstTextBaseline, spacing: 8) {
@@ -100,17 +112,40 @@ private struct SummaryParagraph: View {
                     .appText(.fine).fontWeight(.semibold)
                     .foregroundStyle(Paper.tertiary)
                     .accessibilityAddTraits(.isHeader)
+                if isPending {
+                    ProgressView().controlSize(.mini)
+                        .accessibilityLabel(SessionSummaryWords.waiting)
+                }
                 Spacer(minLength: 8)
-                if text != nil, let at = summary?.at {
+                if isRewriting {
+                    HStack(spacing: 4) {
+                        ProgressView().controlSize(.mini)
+                        Text(SessionSummaryWords.writing)
+                            .appText(.fine)
+                            .foregroundStyle(Paper.secondary)
+                    }
+                    .accessibilityElement(children: .combine)
+                } else if text != nil, let at = summary?.at {
                     LastUpdateText(read: at)
                 }
             }
             if let text {
-                Text(text)
-                    .appText(.reading)
+                // Markdown as Chat draws it (#7766): code, emphasis, lists and links.
+                MarkdownText(markdown: text)
+                    .readingSpacing()
                     .textSelection(.enabled)
                     .fixedSize(horizontal: false, vertical: true)
+                if isStale {
+                    Text(SessionSummaryWords.notWrittenAgain)
+                        .appText(.supporting)
+                        .foregroundStyle(Paper.secondary)
+                }
             } else {
+                if isPending {
+                    Text(SessionSummaryWords.waiting)
+                        .appText(.reading)
+                        .foregroundStyle(Paper.secondary)
+                }
                 if let firstPrompt, !firstPrompt.isEmpty {
                     Text(SessionSummaryWords.asked(firstPrompt))
                         .appText(.supporting)

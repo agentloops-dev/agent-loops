@@ -25,7 +25,8 @@ import { Resources } from "./Resources";
 import { signInRuntime } from "./RuntimeSignInDialog";
 import { isInstalled, machineRuntimeLine, offersMachineSignIn, offersUpdate, signInOnTheMac } from "../model/runtimes";
 import { forCleanup, pageLine, tally, worktreesIntro } from "../model/worktrees";
-import { failedStep, foldedLine, setupChip } from "../model/machineSetup";
+import { failedStep, foldedLine, isReady, setupChip } from "../model/machineSetup";
+import { MachineScriptActions, RootSetupActions, showsSetupScripts } from "./MachineScripts";
 import { MachineSetupSection } from "./MachineSetup";
 import { ControlMoveSection, showsControlMove, useControlCopies } from "./ControlMove";
 import { controlRole, runsControl } from "../model/controlMove";
@@ -89,7 +90,16 @@ export function MachinePage({ store, host }: { store: Store; host: string }) {
         <button type="button" title={`${name}’s sleep, backups and desktop control, in Settings`}
           onClick={() => { chooseSettingsMachine(host); go({ nav: "settings" }); }}>Settings…</button>
       </div>
+      {answers && host !== store.macHostID.value && !machine.workspace && machine.platform.toLowerCase().startsWith("linux") &&
+        <RootSetupActions store={store} row={machine} />}
       {setup && <MachineSetupSection store={store} row={machine} setup={setup} />}
+      {host !== store.macHostID.value && showsSetupScripts(store, host) &&
+        (!setup || (isReady(setup) && !setup.steps.some((step) => step.id === "user"))) && (
+          <section>
+            <h3 class="section-head">Your set-up</h3>
+            <MachineScriptActions store={store} row={machine} />
+          </section>
+        )}
       {/* Make This the Control Plane…, on a machine that does not run it, for an admin (#6614): a control-only
           machine that runs no copy too, the one a team moves to (#7393). */}
       {movable && !runsControl(machine, copies, hosts.filter(controlRole).length) && <ControlMoveSection store={store} machine={machine} />}

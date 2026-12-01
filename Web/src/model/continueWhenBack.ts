@@ -76,10 +76,13 @@ export function resetsAt(allowances: RuntimeAllowances | undefined, runtimeID: s
 }
 
 
-export function replacementLine(agent: Agent): { line: string; target?: string; label?: string } | undefined {
+/** `known` is whether the page has the new session's record: while pending, the link shows once it does (#8037). */
+export function replacementLine(agent: Agent, known: (id: string) => boolean = () => false): { line: string; target?: string; label?: string } | undefined {
   const handoff = agent.allowanceHandoff;
   switch (handoff?.status) {
-    case "pending": return { line: "Starting a new session" };
+    case "pending": return known(handoff.successorID)
+      ? { line: "Starting a new session", target: handoff.successorID, label: "View new session" }
+      : { line: "Starting a new session" };
     case "review": return { line: "Check the new session before continuing", target: handoff.successorID, label: "View new session" };
     case "accepted": return { line: "Continued in a new session", target: handoff.successorID, label: "View new session" };
     default: return agent.predecessorID
