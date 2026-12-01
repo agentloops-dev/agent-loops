@@ -5,6 +5,11 @@ import Foundation
 /// browser-only person gets any machine that way; then a server, by one command; then a
 /// machine that runs agentsd by hand, by a machine code. Another Mac pairs by Pair a Client… ▸ Mac (#4285, #7270). The web page's `addMachine.ts` is the same.
 public enum AddMachine {
+    /// The providers that can make a machine: only those the person may start machines from (#1761).
+    public static func makers(_ providers: [DaemonAPI.ProviderSummary]) -> [DaemonAPI.ProviderSummary] {
+        providers.filter { $0.capabilities.contains("create") && $0.usable }
+    }
+
     public enum Way: String, CaseIterable, Identifiable, Sendable {
         case provider, server, code
         public var id: String { rawValue }
