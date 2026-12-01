@@ -30,6 +30,13 @@ func movingPair(t *testing.T) (here, there *Daemon, c *conn, steps func() []stri
 // movingPairHeld is movingPair whose moveIn step waits for hold to close, when not nil.
 func movingPairHeld(t *testing.T, hold chan struct{}) (here, there *Daemon, c *conn, steps func() []string) {
 	t.Helper()
+	return movingPairWith(t, hold, false)
+}
+
+// movingPairWith is movingPairHeld whose moveIn, when lose, is made there and then answered
+// as the control plane answers for a machine that went quiet (#8043).
+func movingPairWith(t *testing.T, hold chan struct{}, lose bool) (here, there *Daemon, c *conn, steps func() []string) {
+	t.Helper()
 	here, c = start(t, t.TempDir())
 	t.Cleanup(here.Shutdown)
 	there, _ = start(t, t.TempDir())
@@ -68,7 +75,9 @@ func movingPairHeld(t *testing.T, hold chan struct{}) (here, there *Daemon, c *c
 			step = "moveIn"
 			in := *s.MoveIn
 			in.From.Machine = "mac"
-			err = there.moveIn(in)
+			if err = there.moveIn(in); err == nil && lose {
+				err = &Error{Code: wire.FailureHostOffline, Message: "pc did not answer."}
+			}
 		}
 		mu.Lock()
 		seen = append(seen, step)

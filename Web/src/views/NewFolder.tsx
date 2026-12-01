@@ -14,13 +14,11 @@ import { isSafeLink } from "../render/markdown";
 import { go } from "../route";
 import { Modal } from "./Modal";
 import { backgroundStartTitle, openBackgroundStart } from "./BackgroundStart";
-import { MachineDialog } from "./MachineDialog";
-import { machineWords } from "../model/machineFromRepository";
 import { projectWords } from "../model/projects";
 import { firstBuild, newAppItem } from "../model/firstBuild";
 import { newMachineItems } from "../model/machineRow";
 
-type Adding = { kind: "folder" | "clone"; host: string } | { kind: "machine" };
+type Adding = { kind: "folder" | "clone"; host: string };
 
 /** The dialog open now, if any: one at a time, from the + menu, the empty list or the folders menu. */
 const adding = signal<Adding | null>(null);
@@ -104,8 +102,6 @@ export function NewFolderMenu({ store, newSession }: { store: Store; newSession?
           {store.plane.value && newMachineItems(providers ?? []).map((item) => (
             <button role="menuitem" key={item.label} onClick={() => { open.value = false; store.newMachine(item.provider); }}>{item.label}</button>
           ))}
-          {/* A machine of its own for a repository (#1809), made by a machine provider. */}
-          <button role="menuitem" onClick={() => { open.value = false; adding.value = { kind: "machine" }; }}>{machineWords.menuItem}</button>
         </div>
       )}
     </span>
@@ -119,15 +115,12 @@ export function NewFolderMenu({ store, newSession }: { store: Store; newSession?
  * (#257). Install stays on the Mac.
  */
 export function EmptyFolders({ store }: { store: Store }) {
-  // No machine at all, as a control plane started in a browser has (#1809): start one from a repository.
+  // No machine at all, as a control plane started in a browser has: say where to add one (#7784).
   if (store.plane.value && store.hosts.value.length === 0) {
     return (
       <div class="empty-folders">
         <p class="strong">No machines yet</p>
-        <p class="quiet">A machine runs your agents. Start one from a repository with a machine provider.</p>
-        <div class="empty-actions">
-          <button class="prominent" onClick={() => (adding.value = { kind: "machine" })}>{machineWords.menuItem}</button>
-        </div>
+        <p class="quiet">A machine runs your agents. Add one under Machines in the sidebar.</p>
       </div>
     );
   }
@@ -210,7 +203,6 @@ export function NewFolderDialog({ store }: { store: Store }) {
   const open = adding.value;
   if (!open) return null;
   const close = () => (adding.value = null);
-  if (open.kind === "machine") return <MachineDialog store={store} close={close} />;
   return open.kind === "folder"
     ? <FolderDialog key={`folder-${open.host}`} store={store} host={open.host} close={close} />
     : <CloneDialog key={`clone-${open.host}`} store={store} host={open.host} close={close} />;

@@ -75,11 +75,17 @@ public enum SessionParents {
         public init(_ agents: [Agent]) {
             byID = Dictionary(agents.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
             var under: [UUID: [UUID]] = [:]
-            for agent in agents {
-                if let parent = SessionParents.effectiveParent(of: agent) { under[parent, default: []].append(agent.id) }
+            var seen: Set<UUID> = []
+            for agent in agents where seen.insert(agent.id).inserted {
+                if let parent = SessionParents.effectiveParent(of: agent), parent != agent.id {
+                    under[parent, default: []].append(agent.id)
+                }
             }
             self.under = under
         }
+
+        /// The sessions right under this one, any state: O(children), with no walk (#7978).
+        public func children(of id: UUID) -> [Agent] { (under[id] ?? []).compactMap { byID[$0] } }
 
         public func parent(of id: UUID) -> UUID? { byID[id].flatMap(SessionParents.effectiveParent) }
 
@@ -98,7 +104,7 @@ public enum SessionParents {
 
         /// The live sessions right under this one.
         public func liveChildren(of id: UUID) -> Int {
-            (under[id] ?? []).count { byID[$0].map { $0.state != .archived } ?? false }
+            children(of: id).count { $0.state != .archived }
         }
 
         /// The levels from this session up to the top, itself the first: 1 at the top.
@@ -137,7 +143,10 @@ public enum SessionParents {
         /// Why `child` (nil for a session not started yet) cannot go under `lead`, or nil.
         /// With `anyRole` (#7938, the flag `session-refs`), any live session can be a parent,
         /// as the daemon allows since #7936; else only a lead.
-        public func refusal(moving child: Agent?, under lead: Agent, anyRole: Bool = false) -> Refusal? {
+        /// `childHeight` is `height(of: child.id)` when the caller has it already: a picker or a
+        /// drag works it out once for every lead it checks (#7978).
+        public func refusal(moving child: Agent?, under lead: Agent, anyRole: Bool = false,
+                            childHeight: Int? = nil) -> Refusal? {
             guard anyRole ? SessionParents.isEligibleParent(lead) : SessionParents.isLead(lead) else {
                 return .notLead(SessionParents.title(lead))
             }
@@ -147,7 +156,7 @@ public enum SessionParents {
                     return .cycle(lead: SessionParents.title(lead), session: SessionParents.title(child))
                 }
             }
-            let levels = levels(of: lead.id) + 1 + (child.map { height(of: $0.id) } ?? 0)
+            let levels = levels(of: lead.id) + 1 + (child.map { childHeight ?? height(of: $0.id) } ?? 0)
             if levels > SessionParents.levelsMost { return .tooDeep(levels: levels) }
             var children = liveChildren(of: lead.id)
             if let child, parent(of: child.id) == lead.id, child.state != .archived { children -= 1 }
@@ -182,17 +191,30 @@ public enum SessionParents {
     /// `folder` first, then by title. The child itself is left out.
     /// With `anyRole` (#7938), every live session is listed, of any role.
     public static func choices(for child: Agent?, folder: URL?, in agents: [Agent], anyRole: Bool = false) -> [Choice] {
-        let index = Index(agents)
-        let leads = agents.filter { (anyRole ? isEligibleParent($0) : isLead($0)) && $0.id != child?.id }
+        choices(for: child, folder: folder, in: Index(agents), anyRole: anyRole)
+    }
+
+    /// The same, from an index the caller keeps (#7978): each lead's count reads only its
+    /// direct children, and the moving subtree's height is worked out once.
+    public static func choices(for child: Agent?, folder: URL?, in index: Index, anyRole: Bool = false) -> [Choice] {
+        let leads = index.byID.values.filter { (anyRole ? isEligibleParent($0) : isLead($0)) && $0.id != child?.id }
+        let childHeight = child.map { index.height(of: $0.id) }
         return leads.map { lead in
-            let kids = index.descendants(of: lead.id).filter { index.parent(of: $0.id) == lead.id && $0.state != .archived }
+            let kids = index.children(of: lead.id).filter { $0.state != .archived }
             return Choice(lead: lead, under: kids.count, isDirector: kids.contains(where: isLead),
-                          refusal: index.refusal(moving: child, under: lead, anyRole: anyRole))
+                          refusal: index.refusal(moving: child, under: lead, anyRole: anyRole, childHeight: childHeight))
         }
         .sorted { first, second in
             let a = first.lead.folderPath == folder, b = second.lead.folderPath == folder
             if a != b { return a }
-            return first.title.localizedStandardCompare(second.title) == .orderedAscending
+            switch first.title.localizedStandardCompare(second.title) {
+            case .orderedAscending: return true
+            case .orderedDescending: return false
+            // The index's order is a dictionary's: the same titles go by start, then id.
+            case .orderedSame:
+                if first.lead.createdAt != second.lead.createdAt { return first.lead.createdAt < second.lead.createdAt }
+                return first.id.uuidString < second.id.uuidString
+            }
         }
     }
 

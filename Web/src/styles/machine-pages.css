@@ -182,6 +182,8 @@
 .setup-step.done .setup-mark { color: var(--tint-vouched); opacity: 1; }
 .setup-step.needs-you .setup-mark { color: var(--tint-attention); opacity: 1; }
 .setup-step.failed .setup-mark { color: var(--tint-failure); opacity: 1; }
+.setup-step .setup-mark.warned { color: var(--tint-warning); opacity: 1; }
+.setup-warning { display: flex; align-items: baseline; gap: 6px; color: var(--tint-warning); }
 .setup-words { display: flex; flex-direction: column; min-width: 0; }
 .setup-line { overflow-wrap: anywhere; }
 .setup-time { font-variant-numeric: tabular-nums; }

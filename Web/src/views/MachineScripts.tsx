@@ -3,9 +3,11 @@ import type { Store } from "../model/store";
 import type { ControlMachine, MachineSetupStep, SetupRootCommand, SetupRootLog, SetupScript } from "../protocol/generated";
 import { Capability } from "../protocol/capabilities.generated";
 import { describe } from "../model/errors";
+import { rootCommandAfter, rootCommandLead, rootSudoWarning } from "../model/machineSetup";
 import { flagOn } from "../model/featureFlags";
 import { signRecord } from "../wire/lockRecords";
 import { EditDiff } from "./chat/Rows";
+import { Icon } from "./Icon";
 import { LastUpdate } from "./LastUpdate";
 import { Modal } from "./Modal";
 
@@ -142,8 +144,12 @@ export function RootSetupActions({ store, row, failed = false }: { store: Store;
         <Modal label={title} close={() => setMode(undefined)} keep={() => checking}>
           <div class="sheet-body">
             <h2>{title}</h2>
-            {mode === "command" && <p>Run this command on {row.name} only. It uses sudo to run your approved root.sh. Select Check after it finishes.</p>}
-            {command && <pre class="setup-output">{command.command}</pre>}
+            {mode === "command" && <p>{rootCommandLead(row.name, failed)}</p>}
+            {command && <>
+              <pre class="setup-output">{command.command}</pre>
+              <p class="small quiet">{rootCommandAfter}</p>
+            </>}
+            {mode === "command" && <p class="small setup-warning"><Icon name="triangle-alert" />{rootSudoWarning(row.name)}</p>}
             {log && <>
               {log.cut && <p class="small quiet">Last 64 KB</p>}
               <pre class="setup-output">{log.text || "root.sh has no log on this machine."}</pre>

@@ -33,6 +33,8 @@ type documentBinding struct {
 	ID   string `json:"id"`
 	Path string `json:"path"`
 	Mode string `json:"mode"`
+	// session is a checkout that a session asked for in a linked worktree (#7995).
+	session bool
 }
 
 type documentCheckout struct {
@@ -107,6 +109,7 @@ func (d *Daemon) scanDocuments(ctx context.Context) {
 			}
 		}
 	}
+	d.sweepSessionDocuments()
 	active := make(map[string]bool)
 	for root, folder := range roots {
 		for _, doc := range d.boundDocuments(folder, root) {
@@ -201,6 +204,8 @@ func (d *Daemon) documentBindings(folder, directory string) (string, []documentB
 		}
 		if directory == folder {
 			bindings = append(bindings, inventory.bindings...)
+		} else {
+			bindings = append(bindings, d.sessionBindings(folder, directory, topic)...)
 		}
 	}
 	return topic, bindings
@@ -224,7 +229,7 @@ func (d *Daemon) boundDocuments(folder, directory string) []documentCheckout {
 		ask := wire.ArtifactDocumentAsk{Folder: store.FolderURL(folder), Topic: topic, ID: binding.ID, Path: binding.Path, Mode: binding.Mode}
 		switch binding.Mode {
 		case artifacts.Owned:
-			if directory != folder || !strings.HasPrefix(binding.Path, artifacts.OwnedDirectory) {
+			if directory != folder && !binding.session || !strings.HasPrefix(binding.Path, artifacts.OwnedDirectory) {
 				continue
 			}
 		case artifacts.Tracked:
@@ -386,7 +391,7 @@ func (d *Daemon) syncDocument(ctx context.Context, root *os.Root, doc documentCh
 
 func installSyncedDocument(root *os.Root, doc documentCheckout, info os.FileInfo, digest string, state wire.ArtifactDocumentState) error {
 	if doc.ask.Mode == artifacts.Owned {
-		if err := excludeOwnedDocuments(doc.root); err != nil {
+		if err := excludeOwnedDocuments(doc.root, store.FolderPath(doc.ask.Folder)); err != nil {
 			return err
 		}
 	}

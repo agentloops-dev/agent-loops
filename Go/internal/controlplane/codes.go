@@ -360,9 +360,10 @@ func ToolsetFolder() string {
 }
 
 // toolsetFileNames are the only files /v1/toolsets/ hands out (#1312): what a Linux host
-// needs to install a Node toolset itself, for the runtimes machines/install installs that way.
+// needs to install a Node toolset itself, for the runtimes machines/install installs that way,
+// and OpenCode's archive manifest, which pins the vendor's Linux builds (#8123).
 var toolsetFileNames = func() map[string]bool {
-	names := map[string]bool{}
+	names := map[string]bool{"opencode/manifest.json": true}
 	for _, runtime := range []string{"claude", "codex"} {
 		for _, file := range []string{"manifest.json", "package.json", "package-lock.json"} {
 			names[runtime+"/"+file] = true

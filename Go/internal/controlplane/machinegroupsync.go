@@ -143,7 +143,7 @@ func (m *Methods) registerMachineGroup(ctx context.Context, request wire.Machine
 		return wire.MachineGroup{}, err
 	}
 	m.s.announce("machineGroupRegistered", saved.ID, person)
-	listed, err := m.s.syncMachineGroup(ctx, saved.ID, pools, nil)
+	listed, err := m.s.syncMachineGroup(ctx, saved.ID, pools, nil, nil)
 	if err != nil || listed == nil {
 		m.s.machineGroupChanged(*saved)
 		return saved.MachineGroup, nil
@@ -184,7 +184,7 @@ func (m *Methods) refreshMachineGroup(ctx context.Context, id, person string) (w
 		return wire.MachineGroup{}, m.s.providersOff()
 	}
 	pools, listErr := m.s.listPools(ctx, group.Owner, group.Provider)
-	listed, err := m.s.syncMachineGroup(ctx, id, pools, listErr)
+	listed, err := m.s.syncMachineGroup(ctx, id, pools, listErr, nil)
 	if err != nil {
 		return wire.MachineGroup{}, groupWriteRefusal(err)
 	}
@@ -231,16 +231,22 @@ func (s *Service) syncAllMachineGroups(ctx context.Context) {
 		err   error
 	}
 	listed := map[source]listing{}
-	for _, group := range groups {
+	for i, group := range groups {
 		key := source{group.Provider, group.Owner}
 		got, ok := listed[key]
 		if !ok {
 			got.pools, got.err = s.listPools(ctx, group.Owner, group.Provider)
 			listed[key] = got
 		}
-		if _, err := s.syncMachineGroup(ctx, group.ID, got.pools, got.err); err != nil {
+		// The groups read once for the whole run, each kept as it is saved, so one run
+		// reads each group's record a few times, not once for each other group (#8120).
+		saved, err := s.syncMachineGroup(ctx, group.ID, got.pools, got.err, groups)
+		if err != nil {
 			s.log("machine groups: could not keep the list of " + group.ID + ": " + err.Error())
 			continue
+		}
+		if saved != nil {
+			groups[i] = *saved
 		}
 		s.queueGroupInstalls(ctx, group.ID)
 	}
@@ -281,8 +287,9 @@ type groupPlan struct {
 
 // syncMachineGroup lists one group and keeps what the list says. pools is the provider's
 // pool list, or poolsErr why it failed. A failed or partial list keeps every member as it
-// was and says why in listProblem.
-func (s *Service) syncMachineGroup(ctx context.Context, id string, pools []wire.ProviderMachineGroup, poolsErr error) (*records.MachineGroupRecord, error) {
+// was and says why in listProblem. others is every group as the caller read it, or nil to
+// read them here; a retry after a change reads them again.
+func (s *Service) syncMachineGroup(ctx context.Context, id string, pools []wire.ProviderMachineGroup, poolsErr error, others []records.MachineGroupRecord) (*records.MachineGroupRecord, error) {
 	s.groupSync.Lock()
 	defer s.groupSync.Unlock()
 	group, err := s.machineGroups.Get(ctx, id)
@@ -314,9 +321,10 @@ func (s *Service) syncMachineGroup(ctx context.Context, id string, pools []wire.
 		if listErr != nil {
 			group.ListProblem = new(shortWords(failureWords(listErr), 1024))
 		} else {
-			others, err := s.machineGroups.List(ctx)
-			if err != nil {
-				return nil, err
+			if others == nil || attempt > 0 {
+				if others, err = s.machineGroups.List(ctx); err != nil {
+					return nil, err
+				}
 			}
 			plan = s.planMembers(*group, members, others, now)
 			group.Desired, group.Min, group.Max = pool.Desired, pool.Min, pool.Max

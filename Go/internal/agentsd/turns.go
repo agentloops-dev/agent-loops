@@ -406,6 +406,11 @@ func (d *Daemon) materializeStart(r, original wire.StartRequest, by startedBy, p
 	t := now()
 	a := d.newStartedAgent(r, by, path, options, pick, client, t)
 	a.Worktree = wt
+	// An attached owned document is checked out in the final folder before the session
+	// is saved (#7995); the Brief names it once it is there.
+	if r.Attachments, _, err = d.attachAgentDocuments(context.Background(), &a, r.Attachments); err != nil {
+		return "", err
+	}
 	if by.replaces != nil {
 		prepareAllowanceSuccessor(&a, by.replaces, r)
 	}

@@ -87,6 +87,15 @@ test("the steps fold after a day", () => {
   assert.equal(w.foldedLine(setup(6), at(222 + 86400)), null);
 });
 
+test("the projects step says Pull projects and Retry follows the Mac's rule (#7625)", () => {
+  assert.equal(w.setupStepNames.projects, "Pull projects");
+  assert.equal(w.showsRetry({ id: "smoke", state: "waiting" }), false);
+  assert.equal(w.showsRetry({ id: "smoke", state: "waiting", nextAttemptAt: start + 30 }), true);
+  assert.equal(w.showsRetry({ id: "smoke", state: "failed" }), true);
+  assert.equal(w.stepLine({ id: "projects", state: "waiting", nextAttemptAt: start + 30, detail: "No route" }, at(0)), "Trying again in 30 s: No route");
+  assert.equal(w.stepLine({ id: "projects", state: "done", detail: "No projects to prepare" }), "No projects to pull.");
+});
+
 test("Your set-up has its own name and holds Pull projects while it waits", () => {
   const root = { id: "root", state: "done" };
   const user = { id: "user", state: "needs-you", detail: "Waiting for this machine to be in your lock." };
@@ -99,6 +108,36 @@ test("Your set-up has its own name and holds Pull projects while it waits", () =
   assert.equal(w.stepLine(projects), "Not yet");
 });
 
+test("Root set-up done with a warning says Not run, with no time (#7154, #7159, #7161)", () => {
+  const notRun = { id: "root", state: "done", startedAt: start, endedAt: start + 1, warning: true,
+    detail: "Codespaces can’t run root set-up. Put it in the image." };
+  assert.equal(w.isWarned(notRun), true);
+  assert.equal(w.isWarned({ ...notRun, warning: false }), false);
+  assert.equal(w.stepLine(notRun), "Codespaces can’t run root set-up. Put it in the image.");
+  assert.equal(w.stepTime(notRun), null);
+});
+
+test("Your set-up's wait for a secret shows the machine's words (#7156, #7161)", () => {
+  const waits = { id: "user", state: "needs-you", detail: "Open Dragon Rider to send GH_TOKEN to this machine." };
+  assert.equal(w.stepLine(waits), "Open Dragon Rider to send GH_TOKEN to this machine.");
+  const steps = [{ id: "create", state: "done" }, waits, { id: "projects", state: "waiting" }];
+  assert.equal(w.setupSidebarLine({ steps, startedAt: start }), "Setting up · 2 of 3 · Your set-up");
+});
+
+test("a failed Your set-up on a ready machine says Set-up failed (#7155, #7161)", () => {
+  const ready = setup(8, { readyAfter: 222 });
+  ready.steps[5] = { id: "user", state: "failed", startedAt: start, error: "setup.sh ended with exit 1" };
+  assert.equal(w.setupChip(ready), "Set-up failed · step 6 of 8");
+});
+
+test("Root set-up's words are the Mac's (#7154, #7159, #7161)", () => {
+  assert.equal(w.rootFailedAdvice("dev"), "Fix root.sh, then make a new machine: dev can’t run it again by itself. "
+    + "Or copy a command that you run as root there, then press Try Again. You can start sessions here.");
+  assert.equal(w.rootCommandLead("dev", true), "Run this as root, or with sudo, on dev:");
+  assert.equal(w.rootCommandLead("box", false),
+    "No provider makes box, so Agent Loops can’t be root there. Run this as root, or with sudo, on box:");
+  assert.equal(w.rootCommandAfter, "It runs the root.sh that you approved, once. Then press Check.");
+  assert.equal(w.rootSudoWarning("box"), "Where your user on box has sudo, agents there can become root too.");
 test("Root set-up and Your set-up link to root.sh and setup.sh (#7929)", async () => {
   const { stepScript } = await load("src/views/MachineScripts.tsx");
   assert.equal(stepScript({ id: "root", state: "done" }), "root");

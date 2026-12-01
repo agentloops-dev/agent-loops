@@ -11906,6 +11906,34 @@ export interface OutsideAccounts {
 }
 
 /**
+ * An owned document that a prompt can attach. Attach it as a resource link to its ref; the host
+ * checks it out in the session's folder before the prompt goes.
+ */
+export interface OwnedDocument {
+  /** agents:artifact:<topic>#<id> */
+  ref: string;
+  /** Its path in the folder, under .agents/artifacts/. */
+  path: string;
+  title: string;
+}
+
+/**
+ * artifacts/owned's answer: empty when the folder has no project, the artifacts feature is off or
+ * this machine has no access.
+ */
+export interface OwnedDocumentList {
+  documents: OwnedDocument[];
+}
+
+/**
+ * artifacts/owned (#7995): the owned documents that a prompt in this folder can attach. The folder
+ * is a joined folder, or a linked worktree of one.
+ */
+export interface OwnedDocumentsAsk {
+  folder: URLString;
+}
+
+/**
  * What the host says on a folder's pull request when it merges (#2352): nothing (off, the default),
  * the tokens and time only, or the cost too. Kept in the folder's .agents/folder.json, so the
  * repo's people choose what a public repo publishes.
@@ -19070,6 +19098,11 @@ export interface WorkflowWriteRequest {
 export interface WorkflowsListRequest {
   folder?: URLString;
   scope?: "folder" | "user";
+  /**
+   * Only this workflow of the folder, from the files as last read: no new scan of every folder's
+   * workflows (#7888).
+   */
+  workflowID?: string;
 }
 
 export type WorktreeChoice =
@@ -20988,6 +21021,9 @@ export const Shapes: Record<string, { required: readonly string[]; optional: rea
   OrgRoutesMine: { required: ["routes"], optional: [] },
   OutsideAccount: { required: ["service"], optional: ["description", "address", "username", "plan", "monthlyCostUsd", "card", "secret", "twoFactor", "issue", "made", "edited", "lastOp", "tokenExpires", "notes", "projects", "addedBy", "askBeforeUse"] },
   OutsideAccounts: { required: ["accounts"], optional: [] },
+  OwnedDocument: { required: ["ref", "path", "title"], optional: [] },
+  OwnedDocumentList: { required: ["documents"], optional: [] },
+  OwnedDocumentsAsk: { required: ["folder"], optional: [] },
   PagesChangedNotification: { required: ["folder", "folders"], optional: [] },
   ParentNotice: { required: ["id", "about", "change", "at"], optional: ["runtimeID", "was", "again"] },
   ParentNotices: { required: [], optional: ["pending", "more", "sentWith", "sent"] },
@@ -21570,7 +21606,7 @@ export const Shapes: Record<string, { required: readonly string[]; optional: rea
   WorkflowSummary: { required: ["workflow", "isArchived", "isEnabled", "nextFireAtByTrigger", "isRunning", "holdsAFire", "queued"], optional: ["scope", "content", "overLimit", "totalLimit", "nextFireAt", "lastOutcome", "causingEvent", "causingEventName", "hearsFor", "readyMadeUpdatedAt", "newerReadyMade", "awaitingApproval", "deniedHere", "lastFiredAt", "lastFiredBy", "cooldownEndsAt", "hoursOpenAt", "offReason", "standingAgentID", "mcpTriggers", "approvedFrom", "broadcastReachable", "broadcastsReadAt", "lastEndedBroadcast", "broadcasts"] },
   WorkflowTo: { required: ["labels"], optional: ["notLabels", "runtime", "account", "eventCredential"] },
   WorkflowWriteRequest: { required: ["workflowID", "content"], optional: [] },
-  WorkflowsListRequest: { required: [], optional: ["folder", "scope"] },
+  WorkflowsListRequest: { required: [], optional: ["folder", "scope", "workflowID"] },
   WorktreeRemovalRequest: { required: ["root", "confirmed", "folder"], optional: [] },
   WorktreeRemoved: { required: ["removedBranch"], optional: [] },
   WorktreeSize: { required: ["bytes", "partial"], optional: [] },
