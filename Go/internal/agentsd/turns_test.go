@@ -445,8 +445,7 @@ func (f *fakeRuntime) Prompt(ctx context.Context, p sdk.PromptRequest) (sdk.Prom
 		return sdk.PromptResponse{StopReason: sdk.StopReasonCancelled}, nil
 	}
 	if strings.Contains(text, "wait for me") {
-		<-ctx.Done()
-		return sdk.PromptResponse{StopReason: sdk.StopReasonCancelled}, nil
+		return waitForMe(ctx, text, say), nil
 	}
 	// A pause before ending the turn, so a test can open an event wait on this agent
 	// first, as joining a lease's line does mid-turn (#2911).
@@ -528,6 +527,16 @@ func (f *fakeRuntime) Prompt(ctx context.Context, p sdk.PromptRequest) (sdk.Prom
 	say("I wrote hi.txt. ")
 	say("Anything else?")
 	return sdk.PromptResponse{StopReason: sdk.StopReasonEndTurn}, nil
+}
+
+// waitForMe waits to be cancelled; "talk, then wait for me" says something first, as a
+// replacement reading the old chat does (#8037).
+func waitForMe(ctx context.Context, text string, say func(string)) sdk.PromptResponse {
+	if strings.Contains(text, "talk, then wait for me") {
+		say("Reading the earlier session.")
+	}
+	<-ctx.Done()
+	return sdk.PromptResponse{StopReason: sdk.StopReasonCancelled}
 }
 
 // askToWrite asks for permission to write hi.txt. It is true, with the turn's answer,

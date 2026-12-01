@@ -27,6 +27,7 @@ func TestWorkGoalStripUsesCurrentGraphAndResolvesMissingIssue(t *testing.T) {
 	}
 	must(t, os.MkdirAll(filepath.Join(folder, ".agents"), 0o700))
 	must(t, os.WriteFile(filepath.Join(folder, folderConfig), []byte(`{"project":"p1"}`), 0o600))
+	// A project that has not moved its records to docs/goals (#8021) still has a strip.
 	goalsDir := filepath.Join(folder, "planning", "goals", "delivery")
 	must(t, os.MkdirAll(goalsDir, 0o700))
 	must(t, os.WriteFile(filepath.Join(goalsDir, "ship.md"), []byte(planningGoalFixture), 0o600))

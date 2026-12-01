@@ -51,7 +51,9 @@ private struct MeetingDetails: View {
                 if let readAt {
                     LastUpdateText(read: readAt)
                 }
-                MeetingActionItemsSection(items: items, failed: failedItem) { item, field, attempted in
+                MeetingActionItemsSection(items: items, failed: failedItem) { item in
+                    await desk.withdrawActionItem(item)
+                } edit: { item, field, attempted in
                     edit(item, field, attempted)
                 }
                 MeetingNotesSection(
@@ -150,12 +152,13 @@ private struct MeetingDisclosure<Content: View>: View {
 private struct MeetingActionItemsSection: View {
     let items: [DaemonAPI.MeetingActionItem]
     let failed: MeetingFailedItem?
+    let withdraw: (DaemonAPI.MeetingActionItem) async -> Void
     let edit: (DaemonAPI.MeetingActionItem, DaemonAPI.MeetingActionItemField, String?) -> Void
 
     @State private var expanded = true
 
     private var detail: String {
-        let open = items.filter { $0.state == .proposed || $0.state == .approved }.count
+        let open = items.filter { $0.state == .proposed || $0.state == .approved || $0.state == .filing }.count
         let filed = items.filter { $0.state == .filed }.count
         return "\(MeetingLines.filedCount(filed)) · \(MeetingLines.actionCount(open))"
     }
@@ -165,9 +168,6 @@ private struct MeetingActionItemsSection: View {
             MeetingDisclosure(title: MeetingLines.actionItemsTitle, expanded: $expanded) {
                 VStack(alignment: .leading, spacing: 8) {
                     Text(detail)
-                        .appText(.fine)
-                        .foregroundStyle(Paper.secondary)
-                    Text(MeetingLines.agentAsksBeforeFiling)
                         .appText(.fine)
                         .foregroundStyle(Paper.secondary)
                     if items.isEmpty {
@@ -181,7 +181,9 @@ private struct MeetingActionItemsSection: View {
                         .padding(.vertical, 4)
                     } else {
                         ForEach(items) { item in
-                            MeetingActionItemRow(item: item, failed: failed?.itemID == item.id ? failed : nil) { field, attempted in
+                            MeetingActionItemRow(item: item, failed: failed?.itemID == item.id ? failed : nil) {
+                                await withdraw(item)
+                            } edit: { field, attempted in
                                 edit(item, field, attempted)
                             }
                         }
@@ -195,25 +197,50 @@ private struct MeetingActionItemsSection: View {
 private struct MeetingActionItemRow: View {
     let item: DaemonAPI.MeetingActionItem
     let failed: MeetingFailedItem?
+    let withdraw: () async -> Void
     let edit: (DaemonAPI.MeetingActionItemField, String?) -> Void
+
+    @State private var sendingWithdrawal = false
+
+    private var withdrawTitle: String? {
+        guard item.fileAfter != nil else { return nil }
+        switch item.state {
+        case .proposed, .filing: return MeetingLines.cancelFiling
+        case .filed: return MeetingLines.closeIssue
+        case .canceling: return item.filingError == nil ? nil : MeetingLines.checkFiling
+        default: return nil
+        }
+    }
 
     private var stateSymbol: String {
         switch item.state {
         case .filed, .approved: "checkmark.circle.fill"
-        case .dismissed: "xmark.circle.fill"
-        case .proposed: "circle"
+        case .dismissed, .closed: "xmark.circle.fill"
+        case .proposed, .filing, .canceling: "circle"
         }
     }
 
     private var stateColor: Color {
         switch item.state {
         case .filed, .approved: Paper.forgeDone
-        case .dismissed: Paper.secondary
-        case .proposed: Paper.edge
+        case .dismissed, .closed: Paper.secondary
+        case .proposed, .filing, .canceling: Paper.edge
         }
     }
 
     private var dueTitle: String { item.due ?? item.dueOn ?? MeetingLines.dueChip }
+
+    private var status: String? {
+        switch item.state {
+        case .filed: MeetingLines.filedLabel
+        case .filing: item.filingError == nil ? MeetingLines.filing : nil
+        case .canceling:
+            item.filingError == nil ? (item.issue == nil ? MeetingLines.cancelingFiling : MeetingLines.closingIssue) : nil
+        case .closed: MeetingLines.closedIssue
+        case .dismissed: item.fileAfter == nil ? MeetingLines.dismissedLine : MeetingLines.canceledFiling
+        default: nil
+        }
+    }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 7) {
@@ -225,24 +252,50 @@ private struct MeetingActionItemRow: View {
                     .appText(.reading)
                     .foregroundStyle(item.state == .dismissed ? Paper.secondary : Paper.ink)
                     .fixedSize(horizontal: false, vertical: true)
-            }
-            HStack(spacing: 6) {
-                MeetingChip(title: item.owner ?? MeetingLines.ownerChip,
-                            isEmpty: item.owner == nil,
-                            failed: failed?.field == .owner) { edit(.owner, nil) }
-                MeetingChip(title: dueTitle,
-                            isEmpty: item.due == nil && item.dueOn == nil,
-                            failed: failed?.field == .due) { edit(.due, nil) }
-                if item.state == .filed {
-                    Text(MeetingLines.filedLabel)
-                        .appText(.fine)
-                        .foregroundStyle(Paper.forgeDone)
+                Spacer(minLength: 0)
+                if let withdrawTitle {
+                    Button {
+                        sendingWithdrawal = true
+                        Task {
+                            await withdraw()
+                            sendingWithdrawal = false
+                        }
+                    } label: {
+                        Image(icon: "xmark")
+                    }
+                    .buttonStyle(.borderless)
+                    .help(withdrawTitle)
+                    .accessibilityLabel(withdrawTitle)
+                    .disabled(sendingWithdrawal)
                 }
-                if item.state == .dismissed {
-                    Text(MeetingLines.dismissedLine)
+            }
+            if item.fileAfter == nil {
+                HStack(spacing: 6) {
+                    MeetingChip(title: item.owner ?? MeetingLines.ownerChip,
+                                isEmpty: item.owner == nil,
+                                failed: failed?.field == .owner) { edit(.owner, nil) }
+                    MeetingChip(title: dueTitle,
+                                isEmpty: item.due == nil && item.dueOn == nil,
+                                failed: failed?.field == .due) { edit(.due, nil) }
+                }
+            }
+            if let status {
+                Text(status)
+                    .appText(.fine)
+                    .foregroundStyle(item.state == .filed ? Paper.forgeDone : Paper.secondary)
+            }
+            if item.state == .proposed, item.filingError == nil, let fileAfter = item.fileAfter {
+                TimelineView(.periodic(from: .now, by: 1)) { context in
+                    Text(MeetingLines.filesIn(max(0, Int(ceil(fileAfter.timeIntervalSince(context.date))))))
                         .appText(.fine)
                         .foregroundStyle(Paper.secondary)
                 }
+            }
+            if let filingError = item.filingError {
+                Text(filingError)
+                    .appText(.fine)
+                    .foregroundStyle(Paper.lineFailure)
+                    .fixedSize(horizontal: false, vertical: true)
             }
             if !item.editedByPerson.isEmpty {
                 Text(MeetingLines.editedByYou)

@@ -248,4 +248,57 @@ struct DashboardTests {
         #expect(board([]).isEmpty)
         #expect(board([]).sections.isEmpty)
     }
+
+    // MARK: A row moves 2 seconds after its state changes (#5770)
+
+    func held(_ agents: [Agent], groups: [String: AgentGroup] = [:], hold: inout Dashboard.Hold, at: TimeInterval) -> Dashboard.Board {
+        Dashboard.board(agents: agents, group: { groups[$0.title ?? ""] ?? $0.group() }, hold: &hold,
+                        now: now.addingTimeInterval(at), calendar: calendar)
+    }
+
+    @Test func aRowShowsItsNewMarkAtOnceAndMovesAfterTwoSeconds() {
+        var hold = Dashboard.Hold()
+        let a = agent("a", labels: ["#1"])
+        _ = held([a], groups: ["a": .running], hold: &hold, at: 0)
+        let early = held([a], groups: ["a": .waiting], hold: &hold, at: 1)
+        #expect(early.count(.working) == 1)
+        #expect(early.count(.waiting) == 0)
+        #expect(early.rows[.working]?.first?.mark == .waiting)
+        #expect(hold.nextDue == now.addingTimeInterval(3))
+        let late = held([a], groups: ["a": .waiting], hold: &hold, at: 3)
+        #expect(late.count(.working) == 0)
+        #expect(late.count(.waiting) == 1)
+        #expect(hold.nextDue == nil)
+    }
+
+    @Test func aChangeBackWithinTwoSecondsDoesNotMoveTheRow() {
+        var hold = Dashboard.Hold()
+        let a = agent("a", labels: ["#1"])
+        _ = held([a], groups: ["a": .running], hold: &hold, at: 0)
+        _ = held([a], groups: ["a": .waiting], hold: &hold, at: 1)
+        _ = held([a], groups: ["a": .running], hold: &hold, at: 1.5)
+        let b = held([a], groups: ["a": .running], hold: &hold, at: 5)
+        #expect(b.count(.working) == 1)
+        #expect(b.count(.waiting) == 0)
+    }
+
+    @Test func eachChangeRestartsTheTwoSeconds() {
+        var hold = Dashboard.Hold()
+        let a = agent("a", labels: ["#1"])
+        _ = held([a], groups: ["a": .running], hold: &hold, at: 0)
+        _ = held([a], groups: ["a": .waiting], hold: &hold, at: 1)
+        _ = held([a], groups: ["a": .needsAttention], hold: &hold, at: 2)
+        #expect(held([a], groups: ["a": .needsAttention], hold: &hold, at: 3.5).count(.working) == 1)
+        #expect(held([a], groups: ["a": .needsAttention], hold: &hold, at: 4).count(.needsYou) == 1)
+    }
+
+    @Test func aNewRowShowsAtOnceAndALeavingRowStaysTwoSeconds() {
+        var hold = Dashboard.Hold()
+        let a = agent("a", labels: ["#1"])
+        #expect(held([a], hold: &hold, at: 0).count(.working) == 1)
+        #expect(held([], hold: &hold, at: 1).count(.working) == 1)
+        let gone = held([], hold: &hold, at: 3)
+        #expect(gone.isEmpty)
+        #expect(hold.nextDue == nil)
+    }
 }
