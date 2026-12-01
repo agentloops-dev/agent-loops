@@ -81,7 +81,7 @@ func TestWorkGoalStripUsesCurrentGraphAndResolvesMissingIssue(t *testing.T) {
 	want := wire.WorkGoalSummary{Ref: goal.Ref, Title: "Ship work", Done: 1, Total: 3, Open: 1, Blocked: 1,
 		Unresolved: 1, IssueRefs: []string{open.Ref, closed.Ref, missing.Ref}, Status: wire.WorkGoalStatusBlocked,
 		Description: new("People can deliver work."), Document: new("## Success criteria\n\n- Someone can trace a release to its issue."),
-		Issues: []wire.WorkLaneIssue{{Ref: open.Ref, Blockers: []wire.WorkLaneBlocker{}}}}
+		Issues: []wire.WorkLaneIssue{{Ref: open.Ref, Blockers: []wire.WorkLaneBlocker{}, Blocked: new(true)}}}
 	got := read("p1")
 	if !got.Resolving || len(got.Goals) != 1 || !reflect.DeepEqual(got.Goals[0], want) {
 		t.Fatalf("strip before forge responds = %+v, want %+v with resolving", got, want)
@@ -105,6 +105,7 @@ func TestWorkGoalStripUsesCurrentGraphAndResolvesMissingIssue(t *testing.T) {
 
 	must(t, st.PutSnapshot(lineage.Snapshot{Ref: blocker.Ref, Type: blocker.Kind, State: lineage.SnapshotClosed, UpdatedAt: wire.DateOf(now.Add(time.Second))}))
 	want.Blocked, want.Status = 0, wire.WorkGoalStatusInProgress
+	want.Issues[0].Blocked = nil // Its blocker closed (#8027).
 	if got = read("p1"); len(got.Goals) != 1 || !reflect.DeepEqual(got.Goals[0], want) {
 		t.Fatalf("strip after closing the blocker = %+v, want %+v", got, want)
 	}
@@ -164,6 +165,7 @@ func TestPlanningRowsNameTheirOpenSessions(t *testing.T) {
 	seeded(t, d, folder, func(a *wire.Agent) {
 		a.Title = new("Old try")
 		a.State = wire.AgentStateArchived
+		a.ArchivedReason = new(wire.AgentArchivedReasonByUser)
 		a.Labels = []wire.SessionLabel{{Value: "#12", Owner: wire.SessionLabelOwnerAgent}}
 	})
 

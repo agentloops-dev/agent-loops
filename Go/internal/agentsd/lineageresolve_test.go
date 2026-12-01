@@ -318,6 +318,7 @@ func TestResolveLookupsArePaced(t *testing.T) {
 	defer d.Shutdown()
 	folder := t.TempDir()
 	d.repos = map[string]forgeRepo{folder: {"github", "alexec/agents"}}
+	seeded(t, d, folder, nil) // A session there makes the folder one the lookups ask in.
 	var mu sync.Mutex
 	var at []time.Time
 	d.resolveLookup = func(_ context.Context, _ string, _ forgeRepo, _ string, n int) (wire.LineageResolved, error) {
