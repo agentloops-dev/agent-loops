@@ -131,3 +131,46 @@ func (p *Providers) GroupHistory(_ context.Context, person string, id wire.Provi
 	}
 	return wire.MachineGroupHistory{Events: events, Next: page.Next}, nil
 }
+
+// GroupCarrier is the machine that carries the provider, or "" for none: the member installs
+// of its groups are counted for each carrying machine.
+func (p *Providers) GroupCarrier(id wire.ProviderID) string {
+	record, ok := p.record(string(id))
+	if !ok {
+		return ""
+	}
+	return deref(record.Machine)
+}
+
+// InstallGroupMember installs Agents on a machine group's member (#7971): the provider's
+// carrying machine runs install.sh with code over its own ssh to destination, so no key or
+// token leaves it. The owner must still be able to use the provider.
+func (p *Providers) InstallGroupMember(_ context.Context, owner string, id wire.ProviderID, destination, name, code string) error {
+	record, ok := p.record(string(id))
+	if !ok {
+		return providerFailure("That provider was removed.")
+	}
+	if !p.MayUse(owner, record) {
+		return providerFailure("The group's owner can no longer use the provider %s.", record.Name)
+	}
+	machine := deref(record.Machine)
+	if machine != "" && p.router.Online(machine) && !p.router.HostCan(machine, wire.CapProvidersCarry6) {
+		return providerFailure("Update %s, which carries %s, to install on machine group members.", p.hostName(machine), record.Name)
+	}
+	p.mu.Lock()
+	if p.installing == nil {
+		p.installing = map[string]int{}
+	}
+	p.installing[machine]++
+	p.mu.Unlock()
+	defer func() {
+		p.mu.Lock()
+		if p.installing[machine]--; p.installing[machine] <= 0 {
+			delete(p.installing, machine)
+		}
+		p.mu.Unlock()
+	}()
+	_, err := Ask(p.router, machine, p.hostName(machine), wire.CallProvidersSSH.Name, wire.ProviderSSH{
+		Provider: id, Op: "installMember", Destination: destination, Name: &name, HostCode: &code}, carriedInstallPatience)
+	return err
+}

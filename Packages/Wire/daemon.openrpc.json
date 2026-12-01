@@ -130,6 +130,11 @@
       "name": "providers.carry/4",
       "by": "host",
       "description": "The host accepts the original providers/carry calls, including joinMarker. Group reads require providers.carry/5."
+    },
+    {
+      "name": "providers.carry/6",
+      "by": "host",
+      "description": "providers/ssh takes installMember (#7971): the host installs Agents on a machine group's member over its own ssh, with no codespace or token, and takes the member's host key the first time."
     }
   ],
   "components": {

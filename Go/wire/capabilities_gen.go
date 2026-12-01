@@ -226,6 +226,7 @@ const CapProvidersCarry2 = "providers.carry/2"
 const CapProvidersCarry3 = "providers.carry/3"
 const CapProvidersCarry4 = "providers.carry/4"
 const CapProvidersCarry5 = "providers.carry/5"
+const CapProvidersCarry6 = "providers.carry/6"
 const CapProvidersOauth1 = "providers.oauth/1"
 const CapProvidersProjects1 = "providers.projects/1"
 const CapProviders1 = "providers/1"
@@ -1331,5 +1332,6 @@ var DeclaredCapabilities = map[string][]string{
 		"auto.weights/1",
 		"host.user-parts/1",
 		"providers.carry/4",
+		"providers.carry/6",
 	},
 }
