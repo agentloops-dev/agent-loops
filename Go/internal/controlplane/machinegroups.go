@@ -131,6 +131,42 @@ func (m *Methods) machineGroupMethod(ctx context.Context, method string, params 
 			return nil, err
 		}
 		return m.setMachineGroup(ctx, request, person)
+	case "machineGroups/discover":
+		request, err := require[wire.MachineGroupDiscover](params, "MachineGroupDiscover")
+		if err != nil {
+			return nil, err
+		}
+		return m.discoverMachineGroups(ctx, request, person)
+	case "machineGroups/register":
+		request, err := require[wire.MachineGroupRegister](params, "MachineGroupRegister")
+		if err != nil {
+			return nil, err
+		}
+		return m.registerMachineGroup(ctx, request, person)
+	case "machineGroups/refresh":
+		request, err := require[wire.MachineGroupRequest](params, "MachineGroupRequest")
+		if err != nil {
+			return nil, err
+		}
+		return m.refreshMachineGroup(ctx, request.ID, person)
+	case "machineGroups/history":
+		query, err := require[wire.MachineGroupHistoryQuery](params, "MachineGroupHistoryQuery")
+		if err != nil {
+			return nil, err
+		}
+		return m.machineGroupHistory(ctx, query, person)
+	case "machineGroups/linkMember":
+		request, err := require[wire.MachineGroupLinkMember](params, "MachineGroupLinkMember")
+		if err != nil {
+			return nil, err
+		}
+		return m.linkMachineGroupMember(ctx, request, person)
+	case "machineGroups/remove":
+		request, err := require[wire.MachineGroupRemove](params, "MachineGroupRemove")
+		if err != nil {
+			return nil, err
+		}
+		return m.removeMachineGroup(ctx, request, person, from)
 	default:
 		return nil, notFound(method)
 	}

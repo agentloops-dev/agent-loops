@@ -237,6 +237,11 @@ type Service struct {
 	// Warm pools (#5363): with the providers, on a single copy.
 	pools         *warmPools
 	machineGroups records.MachineGroups
+	// The provider calls of machine groups (#7970): the providers, or a test's stand-in.
+	groupSource  MachineGroupProvider
+	groupHistory MachineGroupHistoryProvider
+	// groupSync keeps one list or link of a group at a time.
+	groupSync sync.Mutex
 	// The other copies over this store, and the leases (US3); nil for a single copy.
 	mesh *mesh
 	// The origin peers dial, which a copy's key exchange is bound to.
@@ -404,6 +409,7 @@ func New(cfg Config) (*Service, error) {
 			s.log(fmt.Sprintf("providers: no folder at %s: %v", cfg.ProviderHome, err))
 		}
 		s.providers = s.makeProviders()
+		s.groupSource, s.groupHistory = s.providers, s.providers
 	}
 	if cfg.PublicWeb != "" {
 		s.openPage(cfg)
@@ -559,6 +565,7 @@ func (s *Service) Start(ctx context.Context) (int, error) {
 	if s.providers != nil && s.phase.now() != phaseReceiving {
 		s.providers.Start()
 		s.resumePendingJoinDelivery()
+		s.startMachineGroups()
 	}
 	go s.watchJoinFile()
 	s.log(fmt.Sprintf("listening on %s:%d for %s", s.cfg.Bind, port, s.cfg.URL))

@@ -69,6 +69,13 @@ func TestMachineGroupRevisionsAndTenants(t *testing.T) {
 	if saved != nil {
 		t.Fatal("the tombstone was visible")
 	}
+	again, err := a.Put(ctx, groupRecord("pool"), 0)
+	must(t, err)
+	if again.ID == group.ID {
+		t.Fatal("a removed group's ID came back")
+	}
+	_, err = a.Remove(ctx, again.ID, again.Rev, now)
+	must(t, err)
 	must(t, a.Sweep(ctx, now.Add(-time.Hour)))
 	object, err := shared.Get(ctx, "a/"+machineGroupKey(group.ID))
 	must(t, err)
