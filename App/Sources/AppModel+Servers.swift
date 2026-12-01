@@ -273,11 +273,13 @@ extension AppModel {
 
     /// Try Again on a machine's set-up (#5357): runs the failed step and the ones after it.
     func retrySetup(_ host: MachineRef) async {
-        await machineCall(DaemonAPI.Method.hostsRetrySetup, host)
+        // The control plane sends control/hostChanged when it saves the retry.
+        await controlCall(DaemonAPI.Method.hostsRetrySetup, DaemonAPI.MachineRequest(host: host), refreshMachines: false)
     }
 
     func retrySetup(_ host: MachineRef, step: DaemonAPI.MachineSetupStep.ID) async {
-        await controlCall(DaemonAPI.Method.hostsRetrySetup, DaemonAPI.MachineSetupRetryRequest(host: host, step: step))
+        await controlCall(DaemonAPI.Method.hostsRetrySetup, DaemonAPI.MachineSetupRetryRequest(host: host, step: step),
+                          refreshMachines: false)
     }
 
     /// Remove… on a registered machine (#3973): Agents forgets it; the computer stays.
@@ -289,11 +291,11 @@ extension AppModel {
         await controlCall(method, DaemonAPI.MachineRequest(host: host))
     }
 
-    func controlCall(_ method: String, _ params: some Encodable & Sendable) async {
+    func controlCall(_ method: String, _ params: some Encodable & Sendable, refreshMachines: Bool = true) async {
         guard let controlRequests else { return }
         do {
             _ = try await controlRequests.call(method, params)
-            await syncControlHosts(controlRequests)
+            if refreshMachines { await syncControlHosts(controlRequests) }
         } catch let error as JSONRPCError {
             problem = HostProblem.controlRefusal(error)
         } catch {
