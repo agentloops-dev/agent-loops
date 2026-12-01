@@ -179,7 +179,7 @@ public enum Dashboard {
     /// neither is a row of its own.
     ///
     /// Finished work is not on the board (Alex, #5695): a session that is done, paused or archived
-    /// is left out, unless it failed, has a card for the person, or is done and not read yet (#5850:
+    /// is left out (one the person archived never makes a row, #7964), unless it failed, has a card for the person, or is done and not read yet (#5850:
     /// it is listed under Done until the person opens it). A row whose sessions are all
     /// left out stays only while its pull request needs something: an approval, or failing checks.
     /// Rows and the sessions on them keep their order while they work: the oldest first, by when
@@ -199,8 +199,10 @@ public enum Dashboard {
 
         for agent in agents {
             let g = group(agent)
-            // An archived session can still name a pull request that needs the person, but only for the day.
+            // A session the person archived is gone from the board (#7964). One an agent archived can
+            // still name a pull request that needs the person, but only for the day.
             if g == .archived {
+                guard agent.archivedReason != .byUser else { continue }
                 guard let at = agent.archivedAt, calendar.isDate(at, inSameDayAs: now) else { continue }
             }
             let session = Session(agent: agent, mark: g != .archived && asks(agent) ? .needsYou : Mark.of(agent, group: g))
