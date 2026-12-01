@@ -790,6 +790,7 @@ func (st *storedSetup) wire(now time.Time, times map[wire.MachineSetupStepID][]f
 	if st.Ready != nil {
 		out.ReadyAt = optional(wire.DateOf(*st.Ready))
 	}
+	retry := st.retryNext()
 	for _, s := range st.Steps {
 		row := wire.MachineSetupStep{ID: s.ID, State: s.State, Detail: optional(s.Detail), Error: optional(s.Error), FromPool: optional(s.FromPool),
 			Hash: optional(s.Hash), Warning: optional(s.Warning)}
@@ -798,6 +799,9 @@ func (st *storedSetup) wire(now time.Time, times map[wire.MachineSetupStepID][]f
 		}
 		if s.State == wire.MachineSetupStateWaiting && s.NextAttemptAt != nil {
 			row.NextAttemptAt = new(wire.DateOf(*s.NextAttemptAt))
+		}
+		if s.State == wire.MachineSetupStateWaiting && retry != nil && *retry == s.ID {
+			row.RetryQueued = new(true)
 		}
 		if s.Ended != nil {
 			row.EndedAt = optional(wire.DateOf(*s.Ended))
