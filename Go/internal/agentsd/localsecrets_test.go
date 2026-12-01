@@ -26,7 +26,7 @@ func TestLocalSecretsListsWhatAnAgentSaved(t *testing.T) {
 	if err := setSecretDescription(home, "GITHUB_SAM_TOKEN", "The demo account's classic token."); err != nil {
 		t.Fatal(err)
 	}
-	// A secret of the person's (Settings ▸ You ▸ Secrets), as the sync keeps it.
+	// A secret of the person's (Status ▸ Secrets), as the sync keeps it.
 	if err := d.saveSealedSecret(home, "PERSONS_TOKEN", "the-persons-value", sealedFromUser, true); err != nil {
 		t.Fatal(err)
 	}

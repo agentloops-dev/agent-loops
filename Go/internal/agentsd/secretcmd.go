@@ -193,7 +193,7 @@ func (d *Daemon) secretForCommand(agent wire.UUID, name string) (value string, s
 		return "", http.StatusForbidden, name + " has Ask before use, so agentsd never puts its value in a process. " +
 			"Use it with fill_secret or set_ci_secret, which put it where it goes for you, " +
 			"or as ${" + name + "} in the url or a header of an http server in .agents/mcp.json, which agentsd fills on each request. " +
-			"Or a person turns Ask before use off for " + name + " in Settings ▸ Secrets."
+			"Or a person turns Ask before use off for " + name + " in Status ▸ Secrets."
 	}
 	v, ok, expired := d.localSecret(agent, name)
 	if !ok {

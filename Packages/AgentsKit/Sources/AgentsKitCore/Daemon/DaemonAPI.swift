@@ -488,14 +488,14 @@ public enum DaemonAPI {
         public static let browserClear = "browser/clear"
         public static let browserControlState = "browserControl/state"
         public static let browserControlSet = "browserControl/set"
-        /// Secrets for this session only (#3548): Settings ▸ Secrets lists, sets and removes
+        /// Secrets for this session only (#3548): Status ▸ Secrets lists, sets and removes
         /// them on the machine that runs the session. The person's own clients only.
         public static let secretsSessionList = "secrets/sessionList"
         public static let secretsSessionSet = "secrets/sessionSet"
         public static let secretsSessionRemove = "secrets/sessionRemove"
         /// Ask before use on or off (#4014, #4016). The person's own clients only.
         public static let secretsSetNeedsApproval = "secrets/setNeedsApproval"
-        /// Settings ▸ You ▸ Secrets ▸ On This Machine (#5122): the secrets a machine keeps for itself,
+        /// Status ▸ Secrets ▸ On This Machine (#5122): the secrets a machine keeps for itself,
         /// which agents saved there. The person's own clients only.
         public static let secretsLocalList = "secrets/localList"
         /// One of them taken out of the machine's store (#6335).

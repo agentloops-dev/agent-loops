@@ -76,8 +76,6 @@ export const w = {
   usedBy: "Used by",
   noUse: "Not used yet.",
   editNote: "Ask before use and the description are sealed with the value, so type the value again to change them.",
-  settingsLine: "Your secrets are in the sidebar, under Status.",
-  openSecrets: "Open Secrets",
   none: "No secrets yet. Agents ask you for one when they need it, or add one here.",
 } as const;
 

@@ -20,7 +20,7 @@ import (
 // takes only a passkey. The machine's browser has no WebAuthn of its own (#4084); this tool
 // starts it again with WebAuthn (browser.Machine.Passkeys) and puts a software authenticator
 // on each of the session's tabs (browser/passkey.go). The passkeys are kept as one of the
-// person's secrets (Settings ▸ Secrets), as capture_secret keeps a token: put back from it
+// person's secrets (Status ▸ Secrets), as capture_secret keeps a token: put back from it
 // when the agent signs in, and saved to it each time a page makes one or signs in with one
 // (its sign count goes up each time, and a site may refuse one that goes back). The agent
 // never sees a key: it is told how many passkeys there are, for which site. Using a kept
@@ -34,7 +34,7 @@ const passkeyName = "browser_passkey"
 var passkeyTool = json.RawMessage(`{"name":"browser_passkey","title":"Use a software passkey",` +
 	`"description":"Give this session's tabs in the browser a software passkey, for one of your own accounts on a site that takes only a passkey (or for a sudo step that asks for one). ` +
 	`Use a password and a TOTP code where the site takes them. The passkey is a security key in the app with no dialog and no person: it says yes at once. ` +
-	`It is kept as one of the person's secrets (Settings ▸ Secrets), one secret per account. When the secret is set, its passkeys are put back, so the site's passkey sign-in works; ` +
+	`It is kept as one of the person's secrets (Status ▸ Secrets), one secret per account. When the secret is set, its passkeys are put back, so the site's passkey sign-in works; ` +
 	`when it is not, the first passkey the site makes (Add a passkey, Set up a passkey) is saved as it. Each sign-in saves it again. You are told how many passkeys there are, never a key. ` +
 	`Call it before you open the page: the first call starts the browser again with passkeys on, which closes its tabs (sign-ins are kept). ` +
 	`It holds for this session's tabs and every tab it opens after the call, until you call it with off, the tabs close or the browser stops. ` +

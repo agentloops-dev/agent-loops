@@ -33,7 +33,7 @@ extension RemoteModel {
         }
     }
 
-    /// Settings ▸ You ▸ Secrets ▸ On This Machine (#5122): what agents saved on the Mac's host.
+    /// Status ▸ Secrets ▸ On This Machine (#5122): what agents saved on the Mac's host.
     func localSecrets() async throws -> LocalSecrets? {
         do {
             return try await client.call(DaemonAPI.Method.secretsLocalList, DaemonAPI.Empty(), returning: LocalSecrets.self)

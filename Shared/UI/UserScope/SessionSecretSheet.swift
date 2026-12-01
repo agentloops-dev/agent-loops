@@ -1,7 +1,7 @@
 import AgentsKitCore
 import SwiftUI
 
-/// Where Settings ▸ You ▸ Secrets ▸ For One Session reads and writes (#3548): the window's model
+/// Where Status ▸ Secrets ▸ For One Session reads and writes (#3548): the window's model
 /// and the Remote's, each through the Mac's host it reaches (#4032).
 @MainActor
 protocol SessionSecretsSource: AnyObject {
