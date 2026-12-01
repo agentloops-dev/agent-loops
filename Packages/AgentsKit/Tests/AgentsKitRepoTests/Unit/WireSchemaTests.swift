@@ -64,6 +64,20 @@ struct WireSchemaTests {
         keys.allSatisfy { object[$0] != nil }
     }
 
+    @Test func machineGroupResponsesKeepTheirFieldsAtTheTopLevel() throws {
+        let fields = """
+            "id":"group", "name":"Build", "provider":"digitalocean", "providerGroup":"pool",
+            "environment":"test", "owner":"owner", "rev":1
+            """
+        let page = try JSONValue.parse(Data("{\(fields), \"members\":[], \"next\":\"cursor\"}".utf8))
+        let summary = try JSONValue.parse(Data("{\(fields), \"memberCount\":2, \"machineCount\":1}".utf8))
+        #expect(try Self.through(DaemonAPI.MachineGroup.self)(page) == page)
+        #expect(try Self.through(DaemonAPI.MachineGroupSummary.self)(summary) == summary)
+        #expect(throws: DecodingError.self) {
+            try Self.through(DaemonAPI.MachineGroupSummary.self)(page)
+        }
+    }
+
     static let kinds: [Kind] = [
         Kind(name: "Agent", matches: { has($0, "id", "runtimeID", "cwd", "state", "createdAt") }, encode: through(Agent.self)),
         Kind(name: "TranscriptEntry", matches: { has($0, "id", "at", "kind") && $0.count <= 5 },

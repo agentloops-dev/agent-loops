@@ -4296,6 +4296,10 @@ type ControlInstallProgress struct {
 }
 
 type ControlMachine struct {
+	Group *string `json:"group,omitzero"`
+
+	Environment *MachineEnvironment `json:"environment,omitzero"`
+
 	ID MachineRef `json:"id"`
 
 	Name string `json:"name"`
@@ -9934,6 +9938,13 @@ type MachineEnroll struct {
 	PendingSetup *bool `json:"pendingSetup,omitzero"`
 }
 
+type MachineEnvironment string
+
+const MachineEnvironmentDevelopment MachineEnvironment = "development"
+const MachineEnvironmentTest MachineEnvironment = "test"
+const MachineEnvironmentStaging MachineEnvironment = "staging"
+const MachineEnvironmentProduction MachineEnvironment = "production"
+
 // A machine's EventsPage in events/listAll (#5592).
 type MachineEventsPage struct {
 	Machine MachineRef `json:"machine"`
@@ -10011,6 +10022,244 @@ type MachineForgeList struct {
 	MachineName string `json:"machineName"`
 
 	List ForgeList `json:"list"`
+}
+
+type MachineGroup struct {
+	ID string `json:"id"`
+
+	Name string `json:"name"`
+
+	Provider ProviderID `json:"provider"`
+
+	ProviderGroup string `json:"providerGroup"`
+
+	Environment MachineEnvironment `json:"environment"`
+
+	Owner string `json:"owner"`
+
+	Install *MachineGroupInstallApproval `json:"install,omitzero"`
+
+	ListedAt *Date `json:"listedAt,omitzero"`
+
+	ListProblem *string `json:"listProblem,omitzero"`
+
+	Desired *int64 `json:"desired,omitzero"`
+
+	Min *int64 `json:"min,omitzero"`
+
+	Max *int64 `json:"max,omitzero"`
+
+	Rev int64 `json:"rev"`
+
+	Forgotten *bool `json:"forgotten,omitzero"`
+
+	ForgottenAt *Date `json:"forgottenAt,omitzero"`
+
+	Members []MachineGroupMember `json:"members"`
+
+	Next *string `json:"next,omitzero"`
+}
+
+type MachineGroupApproveInstall struct {
+	ID string `json:"id"`
+
+	NewMembers bool `json:"newMembers"`
+
+	SSH MachineGroupSSH `json:"ssh"`
+
+	Rev int64 `json:"rev"`
+}
+
+type MachineGroupDiscover struct {
+	Provider ProviderID `json:"provider"`
+}
+
+type MachineGroupDiscovered struct {
+	ID string `json:"id"`
+
+	Name string `json:"name"`
+
+	State string `json:"state"`
+
+	Desired *int64 `json:"desired,omitzero"`
+
+	Min *int64 `json:"min,omitzero"`
+
+	Max *int64 `json:"max,omitzero"`
+
+	Registered bool `json:"registered"`
+}
+
+type MachineGroupDiscovery struct {
+	Groups []MachineGroupDiscovered `json:"groups"`
+
+	More *int64 `json:"more,omitzero"`
+}
+
+type MachineGroupGet struct {
+	ID string `json:"id"`
+
+	Cursor *string `json:"cursor,omitzero"`
+
+	Limit *int64 `json:"limit,omitzero"`
+}
+
+type MachineGroupHistory struct {
+	Events []MachineGroupHistoryEvent `json:"events"`
+
+	Next *string `json:"next,omitzero"`
+}
+
+type MachineGroupHistoryEvent struct {
+	ID *string `json:"id,omitzero"`
+
+	At Date `json:"at"`
+
+	State string `json:"state"`
+
+	Description *string `json:"description,omitzero"`
+}
+
+type MachineGroupHistoryQuery struct {
+	ID string `json:"id"`
+
+	Cursor *string `json:"cursor,omitzero"`
+}
+
+type MachineGroupInstallAgain struct {
+	ID string `json:"id"`
+
+	Member string `json:"member"`
+}
+
+type MachineGroupInstallApproval struct {
+	ApprovedBy string `json:"approvedBy"`
+
+	ApprovedAt Date `json:"approvedAt"`
+
+	NewMembers bool `json:"newMembers"`
+
+	SSH MachineGroupSSH `json:"ssh"`
+}
+
+type MachineGroupLinkMember struct {
+	ID string `json:"id"`
+
+	Member string `json:"member"`
+
+	Machine MachineRef `json:"machine"`
+}
+
+type MachineGroupListQuery struct {
+	Provider *ProviderID `json:"provider,omitzero"`
+
+	Environment *MachineEnvironment `json:"environment,omitzero"`
+}
+
+type MachineGroupMember struct {
+	ProviderId string `json:"providerId"`
+
+	Name string `json:"name"`
+
+	State string `json:"state"`
+
+	Address *string `json:"address,omitzero"`
+
+	Machine *MachineRef `json:"machine,omitzero"`
+
+	SeenAt Date `json:"seenAt"`
+
+	MissingSince *Date `json:"missingSince,omitzero"`
+
+	Install *MachineGroupMemberInstall `json:"install,omitzero"`
+}
+
+type MachineGroupMemberInstall struct {
+	State string `json:"state"`
+
+	At Date `json:"at"`
+
+	Failure *string `json:"failure,omitzero"`
+}
+
+type MachineGroupRegister struct {
+	Provider ProviderID `json:"provider"`
+
+	ProviderGroup string `json:"providerGroup"`
+
+	Environment MachineEnvironment `json:"environment"`
+
+	Name *string `json:"name,omitzero"`
+}
+
+type MachineGroupRemove struct {
+	ID string `json:"id"`
+
+	RemoveMachines bool `json:"removeMachines"`
+
+	Rev int64 `json:"rev"`
+}
+
+type MachineGroupRequest struct {
+	ID string `json:"id"`
+}
+
+type MachineGroupRevision struct {
+	ID string `json:"id"`
+
+	Rev int64 `json:"rev"`
+}
+
+type MachineGroupSSH struct {
+	User string `json:"user"`
+
+	Port *int64 `json:"port,omitzero"`
+}
+
+type MachineGroupSet struct {
+	ID string `json:"id"`
+
+	Name *string `json:"name,omitzero"`
+
+	Environment *MachineEnvironment `json:"environment,omitzero"`
+
+	Rev int64 `json:"rev"`
+}
+
+type MachineGroupSummary struct {
+	ID string `json:"id"`
+
+	Name string `json:"name"`
+
+	Provider ProviderID `json:"provider"`
+
+	ProviderGroup string `json:"providerGroup"`
+
+	Environment MachineEnvironment `json:"environment"`
+
+	Owner string `json:"owner"`
+
+	Install *MachineGroupInstallApproval `json:"install,omitzero"`
+
+	ListedAt *Date `json:"listedAt,omitzero"`
+
+	ListProblem *string `json:"listProblem,omitzero"`
+
+	Desired *int64 `json:"desired,omitzero"`
+
+	Min *int64 `json:"min,omitzero"`
+
+	Max *int64 `json:"max,omitzero"`
+
+	Rev int64 `json:"rev"`
+
+	Forgotten *bool `json:"forgotten,omitzero"`
+
+	ForgottenAt *Date `json:"forgottenAt,omitzero"`
+
+	MemberCount int64 `json:"memberCount"`
+
+	MachineCount int64 `json:"machineCount"`
 }
 
 // machine/hello, on every connect of an uplink. `implementation` is `swift` or `go` (#1134).
@@ -10100,6 +10349,10 @@ type MachineInstall struct {
 	Tunnel *bool `json:"tunnel,omitzero"`
 
 	Provider *ProviderID `json:"provider,omitzero"`
+
+	Group *string `json:"group,omitzero"`
+
+	Member *string `json:"member,omitzero"`
 
 	Workspace *string `json:"workspace,omitzero"`
 }
@@ -10214,6 +10467,10 @@ type MachineList struct {
 
 // machines/list (#5283): what to show, as the Machines page asks for it. Every field is optional; with none, the answer is the plain array of up to 200 machines, as before. `query` matches a name, id or label, any case. `state`, `provider`, `os` and `version` each match one value; `labels` matches a machine that has every one. `sort` is name (the default), state, lastSeen (latest first) or version. `limit` is 1 to 200 (default 200); `cursor` is the previous answer's `next`.
 type MachineListQuery struct {
+	Group *string `json:"group,omitzero"`
+
+	Environment *MachineEnvironment `json:"environment,omitzero"`
+
 	Query *string `json:"query,omitzero"`
 
 	State *string `json:"state,omitzero"`
@@ -13678,12 +13935,15 @@ type ProviderCarry struct {
 
 	Record JSONValue `json:"record"`
 
+	// The three group calls require providers.carry/5.
 	Call string `json:"call"`
 
+	// The provider group ID for group_members and group_history.
 	Workspace *string `json:"workspace,omitzero"`
 
 	Name *string `json:"name,omitzero"`
 
+	// For group reads, a ProviderGroupPageOptions value.
 	Options JSONValue `json:"options,omitzero"`
 
 	FirstBoot *string `json:"firstBoot,omitzero"`
@@ -13732,11 +13992,47 @@ type ProviderGroup struct {
 	Group *string `json:"group,omitzero"`
 }
 
+type ProviderGroupHistoryPage struct {
+	History []MachineGroupHistoryEvent `json:"history"`
+
+	Next *string `json:"next,omitzero"`
+}
+
+type ProviderGroupMembersPage struct {
+	Members []MachineInfo `json:"members"`
+
+	Next *string `json:"next,omitzero"`
+}
+
+type ProviderGroupPageOptions struct {
+	Cursor *string `json:"cursor,omitzero"`
+}
+
+type ProviderGroupsPage struct {
+	Groups []ProviderMachineGroup `json:"groups"`
+
+	Next *string `json:"next,omitzero"`
+}
+
 type ProviderID string
 
 // providers/list and control/providersChanged.
 type ProviderList struct {
 	Providers []ProviderSummary `json:"providers"`
+}
+
+type ProviderMachineGroup struct {
+	ID string `json:"id"`
+
+	Name string `json:"name"`
+
+	State string `json:"state"`
+
+	Desired *int64 `json:"desired,omitzero"`
+
+	Min *int64 `json:"min,omitzero"`
+
+	Max *int64 `json:"max,omitzero"`
 }
 
 // A provider connected with OAuth (#6072): whose account and team its machine's token is for, and whether the provider still takes it. Never a token.
@@ -13885,6 +14181,7 @@ type ProviderSummary struct {
 
 	Secrets map[string]bool `json:"secrets"`
 
+	// Includes groups when the provider serves both groups_list and group_members.
 	Capabilities []string `json:"capabilities"`
 
 	Contract int64 `json:"contract"`

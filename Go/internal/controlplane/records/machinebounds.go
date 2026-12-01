@@ -23,6 +23,7 @@ const (
 	// machineHelloBytes is what a new machine takes with its first hello, which says its
 	// capabilities.
 	machineHelloBytes = 4 << 10
+	groupMachinesMost = 2000
 )
 
 // MachineLimitError is a write refused at a limit, in the words a person reads.
@@ -49,14 +50,14 @@ func (r *Records) machinesWithin(ctx context.Context, grow int) error {
 	}
 	live, all := int64(grow), int64(grow)
 	r.mu.Lock()
-	control := map[string]bool{}
+	separate := map[string]bool{}
 	for id, h := range r.hosts {
-		if h.record.ControlOnly() {
-			control[HostKey(id)] = true
+		if h.record.ControlOnly() || h.record.Group != nil {
+			separate[HostKey(id)] = true
 		}
 	}
 	for _, k := range listed {
-		if control[k.Key] {
+		if separate[k.Key] {
 			continue
 		}
 		size := k.Size
@@ -90,6 +91,9 @@ func (r *Records) newMachineWithin(ctx context.Context, h MachineRecord) error {
 	if h.ControlOnly() {
 		return nil
 	}
+	if h.Group != nil {
+		return r.groupMachineRoom(h)
+	}
 	return r.machinesWithin(ctx, max(size, machineHelloBytes))
 }
 
@@ -100,6 +104,11 @@ func (r *Records) newMachineWithin(ctx context.Context, h MachineRecord) error {
 func (r *Records) machineChangeWithin(ctx context.Context, before, after MachineRecord) error {
 	if before.ControlOnly() && !after.ControlOnly() {
 		return r.newMachineWithin(ctx, after)
+	}
+	if after.Group != nil && (before.Group == nil || *before.Group != *after.Group) {
+		if err := r.groupMachineRoom(after); err != nil {
+			return err
+		}
 	}
 	was, err := machineSize(before)
 	if err != nil {
@@ -118,7 +127,7 @@ func (r *Records) machineChangeWithin(ctx context.Context, before, after Machine
 	if size > MachineMostBytes {
 		return machineTooLarge(size)
 	}
-	if after.ControlOnly() {
+	if after.ControlOnly() || after.Group != nil {
 		return nil
 	}
 	set := func(h MachineRecord) (int, error) {
@@ -136,6 +145,32 @@ func (r *Records) machineChangeWithin(ctx context.Context, before, after Machine
 		return nil
 	}
 	return r.machinesWithin(ctx, size-was)
+}
+
+// groupMachineRoom runs under the machine write lock when a machine enters a group.
+func (r *Records) groupMachineRoom(next MachineRecord) error {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	if next.Environment == nil || !ValidMachineEnvironment(*next.Environment) || *next.Group == "" {
+		return &MachineLimitError{"A machine in a group needs its group's ID and environment."}
+	}
+	var group, total int
+	for id, host := range r.hosts {
+		if id == next.ID || host.record.Group == nil {
+			continue
+		}
+		total++
+		if *host.record.Group == *next.Group {
+			group++
+		}
+	}
+	if group >= machineGroupMembersMost {
+		return &MachineLimitError{"This machine group can have at most 500 linked machines."}
+	}
+	if total >= groupMachinesMost {
+		return &MachineLimitError{"This organisation can have at most 2,000 machines in groups."}
+	}
+	return nil
 }
 
 func machineSize(h MachineRecord) (int, error) {

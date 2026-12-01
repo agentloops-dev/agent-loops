@@ -1078,6 +1078,9 @@ func (s *Service) sweepServing(events *eventSweep, backupsSwept *string) (sweepR
 			*backupsSwept = day
 		}
 	}
+	if groupErr := records.NewMachineGroups(s.cfg.Store).Sweep(context.Background(), s.now().Add(-tombstonesKept)); groupErr != nil {
+		s.log("machine groups: could not sweep: " + groupErr.Error())
+	}
 	s.sweepRequests(context.Background(), time.Now())
 	// Kept requests not sent for a week, with their attachments (#3647).
 	if s.providers != nil {

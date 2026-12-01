@@ -19,7 +19,7 @@ const maxMachineLabels = 20
 var labelPattern = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9._/-]{0,62}(=[A-Za-z0-9._/:@+-]{1,63})?$`)
 
 // providerKeys are the label keys that only the machine's provider sets.
-var providerKeys = map[string]bool{"os": true, "arch": true, "provider": true}
+var providerKeys = map[string]bool{"os": true, "arch": true, "provider": true, "group": true, "environment": true}
 
 func labelKey(label string) string {
 	key, _, _ := strings.Cut(label, "=")
@@ -28,7 +28,7 @@ func labelKey(label string) string {
 
 // autoLabels are the labels a provider sets itself: os and arch from its platform, and the
 // provider's name when it has one (#5284).
-func autoLabels(h records.MachineRecord) []string {
+func autoLabels(h records.MachineRecord, groupName string) []string {
 	var out []string
 	fields := strings.Fields(strings.ToLower(h.Platform))
 	if len(fields) > 0 {
@@ -47,14 +47,20 @@ func autoLabels(h records.MachineRecord) []string {
 	if link := providers.LinkOf(&h); link != nil && link.Provider != "" {
 		out = append(out, "provider="+strings.ToLower(link.Provider))
 	}
+	if h.Environment != nil {
+		out = append(out, "environment="+string(*h.Environment))
+	}
+	if groupName != "" {
+		out = append(out, "group="+groupName)
+	}
 	return out
 }
 
 // machineLabels are all of a machine's labels, sorted: the provider's and the person's.
-func machineLabels(h records.MachineRecord) []string {
+func machineLabels(h records.MachineRecord, automatic []string) []string {
 	seen := map[string]bool{}
 	var out []string
-	for _, l := range append(autoLabels(h), h.Labels...) {
+	for _, l := range append(append([]string(nil), automatic...), h.Labels...) {
 		if !seen[strings.ToLower(l)] {
 			seen[strings.ToLower(l)] = true
 			out = append(out, l)
