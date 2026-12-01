@@ -16,7 +16,7 @@ import { boardChoices, boardName, withBoard, type WorkProject } from "../model/w
 import { boards, forgeFolders, forgeHosts, loadBoards } from "../model/workLists";
 import {
   Axis, bandGutter, bandRuleY, blockHeight, blockWords, cardRow, chipWidth, chipWords, priorityBand, colourIndex, epicCount, epicRows, errorWords, forWhiteText, hexOf, hit,
-  keepForecasts, planningBands, planningGroups, planningLayout, markWidth, mergeTimelines, nextInRow, noEpicsWords, noMachine, noProject, noProjectTitle, overlapping, lateAfter, Readers,
+  keepForecasts, groupingTitle, planningBands, timelineGrouping, timelineGroupings, type TimelineGrouping, planningGroups, planningLayout, markWidth, mergeTimelines, nextInRow, noEpicsWords, noMachine, noProject, noProjectTitle, overlapping, lateAfter, Readers,
   packSpan, rangeSpan, rangeTitle, rangeWindow, reach, rgbOf, rowCount, rowGap, rowTop, sessionNodes, showTheWeek, startedBySessions,
   timelineLines, timelineRanges, timelineShows, titleWords, titleY, workingNow, zoomed, type Interval, type TimelineBand, type TimelineLine, type TimelineRange,
 } from "../model/workTimeline";
@@ -42,10 +42,12 @@ const kept = remembered("timeline");
 const range = signal<TimelineRange>(choiceFrom(kept, "range", "twoDays", timelineRanges));
 /** The board the epics are narrowed to (#3282), by its url; "" for every board. */
 const board = signal<string>(choiceFrom(kept, "board", ""));
-/** The On hold toggle (#7335): the epics on hold are drawn too. Off by default; kept with the range. */
+/** The On hold switch (#7335, #8020): the epics on hold are drawn too, in grey. Off by default; kept with the range. */
 const held = signal<boolean>(choiceFrom<"" | "on">(kept, "held", "", ["", "on"]) === "on");
-rememberEach("timeline", () => choiceWords({ range: range.value, project: project.value, board: board.value, held: held.value ? "on" : "" },
-  { range: "twoDays", project: "", board: "", held: "" }));
+/** The Goal / Lane switch (#8020), once a person chose one; until then Goal, or Lane when only lanes were read. */
+const grouping = signal<TimelineGrouping | "">(choiceFrom<TimelineGrouping | "">(kept, "group", "", ["", ...timelineGroupings]));
+rememberEach("timeline", () => choiceWords({ range: range.value, project: project.value, board: board.value, held: held.value ? "on" : "",
+  group: grouping.value }, { range: "twoDays", project: "", board: "", held: "", group: "" }));
 /** Where the window is: Now, until the plot is scrolled past an edge. */
 const anchor = signal(Date.now());
 const timeline = signal<Timeline | null>(null);
@@ -291,6 +293,7 @@ export function WorkTimeline({ store }: { store: Store }) {
   const readTimes = [timelineAt, goals.at, lanes.at].filter((at) => at !== undefined);
   const readAt = readTimes.length > 0 ? Math.min(...readTimes) : undefined;
   const refresh = () => { asked.value++; void loadBoards(store, true); };
+  const grouped = timelineGrouping(grouping.value, goals.items.length > 0, lanes.items.length > 0);
   return (
     <div class="work-list timeline-page work-footed">
       {/* The filter bar of parts.md section 4 (note 31 and 32): Project and Board at the leading edge, the title line, then
@@ -312,9 +315,20 @@ export function WorkTimeline({ store }: { store: Store }) {
           )}
         </div>
         <span class="timeline-trailing">
-          {/* The epics on hold too (#7335), dimmed, below the rest. */}
-          <button type="button" class="timeline-now-button timeline-held-toggle" aria-pressed={held.value} title={heldToggleHelp}
-            onClick={() => { held.value = !held.value; }}>{onHoldWords}</button>
+          {/* The bands of one set at a time (#8020), once a machine read goals or lanes. */}
+          {(goals.items.length > 0 || lanes.items.length > 0) && (
+            <div class="diff-choice" role="group" aria-label="Group by">
+              {timelineGroupings.map((g) => (
+                <button key={g} type="button" aria-pressed={grouped === g} onClick={() => { grouping.value = g; }}>{groupingTitle[g]}</button>
+              ))}
+            </div>
+          )}
+          {/* The epics on hold too (#7335), in grey, below the rest of their band; a labelled switch (#8020). */}
+          <label class="switch-row timeline-held-switch" title={heldToggleHelp}>
+            <input type="checkbox" role="switch" checked={held.value}
+              onChange={(e) => { held.value = (e.currentTarget as HTMLInputElement).checked; }} />
+            {onHoldWords}
+          </label>
           <div class="diff-choice" role="group" aria-label="Range">
             {timelineRanges.map((r) => (
               <button key={r} type="button" aria-pressed={range.value === r} onClick={() => { range.value = r; goToNow(); }}>{rangeTitle[r]}</button>
@@ -331,7 +345,7 @@ export function WorkTimeline({ store }: { store: Store }) {
             {t === null && problems.length > 0 && !reading.value
               ? <ErrorStrip lines={problems} retry={refresh} middle title={couldNotReadTimeline} />
               : <Plot timeline={t ?? { epics: [], releases: [] }} drawn={t !== null} reading={reading.value}
-                  goals={goals.items} lanes={lanes.items}
+                  goals={goals.items} lanes={lanes.items} grouping={grouped}
                   working={t ? workingNow(t, sessions.value, Object.values(store.agents.value).flat()) : new Set()} />}
           </>
         )}
@@ -358,9 +372,9 @@ interface Hover { line: TimelineLine; x: number; y: number }
  * Now with grey blocks that shimmer in rows (S10, #5925), never S11. A later read that failed leaves it at full opacity, and the
  * footer says what failed (#5971). `working`: the epics and
  * children a session is in a turn on now (#4265); their blocks glow. */
-function Plot({ timeline: t, drawn, reading, working, goals, lanes }: {
+function Plot({ timeline: t, drawn, reading, working, goals, lanes, grouping: grouped }: {
   timeline: Timeline; drawn: boolean; reading: boolean; working: ReadonlySet<string>;
-  goals: readonly WorkGoalSummary[]; lanes: readonly WorkLaneColumn[];
+  goals: readonly WorkGoalSummary[]; lanes: readonly WorkLaneColumn[]; grouping: TimelineGrouping;
 }) {
   const now = useMinute();
   const scroller = useRef<HTMLDivElement>(null);
@@ -383,7 +397,7 @@ function Plot({ timeline: t, drawn, reading, working, goals, lanes }: {
   useEffect(() => setHover(null), [range.value, anchor.value, nowAsked.value]);
 
   // The band names' gutter at the leading edge takes its width from the plot (#6089, #6093).
-  const membership = planningBands(t, goals, lanes);
+  const membership = planningBands(t, goals, lanes, grouped);
   const source = timelineLines(t, now, true, working, held.value);
   const { lines, bands } = planningLayout(overlapping(source, packSpan(anchor.value)), membership);
   const gutterWidth = bands.some((band) => band.document) ? 156 : bandGutter;
@@ -578,7 +592,8 @@ class Drawing {
   seen(x: number) { return x >= this.seenFrom && x <= this.seenTo; }
 
   /** A block's fill: its feature's colour, darkened until white has 4.5:1. */
-  colour(l: TimelineLine) { return fills[colourIndex(l.feature, fills.length)]!; }
+  /** A block's fill: its feature's colour; an epic on hold's the neutral grey (#8020). */
+  colour(l: TimelineLine) { return l.how.how === "held" ? fills[fills.length - 1]! : fills[colourIndex(l.feature, fills.length)]!; }
 
   /** The epic or a child of it is worked on now, and the block is open at Now. */
   isWorking(l: TimelineLine) { return l.working > 0 && l.from <= this.now && l.end >= this.now; }
