@@ -99,6 +99,9 @@ public struct Workflow: Codable, Hashable, Sendable, Identifiable {
     /// Whether an active broadcast queues agent starts in its folder.
     public var holdStarts: Bool?
     public var holdStartsExceptHigh: Bool?
+    /// From the file's `priority:` (#8047): every session a run starts is started with it, as
+    /// `start_session` sets one, so it wins over the session's issue. `nil` is none.
+    public var priority: SessionPriority?
     /// SHA-256 of the bytes this was read from, or nil when it was not read from a file.
     /// What runs is this copy, so it is this digest that must be the approved one, not
     /// the digest of whatever the file holds when it fires (security review). The
@@ -108,7 +111,7 @@ public struct Workflow: Codable, Hashable, Sendable, Identifiable {
     private enum CodingKeys: String, CodingKey {
         case workflowID, folder, name, triggers, mode, prompt, problem, unknownFields, settings,
              cooldown, hours, enabled, archived, runsOn, whenDone, continueWhenBack, muted, to, until, endMessage, holdStarts,
-             holdStartsExceptHigh
+             holdStartsExceptHigh, priority
     }
 
     /// Whether it is put away.

@@ -11,6 +11,7 @@ agent: standing
 labels: [fix-main, ci]
 when-done: archive
 permission-mode: approve-for-me
+priority: high
 ---
 
 You are the Fix main lane (#5588, spec §6 of #5581). A run of `ci.yml` on `main` failed

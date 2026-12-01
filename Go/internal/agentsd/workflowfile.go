@@ -451,6 +451,11 @@ func workflowSalvageFields(b *wire.Workflow, m map[string]yamlnode.Node) {
 			b.RunsOn = labels
 		}
 	}
+	if t, ok := m["priority"].Text(); ok {
+		if p, ok := workflowPriorityOf(t); ok && p != nil {
+			b.Priority = p
+		}
+	}
 }
 
 // workflowApplyMode sets the agent mode from m, and the problem for a mode or a set of
@@ -552,7 +557,7 @@ func workflowFlagValue(n yamlnode.Node) (v *bool, valid bool) {
 	return nil, false
 }
 
-// workflowApplyPlacement sets when-done and runs-on from m. It gives why they cannot be
+// workflowApplyPlacement sets when-done, runs-on and priority from m. It gives why they cannot be
 // read, or "".
 func workflowApplyPlacement(w *wire.Workflow, m map[string]yamlnode.Node) string {
 	if n, ok := m["when-done"]; ok {
@@ -577,7 +582,27 @@ func workflowApplyPlacement(w *wire.Workflow, m map[string]yamlnode.Node) string
 			w.RunsOn = labels
 		}
 	}
+	if n, ok := m["priority"]; ok {
+		t, isText := n.Text()
+		p, valid := workflowPriorityOf(t)
+		if !isText || !valid {
+			return "`priority:` must be high, medium or low"
+		}
+		w.Priority = p
+	}
 	return ""
+}
+
+// workflowPriorityOf reads priority: (#8047): high, medium or low, and nil for empty or none,
+// as a session's priority has none. valid is false for any other word.
+func workflowPriorityOf(t string) (p *wire.SessionPriority, valid bool) {
+	switch v := wire.SessionPriority(strings.ToLower(strings.TrimSpace(t))); v {
+	case wire.SessionPriorityHigh, wire.SessionPriorityMedium, wire.SessionPriorityLow:
+		return &v, true
+	case "", "none":
+		return nil, true
+	}
+	return nil, false
 }
 
 // workflowCollectUnknownFields keeps each key of m that a workflow file does not know.
@@ -585,7 +610,7 @@ func workflowCollectUnknownFields(w *wire.Workflow, m map[string]yamlnode.Node) 
 	known := map[string]bool{"on": true, "agent": true, "name": true, "permission-mode": true, "runtime": true, "model": true,
 		"labels": true, "effort": true, "options": true, "enabled": true, "archived": true, "cooldown": true, "hours": true, "runs-on": true, "when-done": true,
 		"continue-when-back": true, "permission-requests": true, "sandbox": true, "to": true, "deliver": true,
-		"until": true, "for": true, "match": true, "end-message": true, "hold-starts": true, "hold-starts-except-high": true}
+		"until": true, "for": true, "match": true, "end-message": true, "hold-starts": true, "hold-starts-except-high": true, "priority": true}
 	for k, v := range m {
 		if !known[k] {
 			b, _ := json.Marshal(v.JSON())

@@ -2888,9 +2888,13 @@ public enum DaemonAPI {
         /// `continue-when-back: true` to write (#1918), or false to take the line out. Left
         /// out means left alone, as `whenDone` is.
         public var continueWhenBack: Bool?
+        /// The `priority:` to write (#8047): `high`, `medium` or `low`, and `none` or empty
+        /// takes the line out. Left out means left alone, as `whenDone` is.
+        public var priority: String?
         public init(folder: URL, workflowID: String, settings: WorkflowSettings, cooldown: String? = nil,
                     hours: WorkflowHours? = nil, labels: [String]? = nil, runsOn: [String]? = nil,
-                    whenDone: String? = nil, continueWhenBack: Bool? = nil) {
+                    whenDone: String? = nil, continueWhenBack: Bool? = nil, priority: String? = nil) {
+            self.priority = priority
             self.hours = hours
             self.whenDone = whenDone
             self.continueWhenBack = continueWhenBack
