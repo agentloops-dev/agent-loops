@@ -451,6 +451,11 @@ export interface Agent {
    * changes. Absent until one is written.
    */
   summary?: SessionSummary;
+  worksOn?: SessionWorkRef[];
+  refsRevision?: number;
+  unresolvedRefs?: UnresolvedSessionRef[];
+  legacyRefScope?: SessionRefScope;
+  removedWorkRefs?: SessionWorkRef[];
 }
 
 export type AgentArchivedReason =
@@ -15611,6 +15616,28 @@ export type SessionPrioritySource =
   | "starter"
   | "none";
 
+export interface SessionRefInput {
+  key: SessionRefKey;
+  scopePath?: string;
+  itemKey?: string;
+}
+
+export interface SessionRefKey {
+  provider: string;
+  instance: string;
+  scopeKind: string;
+  scopeID: string;
+  itemKind: string;
+  itemID: string;
+}
+
+export interface SessionRefScope {
+  provider: string;
+  instance: string;
+  scopeKind: string;
+  scopeID: string;
+}
+
 /**
  * A secret kept for one session only (#3548): only that session's agent can use it (fill_secret,
  * its environment, its MCP servers), and its host deletes it when the session is archived. No
@@ -15707,6 +15734,13 @@ export type SessionSummaryState =
   | "writing"
   | "written"
   | "failed";
+
+export interface SessionWorkRef {
+  ref: SessionRefInput;
+  owner: SessionLabelOwner;
+  addedAt: WireDate;
+  legacyLabel?: string;
+}
 
 export interface SessionsListRequest {
   runtimeID: string;
@@ -15814,6 +15848,14 @@ export interface SetPriorityRequest {
 export interface SetProviderRequest {
   runtimeID: string;
   providerID: string;
+}
+
+export interface SetRefsRequest {
+  agentID: UUID;
+  add?: SessionRefInput[];
+  remove?: SessionRefKey[];
+  keepLabels?: string[];
+  expectedRevision?: number;
 }
 
 export interface SetSandboxRequest {
@@ -16711,6 +16753,7 @@ export interface StartRequest {
    * live session on this host labelled lead, within the depth and child limits.
    */
   parentID?: UUID;
+  worksOn?: SessionRefInput[];
 }
 
 /**
@@ -17248,6 +17291,11 @@ export interface UnpushedWork {
 export interface UnqueueRequest {
   agentID: UUID;
   promptID: UUID;
+}
+
+export interface UnresolvedSessionRef {
+  label: string;
+  reason: string;
 }
 
 /**
@@ -20099,7 +20147,7 @@ export const Shapes: Record<string, { required: readonly string[]; optional: rea
   AddFolderRequest: { required: ["folder"], optional: ["project"] },
   Admitted: { required: [], optional: ["client", "host"] },
   AdoptRequest: { required: ["runtimeID", "sessionID", "cwd"], optional: [] },
-  Agent: { required: ["id", "runtimeID", "cwd", "state", "startOptions", "advertisedOptions", "availableCommands", "createdAt", "lastActivityAt"], optional: ["revision", "title", "labels", "priority", "prioritySet", "prioritySource", "runtimeSessionID", "runtimeKeepsCopy", "browserUsedAt", "isUnread", "isMuted", "reportSeenAt", "endedReason", "archivedReason", "usage", "lastTurnUsage", "costToDate", "costCeiling", "tokensToDate", "tokenCeiling", "plans", "background", "additionalDirectories", "mcpServers", "queuedPrompts", "suggestedPrompts", "startedByWorkflow", "purpose", "startedByRun", "startedByAgent", "parent", "parentNotices", "chainDepth", "eventWait", "worktree", "pendingMove", "startingPoint", "startRequestID", "persona", "restartPickUps", "report", "outcomeAsked", "archiveRequest", "afterTurn", "archivedAt", "archiveWhy", "sandboxOverride", "effectiveSandbox", "pendingSandboxFailure", "desktopControlPause", "missingFolder", "listsLeftOut", "titleIsPersons", "runtimeTitle", "madeInRoot", "queuedStart", "branchedFrom", "movedFrom", "fileToSee", "continueWhenBack", "runningTool", "accountID", "auto", "clientPermission", "levels", "voiceHungUpAt", "goal", "project", "summary"] },
+  Agent: { required: ["id", "runtimeID", "cwd", "state", "startOptions", "advertisedOptions", "availableCommands", "createdAt", "lastActivityAt"], optional: ["revision", "title", "labels", "priority", "prioritySet", "prioritySource", "runtimeSessionID", "runtimeKeepsCopy", "browserUsedAt", "isUnread", "isMuted", "reportSeenAt", "endedReason", "archivedReason", "usage", "lastTurnUsage", "costToDate", "costCeiling", "tokensToDate", "tokenCeiling", "plans", "background", "additionalDirectories", "mcpServers", "queuedPrompts", "suggestedPrompts", "startedByWorkflow", "purpose", "startedByRun", "startedByAgent", "parent", "parentNotices", "chainDepth", "eventWait", "worktree", "pendingMove", "startingPoint", "startRequestID", "persona", "restartPickUps", "report", "outcomeAsked", "archiveRequest", "afterTurn", "archivedAt", "archiveWhy", "sandboxOverride", "effectiveSandbox", "pendingSandboxFailure", "desktopControlPause", "missingFolder", "listsLeftOut", "titleIsPersons", "runtimeTitle", "madeInRoot", "queuedStart", "branchedFrom", "movedFrom", "fileToSee", "continueWhenBack", "runningTool", "accountID", "auto", "clientPermission", "levels", "voiceHungUpAt", "goal", "project", "summary", "worksOn", "refsRevision", "unresolvedRefs", "legacyRefScope", "removedWorkRefs"] },
   AgentChanges: { required: ["epoch", "revision", "removed", "all"], optional: [] },
   AgentConfigEditorFile: { required: ["path", "content"], optional: [] },
   AgentConfigEditorRequest: { required: ["kind"], optional: ["folder"] },
@@ -21273,11 +21321,15 @@ export const Shapes: Record<string, { required: readonly string[]; optional: rea
   SessionMovedFrom: { required: ["machine", "at"], optional: [] },
   SessionNotice: { required: ["severity", "title"], optional: ["detail"] },
   SessionParent: { required: ["setAt", "setBy"], optional: ["id"] },
+  SessionRefInput: { required: ["key"], optional: ["scopePath", "itemKey"] },
+  SessionRefKey: { required: ["provider", "instance", "scopeKind", "scopeID", "itemKind", "itemID"], optional: [] },
+  SessionRefScope: { required: ["provider", "instance", "scopeKind", "scopeID"], optional: [] },
   SessionSecret: { required: ["agentID", "title", "name", "setAt"], optional: ["created", "hint", "lastOp", "backedUp", "needsApproval", "description"] },
   SessionSecretRemoveRequest: { required: ["agentID", "name"], optional: [] },
   SessionSecretSetRequest: { required: ["agentID", "name", "value"], optional: ["needsApproval", "description"] },
   SessionSecrets: { required: ["secrets"], optional: [] },
   SessionSummary: { required: ["text", "state"], optional: ["at", "throughTurn", "model"] },
+  SessionWorkRef: { required: ["ref", "owner", "addedAt"], optional: ["legacyLabel"] },
   SessionsListRequest: { required: ["runtimeID", "cwd"], optional: [] },
   SetCeilingRequest: { required: ["agentID"], optional: ["ceiling", "tokenCeiling"] },
   SetClientPermissionRequest: { required: ["agentID"], optional: ["mode"] },
@@ -21295,6 +21347,7 @@ export const Shapes: Record<string, { required: readonly string[]; optional: rea
   SetPinnedRequest: { required: ["folder", "pinned"], optional: [] },
   SetPriorityRequest: { required: ["agentID"], optional: ["priority"] },
   SetProviderRequest: { required: ["runtimeID", "providerID"], optional: [] },
+  SetRefsRequest: { required: ["agentID"], optional: ["add", "remove", "keepLabels", "expectedRevision"] },
   SetSandboxRequest: { required: ["agentID"], optional: ["choice"] },
   SetUnreadRequest: { required: ["agentID", "unread"], optional: [] },
   SetWorkingHoursRequest: { required: ["folder"], optional: ["hours"] },
@@ -21384,7 +21437,7 @@ export const Shapes: Record<string, { required: readonly string[]; optional: rea
   SlashCommand: { required: ["name"], optional: ["description", "inputHint"] },
   SpendCaps: { required: [], optional: ["dailyUSD"] },
   StartOptions: { required: ["values", "extraArguments"], optional: [] },
-  StartRequest: { required: ["runtimeID", "cwd", "prompt", "attachments", "startOptions", "additionalDirectories", "mcpServers", "labels"], optional: ["draftID", "worktree", "requestID", "sandbox", "priority", "persona", "levels", "purpose", "accountID", "voice", "startedFrom", "startedVia", "autoChose", "parentID"] },
+  StartRequest: { required: ["runtimeID", "cwd", "prompt", "attachments", "startOptions", "additionalDirectories", "mcpServers", "labels"], optional: ["draftID", "worktree", "requestID", "sandbox", "priority", "persona", "levels", "purpose", "accountID", "voice", "startedFrom", "startedVia", "autoChose", "parentID", "worksOn"] },
   StartedFrom: { required: ["machine", "agent", "who"], optional: [] },
   StartedMachinePreview: { required: ["host", "name", "state", "unpushed"], optional: ["unknown"] },
   StartingPoint: { required: ["repository", "commit"], optional: [] },
@@ -21425,6 +21478,7 @@ export const Shapes: Record<string, { required: readonly string[]; optional: rea
   UndoTurnResult: { required: ["putBack", "changedSince"], optional: [] },
   UnpushedWork: { required: ["worktree", "folder"], optional: ["branch", "ahead", "unmerged", "uncommitted"] },
   UnqueueRequest: { required: ["agentID", "promptID"], optional: [] },
+  UnresolvedSessionRef: { required: ["label", "reason"], optional: [] },
   UntrustedYourPolicy: { required: ["file", "rules", "revision", "changed", "keeper", "keyID", "lines"], optional: [] },
   Usage: { required: ["used", "size", "at"], optional: ["cost"] },
   UsageBucket: { required: ["cost", "inputTokens", "outputTokens", "thoughtTokens", "cachedReadTokens", "cachedWriteTokens", "turns", "unpricedTurns"], optional: [] },
