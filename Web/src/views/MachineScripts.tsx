@@ -164,3 +164,41 @@ export function RootSetupActions({ store, row, failed = false }: { store: Store;
     </div>
   );
 }
+
+/** The script a set-up step runs, by its name: root.sh for Root set-up, setup.sh for Your set-up (#7929). */
+export function stepScript(step: MachineSetupStep): "root" | "setup" | undefined {
+  return step.id === "root" ? "root" : step.id === "user" ? "setup" : undefined;
+}
+
+/** root.sh or setup.sh as a link on its step (#7929), as the Mac window's: it opens the script on the Mac that keeps
+ * it, in TextEdit, so it does not run. The web page has no editor for it, and cannot write a new one. */
+export function ScriptLink({ store, step }: { store: Store; step: MachineSetupStep }) {
+  const sender = store.macHostID.value;
+  const name = stepScript(step);
+  const [note, setNote] = useState<{ text: string; failed: boolean }>();
+  if (!name || !sender || !showsSetupScripts(store, sender, Capability.hostMachineSetup1) || !store.has(sender, Capability.mac1)) {
+    return null;
+  }
+  const file = `${name}.sh`;
+  const open = async () => {
+    setNote(undefined);
+    try {
+      const { folder, scripts } = await store.link.call("setup/scripts", {}, sender);
+      if (!folder) throw new Error("Your Mac has no home folder for scripts.");
+      if (!scripts.find((script) => script.name === name)?.present) {
+        throw new Error(`${file} is not on your Mac yet. Make it with New ${file} in Settings ▸ Machines ▸ Machine scripts on your Mac.`);
+      }
+      await store.link.call("mac/open", { path: `${folder}/${file}`, app: "TextEdit" }, sender);
+      setNote({ text: `${file} is open in TextEdit on your Mac.`, failed: false });
+    } catch (error) {
+      setNote({ text: describe(error), failed: true });
+    }
+  };
+  return (
+    <span class="setup-script">
+      <button type="button" class="link" title={`Open ${file} to edit it on your Mac. It does not run.`}
+        aria-label={`Edit ${file}`} onClick={() => void open()}>{file}</button>
+      {note && <span class={note.failed ? "small failure" : "small quiet"} role={note.failed ? "alert" : "status"}> {note.text}</span>}
+    </span>
+  );
+}

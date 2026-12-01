@@ -98,3 +98,10 @@ test("Your set-up has its own name and holds Pull projects while it waits", () =
   assert.equal(w.stepLine(projects, at(0), true, true), "Waiting for Your set-up.");
   assert.equal(w.stepLine(projects), "Not yet");
 });
+
+test("Root set-up and Your set-up link to root.sh and setup.sh (#7929)", async () => {
+  const { stepScript } = await load("src/views/MachineScripts.tsx");
+  assert.equal(stepScript({ id: "root", state: "done" }), "root");
+  assert.equal(stepScript({ id: "user", state: "waiting" }), "setup");
+  assert.equal(stepScript({ id: "install", state: "done" }), undefined);
+});

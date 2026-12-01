@@ -23,6 +23,10 @@ struct MachineSetupSection<SignIn: View>: View {
     var onRootCommand: (() -> Void)?
     var onRootLog: (() -> Void)?
     var userSetup: (() -> AnyView)?
+    /// root.sh and setup.sh as links on Root set-up and Your set-up (#7929): opens the script, by
+    /// its name (`root`, `setup`), for editing and never runs it. The Mac window's; the Remote has
+    /// none (Mac + web).
+    var onOpenScript: ((String) -> Void)?
     /// Under step 7, Sign in to runtimes.
     @ViewBuilder let signIn: () -> SignIn
 
@@ -115,6 +119,16 @@ struct MachineSetupSection<SignIn: View>: View {
     private func stepRow(_ step: DaemonAPI.MachineSetupStep, now: Date) -> some View {
         HStack(alignment: .firstTextBaseline, spacing: 8) {
             stepStatus(step, now: now)
+            if let onOpenScript, let script = MachineSetupWords.script(step) {
+                Button("\(script).sh") { onOpenScript(script) }
+                    #if os(macOS)
+                    .buttonStyle(.link)
+                    #else
+                    .buttonStyle(.borderless)
+                    #endif
+                    .help("Open \(script).sh to edit it. It does not run.")
+                    .accessibilityLabel("Edit \(script).sh")
+            }
             if let onRetryStep, MachineSetupWords.showsRetry(step) {
                 Button("Retry") {
                     requestingRetry = true

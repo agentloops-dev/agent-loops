@@ -14,7 +14,7 @@ import { Capability } from "../protocol/capabilities.generated";
 import { needsSignIn } from "./OfflineStrip";
 import { signInRuntime } from "./RuntimeSignInDialog";
 import { Icon, type IconName } from "./Icon";
-import { MachineScriptActions, RootSetupActions, showsSetupScripts } from "./MachineScripts";
+import { MachineScriptActions, RootSetupActions, ScriptLink, showsSetupScripts } from "./MachineScripts";
 import { ask } from "./MessageKinds";
 
 export const marks: Record<MachineSetupState, IconName> = {
@@ -62,6 +62,7 @@ export function MachineSetupSection({ store, row, setup }: { store: Store; row: 
               <span class="small quiet setup-line">{stepLine(step, now, hostAnswers(row.state), waitingForUser)}</span>
             </span>
             <span class="small quiet setup-time">{stepTime(step, now)}</span>
+            {row.id !== store.macHostID.value && <ScriptLink store={store} step={step} />}
             {step.id === "root" && step.state === "failed" && <RootSetupActions store={store} row={row} failed />}
             {step.id === "user" && scripts && <MachineScriptActions store={store} row={row} step={step} />}
             {step.id === "signIn" && (step.state === "running" || step.state === "needs-you") && (

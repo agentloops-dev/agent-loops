@@ -22,6 +22,8 @@ struct MachinePage: View {
     @State private var readAt: Date?
     /// Root set-up by hand, and root.log (#7159).
     @State private var rootSheet: RootSheet?
+    /// Why root.sh or setup.sh did not open from its step (#7929).
+    @State private var scriptProblem: String?
     @AppStorage(FeatureFlag.machineScripts.key, store: WindowDefaults.store) private var scriptsOn = false
 
     private var name: String { model.hosts.label(host) }
@@ -71,6 +73,9 @@ struct MachinePage: View {
                                             onRootLog: { rootSheet = .log },
                                             userSetup: model.showsMachineScripts(host) ? {
                                                 AnyView(MachineScriptsSection(host: host, row: row))
+                                            } : nil,
+                                            onOpenScript: model.showsMachineScriptsSettings && host != .mac ? { name in
+                                                Task { scriptProblem = await model.openSetupScript(name) }
                                             } : nil) {
                             MachineSignInCards(host: host)
                         }
@@ -135,6 +140,12 @@ struct MachinePage: View {
             }
         }
         .navigationTitle(name)
+        .alert("The script can’t be opened", isPresented: Binding(get: { scriptProblem != nil },
+                                                                 set: { if !$0 { scriptProblem = nil } })) {
+            Button("OK", role: .cancel) {}
+        } message: {
+            Text(scriptProblem ?? "")
+        }
         .sheet(item: $rootSheet) { shown in
             switch shown {
             case .command(let failed): RootCommandSheet(host: host, name: name, failed: failed).paperSheet()

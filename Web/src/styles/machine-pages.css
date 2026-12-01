@@ -186,6 +186,7 @@
 .setup-line { overflow-wrap: anywhere; }
 .setup-time { font-variant-numeric: tabular-nums; }
 .setup-actions { grid-column: 2 / -1; }
+.setup-script { grid-column: 2 / -1; }
 .setup-sign-in { grid-column: 2 / -1; list-style: none; margin: 4px 0 0; padding: 0; }
 .setup-sign-in li { display: flex; align-items: center; gap: 8px; justify-content: space-between; padding: 8px 12px; margin-top: 4px;
   border: 1px solid var(--paper-rule); border-radius: var(--radius-control); background: var(--paper-raised); }
