@@ -11,6 +11,7 @@ import (
 	"sort"
 	"strconv"
 	"strings"
+	"sync/atomic"
 	"syscall"
 	"unicode/utf8"
 
@@ -85,9 +86,14 @@ func defaultWorkflowName(id string) string {
 	return strings.Join(words, " ")
 }
 
+// workflowFileReads counts readWorkflowFile's calls, so a test can bound how often a
+// status or schedule read goes to the files (#7888).
+var workflowFileReads atomic.Int64
+
 // readWorkflowFile is WorkflowFile.read: the bytes of a file of its own, not a link, and
 // the digest of them.
 func readWorkflowFile(path string) (text, digest string, why string) {
+	workflowFileReads.Add(1)
 	fi, err := os.Lstat(path)
 	if err != nil {
 		return "", "", "This file could not be read"

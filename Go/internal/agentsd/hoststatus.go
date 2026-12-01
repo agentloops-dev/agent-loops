@@ -52,22 +52,32 @@ func (d *Daemon) hostStatus() wire.MachineStatus {
 
 // nextScheduled is this host's next scheduled workflow, for the control plane's wake-up
 // call (#1004): the soonest due of the ones that run here and could fire, as their pages say.
+// It reads the workflows as the clock's last scan left them and works out only when each
+// fires, not a whole summary (#7888): the clock scans the files on the same 15 seconds.
 func (d *Daemon) nextScheduled() wire.MachineSchedule {
-	var best *wire.WorkflowSummary
-	for _, s := range d.workflowSummaries("") {
-		if s.NextFireAt == nil || s.IsArchived || !s.IsEnabled || s.AwaitingApproval != nil || s.DeniedHere != nil || s.OverLimit != nil {
-			continue
-		}
-		if best == nil || *s.NextFireAt < *best.NextFireAt || *s.NextFireAt == *best.NextFireAt && s.Workflow.Name < best.Workflow.Name {
-			s := s
-			best = &s
+	d.workflowMu.Lock()
+	defer d.workflowMu.Unlock()
+	if d.workflowFiles == nil {
+		d.scanLocked()
+	}
+	over := d.ceilingsLocked()
+	var best *wire.Date
+	var name string
+	for folder, ws := range d.workflowFiles {
+		for id, f := range ws {
+			if folder != d.personalHome() && !d.listedHere(f.wf) {
+				continue
+			}
+			at := d.nextFireLocked(folder, id, f, over)
+			if at != nil && (best == nil || *at < *best || *at == *best && f.wf.Name < name) {
+				best, name = at, f.wf.Name
+			}
 		}
 	}
 	if best == nil {
 		return wire.MachineSchedule{}
 	}
-	name := best.Workflow.Name
-	return wire.MachineSchedule{At: best.NextFireAt, Workflow: &name}
+	return wire.MachineSchedule{At: best, Workflow: &name}
 }
 
 // reviseHostStatus says machine/status when it has changed, to a control plane this host has.

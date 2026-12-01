@@ -20343,6 +20343,9 @@ type WorkflowsListRequest struct {
 	Folder *URL `json:"folder,omitzero"`
 
 	Scope *string `json:"scope,omitzero"`
+
+	// Only this workflow of the folder, from the files as last read: no new scan of every folder's workflows (#7888).
+	WorkflowID *string `json:"workflowID,omitzero"`
 }
 
 type WorktreeChoice struct {
