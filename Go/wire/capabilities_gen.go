@@ -16,6 +16,7 @@ const CapAgentsStartNow1 = "agents.start-now/1"
 const CapAgents1 = "agents/1"
 const CapApprovals1 = "approvals/1"
 const CapArtifact1 = "artifact/1"
+const CapArtifactsAttach1 = "artifacts.attach/1"
 const CapArtifactsBrowse1 = "artifacts.browse/1"
 const CapArtifactsDocument1 = "artifacts.document/1"
 const CapArtifactsPolicy1 = "artifacts.policy/1"
@@ -357,6 +358,7 @@ var HostCapabilities = pairs([][2]string{
 	{"approvals/answer", "approvals/1"},
 	{"approvals/read", "approvals/1"},
 	{"artifact/write", "artifact/1"},
+	{"artifacts/owned", "artifacts.attach/1"},
 	{"attention/pending", "attention/1"},
 	{"auto/mappings", "auto/1"},
 	{"auto/preview", "auto/1"},

@@ -174,6 +174,8 @@ public enum DaemonAPI {
         /// Files under an agent's folders matching what follows an `@`, found on the
         /// Mac, so a phone can name them too (033).
         public static let filesMention = "files/mention"
+        /// The owned documents a prompt in a folder can attach (#7995).
+        public static let artifactsOwned = "artifacts/owned"
         /// An agent's folder, file and changes, read by the daemon for a device that has
         /// no disk to read (034). The Mac's own panes read the disk themselves; these are
         /// the same readers, behind the same scope as `show_file`.
