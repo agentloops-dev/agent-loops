@@ -18348,6 +18348,20 @@ export interface WorkGoalSummary {
   /** Current linked issues, excluding issues known to be deleted. */
   issueRefs?: string[];
   status: WorkGoalStatus;
+  /**
+   * The goal's intended outcome as Markdown (#8027). Absent when the host could not read the
+   * document.
+   */
+  description?: string;
+  /**
+   * The rest of the goal's document as Markdown, without its title and intended outcome (#8027). At
+   * most 16 KB; absent when the host could not read the document or it has nothing more.
+   */
+  document?: string;
+  /**
+   * The goal's open issues, in the work order of forge/next (#8027). Each one's blockers are empty.
+   */
+  issues?: WorkLaneIssue[];
 }
 
 export interface WorkLaneBlocker {
@@ -18371,6 +18385,13 @@ export interface WorkLaneColumn {
   title: string;
   issues: WorkLaneIssue[];
   incomplete: boolean;
+  /** The lane's rationale as Markdown (#8027). Absent when the host could not read the document. */
+  description?: string;
+  /**
+   * The rest of the lane's document as Markdown, without its title and rationale (#8027). At most
+   * 16 KB; absent when the host could not read the document or it has nothing more.
+   */
+  document?: string;
 }
 
 export interface WorkLaneIssue {
@@ -21507,11 +21528,11 @@ export const Shapes: Record<string, { required: readonly string[]; optional: rea
   WorkDismissLeadRequest: { required: ["node"], optional: [] },
   WorkGoalStrip: { required: ["goals", "resolving"], optional: [] },
   WorkGoalStripRequest: { required: ["project"], optional: [] },
-  WorkGoalSummary: { required: ["ref", "title", "done", "total", "open", "blocked", "unresolved", "status"], optional: ["issueRefs"] },
+  WorkGoalSummary: { required: ["ref", "title", "done", "total", "open", "blocked", "unresolved", "status"], optional: ["issueRefs", "description", "document", "issues"] },
   WorkLaneBlocker: { required: ["ref", "lanes", "unresolved"], optional: [] },
   WorkLaneBoard: { required: ["lanes", "resolving"], optional: [] },
   WorkLaneBoardRequest: { required: ["project"], optional: [] },
-  WorkLaneColumn: { required: ["ref", "title", "issues", "incomplete"], optional: [] },
+  WorkLaneColumn: { required: ["ref", "title", "issues", "incomplete"], optional: ["description", "document"] },
   WorkLaneIssue: { required: ["ref", "title", "blockers"], optional: [] },
   WorkLaneName: { required: ["ref", "title"], optional: [] },
   WorkLeadSuggestion: { required: ["node", "title", "done", "total", "start"], optional: ["url", "folder", "milestone", "due", "high", "ui", "standing"] },
