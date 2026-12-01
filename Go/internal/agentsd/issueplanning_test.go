@@ -155,8 +155,8 @@ func planningIssueDaemon(t *testing.T) (*Daemon, *conn, *fakeForgeGitHub) {
 	d, c, gh, _ := forgeDaemon(t)
 	folder := d.repoFolder(forgeRepo{"github", "alexec/agents"})
 	for rel, contents := range map[string]string{
-		"planning/goals/ship.md": planningGoalFixture,
-		"planning/lanes/planning.md": strings.Replace(planningLaneFixture,
+		"docs/goals/ship.md": planningGoalFixture,
+		"docs/lanes/planning.md": strings.Replace(planningLaneFixture,
 			`repo:upstream/work is:issue is:open label:"feature:planning" label:"needs review"`,
 			"repo:alexec/agents is:issue is:open label:feature:work", 1),
 	} {
