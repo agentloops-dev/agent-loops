@@ -1010,6 +1010,16 @@ type Artifact struct {
 
 	// Total bytes in the current version, when known.
 	Size *int64 `json:"size,omitzero"`
+
+	Branches map[string]ArtifactBranchHeads `json:"branches,omitzero"`
+
+	LatestBranch *string `json:"latestBranch,omitzero"`
+}
+
+type ArtifactBranchHeads struct {
+	Head string `json:"head"`
+
+	Heads []string `json:"heads,omitzero"`
 }
 
 // A machine reads or captures a bound document in one of its joined folders.
@@ -1227,6 +1237,9 @@ type ArtifactPut struct {
 	Tombstone *bool `json:"tombstone,omitzero"`
 
 	Layers []ArtifactLayerPut `json:"layers"`
+
+	// Resolve the current competing heads on this tracked branch. Parents must match the entire current head set.
+	ResolutionBranch *string `json:"resolutionBranch,omitzero"`
 }
 
 // artifacts/put's answer.
@@ -1246,6 +1259,8 @@ type ArtifactRestore struct {
 	Version string `json:"version"`
 
 	ExpectedHead string `json:"expectedHead"`
+
+	Branch *string `json:"branch,omitzero"`
 }
 
 // One version: its manifest, as the record and the log say it.
@@ -1280,6 +1295,10 @@ type ArtifactVersion struct {
 	Enforcement *string `json:"enforcement,omitzero"`
 
 	LockMode *string `json:"lockMode,omitzero"`
+
+	Branch *string `json:"branch,omitzero"`
+
+	Revision *string `json:"revision,omitzero"`
 }
 
 // artifacts/versions's answer: newest first.
@@ -1303,6 +1322,8 @@ type ArtifactVersionsAsk struct {
 
 	// Require the artifacts feature and access to an existing project.
 	ProjectScoped *bool `json:"projectScoped,omitzero"`
+
+	Branch *string `json:"branch,omitzero"`
 }
 
 type ArtifactWriteRequest struct {

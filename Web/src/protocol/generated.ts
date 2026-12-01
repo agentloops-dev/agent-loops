@@ -963,6 +963,13 @@ export interface Artifact {
   updated: string;
   /** Total bytes in the current version, when known. */
   size?: number;
+  branches?: Record<string, ArtifactBranchHeads>;
+  latestBranch?: string;
+}
+
+export interface ArtifactBranchHeads {
+  head: string;
+  heads?: string[];
 }
 
 /** A machine reads or captures a bound document in one of its joined folders. */
@@ -1134,6 +1141,11 @@ export interface ArtifactPut {
   /** Delete: a version with no layers that marks the artifact deleted; its versions are kept. */
   tombstone?: boolean;
   layers: ArtifactLayerPut[];
+  /**
+   * Resolve the current competing heads on this tracked branch. Parents must match the entire
+   * current head set.
+   */
+  resolutionBranch?: string;
 }
 
 /** artifacts/put's answer. */
@@ -1149,6 +1161,7 @@ export interface ArtifactRestore {
   ref: string;
   version: string;
   expectedHead: string;
+  branch?: string;
 }
 
 /** One version: its manifest, as the record and the log say it. */
@@ -1171,6 +1184,8 @@ export interface ArtifactVersion {
   hold?: boolean;
   enforcement?: string;
   lockMode?: "retention" | "compliance";
+  branch?: string;
+  revision?: string;
 }
 
 /** artifacts/versions's answer: newest first. */
@@ -1190,6 +1205,7 @@ export interface ArtifactVersionsAsk {
   limit?: number;
   /** Require the artifacts feature and access to an existing project. */
   projectScoped?: boolean;
+  branch?: string;
 }
 
 export interface ArtifactWriteRequest {
@@ -20273,7 +20289,8 @@ export const Shapes: Record<string, { required: readonly string[]; optional: rea
   Approval: { required: ["kind", "key", "title", "line", "actions"], optional: ["digest", "since", "agentID"] },
   ApprovalAnswer: { required: ["folder", "kind", "key", "action"], optional: ["digest", "note"] },
   ApprovalReadRequest: { required: ["folder", "kind", "key"], optional: [] },
-  Artifact: { required: ["id", "topic", "ref", "name", "kind", "head", "versions", "created", "updated"], optional: ["labels", "heads", "deleted", "size"] },
+  Artifact: { required: ["id", "topic", "ref", "name", "kind", "head", "versions", "created", "updated"], optional: ["labels", "heads", "deleted", "size", "branches", "latestBranch"] },
+  ArtifactBranchHeads: { required: ["head"], optional: ["heads"] },
   ArtifactDocumentAsk: { required: ["folder", "topic", "id", "path", "mode"], optional: ["branch", "revision", "head", "knownContent", "captureID", "capture", "author", "cursor", "layer"] },
   ArtifactDocumentBinding: { required: ["id", "path"], optional: [] },
   ArtifactDocumentState: { required: ["head", "content", "diverged"], optional: ["restore", "bindings", "next", "layer"] },
@@ -20287,12 +20304,12 @@ export const Shapes: Record<string, { required: readonly string[]; optional: rea
   ArtifactPolicyResult: { required: ["revision", "configured", "effective", "enforcement"], optional: ["lockMode", "retainUntil", "hold", "notice"] },
   ArtifactPolicyRules: { required: ["mutability", "retainDays"], optional: ["mode"] },
   ArtifactPolicySet: { required: ["topic", "revision"], optional: ["id", "number", "policy", "mode", "retainUntil", "hold"] },
-  ArtifactPut: { required: ["topic", "id", "layers"], optional: ["name", "kind", "labels", "subject", "parents", "capture", "tombstone"] },
+  ArtifactPut: { required: ["topic", "id", "layers"], optional: ["name", "kind", "labels", "subject", "parents", "capture", "tombstone", "resolutionBranch"] },
   ArtifactPutResult: { required: ["artifact", "version"], optional: ["diverged"] },
-  ArtifactRestore: { required: ["ref", "version", "expectedHead"], optional: [] },
-  ArtifactVersion: { required: ["number", "digest", "ref", "created", "author"], optional: ["parents", "capture", "tombstone", "layers", "retainUntil", "hold", "enforcement", "lockMode"] },
+  ArtifactRestore: { required: ["ref", "version", "expectedHead"], optional: ["branch"] },
+  ArtifactVersion: { required: ["number", "digest", "ref", "created", "author"], optional: ["parents", "capture", "tombstone", "layers", "retainUntil", "hold", "enforcement", "lockMode", "branch", "revision"] },
   ArtifactVersionPage: { required: ["versions"], optional: ["next"] },
-  ArtifactVersionsAsk: { required: ["ref"], optional: ["before", "limit", "projectScoped"] },
+  ArtifactVersionsAsk: { required: ["ref"], optional: ["before", "limit", "projectScoped", "branch"] },
   ArtifactWriteRequest: { required: ["agentID", "path", "text"], optional: ["base"] },
   AssessRuntimeRequest: { required: ["runtimeID", "folder"], optional: ["model"] },
   AssessRuntimeResult: { required: ["agentID", "reportPath"], optional: ["model"] },
