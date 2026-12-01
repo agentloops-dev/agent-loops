@@ -143,31 +143,35 @@
   .next-trailing { margin-left: 0; }
 }
 
-.work-goals { flex: none; min-width: 0; padding-block: 8px; border-bottom: 1px solid var(--paper-rule); }
-.work-goals > h2 { margin: 0 16px 6px; font-size: var(--type-fine); font-weight: 600; }
-.work-goals > ul { display: flex; gap: 8px; overflow-x: auto; list-style: none; margin: 0; padding: 0 16px; }
-.work-goals li {
-  box-sizing: border-box; flex: 0 0 auto; width: 15rem; padding: 10px;
-  border: 1px solid var(--paper-rule); border-radius: var(--radius-card); background: var(--paper-raised);
+/* Work ▸ Goals and Work ▸ Lanes (#8027): the list at the left, the selected record's detail beside it. */
+.work-planning { flex: 1 1 auto; min-height: 0; display: grid; grid-template-columns: 280px minmax(0, 1fr); }
+.work-planning-list { list-style: none; margin: 0; padding: 8px 10px; overflow-y: auto; border-right: 1px solid var(--paper-rule); }
+.work-planning-list button {
+  display: flex; flex-direction: column; gap: 2px; width: 100%; padding: 8px 20px; text-align: left;
+  border: 0; border-radius: var(--radius-control); background: none; color: inherit; font: inherit; cursor: pointer; overflow-wrap: anywhere;
 }
-.work-goals h3 { margin: 0 0 5px; font-size: var(--type-supporting); line-height: 1.3; font-weight: 600; overflow-wrap: anywhere; }
-.work-goal-progress, .work-goal-counts { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; font-size: var(--type-fine); }
-.work-goal-counts { color: var(--paper-secondary); margin-top: 5px; }
-.work-goal-status { padding: 1px 6px; border: 1px solid var(--paper-rule); border-radius: var(--radius-pill); color: var(--paper-secondary); }
-.work-goal-status[data-status="blocked"] { color: var(--tint-warning); border-color: var(--line-warning); }
-.work-goal-status[data-status="done"] { color: var(--tint-vouched); border-color: var(--line-vouched); }
-
-.work-lanes { flex: none; min-width: 0; padding-block: 8px; border-bottom: 1px solid var(--paper-rule); }
-.work-lanes h2 { margin: 0 16px 6px; font-size: var(--type-fine); font-weight: 600; }
-.work-lane-columns { display: flex; gap: 8px; overflow-x: auto; list-style: none; margin: 0; padding: 0 16px; }
-.work-lane-column {
-  box-sizing: border-box; flex: 0 0 238px; max-height: 190px; display: flex; flex-direction: column;
-  padding: 10px; background: var(--paper-raised); border: 1px solid var(--paper-rule); border-radius: var(--radius-card);
-  overflow-wrap: anywhere;
+.work-planning-list button:hover { background: var(--paper-wash); }
+.work-planning-list button.chosen { background: var(--paper-selection); box-shadow: var(--shadow-selection-bar); }
+.work-planning-list strong { font-weight: 600; }
+.work-planning-list span { color: var(--paper-secondary); font-size: var(--type-supporting); }
+.work-planning-detail { min-width: 0; overflow-y: auto; padding: 20px 24px; overflow-wrap: anywhere; }
+.work-planning-detail > * { max-width: 760px; }
+.work-planning-detail > h2 { margin: 0 0 16px; font-size: var(--type-title); font-weight: 600; }
+.work-planning-description, .work-planning-document { margin-bottom: 16px; }
+.work-planning-document :is(h1, h2, h3, h4) { margin: 16px 0 6px; font-size: var(--type-reading); font-weight: 600; }
+.work-planning-back { display: none; }
+.work-planning-issues h3 { margin: 4px 0 6px; font-size: var(--type-reading); font-weight: 600; }
+.work-planning-note { margin: 0 0 6px; color: var(--paper-secondary); font-size: var(--type-supporting); }
+.work-planning-empty { margin: 0; padding: 12px; color: var(--paper-secondary); background: var(--paper-well); border-radius: var(--radius-card); }
+.work-planning-issues ol { margin: 0; padding-left: 28px; }
+.work-planning-issues li { padding-block: 8px; border-bottom: 1px solid var(--paper-rule); }
+.work-planning-issues li::marker { color: var(--paper-secondary); font-size: var(--type-fine); font-variant-numeric: tabular-nums; }
+.work-lane-tags .work-planning-ref { padding: 0; border: 0; color: var(--paper-secondary); }
+@container (max-width: 699px) {
+  .work-planning { grid-template-columns: minmax(0, 1fr); }
+  .work-planning-list { border-right: 0; }
+  .work-planning[data-opened] > .work-planning-list, .work-planning:not([data-opened]) > .work-planning-detail { display: none; }
+  .work-planning-back { display: inline-flex; align-items: center; gap: 4px; margin-bottom: 12px; }
 }
-.work-lane-column h3 { margin: 0 0 4px; font-size: var(--type-supporting); font-weight: 600; }
-.work-lane-column p { margin: 0 0 4px; font-size: var(--type-fine); color: var(--paper-secondary); }
-.work-lane-issues { overflow-y: auto; list-style: none; padding: 0; margin: 0; font-size: var(--type-supporting); }
-.work-lane-issues > li { padding-block: 4px; border-bottom: 1px solid var(--paper-rule); }
 .work-lane-tags { display: flex; flex-wrap: wrap; gap: 4px; margin-top: 4px; font-size: var(--type-fine); }
 .work-lane-tags span { padding: 1px 6px; border: 1px solid var(--line-warning); border-radius: var(--radius-pill); color: var(--tint-warning); }

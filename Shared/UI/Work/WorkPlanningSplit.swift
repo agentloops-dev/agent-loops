@@ -1,0 +1,238 @@
+import AgentsKitCore
+import SwiftUI
+
+/// One goal or lane on Work ▸ Goals and Work ▸ Lanes (#8027): what its row says, and what its
+/// detail shows. The description is the goal's intended outcome or the lane's rationale; the
+/// document is the rest of the file, so no prose shows twice.
+struct WorkPlanningRecord: Identifiable {
+    let id: String
+    let title: String
+    /// The row's second line: "2 of 5 done · In progress", "3 open issues".
+    let line: String
+    let description: String?
+    let document: String?
+    let issues: [DaemonAPI.WorkLaneIssue]
+    /// A line over the issues, as "Results incomplete".
+    var note: String?
+
+    init(goal: DaemonAPI.WorkGoalSummary) {
+        id = goal.ref
+        title = goal.title
+        line = "\(goal.done) of \(goal.total) done · \(Self.statusWords(goal.status))"
+        description = goal.description
+        document = goal.document
+        issues = goal.issues ?? []
+        note = switch goal.unresolved {
+        case 0: nil
+        case 1: "1 issue not yet read"
+        default: "\(goal.unresolved) issues not yet read"
+        }
+    }
+
+    init(lane: DaemonAPI.WorkLaneColumn) {
+        id = lane.ref
+        title = lane.title
+        line = lane.issues.count == 1 ? "1 open issue" : "\(lane.issues.count) open issues"
+        description = lane.description
+        document = lane.document
+        issues = lane.issues
+        note = lane.incomplete ? "Results incomplete" : nil
+    }
+
+    static func statusWords(_ status: DaemonAPI.WorkGoalStatus) -> String {
+        switch status {
+        case .noIssues: "No issues"
+        case .unknown: "Unknown"
+        case .blocked: "Blocked"
+        case .inProgress: "In progress"
+        case .done: "Done"
+        }
+    }
+}
+
+/// The list of goals or lanes and the selected one's detail (#8027). Wide (a Mac window, an
+/// iPad), the list is a column at the leading side and the detail fills the rest. Narrow (a
+/// phone, a Mac window under 700 points), the list fills the page, and a selection opens the
+/// detail at full width with Back to the list.
+struct WorkPlanningSplit: View {
+    let kind: WorkList.Kind
+    let records: [WorkPlanningRecord]
+    let open: (String) -> Void
+    var refresh: () -> Void = {}
+    #if os(iOS)
+    @Environment(\.horizontalSizeClass) private var sizeClass
+    #endif
+    @State private var selection: String?
+    @State private var width: CGFloat = 0
+
+    static var listWidth: CGFloat { 280 }
+
+    private var narrow: Bool {
+        #if os(iOS)
+        if sizeClass == .compact { return true }
+        #endif
+        return width > 0 && width < WorkSidePanel<EmptyView>.narrowUnder
+    }
+
+    private var selected: WorkPlanningRecord? {
+        if let selection, let record = records.first(where: { $0.id == selection }) { return record }
+        return narrow ? nil : records.first
+    }
+
+    var body: some View {
+        Group {
+            if narrow {
+                if let selected {
+                    detail(selected, back: true)
+                } else {
+                    list(selectedID: nil).frame(maxWidth: .infinity)
+                }
+            } else {
+                HStack(spacing: 0) {
+                    list(selectedID: selected?.id).frame(width: Self.listWidth)
+                    Divider()
+                    if let selected {
+                        detail(selected, back: false)
+                    } else {
+                        Spacer(minLength: 0)
+                    }
+                }
+            }
+        }
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+        .onGeometryChange(for: CGFloat.self, of: \.size.width) { width = $0 }
+    }
+
+    private func list(selectedID: String?) -> some View {
+        ScrollView {
+            LazyVStack(alignment: .leading, spacing: 2) {
+                ForEach(records) { record in
+                    Button { selection = record.id } label: {
+                        VStack(alignment: .leading, spacing: 2) {
+                            Text(record.title)
+                                .appText(.reading).fontWeight(.semibold)
+                                .multilineTextAlignment(.leading)
+                            Text(record.line)
+                                .appText(.supporting)
+                                .foregroundStyle(Paper.secondary)
+                        }
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                        .padding(.horizontal, 20).padding(.vertical, 8)
+                        .background { if record.id == selectedID { PaperSelectionRow() } }
+                        .contentShape(Rectangle())
+                    }
+                    .buttonStyle(.plain)
+                    .accessibilityAddTraits(record.id == selectedID ? .isSelected : [])
+                }
+            }
+            .padding(.vertical, 8)
+        }
+        .refreshable { refresh() }
+        .accessibilityLabel(kind.title)
+    }
+
+    private func detail(_ record: WorkPlanningRecord, back: Bool) -> some View {
+        ScrollView {
+            VStack(alignment: .leading, spacing: 16) {
+                if back {
+                    Button { selection = nil } label: {
+                        Label(kind.title, icon: "chevron.left")
+                    }
+                    .buttonStyle(.paper)
+                    .help("Back to \(kind.title)")
+                }
+                Text(record.title)
+                    .appText(.title)
+                    .accessibilityAddTraits(.isHeader)
+                    .textSelection(.enabled)
+                if let description = record.description {
+                    MarkdownText(markdown: description)
+                }
+                if let document = record.document {
+                    MarkdownText(markdown: document)
+                }
+                issues(record)
+            }
+            .frame(maxWidth: 760, alignment: .leading)
+            .padding(.horizontal, 24).padding(.vertical, 20)
+            .frame(maxWidth: .infinity, alignment: .leading)
+        }
+        .refreshable { refresh() }
+        .id(record.id)
+    }
+
+    private func issues(_ record: WorkPlanningRecord) -> some View {
+        VStack(alignment: .leading, spacing: 6) {
+            Text("Open issues")
+                .appText(.reading).fontWeight(.semibold)
+                .accessibilityAddTraits(.isHeader)
+            if let note = record.note {
+                Text(note).appText(.supporting).foregroundStyle(Paper.secondary)
+            }
+            if record.issues.isEmpty {
+                Text("No open issues")
+                    .appText(.supporting)
+                    .foregroundStyle(Paper.secondary)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .padding(12)
+                    .background(Paper.well, in: RoundedRectangle(cornerRadius: Paper.Radius.card))
+            } else {
+                VStack(alignment: .leading, spacing: 0) {
+                    ForEach(Array(record.issues.enumerated()), id: \.element.id) { index, issue in
+                        WorkPlanningIssueRow(position: index + 1, issue: issue) { open(issue.ref) }
+                    }
+                }
+            }
+        }
+        .padding(.top, 4)
+    }
+}
+
+private struct WorkPlanningIssueRow: View {
+    let position: Int
+    let issue: DaemonAPI.WorkLaneIssue
+    let open: () -> Void
+
+    var body: some View {
+        Button(action: open) {
+            HStack(alignment: .firstTextBaseline, spacing: 10) {
+                Text("\(position)")
+                    .appText(.fine).monospacedDigit()
+                    .foregroundStyle(Paper.secondary)
+                    .frame(minWidth: 18, alignment: .trailing)
+                VStack(alignment: .leading, spacing: 4) {
+                    Text(issue.title.isEmpty ? issue.ref : issue.title)
+                        .appText(.reading)
+                        .multilineTextAlignment(.leading)
+                    HStack(spacing: 6) {
+                        Text(WorkList.shortRef(issue.ref))
+                            .appText(.fine).foregroundStyle(Paper.secondary)
+                        ForEach(issue.blockers) { blocker in
+                            if blocker.unresolved {
+                                tag("Blocker pending · \(WorkList.shortRef(blocker.ref))")
+                            }
+                            ForEach(blocker.lanes) { lane in
+                                tag("Blocked by \(lane.title)")
+                            }
+                        }
+                    }
+                }
+                .frame(maxWidth: .infinity, alignment: .leading)
+            }
+            .padding(.horizontal, 8).padding(.vertical, 8)
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .paperRow()
+        .accessibilityHint("Opens the issue")
+    }
+
+    private func tag(_ title: String) -> some View {
+        Text(title)
+            .appText(.fine)
+            .foregroundStyle(StateTint.warning.style(or: Paper.secondary))
+            .padding(.horizontal, 6)
+            .padding(.vertical, 2)
+            .overlay(RoundedRectangle(cornerRadius: Paper.Radius.card).strokeBorder(Paper.rule))
+    }
+}

@@ -43,10 +43,12 @@ struct WorkTimelineTests {
         ])
         let goal = DaemonAPI.WorkGoalSummary(
             ref: "goal:delivery", title: "Delivery", done: 0, total: 2, open: 2, blocked: 0, unresolved: 0,
-            issueRefs: [Self.item(1).node.ref, Self.item(10).node.ref], status: .inProgress
+            issueRefs: [Self.item(1).node.ref, Self.item(10).node.ref], status: .inProgress,
+            description: nil, document: nil, issues: nil
         )
         let match = DaemonAPI.WorkLaneIssue(ref: Self.item(11).node.ref, title: "Issue 11", blockers: [])
-        let lane = DaemonAPI.WorkLaneColumn(ref: "lane:launch", title: "Launch", issues: [match], incomplete: false)
+        let lane = DaemonAPI.WorkLaneColumn(ref: "lane:launch", title: "Launch", issues: [match], incomplete: false,
+                                            description: nil, document: nil)
         let membership = WorkTimeline.planningBands(timeline, goals: [goal], lanes: [lane])
         let lines = WorkTimeline.lines(timeline, now: Self.now)
         let result = WorkTimeline.planningLayout(lines, membership: membership)

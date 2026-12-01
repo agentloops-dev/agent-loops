@@ -132,6 +132,57 @@ func TestAWaitOnAQueuedStartWakesWhenItEnds(t *testing.T) {
 	})
 }
 
+// list_sessions with started_by me gives the project's working and total use against
+// the project's limits, not the helper limits, and lists the caller's pending start
+// with why it waits (#8082). A folder with no admission keeps the helper limits.
+func TestListSessionsShowsProjectPlacesAndPendingStarts(t *testing.T) {
+	fakeRuntimes(t)
+	fakeCapacity(t)
+	d, c := start(t, t.TempDir())
+	defer d.Shutdown()
+	dir := folder(t, c, 1)
+	title := func(s string) *string { return &s }
+	lead := seeded(t, d, dir, func(a *wire.Agent) { a.Title = title("Lead") })
+	m := appClient(t, d, lead.ID)
+	m.post("initialize", map[string]any{}, 1)
+	if text := m.mustTool(t, 2, "list_sessions", map[string]any{"started_by": "me"}); !strings.Contains(text, "0 of 3 running, 0 of 5 not archived") {
+		t.Fatalf("with no admission the helper limits stay: %s", text)
+	}
+
+	_, err := d.configureAdmission(dir, sessionadmission.Limits{})
+	must(t, err)
+	d.syncAdmissionFolder(dir)
+	// The person sets the project's own limits once it is active; the helper limits stay 3 and 5.
+	_, err = d.configureAdmission(dir, sessionadmission.Limits{Working: 1, Total: 3, Pending: 2})
+	must(t, err)
+	first := startAgent(t, c, 3, dir, "wait for me")
+	waitFor(t, "the first working turn", func() bool {
+		a := d.Store.Agent(first)
+		return a != nil && a.State == wire.AgentStateRunning
+	})
+	text := m.mustTool(t, 4, "start_session", map[string]any{"prompt": "answer the pending question"})
+	if !strings.HasPrefix(text, "Queued a start (id ") || !strings.Contains(text, "waiting for a working place") ||
+		!strings.Contains(text, "of 1 working") {
+		t.Fatal(text)
+	}
+	child := helperID(text)
+
+	text = m.mustTool(t, 5, "list_sessions", map[string]any{"started_by": "me"})
+	if strings.Contains(text, "of 3 running") || strings.Contains(text, "not archived") {
+		t.Fatalf("the helper limits must not show under project admission: %s", text)
+	}
+	if !strings.Contains(text, "1 of 1 working") || !strings.Contains(text, "of 3 total") || !strings.Contains(text, "1 of 2 pending starts") {
+		t.Fatalf("the project's places are missing: %s", text)
+	}
+	if !strings.Contains(text, "- "+string(child)+": ") || !strings.Contains(text, "pending start, waiting for a working place") {
+		t.Fatalf("the pending start is missing: %s", text)
+	}
+	if strings.Contains(text, "You have not started any sessions") {
+		t.Fatal(text)
+	}
+	c.call(t, 6, "agents/stop", map[string]any{"agentID": first})
+}
+
 // A turn held in wait_for_event gives back its working place for the wait, so a queued
 // child starts, and takes one again before the call answers (#8081).
 func TestEventWaitGivesBackTheWorkingPlace(t *testing.T) {

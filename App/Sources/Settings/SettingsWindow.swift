@@ -292,8 +292,9 @@ extension SettingsScope {
         case .agents: [.agentsPolicy, .spending, .resources]
         // This Mac, then Auto-detect, each a row of its own (#7271).
         case .machines: [.machines, .autoDetect, .machineScripts, .runtimes, .browser, .imageHosts, .agentConfiguration]
-        // The person's account first, shown with no control plane too (#2157).
-        case .controlPlane: [.account, .signIns, .people, .bots, .groups, .channels, .signIn, .policy, .providers, .clients, .controlPlane]
+        // Overview first (#7267), as on the web page; then the person's account, which is
+        // shown with no control plane too, so it is first when Overview is not (#2157).
+        case .controlPlane: [.controlPlane, .account, .signIns, .people, .bots, .groups, .channels, .signIn, .policy, .providers, .clients]
         }
     }
 }

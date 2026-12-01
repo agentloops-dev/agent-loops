@@ -379,7 +379,10 @@ func helperPermissionMode(me *wire.Agent, args map[string]json.RawMessage, mode 
 func (d *Daemon) helperStartedNote(folder string, id wire.UUID) string {
 	a := d.Store.Agent(id)
 	if a == nil {
-		return fmt.Sprintf("Queued a start (id %s) until the project has a place.", id)
+		answer, _, _ := d.admissionSnapshot(folder)
+		return fmt.Sprintf("Queued a start (id %s) until the project has a place: %s. %s now has %s. "+
+			"It has no session until then; list_sessions with started_by me shows it.",
+			id, d.pendingStartWaitWords(answer, id), scopeTitle(folder), d.helperPlaces(folder))
 	}
 	note := fmt.Sprintf("Started %s (id %s). %s now has %s.", quotedTitle(a.Title), id, scopeTitle(folder), d.helperPlaces(folder))
 	if w := a.Worktree; w != nil {
@@ -780,7 +783,7 @@ func (d *Daemon) listHelpers(caller *wire.Agent) string {
 		}
 	}
 	runtimes := d.runtimeChoices(caller.RuntimeID)
-	there := d.listThere(caller.ID)
+	there := append(d.myPendingStarts(caller), d.listThere(caller.ID)...)
 	if len(mine) == 0 && len(there) == 0 {
 		return "You have not started any sessions that are still here. " + places + "\n" + runtimes
 	}

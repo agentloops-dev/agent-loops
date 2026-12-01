@@ -3819,6 +3819,21 @@
         },
         "status": {
           "$ref": "#/definitions/WorkGoalStatus"
+        },
+        "description": {
+          "type": "string",
+          "description": "The goal's intended outcome as Markdown (#8027). Absent when the host could not read the document."
+        },
+        "document": {
+          "type": "string",
+          "description": "The rest of the goal's document as Markdown, without its title and intended outcome (#8027). At most 16 KB; absent when the host could not read the document or it has nothing more."
+        },
+        "issues": {
+          "type": "array",
+          "description": "The goal's open issues, in the work order of forge/next (#8027). Each one's blockers are empty.",
+          "items": {
+            "$ref": "#/definitions/WorkLaneIssue"
+          }
         }
       },
       "required": [
@@ -3901,6 +3916,14 @@
         },
         "incomplete": {
           "type": "boolean"
+        },
+        "description": {
+          "type": "string",
+          "description": "The lane's rationale as Markdown (#8027). Absent when the host could not read the document."
+        },
+        "document": {
+          "type": "string",
+          "description": "The rest of the lane's document as Markdown, without its title and rationale (#8027). At most 16 KB; absent when the host could not read the document or it has nothing more."
         }
       },
       "required": [
