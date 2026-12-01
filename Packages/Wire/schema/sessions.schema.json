@@ -73,6 +73,10 @@
           "$ref": "#/definitions/SessionPrioritySource",
           "description": "Where priority comes from (#5846); absent is none."
         },
+        "capacityWait": {
+          "type": "string",
+          "description": "Why this session's next turn waits for project admission. Absent when its turn is eligible or no turn is pending."
+        },
         "state": {
           "$ref": "#/definitions/AgentState"
         },
@@ -1986,7 +1990,7 @@
         },
         "parentID": {
           "$ref": "core.schema.json#/definitions/UUID",
-          "description": "Puts the new session under this lead at once (#7538), with the checks of agents/setParent: a live session on this host labelled lead, within the depth and child limits."
+          "description": "Puts the new session under this parent, with the checks of agents/setParent: a live session on this host, within the depth and child limits."
         },
         "worksOn": {
           "type": "array",

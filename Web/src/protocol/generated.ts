@@ -312,6 +312,11 @@ export interface Agent {
   prioritySet?: SessionPriority;
   /** Where priority comes from (#5846); absent is none. */
   prioritySource?: SessionPrioritySource;
+  /**
+   * Why this session's next turn waits for project admission. Absent when its turn is eligible or
+   * no turn is pending.
+   */
+  capacityWait?: string;
   state: AgentState;
   runtimeSessionID?: string;
   /**
@@ -7092,6 +7097,7 @@ export interface ForgeStart {
   prompt: string;
   labels: string[];
   worktree?: string;
+  worksOn?: SessionRefInput[];
 }
 
 /**
@@ -10558,6 +10564,9 @@ export interface MeetingActionItem {
   issue?: MeetingActionItemIssue;
   /** The fields a person changed: the agent may not change them. */
   editedByPerson?: MeetingActionItemField[];
+  fileAfter?: WireDate;
+  filingRepo?: string;
+  filingError?: string;
   updatedAt: WireDate;
 }
 
@@ -10584,7 +10593,10 @@ export type MeetingActionItemState =
   | "proposed"
   | "approved"
   | "dismissed"
-  | "filed";
+  | "filed"
+  | "filing"
+  | "canceling"
+  | "closed";
 
 /**
  * meetings/append: the listening client's final segments. A segment with a seq after the last is
@@ -10705,6 +10717,8 @@ export interface MeetingSegmentsRequest {
 export interface MeetingSetActionItemRequest {
   meetingID: UUID;
   item: MeetingActionItem;
+  /** Cancel the pending filing or close the issue for this item. */
+  withdraw?: boolean;
   /**
    * The updatedAt of the item the change was made to; absent for a new item. Refused
    * (changedElsewhere) when the item changed since.
@@ -11794,9 +11808,8 @@ export interface OrgRoutesMine {
 }
 
 /**
- * Settings ▸ You ▸ Accounts (#3967): one outside account of the person's (gitlab.com, AWS, Slack…).
- * It holds no secret: card and secret are the names of secrets in Settings ▸ You ▸ Secrets, or
- * where one is.
+ * Status ▸ Accounts (#3967): one outside account of the person's (gitlab.com, AWS, Slack…). It
+ * holds no secret: card and secret are the names of secrets in Status ▸ Secrets, or where one is.
  */
 export interface OutsideAccount {
   /** The service, as its address: gitlab.com, aws.amazon.com. */
@@ -11818,9 +11831,9 @@ export interface OutsideAccount {
   plan?: string;
   /** What it costs a month, in US dollars. Absent when not known. */
   monthlyCostUsd?: number;
-  /** The card it bills, by its name in Settings ▸ You ▸ Secrets. Never the number. */
+  /** The card it bills, by its name in Status ▸ Secrets. Never the number. */
   card?: string;
-  /** Its token or key, by its name in Settings ▸ You ▸ Secrets or where it is. Never the value. */
+  /** Its token or key, by its name in Status ▸ Secrets or where it is. Never the value. */
   secret?: string;
   /** TOTP, passkey, SMS, or absent for none. */
   twoFactor?: string;
@@ -13046,6 +13059,27 @@ export interface Project {
   repository?: ProjectRepository;
 }
 
+export interface ProjectAdmissionConfigure {
+  folder: URLString;
+  limits?: ProjectAdmissionLimits;
+}
+
+export interface ProjectAdmissionLimits {
+  working: number;
+  total: number;
+  pending: number;
+}
+
+export interface ProjectAdmissionSummary {
+  preparing: boolean;
+  active: boolean;
+  available: boolean;
+  limits: ProjectAdmissionLimits;
+  working: number;
+  total: number;
+  readAt: WireDate;
+}
+
 /**
  * One board in a project's Tasks slot (#3282): a GitHub Projects board, a Jira board, a Linear
  * team, a GitLab group board or an Azure Boards board (a team's, #3816), by its address and a name
@@ -13123,6 +13157,30 @@ export interface ProjectMachineFolders {
   machine: MachineRef;
   machineName: string;
   folders: string[];
+}
+
+export interface ProjectPendingStart {
+  id: UUID;
+  machine: string;
+  at: WireDate;
+  title?: string;
+  wait: string;
+}
+
+export interface ProjectPendingStartCancel {
+  folder: URLString;
+  id: UUID;
+}
+
+export interface ProjectPendingStarts {
+  starts: ProjectPendingStart[];
+  after?: string;
+}
+
+export interface ProjectPendingStartsRequest {
+  folder: URLString;
+  after?: string;
+  limit?: number;
 }
 
 /** The clone address and default branch for a project. An empty branch uses the remote default. */
@@ -15127,8 +15185,8 @@ export interface SecretLeftOn {
 /**
  * secrets/setNeedsApproval (#4014): a person turns Ask before use on or off for a secret of this
  * machine's secrets.env, or for one session's (agentID). On takes the value out of the plain file
- * and seals it to this machine; off puts it back. The flag of a secret of the person's (Settings ▸
- * You ▸ Secrets) is its client's to seal, so it is refused here.
+ * and seals it to this machine; off puts it back. The flag of a secret of the person's (Status ▸
+ * Secrets) is its client's to seal, so it is refused here.
  */
 export interface SecretNeedsApprovalRequest {
   name: string;
@@ -16789,8 +16847,8 @@ export interface StartRequest {
    */
   autoChose?: string;
   /**
-   * Puts the new session under this lead at once (#7538), with the checks of agents/setParent: a
-   * live session on this host labelled lead, within the depth and child limits.
+   * Puts the new session under this parent, with the checks of agents/setParent: a live session on
+   * this host, within the depth and child limits.
    */
   parentID?: UUID;
   worksOn?: SessionRefInput[];
@@ -20201,7 +20259,7 @@ export const Shapes: Record<string, { required: readonly string[]; optional: rea
   AddFolderRequest: { required: ["folder"], optional: ["project"] },
   Admitted: { required: [], optional: ["environment", "client", "host"] },
   AdoptRequest: { required: ["runtimeID", "sessionID", "cwd"], optional: [] },
-  Agent: { required: ["id", "runtimeID", "cwd", "state", "startOptions", "advertisedOptions", "availableCommands", "createdAt", "lastActivityAt"], optional: ["allowanceHandoff", "predecessorID", "logicalChildID", "replacementCount", "handoffNoticeIDs", "handoffAccepted", "handoffDispatchStarted", "revision", "title", "labels", "priority", "prioritySet", "prioritySource", "runtimeSessionID", "runtimeKeepsCopy", "browserUsedAt", "isUnread", "isMuted", "reportSeenAt", "endedReason", "archivedReason", "usage", "lastTurnUsage", "costToDate", "costCeiling", "tokensToDate", "tokenCeiling", "plans", "background", "additionalDirectories", "mcpServers", "queuedPrompts", "suggestedPrompts", "startedByWorkflow", "purpose", "startedByRun", "startedByAgent", "parent", "parentNotices", "chainDepth", "eventWait", "worktree", "pendingMove", "startingPoint", "startRequestID", "persona", "restartPickUps", "report", "outcomeAsked", "archiveRequest", "afterTurn", "archivedAt", "archiveWhy", "sandboxOverride", "effectiveSandbox", "pendingSandboxFailure", "desktopControlPause", "missingFolder", "listsLeftOut", "titleIsPersons", "runtimeTitle", "madeInRoot", "queuedStart", "branchedFrom", "movedFrom", "fileToSee", "continueWhenBack", "runningTool", "accountID", "auto", "clientPermission", "levels", "voiceHungUpAt", "goal", "project", "summary", "worksOn", "refsRevision", "unresolvedRefs", "legacyRefScope", "removedWorkRefs"] },
+  Agent: { required: ["id", "runtimeID", "cwd", "state", "startOptions", "advertisedOptions", "availableCommands", "createdAt", "lastActivityAt"], optional: ["allowanceHandoff", "predecessorID", "logicalChildID", "replacementCount", "handoffNoticeIDs", "handoffAccepted", "handoffDispatchStarted", "revision", "title", "labels", "priority", "prioritySet", "prioritySource", "capacityWait", "runtimeSessionID", "runtimeKeepsCopy", "browserUsedAt", "isUnread", "isMuted", "reportSeenAt", "endedReason", "archivedReason", "usage", "lastTurnUsage", "costToDate", "costCeiling", "tokensToDate", "tokenCeiling", "plans", "background", "additionalDirectories", "mcpServers", "queuedPrompts", "suggestedPrompts", "startedByWorkflow", "purpose", "startedByRun", "startedByAgent", "parent", "parentNotices", "chainDepth", "eventWait", "worktree", "pendingMove", "startingPoint", "startRequestID", "persona", "restartPickUps", "report", "outcomeAsked", "archiveRequest", "afterTurn", "archivedAt", "archiveWhy", "sandboxOverride", "effectiveSandbox", "pendingSandboxFailure", "desktopControlPause", "missingFolder", "listsLeftOut", "titleIsPersons", "runtimeTitle", "madeInRoot", "queuedStart", "branchedFrom", "movedFrom", "fileToSee", "continueWhenBack", "runningTool", "accountID", "auto", "clientPermission", "levels", "voiceHungUpAt", "goal", "project", "summary", "worksOn", "refsRevision", "unresolvedRefs", "legacyRefScope", "removedWorkRefs"] },
   AgentChanges: { required: ["epoch", "revision", "removed", "all"], optional: [] },
   AgentConfigEditorFile: { required: ["path", "content"], optional: [] },
   AgentConfigEditorRequest: { required: ["kind"], optional: ["folder"] },
@@ -20700,7 +20758,7 @@ export const Shapes: Record<string, { required: readonly string[]; optional: rea
   ForgeSource: { required: ["source", "forge", "kinds"], optional: ["folder"] },
   ForgeSources: { required: ["sources"], optional: ["errors"] },
   ForgeStanding: { required: ["labels", "any", "not", "lanes"], optional: ["milestone", "parent", "error"] },
-  ForgeStart: { required: ["prompt", "labels"], optional: ["worktree"] },
+  ForgeStart: { required: ["prompt", "labels"], optional: ["worktree", "worksOn"] },
   ForgeTransition: { required: ["id", "name"], optional: ["category"] },
   FoundFolder: { required: ["folder", "exists", "isRepository", "isFolder"], optional: ["typed"] },
   GitTrailers: { required: ["lines"], optional: [] },
@@ -20973,7 +21031,7 @@ export const Shapes: Record<string, { required: readonly string[]; optional: rea
   MarketplacesListRequest: { required: [], optional: ["kind", "destination"] },
   MaturityCompletion: { required: ["featureId", "completionId", "buildId", "success", "completed", "eligible", "backgroundRefresh"], optional: ["sessionId"] },
   Meeting: { required: ["id", "agentID", "folder", "title", "state", "startedAt", "sources", "speakers", "lastSeq", "sentThroughSeq", "updatedAt"], optional: ["endedAt", "segmentsRemoved"] },
-  MeetingActionItem: { required: ["id", "meetingID", "text", "quote", "segmentSeqs", "state", "updatedAt"], optional: ["owner", "due", "dueOn", "issue", "editedByPerson"] },
+  MeetingActionItem: { required: ["id", "meetingID", "text", "quote", "segmentSeqs", "state", "updatedAt"], optional: ["owner", "due", "dueOn", "issue", "editedByPerson", "fileAfter", "filingRepo", "filingError"] },
   MeetingActionItemIssue: { required: ["forge", "repo", "number", "url"], optional: [] },
   MeetingAppendRequest: { required: ["meetingID", "segments"], optional: [] },
   MeetingAppended: { required: ["lastSeq", "sentThroughSeq"], optional: [] },
@@ -20986,7 +21044,7 @@ export const Shapes: Record<string, { required: readonly string[]; optional: rea
   MeetingSegment: { required: ["seq", "source", "audioStart", "audioEnd", "text", "speakerSettled"], optional: ["speakerIndex"] },
   MeetingSegmentsPage: { required: ["segments", "more"], optional: [] },
   MeetingSegmentsRequest: { required: ["meetingID", "afterSeq"], optional: ["limit"] },
-  MeetingSetActionItemRequest: { required: ["meetingID", "item"], optional: ["baseUpdatedAt"] },
+  MeetingSetActionItemRequest: { required: ["meetingID", "item"], optional: ["withdraw", "baseUpdatedAt"] },
   MeetingSetNotesRequest: { required: ["meetingID", "markdown", "baseRevision"], optional: [] },
   MeetingSetSpeakerRequest: { required: ["meetingID", "source", "index", "name"], optional: [] },
   MeetingSetStateRequest: { required: ["meetingID", "state"], optional: [] },
@@ -21170,6 +21228,9 @@ export const Shapes: Record<string, { required: readonly string[]; optional: rea
   ProcessUsage: { required: ["pid", "parent", "depth", "name", "cpuPercent", "memory"], optional: ["agentId", "title"] },
   ProcessesState: { required: ["machine", "processes", "omitted"], optional: [] },
   Project: { required: ["id", "name", "owner", "folders", "mayChange"], optional: ["slots", "boards", "repository"] },
+  ProjectAdmissionConfigure: { required: ["folder"], optional: ["limits"] },
+  ProjectAdmissionLimits: { required: ["working", "total", "pending"], optional: [] },
+  ProjectAdmissionSummary: { required: ["preparing", "active", "available", "limits", "working", "total", "readAt"], optional: [] },
   ProjectBoard: { required: ["name", "url"], optional: ["forge", "key", "site"] },
   ProjectBoardsSet: { required: ["id", "boards"], optional: [] },
   ProjectFolder: { required: ["machine", "folder", "name"], optional: [] },
@@ -21178,6 +21239,10 @@ export const Shapes: Record<string, { required: readonly string[]; optional: rea
   ProjectList: { required: ["projects"], optional: [] },
   ProjectMachine: { required: ["machine", "machineName"], optional: [] },
   ProjectMachineFolders: { required: ["machine", "machineName", "folders"], optional: [] },
+  ProjectPendingStart: { required: ["id", "machine", "at", "wait"], optional: ["title"] },
+  ProjectPendingStartCancel: { required: ["folder", "id"], optional: [] },
+  ProjectPendingStarts: { required: ["starts"], optional: ["after"] },
+  ProjectPendingStartsRequest: { required: ["folder"], optional: ["after", "limit"] },
   ProjectRepository: { required: ["url", "branch"], optional: [] },
   ProjectRepositorySet: { required: ["id"], optional: ["repository"] },
   ProjectRequest: { required: ["id"], optional: [] },

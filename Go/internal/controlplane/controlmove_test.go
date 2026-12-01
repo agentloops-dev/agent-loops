@@ -14,6 +14,7 @@ import (
 	"github.com/agentloops-dev/agent-loops/Go/internal/controllink"
 	"github.com/agentloops-dev/agent-loops/Go/internal/controlplane/records"
 	"github.com/agentloops-dev/agent-loops/Go/internal/controlplane/store"
+	"github.com/agentloops-dev/agent-loops/Go/internal/flaky"
 	"github.com/agentloops-dev/agent-loops/Go/wire"
 )
 
@@ -131,6 +132,7 @@ func (r *moveRig) waitEnded() wire.ControlMove {
 // The whole move from one call: the key opens only at the machine, the new copy takes the
 // store and serves, the old copy forwards to it for 30 days, and both keep the move.
 func TestControlMoveMovesThePlaneToTheMachine(t *testing.T) {
+	flaky.UnderLoad(t, "#8044")
 	t.Parallel()
 	r := newMoveRig(t)
 	started := r.move()

@@ -44,9 +44,10 @@ type Daemon struct {
 	ctx context.Context
 	// opts are the daemon's own (#5926): set by New, and changed only by a test, as a test
 	// once changed the process's environment while its daemon ran.
-	opts     atomic.Pointer[startOptions]
-	Store    *store.Store
-	handlers map[string]Handler
+	opts      atomic.Pointer[startOptions]
+	Store     *store.Store
+	admission sessionAdmission
+	handlers  map[string]Handler
 
 	// joinedControl is true once this host is enrolled, including while offline.
 	joinedControl      atomic.Bool
@@ -374,6 +375,7 @@ func newWith(ctx context.Context, root string, opts startOptions) (*Daemon, erro
 	d.startReviews()
 	// The forge items that ask the person for something, as requests (#3865).
 	d.startForgeRequests()
+	d.goJob("restore meeting actions", d.restoreMeetingActions)
 	d.goLoop("lineage forge poll", d.pollLineageEvery)
 	d.goLoop("lineage GitHub inventory", d.pollGitHubLineageInventory)
 	d.resumePRComments()

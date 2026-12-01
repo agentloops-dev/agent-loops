@@ -274,6 +274,10 @@ public struct Agent: Codable, Hashable, Sendable, Identifiable {
     /// asked for, kept so the daemon makes that agent later, after a restart too. Set
     /// only while `state` is `queued`. Its prompt is the first of `queuedPrompts`.
     public var queuedStart: QueuedStart?
+    /// Why the next turn is waiting on project capacity.
+    public var capacityWait: String? {
+        unknownFields["capacityWait"]?.stringValue
+    }
     /// The session this one was branched from at one of its prompts (#1658). Until it has a
     /// conversation of its own, its runtime reads the record it was given ahead of its
     /// first prompt.

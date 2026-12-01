@@ -3746,6 +3746,22 @@
       }
     },
     {
+      "name": "machine/projectAdmissionChanged",
+      "x-capability": "sessions.admission/1",
+      "x-notification": true,
+      "description": "On a project's owning machine channel. A change can allow another start or turn to use a place.",
+      "paramStructure": "by-name",
+      "params": [
+        {
+          "name": "params",
+          "required": true,
+          "schema": {
+            "$ref": "schema/files.schema.json#/definitions/ProjectRequest"
+          }
+        }
+      ]
+    },
+    {
       "name": "machine/projects",
       "x-capability": "projects/1",
       "description": "To a machine, on its channel 0, when a project its folders name changes its slots or name (#2669): the projects its folders name, with their slots.",
@@ -3858,6 +3874,27 @@
         "name": "result",
         "schema": {
           "$ref": "schema/org.schema.json#/definitions/SecretReleased"
+        }
+      }
+    },
+    {
+      "name": "machine/sessionAdmission",
+      "x-capability": "sessions.admission/1",
+      "description": "On the authenticated machine channel only. Transacts on the person's project admission ledger.",
+      "paramStructure": "by-name",
+      "params": [
+        {
+          "name": "params",
+          "required": true,
+          "schema": {
+            "$ref": "schema/core.schema.json#/definitions/JSONValue"
+          }
+        }
+      ],
+      "result": {
+        "name": "result",
+        "schema": {
+          "$ref": "schema/core.schema.json#/definitions/JSONValue"
         }
       }
     },

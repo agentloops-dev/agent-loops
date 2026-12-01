@@ -564,6 +564,8 @@ func (d *Daemon) setLabels(r wire.SetLabelsRequest) (wire.Agent, error) {
 // unarchive is the move unarchivedByUser: back to how it ended, finished for a turn that
 // ended itself and stopped otherwise; from anything but archived, nothing.
 func (d *Daemon) unarchive(id wire.UUID) error {
+	d.admission.mu.Lock()
+	defer d.admission.mu.Unlock()
 	a := d.Store.Agent(id)
 	if a == nil {
 		return noSuchAgent()
@@ -571,12 +573,16 @@ func (d *Daemon) unarchive(id wire.UUID) error {
 	if a.State != wire.AgentStateArchived {
 		return nil
 	}
+	admitted, err := d.reserveSession(folderPath(a), id, false)
+	if err != nil {
+		return err
+	}
 	next := wire.AgentStateStopped
 	if a.EndedReason != nil && *a.EndedReason == wire.EndedReasonEndTurn {
 		next = wire.AgentStateFinished
 	}
 	var said *wire.EndedReason
-	d.changeFromArchive(id, func(a *wire.Agent) {
+	changed := d.changeFromArchive(id, func(a *wire.Agent) {
 		if a.EndedReason == nil {
 			a.EndedReason, said = reason(wire.EndedReasonUnrecognised), reason(wire.EndedReasonUnrecognised)
 		}
@@ -587,6 +593,12 @@ func (d *Daemon) unarchive(id wire.UUID) error {
 		a.State, a.ArchivedAt, a.ArchivedReason, a.AfterTurn, a.IsUnread = next, nil, nil, nil, &unread
 		a.ArchiveWhy = nil
 	})
+	if changed == nil {
+		if admitted {
+			d.reconcileAdmission(folderPath(a), id, true)
+		}
+		return &Error{Code: wire.FailureCouldNotSave, Message: "Could not restore the session."}
+	}
 	d.record(id, stateChanged(next, said))
 	return nil
 }
@@ -789,7 +801,7 @@ func (d *Daemon) continueInNew(r wire.ContinueInNewRequest) (wire.UUID, error) {
 	}
 	start := wire.StartRequest{RuntimeID: a.RuntimeID, Cwd: cwd, Prompt: prompt, Attachments: []wire.Attachment{},
 		StartOptions: a.StartOptions, AdditionalDirectories: a.AdditionalDirectories, McpServers: a.McpServers,
-		RequestID: r.RequestID, Sandbox: a.SandboxOverride, Labels: labels, AccountID: r.AccountID}
+		RequestID: r.RequestID, Sandbox: a.SandboxOverride, Labels: labels, WorksOn: personWorkRefs(a), AccountID: r.AccountID}
 	// Continue on Auto (#2658, FR-022): an Auto session whose runtime ran out carries on where
 	// Auto would start one now, with its values; its own runtime's options stay behind.
 	if r.Auto != nil && *r.Auto && a.Auto != nil {
@@ -922,7 +934,7 @@ func (d *Daemon) continueInFolder(r wire.ContinueInFolderRequest) (wire.UUID, er
 	}
 	id, err := d.start(wire.StartRequest{RuntimeID: a.RuntimeID, Cwd: store.FolderURL(folder), Prompt: prompt,
 		Attachments: r.Attachments, StartOptions: a.StartOptions, AdditionalDirectories: a.AdditionalDirectories,
-		McpServers: a.McpServers, RequestID: r.RequestID, Sandbox: a.SandboxOverride, Labels: labels, AccountID: a.AccountID})
+		McpServers: a.McpServers, RequestID: r.RequestID, Sandbox: a.SandboxOverride, Labels: labels, WorksOn: personWorkRefs(a), AccountID: a.AccountID})
 	if err != nil {
 		return "", err
 	}

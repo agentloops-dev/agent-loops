@@ -214,7 +214,22 @@ public enum MeetingLines {
         count == 1 ? "1 filed" : "\(count) filed"
     }
 
-    public static let agentAsksBeforeFiling = "The agent asks before it files"
+    public static let cancelFiling = "Cancel filing"
+    public static let closeIssue = "Close issue"
+    public static let checkFiling = "Check filing and close issue"
+    public static let filing = "Filing issue…"
+    public static let cancelingFiling = "Canceling filing…"
+    public static let closingIssue = "Closing issue…"
+    public static let closedIssue = "Issue closed"
+    public static let canceledFiling = "Filing canceled"
+
+    public static func filesIn(_ seconds: Int) -> String {
+        seconds > 0 ? "Files in \(seconds) s" : "Waiting to file…"
+    }
+
+    public static func withdrawFailure(_ reason: String) -> String {
+        "Could not cancel filing or close the issue. \(reason)"
+    }
     public static let noActionItems = "No action items yet."
     public static let firstActionItem = "The agent adds an item when someone says who does what. "
         + "Each one quotes the words it came from."

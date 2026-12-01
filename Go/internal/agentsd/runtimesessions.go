@@ -155,8 +155,17 @@ func (d *Daemon) adoptSession(ctx context.Context, r wire.AdoptRequest) (wire.UU
 		EndedReason: &ended, RuntimeSessionID: &sid, StartOptions: wire.StartOptions{Values: map[string]wire.JSONValue{}, ExtraArguments: []string{}},
 		AdvertisedOptions: []wire.ConfigOption{}, AvailableCommands: []wire.SlashCommand{},
 		CreatedAt: t, LastActivityAt: t, MadeInRoot: &d.Store.RootID}
-	if err := d.Store.Save(a); err != nil {
-		return "", err
+	d.admission.mu.Lock()
+	admitted, saveErr := d.reserveSession(path, id, false)
+	if saveErr == nil {
+		saveErr = d.Store.Save(a)
+		if saveErr != nil && admitted {
+			d.reconcileAdmission(path, id, true)
+		}
+	}
+	d.admission.mu.Unlock()
+	if saveErr != nil {
+		return "", saveErr
 	}
 	d.tellChanged(a, nil)
 	d.noteSessionState(nil, a)

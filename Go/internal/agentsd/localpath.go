@@ -262,6 +262,13 @@ func (d *Daemon) Told(method string, params json.RawMessage) {
 		d.toldRelease(params)
 		return
 	}
+	if method == wire.NotifyMachineProjectAdmissionChanged.Name {
+		var project wire.ProjectRequest
+		if json.Unmarshal(params, &project) == nil && wire.ValidProjectID(project.ID) {
+			d.goAfterTurn("project admission changed", func() { d.syncNamedAdmission(project.ID) })
+		}
+		return
+	}
 	if method == wire.NotifyMachineProjects.Name {
 		d.toldProjects(params)
 		return

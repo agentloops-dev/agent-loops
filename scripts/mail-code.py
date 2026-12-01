@@ -72,7 +72,7 @@ def environment():
             env["EMAIL_PASSWORD"] = subprocess.run(["agents-secret", "EMAIL_PASSWORD"], capture_output=True,
                                                    text=True, check=True).stdout.strip()
         except (OSError, subprocess.CalledProcessError):
-            fail("no EMAIL_PASSWORD: set it, or keep it in Settings ▸ Secrets for agents-secret")
+            fail("no EMAIL_PASSWORD: set it, or keep it in Status ▸ Secrets for agents-secret")
     return env
 
 

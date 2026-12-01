@@ -61,7 +61,7 @@ public enum SidebarItem: Hashable, Sendable {
     /// accounts are settings, in Settings ▸ You (#3998).
     case runtimes
     /// Status ▸ Secrets (#4161): what happened last to each of the person's secrets, newest first.
-    /// Status only: a press opens the secret in Settings ▸ You ▸ Secrets. Core: every client.
+    /// Status only: a press opens the secret in Status ▸ Secrets. Core: every client.
     case secretsStatus
     /// Status ▸ Accounts (#4161): the same for the person's outside accounts.
     case accountsStatus

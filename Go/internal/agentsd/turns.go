@@ -254,8 +254,8 @@ func (d *Daemon) editAgentRecord(id wire.UUID, moveOn, mayUnarchive bool, edit f
 	if told := d.changeTold; told != nil {
 		told(*a)
 	}
-	d.tellChanged(*a, &before)
 	d.noteLineage(&before, *a)
+	d.tellChanged(*a, &before)
 	d.folderChanged(folderPath(a))
 	// A folder quiet after working says folder.idle (#1368).
 	if before.State != a.State {
@@ -316,12 +316,15 @@ type startedBy struct {
 	agent    *wire.UUID
 	owner    wire.SessionLabelOwner
 	queued   *wire.Agent
+	pending  *pendingAdmissionStart
 	replaces *wire.Agent
 	// actor is the person whose call started it, when one did (#1751).
 	actor *wire.AuditActor
 }
 
 func (d *Daemon) startFor(r wire.StartRequest, by startedBy) (wire.UUID, error) {
+	original := r
+
 	// The same start sent again (a window retrying) is the agent it made.
 	if by.replaces == nil {
 		if id, ok := d.agentOfStartRequest(r.RequestID); ok {
@@ -341,11 +344,6 @@ func (d *Daemon) startFor(r wire.StartRequest, by startedBy) (wire.UUID, error) 
 		if _, err := changeLabelsAs(by.owner, nil, r.Labels, nil, nil); err != nil {
 			return "", err
 		}
-	}
-	edit := wire.SetRefsRequest{Add: r.WorksOn}
-	add, remove, err := refChanges(edit)
-	if err != nil {
-		return "", err
 	}
 	pick, client, levelsNote, err := d.resolveLevels(&r, by)
 	if err != nil {
@@ -372,80 +370,97 @@ func (d *Daemon) startFor(r wire.StartRequest, by startedBy) (wire.UUID, error) 
 	if err != nil {
 		return "", err
 	}
+	return d.materializeStart(r, original, by, pick, client, policyNote, path)
+}
+
+func (d *Daemon) materializeStart(r, original wire.StartRequest, by startedBy, pick *wire.AutoPick,
+	client *wire.ClientPermissionMode, policyNote, path string) (wire.UUID, error) {
+	edit := wire.SetRefsRequest{Add: r.WorksOn}
+	add, remove, err := refChanges(edit)
+	if err != nil {
+		return "", err
+	}
 	if r.DraftID != nil {
 		d.closeDraft(*r.DraftID)
 	}
 	options := d.startOptionValues(r, by)
-	// A worktree asked for is made before anything else, and taken back if the start fails.
 	var wt *wire.AgentWorktree
 	if r.Worktree != nil {
-		var err error
-		if wt, path, err = d.prepareWorktree(path, *r.Worktree, r.Prompt); err != nil {
+		wt, path, err = d.prepareWorktree(path, *r.Worktree, r.Prompt)
+		if err != nil {
 			return "", err
 		}
 	}
+	saved := false
+	defer func() {
+		if !saved && wt != nil {
+			undoWorktree(*r.Worktree, wt)
+		}
+	}()
 	t := now()
 	a := d.newStartedAgent(r, by, path, options, pick, client, t)
 	a.Worktree = wt
-	if err := d.saveStartedAgent(&a, r, by, edit, add, remove, t); err != nil {
-		if wt != nil {
-			undoWorktree(*r.Worktree, wt)
+	if by.replaces != nil {
+		prepareAllowanceSuccessor(&a, by.replaces, r)
+	}
+	if err := d.prepareStartedRefs(&a, by, edit, add, remove); err != nil {
+		return "", err
+	}
+	pending := d.identifyAdmissionStart(&a, original, by)
+	id, admitted, err := d.saveAdmittedStart(&a, r, pending, by, t)
+	if err != nil {
+		if admitted && by.replaces == nil && pendingStartWait(err) && by.pending == nil && by.queued == nil {
+			d.tellChanged(pending.compatibilityRow(), nil)
+			return a.ID, nil
 		}
 		return "", err
 	}
+	if id != "" {
+		return id, nil
+	}
+	saved = true
 	d.actedOn(a.ID, by.actor)
-	d.tellChanged(a, nil)
 	d.noteLineage(nil, a)
+	d.tellChanged(a, nil)
 	d.folderChanged(folderPath(&a))
 	d.recordStartNotes(a.ID, r, wt, pick, policyNote)
 	if r.Purpose == nil {
 		d.goJob("starting point", func() { d.takeStartingPoint(a.ID, path) })
 	}
-	if by.replaces != nil {
+	if admitted || by.replaces != nil {
 		d.live(a.ID).kick()
 		return a.ID, nil
 	}
-	// Started from voice mode (#2375): its first reply is heard, as a voice prompt's is.
-	if err := d.enqueue(a.ID, wire.QueuedPrompt{ID: store.NewUUID(), Text: r.Prompt, Attachments: r.Attachments,
-		QueuedAt: t, From: wire.PromptOriginPerson, Preface: startVoicePreface(r)}, false); err != nil {
-		return "", err
-	}
-	return a.ID, nil
+	return a.ID, d.enqueue(a.ID, firstPrompt(r, t), false)
 }
 
-// saveStartedAgent saves the refs and parent with the new session.
-func (d *Daemon) saveStartedAgent(a *wire.Agent, r wire.StartRequest, by startedBy, edit wire.SetRefsRequest,
-	add map[wire.SessionRefKey]wire.SessionRefInput, remove map[wire.SessionRefKey]bool, t wire.Date) error {
-	if old := by.replaces; old != nil {
-		prepareAllowanceSuccessor(a, old, r)
+func firstPrompt(r wire.StartRequest, at wire.Date) wire.QueuedPrompt {
+	attachments := r.Attachments
+	if attachments == nil {
+		attachments = []wire.Attachment{}
 	}
-	if r.Purpose == nil {
-		var evidence []wire.LineageLink
-		if by.queued == nil {
-			if a.LegacyRefScope == nil {
-				a.LegacyRefScope = d.startRefScope(folderPath(a))
-			}
-		} else {
-			evidence = d.refEvidence(by.queued)
-		}
-		migrateRefLabels(a, evidence)
-		if _, err := applyRefChanges(a, edit, by.owner, add, remove); err != nil {
-			return err
-		}
+	return wire.QueuedPrompt{ID: store.NewUUID(), Text: r.Prompt, Attachments: attachments,
+		QueuedAt: at, From: wire.PromptOriginPerson, Preface: startVoicePreface(r)}
+}
+
+// prepareStartedRefs sets the refs before admission and the new session's durable save.
+func (d *Daemon) prepareStartedRefs(a *wire.Agent, by startedBy, edit wire.SetRefsRequest,
+	add map[wire.SessionRefKey]wire.SessionRefInput, remove map[wire.SessionRefKey]bool) error {
+	if a.Purpose != nil {
+		return nil
 	}
-	if r.ParentID == nil {
-		return d.Store.Save(*a)
+	var evidence []wire.LineageLink
+	if by.queued != nil {
+		evidence = d.refEvidence(by.queued)
+	} else if a.LegacyRefScope == nil {
+		a.LegacyRefScope = d.startRefScope(folderPath(a))
 	}
-	d.parentMu.Lock()
-	defer d.parentMu.Unlock()
-	if err := d.startUnder(a, *r.ParentID, t); err != nil {
-		return err
+	if by.queued == nil && by.replaces == nil {
+		removeConflictingStartLabels(a, add)
 	}
-	if err := d.Store.Save(*a); err != nil {
-		return err
-	}
-	d.startedUnder(*a, t)
-	return nil
+	migrateRefLabels(a, evidence)
+	_, err := applyRefChanges(a, edit, by.owner, add, remove)
+	return err
 }
 
 // startAccount sets the account the start runs on, and checks that it may run there. It
@@ -566,6 +581,7 @@ func (d *Daemon) newStartedAgent(r wire.StartRequest, by startedBy, path string,
 		a.PrioritySet, a.Priority, a.PrioritySource = q.PrioritySet, q.Priority, q.PrioritySource
 		a.WorksOn, a.RefsRevision, a.UnresolvedRefs = q.WorksOn, q.RefsRevision, q.UnresolvedRefs
 		a.LegacyRefScope, a.RemovedWorkRefs = q.LegacyRefScope, q.RemovedWorkRefs
+		a.Parent, a.ParentNotices = q.Parent, q.ParentNotices
 	}
 	if title != "" && a.Title == nil {
 		a.Title = &title
@@ -808,11 +824,22 @@ func (l *live) turn() bool {
 		return false
 	}
 
+	if !hasTurn(a) || a.State == wire.AgentStateArchived || a.State == wire.AgentStateQueued {
+		return false
+	}
+	release, ok := l.claimTurn(a)
+	if !ok {
+		return false
+	}
+	defer release()
 	// A runtime kept warm since a start that differs from this one's is not reused (#4044).
 	if !noSession && !d.warmFits(l, a) {
 		noSession = true
 	}
 	if noSession && !l.open(ctx, a, false) {
+		return false
+	}
+	if !l.markTurnWorker(a) {
 		return false
 	}
 	q, notices, taken := l.takeTurnWords()
