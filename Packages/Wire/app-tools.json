@@ -1649,12 +1649,12 @@
     }
   },
   {
-    "description": "Save a short recap for this session when its status changes.",
+    "description": "Save a short SITREP for this session: current work, progress, and the next action or blocker. Max 1,000 UTF-8 bytes.",
     "inputSchema": {
       "properties": {
         "text": {
           "type": "string",
-          "description": "Current status and next step."
+          "description": "Short sentences: current work, progress, next action or blocker."
         },
         "turn": {
           "type": "string",

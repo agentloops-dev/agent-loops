@@ -5222,6 +5222,20 @@ final class AppModel {
         }
     }
 
+    /// Asks the session for its SITREP (#8003, `agents/summarise`) when Summary opens with none
+    /// saved. The host shares one request among every view and reconnect, and answers at once;
+    /// `agents/changed` brings the text. A saved SITREP is only read, so nothing asks then.
+    func requestSitrep(_ agentID: UUID) async {
+        guard agent(agentID, has: Capability.sessionSummary1) else { return }
+        do {
+            _ = try await client(forAgent: agentID).call(DaemonAPI.Method.agentsSummarise,
+                                                         DaemonAPI.AgentRequest(agentID: agentID),
+                                                         returning: SessionSummary.self)
+        } catch {
+            Self.chatLog.info("agent \(agentID, privacy: .public): no SITREP asked: \(error.localizedDescription, privacy: .public)")
+        }
+    }
+
     /// Whether Start now is offered on this session: queued by an agent, on a host that has it.
     func canStartNow(_ agent: Agent) -> Bool {
         HelperLimit.canStartNow(agent) && self.agent(agent.id, has: Capability.agentsStartNow1)
