@@ -11,20 +11,32 @@ import SwiftUI
 /// read when the page opens and each minute after, and "Last update" says when (#5139).
 ///
 /// The Mac window's for now: the web page follows in #5536 and the Remote in #5537.
+/// The board's holds, in a box so building the board in `body` can update them (#5770).
+final class DashboardHold {
+    var value = Dashboard.Hold()
+}
+
 struct DashboardView: View {
     @Environment(AppModel.self) private var model
     @State private var forge = DashboardForge()
     /// A count on top picked: only its section is listed. Nil lists them all.
     @State private var only: Dashboard.Section?
 
+    /// What each row is shown under: a row moves to its new section after 2 seconds (#5770).
+    @State private var hold = DashboardHold()
+    /// Changes when a move falls due, so the board is built again then.
+    @State private var tick = 0
+
     private var board: Dashboard.Board {
-        Dashboard.board(agents: model.agents.filter { $0.host == .mac }, group: { model.work.group(of: $0) },
-                        asks: { hasCard($0.id) },
-                        issues: forge.issues, pulls: forge.pulls, epics: forge.epics)
+        _ = tick
+        return Dashboard.board(agents: model.agents.filter { $0.host == .mac }, group: { model.work.group(of: $0) },
+                               asks: { hasCard($0.id) },
+                               issues: forge.issues, pulls: forge.pulls, epics: forge.epics, hold: &hold.value)
     }
 
     var body: some View {
         let board = board
+        let due = hold.value.nextDue
         ScrollView {
             VStack(alignment: .leading, spacing: 20) {
                 header
@@ -47,6 +59,13 @@ struct DashboardView: View {
             .frame(maxWidth: .infinity, alignment: .center)
         }
         .navigationTitle("Dashboard")
+        .animation(.default, value: board.rows.mapValues { $0.map(\.id) })
+        .task(id: due) {
+            // A row that changed state moves to its new section when its 2 seconds end (#5770).
+            guard let due else { return }
+            try? await Task.sleep(for: .seconds(max(0.05, due.timeIntervalSinceNow)))
+            if !Task.isCancelled { tick += 1 }
+        }
         .task(id: model.firstListDrawn) {
             // Each minute while the page is open: the forge's state moves with no event here. The first read waits
             // for the sessions' first list (#6311): the Dashboard is the page a window opens on.
