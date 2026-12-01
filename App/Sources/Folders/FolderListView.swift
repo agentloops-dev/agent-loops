@@ -963,7 +963,7 @@ struct SessionSidebarRow: View {
             // Every move a drag makes, without one (#7539, wireframe 4c).
             .accessibilityActions {
                 if model.canSetParent(agent) {
-                    Button(SessionParents.moveUnderLead) { model.movingUnderLead = agent.id }
+                    Button(model.parentMenuTitle) { model.movingUnderLead = agent.id }
                     if SessionParents.effectiveParent(of: agent) != nil {
                         Button(SessionParents.moveToTop) { Task { await model.setParent(agent.id, .top) } }
                     }

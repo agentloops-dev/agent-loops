@@ -486,6 +486,12 @@ struct ContentView: View {
                 MoveUnderLeadSheet(agent: agent).paperSheet()
             }
         }
+        .sheet(isPresented: Binding(get: { model.editingRefs != nil },
+                                    set: { if !$0 { model.editingRefs = nil } })) {
+            if let id = model.editingRefs, let agent = model.work.agent(id) {
+                SessionRefsSheet(agent: agent).paperSheet()
+            }
+        }
         // An agent that needs its runtime signed in gets the sign-in, not an error.
         .sheet(isPresented: Binding(get: { model.signInRuntimeID != nil },
                                     set: { if !$0 { model.putAwaySignIn() } })) {

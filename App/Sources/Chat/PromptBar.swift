@@ -327,6 +327,11 @@ struct PromptBar: View {
                                 .lineLimit(1)
                                 .padding(.top, TouchTarget.capsuleVertical)
                         }
+                        // Its work refs and why it waits for a place (#7938, flag session-refs).
+                        if model.sessionRefsOn {
+                            SessionWorkLine(agent: agent)
+                                .padding(.top, TouchTarget.capsuleVertical)
+                        }
                     }
                 }
                 .task(id: "\(agent.id)-\(agent.cwd.path)") { await model.loadAgentWorktrees(of: agent) }
