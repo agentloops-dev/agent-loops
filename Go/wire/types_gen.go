@@ -10717,6 +10717,9 @@ type MachineSetupStep struct {
 	// When the next automatic attempt is due, while the step waits to retry.
 	NextAttemptAt *Date `json:"nextAttemptAt,omitzero"`
 
+	// A requested retry is waiting for the machine to start this step.
+	RetryQueued *bool `json:"retryQueued,omitzero"`
+
 	Detail *string `json:"detail,omitzero"`
 
 	Error *string `json:"error,omitzero"`
