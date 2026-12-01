@@ -110,7 +110,7 @@ struct WorkflowBroadcastStatusRows: View {
         let ending = model.endingWorkflowBroadcasts.contains(broadcast.id)
         let error = errors[broadcast.id]
         let triggers = summary.workflow.until?.map(\.name).joined(separator: " or ") ?? ""
-        let end = WorkflowBroadcastWords.time(broadcast.endsAt)
+        let end = broadcast.endsAtWords()
         let deadline = triggers.isEmpty ? "Ends at \(end)" : "Ends on \(triggers) or at \(end)"
         let details = [broadcast.matchKey, broadcast.level, deadline].compactMap { $0 }.joined(separator: " · ")
         return broadcastRow(ending ? "Ending…" : WorkflowBroadcastWords.active(broadcast),
