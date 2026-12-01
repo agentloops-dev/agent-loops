@@ -27,6 +27,12 @@ public extension DaemonAPI {
         public let ref: String
         public let title: String
         public let blockers: [WorkLaneBlocker]
+        /// The issue's priority, as forge/next reads it: high, medium or low; nil for none (#8027).
+        public var priority: String?
+        /// The issue is on hold (#8027); nil when it is not.
+        public var onHold: Bool?
+        /// An issue it is blocked by is still open (#8027); nil when none is.
+        public var blocked: Bool?
 
         public var id: String { ref }
     }

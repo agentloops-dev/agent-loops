@@ -128,12 +128,22 @@ func TestWorkGoalIssuesFollowTheWorkOrder(t *testing.T) {
 		resolved[n.Ref] = wire.LineageResolved{Title: "Issue", State: &open}
 	}
 	resolved[closed.Ref] = wire.LineageResolved{State: new(lineage.SnapshotClosed)}
+	// Plain waits for High, which is open; Small waits only for a closed issue (#8027).
+	blockers := map[wire.LineageNode][]wire.LineageNode{plain: {high}, small: {closed}}
 	var got []string
-	for _, issue := range goalIssues(st, []wire.LineageNode{low, plain, closed, small, high, low}, resolved) {
+	rows := goalIssues(st, []wire.LineageNode{low, plain, closed, small, high, low}, blockers, resolved)
+	for _, issue := range rows {
 		got = append(got, issue.Ref)
 	}
 	want := []string{high.Ref, small.Ref, plain.Ref, low.Ref}
 	if !slices.Equal(got, want) {
 		t.Fatalf("goal issues %v, want %v", got, want)
+	}
+	// Each row says its priority and whether it is blocked (#8027).
+	if deref(rows[0].Priority) != "high" || rows[1].Priority != nil || deref(rows[3].Priority) != "low" {
+		t.Fatalf("priorities %+v", rows)
+	}
+	if rows[2].Blocked == nil || !*rows[2].Blocked || rows[1].Blocked != nil || rows[0].OnHold != nil {
+		t.Fatalf("blocked and on hold %+v", rows)
 	}
 }

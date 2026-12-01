@@ -64,7 +64,7 @@ func (d *Daemon) workGoalStrip(project string) wire.WorkGoalStrip {
 	for _, goal := range goals {
 		summary := goalSummary(goal, members[goal.Ref], blockers, graph.Resolved)
 		summary.Description, summary.Document = texts[goal.Ref].fields()
-		summary.Issues = goalIssues(st, members[goal.Ref], graph.Resolved)
+		summary.Issues = goalIssues(st, members[goal.Ref], blockers, graph.Resolved)
 		out.Goals = append(out.Goals, summary)
 	}
 	slices.SortFunc(out.Goals, func(a, b wire.WorkGoalSummary) int {
@@ -140,8 +140,11 @@ func goalSummary(goal lineage.Snapshot, issues []wire.LineageNode, blockers map[
 }
 
 // goalIssues are the goal's open issues in the work order of forge/next (#8027): goals have
-// no queue of their own. An issue with no copy here is ordered by its labels.
-func goalIssues(st lineage.Store, issues []wire.LineageNode, resolved map[string]wire.LineageResolved) []wire.WorkLaneIssue {
+// no queue of their own. An issue with no copy here is ordered by its labels. Each says its
+// priority, whether it is on hold, and whether an issue it is blocked by is still open.
+func goalIssues(st lineage.Store, issues []wire.LineageNode, blockers map[wire.LineageNode][]wire.LineageNode,
+	resolved map[string]wire.LineageResolved,
+) []wire.WorkLaneIssue {
 	items := []wire.ForgeItem{}
 	seen := map[string]bool{}
 	for _, issue := range issues {
@@ -177,7 +180,24 @@ func goalIssues(st lineage.Store, issues []wire.LineageNode, resolved map[string
 	nextOrder(items)
 	out := make([]wire.WorkLaneIssue, 0, len(items))
 	for _, item := range items {
-		out = append(out, wire.WorkLaneIssue{Ref: item.Node.Ref, Title: item.Title, Blockers: []wire.WorkLaneBlocker{}})
+		row := laneIssueOf(item)
+		row.Blockers = []wire.WorkLaneBlocker{}
+		if slices.ContainsFunc(blockers[item.Node], func(n wire.LineageNode) bool {
+			return deref(resolved[n.Ref].State) == lineage.SnapshotOpen
+		}) {
+			row.Blocked = new(true)
+		}
+		out = append(out, row)
 	}
 	return out
+}
+
+// laneIssueOf is a detail row of Goals or Lanes (#8027): the issue, its priority and whether it
+// is on hold, as forge/next read them.
+func laneIssueOf(item wire.ForgeItem) wire.WorkLaneIssue {
+	row := wire.WorkLaneIssue{Ref: item.Node.Ref, Title: item.Title, Priority: item.Priority}
+	if item.OnHold != nil && *item.OnHold {
+		row.OnHold = new(true)
+	}
+	return row
 }

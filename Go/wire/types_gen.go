@@ -19571,6 +19571,15 @@ type WorkLaneIssue struct {
 	Title string `json:"title"`
 
 	Blockers []WorkLaneBlocker `json:"blockers"`
+
+	// The issue's priority, as forge/next reads it (#8027). Absent for none.
+	Priority *string `json:"priority,omitzero"`
+
+	// The issue is on hold (#8027). Absent when it is not.
+	OnHold *bool `json:"onHold,omitzero"`
+
+	// An issue it is blocked by is still open (#8027). Absent when none is.
+	Blocked *bool `json:"blocked,omitzero"`
 }
 
 type WorkLaneName struct {

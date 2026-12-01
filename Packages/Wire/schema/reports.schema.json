@@ -3947,6 +3947,19 @@
           "items": {
             "$ref": "#/definitions/WorkLaneBlocker"
           }
+        },
+        "priority": {
+          "type": "string",
+          "enum": ["high", "medium", "low"],
+          "description": "The issue's priority, as forge/next reads it (#8027). Absent for none."
+        },
+        "onHold": {
+          "type": "boolean",
+          "description": "The issue is on hold (#8027). Absent when it is not."
+        },
+        "blocked": {
+          "type": "boolean",
+          "description": "An issue it is blocked by is still open (#8027). Absent when none is."
         }
       },
       "required": [

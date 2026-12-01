@@ -18426,6 +18426,12 @@ export interface WorkLaneIssue {
   ref: string;
   title: string;
   blockers: WorkLaneBlocker[];
+  /** The issue's priority, as forge/next reads it (#8027). Absent for none. */
+  priority?: "high" | "medium" | "low";
+  /** The issue is on hold (#8027). Absent when it is not. */
+  onHold?: boolean;
+  /** An issue it is blocked by is still open (#8027). Absent when none is. */
+  blocked?: boolean;
 }
 
 export interface WorkLaneName {
@@ -21569,7 +21575,7 @@ export const Shapes: Record<string, { required: readonly string[]; optional: rea
   WorkLaneBoard: { required: ["lanes", "resolving"], optional: [] },
   WorkLaneBoardRequest: { required: ["project"], optional: [] },
   WorkLaneColumn: { required: ["ref", "title", "issues", "incomplete"], optional: ["description", "document"] },
-  WorkLaneIssue: { required: ["ref", "title", "blockers"], optional: [] },
+  WorkLaneIssue: { required: ["ref", "title", "blockers"], optional: ["priority", "onHold", "blocked"] },
   WorkLaneName: { required: ["ref", "title"], optional: [] },
   WorkLeadSuggestion: { required: ["node", "title", "done", "total", "start"], optional: ["url", "folder", "milestone", "due", "high", "ui", "standing"] },
   WorkReport: { required: ["outcome", "message", "at"], optional: ["block"] },

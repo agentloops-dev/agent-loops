@@ -9,6 +9,7 @@ import type { WorkLaneIssue } from "../protocol/generated";
 import { renderMarkdown } from "../render/markdown";
 import { routeHash } from "../route";
 import { Icon } from "./Icon";
+import { OnHoldChip, PriorityChip } from "./WorkParts";
 
 export interface PlanningRecord {
   ref: string;
@@ -73,6 +74,10 @@ function PlanningIssue({ issue }: { issue: WorkLaneIssue }) {
       <a href={routeHash({ nav: "work", section: "issue", item: issue.ref })}>{issue.title || issue.ref}</a>
       <div class="work-lane-tags">
         <span class="work-planning-ref">{shortRef(issue.ref)}</span>
+        {/* Its state as Work ▸ Next shows it (#8027): the priority, on hold, then blocked. */}
+        <PriorityChip priority={issue.priority} />
+        <OnHoldChip onHold={issue.onHold} />
+        {issue.blocked && <span>Blocked</span>}
         {issue.blockers.map((blocker) => [
           blocker.unresolved && <span key={blocker.ref}>Blocker pending · {shortRef(blocker.ref)}</span>,
           ...blocker.lanes.map((lane) => <span key={`${blocker.ref} ${lane.ref}`}>Blocked by {lane.title}</span>),

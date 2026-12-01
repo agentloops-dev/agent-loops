@@ -50,7 +50,8 @@ struct WorkPlanningRecord: Identifiable {
     }
 }
 
-/// The list of goals or lanes and the selected one's detail (#8027). Wide (a Mac window, an
+/// The list of goals or lanes and the selected one's detail (#8027). The detail's issues are in the order of
+/// forge/next, each with its priority, on hold and blocked. Wide (a Mac window, an
 /// iPad), the list is a column at the leading side and the detail fills the rest. Narrow (a
 /// phone, a Mac window under 700 points), the list fills the page, and a selection opens the
 /// detail at full width with Back to the list.
@@ -207,6 +208,10 @@ private struct WorkPlanningIssueRow: View {
                     HStack(spacing: 6) {
                         Text(WorkList.shortRef(issue.ref))
                             .appText(.fine).foregroundStyle(Paper.secondary)
+                        // Its state as Work ▸ Next shows it (#8027): the priority, on hold, then blocked.
+                        WorkPriorityChip(priority: issue.priority)
+                        WorkOnHoldChip(onHold: issue.onHold == true)
+                        if issue.blocked == true { tag("Blocked") }
                         ForEach(issue.blockers) { blocker in
                             if blocker.unresolved {
                                 tag("Blocker pending · \(WorkList.shortRef(blocker.ref))")
