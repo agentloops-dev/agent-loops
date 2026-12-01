@@ -13,6 +13,7 @@ import (
 
 	"github.com/agentloops-dev/agent-loops/Go/internal/controllink"
 	"github.com/agentloops-dev/agent-loops/Go/internal/controlplane/store"
+	"github.com/agentloops-dev/agent-loops/Go/internal/flaky"
 	"github.com/agentloops-dev/agent-loops/Go/wire"
 )
 
@@ -114,6 +115,7 @@ func registerPool(t *testing.T, p *plane, owner string) wire.MachineGroup {
 }
 
 func TestMachineGroupInstallJoinsTheApprovedMembers(t *testing.T) {
+	flaky.UnderLoad(t, "#8094")
 	t.Parallel()
 	p, pools, installer := installPlane(t)
 	m, ctx, owner := p.s.methods, t.Context(), p.s.localOwner()

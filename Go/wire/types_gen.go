@@ -11189,6 +11189,12 @@ type Meeting struct {
 	// Its segments aged out (90 days): the notes and the action items stay.
 	SegmentsRemoved *bool `json:"segmentsRemoved,omitzero"`
 
+	// The meeting's Markdown file (#8016), relative to its folder, as docs/meetings/<name>.md: its notes and the issues it filed. Chosen at the first write and kept, so a new title or another meeting of the same title never moves or overwrites it. Absent before the first write.
+	NotesFile *string `json:"notesFile,omitzero"`
+
+	// Why the last write of notesFile failed; absent after a write that worked.
+	NotesFileError *string `json:"notesFileError,omitzero"`
+
 	UpdatedAt Date `json:"updatedAt"`
 }
 
