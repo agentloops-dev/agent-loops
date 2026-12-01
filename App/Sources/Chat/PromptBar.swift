@@ -36,6 +36,7 @@ struct PromptBar: View {
     @State private var selectedCommand = 0
     @State private var attachments: [Attachment] = []
     @State private var draftLabels: [String] = []
+    @State private var draftWorkRefs: [SessionRefInput]?
     @State private var mentions: [FileMention] = []
     /// The walk for the term typed so far. Each keystroke cancels the last.
     @State private var mentionSearch: Task<Void, Never>?
@@ -128,6 +129,7 @@ struct PromptBar: View {
             guard isNew, model.offeredStart == offered, model.draftCwd == offered.folder else { return }
             model.offeredStart = nil
             text = offered.start.prompt
+            draftWorkRefs = offered.start.worksOn
             // Held to what a session takes, as a label typed here is.
             draftLabels += SessionLabelPolicy.accepted(offered.start.labels, existing: draftLabels)
             // Kept only if the folder turns out to be a repository (`loadDraftWorktrees`).
@@ -1282,8 +1284,10 @@ struct PromptBar: View {
             return await model.send(words, to: agent.id, voice: true) ? agent.id : nil
         }
         var started: UUID?
-        guard await model.startDraft(prompt: words, labels: draftLabels, voice: true, started: { started = $0 }) else { return nil }
+        guard await model.startDraft(prompt: words, labels: draftLabels, worksOn: draftWorkRefs,
+                                     voice: true, started: { started = $0 }) else { return nil }
         draftLabels = []
+        draftWorkRefs = nil
         return started
     }
 
@@ -1300,6 +1304,7 @@ struct PromptBar: View {
         let outgoing = text
         let going = attachments
         let labels = draftLabels
+        let worksOn = draftWorkRefs
         let starting = agent == nil
         // Read now: once started, this bar is the new agent's.
         let key = draftKey
@@ -1328,10 +1333,11 @@ struct PromptBar: View {
                 // The field was held while it started, and gave up the caret; it
                 // takes it back, started or not, once the page has settled (#650).
                 defer { DispatchQueue.main.asyncAfter(deadline: .now() + 0.4) { focused = true } }
-                guard await model.startDraft(prompt: outgoing, attachments: going, labels: labels) else { return }
+                guard await model.startDraft(prompt: outgoing, attachments: going, labels: labels, worksOn: worksOn) else { return }
                 if text == outgoing { text = "" }
                 attachments = []
                 draftLabels = []
+                draftWorkRefs = nil
                 DraftKeeper.shared.clear(key)
                 return
             }

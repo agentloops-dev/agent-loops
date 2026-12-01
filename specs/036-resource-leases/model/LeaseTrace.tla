@@ -33,6 +33,9 @@ TraceNext ==
     ELSE IF daemon = "down" /\ Rows[step + 1].action = "Reconcile"
          \* Go startup completes both actions before the test observes it.
          THEN Reload /\ UNCHANGED step
+         \* The queue takes the prompt between the observed rows.
+         ELSE IF Rows[step + 1].action = "SendPrompt" /\ ~taken
+              THEN TakePrompt /\ UNCHANGED step
          ELSE /\ Apply(Rows[step + 1].action)
               /\ step' = step + 1
               /\ Matches(Rows[step])'

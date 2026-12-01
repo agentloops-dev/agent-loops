@@ -44,7 +44,7 @@ struct DashboardView: View {
             }
             .frame(maxWidth: 1000, alignment: .leading)
             .padding(24)
-            .frame(maxWidth: .infinity, alignment: .leading)
+            .frame(maxWidth: .infinity, alignment: .center)
         }
         .navigationTitle("Dashboard")
         .task(id: model.firstListDrawn) {

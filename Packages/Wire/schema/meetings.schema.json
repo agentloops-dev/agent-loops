@@ -132,6 +132,15 @@
           },
           "description": "The fields a person changed: the agent may not change them."
         },
+        "fileAfter": {
+          "$ref": "core.schema.json#/definitions/WireDate"
+        },
+        "filingRepo": {
+          "type": "string"
+        },
+        "filingError": {
+          "type": "string"
+        },
         "updatedAt": {
           "$ref": "core.schema.json#/definitions/WireDate"
         }
@@ -192,7 +201,10 @@
         "proposed",
         "approved",
         "dismissed",
-        "filed"
+        "filed",
+        "filing",
+        "canceling",
+        "closed"
       ]
     },
     "MeetingAppendRequest": {
@@ -472,6 +484,10 @@
         },
         "item": {
           "$ref": "#/definitions/MeetingActionItem"
+        },
+        "withdraw": {
+          "type": "boolean",
+          "description": "Cancel the pending filing or close the issue for this item."
         },
         "baseUpdatedAt": {
           "$ref": "core.schema.json#/definitions/WireDate",

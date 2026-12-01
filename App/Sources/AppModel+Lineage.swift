@@ -14,7 +14,7 @@ extension AppModel {
                                          returning: DaemonAPI.LineageGraph.self)
     }
 
-    /// Ask a lead's host for its epic's progress when its state or labels changed since. A call
+    /// Ask a lead's host for its epic's progress when its state, labels or work refs changed. A call
     /// that fails keeps what the row said: the next wake asks again.
     func loadLeadProgress(_ agent: Agent) async {
         guard let turn = LeadProgress.turn(agent), agent.state != .archived, leadAsked[agent.id] != turn,
@@ -24,13 +24,14 @@ extension AppModel {
         guard let walked = try? await client(for: host).call(
             DaemonAPI.Method.lineageWalk,
             DaemonAPI.LineageNodeRequest(node: LineageList.node(ofSession: agent.id), depth: 1),
-            returning: DaemonAPI.LineageGraph.self) else { return }
+            returning: DaemonAPI.LineageGraph.self), leadAsked[agent.id] == turn else { return }
         guard let epic = LeadProgress.epic(of: agent.id, in: walked.links) else {
             leadProgress[agent.id] = nil
             return
         }
         guard let plan = try? await client(for: host).call(DaemonAPI.Method.forgePlan, DaemonAPI.ForgePlanRequest(node: epic),
                                                            returning: DaemonAPI.ForgePlan.self) else { return }
+        guard leadAsked[agent.id] == turn else { return }
         leadProgress[agent.id] = LeadProgress.words(plan)
     }
 

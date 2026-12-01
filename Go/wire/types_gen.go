@@ -7476,6 +7476,8 @@ type ForgeStart struct {
 	Labels []string `json:"labels"`
 
 	Worktree *string `json:"worktree,omitzero"`
+
+	WorksOn []SessionRefInput `json:"worksOn,omitzero"`
 }
 
 // A move an issue's workflow allows now (#3260): its id, which forge/close takes, and its name, as Start Progress. category is the status category it goes to: new, indeterminate or done.
@@ -11200,6 +11202,12 @@ type MeetingActionItem struct {
 	// The fields a person changed: the agent may not change them.
 	EditedByPerson []MeetingActionItemField `json:"editedByPerson,omitzero"`
 
+	FileAfter *Date `json:"fileAfter,omitzero"`
+
+	FilingRepo *string `json:"filingRepo,omitzero"`
+
+	FilingError *string `json:"filingError,omitzero"`
+
 	UpdatedAt Date `json:"updatedAt"`
 }
 
@@ -11232,6 +11240,9 @@ const MeetingActionItemStateProposed MeetingActionItemState = "proposed"
 const MeetingActionItemStateApproved MeetingActionItemState = "approved"
 const MeetingActionItemStateDismissed MeetingActionItemState = "dismissed"
 const MeetingActionItemStateFiled MeetingActionItemState = "filed"
+const MeetingActionItemStateFiling MeetingActionItemState = "filing"
+const MeetingActionItemStateCanceling MeetingActionItemState = "canceling"
+const MeetingActionItemStateClosed MeetingActionItemState = "closed"
 
 // meetings/append: the listening client's final segments. A segment with a seq after the last is new and must follow it with no gap; one with an earlier seq is a changed speaker of that segment (its text is not changed).
 type MeetingAppendRequest struct {
@@ -11364,6 +11375,9 @@ type MeetingSetActionItemRequest struct {
 	MeetingID UUID `json:"meetingID"`
 
 	Item MeetingActionItem `json:"item"`
+
+	// Cancel the pending filing or close the issue for this item.
+	Withdraw *bool `json:"withdraw,omitzero"`
 
 	// The updatedAt of the item the change was made to; absent for a new item. Refused (changedElsewhere) when the item changed since.
 	BaseUpdatedAt *Date `json:"baseUpdatedAt,omitzero"`
@@ -17740,7 +17754,7 @@ type StartRequest struct {
 	// The line the control plane made when Auto picked this machine (#5375), "Auto chose Mac mini: you last started here.": the session's chat says it first. A client sends what sessions/previewStart gave in text.
 	AutoChose *string `json:"autoChose,omitzero"`
 
-	// Puts the new session under this lead at once (#7538), with the checks of agents/setParent: a live session on this host labelled lead, within the depth and child limits.
+	// Puts the new session under this parent, with the checks of agents/setParent: a live session on this host, within the depth and child limits.
 	ParentID *UUID `json:"parentID,omitzero"`
 
 	WorksOn []SessionRefInput `json:"worksOn,omitzero"`
