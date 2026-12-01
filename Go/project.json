@@ -18,7 +18,8 @@
       "generator-sources"
     ],
     "go-test-reads": [
-      "{workspaceRoot}/planning/{goals,lanes}/**/*.md",
+      "{workspaceRoot}/planning/goals/**/*.md",
+      "{workspaceRoot}/planning/lanes/**/*.md",
       "{workspaceRoot}/Packages/AgentsKit/Tests/AgentsKitTests/Fixtures/**/*",
       "{workspaceRoot}/Web/test/vectors.json",
       "{workspaceRoot}/deploy/**/*",

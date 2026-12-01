@@ -1010,3 +1010,32 @@ public enum WorkTimeline {
     public static let noProjectLine = "Timeline shows a project’s epics. Add a folder to a project to see them."
     public static let noMachine = "No machine draws the timeline yet. Update Agents on a machine to see it."
 }
+
+extension DaemonAPI.WorkTimelineSchedule {
+    /// Several machines' schedules of one project as one (#7526): each epic's row once, the first machine's; the most
+    /// places, the oldest read, and incomplete when any was.
+    public static func merged(_ schedules: [Self]) -> Self? {
+        guard var out = schedules.first else { return nil }
+        var seen = Set(out.rows.map(\.epic.ref))
+        for s in schedules.dropFirst() {
+            out.places = max(out.places, s.places)
+            out.readAt = min(out.readAt, s.readAt)
+            if s.incomplete == true { out.incomplete = true }
+            out.rows += s.rows.filter { seen.insert($0.epic.ref).inserted }
+        }
+        if schedules.count > 1 {
+            // The schedule's order (#7525's compareRows): started by start, planned by planned start, no date, on hold.
+            func key(_ r: DaemonAPI.WorkTimelineScheduleRow) -> (Int, Date) {
+                if r.reasonKind == .onHold { return (3, .distantPast) }
+                if let s = r.startedAt { return (0, s) }
+                if let p = r.plannedStart { return (1, p) }
+                return (2, .distantPast)
+            }
+            out.rows = out.rows.enumerated().sorted { a, b in
+                let ka = key(a.element), kb = key(b.element)
+                return ka.0 != kb.0 ? ka.0 < kb.0 : ka.1 != kb.1 ? ka.1 < kb.1 : a.offset < b.offset
+            }.map(\.element)
+        }
+        return out
+    }
+}

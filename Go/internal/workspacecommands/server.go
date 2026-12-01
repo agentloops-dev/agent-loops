@@ -195,6 +195,17 @@ func NewServer(config Config, timing Timing, run Runner, version string) *Server
 				{Name: "remove", Kind: "boolean"},
 			}, Required: []string{"id", "marker"}})
 	}
+	if config.groups != nil {
+		cursor := Property{Name: "cursor", Kind: "string", MaxLength: 512}
+		group := Property{Name: "id", Kind: "string", MaxLength: 512, Description: "The group ID from groups_list."}
+		tools = append(tools,
+			Tool{Name: "groups_list", Title: "List machine groups", Properties: []Property{cursor}, Annotations: readOnly},
+			Tool{Name: "group_members", Title: "List group members", Properties: []Property{group, cursor}, Required: []string{"id"}, Annotations: readOnly})
+		if config.groupHistory {
+			tools = append(tools, Tool{Name: "group_history", Title: "List group scaling events",
+				Properties: []Property{group, cursor}, Required: []string{"id"}, Annotations: readOnly})
+		}
+	}
 	return &Server{Provider: &Provider{Config: config, Timing: timing, Run: run}, Version: version, tools: tools}
 }
 
@@ -289,6 +300,9 @@ func (s *Server) call(tool Tool, arguments any) (any, error) {
 		if err = p.Delete(id); err == nil {
 			result = map[string]any{}
 		}
+	case "groups_list", "group_members", "group_history":
+		cursor, _ := args["cursor"].(string)
+		result, err = p.Config.groups(p, tool.Name, id, cursor)
 	case "workspace_join_marker":
 		marker, _ := args["marker"].(string)
 		remove, _ := args["remove"].(bool)

@@ -15,7 +15,7 @@ import (
 // with that value; every other layer that sets a looser value is kept, not used (FR-006). A
 // rule no layer sets has no decides: today's default applies.
 func Resolve(layers []Layer) wire.EffectivePolicy {
-	rules := make([]wire.EffectiveRule, 0, 19+len(Trailers))
+	rules := make([]wire.EffectiveRule, 0, 20+len(Trailers))
 	rules = append(rules, enumRules(layers)...)
 	rules = append(rules, budgetRules(layers)...)
 	rules = append(rules, limitRules(layers)...)
@@ -193,8 +193,38 @@ func allowRules(layers []Layer) []wire.EffectiveRule {
 				}
 				return r.Environment.PassThrough, true
 			}),
+		SessionEnvironments(layers),
 		resolveConnectorTools(layers),
 	}
+}
+
+// SessionEnvironments uses the list rule with exact environment names.
+func SessionEnvironments(layers []Layer) wire.EffectiveRule {
+	rule := listPatterns(wire.PolicyRuleNameSessionEnvironments, layers, func(r wire.PolicyRules) ([]string, bool) {
+		names := sessionEnvironmentNames(r)
+		if names == nil {
+			return nil, false
+		}
+		return *names, true
+	})
+	if rule.Decides == nil {
+		defaults := []string{string(wire.MachineEnvironmentDevelopment), string(wire.MachineEnvironmentTest)}
+		rule.Value, rule.Words = mustJSON(defaults), listWords(defaults)
+	} else if rule.Words == "None" {
+		rule.Value = mustJSON([]string{})
+	}
+	return rule
+}
+
+func sessionEnvironmentNames(r wire.PolicyRules) *[]string {
+	if r.SessionEnvironments == nil {
+		return nil
+	}
+	names := make([]string, 0, len(r.SessionEnvironments))
+	for _, environment := range r.SessionEnvironments {
+		names = append(names, string(environment))
+	}
+	return &names
 }
 
 // scalar resolves one rule whose value in a layer is a single comparable scalar: an enum, a

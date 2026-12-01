@@ -235,7 +235,8 @@ type Service struct {
 	// Machine providers (#691): only on a single copy with a home for their secrets.
 	providers *providers.Providers
 	// Warm pools (#5363): with the providers, on a single copy.
-	pools *warmPools
+	pools         *warmPools
+	machineGroups records.MachineGroups
 	// The other copies over this store, and the leases (US3); nil for a single copy.
 	mesh *mesh
 	// The origin peers dial, which a copy's key exchange is bound to.
@@ -360,6 +361,7 @@ func New(cfg Config) (*Service, error) {
 	s.router.SetRequested(s.requested)
 	s.router.SetSent(metrics.Event)
 	s.router.OnPresence(s.presenceHeard)
+	s.machineGroups = records.NewMachineGroups(cfg.Store)
 	s.methods = newMethods(s)
 	s.router.handler = s.methods
 	s.router.SetOwnership(s)
@@ -2239,6 +2241,7 @@ func (s *Service) spendHostCode(ctx context.Context, id string, stored *storedCo
 	// The same join again (#212): it enrolled, and could not keep it.
 	if old := s.records.Host(host); sp.replayed && old != nil && bytes.Equal(old.PublicKey, a.PublicKey) {
 		s.log("host " + a.Name + " enrolled again as " + host + " with the code it spent")
+		result.Environment = new(s.machineEnvironment(*old))
 		return result, nil
 	}
 	mid := a.MachineID
@@ -2255,6 +2258,9 @@ func (s *Service) spendHostCode(ctx context.Context, id string, stored *storedCo
 	}
 	result.Host = new(wire.MachineRef(host))
 	s.hostEnrolled(ctx, id, stored, host, a.Name)
+	if enrolled := s.records.Host(host); enrolled != nil {
+		result.Environment = new(s.machineEnvironment(*enrolled))
+	}
 	return result, nil
 }
 

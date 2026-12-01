@@ -44,12 +44,14 @@ type Daemon struct {
 	ctx context.Context
 	// opts are the daemon's own (#5926): set by New, and changed only by a test, as a test
 	// once changed the process's environment while its daemon ran.
-	opts     atomic.Pointer[startOptions]
-	Store    *store.Store
-	handlers map[string]Handler
+	opts      atomic.Pointer[startOptions]
+	Store     *store.Store
+	admission sessionAdmission
+	handlers  map[string]Handler
 
 	// joinedControl is true once this host is enrolled, including while offline.
-	joinedControl atomic.Bool
+	joinedControl      atomic.Bool
+	machineEnvironment atomic.Pointer[wire.MachineEnvironment]
 
 	// requests are what agents asked people for (#3863), and who answers each, by id.
 	requests      requestStore
@@ -91,7 +93,8 @@ type Daemon struct {
 	interests map[string][]interest
 	shells    map[shellKey]*shell
 	// agentMu orders every read-change-save of an agent record.
-	agentMu sync.Mutex
+	agentMu   sync.Mutex
+	handoffMu sync.Mutex
 	// parentMu holds every check and write of a session parent on this host (#7538), so two
 	// moves cannot each pass the cycle check and make a cycle together.
 	parentMu sync.Mutex
@@ -327,6 +330,7 @@ func newWith(ctx context.Context, root string, opts startOptions) (*Daemon, erro
 	d.removeOldSignInFiles()
 	d.joinedControl.Store(d.ownHostID() != "")
 	d.recover()
+	d.goJob("recover work ref links", d.recoverSessionRefLinks)
 	// A session archived or deleted while the host was not running loses its secrets (#3548).
 	d.sweepSessionSecrets()
 	d.startErasures()
@@ -338,6 +342,7 @@ func newWith(ctx context.Context, root string, opts startOptions) (*Daemon, erro
 	d.adoptBackground()
 	// A lease's line and the waits for it agree again (#2361).
 	d.reconcileLineWaits()
+	d.recoverAllowanceHandoffs()
 	d.resumeBlocks()
 	d.resumeContinues()
 	d.checkEveryQueue()

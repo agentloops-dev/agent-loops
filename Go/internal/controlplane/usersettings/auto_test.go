@@ -48,3 +48,27 @@ func TestAutoSelectionPatchesKeepLegacySettings(t *testing.T) {
 		t.Fatalf("saved: %+v", saved)
 	}
 }
+
+func TestAutoAllowanceChoiceSurvivesLegacyWrites(t *testing.T) {
+	t.Parallel()
+	ctx := context.Background()
+	b := localBook(t, store.NewMemory())
+	_, saved, err := b.PatchAuto(ctx, "bea", json.RawMessage(`{"allowanceContinuation":"off"}`), 0)
+	must(t, err)
+	if saved.AllowanceContinuation == nil || *saved.AllowanceContinuation != wire.AllowanceContinuationOff {
+		t.Fatalf("explicit Off was lost: %+v", saved)
+	}
+	_, err = b.SetPart(ctx, "bea", wire.UserSettingsPartNameAuto, json.RawMessage(`{"order":["codex"],"excluded":[],"overrides":[]}`))
+	must(t, err)
+	_, saved, err = b.PatchAuto(ctx, "bea", json.RawMessage(`{"selectionMode":"weighted"}`), 2)
+	must(t, err)
+	if saved.AllowanceContinuation == nil || *saved.AllowanceContinuation != wire.AllowanceContinuationOff {
+		t.Fatalf("legacy write removed Off: %+v", saved)
+	}
+	for _, patch := range []string{`{"allowanceContinuation":null}`, `{"allowanceContinuation":"unknown"}`} {
+		_, _, err := b.PatchAuto(ctx, "bea", json.RawMessage(patch), 3)
+		if !errors.Is(err, ErrInvalid) {
+			t.Fatalf("invalid patch %s: %v", patch, err)
+		}
+	}
+}

@@ -555,6 +555,107 @@
     "title": "Label this session"
   },
   {
+    "description": "Add or remove work refs on this session. Use the full forge identity for each ref. Read the current refs and confirm the change after a stale revision.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "add": {
+          "type": "array",
+          "maxItems": 32,
+          "items": {
+            "type": "object",
+            "properties": {
+              "key": {
+                "type": "object",
+                "properties": {
+                  "provider": {
+                    "type": "string"
+                  },
+                  "instance": {
+                    "type": "string"
+                  },
+                  "scopeKind": {
+                    "type": "string"
+                  },
+                  "scopeID": {
+                    "type": "string"
+                  },
+                  "itemKind": {
+                    "type": "string"
+                  },
+                  "itemID": {
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "provider",
+                  "instance",
+                  "scopeKind",
+                  "scopeID",
+                  "itemKind",
+                  "itemID"
+                ],
+                "additionalProperties": false
+              },
+              "scopePath": {
+                "type": "string"
+              },
+              "itemKey": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "key"
+            ],
+            "additionalProperties": false
+          }
+        },
+        "expectedRevision": {
+          "type": "integer"
+        },
+        "remove": {
+          "type": "array",
+          "maxItems": 32,
+          "items": {
+            "type": "object",
+            "properties": {
+              "provider": {
+                "type": "string"
+              },
+              "instance": {
+                "type": "string"
+              },
+              "scopeKind": {
+                "type": "string"
+              },
+              "scopeID": {
+                "type": "string"
+              },
+              "itemKind": {
+                "type": "string"
+              },
+              "itemID": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "provider",
+              "instance",
+              "scopeKind",
+              "scopeID",
+              "itemKind",
+              "itemID"
+            ],
+            "additionalProperties": false
+          }
+        }
+      },
+      "additionalProperties": false
+    },
+    "name": "set_session_refs",
+    "title": "Edit this session’s work refs"
+  },
+  {
     "description": "Set or clear the priority of this session or one you started: high, medium or low, or issue to follow its issue's priority again (else its starter's). A session with a higher priority goes first when sessions wait for the same resource. A priority set here wins over its issue's until it is cleared.",
     "inputSchema": {
       "properties": {

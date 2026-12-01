@@ -162,6 +162,9 @@ func (c *Connection) Check() (Checked, error) {
 			checked.Capabilities = append(checked.Capabilities, capability)
 		}
 	}
+	if contains(tools, "groups_list") && contains(tools, "group_members") {
+		checked.Capabilities = append(checked.Capabilities, "groups")
+	}
 	sort.Strings(checked.Capabilities)
 	return checked, nil
 }

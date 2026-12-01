@@ -26,8 +26,9 @@ type Membership struct {
 	// Endpoints is the list the control plane last gave in ok, in the order to try, and
 	// Epoch its number (R16, T125): a control plane that moves tells its members where it
 	// goes, so none pairs again.
-	Endpoints []wire.ControlEndpoint `json:"endpoints,omitempty"`
-	Epoch     *int                   `json:"epoch,omitempty"`
+	Environment *wire.MachineEnvironment `json:"environment,omitempty"`
+	Endpoints   []wire.ControlEndpoint   `json:"endpoints,omitempty"`
+	Epoch       *int                     `json:"epoch,omitempty"`
 }
 
 // EndpointsToDial is ControlMembership.endpointsToDial: the list the control plane last
@@ -227,7 +228,7 @@ func enrollAs(ctx context.Context, root string, code *Code, private []byte, hell
 	if reply.Result == nil || reply.Result.Host == nil || *reply.Result.Host == "" {
 		return nil, fmt.Errorf("machines/announce: %s", line)
 	}
-	m := &Membership{Host: string(*reply.Result.Host), ControlKey: code.ControlKey, Addresses: []string{}, Name: code.Name, URL: code.URL, Pin: code.Pin}
+	m := &Membership{Host: string(*reply.Result.Host), ControlKey: code.ControlKey, Addresses: []string{}, Name: code.Name, URL: code.URL, Pin: code.Pin, Environment: reply.Result.Environment}
 	if len(code.PersonKey) > 0 {
 		// A host code the person's own Mac window made carries the person key (#2957,
 		// research R3 path 1): pin it now, so a later copy from the control plane (path 3)

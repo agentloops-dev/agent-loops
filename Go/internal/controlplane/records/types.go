@@ -164,8 +164,10 @@ type MachineRecord struct {
 	// The labels a person set (#5284), key or key=value, sorted; the provider's are not here.
 	Labels []string
 	// What the machine does (#6609): RoleAgents, RoleControl or both. Empty is agents.
-	Roles []string
-	Extra Extra
+	Roles       []string
+	Group       *string
+	Environment *wire.MachineEnvironment
+	Extra       Extra
 	// oldLends marks obsolete credential settings to remove at startup.
 	oldLends bool
 }
@@ -230,16 +232,18 @@ type hostJSON struct {
 	Installed bool            `json:"installed"`
 	MachineID *string         `json:"machineID,omitempty"`
 	// GitFrom is only read, so that DropOldLends can delete it (#7286); it is never written.
-	GitFrom     map[string]string `json:"gitFrom,omitempty"`
-	Owner       *string           `json:"owner,omitempty"`
-	Rev         int               `json:"rev"`
-	Forgotten   *bool             `json:"forgotten,omitempty"`
-	ForgottenAt *Stamp            `json:"forgottenAt,omitempty"`
-	KnownEpoch  *int              `json:"knownEpoch,omitempty"`
-	Workspace   json.RawMessage   `json:"workspace,omitempty"`
-	Expires     *Stamp            `json:"expires,omitempty"`
-	Labels      []string          `json:"labels,omitempty"`
-	Roles       []string          `json:"roles,omitempty"`
+	GitFrom     map[string]string        `json:"gitFrom,omitempty"`
+	Owner       *string                  `json:"owner,omitempty"`
+	Rev         int                      `json:"rev"`
+	Forgotten   *bool                    `json:"forgotten,omitempty"`
+	ForgottenAt *Stamp                   `json:"forgottenAt,omitempty"`
+	KnownEpoch  *int                     `json:"knownEpoch,omitempty"`
+	Workspace   json.RawMessage          `json:"workspace,omitempty"`
+	Expires     *Stamp                   `json:"expires,omitempty"`
+	Labels      []string                 `json:"labels,omitempty"`
+	Roles       []string                 `json:"roles,omitempty"`
+	Group       *string                  `json:"group,omitempty"`
+	Environment *wire.MachineEnvironment `json:"environment,omitempty"`
 }
 
 // dialOut is MachineReach.dialOut: every host connects out now (058, T073); a record that
@@ -249,7 +253,7 @@ var dialOut = json.RawMessage(`{"dialOut":{}}`)
 func (h MachineRecord) MarshalJSON() ([]byte, error) {
 	return encodeKeeping(hostJSON{h.ID, h.Name, h.PublicKey, dialOut, h.Platform, h.Version, h.Installed, h.MachineID,
 		nil, h.Owner, h.Rev, h.Forgotten, h.ForgottenAt, h.KnownEpoch,
-		h.Workspace, h.Expires, h.Labels, NormalRoles(h.Roles)}, h.Extra)
+		h.Workspace, h.Expires, h.Labels, NormalRoles(h.Roles), h.Group, h.Environment}, h.Extra)
 }
 
 func (h *MachineRecord) UnmarshalJSON(data []byte) error {
@@ -261,7 +265,7 @@ func (h *MachineRecord) UnmarshalJSON(data []byte) error {
 	_, oldSignIn := extra["signInFrom"]
 	delete(extra, "signInFrom")
 	*h = MachineRecord{j.ID, j.Name, j.PublicKey, j.Platform, j.Version, j.Installed, j.MachineID,
-		j.Owner, j.Rev, j.Forgotten, j.ForgottenAt, j.KnownEpoch, j.Workspace, j.Expires, j.Labels, j.Roles, extra,
+		j.Owner, j.Rev, j.Forgotten, j.ForgottenAt, j.KnownEpoch, j.Workspace, j.Expires, j.Labels, j.Roles, j.Group, j.Environment, extra,
 		j.GitFrom != nil || oldSignIn}
 	return nil
 }

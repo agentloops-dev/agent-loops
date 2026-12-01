@@ -2638,6 +2638,74 @@
       ],
       "additionalProperties": false
     },
+    "ProjectAdmissionConfigure": {
+      "type": "object",
+      "properties": {
+        "folder": {
+          "$ref": "core.schema.json#/definitions/URLString"
+        },
+        "limits": {
+          "$ref": "#/definitions/ProjectAdmissionLimits"
+        }
+      },
+      "required": [
+        "folder"
+      ]
+    },
+    "ProjectAdmissionLimits": {
+      "type": "object",
+      "properties": {
+        "working": {
+          "type": "integer"
+        },
+        "total": {
+          "type": "integer"
+        },
+        "pending": {
+          "type": "integer"
+        }
+      },
+      "required": [
+        "working",
+        "total",
+        "pending"
+      ]
+    },
+    "ProjectAdmissionSummary": {
+      "type": "object",
+      "properties": {
+        "preparing": {
+          "type": "boolean"
+        },
+        "active": {
+          "type": "boolean"
+        },
+        "available": {
+          "type": "boolean"
+        },
+        "limits": {
+          "$ref": "#/definitions/ProjectAdmissionLimits"
+        },
+        "working": {
+          "type": "integer"
+        },
+        "total": {
+          "type": "integer"
+        },
+        "readAt": {
+          "$ref": "core.schema.json#/definitions/WireDate"
+        }
+      },
+      "required": [
+        "preparing",
+        "active",
+        "available",
+        "limits",
+        "working",
+        "total",
+        "readAt"
+      ]
+    },
     "ProjectBoard": {
       "type": "object",
       "description": "One board in a project's Tasks slot (#3282): a GitHub Projects board, a Jira board, a Linear team, a GitLab group board or an Azure Boards board (a team's, #3816), by its address and a name (the team's). Work's Issues and Timeline narrow to one. A client sends name and url; the control plane reads forge, key and site from the url.",
@@ -2753,6 +2821,81 @@
         "projects"
       ],
       "additionalProperties": false
+    },
+    "ProjectPendingStart": {
+      "type": "object",
+      "properties": {
+        "id": {
+          "$ref": "core.schema.json#/definitions/UUID"
+        },
+        "machine": {
+          "type": "string"
+        },
+        "at": {
+          "$ref": "core.schema.json#/definitions/WireDate"
+        },
+        "title": {
+          "type": "string"
+        },
+        "wait": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "id",
+        "machine",
+        "at",
+        "wait"
+      ]
+    },
+    "ProjectPendingStartCancel": {
+      "type": "object",
+      "properties": {
+        "folder": {
+          "$ref": "core.schema.json#/definitions/URLString"
+        },
+        "id": {
+          "$ref": "core.schema.json#/definitions/UUID"
+        }
+      },
+      "required": [
+        "folder",
+        "id"
+      ]
+    },
+    "ProjectPendingStarts": {
+      "type": "object",
+      "properties": {
+        "starts": {
+          "type": "array",
+          "items": {
+            "$ref": "#/definitions/ProjectPendingStart"
+          }
+        },
+        "after": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "starts"
+      ]
+    },
+    "ProjectPendingStartsRequest": {
+      "type": "object",
+      "properties": {
+        "folder": {
+          "$ref": "core.schema.json#/definitions/URLString"
+        },
+        "after": {
+          "type": "string"
+        },
+        "limit": {
+          "type": "integer"
+        }
+      },
+      "required": [
+        "folder"
+      ]
     },
     "ProjectRepository": {
       "type": "object",

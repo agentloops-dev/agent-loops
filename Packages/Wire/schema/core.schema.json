@@ -32,6 +32,7 @@
       "type": "object",
       "description": "What either announce is answered with: who the new party now is.",
       "properties": {
+        "environment": {"$ref": "machines.schema.json#/definitions/MachineEnvironment"},
         "client": {
           "$ref": "#/definitions/UUID"
         },
@@ -40,6 +41,10 @@
         }
       },
       "additionalProperties": false
+    },
+    "AllowanceContinuation": {
+      "type": "string",
+      "enum": ["off", "whenBack", "newSession"]
     },
     "AutoField": {
       "type": "string",
@@ -235,6 +240,9 @@
           "type": "object",
           "description": "Runtime weights from 0 to 100. An absent weight is 1.",
           "additionalProperties": { "type": "integer" }
+        },
+        "allowanceContinuation": {
+          "$ref": "#/definitions/AllowanceContinuation"
         },
         "selectionRevision": {
           "type": "integer",

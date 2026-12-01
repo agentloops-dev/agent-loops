@@ -673,6 +673,19 @@ func (d *Daemon) noteLineage(before *wire.Agent, a wire.Agent) {
 		was = *before
 	}
 	added, removed := sessionLabelChanges(was.Labels, a.Labels)
+	refsChanged := refRevision(a) != refRevision(was)
+	if refsChanged || was.State != a.State && (was.State == wire.AgentStateArchived || a.State == wire.AgentStateArchived) {
+		d.reconcileRefLinks(a)
+	}
+	// The ref projection owns links for exact compatibility labels.
+	added = slices.DeleteFunc(added, func(label wire.SessionLabel) bool { return mappedRefLabel(a, label.Value) })
+	removed = slices.DeleteFunc(removed, func(label string) bool {
+		return mappedRefLabel(was, label) || slices.ContainsFunc(was.UnresolvedRefs, func(ref wire.UnresolvedSessionRef) bool {
+			return labelKey(ref.Label) == labelKey(label)
+		}) || slices.ContainsFunc(a.RemovedWorkRefs, func(ref wire.SessionWorkRef) bool {
+			return ref.LegacyLabel != nil && labelKey(*ref.LegacyLabel) == labelKey(label)
+		})
+	})
 	helper := newlySetUUID(a.StartedByAgent, was.StartedByAgent)
 	run := newlySetUUID(a.StartedByRun, was.StartedByRun)
 	var workflow *string
@@ -682,7 +695,7 @@ func (d *Daemon) noteLineage(before *wire.Agent, a wire.Agent) {
 	archived := before != nil && was.State != wire.AgentStateArchived && a.State == wire.AgentStateArchived
 	// A new record, a change of its labels, its starter or its set priority works its priority
 	// out again (#5847), after the links below.
-	priority := before == nil || len(added) > 0 || len(removed) > 0 || helper != nil || !samePriority(was.PrioritySet, a.PrioritySet)
+	priority := before == nil || len(added) > 0 || len(removed) > 0 || refsChanged || helper != nil || !samePriority(was.PrioritySet, a.PrioritySet)
 	if len(added) == 0 && len(removed) == 0 && helper == nil && run == nil && workflow == nil && !archived && !priority {
 		return
 	}
