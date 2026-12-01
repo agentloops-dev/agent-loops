@@ -51,26 +51,22 @@ struct WorkTimelineTests {
                                             description: nil, document: nil)
         let membership = WorkTimeline.planningBands(timeline, goals: [goal], lanes: [lane])
         let lines = WorkTimeline.lines(timeline, now: Self.now)
-        let result = WorkTimeline.planningLayout(lines, membership: membership)
-        #expect(result.bands.compactMap(\.document?.title) == ["Goal: Delivery", "Lane: Launch"])
+        let result = WorkTimeline.planningLayout(lines, membership: membership, grouping: .goal)
+        #expect(result.bands.map(\.document.title) == ["Goal: Delivery", "Lane: Launch", "No goal"])
         #expect(result.lines.map(\.epic.ref) == [Self.item(1).node.ref, Self.item(1).node.ref, Self.item(2).node.ref])
         #expect(result.lines.map(\.row) == [0, 1, 2])
         #expect(Set(result.lines.map(\.id)).count == 3)
-        #expect(WorkTimeline.planningLayout(lines, membership: [:]).lines == WorkTimeline.layout(lines))
+        // With no goal read, every epic is in the one group, packed by time: no priority rows (#8027).
+        let none = WorkTimeline.planningLayout(lines, membership: [:], grouping: .goal)
+        #expect(none.bands.map(\.document.title) == ["No goal"])
+        #expect(none.lines.map(\.row) == WorkTimeline.layout(lines).map(\.row))
 
-        // The Goal / Lane switch (#8020) draws one set's bands at a time.
-        let byGoal = WorkTimeline.planningLayout(lines, membership: WorkTimeline.planningBands(timeline, goals: [goal], lanes: [lane], grouping: .goal))
-        #expect(byGoal.bands.compactMap(\.document?.title) == ["Goal: Delivery"])
-        let byLane = WorkTimeline.planningLayout(lines, membership: WorkTimeline.planningBands(timeline, goals: [goal], lanes: [lane], grouping: .lane))
-        #expect(byLane.bands.compactMap(\.document?.title) == ["Lane: Launch"])
+        // The Goal / Lane switch (#8020) draws one set's groups at a time.
+        let byGoal = WorkTimeline.planningLayout(lines, membership: WorkTimeline.planningBands(timeline, goals: [goal], lanes: [lane], grouping: .goal), grouping: .goal)
+        #expect(byGoal.bands.map(\.document.title) == ["Goal: Delivery", "No goal"])
+        let byLane = WorkTimeline.planningLayout(lines, membership: WorkTimeline.planningBands(timeline, goals: [goal], lanes: [lane], grouping: .lane), grouping: .lane)
+        #expect(byLane.bands.map(\.document.title) == ["Lane: Launch", "No lane"])
         #expect(byLane.lines.map(\.epic.ref) == [Self.item(1).node.ref, Self.item(2).node.ref])
-    }
-
-    @Test func goalIsDrawnFirstUnlessOnlyLanesWereRead() {
-        #expect(WorkTimeline.grouping(nil, goals: true, lanes: true) == .goal)
-        #expect(WorkTimeline.grouping(nil, goals: false, lanes: true) == .lane)
-        #expect(WorkTimeline.grouping(nil, goals: false, lanes: false) == .goal)
-        #expect(WorkTimeline.grouping(.lane, goals: true, lanes: false) == .lane)
     }
 
     @Test func theRangesPutNowInTheCentreAndWeekAtThreeQuarters() {
@@ -261,12 +257,12 @@ struct WorkTimelineTests {
         return epic
     }
 
-    @Test func eachPriorityIsABandOfRowsHighAtTheTop() {
+    @Test func blocksPackByStartWhateverTheirPriority() {
         let forecast = DaemonAPI.WorkTimelineForecast(low: Self.h(1), mid: Self.h(2), high: Self.h(4))
         let timeline = DaemonAPI.WorkTimeline(epics: [
             // No priority, and it starts first.
             Self.epic(30, [Self.child(70, started: -20, closed: -10)]),
-            // High, and it starts later: it still goes above the one with none (#6089).
+            // High, and it starts later: it packs by its start, as the rest (#8027).
             Self.with(Self.epic(31, [Self.child(71, started: -8, closed: -2)]), priority: "high"),
             Self.with(Self.epic(32, [Self.child(72, started: -15, closed: -12)]), priority: "HIGH"),
             Self.with(Self.epic(33, [Self.child(73, started: -6, closed: -3)]), priority: "low"),
@@ -277,21 +273,9 @@ struct WorkTimelineTests {
         ])
         let lines = WorkTimeline.layout(WorkTimeline.lines(timeline, now: Self.now))
         let rows = Dictionary(uniqueKeysWithValues: lines.map { ($0.number, $0.row) })
-        // In a band, the blocks still pack in time: #32 and #31 share High's row.
-        #expect(rows == ["#32": 0, "#31": 0, "#35": 1, "#30": 2, "#33": 3])
-        #expect(lines.map(\.chip) == ["High", "High", "Medium", nil, "Low"])
-        // Each band in use has its name on its first row; a band with no block takes no room.
-        #expect(WorkTimeline.bands(lines).map { "\($0.words)@\($0.row)" } == ["High@0", "Medium@1", "None@2", "Low@3"])
-        let some = WorkTimeline.layout(lines.filter { $0.number == "#31" || $0.number == "#33" })
-        #expect(some.map(\.row) == [0, 1] && WorkTimeline.bands(some).map(\.words) == ["High", "Low"])
-        // A band of two rows: its next band starts below both.
-        let two = WorkTimeline.layout(WorkTimeline.lines(DaemonAPI.WorkTimeline(epics: [
-            Self.with(Self.epic(36, [Self.child(77, started: -10, closed: -2)]), priority: "high"),
-            Self.with(Self.epic(37, [Self.child(78, started: -9, closed: -3)]), priority: "high"),
-            Self.epic(38, [Self.child(79, started: -20, closed: -15)]),
-        ]), now: Self.now))
-        #expect(two.map(\.row) == [0, 1, 2])
-        #expect(WorkTimeline.bands(two).map { "\($0.words)@\($0.row)x\($0.rows)" } == ["High@0x2", "None@2x1"])
+        // No priority rows (#8027): every block packs in time, whatever its priority; the chip still says it.
+        #expect(rows == ["#35": 0, "#30": 0, "#32": 1, "#31": 1, "#33": 0])
+        #expect(lines.map(\.chip) == ["Medium", nil, "High", "High", "Low"])
         // The list: High first, then in time.
         let spoken = WorkTimeline.spoken(lines, now: Self.now).map(\.line.number)
         #expect(spoken == ["#32", "#31", "#35", "#30", "#33"])
@@ -397,9 +381,9 @@ struct WorkTimelineTests {
         #expect((0..<11).contains(WorkTimeline.colour("autonomy", of: 12)))
     }
 
-    /// #7335: with the On hold toggle, an open epic on hold is drawn dimmed, below the rest, with no forecast; one with no work
+    /// #7335: with the On hold toggle, an open epic on hold is drawn dimmed, packed with the rest (#8027), with no forecast; one with no work
     /// yet is a mark at Now; a closed one is not drawn.
-    @Test func theOnHoldToggleDrawsTheEpicsOnHoldBelowTheRest() throws {
+    @Test func theOnHoldToggleDrawsTheEpicsOnHoldPackedWithTheRest() throws {
         let forecast = DaemonAPI.WorkTimelineForecast(low: Self.h(2), mid: Self.h(5), high: Self.h(11))
         let timeline = DaemonAPI.WorkTimeline(epics: [
             Self.epic(40, [Self.child(60, started: -10), Self.child(61)], forecast: forecast),
@@ -416,9 +400,8 @@ struct WorkTimelineTests {
         #expect(held.work == DateInterval(start: Self.h(-6), end: Self.h(-4)))
         #expect(mark.how == .held && mark.work == nil && mark.from == Self.now && mark.end == Self.now)
         #expect(mark.markWidth == WorkTimeline.heldMarkWidth && held.markWidth == 0)
-        // Below the rest, a row each, in the order of forge/next: High before Low.
-        #expect([by["#40"]?.row, mark.row, held.row] == [0, 1, 2])
-        #expect(WorkTimeline.bands(lines).map { "\($0.words)@\($0.row)x\($0.rows)" } == ["None@0x1", "On hold@1x2"])
+        // Packed with the rest (#8027): the mark at Now fits in #41's row after it.
+        #expect([by["#40"]?.row, held.row, mark.row] == [0, 1, 1])
         // The words: after the block, in the hover card, for VoiceOver and in the list.
         let measure: (String) -> Double = { Double($0.count) * 6 }
         let words = WorkTimeline.blockWords(mark, axis: Self.axis, measure: measure)
@@ -535,6 +518,8 @@ struct WorkTimelineTests {
         let both = WorkTimeline.merge([first, DaemonAPI.WorkTimeline(
             epics: [Self.epic(44, [Self.child(45, started: -2)])], releases: [])])
         #expect(WorkTimeline.shows(drawn: false, reading: true, epics: 0) == .loading)
+        // Rows waiting for their goals or lanes are not drawn yet (#8162).
+        #expect(WorkTimeline.shows(drawn: false, reading: false, epics: count(both)) == .loading)
         #expect(WorkTimeline.shows(drawn: true, reading: true, epics: count(first)) == .loading)
         #expect(WorkTimeline.shows(drawn: true, reading: true, epics: count(both)) == .epics)
         #expect(WorkTimeline.shows(drawn: true, reading: false, epics: count(both)) == .epics)
@@ -657,7 +642,7 @@ struct WorkTimelineTests {
     }
 
     @Test func timelineIsAWorkListWithNoLineagePage() {
-        #expect(WorkList.Kind.allCases.suffix(3) == [.timeline, .goals, .lanes])
+        #expect(WorkList.Kind.allCases.prefix(4) == [.goals, .issue, .lanes, .timeline])
         #expect(WorkList.kind(of: Node(kind: "goals", ref: "x")) == nil)
         #expect(WorkList.kind(of: Node(kind: "lanes", ref: "x")) == nil)
         #expect(WorkList.kind(of: Node(kind: "timeline", ref: "x")) == nil)

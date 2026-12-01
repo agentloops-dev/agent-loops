@@ -3947,6 +3947,26 @@
           "items": {
             "$ref": "#/definitions/WorkLaneBlocker"
           }
+        },
+        "priority": {
+          "type": "string",
+          "enum": ["high", "medium", "low"],
+          "description": "The issue's priority, as forge/next reads it (#8027). Absent for none."
+        },
+        "onHold": {
+          "type": "boolean",
+          "description": "The issue is on hold (#8027). Absent when it is not."
+        },
+        "blocked": {
+          "type": "boolean",
+          "description": "An issue it is blocked by is still open (#8027). Absent when none is."
+        },
+        "sessions": {
+          "type": "array",
+          "description": "The sessions on this machine that are not archived and work on the issue or are labelled with it, as forge/next counts it taken (#8027). Absent when none.",
+          "items": {
+            "$ref": "#/definitions/WorkLaneSession"
+          }
         }
       },
       "required": [
@@ -3968,6 +3988,26 @@
       "required": [
         "ref",
         "title"
+      ]
+    },
+    "WorkLaneSession": {
+      "type": "object",
+      "description": "A session on an issue of Goals or Lanes (#8027): its id, title and state.",
+      "properties": {
+        "id": {
+          "type": "string"
+        },
+        "title": {
+          "type": "string"
+        },
+        "state": {
+          "$ref": "sessions.schema.json#/definitions/AgentState"
+        }
+      },
+      "required": [
+        "id",
+        "title",
+        "state"
       ]
     },
     "WorkLeadSuggestion": {

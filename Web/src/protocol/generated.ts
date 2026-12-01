@@ -18426,11 +18426,29 @@ export interface WorkLaneIssue {
   ref: string;
   title: string;
   blockers: WorkLaneBlocker[];
+  /** The issue's priority, as forge/next reads it (#8027). Absent for none. */
+  priority?: "high" | "medium" | "low";
+  /** The issue is on hold (#8027). Absent when it is not. */
+  onHold?: boolean;
+  /** An issue it is blocked by is still open (#8027). Absent when none is. */
+  blocked?: boolean;
+  /**
+   * The sessions on this machine that are not archived and work on the issue or are labelled with
+   * it, as forge/next counts it taken (#8027). Absent when none.
+   */
+  sessions?: WorkLaneSession[];
 }
 
 export interface WorkLaneName {
   ref: string;
   title: string;
+}
+
+/** A session on an issue of Goals or Lanes (#8027): its id, title and state. */
+export interface WorkLaneSession {
+  id: string;
+  title: string;
+  state: AgentState;
 }
 
 /**
@@ -21569,8 +21587,9 @@ export const Shapes: Record<string, { required: readonly string[]; optional: rea
   WorkLaneBoard: { required: ["lanes", "resolving"], optional: [] },
   WorkLaneBoardRequest: { required: ["project"], optional: [] },
   WorkLaneColumn: { required: ["ref", "title", "issues", "incomplete"], optional: ["description", "document"] },
-  WorkLaneIssue: { required: ["ref", "title", "blockers"], optional: [] },
+  WorkLaneIssue: { required: ["ref", "title", "blockers"], optional: ["priority", "onHold", "blocked", "sessions"] },
   WorkLaneName: { required: ["ref", "title"], optional: [] },
+  WorkLaneSession: { required: ["id", "title", "state"], optional: [] },
   WorkLeadSuggestion: { required: ["node", "title", "done", "total", "start"], optional: ["url", "folder", "milestone", "due", "high", "ui", "standing"] },
   WorkReport: { required: ["outcome", "message", "at"], optional: ["block"] },
   WorkSuggestLeads: { required: ["suggestions", "more"], optional: ["errors"] },

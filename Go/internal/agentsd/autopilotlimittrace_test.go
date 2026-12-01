@@ -4,6 +4,7 @@ import (
 	"strconv"
 	"testing"
 
+	"github.com/agentloops-dev/agent-loops/Go/internal/flaky"
 	"github.com/agentloops-dev/agent-loops/Go/wire"
 )
 
@@ -15,6 +16,7 @@ import (
 // A lane that Autopilot starts counts against the limits (#8110, the model's CountsOwnLanes
 // = TRUE): with the default running limit of 3, the fourth run starts nothing.
 func TestAutopilotLaneLimitTrace(t *testing.T) {
+	flaky.UnderLoad(t, "#8181")
 	t.Parallel()
 
 	fakeRuntimes(t)

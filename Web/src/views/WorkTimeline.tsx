@@ -16,7 +16,7 @@ import { boardChoices, boardName, withBoard, type WorkProject } from "../model/w
 import { boards, forgeFolders, forgeHosts, loadBoards } from "../model/workLists";
 import {
   Axis, bandGutter, bandRuleY, blockHeight, blockWords, cardRow, chipWidth, chipWords, priorityBand, colourIndex, epicCount, epicRows, errorWords, forWhiteText, hexOf, hit,
-  keepForecasts, groupingTitle, planningBands, timelineGrouping, timelineGroupings, type TimelineGrouping, planningGroups, planningLayout, markWidth, mergeTimelines, nextInRow, noEpicsWords, noMachine, noProject, noProjectTitle, overlapping, lateAfter, Readers,
+  keepForecasts, groupingTitle, planningBands, timelineGroupings, type TimelineGrouping, planningGroups, planningLayout, markWidth, mergeTimelines, nextInRow, noEpicsWords, noMachine, noProject, noProjectTitle, overlapping, lateAfter, Readers,
   packSpan, rangeSpan, rangeTitle, rangeWindow, reach, rgbOf, rowCount, rowGap, rowTop, sessionNodes, showTheWeek, startedBySessions,
   timelineLines, timelineRanges, timelineShows, titleWords, titleY, workingNow, zoomed, type Interval, type TimelineBand, type TimelineLine, type TimelineRange,
 } from "../model/workTimeline";
@@ -293,7 +293,13 @@ export function WorkTimeline({ store }: { store: Store }) {
   const readTimes = [timelineAt, goals.at, lanes.at].filter((at) => at !== undefined);
   const readAt = readTimes.length > 0 ? Math.min(...readTimes) : undefined;
   const refresh = () => { asked.value++; void loadBoards(store, true); };
-  const grouped = timelineGrouping(grouping.value, goals.items.length > 0, lanes.items.length > 0);
+  // Goal or Lane only (#8027): Goal until a person picks Lane. The plot waits for that set's first answer (or this
+  // device's copy of it), so it never draws a layout that then jumps.
+  const grouped: TimelineGrouping = grouping.value || "goal";
+  const planning = grouped === "goal" ? goals : lanes;
+  const planningHosts = grouped === "goal" ? goalHosts : laneHosts;
+  // With no machine to read that set from, it waits for the Timeline's own read: the machines may not be known yet.
+  const planned = planning.readAt !== undefined || (!planning.reading && (planningHosts.length > 0 || (answered.value > 0 && !reading.value)));
   return (
     <div class="work-list timeline-page work-footed">
       {/* The filter bar of parts.md section 4 (note 31 and 32): Project and Board at the leading edge, the title line, then
@@ -315,15 +321,13 @@ export function WorkTimeline({ store }: { store: Store }) {
           )}
         </div>
         <span class="timeline-trailing">
-          {/* The bands of one set at a time (#8020), once a machine read goals or lanes. */}
-          {(goals.items.length > 0 || lanes.items.length > 0) && (
-            <div class="diff-choice" role="group" aria-label="Group by">
-              {timelineGroupings.map((g) => (
-                <button key={g} type="button" aria-pressed={grouped === g} onClick={() => { grouping.value = g; }}>{groupingTitle[g]}</button>
-              ))}
-            </div>
-          )}
-          {/* The epics on hold too (#7335), in grey, below the rest of their band; a labelled switch (#8020). */}
+          {/* The Timeline's only grouping (#8020, #8027): always there, so the bar does not move when goals arrive. */}
+          <div class="diff-choice" role="group" aria-label="Group by">
+            {timelineGroupings.map((g) => (
+              <button key={g} type="button" aria-pressed={grouped === g} onClick={() => { grouping.value = g; }}>{groupingTitle[g]}</button>
+            ))}
+          </div>
+          {/* The epics on hold too (#7335), in grey, packed with the rest of their group; a labelled switch (#8020). */}
           <label class="switch-row timeline-held-switch" title={heldToggleHelp}>
             <input type="checkbox" role="switch" checked={held.value}
               onChange={(e) => { held.value = (e.currentTarget as HTMLInputElement).checked; }} />
@@ -344,7 +348,7 @@ export function WorkTimeline({ store }: { store: Store }) {
           <>
             {t === null && problems.length > 0 && !reading.value
               ? <ErrorStrip lines={problems} retry={refresh} middle title={couldNotReadTimeline} />
-              : <Plot timeline={t ?? { epics: [], releases: [] }} drawn={t !== null} reading={reading.value}
+              : <Plot timeline={t ?? { epics: [], releases: [] }} drawn={t !== null && planned} reading={reading.value || !planned}
                   goals={goals.items} lanes={lanes.items} grouping={grouped}
                   working={t ? workingNow(t, sessions.value, Object.values(store.agents.value).flat()) : new Set()} />}
           </>
@@ -399,8 +403,8 @@ function Plot({ timeline: t, drawn, reading, working, goals, lanes, grouping: gr
   // The band names' gutter at the leading edge takes its width from the plot (#6089, #6093).
   const membership = planningBands(t, goals, lanes, grouped);
   const source = timelineLines(t, now, true, working, held.value);
-  const { lines, bands } = planningLayout(overlapping(source, packSpan(anchor.value)), membership);
-  const gutterWidth = bands.some((band) => band.document) ? 156 : bandGutter;
+  const { lines, bands } = planningLayout(overlapping(source, packSpan(anchor.value)), membership, grouped);
+  const gutterWidth = bandGutter;
   const visible = Math.max(size.width - gutterWidth, 1);
   const span = content();
   const axis = new Axis(span, visible * (span.end - span.start) / rangeSpan[range.value]);
@@ -465,7 +469,7 @@ function Plot({ timeline: t, drawn, reading, working, goals, lanes, grouping: gr
 
   const win = rangeWindow(range.value, anchor.value);
   const rows = epicRows(source, win, now);
-  const groups = planningGroups(rows, (row) => row.line, membership);
+  const groups = planningGroups(rows, (row) => row.line, membership, grouped);
   const shows = timelineShows(drawn, reading, rows.length);
   const loading = shows === "loading";
   const d = new Drawing(lines, axis, now, height, offset, visible, gutterWidth, loading ? [] : bands);
@@ -507,10 +511,8 @@ function Plot({ timeline: t, drawn, reading, working, goals, lanes, grouping: gr
         {loading ? <PlaceholderRows /> : rows.length > 0 && (
           <ul class="work-rows" aria-label="Epics">
             {groups.map(({ document, items }) => (
-              <Fragment key={document?.id ?? "other"}>
-                {(document || groups.length > 1 && items.length > 0) && (
-                  <li class="timeline-list-band" role="presentation"><h3 class="small">{document?.title ?? "Other epics"}</h3></li>
-                )}
+              <Fragment key={document.id}>
+                <li class="timeline-list-band" role="presentation"><h3 class="small">{document.title}</h3></li>
                 {items.map(({ line, line2 }) => (
                   <li key={line.id}>
                     <button type="button" class="timeline-list-row" style={{ /* design-token-ignore inline-style: The timeline maps each lane to a colour. */ "--c": d.colour(line) }}
@@ -606,9 +608,9 @@ class Drawing {
     const left = this.offset, right = this.offset + this.visible;
     const out = [
       <rect key="plot" class="timeline-ground" x={0} y={0} width={axis.width} height={height} />,
-      // A rule above each priority band but the first (#6089, #6093).
+      // A rule above each group but the first (#8027).
       ...this.bands.filter((b) => b.row > 0).map((b) => (
-        <line key={`band ${b.document?.id ?? b.band}`} class="timeline-band-rule" x1={0} y1={bandRuleY(b.row)} x2={axis.width} y2={bandRuleY(b.row)} />
+        <line key={`band ${b.document.id}`} class="timeline-band-rule" x1={0} y1={bandRuleY(b.row)} x2={axis.width} y2={bandRuleY(b.row)} />
       )),
     ];
     shown.forEach((l, i) => {
@@ -677,13 +679,11 @@ class Drawing {
   /** Each band's name, on its first row, in the gutter, with a rule above every band but the first (#6089, #6093). */
   gutter() {
     return this.bands.map((b) => (
-      <g key={b.document?.id ?? b.band} class={`timeline-band-name is-${bandClass(b.band)}`}>
+      <g key={b.document.id} class="timeline-band-name">
         {b.row > 0 && <line x1={0} y1={bandRuleY(b.row)} x2={this.gutterWidth} y2={bandRuleY(b.row)} />}
-        {b.document ? (
-          <foreignObject x={12} y={rowTop(b.row)} width={this.gutterWidth - 24} height={blockHeight}>
-            <div class="timeline-document-label" title={b.words}>{b.words}</div>
-          </foreignObject>
-        ) : <text x={12} y={rowTop(b.row) + blockHeight / 2} dy="0.35em">{b.words}</text>}
+        <foreignObject x={12} y={rowTop(b.row)} width={this.gutterWidth - 24} height={blockHeight}>
+          <div class="timeline-document-label" title={b.words}>{b.words}</div>
+        </foreignObject>
       </g>
     ));
   }

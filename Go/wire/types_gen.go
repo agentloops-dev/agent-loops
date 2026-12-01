@@ -19571,12 +19571,33 @@ type WorkLaneIssue struct {
 	Title string `json:"title"`
 
 	Blockers []WorkLaneBlocker `json:"blockers"`
+
+	// The issue's priority, as forge/next reads it (#8027). Absent for none.
+	Priority *string `json:"priority,omitzero"`
+
+	// The issue is on hold (#8027). Absent when it is not.
+	OnHold *bool `json:"onHold,omitzero"`
+
+	// An issue it is blocked by is still open (#8027). Absent when none is.
+	Blocked *bool `json:"blocked,omitzero"`
+
+	// The sessions on this machine that are not archived and work on the issue or are labelled with it, as forge/next counts it taken (#8027). Absent when none.
+	Sessions []WorkLaneSession `json:"sessions,omitzero"`
 }
 
 type WorkLaneName struct {
 	Ref string `json:"ref"`
 
 	Title string `json:"title"`
+}
+
+// A session on an issue of Goals or Lanes (#8027): its id, title and state.
+type WorkLaneSession struct {
+	ID string `json:"id"`
+
+	Title string `json:"title"`
+
+	State AgentState `json:"state"`
 }
 
 // An open epic with no lead, as work/suggest-leads says it (#5458, epic #5457). node, title and url are the epic's; folder is a folder on this machine on its repo; milestone is its name and due its due date (YYYY-MM-DD) where the forge says them. done and total are its children closed and all (0 and 0 for a standing epic, whose plan is a query). high says an open child has the label priority:high, and ui that an open child is a story (a person can see or use it: a client changes); the order says why. start is the new-agent form Start lead fills: the prompt, the labels #<n> and lead, and no worktree. It starts nothing.

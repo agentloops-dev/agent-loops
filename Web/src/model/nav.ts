@@ -89,9 +89,11 @@ export const navPages: Record<NavSection, readonly NavPage[]> = {
   // Every issue and pull request from the forges, with lineage on top, and the releases lineage knows
   // (#3119). The page's id is the lineage kind, so #/work/pr/<ref> is a PR's page.
   // Deploys (#5270) after Releases: every component in every environment, from deploys/targets.
-  // Timeline (#4206) after Deploys: the epics in time, from work/timeline.
+  // Timeline (#4206) after Lanes, which follows Issues (#8027): the epics in time, from work/timeline.
   // Docs and Messages first (#5267), as the window's Work group has them; were sections of their own.
   work: [
+    // Goals at the top of Work (Alex, 2026-12-01, #8027); Lanes and Timeline after Issues.
+    { id: "goals", title: "Goals", group: "Work", flag: "work", draw: { kind: "goals" } },
     // The folders' docs and the docs connectors' (#3321, spec 3319); #/work/docs/<ref> is a doc's page.
     { id: "docs", title: "Docs", group: "Work", flag: "docs", draw: { kind: "docs" } },
     // The messaging connectors' conversations (#4344), with a reply (#4345); #/work/messages/<key> is a conversation's.
@@ -99,12 +101,13 @@ export const navPages: Record<NavSection, readonly NavPage[]> = {
     ...workKinds.flatMap((k): NavPage[] => [
       { id: k, title: workKindTitle[k], group: "Work", flag: "work", draw: { kind: "work", work: k } },
       // Next (#5691) after Issues: the ready work in one order, with the reason for each place, from forge/next.
-      ...k === "issue" ? [{ id: "next", title: "Next", group: "Work", flag: "work", draw: { kind: "next" } } satisfies NavPage] : [],
+      ...k === "issue" ? [
+        { id: "lanes", title: "Lanes", group: "Work", flag: "work", draw: { kind: "lanes" } } satisfies NavPage,
+        { id: "timeline", title: "Timeline", group: "Work", flag: "work", draw: { kind: "timeline" } } satisfies NavPage,
+        { id: "next", title: "Next", group: "Work", flag: "work", draw: { kind: "next" } } satisfies NavPage,
+      ] : [],
       ...k === "release" ? [
         { id: "deploys", title: "Deploys", group: "Work", flag: "work", draw: { kind: "deploys" } } satisfies NavPage,
-        { id: "timeline", title: "Timeline", group: "Work", flag: "work", draw: { kind: "timeline" } } satisfies NavPage,
-        { id: "goals", title: "Goals", group: "Work", flag: "work", draw: { kind: "goals" } } satisfies NavPage,
-        { id: "lanes", title: "Lanes", group: "Work", flag: "work", draw: { kind: "lanes" } } satisfies NavPage,
       ] : [],
     ]),
   ],
