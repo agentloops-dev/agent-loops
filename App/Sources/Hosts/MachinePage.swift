@@ -10,7 +10,7 @@ import SwiftUI
 /// `machine/usage` when it opens and every few seconds while it is open, never otherwise.
 /// A machine a provider made has its provider's options and Unlink here (#3975: Settings ▸
 /// Machines lists no machines now). This Mac's own
-/// settings stay in Settings ▸ Machines; Settings… goes there. The web page draws the same in Web/src/views/MachinePage.tsx.
+/// settings stay in Settings ▸ Machines ▸ This Mac; Settings… goes there. The web page draws the same in Web/src/views/MachinePage.tsx.
 struct MachinePage: View {
     @Environment(AppModel.self) private var model
     @Environment(\.openSettings) private var openSettings
@@ -51,7 +51,7 @@ struct MachinePage: View {
                         model.settingsPaneAsked = .machines
                         openSettings()
                     }
-                    .help("\(name)’s sleep, backups and desktop control, in Settings ▸ Machines")
+                    .help("\(name)’s sleep, backups and desktop control, in Settings ▸ Machines ▸ This Mac")
                 }
             }
             .padding(.horizontal, 24)
