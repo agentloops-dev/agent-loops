@@ -1,0 +1,259 @@
+package agentsd
+
+import (
+	"crypto/sha256"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"os"
+	"path/filepath"
+	"slices"
+	"strings"
+	"time"
+
+	"github.com/agentloops-dev/agent-loops/Go/internal/agentsd/store"
+	"github.com/agentloops-dev/agent-loops/Go/internal/controlplane/records"
+	"github.com/agentloops-dev/agent-loops/Go/internal/sessionadmission"
+	"github.com/agentloops-dev/agent-loops/Go/wire"
+)
+
+type pendingAdmissionStart struct {
+	ID      wire.UUID              `json:"id"`
+	At      time.Time              `json:"at"`
+	Request wire.StartRequest      `json:"request"`
+	Starter *wire.UUID             `json:"starter,omitempty"`
+	Owner   wire.SessionLabelOwner `json:"owner"`
+	Actor   *wire.AuditActor       `json:"actor,omitempty"`
+	// The host stores the payload before it sends the reservation. A lost response
+	// leaves an intent which can retry with the same ID.
+}
+
+const pendingStartMostBytes = 1 << 20
+
+func (d *Daemon) admissionStartID(request wire.UUID) wire.UUID {
+	sum := sha256.Sum256([]byte(d.Store.RootID + "/session-admission/" + strings.ToLower(string(request))))
+	sum[6] = sum[6]&0x0f | 0x80
+	sum[8] = sum[8]&0x3f | 0x80
+	return wire.UUID(fmt.Sprintf("%x-%x-%x-%x-%x", sum[:4], sum[4:6], sum[6:8], sum[8:10], sum[10:16]))
+}
+
+func (d *Daemon) admissionStartPath(id wire.UUID) string {
+	return filepath.Join(d.admissionDir(), "starts", string(id)+".json")
+}
+
+// reserveStart is called under the admission mutex. It writes the host intent before
+// reserving both places. If a place is full, the ledger allocates a pending start.
+func (d *Daemon) reserveStart(folder string, pending pendingAdmissionStart, retry bool) (bool, error) {
+	scope := d.admissionScope(folder)
+	state, err := d.admissionState(scope)
+	if err != nil || state == nil {
+		return false, err
+	}
+	if _, err := d.admissionReady(folder, scope, state); err != nil {
+		return true, err
+	}
+	path := d.admissionStartPath(pending.ID)
+	if retry {
+		if _, err := os.Stat(path); err != nil {
+			return true, sessionadmission.ErrStale
+		}
+	}
+	data, err := json.Marshal(pending)
+	if err != nil {
+		return true, err
+	}
+	if len(data) > pendingStartMostBytes {
+		return true, sessionadmission.ErrUnavailable
+	}
+	if err := os.MkdirAll(filepath.Dir(path), 0o700); err != nil {
+		return true, err
+	}
+	if _, err := os.Stat(path); errors.Is(err, os.ErrNotExist) {
+		entries, err := os.ReadDir(filepath.Dir(path))
+		if err != nil {
+			return true, err
+		}
+		if len(entries) >= sessionadmission.MaxStarts {
+			return true, sessionadmission.ErrQueue
+		}
+	}
+	// store-bounds: kind=document; count=1000 pending intents a machine; size=1MiB a record; age=until-deleted; applied=on write
+	if err := store.WriteAtomically(path, data, 0o600); err != nil {
+		return true, err
+	}
+	token := string(pending.ID)
+	state.Claims[pending.ID] = admissionIntent{Total: token, Working: token, WorkingAt: pending.At}
+	// Pending starts consume only the separate queue. Reserve the durable claim
+	// intent once the ledger has confirmed admission, before writing the session.
+	hold := ""
+	if d.capacityHold() != "" {
+		hold = sessionadmission.ErrMachine.Error()
+	} else if d.broadcastStartHold(folder, pending.Request.Priority != nil && *pending.Request.Priority == wire.SessionPriorityHigh) != "" {
+		hold = sessionadmission.ErrWorkflow.Error()
+	}
+	_, err = d.admissionReserve(scope, sessionadmission.Reserve{
+		Session: token, Token: token, At: pending.At, Total: true, Working: true, Queue: true, Hold: hold,
+	})
+	if err != nil {
+		if errors.Is(err, sessionadmission.ErrQueue) {
+			_ = os.Remove(path)
+		}
+		return true, err
+	}
+	if err := d.saveAdmissionState(scope, state); err != nil {
+		return true, err
+	}
+	return true, nil
+}
+
+func pendingStartWait(err error) bool {
+	return errors.Is(err, sessionadmission.ErrWorking) || errors.Is(err, sessionadmission.ErrTotal) ||
+		errors.Is(err, sessionadmission.ErrMachine) || errors.Is(err, sessionadmission.ErrWorkflow)
+}
+
+func (d *Daemon) admissionPendingStarts() []pendingAdmissionStart {
+	dir := filepath.Join(d.admissionDir(), "starts")
+	entries, err := os.ReadDir(dir)
+	if err != nil {
+		return nil
+	}
+	var pending []pendingAdmissionStart
+	for _, entry := range entries {
+		if entry.Type() != 0 {
+			continue
+		}
+		info, err := entry.Info()
+		if err != nil || info.Size() > pendingStartMostBytes {
+			continue
+		}
+		data, err := os.ReadFile(filepath.Join(dir, entry.Name()))
+		var start pendingAdmissionStart
+		if err == nil && json.Unmarshal(data, &start) == nil && string(start.ID)+".json" == entry.Name() {
+			pending = append(pending, start)
+		}
+	}
+	slices.SortFunc(pending, func(a, b pendingAdmissionStart) int {
+		left := wire.Agent{ID: a.ID, Priority: a.Request.Priority, CreatedAt: wire.DateOf(a.At)}
+		right := wire.Agent{ID: b.ID, Priority: b.Request.Priority, CreatedAt: wire.DateOf(b.At)}
+		if diff := priorityRank(&left) - priorityRank(&right); diff != 0 {
+			return diff
+		}
+		if diff := a.At.Compare(b.At); diff != 0 {
+			return diff
+		}
+		if a.ID < b.ID {
+			return -1
+		}
+		if a.ID > b.ID {
+			return 1
+		}
+		return 0
+	})
+	return pending
+}
+
+func (d *Daemon) retryAdmissionStart(start pendingAdmissionStart) error {
+	a := d.Store.Agent(start.ID)
+	if a != nil && !legacyPendingStart(a) {
+		_ = os.Remove(d.admissionStartPath(start.ID))
+		return nil
+	}
+	if d.capacityHold() != "" {
+		return &Error{Code: wire.FailureNotAllowed, Message: "Waiting for machine capacity."}
+	}
+	folder := store.FolderPath(start.Request.Cwd)
+	if why := d.broadcastStartHold(folder, start.Request.Priority != nil && *start.Request.Priority == wire.SessionPriorityHigh); why != "" {
+		return &Error{Code: wire.FailureNotAllowed, Message: why}
+	}
+	_, err := d.startFor(start.Request, startedBy{agent: start.Starter, owner: start.Owner, actor: start.Actor, pending: &start, queued: a})
+	return err
+}
+
+func (d *Daemon) findAdmissionStart(id wire.UUID) *pendingAdmissionStart {
+	if !records.IsUUID(string(id)) {
+		return nil
+	}
+	path := d.admissionStartPath(id)
+	info, err := os.Stat(path)
+	if err != nil || !info.Mode().IsRegular() || info.Size() > pendingStartMostBytes {
+		return nil
+	}
+	data, err := os.ReadFile(path)
+	var start pendingAdmissionStart
+	if err != nil || json.Unmarshal(data, &start) != nil || start.ID != id {
+		return nil
+	}
+	return &start
+}
+
+// compatibilityRow lets clients using agents/list read pending starts without
+// putting them in the live session store or the total count.
+func (p pendingAdmissionStart) compatibilityRow() wire.Agent {
+	t := wire.DateOf(p.At)
+	return wire.Agent{ID: p.ID, Cwd: p.Request.Cwd, RuntimeID: p.Request.RuntimeID,
+		Title: new(titleFrom(p.Request.Prompt)), State: wire.AgentStateQueued,
+		CreatedAt: t, LastActivityAt: t, StartedByAgent: p.Starter, PrioritySet: p.Request.Priority,
+		AdvertisedOptions: []wire.ConfigOption{}, AvailableCommands: []wire.SlashCommand{},
+		StartOptions: wire.StartOptions{Values: map[string]wire.JSONValue{}, ExtraArguments: []string{}},
+	}
+}
+
+func (d *Daemon) identifyAdmissionStart(a *wire.Agent, request wire.StartRequest, by startedBy) pendingAdmissionStart {
+	if by.pending != nil {
+		a.ID = by.pending.ID
+		return *by.pending
+	}
+	if by.replaces == nil && by.queued == nil && request.RequestID != nil &&
+		records.IsUUID(string(*request.RequestID)) && d.hasProjectAdmission(folderPath(a)) {
+		a.ID = d.admissionStartID(*request.RequestID)
+	}
+	return pendingAdmissionStart{ID: a.ID, At: time.Now().UTC(), Request: request,
+		Starter: by.agent, Owner: by.owner, Actor: by.actor}
+}
+
+// saveAdmittedStart keeps the admission and parent locks through the durable save.
+// A nonempty returned ID is an earlier start with the same request ID.
+func (d *Daemon) saveAdmittedStart(a *wire.Agent, r wire.StartRequest, pending pendingAdmissionStart, by startedBy, at wire.Date) (wire.UUID, bool, error) {
+	if r.ParentID != nil {
+		d.parentMu.Lock()
+		defer d.parentMu.Unlock()
+		if err := d.startUnder(a, *r.ParentID, at); err != nil {
+			return "", false, err
+		}
+	}
+	d.admission.mu.Lock()
+	defer d.admission.mu.Unlock()
+	if by.replaces == nil && by.pending == nil && r.RequestID != nil {
+		if id, exists := d.agentOfStartRequest(r.RequestID); exists {
+			return id, false, nil
+		}
+		if d.findAdmissionStart(a.ID) != nil {
+			return a.ID, false, nil
+		}
+	}
+	folder := folderPath(a)
+	var admitted bool
+	var err error
+	if by.replaces != nil {
+		admitted, err = d.reserveSession(folder, a.ID, true)
+	} else {
+		admitted, err = d.reserveStart(folder, pending, by.pending != nil)
+	}
+	if err != nil {
+		return "", admitted, err
+	}
+	if admitted && by.replaces == nil {
+		a.QueuedPrompts = []wire.QueuedPrompt{firstPrompt(r, at)}
+	}
+	err = d.Store.Save(*a)
+	if admitted {
+		if err != nil {
+			d.reconcileAdmission(folder, a.ID, true)
+		}
+		_ = os.Remove(d.admissionStartPath(a.ID))
+	}
+	if err == nil && r.ParentID != nil {
+		d.startedUnder(*a, at)
+	}
+	return "", admitted, err
+}

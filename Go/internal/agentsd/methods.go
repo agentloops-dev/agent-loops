@@ -24,6 +24,7 @@ func (d *Daemon) register() {
 	d.registerStoreSizes()
 	d.registerMac()
 	d.registerAgents()
+	d.registerAdmission()
 	d.registerPins()
 	d.registerReviews()
 	d.registerSettings()
@@ -211,6 +212,9 @@ func (d *Daemon) registerAgentCalls() {
 		return wire.Empty{}, d.endedElsewhere(r)
 	})
 	On(d, wire.CallAgentsStop, func(ctx context.Context, c *Client, r wire.AgentStopRequest) (wire.Empty, error) {
+		if d.findAdmissionStart(r.AgentID) != nil {
+			return wire.Empty{}, d.cancelAdmissionStart(r.AgentID, "")
+		}
 		a := d.Store.Agent(r.AgentID)
 		if a == nil {
 			return wire.Empty{}, &Error{Code: CodeNoSuchAgent, Message: "no agent " + string(r.AgentID)}
@@ -221,6 +225,9 @@ func (d *Daemon) registerAgentCalls() {
 		}
 		d.noteAdminStop(r.AgentID, r.ByAdmin != nil && *r.ByAdmin)
 		d.live(r.AgentID).cancel()
+		if a := d.Store.Agent(r.AgentID); a != nil && a.CapacityWait != nil {
+			d.change(r.AgentID, func(a *wire.Agent) { a.CapacityWait = nil })
+		}
 		// It fails only for an agent that is gone, checked above.
 		_, _ = d.cancelContinue(r.AgentID)
 		d.dropLeases(r.AgentID, "holderStopped")
@@ -482,9 +489,10 @@ func (d *Daemon) archiveSweeping(id wire.UUID, by wire.AgentArchivedReason, swee
 	if d.Store.Agent(id) == nil {
 		return &Error{Code: CodeNoSuchAgent, Message: "no agent " + string(id)}
 	}
+	d.admission.mu.Lock()
 	t := now()
 	var refused error
-	d.change(id, func(a *wire.Agent) {
+	archived := d.change(id, func(a *wire.Agent) {
 		if state := handoffStatus(a); state == wire.AllowanceHandoffStatusPending || state == wire.AllowanceHandoffStatusReview {
 			refused = handoffRefusal(a)
 			return
@@ -495,8 +503,15 @@ func (d *Daemon) archiveSweeping(id wire.UUID, by wire.AgentArchivedReason, swee
 		}
 		a.ArchiveRequest, a.AfterTurn, a.ContinueWhenBack, a.RunningTool = nil, nil, nil, nil
 	})
+	if refused == nil && archived != nil {
+		d.reconcileAdmission(folderPath(archived), id, false)
+	}
+	d.admission.mu.Unlock()
 	if refused != nil {
 		return refused
+	}
+	if archived == nil {
+		return &Error{Code: wire.FailureCouldNotSave, Message: "Could not archive the session."}
 	}
 	d.record(id, stateChanged(wire.AgentStateArchived, nil))
 	// Its secrets for this session only go now (#3548): its agent is told they expired.
@@ -520,6 +535,7 @@ func (d *Daemon) archiveSweeping(id wire.UUID, by wire.AgentArchivedReason, swee
 	d.endWait(id, "archived", false)
 	if a := d.Store.Agent(id); a != nil {
 		d.checkQueueSoon(folderPath(a))
+		d.admissionReleased(folderPath(a), id)
 	}
 	d.agentEnded(id)
 	d.forgetAgentInMemory(id)
@@ -575,6 +591,10 @@ func (d *Daemon) listAgents(r wire.ListRequest) []wire.Agent {
 	if r.AgentID != nil {
 		if a := d.Store.Agent(*r.AgentID); a != nil {
 			return []wire.Agent{withProject(d.listed(*a, r), projectOfFolder(folderPath(a)))}
+		}
+		if pending := d.findAdmissionStart(*r.AgentID); pending != nil {
+			row := pending.compatibilityRow()
+			return []wire.Agent{withProject(row, projectOfFolder(folderPath(&row)))}
 		}
 		return []wire.Agent{}
 	}
@@ -632,6 +652,18 @@ func (d *Daemon) listAgentsRecords(r wire.ListRequest) []wire.Agent {
 	// A list with no archived agent in it reads only the live records (#4510).
 	default:
 		agents = d.Store.LiveAgents()
+	}
+	if !r.ArchivedOnly && r.ChangedSince == nil {
+		changed := false
+		for _, pending := range d.admissionPendingStarts() {
+			if d.Store.Agent(pending.ID) == nil {
+				agents = append(agents, pending.compatibilityRow())
+				changed = true
+			}
+		}
+		if changed {
+			latestFirst(agents)
+		}
 	}
 	if r.ArchivedOnly && r.ChangedSince == nil {
 		sort.SliceStable(agents, func(i, j int) bool {
