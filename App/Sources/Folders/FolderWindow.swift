@@ -144,10 +144,10 @@ struct FolderWindow: View {
         let opened = model.openPopout(id)
         chat = opened
         model.popout(id, isInFront: appearsActive)
-        // A chat just started opens on the chat alone (#358).
+        // A chat just started opens on the chat alone (#358); a meeting on its notes (#8016).
         if window?.justStarted == id {
             window?.justStarted = nil
-            window?.frame.isOpen = false
+            if model.meetings.meeting(for: id) == nil { window?.frame.isOpen = false }
         }
     }
 
@@ -225,6 +225,7 @@ private struct FolderWindowColumns: View {
                 }
                 .environment(\.poppedChat, chat)
                 .onGeometryChange(for: Double.self) { $0.size.width } action: { window.frame.paneWidth = $0 }
+                .opensMeetingPane(for: chat.id, in: window.frame)
                 .paperGround()
             }
         case .workflow(let id, _):

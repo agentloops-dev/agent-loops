@@ -10535,6 +10535,14 @@ export interface Meeting {
   sentThroughSeq: number;
   /** Its segments aged out (90 days): the notes and the action items stay. */
   segmentsRemoved?: boolean;
+  /**
+   * The meeting's Markdown file (#8016), relative to its folder, as docs/meetings/<name>.md: its
+   * notes and the issues it filed. Chosen at the first write and kept, so a new title or another
+   * meeting of the same title never moves or overwrites it. Absent before the first write.
+   */
+  notesFile?: string;
+  /** Why the last write of notesFile failed; absent after a write that worked. */
+  notesFileError?: string;
   updatedAt: WireDate;
 }
 
@@ -20833,7 +20841,7 @@ export const Shapes: Record<string, { required: readonly string[]; optional: rea
   MarketplacesListAnswer: { required: ["marketplaces"], optional: ["problem"] },
   MarketplacesListRequest: { required: [], optional: ["kind", "destination"] },
   MaturityCompletion: { required: ["featureId", "completionId", "buildId", "success", "completed", "eligible", "backgroundRefresh"], optional: ["sessionId"] },
-  Meeting: { required: ["id", "agentID", "folder", "title", "state", "startedAt", "sources", "speakers", "lastSeq", "sentThroughSeq", "updatedAt"], optional: ["endedAt", "segmentsRemoved"] },
+  Meeting: { required: ["id", "agentID", "folder", "title", "state", "startedAt", "sources", "speakers", "lastSeq", "sentThroughSeq", "updatedAt"], optional: ["endedAt", "segmentsRemoved", "notesFile", "notesFileError"] },
   MeetingActionItem: { required: ["id", "meetingID", "text", "quote", "segmentSeqs", "state", "updatedAt"], optional: ["owner", "due", "dueOn", "issue", "editedByPerson", "fileAfter", "filingRepo", "filingError"] },
   MeetingActionItemIssue: { required: ["forge", "repo", "number", "url"], optional: [] },
   MeetingAppendRequest: { required: ["meetingID", "segments"], optional: [] },
