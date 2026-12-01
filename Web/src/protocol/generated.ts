@@ -10551,6 +10551,14 @@ export interface Meeting {
   sentThroughSeq: number;
   /** Its segments aged out (90 days): the notes and the action items stay. */
   segmentsRemoved?: boolean;
+  /**
+   * The meeting's Markdown file (#8016), relative to its folder, as docs/meetings/<name>.md: its
+   * notes and the issues it filed. Chosen at the first write and kept, so a new title or another
+   * meeting of the same title never moves or overwrites it. Absent before the first write.
+   */
+  notesFile?: string;
+  /** Why the last write of notesFile failed; absent after a write that worked. */
+  notesFileError?: string;
   updatedAt: WireDate;
 }
 
@@ -13576,6 +13584,11 @@ export interface ProviderSSH {
    * it, from the address and pin it names.
    */
   hostCode?: string;
+  /**
+   * installMember (#8086): the member's environment runs no sessions, so install.sh gets
+   * --no-runtimes and installs the host only, with no runtime, toolset or MCP server.
+   */
+  noRuntimes?: boolean;
   destination: string;
   /** The codespace's name, for gh. */
   codespace?: string;
@@ -20862,7 +20875,7 @@ export const Shapes: Record<string, { required: readonly string[]; optional: rea
   MarketplacesListAnswer: { required: ["marketplaces"], optional: ["problem"] },
   MarketplacesListRequest: { required: [], optional: ["kind", "destination"] },
   MaturityCompletion: { required: ["featureId", "completionId", "buildId", "success", "completed", "eligible", "backgroundRefresh"], optional: ["sessionId"] },
-  Meeting: { required: ["id", "agentID", "folder", "title", "state", "startedAt", "sources", "speakers", "lastSeq", "sentThroughSeq", "updatedAt"], optional: ["endedAt", "segmentsRemoved"] },
+  Meeting: { required: ["id", "agentID", "folder", "title", "state", "startedAt", "sources", "speakers", "lastSeq", "sentThroughSeq", "updatedAt"], optional: ["endedAt", "segmentsRemoved", "notesFile", "notesFileError"] },
   MeetingActionItem: { required: ["id", "meetingID", "text", "quote", "segmentSeqs", "state", "updatedAt"], optional: ["owner", "due", "dueOn", "issue", "editedByPerson", "fileAfter", "filingRepo", "filingError"] },
   MeetingActionItemIssue: { required: ["forge", "repo", "number", "url"], optional: [] },
   MeetingAppendRequest: { required: ["meetingID", "segments"], optional: [] },
@@ -21109,7 +21122,7 @@ export const Shapes: Record<string, { required: readonly string[]; optional: rea
   ProviderOAuthStarted: { required: ["url", "state", "machine"], optional: ["machineName"] },
   ProviderOptions: { required: ["schema"], optional: ["id", "values", "name"] },
   ProviderRequest: { required: [], optional: ["id"] },
-  ProviderSSH: { required: ["provider", "op", "destination"], optional: ["hostCode", "codespace", "knownHosts", "name", "renew", "trust"] },
+  ProviderSSH: { required: ["provider", "op", "destination"], optional: ["hostCode", "noRuntimes", "codespace", "knownHosts", "name", "renew", "trust"] },
   ProviderSSHResult: { required: [], optional: ["knownHosts", "needsTrust"] },
   ProviderSecretsKeep: { required: ["provider", "secrets"], optional: [] },
   ProviderSummary: { required: ["id", "name", "kind", "secrets", "capabilities", "contract", "workspaces", "current"], optional: ["preset", "listedAt", "problem", "group", "mayUse", "default", "machine", "machineName", "machineOffline", "sshToolMissing", "oauth"] },

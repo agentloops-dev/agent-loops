@@ -11189,6 +11189,12 @@ type Meeting struct {
 	// Its segments aged out (90 days): the notes and the action items stay.
 	SegmentsRemoved *bool `json:"segmentsRemoved,omitzero"`
 
+	// The meeting's Markdown file (#8016), relative to its folder, as docs/meetings/<name>.md: its notes and the issues it filed. Chosen at the first write and kept, so a new title or another meeting of the same title never moves or overwrites it. Absent before the first write.
+	NotesFile *string `json:"notesFile,omitzero"`
+
+	// Why the last write of notesFile failed; absent after a write that worked.
+	NotesFileError *string `json:"notesFileError,omitzero"`
+
 	UpdatedAt Date `json:"updatedAt"`
 }
 
@@ -14301,6 +14307,9 @@ type ProviderSSH struct {
 
 	// install's and installMember's host code: the server runs the control plane's install.sh with it, from the address and pin it names.
 	HostCode *string `json:"hostCode,omitzero"`
+
+	// installMember (#8086): the member's environment runs no sessions, so install.sh gets --no-runtimes and installs the host only, with no runtime, toolset or MCP server.
+	NoRuntimes *bool `json:"noRuntimes,omitzero"`
 
 	Destination string `json:"destination"`
 
