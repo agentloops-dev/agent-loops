@@ -30,7 +30,7 @@ plane on this Mac is an option for a person who wants nothing remote.
 1. Download Dragon Rider, a free download from us. It is not in the Mac App Store, because it
    runs programs for your agents.
 
-   Download it from the [releases page](https://github.com/agentloops-dev/agent-loops/releases/latest),
+   Download it from the [releases page](https://github.com/agentloops-dev/agents-releases/releases/latest),
    which stays public.
 
    The release has `Agent-Loops-<version>.dmg` and `Agent-Loops-<version>.zip`, with the same app in

@@ -60,7 +60,7 @@ ln -sf "/Applications/Dragon Rider.app/Contents/Helpers/loops" ~/.local/bin/loop
 
 **From a release download, on any Mac or Linux computer.** Each release has
 `loops-<os>-<arch>-<version>.tar.gz` for `darwin` and `linux`, `arm64` and `amd64`, on the
-[releases page](https://github.com/agentloops-dev/agent-loops/releases/latest).
+[releases page](https://github.com/agentloops-dev/agents-releases/releases/latest).
 Download the one for your computer, compare it with the release's `SHA256SUMS` (which `SHA256SUMS.sig` signs), and put
 `loops` on your `PATH`:
 
