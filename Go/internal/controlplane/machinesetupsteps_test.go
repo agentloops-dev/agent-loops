@@ -516,7 +516,7 @@ func TestRetrySetupRequestKeepsOfflineWork(t *testing.T) {
 	for _, earlier := range setupSteps[:slices.Index(setupSteps, id)] {
 		must(t, p.s.setupStep(ctx, host, rep(earlier, wire.MachineSetupStateDone)))
 	}
-	due := wire.DateOf(time.Now().Add(time.Minute))
+	due := wire.DateOf(time.Now().Truncate(time.Second).Add(time.Minute))
 	attempt := new(int64(1))
 	must(t, p.s.setupStep(ctx, host, wire.MachineSetupReport{
 		Step: id, State: wire.MachineSetupStateWaiting, Attempt: attempt, NextAttemptAt: &due,
