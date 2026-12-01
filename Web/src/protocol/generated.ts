@@ -19198,6 +19198,13 @@ export interface Methods {
   "selfUpdate/status": { params: Empty; result: SelfUpdate };
   "sessions/previewStart": { params: AutoMachineRequest; result: AutoMachinePick };
   "settings/passThrough": { params: Empty; result: PassThroughState };
+  "setup/approve": { params: SetupApprove; result: SetupScript };
+  "setup/rootAgain": { params: SetupRootAgain; result: Empty };
+  "setup/rootCommand": { params: Empty; result: SetupRootCommand };
+  "setup/rootLog": { params: Empty; result: SetupRootLog };
+  "setup/run": { params: Empty; result: Empty };
+  "setup/scripts": { params: Empty; result: SetupScripts };
+  "setup/send": { params: SetupSend; result: Empty };
   "signIn/approve": { params: SignInDecide; result: Empty };
   "signIn/configure": { params: SignInConfigure; result: SignInProviders };
   "signIn/deny": { params: SignInDecide; result: Empty };
@@ -19701,6 +19708,13 @@ export const MethodTarget = {
   "selfUpdate/status": "host",
   "sessions/previewStart": "control",
   "settings/passThrough": "host",
+  "setup/approve": "host",
+  "setup/rootAgain": "host",
+  "setup/rootCommand": "host",
+  "setup/rootLog": "host",
+  "setup/run": "host",
+  "setup/scripts": "host",
+  "setup/send": "host",
   "signIn/approve": "control",
   "signIn/configure": "control",
   "signIn/deny": "control",

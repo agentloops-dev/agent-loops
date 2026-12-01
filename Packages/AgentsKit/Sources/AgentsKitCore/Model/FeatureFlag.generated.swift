@@ -57,7 +57,7 @@ public enum FeatureFlag: String, CaseIterable, Sendable {
         case .dashboard: "The Dashboard on the Mac: each work item with its sessions. The window opens to it."
         case .docs: "Docs in the sidebar, and the Docs section on a work item's page. On the Mac and the web page."
         case .labelledWorkflows: "On the Mac: a workflow with agent: labelled sends a message to each session with its labels, until: ends it, and the workflow's page shows it active with End now."
-        case .machineScripts: "On the Mac: your root.sh and setup.sh set up each new machine. A failed Root set-up shows its last lines and what to do."
+        case .machineScripts: "On the Mac and web: approve root.sh and setup.sh for new machines. The set-up steps show progress and failures."
         case .meetingMode: "On the Mac: the app listens to a meeting, and an agent keeps the notes and files the action items."
         case .sessionParents: "Put a session under a lead or director: in New Session, and by a drag in the sidebar. On the Mac."
         case .sessionSummary: "On the Mac: a session opens on its summary (what is going on, the goal and plan, the last turn and what waits for you), with the full chat one click away."
