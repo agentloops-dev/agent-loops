@@ -19454,6 +19454,15 @@ type WorkGoalSummary struct {
 	IssueRefs []string `json:"issueRefs,omitzero"`
 
 	Status WorkGoalStatus `json:"status"`
+
+	// The goal's intended outcome as Markdown (#8027). Absent when the host could not read the document.
+	Description *string `json:"description,omitzero"`
+
+	// The rest of the goal's document as Markdown, without its title and intended outcome (#8027). At most 16 KB; absent when the host could not read the document or it has nothing more.
+	Document *string `json:"document,omitzero"`
+
+	// The goal's open issues, in the work order of forge/next (#8027). Each one's blockers are empty.
+	Issues []WorkLaneIssue `json:"issues,omitzero"`
 }
 
 type WorkLaneBlocker struct {
@@ -19483,6 +19492,12 @@ type WorkLaneColumn struct {
 	Issues []WorkLaneIssue `json:"issues"`
 
 	Incomplete bool `json:"incomplete"`
+
+	// The lane's rationale as Markdown (#8027). Absent when the host could not read the document.
+	Description *string `json:"description,omitzero"`
+
+	// The rest of the lane's document as Markdown, without its title and rationale (#8027). At most 16 KB; absent when the host could not read the document or it has nothing more.
+	Document *string `json:"document,omitzero"`
 }
 
 type WorkLaneIssue struct {

@@ -5,6 +5,7 @@ import (
 	"os"
 	"path/filepath"
 	"reflect"
+	"slices"
 	"testing"
 	"time"
 
@@ -77,7 +78,9 @@ func TestWorkGoalStripUsesCurrentGraphAndResolvesMissingIssue(t *testing.T) {
 		t.Fatalf("wrong project: %+v", other)
 	}
 	want := wire.WorkGoalSummary{Ref: goal.Ref, Title: "Ship work", Done: 1, Total: 3, Open: 1, Blocked: 1,
-		Unresolved: 1, IssueRefs: []string{open.Ref, closed.Ref, missing.Ref}, Status: wire.WorkGoalStatusBlocked}
+		Unresolved: 1, IssueRefs: []string{open.Ref, closed.Ref, missing.Ref}, Status: wire.WorkGoalStatusBlocked,
+		Description: new("People can deliver work."), Document: new("## Success criteria\n\n- Someone can trace a release to its issue."),
+		Issues: []wire.WorkLaneIssue{{Ref: open.Ref, Blockers: []wire.WorkLaneBlocker{}}}}
 	got := read("p1")
 	if !got.Resolving || len(got.Goals) != 1 || !reflect.DeepEqual(got.Goals[0], want) {
 		t.Fatalf("strip before forge responds = %+v, want %+v with resolving", got, want)
@@ -103,5 +106,33 @@ func TestWorkGoalStripUsesCurrentGraphAndResolvesMissingIssue(t *testing.T) {
 	want.Blocked, want.Status = 0, wire.WorkGoalStatusInProgress
 	if got = read("p1"); len(got.Goals) != 1 || !reflect.DeepEqual(got.Goals[0], want) {
 		t.Fatalf("strip after closing the blocker = %+v, want %+v", got, want)
+	}
+}
+
+func TestWorkGoalIssuesFollowTheWorkOrder(t *testing.T) {
+	st := lineage.Open(filepath.Join(t.TempDir(), "lineage"), time.Now)
+	repo := forgeRepo{"github", "alexec/agents"}
+	created := wire.DateOf(time.Now())
+	put := func(n int, priority, size string) wire.LineageNode {
+		issue := repo.issue(n)
+		must(t, st.PutSnapshot(lineage.Snapshot{Ref: issue.Ref, Type: issue.Kind, State: lineage.SnapshotOpen, Title: "Issue",
+			UpdatedAt: created, CreatedAt: &created, Priority: priority, Size: size}))
+		return issue
+	}
+	low, high, small, plain := put(1, "low", ""), put(2, "high", ""), put(3, "", "S"), put(4, "", "")
+	closed := repo.issue(5)
+	open := lineage.SnapshotOpen
+	resolved := map[string]wire.LineageResolved{}
+	for _, n := range []wire.LineageNode{low, high, small, plain} {
+		resolved[n.Ref] = wire.LineageResolved{Title: "Issue", State: &open}
+	}
+	resolved[closed.Ref] = wire.LineageResolved{State: new(lineage.SnapshotClosed)}
+	var got []string
+	for _, issue := range goalIssues(st, []wire.LineageNode{low, plain, closed, small, high, low}, resolved) {
+		got = append(got, issue.Ref)
+	}
+	want := []string{high.Ref, small.Ref, plain.Ref, low.Ref}
+	if !slices.Equal(got, want) {
+		t.Fatalf("goal issues %v, want %v", got, want)
 	}
 }
