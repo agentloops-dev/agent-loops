@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"time"
 
+	"github.com/agentloops-dev/agent-loops/Go/internal/controlplane/records"
 	"github.com/agentloops-dev/agent-loops/Go/internal/controlplane/store"
 )
 
@@ -187,47 +188,53 @@ func (l Ledger) Enroll(ctx context.Context, host string, owners []string, limits
 			return false, ErrUnavailable
 		}
 		_, ready := r.Ready[host]
-		alreadyReady := ready
-		if r.Active && (ready || len(inventory) > 0) {
-			if ready {
-				return false, nil
-			}
-			return false, ErrUnavailable
+		if r.Active && ready {
+			return false, nil
 		}
-		for id, claim := range inventory {
-			if ready {
-				break
+		if !ready {
+			if err := r.importInventory(host, inventory); err != nil {
+				return false, err
 			}
-			if !ValidID(id) || !ValidID(claim.Total) || (claim.Working != "" && !ValidID(claim.Working)) {
-				return false, ErrUnavailable
-			}
-			if _, exists := r.Sessions[id]; exists {
-				return false, ErrOwner
-			}
-			claim.Host = host
-			r.Sessions[id] = claim
+			r.Ready[host] = limits
 		}
-		if len(r.Sessions) > MaxSessions {
-			return false, ErrUnavailable
-		}
-		if !alreadyReady && len(r.Ready) >= MaxSessions {
-			return false, ErrUnavailable
-		}
-		r.Ready[host] = limits
 		if r.Active {
+			return !ready, nil
+		}
+		if policy, allReady := r.policyFromOwners(owners); allReady {
+			r.Limits, r.Active = policy, true
 			return true, nil
 		}
-		effective := Limits{Working: UnsetLimit, Total: UnsetLimit, Pending: UnsetLimit}
-		for _, owner := range owners {
-			report, ready := r.Ready[owner]
-			if !ready {
-				return !alreadyReady, nil
-			}
-			effective = effective.Tightest(report)
-		}
-		r.Limits, r.Active = effective.withDefaults(), true
-		return true, nil
+		return !ready, nil
 	})
+}
+
+func (r *Record) importInventory(host string, inventory map[string]Claim) error {
+	if len(r.Ready) >= MaxSessions || len(r.Sessions)+len(inventory) > MaxSessions || r.Active && len(inventory) > 0 {
+		return ErrUnavailable
+	}
+	for id, claim := range inventory {
+		if !records.IsUUID(id) || !records.IsUUID(claim.Total) || claim.Working != "" && !records.IsUUID(claim.Working) {
+			return ErrUnavailable
+		}
+		if _, exists := r.Sessions[id]; exists {
+			return ErrOwner
+		}
+		claim.Host = host
+		r.Sessions[id] = claim
+	}
+	return nil
+}
+
+func (r *Record) policyFromOwners(owners []string) (Limits, bool) {
+	effective := Limits{Working: UnsetLimit, Total: UnsetLimit, Pending: UnsetLimit}
+	for _, owner := range owners {
+		report, ready := r.Ready[owner]
+		if !ready {
+			return Limits{}, false
+		}
+		effective = effective.Tightest(report)
+	}
+	return effective.withDefaults(), true
 }
 
 type Reserve struct {
@@ -245,7 +252,7 @@ type Reserve struct {
 func (l Ledger) Reserve(ctx context.Context, host string, req Reserve) (Claim, error) {
 	var result Claim
 	var waiting error
-	if !ValidID(req.Session) || !ValidID(req.Token) || (!req.Total && !req.Working) || (req.Queue && !req.Total) {
+	if !records.IsUUID(req.Session) || !records.IsUUID(req.Token) || (!req.Total && !req.Working) || (req.Queue && !req.Total) {
 		return result, ErrUnavailable
 	}
 	err := l.update(ctx, func(r *Record) (bool, error) {
@@ -256,72 +263,32 @@ func (l Ledger) Reserve(ctx context.Context, host string, req Reserve) (Claim, e
 		if _, ready := r.Ready[host]; !ready {
 			return false, ErrUnavailable
 		}
-		if existing, ok := r.Sessions[req.Session]; ok && existing.Host != host {
+		claim, exists := r.Sessions[req.Session]
+		if exists && claim.Host != host {
 			return false, ErrOwner
 		}
-		if seen, ok := r.Receipts[req.Token]; ok {
-			if seen.Host != host || seen.Session != req.Session {
-				return false, ErrOwner
-			}
-			if seen.Cancelled {
-				return false, ErrStale
-			}
-			claim := r.Sessions[req.Session]
-			if (!req.Total || claim.Total == req.Token) && (!req.Working || claim.Working == req.Token) {
-				result = claim
-				return false, nil
-			}
-			return false, ErrStale
+		if receipt, ok := r.Receipts[req.Token]; ok {
+			var err error
+			result, err = receipt.replay(host, req, claim)
+			return false, err
 		}
 		current := time.Now().UTC()
-		claim, exists := r.Sessions[req.Session]
 		start, pending := r.Starts[req.Session]
-		if pending && (start.Host != host || start.Request != req.Token || !start.At.Equal(req.At)) {
-			return false, ErrOwner
+		if err := req.checkPending(host, start, pending, current); err != nil {
+			return false, err
 		}
-		if !pending && (req.At.Before(current.Add(-retryWindow)) || req.At.After(current.Add(time.Minute))) {
-			return false, ErrStale
-		}
-		switch {
-		case req.Total && exists:
-			return false, ErrStale
-		case !req.Total && !exists:
+		if req.Total == exists {
+			if exists {
+				return false, ErrStale
+			}
 			return false, ErrUnavailable
-		case req.Total && len(r.Sessions) >= r.Limits.Total:
-			waiting = ErrTotal
-		case req.Working && (claim.Working != "" || r.Working() >= r.Limits.Working):
-			waiting = ErrWorking
-		case req.Queue && req.Hold == ErrMachine.Error():
-			waiting = ErrMachine
-		case req.Queue && req.Hold == ErrWorkflow.Error():
-			waiting = ErrWorkflow
 		}
+		waiting = r.waitForPlaces(req, claim)
 		if waiting != nil {
-			if !req.Queue || pending && start.Wait == waiting.Error() {
-				return false, nil
-			}
-			if !pending && len(r.Starts) >= r.Limits.Pending {
-				return false, ErrQueue
-			}
-			r.Starts[req.Session] = Start{Host: host, Request: req.Token, At: req.At, Wait: waiting.Error()}
-			return true, nil
+			return r.keepPendingStart(host, req, start, pending, waiting)
 		}
-		r.pruneReceipts(current)
-		if len(r.Receipts) >= maxReceipts {
-			return false, ErrUnavailable
-		}
-		if req.Total {
-			claim.Host, claim.Total = host, req.Token
-		}
-		if req.Working {
-			claim.Working = req.Token
-		}
-		claim.At = current
 		result = claim
-		r.Sessions[req.Session] = claim
-		r.Receipts[req.Token] = Receipt{Session: req.Session, Host: host, At: current}
-		delete(r.Starts, req.Session)
-		return true, nil
+		return r.setClaim(host, req, &result, current)
 	})
 	if err != nil {
 		return Claim{}, err
@@ -329,10 +296,75 @@ func (l Ledger) Reserve(ctx context.Context, host string, req Reserve) (Claim, e
 	return result, waiting
 }
 
+func (receipt Receipt) replay(host string, req Reserve, claim Claim) (Claim, error) {
+	if receipt.Host != host || receipt.Session != req.Session {
+		return Claim{}, ErrOwner
+	}
+	if receipt.Cancelled || req.Total && claim.Total != req.Token || req.Working && claim.Working != req.Token {
+		return Claim{}, ErrStale
+	}
+	return claim, nil
+}
+
+func (req Reserve) checkPending(host string, start Start, pending bool, current time.Time) error {
+	if pending {
+		if start.Host != host || start.Request != req.Token || !start.At.Equal(req.At) {
+			return ErrOwner
+		}
+	} else if req.At.Before(current.Add(-retryWindow)) || req.At.After(current.Add(time.Minute)) {
+		return ErrStale
+	}
+	return nil
+}
+
+func (r *Record) waitForPlaces(req Reserve, claim Claim) error {
+	switch {
+	case req.Total && len(r.Sessions) >= r.Limits.Total:
+		return ErrTotal
+	case req.Working && (claim.Working != "" || r.Working() >= r.Limits.Working):
+		return ErrWorking
+	case req.Queue && req.Hold == ErrMachine.Error():
+		return ErrMachine
+	case req.Queue && req.Hold == ErrWorkflow.Error():
+		return ErrWorkflow
+	default:
+		return nil
+	}
+}
+
+func (r *Record) keepPendingStart(host string, req Reserve, start Start, pending bool, wait error) (bool, error) {
+	if !req.Queue || pending && start.Wait == wait.Error() {
+		return false, nil
+	}
+	if !pending && len(r.Starts) >= r.Limits.Pending {
+		return false, ErrQueue
+	}
+	r.Starts[req.Session] = Start{Host: host, Request: req.Token, At: req.At, Wait: wait.Error()}
+	return true, nil
+}
+
+func (r *Record) setClaim(host string, req Reserve, claim *Claim, current time.Time) (bool, error) {
+	r.pruneReceipts(current)
+	if len(r.Receipts) >= maxReceipts {
+		return false, ErrUnavailable
+	}
+	if req.Total {
+		claim.Host, claim.Total = host, req.Token
+	}
+	if req.Working {
+		claim.Working = req.Token
+	}
+	claim.At = current
+	r.Sessions[req.Session] = *claim
+	r.Receipts[req.Token] = Receipt{Session: req.Session, Host: host, At: current}
+	delete(r.Starts, req.Session)
+	return true, nil
+}
+
 // Release is safe to retry. Only the owner and current token can change a claim.
 // A total release must wait until the turn has released its working place.
 func (l Ledger) Release(ctx context.Context, host, session, token string, total bool) error {
-	if !ValidID(session) || !ValidID(token) {
+	if !records.IsUUID(session) || !records.IsUUID(token) {
 		return ErrUnavailable
 	}
 	return l.update(ctx, func(r *Record) (bool, error) {
@@ -388,26 +420,6 @@ func (r *Record) pruneReceipts(at time.Time) {
 			delete(r.Receipts, token)
 		}
 	}
-}
-
-// ValidID reports whether an ID is a fixed-length UUID.
-func ValidID(id string) bool {
-	if len(id) != 36 {
-		return false
-	}
-	for i, c := range id {
-		switch i {
-		case 8, 13, 18, 23:
-			if c != '-' {
-				return false
-			}
-		default:
-			if !(c >= '0' && c <= '9' || c >= 'a' && c <= 'f' || c >= 'A' && c <= 'F') {
-				return false
-			}
-		}
-	}
-	return true
 }
 
 // Configure begins inventory collection, or updates an active policy. Before cutover

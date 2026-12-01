@@ -9,7 +9,7 @@ import (
 	"github.com/agentloops-dev/agent-loops/Go/wire"
 )
 
-// store-bounds: kind=document; count=500 projects a person; size=2MiB a record; age=until-deleted; applied=on write; live claims remain until released
+// store-bounds: kind=document; count=500 projects a person; size=2MiB a record; age=until-deleted; applied=on write
 const projectAdmissionPrefix = "v1/projectAdmission/"
 
 func (s *Service) projectAdmission(ctx context.Context, host string, request sessionadmission.Request) (sessionadmission.Answer, error) {

@@ -87,7 +87,7 @@ func (d *Daemon) saveAdmissionState(scope admissionScope, state *admissionHostSt
 	if err := os.MkdirAll(d.admissionDir(), 0o700); err != nil {
 		return err
 	}
-	// store-bounds: kind=document; count=one per admitted folder or project; size=512KiB a record; age=until-deleted; applied=on write
+	// store-bounds: kind=document; count=1 per admitted folder or project; size=512KiB a record; age=until-deleted; applied=on write
 	return store.WriteAtomically(filepath.Join(d.admissionDir(), scope.key+".json"), data, 0o600)
 }
 
@@ -270,50 +270,8 @@ func (d *Daemon) beginAdmittedTurn(a *wire.Agent) (func(), error) {
 		return nil, err
 	}
 	if state != nil {
-		snapshot, err := d.admissionReady(folder, scope, state)
-		if err != nil {
+		if err := d.reserveAdmittedTurn(folder, scope, state, a.ID); err != nil {
 			return nil, err
-		}
-		intent := state.Claims[a.ID]
-		claim := snapshot.Claims[string(a.ID)]
-		if intent.Dispatched || intent.Releasing {
-			if intent.Dispatched && !admissionWorkerExited(intent) {
-				return nil, sessionadmission.ErrUnavailable
-			}
-			d.reconcileAdmission(folder, a.ID, false)
-			snapshot, err = d.admissionReady(folder, scope, state)
-			if err != nil {
-				return nil, err
-			}
-			state, err = d.admissionState(scope)
-			if err != nil {
-				return nil, err
-			}
-			intent = state.Claims[a.ID]
-			claim = snapshot.Claims[string(a.ID)]
-			if intent.Dispatched || intent.Releasing {
-				return nil, sessionadmission.ErrUnavailable
-			}
-		}
-		if claim.Total == "" || claim.Total != intent.Total {
-			return nil, sessionadmission.ErrUnavailable
-		}
-		if intent.Working == "" || claim.Working == "" && time.Since(intent.WorkingAt) > 23*time.Hour {
-			intent.Working, intent.WorkingAt = string(store.NewUUID()), time.Now().UTC()
-			state.Claims[a.ID] = intent
-			if err := d.saveAdmissionState(scope, state); err != nil {
-				return nil, err
-			}
-		}
-		if claim.Working == "" {
-			_, err = d.admissionReserve(scope, sessionadmission.Reserve{
-				Session: string(a.ID), Token: intent.Working, At: intent.WorkingAt, Working: true,
-			})
-			if err != nil {
-				return nil, err
-			}
-		} else if claim.Working != intent.Working {
-			return nil, sessionadmission.ErrUnavailable
 		}
 	}
 	if d.admission.executing == nil {
@@ -328,6 +286,93 @@ func (d *Daemon) beginAdmittedTurn(a *wire.Agent) (func(), error) {
 		d.admission.mu.Unlock()
 		d.admissionReleased(folder, a.ID)
 	}, nil
+}
+
+func (l *live) claimTurn(a *wire.Agent) (func(), bool) {
+	d := l.d
+	release, err := d.beginAdmittedTurn(a)
+	if err == nil {
+		if a.CapacityWait != nil {
+			d.change(a.ID, func(a *wire.Agent) { a.CapacityWait = nil })
+		}
+		return release, true
+	}
+	if d.hasProjectAdmission(folderPath(a)) {
+		wait := sessionadmission.ErrUnavailable.Error()
+		if errors.Is(err, sessionadmission.ErrWorking) {
+			wait = err.Error()
+		}
+		if a.CapacityWait == nil || *a.CapacityWait != wait {
+			d.change(a.ID, func(a *wire.Agent) { a.CapacityWait = &wait })
+		}
+	}
+	return nil, false
+}
+
+func (l *live) markTurnWorker(a *wire.Agent) bool {
+	l.mu.Lock()
+	worker := l.session
+	l.mu.Unlock()
+	if worker == nil || l.d.markAdmittedWorker(folderPath(a), a.ID, worker.Pid()) == nil {
+		return true
+	}
+	l.d.end(l, wire.AgentStateStopped, wire.EndedReasonRuntimeError)
+	return false
+}
+
+func (d *Daemon) reserveAdmittedTurn(folder string, scope admissionScope, state *admissionHostState, id wire.UUID) error {
+	snapshot, err := d.admissionReady(folder, scope, state)
+	if err != nil {
+		return err
+	}
+	intent := state.Claims[id]
+	if intent.Dispatched || intent.Releasing {
+		if state, snapshot, err = d.reconcilePreviousWorker(folder, scope, id, intent); err != nil {
+			return err
+		}
+		intent = state.Claims[id]
+	}
+	claim := snapshot.Claims[string(id)]
+	if claim.Total == "" || claim.Total != intent.Total {
+		return sessionadmission.ErrUnavailable
+	}
+	if intent.Working == "" || claim.Working == "" && time.Since(intent.WorkingAt) > 23*time.Hour {
+		intent.Working, intent.WorkingAt = string(store.NewUUID()), time.Now().UTC()
+		state.Claims[id] = intent
+		if err := d.saveAdmissionState(scope, state); err != nil {
+			return err
+		}
+	}
+	if claim.Working != "" {
+		if claim.Working != intent.Working {
+			return sessionadmission.ErrUnavailable
+		}
+		return nil
+	}
+	_, err = d.admissionReserve(scope, sessionadmission.Reserve{
+		Session: string(id), Token: intent.Working, At: intent.WorkingAt, Working: true,
+	})
+	return err
+}
+
+func (d *Daemon) reconcilePreviousWorker(folder string, scope admissionScope, id wire.UUID, intent admissionIntent) (*admissionHostState, sessionadmission.Answer, error) {
+	if intent.Dispatched && !admissionWorkerExited(intent) {
+		return nil, sessionadmission.Answer{}, sessionadmission.ErrUnavailable
+	}
+	d.reconcileAdmission(folder, id, false)
+	state, err := d.admissionState(scope)
+	if err != nil {
+		return nil, sessionadmission.Answer{}, err
+	}
+	if state == nil {
+		return nil, sessionadmission.Answer{}, sessionadmission.ErrUnavailable
+	}
+	intent = state.Claims[id]
+	if intent.Releasing || intent.Dispatched {
+		return nil, sessionadmission.Answer{}, sessionadmission.ErrUnavailable
+	}
+	snapshot, err := d.admissionReady(folder, scope, state)
+	return state, snapshot, err
 }
 
 // An attached worker has no locally verifiable process group. Its last active

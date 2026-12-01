@@ -12,6 +12,7 @@ import (
 	"time"
 
 	"github.com/agentloops-dev/agent-loops/Go/internal/agentsd/store"
+	"github.com/agentloops-dev/agent-loops/Go/internal/controlplane/records"
 	"github.com/agentloops-dev/agent-loops/Go/internal/sessionadmission"
 	"github.com/agentloops-dev/agent-loops/Go/wire"
 )
@@ -76,7 +77,7 @@ func (d *Daemon) reserveStart(folder string, pending pendingAdmissionStart, retr
 			return true, sessionadmission.ErrQueue
 		}
 	}
-	// store-bounds: kind=document; count=1000 pending intents a machine; size=1MiB a record; age=until-admitted-or-cancelled; applied=on write
+	// store-bounds: kind=document; count=1000 pending intents a machine; size=1MiB a record; age=until-deleted; applied=on write
 	if err := store.WriteAtomically(path, data, 0o600); err != nil {
 		return true, err
 	}
@@ -169,7 +170,7 @@ func (d *Daemon) retryAdmissionStart(start pendingAdmissionStart) error {
 }
 
 func (d *Daemon) findAdmissionStart(id wire.UUID) *pendingAdmissionStart {
-	if !sessionadmission.ValidID(string(id)) {
+	if !records.IsUUID(string(id)) {
 		return nil
 	}
 	path := d.admissionStartPath(id)
@@ -195,4 +196,64 @@ func (p pendingAdmissionStart) compatibilityRow() wire.Agent {
 		AdvertisedOptions: []wire.ConfigOption{}, AvailableCommands: []wire.SlashCommand{},
 		StartOptions: wire.StartOptions{Values: map[string]wire.JSONValue{}, ExtraArguments: []string{}},
 	}
+}
+
+func (d *Daemon) identifyAdmissionStart(a *wire.Agent, request wire.StartRequest, by startedBy) pendingAdmissionStart {
+	if by.pending != nil {
+		a.ID = by.pending.ID
+		return *by.pending
+	}
+	if by.replaces == nil && by.queued == nil && request.RequestID != nil &&
+		records.IsUUID(string(*request.RequestID)) && d.hasProjectAdmission(folderPath(a)) {
+		a.ID = d.admissionStartID(*request.RequestID)
+	}
+	return pendingAdmissionStart{ID: a.ID, At: time.Now().UTC(), Request: request,
+		Starter: by.agent, Owner: by.owner, Actor: by.actor}
+}
+
+// saveAdmittedStart keeps the admission and parent locks through the durable save.
+// A nonempty returned ID is an earlier start with the same request ID.
+func (d *Daemon) saveAdmittedStart(a *wire.Agent, r wire.StartRequest, pending pendingAdmissionStart, by startedBy, at wire.Date) (wire.UUID, bool, error) {
+	if r.ParentID != nil {
+		d.parentMu.Lock()
+		defer d.parentMu.Unlock()
+		if err := d.startUnder(a, *r.ParentID, at); err != nil {
+			return "", false, err
+		}
+	}
+	d.admission.mu.Lock()
+	defer d.admission.mu.Unlock()
+	if by.replaces == nil && by.pending == nil && r.RequestID != nil {
+		if id, exists := d.agentOfStartRequest(r.RequestID); exists {
+			return id, false, nil
+		}
+		if d.findAdmissionStart(a.ID) != nil {
+			return a.ID, false, nil
+		}
+	}
+	folder := folderPath(a)
+	var admitted bool
+	var err error
+	if by.replaces != nil {
+		admitted, err = d.reserveSession(folder, a.ID, true)
+	} else {
+		admitted, err = d.reserveStart(folder, pending, by.pending != nil)
+	}
+	if err != nil {
+		return "", admitted, err
+	}
+	if admitted && by.replaces == nil {
+		a.QueuedPrompts = []wire.QueuedPrompt{firstPrompt(r, at)}
+	}
+	err = d.Store.Save(*a)
+	if admitted {
+		if err != nil {
+			d.reconcileAdmission(folder, a.ID, true)
+		}
+		_ = os.Remove(d.admissionStartPath(a.ID))
+	}
+	if err == nil && r.ParentID != nil {
+		d.startedUnder(*a, at)
+	}
+	return "", admitted, err
 }
