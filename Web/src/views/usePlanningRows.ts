@@ -34,20 +34,33 @@ export function usePlanningRows<Item extends PlanningItem>(
     })));
     let active = true;
     const timers = new Map<string, () => void>();
+    const wait = (host: string, ms: number) => new Promise<void>((resolve) => {
+      const timer = setTimeout(resolve, ms);
+      timers.set(host, () => { clearTimeout(timer); resolve(); });
+    });
+    // A read refused while the page is still joining the machine (its lock, at first load) is asked again, after 2, 4
+    // and 8 seconds (#8162): the Timeline asked once, at once, and drew no goal until the next refresh.
+    const readOnce = async (host: string) => {
+      for (let retry = 0; ; retry++) {
+        try {
+          return await readHost(store, project, host);
+        } catch (error) {
+          if (!active || retry >= 3) throw error;
+          await wait(host, 2000 * 2 ** retry);
+        }
+      }
+    };
     const readRows = async (host: string): Promise<boolean> => {
       try {
         for (let attempt = 0; active; attempt++) {
-          const answer = await readHost(store, project, host);
+          const answer = await readOnce(host);
           if (!active) return false;
           const read = { project, items: answer.items, at: Date.now() };
           kept.set(host, read);
           setReads((previous) => ({ ...previous, [host]: read }));
           // Give background lookups up to 30 seconds before the next normal refresh.
           if (!answer.resolving || attempt >= 15) return true;
-          await new Promise<void>((resolve) => {
-            const timer = setTimeout(resolve, 2000);
-            timers.set(host, () => { clearTimeout(timer); resolve(); });
-          });
+          await wait(host, 2000);
         }
       } catch {
         // Keep the last read and its time after a failed refresh.

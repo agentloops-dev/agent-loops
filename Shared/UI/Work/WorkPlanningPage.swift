@@ -58,6 +58,20 @@ func readWorkGoals(model: any WorkModel, project: String, host: MachineRef) asyn
     return (answer.goals, answer.resolving)
 }
 
+/// One read of a machine, asked again after 2, 4 and 8 seconds when it fails (#8162): a read at first load can be
+/// refused while the client is still joining the machine, and the Timeline then drew no goal until the next refresh.
+@MainActor
+private func readAgainOnRefusal<Item: Sendable>(
+    _ host: MachineRef, _ read: @MainActor @Sendable (MachineRef) async throws -> ([Item], Bool)
+) async -> ([Item], Bool)? {
+    for retry in 0...3 {
+        if let answer = try? await read(host) { return answer }
+        guard retry < 3, !Task.isCancelled else { return nil }
+        try? await Task.sleep(for: .seconds(2 << retry))
+    }
+    return nil
+}
+
 @MainActor
 @discardableResult
 func loadPlanning<Item: Sendable>(
@@ -70,7 +84,7 @@ func loadPlanning<Item: Sendable>(
             group.addTask {
                 // Give background lookups up to 30 seconds before the next normal refresh.
                 for attempt in 0...15 {
-                    guard !Task.isCancelled, let (items, resolving) = try? await read(host),
+                    guard !Task.isCancelled, let (items, resolving) = await readAgainOnRefusal(host, read),
                           !Task.isCancelled else { return false }
                     await remember(host, WorkPlanningRead(project: request.project, items: items, at: .now))
                     guard resolving, attempt < 15 else { break }
