@@ -199,7 +199,7 @@ func (d *Daemon) autopilotStartLane(ctx context.Context, folder string, issue wi
 			log.Printf("autopilot: %s: start on %s: %v", folder, machine, err)
 		}
 	}
-	id, err := d.startFor(r, startedBy{owner: wire.SessionLabelOwnerAgent})
+	id, err := d.startWithinLimits(folder, r)
 	if err != nil {
 		return nil, err
 	}
