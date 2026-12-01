@@ -10,6 +10,8 @@ import (
 	"sync"
 	"testing"
 	"time"
+
+	"github.com/agentloops-dev/agent-loops/Go/wire"
 )
 
 // Reading providers' tools (#691): ToolMappingTests.
@@ -133,7 +135,7 @@ func (f *fakeServer) listing() any {
 	return map[string]any{"contract": 1, "workspaces": []any{fakeItem(nil)}}
 }
 
-func (f *fakeServer) call(id any, tool string) {
+func (f *fakeServer) call(id any, tool string, arguments any) {
 	mode := f.mode
 	switch {
 	case tool == "workspaces_list" && mode == "not-json":
@@ -141,6 +143,14 @@ func (f *fakeServer) call(id any, tool string) {
 		f.answer(id, nil, &text, false)
 	case tool == "workspaces_list":
 		f.answer(id, f.listing(), nil, false)
+	case tool == "group_members" && mode == "group-tools":
+		if get(arguments, "id") != "pool" || get(arguments, "cursor") != "{opaque}" {
+			f.answer(id, nil, new("Missing group arguments."), true)
+			return
+		}
+		f.answer(id, map[string]any{"members": []any{fakeItem(map[string]any{"id": "42", "addresses": []string{"192.0.2.42"}})}, "next": "3"}, nil, false)
+	case tool == "group_history" && mode == "group-tools":
+		f.answer(id, parsedGroupHistory(), nil, false)
 	case mode == "crash" && tool == "workspace_start":
 		os.Exit(3)
 	case mode == "hang" && tool == "workspace_start":
@@ -200,7 +210,7 @@ func (f *fakeServer) handle(message map[string]any) {
 			return
 		}
 		f.dropped = f.mode == "drops-stop"
-		go f.call(id, name)
+		go f.call(id, name, params["arguments"])
 	case id != nil:
 		f.send(map[string]any{"jsonrpc": "2.0", "id": id, "result": map[string]any{}})
 	}
@@ -354,5 +364,36 @@ func TestACommandThatIsNotThereCannotBeReached(t *testing.T) {
 	defer c.End()
 	if _, err := c.Check(); !strings.HasPrefix(said(err), "It can’t be reached: ") {
 		t.Errorf("%v", err)
+	}
+}
+
+func TestProviderGroupPageReadsOpaqueArguments(t *testing.T) {
+	connection := fake(t, "group-tools", StandardCalls)
+	page, err := connection.GroupPage("group_members", "pool", "{opaque}")
+	members, ok := page.(wire.ProviderGroupMembersPage)
+	if err != nil || !ok || len(members.Members) != 1 || members.Members[0].ID != "42" || deref(members.Next) != "3" {
+		t.Fatalf("page = %#v, %v", page, err)
+	}
+}
+
+func parsedGroupHistory() map[string]any {
+	return map[string]any{"history": []any{map[string]any{
+		"id": "e1", "at": "2026-11-29T12:00:00Z", "state": "success",
+		"current": 1, "desired": 3, "reason": "SCALE_UP",
+	}}, "next": "2"}
+}
+
+func TestProviderGroupHistoryUsesTheCarrySchema(t *testing.T) {
+	connection := fake(t, "group-tools", StandardCalls)
+	result, err := connection.GroupPage("group_history", "pool", "")
+	page, ok := result.(wire.ProviderGroupHistoryPage)
+	at := time.Date(2026, 11, 29, 12, 0, 0, 0, time.UTC)
+	if err != nil || !ok || len(page.History) != 1 || deref(page.Next) != "2" {
+		t.Fatalf("page = %#v, %v", result, err)
+	}
+	event := page.History[0]
+	if event.At != wire.DateOf(at) || event.State != "success" ||
+		deref(event.Description) != "Current size 1, desired size 3. SCALE_UP" {
+		t.Fatalf("event = %#v", event)
 	}
 }
