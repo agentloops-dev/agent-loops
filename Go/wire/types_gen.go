@@ -1010,6 +1010,16 @@ type Artifact struct {
 
 	// Total bytes in the current version, when known.
 	Size *int64 `json:"size,omitzero"`
+
+	Branches map[string]ArtifactBranchHeads `json:"branches,omitzero"`
+
+	LatestBranch *string `json:"latestBranch,omitzero"`
+}
+
+type ArtifactBranchHeads struct {
+	Head string `json:"head"`
+
+	Heads []string `json:"heads,omitzero"`
 }
 
 // A machine reads or captures a bound document in one of its joined folders.
@@ -1227,6 +1237,9 @@ type ArtifactPut struct {
 	Tombstone *bool `json:"tombstone,omitzero"`
 
 	Layers []ArtifactLayerPut `json:"layers"`
+
+	// Resolve the current competing heads on this tracked branch. Parents must match the entire current head set.
+	ResolutionBranch *string `json:"resolutionBranch,omitzero"`
 }
 
 // artifacts/put's answer.
@@ -1246,6 +1259,8 @@ type ArtifactRestore struct {
 	Version string `json:"version"`
 
 	ExpectedHead string `json:"expectedHead"`
+
+	Branch *string `json:"branch,omitzero"`
 }
 
 // One version: its manifest, as the record and the log say it.
@@ -1280,6 +1295,10 @@ type ArtifactVersion struct {
 	Enforcement *string `json:"enforcement,omitzero"`
 
 	LockMode *string `json:"lockMode,omitzero"`
+
+	Branch *string `json:"branch,omitzero"`
+
+	Revision *string `json:"revision,omitzero"`
 }
 
 // artifacts/versions's answer: newest first.
@@ -1303,6 +1322,8 @@ type ArtifactVersionsAsk struct {
 
 	// Require the artifacts feature and access to an existing project.
 	ProjectScoped *bool `json:"projectScoped,omitzero"`
+
+	Branch *string `json:"branch,omitzero"`
 }
 
 type ArtifactWriteRequest struct {
@@ -14278,13 +14299,13 @@ type ProviderRequest struct {
 	ID *ProviderID `json:"id,omitzero"`
 }
 
-// providers/ssh (#3398): the machine that carries a codespaces provider starts a codespace's agentsd over ssh (`start`), reads its host key (`hostKey`), installs Agents in it with a host code from the control plane (`install`, #3497), or holds an ssh session to it that GitHub counts as use while its machine works (`keepAwake`, renewed each few minutes, and `letSleep`, #4637), with the token it keeps. Its result is ProviderSSHResult.
+// providers/ssh (#3398): the machine that carries a codespaces provider starts a codespace's agentsd over ssh (`start`), reads its host key (`hostKey`), installs Agents in it with a host code from the control plane (`install`, #3497), installs Agents on a machine group's member over the carrying machine's own ssh (`installMember`, #7971, providers.carry/6), or holds an ssh session to it that GitHub counts as use while its machine works (`keepAwake`, renewed each few minutes, and `letSleep`, #4637), with the token it keeps. Its result is ProviderSSHResult.
 type ProviderSSH struct {
 	Provider ProviderID `json:"provider"`
 
 	Op string `json:"op"`
 
-	// install's host code: the codespace runs the control plane's install.sh with it, from the address and pin it names.
+	// install's and installMember's host code: the server runs the control plane's install.sh with it, from the address and pin it names.
 	HostCode *string `json:"hostCode,omitzero"`
 
 	Destination string `json:"destination"`
@@ -19811,6 +19832,9 @@ type Workflow struct {
 
 	// When true, high-priority sessions can start during this hold.
 	HoldStartsExceptHigh *bool `json:"holdStartsExceptHigh,omitzero"`
+
+	// priority: (#8047): high, medium or low; absent for none. Each session a run starts is started with it, so it wins over the priority the session would take from its issue; set_session_priority on the session still overrides it.
+	Priority *SessionPriority `json:"priority,omitzero"`
 }
 
 type WorkflowApproval struct {
@@ -20154,6 +20178,9 @@ type WorkflowSettingsRequest struct {
 	WhenDone *string `json:"whenDone,omitzero"`
 
 	ContinueWhenBack *bool `json:"continueWhenBack,omitzero"`
+
+	// The priority: to write (#8047): high, medium or low; empty or none takes priority: out. Left out means left alone.
+	Priority *string `json:"priority,omitzero"`
 
 	// runs-on: (#1761, FR-034), which replaced hosts:: labels a machine must all have to run it: its id, its os (macos, linux), its provider, and its user's or bot's name. None runs on every machine of each person who turned it on.
 	RunsOn []string `json:"runsOn,omitzero"`

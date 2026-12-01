@@ -20,9 +20,11 @@ type MachineGroupHistoryProvider interface {
 	GroupHistory(ctx context.Context, owner string, provider wire.ProviderID, providerGroup, cursor string) (wire.MachineGroupHistory, error)
 }
 
-// MachineGroupInstaller starts an approved member install on the carrying machine.
+// MachineGroupInstaller runs an approved member install on the provider's carrying machine
+// (#7971), and says which machine that is, so each one runs at most a few at a time.
 type MachineGroupInstaller interface {
-	InstallGroupMember(ctx context.Context, owner string, carrier wire.MachineRef, request wire.MachineInstall) error
+	GroupCarrier(provider wire.ProviderID) string
+	InstallGroupMember(ctx context.Context, owner string, provider wire.ProviderID, destination, name, code string) error
 }
 
 func groupSummary(g records.MachineGroupRecord) wire.MachineGroupSummary {
@@ -167,6 +169,24 @@ func (m *Methods) machineGroupMethod(ctx context.Context, method string, params 
 			return nil, err
 		}
 		return m.removeMachineGroup(ctx, request, person, from)
+	case "machineGroups/approveInstall":
+		request, err := require[wire.MachineGroupApproveInstall](params, "MachineGroupApproveInstall")
+		if err != nil {
+			return nil, err
+		}
+		return m.approveMachineGroupInstall(ctx, request, person)
+	case "machineGroups/stopInstall":
+		request, err := require[wire.MachineGroupRevision](params, "MachineGroupRevision")
+		if err != nil {
+			return nil, err
+		}
+		return m.stopMachineGroupInstall(ctx, request, person)
+	case "machineGroups/installAgain":
+		request, err := require[wire.MachineGroupInstallAgain](params, "MachineGroupInstallAgain")
+		if err != nil {
+			return nil, err
+		}
+		return m.installMachineGroupMemberAgain(ctx, request, person)
 	default:
 		return nil, notFound(method)
 	}

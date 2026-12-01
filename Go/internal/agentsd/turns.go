@@ -36,6 +36,8 @@ type live struct {
 	// elicitations is the forms it is waiting on (elicitations.go).
 	elicitations map[wire.UUID]*pendingElicitation
 	stop         context.CancelFunc
+	// turnDone is closed when the turn in flight is stopped or ends.
+	turnDone <-chan struct{}
 	// inTurn is whether a turn is in flight: a form is asked only in one.
 	inTurn bool
 	// stopEarly is a stop that came after kick and before the turn began (#3621): turn
@@ -813,6 +815,9 @@ func (l *live) turn() bool {
 	ctx, cancel := context.WithCancel(d.ctx)
 	noSession, early := l.resetForTurn(cancel)
 	defer cancel()
+	l.mu.Lock()
+	l.turnDone = ctx.Done()
+	l.mu.Unlock()
 	// Stopped before the turn began: it ends cancelled, as a stop while it got ready.
 	if early {
 		cancel()
@@ -892,6 +897,13 @@ func (l *live) turn() bool {
 	// runtime says (#999, FR-019), also from a runtime that says nothing.
 	d.recordTurnUsage(l.id, r)
 	return l.endAnsweredTurn(a, r)
+}
+
+// turnDoneSignal is closed when the turn in flight is stopped or ends; nil outside a turn.
+func (l *live) turnDoneSignal() <-chan struct{} {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	return l.turnDone
 }
 
 // resetForTurn sets up the turn's state on l, with cancel as its stop. It returns

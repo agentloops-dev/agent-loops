@@ -97,6 +97,17 @@ struct DashboardTests {
         #expect(b.count(.needsYou) == 0)
     }
 
+    @Test func aSessionThePersonArchivedLeavesNeedsYouAndItsCount() {
+        var mine = agent("mine", labels: ["#9", "P#40"], state: .archived, archivedAt: now)
+        mine.archivedReason = .byUser
+        var theirs = agent("theirs", labels: ["#10", "P#41"], state: .archived, archivedAt: now)
+        theirs.archivedReason = .byAgent
+        let b = board([mine, theirs], pulls: [pull(40, checks: "passing", review: "review_required"),
+                                              pull(41, checks: "passing", review: "review_required")])
+        #expect(b.rows[.needsYou]?.map(\.refText) == ["#10"])
+        #expect(b.count(.needsYou) == 1)
+    }
+
     @Test func aFinishedUnreadSessionIsUnderDoneUntilItIsRead() {
         var unread = agent("unread", labels: ["#9"], state: .finished, ended: .endTurn)
         unread.isUnread = true

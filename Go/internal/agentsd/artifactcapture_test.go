@@ -95,3 +95,47 @@ func TestDocumentCheckoutKeepsAnEditMadeDuringSync(t *testing.T) {
 		t.Fatalf("working file = %q, %v", data, err)
 	}
 }
+
+func TestTrackedRestoreRequiresACleanCheckoutOnTheSelectedBranch(t *testing.T) {
+	t.Parallel()
+	dir := t.TempDir()
+	runGit := func(args ...string) {
+		t.Helper()
+		if out, err := git(dir, args...); err != nil {
+			t.Fatalf("git %v: %s: %v", args, out, err)
+		}
+	}
+	runGit("init", "-b", "main")
+	root, err := os.OpenRoot(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer root.Close()
+	const name = "plan.md"
+	write := func(text string) {
+		t.Helper()
+		if err := root.WriteFile(name, []byte(text), 0o600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	write("clean")
+	runGit("add", name)
+	runGit("-c", "user.name=Test", "-c", "user.email=test@example.com", "-c", "commit.gpgsign=false", "commit", "-m", "Add plan")
+	doc := documentCheckout{root: dir, ask: wire.ArtifactDocumentAsk{Path: name, Branch: new("main")}}
+	if !cleanTrackedCheckout(doc) {
+		t.Fatal("restore would skip a clean checkout")
+	}
+	write("uncommitted edits")
+	if cleanTrackedCheckout(doc) {
+		t.Fatal("restore would replace uncommitted edits")
+	}
+	runGit("add", name)
+	if cleanTrackedCheckout(doc) {
+		t.Fatal("restore would replace staged edits")
+	}
+	runGit("-c", "user.name=Test", "-c", "user.email=test@example.com", "-c", "commit.gpgsign=false", "commit", "-m", "Save changes")
+	runGit("switch", "-c", "draft")
+	if cleanTrackedCheckout(doc) {
+		t.Fatal("restore would write to another branch")
+	}
+}

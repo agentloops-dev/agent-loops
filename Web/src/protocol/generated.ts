@@ -963,6 +963,13 @@ export interface Artifact {
   updated: string;
   /** Total bytes in the current version, when known. */
   size?: number;
+  branches?: Record<string, ArtifactBranchHeads>;
+  latestBranch?: string;
+}
+
+export interface ArtifactBranchHeads {
+  head: string;
+  heads?: string[];
 }
 
 /** A machine reads or captures a bound document in one of its joined folders. */
@@ -1134,6 +1141,11 @@ export interface ArtifactPut {
   /** Delete: a version with no layers that marks the artifact deleted; its versions are kept. */
   tombstone?: boolean;
   layers: ArtifactLayerPut[];
+  /**
+   * Resolve the current competing heads on this tracked branch. Parents must match the entire
+   * current head set.
+   */
+  resolutionBranch?: string;
 }
 
 /** artifacts/put's answer. */
@@ -1149,6 +1161,7 @@ export interface ArtifactRestore {
   ref: string;
   version: string;
   expectedHead: string;
+  branch?: string;
 }
 
 /** One version: its manifest, as the record and the log say it. */
@@ -1171,6 +1184,8 @@ export interface ArtifactVersion {
   hold?: boolean;
   enforcement?: string;
   lockMode?: "retention" | "compliance";
+  branch?: string;
+  revision?: string;
 }
 
 /** artifacts/versions's answer: newest first. */
@@ -1190,6 +1205,7 @@ export interface ArtifactVersionsAsk {
   limit?: number;
   /** Require the artifacts feature and access to an existing project. */
   projectScoped?: boolean;
+  branch?: string;
 }
 
 export interface ArtifactWriteRequest {
@@ -13555,16 +13571,17 @@ export interface ProviderRequest {
 /**
  * providers/ssh (#3398): the machine that carries a codespaces provider starts a codespace's
  * agentsd over ssh (`start`), reads its host key (`hostKey`), installs Agents in it with a host
- * code from the control plane (`install`, #3497), or holds an ssh session to it that GitHub counts
- * as use while its machine works (`keepAwake`, renewed each few minutes, and `letSleep`, #4637),
- * with the token it keeps. Its result is ProviderSSHResult.
+ * code from the control plane (`install`, #3497), installs Agents on a machine group's member over
+ * the carrying machine's own ssh (`installMember`, #7971, providers.carry/6), or holds an ssh
+ * session to it that GitHub counts as use while its machine works (`keepAwake`, renewed each few
+ * minutes, and `letSleep`, #4637), with the token it keeps. Its result is ProviderSSHResult.
  */
 export interface ProviderSSH {
   provider: ProviderID;
-  op: "start" | "hostKey" | "install" | "keepAwake" | "letSleep";
+  op: "start" | "hostKey" | "install" | "installMember" | "keepAwake" | "letSleep";
   /**
-   * install's host code: the codespace runs the control plane's install.sh with it, from the
-   * address and pin it names.
+   * install's and installMember's host code: the server runs the control plane's install.sh with
+   * it, from the address and pin it names.
    */
   hostCode?: string;
   destination: string;
@@ -18677,6 +18694,12 @@ export interface Workflow {
   holdStarts?: boolean;
   /** When true, high-priority sessions can start during this hold. */
   holdStartsExceptHigh?: boolean;
+  /**
+   * priority: (#8047): high, medium or low; absent for none. Each session a run starts is started
+   * with it, so it wins over the priority the session would take from its issue;
+   * set_session_priority on the session still overrides it.
+   */
+  priority?: SessionPriority;
 }
 
 export interface WorkflowApproval {
@@ -18903,6 +18926,11 @@ export interface WorkflowSettingsRequest {
   labels?: string[];
   whenDone?: string;
   continueWhenBack?: boolean;
+  /**
+   * The priority: to write (#8047): high, medium or low; empty or none takes priority: out. Left
+   * out means left alone.
+   */
+  priority?: string;
   /**
    * runs-on: (#1761, FR-034), which replaced hosts:: labels a machine must all have to run it: its
    * id, its os (macos, linux), its provider, and its user's or bot's name. None runs on every
@@ -20106,7 +20134,8 @@ export const Shapes: Record<string, { required: readonly string[]; optional: rea
   Approval: { required: ["kind", "key", "title", "line", "actions"], optional: ["digest", "since", "agentID"] },
   ApprovalAnswer: { required: ["folder", "kind", "key", "action"], optional: ["digest", "note"] },
   ApprovalReadRequest: { required: ["folder", "kind", "key"], optional: [] },
-  Artifact: { required: ["id", "topic", "ref", "name", "kind", "head", "versions", "created", "updated"], optional: ["labels", "heads", "deleted", "size"] },
+  Artifact: { required: ["id", "topic", "ref", "name", "kind", "head", "versions", "created", "updated"], optional: ["labels", "heads", "deleted", "size", "branches", "latestBranch"] },
+  ArtifactBranchHeads: { required: ["head"], optional: ["heads"] },
   ArtifactDocumentAsk: { required: ["folder", "topic", "id", "path", "mode"], optional: ["branch", "revision", "head", "knownContent", "captureID", "capture", "author", "cursor", "layer"] },
   ArtifactDocumentBinding: { required: ["id", "path"], optional: [] },
   ArtifactDocumentState: { required: ["head", "content", "diverged"], optional: ["restore", "bindings", "next", "layer"] },
@@ -20120,12 +20149,12 @@ export const Shapes: Record<string, { required: readonly string[]; optional: rea
   ArtifactPolicyResult: { required: ["revision", "configured", "effective", "enforcement"], optional: ["lockMode", "retainUntil", "hold", "notice"] },
   ArtifactPolicyRules: { required: ["mutability", "retainDays"], optional: ["mode"] },
   ArtifactPolicySet: { required: ["topic", "revision"], optional: ["id", "number", "policy", "mode", "retainUntil", "hold"] },
-  ArtifactPut: { required: ["topic", "id", "layers"], optional: ["name", "kind", "labels", "subject", "parents", "capture", "tombstone"] },
+  ArtifactPut: { required: ["topic", "id", "layers"], optional: ["name", "kind", "labels", "subject", "parents", "capture", "tombstone", "resolutionBranch"] },
   ArtifactPutResult: { required: ["artifact", "version"], optional: ["diverged"] },
-  ArtifactRestore: { required: ["ref", "version", "expectedHead"], optional: [] },
-  ArtifactVersion: { required: ["number", "digest", "ref", "created", "author"], optional: ["parents", "capture", "tombstone", "layers", "retainUntil", "hold", "enforcement", "lockMode"] },
+  ArtifactRestore: { required: ["ref", "version", "expectedHead"], optional: ["branch"] },
+  ArtifactVersion: { required: ["number", "digest", "ref", "created", "author"], optional: ["parents", "capture", "tombstone", "layers", "retainUntil", "hold", "enforcement", "lockMode", "branch", "revision"] },
   ArtifactVersionPage: { required: ["versions"], optional: ["next"] },
-  ArtifactVersionsAsk: { required: ["ref"], optional: ["before", "limit", "projectScoped"] },
+  ArtifactVersionsAsk: { required: ["ref"], optional: ["before", "limit", "projectScoped", "branch"] },
   ArtifactWriteRequest: { required: ["agentID", "path", "text"], optional: ["base"] },
   AssessRuntimeRequest: { required: ["runtimeID", "folder"], optional: ["model"] },
   AssessRuntimeResult: { required: ["agentID", "reportPath"], optional: ["model"] },
@@ -21494,7 +21523,7 @@ export const Shapes: Record<string, { required: readonly string[]; optional: rea
   WorkTimelineSchedule: { required: ["places", "readAt", "rows"], optional: ["incomplete"] },
   WorkTimelineScheduleRow: { required: ["epic"], optional: ["startedAt", "startSource", "plannedStart", "finish", "blockers", "reason"] },
   WorkTimelineSegment: { required: [], optional: ["startedAt", "closedAt"] },
-  Workflow: { required: ["workflowID", "folder", "name", "triggers", "mode", "prompt", "unknownFields", "settings"], optional: ["problem", "cooldown", "hours", "enabled", "archived", "whenDone", "continueWhenBack", "muted", "runsOn", "to", "deliver", "until", "for", "match", "endMessage", "holdStarts", "holdStartsExceptHigh"] },
+  Workflow: { required: ["workflowID", "folder", "name", "triggers", "mode", "prompt", "unknownFields", "settings"], optional: ["problem", "cooldown", "hours", "enabled", "archived", "whenDone", "continueWhenBack", "muted", "runsOn", "to", "deliver", "until", "for", "match", "endMessage", "holdStarts", "holdStartsExceptHigh", "priority"] },
   WorkflowApproval: { required: ["digest", "isNew"], optional: ["note"] },
   WorkflowApproveRequest: { required: ["folder", "workflowID", "digest"], optional: [] },
   WorkflowArchiveRequest: { required: ["folder", "workflowID", "archived"], optional: [] },
@@ -21511,7 +21540,7 @@ export const Shapes: Record<string, { required: readonly string[]; optional: rea
   WorkflowRequest: { required: ["folder", "workflowID"], optional: [] },
   WorkflowSchedule: { required: ["minutes", "hours", "startMinute", "endMinute", "days"], optional: [] },
   WorkflowSettings: { required: ["options", "labels"], optional: ["permissionMode", "runtimeID", "model", "effort", "permissionRequests", "sandbox"] },
-  WorkflowSettingsRequest: { required: ["folder", "workflowID", "settings"], optional: ["cooldown", "hours", "labels", "whenDone", "continueWhenBack", "runsOn"] },
+  WorkflowSettingsRequest: { required: ["folder", "workflowID", "settings"], optional: ["cooldown", "hours", "labels", "whenDone", "continueWhenBack", "priority", "runsOn"] },
   WorkflowSummary: { required: ["workflow", "isArchived", "isEnabled", "nextFireAtByTrigger", "isRunning", "holdsAFire", "queued"], optional: ["scope", "content", "overLimit", "totalLimit", "nextFireAt", "lastOutcome", "causingEvent", "causingEventName", "hearsFor", "readyMadeUpdatedAt", "newerReadyMade", "awaitingApproval", "deniedHere", "lastFiredAt", "lastFiredBy", "cooldownEndsAt", "hoursOpenAt", "offReason", "standingAgentID", "mcpTriggers", "approvedFrom", "broadcastReachable", "broadcastsReadAt", "lastEndedBroadcast", "broadcasts"] },
   WorkflowTo: { required: ["labels"], optional: ["notLabels", "runtime", "account", "eventCredential"] },
   WorkflowWriteRequest: { required: ["workflowID", "content"], optional: [] },

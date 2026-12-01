@@ -20,6 +20,10 @@ public enum DisplayPreference {
     /// The model and permission levels last chosen on a start form (#3798):
     /// `{"model": …, "permission": …}`, so a new session does not fall back to Ask.
     public static let startLevels = "startLevels"
+    /// The last Summary / Chat choice of a session's picker (#7576): `chat`, or the summary when
+    /// absent. One choice for the person, across sessions, windows and clients.
+    public static let sessionSummaryMode = "sessionSummaryMode"
+    public static let sessionSummaryModeChat = "chat"
     /// The marketplace last chosen in Add Skill, Add MCP Server and Add Persona.
     public static let skillsMarketplace = "catalog.skills.marketplace"
     public static let mcpMarketplace = "catalog.mcp.marketplace"
@@ -62,7 +66,7 @@ public enum DisplayPreference {
         showsArchivedFolders: .bool, showsActivity: .bool, showsUsage: .bool,
         startRuntimeID: .string, skillsMarketplace: .string, mcpMarketplace: .string,
         personasMarketplace: .string, reviewDiffLayout: .string,
-        agentsMayArchiveMyChats: .bool,
+        agentsMayArchiveMyChats: .bool, sessionSummaryMode: .string,
         noticeBurst: .int, noticeCooldownMinutes: .int,
     ]
 }
