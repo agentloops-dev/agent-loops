@@ -98,7 +98,8 @@ struct SuggestedLeadsSection: View {
             said = "No folder on this machine is on this epic's repo."
             return
         }
-        let offer = AppViewStart(prompt: row.start.prompt, labels: row.start.labels, worktree: row.start.worktree)
+        let offer = AppViewStart(prompt: row.start.prompt, labels: row.start.labels,
+                                 worktree: row.start.worktree, worksOn: row.start.worksOn)
         said = model.offerStart(offer, in: FolderKey(host: host, folder: URL(fileURLWithPath: folder)))
     }
 

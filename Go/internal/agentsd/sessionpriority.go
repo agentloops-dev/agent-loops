@@ -101,23 +101,39 @@ func (d *Daemon) labelIssues(a wire.Agent) []wire.LineageNode {
 			}
 		}
 	}
-	mapped := make(map[string]bool)
 	for _, ref := range a.WorksOn {
-		if hasLegacyRefCoordinates(ref.Ref) {
-			add(refNode(ref.Ref))
-			if ref.LegacyLabel != nil {
-				mapped[labelKey(*ref.LegacyLabel)] = true
-			}
+		if n, ok := d.workRefCacheNode(folder, ref); ok {
+			add(n)
 		}
 	}
-	for _, label := range a.Labels {
-		if !mapped[labelKey(label.Value)] {
+	if a.RefsRevision == nil {
+		for _, label := range a.Labels {
 			if n, ok := d.labelNode(folder, label.Value); ok {
 				add(n)
 			}
 		}
+	} else if len(a.UnresolvedRefs) > 0 {
+		// Old links can still contribute while a label is unresolved. Do not
+		// infer new assignments from a folder's current origin.
+		for _, edge := range d.lineage().ActiveFrom(d.sessionNode(a.ID), lineage.RelWorksOn) {
+			if edge.Source != sessionRefSource {
+				add(edge.To)
+			}
+		}
 	}
 	return out
+}
+
+func (d *Daemon) workRefCacheNode(folder string, ref wire.SessionWorkRef) (wire.LineageNode, bool) {
+	if hasLegacyRefCoordinates(ref.Ref) {
+		return refNode(ref.Ref), true
+	}
+	if ref.LegacyLabel != nil {
+		if scope := d.startRefScope(folder); scope != nil && *scope == scopeOfKey(ref.Ref.Key) {
+			return d.labelNode(folder, *ref.LegacyLabel)
+		}
+	}
+	return wire.LineageNode{}, false
 }
 
 // effectivePriority is the priority a goes by and its source (both nil for none); known is false

@@ -352,7 +352,7 @@ extension AppModel {
     /// `voice`: started from voice mode (#2375), so the first reply is short and fit to be
     /// heard; `started` is told the new agent's id.
     func startDraft(prompt: String, attachments: [Attachment] = [], labels: [String] = [],
-                    voice: Bool = false, started: (UUID) -> Void = { _ in }) async -> Bool {
+                    worksOn: [SessionRefInput]? = nil, voice: Bool = false, started: (UUID) -> Void = { _ in }) async -> Bool {
         guard !isStarting, let runtimeID = draftRuntimeID, let cwd = draftCwd else { return false }
         // Read now: the person may go to another window while it starts (#5798).
         let inBackground = composingInBackground
@@ -380,6 +380,7 @@ extension AppModel {
                                              levels: Levels(model: draftLevels.model, permission: draftLevels.permission,
                                                             permissionRequests: isAutoDraft ? nil : draftClientPermission))
         request.autoChose = auto?.autoChose
+        if self.host(host, has: Capability.agentsRefs1) { request.worksOn = worksOn }
         // Under the lead chosen (#7539), a session of this host: not when Auto picked another.
         if !moved, host == draftHost { request.parentID = draftLead?.id }
         // A stopped workspace that starts when used: kept, and shown under this prompt (#691 US3).

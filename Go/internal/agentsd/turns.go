@@ -258,8 +258,8 @@ func (d *Daemon) editAgentRecord(id wire.UUID, moveOn, mayUnarchive bool, edit f
 	if told := d.changeTold; told != nil {
 		told(*a)
 	}
-	d.tellChanged(*a, &before)
 	d.noteLineage(&before, *a)
+	d.tellChanged(*a, &before)
 	d.folderChanged(folderPath(a))
 	// A folder quiet after working says folder.idle (#1368).
 	if before.State != a.State {
@@ -424,8 +424,8 @@ func (d *Daemon) materializeStart(r, original wire.StartRequest, by startedBy, p
 	}
 	saved = true
 	d.actedOn(a.ID, by.actor)
-	d.tellChanged(a, nil)
 	d.noteLineage(nil, a)
+	d.tellChanged(a, nil)
 	d.folderChanged(folderPath(&a))
 	d.recordStartNotes(a.ID, r, wt, pick, policyNote)
 	if r.Purpose == nil {
@@ -458,6 +458,9 @@ func (d *Daemon) prepareStartedRefs(a *wire.Agent, by startedBy, edit wire.SetRe
 		evidence = d.refEvidence(by.queued)
 	} else if a.LegacyRefScope == nil {
 		a.LegacyRefScope = d.startRefScope(folderPath(a))
+	}
+	if by.queued == nil && by.replaces == nil {
+		removeConflictingStartLabels(a, add)
 	}
 	migrateRefLabels(a, evidence)
 	_, err := applyRefChanges(a, edit, by.owner, add, remove)
@@ -582,6 +585,7 @@ func (d *Daemon) newStartedAgent(r wire.StartRequest, by startedBy, path string,
 		a.PrioritySet, a.Priority, a.PrioritySource = q.PrioritySet, q.Priority, q.PrioritySource
 		a.WorksOn, a.RefsRevision, a.UnresolvedRefs = q.WorksOn, q.RefsRevision, q.UnresolvedRefs
 		a.LegacyRefScope, a.RemovedWorkRefs = q.LegacyRefScope, q.RemovedWorkRefs
+		a.Parent, a.ParentNotices = q.Parent, q.ParentNotices
 	}
 	if title != "" && a.Title == nil {
 		a.Title = &title
@@ -869,8 +873,8 @@ func (l *live) turn() bool {
 	if a.Purpose == nil && d.flagOn(summaryFlag) {
 		l.beginSummaryTurn(turnEntry)
 		defer l.beginSummaryTurn("")
-		bs = append([]wire.ContentBlock{textBlock("Call update_session_summary with turn " + string(turnEntry) +
-			" when you reach a milestone, hit or clear a blocker, or need the person to act. Give the current status and next step before waiting.")}, bs...)
+		defer l.endSitrepRequest(q.ID)
+		bs = append([]wire.ContentBlock{textBlock("Call update_session_summary with turn " + string(turnEntry) + sitrepBrief)}, bs...)
 	}
 	bs, s, stopped := l.addTurnBrief(bs)
 	if stopped || s == nil {

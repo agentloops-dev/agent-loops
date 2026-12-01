@@ -421,7 +421,7 @@ struct WorkItemPage: View {
             return
         }
         let lead = WorkPlan.leadStart(start, url: detail.got.item.url)
-        let offer = AppViewStart(prompt: lead.prompt, labels: lead.labels, worktree: lead.worktree)
+        let offer = AppViewStart(prompt: lead.prompt, labels: lead.labels, worktree: lead.worktree, worksOn: lead.worksOn)
         if let why = model.offerStart(offer, in: FolderKey(host: detail.host, folder: URL(fileURLWithPath: folder))) {
             said = (why, true)
         }
@@ -442,7 +442,7 @@ struct WorkItemPage: View {
             said = ("No folder on this machine is on this issue's repo.", true)
             return
         }
-        let offer = AppViewStart(prompt: start.prompt, labels: start.labels, worktree: start.worktree)
+        let offer = AppViewStart(prompt: start.prompt, labels: start.labels, worktree: start.worktree, worksOn: start.worksOn)
         if let why = model.offerStart(offer, in: FolderKey(host: detail.host, folder: URL(fileURLWithPath: folder))) {
             said = (why, true)
         }
