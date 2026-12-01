@@ -309,7 +309,7 @@ func digitalOceanAPI(o map[string]any) (Config, error) {
 		return map[string]any{"type": "string", "title": title, "default": value, "description": description}
 	}
 	account := &digitalOcean{base: base, headers: headers}
-	return newConfig(nil, &Listing{
+	config := newConfig(nil, &Listing{
 		Request: &Request{Method: "GET", Headers: headers,
 			URL: base + "/v2/droplets?per_page=200&tag_name=" + url.QueryEscape(tag)},
 		Shape: Shape{Items: "droplets", Fields: map[string]string{"id": "id", "name": "name", "state": "status",
@@ -331,7 +331,10 @@ func digitalOceanAPI(o map[string]any) (Config, error) {
 		JoinMarker: account.joinMarker,
 		CreatedID:  createdDropletID,
 		NotMade:    "No droplet was made.",
-	}), nil
+	})
+	config.groups = account.groupCall
+	config.groupHistory = true
+	return config, nil
 }
 
 // codespacesAPI is GitHub Codespaces through GitHub's API, with a token in GITHUB_TOKEN:
