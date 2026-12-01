@@ -340,7 +340,8 @@ func TestEveryClientMethodChecksTheOwner(t *testing.T) {
 		"policy/get": true, "policy/mine": true, "policy/set": true, "policy/stopAll": true, "policy/raise": true,
 		"machineGroups/get": true, "machineGroups/list": true, "machineGroups/set": true,
 		"machineGroups/discover": true, "machineGroups/register": true, "machineGroups/refresh": true,
-		"machineGroups/history": true, "machineGroups/remove": true,
+		"machineGroups/history": true, "machineGroups/remove": true, "machineGroups/approveInstall": true,
+		"machineGroups/stopInstall": true, "machineGroups/installAgain": true,
 		// It names a machine, and checks itself that it is the group owner's (#7970).
 		"machineGroups/linkMember": true,
 		"pool/list": true, "pool/set": true, "pool/delete": true, "pool/claim": true,

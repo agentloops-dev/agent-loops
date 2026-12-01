@@ -191,6 +191,10 @@ func (m *Methods) refreshMachineGroup(ctx context.Context, id, person string) (w
 	if listed == nil {
 		return wire.MachineGroup{}, fail(invalidParams, "There is no machine group with that ID.")
 	}
+	m.s.queueGroupInstalls(ctx, id)
+	if now, err := m.s.machineGroups.Get(ctx, id); err == nil && now != nil {
+		listed = now
+	}
 	return machineGroupPage(listed.MachineGroup, nil, nil)
 }
 
@@ -236,7 +240,9 @@ func (s *Service) syncAllMachineGroups(ctx context.Context) {
 		}
 		if _, err := s.syncMachineGroup(ctx, group.ID, got.pools, got.err); err != nil {
 			s.log("machine groups: could not keep the list of " + group.ID + ": " + err.Error())
+			continue
 		}
+		s.queueGroupInstalls(ctx, group.ID)
 	}
 }
 
@@ -564,6 +570,7 @@ func (m *Methods) removeMachineGroup(ctx context.Context, request wire.MachineGr
 	if err := groupWriteRefusal(err); err != nil {
 		return nil, err
 	}
+	m.s.voidGroupRuns(ctx, group.ID)
 	for _, host := range m.records.Hosts() {
 		if deref(host.Group) != group.ID {
 			continue

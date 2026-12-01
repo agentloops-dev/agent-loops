@@ -240,6 +240,10 @@ type Service struct {
 	// The provider calls of machine groups (#7970): the providers, or a test's stand-in.
 	groupSource  MachineGroupProvider
 	groupHistory MachineGroupHistoryProvider
+	// groupInstaller installs agentsd on approved members (#7971): the providers, or a
+	// test's stand-in. groupRuns is the member installs this copy runs.
+	groupInstaller MachineGroupInstaller
+	groupRuns      groupRuns
 	// groupSync keeps one list or link of a group at a time.
 	groupSync sync.Mutex
 	// The other copies over this store, and the leases (US3); nil for a single copy.
@@ -409,7 +413,7 @@ func New(cfg Config) (*Service, error) {
 			s.log(fmt.Sprintf("providers: no folder at %s: %v", cfg.ProviderHome, err))
 		}
 		s.providers = s.makeProviders()
-		s.groupSource, s.groupHistory = s.providers, s.providers
+		s.groupSource, s.groupHistory, s.groupInstaller = s.providers, s.providers, s.providers
 	}
 	if cfg.PublicWeb != "" {
 		s.openPage(cfg)
@@ -2342,6 +2346,9 @@ func (s *Service) hostEnrolled(ctx context.Context, id string, stored *storedCod
 	w := stored.Workspace
 	if w == nil && stored.MadeHost != "" {
 		w = s.madeWorkspace(ctx, host)
+	}
+	if stored.GroupMember != nil {
+		go s.groupMemberJoined(context.WithoutCancel(ctx), host, *stored.GroupMember)
 	}
 	if w != nil && s.providers != nil {
 		if stored.PendingSetup != "" && s.isReplacementJoin(ctx, host) {
