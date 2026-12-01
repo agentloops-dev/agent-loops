@@ -3596,6 +3596,10 @@
           "$ref": "core.schema.json#/definitions/WireDate",
           "description": "When the next automatic attempt is due, while the step waits to retry."
         },
+        "retryQueued": {
+          "type": "boolean",
+          "description": "A requested retry is waiting for the machine to start this step."
+        },
         "detail": {
           "type": "string"
         },

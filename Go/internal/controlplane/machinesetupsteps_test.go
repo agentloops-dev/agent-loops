@@ -512,20 +512,53 @@ func TestRetrySetupRequestKeepsOfflineWork(t *testing.T) {
 	_, window := p.client("Window")
 	ctx := t.Context()
 	host := machine.member.Host
-	for _, id := range setupSteps {
-		must(t, p.s.setupStep(ctx, host, rep(id, wire.MachineSetupStateDone)))
+	id := wire.MachineSetupStepIDProjects
+	for _, earlier := range setupSteps[:slices.Index(setupSteps, id)] {
+		must(t, p.s.setupStep(ctx, host, rep(earlier, wire.MachineSetupStateDone)))
 	}
+	due := wire.DateOf(time.Now().Add(time.Minute))
+	attempt := new(int64(1))
+	must(t, p.s.setupStep(ctx, host, wire.MachineSetupReport{
+		Step: id, State: wire.MachineSetupStateWaiting, Attempt: attempt, NextAttemptAt: &due,
+	}))
 
 	machine.stop()
 	p.waitFor(func() bool { state, _ := p.s.router.State(host); return !state.online() }, "machine offline")
-	id := wire.MachineSetupStepIDProjects
+	readStep := func() wire.MachineSetupStep {
+		var rows []wire.ControlMachine
+		must(t, json.Unmarshal(call(t, window, "", "machines/list", wire.Empty{}), &rows))
+		for _, row := range rows {
+			if string(row.ID) == host && row.Setup != nil {
+				for _, step := range row.Setup.Steps {
+					if step.ID == id {
+						return step
+					}
+				}
+			}
+		}
+		t.Fatal("machine list has no projects step")
+		return wire.MachineSetupStep{}
+	}
+	if step := readStep(); deref(step.RetryQueued) || deref(step.NextAttemptAt) != due {
+		t.Fatalf("expected automatic backoff before Retry: %+v", step)
+	}
 	request := wire.MachineSetupRetryRequest{Host: new(wire.MachineRef(host)), Step: &id}
 	call(t, window, "", wire.CallMachinesRetrySetup.Name, request)
+	if step := readStep(); !deref(step.RetryQueued) || step.State != wire.MachineSetupStateWaiting {
+		t.Fatalf("machine list did not show the queued retry: %+v", step)
+	}
 	for range 2 {
 		work, err := p.s.setupWork(ctx, host)
 		must(t, err)
 		if work.Done || deref(work.Retry) != id {
 			t.Fatalf("the selected step did not stay queued: %+v", work)
 		}
+	}
+	p.serveHost(machine.root, machine.member, machine.private, fakeHello("MACHINE-2"), nil)
+	must(t, p.s.setupStep(ctx, host, wire.MachineSetupReport{
+		Step: id, State: wire.MachineSetupStateRunning, Attempt: attempt,
+	}))
+	if step := readStep(); deref(step.RetryQueued) || step.NextAttemptAt != nil || step.State != wire.MachineSetupStateRunning {
+		t.Fatalf("machine list did not show the new attempt: %+v", step)
 	}
 }

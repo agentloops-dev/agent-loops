@@ -89,6 +89,15 @@ struct MachineSetupWordsTests {
             == "Trying again…: Could not reach github.com.")
     }
 
+    @Test func requestedRetryReplacesTheAutomaticCountdownUntilTheAttemptStarts() throws {
+        let data = Data(#"{"id":"projects","state":"waiting","nextAttemptAt":800000000,"retryQueued":true}"#.utf8)
+        var step = try JSONDecoder().decode(DaemonAPI.MachineSetupStep.self, from: data)
+        #expect(MachineSetupWords.line(step, machineOnline: false) == "Retry queued until the machine reconnects.")
+        #expect(MachineSetupWords.line(step, machineOnline: true) == "Retry queued.")
+        step.state = .running
+        #expect(MachineSetupWords.line(step, machineOnline: true) == "Working…")
+    }
+
     @Test func projectPullShowsWhatItWaitsForAndWhenThereAreNoProjects() {
         let waiting = DaemonAPI.MachineSetupStep(id: "projects", state: .waiting)
         #expect(MachineSetupWords.line(waiting, waitingForUserSetup: true) == "Waiting for Your set-up.")

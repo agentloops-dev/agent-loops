@@ -10111,6 +10111,8 @@ export interface MachineSetupStep {
   endedAt?: WireDate;
   /** When the next automatic attempt is due, while the step waits to retry. */
   nextAttemptAt?: WireDate;
+  /** A requested retry is waiting for the machine to start this step. */
+  retryQueued?: boolean;
   detail?: string;
   error?: string;
   fromPool?: boolean;
@@ -20842,7 +20844,7 @@ export const Shapes: Record<string, { required: readonly string[]; optional: rea
   MachineSetupRetryResult: { required: [], optional: ["state", "attempt", "code"] },
   MachineSetupScriptRead: { required: [], optional: ["accepted"] },
   MachineSetupScriptResult: { required: [], optional: ["delivery", "id"] },
-  MachineSetupStep: { required: ["id", "state"], optional: ["startedAt", "endedAt", "nextAttemptAt", "detail", "error", "fromPool", "slower", "hash", "warning"] },
+  MachineSetupStep: { required: ["id", "state"], optional: ["startedAt", "endedAt", "nextAttemptAt", "retryQueued", "detail", "error", "fromPool", "slower", "hash", "warning"] },
   MachineSetupWork: { required: ["pool", "claimed", "done"], optional: ["waitUser", "userFailed", "retryAt", "retry", "from", "projectIds", "repositories", "clones"] },
   MachineStatus: { required: ["idle", "running"], optional: ["schedule"] },
   MachineStop: { required: ["host"], optional: ["confirmRunning"] },

@@ -138,7 +138,8 @@ struct MachineSetupSection<SignIn: View>: View {
                 .accessibilityLabel(warned ? "Done, with a warning" : Self.stateWords(step.state))
             VStack(alignment: .leading, spacing: 2) {
                 Text(MachineSetupWords.name(step))
-                Text(MachineSetupWords.line(step, now: now, waitingForUserSetup: waitingForUserSetup))
+                Text(MachineSetupWords.line(step, now: now, waitingForUserSetup: waitingForUserSetup,
+                                            machineOnline: onRetryStep == nil ? nil : row.answers))
                     .appText(.fine)
                     .foregroundStyle(onRetryStep != nil && step.state == .failed
                         ? StateTint.failure.style(or: .primary) : AnyShapeStyle(.secondary))
