@@ -936,6 +936,7 @@ var NotifyControlTunnelChanged = Notification[MachineTunnelChanged]{"control/tun
 var NotifyControlUserSettingsChanged = Notification[UserSettingsChanged]{"control/userSettingsChanged"}
 var NotifyControlWebChanged = Notification[WebRemoteStatus]{"control/webChanged"}
 var NotifyMachineClients = Notification[MachineClients]{"machine/clients"}
+var NotifyMachineEnvironment = Notification[MachineHelloAnswer]{"machine/environment"}
 var NotifyMachineInstallProgress = Notification[ControlInstallProgress]{"machine/installProgress"}
 var NotifyMachineLock = Notification[Lock]{"machine/lock"}
 var NotifyMachineLockJoinChanged = Notification[LockJoinRequest]{"machine/lockJoinChanged"}

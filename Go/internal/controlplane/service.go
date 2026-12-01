@@ -2241,6 +2241,7 @@ func (s *Service) spendHostCode(ctx context.Context, id string, stored *storedCo
 	// The same join again (#212): it enrolled, and could not keep it.
 	if old := s.records.Host(host); sp.replayed && old != nil && bytes.Equal(old.PublicKey, a.PublicKey) {
 		s.log("host " + a.Name + " enrolled again as " + host + " with the code it spent")
+		result.Environment = new(s.machineEnvironment(*old))
 		return result, nil
 	}
 	mid := a.MachineID
@@ -2257,6 +2258,9 @@ func (s *Service) spendHostCode(ctx context.Context, id string, stored *storedCo
 	}
 	result.Host = new(wire.MachineRef(host))
 	s.hostEnrolled(ctx, id, stored, host, a.Name)
+	if enrolled := s.records.Host(host); enrolled != nil {
+		result.Environment = new(s.machineEnvironment(*enrolled))
+	}
 	return result, nil
 }
 

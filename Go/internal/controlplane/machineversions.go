@@ -161,15 +161,35 @@ func (s *Service) noteVersion(ctx context.Context, host, version string, now tim
 	if len(version) > mostVersionText {
 		return fail(invalidParams, "A version is %d bytes at most.", mostVersionText)
 	}
+	observation := observedDeploy(host, version, time.Time{}, now)
+	if machine := s.records.Host(host); machine != nil && (machine.Group != nil || machine.Environment != nil) {
+		environment := s.machineEnvironment(*machine)
+		observation.Target.Environment.Name = string(environment)
+		observation.Target.Environment.Tier = wire.EnvironmentTier(environment)
+		if environment == wire.MachineEnvironmentTest {
+			observation.Target.Environment.Tier = wire.EnvironmentTierTesting
+		}
+		if group := s.methods.machineGroupLabel(*machine); group != "" {
+			observation.Target.Labels["group"] = group
+		}
+	}
 	return s.changeMachineVersions(ctx, host, func(m *storedMachineVersions) bool {
+		newTarget := observation.Target.Environment.Name != "machines" &&
+			(len(m.Deploys) == 0 || m.Deploys[0].Target.Environment.Name != observation.Target.Environment.Name ||
+				m.Deploys[0].Target.Labels["group"] != observation.Target.Labels["group"])
+		if newTarget || m.Version != "" && m.Version != version {
+			if !newTarget && !m.Seen.IsZero() {
+				observation.Started = optional(wire.DateOf(m.Seen))
+			}
+			m.Deploys = append([]wire.Deploy{observation}, m.Deploys...)
+			if len(m.Deploys) > mostMachineVersions {
+				m.Deploys = m.Deploys[:mostMachineVersions]
+			}
+		}
 		switch {
 		case m.Version == "":
 			m.FirstSeen = now
 		case m.Version != version:
-			m.Deploys = append([]wire.Deploy{observedDeploy(host, version, m.Seen, now)}, m.Deploys...)
-			if len(m.Deploys) > mostMachineVersions {
-				m.Deploys = m.Deploys[:mostMachineVersions]
-			}
 			m.FirstSeen, m.Previous = now, m.Version
 		}
 		m.Version, m.Seen = version, now

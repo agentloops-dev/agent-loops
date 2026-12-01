@@ -32,6 +32,7 @@
       "type": "object",
       "description": "What either announce is answered with: who the new party now is.",
       "properties": {
+        "environment": {"$ref": "machines.schema.json#/definitions/MachineEnvironment"},
         "client": {
           "$ref": "#/definitions/UUID"
         },

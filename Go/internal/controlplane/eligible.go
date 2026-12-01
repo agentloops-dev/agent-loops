@@ -408,6 +408,9 @@ func publicAddress(addr netip.Addr) bool { return controllink.PublicAddress(addr
 // the control role on a machine behind NAT can say where it is reached.
 func (m *Methods) helloAnswer(host string) wire.MachineHelloAnswer {
 	answer := wire.MachineHelloAnswer{Capabilities: capabilities()}
+	if machine := m.records.Host(host); machine != nil {
+		answer.Environment = new(m.s.machineEnvironment(*machine))
+	}
 	if from, ok := m.router.UplinkAddress(host); ok {
 		if addr, err := netip.ParseAddr(from); err == nil && publicAddress(addr) {
 			answer.Address = new(addr.Unmap().String())
