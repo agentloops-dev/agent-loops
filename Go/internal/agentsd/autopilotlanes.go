@@ -31,6 +31,7 @@ const autopilotLanePersona = "software-engineer"
 
 // autopilotLanes is a run's part for lanes in one folder.
 func (d *Daemon) autopilotLanes(ctx context.Context, folder string, mode wire.AutopilotMode) {
+	d.autopilotRepair(folder)
 	next, err := d.forgeNext(ctx, wire.ForgeNextRequest{Folder: folder})
 	if err != nil {
 		log.Printf("autopilot: %s: %v", folder, err)
