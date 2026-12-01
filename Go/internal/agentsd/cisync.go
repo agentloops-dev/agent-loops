@@ -30,6 +30,11 @@ import (
 
 const (
 	ciSyncAfter = 2 * time.Second
+	// ciSyncPatience is how long a send waits for its answer. Not reportPatience: the control
+	// plane runs a send to its end, and a host that gave up after 30 s sent again while it
+	// still worked on the first, which piled sends up there (#8201). Sends do not overlap
+	// (ciSyncSending), so a longer wait sends nothing more.
+	ciSyncPatience = 10 * time.Minute
 	// ciSyncRuns bounds the runs of one send (about 3 MB with their steps); a day with more
 	// goes alone.
 	ciSyncRuns = 1_000
@@ -176,7 +181,7 @@ func (d *Daemon) sendCITimings() {
 		if !ok {
 			return
 		}
-		ctx, cancel := context.WithTimeout(d.ctx, reportPatience)
+		ctx, cancel := context.WithTimeout(d.ctx, ciSyncPatience)
 		raw, err := (*ask)(ctx, wire.CallBuildsSync.Name, send)
 		cancel()
 		var answer wire.BuildsSyncAnswer
