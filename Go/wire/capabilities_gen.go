@@ -174,6 +174,7 @@ const CapMachineSetupScript1 = "machine.setup-script/1"
 const CapMachineSetupWork2 = "machine.setup-work/2"
 const CapMachineUsage1 = "machine.usage/1"
 const CapMachine1 = "machine/1"
+const CapMachineGroups1 = "machineGroups/1"
 const CapMachinesAll1 = "machines.all/1"
 const CapMachinesPendingJoin1 = "machines.pending-join/1"
 const CapMachinesSetupDeliver1 = "machines.setup-deliver/1"
@@ -221,6 +222,7 @@ const CapProvidersCarry1 = "providers.carry/1"
 const CapProvidersCarry2 = "providers.carry/2"
 const CapProvidersCarry3 = "providers.carry/3"
 const CapProvidersCarry4 = "providers.carry/4"
+const CapProvidersCarry5 = "providers.carry/5"
 const CapProvidersOauth1 = "providers.oauth/1"
 const CapProvidersProjects1 = "providers.projects/1"
 const CapProviders1 = "providers/1"
@@ -608,7 +610,7 @@ var HostCapabilities = pairs([][2]string{
 	{"preferences/set", "preferences/1"},
 	{"presence/report", "presence/1"},
 	{"processes/list", "processes/1"},
-	{"providers/carry", "providers.carry/4"},
+	{"providers/carry", "providers.carry/5"},
 	{"providers/forget", "providers.carry/1"},
 	{"providers/keepSecrets", "providers.carry/1"},
 	{"providers/oauth", "providers.carry/3"},
@@ -990,6 +992,18 @@ var ControlCapabilities = pairs([][2]string{
 	{"machine/setupWork", "machine.setup-work/2"},
 	{"machine/status", "machine/1"},
 	{"machine/storeSetupScript", "machine.setup-script/1"},
+	{"machineGroups/approveInstall", "machineGroups/1"},
+	{"machineGroups/discover", "machineGroups/1"},
+	{"machineGroups/get", "machineGroups/1"},
+	{"machineGroups/history", "machineGroups/1"},
+	{"machineGroups/installAgain", "machineGroups/1"},
+	{"machineGroups/linkMember", "machineGroups/1"},
+	{"machineGroups/list", "machineGroups/1"},
+	{"machineGroups/refresh", "machineGroups/1"},
+	{"machineGroups/register", "machineGroups/1"},
+	{"machineGroups/remove", "machineGroups/1"},
+	{"machineGroups/set", "machineGroups/1"},
+	{"machineGroups/stopInstall", "machineGroups/1"},
 	{"machines/agents", "machines/1"},
 	{"machines/agentsChanges", "machines/1"},
 	{"machines/announce", "machines/1"},
@@ -1164,6 +1178,7 @@ var ControlCapabilities = pairs([][2]string{
 	{"control/lockChanged", "lock/1"},
 	{"control/lockJoinDecided", "lock-join/1"},
 	{"control/lockJoinRequested", "lock-join/1"},
+	{"control/machineGroupChanged", "machineGroups/1"},
 	{"control/moveChanged", "control.move/1"},
 	{"control/moved", "control/1"},
 	{"control/notice", "org-identity/1"},
@@ -1225,6 +1240,7 @@ var ControlNotifications = set([]string{
 	"control/lockChanged",
 	"control/lockJoinDecided",
 	"control/lockJoinRequested",
+	"control/machineGroupChanged",
 	"control/moveChanged",
 	"control/moved",
 	"control/notice",
@@ -1302,5 +1318,6 @@ var DeclaredCapabilities = map[string][]string{
 		"folders.send-parts/1",
 		"auto.weights/1",
 		"host.user-parts/1",
+		"providers.carry/4",
 	},
 }
