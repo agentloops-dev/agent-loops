@@ -25,11 +25,8 @@ struct ControlProvidersPage: View {
     @State private var reconnecting: DaemonAPI.ProviderSummary?
     /// A machine group's page, open in place of the providers (#7972).
     @State private var openGroup: String?
-    /// Machine groups are in work (#7972): off until the person turns them on.
-    @AppStorage(FeatureFlag.machineGroups.key, store: WindowDefaults.store) private var groupsOn = false
-
-    /// Whether this page draws machine groups: the flag is on and the control plane has them.
-    private var showsGroups: Bool { groupsOn && control.machineGroups.here }
+    /// Whether this page draws machine groups: the control plane has them.
+    private var showsGroups: Bool { control.machineGroups.here }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 14) {

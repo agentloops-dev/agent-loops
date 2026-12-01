@@ -12,6 +12,9 @@ import {
   keptAwakeLine, kindChip, kindFields, kindNote, kindOfPreset, kindTitle, linkableHosts, mayBe, movesTo, noHostLine, providerGroups, providerLine,
   providerRequest, providerWords as words, sshDestination, workspaceLine, type ProviderChoice, type ProviderField, type ProviderKind,
 } from "../model/machineProviders";
+import { MachineGroupPage, MachineGroupRows } from "./MachineGroups";
+import { hasGroupTools } from "../model/machineGroups";
+import { Capability } from "../protocol/capabilities.generated";
 import { Icon, type IconName } from "./Icon";
 import { Modal } from "./Modal";
 import { MachinePicker } from "./MachinePicker";
@@ -38,11 +41,20 @@ export function ProvidersSection({ store }: { store: Store }) {
   const [linking, setLinking] = useState<{ provider: ProviderSummary; workspace: MachineInfo }>();
   const [installing, setInstalling] = useState<{ provider: ProviderSummary; workspace: MachineInfo }>();
   const [said, setSaid] = useState<string | null>(null);
+  // A machine group's page, open in place of the providers (#7973).
+  const [openGroup, setOpenGroup] = useState<string>();
+  const groupsHere = store.planeHas(Capability.machineGroups1);
+  useEffect(() => {
+    store.machineGroups.capability(groupsHere);
+    // From the control plane's records, never a live call to the provider.
+    void store.machineGroups.load();
+  }, [groupsHere]);
   // Lists every provider again when the page opens (FR-004).
   useEffect(() => { void store.providers.load(); }, []);
   // The warm pools, read again every 30 s while the page is open (#5354).
   useWarmPools(store);
   const off = store.providers.off.value;
+  if (groupsHere && openGroup) return <section aria-labelledby="settings-providers"><MachineGroupPage store={store} id={openGroup} close={() => setOpenGroup(undefined)} /></section>;
   return (
     <section aria-labelledby="settings-providers">
       <h3 class="section-head" id="settings-providers">{words.heading}</h3>
@@ -52,7 +64,8 @@ export function ProvidersSection({ store }: { store: Store }) {
       {!off && providers?.map((p) => (
         <Fragment key={p.id}>
           <ProviderCard store={store} provider={p} say={setSaid} edit={() => setEditing(p)}
-            link={(workspace) => setLinking({ provider: p, workspace })} install={(workspace) => setInstalling({ provider: p, workspace })} />
+            link={(workspace) => setLinking({ provider: p, workspace })} install={(workspace) => setInstalling({ provider: p, workspace })}
+            openGroup={groupsHere && hasGroupTools(p) ? setOpenGroup : undefined} />
           {/* A provider that makes machines can keep some ready (#5354). */}
           {hasWarmPools(store, p) && <WarmPoolsSection store={store} provider={p} />}
         </Fragment>
@@ -79,9 +92,9 @@ export function ProvidersSection({ store }: { store: Store }) {
   );
 }
 
-function ProviderCard({ store, provider, say, edit, link, install }: {
+function ProviderCard({ store, provider, say, edit, link, install, openGroup }: {
   store: Store; provider: ProviderSummary; say: (why: string | null) => void; edit: () => void; link: (w: MachineInfo) => void;
-  install: (w: MachineInfo) => void;
+  install: (w: MachineInfo) => void; openGroup?: ((id: string) => void) | undefined;
 }) {
   const hosts = store.hosts.value;
   const groups = store.providers.groups.value;
@@ -128,6 +141,7 @@ function ProviderCard({ store, provider, say, edit, link, install }: {
         {admin && kindOfPreset(provider.preset) && <button type="button" onClick={edit}>Edit…</button>}
         {admin && <button type="button" class="destructive" onClick={() => void remove()}>Remove…</button>}
       </li>
+      {openGroup && <MachineGroupRows store={store} provider={provider} open={openGroup} />}
       {offersOneClick(provider) && <NewDropletRow store={store} provider={provider} change={() => setMaking(true)} />}
       {provider.workspaces.map((w) => (
         <WorkspaceRow key={w.id} store={store} provider={provider} workspace={w} hosts={hosts} say={say} link={() => link(w)} install={() => install(w)} />
