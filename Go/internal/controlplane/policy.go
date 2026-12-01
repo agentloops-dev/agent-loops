@@ -18,6 +18,7 @@ import (
 	"github.com/agentloops-dev/agent-loops/Go/internal/controllink"
 	"github.com/agentloops-dev/agent-loops/Go/internal/controlplane/records"
 	"github.com/agentloops-dev/agent-loops/Go/internal/controlplane/store"
+	"github.com/agentloops-dev/agent-loops/Go/internal/policylayers"
 	"github.com/agentloops-dev/agent-loops/Go/wire"
 )
 
@@ -104,11 +105,12 @@ func orgModeCeilingToPermissionLevel(ceiling string) wire.PermissionLevel {
 // lock for each machine with a send in progress, so the sends to one machine are in
 // order (#5069).
 type policyBook struct {
-	mu               sync.Mutex
-	version          int64
-	requireFollowing bool
-	told             map[string][sha256.Size]byte
-	sending          keyLocks
+	mu                 sync.Mutex
+	version            int64
+	requireFollowing   bool
+	requireEnvironment bool
+	told               map[string][sha256.Size]byte
+	sending            keyLocks
 }
 
 // lockSend waits for host's earlier sends to finish. Call the function it returns to let
@@ -362,6 +364,9 @@ func checkPolicy(p wire.OrgPolicy) error {
 // checkPolicyLayers bounds the rules of #2957: the permission mode and requests, the
 // sandbox, the most workflows on and the notice limits.
 func checkPolicyLayers(p wire.OrgPolicy) error {
+	if err := policylayers.ValidateSessionEnvironments(p.SessionEnvironments); err != nil {
+		return fail(invalidParams, "%s", err)
+	}
 	if p.PermissionMode != nil && !slices.Contains(permissionModeNames, string(*p.PermissionMode)) {
 		return fail(invalidParams, "The permission mode is one of %s.", strings.Join(permissionModeNames, ", "))
 	}
@@ -666,6 +671,9 @@ func policyRequires(p wire.OrgPolicy) []string {
 		p.NoticeLimits != nil || p.ArchiveMyChats != nil || (p.Sandbox != nil && *p.Sandbox == "runtime") {
 		out = append(out, wire.CapHostPolicyLayers1)
 	}
+	if p.SessionEnvironments != nil {
+		out = append(out, wire.CapHostSessionEnvironments1)
+	}
 	return out
 }
 
@@ -802,9 +810,10 @@ func (s *Service) policyChangedHere(stopAllFlipped bool) {
 func (s *Service) notePolicy(kept keptPolicy) {
 	s.policies.mu.Lock()
 	defer s.policies.mu.Unlock()
-	s.policies.version, s.policies.requireFollowing = 0, false
+	s.policies.version, s.policies.requireFollowing, s.policies.requireEnvironment = 0, false, false
 	if kept.policy != nil {
 		s.policies.version = kept.policy.Version
+		s.policies.requireEnvironment = kept.policy.SessionEnvironments != nil
 		s.policies.requireFollowing = kept.policy.RequireFollowing != nil && *kept.policy.RequireFollowing
 	}
 }
@@ -922,16 +931,18 @@ func (s *Service) policyGate(host, method string) error {
 		return nil
 	}
 	s.policies.mu.Lock()
-	version, require := s.policies.version, s.policies.requireFollowing
+	version, require, requireEnvironment := s.policies.version, s.policies.requireFollowing, s.policies.requireEnvironment
 	s.policies.mu.Unlock()
-	if !require || version == 0 {
-		return nil
-	}
 	h := s.records.Host(host)
 	if h == nil {
 		return nil
 	}
-	if applied, ok := appliedPolicy(*h); ok && applied >= version {
+	needsEnvironment := (requireEnvironment || h.Group != nil || h.Environment != nil) &&
+		!slices.Contains(hostCapabilities(*h), wire.CapHostSessionEnvironments1)
+	if !needsEnvironment && (!require || version == 0) {
+		return nil
+	}
+	if applied, ok := appliedPolicy(*h); !needsEnvironment && ok && applied >= version {
 		return nil
 	}
 	words := fmt.Sprintf("%s does not follow your organisation's policy yet. Update Dragon Rider on it, and connect it to the network.", h.Name)

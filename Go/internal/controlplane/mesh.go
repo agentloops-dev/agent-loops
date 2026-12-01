@@ -824,6 +824,8 @@ func (s *Service) apply(e controlEvent) {
 		s.tellPeoplesMachines()
 		// Who may use which org route (#999).
 		s.resendOrgRoutes()
+	case "machineGroupEnvironmentChanged":
+		s.updateMachineGroupEnvironment(context.Background(), e.Subject)
 	case "clientPaired", "hostEnrolled", "hostMoved":
 		for _, h := range s.records.Hosts() {
 			s.router.Know(h.ID)

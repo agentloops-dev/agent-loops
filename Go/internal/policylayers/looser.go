@@ -35,6 +35,7 @@ func LooserRules(approved, next wire.PolicyRules) []wire.PolicyRuleName {
 		{wire.PolicyRuleNameRuntimes, looserRuntimes(approved.Runtimes, next.Runtimes)},
 		{wire.PolicyRuleNameMarketplacesAllowed, looserList(marketplacesAllowed(approved), marketplacesAllowed(next))},
 		{wire.PolicyRuleNameMarketplacesCustomServers, looserScalar(customServers(approved), customServers(next), func(v string) float64 { return float64(CustomServersOrder(v)) })},
+		{wire.PolicyRuleNameSessionEnvironments, looserList(sessionEnvironmentNames(approved), sessionEnvironmentNames(next))},
 		{wire.PolicyRuleNameEnvironment, looserList(environmentPassThrough(approved), environmentPassThrough(next))},
 		{wire.PolicyRuleNameConnectorTools, looserConnectorTools(approved.ConnectorTools, next.ConnectorTools)},
 	}
@@ -77,6 +78,7 @@ var ruleTitles = map[wire.PolicyRuleName]string{
 	wire.PolicyRuleNameRuntimes:                  "Runtimes and models",
 	wire.PolicyRuleNameMarketplacesAllowed:       "Marketplaces",
 	wire.PolicyRuleNameMarketplacesCustomServers: "Connectors added by hand",
+	wire.PolicyRuleNameSessionEnvironments:       "Session environments",
 	wire.PolicyRuleNameEnvironment:               "Variables agents get",
 	wire.PolicyRuleNameConnectorTools:            "Connector tools",
 }

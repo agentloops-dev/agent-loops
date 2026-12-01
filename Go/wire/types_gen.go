@@ -164,6 +164,8 @@ type AddFolderRequest struct {
 
 // What either announce is answered with: who the new party now is.
 type Admitted struct {
+	Environment *MachineEnvironment `json:"environment,omitzero"`
+
 	Client *UUID `json:"client,omitzero"`
 
 	Host *MachineRef `json:"host,omitzero"`
@@ -10260,6 +10262,9 @@ type MachineGroupSSH struct {
 }
 
 type MachineGroupSet struct {
+	// Approve stopping the running sessions affected by the environment change.
+	ConfirmRunning *bool `json:"confirmRunning,omitzero"`
+
 	ID string `json:"id"`
 
 	Name *string `json:"name,omitzero"`
@@ -10331,6 +10336,8 @@ type MachineHello struct {
 
 // The control plane's answer to machine/hello (#4100): what it can do, so the host asks only what it answers, such as machine/accounts with machine.accounts/1. An older control plane answers {}: no list, so the host asks it nothing new.
 type MachineHelloAnswer struct {
+	Environment *MachineEnvironment `json:"environment,omitzero"`
+
 	// The control plane's capabilities (#1748), as control/status says them to a client.
 	Capabilities []string `json:"capabilities,omitzero"`
 
@@ -12038,6 +12045,8 @@ type OptionsResponse struct {
 
 // The organisation's policy (#998, spec 998 FR-001, FR-002): one document, kept by the control plane at v1/policy.json, signed by its control key and sent to every machine that says host.policy/1. Each rule is optional; an absent rule sets no ceiling. Only an admin changes it. The control plane sets version, issued, changedBy and requires; stopAll and budgets.raises change only by policy/stopAll and policy/raise.
 type OrgPolicy struct {
+	SessionEnvironments []MachineEnvironment `json:"sessionEnvironments,omitzero"`
+
 	// One more at each change. A machine refuses a lower one (FR-008).
 	Version int64 `json:"version"`
 
@@ -13500,6 +13509,7 @@ const PolicyRuleNameRuntimes PolicyRuleName = "runtimes"
 const PolicyRuleNameMarketplacesAllowed PolicyRuleName = "marketplaces.allowed"
 const PolicyRuleNameMarketplacesCustomServers PolicyRuleName = "marketplaces.customServers"
 const PolicyRuleNameEnvironment PolicyRuleName = "environment"
+const PolicyRuleNameSessionEnvironments PolicyRuleName = "sessionEnvironments"
 const PolicyRuleNameConnectorTools PolicyRuleName = "connectorTools"
 const PolicyRuleNameCommitTrailersManagedBy PolicyRuleName = "commitTrailers.Managed-by"
 const PolicyRuleNameCommitTrailersRuntime PolicyRuleName = "commitTrailers.Runtime"
@@ -13515,6 +13525,8 @@ const PolicyRuleNameCommitTrailersApprovedBy PolicyRuleName = "commitTrailers.Ap
 
 // The rules a layer sets (#2957, data-model.md "PolicyRules"): the same shape on the organisation, your and a folder's layer (FR-002). Every field is optional: absent sets nothing.
 type PolicyRules struct {
+	SessionEnvironments []MachineEnvironment `json:"sessionEnvironments,omitzero"`
+
 	PermissionMode *PermissionLevel `json:"permissionMode,omitzero"`
 
 	PermissionRequests *ClientPermissionMode `json:"permissionRequests,omitzero"`

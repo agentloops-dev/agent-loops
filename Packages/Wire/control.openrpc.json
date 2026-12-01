@@ -3398,6 +3398,22 @@
       ]
     },
     {
+      "name": "machine/environment",
+      "x-capability": "host.session-environments/1",
+      "description": "The control plane's authoritative environment for this machine, sent on channel 0 at join and when it changes.",
+      "x-notification": true,
+      "paramStructure": "by-name",
+      "params": [
+        {
+          "name": "params",
+          "required": true,
+          "schema": {
+            "$ref": "schema/machines.schema.json#/definitions/MachineHelloAnswer"
+          }
+        }
+      ]
+    },
+    {
       "name": "machine/hello",
       "x-capability": "machine/1",
       "description": "A host, on its channel 0, on every connect.",

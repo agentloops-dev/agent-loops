@@ -1,6 +1,7 @@
 package controlplane
 
 import (
+	"encoding/json"
 	"fmt"
 	"testing"
 
@@ -79,5 +80,51 @@ func TestMachineGroupMachineFiltersAndLabels(t *testing.T) {
 		if _, err := cleanLabels([]string{label}); err == nil {
 			t.Fatalf("accepted reserved label %q", label)
 		}
+	}
+}
+
+func TestMachineGroupEnvironmentUpdatesAndObservesVersion(t *testing.T) {
+	t.Parallel()
+	p := startPlane(t, store.NewMemory(), controllink.NewPrivateKey())
+	host := p.host("group-host").member.Host
+	ctx := t.Context()
+	group, err := p.s.machineGroups.Put(ctx, records.MachineGroupRecord{MachineGroup: wire.MachineGroup{
+		Owner: p.s.localOwner(), Provider: "provider", ProviderGroup: "pool", Name: "Pool",
+		Environment: wire.MachineEnvironmentTest,
+	}}, 0)
+	must(t, err)
+	must(t, p.s.records.ChangeHost(ctx, host, func(record *records.MachineRecord) bool {
+		record.Group, record.Environment = &group.ID, &group.Environment
+		return true
+	}))
+
+	p.s.copies.take(host, "agents/list", `{"result":[{"id":"A1","state":"running"}]}`)
+	request := wire.MachineGroupSet{ID: group.ID, Rev: group.Rev, Environment: new(wire.MachineEnvironmentProduction)}
+	if _, err = p.s.methods.setMachineGroup(ctx, request, group.Owner); err == nil {
+		t.Fatal("changed a group with running sessions without confirmation")
+	}
+	request.ConfirmRunning = new(true)
+	_, err = p.s.methods.setMachineGroup(ctx, request, group.Owner)
+	must(t, err)
+	record := p.s.records.Host(host)
+	if record.EffectiveEnvironment() != wire.MachineEnvironmentProduction {
+		t.Fatalf("stored environment = %s", record.EffectiveEnvironment())
+	}
+
+	hello, err := json.Marshal(wire.MachineHello{MachineID: "group-host", Version: "0.19.0"})
+	must(t, err)
+	answer, err := p.s.methods.HostSaid(host, "machine/hello", hello)
+	must(t, err)
+	if got := answer.(wire.MachineHelloAnswer).Environment; deref(got) != wire.MachineEnvironmentProduction {
+		t.Fatalf("hello environment = %v", got)
+	}
+	versions, err := p.s.machineVersions(ctx, host)
+	must(t, err)
+	if len(versions.Deploys) == 0 {
+		t.Fatal("missing version observation")
+	}
+	target := versions.Deploys[0].Target
+	if target.Environment.Name != "production" || target.Labels["group"] != "Pool" || target.Labels["machine"] != host {
+		t.Fatalf("observation target = %+v", target)
 	}
 }
