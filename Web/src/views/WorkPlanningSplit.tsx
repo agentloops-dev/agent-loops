@@ -13,8 +13,9 @@ import { Icon } from "./Icon";
 export interface PlanningRecord {
   ref: string;
   title: string;
-  /** The row's second line: "2 of 5 done · In progress", "3 open issues". */
-  line: string;
+  /** The row's second line, as a goal's "In progress"; a lane has none. No row counts its
+   * issues (Alex, 2026-12-01): the list stays cheap to draw. */
+  line?: string | undefined;
   description?: string | undefined;
   document?: string | undefined;
   issues: WorkLaneIssue[];
@@ -37,7 +38,7 @@ export function WorkPlanningSplit({ kind, records }: { kind: "goals" | "lanes"; 
               aria-current={record.ref === selected?.ref ? "true" : undefined}
               onClick={() => { setSelection(record.ref); setOpened(true); }}>
               <strong>{record.title}</strong>
-              <span>{record.line}</span>
+              {record.line && <span>{record.line}</span>}
             </button>
           </li>
         ))}

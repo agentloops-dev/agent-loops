@@ -657,7 +657,7 @@ struct WorkTimelineTests {
     }
 
     @Test func timelineIsAWorkListWithNoLineagePage() {
-        #expect(WorkList.Kind.allCases.suffix(3) == [.timeline, .goals, .lanes])
+        #expect(WorkList.Kind.allCases.prefix(4) == [.goals, .issue, .lanes, .timeline])
         #expect(WorkList.kind(of: Node(kind: "goals", ref: "x")) == nil)
         #expect(WorkList.kind(of: Node(kind: "lanes", ref: "x")) == nil)
         #expect(WorkList.kind(of: Node(kind: "timeline", ref: "x")) == nil)

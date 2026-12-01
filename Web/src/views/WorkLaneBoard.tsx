@@ -24,7 +24,6 @@ export function laneRecord(lane: WorkLaneColumn): PlanningRecord {
   return {
     ref: lane.ref,
     title: lane.title,
-    line: lane.issues.length === 1 ? "1 open issue" : `${lane.issues.length} open issues`,
     description: lane.description,
     document: lane.document,
     issues: lane.issues,

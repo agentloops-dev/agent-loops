@@ -433,10 +433,12 @@ test("sessions on every machine start the children", () => {
   assert.equal(timeline.epics[0].children[1].startedAt, undefined);
 });
 
-test("Timeline is a row after Releases and Deploys in Work", () => {
+test("Goals is Work's first row, and Lanes and Timeline follow Issues (#8027)", () => {
   const ids = nav.navPages.work.map((p) => p.id);
-  assert.deepEqual(ids.slice(-5), ["release", "deploys", "timeline", "goals", "lanes"]);
-  assert.deepEqual(nav.navPages.work.at(-3).draw, { kind: "timeline" });
+  assert.equal(ids[0], "goals");
+  const issues = ids.indexOf("issue");
+  assert.deepEqual(ids.slice(issues, issues + 3), ["issue", "lanes", "timeline"]);
+  assert.deepEqual(nav.navPages.work.find((p) => p.id === "timeline").draw, { kind: "timeline" });
 });
 
 // #7029: each repo is asked of one machine, and of the next when it fails or is late; as the window's test.

@@ -10,7 +10,7 @@ test("a goal shows its outcome, document and open issues in the order the host g
   const issues = [{ ref: "github:issue:o/r#2", title: "Second", blockers: [] }, { ref: "github:issue:o/r#1", title: "First", blockers: [] }];
   const record = goalRecord({ ref: "g", title: "Ship", done: 1, total: 4, open: 2, blocked: 0, unresolved: 1, status: "inProgress",
     description: "People ship.", document: "## Success criteria\n\n- One.", issues });
-  assert.equal(record.line, "1 of 4 done · In progress");
+  assert.equal(record.line, "In progress");
   assert.equal(record.description, "People ship.");
   assert.equal(record.document, "## Success criteria\n\n- One.");
   assert.deepEqual(record.issues.map((i) => i.title), ["Second", "First"]);
@@ -23,11 +23,10 @@ test("a goal from an older host has no issues, and the page says so", () => {
   assert.equal(record.note, undefined);
 });
 
-test("a lane shows its rationale and counts its matches", () => {
+test("a lane shows its rationale, and its row counts no issues", () => {
   const one = laneRecord({ ref: "l", title: "Bugs", incomplete: true, description: "Fix bugs.",
     issues: [{ ref: "github:issue:o/r#3", title: "Crash", blockers: [] }] });
-  assert.equal(one.line, "1 open issue");
+  assert.equal(one.line, undefined);
   assert.equal(one.description, "Fix bugs.");
   assert.equal(one.note, "Results incomplete");
-  assert.equal(laneRecord({ ref: "l", title: "None", incomplete: false, issues: [] }).line, "0 open issues");
 });

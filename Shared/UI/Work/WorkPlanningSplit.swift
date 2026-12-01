@@ -7,8 +7,9 @@ import SwiftUI
 struct WorkPlanningRecord: Identifiable {
     let id: String
     let title: String
-    /// The row's second line: "2 of 5 done · In progress", "3 open issues".
-    let line: String
+    /// The row's second line, as a goal's "In progress"; a lane has none. No row counts its
+    /// issues (Alex, 2026-12-01): the list stays cheap to draw.
+    let line: String?
     let description: String?
     let document: String?
     let issues: [DaemonAPI.WorkLaneIssue]
@@ -18,7 +19,7 @@ struct WorkPlanningRecord: Identifiable {
     init(goal: DaemonAPI.WorkGoalSummary) {
         id = goal.ref
         title = goal.title
-        line = "\(goal.done) of \(goal.total) done · \(Self.statusWords(goal.status))"
+        line = Self.statusWords(goal.status)
         description = goal.description
         document = goal.document
         issues = goal.issues ?? []
@@ -32,7 +33,7 @@ struct WorkPlanningRecord: Identifiable {
     init(lane: DaemonAPI.WorkLaneColumn) {
         id = lane.ref
         title = lane.title
-        line = lane.issues.count == 1 ? "1 open issue" : "\(lane.issues.count) open issues"
+        line = nil
         description = lane.description
         document = lane.document
         issues = lane.issues
@@ -112,9 +113,11 @@ struct WorkPlanningSplit: View {
                             Text(record.title)
                                 .appText(.reading).fontWeight(.semibold)
                                 .multilineTextAlignment(.leading)
-                            Text(record.line)
-                                .appText(.supporting)
-                                .foregroundStyle(Paper.secondary)
+                            if let line = record.line {
+                                Text(line)
+                                    .appText(.supporting)
+                                    .foregroundStyle(Paper.secondary)
+                            }
                         }
                         .frame(maxWidth: .infinity, alignment: .leading)
                         .padding(.horizontal, 20).padding(.vertical, 8)
