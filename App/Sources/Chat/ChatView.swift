@@ -31,8 +31,19 @@ struct ChatView: View {
     @State private var views = AppViewStore()
     /// Whether the person turned the Session summary flag on (`FeatureFlag`, #7322).
     @AppStorage(FeatureFlag.sessionSummary.key, store: WindowDefaults.store) private var summaryOn = false
-    /// The whole chat chosen over the summary; each session opens on its summary again.
-    @State private var showsChat = false
+    /// The person's last Summary / Chat choice (#7576), kept with their display choices.
+    @AppStorage(DisplayPreference.sessionSummaryMode, store: WindowDefaults.store) private var summaryMode = ""
+    /// The chat shown for a jump to one place (a find, a message asked for), which keeps no choice.
+    @State private var jumpedToChat = false
+    private var showsChat: Bool { jumpedToChat || summaryMode == DisplayPreference.sessionSummaryModeChat }
+    private var chatChoice: Binding<Bool> {
+        Binding(get: { showsChat },
+                set: { chat in
+                    jumpedToChat = false
+                    model.displayMirror.set([DisplayPreference.sessionSummaryMode:
+                        .string(chat ? DisplayPreference.sessionSummaryModeChat : "summary")])
+                })
+    }
     /// Meeting mode (#7585): a meeting's session opens on its transcript.
     @AppStorage(FeatureFlag.meetingMode.key, store: WindowDefaults.store) private var meetingModeOn = false
 
@@ -123,18 +134,18 @@ struct ChatView: View {
         }
         .onChange(of: agent?.id) {
             views.tearDownAll()
-            // A session opens on its summary (#7322).
-            showsChat = false
+            // A session opens on the person's last choice (#7576).
+            jumpedToChat = false
         }
         .onChange(of: requests.wantsChatFind) {
             guard requests.wantsChatFind, popped == nil else { return }
             requests.wantsChatFind = false
             finding = true
             // A match is a place in the chat.
-            showsChat = true
+            jumpedToChat = true
         }
         // A message asked for (the artifacts pane, the Prompts list) is a place in the chat.
-        .onChange(of: model.focusedEntry) { if popped == nil, model.focusedEntry != nil { showsChat = true } }
+        .onChange(of: model.focusedEntry) { if popped == nil, model.focusedEntry != nil { jumpedToChat = true } }
         .onChange(of: requests.wantsPrompts) {
             guard requests.wantsPrompts, popped == nil else { return }
             requests.wantsPrompts = false
@@ -441,7 +452,7 @@ struct ChatView: View {
                                isComingBack: model.isComingBack(agent),
                                cards: cards,
                                bottomInset: formHeight,
-                               openChat: { showsChat = true })
+                               openChat: { jumpedToChat = true })
                 // Once when Summary opens with no SITREP saved (#8003); a failed ask clears
                 // its pending state and the next open asks again.
                 .task(id: agent.id) {
@@ -478,7 +489,7 @@ struct ChatView: View {
                 Spacer(minLength: 0)
                 if offersSummary(agent) {
                     // The summary or the whole chat (#7322).
-                    Picker(SessionSummaryWords.pickerHelp, selection: $showsChat) {
+                    Picker(SessionSummaryWords.pickerHelp, selection: chatChoice) {
                         Text(SessionSummaryWords.summary).tag(false)
                         Text(SessionSummaryWords.chat).tag(true)
                     }

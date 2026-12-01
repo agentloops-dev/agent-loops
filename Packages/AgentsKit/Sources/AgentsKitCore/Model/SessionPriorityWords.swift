@@ -87,6 +87,22 @@ public enum SessionPriorityWords {
         }
     }
 
+    /// The sentence beside a workflow's Priority menu (#8047): what its priority does to the
+    /// sessions its runs start. The same words on the web page (#8048).
+    public static func workflowSentence(_ priority: SessionPriority?) -> String {
+        switch priority {
+        case .high: "Priority high: the sessions it starts go first for a lease or a place."
+        case .medium: "Priority medium: the sessions it starts go before those with none."
+        case .low: "Priority low: the sessions it starts go after the others."
+        case nil: "No priority: the sessions it starts follow their issue."
+        }
+    }
+
+    /// The workflow menu's item: High, Medium, Low, or "No priority" for none.
+    public static func workflowTitle(_ priority: SessionPriority?) -> String {
+        priority.map { "Priority: \(level($0))" } ?? "No priority"
+    }
+
     /// High, Medium or Low.
     public static func level(_ priority: SessionPriority) -> String {
         switch priority {

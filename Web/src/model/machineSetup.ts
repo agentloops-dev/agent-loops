@@ -6,8 +6,7 @@ import { fromWireDate } from "../protocol/dates";
 /** The steps' names, as the page lists them, by the wire's id. */
 export const setupStepNames: Record<string, string> = {
   create: "Create machine", join: "Join machine", install: "Install Agents", compare: "Compare digits",
-  root: "Root set-up", runtimes: "Install runtimes", user: "Your set-up", projects: "Pull projects",
-  signIn: "Sign in to runtimes", smoke: "Smoke session",
+  root: "Root set-up", runtimes: "Install runtimes", user: "Your set-up", projects: "Pull projects", signIn: "Sign in to runtimes", smoke: "Smoke session",
 };
 
 /** A waiting step shows Retry once it has started or has another attempt due, as the window's showsRetry. */
@@ -100,7 +99,7 @@ function clockOrDay(date: Date, now: Date): string {
 
 /** The one line under a step's name: what it is doing, why it failed or why it waits. A step done in a warm pool says
  * so (board 4): step 1 says since when. */
-export function stepLine(step: MachineSetupStep, now = new Date(), machineOnline = true): string {
+export function stepLine(step: MachineSetupStep, now = new Date(), machineOnline = true, waitingForUserSetup = false): string {
   switch (step.state) {
     case "failed": return step.error ?? step.detail ?? "Failed";
     case "waiting":
@@ -114,6 +113,7 @@ export function stepLine(step: MachineSetupStep, now = new Date(), machineOnline
         if (detail.startsWith("Trying again in ") && sep >= 0) return `${words}: ${detail.slice(sep + 2)}`;
         return reason ? `${words}: ${reason}` : words;
       }
+      if (step.id === "projects" && waitingForUserSetup) return "Waiting for Your set-up.";
       return step.detail ?? "Not yet";
     case "needs-you": return step.detail ?? "Waiting for you";
     case "running": {

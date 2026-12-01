@@ -14,6 +14,7 @@ import { Capability } from "../protocol/capabilities.generated";
 import { needsSignIn } from "./OfflineStrip";
 import { signInRuntime } from "./RuntimeSignInDialog";
 import { Icon, type IconName } from "./Icon";
+import { MachineScriptActions, RootSetupActions, showsSetupScripts } from "./MachineScripts";
 import { ask } from "./MessageKinds";
 
 export const marks: Record<MachineSetupState, IconName> = {
@@ -35,7 +36,10 @@ export function MachineSetupSection({ store, row, setup }: { store: Store; row: 
   const now = useTick(!isReady(setup) && !failedStep(setup));
   const folded = foldedLine(setup, now);
   const note = store.machinePoolNotes.value[row.name];
-  if (folded) {
+  const scripts = row.id !== store.macHostID.value && showsSetupScripts(store, row.id);
+  const user = setup.steps.find((step) => step.id === "user");
+  const waitingForUser = user !== undefined && user.state !== "done" && user.state !== "failed";
+  if (folded && !scripts) {
     return (
       <section aria-labelledby="machine-setup">
         <h3 class="section-head" id="machine-setup">Agents</h3>
@@ -47,22 +51,23 @@ export function MachineSetupSection({ store, row, setup }: { store: Store; row: 
   const remove = async () => {
     if (await ask(deleteQuestion(row, 0))) void store.deleteHost(row.id);
   };
-  return (
-    <section class="machine-setup" aria-labelledby="machine-setup">
-      <h3 class="section-head" id="machine-setup">Set-up</h3>
+  const steps = (
+    <>
       <ol class="setup-steps">
         {setup.steps.map((step) => (
           <li key={step.id} class={`setup-step ${step.state}`}>
             <span class="setup-mark"><Icon name={marks[step.state]} title={stepStateWords[step.state]} /></span>
             <span class="setup-words">
               <span>{stepName(step)}</span>
-              <span class="small quiet setup-line">{stepLine(step, now, hostAnswers(row.state))}</span>
+              <span class="small quiet setup-line">{stepLine(step, now, hostAnswers(row.state), waitingForUser)}</span>
             </span>
             <span class="small quiet setup-time">{stepTime(step, now)}</span>
             {showsRetry(step) && (
               <button type="button" class="small" aria-label={`Retry ${stepName(step)}`}
                 onClick={() => void store.retrySetup(row.id, step.id)}>Retry</button>
             )}
+            {step.id === "root" && step.state === "failed" && <RootSetupActions store={store} row={row} failed />}
+            {step.id === "user" && scripts && <MachineScriptActions store={store} row={row} step={step} />}
             {step.id === "signIn" && (step.state === "running" || step.state === "needs-you") && (
               <SignInCards store={store} host={row.id} name={row.name} />
             )}
@@ -79,6 +84,12 @@ export function MachineSetupSection({ store, row, setup }: { store: Store; row: 
         </>
       )}
       {note && <p class="hint">{note}</p>}
+    </>
+  );
+  return (
+    <section class="machine-setup" aria-labelledby="machine-setup">
+      <h3 class="section-head" id="machine-setup">Set-up</h3>
+      {folded ? <details><summary>{folded}</summary>{steps}</details> : steps}
     </section>
   );
 }

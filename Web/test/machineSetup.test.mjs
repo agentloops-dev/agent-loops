@@ -95,3 +95,15 @@ test("the projects step says Pull projects and Retry follows the Mac's rule (#76
   assert.equal(w.stepLine({ id: "projects", state: "waiting", nextAttemptAt: start + 30, detail: "No route" }, at(0)), "Trying again in 30 s: No route");
   assert.equal(w.stepLine({ id: "projects", state: "done", detail: "No projects to prepare" }), "No projects to pull.");
 });
+
+test("Your set-up has its own name and holds Pull projects while it waits", () => {
+  const root = { id: "root", state: "done" };
+  const user = { id: "user", state: "needs-you", detail: "Waiting for this machine to be in your lock." };
+  const projects = { id: "projects", state: "waiting" };
+  assert.equal(w.stepName(root), "Root set-up");
+  assert.equal(w.stepName(user), "Your set-up");
+  assert.equal(w.stepName(projects), "Pull projects");
+  assert.equal(w.stepLine(user), user.detail);
+  assert.equal(w.stepLine(projects, at(0), true, true), "Waiting for Your set-up.");
+  assert.equal(w.stepLine(projects), "Not yet");
+});

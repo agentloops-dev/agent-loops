@@ -1,8 +1,8 @@
 import { Capability } from "../protocol/capabilities.generated";
 import { WorkPlanningPage } from "./WorkPlanningPage";
-import { routeHash } from "../route";
 import type { Store } from "../model/store";
-import type { WorkLaneColumn, WorkLaneIssue } from "../protocol/generated";
+import type { WorkLaneColumn } from "../protocol/generated";
+import { type PlanningRecord, WorkPlanningSplit } from "./WorkPlanningSplit";
 import { usePlanningRows } from "./usePlanningRows";
 
 async function readLanes(store: Store, project: string, host: string) {
@@ -14,42 +14,20 @@ export function useLaneBoard(store: Store, project: string, hostKey: string, ref
   return usePlanningRows(store, project, hostKey, refresh, readLanes);
 }
 
+/** Work ▸ Lanes (#8027): each lane, and the selected one's rationale, document and the open issues its query matches, in its own order. */
 export function WorkLanesPage({ store }: { store: Store }) {
   return <WorkPlanningPage store={store} kind="lanes" capability={Capability.workLaneBoard1} read={readLanes}
-    render={(items) => <WorkLaneBoard lanes={items} />} />;
+    render={(items) => <WorkPlanningSplit kind="lanes" records={items.map(laneRecord)} />} />;
 }
 
-function WorkLaneBoard({ lanes }: { lanes: WorkLaneColumn[] }) {
-  return (
-    <section class="work-lanes" aria-labelledby="work-lanes-title">
-      <h2 id="work-lanes-title">Lane board</h2>
-      <ul class="work-lane-columns" aria-labelledby="work-lanes-title" tabIndex={0}>
-        {lanes.map((lane) => (
-          <li class="work-lane-column" key={lane.ref}>
-            <h3>{lane.title}</h3>
-            {lane.incomplete && <p>Results incomplete</p>}
-            {lane.issues.length === 0
-              ? <p>No known matches</p>
-              : <ul class="work-lane-issues" aria-label={lane.title} tabIndex={0}>
-                  {lane.issues.map((issue) => <LaneIssue key={issue.ref} issue={issue} />)}
-                </ul>}
-          </li>
-        ))}
-      </ul>
-    </section>
-  );
-}
-
-function LaneIssue({ issue }: { issue: WorkLaneIssue }) {
-  return (
-    <li>
-      <a href={routeHash({ nav: "work", section: "issue", item: issue.ref })}>{issue.title || issue.ref}</a>
-      {issue.blockers.map((blocker) => (
-        <div class="work-lane-tags" key={blocker.ref}>
-          {blocker.unresolved && <span>Blocker pending · {blocker.ref}</span>}
-          {blocker.lanes.map((lane) => <span key={lane.ref}>Blocked by {lane.title}</span>)}
-        </div>
-      ))}
-    </li>
-  );
+export function laneRecord(lane: WorkLaneColumn): PlanningRecord {
+  return {
+    ref: lane.ref,
+    title: lane.title,
+    line: lane.issues.length === 1 ? "1 open issue" : `${lane.issues.length} open issues`,
+    description: lane.description,
+    document: lane.document,
+    issues: lane.issues,
+    note: lane.incomplete ? "Results incomplete" : undefined,
+  };
 }

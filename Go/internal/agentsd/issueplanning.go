@@ -109,9 +109,10 @@ func issuePlanningRef(raw, kind string) (string, error) {
 // Agents choose a goal from its intended outcome and success criteria. This also
 // covers writes that go directly to a forge, outside the hosted GitHub connector.
 const issuePlanningBrief = "Before you file an issue, read the applicable goal and lane documents in " +
-	"planning/goals and planning/lanes. Add a Goal: line with the full goal ref for each goal the issue " +
-	"serves. Add a Lane: line with the full lane ref if a lane is explicitly chosen or exactly one " +
-	"lane query matches the new issue. Use the refs from the documents and leave uncertain attribution open."
+	"docs/goals and docs/lanes (planning/goals and planning/lanes in a project that has not moved them). " +
+	"Add a Goal: line with the full goal ref for each goal the issue serves. " +
+	"Add a Lane: line with the full lane ref if a lane is explicitly chosen or exactly one lane query " +
+	"matches the new issue. Use the refs from the documents and leave uncertain attribution open."
 
 func (d *Daemon) attributeNewIssue(repo forgeRepo, labels []string, body string, parent wire.LineageNode) string {
 	st := d.lineage()

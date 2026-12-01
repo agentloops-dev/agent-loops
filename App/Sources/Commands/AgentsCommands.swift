@@ -353,8 +353,12 @@ struct AgentsCommands: Commands {
                 .disabled(agent == nil || agent?.state == .archived)
             // Under a lead, at the top or under its starter (#7539, flag session-parents).
             if model.sessionParentsOn {
-                Button(SessionParents.moveUnderLead) { model.movingUnderLead = agent?.id }
+                Button(model.parentMenuTitle) { model.movingUnderLead = agent?.id }
                     .disabled(!(agent.map(model.canSetParent) ?? false))
+            }
+            if model.sessionRefsOn {
+                Button(SessionWorkRefs.editTitle) { model.editingRefs = agent?.id }
+                    .disabled(!(agent.map(model.canEditRefs) ?? false))
             }
             Divider()
             // Beside the main window or on another screen (#826). Its own window is
@@ -627,6 +631,8 @@ struct AgentsCommands: Commands {
         add("Previous Session", MenuKeys.previousSession, list: .previous, when: !sessionsHere.isEmpty) { step(by: -1) }
         add("Branch Session", MenuKeys.branch, when: live) { act { await model.fork($0.id) } }
         add("Move Session Under Lead…", when: agent.map(model.canSetParent) ?? false) { model.movingUnderLead = agent?.id }
+        add(SessionWorkRefs.editTitle, keywords: ["issue", "pull request", "ref"],
+            when: agent.map(model.canEditRefs) ?? false) { model.editingRefs = agent?.id }
         let pinned = agent.map(model.isPinned) ?? false
         add(pinned ? "Unpin Session" : "Pin Session", when: live) {
             guard let agent else { return }

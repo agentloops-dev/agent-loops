@@ -452,6 +452,8 @@ struct ContentView: View {
         // itself. Here rather than in the sidebar, because the sidebar may be shut,
         // and shut means gone: there would be nothing listening.
         .onChange(of: model.filesToShow) { showWhatWasAskedFor() }
+        // A meeting's session opens on its notes (#8016).
+        .opensMeetingPane(for: chatAgent?.id, in: frame)
         // Each page the window comes to goes on its history (#5784).
         .onChange(of: model.pagePlace, initial: true) { model.notePagePlace() }
         .onChange(of: model.flags.on) { model.leaveHiddenPages() }
@@ -465,10 +467,10 @@ struct ContentView: View {
             // Open File… searches the session it was opened over.
             requests.showsFileSearch = false
             // A chat just started opens on the chat alone (#358); anything it asks
-            // to show still opens the column, just below.
+            // to show still opens the column, just below. A meeting opens on its notes (#8016).
             if let id = model.selection, id == model.justStarted {
                 model.justStarted = nil
-                frame.isOpen = false
+                if model.meetings.meeting(for: id) == nil { frame.isOpen = false }
             }
             showWhatWasAskedFor()
         }
@@ -484,6 +486,12 @@ struct ContentView: View {
                                     set: { if !$0 { model.movingUnderLead = nil } })) {
             if let id = model.movingUnderLead, let agent = model.work.agent(id) {
                 MoveUnderLeadSheet(agent: agent).paperSheet()
+            }
+        }
+        .sheet(isPresented: Binding(get: { model.editingRefs != nil },
+                                    set: { if !$0 { model.editingRefs = nil } })) {
+            if let id = model.editingRefs, let agent = model.work.agent(id) {
+                SessionRefsSheet(agent: agent).paperSheet()
             }
         }
         // An agent that needs its runtime signed in gets the sign-in, not an error.

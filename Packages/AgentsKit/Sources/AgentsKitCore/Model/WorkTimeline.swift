@@ -510,10 +510,26 @@ public enum WorkTimeline {
         public let title: String
     }
 
+    /// Work ▸ Timeline's Goal / Lane switch (#8020): the bands of one set at a time.
+    public enum Grouping: String, CaseIterable, Identifiable, Sendable {
+        case goal, lane
+        public var id: String { rawValue }
+        public var title: String { self == .goal ? "Goal" : "Lane" }
+    }
+
+    /// The set of bands drawn (#8020): the one a person chose, else Goal, or Lane when only lanes were read.
+    public static func grouping(_ chosen: Grouping?, goals: Bool, lanes: Bool) -> Grouping {
+        chosen ?? (!goals && lanes ? .lane : .goal)
+    }
+
     /// Index current goal and lane membership by epic. A direct link or a link to a child qualifies.
+    /// `grouping` keeps only that set's bands (#8020); nil keeps both.
     public static func planningBands(
-        _ timeline: DaemonAPI.WorkTimeline, goals: [DaemonAPI.WorkGoalSummary], lanes: [DaemonAPI.WorkLaneColumn]
+        _ timeline: DaemonAPI.WorkTimeline, goals: [DaemonAPI.WorkGoalSummary], lanes: [DaemonAPI.WorkLaneColumn],
+        grouping: Grouping? = nil
     ) -> [String: [PlanningBand]] {
+        let goals = grouping == .lane ? [] : goals
+        let lanes = grouping == .goal ? [] : lanes
         var byIssue: [String: [Int]] = [:]
         var bands: [PlanningBand] = []
         func add(_ id: String, _ title: String, _ refs: [String]) {

@@ -2123,7 +2123,7 @@ final class AppModel {
     func setWorkflowSettings(_ summary: WorkflowSummary, _ settings: WorkflowSettings,
                              cooldown: String? = nil, hours: WorkflowHours? = nil, labels: [String]? = nil,
                              runsOn: [String]? = nil, whenDone: String? = nil,
-                             continueWhenBack: Bool? = nil) async {
+                             continueWhenBack: Bool? = nil, priority: String? = nil) async {
         let host = selectedFolderHost
         do {
             let updated: WorkflowSummary = try await client(for: host).call(
@@ -2132,7 +2132,7 @@ final class AppModel {
                                                   workflowID: summary.workflowID,
                                                   settings: settings, cooldown: cooldown, hours: hours,
                                                   labels: labels, runsOn: runsOn, whenDone: whenDone,
-                                                  continueWhenBack: continueWhenBack),
+                                                  continueWhenBack: continueWhenBack, priority: priority),
                 returning: WorkflowSummary.self)
             keepWorkflow(updated, on: host)
         } catch {
@@ -5427,6 +5427,8 @@ final class AppModel {
     var parentDrag: ParentDrag?
     /// The session the Move Under Lead… sheet is open for (#7539).
     var movingUnderLead: UUID?
+    /// The session whose Edit Work Refs sheet is open (#7938).
+    var editingRefs: UUID?
     /// What a drop where the pointer is would do, or why not, while a row is dragged (#7539).
     var parentDropTip: ParentDropTip?
 

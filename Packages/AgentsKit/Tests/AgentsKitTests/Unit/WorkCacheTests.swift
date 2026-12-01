@@ -465,8 +465,7 @@ struct WorkCacheTests {
         #expect(await cache.stats().oldest == clock.now)
     }
 
-    /// Quarantined (#7463): its second open of the file said "database is locked" in CI (PR #7433); 20 of 20 pass alone.
-    @Test(.flakyUnderLoad) func aFileOpenedAfterItAgedDrawsNothing() async throws {
+    @Test func aFileOpenedAfterItAgedDrawsNothing() async throws {
         let file = FileManager.default.temporaryDirectory.appendingPathComponent("work-cache-\(UUID().uuidString).sqlite")
         defer {
             for suffix in ["", "-wal", "-shm"] { try? FileManager.default.removeItem(atPath: file.path + suffix) }
@@ -480,6 +479,36 @@ struct WorkCacheTests {
         let again = try makeCache(clock, file: file)
         #expect(await again.answer(issues) == nil)
         #expect(await again.stats().count == 0)
+    }
+
+    /// An open waits for the writes of another connection (#7463). An open's transaction began deferred: its first
+    /// statement took a read lock, and SQLite does not call the busy handler when a read changes to a write, so an open
+    /// during another connection's write said "database is locked" at once.
+    @Test func anOpenWaitsForAnotherConnectionsWrites() async throws {
+        let file = FileManager.default.temporaryDirectory.appendingPathComponent("work-cache-\(UUID().uuidString).sqlite")
+        defer {
+            for suffix in ["", "-wal", "-shm"] { try? FileManager.default.removeItem(atPath: file.path + suffix) }
+        }
+        let clock = Clock()
+        do {
+            let cache = try makeCache(clock, file: file)
+            await cache.keep("plan", "plan", asked: "a")
+        }
+        let writing = Writing()
+        let writer = Thread {
+            var db: OpaquePointer?
+            sqlite3_open(file.path, &db)
+            sqlite3_busy_timeout(db, 5000)
+            while writing.on {
+                sqlite3_exec(db, "BEGIN IMMEDIATE; UPDATE page SET used = used + 1; COMMIT", nil, nil, nil)
+            }
+            sqlite3_close(db)
+        }
+        writer.start()
+        defer { writing.on = false }
+        for _ in 0..<100 {
+            _ = try makeCache(clock, file: file)
+        }
     }
 
     @Test func anAnswerLosesOnlyItsAgedPages() async throws {
@@ -596,5 +625,15 @@ struct WorkCacheTests {
         let median = draws.sorted()[2] // index-ok: five draws, made above
         print("work-cache: 300 ids, first draw \(first), then \(median)")
         #expect(median < .milliseconds(10))
+    }
+}
+
+/// Tells a writer thread to stop.
+private final class Writing: @unchecked Sendable {
+    private let lock = NSLock()
+    private var running = true
+    var on: Bool {
+        get { lock.withLock { running } }
+        set { lock.withLock { running = newValue } }
     }
 }

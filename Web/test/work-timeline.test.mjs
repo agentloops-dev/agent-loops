@@ -529,4 +529,16 @@ test("planning bands use current direct and child membership without hiding othe
   assert.equal(new Set(grouped.lines.map((line) => line.id)).size, 3);
   assert.deepEqual(grouped.lines.slice(0, 2).map((line) => line.work), [lines[0].work, lines[0].work]);
   assert.deepEqual(t.planningLayout(lines, t.planningBands(timeline, [], [])).lines, t.layout(lines));
+  // The Goal / Lane switch (#8020) draws one set's bands at a time.
+  const byGoal = t.planningLayout(lines, t.planningBands(timeline, goals, lanes, "goal"));
+  assert.deepEqual(byGoal.bands.map((band) => band.document?.title), ["Goal: Delivery", undefined]);
+  const byLane = t.planningLayout(lines, t.planningBands(timeline, goals, lanes, "lane"));
+  assert.deepEqual(byLane.bands.map((band) => band.document?.title), ["Lane: Launch", undefined]);
+});
+
+test("the Timeline draws Goal first unless only lanes were read", () => {
+  assert.equal(t.timelineGrouping("", true, true), "goal");
+  assert.equal(t.timelineGrouping("", false, true), "lane");
+  assert.equal(t.timelineGrouping("", false, false), "goal");
+  assert.equal(t.timelineGrouping("lane", true, false), "lane");
 });

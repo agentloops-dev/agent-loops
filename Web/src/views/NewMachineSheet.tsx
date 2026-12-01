@@ -5,14 +5,16 @@
 // sheet: the Machines group's Making row takes over, and the machine's page opens once it is listed. A make the provider
 // refuses opens it again on the same choices, with the reason.
 import { useEffect, useState } from "preact/hooks";
-import type { JSONValue, Project } from "../protocol/generated";
+import type { JSONValue, Project, SetupScript } from "../protocol/generated";
 import type { NewMachineAsk, Store } from "../model/store";
+import type { NewMachineDraft } from "../model/store/shared";
 import { describe } from "../model/errors";
 import { choiceLabel, createRequest, formFields, makers, withValues, type FormField } from "../model/machineFromRepository";
 import { validMachineName } from "../model/addMachine";
 import { defaultIdleMinutes, idleChoices } from "../model/machineProviders";
 import { matchingPools, newMachineLine, startFromLine } from "../model/warmPools";
 import { canPull, matchProjects, pageOf, repositoryLine, returnChoice } from "../model/machineProjects";
+import { approveSetupScript, needsMadeApproval, ScriptDiff, showsSetupScripts } from "./MachineScripts";
 import { Modal } from "./Modal";
 
 /** With the choices, the form shows only the provider's size: a field named size, else its first choice. */
@@ -26,6 +28,8 @@ export function NewMachineSheet({ store, ask }: { store: Store; ask: NewMachineA
   const [provider, setProvider] = useState(ask.again?.provider ?? ask.provider ?? "");
   const [name, setName] = useState(ask.again?.name ?? "");
   const [fields, setFields] = useState<FormField[]>([]);
+  const [review, setReview] = useState<{ sender: string; scripts: SetupScript[]; draft: NewMachineDraft }>();
+  const [working, setWorking] = useState(false);
   const [loading, setLoading] = useState(true);
   const [problem, setProblem] = useState(ask.problem);
   const [idle, setIdle] = useState(ask.again?.stopWhenIdleMinutes ?? defaultIdleMinutes);
@@ -69,18 +73,58 @@ export function NewMachineSheet({ store, ask }: { store: Store; ask: NewMachineA
   const named = name.trim();
   const ready = !!provider && !loading && validMachineName(named);
   const cost = fields.map((f) => f.costs?.[f.value]).filter((c): c is string => !!c).join(" · ");
-  const make = () => {
-    if (!ready) return;
+  const make = async () => {
+    if ((!ready && !review) || working) return;
     const request = createRequest(provider, named, null, fields);
+    const draft = review?.draft ?? { provider, name: named, options: (request.options ?? {}) as Record<string, JSONValue>,
+      stopWhenIdleMinutes: idle, ...(claims ? { fromPool: true } : {}) };
+    setProblem(undefined);
+    setWorking(true);
+    try {
+      const sender = choices.find((choice) => choice.id === provider)?.machine;
+      if (review) {
+        for (const script of review.scripts) await approveSetupScript(store, review.sender, script);
+      } else if (sender && store.machineLock.canSign() && showsSetupScripts(store, sender)) {
+        const { scripts } = await store.link.call("setup/scripts", {}, sender);
+        const needs = scripts.filter(needsMadeApproval);
+        if (needs.length) {
+          setReview({ sender, scripts: needs, draft });
+          return;
+        }
+      }
+    } catch (error) {
+      setProblem(describe(error));
+      setReview(undefined);
+      return;
+    } finally {
+      setWorking(false);
+    }
     close();
-    void store.makeMachine({ provider, name: named, options: (request.options ?? {}) as Record<string, JSONValue>,
-      stopWhenIdleMinutes: idle, ...(claims ? { fromPool: true } : picked.size ? { projects: [...picked] } : {}) });
+    void store.makeMachine(draft.fromPool || !picked.size ? draft : { ...draft, projects: [...picked] });
   };
   const set = (key: string, value: string) => setFields(fields.map((g) => (g.key === key ? { ...g, value } : g)));
   const title = choices.length > 1 || !choices[0] ? "New Machine" : `New Machine on ${choices[0].name}`;
+  if (review) return (
+    <Modal label="Review set-up scripts" close={() => setReview(undefined)} keep={() => working}>
+      <div class="sheet-body">
+        <h2>Review set-up scripts</h2>
+        {review.scripts.map((script) => <div key={script.name}>
+          <p>{script.name === "root" ? "root.sh runs as root." : "setup.sh runs as your user before Pull projects."}</p>
+          {script.problem ? <p class="failure">{script.problem}</p> : <ScriptDiff script={script} />}
+        </div>)}
+        {!store.machineLock.canSign() && <p class="small quiet">Join your machine lock to approve these scripts.</p>}
+        <div class="sheet-actions">
+          <button type="button" disabled={working} onClick={() => setReview(undefined)}>Back</button>
+          <button type="button" class="prominent"
+            disabled={working || !store.machineLock.canSign() || review.scripts.some((script) => !script.text)}
+            onClick={() => void make()}>Approve and Make</button>
+        </div>
+      </div>
+    </Modal>
+  );
   return (
     <Modal label={title} close={close}>
-      <form class="sheet-body connect-sheet provider-sheet" onSubmit={(e) => { e.preventDefault(); make(); }}>
+      <form class="sheet-body connect-sheet provider-sheet" onSubmit={(e) => { e.preventDefault(); void make(); }}>
         <h2>{title}</h2>
         <div class="token-form">
           {choices.length > 1 && (
@@ -134,7 +178,7 @@ export function NewMachineSheet({ store, ask }: { store: Store; ask: NewMachineA
         <div class="sheet-actions">
           {cost && <span class="small quiet">{cost}</span>}
           <button type="button" onClick={close}>Cancel</button>
-          <button type="submit" class="prominent" disabled={!ready}>Make</button>
+          <button type="submit" class="prominent" disabled={!ready || working}>Make</button>
         </div>
       </form>
     </Modal>

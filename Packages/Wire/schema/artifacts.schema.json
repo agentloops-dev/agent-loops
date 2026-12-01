@@ -66,6 +66,15 @@
         "size": {
           "type": "integer",
           "description": "Total bytes in the current version, when known."
+        },
+        "branches": {
+          "type": "object",
+          "additionalProperties": {
+            "$ref": "#/definitions/ArtifactBranchHeads"
+          }
+        },
+        "latestBranch": {
+          "type": "string"
         }
       },
       "required": [
@@ -78,6 +87,24 @@
         "versions",
         "created",
         "updated"
+      ],
+      "additionalProperties": false
+    },
+    "ArtifactBranchHeads": {
+      "type": "object",
+      "properties": {
+        "head": {
+          "type": "string"
+        },
+        "heads": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        }
+      },
+      "required": [
+        "head"
       ],
       "additionalProperties": false
     },
@@ -513,6 +540,10 @@
           "items": {
             "$ref": "#/definitions/ArtifactLayerPut"
           }
+        },
+        "resolutionBranch": {
+          "type": "string",
+          "description": "Resolve the current competing heads on this tracked branch. Parents must match the entire current head set."
         }
       },
       "required": [
@@ -554,6 +585,9 @@
           "type": "string"
         },
         "expectedHead": {
+          "type": "string"
+        },
+        "branch": {
           "type": "string"
         }
       },
@@ -625,6 +659,12 @@
             "retention",
             "compliance"
           ]
+        },
+        "branch": {
+          "type": "string"
+        },
+        "revision": {
+          "type": "string"
         }
       },
       "required": [
@@ -675,6 +715,9 @@
         "projectScoped": {
           "type": "boolean",
           "description": "Require the artifacts feature and access to an existing project."
+        },
+        "branch": {
+          "type": "string"
         }
       },
       "required": [
