@@ -38,12 +38,12 @@
     var denied = "agents://oauth/callback?" + new URLSearchParams({ error: answer.error }).toString();
     back.href = denied;
     back.hidden = false;
-    say("The sign-in did not finish. Close this window, then connect again from Agent Loops.");
+    say("The sign-in did not finish. Close this window, then connect again from Dragon Rider.");
     location.replace(denied);
     return;
   }
   if (!answer.state) {
-    say("This page is for signing in from Agent Loops. Start again from Agent Loops.");
+    say("This page is for signing in from Dragon Rider. Start again from Dragon Rider.");
     return;
   }
   var dot = answer.state.indexOf(".");
@@ -51,7 +51,7 @@
     var target = "agents://oauth/callback?" + new URLSearchParams(answer).toString();
     back.href = target;
     back.hidden = false;
-    say(answer.error ? "The sign-in did not finish. Going back to Agent Loops…" : "Going back to Agent Loops…");
+    say(answer.error ? "The sign-in did not finish. Going back to Dragon Rider…" : "Going back to Dragon Rider…");
     location.replace(target);
     return;
   }
@@ -63,7 +63,7 @@
     origin = "";
   }
   if (!/^https?:\/\//.test(origin)) {
-    say("The Agent Loops page that asked is not open any more. Start the sign-in again from Agent Loops.");
+    say("The Dragon Rider page that asked is not open any more. Start the sign-in again from Dragon Rider.");
     return;
   }
   function give() {
@@ -71,7 +71,7 @@
       // A provider whose pages send Cross-Origin-Opener-Policy (DigitalOcean, #6074) cuts this
       // window off from the page that opened it. So go to that page's own origin, which gives
       // the answer to its other tabs (Web/src/oauthHandBack.ts) and closes this one.
-      say("Going back to Agent Loops…");
+      say("Going back to Dragon Rider…");
       location.replace(origin + "/#oauth-callback?" + new URLSearchParams(answer).toString());
       return;
     }
@@ -87,7 +87,7 @@
     give();
     return;
   }
-  say("Give this sign-in to " + origin + "? Do this only when it is your own Agent Loops page.");
+  say("Give this sign-in to " + origin + "? Do this only when it is your own Dragon Rider page.");
   back.textContent = "Give it to " + host;
   back.href = "#";
   back.hidden = false;

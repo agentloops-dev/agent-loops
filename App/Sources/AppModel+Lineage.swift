@@ -124,12 +124,12 @@ extension AppModel {
 
     var laneBoardMachines: [MachineRef] {
         let capable = Set((controlPlaneHosts ?? []).filter { $0.has(Capability.workLaneBoard1) }.map(\.id))
-        return timelineMachines.map(\.id).filter { capable.contains($0) }
+        return forgeMachines.map(\.id).filter { capable.contains($0) }
     }
 
     var goalStripMachines: [MachineRef] {
         let capable = Set((controlPlaneHosts ?? []).filter { $0.has(Capability.workGoalStrip1) }.map(\.id))
-        return timelineMachines.map(\.id).filter { capable.contains($0) }
+        return forgeMachines.map(\.id).filter { capable.contains($0) }
     }
 
     /// The machines that say their deploys' targets for Work ▸ Deploys (#5270), This Mac first.

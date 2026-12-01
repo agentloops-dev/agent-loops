@@ -19,10 +19,18 @@ import (
 const pickUpsBeforeLeavingAlone = 3
 
 // importedNote is RuntimeNote.imported.
-const importedNote = "This agent was made under another Agent Loops set-up and copied here, so it is shown but never run here: its conversation and its folder belong to that set-up."
+const importedNote = "This agent was made under another Dragon Rider set-up and copied here, so it is shown but never run here: its conversation and its folder belong to that set-up."
 
 // refuseToRun is DaemonCore.refuseToRun: an agent copied in from another set-up is never run.
 func (d *Daemon) refuseToRun(a *wire.Agent) error {
+	if err := handoffRefusal(a); err != nil {
+		return err
+	}
+	if a.PredecessorID != nil {
+		if !d.allowanceFirstTurnAccepted(a) {
+			return Invalid("Check the earlier session before sending more work to this replacement.")
+		}
+	}
 	if a.MadeInRoot != nil && *a.MadeInRoot != d.Store.RootID {
 		return &Error{Code: wire.FailureImportedAgent, Message: importedNote}
 	}
@@ -85,7 +93,7 @@ func (d *Daemon) recover() {
 	if alive != nil {
 		for id, was := range alive.CutOff {
 			a := d.Store.Agent(id)
-			if a == nil || !stoppedWithTheDaemon(a) {
+			if a == nil || (a.PredecessorID != nil && !d.allowanceFirstTurnAccepted(a)) || !stoppedWithTheDaemon(a) {
 				continue
 			}
 			left = append(left, leftAgent{a: *a, was: was, ended: true})
@@ -93,7 +101,9 @@ func (d *Daemon) recover() {
 	}
 	sort.SliceStable(left, func(i, j int) bool { return left[i].a.LastActivityAt > left[j].a.LastActivityAt })
 	for _, l := range left {
-		d.recoverStopLeftAgent(l)
+		if l.a.PredecessorID == nil || d.allowanceFirstTurnAccepted(&l.a) {
+			d.recoverStopLeftAgent(l)
+		}
 	}
 	// Those a start before this one told why they stopped, and died before it picked them up
 	// (#4917): picked up now, with nothing said again.
@@ -156,7 +166,7 @@ func (d *Daemon) recoverStopLeftAgent(l leftAgent) {
 func (d *Daemon) recoverPickUpAgain(alive *daemonAlive) {
 	for id, was := range alive.PickUp {
 		a := d.Store.Agent(id)
-		if a == nil || !stoppedWithTheDaemon(a) || !mayBePickedUp(a) || a.Purpose != nil {
+		if a == nil || (a.PredecessorID != nil && !d.allowanceFirstTurnAccepted(a)) || !stoppedWithTheDaemon(a) || !mayBePickedUp(a) || a.Purpose != nil {
 			continue
 		}
 		d.resumeMu.Lock()

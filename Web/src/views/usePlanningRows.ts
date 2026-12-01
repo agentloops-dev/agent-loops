@@ -1,14 +1,16 @@
-import { useEffect, useState } from "preact/hooks";
+import { useEffect, useMemo, useState } from "preact/hooks";
 import type { Store } from "../model/store";
 
-interface PlanningItem { ref: string; title: string }
+export interface PlanningItem { ref: string; title: string }
 interface Read<Item> { project: string; items: Item[]; at: number }
-type ReadHost<Item> = (store: Store, project: string, host: string) => Promise<{ items: Item[]; resolving: boolean }>;
+export type ReadHost<Item> = (store: Store, project: string, host: string) => Promise<{ items: Item[]; resolving: boolean }>;
 
 export function usePlanningRows<Item extends PlanningItem>(
   store: Store, project: string, hostKey: string, refresh: number, readHost: ReadHost<Item>,
 ) {
   const [reads, setReads] = useState<Record<string, Read<Item>>>({});
+  const request = useMemo(() => ({ project, hostKey, refresh }), [project, hostKey, refresh]);
+  const [result, setResult] = useState<{ request: typeof request; answered: number }>();
   useEffect(() => {
     const hosts = hostKey ? hostKey.split(",") : [];
     setReads((previous) => Object.fromEntries(hosts.flatMap((host) => {
@@ -16,30 +18,39 @@ export function usePlanningRows<Item extends PlanningItem>(
       return read?.project === project ? [[host, read]] : [];
     })));
     let active = true;
-    const timers: ReturnType<typeof setTimeout>[] = [];
-    const readRows = async (host: string, index: number, attempt = 0) => {
+    const timers = new Map<string, () => void>();
+    const readRows = async (host: string): Promise<boolean> => {
       try {
-        const answer = await readHost(store, project, host);
-        if (!active) return;
-        const read = { project, items: answer.items, at: Date.now() };
-        setReads((previous) => ({ ...previous, [host]: read }));
-        // Give the background lookups up to 30 seconds before the next normal refresh.
-        if (answer.resolving && attempt < 15) {
-          timers[index] = setTimeout(() => { void readRows(host, index, attempt + 1); }, 2000);
+        for (let attempt = 0; active; attempt++) {
+          const answer = await readHost(store, project, host);
+          if (!active) return false;
+          const read = { project, items: answer.items, at: Date.now() };
+          setReads((previous) => ({ ...previous, [host]: read }));
+          // Give background lookups up to 30 seconds before the next normal refresh.
+          if (!answer.resolving || attempt >= 15) return true;
+          await new Promise<void>((resolve) => {
+            const timer = setTimeout(resolve, 2000);
+            timers.set(host, () => { clearTimeout(timer); resolve(); });
+          });
         }
       } catch {
-        // Keep the last read and its time until Timeline refreshes.
+        // Keep the last read and its time after a failed refresh.
       }
+      return false;
     };
-    for (const [index, host] of hosts.entries()) void readRows(host, index);
-    return () => { active = false; for (const timer of timers) clearTimeout(timer); };
-  }, [store, project, hostKey, refresh, readHost]);
+    void Promise.all(hosts.map(readRows)).then((answers) => {
+      if (active) setResult({ request, answered: answers.filter(Boolean).length });
+    });
+    return () => { active = false; for (const cancel of timers.values()) cancel(); };
+  }, [store, project, hostKey, request, readHost]);
 
   const items = new Map<string, Item>();
   let at: number | undefined;
+  let readAt: number | undefined;
   for (const host of hostKey.split(",")) {
     const read = reads[host];
     if (!read || read.project !== project) continue;
+    readAt = Math.min(readAt ?? read.at, read.at);
     for (const item of read.items) {
       if (items.has(item.ref)) continue;
       items.set(item.ref, item);
@@ -49,6 +60,9 @@ export function usePlanningRows<Item extends PlanningItem>(
   return {
     items: [...items.values()].sort((a, b) => a.title.localeCompare(b.title) || a.ref.localeCompare(b.ref)),
     at,
+    readAt: at ?? readAt,
+    reading: hostKey !== "" && result?.request !== request,
+    answered: result?.request === request ? result.answered : undefined,
   };
 }
 

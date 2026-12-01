@@ -42,11 +42,12 @@ MARK = " (tier moves)"
 ROLE_TIERS = {
     "Engineer (agent work)": ("Core", "Mac only", "Web only", "Remote only"),
     "Engineer (set-up)": ("Mac + web", "Mac only", "Web only"),
-    "Lead": ("Web + Mac link",),  # and Core for Velocity and Timeline (LEAD_CORE)
+    "Lead": ("Web + Mac link",),  # and Core for the pages in LEAD_CORE
     "Admin": ("Web + Mac link", "Web only"),
     "Report reader": ("Web + Mac link",),
 }
-LEAD_CORE = ("Velocity", "Timeline")
+# Goals and Lanes keep the Core tier of the views that were part of Timeline.
+LEAD_CORE = ("Velocity", "Timeline", "Work ▸ Goals (#7906)", "Work ▸ Lanes (#7907)")
 # What each tier draws: (Mac, Remote, Web), a link on the Mac for Web + Mac link.
 DRAWS = {
     "Core": ("native", "native", "native"),

@@ -320,6 +320,7 @@ const memoryBrief = "Keep what you must remember after this session as one fact 
 func toolsBrief(browser, screen, bot, github bool) string {
 	lines := []string{
 		"- notify: tell me that something happened, when you have no question for me.",
+		"- set_session_refs: add or remove work refs for this session. Use each item's full forge identity.",
 		"- set_session_labels: label this session #<n> for an issue or P#<n> for a pull request. This links them to it.",
 		"- set_session_priority: set this session's priority, or one you started (start_session takes priority too), when I give it one its issue does not: a higher one goes first for a shared resource. Leave it unset and it follows its issue, else its starter.",
 		"- docs_search, then docs_read: find the docs for your work, in this folder and its docs connectors.",
@@ -334,7 +335,7 @@ func toolsBrief(browser, screen, bot, github bool) string {
 		"- list_machines, then start_session with machine (or machine auto, to let the control plane pick as New Session's Auto does): work on another of my machines. bring_back " +
 			"brings its branch back here. move_session moves a session there with its unpushed work. " +
 			"start_machine, stop_machine, make_machine and delete_machine control the machines. " +
-			"list_machines and make_machine give a made machine's public addresses, for ssh with the Agent Loops key.",
+			"list_machines and make_machine give a made machine's public addresses, for ssh with the Dragon Rider key.",
 	}
 	if github {
 		lines = append(lines, "- set_ci_secret, set_ci_variable and set_environment_gate: set up a GitHub repository's CI. "+

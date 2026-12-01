@@ -222,7 +222,7 @@ if [ -d /run/systemd/system ] && command -v systemctl >/dev/null 2>&1 && systemc
     mkdir -p "$(dirname "$unit")"
     cat > "$unit" <<UNIT
 [Unit]
-Description=Agent Loops host ($name)
+Description=Dragon Rider host ($name)
 After=network-online.target
 
 [Service]

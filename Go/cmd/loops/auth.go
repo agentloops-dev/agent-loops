@@ -25,7 +25,7 @@ func init() {
 		}
 		auth.AddCommand(&cobra.Command{
 			Use:   "login ['<code>']",
-			Short: "pair this terminal with a control plane; with no code, through Agent Loops on this Mac",
+			Short: "pair this terminal with a control plane; with no code, through Dragon Rider on this Mac",
 			Args: func(cmd *cobra.Command, args []string) error {
 				if len(args) > 1 {
 					return &exit{code: exitError, msg: "loops auth login '<code>'"}
@@ -59,11 +59,11 @@ func init() {
 	})
 }
 
-// authLoginFromApp is loops auth login with no code: through Agent Loops on this Mac (#6875).
+// authLoginFromApp is loops auth login with no code: through Dragon Rider on this Mac (#6875).
 func authLoginFromApp(ctx context.Context, say io.Writer) error {
 	err := pairFromApp(ctx, say)
 	if errors.Is(err, errNoApp) {
-		return &exit{code: exitError, msg: "Agent Loops is not running on this Mac, so it cannot pair this terminal.\n" +
+		return &exit{code: exitError, msg: "Dragon Rider is not running on this Mac, so it cannot pair this terminal.\n" +
 			"Open it and run this again, or get a code in Settings ▸ Devices, then: loops auth login '<code>'"}
 	}
 	return err

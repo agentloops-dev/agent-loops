@@ -27,6 +27,7 @@ import (
 	"github.com/agentloops-dev/agent-loops/Go/internal/controlplane/web"
 	"github.com/agentloops-dev/agent-loops/Go/internal/controlplane/webpush"
 	"github.com/agentloops-dev/agent-loops/Go/internal/lineage"
+	"github.com/agentloops-dev/agent-loops/Go/internal/sessionadmission"
 	"github.com/agentloops-dev/agent-loops/Go/wire"
 )
 
@@ -144,6 +145,9 @@ var own = methodSet(
 	"groups/remove",
 	"groups/set",
 	"groups/setRole",
+	"machineGroups/get",
+	"machineGroups/list",
+	"machineGroups/set",
 	"machines/approveJoin",
 	"machines/checkAgain",
 	"machines/deletePreview",
@@ -312,6 +316,7 @@ var writes = methodSet(
 	"groups/remove",
 	"groups/set",
 	"groups/setRole",
+	"machineGroups/set",
 	"machines/approveJoin",
 	"machines/denyJoin",
 	"machines/detect",
@@ -414,6 +419,8 @@ func (m *Methods) Handle(method string, params json.RawMessage, from Caller) (an
 		return m.status(from), nil
 	case "maturity/complete":
 		return m.completeMaturity(ctx, params, from)
+	case "machineGroups/get", "machineGroups/list", "machineGroups/set":
+		return m.machineGroupMethod(ctx, method, params, from)
 	case "machines/list":
 		return m.hostList(from, params)
 	case "artifacts/get", "artifacts/getPolicy", "artifacts/list", "artifacts/put", "artifacts/restore", "artifacts/setPolicy", "artifacts/verify", "artifacts/versions":
@@ -1003,9 +1010,6 @@ func (m *Methods) status(from Caller) wire.ControlStatus {
 	status := wire.ControlStatus{Name: settings.Name, Version: m.s.cfg.Version, HomeHost: (*wire.MachineRef)(settings.HomeHost),
 		MachineID: settings.MachineID, StartedAt: new(dateOf(m.s.started)), Port: new(int64(m.s.cfg.Port)),
 		You: optional(wire.UUID(from.Client)), Person: m.me(from)}
-	if command := m.s.joinCommand(m.callerPerson(from)); command != "" {
-		status.JoinCommand = &command
-	}
 	m.mu.Lock()
 	status.Web = m.web
 	m.mu.Unlock()
@@ -1059,11 +1063,18 @@ func (m *Methods) hostList(from Caller, params json.RawMessage) (any, error) {
 		}
 	}
 	var rows []machineFacts
+	groupNames := map[string]string{}
 	admin := m.s.isAdmin(m.callerPerson(from))
 	for _, h := range m.records.Machines() {
 		// A machine with only the control role is shown to admins only (#6609).
 		if (h.ControlOnly() && admin) || (!h.ControlOnly() && m.owns(from, h.ID)) {
-			rows = append(rows, m.machineFactsOf(h))
+			groupID := deref(h.Group)
+			name, cached := groupNames[groupID]
+			if !cached && groupID != "" {
+				name = m.machineGroupLabel(h)
+				groupNames[groupID] = name
+			}
+			rows = append(rows, m.machineFactsOf(h, name))
 		}
 	}
 	return m.listMachines(rows, query)
@@ -1142,11 +1153,17 @@ func (m *Methods) removeHostIf(ctx context.Context, host string, from Caller, st
 
 // hostRow is one machines/list row, as it stands now.
 func (m *Methods) hostRow(h records.MachineRecord) wire.ControlMachine {
+	automatic := autoLabels(h, m.machineGroupLabel(h))
+	return m.hostRowWithLabels(h, machineLabels(h, automatic), automatic)
+}
+
+func (m *Methods) hostRowWithLabels(h records.MachineRecord, labels, automatic []string) wire.ControlMachine {
 	state, _ := m.router.Described(h.ID)["state"].(string)
 	row := wire.ControlMachine{ID: wire.MachineRef(h.ID), Name: h.Name, Platform: h.Platform, Version: h.Version, State: state,
 		Reach: "dialOut", MachineID: h.MachineID,
 		Owner: optional(m.s.ownerOf(h.ID))}
 	row.Roles = machineRoles(h)
+	row.Group, row.Environment = h.Group, h.Environment
 	if raw, ok := h.Extra["implementation"]; ok {
 		var impl string
 		// An implementation that is not a string is not said.
@@ -1163,7 +1180,7 @@ func (m *Methods) hostRow(h records.MachineRecord) wire.ControlMachine {
 		level, at := n.level, wire.DateOf(n.at)
 		row.Capacity, row.LoadPerCore5, row.CapacityAt = &level, n.load5, &at
 	}
-	row.Labels, row.AutoLabels = machineLabels(h), autoLabels(h)
+	row.Labels, row.AutoLabels = labels, automatic
 	row.Workspace = m.router.Workspace(h.ID)
 	row.Setup = m.s.machineSetup(context.Background(), h.ID)
 	if m.s.tunnels != nil {
@@ -1518,7 +1535,10 @@ func (m *Methods) HostSaid(host, method string, params json.RawMessage) (any, er
 		}
 		// What this control plane can do, so the host asks only what it answers (#4100), and
 		// the public address its uplink comes from (#7493).
-		return m.helloAnswer(host), m.hello(ctx, host, hello)
+		if err := m.hello(ctx, host, hello); err != nil {
+			return nil, err
+		}
+		return m.helloAnswer(host), nil
 	case "attention/need":
 		m.s.heard(host, params)
 		return map[string]any{}, nil
@@ -1600,6 +1620,12 @@ func (m *Methods) HostSaid(host, method string, params json.RawMessage) (any, er
 		m.s.auditSecretOps(host, owner, request.Ops)
 		m.s.noteSecretInfo(host, owner, request.Ops, request.Held, request.Held != nil)
 		return wire.Empty{}, nil
+	case wire.CallMachineSessionAdmission.Name:
+		request, err := require[sessionadmission.Request](params, "SessionAdmission")
+		if err != nil {
+			return nil, err
+		}
+		return m.s.projectAdmission(ctx, host, request)
 	case "machine/machines", "machine/status", "machine/installProgress":
 		return m.machineProviders(host, method, params)
 	case "backups/stored", "backups/upload", "backups/commit", "backups/download":
@@ -1681,6 +1707,9 @@ func (m *Methods) hostReported(ctx context.Context, host, method string, params 
 			return nil, true, err
 		}
 		answer, err := m.s.keepBuildsSync(ctx, host, sync, m.s.now())
+		return answer, true, err
+	case wire.CallArtifactsDocument.Name:
+		answer, err := m.artifactDocument(ctx, host, params)
 		return answer, true, err
 	case wire.CallDeploysPinArtifacts.Name:
 		answer, err := m.pinDeployArtifacts(ctx, host, params)
@@ -1891,6 +1920,7 @@ func (m *Methods) hello(ctx context.Context, host string, hello wire.MachineHell
 		m.router.BroadcastHost(host, "control/hostChanged", m.router.Described(host))
 	}
 	m.s.tellHostClients(host)
+	m.s.sendMachineEnvironment(host)
 	m.sendAtJoin(host)
 	return nil
 }

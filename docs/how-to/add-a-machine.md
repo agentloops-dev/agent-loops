@@ -17,7 +17,7 @@ it and no port needs opening. See [Folders, hosts and worktrees](../explanation/
 ## Before you start
 
 - A window paired with your control plane. See
-  [Set up Agent Loops on this Mac](set-up-on-this-mac.md).
+  [Set up Dragon Rider on this Mac](set-up-on-this-mac.md).
 - A Linux machine on x86-64 or ARM64. This guide calls it `devbox.example.com`.
 - The server can reach the control plane's address over HTTPS. If the control plane runs
   on your Mac, that means the server is on the same network as the Mac and can resolve its
@@ -67,7 +67,7 @@ that machine. This setup flow does not read `XAI_API_KEY` or use an API key.
 ### Sign OpenCode in during machine setup
 
 When **Sign-in** asks for OpenCode, run the command shown in that step in a terminal on the
-new machine. The command uses the installed OpenCode and the same data directory as Agent Loops.
+new machine. The command uses the installed OpenCode and the same data directory as Dragon Rider.
 Choose **OpenAI**, then **ChatGPT Pro/Plus (headless)**. Open the link that OpenCode shows,
 sign in with an existing ChatGPT Plus or Pro account, and enter the one-time code.
 
@@ -81,20 +81,12 @@ The sign-in stays on that machine. See [OpenCode's ChatGPT sign-in guide](https:
 1. **Install Agents:** puts this host in `~/.agents-server`, starts it (a systemd user service where there is systemd, else in the background) and waits until it has joined.
 2. **Compare digits:** the host joined with a code the control plane made for it.
 3. **Install runtimes** (Claude and Codex, or each `--runtime <id>`) and **send projects**, at the same time. For each `--project <folder>` on the machine, a script `.agents/setup.sh` in the project runs with `bash -e`, as the machine's user, in the folder, with `AGENTS_SETUP=1`, `AGENTS_PROJECT`, `AGENTS_MACHINE` and `AGENTS_FROM_POOL` (`1` with `--from-pool`) and no credentials, for up to 10 minutes. Its exit code is the result, and its last lines are shown when it fails. Write it so that it is safe to run again. Put its own checks (`command -v node`, a version) at its end, so that a check that fails makes the run fail. A failure is for that project only: the machine is still ready for others. One script runs at a time on a machine. See [the project’s set-up script](set-up-machines-with-scripts.md#the-projects-set-up-script) for when it runs after a session transfer.
-4. **Smoke session** (step 8): once the first runtime is signed in, it starts one short session there with the runtime's cheapest model, in the first project (with none, in a scratch project inside the host's own folder, which it removes at the end, so the machine user's home does not become a folder), and checks that it answers and ends its turn. The step says the time to the first word. It fails after 2 minutes with the runtime's error. The session is archived either way. `--no-smoke` leaves it out.
+4. **Smoke session** (step 8): Auto selects an eligible runtime on this machine at the Fast model level. If the runtime runs out of allowance, Auto starts the same check on another eligible runtime. The step passes when a runtime answers and finishes its turn. It shows the time to the first word and reports the cause of a failure within two minutes. It runs in the first project or, if there is no project, in a scratch project that setup removes at the end. Setup archives each session. `--no-smoke` omits this step.
 
 After the machine joins, select **Try Again** on its page to start from the first failed step.
 The machine runs the remaining steps when it connects to the control plane. A smoke session
 that passed stays passed. For **Root set-up**, the machine reads the result of root.sh again.
 The installer also works in a Docker container.
-
-### Or let it ask to join
-
-A server can join with no code, by your approval (#994). In **Settings ▸ People**, copy the
-line under **Add a machine without a code**, and run it on the server. It says **Waiting
-for approval** and a short code. On your client, a card says **devbox wants to join as
-you**, with the same code: click **Approve**. See
-[Invite someone](invite-someone.md#approve-a-machine-that-asks-to-join).
 
 ### Or add it over ssh
 
@@ -118,7 +110,7 @@ you**, with the same code: click **Approve**. See
    nothing is installed: remove the old key with `ssh-keygen -R` if the server was rebuilt,
    and try again.
 
-   The sheet ticks through **Checking the system…** and **Installing Agent Loops…**, then says
+   The sheet ticks through **Checking the system…** and **Installing Dragon Rider…**, then says
    **devbox joined.**
 
 The key is read once, for this install. The control plane keeps neither the key nor the ssh
@@ -169,7 +161,7 @@ gh auth login --with-token <<<"$(agents-secret GH_TOKEN)"
 ```
 
 - The run gets `agents-secret` on its `PATH`. It gives only the names that the script declares, and only while the run goes on. Each read is recorded, with the place `setup.sh` and the script's hash.
-- A new machine has no copy of your secrets until one of your apps seals one for it. Until then the step waits as **Needs you** and says *Open Agent Loops to send GH_TOKEN to this machine.* After 24 hours, the step fails with the same message. **Try Again** starts a new wait. The script has a separate 10-minute limit.
+- A new machine has no copy of your secrets until one of your apps seals one for it. Until then the step waits as **Needs you** and says *Open Dragon Rider to send GH_TOKEN to this machine.* After 24 hours, the step fails with the same message. **Try Again** starts a new wait. The script has a separate 10-minute limit.
 - A declared secret that is not one of yours, or that has **Ask before use**, fails the step before the script runs, and the step names it. Nothing asks while the script runs.
 - A project's `.agents/setup.sh` gets no secrets.
 - A tool that writes a token to its own file (`gh auth login`, `npm login`, `~/.netrc`) leaves it there, and every agent on that machine can read that file.
@@ -209,7 +201,7 @@ browser. When an agent on a server needs to sign in, a question card gives you t
    to it copies the link.)
    - **Claude:** the page gives a code. Copy it, click the paste icon next to the code field, and
      click **Sign In**. You cannot type in the field.
-     Claude makes a sign-in that lasts a year, kept on the server for Agent Loops only.
+     Claude makes a sign-in that lasts a year, kept on the server for Dragon Rider only.
    - **Codex:** type the code the sheet shows on the page, then click **Done**. If OpenAI
      does not take the code, turn on device code sign-in in ChatGPT's security settings.
    - **Grok:** type the code the sheet shows on the page, then click **Done**. Sign in with
@@ -232,7 +224,7 @@ A second Mac joins with a Mac code from Pair a Client…. Its window pairs and i
 
 1. In the window on the first Mac, open **Settings ▸ Clients**, click **Pair a Client…**, choose **Mac**, and
    copy the code.
-2. On the other Mac, install and open Agent Loops. Open **Settings ▸ Control plane**, click
+2. On the other Mac, install and open Dragon Rider. Open **Settings ▸ Control plane**, click
    **Connect to Another…**, then **Use a Code…**. Paste the code, click **Next**, and then
    **Connect**.
 
@@ -253,7 +245,7 @@ If the server is a workspace of a provider you have added (a Docker container, a
 droplet, a Codespace), open **Settings ▸ Machine Providers** and choose **Add as
 Host…** beside it. Add a Machine opens over ssh, with the address the provider gives already
 filled in. Once the server joins, it is linked to its workspace, so it can be started and
-stopped from Agent Loops. See [Start workspaces from Agent Loops](start-machines-from-agents.md).
+stopped from Dragon Rider. See [Start workspaces from Dragon Rider](start-machines-from-agents.md).
 
 **New Machine…** on a provider's card has **Clone these folders**: git URLs, one a line.
 Once the new workspace joins, it clones each one, and they appear under its heading. A
@@ -281,7 +273,7 @@ its row under **Machines** in the sidebar. To update it over ssh:
 3. Click **Update**. If the server's key is new to this Mac, check it, then click **Trust and
    Update**.
 
-The control plane checks that the server is that host, copies its version of Agent Loops there,
+The control plane checks that the server is that host, copies its version of Dragon Rider there,
 and starts the host again. Its agents, folders and membership stay. It stops the host for a
 moment, so do it when no agent there is in the middle of a turn.
 
@@ -292,7 +284,7 @@ Otherwise, add it again: click **Add a Machine…** and run the new command on t
 
 - **That is not a join code.** The command was changed on its way. Copy it again.
 - **Hosts other than Macs run Linux.** The machine is not Linux.
-- **… is not a machine the host is built for.** Agent Loops hosts need x86-64 or ARM64.
+- **… is not a machine the host is built for.** Dragon Rider hosts need x86-64 or ARM64.
 - **This machine has no CA certificates to check the control plane with.** Install
   `ca-certificates` on the server.
 - **The download did not match its checksum.** Something between the server and the
@@ -305,4 +297,4 @@ Otherwise, add it again: click **Add a Machine…** and run the new command on t
 
 - [Folders, hosts and worktrees](../explanation/folders-machines-worktrees.md).
 - [The control plane](../explanation/control-plane.md).
-- [Start workspaces from Agent Loops](start-machines-from-agents.md).
+- [Start workspaces from Dragon Rider](start-machines-from-agents.md).

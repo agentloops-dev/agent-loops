@@ -1,7 +1,7 @@
 import AgentsKitCore
 import Foundation
 
-/// A machine page's Agent Loops section (#5273): asked of the control plane.
+/// A machine page's Dragon Rider section (#5273): asked of the control plane.
 extension AppModel {
     /// `machines/agents` for a machine, or nil when there is no control plane to ask.
     var machineAgentsReader: (@MainActor (MachineRef) async throws -> DaemonAPI.MachineAgents)? {

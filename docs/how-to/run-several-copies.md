@@ -16,7 +16,7 @@ is no published image yet: you build it from the source.
 
 ## Before you start
 
-- A clone of the Agent Loops repository on a Mac with Go installed (`brew install go`), to build
+- A clone of the Dragon Rider repository on a Mac with Go installed (`brew install go`), to build
   the Linux programs: they are Go, cross-compiled on the Mac.
 - Docker, or anywhere else that runs containers.
 - An S3-compatible bucket (Amazon S3, Cloudflare R2 or MinIO, for example) and an access
@@ -55,7 +55,7 @@ them, on one machine with Docker.
    docker compose -f deploy/compose.yaml exec -T cp1 /agents-control code --client
    ```
 
-   Paste it into Agent Loops; see [Connect a window or phone](connect-a-window-or-phone.md).
+   Paste it into Dragon Rider; see [Connect a window or phone](connect-a-window-or-phone.md).
    For a host, ask for `code --host` instead.
 
 5. To see it keep going, stop a copy with `docker compose -f deploy/compose.yaml stop cp1`.
@@ -142,17 +142,17 @@ trying it out only.
 
 ## Related
 
-- [Set up Agent Loops on this Mac](set-up-on-this-mac.md), for a single copy on a Mac.
+- [Set up Dragon Rider on this Mac](set-up-on-this-mac.md), for a single copy on a Mac.
 - [The control plane](../explanation/control-plane.md).
 
 ## Protect artifacts with Object Lock
 
 Turn on S3 Object Lock for the bucket before you set artifact policy. You can leave the
-bucket's default retention unset. Agent Loops applies the policy to the manifest and
+bucket's default retention unset. Dragon Rider applies the policy to the manifest and
 the blobs of each version. Give the control plane's bucket credentials permission to
 read the Object Lock configuration and to read and set object retention and legal holds.
 To delete a blob, the credentials also need permission to delete its S3 object version.
-Some providers, including MinIO, require permission to bypass governance when Agent Loops
+Some providers, including MinIO, require permission to bypass governance when Dragon Rider
 upgrades a governance lock to compliance. The upgrade keeps the later retention date.
 
 The shared blob keeps the latest retention date and the strongest retention mode.

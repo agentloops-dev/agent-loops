@@ -172,6 +172,7 @@ public extension DaemonAPI {
 
     /// What either announce is answered with: who the new party now is.
     struct Admitted: Codable, Sendable, Hashable {
+        public var environment: MachineEnvironment?
         public var client: UUID?
         public var host: MachineRef?
     }

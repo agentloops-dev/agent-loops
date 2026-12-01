@@ -16,7 +16,7 @@ import { describe, methodNotFound } from "../model/errors";
 import { editInPeople } from "../model/orgPolicy";
 import { go, route, routeHash } from "../route";
 import { filteredTo, nameLimit } from "../model/machineNames";
-import { askingLine, badges, checkFailedLine, canRemove, orgLines, providerManaged, roleSetBy, joinCommandNote, joinCommandTitle, canSetRole, clientLine, inviteNote, machineLine, memberNote, noPeople, ordered, removeLines,
+import { askingLine, badges, checkFailedLine, canRemove, orgLines, providerManaged, roleSetBy, canSetRole, clientLine, inviteNote, machineLine, memberNote, noPeople, ordered, removeLines,
   removeTitle, roleNote, roleWord, roles, rotateFoot, rotateMessage, rotateTitle, rotated } from "../model/people";
 import { JoinRequests } from "./JoinRequest";
 import { Modal } from "./Modal";
@@ -253,24 +253,8 @@ function RotateSheet({ store, close, done }: { store: Store; close: () => void; 
   );
 }
 
-/** The one line a server runs to ask to join as you, with no code, and Copy (#994). */
-function JoinCommand({ command }: { command: string }) {
-  const copied = useSignal(false);
-  const copy = () => void navigator.clipboard?.writeText(command).then(() => { copied.value = true; }).catch(() => {});
-  return (
-    <div class="join-command">
-      <span class="faint small">{joinCommandTitle}</span>
-      <div class="join-command-line">
-        <code class="code-text" aria-label={joinCommandTitle}>{command}</code>
-        <button type="button" onClick={copy}>{copied.value ? "Copied" : "Copy"}</button>
-      </div>
-      <span class="quiet small">{joinCommandNote}</span>
-    </div>
-  );
-}
-
-function PersonItem({ person, list, groups, names, joinCommand, setRole, askRemove, setCap, addMachine }: {
-  person: PersonRow; list: PeopleList; groups: readonly Group[]; names: Readonly<Record<string, string>>; joinCommand: string | null;
+function PersonItem({ person, list, groups, names, setRole, askRemove, setCap, addMachine }: {
+  person: PersonRow; list: PeopleList; groups: readonly Group[]; names: Readonly<Record<string, string>>;
   setRole: (role: UserRole) => void; askRemove: () => void; setCap: () => void; addMachine: () => void;
 }) {
   const bot = person.kind === "bot";
@@ -330,7 +314,6 @@ function PersonItem({ person, list, groups, names, joinCommand, setRole, askRemo
               : person.clients.map((c) => <span key={c.id} class="small">{clientLine(c)}</span>)}
           </>
         )}
-        {person.you && joinCommand && <JoinCommand command={joinCommand} />}
         {canRemove(person, list.admin) && (
           <button type="button" class="link destructive" onClick={askRemove}>Remove…</button>
         )}
@@ -390,7 +373,7 @@ function PeopleOrBots({ store, down, kind }: { store: Store; down: boolean; kind
           {rows.length === 0 && <p class="hint">{bots ? botWords.empty : noPeople}</p>}
           <ul class="people-list">
             {ordered(rows).map((person) => (
-              <PersonItem key={person.id} person={person} list={shown} groups={groups} names={store.orgProviderNames.value} joinCommand={store.joinCommand.value}
+              <PersonItem key={person.id} person={person} list={shown} groups={groups} names={store.orgProviderNames.value}
                 setRole={(role) => void setRole(person, role)} askRemove={() => { removing.value = person; }}
                 setCap={() => { botSheet.value = { bot: person }; }} addMachine={() => { machineFor.value = person; }} />
             ))}

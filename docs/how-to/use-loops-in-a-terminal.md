@@ -6,7 +6,7 @@ description: Start or continue a session in the folder you are in with the loops
 
 # Start or continue a session from a terminal
 
-`loops` is Agent Loops on the command line. It starts a session, or continues one, in the
+`loops` is Dragon Rider on the command line. It starts a session, or continues one, in the
 folder of the directory it runs in. The session is a normal session. It runs on the folder's
 machine, and the Mac window, the iPhone and iPad app and the web page show it at once. You
 can start it in a terminal and answer it on your phone.
@@ -28,18 +28,18 @@ the newest one.
 
 Do one of these.
 
-**From Agent Loops.app, on a Mac that has it.** The app has `loops` in it, and its first-run
+**From Dragon Rider.app, on a Mac that has it.** The app has `loops` in it, and its first-run
 set-up links it to `~/.local/bin/loops` for you. It does not ask a question, and it does
 not need an administrator password (#6875). The link goes to the app, so when the app
 updates itself, `loops` updates too.
 
 To see the link, or to install it again after you removed it, open **Settings ▸ Machines ▸
-This Mac ▸ Command line**, or choose **Agent Loops ▸ Install loops Command…**. The section
+This Mac ▸ Command line**, or choose **Dragon Rider ▸ Install loops Command…**. The section
 shows **Installed at ~/.local/bin/loops** or **Not installed**, with **Install** or
 **Remove**, and whether `loops` is paired. When another program is at `~/.local/bin/loops`
-(a release download, for example), Agent Loops does not change it.
+(a release download, for example), Dragon Rider does not change it.
 
-Agent Loops does not edit your shell's files. When `~/.local/bin` is not on your login
+Dragon Rider does not edit your shell's files. When `~/.local/bin` is not on your login
 shell's `PATH`, the section shows the line to add, with **Copy**. For zsh, add this line to
 `~/.zshrc`:
 
@@ -47,39 +47,30 @@ shell's `PATH`, the section shows the line to add, with **Copy**. For zsh, add t
 export PATH="$HOME/.local/bin:$PATH"
 ```
 
-To make the link by hand:
+To make the link by hand, use the path to your installed app. This example uses
+the Applications folder in your home folder:
 
 ```sh
 mkdir -p ~/.local/bin
-ln -sf "/Applications/Agent Loops.app/Contents/Helpers/loops" ~/.local/bin/loops
+ln -s "$HOME/Applications/Dragon Rider.app/Contents/Helpers/loops" ~/.local/bin/loops
 ```
 
-**From a checkout of this repository.** `.agents/skills/ship-app/scripts/ship.sh
+**From a source checkout you already have.** `.agents/skills/ship-app/scripts/ship.sh
 --install-cli` makes the same link in `~/.local/bin` when it installs the app. With
 `--no-mac`, it builds `loops` and copies it there.
 
-**From a release download, on any Mac or Linux computer.** Each release has
-`loops-<os>-<arch>-<version>.tar.gz` for `darwin` and `linux`, `arm64` and `amd64`, on the
-[releases page](https://github.com/agentloops-dev/agents-releases/releases/latest).
-Download the one for your computer, compare it with the release's `SHA256SUMS` (which `SHA256SUMS.sig` signs), and put
-`loops` on your `PATH`:
-
-```sh
-tar -xzf loops-linux-amd64-<version>.tar.gz
-install -m 755 loops ~/.local/bin/loops
-```
-
-The macOS programs are signed with Developer ID and notarized.
+Standalone downloads for Mac and Linux are pending. If you do not have `loops`, you can
+[use Dragon Rider in a browser](use-agents-in-a-browser.md).
 
 ## Pair the terminal
 
 You pair a terminal one time, as you pair a window.
 
-**On a Mac with Agent Loops,** you need no code (#6875). Run any `loops` command, or
+**On a Mac with Dragon Rider,** you need no code (#6875). Run any `loops` command, or
 `loops auth login` with no code:
 
-1. `loops` asks Agent Loops on this Mac to pair it. It says
-   **Asked Agent Loops on this Mac to pair this terminal**, and waits.
+1. `loops` asks Dragon Rider on this Mac to pair it. It says
+   **Asked Dragon Rider on this Mac to pair this terminal**, and waits.
 2. In the Mac window, **Needs you** shows **Wants to pair loops on <this Mac's name>**, with
    the program that ran `loops` (your shell, for example). Click **Approve**.
 3. The window makes a pairing code for this Mac's control plane. When you have a machine
@@ -87,12 +78,12 @@ You pair a terminal one time, as you pair a window.
    `loops`, and `loops` says **Paired with**. There are no digits to compare.
 
 Only the Mac window can approve this request, because that Mac makes the code. On the web page
-and the iPhone and iPad app, the request shows only **Deny**. Agent Loops cannot tell a
+and the iPhone and iPad app, the request shows only **Deny**. Dragon Rider cannot tell a
 terminal from an agent, so approve only a request that you started. Click **Deny** for a
 request that you did not start. When you click **Deny**, or nobody answers, `loops` is not
 paired.
 
-**On Linux, or on a Mac without Agent Loops,** pair the terminal with a code:
+**On Linux, or on a Mac without Dragon Rider,** pair the terminal with a code:
 
 1. In a paired window, open **Settings ▸ Control plane**, and click **Show** beside
    **Clients**. On the web page, open **Settings ▸ Control plane ▸ Clients**.

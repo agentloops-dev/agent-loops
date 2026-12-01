@@ -135,7 +135,7 @@ func (d *Daemon) toldUserSettings(params json.RawMessage) {
 
 // ApplyUserSettings writes what the control plane sent. Its errors never hold a secret.
 func (d *Daemon) ApplyUserSettings(u wire.MachineUserSettings) error {
-	// A person's Set, Replace… and Remove… in Settings ▸ Secrets (#4156), raised once the lock
+	// A person's Set, Replace… and Remove… in Status ▸ Secrets (#4156), raised once the lock
 	// is let go. The control plane's audit has them already, from the person's own call.
 	var changes []secretChange
 	envChanged := false
@@ -515,6 +515,8 @@ func personSays(p wire.PersonSettings) [2]string {
 
 // applyAutoPart is the part auto (#5573): Auto's settings, kept as auto/set keeps them.
 func (d *Daemon) applyAutoPart(raw wire.JSONValue) error {
+	d.settingsMu.Lock()
+	defer d.settingsMu.Unlock()
 	var a wire.AutoSettings
 	if err := json.Unmarshal(raw, &a); err != nil {
 		return errors.New("not Auto's settings")

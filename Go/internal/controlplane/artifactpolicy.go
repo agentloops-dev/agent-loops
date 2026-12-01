@@ -112,7 +112,7 @@ func (m *Methods) setArtifactPolicy(ctx context.Context, request wire.ArtifactPo
 	m.s.auditTo(actor, "artifacts/setPolicy", action, target)
 	notice := ""
 	if update.Mode == "compliance" && view.Enforcement == artifacts.StoreEnforcement {
-		notice = "Saved as retention. Agent Loops enforces it. The folder account can delete the files."
+		notice = "Saved as retention. Dragon Rider enforces it. The folder account can delete the files."
 	}
 	return artifactPolicyWire(view, notice), nil
 }

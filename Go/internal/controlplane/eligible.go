@@ -322,9 +322,9 @@ func (s *Service) reach(ctx context.Context, host string) (address, why string) 
 		words[i] = fmt.Sprint(port)
 	}
 	if control != nil {
-		return "", fmt.Sprintf("Agent Loops can’t reach this machine’s control plane: nothing answers at %s on port %d. Open the port there.", name, control.Port)
+		return "", fmt.Sprintf("Dragon Rider can’t reach this machine’s control plane: nothing answers at %s on port %d. Open the port there.", name, control.Port)
 	}
-	return "", fmt.Sprintf("Agent Loops can’t reach this machine from outside: nothing answers at %s on port %s. Run agentsd install --control there, and open the port.",
+	return "", fmt.Sprintf("Dragon Rider can’t reach this machine from outside: nothing answers at %s on port %s. Run agentsd install --control there, and open the port.",
 		name, strings.Join(words, " or "))
 }
 
@@ -344,18 +344,18 @@ func (s *Service) reachAt(ctx context.Context, from string, control *wire.Machin
 		defer cancel()
 		addrs, err := lookup(ctx, domain)
 		if err != nil || len(addrs) == 0 {
-			return "", netip.Addr{}, fmt.Sprintf("Agent Loops can’t find %s, the domain of this machine’s control plane. Check its DNS record.", domain)
+			return "", netip.Addr{}, fmt.Sprintf("Dragon Rider can’t find %s, the domain of this machine’s control plane. Check its DNS record.", domain)
 		}
 		for _, a := range addrs {
 			if publicAddress(a) {
 				return domain, a.Unmap(), ""
 			}
 		}
-		return "", netip.Addr{}, fmt.Sprintf("Agent Loops can’t reach this machine from outside: %s has no public address.", domain)
+		return "", netip.Addr{}, fmt.Sprintf("Dragon Rider can’t reach this machine from outside: %s has no public address.", domain)
 	}
 	addr, err := netip.ParseAddr(from)
 	if err != nil || !publicAddress(addr) {
-		return "", netip.Addr{}, "Agent Loops can’t reach this machine from outside: it has no public address."
+		return "", netip.Addr{}, "Dragon Rider can’t reach this machine from outside: it has no public address."
 	}
 	return addr.Unmap().String(), addr.Unmap(), ""
 }
@@ -408,6 +408,9 @@ func publicAddress(addr netip.Addr) bool { return controllink.PublicAddress(addr
 // the control role on a machine behind NAT can say where it is reached.
 func (m *Methods) helloAnswer(host string) wire.MachineHelloAnswer {
 	answer := wire.MachineHelloAnswer{Capabilities: capabilities()}
+	if machine := m.records.Host(host); machine != nil {
+		answer.Environment = new(m.s.machineEnvironment(*machine))
+	}
 	if from, ok := m.router.UplinkAddress(host); ok {
 		if addr, err := netip.ParseAddr(from); err == nil && publicAddress(addr) {
 			answer.Address = new(addr.Unmap().String())

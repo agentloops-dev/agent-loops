@@ -93,10 +93,10 @@ final class CallAppInput: MeetingInput {
         let description = CATapDescription(stereoMixdownOfProcesses: processes)
         description.muteBehavior = .unmuted
         description.isPrivate = true
-        description.name = "Agent Loops meeting"
+        description.name = "Dragon Rider meeting"
         try check(AudioHardwareCreateProcessTap(description, &tap), "process tap")
         let aggregate: [String: Any] = [
-            kAudioAggregateDeviceNameKey: "Agent Loops meeting",
+            kAudioAggregateDeviceNameKey: "Dragon Rider meeting",
             kAudioAggregateDeviceUIDKey: "dev.agentloops.meeting.\(UUID().uuidString)",
             kAudioAggregateDeviceIsPrivateKey: true,
             kAudioAggregateDeviceTapAutoStartKey: true,

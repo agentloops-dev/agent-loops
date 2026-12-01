@@ -1,3 +1,5 @@
+import { Capability } from "../protocol/capabilities.generated";
+import { WorkPlanningPage } from "./WorkPlanningPage";
 import { routeHash } from "../route";
 import type { Store } from "../model/store";
 import type { WorkLaneColumn, WorkLaneIssue } from "../protocol/generated";
@@ -12,7 +14,12 @@ export function useLaneBoard(store: Store, project: string, hostKey: string, ref
   return usePlanningRows(store, project, hostKey, refresh, readLanes);
 }
 
-export function WorkLaneBoard({ lanes }: { lanes: WorkLaneColumn[] }) {
+export function WorkLanesPage({ store }: { store: Store }) {
+  return <WorkPlanningPage store={store} kind="lanes" capability={Capability.workLaneBoard1} read={readLanes}
+    render={(items) => <WorkLaneBoard lanes={items} />} />;
+}
+
+function WorkLaneBoard({ lanes }: { lanes: WorkLaneColumn[] }) {
   return (
     <section class="work-lanes" aria-labelledby="work-lanes-title">
       <h2 id="work-lanes-title">Lane board</h2>

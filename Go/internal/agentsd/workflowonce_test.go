@@ -186,7 +186,7 @@ func TestAnAgentSetsAnAlarm(t *testing.T) {
 	}
 }
 
-// A time wait that came while Agent Loops was off says how late, and past the grace that it
+// A time wait that came while Dragon Rider was off says how late, and past the grace that it
 // passed.
 func TestALateTimeWaitSaysHowLate(t *testing.T) {
 	t.Parallel()
@@ -199,7 +199,7 @@ func TestALateTimeWaitSaysHowLate(t *testing.T) {
 	if s := timedOutWords(w, wire.DateOf(deadline.Time().Add(20*time.Minute))); !strings.Contains(s, "(09:00), 20 minutes late") {
 		t.Fatal(s)
 	}
-	if s := timedOutWords(w, wire.DateOf(deadline.Time().Add(3*time.Hour))); !strings.Contains(s, "passed while Agent Loops was off") || !strings.Contains(s, "3 hours late") {
+	if s := timedOutWords(w, wire.DateOf(deadline.Time().Add(3*time.Hour))); !strings.Contains(s, "passed while Dragon Rider was off") || !strings.Contains(s, "3 hours late") {
 		t.Fatal(s)
 	}
 }

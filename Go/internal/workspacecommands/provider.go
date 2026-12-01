@@ -129,7 +129,7 @@ type Provider struct {
 	// os.LookupEnv when nil.
 	Fetch Fetcher
 	Env   Environment
-	// Folder is where it keeps what it makes for itself, such as the Agent Loops ssh key of
+	// Folder is where it keeps what it makes for itself, such as the Dragon Rider ssh key of
 	// a DigitalOcean provider (#6073): the folder it was started in. None keeps nothing.
 	Folder string
 	// google keeps Google Cloud's access tokens until they end.
@@ -236,8 +236,12 @@ func (p *Provider) listed(listing Listing) ([]Workspace, error) {
 // runListing runs a listing's request or command, and gives its outcome and the
 // function that reads the output into a value.
 func (p *Provider) runListing(listing Listing) (Outcome, func([]byte) (any, error), error) {
+	return p.runListingWithValues(listing, nil)
+}
+
+func (p *Provider) runListingWithValues(listing Listing, values map[string]string) (Outcome, func([]byte) (any, error), error) {
 	if listing.Request != nil {
-		answer, err := p.call(*listing.Request, map[string]string{}, p.Timing.Quick, "listing workspaces")
+		answer, err := p.call(*listing.Request, values, p.Timing.Quick, "listing workspaces")
 		if err != nil {
 			return Outcome{}, nil, err
 		}
@@ -284,15 +288,19 @@ func jsonRows(listing Listing, output []byte, read func([]byte) (any, error)) ([
 	}
 	var rows []map[string]string
 	for _, item := range array {
-		row := map[string]string{}
-		for key, path := range listing.Shape.Fields {
-			if text, ok := PathText(path, item); ok && text != "" {
-				row[key] = text
-			}
-		}
-		rows = append(rows, row)
+		rows = append(rows, jsonRow(listing.Shape, item))
 	}
 	return rows, nil
+}
+
+func jsonRow(shape Shape, item any) map[string]string {
+	row := map[string]string{}
+	for key, path := range shape.Fields {
+		if text, ok := PathText(path, item); ok && text != "" {
+			row[key] = text
+		}
+	}
+	return row
 }
 
 // notAnArray is the failure when a listing's output has no array at its items path.

@@ -1264,6 +1264,27 @@
       }
     },
     {
+      "name": "agents/setRefs",
+      "x-capability": "agents.refs/1",
+      "paramStructure": "by-name",
+      "params": [
+        {
+          "name": "params",
+          "required": true,
+          "schema": {
+            "$ref": "schema/sessions.schema.json#/definitions/SetRefsRequest"
+          }
+        }
+      ],
+      "result": {
+        "name": "result",
+        "schema": {
+          "$ref": "schema/sessions.schema.json#/definitions/Agent"
+        }
+      },
+      "description": "Add or remove individual work refs by full identity. Reject a stale expected revision."
+    },
+    {
       "name": "agents/setSandbox",
       "x-capability": "agents/1",
       "tags": [

@@ -6,7 +6,7 @@ import UIKit
 
 /// The remote's state, part of `RemoteModel` (#5383): see `RemoteModel.swift`.
 extension RemoteModel {
-    // MARK: Share ▸ Agent Loops (#4915)
+    // MARK: Share ▸ Dragon Rider (#4915)
 
     /// What the share extension left in the app group, if anything, offered to New session in
     /// the folder last used there (`newSessionFolder`), which the person can change with the

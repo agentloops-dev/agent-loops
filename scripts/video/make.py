@@ -236,7 +236,7 @@ class Video:
         self.client = Client(self.root)
         # Agents call the person by the Mac account's first name; on camera it is a made-up one.
         self.rpc("person/set", {"name": "Sam"})
-        self.host_app = REPO / "build/DD/Build/Products/Debug/Agent Loops.app"
+        self.host_app = REPO / "build/DD/Build/Products/Debug/Dragon Rider.app"
         self.stopping = False
         threading.Thread(target=self._permissions, daemon=True).start()
 
@@ -253,11 +253,11 @@ class Video:
             run("sh", "-c", "xcodegen generate >/dev/null && scripts/build-cache.sh xcodebuild -scheme AgentsHost "
                 "-destination 'platform=macOS' -configuration Debug -derivedDataPath build/DD "
                 "-skipPackagePluginValidation build", cwd=REPO)
-        built = REPO / "build/DD/Build/Products/Debug/Agent Loops.app"
+        built = REPO / "build/DD/Build/Products/Debug/Dragon Rider.app"
         if not built.is_dir():
             raise RuntimeError(f"no build at {built}: run without --no-build")
         # A copy outside the checkout, so the title names no worktree (as --outside-checkout).
-        app = Path(self.root) / "app/Agent Loops.app"
+        app = Path(self.root) / "app/Dragon Rider.app"
         app.parent.mkdir(parents=True)
         run("ditto", built, app)
         # The window's own defaults: a fresh root starts with none, as a newcomer's window.
@@ -277,7 +277,7 @@ class Video:
             flags += ["--env", kv]
         run(*clean, "open", *flags, app, "--args", "--walk", f"run-{slug}", "--appearance", "light",
             "-ApplePersistenceIgnoreState", "YES")
-        pattern = f"Agent Loops\\.app/Contents/MacOS/Agents( Host)? --walk run-{slug}( |$)"
+        pattern = f"Dragon Rider\\.app/Contents/MacOS/Agents( Host)? --walk run-{slug}( |$)"
         self.wait_until(lambda: run("pgrep", "-f", pattern, check=False), timeout=20, what="the window's process")
         self.env["APP_PID"] = run("pgrep", "-f", pattern).splitlines()[0]
         # The host the first open sets up keeps its socket under host/; the scene's

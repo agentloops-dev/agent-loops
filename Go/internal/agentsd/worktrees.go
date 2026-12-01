@@ -122,7 +122,7 @@ type sizedAt struct {
 
 // ensureExcluded keeps the worktrees folder out of the repository's view of the folder.
 func ensureExcluded(commonDir string) error {
-	if err := excludeLine(commonDir, "# Worktrees the Agent Loops app makes for its agents.", "/.agents/worktrees/"); err != nil {
+	if err := excludeLine(commonDir, "# Worktrees the Dragon Rider app makes for its agents.", "/.agents/worktrees/"); err != nil {
 		return worktreeFailed("Could not keep the worktrees out of the folder: " + err.Error())
 	}
 	return nil
@@ -790,6 +790,9 @@ func (d *Daemon) removeWorktree(r wire.WorktreeRemovalRequest) (wire.WorktreeRem
 	}
 	folder := store.FolderPath(r.Folder)
 	if isDir(f.root) && !f.entry.prunable {
+		if err := d.checkpointDocuments(folder, f.root, "", "unknown"); err != nil {
+			return wire.WorktreeRemoved{}, worktreeFailed("Could not save artifact versions: " + err.Error())
+		}
 		args := []string{"worktree", "remove"}
 		if f.uncommitted > 0 {
 			args = append(args, "--force")

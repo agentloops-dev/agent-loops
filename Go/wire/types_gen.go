@@ -164,6 +164,8 @@ type AddFolderRequest struct {
 
 // What either announce is answered with: who the new party now is.
 type Admitted struct {
+	Environment *MachineEnvironment `json:"environment,omitzero"`
+
 	Client *UUID `json:"client,omitzero"`
 
 	Host *MachineRef `json:"host,omitzero"`
@@ -185,6 +187,20 @@ const AfterTurnArchive AfterTurn = "archive"
 type Agent struct {
 	ID UUID `json:"id"`
 
+	AllowanceHandoff *AllowanceHandoff `json:"allowanceHandoff,omitzero"`
+
+	PredecessorID *UUID `json:"predecessorID,omitzero"`
+
+	LogicalChildID *UUID `json:"logicalChildID,omitzero"`
+
+	ReplacementCount *int64 `json:"replacementCount,omitzero"`
+
+	HandoffNoticeIDs []UUID `json:"handoffNoticeIDs,omitzero"`
+
+	HandoffAccepted *bool `json:"handoffAccepted,omitzero"`
+
+	HandoffDispatchStarted *bool `json:"handoffDispatchStarted,omitzero"`
+
 	// Where this record's last change is in its host's order of changes (#4785): a number per host that goes up with each change to any of its records, kept on disk. Ask for the records changed since with ListRequest.changedSince.
 	Revision *int64 `json:"revision,omitzero"`
 
@@ -204,6 +220,9 @@ type Agent struct {
 
 	// Where priority comes from (#5846); absent is none.
 	PrioritySource *SessionPrioritySource `json:"prioritySource,omitzero"`
+
+	// Why this session's next turn waits for project admission. Absent when its turn is eligible or no turn is pending.
+	CapacityWait *string `json:"capacityWait,omitzero"`
 
 	State AgentState `json:"state"`
 
@@ -362,6 +381,16 @@ type Agent struct {
 
 	// What is going on in the session, in a few sentences, sent by the working agent when its status changes. Absent until one is written.
 	Summary *SessionSummary `json:"summary,omitzero"`
+
+	WorksOn []SessionWorkRef `json:"worksOn,omitzero"`
+
+	RefsRevision *int64 `json:"refsRevision,omitzero"`
+
+	UnresolvedRefs []UnresolvedSessionRef `json:"unresolvedRefs,omitzero"`
+
+	LegacyRefScope *SessionRefScope `json:"legacyRefScope,omitzero"`
+
+	RemovedWorkRefs []SessionWorkRef `json:"removedWorkRefs,omitzero"`
 }
 
 type AgentArchivedReason string
@@ -666,6 +695,31 @@ type AgentsImportRequest struct {
 	Folder *URL `json:"folder,omitzero"`
 }
 
+type AllowanceContinuation string
+
+const AllowanceContinuationOff AllowanceContinuation = "off"
+const AllowanceContinuationWhenBack AllowanceContinuation = "whenBack"
+const AllowanceContinuationNewSession AllowanceContinuation = "newSession"
+
+type AllowanceHandoff struct {
+	SuccessorID UUID `json:"successorID"`
+
+	TurnID UUID `json:"turnID"`
+
+	At Date `json:"at"`
+
+	NoticePending *bool `json:"noticePending,omitzero"`
+
+	Status AllowanceHandoffStatus `json:"status"`
+}
+
+type AllowanceHandoffStatus string
+
+const AllowanceHandoffStatusPending AllowanceHandoffStatus = "pending"
+const AllowanceHandoffStatusAccepted AllowanceHandoffStatus = "accepted"
+const AllowanceHandoffStatusFailed AllowanceHandoffStatus = "failed"
+const AllowanceHandoffStatusReview AllowanceHandoffStatus = "review"
+
 type AllowanceReading struct {
 	Window *string `json:"window,omitzero"`
 
@@ -956,6 +1010,61 @@ type Artifact struct {
 
 	// Total bytes in the current version, when known.
 	Size *int64 `json:"size,omitzero"`
+}
+
+// A machine reads or captures a bound document in one of its joined folders.
+type ArtifactDocumentAsk struct {
+	Folder URL `json:"folder"`
+
+	Topic string `json:"topic"`
+
+	ID string `json:"id"`
+
+	Path string `json:"path"`
+
+	Mode string `json:"mode"`
+
+	Branch *string `json:"branch,omitzero"`
+
+	Revision *string `json:"revision,omitzero"`
+
+	Head *string `json:"head,omitzero"`
+
+	KnownContent *string `json:"knownContent,omitzero"`
+
+	CaptureID *string `json:"captureID,omitzero"`
+
+	Capture *string `json:"capture,omitzero"`
+
+	Author *string `json:"author,omitzero"`
+
+	Cursor *string `json:"cursor,omitzero"`
+
+	Layer *ArtifactLayerPut `json:"layer,omitzero"`
+}
+
+// An owned document to check out in the joined folder.
+type ArtifactDocumentBinding struct {
+	ID string `json:"id"`
+
+	Path string `json:"path"`
+}
+
+// The bound document head, or the accepted capture when the request contains bytes.
+type ArtifactDocumentState struct {
+	Head string `json:"head"`
+
+	Content string `json:"content"`
+
+	Diverged bool `json:"diverged"`
+
+	Restore *bool `json:"restore,omitzero"`
+
+	Bindings []ArtifactDocumentBinding `json:"bindings,omitzero"`
+
+	Next *string `json:"next,omitzero"`
+
+	Layer *ArtifactLayer `json:"layer,omitzero"`
 }
 
 // artifacts/get: an artifact by its ref, the head for a name (agents:artifact:<topic>#<id>) or one version for a digest (agents:artifact:<topic>#sha256:…).
@@ -1592,6 +1701,11 @@ type AutoPreviewRequest struct {
 	Needs *ACPPromptCapabilities `json:"needs,omitzero"`
 }
 
+type AutoSelectionMode string
+
+const AutoSelectionModeOrdered AutoSelectionMode = "ordered"
+const AutoSelectionModeWeighted AutoSelectionMode = "weighted"
+
 // The person's Auto settings (#2658, FR-017), in <settings>/auto.json: the order Auto tries the runtimes in (one not named goes last, in the shipped order), the runtimes it never uses, and their own values for cells.
 type AutoSettings struct {
 	Order []string `json:"order"`
@@ -1599,6 +1713,16 @@ type AutoSettings struct {
 	Excluded []string `json:"excluded"`
 
 	Overrides []AutoOverride `json:"overrides"`
+
+	SelectionMode *AutoSelectionMode `json:"selectionMode,omitzero"`
+
+	// Runtime weights from 0 to 100. An absent weight is 1.
+	Weights map[string]int64 `json:"weights,omitzero"`
+
+	AllowanceContinuation *AllowanceContinuation `json:"allowanceContinuation,omitzero"`
+
+	// Revision of the Auto part saved by the control plane.
+	SelectionRevision *int64 `json:"selectionRevision,omitzero"`
 
 	SetBy *PolicySetBy `json:"setBy,omitzero"`
 }
@@ -4218,6 +4342,10 @@ type ControlInstallProgress struct {
 }
 
 type ControlMachine struct {
+	Group *string `json:"group,omitzero"`
+
+	Environment *MachineEnvironment `json:"environment,omitzero"`
+
 	ID MachineRef `json:"id"`
 
 	Name string `json:"name"`
@@ -4467,9 +4595,6 @@ type ControlStatus struct {
 
 	// Who this client belongs to (#994).
 	Person *ControlPerson `json:"person,omitzero"`
-
-	// The one line to run on a server so that it asks to join as this client's person, with no code (#994).
-	JoinCommand *string `json:"joinCommand,omitzero"`
 }
 
 type Cost struct {
@@ -9859,6 +9984,13 @@ type MachineEnroll struct {
 	PendingSetup *bool `json:"pendingSetup,omitzero"`
 }
 
+type MachineEnvironment string
+
+const MachineEnvironmentDevelopment MachineEnvironment = "development"
+const MachineEnvironmentTest MachineEnvironment = "test"
+const MachineEnvironmentStaging MachineEnvironment = "staging"
+const MachineEnvironmentProduction MachineEnvironment = "production"
+
 // A machine's EventsPage in events/listAll (#5592).
 type MachineEventsPage struct {
 	Machine MachineRef `json:"machine"`
@@ -9938,6 +10070,247 @@ type MachineForgeList struct {
 	List ForgeList `json:"list"`
 }
 
+type MachineGroup struct {
+	ID string `json:"id"`
+
+	Name string `json:"name"`
+
+	Provider ProviderID `json:"provider"`
+
+	ProviderGroup string `json:"providerGroup"`
+
+	Environment MachineEnvironment `json:"environment"`
+
+	Owner string `json:"owner"`
+
+	Install *MachineGroupInstallApproval `json:"install,omitzero"`
+
+	ListedAt *Date `json:"listedAt,omitzero"`
+
+	ListProblem *string `json:"listProblem,omitzero"`
+
+	Desired *int64 `json:"desired,omitzero"`
+
+	Min *int64 `json:"min,omitzero"`
+
+	Max *int64 `json:"max,omitzero"`
+
+	Rev int64 `json:"rev"`
+
+	Forgotten *bool `json:"forgotten,omitzero"`
+
+	ForgottenAt *Date `json:"forgottenAt,omitzero"`
+
+	Members []MachineGroupMember `json:"members"`
+
+	Next *string `json:"next,omitzero"`
+}
+
+type MachineGroupApproveInstall struct {
+	ID string `json:"id"`
+
+	NewMembers bool `json:"newMembers"`
+
+	SSH MachineGroupSSH `json:"ssh"`
+
+	Rev int64 `json:"rev"`
+}
+
+type MachineGroupDiscover struct {
+	Provider ProviderID `json:"provider"`
+}
+
+type MachineGroupDiscovered struct {
+	ID string `json:"id"`
+
+	Name string `json:"name"`
+
+	State string `json:"state"`
+
+	Desired *int64 `json:"desired,omitzero"`
+
+	Min *int64 `json:"min,omitzero"`
+
+	Max *int64 `json:"max,omitzero"`
+
+	Registered bool `json:"registered"`
+}
+
+type MachineGroupDiscovery struct {
+	Groups []MachineGroupDiscovered `json:"groups"`
+
+	More *int64 `json:"more,omitzero"`
+}
+
+type MachineGroupGet struct {
+	ID string `json:"id"`
+
+	Cursor *string `json:"cursor,omitzero"`
+
+	Limit *int64 `json:"limit,omitzero"`
+}
+
+type MachineGroupHistory struct {
+	Events []MachineGroupHistoryEvent `json:"events"`
+
+	Next *string `json:"next,omitzero"`
+}
+
+type MachineGroupHistoryEvent struct {
+	ID *string `json:"id,omitzero"`
+
+	At Date `json:"at"`
+
+	State string `json:"state"`
+
+	Description *string `json:"description,omitzero"`
+}
+
+type MachineGroupHistoryQuery struct {
+	ID string `json:"id"`
+
+	Cursor *string `json:"cursor,omitzero"`
+}
+
+type MachineGroupInstallAgain struct {
+	ID string `json:"id"`
+
+	Member string `json:"member"`
+}
+
+type MachineGroupInstallApproval struct {
+	ApprovedBy string `json:"approvedBy"`
+
+	ApprovedAt Date `json:"approvedAt"`
+
+	NewMembers bool `json:"newMembers"`
+
+	SSH MachineGroupSSH `json:"ssh"`
+}
+
+type MachineGroupLinkMember struct {
+	ID string `json:"id"`
+
+	Member string `json:"member"`
+
+	Machine MachineRef `json:"machine"`
+}
+
+type MachineGroupListQuery struct {
+	Provider *ProviderID `json:"provider,omitzero"`
+
+	Environment *MachineEnvironment `json:"environment,omitzero"`
+}
+
+type MachineGroupMember struct {
+	ProviderId string `json:"providerId"`
+
+	Name string `json:"name"`
+
+	State string `json:"state"`
+
+	Address *string `json:"address,omitzero"`
+
+	Machine *MachineRef `json:"machine,omitzero"`
+
+	SeenAt Date `json:"seenAt"`
+
+	MissingSince *Date `json:"missingSince,omitzero"`
+
+	Install *MachineGroupMemberInstall `json:"install,omitzero"`
+}
+
+type MachineGroupMemberInstall struct {
+	State string `json:"state"`
+
+	At Date `json:"at"`
+
+	Failure *string `json:"failure,omitzero"`
+}
+
+type MachineGroupRegister struct {
+	Provider ProviderID `json:"provider"`
+
+	ProviderGroup string `json:"providerGroup"`
+
+	Environment MachineEnvironment `json:"environment"`
+
+	Name *string `json:"name,omitzero"`
+}
+
+type MachineGroupRemove struct {
+	ID string `json:"id"`
+
+	RemoveMachines bool `json:"removeMachines"`
+
+	Rev int64 `json:"rev"`
+}
+
+type MachineGroupRequest struct {
+	ID string `json:"id"`
+}
+
+type MachineGroupRevision struct {
+	ID string `json:"id"`
+
+	Rev int64 `json:"rev"`
+}
+
+type MachineGroupSSH struct {
+	User string `json:"user"`
+
+	Port *int64 `json:"port,omitzero"`
+}
+
+type MachineGroupSet struct {
+	// Approve stopping the running sessions affected by the environment change.
+	ConfirmRunning *bool `json:"confirmRunning,omitzero"`
+
+	ID string `json:"id"`
+
+	Name *string `json:"name,omitzero"`
+
+	Environment *MachineEnvironment `json:"environment,omitzero"`
+
+	Rev int64 `json:"rev"`
+}
+
+type MachineGroupSummary struct {
+	ID string `json:"id"`
+
+	Name string `json:"name"`
+
+	Provider ProviderID `json:"provider"`
+
+	ProviderGroup string `json:"providerGroup"`
+
+	Environment MachineEnvironment `json:"environment"`
+
+	Owner string `json:"owner"`
+
+	Install *MachineGroupInstallApproval `json:"install,omitzero"`
+
+	ListedAt *Date `json:"listedAt,omitzero"`
+
+	ListProblem *string `json:"listProblem,omitzero"`
+
+	Desired *int64 `json:"desired,omitzero"`
+
+	Min *int64 `json:"min,omitzero"`
+
+	Max *int64 `json:"max,omitzero"`
+
+	Rev int64 `json:"rev"`
+
+	Forgotten *bool `json:"forgotten,omitzero"`
+
+	ForgottenAt *Date `json:"forgottenAt,omitzero"`
+
+	MemberCount int64 `json:"memberCount"`
+
+	MachineCount int64 `json:"machineCount"`
+}
+
 // machine/hello, on every connect of an uplink. `implementation` is `swift` or `go` (#1134).
 type MachineHello struct {
 	Host *MachineRef `json:"host,omitzero"`
@@ -9964,6 +10337,8 @@ type MachineHello struct {
 
 // The control plane's answer to machine/hello (#4100): what it can do, so the host asks only what it answers, such as machine/accounts with machine.accounts/1. An older control plane answers {}: no list, so the host asks it nothing new.
 type MachineHelloAnswer struct {
+	Environment *MachineEnvironment `json:"environment,omitzero"`
+
 	// The control plane's capabilities (#1748), as control/status says them to a client.
 	Capabilities []string `json:"capabilities,omitzero"`
 
@@ -10025,6 +10400,10 @@ type MachineInstall struct {
 	Tunnel *bool `json:"tunnel,omitzero"`
 
 	Provider *ProviderID `json:"provider,omitzero"`
+
+	Group *string `json:"group,omitzero"`
+
+	Member *string `json:"member,omitzero"`
 
 	Workspace *string `json:"workspace,omitzero"`
 }
@@ -10139,6 +10518,10 @@ type MachineList struct {
 
 // machines/list (#5283): what to show, as the Machines page asks for it. Every field is optional; with none, the answer is the plain array of up to 200 machines, as before. `query` matches a name, id or label, any case. `state`, `provider`, `os` and `version` each match one value; `labels` matches a machine that has every one. `sort` is name (the default), state, lastSeen (latest first) or version. `limit` is 1 to 200 (default 200); `cursor` is the previous answer's `next`.
 type MachineListQuery struct {
+	Group *string `json:"group,omitzero"`
+
+	Environment *MachineEnvironment `json:"environment,omitzero"`
+
 	Query *string `json:"query,omitzero"`
 
 	State *string `json:"state,omitzero"`
@@ -10353,6 +10736,9 @@ type MachineSetupStep struct {
 
 	// When the next automatic attempt is due, while the step waits to retry.
 	NextAttemptAt *Date `json:"nextAttemptAt,omitzero"`
+
+	// A requested retry is waiting for the machine to start this step.
+	RetryQueued *bool `json:"retryQueued,omitzero"`
 
 	Detail *string `json:"detail,omitzero"`
 
@@ -11660,6 +12046,8 @@ type OptionsResponse struct {
 
 // The organisation's policy (#998, spec 998 FR-001, FR-002): one document, kept by the control plane at v1/policy.json, signed by its control key and sent to every machine that says host.policy/1. Each rule is optional; an absent rule sets no ceiling. Only an admin changes it. The control plane sets version, issued, changedBy and requires; stopAll and budgets.raises change only by policy/stopAll and policy/raise.
 type OrgPolicy struct {
+	SessionEnvironments []MachineEnvironment `json:"sessionEnvironments,omitzero"`
+
 	// One more at each change. A machine refuses a lower one (FR-008).
 	Version int64 `json:"version"`
 
@@ -12032,7 +12420,7 @@ type OrgRoutesMine struct {
 	Routes []OrgRouteMine `json:"routes"`
 }
 
-// Settings ▸ You ▸ Accounts (#3967): one outside account of the person's (gitlab.com, AWS, Slack…). It holds no secret: card and secret are the names of secrets in Settings ▸ You ▸ Secrets, or where one is.
+// Status ▸ Accounts (#3967): one outside account of the person's (gitlab.com, AWS, Slack…). It holds no secret: card and secret are the names of secrets in Status ▸ Secrets, or where one is.
 type OutsideAccount struct {
 	// The service, as its address: gitlab.com, aws.amazon.com.
 	Service string `json:"service"`
@@ -12052,10 +12440,10 @@ type OutsideAccount struct {
 	// What it costs a month, in US dollars. Absent when not known.
 	MonthlyCostUsd *float64 `json:"monthlyCostUsd,omitzero"`
 
-	// The card it bills, by its name in Settings ▸ You ▸ Secrets. Never the number.
+	// The card it bills, by its name in Status ▸ Secrets. Never the number.
 	Card *string `json:"card,omitzero"`
 
-	// Its token or key, by its name in Settings ▸ You ▸ Secrets or where it is. Never the value.
+	// Its token or key, by its name in Status ▸ Secrets or where it is. Never the value.
 	Secret *string `json:"secret,omitzero"`
 
 	// TOTP, passkey, SMS, or absent for none.
@@ -12108,6 +12496,8 @@ type PagesChangedNotification struct {
 }
 
 type ParentNotice struct {
+	RuntimeID *string `json:"runtimeID,omitzero"`
+
 	ID UUID `json:"id"`
 
 	About UUID `json:"about"`
@@ -12130,6 +12520,7 @@ const ParentNoticeChangeParent ParentNoticeChange = "parent"
 const ParentNoticeChangeNoParent ParentNoticeChange = "noParent"
 const ParentNoticeChangeJoined ParentNoticeChange = "joined"
 const ParentNoticeChangeLeft ParentNoticeChange = "left"
+const ParentNoticeChangeReplaced ParentNoticeChange = "replaced"
 
 // An outbox (#7538): pending goes with the next turn, in the same record write that takes its words; sent is what that turn took, until the runtime answers it.
 type ParentNotices struct {
@@ -13119,6 +13510,7 @@ const PolicyRuleNameRuntimes PolicyRuleName = "runtimes"
 const PolicyRuleNameMarketplacesAllowed PolicyRuleName = "marketplaces.allowed"
 const PolicyRuleNameMarketplacesCustomServers PolicyRuleName = "marketplaces.customServers"
 const PolicyRuleNameEnvironment PolicyRuleName = "environment"
+const PolicyRuleNameSessionEnvironments PolicyRuleName = "sessionEnvironments"
 const PolicyRuleNameConnectorTools PolicyRuleName = "connectorTools"
 const PolicyRuleNameCommitTrailersManagedBy PolicyRuleName = "commitTrailers.Managed-by"
 const PolicyRuleNameCommitTrailersRuntime PolicyRuleName = "commitTrailers.Runtime"
@@ -13134,6 +13526,8 @@ const PolicyRuleNameCommitTrailersApprovedBy PolicyRuleName = "commitTrailers.Ap
 
 // The rules a layer sets (#2957, data-model.md "PolicyRules"): the same shape on the organisation, your and a folder's layer (FR-002). Every field is optional: absent sets nothing.
 type PolicyRules struct {
+	SessionEnvironments []MachineEnvironment `json:"sessionEnvironments,omitzero"`
+
 	PermissionMode *PermissionLevel `json:"permissionMode,omitzero"`
 
 	PermissionRequests *ClientPermissionMode `json:"permissionRequests,omitzero"`
@@ -13390,6 +13784,36 @@ type Project struct {
 	Repository *ProjectRepository `json:"repository,omitzero"`
 }
 
+type ProjectAdmissionConfigure struct {
+	Folder URL `json:"folder"`
+
+	Limits *ProjectAdmissionLimits `json:"limits,omitzero"`
+}
+
+type ProjectAdmissionLimits struct {
+	Working int64 `json:"working"`
+
+	Total int64 `json:"total"`
+
+	Pending int64 `json:"pending"`
+}
+
+type ProjectAdmissionSummary struct {
+	Preparing bool `json:"preparing"`
+
+	Active bool `json:"active"`
+
+	Available bool `json:"available"`
+
+	Limits ProjectAdmissionLimits `json:"limits"`
+
+	Working int64 `json:"working"`
+
+	Total int64 `json:"total"`
+
+	ReadAt Date `json:"readAt"`
+}
+
 // One board in a project's Tasks slot (#3282): a GitHub Projects board, a Jira board, a Linear team, a GitLab group board or an Azure Boards board (a team's, #3816), by its address and a name (the team's). Work's Issues and Timeline narrow to one. A client sends name and url; the control plane reads forge, key and site from the url.
 type ProjectBoard struct {
 	Name string `json:"name"`
@@ -13452,6 +13876,38 @@ type ProjectMachineFolders struct {
 	MachineName string `json:"machineName"`
 
 	Folders []string `json:"folders"`
+}
+
+type ProjectPendingStart struct {
+	ID UUID `json:"id"`
+
+	Machine string `json:"machine"`
+
+	At Date `json:"at"`
+
+	Title *string `json:"title,omitzero"`
+
+	Wait string `json:"wait"`
+}
+
+type ProjectPendingStartCancel struct {
+	Folder URL `json:"folder"`
+
+	ID UUID `json:"id"`
+}
+
+type ProjectPendingStarts struct {
+	Starts []ProjectPendingStart `json:"starts"`
+
+	After *string `json:"after,omitzero"`
+}
+
+type ProjectPendingStartsRequest struct {
+	Folder URL `json:"folder"`
+
+	After *string `json:"after,omitzero"`
+
+	Limit *int64 `json:"limit,omitzero"`
 }
 
 // The clone address and default branch for a project. An empty branch uses the remote default.
@@ -13603,12 +14059,15 @@ type ProviderCarry struct {
 
 	Record JSONValue `json:"record"`
 
+	// The three group calls require providers.carry/5.
 	Call string `json:"call"`
 
+	// The provider group ID for group_members and group_history.
 	Workspace *string `json:"workspace,omitzero"`
 
 	Name *string `json:"name,omitzero"`
 
+	// For group reads, a ProviderGroupPageOptions value.
 	Options JSONValue `json:"options,omitzero"`
 
 	FirstBoot *string `json:"firstBoot,omitzero"`
@@ -13657,11 +14116,47 @@ type ProviderGroup struct {
 	Group *string `json:"group,omitzero"`
 }
 
+type ProviderGroupHistoryPage struct {
+	History []MachineGroupHistoryEvent `json:"history"`
+
+	Next *string `json:"next,omitzero"`
+}
+
+type ProviderGroupMembersPage struct {
+	Members []MachineInfo `json:"members"`
+
+	Next *string `json:"next,omitzero"`
+}
+
+type ProviderGroupPageOptions struct {
+	Cursor *string `json:"cursor,omitzero"`
+}
+
+type ProviderGroupsPage struct {
+	Groups []ProviderMachineGroup `json:"groups"`
+
+	Next *string `json:"next,omitzero"`
+}
+
 type ProviderID string
 
 // providers/list and control/providersChanged.
 type ProviderList struct {
 	Providers []ProviderSummary `json:"providers"`
+}
+
+type ProviderMachineGroup struct {
+	ID string `json:"id"`
+
+	Name string `json:"name"`
+
+	State string `json:"state"`
+
+	Desired *int64 `json:"desired,omitzero"`
+
+	Min *int64 `json:"min,omitzero"`
+
+	Max *int64 `json:"max,omitzero"`
 }
 
 // A provider connected with OAuth (#6072): whose account and team its machine's token is for, and whether the provider still takes it. Never a token.
@@ -13810,6 +14305,7 @@ type ProviderSummary struct {
 
 	Secrets map[string]bool `json:"secrets"`
 
+	// Includes groups when the provider serves both groups_list and group_members.
 	Capabilities []string `json:"capabilities"`
 
 	Contract int64 `json:"contract"`
@@ -15546,7 +16042,7 @@ type SecretLeftOn struct {
 	At string `json:"at"`
 }
 
-// secrets/setNeedsApproval (#4014): a person turns Ask before use on or off for a secret of this machine's secrets.env, or for one session's (agentID). On takes the value out of the plain file and seals it to this machine; off puts it back. The flag of a secret of the person's (Settings ▸ You ▸ Secrets) is its client's to seal, so it is refused here.
+// secrets/setNeedsApproval (#4014): a person turns Ask before use on or off for a secret of this machine's secrets.env, or for one session's (agentID). On takes the value out of the plain file and seals it to this machine; off puts it back. The flag of a secret of the person's (Status ▸ Secrets) is its client's to seal, so it is refused here.
 type SecretNeedsApprovalRequest struct {
 	Name string `json:"name"`
 
@@ -15966,6 +16462,14 @@ type SessionCallReply struct {
 
 // machines/sessionEnded through machine/machines, then agents/endedElsewhere (#2927): a session started from another machine has ended, so its starter's wait on agent.ended can wake. The host sends machine as the starter's machine; the control plane sends it on as the ended session's.
 type SessionEnded struct {
+	PredecessorID *UUID `json:"predecessorID,omitzero"`
+
+	SuccessorID *UUID `json:"successorID,omitzero"`
+
+	RuntimeID *string `json:"runtimeID,omitzero"`
+
+	FinalSessionID *UUID `json:"finalSessionID,omitzero"`
+
 	Machine string `json:"machine"`
 
 	Session UUID `json:"session"`
@@ -16052,6 +16556,38 @@ const SessionPrioritySourceIssue SessionPrioritySource = "issue"
 const SessionPrioritySourceStarter SessionPrioritySource = "starter"
 const SessionPrioritySourceNone SessionPrioritySource = "none"
 
+type SessionRefInput struct {
+	Key SessionRefKey `json:"key"`
+
+	ScopePath *string `json:"scopePath,omitzero"`
+
+	ItemKey *string `json:"itemKey,omitzero"`
+}
+
+type SessionRefKey struct {
+	Provider string `json:"provider"`
+
+	Instance string `json:"instance"`
+
+	ScopeKind string `json:"scopeKind"`
+
+	ScopeID string `json:"scopeID"`
+
+	ItemKind string `json:"itemKind"`
+
+	ItemID string `json:"itemID"`
+}
+
+type SessionRefScope struct {
+	Provider string `json:"provider"`
+
+	Instance string `json:"instance"`
+
+	ScopeKind string `json:"scopeKind"`
+
+	ScopeID string `json:"scopeID"`
+}
+
 // A secret kept for one session only (#3548): only that session's agent can use it (fill_secret, its environment, its MCP servers), and its host deletes it when the session is archived. No value.
 type SessionSecret struct {
 	AgentID UUID `json:"agentID"`
@@ -16131,6 +16667,16 @@ type SessionSummaryState string
 const SessionSummaryStateWriting SessionSummaryState = "writing"
 const SessionSummaryStateWritten SessionSummaryState = "written"
 const SessionSummaryStateFailed SessionSummaryState = "failed"
+
+type SessionWorkRef struct {
+	Ref SessionRefInput `json:"ref"`
+
+	Owner SessionLabelOwner `json:"owner"`
+
+	AddedAt Date `json:"addedAt"`
+
+	LegacyLabel *string `json:"legacyLabel,omitzero"`
+}
 
 type SessionsListRequest struct {
 	RuntimeID string `json:"runtimeID"`
@@ -16253,6 +16799,18 @@ type SetProviderRequest struct {
 	RuntimeID string `json:"runtimeID"`
 
 	ProviderID string `json:"providerID"`
+}
+
+type SetRefsRequest struct {
+	AgentID UUID `json:"agentID"`
+
+	Add []SessionRefInput `json:"add,omitzero"`
+
+	Remove []SessionRefKey `json:"remove,omitzero"`
+
+	KeepLabels []string `json:"keepLabels,omitzero"`
+
+	ExpectedRevision *int64 `json:"expectedRevision,omitzero"`
 }
 
 type SetSandboxRequest struct {
@@ -17184,6 +17742,8 @@ type StartRequest struct {
 
 	// Puts the new session under this lead at once (#7538), with the checks of agents/setParent: a live session on this host labelled lead, within the depth and child limits.
 	ParentID *UUID `json:"parentID,omitzero"`
+
+	WorksOn []SessionRefInput `json:"worksOn,omitzero"`
 }
 
 // The agent on another machine that started a session with start_session (#2887). The control plane writes machine and who; the asking host writes agent.
@@ -17961,6 +18521,12 @@ type UnqueueRequest struct {
 	PromptID UUID `json:"promptID"`
 }
 
+type UnresolvedSessionRef struct {
+	Label string `json:"label"`
+
+	Reason string `json:"reason"`
+}
+
 // A copy of your layer on disk that fails the signature check (#3230): signed with a person key this machine does not have, such as on another Mac before the root moved here. Shown, never applied, until the person signs it again here (policy/settleUntrustedYours).
 type UntrustedYourPolicy struct {
 	// The kept file's name in the settings folder: policy-yours.json, or policy-yours.json.untrusted-<time> once a change here kept it aside (#3122).
@@ -18353,6 +18919,9 @@ type UserSettingsChanged struct {
 type UserSettingsPart struct {
 	Part UserSettingsPartName `json:"part"`
 
+	// For an Auto selection patch. Zero means no saved revision. Value may contain selectionMode and weight changes; null removes a weight.
+	ExpectedRevision *int64 `json:"expectedRevision,omitzero"`
+
 	Value JSONValue `json:"value"`
 }
 
@@ -18372,6 +18941,10 @@ const UserSettingsPartNamePerson UserSettingsPartName = "person"
 const UserSettingsPartNameAuto UserSettingsPartName = "auto"
 const UserSettingsPartNameRetention UserSettingsPartName = "retention"
 const UserSettingsPartNameArtifactFeatures UserSettingsPartName = "artifactFeatures"
+
+type UserSettingsPartSaved struct {
+	Auto *AutoSettings `json:"auto,omitzero"`
+}
 
 // user/suspended (#1002, FR-018): to each machine of a suspended person, at hello before its settings and within 5 seconds of a change; off: true ends it.
 type UserSuspended struct {

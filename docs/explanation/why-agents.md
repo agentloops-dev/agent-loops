@@ -1,19 +1,19 @@
 ---
 diataxis: explanation
 devices: [mac, iphone, ipad, server]
-description: Why Agent Loops is agentic software delivery (idea to epic, epic to merged pull request, deployment and rollback), how it runs the coding agents you already use, and when something else is the better choice.
+description: Why Dragon Rider is agentic software delivery (idea to epic, epic to merged pull request, deployment and rollback), how it runs the coding agents you already use, and when something else is the better choice.
 ---
 
-# Why Agent Loops
+# Why Dragon Rider
 
-**Agent Loops is agentic software delivery. Agents take the work from idea to epic, from epic
+**Dragon Rider is agentic software delivery. Agents take the work from idea to epic, from epic
 to merged pull request, and through deployment and rollback. A person is not necessary for
-each step. Keep your editor and your coding agent: Agent Loops runs them, shows which one
+each step. Keep your editor and your coding agent: Dragon Rider runs them, shows which one
 needs you, and lets you answer them from your phone.**
 
 ## The three parts of delivery
 
-"Software delivery" is the work from an idea to code that runs in production. Agent Loops
+"Software delivery" is the work from an idea to code that runs in production. Dragon Rider
 puts agents on all of it, not only on the code, and it names the three parts so nobody
 reads "delivery" as CI/CD only:
 
@@ -24,7 +24,7 @@ reads "delivery" as CI/CD only:
   ready. Each agent works on a branch of its own, takes turns with what it shares, waits
   for CI, fixes what fails and lands its pull request. You approve only the changes that
   need a person. See [Agents that work together, and on their own](#agents-that-work-together-and-on-their-own).
-- **Deployment and rollback.** Agent Loops reads your deploys from the systems that do
+- **Deployment and rollback.** Dragon Rider reads your deploys from the systems that do
   them, and shows what is live, its health and each rollback. Agents that deploy, watch
   and roll back by themselves are the part that comes next. See
   [The deploy model](deploys.md).
@@ -32,12 +32,12 @@ reads "delivery" as CI/CD only:
 ## It is not an editor
 
 An editor with an agent in it is built for one task at a time: you ask, you watch, you
-accept. Agent Loops is built for five agents on five tasks while you are in a meeting. It has no
+accept. Dragon Rider is built for five agents on five tasks while you are in a meeting. It has no
 editor of its own. Open the same folder in yours whenever you like.
 
 ## It runs the agents you already have
 
-Agent Loops starts the coding tools you already use (Claude, Codex, Antigravity, Grok,
+Dragon Rider starts the coding tools you already use (Claude, Codex, Antigravity, Grok,
 Copilot and Cursor), each signed in with your own account and plan. The ones it can
 install, it installs in a folder of its own. It brings no model and no bill of its own. You can choose a different runtime, model and permission mode for each agent.
 
@@ -127,13 +127,13 @@ You can set a limit per agent and per day. See [Settings](../reference/settings.
 ## Compared with what you use now
 
 **An agent in your editor** (Cursor, VS Code with Copilot, Windsurf, Zed).
-You keep your editor. Agent Loops adds many agents at once, live documents, watched pull
+You keep your editor. Dragon Rider adds many agents at once, live documents, watched pull
 requests and everything above. You give up
 editing and chatting in one window.
 
 **An agent in a terminal** (Claude Code, Grok, Cursor's agent).
-You keep the same tool, because Agent Loops runs it, and adds a window over all your sessions.
-In the conversations Agent Loops starts, the tool's own scheduling, notifications and reports go
+You keep the same tool, because Dragon Rider runs it, and adds a window over all your sessions.
+In the conversations Dragon Rider starts, the tool's own scheduling, notifications and reports go
 through the app instead; from Terminal it is unchanged. Its sub-agents are left alone — the
 agent runs them itself, and Claude's and Codex's are drawn over the prompt so you can watch
 them. See [Why agents' own tools are taken away](scoped-tools.md).
@@ -150,13 +150,13 @@ Compare on the runtimes you already use, leases, events, workflows, the phone an
 
 - **You want one assistant beside the file you are editing.** Your editor's agent is
   closer to hand.
-- **You are not on a Mac.** Agent Loops needs a Mac. Servers and phones hang off one.
-- **You want to download and go.** Today Agent Loops is an alpha, on TestFlight by invitation.
-- **You want to reach your agents with the Mac asleep.** Agent Loops on your Mac stop being
+- **You are not on a Mac.** Dragon Rider needs a Mac. Servers and phones hang off one.
+- **You want to download and go.** Today Dragon Rider is an alpha, on TestFlight by invitation.
+- **You want to reach your agents with the Mac asleep.** Dragon Rider on your Mac stop being
   reachable while it sleeps, and so does everything else if the control plane runs on it.
   To work with the Mac asleep, put the work on a server and run the control plane as
   copies elsewhere (see [The control plane](control-plane.md)).
-- **Your machine should be off while the work happens.** A cloud agent does that; Agent Loops
+- **Your machine should be off while the work happens.** A cloud agent does that; Dragon Rider
   does not.
 
 [Start here: your first agent](../tutorials/first-agent.md){ .md-button .md-button--primary }

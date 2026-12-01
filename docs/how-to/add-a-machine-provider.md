@@ -6,9 +6,9 @@ description: Make anything that can start and stop a machine a machine provider 
 
 # Add a machine provider
 
-A machine provider lists machines, starts them and stops them. Agent Loops ships one, the
+A machine provider lists machines, starts them and stops them. Dragon Rider ships one, the
 **command provider**, and there are two ways to set it up: a preset, or your own commands.
-Neither needs any code. Agent Loops no longer takes an MCP server of your own as a provider,
+Neither needs any code. Dragon Rider no longer takes an MCP server of your own as a provider,
 with or without a tool map (#6623).
 
 ## Where a provider runs
@@ -37,7 +37,7 @@ your own commands run on a machine of yours.
 
 ## A preset, or your own commands
 
-Agent Loops ships one provider, the **command provider**. Each of its machines is a few
+Dragon Rider ships one provider, the **command provider**. Each of its machines is a few
 shell commands or web requests, and its presets fill those in for the common tools.
 
 DigitalOcean, GitHub Codespaces and Coder can be reached in two ways. Add Provider shows
@@ -58,7 +58,7 @@ sent in a request's header, never in an address, a log or an error. A codespace 
 machine have no ssh port of their own, so ssh to them still goes through `gh` or `coder`, as
 the ssh ProxyCommand. A codespace's agentsd is started over ssh from the machine that
 carries its provider, with the token there, so that machine needs `gh`. **Add as Machine…**
-on a codespace installs Agent Loops in it from that machine too (#3497): the control plane makes a
+on a codespace installs Dragon Rider in it from that machine too (#3497): the control plane makes a
 host code and sends it there, and the codespace runs the control plane's `install.sh` with
 it, as its join command would. The steps show as the install goes. The control plane has no
 token, so it keeps no tunnel to a codespace: the codespace joins over the control plane's own
@@ -90,22 +90,22 @@ The preset makes and deletes no instances.
 For anything else, choose **Your commands** and give:
 
 - **Start** and **Stop**: the commands you would type, such as `cws start devstack-1`.
-- **Status** (optional): a command that prints `running` or `stopped`. Without it, Agent Loops
+- **Status** (optional): a command that prints `running` or `stopped`. Without it, Dragon Rider
   goes by what it last did.
 - **ssh**: how the control plane's machine reaches it, such as `devstack-1.cws` or
-  `alex@devbox.example -p 2222`. Agent Loops uses it to add the machine as a server, and to start
+  `alex@devbox.example -p 2222`. Dragon Rider uses it to add the machine as a server, and to start
   agentsd if it doesn't start on boot.
 
 The commands run with `/bin/sh` on the machine that carries the provider, as you, never as
 root. A secret you add goes to them as an environment variable of the same name: write
 `$TOKEN` in a command to use it.
 
-To make and delete machines from Agent Loops as well, configure the command provider with a
+To make and delete machines from Dragon Rider as well, configure the command provider with a
 `list` command and add:
 
 - **`create`**: the command that makes one. `${name}`, `${firstBoot}` and each option's
   key are filled in, each as one shell word. With `${firstBoot}` in it, the new machine
-  installs Agent Loops on its first boot. Without it, you add it over ssh once it is made.
+  installs Dragon Rider on its first boot. Without it, you add it over ssh once it is made.
 - **`delete`**: the command that deletes one, with `${id}` and its list's columns.
 - **`options`**: the New Machine form, as a JSON Schema object. A property's `default`
   fills in a choice the form leaves empty.
@@ -119,7 +119,7 @@ the container's anonymous volumes.
 DigitalOcean through its API makes droplets too. New Machine… makes a droplet with the
 tag, in the region, size and image you choose (an image with systemd, such as
 `ubuntu-24-04-x64`). Its first boot makes a user, `agents`, with root's ssh keys, and
-installs Agent Loops as that user, never as root. The host starts with the droplet. Delete
+installs Dragon Rider as that user, never as root. The host starts with the droplet. Delete
 Machine… deletes the droplet. Any other preset needs a provider configured by hand to make
 machines.
 
@@ -147,7 +147,7 @@ commands, which the Remote and the page do not edit.
 
 ## Related
 
-- [Start machines from Agent Loops](start-machines-from-agents.md): link a server and press
+- [Start machines from Dragon Rider](start-machines-from-agents.md): link a server and press
   Start.
 - [Add a connector by hand](add-a-connector-by-hand.md): connectors (MCP servers) for agents, which are
   set up per folder, not on the control plane.

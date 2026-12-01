@@ -122,12 +122,12 @@ func (d *Daemon) setupSecretsState(names []string) (problem string, waiting []st
 	var says []string
 	if len(missing) > 0 {
 		says = append(says, "setup.sh declares "+andList(missing)+", which "+isOrAre(missing, "is not one of your secrets", "are not among your secrets")+
-			". Add "+itOrThem(missing)+" in Settings ▸ Secrets, or take "+itOrThem(missing)+" out of setup.sh's # secrets: line.")
+			". Add "+itOrThem(missing)+" in Status ▸ Secrets, or take "+itOrThem(missing)+" out of setup.sh's # secrets: line.")
 	}
 	if len(asks) > 0 {
 		says = append(says, "setup.sh declares "+andList(asks)+", which "+isOrAre(asks, "has", "have")+
 			" Ask before use: agentsd never puts such a value in a script. Turn Ask before use off for "+andList(asks)+
-			" in Settings ▸ Secrets, or take "+itOrThem(asks)+" out of setup.sh's # secrets: line.")
+			" in Status ▸ Secrets, or take "+itOrThem(asks)+" out of setup.sh's # secrets: line.")
 	}
 	return strings.Join(says, " "), waiting
 }
@@ -146,7 +146,7 @@ func (d *Daemon) waitForSetupSecrets(ctx context.Context, names []string, deadli
 		if len(waiting) == 0 {
 			return nil
 		}
-		if words := "Open Agent Loops to send " + andList(waiting) + " to this machine."; words != said {
+		if words := "Open Dragon Rider to send " + andList(waiting) + " to this machine."; words != said {
 			said = words
 			log.Printf("set-up: setup.sh waits for %s", andList(waiting))
 			wait(words)
@@ -224,7 +224,7 @@ func (d *Daemon) secretForScript(g scriptGrant, name string) (value string, stat
 	home := d.personalHome()
 	if home != "" && isSealedSecret(home, name) {
 		return "", http.StatusForbidden, name + " has Ask before use, so agentsd never puts its value in a script. " +
-			"A person turns Ask before use off for " + name + " in Settings ▸ Secrets."
+			"A person turns Ask before use off for " + name + " in Status ▸ Secrets."
 	}
 	v, ok, _ := d.localSecret("", name)
 	if !ok {

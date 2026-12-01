@@ -826,7 +826,11 @@ func (d *Daemon) raiseAgentEnding(id wire.UUID, next wire.AgentState, why *wire.
 		return
 	}
 	if how := endedHow(a, next, why); how != "" {
-		defer d.raiseAgentEvent("agent.ended", id, "ended: "+strings.ReplaceAll(how, "_", " ")+".", map[string]string{"how": how})
+		details := map[string]string{"how": how}
+		if a.LogicalChildID != nil {
+			details["agent"], details["final_session"] = string(*a.LogicalChildID), string(a.ID)
+		}
+		defer d.raiseAgentEvent("agent.ended", id, "ended: "+strings.ReplaceAll(how, "_", " ")+".", details)
 	}
 	if next == wire.AgentStateFinished {
 		details := map[string]string{"afterwards": "stay"}

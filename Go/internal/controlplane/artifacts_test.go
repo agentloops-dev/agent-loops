@@ -241,3 +241,52 @@ func TestArtifactBrowseRequiresProjectAccessAndRestoreChecksHead(t *testing.T) {
 		t.Fatalf("%+v", made.Version)
 	}
 }
+
+func TestOwnedDocumentCaptureChecksTheMachineFolderAndFlag(t *testing.T) {
+	t.Parallel()
+	p := startPlane(t, store.NewMemory(), controllink.NewPrivateKey())
+	box := p.host("DOC-MAC")
+	_, window := p.client("Window")
+	var project wire.Project
+	must(t, json.Unmarshal(call(t, window, "", "projects/set", wire.ProjectSet{Name: "Relay"}), &project))
+	folder := wire.URL("file:///workspace/")
+	ask := wire.ArtifactDocumentAsk{Folder: folder, Topic: project.ID, ID: "plan", Path: ".agents/artifacts/plan/plan.md", Mode: "owned"}
+	send := func(request wire.ArtifactDocumentAsk) (wire.ArtifactDocumentState, error) {
+		t.Helper()
+		raw, err := json.Marshal(request)
+		must(t, err)
+		out, err := p.s.methods.HostSaid(box.member.Host, wire.CallArtifactsDocument.Name, raw)
+		if err != nil {
+			return wire.ArtifactDocumentState{}, err
+		}
+		return out.(wire.ArtifactDocumentState), nil
+	}
+	if _, err := send(ask); err == nil {
+		t.Fatal("capture worked with the flag off")
+	}
+	call(t, window, "", "user/setSettings", wire.UserSettingsPart{
+		Part: wire.UserSettingsPartNameArtifactFeatures, Value: json.RawMessage(`{"artifacts":true}`),
+	})
+	if _, err := send(ask); err == nil {
+		t.Fatal("capture worked before joining the folder")
+	}
+	raw, err := json.Marshal(wire.ProjectsJoined{Folders: []wire.JoinedFolder{{Folder: folder, Name: "workspace", Project: project.ID}}})
+	must(t, err)
+	_, err = p.s.methods.HostSaid(box.member.Host, "projects/joined", raw)
+	must(t, err)
+	save := ask
+	save.CaptureID, save.Capture = new("capture-one"), new("settled")
+	save.Layer = &wire.ArtifactLayerPut{Title: "plan.md", MediaType: "text/markdown", Data: []byte("first")}
+	first, err := send(save)
+	must(t, err)
+	got, err := send(ask)
+	must(t, err)
+	if got.Head != first.Head || got.Layer == nil || string(got.Layer.Data) != "first" {
+		t.Fatalf("checkout: %+v", got)
+	}
+	inventory, err := send(wire.ArtifactDocumentAsk{Folder: folder, Topic: project.ID})
+	must(t, err)
+	if len(inventory.Bindings) != 1 || inventory.Bindings[0].ID != ask.ID {
+		t.Fatalf("inventory: %+v", inventory)
+	}
+}

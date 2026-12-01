@@ -1,4 +1,4 @@
-// A machine page's Agent Loops section (#5273): the words, as AgentsKit's AgentsVersionWordsTests say them for the Mac and the Remote.
+// A machine page's Dragon Rider section (#5273): the words, as AgentsKit's AgentsVersionWordsTests say them for the Mac and the Remote.
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { load } from "./load.mjs";

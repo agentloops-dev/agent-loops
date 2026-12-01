@@ -10,13 +10,24 @@ struct RemoteContinueWhenBackStrip: View {
 
     @MainActor
     static func isShown(_ agent: Agent, model: RemoteModel) -> Bool {
-        agent.state != .archived && agent.continueWhenBack != nil
+        ContinueWhenBackWords.replacement(agent) != nil || agent.state != .archived && agent.continueWhenBack != nil
             && model.host(agent.host, has: Capability.chatContinueWhenBack1)
     }
 
     var body: some View {
         // Grey: the chat carries on by itself.
-        if let line = ContinueWhenBackWords.line(agent) {
+        if let replacement = ContinueWhenBackWords.replacement(agent) {
+            PaneBanner(tone: agent.allowanceHandoff?.status == .review ? .attention : .neutral,
+                       symbol: ContinueWhenBackWords.symbol, line: replacement.line,
+                       second: replacement.link.map { id in
+                           StripButton(title: replacement.title) {
+                               Task {
+                                   if model.work.agent(id) == nil { await model.loadWholeAgent(id, on: agent.host) }
+                                   model.openWorkSession(id)
+                               }
+                           }
+                       })
+        } else if let line = ContinueWhenBackWords.line(agent) {
             PaneBanner(tone: .neutral, symbol: ContinueWhenBackWords.symbol, line: line,
                   second: StripButton(title: ContinueWhenBackWords.cancel) {
                       Task { await model.cancelContinue(agent.id) }

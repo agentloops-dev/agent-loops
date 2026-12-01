@@ -50,8 +50,8 @@ const (
 const (
 	orgSetBy          = "Set by your organisation."
 	orgStopAllWords   = "Your organisation has stopped all agent work."
-	orgNoPolicyWords  = "Agent Loops has no policy from your organisation. Connect to the network."
-	orgUpdateWords    = "Update Agent Loops to follow your organisation's policy."
+	orgNoPolicyWords  = "Dragon Rider has no policy from your organisation. Connect to the network."
+	orgUpdateWords    = "Update Dragon Rider to follow your organisation's policy."
 	orgUnmeteredWords = "Your organisation cannot measure this runtime's use."
 )
 
@@ -287,6 +287,8 @@ func (d *Daemon) policyChanged() {
 	d.orgMu.Unlock()
 	if on && flipped {
 		d.stopAllForPolicy()
+	} else {
+		d.stopEnvironmentTurns()
 	}
 	d.markEveryAgent()
 	d.tellPolicyState()
@@ -856,6 +858,7 @@ func orgRulesFrom(p *wire.OrgPolicy) wire.PolicyRules {
 	}
 	r.Runtimes = p.Runtimes
 	r.Marketplaces = p.Marketplaces
+	r.SessionEnvironments = p.SessionEnvironments
 	r.Environment = p.Environment
 	r.Helpers = p.Helpers
 	if p.Budgets != nil {
@@ -876,11 +879,8 @@ func orgRulesFrom(p *wire.OrgPolicy) wire.PolicyRules {
 	return r
 }
 
-// effective is the effective policy for folder ("" for no folder): the organisation's and
-// your layers, merged by policylayers.Resolve (R7, R12). A folder's own layer is slice 3's
-// work.
-func (d *Daemon) effective(folder string) wire.EffectivePolicy {
-	org := d.orgPolicy()
+// policyLayers returns the signed organisation and personal rules and the folder's approved copy.
+func (d *Daemon) policyLayers(org *wire.OrgPolicy, folder string) []policylayers.Layer {
 	layers := []policylayers.Layer{
 		{Ref: orgLayerRef(org), Rules: orgRulesFrom(org)},
 		{Ref: youLayerRef(), Rules: d.yourPolicyRules()},
@@ -888,10 +888,15 @@ func (d *Daemon) effective(folder string) wire.EffectivePolicy {
 	if folder != "" {
 		layers = append(layers, policylayers.Layer{Ref: folderLayerRef(folder), Rules: d.folderApprovedRules(folder)})
 	}
-	eff := policylayers.Resolve(layers)
+	return layers
+}
+
+// effective is the effective policy for the folder, or the machine when the folder is empty.
+func (d *Daemon) effective(folder string) wire.EffectivePolicy {
+	org := d.orgPolicy()
+	eff := policylayers.Resolve(d.policyLayers(org, folder))
 	if folder != "" {
-		f := folder
-		eff.Folder = &f
+		eff.Folder = &folder
 	}
 	if org != nil {
 		name := orgLayerRef(org).Name
@@ -1295,6 +1300,9 @@ func (d *Daemon) policyStartNote(r *wire.StartRequest, by startedBy) (note strin
 	if err := d.workRefusal(); err != nil {
 		return "", err
 	}
+	if err := d.sessionEnvironmentRefusal(store.FolderPath(r.Cwd)); err != nil {
+		return "", err
+	}
 	p := d.orgPolicy()
 	// Your layer's own runtimes allowlist (T019) applies whether or not there is an
 	// organisation; runtimeRefusal checks it first, as it did before your layer existed.
@@ -1383,6 +1391,9 @@ func (d *Daemon) sandboxResolutionRefusal(runtimeID string, chosen *wire.Sandbox
 // it goes.
 func (d *Daemon) policyTurn(l *live, a *wire.Agent) error {
 	if err := d.workRefusal(); err != nil {
+		return err
+	}
+	if err := d.sessionEnvironmentRefusal(folderPath(a)); err != nil {
 		return err
 	}
 	p := d.orgPolicy()
@@ -1612,6 +1623,10 @@ func (d *Daemon) stopAllForPolicy() {
 // stopEveryTurn stops every running turn, as Stop does, with this line in its chat: the
 // kill switch, and a suspended person (#1002). Agents and their queues are kept.
 func (d *Daemon) stopEveryTurn(line string) {
+	d.stopMatchingTurns(func(wire.UUID) string { return line })
+}
+
+func (d *Daemon) stopMatchingTurns(notice func(wire.UUID) string) {
 	d.mu.Lock()
 	ls := make([]*live, 0, len(d.lives))
 	for _, l := range d.lives {
@@ -1623,8 +1638,10 @@ func (d *Daemon) stopEveryTurn(line string) {
 		in := l.inTurn
 		l.mu.Unlock()
 		if in {
-			d.record(l.id, runtimeNote(line))
-			l.cancel()
+			if line := notice(l.id); line != "" {
+				d.record(l.id, runtimeNote(line))
+				l.cancel()
+			}
 		}
 	}
 }

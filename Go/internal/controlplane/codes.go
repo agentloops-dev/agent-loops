@@ -272,15 +272,6 @@ var InstallScript string
 // for a host code.
 func InstallCommand(url, pin, code string) string { return controllink.InstallCommand(url, pin, code) }
 
-// JoinCommand is the one line that makes a server ask to join as a person, with no code
-// (#994): it shows a short code, and the person approves it on a client.
-func JoinCommand(url, pin, person string) string {
-	if pin == "" {
-		pin = "-"
-	}
-	return controllink.FetchScript(url, pin) + " | sh -s -- --join '" + strings.TrimSuffix(url, "/") + "' '" + pin + "' '" + person + "'"
-}
-
 // serverFileNames is ServerFiles.names: the only files /v1/servers/ hands out.
 var serverFileNames = linuxrelease.FileNames
 

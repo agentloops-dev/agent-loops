@@ -550,8 +550,8 @@ export function warnings(p: OrgPolicy, machines: readonly FleetMachine[] | undef
   if (old.length > 0) {
     const which = namesWords(old.map((m) => m.host.name).sort());
     out.push(p.requireFollowing
-      ? `${old.length === 1 ? "1 machine does" : `${old.length} machines do`} not follow policy and will start no agent: ${which}. Update Agent Loops on ${old.length === 1 ? "it" : "them"}.`
-      : `${old.length === 1 ? "1 machine does" : `${old.length} machines do`} not follow policy: ${which}. Update Agent Loops on ${old.length === 1 ? "it" : "them"}.`);
+      ? `${old.length === 1 ? "1 machine does" : `${old.length} machines do`} not follow policy and will start no agent: ${which}. Update Dragon Rider on ${old.length === 1 ? "it" : "them"}.`
+      : `${old.length === 1 ? "1 machine does" : `${old.length} machines do`} not follow policy: ${which}. Update Dragon Rider on ${old.length === 1 ? "it" : "them"}.`);
   }
   // A machine that follows the policy but not Commit trailers yet (#6365): its agents' commits get no trailers.
   if (p.commitTrailers && trailerRules(p).length > 0) {

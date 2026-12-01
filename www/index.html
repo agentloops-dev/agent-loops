@@ -3,15 +3,15 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Agent Loops: agentic software delivery, from idea to production, and back</title>
-<meta name="description" content="Agent Loops runs a team of coding agents for you. They plan the work with you, build it, get it through your CI, merge it and ship it. You stay in the loop for the decisions that need a person.">
-<meta property="og:title" content="Agent Loops: agentic software delivery">
+<title>Dragon Rider SEP: agentic software delivery, from idea to production, and back</title>
+<meta name="description" content="Dragon Rider SEP is a software engineering platform that runs a team of coding agents for you. They plan the work with you, build it, get it through your CI, merge it and ship it. You stay in the loop for the decisions that need a person.">
+<meta property="og:title" content="Dragon Rider SEP: agentic software delivery">
 <meta property="og:description" content="From idea to production, and back. Agents do the work; you make the decisions that matter.">
 <meta property="og:image" content="https://agentloops.dev/assets/shots/mac.png">
 <meta property="og:url" content="https://agentloops.dev/">
 <link rel="canonical" href="https://agentloops.dev/">
-<link rel="icon" href="assets/favicon.ico" sizes="16x16 32x32 48x48">
-<link rel="icon" href="assets/favicon.png" sizes="64x64" type="image/png">
+<link rel="icon" href="assets/favicon.ico" sizes="16x16 24x24 32x32">
+<link rel="icon" href="assets/favicon.png" sizes="32x32" type="image/png">
 <link rel="apple-touch-icon" href="assets/apple-touch-icon.png">
 <link rel="stylesheet" href="tokens.css">
 <link rel="stylesheet" href="style.css">
@@ -22,20 +22,20 @@
 <body>
 
 <header class="top"><div class="wrap">
-  <a class="brand" href="/"><img src="assets/icon.svg" alt="" width="28" height="28">Agent Loops</a>
+  <a class="brand" href="/"><picture><source media="(prefers-color-scheme: dark)" srcset="assets/wordmark-dark.svg"><img src="assets/wordmark-light.svg" alt="Dragon Rider SEP" width="170" height="32"></picture></a>
   <span class="tagline">Agentic software delivery</span>
   <nav>
     <a href="https://docs.agentloops.dev/">Docs</a>
   </nav>
-  <a class="button small" href="#get">Get Agent Loops</a>
+  <a class="button small" href="#get">Get Dragon Rider</a>
 </div></header>
 
 <main>
 
-<!-- 1. Hero. The downloads are in "Get Agent Loops", lower down (Alex, 2026-11-22, PR #6862). -->
+<!-- 1. Hero. The downloads are in "Get Dragon Rider", lower down (Alex, 2026-11-22, PR #6862). -->
 <section class="page hero" id="top" aria-label="Agentic software delivery"><div class="wrap">
   <h1>From idea to production, and back.</h1>
-  <p class="lede">Agent Loops runs a team of coding agents for you. They plan the work with you, build it, get it through your CI, merge it and ship it. You stay in the loop for the decisions that need a person, from your Mac, your phone, a browser or the terminal, and the agents get on with the rest.</p>
+  <p class="lede">Dragon Rider SEP is a software engineering platform that runs a team of coding agents for you. They plan the work with you, build it, get it through your CI, merge it and ship it. You stay in the loop for the decisions that need a person, from your Mac, your phone, a browser or the terminal, and the agents get on with the rest.</p>
   <!-- The loop (Alex, PR #6862): a wide drawing, and a tall one for a narrow window. Made from
        eight steps placed at even lengths along an ellipse; the orbit changes shape over time, in CSS. -->
   <figure class="loop">
@@ -137,7 +137,7 @@
 <!-- 2. The whole lifecycle -->
 <section class="page" id="lifecycle"><div class="wrap">
   <h2>The whole lifecycle, not only the code</h2>
-  <p class="lede">Writing the code is only one part of delivering a change. Agent Loops covers the whole journey, from the first idea to the change running in production. Agents do each step, and they come to you when a decision needs a person.</p>
+  <p class="lede">Writing the code is only one part of delivering a change. Dragon Rider covers the whole journey, from the first idea to the change running in production. Agents do each step, and they come to you when a decision needs a person.</p>
   <div class="grid3">
     <div class="card"><span class="step">1</span><h3>Idea to feature</h3>
       <ul>
@@ -220,7 +220,7 @@
      lists only the work that is ready, as Work, Next does. -->
 <section class="page" id="work"><div class="wrap">
   <h2>Work management, in your tracker</h2>
-  <p class="lede">Your issues and pull requests stay where they are, in GitHub, GitLab, Bitbucket, Jira, Linear or Azure Boards. Agent Loops reads them, puts them in one order, and has agents work through them. There is no second board to keep up to date.</p>
+  <p class="lede">Your issues and pull requests stay where they are, in GitHub, GitLab, Bitbucket, Jira, Linear or Azure Boards. Dragon Rider reads them, puts them in one order, and has agents work through them. There is no second board to keep up to date.</p>
   <div class="grid2">
     <ul class="points">
       <li><b>One queue.</b> Next puts the work that is ready in one order: priority first, then the milestone's date, then age.</li>
@@ -362,7 +362,7 @@ Fix it on a pull request of its own.</code></pre>
           <g class="er-a er-n4 er-ok"><path class="er-arrow" d="m354 197 6 6-6 6"/><rect x="365" y="172" width="100" height="62" rx="10"/><text x="415" y="194" text-anchor="middle" class="er-b">PR &#35;510</text><text x="415" y="210" text-anchor="middle" class="er-l">the fix, a test</text><text x="415" y="225" text-anchor="middle" class="er-l">CI passed, merged</text></g>
           <g class="er-a er-n5 er-gate"><path class="er-arrow" d="m469 197 6 6-6 6"/><rect x="480" y="172" width="100" height="62" rx="10"/><text x="530" y="194" text-anchor="middle" class="er-b">Deploy v0.42</text><text x="530" y="210" text-anchor="middle" class="er-l">waits for the</text><text x="530" y="225" text-anchor="middle" class="er-l">production gate</text></g>
         </g>
-        <g class="er-a er-n3"><text x="20" y="268" class="er-s">"File a bug from Sentry", a ready-made</text><text x="20" y="285" class="er-s">workflow, files the bug, and an agent takes it.</text><text x="20" y="310" class="er-s">The deploy uses your own pipeline and gate.</text><text x="20" y="327" class="er-s">Agent Loops reads the gate and asks you.</text></g>
+        <g class="er-a er-n3"><text x="20" y="268" class="er-s">"File a bug from Sentry", a ready-made</text><text x="20" y="285" class="er-s">workflow, files the bug, and an agent takes it.</text><text x="20" y="310" class="er-s">The deploy uses your own pipeline and gate.</text><text x="20" y="327" class="er-s">Dragon Rider reads the gate and asks you.</text></g>
         <g class="er-a er-phone">
           <rect class="er-card" x="356" y="252" width="224" height="82" rx="14"/>
           <text x="372" y="274" class="er-s">iPhone · Needs you</text>
@@ -457,7 +457,7 @@ Fix it on a pull request of its own.</code></pre>
      then lights the part that answers each question in turn. -->
 <section class="page" id="lineage"><div class="wrap">
   <h2>Lineage: know what really went into your delivery</h2>
-  <p class="lede">Agent Loops links every issue, agent session, pull request, release, deploy and error as the work happens. So you can ask the questions a status meeting cannot answer.</p>
+  <p class="lede">Dragon Rider links every issue, agent session, pull request, release, deploy and error as the work happens. So you can ask the questions a status meeting cannot answer.</p>
   <figure class="anim ln-pair">
     <ul class="ln-qs">
       <li class="ln-a ln-ask ln-k1"><b>How much did this feature really cost?</b><span class="small">Checkout v2: 5 agents, $31.40 and 9 hours of agent time.</span></li>
@@ -755,7 +755,7 @@ Answer in its thread.</code></pre>
     </figure>
     <ul class="points">
       <li><b>Sealed to your machines.</b> Your own app encrypts your secrets for each of your machines. The control plane passes them on and has no key to open them.</li>
-      <li><b>Ask before use.</b> Say which secrets need your OK. Approve one use, or the whole session. Agent Loops records each read.</li>
+      <li><b>Ask before use.</b> Say which secrets need your OK. Approve one use, or the whole session. Dragon Rider records each read.</li>
       <li><b>Filled in unseen.</b> Agents can fill a password into a page, make a new one, save a token that a page shows once, and use a passkey. They never see the value.</li>
       <li><b>Accounts on record.</b> Agents note each outside account they make or use, so the next agent finds it and doesn't make another.</li>
       <li><b>Your keys and gateways.</b> Use your organisation's Anthropic, OpenAI or xAI key, or go through Bedrock, Vertex AI, Azure, LiteLLM or Portkey.</li>
@@ -767,7 +767,7 @@ Answer in its thread.</code></pre>
 <!-- 15. Works with the tools you already use. The count comes from docs/reference/integrations.md (2026-11-22). -->
 <section class="page" id="integrations"><div class="wrap">
   <h2>Works with the tools you already use</h2>
-  <p class="lede">Agent Loops fits into the tools your team already has, with more than 40 integrations and room for any MCP server. Bring your own coding agents, forge, tracker and cloud. Each agent signs in with your own account and plan, so you keep the subscriptions you already pay for.</p>
+  <p class="lede">Dragon Rider fits into the tools your team already has, with more than 40 integrations and room for any MCP server. Bring your own coding agents, forge, tracker and cloud. Each agent signs in with your own account and plan, so you keep the subscriptions you already pay for.</p>
   <div class="int-rows">
     <div class="int-row"><h3>Coding agents</h3>
     <ul class="ints">
@@ -965,8 +965,8 @@ Answer in its thread.</code></pre>
 
 <!-- 17. Built with itself. Figures from the repo's records on 2026-11-22. No count of people. -->
 <section class="page proof" id="built"><div class="wrap">
-  <h2>Agent Loops is built with Agent Loops</h2>
-  <p class="lede">We build Agent Loops with Agent Loops. Agents plan, build, test and land the changes to this product, with the same workflows and approvals you see on this page. Here is how far that has got us.</p>
+  <h2>Dragon Rider is built with Dragon Rider</h2>
+  <p class="lede">We build Dragon Rider with Dragon Rider. Agents plan, build, test and land the changes to this product, with the same workflows and approvals you see on this page. Here is how far that has got us.</p>
   <div class="grid3">
     <div class="card"><p class="figure" data-to="3212">3,212</p><p class="small">pull requests merged</p></div>
     <div class="card"><p class="figure" data-to="520">520</p><p class="small">pull requests merged in the last 7 days</p></div>
@@ -974,12 +974,13 @@ Answer in its thread.</code></pre>
   </div>
 </div></section>
 
-<!-- Get Agent Loops. When sign-up is live (#3392), the first button becomes "Start free at agentloops.dev". -->
+<!-- Get Dragon Rider. When sign-up is live (#3392), the first button becomes "Start free at agentloops.dev". -->
 <section class="page get" id="get"><div class="wrap">
-  <h2>Get Agent Loops</h2>
-  <p class="lede">The quickest way to start is the Mac app. Once it is running, you can answer your agents from your iPhone, your iPad, a browser or the terminal, wherever you happen to be.</p>
+  <h2>Get Dragon Rider SEP</h2>
+  <p class="lede">Start using Dragon Rider SEP, formerly Agent Loops, in a browser. If you already have the Mac installer, follow the Mac setup guide.</p>
   <p class="actions">
-    <a class="button primary" href="https://github.com/agentloops-dev/agents-releases/releases/latest">Download for Mac</a>
+    <a class="button primary" href="https://docs.agentloops.dev/tutorials/sign-up-for-the-hosted-service/">Start in a browser</a>
+    <a class="button" href="https://docs.agentloops.dev/how-to/set-up-on-this-mac/">Mac setup guide</a>
     <a class="button" href="https://docs.agentloops.dev/how-to/connect-a-window-or-phone/">iPhone and iPad on TestFlight</a>
     <a class="button" href="https://docs.agentloops.dev/tutorials/first-agent/">Start your first agent</a>
   </p>
@@ -993,7 +994,7 @@ Answer in its thread.</code></pre>
     <a href="https://docs.agentloops.dev/">Docs</a>
     <a href="https://docs.agentloops.dev/privacy/">Privacy</a>
     <a href="https://docs.agentloops.dev/terms/">Terms</a>
-    <a href="https://github.com/agentloops-dev/agents-releases/issues">Support</a>
+    <a href="https://github.com/agentloops-dev/agents-releases/issues">Dragon Rider support</a>
   </nav>
   <p class="small">This site sets no cookies and has no tracking. Apple, Mac, iPhone, iPad and TestFlight are trademarks of Apple Inc.</p>
 </div></footer>

@@ -14,7 +14,7 @@
   width: min(440px, 100%);
 }
 
-.pairing-card .huddle { display: block; margin-bottom: 16px; overflow: visible; }
+.pairing-mark { display: block; margin-bottom: 16px; }
 
 .pairing-card h1 {
   font-size: var(--type-title);

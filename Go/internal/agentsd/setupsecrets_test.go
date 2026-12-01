@@ -180,7 +180,7 @@ func TestSetUpScriptWaitsForAClientToSealItsSecrets(t *testing.T) {
 		return len(said) > 0 && said[len(said)-1].State == wire.MachineSetupStateNeedsYou
 	})
 	said := userReports(t, d)
-	if last := said[len(said)-1]; last.Detail == nil || *last.Detail != "Open Agent Loops to send GH_TOKEN to this machine." {
+	if last := said[len(said)-1]; last.Detail == nil || *last.Detail != "Open Dragon Rider to send GH_TOKEN to this machine." {
 		t.Fatalf("%+v", last)
 	}
 	waited := time.Now()
@@ -215,7 +215,7 @@ func TestSetUpScriptSecretsWaitTimesOutAndCanRetry(t *testing.T) {
 	marker := filepath.Join(d.PersonalHome, "ran.txt")
 
 	send("# secrets: GH_TOKEN\ntouch ran.txt\n")
-	const words = "Open Agent Loops to send GH_TOKEN to this machine."
+	const words = "Open Dragon Rider to send GH_TOKEN to this machine."
 	u := userSetupEnded(t, d)
 	if u.Running || u.Error != words {
 		t.Fatalf("after deadline: %+v", u)
@@ -261,7 +261,7 @@ func TestSetUpScriptResumesWithItsSavedSecretsDeadline(t *testing.T) {
 		SecretsDeadline: new(time.Now().Add(-time.Minute)),
 	}))
 	d.resumeUserSetup()
-	if u := userSetupEnded(t, d); u.Running || u.Error != "Open Agent Loops to send GH_TOKEN to this machine." {
+	if u := userSetupEnded(t, d); u.Running || u.Error != "Open Dragon Rider to send GH_TOKEN to this machine." {
 		t.Fatalf("after resume: %+v", u)
 	}
 }

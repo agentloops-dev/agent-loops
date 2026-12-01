@@ -1,14 +1,14 @@
 ---
 diataxis: how-to
 devices: [mac]
-description: Install Agent Loops on this Mac. It runs your agents and the control plane here, and the window pairs itself.
+description: Install Dragon Rider on this Mac. It runs your agents and the control plane here, and the window pairs itself.
 ---
 
-# Set up Agent Loops on this Mac
+# Set up Dragon Rider on this Mac
 
 Your agents run on a host, and every window and phone reaches them through a control plane
 you own (see [The control plane](../explanation/control-plane.md)). On a Mac, one app,
-**Agent Loops**, has all three: the window, this Mac's host (`agentsd`) and a control plane.
+**Dragon Rider**, has all three: the window, this Mac's host (`agentsd`) and a control plane.
 The first time you open it, it sets them up by itself, while it asks for your idea for an
 app.
 
@@ -20,36 +20,28 @@ plane on this Mac is an option for a person who wants nothing remote.
 ## Before you start
 
 - A Mac on which you can install apps in your home folder.
-- Agent Loops is a free download from us. It is not in the Mac App Store, because it runs
-  programs for your agents. The iPhone and iPad app is in the App Store and on TestFlight.
+- A Dragon Rider disk image (`.dmg`) or ZIP archive (`.zip`) that you already have. The public
+  installer is pending. If you do not have an installer, [start in a browser](../tutorials/sign-up-for-the-hosted-service.md).
 
 ## Steps
 
-### Install Agent Loops
+### Install Dragon Rider
 
-1. Download Agent Loops, a free download from us. It is not in the Mac App Store, because it
-   runs programs for your agents.
-
-   Download it from the [releases page](https://github.com/agentloops-dev/agents-releases/releases/latest),
-   which stays public.
-
-   The release has `Agent-Loops-<version>.dmg` and `Agent-Loops-<version>.zip`, with the same app in
-   them. Neither needs admin rights. If your Mac does not open a disk image (because of a
-   company policy, for example), download the `.zip` instead and double-click it.
-2. Drag Agent Loops into `~/Applications`, the Applications folder in your home folder. You can
+1. Double-click the disk image to open it or the ZIP archive to extract the app.
+2. Drag Dragon Rider into `~/Applications`, the Applications folder in your home folder. You can
    always write to it. `/Applications` asks for an admin's password.
 
-   In `~/Applications`, Agent Loops updates itself to the release your control plane runs, with
+   In `~/Applications`, Dragon Rider updates itself to the release your control plane runs, with
    no admin password (#2178). It restarts only when no agent is in a turn.
    **Settings ▸ Machines ▸ This Mac ▸ Updates** shows the update, and
-   **Update Agent Loops automatically** turns it off.
+   **Update Dragon Rider automatically** turns it off.
 
 ### Open it
 
-1. Open Agent Loops.
+1. Open Dragon Rider.
 
-   The window shows **Let's build your idea.** with one box, and sets Agent Loops up behind it.
-   In these steps, Agent Loops:
+   The window shows **Let's build your idea.** with one box, and sets Dragon Rider up behind it.
+   In these steps, Dragon Rider:
 
    - makes the control plane's key;
    - registers two login items with macOS, the control plane and this Mac's host, and
@@ -65,16 +57,16 @@ plane on this Mac is an option for a person who wants nothing remote.
    when a step is slow or fails.
 2. Type an idea for an app and press **Submit**. The plan page shows the tasks to your first
    deploy, and an agent does them with you; see
-   [Build your first app](build-your-first-app.md). **Open Agent Loops**, at the top right of the
+   [Build your first app](build-your-first-app.md). **Open Dragon Rider**, at the top right of the
    plan page, shows the session list.
 
-If macOS asks you to allow Agent Loops in **Login Items**, the window says so and shows
-**Open Login Items**. Click it, turn on **Agent Loops** under **Allow in the Background**, and
-come back. Agent Loops sees the change and continues by itself.
+If macOS asks you to allow Dragon Rider in **Login Items**, the window says so and shows
+**Open Login Items**. Click it, turn on **Dragon Rider** under **Allow in the Background**, and
+come back. Dragon Rider sees the change and continues by itself.
 
 If a step fails, the window shows one line that says what went wrong, with **Try Again**
 and **Show Details**. See
-[Fix Agent Loops when it won't start](fix-agents-host-not-starting.md).
+[Fix Dragon Rider when it won't start](fix-agents-host-not-starting.md).
 
 ### Join a hosted account
 
@@ -87,13 +79,13 @@ folders of all your machines. See
 
 ### The menu bar item
 
-Agent Loops also has an item in the menu bar. It shows how many agents work and how many need
-you, also when no window is open. It has **Open Agent Loops**, **Pair a Phone or iPad…**,
-**Open in Browser**, **Settings…** and **Quit Agent Loops**.
+Dragon Rider also has an item in the menu bar. It shows how many agents work and how many need
+you, also when no window is open. It has **Open Dragon Rider**, **Pair a Phone or iPad…**,
+**Open in Browser**, **Settings…** and **Quit Dragon Rider**.
 
 ## What to know
 
-- **Quit Agent Loops** closes the window and the menu bar item. It does not stop the control
+- **Quit Dragon Rider** closes the window and the menu bar item. It does not stop the control
   plane or your agents. At login, macOS starts them and the menu bar item, but not the
   window.
 - The control plane keeps what it remembers (paired windows and devices, and your
@@ -117,9 +109,9 @@ you, also when no window is open. It has **Open Agent Loops**, **Pair a Phone or
   notifications on your devices, run the control plane in the cloud. See
   [Run the control plane in the cloud](run-the-control-plane-in-the-cloud.md) and
   [Phone and iPad](../explanation/phone-and-ipad.md).
-- To remove Agent Loops, open **Settings ▸ Machines ▸ This Mac** and click
-  **Remove Agent Loops from This Mac…** first. It stops both login items and removes them. Then
-  quit Agent Loops and move it to the Trash. If you only move it to the Trash, the login items
+- To remove Dragon Rider, open **Settings ▸ Machines ▸ This Mac** and click
+  **Remove Dragon Rider from This Mac…** first. It stops both login items and removes them. Then
+  quit Dragon Rider and move it to the Trash. If you only move it to the Trash, the login items
   stay, and macOS keeps them in **Login Items**.
 
 ## Related

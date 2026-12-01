@@ -64,6 +64,20 @@ struct WireSchemaTests {
         keys.allSatisfy { object[$0] != nil }
     }
 
+    @Test func machineGroupResponsesKeepTheirFieldsAtTheTopLevel() throws {
+        let fields = """
+            "id":"group", "name":"Build", "provider":"digitalocean", "providerGroup":"pool",
+            "environment":"test", "owner":"owner", "rev":1
+            """
+        let page = try JSONValue.parse(Data("{\(fields), \"members\":[], \"next\":\"cursor\"}".utf8))
+        let summary = try JSONValue.parse(Data("{\(fields), \"memberCount\":2, \"machineCount\":1}".utf8))
+        #expect(try Self.through(DaemonAPI.MachineGroup.self)(page) == page)
+        #expect(try Self.through(DaemonAPI.MachineGroupSummary.self)(summary) == summary)
+        #expect(throws: DecodingError.self) {
+            try Self.through(DaemonAPI.MachineGroupSummary.self)(page)
+        }
+    }
+
     static let kinds: [Kind] = [
         Kind(name: "Agent", matches: { has($0, "id", "runtimeID", "cwd", "state", "createdAt") }, encode: through(Agent.self)),
         Kind(name: "TranscriptEntry", matches: { has($0, "id", "at", "kind") && $0.count <= 5 },
@@ -87,6 +101,30 @@ struct WireSchemaTests {
         "ToolCallContent": through(ToolCallContent.self),
         "WorkflowTrigger": through(WorkflowTrigger.self),
     ]
+
+    @Test func typedWorkRefsFitTheSchema() throws {
+        let schema = try WireSchema(Self.readSchema())
+        let key = SessionRefKey(provider: "github", instance: "github.com", scopeKind: "repository",
+                                scopeID: "owner/repo", itemKind: "issue", itemID: "12")
+        let ref = SessionRefInput(key: key)
+        let edit = DaemonAPI.SetRefsRequest(agentID: UUID(), add: [ref], keepLabels: ["OPS-42"], expectedRevision: 1)
+        var start = DaemonAPI.StartRequest(runtimeID: "codex", cwd: URL(filePath: "/p"), prompt: "Read issue 12")
+        start.worksOn = [ref]
+        #expect(schema.errors(try JSONValue.encoding(edit), against: "SetRefsRequest") == [])
+        #expect(schema.errors(try JSONValue.encoding(start), against: "StartRequest") == [])
+        #expect(try Self.through(SessionRefInput.self)(JSONValue.encoding(ref)) == JSONValue.encoding(ref))
+    }
+
+    @Test func controlStatusReadsAnOlderJoinCommandAndDropsIt() throws {
+        let schema = try WireSchema(Self.readSchema())
+        let current: JSONValue = ["name": "Local", "version": "1.0", "machineID": "local"]
+        let legacy: JSONValue = ["name": "Local", "version": "1.0", "machineID": "local", "joinCommand": "old command"]
+        let written = try Self.through(DaemonAPI.ControlStatus.self)(legacy)
+
+        #expect(written == current)
+        #expect(schema.errors(written, against: "ControlStatus") == [])
+        #expect(!schema.errors(legacy, against: "ControlStatus").isEmpty)
+    }
 
     static func walk(_ value: JSONValue, _ found: ([String: JSONValue]) -> Void) {
         switch value {
@@ -191,6 +229,19 @@ struct WireSchemaTests {
         #expect(schema.errors(try JSONValue.encoding(DaemonAPI.PersonaPreviewAnswer(preview: preview)), against: "PersonaPreviewAnswer") == [])
         #expect(schema.errors(try JSONValue.encoding(DaemonAPI.PersonasManagedAnswer(personas: [managed])), against: "PersonasManagedAnswer") == [])
         #expect(schema.errors(try JSONValue.encoding(DaemonAPI.PersonaAddAnswer(persona: managed)), against: "PersonaAddAnswer") == [])
+    }
+
+    @Test func artifactLineageRequestKeepsTheProjectAndVersion() throws {
+        let schema = try WireSchema(Self.readSchema())
+        let ref = "agents:artifact:relay#sha256:" + String(repeating: "a", count: 64)
+        let request = DaemonAPI.LineageWalkAllRequest(
+            node: .init(kind: "artifact", ref: ref), depth: 1, scope: .init(kind: .project, project: "relay")
+        )
+        let encoded = try JSONValue.encoding(request)
+        #expect(schema.errors(encoded, against: "LineageWalkAllRequest") == [])
+        #expect(encoded["scope"] == .object(["kind": .string("project"), "project": .string("relay")]))
+        #expect(encoded["node"]?["ref"] == .string(ref))
+        #expect(encoded["depth"]?.intValue == 1)
     }
 
     /// The control plane's types (#1313), which the Go control plane now takes from the

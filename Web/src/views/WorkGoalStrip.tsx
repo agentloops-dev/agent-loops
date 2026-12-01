@@ -1,6 +1,13 @@
+import { Capability } from "../protocol/capabilities.generated";
 import type { Store } from "../model/store";
 import type { WorkGoalStatus, WorkGoalSummary } from "../protocol/generated";
+import { WorkPlanningPage } from "./WorkPlanningPage";
 import { usePlanningRows } from "./usePlanningRows";
+
+export function WorkGoalsPage({ store }: { store: Store }) {
+  return <WorkPlanningPage store={store} kind="goals" capability={Capability.workGoalStrip1} read={readGoals}
+    render={(items) => <WorkGoalStrip goals={items} />} />;
+}
 
 async function readGoals(store: Store, project: string, host: string) {
   const { goals, resolving } = await store.link.call("work/goal-strip", { project }, host);
@@ -19,7 +26,7 @@ const statusWords: Record<WorkGoalStatus, string> = {
   done: "Done",
 };
 
-export function WorkGoalStrip({ goals }: { goals: WorkGoalSummary[] }) {
+function WorkGoalStrip({ goals }: { goals: WorkGoalSummary[] }) {
   return (
     <section class="work-goals" aria-labelledby="work-goals-title">
       <h2 id="work-goals-title">Goals</h2>

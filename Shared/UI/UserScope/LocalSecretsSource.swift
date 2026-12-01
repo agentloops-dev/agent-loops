@@ -1,7 +1,7 @@
 import AgentsKitCore
 import SwiftUI
 
-/// Where Settings ▸ You ▸ Secrets ▸ On This Machine reads and writes (#5122): the window's model
+/// Where Status ▸ Secrets ▸ On This Machine reads and writes (#5122): the window's model
 /// and the Remote's, each through the Mac's host it reaches. Its Ask before use toggle shows when
 /// the host keeps the flag (`sessionHostAsksBeforeUse`).
 @MainActor

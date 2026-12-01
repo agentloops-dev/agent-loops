@@ -326,9 +326,6 @@ export class Work {
   /** Who this client belongs to (#994), from `control/status`: none from a control plane before it. */
   readonly person = signal<ControlPerson | null>(null);
 
-  /** The line a server runs to ask to join as this client's person, with no code (#994), from `control/status`. */
-  readonly joinCommand = signal<string | null>(null);
-
   /** Machines waiting for the person's approval to join (#994), kept by control/joinRequested and joinDecided. */
   readonly joinRequests = signal<JoinRequest[]>([]);
 
@@ -394,7 +391,7 @@ export class Work {
 
   capExpiry: ReturnType<typeof setTimeout> | null = null;
 
-  /** Counts each control/userSettingsChanged (#1760): Settings ▸ You ▸ Secrets loads again when it moves. */
+  /** Counts each control/userSettingsChanged (#1760): Status ▸ Secrets loads again when it moves. */
   readonly userScopeChanges = signal(0);
 
   /** Status ▸ Secrets and Status ▸ Accounts (#4161): the person's secret rows and accounts, read when the Status section

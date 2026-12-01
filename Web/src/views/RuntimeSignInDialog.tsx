@@ -4,7 +4,7 @@
 // for Claude and Codex. An xAI key is XAI_API_KEY in Secrets.
 // Not modal (#5203): a panel in the corner, drawn at the page's root from the store, so it stays
 // while the person goes to other pages and the page under it works.
-import { useEffect, useState } from "preact/hooks";
+import { useEffect, useRef, useState } from "preact/hooks";
 import type { RuntimeSignInStep } from "../protocol/generated";
 import type { RuntimeSignInTarget, Store } from "../model/store";
 import { describe } from "../model/errors";
@@ -36,9 +36,10 @@ function RuntimeSignInDialog({ store, host, runtimeID, runtimeName, machine, clo
 }) {
   const [step, setStep] = useState<RuntimeSignInStep>();
   const [byKey, setByKey] = useState(false);
-  const [code, setCode] = useState("");
   const [key, setKey] = useState("");
   const [busy, setBusy] = useState(false);
+  const receiving = useRef(false);
+  const left = useRef(false);
   const [problem, setProblem] = useState<string>();
   const [copied, setCopied] = useState<"link" | "code">();
   const [copies, setCopies] = useState(0);
@@ -46,7 +47,6 @@ function RuntimeSignInDialog({ store, host, runtimeID, runtimeName, machine, clo
 
   const start = () => {
     setStep(undefined);
-    setCode("");
     setPasteRefused(false);
     setProblem(undefined);
     store.signInStart(host, runtimeID).then(setStep, (e: unknown) => setProblem(describe(e)));
@@ -55,24 +55,32 @@ function RuntimeSignInDialog({ store, host, runtimeID, runtimeName, machine, clo
 
   // A sign-in left waiting is stopped on the machine.
   const leave = () => {
+    left.current = true;
     if (step) void store.signInFinish(host, step.signInID, { cancel: true }).catch(() => {});
     close();
   };
-  const run = (work: Promise<void>, again = false) => {
+  const run = async (work: Promise<void>, codeStep?: RuntimeSignInStep) => {
     setBusy(true);
     setProblem(undefined);
-    work.then(close, (e: unknown) => {
-      setProblem(describe(e));
-      // Claude starts again after a code it did not take.
-      if (again) setStep(undefined);
-    }).finally(() => setBusy(false));
+    try {
+      await work;
+      if (!left.current) close();
+    } catch (e) {
+      setProblem(codeStep ? words.codeFailed : describe(e));
+      if (codeStep) {
+        setStep(undefined);
+        void store.signInFinish(host, codeStep.signInID, { cancel: true }).catch(() => {});
+      }
+    } finally {
+      setBusy(false);
+    }
   };
   const finish = () => {
-    if (!step) return;
-    run(store.signInFinish(host, step.signInID, step.wantsCode ? { code } : {}), step.wantsCode);
+    if (step && !step.wantsCode) void run(store.signInFinish(host, step.signInID, {}));
   };
   const useKey = () => run(store.signInKey(host, runtimeID, key));
   const switchWay = () => {
+    if (receiving.current) return;
     if (step) void store.signInFinish(host, step.signInID, { cancel: true }).catch(() => {});
     setStep(undefined);
     setProblem(undefined);
@@ -91,20 +99,23 @@ function RuntimeSignInDialog({ store, host, runtimeID, runtimeName, machine, clo
     return () => clearTimeout(timer);
   }, [copied, copies]);
   // The code cannot be typed, only pasted: with the icon, or with ⌘V when the browser refuses the icon.
-  const take = (text: string) => {
-    setPasteRefused(false);
-    if (text.trim()) setCode(text.trim());
-  };
-  const paste = async () => {
+  const paste = async (read: () => string | Promise<string>) => {
+    if (!step?.wantsCode || receiving.current || left.current) return;
+    receiving.current = true;
     try {
-      take(await navigator.clipboard.readText());
+      const code = (await read()).trim();
+      if (left.current) return;
+      setPasteRefused(false);
+      if (code) await run(store.signInFinish(host, step.signInID, { code }), step);
     } catch {
-      setPasteRefused(true);
+      if (!left.current) setPasteRefused(true);
+    } finally {
+      receiving.current = false;
     }
   };
   const linkLabel = copied === "link" ? words.copied : words.copyLink;
   const title = words.title(runtimeName, machine);
-  const ready = byKey ? key.trim() !== "" : !!step && (!step.wantsCode || code.trim() !== "");
+  const ready = byKey ? key.trim() !== "" : step?.wantsCode === false;
 
   return (
     <Modal label={title} close={leave} modeless>
@@ -140,9 +151,13 @@ function RuntimeSignInDialog({ store, host, runtimeID, runtimeName, machine, clo
               <div class="token-form">
                 <p>{words.pasteCode}</p>
                 <div class="sign-in-field">
-                  <input aria-label={words.codeLabel} placeholder={words.codeLabel} readOnly autocomplete="off" spellcheck={false} value={code}
-                    onPaste={(e) => { e.preventDefault(); take(e.clipboardData?.getData("text/plain") ?? ""); }} />
-                  <button type="button" class="icon" title={words.pasteCodeLabel} aria-label={words.pasteCodeLabel} onClick={() => void paste()}>
+                  <input type="password" aria-label={words.codeLabel} placeholder={words.codeLabel} readOnly autocomplete="off" spellcheck={false}
+                    onPaste={(e) => {
+                      e.preventDefault();
+                      const text = e.clipboardData?.getData("text/plain") ?? "";
+                      void paste(() => text);
+                    }} />
+                  <button type="button" class="icon" title={words.pasteCodeLabel} aria-label={words.pasteCodeLabel} disabled={busy} onClick={() => void paste(() => navigator.clipboard.readText())}>
                     <Icon name="clipboard-paste" />
                   </button>
                 </div>

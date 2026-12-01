@@ -9,6 +9,7 @@ enum RuntimeSignInWords {
     static let copyLink = "Copy Link"
     static let copied = "Copied"
     static let pasteCode = "Then paste the code the page gives:"
+    static let codeFailed = "Could not sign in with that code. Try again for a new link."
     static let pasteCodeLabel = "Paste Code"
     static let typeCode = "Then type this code on the page:"
     static let codexNote = "If OpenAI does not take the code, turn on device code sign-in in ChatGPT’s security settings."

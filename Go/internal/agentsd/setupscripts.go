@@ -434,7 +434,7 @@ func (d *Daemon) scriptsBeforeMake(provider string) (string, error) {
 		}
 		if s.name == "root" {
 			return "", &Error{Code: wire.FailureSetupScriptChanged, Message: "Nothing was made: root.sh on this machine is new or changed since the person " +
-				"approved it, so a make stops. The person reviews it with New Machine in Agent Loops: an agent can’t approve it."}
+				"approved it, so a make stops. The person reviews it with New Machine in Dragon Rider: an agent can’t approve it."}
 		}
 		if d.controlHas(wire.CapMachineSetupScript1) {
 			return " setup.sh is new or changed. The new machine uses the last approved copy, if there is one. Approve changes in New Machine or Machine scripts.", nil

@@ -1476,6 +1476,8 @@ final class AppModel {
     /// `control/status.maturity` (#6579): the levels of the control plane's capabilities that are
     /// not GA. Nil from one older than that, or before its status arrives.
     var controlPlaneMaturity: [String: String]?
+    var autoSelectionWritesSupported: Bool?
+    var allowanceContinuationWritesSupported = false
     var canRetryMachineSetupStep = false
     var machineSetupReadAt: Date?
     /// What each part says of its levels, for Features (#6579): the control plane's and each
@@ -2273,7 +2275,7 @@ final class AppModel {
         return cleared
     }
 
-    /// Settings ▸ Secrets (#3548): this Mac's secrets for one session only. Nil from a daemon
+    /// Status ▸ Secrets (#3548): this Mac's secrets for one session only. Nil from a daemon
     /// too old to know the method.
     func sessionSecrets() async -> SessionSecrets? {
         try? await macClient.call(DaemonAPI.Method.secretsSessionList, DaemonAPI.Empty(), returning: SessionSecrets.self)
@@ -2303,7 +2305,7 @@ final class AppModel {
         }
     }
 
-    /// Settings ▸ You ▸ Secrets ▸ On This Machine (#5122): the secrets this Mac's host keeps for
+    /// Status ▸ Secrets ▸ On This Machine (#5122): the secrets this Mac's host keeps for
     /// itself, which agents saved. Nil from a daemon too old to know the method.
     func localSecrets() async throws -> LocalSecrets? {
         do {
@@ -3795,13 +3797,13 @@ final class AppModel {
 
         case DaemonAPI.Notification.autoChanged:
             guard let settings = try? params?.decode(AutoSettings.self) else { return }
-            let changed = autoSettings != settings
+            let changedHere = autoSettings != settings && autoSettings.selectionRevision == settings.selectionRevision
             autoSettings = settings
             Task {
                 await refreshAuto()
                 await refreshDraftAutoPreview()
                 // Set from the Remote or the web page on the Mac's host: the servers too (FR-017).
-                if changed { await pushAutoToServers(settings) }
+                if changedHere { await pushAutoToServers(settings) }
             }
 
         case DaemonAPI.Notification.policyEffectiveChanged:
@@ -3949,6 +3951,8 @@ final class AppModel {
         controlPlaneListed = true
         controlPlaneName = status.name
         controlPlaneMaturity = status.maturity
+        allowanceContinuationWritesSupported = status.capabilities?.contains(Capability.user8) == true
+        autoSelectionWritesSupported = status.capabilities?.contains(Capability.user7) == true
         canRetryMachineSetupStep = status.capabilities?.contains(Capability.machinesSetupStepRetry1) == true
         machineSetupReadAt = .now
         macHostJoin = status.thisMacHost
@@ -4694,8 +4698,8 @@ final class AppModel {
     /// A host too old to know `agentID` lists its newest instead, which is not this one.
     /// Whether its host answered, with it or without it (#2743).
     @discardableResult
-    func loadWholeAgent(_ id: UUID) async -> Bool {
-        let host = host(ofAgent: id)
+    func loadWholeAgent(_ id: UUID, on knownHost: MachineRef? = nil) async -> Bool {
+        let host = knownHost ?? host(ofAgent: id)
         guard let listed = try? await client(for: host).call(DaemonAPI.Method.agentsList, DaemonAPI.ListRequest.whole(id),
                                                              returning: [Agent].self) else { return false }
         guard var whole = listed.first(where: { $0.id == id }) else { return true }
@@ -5845,5 +5849,5 @@ extension AppModel: WorkModel {
     }
 }
 
-/// Settings ▸ You ▸ Secrets ▸ For One Session (#3548), through this Mac's host.
+/// Status ▸ Secrets ▸ For One Session (#3548), through this Mac's host.
 extension AppModel: LocalSecretsSource {}

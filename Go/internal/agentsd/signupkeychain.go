@@ -15,7 +15,7 @@ import (
 
 // The old sign-up passwords (#5043). The accounts made before 2026-11-09 (the sign-up skill's
 // "Older accounts (0.7)") keep their passwords in the login Keychain, in generic-password
-// items named agents-signup:<domain>. fill_secret types only from Settings ▸ Secrets, and an
+// items named agents-signup:<domain>. fill_secret types only from Status ▸ Secrets, and an
 // agent must never read a Keychain password into a command or its context. So agentsd, at
 // each start on a Mac, copies each such item into the store as <PROVIDER>_PASSWORD, with Ask
 // before use on (an agent's write, #4014), and with a description that names the item. The

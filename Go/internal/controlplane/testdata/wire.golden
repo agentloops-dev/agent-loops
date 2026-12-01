@@ -22,6 +22,7 @@ control/status
   "capabilities": [
     "approvals/1",
     "artifacts.browse/1",
+    "artifacts.document/1",
     "artifacts.policy/1",
     "artifacts/1",
     "attention/1",
@@ -63,6 +64,7 @@ control/status
     "host.policy-layers/1",
     "host.policy/1",
     "host.secret-release/1",
+    "host.session-environments/1",
     "host.suspend/1",
     "host.update/1",
     "host.user-settings/2",
@@ -118,6 +120,7 @@ control/status
     "reports/1",
     "reports/2",
     "sealing/1",
+    "sessions.admission/1",
     "sessions.elsewhere/1",
     "sessions.on-machine/1",
     "sessions.project/1",
@@ -129,7 +132,9 @@ control/status
     "user/3",
     "user/4",
     "user/5",
-    "user/6"
+    "user/6",
+    "user/7",
+    "user/8"
   ],
   "maturity": {},
   "required": {
@@ -145,8 +150,7 @@ control/status
     "name": "Local owner",
     "role": "admin",
     "localOwner": true
-  },
-  "joinCommand": "curl -fsSL <url>/v1/install.sh | sh -s -- --join '<url>' '-' '<uuid>'"
+  }
 }
 
 machines/list
@@ -311,6 +315,7 @@ control/status
   "capabilities": [
     "approvals/1",
     "artifacts.browse/1",
+    "artifacts.document/1",
     "artifacts.policy/1",
     "artifacts/1",
     "attention/1",
@@ -352,6 +357,7 @@ control/status
     "host.policy-layers/1",
     "host.policy/1",
     "host.secret-release/1",
+    "host.session-environments/1",
     "host.suspend/1",
     "host.update/1",
     "host.user-settings/2",
@@ -407,6 +413,7 @@ control/status
     "reports/1",
     "reports/2",
     "sealing/1",
+    "sessions.admission/1",
     "sessions.elsewhere/1",
     "sessions.on-machine/1",
     "sessions.project/1",
@@ -418,7 +425,9 @@ control/status
     "user/3",
     "user/4",
     "user/5",
-    "user/6"
+    "user/6",
+    "user/7",
+    "user/8"
   ],
   "maturity": {},
   "required": {
@@ -434,8 +443,7 @@ control/status
     "name": "Local owner",
     "role": "admin",
     "localOwner": true
-  },
-  "joinCommand": "curl -fsSL <url>/v1/install.sh | sh -s -- --join '<url>' '-' '<uuid>'"
+  }
 }
 
 machines/list

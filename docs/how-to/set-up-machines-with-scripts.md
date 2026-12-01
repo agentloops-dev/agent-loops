@@ -14,7 +14,7 @@ They are not ready yet: turn on **Machine scripts** in Settings ▸ This app ▸
 ## Where the scripts are
 
 Put them in `~/.agents/machine-setup/` on the machine that makes your new machines: the
-machine that carries the provider, such as your Mac. Your dotfiles can keep them. Agent Loops
+machine that carries the provider, such as your Mac. Your dotfiles can keep them. Dragon Rider
 opens them; it does not edit them.
 
 On the Mac, **Settings ▸ Machines ▸ Machine scripts** lists them, with **Open** (in your
@@ -40,7 +40,7 @@ The provider receives `root.sh` for first boot. The control plane can read the a
 
 The example is in the ready-made repository
 [`agentloops-dev/dotagents`](https://github.com/agentloops-dev/dotagents), as `scripts/root.sh`
-and `scripts/setup.sh` (#7461). Each release of Agent Loops pins one tag of it, as it does for
+and `scripts/setup.sh` (#7461). Each release of Dragon Rider pins one tag of it, as it does for
 the ready-made workflows, and **New root.sh** and **New setup.sh** write that tag's text. Once
 written, the file is yours: a newer tag does not change it.
 
@@ -126,11 +126,11 @@ as your user, and can change the files.
 
 **Root set-up** is a step of the machine's set-up, after **Compare digits**:
 
-- It runs beside the install of Agent Loops, so a slow `apt-get` does not hold the join up.
+- It runs beside the install of Dragon Rider, so a slow `apt-get` does not hold the join up.
   The page shows its last line as it runs.
 - Installing runtimes and sending projects wait for it.
 - When `root.sh` adds your user to a group (such as `docker`), the machine starts your user's
-  services again after it, so Agent Loops has the group. Membership of `docker` is the same
+  services again after it, so Dragon Rider has the group. Membership of `docker` is the same
   as root.
 - When it fails, the step shows its last lines, and **Show Log** shows `root.log`. Fix
   `root.sh` and make a new machine: a machine runs `root.sh` only on its first boot. Or press
@@ -165,7 +165,7 @@ change there must be in its image (its configuration's container).
 
 ### Your own server
 
-No provider makes your own server, so Agent Loops can't be root there. On the machine's page,
+No provider makes your own server, so Dragon Rider can't be root there. On the machine's page,
 **Set Up as Root…** shows a command: your approved `root.sh` in base64, run with `sudo`. Run it
 on that machine, as root or with `sudo`, then press **Check**: Root set-up reads its result
 there. Where your user there has `sudo`, agents there can become root too (epic #7151, the

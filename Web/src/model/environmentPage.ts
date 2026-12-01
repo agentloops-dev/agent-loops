@@ -131,11 +131,9 @@ export const w = {
   discard: "Discard",
   yoursWhere: "~/.agents/env, every machine",
   machineLabel: "Machine",
-  /** Settings ▸ You's line, beside the Secrets one. */
-  open: "Open Environment",
-  /** The machine's Agent Loops has no env/list (#5259). */
-  tooOld: "This machine’s Agent Loops is too old for environment variables. Update it.",
-  noMachine: "No machine of yours can show its variables yet. Update Agent Loops on it.",
+  /** The machine's Dragon Rider has no env/list (#5259). */
+  tooOld: "This machine’s Dragon Rider is too old for environment variables. Update it.",
+  noMachine: "No machine of yours can show its variables yet. Update Dragon Rider on it.",
 } as const;
 
 export function cannotReach(machine: string): string {

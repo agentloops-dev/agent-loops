@@ -1,18 +1,18 @@
 ---
 diataxis: index
-description: Agent Loops is agentic software delivery — idea to epic, epic to merged pull request, deployment and rollback — with the coding agents you already have (Claude, Codex, Antigravity, Grok, Copilot, Cursor).
+description: Dragon Rider SEP is a software engineering platform for agentic delivery — idea to epic, epic to merged pull request, deployment and rollback — with the coding agents you already have (Claude, Codex, Antigravity, Grok, Copilot, Cursor).
 ---
 
-# Agent Loops
+# Dragon Rider SEP
 
-**Agent Loops is agentic software delivery: agents take the work from idea to epic, from epic
+**Dragon Rider SEP is a software engineering platform for agentic delivery: agents take the work from idea to epic, from epic
 to merged pull request, and through deployment and rollback, and a person is not necessary
-for each step.** [Why Agent Loops](explanation/why-agents.md)
+for each step.** [Why Dragon Rider](explanation/why-agents.md)
 
-Keep your editor and your coding agent. Agent Loops runs several agents at once, shows which
+Keep your editor and your coding agent. Dragon Rider runs several agents at once, shows which
 one needs you, and lets you answer them from your phone.
 
-Agent Loops is a Mac app for working with coding agents. You give it the folders you work in,
+Dragon Rider is a Mac app for working with coding agents. You give it the folders you work in,
 start an agent in one with a sentence of what you want done, and it keeps every agent in
 view: which ones need you, which are working, and which have finished.
 
@@ -49,6 +49,6 @@ them from your iPhone or iPad.
 - **Mac**: the app itself. Your agents run here.
 - **iPhone and iPad**: follow, answer and start agents on your Mac from anywhere.
 - **A browser on your Mac**: Safari or Chrome, at `http://localhost:8792`. See
-  [Use Agent Loops in a browser](how-to/use-agents-in-a-browser.md).
+  [Use Dragon Rider in a browser](how-to/use-agents-in-a-browser.md).
 - **Linux servers**: run agents on a machine of your own, which joins your control plane
   and is seen from every window and phone. See [The control plane](explanation/control-plane.md).

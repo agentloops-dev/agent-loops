@@ -610,10 +610,6 @@ public enum PeopleWords {
         return "The control plane can’t be reached."
     }
 
-    /// Under the person's own row, with `control/status`'s `joinCommand`.
-    public static let joinCommandTitle = "Add a machine without a code"
-    public static let joinCommandFoot = "Run it on the machine. It shows a code; approve it here."
-
     /// Rotate Control Key… (#997, spec 736 FR-043): an admin's, with a confirmation.
     public static let rotateTitle = "Rotate the control key?"
     public static let rotateMessage = "Every client and machine connects again and takes the new key, with no new pairing. One that does not connect in the next 30 days has to pair again."

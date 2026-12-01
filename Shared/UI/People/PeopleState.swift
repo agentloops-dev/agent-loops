@@ -26,8 +26,6 @@ final class PeopleState {
     private(set) var linkPeople: [DaemonAPI.PersonRow] = []
     /// Who this client belongs to, as `control/status` said. Nil from an older control plane.
     private(set) var you: DaemonAPI.ControlPerson?
-    /// `control/status`'s line to run on a server so it asks to join as this person.
-    private(set) var joinCommand: String?
     /// The people this client may see (#2055): every one for an admin, a member only
     /// themselves. Nil until the control plane answers.
     private(set) var list: DaemonAPI.PeopleList?
@@ -63,7 +61,6 @@ final class PeopleState {
     func connected(_ control: DaemonClient) async {
         let status = try? await control.call(DaemonAPI.Method.controlStatus, returning: DaemonAPI.ControlStatus.self)
         you = status?.person
-        joinCommand = status?.joinCommand
         // A control plane before people does not know the method: no cards.
         let listed = try? await control.call(DaemonAPI.Method.hostsJoinRequests, DaemonAPI.Empty(),
                                              returning: [DaemonAPI.JoinRequest].self)

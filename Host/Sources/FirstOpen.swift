@@ -21,7 +21,7 @@ final class FirstOpen {
     }
 
     let host: HostModel
-    private(set) var step: Step = .working("Setting up Agent Loops on this Mac…")
+    private(set) var step: Step = .working("Setting up Dragon Rider on this Mac…")
     /// macOS wants the person to allow Agents in System Settings ▸ General ▸ Login Items.
     var needsApproval: Bool { host.needsApproval }
     private var running = false
@@ -40,7 +40,7 @@ final class FirstOpen {
             step = .elsewhere
             return
         }
-        step = .working("Setting up Agent Loops on this Mac…")
+        step = .working("Setting up Dragon Rider on this Mac…")
         await host.refresh()
         // An alpha's Agents Host that runs here already is left as it is: only the window pairs.
         if host.settings.role == .none || !host.controlRunning || !host.daemonRunning {
@@ -48,7 +48,7 @@ final class FirstOpen {
             if let problem = host.problem {
                 // Login Items' own line says what to do; anything else is one line, and the
                 // error itself is under Show Details.
-                return needsApproval ? fail(problem) : fail("Agent Loops could not start on this Mac.", why: problem)
+                return needsApproval ? fail(problem) : fail("Dragon Rider could not start on this Mac.", why: problem)
             }
         }
         // loops on the PATH (#6875), with no question: a failure does not stop set-up, and

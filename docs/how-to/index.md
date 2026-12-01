@@ -10,14 +10,14 @@ something particular done.
 
 ### Setting up
 
-- [Set up Agent Loops on this Mac](set-up-on-this-mac.md): install Agent Loops, which runs your
+- [Set up Dragon Rider on this Mac](set-up-on-this-mac.md): install Dragon Rider, which runs your
   agents and the control plane here and pairs its window by itself.
 - [Build your first app](build-your-first-app.md): type an idea the first time you open
-  Agent Loops, and an agent takes you to the first deploy of an iPhone app or a web service.
+  Dragon Rider, and an agent takes you to the first deploy of an iPhone app or a web service.
 - [Connect a window or phone](connect-a-window-or-phone.md): pair another Mac, an iPhone,
   an iPad or a browser, connect this Mac to another control plane, and forget a client.
-- [Use Agent Loops in a browser](use-agents-in-a-browser.md): open Agent Loops in Safari or Chrome on
-  the Mac that runs Agent Loops, pair it once, and forget it.
+- [Use Dragon Rider in a browser](use-agents-in-a-browser.md): open Dragon Rider in Safari or Chrome on
+  the Mac that runs Dragon Rider, pair it once, and forget it.
 - [Sign in with Google, Apple or GitHub](sign-in-with-google-apple-or-github.md): pair a
   client with no code, and turn those sign-ins on for your control plane.
 - [Set up Google, Apple and GitHub sign-in for your own build](set-up-sign-in-for-your-own-build.md):
@@ -30,7 +30,7 @@ something particular done.
   uncommitted changes into a repository on this Mac.
 - [Set up new machines with your scripts](set-up-machines-with-scripts.md): your `root.sh`
   installs packages as root on each new machine's first boot.
-- [Start machines from Agent Loops](start-machines-from-agents.md): let the control plane
+- [Start machines from Dragon Rider](start-machines-from-agents.md): let the control plane
   start and stop the machines your servers run on, and press Start on a stopped one.
 - [Add a machine provider](add-a-machine-provider.md): a preset, or your own commands.
 - [Set up a cloud machine provider](set-up-a-cloud-machine-provider.md): add AWS EC2,
@@ -38,23 +38,23 @@ something particular done.
   each one needs.
 - [Run the control plane in the cloud](run-the-control-plane-in-the-cloud.md): on a
   machine you rent, at your own domain with a public certificate.
-- [Run Agent Loops with no Mac](run-agents-with-no-mac.md): a control plane in the cloud, the
+- [Run Dragon Rider with no Mac](run-agents-with-no-mac.md): a control plane in the cloud, the
   web page and a GitHub Codespace that runs your agents.
 - [Run the control plane as several copies](run-several-copies.md): over one bucket,
   behind a load balancer, so it stays up when your Mac sleeps.
 - [Move an existing set-up across](move-an-existing-set-up.md): bring the earlier app's
-  agents to Agent Loops, pair its devices again, and add its servers as machines.
+  agents to Dragon Rider, pair its devices again, and add its servers as machines.
 - [Back up and restore a machine](back-up-and-restore.md): keep a fixed number of backups
   of a machine's agents and conversations in a folder, and restore one on a new machine.
 - [Back up and restore a control plane](back-up-a-control-plane.md): its store, key,
   secrets key and certificate in one folder, restored so that every device stays paired.
-- [Release Agent Loops](release-agents-host.md): publish the Mac's Developer ID download on
+- [Release Dragon Rider](release-agents-host.md): publish the Mac's Developer ID download on
   GitHub and the iPhone and iPad app on TestFlight by tagging main, and set up the signing
   secrets once.
 - [Keep the performance budgets](keep-the-performance-budgets.md): the bytes and calls CI
   holds on each pull request, the times this Mac measures at night, and the phone's check.
-- [Fix Agent Loops when it won't start](fix-agents-host-not-starting.md): see why a login
-  item isn't running, Repair it, send diagnostics with a report, and remove Agent Loops.
+- [Fix Dragon Rider when it won't start](fix-agents-host-not-starting.md): see why a login
+  item isn't running, Repair it, send diagnostics with a report, and remove Dragon Rider.
 
 ### Folders
 
@@ -74,7 +74,7 @@ something particular done.
 - [Use Auto](use-auto.md): start a session on Auto, choose which runtimes it uses and in
   what order, and read or change what each value is on each runtime.
 - [Pick up a conversation started somewhere else](pick-up-a-conversation.md): carry on
-  in Agent Loops with one you began in Terminal, or delete one.
+  in Dragon Rider with one you began in Terminal, or delete one.
 - [Start or continue a session from a terminal](use-loops-in-a-terminal.md): the `loops`
   command in the folder you are in, its cards, and print mode for scripts and CI.
 - [Answer a question or a permission request](answer-a-question.md): from the Mac, the
@@ -174,7 +174,7 @@ something particular done.
   own tools, and an agent when an issue is opened, labelled, commented on or assigned to you.
 - [Wait for mail](wait-for-mail.md): a mailbox for agents, the Mail page, and sign-up codes
   given to the session that waits for them.
-- [Reach agents from Slack](reach-agents-from-slack.md): a Slack app for Agent Loops, a workflow
+- [Reach agents from Slack](reach-agents-from-slack.md): a Slack app for Dragon Rider, a workflow
   that starts on a Slack message, and questions with options as buttons.
 - [Use Google Chat](use-google-chat.md): a Google Chat app that starts agents, brings their
   questions to a space and takes the answer back.

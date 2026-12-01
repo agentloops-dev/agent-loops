@@ -1,6 +1,6 @@
 package workspacecommands
 
-// DigitalOcean's set-up on its API (#6073): the Agent Loops ssh key, the New Machine form from
+// DigitalOcean's set-up on its API (#6073): the Dragon Rider ssh key, the New Machine form from
 // the account, and what a make says it did, against a fake DigitalOcean. No real account is
 // reached.
 
@@ -251,7 +251,7 @@ func TestDigitalOceanMakeAddsTheAgentLoopsKeyOnceAndSaysEachStep(t *testing.T) {
 	if made := madeDroplet(t, f); fmt.Sprint(made["ssh_keys"]) != "["+fingerprint+"]" || made["size"] != "s-2vcpu-4gb" {
 		t.Errorf("%v", made)
 	}
-	if strings.Join(said, "\n") != "Made an ssh key for Agent Loops and added it to your DigitalOcean account.\n"+
+	if strings.Join(said, "\n") != "Made an ssh key for Dragon Rider and added it to your DigitalOcean account.\n"+
 		"Made droplet devbox-4000001 in San Francisco 3: 2 vCPUs · 4 GB · 80 GB disk · $24/month." {
 		t.Errorf("%q", said)
 	}
@@ -270,7 +270,7 @@ func TestDigitalOceanMakeAddsTheAgentLoopsKeyOnceAndSaysEachStep(t *testing.T) {
 			t.Errorf("added again: %s", r)
 		}
 	}
-	if said[0] != "The Agent Loops ssh key is on your DigitalOcean account." {
+	if said[0] != "The Dragon Rider ssh key is on your DigitalOcean account." {
 		t.Errorf("%q", said)
 	}
 	if again, _ := os.ReadFile(private); string(again) != string(data) {
@@ -370,7 +370,7 @@ func TestTheServersMakeSaysWhatItDid(t *testing.T) {
 		t.Fatal(err)
 	}
 	said := at(answer, "structuredContent.said")
-	if fmt.Sprint(said) != "[Made an ssh key for Agent Loops and added it to your DigitalOcean account. Made droplet devbox-4000001 in San Francisco 3: 2 vCPUs · 4 GB · 80 GB disk · $24/month.]" {
+	if fmt.Sprint(said) != "[Made an ssh key for Dragon Rider and added it to your DigitalOcean account. Made droplet devbox-4000001 in San Francisco 3: 2 vCPUs · 4 GB · 80 GB disk · $24/month.]" {
 		t.Errorf("%v", answer)
 	}
 	options, err := s.Handle("tools/call", map[string]any{"name": "workspace_options"})

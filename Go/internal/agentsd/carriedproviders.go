@@ -187,7 +187,7 @@ func (c *carriedProviders) carry(request wire.ProviderCarry) wire.ProviderCarrie
 	}
 	out := c.call(request)
 	if out.Error != nil && c.oauth.Connected(values) && strings.Contains(*out.Error, " answered 401") {
-		// The token was refused although it is fresh: the person removed Agent Loops there.
+		// The token was refused although it is fresh: the person removed Dragon Rider there.
 		code := provideroauth.Disconnected
 		out.Code = &code
 	}
@@ -288,6 +288,12 @@ func (c *carriedProviders) call(request wire.ProviderCarry) wire.ProviderCarried
 		return carriedResult(connection.Check())
 	case "list":
 		return carriedResult(connection.List())
+	case "groups_list", "group_members", "group_history":
+		var options wire.ProviderGroupPageOptions
+		if len(request.Options) > 0 && json.Unmarshal(request.Options, &options) != nil {
+			return carriedError("The group page options are not valid.")
+		}
+		return carriedResult(connection.GroupPage(request.Call, workspace, deref(options.Cursor)))
 	case "start":
 		return carriedResult(connection.Start(workspace))
 	case "stop":

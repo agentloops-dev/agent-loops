@@ -11,18 +11,22 @@ public enum Capability {
     public static let agentsFind1 = "agents.find/1"
     public static let agentsMoveWorktree1 = "agents.move-worktree/1"
     public static let agentsParent1 = "agents.parent/1"
+    public static let agentsRefs1 = "agents.refs/1"
     public static let agentsSaid1 = "agents.said/1"
     public static let agentsStartNow1 = "agents.start-now/1"
     public static let agents1 = "agents/1"
     public static let approvals1 = "approvals/1"
     public static let artifact1 = "artifact/1"
     public static let artifactsBrowse1 = "artifacts.browse/1"
+    public static let artifactsDocument1 = "artifacts.document/1"
     public static let artifactsPolicy1 = "artifacts.policy/1"
     public static let artifacts1 = "artifacts/1"
     public static let attention1 = "attention/1"
     public static let attention2 = "attention/2"
     public static let auditSinks1 = "audit.sinks/1"
     public static let autoMachine1 = "auto-machine/1"
+    public static let autoContinuation1 = "auto.continuation/1"
+    public static let autoWeights1 = "auto.weights/1"
     public static let auto1 = "auto/1"
     public static let autopilot1 = "autopilot/1"
     public static let backupsStore1 = "backups.store/1"
@@ -133,6 +137,7 @@ public enum Capability {
     public static let hostSecretRelease1 = "host.secret-release/1"
     public static let hostSecretSignIn1 = "host.secret-sign-in/1"
     public static let hostSecretTerminal1 = "host.secret-terminal/1"
+    public static let hostSessionEnvironments1 = "host.session-environments/1"
     public static let hostSessionSecrets1 = "host.session-secrets/1"
     public static let hostSetupScriptPull1 = "host.setup-script-pull/1"
     public static let hostSuspend1 = "host.suspend/1"
@@ -173,6 +178,7 @@ public enum Capability {
     public static let machineSetupWork2 = "machine.setup-work/2"
     public static let machineUsage1 = "machine.usage/1"
     public static let machine1 = "machine/1"
+    public static let machineGroups1 = "machineGroups/1"
     public static let machinesAll1 = "machines.all/1"
     public static let machinesPendingJoin1 = "machines.pending-join/1"
     public static let machinesSetupDeliver1 = "machines.setup-deliver/1"
@@ -220,6 +226,7 @@ public enum Capability {
     public static let providersCarry2 = "providers.carry/2"
     public static let providersCarry3 = "providers.carry/3"
     public static let providersCarry4 = "providers.carry/4"
+    public static let providersCarry5 = "providers.carry/5"
     public static let providersOauth1 = "providers.oauth/1"
     public static let providersProjects1 = "providers.projects/1"
     public static let providers1 = "providers/1"
@@ -249,6 +256,7 @@ public enum Capability {
     public static let sandbox1 = "sandbox/1"
     public static let sealing1 = "sealing/1"
     public static let sessionSummary1 = "session-summary/1"
+    public static let sessionsAdmission1 = "sessions.admission/1"
     public static let sessionsElsewhere1 = "sessions.elsewhere/1"
     public static let sessionsMove1 = "sessions.move/1"
     public static let sessionsMoving1 = "sessions.moving/1"
@@ -272,6 +280,8 @@ public enum Capability {
     public static let user4 = "user/4"
     public static let user5 = "user/5"
     public static let user6 = "user/6"
+    public static let user7 = "user/7"
+    public static let user8 = "user/8"
     public static let velocity1 = "velocity/1"
     public static let views1 = "views/1"
     public static let wake1 = "wake/1"
@@ -331,6 +341,7 @@ public enum Capability {
         "agents/setOption": "agents/1",
         "agents/setParent": "agents.parent/1",
         "agents/setPriority": "agents/1",
+        "agents/setRefs": "agents.refs/1",
         "agents/setSandbox": "agents/1",
         "agents/setUnread": "agents/1",
         "agents/start": "agents/1",
@@ -449,13 +460,17 @@ public enum Capability {
         "folders/bringBack": "folders/1",
         "folders/bringBackFrom": "bring.back/1",
         "folders/bringingBack": "bring.back/1",
+        "folders/cancelProjectPendingStart": "sessions.admission/1",
         "folders/clone": "folders/1",
         "folders/clones": "folders/1",
+        "folders/configureProjectAdmission": "sessions.admission/1",
         "folders/delete": "folders/1",
         "folders/find": "folders/1",
         "folders/keepGuardedChange": "folders/1",
         "folders/list": "folders/1",
         "folders/notCommitted": "folders.not-committed/1",
+        "folders/projectAdmission": "sessions.admission/1",
+        "folders/projectPendingStarts": "sessions.admission/1",
         "folders/readGuardedChange": "folders/1",
         "folders/receive": "folders/1",
         "folders/receiveSeed": "folders.seed/1",
@@ -601,7 +616,7 @@ public enum Capability {
         "preferences/set": "preferences/1",
         "presence/report": "presence/1",
         "processes/list": "processes/1",
-        "providers/carry": "providers.carry/4",
+        "providers/carry": "providers.carry/5",
         "providers/forget": "providers.carry/1",
         "providers/keepSecrets": "providers.carry/1",
         "providers/oauth": "providers.carry/3",
@@ -798,6 +813,7 @@ public enum Capability {
     public static let control: [String: String] = [
         "approvals/list": "approvals/1",
         "approvals/put": "approvals/1",
+        "artifacts/document": "artifacts.document/1",
         "artifacts/get": "artifacts/1",
         "artifacts/getPolicy": "artifacts.policy/1",
         "artifacts/list": "artifacts.browse/1",
@@ -914,11 +930,24 @@ public enum Capability {
         "machine/secretKey": "host.secret-release/1",
         "machine/secretOps": "machine/1",
         "machine/secretRelease": "host.secret-release/1",
+        "machine/sessionAdmission": "sessions.admission/1",
         "machine/setupScript": "machine.setup-script/1",
         "machine/setupStep": "machine/1",
         "machine/setupWork": "machine.setup-work/2",
         "machine/status": "machine/1",
         "machine/storeSetupScript": "machine.setup-script/1",
+        "machineGroups/approveInstall": "machineGroups/1",
+        "machineGroups/discover": "machineGroups/1",
+        "machineGroups/get": "machineGroups/1",
+        "machineGroups/history": "machineGroups/1",
+        "machineGroups/installAgain": "machineGroups/1",
+        "machineGroups/linkMember": "machineGroups/1",
+        "machineGroups/list": "machineGroups/1",
+        "machineGroups/refresh": "machineGroups/1",
+        "machineGroups/register": "machineGroups/1",
+        "machineGroups/remove": "machineGroups/1",
+        "machineGroups/set": "machineGroups/1",
+        "machineGroups/stopInstall": "machineGroups/1",
         "machines/agents": "machines/1",
         "machines/agentsChanges": "machines/1",
         "machines/announce": "machines/1",
@@ -1065,7 +1094,7 @@ public enum Capability {
         "user/setAgentConfigFile": "user/1",
         "user/setPolicy": "host.policy-layers/1",
         "user/setSecret": "user/2",
-        "user/setSettings": "user/6",
+        "user/setSettings": "user/7",
         "user/settings": "user/1",
         "workflows/claimRun": "bots/1",
         "workflows/fire": "events.team/1",
@@ -1093,6 +1122,7 @@ public enum Capability {
         "control/lockChanged": "lock/1",
         "control/lockJoinDecided": "lock-join/1",
         "control/lockJoinRequested": "lock-join/1",
+        "control/machineGroupChanged": "machineGroups/1",
         "control/moveChanged": "control.move/1",
         "control/moved": "control/1",
         "control/notice": "org-identity/1",
@@ -1115,11 +1145,13 @@ public enum Capability {
         "control/userSettingsChanged": "user/1",
         "control/webChanged": "control/1",
         "machine/clients": "machine/1",
+        "machine/environment": "host.session-environments/1",
         "machine/installProgress": "machine/1",
         "machine/lock": "host.lock/1",
         "machine/lockJoinChanged": "host.lock/2",
         "machine/orgRoutes": "host.org-routes/2",
         "machine/policy": "host.policy/1",
+        "machine/projectAdmissionChanged": "sessions.admission/1",
         "machine/projects": "projects/1",
         "machine/release": "host.update/1",
         "machine/setupChanged": "machine.setup-work/2",
@@ -1136,6 +1168,7 @@ public enum Capability {
             "client.team/1",
         ],
         "control": [
+            "user/8",
             "machines.setup-step-retry/1",
             "providers.projects/1",
             "machine.setup-attempt/1",
@@ -1144,12 +1177,14 @@ public enum Capability {
             "folders.signed-upload/1",
             "machine.accounts/1",
             "user/3",
+            "user/6",
         ],
         "host": [
             "host.wire/1",
             "agents.move-worktree/1",
             "host.team/1",
             "host.suspend/1",
+            "host.session-environments/1",
             "host.policy-layers/1",
             "host.browser-settings/1",
             "host.secret-approval/1",
@@ -1166,7 +1201,10 @@ public enum Capability {
             "host.lock/2",
             "host.user-settings/3",
             "folders.send-parts/1",
+            "auto.continuation/1",
+            "auto.weights/1",
             "host.user-parts/1",
+            "providers.carry/4",
         ],
     ]
 }

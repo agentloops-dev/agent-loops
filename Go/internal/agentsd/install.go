@@ -37,8 +37,8 @@ import (
 //
 // A Mac host installs into <cache>/tools (install_darwin.go). A Linux host (#1312) installs
 // the Node toolsets the shown command left in ~/.agents-server/toolsets into
-// ~/.agents-server/tools, where machines/install over ssh puts them (install_linux.go). The
-// recipes are here so they test anywhere.
+// ~/.agents-server/tools, where machines/install over ssh puts them (install_linux.go).
+// Linux hosts also use Grok's vendor installer.
 
 // nodeDistURL is where Node is published; a test serves its own.
 var nodeDistURL = "https://nodejs.org/dist/"
@@ -48,7 +48,7 @@ var installTimeout = 5 * time.Minute
 
 // toolsHome is where runtimes/install builds toolsets: a Mac's <cache>/tools, or a
 // server's ~/.agents-server/tools. serverToolsets says which (#1312): a server takes Node
-// from the manifest's Linux pins, and installs only the Node toolsets.
+// from the manifest's Linux pins.
 var (
 	toolsHome      string
 	serverToolsets bool
@@ -275,16 +275,16 @@ var installRecipes = map[string]wire.RuntimeInstall{
 	"cursor":      {Script: &wire.RuntimeInstallScript{URL: "https://cursor.com/install", Shell: "bash"}},
 }
 
-// recipe is RuntimeInstaller.recipe: what this Mac can carry out, or nil when all it can
+// recipe is RuntimeInstaller.recipe: what this host can carry out, or nil when all it can
 // offer is the vendor's page.
 func (d *Daemon) recipe(id string) *wire.RuntimeInstall {
 	r, ok := installRecipes[id]
 	if !ok || d.toolsets == nil {
 		return nil
 	}
-	// A server installs only the Node toolsets (#1312): a vendor's script or archive is
-	// the person's own to run there.
-	if serverToolsets && r.Toolset == nil {
+	// Grok's vendor script supports Linux. Other runtimes on a server still need a
+	// Node toolset with a Linux pin (#1312).
+	if serverToolsets && r.Toolset == nil && id != "grok" {
 		return nil
 	}
 	if r.Toolset != nil {
@@ -749,7 +749,7 @@ func (t *macToolset) installNode(progress func(string)) error {
 		}
 		entry := "lib/node_modules/" + t.manifest.Package + "/" + t.manifest.Entry
 		return writeShim(part, t.shimName(), []string{"#!/bin/sh",
-			"# Agent Loops: runs the " + t.manifest.Package + " this toolset was installed with.",
+			"# Dragon Rider: runs the " + t.manifest.Package + " this toolset was installed with.",
 			`d=$(cd "$(dirname "$0")/.." && pwd -P)`,
 			`PATH="$d/node/bin:$PATH" exec "$d/node/bin/node" "$d/` + entry + `"` + forwards})
 	})
@@ -939,7 +939,7 @@ func (t *macToolset) installArchive(progress func(string)) error {
 			args += ` "` + a + `"`
 		}
 		return writeShim(part, t.shimName(), []string{"#!/bin/sh",
-			"# Agent Loops: runs the " + t.runtimeID + " " + t.manifest.Version + " this toolset was installed with.",
+			"# Dragon Rider: runs the " + t.runtimeID + " " + t.manifest.Version + " this toolset was installed with.",
 			`d=$(cd "$(dirname "$0")/.." && pwd -P)`,
 			`exec "$d/` + p.Command + `"` + args + ` "$@"`})
 	})

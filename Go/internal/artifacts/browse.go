@@ -77,14 +77,26 @@ func (s *Store) Restore(ctx context.Context, name, selected Ref, head blobstore.
 	if rec.ID != name.ID || rec.Topic != name.Topic || old.Tombstone {
 		return Record{}, Version{}, ErrNotFound
 	}
-	if rec.Head != head || len(rec.Heads) > 1 || rec.Deleted {
+	branch := ""
+	if rec.Source != nil && rec.Source.Mode == Tracked {
+		for name, state := range rec.Branches {
+			if state.Head == head {
+				branch = name
+				break
+			}
+		}
+		if branch == "" {
+			return Record{}, Version{}, &store.ConflictError{Key: s.recordKey(rec.ID)}
+		}
+	}
+	if !rec.matchesHead(branch, head) || rec.Deleted {
 		return Record{}, Version{}, &store.ConflictError{Key: s.recordKey(rec.ID)}
 	}
 	data, err := s.Content(ctx, old)
 	if err != nil {
 		return Record{}, Version{}, err
 	}
-	p := Put{Topic: name.Topic, ID: name.ID, Author: author, Parents: []blobstore.Digest{head}, expectedHead: head}
+	p := Put{Topic: name.Topic, ID: name.ID, Author: author, Parents: []blobstore.Digest{head}, expectedHead: head, Source: rec.Source, Branch: branch, Restored: true}
 	for i, layer := range old.Layers {
 		p.Layers = append(p.Layers, Layer{MediaType: layer.MediaType, Title: layer.Annotations[ocispec.AnnotationTitle], Data: data[i]})
 	}

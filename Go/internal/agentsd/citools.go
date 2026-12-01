@@ -14,7 +14,7 @@ import (
 
 // A GitHub repository's CI settings as app tools (#3706, spec 3656): set_ci_secret,
 // set_ci_variable and set_environment_gate, written with the person's GitHub connection. For
-// set_ci_secret the agent names a session-only secret (#3548), or one in Settings ▸ Secrets,
+// set_ci_secret the agent names a session-only secret (#3548), or one in Status ▸ Secrets,
 // and agentsd reads it, seals it to the repository's key and puts it: the value goes in no
 // argument, result, transcript or log, so the agent cannot print it.
 

@@ -129,11 +129,14 @@ public enum MachineSetupWords {
     /// The one line under a step's name: what it is doing, or why it failed, or why it waits.
     /// A step done in a warm pool says so (#5366, board 4): step 1 says since when.
     public static func line(_ step: DaemonAPI.MachineSetupStep, now: Date = Date(),
-                            waitingForUserSetup: Bool = false) -> String {
+                            waitingForUserSetup: Bool = false, machineOnline: Bool? = nil) -> String {
         switch step.state {
         case .failed:
             return step.error ?? step.detail ?? "Failed"
         case .waiting:
+            if step.retryQueued == true, let machineOnline {
+                return machineOnline ? "Retry queued." : "Retry queued until the machine reconnects."
+            }
             if let due = step.nextAttemptAt {
                 let seconds = max(0, ceil(due.timeIntervalSince(now)))
                 let words = seconds > 0 ? "Trying again in \(duration(seconds))" : "Trying again…"

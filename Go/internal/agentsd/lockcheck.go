@@ -233,7 +233,7 @@ func (d *Daemon) readChecked(c *Client, line string) (message, bool) {
 	if controlAsks[m.Method] {
 		return m, true
 	}
-	return m, d.refuse(c, m, "the request is not signed by one of them. Open Agent Loops on this device again; if it asks to join, approve it on another of your devices")
+	return m, d.refuse(c, m, "the request is not signed by one of them. Open Dragon Rider on this device again; if it asks to join, approve it on another of your devices")
 }
 
 // refuse answers a request with notInLock, and says false.
@@ -290,7 +290,7 @@ func (d *Daemon) answerHello(c *Client, m message) {
 	if !sameClient(channel.Member.ID, c.said) {
 		// The control plane opened the channel for one client, and the lock's key is another's.
 		log.Printf("lock: refused a channel: the control plane names client %s, the lock %s", *c.said.Client, channel.Member.ID)
-		answer(nil, notInLock("the control plane opened this channel for another of your devices. Open Agent Loops on this device again, so that it adds its key for this sign-in"))
+		answer(nil, notInLock("the control plane opened this channel for another of your devices. Open Dragon Rider on this device again, so that it adds its key for this sign-in"))
 		return
 	}
 	// The answer goes before the channel is set, and nothing goes between them: it is not

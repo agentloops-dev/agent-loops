@@ -34,6 +34,8 @@ export type PageDraw =
   | { kind: "delivery" }
   | { kind: "work"; work: WorkKind }
   | { kind: "timeline" }
+  | { kind: "goals" }
+  | { kind: "lanes" }
   | { kind: "deploys" }
   | { kind: "next" }
   | { kind: "docs" }
@@ -101,6 +103,8 @@ export const navPages: Record<NavSection, readonly NavPage[]> = {
       ...k === "release" ? [
         { id: "deploys", title: "Deploys", group: "Work", flag: "work", draw: { kind: "deploys" } } satisfies NavPage,
         { id: "timeline", title: "Timeline", group: "Work", flag: "work", draw: { kind: "timeline" } } satisfies NavPage,
+        { id: "goals", title: "Goals", group: "Work", flag: "work", draw: { kind: "goals" } } satisfies NavPage,
+        { id: "lanes", title: "Lanes", group: "Work", flag: "work", draw: { kind: "lanes" } } satisfies NavPage,
       ] : [],
     ]),
   ],
@@ -141,17 +145,10 @@ export const navPages: Record<NavSection, readonly NavPage[]> = {
     // about work, so it left Reports (#5280).
     { id: "features", title: featuresSection.title, group: "Status", draw: { kind: "report", section: featuresSection } },
   ],
-  // You first (#3998), as the window's Settings rail: the person's own connectors, their secrets and cards, which go to every
-  // machine of theirs (#3632), and their outside accounts (#3967), kept and sent as their secrets are. Was Your setup.
+  // You first (#3998), as in the Mac Settings rail.
   // Settings itself is still the page the section opens on (settingsHome).
   settings: [
     { id: "mcp", title: "Connectors", group: "You", draw: { kind: "activity", page: "mcp" } },
-    // Opens Status ▸ Secrets (#5257): #/settings/secrets is the Secrets page's address too, for people who look in Settings.
-    { id: "secrets", title: "Secrets", group: "You", draw: { kind: "secrets" } },
-    // Opens Status ▸ Accounts (#5258), as Secrets does.
-    { id: "accounts", title: "Accounts", group: "You", draw: { kind: "accounts" } },
-    // Opens Status ▸ Environment (#5260), as Secrets opens its page: the window's Settings ▸ You has Open Environment.
-    { id: "environment", title: "Environment", group: "You", draw: { kind: "environment" } },
     { id: "settings", title: "Settings", group: "Settings", draw: { kind: "settings" } },
     adminPage("policy", "Policy", "Organisation"),
     adminPage("modelAccess", "Model Access", "Organisation"),
