@@ -89,7 +89,7 @@ struct MachineGroupPage: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 14) {
             Button { close() } label: {
-                Label("\(ControlPage.providers.title) / \(providerName)", systemImage: "chevron.left")
+                Label("\(ControlPage.providers.title) / \(providerName)", icon: "chevron.left")
             }
             .buttonStyle(.link)
             .appText(.supporting)

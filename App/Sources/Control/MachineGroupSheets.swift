@@ -29,7 +29,7 @@ private struct MachineGroupSheetFrame<Content: View>: View {
                     // Return never removes: the destructive action is pressed on purpose.
                     Button(action, role: role, action: run)
                         .buttonStyle(.paper)
-                        .foregroundStyle(StateTint.failure.style(or: .red))
+                        .tinted(.failure)
                         .disabled(!enabled || working)
                 } else {
                     Button(action, role: role, action: run)
