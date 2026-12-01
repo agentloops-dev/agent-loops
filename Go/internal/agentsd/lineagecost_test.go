@@ -542,7 +542,7 @@ func TestTurnStart(t *testing.T) {
 	}
 }
 
-// #4524: a run started by a PR's checks.failed works on that PR until it merges; one started
+// A run started by a PR's checks.failed records a ref to that PR; one started
 // by pr.merged does not.
 func TestARunStartedByChecksFailedWorksOnItsPR(t *testing.T) {
 	t.Parallel()
@@ -556,9 +556,13 @@ func TestARunStartedByChecksFailedWorksOnItsPR(t *testing.T) {
 			`"url":"https://github.com/alexec/Agents/pull/9"},"run":{"id":5}}`}}
 	}
 	fix := seeded(t, d, folder, nil)
-	d.lineagePRStarted(event("checks.failed"), fix.ID)
+	if _, err := d.setRefs(wire.SetRefsRequest{AgentID: fix.ID, Add: d.eventPRRefs(event("checks.failed"))}, wire.SessionLabelOwnerAgent); err != nil {
+		t.Fatal(err)
+	}
 	ship := seeded(t, d, folder, nil)
-	d.lineagePRStarted(event("pr.merged"), ship.ID)
+	if refs := d.eventPRRefs(event("pr.merged")); len(refs) != 0 {
+		t.Fatalf("a merge event must not assign the pull request: %+v", refs)
+	}
 	d.bankSessionCost(fix.ID, wire.Cost{Amount: 2, Currency: "USD"})
 	d.bankSessionCost(ship.ID, wire.Cost{Amount: 5, Currency: "USD"})
 	pr := wire.LineageNode{Kind: "pr", Ref: "github:pr:alexec/agents#9"}

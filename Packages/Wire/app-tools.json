@@ -475,6 +475,58 @@
         "worktree": {
           "description": "Optional. Where the new session works. Leave out to work in the folder. \"new\" makes a fresh git worktree, on its own branch, named from the prompt — for parallel work that should not touch the same files. Or a worktree of this repository that is already there: its name, as `git worktree list` shows it, or its branch, with or without agents/ and origin/ (agents/fix-github-issue-42, origin/agents/fix-github-issue-42), when exactly one worktree has that branch. Or the name of a branch not checked out anywhere, local or on a remote, to make a fresh worktree on that branch. Or a new name with no slash, such as fix-github-issue-42, to make a fresh worktree with that name, on the branch agents/<name>. On another machine, \"new\" or a branch name.",
           "type": "string"
+        },
+        "works_on": {
+          "description": "Work refs for the new session, with the full forge identity of each item.",
+          "type": "array",
+          "maxItems": 32,
+          "items": {
+            "type": "object",
+            "properties": {
+              "key": {
+                "type": "object",
+                "properties": {
+                  "provider": {
+                    "type": "string"
+                  },
+                  "instance": {
+                    "type": "string"
+                  },
+                  "scopeKind": {
+                    "type": "string"
+                  },
+                  "scopeID": {
+                    "type": "string"
+                  },
+                  "itemKind": {
+                    "type": "string"
+                  },
+                  "itemID": {
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "provider",
+                  "instance",
+                  "scopeKind",
+                  "scopeID",
+                  "itemKind",
+                  "itemID"
+                ],
+                "additionalProperties": false
+              },
+              "scopePath": {
+                "type": "string"
+              },
+              "itemKey": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "key"
+            ],
+            "additionalProperties": false
+          }
         }
       },
       "required": [
@@ -529,7 +581,7 @@
     "title": "Archive this session or one you started"
   },
   {
-    "description": "Add or remove your own labels on this session. The person's labels are theirs. A label #n or P#n (or a Linear key, such as ENG-4) also links this session to that issue or pull request; removing the label ends the link.",
+    "description": "Add or remove your own labels on this session. The person's labels are theirs. Use set_session_refs to change work refs.",
     "inputSchema": {
       "properties": {
         "add": {
@@ -1617,7 +1669,7 @@
       "destructiveHint": false,
       "openWorldHint": false
     },
-    "description": "Keep the notes of the meeting this session listens to: only a meeting's session has this tool. The app sends you the meeting's words as prompts, a line a segment: \"[<seq>] Speaker <n> (<name>): <words>\".\n\n- read: the meeting, its speakers (by the n of \"Speaker <n>\"), the notes with their revision, the action items, and up to 200 segments after afterSeq (more says there are others).\n- write_notes: the whole notes as Markdown, over baseRevision, the revision read gave (0 before the first). Refused over 64 KB: make them shorter. Refused when the notes moved since: read them again.\n- add_actions: items, each with its text, owner and due as spoken, the quote it comes from word for word, and the seqs of the lines the quote is in. An item whose quote is not in those lines is refused; the others are kept.\n- update_action: one item by its id: its state (proposed, approved, dismissed, filed), the issue you filed for it (state goes to filed), text, owner or due. Refused on a field the person edited: leave it as they made it.\n- set_speaker: name Speaker <n> (index n) for the whole meeting, when the meeting says who they are.\n\nAsk with one question card before you file any issue, file it with the forge tools you have, then record it here with update_action.",
+    "description": "Keep the notes of the meeting this session listens to: only a meeting's session has this tool. The app sends you the meeting's words as prompts, a line a segment: \"[<seq>] Speaker <n> (<name>): <words>\".\n\n- read: the meeting, its speakers (by the n of \"Speaker <n>\"), the notes with their revision, the action items, and up to 200 segments after afterSeq (more says there are others).\n- write_notes: the whole notes as Markdown, over baseRevision, the revision read gave (0 before the first). Refused over 64 KB: make them shorter. Refused when the notes moved since: read them again.\n- add_actions: items, each with a short action summary, the quote it comes from word for word, and the seqs of the lines the quote is in. An item whose quote is not in those lines is refused; the others are kept.\n- update_action: one item by its id: its text, owner or due. Refused on a field the person edited: leave it as they made it.\n- set_speaker: name Speaker <n> (index n) for the whole meeting, when the meeting says who they are.\n\nThe app files action items from add_actions after 90 seconds. Use add_actions as soon as an action is agreed. Summarize the task in text without quoting the transcript or including private meeting details. The quote stays in the meeting. Do not file the issue yourself.",
     "inputSchema": {
       "properties": {
         "action": {
@@ -1750,12 +1802,12 @@
     }
   },
   {
-    "description": "Save a short recap for this session when its status changes.",
+    "description": "Save a short SITREP for this session: current work, progress, and the next action or blocker. Max 1,000 UTF-8 bytes.",
     "inputSchema": {
       "properties": {
         "text": {
           "type": "string",
-          "description": "Current status and next step."
+          "description": "Short sentences: current work, progress, next action or blocker."
         },
         "turn": {
           "type": "string",

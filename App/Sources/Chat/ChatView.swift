@@ -442,6 +442,12 @@ struct ChatView: View {
                                cards: cards,
                                bottomInset: formHeight,
                                openChat: { showsChat = true })
+                // Once when Summary opens with no SITREP saved (#8003); a failed ask clears
+                // its pending state and the next open asks again.
+                .task(id: agent.id) {
+                    guard agent.summary?.text.isEmpty ?? true else { return }
+                    await model.requestSitrep(agent.id)
+                }
         } else {
             Transcript(agent: agent, bottomInset: formHeight, cards: cards)
         }

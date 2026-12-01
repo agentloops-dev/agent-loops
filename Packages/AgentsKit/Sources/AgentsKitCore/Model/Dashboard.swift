@@ -262,7 +262,12 @@ public enum Dashboard {
             rows[key]?.sort(by: startsFirst)
         }
 
-        // An epic card for each epic that a row on the board is a child of, the most urgent first.
+        return Board(epics: cards(rows: rows, epics: epics), rows: rows)
+    }
+
+    /// An epic card for each epic that a row on the board is a child of, in the order of their
+    /// oldest row, so a card keeps its place as a row's state moves.
+    static func cards(rows: [Section: [Item]], epics: [DaemonAPI.ForgeItem]) -> [Epic] {
         let epicBy = Dictionary(epics.map { ($0.node.ref, $0) }, uniquingKeysWith: { a, _ in a })
         var cards: [String: Epic] = [:]
         var cardOrder: [String] = []
@@ -276,8 +281,74 @@ public enum Dashboard {
             if cards[node.ref] == nil { cardOrder.append(node.ref) }
             cards[node.ref] = card
         }
-        // In the order of their oldest row, so a card keeps its place as a row's state moves.
-        return Board(epics: cardOrder.compactMap { cards[$0] }, rows: rows)
+        return cardOrder.compactMap { cards[$0] }
+    }
+
+    /// The same board, with each row in the section it is shown in (#5770). Its mark is always
+    /// true, but it changes section only after its new section has held for `Hold.delay`.
+    public static func board(agents: [Agent], group: (Agent) -> AgentGroup, asks: (Agent) -> Bool = { _ in false },
+                             issues: [DaemonAPI.ForgeItem] = [], pulls: [DaemonAPI.ForgeItem] = [],
+                             epics: [DaemonAPI.ForgeItem] = [], hold: inout Hold,
+                             now: Date = Date(), calendar: Calendar = .current) -> Board {
+        let truth = board(agents: agents, group: group, asks: asks, issues: issues, pulls: pulls, epics: epics,
+                          now: now, calendar: calendar)
+        return hold.settle(truth, epics: epics, now: now)
+    }
+
+    /// What each row is shown under (#5770, Alex 2026-11-15): a row keeps its section until its new
+    /// section, or its leaving the board, has been the same for `delay`; each change restarts the
+    /// delay, and a change back cancels the move. A new row shows at once.
+    public struct Hold: Sendable {
+        public static let delay: TimeInterval = 2
+
+        enum Place: Sendable, Equatable { case section(Section), gone }
+
+        struct Entry: Sendable {
+            var item: Item
+            var shown: Section
+            var truth: Place
+            var since: Date
+        }
+
+        var entries: [String: Entry] = [:]
+
+        public init() {}
+
+        /// When the next move is due, so a timer can build the board again; nil when none waits.
+        public var nextDue: Date? {
+            entries.values.compactMap { $0.truth == .section($0.shown) ? nil : $0.since.addingTimeInterval(Hold.delay) }.min()
+        }
+
+        public mutating func settle(_ board: Board, epics: [DaemonAPI.ForgeItem] = [], now: Date) -> Board {
+            var seen = Set<String>()
+            for (section, items) in board.rows {
+                for item in items {
+                    seen.insert(item.id)
+                    if var e = entries[item.id] {
+                        e.item = item
+                        if e.truth != .section(section) { e.truth = .section(section); e.since = now }
+                        entries[item.id] = e
+                    } else {
+                        entries[item.id] = Entry(item: item, shown: section, truth: .section(section), since: now)
+                    }
+                }
+            }
+            for id in Array(entries.keys) where !seen.contains(id) {
+                if entries[id]?.truth != .gone { entries[id]?.truth = .gone; entries[id]?.since = now }
+            }
+            var rows: [Section: [Item]] = [:]
+            for (id, var e) in entries {
+                if now.timeIntervalSince(e.since) >= Hold.delay {
+                    switch e.truth {
+                    case .gone: entries[id] = nil; continue
+                    case .section(let s): e.shown = s; entries[id] = e
+                    }
+                }
+                rows[e.shown, default: []].append(e.item)
+            }
+            for key in rows.keys { rows[key]?.sort(by: Dashboard.startsFirst) }
+            return Board(epics: Dashboard.cards(rows: rows, epics: epics), rows: rows)
+        }
     }
 
     /// A session that has not finished: it works, waits on something, or needs the person.

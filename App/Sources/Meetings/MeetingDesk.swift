@@ -195,7 +195,7 @@ final class MeetingDesk {
             } else {
                 self.notes[id] = nil
             }
-            actionItems[id] = read.actionItems
+            mergeActionItems(read.actionItems, into: id)
             readsAt[id] = Date()
         } catch {
             note("meetings: read of \(id) refused: \(error)")
@@ -230,6 +230,18 @@ final class MeetingDesk {
         }
     }
 
+    func withdrawActionItem(_ item: DaemonAPI.MeetingActionItem) async {
+        do {
+            let saved = try await client.call(
+                DaemonAPI.Method.meetingsSetActionItem,
+                DaemonAPI.MeetingSetActionItemRequest(meetingID: item.meetingID, item: item, withdraw: true),
+                returning: DaemonAPI.MeetingActionItem.self)
+            mergeActionItems([saved], into: item.meetingID)
+        } catch {
+            problem(MeetingLines.withdrawFailure(MeetingLines.editFailureReason(error)))
+        }
+    }
+
     func setActionItem(_ meeting: DaemonAPI.Meeting, item: DaemonAPI.MeetingActionItem,
                        field: DaemonAPI.MeetingActionItemField, value: String) async {
         let id = meeting.id
@@ -237,8 +249,10 @@ final class MeetingDesk {
         let attempted = Self.edited(item, field: field, value: trimmed)
         let stored = actionItems[id]?.first { $0.id == item.id }
         var held = actionItems[id] ?? []
-        Self.replace(attempted, in: &held)
-        actionItems[id] = held
+        if item.fileAfter == nil {
+            Self.replace(attempted, in: &held)
+            actionItems[id] = held
+        }
         failedItems[id] = nil
         do {
             let saved = try await client.call(
@@ -246,16 +260,24 @@ final class MeetingDesk {
                 DaemonAPI.MeetingSetActionItemRequest(meetingID: id, item: attempted,
                                                       baseUpdatedAt: stored?.updatedAt),
                 returning: DaemonAPI.MeetingActionItem.self)
-            Self.replace(saved, in: &held)
-            actionItems[id] = held
+            if item.fileAfter != nil {
+                mergeActionItems([saved], into: id)
+            } else {
+                held = actionItems[id] ?? []
+                Self.replace(saved, in: &held)
+                actionItems[id] = held
+            }
             readsAt[id] = Date()
         } catch {
-            if let stored {
-                Self.replace(stored, in: &held)
-            } else {
-                held.removeAll { $0.id == item.id }
+            if item.fileAfter == nil {
+                held = actionItems[id] ?? []
+                if let stored {
+                    Self.replace(stored, in: &held)
+                } else {
+                    held.removeAll { $0.id == item.id }
+                }
+                actionItems[id] = held
             }
-            actionItems[id] = held
             let reason = MeetingLines.editFailureReason(error)
             let message = MeetingLines.itemEditFailure(field: field, value: trimmed, reason: reason)
             failedItems[id] = MeetingFailedItem(itemID: item.id, field: field, attempted: trimmed,
@@ -288,7 +310,12 @@ final class MeetingDesk {
 
     private func mergeActionItems(_ changed: [DaemonAPI.MeetingActionItem], into id: UUID) {
         var held = actionItems[id] ?? []
-        for item in changed { Self.replace(item, in: &held) }
+        for item in changed {
+            let previous = held.first { $0.id == item.id }
+            if item.fileAfter == nil || previous.map({ $0.updatedAt <= item.updatedAt }) != false {
+                Self.replace(item, in: &held)
+            }
+        }
         actionItems[id] = held
     }
 

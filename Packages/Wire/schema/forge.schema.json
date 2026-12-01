@@ -1858,6 +1858,12 @@
         },
         "worktree": {
           "type": "string"
+        },
+        "worksOn": {
+          "type": "array",
+          "items": {
+            "$ref": "sessions.schema.json#/definitions/SessionRefInput"
+          }
         }
       },
       "required": [
