@@ -89,6 +89,7 @@ func TestMain(m *testing.M) {
 	// for a test that did not call fakeRuntimes. A test sees the runtimes it made, as a Linux
 	// runner with none installed sees them, and fakeRuntimes gives it the fake.
 	locateFor = locateMadeByATest
+	refuseOutsideCalls()
 	before := goleak.IgnoreCurrent()
 	code := m.Run()
 	if code == 0 {
