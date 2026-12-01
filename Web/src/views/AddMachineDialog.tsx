@@ -25,7 +25,7 @@ export function AddMachineDialog({ store, close, start = { kind: "choose" } }: {
   const admin = store.person.value?.role !== "member";
   const choices = makers(providers ?? []);
 
-  if (step.kind === "provider") return <MachineDialog store={store} close={close} machine picked={step.picked} />;
+  if (step.kind === "provider") return <MachineDialog store={store} close={close} picked={step.picked} />;
   if (step.kind === "addProvider") {
     return <AddProviderDialog store={store} close={close} added={(id) => { setPicked(id); setStep({ kind: "choose" }); }} />;
   }
