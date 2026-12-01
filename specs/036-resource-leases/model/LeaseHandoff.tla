@@ -95,12 +95,19 @@ Reload ==
     /\ UNCHANGED <<holders, inLine, logged, wait, prompt, delivery, taken,
                     replayed, turns, expiredWithoutWake>>
 
+\* An open wait for a resource the agent already holds is woken as a grant
+\* would: the grant is in the log (raised now, or already there), the wait
+\* ends and its resume prompt is queued once, and the queue is signalled.
 Reconcile ==
     /\ daemon = "reconciling"
     /\ daemon' = "restarted"
-    /\ wait' = IF wait = "open" /\ "waiter" \in holders THEN "cleared" ELSE wait
-    /\ UNCHANGED <<holders, inLine, logged, prompt, delivery, kicked, taken,
-                    replayed, turns, expiredWithoutWake>>
+    /\ LET wake == wait = "open" /\ "waiter" \in holders IN
+       /\ wait' = IF wake THEN "matched" ELSE wait
+       /\ prompt' = IF wake THEN ~DropResumePrompt ELSE prompt
+       /\ logged' = IF wake THEN TRUE ELSE logged
+       /\ kicked' = IF wake THEN ~DropResumePrompt ELSE kicked
+    /\ UNCHANGED <<holders, inLine, delivery, taken, replayed, turns,
+                    expiredWithoutWake>>
 
 \* Give runnable delivery work time to finish. This tests a lost wake even
 \* with time to schedule it, independent of a timer racing a runnable wake.

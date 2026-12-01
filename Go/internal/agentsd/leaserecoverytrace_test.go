@@ -71,6 +71,15 @@ func TestLeaseRecoveryTrace(t *testing.T) {
 	// Startup loads and reconciles in one call. Observe the state after both.
 	trace.record(restarted, "Reconcile")
 
+	// The saved grant is woken once: exactly one turn reaches the runtime.
+	waitFor(t, "the grant's turn sent", func() bool {
+		trace.mu.Lock()
+		defer trace.mu.Unlock()
+		return len(trace.deliveries) >= 1
+	})
+	waitFor(t, "the turn over", func() bool { return restarted.Store.Agent(waiter).State == wire.AgentStateFinished })
+	trace.record(restarted, "SendPrompt")
+
 	// Run the timer's expiry work at the saved deadline.
 	restarted.leaseMu.Lock()
 	expired := restarted.lapse(grant.ExpiresAt.Time())
@@ -82,6 +91,9 @@ func TestLeaseRecoveryTrace(t *testing.T) {
 	restarted.settle(expired)
 	restarted.Shutdown()
 	trace.record(restarted, "Expire")
+	if n := len(trace.deliveries); n != 1 || !strings.Contains(trace.deliveries[0], "lease.granted") {
+		t.Fatalf("expected one turn for the saved grant, got %q", trace.deliveries)
+	}
 }
 
 type leaseRecoveryTrace struct {
