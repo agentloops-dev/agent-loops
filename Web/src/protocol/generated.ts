@@ -967,6 +967,36 @@ export interface Artifact {
   latestBranch?: string;
 }
 
+/**
+ * artifacts/agent (#5959): on channel 0, a machine publishes or reads artifacts for one of its
+ * sessions, in the project of a folder it joined. Exactly one of put, get, list and versions. The
+ * control plane checks the machine's owner, the owner's Artifacts feature flag and the joined
+ * folder. A put is authored session:<session>, is a manual capture, and takes the head as its
+ * parent.
+ */
+export interface ArtifactAgentAsk {
+  /** A folder this machine joined to the project that the request names. */
+  folder: URLString;
+  /** The session that asks: the author of a put. */
+  session: UUID;
+  /**
+   * Publish a version. No subject, tombstone, parents or resolutionBranch, and not for a bound
+   * document: an agent edits a document as its file.
+   */
+  put?: ArtifactPut;
+  get?: ArtifactGet;
+  list?: ArtifactListAsk;
+  versions?: ArtifactVersionsAsk;
+}
+
+/** artifacts/agent's answer: the one field that matches the request. */
+export interface ArtifactAgentResult {
+  put?: ArtifactPutResult;
+  got?: ArtifactGot;
+  page?: ArtifactListPage;
+  versions?: ArtifactVersionPage;
+}
+
 export interface ArtifactBranchHeads {
   head: string;
   heads?: string[];
@@ -20219,6 +20249,8 @@ export const Shapes: Record<string, { required: readonly string[]; optional: rea
   ApprovalAnswer: { required: ["folder", "kind", "key", "action"], optional: ["digest", "note"] },
   ApprovalReadRequest: { required: ["folder", "kind", "key"], optional: [] },
   Artifact: { required: ["id", "topic", "ref", "name", "kind", "head", "versions", "created", "updated"], optional: ["labels", "heads", "deleted", "size", "branches", "latestBranch"] },
+  ArtifactAgentAsk: { required: ["folder", "session"], optional: ["put", "get", "list", "versions"] },
+  ArtifactAgentResult: { required: [], optional: ["put", "got", "page", "versions"] },
   ArtifactBranchHeads: { required: ["head"], optional: ["heads"] },
   ArtifactDocumentAsk: { required: ["folder", "topic", "id", "path", "mode"], optional: ["branch", "revision", "head", "knownContent", "captureID", "capture", "author", "cursor", "layer"] },
   ArtifactDocumentBinding: { required: ["id", "path"], optional: [] },
