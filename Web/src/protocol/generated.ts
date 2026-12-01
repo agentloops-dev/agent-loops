@@ -18669,6 +18669,12 @@ export interface Workflow {
   holdStarts?: boolean;
   /** When true, high-priority sessions can start during this hold. */
   holdStartsExceptHigh?: boolean;
+  /**
+   * priority: (#8047): high, medium or low; absent for none. Each session a run starts is started
+   * with it, so it wins over the priority the session would take from its issue;
+   * set_session_priority on the session still overrides it.
+   */
+  priority?: SessionPriority;
 }
 
 export interface WorkflowApproval {
@@ -18895,6 +18901,11 @@ export interface WorkflowSettingsRequest {
   labels?: string[];
   whenDone?: string;
   continueWhenBack?: boolean;
+  /**
+   * The priority: to write (#8047): high, medium or low; empty or none takes priority: out. Left
+   * out means left alone.
+   */
+  priority?: string;
   /**
    * runs-on: (#1761, FR-034), which replaced hosts:: labels a machine must all have to run it: its
    * id, its os (macos, linux), its provider, and its user's or bot's name. None runs on every
@@ -21486,7 +21497,7 @@ export const Shapes: Record<string, { required: readonly string[]; optional: rea
   WorkTimelineSchedule: { required: ["places", "readAt", "rows"], optional: ["incomplete"] },
   WorkTimelineScheduleRow: { required: ["epic"], optional: ["startedAt", "startSource", "plannedStart", "finish", "blockers", "reason"] },
   WorkTimelineSegment: { required: [], optional: ["startedAt", "closedAt"] },
-  Workflow: { required: ["workflowID", "folder", "name", "triggers", "mode", "prompt", "unknownFields", "settings"], optional: ["problem", "cooldown", "hours", "enabled", "archived", "whenDone", "continueWhenBack", "muted", "runsOn", "to", "deliver", "until", "for", "match", "endMessage", "holdStarts", "holdStartsExceptHigh"] },
+  Workflow: { required: ["workflowID", "folder", "name", "triggers", "mode", "prompt", "unknownFields", "settings"], optional: ["problem", "cooldown", "hours", "enabled", "archived", "whenDone", "continueWhenBack", "muted", "runsOn", "to", "deliver", "until", "for", "match", "endMessage", "holdStarts", "holdStartsExceptHigh", "priority"] },
   WorkflowApproval: { required: ["digest", "isNew"], optional: ["note"] },
   WorkflowApproveRequest: { required: ["folder", "workflowID", "digest"], optional: [] },
   WorkflowArchiveRequest: { required: ["folder", "workflowID", "archived"], optional: [] },
@@ -21503,7 +21514,7 @@ export const Shapes: Record<string, { required: readonly string[]; optional: rea
   WorkflowRequest: { required: ["folder", "workflowID"], optional: [] },
   WorkflowSchedule: { required: ["minutes", "hours", "startMinute", "endMinute", "days"], optional: [] },
   WorkflowSettings: { required: ["options", "labels"], optional: ["permissionMode", "runtimeID", "model", "effort", "permissionRequests", "sandbox"] },
-  WorkflowSettingsRequest: { required: ["folder", "workflowID", "settings"], optional: ["cooldown", "hours", "labels", "whenDone", "continueWhenBack", "runsOn"] },
+  WorkflowSettingsRequest: { required: ["folder", "workflowID", "settings"], optional: ["cooldown", "hours", "labels", "whenDone", "continueWhenBack", "priority", "runsOn"] },
   WorkflowSummary: { required: ["workflow", "isArchived", "isEnabled", "nextFireAtByTrigger", "isRunning", "holdsAFire", "queued"], optional: ["scope", "content", "overLimit", "totalLimit", "nextFireAt", "lastOutcome", "causingEvent", "causingEventName", "hearsFor", "readyMadeUpdatedAt", "newerReadyMade", "awaitingApproval", "deniedHere", "lastFiredAt", "lastFiredBy", "cooldownEndsAt", "hoursOpenAt", "offReason", "standingAgentID", "mcpTriggers", "approvedFrom", "broadcastReachable", "broadcastsReadAt", "lastEndedBroadcast", "broadcasts"] },
   WorkflowTo: { required: ["labels"], optional: ["notLabels", "runtime", "account", "eventCredential"] },
   WorkflowWriteRequest: { required: ["workflowID", "content"], optional: [] },

@@ -1304,8 +1304,8 @@ func workflowSettingsRunsOnText(runsOn []string, text string) (string, error) {
 	return text, nil
 }
 
-// workflowSettingsEndText writes what the workflow does when it is done, and whether it
-// continues when the person is back.
+// workflowSettingsEndText writes what the workflow does when it is done, whether it
+// continues when the person is back, and its priority (#8047).
 func workflowSettingsEndText(r wire.WorkflowSettingsRequest, text string) (string, error) {
 	var err error
 	if r.WhenDone != nil {
@@ -1324,6 +1324,20 @@ func workflowSettingsEndText(r wire.WorkflowSettingsRequest, text string) (strin
 			v = &t
 		}
 		if text, err = setFrontMatter("continue-when-back", v, text); err != nil {
+			return "", err
+		}
+	}
+	if r.Priority != nil {
+		p, valid := workflowPriorityOf(*r.Priority)
+		if !valid {
+			return "", Invalid("priority must be high, medium, low or none")
+		}
+		var v *string
+		if p != nil {
+			t := string(*p)
+			v = &t
+		}
+		if text, err = setFrontMatter("priority", v, text); err != nil {
 			return "", err
 		}
 	}

@@ -19805,6 +19805,9 @@ type Workflow struct {
 
 	// When true, high-priority sessions can start during this hold.
 	HoldStartsExceptHigh *bool `json:"holdStartsExceptHigh,omitzero"`
+
+	// priority: (#8047): high, medium or low; absent for none. Each session a run starts is started with it, so it wins over the priority the session would take from its issue; set_session_priority on the session still overrides it.
+	Priority *SessionPriority `json:"priority,omitzero"`
 }
 
 type WorkflowApproval struct {
@@ -20148,6 +20151,9 @@ type WorkflowSettingsRequest struct {
 	WhenDone *string `json:"whenDone,omitzero"`
 
 	ContinueWhenBack *bool `json:"continueWhenBack,omitzero"`
+
+	// The priority: to write (#8047): high, medium or low; empty or none takes priority: out. Left out means left alone.
+	Priority *string `json:"priority,omitzero"`
 
 	// runs-on: (#1761, FR-034), which replaced hosts:: labels a machine must all have to run it: its id, its os (macos, linux), its provider, and its user's or bot's name. None runs on every machine of each person who turned it on.
 	RunsOn []string `json:"runsOn,omitzero"`
