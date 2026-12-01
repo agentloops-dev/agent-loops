@@ -530,6 +530,25 @@ func (d *Daemon) raiseAs(draft wire.EventDraft, actor *wire.AuditActor) wire.Eve
 // raiseEnveloped is raiseAs for a server's event, with what its server said of its
 // envelope (#4728); nil for the app's own.
 func (d *Daemon) raiseEnveloped(draft wire.EventDraft, actor *wire.AuditActor, server *serverEnvelope) wire.Event {
+	e, publish := d.logEvent(draft, actor, server)
+	if publish {
+		d.publishSoon(e)
+	}
+	d.noteSecretRead(e)
+	d.tellEvents(&e)
+	d.matchWaits(e)
+	d.fireWorkflows(e)
+	d.autopilotHear(e)
+	if got := d.event(e.Position); got != nil {
+		return *got
+	}
+	return e
+}
+
+// logEvent is raiseEnveloped's first half: the event (or a repeat of the last one) written
+// to events.jsonl under eventMu. Nothing has heard it yet: matchWaits runs after, with no
+// lock held. It says whether the event goes to the bus.
+func (d *Daemon) logEvent(draft wire.EventDraft, actor *wire.AuditActor, server *serverEnvelope) (wire.Event, bool) {
 	if draft.Details == nil {
 		draft.Details = map[string]string{}
 	}
@@ -574,18 +593,7 @@ func (d *Daemon) raiseEnveloped(draft wire.EventDraft, actor *wire.AuditActor, s
 		}
 	}
 	d.eventMu.Unlock()
-	if publish {
-		d.publishSoon(e)
-	}
-	d.noteSecretRead(e)
-	d.tellEvents(&e)
-	d.matchWaits(e)
-	d.fireWorkflows(e)
-	d.autopilotHear(e)
-	if got := d.event(e.Position); got != nil {
-		return *got
-	}
-	return e
+	return e, publish
 }
 
 func (d *Daemon) isRepeat(draft wire.EventDraft, actor *wire.AuditActor, last wire.Event, t time.Time) bool {
