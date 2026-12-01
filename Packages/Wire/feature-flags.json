@@ -26,6 +26,12 @@
       "issue": 6951
     },
     {
+      "name": "machine-groups",
+      "title": "Machine groups",
+      "about": "On the Mac: register a provider's autoscale pools as machine groups in Settings ▸ Machine Providers, approve the install of agentsd on their members, and set each group's environment.",
+      "issue": 7972
+    },
+    {
       "name": "machine-scripts",
       "title": "Machine scripts",
       "about": "On the Mac and web: approve root.sh and setup.sh for new machines. The set-up steps show progress and failures.",
