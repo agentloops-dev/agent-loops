@@ -16,11 +16,11 @@ test("a member's bar has eight sections, an admin's ten (Docs and Messages are i
 });
 
 test("a member sees no admin page in a list, and opens the first they may use", () => {
-  assert.deepEqual(n.pagesShown("settings", false).map((p) => p.id), ["mcp", "secrets", "accounts", "environment", "settings"]);
+  assert.deepEqual(n.pagesShown("settings", false).map((p) => p.id), ["mcp", "settings"]);
   assert.deepEqual(n.pagesShown("workflows", false).map((p) => p.id), ["workflows"]);
   assert.deepEqual(n.pagesShown("agents", false).map((p) => p.id), ["projects"]);
   assert.ok(n.pagesShown("reports", false).every((p) => p.id !== "audit"));
-  assert.deepEqual(n.pagesShown("settings", false, "policy").map((p) => p.id), ["mcp", "secrets", "accounts", "environment", "settings", "policy"], "and the one open");
+  assert.deepEqual(n.pagesShown("settings", false, "policy").map((p) => p.id), ["mcp", "settings", "policy"], "and the one open");
   assert.equal(n.openPage("people", undefined, false).id, "people");
   assert.equal(n.gated(n.openPage("people", undefined, false), false), true);
   assert.equal(n.gated(n.openPage("people", undefined, true), true), false);
@@ -52,8 +52,8 @@ test("every page has a title, and its group headings come in order", () => {
     "Delivery after Outcomes and its Multiplier and Velocity; the daily summary's page is gone (#5853)");
   assert.ok(Object.values(n.navPages).every((pages) => pages.every((p) => p.id !== "summary")), "on no list (#5853)");
   assert.deepEqual(n.groupedPages(n.navPages.settings).map(([g]) => g), ["You", "Settings", "Organisation"], "You first (#3998)");
-  assert.deepEqual(n.navPages.settings.filter((p) => p.group === "You").map((p) => p.id), ["mcp", "secrets", "accounts", "environment"],
-    "Connectors, Secrets (#3632) and Accounts (#3967) are the person's own settings (#3998)");
+  assert.deepEqual(n.navPages.settings.filter((p) => p.group === "You").map((p) => p.id), ["mcp"],
+    "You lists Connectors. Secrets, Accounts and Environment are under Status (#7269)");
   assert.equal(n.openPage("settings", undefined, false).id, "settings", "Settings still opens on Settings");
   assert.ok(n.navPages.machines.every((p) => p.id !== "runtimes" && p.id !== "mcp"));
 });

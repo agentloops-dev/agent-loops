@@ -477,7 +477,7 @@
           "name": "web"
         }
       ],
-      "description": "Settings ▸ You ▸ Secrets ▸ On This Machine (#5122): every secret this machine keeps for itself, which an agent saved (ask_secret, capture_secret, generate_secret) or a connector's form set, by name. Not the person's (user/secretNames) and not a session's own (secrets/sessionList). No value. The person's own clients only (the control and device roles).",
+      "description": "Status ▸ Secrets ▸ On This Machine (#5122): every secret this machine keeps for itself, which an agent saved (ask_secret, capture_secret, generate_secret) or a connector's form set, by name. Not the person's (user/secretNames) and not a session's own (secrets/sessionList). No value. The person's own clients only (the control and device roles).",
       "paramStructure": "by-name",
       "params": [
         {
@@ -503,7 +503,7 @@
           "name": "web"
         }
       ],
-      "description": "Settings ▸ You ▸ Secrets ▸ On This Machine (#6335): take one secret this machine keeps for itself out of its store, as Remove does for one of the person's. One of the person's is refused: it is removed with user/removeSecret. The list after. The person's own clients only (the control and device roles).",
+      "description": "Status ▸ Secrets ▸ On This Machine (#6335): take one secret this machine keeps for itself out of its store, as Remove does for one of the person's. One of the person's is refused: it is removed with user/removeSecret. The list after. The person's own clients only (the control and device roles).",
       "paramStructure": "by-name",
       "params": [
         {
@@ -550,7 +550,7 @@
           "name": "web"
         }
       ],
-      "description": "Settings ▸ Secrets (#3548): every secret this machine keeps for one session only, with its session. No value. The person's own clients only.",
+      "description": "Status ▸ Secrets (#3548): every secret this machine keeps for one session only, with its session. No value. The person's own clients only.",
       "paramStructure": "by-name",
       "params": [
         {

@@ -98,7 +98,7 @@ func (d *Daemon) terminalSecret(ctx context.Context, name, command string, hold 
 	}
 	if isSealedSecret(home, name) {
 		return wire.SecretTerminalValue{}, Invalid("%s has Ask before use, so agentsd never puts its value in a process. "+
-			"A person turns Ask before use off for %s in Settings ▸ Secrets to read it here.", name, name)
+			"A person turns Ask before use off for %s in Status ▸ Secrets to read it here.", name, name)
 	}
 	if !secretIsSet(home, name) {
 		return wire.SecretTerminalValue{}, Invalid("%s is not set on this machine.", name)

@@ -31,7 +31,9 @@ type meetingBook struct {
 	// wait for the meeting to be kept (#7583).
 	meetingStartMu sync.RWMutex
 	// meetingQueue is each meeting's prompt of words still in its agent's queue (#7582).
-	meetingQueue map[wire.UUID]meetingQueued
+	meetingQueue        map[wire.UUID]meetingQueued
+	meetingActionMu     sync.Mutex
+	meetingActionActive map[wire.UUID]bool
 }
 
 // meetings is this root's store of meetings.
@@ -140,7 +142,12 @@ func (d *Daemon) registerMeetings() {
 		return n, err
 	})
 	onMeeting(d, wire.CallMeetingsSetActionItem, func(ctx context.Context, c *Client, r wire.MeetingSetActionItemRequest) (wire.MeetingActionItem, error) {
-		item, err := d.meetings().SetActionItem(r.MeetingID, r.Item, r.BaseUpdatedAt, wire.MeetingAuthorPerson, nowFunc())
+		d.meetingActionMu.Lock()
+		defer d.meetingActionMu.Unlock()
+		if r.Withdraw != nil && *r.Withdraw {
+			return d.withdrawMeetingAction(r.MeetingID, r.Item.ID)
+		}
+		item, err := d.editMeetingAction(r)
 		if err == nil {
 			d.sayMeeting(r.MeetingID, nil, []wire.MeetingActionItem{item})
 		}
@@ -253,8 +260,9 @@ func meetingStarter(id wire.UUID, title string) string {
 		"as prompts at each pause, a line a segment: \"[<seq>] Speaker <n> (<name>): <words>\". Keep the notes and the "+
 		"action items with the meeting_notes tool: write short notes in Markdown, add each action item with the words "+
 		"it comes from as its quote and the seqs of their lines, and name a speaker when the meeting says who they are. "+
-		"Ask with one question card before you file any issue. File each issue with the forge tools you have, then "+
-		"record the issue on its action item. A last prompt says when the meeting ended. Until the first words come, "+
+		"Record actions as soon as they are agreed. Use a short summary that can go on the forge. Keep the actual words "+
+		"and private details in the meeting. The app files each item after 90 seconds. A last prompt says when the "+
+		"meeting ended. Until the first words come, "+
 		"say nothing more than that you are ready.", title, id)
 }
 

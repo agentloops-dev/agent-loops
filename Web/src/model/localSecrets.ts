@@ -1,4 +1,4 @@
-// Settings ▸ You ▸ Secrets ▸ On This Machine (#5122): the secrets a machine keeps for itself, which
+// Status ▸ Secrets ▸ On This Machine (#5122): the secrets a machine keeps for itself, which
 // agents saved there (ask_secret, capture_secret, generate_secret). The words are LocalSecretWords' in
 // Packages/AgentsKit/Sources/AgentsKitCore/Model/LocalSecrets.swift.
 import type { LocalSecret } from "../protocol/generated";

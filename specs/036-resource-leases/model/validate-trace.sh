@@ -27,7 +27,7 @@ cat "$scratch/go.log"
     printf '%s\n' '>>' '===='
 } >"$scratch/RecordedLeaseTrace.tla"
 
-cp "$model/LeaseHandoff.tla" "$model/LeaseTrace.tla" "$model/Faithful.cfg" "$model/Trace.cfg" "$scratch/"
+cp "$model/LeaseHandoff.tla" "$model/LeaseTrace.tla" "$model/Faithful.cfg" "$model/Broken.cfg" "$model/Trace.cfg" "$scratch/"
 sed 's/InvalidControl = FALSE/InvalidControl = TRUE/' "$model/Trace.cfg" >"$scratch/Invalid.cfg"
 cd "$scratch"
 
@@ -46,7 +46,8 @@ check() {
     fi
 }
 
-check Faithful LeaseHandoff 12 'Invariant NoSilentExpiry is violated'
+check Faithful LeaseHandoff 0 'Model checking completed. No error has been found.'
+check Broken LeaseHandoff 12 'Invariant NoSilentExpiry is violated'
 check Trace LeaseTrace 0 'Model checking completed. No error has been found.'
 check Invalid LeaseTrace 11 'Deadlock reached'
-grep -Fxq '/\ step = 5' Invalid.log
+grep -Fxq '/\ step = 6' Invalid.log

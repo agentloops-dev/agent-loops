@@ -27,6 +27,7 @@ struct StartAgentView: View {
     /// Said instead of typed, as in the chat's bar (#2300).
     @State private var dictation = Dictation()
     @State private var draftLabels: [String] = []
+    @State private var draftWorkRefs: [SessionRefInput]?
     /// The live pick (#4559, #4721): always on for a new page, until a segment is picked by
     /// hand, and the pick it made from the prompt.
     @State private var personaAuto = true
@@ -238,16 +239,17 @@ struct StartAgentView: View {
     /// labels beside any already there. Its worktree is the model's to choose.
     private func takeOffer() {
         guard let start = model.takeOfferedStart(in: key) else { return }
-        fill(prompt: start.prompt, labels: start.labels)
+        fill(prompt: start.prompt, labels: start.labels, worksOn: start.worksOn)
     }
 
     /// A Suggested row's Start lead (#5460): as a view's offer, with no worktree.
     private func fill(_ start: DaemonAPI.ForgeStart) {
-        fill(prompt: start.prompt, labels: start.labels)
+        fill(prompt: start.prompt, labels: start.labels, worksOn: start.worksOn)
     }
 
-    private func fill(prompt: String, labels: [String]) {
+    private func fill(prompt: String, labels: [String], worksOn: [SessionRefInput]?) {
         text = prompt
+        draftWorkRefs = worksOn
         // Held to what a session takes, as a label typed here is.
         draftLabels += SessionLabelPolicy.accepted(labels, existing: draftLabels)
         focused = true
@@ -409,7 +411,10 @@ struct StartAgentView: View {
         focused = false
         let words = text
         let attached = attachments
-        Task { _ = await model.startAgent(prompt: words, attachments: attached, labels: draftLabels, in: key, page: page) }
+        Task {
+            _ = await model.startAgent(prompt: words, attachments: attached, labels: draftLabels,
+                                       worksOn: draftWorkRefs, in: key, page: page)
+        }
     }
 
     /// Voice mode is on in this new session, not started yet.
@@ -423,7 +428,7 @@ struct StartAgentView: View {
     /// say which it is, so voice mode goes on in its chat (#2375).
     private func sendSpoken(_ words: String, _ stopping: UUID?) async -> UUID? {
         var started: UUID?
-        guard await model.startAgent(prompt: words, labels: draftLabels, in: key, page: page, voice: true,
+        guard await model.startAgent(prompt: words, labels: draftLabels, worksOn: draftWorkRefs, in: key, page: page, voice: true,
                                      started: { started = $0 }) else { return nil }
         return started
     }

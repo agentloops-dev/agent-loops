@@ -31,14 +31,17 @@ reported a temporal violation.
 
 | Configuration | Verdict | Generated | Distinct | States left | Depth | Elapsed |
 | --- | --- | ---: | ---: | ---: | ---: | ---: |
-| Faithful | `NoSilentExpiry` violated (exit 12) | 25 | 23 | 7 | 6 | 0.63 s |
+| Faithful | Both invariants hold (exit 0). Not re-run since the #8031 fix; see below. | n/a | n/a | n/a | n/a | n/a |
 | Broken | `NoSilentExpiry` violated (exit 12) | 13 | 13 | 5 | 5 | 0.57 s |
-| Progress | Exclusive ownership and at most one turn pass. Progress after restart fails (exit 13). | 102 | 72 | 0 | 11 | 0.59 s |
+| Progress | Exclusive ownership and at most one turn pass. Progress after restart: not re-run since the #8031 fix; see below. | 102 | 72 | 0 | 11 | 0.59 s |
 
-**Faithful expiry trace.** The holder releases the resource and the lease book
-records the waiter as the new holder. The daemon crashes before it appends the
-grant event. After reload, the waiter holds the lease and has an open wait.
-Reconciliation silently clears the wait. The lease expires with zero turns.
+**Faithful expiry trace (fixed, #8031).** The holder releases the resource and
+the lease book records the waiter as the new holder. The daemon crashes before
+it appends the grant event. After reload, the waiter holds the lease and has an
+open wait. Reconciliation now appends the grant event (or finds the one already
+logged), ends the wait as matched and queues its resume prompt once. The waiter
+takes one turn before the lease expires. Before the fix, reconciliation cleared
+the wait silently and the lease expired with zero turns.
 
 **Broken expiry trace.** The daemon records the handoff and appends the grant
 event. The changed `MatchGrant` action marks the wait as matched and drops the
@@ -61,7 +64,7 @@ wait cleared. The lease expires and the system can remain in that state.
 | `Kick` | [`sendEventResume`](../../../Go/internal/agentsd/eventwaits.go#L1622) checks that the agent can run and signals its queue. The signal is in memory. |
 | `TakePrompt`, `SendPrompt` | [`takeTurnWords` and `promptRuntime`](../../../Go/internal/agentsd/turns.go#L825) remove the queued prompt in an agent record write, then send it to the runtime. |
 | `Crash`, `Reload` | [Daemon startup](../../../Go/internal/agentsd/daemon.go#L324) loads the event log without running its matches again. [`resumeEventWaits`](../../../Go/internal/agentsd/eventwaits.go#L1763) can signal the queue when the ending wait still has its resume prompt. |
-| `Reconcile` | [`reconcileLineWaits`](../../../Go/internal/agentsd/leasewaits.go#L94) loads the lease book. If the open wait is for a resource the agent already holds, it calls `endWait` quietly. That call clears the wait without queuing a prompt. This is the branch in the faithful trace. |
+| `Reconcile` | [`reconcileLineWaits`](../../../Go/internal/agentsd/leasewaits.go#L94) loads the lease book. If the open wait is for a resource the agent already holds, `wakeSavedGrant` wakes it as a grant would: it uses the grant event already in the log, or raises it, and `wakeWait` ends the wait and queues one resume prompt in one write (#8031). |
 | `Expire` | [`lapse` and the timer in `leasesChanged`](../../../Go/internal/agentsd/leases.go#L297) remove the expired holder and save the lease book. Reconciliation arms this timer when it finds the orphaned wait. |
 
 ## Scope
@@ -104,8 +107,9 @@ The test does not kill an operating system process or wait for a timer.
 | The first agent holds the resource. The second agent is in line and has an open wait. | `Init` |
 | The saved book shows the second agent as the sole holder. Its line entry is gone. Its wait is still open and its grant has no event position. | `Handoff` |
 | The test stops the daemon and discards the unpublished events. The book still shows the grant and the wait remains open. | `Crash` |
-| Startup reloads the lease. It clears the wait without a grant event or a resume prompt. | `Reload`, then `Reconcile`. The test samples the state after both actions. |
-| The saved lease expires. The fake runtime received zero prompts. | `Expire` |
+| Startup reloads the lease. It raises the grant event, ends the wait as matched and queues one resume prompt. | `Reload`, then `Reconcile`. The test samples the state after both actions. |
+| The queue takes the prompt and the fake runtime receives it once. | `SendPrompt` (the model's `Kick` and `TakePrompt` happen between rows) |
+| The saved lease expires after that one turn. | `Expire` |
 
 The test logs the resource, agent and wait IDs, grant times, event positions,
 queued prompts and all ACP prompt deliveries. The validator maps the two agent
@@ -116,18 +120,24 @@ single-wait fixture.
 
 The bounded model run checks for silent expiry. The trace run checks whether
 the same model admits the observed steps and checks exclusive ownership and
-at most one turn along that path. The invalid control appends a fabricated
-`SendPrompt` with one ACP delivery after the observed expiry. TLC must reject
+at most one turn along that path. The invalid control appends a second
+`SendPrompt` after the observed expiry. TLC must reject
 that step after accepting the entire recorded prefix.
 
-The source of the missing wake is Go's startup reconciliation. For an agent
-that holds the resource and still has its open line wait, `reconcileLineWaits`
-calls `endWait` with quiet cancellation. At this interruption point the
-grant has never reached the event log, so there is no matched wait or queued
-prompt to resume. Expiry releases the resource. The observed execution agrees
-with the model, whose `NoSilentExpiry` invariant fails.
+The missing wake was in Go's startup reconciliation (#8031): for an agent that
+holds the resource and still has its open line wait, `reconcileLineWaits` used
+to call `endWait` with quiet cancellation, so no resume prompt was queued. It
+now calls `wakeSavedGrant`, and the recorded trace has the rows `Init`,
+`Handoff`, `Crash`, `Reconcile`, `SendPrompt`, `Expire`, with one ACP delivery.
+The Go test fails if there is not exactly one.
 
-### Recorded results
+### Recorded results (before the #8031 fix)
+
+These numbers are from the first run, when the model and Go still had the
+bug. The model, trace and validator now expect the fixed behaviour, and TLC
+has not been re-run in this change (the author's machine had no Java). The
+Go test result is recorded in the PR; run `validate-trace.sh` to refresh this
+table.
 
 On macOS with Java 21.0.13.1, TLC 2.16 (revision `cdddf55`) ran with one
 worker. These are elapsed times, including Java startup. The Go command

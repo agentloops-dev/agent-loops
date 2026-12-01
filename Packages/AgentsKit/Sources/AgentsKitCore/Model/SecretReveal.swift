@@ -9,7 +9,7 @@ import Foundation
 /// with its own key, shows or copies the value, and forgets it. The web page's
 /// `Web/src/model/reveal.ts` has the same words.
 public enum SecretRevealWords {
-    // The times and the words are Settings ▸ You ▸ Secrets' (#5115), so both panes say the same.
+    // The times and the words are Status ▸ Secrets' (#5115), so both panes say the same.
     public static let shownSeconds = UserScopeWords.shownSeconds
     public static let clipboardSeconds = UserScopeWords.clipboardSeconds
     public static let copiedSeconds = UserScopeWords.copiedSeconds
@@ -60,7 +60,7 @@ public extension CardSecret {
     }
 }
 
-/// Settings ▸ You ▸ Accounts ▸ Details… (#5116, wireframes section 7): each field, and which
+/// Status ▸ Accounts (#5116, wireframes section 7): each field, and which
 /// ones Copy.
 public extension AccountsWords {
     static let noSecretLine = "No secret. Add one in Secrets, then name it in Edit…."

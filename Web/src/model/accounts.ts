@@ -1,4 +1,4 @@
-// Settings ▸ You ▸ Accounts (#3967): the words and sums, as the window's AccountsWords.
+// Status ▸ Accounts (#3967): the words and sums, as the window's AccountsWords.
 import type { AccountLastOp, OutsideAccount, UserSecretRow } from "../protocol/generated";
 import { Capability } from "../protocol/capabilities.generated";
 import { fromWireDate } from "../protocol/dates";

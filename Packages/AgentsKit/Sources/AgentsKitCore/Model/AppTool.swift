@@ -37,7 +37,7 @@ public enum AppTool {
     /// that run themselves when something happens.
     public static let manageWorkflows = "manage_workflows"
 
-    /// The person's outside accounts, Settings ▸ You ▸ Accounts (#3967): list, add and import.
+    /// The person's outside accounts, Status ▸ Accounts (#3967): list, add and import.
     public static let manageAccounts = "manage_accounts"
 
     /// This folder's connectors, its `.agents/mcp.json` (#4538): list, and approve, which asks

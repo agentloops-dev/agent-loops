@@ -22,7 +22,7 @@ type TimelineChild struct {
 }
 
 // TimelineEpic is an epic with its dates, its sub-issues (at most 100), in GitHub's order, and the issues that
-// block it (at most 50), for the schedule (#7525). More says GitHub has more sub-issues or blockers than these.
+// block it (at most 10), for the schedule (#7525). More says GitHub has more sub-issues or blockers than these.
 type TimelineEpic struct {
 	Item
 	StateReason string
@@ -84,7 +84,7 @@ const timelineChildFields = `issueState: state stateReason number createdAt clos
 const timelineEpicsQuery = `query($ids: [ID!]!) {
   nodes(ids: $ids) { ... on Issue { issueState: state ` + itemFields + ` ` + issueFields + `
     subIssues(first: 100) { totalCount nodes { ` + timelineChildFields + ` } }
-    blockedBy(first: 50) { totalCount nodes { number state repository { nameWithOwner } labels(first: 50) { nodes { name } } } } } } }`
+    blockedBy(first: 10) { totalCount nodes { number state repository { nameWithOwner } labels(first: 50) { nodes { name } } } } } } }`
 
 // timelineNode is an epic as timelineEpicsQuery gives it.
 type timelineNode struct {

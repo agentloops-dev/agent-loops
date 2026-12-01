@@ -214,10 +214,17 @@ func (d *Daemon) identifyAdmissionStart(a *wire.Agent, request wire.StartRequest
 // saveAdmittedStart keeps the admission and parent locks through the durable save.
 // A nonempty returned ID is an earlier start with the same request ID.
 func (d *Daemon) saveAdmittedStart(a *wire.Agent, r wire.StartRequest, pending pendingAdmissionStart, by startedBy, at wire.Date) (wire.UUID, bool, error) {
-	if r.ParentID != nil {
+	starterPlacement := a.Parent == nil && a.StartedByAgent != nil && by.queued == nil && by.replaces == nil
+	if r.ParentID != nil || starterPlacement {
 		d.parentMu.Lock()
 		defer d.parentMu.Unlock()
-		if err := d.startUnder(a, *r.ParentID, at); err != nil {
+		var err error
+		if r.ParentID != nil {
+			err = d.startUnder(a, *r.ParentID, at)
+		} else {
+			err = d.startWithStarter(a, at)
+		}
+		if err != nil {
 			return "", false, err
 		}
 	}

@@ -7497,6 +7497,8 @@ type ForgeStart struct {
 	Labels []string `json:"labels"`
 
 	Worktree *string `json:"worktree,omitzero"`
+
+	WorksOn []SessionRefInput `json:"worksOn,omitzero"`
 }
 
 // A move an issue's workflow allows now (#3260): its id, which forge/close takes, and its name, as Start Progress. category is the status category it goes to: new, indeterminate or done.
@@ -11221,6 +11223,12 @@ type MeetingActionItem struct {
 	// The fields a person changed: the agent may not change them.
 	EditedByPerson []MeetingActionItemField `json:"editedByPerson,omitzero"`
 
+	FileAfter *Date `json:"fileAfter,omitzero"`
+
+	FilingRepo *string `json:"filingRepo,omitzero"`
+
+	FilingError *string `json:"filingError,omitzero"`
+
 	UpdatedAt Date `json:"updatedAt"`
 }
 
@@ -11253,6 +11261,9 @@ const MeetingActionItemStateProposed MeetingActionItemState = "proposed"
 const MeetingActionItemStateApproved MeetingActionItemState = "approved"
 const MeetingActionItemStateDismissed MeetingActionItemState = "dismissed"
 const MeetingActionItemStateFiled MeetingActionItemState = "filed"
+const MeetingActionItemStateFiling MeetingActionItemState = "filing"
+const MeetingActionItemStateCanceling MeetingActionItemState = "canceling"
+const MeetingActionItemStateClosed MeetingActionItemState = "closed"
 
 // meetings/append: the listening client's final segments. A segment with a seq after the last is new and must follow it with no gap; one with an earlier seq is a changed speaker of that segment (its text is not changed).
 type MeetingAppendRequest struct {
@@ -11385,6 +11396,9 @@ type MeetingSetActionItemRequest struct {
 	MeetingID UUID `json:"meetingID"`
 
 	Item MeetingActionItem `json:"item"`
+
+	// Cancel the pending filing or close the issue for this item.
+	Withdraw *bool `json:"withdraw,omitzero"`
 
 	// The updatedAt of the item the change was made to; absent for a new item. Refused (changedElsewhere) when the item changed since.
 	BaseUpdatedAt *Date `json:"baseUpdatedAt,omitzero"`
@@ -12441,7 +12455,7 @@ type OrgRoutesMine struct {
 	Routes []OrgRouteMine `json:"routes"`
 }
 
-// Settings ▸ You ▸ Accounts (#3967): one outside account of the person's (gitlab.com, AWS, Slack…). It holds no secret: card and secret are the names of secrets in Settings ▸ You ▸ Secrets, or where one is.
+// Status ▸ Accounts (#3967): one outside account of the person's (gitlab.com, AWS, Slack…). It holds no secret: card and secret are the names of secrets in Status ▸ Secrets, or where one is.
 type OutsideAccount struct {
 	// The service, as its address: gitlab.com, aws.amazon.com.
 	Service string `json:"service"`
@@ -12461,10 +12475,10 @@ type OutsideAccount struct {
 	// What it costs a month, in US dollars. Absent when not known.
 	MonthlyCostUsd *float64 `json:"monthlyCostUsd,omitzero"`
 
-	// The card it bills, by its name in Settings ▸ You ▸ Secrets. Never the number.
+	// The card it bills, by its name in Status ▸ Secrets. Never the number.
 	Card *string `json:"card,omitzero"`
 
-	// Its token or key, by its name in Settings ▸ You ▸ Secrets or where it is. Never the value.
+	// Its token or key, by its name in Status ▸ Secrets or where it is. Never the value.
 	Secret *string `json:"secret,omitzero"`
 
 	// TOTP, passkey, SMS, or absent for none.
@@ -16063,7 +16077,7 @@ type SecretLeftOn struct {
 	At string `json:"at"`
 }
 
-// secrets/setNeedsApproval (#4014): a person turns Ask before use on or off for a secret of this machine's secrets.env, or for one session's (agentID). On takes the value out of the plain file and seals it to this machine; off puts it back. The flag of a secret of the person's (Settings ▸ You ▸ Secrets) is its client's to seal, so it is refused here.
+// secrets/setNeedsApproval (#4014): a person turns Ask before use on or off for a secret of this machine's secrets.env, or for one session's (agentID). On takes the value out of the plain file and seals it to this machine; off puts it back. The flag of a secret of the person's (Status ▸ Secrets) is its client's to seal, so it is refused here.
 type SecretNeedsApprovalRequest struct {
 	Name string `json:"name"`
 
@@ -17761,7 +17775,7 @@ type StartRequest struct {
 	// The line the control plane made when Auto picked this machine (#5375), "Auto chose Mac mini: you last started here.": the session's chat says it first. A client sends what sessions/previewStart gave in text.
 	AutoChose *string `json:"autoChose,omitzero"`
 
-	// Puts the new session under this lead at once (#7538), with the checks of agents/setParent: a live session on this host labelled lead, within the depth and child limits.
+	// Puts the new session under this parent, with the checks of agents/setParent: a live session on this host, within the depth and child limits.
 	ParentID *UUID `json:"parentID,omitzero"`
 
 	WorksOn []SessionRefInput `json:"worksOn,omitzero"`
