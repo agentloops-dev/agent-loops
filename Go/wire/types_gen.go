@@ -11197,6 +11197,12 @@ type MeetingActionItem struct {
 	// The fields a person changed: the agent may not change them.
 	EditedByPerson []MeetingActionItemField `json:"editedByPerson,omitzero"`
 
+	FileAfter *Date `json:"fileAfter,omitzero"`
+
+	FilingRepo *string `json:"filingRepo,omitzero"`
+
+	FilingError *string `json:"filingError,omitzero"`
+
 	UpdatedAt Date `json:"updatedAt"`
 }
 
@@ -11229,6 +11235,9 @@ const MeetingActionItemStateProposed MeetingActionItemState = "proposed"
 const MeetingActionItemStateApproved MeetingActionItemState = "approved"
 const MeetingActionItemStateDismissed MeetingActionItemState = "dismissed"
 const MeetingActionItemStateFiled MeetingActionItemState = "filed"
+const MeetingActionItemStateFiling MeetingActionItemState = "filing"
+const MeetingActionItemStateCanceling MeetingActionItemState = "canceling"
+const MeetingActionItemStateClosed MeetingActionItemState = "closed"
 
 // meetings/append: the listening client's final segments. A segment with a seq after the last is new and must follow it with no gap; one with an earlier seq is a changed speaker of that segment (its text is not changed).
 type MeetingAppendRequest struct {
@@ -11361,6 +11370,9 @@ type MeetingSetActionItemRequest struct {
 	MeetingID UUID `json:"meetingID"`
 
 	Item MeetingActionItem `json:"item"`
+
+	// Cancel the pending filing or close the issue for this item.
+	Withdraw *bool `json:"withdraw,omitzero"`
 
 	// The updatedAt of the item the change was made to; absent for a new item. Refused (changedElsewhere) when the item changed since.
 	BaseUpdatedAt *Date `json:"baseUpdatedAt,omitzero"`

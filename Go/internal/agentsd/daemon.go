@@ -374,6 +374,7 @@ func newWith(ctx context.Context, root string, opts startOptions) (*Daemon, erro
 	d.startReviews()
 	// The forge items that ask the person for something, as requests (#3865).
 	d.startForgeRequests()
+	d.goJob("restore meeting actions", d.restoreMeetingActions)
 	d.goLoop("lineage forge poll", d.pollLineageEvery)
 	d.goLoop("lineage GitHub inventory", d.pollGitHubLineageInventory)
 	d.resumePRComments()
