@@ -351,6 +351,9 @@ public extension DaemonAPI {
         /// Of the control plane's required capabilities, the ones it does not have: it is
         /// then `needsUpdate`.
         public var missing: [String]?
+        /// The control plane's version, when this host's is older (#8172); nil when it is as
+        /// new, and from an older control plane.
+        public var updateTo: String?
         /// How its set-up stands: the eight steps (#5357); nil for a machine that was never set up by Agents.
         public var setup: MachineSetup?
         /// Its labels (#5284): key or key=value, the provider's (`os=`, `arch=`, `provider=`) and a person's.
@@ -365,6 +368,10 @@ public extension DaemonAPI {
             let auto = Set((autoLabels ?? []).map { $0.lowercased() })
             return (labels ?? []).filter { !auto.contains($0.lowercased()) }
         }
+
+        /// Whether Update… (`machines/update`) is offered: it lacks a required capability
+        /// (`needsUpdate`), or it runs an older build than the control plane's (#8172).
+        public var offersUpdate: Bool { state == "needsUpdate" || updateTo != nil }
 
         /// Whether the host answers calls: `online`, or `needsUpdate`, which is connected and
         /// serves what its list says (#1771). Its features are gated by `has(_:)`.

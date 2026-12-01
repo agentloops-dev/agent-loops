@@ -231,7 +231,8 @@ func TestTheManifestsFilesAndNothingElse(t *testing.T) {
 }
 
 // Chrome DevTools asks for this by itself (#114). It is a 404 with the headers, and
-// connect-src still allows only the page's one WebSocket.
+// connect-src still allows only the page's one WebSocket, and its /readyz beside it for a
+// refusal's words (#7626).
 func TestChromeDevToolsProbeIsNotFoundAndWidensNothing(t *testing.T) {
 	probe := get("/.well-known/appspecific/com.chrome.devtools.json")
 	if s := probe.status(); s != 404 {
@@ -251,7 +252,7 @@ func TestChromeDevToolsProbeIsNotFoundAndWidensNothing(t *testing.T) {
 			connect = append(connect, c)
 		}
 	}
-	if len(connect) != 1 || connect[0] != "connect-src ws://localhost:8899" {
+	if len(connect) != 1 || connect[0] != "connect-src ws://localhost:8899 http://localhost:8899/readyz" {
 		t.Errorf("connect-src: %v", connect)
 	}
 }
@@ -269,7 +270,7 @@ func TestEveryAnswerCarriesTheHeaders(t *testing.T) {
 	}
 	csp, _ := headerValue(testGate.headers(), "Content-Security-Policy")
 	want := "default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' blob: data:; font-src 'self'; " +
-		"connect-src ws://localhost:8899; base-uri 'none'; form-action 'none'; frame-ancestors 'none'; " +
+		"connect-src ws://localhost:8899 http://localhost:8899/readyz; base-uri 'none'; form-action 'none'; frame-ancestors 'none'; " +
 		"frame-src http://127.0.0.1:8899; object-src 'none'; worker-src 'self'; manifest-src 'self'; " +
 		"require-trusted-types-for 'script'; trusted-types agents-sw"
 	if csp != want {
@@ -463,7 +464,7 @@ func TestACopyServesTheBuiltPage(t *testing.T) {
 			t.Errorf("%s: %q, want %q", header, got, want)
 		}
 	}
-	if csp := resp.Header.Get("Content-Security-Policy"); !strings.Contains(csp, fmt.Sprintf("connect-src ws://localhost:%d;", port)) {
+	if csp := resp.Header.Get("Content-Security-Policy"); !strings.Contains(csp, fmt.Sprintf("connect-src ws://localhost:%d http://localhost:%d/readyz;", port, port)) {
 		t.Errorf("CSP: %s", csp)
 	}
 	if !resp.Close {

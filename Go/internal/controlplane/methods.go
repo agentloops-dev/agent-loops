@@ -1194,6 +1194,9 @@ func (m *Methods) hostRowWithLabels(h records.MachineRecord, labels, automatic [
 	} else if m.router.Team() {
 		row.Missing = []string{wire.CapHostTeam1}
 	}
+	if !h.ControlOnly() {
+		row.UpdateTo = updateTo(h.Version, m.s.cfg.Version)
+	}
 	if n, ok := m.s.capacityOf(h.ID); ok {
 		level, at := n.level, wire.DateOf(n.at)
 		row.Capacity, row.LoadPerCore5, row.CapacityAt = &level, n.load5, &at
@@ -1728,6 +1731,9 @@ func (m *Methods) hostReported(ctx context.Context, host, method string, params 
 		return answer, true, err
 	case wire.CallArtifactsDocument.Name:
 		answer, err := m.artifactDocument(ctx, host, params)
+		return answer, true, err
+	case wire.CallArtifactsAgent.Name:
+		answer, err := m.artifactAgent(ctx, host, params)
 		return answer, true, err
 	case wire.CallDeploysPinArtifacts.Name:
 		answer, err := m.pinDeployArtifacts(ctx, host, params)

@@ -111,6 +111,27 @@
       }
     },
     {
+      "name": "artifacts/agent",
+      "x-capability": "artifacts.agent/1",
+      "description": "On channel 0 (#5959), a machine publishes or reads artifacts for one of its sessions, in the project of a folder it joined. The control plane checks its owner and the owner's Artifacts feature flag.",
+      "paramStructure": "by-name",
+      "params": [
+        {
+          "name": "params",
+          "required": true,
+          "schema": {
+            "$ref": "schema/artifacts.schema.json#/definitions/ArtifactAgentAsk"
+          }
+        }
+      ],
+      "result": {
+        "name": "result",
+        "schema": {
+          "$ref": "schema/artifacts.schema.json#/definitions/ArtifactAgentResult"
+        }
+      }
+    },
+    {
       "name": "artifacts/document",
       "x-capability": "artifacts.document/1",
       "description": "On channel 0, a machine reads or captures a document bound to one of its own joined folders. The control plane checks its owner and the Artifacts feature flag.",

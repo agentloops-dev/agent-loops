@@ -73,6 +73,7 @@ extension RemoteModel {
             lastHeardFrom = Date()
             problem = nil
             controlPlaneRefusalLine = nil
+            controlPlaneGone = false
             listen()
             // The control plane first (#6311): its watch asks to join the machine lock, and until this device is in
             // it the host refuses every call below. Started after them, it waited out a refused catch-up, a minute.
@@ -103,10 +104,12 @@ extension RemoteModel {
             signIn.refused(reason)
             // The address itself refused (suspended, over a plan's limit, #2235): its
             // words replace the stale banner's, and trying again soon is pointless.
-            if let line = ControlPlaneLink.hostedRefusal.take() {
-                note("link: the address refused: \(line)")
-                controlPlaneRefusalLine = line
-                backoff.holdOff()
+            if let refusal = ControlPlaneLink.hostedRefusal.take() {
+                note("link: the address refused: \(refusal.line)")
+                controlPlaneRefusalLine = refusal.line
+                // A deleted hosted account (#7626): once a day, and Connect to Another….
+                controlPlaneGone = refusal.isGone
+                if refusal.isGone { backoff.holdOff(for: ControlRefusal.goneRetry) } else { backoff.holdOff() }
             }
             if let reason, refusals.forgets(after: reason) {
                 note("link: forgotten by the control plane (\(reason))")

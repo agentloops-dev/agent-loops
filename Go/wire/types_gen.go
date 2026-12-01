@@ -1016,6 +1016,35 @@ type Artifact struct {
 	LatestBranch *string `json:"latestBranch,omitzero"`
 }
 
+// artifacts/agent (#5959): on channel 0, a machine publishes or reads artifacts for one of its sessions, in the project of a folder it joined. Exactly one of put, get, list and versions. The control plane checks the machine's owner, the owner's Artifacts feature flag and the joined folder. A put is authored session:<session>, is a manual capture, and takes the head as its parent.
+type ArtifactAgentAsk struct {
+	// A folder this machine joined to the project that the request names.
+	Folder URL `json:"folder"`
+
+	// The session that asks: the author of a put.
+	Session UUID `json:"session"`
+
+	// Publish a version. No subject, tombstone, parents or resolutionBranch, and not for a bound document: an agent edits a document as its file.
+	Put *ArtifactPut `json:"put,omitzero"`
+
+	Get *ArtifactGet `json:"get,omitzero"`
+
+	List *ArtifactListAsk `json:"list,omitzero"`
+
+	Versions *ArtifactVersionsAsk `json:"versions,omitzero"`
+}
+
+// artifacts/agent's answer: the one field that matches the request.
+type ArtifactAgentResult struct {
+	Put *ArtifactPutResult `json:"put,omitzero"`
+
+	Got *ArtifactGot `json:"got,omitzero"`
+
+	Page *ArtifactListPage `json:"page,omitzero"`
+
+	Versions *ArtifactVersionPage `json:"versions,omitzero"`
+}
+
 type ArtifactBranchHeads struct {
 	Head string `json:"head"`
 
@@ -4398,6 +4427,9 @@ type ControlMachine struct {
 
 	// The user who owns the machine (#994).
 	Owner *string `json:"owner,omitzero"`
+
+	// The control plane's own version, when this host's version is older (#8172): Update… (machines/update) brings the host to that build and keeps its enrollment. Absent when the host is as new or newer, when either version is not a semantic version, for a control-only machine, and from an older control plane.
+	UpdateTo *string `json:"updateTo,omitzero"`
 
 	// The machine's capacity level as it last pushed it (#4578, #5374). Absent from a host older than #4578 or before its first look: it counts as ok, last among the ok ones. It can be stale by the host's look interval (15 s) and the push; capacityAt says when it was heard.
 	Capacity *CapacityLevel `json:"capacity,omitzero"`
@@ -19571,12 +19603,33 @@ type WorkLaneIssue struct {
 	Title string `json:"title"`
 
 	Blockers []WorkLaneBlocker `json:"blockers"`
+
+	// The issue's priority, as forge/next reads it (#8027). Absent for none.
+	Priority *string `json:"priority,omitzero"`
+
+	// The issue is on hold (#8027). Absent when it is not.
+	OnHold *bool `json:"onHold,omitzero"`
+
+	// An issue it is blocked by is still open (#8027). Absent when none is.
+	Blocked *bool `json:"blocked,omitzero"`
+
+	// The sessions on this machine that are not archived and work on the issue or are labelled with it, as forge/next counts it taken (#8027). Absent when none.
+	Sessions []WorkLaneSession `json:"sessions,omitzero"`
 }
 
 type WorkLaneName struct {
 	Ref string `json:"ref"`
 
 	Title string `json:"title"`
+}
+
+// A session on an issue of Goals or Lanes (#8027): its id, title and state.
+type WorkLaneSession struct {
+	ID string `json:"id"`
+
+	Title string `json:"title"`
+
+	State AgentState `json:"state"`
 }
 
 // An open epic with no lead, as work/suggest-leads says it (#5458, epic #5457). node, title and url are the epic's; folder is a folder on this machine on its repo; milestone is its name and due its due date (YYYY-MM-DD) where the forge says them. done and total are its children closed and all (0 and 0 for a standing epic, whose plan is a query). high says an open child has the label priority:high, and ui that an open child is a story (a person can see or use it: a client changes); the order says why. start is the new-agent form Start lead fills: the prompt, the labels #<n> and lead, and no worktree. It starts nothing.

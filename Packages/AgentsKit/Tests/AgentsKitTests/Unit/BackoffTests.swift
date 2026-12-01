@@ -20,4 +20,13 @@ struct BackoffTests {
         backoff.holdOff()
         #expect(backoff.nextWait == .seconds(30))
     }
+
+    /// A deleted hosted account (`gone`, #7626): the next try is a day away, not the longest.
+    @Test func holdOffForADayWaitsADay() {
+        let backoff = Backoff(first: .seconds(1), longest: .seconds(30))
+        backoff.holdOff(for: ControlRefusal.goneRetry)
+        #expect(backoff.nextWait == .seconds(86_400))
+        backoff.holdOff(for: .seconds(5))
+        #expect(backoff.nextWait == .seconds(30))
+    }
 }

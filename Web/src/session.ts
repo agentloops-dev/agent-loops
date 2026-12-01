@@ -411,6 +411,17 @@ export class Session {
     }
   }
 
+  /** **Connect to Another…** on the strip of a deleted hosted account (#7626): its control plane
+   *  is gone, so nothing is asked of it. The key goes and the page asks for a code, as the
+   *  Remote's `connectAnother`. */
+  async connectAnother(): Promise<void> {
+    log("pair.connectAnother");
+    this.link.stop();
+    await this.keys.forget();
+    this.tabs?.postMessage("forgotten");
+    this.state.value = { kind: "unpaired" };
+  }
+
   /** **Forget This Browser**: the control plane forgets it, then the key goes (FR-015). Answers
    *  why not, with nothing changed, or null: the Remote's `forgetThisDevice` (#935). */
   async forgetThisBrowser(): Promise<string | null> {
