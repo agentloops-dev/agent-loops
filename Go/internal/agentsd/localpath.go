@@ -243,6 +243,13 @@ func (d *Daemon) Told(method string, params json.RawMessage) {
 		d.toldHostUser(params)
 		return
 	}
+	if method == wire.NotifyMachineEnvironment.Name {
+		var update wire.MachineHelloAnswer
+		if json.Unmarshal(params, &update) == nil && update.Environment != nil {
+			d.setMachineEnvironment(*update.Environment)
+		}
+		return
+	}
 	if method == wire.NotifyMachinePolicy.Name {
 		d.toldPolicy(params)
 		return

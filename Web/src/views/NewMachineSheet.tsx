@@ -75,7 +75,7 @@ export function NewMachineSheet({ store, ask }: { store: Store; ask: NewMachineA
       const sender = choices.find((choice) => choice.id === provider)?.machine;
       if (review) {
         for (const script of review.scripts) await approveSetupScript(store, review.sender, script);
-      } else if (sender && showsSetupScripts(store, sender)) {
+      } else if (sender && store.machineLock.canSign() && showsSetupScripts(store, sender)) {
         const { scripts } = await store.link.call("setup/scripts", {}, sender);
         const needs = scripts.filter(needsMadeApproval);
         if (needs.length) {

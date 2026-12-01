@@ -10,6 +10,7 @@ const CapAgentsExport1 = "agents.export/1"
 const CapAgentsFind1 = "agents.find/1"
 const CapAgentsMoveWorktree1 = "agents.move-worktree/1"
 const CapAgentsParent1 = "agents.parent/1"
+const CapAgentsRefs1 = "agents.refs/1"
 const CapAgentsSaid1 = "agents.said/1"
 const CapAgentsStartNow1 = "agents.start-now/1"
 const CapAgents1 = "agents/1"
@@ -23,6 +24,7 @@ const CapAttention1 = "attention/1"
 const CapAttention2 = "attention/2"
 const CapAuditSinks1 = "audit.sinks/1"
 const CapAutoMachine1 = "auto-machine/1"
+const CapAutoContinuation1 = "auto.continuation/1"
 const CapAutoWeights1 = "auto.weights/1"
 const CapAuto1 = "auto/1"
 const CapAutopilot1 = "autopilot/1"
@@ -134,6 +136,7 @@ const CapHostSecretGrants2 = "host.secret-grants/2"
 const CapHostSecretRelease1 = "host.secret-release/1"
 const CapHostSecretSignIn1 = "host.secret-sign-in/1"
 const CapHostSecretTerminal1 = "host.secret-terminal/1"
+const CapHostSessionEnvironments1 = "host.session-environments/1"
 const CapHostSessionSecrets1 = "host.session-secrets/1"
 const CapHostSetupScriptPull1 = "host.setup-script-pull/1"
 const CapHostSuspend1 = "host.suspend/1"
@@ -174,6 +177,7 @@ const CapMachineSetupScript1 = "machine.setup-script/1"
 const CapMachineSetupWork2 = "machine.setup-work/2"
 const CapMachineUsage1 = "machine.usage/1"
 const CapMachine1 = "machine/1"
+const CapMachineGroups1 = "machineGroups/1"
 const CapMachinesAll1 = "machines.all/1"
 const CapMachinesPendingJoin1 = "machines.pending-join/1"
 const CapMachinesSetupDeliver1 = "machines.setup-deliver/1"
@@ -221,6 +225,7 @@ const CapProvidersCarry1 = "providers.carry/1"
 const CapProvidersCarry2 = "providers.carry/2"
 const CapProvidersCarry3 = "providers.carry/3"
 const CapProvidersCarry4 = "providers.carry/4"
+const CapProvidersCarry5 = "providers.carry/5"
 const CapProvidersOauth1 = "providers.oauth/1"
 const CapProvidersProjects1 = "providers.projects/1"
 const CapProviders1 = "providers/1"
@@ -274,6 +279,7 @@ const CapUser4 = "user/4"
 const CapUser5 = "user/5"
 const CapUser6 = "user/6"
 const CapUser7 = "user/7"
+const CapUser8 = "user/8"
 const CapVelocity1 = "velocity/1"
 const CapViews1 = "views/1"
 const CapWake1 = "wake/1"
@@ -333,6 +339,7 @@ var HostCapabilities = pairs([][2]string{
 	{"agents/setOption", "agents/1"},
 	{"agents/setParent", "agents.parent/1"},
 	{"agents/setPriority", "agents/1"},
+	{"agents/setRefs", "agents.refs/1"},
 	{"agents/setSandbox", "agents/1"},
 	{"agents/setUnread", "agents/1"},
 	{"agents/start", "agents/1"},
@@ -603,7 +610,7 @@ var HostCapabilities = pairs([][2]string{
 	{"preferences/set", "preferences/1"},
 	{"presence/report", "presence/1"},
 	{"processes/list", "processes/1"},
-	{"providers/carry", "providers.carry/4"},
+	{"providers/carry", "providers.carry/5"},
 	{"providers/forget", "providers.carry/1"},
 	{"providers/keepSecrets", "providers.carry/1"},
 	{"providers/oauth", "providers.carry/3"},
@@ -984,6 +991,18 @@ var ControlCapabilities = pairs([][2]string{
 	{"machine/setupWork", "machine.setup-work/2"},
 	{"machine/status", "machine/1"},
 	{"machine/storeSetupScript", "machine.setup-script/1"},
+	{"machineGroups/approveInstall", "machineGroups/1"},
+	{"machineGroups/discover", "machineGroups/1"},
+	{"machineGroups/get", "machineGroups/1"},
+	{"machineGroups/history", "machineGroups/1"},
+	{"machineGroups/installAgain", "machineGroups/1"},
+	{"machineGroups/linkMember", "machineGroups/1"},
+	{"machineGroups/list", "machineGroups/1"},
+	{"machineGroups/refresh", "machineGroups/1"},
+	{"machineGroups/register", "machineGroups/1"},
+	{"machineGroups/remove", "machineGroups/1"},
+	{"machineGroups/set", "machineGroups/1"},
+	{"machineGroups/stopInstall", "machineGroups/1"},
 	{"machines/agents", "machines/1"},
 	{"machines/agentsChanges", "machines/1"},
 	{"machines/announce", "machines/1"},
@@ -1158,6 +1177,7 @@ var ControlCapabilities = pairs([][2]string{
 	{"control/lockChanged", "lock/1"},
 	{"control/lockJoinDecided", "lock-join/1"},
 	{"control/lockJoinRequested", "lock-join/1"},
+	{"control/machineGroupChanged", "machineGroups/1"},
 	{"control/moveChanged", "control.move/1"},
 	{"control/moved", "control/1"},
 	{"control/notice", "org-identity/1"},
@@ -1180,6 +1200,7 @@ var ControlCapabilities = pairs([][2]string{
 	{"control/userSettingsChanged", "user/1"},
 	{"control/webChanged", "control/1"},
 	{"machine/clients", "machine/1"},
+	{"machine/environment", "host.session-environments/1"},
 	{"machine/installProgress", "machine/1"},
 	{"machine/lock", "host.lock/1"},
 	{"machine/lockJoinChanged", "host.lock/2"},
@@ -1219,6 +1240,7 @@ var ControlNotifications = set([]string{
 	"control/lockChanged",
 	"control/lockJoinDecided",
 	"control/lockJoinRequested",
+	"control/machineGroupChanged",
 	"control/moveChanged",
 	"control/moved",
 	"control/notice",
@@ -1241,6 +1263,7 @@ var ControlNotifications = set([]string{
 	"control/userSettingsChanged",
 	"control/webChanged",
 	"machine/clients",
+	"machine/environment",
 	"machine/installProgress",
 	"machine/lock",
 	"machine/lockJoinChanged",
@@ -1263,6 +1286,7 @@ var DeclaredCapabilities = map[string][]string{
 		"client.team/1",
 	},
 	"control": {
+		"user/8",
 		"machines.setup-step-retry/1",
 		"providers.projects/1",
 		"machine.setup-attempt/1",
@@ -1278,6 +1302,7 @@ var DeclaredCapabilities = map[string][]string{
 		"agents.move-worktree/1",
 		"host.team/1",
 		"host.suspend/1",
+		"host.session-environments/1",
 		"host.policy-layers/1",
 		"host.browser-settings/1",
 		"host.secret-approval/1",
@@ -1294,7 +1319,9 @@ var DeclaredCapabilities = map[string][]string{
 		"host.lock/2",
 		"host.user-settings/3",
 		"folders.send-parts/1",
+		"auto.continuation/1",
 		"auto.weights/1",
 		"host.user-parts/1",
+		"providers.carry/4",
 	},
 }

@@ -7,6 +7,7 @@ import { useEffect, useState } from "preact/hooks";
 import type { ControlMachine, MachineSetup, MachineSetupState } from "../protocol/generated";
 import type { Store } from "../model/store";
 import { failedStep, foldedLine, isReady, stepLine, stepName, stepStateWords, stepTime } from "../model/machineSetup";
+import { hostAnswers } from "../model/capabilities";
 import { deleteQuestion } from "../model/machineRow";
 import { offersMachineSignIn } from "../model/runtimes";
 import { Capability } from "../protocol/capabilities.generated";
@@ -58,7 +59,7 @@ export function MachineSetupSection({ store, row, setup }: { store: Store; row: 
             <span class="setup-mark"><Icon name={marks[step.state]} title={stepStateWords[step.state]} /></span>
             <span class="setup-words">
               <span>{stepName(step)}</span>
-              <span class="small quiet setup-line">{stepLine(step, now, waitingForUser)}</span>
+              <span class="small quiet setup-line">{stepLine(step, now, hostAnswers(row.state), waitingForUser)}</span>
             </span>
             <span class="small quiet setup-time">{stepTime(step, now)}</span>
             {step.id === "root" && step.state === "failed" && <RootSetupActions store={store} row={row} failed />}

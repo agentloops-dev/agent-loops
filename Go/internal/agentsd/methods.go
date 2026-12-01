@@ -211,10 +211,14 @@ func (d *Daemon) registerAgentCalls() {
 		return wire.Empty{}, d.endedElsewhere(r)
 	})
 	On(d, wire.CallAgentsStop, func(ctx context.Context, c *Client, r wire.AgentStopRequest) (wire.Empty, error) {
-		if d.Store.Agent(r.AgentID) == nil {
+		a := d.Store.Agent(r.AgentID)
+		if a == nil {
 			return wire.Empty{}, &Error{Code: CodeNoSuchAgent, Message: "no agent " + string(r.AgentID)}
 		}
 		d.actedOn(r.AgentID, c.actor())
+		if err := handoffRefusal(a); err != nil {
+			return wire.Empty{}, err
+		}
 		d.noteAdminStop(r.AgentID, r.ByAdmin != nil && *r.ByAdmin)
 		d.live(r.AgentID).cancel()
 		// It fails only for an agent that is gone, checked above.
@@ -479,19 +483,28 @@ func (d *Daemon) archiveSweeping(id wire.UUID, by wire.AgentArchivedReason, swee
 		return &Error{Code: CodeNoSuchAgent, Message: "no agent " + string(id)}
 	}
 	t := now()
+	var refused error
 	d.change(id, func(a *wire.Agent) {
+		if state := handoffStatus(a); state == wire.AllowanceHandoffStatusPending || state == wire.AllowanceHandoffStatusReview {
+			refused = handoffRefusal(a)
+			return
+		}
 		a.State, a.ArchivedAt, a.ArchivedReason = wire.AgentStateArchived, &t, &by
 		if r := a.ArchiveRequest; a.ArchiveWhy == nil && r != nil && r.Requested != nil {
 			a.ArchiveWhy = r.Requested.Reason // why it asked, for the archived record (#6067)
 		}
 		a.ArchiveRequest, a.AfterTurn, a.ContinueWhenBack, a.RunningTool = nil, nil, nil, nil
 	})
+	if refused != nil {
+		return refused
+	}
 	d.record(id, stateChanged(wire.AgentStateArchived, nil))
 	// Its secrets for this session only go now (#3548): its agent is told they expired.
 	d.expireSessionSecrets(id)
 	// Archived first, then its turn and runtime ended: the turn's ending finds it archived
 	// and leaves it so (#1611).
 	d.live(id).halt()
+	d.archiveUnacceptedReplacement(id)
 	d.dropRequestsOf(id, wire.RequestEndedWhyAskerEnded) // a lost form too (#4990)
 	if a := d.Store.Agent(id); a != nil {
 		details := map[string]string{"by": "you"}
@@ -523,6 +536,7 @@ func (d *Daemon) archiveSweeping(id wire.UUID, by wire.AgentArchivedReason, swee
 // listed is one agent as agents/list gives it: lean when asked, and an archived agent's
 // commands left out unless asked for.
 func (d *Daemon) listed(a wire.Agent, r wire.ListRequest) wire.Agent {
+	a = d.migratedSessionRefs(a)
 	if r.Lean {
 		return leaned(a)
 	}

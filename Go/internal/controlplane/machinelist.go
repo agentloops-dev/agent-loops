@@ -19,22 +19,24 @@ const machineListCap = 200
 // machineFacts is what machines/list filters and sorts a machine by, read without building
 // its whole row; the row is built only for the machines on the page.
 type machineFacts struct {
-	record   records.MachineRecord
-	state    string
-	os       string
-	provider string
-	labels   []string
-	version  string
-	lastSeen time.Time
+	record    records.MachineRecord
+	state     string
+	os        string
+	provider  string
+	labels    []string
+	automatic []string
+	version   string
+	lastSeen  time.Time
 }
 
-func (m *Methods) machineFactsOf(h records.MachineRecord) machineFacts {
+func (m *Methods) machineFactsOf(h records.MachineRecord, groupName string) machineFacts {
 	state, _ := m.router.Described(h.ID)["state"].(string)
 	f := machineFacts{record: h, state: state, version: h.Version, lastSeen: m.router.LastSeen(h.ID)}
 	if fields := strings.Fields(h.Platform); len(fields) > 0 {
 		f.os = fields[0]
 	}
-	f.labels = machineLabels(h)
+	f.automatic = autoLabels(h, groupName)
+	f.labels = machineLabels(h, f.automatic)
 	if link := providers.LinkOf(&h); link != nil && link.Provider != "" {
 		f.provider = link.Provider
 	}
@@ -44,6 +46,8 @@ func (m *Methods) machineFactsOf(h records.MachineRecord) machineFacts {
 // machineFilter is the filters of a machines/list query, ready to match.
 type machineFilter struct {
 	query, state, provider, os, version string
+	group                               string
+	environment                         wire.MachineEnvironment
 	labels                              []string
 }
 
@@ -51,10 +55,17 @@ func newMachineFilter(q wire.MachineListQuery) machineFilter {
 	f := machineFilter{query: strings.ToLower(strings.TrimSpace(deref(q.Query)))}
 	f.state, f.provider, f.os, f.version = deref(q.State), deref(q.Provider), deref(q.Os), deref(q.Version)
 	f.labels = q.Labels
+	f.group, f.environment = deref(q.Group), deref(q.Environment)
 	return f
 }
 
 func (f machineFilter) matches(m machineFacts, except string) bool {
+	if f.group != "" && deref(m.record.Group) != f.group {
+		return false
+	}
+	if f.environment != "" && m.record.EffectiveEnvironment() != f.environment {
+		return false
+	}
 	if except != "state" && f.state != "" && m.state != f.state {
 		return false
 	}
@@ -105,7 +116,10 @@ func (m machineFacts) matchesQuery(q string) bool {
 // plain array of up to machineListCap machines by name, as it was; otherwise a MachineList.
 func (m *Methods) listMachines(facts []machineFacts, q wire.MachineListQuery) (any, error) {
 	plain := q.Query == nil && q.State == nil && len(q.Labels) == 0 && q.Provider == nil && q.Os == nil &&
-		q.Version == nil && q.Sort == nil && q.Limit == nil && q.Cursor == nil
+		q.Group == nil && q.Environment == nil && q.Version == nil && q.Sort == nil && q.Limit == nil && q.Cursor == nil
+	if q.Environment != nil && !records.ValidMachineEnvironment(*q.Environment) {
+		return nil, fail(invalidParams, "Choose development, test, staging or production.")
+	}
 	sortKey := deref(q.Sort)
 	if sortKey == "" {
 		sortKey = "name"
@@ -138,11 +152,16 @@ func (m *Methods) listMachines(facts []machineFacts, q wire.MachineListQuery) (a
 	}
 	rows := make([]wire.ControlMachine, 0, len(page))
 	for _, f := range page {
-		rows = append(rows, m.hostRow(f.record))
+		rows = append(rows, m.hostRowWithLabels(f.record, f.labels, f.automatic))
 	}
 	if plain {
 		return rows, nil
 	}
+	return wire.MachineList{Machines: rows, Next: next, Total: int64(len(shown)), Counts: filter.counts(facts)}, nil
+}
+
+// counts applies the other filters to each facet so its alternatives stay visible.
+func (filter machineFilter) counts(facts []machineFacts) wire.MachineCounts {
 	counts := wire.MachineCounts{State: map[string]int64{}, Labels: map[string]int64{}, Provider: map[string]int64{},
 		Os: map[string]int64{}, Version: map[string]int64{}}
 	for _, f := range facts {
@@ -164,7 +183,7 @@ func (m *Methods) listMachines(facts []machineFacts, q wire.MachineListQuery) (a
 			counts.Version[f.version]++
 		}
 	}
-	return wire.MachineList{Machines: rows, Next: next, Total: int64(len(shown)), Counts: counts}, nil
+	return counts
 }
 
 func slicesContains(list []string, s string) bool {

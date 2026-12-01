@@ -20,3 +20,13 @@ func ValidateAutoSelection(mode *AutoSelectionMode, weights map[string]int64) er
 	}
 	return nil
 }
+
+// ValidAllowanceContinuation reports if a saved continuation choice is supported.
+func ValidAllowanceContinuation(choice AllowanceContinuation) bool {
+	switch choice {
+	case AllowanceContinuationOff, AllowanceContinuationWhenBack, AllowanceContinuationNewSession:
+		return true
+	default:
+		return false
+	}
+}

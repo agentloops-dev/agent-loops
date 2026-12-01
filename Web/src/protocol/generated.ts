@@ -264,6 +264,7 @@ export interface AddFolderRequest {
 
 /** What either announce is answered with: who the new party now is. */
 export interface Admitted {
+  environment?: MachineEnvironment;
   client?: UUID;
   host?: MachineRef;
 }
@@ -280,6 +281,13 @@ export type AfterTurn =
 
 export interface Agent {
   id: UUID;
+  allowanceHandoff?: AllowanceHandoff;
+  predecessorID?: UUID;
+  logicalChildID?: UUID;
+  replacementCount?: number;
+  handoffNoticeIDs?: UUID[];
+  handoffAccepted?: boolean;
+  handoffDispatchStarted?: boolean;
   /**
    * Where this record's last change is in its host's order of changes (#4785): a number per host
    * that goes up with each change to any of its records, kept on disk. Ask for the records changed
@@ -451,6 +459,11 @@ export interface Agent {
    * changes. Absent until one is written.
    */
   summary?: SessionSummary;
+  worksOn?: SessionWorkRef[];
+  refsRevision?: number;
+  unresolvedRefs?: UnresolvedSessionRef[];
+  legacyRefScope?: SessionRefScope;
+  removedWorkRefs?: SessionWorkRef[];
 }
 
 export type AgentArchivedReason =
@@ -724,6 +737,25 @@ export interface AgentsImportRequest {
   upload: UUID;
   folder?: URLString;
 }
+
+export type AllowanceContinuation =
+  | "off"
+  | "whenBack"
+  | "newSession";
+
+export interface AllowanceHandoff {
+  successorID: UUID;
+  turnID: UUID;
+  at: WireDate;
+  noticePending?: boolean;
+  status: AllowanceHandoffStatus;
+}
+
+export type AllowanceHandoffStatus =
+  | "pending"
+  | "accepted"
+  | "failed"
+  | "review";
 
 export interface AllowanceReading {
   window?: string;
@@ -1538,6 +1570,7 @@ export interface AutoSettings {
   selectionMode?: AutoSelectionMode;
   /** Runtime weights from 0 to 100. An absent weight is 1. */
   weights?: Record<string, number>;
+  allowanceContinuation?: AllowanceContinuation;
   /** Revision of the Auto part saved by the control plane. */
   selectionRevision?: number;
   setBy?: PolicySetBy;
@@ -4015,6 +4048,8 @@ export interface ControlInstallProgress {
 }
 
 export interface ControlMachine {
+  group?: string;
+  environment?: MachineEnvironment;
   id: MachineRef;
   name: string;
   platform: string;
@@ -9418,6 +9453,12 @@ export interface MachineEnroll {
   pendingSetup?: boolean;
 }
 
+export type MachineEnvironment =
+  | "development"
+  | "test"
+  | "staging"
+  | "production";
+
 /** A machine's EventsPage in events/listAll (#5592). */
 export interface MachineEventsPage {
   machine: MachineRef;
@@ -9498,6 +9539,171 @@ export interface MachineForgeList {
   list: ForgeList;
 }
 
+export interface MachineGroup {
+  id: string;
+  name: string;
+  provider: ProviderID;
+  providerGroup: string;
+  environment: MachineEnvironment;
+  owner: string;
+  install?: MachineGroupInstallApproval;
+  listedAt?: WireDate;
+  listProblem?: string;
+  desired?: number;
+  min?: number;
+  max?: number;
+  rev: number;
+  forgotten?: boolean;
+  forgottenAt?: WireDate;
+  members: MachineGroupMember[];
+  next?: string;
+}
+
+export interface MachineGroupApproveInstall {
+  id: string;
+  newMembers: boolean;
+  ssh: MachineGroupSSH;
+  rev: number;
+}
+
+export interface MachineGroupDiscover {
+  provider: ProviderID;
+}
+
+export interface MachineGroupDiscovered {
+  id: string;
+  name: string;
+  state: string;
+  desired?: number;
+  min?: number;
+  max?: number;
+  registered: boolean;
+}
+
+export interface MachineGroupDiscovery {
+  groups: MachineGroupDiscovered[];
+  more?: number;
+}
+
+export interface MachineGroupGet {
+  id: string;
+  cursor?: string;
+  limit?: number;
+}
+
+export interface MachineGroupHistory {
+  events: MachineGroupHistoryEvent[];
+  next?: string;
+}
+
+export interface MachineGroupHistoryEvent {
+  id?: string;
+  at: WireDate;
+  state: string;
+  description?: string;
+}
+
+export interface MachineGroupHistoryQuery {
+  id: string;
+  cursor?: string;
+}
+
+export interface MachineGroupInstallAgain {
+  id: string;
+  member: string;
+}
+
+export interface MachineGroupInstallApproval {
+  approvedBy: string;
+  approvedAt: WireDate;
+  newMembers: boolean;
+  ssh: MachineGroupSSH;
+}
+
+export interface MachineGroupLinkMember {
+  id: string;
+  member: string;
+  machine: MachineRef;
+}
+
+export interface MachineGroupListQuery {
+  provider?: ProviderID;
+  environment?: MachineEnvironment;
+}
+
+export interface MachineGroupMember {
+  providerId: string;
+  name: string;
+  state: string;
+  address?: string;
+  machine?: MachineRef;
+  seenAt: WireDate;
+  missingSince?: WireDate;
+  install?: MachineGroupMemberInstall;
+}
+
+export interface MachineGroupMemberInstall {
+  state: string;
+  at: WireDate;
+  failure?: string;
+}
+
+export interface MachineGroupRegister {
+  provider: ProviderID;
+  providerGroup: string;
+  environment: MachineEnvironment;
+  name?: string;
+}
+
+export interface MachineGroupRemove {
+  id: string;
+  removeMachines: boolean;
+  rev: number;
+}
+
+export interface MachineGroupRequest {
+  id: string;
+}
+
+export interface MachineGroupRevision {
+  id: string;
+  rev: number;
+}
+
+export interface MachineGroupSSH {
+  user: string;
+  port?: number;
+}
+
+export interface MachineGroupSet {
+  /** Approve stopping the running sessions affected by the environment change. */
+  confirmRunning?: boolean;
+  id: string;
+  name?: string;
+  environment?: MachineEnvironment;
+  rev: number;
+}
+
+export interface MachineGroupSummary {
+  id: string;
+  name: string;
+  provider: ProviderID;
+  providerGroup: string;
+  environment: MachineEnvironment;
+  owner: string;
+  install?: MachineGroupInstallApproval;
+  listedAt?: WireDate;
+  listProblem?: string;
+  desired?: number;
+  min?: number;
+  max?: number;
+  rev: number;
+  forgotten?: boolean;
+  forgottenAt?: WireDate;
+  memberCount: number;
+  machineCount: number;
+}
+
 /** machine/hello, on every connect of an uplink. `implementation` is `swift` or `go` (#1134). */
 export interface MachineHello {
   host?: MachineRef;
@@ -9529,6 +9735,7 @@ export interface MachineHello {
  * no list, so the host asks it nothing new.
  */
 export interface MachineHelloAnswer {
+  environment?: MachineEnvironment;
   /** The control plane's capabilities (#1748), as control/status says them to a client. */
   capabilities?: string[];
   /**
@@ -9602,6 +9809,8 @@ export interface MachineInstall {
   trust?: string;
   tunnel?: boolean;
   provider?: ProviderID;
+  group?: string;
+  member?: string;
   workspace?: string;
 }
 
@@ -9711,6 +9920,8 @@ export interface MachineList {
  * `next`.
  */
 export interface MachineListQuery {
+  group?: string;
+  environment?: MachineEnvironment;
   query?: string;
   state?: string;
   labels?: string[];
@@ -9936,6 +10147,8 @@ export interface MachineSetupStep {
   endedAt?: WireDate;
   /** When the next automatic attempt is due, while the step waits to retry. */
   nextAttemptAt?: WireDate;
+  /** A requested retry is waiting for the machine to start this step. */
+  retryQueued?: boolean;
   detail?: string;
   error?: string;
   fromPool?: boolean;
@@ -11203,6 +11416,7 @@ export interface OptionsResponse {
  * only by policy/stopAll and policy/raise.
  */
 export interface OrgPolicy {
+  sessionEnvironments?: MachineEnvironment[];
   /** One more at each change. A machine refuses a lower one (FR-008). */
   version: number;
   issued: WireDate;
@@ -11670,6 +11884,7 @@ export interface PagesChangedNotification {
 }
 
 export interface ParentNotice {
+  runtimeID?: string;
   id: UUID;
   about: UUID;
   change: ParentNoticeChange;
@@ -11691,7 +11906,8 @@ export type ParentNoticeChange =
   | "parent"
   | "noParent"
   | "joined"
-  | "left";
+  | "left"
+  | "replaced";
 
 /**
  * An outbox (#7538): pending goes with the next turn, in the same record write that takes its
@@ -12578,6 +12794,7 @@ export type PolicyRuleName =
   | "marketplaces.allowed"
   | "marketplaces.customServers"
   | "environment"
+  | "sessionEnvironments"
   | "connectorTools"
   | "commitTrailers.Managed-by"
   | "commitTrailers.Runtime"
@@ -12596,6 +12813,7 @@ export type PolicyRuleName =
  * your and a folder's layer (FR-002). Every field is optional: absent sets nothing.
  */
 export interface PolicyRules {
+  sessionEnvironments?: MachineEnvironment[];
   permissionMode?: PermissionLevel;
   permissionRequests?: ClientPermissionMode;
   sandbox?: SandboxChoice;
@@ -13068,9 +13286,12 @@ export interface ProviderCarried {
 export interface ProviderCarry {
   provider: ProviderID;
   record: JSONValue;
-  call: "check" | "list" | "start" | "stop" | "options" | "create" | "delete" | "joinMarker";
+  /** The three group calls require providers.carry/5. */
+  call: "check" | "list" | "start" | "stop" | "options" | "create" | "delete" | "joinMarker" | "groups_list" | "group_members" | "group_history";
+  /** The provider group ID for group_members and group_history. */
   workspace?: string;
   name?: string;
+  /** For group reads, a ProviderGroupPageOptions value. */
   options?: JSONValue;
   firstBoot?: string;
   /** A public pending-join marker for this workspace. It carries no secret. */
@@ -13122,9 +13343,37 @@ export interface ProviderGroup {
   group?: string;
 }
 
+export interface ProviderGroupHistoryPage {
+  history: MachineGroupHistoryEvent[];
+  next?: string;
+}
+
+export interface ProviderGroupMembersPage {
+  members: MachineInfo[];
+  next?: string;
+}
+
+export interface ProviderGroupPageOptions {
+  cursor?: string;
+}
+
+export interface ProviderGroupsPage {
+  groups: ProviderMachineGroup[];
+  next?: string;
+}
+
 /** providers/list and control/providersChanged. */
 export interface ProviderList {
   providers: ProviderSummary[];
+}
+
+export interface ProviderMachineGroup {
+  id: string;
+  name: string;
+  state: string;
+  desired?: number;
+  min?: number;
+  max?: number;
 }
 
 /**
@@ -13286,6 +13535,7 @@ export interface ProviderSummary {
   name: string;
   kind: string;
   secrets: Record<string, boolean>;
+  /** Includes groups when the provider serves both groups_list and group_members. */
   capabilities: string[];
   contract: number;
   preset?: string;
@@ -15317,6 +15567,10 @@ export interface SessionCallReply {
  * sends machine as the starter's machine; the control plane sends it on as the ended session's.
  */
 export interface SessionEnded {
+  predecessorID?: UUID;
+  successorID?: UUID;
+  runtimeID?: string;
+  finalSessionID?: UUID;
   machine: string;
   session: UUID;
   starter: UUID;
@@ -15401,6 +15655,28 @@ export type SessionPrioritySource =
   | "issue"
   | "starter"
   | "none";
+
+export interface SessionRefInput {
+  key: SessionRefKey;
+  scopePath?: string;
+  itemKey?: string;
+}
+
+export interface SessionRefKey {
+  provider: string;
+  instance: string;
+  scopeKind: string;
+  scopeID: string;
+  itemKind: string;
+  itemID: string;
+}
+
+export interface SessionRefScope {
+  provider: string;
+  instance: string;
+  scopeKind: string;
+  scopeID: string;
+}
 
 /**
  * A secret kept for one session only (#3548): only that session's agent can use it (fill_secret,
@@ -15498,6 +15774,13 @@ export type SessionSummaryState =
   | "writing"
   | "written"
   | "failed";
+
+export interface SessionWorkRef {
+  ref: SessionRefInput;
+  owner: SessionLabelOwner;
+  addedAt: WireDate;
+  legacyLabel?: string;
+}
 
 export interface SessionsListRequest {
   runtimeID: string;
@@ -15605,6 +15888,14 @@ export interface SetPriorityRequest {
 export interface SetProviderRequest {
   runtimeID: string;
   providerID: string;
+}
+
+export interface SetRefsRequest {
+  agentID: UUID;
+  add?: SessionRefInput[];
+  remove?: SessionRefKey[];
+  keepLabels?: string[];
+  expectedRevision?: number;
 }
 
 export interface SetSandboxRequest {
@@ -16502,6 +16793,7 @@ export interface StartRequest {
    * live session on this host labelled lead, within the depth and child limits.
    */
   parentID?: UUID;
+  worksOn?: SessionRefInput[];
 }
 
 /**
@@ -17039,6 +17331,11 @@ export interface UnpushedWork {
 export interface UnqueueRequest {
   agentID: UUID;
   promptID: UUID;
+}
+
+export interface UnresolvedSessionRef {
+  label: string;
+  reason: string;
 }
 
 /**
@@ -19023,6 +19320,18 @@ export interface Methods {
   "lock/joinReveal": { params: LockJoinNonce; result: Empty };
   "lock/reset": { params: Empty; result: Empty };
   "machine/usage": { params: Empty; result: MachineUsageState };
+  "machineGroups/approveInstall": { params: MachineGroupApproveInstall; result: MachineGroup };
+  "machineGroups/discover": { params: MachineGroupDiscover; result: MachineGroupDiscovery };
+  "machineGroups/get": { params: MachineGroupGet; result: MachineGroup };
+  "machineGroups/history": { params: MachineGroupHistoryQuery; result: MachineGroupHistory };
+  "machineGroups/installAgain": { params: MachineGroupInstallAgain; result: Empty };
+  "machineGroups/linkMember": { params: MachineGroupLinkMember; result: MachineGroup };
+  "machineGroups/list": { params: MachineGroupListQuery; result: MachineGroupSummary[] };
+  "machineGroups/refresh": { params: MachineGroupRequest; result: MachineGroup };
+  "machineGroups/register": { params: MachineGroupRegister; result: MachineGroup };
+  "machineGroups/remove": { params: MachineGroupRemove; result: Empty };
+  "machineGroups/set": { params: MachineGroupSet; result: MachineGroup };
+  "machineGroups/stopInstall": { params: MachineGroupRevision; result: MachineGroup };
   "machines/agents": { params: MachineRequest; result: MachineAgents };
   "machines/agentsChanges": { params: AgentsChangesRequest; result: AgentsChanges };
   "machines/approveJoin": { params: JoinRequestDecide; result: JoinApproved };
@@ -19533,6 +19842,18 @@ export const MethodTarget = {
   "lock/joinReveal": "control",
   "lock/reset": "control",
   "machine/usage": "host",
+  "machineGroups/approveInstall": "control",
+  "machineGroups/discover": "control",
+  "machineGroups/get": "control",
+  "machineGroups/history": "control",
+  "machineGroups/installAgain": "control",
+  "machineGroups/linkMember": "control",
+  "machineGroups/list": "control",
+  "machineGroups/refresh": "control",
+  "machineGroups/register": "control",
+  "machineGroups/remove": "control",
+  "machineGroups/set": "control",
+  "machineGroups/stopInstall": "control",
   "machines/agents": "control",
   "machines/agentsChanges": "control",
   "machines/approveJoin": "control",
@@ -19822,6 +20143,7 @@ export interface Notifications {
   "control/lockChanged": LockHead;
   "control/lockJoinDecided": LockJoinDecided;
   "control/lockJoinRequested": LockJoinRequest;
+  "control/machineGroupChanged": MachineGroupSummary;
   "control/moveChanged": ControlMove;
   "control/orgRoutesChanged": Empty;
   "control/peopleChanged": PeopleChanged;
@@ -19877,9 +20199,9 @@ export const Shapes: Record<string, { required: readonly string[]; optional: rea
   ActivityToken: { required: ["agentID", "environment", "startedAt"], optional: ["token"] },
   AddAccountRequest: { required: ["runtimeID", "name"], optional: [] },
   AddFolderRequest: { required: ["folder"], optional: ["project"] },
-  Admitted: { required: [], optional: ["client", "host"] },
+  Admitted: { required: [], optional: ["environment", "client", "host"] },
   AdoptRequest: { required: ["runtimeID", "sessionID", "cwd"], optional: [] },
-  Agent: { required: ["id", "runtimeID", "cwd", "state", "startOptions", "advertisedOptions", "availableCommands", "createdAt", "lastActivityAt"], optional: ["revision", "title", "labels", "priority", "prioritySet", "prioritySource", "runtimeSessionID", "runtimeKeepsCopy", "browserUsedAt", "isUnread", "isMuted", "reportSeenAt", "endedReason", "archivedReason", "usage", "lastTurnUsage", "costToDate", "costCeiling", "tokensToDate", "tokenCeiling", "plans", "background", "additionalDirectories", "mcpServers", "queuedPrompts", "suggestedPrompts", "startedByWorkflow", "purpose", "startedByRun", "startedByAgent", "parent", "parentNotices", "chainDepth", "eventWait", "worktree", "pendingMove", "startingPoint", "startRequestID", "persona", "restartPickUps", "report", "outcomeAsked", "archiveRequest", "afterTurn", "archivedAt", "archiveWhy", "sandboxOverride", "effectiveSandbox", "pendingSandboxFailure", "desktopControlPause", "missingFolder", "listsLeftOut", "titleIsPersons", "runtimeTitle", "madeInRoot", "queuedStart", "branchedFrom", "movedFrom", "fileToSee", "continueWhenBack", "runningTool", "accountID", "auto", "clientPermission", "levels", "voiceHungUpAt", "goal", "project", "summary"] },
+  Agent: { required: ["id", "runtimeID", "cwd", "state", "startOptions", "advertisedOptions", "availableCommands", "createdAt", "lastActivityAt"], optional: ["allowanceHandoff", "predecessorID", "logicalChildID", "replacementCount", "handoffNoticeIDs", "handoffAccepted", "handoffDispatchStarted", "revision", "title", "labels", "priority", "prioritySet", "prioritySource", "runtimeSessionID", "runtimeKeepsCopy", "browserUsedAt", "isUnread", "isMuted", "reportSeenAt", "endedReason", "archivedReason", "usage", "lastTurnUsage", "costToDate", "costCeiling", "tokensToDate", "tokenCeiling", "plans", "background", "additionalDirectories", "mcpServers", "queuedPrompts", "suggestedPrompts", "startedByWorkflow", "purpose", "startedByRun", "startedByAgent", "parent", "parentNotices", "chainDepth", "eventWait", "worktree", "pendingMove", "startingPoint", "startRequestID", "persona", "restartPickUps", "report", "outcomeAsked", "archiveRequest", "afterTurn", "archivedAt", "archiveWhy", "sandboxOverride", "effectiveSandbox", "pendingSandboxFailure", "desktopControlPause", "missingFolder", "listsLeftOut", "titleIsPersons", "runtimeTitle", "madeInRoot", "queuedStart", "branchedFrom", "movedFrom", "fileToSee", "continueWhenBack", "runningTool", "accountID", "auto", "clientPermission", "levels", "voiceHungUpAt", "goal", "project", "summary", "worksOn", "refsRevision", "unresolvedRefs", "legacyRefScope", "removedWorkRefs"] },
   AgentChanges: { required: ["epoch", "revision", "removed", "all"], optional: [] },
   AgentConfigEditorFile: { required: ["path", "content"], optional: [] },
   AgentConfigEditorRequest: { required: ["kind"], optional: ["folder"] },
@@ -19902,6 +20224,7 @@ export const Shapes: Record<string, { required: readonly string[]; optional: rea
   AgentsExport: { required: ["file", "agents", "name"], optional: [] },
   AgentsExportRequest: { required: [], optional: ["agentID", "folder"] },
   AgentsImportRequest: { required: ["upload"], optional: ["folder"] },
+  AllowanceHandoff: { required: ["successorID", "turnID", "at", "status"], optional: ["noticePending"] },
   AllowanceReading: { required: ["spent", "nearlySpent", "at"], optional: ["window", "used", "resetsAt"] },
   AllowanceState: { required: ["credentialKey", "entryID", "status", "since", "changedAt", "learnedFrom", "spent", "rateLimitStreak"], optional: ["lastRateLimit", "reading", "weeks", "modelsOut"] },
   AllowanceStateModelOut: { required: ["model", "since", "retryAfter"], optional: ["name"] },
@@ -19967,7 +20290,7 @@ export const Shapes: Record<string, { required: readonly string[]; optional: rea
   AutoPick: { required: ["runtimeID", "levels", "native", "skipped"], optional: [] },
   AutoPreview: { required: ["skipped"], optional: ["runtimeID", "native"] },
   AutoPreviewRequest: { required: ["cwd"], optional: ["levels", "sandbox", "needs"] },
-  AutoSettings: { required: ["order", "excluded", "overrides"], optional: ["selectionMode", "weights", "selectionRevision", "setBy"] },
+  AutoSettings: { required: ["order", "excluded", "overrides"], optional: ["selectionMode", "weights", "allowanceContinuation", "selectionRevision", "setBy"] },
   AutoSkip: { required: ["runtimeID", "reason"], optional: [] },
   AutopilotRequest: { required: ["folder"], optional: [] },
   AutopilotResumeRequest: { required: ["folder", "ref"], optional: [] },
@@ -20147,7 +20470,7 @@ export const Shapes: Record<string, { required: readonly string[]; optional: rea
   ControlEndpoint: { required: ["url"], optional: ["pin"] },
   ControlHello: { required: ["v", "name", "control", "nonce", "copy"], optional: ["previous"] },
   ControlInstallProgress: { required: ["name", "step"], optional: [] },
-  ControlMachine: { required: ["id", "name", "platform", "version", "state", "reach"], optional: ["machineID", "tunnel", "workspace", "implementation", "capabilities", "maturity", "missing", "owner", "capacity", "loadPerCore5", "capacityAt", "setup", "roles", "labels", "autoLabels"] },
+  ControlMachine: { required: ["id", "name", "platform", "version", "state", "reach"], optional: ["group", "environment", "machineID", "tunnel", "workspace", "implementation", "capabilities", "maturity", "missing", "owner", "capacity", "loadPerCore5", "capacityAt", "setup", "roles", "labels", "autoLabels"] },
   ControlMove: { required: ["id", "from", "to", "toName", "phase", "startedAt", "updatedAt", "by"], optional: ["failedPhase", "address", "copied", "total", "forwardingUntil", "error"] },
   ControlMoveRequest: { required: ["machine"], optional: [] },
   ControlMoveResult: { required: ["move"], optional: [] },
@@ -20568,10 +20891,32 @@ export const Shapes: Record<string, { required: readonly string[]; optional: rea
   MachineFolderSent: { required: [], optional: ["state", "folder", "facts", "pack", "read", "seed", "partsAtOnce"] },
   MachineForgeBoards: { required: ["machine", "machineName", "boards"], optional: [] },
   MachineForgeList: { required: ["machine", "machineName", "list"], optional: [] },
+  MachineGroup: { required: ["id", "name", "provider", "providerGroup", "environment", "owner", "rev", "members"], optional: ["install", "listedAt", "listProblem", "desired", "min", "max", "forgotten", "forgottenAt", "next"] },
+  MachineGroupApproveInstall: { required: ["id", "newMembers", "ssh", "rev"], optional: [] },
+  MachineGroupDiscover: { required: ["provider"], optional: [] },
+  MachineGroupDiscovered: { required: ["id", "name", "state", "registered"], optional: ["desired", "min", "max"] },
+  MachineGroupDiscovery: { required: ["groups"], optional: ["more"] },
+  MachineGroupGet: { required: ["id"], optional: ["cursor", "limit"] },
+  MachineGroupHistory: { required: ["events"], optional: ["next"] },
+  MachineGroupHistoryEvent: { required: ["at", "state"], optional: ["id", "description"] },
+  MachineGroupHistoryQuery: { required: ["id"], optional: ["cursor"] },
+  MachineGroupInstallAgain: { required: ["id", "member"], optional: [] },
+  MachineGroupInstallApproval: { required: ["approvedBy", "approvedAt", "newMembers", "ssh"], optional: [] },
+  MachineGroupLinkMember: { required: ["id", "member", "machine"], optional: [] },
+  MachineGroupListQuery: { required: [], optional: ["provider", "environment"] },
+  MachineGroupMember: { required: ["providerId", "name", "state", "seenAt"], optional: ["address", "machine", "missingSince", "install"] },
+  MachineGroupMemberInstall: { required: ["state", "at"], optional: ["failure"] },
+  MachineGroupRegister: { required: ["provider", "providerGroup", "environment"], optional: ["name"] },
+  MachineGroupRemove: { required: ["id", "removeMachines", "rev"], optional: [] },
+  MachineGroupRequest: { required: ["id"], optional: [] },
+  MachineGroupRevision: { required: ["id", "rev"], optional: [] },
+  MachineGroupSSH: { required: ["user"], optional: ["port"] },
+  MachineGroupSet: { required: ["id", "rev"], optional: ["confirmRunning", "name", "environment"] },
+  MachineGroupSummary: { required: ["id", "name", "provider", "providerGroup", "environment", "owner", "rev", "memberCount", "machineCount"], optional: ["install", "listedAt", "listProblem", "desired", "min", "max", "forgotten", "forgottenAt"] },
   MachineHello: { required: ["version", "platform", "machineID"], optional: ["host", "name", "implementation", "capabilities", "maturity", "control"] },
-  MachineHelloAnswer: { required: [], optional: ["capabilities", "address"] },
+  MachineHelloAnswer: { required: [], optional: ["environment", "capabilities", "address"] },
   MachineInfo: { required: ["id", "name", "state"], optional: ["ssh", "addresses", "tunnel", "hostKeyRenews", "cost", "idleTimeoutMinutes", "host", "reason", "joining", "setupId", "notJoined", "setup"] },
-  MachineInstall: { required: ["destination"], optional: ["name", "key", "trust", "tunnel", "provider", "workspace"] },
+  MachineInstall: { required: ["destination"], optional: ["name", "key", "trust", "tunnel", "provider", "group", "member", "workspace"] },
   MachineJoinAsk: { required: ["name", "platform", "publicKey"], optional: ["version", "machineID", "person"] },
   MachineJoinDecision: { required: ["result"], optional: ["host", "controlKey", "name"] },
   MachineJoinStatus: { required: ["member", "connected", "at"], optional: ["problem"] },
@@ -20582,7 +20927,7 @@ export const Shapes: Record<string, { required: readonly string[]; optional: rea
   MachineLineageForecast: { required: ["machine", "machineName", "forecast"], optional: [] },
   MachineLink: { required: ["host", "provider", "workspace"], optional: ["startWhenUsed", "stopWhenIdleMinutes", "trust"] },
   MachineList: { required: ["machines", "total", "counts"], optional: ["next"] },
-  MachineListQuery: { required: [], optional: ["query", "state", "labels", "provider", "os", "version", "sort", "limit", "cursor"] },
+  MachineListQuery: { required: [], optional: ["group", "environment", "query", "state", "labels", "provider", "os", "version", "sort", "limit", "cursor"] },
   MachineMessagesError: { required: ["machine", "machineName", "error"], optional: [] },
   MachineOptions: { required: ["host"], optional: ["startWhenUsed", "stopWhenIdleMinutes", "startForSchedules"] },
   MachinePolicy: { required: [], optional: ["policy", "signature", "none"] },
@@ -20602,7 +20947,7 @@ export const Shapes: Record<string, { required: readonly string[]; optional: rea
   MachineSetupRetryResult: { required: [], optional: ["state", "attempt", "code"] },
   MachineSetupScriptRead: { required: [], optional: ["accepted"] },
   MachineSetupScriptResult: { required: [], optional: ["delivery", "id"] },
-  MachineSetupStep: { required: ["id", "state"], optional: ["startedAt", "endedAt", "nextAttemptAt", "detail", "error", "fromPool", "slower", "hash", "warning"] },
+  MachineSetupStep: { required: ["id", "state"], optional: ["startedAt", "endedAt", "nextAttemptAt", "retryQueued", "detail", "error", "fromPool", "slower", "hash", "warning"] },
   MachineSetupWork: { required: ["pool", "claimed", "done"], optional: ["waitUser", "userFailed", "retryAt", "retry", "from", "projectIds", "repositories", "clones"] },
   MachineStatus: { required: ["idle", "running"], optional: ["schedule"] },
   MachineStop: { required: ["host"], optional: ["confirmRunning"] },
@@ -20691,7 +21036,7 @@ export const Shapes: Record<string, { required: readonly string[]; optional: rea
   OTLPExport: { required: ["endpoint", "every"], optional: ["lastSent", "lastFailure", "failedAt"] },
   OptionsRequest: { required: ["runtimeID", "cwd", "mcpServers"], optional: [] },
   OptionsResponse: { required: ["draftID", "options", "commands"], optional: [] },
-  OrgPolicy: { required: ["version", "issued", "changedBy", "requires"], optional: ["permissionMode", "permissionRequests", "sandbox", "runtimes", "marketplaces", "budgets", "helpers", "environment", "workflows", "noticeLimits", "archiveMyChats", "stopAll", "requireFollowing", "groups", "notices", "commitTrailers"] },
+  OrgPolicy: { required: ["version", "issued", "changedBy", "requires"], optional: ["sessionEnvironments", "permissionMode", "permissionRequests", "sandbox", "runtimes", "marketplaces", "budgets", "helpers", "environment", "workflows", "noticeLimits", "archiveMyChats", "stopAll", "requireFollowing", "groups", "notices", "commitTrailers"] },
   OrgProvider: { required: ["id", "name", "preset", "issuer", "clientID"], optional: ["accountClaim", "tenant", "scopes", "join", "on", "order", "secret", "version", "created", "changed", "redirectURI", "scim"] },
   OrgProviderCheck: { required: ["ok", "missing", "jwksKeys", "redirectURI"], optional: [] },
   OrgProviderKept: { required: ["provider", "rev"], optional: [] },
@@ -20720,7 +21065,7 @@ export const Shapes: Record<string, { required: readonly string[]; optional: rea
   OutsideAccount: { required: ["service"], optional: ["description", "address", "username", "plan", "monthlyCostUsd", "card", "secret", "twoFactor", "issue", "made", "edited", "lastOp", "tokenExpires", "notes", "projects", "addedBy", "askBeforeUse"] },
   OutsideAccounts: { required: ["accounts"], optional: [] },
   PagesChangedNotification: { required: ["folder", "folders"], optional: [] },
-  ParentNotice: { required: ["id", "about", "change", "at"], optional: ["was", "again"] },
+  ParentNotice: { required: ["id", "about", "change", "at"], optional: ["runtimeID", "was", "again"] },
   ParentNotices: { required: [], optional: ["pending", "more", "sentWith", "sent"] },
   PassThroughName: { required: ["name"], optional: ["runtime", "setBy"] },
   PassThroughState: { required: ["names"], optional: [] },
@@ -20807,7 +21152,7 @@ export const Shapes: Record<string, { required: readonly string[]; optional: rea
   PolicyRefuseMore: { required: ["request"], optional: [] },
   PolicyRuleBudgets: { required: [], optional: ["perAgent", "daily", "perAgentTokens", "dailyTokens"] },
   PolicyRuleLine: { required: ["rule", "title", "words"], optional: [] },
-  PolicyRules: { required: [], optional: ["permissionMode", "permissionRequests", "sandbox", "budgets", "helpers", "workflows", "noticeLimits", "archiveMyChats", "runtimes", "marketplaces", "environment", "connectorTools", "commitTrailers"] },
+  PolicyRules: { required: [], optional: ["sessionEnvironments", "permissionMode", "permissionRequests", "sandbox", "budgets", "helpers", "workflows", "noticeLimits", "archiveMyChats", "runtimes", "marketplaces", "environment", "connectorTools", "commitTrailers"] },
   PolicyRuntimeRule: { required: [], optional: ["models", "reach"] },
   PolicySet: { required: ["policy"], optional: ["rev"] },
   PolicySetBy: { required: ["by", "rule", "words"], optional: ["layer"] },
@@ -20853,7 +21198,12 @@ export const Shapes: Record<string, { required: readonly string[]; optional: rea
   ProviderCreated: { required: ["workspace", "joining"], optional: [] },
   ProviderForget: { required: ["provider"], optional: [] },
   ProviderGroup: { required: ["provider"], optional: ["group"] },
+  ProviderGroupHistoryPage: { required: ["history"], optional: ["next"] },
+  ProviderGroupMembersPage: { required: ["members"], optional: ["next"] },
+  ProviderGroupPageOptions: { required: [], optional: ["cursor"] },
+  ProviderGroupsPage: { required: ["groups"], optional: ["next"] },
   ProviderList: { required: ["providers"], optional: [] },
+  ProviderMachineGroup: { required: ["id", "name", "state"], optional: ["desired", "min", "max"] },
   ProviderOAuth: { required: ["state"], optional: ["account", "team"] },
   ProviderOAuthCarried: { required: [], optional: ["url", "state", "account", "team", "scope", "secretNames"] },
   ProviderOAuthCarry: { required: ["op", "preset"], optional: ["provider", "origin", "state", "code", "error"] },
@@ -21020,17 +21370,21 @@ export const Shapes: Record<string, { required: readonly string[]; optional: rea
   ServerReachabilityChange: { required: ["server", "online"], optional: [] },
   SessionCall: { required: ["from", "session", "op"], optional: ["message", "replace", "reason", "project", "watch"] },
   SessionCallReply: { required: ["said"], optional: ["title", "ended"] },
-  SessionEnded: { required: ["machine", "session", "starter", "how"], optional: ["title"] },
+  SessionEnded: { required: ["machine", "session", "starter", "how"], optional: ["predecessorID", "successorID", "runtimeID", "finalSessionID", "title"] },
   SessionLabel: { required: ["value", "owner", "addedAt"], optional: [] },
   SessionMoveIn: { required: ["upload", "folder", "from"], optional: ["carryOn"] },
   SessionMovedFrom: { required: ["machine", "at"], optional: [] },
   SessionNotice: { required: ["severity", "title"], optional: ["detail"] },
   SessionParent: { required: ["setAt", "setBy"], optional: ["id"] },
+  SessionRefInput: { required: ["key"], optional: ["scopePath", "itemKey"] },
+  SessionRefKey: { required: ["provider", "instance", "scopeKind", "scopeID", "itemKind", "itemID"], optional: [] },
+  SessionRefScope: { required: ["provider", "instance", "scopeKind", "scopeID"], optional: [] },
   SessionSecret: { required: ["agentID", "title", "name", "setAt"], optional: ["created", "hint", "lastOp", "backedUp", "needsApproval", "description"] },
   SessionSecretRemoveRequest: { required: ["agentID", "name"], optional: [] },
   SessionSecretSetRequest: { required: ["agentID", "name", "value"], optional: ["needsApproval", "description"] },
   SessionSecrets: { required: ["secrets"], optional: [] },
   SessionSummary: { required: ["text", "state"], optional: ["at", "throughTurn", "model"] },
+  SessionWorkRef: { required: ["ref", "owner", "addedAt"], optional: ["legacyLabel"] },
   SessionsListRequest: { required: ["runtimeID", "cwd"], optional: [] },
   SetCeilingRequest: { required: ["agentID"], optional: ["ceiling", "tokenCeiling"] },
   SetClientPermissionRequest: { required: ["agentID"], optional: ["mode"] },
@@ -21048,6 +21402,7 @@ export const Shapes: Record<string, { required: readonly string[]; optional: rea
   SetPinnedRequest: { required: ["folder", "pinned"], optional: [] },
   SetPriorityRequest: { required: ["agentID"], optional: ["priority"] },
   SetProviderRequest: { required: ["runtimeID", "providerID"], optional: [] },
+  SetRefsRequest: { required: ["agentID"], optional: ["add", "remove", "keepLabels", "expectedRevision"] },
   SetSandboxRequest: { required: ["agentID"], optional: ["choice"] },
   SetUnreadRequest: { required: ["agentID", "unread"], optional: [] },
   SetWorkingHoursRequest: { required: ["folder"], optional: ["hours"] },
@@ -21137,7 +21492,7 @@ export const Shapes: Record<string, { required: readonly string[]; optional: rea
   SlashCommand: { required: ["name"], optional: ["description", "inputHint"] },
   SpendCaps: { required: [], optional: ["dailyUSD"] },
   StartOptions: { required: ["values", "extraArguments"], optional: [] },
-  StartRequest: { required: ["runtimeID", "cwd", "prompt", "attachments", "startOptions", "additionalDirectories", "mcpServers", "labels"], optional: ["draftID", "worktree", "requestID", "sandbox", "priority", "persona", "levels", "purpose", "accountID", "voice", "startedFrom", "startedVia", "autoChose", "parentID"] },
+  StartRequest: { required: ["runtimeID", "cwd", "prompt", "attachments", "startOptions", "additionalDirectories", "mcpServers", "labels"], optional: ["draftID", "worktree", "requestID", "sandbox", "priority", "persona", "levels", "purpose", "accountID", "voice", "startedFrom", "startedVia", "autoChose", "parentID", "worksOn"] },
   StartedFrom: { required: ["machine", "agent", "who"], optional: [] },
   StartedMachinePreview: { required: ["host", "name", "state", "unpushed"], optional: ["unknown"] },
   StartingPoint: { required: ["repository", "commit"], optional: [] },
@@ -21178,6 +21533,7 @@ export const Shapes: Record<string, { required: readonly string[]; optional: rea
   UndoTurnResult: { required: ["putBack", "changedSince"], optional: [] },
   UnpushedWork: { required: ["worktree", "folder"], optional: ["branch", "ahead", "unmerged", "uncommitted"] },
   UnqueueRequest: { required: ["agentID", "promptID"], optional: [] },
+  UnresolvedSessionRef: { required: ["label", "reason"], optional: [] },
   UntrustedYourPolicy: { required: ["file", "rules", "revision", "changed", "keeper", "keyID", "lines"], optional: [] },
   Usage: { required: ["used", "size", "at"], optional: ["cost"] },
   UsageBucket: { required: ["cost", "inputTokens", "outputTokens", "thoughtTokens", "cachedReadTokens", "cachedWriteTokens", "turns", "unpricedTurns"], optional: [] },

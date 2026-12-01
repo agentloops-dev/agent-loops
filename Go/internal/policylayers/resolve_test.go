@@ -145,8 +145,8 @@ func TestResolveRuleNoLayerSetsHasNoDecides(t *testing.T) {
 			}
 		}
 	}
-	if len(ep.Rules) != 19+len(Trailers) {
-		t.Fatalf("got %d rules, want %d (FR-002, #4099, #4377, #6365)", len(ep.Rules), 19+len(Trailers))
+	if len(ep.Rules) != 20+len(Trailers) {
+		t.Fatalf("got %d rules, want %d (FR-002, #4099, #4377, #6365, #7968)", len(ep.Rules), 20+len(Trailers))
 	}
 }
 
@@ -181,5 +181,31 @@ func TestResolveFoldersWithRulesAndBehindAreNeverNil(t *testing.T) {
 	}
 	if err := json.Unmarshal(b, &roundtrip); err != nil {
 		t.Fatal(err)
+	}
+}
+
+func TestSessionEnvironmentsIntersectAndKeepAnEmptyList(t *testing.T) {
+	org := Layer{Ref: wire.PolicyLayerRef{Kind: "organisation"}, Rules: wire.PolicyRules{
+		SessionEnvironments: []wire.MachineEnvironment{wire.MachineEnvironmentTest, wire.MachineEnvironmentStaging},
+	}}
+	you := Layer{Ref: wire.PolicyLayerRef{Kind: "you"}, Rules: wire.PolicyRules{
+		SessionEnvironments: []wire.MachineEnvironment{wire.MachineEnvironmentTest, wire.MachineEnvironmentProduction},
+	}}
+	folder := Layer{Ref: wire.PolicyLayerRef{Kind: "folder"}, Rules: wire.PolicyRules{
+		SessionEnvironments: []wire.MachineEnvironment{wire.MachineEnvironmentStaging},
+	}}
+	for _, tc := range []struct {
+		layers []Layer
+		want   string
+	}{
+		{nil, `["development","test"]`},
+		{[]Layer{org}, `["test","staging"]`},
+		{[]Layer{org, you}, `["test"]`},
+		{[]Layer{org, you, folder}, `[]`},
+	} {
+		rule := ruleOf(Resolve(tc.layers), wire.PolicyRuleNameSessionEnvironments)
+		if string(rule.Value) != tc.want {
+			t.Fatalf("got %s, want %s", rule.Value, tc.want)
+		}
 	}
 }

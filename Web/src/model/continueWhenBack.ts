@@ -21,7 +21,8 @@ export const continueOnAccountHelp = "Carries on this chat on that account.";
 
 /** Whether the chat offers the buttons: paused by a spent allowance, and not waiting yet. */
 export function offersContinue(agent: Agent): boolean {
-  return agent.state === "stopped" && agent.endedReason === "allowanceSpent" && !agent.continueWhenBack;
+  return agent.state === "stopped" && agent.endedReason === "allowanceSpent" && !agent.continueWhenBack
+    && (!agent.allowanceHandoff || agent.allowanceHandoff.status === "failed");
 }
 
 /** The last "Its allowance ran out" line in these turns. A stored turn is read from its outcome. */
@@ -72,4 +73,17 @@ export function resetsAt(allowances: RuntimeAllowances | undefined, runtimeID: s
   const row = allowances?.rows.find((r) => r.credentialKey.split(":", 1)[0] === runtimeID && "out" in r.state.status);
   const out = row && "out" in row.state.status ? row.state.status.out : undefined;
   return out?.until !== undefined ? fromWireDate(out.until) : null;
+}
+
+
+export function replacementLine(agent: Agent): { line: string; target?: string; label?: string } | undefined {
+  const handoff = agent.allowanceHandoff;
+  switch (handoff?.status) {
+    case "pending": return { line: "Starting a new session" };
+    case "review": return { line: "Check the new session before continuing", target: handoff.successorID, label: "View new session" };
+    case "accepted": return { line: "Continued in a new session", target: handoff.successorID, label: "View new session" };
+    default: return agent.predecessorID
+      ? { line: "Continues an earlier session", target: agent.predecessorID, label: "View earlier session" }
+      : undefined;
+  }
 }

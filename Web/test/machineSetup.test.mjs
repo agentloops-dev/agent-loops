@@ -42,6 +42,15 @@ test("a ready machine is not setting up, and the sidebar says a set-up first", (
   assert.equal(machineNeedLine(need, row), "Setting up · 4 of 8 · Compare digits");
 });
 
+test("a requested retry replaces the automatic countdown until the attempt starts", () => {
+  const waiting = { id: "projects", state: "waiting", detail: "Trying again in 30 s" };
+  assert.equal(w.stepLine(waiting, at(0), false), "Trying again in 30 s");
+  const queued = { ...waiting, retryQueued: true };
+  assert.equal(w.stepLine(queued, at(0), false), "Retry queued until the machine reconnects.");
+  assert.equal(w.stepLine(queued, at(0), true), "Retry queued.");
+  assert.equal(w.stepLine({ id: "projects", state: "running" }, at(0), true), "Working…");
+});
+
 test("a step says what it does", () => {
   assert.equal(w.stepLine({ id: "install", state: "running", detail: "Agents: 62 of 140 MB", slower: true }),
     "Agents: 62 of 140 MB · Slower than usual");
@@ -86,6 +95,6 @@ test("Your set-up has its own name and holds Pull projects while it waits", () =
   assert.equal(w.stepName(user), "Your set-up");
   assert.equal(w.stepName(projects), "Pull projects");
   assert.equal(w.stepLine(user), user.detail);
-  assert.equal(w.stepLine(projects, at(0), true), "Waiting for Your set-up.");
+  assert.equal(w.stepLine(projects, at(0), true, true), "Waiting for Your set-up.");
   assert.equal(w.stepLine(projects), "Not yet");
 });

@@ -468,6 +468,9 @@ func (d *Daemon) titleOf(id wire.UUID) string {
 
 func (d *Daemon) noticeLine(to wire.UUID, n wire.ParentNotice) string {
 	switch n.Change {
+	case wire.ParentNoticeChangeReplaced:
+		return replacementNotice(n.About, n.ID, deref(n.RuntimeID))
+
 	case wire.ParentNoticeChangeParent:
 		line := fmt.Sprintf("You now work under %s (session %s), a lead. Report to it with message_session; it can read you with read_session.", d.titleOf(n.About), n.About)
 		if me := d.Store.Agent(to); me != nil && me.StartedByAgent != nil {

@@ -908,6 +908,7 @@ func (d *Daemon) ControlUplinkChanged(up bool) {
 		d.goJob("sendBusSubscriptions", func() { d.sendBusSubscriptions(true) })
 		// The secret operations the audit has not answered: the last run's too (#6464).
 		d.goJob("sendSecretOps", d.sendSecretOps)
+		d.goJob("deliver replacement notices", d.resumeReplacementNotices)
 	}
 	if !up || d.tellControl.Load() == nil {
 		return

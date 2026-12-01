@@ -49,6 +49,7 @@ func (d *Daemon) registerAgents() {
 		return wire.Empty{}, d.startNow(r.AgentID)
 	})
 	d.registerParents()
+	d.registerSessionRefs()
 	On(d, wire.CallAgentsRename, func(ctx context.Context, c *Client, r wire.RenameRequest) (wire.Agent, error) {
 		return d.rename(r)
 	})
@@ -269,6 +270,9 @@ func (d *Daemon) sendNow(ctx context.Context, r wire.UnqueueRequest) error {
 	a := d.Store.Agent(r.AgentID)
 	if a == nil {
 		return noSuchAgent()
+	}
+	if err := d.refuseToRun(a); err != nil {
+		return err
 	}
 	var queued *wire.QueuedPrompt
 	for _, q := range a.QueuedPrompts {
@@ -554,15 +558,7 @@ func vocabulary(folder string, agents []wire.Agent) []wire.SessionLabel {
 }
 
 func (d *Daemon) setLabels(r wire.SetLabelsRequest) (wire.Agent, error) {
-	a := d.Store.Agent(r.AgentID)
-	if a == nil {
-		return wire.Agent{}, &Error{Code: CodeNoSuchAgent, Message: "That session no longer exists."}
-	}
-	labels, err := changeLabels(a.Labels, r.Add, r.Remove, vocabulary(folderPath(a), d.Store.Agents()))
-	if err != nil {
-		return wire.Agent{}, err
-	}
-	return *d.change(a.ID, func(a *wire.Agent) { a.Labels = labels }), nil
+	return d.setRefLabels(r.AgentID, r.Add, r.Remove, wire.SessionLabelOwnerPerson)
 }
 
 // unarchive is the move unarchivedByUser: back to how it ended, finished for a turn that
@@ -820,6 +816,11 @@ func (d *Daemon) continueInNew(r wire.ContinueInNewRequest) (wire.UUID, error) {
 // leaves this session as it is. The same requestID answers with the first new session,
 // also after this one is archived.
 func (d *Daemon) continueInNewSession(r wire.ContinueInNewSessionRequest) (wire.UUID, error) {
+	d.handoffMu.Lock()
+	defer d.handoffMu.Unlock()
+	if a := d.Store.Agent(r.AgentID); handoffHolds(a) {
+		return a.AllowanceHandoff.SuccessorID, nil
+	}
 	// A retry of a start that already happened answers with that session. When this chat
 	// is still paused, the first try's archive did not finish, so this try archives it.
 	if r.RequestID != nil {
@@ -849,13 +850,7 @@ func (d *Daemon) continueInNewSession(r wire.ContinueInNewSessionRequest) (wire.
 	if !pausedBySpentAllowance(a) {
 		return "", &Error{Code: CodeInvalidParams, Message: "Only a chat whose allowance ran out can continue in a new session."}
 	}
-	start := wire.StartRequest{RuntimeID: autoRuntimeID, Cwd: a.Cwd, Prompt: continueInNewSessionPrompt(a),
-		Attachments: []wire.Attachment{}, StartOptions: wire.StartOptions{Values: map[string]wire.JSONValue{}, ExtraArguments: []string{}},
-		RequestID: r.RequestID}
-	if a.Worktree != nil {
-		start.Cwd = a.Worktree.Folder
-		start.Worktree = &wire.WorktreeChoice{Existing: &wire.WorktreeChoiceExisting{Value: a.Worktree.Root}}
-	}
+	start := continuationStart(a, r.RequestID)
 	id, err := d.start(start)
 	if err != nil {
 		return "", err
@@ -871,6 +866,17 @@ func (d *Daemon) continueInNewSession(r wire.ContinueInNewSessionRequest) (wire.
 		return "", err
 	}
 	return id, nil
+}
+
+func continuationStart(a *wire.Agent, requestID *wire.UUID) wire.StartRequest {
+	start := wire.StartRequest{RuntimeID: autoRuntimeID, Cwd: a.Cwd, Prompt: continueInNewSessionPrompt(a),
+		Attachments: []wire.Attachment{}, StartOptions: wire.StartOptions{Values: map[string]wire.JSONValue{}, ExtraArguments: []string{}},
+		RequestID: requestID}
+	if a.Worktree != nil {
+		start.Cwd = a.Worktree.Folder
+		start.Worktree = &wire.WorktreeChoice{Existing: &wire.WorktreeChoiceExisting{Value: a.Worktree.Root}}
+	}
+	return start
 }
 
 // continueInNewSessionPrompt is the new session's first prompt (#5919): the title in

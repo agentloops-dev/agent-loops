@@ -103,6 +103,7 @@ public enum DaemonAPI {
         /// right after `mailbox/carry`.
         public static let agentsStart = "agents/start"
         public static let agentsSetLabels = "agents/setLabels"
+        public static let agentsSetRefs = "agents/setRefs"
         public static let agentsSetPriority = "agents/setPriority"
         /// Under a lead, at the top or back under the starter (#7538, spec 7535).
         public static let agentsSetParent = "agents/setParent"
@@ -1132,6 +1133,7 @@ public enum DaemonAPI {
         public var sandbox: SandboxChoice?
         /// Labels chosen by the person on the new-session form.
         public var labels: [String]
+        public var worksOn: [SessionRefInput]?
         /// The priority set on the new session (#5847); nil follows its issue, then its starter.
         public var priority: SessionPriority?
         /// The persona picked on the form (#760), by id. Its settings are already in
@@ -1200,6 +1202,7 @@ public enum DaemonAPI {
             requestID = try c.decodeIfPresent(UUID.self, forKey: .requestID)
             sandbox = try c.decodeIfPresent(SandboxChoice.self, forKey: .sandbox)
             labels = try c.decodeIfPresent([String].self, forKey: .labels) ?? []
+            worksOn = try c.decodeIfPresent([SessionRefInput].self, forKey: .worksOn)
             persona = try c.decodeIfPresent(String.self, forKey: .persona)
             purpose = try c.decodeIfPresent(AgentPurpose.self, forKey: .purpose)
             accountID = try c.decodeIfPresent(String.self, forKey: .accountID)
@@ -1329,6 +1332,23 @@ public enum DaemonAPI {
             self.agentID = agentID
             self.add = add
             self.remove = remove
+        }
+    }
+
+    public struct SetRefsRequest: Codable, Sendable {
+        public var agentID: UUID
+        public var add: [SessionRefInput]
+        public var remove: [SessionRefKey]
+        public var keepLabels: [String]
+        public var expectedRevision: Int?
+
+        public init(agentID: UUID, add: [SessionRefInput] = [], remove: [SessionRefKey] = [],
+                    keepLabels: [String] = [], expectedRevision: Int? = nil) {
+            self.agentID = agentID
+            self.add = add
+            self.remove = remove
+            self.keepLabels = keepLabels
+            self.expectedRevision = expectedRevision
         }
     }
 

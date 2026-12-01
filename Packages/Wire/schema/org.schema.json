@@ -1081,6 +1081,12 @@
     "ControlMachine": {
       "type": "object",
       "properties": {
+        "group": {
+          "type": "string"
+        },
+        "environment": {
+          "$ref": "machines.schema.json#/definitions/MachineEnvironment"
+        },
         "id": {
           "$ref": "machines.schema.json#/definitions/MachineRef"
         },
@@ -3241,6 +3247,12 @@
       "type": "object",
       "description": "machines/list (#5283): what to show, as the Machines page asks for it. Every field is optional; with none, the answer is the plain array of up to 200 machines, as before. `query` matches a name, id or label, any case. `state`, `provider`, `os` and `version` each match one value; `labels` matches a machine that has every one. `sort` is name (the default), state, lastSeen (latest first) or version. `limit` is 1 to 200 (default 200); `cursor` is the previous answer's `next`.",
       "properties": {
+        "group": {
+          "type": "string"
+        },
+        "environment": {
+          "$ref": "machines.schema.json#/definitions/MachineEnvironment"
+        },
         "query": {
           "type": "string"
         },
@@ -3465,6 +3477,7 @@
       "type": "object",
       "description": "The organisation's policy (#998, spec 998 FR-001, FR-002): one document, kept by the control plane at v1/policy.json, signed by its control key and sent to every machine that says host.policy/1. Each rule is optional; an absent rule sets no ceiling. Only an admin changes it. The control plane sets version, issued, changedBy and requires; stopAll and budgets.raises change only by policy/stopAll and policy/raise.",
       "properties": {
+        "sessionEnvironments": {"type": "array", "items": {"$ref": "machines.schema.json#/definitions/MachineEnvironment"}},
         "version": {
           "type": "integer",
           "description": "One more at each change. A machine refuses a lower one (FR-008)."
@@ -5156,6 +5169,7 @@
         "marketplaces.allowed",
         "marketplaces.customServers",
         "environment",
+        "sessionEnvironments",
         "connectorTools",
         "commitTrailers.Managed-by",
         "commitTrailers.Runtime",
@@ -5175,6 +5189,7 @@
       "type": "object",
       "description": "The rules a layer sets (#2957, data-model.md \"PolicyRules\"): the same shape on the organisation, your and a folder's layer (FR-002). Every field is optional: absent sets nothing.",
       "properties": {
+        "sessionEnvironments": {"type": "array", "items": {"$ref": "machines.schema.json#/definitions/MachineEnvironment"}},
         "permissionMode": {
           "$ref": "#/definitions/PermissionLevel"
         },

@@ -94,10 +94,13 @@ function clockOrDay(date: Date, now: Date): string {
 
 /** The one line under a step's name: what it is doing, why it failed or why it waits. A step done in a warm pool says
  * so (board 4): step 1 says since when. */
-export function stepLine(step: MachineSetupStep, now = new Date(), waitingForUserSetup = false): string {
+export function stepLine(step: MachineSetupStep, now = new Date(), machineOnline = true, waitingForUserSetup = false): string {
   switch (step.state) {
     case "failed": return step.error ?? step.detail ?? "Failed";
-    case "waiting": return step.detail ?? (step.id === "projects" && waitingForUserSetup ? "Waiting for Your set-up." : "Not yet");
+    case "waiting":
+      if (step.retryQueued) return machineOnline ? "Retry queued." : "Retry queued until the machine reconnects.";
+      if (step.id === "projects" && waitingForUserSetup) return "Waiting for Your set-up.";
+      return step.detail ?? "Not yet";
     case "needs-you": return step.detail ?? "Waiting for you";
     case "running": {
       const words = step.detail ?? "Working…";
