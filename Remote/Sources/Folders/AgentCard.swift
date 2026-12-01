@@ -253,7 +253,7 @@ struct AgentCard: View {
     private var accessibilityLabel: String {
         let words = model.queuedLine(agent) ?? StatusShape.words(row: agent, isComingBack: isComingBack)
         return ([agent.title ?? "Untitled", SessionPriorityWords.help(agent), agent.isMuted ? MuteWords.muted : nil,
-                 model.startedByAgentLabel(agent), words, agent.report?.message]
+                 model.startedByAgentLabel(agent), words, FileToSeeWords.reportText(agent)]
             .compactMap { $0 } + [model.work.waitMark(of: agent)?.detail, agent.asksToArchive ? ArchiveRequestWords.detail(agent) : nil,
                                 FileToSeeWords.line(agent)].compactMap { $0 })
             .joined(separator: ", ")
