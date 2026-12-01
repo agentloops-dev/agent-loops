@@ -55,7 +55,7 @@ final class MeetingListener {
         streams = meeting.sources.map { MeetingStream(source: $0, input: input(for: $0)) }
         if meeting.sources.contains(DaemonAPI.MeetingSource.mic), !isWalked(DaemonAPI.MeetingSource.mic),
            !(await AVCaptureDevice.requestAccess(for: .audio)) {
-            problem = "Agent Loops may not use the microphone: System Settings ▸ Privacy & Security ▸ Microphone."
+            problem = "Dragon Rider may not use the microphone: System Settings ▸ Privacy & Security ▸ Microphone."
             streams.removeAll { $0.source == DaemonAPI.MeetingSource.mic }
         }
         var prepared: [MeetingStream] = []
@@ -91,7 +91,7 @@ final class MeetingListener {
             }
         }
         guard !streams.isEmpty else {
-            phase = .ended
+            await stop()
             return
         }
         phase = .listening
@@ -141,6 +141,11 @@ final class MeetingListener {
         streams = []
         volatile = [:]
         note("meeting: ended, \(sentCount) segments sent, \(clerk.dropped) mic pieces the gate dropped")
+    }
+
+    /// The loudest of the streams since the last read, 0 to 1: the capsule's level (#7585).
+    func takeLevel() -> Float {
+        streams.map { $0.feed.takeLevel() }.max() ?? 0
     }
 
     // MARK: -

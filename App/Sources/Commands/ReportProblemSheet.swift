@@ -64,7 +64,7 @@ struct ReportProblemSheet: View {
                 .frame(height: 72)
                 .scrollContentBackground(.hidden)
                 .padding(4)
-                .background(RoundedRectangle(cornerRadius: 6).strokeBorder(.separator))
+                .background(RoundedRectangle(cornerRadius: Paper.Radius.control).strokeBorder(.separator))
                 .accessibilityLabel(label)
                 .accessibilityIdentifier(id)
         }
@@ -83,7 +83,7 @@ struct ReportProblemSheet: View {
                     .padding(8)
             }
             .frame(height: 260)
-            .background(RoundedRectangle(cornerRadius: 6).strokeBorder(.separator))
+            .background(RoundedRectangle(cornerRadius: Paper.Radius.control).strokeBorder(.separator))
             HStack {
                 Button("Back") { self.report = nil }
                 Spacer()
@@ -109,7 +109,7 @@ struct ReportProblemSheet: View {
             do {
                 report = try await model.problemReport(request)
             } catch {
-                failure = "Agent Loops on this Mac could not make the report: \(error.localizedDescription)"
+                failure = "Dragon Rider on this Mac could not make the report: \(error.localizedDescription)"
             }
         }
     }

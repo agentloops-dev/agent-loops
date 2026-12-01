@@ -5,8 +5,8 @@ description: The general model that every deploy system maps into (artifacts, ve
 
 # The deploy model
 
-Agent Loops reads deploys from many systems: GitHub and GitLab deployments, and later Argo CD,
-Kargo, Octopus Deploy and others. Each system has its own words for the same things. Agent Loops
+Dragon Rider reads deploys from many systems: GitHub and GitLab deployments, and later Argo CD,
+Kargo, Octopus Deploy and others. Each system has its own words for the same things. Dragon Rider
 puts them all into one model, so a pull request's page, a release's page and the DORA
 figures work the same for each system.
 
@@ -94,7 +94,7 @@ these changes, since time X" (#5273):
   last 20 deploys, each for 90 days. It goes when the machine is removed.
 - **Read:** `machines/versions` gives the version now, when it was first and last seen, and
   the deploys, newest first, to the machine's own person.
-- **The page (#5273):** `machines/agents` gives a machine page's **Agent Loops** section: the
+- **The page (#5273):** `machines/agents` gives a machine page's **Dragon Rider** section: the
   version, since when, the version before and the newest changes since it, the history, and the
   person's other machines with how many changes each is ahead or behind. `machines/agentsChanges`
   gives every change between two versions (up to 1,000), newest first. Both come from GitHub's

@@ -90,9 +90,15 @@ struct EventPatternFinerTests {
         #expect(EventPattern.parse("workflow.completed", filters: ["workflow": "nightly"]).failure?.message
                 == "workflow.completed takes no arguments; \"workflow\" is not one of its arguments.")
         for (name, key) in [("folder.idle", "agents"), ("machine.disk_ok", "volume"),
-                            ("lease.released", "how"), ("machine.disk_low", "level"), ("cost.allowance_out", "runtime"),
+                            ("lease.released", "how"), ("machine.disk_low", "level"), ("cost.allowance_out", "reason"),
                             ("server.offline", "server"), ("workflow.*", "workflow")] {
             #expect(EventPattern.parse(name, filters: [key: "x"]).failure?.isBadFilter == true, "\(name) \(key)")
+        }
+    }
+
+    @Test func allowanceEventsAcceptRuntimeAndAccountFilters() throws {
+        for name in ["cost.allowance_low", "cost.allowance_ok", "cost.allowance_out", "cost.allowance_back"] {
+            _ = try pattern(name, ["runtime": "claude", "account": "sign-in"])
         }
     }
 

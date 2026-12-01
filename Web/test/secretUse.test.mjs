@@ -63,7 +63,7 @@ test("a terminal's agents-secret has no session: once, for 1 hour or deny, and i
   assert.equal(words.isTerminalRequest(request({ name: "X", use: "fill", place: "a.com" })), false);
   const use = words.secretUseOf(terminal);
   assert.deepEqual(words.secretUseActions(use).map((a) => words.secretUseWords[a]), ["Approve", "Approve for 1 Hour", "Deny"]);
-  assert.equal(words.secretUseWhere(use), "Terminal: zsh · Agent Loops cannot tell a terminal from an agent outside its session.");
+  assert.equal(words.secretUseWhere(use), "Terminal: zsh · Dragon Rider cannot tell a terminal from an agent outside its session.");
 });
 
 test("loops with no pairing is a terminal's request that the web page can only deny: its Mac approves it (#6875)", () => {

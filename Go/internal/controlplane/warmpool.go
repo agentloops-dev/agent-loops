@@ -81,7 +81,7 @@ const (
 // poolBackend is what a pool needs of the machines: the providers and the set-up record.
 type poolBackend interface {
 	// Make makes a machine called name and returns the provider's id of its workspace.
-	Make(person, provider, name, size, region string) (string, error)
+	Make(person, provider, name, size, region string, projects []string) (string, error)
 	// Delete deletes a machine, joined or not.
 	Delete(person, provider, workspace string) error
 	// Stage says how far a machine's set-up has come: steps 1 to 6 done is ready.
@@ -102,9 +102,9 @@ type poolBackend interface {
 	// (steps 1 to 5 are marked as done in the pool), with the pool's projects for step 6
 	// (#6890). It returns the machine's host id.
 	Bind(person, provider, workspace string, stopWhenIdle *int, projects []string) (host string, err error)
-	// ProjectsWait is why a machine made now would not get the projects, or "": none of the
-	// person's machines that has one is online (#6890).
-	ProjectsWait(person string, projects []string) string
+	// PoolProjectIDs reads saved folder assignments without contacting their hosts.
+	PoolProjectIDs(ctx context.Context, person string, projects []string) ([]string, error)
+	ProjectProblem(person string, projects []string) string
 	// Detail is what a machine's set-up is doing now, as its running step's line says, for
 	// the pool's card (#5366); "" when nothing says.
 	Detail(provider, workspace string) string
@@ -615,7 +615,7 @@ func (w *warmPools) wire(p *storedPool, now time.Time) wire.WarmPool {
 	}
 	waiting := ""
 	if state == wire.WarmPoolStateKeeping && int(ready+settingUp) < p.target() {
-		waiting = w.backend.ProjectsWait(p.Owner, p.Projects)
+		waiting = w.projectProblem(p)
 	}
 	return wire.WarmPool{
 		WaitingBecause: optional(waiting),
@@ -625,6 +625,14 @@ func (w *warmPools) wire(p *storedPool, now time.Time) wire.WarmPool {
 		Ready: optional(ready), SettingUp: optional(settingUp), FailedMakes: optional(int64(p.Failures)),
 		StoppedBecause: optional(p.Stopped), Review: optional(p.Review), Machines: lines, Claims: w.claims(p, now),
 	}
+}
+
+func (w *warmPools) projectProblem(p *storedPool) string {
+	ids, err := w.backend.PoolProjectIDs(context.Background(), p.Owner, p.Projects)
+	if err != nil {
+		return err.Error()
+	}
+	return w.backend.ProjectProblem(p.Owner, ids)
 }
 
 // claims is the pool's last week of claims for its card (#5366): how many, how many found it
@@ -728,7 +736,7 @@ func (w *warmPools) deletePlanned(p *storedPool, machines []poolMachine, deletes
 
 // makePlanned makes the pool's machines, and returns their workspaces, and done, to call once
 // the pool is kept with them.
-func (w *warmPools) makePlanned(p *storedPool, makes int) (made []string, done func()) {
+func (w *warmPools) makePlanned(p *storedPool, makes int, projects []string) (made []string, done func()) {
 	var making []string
 	done = func() {
 		for _, name := range making {
@@ -743,7 +751,7 @@ func (w *warmPools) makePlanned(p *storedPool, makes int) (made []string, done f
 		name := machineName(p.Name)
 		w.nowMaking(name, p)
 		making = append(making, name)
-		workspace, err := w.backend.Make(p.Owner, p.Provider, name, p.Size, p.Region)
+		workspace, err := w.backend.Make(p.Owner, p.Provider, name, p.Size, p.Region, projects)
 		if err != nil && providers.FailureReason(err) == providers.SetupScriptChanged {
 			// Not a failure of the provider: the pool waits for the person's yes (#7157).
 			w.s.log(fmt.Sprintf("warm pool %s: root.sh is not the text approved; waits for a review", p.Name))
@@ -804,7 +812,12 @@ func (w *warmPools) reconcile(ctx context.Context, id string) error {
 		w.stop(p, why)
 	}
 	plan := planPool(p, machines, now, w.backend.Version(), w.backend.Pins())
-	if !w.backend.HasProvider(p.Provider) || plan.makes > 0 && w.backend.ProjectsWait(p.Owner, p.Projects) != "" {
+	var projects []string
+	var projectErr error
+	if plan.makes > 0 {
+		projects, projectErr = w.backend.PoolProjectIDs(ctx, p.Owner, p.Projects)
+	}
+	if !w.backend.HasProvider(p.Provider) || plan.makes > 0 && (projectErr != nil || w.backend.ProjectProblem(p.Owner, projects) != "") {
 		// With no make, an old machine is not deleted for its replacement either.
 		if plan.makes > 0 && w.backend.HasProvider(p.Provider) {
 			plan.deletes = nil
@@ -812,7 +825,7 @@ func (w *warmPools) reconcile(ctx context.Context, id string) error {
 		plan.makes = 0
 	}
 	w.deletePlanned(p, machines, plan.deletes)
-	made, done := w.makePlanned(p, plan.makes)
+	made, done := w.makePlanned(p, plan.makes, projects)
 	defer done()
 	if err := w.write(ctx, p, tag); err != nil {
 		if isConflict(err) {
@@ -947,7 +960,12 @@ func (w *warmPools) set(ctx context.Context, person string, set wire.WarmPoolSet
 	}
 	// A change is a fresh start: a pool that stopped on three failures tries again.
 	p.Name, p.Provider, p.Size, p.Region = strings.TrimSpace(set.Name), set.Provider, deref(set.Size), deref(set.Region)
-	p.Runtimes, p.Projects, p.Hours = set.Runtimes, set.Projects, set.Hours
+	projects, err := w.backend.PoolProjectIDs(ctx, person, set.Projects)
+	if err != nil {
+		w.mu.Unlock()
+		return wire.WarmPool{}, err
+	}
+	p.Runtimes, p.Projects, p.Hours = set.Runtimes, projects, set.Hours
 	p.MinReady, p.MaxSize, p.ReplaceAfter = int(set.MinReady), int(set.MaxSize), deref(set.ReplaceAfter)
 	now := time.Now()
 	p.Failures, p.Stopped, p.SetAt, p.Review = 0, "", &now, ""
@@ -959,7 +977,7 @@ func (w *warmPools) set(ctx context.Context, person string, set wire.WarmPoolSet
 		w.mu.Unlock()
 		return wire.WarmPool{}, fail(invalidParams, "A warm pool's settings are %d KiB at most. Use a shorter name, or fewer projects.", warmPoolSetMost>>10)
 	}
-	err := w.write(ctx, p, tag)
+	err = w.write(ctx, p, tag)
 	w.mu.Unlock()
 	if large, ok := errors.AsType[*records.TooLargeError](err); ok {
 		return wire.WarmPool{}, fail(invalidParams, "%s", large.Words)
@@ -1090,6 +1108,10 @@ func (w *warmPools) claimFrom(ctx context.Context, person string, c claim, match
 		if m == nil {
 			break
 		}
+		projects, err := w.backend.PoolProjectIDs(ctx, p.Owner, p.Projects)
+		if err != nil {
+			return claimed{}, false, err
+		}
 		alive := w.backend.Ping(p.Provider, m.Workspace)
 		took, err := w.takeMachine(ctx, p.ID, m.Workspace)
 		if err != nil {
@@ -1101,7 +1123,7 @@ func (w *warmPools) claimFrom(ctx context.Context, person string, c claim, match
 		if !took {
 			continue
 		}
-		host, ok := w.bindTaken(person, c, p, m, alive)
+		host, ok := w.bindTaken(person, c, p, m, alive, projects)
 		if !ok {
 			continue
 		}
@@ -1117,7 +1139,7 @@ func (w *warmPools) claimFrom(ctx context.Context, person string, c claim, match
 
 // bindTaken binds a machine taken from its pool to the person, and says its host. A
 // machine that did not answer, or that could not be bound, is deleted instead.
-func (w *warmPools) bindTaken(person string, c claim, p *storedPool, m *storedPoolMachine, alive bool) (string, bool) {
+func (w *warmPools) bindTaken(person string, c claim, p *storedPool, m *storedPoolMachine, alive bool, projects []string) (string, bool) {
 	if !alive {
 		w.s.log(fmt.Sprintf("warm pool %s: %s did not answer a claim and is deleted", p.Name, m.Name))
 		if err := w.backend.Delete(p.Owner, p.Provider, m.Workspace); err != nil {
@@ -1125,7 +1147,7 @@ func (w *warmPools) bindTaken(person string, c claim, p *storedPool, m *storedPo
 		}
 		return "", false
 	}
-	host, err := w.backend.Bind(person, p.Provider, m.Workspace, c.StopWhenIdle, p.Projects)
+	host, err := w.backend.Bind(person, p.Provider, m.Workspace, c.StopWhenIdle, projects)
 	if err != nil {
 		w.s.log(fmt.Sprintf("warm pool %s: %s could not be given: %v", p.Name, m.Name, err))
 		if err := w.backend.Delete(p.Owner, p.Provider, m.Workspace); err != nil {
@@ -1171,7 +1193,7 @@ func (w *warmPools) claim(ctx context.Context, person string, c claim) (claimed,
 		w.recordClaim(ctx, matches[0].ID, storedPoolClaim{At: started, Empty: true})
 	}
 	name := machineName("machine")
-	workspace, err := w.backend.Make(person, c.Provider, name, c.Size, c.Region)
+	workspace, err := w.backend.Make(person, c.Provider, name, c.Size, c.Region, nil)
 	if err != nil {
 		return claimed{}, fail(internalError, "No machine in a warm pool was ready, and a new one could not be made: %s", errorText(err))
 	}

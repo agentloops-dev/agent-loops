@@ -68,3 +68,11 @@ test("the workflow page's switch says what a run does (#1918)", () => {
 test("continue on: the button names the account (#7459)", () => {
   assert.equal(w.continueOnAccount("Claude · Personal"), "Continue on Claude · Personal");
 });
+
+test("a pending handoff links the new session once the page has it (#8037)", () => {
+  const agent = { ...allowanceFailure, allowanceHandoff: { successorID: "B", at: 0, turnID: "T", status: "pending" } };
+  assert.deepEqual(w.replacementLine(agent), { line: "Starting a new session" });
+  assert.deepEqual(w.replacementLine(agent, (id) => id === "C"), { line: "Starting a new session" });
+  assert.deepEqual(w.replacementLine(agent, (id) => id === "B"),
+    { line: "Starting a new session", target: "B", label: "View new session" });
+});

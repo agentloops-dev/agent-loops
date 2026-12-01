@@ -25,3 +25,14 @@
    #2135). */
 
 @import "./tokens.css";
+
+/* These shapes use values set on each mark. A root token would resolve those values
+   before the mark can set them. */
+.spinner {
+  --gradient-spinner-notch: conic-gradient(var(--notch, var(--paper-ink)) 0 80%, transparent 0);
+  --gradient-spinner-mask: radial-gradient(farthest-side, transparent calc(100% - var(--notch-width, 2px) - 0.5px), var(--paper-ink) calc(100% - var(--notch-width, 2px)));
+}
+
+.context-ring {
+  --gradient-context-used: conic-gradient(var(--context-used-ink, var(--paper-ink)) var(--used), transparent 0);
+}

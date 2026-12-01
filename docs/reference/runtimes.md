@@ -38,11 +38,14 @@ In every column:
   needs signing in** or **Not asked yet**.
 - **App tools available**: the tools on [Tools the app gives agents](agent-tools.md).
 - **On a server**: an agent in a server folder is offered only the runtimes on that
-  server. Claude, Codex and OpenCode are the exceptions: Agent Loops installs them on the
+  server. Claude, Codex and OpenCode are the exceptions: Dragon Rider installs them on the
   server itself. Claude and Codex sign in there through this Mac's own sign-ins, and OpenCode
   borrows the provider keys it is signed in with on this Mac, for each run. With no Mac,
   the web page signs Claude and Codex in on the server itself, with a link and a code or
-  an API key (#3349). See [Add a machine](../how-to/add-a-machine.md).
+  an API key (#3349). Grok on a server signs in there with `grok login --device-auth`.
+  The link and the code are a question card. Grok keeps the session in `~/.grok/auth.json`
+  (or `$GROK_HOME/auth.json` when that variable is already set). The app does not set
+  `GROK_HOME` and does not copy this Mac's session (#7716). See [Add a machine](../how-to/add-a-machine.md).
 
 ## What the app shows from a runtime
 
@@ -287,9 +290,9 @@ on Linux).
 | **Claude** | Scheduling, workflow, notification, worktree and two document tools taken away | `_meta.claudeCode.options.disallowedTools` | The work stays where the app can see it. |
 | | Your plugins from `~/.agents` | `_meta.claudeCode.options.plugins` | Shared plugins reach every agent. |
 | | Every `CLAUDE_*` variable removed from its environment | Environment | A runtime the app starts must not think it is another Claude session's child. This also drops a `CLAUDE_CONFIG_DIR` of yours. |
-| | On a server: this Mac's sign-in, through a relay | Environment | One sign-in, on the Mac. |
+| | On a server: Claude sign-in for this server | Environment | Agents can work when the Mac is offline. |
 | **Codex** | Sleep, automations, memories and ChatGPT apps off; its sub-agents and goals on; its question tool outside plan mode | `CODEX_CONFIG` | The work stays where the app can see it; questions reach you as a card. |
-| | On a server: this Mac's ChatGPT sign-in, through a relay | `CODEX_HOME` of the app's own | One sign-in, on the Mac. It also means the server's own `~/.codex/config.toml` is not read. |
+| | On a server: Codex sign-in for this server | Dragon Rider sets `CODEX_HOME` | Agents can work when the Mac is offline. |
 | **Antigravity** | A home of the app's own, never `~/.gemini` | `GEMINI_HOME` | Its settings, conversations and sign-in stay in a folder of the app's own. |
 | | The agent's folder trusted | `AGY_ACP_DISABLE_WORKSPACE_TRUST` | The app trusts the agent's folder for that conversation only, so a folder's `.agents/hooks.json` runs without Antigravity asking first. |
 | | Its sign-in in a file, not the Keychain | `AGY_ACP_FORCE_FILE_STORAGE` | So it can be copied to a server without a Keychain prompt. |
@@ -300,6 +303,7 @@ on Linux).
 | | A temporary folder of its own | `TMPDIR` | It walks that folder at every turn: 40 seconds before the first word with the Mac's own. |
 | | Its question tool off | `OPENCODE_ENABLE_QUESTION_TOOL` removed | Questions go through the app's `ask_question`. |
 | **Grok** | Asks, whatever you saved in its own config | `--permission-mode default` | The app's **Request cards** or **Always Approve** in the prompt permission capsule decides. |
+| | On a server: its own session, in the server's home | no `GROK_HOME` set | A device-code sign-in writes `~/.grok/auth.json` on the server. A `GROK_HOME` the person already set is left as it is. The Mac's session is not copied (#7716). |
 | | Its scheduler, workflow, monitor and feedback tools off; its subagents and question tool stay; the app's rules | `_meta.agentProfile.disallowedTools`, `_meta.rules` | Its `--disallowed-tools` does nothing here, so the list is in a profile of the app's. It was an allowlist until Grok 1.0.52 stopped giving the subagent tools it named (#1447). |
 | | Image and video generation off | `GROK_CONFIG_PATH`, a file of the app's | Its config file is the only place for them, and yours is yours. |
 | **Copilot** | Its session-store and workflow tools, your `software-factory` server and its built-in MCP servers off | `--excluded-tools`, `--disable-mcp-server`, `--disable-builtin-mcps` | The work stays where the app can see it. |

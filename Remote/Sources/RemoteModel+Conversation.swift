@@ -12,12 +12,12 @@ extension RemoteModel {
     /// A Mac too old to know `agentID` lists its newest instead, which is not this one.
     /// Whether its host answered, with it or without it (#2743).
     @discardableResult
-    func loadWholeAgent(_ id: UUID) async -> Bool {
+    func loadWholeAgent(_ id: UUID, on host: MachineRef? = nil) async -> Bool {
         let request = DaemonAPI.ListRequest.whole(id)
-        guard let listed = try? await client(for: request).call(DaemonAPI.Method.agentsList, request,
+        guard let listed = try? await client(for: request, on: host).call(DaemonAPI.Method.agentsList, request,
                                                                 returning: [Agent].self) else { return false }
         guard var whole = listed.first(where: { $0.id == id }) else { return true }
-        whole.host = work.agent(id)?.host ?? whole.host
+        whole.host = host ?? work.agent(id)?.host ?? whole.host
         work.takeListed([whole])
         return true
     }
@@ -480,6 +480,7 @@ extension RemoteModel {
             // Its folder has gone (#119): said with the ways on, carrying what was typed.
             folderGone = FolderGoneAsk(agentID: agentID, message: error.message, text: what,
                                        attachments: attachments)
+            report(error.message + " What you typed is still there.")
             return false
         } catch let error where DaemonAPI.PolicyRefusal(error: error) != nil {
             // The organisation's policy refused the turn (#998): its own words, not a lost Mac.

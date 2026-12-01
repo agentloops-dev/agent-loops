@@ -111,6 +111,7 @@ var earlierReadyMadeSkills = map[string]map[string]bool{
 		"cbb983ffd3828b646c2256b9bf2056493772715d723caa6a084b9d1feef1c40f": true,
 	},
 	"daily-checks": {
+		"62d3f0fb6f5fc8077b5ff64cd8094d51d996d37007067f28aae208ee7c720a42": true,
 		"68f5f3684ef00335c82ab513fdc2b499333167078a6373e03c9fc761d6d4def8": true,
 		"a0a53731a57996869201edecb69b2522ef8cabe28d24637257093bf8924d4bec": true,
 	},

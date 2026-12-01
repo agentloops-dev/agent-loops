@@ -10,7 +10,7 @@ public extension DaemonAPI {
         case mcpServers, agentConfig, runtimes, costLimits, notifications, accounts, timeZone, environment
         /// What agents call the person, Auto's settings and retention (#5573): set once by the
         /// Mac, which the control plane sends to each machine, in place of a call to each.
-        case person, auto, retention
+        case person, auto, retention, artifactFeatures
     }
 
     /// The timeZone part (#4818): the person's time zone, which their Mac sets from its own
@@ -77,6 +77,7 @@ public extension DaemonAPI {
         public var auto: JSONValue?
         /// How long archived agents are kept (#5573), as a `RetentionSettings`.
         public var retention: JSONValue?
+        public var artifactFeatures: JSONValue?
         public var updated: String?
 
         public subscript(part: UserSettingsPartName) -> JSONValue? {
@@ -92,12 +93,13 @@ public extension DaemonAPI {
             case .person: person
             case .auto: auto
             case .retention: retention
+            case .artifactFeatures: artifactFeatures
             }
         }
     }
 
-    /// Settings ▸ You ▸ Accounts (#3967): one outside account of the person's. It holds no secret:
-    /// `card` and `secret` are the names of secrets in Settings ▸ You ▸ Secrets, or where one is.
+    /// Status ▸ Accounts (#3967): one outside account of the person's. It holds no secret:
+    /// `card` and `secret` are the names of secrets in Status ▸ Secrets, or where one is.
     struct OutsideAccount: Codable, Sendable, Hashable, Identifiable {
         public var service: String
         /// What it is for and who uses it (#4164), so an agent can tell it from the other
@@ -175,11 +177,17 @@ public extension DaemonAPI {
     struct UserSettingsPart: Codable, Sendable, Hashable {
         public var part: UserSettingsPartName
         public var value: JSONValue
+        public var expectedRevision: Int?
 
-        public init(part: UserSettingsPartName, value: JSONValue) {
+        public init(part: UserSettingsPartName, value: JSONValue, expectedRevision: Int? = nil) {
             self.part = part
             self.value = value
+            self.expectedRevision = expectedRevision
         }
+    }
+
+    struct UserSettingsPartSaved: Codable, Sendable, Hashable {
+        public var auto: AutoSettings?
     }
 
     /// `user/setSecret` (#3397): a secret as the person's client sealed it to each recipient of
@@ -382,7 +390,7 @@ public extension DaemonAPI.Notification {
 
 /// The words for settings with a fixed scope (#2410) and the Secrets page.
 public enum UserScopeWords {
-    /// Settings ▸ You ▸ Secrets (#3632).
+    /// Status ▸ Secrets (#3632).
     public static let secretsTitle = "Secrets"
     public static let yoursOnEveryMachine = "Yours, on every machine"
     /// Under "This Mac's" at the top of the `~/.agents` pages and editors (#2704): what goes to

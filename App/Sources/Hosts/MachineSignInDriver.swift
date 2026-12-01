@@ -2,12 +2,10 @@ import AgentsKitCore
 import Foundation
 
 /// Step 7 of a machine's set-up (#5361, epic #5353, "Sign-in", board 2 note 4): each runtime that
-/// is not signed in on a new machine signs in with the first thing that works. First this Mac's own
-/// sign-in, lent through the relay when this Mac is signed in, with no ask (056, T091,
-/// #6855): the token stays on this Mac. Then a key the person has in Secrets,
-/// written on the machine as its own user. Else the runtime's device-code sign-in, shown as a card
-/// with the code and the link to its page, while the step says it waits for the person. A login is
-/// never copied from this Mac.
+/// is not signed in on a new machine signs in with the first supported way. It tries a key from
+/// Secrets for runtimes that use a key. Grok uses its subscription account and skips key lookup.
+/// When needed, the runtime's device-code sign-in appears in a card with the code and link. The
+/// step waits for the person. A login is never copied from this Mac.
 ///
 /// It runs while the machine's step 7 is running or waits for the person, from the window that
 /// hears of the machine, so the keys are written whether or not the page is open. The sign-ins a
@@ -15,7 +13,7 @@ import Foundation
 @MainActor
 @Observable
 final class MachineSignInDriver {
-    /// One runtime that a key did not sign in: what to do instead.
+    /// One runtime that still needs a sign-in from this Mac.
     struct Card: Identifiable, Equatable {
         var id: String { runtimeID }
         let runtimeID: String
@@ -33,9 +31,12 @@ final class MachineSignInDriver {
     @ObservationIgnored private var loops: [MachineRef: Task<Void, Never>] = [:]
     @ObservationIgnored private var tried: [MachineRef: Set<String>] = [:]
 
-    /// The runtimes that sign in on a machine from a client: the ones the machine's daemon has a
-    /// way for (runtimes/signInKey and runtimes/signInStart).
-    static let clientSignIn: Set<String> = ["claude", "codex"]
+    /// The runtimes that this client can sign in on a machine. Each supports runtimes/signInStart;
+    /// only some also support runtimes/signInKey.
+    static let clientSignIn: Set<String> = ["claude", "codex", "grok"]
+
+    /// These runtimes use account sign-in in setup, not a key from Secrets.
+    private static let accountSignInOnly: Set<String> = ["grok"]
 
     /// Called on each list of the control plane's machines: starts the loop for a machine that is at
     /// step 7.
@@ -81,20 +82,19 @@ final class MachineSignInDriver {
         cards[host] = nil
     }
 
-    /// This Mac's sign-in lent first, then a key, then the runtime's own sign-in.
+    /// Try an allowed key from Secrets, then start sign-in on the server.
     private func attempt(_ status: RuntimeStatus, on host: MachineRef, model: AppModel) async {
         let id = status.runtime.id, name = status.runtime.name
         var card = Card(runtimeID: id, runtimeName: name)
-        if Self.clientSignIn.contains(id) {
-            switch await model.lendSignIn(id, to: host) {
-            case .lent: return
-            // Said above its own sign-in, which is the other way in (#7108).
-            case .notLent(let why): card.note = why
-            }
-        }
-        let found = try? await model.macClient.call(DaemonAPI.Method.secretsSignInKey,
+        let found: DaemonAPI.SecretSignInKey?
+        if Self.accountSignInOnly.contains(id) {
+            found = nil
+            card.note = "Grok signs in with a Grok Build account. Machine setup does not use an API key."
+        } else {
+            found = try? await model.macClient.call(DaemonAPI.Method.secretsSignInKey,
                                                     DaemonAPI.SecretSignInKeyRequest(runtimeID: id),
                                                     returning: DaemonAPI.SecretSignInKey.self)
+        }
         if let key = found?.value, let secret = found?.name {
             if Self.clientSignIn.contains(id) {
                 do {
@@ -107,9 +107,9 @@ final class MachineSignInDriver {
                 card.note = "\(secret) is in Secrets, but \(name) cannot take it from here yet."
             }
         } else if let refused = found?.refused.first {
-            card.note = card.note ?? "\(refused) has Ask before use, so it is not used here."
+            card.note = "\(refused) has Ask before use, so it is not used here."
         } else if let looked = found?.looked.first {
-            card.note = card.note ?? "No key in Secrets. Put \(looked) there to sign in without a code."
+            card.note = "No key in Secrets. Put \(looked) there to sign in without a code."
         }
         if Self.clientSignIn.contains(id) {
             do {
@@ -123,23 +123,28 @@ final class MachineSignInDriver {
         cards[host, default: []].append(card)
     }
 
-    /// Done on a card: Claude's code, or Codex's once the code was typed there.
-    func finish(_ runtimeID: String, on host: MachineRef, code: String?, model: AppModel) async {
+    /// Submits the pasted code, or checks the sign-in after the person types the device code.
+    func finish(_ runtimeID: String, on host: MachineRef, code: String?, signInID: String? = nil, model: AppModel) async {
         guard let at = cards[host]?.firstIndex(where: { $0.runtimeID == runtimeID }),
-              let step = cards[host]?[at].step else { return }
+              let card = cards[host]?[at], !card.busy, let step = card.step else { return }
+        if step.wantsCode {
+            guard signInID == step.signInID, let code, !code.isEmpty else { return }
+        }
         cards[host]?[at].busy = true
         cards[host]?[at].problem = nil
         do {
             try await model.runtimeSignInFinish(
-                .init(signInID: step.signInID, code: step.wantsCode ? code?.trimmingCharacters(in: .whitespacesAndNewlines) : nil),
+                .init(signInID: step.signInID, code: step.wantsCode ? code : nil),
                 on: host)
             cards[host]?.removeAll { $0.runtimeID == runtimeID }
         } catch {
             guard let now = cards[host]?.firstIndex(where: { $0.runtimeID == runtimeID }) else { return }
             cards[host]?[now].busy = false
-            cards[host]?[now].problem = Self.words(error)
-            // Claude starts again after a code it did not take.
-            if step.wantsCode { cards[host]?[now].step = nil }
+            cards[host]?[now].problem = step.wantsCode ? RuntimeSignInWords.codeFailed : Self.words(error)
+            if step.wantsCode {
+                cards[host]?[now].step = nil
+                try? await model.runtimeSignInFinish(.init(signInID: step.signInID, cancel: true), on: host)
+            }
         }
     }
 

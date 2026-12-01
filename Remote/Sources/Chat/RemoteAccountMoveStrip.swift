@@ -9,7 +9,7 @@ struct RemoteAccountMoveStrip: View {
     let reason: String
 
     var body: some View {
-        Strip(tone: .warning, symbol: "person.crop.circle.badge.exclamationmark", line: reason,
+        PaneBanner(tone: .attention, symbol: "person.crop.circle.badge.exclamationmark", line: reason,
               primary: StripButton(title: OrgAccountWords.continueInNew) {
                   Task { await model.continueInNew(agent.id) }
               })

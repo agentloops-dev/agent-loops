@@ -39,6 +39,14 @@ extension RemoteModel {
         workMachines { $0.has(Capability.forge1) && $0.has(Capability.workTimeline1) && $0.state != "offline" }
     }
 
+    var laneBoardMachines: [MachineRef] {
+        workMachines { $0.has(Capability.workLaneBoard1) && $0.state != "offline" }.map(\.id)
+    }
+
+    var goalStripMachines: [MachineRef] {
+        workMachines { $0.has(Capability.workGoalStrip1) && $0.state != "offline" }.map(\.id)
+    }
+
     /// The Timeline's projects (#6044): New Session's, each folder by the machine it is on, as the
     /// machines above name them. Work's lists have no Project filter here (Mac + web).
     var timelineProjects: [WorkList.Project] {

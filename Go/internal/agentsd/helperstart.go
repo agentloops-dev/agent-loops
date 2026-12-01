@@ -2,6 +2,7 @@ package agentsd
 
 import (
 	"encoding/json"
+	"errors"
 	"fmt"
 	"slices"
 	"strings"
@@ -9,6 +10,7 @@ import (
 	"time"
 
 	"github.com/agentloops-dev/agent-loops/Go/internal/agentsd/store"
+	"github.com/agentloops-dev/agent-loops/Go/internal/sessionadmission"
 	"github.com/agentloops-dev/agent-loops/Go/wire"
 )
 
@@ -231,11 +233,23 @@ func (d *Daemon) helperLimitRefusal(folder string) string {
 	return strings.Join(full, " And ")
 }
 
-// helperHold is why an agent's helper start in folder waits now: full, the places its
-// limits have not got (helperLimitRefusal), and busy, the machine's level (capacityHold,
-// #4580). A person's start goes through neither: it is warned, never refused.
-func (d *Daemon) helperHold(folder string) (full, busy string) {
-	return d.helperLimitRefusal(folder), d.capacityHold()
+type helperStartHold struct {
+	reason string
+	until  string
+}
+
+// helperHold gives the folder limits and the active hold for a new helper.
+func (d *Daemon) helperHold(folder string, priority *wire.SessionPriority) (full string, hold helperStartHold) {
+	if !d.hasProjectAdmission(folder) {
+		full = d.helperLimitRefusal(folder)
+	}
+	if why := d.broadcastStartHold(folder, priority != nil && *priority == wire.SessionPriorityHigh); why != "" {
+		return full, helperStartHold{reason: why, until: "the workflow releases its hold and " + scopeWords(folder) + " has a place free"}
+	}
+	if why := d.capacityHold(); why != "" {
+		return full, helperStartHold{reason: why, until: "the machine has room and " + scopeWords(folder) + " has a place free"}
+	}
+	return full, helperStartHold{}
 }
 
 // startSession is start_session.
@@ -254,6 +268,15 @@ func (d *Daemon) startSession(caller wire.UUID, args map[string]json.RawMessage)
 	if err != nil {
 		return "", err
 	}
+	var refs []wire.SessionRefInput
+	if raw, ok := args["works_on"]; ok {
+		if err := json.Unmarshal(raw, &refs); err != nil {
+			return "", Invalid("Invalid work refs.")
+		}
+		if _, _, err := refChanges(wire.SetRefsRequest{Add: refs}); err != nil {
+			return "", err
+		}
+	}
 	effort := strings.TrimSpace(argString(args, "effort"))
 	priority, err := startPriority(args)
 	if err != nil {
@@ -264,7 +287,7 @@ func (d *Daemon) startSession(caller wire.UUID, args map[string]json.RawMessage)
 		if effort != "" {
 			return "", Invalid("Nothing was started: on Auto the effort follows the model's level (fast, balanced or smart), so name no effort, or name a runtime.")
 		}
-		return d.startAutoHelper(me, args, prompt, model, labels, priority)
+		return d.startAutoHelper(me, args, prompt, model, labels, refs, priority)
 	}
 	if mode, err = helperPermissionMode(me, args, mode); err != nil {
 		return "", err
@@ -282,7 +305,9 @@ func (d *Daemon) startSession(caller wire.UUID, args map[string]json.RawMessage)
 	}
 	// Another machine has runtimes, folders and limits of its own (#2887).
 	if onMachine(args) != "" {
-		return d.startOnMachine(me, args, withPriority(withEffort(helperRequest(runtimeID, "", prompt, model, mode, nil, labels), effortID, effort), priority))
+		r := withPriority(withEffort(helperRequest(runtimeID, "", prompt, model, mode, nil, labels), effortID, effort), priority)
+		r.WorksOn = refs
+		return d.startOnMachine(me, args, r)
 	}
 	if why := d.unavailableRuntime(rt); why != "" {
 		return "", Invalid("Nothing was started: %s.", why)
@@ -294,8 +319,8 @@ func (d *Daemon) startSession(caller wire.UUID, args map[string]json.RawMessage)
 		return "", &Error{Code: code, Message: "Nothing was started: " + msg}
 	}
 	d.countProject(folder)
-	if full, busy := d.helperHold(folder); full != "" || busy != "" || len(d.helperQueue(folder)) > 0 {
-		return d.queueHelper(me, prompt, runtimeID, model, effort, mode, worktree, labels, priority, full, busy)
+	if full, hold := d.helperHold(folder, priority); !d.hasProjectAdmission(folder) && (full != "" || hold.reason != "" || len(d.helperQueue(folder)) > 0) {
+		return d.queueHelper(me, prompt, runtimeID, model, effort, mode, worktree, labels, refs, priority, full, hold)
 	}
 	scope := limitScope(folder)
 	d.queueMu.Lock()
@@ -309,8 +334,9 @@ func (d *Daemon) startSession(caller wire.UUID, args map[string]json.RawMessage)
 		d.reservedHelpers[scope]--
 		d.queueMu.Unlock()
 	}()
-	id, err := d.startFor(withPriority(withEffort(helperRequest(runtimeID, folder, prompt, model, mode, worktree, labels), effortID, effort), priority),
-		startedBy{agent: &caller, owner: wire.SessionLabelOwnerAgent})
+	r := withPriority(withEffort(helperRequest(runtimeID, folder, prompt, model, mode, worktree, labels), effortID, effort), priority)
+	r.WorksOn = refs
+	id, err := d.startFor(r, startedBy{agent: &caller, owner: wire.SessionLabelOwnerAgent})
 	if err != nil {
 		code, msg := errMessage(err)
 		return "", &Error{Code: code, Message: "Nothing was started: " + msg}
@@ -352,6 +378,9 @@ func helperPermissionMode(me *wire.Agent, args map[string]json.RawMessage, mode 
 // helperStartedNote tells the caller which helper started, its places and its worktree.
 func (d *Daemon) helperStartedNote(folder string, id wire.UUID) string {
 	a := d.Store.Agent(id)
+	if a == nil {
+		return fmt.Sprintf("Queued a start (id %s) until the project has a place.", id)
+	}
 	note := fmt.Sprintf("Started %s (id %s). %s now has %s.", quotedTitle(a.Title), id, scopeTitle(folder), d.helperPlaces(folder))
 	if w := a.Worktree; w != nil {
 		note += " It is working in worktree " + w.Name
@@ -455,9 +484,10 @@ func withEffort(r wire.StartRequest, id, value string) wire.StartRequest {
 
 // queueHelper is queueHelper: a queued record, started by itself when there is a place.
 func (d *Daemon) queueHelper(caller *wire.Agent, prompt, runtimeID, model, effort string, mode *string, worktree *wire.WorktreeChoice,
-	labels []string, priority *wire.SessionPriority, full, busy string) (string, error) {
+	labels []string, refs []wire.SessionRefInput, priority *wire.SessionPriority, full string, hold helperStartHold) (string, error) {
 	folder := folderPath(caller)
-	// why is the whole reason it waits: the machine first, then the places.
+	// Give the active hold first, then the folder limits.
+	busy := hold.reason
 	why := full
 	if busy != "" {
 		why = busy
@@ -512,15 +542,22 @@ func (d *Daemon) queueHelper(caller *wire.Agent, prompt, runtimeID, model, effor
 	if title != "" {
 		a.Title = &title
 	}
-	if err := d.Store.Save(a); err != nil {
-		return "", &Error{Code: wire.FailureCouldNotSave, Message: "Nothing was started: the queued agent could not be saved: " + err.Error()}
+	edit := wire.SetRefsRequest{Add: refs}
+	add, remove, err := refChanges(edit)
+	if err != nil {
+		return "", err
 	}
-	d.tellChanged(a, nil)
+	if err := d.prepareStartedRefs(&a, startedBy{owner: wire.SessionLabelOwnerAgent}, edit, add, remove); err != nil {
+		return "", err
+	}
+	if err := d.saveQueuedHelper(&a, t); err != nil {
+		return "", err
+	}
 	d.noteLineage(nil, a)
+	d.tellChanged(a, nil)
 	d.folderChanged(folder)
 	if busy != "" {
-		d.record(a.ID, runtimeNote("Queued by "+d.holderName(caller.ID)+": "+busy+". It starts by itself when the machine has room and "+
-			scopeWords(folder)+" has a place free."))
+		d.record(a.ID, runtimeNote("Queued by "+d.holderName(caller.ID)+": "+busy+". It starts by itself when "+hold.until+"."))
 	} else {
 		d.record(a.ID, runtimeNote("Queued by "+d.holderName(caller.ID)+". It starts by itself when "+scopeWords(folder)+" has a place free."))
 	}
@@ -532,19 +569,30 @@ func (d *Daemon) queueHelper(caller *wire.Agent, prompt, runtimeID, model, effor
 	}
 	ahead := "Others are queued ahead of it. "
 	switch {
-	case busy != "" && full == "":
-		ahead = upperFirst(busy) + ". "
 	case why != "":
-		ahead = upperFirst(why) + " "
+		ahead = strings.TrimSuffix(upperFirst(why), ".") + ". "
 	}
 	when := "once a running place and a not-archived place are both free"
 	if busy != "" {
-		when = "once the machine has room and " + scopeWords(folder) + " has a place free"
+		when = "once " + hold.until
 	}
 	note := fmt.Sprintf("Queued %s (id %s), %s in %s's queue: %sIt starts by itself, highest priority first, then the oldest, "+when+". Wait for it with wait_for_event on agent.ended as for any session, or take it off the queue with stop_session. "+
 		"%s now has %s.", quotedTitle(a.Title), a.ID, ordinal(position), scopeWords(folder), ahead, scopeTitle(folder), d.helperPlaces(folder))
 	d.checkQueueSoon(folder)
 	return note, nil
+}
+
+// saveQueuedHelper validates the starter placement until the queue row is saved.
+func (d *Daemon) saveQueuedHelper(a *wire.Agent, at wire.Date) error {
+	d.parentMu.Lock()
+	defer d.parentMu.Unlock()
+	if err := d.startWithStarter(a, at); err != nil {
+		return err
+	}
+	if err := d.Store.Save(*a); err != nil {
+		return &Error{Code: wire.FailureCouldNotSave, Message: "Nothing was started: the queued agent could not be saved: " + err.Error()}
+	}
+	return nil
 }
 
 // checkEveryQueue looks at every folder with a queue, as a restart does.
@@ -571,6 +619,9 @@ func (d *Daemon) startFromQueue(folder string) {
 			return
 		}
 		d.startQueued(*next, folder)
+		if d.hasProjectAdmission(folder) {
+			return
+		}
 	}
 }
 
@@ -611,13 +662,13 @@ func (d *Daemon) nextFromQueue(folder string, overRunning bool) *wire.Agent {
 	scope := limitScope(folder)
 	reserved := d.reservedInLocked(scope)
 	for _, q := range d.helperQueue(folder) {
-		if _, starting := d.startingFromQueue[q.ID]; starting {
+		if _, starting := d.startingFromQueue[q.ID]; starting || d.broadcastStartHold(folderPath(&q), priorityRank(&q) == 0) != "" {
 			continue
 		}
-		if int64(len(d.helpersIn(folder))+reserved) >= notArchived {
+		if !d.hasProjectAdmission(folder) && int64(len(d.helpersIn(folder))+reserved) >= notArchived {
 			return nil
 		}
-		if int64(len(d.runningHelpers(folder))+reserved) >= running && !overRunning {
+		if !d.hasProjectAdmission(folder) && int64(len(d.runningHelpers(folder))+reserved) >= running && !overRunning {
 			return nil
 		}
 		if d.startingFromQueue == nil {
@@ -696,6 +747,9 @@ func (d *Daemon) startQueued(q wire.Agent, folder string) {
 	}
 	if err == nil {
 		_, err = d.startFor(r, startedBy{agent: q.StartedByAgent, owner: wire.SessionLabelOwnerAgent, queued: &reuse})
+	}
+	if pendingStartWait(err) || errors.Is(err, sessionadmission.ErrUnavailable) {
+		return
 	}
 	if err != nil {
 		_, why := errMessage(err)
@@ -803,7 +857,7 @@ func (d *Daemon) runtimeChoices(callerRuntime string) string {
 
 // startAutoHelper is start_session on Auto (#2658, FR-012): the levels in the shared words,
 // none looser than the caller's own permission mode, which it takes when it names none.
-func (d *Daemon) startAutoHelper(me *wire.Agent, args map[string]json.RawMessage, prompt, model string, labels []string, priority *wire.SessionPriority) (string, error) {
+func (d *Daemon) startAutoHelper(me *wire.Agent, args map[string]json.RawMessage, prompt, model string, labels []string, refs []wire.SessionRefInput, priority *wire.SessionPriority) (string, error) {
 	var own *wire.PermissionLevel
 	if me.Levels != nil {
 		own = me.Levels.Permission
@@ -840,6 +894,7 @@ func (d *Daemon) startAutoHelper(me *wire.Agent, args map[string]json.RawMessage
 		r := helperRequest(autoRuntimeID, "", prompt, "", nil, nil, labels)
 		r.Priority = priority
 		r.Levels = levels
+		r.WorksOn = refs
 		d.helperRequests(&r, me)
 		return d.startOnMachine(me, args, r)
 	}
@@ -850,23 +905,27 @@ func (d *Daemon) startAutoHelper(me *wire.Agent, args map[string]json.RawMessage
 		return "", &Error{Code: code, Message: "Nothing was started: " + msg}
 	}
 	d.countProject(folder)
-	if full, busy := d.helperHold(folder); full != "" || busy != "" || len(d.helperQueue(folder)) > 0 {
+	if full, hold := d.helperHold(folder, priority); !d.hasProjectAdmission(folder) && (full != "" || hold.reason != "" || len(d.helperQueue(folder)) > 0) {
 		w := permissionWord(*levels.Permission)
 		m := ""
 		if levels.Model != nil {
 			m = string(*levels.Model)
 		}
-		return d.queueHelper(me, prompt, autoRuntimeID, m, "", &w, worktree, labels, priority, full, busy)
+		return d.queueHelper(me, prompt, autoRuntimeID, m, "", &w, worktree, labels, refs, priority, full, hold)
 	}
 	r := helperRequest(autoRuntimeID, folder, prompt, "", nil, worktree, labels)
 	r.Priority = priority
 	r.Levels = levels
+	r.WorksOn = refs
 	id, err := d.startFor(r, startedBy{agent: &me.ID, owner: wire.SessionLabelOwnerAgent})
 	if err != nil {
 		code, msg := errMessage(err)
 		return "", &Error{Code: code, Message: "Nothing was started: " + msg}
 	}
 	a := d.Store.Agent(id)
+	if a == nil {
+		return d.helperStartedNote(folder, id), nil
+	}
 	return fmt.Sprintf("Started %s (id %s) on Auto, which picked %s. %s now has %s.", quotedTitle(a.Title), id,
 		runtimeName(a.RuntimeID), scopeTitle(folder), d.helperPlaces(folder)), nil
 }

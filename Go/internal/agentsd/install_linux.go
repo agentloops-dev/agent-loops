@@ -12,8 +12,8 @@ func serverToolsetsFolder() string {
 	return filepath.Join(filepath.Dir(filepath.Dir(toolsetFolder("claude"))), "toolsets")
 }
 
-// registerInstall serves runtimes/install on a server (#1312): the Node toolsets in
-// ~/.agents-server/toolsets, into ~/.agents-server/tools, as machines/install does over ssh.
+// registerInstall serves runtimes/install on a server (#1312). It installs Node toolsets
+// into ~/.agents-server/tools and runs the vendor installer for Grok.
 func (d *Daemon) registerInstall() {
 	d.serveServerInstall(serverToolsetsFolder())
 }

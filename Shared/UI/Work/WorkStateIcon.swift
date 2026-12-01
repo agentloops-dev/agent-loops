@@ -81,7 +81,7 @@ struct WorkAvatar: View {
                     .overlay {
                         Text(WorkLook.initial(login))
                             // Sized to the circle, not to the text style: a marked decorative glyph.
-                            .font(.system(size: side * 0.48, weight: .semibold))
+                            .glyph(size: side * 0.48, weight: .semibold)
                             .foregroundStyle(.white)
                     }
             }

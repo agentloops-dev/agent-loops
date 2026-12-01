@@ -10,6 +10,7 @@
 // Blocked by. Start lead and Open lead are the page header's. Under 700 px (note 19) the bar takes the width with the
 // words under it, and a child is the phone row: its title on up to two lines, no level chip or pull request, a short
 // line 2.
+import { FieldNote } from "./MessageKinds";
 import { keepWork, keptWorkRead } from "../model/workCache";
 import { useSignal } from "@preact/signals";
 import { useEffect, useRef } from "preact/hooks";
@@ -298,7 +299,7 @@ export function WorkPlan({ store, host, lineageHost, detail, asked, estimates = 
                   <button type="button" class="work-plan-add-row" onClick={() => { adding.value = true; }}
                     title="Open a new issue as a child of the epic, or make an issue that is there one"><span aria-hidden="true">+</span>Add child</button>
                 )}
-                {said.value && <p class={said.value.failed ? "hint failure small" : "quiet small"} role="status">{said.value.words}</p>}
+                {said.value && (said.value.failed ? <FieldNote role="status">{said.value.words}</FieldNote> : <p class="quiet small" role="status">{said.value.words}</p>)}
               </div>
             ) : !writes && !waiting && !fromDevice.value && p.item.state === "open" && !p.standing && (
               <p class="work-plan-no-writes quiet small">No machine of yours can write to {forgeName(p.item.node.ref)}.</p>
@@ -350,7 +351,7 @@ function Header({ plan, running, rollups, estimates }: { plan: ForgePlan; runnin
     <div class="work-plan-head">
       <PlanTitle standing={false} />
       <span class="work-plan-bar" aria-hidden="true">
-        <span class="done" style={{ width: `${bar.done * 100}%` }} /><span class="running" style={{ width: `${bar.running * 100}%` }} />
+        <span class="done" style={{ /* design-token-ignore inline-style: The width follows the fraction of work done. */ width: `${bar.done * 100}%` }} /><span class="running" style={{ /* design-token-ignore inline-style: The width follows the fraction of work running. */ width: `${bar.running * 100}%` }} />
       </span>
       <span class="work-plan-figures quiet small">{progressWords(plan, running, rollups, estimates)}</span>
     </div>

@@ -694,6 +694,13 @@ func (d *Daemon) registerLeases() {
 // leaseChangeByPerson runs a person's change f to the book with leaseMu held, and gives
 // the snapshot after it.
 func (d *Daemon) leaseChangeByPerson(f func() ([]leaseEvent, error)) (wire.LeaseSnapshot, error) {
+	snap, events, err := d.saveLeaseChangeByPerson(f)
+	d.settle(events)
+	return snap, err
+}
+
+// saveLeaseChangeByPerson saves the book before the caller publishes its events.
+func (d *Daemon) saveLeaseChangeByPerson(f func() ([]leaseEvent, error)) (wire.LeaseSnapshot, []leaseEvent, error) {
 	d.leaseMu.Lock()
 	loaded := d.loadLeases()
 	events, err := f()
@@ -702,8 +709,7 @@ func (d *Daemon) leaseChangeByPerson(f func() ([]leaseEvent, error)) (wire.Lease
 	}
 	snap := d.leaseSnapshot()
 	d.leaseMu.Unlock()
-	d.settle(append(loaded, events...))
-	return snap, err
+	return snap, append(loaded, events...), err
 }
 
 // resourcesSnapshotNow is resources/snapshot.

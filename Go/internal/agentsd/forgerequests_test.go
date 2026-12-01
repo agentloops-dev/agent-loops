@@ -112,12 +112,12 @@ func TestForgeItemsBecomeRequestsAndTheChecklistGoesBack(t *testing.T) {
 	}
 	w := gh.writes()
 	if len(w) != 5 || !slices.Contains(w, "labels alexec/agents#5 + -alex-todo") || !slices.Contains(w, "unassign alexec/agents#5 [alexec]") ||
-		!slices.Contains(w, "comment alexec/agents#5 Done in Agent Loops: every step is ticked.") {
+		!slices.Contains(w, "comment alexec/agents#5 Done in Dragon Rider: every step is ticked.") {
 		t.Fatalf("%q", w)
 	}
 	// The approval (#5803): only the person's review of the head; no comment, no label.
 	mustUnmarshal(t, c.call(t, 4, "requests/answer", map[string]any{"id": review.ID, "answer": map[string]any{"approval": map[string]any{"action": "approve"}}}), &u)
-	if u.Request.State != wire.RequestStateAnswered || deref(u.Request.Answer) != "approve: Approved in Agent Loops." {
+	if u.Request.State != wire.RequestStateAnswered || deref(u.Request.Answer) != "approve: Approved in Dragon Rider." {
 		t.Fatalf("%+v", u.Request)
 	}
 	if w := gh.writes(); len(w) != 6 || !slices.Contains(w, "review alexec/agents#12 h12 approve=true") {
@@ -129,7 +129,7 @@ func TestForgeItemsBecomeRequestsAndTheChecklistGoesBack(t *testing.T) {
 			answered = &e
 		}
 	}
-	if answered == nil || answered.Details["answer"] != "approve: Approved in Agent Loops." {
+	if answered == nil || answered.Details["answer"] != "approve: Approved in Dragon Rider." {
 		t.Fatalf("no request.answered with pr 12: %v", names(d))
 	}
 }

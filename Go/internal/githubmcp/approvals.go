@@ -13,7 +13,7 @@ import (
 	"github.com/agentloops-dev/agent-loops/Go/internal/mcpevents"
 )
 
-// A deploy that waits for an approval in Agent Loops (#5564), on any GitHub plan: GitHub Free
+// A deploy that waits for an approval in Dragon Rider (#5564), on any GitHub plan: GitHub Free
 // has an environment's required reviewers on public repositories only, so a private starter
 // cannot wait on them. Instead, a tag's release.yml makes a GitHub Deployment with the task
 // deploy:approval, the payload {"workflow": "deploy.yml", "actor": <who pushed the tag>}, and a
@@ -23,7 +23,7 @@ import (
 // Deployments API and workflow_dispatch are on every plan.
 
 const (
-	// ApprovalTask is the task of a Deployment that waits for an approval in Agent Loops.
+	// ApprovalTask is the task of a Deployment that waits for an approval in Dragon Rider.
 	ApprovalTask = "deploy:approval"
 	// mostApprovals bounds the approval Deployments one read lists: the newest made.
 	mostApprovals = 10
@@ -31,7 +31,7 @@ const (
 	approvalDays = 30
 )
 
-// DeployApproval is a Deployment that waits for an approval in Agent Loops, and the workflow
+// DeployApproval is a Deployment that waits for an approval in Dragon Rider, and the workflow
 // that Approve dispatches.
 type DeployApproval struct {
 	Deployment Deployment
@@ -78,7 +78,7 @@ func approvalWorkflow(name string) bool {
 	return true
 }
 
-// approvalDeploys are the repo's Deployments that wait for an approval in Agent Loops: of the
+// approvalDeploys are the repo's Deployments that wait for an approval in Dragon Rider: of the
 // task deploy:approval, made in the last approvalDays, with a workflow to dispatch, and whose
 // newest status is pending. Only workflow's (the file Approve dispatches) and branch's (the
 // Deployment's ref) when they are set.
@@ -129,7 +129,7 @@ func (g *RealGitHub) approvalDeploys(ctx context.Context, repo, workflow, branch
 	return out, nil
 }
 
-// AnswerApproval is Approve or Reject of a Deployment that waits for an approval in Agent Loops,
+// AnswerApproval is Approve or Reject of a Deployment that waits for an approval in Dragon Rider,
 // as the person, with comment as its status's description. Approve sets the status queued and
 // dispatches the approval's workflow at the Deployment's ref; when GitHub does not start it, the
 // status is pending again, so the approval waits as before.

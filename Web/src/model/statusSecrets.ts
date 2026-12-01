@@ -5,10 +5,6 @@ import type { OutsideAccount, UserSecretRow } from "../protocol/generated";
 import { fromWireDate } from "../protocol/dates";
 
 export const statusSecretsWords = {
-  secretsLead: "What happened to your secrets last, newest first. Only status here: change them in Settings ▸ You ▸ Secrets.",
-  accountsLead: "What happened to your accounts last, newest first. Only status here: change them in Settings ▸ You ▸ Accounts.",
-  editSecrets: "Edit in Settings ▸ You ▸ Secrets",
-  editAccounts: "Edit in Settings ▸ You ▸ Accounts",
   noSecrets: "No secrets yet.",
   noAccounts: "No accounts yet.",
   notBackedUp: "Not backed up: only on one machine.",

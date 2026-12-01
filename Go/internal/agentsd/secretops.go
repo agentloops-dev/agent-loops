@@ -35,7 +35,7 @@ import (
 //
 // An MCP server's header is read on each request, so the audit has at most one entry per
 // secret, session, use, place and minute, with a count: the reads wait up to secretOpsBatch
-// and go together. A denial and a change go at once. A person's change in Settings ▸ Secrets
+// and go together. A denial and a change go at once. A person's change in Status ▸ Secrets
 // is the control plane's own entry (user/setSecret, user/removeSecret): the machine raises its
 // event only.
 //
@@ -351,7 +351,7 @@ func (d *Daemon) secretDenied(agent wire.UUID, name string, use wire.SecretUse, 
 }
 
 // secretChanged records a secret added, replaced or removed. audit is false for a change the
-// control plane kept already: a person's, in Settings ▸ Secrets.
+// control plane kept already: a person's, in Status ▸ Secrets.
 func (d *Daemon) secretChanged(agent wire.UUID, name string, what wire.SecretOperationWhat, audit bool) {
 	d.noteSecretOp(wire.SecretOperation{Name: name, What: what, Agent: agentRef(agent)}, audit)
 }

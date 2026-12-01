@@ -36,6 +36,9 @@ final class WindowRequests {
     /// its Prompts list.
     var wantsPrompts = false
 
+    /// New Meeting's sheet is up (#7585), with the flag `meeting-mode` on.
+    var newMeeting = false
+
     /// Open File… is up over the window (#415), searching the open session's folders.
     var showsFileSearch = false
 
@@ -59,14 +62,10 @@ final class WindowRequests {
     /// context menu, taken down by the sheet's Done.
     var dropboxFolder: FolderKey?
 
-    /// The folder and host of the Send to ‹host›… sheet that is up (#1123), or nil. Set by
-    /// the folder's context menu, taken down by the sheet.
-    var sendToHost: SendToHostRequest?
-
     /// The folder and host of the Bring back from ‹host›… sheet that is up (#1473), or nil.
     var bringBackFromHost: BringBackFromHostRequest?
 
-    /// The machine picker a menu item opened (#5621): Add Folder On…, Send to a Machine…, or nil.
+    /// The machine picker a menu item opened (#5621): Add Folder On…, Bring Back from a Machine…, or nil.
     var machinePicker: MachinePickerAsk?
 
     func focusPrompt() { wantsPromptFocus = true }
@@ -97,6 +96,8 @@ struct AgentsCommands: Commands {
     @Environment(\.openSettings) private var openSettings
     /// Whether the chat draws the agent's thoughts (#1725), turned on and off here (#2383).
     @AppStorage(ChatThoughts.showsKey, store: WindowDefaults.store) private var showsThoughts = ChatThoughts.showsAtFirst
+    /// Meeting mode's New Meeting (#7585), behind its flag.
+    @AppStorage(FeatureFlag.meetingMode.key, store: WindowDefaults.store) private var meetingModeOn = false
 
     /// What the Session menu acts on: the key window's session, which is the main
     /// window's selection unless a session's (#826) or a folder's (#1089) own window is
@@ -115,6 +116,9 @@ struct AgentsCommands: Commands {
     private var keyFrame: SidebarFrame { folderWindow?.frame ?? frame }
     private var keyTerminal: FolderTerminalFrame { folderWindow?.terminal ?? terminal }
     private var keyRequests: WindowRequests { folderWindow?.requests ?? requests }
+    private var panes: [SidebarPane] {
+        meetingModeOn ? SidebarPane.allCases : SidebarPane.allCases.filter { $0 != .meeting }
+    }
     /// The key window's folder: a folder's own window's, or the main window's selected one.
     private var keyFolder: DaemonAPI.FolderSummary? {
         guard let folderWindow else { return model.selectedFolderSummary }
@@ -125,7 +129,7 @@ struct AgentsCommands: Commands {
         // The standard Show/Hide Sidebar (⌃⌘S) for the folders column.
         SidebarCommands()
 
-        // Agent Loops ▸ Install loops Command… (#6875): Settings ▸ Machines ▸ This Mac, whose
+        // Dragon Rider ▸ Install loops Command… (#6875): Settings ▸ Machines ▸ This Mac, whose
         // Command line section installs it, as VS Code and Docker put theirs in the app menu.
         CommandGroup(after: .appSettings) {
             Button(LoopsCommand.menuItem) { model.settingsPaneAsked = .machines; openSettings() }
@@ -141,6 +145,12 @@ struct AgentsCommands: Commands {
             Button(BackgroundStartScene.title) { openWindow(id: BackgroundStartScene.id) }
                 .keyboardShortcut(MenuKeys.newBackgroundSession)
                 .disabled(model.foldersInListOrder.isEmpty)
+            // Meeting mode (#7585), behind its flag: a session that listens to a meeting.
+            if meetingModeOn {
+                Button(MeetingLines.sheetTitle + "…") { requests.newMeeting = true }
+                    .keyboardShortcut(MenuKeys.newMeeting)
+                    .disabled(model.foldersInListOrder.isEmpty)
+            }
             Divider()
             Button("Add Folder…") { requests.folderSheet = .chooseFolder() }
                 .keyboardShortcut(MenuKeys.addFolder)
@@ -190,7 +200,7 @@ struct AgentsCommands: Commands {
                 .keyboardShortcut(MenuKeys.inspector)
                 .disabled(sessionAgent == nil || popped != nil || (!keyFrame.isOpen && !inspectorFits))
             Divider()
-            ForEach(Array(SidebarPane.allCases.enumerated()), id: \.element) { index, pane in
+            ForEach(Array(panes.enumerated()), id: \.element) { index, pane in
                 Button(pane.title) { show(pane) }
                     .keyboardShortcut(KeyEquivalent(Character("\(index + 1)")))
                     // Off while a question card is up: ⌘1…n answer that card instead. A
@@ -341,6 +351,11 @@ struct AgentsCommands: Commands {
             Button("Branch") { act { await model.fork($0.id) } }
                 .keyboardShortcut(MenuKeys.branch)
                 .disabled(agent == nil || agent?.state == .archived)
+            // Under a lead, at the top or under its starter (#7539, flag session-parents).
+            if model.sessionParentsOn {
+                Button(SessionParents.moveUnderLead) { model.movingUnderLead = agent?.id }
+                    .disabled(!(agent.map(model.canSetParent) ?? false))
+            }
             Divider()
             // Beside the main window or on another screen (#826). Its own window is
             // already one. ⇧ since ⌥⌘O opens the folder's window (#1089).
@@ -355,7 +370,7 @@ struct AgentsCommands: Commands {
         // The main window, and a folder's own (#1089). The windows open are listed
         // below these by the system, by title.
         CommandGroup(before: .windowList) {
-            Button("Agent Loops (All Folders)") { model.bringMainWindowForward(opening: openWindow) }
+            Button("Dragon Rider (All Folders)") { model.bringMainWindowForward(opening: openWindow) }
                 .keyboardShortcut(pageZoom == nil ? KeyboardShortcut("0") : nil)
             Button("Open Folder in New Window") {
                 guard let key = model.selectedFolderKey else { return }
@@ -441,7 +456,7 @@ struct AgentsCommands: Commands {
         CommandGroup(replacing: .printItem) {}
 
         CommandGroup(replacing: .help) {
-            Button("Agent Loops Help") { NSWorkspace.shared.open(HelpSite.url) }
+            Button("Dragon Rider Help") { NSWorkspace.shared.open(HelpSite.url) }
                 .keyboardShortcut("?")
             Divider()
             Button("Report a Problem…") { requests.showsReportProblem = true }
@@ -467,7 +482,7 @@ struct AgentsCommands: Commands {
             control.stop()
             guard let why else { return }
             let alert = NSAlert()
-            alert.messageText = "Agent Loops can’t open in a browser"
+            alert.messageText = "Dragon Rider can’t open in a browser"
             alert.informativeText = why
             alert.runModal()
         }
@@ -586,6 +601,8 @@ struct AgentsCommands: Commands {
             when: folder != nil && model.draftWorktrees.canMakeNew) { newSession(inWorktree: true) }
         add(BackgroundStartScene.title, MenuKeys.newBackgroundSession, keywords: ["start", "window"],
             when: !model.foldersInListOrder.isEmpty) { openWindow(id: BackgroundStartScene.id) }
+        add(MeetingLines.sheetTitle + "…", MenuKeys.newMeeting, keywords: ["meeting", "listen", "transcript"],
+            when: meetingModeOn && !model.foldersInListOrder.isEmpty) { requests.newMeeting = true }
         for summary in foldersInListOrder where summary.key != folder?.key {
             add("New Session in \(summary.name)", keywords: ["start"]) {
                 model.showFolder(summary.key)
@@ -609,6 +626,7 @@ struct AgentsCommands: Commands {
         add("Next Session", MenuKeys.nextSession, list: .next, when: !sessionsHere.isEmpty) { step(by: 1) }
         add("Previous Session", MenuKeys.previousSession, list: .previous, when: !sessionsHere.isEmpty) { step(by: -1) }
         add("Branch Session", MenuKeys.branch, when: live) { act { await model.fork($0.id) } }
+        add("Move Session Under Lead…", when: agent.map(model.canSetParent) ?? false) { model.movingUnderLead = agent?.id }
         let pinned = agent.map(model.isPinned) ?? false
         add(pinned ? "Unpin Session" : "Pin Session", when: live) {
             guard let agent else { return }

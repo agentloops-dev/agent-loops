@@ -59,7 +59,7 @@ export function ContextMeter({ agent, costs }: { agent: Agent; costs: CostState 
   // On an org account a figure is the runtime's list price, and says so (#999, FR-025).
   const shown = cost === null ? tokenFigure(agent, costs?.limits) ?? "Not measured" : priced(agent, cost);
   return <span class="context-meter" title={fraction === undefined ? "Cost reported by the runtime" : `${usage!.used.toLocaleString()} of ${usage!.size.toLocaleString()} tokens`}>
-    {fraction !== undefined && <span class={`context-ring${fraction >= .85 ? " close" : ""}`} style={{ "--used": `${fraction * 100}%` }} aria-label={`${Math.round(fraction * 100)}% context used`} />}
+    {fraction !== undefined && <span class={`context-ring${fraction >= .85 ? " close" : ""}`} style={{ /* design-token-ignore inline-style: The ring follows the fraction of context used. */ "--used": `${fraction * 100}%` }} aria-label={`${Math.round(fraction * 100)}% context used`} />}
     {shown}
   </span>;
 }

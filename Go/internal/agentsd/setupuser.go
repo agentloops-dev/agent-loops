@@ -56,9 +56,11 @@ type userSetup struct {
 	// TookMade says this machine took its one automatic send (rule 2).
 	TookMade bool `json:"tookMade,omitempty"`
 	// Running says a run began and has not ended: the host runs it again when it starts.
-	Running bool       `json:"running,omitempty"`
-	Ran     *time.Time `json:"ranAt,omitempty"`
-	Error   string     `json:"error,omitempty"`
+	Running bool `json:"running,omitempty"`
+	// SecretsDeadline keeps the same wait limit when the host resumes this run.
+	SecretsDeadline *time.Time `json:"secretsDeadline,omitempty"`
+	Ran             *time.Time `json:"ranAt,omitempty"`
+	Error           string     `json:"error,omitempty"`
 }
 
 type userSetupState struct {
@@ -78,13 +80,6 @@ func (d *Daemon) userSetupChanges() <-chan struct{} {
 		d.userSetupChanged = make(chan struct{})
 	}
 	return d.userSetupChanged
-}
-
-// userSetupRunning says setup.sh runs here now.
-func (d *Daemon) userSetupRunning() bool {
-	d.userSetupMu.Lock()
-	defer d.userSetupMu.Unlock()
-	return d.userSetupRuns
 }
 
 // userSetupChangedLocked wakes userSetupChanges. userSetupMu is held.
@@ -163,22 +158,32 @@ var errSetupRuns = Invalid("setup.sh runs on this machine now: wait for it to en
 
 // takeUserSetup is setup/deliver: it checks the delivery, keeps the copy and starts its run.
 func (d *Daemon) takeUserSetup(ctx context.Context, p wire.SetupDeliver) error {
+	signer, err := d.requestFrom(ctx)
+	if err != nil {
+		return err
+	}
+	return d.keepSetupDelivery(p, signer, false, func(made bool) error {
+		_, err := d.takeSetupDelivery(ctx, p.Script, p.Text, p.Approval, made)
+		return err
+	})
+}
+
+func (d *Daemon) keepSetupDelivery(p wire.SetupDeliver, signer string, pulled bool, check func(bool) error) error {
 	d.userSetupMu.Lock()
 	defer d.userSetupMu.Unlock()
-	if d.userSetupRuns {
-		return errSetupRuns
-	}
 	had, err := d.readUserSetup()
 	if err != nil {
 		log.Printf("set-up: %v; a new copy replaces it", err)
 		had = userSetup{}
 	}
-	made := p.Made != nil && *p.Made && d.setUpByInstaller() && !had.TookMade
-	signer, err := d.requestFrom(ctx)
-	if err != nil {
-		return err
+	if pulled && had.Text == p.Text && setupApprovalID(had.Approval) == setupApprovalID(p.Approval) {
+		return nil
 	}
-	if _, err := d.takeSetupDelivery(ctx, p.Script, p.Text, p.Approval, made); err != nil {
+	if d.userSetupRuns {
+		return errSetupRuns
+	}
+	made := p.Made != nil && *p.Made && p.Approval.Scope == machinelock.ScopeMade && d.setUpByInstaller() && !had.TookMade
+	if err := check(made); err != nil {
 		return err
 	}
 	u := userSetup{Text: p.Text, Hash: scriptHash(p.Text), Approval: p.Approval, From: signer, TookMade: had.TookMade || made, Running: true}
@@ -212,7 +217,7 @@ func (d *Daemon) runUserSetupAgain() error {
 	if u.Text == "" {
 		return Invalid("No setup.sh was sent to this machine: use Send Set-up.")
 	}
-	u.Running = true
+	u.Running, u.SecretsDeadline = true, nil
 	if err := d.keepUserSetup(u); err != nil {
 		return &Error{Code: wire.FailureCouldNotSave, Message: "setup.sh's run was not kept: " + err.Error()}
 	}
@@ -270,7 +275,7 @@ func (d *Daemon) runUserSetup(ctx context.Context, u userSetup) {
 			return
 		}
 		at := time.Now()
-		now.Running, now.Ran, now.Error = false, &at, problem
+		now.Running, now.SecretsDeadline, now.Ran, now.Error = false, nil, &at, problem
 		if err := d.keepUserSetup(now); err != nil {
 			log.Printf("set-up: how setup.sh ended was not kept: %v", err)
 		}
@@ -281,13 +286,25 @@ func (d *Daemon) runUserSetup(ctx context.Context, u userSetup) {
 		return
 	}
 	waited := false
-	err = d.waitForSetupSecrets(ctx, names, func(words string) {
-		waited = true
-		say.SayScript(step, wire.MachineSetupStateNeedsYou, words, "", u.Hash)
-	})
-	if err != nil {
-		end(err.Error())
-		return
+	if len(names) > 0 {
+		if u.SecretsDeadline == nil {
+			u.SecretsDeadline = new(time.Now().Add(setupSecretsTimeout))
+			d.userSetupMu.Lock()
+			err = d.keepUserSetup(u)
+			d.userSetupMu.Unlock()
+			if err != nil {
+				end("setup.sh's secrets deadline was not kept: " + err.Error())
+				return
+			}
+		}
+		err = d.waitForSetupSecrets(ctx, names, *u.SecretsDeadline, func(words string) {
+			waited = true
+			say.SayScript(step, wire.MachineSetupStateNeedsYou, words, "", u.Hash)
+		})
+		if err != nil {
+			end(err.Error())
+			return
+		}
 	}
 	if waited {
 		say.SayScript(step, wire.MachineSetupStateRunning, "Running setup.sh", "", u.Hash)
@@ -351,6 +368,9 @@ func (d *Daemon) sendSetup(ctx context.Context, p wire.SetupSend) error {
 	text, approval, err := d.approvedSetupScript("setup", scope)
 	if err != nil {
 		return err
+	}
+	if d.controlHas(wire.CapMachineSetupScript1) {
+		return d.storeSetupScript(ctx, wire.SetupDeliver{Script: "setup", Text: text, Approval: approval})
 	}
 	return d.deliverSetup(ctx, p.Host, text, approval, false, 2)
 }

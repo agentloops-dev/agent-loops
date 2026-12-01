@@ -18,7 +18,7 @@ import type { ModeName, PolicyForm } from "../model/orgPolicy";
 import * as trailerWords from "../model/commitTrailers";
 import type { TrailerChoice, TrailerKind } from "../model/commitTrailers";
 import { KillSwitch, StoppedStrip } from "./settings/Policy";
-import { MessageBanner, ask } from "./MessageKinds";
+import { FieldNote, MessageBanner, ask } from "./MessageKinds";
 
 interface Draft {
   store: Store;
@@ -293,7 +293,7 @@ export function OrgPolicyPage({ store, down }: { store: Store; down: boolean }) 
         <section aria-labelledby="org-policy-preview">
           <h3 class="section-head" id="org-policy-preview">What Changes</h3>
           {preview.length > 0 && <ul class="preview">{preview.map((p) => <li key={p}>{p}</li>)}</ul>}
-          {warned.map((w) => <p key={w} class="hint attention">{w}</p>)}
+          {warned.map((w) => <FieldNote key={w} tone="attention">{w}</FieldNote>)}
         </section>
       )}
 

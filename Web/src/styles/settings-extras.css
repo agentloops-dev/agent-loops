@@ -26,7 +26,7 @@ dialog.sheet:has(.persona-sheet) { width: min(900px, calc(100vw - 32px)); max-he
 .persona-facts dd { margin: 0; overflow-wrap: anywhere; }
 .persona-file { border: 1px solid var(--paper-rule); border-radius: var(--radius-card); background: var(--paper-raised); padding: 14px; overflow: auto; max-height: 55vh; }
 .persona-file pre { margin: 6px 0 0; white-space: pre-wrap; font-family: var(--font-mono); }
-.persona-note { margin: 0 0 8px; padding: 10px; border-radius: 8px; background: color-mix(in srgb, var(--accent) 12%, transparent); }
+.persona-note { margin: 0 0 8px; padding: 10px; border-radius: var(--radius-control); background: color-mix(in srgb, var(--accent) 12%, transparent); }
 .persona-note.attention { background: color-mix(in srgb, var(--tint-warning) 14%, transparent); }
 .persona-diff { max-height: 55vh; overflow: auto; }
 @media (max-width: 640px) { .persona-preview { grid-template-columns: 1fr; } }
@@ -41,17 +41,17 @@ dialog.sheet:has(.persona-sheet) { width: min(900px, calc(100vw - 32px)); max-he
 .crowd-you { position: absolute; overflow: visible; }
 .crowd-each { position: absolute; right: 4px; bottom: 4px; }
 .multiplier-range { opacity: 0.7; }
-.multiplier-hero { font-size: clamp(3rem, 9vw, 5.5rem); font-weight: 700; line-height: 1.05; margin-top: 8px !important; margin-bottom: 48px !important; font-variant-numeric: tabular-nums; }
+.multiplier-hero { font-size: var(--type-metric); font-weight: 700; line-height: 1.05; margin-top: 8px !important; margin-bottom: 48px !important; font-variant-numeric: tabular-nums; }
 .multiplier-hero.empty { opacity: 0.55; margin-bottom: 8px !important; }
 .multiplier-stats { display: flex; gap: clamp(24px, 6vw, 72px); justify-content: center; }
 .multiplier-stat { display: flex; flex-direction: column; gap: 4px; }
-.multiplier-figure { font-size: 2.25rem; font-weight: 600; font-variant-numeric: tabular-nums; }
+.multiplier-figure { font-size: var(--type-title); font-weight: 600; font-variant-numeric: tabular-nums; }
 .multiplier-bests { margin-top: 28px !important; opacity: 0.75; font-variant-numeric: tabular-nums; }
 .multiplier-bests strong { font-weight: 600; }
 .multiplier-badges { display: flex; flex-direction: column; align-items: center; gap: 10px; margin-top: 24px; }
 .badge-row { display: flex; align-items: center; gap: 8px; }
-.badge { width: 30px; height: 30px; border-radius: 50%; display: inline-flex; align-items: center; justify-content: center;
-  color: var(--paper-on-fill); font-size: 15px; font-weight: 600; background: var(--accent);
+.badge { width: 30px; height: 30px; border-radius: var(--radius-round); display: inline-flex; align-items: center; justify-content: center;
+  color: var(--paper-on-fill); font-size: var(--type-supporting); font-weight: 600; background: var(--accent);
   cursor: default; }
 .badge.new { animation: badge-in 0.5s cubic-bezier(0.3, 1.6, 0.5, 1); }
 @keyframes badge-in { from { transform: scale(0); } to { transform: scale(1); } }

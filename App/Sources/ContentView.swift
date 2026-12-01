@@ -17,6 +17,8 @@ struct ContentView: View {
     /// ordinary thing to do here, and a list that hides itself when used is a list you
     /// have to keep fetching back.
     @State private var columns = NavigationSplitViewVisibility.all
+    /// Meeting mode (#7585): a meeting's session has the Transcript | Chat switch.
+    @AppStorage(FeatureFlag.meetingMode.key, store: WindowDefaults.store) private var meetingModeOn = false
 
     /// Put the file the selected agent asked about in front of the user.
     ///
@@ -164,6 +166,8 @@ struct ContentView: View {
         } else if case .review(let id)? = model.folderPage, let key = model.selectedFolderKey {
             // A change waiting for an OK, on its own page (#1472).
             ReviewDestination(id: id, folder: key).paperGround()
+        } else if model.folderPage == .artifacts, let key = model.selectedFolderKey {
+            ProjectArtifactsPage(folder: key).paperGround()
         } else if model.folderPage == .mcpServers, let key = model.selectedFolderKey {
             // A folder's MCP servers, from its row in the sidebar (#753).
             MCPServersView(folder: key).paperGround()
@@ -264,6 +268,22 @@ struct ContentView: View {
         }
         // No New Session button (#375): the folder's New session row, ⌘N and the
         // folder menu start one.
+        // A meeting's Transcript | Chat (#7585, gate 2): the transcript, or the session's own
+        // chat with the gap prompts and the agent's turns.
+        if meetingModeOn, let agent = chatAgent, model.meetings.meeting(for: agent.id) != nil {
+            ToolbarItem {
+                Picker(MeetingSwitchWords.help, selection: Binding(
+                    get: { model.meetings.showsChat.contains(agent.id) },
+                    set: { model.meetings.setShowsChat($0, for: agent.id) })) {
+                    Text(MeetingSwitchWords.transcript).tag(false)
+                    Text(MeetingSwitchWords.chat).tag(true)
+                }
+                .pickerStyle(.segmented)
+                .labelsHidden()
+                .fixedSize()
+                .help(MeetingSwitchWords.help)
+            }
+        }
         // Pin and Archive (#586), as the workflow page has them: the two things a session
         // is most often done with. Archive leaves the chat, as ⌥⌘⌫ does.
         if let agent = chatAgent {
@@ -459,6 +479,13 @@ struct ContentView: View {
                                     set: { requests.showsReportProblem = $0 })) {
             ReportProblemSheet().paperSheet()
         }
+        // Move Under Lead…, from the row's menu, the Session menu or VoiceOver (#7539).
+        .sheet(isPresented: Binding(get: { model.movingUnderLead != nil },
+                                    set: { if !$0 { model.movingUnderLead = nil } })) {
+            if let id = model.movingUnderLead, let agent = model.work.agent(id) {
+                MoveUnderLeadSheet(agent: agent).paperSheet()
+            }
+        }
         // An agent that needs its runtime signed in gets the sign-in, not an error.
         .sheet(isPresented: Binding(get: { model.signInRuntimeID != nil },
                                     set: { if !$0 { model.putAwaySignIn() } })) {
@@ -471,7 +498,7 @@ struct ContentView: View {
         .onChange(of: model.needsPersonCount, initial: true) { _, count in
             NSApp.dockTile.badgeLabel = count > 0 ? "\(count)" : nil
         }
-        // How the agents are, on the Dock tile's Blob (#1317), always (#2156). Set only when
+        // Show agent status on the Dock tile (#1317), always (#2156). Set only when
         // the mood changes; the image changes with no animation.
         .onChange(of: model.iconMood, initial: true) { _, mood in
             DockMood.show(mood)

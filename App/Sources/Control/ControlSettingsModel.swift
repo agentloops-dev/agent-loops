@@ -33,6 +33,7 @@ final class ControlSettingsModel {
     /// The person's warm pools (#5366), as the control plane last listed them, and when.
     private(set) var pools: [DaemonAPI.WarmPool] = []
     private(set) var poolsReadAt: Date?
+    private(set) var poolProjectNames: [String: String] = [:]
     /// False on a control plane before warm pools: the section is not drawn.
     private(set) var poolsHere = true
     /// Each provider's price an hour by size, from its New Machine form, for a pool's cost.
@@ -467,11 +468,13 @@ final class ControlSettingsModel {
 
     /// A code for a new client, or for a new host (frame G, Add by Code). A browser's is
     /// good only through the page's own listener (071 R2).
-    func startCode(forHost: Bool, browser: Bool = false) async -> DaemonAPI.ControlCodeShown? {
+    func startCode(forHost: Bool, browser: Bool = false, pendingSetup: Bool = false) async -> DaemonAPI.ControlCodeShown? {
         do {
             let shown: DaemonAPI.ControlCodeShown = if forHost {
                 // With an invite on the lock in the code, so the machine adds itself (#3491, D3).
-                try await LockState.invite(client.call(DaemonAPI.Method.hostsStartEnroll, returning: DaemonAPI.ControlCodeShown.self),
+                try await LockState.invite(client.call(DaemonAPI.Method.hostsStartEnroll,
+                    DaemonAPI.MachineEnroll(pendingSetup: pendingSetup && supportsPendingJoin ? true : nil),
+                    returning: DaemonAPI.ControlCodeShown.self),
                                            on: client, pins: LockPins(defaults: WindowDefaults.store, name: ControlConfig.lockPinName),
                                            account: ControlConfig.lockAccount)
             } else {
@@ -481,6 +484,27 @@ final class ControlSettingsModel {
             }
             problem = nil
             return shown
+        } catch let error as JSONRPCError {
+            problem = HostProblem.controlRefusal(error)
+        } catch {
+            problem = "The control plane can’t be reached."
+        }
+        return nil
+    }
+
+    private var supportsPendingJoin: Bool {
+        status?.capabilities?.contains(Capability.machinesPendingJoin1) == true
+    }
+
+    func retryPendingJoin(_ setup: String) async -> DaemonAPI.ControlCodeShown? {
+        do {
+            let reply = try await client.call(DaemonAPI.Method.hostsRetrySetup, DaemonAPI.MachineSetupRetryRequest(setupId: setup),
+                                              returning: DaemonAPI.MachineSetupRetryResult.self)
+            problem = nil
+            await refresh()
+            guard let code = reply.code else { return nil }
+            return await LockState.invite(code, on: client, pins: LockPins(defaults: WindowDefaults.store,
+                name: ControlConfig.lockPinName), account: ControlConfig.lockAccount)
         } catch let error as JSONRPCError {
             problem = HostProblem.controlRefusal(error)
         } catch {
@@ -547,7 +571,7 @@ final class ControlSettingsModel {
 
     func restart() async {
         // The control plane on this Mac is the host side's to restart (ControlSettingsView).
-        problem = "Restart the control plane from Agent Loops on this Mac."
+        problem = "Restart the control plane from Dragon Rider on this Mac."
         return
     }
 
@@ -555,8 +579,15 @@ final class ControlSettingsModel {
     /// and the section goes; one that cannot be reached keeps the last list, with its time.
     func loadPools() async {
         do {
-            pools = try await client.call(DaemonAPI.Method.poolList, DaemonAPI.Empty(), returning: DaemonAPI.WarmPools.self).pools
-            poolsReadAt = Date()
+            let listed = try await client.call(DaemonAPI.Method.poolList, DaemonAPI.Empty(),
+                                               returning: DaemonAPI.WarmPools.self).pools
+            let readAt = Date()
+            if listed.contains(where: { $0.projects?.isEmpty == false }),
+               let projects = try? await client.call(DaemonAPI.Method.projectsList, returning: DaemonAPI.ProjectList.self) {
+                poolProjectNames = Dictionary(uniqueKeysWithValues: projects.projects.map { ($0.id, $0.name) })
+            }
+            pools = listed
+            poolsReadAt = readAt
             poolsHere = true
             for provider in Set(pools.map(\.provider)) where poolPrices[provider] == nil {
                 guard case .success(let options) = await providerOptions(provider) else { continue }

@@ -61,7 +61,7 @@ func TestProblemReportWithoutLogOrWords(t *testing.T) {
 	t.Parallel()
 
 	got := problemReport(wire.ProblemReportRequest{Client: "Web page", ClientOS: "Safari"}, nil, "")
-	if got.Title != "A problem in Agent Loops" {
+	if got.Title != "A problem in Dragon Rider" {
 		t.Errorf("title %q", got.Title)
 	}
 	if strings.Contains(got.Body, "Recent log lines") || !strings.Contains(got.Body, "_Not given._") || !strings.Contains(got.Body, "- Runtime: none") {

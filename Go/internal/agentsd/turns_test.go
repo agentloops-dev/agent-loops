@@ -24,7 +24,7 @@ import (
 	"github.com/agentloops-dev/agent-loops/Go/internal/agentsd/acp"
 	"github.com/agentloops-dev/agent-loops/Go/internal/agentsd/diskjson"
 	"github.com/agentloops-dev/agent-loops/Go/internal/agentsd/store"
-	"github.com/agentloops-dev/agent-loops/Go/internal/browser"
+	"github.com/agentloops-dev/agent-loops/Go/internal/hostsetup"
 	"github.com/agentloops-dev/agent-loops/Go/wire"
 )
 
@@ -60,9 +60,6 @@ func TestMain(m *testing.M) {
 	releaseLayerHere = false
 	// The machine's memory pressure does not move a test's warm pool (#4514).
 	setPressureNow(func() string { return "" })
-	// The browser is Chrome for Testing, which a test fakes: never the machine's own Google
-	// Chrome, which GitHub's Linux runners have, with Xvfb (#5227).
-	browser.FindChrome = func() string { return "" }
 	// Nor does the load of the machine a test runs on raise machine.busy (#4578).
 	setCapacitySampler(func(context.Context) capacitySample { return capacitySample{} })
 	// No test asks the person's gh about merged pull requests unless it says so.
@@ -92,6 +89,7 @@ func TestMain(m *testing.M) {
 	// for a test that did not call fakeRuntimes. A test sees the runtimes it made, as a Linux
 	// runner with none installed sees them, and fakeRuntimes gives it the fake.
 	locateFor = locateMadeByATest
+	refuseOutsideCalls()
 	before := goleak.IgnoreCurrent()
 	code := m.Run()
 	if code == 0 {
@@ -204,7 +202,8 @@ type fakeRuntime struct {
 	systemPrompt string
 	// env is the environment the runtime was launched with: the process's own for a fake
 	// that is a process, the launch's for one in the test's process (#6143).
-	env []string
+	env      []string
+	onPrompt func(sdk.PromptRequest)
 }
 
 // getenv is a variable of the fake's environment, "" when it has none.
@@ -352,8 +351,18 @@ func (f *fakeRuntime) ResumeSession(_ context.Context, r sdk.ResumeSessionReques
 // one called signedout it wants a sign-in, as Cursor and Antigravity do (#1430).
 func (f *fakeRuntime) NewSession(_ context.Context, r sdk.NewSessionRequest) (sdk.NewSessionResponse, error) {
 	var out sdk.NewSessionResponse
-	if filepath.Base(r.Cwd) == "signedout" {
+	switch filepath.Base(r.Cwd) {
+	case "signedout":
 		return out, &sdk.RequestError{Code: authRequired, Message: "Authentication required"}
+	case "codex-revoked":
+		if err := os.Remove(filepath.Join(f.getenv("CODEX_HOME"), "auth.json")); err != nil {
+			return out, err
+		}
+		return out, &sdk.RequestError{Code: -32603, Message: "Internal error",
+			Data: map[string]any{"details": "Your access token could not be refreshed because your refresh token was revoked. You have been logged out."}}
+	case "codex-start-failed":
+		return out, &sdk.RequestError{Code: -32603, Message: "Internal error",
+			Data: map[string]any{"details": "Could not create the session directory"}}
 	}
 	b, _ := json.Marshal(r.Meta)
 	f.sandboxOff = strings.Contains(string(b), `"sandbox":{"enabled":false}`)
@@ -396,10 +405,20 @@ func (f *fakeRuntime) SetSessionConfigOption(_ context.Context, r sdk.SetSession
 
 func (f *fakeRuntime) Prompt(ctx context.Context, p sdk.PromptRequest) (sdk.PromptResponse, error) {
 	<-f.ready
+	if f.onPrompt != nil {
+		f.onPrompt(p)
+	}
 	// The person's words are the last text: ours (a preface, the brief) go before them.
 	text, before := fakePromptWords(p.Prompt)
 	say := func(s string) {
 		f.send(ctx, sdk.SessionNotification{SessionId: p.SessionId, Update: sdk.UpdateAgentMessageText(s)})
+	}
+	if text == hostsetup.SmokePrompt {
+		if f.getenv("AGENTS_FAKE_SMOKE_SPENT") == "1" {
+			return f.promptTypedLimit(ctx, p.SessionId, text, say)
+		}
+		say("Hello.")
+		return sdk.PromptResponse{StopReason: sdk.StopReasonEndTurn}, nil
 	}
 	// What it was told besides the words: its system prompt and what came before them.
 	if strings.Contains(text, "say your brief") {
@@ -427,8 +446,7 @@ func (f *fakeRuntime) Prompt(ctx context.Context, p sdk.PromptRequest) (sdk.Prom
 		return sdk.PromptResponse{StopReason: sdk.StopReasonCancelled}, nil
 	}
 	if strings.Contains(text, "wait for me") {
-		<-ctx.Done()
-		return sdk.PromptResponse{StopReason: sdk.StopReasonCancelled}, nil
+		return waitForMe(ctx, text, say), nil
 	}
 	// A pause before ending the turn, so a test can open an event wait on this agent
 	// first, as joining a lease's line does mid-turn (#2911).
@@ -510,6 +528,16 @@ func (f *fakeRuntime) Prompt(ctx context.Context, p sdk.PromptRequest) (sdk.Prom
 	say("I wrote hi.txt. ")
 	say("Anything else?")
 	return sdk.PromptResponse{StopReason: sdk.StopReasonEndTurn}, nil
+}
+
+// waitForMe waits to be cancelled; "talk, then wait for me" says something first, as a
+// replacement reading the old chat does (#8037).
+func waitForMe(ctx context.Context, text string, say func(string)) sdk.PromptResponse {
+	if strings.Contains(text, "talk, then wait for me") {
+		say("Reading the earlier session.")
+	}
+	<-ctx.Done()
+	return sdk.PromptResponse{StopReason: sdk.StopReasonCancelled}
 }
 
 // askToWrite asks for permission to write hi.txt. It is true, with the turn's answer,
@@ -717,9 +745,13 @@ func fakeRuntimeProcesses(t testing.TB) {
 // attachFakeRuntime is a fake runtime in the test's process, with the launch's environment.
 // Its end closes both pipes, as a process's exit does.
 func attachFakeRuntime(l acp.Launch) (acp.Attached, error) {
+	return attachObservedFakeRuntime(l, nil)
+}
+
+func attachObservedFakeRuntime(l acp.Launch, onPrompt func(sdk.PromptRequest)) (acp.Attached, error) {
 	inR, inW := io.Pipe()
 	outR, outW := io.Pipe()
-	f := &fakeRuntime{ready: make(chan struct{}), env: l.Env}
+	f := &fakeRuntime{ready: make(chan struct{}), env: l.Env, onPrompt: onPrompt}
 	f.conn = sdk.NewAgentSideConnection(f, outW, inR)
 	close(f.ready)
 	done := make(chan struct{})

@@ -23,7 +23,15 @@ starts lanes.
    queue, #5709). A push that fixes a red check or settles a conflict on the open PR does
    not lease `ci` (Alex, 2026-11-26, #7243). On a conflict with `main`, `git merge
    origin/main`, settle it and push without running the tests again.
-4. Fix that issue. Follow AGENTS.md. Verify only what you touch. Use
+4. Fix that issue. Follow AGENTS.md. For UI work, use the design system's tokens
+   and [standard components](../../docs/reference/design-system.md#components).
+   Do not make a new component in a feature. Add it to the shared design system,
+   update the component list, and explain the need in the pull request.
+   In OpenCode, do short searches and file reads in the current session. If the task
+   authorizes delegation and the work needs its own session, use Agent Loops
+   `start_session` within the folder's limits. OpenCode's built-in Task call can leave
+   the turn running until someone stops it.
+   Verify only what you touch. Use
    `scripts/build-cache.sh` for builds and tests, and hold the `build` lease only while
    that command runs. Run every build, test and lint in the foreground, with a timeout
    sized to the job, never in the background: nothing wakes you when a background

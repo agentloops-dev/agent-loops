@@ -11,7 +11,7 @@ import (
 	"github.com/agentloops-dev/agent-loops/Go/wire"
 )
 
-// Settings ▸ You ▸ Accounts (#3967): add puts an account with the same service and address in
+// Status ▸ Accounts (#3967): add puts an account with the same service and address in
 // place of the old one, and a value that looks like a secret is refused.
 func TestAccounts(t *testing.T) {
 	ctx := context.Background()

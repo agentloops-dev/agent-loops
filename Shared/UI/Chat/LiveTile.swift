@@ -155,7 +155,7 @@ struct LiveTile: View {
                     .resizable()
                     .interpolation(.medium)
                     .aspectRatio(contentMode: .fit)
-                    .clipShape(RoundedRectangle(cornerRadius: 6))
+                    .clipShape(RoundedRectangle(cornerRadius: Paper.Radius.control))
                     // A glance, not the whole chat: Open is for a closer look.
                     .frame(maxWidth: .infinity, maxHeight: Self.pictureHeight)
             } else {
@@ -180,7 +180,7 @@ struct LiveTile: View {
         .foregroundStyle(.secondary)
         .padding(20)
         .frame(maxWidth: .infinity, minHeight: 120)
-        .background(.quaternary.opacity(0.5), in: RoundedRectangle(cornerRadius: 6))
+        .background(.quaternary.opacity(0.5), in: RoundedRectangle(cornerRadius: Paper.Radius.control))
     }
 
     /// The picture's tallest, in points; the web page's is `.live-tile .desktop-tile-picture`.

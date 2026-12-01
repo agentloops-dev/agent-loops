@@ -151,18 +151,29 @@ func (p *Provider) call(r Request, values map[string]string, deadline time.Durat
 	status, header, answer, err := fetch(request, deadline)
 	if err != nil {
 		if errors.Is(err, context.DeadlineExceeded) {
-			return nil, Failure{Reason: strings.ToUpper(doing[:1]) + doing[1:] + " took longer than " + words(deadline) + "."}
+			return nil, Failure{Reason: strings.ToUpper(doing[:1]) + doing[1:] + " took longer than " + words(deadline) + ".", Again: true}
 		}
 		// Go's words name the address and the method, never a header.
 		return nil, Failure{Reason: "It can't be reached: " + parsed.Host + ".", Again: true}
 	}
 	if status < 200 || status > 299 {
 		// Too many requests, or the provider's own trouble, may pass (#1854).
-		again := status == http.StatusTooManyRequests || status >= 500
-		return nil, Failure{Reason: refusal(status, answer, parsed.Host), Again: again, After: retryAfter(header, time.Now()),
-			Status: status}
+		again := status == http.StatusRequestTimeout || status == http.StatusTooManyRequests || status >= 500
+		return nil, Failure{Reason: refusal(status, answer, parsed.Host), Again: again,
+			After: refusalDelay(status, header, time.Now()), Status: status}
 	}
 	return answer, nil
+}
+
+// refusalDelay also accepts the reset time some APIs return with a 429.
+func refusalDelay(status int, header http.Header, now time.Time) time.Duration {
+	after := retryAfter(header, now)
+	if status == http.StatusTooManyRequests && after == 0 {
+		if reset, err := strconv.ParseInt(header.Get("RateLimit-Reset"), 10, 64); err == nil {
+			return min(max(time.Unix(reset, 0).Sub(now), 0), 10*time.Minute)
+		}
+	}
+	return after
 }
 
 // retryAfter is how long a Retry-After header asks to wait, in seconds or until a date; none

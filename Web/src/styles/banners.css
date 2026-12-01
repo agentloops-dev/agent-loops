@@ -11,7 +11,7 @@
 .missing-folder-strip .quiet { color: var(--paper-secondary); }
 .ways-on { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
 /* Open File: the file changed on disk under unsaved typing (#1858). */
-.changed-on-disk { padding: 6px 10px; font-size: 0.8rem; background: var(--paper-well); border-bottom: 1px solid var(--paper-rule);
+.changed-on-disk { padding: 6px 10px; font-size: var(--type-fine); background: var(--paper-well); border-bottom: 1px solid var(--paper-rule);
   display: flex; flex-direction: column; gap: 6px; }
 .changed-on-disk p { margin: 0; }
 .changed-on-disk-diff { max-height: 240px; overflow: auto; }
@@ -21,7 +21,7 @@
 /* This Mac's host down, in the folders column (#83): said whole, never cut off. */
 .host-down { padding: 6px 8px 8px; }
 .host-down p { margin: 0 0 3px; }
-.host-down .strong { color: var(--tint-warning); font-size: 0.78125rem; }
+.host-down .strong { color: var(--tint-warning); font-size: var(--type-fine); }
 
 /* Shown only at some widths. */
 .narrow-only, .medium-only { display: none; }
@@ -41,7 +41,7 @@
   overflow-y: auto;
   background: var(--paper-raised);
   border: 1px solid var(--paper-rule);
-  border-radius: 12px;
+  border-radius: var(--radius-card);
   box-shadow: var(--shadow-floating);
   padding: 5px;
 }

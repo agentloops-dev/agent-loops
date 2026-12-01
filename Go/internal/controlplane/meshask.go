@@ -6,6 +6,7 @@ import (
 	"sync"
 
 	"github.com/agentloops-dev/agent-loops/Go/internal/controlplane/records"
+	"github.com/agentloops-dev/agent-loops/Go/wire"
 )
 
 // A copy asks the copy that holds a host for what only that copy can see of it (#7315): the
@@ -36,6 +37,9 @@ type peerMethod func(ctx context.Context, s *Service, host string, params json.R
 // peerMethods are the asks a copy answers.
 var peerMethods = map[string]peerMethod{
 	peerEligible: eligibleForPeer,
+	wire.NotifyMachineSetupChanged.Name: func(_ context.Context, s *Service, host string, _ json.RawMessage) (any, bool) {
+		return wire.Empty{}, s.router.Tell(host, wire.NotifyMachineSetupChanged.Name, wire.Empty{})
+	},
 }
 
 // peerAsks are the asks of this copy that wait for an answer, by id.

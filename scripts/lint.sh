@@ -5,26 +5,26 @@
 #                                     Mac, those for the branch's files: below)
 #   scripts/lint.sh --all             every linter, on a Mac too
 #   scripts/lint.sh --fix [linter…]   run each linter's fix mode first, then lint
-#   scripts/lint.sh --baseline        write the go, swift and dupes baselines again (below)
+#   scripts/lint.sh --baseline        refresh the go, swift, dupes and design token baselines
 #   scripts/lint.sh --tools DIR TOOL…  put the pinned binaries in DIR (CI): shellcheck,
 #                                     golangci-lint, govulncheck and deadcode (need Go), biome,
 #                                     swiftlint, jscpd;
 #                                     Linux x86_64 on Linux, macOS arm64 on a Mac
 #
 # Linters: shell (shellcheck), zsh (zsh -n), go (golangci-lint), govulncheck, deadcode, web (biome lint), knip (dead web code),
-# swift (SwiftLint), dupes (jscpd), checks (our own text checks). Their rules are in
+# swift (SwiftLint), dupes (jscpd), design-tokens and checks (our own text checks). Their rules are in
 # .shellcheckrc, Go/.golangci.yml, Web/biome.json, Web/knip.config.js and .swiftlint.yml. There is no Python
 # linter (#5645).
 #
 # On a Mac (not CI) with no linter named, only the linters for the files the branch changes
 # since its merge base with origin/main, committed or not, run (#4710): go, govulncheck and deadcode for
 # Go/ or Packages/Wire/, swift for *.swift or .swiftlint.yml, web and knip for Web/, shell and zsh for
-# a shell file or .shellcheckrc; checks and dupes always. A change to this script runs every
+# a shell file or .shellcheckrc; checks, design-tokens and dupes always. A change to this script runs every
 # one. It says which it skipped.
 #
 # Nx runs the linters, one target per language (#5672), as `scripts/nx.sh affected -t lint`
 # does and CI does: go:lint (go, govulncheck, deadcode), web:lint (web and knip, beside tsc and its own checks),
-# repo-lint:lint (shell, zsh, checks, dupes; lint/project.json) and swift-lint:lint (swift, in
+# repo-lint:lint (shell, zsh, checks, design-tokens, dupes; lint/project.json) and swift-lint:lint (swift, in
 # CI's macOS `swift-lint` job). Each is cached by its inputs, so a lint that passed at the same
 # files is not run again.
 #
@@ -71,7 +71,7 @@ JSCPD=5.4.2
 ZSH=5.9
 CACHE=${AGENTS_BUILD_CACHE:-$HOME/Library/Caches/Agents-build}
 
-ALL="shell zsh go govulncheck deadcode web knip swift dupes checks"
+ALL="shell zsh go govulncheck deadcode web knip swift dupes checks design-tokens"
 GO_BASELINE=Go/.golangci-baseline.txt
 SWIFT_BASELINE=.swiftlint-baseline.json
 DUPES_BASELINE=.jscpd-baseline.txt
@@ -136,7 +136,7 @@ done
 # changed_linters: the linters for the files this branch changes since its merge base with
 # origin/main, committed or not; every one when that cannot be told or this script changed.
 changed_linters() {
-	local base f line want=" checks dupes " l out=
+	local base f line want=" checks dupes design-tokens " l out=
 	base=$(git merge-base origin/main HEAD 2>/dev/null) || { echo "$ALL"; return; }
 	while IFS= read -r f; do
 		[ -n "$f" ] || continue
@@ -163,7 +163,7 @@ changed_linters() {
 }
 
 if [ "$baseline" = 1 ]; then
-	linters=${*:-go swift dupes}
+	linters=${*:-go swift dupes design-tokens}
 elif [ $# -gt 0 ]; then
 	linters=$*
 elif [ "$all" = 0 ] && [ "$(uname -s)" = Darwin ] && [ -z "${CI:-}" ]; then
@@ -473,6 +473,15 @@ run_checks() {
 	python3 .agents/skills/release/scripts/release-plan.py --selftest || status=1
 	python3 .agents/skills/release/scripts/advisory.py --selftest || status=1
 	return $status
+}
+
+run_design-tokens() {
+	if [ "$baseline" = 1 ]; then
+		python3 scripts/check-design-tokens.py --prune-baseline
+	else
+		python3 scripts/check-design-tokens.py --selftest &&
+			python3 scripts/check-design-tokens.py
+	fi
 }
 
 summary=${GITHUB_STEP_SUMMARY:-/dev/null}

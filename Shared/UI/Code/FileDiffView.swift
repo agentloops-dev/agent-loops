@@ -65,7 +65,7 @@ struct FileDiffView: View {
         }
         .textSelection(.enabled)
         .padding(.vertical, 6)
-        .paperWell(in: RoundedRectangle(cornerRadius: 8))
+        .paperWell(in: RoundedRectangle(cornerRadius: Paper.Radius.card))
         .onAppear(perform: makeDocuments)
         .onChange(of: newText) { makeDocuments() }
     }

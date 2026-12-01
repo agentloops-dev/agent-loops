@@ -24,7 +24,7 @@ type paletteToken struct{ name, light, dark string }
 type role string
 
 const (
-	roleBrand     role = "accent"         // "Agent Loops", the agent's name, the spinner
+	roleBrand     role = "accent"         // "Dragon Rider", the agent's name, the spinner
 	roleYou       role = "secondary"      // "you"
 	roleQuiet     role = "tertiary"       // tool calls, hints, counts, times
 	roleAttention role = "tint.attention" // a card: needs you

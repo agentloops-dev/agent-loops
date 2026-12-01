@@ -17,6 +17,7 @@ import (
 	"errors"
 	"fmt"
 	"maps"
+	"path"
 	"regexp"
 	"slices"
 	"strconv"
@@ -109,28 +110,44 @@ type Record struct {
 	Heads    []blobstore.Digest `json:"heads,omitempty"`
 	Versions int                `json:"versions"`
 	Deleted  bool               `json:"deleted,omitempty"`
+	Size     *int64             `json:"size,omitempty"`
 	Created  time.Time          `json:"created"`
 	Updated  time.Time          `json:"updated"`
 	// Last is the newest version's log line, so a line whose write was lost after the record
 	// moved is written again by the next put, and read from here until then.
-	Last Entry `json:"last"`
+	Source     *Source                `json:"source,omitempty"`
+	Branches   map[string]BranchHeads `json:"branches,omitempty"`
+	Last       Entry                  `json:"last"`
+	ChainStart int                    `json:"chainStart,omitempty"`
+	Seal       *recordSeal            `json:"seal,omitempty"`
 }
 
 // Entry is one line of the log: a version, without its layers.
 type Entry struct {
-	Number    int                `json:"n"`
-	Digest    blobstore.Digest   `json:"digest"`
-	Parents   []blobstore.Digest `json:"parents,omitempty"`
-	Created   time.Time          `json:"created"`
-	Author    string             `json:"author"`
-	Capture   string             `json:"capture,omitempty"`
-	Tombstone bool               `json:"tombstone,omitempty"`
+	Branch      string             `json:"-"`
+	Revision    string             `json:"-"`
+	Restored    bool               `json:"restored,omitempty"`
+	CaptureID   string             `json:"captureID,omitempty"`
+	Number      int                `json:"n"`
+	Digest      blobstore.Digest   `json:"digest"`
+	Parents     []blobstore.Digest `json:"parents,omitempty"`
+	Created     time.Time          `json:"created"`
+	Author      string             `json:"author"`
+	Capture     string             `json:"capture,omitempty"`
+	Tombstone   bool               `json:"tombstone,omitempty"`
+	Previous    blobstore.Digest   `json:"previous,omitempty"`
+	RetainUntil *time.Time         `json:"retainUntil,omitempty"`
+	InitialHold bool               `json:"initialHold,omitempty"`
+	LockMode    string             `json:"lockMode,omitempty"`
+	Hold        bool               `json:"-"`
+	Enforcement string             `json:"enforcement,omitempty"`
 }
 
 // Version is a version with its files.
 type Version struct {
 	Entry
-	Layers []ocispec.Descriptor
+	Layers  []ocispec.Descriptor
+	Subject *ocispec.Descriptor
 }
 
 // Layer is one file to put.
@@ -151,23 +168,33 @@ type Put struct {
 	Capture string
 	// Author is who made it, recorded by the caller from who called: person:<id>,
 	// session:<id> or unknown. Session is the session's id when there is one.
-	Author, Session string
-	Tombstone       bool
-	Layers          []Layer
+	Author, Session             string
+	Tombstone                   bool
+	Subject                     Ref
+	Layers                      []Layer
+	Source                      *Source
+	Branch, Revision, CaptureID string
+	Restored                    bool
+	expectedHead                blobstore.Digest
+	ResolutionBranch            string
 }
 
 // Store is the artifacts of one organisation.
 type Store struct {
-	blobs   blobstore.Store
-	records store.Store
-	prefix  string
-	now     func() time.Time
+	blobs      blobstore.Store
+	records    store.Store
+	prefix     string
+	now        func() time.Time
+	bucket     *blobstore.Bucket
+	folderLock func(context.Context, string) (func(), error)
+	controlKey func() ([]byte, []byte)
 }
 
 // New is the artifacts kept in records under prefix ("" or ending in "/"), with their bytes
 // in blobs.
 func New(blobs blobstore.Store, records store.Store, prefix string) *Store {
-	return &Store{blobs: blobs, records: records, prefix: prefix, now: time.Now}
+	bucket, _ := blobs.(*blobstore.Bucket)
+	return &Store{bucket: bucket, blobs: blobs, records: records, prefix: prefix, now: time.Now, folderLock: store.FolderLock(records)}
 }
 
 func (s *Store) dir() string { return s.prefix + "by-id/" }
@@ -180,37 +207,56 @@ func (s *Store) entryKey(id string, n int) string {
 
 // Put makes a new version, and the record with the first one. It answers the record as it
 // now is, the version, and whether the artifact has more than one head.
-func (s *Store) Put(ctx context.Context, p Put) (Record, Version, bool, error) {
+func (s *Store) Put(ctx context.Context, p Put) (_ Record, _ Version, _ bool, resultErr error) {
 	if err := checkPut(p); err != nil {
 		return Record{}, Version{}, false, err
 	}
-	layers, err := s.putLayers(ctx, p)
+	unlock, err := s.policyTransaction(ctx)
 	if err != nil {
 		return Record{}, Version{}, false, err
 	}
+	defer func() { resultErr = errors.Join(resultErr, unlock()) }()
+	subject, err := s.pinSubject(ctx, p)
+	if err != nil {
+		return Record{}, Version{}, false, err
+	}
+	var layers []ocispec.Descriptor
 	for range writeTries {
 		rec, tag, err := s.read(ctx, p.ID)
 		if err != nil {
 			return Record{}, Version{}, false, err
 		}
-		if rec != nil {
-			if rec.Topic != p.Topic {
-				return Record{}, Version{}, false, ErrNotFound
-			}
-			if p.Kind != "" && p.Kind != rec.Kind {
-				return Record{}, Version{}, false, fmt.Errorf("%w: %s is a %s; its kind does not change", ErrInvalid, p.ID, rec.Kind)
-			}
-			if rec.Versions >= MaxVersions {
-				return Record{}, Version{}, false, fmt.Errorf("%w: %s has %d versions, the most an artifact keeps", ErrLimit, p.ID, MaxVersions)
-			}
-			if err := s.repairLast(ctx, rec); err != nil {
-				return Record{}, Version{}, false, err
-			}
-		} else if err := s.checkNew(ctx, p); err != nil {
+		p, existing, err := s.preparePut(ctx, rec, p)
+		if err != nil {
 			return Record{}, Version{}, false, err
 		}
-		next, version, diverged, err := s.nextRecord(ctx, rec, p, layers)
+		if existing.Digest != "" {
+			return *rec, existing, len(rec.DocumentHead(p.Branch).Heads) > 1, nil
+		}
+		policy, err := s.checkPolicy(ctx, rec, p)
 		if err != nil {
+			return Record{}, Version{}, false, err
+		}
+		if layers == nil {
+			layers, err = s.putLayers(ctx, p)
+			if err != nil {
+				return Record{}, Version{}, false, err
+			}
+		}
+		next, version, diverged, err := s.nextRecord(ctx, rec, p, layers, policy, subject)
+		if err != nil {
+			return Record{}, Version{}, false, err
+		}
+		if err := s.sealRecord(&next); err != nil {
+			return Record{}, Version{}, false, err
+		}
+		if err := s.protectNewVersion(ctx, &next.Last, policy); err != nil {
+			return Record{}, Version{}, false, err
+		}
+		version.Entry = next.Last
+		version.Hold = next.Last.InitialHold
+
+		if err := s.indexReferrer(ctx, p.Topic, subject, version.Digest); err != nil {
 			return Record{}, Version{}, false, err
 		}
 		if err := s.writeRecord(ctx, next, tag, rec == nil); err != nil {
@@ -226,6 +272,44 @@ func (s *Store) Put(ctx context.Context, p Put) (Record, Version, bool, error) {
 		return next, version, diverged, nil
 	}
 	return Record{}, Version{}, false, &store.ConflictError{Key: s.recordKey(p.ID)}
+}
+
+func (s *Store) preparePut(ctx context.Context, rec *Record, p Put) (Put, Version, error) {
+	p, err := sourceForResolution(rec, p)
+	if err != nil {
+		return p, Version{}, err
+	}
+	if version, found, err := s.captured(ctx, rec, p); found || err != nil {
+		return p, version, err
+	}
+	if err := s.checkRecordForPut(ctx, rec, p); err != nil {
+		return p, Version{}, err
+	}
+	version, _, err := s.unchangedDocument(ctx, rec, p)
+	return p, version, err
+}
+
+func (s *Store) checkRecordForPut(ctx context.Context, rec *Record, p Put) error {
+	switch {
+	case rec != nil && rec.Source != nil && !p.Tombstone &&
+		(len(p.Layers) != 1 || p.Layers[0].Title != path.Base(rec.Source.Path)):
+		return fmt.Errorf("%w: use the document's bound file", ErrInvalid)
+	case rec != nil && p.Source != nil && rec.Source != nil && *p.Source != *rec.Source:
+		return fmt.Errorf("%w: this artifact has a different source", ErrInvalid)
+	case rec != nil && rec.Source != nil && rec.Source.Mode == Tracked && p.Source == nil && !p.Tombstone:
+		return fmt.Errorf("%w: a tracked version needs a branch", ErrInvalid)
+	case p.expectedHead != "" && (rec == nil || !rec.matchesHead(p.Branch, p.expectedHead) || rec.Deleted):
+		return &store.ConflictError{Key: s.recordKey(p.ID)}
+	case rec == nil:
+		return s.checkNew(ctx, p)
+	case rec.Topic != p.Topic:
+		return ErrNotFound
+	case p.Kind != "" && p.Kind != rec.Kind:
+		return fmt.Errorf("%w: %s is a %s; its kind does not change", ErrInvalid, p.ID, rec.Kind)
+	case rec.Versions >= MaxVersions:
+		return fmt.Errorf("%w: %s has %d versions, the most an artifact keeps", ErrLimit, p.ID, MaxVersions)
+	}
+	return s.repairLast(ctx, rec)
 }
 
 func (s *Store) checkNew(ctx context.Context, p Put) error {
@@ -272,7 +356,7 @@ func (s *Store) putLayers(ctx context.Context, p Put) ([]ocispec.Descriptor, err
 
 // nextRecord makes the version's manifest against rec (nil for a new artifact), stores it,
 // and returns the record that points at it.
-func (s *Store) nextRecord(ctx context.Context, rec *Record, p Put, layers []ocispec.Descriptor) (Record, Version, bool, error) {
+func (s *Store) nextRecord(ctx context.Context, rec *Record, p Put, layers []ocispec.Descriptor, policy Policy, subject *ocispec.Descriptor) (Record, Version, bool, error) {
 	now := s.now().UTC().Truncate(time.Millisecond)
 	var next Record
 	if rec == nil {
@@ -281,6 +365,9 @@ func (s *Store) nextRecord(ctx context.Context, rec *Record, p Put, layers []oci
 		next = *rec
 		next.Labels = maps.Clone(rec.Labels)
 		next.Heads = slices.Clone(rec.Heads)
+	}
+	if p.Source != nil {
+		next.Source = p.Source
 	}
 	if p.Name != "" {
 		next.Name = p.Name
@@ -293,6 +380,11 @@ func (s *Store) nextRecord(ctx context.Context, rec *Record, p Put, layers []oci
 	}
 	next.Versions++
 	next.Updated = now
+	var size int64
+	for _, layer := range visibleLayers(layers) {
+		size += layer.Size
+	}
+	next.Size = &size
 
 	capture := p.Capture
 	if capture == "" {
@@ -311,6 +403,15 @@ func (s *Store) nextRecord(ctx context.Context, rec *Record, p Put, layers []oci
 	if p.Session != "" {
 		annotations[annotationSession] = p.Session
 	}
+	if p.Branch != "" {
+		annotations[ocispec.AnnotationRefName] = p.Branch
+	}
+	if p.Revision != "" {
+		annotations[ocispec.AnnotationRevision] = p.Revision
+	}
+	if p.CaptureID != "" {
+		annotations["dev.agentloops.capture.id"] = p.CaptureID
+	}
 	for k, v := range next.Labels {
 		annotations[annotationLabel+k] = v
 	}
@@ -324,6 +425,7 @@ func (s *Store) nextRecord(ctx context.Context, rec *Record, p Put, layers []oci
 		ArtifactType: artifactType,
 		Config:       ocispec.DescriptorEmptyJSON,
 		Layers:       layers,
+		Subject:      subject,
 		Annotations:  annotations,
 	}
 	data, err := json.Marshal(manifest)
@@ -338,7 +440,7 @@ func (s *Store) nextRecord(ctx context.Context, rec *Record, p Put, layers []oci
 		return Record{}, Version{}, false, err
 	}
 
-	heads, err := moveHeads(rec, p.Parents, info.Digest)
+	heads, err := next.updateHeads(rec, p, info.Digest)
 	if err != nil {
 		return Record{}, Version{}, false, err
 	}
@@ -348,10 +450,28 @@ func (s *Store) nextRecord(ctx context.Context, rec *Record, p Put, layers []oci
 		next.Heads = heads
 	}
 	next.Deleted = p.Tombstone
-	entry := Entry{Number: next.Versions, Digest: info.Digest, Parents: slices.Clone(p.Parents), Created: now,
+	entry := Entry{Branch: p.Branch, Revision: p.Revision, Restored: p.Restored, CaptureID: p.CaptureID, Number: next.Versions, Digest: info.Digest, Parents: slices.Clone(p.Parents), Created: now,
 		Author: p.Author, Capture: capture, Tombstone: p.Tombstone}
+	if policy.RetainDays > 0 {
+		until := now.AddDate(0, 0, policy.RetainDays)
+		entry.RetainUntil = &until
+	}
+	if s.controlKey != nil && s.folderLock != nil {
+		switch {
+		case rec == nil:
+			next.ChainStart = 1
+		case next.ChainStart == 0:
+			next.ChainStart = next.Versions
+			entry.Previous, err = s.legacyDigest(ctx, *rec, rec.Versions)
+			if err != nil {
+				return Record{}, Version{}, false, err
+			}
+		default:
+			entry.Previous = entryDigest(rec.Last)
+		}
+	}
 	next.Last = entry
-	return next, Version{Entry: entry, Layers: visibleLayers(layers)}, len(heads) > 1, nil
+	return next, Version{Entry: entry, Layers: visibleLayers(layers), Subject: subject}, len(heads) > 1, nil
 }
 
 // moveHeads is the heads after a version with these parents: each parent that is a head is
@@ -379,9 +499,19 @@ func (s *Store) read(ctx context.Context, id string) (*Record, string, error) {
 	if err != nil || o == nil {
 		return nil, "", err
 	}
+	if len(o.Data) > maxRecordBytes {
+		return nil, "", fmt.Errorf("%w: record exceeds its size limit", ErrIntegrity)
+	}
 	var rec Record
 	if err := json.Unmarshal(o.Data, &rec); err != nil {
 		return nil, "", fmt.Errorf("artifacts: %s's record is not readable: %w", id, err)
+	}
+	if rec.ID != id || rec.Versions < 1 || rec.Versions > MaxVersions ||
+		rec.Last.Number != rec.Versions || rec.Head != rec.Last.Digest {
+		return nil, "", fmt.Errorf("%w: record and head differ", ErrIntegrity)
+	}
+	if err := s.checkSeal(ctx, rec); err != nil {
+		return nil, "", err
 	}
 	return &rec, o.ETag, nil
 }
@@ -413,7 +543,7 @@ func (s *Store) writeEntry(ctx context.Context, id string, e Entry) error {
 	// store-bounds: kind=document; count=10_000 an artifact; size=4KiB a record; age=until-deleted; applied=on write (refused)
 	_, err = s.records.Put(ctx, s.entryKey(id, e.Number), data, store.Absent)
 	if store.IsConflict(err) {
-		return nil
+		return s.repairEntry(ctx, id, e, data)
 	}
 	return err
 }
@@ -424,7 +554,11 @@ func (s *Store) repairLast(ctx context.Context, rec *Record) error {
 		return nil
 	}
 	o, err := s.records.Get(ctx, s.entryKey(rec.ID, rec.Last.Number))
-	if err != nil || o != nil {
+	if err != nil {
+		return err
+	}
+	if o != nil {
+		_, err := s.entryAt(ctx, *rec, rec.Last.Number)
 		return err
 	}
 	return s.writeEntry(ctx, rec.ID, rec.Last)
@@ -465,6 +599,22 @@ func (s *Store) Get(ctx context.Context, ref Ref) (Record, Version, error) {
 			return Record{}, Version{}, err
 		}
 		v, err := versionOf(d, manifest)
+		if err != nil {
+			return Record{}, Version{}, err
+		}
+		if v.Number > rec.Versions {
+			return Record{}, Version{}, ErrNotFound
+		}
+		entry, err := s.entryAt(ctx, rec, v.Number)
+		if err != nil {
+			return Record{}, Version{}, err
+		}
+		if entry.Digest != d {
+			return Record{}, Version{}, ErrNotFound
+		}
+		v.Entry = entry
+		v.setGitMetadata(manifest)
+		err = s.applyLock(ctx, rec.ID, &v.Entry)
 		return rec, v, err
 	}
 	rec, err := s.Record(ctx, ref.Topic, ref.ID)
@@ -475,7 +625,13 @@ func (s *Store) Get(ctx context.Context, ref Ref) (Record, Version, error) {
 	if err != nil {
 		return Record{}, Version{}, err
 	}
-	v, err := versionOf(rec.Head, manifest)
+	entry, err := s.entryAt(ctx, rec, rec.Versions)
+	if err != nil {
+		return Record{}, Version{}, err
+	}
+	v := Version{Entry: entry, Layers: visibleLayers(manifest.Layers), Subject: manifest.Subject}
+	v.setGitMetadata(manifest)
+	err = s.applyLock(ctx, rec.ID, &v.Entry)
 	return rec, v, err
 }
 
@@ -503,6 +659,11 @@ func (s *Store) Content(ctx context.Context, v Version) ([][]byte, error) {
 // from the newest), at most limit (0 is DefaultVersionsLimit). next is the before of the next
 // page, 0 on the last.
 func (s *Store) Versions(ctx context.Context, topic, id string, before, limit int) ([]Entry, int, error) {
+	return s.BranchVersions(ctx, topic, id, "", before, limit)
+}
+
+// BranchVersions restricts tracked history to captures on one branch.
+func (s *Store) BranchVersions(ctx context.Context, topic, id, branch string, before, limit int) ([]Entry, int, error) {
 	rec, err := s.Record(ctx, topic, id)
 	if err != nil {
 		return nil, 0, err
@@ -519,23 +680,23 @@ func (s *Store) Versions(ctx context.Context, topic, id string, before, limit in
 	}
 	var out []Entry
 	n := top
-	for ; n >= 1 && len(out) < limit; n-- {
-		if n == rec.Last.Number {
-			out = append(out, rec.Last)
-			continue
-		}
-		o, err := s.records.Get(ctx, s.entryKey(id, n))
+	for ; n >= 1 && len(out) < limit && top-n < MaxVersionsLimit; n-- {
+		e, err := s.entryAt(ctx, rec, n)
 		if err != nil {
 			return nil, 0, err
 		}
-		if o == nil {
-			// Not written, and not the newest: a lost line from before the repair. Skip it;
-			// the version is still in the store by its digest.
+		if rec.Source != nil && rec.Source.Mode == Tracked {
+			manifest, err := s.manifest(ctx, e.Digest)
+			if err != nil {
+				return nil, 0, err
+			}
+			e.setGitMetadata(manifest)
+		}
+		if branch != "" && e.Branch != branch {
 			continue
 		}
-		var e Entry
-		if err := json.Unmarshal(o.Data, &e); err != nil {
-			return nil, 0, fmt.Errorf("artifacts: %s's log line %d is not readable: %w", id, n, err)
+		if err := s.applyLock(ctx, id, &e); err != nil {
+			return nil, 0, err
 		}
 		out = append(out, e)
 	}
@@ -562,6 +723,11 @@ func (s *Store) manifest(ctx context.Context, d blobstore.Digest) (ocispec.Manif
 	return m, nil
 }
 
+func (e *Entry) setGitMetadata(m ocispec.Manifest) {
+	e.Branch = m.Annotations[ocispec.AnnotationRefName]
+	e.Revision = m.Annotations[ocispec.AnnotationRevision]
+}
+
 func versionOf(d blobstore.Digest, m ocispec.Manifest) (Version, error) {
 	a := m.Annotations
 	n, err := strconv.Atoi(a[annotationNumber])
@@ -576,7 +742,7 @@ func versionOf(d blobstore.Digest, m ocispec.Manifest) (Version, error) {
 	return Version{
 		Entry: Entry{Number: n, Digest: d, Parents: parents, Created: created, Author: a[annotationAuthor],
 			Capture: a[annotationCapture], Tombstone: m.ArtifactType == tombstoneType},
-		Layers: visibleLayers(m.Layers),
+		Layers: visibleLayers(m.Layers), Subject: m.Subject,
 	}, nil
 }
 
@@ -601,6 +767,9 @@ var (
 )
 
 func checkPut(p Put) error {
+	if err := p.checkSource(); err != nil {
+		return err
+	}
 	if err := checkTopic(p.Topic); err != nil {
 		return err
 	}

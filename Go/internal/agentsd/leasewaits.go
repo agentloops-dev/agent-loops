@@ -108,6 +108,7 @@ func (d *Daemon) reconcileLineWaits() {
 		agent wire.UUID
 		name  wire.ResourceName
 		held  bool
+		lease wire.Lease
 	}
 	at := now()
 	var orphans []orphan
@@ -120,12 +121,15 @@ func (d *Daemon) reconcileLineWaits() {
 		if e != nil && lineIndex(e, a.ID) >= 0 {
 			continue
 		}
+		var lease wire.Lease
 		held := e != nil && holderIndex(e, a.ID) >= 0
-		if !held {
+		if held {
+			lease = e.Leases[holderIndex(e, a.ID)]
+		} else {
 			// Its place is kept, as of when its wait began (#4041).
 			d.keepPlace(a.ID, keptPlace{Resource: name, AskedAt: a.EventWait.Since, Until: keptUntil(a.EventWait, at.Time())})
 		}
-		orphans = append(orphans, orphan{a.ID, name, held})
+		orphans = append(orphans, orphan{a.ID, name, held, lease})
 	}
 	if len(orphans) > 0 {
 		d.leasesChanged()
@@ -134,8 +138,8 @@ func (d *Daemon) reconcileLineWaits() {
 	d.settle(loaded)
 	for _, o := range orphans {
 		if o.held {
-			// Its grant came and was told; only the wait was left.
-			d.endWait(o.agent, "agent", true)
+			// Its grant was saved but the wait never saw it (the daemon stopped between the two).
+			d.wakeSavedGrant(o.agent, o.name, o.lease)
 			continue
 		}
 		a := d.Store.Agent(o.agent)
@@ -161,6 +165,31 @@ func (d *Daemon) reconcileLineWaits() {
 }
 
 func lostPlaceWords(name wire.ResourceName) string {
-	return "Your wait for your turn with " + string(name) + " ended: when Agent Loops started again, you were no longer in its line. " +
+	return "Your wait for your turn with " + string(name) + " ended: when Dragon Rider started again, you were no longer in its line. " +
 		"Call lease_resource again if you still need it: you keep your place in its line."
+}
+
+// wakeSavedGrant ends the open line wait of an agent that holds name already and queues its
+// resume prompt once (#8031). The grant's event is the one in the log when the daemon
+// stopped after appending it; else it is raised now. Either way the wake is the ordinary one,
+// so a later replay of the event finds the wait ended.
+func (d *Daemon) wakeSavedGrant(agent wire.UUID, name wire.ResourceName, l wire.Lease) {
+	a := d.Store.Agent(agent)
+	if a == nil || a.EventWait == nil || a.EventWait.Ending != nil {
+		return
+	}
+	var logged *wire.Event
+	d.eventMu.Lock()
+	for i := range d.eventList {
+		e := d.eventList[i]
+		if e.Name == "lease.granted" && e.Details["agent"] == string(agent) && e.Details["resource"] == string(name) && e.Position >= a.EventWait.From {
+			logged = &e
+		}
+	}
+	d.eventMu.Unlock()
+	if logged != nil {
+		d.wakeWait(*a, a.EventWait, *logged, "")
+		return
+	}
+	d.raiseLeaseEvent(leaseEvent{lease: l, granted: true})
 }

@@ -12,12 +12,11 @@ import (
 	"github.com/agentloops-dev/agent-loops/Go/wire"
 )
 
-// Bring Back from ‹machine›… from a client (#4640), as Send to ‹machine›… is (foldersend.go,
-// #4613): this host brings the branches back itself, through the control plane, as
-// bring_back does (bringthere.go), and the client only starts it and watches
-// bringBack/changed. The window was the relay before (#1473): a modal sheet for the whole
-// bring-back, and a bring-back lost with the window.
+// personSending identifies a transfer requested by a person in a client.
+var personSending = &wire.Agent{}
 
+// The host brings the branches back through the control plane. The client starts
+// the transfer and watches bringBack/changed for progress.
 type bringBackState struct {
 	bringMu sync.Mutex
 	// bringing are the bring-backs under way, by id.

@@ -37,12 +37,8 @@ type cookieStore interface {
 	expire(ctx context.Context, cs []*network.Cookie) error
 }
 
-// Installed is whether this machine has a browser to start: Google Chrome (#5207), or a
-// Chromium downloaded into Playwright's browsers folder.
+// Installed reports whether the Chromium download exists.
 func (m *Machine) Installed() bool {
-	if m.chromeExe() != "" {
-		return true
-	}
 	entries, err := os.ReadDir(m.Binaries)
 	return err == nil && len(entries) > 0
 }
@@ -100,7 +96,7 @@ func (m *Machine) Clear(ctx context.Context, site string) error {
 	if p == nil {
 		return errors.New("the browser stopped")
 	}
-	profile := m.profileOf(p)
+	profile := m.Profile
 	origins := m.knownOrigins(p, site)
 	cookies := 0
 	var keep []*network.Cookie

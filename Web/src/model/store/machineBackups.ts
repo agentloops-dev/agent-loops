@@ -1,5 +1,5 @@
 // Part of the Store (#5384): machineBackups.
-import type { BackupRestoreResult, BackupSettings, BackupState, ConnectAnotherRequest, DailyChecksSettings, DriveApproval, WakeSettings, PlaneMoveAsk } from "../../protocol/generated";
+import type { BackupRestoreResult, BackupSettings, BackupState, ConnectAnotherRequest, DriveApproval, WakeSettings, PlaneMoveAsk } from "../../protocol/generated";
 import { describe } from "../errors";
 import type { Store } from "../store";
 
@@ -97,24 +97,6 @@ export const machineBackupsMethods = {
       this.wakeSettings.value = await this.link.call("wake/set", { ...before, ...change }, this.macHostID.value);
     } catch (error) {
       this.wakeSettings.value = before;
-      this.say(describe(error));
-    }
-  },
-  /** Settings ▸ Workflows' daily checks (#3355, #5853), asked when the section is shown. */
-  loadDailyChecks(this: Store): void {
-    void this.link.call("dailyChecks/settings", {}, this.macHostID.value).then(
-      (settings) => { this.dailyChecks.value = settings; },
-      () => { /* too old to know the method: the control stays out. */ },
-    );
-  },
-  /** The person turned the daily checks on or off, or chose how often they run (#3355, #5853). */
-  async setDailyChecks(this: Store, settings: DailyChecksSettings): Promise<void> {
-    const before = this.dailyChecks.value;
-    this.dailyChecks.value = settings;
-    try {
-      this.dailyChecks.value = await this.link.call("dailyChecks/setSettings", settings, this.macHostID.value);
-    } catch (error) {
-      this.dailyChecks.value = before;
       this.say(describe(error));
     }
   },

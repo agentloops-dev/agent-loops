@@ -150,11 +150,31 @@ public struct AutoPick: Codable, Sendable, Hashable {
     }
 }
 
-/// The person's Auto settings: the order, the runtimes left out and their own cells.
+public enum AutoSelectionMode: String, Codable, Sendable, Hashable {
+    case ordered, weighted
+}
+
+/// The person's Auto settings: selection, runtime order, exclusions and mappings.
+public enum AllowanceContinuation: String, Codable, Sendable, Hashable, CaseIterable {
+    case off, whenBack, newSession
+
+    public var title: String {
+        switch self {
+        case .off: "Off"
+        case .whenBack: "Continue when back"
+        case .newSession: "Continue in new session"
+        }
+    }
+}
+
 public struct AutoSettings: Codable, Sendable, Hashable {
     public var order: [String]
     public var excluded: [String]
     public var overrides: [AutoOverride]
+    public var selectionMode: AutoSelectionMode?
+    public var weights: [String: Int]?
+    public var allowanceContinuation: AllowanceContinuation?
+    public var selectionRevision: Int?
     public var setBy: DaemonAPI.PolicySetBy?
 
     public init(order: [String] = [], excluded: [String] = [], overrides: [AutoOverride] = [], setBy: DaemonAPI.PolicySetBy? = nil) {
@@ -169,10 +189,14 @@ public struct AutoSettings: Codable, Sendable, Hashable {
         order = try c.decodeIfPresent([String].self, forKey: .order) ?? []
         excluded = try c.decodeIfPresent([String].self, forKey: .excluded) ?? []
         overrides = try c.decodeIfPresent([AutoOverride].self, forKey: .overrides) ?? []
+        selectionMode = try c.decodeIfPresent(AutoSelectionMode.self, forKey: .selectionMode)
+        weights = try c.decodeIfPresent([String: Int].self, forKey: .weights)
+        allowanceContinuation = try c.decodeIfPresent(AllowanceContinuation.self, forKey: .allowanceContinuation)
+        selectionRevision = try c.decodeIfPresent(Int.self, forKey: .selectionRevision)
         setBy = try c.decodeIfPresent(DaemonAPI.PolicySetBy.self, forKey: .setBy)
     }
 
-    private enum CodingKeys: String, CodingKey { case order, excluded, overrides, setBy }
+    private enum CodingKeys: String, CodingKey { case order, excluded, overrides, selectionMode, weights, allowanceContinuation, selectionRevision, setBy }
 
     /// These settings with a cell set to the person's own value, or back to the shipped one
     /// when `native` is nil.

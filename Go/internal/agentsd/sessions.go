@@ -122,13 +122,13 @@ func (d *Daemon) findSession(value, folder string) (*wire.Agent, string) {
 
 func labelsLine(a *wire.Agent) string {
 	if len(a.Labels) == 0 {
-		return ""
+		return workRefsLine(a)
 	}
 	var each []string
 	for _, l := range a.Labels {
 		each = append(each, l.Value+" ("+string(l.Owner)+")")
 	}
-	return " Labels: " + strings.Join(each, ", ") + "."
+	return " Labels: " + strings.Join(each, ", ") + "." + workRefsLine(a)
 }
 
 // listSessions is list_sessions: not archived first, most recent first, a page at a time.
@@ -564,7 +564,7 @@ func (d *Daemon) readSession(caller wire.UUID, args map[string]json.RawMessage) 
 	if err != nil {
 		return sessionUnavailable, nil
 	}
-	return history(a, entries, historyHeader(a, caller)), nil
+	return history(a, entries, historyHeader(a, caller)+workRefsLine(a)), nil
 }
 
 // history is a session's record as read_session gives it, under header.

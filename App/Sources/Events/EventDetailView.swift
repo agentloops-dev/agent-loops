@@ -39,7 +39,7 @@ struct EventDetailView: View {
                         .textSelection(.enabled)
                         .padding(10)
                         .frame(maxWidth: .infinity, alignment: .leading)
-                        .paperWell(in: RoundedRectangle(cornerRadius: 6))
+                        .paperWell(in: RoundedRectangle(cornerRadius: Paper.Radius.control))
                     Button(copied ? "Copied" : "Copy as trigger") {
                         NSPasteboard.general.clearContents()
                         NSPasteboard.general.setString(trigger, forType: .string)

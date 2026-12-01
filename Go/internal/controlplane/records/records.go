@@ -28,7 +28,7 @@ import (
 const (
 	// store-bounds: kind=document; size=1MiB (16KiB a record, tombstones 1MiB more); age=until-deleted; applied=on write, and the hourly sweep forgets a client whose key expired
 	ClientsPrefix = "v1/clients/"
-	// store-bounds: kind=document; size=1MiB (32KiB a record, tombstones 1MiB more); age=until-deleted; applied=on write, and the hourly sweep removes a machine with no workspace whose key expired
+	// store-bounds: kind=document; size=1MiB for standalone machines (32KiB a record, tombstones 1MiB more) and 2000 group members; age=until-deleted; applied=on write, and the hourly sweep removes a machine with no workspace whose key expired
 	MachinesPrefix = "v1/machines/"
 	// OldMachinesPrefix is where builds before #2316 kept machines: moved to
 	// MachinesPrefix when a store opens or is copied (#2662).
@@ -842,23 +842,22 @@ func (r *Records) ChangeHost(ctx context.Context, id string, change func(*Machin
 	return nil
 }
 
-// DropGitLends deletes the git lends that #1122 kept in a machine's record (gitFrom) from
-// each record that still holds one (#7286). Git lending is removed and nothing reads them.
+// DropOldLends removes obsolete credential settings from machine records.
 // It writes only those records, and is safe to run on every start.
-func (r *Records) DropGitLends(ctx context.Context) error {
+func (r *Records) DropOldLends(ctx context.Context) error {
 	r.writing.Lock()
 	defer r.writing.Unlock()
 	r.mu.Lock()
 	var stale []held[MachineRecord]
 	for _, h := range r.hosts {
-		if h.record.gitLends {
+		if h.record.oldLends {
 			stale = append(stale, h)
 		}
 	}
 	r.mu.Unlock()
 	for _, h := range stale {
 		c := h.record
-		c.gitLends = false
+		c.oldLends = false
 		c.Rev++
 		kept, etag, err := write(ctx, r.Store, c, HostKey(c.ID), store.Matching(h.etag))
 		if err != nil {
@@ -939,7 +938,7 @@ func (r *Records) removeHost(ctx context.Context, id string, still func(MachineR
 		tombstone.Forgotten, tombstone.ForgottenAt = &yes, &now
 		tombstone.Rev++
 		// A tombstone keeps nothing that grows (#6758).
-		tombstone.SignInFrom, tombstone.Workspace, tombstone.Labels, tombstone.Extra = nil, nil, nil, nil
+		tombstone.Workspace, tombstone.Labels, tombstone.Extra = nil, nil, nil
 		var err error
 		_, etag, err = write(ctx, r.Store, tombstone, HostKey(id), store.Matching(h.etag))
 		again, err := r.tombstoneAgain(ctx, err, attempt)

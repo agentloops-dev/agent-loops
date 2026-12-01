@@ -366,3 +366,30 @@ func frontMatterListWritten(lines []string, items []int, pad string, havePad boo
 	}
 	return written
 }
+
+// setFrontMatterBlock puts block in place of a workflow metadata's key: and the lines under it,
+// such as the whole on: list. It refuses when there is not exactly one, as setFrontMatter does.
+func setFrontMatterBlock(key string, block []string, source string) (string, error) {
+	lines, nl, closing, err := splitSource(source)
+	if err != nil {
+		return "", err
+	}
+	found := -1
+	for i := 1; i < closing; i++ {
+		if isKeyLine(lines[i], key) {
+			if found >= 0 {
+				return "", refuse("`" + key + ":` appears more than once in the metadata — which one is meant is not something to pick between silently")
+			}
+			found = i
+		}
+	}
+	if found < 0 {
+		return "", refuse("the metadata has no `" + key + ":`")
+	}
+	end := found + 1
+	for end < closing && isContinuation(lines[end]) {
+		end++
+	}
+	out := append(append(append([]string{}, lines[:found]...), block...), lines[end:]...)
+	return strings.Join(out, nl), nil
+}

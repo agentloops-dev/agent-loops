@@ -20,7 +20,7 @@ enum HostEntry {
         // With no window server to reach (an agent's sandbox, ssh, a launchd job outside
         // the login session), AppKit aborts in _RegisterApplication (#505): say why and stop.
         guard CGSessionCopyCurrentDictionary() != nil else {
-            FileHandle.standardError.write(Data("Agent Loops: no window server to draw on (a sandbox, ssh or no login session); start it from the logged-in desktop.\n".utf8))
+            FileHandle.standardError.write(Data("Dragon Rider: no window server to draw on (a sandbox, ssh or no login session); start it from the logged-in desktop.\n".utf8))
             exit(78) // EX_CONFIG
         }
         AgentsApp.main()
@@ -44,7 +44,7 @@ struct HostScenes: Scene {
         MenuBarExtra(isInserted: .constant(Self.model != nil)) {
             if let model = Self.model { HostMenu(host: model, app: app) }
         } label: {
-            Image("MenuBarBlob")
+            Image("MenuBarDragon").accessibilityLabel("Dragon Rider")
         }
     }
 }
@@ -59,7 +59,7 @@ private struct HostMenu: View {
     var body: some View {
         Text(HostMenuWords.counts(working: working, needsYou: app.needsPersonCount))
         Divider()
-        Button("Open Agent Loops") {
+        Button("Open Dragon Rider") {
             NSApp.activate()
             app.bringMainWindowForward(opening: openWindow)
         }
@@ -78,7 +78,7 @@ private struct HostMenu: View {
                     guard let why = host.problem else { return }
                     NSApp.activate()
                     let alert = NSAlert()
-                    alert.messageText = "Agent Loops can’t open in a browser"
+                    alert.messageText = "Dragon Rider can’t open in a browser"
                     alert.informativeText = why
                     alert.runModal()
                 }
@@ -86,7 +86,7 @@ private struct HostMenu: View {
         }
         Divider()
         Button("Settings…") { showSettings() }
-        Button("Quit Agent Loops") { NSApp.terminate(nil) }
+        Button("Quit Dragon Rider") { NSApp.terminate(nil) }
         Text("Your agents keep running after quitting.").font(.caption)
     }
 

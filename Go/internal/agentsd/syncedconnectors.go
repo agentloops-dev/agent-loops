@@ -256,7 +256,7 @@ func (d *Daemon) personalEntry(name string) (mcpEntry, error) {
 // answerPersonalConnector approves or denies the entry of that digest on this machine.
 func (d *Daemon) answerPersonalConnector(ctx context.Context, name, digest string, approve bool) error {
 	if !callerVouched(ctx) {
-		return notInLock("approve this connector in Agent Loops on the machine itself, or on a device that the machine trusts")
+		return notInLock("approve this connector in Dragon Rider on the machine itself, or on a device that the machine trusts")
 	}
 	e, err := d.personalEntry(name)
 	if err != nil {

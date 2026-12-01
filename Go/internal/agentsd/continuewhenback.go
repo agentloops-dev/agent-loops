@@ -2,7 +2,6 @@ package agentsd
 
 import (
 	"context"
-	"log"
 	"time"
 
 	"github.com/agentloops-dev/agent-loops/Go/internal/agentsd/store"
@@ -51,6 +50,9 @@ func (d *Daemon) continueWhenBack(id wire.UUID) (wire.Agent, error) {
 	if a == nil {
 		return wire.Agent{}, &Error{Code: CodeNoSuchAgent, Message: "no agent " + string(id)}
 	}
+	if err := handoffRefusal(a); err != nil {
+		return wire.Agent{}, err
+	}
 	if !pausedBySpentAllowance(a) {
 		return wire.Agent{}, &Error{Code: CodeInvalidParams, Message: "Only a chat paused by a spent allowance can carry on when it is back."}
 	}
@@ -60,7 +62,15 @@ func (d *Daemon) continueWhenBack(id wire.UUID) (wire.Agent, error) {
 func (d *Daemon) waitForAllowance(id wire.UUID, key string) (wire.Agent, error) {
 	at, known := d.backAt(key)
 	wait := &wire.ContinueWhenBack{At: wire.DateOf(at), ResetKnown: known}
-	a := d.change(id, func(a *wire.Agent) { a.ContinueWhenBack = wait })
+	var refused error
+	a := d.change(id, func(a *wire.Agent) {
+		if refused = handoffRefusal(a); refused == nil {
+			a.ContinueWhenBack = wait
+		}
+	})
+	if refused != nil {
+		return wire.Agent{}, refused
+	}
 	if a == nil {
 		return wire.Agent{}, &Error{Code: CodeNoSuchAgent, Message: "no agent " + string(id)}
 	}
@@ -99,21 +109,21 @@ func (d *Daemon) armContinue(id wire.UUID, wait wire.ContinueWhenBack) {
 // continueNow sends the chat on, when it still waits (for that time, when one is given).
 func (d *Daemon) continueNow(id wire.UUID, expected *wire.ContinueWhenBack) {
 	sent := false
-	d.change(id, func(a *wire.Agent) {
+	updated := d.change(id, func(a *wire.Agent) {
 		w := a.ContinueWhenBack
 		if w == nil || (expected != nil && *w != *expected) {
 			return
 		}
 		a.ContinueWhenBack = nil
-		if pausedBySpentAllowance(a) {
+		if pausedBySpentAllowance(a) && !handoffHolds(a) {
+			q := wire.QueuedPrompt{ID: store.NewUUID(), Text: continueWhenBackWords, QueuedAt: now(),
+				From: wire.PromptOriginApp, Attachments: []wire.Attachment{}}
+			a.QueuedPrompts = append([]wire.QueuedPrompt{q}, a.QueuedPrompts...)
 			sent = true
 		}
 	})
-	if !sent {
-		return
-	}
-	if err := d.enqueue(id, wire.QueuedPrompt{ID: store.NewUUID(), Text: continueWhenBackWords, QueuedAt: now(), From: wire.PromptOriginApp}, false); err != nil {
-		log.Printf("agent %s: continue when back: %v", id, err)
+	if sent && updated != nil {
+		d.live(id).kick()
 	}
 }
 
@@ -132,6 +142,8 @@ func (d *Daemon) resumeContinues() {
 	for _, a := range d.Store.Agents() {
 		if w := a.ContinueWhenBack; w != nil {
 			d.armContinue(a.ID, *w)
+		} else if pausedBySpentAllowance(&a) && !handoffHolds(&a) && len(a.QueuedPrompts) > 0 && sentToContinue(&a.QueuedPrompts[0]) {
+			d.live(a.ID).kick()
 		}
 	}
 }

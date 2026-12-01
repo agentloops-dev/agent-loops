@@ -14,7 +14,7 @@ They are not ready yet: turn on **Machine scripts** in Settings ▸ This app ▸
 ## Where the scripts are
 
 Put them in `~/.agents/machine-setup/` on the machine that makes your new machines: the
-machine that carries the provider, such as your Mac. Your dotfiles can keep them. Agent Loops
+machine that carries the provider, such as your Mac. Your dotfiles can keep them. Dragon Rider
 opens them; it does not edit them.
 
 On the Mac, **Settings ▸ Machines ▸ Machine scripts** lists them, with **Open** (in your
@@ -33,14 +33,14 @@ machines, has **Review…**: it shows what changed, and **Approve** approves it 
 Each runs with `bash -e` and no input. Its exit code is the result. Put your checks at the
 end, so that a check that fails makes the step fail.
 
-Scripts are not secret: Agent Loops sends `root.sh` to the provider in the machine's first
-boot. Do not put a token in a script.
+The provider receives `root.sh` for first boot. The control plane can read the approved
+`setup.sh`. Keep tokens in Secrets.
 
 ## An example: `gh`
 
 The example is in the ready-made repository
 [`agentloops-dev/dotagents`](https://github.com/agentloops-dev/dotagents), as `scripts/root.sh`
-and `scripts/setup.sh` (#7461). Each release of Agent Loops pins one tag of it, as it does for
+and `scripts/setup.sh` (#7461). Each release of Dragon Rider pins one tag of it, as it does for
 the ready-made workflows, and **New root.sh** and **New setup.sh** write that tag's text. Once
 written, the file is yours: a newer tag does not change it.
 
@@ -98,9 +98,10 @@ hold it.
 
 ## What runs, and when
 
-You approve each script on a device of your machine lock before it is used, and again each
-time it changes. Agent Loops uses a script only when the file is the text you approved. With
-no lock, no script runs, and the step says so.
+Approve each script on a device in your machine lock. Approve changes before they can run.
+The control plane keeps the approved copy of `setup.sh` for new machines until you replace
+or remove its approval. A new machine gets that copy after it joins your lock, even if
+the approving machine is offline. Projects wait for the script to finish.
 
 ### Approving a script
 
@@ -115,21 +116,21 @@ says **Approve and Make Anyway**: keep tokens in Secrets, and read them with `ag
   making and says *root.sh changed*, with **Review root.sh**. After you approve it, the pool
   makes machines again and replaces its unclaimed ones, which ran the older `root.sh`. A
   claim from New Machine asks for `setup.sh` the same way.
-- **An agent's `make_machine`** cannot approve a script. When `setup.sh` changed, its card
-  says so, and the new machine is made without it. When `root.sh` changed, it asks nothing,
-  and tells the agent that you approve it with New Machine.
-- **Send Set-up…** on a machine's page shows the same change for that one machine.
+- **An agent's `make_machine`** cannot approve a script. When `setup.sh` changes, the last
+  approved copy is still in use. When `root.sh` changes, the make stops until you approve it.
+- **Send Set-up…** on a machine's page shows the changes for that machine. The control
+  plane keeps the send until the machine gets it or for seven days.
 
 This check is against mistakes. It is not a wall: agents on the machine with your scripts run
 as your user, and can change the files.
 
 **Root set-up** is a step of the machine's set-up, after **Compare digits**:
 
-- It runs beside the install of Agent Loops, so a slow `apt-get` does not hold the join up.
+- It runs beside the install of Dragon Rider, so a slow `apt-get` does not hold the join up.
   The page shows its last line as it runs.
 - Installing runtimes and sending projects wait for it.
 - When `root.sh` adds your user to a group (such as `docker`), the machine starts your user's
-  services again after it, so Agent Loops has the group. Membership of `docker` is the same
+  services again after it, so Dragon Rider has the group. Membership of `docker` is the same
   as root.
 - When it fails, the step shows its last lines, and **Show Log** shows `root.log`. Fix
   `root.sh` and make a new machine: a machine runs `root.sh` only on its first boot. Or press
@@ -164,14 +165,26 @@ change there must be in its image (its configuration's container).
 
 ### Your own server
 
-No provider makes your own server, so Agent Loops can't be root there. On the machine's page,
+No provider makes your own server, so Dragon Rider can't be root there. On the machine's page,
 **Set Up as Root…** shows a command: your approved `root.sh` in base64, run with `sudo`. Run it
 on that machine, as root or with `sudo`, then press **Check**: Root set-up reads its result
 there. Where your user there has `sudo`, agents there can become root too (epic #7151, the
 spec's threat model).
 
+## The project's set-up script
+
+After a session transfer sends a project to a machine, the host runs `.agents/setup.sh`
+if the script is new, changed, or failed on its last run. The transfer does not wait for
+the script. The host runs one script at a time, with `bash -e`, as the machine's user,
+in the project folder, for up to 10 minutes. It sets `AGENTS_SETUP=1`, `AGENTS_PROJECT`,
+`AGENTS_MACHINE` and `AGENTS_FROM_POOL=0`. The script receives no credentials.
+
+Write the script so that it is safe to run again. Put its checks at the end. If the
+script fails, see `logs/setup-‹folder›.log` in the host's data folder. The log is limited
+to 1 MB. Use Git ignore rules for files that the script creates in the repository.
+Unignored files can stop the next transfer.
+
 ## See also
 
 - [Add a machine provider](add-a-machine-provider.md)
 - [Machine providers](../reference/machine-providers.md), `rootBoot`
-- A project's own `.agents/setup.sh`: [Send a folder to a server](send-a-folder-to-a-machine.md#the-projects-set-up-script)

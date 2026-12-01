@@ -689,7 +689,7 @@ func TestRemovingAnAccountAsksForThePersons(t *testing.T) {
 			return len(pending) == 1
 		})
 		if f := pending[0].Mode.Form.Value; *pending[0].Message != "Claude (tidy) wants to remove an account" ||
-			*f.Properties[0].Title != "Remove this account from Settings ▸ You ▸ Accounts? The account on the service stays; only its record goes.\n\n- aws.amazon.com (old@example.com): Alex's AWS root" {
+			*f.Properties[0].Title != "Remove this account from Status ▸ Accounts? The account on the service stays; only its record goes.\n\n- aws.amazon.com (old@example.com): Alex's AWS root" {
 			t.Fatalf("%+v", pending[0])
 		}
 		c.call(t, 11+2*i, "elicitations/answer", map[string]any{"requestID": pending[0].ID, "action": "accept", "content": map[string]any{"go": answer}})

@@ -1,4 +1,5 @@
 // Settings ▸ Control plane ▸ Version (#1748). Listed in ./sections.ts.
+import { FieldNote } from "../MessageKinds";
 import type { Store } from "../../model/store";
 import { appMissingWords } from "../../model/capabilities";
 
@@ -12,7 +13,7 @@ export function VersionsSection({ store }: { store: Store }) {
     <section aria-labelledby="settings-version">
       <h3 class="section-head" id="settings-version">Version</h3>
       <p class="hint">{plane.name ?? "Control plane"}: agents-control {plane.version}</p>
-      {appMissing && <p class="hint failure">{appMissing}</p>}
+      {appMissing && <FieldNote>{appMissing}</FieldNote>}
     </section>
   );
 }

@@ -210,7 +210,7 @@ func TestAStepBesideAFailedOneStillEnds(t *testing.T) {
 }
 
 // #7167: a warm pool's machine is ready only once root set-up is done, its claim keeps root set-up
-// as the pool's, and your set-up runs after the claim, after the projects.
+// as the pool's, and Your set-up runs before the claim pulls projects again.
 func TestAPoolMachineNeedsRootSetUpAndItsClaimKeepsIt(t *testing.T) {
 	t.Parallel()
 	p, _, made, pool := poolPlane(t)
@@ -228,7 +228,7 @@ func TestAPoolMachineNeedsRootSetUpAndItsClaimKeepsIt(t *testing.T) {
 	if stage() != stageReady {
 		t.Fatal("not ready with root set-up and its projects")
 	}
-	if _, err := b.Bind(p.s.localOwner(), "do-1", "ws-1", nil, pool.Projects); err != nil {
+	if _, err := b.Bind(p.s.localOwner(), "do-1", "ws-1", nil, []string{"prj-app"}); err != nil {
 		t.Fatal(err)
 	}
 	stored, _, err := p.s.readMachineSetup(ctx, made)
@@ -241,7 +241,7 @@ func TestAPoolMachineNeedsRootSetUpAndItsClaimKeepsIt(t *testing.T) {
 	if next := stored.next(); next == nil || *next != wire.MachineSetupStepIDProjects {
 		t.Fatalf("next: %v", next)
 	}
-	for _, id := range []wire.MachineSetupStepID{wire.MachineSetupStepIDProjects, wire.MachineSetupStepIDUser,
+	for _, id := range []wire.MachineSetupStepID{wire.MachineSetupStepIDUser, wire.MachineSetupStepIDProjects,
 		wire.MachineSetupStepIDSignIn, wire.MachineSetupStepIDSmoke} {
 		for _, state := range []wire.MachineSetupState{wire.MachineSetupStateRunning, wire.MachineSetupStateDone} {
 			must(t, p.s.setupStep(ctx, made, rep(id, state)))
@@ -249,7 +249,7 @@ func TestAPoolMachineNeedsRootSetUpAndItsClaimKeepsIt(t *testing.T) {
 	}
 	stored, _, _ = p.s.readMachineSetup(ctx, made)
 	ids := stepIDs(stored)
-	if stored.Ready == nil || slices.Index(ids, wire.MachineSetupStepIDUser) != slices.Index(ids, wire.MachineSetupStepIDProjects)+1 {
+	if stored.Ready == nil || slices.Index(ids, wire.MachineSetupStepIDUser)+1 != slices.Index(ids, wire.MachineSetupStepIDProjects) {
 		t.Fatalf("%v %v", ids, stored.Ready)
 	}
 }
@@ -424,5 +424,141 @@ func TestAMadeMachinesProjectsWaitForTheSendersAnswer(t *testing.T) {
 	runSteps(t, pasted, now, setupSteps[:4]...)
 	if pasted.waitUser(now) {
 		t.Fatal("a pasted machine waits")
+	}
+}
+
+func TestSetupRetryTimeSurvivesStorageUntilTheStepMovesOn(t *testing.T) {
+	t.Parallel()
+	now := time.Date(2026, 11, 29, 9, 0, 0, 0, time.UTC)
+	step := wire.MachineSetupStepIDCreate
+	for _, state := range []wire.MachineSetupState{
+		wire.MachineSetupStateWaiting, wire.MachineSetupStateRunning, wire.MachineSetupStateNeedsYou,
+		wire.MachineSetupStateDone, wire.MachineSetupStateFailed,
+	} {
+		t.Run(string(state), func(t *testing.T) {
+			var old storedSetupStep
+			must(t, json.Unmarshal([]byte(`{"id":"create","state":"waiting"}`), &old))
+			st := newStoredSetup(now)
+			*st.step(step) = old
+			if st.wire(now, nil).Steps[0].NextAttemptAt != nil {
+				t.Fatal("old record has a retry time")
+			}
+
+			due := wire.DateOf(now.Add(time.Second))
+			_, _, err := st.report(wire.MachineSetupReport{Step: step, State: wire.MachineSetupStateWaiting,
+				Attempt: new(int64(1)), NextAttemptAt: &due}, now)
+			must(t, err)
+			data, err := json.Marshal(st)
+			must(t, err)
+			var kept storedSetup
+			must(t, json.Unmarshal(data, &kept))
+			if got := kept.wire(now, nil).Steps[0].NextAttemptAt; got == nil || *got != due {
+				t.Fatalf("retry date = %v, want %v", got, due)
+			}
+			_, _, err = kept.report(rep(step, state), now.Add(time.Second))
+			must(t, err)
+			if kept.step(step).NextAttemptAt != nil || kept.wire(now, nil).Steps[0].NextAttemptAt != nil {
+				t.Fatal("retry time was kept after the report cleared it")
+			}
+		})
+	}
+}
+
+func TestRetrySelectedSetupStep(t *testing.T) {
+	t.Parallel()
+	now := time.Now()
+	st := newStoredSetup(now)
+	runSteps(t, st, now, setupSteps...)
+	id := wire.MachineSetupStepIDRuntimes
+	st.step(id).Attempt = 1
+	if !st.retry(id) || st.Ready != nil || deref(st.retryNext()) != id {
+		t.Fatalf("the completed step was not queued: %+v", st)
+	}
+	for _, step := range st.Steps {
+		want := step.ID == id || step.ID == wire.MachineSetupStepIDSignIn || step.ID == wire.MachineSetupStepIDSmoke
+		if step.Retry != want {
+			t.Fatalf("%s: queued = %v, want %v", step.ID, step.Retry, want)
+		}
+	}
+	old := wire.MachineSetupReport{Step: id, State: wire.MachineSetupStateDone, Attempt: new(int64(1))}
+	_, _, err := st.report(old, now)
+	must(t, err)
+	if deref(st.retryNext()) != id {
+		t.Fatal("a replay of the previous attempt removed the retry")
+	}
+	due := wire.DateOf(now.Add(30 * time.Second))
+	waiting := wire.MachineSetupReport{Step: id, State: wire.MachineSetupStateWaiting, Attempt: new(int64(2)), NextAttemptAt: &due}
+	_, _, err = st.report(waiting, now)
+	must(t, err)
+	if st.retryNext() != nil {
+		t.Fatal("automatic backoff should wait for its deadline")
+	}
+	if !st.retry(id) || deref(st.retryNext()) != id || !st.step(id).RetryNow {
+		t.Fatal("Retry did not bring forward the scheduled attempt")
+	}
+	running := wire.MachineSetupReport{Step: id, State: wire.MachineSetupStateRunning, Attempt: new(int64(2))}
+	_, _, err = st.report(running, now)
+	must(t, err)
+	if step := st.step(id); step.RetryNow || step.NextAttemptAt != nil || step.State != wire.MachineSetupStateRunning {
+		t.Fatalf("the resumed attempt did not clear the backoff: %+v", step)
+	}
+}
+
+func TestRetrySetupRequestKeepsOfflineWork(t *testing.T) {
+	t.Parallel()
+	p := startPlane(t, store.NewMemory(), controllink.NewPrivateKey())
+	p.host("MACHINE-1")
+	machine := p.host("MACHINE-2")
+	_, window := p.client("Window")
+	ctx := t.Context()
+	host := machine.member.Host
+	id := wire.MachineSetupStepIDProjects
+	for _, earlier := range setupSteps[:slices.Index(setupSteps, id)] {
+		must(t, p.s.setupStep(ctx, host, rep(earlier, wire.MachineSetupStateDone)))
+	}
+	due := wire.DateOf(time.Now().Truncate(time.Second).Add(time.Minute))
+	attempt := new(int64(1))
+	must(t, p.s.setupStep(ctx, host, wire.MachineSetupReport{
+		Step: id, State: wire.MachineSetupStateWaiting, Attempt: attempt, NextAttemptAt: &due,
+	}))
+
+	machine.stop()
+	p.waitFor(func() bool { state, _ := p.s.router.State(host); return !state.online() }, "machine offline")
+	readStep := func() wire.MachineSetupStep {
+		var rows []wire.ControlMachine
+		must(t, json.Unmarshal(call(t, window, "", "machines/list", wire.Empty{}), &rows))
+		for _, row := range rows {
+			if string(row.ID) == host && row.Setup != nil {
+				for _, step := range row.Setup.Steps {
+					if step.ID == id {
+						return step
+					}
+				}
+			}
+		}
+		t.Fatal("machine list has no projects step")
+		return wire.MachineSetupStep{}
+	}
+	if step := readStep(); deref(step.RetryQueued) || deref(step.NextAttemptAt) != due {
+		t.Fatalf("expected automatic backoff before Retry: %+v", step)
+	}
+	request := wire.MachineSetupRetryRequest{Host: new(wire.MachineRef(host)), Step: &id}
+	call(t, window, "", wire.CallMachinesRetrySetup.Name, request)
+	if step := readStep(); !deref(step.RetryQueued) || step.State != wire.MachineSetupStateWaiting {
+		t.Fatalf("machine list did not show the queued retry: %+v", step)
+	}
+	for range 2 {
+		work, err := p.s.setupWork(ctx, host)
+		must(t, err)
+		if work.Done || deref(work.Retry) != id {
+			t.Fatalf("the selected step did not stay queued: %+v", work)
+		}
+	}
+	p.serveHost(machine.root, machine.member, machine.private, fakeHello("MACHINE-2"), nil)
+	must(t, p.s.setupStep(ctx, host, wire.MachineSetupReport{
+		Step: id, State: wire.MachineSetupStateRunning, Attempt: attempt,
+	}))
+	if step := readStep(); deref(step.RetryQueued) || step.NextAttemptAt != nil || step.State != wire.MachineSetupStateRunning {
+		t.Fatalf("machine list did not show the new attempt: %+v", step)
 	}
 }

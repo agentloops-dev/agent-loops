@@ -107,7 +107,9 @@ type Making struct {
 	// what it did, in words.
 	Prepare func(p *Provider, request *Request, values map[string]string) (*Request, []string, error)
 	// Made says what a make made, in words, with its values.
-	Made func(values map[string]string) string
+	Made       func(values map[string]string) string
+	CreatedID  func([]byte) string
+	JoinMarker func(p *Provider, id, marker string, remove bool) error
 	// NotMade is said after a create the provider refused, such as "No droplet was made."
 	NotMade string
 }
@@ -159,8 +161,10 @@ type Config struct {
 	Workspaces []Entry
 	Listing    *Listing
 	// States are the CLI's words for a state, lower-cased, to a contract state.
-	States map[string]State
-	Making Making
+	States       map[string]State
+	Making       Making
+	groups       func(p *Provider, tool, id, cursor string) (map[string]any, error)
+	groupHistory bool
 }
 
 func newConfig(workspaces []Entry, listing *Listing, states map[string]State, making Making) Config {
@@ -243,7 +247,7 @@ func From(value any) (Config, error) {
 	if err != nil {
 		return Config{}, err
 	}
-	return newConfig(entries, nil, states, Making{}), nil
+	return commandGroupTools(o, newConfig(entries, nil, states, Making{}))
 }
 
 // listedConfig reads a configuration whose workspaces a list command or request finds;
@@ -272,7 +276,7 @@ func listedConfig(o map[string]any, given any, states map[string]State) (Config,
 	if err != nil {
 		return Config{}, err
 	}
-	return newConfig(nil, &Listing{Command: list, Request: request, Shape: shape, Commands: commands}, states, making), nil
+	return commandGroupTools(o, newConfig(nil, &Listing{Command: list, Request: request, Shape: shape, Commands: commands}, states, making))
 }
 
 // listShape reads how a list's output is read: json paths, or columns. A list request

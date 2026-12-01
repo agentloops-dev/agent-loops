@@ -26,6 +26,9 @@ struct AgentRow: View {
     private let showsArchivedTime: Bool
     /// This row's own id, so its title's field is in it alone (#5917).
     private let rowID: UUID?
+    /// Meeting mode (#7585): a meeting's row has a waveform mark and its state as the line.
+    @AppStorage(FeatureFlag.meetingMode.key, store: WindowDefaults.store) private var meetingModeOn = false
+    private var meeting: DaemonAPI.Meeting? { meetingModeOn ? model.meetings.meeting(for: agent.id) : nil }
 
     init(agent: Agent, isCompact: Bool = false, place: String? = nil,
          tree: SidebarTree.Row? = nil, showsArchivedTime: Bool = false, rowID: UUID? = nil, toggleFold: @escaping () -> Void = {}) {
@@ -70,12 +73,7 @@ struct AgentRow: View {
             } message: {
                 Text(DeletionWords.confirmMessage(agent))
             }
-            .alert("This session cannot be deleted yet",
-                   isPresented: Binding(get: { cannotDelete != nil }, set: { if !$0 { cannotDelete = nil } })) {
-                Button("OK") {}
-            } message: {
-                Text(cannotDelete ?? "")
-            }
+            .heldProblem("This session cannot be deleted yet", problem: { cannotDelete }, dismiss: { cannotDelete = nil })
     }
 
     @ViewBuilder
@@ -89,6 +87,14 @@ struct AgentRow: View {
                     .frame(width: 16)
                     .padding(.top, 1)
                     .accessibilityLabel("Archived")
+            } else if isCompact, meeting != nil, ![.needsAttention, .blocked].contains(model.work.group(of: markAgent)) {
+                // A meeting (#7585, gate 2): the waveform in the accent, unless it needs you.
+                Image(icon: "waveform")
+                    .glyph(size: 13)
+                    .foregroundStyle(Paper.accent)
+                    .frame(width: 16)
+                    .padding(.top, 1)
+                    .accessibilityLabel("Meeting")
             } else if isCompact, let mark = SessionMark(agent: markAgent, group: model.work.group(of: markAgent)) {
                 mark.padding(.top, 1)
             } else {
@@ -227,6 +233,15 @@ struct AgentRow: View {
                         .foregroundStyle(Paper.secondary)
                         .lineLimit(isCompact ? 1 : 2)
                         .fixedSize(horizontal: false, vertical: true)
+                } else if let meeting {
+                    // Its state, not the agent's report (#7585): "Listening · 33:54".
+                    TimelineView(.periodic(from: .now, by: meeting.state == .listening ? 1 : 60)) { context in
+                        Text(MeetingLines.rowLine(meeting, now: context.date))
+                            .appText(isCompact ? .fine : .supporting)
+                            .monospacedDigit()
+                            .foregroundStyle(Paper.secondary)
+                            .lineLimit(1)
+                    }
                 } else if agent.missingFolder != nil, agent.state != .archived {
                     // Its folder gone (#119): said before anybody types, as a folder's
                     // row says it, in the report's place.
@@ -411,6 +426,13 @@ struct AgentRow: View {
                 PinSessionButton(agent: agent)
                 // Branching leaves the original alone and carries the history so far.
                 Button("Branch") { Task { await model.fork(agent.id) } }
+                // Under a lead (#7539): the sheet with every placement, and the top at once.
+                if model.canSetParent(agent) {
+                    Button(SessionParents.moveUnderLead) { model.movingUnderLead = agent.id }
+                    if SessionParents.effectiveParent(of: agent) != nil {
+                        Button(SessionParents.moveToTop) { Task { await model.setParent(agent.id, .top) } }
+                    }
+                }
                 // To another of the person's machines, with its unpushed work (#3790).
                 if model.moveTargets(for: agent) != nil {
                     Button(MoveToMachineWords.menu) { movingToMachine = true }

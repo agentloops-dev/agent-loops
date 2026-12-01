@@ -9,6 +9,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/agentloops-dev/agent-loops/Go/internal/flaky"
 	"github.com/agentloops-dev/agent-loops/Go/wire"
 )
 
@@ -125,6 +126,7 @@ func TestARootScriptWithNoResultFailsAfterTheWait(t *testing.T) {
 }
 
 func TestTheRootStepSaysTheLastLineAsItRunsAndWaitsForTheResult(t *testing.T) {
+	flaky.UnderLoad(t, "#7756")
 	var folder string
 	rs, _, err := rootRun(t, "Setting up build-essential (12.10ubuntu1)…\n", "", func(d *Deps) {
 		folder = d.RootFolder

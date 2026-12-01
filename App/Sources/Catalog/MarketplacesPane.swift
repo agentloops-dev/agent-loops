@@ -112,7 +112,7 @@ struct MarketplacesPane: View {
             }
         }
         .padding(8)
-        .background(Paper.raised, in: RoundedRectangle(cornerRadius: 8))
+        .background(Paper.raised, in: RoundedRectangle(cornerRadius: Paper.Radius.control))
         .accessibilityElement(children: .combine)
         .accessibilityLabel("\(marketplace.name), \(originWord(marketplace.origin)), \(marketplace.enabled ? "on" : "off")")
     }
@@ -198,7 +198,7 @@ private struct AddMarketplaceForm: View {
             }
         }
         .padding(10)
-        .background(Paper.raised, in: RoundedRectangle(cornerRadius: 8))
+        .background(Paper.raised, in: RoundedRectangle(cornerRadius: Paper.Radius.control))
         .onAppear { format = kind == .mcp ? .mcpRegistry : .gitHubSkills }
     }
 

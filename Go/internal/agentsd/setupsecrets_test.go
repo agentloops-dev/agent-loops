@@ -180,7 +180,7 @@ func TestSetUpScriptWaitsForAClientToSealItsSecrets(t *testing.T) {
 		return len(said) > 0 && said[len(said)-1].State == wire.MachineSetupStateNeedsYou
 	})
 	said := userReports(t, d)
-	if last := said[len(said)-1]; last.Detail == nil || *last.Detail != "Open Agent Loops to send GH_TOKEN to this machine." {
+	if last := said[len(said)-1]; last.Detail == nil || *last.Detail != "Open Dragon Rider to send GH_TOKEN to this machine." {
 		t.Fatalf("%+v", last)
 	}
 	waited := time.Now()
@@ -203,5 +203,65 @@ func TestSetUpScriptWaitsForAClientToSealItsSecrets(t *testing.T) {
 	said = userReports(t, d)
 	if last := said[len(said)-1]; last.State != wire.MachineSetupStateDone {
 		t.Fatalf("%+v", last)
+	}
+}
+
+func TestSetUpScriptSecretsWaitTimesOutAndCanRetry(t *testing.T) {
+	setFor(t, &setupSecretsTimeout, 50*time.Millisecond)
+	setFor(t, &setupSecretsPoll, time.Hour)
+	d, send := setUpScriptMachine(t)
+	synced(d, wire.UserSecretAbout{Name: "GH_TOKEN"})
+	d.credentialSelf = filepath.Join(t.TempDir(), "agentsd")
+	marker := filepath.Join(d.PersonalHome, "ran.txt")
+
+	send("# secrets: GH_TOKEN\ntouch ran.txt\n")
+	const words = "Open Dragon Rider to send GH_TOKEN to this machine."
+	u := userSetupEnded(t, d)
+	if u.Running || u.Error != words {
+		t.Fatalf("after deadline: %+v", u)
+	}
+	reports := userReports(t, d)
+	if len(reports) < 2 {
+		t.Fatalf("missing reports: %+v", reports)
+	}
+	waiting, failed := reports[len(reports)-2], reports[len(reports)-1]
+	if waiting.State != wire.MachineSetupStateNeedsYou || waiting.Detail == nil || *waiting.Detail != words {
+		t.Fatalf("waiting report: %+v", waiting)
+	}
+	if failed.State != wire.MachineSetupStateFailed || failed.Error == nil || *failed.Error != words {
+		t.Fatalf("failed report: %+v", failed)
+	}
+	if _, err := os.Stat(marker); !os.IsNotExist(err) {
+		t.Fatalf("the script must wait for its secret: %v", err)
+	}
+
+	// Give the retry time to take a test copy of the secret.
+	setupSecretsTimeout = time.Minute
+	setupSecretsPoll = 20 * time.Millisecond
+	d.retrySetupStep(wire.MachineSetupWork{Retry: new(wire.MachineSetupStepIDUser)})
+	waitFor(t, "the retry waits for the secret", func() bool {
+		said := userReports(t, d)
+		return len(said) > len(reports) && said[len(said)-1].State == wire.MachineSetupStateNeedsYou
+	})
+	must(t, d.saveSecret("GH_TOKEN", "test-credential", false))
+	if got := userSetupEnded(t, d); got.Error != "" {
+		t.Fatalf("after retry: %+v", got)
+	}
+	_, err := os.Stat(marker)
+	must(t, err)
+}
+
+func TestSetUpScriptResumesWithItsSavedSecretsDeadline(t *testing.T) {
+	t.Parallel()
+	d, _ := setUpScriptMachine(t)
+	synced(d, wire.UserSecretAbout{Name: "GH_TOKEN"})
+	const script = "# secrets: GH_TOKEN\ntouch ran.txt\n"
+	must(t, d.keepUserSetup(userSetup{
+		Text: script, Hash: scriptHash(script), Running: true,
+		SecretsDeadline: new(time.Now().Add(-time.Minute)),
+	}))
+	d.resumeUserSetup()
+	if u := userSetupEnded(t, d); u.Running || u.Error != "Open Dragon Rider to send GH_TOKEN to this machine." {
+		t.Fatalf("after resume: %+v", u)
 	}
 }

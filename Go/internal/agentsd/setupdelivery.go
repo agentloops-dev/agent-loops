@@ -39,6 +39,12 @@ func (d *Daemon) setupDelivery(ctx context.Context, script, text string, approva
 	if !ok || signer.member.Kind != wire.LockEntryKindAddMachine || signer.to == "" || signer.to != d.ownHostID() {
 		return machinelock.Member{}, notInLock(errNotFromAMachine.Error())
 	}
+	return d.checkSetupApproval(script, text, approval, made, take)
+}
+
+// The stored delivery carries the client's durable signature. Direct sends
+// also check the machine's short-lived request signature above.
+func (d *Daemon) checkSetupApproval(script, text string, approval wire.LockRecord, made, take bool) (machinelock.Member, error) {
 	file, most, known := setupScriptFile(script)
 	switch {
 	case !known:

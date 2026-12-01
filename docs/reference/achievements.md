@@ -6,18 +6,18 @@ description: Every achievement, when each is ticked, where each shows, and how t
 
 # Achievements
 
-The **Achievements** list, on every client, names the next main things to try in Agent Loops.
+The **Achievements** list, on every client, names the next main things to try in Dragon Rider.
 Each item is ticked from what is really so, never from a box you tick yourself. Thus a
 tick always means the step is done.
 
-An achievement is a first step in Agent Loops. The host awards it the first time you do it, and
+An achievement is a first step in Dragon Rider. The host awards it the first time you do it, and
 keeps it with its date in `achievements.json`. Every client reads the same file, so they
 all show the same list. The achievements you have not earned yet are the checklist.
 
 | Achievement | How to earn it |
 | --- | --- |
 | **First agent started** | Start an agent and let it run a turn. |
-| **First phone or browser paired** | Pair a phone or a browser with **Pair a Device…**. |
+| **First phone or browser paired** | Pair a phone or a browser with **Pair a Client…**. |
 | **First question answered away from the Mac** | Answer an agent's question from the Remote or the web page. |
 | **First workflow made** | Make a workflow that runs an agent on a schedule or an event. |
 | **First cloud host started** | Start a machine on a cloud provider. |
@@ -75,7 +75,7 @@ charts on the **Time** page. See [See usage, cost and time](../how-to/see-usage-
 | iPhone | No card. The achievement has a **New** mark on the **Achievements** page until you leave the page. |
 
 **See Achievements** opens the **Achievements** page (on the web, **Reports ▸ Outcomes**). Each card shows once: it goes when you close it or open
-it. Agent Loops never sends a notification for an achievement. On the first look from a device or
+it. Dragon Rider never sends a notification for an achievement. On the first look from a device or
 a browser, the achievements earned before are not news, so they show no card.
 
 ## Hide it

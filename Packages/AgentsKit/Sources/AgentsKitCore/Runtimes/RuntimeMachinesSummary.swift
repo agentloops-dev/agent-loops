@@ -64,7 +64,7 @@ public struct RuntimeMachinesSummary<Machine: Hashable> {
         guard let status else { return online ? .notKnown : .offline }
         switch status.availability {
         case .available:
-            if let signIn = status.signIn, !signIn.signedIn, signIn.relayed != true { return .notSignedIn }
+            if let signIn = status.signIn, !signIn.signedIn { return .notSignedIn }
             return .ready
         case .needsSignIn: return .notSignedIn
         case .missing: return .notInstalled

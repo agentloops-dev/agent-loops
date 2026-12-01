@@ -5,13 +5,13 @@
 .nav-home { border: 0; background: none; font: inherit; font-weight: 700; color: inherit; cursor: pointer; padding: 4px 6px; white-space: nowrap; }
 .nav-items { display: flex; flex-wrap: wrap; gap: 2px; }
 .nav-menu { margin-left: auto; }
-.nav-menu-button { border: 1px solid var(--paper-rule); border-radius: 6px; background: var(--paper-raised); font: inherit; color: inherit;
+.nav-menu-button { border: 1px solid var(--paper-rule); border-radius: var(--radius-control); background: var(--paper-raised); font: inherit; color: inherit;
   padding: 4px 10px; display: inline-flex; gap: 6px; align-items: center; }
 .nav-menu-list { position: absolute; right: 8px; top: 100%; z-index: 20; display: flex; flex-direction: column; min-width: 200px;
   padding: 4px; background: var(--paper-raised); border: 1px solid var(--paper-rule); border-radius: var(--radius-card);
   box-shadow: var(--shadow-floating); }
 /* Only the bar's: the sidebar's rows have a .nav-item of their own (Pins, approvals). */
-:is(.nav-bar, .nav-menu-list) .nav-item { display: inline-flex; align-items: center; gap: 6px; border: 0; border-radius: 6px; background: none;
+:is(.nav-bar, .nav-menu-list) .nav-item { display: inline-flex; align-items: center; gap: 6px; border: 0; border-radius: var(--radius-control); background: none;
   font: inherit; color: inherit; padding: 4px 10px; cursor: pointer; }
 .nav-menu-list .nav-item { justify-content: space-between; padding: 8px 10px; }
 .nav-menu-list .nav-item.on { background: var(--paper-wash); font-weight: 600; }
@@ -20,7 +20,7 @@
 /* The Overview (#2141): five cards in a grid. */
 .columns.overview-columns { grid-template-columns: minmax(0, 1fr); }
 .overview-card { display: flex; flex-direction: column; border: 1px solid var(--paper-rule); background: var(--paper-raised); min-height: 180px; }
-.overview-card h2 { font-size: 0.9375rem; margin: 0; }
+.overview-card h2 { font-size: var(--type-supporting); margin: 0; }
 .overview-card p { margin: 0; }
 .overview-rows { list-style: none; margin: 4px 0 0; padding: 0; display: flex; flex-direction: column; flex: 1; }
 .overview-rows li { display: flex; flex-direction: column; gap: 1px; }
@@ -31,7 +31,7 @@
 .overview .attention { color: var(--tint-warning); }
 /* Agents' filters and its pages at the sidebar's foot (#2141). */
 .agent-filters { display: flex; gap: 6px; padding: 4px 10px 2px; }
-.agent-filters select { flex: 1; min-width: 0; font: inherit; font-size: 0.75rem; color: inherit; background: var(--paper-raised);
+.agent-filters select { flex: 1; min-width: 0; font: inherit; font-size: var(--type-fine); color: inherit; background: var(--paper-raised);
   border: 1px solid var(--paper-rule); border-radius: var(--radius-control); padding: 2px 4px; }
 .agents-pages { border-top: 1px solid var(--paper-rule); margin-top: 8px; padding-top: 4px; }
 .all-workflows { margin-bottom: 12px; }
@@ -69,7 +69,7 @@
 .policy-rule { max-width: 596px; margin-bottom: 6px; }
 .settings-body .policy-rule .hint { margin: 0; padding: 2px 12px; }
 .policy-source { list-style: none; margin: 4px 0 8px; padding: 0; display: flex; flex-direction: column; gap: 2px; }
-.policy-source li { display: flex; justify-content: space-between; gap: 12px; padding: 6px 8px; border-radius: 6px; }
+.policy-source li { display: flex; justify-content: space-between; gap: 12px; padding: 6px 8px; border-radius: var(--radius-control); }
 .policy-source-lit { background: color-mix(in srgb, var(--accent) 12%, transparent); }
 .policy-source-value { text-align: right; }
 .policy-kill { display: flex; flex-direction: column; align-items: flex-start; gap: 2px; margin-top: 8px; }
@@ -83,9 +83,9 @@
 .model-access { display: flex; flex-direction: column; gap: 8px; }
 .model-access .sheet-actions { display: flex; gap: 8px; align-items: center; justify-content: flex-end; max-width: 520px; }
 .model-access .route-actions { display: flex; flex-direction: column; align-items: flex-start; gap: 2px; white-space: nowrap; }
-.org-policy textarea { font-family: var(--mono, ui-monospace, monospace); font-size: 0.75rem; }
+.org-policy textarea { font-family: var(--mono, ui-monospace, monospace); font-size: var(--type-code); }
 .policy-routes { margin: 0; padding: 0; list-style: none; display: flex; flex-direction: column; gap: 4px; }
-.fleet-state::before { content: ""; display: inline-block; width: 7px; height: 7px; border-radius: 50%; margin-right: 6px; background: currentColor; opacity: 0.5; vertical-align: 1px; }
+.fleet-state::before { content: ""; display: inline-block; width: 7px; height: 7px; border-radius: var(--radius-round); margin-right: 6px; background: currentColor; opacity: 0.5; vertical-align: 1px; }
 .fleet-state.online::before { background: var(--tint-vouched); opacity: 1; }
 .fleet-state.needsUpdate::before, .fleet-state.failed::before { background: var(--tint-failure); opacity: 1; }
 .console-card .link, .sub-app-page .link { border: 0; background: none; padding: 0; color: var(--accent); cursor: pointer; font: inherit; }
@@ -101,8 +101,8 @@
 .trigger .glyph { opacity: 0.6; text-align: center; }
 .trigger .what { display: flex; flex-direction: column; gap: 4px; min-width: 0; }
 .trigger .filters { display: flex; flex-wrap: wrap; gap: 6px; }
-.trigger .filters code { font: 0.6875rem var(--font-mono); padding: 0 6px; border-radius: 5px; background: var(--paper-wash); }
-.trigger .unknown { font-size: 0.6875rem; font-weight: 600; opacity: 0.6; border: 1px solid var(--paper-rule); border-radius: 999px; padding: 0 6px; margin-left: 6px; }
+.trigger .filters code { font: 0.6875rem var(--font-mono); padding: 0 6px; border-radius: var(--radius-code); background: var(--paper-wash); }
+.trigger .unknown { font-size: var(--type-fine); font-weight: 600; opacity: 0.6; border: 1px solid var(--paper-rule); border-radius: var(--radius-pill); padding: 0 6px; margin-left: 6px; }
 .trigger .next { text-align: right; max-width: 180px; }
 /* A line for each server a trigger hears (#383), under the triggers. */
 .mcp-triggers { list-style: none; margin: 8px 0 0; padding: 0; display: flex; flex-direction: column; gap: 6px; }
@@ -114,7 +114,7 @@
   background: var(--paper-raised); border: 1px solid var(--paper-rule); border-radius: var(--radius-card); }
 
 /* The page's status card and what it does (#142), the window's order. */
-.workflow-page .archive, .workflow-page .deny { padding: 5px 14px; border-radius: 999px; }
+.workflow-page .archive, .workflow-page .deny { padding: 5px 14px; border-radius: var(--radius-pill); }
 .status-card { list-style: none; margin: 0; padding: 0; background: var(--paper-raised); border: 1px solid var(--paper-rule); border-radius: var(--radius-card); }
 .ready-made-choice { display: flex; gap: 10px; margin-top: 10px; }
 .status-card li { display: grid; grid-template-columns: 18px minmax(0, 1fr) auto; column-gap: 10px; padding: 10px 14px; align-items: start; }
@@ -135,7 +135,7 @@
 .workflow-page .unknown-keys code { font: 0.75rem var(--font-mono); opacity: 0.7; }
 
 /* On its way (#87): a spinner and "telling your Mac", in a row's report line, over the prompt and in a queued row. */
-.telling { display: inline-flex; align-items: center; gap: 6px; font-size: 0.71875rem; opacity: 0.75; }
+.telling { display: inline-flex; align-items: center; gap: 6px; font-size: var(--type-fine); opacity: 0.75; }
 .telling .spinner, .send .spinner { width: 10px; height: 10px; }
 .bar > .telling { margin: 0 4px 6px; }
 .send .spinner { --notch: var(--accent); }
@@ -144,8 +144,8 @@
 /* Changes as a tree (#63): a changed file's square in its status colour; folders with their totals. */
 .tree-row { display: flex; align-items: center; gap: 6px; }
 .tree-row .title { flex: 1; min-width: 0; }
-.tree-row .chevron { width: 10px; opacity: 0.55; font-size: 0.625rem; }
-.counts { font-size: 0.71875rem; font-variant-numeric: tabular-nums; opacity: 0.7; white-space: nowrap; }
+.tree-row .chevron { width: 10px; opacity: 0.55; font-size: var(--type-fine); }
+.counts { font-size: var(--type-fine); font-variant-numeric: tabular-nums; opacity: 0.7; white-space: nowrap; }
 .change-mark { display: inline-block; width: 14px; text-align: center; font-weight: 600; }
 .state-added { color: var(--tint-vouched); }
 .state-modified, .state-binary { color: var(--tint-warning); }
@@ -157,24 +157,24 @@
 .changes-head { margin: 4px 8px 6px; }
 .changes-note { margin: 0 8px 8px; line-height: 1.35; }
 .diff-bar { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin: 2px 8px 6px; }
-.diff-choice { display: inline-flex; border: 1px solid var(--paper-rule); border-radius: 999px; overflow: hidden; }
-.diff-choice button { border: 0; background: none; border-radius: 0; padding: 2px 10px; font-size: 0.75rem; }
+.diff-choice { display: inline-flex; border: 1px solid var(--paper-rule); border-radius: var(--radius-pill); overflow: hidden; }
+.diff-choice button { border: 0; background: none; border-radius: initial; padding: 2px 10px; font-size: var(--type-fine); }
 .diff-choice button[aria-pressed="true"] { background: var(--paper-selection); }
 .diff-steps { display: inline-flex; gap: 4px; }
-.diff-steps button { font-size: 0.75rem; padding: 2px 8px; }
-.diff-bar .link { margin-left: auto; font-size: 0.75rem; }
+.diff-steps button { font-size: var(--type-fine); padding: 2px 8px; }
+.diff-bar .link { margin-left: auto; font-size: var(--type-fine); }
 
 /* New folder (#115): the + over the folders column, its menu, and the window's two sheets. */
 .menu-anchor.new-folder { margin-right: 0; }
 .popover [role^=menuitem]:disabled { background: none; }
 .popover hr { border: none; border-top: 1px solid var(--paper-rule); margin: 4px 0; }
 .new-folder-host { display: flex; flex-direction: column; }
-.menu-head { margin: 6px 10px 2px; font-size: 0.6875rem; color: var(--paper-secondary); }
+.menu-head { margin: 6px 10px 2px; font-size: var(--type-fine); color: var(--paper-secondary); }
 .empty-folders { display: flex; flex-direction: column; gap: 8px; padding: 12px 8px; }
 .empty-folders .quiet { line-height: 1.45; }
 .empty-runtimes { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 6px; }
 .empty-runtimes li { display: flex; flex-wrap: wrap; gap: 2px 8px; align-items: baseline; }
-.empty-runtimes a { font-size: 0.75rem; }
+.empty-runtimes a { font-size: var(--type-fine); }
 .empty-actions { display: flex; flex-wrap: wrap; gap: 6px; }
 .row.cloning { cursor: default; opacity: 0.7; }
 .row.cloning .spinner { grid-column: 2; grid-row: 1 / span 2; align-self: center; }
@@ -193,7 +193,7 @@ dialog.sheet {
 .machines-tools { display: flex; flex-wrap: wrap; gap: 12px; align-items: center; }
 .machines-tools input[type="search"] { flex: 1 1 16em; min-width: 10em; }
 .machine-chips { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
-.machine-chips .chip { cursor: pointer; font: inherit; font-size: 0.75rem; padding: 2px 10px; }
-.machine-chips .chip.on { background: color-mix(in srgb, var(--accent) 14%, transparent); box-shadow: inset 0 0 0 1px var(--accent); color: inherit; }
-.machine-bulk { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; padding: 6px 10px; border-radius: var(--radius-card); background: var(--paper-raised); box-shadow: inset 0 0 0 1px var(--paper-rule); }
+.machine-chips .chip { cursor: pointer; font: inherit; font-size: var(--type-fine); padding: 2px 10px; }
+.machine-chips .chip.on { background: color-mix(in srgb, var(--accent) 14%, transparent); box-shadow: var(--shadow-selected-edge); color: inherit; }
+.machine-bulk { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; padding: 6px 10px; border-radius: var(--radius-card); background: var(--paper-raised); box-shadow: var(--shadow-inner-rule); }
 .machines-list tr[aria-selected="true"] { background: color-mix(in srgb, var(--accent) 8%, transparent); }

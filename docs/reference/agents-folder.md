@@ -23,7 +23,7 @@ idea, in the folder's own `.agents` folder.
 | `settings/` | The settings below, one file each | The app |
 
 The top of the folder is configuration that other tools read too. `settings/` is what the
-Agent Loops app writes. **Agent configuration, MCP servers, runtime choices and cost limits**
+Dragon Rider app writes. **Agent configuration, MCP servers, runtime choices and cost limits**
 have one fixed scope: they belong to you and sync to every machine of yours. Runtime
 sign-ins stay on each machine. Resources are stored in each machine's `resources.json` and
 do not sync (#2410).
@@ -82,17 +82,17 @@ which the audit keeps by name too.
 | File | What it holds | Set in |
 | --- | --- | --- |
 | `policy-yours.json` | Your own rules (#2957): the spending limits, how many workflows may be on, the notice limits and the variables passed through to runtimes. It is signed with your person key, which stays in this Mac's keychain. | **Settings ▸ Cost**, and the other settings that set your rules |
-| `policy-yours-seen.json` | The highest revision of `policy-yours.json` kept here, and whether the old files below were moved into it | Agent Loops |
+| `policy-yours-seen.json` | The highest revision of `policy-yours.json` kept here, and whether the old files below were moved into it | Dragon Rider |
 | `retention.json` | How long archived agents are kept | **Settings ▸ Machines ▸ This Mac** |
 | `person.json` | What agents call you, and your pronouns | **Settings ▸ Account** |
 | `client-permissions.json` | The permission mode of each runtime | Under a supported runtime's prompt |
 | `sandbox.json` | The command sandbox of each runtime | **Settings ▸ Agent Runtimes** |
 | `modes.json` | The mode last chosen for each runtime | The start form |
 | `display.json` | Your display choices, the same on every client: how much of a turn shows, the smart groups that are off, whether Archived folders, Status and Usage are open, the new-session form's runtime and choices, how a diff is drawn, and the marketplaces last chosen | Any client |
-| `host.json` | The role of each of your Macs (its control plane here or elsewhere, and its web remote), one entry per Mac, by its local host name. | Agent Loops |
+| `host.json` | The role of each of your Macs (its control plane here or elsewhere, and its web remote), one entry per Mac, by its local host name. | Dragon Rider |
 | `wake.json` | Keep awake: the switch and the hours, and how many finished sessions stay ready. One value for all the Macs that share the folder | **Settings ▸ Machines ▸ This Mac** |
 | `backup-settings.json` | Backups: how often, how many, and where. One entry for each machine, by the ID in its `root-id.json`, so machines that share the folder keep their own. 100 machines at most: remove by hand one that is gone | A machine's **Backups** |
-| `image-hosts.json` | The hosts that you allowed images from on Work pages. One entry for each machine, by the ID in its `root-id.json`, with 100 hosts at most. A host that is not an exact name in lower case is ignored. 100 machines at most: remove by hand one that is gone | Agent Loops |
+| `image-hosts.json` | The hosts that you allowed images from on Work pages. One entry for each machine, by the ID in its `root-id.json`, with 100 hosts at most. A host that is not an exact name in lower case is ignored. 100 machines at most: remove by hand one that is gone | Dragon Rider |
 
 `display.json` holds 1000 settings at most, 64 KiB each and 256 KiB in all; `person.json` is
 4 KiB at most; and `auto.json`, `browser-control.json`, `client-permissions.json`,
@@ -101,13 +101,13 @@ each. `policy-yours.json` is 1 MiB at most. A change over a limit is refused, an
 
 A file you change by hand counts at once, without a restart. A file that cannot be read is
 set aside as `<name>.corrupt-<time>`, and the setting goes back to its default. For
-`host.json`, the file is left as it is, and Agent Loops starts with the defaults until you
+`host.json`, the file is left as it is, and Dragon Rider starts with the defaults until you
 mend the file or remove it. `backup-settings.json` is left as it is too: until you mend it
 or remove it, the settings cannot be changed, and 10 backups are kept. `image-hosts.json` is
 left as it is too: until you mend it or remove it, no host is allowed and the list cannot be
 changed.
 
-`wake.json` and `backup-settings.json` were in the machine's data folder before. Agent Loops
+`wake.json` and `backup-settings.json` were in the machine's data folder before. Dragon Rider
 moves each one once. When the settings folder has one already, that one is used, and the old
 file is renamed `<name>.moved`.
 
@@ -118,7 +118,7 @@ plane sends it to each machine when it joins and when it changes (`machine/userS
 A machine that is older than these parts gets one call from your Mac instead (#5573).
 
 `limits.json`, `workflow-limit.json` and `runtime-environment.json` are not read now. On
-the first start, Agent Loops moves what they hold into `policy-yours.json` and renames each one
+the first start, Dragon Rider moves what they hold into `policy-yours.json` and renames each one
 `<name>.moved`.
 
 ### Your rules on another Mac
@@ -126,7 +126,7 @@ the first start, Agent Loops moves what they hold into `policy-yours.json` and r
 `policy-yours.json` is signed with a key that is in the keychain of the Mac that signed it,
 not in this folder. When you copy or sync the folder to another Mac, that Mac cannot check
 the signature, so it does not use the file: your rules do not apply there until you set
-them again. Agent Loops does not write over the file. The first change on that Mac keeps it as
+them again. Dragon Rider does not write over the file. The first change on that Mac keeps it as
 `policy-yours.json.untrusted-<time>`, with your rules in it, and starts a new layer
 (#3122).
 
@@ -157,7 +157,7 @@ not be able to change them:
   second disk or a synced folder in **Settings ▸ Machines ▸ This Mac ▸ Backups**, or, on a
   server, back up to the control plane
   ([Back up and restore a machine](../how-to/back-up-and-restore.md)).
-- **The control plane's folder** (Agent Loops): `~/Library/Application Support/Agents Control`.
+- **The control plane's folder** (Dragon Rider): `~/Library/Application Support/Agents Control`.
   It holds the store, `secrets-key` and the certificate in `tls/`.
   The control key is in the keychain. To back them up together, and restore
   them on a new Mac, see [Back up and restore a control plane](../how-to/back-up-a-control-plane.md).

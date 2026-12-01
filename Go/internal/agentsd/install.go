@@ -11,6 +11,7 @@ import (
 	"io"
 	"log"
 	"net/http"
+	"net/url"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -36,8 +37,8 @@ import (
 //
 // A Mac host installs into <cache>/tools (install_darwin.go). A Linux host (#1312) installs
 // the Node toolsets the shown command left in ~/.agents-server/toolsets into
-// ~/.agents-server/tools, where machines/install over ssh puts them (install_linux.go). The
-// recipes are here so they test anywhere.
+// ~/.agents-server/tools, where machines/install over ssh puts them (install_linux.go).
+// Linux hosts also use Grok's vendor installer.
 
 // nodeDistURL is where Node is published; a test serves its own.
 var nodeDistURL = "https://nodejs.org/dist/"
@@ -47,7 +48,7 @@ var installTimeout = 5 * time.Minute
 
 // toolsHome is where runtimes/install builds toolsets: a Mac's <cache>/tools, or a
 // server's ~/.agents-server/tools. serverToolsets says which (#1312): a server takes Node
-// from the manifest's Linux pins, and installs only the Node toolsets.
+// from the manifest's Linux pins.
 var (
 	toolsHome      string
 	serverToolsets bool
@@ -274,16 +275,16 @@ var installRecipes = map[string]wire.RuntimeInstall{
 	"cursor":      {Script: &wire.RuntimeInstallScript{URL: "https://cursor.com/install", Shell: "bash"}},
 }
 
-// recipe is RuntimeInstaller.recipe: what this Mac can carry out, or nil when all it can
+// recipe is RuntimeInstaller.recipe: what this host can carry out, or nil when all it can
 // offer is the vendor's page.
 func (d *Daemon) recipe(id string) *wire.RuntimeInstall {
 	r, ok := installRecipes[id]
 	if !ok || d.toolsets == nil {
 		return nil
 	}
-	// A server installs only the Node toolsets (#1312): a vendor's script or archive is
-	// the person's own to run there.
-	if serverToolsets && r.Toolset == nil {
+	// Grok's vendor script supports Linux. Other runtimes on a server still need a
+	// Node toolset with a Linux pin (#1312).
+	if serverToolsets && r.Toolset == nil && id != "grok" {
 		return nil
 	}
 	if r.Toolset != nil {
@@ -625,15 +626,20 @@ func (t *macToolset) tidy() {
 }
 
 // download fetches url into file, and checks its size (when given) and its SHA-256.
-func download(url, file string, size int64, sha string, what string, progress func(int64)) error {
-	resp, err := http.Get(url)
+func download(address, file string, size int64, sha string, what string, progress func(int64)) error {
+	client := &http.Client{Timeout: installTimeout}
+	resp, err := client.Get(address)
 	if err != nil {
-		return installFailure("Couldn’t reach the internet to download " + what + ".")
+		var requestErr *url.Error
+		if errors.As(err, &requestErr) {
+			err = requestErr.Err
+		}
+		return installFailure("Couldn’t download " + what + ": " + err.Error())
 	}
 	defer resp.Body.Close()
 	if resp.StatusCode/100 != 2 {
-		host := url
-		if _, rest, ok := strings.Cut(url, "://"); ok {
+		host := address
+		if _, rest, ok := strings.Cut(address, "://"); ok {
 			host, _, _ = strings.Cut(rest, "/")
 		}
 		return installFailure(fmt.Sprintf("Couldn’t download %s: %s answered %d", what, host, resp.StatusCode))
@@ -743,7 +749,7 @@ func (t *macToolset) installNode(progress func(string)) error {
 		}
 		entry := "lib/node_modules/" + t.manifest.Package + "/" + t.manifest.Entry
 		return writeShim(part, t.shimName(), []string{"#!/bin/sh",
-			"# Agent Loops: runs the " + t.manifest.Package + " this toolset was installed with.",
+			"# Dragon Rider: runs the " + t.manifest.Package + " this toolset was installed with.",
 			`d=$(cd "$(dirname "$0")/.." && pwd -P)`,
 			`PATH="$d/node/bin:$PATH" exec "$d/node/bin/node" "$d/` + entry + `"` + forwards})
 	})
@@ -933,7 +939,7 @@ func (t *macToolset) installArchive(progress func(string)) error {
 			args += ` "` + a + `"`
 		}
 		return writeShim(part, t.shimName(), []string{"#!/bin/sh",
-			"# Agent Loops: runs the " + t.runtimeID + " " + t.manifest.Version + " this toolset was installed with.",
+			"# Dragon Rider: runs the " + t.runtimeID + " " + t.manifest.Version + " this toolset was installed with.",
 			`d=$(cd "$(dirname "$0")/.." && pwd -P)`,
 			`exec "$d/` + p.Command + `"` + args + ` "$@"`})
 	})
@@ -962,10 +968,13 @@ func npmProblem(out, name string) error {
 			lines = append(lines, l)
 		}
 	}
-	last := ""
+	last, code := "", ""
 	for i, l := range lines {
-		if strings.HasPrefix(l, "code ") && i+1 < len(lines) {
-			last = lines[i+1]
+		if value, ok := strings.CutPrefix(l, "code "); ok {
+			code = value
+			if i+1 < len(lines) {
+				last = lines[i+1]
+			}
 			break
 		}
 	}
@@ -977,8 +986,12 @@ func npmProblem(out, name string) error {
 		return syscall.ENOSPC
 	case strings.Contains(out, "EINTEGRITY"):
 		return installFailure("The download didn’t match its checksum, so nothing was installed.")
-	case strings.Contains(out, "ENOTFOUND") || strings.Contains(out, "EAI_AGAIN") || strings.Contains(out, "ECONNREFUSED") || strings.Contains(out, "ETIMEDOUT"):
+	case strings.Contains(out, "ENOTFOUND") || strings.Contains(out, "EAI_AGAIN") || strings.Contains(out, "ECONNREFUSED") || strings.Contains(out, "ETIMEDOUT") || strings.Contains(out, "ECONNRESET"):
 		return installFailure("Couldn’t reach the internet to download " + name + ".")
+	}
+	switch code {
+	case "E408", "E429", "E500", "E502", "E503", "E504":
+		return installFailure("Couldn’t download " + name + ": npm answered " + code[1:])
 	}
 	return installFailure("Installing " + name + " failed: " + last)
 }

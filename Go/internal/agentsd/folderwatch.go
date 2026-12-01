@@ -231,6 +231,7 @@ func (d *Daemon) folderFilesChanged(folder string, paths []string) {
 	}
 	branches, rescan, approvals, env, guarded := folderChangeKinds(folder, paths)
 	d.watchedFilesChanged(folder, paths)
+	d.documentFilesChanged(folder, paths)
 	// The Environment page reads the folder's .agents/env again (#5259).
 	if env {
 		d.tellEnvChanged(folder, false)
@@ -390,10 +391,16 @@ func (d *Daemon) checkBranches(folder string) {
 	defer d.pwBusy.Done()
 	d.branchCheckMu.Lock()
 	defer d.branchCheckMu.Unlock()
+	if err := d.checkpointDocuments(folder, folder, "", "unknown"); err != nil {
+		log.Printf("artifacts: git checkpoint: %v", err)
+	}
 	watched := map[string]bool{}
 	for _, a := range d.liveAgentsOf(folder) {
 		if a.State != wire.AgentStateArchived && a.Worktree != nil && a.Worktree.Branch != nil {
 			watched[*a.Worktree.Branch] = true
+			if err := d.checkpointDocuments(folder, store.FolderPath(a.Worktree.Root), "", "unknown"); err != nil {
+				log.Printf("artifacts: worktree checkpoint: %v", err)
+			}
 		}
 	}
 	tips := map[string]string{}

@@ -15,7 +15,7 @@ struct ControlCapacityStrip: View {
             let machine = look.machine.map(MachineRef.init(rawValue:))
                 ?? (model.controlPlaneHosts ?? []).first { ControlPlaneMachine.controlRole($0) }?.id
             let rows = model.controlPlaneHosts ?? []
-            Strip(tone: .warning,
+            PaneBanner(tone: .attention,
                   line: ControlPlaneMachine.sentence(look, on: ControlPlaneMachine.label(rows.first { $0.id == machine }, among: rows)),
                   primary: machine.map { host in
                       StripButton(title: "Show Control Plane", help: "Its level and figures, on its page in Machines") {

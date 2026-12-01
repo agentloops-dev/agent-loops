@@ -215,8 +215,8 @@ struct SimulatorPaneView: View {
                 .resizable()
                 .interpolation(.medium)
                 .aspectRatio(CGFloat(screen.width) / CGFloat(max(screen.height, 1)), contentMode: .fit)
-                .clipShape(RoundedRectangle(cornerRadius: 18))
-                .overlay { RoundedRectangle(cornerRadius: 18).strokeBorder(.quaternary) }
+                .clipShape(RoundedRectangle(cornerRadius: Paper.Radius.floating))
+                .overlay { RoundedRectangle(cornerRadius: Paper.Radius.floating).strokeBorder(.quaternary) }
                 .onGeometryChange(for: CGSize.self, of: \.size) { shown = $0 }
                 // A touch where it was clicked or tapped, as a share of the screen.
                 .onTapGesture { point in

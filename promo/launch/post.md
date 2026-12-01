@@ -9,13 +9,12 @@ terminal tabs, and I spent a lot of my time finding out which one was stuck. One
 on a question I had not seen. Two were fighting over the iOS simulator. A third had finished
 an hour ago, and I had not noticed.
 
-So I built an app for it. It is called **Agent Loops**, on your Mac, your phone and in the App Store. Today it is open to everyone.
+Agent Loops is now **Dragon Rider SEP**. SEP stands for Software Engineering Platform. Keep your editor and the coding agents you already use. Run several agents at once, see which ones need you, and answer from your Mac, iPhone, iPad or browser.
 
 ## What it does
 
-Agents runs the coding agents you already have: Claude, Codex, Gemini, Antigravity, Grok,
-Copilot, Cursor and OpenCode. Each one uses your own sign-in and your own plan. Agents brings
-no model and no bill of its own, and you keep your editor.
+Dragon Rider runs the coding agents you already have: Claude, Codex, Gemini, Antigravity, Grok,
+Copilot, Cursor and OpenCode. Each one uses your own sign-in and your own plan. You keep your editor.
 
 What it adds is a place to run several of them at once:
 

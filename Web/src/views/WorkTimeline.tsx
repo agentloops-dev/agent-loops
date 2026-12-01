@@ -4,9 +4,10 @@
 // Alex, 2026-11-14). Drawn in SVG; the rows
 // and the marks come from model/workTimeline. The state lives for the tab, so Back from an issue's page finds the
 // Timeline as it was left.
+import { Fragment } from "preact";
 import { signal } from "@preact/signals";
 import { useEffect, useLayoutEffect, useRef, useState } from "preact/hooks";
-import type { ForgeItem, LineageSessionOn, WorkTimeline as Timeline } from "../protocol/generated";
+import type { ForgeItem, LineageSessionOn, WorkGoalSummary, WorkLaneColumn, WorkTimeline as Timeline } from "../protocol/generated";
 import { Capability } from "../protocol/capabilities.generated";
 import { toWireDate } from "../protocol/dates";
 import type { Store } from "../model/store";
@@ -14,14 +15,17 @@ import { describe } from "../model/errors";
 import { boardChoices, boardName, withBoard, type WorkProject } from "../model/work";
 import { boards, forgeFolders, forgeHosts, loadBoards } from "../model/workLists";
 import {
-  Axis, bandGutter, bandRuleY, bands as bandsOf, blockHeight, blockWords, cardRow, chipWidth, chipWords, priorityBand, colourIndex, epicCount, epicRows, errorWords, forWhiteText, hexOf, hit,
-  keepForecasts, layout, markWidth, mergeTimelines, nextInRow, noEpicsWords, noMachine, noProject, noProjectTitle, overlapping, lateAfter, Readers,
+  Axis, bandGutter, bandRuleY, blockHeight, blockWords, cardRow, chipWidth, chipWords, priorityBand, colourIndex, epicCount, epicRows, errorWords, forWhiteText, hexOf, hit,
+  keepForecasts, planningBands, planningGroups, planningLayout, markWidth, mergeTimelines, nextInRow, noEpicsWords, noMachine, noProject, noProjectTitle, overlapping, lateAfter, Readers,
   packSpan, rangeSpan, rangeTitle, rangeWindow, reach, rgbOf, rowCount, rowGap, rowTop, sessionNodes, showTheWeek, startedBySessions,
   timelineLines, timelineRanges, timelineShows, titleWords, titleY, workingNow, zoomed, type Interval, type TimelineBand, type TimelineLine, type TimelineRange,
 } from "../model/workTimeline";
 import { go } from "../route";
 import { keepWork, keptWorkRead } from "../model/workCache";
 import { Choice, workProjects } from "./Work";
+import { useGoalStrip } from "./WorkGoalStrip";
+import { planningProject as project } from "./WorkPlanningPage";
+import { useLaneBoard } from "./WorkLaneBoard";
 import { choiceFrom, choiceWords, rememberEach, remembered } from "../model/workRemembered";
 import { EmptyState, ErrorStrip, FilterMenu, LabelChip, PlaceholderRows, PriorityChip, RefreshButton, StateIcon, WorkFooter } from "./WorkParts";
 import { pageCount, pageFooterState } from "../model/workFooter";
@@ -36,8 +40,6 @@ const heldToggleHelp = "Show the epics on hold too";
 // The range, the project and the board are what the Timeline had when it was last left (#5451).
 const kept = remembered("timeline");
 const range = signal<TimelineRange>(choiceFrom(kept, "range", "twoDays", timelineRanges));
-/** The project, by id; "" until one is picked, then the first one. */
-const project = signal<string>(choiceFrom(kept, "project", ""));
 /** The board the epics are narrowed to (#3282), by its url; "" for every board. */
 const board = signal<string>(choiceFrom(kept, "board", ""));
 /** The On hold toggle (#7335): the epics on hold are drawn too. Off by default; kept with the range. */
@@ -259,6 +261,12 @@ export function WorkTimeline({ store }: { store: Store }) {
   const projects = timelineProjects(store);
   const hostKey = hosts.map((h) => h.id).join(",");
   const projectKey = projects.map((p) => p.id).join(",");
+  const selected = projects.find((p) => p.id === project.value) ?? projects[0];
+  const selectedHosts = new Set([...selected?.folders ?? []].map((folder) => folder.split("|", 1)[0]));
+  const goalHosts = hosts.filter((host) => selectedHosts.has(host.id) && store.has(host.id, Capability.workGoalStrip1));
+  const goals = useGoalStrip(store, selected?.id ?? "", goalHosts.map((host) => host.id).join(","), asked.value);
+  const laneHosts = hosts.filter((host) => selectedHosts.has(host.id) && store.has(host.id, Capability.workLaneBoard1));
+  const lanes = useLaneBoard(store, selected?.id ?? "", laneHosts.map((host) => host.id).join(","), asked.value);
   useEffect(() => { void loadTimeline(store); }, [asked.value, project.value, board.value, range.value, held.value, anchor.value, hostKey, projectKey]);
   useEffect(() => { void loadBoards(store); }, [hostKey]);
   // A machine sent new lineage to the control plane (#4276): the sessions again, no polling.
@@ -278,7 +286,10 @@ export function WorkTimeline({ store }: { store: Store }) {
   const shownCount = t && projects.length > 0 ? epicCount(timelineLines(t, Date.now(), true, new Set(), held.value), rangeWindow(range.value, anchor.value)) : undefined;
   // The read's state, the count and Last update are in the footer, as on the lists (#5971, the Mac's #5969); no strip.
   const footer = hosts.length === 0 || projects.length === 0 ? { kind: "none" as const }
-    : pageFooterState(t !== null, reading.value, fromDevice.value, problems, answered.value, machines.value);
+    : pageFooterState(t !== null || goals.items.length > 0 || lanes.items.length > 0, reading.value, fromDevice.value, problems, answered.value, machines.value);
+  const timelineAt = t !== null ? plotAt.value : undefined;
+  const readTimes = [timelineAt, goals.at, lanes.at].filter((at) => at !== undefined);
+  const readAt = readTimes.length > 0 ? Math.min(...readTimes) : undefined;
   const refresh = () => { asked.value++; void loadBoards(store, true); };
   return (
     <div class="work-list timeline-page work-footed">
@@ -320,11 +331,12 @@ export function WorkTimeline({ store }: { store: Store }) {
             {t === null && problems.length > 0 && !reading.value
               ? <ErrorStrip lines={problems} retry={refresh} middle title={couldNotReadTimeline} />
               : <Plot timeline={t ?? { epics: [], releases: [] }} drawn={t !== null} reading={reading.value}
+                  goals={goals.items} lanes={lanes.items}
                   working={t ? workingNow(t, sessions.value, Object.values(store.agents.value).flat()) : new Set()} />}
           </>
         )}
       <WorkFooter state={footer} retry={refresh} count={shownCount === undefined ? undefined : pageCount(shownCount, "epic")}
-        at={t !== null ? plotAt.value : undefined} />
+        at={readAt} />
     </div>
   );
 }
@@ -346,8 +358,9 @@ interface Hover { line: TimelineLine; x: number; y: number }
  * Now with grey blocks that shimmer in rows (S10, #5925), never S11. A later read that failed leaves it at full opacity, and the
  * footer says what failed (#5971). `working`: the epics and
  * children a session is in a turn on now (#4265); their blocks glow. */
-function Plot({ timeline: t, drawn, reading, working }: {
+function Plot({ timeline: t, drawn, reading, working, goals, lanes }: {
   timeline: Timeline; drawn: boolean; reading: boolean; working: ReadonlySet<string>;
+  goals: readonly WorkGoalSummary[]; lanes: readonly WorkLaneColumn[];
 }) {
   const now = useMinute();
   const scroller = useRef<HTMLDivElement>(null);
@@ -370,11 +383,14 @@ function Plot({ timeline: t, drawn, reading, working }: {
   useEffect(() => setHover(null), [range.value, anchor.value, nowAsked.value]);
 
   // The band names' gutter at the leading edge takes its width from the plot (#6089, #6093).
-  const visible = Math.max(size.width - bandGutter, 1);
+  const membership = planningBands(t, goals, lanes);
+  const source = timelineLines(t, now, true, working, held.value);
+  const { lines, bands } = planningLayout(overlapping(source, packSpan(anchor.value)), membership);
+  const gutterWidth = bands.some((band) => band.document) ? 156 : bandGutter;
+  const visible = Math.max(size.width - gutterWidth, 1);
   const span = content();
   const axis = new Axis(span, visible * (span.end - span.start) / rangeSpan[range.value]);
   // Packed over the widest range's span, so a block keeps its row when the range changes or the plot scrolls (#5506).
-  const lines = layout(overlapping(timelineLines(t, now, true, working, held.value), packSpan(anchor.value)));
   const height = Math.max(rowTop(Math.max(rowCount(lines), 3)) + rowGap, size.height - axisHeight - footHeight);
 
   // The window starts a screen in: a range's width is before it.
@@ -389,7 +405,7 @@ function Plot({ timeline: t, drawn, reading, working }: {
     if (!el || size.width === 0) return;
     scrollTo(visible);
     el.scrollTop = 0;
-  }, [nowAsked.value, size.width === 0]);
+  }, [nowAsked.value, size.width === 0, gutterWidth]);
 
   // Past an edge of what the plot holds, the window moves by a range, and the plot with it.
   const onScroll = () => {
@@ -434,19 +450,20 @@ function Plot({ timeline: t, drawn, reading, working }: {
   const open = (l: TimelineLine) => go({ nav: "work", section: "issue", item: l.epic });
 
   const win = rangeWindow(range.value, anchor.value);
-  const rows = epicRows(timelineLines(t, now, true, new Set(), held.value), win, now);
+  const rows = epicRows(source, win, now);
+  const groups = planningGroups(rows, (row) => row.line, membership);
   const shows = timelineShows(drawn, reading, rows.length);
   const loading = shows === "loading";
-  const d = new Drawing(lines, axis, now, height, offset, visible, loading ? [] : bandsOf(lines));
+  const d = new Drawing(lines, axis, now, height, offset, visible, gutterWidth, loading ? [] : bands);
   return (
     <div class="timeline">
       <div class="timeline-scroll" ref={scroller} onScroll={onScroll}>
-        <div class="timeline-content" style={{ width: `${axis.width + bandGutter}px` }}>
+        <div class="timeline-content" style={{ /* design-token-ignore inline-style: The width follows the time axis and measured gutter. */ width: `${axis.width + gutterWidth}px` }}>
           {/* Each band's name on its first row (#6089, #6093): it stays at the leading edge while the plot scrolls in
               time, and moves with the rows. */}
-          <div class="timeline-gutter" style={{ width: `${bandGutter}px` }} aria-hidden="true">
-            <div class="timeline-gutter-corner" style={{ height: `${axisHeight}px` }} />
-            <svg width={bandGutter} height={height}>{d.gutter()}</svg>
+          <div class="timeline-gutter" style={{ /* design-token-ignore inline-style: The gutter width follows its measured content. */ width: `${gutterWidth}px` }} aria-hidden="true">
+            <div class="timeline-gutter-corner" style={{ /* design-token-ignore inline-style: The corner height follows the measured axis. */ height: `${axisHeight}px` }} />
+            <svg width={gutterWidth} height={height}>{d.gutter()}</svg>
           </div>
           <div class="timeline-plot-column">
           <svg class="timeline-axis" width={axis.width} height={axisHeight} aria-hidden="true">{d.axisMarks()}</svg>
@@ -475,25 +492,32 @@ function Plot({ timeline: t, drawn, reading, working }: {
         <p class="timeline-list-now small"><span class="strong">Now</span> · {new Date(now).toLocaleTimeString(undefined, { hour: "numeric", minute: "2-digit" })}</p>
         {loading ? <PlaceholderRows /> : rows.length > 0 && (
           <ul class="work-rows" aria-label="Epics">
-            {rows.map(({ line, line2 }) => (
-              <li key={line.id}>
-                <button type="button" class="timeline-list-row" style={{ "--c": d.colour(line) }}
-                  aria-label={`${line.title}${spokenChip(line)}, ${line.done} of ${line.total} done, ${line2}`}
-                  onClick={() => go({ nav: "work", section: "issue", item: line.epic })}>
-                  <span class="edge" aria-hidden="true" />
-                  <span class="work-row-main">
-                    <span class="timeline-list-head">
-                      <span class="title strong">{line.title}</span>
-                      <PriorityChip priority={line.priority} />
-                    </span>
-                    <span class={`quiet small${line.how.how === "waits" ? " waits" : ""}`}>{line2}</span>
-                  </span>
-                  <span class="timeline-list-progress small quiet" aria-hidden="true">
-                    <span class="track"><span class="fill" style={{ width: `${line.total ? Math.round(100 * line.done / line.total) : 0}%` }} /></span>
-                    {line.done} of {line.total}
-                  </span>
-                </button>
-              </li>
+            {groups.map(({ document, items }) => (
+              <Fragment key={document?.id ?? "other"}>
+                {(document || groups.length > 1 && items.length > 0) && (
+                  <li class="timeline-list-band" role="presentation"><h3 class="small">{document?.title ?? "Other epics"}</h3></li>
+                )}
+                {items.map(({ line, line2 }) => (
+                  <li key={line.id}>
+                    <button type="button" class="timeline-list-row" style={{ /* design-token-ignore inline-style: The timeline maps each lane to a colour. */ "--c": d.colour(line) }}
+                      aria-label={`${line.title}${spokenChip(line)}, ${line.done} of ${line.total} done, ${line2}`}
+                      onClick={() => go({ nav: "work", section: "issue", item: line.epic })}>
+                      <span class="edge" aria-hidden="true" />
+                      <span class="work-row-main">
+                        <span class="timeline-list-head">
+                          <span class="title strong">{line.title}</span>
+                          <PriorityChip priority={line.priority} />
+                        </span>
+                        <span class={`quiet small${line.how.how === "waits" ? " waits" : ""}`}>{line2}</span>
+                      </span>
+                      <span class="timeline-list-progress small quiet" aria-hidden="true">
+                        <span class="track"><span class="fill" style={{ /* design-token-ignore inline-style: The bar width follows the fraction complete. */ width: `${line.total ? Math.round(100 * line.done / line.total) : 0}%` }} /></span>
+                        {line.done} of {line.total}
+                      </span>
+                    </button>
+                  </li>
+                ))}
+              </Fragment>
             ))}
           </ul>
         )}
@@ -544,7 +568,7 @@ class Drawing {
   readonly shown: TimelineLine[];
 
   constructor(readonly lines: TimelineLine[], readonly axis: Axis, readonly now: number, readonly height: number,
-              readonly offset: number, readonly visible: number, readonly bands: readonly TimelineBand[] = []) {
+              readonly offset: number, readonly visible: number, readonly gutterWidth: number, readonly bands: readonly TimelineBand[] = []) {
     this.nowX = axis.x(now);
     this.shown = lines.filter((l) => axis.x(l.from) <= this.seenTo && axis.x(reach(l)) >= this.seenFrom);
   }
@@ -569,7 +593,7 @@ class Drawing {
       <rect key="plot" class="timeline-ground" x={0} y={0} width={axis.width} height={height} />,
       // A rule above each priority band but the first (#6089, #6093).
       ...this.bands.filter((b) => b.row > 0).map((b) => (
-        <line key={`band ${b.band}`} class="timeline-band-rule" x1={0} y1={bandRuleY(b.row)} x2={axis.width} y2={bandRuleY(b.row)} />
+        <line key={`band ${b.document?.id ?? b.band}`} class="timeline-band-rule" x1={0} y1={bandRuleY(b.row)} x2={axis.width} y2={bandRuleY(b.row)} />
       )),
     ];
     shown.forEach((l, i) => {
@@ -589,7 +613,7 @@ class Drawing {
       const words = blockWords(l, axis, measure, { next: nextInRow(this.lines, l), left: left + 2, trailing: pill });
       out.push(
         <g key={`block ${l.id}`} class={`timeline-block${this.isWorking(l) ? " working" : ""}${l.how.how === "held" ? " held" : ""}`}
-          style={{ "--c": c }}>
+          style={{ /* design-token-ignore inline-style: The timeline maps each lane to a colour. */ "--c": c }}>
           {/* An epic a session is in a turn on now (#4265): a soft glow that breathes; with Reduce Motion, still. */}
           <defs>
             <clipPath id={solid}><rect x={wx} y={-100} width={wex - wx} height={height + 200} /></clipPath>
@@ -620,7 +644,7 @@ class Drawing {
             // ◐: a ring at Now, its left half filled; the half turns about the ring's centre.
             <g class="timeline-working">
               <circle cx={nowX} cy={mid} r={5} />
-              <path style={{ transformOrigin: `${nowX}px ${mid}px` }} d={`M${nowX},${mid - 5} A5,5 0 0 0 ${nowX},${mid + 5} Z`} />
+              <path style={{ /* design-token-ignore inline-style: The rotation point follows the current-time marker. */ transformOrigin: `${nowX}px ${mid}px` }} d={`M${nowX},${mid - 5} A5,5 0 0 0 ${nowX},${mid + 5} Z`} />
             </g>
           )}
           {/* → for a block that goes on past the right edge. */}
@@ -638,9 +662,13 @@ class Drawing {
   /** Each band's name, on its first row, in the gutter, with a rule above every band but the first (#6089, #6093). */
   gutter() {
     return this.bands.map((b) => (
-      <g key={b.band} class={`timeline-band-name is-${bandClass(b.band)}`}>
-        {b.row > 0 && <line x1={0} y1={bandRuleY(b.row)} x2={bandGutter} y2={bandRuleY(b.row)} />}
-        <text x={12} y={rowTop(b.row) + blockHeight / 2} dy="0.35em">{b.words}</text>
+      <g key={b.document?.id ?? b.band} class={`timeline-band-name is-${bandClass(b.band)}`}>
+        {b.row > 0 && <line x1={0} y1={bandRuleY(b.row)} x2={this.gutterWidth} y2={bandRuleY(b.row)} />}
+        {b.document ? (
+          <foreignObject x={12} y={rowTop(b.row)} width={this.gutterWidth - 24} height={blockHeight}>
+            <div class="timeline-document-label" title={b.words}>{b.words}</div>
+          </foreignObject>
+        ) : <text x={12} y={rowTop(b.row) + blockHeight / 2} dy="0.35em">{b.words}</text>}
       </g>
     ));
   }

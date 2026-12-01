@@ -342,7 +342,7 @@ func (d *Daemon) marketplacesList(kind *wire.CatalogKind, dest *wire.SkillDestin
 	for _, m := range listed {
 		if problem == nil && m.Token != nil && m.TokenMissing && home != "" && isSealedSecret(home, *m.Token) {
 			s := *m.Token + " has Ask before use, so the marketplace " + m.Name + " does not use it: a person approves each use for a session, " +
-				"and a search has none. Turn Ask before use off for " + *m.Token + " in Settings ▸ Secrets to use it here."
+				"and a search has none. Turn Ask before use off for " + *m.Token + " in Status ▸ Secrets to use it here."
 			problem = &s
 		}
 	}

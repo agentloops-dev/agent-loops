@@ -673,6 +673,21 @@ func (d *Daemon) noteLineage(before *wire.Agent, a wire.Agent) {
 		was = *before
 	}
 	added, removed := sessionLabelChanges(was.Labels, a.Labels)
+	refsChanged := refRevision(a) != refRevision(was)
+	if refsChanged || was.State != a.State && (was.State == wire.AgentStateArchived || a.State == wire.AgentStateArchived) {
+		d.reconcileRefLinks(a)
+	}
+	// The ref projection owns links for exact compatibility labels.
+	added = slices.DeleteFunc(added, func(label wire.SessionLabel) bool {
+		return mappedRefLabel(a, label.Value) || a.RefsRevision != nil && refLabel(label.Value)
+	})
+	removed = slices.DeleteFunc(removed, func(label string) bool {
+		return mappedRefLabel(was, label) || slices.ContainsFunc(was.UnresolvedRefs, func(ref wire.UnresolvedSessionRef) bool {
+			return labelKey(ref.Label) == labelKey(label)
+		}) || slices.ContainsFunc(a.RemovedWorkRefs, func(ref wire.SessionWorkRef) bool {
+			return ref.LegacyLabel != nil && labelKey(*ref.LegacyLabel) == labelKey(label)
+		})
+	})
 	helper := newlySetUUID(a.StartedByAgent, was.StartedByAgent)
 	run := newlySetUUID(a.StartedByRun, was.StartedByRun)
 	var workflow *string
@@ -682,7 +697,7 @@ func (d *Daemon) noteLineage(before *wire.Agent, a wire.Agent) {
 	archived := before != nil && was.State != wire.AgentStateArchived && a.State == wire.AgentStateArchived
 	// A new record, a change of its labels, its starter or its set priority works its priority
 	// out again (#5847), after the links below.
-	priority := before == nil || len(added) > 0 || len(removed) > 0 || helper != nil || !samePriority(was.PrioritySet, a.PrioritySet)
+	priority := before == nil || len(added) > 0 || len(removed) > 0 || refsChanged || helper != nil || !samePriority(was.PrioritySet, a.PrioritySet)
 	if len(added) == 0 && len(removed) == 0 && helper == nil && run == nil && workflow == nil && !archived && !priority {
 		return
 	}
@@ -796,27 +811,17 @@ type prEventPayload struct {
 	OpenedAt string `json:"openedAt"`
 }
 
-// lineagePRStarted links the session a workflow run started works-on the PR the event that
-// started it names (#4524), so a fix-failed-checks run's cost goes on its PR: checks.*, and
-// pr.* on an open PR. Not pr.merged or pr.closed: the PR is done, and what follows (a ship,
-// a clean-up) is other work. pr.merged and pr.closed end the link, as they do every session's.
-func (d *Daemon) lineagePRStarted(e wire.Event, session wire.UUID) {
-	switch e.Name {
-	case "pr.merged", "pr.closed":
-		return
-	}
-	if !strings.HasPrefix(e.Name, "pr.") && !strings.HasPrefix(e.Name, "checks.") {
-		return
+// eventPRURL returns the PR that an active PR or checks event concerns.
+func eventPRURL(e wire.Event) string {
+	if e.Name == "pr.merged" || e.Name == "pr.closed" ||
+		!strings.HasPrefix(e.Name, "pr.") && !strings.HasPrefix(e.Name, "checks.") {
+		return ""
 	}
 	var p prEventPayload
-	if json.Unmarshal([]byte(e.Details["payload"]), &p) != nil || p.PR.URL == "" {
-		return
+	if json.Unmarshal([]byte(e.Details["payload"]), &p) != nil {
+		return ""
 	}
-	repo, n, ok := d.prOfURLHere(p.PR.URL)
-	if !ok {
-		return
-	}
-	d.lineageDo(func() { d.link(d.sessionNode(session), repo.pr(n), lineage.RelWorksOn, lineage.SourceHelper) })
+	return p.PR.URL
 }
 
 // lineageEvent makes the links a raised event says: pr.opened, pr.merged and pr.closed,
@@ -896,11 +901,26 @@ func (d *Daemon) lineageEvent(e wire.Event) {
 		if e.Name == "pr.opened" {
 			return
 		}
-		closed := e.Name == "pr.closed"
 		d.endLinks(pr, func(l wire.LineageLink) bool {
-			return l.To == pr && l.From.Kind == lineage.KindSession || closed && l.From == pr && l.Rel == lineage.RelFixes
+			return d.endsWithPR(l, pr, e.Name == "pr.closed")
 		})
 	})
+}
+
+func (d *Daemon) endsWithPR(link wire.LineageLink, pr wire.LineageNode, closed bool) bool {
+	if closed && link.From == pr && link.Rel == lineage.RelFixes {
+		return true
+	}
+	if link.To != pr || link.From.Kind != lineage.KindSession || link.Source == sessionRefSource {
+		return false
+	}
+	id, ok := lineage.SessionID(link.From.Ref)
+	if ok && link.Rel == lineage.RelWorksOn {
+		if a := d.Store.Agent(wire.UUID(id)); a != nil && d.hasWorkRef(a, pr) {
+			return false
+		}
+	}
+	return true
 }
 
 // prBranchSessions gives the sessions, not helpers, whose worktree is on branch.

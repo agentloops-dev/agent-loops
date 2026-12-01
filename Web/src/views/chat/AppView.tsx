@@ -67,7 +67,7 @@ export function AppView({ call }: { call: AppViewCall }) {
             {full && (
               <p class="quiet"><button class="plain" onClick={() => hosting.layer.setFullscreen(null)}>Showing full screen. Back to the chat</button></p>
             )}
-            <div ref={slot} class="view-slot" style={{ height: full || phase !== "ready" ? 0 : `${view.height.value}px` }} />
+            <div ref={slot} class="view-slot" style={{ /* design-token-ignore inline-style: The slot height follows the embedded view. */ height: full || phase !== "ready" ? 0 : `${view.height.value}px` }} />
           </div>
         } />
       {view.askedMessage.value !== null && <p class="quiet">{viewWaitsWords}</p>}

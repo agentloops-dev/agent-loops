@@ -49,7 +49,7 @@ func TestSwiftRecordsAreRead(t *testing.T) {
 		t.Fatalf("%+v", later)
 	}
 	h := r.Host("mac")
-	if h == nil || h.Platform != "macOS arm64" || h.SignInFrom["claude"] != "mac" || h.Rev != 2 || *h.MachineID == "" {
+	if h == nil || h.Platform != "macOS arm64" || h.Rev != 2 || *h.MachineID == "" {
 		t.Fatalf("%+v", h)
 	}
 	s := r.Settings()
@@ -74,7 +74,7 @@ func TestWritingKeepsWhatItDoesNotKnow(t *testing.T) {
 	var written map[string]any
 	must(t, json.Unmarshal(o.Data, &written))
 	if written["version"] != "0.2" || written["rev"] != 3.0 || written["laterField"] == nil ||
-		written["reach"] == nil || written["signInFrom"] == nil {
+		written["reach"] == nil || written["signInFrom"] != nil {
 		t.Fatalf("%s", o.Data)
 	}
 	// Keys sorted, slashes and quotes as they are, as Swift's encoder writes them.

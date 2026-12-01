@@ -140,8 +140,12 @@ public extension DaemonAPI {
     /// `machines/startEnroll` with `as`: a code for a bot's machine, an admin's only (#1761).
     struct MachineEnroll: Codable, Sendable, Hashable {
         public var `as`: String?
+        public var pendingSetup: Bool?
 
-        public init(as bot: String? = nil) { self.as = bot }
+        public init(as bot: String? = nil, pendingSetup: Bool? = nil) {
+            self.as = bot
+            self.pendingSetup = pendingSetup
+        }
     }
 
     /// `control/capReached` (FR-033): to admins, a bot stopped starting work at a cap.

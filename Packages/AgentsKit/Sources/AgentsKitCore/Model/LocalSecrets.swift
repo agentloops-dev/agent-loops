@@ -3,7 +3,7 @@ import Foundation
 /// A secret a machine keeps for itself (#5122): an agent saved it there (`ask_secret`,
 /// `capture_secret`, `generate_secret`) or a connector's form set it. Every session's agent on
 /// that machine can name it. `secrets/localList` gives them by name, never a value. It is not
-/// one of the person's secrets (Settings ▸ You ▸ Secrets, from the control plane) and not a
+/// one of the person's secrets (Status ▸ Secrets, from the control plane) and not a
 /// session's own (`SessionSecret`).
 public struct LocalSecret: Codable, Sendable, Hashable, Identifiable {
     public var name: String
@@ -52,7 +52,7 @@ public struct LocalSecretRemoveRequest: Codable, Sendable, Hashable {
     }
 }
 
-/// The words of Settings ▸ You ▸ Secrets ▸ On This Machine (#5122); the web page's are the same,
+/// The words of Status ▸ Secrets ▸ On This Machine (#5122); the web page's are the same,
 /// in `Web/src/model/localSecrets.ts`.
 public enum LocalSecretWords {
     public static let header = "On This Machine"

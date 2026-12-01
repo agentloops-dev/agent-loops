@@ -36,6 +36,7 @@ struct PromptBar: View {
     @State private var selectedCommand = 0
     @State private var attachments: [Attachment] = []
     @State private var draftLabels: [String] = []
+    @State private var draftWorkRefs: [SessionRefInput]?
     @State private var mentions: [FileMention] = []
     /// The walk for the term typed so far. Each keystroke cancels the last.
     @State private var mentionSearch: Task<Void, Never>?
@@ -128,6 +129,7 @@ struct PromptBar: View {
             guard isNew, model.offeredStart == offered, model.draftCwd == offered.folder else { return }
             model.offeredStart = nil
             text = offered.start.prompt
+            draftWorkRefs = offered.start.worksOn
             // Held to what a session takes, as a label typed here is.
             draftLabels += SessionLabelPolicy.accepted(offered.start.labels, existing: draftLabels)
             // Kept only if the folder turns out to be a repository (`loadDraftWorktrees`).
@@ -143,39 +145,37 @@ struct PromptBar: View {
     }
 
     var body: some View {
-        GlassEffectContainer(spacing: 12) {
-            VStack(alignment: .leading, spacing: 12) {
-                whereAndWhat
-                startingOnOut
-                setupScriptFailed
-                if draftLostSomething {
-                    Text(PromptWords.draftLostSomething)
-                        .appText(.fine)
-                        .foregroundStyle(.secondary)
-                }
-                if isCompleting {
-                    CommandList(commands: matchingCommands, selected: selectedCommand,
-                                choose: accept)
-                        .transition(.opacity)
-                }
-                if isMentioning {
-                    MentionList(mentions: mentions, selected: selectedMention, choose: accept)
-                        .transition(.opacity)
-                }
-                if agent == nil, let refusal = model.draftSandboxRefusal {
-                    sandboxRefusal(refusal)
-                }
-                if agent == nil, let reasons = model.draftAutoRefusal {
-                    autoRefusal(reasons)
-                }
-                // On its way (#87): a start can take seconds, making a worktree and a
-                // runtime. A send has only the spinner in the button (#5856).
-                if agent == nil, model.isStarting {
-                    Telling(host: recipient, doing: AgentState.startingLabel)
-                }
-                field
-                options
+        VStack(alignment: .leading, spacing: 12) {
+            whereAndWhat
+            startingOnOut
+            setupScriptFailed
+            if draftLostSomething {
+                Text(PromptWords.draftLostSomething)
+                    .appText(.fine)
+                    .foregroundStyle(.secondary)
             }
+            if isCompleting {
+                CommandList(commands: matchingCommands, selected: selectedCommand,
+                            choose: accept)
+                    .transition(.opacity)
+            }
+            if isMentioning {
+                MentionList(mentions: mentions, selected: selectedMention, choose: accept)
+                    .transition(.opacity)
+            }
+            if agent == nil, let refusal = model.draftSandboxRefusal {
+                sandboxRefusal(refusal)
+            }
+            if agent == nil, let reasons = model.draftAutoRefusal {
+                autoRefusal(reasons)
+            }
+            // On its way (#87): a start can take seconds, making a worktree and a
+            // runtime. A send has only the spinner in the button (#5856).
+            if agent == nil, model.isStarting {
+                Telling(host: recipient, doing: AgentState.startingLabel)
+            }
+            field
+            options
         }
         // The same column the transcript draws in, so the bar's edges track its edges
         // at every width (FR-021).
@@ -319,6 +319,14 @@ struct PromptBar: View {
                         }
                         SessionLabelEditor(agent: agent)
                             .fixedSize(horizontal: true, vertical: false)
+                        // Its lead, said as the runtime is: it changes in the sidebar (#7539).
+                        if model.sessionParentsOn, let lead = model.lead(of: agent) {
+                            Text(SessionParents.under(SessionParents.title(lead)))
+                                .appText(.fine)
+                                .foregroundStyle(.secondary)
+                                .lineLimit(1)
+                                .padding(.top, TouchTarget.capsuleVertical)
+                        }
                     }
                 }
                 .task(id: "\(agent.id)-\(agent.cwd.path)") { await model.loadAgentWorktrees(of: agent) }
@@ -328,30 +336,33 @@ struct PromptBar: View {
                 if model.draftWorktrees.isRepository {
                     worktreeChooser
                 }
+                leadChooser
                 reachButton
                 labelDraft
                     .fixedSize(horizontal: true, vertical: false)
 
                 Spacer(minLength: 8)
 
-                // What else this runtime is holding in this folder, including work
-                // started somewhere else entirely.
-                Button {
-                    isShowingSessions = true
-                } label: {
-                    Image(icon: "clock.arrow.circlepath")
+                if !model.isAutoDraft {
+                    // What else this runtime is holding in this folder, including work
+                    // started somewhere else entirely.
+                    Button {
+                        isShowingSessions = true
+                    } label: {
+                        Image(icon: "clock.arrow.circlepath")
+                    }
+                    .buttonStyle(.paper)
+                    .appText(.fine)
+                    .disabled(model.draftCwd == nil || model.draftRuntimeID == nil)
+                    .help("Conversations this runtime is already holding here")
+                    .accessibilityLabel("Sessions")
                 }
-                .buttonStyle(.paper)
-                .appText(.fine)
-                .disabled(model.draftCwd == nil || model.draftRuntimeID == nil || model.isAutoDraft)
-                .help("Conversations this runtime is already holding here")
-                .accessibilityLabel("Sessions")
 
                 SelectCapsule(name: "Runtime",
                               title: model.draftRuntimeID.map(runtimeName) ?? "Runtime") { dismiss in
                     ScrollingChoices {
                         // Auto first (#2658): the app picks the runtime when the session starts.
-                        SelectChoice(title: LevelWords.auto, description: autoNote,
+                        SelectChoice(title: LevelWords.auto, description: nil,
                                      isChosen: model.isAutoDraft) {
                             chooseRuntime(LevelWords.autoID)
                             dismiss()
@@ -622,14 +633,14 @@ struct PromptBar: View {
                 .accessibilityLabel(dictation.isListening ? "Stop dictating" : "Dictate")
                 // Voice mode listens already, in this window or another (#2445).
                 .disabled(VoiceMode.shared.isOn && !dictation.isListening)
-                .alert("Dictation", isPresented: Binding(get: { dictation.problem != nil },
-                                                         set: { if !$0 { dictation.dismissProblem() } })) {
-                    if let permission = dictation.problem?.permission {
+                .heldAlert({ _ in "Dictation" }, item: { dictation.problem.map(AlertValue.init) },
+                           dismiss: { if dictation.problem == $0.value { dictation.dismissProblem() } }) { shown in
+                    if let permission = shown.value.permission {
                         Button("Open Settings") { openURL(permission.settings) }
                     }
                     Button("OK", role: .cancel) {}
-                } message: {
-                    Text(dictation.problem?.message ?? "")
+                } message: { shown in
+                    Text(shown.value.message)
                 }
 
                 // Voice mode (#2322), while Settings ▸ Appearance has it on: in this chat, or in a
@@ -696,7 +707,7 @@ struct PromptBar: View {
         }
         .padding(10)
         .frame(minHeight: 94, alignment: .topLeading)
-        .paperRaised(in: RoundedRectangle(cornerRadius: 18))
+        .paperRaised(in: RoundedRectangle(cornerRadius: Paper.Radius.floating))
         // A file dragged onto the prompt is a file you are talking about.
         .dropDestination(for: URL.self) { urls, _ in
             for url in urls { attach(url) }
@@ -1054,24 +1065,20 @@ struct PromptBar: View {
         .equatable()
     }
 
-    /// The pills of a new session on Auto (#2658): Permission mode, Sandbox and Model, each
-    /// said as it is on the runtime Auto picks now. No Permission requests: on Auto they
-    /// follow the permission mode (FR-010).
+    /// Auto offers shared choices. Permission requests follow the permission mode.
     private var autoRow: some View {
-        let picked = model.draftAutoPreview?.runtimeID
-        return HStack(spacing: 10) {
+        HStack(spacing: 10) {
             LevelPill(field: .permission, chosen: model.draftLevels.permission?.rawValue,
-                      runtimeName: picked.map(runtimeName), owner: "auto",
-                      cell: { level in picked.flatMap { model.autoMappings.cell($0, .permission, level) } }) {
+                      runtimeName: nil, owner: "auto",
+                      cell: { _ in nil }) {
                 model.chooseDraftLevel(.permission, $0)
             }
             .equatable()
             SelectCapsule(name: LevelWords.sandboxField, title: LevelWords.sandbox(model.draftSandbox ?? .runtime)) { dismiss in
                 SelectGroupHeading(title: LevelWords.sandboxField)
                 ForEach(SandboxChoice.allCases, id: \.self) { choice in
-                    let cell = picked.flatMap { model.autoMappings.cell($0, .sandbox, choice.rawValue) }
                     SelectChoice(title: LevelWords.sandbox(choice),
-                                 description: cell.map { "\($0.words) on \(runtimeName($0.runtimeID))" } ?? LevelWords.meaning(sandbox: choice),
+                                 description: LevelWords.meaning(sandbox: choice),
                                  isChosen: (model.draftSandbox ?? .runtime) == choice,
                                  setBy: choice == .on ? nil : model.sandboxSettings.setBy) {
                         model.chooseDraftLevel(.sandbox, choice.rawValue)
@@ -1081,21 +1088,13 @@ struct PromptBar: View {
             }
             Spacer(minLength: 16)
             LevelPill(field: .model, chosen: model.draftLevels.model?.rawValue,
-                      runtimeName: picked.map(runtimeName), owner: "auto",
-                      cell: { level in picked.flatMap { model.autoMappings.cell($0, .model, level) } }) {
+                      runtimeName: nil, owner: "auto",
+                      cell: { _ in nil }) {
                 model.chooseDraftLevel(.model, $0)
             }
             .equatable()
         }
         .frame(maxWidth: .infinity, alignment: .leading)
-    }
-
-    /// Under Auto in the chooser: the runtime it picks now, or that none is included.
-    private var autoNote: String {
-        if model.autoSettings.excluded.count >= model.availableRuntimes.count, !model.availableRuntimes.isEmpty {
-            return LevelWords.noneIncluded
-        }
-        return LevelWords.picks(model.draftAutoPreview?.runtimeID.map(runtimeName))
     }
 
     /// No runtime Auto may use can take the session (FR-011): each runtime and why, with
@@ -1115,7 +1114,7 @@ struct PromptBar: View {
             .controlSize(.small)
         }
         .padding(10)
-        .background(StateTint.warning.color?.opacity(0.07) ?? .clear, in: RoundedRectangle(cornerRadius: 8))
+        .background(StateTint.warning.color?.opacity(0.07) ?? .clear, in: RoundedRectangle(cornerRadius: Paper.Radius.control))
     }
 
     /// The command sandbox, beside the mode it is so often mistaken for (064, FR-004).
@@ -1261,7 +1260,7 @@ struct PromptBar: View {
             }
         }
         .padding(10)
-        .background(StateTint.warning.color?.opacity(0.07) ?? .clear, in: RoundedRectangle(cornerRadius: 8))
+        .background(StateTint.warning.color?.opacity(0.07) ?? .clear, in: RoundedRectangle(cornerRadius: Paper.Radius.control))
     }
 
     private var labelDraft: some View {
@@ -1285,8 +1284,10 @@ struct PromptBar: View {
             return await model.send(words, to: agent.id, voice: true) ? agent.id : nil
         }
         var started: UUID?
-        guard await model.startDraft(prompt: words, labels: draftLabels, voice: true, started: { started = $0 }) else { return nil }
+        guard await model.startDraft(prompt: words, labels: draftLabels, worksOn: draftWorkRefs,
+                                     voice: true, started: { started = $0 }) else { return nil }
         draftLabels = []
+        draftWorkRefs = nil
         return started
     }
 
@@ -1303,6 +1304,7 @@ struct PromptBar: View {
         let outgoing = text
         let going = attachments
         let labels = draftLabels
+        let worksOn = draftWorkRefs
         let starting = agent == nil
         // Read now: once started, this bar is the new agent's.
         let key = draftKey
@@ -1331,10 +1333,11 @@ struct PromptBar: View {
                 // The field was held while it started, and gave up the caret; it
                 // takes it back, started or not, once the page has settled (#650).
                 defer { DispatchQueue.main.asyncAfter(deadline: .now() + 0.4) { focused = true } }
-                guard await model.startDraft(prompt: outgoing, attachments: going, labels: labels) else { return }
+                guard await model.startDraft(prompt: outgoing, attachments: going, labels: labels, worksOn: worksOn) else { return }
                 if text == outgoing { text = "" }
                 attachments = []
                 draftLabels = []
+                draftWorkRefs = nil
                 DraftKeeper.shared.clear(key)
                 return
             }
@@ -1472,6 +1475,24 @@ struct PromptBar: View {
         draftLabels = Persona.labels(draftLabels,
                                      switchingFrom: model.draftPersonas.first { $0.id == old },
                                      to: model.draftPersonas.first { $0.id == new })
+    }
+
+    // MARK: Under a lead (#7539)
+
+    /// Lead: the live leads of this machine, No lead first; only with the flag on and a lead.
+    @ViewBuilder
+    private var leadChooser: some View {
+        if model.offersDraftLead {
+            let title = model.draftLead.map { SessionParents.under(SessionParents.title($0)) } ?? SessionParents.noLead
+            SelectCapsule(name: SessionParents.chipName, title: title) { dismiss in
+                LeadPickerList(choices: model.leadChoices(for: nil, on: model.draftHost, folder: model.draftCwd),
+                               chosen: model.draftLead?.id,
+                               heading: LeadSearch.heading(model.draftHost, in: model)) { id in
+                    model.draftParentID = id
+                    dismiss()
+                }
+            }
+        }
     }
 
     // MARK: Where in the folder (030)

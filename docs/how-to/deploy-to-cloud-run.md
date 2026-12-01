@@ -7,19 +7,19 @@ description: Deploy a service to Google Cloud Run from your own GitHub Actions, 
 # Deploy to Cloud Run
 
 Cloud Run is the second deploy target after TestFlight (#3654). The deploy runs in your own
-GitHub Actions, never on the control plane, and Agent Loops only watches it
+GitHub Actions, never on the control plane, and Dragon Rider only watches it
 ([direction.md](../explanation/direction.md), "From idea to production"):
 
 - A version tag (`v1.2.0`) starts your deploy workflow.
 - A GitHub environment with required reviewers holds the deploy. It shows in **Needs You** as
   a **Deploy** row, and you approve or reject it from there (#3587).
-- The deploy job's GitHub environment is the place Agent Loops shows it in. The workflow says
-  which revision it deployed with one notice. Agent Loops reads it when the deploy's
+- The deploy job's GitHub environment is the place Dragon Rider shows it in. The workflow says
+  which revision it deployed with one notice. Dragon Rider reads it when the deploy's
   job ends and adds the Cloud Run revision to the deploy, which deploys the release (#5241). The Work page of an issue, a pull
   request or a release then shows **Cloud Run web-42**, a link to the service's revisions in
   the Google Cloud console (#3588).
 
-Your Google Cloud credentials stay in your CI. Agent Loops holds none.
+Your Google Cloud credentials stay in your CI. Dragon Rider holds none.
 
 ## Before you start
 
@@ -28,7 +28,7 @@ Your Google Cloud credentials stay in your CI. Agent Loops holds none.
 - Workload Identity Federation from GitHub to that service account, so that the workflow
   signs in with no key. See
   [google-github-actions/auth](https://github.com/google-github-actions/auth#preferred-direct-workload-identity-federation).
-- The folder pushes to GitHub, and Agent Loops has your GitHub connection
+- The folder pushes to GitHub, and Dragon Rider has your GitHub connection
   ([Use GitHub](use-github.md)).
 
 ## Hold the deploy for a person
@@ -79,7 +79,7 @@ The notice's message is `<environment>=<deploy ref>`: the environment the job de
 then the Cloud Run revision, `cloudrun:<project>/<region>/<service>/<revision>`. A run can say
 at most 10 deploys.
 
-- **A job with `environment:` needs no notice.** Agent Loops sees the deploy from the job's
+- **A job with `environment:` needs no notice.** Dragon Rider sees the deploy from the job's
   GitHub environment, `production` here. The notice only adds the revision, so the Work page
   can name it and link to it. Give the same name before the `=` as in `environment:`.
 - **Name the environment when it is not the job's.** When the job's `environment:` only holds

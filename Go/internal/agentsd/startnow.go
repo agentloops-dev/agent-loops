@@ -16,6 +16,9 @@ import (
 // startNow holds the session's place at once and starts it off this call, as the queue
 // does; the chat says how it went.
 func (d *Daemon) startNow(id wire.UUID) error {
+	if pending := d.findAdmissionStart(id); pending != nil {
+		return d.retryAdmissionStart(*pending)
+	}
 	a := d.Store.Agent(id)
 	if a == nil {
 		return noSuchAgent()
@@ -47,7 +50,10 @@ func (d *Daemon) holdStartNow(a wire.Agent, folder string) (*wire.Agent, error) 
 	}
 	scope := limitScope(folder)
 	reserved := d.reservedInLocked(scope)
-	if have := len(d.helpersIn(folder)) + reserved; int64(have) >= notArchived {
+	if d.hasProjectAdmission(folder) && d.capacityHold() != "" {
+		return nil, &Error{Code: wire.FailureNotAllowed, Message: "Waiting for machine capacity."}
+	}
+	if have := len(d.helpersIn(folder)) + reserved; !d.hasProjectAdmission(folder) && int64(have) >= notArchived {
 		// Said after the client's "Could not start it now — ".
 		return nil, &Error{Code: wire.FailureNotAllowed, Message: fmt.Sprintf(
 			"%s has %d of %d sessions not archived, and Send now never starts a session past that. "+

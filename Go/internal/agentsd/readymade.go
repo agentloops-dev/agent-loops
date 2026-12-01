@@ -8,6 +8,7 @@ import (
 	"log"
 	"os"
 	"path/filepath"
+	"slices"
 	"sort"
 	"strconv"
 	"strings"
@@ -135,6 +136,9 @@ func (d *Daemon) ensureReadyMadeUserWorkflowsLocked() {
 	set := d.readyMadeLocked(home)
 	madeSkills := madeReadyMadeSkills(home)
 	for _, id := range set.skillIDs() {
+		if slices.Contains(retiredReadyMade, id) {
+			continue
+		}
 		ensureReadyMadeSkill(home, id, set.Skills[id], madeSkills[id])
 	}
 	made := madeReadyMade(home)
@@ -142,7 +146,7 @@ func (d *Daemon) ensureReadyMadeUserWorkflowsLocked() {
 		retireReadyMade(home, id, made[id], madeSkills[id])
 	}
 	for _, id := range set.ids() {
-		if wasRemoved[id] {
+		if wasRemoved[id] || slices.Contains(retiredReadyMade, id) {
 			continue
 		}
 		_, skill := set.text(id)
@@ -172,9 +176,9 @@ func (d *Daemon) ensureReadyMadeUserWorkflowsLocked() {
 }
 
 // retiredReadyMade are the ready-made workflows that are gone from the repository, with their
-// skills: the daily summary (#5853). A copy the person did not edit is removed; an edited one,
+// skills. A copy the person did not edit is removed; an edited one,
 // a link or a file that cannot be read stays theirs. The pages it saved age out (oldSummaries).
-var retiredReadyMade = []string{"daily-summary"}
+var retiredReadyMade = []string{"daily-summary", "daily-checks"}
 
 // retireReadyMade removes a retired workflow's copy and its skill's, each only when it is the
 // same as the copy the daemon made (madeDigest, madeSkillDigest) or as an earlier version.
@@ -233,7 +237,7 @@ func readyMadeDigest(text string) (string, bool) {
 // and it says only that a copy is unedited: an update never keeps the copy's approval (#5091).
 var earlierReadyMade = map[string]map[string]bool{
 	"daily-summary": {"d39b71bc9d4ab7c2f5fa24dca8b72919dc7d0992f79e0ea964ebe93249262d42": true},
-	"daily-checks":  {"0dff5345182c13cbf18da06086d57e03371baa9db9565b69f8d51ff3a4a3512e": true},
+	"daily-checks":  {"0dff5345182c13cbf18da06086d57e03371baa9db9565b69f8d51ff3a4a3512e": true, "4e57c8c33038550d7328a3fe22511789b152b09712e8620c61a436247fdd6a44": true},
 }
 
 // updatedReadyMadePath keeps when the daemon last wrote a newer version over each unedited

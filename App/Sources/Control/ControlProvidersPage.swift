@@ -98,9 +98,8 @@ struct ControlProvidersPage: View {
         } message: { row in
             Text(Self.deleteFailedMessage(row.providerName))
         }
-        .alert("Trust \(trusting?.name ?? "")’s host key?",
-               isPresented: Binding(get: { trusting != nil }, set: { if !$0 { trusting = nil } }),
-               presenting: trusting) { trust in
+        .heldAlert({ "Trust \($0.name)’s host key?" }, item: { trusting },
+                   dismiss: { if trusting?.id == $0.id { trusting = nil } }) { trust in
             Button("Trust and Link") {
                 Task { await control.link(trust.host, to: trust.provider, workspace: trust.workspace, trust: trust.fingerprint) }
             }
@@ -210,6 +209,10 @@ struct ControlProvidersPage: View {
                         .buttonStyle(.paper)
                     } else if workspace.host == nil {
                         HStack(spacing: 8) {
+                            if let setup = workspace.setupId, workspace.notJoined != nil, provider.preset == "digitalocean-api" {
+                                Button("Retry") { Task { _ = await control.retryPendingJoin(setup) } }
+                                    .buttonStyle(.paper)
+                            }
                             linkToExistingHost(workspace, of: provider)
                             Button("Add as Machine…") {
                                 addingHost = .init(destination: workspace.ssh ?? "", name: workspace.name,
@@ -219,7 +222,7 @@ struct ControlProvidersPage: View {
                             .buttonStyle(.paper)
                             .disabled(workspace.ssh == nil || workspace.state != "running")
                             .help(workspace.ssh == nil ? "\(provider.name) gives no ssh destination for it: add it by command, then use Link to Provider… on it."
-                                  : workspace.state == "running" ? "Installs Agent Loops on it over ssh, and links the machine to it."
+                                  : workspace.state == "running" ? "Installs Dragon Rider on it over ssh, and links the machine to it."
                                   : "Start it first: it has to be running to be installed.")
                         }
                         .fixedSize()
@@ -557,7 +560,7 @@ struct AddProviderSheet: View {
     private func kindRow(_ each: Kind) -> some View {
         HStack(spacing: 10) {
             // Decorative: the kind's name is beside it.
-            Image(icon: each.symbol).font(.system(size: 17)).foregroundStyle(.secondary)
+            Image(icon: each.symbol).glyph(size: 17).foregroundStyle(.secondary)
                 .frame(width: 24).accessibilityHidden(true)
             VStack(alignment: .leading, spacing: 1) {
                 Text(each.title)
@@ -579,7 +582,7 @@ struct AddProviderSheet: View {
     private func kindHeader(_ kind: Kind) -> some View {
         HStack(alignment: .top, spacing: 10) {
             // Decorative: the kind's name is beside it.
-            Image(icon: kind.symbol).font(.system(size: 17)).foregroundStyle(.secondary)
+            Image(icon: kind.symbol).glyph(size: 17).foregroundStyle(.secondary)
                 .frame(width: 24).accessibilityHidden(true)
             VStack(alignment: .leading, spacing: 2) {
                 Text(kind.title).fontWeight(.semibold)

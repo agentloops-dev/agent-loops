@@ -12,7 +12,7 @@ import { checkWords, domainWords, domainsFoot, inOrder, issuerHints, joinNames, 
   presetNames, presets, previewWords, providerFormOf, providerOf, scimBaseURL, scimFoot, secretWords, tokenWords, withPreset } from "../model/orgSignIn";
 import type { ProviderForm } from "../model/orgSignIn";
 import { SignInSection } from "./SignInSection";
-import { MessageBanner, ask } from "./MessageKinds";
+import { FieldNote, MessageBanner, ask } from "./MessageKinds";
 
 type Open = { kind: "list" } | { kind: "edit"; kept: OrgProviderKept | null; form: ProviderForm } | { kind: "secret"; kept: OrgProviderKept; secret: string };
 
@@ -367,7 +367,7 @@ function Scim({ store, down, kept, reload }: { store: Store; down: boolean; kept
             <div class="request" role="status">
               <span>Token {made.value.token.name}: <code>{made.value.value}</code> <CopyButton text={made.value.value} /></span>
               <span class="request-actions"><button type="button" onClick={() => { made.value = null; }}>Done</button></span>
-              <p class="hint attention">Copy it now. It is not shown again.</p>
+              <FieldNote tone="attention">Copy it now. It is not shown again.</FieldNote>
             </div>
           )}
           {tokens.value?.map((t) => (

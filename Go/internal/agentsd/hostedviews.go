@@ -197,6 +197,9 @@ func (d *Daemon) hostedSessionCall(h *hostedServer, method string, params json.R
 		if only[call.Name] {
 			return nil, &Error{Code: -32602, Message: "Unknown tool: " + call.Name + " is a view's only; a person uses it."}
 		}
+		if h.key.name == "github" && call.Name == "issue_write" {
+			params = d.stampGitHubIssueCall(params)
+		}
 	}
 	return d.hostedCall(h, method, params)
 }

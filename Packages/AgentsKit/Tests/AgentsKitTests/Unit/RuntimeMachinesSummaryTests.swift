@@ -22,7 +22,7 @@ struct RuntimeMachinesSummaryTests {
 
     @Test func onEveryMachineSaysHowMany() {
         #expect(line([("This Mac", status(path), true), ("devbox", status(path, signIn: .init(signedIn: true)), true),
-                      ("relay", status(path, signIn: .init(signedIn: false, relayed: true)), true)])
+                      ("server", status(path, signIn: .init(signedIn: true)), true)])
                 == "On all 3 machines")
     }
 

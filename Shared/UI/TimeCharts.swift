@@ -126,7 +126,7 @@ private struct TimeChartBody: View {
         return VStack(alignment: .leading, spacing: 6) {
             ForEach(TimeKind.allCases) { kind in
                 HStack(alignment: .firstTextBaseline) {
-                    RoundedRectangle(cornerRadius: 2).fill(kind.style).frame(width: 9, height: 9)
+                    RoundedRectangle(cornerRadius: Paper.Radius.pill).fill(kind.style).frame(width: 9, height: 9)
                     Text(kind.title)
                     Spacer(minLength: 24)
                     Text(TimeChart.words(time[kind])).monospacedDigit()

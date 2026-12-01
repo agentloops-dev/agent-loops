@@ -108,6 +108,7 @@ enum Paper {
         static let code: CGFloat = 5
         static let control: CGFloat = 7
         static let card: CGFloat = 10
+        static let floating: CGFloat = 16
         static let pill: CGFloat = 99
     }
 
@@ -143,7 +144,7 @@ enum Paper {
 extension View {
     /// One of Paper's shadows, for what floats.
     func paperShadow(_ shadow: Paper.Shadow) -> some View {
-        self.shadow(color: shadow.color, radius: shadow.radius, y: shadow.y)
+        self.shadow(color: shadow.color, radius: shadow.radius, y: shadow.y) // design-token-ignore shadow: This applies the Paper shadow token.
     }
 }
 

@@ -31,8 +31,21 @@ struct ChatView: View {
     @State private var views = AppViewStore()
     /// Whether the person turned the Session summary flag on (`FeatureFlag`, #7322).
     @AppStorage(FeatureFlag.sessionSummary.key, store: WindowDefaults.store) private var summaryOn = false
-    /// The whole chat chosen over the summary; each session opens on its summary again.
-    @State private var showsChat = false
+    /// The person's last Summary / Chat choice (#7576), kept with their display choices.
+    @AppStorage(DisplayPreference.sessionSummaryMode, store: WindowDefaults.store) private var summaryMode = ""
+    /// The chat shown for a jump to one place (a find, a message asked for), which keeps no choice.
+    @State private var jumpedToChat = false
+    private var showsChat: Bool { jumpedToChat || summaryMode == DisplayPreference.sessionSummaryModeChat }
+    private var chatChoice: Binding<Bool> {
+        Binding(get: { showsChat },
+                set: { chat in
+                    jumpedToChat = false
+                    model.displayMirror.set([DisplayPreference.sessionSummaryMode:
+                        .string(chat ? DisplayPreference.sessionSummaryModeChat : "summary")])
+                })
+    }
+    /// Meeting mode (#7585): a meeting's session opens on its transcript.
+    @AppStorage(FeatureFlag.meetingMode.key, store: WindowDefaults.store) private var meetingModeOn = false
 
     private var agent: Agent? { popped.map { model.work.agent($0.id) } ?? model.selectedAgent }
 
@@ -74,7 +87,8 @@ struct ChatView: View {
                                 // What it works towards: the goal (#2742) and the plan
                                 // (#341), one Now card with two rows (#5033). The summary
                                 // draws it under its paragraph (#7322).
-                                if !showsSummary(agent) {
+                                // The transcript's capsule is in its place (#7585).
+                                if !showsSummary(agent), transcriptMeeting(agent) == nil {
                                     NowTopCard(agent: agent)
                                 }
                             }
@@ -120,18 +134,18 @@ struct ChatView: View {
         }
         .onChange(of: agent?.id) {
             views.tearDownAll()
-            // A session opens on its summary (#7322).
-            showsChat = false
+            // A session opens on the person's last choice (#7576).
+            jumpedToChat = false
         }
         .onChange(of: requests.wantsChatFind) {
             guard requests.wantsChatFind, popped == nil else { return }
             requests.wantsChatFind = false
             finding = true
             // A match is a place in the chat.
-            showsChat = true
+            jumpedToChat = true
         }
         // A message asked for (the artifacts pane, the Prompts list) is a place in the chat.
-        .onChange(of: model.focusedEntry) { if popped == nil, model.focusedEntry != nil { showsChat = true } }
+        .onChange(of: model.focusedEntry) { if popped == nil, model.focusedEntry != nil { jumpedToChat = true } }
         .onChange(of: requests.wantsPrompts) {
             guard requests.wantsPrompts, popped == nil else { return }
             requests.wantsPrompts = false
@@ -395,7 +409,10 @@ struct ChatView: View {
         }
         StripStack(kinds: kinds) { kind in
             switch kind {
-            case .host: OfflineStrip(host: agent.host)
+            case .host:
+                let meetingID = model.meetings.meeting(for: agent.id)?.id
+                OfflineStrip(host: agent.host,
+                             lastUpdate: meetingID.flatMap { model.meetings.readsAt[$0] })
             case .folder: MissingFolderStrip(agent: agent)
             case .account: AccountMoveStrip(agent: agent, reason: reason ?? "")
             case .allowance: ContinueWhenBackStrip(agent: agent)
@@ -424,7 +441,10 @@ struct ChatView: View {
     /// The summary in the transcript's place (#7322), or the transcript.
     @ViewBuilder
     private func page(for agent: Agent) -> some View {
-        if showsSummary(agent) {
+        if let meeting = transcriptMeeting(agent) {
+            // A meeting's transcript in the chat's place (#7585); the toolbar's switch shows the chat.
+            MeetingTranscriptPage(meeting: meeting, bottomInset: formHeight)
+        } else if showsSummary(agent) {
             let work = popped?.work ?? model.work
             SessionSummaryPage(agent: agent,
                                firstPrompt: Self.firstPrompt(work),
@@ -432,13 +452,23 @@ struct ChatView: View {
                                isComingBack: model.isComingBack(agent),
                                cards: cards,
                                bottomInset: formHeight,
-                               openChat: { showsChat = true })
-                // Written only while it is shown (Alex on #7318): when it opens, and again
-                // when a turn ends; the host reads only the turns since it last wrote.
-                .task(id: SummaryAsk(agent: agent)) { await model.summarise(agent.id) }
+                               openChat: { jumpedToChat = true })
+                // Once when Summary opens with no SITREP saved (#8003); a failed ask clears
+                // its pending state and the next open asks again.
+                .task(id: agent.id) {
+                    guard agent.summary?.text.isEmpty ?? true else { return }
+                    await model.requestSitrep(agent.id)
+                }
         } else {
             Transcript(agent: agent, bottomInset: formHeight, cards: cards)
         }
+    }
+
+    /// The meeting whose transcript shows in the chat's place: the main window's, with the
+    /// flag on, unless the toolbar's switch chose Chat.
+    private func transcriptMeeting(_ agent: Agent) -> DaemonAPI.Meeting? {
+        guard meetingModeOn, popped == nil, !model.meetings.showsChat.contains(agent.id) else { return nil }
+        return model.meetings.meeting(for: agent.id)
     }
 
     /// The person's first prompt, under a summary not written yet: the first turn's ask, else
@@ -459,7 +489,7 @@ struct ChatView: View {
                 Spacer(minLength: 0)
                 if offersSummary(agent) {
                     // The summary or the whole chat (#7322).
-                    Picker(SessionSummaryWords.pickerHelp, selection: $showsChat) {
+                    Picker(SessionSummaryWords.pickerHelp, selection: chatChoice) {
                         Text(SessionSummaryWords.summary).tag(false)
                         Text(SessionSummaryWords.chat).tag(true)
                     }
@@ -639,18 +669,5 @@ struct ChatView: View {
             .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { formHeight = $0 }
             // The window's toasts float above the bar (#4737).
             .liftsToasts()
-    }
-}
-
-/// When the summary asks its host again (#7322): when it opens, and when a turn ends.
-private struct SummaryAsk: Hashable {
-    let id: UUID
-    let state: AgentState
-    let reportAt: Date?
-
-    init(agent: Agent) {
-        id = agent.id
-        state = agent.state
-        reportAt = agent.report?.at
     }
 }

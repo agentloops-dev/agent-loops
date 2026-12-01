@@ -74,7 +74,7 @@ public extension DaemonAPI {
                 Row(Method.secretsSessionSet, params: SessionSecretSetRequest.self, result: SessionSecrets.self, kind: .hostRequest),
                 Row(Method.secretsSessionRemove, params: SessionSecretRemoveRequest.self, result: SessionSecrets.self, kind: .hostRequest),
                 Row(Method.secretsSetNeedsApproval, params: SecretNeedsApprovalRequest.self, result: Empty.self, kind: .hostRequest),
-                // Settings ▸ You ▸ Secrets ▸ On This Machine (#5122): what agents saved on the machine.
+                // Status ▸ Secrets ▸ On This Machine (#5122): what agents saved on the machine.
                 Row(Method.secretsLocalList, params: Empty.self, result: LocalSecrets.self, kind: .hostRequest),
                 Row(Method.secretsLocalRemove, params: LocalSecretRemoveRequest.self, result: LocalSecrets.self, kind: .hostRequest),
                 // Status ▸ Environment (#5260): the files of variables, one written, and As a session sees it.
@@ -91,10 +91,6 @@ public extension DaemonAPI {
                 // runtime with background processes is kept.
                 Row(Method.wakeSettings, params: Empty.self, result: WakeSettings.self, kind: .hostRequest),
                 Row(Method.wakeSet, params: WakeSettings.self, result: WakeSettings.self, kind: .hostRequest),
-                // The daily checks' Off / On control and how often (#3355, #5853), for Settings.
-                Row(Method.dailyChecksSettings, params: Empty.self, result: DailyChecksSettings.self, kind: .hostRequest),
-                Row(Method.dailyChecksSetSettings, params: DailyChecksSettings.self, result: DailyChecksSettings.self,
-                    kind: .hostRequest),
                 // Auto (#2658): the order and cells, what it would pick now.
                 Row(Method.autoState, params: Empty.self, result: AutoSettings.self, kind: .hostRequest),
                 Row(Method.autoSet, params: AutoSettings.self, result: AutoSettings.self, kind: .hostRequest),
@@ -234,6 +230,13 @@ public extension DaemonAPI {
                 // A machine's page: its CPU, memory and disks (#3626).
                 Row(Method.machineUsage, params: Empty.self, result: MachineUsageState.self, kind: .hostRequest),
                 Row(Method.capacityState, params: Empty.self, result: CapacityState.self, kind: .hostRequest),
+                Row(Method.setupScripts, params: Empty.self, result: SetupScripts.self, kind: .hostRequest),
+                Row(Method.setupApprove, params: SetupApprove.self, result: SetupScript.self, kind: .hostRequest),
+                Row(Method.setupSend, params: SetupSend.self, result: Empty.self, kind: .hostRequest),
+                Row(Method.setupRun, params: Empty.self, result: Empty.self, kind: .hostRequest),
+                Row(Method.setupRootAgain, params: SetupRootAgain.self, result: Empty.self, kind: .hostRequest),
+                Row(Method.setupRootCommand, params: Empty.self, result: SetupRootCommand.self, kind: .hostRequest),
+                Row(Method.setupRootLog, params: Empty.self, result: SetupRootLog.self, kind: .hostRequest),
                 // Backups of the machine, in Settings (#1810).
                 Row(Method.backupsState, params: Empty.self, result: BackupState.self, kind: .hostRequest),
                 Row(Method.backupsConfigure, params: BackupSettings.self, result: BackupState.self, kind: .hostRequest),
@@ -269,7 +272,6 @@ public extension DaemonAPI {
                 Row(Method.viewsShow, params: ViewShowRequest.self, result: Empty.self, kind: .hostRequest),
                 // Acting
                 Row(Method.agentsStart, params: StartRequest.self, result: UUID.self, kind: .hostRequest),
-                Row(Method.credentialsOffer, params: CredentialsOffer.self, result: Empty.self, kind: .hostRequest),
                 Row(Method.runtimesMarkAvailable, params: MarkRuntimeAvailable.self, result: RuntimeAllowances.self,
                     kind: .hostRequest),
                 Row(Method.runtimesAddAccount, params: AddAccountRequest.self, result: AccountProfile.self, kind: .hostRequest),
@@ -336,6 +338,8 @@ public extension DaemonAPI {
                 Row(Method.messagesReply, params: MessagesReplyRequest.self, result: MessagesReplied.self, kind: .hostRequest),
                 Row(Method.messagesMarkAllRead, params: MessagesMarkAllReadRequest.self, result: MessagesMarkedAllRead.self, kind: .hostRequest),
                 // Work ▸ Timeline on the web page (#4206).
+                Row(Method.workLaneBoard, params: WorkLaneBoardRequest.self, result: WorkLaneBoard.self, kind: .hostRequest),
+                Row(Method.workGoalStrip, params: WorkGoalStripRequest.self, result: WorkGoalStrip.self, kind: .hostRequest),
                 Row(Method.workTimeline, params: WorkTimelineRequest.self, result: WorkTimeline.self, kind: .hostRequest),
                 // New Session's Suggested section (#5457, #5461).
                 Row(Method.workSuggestLeads, params: WorkSuggestLeadsRequest.self, result: WorkSuggestLeads.self, kind: .hostRequest),
@@ -433,9 +437,6 @@ public extension DaemonAPI {
                 Row(Method.reviewsDismiss, params: ReviewDismissRequest.self, result: Empty.self, kind: .hostRequest),
                 // A press on a pull request in For Review, so its row is drawn read (#3464).
                 Row(Method.reviewsOpen, params: ReviewOpenRequest.self, result: Empty.self, kind: .hostRequest),
-                // Start and Dismiss on a suggestion of the daily checks in For Review (#3331).
-                Row(Method.suggestionsStart, params: SuggestionRequest.self, result: UUID.self, kind: .hostRequest),
-                Row(Method.suggestionsDismiss, params: SuggestionRequest.self, result: Empty.self, kind: .hostRequest),
                 Row(Method.pinsWrite, params: PinWriteRequest.self, result: Empty.self, kind: .hostRequest),
                 // Pin, Unpin and a drop among pinned sessions (#180), from every client alike.
                 Row(Method.pinsPinSession, params: PinSessionRequest.self, result: Empty.self, kind: .hostRequest),
@@ -571,11 +572,38 @@ public extension DaemonAPI {
                 Row(Method.hostsDeleteMachine, params: MachineRequest.self, result: Empty.self, kind: .controlRequest),
                 // Try Again on a machine's set-up (#5354), and warm pools: their cards, New Warm Pool…, Edit…,
                 // Delete… and New Machine's Start from (#5354).
-                Row(Method.hostsRetrySetup, params: MachineRequest.self, result: Empty.self, kind: .controlRequest),
+                Row(Method.hostsRetrySetup, params: MachineSetupRetryRequest.self, result: MachineSetupRetryResult.self,
+                    kind: .controlRequest),
                 Row(Method.poolList, params: Empty.self, result: WarmPools.self, kind: .controlRequest),
                 Row(Method.poolSet, params: WarmPoolSet.self, result: WarmPool.self, kind: .controlRequest),
                 Row(Method.poolDelete, params: WarmPoolRequest.self, result: Empty.self, kind: .controlRequest),
                 Row(Method.poolClaim, params: WarmPoolClaim.self, result: WarmPoolClaimed.self, kind: .controlRequest),
+                Row(Method.machineGroupsApproveInstall, params: MachineGroupApproveInstall.self,
+                    result: MachineGroup.self, kind: .controlRequest),
+                Row(Method.machineGroupsDiscover, params: MachineGroupDiscover.self,
+                    result: MachineGroupDiscovery.self, kind: .controlRequest),
+                Row(Method.machineGroupsGet, params: MachineGroupGet.self,
+                    result: MachineGroup.self, kind: .controlRequest),
+                Row(Method.machineGroupsHistory, params: MachineGroupHistoryQuery.self,
+                    result: MachineGroupHistory.self, kind: .controlRequest),
+                Row(Method.machineGroupsInstallAgain, params: MachineGroupInstallAgain.self,
+                    result: Empty.self, kind: .controlRequest),
+                Row(Method.machineGroupsLinkMember, params: MachineGroupLinkMember.self,
+                    result: MachineGroup.self, kind: .controlRequest),
+                Row(Method.machineGroupsList, params: MachineGroupListQuery.self,
+                    result: [MachineGroupSummary].self, kind: .controlRequest),
+                Row(Method.machineGroupsRefresh, params: MachineGroupRequest.self,
+                    result: MachineGroup.self, kind: .controlRequest),
+                Row(Method.machineGroupsRegister, params: MachineGroupRegister.self,
+                    result: MachineGroup.self, kind: .controlRequest),
+                Row(Method.machineGroupsRemove, params: MachineGroupRemove.self,
+                    result: Empty.self, kind: .controlRequest),
+                Row(Method.machineGroupsSet, params: MachineGroupSet.self,
+                    result: MachineGroup.self, kind: .controlRequest),
+                Row(Method.machineGroupsStopInstall, params: MachineGroupRevision.self,
+                    result: MachineGroup.self, kind: .controlRequest),
+                Row(Notification.controlMachineGroupChanged, params: MachineGroupSummary.self,
+                    result: Empty.self, kind: .controlNotification),
                 // Delete's question, Make Default and Check Again on a machine's row (#3979).
                 Row(Method.hostsCheckAgain, params: MachineRequest.self, result: Empty.self, kind: .controlRequest),
                 Row(Method.hostsDeletePreview, params: MachineRequest.self, result: StartedMachinePreview.self,
@@ -730,7 +758,7 @@ public extension DaemonAPI {
                 Row(Method.lockReset, params: Empty.self, result: Empty.self, kind: .controlRequest),
                 // The user scope (#1760): what follows the person to their machines, under You.
                 Row(Method.userSettings, params: Empty.self, result: UserSettings.self, kind: .controlRequest),
-                Row(Method.userSetSettings, params: UserSettingsPart.self, result: Empty.self, kind: .controlRequest),
+                Row(Method.userSetSettings, params: UserSettingsPart.self, result: UserSettingsPartSaved.self, kind: .controlRequest),
                 Row(Method.userSetSecret, params: UserSecretSet.self, result: Empty.self, kind: .controlRequest),
                 Row(Method.userRemoveSecret, params: UserSecretRequest.self, result: Empty.self, kind: .controlRequest),
                 Row(Method.userSecretNames, params: Empty.self, result: UserSecretNames.self, kind: .controlRequest),
@@ -751,10 +779,14 @@ public extension DaemonAPI {
                 Row(Method.groupsRemove, params: GroupRequest.self, result: Empty.self, kind: .controlRequest),
                 Row(Method.providersSetGroup, params: ProviderGroup.self, result: Empty.self, kind: .controlRequest),
                 // Projects, the record that folders join (#2317): a folder's Project.
+                Row("artifacts/get", params: JSONValue.self, result: JSONValue.self, kind: .controlRequest),
+                Row("artifacts/getPolicy", params: JSONValue.self, result: JSONValue.self, kind: .controlRequest),
+                Row("artifacts/setPolicy", params: JSONValue.self, result: JSONValue.self, kind: .controlRequest),
                 Row(Method.projectsList, params: Empty.self, result: ProjectList.self, kind: .controlRequest),
                 Row(Method.projectsSet, params: ProjectSet.self, result: Project.self, kind: .controlRequest),
                 Row(Method.projectsSetSlot, params: ProjectSlotSet.self, result: Project.self, kind: .controlRequest),
                 Row(Method.projectsSetBoards, params: ProjectBoardsSet.self, result: Project.self, kind: .controlRequest),
+                Row(Method.projectsSetRepository, params: ProjectRepositorySet.self, result: Project.self, kind: .controlRequest),
                 Row(Method.projectsRemove, params: ProjectRequest.self, result: Empty.self, kind: .controlRequest),
                 // Bots run the team's workflows (#1761): in Settings ▸ People.
                 Row(Method.botsMake, params: BotMake.self, result: BotMade.self, kind: .controlRequest),
@@ -813,8 +845,6 @@ public extension DaemonAPI {
                     kind: .hostNotification),
                 Row(Notification.modesChanged, params: RememberedModes.self, result: Empty.self, kind: .hostNotification),
                 Row(Notification.preferencesChanged, params: DisplayPreferences.self, result: Empty.self,
-                    kind: .hostNotification),
-                Row(Notification.dailyChecksChanged, params: DailyChecksSettings.self, result: Empty.self,
                     kind: .hostNotification),
                 Row(Notification.workflowChanged, params: WorkflowSummary.self, result: Empty.self, kind: .hostNotification),
                 Row(Notification.workflowRemoved, params: WorkflowRemovedNotification.self, result: Empty.self,

@@ -18,9 +18,9 @@ struct KeptPromptRow: View {
                 .foregroundStyle(.secondary)
                 .textSelection(.enabled)
                 .padding(12)
-                .paperWell(in: RoundedRectangle(cornerRadius: 12))
+                .paperWell(in: RoundedRectangle(cornerRadius: Paper.Radius.card))
                 .overlay {
-                    RoundedRectangle(cornerRadius: 12)
+                    RoundedRectangle(cornerRadius: Paper.Radius.card)
                         .strokeBorder(.quaternary, style: StrokeStyle(lineWidth: 1, dash: [4, 3]))
                 }
                 // One element, so the label never sits over a child's (stacked labels crash AppKit).

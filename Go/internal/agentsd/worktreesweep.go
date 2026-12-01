@@ -78,6 +78,9 @@ func (d *Daemon) sweepWorktree(a wire.Agent, why worktreeSweep) (said, kept stri
 			lines := strings.Split(out, "\n")
 			lost = " It had " + uncommittedWords(lines, int64(len(lines))) + "."
 		}
+		if err := d.checkpointDocuments(folder, f.root, "", "unknown"); err != nil {
+			return "", "could not save artifact versions: " + err.Error()
+		}
 		if _, err := git(folder, "worktree", "remove", "--force", f.root); err != nil {
 			return "", "git worktree remove: " + err.Error()
 		}

@@ -66,7 +66,7 @@ export function needsSignIn(status: RuntimeStatus): boolean {
   const a = status.availability;
   if ("needsSignIn" in a) return true;
   return "available" in a && status.signIn !== undefined && status.signIn !== null
-    && !status.signIn.signedIn && status.signIn.relayed !== true;
+    && !status.signIn.signedIn;
 }
 
 /** A machine's most urgent need (MachineNeed.most): its eight set-up steps while they run or after one failed (#5354), as

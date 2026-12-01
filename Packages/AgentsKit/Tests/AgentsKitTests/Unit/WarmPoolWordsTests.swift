@@ -30,6 +30,13 @@ struct WarmPoolWordsTests {
         #expect(WarmPoolWords.stateLine(pool(state: .offHours))?.hasPrefix("Outside its hours") == true)
     }
 
+    @Test func theCardUsesProjectNamesForSavedIDs() {
+        var saved = pool()
+        saved.projects = ["p-agents", "/Users/me/website", "p-removed"]
+        #expect(WarmPoolWords.summary(saved, projectNames: ["p-agents": "Agents"])
+            == "large · fra1 · claude, codex · projects Agents, website, unavailable project · Agents kept at the latest release")
+    }
+
     @Test func eachMachineIsALine() {
         let made = now.addingTimeInterval(-(2 * 3600 + 38 * 60))
         #expect(WarmPoolWords.machineLine(.init(name: "pool-a", state: .ready, madeAt: made), now: now) == "pool-a · ready 2 h 38 min")

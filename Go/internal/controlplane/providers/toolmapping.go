@@ -164,7 +164,12 @@ func Content(result any) (any, error) {
 		if len(said) > 1024 {
 			said = strings.ToValidUTF8(said[:1024], "�")
 		}
-		return nil, &ProviderFailure{Words: said}
+		content := get(result, "structuredContent")
+		failure := &ProviderFailure{Words: said}
+		if retry, _ := boolean(get(content, "retryCreate")); retry {
+			failure.Code = RetryCreate
+		}
+		return content, failure
 	}
 	if has(result, "structuredContent") {
 		return get(result, "structuredContent"), nil

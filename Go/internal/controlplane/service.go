@@ -200,7 +200,7 @@ type Service struct {
 	// lookupMachine is set by tests; nil asks DNS for the domain a machine's control role
 	// said (control/eligible, #7313).
 	lookupMachine func(ctx context.Context, host string) ([]netip.Addr, error)
-	records     *records.Records
+	records       *records.Records
 	// When the audit last said that the people are at their limit (#7019).
 	peopleFullMu   sync.Mutex
 	peopleFullSaid time.Time
@@ -235,7 +235,13 @@ type Service struct {
 	// Machine providers (#691): only on a single copy with a home for their secrets.
 	providers *providers.Providers
 	// Warm pools (#5363): with the providers, on a single copy.
-	pools *warmPools
+	pools         *warmPools
+	machineGroups records.MachineGroups
+	// The provider calls of machine groups (#7970): the providers, or a test's stand-in.
+	groupSource  MachineGroupProvider
+	groupHistory MachineGroupHistoryProvider
+	// groupSync keeps one list or link of a group at a time.
+	groupSync sync.Mutex
 	// The other copies over this store, and the leases (US3); nil for a single copy.
 	mesh *mesh
 	// The origin peers dial, which a copy's key exchange is bound to.
@@ -360,6 +366,7 @@ func New(cfg Config) (*Service, error) {
 	s.router.SetRequested(s.requested)
 	s.router.SetSent(metrics.Event)
 	s.router.OnPresence(s.presenceHeard)
+	s.machineGroups = records.NewMachineGroups(cfg.Store)
 	s.methods = newMethods(s)
 	s.router.handler = s.methods
 	s.router.SetOwnership(s)
@@ -402,6 +409,7 @@ func New(cfg Config) (*Service, error) {
 			s.log(fmt.Sprintf("providers: no folder at %s: %v", cfg.ProviderHome, err))
 		}
 		s.providers = s.makeProviders()
+		s.groupSource, s.groupHistory = s.providers, s.providers
 	}
 	if cfg.PublicWeb != "" {
 		s.openPage(cfg)
@@ -556,6 +564,8 @@ func (s *Service) Start(ctx context.Context) (int, error) {
 	}
 	if s.providers != nil && s.phase.now() != phaseReceiving {
 		s.providers.Start()
+		s.resumePendingJoinDelivery()
+		s.startMachineGroups()
 	}
 	go s.watchJoinFile()
 	s.log(fmt.Sprintf("listening on %s:%d for %s", s.cfg.Bind, port, s.cfg.URL))
@@ -695,9 +705,9 @@ func (s *Service) takeUp(ctx context.Context) error {
 	if err := s.records.Migrate(ctx); err != nil {
 		return err
 	}
-	// Git lending is removed (#7286): the lends a machine's record still holds are deleted.
-	if err := s.records.DropGitLends(ctx); err != nil {
-		s.log("the machines' git lends: " + err.Error())
+	// Remove obsolete credential settings from machine records.
+	if err := s.records.DropOldLends(ctx); err != nil {
+		s.log("obsolete machine credential settings: " + err.Error())
 	}
 	if err := s.ensureControlMachine(ctx); err != nil {
 		s.log("the control plane's own machine record: " + err.Error())
@@ -1491,7 +1501,7 @@ func (s *Service) acceptVia(conn *Conn, webOrigin string, proved func(failed boo
 		return
 	}
 	// Only a client signing in says its key in the auth line.
-	if (id.Kind == 's') != (len(auth.PublicKey) > 0) {
+	if id.Kind != 'j' && (id.Kind == 's') != (len(auth.PublicKey) > 0) {
 		refuse(controllink.Refuse(controllink.BadMessage))
 		return
 	}
@@ -1519,6 +1529,8 @@ func (s *Service) acceptVia(conn *Conn, webOrigin string, proved func(failed boo
 		s.acceptVia(conn, pageOrigin, nil, host)
 	case 'p', 'e':
 		s.spend(conn, id.ID, webOrigin)
+	case 'j':
+		s.exchangePendingJoin(conn, id.ID, auth.PublicKey)
 	case 's':
 		s.signIns.pairing(conn, id.ID, auth.PublicKey, serverNonce)
 	case 'x':
@@ -1584,6 +1596,11 @@ func (s *Service) proveKey(auth *controllink.Auth, serverNonce []byte, bound []s
 				p.admitted, shared = err == nil, key
 				return key, err
 			}
+			if id.Kind == 'j' {
+				key, err := s.pendingJoinProof(id.ID, auth.PublicKey, private)
+				p.admitted, shared = err == nil, key
+				return key, err
+			}
 			key, c, h, err := s.keyWith(id, private)
 			p.client, p.host, p.admitted, shared = c, h, err == nil, key
 			return key, err
@@ -1615,7 +1632,7 @@ func (s *Service) phaseRefusal(phase string, kind byte) error {
 	case phase == phaseReceiving && kind != 'x':
 		// Being filled, so its records are not whole yet: not a verdict on anyone (#81).
 		return controllink.Refuse(controllink.Unavailable)
-	case (phase == phaseFrozen || phase == phaseForwarding) && (kind == 'p' || kind == 'e' || kind == 'w' || kind == 's'):
+	case (phase == phaseFrozen || phase == phaseForwarding) && (kind == 'p' || kind == 'e' || kind == 'w' || kind == 's' || kind == 'j'):
 		return controllink.Refuse(controllink.Unknown)
 	case phase == phaseForwarding && (kind == 'c' || kind == 'h') && s.phase.forwardingUntil().Before(time.Now()):
 		// Forwarding ended (30 days at most): anyone still to hear pairs again.
@@ -1926,6 +1943,18 @@ func (s *Service) codeProofKey(id controllink.Identity) ([]byte, error) {
 	if !wanted || secret == nil {
 		return nil, controllink.Refuse(controllink.Unknown)
 	}
+	if stored.PendingSetup != "" && stored.Made {
+		setup, _, err := s.readMachineSetup(context.Background(), stored.PendingSetup)
+		if err != nil {
+			return nil, notTheirs{controllink.Refuse(controllink.Unavailable)}
+		}
+		if setup == nil || setup.PendingJoin == nil || setup.PendingJoin.CodeID != id.ID {
+			return nil, controllink.Refuse(controllink.Unknown)
+		}
+		if setup.PendingJoin.Attempt > 1 {
+			return controllink.PendingJoinKey(s.privateKey(), setup.PendingJoin.GuestKey, secret, id.Text())
+		}
+	}
 	return controllink.CodeKey(secret), nil
 }
 
@@ -2170,9 +2199,9 @@ func codeForPage(stored *storedCode, fromPage bool) error {
 		return nil
 	}
 	if browser {
-		return fail(invalidParams, "That code is for a browser. Paste it in the Agent Loops page.")
+		return fail(invalidParams, "That code is for a browser. Paste it in the Dragon Rider page.")
 	}
-	return fail(invalidParams, "That code is for a window or a phone. Get one from Add a Browser….")
+	return fail(invalidParams, "That code is for a window or a phone. Get a browser’s code from Pair a Client… or Add a Browser….")
 }
 
 // spendHostCode enrols the host that announces itself with a host code.
@@ -2197,6 +2226,11 @@ func (s *Service) spendHostCode(ctx context.Context, id string, stored *storedCo
 	} else if err := s.refuseBothRoles(a.MachineID, a.PublicKey); err != nil {
 		return nil, err
 	}
+	if stored.PendingSetup != "" {
+		if err := s.claimPendingJoin(ctx, stored.PendingSetup, id, a.PublicKey); err != nil {
+			return nil, err
+		}
+	}
 	want := s.joiningHostID(stored, a)
 	if controlOnly && stored.MadeHost == "" {
 		// Never the home host's id, mac: the control plane's own machine is not this one.
@@ -2214,6 +2248,7 @@ func (s *Service) spendHostCode(ctx context.Context, id string, stored *storedCo
 	// The same join again (#212): it enrolled, and could not keep it.
 	if old := s.records.Host(host); sp.replayed && old != nil && bytes.Equal(old.PublicKey, a.PublicKey) {
 		s.log("host " + a.Name + " enrolled again as " + host + " with the code it spent")
+		result.Environment = new(s.machineEnvironment(*old))
 		return result, nil
 	}
 	mid := a.MachineID
@@ -2230,6 +2265,9 @@ func (s *Service) spendHostCode(ctx context.Context, id string, stored *storedCo
 	}
 	result.Host = new(wire.MachineRef(host))
 	s.hostEnrolled(ctx, id, stored, host, a.Name)
+	if enrolled := s.records.Host(host); enrolled != nil {
+		result.Environment = new(s.machineEnvironment(*enrolled))
+	}
 	return result, nil
 }
 
@@ -2306,6 +2344,10 @@ func (s *Service) hostEnrolled(ctx context.Context, id string, stored *storedCod
 		w = s.madeWorkspace(ctx, host)
 	}
 	if w != nil && s.providers != nil {
+		if stored.PendingSetup != "" && s.isReplacementJoin(ctx, host) {
+			go s.providers.LinkPreparedJoin(host, w.Provider, w.Workspace)
+			return
+		}
 		go s.providers.LinkJoined(host, w.Provider, w.Workspace, w.Trust)
 	}
 }

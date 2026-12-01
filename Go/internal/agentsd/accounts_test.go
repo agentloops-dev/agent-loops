@@ -268,7 +268,4 @@ func TestAccountKeys(t *testing.T) {
 		accountKey("claude", &id) != "claude:account:abc" || keyAccount("claude:account:abc") != "abc" || keyAccount("claude:sign-in") != "" {
 		t.Fatal("keys")
 	}
-	if isSharedKey(accountKey("claude", &id)) {
-		t.Fatal("an added account's allowance would go to servers")
-	}
 }

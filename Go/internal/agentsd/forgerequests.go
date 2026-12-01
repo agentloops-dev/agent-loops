@@ -406,7 +406,7 @@ func (d *Daemon) answerForgeChecklist(ctx context.Context, gh forgeGitHub, rec w
 			log.Printf("requests: %s: unassign: %v", f.URL, err)
 		}
 	}
-	if _, err := gh.CommentOnPR(ctx, f.Repo, number, "Done in Agent Loops: every step is ticked."); err != nil {
+	if _, err := gh.CommentOnPR(ctx, f.Repo, number, "Done in Dragon Rider: every step is ticked."); err != nil {
 		log.Printf("requests: %s: comment: %v", f.URL, err)
 	}
 	d.requests.mu.Lock()
@@ -426,7 +426,7 @@ func (d *Daemon) answerForgeApproval(ctx context.Context, gh forgeGitHub, f *wir
 	switch action {
 	case "approve":
 		if note == "" {
-			note = "Approved in Agent Loops."
+			note = "Approved in Dragon Rider."
 		}
 	case "changes":
 		if note == "" {

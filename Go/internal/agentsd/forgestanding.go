@@ -226,7 +226,7 @@ func (d *Daemon) standingPlan(ctx context.Context, method string, epic wire.Forg
 		}
 		list.Cursor = page.Cursor
 	}
-	nextOrder(items)
+	d.nextIssueOrder(items)
 	if q.Parent != nil {
 		if items, err = d.standingParentless(ctx, method, epic, items); err != nil {
 			return wire.ForgeStanding{}, nil, err

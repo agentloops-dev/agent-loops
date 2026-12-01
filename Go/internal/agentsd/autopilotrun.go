@@ -3,12 +3,10 @@ package agentsd
 import (
 	"context"
 	"log"
-	"slices"
 	"strings"
 	"time"
 
 	"github.com/agentloops-dev/agent-loops/Go/internal/agentsd/store"
-	"github.com/agentloops-dev/agent-loops/Go/internal/lineage"
 	"github.com/agentloops-dev/agent-loops/Go/wire"
 )
 
@@ -168,8 +166,8 @@ func (d *Daemon) autopilotMainCheck(folder string) bool {
 func (d *Daemon) autopilotEpicOf(folder string, r wire.ForgeNextRow, ledger []wire.LineageCostNode,
 	dismissed map[string]dismissedLead, restarts map[string][]wire.Date, at wire.Date) autopilotEpic {
 	e := autopilotEpic{row: r}
-	prev := d.autopilotLastLead(r.Item.Node)
-	lead := d.leadOf(r.Item.Node)
+	prev := d.autopilotLastLead(r.Item)
+	lead := d.leadOf(r.Item)
 	e.led, e.lead = lead != nil, lead
 	e.over = autopilotOverBudget(ledger, r.Item.Node)
 	if prev != nil {
@@ -198,7 +196,9 @@ func autopilotLeadRequest(folder string, epic wire.ForgeItem, before wire.UUID) 
 		s.Prompt += "\n\nA lead of this epic stopped before you: session " + string(before) +
 			". Read its last summary with read_session first, then carry on its plan."
 	}
-	return helperRequest(autoRuntimeID, folder, s.Prompt, "", nil, nil, s.Labels)
+	r := helperRequest(autoRuntimeID, folder, s.Prompt, "", nil, nil, s.Labels)
+	r.WorksOn = s.WorksOn
+	return r
 }
 
 // autopilotOpenPRs is the folder's open pull requests and its limit: the folder's most sessions
@@ -319,22 +319,9 @@ func autopilotLeadPlan(epics []autopilotEpic, mode wire.AutopilotMode, room auto
 }
 
 // autopilotLastLead is the newest lead session the epic had, archived or not.
-func (d *Daemon) autopilotLastLead(epic wire.LineageNode) *wire.Agent {
+func (d *Daemon) autopilotLastLead(epic wire.ForgeItem) *wire.Agent {
 	var best *wire.Agent
-	seen := map[string]bool{}
-	for _, l := range d.lineage().Links(epic).Links {
-		if l.To != epic || l.From.Kind != lineage.KindSession || l.Rel != lineage.RelWorksOn || seen[l.From.Ref] {
-			continue
-		}
-		seen[l.From.Ref] = true
-		id, ok := lineage.SessionID(l.From.Ref)
-		if !ok {
-			continue
-		}
-		a := d.Store.Agent(wire.UUID(id))
-		if a == nil || !slices.ContainsFunc(a.Labels, func(s wire.SessionLabel) bool { return s.Value == "lead" }) {
-			continue
-		}
+	for _, a := range d.epicLeads(epic, true) {
 		if best == nil || a.CreatedAt > best.CreatedAt {
 			best = a
 		}

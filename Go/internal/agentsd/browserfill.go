@@ -15,7 +15,7 @@ import (
 	"github.com/agentloops-dev/agent-loops/Go/wire"
 )
 
-// fill_secret (#3530, spike #3527): the agent names a secret from Settings ▸ Secrets and a
+// fill_secret (#3530, spike #3527): the agent names a secret from Status ▸ Secrets and a
 // field on the page, and agentsd types the value into it through the agent's own
 // @playwright/mcp. The value goes from secrets.env to the page and nowhere else: not to
 // the agent, the model, the transcript or the logs. The agent is told "<NAME> filled".
@@ -38,13 +38,13 @@ const fillSecretName = "fill_secret"
 
 // fillSecretTool is fill_secret as tools/list sends it, with the browser tools.
 var fillSecretTool = json.RawMessage(`{"name":"fill_secret","title":"Fill a secret into a page field",` +
-	`"description":"Type one of the person's secrets (Settings ▸ Secrets), such as a password or an API key, into a field on the browser's page, without you seeing it. ` +
+	`"description":"Type one of the person's secrets (Status ▸ Secrets), such as a password or an API key, into a field on the browser's page, without you seeing it. ` +
 	`Name the secret and the field as browser_type does (target: a reference from browser_snapshot, or a selector). You get \"<NAME> filled\", never the value. ` +
 	`After it, the field shows as dots, page reads show the value as <secret NAME>, and browser_evaluate is refused on that page until it navigates. ` +
 	`When the secret is not set, ask for it with ask_secret first. Never ask for a secret's value or type it with browser_type. ` +
 	`A card secret (a payment card with a spend limit) is filled a part at a time: name the part for each field.",` +
 	`"inputSchema":{"type":"object","properties":{` +
-	`"secret":{"type":"string","description":"The secret's name, as in Settings ▸ Secrets, e.g. GITLAB_PASSWORD."},` +
+	`"secret":{"type":"string","description":"The secret's name, as in Status ▸ Secrets, e.g. GITLAB_PASSWORD."},` +
 	`"element":{"type":"string","description":"The field, in words, for the person: e.g. \"Password field\"."},` +
 	`"part":{"type":"string","enum":["number","expiry","exp_month","exp_year","cvc","name","zip","line1","line2","city","state","country"],"description":"For a card secret only: which part goes in this field. expiry is MM/YY, exp_month MM, exp_year YYYY. name is the name on the card, also the billing name; line1, line2, city, state, zip and country are the billing address, each in its own field."},` +
 	`"target":{"type":"string","description":"Exact target element reference from the page snapshot, or a unique element selector"},` +
@@ -116,7 +116,7 @@ type secretFill struct {
 // The billing address parts (#5569) are optional: a card can have only the ZIP.
 var cardParts = []string{"number", "expiry", "exp_month", "exp_year", "cvc", "name", "zip", "line1", "line2", "city", "state", "country"}
 
-// cardSecret is a card secret's value: one JSON object, as Settings ▸ Secrets writes it.
+// cardSecret is a card secret's value: one JSON object, as Status ▸ Secrets writes it.
 type cardSecret struct {
 	Number string `json:"number"`
 	Expiry string `json:"expiry"` // MM/YY
@@ -180,7 +180,7 @@ func (d *Daemon) fillSecretValue(agent wire.UUID, args map[string]json.RawMessag
 			return fill, "Nothing was filled: " + name + " is a card. Name the part for this field in `part`: " + strings.Join(cardParts, ", ") + "."
 		}
 		if parts[part] == "" {
-			return fill, "Nothing was filled: " + name + " has no " + part + ". Ask the person to replace it in Settings ▸ Secrets."
+			return fill, "Nothing was filled: " + name + " has no " + part + ". Ask the person to replace it in Status ▸ Secrets."
 		}
 		fill = secretFill{name: name, label: name + " " + part, value: parts[part], hide: map[string]string{}, codes: map[string]string{}}
 		for p, value := range parts {

@@ -97,7 +97,7 @@ func readLock(ctx context.Context, c caller, m *controllink.ClientMembership, h 
 	state, err := machinelock.Follow(pin, lock)
 	if err != nil {
 		return nil, &exit{code: exitError, msg: fmt.Sprintf("The machine lock that %s sent does not check (%v).\n"+
-			"Nothing was sent to your machines. Check your devices in Agent Loops ▸ Settings ▸ Machine lock.", hostOf(m.URL), err)}
+			"Nothing was sent to your machines. Check your devices in Dragon Rider ▸ Settings ▸ Machine lock.", hostOf(m.URL), err)}
 	}
 	if state.Count() == 0 {
 		return nil, nil
@@ -129,7 +129,7 @@ func join(ctx context.Context, c caller, notes <-chan controllink.Note, m *contr
 	}
 	name := pairedName()
 	fmt.Fprintf(say, "This terminal is not one of your devices yet, so your machines refuse it.\n"+
-		"Asked to join your machine lock as %q. On another of your devices (Agent Loops on a Mac,\n"+
+		"Asked to join your machine lock as %q. On another of your devices (Dragon Rider on a Mac,\n"+
 		"iPhone or iPad, or the web page), press Compare Digits on the card, check that it shows\n"+
 		"the digits below, and press Approve. Waiting until %s (^C to stop)…\n",
 		name, started.Expires.Time().Local().Format("15:04"))
@@ -280,7 +280,7 @@ func pairedName() string {
 func notInLock(err error) bool { return controllink.FailureCode(err) == wire.FailureNotInLock }
 
 // lockRefusal is what a terminal says for a machine's refusal (#6563): the machine's own
-// words are for an app ("Open Agent Loops on this device again").
+// words are for an app ("Open Dragon Rider on this device again").
 func lockRefusal(what string, err error) error {
 	return &exit{code: exitError, msg: fmt.Sprintf("%s takes requests only from your devices, and refused this terminal.\n"+
 		"Run loops auth status to ask to join your machine lock, then approve it on another of your devices.", what) + debugLine(err)}

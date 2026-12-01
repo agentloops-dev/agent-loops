@@ -119,7 +119,7 @@ the same way: open the scratch build with `AGENTS_ROOT=$ROOT` (its plists and jo
 root's, and `stop.sh` boots them out). Make
 more codes with `"$HOSTAPP/Contents/Helpers/agents-control" code --client
 --home $ROOT/control` (add `--browser` for a code the web remote pairs with: a browser's code
-works only through the loopback listener, and any other only over TLS), where `HOSTAPP` is `build/DD/Build/Products/Debug/Agent Loops.app`.
+works only through the loopback listener, and any other only over TLS), where `HOSTAPP` is `build/DD/Build/Products/Debug/Dragon Rider.app`.
 
 ## Rules that are not optional
 
@@ -629,7 +629,7 @@ scratch app left on disk is one too: 264 `/tmp/run-*` items and four worktrees' 
    ```
 
 6. When you have taken the last walk or screenshot for this change, delete the worktree's
-   own build output: the scratch `Agent Loops.app` in `build/DD`, about 2 GB a worktree;
+   own build output: the scratch `Dragon Rider.app` in `build/DD`, about 2 GB a worktree;
    17 lanes' of it filled the disk (#2346). Do this before you commit, not when the lane
    ends or after review. A lane that must walk again later (after review or a fix)
    rebuilds from the shared cache, which is fast (#234). Never delete it in the main

@@ -27,6 +27,15 @@ struct WorkView: View {
                 #endif
             } else if place.kind == .timeline {
                 WorkTimelinePane(model: model, state: model.workLists.timeline)
+            } else if place.kind == .goals {
+                WorkPlanningPage(projects: model.timelineProjects, selection: model.workLists.timeline,
+                                 machines: model.goalStripMachines, kind: .goals, title: \.title,
+                                 empty: "No goals", unavailable: "Goals unavailable", problem: "Some machines could not read goals.",
+                                 read: { try await readWorkGoals(model: model, project: $0, host: $1) }) {
+                    WorkGoalStrip(items: $0)
+                }
+            } else if place.kind == .lanes {
+                WorkLanesPage(model: model, selection: model.workLists.timeline)
             } else {
                 WorkListPane(model: model, kind: place.kind, list: model.workLists[place.kind]).id(place.kind)
             }
@@ -90,6 +99,8 @@ extension WorkList.Kind {
         case .release: "shippingbox"
         case .deploy: "server.rack"
         case .timeline: "timeline.selection"
+        case .goals: "target"
+        case .lanes: "rectangle.split.3x1"
         }
     }
 
@@ -100,6 +111,8 @@ extension WorkList.Kind {
         case .release: "The releases lineage knows, and what went into each"
         case .deploy: "Every component in every environment: what is live, since when, and what goes next"
         case .timeline: "Your epics in time: when each started, what closed, and when it is forecast to close"
+        case .goals: "Goals and their issue counts"
+        case .lanes: "Lanes and their ordered issues"
         }
     }
 }
@@ -114,6 +127,7 @@ private struct WorkListPane: View {
     #else
     private let compact = false
     @Environment(\.openSettings) private var openSettings
+    @State private var showsLineageGraph = false
     #endif
     /// Next ↗ on the Issues list (#5691): set only while this Mac can open the web page (#4937).
     @Environment(\.openWebPlace) private var openWebPlace
@@ -144,8 +158,18 @@ private struct WorkListPane: View {
         // On a phone the search is the navigation bar's; the menus scroll under it.
         .modifier(PhoneSearch(on: compact, text: $list.filter.text, prompt: WorkLook.searchPrompt(kind)))
         #endif
+        #if os(macOS)
+        .sheet(isPresented: $showsLineageGraph) { WorkLineageGraph(model: model) }
+        #endif
         // Refresh in the toolbar; a phone has pull to refresh in its place (lists.md section 3).
         .toolbar {
+            #if os(macOS)
+            if kind == .issue {
+                ToolbarItem(placement: .primaryAction) {
+                    Button("Lineage graph") { showsLineageGraph = true }
+                }
+            }
+            #endif
             if kind == .issue, let openWebPlace {
                 ToolbarItem(placement: .primaryAction) { nextLink(openWebPlace) }
             }
@@ -162,12 +186,15 @@ private struct WorkListPane: View {
         // A change to a kept item (#6354), from this list, another or an item's page: the kept answer again.
         .onChange(of: model.workSaves?.revision) { Task { await list.redrawCached(model: model) } }
         // A row menu's write that failed (epic #6086): the row has its old value back, and this says why.
-        .alert(WorkLook.couldNotSetPriority, isPresented: Binding(get: { list.writeProblem != nil },
-                                                                 set: { if !$0 { list.writeProblem = nil } })) {
-            Button("OK") { list.writeProblem = nil }
-        } message: {
-            Text(list.writeProblem ?? "")
+        #if os(macOS)
+        .heldProblem(WorkLook.couldNotSetPriority, problem: { list.writeProblem }, dismiss: { list.writeProblem = nil })
+        #else
+        .onChange(of: list.writeProblem) { _, problem in
+            guard let problem else { return }
+            (model as? RemoteModel)?.report("\(WorkLook.couldNotSetPriority). \(problem)")
+            list.writeProblem = nil
         }
+        #endif
         .onChange(of: model.workProjects, initial: true) { _, projects in list.projects = projects }
     }
 
@@ -180,11 +207,7 @@ private struct WorkListPane: View {
             Task { nextProblem = await open.run(NextLink.place(project: project)) }
         }
         .help(NextLink.help)
-        .alert(NextLink.cannotOpen, isPresented: Binding(get: { nextProblem != nil }, set: { if !$0 { nextProblem = nil } })) {
-            Button("OK") { nextProblem = nil }
-        } message: {
-            Text(nextProblem ?? "")
-        }
+        .heldProblem(NextLink.cannotOpen, problem: { nextProblem }, dismiss: { nextProblem = nil })
     }
 
     /// The filter bar (lists.md section 1): the search field, Project, State, Repo, Label,

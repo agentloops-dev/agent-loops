@@ -14,7 +14,7 @@ test("each state has its line", () => {
   assert.equal(w.updateLine(update("waiting")), "0.91.0 is ready. It installs when no agent is in a turn.");
   assert.equal(w.updateLine(update("restarting")), "Installed 0.91.0. Restarting…");
   assert.equal(w.updateLine(update("failed", { message: "No route." })), "No route.");
-  assert.equal(w.updateLine(update("cannot")), "Agent Loops cannot update itself.");
+  assert.equal(w.updateLine(update("cannot")), "Dragon Rider cannot update itself.");
   assert.equal(w.updateLine(update("new")), "Up to date.", "a state from a newer machine");
 });
 

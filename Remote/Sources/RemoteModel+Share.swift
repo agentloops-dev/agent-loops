@@ -6,7 +6,7 @@ import UIKit
 
 /// The remote's state, part of `RemoteModel` (#5383): see `RemoteModel.swift`.
 extension RemoteModel {
-    // MARK: Share ▸ Agent Loops (#4915)
+    // MARK: Share ▸ Dragon Rider (#4915)
 
     /// What the share extension left in the app group, if anything, offered to New session in
     /// the folder last used there (`newSessionFolder`), which the person can change with the
@@ -376,10 +376,5 @@ extension RemoteModel {
         guard isAutoStart, let folder = startOptionsFolder else { startAutoPreview = nil; return }
         let request = AutoPreviewRequest(cwd: folder, levels: startLevels, sandbox: startSandbox, needs: startAttachmentNeeds)
         startAutoPreview = try? await askForStart(DaemonAPI.Method.autoPreview, request, returning: AutoPreview.self)
-    }
-
-    func refreshDailyChecksSettings() async {
-        dailyChecksSettings = try? await client.call(DaemonAPI.Method.dailyChecksSettings, DaemonAPI.Empty(),
-                                                     returning: DailyChecksSettings.self)
     }
 }

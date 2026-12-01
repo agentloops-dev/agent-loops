@@ -156,3 +156,53 @@ func summaryOf(t *testing.T, h *harness, id string) ProviderSummary {
 	t.Fatalf("no provider %s", id)
 	return ProviderSummary{}
 }
+
+func TestGroupPageGoesToTheProvidersCarryingMachine(t *testing.T) {
+	router := newFakeRouter()
+	router.setOnline(carrier, true)
+	router.asking = func(host, method string, params json.RawMessage) json.RawMessage {
+		var request wire.ProviderCarry
+		must(t, json.Unmarshal(params, &request))
+		var options map[string]string
+		must(t, json.Unmarshal(request.Options, &options))
+		if host != carrier || method != wire.CallProvidersCarry.Name || request.Call != "group_members" ||
+			deref(request.Workspace) != "pool" || options["cursor"] != "2" || len(request.Secrets) != 0 {
+			t.Fatalf("unexpected call to %s: %s %s", host, method, params)
+		}
+		return rawOf(wire.ProviderCarried{Result: json.RawMessage(`{"members":[]}`)})
+	}
+	connection := &Carried{Record: ProviderRecord{ID: "p", Machine: new(carrier)}, Router: router}
+	page, err := connection.GroupPage("group_members", "pool", "2")
+	if err != nil || string(page) != `{"members":[]}` {
+		t.Fatalf("page = %s, %v", page, err)
+	}
+}
+
+func TestGroupCallsRequireCarry5AndJoinMarkerStillUsesCarry4(t *testing.T) {
+	router := newFakeRouter()
+	router.setOnline(carrier, true)
+	router.lacks = map[string]bool{carrier + " " + wire.CapProvidersCarry5: true}
+	connection := &Carried{Record: ProviderRecord{ID: "p", Machine: new(carrier)}, Router: router}
+	for _, tool := range []string{"groups_list", "group_members", "group_history"} {
+		if _, err := connection.GroupPage(tool, "pool", ""); err == nil || !strings.Contains(err.Error(), "Update the machine") {
+			t.Fatalf("%s: %v", tool, err)
+		}
+	}
+	if len(router.asks()) != 0 {
+		t.Fatal("the old carrier got a group call")
+	}
+	router.asking = func(_ string, _ string, params json.RawMessage) json.RawMessage {
+		var request wire.ProviderCarry
+		must(t, json.Unmarshal(params, &request))
+		if request.Call != "joinMarker" || deref(request.Workspace) != "droplet" || deref(request.Marker) != "marker" {
+			t.Fatalf("unexpected carry/4 call: %s", params)
+		}
+		return rawOf(wire.ProviderCarried{})
+	}
+	if err := connection.JoinMarker("droplet", "marker", false); err != nil {
+		t.Fatal(err)
+	}
+	if len(router.asks()) != 1 {
+		t.Fatal("the old carrier did not receive the carry/4 call")
+	}
+}

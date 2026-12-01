@@ -12,10 +12,9 @@ import (
 	"github.com/agentloops-dev/agent-loops/Go/wire"
 )
 
-// The sending side of Send to ‹host›… (#1123), on this Mac's host: the window is
-// sandboxed and reads no repository itself, so this host makes the bundle and the patch
-// (folders/sendPack), and the window reads them in parts (folders/sendRead) and hands
-// them to the receiving host (folders/receiveUpload).
+// The source host makes the Git bundle and patch with folders/sendPack.
+// The transfer reads them in parts with folders/sendRead and sends the parts
+// to the destination host with folders/receiveUpload.
 
 const (
 	// sendPartSize is the most of a file one folders/sendRead gives (#7120): well under each

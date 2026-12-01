@@ -11,7 +11,7 @@ export const secretUseWords: Record<SecretUseAction, string> = {
 };
 
 /** The known gap (#4179), as agentsd's banner and NeedRequest.SecretUse.terminalCaveat say it. */
-export const terminalCaveat = "Agent Loops cannot tell a terminal from an agent outside its session.";
+export const terminalCaveat = "Dragon Rider cannot tell a terminal from an agent outside its session.";
 
 /** A terminal's agents-secret NAME (#4179): a secret's use that no session asked. */
 export function isTerminalRequest(request: PersonRequest): boolean {
@@ -61,7 +61,7 @@ export function secretUseActions(use: RequestSecretUse): SecretUseAction[] {
 }
 
 /** A pairing's grey line on the web page (#6875): where to approve it. As NeedRequest.SecretUse.pairOnTheMac. */
-export const pairOnTheMac = "Approve it in Agent Loops on the Mac it asks from: that Mac makes its pairing code.";
+export const pairOnTheMac = "Approve it in Dragon Rider on the Mac it asks from: that Mac makes its pairing code.";
 
 /** The method a signed answer names (#4058). */
 export const approveSecretUse = "secrets/approveUse";

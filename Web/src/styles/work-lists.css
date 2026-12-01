@@ -5,7 +5,7 @@
 .work-rows { list-style: none; margin: 0; padding: 0; border-top: 1px solid var(--paper-rule); }
 .work-rows li { border-bottom: 1px solid var(--paper-rule); }
 .work-row { display: flex; flex-direction: column; gap: 2px; width: 100%; padding: 8px 4px; text-align: left; background: none; border: none;
-  border-radius: 0; color: inherit; font: inherit; cursor: pointer; }
+  border-radius: initial; color: inherit; font: inherit; cursor: pointer; }
 .work-row:hover { background: var(--paper-wash); }
 .work-row-head { display: flex; gap: 6px; align-items: baseline; flex-wrap: wrap; }
 .work-ref { color: var(--accent); font-variant-numeric: tabular-nums; }
@@ -14,12 +14,12 @@
 .work-figures { padding-left: 2px; }
 /* Docs (#3321): a source's heading, its subfolders, and a search's matches under each doc. */
 .docs-source { margin-top: 14px; }
-.docs-source-head { display: flex; gap: 8px; align-items: baseline; margin: 0 0 4px; font-size: 0.8em; letter-spacing: 0.04em; text-transform: uppercase; }
+.docs-source-head { display: flex; gap: 8px; align-items: baseline; margin: 0 0 4px; font-size: var(--type-fine); letter-spacing: 0.04em; text-transform: uppercase; }
 .docs-source-head .quiet, .docs-source-head button { text-transform: none; letter-spacing: normal; }
-.docs-shelf-head { margin: 8px 0 2px; font-weight: normal; font-size: 0.9em; color: var(--paper-ink); opacity: 0.75; }
+.docs-shelf-head { margin: 8px 0 2px; font-weight: normal; font-size: var(--type-fine); color: var(--paper-ink); opacity: 0.75; }
 .docs-under .docs-row { padding-left: 18px; }
 .docs-row .work-row-head { flex-wrap: nowrap; }
-.docs-path { font-family: var(--mono, ui-monospace, monospace); font-size: 0.9em; }
+.docs-path { font-family: var(--mono, ui-monospace, monospace); font-size: var(--type-code); }
 .docs-beside { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }
 .docs-updated { margin-left: auto; white-space: nowrap; font-variant-numeric: tabular-nums; }
 .docs-matches { list-style: none; margin: 0 0 8px; padding: 0 0 0 18px; }
@@ -52,7 +52,7 @@
 /* The label chip (#4392, parts.md section 3): a capsule in the label's colour at 18 %, its border at 60 %, the text at
    4.5:1 (model/work chipColours); grey with no colour. A scoped label's scope in the regular weight. */
 .work-label { display: inline-flex; align-items: center; box-sizing: border-box; height: 18px; padding: 0 6px; border: 1px solid var(--paper-rule);
-  border-radius: 99px; font-size: 11px; font-weight: 500; line-height: 1; white-space: nowrap; background: var(--paper-well); }
+  border-radius: var(--radius-pill); font-size: var(--type-fine); font-weight: 500; line-height: 1; white-space: nowrap; background: var(--paper-well); }
 .work-label.coloured { background: var(--chip-fill); border-color: var(--chip-border); color: var(--chip-ink); }
 .work-label .scope { font-weight: 400; }
 .work-label.picks { cursor: pointer; }
@@ -66,7 +66,7 @@
 /* The On hold chip (#6090, #6093): the label chip with no state tint, in the secondary ink, a pause glyph before the words. */
 .work-on-hold { gap: 3px; flex: none; color: var(--paper-secondary); }
 .work-on-hold .lucide { width: 0.95em; height: 0.95em; }
-.work-state { display: inline-block; padding: 0 7px; border-radius: 99px; font-size: 0.8em; line-height: 1.6; color: var(--paper-on-fill); background: var(--forge-fill-draft); }
+.work-state { display: inline-block; padding: 0 7px; border-radius: var(--radius-pill); font-size: var(--type-fine); line-height: 1.6; color: var(--paper-on-fill); background: var(--forge-fill-draft); }
 .work-state.open { background: var(--forge-fill-open); }
 .work-state.merged { background: var(--forge-fill-done); }
 .work-state.closed { background: var(--forge-fill-closed); }
@@ -95,7 +95,7 @@
   background: none; color: inherit; font: inherit; white-space: nowrap; cursor: pointer; }
 .work-menu-button:hover, .work-menu-button[aria-expanded=true] { background: var(--paper-wash); }
 .work-menu-button.set { color: var(--accent); }
-.work-menu-button .chevron { font-size: 0.75em; opacity: 0.7; }
+.work-menu-button .chevron { font-size: var(--type-fine); opacity: 0.7; }
 .popover.work-menu-list { position: fixed; display: flex; flex-direction: column; width: auto; min-width: 160px; max-width: 240px; z-index: 40; }
 .popover.work-menu-list [role=menuitemradio] { text-align: left; background: none; border: none; padding: 6px 10px 6px 24px; border-radius: var(--radius-control);
   color: inherit; font: inherit; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; position: relative; }
@@ -130,8 +130,8 @@
 .work-count svg { fill: none; stroke: currentColor; stroke-width: 1.3; stroke-linejoin: round; }
 .work-avatars { display: inline-flex; align-items: center; }
 .work-avatars .work-avatar + .work-avatar { margin-left: -6px; }
-.work-avatars .more { margin-left: 3px; font-size: 0.85em; opacity: 0.7; }
-.work-avatar { flex: none; display: inline-grid; place-items: center; border-radius: 50%; box-shadow: 0 0 0 1.5px var(--paper-raised);
+.work-avatars .more { margin-left: 3px; font-size: var(--type-fine); opacity: 0.7; }
+.work-avatar { flex: none; display: inline-grid; place-items: center; border-radius: var(--radius-round); box-shadow: var(--shadow-avatar-separator);
   background: hsl(var(--hue) 55% 45%); color: var(--paper-on-fill); font-weight: 600; line-height: 1; }
 img.work-avatar { object-fit: cover; background: var(--paper-wash); }
 .work-item-rows li.stale { opacity: 0.5; }
@@ -148,7 +148,7 @@ a.work-row { box-sizing: border-box; text-decoration: none; color: inherit; }
 /* The end of the list: Loading more…, Load more, Could not load more. with Try again, or the count. */
 .work-list-end { display: flex; gap: 10px; align-items: center; justify-content: center; padding: 12px 8px; }
 .work-list-end button { font-size: inherit; }
-.work-spinner { display: inline-block; width: 12px; height: 12px; border-radius: 50%; border: 1.5px solid currentColor; border-right-color: transparent;
+.work-spinner { display: inline-block; width: 12px; height: 12px; border-radius: var(--radius-round); border: 1.5px solid currentColor; border-right-color: transparent;
   animation: work-spin 1s linear infinite; }
 @media (prefers-reduced-motion: reduce) { .work-spinner { animation-duration: 3s; } }
 .work-error.middle { flex-wrap: wrap; }
@@ -168,16 +168,23 @@ a.work-row { box-sizing: border-box; text-decoration: none; color: inherit; }
   .work-list > .work-filters { flex-wrap: wrap; }
   .work-list > .work-filters input[type="search"] { flex: 1 1 0; }
   .work-list > .work-filters .work-menus { order: 3; flex: 1 0 100%; overflow-x: auto; scrollbar-width: none; }
-  .work-list > .work-filters .work-menu-button { border: 1px solid var(--paper-rule); border-radius: 99px; padding: 3px 10px; }
+  .work-list > .work-filters .work-menu-button { border: 1px solid var(--paper-rule); border-radius: var(--radius-pill); padding: 3px 10px; }
   .work-list > .work-filters .work-refresh { margin-left: 0; }
   /* As the iPhone's capsules: Board is the last before Sort, and no Clear (the empty list has Clear filters). */
   .work-list > .work-filters .work-clear { display: none; }
   .work-list > .work-filters .work-sort { margin-left: 0; }
 }
 /* A first read: six placeholder rows with a slow shimmer. */
-.work-placeholder .dot { flex: none; width: 16px; height: 16px; border-radius: 50%; background: var(--paper-wash); }
-.work-placeholder .bar { display: block; height: 10px; margin: 3px 0; border-radius: 5px; background: var(--paper-wash); }
-.work-placeholder .bar.short { height: 8px; }
+.work-placeholder .dot { flex: none; width: 16px; height: 16px; border-radius: var(--radius-round); background: var(--paper-wash); }
+.work-placeholder .bar { display: block; height: 10px; margin: 3px 0; border-radius: var(--radius-code); background: var(--paper-wash); }
+.work-placeholder li:nth-child(1) { --bar-width: 62%; }
+.work-placeholder li:nth-child(2) { --bar-width: 48%; }
+.work-placeholder li:nth-child(3) { --bar-width: 70%; }
+.work-placeholder li:nth-child(4) { --bar-width: 40%; }
+.work-placeholder li:nth-child(5) { --bar-width: 56%; }
+.work-placeholder li:nth-child(6) { --bar-width: 66%; }
+.work-placeholder .bar { width: var(--bar-width); }
+.work-placeholder .bar.short { width: calc(var(--bar-width) / 2); height: 8px; }
 .work-placeholder .work-item-row:hover { background: none; }
 @media (prefers-reduced-motion: no-preference) {
   .work-placeholder .dot, .work-placeholder .bar { animation: work-shimmer 1.6s ease-in-out infinite alternate; }
@@ -195,12 +202,13 @@ a.work-row { box-sizing: border-box; text-decoration: none; color: inherit; }
    needs you, and its word; a click opens its chat. */
 .work-row-session { display: inline-flex; gap: 5px; align-items: center; white-space: nowrap; cursor: pointer; }
 .work-row-session:hover { text-decoration: underline; }
-.work-row-session .dot { flex: none; width: 7px; height: 7px; border-radius: 50%; background: var(--plan-running, var(--forge-open)); }
+.work-row-session .dot { flex: none; width: 7px; height: 7px; border-radius: var(--radius-round); background: var(--plan-running, var(--forge-open)); }
 .work-row-session.attention .dot { background: var(--tint-attention); }
 .work-row-session.attention { color: var(--tint-attention); }
 
 /* A row menu's Priority or On hold write that failed (epic #6086): one line above the rows, with a dismiss. */
 .work-plan-problem { display: flex; gap: 8px; align-items: center; margin: 6px 12px; }
+.work-plan-problem .field-note { padding: 0; }
 .work-plan-problem button { border: 0; background: none; padding: 2px; color: inherit; cursor: pointer; }
 /* The Work footer (#5971, epic #6348; the Mac's WorkPageBar): a bar at the bottom of the Work pane, the caption step in
    grey, with a rule above it, across the pane's width. It does not scroll: it sticks to the pane's bottom, and a short page

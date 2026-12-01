@@ -8,6 +8,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/agentloops-dev/agent-loops/Go/internal/artifacts"
 	"github.com/agentloops-dev/agent-loops/Go/internal/controlplane/records"
 	"github.com/agentloops-dev/agent-loops/Go/internal/controlplane/store"
 	"github.com/agentloops-dev/agent-loops/Go/internal/lineage"
@@ -54,12 +55,14 @@ func (s *Service) keepDeploysSync(ctx context.Context, host string, sync wire.De
 	if len(sync.Deploys) > mostDeploys {
 		return wire.Empty{}, fail(invalidParams, "Send at most %d deploys at a time.", mostDeploys)
 	}
+	person := s.ownerOf(host)
 	kept := storedDeploys{Deploys: make([]wire.DeployDeliveryFact, 0, len(sync.Deploys)), At: records.At(now)}
 	for _, f := range sync.Deploys {
 		r, err := wire.ParseRef(f.Ref)
 		if err != nil || r.Type != "deploy" || r.Topic == "" || f.Component == "" {
 			return wire.Empty{}, fail(invalidParams, "%q is not a deploy's ref.", f.Ref)
 		}
+		f.ArtifactRefs = s.methods.visibleDeployArtifactRefs(f.ArtifactRefs, person)
 		f.Merges = newest(f.Merges, mostDeployMerges)
 		f.Health = newest(f.Health, mostDeployHealth)
 		f.Environments = f.Environments[:min(len(f.Environments), mostDeployEnvironments)]
@@ -83,6 +86,22 @@ func (s *Service) keepDeploysSync(ctx context.Context, host string, sync wire.De
 		return wire.Empty{}, err
 	}
 	return wire.Empty{}, nil
+}
+
+// Keep distinct version refs in topics the person can access.
+func (m *Methods) visibleDeployArtifactRefs(refs []string, person string) []string {
+	if person == "" || len(refs) == 0 {
+		return nil
+	}
+	var kept []string
+	for _, raw := range refs[:min(len(refs), artifacts.MaxDeployRefs)] {
+		ref, err := artifacts.ParseRef(raw)
+		if _, pinned := ref.Digest(); err == nil && ref.Stored() && pinned &&
+			m.artifactPolicyAccess(ref.Topic, ref.ID, person) == nil && !slices.Contains(kept, raw) {
+			kept = append(kept, raw)
+		}
+	}
+	return kept
 }
 
 // newest is the last most of ds once sorted, the newest.

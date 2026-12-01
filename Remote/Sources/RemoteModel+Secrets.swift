@@ -33,7 +33,7 @@ extension RemoteModel {
         }
     }
 
-    /// Settings ▸ You ▸ Secrets ▸ On This Machine (#5122): what agents saved on the Mac's host.
+    /// Status ▸ Secrets ▸ On This Machine (#5122): what agents saved on the Mac's host.
     func localSecrets() async throws -> LocalSecrets? {
         do {
             return try await client.call(DaemonAPI.Method.secretsLocalList, DaemonAPI.Empty(), returning: LocalSecrets.self)
@@ -120,21 +120,6 @@ extension RemoteModel {
     /// The agents with a turn starting or running, for the Multiplier page's "agents now".
     var agentsWorking: Int {
         work.agents.count { $0.state == .starting || $0.state == .running }
-    }
-
-    /// The person turned the daily checks on or off, or chose how often (#3355, #5853). Nil when
-    /// it was set; else why not, and the control goes back to what it was.
-    func setDailyChecksSettings(_ settings: DailyChecksSettings) async -> String? {
-        let before = dailyChecksSettings
-        dailyChecksSettings = settings
-        do {
-            dailyChecksSettings = try await client.call(DaemonAPI.Method.dailyChecksSetSettings, settings,
-                                                        returning: DailyChecksSettings.self)
-            return nil
-        } catch {
-            dailyChecksSettings = before
-            return sentence(for: error)
-        }
     }
 
     func refreshAuto() async {
@@ -283,7 +268,7 @@ extension RemoteModel {
     /// `voice`: said in voice mode, so its replies are spoken, as on the Mac; `started` is
     /// told the new session's id (Alex, 2026-10-29).
     func startAgent(prompt: String, attachments: [Attachment] = [], labels: [String] = [],
-                    in folder: FolderKey, page: UUID, voice: Bool = false,
+                    worksOn: [SessionRefInput]? = nil, in folder: FolderKey, page: UUID, voice: Bool = false,
                     started: (UUID) -> Void = { _ in }) async -> Bool {
         let words = prompt.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !words.isEmpty, !isStarting else { return false }
@@ -337,6 +322,7 @@ extension RemoteModel {
             levels: Levels(model: startLevels.model, permission: startLevels.permission,
                            permissionRequests: isAutoStart ? nil : startClientPermission))
         request.autoChose = auto?.autoChose
+        if host(target.host, has: Capability.agentsRefs1) { request.worksOn = worksOn }
         startingPage = page
         defer { startingPage = nil }
         let sent = await send(start: request, on: target.host, told: started)

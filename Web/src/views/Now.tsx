@@ -48,8 +48,8 @@ export function NowBar({ fraction, label }: { fraction: number; label?: string }
   const percent = Math.min(100, Math.max(0, fraction * 100));
   return label
     ? <span class="now-bar" role="progressbar" aria-label={label} aria-valuemin={0} aria-valuemax={100} aria-valuenow={percent}>
-      <span style={{ width: `${percent}%` }} /></span>
-    : <span class="now-bar" aria-hidden="true"><span style={{ width: `${percent}%` }} /></span>;
+      <span style={{ /* design-token-ignore inline-style: The bar width follows the measured use. */ width: `${percent}%` }} /></span>
+    : <span class="now-bar" aria-hidden="true"><span style={{ /* design-token-ignore inline-style: The bar width follows the measured use. */ width: `${percent}%` }} /></span>;
 }
 
 /**

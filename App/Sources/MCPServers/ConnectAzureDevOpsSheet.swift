@@ -56,7 +56,7 @@ struct ConnectAzureDevOpsSheet: View {
                 }
                 .pickerStyle(.segmented).labelsHidden().fixedSize()
                 .disabled(isBusy)
-                Text("Agent Loops will be able to").appText(.fine).fontWeight(.semibold).foregroundStyle(.secondary)
+                Text("Dragon Rider will be able to").appText(.fine).fontWeight(.semibold).foregroundStyle(.secondary)
                     .textCase(.uppercase)
                 VStack(spacing: 0) {
                     ForEach(Array(ConnectorSetupWords.abilities(.azuredevops).enumerated()), id: \.offset) { index, ability in
@@ -66,7 +66,7 @@ struct ConnectAzureDevOpsSheet: View {
                             .padding(.horizontal, 12).padding(.vertical, 8)
                     }
                 }
-                .paperRaised(in: RoundedRectangle(cornerRadius: 8))
+                .paperRaised(in: RoundedRectangle(cornerRadius: Paper.Radius.card))
                 fields
                 Text(way == .token ? ConnectorSetupWords.sheetChoose(.azuredevops) : Words.signInChoose)
                     .appText(.fine).foregroundStyle(.secondary)
@@ -156,7 +156,7 @@ struct ConnectAzureDevOpsSheet: View {
             }
             .padding(12)
             .frame(maxWidth: .infinity, alignment: .leading)
-            .background(Paper.accent.opacity(0.1), in: RoundedRectangle(cornerRadius: 8))
+            .background(Paper.accent.opacity(0.1), in: RoundedRectangle(cornerRadius: Paper.Radius.control))
         case .failed(let why):
             SheetNote(text: why, reservesSpace: false)
         }

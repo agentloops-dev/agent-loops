@@ -49,17 +49,11 @@ NOTE_GLOBS = [
     f"{HOME}/Library/Logs/Agents/crashes/crash-*.txt",
     f"{HOME}/Library/Containers/com.alexecollins.agents*/Data/Library/Logs/Agents/crashes/crash-*.txt",
 ]
-LIVE_GLOBS = [
-    f"{HOME}/Applications/AgentsLive/*/Agents.app/Contents/MacOS/Agents",
-    f"{HOME}/Applications/Agents Host.app/Contents/MacOS/Agents Host",
-    f"{HOME}/Applications/Agents Host.app/Contents/Helpers/*",
-    # One app since #4225, whose program keeps Agents Host's name.
-    f"{HOME}/Applications/Agents.app/Contents/MacOS/Agents Host",
-    f"{HOME}/Applications/Agents.app/Contents/Helpers/*",
-    # Agent Loops.app since #5297, the same program.
-    f"{HOME}/Applications/AgentsLive/*/Agent Loops.app/Contents/MacOS/Agents Host",
-    f"{HOME}/Applications/Agent Loops.app/Contents/MacOS/Agents Host",
-    f"{HOME}/Applications/Agent Loops.app/Contents/Helpers/*",
+LIVE_GLOBS = [f"{HOME}/Applications/AgentsLive/*/Agents.app/Contents/MacOS/Agents"] + [
+    f"{folder}/{app}.app/Contents/{program}"
+    for folder in (f"{HOME}/Applications", "/Applications", f"{HOME}/Applications/AgentsLive/*")
+    for app in ("Dragon Rider", "Agent Loops", "Agents", "Agents Host")
+    for program in ("MacOS/Agents Host", "Helpers/*")
 ]
 # Process name → what the issue calls it. The Remote's process is also "Agents", told
 # apart by its platform and bundle id.

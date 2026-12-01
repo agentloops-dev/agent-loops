@@ -103,7 +103,10 @@ public enum DaemonAPI {
         /// right after `mailbox/carry`.
         public static let agentsStart = "agents/start"
         public static let agentsSetLabels = "agents/setLabels"
+        public static let agentsSetRefs = "agents/setRefs"
         public static let agentsSetPriority = "agents/setPriority"
+        /// Under a lead, at the top or back under the starter (#7538, spec 7535).
+        public static let agentsSetParent = "agents/setParent"
         public static let agentsLabelVocabulary = "agents/labelVocabulary"
         public static let agentsPrompt = "agents/prompt"
         public static let agentsUnqueue = "agents/unqueue"
@@ -160,6 +163,8 @@ public enum DaemonAPI {
         public static let browserAck = "browser/ack"
         public static let browserInput = "browser/input"
         public static let browserNavigate = "browser/navigate"
+        /// Take over in the browser's own window, on the Mac that runs it (#7259).
+        public static let browserWindow = "browser/window"
         /// Stop one shell or task an agent left running in the background, and nothing
         /// else it is doing (057).
         public static let agentsStopBackground = "agents/stopBackground"
@@ -309,9 +314,7 @@ public enum DaemonAPI {
         public static let foldersClone = "folders/clone"
         /// The clones under way, for a window that connects in the middle of one.
         public static let foldersClones = "folders/clones"
-        /// Send to ‹host›… (#1123): what the host has at the folder a send names, one part
-        /// of the bundle or the patch, and the send itself, which makes or brings up to
-        /// date the host's copy and adds it as a folder.
+        /// What the host has at the path named for a transfer.
         public static let foldersReceiveState = "folders/receiveState"
         /// Bring Back from ‹machine›… (#4640): this Mac's host brings the branches back
         /// itself, through the control plane, and answers at once; `bringBack/changed` says
@@ -320,11 +323,6 @@ public enum DaemonAPI {
         public static let foldersBringBackFrom = "folders/bringBackFrom"
         public static let foldersBringingBack = "folders/bringingBack"
         public static let foldersSendFacts = "folders/sendFacts"
-        /// Send to ‹machine›… (#4613): this Mac's host sends the folder itself, through the
-        /// control plane, and answers at once; `send/changed` says how it goes, and
-        /// `folders/sends` lists the sends under way for a window that connects mid-send.
-        public static let foldersSend = "folders/send"
-        public static let foldersSends = "folders/sends"
         /// The folders a person may add as folders on this host (#656): the git
         /// repositories directly inside each of `paths`, and each of `folders` as typed.
         /// Adds nothing; the window adds the ones the person ticks with `folders/add`.
@@ -338,6 +336,7 @@ public enum DaemonAPI {
         public static let personasFiles = "personas/files"
         /// Save or delete one persona Markdown file.
         public static let personasSave = "personas/save"
+        public static let workflowsEndBroadcast = "workflows/endBroadcast"
         public static let workflowsRun = "workflows/run"
         /// Put one away, or bring it back. The user's one way of overruling a workflow
         /// an agent wrote, which is why it is here and not only in the file system.
@@ -418,13 +417,6 @@ public enum DaemonAPI {
         public static let daemonStatus = "daemon/status"
         /// Go now, rather than when idle. A server's daemon never leaves for being idle.
         public static let daemonQuit = "daemon/quit"
-        /// Which runtimes this window could lend a credential for, and whether this server
-        /// takes lends at all. Names only; sent on every connect to a server (043).
-        public static let credentialsOffer = "credentials/offer"
-        /// That this window relays a runtime's sign-in from the Mac (047): where the relay's
-        /// socket was forwarded to on the server, the certificate it answers with, and the
-        /// stand-in sign-in the runtime is given. Nothing secret; sent on every connect.
-        public static let relayOffer = "relay/offer"
         /// The folders at a path, before there is any folder or agent to scope it to:
         /// what the window browses to choose a server folder as a folder (037).
         public static let filesBrowse = "files/browse"
@@ -496,14 +488,14 @@ public enum DaemonAPI {
         public static let browserClear = "browser/clear"
         public static let browserControlState = "browserControl/state"
         public static let browserControlSet = "browserControl/set"
-        /// Secrets for this session only (#3548): Settings ▸ Secrets lists, sets and removes
+        /// Secrets for this session only (#3548): Status ▸ Secrets lists, sets and removes
         /// them on the machine that runs the session. The person's own clients only.
         public static let secretsSessionList = "secrets/sessionList"
         public static let secretsSessionSet = "secrets/sessionSet"
         public static let secretsSessionRemove = "secrets/sessionRemove"
         /// Ask before use on or off (#4014, #4016). The person's own clients only.
         public static let secretsSetNeedsApproval = "secrets/setNeedsApproval"
-        /// Settings ▸ You ▸ Secrets ▸ On This Machine (#5122): the secrets a machine keeps for itself,
+        /// Status ▸ Secrets ▸ On This Machine (#5122): the secrets a machine keeps for itself,
         /// which agents saved there. The person's own clients only.
         public static let secretsLocalList = "secrets/localList"
         /// One of them taken out of the machine's store (#6335).
@@ -519,10 +511,6 @@ public enum DaemonAPI {
         public static let desktopControlSet = "desktopControl/set"
         public static let desktopControlResume = "desktopControl/resume"
         public static let desktopControlTakeOver = "desktopControl/takeOver"
-        /// The daily checks' one control (#3355, #5853): on or off, and how often, for all
-        /// folders. The home folder's Daily checks workflow keeps it.
-        public static let dailyChecksSettings = "dailyChecks/settings"
-        public static let dailyChecksSetSettings = "dailyChecks/setSettings"
         /// One agent's override (nil clears it), and the card's recovery (064).
         public static let agentsSetSandbox = "agents/setSandbox"
         public static let agentsAnswerSandbox = "agents/answerSandbox"
@@ -538,10 +526,6 @@ public enum DaemonAPI {
         /// Every runtime's state (065, US4), and the person saying one is back.
         public static let runtimesAllowances = "runtimes/allowances"
         public static let runtimesMarkAvailable = "runtimes/markAvailable"
-        /// What another daemon learned about a shared allowance (052, R6): the Mac's
-        /// window carries it between the Mac and each server. The name is 052's; renaming
-        /// it buys nothing.
-        public static let poolApplyAllowances = "pool/applyAllowances"
 
         /// Why the Mac is, or is not, being kept awake (024). A question about state,
         /// which is why it is `wake/state` while the notification below is
@@ -576,9 +560,6 @@ public enum DaemonAPI {
         public static let browserFrame = "browser/frame"
         public static let browserPageChanged = "browser/pageChanged"
         public static let agentPermission = "agent/permission"
-        /// A server's runtime refused the credential it was started with, or found none
-        /// (043, FR-016). `CredentialRefused`.
-        public static let credentialRefused = "credentials/refused"
         /// A runtime's status moved: installed, installing, or an install failed (048).
         /// Carries the `RuntimeStatus`; a window may just ask `runtimes/list` again.
         public static let runtimeChanged = "runtime/changed"
@@ -607,9 +588,6 @@ public enum DaemonAPI {
         public static let modesChanged = "modes/changed"
         /// The display choices changed: the whole map, as `preferences/get` answers (#1033).
         public static let preferencesChanged = "preferences/changed"
-        /// The daily checks' control changed (#3355, #5853): the whole of it, as
-        /// `dailyChecks/settings` answers.
-        public static let dailyChecksChanged = "dailyChecks/changed"
         /// The whole resolved fact for one need: where it should be showing and whether
         /// the person may be buzzed. Broadcast to every connection, not only to `to`,
         /// which is what lets the losers withdraw (021).
@@ -628,9 +606,6 @@ public enum DaemonAPI {
         /// A move to another machine went a step further, or ended either way (#4641).
         /// Carries `MoveNotification`.
         public static let moveChanged = "move/changed"
-        /// A send went a part further, or ended either way (#4613). Carries
-        /// `SendNotification`.
-        public static let sendChanged = "send/changed"
         /// A bring-back went a part further, or ended either way (#4640). Carries
         /// `BringBackNotification`.
         public static let bringBackChanged = "bringBack/changed"
@@ -1158,6 +1133,7 @@ public enum DaemonAPI {
         public var sandbox: SandboxChoice?
         /// Labels chosen by the person on the new-session form.
         public var labels: [String]
+        public var worksOn: [SessionRefInput]?
         /// The priority set on the new session (#5847); nil follows its issue, then its starter.
         public var priority: SessionPriority?
         /// The persona picked on the form (#760), by id. Its settings are already in
@@ -1176,6 +1152,9 @@ public enum DaemonAPI {
         /// The line the control plane made when Auto picked this machine (#5375): the
         /// session's chat says it first.
         public var autoChose: String?
+        /// The lead the new session works under from its start (#7538), with the checks of
+        /// `agents/setParent`. Nil: under its starter, as before.
+        public var parentID: UUID?
 
         public init(runtimeID: String, cwd: URL, prompt: String,
                     attachments: [Attachment] = [],
@@ -1223,6 +1202,7 @@ public enum DaemonAPI {
             requestID = try c.decodeIfPresent(UUID.self, forKey: .requestID)
             sandbox = try c.decodeIfPresent(SandboxChoice.self, forKey: .sandbox)
             labels = try c.decodeIfPresent([String].self, forKey: .labels) ?? []
+            worksOn = try c.decodeIfPresent([SessionRefInput].self, forKey: .worksOn)
             persona = try c.decodeIfPresent(String.self, forKey: .persona)
             purpose = try c.decodeIfPresent(AgentPurpose.self, forKey: .purpose)
             accountID = try c.decodeIfPresent(String.self, forKey: .accountID)
@@ -1230,6 +1210,7 @@ public enum DaemonAPI {
             levels = try c.decodeIfPresent(Levels.self, forKey: .levels)
             autoChose = try c.decodeIfPresent(String.self, forKey: .autoChose)
             priority = try? c.decodeIfPresent(SessionPriority.self, forKey: .priority)
+            parentID = try c.decodeIfPresent(UUID.self, forKey: .parentID)
         }
 
         /// What goes to the runtime: the words, then whatever was attached.
@@ -1354,6 +1335,23 @@ public enum DaemonAPI {
         }
     }
 
+    public struct SetRefsRequest: Codable, Sendable {
+        public var agentID: UUID
+        public var add: [SessionRefInput]
+        public var remove: [SessionRefKey]
+        public var keepLabels: [String]
+        public var expectedRevision: Int?
+
+        public init(agentID: UUID, add: [SessionRefInput] = [], remove: [SessionRefKey] = [],
+                    keepLabels: [String] = [], expectedRevision: Int? = nil) {
+            self.agentID = agentID
+            self.add = add
+            self.remove = remove
+            self.keepLabels = keepLabels
+            self.expectedRevision = expectedRevision
+        }
+    }
+
     /// agents/setPriority (#5847): the priority set on one session; nil clears it, and the
     /// session follows its issue again ("From issue").
     public struct SetPriorityRequest: Codable, Sendable {
@@ -1363,6 +1361,22 @@ public enum DaemonAPI {
         public init(agentID: UUID, priority: SessionPriority?) {
             self.agentID = agentID
             self.priority = priority
+        }
+    }
+
+    /// agents/setParent (#7538): `placement` "under" needs `parentID`; `expectedRevision` is
+    /// the child's revision the client saw, and a later one refuses with changedElsewhere.
+    public struct SetParentRequest: Codable, Sendable {
+        public var agentID: UUID
+        public var placement: String
+        public var parentID: UUID?
+        public var expectedRevision: Int?
+
+        public init(agentID: UUID, placement: SessionPlacement, expectedRevision: Int? = nil) {
+            self.agentID = agentID
+            self.placement = placement.wire
+            self.parentID = placement.leadID
+            self.expectedRevision = expectedRevision
         }
     }
 
@@ -1923,16 +1937,6 @@ public enum DaemonAPI {
             guard let dailyTokens = limits.dailyTokens, dailyTokens > 0 else { return false }
             return Double(tokensToday) / Double(dailyTokens) >= Usage.closeToFull
         }
-    }
-
-    /// Setting or clearing either limit. The only way either changes.
-    ///
-    /// Each field is a double optional and the distinction is the whole point:
-    /// **absent** means "leave it as it is", **present and null** means "no limit".
-    /// A limit of zero is a limit; clearing one requires an explicit null.
-    public struct ApplyAllowances: Codable, Sendable {
-        public var states: [AllowanceState]
-        public init(states: [AllowanceState]) { self.states = states }
     }
 
     /// One agent's own ceiling. Null means "no ceiling of its own": the app-wide
@@ -2656,14 +2660,6 @@ public enum DaemonAPI {
         /// Something only the Mac's own window may do, asked on a device's connection:
         /// forgetting a device (046).
         public static let notAllowed = -32060
-        /// A server daemon had to start a runtime for this request and has no sign-in to
-        /// start it with. Nothing was started, so the same request (same `sendID`) can be
-        /// sent again after `credentials/lend` (043). `data`: `runtime`, `offered`.
-        public static let credentialWanted = -32036
-        /// A server daemon had to start a runtime whose sign-in the Mac relays (056: Claude),
-        /// and there was no relay, the server is not "own sign-in only", and it has no
-        /// sign-in of its own. Nothing was started. `data`: `SignInWanted`.
-        public static let signInWanted = -32070
         /// The folder or file asked for is not there, or not any more (034).
         public static let fileGone = -32032
         /// `artifact/write` with a base: the file changed on disk since the edit began (#1858).
@@ -2673,7 +2669,6 @@ public enum DaemonAPI {
         public static let notPermitted = -32045
         /// A call for a host the control plane knows but cannot reach right now (058).
         /// Answered by the control plane at once, rather than left to time out.
-        /// (-32070 is `signInWanted` and -32080 `catalogRefused`: the control plane's own start at -32090.)
         public static let hostOffline = -32090
         /// A call naming a host the control plane has never enrolled, or has removed.
         public static let noSuchHost = -32091
@@ -2684,6 +2679,17 @@ public enum DaemonAPI {
         /// A change another copy of the control plane made first: the store refused this
         /// one's write, and nothing was changed. Try again (058, contracts/store.md).
         public static let changedElsewhere = -32093
+        /// agents/setParent and a start with a parent (#7538): the lead is not on this host,
+        /// or is archived.
+        public static let parentNotFound = -32112
+        /// The parent has no `lead` label.
+        public static let parentNotLead = -32113
+        /// The parent is the session itself, or in its subtree.
+        public static let parentCycle = -32114
+        /// The move makes the tree deeper than 6 levels.
+        public static let parentTooDeep = -32115
+        /// The lead has 100 live sessions under it.
+        public static let parentFull = -32116
         /// A machine that holds its person's lock took a request no key of the lock vouched
         /// for (#3492, specs/3399-machine-lock D6): this device is not in the lock yet, or the
         /// control plane sent it.
@@ -2727,6 +2733,18 @@ public enum DaemonAPI {
         public init(workflowID: String, content: String) {
             self.workflowID = workflowID
             self.content = content
+        }
+    }
+
+    public struct WorkflowEndBroadcastRequest: Codable, Sendable {
+        public var folder: URL
+        public var workflowID: String
+        public var broadcastID: UUID
+
+        public init(folder: URL, workflowID: String, broadcastID: UUID) {
+            self.folder = folder
+            self.workflowID = workflowID
+            self.broadcastID = broadcastID
         }
     }
 
@@ -3515,83 +3533,6 @@ public extension DaemonAPI {
 }
 
 public extension DaemonAPI {
-    /// `credentials/offer` (043).
-    struct CredentialsOffer: Codable, Hashable, Sendable {
-        public var runtimes: [String]
-        public var ownSignInOnly: Bool
-        /// Runtimes whose sign-in this window would relay but cannot now, and why (056), so
-        /// a server can say "not signed in" or "couldn't read it". Absent from older windows.
-        public var notRelayed: [String: SignInWanted.Reason]?
-        /// Runtimes whose file sign-in this window can lend from its Mac (049: OpenCode), so a
-        /// start there asks for it first. Absent from older windows.
-        public var signIns: [String]?
-
-        public init(runtimes: [String], ownSignInOnly: Bool, notRelayed: [String: SignInWanted.Reason]? = nil,
-                    signIns: [String]? = nil) {
-            self.runtimes = runtimes
-            self.ownSignInOnly = ownSignInOnly
-            self.notRelayed = notRelayed
-            self.signIns = signIns
-        }
-    }
-
-    /// The `data` of a `signInWanted` failure (056, contracts/relay.md).
-    struct SignInWanted: Codable, Hashable, Sendable {
-        public enum Reason: String, Codable, Hashable, Sendable {
-            /// No sign-in on the Mac the relay can lend: none, or not a Claude account's.
-            case notSignedIn
-            /// There is one, and the Mac could not read it.
-            case unreadable
-        }
-        public var runtime: String
-        public var reason: Reason
-
-        public init(runtime: String, reason: Reason) {
-            self.runtime = runtime
-            self.reason = reason
-        }
-    }
-
-    /// `relay/offer` (047): the Mac lends a runtime its own sign-in through a relay, without
-    /// the sign-in ever reaching the server. `socketPath` is the server end of the window's
-    /// reverse forward to the relay (made owner-only by sshd); `caCertificate` is the PEM the
-    /// runtime is told to trust for it; `standIn` is a sign-in file with no secret in it.
-    struct RelayOffer: Codable, Hashable, Sendable {
-        public var runtime: String
-        public var socketPath: String
-        public var caCertificate: String
-        public var standIn: String
-
-        public init(runtime: String, socketPath: String, caCertificate: String, standIn: String) {
-            self.runtime = runtime
-            self.socketPath = socketPath
-            self.caCertificate = caCertificate
-            self.standIn = standIn
-        }
-    }
-
-    /// `credentials/refused` (043): which agent stopped, and whether it was the token this
-    /// window lent (`lent`) or the server's own sign-in that was refused.
-    struct CredentialRefused: Codable, Hashable, Sendable {
-        public var agentID: UUID
-        public var runtime: String
-        public var lent: Bool
-        /// The refused sign-in was this Mac's own, relayed (056): signing in on the Mac is
-        /// the remedy, not Settings. Absent from older daemons.
-        public var relayed: Bool?
-        /// The refused key was one this Mac's sign-in file lent (049: OpenCode's): replacing
-        /// it on the Mac is the remedy. Absent from older daemons.
-        public var borrowed: Bool?
-
-        public init(agentID: UUID, runtime: String, lent: Bool, relayed: Bool? = nil, borrowed: Bool? = nil) {
-            self.agentID = agentID
-            self.runtime = runtime
-            self.lent = lent
-            self.relayed = relayed
-            self.borrowed = borrowed
-        }
-    }
-
     /// `runtime/signInNeeded`: which runtime wants signing in, and the agent it stopped.
     struct SignInNeeded: Codable, Hashable, Sendable {
         public var runtimeID: String
@@ -3601,14 +3542,6 @@ public extension DaemonAPI {
             self.runtimeID = runtimeID
             self.agentID = agentID
         }
-    }
-
-    /// The `data` of a `credentialWanted` failure (043).
-    struct CredentialWanted: Codable, Hashable, Sendable {
-        public var runtime: String
-        /// The connection offered a credential for this runtime: the window has one and
-        /// can lend it without asking. False means it has none to lend.
-        public var offered: Bool
     }
 }
 
@@ -3708,7 +3641,7 @@ public extension DaemonAPI {
         public var id: UUID { agentID }
     }
 
-    // MARK: Send to ‹host›… (#1123)
+    // MARK: Folder transfers
 
     /// `folders/receiveState`. `folder` is absolute on the host, or starts with ~/.
     struct ReceiveStateRequest: Codable, Hashable, Sendable {
@@ -3847,72 +3780,6 @@ public extension DaemonAPI {
         public init(data: Data, end: Bool) {
             self.data = data
             self.end = end
-        }
-    }
-
-    /// `folders/send` (#4613): `branches` of the repository at `folder` on this Mac's host, less
-    /// what the folder there has, and with `includeChanges` what is uncommitted, to
-    /// `destination` on `machine` (the control plane's id; `machineName` is for the words).
-    struct SendRequest: Codable, Hashable, Sendable {
-        public var folder: URL
-        public var machine: String
-        public var machineName: String?
-        public var destination: String
-        public var branches: [String]
-        public var checkout: String
-        public var includeChanges: Bool
-        /// Leaves out of the changes the files git does not track (#7121).
-        public var leaveOutUntracked: Bool?
-        public var origin: String?
-        public init(folder: URL, machine: String, machineName: String? = nil, destination: String, branches: [String],
-                    checkout: String, includeChanges: Bool, leaveOutUntracked: Bool? = nil, origin: String? = nil) {
-            self.folder = folder
-            self.machine = machine
-            self.machineName = machineName
-            self.destination = destination
-            self.branches = branches
-            self.checkout = checkout
-            self.includeChanges = includeChanges
-            self.leaveOutUntracked = leaveOutUntracked
-            self.origin = origin
-        }
-    }
-
-    /// One send under way: the folder here, and the folder on the machine it goes to.
-    struct SendSummary: Codable, Hashable, Sendable, Identifiable {
-        public var id: UUID
-        public var folder: URL
-        public var machine: String
-        public var machineName: String
-        public var destination: String
-        public var startedAt: Date
-        public init(id: UUID, folder: URL, machine: String, machineName: String, destination: String, startedAt: Date) {
-            self.id = id
-            self.folder = folder
-            self.machine = machine
-            self.machineName = machineName
-            self.destination = destination
-            self.startedAt = startedAt
-        }
-    }
-
-    /// `send/changed`: `sent` of `total` bytes are there (0 of 0 while the bundle is made).
-    /// Once `finished`, `received` is the folder it became there, or `problem` says why not.
-    struct SendNotification: Codable, Hashable, Sendable {
-        public var send: SendSummary
-        public var sent: Int
-        public var total: Int
-        public var finished: Bool
-        public var problem: String?
-        public var received: FolderSummary?
-        public init(send: SendSummary, sent: Int = 0, total: Int = 0, finished: Bool = false, problem: String? = nil,
-                    received: FolderSummary? = nil) {
-            self.send = send
-            self.sent = sent
-            self.total = total
-            self.finished = finished
-            self.problem = problem
-            self.received = received
         }
     }
 

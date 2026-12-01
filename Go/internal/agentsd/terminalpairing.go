@@ -13,7 +13,7 @@ import (
 )
 
 // loops with no pairing on this Mac (#6875): it asks agentsd for one on daemon.sock
-// (clients/pairTerminal), and a person approves it once in Needs you, in Agent Loops on this
+// (clients/pairTerminal), and a person approves it once in Needs you, in Dragon Rider on this
 // Mac. The window that approves makes a one-use client code for this Mac's control plane
 // (clients/startPairing) and, with a machine lock, signs an addClient for the terminal's key
 // and client id, so the terminal does not ask to join. agentsd only carries the code from the
@@ -25,11 +25,11 @@ import (
 // one of the person's devices, as a code pasted by hand does.
 
 // pairingCaveat is the known gap, in the request's words on every client.
-const pairingCaveat = "Agent Loops cannot tell a terminal from an agent outside its session."
+const pairingCaveat = "Dragon Rider cannot tell a terminal from an agent outside its session."
 
 // pairingOnTheMac is what agentsd says to an approval with no code: from a client that cannot
 // make one here, such as the web page or the Remote.
-const pairingOnTheMac = "Approve it in Agent Loops on this Mac: it makes the pairing code there."
+const pairingOnTheMac = "Approve it in Dragon Rider on this Mac: it makes the pairing code there."
 
 // pairingCodeKept is how long an approved code waits for its terminal to take it: a code lives
 // five minutes on the control plane.
@@ -79,7 +79,7 @@ func (d *Daemon) pairTerminal(ctx context.Context, r wire.TerminalPairingRequest
 		return wire.TerminalPairingReply{}, Invalid("This machine has no personal home.")
 	}
 	if !d.hasControlPlane() {
-		return wire.TerminalPairingReply{}, Invalid("This Mac is not on a control plane yet. Open Agent Loops and finish set-up, then run loops again.")
+		return wire.TerminalPairingReply{}, Invalid("This Mac is not on a control plane yet. Open Dragon Rider and finish set-up, then run loops again.")
 	}
 	ask := wire.RequestSecretUse{Name: name, Use: wire.SecretUsePairing, Place: terminalCommandName(deref(r.Command)),
 		Client: &client, Key: r.Key}
@@ -93,7 +93,7 @@ func (d *Daemon) pairTerminal(ctx context.Context, r wire.TerminalPairingRequest
 		return wire.TerminalPairingReply{Code: &code}, nil
 	}
 	if rec := d.request(id); rec != nil && rec.State == wire.RequestStateOpen {
-		words := "Asked Agent Loops on this Mac to pair this terminal. Approve it in Needs you there (Approve or Deny)."
+		words := "Asked Dragon Rider on this Mac to pair this terminal. Approve it in Needs you there (Approve or Deny)."
 		return wire.TerminalPairingReply{Request: &id, Words: &words}, nil
 	}
 	return wire.TerminalPairingReply{}, Invalid("A person did not pair this terminal.")

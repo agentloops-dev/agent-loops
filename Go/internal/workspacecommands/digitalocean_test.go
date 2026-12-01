@@ -1,6 +1,6 @@
 package workspacecommands
 
-// DigitalOcean's set-up on its API (#6073): the Agent Loops ssh key, the New Machine form from
+// DigitalOcean's set-up on its API (#6073): the Dragon Rider ssh key, the New Machine form from
 // the account, and what a make says it did, against a fake DigitalOcean. No real account is
 // reached.
 
@@ -12,9 +12,46 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 
 	"golang.org/x/crypto/ssh"
 )
+
+func TestPendingJoinMarkerTargetsOnlyTheDropletID(t *testing.T) {
+	t.Parallel()
+	const marker = "agentloops-join-1234567890abcdef1234567890abcdef-2"
+	var requests []string
+	p := &Provider{Timing: quick, Fetch: func(r *http.Request, _ time.Duration) (int, http.Header, []byte, error) {
+		requests = append(requests, r.Method+" "+r.URL.Path)
+		if r.URL.Path == "/v2/tags/"+marker+"/resources" {
+			var body struct {
+				Resources []struct {
+					ID   string `json:"resource_id"`
+					Kind string `json:"resource_type"`
+				} `json:"resources"`
+			}
+			if err := json.NewDecoder(r.Body).Decode(&body); err != nil || len(body.Resources) != 1 ||
+				body.Resources[0].ID != "8397435" || body.Resources[0].Kind != "droplet" {
+				t.Fatalf("incorrect marker target: %+v, %v", body, err)
+			}
+		}
+		return http.StatusNoContent, nil, nil, nil
+	}}
+	account := digitalOcean{base: "https://provider.example"}
+	if err := account.joinMarker(p, "some-name", marker, false); err == nil || len(requests) != 0 {
+		t.Fatal("a display name was sent to the provider")
+	}
+	if err := account.joinMarker(p, "8397435", marker, false); err != nil {
+		t.Fatal(err)
+	}
+	if err := account.joinMarker(p, "8397435", marker, true); err != nil {
+		t.Fatal(err)
+	}
+	want := "POST /v2/tags, POST /v2/tags/" + marker + "/resources, DELETE /v2/tags/" + marker
+	if got := strings.Join(requests, ", "); got != want {
+		t.Fatalf("marker requests = %q", got)
+	}
+}
 
 // doAccount is a fake account's keys, regions and sizes, laid over fakeDigitalOcean.
 type doAccount struct {
@@ -214,7 +251,7 @@ func TestDigitalOceanMakeAddsTheAgentLoopsKeyOnceAndSaysEachStep(t *testing.T) {
 	if made := madeDroplet(t, f); fmt.Sprint(made["ssh_keys"]) != "["+fingerprint+"]" || made["size"] != "s-2vcpu-4gb" {
 		t.Errorf("%v", made)
 	}
-	if strings.Join(said, "\n") != "Made an ssh key for Agent Loops and added it to your DigitalOcean account.\n"+
+	if strings.Join(said, "\n") != "Made an ssh key for Dragon Rider and added it to your DigitalOcean account.\n"+
 		"Made droplet devbox-4000001 in San Francisco 3: 2 vCPUs · 4 GB · 80 GB disk · $24/month." {
 		t.Errorf("%q", said)
 	}
@@ -233,7 +270,7 @@ func TestDigitalOceanMakeAddsTheAgentLoopsKeyOnceAndSaysEachStep(t *testing.T) {
 			t.Errorf("added again: %s", r)
 		}
 	}
-	if said[0] != "The Agent Loops ssh key is on your DigitalOcean account." {
+	if said[0] != "The Dragon Rider ssh key is on your DigitalOcean account." {
 		t.Errorf("%q", said)
 	}
 	if again, _ := os.ReadFile(private); string(again) != string(data) {
@@ -333,7 +370,7 @@ func TestTheServersMakeSaysWhatItDid(t *testing.T) {
 		t.Fatal(err)
 	}
 	said := at(answer, "structuredContent.said")
-	if fmt.Sprint(said) != "[Made an ssh key for Agent Loops and added it to your DigitalOcean account. Made droplet devbox-4000001 in San Francisco 3: 2 vCPUs · 4 GB · 80 GB disk · $24/month.]" {
+	if fmt.Sprint(said) != "[Made an ssh key for Dragon Rider and added it to your DigitalOcean account. Made droplet devbox-4000001 in San Francisco 3: 2 vCPUs · 4 GB · 80 GB disk · $24/month.]" {
 		t.Errorf("%v", answer)
 	}
 	options, err := s.Handle("tools/call", map[string]any{"name": "workspace_options"})

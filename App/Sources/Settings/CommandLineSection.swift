@@ -8,7 +8,7 @@ import SwiftUI
 @Observable
 final class LoopsCommand {
     static let shared = LoopsCommand()
-    /// The app menu's item: Agent Loops ▸ Install loops Command….
+    /// The app menu's item: Dragon Rider ▸ Install loops Command….
     static let menuItem = "Install loops Command…"
 
     private(set) var state: CommandLineTool.State = .notInstalled
@@ -145,7 +145,7 @@ struct CommandLineSection: View {
         switch cli.state {
         case .installed: "Installed at \(CommandLineTool.linkWords)"
         case .notInstalled: "Not installed"
-        case .otherCopy: "Installed from another copy of Agent Loops"
+        case .otherCopy: "Installed from another copy of Dragon Rider"
         case .otherFile: "\(CommandLineTool.linkWords) is another program"
         }
     }
@@ -153,9 +153,9 @@ struct CommandLineSection: View {
     private var footer: String {
         switch cli.state {
         case .otherFile:
-            "Agent Loops leaves that program as it is. Remove it yourself to use the loops that comes with Agent Loops."
+            "Dragon Rider leaves that program as it is. Remove it yourself to use the loops that comes with Dragon Rider."
         default:
-            "loops starts and continues sessions from a terminal. The link goes into Agent Loops, so loops updates when the app does. The first time it runs, Agent Loops asks you to approve it in Needs you."
+            "loops starts and continues sessions from a terminal. The link goes into Dragon Rider, so loops updates when the app does. The first time it runs, Dragon Rider asks you to approve it in Needs you."
         }
     }
 

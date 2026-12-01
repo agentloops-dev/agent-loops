@@ -130,5 +130,6 @@ func (l *live) forgetTools() {
 		l.tools.timer.Stop()
 	}
 	l.tools = toolsInFlight{}
+	l.documentEdits = nil
 	l.mu.Unlock()
 }

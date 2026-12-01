@@ -2,12 +2,12 @@
 # git push origin v0.2.0` makes the release at releases/latest.
 #
 # The release carries:
-#   Agent-Loops-<version>.dmg              signed with Developer ID, notarized, stapled
-#   Agent-Loops-<version>.zip              the same app, stapled, for Macs that can't mount a .dmg
+#   Agent-Loops-<version>.dmg              contains Dragon Rider.app, notarized and stapled
+#   Agent-Loops-<version>.zip              the same app as Agent Loops.app for current updaters
 #   Agents-<version>.zip                   the same app as Agents.app, and
 #   Agents-Host-<version>.zip              as Agents Host.app, for the self-update of an Agents
-#                                          or an Agents Host, which renames it Agent Loops.app
-#                                          (#5297, #4225)
+#                                          or an Agents Host. All three ZIPs keep their legacy
+#                                          bundle names for compatible upgrades (#7868).
 #   agentsd-linux-<arch>-<version>.tar.gz  the Linux agentsd (Go, #1136), with the MCP
 #                                          servers Agents ships (#700), agents-control (#6610)
 #                                          and the web page it serves (#7288)

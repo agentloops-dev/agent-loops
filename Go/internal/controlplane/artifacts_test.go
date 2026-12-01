@@ -90,3 +90,203 @@ func TestArtifactsPutGetAndVersions(t *testing.T) {
 		}
 	}
 }
+
+func TestFolderArtifactPolicyRequiresThePersonsFlagAndEnforcesLocks(t *testing.T) {
+	t.Parallel()
+	p := startPlane(t, store.NewFolder(t.TempDir()), controllink.NewPrivateKey())
+	_, window := p.client("Window")
+	const ref = "agents:artifact:project#notes"
+	ask := wire.ArtifactPolicyAsk{Topic: "project", ID: str("notes")}
+	if got := callError(t, window, "", "artifacts/getPolicy", ask); !strings.Contains(got, "Turn on") {
+		t.Fatalf("policy available with flag off: %s", got)
+	}
+	flag := func(on bool) {
+		call(t, window, "", "user/setSettings", wire.UserSettingsPart{
+			Part:  wire.UserSettingsPartNameArtifactFeatures,
+			Value: json.RawMessage(map[bool]string{true: `{"artifacts":true}`, false: `{"artifacts":false}`}[on]),
+		})
+	}
+	flag(true)
+
+	kind := wire.ArtifactKindDocument
+	var made wire.ArtifactPutResult
+	must(t, json.Unmarshal(call(t, window, "", "artifacts/put", wire.ArtifactPut{Topic: "project", ID: "notes", Kind: &kind,
+		Layers: []wire.ArtifactLayerPut{{MediaType: "text/plain", Title: "notes", Data: []byte("notes")}}}), &made))
+	var view wire.ArtifactPolicyResult
+	must(t, json.Unmarshal(call(t, window, "", "artifacts/getPolicy", ask), &view))
+	if view.Enforcement != "store" || view.Configured.RetainDays != 0 {
+		t.Fatalf("default policy: %+v", view)
+	}
+
+	number := int64(1)
+	hold := true
+	mode := "compliance"
+	set := wire.ArtifactPolicySet{Topic: ask.Topic, ID: ask.ID, Number: &number, Hold: &hold, Mode: &mode}
+	must(t, json.Unmarshal(call(t, window, "", "artifacts/setPolicy", set), &view))
+	if view.Hold == nil || !*view.Hold || view.Notice == nil || !strings.Contains(*view.Notice, "Saved as retention") {
+		t.Fatalf("hold and downgrade: %+v", view)
+	}
+	call(t, window, "", "artifacts/verify", wire.ArtifactVersionsAsk{Ref: ref})
+
+	flag(false)
+	var got wire.ArtifactGot
+	must(t, json.Unmarshal(call(t, window, "", "artifacts/get", wire.ArtifactGet{Ref: ref}), &got))
+	if got.Version.Hold != nil || got.Version.Enforcement != nil {
+		t.Fatalf("lock fields visible with flag off: %+v", got.Version)
+	}
+	delete := wire.ArtifactPut{Topic: ask.Topic, ID: *ask.ID, Tombstone: &hold, Parents: []string{made.Version.Digest}}
+	if got := callError(t, window, "", "artifacts/put", delete); !strings.Contains(got, "legal hold") {
+		t.Fatalf("lock enforcement with flag off: %s", got)
+	}
+}
+
+func TestDeployArtifactPinsRequireTheMachineOwnersFlag(t *testing.T) {
+	t.Parallel()
+	p := startPlane(t, store.NewMemory(), controllink.NewPrivateKey())
+	box := p.host("DEPLOY-MAC")
+	_, window := p.client("Window")
+	const source = "agents:artifact:project#build"
+	put := wire.ArtifactPut{Topic: "project", ID: "build", Kind: new(wire.ArtifactKindBuild),
+		Layers: []wire.ArtifactLayerPut{{MediaType: "text/plain", Title: "build", Data: []byte("build")}}}
+	var made wire.ArtifactPutResult
+	must(t, json.Unmarshal(call(t, window, "", "artifacts/put", put), &made))
+	params, err := json.Marshal(wire.DeployArtifactPinsAsk{Refs: []string{
+		source, made.Version.Ref, "agents:artifact:other#" + made.Version.Digest,
+		"agents:artifact:project#missing", "oci:artifact:registry/image#tag",
+	}})
+	must(t, err)
+	pins := func() map[string]wire.DeployArtifact {
+		t.Helper()
+		result, err := p.s.methods.HostSaid(box.member.Host, wire.CallDeploysPinArtifacts.Name, params)
+		must(t, err)
+		return result.(wire.DeployArtifactPins).Pins
+	}
+	if got := pins(); len(got) != 0 {
+		t.Fatalf("flag off: %+v", got)
+	}
+	call(t, window, "", "user/setSettings", wire.UserSettingsPart{
+		Part: wire.UserSettingsPartNameArtifactFeatures, Value: json.RawMessage(`{"artifacts":true}`),
+	})
+	if got := pins(); len(got) != 2 || got[source].ID != made.Version.Digest ||
+		deref(got[made.Version.Ref].Ref) != made.Version.Ref {
+		t.Fatalf("flag on: %+v", got)
+	}
+}
+
+func TestArtifactBrowseRequiresProjectAccessAndRestoreChecksHead(t *testing.T) {
+	t.Parallel()
+	p := startPlane(t, store.NewMemory(), controllink.NewPrivateKey())
+	_, owner := p.client("Owner")
+	guest := p.invite(owner, "Guest", wire.UserRoleMember)
+	var project wire.Project
+	must(t, json.Unmarshal(call(t, owner, "", "projects/set", wire.ProjectSet{Name: "Relay"}), &project))
+	query := wire.ArtifactListAsk{Topic: project.ID, Label: str("team"), Limit: new(int64(1))}
+	if got := callError(t, owner, "", "artifacts/list", query); !strings.Contains(got, "Turn on") {
+		t.Fatal(got)
+	}
+	for _, client := range []string{"owner", "guest"} {
+		window := owner
+		if client == "guest" {
+			window = guest.window
+		}
+		call(t, window, "", "user/setSettings", wire.UserSettingsPart{
+			Part: wire.UserSettingsPartNameArtifactFeatures, Value: json.RawMessage(`{"artifacts":true}`),
+		})
+	}
+	if got := callError(t, guest.window, "", "artifacts/list", query); !strings.Contains(got, "access") {
+		t.Fatal(got)
+	}
+	kind := wire.ArtifactKindDocument
+	put := func(topic, id, content string, parents ...string) wire.ArtifactPutResult {
+		t.Helper()
+		var out wire.ArtifactPutResult
+		must(t, json.Unmarshal(call(t, owner, "", "artifacts/put", wire.ArtifactPut{
+			Topic: topic, ID: id, Kind: &kind, Labels: map[string]string{"team": "relay"}, Parents: parents,
+			Layers: []wire.ArtifactLayerPut{{MediaType: "text/plain", Title: "notes.txt", Data: []byte(content)}},
+		}), &out))
+		return out
+	}
+	first := put(project.ID, "a-notes", "first")
+	head := put(project.ID, "a-notes", "second", first.Version.Digest)
+	put("other", "b-notes", "private")
+	put(project.ID, "c-notes", "third")
+	var page wire.ArtifactListPage
+	must(t, json.Unmarshal(call(t, owner, "", "artifacts/list", query), &page))
+	if len(page.Artifacts) != 1 || page.Artifacts[0].ID != "a-notes" || page.Next == nil || deref(page.Artifacts[0].Size) != 6 {
+		t.Fatalf("%+v", page)
+	}
+	query.Cursor = page.Next
+	page = wire.ArtifactListPage{}
+	must(t, json.Unmarshal(call(t, owner, "", "artifacts/list", query), &page))
+	if len(page.Artifacts) != 1 || page.Artifacts[0].ID != "c-notes" || page.Next != nil {
+		t.Fatalf("%+v", page)
+	}
+	peek := wire.ArtifactGet{Ref: first.Version.Ref, Content: new(true)}
+	if got := callError(t, guest.window, "", "artifacts/get", peek); !strings.Contains(got, "access") {
+		t.Fatal(got)
+	}
+	restore := wire.ArtifactRestore{Ref: first.Artifact.Ref, Version: first.Version.Ref, ExpectedHead: first.Version.Digest}
+	if got := callError(t, owner, "", "artifacts/restore", restore); !strings.Contains(got, "changed") {
+		t.Fatal(got)
+	}
+	restore.ExpectedHead = head.Version.Digest
+	var made wire.ArtifactGot
+	must(t, json.Unmarshal(call(t, owner, "", "artifacts/restore", restore), &made))
+	if made.Version.Number != 3 || len(made.Version.Parents) != 1 || made.Version.Parents[0] != head.Version.Digest {
+		t.Fatalf("%+v", made.Version)
+	}
+	peek.Ref = made.Version.Ref
+	must(t, json.Unmarshal(call(t, owner, "", "artifacts/get", peek), &made))
+	if len(made.Version.Layers) != 1 || string(made.Version.Layers[0].Data) != "first" {
+		t.Fatalf("%+v", made.Version)
+	}
+}
+
+func TestOwnedDocumentCaptureChecksTheMachineFolderAndFlag(t *testing.T) {
+	t.Parallel()
+	p := startPlane(t, store.NewMemory(), controllink.NewPrivateKey())
+	box := p.host("DOC-MAC")
+	_, window := p.client("Window")
+	var project wire.Project
+	must(t, json.Unmarshal(call(t, window, "", "projects/set", wire.ProjectSet{Name: "Relay"}), &project))
+	folder := wire.URL("file:///workspace/")
+	ask := wire.ArtifactDocumentAsk{Folder: folder, Topic: project.ID, ID: "plan", Path: ".agents/artifacts/plan/plan.md", Mode: "owned"}
+	send := func(request wire.ArtifactDocumentAsk) (wire.ArtifactDocumentState, error) {
+		t.Helper()
+		raw, err := json.Marshal(request)
+		must(t, err)
+		out, err := p.s.methods.HostSaid(box.member.Host, wire.CallArtifactsDocument.Name, raw)
+		if err != nil {
+			return wire.ArtifactDocumentState{}, err
+		}
+		return out.(wire.ArtifactDocumentState), nil
+	}
+	if _, err := send(ask); err == nil {
+		t.Fatal("capture worked with the flag off")
+	}
+	call(t, window, "", "user/setSettings", wire.UserSettingsPart{
+		Part: wire.UserSettingsPartNameArtifactFeatures, Value: json.RawMessage(`{"artifacts":true}`),
+	})
+	if _, err := send(ask); err == nil {
+		t.Fatal("capture worked before joining the folder")
+	}
+	raw, err := json.Marshal(wire.ProjectsJoined{Folders: []wire.JoinedFolder{{Folder: folder, Name: "workspace", Project: project.ID}}})
+	must(t, err)
+	_, err = p.s.methods.HostSaid(box.member.Host, "projects/joined", raw)
+	must(t, err)
+	save := ask
+	save.CaptureID, save.Capture = new("capture-one"), new("settled")
+	save.Layer = &wire.ArtifactLayerPut{Title: "plan.md", MediaType: "text/markdown", Data: []byte("first")}
+	first, err := send(save)
+	must(t, err)
+	got, err := send(ask)
+	must(t, err)
+	if got.Head != first.Head || got.Layer == nil || string(got.Layer.Data) != "first" {
+		t.Fatalf("checkout: %+v", got)
+	}
+	inventory, err := send(wire.ArtifactDocumentAsk{Folder: folder, Topic: project.ID})
+	must(t, err)
+	if len(inventory.Bindings) != 1 || inventory.Bindings[0].ID != ask.ID {
+		t.Fatalf("inventory: %+v", inventory)
+	}
+}

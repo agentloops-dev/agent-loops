@@ -109,7 +109,7 @@ func (d *Daemon) stopAccountAsking(id string) error {
 	}
 	i := slices.IndexFunc(have.Accounts, func(a wire.OutsideAccount) bool { return accountID(a) == id })
 	if i < 0 {
-		return Invalid("Nothing was allowed: that account is no longer in Settings ▸ You ▸ Accounts.")
+		return Invalid("Nothing was allowed: that account is no longer in Status ▸ Accounts.")
 	}
 	a := have.Accounts[i]
 	a.AskBeforeUse, a.LastOp = new(false), nil

@@ -72,7 +72,7 @@ try {
   await page.eval(`${card}.scrollIntoView()`);
   await sleep(1_500);
   await page.shot(`${out}/web-making.png`);
-  await page.waitFor(`${card}.querySelector(".provider-setup")?.textContent.includes("Agent Loops")`, 30_000)
+  await page.waitFor(`${card}.querySelector(".provider-setup")?.textContent.includes("Dragon Rider")`, 30_000)
     .catch(() => console.log("note: no ssh-key words yet"));
   await sleep(2_000);
   await page.shot(`${out}/web-made.png`);

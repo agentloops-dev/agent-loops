@@ -45,7 +45,7 @@ struct MachinePicker: View {
     }
 }
 
-/// The picker opened from a menu item, in a sheet: its title says what a pick does ("Send to a Machine").
+/// The picker opened from a menu item, in a sheet: its title says what a pick does ("Bring Back from a Machine").
 struct MachinePickerSheet: View {
     let title: String
     var keep: (DaemonAPI.ControlMachine) -> Bool = { _ in true }
@@ -73,7 +73,7 @@ struct MachinePickerSheet: View {
 }
 
 /// What a menu item asks the picker sheet for: its title, the machines it offers and what a pick
-/// does. A pick runs once the sheet is down, so it can open a sheet of its own (Send to ‹machine›…).
+/// does. A pick runs once the sheet is down, so it can open a sheet of its own (Bring Back).
 struct MachinePickerAsk: Identifiable {
     let id = UUID()
     let title: String
@@ -82,15 +82,11 @@ struct MachinePickerAsk: Identifiable {
 }
 
 extension MachinePickerAsk {
-    /// A folder's and a worktree's one item for Send to ‹machine›… (#1123) and Bring Back from ‹machine›… (#1473).
-    static let sendMenu = "Send to a Machine…"
     static let bringBackMenu = "Bring Back from a Machine…"
 
-    /// The picker over `targets`, titled for sending or bringing back.
-    static func send(_ targets: [MachineRef], bringBack: Bool = false, then pick: @escaping (MachineRef) -> Void) -> Self {
-        let allowed = Set(targets)
-        return MachinePickerAsk(title: bringBack ? "Bring Back from a Machine" : "Send to a Machine",
-                                keep: { allowed.contains($0.id) }, onPick: pick)
+    static func bringBack(_ sources: [MachineRef], then pick: @escaping (MachineRef) -> Void) -> Self {
+        let allowed = Set(sources)
+        return MachinePickerAsk(title: "Bring Back from a Machine", keep: { allowed.contains($0.id) }, onPick: pick)
     }
 }
 

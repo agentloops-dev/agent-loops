@@ -28,7 +28,7 @@
     {
       "name": "machine-scripts",
       "title": "Machine scripts",
-      "about": "On the Mac: your root.sh and setup.sh set up each new machine. A failed Root set-up shows its last lines and what to do.",
+      "about": "On the Mac and web: approve root.sh and setup.sh for new machines. The set-up steps show progress and failures.",
       "issue": 7151
     },
     {
@@ -60,12 +60,6 @@
       "title": "Suggested",
       "about": "New Session ▸ Suggested: the epics with no lead.",
       "issue": 6572
-    },
-    {
-      "name": "timeline-forecast",
-      "title": "Timeline forecast",
-      "about": "On the Mac: Work ▸ Timeline draws the schedule as a Gantt: a row for each open epic, solid for the work so far, dashed to its predicted finish, or why it has no date.",
-      "issue": 7067
     },
     {
       "name": "work",

@@ -729,6 +729,47 @@
       ],
       "additionalProperties": false
     },
+    "BrowserWindowRequest": {
+      "type": "object",
+      "description": "browser/window (#7259): show or put back the browser's own window with the session's tab, for a person at this machine.",
+      "properties": {
+        "agent": {
+          "$ref": "core.schema.json#/definitions/UUID",
+          "description": "The session whose tab the window shows: the newest tab its agent opened."
+        },
+        "show": {
+          "type": "boolean",
+          "description": "true: onto the screen and to the front. false: back below the screen."
+        }
+      },
+      "required": [
+        "agent",
+        "show"
+      ],
+      "additionalProperties": false
+    },
+    "BrowserWindowResult": {
+      "type": "object",
+      "description": "browser/window's answer (#7259).",
+      "properties": {
+        "shown": {
+          "type": "boolean",
+          "description": "The window is on the screen, in front, for the person. false: the client shows the screencast."
+        },
+        "window": {
+          "type": "string",
+          "description": "The window as the client names it, such as the agents' Chrome window, in front (accounts.google.com). Only when shown."
+        },
+        "pid": {
+          "type": "integer",
+          "description": "The browser's process, for the client to bring to the front: macOS lets only the app in front give the front away. Only when shown."
+        }
+      },
+      "required": [
+        "shown"
+      ],
+      "additionalProperties": false
+    },
     "ChangeSource": {
       "type": "string",
       "enum": [
@@ -1003,7 +1044,7 @@
     },
     "DeployArtifact": {
       "type": "object",
-      "description": "One immutable thing that a build made or a deploy uses (#5262): a commit, an image digest, a Helm chart version, a package version, a mobile build, a hydrated commit. kind is an open string (commit, image, chart, package, build, hydrated-commit…); id is its digest or version in system (github, oci, testflight…); ref is its lineage ref, <system>:artifact:<topic>#<id>, when the source makes one. builtFrom are the refs of the changes it was built from (a commit's, a PR's); with none, the commit itself is the change.",
+      "description": "One immutable thing that a build made or a deploy uses (#5262): a commit, an image digest, a Helm chart version, a package version, a mobile build, a hydrated commit. kind is an open string (commit, image, chart, package, build, hydrated-commit…); id is its digest or version in system (github, oci, testflight…); ref is its lineage ref, <system>:artifact:<topic>#<id>, when the source makes one. An agents:artifact ref points to a manifest digest in the artifact store. Other systems keep their external refs. builtFrom are the refs of the changes it was built from (a commit's, a PR's); with none, the commit itself is the change.",
       "properties": {
         "kind": {
           "type": "string"
@@ -1031,6 +1072,37 @@
         "kind",
         "system",
         "id"
+      ],
+      "additionalProperties": false
+    },
+    "DeployArtifactPins": {
+      "type": "object",
+      "properties": {
+        "pins": {
+          "type": "object",
+          "additionalProperties": {
+            "$ref": "#/definitions/DeployArtifact"
+          }
+        }
+      },
+      "required": [
+        "pins"
+      ],
+      "additionalProperties": false
+    },
+    "DeployArtifactPinsAsk": {
+      "type": "object",
+      "properties": {
+        "refs": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "maxItems": 10
+        }
+      },
+      "required": [
+        "refs"
       ],
       "additionalProperties": false
     },
@@ -1790,13 +1862,6 @@
           "items": {
             "$ref": "forge.schema.json#/definitions/ReviewPull"
           }
-        },
-        "suggestions": {
-          "type": "array",
-          "description": "What the read-only daily checks found in it for the person (#3331), newest first, until a session is started from one or it is dismissed. Nil from a host with none.",
-          "items": {
-            "$ref": "sessions.schema.json#/definitions/CheckSuggestion"
-          }
         }
       },
       "required": [
@@ -2408,13 +2473,6 @@
           "items": {
             "$ref": "forge.schema.json#/definitions/ReviewPull"
           }
-        },
-        "suggestions": {
-          "type": "array",
-          "description": "What the read-only daily checks found in it for the person (#3331), newest first, until a session is started from one or it is dismissed. Nil from a host with none.",
-          "items": {
-            "$ref": "sessions.schema.json#/definitions/CheckSuggestion"
-          }
         }
       },
       "required": [
@@ -2551,7 +2609,7 @@
         },
         "mayChange": {
           "type": "boolean",
-          "description": "The caller is the owner or an admin, so may rename and remove it, and set its slots and boards."
+          "description": "The caller is the owner or an admin, so may change or remove the project."
         },
         "slots": {
           "type": "array",
@@ -2566,6 +2624,9 @@
           "items": {
             "$ref": "#/definitions/ProjectBoard"
           }
+        },
+        "repository": {
+          "$ref": "#/definitions/ProjectRepository"
         }
       },
       "required": [
@@ -2576,6 +2637,74 @@
         "mayChange"
       ],
       "additionalProperties": false
+    },
+    "ProjectAdmissionConfigure": {
+      "type": "object",
+      "properties": {
+        "folder": {
+          "$ref": "core.schema.json#/definitions/URLString"
+        },
+        "limits": {
+          "$ref": "#/definitions/ProjectAdmissionLimits"
+        }
+      },
+      "required": [
+        "folder"
+      ]
+    },
+    "ProjectAdmissionLimits": {
+      "type": "object",
+      "properties": {
+        "working": {
+          "type": "integer"
+        },
+        "total": {
+          "type": "integer"
+        },
+        "pending": {
+          "type": "integer"
+        }
+      },
+      "required": [
+        "working",
+        "total",
+        "pending"
+      ]
+    },
+    "ProjectAdmissionSummary": {
+      "type": "object",
+      "properties": {
+        "preparing": {
+          "type": "boolean"
+        },
+        "active": {
+          "type": "boolean"
+        },
+        "available": {
+          "type": "boolean"
+        },
+        "limits": {
+          "$ref": "#/definitions/ProjectAdmissionLimits"
+        },
+        "working": {
+          "type": "integer"
+        },
+        "total": {
+          "type": "integer"
+        },
+        "readAt": {
+          "$ref": "core.schema.json#/definitions/WireDate"
+        }
+      },
+      "required": [
+        "preparing",
+        "active",
+        "available",
+        "limits",
+        "working",
+        "total",
+        "readAt"
+      ]
     },
     "ProjectBoard": {
       "type": "object",
@@ -2690,6 +2819,114 @@
       },
       "required": [
         "projects"
+      ],
+      "additionalProperties": false
+    },
+    "ProjectPendingStart": {
+      "type": "object",
+      "properties": {
+        "id": {
+          "$ref": "core.schema.json#/definitions/UUID"
+        },
+        "machine": {
+          "type": "string"
+        },
+        "at": {
+          "$ref": "core.schema.json#/definitions/WireDate"
+        },
+        "title": {
+          "type": "string"
+        },
+        "wait": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "id",
+        "machine",
+        "at",
+        "wait"
+      ]
+    },
+    "ProjectPendingStartCancel": {
+      "type": "object",
+      "properties": {
+        "folder": {
+          "$ref": "core.schema.json#/definitions/URLString"
+        },
+        "id": {
+          "$ref": "core.schema.json#/definitions/UUID"
+        }
+      },
+      "required": [
+        "folder",
+        "id"
+      ]
+    },
+    "ProjectPendingStarts": {
+      "type": "object",
+      "properties": {
+        "starts": {
+          "type": "array",
+          "items": {
+            "$ref": "#/definitions/ProjectPendingStart"
+          }
+        },
+        "after": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "starts"
+      ]
+    },
+    "ProjectPendingStartsRequest": {
+      "type": "object",
+      "properties": {
+        "folder": {
+          "$ref": "core.schema.json#/definitions/URLString"
+        },
+        "after": {
+          "type": "string"
+        },
+        "limit": {
+          "type": "integer"
+        }
+      },
+      "required": [
+        "folder"
+      ]
+    },
+    "ProjectRepository": {
+      "type": "object",
+      "description": "The clone address and default branch for a project. An empty branch uses the remote default.",
+      "properties": {
+        "url": {
+          "type": "string"
+        },
+        "branch": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "url",
+        "branch"
+      ],
+      "additionalProperties": false
+    },
+    "ProjectRepositorySet": {
+      "type": "object",
+      "description": "Set the project repository. Omit repository to clear it. Only the owner or an admin can change it.",
+      "properties": {
+        "id": {
+          "type": "string"
+        },
+        "repository": {
+          "$ref": "#/definitions/ProjectRepository"
+        }
+      },
+      "required": [
+        "id"
       ],
       "additionalProperties": false
     },

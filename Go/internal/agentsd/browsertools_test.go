@@ -8,6 +8,7 @@ import (
 	"path/filepath"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"testing"
 
 	"github.com/modelcontextprotocol/go-sdk/mcp"
@@ -71,10 +72,10 @@ func fakeBrowser(t *testing.T) (endpoint func(moveTo string) string, started fun
 	var mu sync.Mutex
 	var all []*fakePlaywright
 	oldEndpoint, oldOpen := browserEndpoint, openBrowserSession
-	browserEndpoint = func(*browser.Machine) (string, error) {
+	browserEndpoint = func(*browser.Machine, browser.Connection) (browser.Connection, error) {
 		mu.Lock()
 		defer mu.Unlock()
-		return ep, nil
+		return browser.Connection{Endpoint: ep}, nil
 	}
 	openBrowserSession = func(_ context.Context, s browserStart) (browserSession, error) {
 		mu.Lock()
@@ -246,7 +247,7 @@ func TestAnAgentDrivesTheBrowserUnderItsLease(t *testing.T) {
 		t.Fatal("the lease did not go on")
 	}
 	// The grant wakes the second agent with a new token, so its drive starts here.
-	if _, err := d.browserDriveFor(context.Background(), secondAgent.ID, folderPath(&secondAgent)); err != nil || len(started()) != 3 {
+	if _, err := d.browserDriveFor(context.Background(), secondAgent.ID, folderPath(&secondAgent), endpoint("")); err != nil || len(started()) != 3 {
 		t.Fatal(err)
 	}
 	// The host's stop ends every Playwright.
@@ -256,10 +257,102 @@ func TestAnAgentDrivesTheBrowserUnderItsLease(t *testing.T) {
 	}
 }
 
+func TestBrowserToolReportsProcessExit(t *testing.T) {
+	const lost = "The browser you were using stopped running."
+	for _, tc := range []struct {
+		scenario string
+		tool     string
+		args     map[string]any
+		wantText string
+		wantErr  bool
+		sessions int
+	}{
+		{scenario: "during a call", tool: "browser_click", wantText: lost, wantErr: true, sessions: 2},
+		{scenario: "between turns", tool: "browser_snapshot", wantText: lost, wantErr: true, sessions: 2},
+		{scenario: "tab closes", tool: "browser_tabs", args: map[string]any{"action": "close"}, wantText: "The tab is closed.", wantErr: true, sessions: 1},
+		{scenario: "Playwright disconnects", tool: "browser_snapshot", wantText: "browser_snapshot failed: Playwright disconnected", wantErr: true, sessions: 2},
+		{scenario: "agent closes browser", tool: "browser_close", wantText: "Closed.", sessions: 2},
+	} {
+		t.Run(tc.scenario, func(t *testing.T) {
+			_, started := fakeBrowser(t)
+			exit := make(chan struct{})
+			connect := browserEndpoint
+			var connections atomic.Int32
+			browserEndpoint = func(m *browser.Machine, previous browser.Connection) (browser.Connection, error) {
+				current, err := connect(m, previous)
+				connections.Add(1)
+				if !(browser.Connection{Exited: exit}).Lost() {
+					current.Exited = exit
+				}
+				return current, err
+			}
+			var disconnected atomic.Bool
+			open := openBrowserSession
+			openBrowserSession = func(ctx context.Context, start browserStart) (browserSession, error) {
+				session, err := open(ctx, start)
+				return browserExitTestSession{browserSession: session, scenario: tc.scenario, exit: exit, disconnected: &disconnected}, err
+			}
+
+			d, _ := start(t, t.TempDir())
+			defer d.Shutdown()
+			a := seeded(t, d, t.TempDir(), nil)
+			m := appClient(t, d, a.ID)
+			m.post("initialize", map[string]any{}, 1)
+			if r := m.browserTool(2, "browser_snapshot", nil); r.IsError {
+				t.Fatalf("first use: %+v", r)
+			}
+
+			if tc.scenario == "between turns" {
+				d.endBrowserDrive(a.ID)
+				close(exit)
+			}
+			disconnected.Store(tc.scenario == "Playwright disconnects")
+			r := m.browserTool(3, tc.tool, tc.args)
+			if r.IsError != tc.wantErr || r.Content[0].Text != tc.wantText {
+				t.Fatalf("got %+v, want error=%v and %q", r, tc.wantErr, tc.wantText)
+			}
+			if tc.scenario == "between turns" && connections.Load() != 1 {
+				t.Fatal("connected before reporting the lost process")
+			}
+			if r := m.browserTool(4, "browser_snapshot", nil); r.IsError {
+				t.Fatalf("call after %s: %+v", tc.scenario, r)
+			}
+			if count := len(started()); count != tc.sessions {
+				t.Fatalf("got %d Playwright sessions, want %d", count, tc.sessions)
+			}
+		})
+	}
+}
+
+type browserExitTestSession struct {
+	browserSession
+	scenario     string
+	exit         chan struct{}
+	disconnected *atomic.Bool
+}
+
+func (s browserExitTestSession) callTool(ctx context.Context, name string, args map[string]json.RawMessage) (*mcp.CallToolResult, error) {
+	switch {
+	case s.scenario == "during a call" && name == "browser_click":
+		close(s.exit)
+		<-ctx.Done()
+		return nil, ctx.Err()
+	case s.scenario == "agent closes browser" && name == "browser_close":
+		close(s.exit)
+		return &mcp.CallToolResult{Content: []mcp.Content{&mcp.TextContent{Text: "Closed."}}}, nil
+	case s.disconnected.Swap(false):
+		return nil, errors.New("Playwright disconnected")
+	case s.scenario == "tab closes" && name == "browser_tabs" && string(args["action"]) == `"close"`:
+		return &mcp.CallToolResult{IsError: true, Content: []mcp.Content{&mcp.TextContent{Text: "The tab is closed."}}}, nil
+	default:
+		return s.browserSession.callTool(ctx, name, args)
+	}
+}
+
 func TestABrowserThatDoesNotStartSaysWhy(t *testing.T) {
 	fakeBrowser(t)
-	browserEndpoint = func(*browser.Machine) (string, error) {
-		return "", errors.New("downloading Chromium failed: no network")
+	browserEndpoint = func(*browser.Machine, browser.Connection) (browser.Connection, error) {
+		return browser.Connection{}, errors.New("downloading Chromium failed: no network")
 	}
 	d, _ := start(t, t.TempDir())
 	defer d.Shutdown()

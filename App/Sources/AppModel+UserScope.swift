@@ -74,6 +74,8 @@ extension AppModel {
     }
 
     private func sendRuntimeChoices(to server: DaemonClient) async {
+        let recap = FeatureFlags.change(FeatureFlag.sessionSummary.rawValue, on: flags.isOn(.sessionSummary))
+        _ = try? await server.call(DaemonAPI.Method.preferencesSet, recap, returning: DaemonAPI.DisplayPreferences.self)
         _ = try? await server.call(DaemonAPI.Method.clientPermissionsSet, clientPermissions,
                                    returning: ClientPermissionSettings.self)
         _ = try? await server.call(DaemonAPI.Method.sandboxSet, sandboxSettings, returning: SandboxSettings.self)
@@ -88,7 +90,8 @@ extension AppModel {
            let value = try? JSONValue.encoding(here.resolved()), settings.person != value {
             _ = await userScope.set(.person, to: value, on: controlRequests)
         }
-        if let here = try? await macClient.call(DaemonAPI.Method.autoState, DaemonAPI.Empty(), returning: AutoSettings.self),
+        if userScope.auto?.selectionRevision == nil,
+           let here = try? await macClient.call(DaemonAPI.Method.autoState, DaemonAPI.Empty(), returning: AutoSettings.self),
            let value = try? JSONValue.encoding(here), settings.auto != value {
             _ = await userScope.set(.auto, to: value, on: controlRequests)
         }

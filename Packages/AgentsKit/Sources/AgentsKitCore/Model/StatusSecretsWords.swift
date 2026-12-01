@@ -112,8 +112,12 @@ public enum StatusSecretsWords {
     /// only when that newest operation is less than 4 hours old. Nil otherwise. A session the client does not know, or
     /// one with no title, is left out.
     public static func recentOperation(_ lines: [Line], now: Date = Date(), agentTitle: (UUID) -> String? = { _ in nil }) -> String? {
-        guard let newest = lines.filter({ $0.at != nil }).max(by: { $0.at! < $1.at! }),
-              let at = newest.at, now.timeIntervalSince(at) < recentWindow else { return nil }
+        let newest = lines.filter { $0.at != nil }.max { $0.at! < $1.at! }
+        return recentOperation(newest, now: now, agentTitle: agentTitle)
+    }
+
+    public static func recentOperation(_ newest: Line?, now: Date, agentTitle: (UUID) -> String?) -> String? {
+        guard let newest, let at = newest.at, now.timeIntervalSince(at) < recentWindow else { return nil }
         let operation = newest.isRead ? nil : newest.operation
         let agent = newest.agent.flatMap(agentTitle)
         return [newest.title, newest.detail, operation, agent].compactMap { $0 }.filter { !$0.isEmpty }.joined(separator: " · ")

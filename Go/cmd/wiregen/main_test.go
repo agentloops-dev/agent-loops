@@ -48,12 +48,12 @@ func TestEveryMethodNamesACapability(t *testing.T) {
 		}
 		return []byte(`{"methods": [{"name": "agents/find", ` + c + ` "params": [{"name": "params", "schema": {"type": "object"}}], "result": {"schema": {"type": "object"}}}]}`)
 	}
-	for _, bad := range []string{"", "agents", "agents/0", "Agents/1", "agents/find/1", "agents..find/1"} {
+	for _, bad := range []string{"", "agents", "agents/0", "Agents/1", "machineGroups/2", "MachineGroups/1", "agents/find/1", "agents..find/1"} {
 		if _, err := readRPC(method(bad), "host", doc); err == nil || !strings.Contains(err.Error(), "agents/find") {
 			t.Errorf("x-capability %q: err = %v, want one that names the method", bad, err)
 		}
 	}
-	for _, good := range []string{"agents/1", "chat.branch/1", "agents.edit-queued/2", "mcp.made-by-agents/10"} {
+	for _, good := range []string{"agents/1", "machineGroups/1", "chat.branch/1", "agents.edit-queued/2", "mcp.made-by-agents/10"} {
 		rpc, err := readRPC(method(good), "host", doc)
 		if err != nil || rpc.Methods[0].Capability != good {
 			t.Errorf("x-capability %q: %v", good, err)
@@ -71,7 +71,6 @@ func TestCapabilityWord(t *testing.T) {
 		}
 	}
 }
-
 
 // Nothing in a generated Go file is aligned by gofmt: an aligned block changes every line
 // when a longer name joins it, so two features that each add one conflict (#2020).

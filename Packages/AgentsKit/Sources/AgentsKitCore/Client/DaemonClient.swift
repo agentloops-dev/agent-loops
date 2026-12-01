@@ -25,17 +25,6 @@ public actor DaemonClient {
     private var connecting: Task<Void, Error>?
     private var connectGeneration = 0
 
-    /// What answers a server's `credentialWanted` (043): lends a credential on this
-    /// connection, asking the person first if there is none, and says whether it did.
-    /// When it did, the call that was refused is sent once more, as it was — a send's
-    /// `sendID` or a start's `requestID` makes that the same send, not a second one.
-    public typealias CredentialLender = @Sendable (DaemonAPI.CredentialWanted) async -> Bool
-    private var lender: CredentialLender?
-
-    public func setCredentialLender(_ lender: CredentialLender?) {
-        self.lender = lender
-    }
-
     /// The machine this client's calls go to, when it is one (#4101): a refusal from one older
     /// than this app then says it needs an update. Nil for the control plane's own client.
     private let machine: MachineRef?
@@ -261,22 +250,11 @@ public actor DaemonClient {
 
     private func unbounded(_ method: String, _ value: JSONValue?) async throws -> JSONValue {
         do {
-            return try await asked(method, value)
+            return try await connected().call(method, value)
         } catch let error as JSONRPCError {
             // The control plane's own methods are answered by it, not by the machine.
             guard let machine, Capability.control[method] == nil else { throw error }
             throw OlderPeer.machineRefusal(error, from: machine)
-        }
-    }
-
-    private func asked(_ method: String, _ value: JSONValue?) async throws -> JSONValue {
-        do {
-            return try await connected().call(method, value)
-        } catch let error as JSONRPCError where error.code == DaemonAPI.Failure.credentialWanted {
-            guard let lender, let data = error.data,
-                  let wanted = try? data.decode(DaemonAPI.CredentialWanted.self),
-                  await lender(wanted) else { throw error }
-            return try await connected().call(method, value)
         }
     }
 

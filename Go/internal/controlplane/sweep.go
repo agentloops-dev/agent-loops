@@ -233,7 +233,7 @@ func (r *round) recordSteps() []func() error {
 func (r *round) orphanSteps() []func() error {
 	var steps []func() error
 	for i, step := range []func(context.Context, *records.Records, time.Time, int) (int, bool, error){
-		sweepOrphanLeases, sweepOrphanFolderLists, sweepRemovedOrgRoutes, sweepMachineNames, sweepScimNames, sweepRemovedOrgProviders, sweepRemovedSecrets,
+		sweepOrphanLeases, sweepOrphanFolderLists, sweepRemovedOrgRoutes, sweepMachineNames, sweepScimNames, sweepRemovedOrgProviders, sweepUserRecords,
 		sweepMachineSetups, sweepMachineVersions, sweepApprovalsOfGone, providers.SweepFailedMakes,
 	} {
 		steps = append(steps, func() error {
@@ -680,10 +680,18 @@ func sweepRemovedOrgRoutes(ctx context.Context, rs *records.Records, _ time.Time
 	return deleted, false, nil
 }
 
-// sweepRemovedSecrets deletes, at most most, people's removed secrets' tombstones 90 days
-// after their removal (#6780). full says it stopped at most.
-func sweepRemovedSecrets(ctx context.Context, rs *records.Records, now time.Time, most int) (deleted int, full bool, err error) {
-	deleted, err = usersettings.SweepRemovedSecrets(ctx, rs.Store, now, most)
+// sweepUserRecords lists the person's store prefix once for removed secrets and expired setup sends.
+func sweepUserRecords(ctx context.Context, rs *records.Records, now time.Time, most int) (int, bool, error) {
+	keys, err := rs.Store.List(ctx, usersettings.Prefix)
+	if err != nil {
+		return 0, false, err
+	}
+	secrets, err := usersettings.SweepRemovedSecrets(ctx, rs.Store, keys, now, most)
+	if err != nil {
+		return secrets, false, err
+	}
+	sends, err := sweepSetupSends(ctx, rs.Store, keys, now, most-secrets)
+	deleted := secrets + sends
 	return deleted, deleted >= most, err
 }
 
@@ -1055,22 +1063,10 @@ func (s *Service) sweepServing(events *eventSweep, backupsSwept *string) (sweepR
 				return s.phase.now() == phaseServing
 			}
 		})
+	// The folder walk for the store gauges is inside measureStores, on the 6-hour cadence.
+	// The deletion sweep above still runs every hour (#7690).
 	if err == nil {
-		st := s.cfg.Store
-		if unwrapped, ok := st.(interface{ Unwrap() store.Store }); ok {
-			st = unwrapped.Unwrap()
-		}
-		if folder, ok := st.(*store.Folder); ok {
-			files, size, statsErr := folder.Stats()
-			if statsErr == nil {
-				s.metrics.setStoreSize(files, size)
-			} else {
-				s.log("store: capacity size not read: " + statsErr.Error())
-			}
-		}
-	}
-	if err == nil {
-		if sizesErr := s.measureStores(context.Background(), time.Now()); sizesErr != nil {
+		if sizesErr := s.measureStores(context.Background(), s.now()); sizesErr != nil {
 			s.log("store: sizes not measured: " + sizesErr.Error())
 		}
 	}
@@ -1081,6 +1077,9 @@ func (s *Service) sweepServing(events *eventSweep, backupsSwept *string) (sweepR
 		} else {
 			*backupsSwept = day
 		}
+	}
+	if groupErr := records.NewMachineGroups(s.cfg.Store).Sweep(context.Background(), s.now().Add(-tombstonesKept)); groupErr != nil {
+		s.log("machine groups: could not sweep: " + groupErr.Error())
 	}
 	s.sweepRequests(context.Background(), time.Now())
 	// Kept requests not sent for a week, with their attachments (#3647).

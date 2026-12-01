@@ -1,10 +1,11 @@
 import AgentsKitCore
 import SwiftUI
 
-/// Sign In… on a server's Claude or Codex (#4698), as the web page's RuntimeSignInDialog (#3349)
+/// Sign In… on a server's Claude, Codex or Grok (#4698, #7716), as the web page's RuntimeSignInDialog (#3349)
 /// and the Remote's RuntimeSignInSheet (#4035): the machine has no browser, so the runtime's own
 /// sign-in runs there and gives a link to open here. Claude's page then gives a code to paste
-/// back; Codex gives a code to type on its page. An API key is the other way in.
+/// back; Codex and Grok give a code to type on the page. An API key is the other way in for
+/// Claude and Codex. An xAI key is XAI_API_KEY in Secrets.
 ///
 /// In a window of its own, not a sheet (#5203): a sign-in waits on the person's browser for
 /// minutes, and a sheet held the whole main window until it was done. The window stays open
@@ -17,14 +18,13 @@ struct ServerRuntimeSignInSheet: View {
 
     @State private var step: DaemonAPI.RuntimeSignInStep?
     @State private var byKey = false
-    @State private var code = ""
     @State private var key = ""
     @State private var busy = false
     @State private var problem: String?
     @State private var copied = false
 
     private var ready: Bool {
-        byKey ? !key.trimmed.isEmpty : step.map { !$0.wantsCode || !code.trimmed.isEmpty } ?? false
+        byKey ? !key.trimmed.isEmpty : step?.wantsCode == false
     }
 
     var body: some View {
@@ -38,8 +38,10 @@ struct ServerRuntimeSignInSheet: View {
             .paperForm()
             Divider()
             HStack {
-                Button(byKey ? RuntimeSignInWords.useAccount : RuntimeSignInWords.useKey) { switchWay() }
-                    .disabled(busy)
+                if RuntimeSignInWords.offersKey(runtime.id) {
+                    Button(byKey ? RuntimeSignInWords.useAccount : RuntimeSignInWords.useKey) { switchWay() }
+                        .disabled(busy)
+                }
                 Spacer()
                 Button("Cancel") { leave() }
                     .keyboardShortcut(.cancelAction)
@@ -86,11 +88,15 @@ struct ServerRuntimeSignInSheet: View {
                 } header: {
                     Text(RuntimeSignInWords.typeCode)
                 } footer: {
-                    Text(RuntimeSignInWords.codexNote).appText(.fine).foregroundStyle(.secondary)
+                    if let note = RuntimeSignInWords.deviceNote(runtime.id) {
+                        Text(note).appText(.fine).foregroundStyle(.secondary)
+                    }
                 }
             } else if step.wantsCode {
                 Section(RuntimeSignInWords.pasteCode) {
-                    PastedCodeField(code: $code)
+                    PastedCodeField(busy: busy) { code in
+                        Task { await finish(code: code, signInID: step.signInID) }
+                    }
                 }
             }
         } else if problem == nil {
@@ -113,7 +119,6 @@ struct ServerRuntimeSignInSheet: View {
 
     private func start() async {
         step = nil
-        code = ""
         problem = nil
         do {
             step = try await model.runtimeSignInStart(runtime.id, on: host)
@@ -140,7 +145,13 @@ struct ServerRuntimeSignInSheet: View {
         if !byKey { Task { await start() } }
     }
 
-    private func finish() async {
+    private func finish(code: String? = nil, signInID: String? = nil) async {
+        guard !busy else { return }
+        if let signInID {
+            guard !byKey, step?.signInID == signInID, step?.wantsCode == true else { return }
+        } else {
+            guard ready else { return }
+        }
         busy = true
         problem = nil
         defer { busy = false }
@@ -148,15 +159,19 @@ struct ServerRuntimeSignInSheet: View {
             if byKey {
                 try await model.runtimeSignInKey(runtime.id, key: key.trimmed, on: host)
             } else if let step {
-                try await model.runtimeSignInFinish(.init(signInID: step.signInID, code: step.wantsCode ? code.trimmed : nil),
+                try await model.runtimeSignInFinish(.init(signInID: step.signInID, code: code),
                                                     on: host)
             }
             step = nil
             dismiss()
         } catch {
-            problem = Self.words(error)
-            // Claude starts again after a code it did not take.
-            if !byKey, step?.wantsCode == true { step = nil }
+            if code != nil {
+                problem = RuntimeSignInWords.codeFailed
+                cancelStep()
+                step = nil
+            } else {
+                problem = Self.words(error)
+            }
         }
     }
 
@@ -218,8 +233,8 @@ extension AppModel {
         await refreshServerRuntimes(host)
     }
 
-    /// Whether Sign In… is offered for a runtime on a server: Claude or Codex, not signed in, on
-    /// a machine that signs in from a client (#3349). This Mac's daemon refuses it.
+    /// Whether Sign In… is offered for a runtime on a server: Claude, Codex or Grok, not signed in, on
+    /// a machine that signs in from a client (#3349, #7716). This Mac's daemon refuses it.
     func offersServerSignIn(_ status: RuntimeStatus, on host: MachineRef) -> Bool {
         host != .mac && status.signIn != nil && status.needsSignIn && self.host(host, has: Capability.runtimesSignIn1)
     }

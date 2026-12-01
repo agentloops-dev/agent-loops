@@ -2,6 +2,7 @@
 // status menu (#3260) and the labels picker on any item; on a pull request the merge box (Merge, Approve, Request
 // changes, Close pull request, Rerun failed and the failed checks' logs), Files changed and the Checks page (#4408). Each goes to the machine that read the
 // item (forge/*), as the person: their own click, so no approval card. `wrote` reads the page again.
+import { FieldNote } from "./MessageKinds";
 import { useSignal } from "@preact/signals";
 import { useEffect, useRef } from "preact/hooks";
 import type { ForgeCheck, ForgeDone, ForgeItemDetail, ForgeLabel, ForgeMergeMethod, LineageNode } from "../protocol/generated";
@@ -204,7 +205,7 @@ export function WorkMergeBox({ store, host, detail, box, writes, waiting = false
               </>
             )}
           {box.ownPull && writes && !waiting && <p class="quiet small">{ownPullWords}</p>}
-          {said.value && <p class={said.value.failed ? "hint failure small" : "quiet small"} role="status">{said.value.words}</p>}
+          {said.value && (said.value.failed ? <FieldNote role="status">{said.value.words}</FieldNote> : <p class="quiet small" role="status">{said.value.words}</p>)}
         </div>
       </section>
       <WorkLogSheet log={log.value} close={() => { log.value = null; }} />
@@ -279,7 +280,7 @@ export function WorkChecksPage({ store, host, detail, writes, back, wrote }: {
             wrote();
           })}><Icon name="rotate-cw" />Rerun failed</button>
       )}
-      {said.value && <p class={said.value.failed ? "hint failure small" : "quiet small"} role="status">{said.value.words}</p>}
+      {said.value && (said.value.failed ? <FieldNote role="status">{said.value.words}</FieldNote> : <p class="quiet small" role="status">{said.value.words}</p>)}
       <ul class="work-checks-list">
         {checks.map((c, i) => {
           const opens = (reads && c.state === "failing") || !!c.url;
@@ -359,7 +360,7 @@ export function WorkCommentBox({ store, host, node, closes, noun = "issue", said
           )}
           <button type="submit" class="prominent" disabled={sending.value || empty} title="Comment (⌘↩)">Comment</button>
         </div>
-        {said && <p class={said.failed ? "hint failure small" : "quiet small"} role="status">{said.words}</p>}
+        {said && (said.failed ? <FieldNote role="status">{said.words}</FieldNote> : <p class="quiet small" role="status">{said.words}</p>)}
       </div>
     </form>
   );
@@ -412,7 +413,7 @@ export function WorkLabelsPicker({ store, host, node, has, close, pick }: {
         onInput={(e) => { text.value = e.currentTarget.value; }} />
       <div class="work-labels-choices" role="group" aria-label="Labels">
         {choices.value === null ? <span class="quiet small">Loading…</span>
-          : failed.value ? <span class="hint failure small">{failed.value}</span>
+          : failed.value ? <FieldNote as="span">{failed.value}</FieldNote>
           : shown.length === 0 ? <span class="quiet small">{choices.value.length === 0 ? "No labels" : "No label matches"}</span>
           : shown.map((l) => {
             const on = has.some((x) => x.name === l.name);

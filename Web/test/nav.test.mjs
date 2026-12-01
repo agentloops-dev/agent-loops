@@ -16,16 +16,27 @@ test("a member's bar has eight sections, an admin's ten (Docs and Messages are i
 });
 
 test("a member sees no admin page in a list, and opens the first they may use", () => {
-  assert.deepEqual(n.pagesShown("settings", false).map((p) => p.id), ["mcp", "secrets", "accounts", "environment", "settings"]);
+  assert.deepEqual(n.pagesShown("settings", false).map((p) => p.id), ["mcp", "settings"]);
   assert.deepEqual(n.pagesShown("workflows", false).map((p) => p.id), ["workflows"]);
   assert.deepEqual(n.pagesShown("agents", false).map((p) => p.id), ["projects"]);
   assert.ok(n.pagesShown("reports", false).every((p) => p.id !== "audit"));
-  assert.deepEqual(n.pagesShown("settings", false, "policy").map((p) => p.id), ["mcp", "secrets", "accounts", "environment", "settings", "policy"], "and the one open");
+  assert.deepEqual(n.pagesShown("settings", false, "policy").map((p) => p.id), ["mcp", "settings", "policy"], "and the one open");
   assert.equal(n.openPage("people", undefined, false).id, "people");
   assert.equal(n.gated(n.openPage("people", undefined, false), false), true);
   assert.equal(n.gated(n.openPage("people", undefined, true), true), false);
   assert.equal(n.openPage("machines", "nowhere", true).id, "machines");
   assert.equal(n.openPage("reports", undefined, false).id, "spend");
+});
+
+test("artifact policy opens under Policy only when the person has the flag", () => {
+  const page = n.artifactPolicyPage;
+  const route = n.pageRoute("settings", page);
+  assert.deepEqual(route, { nav: "settings", section: "policy", item: "artifactPolicy" });
+  const pages = n.pagesShown("settings", true, undefined, [page]).map((item) => item.id);
+  assert.equal(pages[pages.indexOf("policy") + 1], page.id);
+  assert.equal(n.openPage("settings", n.routePageID("settings", route, [page]), true, [page]), page);
+  assert.equal(n.openPage("settings", n.routePageID("settings", route), true).id, "policy");
+  assert.ok(!n.pagesShown("settings", false, undefined, [page]).includes(page));
 });
 
 test("every page has a title, and its group headings come in order", () => {
@@ -41,8 +52,8 @@ test("every page has a title, and its group headings come in order", () => {
     "Delivery after Outcomes and its Multiplier and Velocity; the daily summary's page is gone (#5853)");
   assert.ok(Object.values(n.navPages).every((pages) => pages.every((p) => p.id !== "summary")), "on no list (#5853)");
   assert.deepEqual(n.groupedPages(n.navPages.settings).map(([g]) => g), ["You", "Settings", "Organisation"], "You first (#3998)");
-  assert.deepEqual(n.navPages.settings.filter((p) => p.group === "You").map((p) => p.id), ["mcp", "secrets", "accounts", "environment"],
-    "Connectors, Secrets (#3632) and Accounts (#3967) are the person's own settings (#3998)");
+  assert.deepEqual(n.navPages.settings.filter((p) => p.group === "You").map((p) => p.id), ["mcp"],
+    "You lists Connectors. Secrets, Accounts and Environment are under Status (#7269)");
   assert.equal(n.openPage("settings", undefined, false).id, "settings", "Settings still opens on Settings");
   assert.ok(n.navPages.machines.every((p) => p.id !== "runtimes" && p.id !== "mcp"));
 });
@@ -79,6 +90,14 @@ test("each section is its own address, and #/ is the Overview", async () => {
     assert.equal(r.routeHash(pr, undefined), "#/work/pr/github%3Aalexec%2FAgents%2399");
     assert.deepEqual(r.parseRoute("#/work/pr/github%3Aalexec%2FAgents%2399"), pr);
     assert.deepEqual(r.parseRoute("#/work/issue"), { nav: "work", section: "issue" });
+    const goals = r.parseRoute("#/work/goals");
+    assert.deepEqual(goals, { nav: "work", section: "goals" });
+    assert.equal(n.routePageID("work", goals), "goals");
+    assert.equal(r.routeHash(goals, undefined), "#/work/goals");
+    const lanes = r.parseRoute("#/work/lanes");
+    assert.deepEqual(lanes, { nav: "work", section: "lanes" });
+    assert.equal(n.routePageID("work", lanes), "lanes");
+    assert.equal(r.routeHash(lanes, undefined), "#/work/lanes");
     // A session is in Agents, at the address it always had: every notice and link still opens it.
     const chat = { host: "mac", folder: "file:///w/a", session: "S1" };
     assert.equal(r.routeHash(chat, undefined), "#/h/mac/p/file%3A%2F%2F%2Fw%2Fa/s/S1");
@@ -212,8 +231,10 @@ test("a page whose feature flag is off is in no list and opens by no address, an
   assert.equal(f.sectionTitle("work"), "Docs and Messages");
   assert.equal(f.sectionOf({ nav: "work", section: "docs" }), "work");
   f.preferencesSaid({ "flag:work": true });
-  assert.deepEqual(titles(), ["Messages", "Issues", "Next", "Pull requests", "Releases", "Deploys", "Timeline"]);
+  assert.deepEqual(titles(), ["Messages", "Issues", "Next", "Pull requests", "Releases", "Deploys", "Timeline", "Goals", "Lanes"]);
   assert.equal(f.sectionTitle("work"), "Work");
   assert.equal(f.sectionOf({ nav: "work", section: "pr" }), "work");
   assert.equal(f.openPage("work", undefined, true).id, "issue");
+  assert.equal(f.openPage("work", "goals", true).draw.kind, "goals");
+  assert.equal(f.openPage("work", "lanes", true).draw.kind, "lanes");
 });

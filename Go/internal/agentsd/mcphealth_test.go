@@ -24,8 +24,9 @@ func fakeMCPServer() {
 	in := bufio.NewScanner(os.Stdin)
 	for in.Scan() {
 		var m struct {
-			ID     *int   `json:"id"`
-			Method string `json:"method"`
+			ID     *int            `json:"id"`
+			Method string          `json:"method"`
+			Params json.RawMessage `json:"params"`
 		}
 		if json.Unmarshal(in.Bytes(), &m) != nil || m.ID == nil {
 			continue
@@ -47,6 +48,8 @@ func fakeMCPServer() {
 			result = `{"events":[{"name":"pr.opened","delivery":["poll"]}]}`
 		case m.Method == "tools/list":
 			result = `{"tools":[{"name":"a","inputSchema":{"type":"object"}},{"name":"b","inputSchema":{"type":"object"}}]}`
+		case m.Method == "tools/call" && os.Getenv("AGENTS_FAKE_MCP_ECHO") == "1":
+			result = string(m.Params)
 		case m.Method == "tools/call":
 			result = `{"content":[{"type":"text","text":"called"}]}`
 		}

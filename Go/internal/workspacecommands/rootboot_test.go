@@ -48,7 +48,7 @@ func TestTheLargestRootScriptFitsInRootBoot(t *testing.T) {
 func TestDigitalOceanAndGoogleRunRootBootBesideTheInstall(t *testing.T) {
 	for name, first := range map[string]string{"digitalocean": digitalOceanFirstBoot, "gcp": gcpStartup} {
 		root := strings.Index(first, "${rootBoot}")
-		install := strings.Index(first, `su - agents -c`)
+		install := strings.Index(first, "systemctl enable --now --no-block agents-first-boot.service")
 		user := strings.Index(first, "useradd")
 		wait := strings.LastIndex(first, "\nwait\n")
 		if user < 0 || root < user || install < root || wait < install {

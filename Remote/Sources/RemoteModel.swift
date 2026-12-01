@@ -50,6 +50,7 @@ final class RemoteModel {
     var needsYouUpdatedAt: Date? { isConnected ? nil : lastReadAt }
     var lastHeardFrom: Date?
     var problem: String?
+    var reportedProblem: RemoteToast?
     /// Words for one chat's prompt bar, from elsewhere in the chat: an edit to a queued
     /// prompt that came too late (#1552). That agent's bar (#1679) takes them and sets this
     /// back to nil, so another iPad scene's bar leaves them.
@@ -350,7 +351,7 @@ final class RemoteModel {
     @ObservationIgnored weak var mainScene: UISceneSession?
     /// Each Work list's filters, sort and rows (#3257), so a page goes through its list and Back finds it as left.
     let workLists = WorkLists()
-    /// The person's settings and the names of their secrets (#1760), for Settings ▸ You ▸ Secrets
+    /// The person's settings and the names of their secrets (#1760), for Status ▸ Secrets
     /// (#4032), fed from the control plane's watch.
     let userScope = UserScopeState()
     /// What `control/status` last said: its version and capabilities, for Settings (#1748).
@@ -692,9 +693,6 @@ final class RemoteModel {
     /// own settings are Mac + web (#2923).
     var autoMappings = AutoMappings()
 
-    /// The daily checks' Off / On control and how often (#3355, #5853), from the Mac's host. Nil
-    /// until it has said, or from a host too old to know the method.
-    var dailyChecksSettings: DailyChecksSettings?
 
     /// Each runtime's sandbox default, read from the Mac, for "Use runtime default (Off)".
     var sandboxSettings = SandboxSettings()
@@ -1020,7 +1018,7 @@ struct FolderGoneAsk: Identifiable, Equatable {
 /// Work (#3256): `RemoteModel+Work.swift`. Declared here, as Sendable conformance must be.
 extension RemoteModel: WorkModel {}
 
-/// Settings ▸ You ▸ Secrets ▸ For One Session (#4032), through the Mac's host.
+/// Status ▸ Secrets ▸ For One Session (#4032), through the Mac's host.
 extension RemoteModel: LocalSecretsSource {}
 
 /// Which of a folder's two archive pages (#4448): its archived sessions or its archived workflows.

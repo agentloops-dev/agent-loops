@@ -3,6 +3,7 @@
 // actions have priority or hold, #6091) and a machine of the person's writes; else the chip and, when it is on hold, the
 // words. A choice writes at once (forge/priority, forge/hold), with a spinner while it runs; a failed write puts the old
 // value back and says why under the section. The page reads the item again after a write (`wrote`), so the chip follows.
+import { FieldNote } from "./MessageKinds";
 import { useSignal } from "@preact/signals";
 import type { ForgeItemDetail } from "../protocol/generated";
 import type { Store } from "../model/store";
@@ -77,7 +78,7 @@ export function WorkPrioritySection({ store, host, detail, writes, wrote }: {
             {onHold && <span class="quiet small">{holdLine}</span>}
           </div>
         ) : onHold && <span title={holdLine}>{onHoldWords}</span>}
-        {problem.value && <span class="hint failure small">{problem.value}</span>}
+        {problem.value && <FieldNote as="span">{problem.value}</FieldNote>}
       </div>
     </SideSection>
   );

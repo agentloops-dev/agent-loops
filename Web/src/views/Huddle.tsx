@@ -134,7 +134,7 @@ export function BlobParts({ fill, facing = 0, look, shut, pace, lag }: {
     <>
       <path d={BODY} fill="none" stroke="#3A78E6" stroke-width="56" stroke-linejoin="round" />
       <path d={BODY} fill={fill} />
-      <g class="huddle-eyes" style={{ transform: `translate(${facing + look.x * 18}px, ${look.y * 32}px)`,
+      <g class="huddle-eyes" style={{ /* design-token-ignore inline-style: The eye position and timing follow the animation state. */ transform: `translate(${facing + look.x * 18}px, ${look.y * 32}px)`,
         ...(pace === undefined ? {} : { transitionDuration: `${pace}s` }), ...(lag === undefined ? {} : { transitionDelay: `${lag}s` }) }}>
         {[-92, 92].map((x) => (
           <ellipse key={x} class={shut ? "huddle-eye shut" : "huddle-eye"} cx={x} cy={-30} rx={46} ry={62} fill="#0E1A3A" />

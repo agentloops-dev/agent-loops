@@ -38,7 +38,14 @@ func (p *Prefixed) Delete(ctx context.Context, key string) error {
 }
 
 func (p *Prefixed) List(ctx context.Context, prefix string) ([]Key, error) {
-	keys, err := p.Inner.List(ctx, p.prefix+prefix)
+	return p.trimKeys(p.Inner.List(ctx, p.prefix+prefix))
+}
+
+func (p *Prefixed) ListSizes(ctx context.Context, prefix string) ([]Key, error) {
+	return p.trimKeys(ListSizes(ctx, p.Inner, p.prefix+prefix))
+}
+
+func (p *Prefixed) trimKeys(keys []Key, err error) ([]Key, error) {
 	if err != nil {
 		return nil, err
 	}
@@ -67,4 +74,22 @@ func DeleteAll(ctx context.Context, s Store) (int, error) {
 		}
 	}
 	return len(keys), nil
+}
+
+// FolderLock returns the folder transaction lock with the tenant prefix applied.
+func FolderLock(s Store) func(context.Context, string) (func(), error) {
+	switch s := s.(type) {
+	case *Folder:
+		return s.LockFolder
+	case *Prefixed:
+		lock := FolderLock(s.Inner)
+		if lock != nil {
+			return func(ctx context.Context, key string) (func(), error) {
+				return lock(ctx, s.prefix+key)
+			}
+		}
+	case interface{ Unwrap() Store }:
+		return FolderLock(s.Unwrap())
+	}
+	return nil
 }

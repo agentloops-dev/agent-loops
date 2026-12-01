@@ -421,7 +421,7 @@ struct WorkItemPage: View {
             return
         }
         let lead = WorkPlan.leadStart(start, url: detail.got.item.url)
-        let offer = AppViewStart(prompt: lead.prompt, labels: lead.labels, worktree: lead.worktree)
+        let offer = AppViewStart(prompt: lead.prompt, labels: lead.labels, worktree: lead.worktree, worksOn: lead.worksOn)
         if let why = model.offerStart(offer, in: FolderKey(host: detail.host, folder: URL(fileURLWithPath: folder))) {
             said = (why, true)
         }
@@ -442,7 +442,7 @@ struct WorkItemPage: View {
             said = ("No folder on this machine is on this issue's repo.", true)
             return
         }
-        let offer = AppViewStart(prompt: start.prompt, labels: start.labels, worktree: start.worktree)
+        let offer = AppViewStart(prompt: start.prompt, labels: start.labels, worktree: start.worktree, worksOn: start.worksOn)
         if let why = model.offerStart(offer, in: FolderKey(host: detail.host, folder: URL(fileURLWithPath: folder))) {
             said = (why, true)
         }
@@ -488,7 +488,7 @@ struct WorkItemPage: View {
         VStack(spacing: 8) {
             Image(icon: "exclamationmark.triangle")
                 // The state's own glyph, larger than any text step: a marked decorative glyph.
-                .font(.system(size: 28))
+                .glyph(size: 28)
                 .foregroundStyle(.secondary)
                 .accessibilityHidden(true)
             Text("Could not read \(WorkList.shortRef(node.ref))").appText(.reading).fontWeight(.semibold)
@@ -959,12 +959,7 @@ struct WorkItemPage: View {
                 .fixedSize()
             }
         }
-        .alert(BuildTrendsLink.cannotOpen, isPresented: Binding(get: { trendsProblem != nil },
-                                                                set: { if !$0 { trendsProblem = nil } })) {
-            Button("OK") { trendsProblem = nil }
-        } message: {
-            Text(trendsProblem ?? "")
-        }
+        .heldProblem(BuildTrendsLink.cannotOpen, problem: { trendsProblem }, dismiss: { trendsProblem = nil })
     }
 
     // MARK: Writing

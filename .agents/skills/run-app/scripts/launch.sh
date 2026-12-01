@@ -54,7 +54,7 @@ while [ $# -gt 0 ]; do
 done
 
 # One app since #4225: the window, and the helpers this script runs as its launch agents would.
-APP="$REPO/build/DD/Build/Products/$CONFIG/Agent Loops.app"
+APP="$REPO/build/DD/Build/Products/$CONFIG/Dragon Rider.app"
 HOSTAPP="$APP"
 
 [ -n "$SLUG" ] || SLUG="$(printf '%04x' $((RANDOM % 65536)))"
@@ -263,12 +263,12 @@ if [ "$WINDOW" = 1 ]; then
   for kv in ${WINDOW_ENV[@]+"${WINDOW_ENV[@]}"}; do OPEN_FLAGS+=(--env "$kv"); done
   if [ "${OUTSIDE:-0}" = 1 ]; then
     # A window inside a checkout puts the worktree's name in its title (AppCheckout).
-    ditto "$APP" "$ROOT/app/Agent Loops.app"
-    APP="$ROOT/app/Agent Loops.app"
+    ditto "$APP" "$ROOT/app/Dragon Rider.app"
+    APP="$ROOT/app/Dragon Rider.app"
   fi
   "${CLEAN[@]}" open "${OPEN_FLAGS[@]}" "$APP" --args --walk "run-$SLUG" -ApplePersistenceIgnoreState YES ${APP_ARGS[@]+"${APP_ARGS[@]}"}
   for _ in $(seq 1 100); do
-    APP_PID="$(pgrep -f "(Agent Loops|Agents)\.app/Contents/MacOS/Agents( Host)? --walk run-$SLUG( |$)" | head -1 || true)"
+    APP_PID="$(pgrep -f "(Dragon Rider|Agent Loops|Agents)\.app/Contents/MacOS/Agents( Host)? --walk run-$SLUG( |$)" | head -1 || true)"
     [ -n "$APP_PID" ] && break
     sleep 0.1
   done

@@ -31,7 +31,7 @@ func TestTheWireIsWhatItWas(t *testing.T) {
 	p := startPlane(t, store.NewMemory(), controllink.NewPrivateKey())
 	ctx := context.Background()
 	// Hosts that say no list, as the golden was made before capabilities (#1748).
-	home := p.olderHost("MACHINE-1")
+	p.olderHost("MACHINE-1")
 	box := p.olderHost("MACHINE-2")
 	plainID, plain := p.rawHost("plain mac")
 	member, window := p.client("Golden window")
@@ -77,7 +77,6 @@ func TestTheWireIsWhatItWas(t *testing.T) {
 	answer("clients/stopPairing", nil)
 	answer("machines/lastHeard", map[string]any{"host": box.member.Host})
 	answer("control/setFolderDetection", map[string]any{"enabled": true, "paths": []string{" ~/src ", "", "~/work"}})
-	answer("machines/lendSignIn", map[string]any{"host": box.member.Host, "from": home.member.Host, "runtime": "claude", "allowed": true})
 	answer("control/status", nil)
 	answer("machines/list", nil)
 	answer("clients/setGrant", map[string]any{"client": member.Client, "grant": "viewer"})

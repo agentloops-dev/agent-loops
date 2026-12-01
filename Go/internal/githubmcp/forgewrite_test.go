@@ -56,7 +56,7 @@ func restAPI(t *testing.T) (*RealGitHub, func() []string) {
 func TestPlanWritesGoByIssueID(t *testing.T) {
 	g, got := restAPI(t)
 	ctx := context.Background()
-	n, url, err := g.CreateIssue(ctx, "o/r", "New child", []string{"task", "feature:work"})
+	n, url, err := g.CreateIssue(ctx, "o/r", "New child", "Issue body", []string{"task", "feature:work"})
 	if err != nil || n != 9 || url != "https://github.com/o/r/issues/9" {
 		t.Fatalf("create: %d %q %v", n, url, err)
 	}
@@ -73,7 +73,7 @@ func TestPlanWritesGoByIssueID(t *testing.T) {
 		t.Fatal("added an issue that is not there")
 	}
 	want := []string{
-		`POST /repos/o/r/issues {"labels":["task","feature:work"],"title":"New child"}`,
+		`POST /repos/o/r/issues {"body":"Issue body","labels":["task","feature:work"],"title":"New child"}`,
 		`GET /repos/o/s/issues/7`,
 		`POST /repos/o/r/issues/1/sub_issues {"replace_parent":true,"sub_issue_id":700}`,
 		`GET /repos/o/r/issues/8`,

@@ -261,8 +261,8 @@ func TestExportFileName(t *testing.T) {
 	t.Parallel()
 
 	for in, want := range map[string]string{
-		"":                       "Agent Loops",
-		"  ..  ":                 "Agent Loops",
+		"":                       "Dragon Rider",
+		"  ..  ":                 "Dragon Rider",
 		"a/b\\c:d":               "a-b-c-d",
 		"line\nbreak\ttab":       "line-break-tab",
 		strings.Repeat("é", 100): strings.Repeat("é", exportNameMost),

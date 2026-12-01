@@ -147,11 +147,14 @@ func TestTheSweepDeletesRemovedSecrets(t *testing.T) {
 	if err := b.SetSecret(ctx, "ana", set, map[string]bool{"m:A": true}); !errors.Is(err, ErrInvalid) {
 		t.Fatalf("%v", err)
 	}
-	if n, err := SweepRemovedSecrets(ctx, s, now, 1); err != nil || n != 1 {
-		t.Fatalf("%d %v", n, err)
-	}
-	if n, err := SweepRemovedSecrets(ctx, s, now, 10); err != nil || n != 1 {
-		t.Fatalf("%d %v", n, err)
+	for _, limit := range []int{1, 10} {
+		keys, err := s.List(ctx, Prefix)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if n, err := SweepRemovedSecrets(ctx, s, keys, now, limit); err != nil || n != 1 {
+			t.Fatalf("%d %v", n, err)
+		}
 	}
 	for name, want := range map[string]bool{"OLD": false, "NEW": true, "LIVE": true, "GOING": false} {
 		if o, _ := s.Get(ctx, secretKey("ana", name)); (o != nil) != want {

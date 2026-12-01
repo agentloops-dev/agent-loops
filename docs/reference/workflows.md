@@ -37,17 +37,24 @@ Check the build and say whether it is green.
 | `name:` | Any text | The name shown on the folder page. Without it, the name is made from the file name. |
 | `on:` | One trigger, or a list of them | What makes the workflow run. With a list, any one of them runs it. |
 | `on:` `manual` | No settings | Nothing runs it but **Run now**, on its page or its row. Leaving `on:` out says the same. Its row reads "By hand, with Run now". See [Run only by hand](#run-only-by-hand). |
-| `on:` `schedule` | `at:`, and optionally `between:` and `days:` | Runs at set times. **At** is a list of minutes past the hour, `":00"` or `":30"` and nothing else. **Between** is a range of hours such as `"09:00-18:00"`; without it, every hour. It can go past midnight, such as `"22:00-02:00"`: the hours after midnight are part of the day before, so `days: [fri]` runs from Friday 22:00 to Saturday 02:00. **Days** is a list of `mon`, `tue`, `wed`, `thu`, `fri`, `sat`, `sun`; without it, every day. A time missed while the Mac slept or the app was closed is not run later; the workflow's page says it was missed. A server on a stopped workspace is started for it, when **Start for scheduled workflows** is on ([Start workspaces from Agent Loops](../how-to/start-machines-from-agents.md)); a Mac, or a server with the switch off, still misses it. |
+| `on:` `schedule` | `at:`, and optionally `between:` and `days:` | Runs at set times. **At** is a list of minutes past the hour, `":00"` or `":30"` and nothing else. **Between** is a range of hours such as `"09:00-18:00"`; without it, every hour. It can go past midnight, such as `"22:00-02:00"`: the hours after midnight are part of the day before, so `days: [fri]` runs from Friday 22:00 to Saturday 02:00. **Days** is a list of `mon`, `tue`, `wed`, `thu`, `fri`, `sat`, `sun`; without it, every day. A time missed while the Mac slept or the app was closed is not run later; the workflow's page says it was missed. A server on a stopped workspace is started for it, when **Start for scheduled workflows** is on ([Start workspaces from Dragon Rider](../how-to/start-machines-from-agents.md)); a Mac, or a server with the switch off, still misses it. |
 | `on:` an event name, such as `branch.moved` or `agent.finished` | Optionally the event's details, as filters | Runs when that event happens. Any name on [Events](events.md) works, or a subject with `.*`, such as `agent.*`, for all of its events. Under the name, list its filters to narrow it: `branch` on `branch.moved`, such as `branch: agents/fix-640`, and `why` on `person.away` and `person.back`. A filter can take a list, meaning any of them, such as `branch: [main, develop]`. Any other key, or a value a filter cannot have, is an error in the file, naming the right ones; the workflow never runs until it is fixed. An event about this Mac runs matching workflows in every folder. A name this version does not know is shown on the workflow's page and never runs. |
 | `on:` a server's event, such as `checks.failed` | Optionally `server:`, and the event's own filters | Runs when a connector (an MCP server) reports that event. Its name is `noun.verbed`, with no prefix, as the server names it. Without `server:`, it hears every connector this folder can use that offers the name, including one added later. `server:` narrows it to one server's name, or a list of names. Every other key is the event's own filter, sent to the server as it is: a list is a list argument, not "any of". A filter the event doesn't take, or a value of the wrong type, is an error on the workflow's page, naming the filters it takes. A name whose noun is one of the app's subjects, such as `branch.created`, is never a server's event. See [Events from MCP servers](events.md#events-from-mcp-servers). |
 | `on:` `- type:` an event's type, with keys beside it | `provider:`, `topic:`, `subject:`, `debounce:`, and the event's own filters | The same trigger, written by its type, such as `- type: pr.merged` with `provider: github` and `topic: alexec/agents` under it (#4730). `name:` is read as `type:` for one release. With `provider`, `topic` or `subject`, it also runs on events from your other machines, on the bus; `debounce: 30s` runs it once for a burst on one subject and type, with the last event, and its prompt says how many came. The keys work under a name too (`- pr.merged:` with `provider: github`). See [Subscribe by provider, topic and subject](events.md#subscribe-by-provider-topic-and-subject). |
 | `agent:` `new` | The default | Each run starts a new agent. |
 | `agent:` `standing` | | Each run goes to the workflow's own agent, which keeps its conversation from run to run. |
-| `on:` `once` | `at:`, and optionally `time-zone:` and `grace:` | An alarm (#4966): runs once, at a set time, then archives itself. **At** is a date and a time, such as `"2026-11-13T09:15"`, in **time-zone** (an IANA name such as `Europe/London`), else in your time zone; a time with an offset, such as `"2026-11-13T09:15:00+01:00"`, is that instant. **Grace** is how late it may still run, from `1m` to `7d`; without it, an hour. When the time comes while the Mac is off or asleep or Agent Loops is stopped, it runs on wake or restart if it is still inside its grace; past it, it does not run: it is archived as missed (`workflow.refused`, `missed_while_closed`). Archived, the file stays, and its page keeps when it ran, what it started and how late. An alarm still waits for your approval, but it is on as soon as you approve it (Alex, 2026-11-12): approved after its time but inside its grace, it runs at once. `manage_workflows` refuses an alarm already past its grace. Its page shows the time it is due, and after it ran, "by its one-time alarm, 12 minutes late". It runs on each machine that runs the folder's workflows, as a schedule does, and is not sent to a bot's machines (`runs-on:` with a bot's name). |
+| `on:` `once` | `at:`, and optionally `time-zone:` and `grace:` | An alarm (#4966): runs once, at a set time, then archives itself. **At** is a date and a time, such as `"2026-11-13T09:15"`, in **time-zone** (an IANA name such as `Europe/London`), else in your time zone; a time with an offset, such as `"2026-11-13T09:15:00+01:00"`, is that instant. **Grace** is how late it may still run, from `1m` to `7d`; without it, an hour. When the time comes while the Mac is off or asleep or Dragon Rider is stopped, it runs on wake or restart if it is still inside its grace; past it, it does not run: it is archived as missed (`workflow.refused`, `missed_while_closed`). Archived, the file stays, and its page keeps when it ran, what it started and how late. An alarm still waits for your approval, but it is on as soon as you approve it (Alex, 2026-11-12): approved after its time but inside its grace, it runs at once. `manage_workflows` refuses an alarm already past its grace. Its page shows the time it is due, and after it ran, "by its one-time alarm, 12 minutes late". It runs on each machine that runs the folder's workflows, as a schedule does, and is not sent to a bot's machines (`runs-on:` with a bot's name). |
 | `agent:` `triggering` | | Each run goes to the agent that set it off. For an event, it is the agent the event is about. A schedule, or an event with no agent, has no such agent, so it does not run. |
 | `agent:` `labelled` | `to:`, and optionally `deliver:` | Each run starts no agent: it sends the file's words to the sessions of the folder that match `to:`. Behind **Labelled workflows** in Settings ▸ This app ▸ Early Features. See [Send to labelled sessions](#send-to-labelled-sessions). |
-| `to:` | `labels:`, and optionally `not-labels:`, `runtime:` and `account:` | For `agent: labelled` only, and it needs it: a file with `agent: labelled` and no `to:` stops the workflow, and its page says why. A session matches when it has every label of `labels:` (at least one), none of `not-labels:`, ran on `runtime:` (the runtime Auto picked, on Auto), and is on `account:`, an account profile's id, or `default` for the runtime's own sign-in. |
+| `to:` | `labels:` or `event-credential:`, with optional filters | For `agent: labelled` only, and it needs it: a file with `agent: labelled` and no `to:` stops the workflow, and its page says why. A session matches when it has every label in `labels:`, none of `not-labels:`, ran on `runtime:` (the runtime Auto picked, on Auto), and is on `account:`, an account profile's id, or `default` for the runtime's own sign-in. |
+| `to: event-credential:` | `true` or `false` | With `true`, send to sessions that use the runtime and account in the trigger event. The event must supply both values. You can omit `labels:` or use it to limit delivery further. |
 | `deliver:` | `next-turn`, `steer` or `wake` | For `agent: labelled` only. Without it, `next-turn`. See [Send to labelled sessions](#send-to-labelled-sessions). |
+| `until:` | Events, as `on:` takes them | For `agent: labelled` only (#6955): the events that end its broadcast. A server's event is heard only while a broadcast is active. See [When a broadcast ends](#when-a-broadcast-ends). |
+| `for:` | A length of time, such as `4h` or `2d` | For `agent: labelled` only: the most a broadcast lasts. Without it, 24 hours; 7 days at most. |
+| `match:` | A detail of the events, or a list of them, such as `volume` | For `agent: labelled` only: the details a start and an end must share, so two low volumes are two broadcasts. For a server's event, a detail of the server's own, such as `repo`. |
+| `hold-starts:` | `true` or `false` | For `agent: labelled` only. `true` queues agent starts in this folder while the broadcast is active. Set `for:` to give the time limit. |
+| `hold-starts-except-high:` | `true` or `false` | With `hold-starts: true`, set this to `true` to let high-priority sessions start when capacity and folder limits permit. The default is `false`. |
+| `end-message:` | Words | For `agent: labelled` only: what a session that read the broadcast is told once, at its next turn after the end. |
 | `permission-mode:` | `plan`, `ask`, `approve-for-me` or `bypass-permissions`; or, on a named runtime, one of its own modes, such as `acceptEdits` | The mode the agent runs in. A workflow runs with nobody watching, so `plan` is how to say it must not change anything. The four words are the same on every runtime ([Use Auto](../how-to/use-auto.md#read-and-change-the-mappings) says what each is on each runtime): use them. On Auto, three of Claude's own modes are read as a word (#2873): `default` as `ask`, `auto` as `approve-for-me` and `bypassPermissions` as `bypass-permissions`. |
 | `permission-requests:` | `request-cards` or `yes-to-all` | Cursor, Grok and OpenCode only: whether each permission request is a card, or the app says yes to it. Without it, the value from Settings. On Auto it follows `permission-mode:`. |
 | `sandbox:` | `default`, `runtime` or `none` | **Default sandbox**, **Runtime sandbox** or **No sandbox**. Without it, the value from Settings. |
@@ -225,7 +232,7 @@ A workflow does not run, and its page says why, when:
   file names as `.agents/skills/<name>/SKILL.md` too, shown under the file: a change to
   one waits again in the same way. A workflow that names a skill that is not there, is a
   link, or is outside `.agents/skills` does not run. Changes made on the
-  workflow's page in Agent Loops count as approved unless the workflow was already waiting,
+  workflow's page in Dragon Rider count as approved unless the workflow was already waiting,
   and workflows that existed before this version were approved as they stood;
 - you denied it on this Mac or server. See [Approve, Deny and Archive](#approve-deny-and-archive);
 - it is approved and on, but the folder already has twenty (or the number you set)
@@ -311,12 +318,15 @@ Neither ever starts a stopped session or one that waits for an answer: they hear
 their next turn. The app sends the words itself, as **From the app**, with a line that
 names the workflow and why it ran. Delivery asks for no approval.
 
-A broadcast is active for 24 hours, then it ends. A second run while it is active
-changes nothing, and the run says so. The workflow's cooldown and the chain limit apply
+A broadcast is active until it ends ([When a broadcast ends](#when-a-broadcast-ends)). A
+second run while it is active changes nothing, and the run says so, unless its event has a
+worse `level` (`low`, then `critical`): then its words replace the old ones, and each session
+that read the old words gets the new ones at its next turn. The workflow's cooldown and the chain limit apply
 as to any run. Its `workflow.ran` event says who was told now (`told`, `told_sessions`),
 how many hear it at their next turn (`next_turn`), and who was not told now and why
 (`not_told`). The workflow's page lists its active broadcasts, with how many sessions
-match now and how many were told.
+match now and how many were told. Before a run, the page shows how many sessions
+a new broadcast would reach when the workflow has fixed recipients.
 
 The broadcasts are in `broadcasts.json` in the app's folder, a bounded small file: 50
 broadcasts at most (an ended one goes first to make room, else a new one is refused and
@@ -326,6 +336,50 @@ taken out of the sessions told.
 
 On the wire, a labelled workflow has `mode: new` with `to` beside it, so a client that does
 not know `labelled` still reads the list.
+
+### When a broadcast ends
+
+```markdown
+---
+name: Disk is low
+on:
+  - machine.disk_low
+until:
+  - machine.disk_ok
+match: [volume]
+for: 4h
+agent: labelled
+to:
+  labels: [lead]
+end-message: Disk space is normal again. Carry on.
+---
+
+Disk space is low. Start nothing that builds until it is back.
+```
+
+A broadcast is **active** from its start to its end (#6955). It ends at the first of:
+
+- an event of `until:` with the same `match:` details (a broadcast started by hand, with no
+  details, ends at any `until:` event);
+- the end of `for:`, 24 hours without it. This ends the broadcast, not the alarm: the disk
+  stays low, and no new `machine.disk_low` comes until it was ok again;
+- selecting **End Now** beside that broadcast on the Mac workflow page;
+- turning the workflow off, archiving it, or deleting it.
+
+At the end, a session that did not read the broadcast gets no message. A session
+that read it gets the end message once, at its next turn: a line that says the workflow
+ended, then `end-message:`. The end raises `workflow.completed` with no agent, and
+`ended_by` says why.
+
+After a restart, the disk's state decides: a broadcast started by `machine.disk_low`, with
+`until:`, whose volume is no longer low ended while the app was away. Other events rely on
+`for:`.
+
+With `hold-starts: true`, new sessions that agents start in this folder join the queue
+until the broadcast ends and a place is free. The queue gives the workflow name as
+the reason. Set `hold-starts-except-high: true` to let high-priority sessions start
+while this hold is active. A person can still start a session. Sessions that are
+already running can still use their tools.
 
 ## One run at a time
 
@@ -610,43 +664,13 @@ file once, so a folder's files may change then.
 Off is for a workflow you still use but want quiet for a while: while a test is flaky,
 or while you are away. Archive is for one you are putting away.
 
-## The daily checks
+## Ready-made versions
 
-**Daily checks** is one of your ready-made workflows (#3355), in
-`~/.agents/workflows/daily-checks.md`. It is off until you turn it on. By default it runs every
-4 hours from midnight (00:00, 04:00, 08:00, 12:00, 16:00 and 20:00). Its agent looks at the
-folders on that machine that had no work since the last check. It only reads: it never
-pushes, comments, sends a message or starts a session.
+The daemon removes unedited copies of the old Daily summary and Daily checks workflows
+and skills. It keeps edited copies and prevents the retired workflows from running.
+The daemon deletes the old Daily checks suggestions file 90 days after its last change.
+It also deletes saved Daily summary pages 90 days after their last change (#6714).
 
-**Settings ▸ Agent Configuration ▸ Workflows** has one control for it, for all folders, on the
-Mac, the iPhone and iPad, and the web page (#5853):
-
-- **Daily checks:** **Off** or **On**.
-- **How often:** with **On**, every 2, 3, 4, 6, 8 or 12 hours, from midnight. It is every 4
-  hours by default.
-
-The control changes the workflow file itself: `enabled:`, and the `on:` list, one schedule for
-each run. A change to the file by hand shows in the control.
-
-- It runs in your home folder, in ask mode (`permission-mode: ask`), on the Auto runtime, on
-  one of your machines: the first to claim that run from your control plane. A machine with no
-  control plane runs its own. It is never copied into a project's workflows. Its session is
-  archived when it is done.
-- Its agent calls [`check_folders`](agent-tools.md) for what looks wrong, using that machine's
-  `gh`: a workflow whose newest run on the default branch failed, a pull request in conflict
-  or unchanged for a week, an issue assigned to you that no session has, and a scheduled
-  workflow that missed its run. It can read more to decide (git, `gh`, connectors).
-- Each finding that needs you is kept as a suggestion, with a prompt that starts a session on
-  it, in `~/.agents/checks/suggestions.json` (the newest 50, for a week). The sidebar's **For
-  Review** lists them. An urgent one, such as a broken default branch, also sends a notice at
-  once.
-- There is no daily summary any more (#5853). Needs You, For Review and the notices show what
-  waits for you when it happens. The daemon removes your copy of the old **Daily summary**
-  workflow and its skill only when you did not edit them. An edited copy stays
-  yours. The daemon deletes a page it saved in `~/.agents/summaries/` 90 days after the page's
-  last change (#6714); copy a page to another folder to keep it.
-
-### Ready-made versions
 
 - A newer ready-made version replaces your copy only when you did not edit it. The daemon
   keeps the digest of each copy it makes in `~/.agents/settings/ready-made-workflows.json`.
@@ -656,7 +680,7 @@ each run. A change to the file by hand shows in the control.
 - The ready-made workflows and skills are not in the app (#5091). They are in the public
   repository [agentloops-dev/dotagents](https://github.com/agentloops-dev/dotagents), as
   `workflows/<id>.md` and `skills/<id>/SKILL.md`, the same layout as `~/.agents`: you can
-  use them without Agent Loops. Each release of Agent Loops pins one tag of it, and that tag's commit.
+  use them without Dragon Rider. Each release of Dragon Rider pins one tag of it, and that tag's commit.
   The daemon fetches the pinned tag, keeps the last copy in
   `~/.agents/settings/ready-made-copy.json`, and installs from that copy. With no network
   and no copy yet, it installs nothing, and tries again 10 minutes later. A first copy of

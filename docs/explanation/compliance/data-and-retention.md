@@ -1,12 +1,12 @@
 ---
 diataxis: explanation
 devices: [mac, iphone, ipad, web, server]
-description: "What each store of Agent Loops keeps, how long and how large, when that bound is applied, how it is backed up and restored, and what is not backed up today."
+description: "What each store of Dragon Rider keeps, how long and how large, when that bound is applied, how it is backed up and restored, and what is not backed up today."
 ---
 
 # Data and retention
 
-Agent Loops keeps plain files, not a database. Most stores have a bound: a time, a count or a
+Dragon Rider keeps plain files, not a database. Most stores have a bound: a time, a count or a
 size. Some have none. A conversation is kept for 90 days and 10 MB at most. This
 page lists the stores, then says what a backup holds and what it does not.
 
@@ -63,7 +63,7 @@ Mac.
 | `spend.json` | time series | Spend for the cost limits | The last 7 days, by date; 4 KiB each. Past 16 currencies, the rest is on `other` (#7245) | On write and hourly (#3686) |
 | `report-hours.json` | time series | Hourly totals sent to the control plane | 8 days, 193 hours of 4 MiB. Past 200 rows in an hour, the rest is on the folder `other` of the same runtime and route; past 300, on one row (#7245) | On write |
 | `features-history.json` | time series | How often each feature is used | The last 90 days, by date; 2 MiB each. Past 2,000 methods, the rest is on `other` (#7245) | On write and hourly (#3686) |
-| `lineage.jsonl` | log; graph | Links between issues, PRs, sessions and deploys, and each session's changes of state (#4274) | Ended links 90 days, 20,000 links; changes of state 90 days (each session's latest kept), 20,000. The oldest go first. A line is 4 KiB at most: a larger change is refused (#7247) | When it opens, when it grows by 2,000, and hourly (#3649); a line's size on write |
+| `lineage.jsonl` | log; graph | Links between issues, PRs, sessions and deploys, each session's changes of state (#4274), and a copied node's latest snapshot (#7701) | Ended links 90 days, 20,000 links; changes of state 90 days (each session's latest kept), 20,000. The oldest go first. A rewrite keeps one snapshot line per ref; there is no separate count of refs. A line is 4 KiB at most: a larger change is refused (#7247). The forward and reverse maps are memory only | When it opens, when it grows by 2,000, and hourly (#3649); a line's size on write |
 | `lineage-cost.json` | graph | Cost of each lineage node | 90 days, 5,000 nodes of 64 KiB, and 1,000 notices told of each kind. Of a larger node, its lists, title and labels are cut; its total stays (#7245) | On write |
 | `lineage-sync.json` | key-value | Lineage links and session states not yet sent to the control plane (#4275) | 2,000 links and 5,000 state changes; past that, it keeps only a note to send everything again from `lineage.jsonl`. So it does when one is over 4 KiB, or has waited 90 days (#7245) | On write |
 | `ci-timings/sync.json` | key-value | The days of build timings not yet sent to the control plane, for each repository (#5232) | 90 days of at most 100 repositories of 8 KiB; the one with nothing to send goes first, and one that goes is sent whole when it changes next (#7245) | On send |
@@ -99,8 +99,9 @@ Mac.
 | `guarded-files.json` | key-value | The last approved copy of each guarded file | The folders that exist: 30,000 files, 1 MiB a copy and 64 MiB in all. A larger file is not approved: it waits, the copy before it applies, and **Keep** says why (#7246) | On write |
 | `org-routes/`, `runtimes/org/` | secret | Org key routes, still sealed, and their stand-in homes | 50 routes of 256 KiB each: a larger one is refused, and the one held stays. No age, on purpose: a route is in force until a delivery leaves it out (#7246) | On delivery |
 | `runtimes/accounts/<runtime>/<id>/` | blob | The home of each runtime account you added, **with that runtime's own transcripts** | The conversations (Claude's and Codex's transcripts, and Claude's files for each session): 90 days after the last write, and 1,200 MB a home; the oldest go first (#6707). Claude's own `cleanupPeriodDays`, in your settings, can remove them sooner. The conversation of a session that is not archived stays, and so does one written in the last 24 hours, so a home can be over its limit for them. The sign-in, the configuration, Claude's memory and all else in the home are the runtime's, and stay until the account is removed. Codex's compressed rollouts stay too, as the app cannot tell whose they are | Hourly; all of it on remove |
-| `browser/profile/` and `browser/chrome-profile/` | blob | The agents' browser profiles (Chrome for Testing's and Google Chrome's): every browser sign-in, site storage and caches | A site goes, with its sign-in, 90 days after its last use: a page of it opened, or a cookie of it renewed. Over 200 sites or 256 MB of site data, the sites used longest ago go first, but a site used in the last 30 days stays, so a profile can be over a limit for a time (#6710). Chromium keeps at most 3,300 cookies of 4 KB. A profile whose browser has not run for 90 days goes whole. The caches are emptied before each start, the HTTP cache stays under 64 MB while it runs (#3727), and Chrome's own downloads are emptied before a start when they pass 1 GB. You can clear a site in Settings ▸ Browser. | Hourly while the browser runs, and at each start; the host starts it at most once a day when a site is past 90 days; an idle profile hourly |
-| `browser/profile-sites.json`, `browser/chrome-profile-sites.json` | key-value | Each site's last use, its latest cookie expiry and up to 20 of its origins, for the row above | 1,000 sites a profile, at most 7 KB each; an entry goes with its site | With the row above; the count on write |
+| `browser/profile/` | blob | The active Chromium profile with browser sign-ins, site storage and caches | A site goes, with its sign-in, 90 days after its last use: a page of it opened, or a cookie of it renewed. Over 200 sites or 256 MB of site data, the sites used longest ago go first, but a site used in the last 30 days stays, so a profile can be over a limit for a time (#6710). Chromium keeps at most 3,300 cookies of 4 KB. A profile whose browser has not run for 90 days goes whole. The caches are emptied before each start, the HTTP cache stays under 64 MB while it runs (#3727), and Chrome's own downloads are emptied before a start when they pass 1 GB. You can clear a site in Settings ▸ Browser. | Hourly while the browser runs, and at each start; the host starts it at most once a day when a site is past 90 days; an idle profile hourly |
+| `browser/chrome-profile/`, `browser/chrome-profile-sites.json` | legacy | Retired Google Chrome profile and site records | Kept on disk for recovery (#7260) | — |
+| `browser/profile-sites.json` | key-value | Each site's last use, its latest cookie expiry and up to 20 of its origins, for the row above | 1,000 sites a profile, at most 7 KB each; an entry goes with its site | With the row above; the count on write |
 | `browser/chromium.pid` | key-value | The running browser's process | 1 | On write; removed when it stops |
 | `folders.json` | key-value | The folders of this machine: the path of each, when it was added or archived, and its pin | 10,000 folders of 16 KiB each: one past that is refused, with a message. No age, on purpose: a folder is your choice. It stays until you delete it. Not in `~/.agents`, on purpose (Alex, 2026-11-24): each is a path on this machine, and a sync could lose a folder (#6744). | On write; on delete |
 | `settings/`, and other small files | key-value | Configuration | A fixed shape | — |
@@ -109,14 +110,12 @@ Mac.
 | `catalog-skills.json`, `catalog-mcp.json` | key-value | Installed catalogue items | No age while the item is installed, on purpose, so that it stays known as one from a catalogue; 30 days after an item that is no longer there went. 2,000 in each file, 8 KiB each: one past that is not recorded, and its item shows as added by hand (#6732, #6733) | On write; on remove; and hourly |
 | `catalog-pending.json` | document | An install in progress | One; goes when the install ends or at the next start | At start |
 | `account-ops.json` | key-value | The last operation of each account, and the last read of each secret | 1,000 entries of 1 KiB each, for 90 days; the oldest goes first | Hourly, and on write: age, and the count when it is twice over |
-| `broadcasts.json` | key-value | The broadcasts of `agent: labelled` workflows, and the sessions told (#6954) | 50 broadcasts of 32 KiB each, for 8 days; an ended one goes first to make room, else a new one is refused. 200 sessions told for each | Hourly: a broadcast ends 24 hours after it starts and goes a day after it ends; a session that is gone leaves its reads |
+| `broadcasts.json` | key-value | The broadcasts of `agent: labelled` workflows, and the sessions told (#6954) | 50 broadcasts of 32 KiB each, for 8 days; an ended one goes first to make room, else a new one is refused. 200 sessions told for each | Hourly: a broadcast ends at its `until:` event or at its `for:` time (24 hours by default, 7 days at most), and goes a day after it ends; a session that is gone leaves its reads (#6955) |
 | `secret-ops.json` | key-value | The last operation of each secret held (never its value) | Goes with its secret. 500 secrets of 16 KiB each: the oldest goes first, and one over its size is not kept (#7350) | On write |
 | `runtimes/claude-sign-in` | secret | Claude's token or key from a sign-in made on this machine | One, of 16 KiB: a longer one is refused, and the one before stays. No age, on purpose: it is in force until you sign out (#7350) | On sign-in |
 | `secret-ops-pending.json` | log | Secret audit entries not yet sent | 1,000 operations of 16 KiB each, for 90 days; the oldest goes first, with a log line, and the audit never has it (#6721) | Hourly, and on write: age, and the count when it is twice over |
 | `allowances.json` | key-value | Each credential's allowance, as its runtime said it | 90 days after the last news, and each reading at 90 days; one that is out until a time still to come (90 days ahead at most) stays. 500 credentials of 64 KiB: the oldest goes first. Stays in the data folder: it is derived (#6747) | On write; on remove; and hourly |
 | `runtime-accounts.json` | key-value | Runtime accounts you added: the name and the sign-in folder | 100 accounts of 4 KiB: one more is refused, with a message. No age, on purpose: it is yours until you remove it. Stays in the data folder (Alex, 2026-11-24, #6748) | On write; on remove |
-| `relay/granted.json` | key-value | A SHA-256 hash of the stand-in token last granted for each runtime whose sign-in this Mac lends (never the token) | 2 entries, one a runtime. No age, on purpose: a machine keeps its stand-in over a restart of the Mac (#7170) | On write, a new grant replaces it |
-| `runtimes/relays.json` | secret | On a machine that borrows a sign-in: the stand-in token and the relay's CA certificate the Mac lent for each runtime (the stand-in opens only the Mac's relay, never the Mac's own sign-in). Mode 0600, never logged | 2 entries, one a runtime, 64 KiB in all: a larger file is not read. No age, on purpose: the machine keeps the lend over its own restart (#7369). It goes when the control plane says no host lends it now, or when the machine leaves the lock | On write, a new offer replaces it |
 | `github-bot-copies.json` | key-value | Which machines have the GitHub bot's key (not the key) | The lock's machines; 16 forgotten Apps. One, of 1 MiB: a larger one is refused, with a message (#7246) | On write |
 | `control-clients.json` | key-value | A copy of the control plane's list of paired windows | 1,000 windows of 4 KiB each, 1 MiB in all: a new one over a limit is left out, so it is let in only until a restart. A window no longer listed always goes. Replaced by each new list (#7246) | On write |
 | `policy.json` | key-value | The organisation's signed policy | One, of 1 MiB: a larger one applies and is not kept, so no work starts after a restart until it is sent again. No age, on purpose: it is in force until a newer one comes. Stays in the data folder (Alex, 2026-11-24, #6751) | On write |
@@ -154,7 +153,6 @@ Mac.
 | --- | --- | --- | --- | --- |
 | `daemon.log`, in the log folder | log | What the machine did | 7 days and 10 MB (#6735): 4 MB, and one older file. A file holds the lines of 83 hours at most, and there are two files, so a line goes after 83 hours to 7 days, with no summary. The oldest lines go first. What a detached machine's supervisor writes outside its lines (a panic) goes round the same roll (#7348). | On write, at start and every 30 seconds |
 | `mcp-logs/`, in the log folder | log | What each hosted MCP server wrote to stderr | 7 days and 10 MB for the folder (#6736): 256 KB and one older file a server, and the files written longest ago go when the folder passes 7 MB. A larger write is split, so no file passes 256 KB. A line goes after 83 hours to 7 days, with no summary. | On write, when a server starts, and hourly |
-| `host-relay.log`, in the log folder | log | What was asked of the sign-ins that this Mac lends, and how it was answered (never a token) | 7 days and 2 MB: 1 MB, and one older file. A line is cut at 4 KiB. A line goes after 83 hours to 7 days, with no summary (#7247) | On write, and hourly |
 | `tools/<runtime>/`, in the cache folder | cache | Pinned runtime toolsets | The current one | At start |
 | `browser/`, in the cache folder | cache | The browser that agents drive, and its output | Old browser versions are left to Playwright. Output goes when the session ends; what a crash left goes at the next start (#3649) | On install; at session end; at start |
 | The Mac browser pane's website data (WebKit's default store), and the date each site was last opened (`browserPane.sites` in the app's defaults) | blob | The sign-ins and site storage of the sites the pane opened, and its caches | 10 MB and 100 sites; a site goes, with its sign-in, 90 days after a pane last opened it (#6796). Over a limit the caches go first, then the site opened longest ago. A site in an open pane stays, so the store can be over its size until that pane closes. The caches are also emptied when the app starts and once a day. The dates are of 100 sites, and of 1,000 hosts at most between two sweeps. | At launch, hourly, and sooner past 20 MB; Forget This Mac clears all of it |
@@ -178,7 +176,6 @@ Mac.
 | `~/.agents/.skill-lock.json`, and a folder's `skills-lock.json` | key-value | The skills and personas added from a catalogue, in the `skills` CLI's own file | 2,000 skills and 2,000 personas of 8 KiB each in a file: the app refuses one more, with a message, and nothing is evicted. No age, on purpose: an entry stays until you remove its skill or persona (#7247) | On write |
 | `~/.agents/settings/image-hosts.json` | key-value | Each machine's hosts that the person allowed images from, and when | 100 hosts and 32 KiB a machine, 100 machines: one more is refused, with a message. No age, on purpose: a person's choice, until they remove it (#7138) | On write |
 | `~/.agents/summaries/` | document | Daily summaries saved before #5853, and `pages.json` with who wrote each: none is written now. A file that is not one of these is yours and stays | The newest 3 of at most 1 MiB, 90 days after their last change; `pages.json` goes with the last of them | Hourly |
-| `~/.agents/checks/suggestions.json` | document | Daily-check findings and dismissals | 50 findings, 200 dismissals; the oldest go first. 4 MiB: a larger file is refused, and the one before stays (#7350). No 90-day age-out: an exception to the 90-day rule until #7023 removes the daily checks (Alex, 2026-11-24) | On write |
 | `~/.agents/settings/ready-made-copy.json` | document | The ready-made workflows and skills fetched for this release | One, of 8 MiB: a larger copy is refused, and the one before stays. Each release's fetch replaces it (#7349) | On fetch |
 | `~/.agents/settings/removed-workflows.json`, `ready-made-workflows.json`, `ready-made-kept.json`, `ready-made-skills.json` | key-value | The ready-made workflows you removed; the digest of each ready-made copy made, and of the version you kept | 1,000 ids of 256 bytes each: one more is not kept, with a log line. No age, on purpose: an id says what you chose (#7349) | On write |
 | `~/.agents/settings/ready-made-updated.json` | key-value | When a newer ready-made version was written over a copy you had not edited | 1,000 ids of 256 bytes each, for 7 days, as long as the row says so (#7349) | On write |
@@ -211,7 +208,7 @@ These are in `<folder>/.agents/`.
 
 ## Outside our folders
 
-Agent Loops starts these tools. It does not own what they keep, so
+Dragon Rider starts these tools. It does not own what they keep, so
 these have no kind.
 
 | Store | What it keeps | How long, how large |
@@ -224,7 +221,7 @@ these have no kind.
 | `~/.claude/history.jsonl`, Codex's history and indexes | Each runtime's own history | **Not erased** |
 | Docker images and named volumes | What Docker workspaces pulled and kept | **Delete Machine** removes the workspace's container, its volumes and its image, when no other container uses them (#3728). Docker keeps an image with a second tag or a child image. |
 | DigitalOcean, Codespaces, EC2 and GCP machines | Cloud machines | **No limit in count.** A linked machine stops after **2 hours** idle by default: no turn running, no answer waited on, no terminal open (#3729). Each machine's **Stop when idle** sets the time, or **Never**, on the Mac and the web. A stopped machine keeps its disk; only **Delete Machine** removes one. |
-| `~/.ssh/config` (or `AGENTS_SSH_CONFIG`) | A block for each codespace | A codespace's block goes when **Delete Machine** deletes it (#3746). A codespace deleted outside Agent Loops keeps its block. The one block that agentsd keeps for all codespaces is written again each time it prepares ssh. |
+| `~/.ssh/config` (or `AGENTS_SSH_CONFIG`) | A block for each codespace | A codespace's block goes when **Delete Machine** deletes it (#3746). A codespace deleted outside Dragon Rider keeps its block. The one block that agentsd keeps for all codespaces is written again each time it prepares ssh. |
 | `/tmp/agents-tunnels-<uid>-<pid>` | ssh control sockets | Removed at a clean stop; one whose process is gone goes when a control plane's tunnels start (#3649) |
 | `$TMPDIR/agents-output-*` | Output that the Mac window opened in TextEdit | 1 day: the Mac window removes older copies when it starts (#3747) |
 
@@ -256,6 +253,14 @@ that is over its largest already is kept, and can be changed to one no larger (#
 
 A removed client, machine, group, project, route or machine provider leaves a **tombstone** for 7 days, so
 the other copies of the control plane learn that it went. A removed person's stays longer (below).
+
+The control plane stores one signed copy of `setup.sh` for new machines per person
+(`v1/users/<person>/setup-script.json`). The copy stays until the person replaces or
+removes its approval. It also keeps up to 100 pending sends per person
+(`v1/users/<person>/setup-sends/<host>.json`). Each record is at most 512 KiB. It
+clears the text of a send when the target machine accepts it or when the hourly sweep
+finds it is seven days old. The delivery number prevents a repeat from running the
+script again. The target checks the signed approval before it runs the script.
 
 ### People, machines and clients
 
@@ -382,7 +387,7 @@ deletes its store, its usage, the invites its sign-in used, its email link, the 
 its sign-in link. It does not delete the
 account's machines. It leaves the operator's backups of it, and Stripe's own records.
 
-## Agent Loops on the Mac
+## Dragon Rider on the Mac
 
 | Store | Kind | What it keeps | How long, how large |
 | --- | --- | --- | --- |
@@ -412,7 +417,7 @@ What the Mac window and the Remote keep in their defaults, and the web page in
 | `copy/` in the cache folder (Mac, Remote) | cache | The local copy: machines, folders, records, the ends of 20 chats and Work's pictures | 90 days since it was read from its host. 200 MiB on the Mac, 50 MiB on the Remote, the oldest out first. A record is 16 MiB at most. A machine that the control plane no longer lists goes, with its chats. A larger record that an older build kept is not read, and goes at the next sweep (#7252). | On write, hourly, when the machines are listed, and on **Forget** |
 | IndexedDB `agents` › `copy` (web) | cache | The local copy: machines, folders, records, the ends of 20 chats and Work's pictures | 90 days since it was read from its host. 50 MiB, the oldest out first. A record is 16 MiB at most. A machine that the control plane no longer lists goes, with its chats. A larger record that an older build kept is not read (#7253). | On write, at sign-in, hourly, when the machines are listed, and on **Forget** |
 | `work-cache.sqlite`, in the cache folder (Mac, Remote); IndexedDB `agents` › `work` (web) | cache | Forge items, bodies, comments and Work page answers | 90 days since it was read from the forge. 200 MiB on the Mac, 50 MiB on the Remote and the web page, least recently shown out first. An item is 4 KiB and any other record 4 MiB at most. A larger record that an older build kept is not read, and goes when the cache opens, or at sign-in on the web page (#7252, #7253). | On write, at start, hourly, and on **Forget** |
-| `shared-inbox.json` (Remote) | blob | What was shared to Agent Loops | 100 shares and 10 MB in all: a share over either is refused, with a message in the share sheet, and nothing that waits goes to make room. A share that the Remote did not take in 90 days is deleted, and New session then says so (Alex, 2026-11-24). Deleted when New session takes it, and on **Forget** (#6795). | On write, on take, and hourly while the Remote runs |
+| `shared-inbox.json` (Remote) | blob | What was shared to Dragon Rider | 100 shares and 10 MB in all: a share over either is refused, with a message in the share sheet, and nothing that waits goes to make room. A share that the Remote did not take in 90 days is deleted, and New session then says so (Alex, 2026-11-24). Deleted when New session takes it, and on **Forget** (#6795). | On write, on take, and hourly while the Remote runs |
 | `attention-snapshot.json` (Remote) | cache | The widget's rows | 12 rows and 64 KiB: the oldest rows that do not fit are left out, and the count stays. Stale after 15 minutes; 90 days (#7252) | On write, and on **Forget** |
 | `remote.startFolders` (Remote) | key-value | The folders you add to a new session on the Remote, each with its machine | 100 folders, each a path of 1,024 bytes and a machine id of 64: one past that is refused, with a message. No age, on purpose: a folder is your choice. It stays until you remove it, until the control plane no longer lists its machine, or until **Forget**. An offline machine's stays (#6798). | On write, when the machines are listed, and on **Forget** |
 | `machinePicker.pinned` (`agents.machinePicker.pinned` on the web page) | key-value | Pinned machines | 100 machine ids of 64 bytes each: one past that is refused, with a message. No age, on purpose: a pin is your choice. It stays until you remove it, or until the control plane no longer lists its machine. An offline machine's stays (#6797). | On write, and when the machines are listed |

@@ -177,11 +177,12 @@ func TestJobDeploysAreTheJobsNotices(t *testing.T) {
 	api := newFakeAPI(t, map[string]string{
 		"repos/" + repo + "/check-runs/50/annotations": `[
 			{"annotation_level": "notice", "title": "deploy", "message": "testflight=testflight:com.example.app/42"},
+			{"annotation_level": "notice", "title": "deploy", "message": "production=agents:artifact:project#build"},
 			{"annotation_level": "notice", "title": "other", "message": "testflight:com.example.app/1"}]`,
 	})
 	got, err := api.github().JobDeploys(context.Background(), repo, 50)
 	equal(t, err, error(nil), "no error")
-	equal(t, got, []string{"testflight=testflight:com.example.app/42"}, "the deploy notice")
+	equal(t, got, []string{"testflight=testflight:com.example.app/42", "production=agents:artifact:project#build"}, "the deploy notices")
 }
 
 // #5407: deploy.waiting's details carry the Deployment that waits, as the wire's DeployEvent: of

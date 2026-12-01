@@ -91,13 +91,13 @@ struct CostLimitStrip: View {
             StripButton(title: CostLimitWords.raise, help: CostLimitWords.raiseHelp, action: $0)
         }
         if agent.isAtCostLimit(under: limits) {
-            Strip(tone: .warning, symbol: "dollarsign.circle", line: PromptWords.atItsCostLimit,
+            PaneBanner(tone: .failure, symbol: "dollarsign.circle", line: PromptWords.atItsCostLimit,
                   detail: CostLimitWords.spent(agent.spentWords(under: limits), raisesHere: raise != nil),
                   help: CostLimitWords.waits,
                   primary: StripButton(title: CostLimitWords.goOn, help: CostLimitWords.goOnHelp, action: goOn),
                   second: raiseButton)
         } else if costState?.dayLimitReached == true {
-            Strip(tone: .warning, symbol: "dollarsign.circle",
+            PaneBanner(tone: .failure, symbol: "dollarsign.circle",
                   line: costState?.limits.isDayTokenLimitReached(tokensToday: costState?.tokensToday ?? 0) == true
                       ? CostLimitWords.dayTokens : CostLimitWords.daySpending,
                   detail: CostLimitWords.dayDetail(raisesHere: raise != nil),

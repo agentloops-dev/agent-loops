@@ -20,15 +20,6 @@ enum StripWords {
     static func more(_ count: Int) -> String { "+\(count) more" }
 }
 
-/// A strip's glyph: grey for a state the app works through itself, orange for a warning.
-enum StripTone {
-    case neutral
-    case warning
-
-    var tint: StateTint { self == .warning ? .warning : .none }
-    var symbol: String { self == .warning ? "exclamationmark.triangle" : MessageTone.neutral.symbol }
-}
-
 /// One of a strip's buttons, or a line of its ⋯ menu.
 struct StripButton {
     let title: String
@@ -49,92 +40,20 @@ extension EnvironmentValues {
     @Entry var stripMore: StripMore? = nil
 }
 
-/// One strip: glyph, line · quiet detail, an accessory (a count of seconds), the second and
-/// the primary button, ⋯, and "+N more" on the first of a stack.
-struct Strip<Accessory: View>: View {
-    let tone: StripTone
-    var symbol: String?
-    /// Work under way (a machine starting): a spinner where the glyph is.
-    var busy = false
-    let line: String
-    var detail: String?
-    /// More than the line holds, said on hover and to VoiceOver.
-    var help: String?
-    var primary: StripButton?
-    var second: StripButton?
-    var more: [StripButton] = []
-    @ViewBuilder let accessory: () -> Accessory
+/// Actions shared by the session and machine banners, including the stack's disclosure.
+struct StripActions: View {
+    let primary: StripButton?
+    let second: StripButton?
+    let more: [StripButton]
 
     @Environment(\.stripMore) private var stripMore
-    private var words: String {
-        [[line, detail].compactMap { $0 }.joined(separator: " · "), help].compactMap { $0 }.joined(separator: ". ")
-    }
 
     var body: some View {
-        // One row; when it does not fit (the phone, a large text size) the buttons go under
-        // the words (rule 5). ViewThatFits, not a measured width: a width kept in state
-        // changed the strip's height in a second pass, under the chat's top inset (#5189).
-        ViewThatFits(in: .horizontal) {
-            HStack(alignment: .center, spacing: 10) {
-                glyph
-                text(lines: 1)
-                    .frame(minWidth: 200, maxWidth: .infinity, alignment: .leading)
-                controls
-                moreLink
-            }
-            VStack(alignment: .trailing, spacing: 8) {
-                HStack(alignment: .firstTextBaseline, spacing: 10) {
-                    glyph
-                    text(lines: 3)
-                    moreLink
-                }
-                if hasControls {
-                    HStack(spacing: 8) { controls }
-                }
-            }
-        }
-        .buttonStyle(.paper)
-        .appText(.supporting)
-        .padding(.horizontal, 12)
-        .padding(.vertical, 8)
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .paperWell(in: RoundedRectangle(cornerRadius: Paper.Radius.card))
-        .accessibilityElement(children: .contain)
-        .onAppear { AccessibilityNotification.Announcement(words).post() }
-    }
-
-    private var hasControls: Bool {
-        primary != nil || second != nil || !more.isEmpty || Accessory.self != EmptyView.self
-    }
-
-    @ViewBuilder private var glyph: some View {
-        if busy {
-            ProgressView().controlSize(.small)
-        } else {
-            Image(icon: symbol ?? tone.symbol)
-                .foregroundStyle(tone.tint.style(or: Paper.secondary))
-                .frame(width: 16)
-                .accessibilityHidden(true)
-        }
-    }
-
-    private func text(lines: Int) -> some View {
-        // One Text, so the detail wraps after the line rather than in a column of its own.
-        var shown = Text(line).foregroundStyle(Paper.ink)
-        if let detail, !detail.isEmpty {
-            shown = Text("\(shown)\(Text(" · " + detail).foregroundStyle(Paper.secondary))")
-        }
-        return shown
-            .lineLimit(lines)
-            .truncationMode(.tail)
-            .fixedSize(horizontal: false, vertical: lines > 1)
-            .frame(maxWidth: .infinity, alignment: .leading)
-            .help(words)
-            .accessibilityLabel(words)
+        controls
+        moreLink
     }
 
     @ViewBuilder private var controls: some View {
-        accessory()
         if let second {
             button(second).buttonStyle(.paper)
         }
@@ -179,8 +98,40 @@ struct Strip<Accessory: View>: View {
     }
 }
 
-extension Strip where Accessory == EmptyView {
-    init(tone: StripTone, symbol: String? = nil, busy: Bool = false, line: String, detail: String? = nil,
+/// A banner's words with an optional live status below them.
+struct StripStatus<Accessory: View>: View {
+    let line: String
+    let detail: String?
+    let help: String?
+    @ViewBuilder let accessory: () -> Accessory
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 2) {
+            PaneBannerWords(line: line, detail: detail)
+            accessory()
+        }
+        .help(help ?? "")
+        .accessibilityHint(help ?? "")
+    }
+}
+
+extension PaneBanner where Actions == StripActions {
+    init<Accessory: View>(
+        tone: MessageTone, symbol: String? = nil, busy: Bool = false, line: String, detail: String? = nil,
+        help: String? = nil, primary: StripButton? = nil, second: StripButton? = nil, more: [StripButton] = [],
+        @ViewBuilder accessory: @escaping () -> Accessory
+    ) where Words == StripStatus<Accessory> {
+        self.init(tone: tone, symbol: symbol, busy: busy,
+                  announcement: [line, detail, help].compactMap { $0 }.joined(separator: " ")) {
+            StripStatus(line: line, detail: detail, help: help, accessory: accessory)
+        } actions: {
+            StripActions(primary: primary, second: second, more: more)
+        }
+    }
+}
+
+extension PaneBanner where Words == StripStatus<EmptyView>, Actions == StripActions {
+    init(tone: MessageTone, symbol: String? = nil, busy: Bool = false, line: String, detail: String? = nil,
          help: String? = nil, primary: StripButton? = nil, second: StripButton? = nil, more: [StripButton] = []) {
         self.init(tone: tone, symbol: symbol, busy: busy, line: line, detail: detail, help: help,
                   primary: primary, second: second, more: more) { EmptyView() }

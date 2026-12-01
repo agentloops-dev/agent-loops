@@ -5,6 +5,7 @@
 // bots alone, with Make a Bot… and the bots stopped at a cap. What an organisation's provider controls
 // (#1002, FR-028) is said under each person in grey: Managed by, Waiting for first sign-in, Suspended
 // by, and Set by on a role, which only the provider changes then.
+import { FieldNote } from "./MessageKinds";
 import { useEffect } from "preact/hooks";
 import { useSignal } from "@preact/signals";
 import type { Store } from "../model/store";
@@ -15,7 +16,7 @@ import { describe, methodNotFound } from "../model/errors";
 import { editInPeople } from "../model/orgPolicy";
 import { go, route, routeHash } from "../route";
 import { filteredTo, nameLimit } from "../model/machineNames";
-import { askingLine, badges, checkFailedLine, canRemove, orgLines, providerManaged, roleSetBy, joinCommandNote, joinCommandTitle, canSetRole, clientLine, inviteNote, machineLine, memberNote, noPeople, ordered, removeLines,
+import { askingLine, badges, checkFailedLine, canRemove, orgLines, providerManaged, roleSetBy, canSetRole, clientLine, inviteNote, machineLine, memberNote, noPeople, ordered, removeLines,
   removeTitle, roleNote, roleWord, roles, rotateFoot, rotateMessage, rotateTitle, rotated } from "../model/people";
 import { JoinRequests } from "./JoinRequest";
 import { Modal } from "./Modal";
@@ -252,24 +253,8 @@ function RotateSheet({ store, close, done }: { store: Store; close: () => void; 
   );
 }
 
-/** The one line a server runs to ask to join as you, with no code, and Copy (#994). */
-function JoinCommand({ command }: { command: string }) {
-  const copied = useSignal(false);
-  const copy = () => void navigator.clipboard?.writeText(command).then(() => { copied.value = true; }).catch(() => {});
-  return (
-    <div class="join-command">
-      <span class="faint small">{joinCommandTitle}</span>
-      <div class="join-command-line">
-        <code class="code-text" aria-label={joinCommandTitle}>{command}</code>
-        <button type="button" onClick={copy}>{copied.value ? "Copied" : "Copy"}</button>
-      </div>
-      <span class="quiet small">{joinCommandNote}</span>
-    </div>
-  );
-}
-
-function PersonItem({ person, list, groups, names, joinCommand, setRole, askRemove, setCap, addMachine }: {
-  person: PersonRow; list: PeopleList; groups: readonly Group[]; names: Readonly<Record<string, string>>; joinCommand: string | null;
+function PersonItem({ person, list, groups, names, setRole, askRemove, setCap, addMachine }: {
+  person: PersonRow; list: PeopleList; groups: readonly Group[]; names: Readonly<Record<string, string>>;
   setRole: (role: UserRole) => void; askRemove: () => void; setCap: () => void; addMachine: () => void;
 }) {
   const bot = person.kind === "bot";
@@ -329,7 +314,6 @@ function PersonItem({ person, list, groups, names, joinCommand, setRole, askRemo
               : person.clients.map((c) => <span key={c.id} class="small">{clientLine(c)}</span>)}
           </>
         )}
-        {person.you && joinCommand && <JoinCommand command={joinCommand} />}
         {canRemove(person, list.admin) && (
           <button type="button" class="link destructive" onClick={askRemove}>Remove…</button>
         )}
@@ -381,7 +365,7 @@ function PeopleOrBots({ store, down, kind }: { store: Store; down: boolean; kind
       {said && <p class="hint">{said}</p>}
       {/* Each bot stopped at a cap, while it is true (#2073). */}
       {bots && shown?.admin && store.capped.value.map((reached) => (
-        <p key={reached.user} class="hint attention" role="status">{capReachedWords(reached)}</p>
+        <FieldNote key={reached.user} tone="attention" role="status">{capReachedWords(reached)}</FieldNote>
       ))}
       {!shown && !said && <p class="hint">Loading…</p>}
       {shown && (
@@ -389,7 +373,7 @@ function PeopleOrBots({ store, down, kind }: { store: Store; down: boolean; kind
           {rows.length === 0 && <p class="hint">{bots ? botWords.empty : noPeople}</p>}
           <ul class="people-list">
             {ordered(rows).map((person) => (
-              <PersonItem key={person.id} person={person} list={shown} groups={groups} names={store.orgProviderNames.value} joinCommand={store.joinCommand.value}
+              <PersonItem key={person.id} person={person} list={shown} groups={groups} names={store.orgProviderNames.value}
                 setRole={(role) => void setRole(person, role)} askRemove={() => { removing.value = person; }}
                 setCap={() => { botSheet.value = { bot: person }; }} addMachine={() => { machineFor.value = person; }} />
             ))}

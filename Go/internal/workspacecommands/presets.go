@@ -240,13 +240,36 @@ agents_root_done() {
   systemctl restart "user@$uid.service"
 }
 ${rootBoot}
-cat > /home/agents/first-boot.sh <<'FIRSTBOOT'
+` + firstBootService + `
+wait
+`
+
+// runuser keeps a root supervisor below systemd for the installer socket check (#7919).
+// The first-boot script and the host still run as agents.
+const firstBootService = `# Run as agents on this boot and on each boot until install succeeds.
+install -d -m 750 -g agents /var/lib/agents-first-boot || exit 1
+install -m 640 -g agents /dev/null /var/lib/agents-first-boot/first-boot.sh || exit 1
+cat > /var/lib/agents-first-boot/first-boot.sh <<'FIRSTBOOT'
 ${firstBoot}
 FIRSTBOOT
-chown agents:agents /home/agents/first-boot.sh
-su - agents -c "XDG_RUNTIME_DIR=/run/user/$uid sh ~/first-boot.sh"
-rm -f /home/agents/first-boot.sh
-wait
+cat > /etc/systemd/system/agents-first-boot.service <<UNIT
+[Unit]
+Description=Set up Dragon Rider
+Wants=network-online.target user@$uid.service
+After=network-online.target user@$uid.service
+ConditionPathExists=/var/lib/agents-first-boot/first-boot.sh
+
+[Service]
+Type=oneshot
+Environment=XDG_RUNTIME_DIR=/run/user/$uid
+ExecStart=/usr/sbin/runuser -u agents -- /bin/sh /var/lib/agents-first-boot/first-boot.sh
+ExecStartPost=/bin/rm -f /var/lib/agents-first-boot/first-boot.sh
+TimeoutStartSec=infinity
+
+[Install]
+WantedBy=multi-user.target
+UNIT
+systemctl enable --now --no-block agents-first-boot.service || exit 1
 `
 
 // digitalOceanAPI is DigitalOcean droplets with a tag, through DigitalOcean's API with a
@@ -286,7 +309,7 @@ func digitalOceanAPI(o map[string]any) (Config, error) {
 		return map[string]any{"type": "string", "title": title, "default": value, "description": description}
 	}
 	account := &digitalOcean{base: base, headers: headers}
-	return newConfig(nil, &Listing{
+	config := newConfig(nil, &Listing{
 		Request: &Request{Method: "GET", Headers: headers,
 			URL: base + "/v2/droplets?per_page=200&tag_name=" + url.QueryEscape(tag)},
 		Shape: Shape{Items: "droplets", Fields: map[string]string{"id": "id", "name": "name", "state": "status",
@@ -302,11 +325,16 @@ func digitalOceanAPI(o map[string]any) (Config, error) {
 			"size":   text("Size", recommendedSize, "A size's slug, such as s-1vcpu-1gb or s-2vcpu-4gb."),
 			"image":  text("Image", digitalOceanImage, "An image with systemd, such as ubuntu-24-04-x64 or debian-12-x64."),
 		}},
-		Choices: account.choices,
-		Prepare: account.prepare,
-		Made:    account.made,
-		NotMade: "No droplet was made.",
-	}), nil
+		Choices:    account.choices,
+		Prepare:    account.prepare,
+		Made:       account.made,
+		JoinMarker: account.joinMarker,
+		CreatedID:  createdDropletID,
+		NotMade:    "No droplet was made.",
+	})
+	config.groups = account.groupCall
+	config.groupHistory = true
+	return config, nil
 }
 
 // codespacesAPI is GitHub Codespaces through GitHub's API, with a token in GITHUB_TOKEN:
@@ -469,7 +497,6 @@ func gcpName(value, what string) error {
 // gave the user a group, the user's manager restarts after it, so the host has that group.
 const gcpStartup = `#!/bin/sh
 [ -f /var/lib/agents-first-boot-done ] && exit 0
-touch /var/lib/agents-first-boot-done
 id -u agents >/dev/null 2>&1 || useradd -m -s /bin/bash agents
 mkdir -p /home/agents/.ssh
 curl -fsS -H 'Metadata-Flavor: Google' \
@@ -490,12 +517,8 @@ agents_root_done() {
   systemctl restart "user@$uid.service"
 }
 ${rootBoot}
-cat > /home/agents/first-boot.sh <<'FIRSTBOOT'
-${firstBoot}
-FIRSTBOOT
-chown agents:agents /home/agents/first-boot.sh
-su - agents -c "XDG_RUNTIME_DIR=/run/user/$uid sh ~/first-boot.sh"
-rm -f /home/agents/first-boot.sh
+` + firstBootService + `
+touch /var/lib/agents-first-boot-done
 wait
 `
 

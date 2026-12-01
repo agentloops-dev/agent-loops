@@ -220,7 +220,10 @@ func TestDigitalOceanMakesADropletThatInstallsAsItsOwnUser(t *testing.T) {
 		made["image"] != "ubuntu-24-04-x64" || fmt.Sprint(made["tags"]) != "[agents team]" || fmt.Sprint(made["ssh_keys"]) != "[ab:cd]" {
 		t.Errorf("%v", made)
 	}
-	if !strings.Contains(userData, "\n"+firstBoot+"\n") || !strings.Contains(userData, "su - agents") ||
+	if !strings.Contains(userData, "\n"+firstBoot+"\n") || strings.Contains(userData, "\nUser=") ||
+		!strings.Contains(userData, "ExecStart=/usr/sbin/runuser -u agents -- /bin/sh /var/lib/agents-first-boot/first-boot.sh\n") ||
+		!strings.Contains(userData, "ExecStartPost=/bin/rm -f /var/lib/agents-first-boot/first-boot.sh") ||
+		!strings.Contains(userData, "systemctl enable --now --no-block agents-first-boot.service") ||
 		!strings.Contains(userData, "loginctl enable-linger agents") || strings.Contains(userData, "sudo") {
 		t.Errorf("%s", userData)
 	}
@@ -678,5 +681,42 @@ func TestACodespaceIsMadeFromItsRepository(t *testing.T) {
 	}
 	if err := p.Delete("fluffy-octo-1"); err != nil || !contains(f.requests(), "DELETE /user/codespaces/fluffy-octo-1") {
 		t.Errorf("%v %q", err, f.requests())
+	}
+}
+
+func TestCreateReportsRetryAndAcceptanceFromProvider(t *testing.T) {
+	for _, tc := range []struct {
+		status   int
+		retry    bool
+		accepted bool
+	}{
+		{http.StatusBadRequest, false, false},
+		{http.StatusUnauthorized, false, false},
+		{http.StatusUnprocessableEntity, false, false},
+		{http.StatusRequestTimeout, true, false},
+		{http.StatusTooManyRequests, true, false},
+		{http.StatusServiceUnavailable, true, false},
+		{http.StatusAccepted, true, true},
+	} {
+		t.Run(http.StatusText(tc.status), func(t *testing.T) {
+			c := Config{
+				Listing: &Listing{Request: &Request{Method: "GET", URL: "https://provider.invalid/machines"}},
+				Making:  Making{CreateRequest: &Request{Method: "POST", URL: "https://provider.invalid/machines"}},
+			}
+			s := NewServer(c, quick, nil, "test")
+			posts := 0
+			s.Provider.Fetch = func(r *http.Request, _ time.Duration) (int, http.Header, []byte, error) {
+				if r.Method == http.MethodPost {
+					posts++
+					return tc.status, nil, []byte(`{}`), nil
+				}
+				return http.StatusOK, nil, []byte(`[]`), nil
+			}
+			out := call(t, s, "workspace_create", `{"name":"machine-1"}`)
+			accepted, _ := at(out, "structuredContent.createAccepted").(bool)
+			if out["isError"] != true || at(out, "structuredContent.retryCreate") != tc.retry || accepted != tc.accepted || posts != 1 {
+				t.Fatalf("create reply = %v, POST calls = %d", out, posts)
+			}
+		})
 	}
 }

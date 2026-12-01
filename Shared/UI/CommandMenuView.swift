@@ -69,7 +69,7 @@ struct CommandMenuView: View {
                     }
                     .padding(.horizontal, 12)
                     .padding(.vertical, 10)
-                    .paperRaised(in: RoundedRectangle(cornerRadius: 12))
+                    .paperRaised(in: RoundedRectangle(cornerRadius: Paper.Radius.card))
                     .accessibilityLabel(CommandMenuWords.label)
                 if !found.isEmpty {
                     rows(found)
@@ -105,7 +105,7 @@ struct CommandMenuView: View {
             }
             .frame(maxHeight: 360)
             .fixedSize(horizontal: false, vertical: true)
-            .paperRaised(in: RoundedRectangle(cornerRadius: 12))
+            .paperRaised(in: RoundedRectangle(cornerRadius: Paper.Radius.card))
             .onChange(of: selected) {
                 guard found.indices.contains(selected) else { return }
                 proxy.scrollTo(found[selected].id)
@@ -145,7 +145,7 @@ struct CommandMenuView: View {
         .padding(.vertical, 6)
         .contentShape(Rectangle())
         .background(isSelected ? AnyShapeStyle(.tint.opacity(0.18)) : AnyShapeStyle(.clear),
-                    in: RoundedRectangle(cornerRadius: 8))
+                    in: RoundedRectangle(cornerRadius: Paper.Radius.control))
         .accessibilityElement(children: .combine)
         .accessibilityHint(item.kind.word)
         .accessibilityAddTraits(isSelected ? .isSelected : [])

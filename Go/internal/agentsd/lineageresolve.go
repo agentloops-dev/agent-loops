@@ -87,10 +87,17 @@ func (d *Daemon) resolvedGraph(g wire.LineageGraph) wire.LineageGraph {
 	var ask []wire.LineageNode
 	pending := false
 	now := nowFunc()
+	st := d.lineage()
 	d.resolveMu.Lock()
 	for _, n := range g.Nodes {
-		if _, _, ok := askedNode(n); !ok {
+		if s, ok := st.Snapshot(n.Ref); ok {
+			resolved[n.Ref] = wire.LineageResolved{Title: s.Title, State: &s.State, Labels: s.Labels}
 			continue
+		}
+		if _, _, ok := askedNode(n); !ok {
+			if _, _, owned := d.forgeOwning(n); !owned {
+				continue
+			}
 		}
 		e, cached := d.resolveCache[n]
 		if cached && e.ok {
@@ -185,31 +192,48 @@ func (d *Daemon) resolveSettle(wait time.Duration) {
 // n is not an issue or pull request of a forge lineage asks (askedNode), or no
 // folder is signed in to ask with.
 func (d *Daemon) resolveNode(ctx context.Context, n wire.LineageNode) {
+	asked := nowFunc()
+	r, err := d.readResolvedNode(ctx, n)
+	if err != nil {
+		log.Printf("lineage: resolving %s: %v", n.Ref, err)
+	}
+	d.cacheResolvedNode(n, r, err, asked)
+}
+
+func (d *Daemon) readResolvedNode(ctx context.Context, n wire.LineageNode) (wire.LineageResolved, error) {
 	repo, num, ok := askedNode(n)
 	if !ok {
-		return
+		f, ref, owned := d.forgeOwning(n)
+		if !owned {
+			return wire.LineageResolved{}, fmt.Errorf("no forge for %s", n.Ref)
+		}
+		item, err := f.Item(ctx, ref, "")
+		if err != nil {
+			return wire.LineageResolved{}, err
+		}
+		labels := make([]string, 0, len(item.Item.Labels))
+		for _, label := range item.Item.Labels {
+			labels = append(labels, label.Name)
+		}
+		return wire.LineageResolved{Title: item.Item.Title, State: &item.Item.State, Labels: labels}, nil
 	}
 	d.resolveMu.Lock()
 	ask := d.resolveLookup
 	d.resolveMu.Unlock()
 	folder := d.repoFolder(repo)
-	asked := nowFunc()
-	var r wire.LineageResolved
-	var err error
 	if folder == "" {
-		err = errors.New("no folder is signed in to " + repo.forge + ":" + repo.path)
-	} else {
-		if ask == nil {
-			ask = forgeResolveNode
-			if c, ok := d.connectionAsks(repo.forge); ok {
-				ask = c.resolve
-			}
+		return wire.LineageResolved{}, errors.New("no folder is signed in to " + repo.forge + ":" + repo.path)
+	}
+	if ask == nil {
+		ask = forgeResolveNode
+		if c, ok := d.connectionAsks(repo.forge); ok {
+			ask = c.resolve
 		}
-		r, err = ask(ctx, folder, repo, n.Kind, num)
 	}
-	if err != nil {
-		log.Printf("lineage: resolving %s: %v", n.Ref, err)
-	}
+	return ask(ctx, folder, repo, n.Kind, num)
+}
+
+func (d *Daemon) cacheResolvedNode(n wire.LineageNode, r wire.LineageResolved, err error, asked time.Time) {
 	d.resolveMu.Lock()
 	if d.resolveCache == nil {
 		d.resolveCache = map[wire.LineageNode]resolvedEntry{}

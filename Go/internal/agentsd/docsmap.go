@@ -213,7 +213,7 @@ func (d *Daemon) docsServerFor(name, folder string, secrets map[string]string) (
 	case "missingSecret":
 		return sdk.McpServer{}, "", docsSearchError("It needs a secret that isn't set.")
 	case "oldTransport":
-		return sdk.McpServer{}, "", docsSearchError("It speaks SSE, which Agent Loops doesn't.")
+		return sdk.McpServer{}, "", docsSearchError("It speaks SSE, which Dragon Rider doesn't.")
 	case "notSetUp":
 		return sdk.McpServer{}, "", docsSearchError("It isn't in mcp.json.")
 	}

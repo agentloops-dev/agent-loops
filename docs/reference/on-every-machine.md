@@ -8,8 +8,7 @@ description: The secrets and settings that follow you across your machines.
 
 The control plane keeps your secrets and the settings that follow you, and sends them to
 each machine of yours when it joins and when they change
-(#1760, #2410). Nobody else's machine gets them. Your secrets are in **Settings ▸ Machines ▸
-Secrets**.
+(#1760, #2410). Nobody else's machine gets them. Open **Status ▸ Secrets** from the sidebar.
 
 ## Secrets
 
@@ -48,5 +47,4 @@ Each setting has one scope:
 - Resources are **This Mac's**. Each machine keeps and edits its own `resources.json`.
 - Runtime sign-ins stay on each machine.
 
-The Remote and web pages do not list these scopes under Machines. **Secrets** is a row of
-its own under Machines, as on the Mac.
+On the Mac, Remote and web, the sidebar lists **Secrets**, **Accounts** and **Environment** under **Status**.

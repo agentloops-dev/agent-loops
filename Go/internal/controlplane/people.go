@@ -708,14 +708,6 @@ func personIDFor(codeID string) string {
 	return id[0:8] + "-" + id[8:12] + "-4" + id[13:16] + "-8" + id[17:20] + "-" + id[20:32]
 }
 
-// joinCommand is control/status's joinCommand: the line that asks to join as person.
-func (s *Service) joinCommand(person string) string {
-	if s.codes.URL == "" || person == "" {
-		return ""
-	}
-	return JoinCommand(s.codes.URL, s.codes.Pin, person)
-}
-
 // madeMachineKey carries, through a context, that a host code is for a machine the control
 // plane makes (#5359), and the host id it joins as (#5765): chosen when the code is made, so
 // the machine's set-up is kept from step 1, before the machine has joined.

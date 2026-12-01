@@ -1,7 +1,7 @@
 // Machines ▸ <machine> (#3626): one machine's page, the place to go for its status, as the window's MachinePage.
 // A summary first (#3743): its CPU, load and capacity (#4582), memory and worst disk on one line. Then the detail, most of it closed until the
 // person opens it: the disk that matters with the others folded, a row per folder's worktrees (#3627), the runtimes
-// installed there (#3629), resources only when one is declared or held, and its processes (#3453). The Agent Loops version
+// installed there (#3629), resources only when one is declared or held, and its processes (#3453). The Dragon Rider version
 // it runs, since when and with what changes, after the summary (#5273). Read with
 // machine/usage when it opens and every few seconds while it is open and the tab is seen. A read that fails says when
 // the last one worked (#5146): the page reads every 3 s, so it shows no line while they work.
@@ -25,7 +25,8 @@ import { Resources } from "./Resources";
 import { signInRuntime } from "./RuntimeSignInDialog";
 import { isInstalled, machineRuntimeLine, offersMachineSignIn, offersUpdate, signInOnTheMac } from "../model/runtimes";
 import { forCleanup, pageLine, tally, worktreesIntro } from "../model/worktrees";
-import { failedStep, foldedLine, setupChip } from "../model/machineSetup";
+import { failedStep, foldedLine, isReady, setupChip } from "../model/machineSetup";
+import { MachineScriptActions, RootSetupActions, showsSetupScripts } from "./MachineScripts";
 import { MachineSetupSection } from "./MachineSetup";
 import { ControlMoveSection, showsControlMove, useControlCopies } from "./ControlMove";
 import { controlRole, runsControl } from "../model/controlMove";
@@ -89,7 +90,16 @@ export function MachinePage({ store, host }: { store: Store; host: string }) {
         <button type="button" title={`${name}’s sleep, backups and desktop control, in Settings`}
           onClick={() => { chooseSettingsMachine(host); go({ nav: "settings" }); }}>Settings…</button>
       </div>
+      {answers && host !== store.macHostID.value && !machine.workspace && machine.platform.toLowerCase().startsWith("linux") &&
+        <RootSetupActions store={store} row={machine} />}
       {setup && <MachineSetupSection store={store} row={machine} setup={setup} />}
+      {host !== store.macHostID.value && showsSetupScripts(store, host) &&
+        (!setup || (isReady(setup) && !setup.steps.some((step) => step.id === "user"))) && (
+          <section>
+            <h3 class="section-head">Your set-up</h3>
+            <MachineScriptActions store={store} row={machine} />
+          </section>
+        )}
       {/* Make This the Control Plane…, on a machine that does not run it, for an admin (#6614): a control-only
           machine that runs no copy too, the one a team moves to (#7393). */}
       {movable && !runsControl(machine, copies, hosts.filter(controlRole).length) && <ControlMoveSection store={store} machine={machine} />}
@@ -98,7 +108,7 @@ export function MachinePage({ store, host }: { store: Store; host: string }) {
       <MachineSessionsSection store={store} host={host} name={name} online={answers} />
       <MachineLabels store={store} host={host} machine={machine} />
       {!answers ? <p class="hint">{name} is offline, so it can’t say how it is doing now.</p>
-        : !asks ? <p class="hint">Update Agent Loops on {name} to see its CPU, memory and disks here.</p>
+        : !asks ? <p class="hint">Update Dragon Rider on {name} to see its CPU, memory and disks here.</p>
         : (
           <>
             <section aria-labelledby="machine-summary">

@@ -8,7 +8,6 @@ import (
 	"encoding/json"
 	"errors"
 	"log"
-	"net"
 	"os"
 	"strconv"
 	"strings"
@@ -57,7 +56,6 @@ type Uplink struct {
 	// OnRefused is told why the control plane refused this host, such as Forgotten when the
 	// person removed it (#3950); nil hears none of it.
 	OnRefused func(reason string)
-	tunnels   map[string]chan *channel
 	asks      map[int64]chan askReply // Ask's requests on channel 0, by id, until answered
 	// control is what the control plane said it can do in its answer to machine/hello
 	// (#4100): nil until it answers on this link, empty from one older than the answer.
@@ -69,9 +67,7 @@ type Uplink struct {
 	// OnAddress is told the public address that the control plane saw this link come from,
 	// when its answer to machine/hello says one (#7493); nil hears none of it.
 	OnAddress func(address string)
-	// Lend is where this host's relay for a runtime listens on loopback, for a tunnel the
-	// control plane opens to it (the lending Mac's end, T091); 0 when it lends none.
-	Lend func(runtime string) int
+
 	// Told is handed what the control plane tells this host on channel 0, a method and its
 	// params, such as machine/clients (#1118); nil hears none of it.
 	Told func(method string, params json.RawMessage)
@@ -638,8 +634,8 @@ func (u *Uplink) receive(line string) {
 			return
 		}
 		c := &channel{number: *frame.C, up: u, in: make(chan string, 1024)}
-		if frame.Open.Tunnel != nil {
-			u.openTunnel(c, frame.Open)
+		if strings.HasPrefix(frame.Open.Client, "tunnel:") {
+			c.end(true)
 			return
 		}
 		u.openChannel(c, frame.Open)
@@ -673,49 +669,6 @@ func (u *Uplink) receiveFast(line string) bool {
 	return true
 }
 
-// openTunnel takes a channel the control plane opened as a tunnel: one this host asked
-// for, or one it lends a sign-in on, to its relay on loopback; any other it closes.
-func (u *Uplink) openTunnel(c *channel, open *wire.ChannelOpen) {
-	ref := ""
-	if open.TunnelRef != nil {
-		ref = *open.TunnelRef
-	}
-	u.mu.Lock()
-	wait := u.tunnels[ref]
-	delete(u.tunnels, ref)
-	port := 0
-	if wait == nil && u.Lend != nil {
-		port = u.Lend(*open.Tunnel)
-	}
-	if (wait != nil || port > 0) && u.channels != nil {
-		u.channels[c.number] = c
-	}
-	u.mu.Unlock()
-	if wait != nil {
-		wait <- c
-		return
-	}
-	if port <= 0 {
-		log.Printf("uplink: a tunnel for %s was opened that this host did not ask for; it lends no sign-in", *open.Tunnel)
-		_ = u.write(`{"c":` + strconv.Itoa(c.number) + `,"close":true}`)
-		return
-	}
-	// The lender's end: the tunnel to its relay on loopback.
-	runtime := *open.Tunnel
-	safe.Go("relay lend", func() {
-		conn, err := net.DialTimeout("tcp", "127.0.0.1:"+strconv.Itoa(port), 10*time.Second)
-		if err != nil {
-			log.Printf("relay: %v", err)
-			c.end(true)
-			return
-		}
-		log.Printf("relay: a tunnel for %s opened", runtime)
-		Pipe(conn, c)
-	})
-}
-
-// openChannel takes a channel the control plane opened for a device, in place of any
-// channel of the same number, and hands it to Accept.
 func (u *Uplink) openChannel(c *channel, open *wire.ChannelOpen) {
 	if open.Device != nil {
 		c.device = string(*open.Device)
@@ -889,44 +842,6 @@ func (c *channel) end(tell bool) {
 		}
 		c.up.mu.Unlock()
 	})
-}
-
-// OpenTunnel asks the control plane for a tunnel to the host that lends runtime's sign-in
-// (T091): tunnel/open on channel 0, then an open frame with the same ref. Its lines are
-// bytes, base64 in a JSON string. The control plane's refusal is an *AskError (#7369): a
-// notPermitted one says that no host lends this one runtime's sign-in now.
-func (u *Uplink) OpenTunnel(ctx context.Context, runtime string) (Conn, error) {
-	ref := strings.ToLower(newRef())
-	wait := make(chan *channel, 1)
-	u.mu.Lock()
-	if u.tunnels == nil {
-		u.tunnels = map[string]chan *channel{}
-	}
-	u.tunnels[ref] = wait
-	u.mu.Unlock()
-	defer func() { u.mu.Lock(); delete(u.tunnels, ref); u.mu.Unlock() }()
-	id, answer, err := u.request("tunnel/open", map[string]string{"runtime": runtime, "ref": ref})
-	if err != nil {
-		return nil, err
-	}
-	defer u.forget(id)
-	timeout := time.After(15 * time.Second)
-	for {
-		select {
-		case c := <-wait:
-			return c, nil
-		case r := <-answer:
-			if r.err != nil {
-				return nil, r.err
-			}
-			// Opened: the channel's open frame comes on wait.
-			answer = nil
-		case <-timeout:
-			return nil, errors.New("the control plane did not open the tunnel")
-		case <-ctx.Done():
-			return nil, ctx.Err()
-		}
-	}
 }
 
 func newRef() string {

@@ -8,7 +8,7 @@
 .row.workflow .title { font-weight: 400; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .row.workflow .title.needs-ok { font-weight: 600; }
 /* When it last ran (#755), as a session's time is drawn. */
-.row.workflow .when { font-size: 0.6875rem; opacity: 0.45; font-variant-numeric: tabular-nums; }
+.row.workflow .when { font-size: var(--type-fine); opacity: 0.45; font-variant-numeric: tabular-nums; }
 .workflow-mark { opacity: 0.55; text-align: center; }
 .workflow-mark.tinted { color: var(--tint-attention); opacity: 1; }
 
@@ -16,9 +16,9 @@
 .workflow-page .workflow-body { max-width: 760px; margin: 0 auto; padding: 16px 24px 32px; display: flex; flex-direction: column; gap: 8px; }
 .workflow-page .heading p { margin: 0 0 4px; }
 .workflow-page .controls { display: flex; align-items: center; gap: 16px; margin: 6px 0 4px; }
-.workflow-page .run-now { padding: 5px 16px; border-radius: 999px; }
+.workflow-page .run-now { padding: 5px 16px; border-radius: var(--radius-pill); }
 .workflow-page .switch { display: inline-flex; align-items: center; gap: 6px; }
-.workflow-page .section-head { margin: 14px 0 2px; font-size: 0.8125rem; }
+.workflow-page .section-head { margin: 14px 0 2px; font-size: var(--type-supporting); }
 .workflow-run > p { margin: 2px 12px 6px; }
 .workflow-page .workflow-panes { align-self: center; margin: 10px 0 4px; }
 /* Events | Audit (#996). */
@@ -36,12 +36,12 @@
 .reports-export { display: inline-flex; gap: 6px; }
 .report-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 10px; }
 .report-list li { display: flex; flex-direction: column; gap: 2px; }
-.report-bar { display: block; height: 3px; background: var(--paper-rule); border-radius: 2px; overflow: hidden; }
+.report-bar { display: block; height: 3px; background: var(--paper-rule); border-radius: var(--radius-track); overflow: hidden; }
 .report-bar span { display: block; height: 100%; background: var(--accent, currentColor); opacity: 0.6; }
 .report-bar.over span { background: var(--tint-failure); opacity: 1; }
 .report-budget { display: flex; flex-direction: column; gap: 4px; border: 1px solid var(--paper-rule); border-radius: var(--radius-card);
   padding: 10px 12px; background: var(--paper-raised); }
-.lens-bar { margin-bottom: 8px; font-size: 0.8125rem; }
+.lens-bar { margin-bottom: 8px; font-size: var(--type-supporting); }
 .lens-wide { display: inline-flex; align-items: center; gap: 6px; }
 .lens-narrow { display: none; }
 .lens-seg { display: inline-flex; align-items: center; height: var(--console-control); padding: 0 12px; border: 1px solid var(--paper-rule);

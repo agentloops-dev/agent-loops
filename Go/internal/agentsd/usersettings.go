@@ -135,7 +135,7 @@ func (d *Daemon) toldUserSettings(params json.RawMessage) {
 
 // ApplyUserSettings writes what the control plane sent. Its errors never hold a secret.
 func (d *Daemon) ApplyUserSettings(u wire.MachineUserSettings) error {
-	// A person's Set, Replace… and Remove… in Settings ▸ Secrets (#4156), raised once the lock
+	// A person's Set, Replace… and Remove… in Status ▸ Secrets (#4156), raised once the lock
 	// is let go. The control plane's audit has them already, from the person's own call.
 	var changes []secretChange
 	envChanged := false
@@ -455,6 +455,7 @@ func safeConfigPath(base, rel string, createParents bool) (string, error) {
 // userRuntimes is the runtimes part: each runtime's choices that follow the person.
 // Sign-ins stay on each machine.
 type userRuntimes struct {
+	SessionSummary    *bool                          `json:"sessionSummary,omitempty"`
 	Sandbox           *wire.SandboxSettings          `json:"sandbox,omitempty"`
 	ClientPermissions *wire.ClientPermissionSettings `json:"clientPermissions,omitempty"`
 }
@@ -466,6 +467,11 @@ func (d *Daemon) writeRuntimeChoices(raw wire.JSONValue) error {
 	}
 	if err := os.MkdirAll(d.SettingsDir, 0o755); err != nil {
 		return err
+	}
+	if r.SessionSummary != nil && d.flagOn(summaryFlag) != *r.SessionSummary {
+		if _, err := d.setPreferences(map[string]wire.JSONValue{summaryFlag: asJSON(*r.SessionSummary)}); err != nil {
+			return err
+		}
 	}
 	if r.Sandbox != nil {
 		if err := d.writeSetting("sandbox.json", r.Sandbox); err != nil {
@@ -509,6 +515,8 @@ func personSays(p wire.PersonSettings) [2]string {
 
 // applyAutoPart is the part auto (#5573): Auto's settings, kept as auto/set keeps them.
 func (d *Daemon) applyAutoPart(raw wire.JSONValue) error {
+	d.settingsMu.Lock()
+	defer d.settingsMu.Unlock()
 	var a wire.AutoSettings
 	if err := json.Unmarshal(raw, &a); err != nil {
 		return errors.New("not Auto's settings")
@@ -635,7 +643,7 @@ func (d *Daemon) userPartHere(part wire.UserSettingsPartName) (wire.UserPartHere
 		config, left := agentConfigHere(home)
 		out.Value, out.LeftOut = asJSON(config), left
 	case wire.UserSettingsPartNameRuntimes:
-		out.Value = asJSON(userRuntimes{Sandbox: new(d.sandboxSettings()), ClientPermissions: new(d.clientPermissions())})
+		out.Value = asJSON(userRuntimes{SessionSummary: new(d.flagOn(summaryFlag)), Sandbox: new(d.sandboxSettings()), ClientPermissions: new(d.clientPermissions())})
 	case wire.UserSettingsPartNameCostLimits:
 		out.Value = asJSON(d.costState().Limits)
 	default:

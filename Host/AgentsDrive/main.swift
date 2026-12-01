@@ -22,7 +22,7 @@
 // first bring `app` to the front and refuse when it does not get there (frontmost(app:)).
 //
 // "front" (#5208) brings the app with that pid to the front, by pid and not by name: the
-// agents' Google Chrome and the person's own have the same name. It answers with the pid
+// browser and another app can have the same name. It answers with the pid
 // that was in front before, so the daemon can bring that app back when the person is done.
 // It is the person's step, not the agent's, so it does not watch for their touch.
 //

@@ -52,6 +52,8 @@ type Failure struct {
 	After  time.Duration
 	// Status is the HTTP status of a provider's refusal, or 0 (#6073).
 	Status int
+	// CreateAccepted says the create succeeded but its workspace could not be listed yet.
+	CreateAccepted bool
 }
 
 func (f Failure) Error() string { return f.Reason }
@@ -127,7 +129,7 @@ type Provider struct {
 	// os.LookupEnv when nil.
 	Fetch Fetcher
 	Env   Environment
-	// Folder is where it keeps what it makes for itself, such as the Agent Loops ssh key of
+	// Folder is where it keeps what it makes for itself, such as the Dragon Rider ssh key of
 	// a DigitalOcean provider (#6073): the folder it was started in. None keeps nothing.
 	Folder string
 	// google keeps Google Cloud's access tokens until they end.
@@ -234,8 +236,12 @@ func (p *Provider) listed(listing Listing) ([]Workspace, error) {
 // runListing runs a listing's request or command, and gives its outcome and the
 // function that reads the output into a value.
 func (p *Provider) runListing(listing Listing) (Outcome, func([]byte) (any, error), error) {
+	return p.runListingWithValues(listing, nil)
+}
+
+func (p *Provider) runListingWithValues(listing Listing, values map[string]string) (Outcome, func([]byte) (any, error), error) {
 	if listing.Request != nil {
-		answer, err := p.call(*listing.Request, map[string]string{}, p.Timing.Quick, "listing workspaces")
+		answer, err := p.call(*listing.Request, values, p.Timing.Quick, "listing workspaces")
 		if err != nil {
 			return Outcome{}, nil, err
 		}
@@ -243,7 +249,7 @@ func (p *Provider) runListing(listing Listing) (Outcome, func([]byte) (any, erro
 	}
 	outcome := p.Run(listing.Command, p.Timing.Quick)
 	if outcome.Status != 0 || outcome.TimedOut {
-		return Outcome{}, nil, Failure{Reason: reason(outcome, listing.Command, "listing workspaces", p.Timing.Quick)}
+		return Outcome{}, nil, Failure{Reason: reason(outcome, listing.Command, "listing workspaces", p.Timing.Quick), Again: outcome.TimedOut}
 	}
 	return outcome, decode, nil
 }
@@ -282,15 +288,19 @@ func jsonRows(listing Listing, output []byte, read func([]byte) (any, error)) ([
 	}
 	var rows []map[string]string
 	for _, item := range array {
-		row := map[string]string{}
-		for key, path := range listing.Shape.Fields {
-			if text, ok := PathText(path, item); ok && text != "" {
-				row[key] = text
-			}
-		}
-		rows = append(rows, row)
+		rows = append(rows, jsonRow(listing.Shape, item))
 	}
 	return rows, nil
+}
+
+func jsonRow(shape Shape, item any) map[string]string {
+	row := map[string]string{}
+	for key, path := range shape.Fields {
+		if text, ok := PathText(path, item); ok && text != "" {
+			row[key] = text
+		}
+	}
+	return row
 }
 
 // notAnArray is the failure when a listing's output has no array at its items path.
@@ -518,48 +528,73 @@ func (p *Provider) CreateRooted(name string, options map[string]any, firstBoot, 
 	if err != nil {
 		return Workspace{}, nil, err
 	}
-	said, err := p.make(request, values, name)
+	said, createdID, err := p.make(request, values, name)
 	if err != nil {
 		return Workspace{}, nil, err
 	}
-	all, err = p.List()
+	return p.findCreatedWorkspace(name, createdID, said)
+}
+
+func (p *Provider) findCreatedWorkspace(name, createdID string, said []string) (Workspace, []string, error) {
+	all, err := p.List()
+	if createdID != "" {
+		for _, w := range all {
+			if w.ID == createdID {
+				return w, said, nil
+			}
+		}
+		// The create response is authoritative even before the list contains the Droplet.
+		return Workspace{ID: createdID, Name: name, State: Unknown}, said, nil
+	}
 	if err != nil {
-		return Workspace{}, nil, err
+		var failure Failure
+		if errors.As(err, &failure) {
+			failure.CreateAccepted = true
+			return Workspace{}, said, failure
+		}
+		return Workspace{}, said, Failure{Reason: err.Error(), CreateAccepted: true}
 	}
 	for _, w := range all {
 		if w.Name == name || w.ID == name {
 			return w, said, nil
 		}
 	}
-	return Workspace{}, nil, Failure{Reason: name + " was made, but the list doesn't show it yet."}
+	return Workspace{}, said, Failure{Reason: name + " was made, but the list doesn't show it yet.", Again: true, CreateAccepted: true}
 }
 
 // make is a make's steps (#6073): Prepare, the create itself, and what it made, in words. A
 // create the provider refused says that nothing was made, when the preset says how.
-func (p *Provider) make(request *Request, values map[string]string, name string) ([]string, error) {
+func (p *Provider) make(request *Request, values map[string]string, name string) ([]string, string, error) {
 	making := p.Config.Making
 	var said []string
 	if making.Prepare != nil && request != nil {
 		var steps []string
 		var err error
 		if request, steps, err = making.Prepare(p, request, values); err != nil {
-			return nil, err
+			return nil, "", err
 		}
 		said = append(said, steps...)
 	}
 	// The first-boot command carries a host code: logged as the template, never filled in.
-	if err := p.do(making.Create, request, values, "create "+name, "making "+name); err != nil {
+	data, err := p.doResult(making.Create, request, values, "create "+name, "making "+name)
+	if err != nil {
 		var refused Failure
 		if making.NotMade != "" && errors.As(err, &refused) && refused.Status != 0 {
 			refused.Reason += " " + making.NotMade
-			return nil, refused
+			return nil, "", refused
 		}
-		return nil, err
+		return nil, "", err
 	}
 	if making.Made != nil {
 		said = append(said, making.Made(values))
 	}
-	return said, nil
+	if making.CreatedID != nil {
+		if id := making.CreatedID(data); id != "" {
+			return said, id, nil
+		}
+		return said, "", Failure{Reason: "The provider accepted the create but did not return the Droplet ID.", CreateAccepted: true}
+	}
+	return said, "", nil
 }
 
 // withIntegers is the request with each body value that is only ${key}, for an option of
@@ -637,17 +672,21 @@ func (p *Provider) Delete(id string) error {
 // do runs the command, or does the request in its place, with the values filled in. The log
 // says the template, never what was filled in: a first-boot command carries a host code.
 func (p *Provider) do(template string, request *Request, values map[string]string, what, doing string) error {
+	_, err := p.doResult(template, request, values, what, doing)
+	return err
+}
+
+func (p *Provider) doResult(template string, request *Request, values map[string]string, what, doing string) ([]byte, error) {
 	if request != nil {
 		p.log(fmt.Sprintf("workspace-commands: %s: %s", what, request.Said()))
-		_, err := p.call(*request, values, p.Timing.Long, doing)
-		return err
+		return p.call(*request, values, p.Timing.Long, doing)
 	}
 	p.log(fmt.Sprintf("workspace-commands: %s: %s", what, template))
 	outcome := p.Run(Fill(template, values, true), p.Timing.Long)
 	if outcome.Status != 0 || outcome.TimedOut {
-		return Failure{Reason: reason(outcome, template, doing, p.Timing.Long)}
+		return nil, Failure{Reason: reason(outcome, template, doing, p.Timing.Long), Again: outcome.TimedOut}
 	}
-	return nil
+	return nil, nil
 }
 
 // reason is why a command failed: its own last lines, or that its CLI isn't there.

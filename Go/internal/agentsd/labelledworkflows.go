@@ -39,8 +39,10 @@ func workflowApplyLabelled(w *wire.Workflow, m map[string]yamlnode.Node) string 
 	toNode, hasTo := m["to"]
 	deliverNode, hasDeliver := m["deliver"]
 	if named != labelledMode {
-		if hasTo || hasDeliver {
-			return "`to:` and `deliver:` are only for `agent: labelled`"
+		for _, k := range []string{"to", "deliver", "until", "for", "match", "end-message", "hold-starts", "hold-starts-except-high"} {
+			if _, has := m[k]; has {
+				return "`" + k + ":` is only for `agent: labelled`"
+			}
 		}
 		return ""
 	}
@@ -61,6 +63,79 @@ func workflowApplyLabelled(w *wire.Workflow, m map[string]yamlnode.Node) string 
 			return "`deliver:` must be next-turn, steer or wake, not \"" + t + "\""
 		}
 	}
+	if why := workflowApplyBroadcastEnd(w, m); why != "" {
+		return why
+	}
+	if n, ok := m["hold-starts"]; ok {
+		hold, isBool := n.TypedJSON().(bool)
+		if !isBool {
+			return "`hold-starts:` must be true or false"
+		}
+		if hold && w.For == nil {
+			return "`hold-starts: true` needs `for:` to set the time limit"
+		}
+		w.HoldStarts = &hold
+	}
+	if n, ok := m["hold-starts-except-high"]; ok {
+		except, isBool := n.TypedJSON().(bool)
+		if !isBool {
+			return "`hold-starts-except-high:` must be true or false"
+		}
+		if except && (w.HoldStarts == nil || !*w.HoldStarts) {
+			return "`hold-starts-except-high: true` needs `hold-starts: true`"
+		}
+		w.HoldStartsExceptHigh = &except
+	}
+	return ""
+}
+
+// workflowApplyBroadcastEnd reads what ends a broadcast (#6955): until:, with the grammar of
+// on:, for:, at most 7 days, match:, the details a start and an end share, and end-message:.
+func workflowApplyBroadcastEnd(w *wire.Workflow, m map[string]yamlnode.Node) string {
+	if n, ok := m["until"]; ok {
+		ts, err := parseTriggers(n)
+		if err != nil {
+			return failureMessage(err, "`until:` could not be read")
+		}
+		for _, t := range ts {
+			if t.Schedule != nil {
+				return "`until:` takes events, not a schedule: `for:` says how long it lasts"
+			}
+			if !triggerSupported(t) {
+				return "`until:` does not know the event \"" + triggerName(t) + "\""
+			}
+		}
+		w.Until = ts
+	}
+	if n, ok := m["for"]; ok {
+		t, isText := n.Text()
+		if !isText || strings.TrimSpace(t) == "" {
+			return "`for:` must be a length of time, like 4h or 2d"
+		}
+		seconds, err := parseCooldown(t)
+		if err != nil {
+			return strings.ReplaceAll(failureMessage(err, ""), "`cooldown:`", "`for:`")
+		}
+		if seconds > broadcastForMost.Seconds() {
+			return "`for:` is at most 7 days (7d), not \"" + t + "\""
+		}
+		w.For = &seconds
+	}
+	if n, ok := m["match"]; ok {
+		names, err := runsOnLabels(n)
+		if err != nil || len(names) == 0 {
+			return "`match:` must be a detail of the events, such as volume, or a list of them"
+		}
+		w.Match = names
+	}
+	if n, ok := m["end-message"]; ok {
+		t, isText := n.Text()
+		if !isText || strings.TrimSpace(t) == "" {
+			return "`end-message:` must be the words to send when it ends"
+		}
+		t = strings.TrimSpace(t)
+		w.EndMessage = &t
+	}
 	return ""
 }
 
@@ -68,7 +143,7 @@ func workflowApplyLabelled(w *wire.Workflow, m map[string]yamlnode.Node) string 
 func parseWorkflowTo(n yamlnode.Node) (wire.WorkflowTo, string) {
 	to := wire.WorkflowTo{Labels: []string{}}
 	if !n.IsMapping() {
-		return to, "`to:` must have `labels:`, and can have `not-labels:`, `runtime:` and `account:`"
+		return to, "`to:` must have `labels:` or `event-credential:` in a mapping"
 	}
 	for key, v := range n.Mapping {
 		switch key {
@@ -82,6 +157,12 @@ func parseWorkflowTo(n yamlnode.Node) (wire.WorkflowTo, string) {
 			} else {
 				to.NotLabels = labels
 			}
+		case "event-credential":
+			fromEvent, ok := v.TypedJSON().(bool)
+			if !ok {
+				return to, "`to: event-credential:` must be true or false"
+			}
+			to.EventCredential = &fromEvent
 		case "runtime", "account":
 			t, ok := v.Text()
 			if t = strings.TrimSpace(t); !ok || t == "" {
@@ -93,10 +174,14 @@ func parseWorkflowTo(n yamlnode.Node) (wire.WorkflowTo, string) {
 				to.Account = &t
 			}
 		default:
-			return to, "`to:` does not know `" + key + ":`; it takes labels, not-labels, runtime and account"
+			return to, "`to:` does not know `" + key + ":`; it takes labels, not-labels, runtime, account and event-credential"
 		}
 	}
-	if len(to.Labels) == 0 {
+	if to.EventCredential != nil && *to.EventCredential {
+		if to.Runtime != nil || to.Account != nil {
+			return to, "`to: event-credential: true` takes the runtime and account from the event"
+		}
+	} else if len(to.Labels) == 0 {
 		return to, "`to:` needs `labels:`, at least one, so that it sends to the sessions with them"
 	}
 	return to, ""

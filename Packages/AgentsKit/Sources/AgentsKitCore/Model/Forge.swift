@@ -350,10 +350,13 @@ public extension DaemonAPI {
         public var labels: [String]
         public var worktree: String?
 
-        public init(prompt: String, labels: [String] = [], worktree: String? = nil) {
+        public var worksOn: [SessionRefInput]?
+
+        public init(prompt: String, labels: [String] = [], worktree: String? = nil, worksOn: [SessionRefInput]? = nil) {
             self.prompt = prompt
             self.labels = labels
             self.worktree = worktree
+            self.worksOn = worksOn
         }
     }
 

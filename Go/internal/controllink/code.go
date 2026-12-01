@@ -15,6 +15,12 @@ import (
 // CodeLifetime is how long a code works: five minutes, once.
 const CodeLifetime = 5 * time.Minute
 
+// JoinRetryWindow bounds a host's retries with one code after its first network error.
+const JoinRetryWindow = 15 * time.Minute
+
+// JoinExpiryFile holds the id of a code the control plane reported expired.
+const JoinExpiryFile = "control-join-expired"
+
 // Code is ControlCode, version 2, 3 or 4: what a new client or host needs and nothing more.
 //
 //	agents-control:2:<c|h>:-:<key>:<secret>:<url>:<pin or ->:<name>
@@ -250,11 +256,23 @@ func InstallCommand(url, pin, code string) string {
 	return FetchScript(url, pin) + " | sh -s -- '" + code + "'"
 }
 
+// FirstBootCommand downloads the complete script before running it. curl can discard
+// a partial download when it retries to a file. The provider appends the host name.
+func FirstBootCommand(url, pin, code string) string {
+	return `install_script=$(mktemp) && trap 'rm -f "$install_script"' 0 && ` +
+		fetchScript(url, pin, " --retry 5 --retry-connrefused --connect-timeout 10 --max-time 120") +
+		` -o "$install_script" && AGENTS_FIRST_BOOT=1 sh "$install_script" '` + code + "'"
+}
+
 // FetchScript fetches the control plane at url's install.sh, checked against pin when its
 // certificate is not publicly trusted.
 func FetchScript(url, pin string) string {
+	return fetchScript(url, pin, "")
+}
+
+func fetchScript(url, pin, options string) string {
 	base := strings.TrimSuffix(url, "/")
-	curl := "curl -fsSL"
+	curl := "curl -fsSL" + options
 	if pin != "" && pin != "-" {
 		standard := strings.NewReplacer("-", "+", "_", "/").Replace(pin)
 		for len(standard)%4 != 0 {

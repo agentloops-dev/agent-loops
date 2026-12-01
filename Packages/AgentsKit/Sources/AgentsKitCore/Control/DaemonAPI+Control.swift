@@ -20,10 +20,6 @@ public extension DaemonAPI.Method {
     static let setupRootLog = "setup/rootLog"
     /// `SetupRootAgain` → `Empty`, on the machine root.sh ran on (#7159): read its result again.
     static let setupRootAgain = "setup/rootAgain"
-    /// `{host, from, runtime, allowed}`: whether `host` may use `from`'s sign-in for a
-    /// runtime, relayed through the control plane (058, T091). An operator's, after the
-    /// window asked the person.
-    static let hostsLendSignIn = "machines/lendSignIn"
     /// `machines/sshHosts` (#610): the hosts in the control plane's ssh config, as `ssh -G`
     /// resolves each, with no network. `{destination}` resolves just that, as typed.
     /// `[SSHHost]`.
@@ -54,9 +50,6 @@ public extension DaemonAPI.Method {
     static let controlPlaneMove = "control/planeMove"
     /// `PlaneMove.Report` → `Empty`: the window says how that move stands.
     static let controlPlaneMoveReport = "control/planeMoveReport"
-    /// On the Mac's host (T091): start relaying a runtime's sign-in, and say what a server
-    /// needs to use it. Never the token.
-    static let relayGrant = "relay/grant"
     static let clientsList = "clients/list"
     static let clientsStartPairing = "clients/startPairing"
     static let clientsStopPairing = "clients/stopPairing"
@@ -188,9 +181,6 @@ public extension DaemonAPI {
         public var required: RequiredCapabilities?
         /// Who this client belongs to (#994). Nil from a control plane older than people.
         public var person: ControlPerson?
-        /// The one line to run on a server so that it asks to join as this client's person,
-        /// with no code (#994). Nil from a control plane that does not say.
-        public var joinCommand: String?
 
         public init(name: String, version: String, homeHost: MachineRef?, machineID: String,
                     startedAt: Date? = nil, port: Int? = nil) {
@@ -287,6 +277,8 @@ public extension DaemonAPI {
         public var state: State
         public var startedAt: Date?
         public var endedAt: Date?
+        public var nextAttemptAt: Date?
+        public var retryQueued: Bool?
         /// One line of what it is doing or did; for a failed Root set-up, root.log's last lines (#7154).
         public var detail: String?
         /// Why it failed, in the words of the provider or the machine.
@@ -300,11 +292,13 @@ public extension DaemonAPI {
 
         public init(id: String, state: State, startedAt: Date? = nil, endedAt: Date? = nil, detail: String? = nil,
                     error: String? = nil, fromPool: Bool? = nil, slower: Bool? = nil, hash: String? = nil,
-                    warning: Bool? = nil) {
+                    warning: Bool? = nil, nextAttemptAt: Date? = nil, retryQueued: Bool? = nil) {
             self.id = id
             self.state = state
             self.startedAt = startedAt
             self.endedAt = endedAt
+            self.nextAttemptAt = nextAttemptAt
+            self.retryQueued = retryQueued
             self.detail = detail
             self.error = error
             self.fromPool = fromPool
@@ -338,8 +332,8 @@ public extension DaemonAPI {
         public var state: String
         public var reach: String
         public var machineID: String?
-        /// The hosts whose sign-in this one may use, by runtime (T091).
-        public var signInFrom: [String: MachineRef]?
+        public var group: String?
+        public var environment: MachineEnvironment?
         /// A server behind a bastion dials the control plane through a reverse tunnel the
         /// control plane holds over ssh (#435): how that session stands. Nil for a host
         /// that dials it directly.
@@ -399,6 +393,11 @@ public extension DaemonAPI {
         }
     }
 
+    /// The environment of a machine or machine group.
+    enum MachineEnvironment: String, Codable, Sendable, CaseIterable {
+        case development, test, staging, production
+    }
+
     /// `machines/list` with a query (#5283): what the Machines page asks for (`MachineListQuery`).
     /// Every field is optional; a control plane with `machines/2` then answers `MachineList`.
     struct MachineListQuery: Codable, Sendable, Hashable {
@@ -415,9 +414,12 @@ public extension DaemonAPI {
         public var sort: Sort?
         public var limit: Int?
         public var cursor: String?
+        public var group: String?
+        public var environment: MachineEnvironment?
 
         public init(query: String? = nil, state: String? = nil, labels: [String]? = nil, provider: String? = nil,
-                    os: String? = nil, version: String? = nil, sort: Sort? = nil, limit: Int? = nil, cursor: String? = nil) {
+                    os: String? = nil, version: String? = nil, sort: Sort? = nil, limit: Int? = nil, cursor: String? = nil,
+                    group: String? = nil, environment: MachineEnvironment? = nil) {
             self.query = query
             self.state = state
             self.labels = labels
@@ -427,6 +429,8 @@ public extension DaemonAPI {
             self.sort = sort
             self.limit = limit
             self.cursor = cursor
+            self.group = group
+            self.environment = environment
         }
     }
 
@@ -625,6 +629,28 @@ public extension DaemonAPI {
         public var changed: Int
     }
 
+    struct MachineSetupRetryRequest: Codable, Sendable, Hashable {
+        public var host: MachineRef?
+        public var setupId: String?
+        public var step: MachineSetupStep.ID?
+
+        public init(host: MachineRef, step: MachineSetupStep.ID) {
+            self.host = host
+            self.step = step
+        }
+
+        public init(setupId: String) {
+            self.setupId = setupId
+            self.step = "join"
+        }
+    }
+
+    struct MachineSetupRetryResult: Codable, Sendable, Hashable {
+        public var state: MachineSetupStep.State?
+        public var attempt: Int64?
+        public var code: ControlCodeShown?
+    }
+
     struct MachineRequest: Codable, Sendable, Hashable {
         public var host: MachineRef
         public var purge: Bool?
@@ -655,48 +681,6 @@ public extension DaemonAPI {
             self.pin = pin
             self.controlKey = controlKey
             self.name = name
-        }
-    }
-
-    /// `machines/lendSignIn`.
-    struct LendSignIn: Codable, Sendable, Hashable {
-        public var host: MachineRef
-        public var from: MachineRef
-        public var runtime: String
-        public var allowed: Bool
-        public init(host: MachineRef, from: MachineRef, runtime: String, allowed: Bool) {
-            self.host = host
-            self.from = from
-            self.runtime = runtime
-            self.allowed = allowed
-        }
-    }
-
-    /// `tunnel/open`, from the borrowing host.
-    struct TunnelOpen: Codable, Sendable, Hashable {
-        public var runtime: String
-        public var ref: String
-        public init(runtime: String, ref: String) {
-            self.runtime = runtime
-            self.ref = ref
-        }
-    }
-
-    /// `relay/grant`'s request and answer: what the borrowing host's gate needs. The
-    /// stand-in holds no secret of the Mac's (S4).
-    struct RelayGrantRequest: Codable, Sendable, Hashable {
-        public var runtime: String
-        public init(runtime: String) { self.runtime = runtime }
-    }
-
-    struct RelayGrantReply: Codable, Sendable, Hashable {
-        public var runtime: String
-        public var caCertificate: String
-        public var standIn: String
-        public init(runtime: String, caCertificate: String, standIn: String) {
-            self.runtime = runtime
-            self.caCertificate = caCertificate
-            self.standIn = standIn
         }
     }
 

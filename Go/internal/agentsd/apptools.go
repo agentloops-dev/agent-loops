@@ -68,6 +68,7 @@ type appTool struct {
 func appToolCalls() []appTool {
 	return []appTool{
 		{"set_session_labels", (*Daemon).setSessionLabels},
+		{"set_session_refs", (*Daemon).setSessionRefs},
 		{"set_session_priority", (*Daemon).setSessionPriority},
 		{"lease_resource", (*Daemon).leaseResourceTool},
 		{"release_resource", (*Daemon).releaseResource},
@@ -75,6 +76,7 @@ func appToolCalls() []appTool {
 		{"wait_for_event", (*Daemon).waitForEvent},
 		{"cancel_wait", (*Daemon).cancelWait},
 		{"show_file", (*Daemon).showFile},
+		{"update_session_summary", (*Daemon).updateSessionSummary},
 		{"suggest_next_prompt", (*Daemon).suggestNextPrompt},
 		{"notify", (*Daemon).notify},
 		{"hang_up", (*Daemon).hangUp},
@@ -101,7 +103,6 @@ func appToolCalls() []appTool {
 		{"move_session", (*Daemon).moveSessionTool},
 		{"move_worktree", (*Daemon).moveWorktree},
 		{"drive_screen", (*Daemon).driveScreen},
-		{"check_folders", (*Daemon).dailyChecks},
 		{"docs_search", (*Daemon).docsSearchTool},
 		{"docs_read", (*Daemon).docsReadTool},
 		{"estimate_issue", (*Daemon).estimateIssueTool},
@@ -403,7 +404,7 @@ func writeJSON(w http.ResponseWriter, v any, session string) {
 
 // offeredTools is the tools this host lists to a session: the Swift host's, those it does,
 // each with the optional description AppService adds to every schema.
-func offeredTools(movesItself, bot, desktopControl, checks bool) []json.RawMessage {
+func offeredTools(movesItself, bot, desktopControl bool) []json.RawMessage {
 	var all []map[string]json.RawMessage
 	if err := json.Unmarshal(wire.AppTools, &all); err != nil {
 		log.Printf("app tools: %v", err)
@@ -419,11 +420,10 @@ func offeredTools(movesItself, bot, desktopControl, checks bool) []json.RawMessa
 		_ = json.Unmarshal(t["name"], &name) // a tool with no name keeps ""
 		// A bot's machine has no ask tools: nobody answers there (#1761, FR-032). A host
 		// with no agents-drive beside it, or with desktop control Off, has no drive_screen
-		// (#3004, host.desktop-control/1, FR-004). Only a session in the person's home
-		// folder, as the Daily checks' is, has check_folders (#3355). meeting_notes is added
-		// by appToolsList, for a meeting's session only (#7583).
+		// (#3004, host.desktop-control/1, FR-004). appToolsList adds meeting_notes only
+		// to a meeting's session (#7583).
 		if !done[name] || name == meetingNotesName || name == "move_worktree" && !movesItself || askTools[name] && bot ||
-			name == "drive_screen" && !desktopControl || name == "check_folders" && !checks {
+			name == "drive_screen" && !desktopControl {
 			continue
 		}
 		if alwaysLoadedTools[name] {
@@ -487,7 +487,7 @@ func (d *Daemon) appToolsHandle(ctx context.Context, g *appGrant, method string,
 // appToolsList is the reply to tools/list: the app's tools offered to this agent, and the
 // machine's browser tools.
 func (d *Daemon) appToolsList(g *appGrant) map[string]any {
-	tools := offeredTools(g.movesItself, d.isBot(), d.offersDriveScreen(), d.inPersonalHome(g.agent))
+	tools := offeredTools(g.movesItself, d.isBot(), d.offersDriveScreen())
 	if _, ok := d.meetingOfAgent(g.agent); ok {
 		if t, ok := meetingNotesTool(); ok {
 			tools = append(tools, t)
@@ -593,11 +593,7 @@ func (d *Daemon) setSessionLabels(id wire.UUID, args map[string]json.RawMessage)
 	if len(add) == 0 && len(remove) == 0 {
 		return "", Invalid("Nothing changed: give labels in add, remove, or both.")
 	}
-	a := d.Store.Agent(id)
-	if a == nil {
-		return "", &Error{Code: CodeNoSuchAgent, Message: "That conversation is not open any more, so nothing was changed."}
-	}
-	labels, err := changeLabelsAs(wire.SessionLabelOwnerAgent, a.Labels, add, remove, vocabulary(folderPath(a), d.Store.Agents()))
+	got, err := d.setRefLabels(id, add, remove, wire.SessionLabelOwnerAgent)
 	if err != nil {
 		msg := err.Error()
 		if e, ok := err.(*Error); ok {
@@ -605,8 +601,7 @@ func (d *Daemon) setSessionLabels(id wire.UUID, args map[string]json.RawMessage)
 		}
 		return "", Invalid("Nothing changed: %s", msg)
 	}
-	got := d.change(id, func(a *wire.Agent) { a.Labels = labels })
-	if got == nil || len(got.Labels) == 0 {
+	if len(got.Labels) == 0 {
 		return "This session has no labels now.", nil
 	}
 	var values []string

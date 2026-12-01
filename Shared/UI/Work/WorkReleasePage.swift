@@ -385,12 +385,7 @@ struct WorkReleasePage: View {
             }
             .linkStyle()
             .help(BuildTrendsLink.help(kind: "release"))
-            .alert(BuildTrendsLink.cannotOpen, isPresented: Binding(get: { trendsProblem != nil },
-                                                                    set: { if !$0 { trendsProblem = nil } })) {
-                Button("OK") { trendsProblem = nil }
-            } message: {
-                Text(trendsProblem ?? "")
-            }
+            .heldProblem(BuildTrendsLink.cannotOpen, problem: { trendsProblem }, dismiss: { trendsProblem = nil })
         }
     }
 
@@ -405,12 +400,7 @@ struct WorkReleasePage: View {
                 }
                 .linkStyle()
                 .help(DeploysLink.help(kind: "release"))
-                .alert(DeploysLink.cannotOpen, isPresented: Binding(get: { deploysProblem != nil },
-                                                                   set: { if !$0 { deploysProblem = nil } })) {
-                    Button("OK") { deploysProblem = nil }
-                } message: {
-                    Text(deploysProblem ?? "")
-                }
+                .heldProblem(DeploysLink.cannotOpen, problem: { deploysProblem }, dismiss: { deploysProblem = nil })
             }
         }
     }

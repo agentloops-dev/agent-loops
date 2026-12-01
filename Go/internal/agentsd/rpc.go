@@ -59,7 +59,6 @@ const (
 	CodeNoSuchAgent         = -32005
 	CodeNotSupported        = -32009
 	CodeNoSuchFolder        = -32012
-	CodeCredentialWanted    = -32036
 )
 
 // Invalid is a -32602 for params that do not say what the method needs.
@@ -149,14 +148,6 @@ func On[P, R any](d *Daemon, m wire.Method[P, R], h func(ctx context.Context, c 
 			}
 		}
 		return h(ctx, c, p)
-	}
-}
-
-// Quiet serves a method that this host accepts and has nothing to do for: a setting the
-// window pushes, a report it sends. It answers {}.
-func Quiet(d *Daemon, names ...string) {
-	for _, n := range names {
-		d.handlers[n] = func(context.Context, *Client, json.RawMessage) (any, error) { return wire.Empty{}, nil }
 	}
 }
 

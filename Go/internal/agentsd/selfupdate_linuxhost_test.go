@@ -215,7 +215,7 @@ func TestLinuxSelfUpdateRefusesAHostOfAnotherVersion(t *testing.T) {
 	r, _, _ := newLinuxRig(t, tarball, tarball)
 	r.u.Named("0.12.0")
 	s := r.until(t, wire.SelfUpdateStateFailed)
-	if s.Message == nil || !strings.Contains(*s.Message, "is not Agent Loops 0.12.0") || r.target(t) != r.oldName {
+	if s.Message == nil || !strings.Contains(*s.Message, "is not Dragon Rider 0.12.0") || r.target(t) != r.oldName {
 		t.Fatalf("%+v %s", s, r.target(t))
 	}
 }

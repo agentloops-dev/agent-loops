@@ -26,9 +26,9 @@ func TestReadyMadeSkillsFollowThePin(t *testing.T) {
 	set := readyMadeFixture()
 	newApp := set.Skills["start-a-new-app"]
 	_, workSkill := set.text("work-an-issue")
-	_, checksSkill := set.text("daily-checks")
+	_, sentrySkill := set.text("file-a-bug-from-sentry")
 	_, linkedSkill := set.text("fix-failed-checks")
-	if newApp == "" || workSkill == "" || checksSkill == "" || linkedSkill == "" {
+	if newApp == "" || workSkill == "" || sentrySkill == "" || linkedSkill == "" {
 		t.Fatal("the fixture has no such skills")
 	}
 
@@ -44,8 +44,8 @@ func TestReadyMadeSkillsFollowThePin(t *testing.T) {
 	write("work-an-issue", madeOlder)
 	markReadyMadeSkillMade(home, "work-an-issue", readyMadeSkillDigest(madeOlder))
 	// A skill the person edited: it stays.
-	edited := checksSkill + "\nMy own line.\n"
-	write("daily-checks", edited)
+	edited := sentrySkill + "\nMy own line.\n"
+	write("file-a-bug-from-sentry", edited)
 	// A link the person made: it stays a link.
 	mine := filepath.Join(t.TempDir(), "SKILL.md")
 	if err := os.WriteFile(mine, []byte("mine\n"), 0o600); err != nil {
@@ -62,7 +62,7 @@ func TestReadyMadeSkillsFollowThePin(t *testing.T) {
 	if !fileHas(t, skillPath("start-a-new-app"), newApp) || !fileHas(t, skillPath("work-an-issue"), workSkill) {
 		t.Fatal("an unedited skill was not updated")
 	}
-	if !fileHas(t, skillPath("daily-checks"), edited) {
+	if !fileHas(t, skillPath("file-a-bug-from-sentry"), edited) {
 		t.Fatal("the edited skill was changed")
 	}
 	if fi, err := os.Lstat(skillPath("fix-failed-checks")); err != nil || fi.Mode()&os.ModeSymlink == 0 || !fileHas(t, mine, "mine\n") {
@@ -72,7 +72,7 @@ func TestReadyMadeSkillsFollowThePin(t *testing.T) {
 	if made["start-a-new-app"] != readyMadeSkillDigest(newApp) || made["work-an-issue"] != readyMadeSkillDigest(workSkill) {
 		t.Fatalf("the record of what was made: %v", made)
 	}
-	if _, ok := made["daily-checks"]; ok {
+	if _, ok := made["file-a-bug-from-sentry"]; ok {
 		t.Fatal("an edited copy was recorded as made")
 	}
 

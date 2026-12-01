@@ -64,6 +64,20 @@ struct WireSchemaTests {
         keys.allSatisfy { object[$0] != nil }
     }
 
+    @Test func machineGroupResponsesKeepTheirFieldsAtTheTopLevel() throws {
+        let fields = """
+            "id":"group", "name":"Build", "provider":"digitalocean", "providerGroup":"pool",
+            "environment":"test", "owner":"owner", "rev":1
+            """
+        let page = try JSONValue.parse(Data("{\(fields), \"members\":[], \"next\":\"cursor\"}".utf8))
+        let summary = try JSONValue.parse(Data("{\(fields), \"memberCount\":2, \"machineCount\":1}".utf8))
+        #expect(try Self.through(DaemonAPI.MachineGroup.self)(page) == page)
+        #expect(try Self.through(DaemonAPI.MachineGroupSummary.self)(summary) == summary)
+        #expect(throws: DecodingError.self) {
+            try Self.through(DaemonAPI.MachineGroupSummary.self)(page)
+        }
+    }
+
     static let kinds: [Kind] = [
         Kind(name: "Agent", matches: { has($0, "id", "runtimeID", "cwd", "state", "createdAt") }, encode: through(Agent.self)),
         Kind(name: "TranscriptEntry", matches: { has($0, "id", "at", "kind") && $0.count <= 5 },
@@ -87,6 +101,30 @@ struct WireSchemaTests {
         "ToolCallContent": through(ToolCallContent.self),
         "WorkflowTrigger": through(WorkflowTrigger.self),
     ]
+
+    @Test func typedWorkRefsFitTheSchema() throws {
+        let schema = try WireSchema(Self.readSchema())
+        let key = SessionRefKey(provider: "github", instance: "github.com", scopeKind: "repository",
+                                scopeID: "owner/repo", itemKind: "issue", itemID: "12")
+        let ref = SessionRefInput(key: key)
+        let edit = DaemonAPI.SetRefsRequest(agentID: UUID(), add: [ref], keepLabels: ["OPS-42"], expectedRevision: 1)
+        var start = DaemonAPI.StartRequest(runtimeID: "codex", cwd: URL(filePath: "/p"), prompt: "Read issue 12")
+        start.worksOn = [ref]
+        #expect(schema.errors(try JSONValue.encoding(edit), against: "SetRefsRequest") == [])
+        #expect(schema.errors(try JSONValue.encoding(start), against: "StartRequest") == [])
+        #expect(try Self.through(SessionRefInput.self)(JSONValue.encoding(ref)) == JSONValue.encoding(ref))
+    }
+
+    @Test func controlStatusReadsAnOlderJoinCommandAndDropsIt() throws {
+        let schema = try WireSchema(Self.readSchema())
+        let current: JSONValue = ["name": "Local", "version": "1.0", "machineID": "local"]
+        let legacy: JSONValue = ["name": "Local", "version": "1.0", "machineID": "local", "joinCommand": "old command"]
+        let written = try Self.through(DaemonAPI.ControlStatus.self)(legacy)
+
+        #expect(written == current)
+        #expect(schema.errors(written, against: "ControlStatus") == [])
+        #expect(!schema.errors(legacy, against: "ControlStatus").isEmpty)
+    }
 
     static func walk(_ value: JSONValue, _ found: ([String: JSONValue]) -> Void) {
         switch value {
@@ -193,6 +231,19 @@ struct WireSchemaTests {
         #expect(schema.errors(try JSONValue.encoding(DaemonAPI.PersonaAddAnswer(persona: managed)), against: "PersonaAddAnswer") == [])
     }
 
+    @Test func artifactLineageRequestKeepsTheProjectAndVersion() throws {
+        let schema = try WireSchema(Self.readSchema())
+        let ref = "agents:artifact:relay#sha256:" + String(repeating: "a", count: 64)
+        let request = DaemonAPI.LineageWalkAllRequest(
+            node: .init(kind: "artifact", ref: ref), depth: 1, scope: .init(kind: .project, project: "relay")
+        )
+        let encoded = try JSONValue.encoding(request)
+        #expect(schema.errors(encoded, against: "LineageWalkAllRequest") == [])
+        #expect(encoded["scope"] == .object(["kind": .string("project"), "project": .string("relay")]))
+        #expect(encoded["node"]?["ref"] == .string(ref))
+        #expect(encoded["depth"]?.intValue == 1)
+    }
+
     /// The control plane's types (#1313), which the Go control plane now takes from the
     /// schema: a sample of each, with every field set, read with today's decoder and written
     /// with today's encoder, fits the schema and comes back whole, so neither has a field
@@ -211,8 +262,6 @@ struct WireSchemaTests {
             "Admitted": Self.through(DaemonAPI.Admitted.self),
             "ControlCodeShown": Self.through(DaemonAPI.ControlCodeShown.self),
             "MachineHello": Self.through(DaemonAPI.MachineHello.self),
-            "LendSignIn": Self.through(DaemonAPI.LendSignIn.self),
-            "TunnelOpen": Self.through(DaemonAPI.TunnelOpen.self),
             "ControlMoved": Self.through(DaemonAPI.ControlMoved.self),
             "ControlCapacityCopy": Self.through(DaemonAPI.ControlCapacityCopy.self),
             "ControlCapacityBoard": Self.through(DaemonAPI.ControlCapacityBoard.self),
@@ -275,9 +324,6 @@ struct WireSchemaTests {
             "SendPack": Self.through(DaemonAPI.SendPack.self),
             "SendReadRequest": Self.through(DaemonAPI.SendReadRequest.self),
             "SendRead": Self.through(DaemonAPI.SendRead.self),
-            "SendRequest": Self.through(DaemonAPI.SendRequest.self),
-            "SendSummary": Self.through(DaemonAPI.SendSummary.self),
-            "SendNotification": Self.through(DaemonAPI.SendNotification.self),
             "MoveNotification": Self.through(DaemonAPI.MoveNotification.self),
             "ActivityToken": Self.through(DaemonAPI.ActivityToken.self),
             // People and approve-to-join (#994).
@@ -377,6 +423,21 @@ struct WireSchemaTests {
             "MeetingAppended": Self.through(DaemonAPI.MeetingAppended.self),
             "MeetingSegmentsRequest": Self.through(DaemonAPI.MeetingSegmentsRequest.self),
             "MeetingSegmentsPage": Self.through(DaemonAPI.MeetingSegmentsPage.self),
+            // Meeting mode's screens on the Mac (#7585).
+            "MeetingListRequest": Self.through(DaemonAPI.MeetingListRequest.self),
+            "MeetingPage": Self.through(DaemonAPI.MeetingPage.self),
+            "MeetingSetSpeakerRequest": Self.through(DaemonAPI.MeetingSetSpeakerRequest.self),
+            "MeetingActionItemField": Self.through(DaemonAPI.MeetingActionItemField.self),
+            "MeetingActionItemIssue": Self.through(DaemonAPI.MeetingActionItemIssue.self),
+            "MeetingActionItemState": Self.through(DaemonAPI.MeetingActionItemState.self),
+            "MeetingActionItem": Self.through(DaemonAPI.MeetingActionItem.self),
+            "MeetingAuthor": Self.through(DaemonAPI.MeetingAuthor.self),
+            "MeetingNotes": Self.through(DaemonAPI.MeetingNotes.self),
+            "MeetingRead": Self.through(DaemonAPI.MeetingRead.self),
+            "MeetingRequest": Self.through(DaemonAPI.MeetingRequest.self),
+            "MeetingSetActionItemRequest": Self.through(DaemonAPI.MeetingSetActionItemRequest.self),
+            "MeetingSetNotesRequest": Self.through(DaemonAPI.MeetingSetNotesRequest.self),
+            "MeetingChangedNotification": Self.through(DaemonAPI.MeetingChangedNotification.self),
         ]
         let all = samples.objectValue ?? [:]
         #expect(Set(all.keys) == Set(types.keys), "a sample with no Swift type, or a type with no sample")

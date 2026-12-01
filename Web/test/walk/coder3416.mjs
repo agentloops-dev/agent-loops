@@ -108,15 +108,7 @@ try {
     // A turn on the machine, sent through the control plane as the clients send it.
     const host = (await hosts()).find((h) => h.name === workspace && h.state === "online");
     check(!!host, `the machine ${workspace} is online`);
-    const mac = (await hosts()).find((h) => h.name !== workspace && h.state === "online");
-    const lent = process.env.AGENT ? {} : await call("machines/lendSignIn", { host: host.id, from: mac.id, runtime: "claude", allowed: true });
-    check(!lent.error, `Claude's sign-in lent from ${mac.name}: ${JSON.stringify(lent).slice(0, 200)}`);
-    // Then as the window's Lending.swift: the Mac's host grants its relay, the server is offered it.
-    const grant = process.env.AGENT ? { result: {} } : await call("relay/grant", { runtime: "claude" }, 30_000, mac.id);
-    check(!grant.error, `relay granted: ${grant.error ? JSON.stringify(grant.error) : "yes"}`);
-    const offer = process.env.AGENT ? {} : await call("relay/offer", { runtime: "claude", socketPath: "tunnel",
-      caCertificate: grant.result?.caCertificate, standIn: grant.result?.standIn }, 30_000, host.id);
-    check(!offer.error, `relay offered: ${JSON.stringify(offer).slice(0, 200)}`);
+    // Claude must be signed in on the workspace before this step.
     const folder = "file:///home/coder/src/hello";
     const added = await call("folders/add", { folder }, 60_000, host.id);
     check(!added.error, `folder: ${JSON.stringify(added).slice(0, 200)}`);

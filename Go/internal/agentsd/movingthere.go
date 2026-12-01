@@ -9,7 +9,7 @@ import (
 
 // The moves to another machine under way (#4641): Move to Machine… answers once the move is
 // checked, and move/changed says how it goes, the branch's bytes and then the session, to
-// every client, as send/changed does for Send to (#4613). A client that connects mid-move
+// every client. A client that connects mid-move
 // finds them with agents/moves. Every move says so, whoever asked: the person, an agent's
 // move_session, or an agent that moves itself when its turn ends.
 

@@ -1,4 +1,4 @@
-// A machine page's Agent Loops sections (#5273, spec 5239 board 6), as the window's and the Remote's MachineAgentsSections:
+// A machine page's Dragon Rider sections (#5273, spec 5239 board 6), as the window's and the Remote's MachineAgentsSections:
 // the version the machine runs, since when, and the changes since the version before, newest first, with Show all; the
 // person's other machines, each with how far it is behind this one, which opens those changes; and the versions this
 // machine ran. Read from the control plane with machines/agents when the page opens, so it says when (#5139). How the machine updates itself (#6114) is read
@@ -76,7 +76,7 @@ export function MachineAgents({ store, host, name, asksUpdate }: { store: Store;
   return (
     <>
       <section class="machine-agents" aria-labelledby="machine-agents">
-        <h3 class="section-head" id="machine-agents" title="The version of Agent Loops this machine runs">{agentsTitle}</h3>
+        <h3 class="section-head" id="machine-agents" title="The version of Dragon Rider this machine runs">{agentsTitle}</h3>
         {!agents ? <p class="hint">{failure ?? "Loading…"}</p> : agents.version === "" ? <p class="hint">{noVersion}</p> : (
           <>
             <p class="agents-version"><span class="strong">{parts!.name}</span>{parts!.build && <span class="quiet"> {parts!.build}</span>}</p>

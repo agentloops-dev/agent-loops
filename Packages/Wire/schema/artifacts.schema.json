@@ -6,7 +6,7 @@
   "definitions": {
     "Artifact": {
       "type": "object",
-      "description": "An artifact's record (#5953, spec 5713 §1): its name, kind, labels and head. Its versions are OCI image manifests in the blob store.",
+      "description": "An artifact's record (#5953, spec 5713 \u00a71): its name, kind, labels and head. Its versions are OCI image manifests in the blob store.",
       "properties": {
         "id": {
           "type": "string",
@@ -62,6 +62,19 @@
         "updated": {
           "type": "string",
           "format": "date-time"
+        },
+        "size": {
+          "type": "integer",
+          "description": "Total bytes in the current version, when known."
+        },
+        "branches": {
+          "type": "object",
+          "additionalProperties": {
+            "$ref": "#/definitions/ArtifactBranchHeads"
+          }
+        },
+        "latestBranch": {
+          "type": "string"
         }
       },
       "required": [
@@ -77,9 +90,123 @@
       ],
       "additionalProperties": false
     },
+    "ArtifactBranchHeads": {
+      "type": "object",
+      "properties": {
+        "head": {
+          "type": "string"
+        },
+        "heads": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        }
+      },
+      "required": [
+        "head"
+      ],
+      "additionalProperties": false
+    },
+    "ArtifactDocumentAsk": {
+      "type": "object",
+      "description": "A machine reads or captures a bound document in one of its joined folders.",
+      "properties": {
+        "folder": {
+          "$ref": "core.schema.json#/definitions/URLString"
+        },
+        "topic": {
+          "type": "string"
+        },
+        "id": {
+          "type": "string"
+        },
+        "path": {
+          "type": "string"
+        },
+        "mode": {
+          "type": "string"
+        },
+        "branch": {
+          "type": "string"
+        },
+        "revision": {
+          "type": "string"
+        },
+        "head": {
+          "type": "string"
+        },
+        "knownContent": {
+          "type": "string"
+        },
+        "captureID": {
+          "type": "string"
+        },
+        "capture": {
+          "type": "string"
+        },
+        "author": {
+          "type": "string"
+        },
+        "cursor": { "type": "string" },
+        "layer": {
+          "$ref": "#/definitions/ArtifactLayerPut"
+        }
+      },
+      "required": [
+        "folder",
+        "topic",
+        "id",
+        "path",
+        "mode"
+      ],
+      "additionalProperties": false
+    },
+    "ArtifactDocumentBinding": {
+      "type": "object",
+      "description": "An owned document to check out in the joined folder.",
+      "properties": {
+        "id": { "type": "string" },
+        "path": { "type": "string" }
+      },
+      "required": ["id", "path"],
+      "additionalProperties": false
+    },
+    "ArtifactDocumentState": {
+      "type": "object",
+      "description": "The bound document head, or the accepted capture when the request contains bytes.",
+      "properties": {
+        "head": {
+          "type": "string"
+        },
+        "content": {
+          "type": "string"
+        },
+        "diverged": {
+          "type": "boolean"
+        },
+        "restore": {
+          "type": "boolean"
+        },
+        "bindings": {
+          "type": "array",
+          "items": { "$ref": "#/definitions/ArtifactDocumentBinding" }
+        },
+        "next": { "type": "string" },
+        "layer": {
+          "$ref": "#/definitions/ArtifactLayer"
+        }
+      },
+      "required": [
+        "head",
+        "content",
+        "diverged"
+      ],
+      "additionalProperties": false
+    },
     "ArtifactGet": {
       "type": "object",
-      "description": "artifacts/get: an artifact by its ref, the head for a name (agents:artifact:<topic>#<id>) or one version for a digest (agents:artifact:<topic>#sha256:…).",
+      "description": "artifacts/get: an artifact by its ref, the head for a name (agents:artifact:<topic>#<id>) or one version for a digest (agents:artifact:<topic>#sha256:\u2026).",
       "properties": {
         "ref": {
           "type": "string"
@@ -87,6 +214,10 @@
         "content": {
           "type": "boolean",
           "description": "Also send each layer's bytes, at most 24 MiB in all; a larger version is refused."
+        },
+        "projectScoped": {
+          "type": "boolean",
+          "description": "Require the artifacts feature and access to an existing project."
         }
       },
       "required": [
@@ -178,6 +309,182 @@
       ],
       "additionalProperties": false
     },
+    "ArtifactListAsk": {
+      "type": "object",
+      "description": "Read one page of the artifacts in a project.",
+      "properties": {
+        "topic": {
+          "type": "string"
+        },
+        "name": {
+          "type": "string"
+        },
+        "kind": {
+          "$ref": "#/definitions/ArtifactKind"
+        },
+        "label": {
+          "type": "string"
+        },
+        "cursor": {
+          "type": "string"
+        },
+        "limit": {
+          "type": "integer"
+        },
+        "changedSince": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "topic"
+      ],
+      "additionalProperties": false
+    },
+    "ArtifactListPage": {
+      "type": "object",
+      "description": "Project artifact summaries and the cursor for the next page.",
+      "properties": {
+        "artifacts": {
+          "type": "array",
+          "items": {
+            "$ref": "#/definitions/Artifact"
+          }
+        },
+        "next": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "artifacts"
+      ],
+      "additionalProperties": false
+    },
+    "ArtifactPolicyAsk": {
+      "type": "object",
+      "properties": {
+        "topic": {
+          "type": "string"
+        },
+        "id": {
+          "type": "string"
+        },
+        "number": {
+          "type": "integer"
+        }
+      },
+      "required": [
+        "topic"
+      ],
+      "additionalProperties": false
+    },
+    "ArtifactPolicyResult": {
+      "type": "object",
+      "properties": {
+        "revision": {
+          "type": "string"
+        },
+        "configured": {
+          "$ref": "#/definitions/ArtifactPolicyRules"
+        },
+        "effective": {
+          "$ref": "#/definitions/ArtifactPolicyRules"
+        },
+        "enforcement": {
+          "type": "string"
+        },
+        "lockMode": {
+          "type": "string",
+          "enum": [
+            "retention",
+            "compliance"
+          ]
+        },
+        "retainUntil": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "hold": {
+          "type": "boolean"
+        },
+        "notice": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "revision",
+        "configured",
+        "effective",
+        "enforcement"
+      ],
+      "additionalProperties": false
+    },
+    "ArtifactPolicyRules": {
+      "type": "object",
+      "properties": {
+        "mutability": {
+          "type": "string",
+          "enum": [
+            "new-version-only",
+            "immutable"
+          ]
+        },
+        "retainDays": {
+          "type": "integer"
+        },
+        "mode": {
+          "type": "string",
+          "enum": [
+            "retention",
+            "compliance"
+          ]
+        }
+      },
+      "required": [
+        "mutability",
+        "retainDays"
+      ],
+      "additionalProperties": false
+    },
+    "ArtifactPolicySet": {
+      "type": "object",
+      "properties": {
+        "topic": {
+          "type": "string"
+        },
+        "id": {
+          "type": "string"
+        },
+        "number": {
+          "type": "integer"
+        },
+        "revision": {
+          "type": "string"
+        },
+        "policy": {
+          "$ref": "#/definitions/ArtifactPolicyRules"
+        },
+        "mode": {
+          "type": "string",
+          "enum": [
+            "retention",
+            "compliance"
+          ]
+        },
+        "retainUntil": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "hold": {
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "topic",
+        "revision"
+      ],
+      "additionalProperties": false
+    },
     "ArtifactPut": {
       "type": "object",
       "description": "artifacts/put: a new version of an artifact, or its first, which makes the record. At most 64 layers and 24 MiB in all.",
@@ -202,6 +509,10 @@
             "type": "string"
           },
           "description": "Free labels, key to value: at most 32, a key at most 64 bytes and a value at most 256. A version carries them as dev.agentloops.label.<key> annotations."
+        },
+        "subject": {
+          "type": "string",
+          "description": "Stored artifact ref in the same topic. The server pins the subject to its version digest for Built from lineage."
         },
         "parents": {
           "type": "array",
@@ -229,6 +540,10 @@
           "items": {
             "$ref": "#/definitions/ArtifactLayerPut"
           }
+        },
+        "resolutionBranch": {
+          "type": "string",
+          "description": "Resolve the current competing heads on this tracked branch. Parents must match the entire current head set."
         }
       },
       "required": [
@@ -259,6 +574,30 @@
       ],
       "additionalProperties": false
     },
+    "ArtifactRestore": {
+      "type": "object",
+      "description": "Append a copy of an older version when the selected artifact still has the expected head.",
+      "properties": {
+        "ref": {
+          "type": "string"
+        },
+        "version": {
+          "type": "string"
+        },
+        "expectedHead": {
+          "type": "string"
+        },
+        "branch": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "ref",
+        "version",
+        "expectedHead"
+      ],
+      "additionalProperties": false
+    },
     "ArtifactVersion": {
       "type": "object",
       "description": "One version: its manifest, as the record and the log say it.",
@@ -274,7 +613,7 @@
         },
         "ref": {
           "type": "string",
-          "description": "agents:artifact:<topic>#sha256:…: the immutable form."
+          "description": "agents:artifact:<topic>#sha256:\u2026: the immutable form."
         },
         "parents": {
           "type": "array",
@@ -303,6 +642,29 @@
             "$ref": "#/definitions/ArtifactLayer"
           },
           "description": "Its files; absent in a listing."
+        },
+        "retainUntil": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "hold": {
+          "type": "boolean"
+        },
+        "enforcement": {
+          "type": "string"
+        },
+        "lockMode": {
+          "type": "string",
+          "enum": [
+            "retention",
+            "compliance"
+          ]
+        },
+        "branch": {
+          "type": "string"
+        },
+        "revision": {
+          "type": "string"
         }
       },
       "required": [
@@ -349,6 +711,13 @@
         "limit": {
           "type": "integer",
           "description": "At most 100; 0 is 50."
+        },
+        "projectScoped": {
+          "type": "boolean",
+          "description": "Require the artifacts feature and access to an existing project."
+        },
+        "branch": {
+          "type": "string"
         }
       },
       "required": [

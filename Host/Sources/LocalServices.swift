@@ -204,7 +204,7 @@ struct LocalServices {
         }
         #endif
         guard FileManager.default.isExecutableFile(atPath: arguments[0]) else {
-            return .failed("This copy of Agent Loops has no \(URL(fileURLWithPath: arguments[0]).lastPathComponent) in it.")
+            return .failed("This copy of Dragon Rider has no \(URL(fileURLWithPath: arguments[0]).lastPathComponent) in it.")
         }
         let folder = switch job {
         case .control: paths.controlHome

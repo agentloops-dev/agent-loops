@@ -6,6 +6,21 @@ import SwiftUI
 /// (auto/state); a change goes to every machine (FR-017).
 struct AutoSettingsView: View {
     @Environment(AppModel.self) private var model
+    @State private var pendingSelection: AutoSettings?
+    @State private var failedPatch: JSONValue?
+    @State private var saveProblem: String?
+
+    private var selection: AutoSettings {
+        pendingSelection ?? model.userScope.auto ?? model.autoSettings
+    }
+
+    private var weighted: Bool { selection.selectionMode == .weighted }
+
+    private var canEditSelection: Bool {
+        guard model.autoSelectionWritesSupported == true,
+              let host = model.thisMacHostID else { return false }
+        return model.controlPlaneHosts?.first { $0.id == host }?.capabilities?.contains(Capability.autoWeights1) == true
+    }
 
     /// The runtimes in the person's order, as the Mappings list them.
     private var order: [String] {
@@ -15,13 +30,25 @@ struct AutoSettingsView: View {
 
     var body: some View {
         Form {
+            selectionSection
+            continuationSection
             Section {
-                ForEach(order, id: \.self) { runtimeID in
-                    runtimeRow(runtimeID)
+                if weighted {
+                    ForEach(order, id: \.self) { runtimeID in
+                        runtimeRow(runtimeID)
+                    }
+                } else {
+                    ForEach(order, id: \.self) { runtimeID in
+                        runtimeRow(runtimeID)
+                            .contextMenu {
+                                Button("Move Up") { move(runtimeID, by: -1) }.disabled(order.first == runtimeID)
+                                Button("Move Down") { move(runtimeID, by: 1) }.disabled(order.last == runtimeID)
+                            }
+                            .accessibilityAction(named: "Move Up") { move(runtimeID, by: -1) }
+                            .accessibilityAction(named: "Move Down") { move(runtimeID, by: 1) }
+                    }
+                    .reorderable()
                 }
-                // A grouped Form is no List, so `onMove` never starts a drag on the Mac
-                // (#6889): the container's own reorder does, in a Form too.
-                .reorderable()
             } header: {
                 HStack(alignment: .firstTextBaseline) {
                     Text(LevelWords.runtimesTitle)
@@ -30,7 +57,7 @@ struct AutoSettingsView: View {
                     if let read = model.runtimes.map(\.checkedAt).min() { LastUpdateText(read: read) }
                 }
             } footer: {
-                Text(LevelWords.runtimesFooter)
+                if !weighted { Text(LevelWords.runtimesFooter) }
             }
             .paperListRow()
             ForEach(AutoField.allCases, id: \.self) { field in
@@ -45,6 +72,7 @@ struct AutoSettingsView: View {
             }
         }
         .reorderContainer(for: String.self, itemID: \.self) { difference in
+            guard !weighted, pendingSelection == nil else { return }
             let moving = Set(difference.sources)
             var ids = order.filter { !moving.contains($0) }
             let moved = order.filter { moving.contains($0) }
@@ -54,6 +82,7 @@ struct AutoSettingsView: View {
             }
             setOrder(ids)
         }
+        .disabled(pendingSelection != nil)
         .paperForm()
         .task {
             await model.refreshRuntimes()
@@ -62,31 +91,151 @@ struct AutoSettingsView: View {
         }
     }
 
-    private func runtimeRow(_ runtimeID: String) -> some View {
-        let status = model.runtimes.first { $0.id == runtimeID }
-        let included = !model.autoSettings.excluded.contains(runtimeID)
-        return HStack(spacing: 10) {
-            Image(icon: "line.3.horizontal")
-                .foregroundStyle(.tertiary)
-                .accessibilityHidden(true)
-            Toggle(isOn: Binding(get: { included }, set: { on in
-                Task { await model.setAutoSettings(model.autoSettings.including(runtimeID, on)) }
+    private var selectionSection: some View {
+        Section {
+            Picker("Method", selection: Binding(get: { selection.selectionMode ?? .ordered }, set: { mode in
+                save(.object(["selectionMode": .string(mode.rawValue)]))
             })) {
-                VStack(alignment: .leading, spacing: 1) {
-                    Text(PromptWords.runtimeName(runtimeID))
-                    Text(LevelWords.state(status, allowances: model.runtimeAllowances))
-                        .appText(.fine)
-                        .foregroundStyle(.secondary)
+                Text("Ordered").tag(AutoSelectionMode.ordered)
+                Text("Weighted").tag(AutoSelectionMode.weighted)
+            }
+            .disabled(!canEditSelection || model.userScope.settings == nil)
+            if let saveProblem {
+                LabeledContent {
+                    if let failedPatch {
+                        Button("Retry") { save(failedPatch) }
+                    }
+                } label: {
+                    Text(saveProblem)
                 }
             }
-            .accessibilityLabel("\(LevelWords.include) \(PromptWords.runtimeName(runtimeID))")
+        } header: {
+            HStack(alignment: .firstTextBaseline) {
+                Text("Runtime selection")
+                Spacer(minLength: 16)
+                if let read = model.userScope.readAt { LastUpdateText(read: read) }
+            }
+        } footer: {
+            if !canEditSelection, model.autoSelectionWritesSupported != nil, !model.controlPlaneAway {
+                Text("Update this machine and the control plane to edit weighted selection.")
+            } else if let revision = model.userScope.auto?.selectionRevision, revision != model.autoSettings.selectionRevision {
+                Text("Settings are saved and waiting for this machine.")
+            } else if weighted {
+                Text("A higher weight gives an eligible runtime a greater chance. A weight of 0 leaves it out.")
+            } else {
+                Text("Auto tries the included runtimes in this order.")
+            }
         }
-        .contextMenu {
-            Button("Move Up") { move(runtimeID, by: -1) }.disabled(order.first == runtimeID)
-            Button("Move Down") { move(runtimeID, by: 1) }.disabled(order.last == runtimeID)
+        .paperListRow()
+    }
+
+    private var continuationSection: some View {
+        Section {
+            Picker("When allowance runs out", selection: Binding<AllowanceContinuation?>(
+                get: { selection.allowanceContinuation },
+                set: { choice in
+                    guard let choice, choice != selection.allowanceContinuation else { return }
+                    save(.object(["allowanceContinuation": .string(choice.rawValue)]))
+                }
+            )) {
+                if selection.allowanceContinuation == nil {
+                    Text("Use existing settings").tag(nil as AllowanceContinuation?)
+                }
+                ForEach(AllowanceContinuation.allCases, id: \.self) { choice in
+                    Text(choice.title).tag(Optional(choice))
+                }
+            }
+        } footer: {
+            if selection.allowanceContinuation == nil {
+                Text("Existing folder and workflow waits apply until you choose an option.")
+            } else {
+                Text("This choice applies to future allowance stops.")
+            }
         }
-        .accessibilityAction(named: "Move Up") { move(runtimeID, by: -1) }
-        .accessibilityAction(named: "Move Down") { move(runtimeID, by: 1) }
+        .disabled(!model.allowanceContinuationWritesSupported || model.userScope.settings == nil)
+        .paperListRow()
+    }
+
+    private func save(_ patch: JSONValue) {
+        let continuation = patch["allowanceContinuation"]?.stringValue.flatMap(AllowanceContinuation.init(rawValue:))
+        guard pendingSelection == nil, continuation == nil ? canEditSelection : model.allowanceContinuationWritesSupported else { return }
+        var wanted = selection
+        if let mode = patch["selectionMode"]?.stringValue {
+            wanted.selectionMode = AutoSelectionMode(rawValue: mode)
+        }
+        if let weights = patch["weights"]?.objectValue {
+            var values = wanted.weights ?? [:]
+            for (id, weight) in weights {
+                values[id] = weight.intValue
+            }
+            wanted.weights = values
+        }
+        if let continuation { wanted.allowanceContinuation = continuation }
+        pendingSelection = wanted
+        failedPatch = nil
+        saveProblem = nil
+        Task {
+            if let failure = await model.userScope.patchAuto(patch, on: model.controlRequests) {
+                saveProblem = failure
+                failedPatch = patch
+            }
+            pendingSelection = nil
+        }
+    }
+
+    private func runtimeRow(_ runtimeID: String) -> some View {
+        let status = model.runtimes.first { $0.id == runtimeID }
+        let name = PromptWords.runtimeName(runtimeID)
+        let included = Binding(get: { !model.autoSettings.excluded.contains(runtimeID) }, set: { on in
+            Task { await model.setAutoSettings(model.autoSettings.including(runtimeID, on)) }
+        })
+        let label = VStack(alignment: .leading, spacing: 1) {
+            Text(name)
+            Text(LevelWords.state(status, allowances: model.runtimeAllowances))
+                .appText(.fine)
+                .foregroundStyle(.secondary)
+        }
+        return HStack(spacing: 10) {
+            if weighted {
+                label
+                Spacer(minLength: 8)
+                Toggle(LevelWords.include, isOn: included)
+                    .labelsHidden()
+                    .accessibilityLabel("\(LevelWords.include) \(name)")
+                weightControls(runtimeID)
+            } else {
+                Image(icon: "line.3.horizontal")
+                    .foregroundStyle(.tertiary)
+                    .accessibilityHidden(true)
+                Toggle(isOn: included) { label }
+                    .accessibilityLabel("\(LevelWords.include) \(name)")
+            }
+        }
+    }
+
+    private func weightControls(_ runtimeID: String) -> some View {
+        let weight = selection.weights?[runtimeID] ?? 1
+        let label = PromptWords.runtimeName(runtimeID)
+        return HStack(spacing: 8) {
+            Text("Weight")
+            TextField("Weight for \(label)", value: Binding(get: { weight }, set: { value in
+                guard value != weight else { return }
+                guard (0...100).contains(value) else {
+                    failedPatch = nil
+                    saveProblem = "Enter a whole number from 0 to 100."
+                    return
+                }
+                save(.object(["weights": .object([runtimeID: .int(value)])]))
+            }), format: .number.grouping(.never))
+            .labelsHidden()
+            .textFieldStyle(.roundedBorder)
+            .frame(width: 54)
+            Button("Reset") { save(.object(["weights": .object([runtimeID: .null])])) }
+                .accessibilityLabel("Reset weight for \(label)")
+                .disabled(selection.weights?[runtimeID] == nil)
+        }
+        .fixedSize(horizontal: true, vertical: false)
+        .disabled(!canEditSelection)
     }
 
     private func move(_ runtimeID: String, by step: Int) {

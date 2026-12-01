@@ -147,9 +147,6 @@ public struct MachineRecord: Codable, Hashable, Sendable, Identifiable {
     public var installed: Bool
     /// The machine it runs on, so a window can tell a host on its own Mac (R11).
     public var machineID: String?
-    /// The hosts whose sign-in this host may use, by runtime, relayed through the control
-    /// plane (058, T091): an operator said yes to each.
-    public var signInFrom: [String: MachineRef]?
     public var owner: PersonID?
     /// As `ClientRecord.rev`.
     public var rev: Int

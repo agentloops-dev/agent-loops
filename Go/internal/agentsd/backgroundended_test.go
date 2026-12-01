@@ -266,7 +266,7 @@ func TestAdoptedBackgroundEndsAfterARestart(t *testing.T) {
 	}
 	waitFor(t, "the prompt's turn", func() bool {
 		for _, u := range userMessages(d, id) {
-			if strings.HasPrefix(u, "Your background commands ended while Agent Loops restarted") {
+			if strings.HasPrefix(u, "Your background commands ended while Dragon Rider restarted") {
 				return d.Store.Agent(id).State == wire.AgentStateFinished
 			}
 		}

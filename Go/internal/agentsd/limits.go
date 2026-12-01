@@ -4,6 +4,7 @@ import (
 	"cmp"
 	"errors"
 	"log"
+	"maps"
 	"regexp"
 	"slices"
 	"strings"
@@ -233,7 +234,14 @@ func wordsLimit(runtimeID string, code *int, message, said string) limitKind {
 			return limitSpent
 		}
 	case "grok":
-		if says(func(s string) bool { return strings.Contains(strings.ToLower(s), "usage balance exhausted") }) {
+		// A provider error that carries a code still matches the spent-balance
+		// sentence in its message, so a real refusal is unchanged (#7714). The
+		// turn's own words are a refusal only when the short error line is the
+		// whole trimmed reply. A longer reply that quotes it stays available.
+		if code != nil && strings.Contains(strings.ToLower(message), "usage balance exhausted") {
+			return limitSpent
+		}
+		if says(func(s string) bool { return strings.EqualFold(s, "Error: Usage balance exhausted") }) {
 			return limitSpent
 		}
 	case "opencode":
@@ -337,11 +345,8 @@ func (d *Daemon) markOut(key string, why wire.AllowanceStateOutReason, until *wi
 }
 
 func (d *Daemon) raiseAllowanceOut(key, reason string, s wire.AllowanceState) {
-	runtimeID, _, _ := strings.Cut(key, ":")
-	details := map[string]string{"runtime": runtimeID, "reason": reason}
-	if id := keyAccount(key); id != "" {
-		details["account"] = id
-	}
+	details := allowanceEventDetails(key)
+	details["reason"] = reason
 	if o := s.Status.Out; o != nil && o.RetryAfter != nil {
 		details["retry_after"] = o.RetryAfter.Time().UTC().Format(time.RFC3339)
 	}
@@ -378,16 +383,6 @@ func (d *Daemon) applyLimit(l *live, lim limit, worked bool) (why wire.EndedReas
 			note = name + "’s allowance ran out. Its provider says it resets at " + poolTime(lim.resetsAt.Time(), at) + "; the app checks before using it again."
 		}
 		d.record(l.id, runtimeNote(note))
-		// The wait's own turn refused again: it waits again, for the next time (#1859).
-		l.mu.Lock()
-		sent := l.lastSent
-		l.mu.Unlock()
-		// So does a workflow's run or a helper set to (#1918): nobody watches those.
-		if sentToContinue(sent) || d.continuesByItself(a) {
-			if _, err := d.waitForAllowance(l.id, key); err != nil {
-				log.Printf("limits: %s cannot wait for its allowance: %v", l.id, err)
-			}
-		}
 		return wire.EndedReasonAllowanceSpent, true, time.Time{}
 	case limitCreditGone:
 		s := d.markOut(key, wire.AllowanceStateOutReasonCreditUsedUp, nil, wire.AllowanceStateSourceWords, nil)
@@ -500,15 +495,21 @@ func (d *Daemon) notePlanWindow(l *live, key string, w *wire.RateLimitInfo) {
 	l.mu.Lock()
 	l.rateLimit = w
 	l.mu.Unlock()
-	at := time.Now()
+	// Keep crossing events in the order of their readings. Raising an event can
+	// start a workflow, so release allowMu before raising it.
+	d.allowReadingMu.Lock()
+	defer d.allowReadingMu.Unlock()
+	at := nowFunc()
 	t := wire.DateOf(at)
 	changed := false
+	var crossing *wire.EventDraft
 	d.allowMu.Lock()
 	states := d.allowancesLocked()
 	s, ok := states[key]
 	if !ok {
 		s = availableState(key)
 	}
+	previousLow := d.allowLow[key]
 	if w.RateLimitType != nil || w.ResetsAt != nil || w.Utilization != nil {
 		r := wire.AllowanceReading{Window: w.RateLimitType, Used: w.Utilization, ResetsAt: w.ResetsAt, Spent: rateLimitRejected(w),
 			NearlySpent: w.Status != nil && *w.Status == "allowed_warning", At: t}
@@ -516,6 +517,10 @@ func (d *Daemon) notePlanWindow(l *live, key string, w *wire.RateLimitInfo) {
 			u := *r.Used / 100
 			r.Used = &u
 		}
+		var windows map[string]bool
+		windows, crossing = allowanceCrossing(key, previousLow, r)
+		d.allowLow[key] = windows
+		changed = !maps.Equal(windows, previousLow)
 		if b := s.Reading; b == nil || !sameReading(*b, r) || at.Sub(b.At.Time()) >= readingKeptFor {
 			s.Reading, changed = &r, true
 		}
@@ -529,9 +534,15 @@ func (d *Daemon) notePlanWindow(l *live, key string, w *wire.RateLimitInfo) {
 	}
 	if changed {
 		states[key] = s
-		d.saveAllowancesLocked()
+		if !d.saveAllowancesLocked() {
+			d.allowLow[key] = previousLow
+			crossing = nil
+		}
 	}
 	d.allowMu.Unlock()
+	if crossing != nil {
+		d.raise(*crossing)
+	}
 	if changed {
 		d.tellAllowances()
 	}
@@ -593,19 +604,6 @@ func withWeek(weeks []wire.AllowanceReading, r wire.AllowanceReading) ([]wire.Al
 	}), true
 }
 
-// withWeeks is weeks with each of more taken in, as withWeek takes one: another machine's
-// weeks of a shared sign-in (pool/applyAllowances). True when one of them was news.
-func withWeeks(weeks, more []wire.AllowanceReading) ([]wire.AllowanceReading, bool) {
-	changed := false
-	for _, r := range more {
-		var ok bool
-		if weeks, ok = withWeek(weeks, r); ok {
-			changed = true
-		}
-	}
-	return weeks, changed
-}
-
 func sameReading(a, b wire.AllowanceReading) bool {
 	eq := func(x, y *float64) bool { return (x == nil) == (y == nil) && (x == nil || *x == *y) }
 	es := func(x, y *string) bool { return (x == nil) == (y == nil) && (x == nil || *x == *y) }
@@ -634,7 +632,7 @@ func (l *live) retryLater(at time.Time) {
 		moved := l.stops != stops || l.turnSeq != seq
 		l.mu.Unlock()
 		a := l.d.Store.Agent(l.id)
-		if moved || a == nil || a.State != wire.AgentStateStopped || a.EndedReason == nil || *a.EndedReason != wire.EndedReasonRateLimited ||
+		if moved || a == nil || (a.PredecessorID != nil && !l.d.allowanceFirstTurnAccepted(a)) || a.State != wire.AgentStateStopped || a.EndedReason == nil || *a.EndedReason != wire.EndedReasonRateLimited ||
 			a.ArchivedAt != nil || len(a.QueuedPrompts) > 0 {
 			return
 		}

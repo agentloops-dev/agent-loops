@@ -28,6 +28,9 @@ KINDS = set(SECTIONS) | {"index", "legal"}
 LEGAL = {"privacy.md", "terms.md"}
 IMAGE_SUFFIXES = {".png", ".jpg", ".jpeg", ".gif", ".svg", ".webp"}
 IMAGE_LIMIT = 400 * 1024
+# Goal and lane records (#8021): in docs/ for the app's Docs, left out of the site by
+# exclude_docs in mkdocs.yml, so not pages.
+NOT_PAGES = {"goals", "lanes"}
 
 REPO_LINK = re.compile(r"github\.com/(alexec|agentloops-dev)/(Agents|agent-loops)(?![\w-])", re.I)
 PRIVATE = [
@@ -229,6 +232,8 @@ def main():
     problems = Problems(root)
     pages, images = [], []
     for directory, subdirectories, files in os.walk(docs):
+        if directory == docs:
+            subdirectories[:] = [d for d in subdirectories if d not in NOT_PAGES]
         subdirectories.sort()
         for name in sorted(files):
             path = os.path.join(directory, name)

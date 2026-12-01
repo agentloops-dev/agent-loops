@@ -262,6 +262,7 @@ export function leadStart(start: ForgeStart, url: string | undefined): ForgeStar
   const first = start.prompt.split("\n", 1)[0] ?? start.prompt;
   const lead = "Lead this epic";
   return {
+    ...(start.worksOn ? { worksOn: start.worksOn } : {}),
     prompt: `${first}\n\n${lead}${url ? `: ${url}` : "."}`,
     labels: [...start.labels, ...start.labels.includes("lead") ? [] : ["lead"]],
   };

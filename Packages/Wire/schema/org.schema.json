@@ -945,7 +945,7 @@
         },
         "publicKey": {
           "$ref": "core.schema.json#/definitions/Base64",
-          "description": "With an `s:<client>` identity (#995): the key of the client that signs in, X9.63. The exchange's MAC is under the ECDH of it and the control plane's key, as a paired client's is."
+          "description": "For an `s:<client>` identity, the signing-in client's X9.63 key. For a `j:<setup>-0` identity, the guest key to register for a pending join. The pending guest also proves its first-boot credential."
         }
       },
       "required": [
@@ -981,6 +981,10 @@
         },
         "command": {
           "type": "string"
+        },
+        "setupId": {
+          "type": "string",
+          "description": "The pending setup that owns this install command, when the client asked for one."
         }
       },
       "required": [
@@ -1077,6 +1081,12 @@
     "ControlMachine": {
       "type": "object",
       "properties": {
+        "group": {
+          "type": "string"
+        },
+        "environment": {
+          "$ref": "machines.schema.json#/definitions/MachineEnvironment"
+        },
         "id": {
           "$ref": "machines.schema.json#/definitions/MachineRef"
         },
@@ -1097,12 +1107,6 @@
         },
         "machineID": {
           "type": "string"
-        },
-        "signInFrom": {
-          "type": "object",
-          "additionalProperties": {
-            "$ref": "machines.schema.json#/definitions/MachineRef"
-          }
         },
         "tunnel": {
           "$ref": "machines.schema.json#/definitions/MachineTunnel"
@@ -1381,47 +1385,12 @@
         "person": {
           "$ref": "#/definitions/ControlPerson",
           "description": "Who this client belongs to (#994)."
-        },
-        "joinCommand": {
-          "type": "string",
-          "description": "The one line to run on a server so that it asks to join as this client's person, with no code (#994)."
         }
       },
       "required": [
         "name",
         "version",
         "machineID"
-      ],
-      "additionalProperties": false
-    },
-    "CredentialsOffer": {
-      "type": "object",
-      "properties": {
-        "runtimes": {
-          "type": "array",
-          "items": {
-            "type": "string"
-          }
-        },
-        "ownSignInOnly": {
-          "type": "boolean"
-        },
-        "notRelayed": {
-          "type": "object",
-          "additionalProperties": {
-            "$ref": "#/definitions/SignInWantedReason"
-          }
-        },
-        "signIns": {
-          "type": "array",
-          "items": {
-            "type": "string"
-          }
-        }
-      },
-      "required": [
-        "runtimes",
-        "ownSignInOnly"
       ],
       "additionalProperties": false
     },
@@ -2528,37 +2497,20 @@
         },
         "project": {
           "type": "string"
+        },
+        "origin": {
+          "type": "string",
+          "description": "The origin clone address without credentials."
+        },
+        "branch": {
+          "type": "string",
+          "description": "The local origin default branch, or the checked-out branch."
         }
       },
       "required": [
         "folder",
         "name",
         "project"
-      ],
-      "additionalProperties": false
-    },
-    "LendSignIn": {
-      "type": "object",
-      "description": "machines/lendSignIn (T091).",
-      "properties": {
-        "host": {
-          "$ref": "machines.schema.json#/definitions/MachineRef"
-        },
-        "from": {
-          "$ref": "machines.schema.json#/definitions/MachineRef"
-        },
-        "runtime": {
-          "type": "string"
-        },
-        "allowed": {
-          "type": "boolean"
-        }
-      },
-      "required": [
-        "host",
-        "from",
-        "runtime",
-        "allowed"
       ],
       "additionalProperties": false
     },
@@ -3295,6 +3247,12 @@
       "type": "object",
       "description": "machines/list (#5283): what to show, as the Machines page asks for it. Every field is optional; with none, the answer is the plain array of up to 200 machines, as before. `query` matches a name, id or label, any case. `state`, `provider`, `os` and `version` each match one value; `labels` matches a machine that has every one. `sort` is name (the default), state, lastSeen (latest first) or version. `limit` is 1 to 200 (default 200); `cursor` is the previous answer's `next`.",
       "properties": {
+        "group": {
+          "type": "string"
+        },
+        "environment": {
+          "$ref": "machines.schema.json#/definitions/MachineEnvironment"
+        },
         "query": {
           "type": "string"
         },
@@ -3519,6 +3477,7 @@
       "type": "object",
       "description": "The organisation's policy (#998, spec 998 FR-001, FR-002): one document, kept by the control plane at v1/policy.json, signed by its control key and sent to every machine that says host.policy/1. Each rule is optional; an absent rule sets no ceiling. Only an admin changes it. The control plane sets version, issued, changedBy and requires; stopAll and budgets.raises change only by policy/stopAll and policy/raise.",
       "properties": {
+        "sessionEnvironments": {"type": "array", "items": {"$ref": "machines.schema.json#/definitions/MachineEnvironment"}},
         "version": {
           "type": "integer",
           "description": "One more at each change. A machine refuses a lower one (FR-008)."
@@ -4292,7 +4251,7 @@
     },
     "OutsideAccount": {
       "type": "object",
-      "description": "Settings ▸ You ▸ Accounts (#3967): one outside account of the person's (gitlab.com, AWS, Slack…). It holds no secret: card and secret are the names of secrets in Settings ▸ You ▸ Secrets, or where one is.",
+      "description": "Status ▸ Accounts (#3967): one outside account of the person's (gitlab.com, AWS, Slack…). It holds no secret: card and secret are the names of secrets in Status ▸ Secrets, or where one is.",
       "properties": {
         "service": {
           "type": "string",
@@ -4320,11 +4279,11 @@
         },
         "card": {
           "type": "string",
-          "description": "The card it bills, by its name in Settings ▸ You ▸ Secrets. Never the number."
+          "description": "The card it bills, by its name in Status ▸ Secrets. Never the number."
         },
         "secret": {
           "type": "string",
-          "description": "Its token or key, by its name in Settings ▸ You ▸ Secrets or where it is. Never the value."
+          "description": "Its token or key, by its name in Status ▸ Secrets or where it is. Never the value."
         },
         "twoFactor": {
           "type": "string",
@@ -5210,6 +5169,7 @@
         "marketplaces.allowed",
         "marketplaces.customServers",
         "environment",
+        "sessionEnvironments",
         "connectorTools",
         "commitTrailers.Managed-by",
         "commitTrailers.Runtime",
@@ -5229,6 +5189,7 @@
       "type": "object",
       "description": "The rules a layer sets (#2957, data-model.md \"PolicyRules\"): the same shape on the organisation, your and a folder's layer (FR-002). Every field is optional: absent sets nothing.",
       "properties": {
+        "sessionEnvironments": {"type": "array", "items": {"$ref": "machines.schema.json#/definitions/MachineEnvironment"}},
         "permissionMode": {
           "$ref": "#/definitions/PermissionLevel"
         },
@@ -5841,10 +5802,6 @@
       "description": "Whether a runtime is signed in on the machine itself (#3349), for one a client signs in there with no browser on the machine: Claude and Codex on a server. Absent on a Mac, which signs its runtimes in in Runtimes.",
       "properties": {
         "signedIn": {
-          "type": "boolean"
-        },
-        "relayed": {
-          "description": "A Mac lends it its own sign-in (056), so it runs without one of its own.",
           "type": "boolean"
         }
       },
@@ -6474,7 +6431,7 @@
     },
     "SecretNeedsApprovalRequest": {
       "type": "object",
-      "description": "secrets/setNeedsApproval (#4014): a person turns Ask before use on or off for a secret of this machine's secrets.env, or for one session's (agentID). On takes the value out of the plain file and seals it to this machine; off puts it back. The flag of a secret of the person's (Settings ▸ You ▸ Secrets) is its client's to seal, so it is refused here.",
+      "description": "secrets/setNeedsApproval (#4014): a person turns Ask before use on or off for a secret of this machine's secrets.env, or for one session's (agentID). On takes the value out of the plain file and seals it to this machine; off puts it back. The flag of a secret of the person's (Status ▸ Secrets) is its client's to seal, so it is refused here.",
       "properties": {
         "name": {
           "type": "string"
@@ -7571,13 +7528,6 @@
       ],
       "additionalProperties": false
     },
-    "SignInWantedReason": {
-      "type": "string",
-      "enum": [
-        "notSignedIn",
-        "unreadable"
-      ]
-    },
     "SignedPolicy": {
       "type": "object",
       "description": "A policy and its signature (#998): what a machine receives and keeps in <root>/policy.json.",
@@ -8179,6 +8129,10 @@
           "$ref": "core.schema.json#/definitions/JSONValue",
           "description": "#2957, research R11: your layer, as a SignedYourPolicy. Only the keeper sets it (user/setPolicy); a client cannot (user/setSettings refuses this part)."
         },
+        "artifactFeatures": {
+          "$ref": "core.schema.json#/definitions/JSONValue",
+          "description": "The person's artifact feature flag on the control plane. The object has an artifacts boolean, off when absent."
+        },
         "updated": {
           "type": "string",
           "format": "date-time",
@@ -8214,6 +8168,10 @@
         "part": {
           "$ref": "#/definitions/UserSettingsPartName"
         },
+        "expectedRevision": {
+          "type": "integer",
+          "description": "For an Auto selection patch. Zero means no saved revision. Value may contain selectionMode and weight changes; null removes a weight."
+        },
         "value": {
           "$ref": "core.schema.json#/definitions/JSONValue"
         }
@@ -8238,9 +8196,19 @@
         "policy",
         "person",
         "auto",
-        "retention"
+        "retention",
+        "artifactFeatures"
       ],
       "description": "A part of a person's user settings (#1760, #2410). Each part has one fixed scope: MCP servers, agent configuration, runtimes, cost limits, notices (#2859), outside accounts (#3967) the time zone (#4818), the environment (#5259), and what agents call the person, Auto's settings and retention (#5573) follow the person. Resources belong to each machine. policy (#2957) is set only by the keeper, through user/setPolicy; user/setSettings refuses it."
+    },
+    "UserSettingsPartSaved": {
+      "type": "object",
+      "properties": {
+        "auto": {
+          "$ref": "core.schema.json#/definitions/AutoSettings"
+        }
+      },
+      "additionalProperties": false
     },
     "UserSuspended": {
       "type": "object",

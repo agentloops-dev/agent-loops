@@ -78,7 +78,7 @@
 .quiet { color: var(--paper-secondary); margin: 0; }
 .faint { opacity: 0.45; margin: 0; }
 .strong { font-weight: 600; margin: 0; }
-.small { font-size: 0.75rem; }
+.small { font-size: var(--type-fine); }
 .failure { color: var(--tint-failure); margin: 0; }
 .tinted { color: var(--tint-attention); }
 /* A warning, not a request (#5016): a disk that runs low. */
@@ -86,7 +86,7 @@
 
 /* A turn (069): the ask, the steps in the turn's margin (no rule, no indent: #148), and the outcome; no control hides them (#2170). */
 /* Its text at the window's reading step (15, sans, as every other step since #326); Load steps and Earlier steps are chrome, at fine (11). */
-.turn { display: flex; flex-direction: column; gap: 10px; font-family: var(--font-text); font-size: 0.9375rem; }
+.turn { display: flex; flex-direction: column; gap: 10px; font-family: var(--font-text); font-size: var(--type-supporting); }
 /* The transcript is windowed (#4789), as the Mac's TranscriptStack: the browser lays out and paints
    only the turns near the view. A turn never drawn takes 240px; one drawn keeps its own height when
    it leaves the view (`auto`), so the scroll bar and the held turn stay put. Every turn stays in the
@@ -106,7 +106,7 @@
   color: inherit;
   cursor: pointer;
   font-family: var(--font-text);
-  font-size: 0.6875rem;
+  font-size: var(--type-fine);
   opacity: 0.7;
 }
 .steps-control:hover { opacity: 1; }
@@ -115,12 +115,12 @@
 .chevron { display: inline-block; width: 12px; opacity: 0.6; }
 .call-detail { display: flex; flex-direction: column; gap: 6px; margin: 6px 0 4px; }
 /* In a turn, code at the window's code step (13, mono) beside the reading text. */
-.turn .call-detail pre { font-size: 0.8125rem; }
+.turn .call-detail pre { font-size: var(--type-supporting); }
 /* An edit in an open call (DiffView): its path at the fine step, the lines in a well capped as
    the window's are, and Show in Changes under it at the right. */
 .call-detail .edit { display: flex; flex-direction: column; align-items: flex-end; gap: 4px; }
 .call-diff { align-self: stretch; display: flex; flex-direction: column; gap: 2px; min-width: 0; }
-.call-diff .path { font-size: 0.6875rem; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.call-diff .path { font-size: var(--type-fine); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .call-diff .diff-lines { max-height: 280px; overflow: auto; }
 button.link.reading { font: inherit; cursor: pointer; }
 button.link.reading:hover { text-decoration: underline; }
@@ -148,7 +148,7 @@ button.link.reading:hover { text-decoration: underline; }
 .wait-card-broadcast { color: var(--accent); display: inline-flex; }
 .wait-card-broadcast .beacon { width: 1.15em; height: 1.15em; }
 .wait-card-broadcast.waiting-beacon { width: auto; height: auto; }
-.wait-card-time { color: var(--paper-ink); opacity: .68; font-size: .9em; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.wait-card-time { color: var(--paper-ink); opacity: .68; font-size: var(--type-fine); font-variant-numeric: tabular-nums; white-space: nowrap; }
 .wait-card-events { display: flex; flex-direction: column; gap: 8px; }
 .wait-card-event { display: flex; flex-wrap: wrap; align-items: baseline; gap: 0 5px; }
 .wait-card-source, .wait-card-separator { color: var(--paper-ink); opacity: .68; }
@@ -156,7 +156,7 @@ button.link.reading:hover { text-decoration: underline; }
 .wait-card-filters { color: var(--paper-ink); opacity: .68; overflow-wrap: anywhere; }
 /* The PR or issue named in them, as a link (#3077): the accent colour, underlined. */
 a.wait-card-filters { color: var(--accent); opacity: 1; text-decoration: underline; }
-.wait-card-progress { height: 4px; overflow: hidden; border-radius: 2px; background: var(--paper-wash); }
+.wait-card-progress { height: 4px; overflow: hidden; border-radius: var(--radius-track); background: var(--paper-wash); }
 .wait-card-progress span { display: block; height: 100%; background: var(--accent); transition: width .15s linear; }
 .wait-card .wait-answers { display: flex; justify-content: flex-end; gap: 10px; }
 .note.switch {
@@ -205,7 +205,7 @@ a.wait-card-filters { color: var(--accent); opacity: 1; text-decoration: underli
 .bubble.sending p { margin: 0; white-space: pre-wrap; }
 /* The language server's completions (#844), under the editor while asked for: a class of their own, not the prompt's .completions (#1688). */
 .source-completions { border-top: 1px solid var(--paper-rule); max-height: 180px; overflow-y: auto; }
-.completion { display: block; width: 100%; text-align: left; background: none; border: none; padding: 2px 10px; font-family: var(--code-font, ui-monospace, monospace); font-size: 0.8125rem; color: inherit; cursor: pointer; }
+.completion { display: block; width: 100%; text-align: left; background: none; border: none; padding: 2px 10px; font-family: var(--code-font, ui-monospace, monospace); font-size: var(--type-code); color: inherit; cursor: pointer; }
 .completion.chosen, .completion:hover { background: var(--paper-well); }
 /* Why an asked completion brought nothing, for a moment, and the keys that ask (#1688). */
 .completion-note { margin: 2px 10px; }
@@ -213,26 +213,26 @@ a.wait-card-filters { color: var(--accent); opacity: 1; text-decoration: underli
 .problems { border-top: 1px solid var(--paper-rule); max-height: 140px; overflow-y: auto; padding: 4px 0; }
 .problems p { margin: 2px 10px; }
 /* An editor problem row: a class of its own, not the error banner's .problem (#1667). */
-.source-problem { display: block; width: 100%; text-align: left; background: none; border: none; padding: 2px 10px; font: inherit; font-size: 0.8125rem; color: inherit; cursor: pointer; }
+.source-problem { display: block; width: 100%; text-align: left; background: none; border: none; padding: 2px 10px; font: inherit; font-size: var(--type-supporting); color: inherit; cursor: pointer; }
 .source-problem:hover { background: var(--paper-well); }
 /* Find in Chat (#1532): one line over the chat, in the chat's column. */
 .find-bar { display: flex; align-items: center; gap: 10px; margin: 6px auto; padding: 4px 12px; width: min(100% - 32px, 760px);
-  box-sizing: border-box; background: var(--paper-well); border-radius: 999px; }
+  box-sizing: border-box; background: var(--paper-well); border-radius: var(--radius-pill); }
 .find-bar input { flex: 1; min-width: 0; border: none; background: transparent; font: inherit; color: inherit; outline: none; }
 .queued.editing { width: 70%; }
 .queued-editor { width: 100%; box-sizing: border-box; font: inherit; padding: 6px 11px; resize: vertical;
   background: var(--paper-well); border: 1px solid var(--accent); border-radius: var(--radius-card); color: inherit; }
 .working, .more { margin: 0; }
 /* A quiet chat's foot (#1564): as a row's time, fine and grey. */
-.quiet-line { margin: 0; font-size: 0.75rem; color: var(--paper-tertiary); font-variant-numeric: tabular-nums; }
+.quiet-line { margin: 0; font-size: var(--type-fine); color: var(--paper-tertiary); font-variant-numeric: tabular-nums; }
 .more { text-align: center; }
-.load-failure { display: flex; gap: 8px; align-items: baseline; margin: 0 0 12px; opacity: 0.75; font-size: 0.9em; }
+.load-failure { display: flex; gap: 8px; align-items: baseline; margin: 0 0 12px; opacity: 0.75; font-size: var(--type-fine); }
 /* The trim took the chat's start (#7405): one quiet line where it was. */
 .removed-start { margin: 0 0 12px; }
 .spinner {
   display: inline-block;
   width: 12px;
   height: 12px;
-  border-radius: 50%;
+  border-radius: var(--radius-round);
   vertical-align: middle;
 }

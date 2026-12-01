@@ -77,7 +77,7 @@ func TestStartSessionSendsTheBranchFirst(t *testing.T) {
 		// Other jobs of the daemon ask too (user/setPolicy, #5793): they get no step.
 		call, ok := params.(wire.MachineWorkspaceCall)
 		if !ok {
-			return nil, &controllink.AskError{Code: -32010, Message: "Agent Loops can’t ask that of the control plane."}
+			return nil, &controllink.AskError{Code: -32010, Message: "Dragon Rider can’t ask that of the control plane."}
 		}
 		b, _ := json.Marshal(call.Params)
 		mu.Lock()
@@ -96,7 +96,7 @@ func TestStartSessionSendsTheBranchFirst(t *testing.T) {
 			starts = append(starts, s)
 			return json.RawMessage(`"11111111-2222-3333-4444-555555555555"`), nil
 		}
-		return nil, &controllink.AskError{Code: -32010, Message: "Agent Loops can’t ask that of the control plane."}
+		return nil, &controllink.AskError{Code: -32010, Message: "Dragon Rider can’t ask that of the control plane."}
 	})
 	l := d.live(a.ID)
 	l.mu.Lock()

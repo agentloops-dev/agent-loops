@@ -4,8 +4,11 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
+	"strings"
 	"time"
 
+	"github.com/agentloops-dev/agent-loops/Go/internal/controllink"
 	"github.com/agentloops-dev/agent-loops/Go/internal/controlplane/providers"
 	"github.com/agentloops-dev/agent-loops/Go/internal/controlplane/records"
 	"github.com/agentloops-dev/agent-loops/Go/wire"
@@ -68,23 +71,37 @@ func (s *Service) makeProviders() *providers.Providers {
 				return s.methods.previewStart(context.Background(), request,
 					Caller{Session: caller.Session, Client: caller.Client, Kind: caller.Kind, Person: caller.Person})
 			},
-			HostCommand: func(person string) (string, string, error) {
-				// The code lives as long as the control plane waits for the machine to join
-				// (#4610): a machine that boots slowly still joins with it. The host id it joins
-				// as is chosen now, so its set-up is kept from step 1 (#5765).
-				host := records.NewHostID()
-				shown, err := s.codes.Issue(withMadeMachine(withCodeOwner(context.Background(), person), host), true, false, providers.StandardTiming.GiveUp)
+			HostCommand: func(person string, prepare bool) (string, string, time.Time, error) {
+				// The same code covers both create retries and the join. Choose the host id
+				// now so all attempts use the same setup record.
+				ctx := context.Background()
+				prepare = prepare && strings.HasPrefix(s.codes.URL, "https://")
+				shown, host, err := s.beginPendingJoin(ctx, person, false, prepare, 2*controllink.JoinRetryWindow)
 				if err != nil {
-					return "", "", err
+					return "", "", time.Time{}, err
 				}
-				if shown.Command == nil {
-					return "", "", errors.New("This control plane gave no install command with its host code.")
+				command := controllink.FirstBootCommand(s.codes.URL, s.codes.Pin, shown.Text)
+				if prepare {
+					st, _, err := s.readMachineSetup(ctx, host)
+					if err != nil {
+						return "", "", time.Time{}, err
+					}
+					info, err := json.Marshal(controllink.JoinRefresh{Setup: host, Original: st.PendingJoin.Bootstrap, Marker: st.PendingJoin.Marker})
+					if err != nil {
+						return "", "", time.Time{}, err
+					}
+					command = fmt.Sprintf(`umask 077; mkdir -p "$HOME/.agents-server/root" && printf '%%s\n' '%s' > "$HOME/.agents-server/root/%s" && `,
+						info, controllink.JoinRefreshFile) + command
 				}
-				return *shown.Command, host, nil
+				return command, host, shown.Expires.Time(), nil
 			},
 			SetupStep:    s.madeStep,
 			SetupNotSent: s.setupNotSent,
-			MadeFor:      s.madeFor,
+			KeepJoin:     s.keepJoinWait,
+			KeepPulls:    s.keepProjectPulls,
+			JoinWaits:    s.joinWaits,
+			PendingJoin:  s.pendingJoinForOwner,
+			CancelJoin:   s.cancelProviderJoin,
 			Setup:        func(host string) *wire.MachineSetup { return s.machineSetup(context.Background(), host) },
 			BackUp:       s.backUpBeforeDelete,
 			Capacity: func(host string) (wire.CapacityLevel, *float64, time.Time, bool) {

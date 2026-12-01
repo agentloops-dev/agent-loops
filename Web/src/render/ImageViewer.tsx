@@ -178,7 +178,7 @@ export function ImageViewer({ images, start, close }: {
 
   return (
     <dialog class="image-viewer" ref={dialog} aria-label={label} onClose={close} tabIndex={-1}
-      style={{ width: `${size.w}px`, height: `${size.h}px` }}
+      style={{ /* design-token-ignore inline-style: The frame size follows the viewport. */ width: `${size.w}px`, height: `${size.h}px` }}
       // A click on the backdrop is a click on the dialog itself: outside, so it closes.
       onClick={(event) => { if (event.target === dialog.current) close(); }}
       onKeyDown={(event) => {
@@ -193,7 +193,7 @@ export function ImageViewer({ images, start, close }: {
           onDblClick={(event) => zoomTo(magnificationAfterDoubleClick(shown, fit), event.clientX, event.clientY)}>
           {room.value.w > 0 && (
             <img src={src} alt={label} draggable={false}
-              style={{ width: `${Math.round(natural.w * shown)}px`, height: `${Math.round(natural.h * shown)}px` }} />
+              style={{ /* design-token-ignore inline-style: The image size follows the zoom level. */ width: `${Math.round(natural.w * shown)}px`, height: `${Math.round(natural.h * shown)}px` }} />
           )}
         </div>
         {images.length > 1 && previous !== null && (

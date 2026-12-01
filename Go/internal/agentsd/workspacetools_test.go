@@ -61,7 +61,7 @@ func TestAnAgentsWorkspaceTools(t *testing.T) {
 		case "providers/create":
 			return json.RawMessage(`{"workspace":{"id":"w2","name":"second"},"joining":true}`), nil
 		}
-		return nil, &controllink.AskError{Code: -32010, Message: "Agent Loops can’t ask that of the control plane."}
+		return nil, &controllink.AskError{Code: -32010, Message: "Dragon Rider can’t ask that of the control plane."}
 	})
 
 	text, isErr := m.tool(3, "list_machines", map[string]any{})
@@ -71,7 +71,7 @@ func TestAnAgentsWorkspaceTools(t *testing.T) {
 	if text, _ := m.tool(4, "start_machine", map[string]any{"host": "devbox"}); text != "devbox is running already." {
 		t.Fatal(text)
 	}
-	if text, isErr := m.tool(5, "stop_machine", map[string]any{"host": "devbox"}); !isErr || text != "Agent Loops can’t ask that of the control plane." {
+	if text, isErr := m.tool(5, "stop_machine", map[string]any{"host": "devbox"}); !isErr || text != "Dragon Rider can’t ask that of the control plane." {
 		t.Fatal(text)
 	}
 	if text, isErr := m.tool(6, "make_machine", map[string]any{"provider": "Nobody", "name": "x"}); !isErr ||
@@ -187,7 +187,7 @@ func TestAYesAfterTheHoldStillMakesTheMachine(t *testing.T) {
 		mu.Lock()
 		done = append(done, call.Method)
 		mu.Unlock()
-		return nil, &controllink.AskError{Code: -32010, Message: "Agent Loops can’t ask that of the control plane."}
+		return nil, &controllink.AskError{Code: -32010, Message: "Dragon Rider can’t ask that of the control plane."}
 	})
 	did := func() []string {
 		mu.Lock()
@@ -344,7 +344,7 @@ func TestASlowListLeavesTheCardTheRestOfTheHold(t *testing.T) {
 			b, _ := json.Marshal(listed)
 			return b, nil
 		}
-		return nil, &controllink.AskError{Code: -32010, Message: "Agent Loops can’t ask that of the control plane."}
+		return nil, &controllink.AskError{Code: -32010, Message: "Dragon Rider can’t ask that of the control plane."}
 	})
 	l := d.live(a.ID)
 	l.mu.Lock()
@@ -414,7 +414,7 @@ func TestDeleteMachineOnAFailedMakeDeletesItsRow(t *testing.T) {
 		case "providers/deleteWorkspace":
 			return json.RawMessage(`{}`), nil
 		}
-		return nil, &controllink.AskError{Code: -32010, Message: "Agent Loops can’t ask that of the control plane."}
+		return nil, &controllink.AskError{Code: -32010, Message: "Dragon Rider can’t ask that of the control plane."}
 	})
 	l := d.live(a.ID)
 	l.mu.Lock()
@@ -522,7 +522,7 @@ func TestAMachineIsFoundByEitherName(t *testing.T) {
 	}
 	before := last()
 	if text, isErr := m.tool(20, "start_machine", map[string]any{"host": "pool-1"}); !isErr ||
-		text != "Nothing was started: the machine pool-1 at GitHub Codespaces has no host, so Agent Loops does not run there. list_machines says why." {
+		text != "Nothing was started: the machine pool-1 at GitHub Codespaces has no host, so Dragon Rider does not run there. list_machines says why." {
 		t.Fatal(text)
 	}
 	if text, isErr := m.tool(21, "stop_machine", map[string]any{"host": "shared"}); !isErr ||

@@ -40,7 +40,7 @@ struct FakeDeviceLiveTests {
             let folders = try await phone.call(DaemonAPI.Method.foldersList, DaemonAPI.FoldersListRequest(includeArchived: false),
                                                 returning: [DaemonAPI.FolderSummary].self)
             print("fake-device: bare folders/list → \(folders.map(\.name))")
-            await expectNotRefused(phone, DaemonAPI.Method.credentialsOffer, "bare")
+            await expectNotRefused(phone, DaemonAPI.Method.runtimesList, "bare")
         }
 
         // 4. The wrapped wire, over one more connection: every host.

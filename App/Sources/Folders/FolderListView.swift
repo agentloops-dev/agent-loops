@@ -238,8 +238,8 @@ struct FolderListView: View {
             // the list, so they take its selection and keys, each with its icon in the
             // accent beside the plain title (#155), and folding as a folder does.
             // Status (#3998): what is going on, and no settings. Each runtime once, with the
-            // accounts and a line per machine (#3631), and the record of what happened. The
-            // person's connectors, secrets and outside accounts are in Settings ▸ You.
+            // accounts and a line per machine (#3631), the record of what happened, and the
+            // person's secrets, outside accounts and environment variables.
             Section(isExpanded: $showsStatus) {
                 RuntimesRow().activityIcon("cpu", warns: runtimesTally.map { $0.noneWorking || $0.isLow } ?? false,
                                            tint: runtimesTally?.isLow == true ? .warning : .failure)
@@ -438,12 +438,7 @@ struct FolderListView: View {
         } message: { _ in
             Text(DeletionWords.folderConfirmMessage)
         }
-        .alert("This folder cannot be deleted yet",
-               isPresented: Binding(get: { cannotDeleteFolder != nil }, set: { if !$0 { cannotDeleteFolder = nil } })) {
-            Button("OK") {}
-        } message: {
-            Text(cannotDeleteFolder ?? "")
-        }
+        .heldProblem("This folder cannot be deleted yet", problem: { cannotDeleteFolder }, dismiss: { cannotDeleteFolder = nil })
         // What this Mac and its hosts are doing, pinned at the foot: status lines rather
         // than somewhere to go, so not rows of the list. Each is absent when there is
         // nothing to say, which is most of the time (024 FR-015).
@@ -451,6 +446,8 @@ struct FolderListView: View {
         .safeAreaInset(edge: .bottom, spacing: 0) {
             SidebarFoot()
         }
+        // What the drop under the pointer does, or why not, while a row is dragged (#7539).
+        .overlay(alignment: .bottom) { ParentDropTipView() }
         // ⌫ archives everything highlighted that is not already archived (one or many).
         .onDeleteCommand { archivePicked() }
         // Return renames the one session highlighted, as Finder renames a file (#751).
@@ -496,7 +493,13 @@ struct FolderListView: View {
                                     set: { if !$0 { requests.dropboxFolder = nil } })) {
             if let folder = requests.dropboxFolder { DropboxSheet(folder: folder).paperSheet() }
         }
-        .sendToHostSheet(requests)
+        // New Meeting (#7585), behind the flag meeting-mode: from the + menu, File and ⌘K.
+        .sheet(isPresented: Bindable(requests).newMeeting) {
+            NewMeetingSheet(folder: model.newSessionFolder).paperSheet()
+        }
+        #if DEBUG
+        .walkSeesRequests(requests)
+        #endif
         .machinePickerSheet(requests)
         .bringBackSheet(requests)
         // New Machine (#4634): the defaults chosen, Make to confirm.
@@ -752,9 +755,11 @@ struct FolderFold: View {
                     SidebarFoldRow(title: "Sessions", count: fold.sessions.count, isOpen: Binding(
                         get: { sessionsOpen },
                         set: { folds.set(key, .sessions, open: $0) }))
+                        // A session dropped here goes to the top (#7539).
+                        .sessionTopDrop(folders: Set([key] + group.otherKeys), name: label)
                 }
                 // A closed fold has no rows at all (#237).
-                ForEach(FoldedRow.rows(sessionsOpen ? SidebarTree.rows(fold.sessions, in: model.work, folds: folds) : [],
+                ForEach(FoldedRow.rows(sessionsOpen ? SidebarTree.rows(fold.sessions, in: model.work, folds: folds, followsParent: model.sessionParentsOn) : [],
                                        in: .sessions)) { row in
                     // A session on another machine of the project says which (#3278).
                     SessionSidebarRow(agent: row.item.agent, place: machineMark(row.item.agent),
@@ -765,7 +770,7 @@ struct FolderFold: View {
                 // search holds Sessions.
                 ForEach(fold.issueGroups) { group in
                     IssueGroupHeading(title: group.title, count: group.sessions.count)
-                    ForEach(FoldedRow.rows(SidebarTree.rows(group.sessions, in: model.work, folds: folds), in: .sessions)) { row in
+                    ForEach(FoldedRow.rows(SidebarTree.rows(group.sessions, in: model.work, folds: folds, followsParent: model.sessionParentsOn), in: .sessions)) { row in
                         SessionSidebarRow(agent: row.item.agent, place: machineMark(row.item.agent),
                                           tree: row.item, folds: folds, isNested: true)
                     }
@@ -778,6 +783,9 @@ struct FolderFold: View {
                     // match is one click away as it was.
                     searchMatches(fold)
                 } else {
+                    if summary.project != nil, model.artifactFeaturesOn {
+                        FolderPageRow(title: "Artifacts", systemImage: "archivebox", item: .projectArtifacts(key))
+                    }
                     // Its connectors (#753), under every group even with none yet (#1422):
                     // a page, red when one does not answer or a slot's connection ended,
                     // with how many (#1569). The project's, one row for all its folders (#3407).
@@ -913,6 +921,13 @@ struct SessionSidebarRow: View {
     /// The row's own id: a session a smart group lists has another in its folder (#5917).
     @State private var rowID = UUID()
 
+    /// Its lead and its starter, when the lead is not the session that started it (#7539).
+    private var parentHelp: String? {
+        guard model.sessionParentsOn, let lead = model.lead(of: agent), lead.id != agent.startedByAgent else { return nil }
+        return SessionParents.help(lead: SessionParents.title(lead),
+                                   starter: agent.startedByAgent.flatMap { model.work.agent($0) }.map(SessionParents.title))
+    }
+
     var body: some View {
         AgentRow(agent: agent, isCompact: true, place: place, tree: tree, showsArchivedTime: showsArchivedTime,
                  rowID: rowID) {
@@ -921,6 +936,8 @@ struct SessionSidebarRow: View {
         }
             .padding(.leading, isNested ? 22 : 0)
             .padding(.vertical, 2)
+            // Onto a lead, and a lead taking a drop (#7539, flag session-parents).
+            .sessionParentDrag(agent, tree: tree, folds: folds)
             .listRowInsets(.vertical, 2)
             .sidebarInk(.session(agent.id))
             .tag(SidebarItem.session(agent.id))
@@ -943,6 +960,16 @@ struct SessionSidebarRow: View {
             }
             // Into its folder's drop box, never its worktree (#231).
             .dropsIntoDropbox(of: FolderKey(host: agent.host, folder: agent.folderPath))
+            // Every move a drag makes, without one (#7539, wireframe 4c).
+            .accessibilityActions {
+                if model.canSetParent(agent) {
+                    Button(SessionParents.moveUnderLead) { model.movingUnderLead = agent.id }
+                    if SessionParents.effectiveParent(of: agent) != nil {
+                        Button(SessionParents.moveToTop) { Task { await model.setParent(agent.id, .top) } }
+                    }
+                }
+            }
+            .help(ifAny: parentHelp)
             // Pin or Unpin (#180), from the other edge.
             .swipeActions(edge: .leading) {
                 if agent.state != .archived {
@@ -996,7 +1023,7 @@ private struct DropboxDrop: ViewModifier {
                         .transition(.opacity)
                 }
             }
-            .background(isTargeted || note != nil ? Paper.accent.opacity(0.18) : .clear, in: .rect(cornerRadius: 5))
+            .background(isTargeted || note != nil ? Paper.accent.opacity(0.18) : .clear, in: .rect(cornerRadius: Paper.Radius.code))
             .dropDestination(for: URL.self) { urls, _ in
                 let isFolder: (URL) -> Bool = {
                     $0.hasDirectoryPath || (try? $0.resourceValues(forKeys: [.isDirectoryKey]).isDirectory) == true
@@ -1072,18 +1099,10 @@ private struct FolderMenu: View {
         Button("Put Files in Drop Box…") { requests.dropboxFolder = summary.key }
             .disabled(model.hostUnreachable(summary.host) || !summary.exists)
         ShowHiddenViewsButton(folder: summary.key)
-        // This Mac's repository, sent to a server and added there (#1123).
-        // One item each, which opens the one machine picker (#5621).
-        if model.canSend(from: summary.host), !model.sendTargets.isEmpty {
-            Button(MachinePickerAsk.sendMenu) {
-                requests.machinePicker = .send(model.sendTargets) {
-                    requests.sendToHost = SendToHostRequest(folder: summary.folder.folder, from: summary.host, host: $0)
-                }
-            }
-            .disabled(!summary.exists)
-            // The server's branches, brought back into this Mac's repository (#1473).
+        // Bring the server’s branches back into this Mac’s repository (#1473).
+        if (summary.host == .mac || model.isOnThisMac(summary.host)), !model.bringBackSources.isEmpty {
             Button(MachinePickerAsk.bringBackMenu) {
-                requests.machinePicker = .send(model.sendTargets, bringBack: true) {
+                requests.machinePicker = .bringBack(model.bringBackSources) {
                     requests.bringBackFromHost = BringBackFromHostRequest(folder: summary.folder.folder, from: summary.host, host: $0)
                 }
             }
@@ -1202,6 +1221,7 @@ struct FolderOnMenus: View {
 private struct NewItemsMenu: View {
     @Environment(AppModel.self) private var model
     @Environment(WindowRequests.self) private var requests
+    @AppStorage(FeatureFlag.meetingMode.key, store: WindowDefaults.store) private var meetingModeOn = false
 
     var body: some View {
         Menu {
@@ -1211,6 +1231,11 @@ private struct NewItemsMenu: View {
                 requests.focusPrompt()
             }
             .disabled(model.newSessionFolder == nil)
+            // Meeting mode (#7585), under New Session, behind its flag.
+            if meetingModeOn {
+                Button(MeetingLines.sheetTitle + "…") { requests.newMeeting = true }
+                    .disabled(model.foldersInListOrder.isEmpty)
+            }
             Divider()
             Button("Add Folder…") { requests.folderSheet = .chooseFolder() }
             Button("Clone Folder from Git URL…") { requests.folderSheet = .clone() }
@@ -1227,7 +1252,8 @@ private struct NewItemsMenu: View {
             Label("New", toolbarIcon: "plus")
         }
         .menuIndicator(.hidden)
-        .help("New Session, Add Folder…, Clone Folder from Git URL…, New App… or New Machine…")
+        .help(meetingModeOn ? "New Session, New Meeting…, Add Folder…, Clone Folder from Git URL…, New App… or New Machine…"
+                            : "New Session, Add Folder…, Clone Folder from Git URL…, New App… or New Machine…")
         .accessibilityLabel("New")
         .task { await model.loadMachineProviders() }
     }
@@ -1287,7 +1313,7 @@ private struct EmptyFolderList: View {
             if model.macRuntimesAvailable.isEmpty {
                 Text("No agent runtime found")
                     .appText(.reading).fontWeight(.semibold)
-                Text("Agent Loops runs the coding CLIs on this Mac. Install one here, or from its own page.")
+                Text("Dragon Rider runs the coding CLIs on this Mac. Install one here, or from its own page.")
                     .foregroundStyle(.secondary)
                     .fixedSize(horizontal: false, vertical: true)
                 ForEach(model.runtimes) { status in

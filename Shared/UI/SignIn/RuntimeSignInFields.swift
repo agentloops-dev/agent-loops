@@ -44,30 +44,34 @@ struct SignInLinkRow: View {
     }
 }
 
-/// The code the sign-in page gives (#5866): it cannot be typed, only pasted with the paste icon.
+/// Sends the pasted code straight to sign-in without putting it in the view.
 struct PastedCodeField: View {
-    @Binding var code: String
+    let busy: Bool
+    let submit: (String) -> Void
 
     var body: some View {
         HStack(spacing: 8) {
             field
             paste
         }
+        .disabled(busy)
     }
 
     private var field: some View {
-        Text(code.isEmpty ? RuntimeSignInWords.codeLabel : code)
-            .foregroundStyle(code.isEmpty ? AnyShapeStyle(.tertiary) : AnyShapeStyle(.primary))
+        Text(RuntimeSignInWords.codeLabel)
+            .foregroundStyle(.tertiary)
             .lineLimit(1).truncationMode(.middle)
             .frame(maxWidth: .infinity, alignment: .leading)
-            .accessibilityLabel(RuntimeSignInWords.codeLabel)
-            .accessibilityValue(code)
             #if os(macOS)
             .padding(.horizontal, 8)
             .padding(.vertical, 5)
             .paperWell(in: RoundedRectangle(cornerRadius: Paper.Radius.control))
             .overlay(RoundedRectangle(cornerRadius: Paper.Radius.control).strokeBorder(Paper.rule, lineWidth: 1))
             #endif
+            .focusable()
+            .pasteDestination(for: String.self) { strings in
+                Task { @MainActor in take(strings.first) }
+            }
     }
 
     @ViewBuilder private var paste: some View {
@@ -92,7 +96,7 @@ struct PastedCodeField: View {
     }
 
     private func take(_ text: String?) {
-        guard let text = text?.trimmingCharacters(in: .whitespacesAndNewlines), !text.isEmpty else { return }
-        code = text
+        guard !busy, let text = text?.trimmingCharacters(in: .whitespacesAndNewlines), !text.isEmpty else { return }
+        submit(text)
     }
 }

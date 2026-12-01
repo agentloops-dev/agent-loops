@@ -387,7 +387,7 @@ func (d *Daemon) removeAccount(ctx context.Context, r wire.AccountRequest) ([]wi
 	}
 	d.allowMu.Lock()
 	if _, ok := d.allowancesLocked()[accountKey(r.RuntimeID, &r.AccountID)]; ok {
-		delete(d.allowances, accountKey(r.RuntimeID, &r.AccountID))
+		d.deleteAllowanceLocked(accountKey(r.RuntimeID, &r.AccountID))
 		d.saveAllowancesLocked()
 	}
 	d.allowMu.Unlock()

@@ -31,7 +31,8 @@ test("the sandbox, policy and view asks are under Waiting for you, not in the tr
 
 test("an Ask's edge and the label are yellow, and never filled", () => {
   // The edge follows the corners (#5669): an inset shadow, not a border-left.
-  assert.match(css, /\.card\.ask \{[^}]*box-shadow: inset 3px 0 0 var\(--tint-attention\)/);
+  assert.match(css, /\.card\.ask \{[^}]*box-shadow: var\(--shadow-attention-bar\)/);
+  assert.match(read("theme/tokens.css"), /--shadow-attention-bar: inset 3px 0 0 var\(--tint-attention\)/);
   assert.doesNotMatch(css.match(/\.card\.ask \{[^}]*\}/)[0], /border-left/);
   assert.match(css, /\.waiting-label \{[^}]*color: var\(--tint-attention\)/);
   assert.doesNotMatch(css.match(/\.card\.ask \{[^}]*\}/)[0], /background/);

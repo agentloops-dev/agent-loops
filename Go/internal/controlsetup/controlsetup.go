@@ -191,7 +191,7 @@ func Unit(o Options) string {
 		env = "Environment=AGENTS_CONTROL_URL=" + u + "\n"
 	}
 	return fmt.Sprintf(`[Unit]
-Description=Agent Loops control plane
+Description=Dragon Rider control plane
 After=network-online.target
 
 [Service]

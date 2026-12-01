@@ -113,6 +113,7 @@ func treeChanges(root, from, to string) ([]treeChange, error) {
 // turn's card. The turn is marked done with the folder before its card is written, so an
 // undo from that card is never refused as a turn in flight (#6274).
 func (l *live) keepTurnChanges(s *turnSnapshot) {
+	l.d.checkpointAgentDocuments(l.d.Store.Agent(l.id), "", "unknown")
 	tc := l.d.endTurnSnapshot(s)
 	l.mu.Lock()
 	l.changesKept = l.turnSeq

@@ -17,6 +17,7 @@ import (
 
 	"github.com/agentloops-dev/agent-loops/Go/internal/controlplane/records"
 	"github.com/agentloops-dev/agent-loops/Go/internal/controlplane/store"
+	"github.com/agentloops-dev/agent-loops/Go/internal/gitremote"
 	"github.com/agentloops-dev/agent-loops/Go/internal/workspacecommands"
 	"github.com/agentloops-dev/agent-loops/Go/wire"
 )
@@ -117,7 +118,7 @@ type Hooks struct {
 	Connect func(record ProviderRecord, secrets map[string]string) (Provider, error)
 	// HostCommand is the one line that installs a host with a new host code, for a new
 	// workspace's first boot (US5), and the host id the machine joins as with it (#5765).
-	HostCommand func(person string) (command, host string, err error)
+	HostCommand func(person string, prepareJoinRetry bool) (command, host string, expires time.Time, err error)
 	// SetupStep keeps a step of a made machine's set-up (#5765, epic #5353): 1, create
 	// machine, as the provider makes it, and 2, join machine, until it joins. Nil keeps none.
 	SetupStep func(host string, report wire.MachineSetupReport)
@@ -130,6 +131,14 @@ type Hooks struct {
 	// code, also after the control plane restarted and lost linkWhenJoined's wait. Nil keeps
 	// none.
 	MadeFor func(host, provider, workspace string)
+	// KeepPulls keeps the project ids and clone addresses before the provider starts the machine.
+	KeepPulls func(host, person string, projects, clones []string) error
+	// KeepJoin saves the wait's original deadline with the machine's set-up.
+	KeepJoin func(JoinWait)
+	// JoinWaits reads the waits that were active when the control plane stopped.
+	JoinWaits   func() []JoinWait
+	PendingJoin func(host, person string) (*wire.MachineSetup, bool)
+	CancelJoin  func(provider, workspace, person string) error
 	// Setup is a made machine's set-up as it stands (#6073), for its row while it is made and
 	// until it joins. Nil, or nil for a host, shows none.
 	Setup func(host string) *wire.MachineSetup
@@ -216,16 +225,23 @@ type heldProvider struct {
 	etag   string
 }
 
+// JoinWait identifies a made machine that has yet to join.
+type JoinWait struct {
+	Name, Host, Provider, Workspace string
+	Deadline                        time.Time
+	Failure                         string
+	Tracked                         bool
+}
+
 // joining is WorkspaceProviders.Joining: a workspace made here that installs on its first
 // boot, until it joins and is linked.
 type joining struct {
+	deadline  time.Time
 	provider  string
 	workspace string
 	// host is the id it joins as, whose set-up step 2 fails when it does not join (#5765).
-	host string
-	// What it clones once it has joined (#1122), as the client that made it.
-	clones []string
-	caller *Caller
+	host    string
+	tracked bool
 }
 
 // makingRow is a make its provider has not answered yet (#6073): its name, and the host id
@@ -238,15 +254,11 @@ type makingRow struct {
 // notJoinedMake is a machine New Machine made that the control plane gave up waiting for
 // (#4610): its row says so, with Delete, until it is deleted or a host is linked to it.
 type notJoinedMake struct {
-	provider, workspace, name, reason string
+	provider, workspace, name, reason, host string
 }
 
 // keptNotJoined is how many makes that never joined are kept: the oldest goes first.
 const keptNotJoined = 20
-
-// ClonePatience is WorkspaceProviders.clonePatience: how long one clone on a new host may
-// take before the next is sent.
-const ClonePatience = time.Hour
 
 // Providers is WorkspaceProviders (#691, plan.md): the providers' records, their last
 // lists, the links from hosts to workspaces, and every start and stop, one at a time per
@@ -342,8 +354,8 @@ func NewProviders(cfg Config) *Providers {
 		h.InstalledOver = func(string) string { return "" }
 	}
 	if h.HostCommand == nil {
-		h.HostCommand = func(string) (string, string, error) {
-			return "", "", providerFailure("This control plane can’t give out host codes.")
+		h.HostCommand = func(string, bool) (string, string, time.Time, error) {
+			return "", "", time.Time{}, providerFailure("This control plane can’t give out host codes.")
 		}
 	}
 	if h.SetupStep == nil {
@@ -407,6 +419,19 @@ func (p *Providers) BusyHost(provider, workspace string) string {
 // every ListEvery (FR-004).
 func (p *Providers) Start() {
 	p.load()
+	if p.hooks.JoinWaits != nil {
+		for _, wait := range p.hooks.JoinWaits() {
+			if wait.Failure != "" {
+				p.gaveUp(wait.Provider, wait.Workspace, wait.Name, wait.Failure, wait.Host)
+				continue
+			}
+			p.mu.Lock()
+			p.joining[wait.Name] = &joining{provider: wait.Provider, workspace: wait.Workspace, host: wait.Host,
+				deadline: wait.Deadline, tracked: wait.Tracked}
+			p.mu.Unlock()
+			go p.linkWhenJoined(wait.Name)
+		}
+	}
 	if kept := p.Kept(); kept != nil {
 		kept.Load()
 	}
@@ -503,7 +528,7 @@ func (p *Providers) HostSaid(host, method string, params json.RawMessage) (any, 
 			return nil, err
 		}
 		if !AgentWorkspaceMethods[call.Method] {
-			return nil, fail(CodeNotPermitted, "Agent Loops can’t ask that of the control plane.")
+			return nil, fail(CodeNotPermitted, "Dragon Rider can’t ask that of the control plane.")
 		}
 		return p.AgentCall(host, call.Agent, call.Method, call.Params, call.Deliver)
 	case MethodHostStatus:
@@ -913,7 +938,7 @@ func (p *Providers) answerDeleteWorkspace(params json.RawMessage, caller Caller,
 	if _, failed := p.failedOwner(string(request.ID), request.Workspace); failed {
 		return map[string]any{}, p.deleteFailed(string(request.ID), request.Workspace, caller.Person, who)
 	}
-	return map[string]any{}, p.deleteWorkspace(string(request.ID), request.Workspace, who)
+	return map[string]any{}, p.deleteWorkspace(string(request.ID), request.Workspace, who, caller.Person)
 }
 
 // answerKeep is hosts/keep.
@@ -1807,7 +1832,7 @@ func (p *Providers) stopped(host string) {
 	p.mu.Lock()
 	if minutes, ok := p.idleStopping[host]; ok {
 		delete(p.idleStopping, host)
-		p.stoppedBy[host] = "Stopped by Agent Loops after " + minuteWords(minutes) + " idle"
+		p.stoppedBy[host] = "Stopped by Dragon Rider after " + minuteWords(minutes) + " idle"
 	}
 	delete(p.statuses, host)
 	p.mu.Unlock()
@@ -1919,7 +1944,7 @@ func (p *Providers) create(request ProviderCreate, who string, caller *Caller) (
 	}
 	// The install line holds a host code: passed on, never logged.
 	// The workspace's machine is the starter's (FR-028).
-	command, madeHost, err := p.hooks.HostCommand(person)
+	command, madeHost, expires, err := p.hooks.HostCommand(person, provider.preset() == "digitalocean-api")
 	if err != nil {
 		var f *Failure
 		if errors.As(err, &f) {
@@ -1942,33 +1967,17 @@ func (p *Providers) create(request ProviderCreate, who string, caller *Caller) (
 	if err != nil {
 		return nil, err
 	}
-	var made *MachineInfo
-	var runs bool
-	var said []string
-	var root rootSent
-	// Its row, with its set-up, until the provider answers (#6073): a client that opens now
-	// sees it being made.
+	if err := p.keepPulls(madeHost, person, request.Projects, request.Clones, clones); err != nil {
+		return nil, err
+	}
+	// Keep the same name, first-boot command and setup row through every attempt.
 	p.addMaking(id, name, madeHost)
 	defer p.dropMaking(id, name)
-	// Step 1 of its set-up (#5765), from the press of Make: waiting for an earlier make on the
-	// same provider is part of it.
-	p.setupStep(madeHost, wire.MachineSetupStepIDCreate, wire.MachineSetupStateRunning,
-		"Asking "+provider.Name+" for "+name, "")
+	asking := "Asking " + provider.Name + " for " + name
+	p.setupStep(madeHost, wire.MachineSetupStepIDCreate, wire.MachineSetupStateRunning, asking, "")
 	turn := p.makeTurn(id)
 	turn.Lock()
-	_, err = p.providerCall(id, func(c Provider) (any, error) {
-		var err error
-		if rooted, ok := c.(Rooted); ok {
-			var out CarriedCreate
-			out, err = rooted.CreateCarried(name, options, &firstBoot)
-			made, runs, said, root = out.Made, out.Runs, out.Said, rootSent{out.Root, out.RootRuns}
-		} else if saying, ok := c.(Saying); ok {
-			made, runs, said, err = saying.CreateSaying(name, options, &firstBoot)
-		} else {
-			made, runs, err = c.Create(name, options, &firstBoot)
-		}
-		return nil, err
-	})
+	made, err := p.makeWithRetry(id, name, madeHost, asking, options, &firstBoot)
 	turn.Unlock()
 	if err != nil {
 		p.log(fmt.Sprintf("workspace: create %s at %s by %s: failed: %s", name, provider.Name, who, errorWords(err)))
@@ -1978,43 +1987,83 @@ func (p *Providers) create(request ProviderCreate, who string, caller *Caller) (
 	}
 	// What the provider said it did (#6073), else where and how long.
 	madeWords := "Made at " + provider.Name + " in " + secondsSince(began)
-	if len(said) > 0 {
-		madeWords = strings.Join(said, " ")
+	if len(made.Said) > 0 {
+		madeWords = strings.Join(made.Said, " ")
 	}
 	p.setupStep(madeHost, wire.MachineSetupStepIDCreate, wire.MachineSetupStateDone, madeWords, "")
-	p.rootStep(madeHost, provider.Name, root)
-	if runs {
+	p.rootStep(madeHost, provider.Name, rootSent{made.Root, made.RootRuns})
+	if made.Runs {
 		p.setupStep(madeHost, wire.MachineSetupStepIDJoin, wire.MachineSetupStateRunning,
 			"Waiting for "+name+" to start and join", "")
 	}
 	p.madeOn(person, id, used, form)
 	p.usedName(person, name)
 	p.Refresh(id)
-	found := p.listedMade(id, made, name)
+	if provider.preset() == "digitalocean-api" && (made.Made == nil || made.Made.ID == "") {
+		return nil, fail(CodeProviderFailed, "%s made %s, but did not return its Droplet ID.", provider.Name, name)
+	}
+	found := p.listedMade(id, made.Made, name)
 	if found == nil {
 		return nil, fail(CodeProviderFailed, "%s made %s, but doesn’t list it yet. Refresh in a minute.", provider.Name, name)
 	}
 	joiningWords := ""
-	if runs {
+	if made.Runs {
 		joiningWords = ", joining on first boot"
 	}
 	p.log(fmt.Sprintf("workspace: create %s (%s/%s) by %s: ok in %s%s", name, id, found.ID, who,
 		secondsSince(began), joiningWords))
-	if runs {
-		if madeHost != "" {
-			p.hooks.MadeFor(madeHost, id, found.ID)
+	if made.Runs {
+		deadline := time.Now().Add(createRetryWindow)
+		if !expires.IsZero() && expires.Before(deadline) {
+			deadline = expires
 		}
-		for _, c := range request.Clones {
-			if c = trimSpaces(c); c != "" {
-				clones = append(clones, c)
-			}
-		}
-		p.mu.Lock()
-		p.joining[name] = &joining{provider: id, workspace: found.ID, host: madeHost, clones: clones, caller: caller}
-		p.mu.Unlock()
-		go p.linkWhenJoined(name)
+		p.startJoinWait(name, madeHost, id, found.ID, deadline)
 	}
-	return ProviderCreated{Workspace: *found, Joining: runs}, nil
+	return ProviderCreated{Workspace: *found, Joining: made.Runs}, nil
+}
+
+// keepPulls validates the assignment before the provider can start the host.
+func (p *Providers) keepPulls(madeHost, person string, projects, extraClones, clones []string) error {
+	if len(projects)+len(extraClones)+len(clones) > 100 {
+		return invalid("Choose at most 100 repositories for this machine.")
+	}
+	for _, id := range projects {
+		if !wire.ValidProjectID(id) {
+			return invalid("One of the selected projects has an invalid id.")
+		}
+	}
+	clones = append(clones, extraClones...)
+	for i, raw := range clones {
+		clones[i] = strings.TrimSpace(raw)
+		if len(clones[i]) > 2048 || !gitremote.ValidCloneURL(clones[i]) {
+			return invalid("Use an HTTPS or SSH clone address without a user or password.")
+		}
+	}
+	if p.hooks.KeepPulls != nil && madeHost != "" && len(projects)+len(clones) > 0 {
+		if err := p.hooks.KeepPulls(madeHost, person, projects, clones); err != nil {
+			return fail(CodeInternalError, "%s", errorWords(err))
+		}
+	}
+	return nil
+}
+
+// startJoinWait records the deadline before the provider's join watcher begins.
+func (p *Providers) startJoinWait(name, madeHost, id, workspace string, deadline time.Time) {
+	tracked := false
+	if madeHost != "" {
+		if p.hooks.KeepJoin != nil {
+			p.hooks.KeepJoin(JoinWait{Name: name, Host: madeHost, Provider: id, Workspace: workspace, Deadline: deadline})
+		} else {
+			p.hooks.MadeFor(madeHost, id, workspace)
+		}
+	}
+	if p.hooks.PendingJoin != nil && madeHost != "" {
+		_, tracked = p.hooks.PendingJoin(madeHost, "")
+	}
+	p.mu.Lock()
+	p.joining[name] = &joining{provider: id, workspace: workspace, host: madeHost, deadline: deadline, tracked: tracked}
+	p.mu.Unlock()
+	go p.linkWhenJoined(name)
 }
 
 // newMachineName is the name a new machine is made with: the one given, or else the
@@ -2130,6 +2179,15 @@ func (p *Providers) formAsksForRepository(id string) bool {
 // (#3871): by the code, not by the host's name, which the host can choose for itself, and
 // with no client open. A host that is linked to it already keeps its options.
 func (p *Providers) LinkJoined(host, provider, workspace, trust string) {
+	p.linkJoined(host, provider, workspace, trust, true)
+}
+
+// LinkPreparedJoin uses the workspace already authenticated by the pending join.
+func (p *Providers) LinkPreparedJoin(host, provider, workspace string) {
+	p.linkJoined(host, provider, workspace, "", false)
+}
+
+func (p *Providers) linkJoined(host, provider, workspace, trust string, keyed bool) {
 	if link := LinkOf(p.records.Host(host)); link != nil && link.Provider == provider && link.Workspace == workspace {
 		return
 	}
@@ -2137,7 +2195,7 @@ func (p *Providers) LinkJoined(host, provider, workspace, trust string) {
 	if trust != "" {
 		request.Trust = &trust
 	}
-	_, err := p.link(request)
+	_, err := p.linkKeying(request, keyed)
 	var f *Failure
 	if errors.As(err, &f) && f.Code == CodeHostKeyToTrust && trust == "" {
 		// It joined with the code its workspace was made with, so it is that workspace's
@@ -2152,15 +2210,11 @@ func (p *Providers) LinkJoined(host, provider, workspace, trust string) {
 	}
 }
 
-// linkWhenJoined links a made workspace's host once it has joined, within the start's time,
-// and clones its repositories. The join itself links a host whose code names its workspace
-// (MadeFor, #6075), so this wait, kept only in memory, is needed for the link only when the
-// control plane keeps no set-up; it still does the clones.
+// linkWhenJoined waits until the machine joins or its stored deadline passes.
 func (p *Providers) linkWhenJoined(name string) {
-	began := time.Now()
 	var last *joining
 	started := false
-	for time.Since(began) < p.timing.GiveUp {
+	for {
 		p.mu.Lock()
 		wanted := p.joining[name]
 		p.mu.Unlock()
@@ -2172,10 +2226,10 @@ func (p *Providers) linkWhenJoined(name string) {
 		if !started && p.listedState(wanted.provider, wanted.workspace) == "running" {
 			started = true
 			p.setupStep(wanted.host, wire.MachineSetupStepIDJoin, wire.MachineSetupStateRunning,
-				"Started "+name+"; installing Agent Loops on it, then it joins", "")
+				"Started "+name+"; installing Dragon Rider on it, then it joins", "")
 		}
 		for _, h := range p.records.Hosts() {
-			ours := (wanted.host != "" && h.ID == wanted.host) || h.Name == name
+			ours := h.ID == wanted.host || !wanted.tracked && h.Name == name
 			if !ours {
 				continue
 			}
@@ -2188,16 +2242,21 @@ func (p *Providers) linkWhenJoined(name string) {
 			delete(p.joining, name)
 			p.mu.Unlock()
 			p.LinkJoined(h.ID, wanted.provider, wanted.workspace, "")
-			p.clone(wanted.clones, h.ID, name, wanted.caller)
 			return
 		}
-		if !p.sleep(p.timing.LookEvery) {
+		remaining := time.Until(wanted.deadline)
+		if remaining <= 0 {
+			break
+		}
+		if !p.sleep(min(remaining, p.timing.LookEvery)) {
 			return
 		}
 	}
 	p.mu.Lock()
-	_, still := p.joining[name]
-	delete(p.joining, name)
+	still := p.joining[name] == last
+	if still {
+		delete(p.joining, name)
+	}
 	providerName := ""
 	if last != nil {
 		if held, ok := p.providers[last.provider]; ok {
@@ -2206,12 +2265,14 @@ func (p *Providers) linkWhenJoined(name string) {
 	}
 	p.mu.Unlock()
 	if still && last != nil {
-		waited := durationWords(p.timing.GiveUp)
-		p.log(fmt.Sprintf("workspace: %s was made but didn't join in %s", name, waited))
+		p.log(fmt.Sprintf("workspace: %s was made but didn't join before its code expired", name))
 		// Said to every client (#4610): the row says so, with Delete, not only the log.
-		reason := fmt.Sprintf("Made at %s, but it didn’t join in %s. Delete it, or check its install and register it by hand.",
-			providerName, waited)
-		p.gaveUp(last.provider, last.workspace, name, reason)
+		reason := fmt.Sprintf("Made at %s, but the join code expired before the machine joined.",
+			providerName)
+		if !last.tracked {
+			reason += " This machine was made before automatic Retry. Run a new install command on it."
+		}
+		p.gaveUp(last.provider, last.workspace, name, reason, last.host)
 		p.setupStep(last.host, wire.MachineSetupStepIDJoin, wire.MachineSetupStateFailed, "", reason)
 	}
 }
@@ -2232,15 +2293,12 @@ func (p *Providers) listedState(provider, workspace string) string {
 
 // setupStep says one step of a made machine's set-up (#5765), when it has a host id.
 func (p *Providers) setupStep(host string, step wire.MachineSetupStepID, state wire.MachineSetupState, detail, problem string) {
+	p.saySetupStep(host, wire.MachineSetupReport{Step: step, State: state, Detail: optional(detail), Error: optional(problem)})
+}
+
+func (p *Providers) saySetupStep(host string, report wire.MachineSetupReport) {
 	if host == "" {
 		return
-	}
-	report := wire.MachineSetupReport{Step: step, State: state}
-	if detail != "" {
-		report.Detail = &detail
-	}
-	if problem != "" {
-		report.Error = &problem
 	}
 	p.hooks.SetupStep(host, report)
 	// A machine being made has no row of its own yet: its provider's row shows the step (#6073).
@@ -2309,9 +2367,9 @@ func (p *Providers) dropMaking(provider, name string) {
 
 // gaveUp keeps a make the control plane stopped waiting for (#4610), so that its row says
 // so until it is deleted or a host is linked to it.
-func (p *Providers) gaveUp(provider, workspace, name, reason string) {
+func (p *Providers) gaveUp(provider, workspace, name, reason, host string) {
 	p.mu.Lock()
-	kept := append(p.notJoined, notJoinedMake{provider: provider, workspace: workspace, name: name, reason: reason})
+	kept := append(p.notJoined, notJoinedMake{provider: provider, workspace: workspace, name: name, reason: reason, host: host})
 	if len(kept) > keptNotJoined {
 		kept = kept[len(kept)-keptNotJoined:]
 	}
@@ -2336,7 +2394,7 @@ func (p *Providers) forgetNotJoined(provider, workspace string) {
 // deleteWorkspace is providers/deleteWorkspace (#4610): Delete on a machine New Machine
 // made that never joined. The provider deletes the workspace. A workspace a machine is
 // linked to is deleted by machines/deleteMachine instead, with the machine's backup.
-func (p *Providers) deleteWorkspace(id, workspace, who string) error {
+func (p *Providers) deleteWorkspace(id, workspace, who, person string) error {
 	p.mu.Lock()
 	_, ok := p.providers[id]
 	p.mu.Unlock()
@@ -2346,6 +2404,11 @@ func (p *Providers) deleteWorkspace(id, workspace, who string) error {
 	for _, h := range p.records.Hosts() {
 		if link := LinkOf(&h); link != nil && link.Provider == id && link.Workspace == workspace {
 			return invalid("%s is the machine %s. Delete the machine instead.", workspace, h.Name)
+		}
+	}
+	if p.hooks.CancelJoin != nil {
+		if err := p.hooks.CancelJoin(id, workspace, person); err != nil {
+			return err
 		}
 	}
 	what := fmt.Sprintf("%s/%s", id, workspace)
@@ -2364,28 +2427,6 @@ func (p *Providers) deleteWorkspace(id, workspace, who string) error {
 	p.log(fmt.Sprintf("workspace: delete %s by %s: ok", what, who))
 	p.Refresh(id)
 	return nil
-}
-
-// clone is WorkspaceProviders.clone (#1122): each folder sent to the new host as File ▸
-// Clone Folder sends it, one after another, as the client that made the workspace. The
-// URLs are not logged: one may hold a token.
-func (p *Providers) clone(urls []string, host, name string, caller *Caller) {
-	client, kind := records.NewUUID(), "mac"
-	if caller != nil {
-		client, kind = caller.Client, caller.Kind
-	}
-	for i, url := range urls {
-		reply := p.router.DeliverKept(MethodFoldersClone, rawOf(map[string]string{"url": url}), client, kind, host, ClonePatience)
-		outcome := "not answered"
-		switch {
-		case reply != nil && reply.Error != nil:
-			// Its code only: the host's words may name the URL.
-			outcome = fmt.Sprintf("failed (%d)", reply.Error.Code)
-		case reply != nil:
-			outcome = "ok"
-		}
-		p.log(fmt.Sprintf("workspace: %s clone %d of %d: %s", name, i+1, len(urls), outcome))
-	}
 }
 
 // deleteMachine deletes a linked host's workspace, then removes the host as Remove does
@@ -2557,6 +2598,29 @@ func (p *Providers) providerCall(id string, work func(Provider) (any, error)) (a
 		return nil, refused
 	}
 	return out, err
+}
+
+// MayRetryJoin checks the original provider and the owner's current access.
+func (p *Providers) MayRetryJoin(person, id string) bool {
+	record, ok := p.record(id)
+	return ok && p.MayUse(person, record) && record.preset() == "digitalocean-api"
+}
+
+func (p *Providers) JoinMarker(provider, workspace, marker string, remove bool) error {
+	record, ok := p.record(provider)
+	if !ok || record.preset() != "digitalocean-api" {
+		return providerFailure("This provider cannot send a new join code.")
+	}
+	_, err := p.providerCall(provider, func(c Provider) (any, error) {
+		carrier, ok := c.(interface {
+			JoinMarker(string, string, bool) error
+		})
+		if !ok {
+			return nil, providerFailure("Update the machine that carries this provider to send a new join code.")
+		}
+		return nil, carrier.JoinMarker(workspace, marker, remove)
+	})
+	return err
 }
 
 // FailureReason is the code a provider's failure carries as its data's reason (#6072, #7157),

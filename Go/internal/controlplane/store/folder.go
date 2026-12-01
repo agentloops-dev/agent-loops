@@ -28,35 +28,20 @@ import (
 // with its tag. A folder whose stamp is unchanged is taken as it was; in one that
 // changed, only files whose stamp changed are read and hashed again.
 type Folder struct {
-	Root  string
-	index *folderIndex
+	Root           string
+	index          *folderIndex
+	now            func() time.Time
+	loadCheckpoint sync.Once
+	statsMu        sync.Mutex
+	sizes          map[string]folderSize
+	sizeFileStats  int // Regular-file stats during size scans, for tests.
 	// folders keeps a Delete's removal of empty folders apart from a Put making its folder
 	// and opening its lock (#2676): a Put holds it shared, a removal alone.
 	folders sync.RWMutex
 }
 
-func NewFolder(root string) *Folder { return &Folder{Root: root, index: newFolderIndex()} }
-
-// Stats returns the regular-file count and bytes in the folder store. Call it from the
-// periodic sweep, not on every metrics scrape.
-func (f *Folder) Stats() (int64, int64, error) {
-	var files, size int64
-	err := filepath.WalkDir(f.Root, func(path string, entry fs.DirEntry, err error) error {
-		if err != nil {
-			return err
-		}
-		if !entry.Type().IsRegular() {
-			return nil
-		}
-		info, err := entry.Info()
-		if err != nil {
-			return err
-		}
-		files++
-		size += info.Size()
-		return nil
-	})
-	return files, size, err
+func NewFolder(root string) *Folder {
+	return &Folder{Root: root, index: newFolderIndex(), now: time.Now}
 }
 
 // HashedByListing is how many files listing has read and hashed: for the tests.
@@ -247,12 +232,25 @@ func (f *Folder) removeEmptyFolders(dir string) {
 // List walks the folder the prefix names, or the one it ends in: v1/clients/ walks
 // v1/clients, v1/codes/ab walks v1/codes and keeps the keys starting ab.
 func (f *Folder) List(_ context.Context, prefix string) ([]Key, error) {
+	return f.list(prefix, true)
+}
+
+// ListSizes lists keys and file sizes without reading file contents.
+func (f *Folder) ListSizes(_ context.Context, prefix string) ([]Key, error) {
+	return f.list(prefix, false)
+}
+
+func (f *Folder) list(prefix string, tags bool) ([]Key, error) {
+	f.loadCheckpoint.Do(f.readCheckpoint)
 	parts := strings.FieldsFunc(prefix, func(r rune) bool { return r == '/' })
 	if !strings.HasSuffix(prefix, "/") && prefix != "" && len(parts) > 0 {
 		parts = parts[:len(parts)-1]
 	}
+	if len(parts) > 0 && parts[0] == checkpointDir {
+		return []Key{}, nil
+	}
 	var keys []Key
-	f.walk(strings.Join(parts, "/"), &keys)
+	f.walk(strings.Join(parts, "/"), &keys, tags)
 	out := []Key{}
 	for _, k := range keys {
 		if strings.HasPrefix(k.Key, prefix) {
@@ -298,6 +296,13 @@ func (f *Folder) Folders(_ context.Context, prefix string) ([]string, error) {
 // locks costs one read of each folder, not a stat of each file.
 func (f *Folder) RemoveLeftovers(before time.Time) int {
 	return f.removeLeftoversIn("", f.Root, before)
+}
+
+// StatsCalls is how many times Stats has walked the folder: for the tests.
+func (f *Folder) StatsCalls() int {
+	f.index.mu.Lock()
+	defer f.index.mu.Unlock()
+	return f.index.statsCalls
 }
 
 // LeftoverStats is how many names RemoveLeftovers has stat'ed: for the tests.
@@ -374,35 +379,35 @@ func (f *Folder) removeLeftover(p string, lock bool, before time.Time) bool {
 }
 
 // walk lists one folder and those under it, from what is known where nothing changed.
-func (f *Folder) walk(folder string, keys *[]Key) {
+func (f *Folder) walk(folder string, keys *[]Key, tags bool) {
 	p := f.Root
 	if folder != "" {
 		p = filepath.Join(f.Root, filepath.FromSlash(folder))
 	}
 	// The root may be a link (a temporary folder is); nothing under it is followed.
 	st, ok := stampOf(p, folder == "")
-	if !ok || !st.isDir {
+	if !ok || !st.IsDir {
 		f.index.forgetFolder(folder)
 		return
 	}
 	l, known := f.index.listing(folder)
-	if !known || l.stamp != st || !l.settled {
-		l = f.scan(folder, p, st)
+	if !known || l.Stamp != st || !l.Settled || (tags && !l.Tagged) {
+		l = f.scan(folder, p, st, tags)
 	}
-	for _, e := range l.files {
-		*keys = append(*keys, Key{join(folder, e.name), e.etag, e.size})
+	for _, e := range l.Files {
+		*keys = append(*keys, Key{join(folder, e.Name), e.ETag, e.Size})
 	}
-	for _, name := range l.folders {
-		f.walk(join(folder, name), keys)
+	for _, name := range l.Folders {
+		f.walk(join(folder, name), keys, tags)
 	}
 }
 
 // scan reads a folder that changed: its entries again, and a file only if its stamp
 // moved.
-func (f *Folder) scan(folder, p string, st stamp) listing {
-	entries, _ := os.ReadDir(p)
-	l := listing{stamp: st}
-	unreadable := false
+func (f *Folder) scan(folder, p string, st stamp, tags bool) listing {
+	entries, err := os.ReadDir(p)
+	l := listing{Stamp: st, Tagged: tags}
+	incomplete := err != nil
 	stated := 0
 	for _, e := range entries {
 		name := e.Name()
@@ -415,34 +420,44 @@ func (f *Folder) scan(folder, p string, st stamp) listing {
 		entry, ok := stampOf(file, false)
 		stated++
 		if !ok {
+			incomplete = true
 			continue
 		}
 		switch {
-		case entry.isDir:
-			l.folders = append(l.folders, name)
-		case entry.isFile:
-			if tag, ok := f.index.etag(key, entry); ok {
-				l.files = append(l.files, named{name, tag, entry.size})
+		case entry.IsDir:
+			l.Folders = append(l.Folders, name)
+		case entry.IsFile:
+			if !tags {
+				l.Files = append(l.Files, named{Name: name, Size: entry.Size})
+			} else if tag, ok := f.index.etag(key, entry); ok {
+				l.Files = append(l.Files, named{name, tag, entry.Size})
 			} else if data, err := os.ReadFile(file); err == nil {
 				tag := SHA256Tag(data)
 				f.index.know(key, entry, tag, true)
-				l.files = append(l.files, named{name, tag, int64(len(data))})
+				l.Files = append(l.Files, named{name, tag, int64(len(data))})
 			} else {
 				// There and unreadable (EACCES, EIO) is listed all the same (#206): left
 				// out, its member would be refused as unknown and a browser delete its
 				// key. The tag is no file's hash, so whoever lists it reads it, fails, and
 				// keeps what they held. It is not remembered: it is tried again.
-				unreadable = true
-				l.files = append(l.files, named{name, unreadableTag(entry), entry.size})
+				incomplete = true
+				l.Files = append(l.Files, named{name, unreadableTag(entry), entry.Size})
 			}
 		}
 	}
 	// A folder changed within the clock's grain of now could change again with the same
 	// time; it is scanned again next time rather than trusted. So is one holding a file
 	// that could not be read: a chmod changes neither stamp.
-	l.settled = st.mtime.Before(time.Now().Add(-2*time.Second)) && !unreadable
+	if !incomplete && f.settled(st) {
+		after, ok := stampOf(p, folder == "")
+		l.Settled = ok && after == st
+	}
 	f.index.keep(folder, l, stated)
 	return l
+}
+
+func (f *Folder) settled(st stamp) bool {
+	return time.Unix(0, st.Modified).Before(f.now().Add(-2 * time.Second))
 }
 
 func join(folder, name string) string {
@@ -455,17 +470,20 @@ func join(folder, name string) string {
 // unreadableTag is what a file listed and not readable is tagged with: never a hash, so
 // never matched. The same words as Swift's.
 func unreadableTag(s stamp) string {
-	return fmt.Sprintf(`"unreadable-%d-%d-%d.%d"`, s.ino, s.size, s.mtime.Unix(), s.mtime.Nanosecond())
+	modified := time.Unix(0, s.Modified)
+	return fmt.Sprintf(`"unreadable-%d-%d-%d.%d"`, s.Inode, s.Size, modified.Unix(), modified.Nanosecond())
 }
 
 // stamp is StoreStamp: what a file or folder is, as lstat says, enough to tell it
 // changed without reading it.
 type stamp struct {
-	ino    uint64
-	size   int64
-	mtime  time.Time
-	isDir  bool
-	isFile bool
+	Inode    uint64
+	Size     int64
+	Modified int64
+	Changed  int64
+	Device   uint64
+	IsDir    bool
+	IsFile   bool
 }
 
 func stampOf(p string, following bool) (stamp, bool) {
@@ -477,29 +495,36 @@ func stampOf(p string, following bool) (stamp, bool) {
 	if err != nil {
 		return stamp{}, false
 	}
-	s := stamp{size: info.Size(), mtime: info.ModTime(), isDir: info.IsDir(), isFile: info.Mode().IsRegular()}
+	return fileStamp(info), true
+}
+
+func fileStamp(info fs.FileInfo) stamp {
+	s := stamp{Size: info.Size(), Modified: info.ModTime().UnixNano(), IsDir: info.IsDir(), IsFile: info.Mode().IsRegular()}
 	if sys, ok := info.Sys().(*syscall.Stat_t); ok {
-		s.ino = uint64(sys.Ino)
+		s.Inode = uint64(sys.Ino)
+		s.Device = uint64(sys.Dev)
+		s.Changed = changeTime(sys)
 	}
-	return s, true
+	return s
 }
 
 type named struct {
-	name, etag string
-	size       int64
+	Name, ETag string
+	Size       int64
 }
 
 type listing struct {
-	stamp stamp
+	Stamp stamp
 	// Changed long enough ago that the same stamp means the same entries.
-	settled bool
-	files   []named
-	folders []string
+	Settled bool
+	Tagged  bool
+	Files   []named
+	Folders []string
 }
 
 type knownFile struct {
-	stamp stamp
-	etag  string
+	Stamp stamp
+	ETag  string
 }
 
 // folderIndex is FolderIndex: what a folder store knows of its files between listings
@@ -509,6 +534,8 @@ type folderIndex struct {
 	files   map[string]map[string]knownFile
 	folders map[string]listing
 	hashed  int
+	// statsCalls is how many times Stats has walked the folder: for the tests.
+	statsCalls int
 	// leftoverStats is how many names RemoveLeftovers has stat'ed: for the tests.
 	leftoverStats int
 	// stated is how many entries each folder's scans have stat'ed: for the tests.
@@ -528,10 +555,10 @@ func (x *folderIndex) etag(key string, s stamp) (string, bool) {
 	x.mu.Lock()
 	defer x.mu.Unlock()
 	k, ok := x.files[folder][name]
-	if !ok || k.stamp != s {
+	if !ok || k.Stamp != s {
 		return "", false
 	}
-	return k.etag, true
+	return k.ETag, true
 }
 
 func (x *folderIndex) know(key string, s stamp, etag string, hashed bool) {
@@ -565,8 +592,8 @@ func (x *folderIndex) listing(folder string) (listing, bool) {
 // are forgotten.
 func (x *folderIndex) keep(folder string, l listing, stated int) {
 	present := map[string]bool{}
-	for _, e := range l.files {
-		present[e.name] = true
+	for _, e := range l.Files {
+		present[e.Name] = true
 	}
 	x.mu.Lock()
 	defer x.mu.Unlock()
@@ -594,4 +621,27 @@ func (x *folderIndex) forgetFolder(folder string) {
 			delete(x.files, k)
 		}
 	}
+}
+
+// LockFolder serializes a multi-record operation across copies of a folder store.
+func (f *Folder) LockFolder(ctx context.Context, key string) (func(), error) {
+	p, err := f.file(key)
+	if err != nil {
+		return nil, err
+	}
+	f.folders.RLock()
+	lock, err := makeLock(filepath.Dir(p), p)
+	f.folders.RUnlock()
+	if err != nil {
+		return nil, Unavailable("cannot lock %s: %v", key, err)
+	}
+	if err := flock(lock, syscall.LOCK_EX); err != nil {
+		_ = lock.Close()
+		return nil, Unavailable("cannot lock %s: %v", key, err)
+	}
+	if err := ctx.Err(); err != nil {
+		_ = lock.Close()
+		return nil, err
+	}
+	return func() { _ = lock.Close() }, nil
 }

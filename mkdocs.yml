@@ -1,12 +1,17 @@
 # The docs site (044). Built by Zensical, which reads this file; Material for MkDocs reads it too.
 # Preview: scripts/docs.sh serve   Check: scripts/docs.sh check
-site_name: Agent Loops
+site_name: Dragon Rider SEP
 site_description: Run coding agents on your Mac, and follow them from your iPhone and iPad.
 site_url: https://docs.agentloops.dev/
 docs_dir: docs
 # The footer on every page: the privacy and terms pages (#1856).
 copyright: <a href="/privacy/">Privacy</a> · <a href="/terms/">Terms</a>
 strict: true
+# Goal and lane records (#8021) live in docs/ so the app's Docs finds them, but they are the
+# repository's planning, not pages of the public site: they link to private issues (#1064).
+exclude_docs: |
+  goals/
+  lanes/
 
 theme:
   name: material
@@ -95,7 +100,7 @@ nav:
       - how-to/set-an-organisation-policy.md
       - how-to/pin-machines-with-mdm.md
       - how-to/add-an-org-key-or-gateway.md
-      - how-to/send-a-folder-to-a-machine.md
+      - how-to/bring-work-back-from-a-server.md
       - how-to/set-up-machines-with-scripts.md
       - how-to/start-machines-from-agents.md
       - how-to/add-a-machine-provider.md

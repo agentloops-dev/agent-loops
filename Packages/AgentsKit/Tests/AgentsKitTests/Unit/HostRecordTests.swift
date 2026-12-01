@@ -15,7 +15,7 @@ struct MachineRecordTests {
                                  installedVersion: "0.1.0+1", installedSHA256: "ff", streamLocalForwarding: true)
         var hosts = HostList()
         try hosts.add(host)
-        let added = Set(["ownSignInOnly", "knownFolders", "libc", "downloader", "toolsetID",
+        let added = Set(["knownFolders", "libc", "downloader", "toolsetID",
                          "hasNpx", "hasOwnClaudeSignIn"]).subtracting(kept)
         func strip(_ value: Any) -> Any {
             if let object = value as? [String: Any] {
@@ -57,7 +57,7 @@ struct MachineRecordTests {
     /// facts, never the server.
     @Test func factsFromBefore043CostOnlyTheFacts() throws {
         let hosts = try JSONDecoder().decode(HostList.self,
-                                             from: Self.from037(keeping: ["ownSignInOnly", "knownFolders"]))
+                                             from: Self.from037(keeping: ["knownFolders"]))
         let host = try #require(hosts.all.first)
         #expect(host.sshName == "devbox")
         #expect(host.facts == nil)
@@ -65,7 +65,6 @@ struct MachineRecordTests {
 
     @Test func theNewFieldsSurviveARoundTrip() throws {
         var host = try ServerHost(sshName: "agents@127.0.0.1:2223")
-        host.ownSignInOnly = true
         host.knownFolders = ["/home/agents/src/hello"]
         host.facts = ServerFacts(system: "Linux", architecture: .aarch64, home: "/home/agents", freeBytes: 1,
                                  installedVersion: nil, streamLocalForwarding: true,

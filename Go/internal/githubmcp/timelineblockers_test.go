@@ -2,6 +2,7 @@ package githubmcp
 
 import (
 	"encoding/json"
+	"strings"
 	"testing"
 )
 
@@ -31,7 +32,21 @@ func TestTimelineEpicBlockersAndMore(t *testing.T) {
 	if !timelineEpicOf(n, "o/r").More {
 		t.Error("more sub-issues than read: More is false")
 	}
-	n.SubIssues.TotalCount, n.BlockedBy.TotalCount = 1, 51
+	if !strings.Contains(timelineEpicsQuery, "blockedBy(first: 10)") {
+		t.Error("Timeline query must request at most ten blockers")
+	}
+	n.SubIssues.TotalCount = 1
+	n.BlockedBy.Nodes = n.BlockedBy.Nodes[:2]
+	for number := 10; len(n.BlockedBy.Nodes) < 10; number++ {
+		blocker := n.BlockedBy.Nodes[0]
+		blocker.Number = number
+		n.BlockedBy.Nodes = append(n.BlockedBy.Nodes, blocker)
+	}
+	n.BlockedBy.TotalCount = 10
+	if e := timelineEpicOf(n, "o/r"); len(e.BlockedBy) != 10 || e.More {
+		t.Errorf("at the limit: got %d blockers and More = %v", len(e.BlockedBy), e.More)
+	}
+	n.BlockedBy.TotalCount = 11
 	if !timelineEpicOf(n, "o/r").More {
 		t.Error("more blockers than read: More is false")
 	}

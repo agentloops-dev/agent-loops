@@ -102,7 +102,7 @@ an event already on the log.
 | `agent.ended` | agent | agent, how | An agent ended: it finished its turn, was stopped, or failed. `how` is `done`, `nothing_to_do`, `needs_answer`, `stopped` or `failed`; a turn that ends waiting is not raised. A wait on it names the sessions in `agent`, by id or exact title, or sets `any: true`, and waits on it alone; it reaches every session of the project, on every machine, and wakes when all have ended or, with `wake_on: any`, at the first. One that has already ended answers at once. See [Wait for sessions](../how-to/wait-for-something.md#wait-for-sessions). |
 | `agent.archive_requested` | — | agent, outcome | An agent's turn ended after `archive_session`, and its session waits for you to approve archiving it. `outcome` is its last report's, when it made one. |
 | `agent.messaged` | — | agent, from, from_title | An agent was sent a message by another agent with `message_session`. `agent` is the one it was sent to; `from` is the sender's id and `from_title` its title. |
-| `agent.background_ended` | — | agent, commands, count, after_restart | The background commands an agent left running after its turn all ended (#4577): a dev server, a build or a watcher that its runtime runs in a process group of its own, or a terminal it asked for. `commands` names them (at most four), `count` says how many. Only that agent's own wait wakes on it, so an agent that ends its turn on a background build waits with `wait_for_event` on `agent.background_ended` and is started again when it ends. Looked at every 30 s. Not raised for processes that end within a turn, nor on Claude, which starts itself again when its command ends; a wait on it there, or with nothing running in the background, is refused. After an Agent Loops restart the processes that outlived their runtime are watched again, and the event has `after_restart` `true`; a Claude session with no wait open is then sent a prompt, as its runtime would have started itself. |
+| `agent.background_ended` | — | agent, commands, count, after_restart | The background commands an agent left running after its turn all ended (#4577): a dev server, a build or a watcher that its runtime runs in a process group of its own, or a terminal it asked for. `commands` names them (at most four), `count` says how many. Only that agent's own wait wakes on it, so an agent that ends its turn on a background build waits with `wait_for_event` on `agent.background_ended` and is started again when it ends. Looked at every 30 s. Not raised for processes that end within a turn, nor on Claude, which starts itself again when its command ends; a wait on it there, or with nothing running in the background, is refused. After an Dragon Rider restart the processes that outlived their runtime are watched again, and the event has `after_restart` `true`; a Claude session with no wait open is then sent a prompt, as its runtime would have started itself. |
 | `agent.archived` | — | agent, by, outcome | An agent was archived. `by` is `you`, or `agent` when the agent that started it archived it with `archive_session`. `outcome` is its last report's, when it made one. |
 | `agent.deleted` | — | agent, because | An archived agent was deleted with its conversation. `because` is `age` or `person`. |
 
@@ -123,7 +123,7 @@ counting again from the next agent that works.
 | Event | Filter by | Details | What it means |
 | --- | --- | --- | --- |
 | `workflow.ran` | — | workflow, agent | A workflow started an agent. An `agent: labelled` workflow starts none (#6954): its event has `broadcast`, `deliver`, `told`, `told_sessions`, `next_turn`, `not_told` and `ends_at` instead of `agent`. See [Send to labelled sessions](workflows.md#send-to-labelled-sessions). |
-| `workflow.completed` | — | workflow, agent, outcome | A workflow's run finished. `outcome` is its agent's report's, when it made one. |
+| `workflow.completed` | — | workflow, agent, outcome | A workflow's run finished. `outcome` is its agent's report's, when it made one. An `agent: labelled` workflow's broadcast that ends has no `agent` (#6955): `broadcast`, `ended_by` (`event`, `time`, `off`, `archived` or `state`), `read` and `match`. |
 | `workflow.refused` | — | workflow, reason | A workflow did not run, and why. `reason` is `run_in_flight`, `queue_full`, `chain_too_deep`, `archived`, `over_limit`, `unreadable`, `trigger_not_supported`, `agent_unavailable`, `no_triggering_agent`, `missed_while_closed`, `folder_gone`, `day_limit_reached`, `setting_refused` or `awaiting_approval`. |
 
 ## Branches
@@ -207,23 +207,30 @@ they are `machine.`.
 | `lease.released` | — | resource, how | A lease was given back, ended or ran out. `how` is `released`, `ended` or `expired`. |
 | `mac.sleep` | — | | The Mac is going to sleep. Mac only. |
 | `mac.wake` | — | | The Mac woke up. Mac only. |
-| `machine.disk_low` | — | volume, free_bytes, free_percent, level, threshold, worktrees | Free space on a volume holding the Agent Loops root, a folder or a worktree fell below its threshold. `level` is `low` (below 10% of the disk) or `critical` (below 1%, where commands start failing); Folder Settings ▸ Disk Space moves both. `threshold` is the line it fell below, in bytes. `worktrees` names the largest worktrees on the volume and their sizes, measured within a budget, so `over` means at least. Raised once per crossing; falling further from low to critical is a second crossing. The window shows a strip across the top while it lasts. On a Linux server the volume is called "This server’s disk". |
+| `machine.disk_low` | — | volume, free_bytes, free_percent, level, threshold, worktrees | Free space on a volume holding the Dragon Rider root, a folder or a worktree fell below its threshold. `level` is `low` (below 10% of the disk) or `critical` (below 1%, where commands start failing); Folder Settings ▸ Disk Space moves both. `threshold` is the line it fell below, in bytes. `worktrees` names the largest worktrees on the volume and their sizes, measured within a budget, so `over` means at least. Raised once per crossing; falling further from low to critical is a second crossing. The window shows a strip across the top while it lasts. On a Linux server the volume is called "This server’s disk". |
 | `machine.disk_ok` | — | volume, free_bytes, free_percent, threshold | Free space on a volume that was low or critical climbed back to the ok line: the low line plus 10 percentage points of the disk (20% at the default 10% line, 60% at a 50% one; #6953), so a volume that hovers at the low line does not flap. A critical volume goes back to low only at the low line, and that is not an event. `threshold` is the ok line, in bytes. The disk's notice in Needs you goes at the same line. |
 | `machine.busy` | — | level, signal, load_per_core, memory_pressure, swap_used_percent | The machine is near or at capacity (#4578). `level` is `near` (load per core above 2.0) or `full` (load per core above 3.0, or memory pressure `critical`); `signal` is what put it there: `load` or `memory_pressure`. Memory pressure `warn` and swap are reported but give no level: on macOS both stay high when the machine is not busy (#4583). Load per core is the 1-minute load average over the cores; memory pressure is the kernel's (macOS `kern.memorystatus_vm_pressure_level`, Linux PSI). Looked at every 15 s. Raised as the level leaves `ok`, not when it goes from near to full. `machine/usage` carries the same signals and the level as `capacity`. |
 | `machine.ok` | — | was, load_per_core, memory_pressure, swap_used_percent | The machine that was near or at capacity is `ok` again: every signal was under its line for two looks in a row, and the load under 1.5 per core, well under the 2.0 where `machine.busy` starts (#6953), so it does not flap. `was` is `near` or `full`. |
 | `person.away` | why | why | You locked the screen or stepped away for 5 minutes. `why` is `locked` or `idle`. Mac only. |
 | `person.back` | why | why | You unlocked the screen or came back. `why` is `locked` or `idle`. Mac only. |
 | `cost.limit_reached` | — | limit, agent | A spending limit was reached. When it is an agent's, it also carries `labels`, `runtime` and `started_by`. See [Settings and the Resources page](settings.md). |
-| `cost.allowance_out` | — | runtime, until, retry_after, reason | A runtime's allowance ran out, its credit was used up, or it failed. `until` is the time the provider gave, when it gave one; `retry_after` is when the app next checks it. See [Keep going when a runtime runs out](../how-to/keep-going-when-a-runtime-runs-out.md). |
-| `cost.allowance_back` | — | runtime, how | A runtime is back: `check` (the app's check passed), `person` (Mark available), `worked` (a turn on it worked), `time` (a rate limit's wait passed) or `another host` (a server said so). |
+| `cost.allowance_low` | runtime, account | runtime, account, left, resets_at, reason | Less than 10% remains (`low`), or the weekly pace shows that it will run out before reset (`on_course`). |
+| `cost.allowance_ok` | runtime, account | runtime, account, left, resets_at | A new reading shows at least 20% left. If there is a forecast, it must put exhaustion past the reset by at least 10% of the time left in the window. |
+| `cost.allowance_out` | runtime, account | runtime, account, until, retry_after, reason | A runtime's allowance ran out, its credit was used up, or it failed. `until` is the time the provider gave, when it gave one; `retry_after` is when the app next checks it. See [Keep going when a runtime runs out](../how-to/keep-going-when-a-runtime-runs-out.md). |
+| `cost.allowance_back` | runtime, account | runtime, account, how | A runtime is back: `check` (the app's check passed), `person` (Mark available), `worked` (a turn on it worked), `time` (a rate limit's wait passed) or `another host` (a server said so). |
 | `account.read` | — | service, address, machine, agent | `manage_accounts` read an outside account: a `get`, or a `list` filtered to its service (#4157). A `list` with no service reads no account. Never a value of the account. |
 | `account.changed` | — | service, address, machine, agent, change | `manage_accounts` added an account (`change` is `added`), put one in another's place (`edited`), or took one out (`removed`, #5253). |
 | `secret.read` | — | name, machine, agent, use, place | agentsd gave a session a secret (#4156). `use` is `fill` (`fill_secret`; `place` is the field's domain), `ci` (`set_ci_secret`; `owner/repo`), `mcp` (an HTTP MCP server's header or url, filled by agentsd on each request; the server's name) or `env` (given at the session's start: its own secrets as variables, `place` is `session`, and each MCP server's `${NAME}`, the server's name) or `command` (`agents-secret NAME`, #4178; `place` is `agents-secret`, or `terminal` with no agent for a call with no session's grant that a person allowed, #4179). Never the value or its hint. Every value is sealed in `~/.agents-secrets/sealed.json`, which only agentsd opens, so each read goes through agentsd and is recorded. |
 | `secret.denied` | — | name, machine, agent, use, place | A person denied a use of a secret with Ask before use. |
-| `secret.changed` | — | name, machine, change, agent | A secret was set (`change` is `added`), replaced (`replaced`) or removed (`removed`) on this machine: in Settings ▸ Secrets, by `ask_secret`, or as a session's own. `agent` is there for a session's own secret. |
-| `server.offline` | — | server | A server's connection dropped. Raised once, while the Agent Loops window is open. |
-| `server.online` | — | server | A server that was offline is back. Raised once, while the Agent Loops window is open. |
-| `system.restarted` | — | reason, down_since, down_for, down_for_text | Agent Loops started again, on a Mac or a server. `reason` is `stopped` (a clean stop was recorded), `crashed` (it was alive and never said it stopped) or `first_start` (nothing was recorded). `down_since` is when it stopped or was last alive; `down_for` is the gap in seconds and `down_for_text` in words ("3 min", or "unknown"). See [Restarts](#restarts). |
+| `secret.changed` | — | name, machine, change, agent | A secret was set (`change` is `added`), replaced (`replaced`) or removed (`removed`) on this machine: in Status ▸ Secrets, by `ask_secret`, or as a session's own. `agent` is there for a session's own secret. |
+| `server.offline` | — | server | A server's connection dropped. Raised once, while the Dragon Rider window is open. |
+| `server.online` | — | server | A server that was offline is back. Raised once, while the Dragon Rider window is open. |
+| `system.restarted` | — | reason, down_since, down_for, down_for_text | Dragon Rider started again, on a Mac or a server. `reason` is `stopped` (a clean stop was recorded), `crashed` (it was alive and never said it stopped) or `first_start` (nothing was recorded). `down_since` is when it stopped or was last alive; `down_for` is the gap in seconds and `down_for_text` in words ("3 min", or "unknown"). See [Restarts](#restarts). |
+
+For all four allowance events, `account` is the added account's ID or `sign-in` for the
+runtime's own sign-in. `left` is a fraction from 0 to 1. `resets_at` is the provider's
+reset time, when given. A low credential emits one warning until all its low windows
+recover. The daemon keeps this state across restarts.
 
 ## Requests
 
@@ -286,10 +293,10 @@ What is had again after a restart:
 
 What is not: events that happen once and that only the daemon sees, such as `agent.*`,
 `lease.*`, `workflow.*`, `mac.sleep` and `mac.wake`. Nothing recorded them. `server.*` is told
-by the Agent Loops window, and a change while the daemon was down is not told again.
+by the Dragon Rider window, and a change while the daemon was down is not told again.
 
 An agent whose wait was open over a restart is not woken only to be told. At its next wake,
-by its event or its time limit, the wake says when Agent Loops restarted, for how long it was down,
+by its event or its time limit, the wake says when Dragon Rider restarted, for how long it was down,
 and which of the events it waits on may be missing, so it can check the state itself (the
 branch or the pull request). A wait only on events that are had again says
 that they were caught up. To be woken by the restart itself, wait on `system.restarted`.
@@ -765,7 +772,7 @@ It is read only.
   permission, question or sandbox card; change a setting, a cost limit or a folder's
   limits; approve, deny, run, turn on or off, or delete a workflow; approve a plugin; add,
   approve or remove an MCP server, a skill or a marketplace; add or delete a folder;
-  pair, forget or remove a client or a machine; lend a sign-in; change a
+  pair, forget or remove a client or a machine; change a
   machine provider. Reads, prompts and presence are not kept. An entry is written when
   the control plane passes the call on, so a call that the host refuses is kept too.
 - **An agent's reads and changes of an outside account** (#4157): `manage_accounts` tells the
@@ -777,7 +784,7 @@ It is read only.
   a secret", "Replaced a secret" or "Removed a secret", with the target `NAME · use · place`
   (`GITHUB_TOKEN · fill · github.com`) and the machine's person and the machine as who did it.
   Reads are kept at most once per secret, session, place and minute, with the count
-  (`· 12 times`). A person's Set and Remove in Settings ▸ Secrets are their own entries ("Set a
+  (`· 12 times`). A person's Set and Remove in Status ▸ Secrets are their own entries ("Set a
   secret", "Removed a secret", `user/setSecret` and `user/removeSecret`). Never a value. An
   operation stays in `secret-ops-pending.json` on the machine, with an `id`, until the control
   plane answers (#6464): a stop, or a send that failed, loses none. The machine sends what waits

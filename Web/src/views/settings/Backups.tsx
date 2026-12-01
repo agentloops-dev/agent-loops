@@ -1,4 +1,5 @@
 // Settings ▸ You ▸ Backups (#1810) and Machines' Backups (#1815). Listed in ./sections.ts.
+import { FieldNote } from "../MessageKinds";
 import { useEffect, useState } from "preact/hooks";
 import type { Store } from "../../model/store";
 import { hostAnswers, hostHas } from "../../model/capabilities";
@@ -77,7 +78,7 @@ function BackupsView({ state, readAt, onMac, title, id, configure, make, restore
         </div>
       ))}
       {error && <p class="hint">{error}</p>}
-      {sameDiskWords(state, onMac) && <p class="hint attention">{sameDiskWords(state, onMac)}</p>}
+      {sameDiskWords(state, onMac) && <FieldNote tone="attention">{sameDiskWords(state, onMac)}</FieldNote>}
       <p class="hint">{footerWords(state)}</p>
     </section>
   );

@@ -20,8 +20,6 @@ private struct MachineSignInCard: View {
     let host: MachineRef
     let card: MachineSignInDriver.Card
 
-    @State private var code = ""
-
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
             Text("Sign in to \(card.runtimeName)").fontWeight(.medium)
@@ -30,6 +28,7 @@ private struct MachineSignInCard: View {
             }
             if let step = card.step {
                 if let userCode = step.userCode {
+                    Text(RuntimeSignInWords.typeCode).appText(.fine)
                     Text(userCode)
                         .appText(.code)
                         .textSelection(.enabled)
@@ -37,13 +36,18 @@ private struct MachineSignInCard: View {
                 SignInLinkRow(url: step.url)
                 if step.wantsCode {
                     Text(RuntimeSignInWords.pasteCode)
-                    PastedCodeField(code: $code)
+                    PastedCodeField(busy: card.busy) { code in
+                        Task {
+                            await model.machineSignIn.finish(card.runtimeID, on: host, code: code,
+                                                             signInID: step.signInID, model: model)
+                        }
+                    }
                 }
                 HStack(spacing: 8) {
                     Button("Done") {
-                        Task { await model.machineSignIn.finish(card.runtimeID, on: host, code: code, model: model) }
+                        Task { await model.machineSignIn.finish(card.runtimeID, on: host, code: nil, model: model) }
                     }
-                    .disabled(card.busy || (step.wantsCode && code.trimmingCharacters(in: .whitespaces).isEmpty))
+                    .disabled(card.busy || step.wantsCode)
                     if card.busy { ProgressView().controlSize(.small) }
                 }
             } else if card.problem != nil, MachineSignInDriver.clientSignIn.contains(card.runtimeID) {

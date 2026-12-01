@@ -8,6 +8,11 @@
 - **For a task a skill covers:** USE the skill in `.agents/skills/`.
 - **When a task calls for a specialist perspective:** ADOPT a persona from `.agents/personas/`.
 
+## Naming an issue to Alex
+
+- **Name the number and link it.** In every message Alex reads — a reply, a notice, a question card, a next-step prompt, or a comment on an issue or pull request — the first mention of an issue, epic or pull request carries a few words saying what it is and a Markdown link to it on its forge: `[#7033 (work goes by epic)](https://github.com/agentloops-dev/agent-loops/issues/7033)` or `[P#7243 (fix pushes need no ci lease)](https://github.com/agentloops-dev/agent-loops/pull/7243)`. A bare `#7033` makes Alex look it up. Use the forge's own address for Linear, Jira and the rest; a repeat mention in the same message needs no name or link.
+- This rule is for messages to Alex. The compact `#NNN` citations in this file, in specs, in commits and in commit lines stay as they are.
+
 ## Libraries before our own code
 
 - Before writing a parser, protocol, client, format or algorithm, look for a library. Use it when one fits.
@@ -42,6 +47,13 @@
 - **For example,** a Mac sidebar change ends with `remote: #226` and `web: same`; a new Settings ▸ People control ends with `remote: tier mac+web` and `web: same`; a web-only fix ends with `mac: same, remote: same` when both already do it. A change to docs only says `mac: docs only, remote: docs only, web: docs only`.
 - **A page with cached data says "Last update <time ago>" (Alex, 2026-11-12, #5139).** Every page or pane that shows data from an earlier read (the local copy, a read while its source does not answer, a read when it opens, a poll of 30 s or more) shows the time of that read, with the same words on all three clients. A new page follows it too. The rule is in `docs/reference/design-system.md`, "How fresh the data is".
 - **The table of where each client stands** is `specs/071-web-remote/walks/parity.md`, a page that `scripts/docs-parts.py` makes from `docs-parts/parity/` (edit a part there and run it, #5386), a file per screen under `walks/parity/` (Mac / Remote / web, a row per feature; #2020). `scripts/parity-counts.py` counts the verdicts and the tiers. A parity line that changes a row updates it in the same branch.
+
+## Design system components
+
+Use the design system's tokens and [standard components](docs/reference/design-system.md#components)
+for all UI work. Do not make a new component in a feature. If the feature needs
+a new component, add it to the shared design system, update the component list,
+and explain the need in the pull request.
 
 ## Web/dist and generated.ts
 

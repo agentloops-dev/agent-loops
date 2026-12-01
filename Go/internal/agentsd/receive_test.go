@@ -12,7 +12,7 @@ import (
 	"github.com/agentloops-dev/agent-loops/Go/wire"
 )
 
-// Send to ‹host›… (#1123): the first send makes the copy with the branches, the origin and
+// The first transfer makes the copy with the branches, the origin and
 // the uncommitted changes; a second carries only what the host lacks and replaces the
 // first send's changes; the host's own changes or commits stop a send with nothing changed.
 

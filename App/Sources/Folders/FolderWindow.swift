@@ -233,6 +233,8 @@ private struct FolderWindowColumns: View {
             ArchivedSessionsPage(folder: key).paperGround()
         case .archivedWorkflows(let key):
             ArchivedWorkflowsPage(folder: key).paperGround()
+        case .projectArtifacts(let key):
+            ProjectArtifactsPage(folder: key).paperGround()
         case .folderMCPServers(let key):
             MCPServersView(folder: key).paperGround()
         case .review(let id, let key):

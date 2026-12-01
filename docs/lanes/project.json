@@ -1,0 +1,7 @@
+{
+  "name": "planning-lanes",
+  "$schema": "../../node_modules/nx/schemas/project-schema.json",
+  "root": "docs/lanes",
+  "tags": ["inputs-only"],
+  "targets": {}
+}

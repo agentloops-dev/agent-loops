@@ -122,8 +122,6 @@ public enum SecretsPage {
     public static let usedBy = "Used by"
     public static let noUse = "Not used yet."
     public static let editNote = "Ask before use and the description are sealed with the value, so type the value again to change them."
-    public static let settingsLine = "Your secrets are in the sidebar, under Status."
-    public static let openSecrets = "Open Secrets"
     public static let none = "No secrets yet. Agents ask you for one when they need it, or add one here."
 
     public static func noMatch(_ search: String) -> String { "No secret matches “\(search)”." }

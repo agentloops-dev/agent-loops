@@ -44,7 +44,7 @@ struct ConnectTokenSheet: View {
                         Text(ConnectorSetupWords.sheetSubtitle(words.provider)).appText(.fine).foregroundStyle(.secondary)
                     }
                 }
-                Text("Agent Loops will be able to").appText(.fine).fontWeight(.semibold).foregroundStyle(.secondary)
+                Text("Dragon Rider will be able to").appText(.fine).fontWeight(.semibold).foregroundStyle(.secondary)
                     .textCase(.uppercase)
                 VStack(spacing: 0) {
                     ForEach(Array(ConnectorSetupWords.abilities(words.provider).enumerated()), id: \.offset) { index, ability in
@@ -54,7 +54,7 @@ struct ConnectTokenSheet: View {
                             .padding(.horizontal, 12).padding(.vertical, 8)
                     }
                 }
-                .paperRaised(in: RoundedRectangle(cornerRadius: 8))
+                .paperRaised(in: RoundedRectangle(cornerRadius: Paper.Radius.card))
                 tokenFields
                 Text(ConnectorSetupWords.sheetChoose(words.provider)).appText(.fine).foregroundStyle(.secondary)
                     .fixedSize(horizontal: false, vertical: true)

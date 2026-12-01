@@ -2473,6 +2473,23 @@
       "additionalProperties": false,
       "description": "ResourceState (Daemon/DaemonAPI.swift), as its encode(to:) writes it (#116): every holder in `holds`, and the first again as `lease` for a reader from before counted holders. A host from before #116 sends only `lease`, so `holds`, `places` and `declared` may be missing."
     },
+    "ScheduleClaim": {
+      "type": "object",
+      "properties": {
+        "nextDue": {
+          "$ref": "core.schema.json#/definitions/WireDate"
+        },
+        "usingLease": {
+          "type": "boolean",
+          "description": "The host holds an unused lease for this occurrence."
+        },
+        "dispatch": {
+          "type": "string",
+          "description": "The dispatch token from workflows/fire, when accepting an offer."
+        }
+      },
+      "additionalProperties": false
+    },
     "ServedRequestKind": {
       "anyOf": [
         {
@@ -2633,6 +2650,10 @@
         },
         "dueAt": {
           "$ref": "core.schema.json#/definitions/WireDate"
+        },
+        "dispatch": {
+          "type": "string",
+          "description": "The control plane's offer of this occurrence to one host."
         }
       },
       "required": [
@@ -2963,6 +2984,36 @@
         "deliver": {
           "$ref": "#/definitions/WorkflowDeliver",
           "description": "deliver: (#6954), for agent: labelled. Absent is next-turn."
+        },
+        "until": {
+          "type": "array",
+          "items": {
+            "$ref": "#/definitions/WorkflowTrigger"
+          },
+          "description": "until: (#6955), for agent: labelled: the events that end its broadcast, with the grammar of on:. A server's event is subscribed to only while a broadcast is active."
+        },
+        "for": {
+          "type": "number",
+          "description": "for: (#6955), for agent: labelled: the most a broadcast lasts, in seconds. Absent is 24 h; 7 days at most."
+        },
+        "match": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "description": "match: (#6955), for agent: labelled: the details that a start and an end event must share, so two low volumes are two broadcasts. A server's event is matched by the server's own details, not the envelope."
+        },
+        "endMessage": {
+          "type": "string",
+          "description": "end-message: (#6955), for agent: labelled: the words a session that read the broadcast gets once, at its next turn after the end."
+        },
+        "holdStarts": {
+          "type": "boolean",
+          "description": "hold-starts: (#6957), for agent: labelled. True queues agent session starts in the folder while the broadcast is active and requires an explicit for: time limit."
+        },
+        "holdStartsExceptHigh": {
+          "type": "boolean",
+          "description": "When true, high-priority sessions can start during this hold."
         }
       },
       "required": [
@@ -3038,7 +3089,7 @@
     },
     "WorkflowBroadcastStatus": {
       "type": "object",
-      "description": "One active broadcast of an agent: labelled workflow (#6954).",
+      "description": "One broadcast of an agent: labelled workflow.",
       "properties": {
         "id": {
           "$ref": "core.schema.json#/definitions/UUID"
@@ -3056,6 +3107,24 @@
         "read": {
           "type": "integer",
           "description": "The sessions that were told."
+        },
+        "endedAt": {
+          "$ref": "core.schema.json#/definitions/WireDate"
+        },
+        "endedBy": {
+          "type": "string"
+        },
+        "endTold": {
+          "type": "integer",
+          "description": "Readers who received the end message."
+        },
+        "matchKey": {
+          "type": "string",
+          "description": "The match: details it is for, such as volume=/ (#6955). Absent with no match:."
+        },
+        "level": {
+          "type": "string",
+          "description": "The level of its starting event, such as low or critical (#6955). A worse level replaces its words."
         }
       },
       "required": [
@@ -3116,6 +3185,9 @@
         },
         "trigger": {
           "type": "string"
+        },
+        "schedule": {
+          "$ref": "#/definitions/ScheduleClaim"
         }
       },
       "required": [
@@ -3130,6 +3202,10 @@
       "properties": {
         "won": {
           "type": "boolean"
+        },
+        "reserved": {
+          "type": "boolean",
+          "description": "The next occurrence named in the request is reserved for this host."
         }
       },
       "required": [
@@ -3164,6 +3240,22 @@
         "workflowID",
         "enabled"
       ],
+      "additionalProperties": false
+    },
+    "WorkflowEndBroadcastRequest": {
+      "type": "object",
+      "properties": {
+        "folder": {
+          "$ref": "core.schema.json#/definitions/URLString"
+        },
+        "workflowID": {
+          "type": "string"
+        },
+        "broadcastID": {
+          "$ref": "core.schema.json#/definitions/UUID"
+        }
+      },
+      "required": ["folder", "workflowID", "broadcastID"],
       "additionalProperties": false
     },
     "WorkflowHours": {
@@ -3986,6 +4078,18 @@
           "type": "string",
           "description": "Where this machine's approval came from when it is another machine's of the same person (#5462), such as \"Approved by you on Studio, 2026-11-14\"."
         },
+        "broadcastReachable": {
+          "type": "integer",
+          "description": "Sessions that would match a new broadcast now. Sent for labelled workflows when the flag is on."
+        },
+        "broadcastsReadAt": {
+          "$ref": "core.schema.json#/definitions/WireDate",
+          "description": "When the host read the broadcast status."
+        },
+        "lastEndedBroadcast": {
+          "$ref": "#/definitions/WorkflowBroadcastStatus",
+          "description": "The most recently ended broadcast still in the store."
+        },
         "broadcasts": {
           "type": "array",
           "items": {
@@ -4016,7 +4120,7 @@
           "items": {
             "type": "string"
           },
-          "description": "Each a session label the session must have. At least one."
+          "description": "Session labels that the session must have. At least one unless eventCredential is true."
         },
         "notLabels": {
           "type": "array",
@@ -4032,6 +4136,10 @@
         "account": {
           "type": "string",
           "description": "An account profile's id, or default for the runtime's own sign-in."
+        },
+        "eventCredential": {
+          "type": "boolean",
+          "description": "When true, the event gives the runtime and account of the recipients."
         }
       },
       "required": [

@@ -1,12 +1,12 @@
-// A machine page's Agent Loops section (#5273, spec 5239 board 6): the words, the same as AgentsKit's
+// A machine page's Dragon Rider section (#5273, spec 5239 board 6): the words, the same as AgentsKit's
 // AgentsVersionWords on the Mac and the Remote.
 import type { AgentsChange, AgentsChanges, AgentsChangesRequest, MachineAgents, MachineAgentsOther, WireDate } from "../protocol/generated";
 import { fromWireDate } from "../protocol/dates";
 
 /** The section's title: the product's name (#5297). */
-export const agentsTitle = "Agent Loops";
+export const agentsTitle = "Dragon Rider";
 
-/** The repo Agent Loops is built from, for a change's link. */
+/** The repo Dragon Rider is built from, for a change's link. */
 export const agentsRepo = "agentloops-dev/agent-loops";
 
 /** What the section says when the machine has said no version yet. */

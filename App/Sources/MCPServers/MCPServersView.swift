@@ -94,7 +94,7 @@ struct MCPServersView: View {
                         .appText(.supporting).foregroundStyle(.secondary)
                         .padding(.horizontal, 14).padding(.vertical, 12)
                         .frame(maxWidth: .infinity, alignment: .leading)
-                        .paperRaised(in: RoundedRectangle(cornerRadius: 10))
+                        .paperRaised(in: RoundedRectangle(cornerRadius: Paper.Radius.card))
                 } else {
                     VStack(spacing: 0) {
                         ForEach(Array(servers.enumerated()), id: \.element.id) { index, server in
@@ -112,7 +112,7 @@ struct MCPServersView: View {
                         }
                     }
                     .padding(.vertical, 4)
-                    .paperRaised(in: RoundedRectangle(cornerRadius: 10))
+                    .paperRaised(in: RoundedRectangle(cornerRadius: Paper.Radius.card))
                 }
                 Text(folder == nil ? MCPHealthWords.personalIntro : MCPHealthWords.folderIntro)
                     .appText(.fine)

@@ -35,8 +35,8 @@ const (
 	// deployCommitsShown bounds the commits a deploy's reading lists.
 	deployCommitsShown = 200
 	// deployApproved and deployRejected are the comments GitHub keeps with an answer.
-	deployApproved = "Approved in Agent Loops"
-	deployRejected = "Rejected in Agent Loops"
+	deployApproved = "Approved in Dragon Rider"
+	deployRejected = "Rejected in Dragon Rider"
 )
 
 // deployEvery is the poll; deployFirst is how long after the start the first one is.
@@ -301,7 +301,7 @@ func (d *Daemon) answerDeploy(ctx context.Context, folder, key string, digest *s
 
 // deployRefusal is a failed answer as the person reads it (#3932): GitHub's 403 is the App
 // without the Deployments permission, since GitHub already said the person is a reviewer, or,
-// for an approval in Agent Loops (#5564), without the Actions permission that dispatches.
+// for an approval in Dragon Rider (#5564), without the Actions permission that dispatches.
 func deployRefusal(err error) error {
 	var ge *githubmcp.GitHubError
 	if errors.As(err, &ge) && ge.Kind == githubmcp.Failed && ge.Refused {

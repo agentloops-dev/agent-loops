@@ -196,11 +196,8 @@ public struct RuntimeStatus: Codable, Hashable, Sendable, Identifiable {
 
     public struct SignIn: Codable, Hashable, Sendable {
         public var signedIn: Bool
-        /// A Mac lends it its own sign-in (056).
-        public var relayed: Bool?
-        public init(signedIn: Bool, relayed: Bool? = nil) {
+        public init(signedIn: Bool) {
             self.signedIn = signedIn
-            self.relayed = relayed
         }
     }
 
@@ -250,7 +247,6 @@ extension RuntimeStatus {
             switch signIn {
             case nil: line = installed
             case let signIn? where signIn.signedIn: line = installed + " · signed in"
-            case let signIn? where signIn.relayed == true: line = installed + " · uses the Mac’s sign-in"
             case _?: line = installed + " · not signed in"
             }
         case .needsSignIn: line = installed + " · not signed in"

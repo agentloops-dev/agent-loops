@@ -285,12 +285,11 @@ func assertChannelsOnlyForOwnPerson(t *testing.T, people []*person) {
 	}
 }
 
-// hostNamingMethods are the control-plane methods that name a machine by host (and
-// lendSignIn by from too): each refuses another person's as not found.
+// hostNamingMethods are the control-plane methods that name a machine by host.
 var hostNamingMethods = map[string]bool{
 	"machines/update": true, "machines/checkAgain": true, "machines/remove": true,
-	"machines/lendSignIn": true, "machines/lastHeard": true,
-	"machines/link": true, "machines/unlink": true, "machines/start": true, "machines/stop": true, "machines/keep": true,
+	"machines/lastHeard": true,
+	"machines/link":      true, "machines/unlink": true, "machines/start": true, "machines/stop": true, "machines/keep": true,
 	"machines/deleteMachine": true, "machines/setMachineOptions": true, "machines/deletePreview": true,
 }
 
@@ -339,6 +338,11 @@ func TestEveryClientMethodChecksTheOwner(t *testing.T) {
 		"signIn/domains/list": true, "signIn/domains/claim": true, "signIn/domains/check": true, "signIn/domains/set": true,
 		"signIn/domains/preview": true, "signIn/domains/remove": true,
 		"policy/get": true, "policy/mine": true, "policy/set": true, "policy/stopAll": true, "policy/raise": true,
+		"machineGroups/get": true, "machineGroups/list": true, "machineGroups/set": true,
+		"machineGroups/discover": true, "machineGroups/register": true, "machineGroups/refresh": true,
+		"machineGroups/history": true, "machineGroups/remove": true,
+		// It names a machine, and checks itself that it is the group owner's (#7970).
+		"machineGroups/linkMember": true,
 		"pool/list": true, "pool/set": true, "pool/delete": true, "pool/claim": true,
 		"policy/askForMore": true, "policy/requests": true, "policy/refuseMore": true,
 		"orgRoutes/mine": true, "orgRoutes/list": true, "orgRoutes/set": true, "orgRoutes/replaceKey": true,
@@ -348,12 +352,12 @@ func TestEveryClientMethodChecksTheOwner(t *testing.T) {
 		"lock/joinReveal": true, "lock/joinDeny": true, "lock/reset": true,
 		"scim/set": true, "scim/tokens/list": true, "scim/tokens/make": true, "scim/tokens/revoke": true,
 		"groups/setRole": true, "people/removeRequests": true,
-		"projects/list": true, "projects/set": true, "projects/remove": true, "projects/setSlot": true, "projects/setBoards": true, "projects/sessions": true, "sessions/previewStart": true, "docs/listAll": true, "messages/conversationsAll": true,
+		"projects/list": true, "projects/set": true, "projects/remove": true, "projects/setSlot": true, "projects/setBoards": true, "projects/setRepository": true, "projects/sessions": true, "sessions/previewStart": true, "docs/listAll": true, "messages/conversationsAll": true,
 		"forge/listAll": true, "forge/boardsAll": true, "lineage/forecastAll": true, "reports/featuresAll": true, "events/listAll": true, "connections/listAll": true,
 		"governance/usage": true, "governance/request": true, "governance/requests": true, "governance/decide": true,
 		"governance/approvals": true, "governance/revoke": true,
 		"readApi/list": true, "readApi/make": true, "readApi/revoke": true,
-		"artifacts/get": true, "artifacts/put": true, "artifacts/versions": true,
+		"artifacts/get": true, "artifacts/getPolicy": true, "artifacts/list": true, "artifacts/put": true, "artifacts/restore": true, "artifacts/setPolicy": true, "artifacts/verify": true, "artifacts/versions": true,
 		"control/restart": true, "control/retryWeb": true, "control/setWeb": true,
 		// It names a bot's machine, an admin's to stop, and checks that itself (#1761).
 		"bots/stopRun": true,
@@ -622,10 +626,8 @@ func TestAnInstallsHostCodeNamesItsWorkspace(t *testing.T) {
 	}
 }
 
-// FR-020, FR-021: a machine is told only its own user's windows, and lends and borrows a
-// sign-in only within one user. A lend made before the team tier by another
-// user's machine is neither shown nor used.
-func TestLendsAndWindowsStayWithinOneUser(t *testing.T) {
+// A machine hears only its own user's windows.
+func TestWindowsStayWithinOneUser(t *testing.T) {
 	t.Parallel()
 	p := startPlane(t, store.NewMemory(), controllink.NewPrivateKey())
 	ctx := context.Background()
@@ -652,35 +654,6 @@ func TestLendsAndWindowsStayWithinOneUser(t *testing.T) {
 		if c.Person == nil || *c.Person != sam.id {
 			t.Fatalf("another person's window told to Sam's machine: %+v", c)
 		}
-	}
-
-	// Sam cannot name Alex's machine as a lender.
-	if e := callError(t, sam.window, "", "machines/lendSignIn", wire.LendSignIn{Host: wire.MachineRef(samBox), From: wire.MachineRef(alexMac),
-		Runtime: "claude", Allowed: true}); !strings.Contains(e, "-32091") {
-		t.Fatalf("a lend from another user's machine: %s", e)
-	}
-	call(t, sam.window, "", "machines/lendSignIn", wire.LendSignIn{Host: wire.MachineRef(samBox), From: wire.MachineRef(samMac),
-		Runtime: "codex", Allowed: true})
-
-	// A lend from before the team tier, from Alex's Mac, is not shown and not used.
-	record := *p.s.Records().Host(samBox)
-	record.SignInFrom["claude"] = alexMac
-	if err := p.s.Records().SaveHost(ctx, record); err != nil {
-		t.Fatal(err)
-	}
-	var hosts []wire.ControlMachine
-	must(t, json.Unmarshal(call(t, sam.window, "", "machines/list", nil), &hosts))
-	for _, h := range hosts {
-		if string(h.ID) != samBox {
-			continue
-		}
-		if _, ok := h.SignInFrom["claude"]; ok || string(h.SignInFrom["codex"]) != samMac {
-			t.Fatalf("Sam's machine's lends: %+v", h.SignInFrom)
-		}
-	}
-	params, _ := json.Marshal(wire.TunnelOpen{Runtime: "claude", Ref: "r"})
-	if _, err := p.s.methods.HostSaid(samBox, "tunnel/open", params); err == nil || !strings.Contains(err.Error(), "-32045") {
-		t.Fatalf("a tunnel to another user's machine: %v", err)
 	}
 }
 

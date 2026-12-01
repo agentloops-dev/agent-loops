@@ -64,10 +64,10 @@ struct AskCard<Content: View, Decline: View, Buttons: View>: View {
         }
         .padding(14)
         .frame(maxWidth: .infinity, alignment: .leading)
-        .background(Paper.raised, in: RoundedRectangle(cornerRadius: 16))
-        .overlay(RoundedRectangle(cornerRadius: 16).strokeBorder(Paper.rule))
-        .paperEdge(StateTint.attention.color ?? Paper.rule, cornerRadius: 16)
-        .clipShape(RoundedRectangle(cornerRadius: 16))
+        .background(Paper.raised, in: RoundedRectangle(cornerRadius: Paper.Radius.floating))
+        .overlay(RoundedRectangle(cornerRadius: Paper.Radius.floating).strokeBorder(Paper.rule))
+        .paperEdge(StateTint.attention.color ?? Paper.rule, cornerRadius: Paper.Radius.floating)
+        .clipShape(RoundedRectangle(cornerRadius: Paper.Radius.floating))
         .accessibilityElement(children: .contain)
         .accessibilityLabel(title)
     }

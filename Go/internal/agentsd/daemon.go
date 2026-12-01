@@ -44,9 +44,14 @@ type Daemon struct {
 	ctx context.Context
 	// opts are the daemon's own (#5926): set by New, and changed only by a test, as a test
 	// once changed the process's environment while its daemon ran.
-	opts     atomic.Pointer[startOptions]
-	Store    *store.Store
-	handlers map[string]Handler
+	opts      atomic.Pointer[startOptions]
+	Store     *store.Store
+	admission sessionAdmission
+	handlers  map[string]Handler
+
+	// joinedControl is true once this host is enrolled, including while offline.
+	joinedControl      atomic.Bool
+	machineEnvironment atomic.Pointer[wire.MachineEnvironment]
 
 	// requests are what agents asked people for (#3863), and who answers each, by id.
 	requests      requestStore
@@ -59,11 +64,6 @@ type Daemon struct {
 
 	// erasures is the queue of runtime copies of deleted agents to erase (#1001).
 	erasures eraser
-
-	// tunneler opens tunnels through the control plane, to a host that lends a sign-in;
-	// empty when this host has no control plane. main sets it after a gate kept over the
-	// restart may be open (#7369), so it is read with no lock held (SetTunneler).
-	tunneler atomic.Pointer[tunnelerOf]
 
 	// browser is the machine's browser (#3533): one Chromium, started on first use.
 	browser *browser.Machine
@@ -87,16 +87,14 @@ type Daemon struct {
 	clients map[int64]*Client
 	unknown map[string]int
 	lives   map[wire.UUID]*live
-	relays  map[string]*relay
-	// relaysFileMu orders the writes of the kept lent sign-ins (relay.go, #7369).
-	relaysFileMu sync.Mutex
-	sent         map[wire.UUID]bool
+	sent    map[wire.UUID]bool
 	// watches is each watched agent folder's inotify, and interests who watches it.
 	watches   map[string]*folderWatch
 	interests map[string][]interest
 	shells    map[shellKey]*shell
 	// agentMu orders every read-change-save of an agent record.
-	agentMu sync.Mutex
+	agentMu   sync.Mutex
+	handoffMu sync.Mutex
 	// parentMu holds every check and write of a session parent on this host (#7538), so two
 	// moves cannot each pass the cycle check and make a cycle together.
 	parentMu sync.Mutex
@@ -162,7 +160,6 @@ type Daemon struct {
 	elsewhere *store.JSONFile[elsewhereEntry]
 	idleBook
 	turnBook
-	summaryBook
 	meetingBook
 	findBook
 	optionBook
@@ -196,7 +193,6 @@ type Daemon struct {
 	folderState
 	installBook
 	guardedStateHolder
-	macState
 	folderWatchState
 	loopBook
 	deviceBook
@@ -211,6 +207,7 @@ type Daemon struct {
 	teamPeopleCache
 	// pageEdits is what the person changed on live pages since each agent's last turn.
 	pageEdits pageEdits
+	documents documentCapture
 	// undoNotes is the files put back by Undo These Changes since each agent's last turn (#3437).
 	undoNotes  undoNotes
 	policyOnce sync.Once
@@ -287,10 +284,11 @@ func newWith(ctx context.Context, root string, opts startOptions) (*Daemon, erro
 	// Shutdown ends this ctx last, so a goroutine that waits on d.ctx ends with the host (#5653).
 	ctx, cancel := context.WithCancel(ctx)
 	d := &Daemon{ctx: ctx, largeChat: make(chan struct{}, 1), Store: st, handlers: map[string]Handler{}, clients: map[int64]*Client{}, unknown: map[string]int{},
-		lives: map[wire.UUID]*live{}, relays: map[string]*relay{}, sent: map[wire.UUID]bool{},
+		lives: map[wire.UUID]*live{}, sent: map[wire.UUID]bool{},
 		watches: map[string]*folderWatch{}, interests: map[string][]interest{}, shells: map[shellKey]*shell{},
 		SettingsDir: filepath.Join(st.Loc.Root, "settings"), HostKey: controllink.HostKeyFile{Root: st.Loc.Root},
 		PersonKey: controllink.PersonKeyFile{Root: st.Loc.Root}}
+	d.setupWake = make(chan struct{}, 1)
 	d.dismissedLeads = d.openDismissedLeads()
 	d.removedConnectors = d.openRemovedConnectors()
 	d.repoAliases = d.openRepoAliases()
@@ -329,9 +327,10 @@ func newWith(ctx context.Context, root string, opts startOptions) (*Daemon, erro
 	d.loadEvents()
 	d.loadRequests()
 	d.beginMCPApprovals()
-	// A sign-in lent to this machine before the restart, before the pick-ups ask for it (#7369).
-	d.reopenRelays()
+	d.removeOldSignInFiles()
+	d.joinedControl.Store(d.ownHostID() != "")
 	d.recover()
+	d.goJob("recover work ref links", d.recoverSessionRefLinks)
 	// A session archived or deleted while the host was not running loses its secrets (#3548).
 	d.sweepSessionSecrets()
 	d.startErasures()
@@ -343,6 +342,7 @@ func newWith(ctx context.Context, root string, opts startOptions) (*Daemon, erro
 	d.adoptBackground()
 	// A lease's line and the waits for it agree again (#2361).
 	d.reconcileLineWaits()
+	d.recoverAllowanceHandoffs()
 	d.resumeBlocks()
 	d.resumeContinues()
 	d.checkEveryQueue()
@@ -352,6 +352,8 @@ func newWith(ctx context.Context, root string, opts startOptions) (*Daemon, erro
 	d.rematchLevels()
 	d.restoreRuns()
 	d.startWorkflowClock()
+	// An out runtime is asked again four hours after the last word that it is out (#7713).
+	d.startAllowanceChecks()
 	// Each folder's one watch (#173), which the first workflow scan starts too.
 	d.kickFolderWatches()
 	d.goJob("folder watches end", func() { <-ctx.Done(); d.stopFolderWatches() })
@@ -360,6 +362,9 @@ func newWith(ctx context.Context, root string, opts startOptions) (*Daemon, erro
 	d.checkReleaseTagsEveryHour()
 	d.saveFeaturesEveryMinute()
 	d.watchDisk()
+	d.startDocumentCapture()
+	// A timer for each active broadcast's end (#6955).
+	d.scheduleBroadcastEnds()
 	// The machine's capacity, ok, near or full (#4578).
 	d.watchCapacity()
 	// Autopilot starts a lead for the top epic with no lead (#5899).
@@ -370,6 +375,10 @@ func newWith(ctx context.Context, root string, opts startOptions) (*Daemon, erro
 	d.startReviews()
 	// The forge items that ask the person for something, as requests (#3865).
 	d.startForgeRequests()
+	d.goJob("restore meeting actions", d.restoreMeetingActions)
+	d.goLoop("lineage forge poll", d.pollLineageEvery)
+	d.goLoop("lineage GitHub inventory", d.pollGitHubLineageInventory)
+	d.resumePRComments()
 	// The deploys waiting for the person, in Needs You (#3587).
 	d.startDeploys()
 	d.installDefaultToolsets()
@@ -391,6 +400,7 @@ func (d *Daemon) removeClient(c *Client) {
 	d.forgetWatches(c)
 	d.forgetPresence(c)
 	d.unwatchBrowser(c)
+	d.endTakeOvers(c)
 }
 
 // clientsToTell is every client, or none once Shutdown has begun (#3828): what is said as
@@ -533,8 +543,6 @@ func (d *Daemon) Shutdown() {
 	d.browser.Shutdown()
 	d.stopFolderWatches()
 	d.stopPins()
-	d.stopSignInRelays()
-	d.stopRelayGates()
 	d.stopModelRelay()
 	// The last chance for chat lines the disk refused: they live only in memory (#3245).
 	d.writeHeld()

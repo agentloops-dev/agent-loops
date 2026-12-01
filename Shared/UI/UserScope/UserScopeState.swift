@@ -10,8 +10,28 @@ import Observation
 /// connection: `heard` for each notification.
 @MainActor @Observable
 final class UserScopeState {
-    private(set) var settings: DaemonAPI.UserSettings?
-    private(set) var secrets: DaemonAPI.UserSecretNames?
+    private(set) var settings: DaemonAPI.UserSettings? {
+        didSet {
+            guard settings?.accounts != oldValue?.accounts else { return }
+            accounts = (try? settings?.accounts?.decode(DaemonAPI.OutsideAccounts.self))?.accounts ?? []
+            updateNewestAccount()
+        }
+    }
+    private(set) var secrets: DaemonAPI.UserSecretNames? {
+        didSet {
+            guard secrets?.secrets != oldValue?.secrets else { return }
+            newestSecret = StatusSecretsWords.secretLines(secrets?.secrets ?? []).first
+            updateNewestAccount()
+        }
+    }
+    private(set) var accounts: [DaemonAPI.OutsideAccount] = []
+    private(set) var newestSecret: StatusSecretsWords.Line?
+    private(set) var newestAccount: StatusSecretsWords.Line?
+
+    private func updateNewestAccount() {
+        newestAccount = StatusSecretsWords.accountLines(accounts, secrets: secrets?.secrets ?? []).first
+    }
+
     /// When `settings` and `secrets` were last read (#5146), for the "Last update" line of
     /// Secrets and Accounts.
     private(set) var readAt: Date?
@@ -118,6 +138,26 @@ final class UserScopeState {
             await load(control)
             return nil
         } catch {
+            return UserScopeWords.refusal(error)
+        }
+    }
+
+    var auto: AutoSettings? { try? settings?.auto?.decode(AutoSettings.self) }
+
+    func patchAuto(_ value: JSONValue, on control: DaemonClient?) async -> String? {
+        guard let control else { return "The control plane can’t be reached." }
+        let request = DaemonAPI.UserSettingsPart(part: .auto, value: value, expectedRevision: auto?.selectionRevision ?? 0)
+        do {
+            let result = try await control.call(DaemonAPI.Method.userSetSettings, request,
+                                                returning: DaemonAPI.UserSettingsPartSaved.self)
+            guard let saved = result.auto else { return "Auto settings could not be saved." }
+            if (saved.selectionRevision ?? 0) >= (auto?.selectionRevision ?? 0) {
+                settings?.auto = try JSONValue.encoding(saved)
+                readAt = Date()
+            }
+            return nil
+        } catch {
+            await load(control)
             return UserScopeWords.refusal(error)
         }
     }

@@ -2,12 +2,20 @@ package hostsetup
 
 import (
 	"context"
+	"encoding/json"
+	"errors"
 	"fmt"
+	"io"
+	"os"
+	"path/filepath"
+	"slices"
 	"strings"
 	"time"
 
 	"github.com/agentloops-dev/agent-loops/Go/wire"
 )
+
+var errPersonWait = errors.New("sign-in wait ended")
 
 // SignIn is step 7 (#5361, epic #5353): each runtime is signed in, and the step says which
 // are not. The installer does not sign anything in itself: it holds no key. The person's own
@@ -16,10 +24,7 @@ import (
 //
 // The step is running for KeyWait, which is the time a client takes to write a key it has,
 // and needs-you after it, with the runtimes that wait, so the person is told only when the
-// keys did not do it. It then waits for the person with no time limit (#6853): a person who
-// signs in an hour later, from the machine's runtimes or with the Mac's lent sign-in, still
-// gets step 8 and a Ready machine. Before, it failed after d.SignInWait, and nothing could
-// run steps 7 and 8 again. When the installer itself is stopped, the step says so.
+// keys did not do it. The person has 24 hours from the first needs-you report.
 func SignIn(ctx context.Context, o Options, d Deps, rep *Reporter, say func(string, ...any)) error {
 	d.defaults()
 	step := wire.MachineSetupStepIDSignIn
@@ -27,18 +32,35 @@ func SignIn(ctx context.Context, o Options, d Deps, rep *Reporter, say func(stri
 	if len(ids) == 0 {
 		ids = DefaultRuntimes
 	}
+	openCode := slices.Contains(ids, "opencode")
 	begun := time.Now()
 	last := ""
-	var said wire.MachineSetupState
+	var asked bool
+	var instructions string
+	retry := setupRetry{wake: rep.retryWake(step)}
+	fail := func(err error) error {
+		rep.Say(step, wire.MachineSetupStateFailed, "", err.Error())
+		return fmt.Errorf("%s: %w", step, err)
+	}
 	for {
-		all, err := call[[]wire.RuntimeStatus](d, wire.CallRuntimesList.Name, wire.Empty{})
+		all, err := signInRuntimes(ctx, d, &retry, func(next time.Time, detail string) {
+			if last == "" {
+				rep.Say(step, wire.MachineSetupStateRunning, "Checking runtime sign-in", "")
+			}
+			rep.retry(step, next, detail)
+			say("Sign in to runtimes: %s", detail)
+			last = detail
+		})
 		if err != nil {
-			rep.Say(step, wire.MachineSetupStateFailed, "", err.Error())
-			return fmt.Errorf("%s: %w", step, err)
+			if context.Cause(ctx) == errPersonWait {
+				return fail(errors.New(instructions))
+			}
+			return fail(err)
 		}
-		waiting, ready, lent := splitSignedIn(all, ids)
+		openCodePath := checkOpenCodeSignIn(all, rep.root, openCode)
+		waiting, ready := splitSignedIn(all, ids)
 		if len(waiting) == 0 {
-			line := signedInLine(ready, lent)
+			line := signInDoneLine(ready, openCode)
 			rep.Say(step, wire.MachineSetupStateDone, line, "")
 			say("Sign in to runtimes: %s", line)
 			return nil
@@ -47,15 +69,28 @@ func SignIn(ctx context.Context, o Options, d Deps, rep *Reporter, say func(stri
 		// running, and needs-you comes only after running was said.
 		elapsed := time.Since(begun)
 		state, line := wire.MachineSetupStateRunning, "Looking for keys in Secrets: "+strings.Join(waiting, ", ")
-		if said != "" && elapsed > d.KeyWait {
+		if asked || last != "" && elapsed > d.KeyWait {
 			state, line = wire.MachineSetupStateNeedsYou, "Waiting for you: "+strings.Join(waiting, ", ")
+		}
+		line = signInProgressLine(line, state, rep.root, openCodePath)
+		if state == wire.MachineSetupStateNeedsYou && !asked {
+			asked = true
+			var cancel context.CancelFunc
+			ctx, cancel = context.WithDeadlineCause(ctx, time.Now().Add(d.personWait), errPersonWait)
+			defer cancel()
+		}
+		if state == wire.MachineSetupStateNeedsYou {
+			instructions = line
 		}
 		if line != last {
 			rep.Say(step, state, line, "")
-			last, said = line, state
+			last = line
 		}
 		select {
 		case <-ctx.Done():
+			if context.Cause(ctx) == errPersonWait {
+				return fail(errors.New(instructions))
+			}
 			problem := fmt.Sprintf("The installer stopped before %s signed in. Run it again to finish the set-up.", strings.Join(waiting, ", "))
 			rep.Say(step, wire.MachineSetupStateFailed, "", problem)
 			say("%s: %s", step, problem)
@@ -65,50 +100,95 @@ func SignIn(ctx context.Context, o Options, d Deps, rep *Reporter, say func(stri
 	}
 }
 
-// splitSignedIn names the runtimes of ids that wait for a sign-in, those signed in with a
-// sign-in of their own, and those a Mac lends its sign-in to (056, #6855), by the runtime's
-// own name when the host gives one. A lent sign-in is used over the machine's own (056 D7),
-// so a runtime with both is lent.
-func splitSignedIn(all []wire.RuntimeStatus, ids []string) (waiting, ready, lent []string) {
-	for _, id := range ids {
-		name, signedIn, relayed := id, false, false
-		for _, r := range all {
-			if r.Runtime.ID == id {
-				if r.Runtime.Name != "" {
-					name = r.Runtime.Name
-				}
-				signedIn = signedInOn(r)
-				relayed = r.SignIn != nil && r.SignIn.Relayed != nil && *r.SignIn.Relayed
-			}
-		}
-		switch {
-		case signedIn && relayed:
-			lent = append(lent, name)
-		case signedIn:
-			ready = append(ready, name)
-		default:
-			waiting = append(waiting, name)
-		}
+func signInDoneLine(ready []string, openCode bool) string {
+	line := strings.Join(ready, ", ") + " signed in"
+	if openCode {
+		line += ". Choose an OpenAI model when you start an OpenCode session."
 	}
-	return waiting, ready, lent
+	return line
 }
 
-// signedInLine is step 7's line when every runtime is signed in: "Claude, Codex signed in
-// (lent by a Mac)" when a Mac lends them its sign-in (#6855).
-func signedInLine(own, lent []string) string {
-	var parts []string
-	if len(own) > 0 {
-		parts = append(parts, strings.Join(own, ", ")+" signed in")
+func signInProgressLine(line string, state wire.MachineSetupState, root, openCodePath string) string {
+	if openCodePath == "" {
+		return line
 	}
-	if len(lent) > 0 {
-		parts = append(parts, strings.Join(lent, ", ")+" signed in (lent by a Mac)")
+	instructions := "On this machine, run " + openCodeLoginCommand(root, openCodePath) +
+		"\nChoose OpenAI, then ChatGPT Pro/Plus (headless). Use your existing subscription."
+	if state == wire.MachineSetupStateNeedsYou {
+		return line + ". " + instructions
 	}
-	return strings.Join(parts, "; ")
+	return instructions
+}
+
+// OpenCodeDataHome is the XDG_DATA_HOME used by Dragon Rider's OpenCode processes.
+func OpenCodeDataHome(root string) string {
+	return filepath.Join(root, "runtimes", "opencode", "data")
+}
+
+func openCodeLoginCommand(root, binary string) string {
+	quote := func(s string) string { return "'" + strings.ReplaceAll(s, "'", `'\''`) + "'" }
+	return "env -u OPENCODE_AUTH_CONTENT XDG_DATA_HOME=" + quote(OpenCodeDataHome(root)) + " " + quote(binary) + " auth login"
+}
+
+// checkOpenCodeSignIn requires the local OpenAI OAuth entry for machine setup.
+// It returns the path used for sign-in instructions while the account is missing.
+func checkOpenCodeSignIn(all []wire.RuntimeStatus, root string, requested bool) string {
+	if !requested {
+		return ""
+	}
+	for i := range all {
+		r := &all[i]
+		if r.Runtime.ID != "opencode" || r.Availability.Available == nil {
+			continue
+		}
+		signedIn := openCodeHasSubscription(root)
+		r.SignIn = &wire.RuntimeSignIn{SignedIn: signedIn}
+		if !signedIn {
+			return r.Availability.Available.Path
+		}
+		break
+	}
+	return ""
+}
+
+func openCodeHasSubscription(root string) bool {
+	file, err := os.Open(filepath.Join(OpenCodeDataHome(root), "opencode", "auth.json"))
+	if err != nil {
+		return false
+	}
+	defer file.Close()
+	const maxAuthSize = 1 << 20
+	data, err := io.ReadAll(io.LimitReader(file, maxAuthSize+1))
+	if err != nil || len(data) > maxAuthSize {
+		return false
+	}
+	var auth struct {
+		OpenAI struct {
+			Type    string
+			Access  string
+			Refresh string
+		}
+	}
+	if json.Unmarshal(data, &auth) != nil {
+		return false
+	}
+	return auth.OpenAI.Type == "oauth" && auth.OpenAI.Access != "" && auth.OpenAI.Refresh != ""
+}
+
+func signInRuntimes(ctx context.Context, d Deps, retry *setupRetry, report func(time.Time, string)) ([]wire.RuntimeStatus, error) {
+	for {
+		all, err := call[[]wire.RuntimeStatus](d, wire.CallRuntimesList.Name, wire.Empty{})
+		if err == nil {
+			return all, nil
+		}
+		if err := retry.wait(ctx, err, d.retryDelay, report); err != nil {
+			return nil, err
+		}
+	}
 }
 
 // signedInOn says whether a runtime on this machine is signed in: available, and, for the
-// runtimes the host can tell for (Claude and Codex), signed in with its own or a lent
-// sign-in.
+// runtimes the host can tell for (Claude and Codex), signed in on that machine.
 func signedInOn(r wire.RuntimeStatus) bool {
 	if r.Availability.Available == nil {
 		return false
@@ -116,5 +196,26 @@ func signedInOn(r wire.RuntimeStatus) bool {
 	if r.SignIn == nil {
 		return true
 	}
-	return r.SignIn.SignedIn || (r.SignIn.Relayed != nil && *r.SignIn.Relayed)
+	return r.SignIn.SignedIn
+}
+
+// splitSignedIn names the runtimes that still need sign-in and those that are ready.
+func splitSignedIn(all []wire.RuntimeStatus, ids []string) (waiting, ready []string) {
+	for _, id := range ids {
+		name, signedIn := id, false
+		for _, r := range all {
+			if r.Runtime.ID == id {
+				if r.Runtime.Name != "" {
+					name = r.Runtime.Name
+				}
+				signedIn = signedInOn(r)
+			}
+		}
+		if signedIn {
+			ready = append(ready, name)
+		} else {
+			waiting = append(waiting, name)
+		}
+	}
+	return waiting, ready
 }

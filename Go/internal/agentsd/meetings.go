@@ -31,7 +31,9 @@ type meetingBook struct {
 	// wait for the meeting to be kept (#7583).
 	meetingStartMu sync.RWMutex
 	// meetingQueue is each meeting's prompt of words still in its agent's queue (#7582).
-	meetingQueue map[wire.UUID]meetingQueued
+	meetingQueue        map[wire.UUID]meetingQueued
+	meetingActionMu     sync.Mutex
+	meetingActionActive map[wire.UUID]bool
 }
 
 // meetings is this root's store of meetings.
@@ -140,7 +142,12 @@ func (d *Daemon) registerMeetings() {
 		return n, err
 	})
 	onMeeting(d, wire.CallMeetingsSetActionItem, func(ctx context.Context, c *Client, r wire.MeetingSetActionItemRequest) (wire.MeetingActionItem, error) {
-		item, err := d.meetings().SetActionItem(r.MeetingID, r.Item, r.BaseUpdatedAt, wire.MeetingAuthorPerson, nowFunc())
+		d.meetingActionMu.Lock()
+		defer d.meetingActionMu.Unlock()
+		if r.Withdraw != nil && *r.Withdraw {
+			return d.withdrawMeetingAction(r.MeetingID, r.Item.ID)
+		}
+		item, err := d.editMeetingAction(r)
 		if err == nil {
 			d.sayMeeting(r.MeetingID, nil, []wire.MeetingActionItem{item})
 		}
@@ -174,13 +181,9 @@ func (d *Daemon) readMeeting(id wire.UUID) (wire.MeetingRead, error) {
 // startMeeting makes the meeting's session in the folder, with the meeting's starter prompt,
 // then the meeting.
 func (d *Daemon) startMeeting(r wire.MeetingStartRequest, actor *wire.AuditActor) (wire.MeetingStarted, error) {
-	at := nowFunc()
 	title := ""
 	if r.Title != nil {
 		title = strings.TrimSpace(*r.Title)
-	}
-	if title == "" {
-		title = "Meeting " + at.Local().Format("2 Jan 15:04")
 	}
 	if len(r.Sources) == 0 || len(r.Sources) > store.MeetingSources {
 		return wire.MeetingStarted{}, Invalid("a meeting listens to 1 to %d sources", store.MeetingSources)
@@ -197,9 +200,22 @@ func (d *Daemon) startMeeting(r wire.MeetingStartRequest, actor *wire.AuditActor
 	id := store.NewUUID()
 	d.meetingStartMu.Lock()
 	defer d.meetingStartMu.Unlock()
+	at := nowFunc()
+	if title == "" {
+		name, err := nextMeetingTitle(d.meetings(), at)
+		if err != nil {
+			return wire.MeetingStarted{}, err
+		}
+		title = name
+	}
 	agentID, err := d.startAs(wire.StartRequest{RuntimeID: runtimeID, Cwd: r.Folder, Prompt: meetingStarter(id, title)}, actor)
 	if err != nil {
 		return wire.MeetingStarted{}, err
+	}
+	// The session is named by the meeting's title (#7585), as the person's name, so its
+	// runtime does not name it by the starter prompt.
+	if _, err := d.rename(wire.RenameRequest{AgentID: agentID, Title: title}); err != nil {
+		log.Printf("meetings: naming session %s: %v", agentID, err)
 	}
 	m := wire.Meeting{ID: id, AgentID: agentID, Folder: r.Folder, Title: title, State: wire.MeetingStateListening,
 		StartedAt: wire.DateOf(at), Sources: r.Sources, Speakers: []wire.MeetingSpeaker{}, UpdatedAt: wire.DateOf(at)}
@@ -211,14 +227,42 @@ func (d *Daemon) startMeeting(r wire.MeetingStartRequest, actor *wire.AuditActor
 	return wire.MeetingStarted{Meeting: m, AgentID: agentID}, nil
 }
 
+// nextMeetingTitle counts starts across all folders, regardless of title or state.
+func nextMeetingTitle(meetings store.MeetingStore, at time.Time) (string, error) {
+	date := at.Local().Format(time.DateOnly)
+	number := 1
+pages:
+	for cursor := ""; ; {
+		page, err := meetings.List(cursor, store.MeetingsPage)
+		if err != nil {
+			return "", err
+		}
+		for _, meeting := range page.Meetings {
+			day := meeting.StartedAt.Time().Local().Format(time.DateOnly)
+			if day < date {
+				break pages
+			}
+			if day == date {
+				number++
+			}
+		}
+		if page.Cursor == nil {
+			break
+		}
+		cursor = *page.Cursor
+	}
+	return fmt.Sprintf("meeting-%s-%d", date, number), nil
+}
+
 // meetingStarter is the first prompt of a meeting's session: its job, and the tool it does it with.
 func meetingStarter(id wire.UUID, title string) string {
 	return fmt.Sprintf("You keep the notes of a meeting, %q (meeting %s). The app listens to it and sends you its words "+
 		"as prompts at each pause, a line a segment: \"[<seq>] Speaker <n> (<name>): <words>\". Keep the notes and the "+
 		"action items with the meeting_notes tool: write short notes in Markdown, add each action item with the words "+
 		"it comes from as its quote and the seqs of their lines, and name a speaker when the meeting says who they are. "+
-		"Ask with one question card before you file any issue. File each issue with the forge tools you have, then "+
-		"record the issue on its action item. A last prompt says when the meeting ended. Until the first words come, "+
+		"Record actions as soon as they are agreed. Use a short summary that can go on the forge. Keep the actual words "+
+		"and private details in the meeting. The app files each item after 90 seconds. A last prompt says when the "+
+		"meeting ended. Until the first words come, "+
 		"say nothing more than that you are ready.", title, id)
 }
 

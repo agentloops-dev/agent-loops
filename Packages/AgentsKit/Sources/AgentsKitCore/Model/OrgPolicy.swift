@@ -121,6 +121,7 @@ public extension DaemonAPI {
         public var requireFollowing: Bool?
         public var groups: JSONValue?
         public var notices: PolicyNotices?
+        public var sessionEnvironments: [MachineEnvironment]?
         /// Which trailers an agent's commits carry (#6365).
         public var commitTrailers: [String: CommitTrailerValue]?
 
@@ -129,6 +130,7 @@ public extension DaemonAPI {
                     marketplaces: PolicyMarketplaces? = nil, budgets: PolicyBudgets? = nil, helpers: PolicyHelpers? = nil,
                     environment: PolicyEnvironment? = nil, stopAll: PolicyStopAll? = nil, requireFollowing: Bool? = nil,
                     groups: JSONValue? = nil, notices: PolicyNotices? = nil,
+                    sessionEnvironments: [MachineEnvironment]? = nil,
                     commitTrailers: [String: CommitTrailerValue]? = nil) {
             self.version = version
             self.issued = issued
@@ -145,6 +147,7 @@ public extension DaemonAPI {
             self.requireFollowing = requireFollowing
             self.groups = groups
             self.notices = notices
+            self.sessionEnvironments = sessionEnvironments
             self.commitTrailers = commitTrailers
         }
 

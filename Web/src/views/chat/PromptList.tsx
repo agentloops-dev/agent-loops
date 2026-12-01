@@ -142,7 +142,7 @@ function RowMenu({ open, at, toggle, copy, branch, branchNeedsUpdate, number }: 
       <button class="icon" aria-label={`More for prompt ${number}`} title="More" aria-haspopup="menu" aria-expanded={open}
         onClick={(e) => toggle(e.currentTarget)}>···</button>
       {open && (
-        <div class="popover right" role="menu" style={{ position: "fixed", top: `${at.top}px`, right: `${at.right}px`, left: "auto" }}>
+        <div class="popover right" role="menu" style={{ /* design-token-ignore inline-style: The menu follows the measured button position. */ top: `${at.top}px`, right: `${at.right}px` }}>
           <button role="menuitem" title="Copy the whole prompt" onClick={copy}>Copy</button>
           {branch && (
             <button role="menuitem" title="Start a new session from just before this prompt, with the prompt in its bar to change. The files stay as they are now."

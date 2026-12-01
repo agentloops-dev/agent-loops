@@ -101,6 +101,14 @@ func (s notingStore) SetState(n wire.LineageNode, state wire.LineageSessionState
 	return moved, err
 }
 
+func (s notingStore) MergeSnapshot(n lineage.Snapshot, edges []wire.LineageLinkRequest, at time.Time) ([]wire.LineageLink, error) {
+	changed, err := s.Store.MergeSnapshot(n, edges, at)
+	for _, l := range changed {
+		s.link(l)
+	}
+	return changed, err
+}
+
 // lineageSyncKey is a link apart from its end. Its start is to the millisecond, as the file
 // keeps it: a key of the exact time was not the key of the link read back, so after a restart
 // a link that was sent was never dropped, and went again without end (#7052).

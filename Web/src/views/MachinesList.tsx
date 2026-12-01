@@ -14,7 +14,7 @@ import { describe } from "../model/errors";
 import { go, route } from "../route";
 import { hostsOf } from "../model/machineNames";
 import { LastUpdate } from "./LastUpdate";
-import { ask } from "./MessageKinds";
+import { FieldNote, ask } from "./MessageKinds";
 import { ControlPlaneLines, controlPlaneTitle, isControlPlaneOnly, runsControlPlane, showsControlPlaneMachine } from "./ControlPlane";
 import { first as controlFirst, refreshing as capacityRefreshing } from "../model/controlPlaneMachine";
 
@@ -171,7 +171,7 @@ export function MachinesList({ store }: { store: Store }) {
           <button type="button" class="link small" onClick={() => setPicked(new Set())}>Clear selection</button>
         </div>
       )}
-      {problem && <p class="hint failure" role="status">{problem}</p>}
+      {problem && <FieldNote role="status">{problem}</FieldNote>}
       <div class="data-table-wrap" role="region" aria-label="Machines" tabIndex={0}>
         <table class="data-table console-table" aria-label="Machines" aria-busy={loading}>
           <thead>

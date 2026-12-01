@@ -33,7 +33,10 @@ if [ "${1:-}" = --carry ]; then
 	exit 0
 fi
 
+# Use the archive version when set. Development builds use the Git version.
+version=${AGENTS_MARKETING_VERSION:-$("$root/scripts/version.sh" 2>/dev/null || echo 0.0.0-dev)}
 if [ "${1:-}" != --force ] && [ -x "$out" ] &&
+	[ "$(cat "$out.version" 2>/dev/null)" = "$version" ] &&
 	[ -z "$(find "$root/Go" -name '*.go' -newer "$out" 2>/dev/null | head -1)" ] &&
 	[ ! "$root/Go/go.mod" -nt "$out" ] && [ ! "$root/Go/go.sum" -nt "$out" ]; then
 	exit 0
@@ -44,8 +47,6 @@ if ! command -v go >/dev/null 2>&1; then
 	exit 1
 fi
 
-# SemVer from the tag (#1748): `git describe`'s 0.6.0-12-gabc sorts below 0.6.0.
-version=$("$root/scripts/version.sh" 2>/dev/null || echo 0.0.0-dev)
 mkdir -p "$root/Go/out/helpers"
 tmp=$(mktemp -d "$root/Go/out/helpers/.build.XXXXXX")
 trap 'rm -rf "$tmp"' EXIT
@@ -59,4 +60,6 @@ for arch in arm64 amd64; do
 done
 lipo -create -output "$tmp/agentsd" "$tmp/agentsd-arm64" "$tmp/agentsd-amd64"
 chmod 755 "$tmp/agentsd"
+printf '%s\n' "$version" > "$tmp/version"
 mv -f "$tmp/agentsd" "$out"
+mv -f "$tmp/version" "$out.version"

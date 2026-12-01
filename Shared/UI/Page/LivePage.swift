@@ -257,7 +257,7 @@ struct LivePage: View {
             // touched file in the listing — at the strength `FileLines` gives the line
             // an agent named. One meaning, one colour.
             .background(
-                RoundedRectangle(cornerRadius: 6)
+                RoundedRectangle(cornerRadius: Paper.Radius.control)
                     .fill(.tint.opacity(isMarked ? 0.18 : 0))
             )
             .animation(ResponseMotion.response, value: isMarked)
@@ -344,7 +344,7 @@ struct LivePage: View {
             .controlSize(.small)
         }
         .padding(8)
-        .paperWell(in: RoundedRectangle(cornerRadius: 6))
+        .paperWell(in: RoundedRectangle(cornerRadius: Paper.Radius.control))
     }
 
     // MARK: Typing

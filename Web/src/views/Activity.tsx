@@ -133,7 +133,7 @@ function AllowanceBar({ reading }: { reading: AllowanceReading }) {
   const used = reading.spent ? 1 : reading.used;
   if (used == null) return null;
   const tone = reading.spent || used >= 1 ? " spent" : reading.nearlySpent || used >= 0.8 ? " nearly-spent" : "";
-  return <div class={`allowance-bar${tone}`} aria-hidden="true"><span style={{ width: `${Math.round(used * 100)}%` }} /></div>;
+  return <div class={`allowance-bar${tone}`} aria-hidden="true"><span style={{ /* design-token-ignore inline-style: The bar width follows the allowance used. */ width: `${Math.round(used * 100)}%` }} /></div>;
 }
 
 /**
@@ -154,7 +154,7 @@ function AllowancePace({ state, now }: { state: AllowanceState; now: Date }) {
           const used = w.spent ? 1 : w.used ?? 0;
           const tone = used >= 1 ? " spent" : used >= 0.8 ? " nearly-spent" : "";
           return <li key={`${w.window}-${w.resetsAt}`} title={w.resetsAt ? `Week to ${fromWireDate(w.resetsAt).toLocaleDateString([], { day: "numeric", month: "short" })}` : undefined}>
-            <span class={`week-bar${tone}`}><span style={{ height: `${Math.max(Math.round(used * 100), 4)}%` }} /></span>
+            <span class={`week-bar${tone}`}><span style={{ /* design-token-ignore inline-style: The bar height follows the allowance used that day. */ height: `${Math.max(Math.round(used * 100), 4)}%` }} /></span>
             <span class="quiet small">{Math.round(used * 100)}%</span>
           </li>;
         })}

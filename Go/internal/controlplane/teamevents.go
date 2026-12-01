@@ -9,6 +9,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/agentloops-dev/agent-loops/Go/internal/controlplane/records"
 	"github.com/agentloops-dev/agent-loops/Go/internal/safe"
 	"github.com/agentloops-dev/agent-loops/Go/wire"
 )
@@ -102,6 +103,17 @@ func (s *Service) teamTrigger(ctx context.Context, host string, t wire.TeamTrigg
 	t, err := s.teamTriggerChecked(ctx, t, now)
 	if err != nil {
 		return wire.TeamTriggerSent{}, err
+	}
+	if t.DueAt != nil {
+		t.Dispatch = new(records.NewUUID())
+		won, err := s.updateScheduleDispatch(ctx, bot, "", t, true, now)
+		if err != nil {
+			return wire.TeamTriggerSent{}, err
+		}
+		if won {
+			safe.Go("team schedule", func() { s.sendTrigger(bot, t) })
+		}
+		return wire.TeamTriggerSent{Taken: true}, nil
 	}
 	claim := wire.WorkflowClaim{Workflow: t.Workflow, Trigger: t.Trigger}
 	claimed, err := s.claimAs(ctx, bot, host, claim, now)
@@ -214,6 +226,10 @@ func (s *Service) sendTrigger(bot string, t wire.TeamTrigger) bool {
 			s.log(fmt.Sprintf("%s runs %s for %s", host, t.Workflow, t.Trigger))
 			return true
 		}
+		if t.DueAt != nil && !answered {
+			// The offer may have reached the host. Keep it there on a lost reply.
+			return false
+		}
 		allSaidNo = allSaidNo && answered
 	}
 	if !s.startFor(bot, t, s.starts.time()) && allSaidNo {
@@ -224,6 +240,10 @@ func (s *Service) sendTrigger(bot string, t wire.TeamTrigger) bool {
 
 // unclaim takes back the claim of a trigger no machine ran.
 func (s *Service) unclaim(bot string, t wire.TeamTrigger) {
+	if t.Dispatch != nil {
+		_, _ = s.updateScheduleDispatch(context.Background(), bot, "", t, false, time.Now())
+		return
+	}
 	s.unclaimAs(context.Background(), bot, wire.WorkflowClaim{Workflow: t.Workflow, Trigger: t.Trigger}, time.Now())
 }
 
@@ -336,13 +356,32 @@ func (s *Service) botMachinesHere(bot string) []string {
 // fireOn is workflows/fire to one machine: whether it took the trigger, and whether it
 // answered at all.
 func (s *Service) fireOn(host string, t wire.TeamTrigger) (ran, answered bool) {
+	if t.DueAt != nil {
+		ready, err := s.readyForSchedule(context.Background(), host)
+		if err != nil || !ready {
+			return false, true
+		}
+		if t.Dispatch != nil {
+			bound, err := s.updateScheduleDispatch(context.Background(), s.ownerOf(host), host, t, false, time.Now())
+			if err != nil || !bound {
+				return false, false
+			}
+		}
+	}
 	answer := s.router.Ask(host, wire.CallWorkflowsFire.Name, t, fireTimeout)
 	if answer == nil || len(answer.Error) > 0 {
 		return false, false
 	}
-	var fired wire.TeamTriggerFired
-	if json.Unmarshal(answer.Result, &fired) != nil {
+	var fired struct {
+		Ran *bool `json:"ran"`
+	}
+	if json.Unmarshal(answer.Result, &fired) != nil || fired.Ran == nil {
 		return false, false
 	}
-	return fired.Ran, true
+	if *fired.Ran && t.Dispatch != nil {
+		// Older hosts accept the offer without calling claimRun. Record that acceptance.
+		claim := wire.WorkflowClaim{Workflow: t.Workflow, Trigger: t.Trigger, Schedule: &wire.ScheduleClaim{Dispatch: t.Dispatch}}
+		_, _ = s.claimScheduledRun(context.Background(), host, claim, time.Now())
+	}
+	return *fired.Ran, true
 }

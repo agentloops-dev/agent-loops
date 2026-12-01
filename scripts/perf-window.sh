@@ -20,7 +20,7 @@ set -euo pipefail
 SLUG=${1:?usage: perf-window.sh SLUG [FOLDER_A FOLDER_B CHAT_1 CHAT_2 [CHAT…]]}
 REPO="$(cd "$(dirname "$0")/.." && pwd)"
 # CONFIG=Live times ship-app's optimised build (#220), launched with launch.sh --config Live.
-APP="$REPO/build/DD/Build/Products/${CONFIG:-Debug}/Agent Loops.app"
+APP="$REPO/build/DD/Build/Products/${CONFIG:-Debug}/Dragon Rider.app"
 walk() { python3 "$REPO/.agents/skills/run-app/scripts/walk.py" "/tmp/run-$SLUG" "$@"; }
 WORK="${TMPDIR:-/tmp}/perf-window-$SLUG"
 mkdir -p "$WORK"
@@ -53,7 +53,7 @@ budget() { python3 -c 'import json,sys; print(json.load(open(sys.argv[1]))["nigh
 B_WINDOW=$(budget "cold start: first frame"); B_LIST=$(budget "cold start: first list")
 B_CHAT=$(budget "chat open")
 
-pid_of() { pgrep -f "(Agent Loops|Agents)\.app/Contents/MacOS/Agents( Host)? --walk run-$SLUG( |$)" | head -1 || true; }
+pid_of() { pgrep -f "(Dragon Rider|Agent Loops|Agents)\.app/Contents/MacOS/Agents( Host)? --walk run-$SLUG( |$)" | head -1 || true; }
 # perf_lines PID --last 1m | --start "<date>"
 perf_lines() { local pid=$1; shift; /usr/bin/log show "$@" --style compact \
   --predicate "processID == $pid AND category == \"perf\"" 2>/dev/null | grep -o 'perf .*' || true; }

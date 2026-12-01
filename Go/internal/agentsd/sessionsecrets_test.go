@@ -101,7 +101,7 @@ func TestASecretForThisSessionOnly(t *testing.T) {
 		t.Fatalf("another session's MCP server has it: %s", b)
 	}
 
-	// Settings ▸ Secrets lists it with its session, never its value.
+	// Status ▸ Secrets lists it with its session, never its value.
 	var list wire.SessionSecrets
 	raw := c.call(t, 3, "secrets/sessionList", map[string]any{})
 	mustUnmarshal(t, raw, &list)
@@ -135,7 +135,7 @@ func TestASecretForThisSessionOnly(t *testing.T) {
 	}
 }
 
-// Settings ▸ Secrets sets one for a session, and takes it out again; deleting the session
+// Status ▸ Secrets sets one for a session, and takes it out again; deleting the session
 // takes its file, names and all.
 func TestSessionSecretsFromSettings(t *testing.T) {
 	t.Parallel()

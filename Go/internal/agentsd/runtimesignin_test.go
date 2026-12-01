@@ -53,9 +53,23 @@ case "$1 $2" in
 esac
 `
 
-// fakeSignInTools puts fake claude and codex in a fresh home's ~/.local/bin and gives
+// fakeGrokTool is `grok login --device-auth` as measured: a link, then the same code again,
+// then a wait. The session file is $GROK_HOME/auth.json when that variable is already set,
+// else $HOME/.grok/auth.json. The fake does not set GROK_HOME.
+const fakeGrokTool = `#!/bin/sh
+case "$1 $2" in
+"login --device-auth")
+  printf 'To sign in, open this URL in your browser:\n\n  https://accounts.x.ai/oauth2/device?user_code=2XA5-5PJM\n\nConfirm this code in your browser:\n\n  2XA5-5PJM\n\nWaiting for authorization...\n'
+  while [ ! -f "$HOME/entered" ]; do sleep 0.1; done
+  home=${GROK_HOME:-$HOME/.grok}; mkdir -p "$home" && echo '{}' > "$home/auth.json"
+  echo 'Successfully logged in' ;;
+*) exit 2 ;;
+esac
+`
+
+// fakeSignInTools puts fake claude, codex and grok in a fresh home's ~/.local/bin and gives
 // back the home. That folder is the whole login shell PATH, so searchPaths finds the fakes
-// before any folder a real claude or codex is in: the real login shell keeps this
+// before any folder a real claude, codex or grok is in: the real login shell keeps this
 // process's PATH, the person's ~/.local/bin among it, and a test that took the real codex
 // started its device sign-in from the person's home (#5341).
 func fakeSignInTools(t *testing.T) string {
@@ -69,12 +83,14 @@ func fakeSignInTools(t *testing.T) string {
 	resetShellPath()
 	t.Cleanup(func() { loginShellPath = oldShell; resetShellPath() })
 	t.Setenv("CODEX_HOME", "")
-	for _, v := range []string{"CLAUDE_CODE_OAUTH_TOKEN", "ANTHROPIC_API_KEY", "OPENAI_API_KEY"} {
+	t.Setenv("GROK_HOME", "")
+	for _, v := range []string{"CLAUDE_CODE_OAUTH_TOKEN", "ANTHROPIC_API_KEY", "OPENAI_API_KEY", "XAI_API_KEY"} {
 		t.Setenv(v, "")
 	}
 	must(t, os.MkdirAll(bin, 0o755))                                                   //nolint:gosec // G301: the mode this folder always had; only its error is new
 	must(t, os.WriteFile(filepath.Join(bin, "claude"), []byte(fakeClaudeTool), 0o755)) //nolint:gosec // G306: the mode this file always had; only its error is new
 	must(t, os.WriteFile(filepath.Join(bin, "codex"), []byte(fakeCodexTool), 0o755))   //nolint:gosec // G306: the mode this file always had; only its error is new
+	must(t, os.WriteFile(filepath.Join(bin, "grok"), []byte(fakeGrokTool), 0o755))     //nolint:gosec // G306: the mode this file always had; only its error is new
 	return home
 }
 
@@ -107,8 +123,8 @@ func TestSigningClaudeInOnAServer(t *testing.T) {
 	if s := statusFor(t, c, 1, "claude"); s.SignIn == nil || s.SignIn.SignedIn {
 		t.Fatalf("before: %+v", s.SignIn)
 	}
-	if s := statusFor(t, c, 2, "grok"); s.SignIn != nil {
-		t.Fatalf("grok signs in from a terminal: %+v", s.SignIn)
+	if s := statusFor(t, c, 2, "grok"); s.SignIn == nil || s.SignIn.SignedIn {
+		t.Fatalf("grok before a sign-in: %+v", s.SignIn)
 	}
 
 	var step wire.RuntimeSignInStep
@@ -280,14 +296,82 @@ func TestSigningCodexInOnAServer(t *testing.T) {
 	}
 }
 
-func TestOnlyClaudeAndCodexSignInThisWay(t *testing.T) {
+func TestOnlyClaudeCodexAndGrokSignInThisWay(t *testing.T) {
 	fakeRuntimes(t)
 	fakeSignInTools(t)
 	d, c := start(t, t.TempDir())
 	defer d.Shutdown()
 	asAServer(t)
-	if e := c.callError(t, 1, "runtimes/signInStart", map[string]any{"runtimeID": "grok"}); e.Code != CodeNotSupported {
+	if e := c.callError(t, 1, "runtimes/signInStart", map[string]any{"runtimeID": "cursor"}); e.Code != CodeNotSupported {
 		t.Fatalf("%+v", e)
+	}
+}
+
+// #7716: a server's Grok signs in with a device code. The session stays in ~/.grok/auth.json.
+// The daemon does not set GROK_HOME and does not keep an xAI key from this call.
+func TestSigningGrokInOnAServer(t *testing.T) {
+	fakeRuntimes(t)
+	home := fakeSignInTools(t)
+	setFor(t, &codexFinishWait, 200*time.Millisecond)
+	d, c := start(t, t.TempDir())
+	defer d.Shutdown()
+	asAServer(t)
+
+	env, err := d.signInEnvironment(runtimeByID("grok"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if hasVariable(env, "GROK_HOME") || hasVariable(env, "XAI_API_KEY") {
+		t.Fatalf("the device login moves the home or sees a key: %q", env)
+	}
+	launch, err := d.withRuntimeOwnEnv(runtimeByID("grok"), t.TempDir(), nil, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if hasVariable(launch, "GROK_HOME") {
+		t.Fatalf("a launch sets GROK_HOME: %q", launch)
+	}
+
+	var step wire.RuntimeSignInStep
+	mustUnmarshal(t, c.call(t, 1, "runtimes/signInStart", map[string]any{"runtimeID": "grok"}), &step)
+	if string(step.URL) != "https://accounts.x.ai/oauth2/device?user_code=2XA5-5PJM" || step.UserCode == nil || *step.UserCode != "2XA5-5PJM" || step.WantsCode {
+		t.Fatalf("%+v", step)
+	}
+	e := c.callError(t, 2, "runtimes/signInFinish", map[string]any{"signInID": step.SignInID})
+	if e.Code != wire.FailureNeedsSignIn || !strings.Contains(e.Message, "still waiting") {
+		t.Fatalf("too soon: %+v", e)
+	}
+	must(t, os.WriteFile(filepath.Join(home, "entered"), nil, 0o600))
+	var s wire.RuntimeStatus
+	for id, deadline := 100, time.Now().Add(15*time.Second); ; id++ {
+		c.send(requestLine(id, "runtimes/signInFinish", map[string]any{"signInID": step.SignInID}))
+		var m message
+		mustUnmarshal(t, []byte(c.answer(t, id)), &m)
+		if m.Error == nil {
+			mustUnmarshal(t, m.Result, &s)
+			break
+		}
+		if !strings.Contains(m.Error.Message, "still waiting") || time.Now().After(deadline) {
+			t.Fatalf("after entering the code: %+v", m.Error)
+		}
+	}
+	if s.SignIn == nil || !s.SignIn.SignedIn {
+		t.Fatalf("after: %+v", s.SignIn)
+	}
+	auth := filepath.Join(home, ".grok", "auth.json")
+	if _, err := os.Stat(auth); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := os.Stat(filepath.Join(d.Store.Loc.Root, "runtimes", "grok", "home", "auth.json")); !os.IsNotExist(err) {
+		t.Fatal("the session was copied into the daemon root")
+	}
+
+	if e := c.callError(t, 4, "runtimes/signInKey", map[string]any{"runtimeID": "grok", "key": "xai-test"}); e.Code != CodeNotSupported ||
+		!strings.Contains(e.Message, "XAI_API_KEY") {
+		t.Fatalf("%+v", e)
+	}
+	if _, err := os.Stat(filepath.Join(d.Store.Loc.Root, "runtimes", "grok-sign-in")); !os.IsNotExist(err) {
+		t.Fatal("an xAI key was stored")
 	}
 }
 
@@ -296,7 +380,7 @@ func TestOnlyClaudeAndCodexSignInThisWay(t *testing.T) {
 func TestSignInTestsRunOnlyTheFakes(t *testing.T) {
 	home := fakeSignInTools(t)
 	asAServer(t)
-	for _, id := range []string{"claude", "codex"} {
+	for _, id := range []string{"claude", "codex", "grok"} {
 		env, err := (&Daemon{}).signInEnvironment(runtimeByID(id))
 		if err != nil {
 			t.Fatal(err)

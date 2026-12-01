@@ -4,12 +4,12 @@
 .achievement-mark { color: var(--accent); font-weight: 600; }
 .achievement-card { position: fixed; right: 20px; bottom: 20px; max-width: 320px; z-index: 20; }
 .achievement-card > button.link { align-self: flex-start; }
-.time-swatch { display: inline-block; width: 9px; height: 9px; border-radius: 2px; margin-right: 8px; vertical-align: baseline; }
+.time-swatch { display: inline-block; width: 9px; height: 9px; border-radius: var(--radius-track); margin-right: 8px; vertical-align: baseline; }
 .time-swatch.agent { background: var(--accent); }
 .time-swatch.tools { background: color-mix(in srgb, var(--accent) 50%, transparent); }
 .time-swatch.others { background: color-mix(in srgb, currentColor 35%, transparent); }
 .time-swatch.person { background: var(--tint-attention); }
-.usage-axis { fill: currentColor; opacity: 0.6; font-size: 0.6875rem; font-variant-numeric: tabular-nums; }
+.usage-axis { fill: currentColor; opacity: 0.6; font-size: var(--type-fine); font-variant-numeric: tabular-nums; }
 
 /* The Line (#5036, specs/session-cards/spec.md, family 2): the record of what happened, with no box and no glyph
    (#5675): a bold head, a quiet detail and one action link; a click on the words opens more in place. Red only on a failure's main
@@ -28,7 +28,7 @@ button.record-line-open { cursor: pointer; }
 .record-line.failure .record-line-head, .record-line-detail.failed { color: var(--tint-failure); }
 .record-line-detail { color: var(--paper-secondary); }
 button.record-line-open:hover .record-line-detail:not(.failed) { color: var(--paper-ink); }
-.record-line-chevron { flex: none; font-size: 0.6875rem; color: var(--paper-tertiary); transition: transform 0.15s ease-out; }
+.record-line-chevron { flex: none; font-size: var(--type-fine); color: var(--paper-tertiary); transition: transform 0.15s ease-out; }
 .record-line-chevron.open { transform: rotate(90deg); }
 .record-line-action { flex: none; margin-left: auto; white-space: nowrap; }
 .record-line-more { display: flex; flex-direction: column; gap: 6px; min-width: 0; }
@@ -38,7 +38,7 @@ button.record-line-open:hover .record-line-detail:not(.failed) { color: var(--pa
 /* The quiet foot (34) is a Line with no glyph: under the words of the lines above it. */
 .quiet-line { padding-left: 24px; }
 /* What an agent told the person with notify (#2805): Shared/UI/Chat/NotifiedLine.swift. */
-.notice-line { border-radius: 6px; margin: -6px; padding: 6px;
+.notice-line { border-radius: var(--radius-control); margin: -6px; padding: 6px;
   transition: background-color 0.15s ease-out; }
 /* Gone to from its notification (#2860): lit a moment. */
 .notice-line.lit { background: color-mix(in srgb, var(--accent) 18%, transparent); }
@@ -51,7 +51,7 @@ button.record-line-open:hover .record-line-detail:not(.failed) { color: var(--pa
 .object-card.opens:hover { border-color: var(--paper-edge); }
 .object-card-preview { display: flex; align-items: center; justify-content: center; min-height: 40px; overflow: hidden;
   background: var(--paper-well); border-bottom: 1px solid var(--paper-rule);
-  border-radius: calc(var(--radius-card) - 1px) calc(var(--radius-card) - 1px) 0 0; }
+  border-radius: var(--radius-card-inner) var(--radius-card-inner) var(--radius-square) var(--radius-square); }
 .object-card.opens .object-card-preview[aria-hidden] { cursor: pointer; }
 .object-card:not(.wide) .object-card-preview { height: 150px; }
 .object-card-preview img { display: block; max-width: 100%; max-height: 100%; object-fit: contain; padding: 6px; box-sizing: border-box; }
@@ -64,9 +64,9 @@ button.object-card-open, .object-card-chevron { cursor: pointer; }
 .object-card-icon { flex: none; width: 18px; color: var(--paper-secondary); }
 .object-card-words { display: flex; flex-direction: column; gap: 2px; min-width: 0; flex: 1; }
 .object-card-name { font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.object-card-detail { font-size: 0.75rem; color: var(--paper-secondary); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.object-card-detail { font-size: var(--type-fine); color: var(--paper-secondary); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .object-card-chevron { flex: none; display: inline-flex; padding: 4px; background: none; border: 0; color: var(--paper-tertiary); }
-.object-card-notes { display: flex; flex-direction: column; gap: 4px; padding: 0 12px 10px; font-size: 0.75rem; color: var(--paper-secondary); }
+.object-card-notes { display: flex; flex-direction: column; gap: 4px; padding: 0 12px 10px; font-size: var(--type-fine); color: var(--paper-secondary); }
 .object-card-notes p { margin: 0; }
 .object-card-notes .failure { color: var(--tint-failure); }
 
@@ -76,7 +76,7 @@ button.object-card-open, .object-card-chevron { cursor: pointer; }
 .chart-svg { display: block; width: 100%; height: auto; overflow: visible; }
 .chart.compact .chart-svg { height: 100%; }
 .chart-title { font-weight: 600; margin: 0 0 6px; }
-.chart-axis { fill: currentColor; opacity: 0.6; font-size: 0.6875rem; font-variant-numeric: tabular-nums; }
+.chart-axis { fill: currentColor; opacity: 0.6; font-size: var(--type-fine); font-variant-numeric: tabular-nums; }
 .chart-field { opacity: 0.8; }
 .chart-grid { stroke: var(--paper-rule); stroke-width: 1; }
 .chart-baseline { stroke: currentColor; opacity: 0.35; stroke-width: 1; }
@@ -90,10 +90,10 @@ button.object-card-open, .object-card-chevron { cursor: pointer; }
 .chart-series-5 { --series: color-mix(in srgb, var(--paper-ink) 55%, transparent); }
 .chart-bar, .chart-point, .chart-area, .chart-swatch { fill: var(--series); }
 .chart-line { stroke: var(--series); }
-.chart-swatch { display: inline-block; width: 10px; height: 10px; border-radius: 2px; margin-right: 6px; vertical-align: -1px;
+.chart-swatch { display: inline-block; width: 10px; height: 10px; border-radius: var(--radius-track); margin-right: 6px; vertical-align: -1px;
   background: var(--series); }
 .chart-legend { display: flex; flex-wrap: wrap; gap: 4px 14px; list-style: none; margin: 8px 0 0; padding: 0;
-  font-size: 0.75rem; }
+  font-size: var(--type-fine); }
 .chart-page { display: flex; flex-direction: column; gap: 10px; }
 .chart-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
 .chart-problem { margin: 0; }
@@ -104,7 +104,7 @@ button.object-card-open, .object-card-chevron { cursor: pointer; }
 .mermaid-svg { display: block; width: 100%; height: auto; }
 .mermaid.compact { width: 100%; height: 100%; padding: 10px; box-sizing: border-box; }
 .mermaid.compact .mermaid-svg { height: 100%; }
-.mermaid-fence { padding: 10px; border-radius: 8px; background: var(--paper-well); margin: 0 0 1em; }
+.mermaid-fence { padding: 10px; border-radius: var(--radius-control); background: var(--paper-well); margin: 0 0 1em; }
 .mermaid-problem { margin: 0 0 4px; }
 .mermaid-box { fill: color-mix(in srgb, var(--accent) 12%, var(--paper-ground)); stroke: currentColor; stroke-opacity: 0.7; stroke-width: 1; }
 .mermaid-note { fill: color-mix(in srgb, var(--tint-warning) 20%, var(--paper-ground)); }

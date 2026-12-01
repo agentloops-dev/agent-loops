@@ -186,9 +186,9 @@ func (d *Daemon) removeAccounts(agent wire.UUID, args map[string]json.RawMessage
 func removeQuestion(gone []wire.OutsideAccount) string {
 	var b strings.Builder
 	if len(gone) == 1 {
-		b.WriteString("Remove this account from Settings ▸ You ▸ Accounts?")
+		b.WriteString("Remove this account from Status ▸ Accounts?")
 	} else {
-		fmt.Fprintf(&b, "Remove these %d accounts from Settings ▸ You ▸ Accounts?", len(gone))
+		fmt.Fprintf(&b, "Remove these %d accounts from Status ▸ Accounts?", len(gone))
 	}
 	b.WriteString(" The account on the service stays; only its record goes.\n")
 	for _, a := range gone {

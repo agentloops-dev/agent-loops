@@ -1,4 +1,4 @@
-// Secrets for this session only (#3548): set on the ask_secret card or in Settings ▸ Secrets for one
+// Secrets for this session only (#3548): set on the ask_secret card or in Status ▸ Secrets for one
 // session. Only that session's agent can use one, and its host deletes it when the session is archived.
 // The words are SessionSecretWords' in Packages/AgentsKit/Sources/AgentsKitCore/Model/SessionSecrets.swift.
 import type { Agent, SessionSecret } from "../protocol/generated";

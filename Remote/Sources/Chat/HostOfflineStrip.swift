@@ -29,7 +29,7 @@ struct HostOfflineStrip: View {
                                      since: model.hostDownSince[host]?.formatted(date: .omitted, time: .shortened))
             let starting = workspace != nil && state == "starting"
             let start = workspace.map { OfflineWords.offersStart(state: state, workspace: $0) } ?? false
-            Strip(tone: .neutral, symbol: MessageTone.offlineSymbol, busy: starting, line: line,
+            PaneBanner(tone: .neutral, symbol: MessageTone.offlineSymbol, busy: starting, line: line,
                   primary: start ? StripButton(title: "Start", disabled: model.hostsBeingStarted.contains(host)) {
                       Task { await model.startHost(host) }
                   } : nil) {

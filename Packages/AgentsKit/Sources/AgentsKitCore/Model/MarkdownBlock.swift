@@ -115,6 +115,30 @@ public enum MarkdownBlock: Hashable, Sendable {
         MarkdownCache.shared.blocks(for: markdown)
     }
 
+    /// The readable words of a Markdown document for a compact text preview.
+    public static func previewText(_ markdown: String) -> String {
+        parsed(markdown).map(\.previewWords).filter { !$0.isEmpty }.joined(separator: " ")
+            .split(whereSeparator: \.isNewline).map { $0.trimmingCharacters(in: .whitespaces) }
+            .filter { !$0.isEmpty }.joined(separator: " ")
+    }
+
+    private var previewWords: String {
+        switch self {
+        case .heading(_, let text), .paragraph(let text):
+            String(text.characters)
+        case .list(_, _, let items):
+            items.flatMap(\.blocks).map(\.previewWords).joined(separator: " ")
+        case .quote(let blocks):
+            blocks.map(\.previewWords).joined(separator: " ")
+        case .code(_, let text), .image(_, let text, _):
+            text
+        case .table(let table):
+            (table.header + table.rows.flatMap { $0 }).map { String($0.characters) }.joined(separator: " ")
+        case .rule:
+            ""
+        }
+    }
+
     /// A part of a text (`parts`): its words, and, for a part cut inside a table, the table's
     /// header and delimiter rows, read before them so the part reads as a table too (#6299).
     struct Part: Equatable {

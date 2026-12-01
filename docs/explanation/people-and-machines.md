@@ -20,7 +20,7 @@ own everything that was there before people came. How they are made depends on t
   person on their own is a hosted account with this one person. See
   [Run the hosted service](../how-to/run-the-hosted-service.md).
 - **A control plane on a Mac or on your own hosting:** the local owner signs in with the
-  control plane's own key: the codes Agent Loops and `agents-control` make are theirs. A control
+  control plane's own key: the codes Dragon Rider and `agents-control` make are theirs. A control
   plane with one person works as it did. Nothing asks them to sign in anywhere, and no
   account outside is needed.
 
@@ -40,8 +40,6 @@ This holds on the machine too:
 - **The direct path.** The Mac window reaches this Mac's machine over a local socket
   (#1118). The machine lets in only a window of its own user, even if a control plane
   were to list another.
-- **Lending.** A machine borrows a sign-in only from a machine of the same
-  user. A lend made before people came, from another user's machine, is not used.
 - **An agent's tools.** `list_sessions`, `read_session`, `message_session` and the leases
   act on the machine they run on. They never reach through the control plane to another
   machine, so an agent acts as its machine's user, and reaches only that user's sessions.
@@ -72,7 +70,7 @@ is then stopped and deleted through its provider.
 ## Older builds
 
 A build from before people came cannot tell people apart. With one person it works as
-it did. When a second person joins, the control plane refuses it with "Update Agent Loops to
+it did. When a second person joins, the control plane refuses it with "Update Dragon Rider to
 join this team" (`docs/explanation/versions.md`).
 
 ## How a machine becomes someone's

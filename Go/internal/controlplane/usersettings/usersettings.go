@@ -219,7 +219,7 @@ func partKind(part wire.UserSettingsPartName) (string, bool) {
 	case wire.UserSettingsPartNameMcpServers, wire.UserSettingsPartNameAgentConfig,
 		wire.UserSettingsPartNameRuntimes, wire.UserSettingsPartNameCostLimits, wire.UserSettingsPartNameNotifications,
 		wire.UserSettingsPartNameAccounts, wire.UserSettingsPartNameTimeZone, wire.UserSettingsPartNameEnvironment,
-		wire.UserSettingsPartNamePerson, wire.UserSettingsPartNameAuto, wire.UserSettingsPartNameRetention:
+		wire.UserSettingsPartNamePerson, wire.UserSettingsPartNameAuto, wire.UserSettingsPartNameRetention, wire.UserSettingsPartNameArtifactFeatures:
 		return "{", true
 	}
 	return "", false
@@ -228,57 +228,81 @@ func partKind(part wire.UserSettingsPartName) (string, bool) {
 // smallPart is a part with the smaller bound, MaxSmallPart.
 func smallPart(part wire.UserSettingsPartName) bool {
 	return part == wire.UserSettingsPartNamePerson || part == wire.UserSettingsPartNameAuto ||
-		part == wire.UserSettingsPartNameRetention
+		part == wire.UserSettingsPartNameRetention || part == wire.UserSettingsPartNameArtifactFeatures
 }
 
 // SetPart sets one part of a person's settings, or with a null value removes it from the
 // user scope. It says whether anything changed.
 func (b *Book) SetPart(ctx context.Context, user string, part wire.UserSettingsPartName, value json.RawMessage) (bool, error) {
-	return b.setPart(ctx, user, part, value, false)
+	changed, _, err := b.setPartRevision(ctx, user, part, value, false, nil)
+	return changed, err
 }
 
 // setPart is SetPart; byMachine is a machine's manage_accounts (#5253), which says who added a
 // new account, where a client's set does not.
 func (b *Book) setPart(ctx context.Context, user string, part wire.UserSettingsPartName, value json.RawMessage, byMachine bool) (bool, error) {
+	changed, _, err := b.setPartRevision(ctx, user, part, value, byMachine, nil)
+	return changed, err
+}
+
+// PatchAuto applies a selection patch to the saved revision and returns the saved Auto part.
+func (b *Book) PatchAuto(ctx context.Context, user string, value json.RawMessage, expected int64) (bool, *wire.AutoSettings, error) {
+	return b.setPartRevision(ctx, user, wire.UserSettingsPartNameAuto, value, false, &expected)
+}
+
+func (b *Book) setPartRevision(ctx context.Context, user string, part wire.UserSettingsPartName, value json.RawMessage, byMachine bool, expected *int64) (bool, *wire.AutoSettings, error) {
 	if err := checkUser(user); err != nil {
-		return false, err
+		return false, nil, err
 	}
 	kind, ok := partKind(part)
 	if !ok {
-		return false, fmt.Errorf("%w: there is no part called %q", ErrInvalid, part)
+		return false, nil, fmt.Errorf("%w: there is no part called %q", ErrInvalid, part)
 	}
 	value = json.RawMessage(strings.TrimSpace(string(value)))
 	removing := len(value) == 0 || string(value) == "null"
 	var parsed wire.JSONValue
 	if !removing {
 		if err := checkPartValue(part, kind, value); err != nil {
-			return false, err
+			return false, nil, err
 		}
 		parsed = canonical(value)
 	}
+	if expected != nil && removing {
+		return false, nil, fmt.Errorf("%w: Auto selection needs a patch", ErrInvalid)
+	}
 	changed := false
+	var saved *wire.AutoSettings
 	err := b.change(ctx, settingsKey(user), func(raw []byte) ([]byte, error) {
+		changed = false
+		saved = nil
 		s, err := readSettings(raw)
 		if err != nil {
 			return nil, err
 		}
 		slot := partOf(&s, part)
-		if part == wire.UserSettingsPartNameAccounts && !removing {
-			parsed = canonical(stampAccounts(*slot, parsed, b.now(), byMachine))
+		next := parsed
+		if part == wire.UserSettingsPartNameAuto && !removing {
+			next, saved, err = editAutoPart(*slot, value, expected)
+			if err != nil {
+				return nil, err
+			}
 		}
-		if string(canonical(*slot)) == string(parsed) {
+		if part == wire.UserSettingsPartNameAccounts && !removing {
+			next = canonical(stampAccounts(*slot, parsed, b.now(), byMachine))
+		}
+		if string(canonical(*slot)) == string(next) {
 			return nil, nil
 		}
-		if err := partFits(part, canonical(*slot), parsed); err != nil {
+		if err := partFits(part, canonical(*slot), next); err != nil {
 			return nil, err
 		}
-		*slot = parsed
+		*slot = next
 		changed = true
 		at := b.stamp()
 		s.Updated = &at
 		return encodeSettings(s, raw)
 	})
-	return changed, err
+	return changed, saved, err
 }
 
 // partFits refuses a part over its bound as it is kept, unless it is no larger than the one
@@ -363,6 +387,8 @@ func partOf(s *wire.UserSettings, part wire.UserSettingsPartName) *wire.JSONValu
 		return &s.Auto
 	case wire.UserSettingsPartNameRetention:
 		return &s.Retention
+	case wire.UserSettingsPartNameArtifactFeatures:
+		return &s.ArtifactFeatures
 	}
 	return nil
 }
@@ -824,11 +850,7 @@ func cutName(name string) string {
 // RemovedSecretsKept after the removal (#6780), and says how many went. A secret set again
 // takes a version that is the time in milliseconds, so it is above a deleted one's. Each is
 // marked first, so a set at the same time is either kept or refused, never lost.
-func SweepRemovedSecrets(ctx context.Context, s store.Store, now time.Time, most int) (int, error) {
-	keys, err := s.List(ctx, Prefix)
-	if err != nil {
-		return 0, err
-	}
+func SweepRemovedSecrets(ctx context.Context, s store.Store, keys []store.Key, now time.Time, most int) (int, error) {
 	deleted := 0
 	for _, k := range keys {
 		if deleted >= most {

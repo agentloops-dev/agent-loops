@@ -14,7 +14,7 @@ struct SendingPromptRow: View {
             .foregroundStyle(.secondary)
             .textSelection(.enabled)
             .padding(12)
-            .paperWell(in: RoundedRectangle(cornerRadius: 12))
+            .paperWell(in: RoundedRectangle(cornerRadius: Paper.Radius.card))
             .padding(.leading, 60)
             .frame(maxWidth: .infinity, alignment: .trailing)
             // One element, so the label never sits over a child's (stacked labels crash AppKit).

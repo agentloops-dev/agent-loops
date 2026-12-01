@@ -47,7 +47,7 @@ struct RootCommandSheet: View {
                     .textSelection(.enabled)
                     .frame(maxWidth: .infinity, alignment: .leading)
                     .padding(8)
-                    .background(.quaternary.opacity(0.5), in: RoundedRectangle(cornerRadius: 6))
+                    .background(.quaternary.opacity(0.5), in: RoundedRectangle(cornerRadius: Paper.Radius.control))
                 Text(MachineSetupWords.rootCommandAfter).appText(.fine).foregroundStyle(.secondary)
             } else if let problem {
                 Text(problem).foregroundStyle(StateTint.failure.style(or: .primary))
@@ -144,7 +144,7 @@ struct RootLogSheet: View {
                         .padding(8)
                 }
                 .defaultScrollAnchor(.bottom)
-                .background(.quaternary.opacity(0.5), in: RoundedRectangle(cornerRadius: 6))
+                .background(.quaternary.opacity(0.5), in: RoundedRectangle(cornerRadius: Paper.Radius.control))
             } else if let problem {
                 Text(problem).foregroundStyle(StateTint.failure.style(or: .primary))
             } else {

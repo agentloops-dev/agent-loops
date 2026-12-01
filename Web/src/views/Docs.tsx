@@ -2,6 +2,7 @@
 // source (each project, each folder in no project, then each docs connector), a folder's by its
 // subfolders, with a Project filter (#3408); search with docs/search, each match's line and snippet
 // under its doc; and a doc's page from docs/read, read only, live for a folder's own file.
+import { FieldNote } from "./MessageKinds";
 import { batch, signal, useSignal } from "@preact/signals";
 import { useEffect, useMemo, useRef } from "preact/hooks";
 import type { Doc, DocsReading, DocsSearchResult, FileReading, Project, WireDate } from "../protocol/generated";
@@ -360,7 +361,7 @@ export function DocPage({ store, docRef }: { store: Store; docRef: string }) {
           <button type="button" onClick={() => void copy("link", link)} title={windowAddress(docRef)}>{copied.value === "link" ? "Copied" : "Copy link"}</button>
           <button type="button" onClick={() => void copy("ref", docRef)} title={docRef}>{copied.value === "ref" ? "Copied" : "Copy ref"}</button>
         </div>
-        {startProblem.value && <p class="hint failure small" role="status">{startProblem.value}</p>}
+        {startProblem.value && <FieldNote role="status">{startProblem.value}</FieldNote>}
       </header>
       {!got.value && problem.value && <p class="hint">{problem.value}</p>}
       {!got.value && !problem.value && <p class="hint">Reading {docRef}…</p>}

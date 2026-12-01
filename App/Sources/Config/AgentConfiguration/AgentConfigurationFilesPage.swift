@@ -48,24 +48,6 @@ struct AgentConfigurationFilesPage: View {
                     .padding(.horizontal, 20)
                     .padding(.top, 12)
             }
-            // Your workflows: the daily checks' one control, for all folders (#3355, #5853).
-            if kind == .workflows, folder == nil, let settings = model.dailyChecksSettings {
-                VStack(alignment: .leading, spacing: 6) {
-                    HStack(spacing: 16) {
-                        DailyChecksControls(settings: settings) { changed in
-                            Task { await model.setDailyChecksSettings(changed) }
-                        }
-                        .fixedSize()
-                        Spacer()
-                    }
-                    Text(DailyChecksControls.footer)
-                        .appText(.fine)
-                        .foregroundStyle(.secondary)
-                        .fixedSize(horizontal: false, vertical: true)
-                }
-                .padding(.horizontal, 20)
-                .padding(.top, 12)
-            }
             AgentConfigFileEditor(kind: kind, location: "\(place.folderName)/\(kind.rawValue)",
                                   load: { await model.agentConfigEditorFiles(on: host, folder: folder, kind: kind) },
                                   saveFile: { path, content, delete in
@@ -74,9 +56,6 @@ struct AgentConfigurationFilesPage: View {
                                   },
                                   unsaved: unsaved, open: $opening)
                 .id(personaRevision)
-        }
-        .task {
-            if kind == .workflows, folder == nil { await model.refreshDailyChecksSettings() }
         }
         // A file asked for from elsewhere, such as a workflow page's Edit File… (#2803).
         .onChange(of: model.agentConfigFileAsked, initial: true) { _, asked in

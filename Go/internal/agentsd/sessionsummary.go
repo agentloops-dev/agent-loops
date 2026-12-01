@@ -3,257 +3,150 @@ package agentsd
 import (
 	"context"
 	"encoding/json"
-	"fmt"
-	"log"
-	"os"
+	"slices"
+	"strconv"
 	"strings"
 	"sync"
-	"time"
 
-	sdk "github.com/coder/acp-go-sdk"
-
-	"github.com/agentloops-dev/agent-loops/Go/internal/agentsd/acp"
 	"github.com/agentloops-dev/agent-loops/Go/internal/agentsd/store"
 	"github.com/agentloops-dev/agent-loops/Go/wire"
 )
 
-// A session's summary (#7321, epic #7318): a short paragraph of what is going on, written by
-// one call to the session's own runtime with its fastest model and no tools, when a client
-// opens the session in summary mode (agents/summarise). Not the agent: it sends it no prompt
-// (#479). Nothing is written until a client asks, and the flag that shows the view is the
-// client's.
+const summaryFlag = "flag:session-summary"
 
-const (
-	// summaryTextLimit is the most characters of text a summary keeps.
-	summaryTextLimit = 600
-	// summaryInputLimit is the most bytes of the last summary and the turns a call reads.
-	summaryInputLimit = 8 * 1024
-	// summaryAnswerLimit is the most bytes read back from the runtime before the text is cut.
-	summaryAnswerLimit = 16 * 1024
-	// summaryWait is how long one call has to start, answer and stop.
-	summaryWait = 120 * time.Second
-)
+// summaryTextLimit is the most UTF-8 bytes a SITREP keeps (#8003).
+const summaryTextLimit = 1000
 
-type summaryBook struct {
-	summaryMu      sync.Mutex
-	summaryRunning map[wire.UUID]bool
-	// summaryWrite is the call a write makes; nil is askRuntimeForSummary. A test's.
-	summaryWrite func(ctx context.Context, d *Daemon, a wire.Agent, prompt string) (text, model string, err error)
+// summaryTurn binds each SITREP to the prompt that supplied its turn ID.
+type summaryTurn struct {
+	mu sync.Mutex
+	id wire.UUID
+	// asked is the queued prompt that asks for a SITREP: one outstanding request a session
+	// (#8003). Empty when none waits.
+	asked wire.UUID
 }
 
-// summarise is agents/summarise.
+const sitrepRequest = "SITREP requested: the person opened this session's Summary and there is none yet. " +
+	"Call update_session_summary now with a short SITREP: current work, progress, and the next action or blocker."
+
+// sitrepBrief is the standing instruction in each turn while Session summary is on.
+const sitrepBrief = " when you reach a milestone, hit or clear a blocker, or need the person to act. " +
+	"Write a SITREP in short sentences: current work, progress, and the next action or blocker. " +
+	"Keep it under 1,000 bytes. Send it before you wait."
+
+func (l *live) beginSummaryTurn(id wire.UUID) {
+	l.summary.mu.Lock()
+	defer l.summary.mu.Unlock()
+	l.summary.id = id
+}
+
+func (d *Daemon) updateSessionSummary(id wire.UUID, args map[string]json.RawMessage) (string, error) {
+	turn := wire.UUID(argString(args, "turn"))
+	raw := strings.TrimSpace(argString(args, "text"))
+	if turn == "" || raw == "" {
+		return "", Invalid("A SITREP needs its turn ID and text.")
+	}
+	text, cropped := cropSitrep(raw)
+	if text == "" {
+		return "", Invalid("No complete sentence of the SITREP fits in %d bytes. The previous SITREP is kept. Send a shorter one.", summaryTextLimit)
+	}
+	l := d.live(id)
+	l.summary.mu.Lock()
+	defer l.summary.mu.Unlock()
+	if l.summary.id != turn || !d.flagOn(summaryFlag) {
+		return "", Invalid("This turn cannot update the summary.")
+	}
+	asked := l.summary.asked
+	saved := d.changeAgent(id, false, func(a *wire.Agent) {
+		a.Summary = &wire.SessionSummary{Text: text, At: new(now()), ThroughTurn: &turn, State: wire.SessionSummaryStateWritten}
+		// A request that a spontaneous update has satisfied is not run (#8003).
+		if asked != "" {
+			a.QueuedPrompts = slices.DeleteFunc(a.QueuedPrompts, func(q wire.QueuedPrompt) bool { return q.ID == asked })
+		}
+	})
+	if saved == nil {
+		return "", &Error{Code: wire.FailureCouldNotSave, Message: "The SITREP could not be saved."}
+	}
+	l.summary.asked = ""
+	if cropped {
+		return "SITREP saved, cropped to its last complete sentence within " + strconv.Itoa(summaryTextLimit) +
+			" bytes. Saved text: " + text + "\nIf critical information was lost, send a condensed replacement.", nil
+	}
+	return "SITREP saved.", nil
+}
+
+// summarise is agents/summarise: it reads the saved SITREP. With Session summary on and no
+// SITREP saved, it also asks the session for one (#8003): one request at a time, however
+// many views, refreshes and reconnects ask. A session at rest starts a turn for it; a running
+// one gets it queued for its next turn.
 func (d *Daemon) summarise(r wire.AgentRequest) (wire.SessionSummary, error) {
 	a := d.Store.Agent(r.AgentID)
 	if a == nil {
 		return wire.SessionSummary{}, &Error{Code: CodeNoSuchAgent, Message: "no agent " + string(r.AgentID)}
 	}
-	have := wire.SessionSummary{State: wire.SessionSummaryStateWritten}
-	if a.Summary != nil {
-		have = *a.Summary
+	if (a.Summary != nil && a.Summary.Text != "") || a.Purpose != nil || !d.flagOn(summaryFlag) {
+		return d.savedSummary(r.AgentID), nil
 	}
-	page, err := d.turns(wire.TurnsRequest{AgentID: r.AgentID, Limit: turnsLimitCeiling})
-	if err != nil {
-		return have, err
+	l := d.live(r.AgentID)
+	l.summary.mu.Lock()
+	defer l.summary.mu.Unlock()
+	if l.summary.asked != "" {
+		return d.savedSummary(r.AgentID), nil
 	}
-	fresh := summaryTurnsSince(page.Turns, have.ThroughTurn)
-	if len(fresh) == 0 {
-		return have, nil
-	}
-	d.summaryMu.Lock()
-	if d.summaryRunning[r.AgentID] {
-		d.summaryMu.Unlock()
-		have.State = wire.SessionSummaryStateWriting
-		return have, nil
-	}
-	if d.summaryRunning == nil {
-		d.summaryRunning = map[wire.UUID]bool{}
-	}
-	d.summaryRunning[r.AgentID] = true
-	d.summaryMu.Unlock()
-	through := fresh[len(fresh)-1].ID
-	prompt := summaryPrompt(have.Text, fresh)
-	// Saved before the job starts: a fast one must not be overwritten by "writing".
-	have.State = wire.SessionSummaryStateWriting
-	d.keepSummary(r.AgentID, have)
-	d.goJob("session summary", func() { d.writeSummary(*a, through, prompt) })
-	return have, nil
-}
-
-func (d *Daemon) endSummary(id wire.UUID) {
-	d.summaryMu.Lock()
-	delete(d.summaryRunning, id)
-	d.summaryMu.Unlock()
-}
-
-// keepSummary saves the summary on the agent's record, and says so (agents/changed).
-func (d *Daemon) keepSummary(id wire.UUID, s wire.SessionSummary) {
-	d.changeAgent(id, false, func(a *wire.Agent) { a.Summary = &s })
-}
-
-func (d *Daemon) writeSummary(a wire.Agent, through wire.UUID, prompt string) {
-	have := wire.SessionSummary{State: wire.SessionSummaryStateWritten}
-	if a.Summary != nil {
-		have = *a.Summary
-	}
-	write := d.summaryWrite
-	if write == nil {
-		write = askRuntimeForSummary
-	}
-	ctx, cancel := context.WithTimeout(d.ctx, summaryWait)
-	defer cancel()
-	text, model, err := write(ctx, d, a, prompt)
-	text = cleanSummary(text)
-	// The write is over before its result is saved, so a client that sees the result and
-	// asks again is not told "writing" for a write that has ended.
-	d.endSummary(a.ID)
-	if err != nil || text == "" {
-		if err == nil {
-			err = fmt.Errorf("the runtime wrote no text")
+	q := wire.QueuedPrompt{ID: store.NewUUID(), Text: sitrepRequest, QueuedAt: now(), From: wire.PromptOriginApp}
+	l.summary.asked = q.ID
+	d.changeAgent(r.AgentID, false, func(a *wire.Agent) {
+		if a.Summary == nil || a.Summary.Text == "" {
+			a.Summary = &wire.SessionSummary{State: wire.SessionSummaryStateWriting}
 		}
-		log.Printf("agent %s: its summary was not written: %v", a.ID, err)
-		have.State = wire.SessionSummaryStateFailed
-		d.keepSummary(a.ID, have)
+	})
+	if err := d.enqueue(r.AgentID, q, false); err != nil {
+		l.summary.asked = ""
+		d.failSitrep(r.AgentID)
+	}
+	return d.savedSummary(r.AgentID), nil
+}
+
+func (d *Daemon) savedSummary(id wire.UUID) wire.SessionSummary {
+	if a := d.Store.Agent(id); a != nil && a.Summary != nil {
+		return *a.Summary
+	}
+	return wire.SessionSummary{State: wire.SessionSummaryStateWritten}
+}
+
+// failSitrep ends a request that got no SITREP: pending clears, and the next open may ask again.
+func (d *Daemon) failSitrep(id wire.UUID) {
+	d.changeAgent(id, false, func(a *wire.Agent) {
+		if a.Summary != nil && a.Summary.Text == "" {
+			a.Summary.State = wire.SessionSummaryStateFailed
+		}
+	})
+}
+
+// endSitrepRequest runs when the turn that took prompt ends: with no SITREP saved, the request failed.
+func (l *live) endSitrepRequest(prompt wire.UUID) {
+	l.summary.mu.Lock()
+	defer l.summary.mu.Unlock()
+	if l.summary.asked == "" || l.summary.asked != prompt {
 		return
 	}
-	d.keepSummary(a.ID, wire.SessionSummary{Text: text, At: new(now()), ThroughTurn: &through,
-		State: wire.SessionSummaryStateWritten, Model: &model})
+	l.summary.asked = ""
+	l.d.failSitrep(l.id)
 }
 
-// cleanSummary is the answer as a summary keeps it: trimmed, and cut to its limit of characters.
-func cleanSummary(s string) string {
-	s = strings.TrimSpace(s)
-	if r := []rune(s); len(r) > summaryTextLimit {
-		s = strings.TrimSpace(string(r[:summaryTextLimit-1])) + "…"
+// cropSitrep keeps text within summaryTextLimit bytes: an exact fit stays whole; longer text
+// keeps its longest prefix that ends in a complete sentence. Empty when no sentence fits.
+func cropSitrep(s string) (string, bool) {
+	if len(s) <= summaryTextLimit {
+		return s, false
 	}
-	return s
-}
-
-// summaryTurnsSince is the turns that ended after the one the summary last read; all of
-// them when it read none, or when that turn is gone (trimmed).
-func summaryTurnsSince(turns []wire.TurnSummary, through *wire.UUID) []wire.TurnSummary {
-	if through != nil {
-		for i, t := range turns {
-			if t.ID == *through {
-				return turns[i+1:]
-			}
+	end := 0
+	for i := 0; i < summaryTextLimit; i++ {
+		if (s[i] == '.' || s[i] == '!' || s[i] == '?') && strings.IndexByte(" \n\t\r", s[i+1]) >= 0 {
+			end = i + 1
 		}
 	}
-	return turns
-}
-
-// summaryPrompt is what one call reads: the last summary, then the turns since it, the
-// newest kept when they do not fit summaryInputLimit.
-func summaryPrompt(last string, turns []wire.TurnSummary) string {
-	head := "You keep a short summary of a coding agent's session for the person who runs it. " +
-		"Write the new summary: two to four plain sentences, at most 600 characters, saying what the " +
-		"agent is doing, what is done and whether anything waits for the person. " +
-		"Reply with the summary only, and use no tools.\n\n"
-	if last != "" {
-		head += "Last summary:\n" + store.CutText(last, summaryTextLimit*4) + "\n\n"
-	}
-	head += "Turns since:\n"
-	room := summaryInputLimit - len(head)
-	var parts []string
-	for i := len(turns) - 1; i >= 0 && room > 0; i-- {
-		p := store.CutText(summaryTurnText(turns[i]), room)
-		parts = append([]string{p}, parts...)
-		room -= len(p) + 1
-	}
-	return head + strings.Join(parts, "\n")
-}
-
-// summaryTurnText is one turn as a call reads it: what was asked, how it ended, its steps.
-func summaryTurnText(t wire.TurnSummary) string {
-	var b strings.Builder
-	if t.Ask != nil && t.Ask.Kind.UserMessage != nil {
-		b.WriteString("- Asked: " + store.CutText(t.Ask.Kind.UserMessage.Value, 1500) + "\n")
-	}
-	for _, o := range t.Outcome {
-		if m := o.Kind.AgentMessage; m != nil {
-			b.WriteString("  Outcome: " + store.CutText(m.Text, 2000) + "\n")
-		}
-	}
-	if t.Steps != nil {
-		fmt.Fprintf(&b, "  Steps: %d\n", *t.Steps)
-	}
-	return b.String()
-}
-
-// summaryListener is the session a summary call opens: it hears the answer, and refuses
-// every request, so the call has no tools.
-type summaryListener struct {
-	mu   sync.Mutex
-	text strings.Builder
-}
-
-func (l *summaryListener) Update(n sdk.SessionNotification) {
-	if c := n.Update.AgentMessageChunk; c != nil && c.Content.Text != nil {
-		l.mu.Lock()
-		if l.text.Len() < summaryAnswerLimit {
-			l.text.WriteString(c.Content.Text.Text)
-		}
-		l.mu.Unlock()
-	}
-}
-func (l *summaryListener) Permission(context.Context, sdk.RequestPermissionRequest) string {
-	return ""
-}
-func (l *summaryListener) Served(string, string) {}
-func (l *summaryListener) Elicitation(context.Context, json.RawMessage) (string, map[string]any) {
-	return "cancel", nil
-}
-func (l *summaryListener) ElicitationComplete(string) {}
-
-// askRuntimeForSummary starts the agent's runtime in an empty folder of its own, on its
-// Fast model (the Auto cell), says the prompt as one turn, and stops it.
-func askRuntimeForSummary(ctx context.Context, d *Daemon, a wire.Agent, prompt string) (string, string, error) {
-	rt := runtimeByID(a.RuntimeID)
-	if rt == nil {
-		return "", "", fmt.Errorf("no runtime %s", a.RuntimeID)
-	}
-	dir, err := os.MkdirTemp("", "summary-")
-	if err != nil {
-		return "", "", err
-	}
-	defer os.RemoveAll(dir)
-	account, err := d.accountFor(&a)
-	if err != nil {
-		return "", "", err
-	}
-	launch, err := d.launchAs(rt, dir, account)
-	if err != nil {
-		return "", "", err
-	}
-	l := &summaryListener{}
-	meta := sessionMeta(rt.ID)
-	s, err := acp.Start(ctx, launch, l, nil, meta, meta, "", "")
-	if err != nil {
-		return "", "", err
-	}
-	defer s.Stop()
-	offers := configOptions(s.NewResult.ConfigOptions)
-	model := rt.Name
-	cell := cellMapping(rt.ID, wire.AutoFieldModel, string(wire.ModelLevelFast), d.autoSettings(), offers)
-	if cell.Native != nil {
-		for id, v := range cell.Native.Options {
-			var val string
-			if err := json.Unmarshal(v, &val); err != nil {
-				continue
-			}
-			if _, err := s.SetOption(ctx, id, val); err != nil {
-				return "", "", fmt.Errorf("could not set %s: %w", id, err)
-			}
-			if id == modelOptionID(offers) {
-				model = val
-			}
-		}
-	}
-	if _, err := s.Prompt(ctx, []sdk.ContentBlock{sdk.TextBlock(prompt)}); err != nil {
-		return "", "", err
-	}
-	l.mu.Lock()
-	defer l.mu.Unlock()
-	return l.text.String(), model, nil
+	return strings.TrimSpace(s[:end]), true
 }
 
 func (d *Daemon) registerSummary() {

@@ -20,9 +20,9 @@ struct PastWeeksChart: View {
                     let used = week.usedFraction ?? 0
                     VStack(spacing: 2) {
                         ZStack(alignment: .bottom) {
-                            RoundedRectangle(cornerRadius: 2)
+                            RoundedRectangle(cornerRadius: Paper.Radius.pill)
                                 .fill(.quaternary)
-                            RoundedRectangle(cornerRadius: 2)
+                            RoundedRectangle(cornerRadius: Paper.Radius.pill)
                                 .fill(tint(week, used))
                                 .frame(height: max(height * used, 1))
                         }

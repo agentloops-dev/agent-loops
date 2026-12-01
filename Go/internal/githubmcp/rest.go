@@ -459,6 +459,8 @@ type issueJSON struct {
 	Comments    int             `json:"comments"`
 	UpdatedAt   string          `json:"updated_at"`
 	Milestone   *issueMilestone `json:"milestone"`
+
+	ParentIssueURL string `json:"parent_issue_url"`
 }
 
 type issueMilestone struct {
@@ -615,6 +617,11 @@ const (
 // <environment>=<target>:<id>/<version>, as testflight=testflight:com.example.app/42.
 var deployPattern = regexp.MustCompile(`^([A-Za-z0-9][A-Za-z0-9._-]{0,63}=)?[a-z][a-z0-9-]{0,19}:[^\s/=]+(/[^\s/]+)*/[^\s/]+$`)
 
+func validDeployNotice(notice string) bool {
+	_, _, stored := mcpevents.StoredDeployNotice(notice)
+	return stored || deployPattern.MatchString(notice)
+}
+
 // RunDeploys reads the run's check suite: only its check runs (jobs) that have annotations are
 // read, so a run that deployed nothing costs one request.
 func (g *RealGitHub) RunDeploys(ctx context.Context, repo string, run CompletedRun) ([]string, error) {
@@ -668,7 +675,7 @@ func (g *RealGitHub) jobDeploys(ctx context.Context, repo string, id int64, depl
 	}
 	for _, n := range notes {
 		ref := strings.TrimSpace(n.Message)
-		if n.Level == "notice" && n.Title == deployTitle && deployPattern.MatchString(ref) &&
+		if n.Level == "notice" && n.Title == deployTitle && validDeployNotice(ref) &&
 			!slices.Contains(*deploys, ref) && len(*deploys) < mostDeploys {
 			*deploys = append(*deploys, ref)
 		}
@@ -1284,7 +1291,7 @@ func issueNumber(path string) int {
 // MARK: The host's connection
 
 // NotConnected is what a call says with no token: the person connects GitHub in Agents.
-const NotConnected = "GitHub is not connected, or its sign-in ended: connect GitHub in Agent Loops (Connectors)"
+const NotConnected = "GitHub is not connected, or its sign-in ended: connect GitHub in Dragon Rider (Connectors)"
 
 // Token is the access token of the host's GitHub connection (#1335), read from the host's
 // store (connections.EnvName) again after a minute or once it has ended, so a sign-in or a

@@ -56,7 +56,7 @@ func sealedFrom(user bool) func(sealedSecretsFile) map[string]any {
 // store-bounds: kind=secret; count=400 (200 of the person's, 200 of this machine's own); size=64KiB a record; age=until-deleted; applied=on write, refused
 var sealedFile = store.SecretFile[sealedSecretsFile]{Name: "sealed.json", Parts: []store.SecretPart[sealedSecretsFile]{
 	{What: "secrets of its own", MaxRecordBytes: secretRecordBytes, MaxCount: secretsMost, Remedy: removeSecretFirst, Entries: sealedFrom(false)},
-	{What: "secrets from Settings ▸ You ▸ Secrets", MaxRecordBytes: secretRecordBytes, MaxCount: secretsMost, Remedy: removeSecretFirst, Entries: sealedFrom(true)},
+	{What: "secrets from Status ▸ Secrets", MaxRecordBytes: secretRecordBytes, MaxCount: secretsMost, Remedy: removeSecretFirst, Entries: sealedFrom(true)},
 }}
 
 // sessionFile is one session's secrets.

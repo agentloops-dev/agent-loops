@@ -7,6 +7,26 @@
   },
   "x-declared-capabilities": [
     {
+      "name": "user/8",
+      "by": "control",
+      "description": "The control plane saves allowance continuation in a revisioned Auto settings patch."
+    },
+    {
+      "name": "machines.setup-step-retry/1",
+      "by": "control",
+      "description": "The control plane accepts a step when a client retries a joined machine's set-up."
+    },
+    {
+      "name": "providers.projects/1",
+      "by": "control",
+      "description": "The control plane accepts project ids in providers/create and keeps them for the new host to pull after Your set-up."
+    },
+    {
+      "name": "machine.setup-attempt/1",
+      "by": "control",
+      "description": "The control plane accepts numbered set-up attempts and acknowledges replayed reports."
+    },
+    {
       "name": "client.wire/1",
       "by": "client",
       "description": "A client says its capabilities in ControlAuth on each connect, and reads -32008 as \"update this app\" (#1748). The control plane requires it of clients."
@@ -40,6 +60,11 @@
       "name": "user/3",
       "by": "control",
       "description": "The control plane still reads user/setSettings as 0.19.0 sent it. user/5 (#5259): a client may send the part environment, which an older control plane does not know (user/4, user/sealedSecret, shipped in 0.19.0 without it). user/6 (#5573): it may also send the parts person, auto and retention, which an older control plane refuses; the Mac then sends them to each machine itself."
+    },
+    {
+      "name": "user/6",
+      "by": "control",
+      "description": "The control plane accepts the legacy user/setSettings writes, including Auto settings without an expected revision."
     }
   ],
   "methods": [
@@ -86,7 +111,29 @@
       }
     },
     {
+      "name": "artifacts/document",
+      "x-capability": "artifacts.document/1",
+      "description": "On channel 0, a machine reads or captures a document bound to one of its own joined folders. The control plane checks its owner and the Artifacts feature flag.",
+      "paramStructure": "by-name",
+      "params": [
+        {
+          "name": "params",
+          "required": true,
+          "schema": {
+            "$ref": "schema/artifacts.schema.json#/definitions/ArtifactDocumentAsk"
+          }
+        }
+      ],
+      "result": {
+        "name": "result",
+        "schema": {
+          "$ref": "schema/artifacts.schema.json#/definitions/ArtifactDocumentState"
+        }
+      }
+    },
+    {
       "name": "artifacts/get",
+      "tags": [{"name": "web"}],
       "x-capability": "artifacts/1",
       "description": "A client (#5953, spec 5713 §1–2): an artifact's record and the version its ref names, the head for a name or one version for a digest; with content, each layer's bytes.",
       "paramStructure": "by-name",
@@ -103,6 +150,49 @@
         "name": "result",
         "schema": {
           "$ref": "schema/artifacts.schema.json#/definitions/ArtifactGot"
+        }
+      }
+    },
+    {
+      "name": "artifacts/getPolicy",
+      "tags": [{"name": "web"}],
+      "x-capability": "artifacts.policy/1",
+      "description": "Read configured and effective folder policy for a project, artifact or version.",
+      "paramStructure": "by-name",
+      "params": [
+        {
+          "name": "params",
+          "required": true,
+          "schema": {
+            "$ref": "schema/artifacts.schema.json#/definitions/ArtifactPolicyAsk"
+          }
+        }
+      ],
+      "result": {
+        "name": "result",
+        "schema": {
+          "$ref": "schema/artifacts.schema.json#/definitions/ArtifactPolicyResult"
+        }
+      }
+    },
+    {
+      "name": "artifacts/list",
+      "x-capability": "artifacts.browse/1",
+      "description": "List visible artifacts in a project.",
+      "paramStructure": "by-name",
+      "params": [
+        {
+          "name": "params",
+          "required": true,
+          "schema": {
+            "$ref": "schema/artifacts.schema.json#/definitions/ArtifactListAsk"
+          }
+        }
+      ],
+      "result": {
+        "name": "result",
+        "schema": {
+          "$ref": "schema/artifacts.schema.json#/definitions/ArtifactListPage"
         }
       }
     },
@@ -124,6 +214,70 @@
         "name": "result",
         "schema": {
           "$ref": "schema/artifacts.schema.json#/definitions/ArtifactPutResult"
+        }
+      }
+    },
+    {
+      "name": "artifacts/restore",
+      "x-capability": "artifacts.browse/1",
+      "description": "Append a version with the selected version's content.",
+      "paramStructure": "by-name",
+      "params": [
+        {
+          "name": "params",
+          "required": true,
+          "schema": {
+            "$ref": "schema/artifacts.schema.json#/definitions/ArtifactRestore"
+          }
+        }
+      ],
+      "result": {
+        "name": "result",
+        "schema": {
+          "$ref": "schema/artifacts.schema.json#/definitions/ArtifactGot"
+        }
+      }
+    },
+    {
+      "name": "artifacts/setPolicy",
+      "tags": [{"name": "web"}],
+      "x-capability": "artifacts.policy/1",
+      "description": "An admin changes folder policy with a revision check.",
+      "paramStructure": "by-name",
+      "params": [
+        {
+          "name": "params",
+          "required": true,
+          "schema": {
+            "$ref": "schema/artifacts.schema.json#/definitions/ArtifactPolicySet"
+          }
+        }
+      ],
+      "result": {
+        "name": "result",
+        "schema": {
+          "$ref": "schema/artifacts.schema.json#/definitions/ArtifactPolicyResult"
+        }
+      }
+    },
+    {
+      "name": "artifacts/verify",
+      "x-capability": "artifacts.policy/1",
+      "description": "Check the folder artifact head, version log and manifests.",
+      "paramStructure": "by-name",
+      "params": [
+        {
+          "name": "params",
+          "required": true,
+          "schema": {
+            "$ref": "schema/artifacts.schema.json#/definitions/ArtifactVersionsAsk"
+          }
+        }
+      ],
+      "result": {
+        "name": "result",
+        "schema": {
+          "$ref": "schema/core.schema.json#/definitions/Empty"
         }
       }
     },
@@ -1546,6 +1700,27 @@
       ]
     },
     {
+      "name": "control/machineGroupChanged",
+      "x-capability": "machineGroups/1",
+      "tags": [
+        {
+          "name": "web"
+        }
+      ],
+      "description": "A machine group changed. Sent to its owner and admins.",
+      "x-notification": true,
+      "paramStructure": "by-name",
+      "params": [
+        {
+          "name": "params",
+          "required": true,
+          "schema": {
+            "$ref": "schema/machines.schema.json#/definitions/MachineGroupSummary"
+          }
+        }
+      ]
+    },
+    {
       "name": "control/move",
       "x-capability": "control.move/1",
       "tags": [
@@ -2254,6 +2429,27 @@
         "name": "result",
         "schema": {
           "$ref": "schema/reports.schema.json#/definitions/DeploysDelivery"
+        }
+      }
+    },
+    {
+      "name": "deploys/pinArtifacts",
+      "x-capability": "deploys.artifacts/1",
+      "description": "A machine asks for the immutable versions of stored artifacts named by a deploy. The control plane checks the machine owner and returns only refs and metadata.",
+      "paramStructure": "by-name",
+      "params": [
+        {
+          "name": "params",
+          "required": true,
+          "schema": {
+            "$ref": "schema/files.schema.json#/definitions/DeployArtifactPinsAsk"
+          }
+        }
+      ],
+      "result": {
+        "name": "result",
+        "schema": {
+          "$ref": "schema/files.schema.json#/definitions/DeployArtifactPins"
         }
       }
     },
@@ -3202,6 +3398,22 @@
       ]
     },
     {
+      "name": "machine/environment",
+      "x-capability": "host.session-environments/1",
+      "description": "The control plane's authoritative environment for this machine, sent on channel 0 at join and when it changes.",
+      "x-notification": true,
+      "paramStructure": "by-name",
+      "params": [
+        {
+          "name": "params",
+          "required": true,
+          "schema": {
+            "$ref": "schema/machines.schema.json#/definitions/MachineHelloAnswer"
+          }
+        }
+      ]
+    },
+    {
       "name": "machine/hello",
       "x-capability": "machine/1",
       "description": "A host, on its channel 0, on every connect.",
@@ -3534,6 +3746,22 @@
       }
     },
     {
+      "name": "machine/projectAdmissionChanged",
+      "x-capability": "sessions.admission/1",
+      "x-notification": true,
+      "description": "On a project's owning machine channel. A change can allow another start or turn to use a place.",
+      "paramStructure": "by-name",
+      "params": [
+        {
+          "name": "params",
+          "required": true,
+          "schema": {
+            "$ref": "schema/files.schema.json#/definitions/ProjectRequest"
+          }
+        }
+      ]
+    },
+    {
       "name": "machine/projects",
       "x-capability": "projects/1",
       "description": "To a machine, on its channel 0, when a project its folders name changes its slots or name (#2669): the projects its folders name, with their slots.",
@@ -3650,6 +3878,64 @@
       }
     },
     {
+      "name": "machine/sessionAdmission",
+      "x-capability": "sessions.admission/1",
+      "description": "On the authenticated machine channel only. Transacts on the person's project admission ledger.",
+      "paramStructure": "by-name",
+      "params": [
+        {
+          "name": "params",
+          "required": true,
+          "schema": {
+            "$ref": "schema/core.schema.json#/definitions/JSONValue"
+          }
+        }
+      ],
+      "result": {
+        "name": "result",
+        "schema": {
+          "$ref": "schema/core.schema.json#/definitions/JSONValue"
+        }
+      }
+    },
+    {
+      "name": "machine/setupChanged",
+      "x-capability": "machine.setup-work/2",
+      "description": "Tell the host to read its set-up work again after a person requests Retry.",
+      "x-notification": true,
+      "paramStructure": "by-name",
+      "params": [
+        {
+          "name": "params",
+          "required": true,
+          "schema": {
+            "$ref": "schema/core.schema.json#/definitions/Empty"
+          }
+        }
+      ]
+    },
+    {
+      "name": "machine/setupScript",
+      "x-capability": "machine.setup-script/1",
+      "description": "A machine in the lock reads or acknowledges its setup.sh.",
+      "paramStructure": "by-name",
+      "params": [
+        {
+          "name": "params",
+          "required": true,
+          "schema": {
+            "$ref": "schema/machines.schema.json#/definitions/MachineSetupScriptRead"
+          }
+        }
+      ],
+      "result": {
+        "name": "result",
+        "schema": {
+          "$ref": "schema/machines.schema.json#/definitions/MachineSetupScriptResult"
+        }
+      }
+    },
+    {
       "name": "machine/setupStep",
       "x-capability": "machine/1",
       "description": "A host, while agents-host install --join runs on it (#5355): a step started, going on, done or failed. The control plane keeps each step's start and end, so the time to ready is measured.",
@@ -3672,8 +3958,8 @@
     },
     {
       "name": "machine/setupWork",
-      "x-capability": "machine/1",
-      "description": "A host (#6890, #6896): what its set-up has left. A machine a warm pool made asks it for the pool's projects, and for the steps to run once a person claims it.",
+      "x-capability": "machine.setup-work/2",
+      "description": "A host reads its remaining set-up steps and the repositories it must pull.",
       "paramStructure": "by-name",
       "params": [
         {
@@ -3702,6 +3988,27 @@
           "required": true,
           "schema": {
             "$ref": "schema/machines.schema.json#/definitions/MachineStatus"
+          }
+        }
+      ],
+      "result": {
+        "name": "result",
+        "schema": {
+          "$ref": "schema/core.schema.json#/definitions/Empty"
+        }
+      }
+    },
+    {
+      "name": "machine/storeSetupScript",
+      "x-capability": "machine.setup-script/1",
+      "description": "A machine in the lock stores setup.sh with its signed approval.",
+      "paramStructure": "by-name",
+      "params": [
+        {
+          "name": "params",
+          "required": true,
+          "schema": {
+            "$ref": "schema/machines.schema.json#/definitions/SetupDeliver"
           }
         }
       ],
@@ -3743,6 +4050,322 @@
           }
         }
       ]
+    },
+    {
+      "name": "machineGroups/approveInstall",
+      "x-capability": "machineGroups/1",
+      "tags": [
+        {
+          "name": "web"
+        }
+      ],
+      "description": "Approve member installs. Only the group owner can approve.",
+      "paramStructure": "by-name",
+      "params": [
+        {
+          "name": "params",
+          "required": true,
+          "schema": {
+            "$ref": "schema/machines.schema.json#/definitions/MachineGroupApproveInstall"
+          }
+        }
+      ],
+      "result": {
+        "name": "result",
+        "schema": {
+          "$ref": "schema/machines.schema.json#/definitions/MachineGroup"
+        }
+      }
+    },
+    {
+      "name": "machineGroups/discover",
+      "x-capability": "machineGroups/1",
+      "tags": [
+        {
+          "name": "web"
+        }
+      ],
+      "description": "Discover the provider’s pools.",
+      "paramStructure": "by-name",
+      "params": [
+        {
+          "name": "params",
+          "required": true,
+          "schema": {
+            "$ref": "schema/machines.schema.json#/definitions/MachineGroupDiscover"
+          }
+        }
+      ],
+      "result": {
+        "name": "result",
+        "schema": {
+          "$ref": "schema/machines.schema.json#/definitions/MachineGroupDiscovery"
+        }
+      }
+    },
+    {
+      "name": "machineGroups/get",
+      "x-capability": "machineGroups/1",
+      "tags": [
+        {
+          "name": "web"
+        }
+      ],
+      "description": "Read a machine group and one page of its members.",
+      "paramStructure": "by-name",
+      "params": [
+        {
+          "name": "params",
+          "required": true,
+          "schema": {
+            "$ref": "schema/machines.schema.json#/definitions/MachineGroupGet"
+          }
+        }
+      ],
+      "result": {
+        "name": "result",
+        "schema": {
+          "$ref": "schema/machines.schema.json#/definitions/MachineGroup"
+        }
+      }
+    },
+    {
+      "name": "machineGroups/history",
+      "x-capability": "machineGroups/1",
+      "tags": [
+        {
+          "name": "web"
+        }
+      ],
+      "description": "Read a page of scaling events from the provider.",
+      "paramStructure": "by-name",
+      "params": [
+        {
+          "name": "params",
+          "required": true,
+          "schema": {
+            "$ref": "schema/machines.schema.json#/definitions/MachineGroupHistoryQuery"
+          }
+        }
+      ],
+      "result": {
+        "name": "result",
+        "schema": {
+          "$ref": "schema/machines.schema.json#/definitions/MachineGroupHistory"
+        }
+      }
+    },
+    {
+      "name": "machineGroups/installAgain",
+      "x-capability": "machineGroups/1",
+      "tags": [
+        {
+          "name": "web"
+        }
+      ],
+      "description": "Retry a member install.",
+      "paramStructure": "by-name",
+      "params": [
+        {
+          "name": "params",
+          "required": true,
+          "schema": {
+            "$ref": "schema/machines.schema.json#/definitions/MachineGroupInstallAgain"
+          }
+        }
+      ],
+      "result": {
+        "name": "result",
+        "schema": {
+          "$ref": "schema/core.schema.json#/definitions/Empty"
+        }
+      }
+    },
+    {
+      "name": "machineGroups/linkMember",
+      "x-capability": "machineGroups/1",
+      "tags": [
+        {
+          "name": "web"
+        }
+      ],
+      "description": "Link an existing machine to a group member.",
+      "paramStructure": "by-name",
+      "params": [
+        {
+          "name": "params",
+          "required": true,
+          "schema": {
+            "$ref": "schema/machines.schema.json#/definitions/MachineGroupLinkMember"
+          }
+        }
+      ],
+      "result": {
+        "name": "result",
+        "schema": {
+          "$ref": "schema/machines.schema.json#/definitions/MachineGroup"
+        }
+      }
+    },
+    {
+      "name": "machineGroups/list",
+      "x-capability": "machineGroups/1",
+      "tags": [
+        {
+          "name": "web"
+        }
+      ],
+      "description": "List the caller’s groups, or all groups for an admin.",
+      "paramStructure": "by-name",
+      "params": [
+        {
+          "name": "params",
+          "required": true,
+          "schema": {
+            "$ref": "schema/machines.schema.json#/definitions/MachineGroupListQuery"
+          }
+        }
+      ],
+      "result": {
+        "name": "result",
+        "schema": {
+          "type": "array",
+          "items": {
+            "$ref": "schema/machines.schema.json#/definitions/MachineGroupSummary"
+          },
+          "maxItems": 50
+        }
+      }
+    },
+    {
+      "name": "machineGroups/refresh",
+      "x-capability": "machineGroups/1",
+      "tags": [
+        {
+          "name": "web"
+        }
+      ],
+      "description": "Read the latest group members from the provider.",
+      "paramStructure": "by-name",
+      "params": [
+        {
+          "name": "params",
+          "required": true,
+          "schema": {
+            "$ref": "schema/machines.schema.json#/definitions/MachineGroupRequest"
+          }
+        }
+      ],
+      "result": {
+        "name": "result",
+        "schema": {
+          "$ref": "schema/machines.schema.json#/definitions/MachineGroup"
+        }
+      }
+    },
+    {
+      "name": "machineGroups/register",
+      "x-capability": "machineGroups/1",
+      "tags": [
+        {
+          "name": "web"
+        }
+      ],
+      "description": "Register a provider group.",
+      "paramStructure": "by-name",
+      "params": [
+        {
+          "name": "params",
+          "required": true,
+          "schema": {
+            "$ref": "schema/machines.schema.json#/definitions/MachineGroupRegister"
+          }
+        }
+      ],
+      "result": {
+        "name": "result",
+        "schema": {
+          "$ref": "schema/machines.schema.json#/definitions/MachineGroup"
+        }
+      }
+    },
+    {
+      "name": "machineGroups/remove",
+      "x-capability": "machineGroups/1",
+      "tags": [
+        {
+          "name": "web"
+        }
+      ],
+      "description": "Remove a machine group at the given revision.",
+      "paramStructure": "by-name",
+      "params": [
+        {
+          "name": "params",
+          "required": true,
+          "schema": {
+            "$ref": "schema/machines.schema.json#/definitions/MachineGroupRemove"
+          }
+        }
+      ],
+      "result": {
+        "name": "result",
+        "schema": {
+          "$ref": "schema/core.schema.json#/definitions/Empty"
+        }
+      }
+    },
+    {
+      "name": "machineGroups/set",
+      "x-capability": "machineGroups/1",
+      "tags": [
+        {
+          "name": "web"
+        }
+      ],
+      "description": "Change a machine group at the given revision.",
+      "paramStructure": "by-name",
+      "params": [
+        {
+          "name": "params",
+          "required": true,
+          "schema": {
+            "$ref": "schema/machines.schema.json#/definitions/MachineGroupSet"
+          }
+        }
+      ],
+      "result": {
+        "name": "result",
+        "schema": {
+          "$ref": "schema/machines.schema.json#/definitions/MachineGroup"
+        }
+      }
+    },
+    {
+      "name": "machineGroups/stopInstall",
+      "x-capability": "machineGroups/1",
+      "tags": [
+        {
+          "name": "web"
+        }
+      ],
+      "description": "Stop member installs.",
+      "paramStructure": "by-name",
+      "params": [
+        {
+          "name": "params",
+          "required": true,
+          "schema": {
+            "$ref": "schema/machines.schema.json#/definitions/MachineGroupRevision"
+          }
+        }
+      ],
+      "result": {
+        "name": "result",
+        "schema": {
+          "$ref": "schema/machines.schema.json#/definitions/MachineGroup"
+        }
+      }
     },
     {
       "name": "machines/agents",
@@ -4132,26 +4755,6 @@
       }
     },
     {
-      "name": "machines/lendSignIn",
-      "x-capability": "machines/1",
-      "paramStructure": "by-name",
-      "params": [
-        {
-          "name": "params",
-          "required": true,
-          "schema": {
-            "$ref": "schema/org.schema.json#/definitions/LendSignIn"
-          }
-        }
-      ],
-      "result": {
-        "name": "result",
-        "schema": {
-          "$ref": "schema/core.schema.json#/definitions/Empty"
-        }
-      }
-    },
-    {
       "name": "machines/link",
       "x-capability": "machines/1",
       "tags": [
@@ -4351,34 +4954,34 @@
     },
     {
       "name": "machines/retrySetup",
-      "x-capability": "machines/1",
+      "x-capability": "machines.pending-join/1",
       "tags": [
         {
           "name": "web"
         }
       ],
-      "description": "Try Again on a machine's set-up (#5355): runs the failed step and the ones after it. Every step is safe to run again.",
+      "description": "Retry a joined machine's selected step and its dependents, retry its failed step if no step is given, or replace an expired pending join code.",
       "paramStructure": "by-name",
       "params": [
         {
           "name": "params",
           "required": true,
           "schema": {
-            "$ref": "schema/machines.schema.json#/definitions/MachineRequest"
+            "$ref": "schema/machines.schema.json#/definitions/MachineSetupRetryRequest"
           }
         }
       ],
       "result": {
         "name": "result",
         "schema": {
-          "$ref": "schema/core.schema.json#/definitions/Empty"
+          "$ref": "schema/machines.schema.json#/definitions/MachineSetupRetryResult"
         }
       }
     },
     {
       "name": "machines/sendFolder",
       "x-capability": "folders.to-machine/1",
-      "description": "Through machine/machines only: one step of an agent's start_session with send (#2929), which sends this folder's branch to another of the person's machines, as Send to ‹machine›… does, or of its bring_back (#2947), which brings a branch back from there, as Bring Back from ‹machine›… does, or of its move_session (#3717), which moves a session there after its branch. The control plane sends that machine's folders/receiveState, folders/receiveUpload, folders/receive, folders/sendFacts, folders/sendPack, folders/sendRead, agents/moveIn or folders/receiveSeed; the machine has to be online.",
+      "description": "Through machine/machines only: one step of an agent's start_session with send (#2929), which sends this folder's branch to another of the person's machines, or of its bring_back (#2947), which brings a branch back from there, as Bring Back from ‹machine›… does, or of its move_session (#3717), which moves a session there after its branch. The control plane sends that machine's folders/receiveState, folders/receiveUpload, folders/receive, folders/sendFacts, folders/sendPack, folders/sendRead, agents/moveIn or folders/receiveSeed; the machine has to be online.",
       "paramStructure": "by-name",
       "params": [
         {
@@ -5659,6 +6262,31 @@
           "required": true,
           "schema": {
             "$ref": "schema/files.schema.json#/definitions/ProjectBoardsSet"
+          }
+        }
+      ],
+      "result": {
+        "name": "result",
+        "schema": {
+          "$ref": "schema/files.schema.json#/definitions/Project"
+        }
+      }
+    },
+    {
+      "name": "projects/setRepository",
+      "x-capability": "projects.repository/1",
+      "tags": [
+        {
+          "name": "web"
+        }
+      ],
+      "paramStructure": "by-name",
+      "params": [
+        {
+          "name": "params",
+          "required": true,
+          "schema": {
+            "$ref": "schema/files.schema.json#/definitions/ProjectRepositorySet"
           }
         }
       ],
@@ -7140,27 +7768,6 @@
       }
     },
     {
-      "name": "tunnel/open",
-      "x-capability": "tunnel/1",
-      "description": "The borrowing host, on its channel 0 (T091).",
-      "paramStructure": "by-name",
-      "params": [
-        {
-          "name": "params",
-          "required": true,
-          "schema": {
-            "$ref": "schema/machines.schema.json#/definitions/TunnelOpen"
-          }
-        }
-      ],
-      "result": {
-        "name": "result",
-        "schema": {
-          "$ref": "schema/core.schema.json#/definitions/Empty"
-        }
-      }
-    },
-    {
       "name": "usage/rollup",
       "x-capability": "reports/1",
       "description": "A host, on its channel 0 (#1811): its usage by the hour and the day.",
@@ -7405,7 +8012,7 @@
     },
     {
       "name": "user/setSettings",
-      "x-capability": "user/6",
+      "x-capability": "user/7",
       "tags": [
         {
           "name": "web"
@@ -7424,7 +8031,7 @@
       "result": {
         "name": "result",
         "schema": {
-          "$ref": "schema/core.schema.json#/definitions/Empty"
+          "$ref": "schema/org.schema.json#/definitions/UserSettingsPartSaved"
         }
       }
     },

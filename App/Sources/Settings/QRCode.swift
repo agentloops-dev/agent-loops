@@ -16,7 +16,7 @@ struct QRCode: View {
                 .padding(10)
                 // A code is read dark on light, whatever the theme.
                 .background(Color.white)
-                .clipShape(RoundedRectangle(cornerRadius: 8))
+                .clipShape(RoundedRectangle(cornerRadius: Paper.Radius.control))
         }
     }
 

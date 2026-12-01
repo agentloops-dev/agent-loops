@@ -104,10 +104,10 @@ public enum SharedInbox {
 
         public var sentence: String {
             switch self {
-            case .nothing: "There was nothing here Agent Loops can take."
-            case .full: "Not saved. Too much is waiting in Agent Loops. Open Agent Loops to use it, then share this again."
-            case .tooBig: "Not saved. This is too big to share with Agent Loops."
-            case .failed: "Agent Loops could not save this."
+            case .nothing: "There was nothing here Dragon Rider can take."
+            case .full: "Not saved. Too much is waiting in Dragon Rider. Open Dragon Rider to use it, then share this again."
+            case .tooBig: "Not saved. This is too big to share with Dragon Rider."
+            case .failed: "Dragon Rider could not save this."
             }
         }
     }

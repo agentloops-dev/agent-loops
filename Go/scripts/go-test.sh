@@ -23,6 +23,11 @@ set -euo pipefail
 
 here=$(cd "$(dirname "$0")" && pwd)
 go_sh="$here/go.sh"
+# Go ignores file reads outside its module when validating cached test results.
+# Go always includes GODEBUG in the test result key. The runtime ignores this
+# custom setting, so its value can track the files without changing the binaries.
+external_inputs=$(python3 "$here/go-test-inputs.py")
+export GODEBUG="${GODEBUG:+$GODEBUG,}agentsgotestinputs=$external_inputs"
 shards=${GO_TEST_SHARDS:-3}
 # The packages to split, slowest first (add one when it sets the step's time).
 slow_pkgs=(./internal/agentsd)

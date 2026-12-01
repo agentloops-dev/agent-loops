@@ -711,7 +711,7 @@ func (d *Daemon) forgeAt(ctx context.Context, folder string) (forge, connections
 }
 
 // errRemotesUnknown is what a client sees when a folder's git remotes could not be read.
-var errRemotesUnknown = &Error{Code: CodeServer, Message: "Agent Loops could not read the git remotes of this folder. Try again."}
+var errRemotesUnknown = &Error{Code: CodeServer, Message: "Dragon Rider could not read the git remotes of this folder. Try again."}
 
 // forgeIn is forgeAt for remotes already read.
 func (d *Daemon) forgeIn(remotes []string) (forge, connections.Connection, bool) {
@@ -1271,7 +1271,7 @@ func forgeSlot(f forge, kind wire.ConnectorSlotKind, connected, skipped bool, re
 		s.State = wire.ConnectorSlotStateNotRead
 	case rec.Refused:
 		s.State = wire.ConnectorSlotStateRefused
-		say(f.name() + " refused: Agent Loops can't see " + f.thing(kind) + " in " + repo + ".")
+		say(f.name() + " refused: Dragon Rider can't see " + f.thing(kind) + " in " + repo + ".")
 	case rec.Read:
 		s.State, s.Proof = wire.ConnectorSlotStateRead, rec.Proof
 		at := wire.DateOf(rec.ReadAt)
@@ -1302,7 +1302,7 @@ func (d *Daemon) setupEvents(ctx context.Context, f forge, folder string, rec *s
 		ev.State = wire.ConnectorEventsStateOn
 	case taken:
 		ev.State = wire.ConnectorEventsStateTaken
-		m := "A connector not made by Agent Loops is already called " + ours.NameHere() + " in .agents/mcp.json, so it was left as it is."
+		m := "A connector not made by Dragon Rider is already called " + ours.NameHere() + " in .agents/mcp.json, so it was left as it is."
 		ev.Message = &m
 	case turnOn && reads && !rec.EventsAdded:
 		if err := d.addOurConnector(ctx, folder, ours); err != nil {

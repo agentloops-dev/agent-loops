@@ -134,7 +134,7 @@ func (g conformGitHub) Plan(_ context.Context, _ string, number int) (githubmcp.
 	return githubmcp.Plan{Epic: conformGitHubItems[3]}, nil
 }
 
-func (g conformGitHub) CreateIssue(_ context.Context, repo, title string, _ []string) (int, string, error) {
+func (g conformGitHub) CreateIssue(_ context.Context, repo, title, _ string, _ []string) (int, string, error) {
 	g.note("create %s %s", repo, title)
 	return 9, "https://github.com/" + repo + "/issues/9", nil
 }

@@ -29,7 +29,7 @@ import { SecretInfoLine } from "./SecretInfoLine";
 import { SecretDescriptionField } from "./SecretDescription";
 import { AskBeforeUseCheck } from "./AskBeforeUse";
 import { LastUpdate } from "./LastUpdate";
-import { ask } from "./MessageKinds";
+import { FieldNote, ask } from "./MessageKinds";
 import { Icon } from "./Icon";
 
 /** The route's item for an item: a secret of the person's by its name, the others by their id. */
@@ -137,16 +137,16 @@ export function SecretsPage({ store, down }: { store: Store; down: boolean }) {
 
   const listPane = (
     <div class="secrets-list" role="listbox" aria-label="Secrets" tabIndex={0} onKeyDown={listKeys}>
-      {problem.value && <p class="hint failure">{problem.value}</p>}
-      {localProblem.value && <p class="hint failure">{localProblem.value}</p>}
-      {local.value?.keyProblem && <p class="hint attention"><Icon name="triangle-alert" />{" "}{local.value.keyProblem}</p>}
+      {problem.value && <FieldNote>{problem.value}</FieldNote>}
+      {localProblem.value && <FieldNote>{localProblem.value}</FieldNote>}
+      {local.value?.keyProblem && <FieldNote tone="attention">{local.value.keyProblem}</FieldNote>}
       {left && (
         <div class="banner attention" role="status">
           <p>{secretsLeft(left)}</p>
           <button type="button" onClick={() => { store.secretsLeft.value = null; }}>OK</button>
         </div>
       )}
-      {only && <p class="hint attention"><Icon name="triangle-alert" />{" "}{onlyMachineLine(only, hostNames)}</p>}
+      {only && <FieldNote tone="attention">{onlyMachineLine(only, hostNames)}</FieldNote>}
       {all.length === 0 && names.value && <p class="hint">{w.none}</p>}
       {all.length > 0 && groups.length === 0 && search.value && (
         <p class="hint">{noMatch(search.value)}{" "}
@@ -385,7 +385,7 @@ function SecretDetail({ store, item, down, show, host, offersAsk, accounts, repl
             <dt>Value</dt>
             <dd>
               {shown && row ? <ShownValue row={row} shown={shown} show={show} /> : <code>{item.isCard ? "Card" : rowHint(item)}</code>}
-              {row && show.noCopy.value.has(row.name) && <p class="hint attention">No copy for this browser yet.</p>}
+              {row && show.noCopy.value.has(row.name) && <FieldNote tone="attention">No copy for this browser yet.</FieldNote>}
               {row && show.problems.value[row.name] && <p class="failure" role="alert">{show.problems.value[row.name]}</p>}
             </dd>
             <dt>Kind</dt><dd>{kindLabel(item)}</dd>

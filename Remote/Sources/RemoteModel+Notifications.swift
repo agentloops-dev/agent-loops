@@ -179,7 +179,7 @@ extension RemoteModel {
             work.notePoint(snapshot.agentChanges, of: .mac)
         }
         work.replacePermissions(snapshot.permissions, since: cards)
-        work.replaceElicitations(snapshot.elicitations, since: cards)
+        work.replaceCards(from: .mac, permissions: nil, elicitations: snapshot.elicitations, since: cards)
         work.replaceAttention(snapshot.attention)
         work.setResuming(snapshot.resuming)
         toNotifier { [deviceID = self.deviceID] notifier in await notifier.sweep(keeping: snapshot.attention, me: .device(deviceID)) }
@@ -240,7 +240,7 @@ extension RemoteModel {
         let phase: ScenePhase = isActive ? .active : phase
         presence?.scenePhase(phase)
         if phase == .active {
-            // Share ▸ Agent Loops may have left something while this was away (#4915).
+            // Share ▸ Dragon Rider may have left something while this was away (#4915).
             lookForShared()
             attentionRefreshTask?.cancel()
             attentionRefreshTask = Task { [weak self] in

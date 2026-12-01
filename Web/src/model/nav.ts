@@ -34,6 +34,8 @@ export type PageDraw =
   | { kind: "delivery" }
   | { kind: "work"; work: WorkKind }
   | { kind: "timeline" }
+  | { kind: "goals" }
+  | { kind: "lanes" }
   | { kind: "deploys" }
   | { kind: "next" }
   | { kind: "docs" }
@@ -101,6 +103,8 @@ export const navPages: Record<NavSection, readonly NavPage[]> = {
       ...k === "release" ? [
         { id: "deploys", title: "Deploys", group: "Work", flag: "work", draw: { kind: "deploys" } } satisfies NavPage,
         { id: "timeline", title: "Timeline", group: "Work", flag: "work", draw: { kind: "timeline" } } satisfies NavPage,
+        { id: "goals", title: "Goals", group: "Work", flag: "work", draw: { kind: "goals" } } satisfies NavPage,
+        { id: "lanes", title: "Lanes", group: "Work", flag: "work", draw: { kind: "lanes" } } satisfies NavPage,
       ] : [],
     ]),
   ],
@@ -141,17 +145,10 @@ export const navPages: Record<NavSection, readonly NavPage[]> = {
     // about work, so it left Reports (#5280).
     { id: "features", title: featuresSection.title, group: "Status", draw: { kind: "report", section: featuresSection } },
   ],
-  // You first (#3998), as the window's Settings rail: the person's own connectors, their secrets and cards, which go to every
-  // machine of theirs (#3632), and their outside accounts (#3967), kept and sent as their secrets are. Was Your setup.
+  // You first (#3998), as in the Mac Settings rail.
   // Settings itself is still the page the section opens on (settingsHome).
   settings: [
     { id: "mcp", title: "Connectors", group: "You", draw: { kind: "activity", page: "mcp" } },
-    // Opens Status ▸ Secrets (#5257): #/settings/secrets is the Secrets page's address too, for people who look in Settings.
-    { id: "secrets", title: "Secrets", group: "You", draw: { kind: "secrets" } },
-    // Opens Status ▸ Accounts (#5258), as Secrets does.
-    { id: "accounts", title: "Accounts", group: "You", draw: { kind: "accounts" } },
-    // Opens Status ▸ Environment (#5260), as Secrets opens its page: the window's Settings ▸ You has Open Environment.
-    { id: "environment", title: "Environment", group: "You", draw: { kind: "environment" } },
     { id: "settings", title: "Settings", group: "Settings", draw: { kind: "settings" } },
     adminPage("policy", "Policy", "Organisation"),
     adminPage("modelAccess", "Model Access", "Organisation"),
@@ -168,9 +165,13 @@ export function machinePages(hosts: readonly { id: string; name: string }[], mac
   return sorted.map((h) => ({ id: `machine-${h.id}`, title: h.name, group: "Machines", draw: { kind: "machine", host: h.id } }));
 }
 
-/** A section's pages with the ones made from data put in: the machines' after Machines ▸ Machines. */
+export const artifactPolicyPage: NavPage = { ...adminPage("artifactPolicy", "Artifact policy", "Organisation"), under: "policy" };
+
+/** Insert the machine pages under Machines and each extra Settings page after its parent. */
 export function withPages(section: NavSection, more: readonly NavPage[]): readonly NavPage[] {
-  if (section !== "machines" || more.length === 0) return navPages[section];
+  if (more.length === 0) return navPages[section];
+  if (section === "settings") return navPages.settings.flatMap((page) => [page, ...more.filter((extra) => extra.under === page.id)]);
+  if (section !== "machines") return navPages[section];
   const list = navPages[section];
   return [...list.slice(0, 1), ...more, ...list.slice(1)];
 }
@@ -186,8 +187,9 @@ export function pagesShown(section: NavSection, admin: boolean | null, open?: st
 }
 
 /** The id of the page a route names: a page under another (#5178) is that page's item. */
-export function routePageID(section: NavSection, r: { section?: string | undefined; item?: string | undefined }): string | undefined {
-  return r.item && navPages[section].some((p) => p.under === r.section && p.id === r.item) ? r.item : r.section;
+export function routePageID(section: NavSection, r: { section?: string | undefined; item?: string | undefined },
+                            more: readonly NavPage[] = []): string | undefined {
+  return r.item && withPages(section, more).some((p) => p.under === r.section && p.id === r.item) ? r.item : r.section;
 }
 
 /** Where a page's row goes: its own address, or its parent's item. */

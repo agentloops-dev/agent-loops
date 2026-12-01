@@ -1,3 +1,4 @@
+import type { SessionRefInput } from "../../protocol/generated";
 // The host's half of a view's conversation (#187, MCP Apps SEP-1865): JSON-RPC 2.0 over
 // postMessage. The web page's copy of AgentsKitCore/AppViews/AppViewBridge.swift, which the Mac
 // and the phone use; docs/explanation/views.md says what each message does in Agents, and the
@@ -191,6 +192,7 @@ export function readDiff(params: Record<string, unknown>): { diff: Diff } | { re
 /** What a view filled the new-agent form with (#834, `agents/start-agent`): AppViewStart. The
  *  form opens in the view's folder, and the person starts the agent, or doesn't. */
 export interface Start {
+  worksOn?: SessionRefInput[] | undefined;
   /** The prompt, as the person will see it in the field. */
   prompt: string;
   /** Labels set on the form, such as `#834`. */

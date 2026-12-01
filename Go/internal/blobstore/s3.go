@@ -204,10 +204,25 @@ func (b *Bucket) List(ctx context.Context, after Digest, limit int) (Page, error
 
 // Delete heads the blob first, because S3's delete of a missing key succeeds.
 func (b *Bucket) Delete(ctx context.Context, d Digest) error {
-	if _, err := b.Head(ctx, d); err != nil {
+	if err := d.Validate(); err != nil {
 		return err
 	}
-	_, err := b.api.DeleteObject(ctx, &s3.DeleteObjectInput{Bucket: aws.String(b.bucket), Key: aws.String(b.key(d))})
+	bucket, key := aws.String(b.bucket), aws.String(b.key(d))
+	head, err := b.api.HeadObject(ctx, &s3.HeadObjectInput{Bucket: bucket, Key: key})
+	if err != nil {
+		return notFound(err)
+	}
+	input := &s3.DeleteObjectInput{Bucket: bucket, Key: key, VersionId: head.VersionId}
+	_, err = b.api.DeleteObject(ctx, input)
+	if head.VersionId != nil && status(err) == http.StatusNotImplemented {
+		// Some compatible stores return a version ID but have no version
+		// delete API. Fall back only if the bucket has no Object Lock.
+		enabled, probeErr := b.ObjectLockEnabled(ctx)
+		if probeErr == nil && !enabled {
+			input.VersionId = nil
+			_, err = b.api.DeleteObject(ctx, input)
+		}
+	}
 	return err
 }
 

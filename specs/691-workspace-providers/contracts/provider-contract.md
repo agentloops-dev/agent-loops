@@ -96,3 +96,18 @@ name. No MCP capability or extension is needed.
 A provider MAY offer the #383 events `workspace.stopped` and `workspace.started` (with
 `{id}` in the details), for workflows on a host. The control plane doesn't use them. It reads
 the list instead.
+
+## Optional group tools
+
+A provider offers group discovery when it lists both `groups_list` and `group_members`.
+Each tool takes an optional string `cursor` and returns up to 200 items, with a string
+`next` when there is another page. Each response must include its list, even when empty.
+
+| Tool | Other input | List in the result |
+|---|---|---|
+| `groups_list` | | `groups`: `id`, `name`, `state`, optional integer `desired`, `min`, `max` |
+| `group_members` | `id` from `groups_list` | `members`: workspace rows with the same IDs as `workspaces_list` |
+| `group_history` | `id` from `groups_list` | `history`: `id`, `at` (RFC 3339), `current`, `desired`, `reason`, `state`, optional `error` |
+
+History support is optional. The tool reads it live. The provider's carrying machine
+runs these calls with the credentials it keeps. A failed read returns a tool error.

@@ -254,7 +254,26 @@ func (s *Service) tellUsersMachines(user string) {
 // runs it. A claim is kept by the UTC day it was made; yesterday's counts too, so a trigger
 // heard either side of midnight is run once.
 func (s *Service) claimRun(ctx context.Context, host string, claim wire.WorkflowClaim, now time.Time) (wire.WorkflowClaimed, error) {
+	if strings.HasPrefix(claim.Trigger, "schedule:") {
+		ready, err := s.readyForSchedule(ctx, host)
+		if err != nil || !ready {
+			return wire.WorkflowClaimed{}, err
+		}
+		return s.claimScheduledRun(ctx, host, claim, now)
+	}
 	return s.claimAs(ctx, s.ownerOf(host), host, claim, now)
+}
+
+// readyForSchedule allows machines without a set-up record as well as ready machines.
+func (s *Service) readyForSchedule(ctx context.Context, host string) (bool, error) {
+	setup, tag, err := s.readMachineSetup(ctx, host)
+	if err != nil {
+		return false, err
+	}
+	if setup == nil {
+		return tag == "", nil
+	}
+	return setup.Ready != nil, nil
 }
 
 // claimAs claims a trigger of a user's workflow for host: a machine of theirs, or, for a
@@ -315,6 +334,7 @@ func sweepRuns(ctx context.Context, st store.Store, now time.Time, most int) (in
 // sweepRunsTo is sweepRuns with at most kept claims left.
 func sweepRunsTo(ctx context.Context, st store.Store, now time.Time, most, kept int) (int, error) {
 	oldest := now.Add(-runsKept).UTC().Format(usageDayLayout)
+	activeSchedule := now.Add(-scheduleBehind).UTC().Format(usageDayLayout)
 	keys, err := st.List(ctx, runsPrefix)
 	if err != nil {
 		return 0, err
@@ -329,6 +349,17 @@ func sweepRunsTo(ctx context.Context, st store.Store, now time.Time, most, kept 
 		day, _, _ := strings.Cut(strings.TrimPrefix(k.Key, runsPrefix), "/")
 		if day >= oldest && i >= over {
 			continue
+		}
+		if day >= activeSchedule {
+			object, err := st.Get(ctx, k.Key)
+			if err != nil {
+				return n, err
+			}
+			var run scheduledRun
+			if object != nil && json.Unmarshal(object.Data, &run) == nil && strings.HasPrefix(run.Trigger, "schedule:") {
+				// An offline host can still run this occurrence. Keep its claim or reservation.
+				continue
+			}
 		}
 		if err := st.Delete(ctx, k.Key); err != nil {
 			return n, err

@@ -16,7 +16,7 @@
 # programs are signed with the hardened runtime and notarized as one zip, so Gatekeeper lets
 # a downloaded one run; a bare program has no ticket to staple, so Gatekeeper checks it on
 # line. Notarizing needs ASC_KEY_ID, ASC_ISSUER_ID and ASC_KEY_PATH, as release-host.sh does.
-# Agent Loops.app carries its own loops in Contents/Helpers (scripts/go-github-mcp.sh loops).
+# Dragon Rider.app carries its own loops in Contents/Helpers (scripts/go-github-mcp.sh loops).
 set -euo pipefail
 
 root=${0:A:h:h}

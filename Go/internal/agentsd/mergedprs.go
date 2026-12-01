@@ -1,9 +1,13 @@
 package agentsd
 
 import (
+	"bytes"
 	"context"
+	"encoding/json"
+	"errors"
 	"log"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"sort"
 	"strings"
@@ -153,4 +157,21 @@ func (d *Daemon) setPRsMerged(counts map[string]int64, days []string) {
 	}
 	pruneTime(h, nowFunc())
 	d.saveTimeLocked()
+}
+
+func ghJSON(ctx context.Context, gh, folder string, out any, args ...string) error {
+	ctx, cancel := context.WithTimeout(ctx, 30*time.Second)
+	defer cancel()
+	cmd := exec.CommandContext(ctx, gh, args...)
+	cmd.Dir = folder
+	cmd.Env = append(os.Environ(), "GH_PROMPT_DISABLED=1", "GH_NO_UPDATE_NOTIFIER=1", "NO_COLOR=1")
+	var stdout, errs bytes.Buffer
+	cmd.Stdout, cmd.Stderr = &stdout, &errs
+	if err := cmd.Run(); err != nil {
+		if line, _, _ := strings.Cut(strings.TrimSpace(errs.String()), "\n"); line != "" {
+			return errors.New(line)
+		}
+		return err
+	}
+	return json.Unmarshal(stdout.Bytes(), out)
 }

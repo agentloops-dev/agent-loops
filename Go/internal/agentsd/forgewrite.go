@@ -52,12 +52,12 @@ type forgeGitHubWrites interface {
 	PRDiff(ctx context.Context, repo string, number int, sha string) (map[string]any, error)
 	RepoLabels(ctx context.Context, repo string) ([]string, map[string]string, error)
 	// The plan's (#3271).
-	CreateIssue(ctx context.Context, repo, title string, labels []string) (int, string, error)
+	CreateIssue(ctx context.Context, repo, title, body string, labels []string) (int, string, error)
 	AddSubIssue(ctx context.Context, repo string, number int, childRepo string, childNumber int) error
 	SetBlockedBy(ctx context.Context, repo string, number int, blockerRepo string, blockerNumber int, blocked bool) error
 	// A waiting deploy's answer (#3587).
 	ReviewDeployments(ctx context.Context, repo string, runID int, environments []int64, approve bool, comment string) error
-	// A deploy waiting for an approval in Agent Loops, on any GitHub plan (#5564).
+	// A deploy waiting for an approval in Dragon Rider, on any GitHub plan (#5564).
 	AnswerApproval(ctx context.Context, repo string, a githubmcp.DeployApproval, approve bool, comment string) error
 	// A repository's CI settings, for the app tools (#3706).
 	SetActionsSecret(ctx context.Context, repo, name, value string) error

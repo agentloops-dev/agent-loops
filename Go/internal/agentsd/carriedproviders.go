@@ -145,7 +145,12 @@ func carriedFailure(err error) wire.ProviderCarried {
 
 func carriedResult(v any, err error) wire.ProviderCarried {
 	if err != nil {
-		return carriedError(err.Error())
+		out := carriedError(err.Error())
+		var failure *providers.ProviderFailure
+		if errors.As(err, &failure) && failure.Code == providers.RetryCreate {
+			out.Code = &failure.Code
+		}
+		return out
 	}
 	raw, err := json.Marshal(v)
 	if err != nil {
@@ -182,7 +187,7 @@ func (c *carriedProviders) carry(request wire.ProviderCarry) wire.ProviderCarrie
 	}
 	out := c.call(request)
 	if out.Error != nil && c.oauth.Connected(values) && strings.Contains(*out.Error, " answered 401") {
-		// The token was refused although it is fresh: the person removed Agent Loops there.
+		// The token was refused although it is fresh: the person removed Dragon Rider there.
 		code := provideroauth.Disconnected
 		out.Code = &code
 	}
@@ -283,12 +288,21 @@ func (c *carriedProviders) call(request wire.ProviderCarry) wire.ProviderCarried
 		return carriedResult(connection.Check())
 	case "list":
 		return carriedResult(connection.List())
+	case "groups_list", "group_members", "group_history":
+		var options wire.ProviderGroupPageOptions
+		if len(request.Options) > 0 && json.Unmarshal(request.Options, &options) != nil {
+			return carriedError("The group page options are not valid.")
+		}
+		return carriedResult(connection.GroupPage(request.Call, workspace, deref(options.Cursor)))
 	case "start":
 		return carriedResult(connection.Start(workspace))
 	case "stop":
 		return carriedResult(connection.Stop(workspace))
 	case "options":
 		return carriedResult(connection.Options())
+	case "joinMarker":
+		remove := request.RemoveMarker != nil && *request.RemoveMarker
+		return carriedResult(nil, connection.JoinMarker(workspace, deref(request.Marker), remove))
 	case "create":
 		name := ""
 		if request.Name != nil {
@@ -311,7 +325,15 @@ func (c *carriedProviders) call(request wire.ProviderCarry) wire.ProviderCarried
 		}
 		made, err := connection.CreateRooted(name, options, request.FirstBoot, rootBoot)
 		made.Root = sent
-		return carriedResult(made, err)
+		out := carriedResult(made, nil)
+		if err != nil {
+			out.Error = new(err.Error())
+			var failure *providers.ProviderFailure
+			if errors.As(err, &failure) && failure.Code != "" {
+				out.Code = &failure.Code
+			}
+		}
+		return out
 	case "delete":
 		err := connection.Delete(workspace)
 		if err == nil {

@@ -50,13 +50,6 @@ struct RuntimeAccountView: View {
         account.authMethods.compactMap(\.terminalCommand).first.flatMap(launch.providerSignOutCommand(from:))
     }
 
-    /// What servers borrow of this Mac's sign-in, and what stays here and why (049 D7), for a
-    /// runtime whose server runs borrow it. Nil with no servers.
-    private var serversNote: String? {
-        // The store window reads no sign-in of this Mac's; Agents Host lends them (058).
-        return nil
-    }
-
     var body: some View {
         VStack(alignment: .leading, spacing: 16) {
             Text(name).appText(.reading).fontWeight(.semibold)
@@ -99,10 +92,6 @@ struct RuntimeAccountView: View {
                             .textSelection(.enabled)
                             .fixedSize(horizontal: false, vertical: true)
                     }
-                    if let servers = serversNote {
-                        Text(servers).appText(.fine).foregroundStyle(.secondary)
-                            .fixedSize(horizontal: false, vertical: true)
-                    }
                 }
             }
 
@@ -114,7 +103,7 @@ struct RuntimeAccountView: View {
                         .appText(.code)
                         .textSelection(.enabled)
                         .padding(8)
-                        .paperWell(in: RoundedRectangle(cornerRadius: 6))
+                        .paperWell(in: RoundedRectangle(cornerRadius: Paper.Radius.control))
                     // An added Claude account (#840): the command opens Claude on its folder.
                     if terminalCommand.hasPrefix("CLAUDE_CONFIG_DIR=") {
                         Text("Then type /login in Claude, and sign in with the account you want here.")

@@ -2,6 +2,7 @@ package agentsd
 
 import (
 	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 	"time"
@@ -10,6 +11,60 @@ import (
 	"github.com/agentloops-dev/agent-loops/Go/internal/machinelock"
 	"github.com/agentloops-dev/agent-loops/Go/wire"
 )
+
+func TestCodexStartupFailureOnServer(t *testing.T) {
+	for _, tc := range []struct {
+		folder string
+		reason wire.EndedReason
+	}{
+		{folder: "codex-revoked", reason: wire.EndedReasonSignInRefused},
+		{folder: "codex-start-failed", reason: wire.EndedReasonProcessDied},
+	} {
+		t.Run(tc.folder, func(t *testing.T) {
+			fakeRuntimes(t)
+			fakeSignInTools(t)
+			d, c := start(t, t.TempDir())
+			defer d.Shutdown()
+			asAServer(t)
+			d.SetJoinedControl()
+			home, err := d.ensureCodexHome()
+			must(t, err)
+			must(t, os.WriteFile(filepath.Join(home, "auth.json"), []byte("{}"), 0o600))
+
+			cwd := filepath.Join(t.TempDir(), tc.folder)
+			must(t, os.Mkdir(cwd, 0o700))
+			var id wire.UUID
+			mustUnmarshal(t, c.call(t, 1, "agents/start", map[string]any{
+				"runtimeID": "codex", "cwd": "file://" + cwd, "prompt": "hello",
+			}), &id)
+			c.until(t, "stopped", ended(id, wire.AgentStateStopped))
+			if a := d.Store.Agent(id); a.EndedReason == nil || *a.EndedReason != tc.reason {
+				t.Fatalf("ended with %v, want %v", a.EndedReason, tc.reason)
+			}
+			if tc.reason == wire.EndedReasonSignInRefused {
+				if !d.signedOutHere("codex") || d.ownCodexSignIn() {
+					t.Fatal("Codex should have removed its credential and the daemon should have marked it signed out")
+				}
+				card := theCard(t, d)
+				if len(d.pendingElicitations()) != 1 || card.AgentID != id || card.Message == nil ||
+					!strings.Contains(*card.Message, "sign in again") {
+					t.Fatalf("expected one Sign in again card for %s, got %+v", id, card)
+				}
+				return
+			}
+			if d.signedOutHere("codex") || !d.ownCodexSignIn() || len(d.pendingElicitations()) != 0 {
+				t.Fatal("an unrelated startup failure changed the sign-in or raised a card")
+			}
+			for _, entry := range transcriptOf(d, id) {
+				if n := entry.Kind.Notice; n != nil && n.Value.Title == "Codex did not start" &&
+					n.Value.Detail != nil && strings.Contains(*n.Value.Detail, "Could not create the session directory") {
+					return
+				}
+			}
+			t.Fatal("the transcript did not report the startup failure")
+		})
+	}
+}
 
 // #7472: a server's own Claude sign-in that ends (revoked or expired) stops the turn saying
 // so, not with a general error, and shows one Sign in again card; signing in again from it
@@ -75,6 +130,42 @@ func TestAServersEndedSignInShowsSignInAgain(t *testing.T) {
 		t.Fatalf("not signed in again: %q", d.storedClaudeSignIn())
 	}
 	if s := statusFor(t, c, 4, "claude"); s.SignIn == nil || !s.SignIn.SignedIn {
+		t.Fatalf("status: %+v", s.SignIn)
+	}
+}
+
+// #7716: a server's own Grok session that ends shows one Sign in again card, the same
+// device-code card as the first sign-in.
+func TestAServersEndedGrokSignInShowsSignInAgain(t *testing.T) {
+	fakeRuntimes(t)
+	home := fakeSignInTools(t)
+	setFor(t, &codexFinishWait, 200*time.Millisecond)
+	must(t, os.MkdirAll(filepath.Join(home, ".grok"), 0o700))
+	must(t, os.WriteFile(filepath.Join(home, ".grok", "auth.json"), []byte("{}"), 0o600))
+	d, c := start(t, t.TempDir())
+	defer d.Shutdown()
+	asAServer(t)
+	d.SetJoinedControl()
+
+	var id wire.UUID
+	mustUnmarshal(t, c.call(t, 1, "agents/start", map[string]any{"runtimeID": "grok", "cwd": "file://" + t.TempDir(), "prompt": "signed out"}), &id)
+	c.until(t, "stopped", ended(id, wire.AgentStateStopped))
+	want := signedOutTitle("Grok", d.serverName())
+	card := theCard(t, d)
+	if card.Mode.URL == nil || card.Message == nil || !strings.Contains(*card.Message, want) ||
+		!strings.Contains(*card.Message, "sign in again") || !strings.Contains(*card.Message, "https://accounts.x.ai/oauth2/device") {
+		t.Fatalf("%+v", card)
+	}
+	if s := statusFor(t, c, 2, "grok"); s.SignIn == nil || s.SignIn.SignedIn {
+		t.Fatalf("status says signed in: %+v", s.SignIn)
+	}
+	must(t, os.WriteFile(filepath.Join(home, "entered"), nil, 0o600))
+	signInFromTheCard(t, d, wire.RequestsAnswer{ID: card.ID, Answer: wire.RequestAnswer{Form: &wire.RequestFormAnswer{
+		Action: wire.AnswerElicitationRequestActionAccept}}})
+	if d.signedOutHere("grok") || !grokSessionSignIn() {
+		t.Fatal("not signed in again")
+	}
+	if s := statusFor(t, c, 3, "grok"); s.SignIn == nil || !s.SignIn.SignedIn {
 		t.Fatalf("status: %+v", s.SignIn)
 	}
 }

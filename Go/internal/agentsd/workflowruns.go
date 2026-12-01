@@ -3,6 +3,7 @@ package agentsd
 import (
 	"fmt"
 	"log"
+	"slices"
 	"sort"
 	"strings"
 	"time"
@@ -134,6 +135,7 @@ func (d *Daemon) fireWorkflows(e wire.Event) {
 		return
 	}
 	var fires, sends []fireRequest
+	var ends []broadcastEnd
 	d.workflowMu.Lock()
 	if d.workflowFiles == nil {
 		d.scanLocked()
@@ -165,12 +167,19 @@ func (d *Daemon) fireWorkflows(e wire.Event) {
 				}
 				continue
 			}
+			// An until: event ends the broadcasts it is about (#6955).
+			if end, ok := broadcastEndForEventLocked(folder, id, w, e); ok {
+				ends = append(ends, end)
+			}
 			if fr, ok := d.workflowFireForEventLocked(folder, id, w, e, triggering); ok {
 				fires = append(fires, fr)
 			}
 		}
 	}
 	d.workflowMu.Unlock()
+	for _, end := range ends {
+		d.endBroadcastsForEvent(end)
+	}
 	for _, f := range fires {
 		f := f
 		d.goAfterTurn("workflow fire", func() { d.fire(f) })
@@ -284,6 +293,9 @@ func workflowRefusalSet(set func(*wire.WorkflowRefusal)) *wire.WorkflowRefusal {
 func (d *Daemon) refusalOfStateLocked(fr fireRequest, f *workflowFile) *wire.WorkflowRefusal {
 	r := workflowRefusalSet
 	w := f.wf
+	if f.scope == "user" && slices.Contains(retiredReadyMade, fr.id) {
+		return r(func(x *wire.WorkflowRefusal) { x.Disabled = &struct{}{} })
+	}
 	exempt := isArchived(w) || (!fr.byHand && isOff(w))
 	if !exempt {
 		awaiting, denied := d.approvalOf(fr.folder, fr.id, f)
@@ -453,19 +465,6 @@ func (d *Daemon) fire(fr fireRequest) {
 			return
 		}
 	}
-	// The daily checks are the person's, not a machine's (#3192, #3355): of their machines,
-	// the one that claims its schedule first runs them.
-	if fr.dueAt != nil && !fr.fromQueue && fr.folder == d.personalHome() && oneMachineWorkflows[fr.id] {
-		d.workflowMu.Unlock()
-		if !d.claimRun(personalWorkflowFolder, fr.id, triggerID(fr, fr.event)) {
-			return
-		}
-		d.workflowMu.Lock()
-		if f = d.fileLocked(fr.folder, fr.id); f == nil {
-			d.workflowMu.Unlock()
-			return
-		}
-	}
 	if fr.byHand && fr.byAgent == nil {
 		// An agent can end before fire attaches its ID to the run. Only a person's
 		// next Run now clears the orphan; an agent still starting or working keeps
@@ -618,6 +617,13 @@ func (d *Daemon) runAgent(w wire.Workflow, run workflowRun, fr fireRequest) (wir
 	if refused != nil {
 		return "", refused
 	}
+	event := fr.event
+	if event == nil && fr.causingEvent != nil {
+		event = d.event(*fr.causingEvent)
+	}
+	if event != nil {
+		r.WorksOn = d.eventWorkRefs(*event)
+	}
 	id, err := d.startFor(r, startedBy{owner: wire.SessionLabelOwnerAgent})
 	if err != nil {
 		_, msg := errMessage(err)
@@ -726,11 +732,9 @@ func (d *Daemon) runAgentNoteStarted(w wire.Workflow, run workflowRun, fr fireRe
 	})
 	if e := fr.event; e != nil {
 		d.lineageHealthStarted(*e, id)
-		d.lineagePRStarted(*e, id)
 	} else if fr.causingEvent != nil {
 		if e := d.event(*fr.causingEvent); e != nil {
 			d.lineageHealthStarted(*e, id)
-			d.lineagePRStarted(*e, id)
 		}
 	}
 	if w.Mode == wire.WorkflowModeStanding {
@@ -1126,6 +1130,7 @@ func (d *Daemon) workflowTickOnce(at time.Time) {
 	if since != nil && since.Before(at) {
 		d.workflowSchedulesDueLocked(&due, *since, at)
 	}
+	d.retryScheduleClaimsLocked(&due, at)
 	alarms := d.alarmsDueLocked(at)
 	d.workflowMu.Unlock()
 	d.workflowTickAct(due, alarms, at)
@@ -1315,7 +1320,7 @@ func (d *Daemon) restoreRuns() {
 			a = d.Store.Agent(*r.AgentID)
 			if a == nil || a.State == wire.AgentStateArchived {
 				why = "its agent is gone"
-			} else if !inFlight(a.State) && a.RestartPickUps == nil {
+			} else if !inFlight(a.State) && a.RestartPickUps == nil && a.ContinueWhenBack == nil && !handoffHolds(a) {
 				why = "its agent had already ended"
 			}
 		}

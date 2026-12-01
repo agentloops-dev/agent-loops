@@ -32,6 +32,16 @@
         "id": {
           "$ref": "core.schema.json#/definitions/UUID"
         },
+        "allowanceHandoff": { "$ref": "#/definitions/AllowanceHandoff" },
+        "predecessorID": { "$ref": "core.schema.json#/definitions/UUID" },
+        "logicalChildID": { "$ref": "core.schema.json#/definitions/UUID" },
+        "replacementCount": { "type": "integer" },
+        "handoffNoticeIDs": {
+          "type": "array",
+          "items": { "$ref": "core.schema.json#/definitions/UUID" }
+        },
+        "handoffAccepted": { "type": "boolean" },
+        "handoffDispatchStarted": { "type": "boolean" },
         "revision": {
           "type": "integer",
           "description": "Where this record's last change is in its host's order of changes (#4785): a number per host that goes up with each change to any of its records, kept on disk. Ask for the records changed since with ListRequest.changedSince."
@@ -62,6 +72,10 @@
         "prioritySource": {
           "$ref": "#/definitions/SessionPrioritySource",
           "description": "Where priority comes from (#5846); absent is none."
+        },
+        "capacityWait": {
+          "type": "string",
+          "description": "Why this session's next turn waits for project admission. Absent when its turn is eligible or no turn is pending."
         },
         "state": {
           "$ref": "#/definitions/AgentState"
@@ -315,7 +329,31 @@
         },
         "summary": {
           "$ref": "#/definitions/SessionSummary",
-          "description": "What is going on in the session, in a few sentences, written by a short call to the runtime's fastest model when a client opens the session in summary mode (#7321, epic #7318), not by the agent. Absent until one is written."
+          "description": "What is going on in the session, in a few sentences, sent by the working agent when its status changes. Absent until one is written."
+        },
+        "worksOn": {
+          "type": "array",
+          "items": {
+            "$ref": "#/definitions/SessionWorkRef"
+          }
+        },
+        "refsRevision": {
+          "type": "integer"
+        },
+        "unresolvedRefs": {
+          "type": "array",
+          "items": {
+            "$ref": "#/definitions/UnresolvedSessionRef"
+          }
+        },
+        "legacyRefScope": {
+          "$ref": "#/definitions/SessionRefScope"
+        },
+        "removedWorkRefs": {
+          "type": "array",
+          "items": {
+            "$ref": "#/definitions/SessionWorkRef"
+          }
         }
       },
       "required": [
@@ -467,6 +505,22 @@
         "agentID"
       ],
       "additionalProperties": false
+    },
+    "AllowanceHandoff": {
+      "type": "object",
+      "properties": {
+        "successorID": { "$ref": "core.schema.json#/definitions/UUID" },
+        "turnID": { "$ref": "core.schema.json#/definitions/UUID" },
+        "at": { "$ref": "core.schema.json#/definitions/WireDate" },
+        "noticePending": { "type": "boolean" },
+        "status": { "$ref": "#/definitions/AllowanceHandoffStatus" }
+      },
+      "required": ["successorID", "turnID", "at", "status"],
+      "additionalProperties": false
+    },
+    "AllowanceHandoffStatus": {
+      "type": "string",
+      "enum": ["pending", "accepted", "failed", "review"]
     },
     "ArchiveRequest": {
       "anyOf": [
@@ -660,42 +714,6 @@
         "point",
         "area"
       ]
-    },
-    "CheckSuggestion": {
-      "type": "object",
-      "description": "A finding of the read-only daily checks (#3355) in a folder, in the sidebar's For Review (#3331) until a session is started from it (suggestions/start) or it is dismissed (suggestions/dismiss).",
-      "properties": {
-        "id": {
-          "type": "string",
-          "description": "Stable for the suggestion: what suggestions/start and suggestions/dismiss name."
-        },
-        "title": {
-          "type": "string",
-          "description": "What is wrong, in a line."
-        },
-        "prompt": {
-          "type": "string",
-          "description": "What Start sends to the new session."
-        },
-        "link": {
-          "$ref": "core.schema.json#/definitions/URLString",
-          "description": "The page it is about, such as the failing run or the pull request."
-        },
-        "urgent": {
-          "type": "boolean"
-        },
-        "at": {
-          "$ref": "core.schema.json#/definitions/WireDate",
-          "description": "When the check found it."
-        }
-      },
-      "required": [
-        "id",
-        "title",
-        "prompt",
-        "at"
-      ],
-      "additionalProperties": false
     },
     "ConfigChoice": {
       "type": "object",
@@ -1075,6 +1093,7 @@
     "ParentNotice": {
       "type": "object",
       "properties": {
+        "runtimeID": { "type": "string" },
         "id": {
           "$ref": "core.schema.json#/definitions/UUID"
         },
@@ -1111,7 +1130,8 @@
         "parent",
         "noParent",
         "joined",
-        "left"
+        "left",
+        "replaced"
       ]
     },
     "ParentNotices": {
@@ -1430,6 +1450,10 @@
       "type": "object",
       "description": "machines/sessionEnded through machine/machines, then agents/endedElsewhere (#2927): a session started from another machine has ended, so its starter's wait on agent.ended can wake. The host sends machine as the starter's machine; the control plane sends it on as the ended session's.",
       "properties": {
+        "predecessorID": { "$ref": "core.schema.json#/definitions/UUID" },
+        "successorID": { "$ref": "core.schema.json#/definitions/UUID" },
+        "runtimeID": { "type": "string" },
+        "finalSessionID": { "$ref": "core.schema.json#/definitions/UUID" },
         "machine": {
           "type": "string"
         },
@@ -1536,13 +1560,87 @@
       ],
       "description": "Where a session's priority comes from (#5846): set on it, its issue's, its starter's, or none."
     },
+    "SessionRefInput": {
+      "type": "object",
+      "properties": {
+        "key": {
+          "$ref": "#/definitions/SessionRefKey"
+        },
+        "scopePath": {
+          "type": "string"
+        },
+        "itemKey": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "key"
+      ],
+      "additionalProperties": false
+    },
+    "SessionRefKey": {
+      "type": "object",
+      "properties": {
+        "provider": {
+          "type": "string"
+        },
+        "instance": {
+          "type": "string"
+        },
+        "scopeKind": {
+          "type": "string"
+        },
+        "scopeID": {
+          "type": "string"
+        },
+        "itemKind": {
+          "type": "string"
+        },
+        "itemID": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "provider",
+        "instance",
+        "scopeKind",
+        "scopeID",
+        "itemKind",
+        "itemID"
+      ],
+      "additionalProperties": false
+    },
+    "SessionRefScope": {
+      "type": "object",
+      "properties": {
+        "provider": {
+          "type": "string"
+        },
+        "instance": {
+          "type": "string"
+        },
+        "scopeKind": {
+          "type": "string"
+        },
+        "scopeID": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "provider",
+        "instance",
+        "scopeKind",
+        "scopeID"
+      ],
+      "additionalProperties": false
+    },
     "SessionSummary": {
       "type": "object",
-      "description": "A session's summary (#7321): at most 600 characters of text, when it was written, the last turn it read, and the model that wrote it.",
+      "description": "A session's SITREP (#7321, #8003): at most 1,000 UTF-8 bytes of text, when it was written, the turn that supplied it, and the model when known. State writing with no text means a SITREP was asked for and has not come; failed means the ask failed and may be sent again.",
       "properties": {
         "text": {
           "type": "string",
-          "description": "What is going on: two to four sentences, at most 600 characters. Empty until the first is written."
+          "description": "The working agent's report in short sentences, at most 1,000 UTF-8 bytes. Empty until the first is written."
         },
         "at": {
           "$ref": "core.schema.json#/definitions/WireDate",
@@ -1550,7 +1648,7 @@
         },
         "throughTurn": {
           "$ref": "core.schema.json#/definitions/UUID",
-          "description": "The TurnSummary.id of the last turn the text read, so a turn is not read twice."
+          "description": "The turn that supplied the recap."
         },
         "state": {
           "$ref": "#/definitions/SessionSummaryState"
@@ -1574,6 +1672,29 @@
         "failed"
       ],
       "description": "Where a session's summary is: being written; written; or the last try failed, and the text of the one before it stays."
+    },
+    "SessionWorkRef": {
+      "type": "object",
+      "properties": {
+        "ref": {
+          "$ref": "#/definitions/SessionRefInput"
+        },
+        "owner": {
+          "$ref": "#/definitions/SessionLabelOwner"
+        },
+        "addedAt": {
+          "$ref": "core.schema.json#/definitions/WireDate"
+        },
+        "legacyLabel": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "ref",
+        "owner",
+        "addedAt"
+      ],
+      "additionalProperties": false
     },
     "SessionsListRequest": {
       "type": "object",
@@ -1686,6 +1807,39 @@
         },
         "priority": {
           "$ref": "#/definitions/SessionPriority"
+        }
+      },
+      "required": [
+        "agentID"
+      ],
+      "additionalProperties": false
+    },
+    "SetRefsRequest": {
+      "type": "object",
+      "properties": {
+        "agentID": {
+          "$ref": "core.schema.json#/definitions/UUID"
+        },
+        "add": {
+          "type": "array",
+          "items": {
+            "$ref": "#/definitions/SessionRefInput"
+          }
+        },
+        "remove": {
+          "type": "array",
+          "items": {
+            "$ref": "#/definitions/SessionRefKey"
+          }
+        },
+        "keepLabels": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "expectedRevision": {
+          "type": "integer"
         }
       },
       "required": [
@@ -1836,7 +1990,13 @@
         },
         "parentID": {
           "$ref": "core.schema.json#/definitions/UUID",
-          "description": "Puts the new session under this lead at once (#7538), with the checks of agents/setParent: a live session on this host labelled lead, within the depth and child limits."
+          "description": "Puts the new session under this parent, with the checks of agents/setParent: a live session on this host, within the depth and child limits."
+        },
+        "worksOn": {
+          "type": "array",
+          "items": {
+            "$ref": "#/definitions/SessionRefInput"
+          }
         }
       },
       "required": [
@@ -1929,24 +2089,6 @@
         "id",
         "label",
         "prompt"
-      ],
-      "additionalProperties": false
-    },
-    "SuggestionRequest": {
-      "type": "object",
-      "description": "suggestions/start or suggestions/dismiss (#3331): the person's Start or Dismiss on a suggestion of the daily checks in For Review.",
-      "properties": {
-        "folder": {
-          "$ref": "core.schema.json#/definitions/URLString"
-        },
-        "id": {
-          "type": "string",
-          "description": "The suggestion's id, as its CheckSuggestion says it."
-        }
-      },
-      "required": [
-        "folder",
-        "id"
       ],
       "additionalProperties": false
     },
@@ -2958,6 +3100,22 @@
       "required": [
         "agentID",
         "promptID"
+      ],
+      "additionalProperties": false
+    },
+    "UnresolvedSessionRef": {
+      "type": "object",
+      "properties": {
+        "label": {
+          "type": "string"
+        },
+        "reason": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "label",
+        "reason"
       ],
       "additionalProperties": false
     }

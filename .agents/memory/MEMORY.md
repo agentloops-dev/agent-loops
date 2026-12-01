@@ -70,7 +70,7 @@ What agents learnt about this repo: its code, tools, process and decisions. One 
 - [Walks and the machine lock](remote-walk-machine-lock.md) — Remote: pair first, approve hosts with walk.py "=Approve"; host to host on the Mac: approve both scratch hosts first; re-pair loses the lock
 - [Go's test cache reads mtimes](go-test-cache-reads-mtimes.md) — a fresh checkout misses it; CI runs scripts/ci-mtimes.py after checkout (#5677)
 - [go fmt rewrites other files](go-fmt-rewrites-other-files.md) — Go/scripts/go.sh fmt touches files on main that are not gofmt-clean; restore them
-- [The one app's program keeps its old name](one-app-program-keeps-agents-host-name.md) — Agent Loops.app (was Agents.app) runs Contents/MacOS/Agents Host (#4225, #5297); match every name in pgrep
+- [The Mac executable keeps the Agents Host name](one-app-program-keeps-agents-host-name.md) — Dragon Rider.app (#7868) keeps Contents/MacOS/Agents Host and the three legacy update ZIP names.
 - [Developer ID has no Apple sign-in](developer-id-has-no-apple-sign-in.md) — Apple leaves applesignin out of Developer ID profiles; only the Live build has it (#4283); no release secret
 - [Shell is a stranger to the live socket](shell-is-a-stranger-to-the-live-socket.md) — control-role methods refused from a script; ask by manage_connectors approve / manage_workflows enable (a #4538 card); pair_web_page needs Serve to browsers
 - [Claude works after its prompt ends](claude-works-after-its-prompt-ends.md) — background command's end starts a cycle with no prompt; agentsd's unprompted turn (#4323)
@@ -80,7 +80,7 @@ What agents learnt about this repo: its code, tools, process and decisions. One 
 - [Outside code is not built here](outside-code-is-not-built-here.md) — cloning/building SwiftDraw or running picosvg was refused; data tarballs are fine; prefer platform libraries (#4976)
 - [The repo is agent-loops](repo-is-agent-loops.md) — agentloops-dev/agent-loops since 2026-11-13 (#5296); old names redirect; daemon alias learnt daily
 - [Never link node_modules into a worktree](never-link-node-modules-into-a-worktree.md) — the AgentsHost build's install empties the link's target, the main checkout's packages (#5137); install with scripts/pnpm.sh (#5628)
-- [Chrome port 0 sets webdriver](chrome-port-zero-sets-webdriver.md) — Chrome 157 with --remote-debugging-port=0 says navigator.webdriver true; pick a free port, read /json/version (#5207)
+- [Chrome port 0 sets webdriver](chrome-port-zero-sets-webdriver.md) — Historical result for the retired Google Chrome launcher (#7260).
 - [Ink drops Enter in a long write](ink-drops-enter-in-a-long-write.md) — claude setup-token lost the Enter sent with a real code; write the code, wait, then \r alone (#5202)
 - [Reach a codespace agentsd socket](reach-a-codespace-agentsd-socket.md) — gh codespace ssh -- -N -L forwards daemon.sock as control; server log path; no strace (ptrace_scope 1)
 - [Scratch first-open take](scratch-first-open-take.md) — question page needs --walk + AGENTS_ROOT, not launch.sh; host env, own browser, Keychain connection, SecureField; #5563/#5564 block it

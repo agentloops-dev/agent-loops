@@ -154,7 +154,6 @@ export const controlPlaneMethods = {
       maturity: status.maturity,
       startedAt: status.startedAt, web: status.web, restartable: status.restartable, publicWeb: status.publicWeb };
     this.person.value = status.person ?? null;
-    this.joinCommand.value = status.joinCommand || null;
     knowPublicViews(status.publicViews);
     this.knowVersions();
     // The window on the Mac that moves the control plane says its rows, if one is open (#4255).

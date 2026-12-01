@@ -10,7 +10,7 @@ import (
 	"github.com/agentloops-dev/agent-loops/Go/wire"
 )
 
-// Bring back from ‹host›… (#1473), the reverse of Send to ‹host›… (#1123): the host packs
+// Bring Back from ‹host›… (#1473): the source host packs
 // its branches with folders/sendPack, less the commits this Mac has, this host reads the
 // parts through the control plane (folderbringback.go, #4640; the window carried them
 // before), and folders/bringBack moves this Mac's branches forward to the host's. It never

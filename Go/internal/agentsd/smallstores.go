@@ -45,7 +45,6 @@ func (d *Daemon) sweepSmallStores(now time.Time) {
 	if home := d.personalHome(); home != "" {
 		controlsetup.Sweep(home, now)
 	}
-	d.sweepSignInRelays()
 	d.sweepCatalogItems(now, gone)
 	d.sweepAccountHomes(now)
 	d.sweepViewCatalogs()

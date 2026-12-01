@@ -11,7 +11,7 @@ struct AccountMoveStrip: View {
     let reason: String
 
     var body: some View {
-        Strip(tone: .warning, symbol: "person.crop.circle.badge.exclamationmark", line: reason,
+        PaneBanner(tone: .attention, symbol: "person.crop.circle.badge.exclamationmark", line: reason,
               primary: StripButton(title: OrgAccountWords.continueInNew,
                                    help: "Start a new session that reads this one and carries on, on the account new sessions use") {
                   Task { await model.continueInNew(agent.id) }

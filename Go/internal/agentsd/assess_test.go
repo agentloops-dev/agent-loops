@@ -119,7 +119,7 @@ func TestEveryAppToolIsOneMethodNamedAfterIt(t *testing.T) {
 	// cancel_wait cancels a wait for an event.
 	// hang_up hangs up a voice call (#2375), notify tells the person (#2805), and bring_back
 	// brings back a branch (#2947). drive_screen's noun, the screen, is singular: there is
-	// one of it (#3004). check_folders checks the quiet folders (#3355). docs_search and
+	// one of it (#3004). docs_search and
 	// docs_read name their noun first, as the docs/search and docs/read methods they are over
 	// (#3317). make_app_repository and make_public_repository make
 	// repositories, whose plural is not the noun with an s (#3708, #4921). commit_trailers

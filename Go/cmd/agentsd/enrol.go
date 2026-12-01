@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"log"
+	"math/rand/v2"
 	"os"
 	"path/filepath"
 	"strings"
@@ -14,44 +15,75 @@ import (
 	"github.com/agentloops-dev/agent-loops/Go/internal/controllink"
 )
 
-// enrolEvery is how often a host that could not enrol tries again, or looks for a new code.
-var enrolEvery = 5 * time.Second
+// enrolEvery is the first retry delay and the interval for looking for a replacement code.
+var enrolEvery = time.Second
 
-// enrol uses the host code until the control plane admits the host. A code it refuses for
-// good (expired, spent, unknown) is not tried again (#1770): that is said once, and the host
-// waits for a new code in codeFile, where an install leaves it. Anything else, such as no
-// answer, is tried again every enrolEvery. It returns nil when ctx ends first.
+const enrolMaxDelay = 30 * time.Second
+
+// enrol retries a code within the join window. It waits for a replacement
+// after a refusal or when the window ends.
 func enrol(ctx context.Context, code string, codeFile string,
 	try func(context.Context, *controllink.Code) (*controllink.Membership, error)) *controllink.Membership {
-	refused := ""
-	for {
-		if refused == "" {
-			c, err := controllink.ParseCode(code)
-			if err != nil {
-				log.Printf("the host code: %v; waiting for a new one in %s", err, codeFile)
-				refused = code
-			} else if member, err := try(ctx, c); err == nil {
-				return member
-			} else if why, ok := refusedForGood(err); ok {
-				log.Printf("could not enrol: the control plane refused the host code (%s); waiting for a new one in %s", why, codeFile)
-				refused = code
-			} else {
-				log.Printf("could not enrol: %v; trying again in %s", err, enrolEvery)
+	for ctx.Err() == nil {
+		if member := enrolCode(ctx, code, try); member != nil {
+			return member
+		}
+		for ctx.Err() == nil {
+			if !waitToEnrol(ctx, enrolEvery) {
+				return nil
 			}
-		}
-		select {
-		case <-ctx.Done():
-			return nil
-		case <-time.After(enrolEvery):
-		}
-		if refused != "" {
 			if b, err := os.ReadFile(codeFile); err == nil {
-				if fresh := strings.TrimSpace(string(b)); fresh != "" && fresh != refused {
+				if fresh := strings.TrimSpace(string(b)); fresh != "" && fresh != code {
 					log.Printf("a new host code: enrolling with it")
-					code, refused = fresh, ""
+					code = fresh
+					break
 				}
 			}
 		}
+	}
+	return nil
+}
+
+func enrolCode(ctx context.Context, code string,
+	try func(context.Context, *controllink.Code) (*controllink.Membership, error)) *controllink.Membership {
+	c, err := controllink.ParseCode(code)
+	if err != nil {
+		log.Printf("the host code: %v; waiting for a new one", err)
+		return nil
+	}
+	member, err := try(ctx, c)
+	if err == nil {
+		return member
+	}
+	ctx, cancel := context.WithTimeout(ctx, controllink.JoinRetryWindow)
+	defer cancel()
+	for delay := enrolEvery; ctx.Err() == nil; delay = min(2*delay, enrolMaxDelay) {
+		if why, ok := refusedForGood(err); ok {
+			log.Printf("could not enrol: the control plane refused the host code (%s); waiting for a new one", why)
+			return nil
+		}
+		wait := min(delay+rand.N(delay/4+1), enrolMaxDelay) //nolint:gosec // G404: jitter does not protect a secret
+		log.Printf("could not enrol: %v; trying again in %s", err, wait.Round(time.Millisecond))
+		if !waitToEnrol(ctx, wait) {
+			break
+		}
+		member, err = try(ctx, c)
+		if err == nil {
+			return member
+		}
+	}
+	if errors.Is(ctx.Err(), context.DeadlineExceeded) {
+		log.Printf("could not enrol after %s: %v; waiting for a new host code", controllink.JoinRetryWindow, err)
+	}
+	return nil
+}
+
+func waitToEnrol(ctx context.Context, delay time.Duration) bool {
+	select {
+	case <-ctx.Done():
+		return false
+	case <-time.After(delay):
+		return ctx.Err() == nil
 	}
 }
 
@@ -67,7 +99,8 @@ func refusedForGood(err error) (string, bool) {
 		return "", false
 	}
 	switch r.Reason {
-	case controllink.Expired, controllink.Spent, controllink.Unknown, controllink.Forgotten, controllink.BadProof:
+	case controllink.Expired, controllink.Spent, controllink.Unknown, controllink.Forgotten, controllink.BadProof,
+		controllink.WrongControlPlane, controllink.BadMessage:
 		return r.Reason, true
 	}
 	return "", false

@@ -106,9 +106,9 @@ export function emptyLine(c: NextChoice): string {
   return "An open issue shows here when nothing blocks it and no session, pull request or person has it.";
 }
 
-/** What a machine said when its Agent Loops has no forge/next: it is older than #5689. */
+/** What a machine said when its Dragon Rider has no forge/next: it is older than #5689. */
 export function nextProblem(words: string): string {
-  return /method not found|unknown method|no such method/i.test(words) ? "This machine’s Agent Loops is older than Work ▸ Next. Update it." : words;
+  return /method not found|unknown method|no such method/i.test(words) ? "This machine’s Dragon Rider is older than Work ▸ Next. Update it." : words;
 }
 
 // Autopilot (#5905, epic #5897): what it starts next and why each item waits, from autopilot/status (#5898).

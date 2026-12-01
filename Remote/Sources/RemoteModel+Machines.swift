@@ -474,9 +474,6 @@ extension RemoteModel {
             let id = host.id
             reachableHosts.insert(id)
             // A start there with no key of its own asks this device for one (#344).
-            await other.setCredentialLender { [weak self] _ in
-                await self?.answerCredentialWanted() ?? false
-            }
             if let folders = try? await other.call(DaemonAPI.Method.foldersList,
                                                     DaemonAPI.FoldersListRequest(includeArchived: false),
                                                     returning: [DaemonAPI.FolderSummary].self) {
@@ -547,6 +544,12 @@ extension RemoteModel {
                     if self?.otherHosts[id] === other { self?.reachableHosts.remove(id) }
                 }
             }
+            // Load questions that were already open when the Remote connected. Keep any
+            // changes heard from this server while the read is in flight.
+            let cards = work.beginCardsRead()
+            let questions = try? await other.call(DaemonAPI.Method.elicitationsPending, returning: [ElicitationRequest].self)
+            work.replaceCards(from: id, permissions: nil, elicitations: questions, since: cards)
+            work.endCardsRead(cards)
             // A new connection is a new record there: where the person is, and what is open.
             presence?.connected()
         }
@@ -644,10 +647,6 @@ extension RemoteModel {
         if notification.method == DaemonAPI.Notification.moveChanged,
            let change = try? notification.params?.decode(DaemonAPI.MoveNotification.self) {
             moveChanged(change)
-        }
-        if notification.method == DaemonAPI.Notification.dailyChecksChanged,
-           let settings = try? notification.params?.decode(DailyChecksSettings.self) {
-            self.dailyChecksSettings = settings
         }
         if notification.method == DaemonAPI.Notification.preferencesChanged,
            let preferences = try? notification.params?.decode(DaemonAPI.DisplayPreferences.self) {

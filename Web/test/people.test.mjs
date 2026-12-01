@@ -93,11 +93,6 @@ test("asks are added, said again, decided and expired", () => {
   assert.deepEqual(live.map((r) => r.request), ["r2"]);
 });
 
-test("a machine joins without a code by a command", () => {
-  assert.equal(p.joinCommandTitle, "Add a machine without a code");
-  assert.equal(p.joinCommandNote, "Run it on the machine. It shows a code; approve it here.");
-});
-
 test("what an org provider controls is said under a person, with its name (#1002, FR-028)", () => {
   const names = { okta: "Okta" };
   const scim = { provider: "okta", userName: "sam@example.com", active: true };

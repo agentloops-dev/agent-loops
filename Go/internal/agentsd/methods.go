@@ -19,17 +19,14 @@ func (d *Daemon) register() {
 	})
 	d.registerWarmPool()
 	d.registerRequests()
-	// No runtime takes a pasted key now that Gemini, the last one that did, is retired
-	// (#3043): a window still offers its (always empty) list on every connect.
-	Quiet(d, wire.CallCredentialsOffer.Name)
 	d.registerFiles()
 	d.registerFeatures()
 	d.registerStoreSizes()
 	d.registerMac()
 	d.registerAgents()
+	d.registerAdmission()
 	d.registerPins()
 	d.registerReviews()
-	d.registerSuggestions()
 	d.registerSettings()
 	d.registerMeetings()
 	d.registerHost()
@@ -43,8 +40,14 @@ func (d *Daemon) register() {
 	d.registerLockReset()
 	d.registerReceive()
 	d.registerSend()
-	d.registerFolderSend()
-	d.registerSetupProjects()
+	On(d, wire.CallSetupPullWork, func(ctx context.Context, c *Client, _ wire.Empty) (wire.MachineSetupWork, error) {
+		_, socket := c.conn.(*sockConn)
+		_, host := c.conn.(ownConn)
+		if c.Role != RoleControl || !socket && !host {
+			return wire.MachineSetupWork{}, Invalid("Only the local installer can read this machine's pull work.")
+		}
+		return d.askSetupWork(ctx)
+	})
 	d.registerFolderBringBack()
 	d.registerExports()
 	d.registerBringBack()
@@ -54,6 +57,7 @@ func (d *Daemon) register() {
 	d.registerChanges()
 	d.registerTurnUndo()
 	d.registerBrowserWatch()
+	d.registerBrowserWindow()
 	d.registerFolders()
 	d.registerGuarded()
 	d.registerEvents()
@@ -68,6 +72,8 @@ func (d *Daemon) register() {
 	d.registerForge()
 	d.registerMessages()
 	d.registerWorkTimeline()
+	d.registerWorkGoalStrip()
+	d.registerWorkLaneBoard()
 	d.registerDeployTargets()
 	d.registerWorkSuggestLeads()
 	d.registerDocs()
@@ -100,7 +106,6 @@ func (d *Daemon) register() {
 	d.registerRuntimeAuth()
 	d.registerHeadlessSignIn()
 	d.registerWorkflows()
-	d.registerDailyChecks()
 	d.registerShells()
 	d.registerSkills()
 	d.registerAgentConfigEditor()
@@ -108,7 +113,6 @@ func (d *Daemon) register() {
 	d.registerPlugins()
 	d.registerWake()
 	d.registerSelfUpdate()
-	d.registerMacSignIn()
 	d.registerCatalog()
 	d.registerPersonaCatalog()
 	d.registerSimulators()
@@ -135,8 +139,7 @@ func (d *Daemon) register() {
 	d.registerAgentCalls()
 }
 
-// registerQuestionsAndRuntimes serves the questions that wait for an answer, the runtimes and
-// relay/offer.
+// registerQuestionsAndRuntimes serves questions and runtime calls.
 func (d *Daemon) registerQuestionsAndRuntimes() {
 	On(d, wire.CallPermissionsPending, func(ctx context.Context, c *Client, _ wire.Empty) ([]wire.PermissionRequest, error) {
 		return d.pendingPermissions(), nil
@@ -166,13 +169,6 @@ func (d *Daemon) registerQuestionsAndRuntimes() {
 	})
 	On(d, wire.CallRuntimesList, func(ctx context.Context, c *Client, _ wire.Empty) ([]wire.RuntimeStatus, error) {
 		return d.markRuntimes(d.runtimeStatuses()), nil
-	})
-	// relay/offer: a sign-in lent by another host (056, T091), from the window's lend.
-	On(d, wire.CallRelayOffer, func(ctx context.Context, c *Client, o wire.RelayOffer) (wire.Empty, error) {
-		if o.Runtime == "" {
-			return wire.Empty{}, Invalid("relay/offer: no runtime")
-		}
-		return wire.Empty{}, d.offerRelay(o)
 	})
 }
 
@@ -216,12 +212,22 @@ func (d *Daemon) registerAgentCalls() {
 		return wire.Empty{}, d.endedElsewhere(r)
 	})
 	On(d, wire.CallAgentsStop, func(ctx context.Context, c *Client, r wire.AgentStopRequest) (wire.Empty, error) {
-		if d.Store.Agent(r.AgentID) == nil {
+		if d.findAdmissionStart(r.AgentID) != nil {
+			return wire.Empty{}, d.cancelAdmissionStart(r.AgentID, "")
+		}
+		a := d.Store.Agent(r.AgentID)
+		if a == nil {
 			return wire.Empty{}, &Error{Code: CodeNoSuchAgent, Message: "no agent " + string(r.AgentID)}
 		}
 		d.actedOn(r.AgentID, c.actor())
+		if err := handoffRefusal(a); err != nil {
+			return wire.Empty{}, err
+		}
 		d.noteAdminStop(r.AgentID, r.ByAdmin != nil && *r.ByAdmin)
 		d.live(r.AgentID).cancel()
+		if a := d.Store.Agent(r.AgentID); a != nil && a.CapacityWait != nil {
+			d.change(r.AgentID, func(a *wire.Agent) { a.CapacityWait = nil })
+		}
 		// It fails only for an agent that is gone, checked above.
 		_, _ = d.cancelContinue(r.AgentID)
 		d.dropLeases(r.AgentID, "holderStopped")
@@ -483,20 +489,37 @@ func (d *Daemon) archiveSweeping(id wire.UUID, by wire.AgentArchivedReason, swee
 	if d.Store.Agent(id) == nil {
 		return &Error{Code: CodeNoSuchAgent, Message: "no agent " + string(id)}
 	}
+	d.admission.mu.Lock()
 	t := now()
-	d.change(id, func(a *wire.Agent) {
+	var refused error
+	archived := d.change(id, func(a *wire.Agent) {
+		if state := handoffStatus(a); state == wire.AllowanceHandoffStatusPending || state == wire.AllowanceHandoffStatusReview {
+			refused = handoffRefusal(a)
+			return
+		}
 		a.State, a.ArchivedAt, a.ArchivedReason = wire.AgentStateArchived, &t, &by
 		if r := a.ArchiveRequest; a.ArchiveWhy == nil && r != nil && r.Requested != nil {
 			a.ArchiveWhy = r.Requested.Reason // why it asked, for the archived record (#6067)
 		}
 		a.ArchiveRequest, a.AfterTurn, a.ContinueWhenBack, a.RunningTool = nil, nil, nil, nil
 	})
+	if refused == nil && archived != nil {
+		d.reconcileAdmission(folderPath(archived), id, false)
+	}
+	d.admission.mu.Unlock()
+	if refused != nil {
+		return refused
+	}
+	if archived == nil {
+		return &Error{Code: wire.FailureCouldNotSave, Message: "Could not archive the session."}
+	}
 	d.record(id, stateChanged(wire.AgentStateArchived, nil))
 	// Its secrets for this session only go now (#3548): its agent is told they expired.
 	d.expireSessionSecrets(id)
 	// Archived first, then its turn and runtime ended: the turn's ending finds it archived
 	// and leaves it so (#1611).
 	d.live(id).halt()
+	d.archiveUnacceptedReplacement(id)
 	d.dropRequestsOf(id, wire.RequestEndedWhyAskerEnded) // a lost form too (#4990)
 	if a := d.Store.Agent(id); a != nil {
 		details := map[string]string{"by": "you"}
@@ -512,6 +535,7 @@ func (d *Daemon) archiveSweeping(id wire.UUID, by wire.AgentArchivedReason, swee
 	d.endWait(id, "archived", false)
 	if a := d.Store.Agent(id); a != nil {
 		d.checkQueueSoon(folderPath(a))
+		d.admissionReleased(folderPath(a), id)
 	}
 	d.agentEnded(id)
 	d.forgetAgentInMemory(id)
@@ -528,6 +552,7 @@ func (d *Daemon) archiveSweeping(id wire.UUID, by wire.AgentArchivedReason, swee
 // listed is one agent as agents/list gives it: lean when asked, and an archived agent's
 // commands left out unless asked for.
 func (d *Daemon) listed(a wire.Agent, r wire.ListRequest) wire.Agent {
+	a = d.migratedSessionRefs(a)
 	if r.Lean {
 		return leaned(a)
 	}
@@ -566,6 +591,10 @@ func (d *Daemon) listAgents(r wire.ListRequest) []wire.Agent {
 	if r.AgentID != nil {
 		if a := d.Store.Agent(*r.AgentID); a != nil {
 			return []wire.Agent{withProject(d.listed(*a, r), projectOfFolder(folderPath(a)))}
+		}
+		if pending := d.findAdmissionStart(*r.AgentID); pending != nil {
+			row := pending.compatibilityRow()
+			return []wire.Agent{withProject(row, projectOfFolder(folderPath(&row)))}
 		}
 		return []wire.Agent{}
 	}
@@ -623,6 +652,18 @@ func (d *Daemon) listAgentsRecords(r wire.ListRequest) []wire.Agent {
 	// A list with no archived agent in it reads only the live records (#4510).
 	default:
 		agents = d.Store.LiveAgents()
+	}
+	if !r.ArchivedOnly && r.ChangedSince == nil {
+		changed := false
+		for _, pending := range d.admissionPendingStarts() {
+			if d.Store.Agent(pending.ID) == nil {
+				agents = append(agents, pending.compatibilityRow())
+				changed = true
+			}
+		}
+		if changed {
+			latestFirst(agents)
+		}
 	}
 	if r.ArchivedOnly && r.ChangedSince == nil {
 		sort.SliceStable(agents, func(i, j int) bool {

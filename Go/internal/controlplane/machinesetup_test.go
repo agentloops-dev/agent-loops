@@ -268,7 +268,7 @@ func TestAMadeMachineIsLinkedAsItJoinsAfterARestart(t *testing.T) {
 	}
 	// What providers/create does once the provider has made it.
 	before.s.madeStep(made, rep(wire.MachineSetupStepIDCreate, wire.MachineSetupStateRunning))
-	before.s.madeFor(made, "do-1", "ws-6075")
+	before.s.keepJoinWait(providers.JoinWait{Host: made, Provider: "do-1", Workspace: "ws-6075"})
 	before.s.Stop()
 
 	after := startPlaneWith(t, st, private, withProviders)
@@ -526,8 +526,8 @@ func TestYourSetUpWithNoAskTimeCountsFromTheCompare(t *testing.T) {
 }
 
 // #7545: Try Again on a Your set-up that never got a script asks its sender again, as the
-// automatic send does, and does not refuse as Run Again's setup/run would. A sender that does
-// not send it fails the step again, with words; a step that ran a script keeps the refusal.
+// automatic send does. A sender that does not send it fails the step again, with words.
+// A step that ran a script waits for the host to run its copy.
 func TestTryAgainOnAYourSetUpWithNoScriptAsksTheSenderAgain(t *testing.T) {
 	t.Parallel()
 	p := startPlane(t, store.NewMemory(), controllink.NewPrivateKey())
@@ -581,14 +581,54 @@ func TestTryAgainOnAYourSetUpWithNoScriptAsksTheSenderAgain(t *testing.T) {
 		}
 	}
 
-	// A Your set-up that ran a script and failed runs on the machine: Run Again, not this.
+	// A Your set-up that ran a script and failed runs again on the machine.
 	const ran = "ran"
 	made(ran)
 	hash := strings.Repeat("b", 64)
 	for _, state := range []wire.MachineSetupState{wire.MachineSetupStateRunning, wire.MachineSetupStateFailed} {
 		must(t, p.s.setupStep(ctx, ran, wire.MachineSetupReport{Step: wire.MachineSetupStepIDUser, State: state, Hash: &hash}))
 	}
-	if err := p.s.retrySetup(ctx, ran); err == nil || !strings.Contains(err.Error(), "Run Again") {
-		t.Fatalf("a script that ran: %v", err)
+	must(t, p.s.retrySetup(ctx, ran))
+	work, err := p.s.setupWork(ctx, ran)
+	must(t, err)
+	if work.Retry == nil || *work.Retry != wire.MachineSetupStepIDUser || work.WaitUser == nil || !*work.WaitUser {
+		t.Fatalf("the host must run the saved script before projects: %+v", work)
 	}
+}
+
+func TestMachineSetupAcknowledgesReportsFromEarlierAttempts(t *testing.T) {
+	t.Parallel()
+	now := time.Now()
+	st := newStoredSetup(now)
+	step := wire.MachineSetupStepIDCreate
+	for _, report := range []wire.MachineSetupReport{
+		{Step: step, State: wire.MachineSetupStateDone, Attempt: new(int64(1))},
+		{Step: step, State: wire.MachineSetupStateRunning, Attempt: new(int64(2))},
+		{Step: step, State: wire.MachineSetupStateDone, Attempt: new(int64(1))},
+	} {
+		if _, _, err := st.report(report, now); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if got := st.step(step); got.State != wire.MachineSetupStateRunning || got.Attempt != 2 {
+		t.Fatalf("stale report changed the current attempt: %+v", got)
+	}
+}
+
+func TestMachineSetupJoinDeadlineSurvivesControlPlaneRestart(t *testing.T) {
+	t.Parallel()
+	mem := store.NewMemory()
+	private := controllink.NewPrivateKey()
+	withProviders := func(c *Config) { c.ProviderHome = t.TempDir() }
+	before := startPlaneWith(t, mem, private, withProviders)
+	const host = "join-deadline-test"
+	before.s.madeStep(host, rep(wire.MachineSetupStepIDCreate, wire.MachineSetupStateDone))
+	before.s.keepJoinWait(providers.JoinWait{Host: host, Name: "joining-machine", Provider: "do-1",
+		Workspace: "waiting-workspace", Deadline: time.Now().Add(-time.Second)})
+	before.s.Stop()
+	after := startPlaneWith(t, mem, private, withProviders)
+	waitFor(t, func() bool {
+		st, _, err := after.s.readMachineSetup(t.Context(), host)
+		return err == nil && st != nil && st.step(wire.MachineSetupStepIDJoin).State == wire.MachineSetupStateFailed
+	})
 }

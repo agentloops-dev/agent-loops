@@ -1,7 +1,7 @@
 // Typed calls over the generated protocol (071, research R6). The wire client (wire/link.ts)
 // sends these; nothing here touches a socket.
 import type { Methods } from "./generated";
-import { MethodTarget } from "./generated";
+import { HostMethods } from "./generated";
 
 export type Method = keyof Methods;
 export type Params<M extends Method> = Methods[M]["params"];
@@ -9,7 +9,7 @@ export type Result<M extends Method> = Methods[M]["result"];
 
 /** Whether a method goes to a host, with `h`, or to the control plane itself. */
 export function targetOf(method: Method): "host" | "control" {
-  return MethodTarget[method];
+  return HostMethods.has(method) ? "host" : "control";
 }
 
 /** The one thing every caller needs: send `method` to `host` (or the control plane). */

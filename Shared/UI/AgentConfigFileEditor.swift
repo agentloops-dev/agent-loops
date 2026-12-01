@@ -291,14 +291,15 @@ private struct AgentConfigFileList: View {
         .navigationDestination(item: $pushed) { path in
             if let file = files.first(where: { $0.path == path }) { screen(file) }
         }
-        .alert("Add a File", isPresented: $adding) {
+        .heldAlert({ _ in "Add a File" }, item: { adding ? AlertValue(value: true) : nil },
+                   dismiss: { _ in adding = false }) { _ in
             TextField("Name", text: $newName)
                 .textInputAutocapitalization(.never)
                 .autocorrectionDisabled()
             Button("Add") { Task { await add() } }
                 .disabled(newName.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
             Button("Cancel", role: .cancel) {}
-        } message: {
+        } message: { _ in
             Text("A new file in \(location).")
         }
         .task(id: kind) { await reload() }

@@ -49,8 +49,6 @@ extension Trait where Self == ConditionTrait {
     ///   EventStreamHandoverTests.nothingAlreadySaidIsLostWhenTheUserStops;
     ///   ChildProcessTests.aChildPastItsDeadlineIsStopped;
     ///   SessionToolsTests.aSessionHoldingALeaseSaysSo;
-    ///   MacSignInRelayTests.aTargetNamingAnotherHostIsRefusedBeforeTheTokenIsUsed and
-    ///   aCallerWithoutTheStandInDoesNotGetThisMacsToken;
     ///   RuntimeExitTests.aSessionWhoseRuntimeDiesGivesBackEveryDescriptor and
     ///   tenDeathsLeaveNothingBehind;
     ///   GitBoundsTests.aChildWhoseGrandchildHoldsItsPipeEndsWithItsOwnStatus.

@@ -11,6 +11,7 @@ import { cpSync, existsSync, mkdirSync, readdirSync, readFileSync, rmSync, statS
 import { dirname, join, relative } from "node:path";
 import { fileURLToPath } from "node:url";
 import * as esbuild from "esbuild";
+import { minify } from "terser";
 import { lucide } from "./lucide.mjs";
 
 const web = dirname(fileURLToPath(import.meta.url));
@@ -63,6 +64,16 @@ await esbuild.build({
   jsx: "automatic",
   jsxImportSource: "preact",
 });
+// Compress the main module again to keep its gzip budget. Leave names that esbuild chose.
+const app = join(dist, "app.js");
+const compressed = await minify(readFileSync(app, "utf8"), {
+  module: true,
+  mangle: false,
+  // Keep constructed addresses in their original parts for the web address audit.
+  compress: { evaluate: false },
+  format: { comments: "some" },
+});
+writeFileSync(app, compressed.code);
 // The faces' url()s point at assets/, which is copied as it is below, not bundled (#4992).
 await esbuild.build({ ...common, entryPoints: ["src/app.css"], outfile: "dist/app.css", external: ["/assets/*"] });
 // The page's service worker (#1486), at the top so its scope is the whole page: Web Push.

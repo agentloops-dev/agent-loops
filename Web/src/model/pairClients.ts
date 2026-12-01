@@ -1,5 +1,6 @@
-// Settings ▸ Control plane ▸ Clients (#4253), as the window's: Pair a Device… (a QR code the Remote scans),
-// Pair a Mac… and Add a Browser… (a code to paste), each a one-use code from clients/startPairing. A Mac's code is a
+// Settings ▸ Control plane ▸ Clients (#4253), as the window's: Pair a Client… (#7270), with the kind to choose in
+// its dialog: an iPhone or iPad (a QR code the Remote scans), a Mac or a browser (a code to paste), each a one-use
+// code from clients/startPairing. A Mac's code is a
 // terminal's too, as loops auth login takes it (#6875).
 import { encode } from "uqr";
 import type { WebRemoteStatus } from "../protocol/generated";
@@ -12,11 +13,13 @@ export const pairPurposes: readonly PairPurpose[] = ["device", "mac", "browser"]
 export const pairWords = {
   heading: "Clients",
   hint: "Each code works once, for one client. That client can then do all this page can.",
-  button: (purpose: PairPurpose) => `${pairWords.title(purpose)}…`,
-  title: (purpose: PairPurpose) => (purpose === "device" ? "Pair a Device" : purpose === "mac" ? "Pair a Mac" : "Add a Browser"),
+  button: "Pair a Client…",
+  title: "Pair a Client",
+  kindLabel: "Client",
+  kind: (purpose: PairPurpose) => (purpose === "device" ? "iPhone or iPad" : purpose === "mac" ? "Mac" : "Browser"),
   terminal: "Or pair a terminal with it: run this in the terminal.",
   making: "Making a code…",
-  scan: "Open Agent Loops on your iPhone or iPad and scan this code.",
+  scan: "Open Dragon Rider on your iPhone or iPad and scan this code.",
   paired: (name: string) => `${name} is paired`,
   pairedNote: "It reaches your agents through the control plane, as a Device.",
   joined: (name: string) => `${name} joined with this code. It can’t be used again.`,
@@ -36,7 +39,7 @@ export function codeInstructions(purpose: "mac" | "browser", expires: number, no
   const time = left === 0 ? "It has run out; close this and ask again."
     : `It works once, for ${Math.floor(left / 60)}:${String(left % 60).padStart(2, "0")}.`;
   if (purpose === "mac") {
-    return `On the other Mac, open Agent Loops, choose Connect to a control plane and paste this. That Mac can then do all this page can. ${time}`;
+    return `On the other Mac, open Dragon Rider, choose Connect to a control plane and paste this. That Mac can then do all this page can. ${time}`;
   }
   return `${browserWhere(web, publicWeb)} That browser can then do all this page can. ${time}`;
 }
@@ -45,7 +48,7 @@ export function codeInstructions(purpose: "mac" | "browser", expires: number, no
 function browserWhere(web: WebRemoteStatus | undefined, publicWeb: string | undefined): string {
   const anywhere = publicWeb ? `In any browser, open ${publicWeb} and paste it in.` : null;
   if (!web || (!web.served && web.reason === "off")) {
-    return anywhere ?? "Turn on Serve Agent Loops to browsers on this Mac in Settings ▸ Control plane first.";
+    return anywhere ?? "Turn on Serve Dragon Rider to browsers on this Mac in Settings ▸ Control plane first.";
   }
   // Without its scheme, as the Overview says it (test/lint.mjs).
   const address = `localhost:${web.port}`;
@@ -68,13 +71,13 @@ export function terminalLogin(code: string): string {
 }
 
 /** Settings ▸ Control plane ▸ Clients ▸ Command line (#6875): how to put loops on the PATH, as the docs say it. The
- * web page cannot write to a computer's disk, so each line is to copy. On a Mac, Agent Loops' set-up links it. */
+ * web page cannot write to a computer's disk, so each line is to copy. On a Mac, Dragon Rider's set-up links it. */
 export const commandLine = {
   heading: "Command line",
-  hint: "loops starts and continues sessions from a terminal. Put it on your PATH, then pair it with Pair a Mac…'s code. On a Mac with Agent Loops it needs no code: run any loops command, and approve it in Needs you on that Mac.",
+  hint: "loops starts and continues sessions from a terminal. Put it on your PATH, then pair it with a Mac's code from Pair a Client…. On a Mac with Dragon Rider it needs no code: run any loops command, and approve it in Needs you on that Mac.",
   releases: "Each release has loops for darwin and linux, arm64 and amd64, on the releases page of agentloops-dev/agents-releases.",
   lines: [
-    { label: "On a Mac with Agent Loops (set-up does this for you)", line: "mkdir -p ~/.local/bin && ln -sf \"/Applications/Agent Loops.app/Contents/Helpers/loops\" ~/.local/bin/loops" },
+    { label: "On a Mac with Dragon Rider (set-up does this for you)", line: "mkdir -p ~/.local/bin && ln -sf \"/Applications/Dragon Rider.app/Contents/Helpers/loops\" ~/.local/bin/loops" },
     { label: "On Linux or a Mac, from a release download", line: "tar -xzf loops-<os>-<arch>-<version>.tar.gz && install -m 755 loops ~/.local/bin/loops" },
   ],
 } as const;

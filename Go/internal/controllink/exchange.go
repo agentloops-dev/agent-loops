@@ -170,6 +170,9 @@ func ParseIdentity(text string) (Identity, bool) {
 		return Identity{text[0], rest}, IsHostID(rest)
 	case 'p', 'e':
 		return Identity{text[0], rest}, IsCodeID(rest)
+	case 'j':
+		_, _, ok := ParsePendingJoinID(rest)
+		return Identity{'j', rest}, ok
 	case 'x':
 		return Identity{'x', rest}, rest != "" && len([]rune(rest)) <= 64
 	}

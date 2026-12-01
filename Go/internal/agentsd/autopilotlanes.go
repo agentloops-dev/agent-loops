@@ -85,11 +85,11 @@ func (d *Daemon) autopilotLanes(ctx context.Context, folder string, mode wire.Au
 // epic has no lead and does not need one, because the child is its only ready child and no other
 // open child waits for it. It returns the epic's ref.
 func (d *Daemon) autopilotStray(ctx context.Context, child wire.ForgeItem) (string, bool) {
-	if child.Parent == nil || d.leadOf(*child.Parent) != nil {
+	if child.Parent == nil || d.leadOf(wire.ForgeItem{Node: *child.Parent}) != nil {
 		return "", false
 	}
 	epic, children, standing, err := d.forgePlanRead(ctx, "autopilot", *child.Parent)
-	if err != nil || standing != nil || epic.State != "open" || !hasLabel(epic, "epic") {
+	if err != nil || standing != nil || epic.State != "open" || !hasLabel(epic, "epic") || d.leadOf(epic) != nil {
 		return "", false
 	}
 	if !strayOf(children, child.Node) {
@@ -154,8 +154,8 @@ func (d *Daemon) autopilotStanding(ctx context.Context, folder string) []wire.Fo
 	return out
 }
 
-// autopilotLaneRequest is a lane's request: Auto, the issue's own prompt (the forge's Start),
-// the labels #<n> and lane, the Software Engineer persona, no worktree (the lane moves into one).
+// autopilotLaneRequest starts a lane on Auto in Approve for me. The lane gets the forge's
+// prompt, the labels #<n> and lane, and the Software Engineer persona. It moves into its own worktree.
 func autopilotLaneRequest(folder string, issue wire.ForgeItem, start *wire.ForgeStart) wire.StartRequest {
 	prompt, labels := issue.Title, []string{autopilotLaneLabel}
 	if _, n, ok := nodeOfRepo(issue.Node); ok {
@@ -165,8 +165,9 @@ func autopilotLaneRequest(folder string, issue wire.ForgeItem, start *wire.Forge
 	if start != nil && strings.TrimSpace(start.Prompt) != "" {
 		prompt = start.Prompt
 	}
-	r := helperRequest(autoRuntimeID, folder, prompt, "", nil, nil, labels)
+	r := helperRequest(autoRuntimeID, folder, prompt, "", new("approve-for-me"), nil, labels)
 	r.Persona = new(autopilotLanePersona)
+	r.WorksOn = forgeWorkRefs(issue)
 	return r
 }
 

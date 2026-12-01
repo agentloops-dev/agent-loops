@@ -10,8 +10,11 @@ import (
 	"github.com/agentloops-dev/agent-loops/Go/wire"
 )
 
-func (f *fakeForgeGitHub) CreateIssue(_ context.Context, repo, title string, labels []string) (int, string, error) {
+func (f *fakeForgeGitHub) CreateIssue(_ context.Context, repo, title, body string, labels []string) (int, string, error) {
 	f.note("create %s %s [%s]", repo, title, strings.Join(labels, ","))
+	if body != "" {
+		f.note("body %s", body)
+	}
 	return 50, "https://github.com/" + repo + "/issues/50", nil
 }
 

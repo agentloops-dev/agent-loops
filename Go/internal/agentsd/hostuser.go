@@ -223,16 +223,15 @@ func triggerID(fr fireRequest, event *wire.Event) string {
 	return wire.EventTriggerID(event.Name, event.Details)
 }
 
-// claimRun asks the control plane to run this trigger here. True when this machine runs it:
-// it won, or there is nothing to claim. A control plane that cannot be asked runs nothing,
-// so two machines never both run it.
+// claimRun asks the control plane to run this trigger here. A shared schedule
+// needs a claim even when the machine has no link.
 func (d *Daemon) claimRun(folder, id, trigger string) bool {
 	if trigger == "" {
 		return true
 	}
 	ask := d.askControl.Load()
 	if ask == nil {
-		return true
+		return !strings.HasPrefix(trigger, "schedule:")
 	}
 	out, err := (*ask)(d.ctx, wire.CallWorkflowsClaimRun.Name, wire.WorkflowClaim{Workflow: workflowName(folder, id), Trigger: trigger})
 	if err != nil {

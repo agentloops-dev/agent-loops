@@ -245,10 +245,10 @@ func TestAnEpochIsNotedOverAnotherCopysWrite(t *testing.T) {
 	ctx := context.Background()
 	other := records.New(p.store)
 	must(t, other.Load(ctx))
-	must(t, other.ChangeHost(ctx, id, func(h *records.MachineRecord) bool { h.SignInFrom = map[string]string{"r": "x"}; return true }))
+	must(t, other.ChangeHost(ctx, id, func(h *records.MachineRecord) bool { h.Labels = []string{"test"}; return true }))
 	p.s.methods.NoteEpoch(ctx, controllink.Identity{Kind: 'h', ID: id}, 7)
 	must(t, other.Load(ctx))
-	if h := other.Host(id); h.KnownEpoch == nil || *h.KnownEpoch != 7 || h.SignInFrom["r"] != "x" {
+	if h := other.Host(id); h.KnownEpoch == nil || *h.KnownEpoch != 7 || len(h.Labels) != 1 || h.Labels[0] != "test" {
 		t.Fatalf("%+v", h)
 	}
 }

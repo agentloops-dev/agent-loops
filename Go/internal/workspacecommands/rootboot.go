@@ -53,7 +53,7 @@ func RootCommand(script []byte) string {
 		return ""
 	}
 	lines := "rm -f " + RootSetupFolder + "/root.exit\n" + RootBoot(script) + "\nwait\n" +
-		"echo \"root.sh ended with exit $(cat " + RootSetupFolder + "/root.exit). Now press Check in Agent Loops.\"\n"
+		"echo \"root.sh ended with exit $(cat " + RootSetupFolder + "/root.exit). Now press Check in Dragon Rider.\"\n"
 	return "printf %s " + base64.StdEncoding.EncodeToString([]byte(lines)) + " | base64 -d | sudo sh"
 }
 

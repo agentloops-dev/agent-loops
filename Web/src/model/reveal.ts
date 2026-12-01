@@ -10,7 +10,7 @@ import { describe, methodNotFound } from "./errors";
 import { type Card, cardParts as userScopeCardParts, clipboardSeconds, copiedLine, copiedSeconds, copyRefused, didNotOpen, noCopyYet,
   parseCard, partLabels, revealNeedsNewerPlane, shownSeconds, spacedNumber } from "./userScope";
 
-// The times and the words are Settings ▸ You ▸ Secrets' (#5115), so both pages say the same.
+// The times and the words are Status ▸ Secrets' (#5115), so both pages say the same.
 export { clipboardSeconds, copiedSeconds, shownSeconds };
 
 export const revealWords = {
@@ -82,7 +82,7 @@ export async function copyText(value: string, secret: boolean): Promise<string> 
   return document.visibilityState === "visible" ? revealWords.copied : revealWords.copiedPlain;
 }
 
-// Settings ▸ You ▸ Accounts ▸ Details… (#5116, section 7), as the window's AccountsWords.
+// Status ▸ Accounts (#5116, section 7), as the window's AccountsWords.
 
 export const noSecretLine = "No secret. Add one in Secrets, then name it in Edit….";
 export const notInSecrets = "not in Secrets";

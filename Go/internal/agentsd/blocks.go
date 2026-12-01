@@ -44,6 +44,10 @@ func (e *endedAlready) Error() string {
 
 // hasEnded is DaemonCore.hasEnded: how an agent has already ended, or "".
 func (d *Daemon) hasEnded(a *wire.Agent) string {
+	a = d.allowanceSuccessor(a)
+	if handoffHolds(a) || a.ContinueWhenBack != nil {
+		return ""
+	}
 	switch a.State {
 	case wire.AgentStateStarting, wire.AgentStateRunning, wire.AgentStateWaitingOnUser, wire.AgentStateQueued:
 		return ""
@@ -90,6 +94,15 @@ func (d *Daemon) waitTarget(name string, caller *wire.Agent) (*wire.Agent, error
 			target = found
 		}
 	}
+	// A start queued for a place has its session ID before it has a record (#8080): the
+	// wait is on that ID, and wakes when the admitted session ends.
+	if target == nil && isUUID(name) && d.Store.Agent(wire.UUID(strings.ToUpper(name))) == nil {
+		pending, err := d.pendingWaitTarget(name, folder)
+		if err != nil {
+			return nil, err
+		}
+		target = pending
+	}
 	// One it started on another machine (#2927).
 	if target == nil && (!isUUID(name) || d.Store.Agent(wire.UUID(strings.ToUpper(name))) == nil) {
 		if there, err := d.waitThere(name, caller.ID); there != nil || err != nil {
@@ -120,6 +133,20 @@ func (d *Daemon) waitTarget(name string, caller *wire.Agent) (*wire.Agent, error
 		return nil, &endedAlready{id: target.ID, title: title, how: how}
 	}
 	return target, nil
+}
+
+// pendingWaitTarget is the queued start whose ID is name, as a session row, or nil; one
+// of another folder or project is refused, as a session there is (#8080).
+func (d *Daemon) pendingWaitTarget(name, folder string) (*wire.Agent, error) {
+	start := d.pendingStartNamed(name)
+	if start == nil {
+		return nil, nil
+	}
+	row := start.compatibilityRow()
+	if !sameProject(folder, &row) {
+		return nil, blockRefusal(name + " is in another folder, not in " + scopeWords(folder) + ". You can only wait on agents in " + scopeWords(folder) + ".")
+	}
+	return &row, nil
 }
 
 // waitTargetByTitle is the one session of the folder or project on this machine, not
@@ -357,14 +384,14 @@ func (d *Daemon) waitOnTargets(me *wire.Agent, names []string, block *wire.Block
 		}
 		dup := false
 		for _, w := range block.Waits {
-			dup = dup || w.AgentID == t.ID
+			dup = dup || w.AgentID == logicalChild(t)
 		}
 		if !dup {
 			name := "Untitled"
 			if t.Title != nil {
 				name = *t.Title
 			}
-			block.Waits = append(block.Waits, wire.Wait{AgentID: t.ID, NameAtReport: name})
+			block.Waits = append(block.Waits, wire.Wait{AgentID: logicalChild(t), NameAtReport: name})
 		}
 	}
 	return ended, nil
@@ -432,6 +459,9 @@ func (d *Daemon) endedAtOnceWords(ended []endedAlready, going []wire.Wait, anyOf
 
 // waitEndingHow is how an agent's end closes the waits on it, or nil while it goes on.
 func waitEndingHow(a *wire.Agent) *wire.WaitEndingHow {
+	if handoffHolds(a) || a.ContinueWhenBack != nil {
+		return nil
+	}
 	switch a.State {
 	case wire.AgentStateFinished:
 		if isOpenBlock(a.Report) {
@@ -785,6 +815,10 @@ func (d *Daemon) closeWaitsEndedWhileDown(id wire.UUID, waits []wire.Wait) {
 		}
 		t := d.Store.Agent(w.AgentID)
 		if t == nil {
+			// A start still queued for a place has not begun, so it has not ended (#8080).
+			if d.findAdmissionStart(w.AgentID) != nil {
+				continue
+			}
 			// One on another machine is asked once this host is on its control plane (#2927).
 			if d.thereNamed(id, string(w.AgentID)) != nil {
 				continue
@@ -795,8 +829,8 @@ func (d *Daemon) closeWaitsEndedWhileDown(id wire.UUID, waits []wire.Wait) {
 		if t.State == wire.AgentStateFinished && len(t.QueuedPrompts) > 0 {
 			continue
 		}
-		if how := waitEndingHow(t); how != nil {
-			d.closeWaits(t.ID, *how)
+		if how := waitEndingHow(d.allowanceSuccessor(t)); how != nil {
+			d.closeWaits(logicalChild(t), *how)
 		}
 	}
 }
@@ -814,8 +848,8 @@ func (d *Daemon) keptBlock(id wire.UUID) {
 			continue
 		}
 		if t := d.Store.Agent(w.AgentID); t != nil {
-			if how := waitEndingHow(t); how != nil {
-				d.closeWaits(t.ID, *how)
+			if how := waitEndingHow(d.allowanceSuccessor(t)); how != nil {
+				d.closeWaits(logicalChild(t), *how)
 			}
 		}
 	}
@@ -825,12 +859,12 @@ func (d *Daemon) keptBlock(id wire.UUID) {
 // agentEnded closes the waits on an agent that has ended, off the call that ended it.
 func (d *Daemon) agentEnded(id wire.UUID) {
 	a := d.Store.Agent(id)
-	if a == nil {
+	if a == nil || (a.PredecessorID != nil && !d.allowanceFirstTurnAccepted(a)) {
 		return
 	}
 	if how := waitEndingHow(a); how != nil {
 		h := *how
-		d.goAfterTurn("close waits", func() { d.closeWaits(id, h) })
+		d.goAfterTurn("close waits", func() { d.closeWaits(logicalChild(a), h) })
 		// Started from another machine: its starter is told (#2927).
 		d.tellStarter(id, h)
 	}

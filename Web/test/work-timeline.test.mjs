@@ -435,8 +435,8 @@ test("sessions on every machine start the children", () => {
 
 test("Timeline is a row after Releases and Deploys in Work", () => {
   const ids = nav.navPages.work.map((p) => p.id);
-  assert.deepEqual(ids.slice(-3), ["release", "deploys", "timeline"]);
-  assert.deepEqual(nav.navPages.work.at(-1).draw, { kind: "timeline" });
+  assert.deepEqual(ids.slice(-5), ["release", "deploys", "timeline", "goals", "lanes"]);
+  assert.deepEqual(nav.navPages.work.at(-3).draw, { kind: "timeline" });
 });
 
 // #7029: each repo is asked of one machine, and of the next when it fails or is late; as the window's test.
@@ -505,4 +505,28 @@ test("with the On hold toggle, an open epic on hold is drawn dimmed, below the r
   assert.equal(rows.find((r) => r.line.number === "#42").line2, "On hold");
   // A click on the mark opens the epic.
   assert.equal(t.hit({ x: axis.x(now) + t.heldMarkWidth, y: t.rowTop(by["#42"].row) + 4 }, lines, axis)?.number, "#42");
+});
+
+test("planning bands use current direct and child membership without hiding other epics", () => {
+  const timeline = { epics: [
+    epic(1, [child(10, { started: -3 }), child(11, { started: -2 })]),
+    epic(2, [child(20, { started: -1 })]),
+  ], releases: [] };
+  const ref = (n) => item(n).node.ref;
+  const goals = [
+    { ref: "goal:delivery", title: "Delivery", issueRefs: [ref(1), ref(10), ref(11)] },
+    { ref: "goal:old-host", title: "Old host" },
+  ];
+  const lanes = [
+    { ref: "lane:launch", title: "Launch", issues: [{ ref: ref(11) }] },
+    { ref: "lane:empty", title: "Empty", issues: [] },
+  ];
+  const lines = t.timelineLines(timeline, now);
+  const membership = t.planningBands(timeline, goals, lanes);
+  const grouped = t.planningLayout(lines, membership);
+  assert.deepEqual(grouped.bands.map((band) => band.document?.title), ["Goal: Delivery", "Lane: Launch", undefined]);
+  assert.deepEqual(grouped.lines.map((line) => [line.epic, line.row]), [[ref(1), 0], [ref(1), 1], [ref(2), 2]]);
+  assert.equal(new Set(grouped.lines.map((line) => line.id)).size, 3);
+  assert.deepEqual(grouped.lines.slice(0, 2).map((line) => line.work), [lines[0].work, lines[0].work]);
+  assert.deepEqual(t.planningLayout(lines, t.planningBands(timeline, [], [])).lines, t.layout(lines));
 });

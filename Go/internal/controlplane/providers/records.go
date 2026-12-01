@@ -12,7 +12,7 @@ import (
 )
 
 // KindCommands is the one provider kind, as ProviderRecord.Kind says it: the command
-// provider Agent Loops ships (workspace-commands). The MCP server kinds, "stdio" and
+// provider Dragon Rider ships (workspace-commands). The MCP server kinds, "stdio" and
 // "http", were removed (#6623).
 const KindCommands = "commands"
 

@@ -5,6 +5,20 @@ import Testing
 /// Which blocks of a message go in one selectable text (#5155).
 @Suite("Markdown prose runs")
 struct MarkdownProseTests {
+    @Test(arguments: [
+        ["Fixed **sign-in** in [the web app](https://example.com) and updated `auth.ts`.",
+         "Fixed sign-in in the web app and updated auth.ts."],
+        ["## Results\n\n- *Passed*\n- Read [the **report**](https://example.com/a(b))\n\n1. Check `a_b`",
+         "Results Passed Read the report Check a_b"],
+        ["[Read the report](https://example.com/" + String(repeating: "x", count: 250) + "). All done.",
+         "Read the report. All done."],
+        ["Wrote the report and checked a_b.", "Wrote the report and checked a_b."],
+        ["First line\nsecond line", "First line second line"],
+    ])
+    func previewKeepsReadableWords(example: [String]) {
+        #expect(MarkdownBlock.previewText(example[0]) == example[1])
+    }
+
     @Test func aPromptOfParagraphsAndAListIsOneRun() {
         let blocks = MarkdownBlock.parse("One.\n\nTwo.\n\nThree.\n\n- a\n- b\n\n# After")
         #expect(MarkdownBlock.segments(blocks) == [.prose(0..<blocks.count)])

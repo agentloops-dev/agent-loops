@@ -164,7 +164,7 @@ test("a machine's need goes offline, stopped, set-up, update, sign-in", () => {
   assert.deepEqual(machineNeed(row("offline", workspace({ workspaceState: "running" })), false, []), { kind: "offline" });
   assert.deepEqual(machineNeed(row("failed"), false, []), { kind: "setupFailed" });
   assert.deepEqual(machineNeed(row("needsUpdate"), true, [notSignedIn]), { kind: "update" });
-  const runtimes = [notSignedIn, rt("Codex", available, { signedIn: false }), rt("Grok", available, { signedIn: false, relayed: true }),
+  const runtimes = [notSignedIn, rt("Codex", available, { signedIn: false }), rt("Grok", available, { signedIn: true }),
     rt("Copilot", available, { signedIn: true }), rt("OpenCode", { missing: { lookedIn: [] } })];
   assert.deepEqual(machineNeed(row("online"), true, runtimes), { kind: "signIn", runtimes: ["Claude", "Codex"] });
 });

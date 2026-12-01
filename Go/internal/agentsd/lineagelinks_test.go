@@ -47,6 +47,7 @@ func TestLineageFromLabelsHelpersAndArchive(t *testing.T) {
 	parent := seeded(t, d, folder, nil)
 	child := seeded(t, d, folder, func(a *wire.Agent) {
 		a.StartedByAgent = &parent.ID
+		a.LegacyRefScope = &wire.SessionRefScope{Provider: "github", Instance: "github.com", ScopeKind: "repository", ScopeID: "alexec/agents"}
 		a.Labels = []wire.SessionLabel{{Value: "#12", Owner: wire.SessionLabelOwnerPerson}, {Value: "ENG-4", Owner: wire.SessionLabelOwnerPerson}, {Value: "lane"}}
 	})
 	d.noteLineage(nil, child)
@@ -59,19 +60,13 @@ func TestLineageFromLabelsHelpersAndArchive(t *testing.T) {
 	if _, err := d.setSessionLabels(child.ID, map[string]json.RawMessage{"add": json.RawMessage(`["P#40"]`)}); err != nil {
 		t.Fatal(err)
 	}
-	d.change(child.ID, func(a *wire.Agent) {
-		var kept []wire.SessionLabel
-		for _, l := range a.Labels {
-			if l.Value != "#12" {
-				kept = append(kept, l)
-			}
-		}
-		a.Labels = kept
-	})
+	if _, err := d.setLabels(wire.SetLabelsRequest{AgentID: child.ID, Remove: []string{"#12"}}); err != nil {
+		t.Fatal(err)
+	}
 	wantLinks(t, active(d, s),
 		p.Ref+" started "+s.Ref+" (helper)",
 		s.Ref+" works-on linear:issue:eng#ENG-4 (start)",
-		s.Ref+" works-on github:pr:alexec/agents#40 (agent)")
+		s.Ref+" works-on github:pr:alexec/agents#40 ("+sessionRefSource+")")
 
 	if err := d.archive(child.ID); err != nil {
 		t.Fatal(err)

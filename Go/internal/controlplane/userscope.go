@@ -116,6 +116,19 @@ func (m *Methods) setUserSettingsPart(ctx context.Context, params json.RawMessag
 	var fields map[string]json.RawMessage
 	// Request read these params already: they are an object.
 	_ = json.Unmarshal(params, &fields)
+	if request.ExpectedRevision != nil {
+		if request.Part != wire.UserSettingsPartNameAuto {
+			return nil, fail(invalidParams, "Only Auto selection takes an expected revision.")
+		}
+		changed, saved, err := book.PatchAuto(ctx, user, fields["value"], *request.ExpectedRevision)
+		if err != nil {
+			return nil, userFailure(err)
+		}
+		if changed {
+			m.s.userChanged(user, []wire.UserSettingsPartName{request.Part}, false, from.Client)
+		}
+		return wire.UserSettingsPartSaved{Auto: saved}, nil
+	}
 	var envBefore json.RawMessage
 	if request.Part == wire.UserSettingsPartNameEnvironment {
 		if had, err := book.Settings(ctx, user); err == nil {

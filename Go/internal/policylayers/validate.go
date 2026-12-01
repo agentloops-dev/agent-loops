@@ -102,7 +102,26 @@ func validateRules(r wire.PolicyRules) error {
 }
 
 // validateEnums checks that sandbox and marketplaces.customServers have a known value.
+// ValidateSessionEnvironments checks the same names in every policy layer.
+func ValidateSessionEnvironments(environments []wire.MachineEnvironment) error {
+	if len(environments) > 4 {
+		return fmt.Errorf("choose at most four session environments")
+	}
+	for _, environment := range environments {
+		switch environment {
+		case wire.MachineEnvironmentDevelopment, wire.MachineEnvironmentTest,
+			wire.MachineEnvironmentStaging, wire.MachineEnvironmentProduction:
+		default:
+			return fmt.Errorf("choose development, test, staging or production for session environments")
+		}
+	}
+	return nil
+}
+
 func validateEnums(r wire.PolicyRules) error {
+	if err := ValidateSessionEnvironments(r.SessionEnvironments); err != nil {
+		return err
+	}
 	if r.Sandbox != nil && !isKnownSandbox(*r.Sandbox) {
 		return fmt.Errorf("policylayers: unknown sandbox %q", *r.Sandbox)
 	}

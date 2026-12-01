@@ -107,7 +107,7 @@ struct ControlUplinkTests {
         await eventually { dials.all.first?.lines(on: 0).first?.contains(DaemonAPI.Method.hostHello) == true }
     }
 
-    @Test func aWindowsChannelAndAPhonesMayBothLend() async throws {
+    @Test func aWindowAndAPhoneCanBothListRuntimes() async throws {
         let heard = Heard()
         let dials = Dials()
         let (_, uplink) = host(heard: heard, dials: dials)
@@ -120,15 +120,15 @@ struct ControlUplinkTests {
         try control.open(2, device: phone)
         await eventually { uplink.openChannels == [1, 2] }
 
-        try control.ask(1, id: 1, DaemonAPI.Method.credentialsOffer)
-        try control.ask(2, id: 1, DaemonAPI.Method.credentialsOffer)
+        try control.ask(1, id: 1, DaemonAPI.Method.runtimesList)
+        try control.ask(2, id: 1, DaemonAPI.Method.runtimesList)
         try control.ask(2, id: 2, DaemonAPI.Method.agentsList)
         await eventually { control.lines(on: 1).count == 1 && control.lines(on: 2).count == 2 }
 
         #expect(control.lines(on: 1).first?.contains(#""ok":true"#) == true)
         #expect(control.lines(on: 2).allSatisfy { $0.contains(#""ok":true"#) })
-        let lends = heard.all.filter { $0.method == DaemonAPI.Method.credentialsOffer }
-        #expect(Set(lends.map(\.role)) == [.control, .device])
+        let runtimeLists = heard.all.filter { $0.method == DaemonAPI.Method.runtimesList }
+        #expect(Set(runtimeLists.map(\.role)) == [.control, .device])
         // The device's channel is that device, as the bridge would have made it.
         let list = heard.all.first { $0.method == DaemonAPI.Method.agentsList }
         #expect(list?.role == .device)

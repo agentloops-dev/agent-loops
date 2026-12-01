@@ -42,7 +42,7 @@ func invalidParams(message string) *RPCError { return &RPCError{-32602, message}
 // Property is one argument of a tool.
 type Property struct {
 	Name        string
-	Kind        string // "string" or "object"
+	Kind        string // "string", "object" or "boolean"
 	Description string
 	MaxLength   int
 }
@@ -119,22 +119,33 @@ func (t Tool) check(arguments any) (map[string]any, error) {
 			}
 			return nil, invalidParams("unknown argument " + key + "; takes " + strings.Join(names, ", "))
 		}
-		switch property.Kind {
-		case "object":
-			if _, ok := given[key].(map[string]any); !ok {
-				return nil, invalidParams(key + " must be an object")
-			}
-		default:
-			s, ok := given[key].(string)
-			if !ok {
-				return nil, invalidParams(key + " must be a string")
-			}
-			if property.MaxLength > 0 && utf8.RuneCountInString(s) > property.MaxLength {
-				return nil, invalidParams(fmt.Sprintf("%s is over %d characters", key, property.MaxLength))
-			}
+		if err := property.check(given[key]); err != nil {
+			return nil, err
 		}
 	}
 	return given, nil
+}
+
+func (p Property) check(value any) error {
+	switch p.Kind {
+	case "boolean":
+		if _, ok := value.(bool); !ok {
+			return invalidParams(p.Name + " must be a boolean")
+		}
+	case "object":
+		if _, ok := value.(map[string]any); !ok {
+			return invalidParams(p.Name + " must be an object")
+		}
+	default:
+		s, ok := value.(string)
+		if !ok {
+			return invalidParams(p.Name + " must be a string")
+		}
+		if p.MaxLength > 0 && utf8.RuneCountInString(s) > p.MaxLength {
+			return invalidParams(fmt.Sprintf("%s is over %d characters", p.Name, p.MaxLength))
+		}
+	}
+	return nil
 }
 
 // Server is the command provider as an MCP server.
@@ -175,6 +186,25 @@ func NewServer(config Config, timing Timing, run Runner, version string) *Server
 		tools = append(tools, Tool{Name: "workspace_delete", Title: "Delete a workspace",
 			Description: "Deletes the workspace and everything on it.", Properties: id, Required: []string{"id"},
 			Annotations: map[string]any{"destructiveHint": true}})
+	}
+	if config.Making.JoinMarker != nil {
+		tools = append(tools, Tool{Name: "workspace_join_marker", Title: "Signal a pending join",
+			Description: "Set or clear a public join retry marker on the workspace.",
+			Properties: []Property{id[0],
+				{Name: "marker", Kind: "string", MaxLength: 64},
+				{Name: "remove", Kind: "boolean"},
+			}, Required: []string{"id", "marker"}})
+	}
+	if config.groups != nil {
+		cursor := Property{Name: "cursor", Kind: "string", MaxLength: 512}
+		group := Property{Name: "id", Kind: "string", MaxLength: 512, Description: "The group ID from groups_list."}
+		tools = append(tools,
+			Tool{Name: "groups_list", Title: "List machine groups", Properties: []Property{cursor}, Annotations: readOnly},
+			Tool{Name: "group_members", Title: "List group members", Properties: []Property{group, cursor}, Required: []string{"id"}, Annotations: readOnly})
+		if config.groupHistory {
+			tools = append(tools, Tool{Name: "group_history", Title: "List group scaling events",
+				Properties: []Property{group, cursor}, Required: []string{"id"}, Annotations: readOnly})
+		}
 	}
 	return &Server{Provider: &Provider{Config: config, Timing: timing, Run: run}, Version: version, tools: tools}
 }
@@ -265,36 +295,65 @@ func (s *Server) call(tool Tool, arguments any) (any, error) {
 	case "workspace_options":
 		result = map[string]any{"schema": p.Config.Making.Form(p)}
 	case "workspace_create":
-		name, _ := args["name"].(string)
-		options, _ := args["options"].(map[string]any)
-		firstBoot, _ := args["firstBoot"].(string)
-		rootBoot, _ := args["rootBoot"].(string)
-		var w Workspace
-		var said []string
-		if w, said, err = p.CreateRooted(name, options, firstBoot, rootBoot); err == nil {
-			result = map[string]any{"workspace": w.JSON(), "firstBootRuns": p.Config.Making.FirstBootRuns(),
-				"rootBootRuns": p.Config.Making.RootBootRuns()}
-			if len(said) > 0 {
-				lines := make([]any, len(said))
-				for i, line := range said {
-					lines[i] = line
-				}
-				result["said"] = lines
-			}
-		}
+		result, err = p.createResult(args)
 	case "workspace_delete":
 		if err = p.Delete(id); err == nil {
+			result = map[string]any{}
+		}
+	case "groups_list", "group_members", "group_history":
+		cursor, _ := args["cursor"].(string)
+		result, err = p.Config.groups(p, tool.Name, id, cursor)
+	case "workspace_join_marker":
+		marker, _ := args["marker"].(string)
+		remove, _ := args["remove"].(bool)
+		if err = p.Config.Making.JoinMarker(p, id, marker, remove); err == nil {
 			result = map[string]any{}
 		}
 	}
 	if err != nil {
 		if failure, ok := err.(Failure); ok {
-			return map[string]any{"content": []any{map[string]any{"type": "text", "text": failure.Reason}}, "isError": true}, nil
+			return toolFailure(tool.Name, result, failure), nil
 		}
 		return nil, err
 	}
 	return map[string]any{"content": []any{map[string]any{"type": "text", "text": string(encode(result))}},
 		"structuredContent": result}, nil
+}
+
+// createResult keeps the boot details when create succeeds but the listing is delayed.
+func (p *Provider) createResult(args map[string]any) (map[string]any, error) {
+	name, _ := args["name"].(string)
+	options, _ := args["options"].(map[string]any)
+	firstBoot, _ := args["firstBoot"].(string)
+	rootBoot, _ := args["rootBoot"].(string)
+	workspace, said, err := p.CreateRooted(name, options, firstBoot, rootBoot)
+	failure, _ := err.(Failure)
+	if err != nil && !failure.CreateAccepted {
+		return nil, err
+	}
+	result := map[string]any{"firstBootRuns": p.Config.Making.FirstBootRuns(),
+		"rootBootRuns": p.Config.Making.RootBootRuns()}
+	if err == nil {
+		result["workspace"] = workspace.JSON()
+	} else {
+		result["createAccepted"] = true
+	}
+	if len(said) > 0 {
+		result["said"] = said
+	}
+	return result, err
+}
+
+func toolFailure(tool string, result map[string]any, failure Failure) map[string]any {
+	reply := map[string]any{"content": []any{map[string]any{"type": "text", "text": failure.Reason}}, "isError": true}
+	if tool == "workspace_create" || tool == "workspaces_list" || tool == "workspace_join_marker" {
+		if result == nil {
+			result = map[string]any{}
+		}
+		result["retryCreate"] = failure.Again
+		reply["structuredContent"] = result
+	}
+	return reply
 }
 
 // encode is v as JSON with its keys sorted and nothing escaped for HTML.

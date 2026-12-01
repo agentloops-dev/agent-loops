@@ -88,7 +88,7 @@ public struct SessionSecretRemoveRequest: Codable, Sendable, Hashable {
     }
 }
 
-/// The words of a secret for this session only, on the card and in Settings ▸ Secrets; the
+/// The words of a secret for this session only, on the card and in Status ▸ Secrets; the
 /// web page's are the same, in `Web/src/model/sessionSecrets.ts`.
 public enum SessionSecretWords {
     /// The card's checkbox, and the sheet's title.

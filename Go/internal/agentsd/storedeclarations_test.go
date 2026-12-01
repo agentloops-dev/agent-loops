@@ -175,12 +175,6 @@ func TestTheOneRecordFilesAreRefusedOverTheirMost(t *testing.T) {
 		t.Fatalf("suspended.json before did not stay: %d bytes", len(b))
 	}
 
-	home := t.TempDir()
-	must(t, writeChecks(home, checksRecord{Suggestions: []checkSuggestion{{Title: "t"}}}))
-	refusedForTheLimit(t, writeChecks(home, checksRecord{Suggestions: []checkSuggestion{{Title: strings.Repeat("t", checksMost)}}}))
-	if got := readChecks(home); len(got.Suggestions) != 1 || got.Suggestions[0].Title != "t" {
-		t.Fatalf("suggestions.json before did not stay: %d", len(got.Suggestions))
-	}
 }
 
 // The set-up reports' .sent offset is one number: the largest is within its 20 bytes.

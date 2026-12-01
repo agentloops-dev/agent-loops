@@ -54,17 +54,6 @@ func int64Of(n *int) *int64 {
 }
 
 // hostIDs is a record's map of host ids on the wire; nil when it holds none.
-func hostIDs(m map[string]string) map[string]wire.MachineRef {
-	if len(m) == 0 {
-		return nil
-	}
-	out := make(map[string]wire.MachineRef, len(m))
-	for k, v := range m {
-		out[k] = wire.MachineRef(v)
-	}
-	return out
-}
-
 // clientOnWire is a ClientRecord as clients/list answers it.
 func clientOnWire(c records.ClientRecord) wire.ClientRecord {
 	return wire.ClientRecord{ID: wire.UUID(c.ID), Name: c.Name, Kind: wire.ClientKind(c.Kind), PublicKey: c.PublicKey,

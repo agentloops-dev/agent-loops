@@ -12,6 +12,9 @@ import (
 // Any other system (oci, testflight, github) is a referenced artifact, whose bytes are not.
 const System = "agents"
 
+// MaxDeployRefs is the most stored artifact versions one deploy can name for lineage.
+const MaxDeployRefs = 10
+
 // Ref is <system>:artifact:<topic>#<id>. For a stored artifact the id is the artifact's id,
 // a name that moves with its head, or a version's "sha256:<manifest digest>", which does not.
 type Ref struct {

@@ -69,7 +69,7 @@ func openLinuxRelease(current, arch, version, work, file string) (string, error)
 		return "", err
 	}
 	if err := linuxrelease.Unpack(file, out, arch, selfUpdateLimit); err != nil {
-		return "", fmt.Errorf("Agent Loops could not unpack release %s: %w", version, err) //nolint:staticcheck // ST1005: the person reads it as the update's message
+		return "", fmt.Errorf("Dragon Rider could not unpack release %s: %w", version, err) //nolint:staticcheck // ST1005: the person reads it as the update's message
 	}
 	_ = os.Remove(file)
 	host := filepath.Join(out, "agentsd-linux-"+arch)
@@ -82,7 +82,7 @@ func openLinuxRelease(current, arch, version, work, file string) (string, error)
 		return "", err
 	}
 	if err := os.Rename(host, filepath.Join(filepath.Dir(current), name)); err != nil {
-		return "", fmt.Errorf("Agent Loops could not put release %s beside itself: %w", version, err) //nolint:staticcheck // ST1005: the person reads it as the update's message
+		return "", fmt.Errorf("Dragon Rider could not put release %s beside itself: %w", version, err) //nolint:staticcheck // ST1005: the person reads it as the update's message
 	}
 	next := filepath.Join(work, "current")
 	if err := os.Symlink(name, next); err != nil {

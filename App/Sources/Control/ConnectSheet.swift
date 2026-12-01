@@ -29,7 +29,7 @@ struct ConnectSheet: View {
     private var isHostCode: Bool { if case .host = parsed?.purpose { true } else { false } }
 
     private var hostCodeWords: String {
-        "This is a code for a machine. Give it to the Mac or Linux machine that should run the agents. To connect this window, use a code from Pair a Mac."
+        "This is a code for a machine. Give it to the Mac or Linux machine that should run the agents. To connect this window, use a Mac code from Pair a Client…."
     }
 
     var body: some View {
@@ -56,8 +56,8 @@ struct ConnectSheet: View {
                 }
             }
             .frame(maxWidth: .infinity, alignment: .leading)
-            .background(.background, in: RoundedRectangle(cornerRadius: 10))
-            .overlay { RoundedRectangle(cornerRadius: 10).strokeBorder(Color.secondary.opacity(0.25)) }
+            .background(.background, in: RoundedRectangle(cornerRadius: Paper.Radius.card))
+            .overlay { RoundedRectangle(cornerRadius: Paper.Radius.card).strokeBorder(Color.secondary.opacity(0.25)) }
 
             // With no code (#995): sign in as a person the control plane knows, with the
             // organisation's own providers first in it (#1002, FR-026). First (#2097); the code

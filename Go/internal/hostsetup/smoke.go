@@ -3,11 +3,13 @@ package hostsetup
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"net/url"
 	"os"
 	"path/filepath"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/agentloops-dev/agent-loops/Go/wire"
@@ -19,26 +21,40 @@ const SmokePrompt = "This is a check that this machine can run you. Reply with o
 // SmokeTimeout is how long step 8 waits for the answer (the spec: 2 minutes).
 const SmokeTimeout = 2 * time.Minute
 
+// SmokeLabel identifies machine setup sessions.
+const SmokeLabel = "machine-smoke"
+
+// OpenCodeSmokeModel selects a model that uses the ChatGPT sign-in from setup.
+func OpenCodeSmokeModel(options []wire.ConfigOption) *string {
+	return smokeModel(options, "openai")
+}
+
 var cheapWords = []string{"haiku", "nano", "flash-lite", "lite", "mini", "flash", "small"}
 
 // CheapestModel is the cheapest model a runtime offers, by the first of cheapWords that any
 // of its models carries, or nil (the runtime's own default) when none does.
 func CheapestModel(options []wire.ConfigOption) *string {
-	var model *wire.ConfigOption
+	return smokeModel(options, "")
+}
+
+func smokeModelOption(options []wire.ConfigOption) *wire.ConfigOption {
 	for i := range options {
 		if options[i].Type == "select" && options[i].Category != nil && *options[i].Category == "model" {
-			model = &options[i]
-			break
+			return &options[i]
 		}
 	}
-	if model == nil {
-		for i := range options {
-			if options[i].Type == "select" && options[i].ID == "model" {
-				model = &options[i]
-				break
-			}
+	for i := range options {
+		if options[i].Type == "select" && options[i].ID == "model" {
+			return &options[i]
 		}
 	}
+	return nil
+}
+
+// smokeModel can limit the smoke session to one provider. With a provider, use its
+// first model if none matches the usual preferences.
+func smokeModel(options []wire.ConfigOption, provider string) *string {
+	model := smokeModelOption(options)
 	if model == nil {
 		return nil
 	}
@@ -58,7 +74,7 @@ func CheapestModel(options []wire.ConfigOption) *string {
 			}
 			_ = json.Unmarshal(item, &c)
 			var v string
-			if json.Unmarshal(c.Value, &v) == nil {
+			if json.Unmarshal(c.Value, &v) == nil && (provider == "" || strings.HasPrefix(v, provider+"/")) {
 				choices = append(choices, choice{v, strings.ToLower(v + " " + c.Name)})
 			}
 			if len(c.Options) > 0 {
@@ -75,6 +91,9 @@ func CheapestModel(options []wire.ConfigOption) *string {
 			}
 		}
 	}
+	if provider != "" && len(choices) > 0 {
+		return &choices[0].value
+	}
 	return nil
 }
 
@@ -85,44 +104,6 @@ func call[T any](d Deps, method string, params any) (T, error) {
 		return out, err
 	}
 	return out, json.Unmarshal(raw, &out)
-}
-
-// waitSignedIn waits until the runtime says it is available. A runtime that needs a sign-in
-// is step 7's: this step says nothing until it is done, as the control plane takes step 8
-// only after step 7.
-func waitSignedIn(ctx context.Context, d Deps, runtime string) error {
-	deadline := time.Now().Add(d.SignInWait)
-	for {
-		raw, err := d.Call(wire.CallRuntimesList.Name, wire.Empty{})
-		if err != nil {
-			return err
-		}
-		var all []wire.RuntimeStatus
-		if err := json.Unmarshal(raw, &all); err != nil {
-			return err
-		}
-		known := false
-		for _, r := range all {
-			if r.Runtime.ID != runtime {
-				continue
-			}
-			known = true
-			if r.Availability.Available != nil {
-				return nil
-			}
-		}
-		if !known {
-			return fmt.Errorf("the host does not know a runtime called %s", runtime)
-		}
-		if time.Now().After(deadline) {
-			return fmt.Errorf("%s was not signed in within %s", runtime, d.SignInWait)
-		}
-		select {
-		case <-ctx.Done():
-			return ctx.Err()
-		case <-time.After(d.Poll):
-		}
-	}
 }
 
 // ScratchProjectOf is the folder the smoke session runs in when the machine has no project:
@@ -153,18 +134,10 @@ func smokeFolder(o Options) (folder string, cleanup func(), err error) {
 	return scratch, func() { _ = os.RemoveAll(scratch) }, nil
 }
 
-// Smoke is step 8: one short session with the cheapest model of the first runtime, in the
-// first project (else a scratch project of its own, never the machine user's home), with a
-// fixed prompt. It must answer and end
-// its turn; the step says the time to the first word. The session is archived at the end,
-// whatever came of it. A step that failed says the runtime's own error, after SmokeTimeout.
+// Smoke starts an Auto session on this machine. All attempts share one timeout.
 func Smoke(ctx context.Context, o Options, d Deps, rep *Reporter, say func(string, ...any)) error {
 	d.defaults()
 	step := wire.MachineSetupStepIDSmoke
-	runtime := DefaultRuntimes[0]
-	if len(o.Runtimes) > 0 {
-		runtime = o.Runtimes[0]
-	}
 	fail := func(err error) error {
 		rep.Say(step, wire.MachineSetupStateFailed, "", err.Error())
 		say("%s: %v", step, err)
@@ -175,80 +148,202 @@ func Smoke(ctx context.Context, o Options, d Deps, rep *Reporter, say func(strin
 		return fail(err)
 	}
 	defer cleanup()
-	if err := waitSignedIn(ctx, d, runtime); err != nil {
-		// Not step 8's failure: it did not begin. Step 7 says why the runtime is not signed in.
-		say("Smoke session: not started: %v", err)
-		return fmt.Errorf("smoke session: %w", err)
+	timeout := fmt.Errorf("the session did not answer and finish in %s", d.SmokeWait)
+	ctx, cancel := context.WithTimeoutCause(ctx, d.SmokeWait, timeout)
+	defer cancel()
+	// An RPC can still be in progress at the deadline. Report the failure then,
+	// and keep waiting for the RPC so a late start can still be archived.
+	var reportMu sync.Mutex
+	var last, timedOut error
+	var finished bool
+	reportTimeout := func() error {
+		reportMu.Lock()
+		defer reportMu.Unlock()
+		if !finished && timedOut == nil {
+			timedOut = context.Cause(ctx)
+			if timedOut == timeout && last != nil {
+				timedOut = fmt.Errorf("%w: %s", timeout, last)
+			}
+			rep.Say(step, wire.MachineSetupStateFailed, "", timedOut.Error())
+		}
+		return timedOut
 	}
-	rep.Say(step, wire.MachineSetupStateRunning, "Starting a session with "+runtime, "")
-	cwd := wire.URL((&url.URL{Scheme: "file", Path: folder}).String())
-	opts, err := call[wire.OptionsResponse](d, wire.CallAgentsOptions.Name, wire.OptionsRequest{RuntimeID: runtime, Cwd: cwd, McpServers: []wire.MCPServer{}})
-	if err != nil {
-		return fail(err)
+	stopReport := context.AfterFunc(ctx, func() { _ = reportTimeout() })
+	defer stopReport()
+	report := func(update func()) {
+		reportMu.Lock()
+		defer reportMu.Unlock()
+		if ctx.Err() == nil {
+			update()
+		}
 	}
-	start := wire.StartRequest{RuntimeID: runtime, Cwd: cwd, Prompt: SmokePrompt, DraftID: &opts.DraftID,
-		Attachments: []wire.Attachment{}, AdditionalDirectories: []wire.URL{}, McpServers: []wire.MCPServer{},
-		Labels: []string{"machine-smoke"}}
-	model := CheapestModel(opts.Options)
-	if model != nil {
-		raw, _ := json.Marshal(*model)
-		start.StartOptions = wire.StartOptions{Values: map[string]wire.JSONValue{"model": raw}}
+	complete := func(err error, detail string) bool {
+		reportMu.Lock()
+		defer reportMu.Unlock()
+		if ctx.Err() != nil {
+			return false
+		}
+		finished = true
+		if err != nil {
+			rep.Say(step, wire.MachineSetupStateFailed, "", err.Error())
+		} else {
+			rep.Say(step, wire.MachineSetupStateDone, detail, "")
+		}
+		return true
 	}
+	result := runSmokeAttempts(ctx, d, folder, rep.retryWake(step), func(detail string) {
+		report(func() { rep.Say(step, wire.MachineSetupStateRunning, detail, "") })
+	}, func(detail string) {
+		if complete(nil, detail) {
+			say("Smoke session: %s", detail)
+		}
+	}, func(err error) {
+		report(func() { last = err })
+	}, func(next time.Time, detail string) {
+		report(func() { rep.retry(step, next, detail) })
+		say("Smoke session: %s", detail)
+	})
+	if finished {
+		return nil
+	}
+	if !complete(result, "") {
+		result = reportTimeout()
+	}
+	say("%s: %v", step, result)
+	return fmt.Errorf("%s: %w", step, result)
+}
+
+// runSmokeAttempts retries only a spent allowance or a transient runtime failure.
+func runSmokeAttempts(ctx context.Context, d Deps, folder string, wake func(time.Time) bool,
+	progress, done func(string), remember func(error), reportRetry func(time.Time, string)) error {
 	began := time.Now()
+	retry := setupRetry{wake: wake}
+	spent := map[string]bool{}
+	for ctx.Err() == nil {
+		progress("Starting a session with Auto")
+		err := smokeAttempt(ctx, d, folder, began, progress, done)
+		if err == nil {
+			return nil
+		}
+		var allowance smokeAllowanceError
+		if errors.As(err, &allowance) {
+			if spent[allowance.runtime] {
+				return err
+			}
+			spent[allowance.runtime] = true
+			remember(err)
+			// The host marks this credential out before it stops the turn.
+			// A fresh Auto start can then pick another eligible runtime.
+			continue
+		}
+		var modelError smokeModelError
+		if !errors.As(err, &modelError) || !setupNetworkError(err) {
+			return err
+		}
+		remember(err)
+		if err := retry.wait(ctx, err, d.retryDelay, reportRetry); err != nil {
+			return err
+		}
+	}
+	return ctx.Err()
+}
+
+type smokeAllowanceError struct {
+	runtime string
+}
+
+func (e smokeAllowanceError) Error() string { return e.runtime + " ran out of allowance" }
+
+// smokeModelError carries the runtime's reason from a session that has ended.
+type smokeModelError string
+
+func (e smokeModelError) Error() string { return string(e) }
+
+func smokeAttempt(ctx context.Context, d Deps, folder string, began time.Time, progress, done func(string)) error {
+	cwd := wire.URL((&url.URL{Scheme: "file", Path: folder}).String())
+	start := wire.StartRequest{RuntimeID: "auto", Cwd: cwd, Prompt: SmokePrompt,
+		Attachments: []wire.Attachment{}, AdditionalDirectories: []wire.URL{}, McpServers: []wire.MCPServer{},
+		Labels: []string{SmokeLabel}, Levels: &wire.Levels{Model: new(wire.ModelLevelFast)}}
 	id, err := call[wire.UUID](d, wire.CallAgentsStart.Name, start)
 	if err != nil {
-		return fail(err)
+		return err
 	}
 	// Archive at the end, also when the run was cut off.
 	defer func() {
 		_, _ = d.Call(wire.CallAgentsArchive.Name, wire.AgentRequest{AgentID: id})
 	}()
 
-	deadline := began.Add(d.SmokeWait)
 	var first time.Duration
-	for {
-		agents, err := call[[]wire.Agent](d, wire.CallAgentsList.Name, wire.ListRequest{})
+	for ctx.Err() == nil {
+		agents, err := call[[]wire.Agent](d, wire.CallAgentsList.Name, wire.ListRequest{AgentID: &id})
 		if err != nil {
-			return fail(err)
+			return err
 		}
 		agent := findAgent(agents, id)
 		if agent == nil {
-			return fail(fmt.Errorf("the session is not on the host any more"))
+			return errors.New("the session is not on the host any more")
 		}
 		page, err := call[wire.TranscriptPage](d, wire.CallAgentsTranscript.Name, wire.TranscriptRequest{AgentID: id, Limit: 200})
 		if err != nil {
-			return fail(err)
+			return err
 		}
-		answered, finished := smokeReplied(page.Entries)
+		if err := ctx.Err(); err != nil {
+			return err
+		}
+		answered := smokeReplied(page.Entries)
 		if answered && first == 0 {
 			first = time.Since(began)
-			rep.Say(step, wire.MachineSetupStateRunning, "First word after "+shortDuration(first), "")
+			progress("First word after " + shortDuration(first))
 		}
-		ended := agent.State == wire.AgentStateFinished || agent.State == wire.AgentStateStopped || agent.State == wire.AgentStateArchived
-		switch {
-		case answered && (finished || ended):
-			text := smokeAnswered(first, finished, model)
-			rep.Say(step, wire.MachineSetupStateDone, text, "")
-			say("Smoke session: %s", text)
-			return nil
-		case ended:
-			why := "the session ended with no answer"
-			if agent.EndedReason != nil {
-				why += " (" + string(*agent.EndedReason) + ")"
+		switch agent.State {
+		case wire.AgentStateFinished, wire.AgentStateStopped, wire.AgentStateArchived:
+			if agent.EndedReason != nil && *agent.EndedReason == wire.EndedReasonAllowanceSpent {
+				return smokeAllowanceError{runtime: agent.RuntimeID}
 			}
-			return fail(fmt.Errorf("%s", why))
-		case agent.State == wire.AgentStateWaitingOnUser:
-			return fail(fmt.Errorf("the session stopped to ask a question; it was told to only say hello"))
-		}
-		if time.Now().After(deadline) {
-			return fail(fmt.Errorf("the session did not answer in %s", d.SmokeWait))
+			if problem := smokeFailure(page.Entries, agent.EndedReason); problem != nil {
+				return problem
+			}
+			if agent.State != wire.AgentStateFinished || !answered {
+				return errors.New("the session ended without an answer and a finished turn")
+			}
+			done("Answered with " + agent.RuntimeID + ", first word after " + shortDuration(first))
+			return nil
+		case wire.AgentStateWaitingOnUser:
+			return errors.New("the session stopped to ask a question; it was told to only say hello")
 		}
 		select {
 		case <-ctx.Done():
-			return fail(ctx.Err())
+			return ctx.Err()
 		case <-time.After(d.Poll):
 		}
 	}
+	return ctx.Err()
+}
+
+// smokeFailure reads the last error from the runtime. Some runtimes report the
+// failure as a notice and others return it as a runtime note.
+func smokeFailure(entries []wire.TranscriptEntry, reason *wire.EndedReason) error {
+	if reason == nil || *reason == wire.EndedReasonEndTurn {
+		return nil
+	}
+	switch *reason {
+	case wire.EndedReasonRateLimited:
+		return smokeModelError("HTTP 429: the runtime rate limit was reached")
+	case wire.EndedReasonRuntimeError, wire.EndedReasonProcessDied:
+		for i := len(entries) - 1; i >= 0; i-- {
+			kind := entries[i].Kind
+			if notice := kind.Notice; notice != nil && notice.Value.Severity == "error" {
+				if notice.Value.Detail != nil {
+					return smokeModelError(*notice.Value.Detail)
+				}
+				return smokeModelError(notice.Value.Title)
+			}
+			if note := kind.RuntimeNote; note != nil && setupNetworkError(errors.New(note.Value)) {
+				return smokeModelError(note.Value)
+			}
+		}
+	}
+	return fmt.Errorf("the session ended without completing the turn (%s)", *reason)
 }
 
 // findAgent is the session with this id in the host's list, or nil.
@@ -262,37 +357,14 @@ func findAgent(agents []wire.Agent, id wire.UUID) *wire.Agent {
 	return agent
 }
 
-// smokeReplied says whether the transcript has an answer with words, and whether the session
-// called finish_turn.
-func smokeReplied(entries []wire.TranscriptEntry) (answered, finished bool) {
+// smokeReplied reports whether the transcript has an answer with words.
+func smokeReplied(entries []wire.TranscriptEntry) bool {
 	for _, e := range entries {
-		switch {
-		case e.Kind.AgentMessage != nil && strings.TrimSpace(e.Kind.AgentMessage.Text) != "":
-			answered = true
-		case e.Kind.ToolCall != nil:
-			c := e.Kind.ToolCall.Value
-			name := c.Title
-			if c.Name != nil {
-				name = *c.Name
-			}
-			if strings.HasSuffix(name, "finish_turn") {
-				finished = true
-			}
+		if m := e.Kind.AgentMessage; m != nil && strings.TrimSpace(m.Text) != "" {
+			return true
 		}
 	}
-	return answered, finished
-}
-
-// smokeAnswered is the done line of step 8.
-func smokeAnswered(first time.Duration, finished bool, model *string) string {
-	text := "Answered, first word after " + shortDuration(first)
-	if !finished {
-		text += " (it did not call finish_turn)"
-	}
-	if model != nil {
-		text += ", model " + *model
-	}
-	return text
+	return false
 }
 
 func shortDuration(d time.Duration) string {

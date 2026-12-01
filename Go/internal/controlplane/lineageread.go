@@ -68,7 +68,11 @@ func (m *Methods) lineageReadMethod(ctx context.Context, method string, params j
 		if request.Depth != nil {
 			depth = int(*request.Depth)
 		}
-		return lineage.WalkOver(g.links, g.linksOf, g.stateNow, g.names.Ask(request.Node), depth), nil
+		node, err := m.addArtifactLineage(ctx, g, g.names.Ask(request.Node), request.Scope, m.callerPerson(from))
+		if err != nil {
+			return nil, err
+		}
+		return lineage.WalkOver(g.links, g.linksOf, g.stateNow, node, depth), nil
 	}
 	request, err := require[wire.LineageSessionsOnRequest](params, "LineageSessionsOnRequest")
 	if err != nil {
@@ -239,6 +243,7 @@ func (g *mergedLineage) sortLinks() {
 		links[i], hostOf[i] = g.links[at], g.hostOf[at]
 	}
 	g.links, g.hostOf = links, hostOf
+	clear(g.byNode)
 	for i, l := range g.links {
 		g.byNode[l.From] = append(g.byNode[l.From], i)
 		if l.To != l.From {

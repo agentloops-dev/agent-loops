@@ -343,6 +343,7 @@ public enum WorkPlan {
         let first = start.prompt.split(separator: "\n", maxSplits: 1).first.map(String.init) ?? start.prompt
         let lead = "Lead this epic"
         let prompt = "\(first)\n\n\(lead)" + (url.map { ": \($0)" } ?? ".")
-        return DaemonAPI.ForgeStart(prompt: prompt, labels: start.labels + (start.labels.contains("lead") ? [] : ["lead"]))
+        return DaemonAPI.ForgeStart(prompt: prompt, labels: start.labels + (start.labels.contains("lead") ? [] : ["lead"]),
+                                    worksOn: start.worksOn)
     }
 }

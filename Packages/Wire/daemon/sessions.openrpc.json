@@ -1264,6 +1264,27 @@
       }
     },
     {
+      "name": "agents/setRefs",
+      "x-capability": "agents.refs/1",
+      "paramStructure": "by-name",
+      "params": [
+        {
+          "name": "params",
+          "required": true,
+          "schema": {
+            "$ref": "schema/sessions.schema.json#/definitions/SetRefsRequest"
+          }
+        }
+      ],
+      "result": {
+        "name": "result",
+        "schema": {
+          "$ref": "schema/sessions.schema.json#/definitions/Agent"
+        }
+      },
+      "description": "Add or remove individual work refs by full identity. Reject a stale expected revision."
+    },
+    {
       "name": "agents/setSandbox",
       "x-capability": "agents/1",
       "tags": [
@@ -1418,7 +1439,7 @@
       "name": "agents/summarise",
       "x-capability": "session-summary/1",
       "tags": [],
-      "description": "A client opened the session in summary mode (#7321): when a turn has ended since the summary last read, write it again from the last text and the turns since, by one short call to the session's own runtime with its fastest model and no tools. It answers at once with the summary as it is (state writing while a write runs); agents/changed brings the new text. A session with no ended turn has no summary yet: the text is empty.",
+      "description": "Read the working agent's saved SITREP. With Session summary on and no SITREP saved, it also asks the session for one (a turn at rest, the next turn when running) and answers with state writing; concurrent calls share one request. If the ask fails the state is failed and a later call asks again. The text is empty until the first update.",
       "paramStructure": "by-name",
       "params": [
         {
@@ -2000,79 +2021,6 @@
         "name": "result",
         "schema": {
           "$ref": "schema/reports.schema.json#/definitions/CycleTimeHistory"
-        }
-      }
-    },
-    {
-      "name": "dailyChecks/changed",
-      "x-capability": "daily-checks/1",
-      "description": "The daily checks' control changed (#3355, #5853): by dailyChecks/setSettings, or by a change to the home folder's Daily checks workflow. Sent with every workflow change.",
-      "x-notification": true,
-      "tags": [
-        {
-          "name": "web"
-        }
-      ],
-      "paramStructure": "by-name",
-      "params": [
-        {
-          "name": "params",
-          "required": true,
-          "schema": {
-            "$ref": "schema/core.schema.json#/definitions/DailyChecksSettings"
-          }
-        }
-      ]
-    },
-    {
-      "name": "dailyChecks/setSettings",
-      "x-capability": "daily-checks/1",
-      "description": "Sets the daily checks' control (#3355, #5853): turns the home folder's Daily checks workflow on or off and sets how often it runs. It answers the settings as they now are.",
-      "tags": [
-        {
-          "name": "web"
-        }
-      ],
-      "paramStructure": "by-name",
-      "params": [
-        {
-          "name": "params",
-          "required": true,
-          "schema": {
-            "$ref": "schema/core.schema.json#/definitions/DailyChecksSettings"
-          }
-        }
-      ],
-      "result": {
-        "name": "result",
-        "schema": {
-          "$ref": "schema/core.schema.json#/definitions/DailyChecksSettings"
-        }
-      }
-    },
-    {
-      "name": "dailyChecks/settings",
-      "x-capability": "daily-checks/1",
-      "description": "The daily checks' control (#3355, #5853), read from the home folder's Daily checks workflow. dailyChecks/changed says when it changes.",
-      "tags": [
-        {
-          "name": "web"
-        }
-      ],
-      "paramStructure": "by-name",
-      "params": [
-        {
-          "name": "params",
-          "required": true,
-          "schema": {
-            "$ref": "schema/core.schema.json#/definitions/Empty"
-          }
-        }
-      ],
-      "result": {
-        "name": "result",
-        "schema": {
-          "$ref": "schema/core.schema.json#/definitions/DailyChecksSettings"
         }
       }
     },
@@ -2667,21 +2615,6 @@
       }
     },
     {
-      "name": "send/changed",
-      "x-capability": "send/1",
-      "x-notification": true,
-      "paramStructure": "by-name",
-      "params": [
-        {
-          "name": "params",
-          "required": true,
-          "schema": {
-            "$ref": "schema/machines.schema.json#/definitions/SendNotification"
-          }
-        }
-      ]
-    },
-    {
       "name": "sessions/adopt",
       "x-capability": "sessions/1",
       "paramStructure": "by-name",
@@ -2788,58 +2721,6 @@
           }
         }
       ]
-    },
-    {
-      "name": "suggestions/dismiss",
-      "x-capability": "suggestions/1",
-      "description": "Take a suggestion of the daily checks out of the sidebar's For Review (#3331) for good: the host keeps the dismissal, so For Review does not list it again, and the checks do not keep it again.",
-      "tags": [
-        {
-          "name": "web"
-        }
-      ],
-      "paramStructure": "by-name",
-      "params": [
-        {
-          "name": "params",
-          "required": true,
-          "schema": {
-            "$ref": "schema/sessions.schema.json#/definitions/SuggestionRequest"
-          }
-        }
-      ],
-      "result": {
-        "name": "result",
-        "schema": {
-          "$ref": "schema/core.schema.json#/definitions/Empty"
-        }
-      }
-    },
-    {
-      "name": "suggestions/start",
-      "x-capability": "suggestions/1",
-      "description": "Start on a suggestion of the daily checks in For Review (#3331): the host starts a session in its folder with its prompt, on the Auto runtime, and takes the suggestion out. The result is the new session's id.",
-      "tags": [
-        {
-          "name": "web"
-        }
-      ],
-      "paramStructure": "by-name",
-      "params": [
-        {
-          "name": "params",
-          "required": true,
-          "schema": {
-            "$ref": "schema/sessions.schema.json#/definitions/SuggestionRequest"
-          }
-        }
-      ],
-      "result": {
-        "name": "result",
-        "schema": {
-          "$ref": "schema/core.schema.json#/definitions/UUID"
-        }
-      }
     },
     {
       "name": "usage/history",

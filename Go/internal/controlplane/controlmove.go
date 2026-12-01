@@ -165,7 +165,7 @@ func (s *Service) moveChecks(ctx context.Context, h records.MachineRecord) (addr
 		return "", strings.Join(words, " ")
 	}
 	if facts.address == "" {
-		return "", "Agent Loops reaches this machine only by its tunnel. Clients need an address of its own to reach the control plane at: open its port, then try again."
+		return "", "Dragon Rider reaches this machine only by its tunnel. Clients need an address of its own to reach the control plane at: open its port, then try again."
 	}
 	if !keyed(h.PublicKey) {
 		return "", "This machine has no key to seal the control key to. Update it, then try again."

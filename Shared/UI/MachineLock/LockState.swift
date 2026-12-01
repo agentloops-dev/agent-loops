@@ -390,7 +390,8 @@ final class LockState {
         guard let after = try? await put(body, on: control, pins: pins, key: key, signerOnly: true) else { return shown }
         let text = MachineLock.inviteCode(shown.text, invite: invite.rawRepresentation, pin: after.pin)
         return DaemonAPI.ControlCodeShown(text: text, expires: shown.expires,
-                                          command: shown.command?.replacingOccurrences(of: shown.text, with: text))
+                                          command: shown.command?.replacingOccurrences(of: shown.text, with: text),
+                                          setupId: shown.setupId)
     }
 
     /// An invite works for five minutes, as a code does (D3).

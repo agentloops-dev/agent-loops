@@ -10,9 +10,9 @@ export const digitalOceanPreset = "digitalocean-api";
 export const doWords = {
   // W1
   guidedChip: "Guided",
-  rowSummary: "Connect your account; Agent Loops makes the droplet.",
+  rowSummary: "Connect your account; Dragon Rider makes the droplet.",
   // W2
-  intro: "Agent Loops makes droplets for your agents, and starts and stops them.",
+  intro: "Dragon Rider makes droplets for your agents, and starts and stops them.",
   howItWorks: "How it works",
   connectLine: "Connect your DigitalOcean account. Your browser opens DigitalOcean: sign in and choose Authorize.",
   connect: "Connect DigitalOcean…",
@@ -40,8 +40,8 @@ export const doWords = {
   connectedChip: "Connected",
   disconnectedChip: "Disconnected",
   reconnect: "Reconnect…",
-  disconnected: "DigitalOcean disconnected Agent Loops. Reconnect to start and stop its droplets.",
-  removeNote: "Agent Loops’s connection is revoked at DigitalOcean. Its droplets stay: delete them on DigitalOcean to stop paying for them.",
+  disconnected: "DigitalOcean disconnected Dragon Rider. Reconnect to start and stop its droplets.",
+  removeNote: "Dragon Rider’s connection is revoked at DigitalOcean. Its droplets stay: delete them on DigitalOcean to stop paying for them.",
 };
 
 /** What a refusal offers: Connect again, or the billing page and Check Again. */
@@ -52,7 +52,7 @@ export function refusal(reason: string | undefined, words: string): { text: stri
   switch (reason) {
     case "denied": return { text: "DigitalOcean did not connect: you chose Deny.", fix: "connect" };
     case "account_inactive": return { text: "Your DigitalOcean account cannot make droplets yet, such as when it has no payment method.", fix: "payment" };
-    case "scope_missing": return { text: "DigitalOcean gave Agent Loops less than it needs. Connect again, and keep every permission it asks for.", fix: "connect" };
+    case "scope_missing": return { text: "DigitalOcean gave Dragon Rider less than it needs. Connect again, and keep every permission it asks for.", fix: "connect" };
     case "expired": return { text: "That sign-in took too long, or was started somewhere else. Connect again.", fix: "connect" };
     case "disconnected": return { text: doWords.disconnected, fix: "connect" };
     default: return { text: words, fix: "connect" };

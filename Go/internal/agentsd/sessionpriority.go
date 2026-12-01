@@ -79,16 +79,17 @@ func (d *Daemon) issuePriority(n wire.LineageNode) (wire.SessionPriority, bool) 
 	return p, true
 }
 
-// labelIssues are the issues a's labels name: #n, a key (ENG-4), AB#n, and the issues each P#n's
-// pull request fixes or closes.
+// labelIssues supplies the scheduler with issues from typed refs and the legacy labels
+// that still use the existing forge cache. A PR contributes the issues it fixes or closes.
 func (d *Daemon) labelIssues(a wire.Agent) []wire.LineageNode {
 	folder := folderPath(&a)
 	var out []wire.LineageNode
-	for _, l := range a.Labels {
-		n, ok := d.labelNode(folder, l.Value)
-		if !ok {
-			continue
+	seen := make(map[wire.LineageNode]bool)
+	add := func(n wire.LineageNode) {
+		if seen[n] {
+			return
 		}
+		seen[n] = true
 		switch n.Kind {
 		case lineage.KindIssue:
 			out = append(out, n)
@@ -100,7 +101,39 @@ func (d *Daemon) labelIssues(a wire.Agent) []wire.LineageNode {
 			}
 		}
 	}
+	for _, ref := range a.WorksOn {
+		if n, ok := d.workRefCacheNode(folder, ref); ok {
+			add(n)
+		}
+	}
+	if a.RefsRevision == nil {
+		for _, label := range a.Labels {
+			if n, ok := d.labelNode(folder, label.Value); ok {
+				add(n)
+			}
+		}
+	} else if len(a.UnresolvedRefs) > 0 {
+		// Old links can still contribute while a label is unresolved. Do not
+		// infer new assignments from a folder's current origin.
+		for _, edge := range d.lineage().ActiveFrom(d.sessionNode(a.ID), lineage.RelWorksOn) {
+			if edge.Source != sessionRefSource {
+				add(edge.To)
+			}
+		}
+	}
 	return out
+}
+
+func (d *Daemon) workRefCacheNode(folder string, ref wire.SessionWorkRef) (wire.LineageNode, bool) {
+	if hasLegacyRefCoordinates(ref.Ref) {
+		return refNode(ref.Ref), true
+	}
+	if ref.LegacyLabel != nil {
+		if scope := d.startRefScope(folder); scope != nil && *scope == scopeOfKey(ref.Ref.Key) {
+			return d.labelNode(folder, *ref.LegacyLabel)
+		}
+	}
+	return wire.LineageNode{}, false
 }
 
 // effectivePriority is the priority a goes by and its source (both nil for none); known is false

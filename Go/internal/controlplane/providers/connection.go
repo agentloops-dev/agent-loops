@@ -29,7 +29,7 @@ type Provider interface {
 }
 
 // Saying is a Provider whose make also says what it did, one line a step (#6073), such as
-// "Made an ssh key for Agent Loops and added it to your DigitalOcean account.": set-up step
+// "Made an ssh key for Dragon Rider and added it to your DigitalOcean account.": set-up step
 // 1's words. A Connection and a Carried one are; a stand-in need not be.
 type Saying interface {
 	CreateSaying(name string, options any, firstBoot *string) (made *MachineInfo, runs bool, said []string, err error)
@@ -162,6 +162,9 @@ func (c *Connection) Check() (Checked, error) {
 			checked.Capabilities = append(checked.Capabilities, capability)
 		}
 	}
+	if contains(tools, "groups_list") && contains(tools, "group_members") {
+		checked.Capabilities = append(checked.Capabilities, "groups")
+	}
 	sort.Strings(checked.Capabilities)
 	return checked, nil
 }
@@ -259,9 +262,10 @@ func (c *Connection) CreateRooted(name string, options any, firstBoot *string, r
 		}
 	}
 	content, err := c.call(*c.mapping.Create, values, c.timing.Long)
-	if err != nil {
+	if content == nil {
 		return CarriedCreate{}, err
 	}
+	accepted, _ := boolean(get(content, "createAccepted"))
 	runs, _ := boolean(get(content, "firstBootRuns"))
 	rootRuns, _ := boolean(get(content, "rootBootRuns"))
 	var said []string
@@ -272,11 +276,11 @@ func (c *Connection) CreateRooted(name string, options any, firstBoot *string, r
 			}
 		}
 	}
-	made := CarriedCreate{Runs: runs, Said: said, RootRuns: rootBoot != "" && rootRuns}
+	made := CarriedCreate{Runs: runs, Said: said, Accepted: accepted, RootRuns: rootBoot != "" && rootRuns}
 	if w := get(content, "workspace"); w != nil {
 		made.Made = c.mapping.Workspace(w)
 	}
-	return made, nil
+	return made, err
 }
 
 func (c *Connection) Delete(id string) error {
@@ -284,6 +288,15 @@ func (c *Connection) Delete(id string) error {
 		return providerFailure("It can’t delete workspaces.")
 	}
 	_, err := c.call(*c.mapping.Delete, map[string]any{"id": id}, c.timing.Long)
+	return err
+}
+
+func (c *Connection) JoinMarker(id, marker string, remove bool) error {
+	_, err := c.call(Call{Tool: "workspace_join_marker", Arguments: map[string]any{
+		"id": "{id}", "marker": "{marker}", "remove": "{remove}",
+	}}, map[string]any{
+		"id": id, "marker": marker, "remove": remove,
+	}, c.timing.Quick)
 	return err
 }
 

@@ -13,7 +13,7 @@ import (
 // secrets/localList (#5122): the secrets this machine keeps for itself, for Settings ▸ You ▸
 // Secrets ▸ On This Machine. An agent saved them (ask_secret, capture_secret,
 // generate_secret) or a connector's form set them, so they are in sealed.json (or a
-// secrets.env not moved yet) only: not the person's (Settings ▸ You ▸ Secrets, which the
+// secrets.env not moved yet) only: not the person's (Status ▸ Secrets, which the
 // control plane lists) and not a session's own (secrets/sessionList). Without this list a
 // person could not see them, nor turn Ask before use off with secrets/setNeedsApproval, nor
 // remove one with secrets/localRemove (#6335). Names only, never a value.

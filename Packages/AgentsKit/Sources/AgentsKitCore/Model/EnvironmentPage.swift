@@ -289,8 +289,6 @@ public enum EnvironmentPage {
     public static let discard = "Discard"
     public static let yoursWhere = "~/.agents/env, every machine"
     public static let machineLabel = "Machine"
-    /// Settings ▸ You's line, beside the Secrets one.
-    public static let open = "Open Environment"
     public static func noMatch(_ search: String) -> String { "Nothing matches “\(search)”." }
     /// No machine of the person's has a host that knows `env/1`.
     public static let noMachine = "No machine of yours can show its variables yet. Update Agent Loops on it."

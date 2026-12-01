@@ -103,14 +103,18 @@ type planRef struct {
 
 // forgePlan is an epic's plan: its children in steps, and its lead.
 func (d *Daemon) forgePlan(ctx context.Context, r wire.ForgePlanRequest) (wire.ForgePlan, error) {
-	epic, children, standing, err := d.forgePlanRead(ctx, "forge/plan", r.Node)
+	node, typed := workRefForgeNode(r.Node)
+	epic, children, standing, err := d.forgePlanRead(ctx, "forge/plan", node)
 	if err != nil {
 		return wire.ForgePlan{}, err
+	}
+	if typed && !forgeItemMatchesRef(epic, r.Node) {
+		return wire.ForgePlan{}, Invalid("The forge did not confirm this work ref.")
 	}
 	out := planOf(epic, children, standing != nil)
 	out.Standing = standing
 	// The lead is this machine's, read each time: it starts and ends more often than a plan changes.
-	out.Lead = d.leadOf(r.Node)
+	out.Lead = d.leadOf(epic)
 	return out, nil
 }
 
@@ -232,23 +236,10 @@ func planStepOf(n int, c planChild, in map[wire.LineageNode]int, step []int) (in
 	return s, true
 }
 
-// leadOf is the session on this machine that leads the epic: it works on it (from lineage, which
-// its #<n> or Linear key label makes) and is labelled lead. A live one before one that ended, and
-// the newest of them.
-func (d *Daemon) leadOf(epic wire.LineageNode) *wire.ForgeLead {
+// leadOf prefers a running lead of the epic, then the newest lead.
+func (d *Daemon) leadOf(epic wire.ForgeItem) *wire.ForgeLead {
 	var best *wire.Agent
-	for _, l := range d.lineage().Links(epic).Links {
-		if l.To != epic || l.From.Kind != lineage.KindSession || l.Rel != lineage.RelWorksOn || l.EndedAt != nil {
-			continue
-		}
-		id, ok := lineage.SessionID(l.From.Ref)
-		if !ok {
-			continue
-		}
-		a := d.Store.Agent(wire.UUID(id))
-		if a == nil || a.State == wire.AgentStateArchived || !slices.ContainsFunc(a.Labels, func(s wire.SessionLabel) bool { return s.Value == "lead" }) {
-			continue
-		}
+	for _, a := range d.epicLeads(epic, false) {
 		if best == nil || holdsRuntime(a.State) && !holdsRuntime(best.State) ||
 			holdsRuntime(a.State) == holdsRuntime(best.State) && a.CreatedAt > best.CreatedAt {
 			best = a

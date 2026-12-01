@@ -24,8 +24,6 @@ for (const { name, input, expected } of cases("levels/words.json")) {
       followsSettings: l.followsSettings,
       own: l.ownWords("Claude"),
       on: l.onRuntime("Balanced", "Sonnet 5", "Claude"),
-      picks: l.picksWords("Claude"),
-      picksNone: l.picksWords(undefined),
       header: l.autoHeader("Claude"),
       noRuntime: l.noRuntimeWords([{ runtimeID: "claude", reason: "out" }, { runtimeID: "codex", reason: "not signed in" }], names.runtimeName),
       continueOn: l.continueOn("Codex"),

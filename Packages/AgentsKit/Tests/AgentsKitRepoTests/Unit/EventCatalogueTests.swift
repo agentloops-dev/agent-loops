@@ -5,7 +5,7 @@ import Testing
 /// The one list of what can happen (042 FR-003, FR-022, FR-024).
 @Suite("The event catalogue")
 struct EventCatalogueTests {
-    @Test func thereAreThirtyFourUniqueWellFormedNames() {
+    @Test func thereAreThirtySixUniqueWellFormedNames() {
         let names = EventCatalogue.all.map(\.name)
         // 30 from 042, 051's agent.retired (agent.deleted since #398), and 052's switch and two allowance kinds,
         // less the ten pull-request kinds that went with GitHub support, and the switch,
@@ -15,8 +15,8 @@ struct EventCatalogueTests {
         // and agent.messaged (#560), and system.restarted (#1219), and agent.ended (#3799), and
         // file.added and file.removed (#3795), which took dropbox.file_added's place (#231, #3796),
         // and agent.permission_answered (#5440).
-        #expect(names.count == 34)
-        for name in ["system.restarted", "cost.allowance_out", "cost.allowance_back", "agent.archive_requested", "agent.archived",
+        #expect(names.count == 36)
+        for name in ["system.restarted", "cost.allowance_low", "cost.allowance_ok", "cost.allowance_out", "cost.allowance_back", "agent.archive_requested", "agent.archived",
                      "machine.disk_low", "machine.disk_ok", "folder.idle", "file.added", "file.removed",
                      "agent.messaged", "agent.waiting"] {
             #expect(names.contains(name), "\(name)")
@@ -84,13 +84,15 @@ struct EventCatalogueTests {
         #expect(granted.details == ["resource", "agent"])
     }
 
-    /// Only seven events take a filter (#574, #2361, #3795), and only those have an inputSchema
+    /// These events take filters (#574, #2361, #3795), and only those have an inputSchema
     /// with anything in it (#579).
     @Test func onlyTheFiltersAreInTheInputSchema() throws {
         let filtered = EventCatalogue.all.filter { !$0.filters.isEmpty }
             .map { "\($0.name) \($0.filters.map(\.key).joined(separator: ","))" }
         #expect(filtered == ["agent.ended agent", "branch.moved branch", "file.added paths", "file.removed paths",
-                             "lease.granted resource,agent", "person.away why", "person.back why"])
+                             "lease.granted resource,agent", "person.away why", "person.back why",
+                             "cost.allowance_low runtime,account", "cost.allowance_ok runtime,account",
+                             "cost.allowance_out runtime,account", "cost.allowance_back runtime,account"])
         let branch = try #require(EventCatalogue.kind(named: "branch.moved"))
         #expect(branch.inputSchema == ["type": "object", "additionalProperties": false,
                                        "properties": ["branch": ["type": "string"]]])

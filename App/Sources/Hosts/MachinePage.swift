@@ -5,7 +5,7 @@ import SwiftUI
 /// first (#3743): its CPU, load and capacity (#4582), memory and worst disk on one line. Then the detail, most of it
 /// closed until the person opens it: the disk that matters with the others folded, a row
 /// per folder's worktrees (#3627), the runtimes installed there (#3629), resources only
-/// when one is declared or held, and its processes (#3453). The Agent Loops version it runs, since
+/// when one is declared or held, and its processes (#3453). The Dragon Rider version it runs, since
 /// when and with what changes, comes after the summary (#5273). Read with
 /// `machine/usage` when it opens and every few seconds while it is open, never otherwise.
 /// A machine a provider made has its provider's options and Unlink here (#3975: Settings ▸
@@ -62,9 +62,16 @@ struct MachinePage: View {
                     if let row = model.hosts.controlRows[host], let setup = row.setup {
                         MachineSetupSection(row: row, setup: setup,
                                             onRetry: { Task { await retry(setup) } },
+                                            onRetryStep: model.canRetryMachineSetupStep ? { step in
+                                                await model.retrySetup(host, step: step)
+                                            } : nil,
+                                            readAt: model.machineSetupReadAt,
                                             onDelete: { Task { await model.deleteMachine(host) } },
                                             onRootCommand: { rootSheet = .command(failed: true) },
-                                            onRootLog: { rootSheet = .log }) {
+                                            onRootLog: { rootSheet = .log },
+                                            userSetup: model.showsMachineScripts(host) ? {
+                                                AnyView(MachineScriptsSection(host: host, row: row))
+                                            } : nil) {
                             MachineSignInCards(host: host)
                         }
                         // From a warm pool, or a claim that found it empty (#5366, board 4).
@@ -77,9 +84,9 @@ struct MachinePage: View {
                        row.workspace == nil, row.platform.lowercased().hasPrefix("linux"), model.host(host, has: Capability.machineRootSetup1) {
                         OwnServerRootSection(name: name) { rootSheet = .command(failed: false) }
                     }
-                    // The person's setup.sh: what it ran, Send Set-up… and Run Again (#7155).
-                    if let row = model.hosts.controlRows[host], model.showsMachineScripts(host) {
-                        MachineScriptsSection(host: host, row: row)
+                    if let row = model.hosts.controlRows[host], model.showsMachineScripts(host),
+                       MachineScriptWords.step(row.setup) == nil, row.setup.map(MachineSetupWords.isReady) ?? true {
+                        Section("Your set-up") { MachineScriptsSection(host: host, row: row) }
                     }
                     // It runs the control plane too: its level and figures, for an admin (#6591).
                     if model.runsControlPlane(host) { ControlPlaneSection(host: host) }
@@ -88,8 +95,6 @@ struct MachinePage: View {
                        !model.runsControlCopy(record) {
                         ControlMoveSection(host: host, record: record)
                     }
-                    // Offline too, so a send that stopped keeps its Retry.
-                    MachineSendsSection(host: host)
                     MachineSessionsSection(host: host)
                     if offline {
                         Section {
@@ -98,7 +103,7 @@ struct MachinePage: View {
                         }
                     } else if !answersUsage {
                         Section {
-                            Text("Update Agent Loops on \(name) to see its CPU, memory and disks here.")
+                            Text("Update Dragon Rider on \(name) to see its CPU, memory and disks here.")
                                 .foregroundStyle(.secondary)
                         }
                     } else {

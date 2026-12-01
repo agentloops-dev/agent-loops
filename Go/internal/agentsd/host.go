@@ -105,7 +105,11 @@ func (d *Daemon) registerHost() {
 		return wire.Empty{}, nil
 	})
 	On(d, wire.CallArtifactWrite, func(ctx context.Context, c *Client, r wire.ArtifactWriteRequest) (wire.Empty, error) {
-		return wire.Empty{}, d.writeArtifact(r)
+		author := "unknown"
+		if actor := c.actor(); actor != nil && actor.User != "" {
+			author = "person:" + actor.User
+		}
+		return wire.Empty{}, d.writeArtifact(r, author)
 	})
 	On(d, wire.CallDropboxPut, func(ctx context.Context, c *Client, r wire.DropboxPutRequest) (wire.DropboxPutResponse, error) {
 		return d.putInDropbox(r)
@@ -150,7 +154,7 @@ func (d *Daemon) catchUp(r wire.CatchUpRequest) wire.CatchUpSnapshot {
 			for _, p := range d.folders(false) {
 				// As pins/list: a folder with only server views, pull requests or the checks'
 				// suggestions for review (#3330, #3331) too.
-				if pp := d.folderPins(store.FolderPath(p.Folder.Folder)); len(pp.Pins)+len(pp.Sessions)+len(pp.Workflows)+len(pp.Views)+len(pp.Reviews)+len(pp.Suggestions) > 0 {
+				if pp := d.folderPins(store.FolderPath(p.Folder.Folder)); len(pp.Pins)+len(pp.Sessions)+len(pp.Workflows)+len(pp.Views)+len(pp.Reviews) > 0 {
 					s.Pins = append(s.Pins, pp)
 				}
 			}
@@ -506,6 +510,7 @@ func (d *Daemon) checkDisk() {
 	if changed {
 		Broadcast(d, wire.NotifyDiskChanged, wire.DiskState{Alarms: alarms})
 	}
+	d.recheckDiskBroadcasts(alarms)
 }
 
 // diskMount is one mount that checkDisk looked at: its reading, and the strictest
@@ -646,7 +651,7 @@ func (d *Daemon) watchDisk() {
 // MARK: files put in (DaemonCore+Artifacts, DaemonCore+Dropbox)
 
 // writeArtifact is artifact/write: a text file in the agent's folders, as the person typed it.
-func (d *Daemon) writeArtifact(r wire.ArtifactWriteRequest) error {
+func (d *Daemon) writeArtifact(r wire.ArtifactWriteRequest, author string) error {
 	a := d.Store.Agent(r.AgentID)
 	if a == nil {
 		return noSuchAgent()
@@ -674,6 +679,7 @@ func (d *Daemon) writeArtifact(r wire.ArtifactWriteRequest) error {
 		return &Error{Code: CodeInternal, Message: "Could not save " + filepath.Base(r.Path) + ": " + err.Error()}
 	}
 	d.pageEdits.remember(r.AgentID, r.Path, string(old), r.Text)
+	d.checkpointAgentDocuments(a, filepath.Clean(r.Path), author)
 	return nil
 }
 

@@ -2325,10 +2325,23 @@
       "properties": {
         "as": {
           "type": "string"
+        },
+        "pendingSetup": {
+          "type": "boolean",
+          "description": "Keep a pending setup for a pasted install command, so Retry can give that setup a new code."
         }
       },
       "required": [],
       "additionalProperties": false
+    },
+    "MachineEnvironment": {
+      "type": "string",
+      "enum": [
+        "development",
+        "test",
+        "staging",
+        "production"
+      ]
     },
     "MachineEventsPage": {
       "type": "object",
@@ -2485,6 +2498,543 @@
       ],
       "additionalProperties": false
     },
+    "MachineGroup": {
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string"
+        },
+        "name": {
+          "type": "string"
+        },
+        "provider": {
+          "$ref": "core.schema.json#/definitions/ProviderID"
+        },
+        "providerGroup": {
+          "type": "string"
+        },
+        "environment": {
+          "$ref": "#/definitions/MachineEnvironment"
+        },
+        "owner": {
+          "type": "string"
+        },
+        "install": {
+          "$ref": "#/definitions/MachineGroupInstallApproval"
+        },
+        "listedAt": {
+          "$ref": "core.schema.json#/definitions/WireDate"
+        },
+        "listProblem": {
+          "type": "string"
+        },
+        "desired": {
+          "type": "integer"
+        },
+        "min": {
+          "type": "integer"
+        },
+        "max": {
+          "type": "integer"
+        },
+        "rev": {
+          "type": "integer"
+        },
+        "forgotten": {
+          "type": "boolean"
+        },
+        "forgottenAt": {
+          "$ref": "core.schema.json#/definitions/WireDate"
+        },
+        "members": {
+          "type": "array",
+          "items": {
+            "$ref": "#/definitions/MachineGroupMember"
+          },
+          "maxItems": 500
+        },
+        "next": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "id",
+        "name",
+        "provider",
+        "providerGroup",
+        "environment",
+        "owner",
+        "rev",
+        "members"
+      ],
+      "additionalProperties": false
+    },
+    "MachineGroupApproveInstall": {
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string"
+        },
+        "newMembers": {
+          "type": "boolean"
+        },
+        "ssh": {
+          "$ref": "#/definitions/MachineGroupSSH"
+        },
+        "rev": {
+          "type": "integer"
+        }
+      },
+      "required": [
+        "id",
+        "newMembers",
+        "ssh",
+        "rev"
+      ],
+      "additionalProperties": false
+    },
+    "MachineGroupDiscover": {
+      "type": "object",
+      "properties": {
+        "provider": {
+          "$ref": "core.schema.json#/definitions/ProviderID"
+        }
+      },
+      "required": [
+        "provider"
+      ],
+      "additionalProperties": false
+    },
+    "MachineGroupDiscovered": {
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string"
+        },
+        "name": {
+          "type": "string"
+        },
+        "state": {
+          "type": "string"
+        },
+        "desired": {
+          "type": "integer"
+        },
+        "min": {
+          "type": "integer"
+        },
+        "max": {
+          "type": "integer"
+        },
+        "registered": {
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "id",
+        "name",
+        "state",
+        "registered"
+      ],
+      "additionalProperties": false
+    },
+    "MachineGroupDiscovery": {
+      "type": "object",
+      "properties": {
+        "groups": {
+          "type": "array",
+          "items": {
+            "$ref": "#/definitions/MachineGroupDiscovered"
+          },
+          "maxItems": 50
+        },
+        "more": {
+          "type": "integer"
+        }
+      },
+      "required": [
+        "groups"
+      ],
+      "additionalProperties": false
+    },
+    "MachineGroupGet": {
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string"
+        },
+        "cursor": {
+          "type": "string"
+        },
+        "limit": {
+          "type": "integer"
+        }
+      },
+      "required": [
+        "id"
+      ],
+      "additionalProperties": false
+    },
+    "MachineGroupHistory": {
+      "type": "object",
+      "properties": {
+        "events": {
+          "type": "array",
+          "items": {
+            "$ref": "#/definitions/MachineGroupHistoryEvent"
+          },
+          "maxItems": 200
+        },
+        "next": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "events"
+      ],
+      "additionalProperties": false
+    },
+    "MachineGroupHistoryEvent": {
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string"
+        },
+        "at": {
+          "$ref": "core.schema.json#/definitions/WireDate"
+        },
+        "state": {
+          "type": "string"
+        },
+        "description": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "at",
+        "state"
+      ],
+      "additionalProperties": false
+    },
+    "MachineGroupHistoryQuery": {
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string"
+        },
+        "cursor": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "id"
+      ],
+      "additionalProperties": false
+    },
+    "MachineGroupInstallAgain": {
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string"
+        },
+        "member": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "id",
+        "member"
+      ],
+      "additionalProperties": false
+    },
+    "MachineGroupInstallApproval": {
+      "type": "object",
+      "properties": {
+        "approvedBy": {
+          "type": "string"
+        },
+        "approvedAt": {
+          "$ref": "core.schema.json#/definitions/WireDate"
+        },
+        "newMembers": {
+          "type": "boolean"
+        },
+        "ssh": {
+          "$ref": "#/definitions/MachineGroupSSH"
+        }
+      },
+      "required": [
+        "approvedBy",
+        "approvedAt",
+        "newMembers",
+        "ssh"
+      ],
+      "additionalProperties": false
+    },
+    "MachineGroupLinkMember": {
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string"
+        },
+        "member": {
+          "type": "string"
+        },
+        "machine": {
+          "$ref": "#/definitions/MachineRef"
+        }
+      },
+      "required": [
+        "id",
+        "member",
+        "machine"
+      ],
+      "additionalProperties": false
+    },
+    "MachineGroupListQuery": {
+      "type": "object",
+      "properties": {
+        "provider": {
+          "$ref": "core.schema.json#/definitions/ProviderID"
+        },
+        "environment": {
+          "$ref": "#/definitions/MachineEnvironment"
+        }
+      },
+      "additionalProperties": false
+    },
+    "MachineGroupMember": {
+      "type": "object",
+      "properties": {
+        "providerId": {
+          "type": "string"
+        },
+        "name": {
+          "type": "string"
+        },
+        "state": {
+          "type": "string"
+        },
+        "address": {
+          "type": "string"
+        },
+        "machine": {
+          "$ref": "#/definitions/MachineRef"
+        },
+        "seenAt": {
+          "$ref": "core.schema.json#/definitions/WireDate"
+        },
+        "missingSince": {
+          "$ref": "core.schema.json#/definitions/WireDate"
+        },
+        "install": {
+          "$ref": "#/definitions/MachineGroupMemberInstall"
+        }
+      },
+      "required": [
+        "providerId",
+        "name",
+        "state",
+        "seenAt"
+      ],
+      "additionalProperties": false
+    },
+    "MachineGroupMemberInstall": {
+      "type": "object",
+      "properties": {
+        "state": {
+          "type": "string"
+        },
+        "at": {
+          "$ref": "core.schema.json#/definitions/WireDate"
+        },
+        "failure": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "state",
+        "at"
+      ],
+      "additionalProperties": false
+    },
+    "MachineGroupRegister": {
+      "type": "object",
+      "properties": {
+        "provider": {
+          "$ref": "core.schema.json#/definitions/ProviderID"
+        },
+        "providerGroup": {
+          "type": "string"
+        },
+        "environment": {
+          "$ref": "#/definitions/MachineEnvironment"
+        },
+        "name": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "provider",
+        "providerGroup",
+        "environment"
+      ],
+      "additionalProperties": false
+    },
+    "MachineGroupRemove": {
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string"
+        },
+        "removeMachines": {
+          "type": "boolean"
+        },
+        "rev": {
+          "type": "integer"
+        }
+      },
+      "required": [
+        "id",
+        "removeMachines",
+        "rev"
+      ],
+      "additionalProperties": false
+    },
+    "MachineGroupRequest": {
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "id"
+      ],
+      "additionalProperties": false
+    },
+    "MachineGroupRevision": {
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string"
+        },
+        "rev": {
+          "type": "integer"
+        }
+      },
+      "required": [
+        "id",
+        "rev"
+      ],
+      "additionalProperties": false
+    },
+    "MachineGroupSSH": {
+      "type": "object",
+      "properties": {
+        "user": {
+          "type": "string"
+        },
+        "port": {
+          "type": "integer"
+        }
+      },
+      "required": [
+        "user"
+      ],
+      "additionalProperties": false
+    },
+    "MachineGroupSet": {
+      "type": "object",
+      "properties": {
+        "confirmRunning": {"type": "boolean", "description": "Approve stopping the running sessions affected by the environment change."},
+        "id": {
+          "type": "string"
+        },
+        "name": {
+          "type": "string"
+        },
+        "environment": {
+          "$ref": "#/definitions/MachineEnvironment"
+        },
+        "rev": {
+          "type": "integer"
+        }
+      },
+      "required": [
+        "id",
+        "rev"
+      ],
+      "additionalProperties": false
+    },
+    "MachineGroupSummary": {
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string"
+        },
+        "name": {
+          "type": "string"
+        },
+        "provider": {
+          "$ref": "core.schema.json#/definitions/ProviderID"
+        },
+        "providerGroup": {
+          "type": "string"
+        },
+        "environment": {
+          "$ref": "#/definitions/MachineEnvironment"
+        },
+        "owner": {
+          "type": "string"
+        },
+        "install": {
+          "$ref": "#/definitions/MachineGroupInstallApproval"
+        },
+        "listedAt": {
+          "$ref": "core.schema.json#/definitions/WireDate"
+        },
+        "listProblem": {
+          "type": "string"
+        },
+        "desired": {
+          "type": "integer"
+        },
+        "min": {
+          "type": "integer"
+        },
+        "max": {
+          "type": "integer"
+        },
+        "rev": {
+          "type": "integer"
+        },
+        "forgotten": {
+          "type": "boolean"
+        },
+        "forgottenAt": {
+          "$ref": "core.schema.json#/definitions/WireDate"
+        },
+        "memberCount": {
+          "type": "integer"
+        },
+        "machineCount": {
+          "type": "integer"
+        }
+      },
+      "required": [
+        "id",
+        "name",
+        "provider",
+        "providerGroup",
+        "environment",
+        "owner",
+        "rev",
+        "memberCount",
+        "machineCount"
+      ],
+      "additionalProperties": false
+    },
     "MachineHello": {
       "type": "object",
       "description": "machine/hello, on every connect of an uplink. `implementation` is `swift` or `go` (#1134).",
@@ -2534,6 +3084,7 @@
       "type": "object",
       "description": "The control plane's answer to machine/hello (#4100): what it can do, so the host asks only what it answers, such as machine/accounts with machine.accounts/1. An older control plane answers {}: no list, so the host asks it nothing new.",
       "properties": {
+        "environment": {"$ref": "#/definitions/MachineEnvironment"},
         "capabilities": {
           "type": "array",
           "description": "The control plane's capabilities (#1748), as control/status says them to a client.",
@@ -2596,6 +3147,10 @@
           "type": "boolean",
           "description": "New Machine made it and the control plane waits for it to join: the row says Making… (#4610)."
         },
+        "setupId": {
+          "type": "string",
+          "description": "The owner-only pending setup ID, also available after the join code expires."
+        },
         "notJoined": {
           "type": "string",
           "description": "Why the control plane gave up waiting for it to join, once it did (#4610): the row says so, with Delete."
@@ -2633,6 +3188,12 @@
         },
         "provider": {
           "$ref": "core.schema.json#/definitions/ProviderID"
+        },
+        "group": {
+          "type": "string"
+        },
+        "member": {
+          "type": "string"
         },
         "workspace": {
           "type": "string"
@@ -2900,59 +3461,6 @@
       ],
       "additionalProperties": false
     },
-    "MachineSetupProject": {
-      "type": "object",
-      "description": "A project folder a pool machine gets: path is the folder on its sources, project the project id it joins there, and sources the person's machines that have it, those online first.",
-      "properties": {
-        "path": {
-          "type": "string"
-        },
-        "project": {
-          "type": "string"
-        },
-        "sources": {
-          "type": "array",
-          "items": {
-            "$ref": "#/definitions/MachineSetupSource"
-          }
-        }
-      },
-      "required": [
-        "path",
-        "sources"
-      ],
-      "additionalProperties": false
-    },
-    "MachineSetupProjects": {
-      "type": "object",
-      "description": "setup/projects: how the host's get of the pool's projects stands (#6890). pool is false for a machine no warm pool made, which gets none. finished with no problem: folders are the folders here.",
-      "properties": {
-        "pool": {
-          "type": "boolean"
-        },
-        "finished": {
-          "type": "boolean"
-        },
-        "detail": {
-          "type": "string"
-        },
-        "problem": {
-          "type": "string"
-        },
-        "folders": {
-          "type": "array",
-          "items": {
-            "type": "string"
-          }
-        }
-      },
-      "required": [
-        "pool",
-        "finished",
-        "folders"
-      ],
-      "additionalProperties": false
-    },
     "MachineSetupReport": {
       "type": "object",
       "description": "machine/setupStep: a step of the installer on the machine (agents-host install --join), as it starts, goes on and ends (#5355).",
@@ -2962,6 +3470,10 @@
         },
         "state": {
           "$ref": "#/definitions/MachineSetupState"
+        },
+        "nextAttemptAt": {
+          "$ref": "core.schema.json#/definitions/WireDate",
+          "description": "When the next automatic attempt is due, while the step waits to retry."
         },
         "detail": {
           "type": "string"
@@ -2980,6 +3492,10 @@
           "type": "string",
           "description": "The SHA-256, in lower-case hexadecimal, of the script that the root or user step runs (#7167)."
         },
+        "attempt": {
+          "type": "integer",
+          "description": "The machine's step attempt. An absent value means attempt 1."
+        },
         "warning": {
           "type": "boolean",
           "description": "The step is done with a warning in its detail, such as a provider that cannot run root set-up (#7167)."
@@ -2991,24 +3507,65 @@
       ],
       "additionalProperties": false
     },
-    "MachineSetupSource": {
+    "MachineSetupRepository": {
       "type": "object",
+      "description": "The clone address of a project selected for a machine. A missing repository has a problem.",
       "properties": {
-        "machine": {
-          "$ref": "#/definitions/MachineRef"
-        },
-        "name": {
-          "type": "string"
-        },
-        "online": {
-          "type": "boolean"
+        "id": {"type": "string"},
+        "name": {"type": "string"},
+        "repository": {"$ref": "files.schema.json#/definitions/ProjectRepository"},
+        "problem": {"type": "string"}
+      },
+      "required": ["id", "name"],
+      "additionalProperties": false
+    },
+    "MachineSetupRetryRequest": {
+      "type": "object",
+      "description": "Retry an existing host's setup, or retry the join of a pending setup.",
+      "properties": {
+        "host": { "$ref": "#/definitions/MachineRef" },
+        "setupId": { "type": "string" },
+        "step": {
+          "$ref": "#/definitions/MachineSetupStepID",
+          "description": "For a joined machine, retry this step and its dependents. Omit it to retry the first failed step. For a pending setup, use join."
         }
       },
-      "required": [
-        "machine",
-        "name",
-        "online"
-      ],
+      "required": [],
+      "additionalProperties": false
+    },
+    "MachineSetupRetryResult": {
+      "type": "object",
+      "description": "The new pending join attempt. Only a manual join returns a code and command, to the owner who requested it.",
+      "properties": {
+        "state": { "$ref": "#/definitions/MachineSetupState" },
+        "attempt": { "type": "integer" },
+        "code": { "$ref": "org.schema.json#/definitions/ControlCodeShown" }
+      },
+      "required": [],
+      "additionalProperties": false
+    },
+    "MachineSetupScriptRead": {
+      "type": "object",
+      "description": "Read a pending setup.sh, or acknowledge the one this machine kept.",
+      "properties": {
+        "accepted": {
+          "type": "string"
+        }
+      },
+      "additionalProperties": false
+    },
+    "MachineSetupScriptResult": {
+      "type": "object",
+      "description": "A signed setup.sh for this machine, and an id to acknowledge an explicit send.",
+      "properties": {
+        "delivery": {
+          "$ref": "#/definitions/SetupScriptDelivery"
+        },
+        "id": {
+          "type": "string"
+
+        }
+      },
       "additionalProperties": false
     },
     "MachineSetupState": {
@@ -3036,6 +3593,14 @@
         },
         "endedAt": {
           "$ref": "core.schema.json#/definitions/WireDate"
+        },
+        "nextAttemptAt": {
+          "$ref": "core.schema.json#/definitions/WireDate",
+          "description": "When the next automatic attempt is due, while the step waits to retry."
+        },
+        "retryQueued": {
+          "type": "boolean",
+          "description": "A requested retry is waiting for the machine to start this step."
         },
         "detail": {
           "type": "string"
@@ -3082,7 +3647,7 @@
     },
     "MachineSetupWork": {
       "type": "object",
-      "description": "machine/setupWork: what the set-up of the machine that asks has left (#6890, #6896). pool: a warm pool made it. claimed: a person claimed it, and from is the first of steps 6 to 8 that waits to run (absent: none does now). done: nothing is left to ask for. projects: the project folders to get, at their last commit. An unclaimed machine does step 6 and stops. waitUser (#7416): Your set-up is on its way to this machine or runs there, and its projects wait for it: ask again, less often each time. userFailed (#7546): Your set-up failed, so the projects, sign-in and smoke do not start: ask again only when Your set-up runs again (Run Again, Send Set-up). from on a machine that no pool made (pool false, #7559): Your set-up is done and the projects step has not begun, so the host runs steps 6 to 8 when no installer asks for the projects (a reboot ended it).",
+      "description": "The set-up steps and project repositories assigned to the host that asks. Pull projects waits for Your set-up. An unclaimed pool machine stops before sign-in and smoke.",
       "properties": {
         "pool": {
           "type": "boolean"
@@ -3099,21 +3664,34 @@
         "done": {
           "type": "boolean"
         },
+        "retryAt": {
+          "$ref": "core.schema.json#/definitions/WireDate",
+          "description": "The scheduled retry time to bring forward, if the host is still waiting."
+        },
+        "retry": {
+          "description": "The next step this host must run after Try Again. The request stays until the host reports a result.",
+          "$ref": "#/definitions/MachineSetupStepID"
+        },
         "from": {
           "$ref": "#/definitions/MachineSetupStepID"
         },
-        "projects": {
+        "projectIds": {
           "type": "array",
-          "items": {
-            "$ref": "#/definitions/MachineSetupProject"
-          }
+          "items": {"type": "string"}
+        },
+        "repositories": {
+          "type": "array",
+          "items": {"$ref": "#/definitions/MachineSetupRepository"}
+        },
+        "clones": {
+          "type": "array",
+          "items": {"type": "string"}
         }
       },
       "required": [
         "pool",
         "claimed",
-        "done",
-        "projects"
+        "done"
       ],
       "additionalProperties": false
     },
@@ -3972,20 +4550,34 @@
             "stop",
             "options",
             "create",
-            "delete"
-          ]
+            "delete",
+            "joinMarker",
+            "groups_list",
+            "group_members",
+            "group_history"
+          ],
+          "description": "The three group calls require providers.carry/5."
         },
         "workspace": {
-          "type": "string"
+          "type": "string",
+          "description": "The provider group ID for group_members and group_history."
         },
         "name": {
           "type": "string"
         },
         "options": {
-          "$ref": "core.schema.json#/definitions/JSONValue"
+          "$ref": "core.schema.json#/definitions/JSONValue",
+          "description": "For group reads, a ProviderGroupPageOptions value."
         },
         "firstBoot": {
           "type": "string"
+        },
+        "marker": {
+          "type": "string",
+          "description": "A public pending-join marker for this workspace. It carries no secret."
+        },
+        "removeMarker": {
+          "type": "boolean"
         },
         "secrets": {
           "type": "object",
@@ -4014,15 +4606,22 @@
         "options": {
           "$ref": "core.schema.json#/definitions/JSONValue"
         },
+        "projects": {
+          "description": "Project ids for the host to pull after Your set-up.",
+          "type": "array",
+          "maxItems": 100,
+          "items": {"type": "string"}
+        },
         "clones": {
           "type": "array",
+          "maxItems": 100,
           "items": {
             "type": "string"
           }
         },
         "repository": {
           "type": "string",
-          "description": "The repository to start it from (#1809), an https git address. A provider whose New Machine form has `repository`, such as Codespaces, makes the workspace from it; any other has the host clone it once it joins, before `clones`."
+          "description": "The repository to start it from (#1809), an https git address. A provider whose New Machine form has `repository`, such as Codespaces, makes the workspace from it; any other has the host clone it after Your set-up, before the other raw clone addresses."
         }
       },
       "additionalProperties": false
@@ -4044,6 +4643,72 @@
       ],
       "additionalProperties": false
     },
+    "ProviderGroupHistoryPage": {
+      "type": "object",
+      "properties": {
+        "history": {
+          "type": "array",
+          "items": {
+            "$ref": "#/definitions/MachineGroupHistoryEvent"
+          },
+          "maxItems": 200
+        },
+        "next": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "history"
+      ],
+      "additionalProperties": false
+    },
+    "ProviderGroupMembersPage": {
+      "type": "object",
+      "properties": {
+        "members": {
+          "type": "array",
+          "items": {
+            "$ref": "#/definitions/MachineInfo"
+          },
+          "maxItems": 200
+        },
+        "next": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "members"
+      ],
+      "additionalProperties": false
+    },
+    "ProviderGroupPageOptions": {
+      "type": "object",
+      "properties": {
+        "cursor": {
+          "type": "string"
+        }
+      },
+      "additionalProperties": false
+    },
+    "ProviderGroupsPage": {
+      "type": "object",
+      "properties": {
+        "groups": {
+          "type": "array",
+          "items": {
+            "$ref": "#/definitions/ProviderMachineGroup"
+          },
+          "maxItems": 200
+        },
+        "next": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "groups"
+      ],
+      "additionalProperties": false
+    },
     "ProviderList": {
       "type": "object",
       "description": "providers/list and control/providersChanged.",
@@ -4057,6 +4722,35 @@
       },
       "required": [
         "providers"
+      ],
+      "additionalProperties": false
+    },
+    "ProviderMachineGroup": {
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string"
+        },
+        "name": {
+          "type": "string"
+        },
+        "state": {
+          "type": "string"
+        },
+        "desired": {
+          "type": "integer"
+        },
+        "min": {
+          "type": "integer"
+        },
+        "max": {
+          "type": "integer"
+        }
+      },
+      "required": [
+        "id",
+        "name",
+        "state"
       ],
       "additionalProperties": false
     },
@@ -4338,6 +5032,7 @@
         },
         "capabilities": {
           "type": "array",
+          "description": "Includes groups when the provider serves both groups_list and group_members.",
           "items": {
             "type": "string"
           }
@@ -4541,7 +5236,7 @@
     },
     "ReceiveStateRequest": {
       "type": "object",
-      "description": "Asks a host about a folder a Mac will send a repository to (Send to ‹host›…, #1123). `folder` may start with ~/.",
+      "description": "Asks a host about a folder named for a transfer. `folder` may start with ~/.",
       "properties": {
         "folder": {
           "type": "string"
@@ -5175,7 +5870,7 @@
     },
     "SendFactsRequest": {
       "type": "object",
-      "description": "Asks this Mac's host about a repository to send (Send to ‹host›…, #1123).",
+      "description": "Asks the source host about a Git repository for a transfer.",
       "properties": {
         "folder": {
           "$ref": "core.schema.json#/definitions/URLString"
@@ -5204,37 +5899,6 @@
       "required": [
         "id",
         "size"
-      ],
-      "additionalProperties": false
-    },
-    "SendNotification": {
-      "type": "object",
-      "description": "send/changed (#4613): how a send that folders/send started goes. `sent` of `total` bytes are on the other machine (0 of 0 while the bundle is made); `finished` once it ended, whichever way: `received` is the folder it became there, or `problem` says why it stopped, in the person's words.",
-      "properties": {
-        "send": {
-          "$ref": "#/definitions/SendSummary"
-        },
-        "sent": {
-          "type": "integer"
-        },
-        "total": {
-          "type": "integer"
-        },
-        "finished": {
-          "type": "boolean"
-        },
-        "problem": {
-          "type": "string"
-        },
-        "received": {
-          "$ref": "files.schema.json#/definitions/FolderSummary"
-        }
-      },
-      "required": [
-        "send",
-        "sent",
-        "total",
-        "finished"
       ],
       "additionalProperties": false
     },
@@ -5326,85 +5990,6 @@
       "required": [
         "id",
         "offset"
-      ],
-      "additionalProperties": false
-    },
-    "SendRequest": {
-      "type": "object",
-      "description": "folders/send (#4613): Send to ‹machine›… from a client. This host sends `branches` of the repository at `folder`, less the commits the folder there has, and with `includeChanges` its uncommitted changes, to `destination` on `machine` (the control plane's id or name for it; `machineName` is the name the person knows it by, for the words), through the control plane, as start_session with send does (#2929). There `checkout` is checked out and `origin` set.",
-      "properties": {
-        "folder": {
-          "$ref": "core.schema.json#/definitions/URLString"
-        },
-        "machine": {
-          "type": "string"
-        },
-        "machineName": {
-          "type": "string"
-        },
-        "destination": {
-          "type": "string"
-        },
-        "branches": {
-          "type": "array",
-          "items": {
-            "type": "string"
-          }
-        },
-        "checkout": {
-          "type": "string"
-        },
-        "includeChanges": {
-          "type": "boolean"
-        },
-        "leaveOutUntracked": {
-          "type": "boolean",
-          "description": "With `includeChanges`, leaves out the files git does not track (#7121). Absent is false: they go."
-        },
-        "origin": {
-          "type": "string"
-        }
-      },
-      "required": [
-        "folder",
-        "machine",
-        "destination",
-        "branches",
-        "checkout",
-        "includeChanges"
-      ],
-      "additionalProperties": false
-    },
-    "SendSummary": {
-      "type": "object",
-      "description": "One send folders/send started (#4613): the folder here, and the folder on the machine it goes to.",
-      "properties": {
-        "id": {
-          "$ref": "core.schema.json#/definitions/UUID"
-        },
-        "folder": {
-          "$ref": "core.schema.json#/definitions/URLString"
-        },
-        "machine": {
-          "type": "string"
-        },
-        "machineName": {
-          "type": "string"
-        },
-        "destination": {
-          "type": "string"
-        },
-        "startedAt": {
-          "$ref": "core.schema.json#/definitions/WireDate"
-        }
-      },
-      "required": [
-        "id",
-        "folder",
-        "machine",
-        "machineName",
-        "destination",
-        "startedAt"
       ],
       "additionalProperties": false
     },
@@ -5720,6 +6305,27 @@
       ],
       "additionalProperties": false
     },
+    "SetupScriptDelivery": {
+      "type": "object",
+      "description": "A durable delivery of setup.sh, signed by a machine of the lock for the scope in the signed approval.",
+      "properties": {
+        "setup": {
+          "$ref": "#/definitions/SetupDeliver"
+        },
+        "sender": {
+          "$ref": "core.schema.json#/definitions/Base64"
+        },
+        "signature": {
+          "$ref": "core.schema.json#/definitions/Base64"
+        }
+      },
+      "required": [
+        "setup",
+        "sender",
+        "signature"
+      ],
+      "additionalProperties": false
+    },
     "SetupScripts": {
       "type": "object",
       "description": "setup/scripts (#7167): this machine's two set-up scripts, root then setup, as a client reads them to approve one.",
@@ -6017,23 +6623,6 @@
       ],
       "additionalProperties": false
     },
-    "TunnelOpen": {
-      "type": "object",
-      "description": "tunnel/open, from the borrowing host (T091).",
-      "properties": {
-        "runtime": {
-          "type": "string"
-        },
-        "ref": {
-          "type": "string"
-        }
-      },
-      "required": [
-        "runtime",
-        "ref"
-      ],
-      "additionalProperties": false
-    },
     "UpdateState": {
       "anyOf": [
         {
@@ -6211,7 +6800,7 @@
           "items": {
             "type": "string"
           },
-          "description": "The project folders to send, at their last commit."
+          "description": "The project ids for machines in this pool to pull."
         },
         "minReady": {
           "type": "integer",

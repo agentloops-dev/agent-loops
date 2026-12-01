@@ -409,7 +409,7 @@ func TestAnIdleHostIsStoppedAndSaysSo(t *testing.T) {
 	}
 	h.router.setOnline(devbox, false)
 	r := h.waitFor("stopped", devbox, 5, func(r row) bool { return deref(r.Workspace.StoppedBy) != "" })
-	if deref(r.Workspace.StoppedBy) != "Stopped by Agent Loops after 2 minutes idle" {
+	if deref(r.Workspace.StoppedBy) != "Stopped by Dragon Rider after 2 minutes idle" {
 		t.Errorf("%q", deref(r.Workspace.StoppedBy))
 	}
 }
@@ -582,7 +582,10 @@ func TestAMadeMachineWhoseHostKeyIsNewIsLinkedAsItJoins(t *testing.T) {
 		t.Fatalf("%v %+v", err, made)
 	}
 	h.enroll("ttbq3gqg", "machine-38")
-	if !eventually(t, func() bool { l := LinkOf(h.records.Host("ttbq3gqg")); return l != nil && l.Workspace == "ws-machine-38" }) {
+	if !eventually(t, func() bool {
+		l := LinkOf(h.records.Host("ttbq3gqg"))
+		return l != nil && l.Workspace == "ws-machine-38"
+	}) {
 		t.Fatal("not linked")
 	}
 	if link := LinkOf(h.records.Host("ttbq3gqg")); link.KnownHosts != "" {
@@ -617,7 +620,7 @@ func TestAMadeMachineThatNeverJoinsIsSaidAndCanBeDeleted(t *testing.T) {
 		t.Fatal("never given up")
 	}
 	w := listed()
-	if deref(w.Joining) || !strings.Contains(*w.NotJoined, "didn’t join in") {
+	if deref(w.Joining) || !strings.Contains(*w.NotJoined, "the join code expired") {
 		t.Errorf("%+v", w)
 	}
 	// Delete on its row: the provider deletes it, and it is gone from the list.
@@ -706,27 +709,25 @@ func TestAHostThatJoinedForAWorkspaceIsLinkedToItWhateverItsName(t *testing.T) {
 	}
 }
 
-func TestANewWorkspaceClonesItsFoldersOnceItJoins(t *testing.T) {
+func TestANewWorkspaceKeepsPullsBeforeStartingTheMachine(t *testing.T) {
 	h := newHarness(t)
 	h.add()
-	h.router.answer = func(string, string, json.RawMessage) *Reply { return &Reply{Result: json.RawMessage(`{}`)} }
-	urls := []string{"https://github.com/alexec/one.git", "git@github.com:alexec/two.git"}
-	if _, err := h.create("build-4", append(urls, "  ")); err != nil {
-		t.Fatal(err)
-	}
-	h.enroll("build004", "build-4")
-	eventually(t, func() bool { return len(h.router.deliveries()) == 2 })
-	var got []string
-	for _, d := range h.router.deliveries() {
-		if d.method != MethodFoldersClone || d.host != "build004" || d.client != h.caller.Client {
-			t.Errorf("%+v", d)
+	urls := []string{"https://github.com/alexec/one.git", "github.com:alexec/two.git"}
+	var kept []string
+	h.providers.hooks.KeepPulls = func(host, person string, projects, clones []string) error {
+		if host != "h-made" || person != h.caller.Person || !reflect.DeepEqual(projects, []string{"prj-one"}) {
+			t.Fatalf("%s %s %v", host, person, projects)
 		}
-		var params map[string]string
-		must(t, json.Unmarshal(d.params, &params))
-		got = append(got, params["url"])
+		kept = clones
+		return nil
 	}
-	if !reflect.DeepEqual(got, urls) {
-		t.Errorf("%v", got)
+	_, err := h.call(MethodProvidersCreate, ProviderCreate{Name: new("build-4"), Projects: []string{"prj-one"}, Clones: urls})
+	must(t, err)
+	if !reflect.DeepEqual(kept, urls) {
+		t.Fatalf("clones: %v", kept)
+	}
+	if _, err := h.create("build-5", []string{"https://user:password@example.com/one"}); err == nil {
+		t.Fatal("accepted a clone address with credentials")
 	}
 }
 
@@ -865,7 +866,7 @@ func TestAMakeShowsItsStepsOnItsRowUntilItJoins(t *testing.T) {
 	h.provider.mu.Lock()
 	h.provider.firstBootRuns = true
 	h.provider.createTakes = 300 * time.Millisecond
-	h.provider.said = []string{"Made an ssh key for Agent Loops and added it to your DigitalOcean account.",
+	h.provider.said = []string{"Made an ssh key for Dragon Rider and added it to your DigitalOcean account.",
 		"Made droplet machine-1 in San Francisco 3: 2 vCPUs · 4 GB · 80 GB disk · $24/month."}
 	h.provider.mu.Unlock()
 	done := make(chan error, 1)
@@ -904,7 +905,7 @@ func TestAMakeShowsItsStepsOnItsRowUntilItJoins(t *testing.T) {
 		}
 		return nil
 	})
-	if started == nil || *started != "Started machine-1; installing Agent Loops on it, then it joins" {
+	if started == nil || *started != "Started machine-1; installing Dragon Rider on it, then it joins" {
 		t.Errorf("step 2 says %v", started)
 	}
 }
@@ -1242,21 +1243,16 @@ func (h *harness) createFrom(name, repository string, clones []string) (Provider
 	return out.(ProviderCreated), nil
 }
 
-func TestAMachineFromARepositoryClonesItFirstOnceItJoins(t *testing.T) {
+func TestAMachineFromARepositoryKeepsItFirstInItsPullList(t *testing.T) {
 	h := newHarness(t)
 	h.add()
-	h.router.answer = func(string, string, json.RawMessage) *Reply { return &Reply{Result: json.RawMessage(`{}`)} }
-	if _, err := h.createFrom("agents-1", " https://github.com/alexec/agents.git ", []string{"https://github.com/alexec/two"}); err != nil {
-		t.Fatal(err)
-	}
-	h.enroll("agents001", "agents-1")
-	eventually(t, func() bool { return len(h.router.deliveries()) == 2 })
 	var got []string
-	for _, d := range h.router.deliveries() {
-		var params map[string]string
-		must(t, json.Unmarshal(d.params, &params))
-		got = append(got, params["url"])
+	h.providers.hooks.KeepPulls = func(_, _ string, _, clones []string) error {
+		got = clones
+		return nil
 	}
+	_, err := h.createFrom("agents-1", " https://github.com/alexec/agents.git ", []string{"https://github.com/alexec/two"})
+	must(t, err)
 	if !reflect.DeepEqual(got, []string{"https://github.com/alexec/agents.git", "https://github.com/alexec/two"}) {
 		t.Errorf("%v", got)
 	}
@@ -1914,7 +1910,7 @@ func TestDeleteOnAFailedMakesRowForgetsIt(t *testing.T) {
 	}
 	again := NewProviders(Config{Store: h.store, Records: h.records, Router: h.router, Methods: h.methods,
 		Timing: quickTiming(),
-		Hooks: Hooks{Connect: func(ProviderRecord, map[string]string) (Provider, error) { return h.provider, nil }}})
+		Hooks:  Hooks{Connect: func(ProviderRecord, map[string]string) (Provider, error) { return h.provider, nil }}})
 	again.Start()
 	defer again.Stop()
 	if got := failedNames(again); len(got) != 0 {

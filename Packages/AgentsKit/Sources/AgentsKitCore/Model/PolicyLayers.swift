@@ -88,6 +88,7 @@ public extension DaemonAPI {
         public var environment: PolicyEnvironment?
         /// The level of each connector's tools, by the connector's name (#4099).
         public var connectorTools: [String: PolicyConnectorRule]?
+        public var sessionEnvironments: [MachineEnvironment]?
         /// Which trailers an agent's commits carry, by the trailer's key (#6365). A key this
         /// build does not know is kept.
         public var commitTrailers: [String: CommitTrailerValue]?
@@ -97,6 +98,7 @@ public extension DaemonAPI {
                     workflows: PolicyWorkflows? = nil, noticeLimits: PolicyNoticeLimits? = nil, archiveMyChats: Bool? = nil,
                     runtimes: [String: PolicyRuntimeRule]? = nil, marketplaces: PolicyMarketplaces? = nil,
                     environment: PolicyEnvironment? = nil, connectorTools: [String: PolicyConnectorRule]? = nil,
+                    sessionEnvironments: [MachineEnvironment]? = nil,
                     commitTrailers: [String: CommitTrailerValue]? = nil) {
             self.permissionMode = permissionMode
             self.permissionRequests = permissionRequests
@@ -110,6 +112,7 @@ public extension DaemonAPI {
             self.marketplaces = marketplaces
             self.environment = environment
             self.connectorTools = connectorTools
+            self.sessionEnvironments = sessionEnvironments
             self.commitTrailers = commitTrailers
         }
     }

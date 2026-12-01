@@ -74,7 +74,7 @@ classDiagram
 | Type | What it is | Required | Default when a system does not say |
 |---|---|---|---|
 | **Change** | one unit of work that changes what is built: a PR, an MR, a commit | its ref | the commits' PRs, from the forge |
-| **Artifact** | one immutable thing that a build made or that a deploy uses: a commit, an image digest, a Helm chart version, a package version, a mobile build, a hydrated commit | `kind` and an id (a digest, or a version) | the commit itself |
+| **Artifact** | one immutable thing that a build made or that a deploy uses: a commit, an image digest, a Helm chart version, a package version, a mobile build, a hydrated commit | `kind` and an id (a digest, or a version). For bytes in the artifact store, the ref names the manifest digest | the commit itself |
 | **Version** | the set of artifacts that go out together. One artifact is the simple case. A **Release** is a Version with a name | one artifact or more | one artifact: the commit |
 | **Component** | what runs and has versions: a service, an app, a site | an id | the repo |
 | **Environment** | a place where components run. It can be shared by many components and many repos. It has a **tier** (`production`, `staging`, `testing`, `development`, `other`, as GitLab's) and can be ephemeral (a preview for each PR) | a name | the forge environment, or the deploy notice's name |
@@ -186,7 +186,11 @@ For a GitHub repo that deploys with `environment:` jobs, the defaults fill every
 | Check | the environment's required reviewers, as a waiting deploy (#3587) |
 | Path | none |
 
-A notice that names an artifact (`testflight:…/812`, an image digest) adds it to the Version. So one TestFlight build that goes to TestFlight and then to the App Store is one Version deployed to two Targets.
+A notice that names an artifact (`testflight:…/812`, an image digest) adds it to the Version.
+A notice can also name a stored artifact, for example `production=agents:artifact:project#build`.
+With the machine owner's artifacts flag on and with access to the artifact, the backend resolves
+the name to a manifest digest before it adds the ref to the Version. To select a specific
+version, use the digest in the notice. See [the artifact model](../5713-artifacts/spec.md#2-artifact-vs-the-deploy-models-artifact). So one TestFlight build that goes to TestFlight and then to the App Store is one Version deployed to two Targets.
 
 ## Events
 

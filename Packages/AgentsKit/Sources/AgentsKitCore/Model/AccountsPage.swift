@@ -68,8 +68,6 @@ public enum AccountsPage {
     public static let edit = "Edit"
     public static let remove = "Remove…"
     public static let openSecret = "Open in Secrets"
-    public static let settingsLine = "Your accounts are in the sidebar, under Status."
-    public static let openAccounts = "Open Accounts"
     public static let none = "No accounts yet. Agents add one when they make it, or add one here."
     public static let removeMessage = "Only the record goes. The account itself, and its secrets, stay."
 

@@ -149,7 +149,6 @@ const (
 	MethodAgentsStop               = "agents/stop"
 	MethodAgentsFromStarter        = "agents/fromStarter"
 	MethodAgentsEndedThere         = "agents/endedElsewhere"
-	MethodFoldersClone             = "folders/clone"
 	MethodReceiveState             = "folders/receiveState"
 	MethodReceiveSeed              = "folders/receiveSeed"
 	MethodReceiveUpload            = "folders/receiveUpload"

@@ -27,6 +27,7 @@ import (
 	"github.com/agentloops-dev/agent-loops/Go/internal/controlplane/web"
 	"github.com/agentloops-dev/agent-loops/Go/internal/controlplane/webpush"
 	"github.com/agentloops-dev/agent-loops/Go/internal/lineage"
+	"github.com/agentloops-dev/agent-loops/Go/internal/sessionadmission"
 	"github.com/agentloops-dev/agent-loops/Go/wire"
 )
 
@@ -53,7 +54,30 @@ func newMethods(s *Service) *Methods {
 	// Each service uses the store for its organisation. A caller cannot select a store.
 	maturityRecords, _ := maturity.New(s.cfg.Store, maturity.RegisteredFeatureIDs())
 	return &Methods{s: s, records: s.records, maturity: maturityRecords, router: s.router,
-		artifacts: artifacts.New(blobstore.NewKeyed(s.cfg.Store, artifacts.Prefix), s.cfg.Store, artifacts.Prefix)}
+		artifacts: artifactStore(s.cfg.Store).WithControlKey(func() ([]byte, []byte) {
+			keys := s.currentKeys()
+			return keys.private, keys.public
+		})}
+}
+
+// artifactStore preserves each tenant prefix while finding its bucket backend.
+func artifactStore(records store.Store) *artifacts.Store {
+	prefix := artifacts.Prefix
+	for backend := records; ; {
+		switch current := backend.(type) {
+		case *store.Prefixed:
+			prefix = current.Prefix() + prefix
+			backend = current.Inner
+		case interface{ Unwrap() store.Store }:
+			backend = current.Unwrap()
+		case interface {
+			ArtifactBucket(string) *blobstore.Bucket
+		}:
+			return artifacts.New(current.ArtifactBucket(prefix), records, artifacts.Prefix)
+		default:
+			return artifacts.New(blobstore.NewKeyed(records, artifacts.Prefix), records, artifacts.Prefix)
+		}
+	}
 }
 
 // own is ControlMethods.own: the methods with no host named that are the control
@@ -61,7 +85,12 @@ func newMethods(s *Service) *Methods {
 // two features that each add one touch different lines (#2020).
 var own = methodSet(
 	"artifacts/get",
+	"artifacts/getPolicy",
+	"artifacts/list",
 	"artifacts/put",
+	"artifacts/restore",
+	"artifacts/setPolicy",
+	"artifacts/verify",
 	"artifacts/versions",
 	"audit/export",
 	"audit/list",
@@ -116,6 +145,15 @@ var own = methodSet(
 	"groups/remove",
 	"groups/set",
 	"groups/setRole",
+	"machineGroups/discover",
+	"machineGroups/get",
+	"machineGroups/history",
+	"machineGroups/linkMember",
+	"machineGroups/list",
+	"machineGroups/refresh",
+	"machineGroups/register",
+	"machineGroups/remove",
+	"machineGroups/set",
 	"machines/approveJoin",
 	"machines/checkAgain",
 	"machines/deletePreview",
@@ -124,7 +162,6 @@ var own = methodSet(
 	"machines/install",
 	"machines/joinRequests",
 	"machines/lastHeard",
-	"machines/lendSignIn",
 	"machines/list",
 	"messages/conversationsAll",
 	"lineage/forecastAll",
@@ -185,6 +222,7 @@ var own = methodSet(
 	"projects/sessions",
 	"projects/set",
 	"projects/setBoards",
+	"projects/setRepository",
 	"projects/setSlot",
 	"providers/setGroup",
 	"readApi/list",
@@ -263,6 +301,8 @@ func (m *Methods) setFrozen(frozen bool) {
 // line, sorted (#2020).
 var writes = methodSet(
 	"artifacts/put",
+	"artifacts/restore",
+	"artifacts/setPolicy",
 	"audit/setSinks",
 	"bots/make",
 	"bots/setCaps",
@@ -282,11 +322,15 @@ var writes = methodSet(
 	"groups/remove",
 	"groups/set",
 	"groups/setRole",
+	"machineGroups/linkMember",
+	"machineGroups/refresh",
+	"machineGroups/register",
+	"machineGroups/remove",
+	"machineGroups/set",
 	"machines/approveJoin",
 	"machines/denyJoin",
 	"machines/detect",
 	"machines/install",
-	"machines/lendSignIn",
 	"machines/remove",
 	"machines/retrySetup",
 	"machines/setLabels",
@@ -320,6 +364,7 @@ var writes = methodSet(
 	"projects/remove",
 	"projects/set",
 	"projects/setBoards",
+	"projects/setRepository",
 	"projects/setSlot",
 	"providers/setGroup",
 	"readApi/make",
@@ -384,9 +429,12 @@ func (m *Methods) Handle(method string, params json.RawMessage, from Caller) (an
 		return m.status(from), nil
 	case "maturity/complete":
 		return m.completeMaturity(ctx, params, from)
+	case "machineGroups/discover", "machineGroups/get", "machineGroups/history", "machineGroups/linkMember", "machineGroups/list",
+		"machineGroups/refresh", "machineGroups/register", "machineGroups/remove", "machineGroups/set":
+		return m.machineGroupMethod(ctx, method, params, from)
 	case "machines/list":
 		return m.hostList(from, params)
-	case "artifacts/get", "artifacts/put", "artifacts/versions":
+	case "artifacts/get", "artifacts/getPolicy", "artifacts/list", "artifacts/put", "artifacts/restore", "artifacts/setPolicy", "artifacts/verify", "artifacts/versions":
 		return m.artifactsMethod(ctx, method, params, from)
 	case "clients/list", "devices/list":
 		return m.ownClients(from), nil
@@ -395,7 +443,7 @@ func (m *Methods) Handle(method string, params json.RawMessage, from Caller) (an
 		return m.peopleMethod(ctx, method, params, from)
 	case "groups/list", "groups/set", "groups/remove", "groups/setRole", "providers/setGroup":
 		return m.groupsMethod(ctx, method, params, from)
-	case "projects/list", "projects/set", "projects/remove", "projects/setSlot", "projects/setBoards", "projects/sessions":
+	case "projects/list", "projects/set", "projects/remove", "projects/setSlot", "projects/setBoards", "projects/setRepository", "projects/sessions":
 		return m.projectsMethod(ctx, method, params, from)
 	case wire.CallSessionsPreviewStart.Name:
 		request, err := require[wire.AutoMachineRequest](params, "AutoMachineRequest")
@@ -531,8 +579,6 @@ func (m *Methods) Handle(method string, params json.RawMessage, from Caller) (an
 		return m.localMethod(ctx, method, params, from)
 	case "control/setFolderDetection":
 		return m.setFolderDetection(ctx, params)
-	case "machines/lendSignIn":
-		return m.lendSignIn(ctx, params, from)
 	case "machines/remove":
 		return m.removeMachine(ctx, params, from)
 	case "machines/retrySetup":
@@ -731,6 +777,16 @@ func (m *Methods) startEnroll(ctx context.Context, params json.RawMessage, from 
 	var enroll wire.MachineEnroll
 	// The params are optional: none, or ones that do not read, are the defaults.
 	_ = json.Unmarshal(params, &enroll)
+	if deref(enroll.PendingSetup) {
+		if deref(enroll.As) != "" {
+			return nil, fail(invalidParams, "A pending setup is for your own machine.")
+		}
+		shown, setup, err := m.s.beginPendingJoin(ctx, m.callerPerson(from), true, false, controllink.CodeLifetime)
+		if err == nil {
+			shown.SetupId = &setup
+		}
+		return shown, err
+	}
 	if bot := deref(enroll.As); bot != "" {
 		if !m.s.isAdmin(m.callerPerson(from)) {
 			return nil, fail(notPermitted, "Only an admin can add a machine for a bot.")
@@ -795,40 +851,6 @@ func (m *Methods) setFolderDetection(ctx context.Context, params json.RawMessage
 		return nil, err
 	}
 	return request, nil
-}
-
-// lendSignIn is machines/lendSignIn: one machine lends, or stops lending, a runtime's
-// sign-in to another machine of the same user.
-func (m *Methods) lendSignIn(ctx context.Context, params json.RawMessage, from Caller) (any, error) {
-	request, err := require[wire.LendSignIn](params, "LendSignIn")
-	if err != nil {
-		return nil, err
-	}
-	record := m.records.Host(string(request.Host))
-	if record == nil || m.records.Host(string(request.From)) == nil || !m.sameUser(record.ID, string(request.From)) {
-		return nil, fail(noSuchHost, "No such host.")
-	}
-	if err := m.refuseLendControlOnly(request.Host, request.From); err != nil {
-		return nil, err
-	}
-	lends := map[string]string{}
-	for k, v := range record.SignInFrom {
-		lends[k] = v
-	}
-	if request.Allowed {
-		lends[request.Runtime] = string(request.From)
-	} else {
-		delete(lends, request.Runtime)
-	}
-	record.SignInFrom = lends
-	if len(lends) == 0 {
-		record.SignInFrom = nil
-	}
-	if err := m.records.SaveHost(ctx, *record); err != nil {
-		return nil, err
-	}
-	m.s.announce("hostEnrolled", string(request.Host), from.Client)
-	return map[string]any{}, nil
 }
 
 // removeMachine is machines/remove: it takes one of the caller's machines off the control
@@ -899,22 +921,26 @@ func (m *Methods) refuseControlCopy(ctx context.Context, host string) error {
 	return nil
 }
 
-// refuseLendControlOnly refuses a lend to or from a machine that only runs the control
-// plane (#7310): no runtime or git on it signs in for agents, and none of its agents uses one.
-func (m *Methods) refuseLendControlOnly(host, from wire.MachineRef) error {
-	if err := m.refuseControlOnly(string(host)); err != nil {
-		return err
-	}
-	return m.refuseControlOnly(string(from))
-}
-
 // retryMachineSetup is machines/retrySetup: Try Again on a machine's set-up (#5355).
 func (m *Methods) retryMachineSetup(ctx context.Context, params json.RawMessage, from Caller) (any, error) {
+	request, err := require[wire.MachineSetupRetryRequest](params, "MachineSetupRetryRequest")
+	if err != nil {
+		return nil, err
+	}
+	if setup := deref(request.SetupId); setup != "" {
+		if request.Host != nil || deref(request.Step) != wire.MachineSetupStepIDJoin {
+			return nil, fail(invalidParams, "Name the pending setup ID and its join step.")
+		}
+		return m.s.retryPendingJoin(ctx, setup, m.callerPerson(from))
+	}
 	host, err := m.ownMachine(params, from)
 	if err != nil {
 		return nil, err
 	}
-	return map[string]any{}, m.s.retrySetup(ctx, host)
+	if request.Step != nil {
+		return wire.MachineSetupRetryResult{}, m.s.retrySetup(ctx, host, *request.Step)
+	}
+	return wire.MachineSetupRetryResult{}, m.s.retrySetup(ctx, host)
 }
 
 // deletePreview is machines/deletePreview, Delete's question (#3979): the worktrees on the
@@ -995,9 +1021,6 @@ func (m *Methods) status(from Caller) wire.ControlStatus {
 	status := wire.ControlStatus{Name: settings.Name, Version: m.s.cfg.Version, HomeHost: (*wire.MachineRef)(settings.HomeHost),
 		MachineID: settings.MachineID, StartedAt: new(dateOf(m.s.started)), Port: new(int64(m.s.cfg.Port)),
 		You: optional(wire.UUID(from.Client)), Person: m.me(from)}
-	if command := m.s.joinCommand(m.callerPerson(from)); command != "" {
-		status.JoinCommand = &command
-	}
 	m.mu.Lock()
 	status.Web = m.web
 	m.mu.Unlock()
@@ -1051,11 +1074,18 @@ func (m *Methods) hostList(from Caller, params json.RawMessage) (any, error) {
 		}
 	}
 	var rows []machineFacts
+	groupNames := map[string]string{}
 	admin := m.s.isAdmin(m.callerPerson(from))
 	for _, h := range m.records.Machines() {
 		// A machine with only the control role is shown to admins only (#6609).
 		if (h.ControlOnly() && admin) || (!h.ControlOnly() && m.owns(from, h.ID)) {
-			rows = append(rows, m.machineFactsOf(h))
+			groupID := deref(h.Group)
+			name, cached := groupNames[groupID]
+			if !cached && groupID != "" {
+				name = m.machineGroupLabel(h)
+				groupNames[groupID] = name
+			}
+			rows = append(rows, m.machineFactsOf(h, name))
 		}
 	}
 	return m.listMachines(rows, query)
@@ -1134,11 +1164,17 @@ func (m *Methods) removeHostIf(ctx context.Context, host string, from Caller, st
 
 // hostRow is one machines/list row, as it stands now.
 func (m *Methods) hostRow(h records.MachineRecord) wire.ControlMachine {
+	automatic := autoLabels(h, m.machineGroupLabel(h))
+	return m.hostRowWithLabels(h, machineLabels(h, automatic), automatic)
+}
+
+func (m *Methods) hostRowWithLabels(h records.MachineRecord, labels, automatic []string) wire.ControlMachine {
 	state, _ := m.router.Described(h.ID)["state"].(string)
 	row := wire.ControlMachine{ID: wire.MachineRef(h.ID), Name: h.Name, Platform: h.Platform, Version: h.Version, State: state,
-		Reach: "dialOut", MachineID: h.MachineID, SignInFrom: hostIDs(m.sameUsers(h.ID, h.SignInFrom)),
+		Reach: "dialOut", MachineID: h.MachineID,
 		Owner: optional(m.s.ownerOf(h.ID))}
 	row.Roles = machineRoles(h)
+	row.Group, row.Environment = h.Group, h.Environment
 	if raw, ok := h.Extra["implementation"]; ok {
 		var impl string
 		// An implementation that is not a string is not said.
@@ -1155,7 +1191,7 @@ func (m *Methods) hostRow(h records.MachineRecord) wire.ControlMachine {
 		level, at := n.level, wire.DateOf(n.at)
 		row.Capacity, row.LoadPerCore5, row.CapacityAt = &level, n.load5, &at
 	}
-	row.Labels, row.AutoLabels = machineLabels(h), autoLabels(h)
+	row.Labels, row.AutoLabels = labels, automatic
 	row.Workspace = m.router.Workspace(h.ID)
 	row.Setup = m.s.machineSetup(context.Background(), h.ID)
 	if m.s.tunnels != nil {
@@ -1486,7 +1522,6 @@ var startsWork = methodSet(
 	"links/check",
 	"machine/offerSecret",
 	"machine/pairWebPage",
-	"tunnel/open",
 	"workflows/claimRun",
 	"workflows/trigger",
 )
@@ -1511,7 +1546,10 @@ func (m *Methods) HostSaid(host, method string, params json.RawMessage) (any, er
 		}
 		// What this control plane can do, so the host asks only what it answers (#4100), and
 		// the public address its uplink comes from (#7493).
-		return m.helloAnswer(host), m.hello(ctx, host, hello)
+		if err := m.hello(ctx, host, hello); err != nil {
+			return nil, err
+		}
+		return m.helloAnswer(host), nil
 	case "attention/need":
 		m.s.heard(host, params)
 		return map[string]any{}, nil
@@ -1593,12 +1631,16 @@ func (m *Methods) HostSaid(host, method string, params json.RawMessage) (any, er
 		m.s.auditSecretOps(host, owner, request.Ops)
 		m.s.noteSecretInfo(host, owner, request.Ops, request.Held, request.Held != nil)
 		return wire.Empty{}, nil
+	case wire.CallMachineSessionAdmission.Name:
+		request, err := require[sessionadmission.Request](params, "SessionAdmission")
+		if err != nil {
+			return nil, err
+		}
+		return m.s.projectAdmission(ctx, host, request)
 	case "machine/machines", "machine/status", "machine/installProgress":
 		return m.machineProviders(host, method, params)
 	case "backups/stored", "backups/upload", "backups/commit", "backups/download":
 		return m.backupsSaid(host, method, params)
-	case "tunnel/open":
-		return m.openTunnel(ctx, host, params)
 	}
 	return nil, notFound(method)
 }
@@ -1622,6 +1664,19 @@ func (m *Methods) hostReported(ctx context.Context, host, method string, params 
 			return nil, true, err
 		}
 		return map[string]any{}, true, m.s.setupStep(ctx, host, report)
+	case wire.CallMachineSetupScript.Name:
+		p, err := require[wire.MachineSetupScriptRead](params, "MachineSetupScriptRead")
+		if err != nil {
+			return nil, true, err
+		}
+		result, err := m.s.setupScript(ctx, host, p)
+		return result, true, err
+	case wire.CallMachineStoreSetupScript.Name:
+		p, err := require[wire.SetupScriptDelivery](params, "SetupScriptDelivery")
+		if err != nil {
+			return nil, true, err
+		}
+		return wire.Empty{}, true, m.s.storeSetupScript(ctx, host, p)
 	case wire.CallMachineSetupWork.Name:
 		work, err := m.s.setupWork(ctx, host)
 		return work, true, err
@@ -1663,6 +1718,12 @@ func (m *Methods) hostReported(ctx context.Context, host, method string, params 
 			return nil, true, err
 		}
 		answer, err := m.s.keepBuildsSync(ctx, host, sync, m.s.now())
+		return answer, true, err
+	case wire.CallArtifactsDocument.Name:
+		answer, err := m.artifactDocument(ctx, host, params)
+		return answer, true, err
+	case wire.CallDeploysPinArtifacts.Name:
+		answer, err := m.pinDeployArtifacts(ctx, host, params)
 		return answer, true, err
 	case wire.CallDeploysSync.Name:
 		sync, err := require[wire.DeploysSync](params, "DeploysSync")
@@ -1821,28 +1882,6 @@ func (m *Methods) backupsSaid(host, method string, params json.RawMessage) (any,
 	return m.s.backups.said(method, host, params)
 }
 
-// openTunnel is tunnel/open: only to a lender a person said yes to, for that runtime (T091).
-func (m *Methods) openTunnel(ctx context.Context, host string, params json.RawMessage) (any, error) {
-	request, err := require[wire.TunnelOpen](params, "TunnelOpen")
-	if err != nil {
-		return nil, err
-	}
-	if record := m.records.Host(host); record == nil || record.SignInFrom[request.Runtime] == "" {
-		if err := m.records.Load(ctx); err != nil {
-			// The records held are used, as they were before the read.
-			m.s.log("tunnel to " + host + ": the records could not be read again: " + err.Error())
-		}
-	}
-	record := m.records.Host(host)
-	if record == nil || record.SignInFrom[request.Runtime] == "" || !m.sameUser(host, record.SignInFrom[request.Runtime]) {
-		return nil, fail(notPermitted, "No host lends this host its %s sign-in.", request.Runtime)
-	}
-	if !m.router.OpenTunnel(host, record.SignInFrom[request.Runtime], request.Runtime, request.Ref) {
-		return nil, fail(hostOffline, "The host that lends this sign-in is offline.")
-	}
-	return map[string]any{}, nil
-}
-
 // hello is machine/hello: what the host says it is now, written only when it changed
 // something, and the home host settled.
 func (m *Methods) hello(ctx context.Context, host string, hello wire.MachineHello) error {
@@ -1892,6 +1931,7 @@ func (m *Methods) hello(ctx context.Context, host string, hello wire.MachineHell
 		m.router.BroadcastHost(host, "control/hostChanged", m.router.Described(host))
 	}
 	m.s.tellHostClients(host)
+	m.s.sendMachineEnvironment(host)
 	m.sendAtJoin(host)
 	return nil
 }
@@ -1982,27 +2022,6 @@ func sameHost(a, b records.MachineRecord) bool {
 	x, _ := records.Encode(a)
 	y, _ := records.Encode(b)
 	return string(x) == string(y)
-}
-
-// MARK: Lends between hosts (FR-021)
-
-// sameUser says two machines belong to the same user: only such a pair lends a sign-in
-// (FR-021).
-func (m *Methods) sameUser(a, b string) bool { return m.s.ownerOf(a) == m.s.ownerOf(b) }
-
-// sameUsers is a host's lends of only its own user's machines: one made before the team
-// tier by another user's machine is not shown, nor used (FR-021).
-func (m *Methods) sameUsers(host string, lends map[string]string) map[string]string {
-	if lends == nil {
-		return nil
-	}
-	out := map[string]string{}
-	for k, lender := range lends {
-		if m.sameUser(host, lender) {
-			out[k] = lender
-		}
-	}
-	return out
 }
 
 // readJoinFile is HostJoinFile.read: how this Mac's host's join stands, from its root's

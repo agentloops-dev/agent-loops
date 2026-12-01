@@ -517,6 +517,15 @@ func (d *Daemon) spendMessage(caller wire.UUID) bool {
 // endedElsewhere is agents/endedElsewhere: a session an agent here started on another
 // machine has ended.
 func (d *Daemon) endedElsewhere(r wire.SessionEnded) error {
+	if r.SuccessorID != nil && r.PredecessorID != nil && r.RuntimeID != nil {
+		for _, s := range d.startedThereBy(r.Starter) {
+			if s.Session == r.Session && strings.EqualFold(s.Machine, r.Machine) &&
+				runtimeByID(*r.RuntimeID) != nil && d.noticeReplacement(r.Starter, *r.PredecessorID, *r.SuccessorID, *r.RuntimeID) {
+				return nil
+			}
+		}
+		return &Error{Code: wire.FailureNotYours, Message: "No agent here started that session."}
+	}
 	known := false
 	for _, s := range append(d.startedThereBy(r.Starter), d.watchedBy(r.Starter)...) {
 		known = known || s.Session == r.Session
@@ -530,7 +539,12 @@ func (d *Daemon) endedElsewhere(r wire.SessionEnded) error {
 
 // tellStarter says to the machine whose agent started a session here that it has ended,
 // off the call that ended it.
-func (d *Daemon) tellStarter(id wire.UUID, how wire.WaitEndingHow) {
+func (d *Daemon) tellStarter(session wire.UUID, how wire.WaitEndingHow) {
+	a := d.Store.Agent(session)
+	if a == nil {
+		return
+	}
+	id := logicalChild(a)
 	if d.askControl.Load() == nil {
 		return
 	}
@@ -540,12 +554,11 @@ func (d *Daemon) tellStarter(id wire.UUID, how wire.WaitEndingHow) {
 		d.heardFromStarter(id)
 		tell = append(tell, *from)
 	}
-	var title *string
-	if a := d.Store.Agent(id); a != nil {
-		title = a.Title
-	}
 	for _, from := range tell {
-		ended := wire.SessionEnded{Machine: from.Machine, Session: id, Starter: from.Agent, How: how, Title: title}
+		ended := wire.SessionEnded{Machine: from.Machine, Session: id, Starter: from.Agent, How: how, Title: a.Title}
+		if id != a.ID {
+			ended.FinalSessionID = &a.ID
+		}
 		d.goJob("tell the starter", func() {
 			if _, err := d.askWorkspaces(id, sessionEndedMethod, ended); err != nil {
 				log.Printf("agent %s: tell %s it ended: %v", id, from.Machine, err)
@@ -609,7 +622,7 @@ func (d *Daemon) fromStarter(r wire.SessionCall) (wire.SessionCallReply, error) 
 		return reply, Invalid("Nothing was done: %s is not something a starter can ask.", r.Op)
 	}
 	if t = d.Store.Agent(r.Session); t != nil && d.hasEnded(t) != "" {
-		reply.Ended = waitEndingHow(t)
+		reply.Ended = waitEndingHow(d.allowanceSuccessor(t))
 		if reply.Ended == nil {
 			reply.Ended = &wire.WaitEndingHow{Finished: &wire.WaitEndingHowFinished{}}
 		}

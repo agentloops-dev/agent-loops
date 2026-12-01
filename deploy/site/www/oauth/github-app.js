@@ -20,7 +20,7 @@
     ok = false;
   }
   if (!ok) {
-    words.textContent = "This page is for making your agents' bot from Agent Loops. Start again from Agent Loops.";
+    words.textContent = "This page is for making your agents' bot from Dragon Rider. Start again from Dragon Rider.";
     return;
   }
   form.action = action;

@@ -120,16 +120,11 @@ struct ChartReadFailureBanner: View {
     let retry: () -> Void
 
     var body: some View {
-        HStack(spacing: 8) {
-            LastUpdateTimeline(read: read) { now in
-                Text(LastUpdate.banner(message + ".", read: read, now: now))
-                    .appText(.fine)
-                    .foregroundStyle(Paper.secondary)
-                    .lineLimit(1)
+        LastUpdateTimeline(read: read) { now in
+            PaneBanner(tone: .failure, LastUpdate.banner(message + ".", read: read, now: now)) {
+                Button(WorkLook.tryAgain, action: retry)
             }
-            Button(WorkLook.tryAgain, action: retry).buttonStyle(.paper)
         }
-        .frame(maxWidth: .infinity, alignment: .trailing)
     }
 }
 

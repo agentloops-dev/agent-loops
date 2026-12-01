@@ -35,17 +35,10 @@ extension AppModel {
             let update = await Task.detached { AgentsModel.read(method, params, showing: shown.id, alsoShowing: shown.also) }.value
             await self?.receivedFromServer(host, method, params, update)
         }
-        hosts.offerFor = { [weak self] _ in self?.credentialOffer() }
-        hosts.lenderFor = { [weak self] id in
-            { [weak self] wanted in
-                guard let model = self else { return false }
-                return await model.answerCredentialWanted(wanted, on: id)
-            }
-        }
         hosts.toolsetWanted = { [weak self] id, runtimeID in
             guard let self else { return false }
             // One that works with no sign-in goes wherever this Mac has it (049: OpenCode's free
-            // models); on an "own sign-in only" server too, since nothing is lent to install it.
+            // models).
             if RuntimeLaunchCatalog.launch(for: runtimeID).lentSignIn != nil { return self.hasOnThisMac(runtimeID) }
             // No runtime takes a pasted key from Settings now that Gemini is retired (#3043).
             return false
@@ -280,7 +273,13 @@ extension AppModel {
 
     /// Try Again on a machine's set-up (#5357): runs the failed step and the ones after it.
     func retrySetup(_ host: MachineRef) async {
-        await machineCall(DaemonAPI.Method.hostsRetrySetup, host)
+        // The control plane sends control/hostChanged when it saves the retry.
+        await controlCall(DaemonAPI.Method.hostsRetrySetup, DaemonAPI.MachineRequest(host: host), refreshMachines: false)
+    }
+
+    func retrySetup(_ host: MachineRef, step: DaemonAPI.MachineSetupStep.ID) async {
+        await controlCall(DaemonAPI.Method.hostsRetrySetup, DaemonAPI.MachineSetupRetryRequest(host: host, step: step),
+                          refreshMachines: false)
     }
 
     /// Remove… on a registered machine (#3973): Agents forgets it; the computer stays.
@@ -292,11 +291,11 @@ extension AppModel {
         await controlCall(method, DaemonAPI.MachineRequest(host: host))
     }
 
-    func controlCall(_ method: String, _ params: some Encodable & Sendable) async {
+    func controlCall(_ method: String, _ params: some Encodable & Sendable, refreshMachines: Bool = true) async {
         guard let controlRequests else { return }
         do {
             _ = try await controlRequests.call(method, params)
-            await syncControlHosts(controlRequests)
+            if refreshMachines { await syncControlHosts(controlRequests) }
         } catch let error as JSONRPCError {
             problem = HostProblem.controlRefusal(error)
         } catch {
@@ -324,19 +323,30 @@ extension AppModel {
         }
     }
 
-    /// What the Mac's New Machine asks besides the size (#5358): a sleep time and the projects
-    /// on this Mac to send, a project with uncommitted changes saying so.
     var newMachineChoices: NewMachineChoices {
-        var seen = Set<URL>()
-        let projects = folders.filter { isOnThisMac($0.host) && $0.exists }.map(\.folder.folder).filter { seen.insert($0).inserted }
-        return NewMachineChoices(projects: projects, hasChanges: { [weak self] folder in
-            guard let self else { return false }
-            return (try? await self.sendFacts(folder, on: .mac))?.hasChanges ?? false
+        NewMachineChoices(loadProjects: { [weak self] in
+            await self?.machineProjects() ?? .failure(.init("Could not read projects."))
         }, pools: { [weak self] in
             await self?.warmPools() ?? []
         }, scripts: { [weak self] provider in
             self?.newMachineScripts(provider)
         })
+    }
+
+    func machineProjects() async -> Result<MachineProjectList, NewMachineRefusal> {
+        guard let controlRequests else { return .failure(.init("The control plane can’t be reached.")) }
+        do {
+            async let list = controlRequests.call(DaemonAPI.Method.projectsList, DaemonAPI.Empty(),
+                                                  returning: DaemonAPI.ProjectList.self)
+            async let status = controlRequests.call(DaemonAPI.Method.controlStatus, returning: DaemonAPI.ControlStatus.self)
+            let (projects, current) = try await (list, status)
+            let available = projects.projects.filter { $0.owner == current.person?.id }
+            return .success(MachineProjectList(projects: available, readAt: .now))
+        } catch let error as JSONRPCError {
+            return .failure(.init(HostProblem.controlRefusal(error)))
+        } catch {
+            return .failure(.init("Could not read projects."))
+        }
     }
 
     /// The person's warm pools (#5366), for New Machine's Start from; none from a control plane
@@ -350,8 +360,7 @@ extension AppModel {
     /// Make with Start from a warm pool (#5366, spec "A claim"): the control plane takes the
     /// oldest ready machine of a pool of this provider and size, binds it with the person's Stop
     /// when idle, and the pool makes another. Its page opens on the catch-up, in which the
-    /// machine gets the pool's projects at their last commit itself (#6890); the projects the
-    /// person ticked are sent as a new machine's are, with their uncommitted changes. With no
+    /// machine pulls the pool's saved projects itself. With no
     /// ready machine left by now it makes a new one, and its page says so.
     private func claimMachine(_ draft: NewMachineDraft, _ controlRequests: DaemonClient) async throws {
         let claimed = try await controlRequests.call(
@@ -374,8 +383,7 @@ extension AppModel {
         Task { await finishNewMachine(rest, made: made) }
     }
 
-    /// After a make that asked for a sleep time or projects (#5358): waits for the machine's
-    /// row, opens its page, sets Stop when idle, then sends each project once it is reachable.
+    /// Waits for the machine to join, then opens its page and sets Stop when idle.
     private func finishNewMachine(_ draft: NewMachineDraft, made: DaemonAPI.ProviderCreated) async {
         var host = made.workspace.host
         for _ in 0..<300 where host == nil {
@@ -385,20 +393,6 @@ extension AppModel {
         guard let host else { return }
         machinePage = host
         if let minutes = draft.stopWhenIdleMinutes { await setMachineOptions(host, stopWhenIdleMinutes: minutes) }
-        guard !draft.projects.isEmpty else { return }
-        for _ in 0..<450 where hostUnreachable(host) { try? await Task.sleep(for: .seconds(2)) }
-        for project in draft.projects {
-            do {
-                let facts = try await sendFacts(project, on: .mac)
-                guard let branch = facts.current ?? facts.branches.first else { continue }
-                try await startSend(DaemonAPI.SendRequest(folder: project, machine: host.rawValue, machineName: draft.name,
-                                                          destination: "~/\(project.lastPathComponent)", branches: facts.branches,
-                                                          checkout: branch, includeChanges: facts.hasChanges && facts.current != nil,
-                                                          origin: facts.origin), from: .mac)
-            } catch {
-                problem = "\(project.lastPathComponent) was not sent to \(draft.name): \(describe(error))"
-            }
-        }
     }
 
     /// Make on the New Machine sheet (#4634): the sheet closes at once and a *Making…* row
@@ -418,12 +412,13 @@ extension AppModel {
                 }
                 let made = try await controlRequests.call(
                     DaemonAPI.Method.providersCreate,
-                    DaemonAPI.ProviderCreate(id: draft.provider, name: draft.name, options: .object(draft.values)),
+                    DaemonAPI.ProviderCreate(id: draft.provider, name: draft.name, options: .object(draft.values),
+                                             projects: draft.projects.isEmpty ? nil : draft.projects),
                     returning: DaemonAPI.ProviderCreated.self)
                 if made.workspace.state == "failed" {
                     refused = made.workspace.reason ?? "\(made.workspace.name) could not be made."
                 }
-                if refused == nil, draft.stopWhenIdleMinutes != nil || !draft.projects.isEmpty {
+                if refused == nil, draft.stopWhenIdleMinutes != nil {
                     if let host = made.workspace.host { machinePage = host }
                     Task { await finishNewMachine(draft, made: made) }
                 }

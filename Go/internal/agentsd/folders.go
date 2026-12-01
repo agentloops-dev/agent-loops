@@ -17,6 +17,7 @@ import (
 
 	"github.com/agentloops-dev/agent-loops/Go/internal/agentsd/diskjson"
 	"github.com/agentloops-dev/agent-loops/Go/internal/agentsd/store"
+	"github.com/agentloops-dev/agent-loops/Go/internal/gitremote"
 	"github.com/agentloops-dev/agent-loops/Go/wire"
 )
 
@@ -31,7 +32,6 @@ type folderState struct {
 	PersonalHome string
 	cloneMu      sync.Mutex
 	clones       map[string]wire.CloneSummary
-	sendState
 	seedBook
 	uploadBook
 	partsBook
@@ -545,37 +545,9 @@ func (d *Daemon) findFolders(r wire.FoldersFindRequest) []wire.FoundFolder {
 
 type gitRemote struct{ url, host, path, folderName string }
 
-// parseRemote is GitRemote(url:): an HTTPS or SSH address, or scp style.
 func parseRemote(raw string) (gitRemote, bool) {
-	u := strings.TrimSpace(raw)
-	if u == "" || strings.HasPrefix(u, "-") || strings.ContainsAny(u, " \t\n") {
-		return gitRemote{}, false
-	}
-	var host, path string
-	if rest, ok := strings.CutPrefix(u, "https://"); ok {
-		host, path, _ = strings.Cut(rest, "/")
-	} else if rest, ok := strings.CutPrefix(u, "ssh://"); ok {
-		host, path, _ = strings.Cut(rest, "/")
-	} else if h, p, ok := strings.Cut(u, ":"); ok && !strings.Contains(h, "/") {
-		host, path = h, p
-	} else {
-		return gitRemote{}, false
-	}
-	if at := strings.LastIndex(host, "@"); at >= 0 {
-		host = host[at+1:]
-	}
-	if c := strings.Index(host, ":"); c >= 0 && !strings.HasPrefix(u, "ssh://") {
-		host = host[:c]
-	}
-	path = strings.Trim(path, "/")
-	if host == "" || path == "" {
-		return gitRemote{}, false
-	}
-	name := strings.TrimSuffix(filepath.Base(path), ".git")
-	if name == "" || name == "." || name == ".." {
-		return gitRemote{}, false
-	}
-	return gitRemote{url: u, host: strings.ToLower(host), path: strings.ToLower(strings.TrimSuffix(path, ".git")), folderName: name}, true
+	r, ok := gitremote.ParseAddress(raw)
+	return gitRemote{r.URL, r.Host, r.Path, r.FolderName}, ok
 }
 
 func (r gitRemote) identity() string { return r.host + "/" + r.path }
@@ -588,28 +560,8 @@ func cloneParent() string {
 	return home
 }
 
-// cloneFailure is CloneFailure.explain, in a server's words.
 func cloneFailure(r gitRemote, stderr string) string {
-	low := strings.ToLower(stderr)
-	where := r.host + "/" + r.path
-	switch {
-	case strings.Contains(low, "could not resolve host"):
-		return "Could not reach " + r.host + ". Check the address and the network."
-	case strings.Contains(low, "repository not found"):
-		return "There is no repository at " + where + ", or this server is not allowed to read it."
-	case strings.Contains(low, "could not read username"), strings.Contains(low, "could not read password"), strings.Contains(low, "authentication failed"):
-		return where + " needs a sign-in this server does not have."
-	case strings.Contains(low, "permission denied (publickey)"):
-		return r.host + " did not accept this server's SSH key for " + where + "."
-	case strings.Contains(low, "host key verification failed"):
-		return r.host + " is not a known SSH host on this server. Connect to it once with ssh, then try again."
-	}
-	for _, l := range strings.Split(stderr, "\n") {
-		if m, ok := strings.CutPrefix(l, "fatal: "); ok {
-			return "Could not clone " + where + ": " + m
-		}
-	}
-	return "Could not clone " + where + "."
+	return gitremote.CloneFailure(gitremote.Remote{Host: r.host, Path: r.path}, stderr)
 }
 
 func (d *Daemon) cloneFolder(r wire.CloneRequest) (wire.FolderSummary, error) {

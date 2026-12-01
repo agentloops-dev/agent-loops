@@ -5,12 +5,14 @@ import (
 	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"os"
 	"path/filepath"
 	"strings"
 	"sync"
+	"syscall"
 	"time"
 
 	"github.com/agentloops-dev/agent-loops/Go/internal/controllink"
@@ -59,10 +61,10 @@ type Deps struct {
 	JoinWait, RuntimeWait time.Duration
 	// ScriptTimeout bounds one project's script.
 	ScriptTimeout time.Duration
-	// SignInWait bounds step 8's wait for its runtime to be available, after step 7 said it
-	// was signed in (step 7 itself waits for the person with no limit, #6853); SmokeWait
-	// bounds the smoke session's answer.
-	SignInWait, SmokeWait time.Duration
+	// SmokeWait bounds all attempts to get an answer and a finished turn.
+	SmokeWait  time.Duration
+	retryDelay time.Duration
+	personWait time.Duration
 	// RootFolder is where the first boot keeps root.sh and its result (RootFolder when empty);
 	// RootWait bounds the wait for that result (RootWait when zero).
 	RootFolder string
@@ -78,16 +80,13 @@ func (d *Deps) defaults() {
 		d.Poll = time.Second
 	}
 	if d.JoinWait == 0 {
-		d.JoinWait = time.Minute
+		d.JoinWait = controllink.JoinRetryWindow
 	}
 	if d.RuntimeWait == 0 {
 		d.RuntimeWait = 10 * time.Minute
 	}
 	if d.ScriptTimeout == 0 {
 		d.ScriptTimeout = ScriptTimeout
-	}
-	if d.SignInWait == 0 {
-		d.SignInWait = 10 * time.Minute
 	}
 	if d.RootFolder == "" {
 		d.RootFolder = RootFolder
@@ -100,6 +99,12 @@ func (d *Deps) defaults() {
 	}
 	if d.SmokeWait == 0 {
 		d.SmokeWait = SmokeTimeout
+	}
+	if d.retryDelay == 0 {
+		d.retryDelay = time.Second
+	}
+	if d.personWait == 0 {
+		d.personWait = 24 * time.Hour
 	}
 	if d.Out == nil {
 		d.Out = io.Discard
@@ -136,6 +141,59 @@ func Run(ctx context.Context, o Options, d Deps) error {
 	if err != nil {
 		return err
 	}
+	lock, err := lockInstaller(l.Root)
+	if err != nil {
+		return fmt.Errorf("could not start the installer: %w", err)
+	}
+	defer lock.Close()
+	rep.ctx = ctx
+	digits := ""
+	if code, err := controllink.ParseCode(o.Join); err == nil {
+		digits = code.Digits()
+	}
+	saved := &installCheckpoint{Name: o.Name, Digits: digits, Runtimes: o.Runtimes,
+		Projects: o.Projects, Smoke: o.Smoke, ControlOnly: o.ControlOnly}
+	if err := keepInstaller(l.Root, saved); err != nil {
+		return err
+	}
+	rep.Say(wire.MachineSetupStepIDInstall, wire.MachineSetupStateRunning, "Checking this machine", "")
+	detail, err := installAgents(ctx, o, d, l, rep)
+	if err != nil {
+		rep.Say(wire.MachineSetupStepIDInstall, wire.MachineSetupStateFailed, "", err.Error())
+		err = fmt.Errorf("install: %w", err)
+	} else {
+		rep.Say(wire.MachineSetupStepIDInstall, wire.MachineSetupStateDone, detail, "")
+		fmt.Fprintf(d.Out, "Install Agents: %s\n", detail)
+		state, stateErr := readSetupState(l.Root)
+		if stateErr != nil {
+			return stateErr
+		}
+		done := func(step wire.MachineSetupStepID) bool {
+			return step == wire.MachineSetupStepIDSmoke && state.Steps[step].State == wire.MachineSetupStateDone
+		}
+		err = runAfterInstall(ctx, o, d, l, rep, winningJoinDigits(l.Root, digits), done, false)
+	}
+	if ctx.Err() == nil {
+		saved.Finished = l.joined() || !waitingForJoinRefresh(l.Root)
+		return errors.Join(err, keepInstaller(l.Root, saved))
+	}
+	return err
+}
+
+func waitingForJoinRefresh(root string) bool {
+	_, err := os.Stat(filepath.Join(root, controllink.JoinRefreshFile))
+	return err == nil
+}
+
+func winningJoinDigits(root, original string) string {
+	digits, err := os.ReadFile(filepath.Join(root, controllink.JoinDigitsFile))
+	if err == nil && len(digits) == len(original) && len(digits) > 0 {
+		return string(digits)
+	}
+	return original
+}
+
+func runAfterInstall(ctx context.Context, o Options, d Deps, l Layout, rep *Reporter, digits string, done func(wire.MachineSetupStepID) bool, projectsFromPool bool) error {
 	var outMu sync.Mutex
 	say := func(format string, a ...any) {
 		outMu.Lock()
@@ -147,62 +205,44 @@ func Run(ctx context.Context, o Options, d Deps) error {
 		say("%s: %v", step, err)
 		return fmt.Errorf("%s: %w", step, err)
 	}
-
-	// 3: Install Agents.
-	rep.Say(wire.MachineSetupStepIDInstall, wire.MachineSetupStateRunning, "Checking this machine", "")
-	detail, err := installAgents(ctx, o, d, l, rep)
-	if err != nil {
-		return failed(wire.MachineSetupStepIDInstall, err)
+	if !done(wire.MachineSetupStepIDCompare) {
+		if digits != "" {
+			rep.Compared("This machine shows "+digits, digits)
+		} else {
+			rep.Compared("Joined with the code the control plane made for this machine", "")
+		}
 	}
-	rep.Say(wire.MachineSetupStepIDInstall, wire.MachineSetupStateDone, detail, "")
-	say("Install Agents: %s", detail)
-
-	// 4: Compare digits. This machine says the digits of the code it joined with; the control
-	// plane compares them with the ones it made for a machine it made (#5359, #5765).
-	digits := ""
-	if code, err := controllink.ParseCode(o.Join); err == nil {
-		digits = code.Digits()
-	}
-	if digits != "" {
-		rep.Compared("This machine shows "+digits, digits)
-	} else {
-		rep.Compared("Joined with the code the control plane made for this machine", "")
-	}
-
 	if o.ControlOnly {
-		// No runtimes, projects, sign-in or smoke session: it runs no agents.
 		for _, step := range []wire.MachineSetupStepID{wire.MachineSetupStepIDRuntimes, wire.MachineSetupStepIDProjects} {
 			rep.Say(step, wire.MachineSetupStateDone, controlOnlyStep, "")
 		}
 		say("%s", controlOnlyStep)
 		return nil
 	}
-
-	// Root set-up, when the first boot runs a root.sh (#7154): 5 and 6 wait for it, and do not
-	// start when it failed.
-	if err := rootSetup(ctx, d, l, rep); err != nil {
-		say("%s: %v", wire.MachineSetupStepIDRoot, err)
-		return fmt.Errorf("%s: %w", wire.MachineSetupStepIDRoot, err)
+	if !done(wire.MachineSetupStepIDRoot) {
+		if err := rootSetup(ctx, d, l, rep); err != nil {
+			say("%s: %v", wire.MachineSetupStepIDRoot, err)
+			return fmt.Errorf("%s: %w", wire.MachineSetupStepIDRoot, err)
+		}
 	}
-
-	// 5 and 6, together.
-	pool, first := runtimesAndProjects(ctx, o, d, l.Logs, rep, say, failed)
+	pool, first := runtimesAndProjects(ctx, &o, d, l.Logs, rep, say, failed, done, projectsFromPool)
 	if first != nil || !o.Smoke || pool {
-		// A pool signs in to nothing: steps 7 and 8 are the claim's (#6896).
 		return first
 	}
-	// 7: Sign in to runtimes: a client's work, which this step waits on.
-	if err := SignIn(ctx, o, d, rep, say); err != nil {
-		return err
+	if !done(wire.MachineSetupStepIDSignIn) {
+		if err := SignIn(ctx, o, d, rep, say); err != nil {
+			return err
+		}
 	}
-	// 8: Smoke session.
+	if done(wire.MachineSetupStepIDSmoke) {
+		return nil
+	}
 	return Smoke(ctx, o, d, rep, say)
 }
 
-// runtimesAndProjects is steps 5 and 6, together: whether the machine is a pool's, and the first
-// error of the two. A step that failed does not stop the other.
-func runtimesAndProjects(ctx context.Context, o Options, d Deps, logs string, rep *Reporter, say func(string, ...any),
-	failed func(wire.MachineSetupStepID, error) error) (bool, error) {
+// runtimesAndProjects runs the two independent parts of set-up together.
+func runtimesAndProjects(ctx context.Context, o *Options, d Deps, logs string, rep *Reporter, say func(string, ...any),
+	failed func(wire.MachineSetupStepID, error) error, done func(wire.MachineSetupStepID) bool, projectsFromPool bool) (bool, error) {
 	var wg sync.WaitGroup
 	var mu sync.Mutex
 	var first error
@@ -214,22 +254,30 @@ func runtimesAndProjects(ctx context.Context, o Options, d Deps, logs string, re
 		}
 		mu.Unlock()
 	}
-	mine := o // step 6 puts the pool's folders in its own copy: step 5 reads o beside it
+	mine := *o // Step 6 adds folders while step 5 reads the options.
 	wg.Add(2)
 	go func() {
 		defer wg.Done()
-		if err := installRuntimes(ctx, o, d, rep, say); err != nil {
+		if done(wire.MachineSetupStepIDRuntimes) {
+			return
+		}
+		if err := installRuntimes(ctx, *o, d, rep, say); err != nil {
 			keep(failed(wire.MachineSetupStepIDRuntimes, err))
 		}
 	}()
 	go func() {
 		defer wg.Done()
+		if done(wire.MachineSetupStepIDProjects) {
+			pool = projectsFromPool
+			return
+		}
 		var err error
 		if pool, err = prepareProjects(ctx, &mine, d, logs, rep, say); err != nil {
 			keep(failed(wire.MachineSetupStepIDProjects, err))
 		}
 	}()
 	wg.Wait()
+	o.Projects = mine.Projects
 	return pool, first
 }
 
@@ -240,6 +288,14 @@ const controlOnlyStep = "None: this machine runs the control plane and no agents
 // host: on a machine that a person claimed from a warm pool (#6896), or after Try Again on a
 // failed Root set-up (#7159). root is the host's root.
 func Continue(ctx context.Context, o Options, d Deps, root string, from wire.MachineSetupStepID) error {
+	lock, err := lockInstaller(root)
+	if errors.Is(err, syscall.EWOULDBLOCK) {
+		return nil
+	}
+	if err != nil {
+		return err
+	}
+	defer lock.Close()
 	d.defaults()
 	rep := moreReports(ctx, root)
 	say := func(string, ...any) {}
@@ -258,13 +314,16 @@ func Continue(ctx context.Context, o Options, d Deps, root string, from wire.Mac
 			rep.Say(step, wire.MachineSetupStateFailed, "", err.Error())
 			return fmt.Errorf("%s: %w", step, err)
 		}
-		if _, err := runtimesAndProjects(ctx, o, d, filepath.Join(root, "logs"), rep, say, failed); err != nil {
+		if _, err := runtimesAndProjects(ctx, &o, d, filepath.Join(root, "logs"), rep, say, failed, func(wire.MachineSetupStepID) bool { return false }, false); err != nil {
 			return err
 		}
 		if !o.Smoke {
 			return nil
 		}
-		return Continue(ctx, o, d, root, wire.MachineSetupStepIDSignIn)
+		if err := SignIn(ctx, o, d, rep, say); err != nil {
+			return err
+		}
+		return Smoke(ctx, o, d, rep, say)
 	case wire.MachineSetupStepIDProjects:
 		if _, err := prepareProjects(ctx, &o, d, filepath.Join(root, "logs"), rep, say); err != nil {
 			rep.Say(wire.MachineSetupStepIDProjects, wire.MachineSetupStateFailed, "", err.Error())
@@ -288,7 +347,8 @@ func installAgents(ctx context.Context, o Options, d Deps, l Layout, rep *Report
 	if l.joined() && d.Running(l.Root) {
 		return "Agents is installed and running here already", nil
 	}
-	if _, err := controllink.ParseCode(o.Join); err != nil && !l.joined() {
+	code, err := controllink.ParseCode(o.Join)
+	if err != nil && !l.joined() {
 		return "", fmt.Errorf("that is not a host code: %v", err)
 	}
 	if err := os.MkdirAll(l.Bin, 0o700); err != nil {
@@ -325,6 +385,9 @@ func installAgents(ctx context.Context, o Options, d Deps, l Layout, rep *Report
 	rep.Say(wire.MachineSetupStepIDInstall, wire.MachineSetupStateRunning, "Waiting for the host to join the control plane", "")
 	deadline := time.Now().Add(d.JoinWait)
 	for !l.joined() {
+		if expired, err := os.ReadFile(filepath.Join(l.Root, controllink.JoinExpiryFile)); err == nil && code != nil && string(expired) == code.ID() {
+			return "", errors.New("the join code expired before this machine could join. Get a new code and run its install command here")
+		}
 		if time.Now().After(deadline) {
 			return "", fmt.Errorf("the host started but has not joined yet; its log is %s", filepath.Join(l.Root, "daemon.log"))
 		}
@@ -380,6 +443,11 @@ func installRuntimes(ctx context.Context, o Options, d Deps, rep *Reporter, say 
 	versions := map[string]string{}
 	var mu sync.Mutex
 	progress := map[string]string{}
+	type retryNotice struct {
+		at     time.Time
+		detail string
+	}
+	retries := map[string]retryNotice{}
 	line := func() string {
 		var parts []string
 		for _, id := range ids {
@@ -393,27 +461,47 @@ func installRuntimes(ctx context.Context, o Options, d Deps, rep *Reporter, say 
 		}
 		return strings.Join(parts, " · ")
 	}
+	reportProgress := func() {
+		var next retryNotice
+		for _, id := range ids {
+			if retry, ok := retries[id]; ok && (next.at.IsZero() || retry.at.Before(next.at)) {
+				next = retry
+			}
+		}
+		if !next.at.IsZero() {
+			rep.retry(step, next.at, next.detail)
+		} else {
+			rep.Say(step, wire.MachineSetupStateRunning, line(), "")
+		}
+	}
 	var wg sync.WaitGroup
 	errs := make([]error, len(ids))
 	for i, id := range ids {
 		wg.Add(1)
 		go func() {
 			defer wg.Done()
-			version, err := installRuntime(ctx, d, id, func(p string) {
+			version, err := installRuntimeWithRetry(ctx, d, id, rep.retryWake(step), func(p string) {
 				mu.Lock()
+				defer mu.Unlock()
+				delete(retries, id)
 				progress[id] = p
-				text := line()
-				mu.Unlock()
-				rep.Say(step, wire.MachineSetupStateRunning, text, "")
+				reportProgress()
+			}, func(next time.Time, detail string) {
+				mu.Lock()
+				defer mu.Unlock()
+				retries[id] = retryNotice{next, detail}
+				reportProgress()
+				say("Install runtimes (%s): %s", id, detail)
 			})
 			mu.Lock()
 			defer mu.Unlock()
+			delete(retries, id)
 			if err != nil {
 				errs[i] = fmt.Errorf("%s: %w", id, err)
 				return
 			}
 			versions[id] = version
-			rep.Say(step, wire.MachineSetupStateRunning, line(), "")
+			reportProgress()
 		}()
 	}
 	wg.Wait()
@@ -429,6 +517,23 @@ func installRuntimes(ctx context.Context, o Options, d Deps, rep *Reporter, say 
 	rep.Say(step, wire.MachineSetupStateDone, line(), "")
 	say("Install runtimes: %s", line())
 	return nil
+}
+
+// installRuntimeWithRetry asks for only the runtime that failed.
+func installRuntimeWithRetry(ctx context.Context, d Deps, id string, wake func(time.Time) bool, progress func(string), report func(time.Time, string)) (string, error) {
+	retry := setupRetry{wake: wake}
+	for {
+		attemptCtx, cancel := retry.attemptContext(ctx)
+		version, err := installRuntime(attemptCtx, d, id, progress)
+		cancel()
+		if err == nil {
+			return version, nil
+		}
+		if err := retry.wait(ctx, err, d.retryDelay, report); err != nil {
+			return "", err
+		}
+		progress("Installing again")
+	}
 }
 
 // installRuntime asks the host to install one runtime and waits until it says it is
@@ -487,56 +592,22 @@ func installRuntime(ctx context.Context, d Deps, id string, progress func(string
 	}
 }
 
-// poolProjects has the host get the projects of the pool that made this machine (#6890), and
-// puts their folders in o.Projects. pool is false for a machine that no pool made.
-func poolProjects(ctx context.Context, o *Options, d Deps, rep *Reporter) (pool bool, note string, err error) {
-	for {
-		got, err := call[wire.MachineSetupProjects](d, wire.CallSetupProjects.Name, wire.Empty{})
-		if err != nil {
-			return false, "", fmt.Errorf("the host did not get the pool's projects: %w", err)
-		}
-		if got.Finished {
-			if got.Problem != nil {
-				return got.Pool, "", fmt.Errorf("%s", *got.Problem)
-			}
-			if got.Pool {
-				o.Projects = got.Folders
-			}
-			if got.Detail != nil {
-				note = *got.Detail
-			}
-			return got.Pool, note, nil
-		}
-		if got.Detail != nil {
-			rep.Say(wire.MachineSetupStepIDProjects, wire.MachineSetupStateRunning, *got.Detail, "")
-		}
-		select {
-		case <-ctx.Done():
-			return false, "", ctx.Err()
-		case <-time.After(d.Poll):
-		}
-	}
-}
-
-// prepareProjects is step 6: a pool's projects are got (poolProjects), then each project
-// folder's .agents/setup.sh, one after another, so two scripts never fight over one cache. A
-// folder that is not here fails the step, and the others still run. pool says that a warm
-// pool made this machine.
+// prepareProjects pulls the repositories before running their local setup scripts.
 func prepareProjects(ctx context.Context, o *Options, d Deps, logs string, rep *Reporter, say func(string, ...any)) (bool, error) {
 	step := wire.MachineSetupStepIDProjects
-	// The host says the step's first line, "Looking for projects", once the step may begin: on
-	// a made machine, after Your set-up (#7416).
-	pool, note, err := poolProjects(ctx, o, d, rep)
+	work, err := waitForPullWork(ctx, d)
+	pool := work.Pool && !work.Claimed
 	if err != nil {
 		return pool, err
 	}
-	if len(o.Projects) == 0 {
-		rep.Say(step, wire.MachineSetupStateDone, "No projects to prepare", "")
-		say("Send projects: none")
+	folders, problems := pullProjects(ctx, *o, d, rep, work)
+	o.Projects = append(o.Projects, folders...)
+	if len(o.Projects) == 0 && len(problems) == 0 {
+		rep.projectsDone("No projects to prepare", pool)
+		say("Pull projects: none")
 		return pool, nil
 	}
 	rep.Say(step, wire.MachineSetupStateRunning, fmt.Sprintf("0 of %d projects", len(o.Projects)), "")
-	var problems []string
 	ran := 0
 	for i, project := range o.Projects {
 		name := filepath.Base(project)
@@ -566,10 +637,7 @@ func prepareProjects(ctx context.Context, o *Options, d Deps, logs string, rep *
 	if ran > 0 {
 		text += fmt.Sprintf(", %d set-up scripts ran", ran)
 	}
-	if note != "" {
-		text += "; " + note
-	}
-	rep.Say(step, wire.MachineSetupStateDone, text, "")
-	say("Send projects: %s", text)
+	rep.projectsDone(text, pool)
+	say("Pull projects: %s", text)
 	return pool, nil
 }

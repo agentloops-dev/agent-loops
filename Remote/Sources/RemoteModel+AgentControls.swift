@@ -193,6 +193,8 @@ extension RemoteModel {
         case .labels(let id, let add, let remove): _ = await setLabels(on: id, add: add, remove: remove, offeringUndo: false)
         case .mute(let id, let muted): await setMuted(id, muted, offeringUndo: false)
         case .bringBack(let request): await undeferRequest(request)
+        // The Remote moves no session under a lead until the port (#7540), so offers no such Undo.
+        case .parent: break
         }
     }
 
@@ -246,6 +248,7 @@ extension RemoteModel {
             return false
         }
         let folder = work.agent(agentID).map { FolderKey(host: $0.host, folder: $0.folderPath) }
+        let refused = folderGone
         do {
             let id = try await sendOnce(DaemonAPI.Method.agentsContinueInFolder,
                                         DaemonAPI.ContinueInFolderRequest(agentID: agentID, text: text,
@@ -254,6 +257,7 @@ extension RemoteModel {
             await loadWholeAgent(id)
             if let folder { selectedKey = folder }
             selection = id
+            if refused?.agentID == agentID, folderGone == refused { folderGone = nil }
             return true
         } catch let error as JSONRPCError {
             problem = error.message
@@ -270,9 +274,11 @@ extension RemoteModel {
             problem = "Your Mac is not answering, so that could not be sent."
             return
         }
+        let refused = folderGone
         do {
             try await sendOnce(DaemonAPI.Method.agentsRecreateWorktree, DaemonAPI.AgentRequest(agentID: agentID))
             await loadWholeAgent(agentID)
+            if refused?.agentID == agentID, folderGone == refused { folderGone = nil }
         } catch let error as JSONRPCError {
             problem = error.message
         } catch {
@@ -696,7 +702,9 @@ extension RemoteModel {
 
     /// A failure of something the person did, from a view that holds the call's answer (an
     /// account not added, a device not forgotten): shown as the scene's failure toast (#4737).
-    func report(_ problem: String) { self.problem = problem }
+    func report(_ problem: String, settings: URL? = nil) {
+        reportedProblem = .reported(problem, settings, UUID())
+    }
 
 #if DEBUG
     /// Open a named folder, and optionally a named agent, straight after connecting.
@@ -743,7 +751,7 @@ extension RemoteModel {
         let ids = ["create", "join", "install", "compare", "runtimes", "projects", "signIn", "smoke"]
         var pooled = (0..<5).map { step(ids[$0], .done, 5400, 60, pool: true) }
         pooled[0] = step("create", .done, 5400, 0, pool: true)
-        pooled += [step("projects", .running, 14, nil, detail: "Sending shop (2 of 3)"),
+        pooled += [step("projects", .running, 14, nil),
                    step("signIn", .waiting, nil, nil), step("smoke", .waiting, nil, nil)]
         let failed = [step("create", .done, 300, 41, detail: "e2-standard-4 in us-central1"),
                       step("join", .done, 259, 12, detail: "Joined the control plane"),

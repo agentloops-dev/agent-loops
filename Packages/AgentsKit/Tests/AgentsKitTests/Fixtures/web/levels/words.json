@@ -41,8 +41,6 @@
       "noRuntime" : "Claude: out; Codex: not signed in",
       "on" : "Balanced: Sonnet 5 on Claude",
       "own" : "⋯ Claude’s own",
-      "picks" : "Picks Claude now",
-      "picksNone" : "No runtime can start now",
       "words" : {
         "balanced" : "Balanced",
         "fast" : "Fast",
@@ -100,8 +98,6 @@
       "noRuntime" : "Claude: out; Codex: not signed in",
       "on" : "Balanced: Sonnet 5 on Claude",
       "own" : "⋯ Claude’s own",
-      "picks" : "Picks Claude now",
-      "picksNone" : "No runtime can start now",
       "words" : {
         "approveForMe" : "Approve for me",
         "ask" : "Ask",
@@ -152,8 +148,6 @@
       "noRuntime" : "Claude: out; Codex: not signed in",
       "on" : "Balanced: Sonnet 5 on Claude",
       "own" : "⋯ Claude’s own",
-      "picks" : "Picks Claude now",
-      "picksNone" : "No runtime can start now",
       "words" : {
         "alwaysApprove" : "Always Approve",
         "default" : "Request cards"
@@ -206,8 +200,6 @@
       "noRuntime" : "Claude: out; Codex: not signed in",
       "on" : "Balanced: Sonnet 5 on Claude",
       "own" : "⋯ Claude’s own",
-      "picks" : "Picks Claude now",
-      "picksNone" : "No runtime can start now",
       "words" : {
         "off" : "No sandbox",
         "on" : "Runtime sandbox",

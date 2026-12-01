@@ -11,7 +11,7 @@ import (
 	"strings"
 )
 
-// generate_secret (#4000): agentsd makes a strong password, saves it in Settings ▸ Secrets
+// generate_secret (#4000): agentsd makes a strong password, saves it in Status ▸ Secrets
 // and types it into a field on the page as fill_secret does (#3530). The agent is told
 // "<NAME> made and filled", never the value, so a new account's password never reaches
 // the transcript or the model.
@@ -25,12 +25,12 @@ const generateSecretName = "generate_secret"
 
 // generateSecretTool is generate_secret as tools/list sends it, with the browser tools.
 var generateSecretTool = json.RawMessage(`{"name":"generate_secret","title":"Make a password and fill it into a page field",` +
-	`"description":"Make a strong password for a new account or a password change, save it as one of the person's secrets (Settings ▸ Secrets), and type it into a field on the browser's page, without you seeing it. ` +
+	`"description":"Make a strong password for a new account or a password change, save it as one of the person's secrets (Status ▸ Secrets), and type it into a field on the browser's page, without you seeing it. ` +
 	`You get \"<NAME> made and filled\", never the value; the page is then closed to it as after fill_secret. For a confirm-password field, call fill_secret with the same name. ` +
 	`With no rules, the field's own passwordrules, minlength, maxlength and pattern are used, or 24 characters of letters, digits and symbols. ` +
 	`When the site says its rules only in words, write them as rules. Never make a password yourself.",` +
 	`"inputSchema":{"type":"object","properties":{` +
-	`"secret":{"type":"string","description":"The name to save it as in Settings ▸ Secrets, e.g. GITLAB_PASSWORD. Refused when it exists, unless replace is true."},` +
+	`"secret":{"type":"string","description":"The name to save it as in Status ▸ Secrets, e.g. GITLAB_PASSWORD. Refused when it exists, unless replace is true."},` +
 	`"target":{"type":"string","description":"Exact target element reference from the page snapshot, or a unique element selector"},` +
 	`"element":{"type":"string","description":"The field, in words, for the person: e.g. \"Password field\"."},` +
 	`"rules":{"type":"string","description":"The site's password rules in the passwordrules format, e.g. \"minlength: 12; maxlength: 16; required: lower, upper; required: digit; allowed: [-_]\", or a preset: alphanumeric, pin."},` +

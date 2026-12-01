@@ -151,7 +151,7 @@ struct SelectChoice: View {
             .padding(.horizontal, 8)
             .padding(.vertical, TouchTarget.rowVertical)
             .background(isHovered ? AnyShapeStyle(Paper.wash) : AnyShapeStyle(.clear),
-                        in: RoundedRectangle(cornerRadius: 6))
+                        in: RoundedRectangle(cornerRadius: Paper.Radius.control))
         }
         .buttonStyle(.plain)
         .disabled(setBy != nil)

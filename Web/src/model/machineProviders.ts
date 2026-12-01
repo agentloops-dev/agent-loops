@@ -164,10 +164,10 @@ export const providerWords = {
   addAsMachine: "Add as Machine…",
   /** Delete's question on a failed make's row (#6078), as the window's. */
   deleteFailed: (name: string, provider: string) => `Delete ${name}? Only its row goes: ${provider} never made it, so nothing is deleted there.`,
-  addAsMachineHelp: "Installs Agent Loops on it over ssh, and links the machine to it.",
+  addAsMachineHelp: "Installs Dragon Rider on it over ssh, and links the machine to it.",
   startFirst: "Start it first: it has to be running to be installed.",
-  installNote: (provider: string) => `The control plane installs Agent Loops on it over its own ssh, and links the machine to it, so ${provider} starts it again.`,
-  installing: "Installing Agent Loops… This takes a minute or two.",
+  installNote: (provider: string) => `The control plane installs Dragon Rider on it over its own ssh, and links the machine to it, so ${provider} starts it again.`,
+  installing: "Installing Dragon Rider… This takes a minute or two.",
   linking: "Linking… This reads the machine’s ssh host key.",
   linkTrustNote: (fingerprint: string) => `This machine’s host key is new to the control plane: ${fingerprint}. Link only if this is the key the machine shows (ssh-keygen -lf on its host key): its provider starts it over ssh with this key.`,
   trustNote: (fingerprint: string) => `This machine’s host key is new to the control plane: ${fingerprint}. Install only if this is the key the machine shows (ssh-keygen -lf on its host key).`,

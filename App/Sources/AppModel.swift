@@ -34,6 +34,8 @@ final class AppModel {
     @ObservationIgnored let workSavesStore = WorkSaves()
 
     var runtimes: [RuntimeStatus] = []
+    /// Meeting mode's meetings and the one this Mac listens to (#7585), behind the flag `meeting-mode`.
+    let meetings = MeetingDesk()
     /// The start-up sheet offering to install what is missing (048). Raised once per
     /// launch, and only for a runtime not already offered on this root.
     var isOfferingInstall = false
@@ -149,12 +151,6 @@ final class AppModel {
     /// Moves to another machine under way, by session, and those that stopped with a
     /// problem until they are put away (#4641). Each is a line on the session's row.
     var moves: [UUID: DaemonAPI.MoveNotification] = [:]
-    /// Sends under way from this Mac's host, and those that stopped with a problem (#4613).
-    /// Each is a row in the Folders column until it is a folder there, or is put away.
-    var sends: [FolderSend] = []
-    /// The sends that ended, so an answer to `folders/send` that comes after the end adds
-    /// no row.
-    @ObservationIgnored var sendsEnded: Set<UUID> = []
     /// Bring-backs under way into this Mac's host, and those that ended (#4640). Each is a
     /// row in the Folders column until it is put away; one that went well says what moved.
     var bringBacks: [FolderBringBack] = []
@@ -210,10 +206,6 @@ final class AppModel {
     /// This Mac). Nil until the daemon has said, including a daemon too old to know the
     /// method, which Settings draws as Off.
     private(set) var desktopControlSettings: DesktopControlSettings?
-    /// The daily checks' Off / On control and how often (#3355, #5853, Settings ▸ Agent
-    /// Configuration ▸ Workflows). Nil until the daemon has said, including a daemon too old
-    /// to know the method, which Settings leaves out.
-    private(set) var dailyChecksSettings: DailyChecksSettings?
     /// How this Mac's host updates Agents Host by itself (#2178). Nil from a host that
     /// cannot (a test's, or one older than the method), and Settings draws nothing for it.
     private(set) var selfUpdate: DaemonAPI.SelfUpdate?
@@ -813,6 +805,7 @@ final class AppModel {
             if folderPage == .archivedSessions { return .archivedSessions(key) }
             if folderPage == .archivedWorkflows { return .archivedWorkflows(key) }
             if folderPage == .mcpServers { return .folderMCPServers(key) }
+            if folderPage == .artifacts, artifactFeaturesOn { return .projectArtifacts(key) }
             if let openPin { return .pin(openPin, in: key) }
             if let selection { return .session(selection) }
             return composing ? .folder(key) : homeItem
@@ -846,6 +839,8 @@ final class AppModel {
                 showFolderPage(.archivedSessions, of: key)
             case .archivedWorkflows(let key):
                 showFolderPage(.archivedWorkflows, of: key)
+            case .projectArtifacts(let key):
+                if artifactFeaturesOn { showFolderPage(.artifacts, of: key) }
             case .folderMCPServers(let key):
                 showFolderPage(.mcpServers, of: key)
             case .review(let id, let key):
@@ -1214,6 +1209,7 @@ final class AppModel {
         case archivedWorkflows
         /// Its MCP servers and how each is doing (#753).
         case mcpServers
+        case artifacts
         /// A change waiting for an OK, by its `Approval.id` (#1472).
         case review(String)
     }
@@ -1301,6 +1297,8 @@ final class AppModel {
     /// Deliberately not kept with the rest of the form: a worktree is decided per
     /// agent, so it goes back to the folder after every start (FR-004).
     var draftWorktree: WorktreeChoice?
+    /// The lead New Session puts the session under (#7539, flag `session-parents`); nil for none.
+    var draftParentID: UUID?
     /// What the draft folder's repository has, for the Worktree chooser. Not a
     /// repository until the daemon says otherwise, which keeps the chooser hidden.
     var draftWorktrees: DaemonAPI.WorktreesListResponse = .notARepository
@@ -1418,10 +1416,12 @@ final class AppModel {
         // The window hears only this Mac's host, so a machine's notice is this Mac's.
         notifier.openMachine = { [weak self] in self?.machinePage = .mac }
         notifier.answer = { [weak self] token, quick, typed in await self?.answerFromBanner(token, quick, typed: typed) }
+        meetings.model = self
         #if DEBUG
         openFromLaunchArguments()
         WalkNotify.model = work
         WalkMeeting.client = { [weak self] in self?.macClient }
+        WalkMeeting.desk = meetings
         WalkNotify.also = { [weak self] method, params in
             guard method == DaemonAPI.Notification.moveChanged,
                   let change = try? params?.decode(DaemonAPI.MoveNotification.self) else { return false }
@@ -1476,6 +1476,10 @@ final class AppModel {
     /// `control/status.maturity` (#6579): the levels of the control plane's capabilities that are
     /// not GA. Nil from one older than that, or before its status arrives.
     var controlPlaneMaturity: [String: String]?
+    var autoSelectionWritesSupported: Bool?
+    var allowanceContinuationWritesSupported = false
+    var canRetryMachineSetupStep = false
+    var machineSetupReadAt: Date?
     /// What each part says of its levels, for Features (#6579): the control plane's and each
     /// host's. None without a control plane, and the window reads its own list.
     var partsMaturity: [[String: String]?] {
@@ -1905,6 +1909,47 @@ final class AppModel {
         return listed
     }
 
+    var endingWorkflowBroadcasts: Set<UUID> = []
+
+    func refreshBroadcastStatus(_ summary: WorkflowSummary, on host: MachineRef) async {
+        guard let refreshed = try? await client(for: host).call(
+            DaemonAPI.Method.workflowsList, DaemonAPI.WorkflowsListRequest(folder: summary.folder),
+            returning: [WorkflowSummary].self
+        ), !Task.isCancelled, let current = refreshed.first(where: { $0.id == summary.id }) else { return }
+        keepBroadcastStatus(current, on: host)
+    }
+
+    func endWorkflowBroadcast(_ broadcast: UUID, of summary: WorkflowSummary, on host: MachineRef) async -> String? {
+        guard endingWorkflowBroadcasts.insert(broadcast).inserted else { return nil }
+        defer { endingWorkflowBroadcasts.remove(broadcast) }
+        do {
+            let ended = try await client(for: host).call(
+                DaemonAPI.Method.workflowsEndBroadcast,
+                DaemonAPI.WorkflowEndBroadcastRequest(folder: summary.folder, workflowID: summary.workflowID,
+                                                      broadcastID: broadcast),
+                returning: WorkflowSummary.self)
+            keepBroadcastStatus(ended, on: host)
+            return nil
+        } catch let error as JSONRPCError {
+            return error.message
+        } catch {
+            return "Could not reach this machine."
+        }
+    }
+
+    private func keepBroadcastStatus(_ summary: WorkflowSummary, on host: MachineRef) {
+        guard host == selectedFolderHost,
+              let current = workflows(in: summary.folder).first(where: { $0.id == summary.id }),
+              let read = summary.broadcastsReadAt, read >= (current.broadcastsReadAt ?? .distantPast)
+        else { return }
+        var updated = current
+        updated.broadcasts = summary.broadcasts
+        updated.broadcastReachable = summary.broadcastReachable
+        updated.broadcastsReadAt = read
+        updated.lastEndedBroadcast = summary.lastEndedBroadcast
+        work.upsert(updated)
+    }
+
     /// Run one now. The daemon still applies the in-flight, ceiling and archive rules,
     /// and says so on the summary, which is why nothing here second-guesses it first.
     func runWorkflow(_ summary: WorkflowSummary) async {
@@ -2230,7 +2275,7 @@ final class AppModel {
         return cleared
     }
 
-    /// Settings ▸ Secrets (#3548): this Mac's secrets for one session only. Nil from a daemon
+    /// Status ▸ Secrets (#3548): this Mac's secrets for one session only. Nil from a daemon
     /// too old to know the method.
     func sessionSecrets() async -> SessionSecrets? {
         try? await macClient.call(DaemonAPI.Method.secretsSessionList, DaemonAPI.Empty(), returning: SessionSecrets.self)
@@ -2260,7 +2305,7 @@ final class AppModel {
         }
     }
 
-    /// Settings ▸ You ▸ Secrets ▸ On This Machine (#5122): the secrets this Mac's host keeps for
+    /// Status ▸ Secrets ▸ On This Machine (#5122): the secrets this Mac's host keeps for
     /// itself, which agents saved. Nil from a daemon too old to know the method.
     func localSecrets() async throws -> LocalSecrets? {
         do {
@@ -2312,25 +2357,6 @@ final class AppModel {
         let mine = macHostElsewhere ?? .mac
         return work.agents.filter { $0.host == mine && $0.state != .archived }
             .sorted { $0.lastActivityAt > $1.lastActivityAt }
-    }
-
-    /// The daily checks' control (#3355, #5853). A daemon too old to know the method leaves this nil.
-    func refreshDailyChecksSettings() async {
-        dailyChecksSettings = try? await macClient.call(DaemonAPI.Method.dailyChecksSettings,
-                                                        DaemonAPI.Empty(),
-                                                        returning: DailyChecksSettings.self)
-    }
-
-    /// The person turned the daily checks on or off, or chose how often they run (#3355, #5853).
-    func setDailyChecksSettings(_ settings: DailyChecksSettings) async {
-        let before = dailyChecksSettings
-        dailyChecksSettings = settings
-        let saved = await attempt {
-            self.dailyChecksSettings = try await self.macClient.call(DaemonAPI.Method.dailyChecksSetSettings,
-                                                                     settings,
-                                                                     returning: DailyChecksSettings.self)
-        }
-        if !saved { dailyChecksSettings = before }
     }
 
     /// Every resource and who holds it (036). A daemon too old to know the method
@@ -2585,16 +2611,6 @@ final class AppModel {
         work.replaceRuntimeAllowances(allowances)
     }
 
-    /// The Mac's word on the plans it relays, to every connected server (052, R6).
-    private func sendSharedAllowances(_ allowances: RuntimeAllowances) async {
-        let shared = allowances.shared ?? []
-        guard !shared.isEmpty else { return }
-        for host in hosts.hosts.all where !hosts.isOffline(host.id) {
-            _ = try? await client(for: host.id).call(DaemonAPI.Method.poolApplyAllowances,
-                                                     DaemonAPI.ApplyAllowances(states: shared), returning: Bool.self)
-        }
-    }
-
     func refreshBackupState() async {
         guard let state = try? await macClient.call(DaemonAPI.Method.backupsState, DaemonAPI.Empty(),
                                                  returning: DaemonAPI.BackupState.self) else { return }
@@ -2715,6 +2731,8 @@ final class AppModel {
             problem = DisplayPreferenceMirror.failure(describe(error))
         }
     }
+
+    @ObservationIgnored private var lastSummaryPreference: Bool?
 
     func refreshDisplayPreferences() async {
         guard let preferences = try? await macClient.call(DaemonAPI.Method.preferencesGet, Optional<String>.none,
@@ -3683,9 +3701,6 @@ final class AppModel {
             applyToPopouts(update)
             if case .folderChanged = update { settleFolderSelection() }
             if added { await refreshWorkflows() }
-            // And the other way: every server hears what the Mac learned about a plan it
-            // relays (052, R6). Only a newer word changes anything there.
-            if case .runtimeAllowancesChanged(let allowances) = update { await sendSharedAllowances(allowances) }
             if case .attention(let change) = update { await notifier.apply(change) }
             return
         }
@@ -3743,9 +3758,10 @@ final class AppModel {
             guard let change = try? params?.decode(DaemonAPI.MoveNotification.self) else { return }
             moveChanged(change)
 
-        case DaemonAPI.Notification.sendChanged:
-            guard let change = try? params?.decode(DaemonAPI.SendNotification.self) else { return }
-            sendChanged(change)
+        case DaemonAPI.Notification.meetingsChanged:
+            // Meeting mode (#7585): the meeting's state, and new words for an open transcript.
+            guard let change = try? params?.decode(DaemonAPI.MeetingChangedNotification.self) else { return }
+            meetings.changed(change)
 
         case DaemonAPI.Notification.bringBackChanged:
             guard let change = try? params?.decode(DaemonAPI.BringBackNotification.self) else { return }
@@ -3769,24 +3785,25 @@ final class AppModel {
         case DaemonAPI.Notification.preferencesChanged:
             guard let preferences = try? params?.decode(DaemonAPI.DisplayPreferences.self) else { return }
             displayMirror.hostSaid(preferences)
+            let enabled = FeatureFlag.sessionSummary.isOn(in: preferences)
+            if lastSummaryPreference != enabled {
+                lastSummaryPreference = enabled
+                Task { await sendRuntimeChoicesToMachines() }
+            }
 
         case DaemonAPI.Notification.sandboxChanged:
             guard let settings = try? params?.decode(SandboxSettings.self) else { return }
             sandboxSettings = settings
 
-        case DaemonAPI.Notification.dailyChecksChanged:
-            guard let settings = try? params?.decode(DailyChecksSettings.self) else { return }
-            dailyChecksSettings = settings
-
         case DaemonAPI.Notification.autoChanged:
             guard let settings = try? params?.decode(AutoSettings.self) else { return }
-            let changed = autoSettings != settings
+            let changedHere = autoSettings != settings && autoSettings.selectionRevision == settings.selectionRevision
             autoSettings = settings
             Task {
                 await refreshAuto()
                 await refreshDraftAutoPreview()
                 // Set from the Remote or the web page on the Mac's host: the servers too (FR-017).
-                if changed { await pushAutoToServers(settings) }
+                if changedHere { await pushAutoToServers(settings) }
             }
 
         case DaemonAPI.Notification.policyEffectiveChanged:
@@ -3934,6 +3951,10 @@ final class AppModel {
         controlPlaneListed = true
         controlPlaneName = status.name
         controlPlaneMaturity = status.maturity
+        allowanceContinuationWritesSupported = status.capabilities?.contains(Capability.user8) == true
+        autoSelectionWritesSupported = status.capabilities?.contains(Capability.user7) == true
+        canRetryMachineSetupStep = status.capabilities?.contains(Capability.machinesSetupStepRetry1) == true
+        machineSetupReadAt = .now
         macHostJoin = status.thisMacHost
         controlPlaneMachine = status.machineID
         // `.mac` is `client`, already. Every other host, including another machine's
@@ -3979,10 +4000,6 @@ final class AppModel {
         guard await !server.isConnected else { return }
         guard (try? await server.connect(startIfNeeded: false, timeout: .seconds(5))) != nil else { return }
         let id = host.id
-        await server.setCredentialLender { [weak self] wanted in
-            await self?.answerCredentialWanted(wanted, on: id) ?? false
-        }
-        _ = try? await server.call(DaemonAPI.Method.credentialsOffer, credentialOffer())
         let shown = work.shown
         Task.detached(priority: .userInitiated) { [weak self] in
             for await note in server.notifications() {
@@ -4051,14 +4068,6 @@ final class AppModel {
         // modes and notices have no place in this window (037).
         switch method {
         case DaemonAPI.Notification.runtimesAllowancesChanged:
-            // A server's runtimes are its own; this window shows the Mac's (065). What it
-            // learned about a plan the Mac relays is the Mac's to know too (052, R6): its
-            // Codex spends the Mac's ChatGPT plan, so a refusal there is the Mac's plan out.
-            let shared = (try? params?.decode(RuntimeAllowances.self))?.shared ?? []
-            if !shared.isEmpty {
-                _ = try? await macClient.call(DaemonAPI.Method.poolApplyAllowances,
-                                           DaemonAPI.ApplyAllowances(states: shared), returning: Bool.self)
-            }
             return
         case DaemonAPI.Notification.costChanged:
             serverCosts[host] = try? params?.decode(DaemonAPI.CostState.self)
@@ -4070,19 +4079,11 @@ final class AppModel {
              DaemonAPI.Notification.mcpHostedChanged:
             // These describe the Mac's shared resources and event feed in this window.
             return
-        case DaemonAPI.Notification.credentialRefused:
-            if let refused = try? params?.decode(DaemonAPI.CredentialRefused.self) {
-                // This Mac's own sign-in was refused through the relay (056): sign in here.
-                if refused.relayed == true { signInRuntimeID = refused.runtime }
-                // A key this Mac's sign-in file lent (049): its sheet names the command.
-                if refused.borrowed == true { signInRuntimeID = refused.runtime }
-            }
-            return
         case DaemonAPI.Notification.wakeChanged, DaemonAPI.Notification.modesChanged,
              DaemonAPI.Notification.attentionChanged, DaemonAPI.Notification.storeNotesChanged,
              DaemonAPI.Notification.achievementsChanged, DaemonAPI.Notification.preferencesChanged,
              DaemonAPI.Notification.multiplierChanged,
-             DaemonAPI.Notification.backupsChanged, DaemonAPI.Notification.dailyChecksChanged:
+             DaemonAPI.Notification.backupsChanged:
             // The achievements and display choices are the person's, kept on the Mac's own
             // host (#984, #1033). Settings ▸ Machines ▸ This Mac ▸ Backups is this Mac's (#1810).
             return
@@ -4138,15 +4139,6 @@ final class AppModel {
             _ = try? await server.call(DaemonAPI.Method.policyApplyYours, signed,
                                        returning: DaemonAPI.PolicyApplyYoursResult.self)
         }
-        // And what the Mac knows of the plans it relays (052, R6): a server's Codex
-        // spends the Mac's ChatGPT plan, so the Mac's word that it is out is the server's.
-        if let allowances = work.runtimeAllowances {
-            let shared = allowances.shared ?? []
-            if !shared.isEmpty {
-                _ = try? await server.call(DaemonAPI.Method.poolApplyAllowances,
-                                           DaemonAPI.ApplyAllowances(states: shared), returning: Bool.self)
-            }
-        }
         serverCosts[host] = try? await server.call(DaemonAPI.Method.costState, returning: DaemonAPI.CostState.self)
         if let listed = try? await server.listAgents(DaemonAPI.ListRequest(includeArchived: false, lean: true)) {
             let live = Set(listed.map(\.id))
@@ -4189,7 +4181,8 @@ final class AppModel {
         DaemonAPI.Notification.signInNeeded, DaemonAPI.Notification.clientPermissionsChanged,
         DaemonAPI.Notification.personChanged, DaemonAPI.Notification.sandboxChanged, DaemonAPI.Notification.autoChanged,
         DaemonAPI.Notification.backupsChanged, DaemonAPI.Notification.runtimesAccountProfilesChanged,
-        DaemonAPI.Notification.daemonPolicyStateChanged, DaemonAPI.Notification.dailyChecksChanged,
+        DaemonAPI.Notification.daemonPolicyStateChanged,
+        DaemonAPI.Notification.meetingsChanged,
     ]
 
     /// What is this Mac's own, from this Mac's host by an id of its own (#1496). Its
@@ -4213,9 +4206,8 @@ final class AppModel {
         async let modes: Void = refreshModes()
         async let display: Void = refreshDisplayPreferences()
         async let auto: Void = refreshAuto()
-        async let dailyChecks: Void = refreshDailyChecksSettings()
         _ = await (runtimes, accounts, cost, retention, clientPermissions, sandbox, policy, person, runtimeStates, wake,
-                   storeNotes, achievements, leases, hostedMCP, events, modes, display, auto, dailyChecks)
+                   storeNotes, achievements, leases, hostedMCP, events, modes, display, auto)
     }
 
     func refreshEverything() async {
@@ -4242,7 +4234,6 @@ final class AppModel {
         async let person: Void = refreshPerson()
         async let runtimeStates: Void = refreshRuntimeAllowances()
         async let cloning: Void = refreshClones()
-        async let sending: Void = refreshSends()
         async let moving: Void = refreshMoves(on: .mac)
         async let bringing: Void = refreshBringBacks()
         async let wake: Void = refreshWakeState()
@@ -4260,11 +4251,11 @@ final class AppModel {
         async let transcript: Void = loadTranscript()
         async let popped: Void = loadPoppedTranscripts()
         async let auto: Void = refreshAuto()
-        async let dailyChecks: Void = refreshDailyChecksSettings()
-        _ = await (popped, runtimes, accounts, workflows, pinned, requests, permissions,
-                   elicitations, attention, resuming, cost, retention, clientPermissions, cloning, sending, bringing, moving, wake, leases, events, modes,
+        async let meetingsList: Void = meetings.refresh()
+        _ = await (meetingsList, popped, runtimes, accounts, workflows, pinned, requests, permissions,
+                   elicitations, attention, resuming, cost, retention, clientPermissions, cloning, bringing, moving, wake, leases, events, modes,
                    transcript, runtimeStates, sandbox, person, disk, capacity, storeNotes, hostedMCP, mcpHealth, achievements, multiplier,
-                   display, auto, dailyChecks)
+                   display, auto)
     }
 
     #if DEBUG
@@ -4707,8 +4698,8 @@ final class AppModel {
     /// A host too old to know `agentID` lists its newest instead, which is not this one.
     /// Whether its host answered, with it or without it (#2743).
     @discardableResult
-    func loadWholeAgent(_ id: UUID) async -> Bool {
-        let host = host(ofAgent: id)
+    func loadWholeAgent(_ id: UUID, on knownHost: MachineRef? = nil) async -> Bool {
+        let host = knownHost ?? host(ofAgent: id)
         guard let listed = try? await client(for: host).call(DaemonAPI.Method.agentsList, DaemonAPI.ListRequest.whole(id),
                                                              returning: [Agent].self) else { return false }
         guard var whole = listed.first(where: { $0.id == id }) else { return true }
@@ -5235,19 +5226,17 @@ final class AppModel {
         }
     }
 
-    /// Asks the session's host to write its summary again (#7322, `agents/summarise`): only
-    /// while the summary is shown (Alex on #7318), and the host writes only when a turn ended
-    /// since it last read. It answers at once; `agents/changed` brings the new text. Nothing
-    /// on a host without `session-summary/1`.
-    func summarise(_ agentID: UUID) async {
+    /// Asks the session for its SITREP (#8003, `agents/summarise`) when Summary opens with none
+    /// saved. The host shares one request among every view and reconnect, and answers at once;
+    /// `agents/changed` brings the text. A saved SITREP is only read, so nothing asks then.
+    func requestSitrep(_ agentID: UUID) async {
         guard agent(agentID, has: Capability.sessionSummary1) else { return }
         do {
             _ = try await client(forAgent: agentID).call(DaemonAPI.Method.agentsSummarise,
                                                          DaemonAPI.AgentRequest(agentID: agentID),
                                                          returning: SessionSummary.self)
         } catch {
-            // The page keeps the summary it has, with its time (gate 2, #7320).
-            Self.chatLog.info("agent \(agentID, privacy: .public): no summary asked: \(error.localizedDescription, privacy: .public)")
+            Self.chatLog.info("agent \(agentID, privacy: .public): no SITREP asked: \(error.localizedDescription, privacy: .public)")
         }
     }
 
@@ -5434,6 +5423,13 @@ final class AppModel {
     /// (#4793). One toast at a time: it and Archive's replace each other.
     var sessionUndo: SessionUndo?
 
+    /// The row being dragged onto a lead in the sidebar (#7539), while the drag lasts.
+    var parentDrag: ParentDrag?
+    /// The session the Move Under Lead… sheet is open for (#7539).
+    var movingUnderLead: UUID?
+    /// What a drop where the pointer is would do, or why not, while a row is dragged (#7539).
+    var parentDropTip: ParentDropTip?
+
     /// Offer Undo for an action that went.
     func offer(_ undo: SessionUndo?) {
         guard let undo else { return }
@@ -5452,6 +5448,7 @@ final class AppModel {
         case .labels(let id, let add, let remove): await setLabels(on: id, add: add, remove: remove, offeringUndo: false)
         case .mute(let id, let muted): await setMuted(id, muted, offeringUndo: false)
         case .bringBack(let request): await undeferRequest(request)
+        case .parent(let id, let placement): await setParent(id, placement, offeringUndo: false)
         }
     }
 
@@ -5852,5 +5849,5 @@ extension AppModel: WorkModel {
     }
 }
 
-/// Settings ▸ You ▸ Secrets ▸ For One Session (#3548), through this Mac's host.
+/// Status ▸ Secrets ▸ For One Session (#3548), through this Mac's host.
 extension AppModel: LocalSecretsSource {}

@@ -219,6 +219,10 @@ func (d *Daemon) localClient(id string) (wire.MachineClient, bool) {
 
 // Told is what the control plane tells this host on its uplink's channel 0.
 func (d *Daemon) Told(method string, params json.RawMessage) {
+	if method == wire.NotifyMachineSetupChanged.Name {
+		d.wakeSetupWork()
+		return
+	}
 	if method == wire.NotifyMachineUserSettings.Name {
 		d.toldUserSettings(params)
 		return
@@ -239,6 +243,13 @@ func (d *Daemon) Told(method string, params json.RawMessage) {
 		d.toldHostUser(params)
 		return
 	}
+	if method == wire.NotifyMachineEnvironment.Name {
+		var update wire.MachineHelloAnswer
+		if json.Unmarshal(params, &update) == nil && update.Environment != nil {
+			d.setMachineEnvironment(*update.Environment)
+		}
+		return
+	}
 	if method == wire.NotifyMachinePolicy.Name {
 		d.toldPolicy(params)
 		return
@@ -249,6 +260,13 @@ func (d *Daemon) Told(method string, params json.RawMessage) {
 	}
 	if method == wire.NotifyMachineRelease.Name {
 		d.toldRelease(params)
+		return
+	}
+	if method == wire.NotifyMachineProjectAdmissionChanged.Name {
+		var project wire.ProjectRequest
+		if json.Unmarshal(params, &project) == nil && wire.ValidProjectID(project.ID) {
+			d.goAfterTurn("project admission changed", func() { d.syncNamedAdmission(project.ID) })
+		}
 		return
 	}
 	if method == wire.NotifyMachineProjects.Name {

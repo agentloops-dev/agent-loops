@@ -48,11 +48,9 @@ struct WebSignaturesTests {
             && $0.params == DaemonAPI.AgentRequest.self && $0.result == UUID.self })
     }
 
-    /// The page offers a sign-in on its own connection, as the Remote does (#344).
-    @Test func thePageOffersASignIn() {
-        let rows = Rows.rows
-        #expect(rows.contains { $0.method == DaemonAPI.Method.credentialsOffer && $0.kind == .hostRequest
-            && $0.params == DaemonAPI.CredentialsOffer.self })
+    @Test func thePageStartsSignInOnTheMachine() {
+        #expect(Rows.rows.contains { $0.method == DaemonAPI.Method.runtimesSignInStart && $0.kind == .hostRequest
+            && $0.params == DaemonAPI.RuntimeRequest.self && $0.result == DaemonAPI.RuntimeSignInStep.self })
     }
 
     /// The page asks what the host could not read and hears it change, as the window does (#223).

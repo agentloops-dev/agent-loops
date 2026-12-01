@@ -9,4 +9,4 @@ Google Chrome stable (157, macOS) started with `--remote-debugging-port=0` says 
 
 **Why:** Google's sign-in and other bot checks look at `navigator.webdriver` (#4837, [[google-refuses-the-agents-browser]]).
 
-**How to apply:** never start the agents' Google Chrome with port 0 (`Go/internal/browser/browser.go`, `launchChrome`). macOS also keeps part of a window on the screen: 1 point across at x = -(width-1), and about 129 points up from the bottom of a 1440-point display.
+This result applies to the retired Google Chrome launcher. The agents' browser now uses Playwright Chromium (#7260).

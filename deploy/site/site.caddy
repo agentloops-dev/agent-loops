@@ -5,7 +5,7 @@
 # script. deploy/gcp/site.sh puts this file in deploy/site.d on the VM to turn it on.
 {$AGENTS_SITE_DOMAIN} {
 	header {
-		Content-Security-Policy "default-src 'none'; script-src 'self'; style-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'"
+		Content-Security-Policy "default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'"
 		Referrer-Policy no-referrer
 		Cache-Control no-store
 		X-Content-Type-Options nosniff
@@ -13,12 +13,12 @@
 	}
 	@app path /oauth/github-app /oauth/github-app.js
 	handle @app {
-		header Content-Security-Policy "default-src 'none'; script-src 'self'; style-src 'self'; base-uri 'none'; form-action https://github.com; frame-ancestors 'none'"
+		header Content-Security-Policy "default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self'; base-uri 'none'; form-action https://github.com; frame-ancestors 'none'"
 		root * /srv/site
 		rewrite /oauth/github-app /oauth/github-app.html
 		file_server
 	}
-	@page path /oauth/callback /oauth/callback.js /oauth/callback.css /oauth/tokens.css
+	@page path /oauth/callback /oauth/callback.js /oauth/callback.css /oauth/tokens.css /oauth/dragon-rider.svg
 	handle @page {
 		root * /srv/site
 		rewrite /oauth/callback /oauth/callback.html

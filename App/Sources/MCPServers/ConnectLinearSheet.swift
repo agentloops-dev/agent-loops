@@ -33,7 +33,7 @@ struct ConnectLinearSheet: View {
                         Text(ConnectorSetupWords.sheetSubtitle(.linear)).appText(.fine).foregroundStyle(.secondary)
                     }
                 }
-                Text("Agent Loops will be able to").appText(.fine).fontWeight(.semibold).foregroundStyle(.secondary)
+                Text("Dragon Rider will be able to").appText(.fine).fontWeight(.semibold).foregroundStyle(.secondary)
                     .textCase(.uppercase)
                 VStack(spacing: 0) {
                     ForEach(Array(ConnectorSetupWords.abilities(.linear).enumerated()), id: \.offset) { index, ability in
@@ -43,7 +43,7 @@ struct ConnectLinearSheet: View {
                             .padding(.horizontal, 12).padding(.vertical, 8)
                     }
                 }
-                .paperRaised(in: RoundedRectangle(cornerRadius: 8))
+                .paperRaised(in: RoundedRectangle(cornerRadius: Paper.Radius.card))
                 Text(ConnectorSetupWords.sheetChoose(.linear)).appText(.fine).foregroundStyle(.secondary)
                     .fixedSize(horizontal: false, vertical: true)
                 status
@@ -84,7 +84,7 @@ struct ConnectLinearSheet: View {
             }
             .padding(12)
             .frame(maxWidth: .infinity, alignment: .leading)
-            .background(Paper.accent.opacity(0.1), in: RoundedRectangle(cornerRadius: 8))
+            .background(Paper.accent.opacity(0.1), in: RoundedRectangle(cornerRadius: Paper.Radius.control))
         case .failed(let why):
             SheetNote(text: why, reservesSpace: false)
         }

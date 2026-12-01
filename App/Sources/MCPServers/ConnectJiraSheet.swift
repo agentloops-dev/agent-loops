@@ -59,7 +59,7 @@ struct ConnectJiraSheet: View {
                     }
                     .pickerStyle(.segmented).labelsHidden().fixedSize()
                     .disabled(isBusy)
-                    Text("Agent Loops will be able to").appText(.fine).fontWeight(.semibold).foregroundStyle(.secondary)
+                    Text("Dragon Rider will be able to").appText(.fine).fontWeight(.semibold).foregroundStyle(.secondary)
                         .textCase(.uppercase)
                     VStack(spacing: 0) {
                         ForEach(Array(Words.abilities.enumerated()), id: \.offset) { index, ability in
@@ -69,7 +69,7 @@ struct ConnectJiraSheet: View {
                                 .padding(.horizontal, 12).padding(.vertical, 8)
                         }
                     }
-                    .paperRaised(in: RoundedRectangle(cornerRadius: 8))
+                    .paperRaised(in: RoundedRectangle(cornerRadius: Paper.Radius.card))
                     if way == .token { tokenFields }
                     Text(Words.choose).appText(.fine).foregroundStyle(.secondary)
                         .fixedSize(horizontal: false, vertical: true)
@@ -136,7 +136,7 @@ struct ConnectJiraSheet: View {
         }
         .padding(12)
         .frame(maxWidth: .infinity, alignment: .leading)
-        .background(Paper.accent.opacity(0.1), in: RoundedRectangle(cornerRadius: 8))
+        .background(Paper.accent.opacity(0.1), in: RoundedRectangle(cornerRadius: Paper.Radius.control))
     }
 
     @ViewBuilder private var status: some View {
@@ -150,7 +150,7 @@ struct ConnectJiraSheet: View {
             }
             .padding(12)
             .frame(maxWidth: .infinity, alignment: .leading)
-            .background(Paper.accent.opacity(0.1), in: RoundedRectangle(cornerRadius: 8))
+            .background(Paper.accent.opacity(0.1), in: RoundedRectangle(cornerRadius: Paper.Radius.control))
         case .failed(let why):
             SheetNote(text: why, reservesSpace: false)
         }

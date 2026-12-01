@@ -94,7 +94,7 @@ func (p *Providers) oauthStart(request wire.ProviderOAuthStart, caller Caller) (
 		return wire.ProviderOAuthStarted{}, err
 	}
 	if !p.router.HostCan(machine, wire.CapProvidersCarry3) {
-		return wire.ProviderOAuthStarted{}, invalid("%s can’t keep a %s connection: update Agent Loops on it first, or give a token.",
+		return wire.ProviderOAuthStarted{}, invalid("%s can’t keep a %s connection: update Dragon Rider on it first, or give a token.",
 			p.hostName(machine), flow.Name)
 	}
 	ask := wire.ProviderOAuthCarry{Op: "start", Preset: preset}
@@ -121,7 +121,7 @@ func (p *Providers) oauthFinish(request wire.ProviderOAuthFinish, caller Caller)
 	state := deref(request.State)
 	if deref(request.Error) == "access_denied" && state == "" {
 		// DigitalOcean's Deny comes back with no state: its machine's verifier just expires.
-		return ProviderSummary{}, coded(provideroauth.Denied, "You chose Deny, so Agent Loops isn't connected.")
+		return ProviderSummary{}, coded(provideroauth.Denied, "You chose Deny, so Dragon Rider isn't connected.")
 	}
 	started, ok := p.oauth.take(state)
 	if !ok || started.person != caller.Person {

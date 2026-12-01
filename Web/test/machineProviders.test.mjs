@@ -23,7 +23,7 @@ test("Add a Provider lists all eight kinds in the window's four groups, and open
     assert.ok(w.choiceDescription(k).endsWith("."), k);
     assert.ok(w.choiceDocs(k).startsWith("https://docs.agentloops.dev/how-to/"), k);
   }
-  assert.equal(w.choiceDescription("digitalOcean"), "Connect your account; Agent Loops makes the droplet.");
+  assert.equal(w.choiceDescription("digitalOcean"), "Connect your account; Dragon Rider makes the droplet.");
   assert.equal(w.choiceTitle("docker"), "Docker Containers");
 });
 

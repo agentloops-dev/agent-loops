@@ -188,7 +188,7 @@ func (f *fakeControl) uplink(ctx context.Context, l *Lines, ws *websocket.Conn) 
 			id := strconv.FormatInt(ask.M.ID, 10)
 			answer := `{"c":0,"m":{"jsonrpc":"2.0","id":` + id + `,"result":{"providers":[]}}}`
 			if strings.Contains(string(ask.M.Params), "refuse") {
-				answer = `{"c":0,"m":{"jsonrpc":"2.0","id":` + id + `,"error":{"code":-32010,"message":"Agent Loops can’t ask that of the control plane."}}}`
+				answer = `{"c":0,"m":{"jsonrpc":"2.0","id":` + id + `,"error":{"code":-32010,"message":"Dragon Rider can’t ask that of the control plane."}}}`
 			}
 			if l.Write(ctx, answer) != nil {
 				return
@@ -289,7 +289,7 @@ func TestEnrolThenUplink(t *testing.T) {
 		t.Fatalf("ask %s %v", got, err)
 	}
 	var refused *AskError
-	if _, err := u.Ask(ctx, "machine/machines", map[string]any{"method": "refuse"}); !errors.As(err, &refused) || refused.Code != -32010 || refused.Message != "Agent Loops can’t ask that of the control plane." {
+	if _, err := u.Ask(ctx, "machine/machines", map[string]any{"method": "refuse"}); !errors.As(err, &refused) || refused.Code != -32010 || refused.Message != "Dragon Rider can’t ask that of the control plane." {
 		t.Fatalf("refused %v", err)
 	}
 	must(t, u.WriteFanOut([]int{1, 3}, nil, `{"jsonrpc":"2.0","method":"agent/changed","params":{}}`))

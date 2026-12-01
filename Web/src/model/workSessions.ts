@@ -2,21 +2,28 @@
 // window's WorkSessions.
 import type { Agent, AgentState, LineageNode } from "../protocol/generated";
 import { shortRef } from "./work";
+import { isLead } from "./leadProgress";
 
 const holdsRuntime = (s: AgentState) => s === "starting" || s === "running" || s === "waitingOnUser";
 
-/** The session that leads an epic, of those this page knows: labelled lead and the epic's short ref
- * (#3265, or ENG-5 on Linear), as Start lead labels it; not archived; a live one first, then the newest. */
-export function epicLead(epic: LineageNode, agents: readonly Agent[]): Agent | undefined {
-  const ref = shortRef(epic.ref);
+function bestSession(agents: readonly Agent[], label: string, rank: (agent: Agent) => number): Agent | undefined {
   let best: Agent | undefined;
-  for (const a of agents) {
-    const labels = (a.labels ?? []).map((l) => l.value);
-    if (a.state === "archived" || !labels.includes("lead") || !labels.includes(ref)) continue;
-    const better = !best || (holdsRuntime(a.state) !== holdsRuntime(best.state) ? holdsRuntime(a.state) : a.createdAt > best.createdAt);
-    if (better) best = a;
+  let priority = 0;
+  for (const agent of agents) {
+    const score = rank(agent);
+    if (score === 0 || !(agent.labels ?? []).some((entry) => entry.value === label)) continue;
+    if (!best || score > priority || score === priority && agent.createdAt > best.createdAt) {
+      best = agent;
+      priority = score;
+    }
   }
   return best;
+}
+
+/** Prefer a running epic lead, then the newest matching lead. */
+export function epicLead(epic: LineageNode, agents: readonly Agent[]): Agent | undefined {
+  return bestSession(agents, shortRef(epic.ref), (a) =>
+    a.state === "archived" || !isLead(a) ? 0 : holdsRuntime(a.state) ? 2 : 1);
 }
 
 /** The label a session that works on an item has (#5453): "#12" for an issue (ENG-5 on Linear), "P#12" for a pull
@@ -26,15 +33,7 @@ export const itemLabel = (node: LineageNode) => (node.kind === "pr" ? "P" : "") 
 /** The session that works on a row's item now (#5453), of those this page knows: labelled with the item's label and
  * starting, running or waiting on a person. One that needs you first, then the newest; undefined with none. */
 export function workingSession(node: LineageNode, agents: readonly Agent[]): Agent | undefined {
-  const label = itemLabel(node);
-  let best: Agent | undefined;
-  for (const a of agents) {
-    if (!holdsRuntime(a.state) || !(a.labels ?? []).some((l) => l.value === label)) continue;
-    const asks = (x: Agent) => x.state === "waitingOnUser";
-    const better = !best || (asks(a) !== asks(best) ? asks(a) : a.createdAt > best.createdAt);
-    if (better) best = a;
-  }
-  return best;
+  return bestSession(agents, itemLabel(node), (a) => a.state === "waitingOnUser" ? 2 : holdsRuntime(a.state) ? 1 : 0);
 }
 
 /** A row's session in words (#5453): "Working", or "Needs you" when it waits on a person. */

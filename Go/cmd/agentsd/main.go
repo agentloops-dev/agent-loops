@@ -5,6 +5,7 @@ package main
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"log"
@@ -470,17 +471,53 @@ func enrolWithCode(ctx context.Context, root, code, codeFile string, pin *agents
 		log.Printf("no membership in the root and no code to enrol with: not joining a control plane")
 		return nil
 	}
+	refresh := readJoinRefresh(root)
+	stopRefresh := func() {}
+	if refresh != nil {
+		first, err := controllink.ParseCode(code)
+		if err == nil && pin.Admits(first.ControlKey, first.URL) == nil {
+			refreshCtx, cancel := context.WithCancel(ctx)
+			done := make(chan struct{})
+			go func() {
+				defer close(done)
+				refreshJoinCode(refreshCtx, refresh, first, private, codeFile, dropletMetadata)
+			}()
+			stopRefresh = func() {
+				cancel()
+				<-done
+			}
+		}
+	}
 	member := enrol(ctx, code, codeFile, func(ctx context.Context, c *controllink.Code) (*controllink.Membership, error) {
 		// A code for another control plane is refused here, before it is used (FR-027).
 		if err := pin.Admits(c.ControlKey, c.URL); err != nil {
 			return nil, err
 		}
-		return controllink.EnrollAs(ctx, root, c, private, hello, controllink.RolesOf(root))
+		enroll := controllink.EnrollAs
+		if refresh != nil && c.ID() != refresh.Original {
+			enroll = controllink.EnrollPreparedAs
+		}
+		member, err := enroll(ctx, root, c, private, hello, controllink.RolesOf(root))
+		var refusal *controllink.Refusal
+		if errors.As(err, &refusal) && refusal.Reason == controllink.Expired {
+			// store-bounds: not a store: one code id, replaced on expiry and removed on join
+			if writeErr := os.WriteFile(filepath.Join(root, controllink.JoinExpiryFile), []byte(c.ID()), 0o600); writeErr != nil { //nolint:gosec // G703: fixed file name in the host's own data root
+				log.Printf("could not record the join code's expiry: %v", writeErr)
+			}
+		}
+		return member, err
 	})
+	stopRefresh()
 	if member == nil {
 		return nil
 	}
 	os.Remove(codeFile)
+	if err := os.Remove(filepath.Join(root, controllink.JoinRefreshFile)); err != nil && !errors.Is(err, os.ErrNotExist) {
+		log.Printf("could not remove the join refresh file: %v", err)
+	}
+	if err := os.Remove(filepath.Join(root, controllink.JoinExpiryFile)); err != nil && !errors.Is(err, os.ErrNotExist) {
+		log.Printf("could not remove the expired join code marker: %v", err)
+	}
 	log.Printf("enrolled as host %s with %s", member.Host, member.Name)
 	return member
 }
@@ -490,13 +527,13 @@ func enrolWithCode(ctx context.Context, root, code, codeFile string, pin *agents
 func keepUplink(ctx context.Context, cl commandLine, d *agentsd.Daemon, member *controllink.Membership, private []byte, hello controllink.MachineHello) {
 	loc := d.Store.Loc
 	up := &controllink.Uplink{Root: loc.Root, Member: member, Private: private, Hello: hello, Accept: d.Accept,
-		Lend: d.LendingPort, Rotated: func(key []byte) { d.ControlKeyRotated(key); d.MoveLocal(key) }}
+		Rotated: func(key []byte) { d.ControlKeyRotated(key); d.MoveLocal(key) }}
 	controlOnly := controllink.ControlOnly(loc.Root)
 	if controlOnly {
 		// The control role alone (#7314): the link is for the store copy and the handover.
-		up.Accept, up.Lend = agentsd.RefuseAgentWork, nil
+		up.Accept = agentsd.RefuseAgentWork
 	}
-	d.SetTunneler(up)
+	d.SetJoinedControl()
 	// The needs it shows nowhere go to the control plane, offered again on each return (#1367).
 	up.OnChange = func(connected bool, problem string) {
 		writeJoinStatus(loc.Root, connected, problem)

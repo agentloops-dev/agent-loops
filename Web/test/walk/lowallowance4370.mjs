@@ -1,6 +1,5 @@
-// The #4370 walk, on a scratch root whose Claude sign-in was given a reading with 8% left by
-// pool/applyAllowances: Status ▸ Runtimes has a mark in the warning tint and the grey line
-// "Claude: 8% left". Screenshots go to <out dir> as web-<state>.png. The browser joins the scratch
+// The #4370 walk uses a scratch root with a local Claude allowance reading of 8% left.
+// Status ▸ Runtimes shows a warning mark and the line "Claude: 8% left". Screenshots go to <out dir> as web-<state>.png. The browser joins the scratch
 // root's lock with the recovery key its window showed (RECOVERY_KEY).
 //
 //   node Web/test/walk/lowallowance4370.mjs <WEB_URL> <browser code> <out dir> <state> <line> [profile]

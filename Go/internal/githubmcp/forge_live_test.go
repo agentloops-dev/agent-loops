@@ -51,7 +51,7 @@ func TestLiveGitHubForge(t *testing.T) {
 	})
 
 	// The plan (#3265, #3271): an epic, two children, the second blocked by the first.
-	epic, url, err := g.CreateIssue(ctx, repo, "Live #3412: an epic ("+stamp+")", []string{"epic"})
+	epic, url, err := g.CreateIssue(ctx, repo, "Live #3412: an epic ("+stamp+")", "", []string{"epic"})
 	if err != nil {
 		t.Fatalf("create the epic: %v", err)
 	}
@@ -59,7 +59,7 @@ func TestLiveGitHubForge(t *testing.T) {
 	t.Logf("epic %s", url)
 	var kids []int
 	for _, name := range []string{"first", "second"} {
-		n, _, err := g.CreateIssue(ctx, repo, "Live #3412: the "+name+" child ("+stamp+")", []string{"task"})
+		n, _, err := g.CreateIssue(ctx, repo, "Live #3412: the "+name+" child ("+stamp+")", "", []string{"task"})
 		if err != nil {
 			t.Fatalf("create a child: %v", err)
 		}

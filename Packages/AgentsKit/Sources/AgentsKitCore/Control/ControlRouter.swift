@@ -21,7 +21,7 @@ public protocol ControlHandling: Sendable {
 /// everything a `daemon.sock` connection has today. A request is passed down its
 /// channel as the bytes it arrived as (every paired client may ask anything, #111); whatever
 /// the host says on that channel goes back to that client with the host's id on it.
-/// Credential lending, broadcast filtering and device pinning are the host's, per
+/// Broadcast filtering and device pinning are the host's, per
 /// connection, as they always were, so none of them is here.
 public actor ControlRouter {
     /// Who is calling, as the control plane's own methods need to know.
@@ -55,8 +55,6 @@ public actor ControlRouter {
     private enum Target: Hashable {
         case session(UUID)
         case peer(String, Int)
-        /// The other end of a tunnel between two hosts (T091): that host's channel.
-        case tunnel(MachineRef, Int)
         /// A kept request being delivered (#691 US3), waiting on its reply.
         case kept(UUID)
     }
@@ -411,11 +409,6 @@ public actor ControlRouter {
             case .peer(let peer, let theirs):
                 _ = channel
                 peers[peer]?(PeerWire.frame(host, ControlWire.close(theirs)))
-            // A tunnel ends at both hosts with either.
-            case .tunnel(let other, let theirs):
-                hosts[other]?.channels[theirs] = nil
-                try? hosts[other]?.transport.write(line: ControlWire.close(theirs))
-            // Not answered: it stays kept for the next time the host is up.
             case .kept(let delivery):
                 keptWaits.removeValue(forKey: delivery)?.resume(returning: nil)
             }
@@ -538,10 +531,6 @@ public actor ControlRouter {
                 if case .peer(let peer, let theirs) = target {
                     peers[peer]?(PeerWire.frame(host, ControlWire.channel(theirs, message: message)))
                 }
-                // A tunnel's bytes go to the other host as they came, never read.
-                if case .tunnel(let other, let theirs) = target {
-                    try? hosts[other]?.transport.write(line: ControlWire.channel(theirs, message: message))
-                }
                 // A kept request's reply ends its channel; anything else said there is not for anyone.
                 if case .kept(let delivery) = target, let reply = try? JSONRPCCodec.decode(line: message) {
                     switch reply {
@@ -576,9 +565,6 @@ public actor ControlRouter {
             case .peer(let peer, let theirs):
                 hosts[host]?.proxied[target] = nil
                 peers[peer]?(PeerWire.frame(host, ControlWire.close(theirs)))
-            case .tunnel(let other, let theirs):
-                hosts[other]?.channels[theirs] = nil
-                try? hosts[other]?.transport.write(line: ControlWire.close(theirs))
             case .kept(let delivery):
                 keptWaits.removeValue(forKey: delivery)?.resume(returning: nil)
             }
@@ -610,7 +596,7 @@ public actor ControlRouter {
             case .peer(let peer, let theirs)?:
                 // Channel by channel, which a copy of any age reads.
                 peers[peer]?(PeerWire.frame(host, ControlWire.channel(theirs, message: message)))
-            case .tunnel?, .kept?, nil:
+            case .kept?, nil:
                 continue
             }
         }
@@ -931,39 +917,6 @@ public actor ControlRouter {
 
     private func endAsk(_ id: String) {
         hostAsks.removeValue(forKey: id)?.waiting.resume(returning: nil)
-    }
-
-    // MARK: Tunnels between hosts (T091)
-
-    /// A channel on each of two hosts, joined: what one sends on its end reaches the other
-    /// untouched. For a sign-in `lender` relays to `borrower`, which asked with `ref`. Either
-    /// end closing, or either host going, closes both. False when either host is not here.
-    @discardableResult
-    public func openTunnel(borrower: MachineRef, lender: MachineRef, runtime: String, ref: String) -> Bool {
-        guard borrower != lender, var near = hosts[borrower], var far = hosts[lender] else { return false }
-        let nearChannel = near.nextChannel
-        near.nextChannel += 1
-        let farChannel = far.nextChannel
-        far.nextChannel += 1
-        near.channels[nearChannel] = .tunnel(lender, farChannel)
-        far.channels[farChannel] = .tunnel(borrower, nearChannel)
-        hosts[borrower] = near
-        hosts[lender] = far
-        try? far.transport.write(line: ControlWire.open(farChannel, ControlWire.ChannelOpen(
-            client: "tunnel:" + borrower.rawValue, tunnel: runtime)))
-        try? near.transport.write(line: ControlWire.open(nearChannel, ControlWire.ChannelOpen(
-            client: "tunnel:" + lender.rawValue, tunnel: runtime, tunnelRef: ref)))
-        return true
-    }
-
-    /// The tunnels open now, as (borrower, lender) pairs: for tests.
-    public func tunnels() -> [(MachineRef, MachineRef)] {
-        hosts.flatMap { host, session in
-            session.channels.values.compactMap { target -> (MachineRef, MachineRef)? in
-                guard case .tunnel(let other, _) = target else { return nil }
-                return (host, other)
-            }
-        }
     }
 
     /// A notification on a host's channel 0, when its uplink ends here.
