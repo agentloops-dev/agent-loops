@@ -1,3 +1,4 @@
+import AgentsKitCore
 import SwiftUI
 
 /// The Dashboard in a window of its own (#5772), beside the main window: the Dashboard on one side of
