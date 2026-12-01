@@ -504,7 +504,9 @@ export class Link {
       // Closed before it opened (1003 CL-002, #2235): the handshake's own refusal (a
       // suspended account, one over its plan's limit) carries no body a close event
       // reads, so `/readyz` is asked once, plainly, for the words to show.
-      if (!authed && this.state.kind === "connecting") { void this.closedBeforeOpen(); return; }
+      // Down already (the account paused or went under an open tab, #7626): each refused
+      // try asks too, or the page said "can't reach" for good.
+      if (!authed && (this.state.kind === "connecting" || this.state.kind === "down")) { void this.closedBeforeOpen(); return; }
       if (authed || this.state.kind === "down") this.down();
     };
     socket.onopen = async () => {
@@ -745,10 +747,14 @@ export class Link {
    * while the link is still down from this try (#3111). An address that does not answer
    * so never holds the page in "connecting", nor its first retry. */
   private async closedBeforeOpen(): Promise<void> {
-    this.down();
+    // The words already shown stay while they are asked for again: no "can't reach" between.
+    const shown = this.state.kind === "down" && this.state.refusalLine
+      ? { line: this.state.refusalLine, gone: this.state.gone ?? false } : undefined;
+    this.down(false, shown);
     const dial = this.dials;
     const refusal = await this.refusal();
-    if (refusal && !this.stopped && dial === this.dials && this.state.kind === "down" && !this.socket) this.down(false, refusal);
+    // Words that are no longer answered go too: "can't reach" again.
+    if ((refusal || shown) && !this.stopped && dial === this.dials && this.state.kind === "down" && !this.socket) this.down(false, refusal);
   }
 
   /** The words a refusal answered with, from `/readyz` next to this link's own

@@ -153,9 +153,12 @@ public final class WebSocketLink: NSObject, LineTransport, URLSessionWebSocketDe
         // refused with is asked for again, plainly, from the address that gave it.
         if let waiting, let error, let response = task?.response as? HTTPURLResponse,
            let kind = response.value(forHTTPHeaderField: ControlRefusal.header) {
+            // Taken now, not after the read: the task's close comes after its error, and a
+            // second `finish` that found the session would cancel the read of the line, so
+            // the client showed the bare kind ("suspended") in place of its words (#7626).
+            lock.withLock { self.task = nil; self.session = nil }
             Task {
                 let line = await Self.refusalLine(session: session, socketURL: task?.originalRequest?.url, kind: kind)
-                self.lock.withLock { self.task = nil; self.session = nil }
                 session?.invalidateAndCancel()
                 waiting.resume(throwing: ControlRefusal(line: line, kind: kind))
                 self.continuation.finish(throwing: error)
