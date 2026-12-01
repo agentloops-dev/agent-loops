@@ -33,6 +33,8 @@ func TestContinueInNewSessionKeepsTheWorktreeAndTheTitle(t *testing.T) {
 	d.change(id, func(a *wire.Agent) {
 		a.Title, a.TitleIsPersons = &title, &yes
 		a.ContinueWhenBack = &wire.ContinueWhenBack{At: wire.DateOf(a.CreatedAt.Time()), ResetKnown: true}
+		approve, balanced := wire.PermissionLevelApproveForMe, wire.ModelLevelBalanced
+		a.Levels = &wire.Levels{Model: &balanced, Permission: &approve}
 	})
 	root := store.FolderPath(d.Store.Agent(id).Worktree.Root)
 	req := store.NewUUID()
@@ -48,6 +50,10 @@ func TestContinueInNewSessionKeepsTheWorktreeAndTheTitle(t *testing.T) {
 		t.Fatalf("a retry made %s, not %s", again, next)
 	}
 	old := d.Store.Agent(id)
+	if made := d.Store.Agent(next); made.Auto == nil || made.Auto.Levels.Permission == nil ||
+		*made.Auto.Levels.Permission != wire.PermissionLevelApproveForMe {
+		t.Fatalf("the new session did not keep Approve for me: %+v", made.Auto)
+	}
 	if old.State != wire.AgentStateArchived || old.ContinueWhenBack != nil {
 		t.Fatalf("old: %s waiting %+v", old.State, old.ContinueWhenBack)
 	}

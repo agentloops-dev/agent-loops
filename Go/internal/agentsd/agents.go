@@ -863,6 +863,8 @@ func (d *Daemon) continueInNewSession(r wire.ContinueInNewSessionRequest) (wire.
 		return "", &Error{Code: CodeInvalidParams, Message: "Only a chat whose allowance ran out can continue in a new session."}
 	}
 	start := continuationStart(a, r.RequestID)
+	// The new session keeps this one's levels, so Approve for me stays Approve for me.
+	start.Levels = d.carriedLevels(a)
 	id, err := d.start(start)
 	if err != nil {
 		return "", err
