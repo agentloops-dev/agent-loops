@@ -65,11 +65,16 @@ extension DaemonAPI {
         public var lastSeq: Int64
         public var sentThroughSeq: Int64
         public var segmentsRemoved: Bool?
+        /// The meeting's Markdown file, relative to its folder (#8016); nil before the first write.
+        public var notesFile: String?
+        /// Why the last write of `notesFile` failed; nil after a write that worked.
+        public var notesFileError: String?
         public var updatedAt: Date
 
         public init(id: UUID, agentID: UUID, folder: URL, title: String, state: MeetingState, startedAt: Date,
                     endedAt: Date? = nil, sources: [String], speakers: [MeetingSpeaker] = [], lastSeq: Int64 = 0,
-                    sentThroughSeq: Int64 = 0, segmentsRemoved: Bool? = nil, updatedAt: Date) {
+                    sentThroughSeq: Int64 = 0, segmentsRemoved: Bool? = nil, notesFile: String? = nil,
+                    notesFileError: String? = nil, updatedAt: Date) {
             self.id = id
             self.agentID = agentID
             self.folder = folder
@@ -82,6 +87,8 @@ extension DaemonAPI {
             self.lastSeq = lastSeq
             self.sentThroughSeq = sentThroughSeq
             self.segmentsRemoved = segmentsRemoved
+            self.notesFile = notesFile
+            self.notesFileError = notesFileError
             self.updatedAt = updatedAt
         }
     }
