@@ -130,8 +130,9 @@ private struct SummaryParagraph: View {
                 }
             }
             if let text {
-                Text(text)
-                    .appText(.reading)
+                // Markdown as Chat draws it (#7766): code, emphasis, lists and links.
+                MarkdownText(markdown: text)
+                    .readingSpacing()
                     .textSelection(.enabled)
                     .fixedSize(horizontal: false, vertical: true)
                 if isStale {
