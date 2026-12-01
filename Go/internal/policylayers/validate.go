@@ -105,14 +105,14 @@ func validateRules(r wire.PolicyRules) error {
 // ValidateSessionEnvironments checks the same names in every policy layer.
 func ValidateSessionEnvironments(environments []wire.MachineEnvironment) error {
 	if len(environments) > 4 {
-		return fmt.Errorf("Choose at most four session environments.")
+		return fmt.Errorf("choose at most four session environments")
 	}
 	for _, environment := range environments {
 		switch environment {
 		case wire.MachineEnvironmentDevelopment, wire.MachineEnvironmentTest,
 			wire.MachineEnvironmentStaging, wire.MachineEnvironmentProduction:
 		default:
-			return fmt.Errorf("Choose development, test, staging or production for session environments.")
+			return fmt.Errorf("choose development, test, staging or production for session environments")
 		}
 	}
 	return nil

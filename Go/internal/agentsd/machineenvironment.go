@@ -39,13 +39,16 @@ func (d *Daemon) environmentHere() wire.MachineEnvironment {
 }
 
 func (d *Daemon) setMachineEnvironment(environment wire.MachineEnvironment) {
+	if policylayers.ValidateSessionEnvironments([]wire.MachineEnvironment{environment}) != nil {
+		environment = "unknown"
+	}
 	before := d.environmentHere()
 	d.machineEnvironment.Store(&environment)
 	if before == environment {
 		return
 	}
 	raw, _ := json.Marshal(environment)
-	// store-bounds: kind=key-value; count=1; size=one environment enum; age=until-deleted; applied=on write
+	// store-bounds: kind=key-value; count=1; size=16B; age=until-deleted; applied=on write
 	if err := store.WriteAtomically(filepath.Join(d.Store.Loc.Root, machineEnvironmentFile), raw, 0o600); err != nil {
 		log.Printf("machine environment: could not keep %s: %v", environment, err)
 	}
