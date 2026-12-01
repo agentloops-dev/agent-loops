@@ -112,8 +112,7 @@ func signInProgressLine(line string, state wire.MachineSetupState, root, openCod
 	if openCodePath == "" {
 		return line
 	}
-	instructions := "On this machine, run " + openCodeLoginCommand(root, openCodePath) +
-		"\nChoose OpenAI, then ChatGPT Pro/Plus (headless). Use your existing subscription."
+	instructions := OpenCodeSignInLine(root, openCodePath)
 	if state == wire.MachineSetupStateNeedsYou {
 		return line + ". " + instructions
 	}
@@ -123,6 +122,14 @@ func signInProgressLine(line string, state wire.MachineSetupState, root, openCod
 // OpenCodeDataHome is the XDG_DATA_HOME used by Dragon Rider's OpenCode processes.
 func OpenCodeDataHome(root string) string {
 	return filepath.Join(root, "runtimes", "opencode", "data")
+}
+
+// OpenCodeSignInLine is what a person does to sign Dragon Rider's OpenCode at binary in to
+// their ChatGPT subscription: set-up step 7 says it, and so does a host that installs
+// OpenCode at its first use (#8123).
+func OpenCodeSignInLine(root, binary string) string {
+	return "On this machine, run " + openCodeLoginCommand(root, binary) +
+		"\nChoose OpenAI, then ChatGPT Pro/Plus (headless). Use your existing subscription."
 }
 
 func openCodeLoginCommand(root, binary string) string {
@@ -141,7 +148,7 @@ func checkOpenCodeSignIn(all []wire.RuntimeStatus, root string, requested bool) 
 		if r.Runtime.ID != "opencode" || r.Availability.Available == nil {
 			continue
 		}
-		signedIn := openCodeHasSubscription(root)
+		signedIn := OpenCodeHasSubscription(root)
 		r.SignIn = &wire.RuntimeSignIn{SignedIn: signedIn}
 		if !signedIn {
 			return r.Availability.Available.Path
@@ -151,7 +158,9 @@ func checkOpenCodeSignIn(all []wire.RuntimeStatus, root string, requested bool) 
 	return ""
 }
 
-func openCodeHasSubscription(root string) bool {
+// OpenCodeHasSubscription says whether Dragon Rider's OpenCode data under root holds the
+// ChatGPT subscription's sign-in.
+func OpenCodeHasSubscription(root string) bool {
 	file, err := os.Open(filepath.Join(OpenCodeDataHome(root), "opencode", "auth.json"))
 	if err != nil {
 		return false
