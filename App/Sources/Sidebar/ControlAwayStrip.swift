@@ -24,7 +24,7 @@ struct ControlAwayStrip: View {
     /// once a day by itself, and Connect to Another… (Settings ▸ Control plane's sheet) in
     /// its place. This Mac keeps its folders and agents.
     private func gone(_ line: String) -> some View {
-        let read = model.controlPlaneReadAt
+        let read = model.controlPlaneAwayReadAt
         return LastUpdateTimeline(read: read ?? .distantPast) { now in
             PaneBanner(tone: .attention, line: LastUpdate.banner(line, read: read, now: now),
                   primary: HostScenes.model == nil ? nil : StripButton(title: ConnectAnother.Words.connect) { connecting = true },
@@ -42,7 +42,7 @@ struct ControlAwayStrip: View {
         let account = model.controlPlaneAwayLine.flatMap(ControlRefusal.link(in:))
         // How old what the window shows is (#5141): after the words, ticking.
         let read = model.controlPlaneAwayReadAt
-        LastUpdateTimeline(read: read ?? .distantPast) { now in
+        return LastUpdateTimeline(read: read ?? .distantPast) { now in
             PaneBanner(tone: account == nil ? .neutral : .attention,
                   symbol: account == nil ? MessageTone.offlineSymbol : nil,
                   line: LastUpdate.banner(line, read: read, now: now),
