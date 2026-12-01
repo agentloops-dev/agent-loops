@@ -1146,6 +1146,7 @@ export const ControlCapabilities: Readonly<Record<string, Capability>> = {
   "machine/lockJoinChanged": Capability.hostLock2,
   "machine/orgRoutes": Capability.hostOrgRoutes2,
   "machine/policy": Capability.hostPolicy1,
+  "machine/projectAdmissionChanged": Capability.sessionsAdmission1,
   "machine/projects": Capability.projects1,
   "machine/release": Capability.hostUpdate1,
   "machine/setupChanged": Capability.machineSetupWork2,

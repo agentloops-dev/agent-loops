@@ -452,6 +452,17 @@ func (d *Daemon) syncAdmission() {
 	}
 }
 
+func (d *Daemon) syncNamedAdmission(project string) {
+	for _, entry := range d.Store.Folders() {
+		folder := store.FolderPath(entry.Folder)
+		if projectOfFolder(folder) == project {
+			d.syncAdmissionFolder(folder)
+			d.admissionReleased(folder, "")
+			return
+		}
+	}
+}
+
 func (d *Daemon) syncAdmissionFolder(folder string) {
 	d.admission.mu.Lock()
 	defer d.admission.mu.Unlock()

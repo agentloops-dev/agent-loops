@@ -945,6 +945,7 @@ var NotifyMachineLock = Notification[Lock]{"machine/lock"}
 var NotifyMachineLockJoinChanged = Notification[LockJoinRequest]{"machine/lockJoinChanged"}
 var NotifyMachineOrgRoutes = Notification[OrgRouteDelivery]{"machine/orgRoutes"}
 var NotifyMachinePolicy = Notification[MachinePolicy]{"machine/policy"}
+var NotifyMachineProjectAdmissionChanged = Notification[ProjectRequest]{"machine/projectAdmissionChanged"}
 var NotifyMachineProjects = Notification[MachineProjects]{"machine/projects"}
 var NotifyMachineRelease = Notification[MachineRelease]{"machine/release"}
 var NotifyMachineSetupChanged = Notification[Empty]{"machine/setupChanged"}

@@ -179,7 +179,7 @@ func (l Ledger) update(ctx context.Context, change func(*Record) (bool, error)) 
 // Enroll imports a frozen host's inventory. A host must stop legacy admission before
 // taking the snapshot and stay frozen until the ledger becomes active.
 func (l Ledger) Enroll(ctx context.Context, host string, owners []string, limits Limits, inventory map[string]Claim) error {
-	if !ValidID(host) || !limits.migrationValid() || len(inventory) > MaxSessions || len(owners) == 0 || len(owners) > MaxSessions {
+	if len(host) == 0 || len(host) > 64 || !limits.migrationValid() || len(inventory) > MaxSessions || len(owners) == 0 || len(owners) > MaxSessions {
 		return ErrUnavailable
 	}
 	return l.update(ctx, func(r *Record) (bool, error) {

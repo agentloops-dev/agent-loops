@@ -43,5 +43,24 @@ func (s *Service) projectAdmission(ctx context.Context, host string, request ses
 	}
 	scope := sha256.Sum256([]byte(person + "\x00" + request.Project))
 	ledger := sessionadmission.Ledger{Store: s.cfg.Store, Key: projectAdmissionPrefix + hex.EncodeToString(scope[:]) + ".json"}
-	return ledger.Apply(ctx, host, owners, request)
+	answer, err := ledger.Apply(ctx, host, owners, request)
+	if err != nil {
+		return answer, err
+	}
+	switch request.Operation {
+	case sessionadmission.Configure, sessionadmission.ReleasePlaces:
+		for _, other := range owners {
+			if other != host {
+				s.router.Tell(other, wire.NotifyMachineProjectAdmissionChanged.Name, wire.ProjectRequest{ID: request.Project})
+			}
+		}
+	case sessionadmission.Snapshot, sessionadmission.Enroll:
+		for id, start := range answer.Starts {
+			if state, ok := s.router.State(start.Host); !ok || !state.online() {
+				start.Wait = "host offline"
+				answer.Starts[id] = start
+			}
+		}
+	}
+	return answer, nil
 }

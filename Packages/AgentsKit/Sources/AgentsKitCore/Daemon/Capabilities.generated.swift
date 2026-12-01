@@ -1145,6 +1145,7 @@ public enum Capability {
         "machine/lockJoinChanged": "host.lock/2",
         "machine/orgRoutes": "host.org-routes/2",
         "machine/policy": "host.policy/1",
+        "machine/projectAdmissionChanged": "sessions.admission/1",
         "machine/projects": "projects/1",
         "machine/release": "host.update/1",
         "machine/setupChanged": "machine.setup-work/2",
