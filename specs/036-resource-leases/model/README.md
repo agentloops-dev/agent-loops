@@ -31,11 +31,17 @@ reported a temporal violation.
 
 | Configuration | Verdict | Generated | Distinct | States left | Depth | Elapsed |
 | --- | --- | ---: | ---: | ---: | ---: | ---: |
-| Faithful | Both invariants hold (exit 0). Not re-run since the #8031 fix; see below. | n/a | n/a | n/a | n/a | n/a |
+| Faithful | `NoSilentExpiry` violated (exit 12): a crash between `TakePrompt` and `SendPrompt` (#8161) | 83 | 60 | 9 | 10 | 0.60 s |
 | Broken | `NoSilentExpiry` violated (exit 12) | 13 | 13 | 5 | 5 | 0.57 s |
-| Progress | Exclusive ownership and at most one turn pass. Progress after restart: not re-run since the #8031 fix; see below. | 102 | 72 | 0 | 11 | 0.59 s |
+| Progress | Exclusive ownership and at most one turn pass. Progress after restart: not re-run since the #8031 fix. | 102 | 72 | 0 | 11 | 0.59 s |
 
-**Faithful expiry trace (fixed, #8031).** The holder releases the resource and
+**Faithful expiry trace (#8161, found in #8041).** The waiter's resume prompt is
+queued and the queue takes it (`takeTurnWords` saves the queue without it). The
+daemon stops before the turn writes the agent Running. After the restart the
+queue is empty, the wait is matched and recovery does not pick the agent up,
+because it was not working. The lease expires with zero turns.
+
+**Reconciliation trace (fixed, #8031).** The holder releases the resource and
 the lease book records the waiter as the new holder. The daemon crashes before
 it appends the grant event. After reload, the waiter holds the lease and has an
 open wait. Reconciliation now appends the grant event (or finds the one already
@@ -134,10 +140,7 @@ The Go test fails if there is not exactly one.
 ### Recorded results (before the #8031 fix)
 
 These numbers are from the first run, when the model and Go still had the
-bug. The model, trace and validator now expect the fixed behaviour, and TLC
-has not been re-run in this change (the author's machine had no Java). The
-Go test result is recorded in the PR; run `validate-trace.sh` to refresh this
-table.
+bug. #8041 re-ran the script; its results are in "The lease queue" below.
 
 On macOS with Java 21.0.13.1, TLC 2.16 (revision `cdddf55`) ran with one
 worker. These are elapsed times, including Java startup. The Go command
@@ -148,3 +151,96 @@ took 19.29 s including compilation. The test itself took 0.06 s.
 | Bounded model | `NoSilentExpiry` failed at `Expire` (exit 12) | 23 | 0.73 s |
 | Recorded Go trace | All observations admitted (exit 0) | 6 | 0.68 s |
 | Invalid control | First disallowed action is `SendPrompt`, observation 6 (exit 11) | 6 | 0.68 s |
+
+## The lease queue (#8041)
+
+`LeaseQueue.tla` widens the model from one handoff to the lease book. It
+leaves out the waits and wakes, which `LeaseHandoff` models, and models the
+book, the lease timer and restarts.
+
+### Bounds
+
+- Three agents, `a1`, `a2` and `a3`.
+- Two resources: `x` has one place (a simulator, the screen); `y` has two
+  places and a gate, which stands for the machine's level or the CI queue
+  holding a grant back (`build`, `ci`, `capacity`).
+- One crash (`MaxCrashes = 1`; the trace uses 2). Agents ask, extend and
+  release at will, and may never release.
+- Time is two flags for each holder: `due` (its `ExpiresAt` has passed) and
+  `spent` (its `GrantedAt` plus the ceiling has passed). Both can turn true
+  while the daemon is down.
+- The line is first come, first served. Priority, `by`, kept places (#4041),
+  leaving the line, wait deadlines and a wait without its place are left out.
+
+### Properties
+
+| Property | Kind | Says |
+| --- | --- | --- |
+| `WithinPlaces` | invariant | No resource has more holders than places: `x` is exclusive, `y` never over two. |
+| `OneRole` | invariant | No agent both holds a resource and waits for it, a line has no agent twice, and only holders are `due` or `spent`. |
+| `InOrder` | invariant | Each grant from a line goes to the waiter that joined it first, across restarts. A ghost copy of each line (`shadow`) keeps the order of joining. |
+| `NoStarvation` | liveness | Each agent in a line gets the resource. Time, the timer, startup and an open gate are weakly fair; serving a gated line is strongly fair. |
+
+### Configurations
+
+| Configuration | Changes | Verdict | Generated | Distinct | Depth | Elapsed |
+| --- | --- | --- | ---: | ---: | ---: | ---: |
+| `QueueFaithful` | none: Go today | `NoStarvation` violated (exit 13), #8160 | 39,949 | 9,793 | n/a | 3.7 s |
+| `QueueFixed` | `ArmTimerOnLoad`: reading the book arms the timer | all hold (exit 0) | 587,677 | 64,538 | 16 | 1 min 20 s |
+| `QueueBrokenExtend` | fixed, and an extension ignores the line's ceiling | `NoStarvation` violated (exit 13) | 31,699 | 7,850 | n/a | 3.7 s |
+| `QueueBrokenOrder` | fixed, and loading the book reverses each line | `InOrder` violated (exit 12) | 10,069 | 3,022 | 7 | 0.77 s |
+| `QueueBrokenPlaces` | fixed, and the capacity line is served when full | `WithinPlaces` violated (exit 12) | 2,213 | 847 | 5 | 0.69 s |
+
+TLC 2.16 (`cdddf55`), one worker, Java 21.0.13.1 on macOS. Elapsed times include
+Java startup.
+
+**The defect (#8160).** `a1` holds `x` and `a2` waits in its line. The daemon
+stops before anything runs out. At startup `reconcileLineWaits` reads the book
+for `a2`'s open wait, but `lapse` ends nothing and grants nothing, so there is
+no orphan and `leasesChanged` does not run: no timer is armed. `a1`'s lease
+runs out and `Lapse` is never enabled. `a2` waits until some other lease call
+arms the timer. `QueueFixed` shows that arming the timer whenever the book is
+read gives every waiter its turn.
+
+**The broken variants.** An extension that ignores the line lets a holder keep
+the resource for ever. A load that reorders a line grants out of order. A
+capacity line served when full puts three holders on `y`.
+
+### Map to the Go code
+
+| Model step | Source |
+| --- | --- |
+| `Ask` | [`leaseResource`](../../../Go/internal/agentsd/leasecalls.go): extend (`extendHeldLease`, capped at `GrantedAt` plus the ceiling while a line waits), grant when free with an empty line and no capacity hold, else `joinLine`. `leasesChanged` arms the timer. |
+| `Release` | [`releaseResource`](../../../Go/internal/agentsd/leasecalls.go): `handOn` for that resource. |
+| `Lapse` | The timer in [`leasesChanged`](../../../Go/internal/agentsd/leases.go) runs `lapse`, which ends what ran out and runs `handOn` on every resource. |
+| `Serve` | [`serveCapacityLine`](../../../Go/internal/agentsd/leasecapacity.go): one grant a look while the level is ok. `heldByCapacity` and `ciHeld` are the gate. |
+| `LoadByCall` | A first call after a start that reads the book (`resourcesSnapshotNow`); `loadLeases` runs `lapse`. |
+| `Start` | [`reconcileLineWaits`](../../../Go/internal/agentsd/leasewaits.go): reads the book only when a line wait is open, and runs `leasesChanged` only for an orphan. |
+| `Crash` | The in-memory book and `leaseTick` are lost; `leases.json` stays. |
+| `TickDue`, `TickSpent` | The wall clock passing `ExpiresAt` and `GrantedAt` plus the ceiling. |
+
+### Trace check
+
+`TestLeaseQueueTrace` (`Go/internal/agentsd/leasequeuetrace_test.go`) runs the
+real daemon on a scratch store: `a1` leases `x`, `a2` and `a3` join its line,
+`a1` and `a2` take both places of `y`. The daemon stops, `a1`'s saved deadline
+moves into the past (time passing while down), and the next start gives `x`
+to `a2` with `a3` next. Releases hand `x` to `a3` and free a place of `y`. Then
+`a1` joins `x`'s line and the daemon stops and starts again with nothing run
+out: the last row records `d.leaseTick` nil (#8160). Each row has the saved
+holders and lines of both resources and whether the timer is armed.
+`QueueTrace.tla` replays the rows: 14 distinct states, 0.65 s, exit 0. The
+invalid control adds `a3`'s lease running out and the timer handing `x` to
+`a1`. TLC accepts the first and rejects the second at step 15 (exit 11),
+because no timer is armed.
+
+`validate-trace.sh` runs both Go trace tests and all the checks above. With a
+local copy of the jar and a Java runtime:
+
+```sh
+TLA2TOOLS_JAR=/path/to/tla2tools.jar specs/036-resource-leases/model/validate-trace.sh
+```
+
+When #8160 is fixed, set `ArmTimerOnLoad = TRUE` in `QueueFaithful.cfg` and
+`QueueTrace.cfg`, and expect exit 0 for `QueueFaithful`. When #8161 is fixed,
+expect exit 0 for `Faithful`.
