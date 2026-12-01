@@ -97,6 +97,33 @@ struct DashboardTests {
         #expect(b.count(.needsYou) == 0)
     }
 
+    @Test func aFinishedUnreadSessionIsUnderDoneUntilItIsRead() {
+        var unread = agent("unread", labels: ["#9"], state: .finished, ended: .endTurn)
+        unread.isUnread = true
+        let b = board([unread], issues: [issue(9, "Nine")])
+        #expect(b.rows[.done]?.map(\.refText) == ["#9"])
+        #expect(b.rows[.done]?.first?.mark == .done)
+        #expect(b.rows[.done]?.first?.sessions.map(\.mark) == [.done])
+        #expect(b.count(.done) == 1)
+        #expect(Dashboard.Section.allCases.last == .done)
+
+        var read = unread
+        read.isUnread = false
+        #expect(board([read], issues: [issue(9, "Nine")]).isEmpty)
+        let readNothing = agent("seen", labels: ["#10"], state: .finished, ended: .endTurn)
+        #expect(board([readNothing]).isEmpty)
+    }
+
+    @Test func pausedArchivedAndFailedSessionsAreNeverUnderDone() {
+        var paused = agent("paused", labels: ["#11"], state: .stopped)
+        paused.isUnread = true
+        var failed = agent("failed", labels: ["#12"], state: .finished, ended: .processDied)
+        failed.isUnread = true
+        let b = board([paused, failed], groups: ["paused": .stopped])
+        #expect(b.count(.done) == 0)
+        #expect(b.rows[.waiting]?.map(\.refText) == ["#12"])
+    }
+
     @Test func aDoneRowStaysWhileItsPullRequestsChecksFail() {
         let b = board([agent("lane", labels: ["#8", "P#30"], state: .finished, ended: .endTurn)],
                       pulls: [pull(30, checks: "failing")])

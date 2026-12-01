@@ -49,6 +49,9 @@ public enum Dashboard {
     /// or done with a pull request that still needs something).
     public enum Section: String, CaseIterable, Sendable, Hashable, Identifiable {
         case needsYou, working, waiting
+        /// Finished and not read yet (#5850): the sessions that were done while the person did not look.
+        /// Reading one takes its row off the board again.
+        case done
 
         public var id: Self { self }
 
@@ -57,6 +60,7 @@ public enum Dashboard {
             case .needsYou: "Needs you"
             case .working: "Working"
             case .waiting: "Waiting"
+            case .done: "Done"
             }
         }
     }
@@ -175,7 +179,8 @@ public enum Dashboard {
     /// neither is a row of its own.
     ///
     /// Finished work is not on the board (Alex, #5695): a session that is done, paused or archived
-    /// is left out, unless it failed or has a card for the person. A row whose sessions are all
+    /// is left out, unless it failed, has a card for the person, or is done and not read yet (#5850:
+    /// it is listed under Done until the person opens it). A row whose sessions are all
     /// left out stays only while its pull request needs something: an approval, or failing checks.
     /// Rows and the sessions on them keep their order while they work: the oldest first, by when
     /// they started, never by their state or last activity.
@@ -199,7 +204,8 @@ public enum Dashboard {
                 guard let at = agent.archivedAt, calendar.isDate(at, inSameDayAs: now) else { continue }
             }
             let session = Session(agent: agent, mark: g != .archived && asks(agent) ? .needsYou : Mark.of(agent, group: g))
-            let shows = isLive(g) || session.mark == .needsYou || session.mark == .failed
+            let unreadDone = g == .finished && agent.showsUnread && session.mark == .done
+            let shows = isLive(g) || session.mark == .needsYou || session.mark == .failed || unreadDone
             let repo = folders[path(agent.folderPath)]
             let issueN = agent.labels.lazy.filter { $0.kind == .issue }.compactMap { number($0.value) }.first
             let pullN = agent.labels.lazy.filter { $0.kind == .pullRequest }.compactMap { number($0.value) }.first
@@ -253,7 +259,8 @@ public enum Dashboard {
             // A pull request that waits for the person's approval needs them, whatever its sessions do.
             if item.pullRequest?.waitsForApproval == true { item.mark = .needsYou }
             let section: Section = item.mark == .needsYou ? .needsYou
-                : item.sessions.contains { $0.mark == .working } ? .working : .waiting
+                : item.sessions.contains { $0.mark == .working } ? .working
+                : item.mark == .done ? .done : .waiting
             rows[section, default: []].append(item)
         }
         for key in rows.keys {
