@@ -153,12 +153,9 @@ public final class WebSocketLink: NSObject, LineTransport, URLSessionWebSocketDe
         // refused with is asked for again, plainly, from the address that gave it.
         if let waiting, let error, let response = task?.response as? HTTPURLResponse,
            let kind = response.value(forHTTPHeaderField: ControlRefusal.header) {
-            // Taken now, not after the read: the task's close comes after its error, and a
-            // second `finish` that found the session would cancel the read of the line, so
-            // the client showed the bare kind ("suspended") in place of its words (#7626).
-            lock.withLock { self.task = nil; self.session = nil }
             Task {
                 let line = await Self.refusalLine(session: session, socketURL: task?.originalRequest?.url, kind: kind)
+                self.lock.withLock { self.task = nil; self.session = nil }
                 session?.invalidateAndCancel()
                 waiting.resume(throwing: ControlRefusal(line: line, kind: kind))
                 self.continuation.finish(throwing: error)
@@ -180,17 +177,24 @@ public final class WebSocketLink: NSObject, LineTransport, URLSessionWebSocketDe
     /// answer, or answers without `Agents-Refusal` (a copy's own "ready", #3146), so a
     /// refusal is never shown as silence or as something else's words.
     private static func refusalLine(session: URLSession?, socketURL: URL?, kind: String) async -> String {
-        guard let session, var parts = socketURL.flatMap({ URLComponents(url: $0, resolvingAgainstBaseURL: false) }) else {
-            return kind
-        }
-        parts.scheme = parts.scheme == "wss" ? "https" : "http"
-        parts.path = "/readyz"
-        guard let url = parts.url, let (data, response) = try? await session.data(for: URLRequest(url: url, timeoutInterval: 5)),
+        guard let session, let url = socketURL.flatMap(readyzURL(for:)) else { return kind }
+        guard let (data, response) = try? await session.data(for: URLRequest(url: url, timeoutInterval: 5)),
               (response as? HTTPURLResponse)?.value(forHTTPHeaderField: ControlRefusal.header) != nil else {
             return kind
         }
         let text = String(decoding: data, as: UTF8.self).trimmingCharacters(in: .whitespacesAndNewlines)
         return text.isEmpty ? kind : String(text.prefix(ControlRefusal.maxLineLength))
+    }
+
+    /// `/readyz` beside a dialled socket's address. URLSession gives a WebSocket task's
+    /// request as `https`, not `wss`: either is TLS. Read as plain `http`, the GET failed on
+    /// a TLS address, and every hosted refusal showed its bare kind ("suspended") in place
+    /// of its words (#7626).
+    static func readyzURL(for socketURL: URL) -> URL? {
+        guard var parts = URLComponents(url: socketURL, resolvingAgainstBaseURL: false) else { return nil }
+        parts.scheme = parts.scheme == "wss" || parts.scheme == "https" ? "https" : "http"
+        parts.path = "/readyz"
+        return parts.url
     }
 
     // MARK: URLSessionWebSocketDelegate

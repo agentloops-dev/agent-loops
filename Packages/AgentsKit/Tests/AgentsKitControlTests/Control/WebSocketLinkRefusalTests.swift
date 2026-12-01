@@ -83,6 +83,16 @@ struct WebSocketLinkRefusalTests {
         }
     }
 
+    /// URLSession names a WebSocket task's request `https`, not `wss` (#7626): the line is
+    /// read over TLS either way, never as plain `http` on a TLS address.
+    @Test func readyzKeepsTLS() {
+        let read = { (socket: String) in WebSocketLink.readyzURL(for: URL(string: socket)!)?.absoluteString }
+        #expect(read("https://a.example:8443/v1/connect") == "https://a.example:8443/readyz")
+        #expect(read("wss://a.example:8443/v1/connect") == "https://a.example:8443/readyz")
+        #expect(read("ws://127.0.0.1:9/v1/connect") == "http://127.0.0.1:9/readyz")
+        #expect(read("http://127.0.0.1:9/v1/connect") == "http://127.0.0.1:9/readyz")
+    }
+
     @Test func theLineIsCutAtTwoHundredCharacters() async throws {
         let long = String(repeating: "x", count: 500)
         let server = try await refusingServer(kind: "limit", body: long, readyz: long)
