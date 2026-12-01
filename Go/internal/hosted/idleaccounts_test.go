@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"net/http"
 	"net/http/httptest"
+	"net/url"
 	"strings"
 	"testing"
 	"time"
@@ -319,5 +320,82 @@ func TestTombstonesAreBounded(t *testing.T) {
 	}
 	if keys, _ := st.List(ctx, goneFolder); len(keys) != goneMost {
 		t.Fatalf("%d tombstones, want %d", len(keys), goneMost)
+	}
+}
+
+// #7626: the account page says when the account was last used; a paused account's page
+// says when it is deleted and offers Keep My Account, which keeps it and says Welcome back;
+// a sign-in to a paused account says Welcome back too. The operator's suspension stays.
+func TestTheAccountPageSaysPausedAndWelcomeBack(t *testing.T) {
+	s, newBrowser := startWith(t, Config{Store: store.NewMemory(), SignUp: SignUpOpen})
+	b := newBrowser()
+	b.signIn("good")
+	ctx := context.Background()
+	acc, err := s.accounts.bySignIn(ctx, gitHubSignIn(42, ""))
+	if err != nil || acc == nil {
+		t.Fatal("no account", err)
+	}
+	if _, page := b.get("https://" + domain + "/account"); !strings.Contains(page, "Last used today.") ||
+		!strings.Contains(page, "Pro accounts are never paused.") {
+		t.Fatal(page)
+	}
+	pause := func(idle bool) {
+		t.Helper()
+		at := time.Date(2027, 3, 1, 4, 0, 0, 0, time.UTC)
+		deletes := at.Add(pausedFor)
+		if _, err := s.accounts.update(ctx, acc.ID, func(a *Account) {
+			a.LastUsed = "2026-12-01"
+			a.Suspended = &Suspension{Reason: idleReason, At: at, Idle: idle}
+			if idle {
+				a.Suspended.Deletes = &deletes
+			}
+		}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	pause(true)
+	_, page := b.get("https://" + domain + "/account")
+	for _, want := range []string{"Your account is paused.", "stopped on 1 Mar 2027", "<strong>30 May 2027</strong>", "Keep My Account", "not on 30 May 2027"} {
+		if !strings.Contains(page, want) {
+			t.Fatalf("paused page without %q: %s", want, page)
+		}
+	}
+	if res, _ := b.post("https://"+domain+"/account/keep", nil); res.Header.Get("Location") != "/" || account(t, s, acc.ID).Suspended == nil {
+		t.Fatal("Keep My Account with no form token kept it")
+	}
+	res, _ := b.post("https://"+domain+"/account/keep", url.Values{"token": {s.sessions.form(acc.ID)}})
+	if to := res.Header.Get("Location"); to != "/account?back=2027-03-01" {
+		t.Fatal(to)
+	}
+	if got := account(t, s, acc.ID); got.Suspended != nil || got.LastUsed != dayOf(time.Now()) {
+		t.Fatalf("after Keep My Account: %+v", got)
+	}
+	if _, page := b.get("https://" + domain + "/account?back=2027-03-01"); !strings.Contains(page, "Welcome back.") ||
+		!strings.Contains(page, "paused on 1 Mar 2027") || !strings.Contains(page, "Open in This Browser") {
+		t.Fatal(page)
+	}
+	if _, page := b.get("https://" + domain + "/account?back=<b>"); strings.Contains(page, "Welcome back.") {
+		t.Fatal("Welcome back for a day that is not one")
+	}
+	pause(true)
+	if res := b.signIn("good"); res.Header.Get("Location") != "/account?back=2027-03-01" {
+		t.Fatal(res.Header.Get("Location"))
+	}
+	pause(false)
+	b.post("https://"+domain+"/account/keep", url.Values{"token": {s.sessions.form(acc.ID)}})
+	if account(t, s, acc.ID).Suspended == nil {
+		t.Fatal("Keep My Account lifted the operator's suspension")
+	}
+	if _, page := b.get("https://" + domain + "/account"); strings.Contains(page, "Keep My Account") || !strings.Contains(page, "suspended") {
+		t.Fatal(page)
+	}
+}
+
+func TestLastUsedText(t *testing.T) {
+	now := time.Date(2027, 3, 3, 12, 0, 0, 0, time.UTC)
+	for in, want := range map[string]string{"2027-03-03": "today", "2027-03-02": "yesterday", "2027-01-05": "on 5 Jan 2027", "": ""} {
+		if got := lastUsedText(in, now); got != want {
+			t.Errorf("%q: %q, want %q", in, got, want)
+		}
 	}
 }
