@@ -140,15 +140,23 @@ changes. When you remove the server, the tunnel closes.
 What the control plane passes to ssh, and how each common `~/.ssh/config` option fares, is in
 [ssh options](../reference/ssh-options.md).
 
-### Send it your setup.sh
+### Run Your set-up
 
-Your own set-up, the tools and sign-ins you want on each machine, can go in `~/.agents/machine-setup/setup.sh` on this Mac. It needs your machine lock, and it is behind **Machine scripts**, a feature that is not ready yet, in Settings ▸ This app ▸ Features.
+Put your user set-up in `~/.agents/machine-setup/setup.sh` on the machine that carries your provider.
+Turn on **Machine scripts** in Settings ▸ This app ▸ Features. When you make a machine, review and
+approve new or changed script text. The machine runs the approved script as your user before
+**Pull projects**. **Root set-up** runs `root.sh` separately, as root.
 
-1. On the machine's page, under **Your scripts**, press **Send Set-up…**.
-2. Read the script, then press **Approve and Send**. This Mac's lock key approves that text for that machine only.
-3. The machine runs it as its user, in its home folder, with `bash -e`, `AGENTS_SETUP=1`, `AGENTS_MACHINE` and `AGENTS_FROM_POOL`, for up to 10 minutes. It shows as the step **Your set-up**.
+The control plane keeps the approved `setup.sh` for delivery when the sender is offline. If the
+new machine still needs to join your lock, **Your set-up** shows that it is waiting. Keep a device
+that can sign online. If the script fails, the checklist shows the failure and holds **Pull projects**
+until the script succeeds. A warm pool can pull its saved projects before you claim a machine.
 
-A machine that a provider made, or that you claimed from a warm pool, gets it by itself when you approved it for new machines. On a machine that a provider made, **Send projects** starts only after **Your set-up** is done, so a project's script can use what setup.sh installed; when it fails, the projects wait for **Try Again**. While the new machine is not in your lock yet, **Your set-up** says *Waiting for this machine to be in your lock*: keep a device that can sign online. When the automatic send stops, the step fails and says why: use **Send Set-up…**. When setup.sh does not come in 15 minutes (the machine that sends it went offline or could not sign), the step fails and says so too; **Try Again** then asks that machine for it again. A machine from a warm pool got its projects before you claimed it, so they do not wait. **Run Again** runs the copy the machine has again, so write it to be safe to run again. When you change the file, the row says *changed on This Mac*: send it again. While a machine is offline, the send waits for it. Scripts are not secret: keep tokens in Secrets, not in a script.
+Use **Run Again** to run the installed copy. On the machine page, use **Send Set-up…** and
+**Approve and Send** to approve new text for that machine. A manually joined machine can also
+get its first script from that control. Write the script so it is safe to run again. It runs in
+the user's home folder with `bash -e`, `AGENTS_SETUP=1`, `AGENTS_MACHINE` and `AGENTS_FROM_POOL`,
+for up to 10 minutes. Keep tokens in Secrets.
 
 #### Secrets in setup.sh
 

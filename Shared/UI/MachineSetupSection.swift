@@ -22,6 +22,7 @@ struct MachineSetupSection<SignIn: View>: View {
     /// window's; the Remote has neither (Mac + web).
     var onRootCommand: (() -> Void)?
     var onRootLog: (() -> Void)?
+    var userSetup: (() -> AnyView)?
     /// Under step 7, Sign in to runtimes.
     @ViewBuilder let signIn: () -> SignIn
 
@@ -63,6 +64,7 @@ struct MachineSetupSection<SignIn: View>: View {
         if onRetryStep != nil, let readAt { LastUpdateText(read: readAt) }
         ForEach(setup.steps) { step in
             TimelineView(.periodic(from: .now, by: 1)) { context in stepRow(step, now: context.date) }
+            if step.id == "user", let userSetup { userSetup() }
             if step.id == "signIn" { signIn() }
         }
         if let failed = MachineSetupWords.failedStep(setup) {

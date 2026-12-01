@@ -22,7 +22,7 @@ where work runs and which tasks are waiting for capacity.
 
 ## Supporting decisions
 
-- [Product direction: start from a browser](../../docs/explanation/direction.md#from-nothing-to-working)
-- [Folders, machines, and worktrees](../../docs/explanation/folders-machines-worktrees.md)
-- [Add a machine](../../docs/how-to/add-a-machine.md)
-- [Autopilot start rules and limits](../../docs/explanation/autopilot.md)
+- [Product direction: start from a browser](../explanation/direction.md#from-nothing-to-working)
+- [Folders, machines, and worktrees](../explanation/folders-machines-worktrees.md)
+- [Add a machine](../how-to/add-a-machine.md)
+- [Autopilot start rules and limits](../explanation/autopilot.md)
