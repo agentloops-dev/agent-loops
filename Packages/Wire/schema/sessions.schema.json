@@ -32,6 +32,16 @@
         "id": {
           "$ref": "core.schema.json#/definitions/UUID"
         },
+        "allowanceHandoff": { "$ref": "#/definitions/AllowanceHandoff" },
+        "predecessorID": { "$ref": "core.schema.json#/definitions/UUID" },
+        "logicalChildID": { "$ref": "core.schema.json#/definitions/UUID" },
+        "replacementCount": { "type": "integer" },
+        "handoffNoticeIDs": {
+          "type": "array",
+          "items": { "$ref": "core.schema.json#/definitions/UUID" }
+        },
+        "handoffAccepted": { "type": "boolean" },
+        "handoffDispatchStarted": { "type": "boolean" },
         "revision": {
           "type": "integer",
           "description": "Where this record's last change is in its host's order of changes (#4785): a number per host that goes up with each change to any of its records, kept on disk. Ask for the records changed since with ListRequest.changedSince."
@@ -467,6 +477,22 @@
         "agentID"
       ],
       "additionalProperties": false
+    },
+    "AllowanceHandoff": {
+      "type": "object",
+      "properties": {
+        "successorID": { "$ref": "core.schema.json#/definitions/UUID" },
+        "turnID": { "$ref": "core.schema.json#/definitions/UUID" },
+        "at": { "$ref": "core.schema.json#/definitions/WireDate" },
+        "noticePending": { "type": "boolean" },
+        "status": { "$ref": "#/definitions/AllowanceHandoffStatus" }
+      },
+      "required": ["successorID", "turnID", "at", "status"],
+      "additionalProperties": false
+    },
+    "AllowanceHandoffStatus": {
+      "type": "string",
+      "enum": ["pending", "accepted", "failed", "review"]
     },
     "ArchiveRequest": {
       "anyOf": [
@@ -1039,6 +1065,7 @@
     "ParentNotice": {
       "type": "object",
       "properties": {
+        "runtimeID": { "type": "string" },
         "id": {
           "$ref": "core.schema.json#/definitions/UUID"
         },
@@ -1075,7 +1102,8 @@
         "parent",
         "noParent",
         "joined",
-        "left"
+        "left",
+        "replaced"
       ]
     },
     "ParentNotices": {
@@ -1394,6 +1422,10 @@
       "type": "object",
       "description": "machines/sessionEnded through machine/machines, then agents/endedElsewhere (#2927): a session started from another machine has ended, so its starter's wait on agent.ended can wake. The host sends machine as the starter's machine; the control plane sends it on as the ended session's.",
       "properties": {
+        "predecessorID": { "$ref": "core.schema.json#/definitions/UUID" },
+        "successorID": { "$ref": "core.schema.json#/definitions/UUID" },
+        "runtimeID": { "type": "string" },
+        "finalSessionID": { "$ref": "core.schema.json#/definitions/UUID" },
         "machine": {
           "type": "string"
         },

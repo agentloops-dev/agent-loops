@@ -30,8 +30,10 @@ type Store struct {
 	// it, and one stamped with another root's is never run.
 	RootID string
 
-	mu     sync.Mutex
-	agents map[wire.UUID]*wire.Agent
+	mu              sync.Mutex
+	agents          map[wire.UUID]*wire.Agent
+	handoffs        int
+	pendingHandoffs map[wire.UUID]struct{}
 	// inFolder is each folder's agents (AgentFolder → ids), and indexed the folder each
 	// agent is filed under there, so a summary reads its own few records, not every one
 	// (#4507). Kept true with agents, under mu.
@@ -83,7 +85,7 @@ func Open(root string) (*Store, error) {
 			return nil, err
 		}
 	}
-	s := &Store{Loc: loc, agents: map[wire.UUID]*wire.Agent{}, inFolder: map[string]map[wire.UUID]struct{}{}, indexed: map[wire.UUID]string{},
+	s := &Store{Loc: loc, agents: map[wire.UUID]*wire.Agent{}, pendingHandoffs: map[wire.UUID]struct{}{}, inFolder: map[string]map[wire.UUID]struct{}{}, indexed: map[wire.UUID]string{},
 		under: map[wire.UUID]map[wire.UUID]struct{}{}, parentOf: map[wire.UUID]wire.UUID{},
 		live: map[wire.UUID]struct{}{}, liveIn: map[string]map[wire.UUID]struct{}{}, tallies: map[string]ArchivedTally{}, stamps: map[wire.UUID]stamp{}, lines: map[wire.UUID]int{}, held: map[wire.UUID]*heldLines{}}
 	id, adopts := loadOrMakeRootID(loc.RootIdentity(), loc.Root)
@@ -386,6 +388,12 @@ func (s *Store) put(a *wire.Agent) {
 		a = summary(a)
 	}
 	s.agents[a.ID] = a
+	if h := a.AllowanceHandoff; h != nil {
+		s.handoffs++
+		if h.Status == wire.AllowanceHandoffStatusPending || (h.NoticePending != nil && *h.NoticePending) {
+			s.pendingHandoffs[a.ID] = struct{}{}
+		}
+	}
 	f := AgentFolder(a)
 	file(s.inFolder, f, a.ID)
 	s.indexed[a.ID] = f
@@ -402,6 +410,10 @@ func (s *Store) put(a *wire.Agent) {
 func (s *Store) drop(id wire.UUID) {
 	if a := s.agents[id]; a != nil && a.State == wire.AgentStateArchived {
 		delete(s.tallies, s.indexed[id])
+	}
+	if a := s.agents[id]; a != nil && a.AllowanceHandoff != nil {
+		s.handoffs--
+		delete(s.pendingHandoffs, id)
 	}
 	delete(s.agents, id)
 	delete(s.live, id)
@@ -519,6 +531,20 @@ func (s *Store) Agents() []wire.Agent {
 	s.mu.Unlock()
 	s.visited.Add(int64(len(out)))
 	return newestFirst(out)
+}
+
+// PendingAllowanceHandoffs is the indexed set of replacements that need a
+// start or a notice, including notices held on archived sessions.
+func (s *Store) PendingAllowanceHandoffs() []wire.Agent {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.copies(s.pendingHandoffs)
+}
+
+func (s *Store) AllowanceHandoffCount() int {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.handoffs
 }
 
 // LiveAgents is every record that is not archived, newest activity first (#4510): what

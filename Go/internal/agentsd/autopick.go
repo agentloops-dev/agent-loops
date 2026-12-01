@@ -44,6 +44,9 @@ func (d *Daemon) setAutoSettings(in wire.AutoSettings) (wire.AutoSettings, error
 	if err := wire.ValidateAutoSelection(in.SelectionMode, in.Weights); err != nil {
 		return wire.AutoSettings{}, Invalid("%s", err)
 	}
+	if in.AllowanceContinuation != nil && !wire.ValidAllowanceContinuation(*in.AllowanceContinuation) {
+		return wire.AutoSettings{}, Invalid("Invalid allowance continuation.")
+	}
 	in = normalAuto(in)
 	if err := d.writeSetting("auto.json", in); err != nil {
 		return wire.AutoSettings{}, &Error{Code: wire.FailureCouldNotSave, Message: "auto.json: " + err.Error()}
@@ -711,6 +714,7 @@ func (d *Daemon) registerAuto() {
 		defer d.settingsMu.Unlock()
 		here := d.autoSettings()
 		s.SelectionMode, s.Weights, s.SelectionRevision = here.SelectionMode, here.Weights, here.SelectionRevision
+		s.AllowanceContinuation = here.AllowanceContinuation
 		return d.setAutoSettings(s)
 	})
 	On(d, wire.CallAutoMappings, func(ctx context.Context, c *Client, _ wire.Empty) (wire.AutoMappings, error) {
@@ -752,6 +756,9 @@ func (d *Daemon) resolveLevels(r *wire.StartRequest, by startedBy) (pick *wire.A
 		return nil, nil, "", nil
 	}
 	settings := d.autoSettings()
+	if by.replaces != nil {
+		settings.Excluded = append(slices.Clone(settings.Excluded), by.replaces.RuntimeID)
+	}
 	levels := wire.Levels{}
 	if r.Levels != nil {
 		levels = *r.Levels

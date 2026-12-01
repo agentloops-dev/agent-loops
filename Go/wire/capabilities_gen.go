@@ -23,6 +23,7 @@ const CapAttention1 = "attention/1"
 const CapAttention2 = "attention/2"
 const CapAuditSinks1 = "audit.sinks/1"
 const CapAutoMachine1 = "auto-machine/1"
+const CapAutoContinuation1 = "auto.continuation/1"
 const CapAutoWeights1 = "auto.weights/1"
 const CapAuto1 = "auto/1"
 const CapAutopilot1 = "autopilot/1"
@@ -274,6 +275,7 @@ const CapUser4 = "user/4"
 const CapUser5 = "user/5"
 const CapUser6 = "user/6"
 const CapUser7 = "user/7"
+const CapUser8 = "user/8"
 const CapVelocity1 = "velocity/1"
 const CapViews1 = "views/1"
 const CapWake1 = "wake/1"
@@ -1263,6 +1265,7 @@ var DeclaredCapabilities = map[string][]string{
 		"client.team/1",
 	},
 	"control": {
+		"user/8",
 		"machines.setup-step-retry/1",
 		"providers.projects/1",
 		"machine.setup-attempt/1",
@@ -1294,6 +1297,7 @@ var DeclaredCapabilities = map[string][]string{
 		"host.lock/2",
 		"host.user-settings/3",
 		"folders.send-parts/1",
+		"auto.continuation/1",
 		"auto.weights/1",
 		"host.user-parts/1",
 	},

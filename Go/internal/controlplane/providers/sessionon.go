@@ -123,6 +123,19 @@ func (p *Providers) sessionEnded(fromName string, params json.RawMessage, caller
 	if deliver != nil && deliver.Method != MethodAgentsEndedThere {
 		return nil, invalid("The signed request is not the ending.")
 	}
+	if ended.SuccessorID != nil {
+		if !p.router.Online(host) || !p.router.HostCan(host, wire.CapAutoContinuation1) {
+			return nil, fail(CodeHostOffline, "%s cannot receive the replacement notice.", host)
+		}
+		reply := p.deliverPeer(deliver, MethodAgentsEndedThere, rawOf(ended), caller, host, time.Minute)
+		if reply == nil {
+			return nil, fail(CodeHostOffline, "%s did not answer.", host)
+		}
+		if reply.Error != nil {
+			return nil, reply.Error
+		}
+		return true, nil
+	}
 	if p.router.Online(host) {
 		p.deliverPeer(deliver, MethodAgentsEndedThere, rawOf(ended), caller, host, time.Minute)
 	}

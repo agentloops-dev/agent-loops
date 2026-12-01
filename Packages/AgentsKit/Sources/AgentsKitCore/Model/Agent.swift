@@ -10,6 +10,13 @@ import Foundation
 /// throughout.
 public struct Agent: Codable, Hashable, Sendable, Identifiable {
     public var id: UUID
+    public var allowanceHandoff: AllowanceHandoff?
+    public var predecessorID: UUID?
+    public var logicalChildID: UUID?
+    public var replacementCount: Int?
+    public var handoffAccepted: Bool?
+    public var handoffDispatchStarted: Bool?
+    public var handoffNoticeIDs: [UUID]?
     /// Where this record's last change is in its host's order of changes (#4785): a client
     /// asks for what changed since with `ListRequest.changedSince`. Nil from a host that
     /// predates it.
@@ -468,6 +475,13 @@ public struct Agent: Codable, Hashable, Sendable, Identifiable {
         runningTool = (try? c.decodeIfPresent(String.self, forKey: .runningTool)) ?? nil
         goal = (try? c.decodeIfPresent(Goal.self, forKey: .goal)) ?? nil
         summary = (try? c.decodeIfPresent(SessionSummary.self, forKey: .summary)) ?? nil
+        allowanceHandoff = try c.decodeIfPresent(AllowanceHandoff.self, forKey: .allowanceHandoff)
+        predecessorID = try c.decodeIfPresent(UUID.self, forKey: .predecessorID)
+        logicalChildID = try c.decodeIfPresent(UUID.self, forKey: .logicalChildID)
+        replacementCount = try c.decodeIfPresent(Int.self, forKey: .replacementCount)
+        handoffAccepted = try c.decodeIfPresent(Bool.self, forKey: .handoffAccepted)
+        handoffDispatchStarted = try c.decodeIfPresent(Bool.self, forKey: .handoffDispatchStarted)
+        handoffNoticeIDs = try c.decodeIfPresent([UUID].self, forKey: .handoffNoticeIDs)
         continueWhenBack = (try? c.decodeIfPresent(ContinueWhenBack.self, forKey: .continueWhenBack)) ?? nil
         // Only the keys this build does not know are read as open-ended values.
         // Reading the whole record that way too — which is what this did — decoded
@@ -563,6 +577,13 @@ public struct Agent: Codable, Hashable, Sendable, Identifiable {
         try c.encodeIfPresent(runningTool, forKey: .runningTool)
         try c.encodeIfPresent(goal, forKey: .goal)
         try c.encodeIfPresent(summary, forKey: .summary)
+        try c.encodeIfPresent(allowanceHandoff, forKey: .allowanceHandoff)
+        try c.encodeIfPresent(predecessorID, forKey: .predecessorID)
+        try c.encodeIfPresent(logicalChildID, forKey: .logicalChildID)
+        try c.encodeIfPresent(replacementCount, forKey: .replacementCount)
+        try c.encodeIfPresent(handoffAccepted, forKey: .handoffAccepted)
+        try c.encodeIfPresent(handoffDispatchStarted, forKey: .handoffDispatchStarted)
+        try c.encodeIfPresent(handoffNoticeIDs, forKey: .handoffNoticeIDs)
         try c.encodeIfPresent(continueWhenBack, forKey: .continueWhenBack)
         // Whatever a newer version wrote, written back out beside our own fields.
         if !unknownFields.isEmpty {
@@ -614,6 +635,7 @@ public struct Agent: Codable, Hashable, Sendable, Identifiable {
         case runningTool
         case goal
         case summary
+        case allowanceHandoff, predecessorID, logicalChildID, replacementCount, handoffAccepted, handoffDispatchStarted, handoffNoticeIDs
         case continueWhenBack
     }
 
@@ -981,4 +1003,17 @@ extension Agent {
         kept.plans = held.plans
         return kept
     }
+}
+
+
+public struct AllowanceHandoff: Codable, Hashable, Sendable {
+    public var successorID: UUID
+    public var turnID: UUID
+    public var at: Date
+    public var status: AllowanceHandoffStatus
+    public var noticePending: Bool?
+}
+
+public enum AllowanceHandoffStatus: String, Codable, Hashable, Sendable {
+    case pending, accepted, failed, review
 }

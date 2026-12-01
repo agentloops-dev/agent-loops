@@ -107,6 +107,11 @@
       "description": "The host takes the parts of folders/receiveUpload after the first in any order, and folders/sendRead gives parts of 4 MB (#7120), so several can be in flight. The control plane says partsAtOnce to a sender only for such a machine."
     },
     {
+      "name": "auto.continuation/1",
+      "by": "host",
+      "description": "This host applies the person’s allowance continuation choice."
+    },
+    {
       "name": "auto.weights/1",
       "by": "host",
       "description": "This host applies weighted Auto selection from the person's Auto settings."

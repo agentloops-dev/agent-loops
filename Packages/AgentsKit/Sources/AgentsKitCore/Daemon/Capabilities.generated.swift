@@ -24,6 +24,7 @@ public enum Capability {
     public static let attention2 = "attention/2"
     public static let auditSinks1 = "audit.sinks/1"
     public static let autoMachine1 = "auto-machine/1"
+    public static let autoContinuation1 = "auto.continuation/1"
     public static let autoWeights1 = "auto.weights/1"
     public static let auto1 = "auto/1"
     public static let autopilot1 = "autopilot/1"
@@ -275,6 +276,7 @@ public enum Capability {
     public static let user5 = "user/5"
     public static let user6 = "user/6"
     public static let user7 = "user/7"
+    public static let user8 = "user/8"
     public static let velocity1 = "velocity/1"
     public static let views1 = "views/1"
     public static let wake1 = "wake/1"
@@ -1140,6 +1142,7 @@ public enum Capability {
             "client.team/1",
         ],
         "control": [
+            "user/8",
             "machines.setup-step-retry/1",
             "providers.projects/1",
             "machine.setup-attempt/1",
@@ -1171,6 +1174,7 @@ public enum Capability {
             "host.lock/2",
             "host.user-settings/3",
             "folders.send-parts/1",
+            "auto.continuation/1",
             "auto.weights/1",
             "host.user-parts/1",
         ],
