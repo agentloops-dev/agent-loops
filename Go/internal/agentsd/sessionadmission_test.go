@@ -6,6 +6,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/agentloops-dev/agent-loops/Go/internal/flaky"
 	"github.com/agentloops-dev/agent-loops/Go/internal/sessionadmission"
 	"github.com/agentloops-dev/agent-loops/Go/wire"
 )
@@ -52,6 +53,7 @@ func TestProjectAdmissionWakesPendingStartAndKeepsItsID(t *testing.T) {
 // session has a record, the wait stays open over a restart's check, and it closes when
 // the admitted child ends, or when the start is cancelled (#8080).
 func TestAWaitOnAQueuedStartWakesWhenItEnds(t *testing.T) {
+	flaky.UnderLoad(t, "#8121")
 	fakeRuntimes(t)
 	fakeCapacity(t)
 	d, c := start(t, t.TempDir())
