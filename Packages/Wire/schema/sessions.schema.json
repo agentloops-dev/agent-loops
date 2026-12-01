@@ -276,6 +276,10 @@
         "madeInRoot": {
           "type": "string"
         },
+        "leadTarget": {
+          "$ref": "reports.schema.json#/definitions/LeadTarget",
+          "description": "What the session leads, when it is a lead started through work/start-lead (#8105): chat and Work link to each other by it. It stays when the session moves to another machine."
+        },
         "queuedStart": {
           "$ref": "#/definitions/QueuedStart"
         },

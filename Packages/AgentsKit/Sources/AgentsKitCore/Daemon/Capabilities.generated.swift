@@ -289,6 +289,7 @@ public enum Capability {
     public static let wake1 = "wake/1"
     public static let workGoalStrip1 = "work.goal-strip/1"
     public static let workLaneBoard1 = "work.lane-board/1"
+    public static let workLeadTargets1 = "work.lead-targets/1"
     public static let workSuggestLeads1 = "work.suggest-leads/1"
     public static let workTimeline1 = "work.timeline/1"
     public static let workflowBroadcasts1 = "workflow-broadcasts/1"
@@ -729,6 +730,8 @@ public enum Capability {
         "work/dismiss-lead": "work.suggest-leads/1",
         "work/goal-strip": "work.goal-strip/1",
         "work/lane-board": "work.lane-board/1",
+        "work/lead": "work.lead-targets/1",
+        "work/start-lead": "work.lead-targets/1",
         "work/suggest-leads": "work.suggest-leads/1",
         "work/timeline": "work.timeline/1",
         "workflows/approve": "workflows/1",
@@ -918,6 +921,7 @@ public enum Capability {
         "machine/accounts": "machine.accounts/2",
         "machine/capacity": "auto-machine/1",
         "machine/hello": "machine/1",
+        "machine/leadTargets": "work.lead-targets/1",
         "machine/lockAdd": "host.lock/2",
         "machine/lockAgain": "host.lock/4",
         "machine/lockJoin": "host.lock/2",

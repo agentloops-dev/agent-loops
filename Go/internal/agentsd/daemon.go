@@ -47,7 +47,9 @@ type Daemon struct {
 	opts      atomic.Pointer[startOptions]
 	Store     *store.Store
 	admission sessionAdmission
-	handlers  map[string]Handler
+	// leads are this machine's lane and issue lead starts (#8105).
+	leads    leadStarts
+	handlers map[string]Handler
 
 	// joinedControl is true once this host is enrolled, including while offline.
 	joinedControl      atomic.Bool

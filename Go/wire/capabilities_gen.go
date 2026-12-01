@@ -288,6 +288,7 @@ const CapViews1 = "views/1"
 const CapWake1 = "wake/1"
 const CapWorkGoalStrip1 = "work.goal-strip/1"
 const CapWorkLaneBoard1 = "work.lane-board/1"
+const CapWorkLeadTargets1 = "work.lead-targets/1"
 const CapWorkSuggestLeads1 = "work.suggest-leads/1"
 const CapWorkTimeline1 = "work.timeline/1"
 const CapWorkflowBroadcasts1 = "workflow-broadcasts/1"
@@ -728,6 +729,8 @@ var HostCapabilities = pairs([][2]string{
 	{"work/dismiss-lead", "work.suggest-leads/1"},
 	{"work/goal-strip", "work.goal-strip/1"},
 	{"work/lane-board", "work.lane-board/1"},
+	{"work/lead", "work.lead-targets/1"},
+	{"work/start-lead", "work.lead-targets/1"},
 	{"work/suggest-leads", "work.suggest-leads/1"},
 	{"work/timeline", "work.timeline/1"},
 	{"workflows/approve", "workflows/1"},
@@ -979,6 +982,7 @@ var ControlCapabilities = pairs([][2]string{
 	{"machine/accounts", "machine.accounts/2"},
 	{"machine/capacity", "auto-machine/1"},
 	{"machine/hello", "machine/1"},
+	{"machine/leadTargets", "work.lead-targets/1"},
 	{"machine/lockAdd", "host.lock/2"},
 	{"machine/lockAgain", "host.lock/4"},
 	{"machine/lockJoin", "host.lock/2"},
