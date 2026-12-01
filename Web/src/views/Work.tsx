@@ -620,20 +620,13 @@ export function WorkPage({ store, kind, ref }: { store: Store; kind: WorkKind; r
   // Start Agent: on an open issue whose read gives a start (one in a folder), when a machine of the person's writes. An
   // epic has Start lead or Open lead in its place (#4418, epic.md note 1).
   const isEpic = item !== undefined && hasPlan(item);
-  const start = kind === "issue" && writes && item?.state === "open" && !isEpic ? got?.start : undefined;
   const lead = isEpic ? epicLead(node, Object.values(store.agents.value).flat()) : undefined;
   const leadAt = lead ? sessionHost(store.agents.value, lead.id) : undefined;
-  const startsLead = isEpic && !lead && writes && item?.state === "open" ? got?.start : undefined;
-  const startLead = () => {
-    if (!detail.value || !startsLead) return;
-    if (!item?.folder) { said.value = { words: "No folder on this machine is on this issue's repo.", failed: true }; return; }
-    const why = offerStart(store, detail.value.host, item.folder, leadStart(startsLead, item.url));
-    if (why) said.value = { words: why, failed: true };
-  };
-  const startAgent = () => {
+  const start = writes && item?.state === "open" && (isEpic ? !lead : kind === "issue") ? got?.start : undefined;
+  const openStart = () => {
     if (!detail.value || !start) return;
     if (!item?.folder) { said.value = { words: "No folder on this machine is on this issue's repo.", failed: true }; return; }
-    const why = offerStart(store, detail.value.host, item.folder, { prompt: start.prompt, labels: start.labels, worktree: start.worktree });
+    const why = offerStart(store, detail.value.host, item.folder, isEpic ? leadStart(start, item.url) : start);
     if (why) said.value = { words: why, failed: true };
   };
   const labelsEdit = (kind === "issue" || kind === "pr") && writes && item && takesLabels(item.node);
@@ -652,18 +645,15 @@ export function WorkPage({ store, kind, ref }: { store: Store; kind: WorkKind; r
   const nothingRead = !detail.value && forgeProblem.value !== null;
   const loading = fromForge(kind) && !detail.value && !forgeProblem.value;
   const narrowStart = start ? (
-    <button type="button" class="prominent work-start" disabled={writing.value} onClick={startAgent}
-      title="The new-agent form in this issue's folder, filled in for it"><Icon name="sparkles" />Start Agent</button>
+    <button type="button" class="prominent work-start" disabled={!isEpic && writing.value} onClick={openStart}
+      title="Open the new session form"><Icon name="sparkles" />{isEpic ? "Start lead" : "Start Agent"}</button>
   ) : lead ? (
     // Open lead (bordered), with a dot for the lead's state: green while it works, the attention colour when it needs you.
     <button type="button" class="work-start work-open-lead" title="The lead's chat" aria-label={`Open lead, ${leadWords(lead.state)}`}
       onClick={() => { if (leadAt) go({ host: leadAt, folder: lead.worktree?.folder || lead.cwd, session: lead.id }); }}>
       <PersonGlyph />Open lead<span class={`dot ${lead.state === "waitingOnUser" ? "attention" : ["starting", "running"].includes(lead.state) ? "working" : "quiet"}`} aria-hidden="true" />
     </button>
-  ) : startsLead && (
-    <button type="button" class="prominent work-start" onClick={startLead}
-      title="The new-session form in this epic's folder, filled in for a lead"><Icon name="sparkles" />Start lead</button>
-  );
+  ) : null;
 
   // The Files changed page (#5477), pushed from Files changed.
   if (filesPage.value && detail.value && kind === "pr") {

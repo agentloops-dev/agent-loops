@@ -47,6 +47,7 @@ func TestLineageFromLabelsHelpersAndArchive(t *testing.T) {
 	parent := seeded(t, d, folder, nil)
 	child := seeded(t, d, folder, func(a *wire.Agent) {
 		a.StartedByAgent = &parent.ID
+		a.LegacyRefScope = &wire.SessionRefScope{Provider: "github", Instance: "github.com", ScopeKind: "repository", ScopeID: "alexec/agents"}
 		a.Labels = []wire.SessionLabel{{Value: "#12", Owner: wire.SessionLabelOwnerPerson}, {Value: "ENG-4", Owner: wire.SessionLabelOwnerPerson}, {Value: "lane"}}
 	})
 	d.noteLineage(nil, child)
@@ -65,7 +66,7 @@ func TestLineageFromLabelsHelpersAndArchive(t *testing.T) {
 	wantLinks(t, active(d, s),
 		p.Ref+" started "+s.Ref+" (helper)",
 		s.Ref+" works-on linear:issue:eng#ENG-4 (start)",
-		s.Ref+" works-on github:pr:alexec/agents#40 (agent)")
+		s.Ref+" works-on github:pr:alexec/agents#40 ("+sessionRefSource+")")
 
 	if err := d.archive(child.ID); err != nil {
 		t.Fatal(err)

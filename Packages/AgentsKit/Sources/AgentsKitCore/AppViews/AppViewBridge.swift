@@ -208,6 +208,7 @@ public struct AppViewStart: Equatable, Sendable {
     /// A branch already there, for a new worktree on it (`WorktreeChoice.branch`, #837): a
     /// pull request's. It wins over `worktree`.
     public var branch: String?
+    public var worksOn: [SessionRefInput]?
 
     public struct Refusal: Error, Equatable {
         public var words: String
@@ -216,11 +217,13 @@ public struct AppViewStart: Equatable, Sendable {
     /// The most a view may put in the field, in characters.
     public static let promptLimit = 8000
 
-    public init(prompt: String, labels: [String] = [], worktree: String? = nil, branch: String? = nil) {
+    public init(prompt: String, labels: [String] = [], worktree: String? = nil, branch: String? = nil,
+                worksOn: [SessionRefInput]? = nil) {
         self.prompt = prompt
         self.labels = labels
         self.worktree = worktree
         self.branch = branch
+        self.worksOn = worksOn
     }
 
     /// Where the form puts the new agent, if the view said.

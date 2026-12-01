@@ -7097,6 +7097,7 @@ export interface ForgeStart {
   prompt: string;
   labels: string[];
   worktree?: string;
+  worksOn?: SessionRefInput[];
 }
 
 /**
@@ -10563,6 +10564,9 @@ export interface MeetingActionItem {
   issue?: MeetingActionItemIssue;
   /** The fields a person changed: the agent may not change them. */
   editedByPerson?: MeetingActionItemField[];
+  fileAfter?: WireDate;
+  filingRepo?: string;
+  filingError?: string;
   updatedAt: WireDate;
 }
 
@@ -10589,7 +10593,10 @@ export type MeetingActionItemState =
   | "proposed"
   | "approved"
   | "dismissed"
-  | "filed";
+  | "filed"
+  | "filing"
+  | "canceling"
+  | "closed";
 
 /**
  * meetings/append: the listening client's final segments. A segment with a seq after the last is
@@ -10710,6 +10717,8 @@ export interface MeetingSegmentsRequest {
 export interface MeetingSetActionItemRequest {
   meetingID: UUID;
   item: MeetingActionItem;
+  /** Cancel the pending filing or close the issue for this item. */
+  withdraw?: boolean;
   /**
    * The updatedAt of the item the change was made to; absent for a new item. Refused
    * (changedElsewhere) when the item changed since.
@@ -15797,13 +15806,14 @@ export interface SessionSecrets {
 }
 
 /**
- * A session's summary (#7321): at most 600 characters of text, when it was written, the turn that
- * supplied it, and the model when known.
+ * A session's SITREP (#7321, #8003): at most 1,000 UTF-8 bytes of text, when it was written, the
+ * turn that supplied it, and the model when known. State writing with no text means a SITREP was
+ * asked for and has not come; failed means the ask failed and may be sent again.
  */
 export interface SessionSummary {
   /**
-   * What is going on: two to four sentences, at most 600 characters. Empty until the first is
-   * written.
+   * The working agent's report in short sentences, at most 1,000 UTF-8 bytes. Empty until the first
+   * is written.
    */
   text: string;
   /** When the text was written: the view's Last update. */
@@ -16838,8 +16848,8 @@ export interface StartRequest {
    */
   autoChose?: string;
   /**
-   * Puts the new session under this lead at once (#7538), with the checks of agents/setParent: a
-   * live session on this host labelled lead, within the depth and child limits.
+   * Puts the new session under this parent, with the checks of agents/setParent: a live session on
+   * this host, within the depth and child limits.
    */
   parentID?: UUID;
   worksOn?: SessionRefInput[];
@@ -20735,7 +20745,7 @@ export const Shapes: Record<string, { required: readonly string[]; optional: rea
   ForgeSource: { required: ["source", "forge", "kinds"], optional: ["folder"] },
   ForgeSources: { required: ["sources"], optional: ["errors"] },
   ForgeStanding: { required: ["labels", "any", "not", "lanes"], optional: ["milestone", "parent", "error"] },
-  ForgeStart: { required: ["prompt", "labels"], optional: ["worktree"] },
+  ForgeStart: { required: ["prompt", "labels"], optional: ["worktree", "worksOn"] },
   ForgeTransition: { required: ["id", "name"], optional: ["category"] },
   FoundFolder: { required: ["folder", "exists", "isRepository", "isFolder"], optional: ["typed"] },
   GitTrailers: { required: ["lines"], optional: [] },
@@ -21008,7 +21018,7 @@ export const Shapes: Record<string, { required: readonly string[]; optional: rea
   MarketplacesListRequest: { required: [], optional: ["kind", "destination"] },
   MaturityCompletion: { required: ["featureId", "completionId", "buildId", "success", "completed", "eligible", "backgroundRefresh"], optional: ["sessionId"] },
   Meeting: { required: ["id", "agentID", "folder", "title", "state", "startedAt", "sources", "speakers", "lastSeq", "sentThroughSeq", "updatedAt"], optional: ["endedAt", "segmentsRemoved"] },
-  MeetingActionItem: { required: ["id", "meetingID", "text", "quote", "segmentSeqs", "state", "updatedAt"], optional: ["owner", "due", "dueOn", "issue", "editedByPerson"] },
+  MeetingActionItem: { required: ["id", "meetingID", "text", "quote", "segmentSeqs", "state", "updatedAt"], optional: ["owner", "due", "dueOn", "issue", "editedByPerson", "fileAfter", "filingRepo", "filingError"] },
   MeetingActionItemIssue: { required: ["forge", "repo", "number", "url"], optional: [] },
   MeetingAppendRequest: { required: ["meetingID", "segments"], optional: [] },
   MeetingAppended: { required: ["lastSeq", "sentThroughSeq"], optional: [] },
@@ -21021,7 +21031,7 @@ export const Shapes: Record<string, { required: readonly string[]; optional: rea
   MeetingSegment: { required: ["seq", "source", "audioStart", "audioEnd", "text", "speakerSettled"], optional: ["speakerIndex"] },
   MeetingSegmentsPage: { required: ["segments", "more"], optional: [] },
   MeetingSegmentsRequest: { required: ["meetingID", "afterSeq"], optional: ["limit"] },
-  MeetingSetActionItemRequest: { required: ["meetingID", "item"], optional: ["baseUpdatedAt"] },
+  MeetingSetActionItemRequest: { required: ["meetingID", "item"], optional: ["withdraw", "baseUpdatedAt"] },
   MeetingSetNotesRequest: { required: ["meetingID", "markdown", "baseRevision"], optional: [] },
   MeetingSetSpeakerRequest: { required: ["meetingID", "source", "index", "name"], optional: [] },
   MeetingSetStateRequest: { required: ["meetingID", "state"], optional: [] },
