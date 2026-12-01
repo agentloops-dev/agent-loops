@@ -2,12 +2,16 @@ package providers
 
 import (
 	"bytes"
+	"encoding/base64"
 	"encoding/json"
 	"fmt"
 	"math"
 	"reflect"
 	"strconv"
 	"strings"
+
+	"github.com/agentloops-dev/agent-loops/Go/internal/fastjson"
+	"github.com/agentloops-dev/agent-loops/Go/wire"
 )
 
 // JSON values as JSONValue has them: decoded into any, with numbers kept as json.Number so
@@ -160,6 +164,75 @@ func requireParams(params json.RawMessage, v any, what string, required ...strin
 		}
 	}
 	if decodeJSON(params, v) != nil {
+		return refused
+	}
+	return nil
+}
+
+// requireMachineCall is requireParams for a machine's call (MachineWorkspaceCall). A call that
+// carries a signed part of a send is 5 MB in one string, and is read once, not four times
+// (#7280): the string is not scanned as JSON for the call, only for what it is.
+func requireMachineCall(params json.RawMessage, call *wire.MachineWorkspaceCall) error {
+	if len(params) < fastjson.Large {
+		return requireParams(params, call, "MachineWorkspaceCall", "agent", "method", "params")
+	}
+	refused := invalid("Those parameters are not a %s.", "MachineWorkspaceCall")
+	top, ok := fastjson.Fields(params)
+	if !ok {
+		return refused
+	}
+	for _, name := range []string{"agent", "method", "params"} {
+		if raw, ok := top[name]; !ok || string(raw) == "null" {
+			return refused
+		}
+	}
+	var out wire.MachineWorkspaceCall
+	if json.Unmarshal(top["agent"], &out.Agent) != nil || json.Unmarshal(top["method"], &out.Method) != nil {
+		return refused
+	}
+	out.Params = top["params"]
+	if raw, ok := top["deliver"]; ok && string(raw) != "null" {
+		d, ok := fastjson.Fields(raw)
+		if !ok {
+			return refused
+		}
+		var delivery wire.LockDelivery
+		if json.Unmarshal(d["method"], &delivery.Method) != nil || json.Unmarshal(d["lock"], &delivery.Lock) != nil {
+			return refused
+		}
+		if delivery.Params, ok = fastjson.Unquote(d["params"]); !ok {
+			return refused
+		}
+		out.Deliver = &delivery
+	}
+	*call = out
+	return nil
+}
+
+// requireUploadPart says params are a wire.ReceiveUploadRequest, as requireParams would, with
+// the part's data (up to 4 MB of base64 in one string) read by the fast scanner, once.
+func requireUploadPart(params json.RawMessage) error {
+	if len(params) < fastjson.Large {
+		var part wire.ReceiveUploadRequest
+		return requireParams(params, &part, "ReceiveUploadRequest", "upload", "offset", "data")
+	}
+	refused := invalid("Those parameters are not a %s.", "ReceiveUploadRequest")
+	top, ok := fastjson.Fields(params)
+	if !ok {
+		return refused
+	}
+	for _, name := range []string{"upload", "offset", "data"} {
+		if raw, ok := top[name]; !ok || string(raw) == "null" {
+			return refused
+		}
+	}
+	var upload wire.UUID
+	var offset int64
+	data, ok := fastjson.Unquote(top["data"])
+	if !ok || json.Unmarshal(top["upload"], &upload) != nil || json.Unmarshal(top["offset"], &offset) != nil {
+		return refused
+	}
+	if _, err := base64.StdEncoding.DecodeString(data); err != nil {
 		return refused
 	}
 	return nil

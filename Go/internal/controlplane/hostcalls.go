@@ -4,10 +4,13 @@ import (
 	"encoding/json"
 	"fmt"
 	"hash/fnv"
+	"sync"
+	"sync/atomic"
 	"time"
 
 	"github.com/agentloops-dev/agent-loops/Go/internal/controllink"
 	"github.com/agentloops-dev/agent-loops/Go/internal/controlplane/providers"
+	"github.com/agentloops-dev/agent-loops/Go/wire"
 )
 
 // A host's calls on channel 0 run off its link's read loop (#6223). The loop must keep
@@ -23,6 +26,10 @@ const (
 	// hostCallQueue is how many calls wait in one lane. A call past it is refused at once,
 	// and the host asks again later, as it does for a store that does not answer.
 	hostCallQueue = 64
+	// hostCallBytes is how many bytes of params wait in one link's lanes together (#8201). A
+	// count alone let 64 calls of 5 MB each wait in one lane, and four hosts held 810 MB on a
+	// control plane of under 1 GB. A call past it is refused as one past the queue is.
+	hostCallBytes = 16 << 20
 	// slowHostCall is a call the log names, so the next slow handler shows by its method.
 	slowHostCall = 2 * time.Second
 )
@@ -31,6 +38,25 @@ type hostCall struct {
 	id     json.RawMessage
 	method string
 	params json.RawMessage
+	// key, when set, says the call waits by (method, key) in hostCalls.pending: the lane
+	// holds a token, and a newer call of the same key takes the older one's place (#8201).
+	key string
+}
+
+// coalesceKey is the key of a call that a newer one of the same key replaces while it
+// waits, or "": a builds/sync is each repository's days, and the machine sends again the
+// days that it has not seen taken.
+func coalesceKey(method string, params json.RawMessage) string {
+	if method != wire.CallBuildsSync.Name {
+		return ""
+	}
+	var p struct {
+		Repo string `json:"repo"`
+	}
+	if json.Unmarshal(params, &p) != nil {
+		return ""
+	}
+	return method + " " + p.Repo
 }
 
 // hostCalls is one link's lanes, each started at its first call. They end with the link.
@@ -48,11 +74,16 @@ type hostCalls struct {
 	// lines go off the read loop (#6569): a write to a log file on a disk that is slow
 	// held the loop, and the loop answers the pings.
 	refused int
+	// waiting is the bytes of params of the calls in the lanes; pending the call that waits
+	// for each coalesced key (mu guards pending).
+	waiting atomic.Int64
+	mu      sync.Mutex
+	pending map[string]hostCall
 }
 
 // startHostCalls makes the lanes for host's link gen.
 func (r *Router) startHostCalls(host string, gen int64) *hostCalls {
-	return &hostCalls{r: r, host: host, gen: gen, of: map[string]chan hostCall{}, done: make(chan struct{}),
+	return &hostCalls{r: r, host: host, gen: gen, of: map[string]chan hostCall{}, pending: map[string]hostCall{}, done: make(chan struct{}),
 		parts: make(chan struct{}, providers.SendPartsAtOnce)}
 }
 
@@ -75,6 +106,13 @@ func (c *hostCalls) lane(method string) chan hostCall {
 			case <-c.done:
 				return
 			case call := <-lane:
+				if call.key != "" {
+					c.mu.Lock()
+					call = c.pending[call.key]
+					delete(c.pending, call.key)
+					c.mu.Unlock()
+				}
+				c.waiting.Add(-int64(len(call.params)))
 				c.run(call)
 			}
 		}
@@ -100,16 +138,52 @@ func (c *hostCalls) run(call hostCall) {
 	}
 }
 
-// take queues a call in its method's lane; false when that lane is full or the link ended.
-func (c *hostCalls) take(call hostCall) bool {
+// take queues a call in its method's lane; false when that lane is full, the lanes hold too
+// many bytes, or the link ended. A coalesced call takes the place of an older one of its key
+// that still waits: that older call is the second answer, to be told it was replaced.
+func (c *hostCalls) take(call hostCall) (bool, *hostCall) {
 	select {
 	case <-c.done:
-		return false
-	case c.lane(call.method) <- call:
-		return true
+		return false, nil
 	default:
-		return false
 	}
+	size := int64(len(call.params))
+	call.key = coalesceKey(call.method, call.params)
+	if call.key == "" {
+		if c.waiting.Load()+size > hostCallBytes {
+			return false, nil
+		}
+		select {
+		case c.lane(call.method) <- call:
+			c.waiting.Add(size)
+			return true, nil
+		default:
+			return false, nil
+		}
+	}
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	old, replaced := c.pending[call.key]
+	delta := size
+	if replaced {
+		delta -= int64(len(old.params))
+	}
+	if c.waiting.Load()+delta > hostCallBytes {
+		return false, nil
+	}
+	if !replaced {
+		select {
+		case c.lane(call.method) <- hostCall{method: call.method, key: call.key}:
+		default:
+			return false, nil
+		}
+	}
+	c.pending[call.key] = call
+	c.waiting.Add(delta)
+	if replaced {
+		return true, &old
+	}
+	return true, nil
 }
 
 func (c *hostCalls) stop() { close(c.done) }
@@ -159,3 +233,7 @@ func (r *Router) answerHost(host string, gen int64, call hostCall) {
 
 // hostBusy is the answer to a call its lane has no room for.
 var hostBusy = fail(storeUnavailable, "The control plane is behind on this machine's calls. Ask again in a moment.")
+
+// hostSuperseded is the answer to a call that a newer one of its repository replaced while
+// it waited: the machine sends what it has not seen taken again.
+var hostSuperseded = fail(storeUnavailable, "A newer send of the same repository replaced this one.")

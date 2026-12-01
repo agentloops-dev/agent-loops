@@ -208,6 +208,8 @@ type Daemon struct {
 	// pageEdits is what the person changed on live pages since each agent's last turn.
 	pageEdits pageEdits
 	documents documentCapture
+	// sessionDocs are the owned documents checked out for each session (#7995).
+	sessionDocs sessionDocuments
 	// undoNotes is the files put back by Undo These Changes since each agent's last turn (#3437).
 	undoNotes  undoNotes
 	policyOnce sync.Once
@@ -375,6 +377,7 @@ func newWith(ctx context.Context, root string, opts startOptions) (*Daemon, erro
 	d.startReviews()
 	// The forge items that ask the person for something, as requests (#3865).
 	d.startForgeRequests()
+	d.goJob("restore meeting actions", d.restoreMeetingActions)
 	d.goLoop("lineage forge poll", d.pollLineageEvery)
 	d.goLoop("lineage GitHub inventory", d.pollGitHubLineageInventory)
 	d.resumePRComments()

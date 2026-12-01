@@ -124,6 +124,8 @@ type Record struct {
 
 // Entry is one line of the log: a version, without its layers.
 type Entry struct {
+	Branch      string             `json:"-"`
+	Revision    string             `json:"-"`
 	Restored    bool               `json:"restored,omitempty"`
 	CaptureID   string             `json:"captureID,omitempty"`
 	Number      int                `json:"n"`
@@ -146,7 +148,6 @@ type Version struct {
 	Entry
 	Layers  []ocispec.Descriptor
 	Subject *ocispec.Descriptor
-	Branch  string
 }
 
 // Layer is one file to put.
@@ -175,6 +176,7 @@ type Put struct {
 	Branch, Revision, CaptureID string
 	Restored                    bool
 	expectedHead                blobstore.Digest
+	ResolutionBranch            string
 }
 
 // Store is the artifacts of one organisation.
@@ -448,7 +450,7 @@ func (s *Store) nextRecord(ctx context.Context, rec *Record, p Put, layers []oci
 		next.Heads = heads
 	}
 	next.Deleted = p.Tombstone
-	entry := Entry{Restored: p.Restored, CaptureID: p.CaptureID, Number: next.Versions, Digest: info.Digest, Parents: slices.Clone(p.Parents), Created: now,
+	entry := Entry{Branch: p.Branch, Revision: p.Revision, Restored: p.Restored, CaptureID: p.CaptureID, Number: next.Versions, Digest: info.Digest, Parents: slices.Clone(p.Parents), Created: now,
 		Author: p.Author, Capture: capture, Tombstone: p.Tombstone}
 	if policy.RetainDays > 0 {
 		until := now.AddDate(0, 0, policy.RetainDays)
@@ -611,6 +613,7 @@ func (s *Store) Get(ctx context.Context, ref Ref) (Record, Version, error) {
 			return Record{}, Version{}, ErrNotFound
 		}
 		v.Entry = entry
+		v.setGitMetadata(manifest)
 		err = s.applyLock(ctx, rec.ID, &v.Entry)
 		return rec, v, err
 	}
@@ -626,7 +629,8 @@ func (s *Store) Get(ctx context.Context, ref Ref) (Record, Version, error) {
 	if err != nil {
 		return Record{}, Version{}, err
 	}
-	v := Version{Entry: entry, Layers: visibleLayers(manifest.Layers), Subject: manifest.Subject, Branch: manifest.Annotations[ocispec.AnnotationRefName]}
+	v := Version{Entry: entry, Layers: visibleLayers(manifest.Layers), Subject: manifest.Subject}
+	v.setGitMetadata(manifest)
 	err = s.applyLock(ctx, rec.ID, &v.Entry)
 	return rec, v, err
 }
@@ -655,6 +659,11 @@ func (s *Store) Content(ctx context.Context, v Version) ([][]byte, error) {
 // from the newest), at most limit (0 is DefaultVersionsLimit). next is the before of the next
 // page, 0 on the last.
 func (s *Store) Versions(ctx context.Context, topic, id string, before, limit int) ([]Entry, int, error) {
+	return s.BranchVersions(ctx, topic, id, "", before, limit)
+}
+
+// BranchVersions restricts tracked history to captures on one branch.
+func (s *Store) BranchVersions(ctx context.Context, topic, id, branch string, before, limit int) ([]Entry, int, error) {
 	rec, err := s.Record(ctx, topic, id)
 	if err != nil {
 		return nil, 0, err
@@ -671,10 +680,20 @@ func (s *Store) Versions(ctx context.Context, topic, id string, before, limit in
 	}
 	var out []Entry
 	n := top
-	for ; n >= 1 && len(out) < limit; n-- {
+	for ; n >= 1 && len(out) < limit && top-n < MaxVersionsLimit; n-- {
 		e, err := s.entryAt(ctx, rec, n)
 		if err != nil {
 			return nil, 0, err
+		}
+		if rec.Source != nil && rec.Source.Mode == Tracked {
+			manifest, err := s.manifest(ctx, e.Digest)
+			if err != nil {
+				return nil, 0, err
+			}
+			e.setGitMetadata(manifest)
+		}
+		if branch != "" && e.Branch != branch {
+			continue
 		}
 		if err := s.applyLock(ctx, id, &e); err != nil {
 			return nil, 0, err
@@ -704,6 +723,11 @@ func (s *Store) manifest(ctx context.Context, d blobstore.Digest) (ocispec.Manif
 	return m, nil
 }
 
+func (e *Entry) setGitMetadata(m ocispec.Manifest) {
+	e.Branch = m.Annotations[ocispec.AnnotationRefName]
+	e.Revision = m.Annotations[ocispec.AnnotationRevision]
+}
+
 func versionOf(d blobstore.Digest, m ocispec.Manifest) (Version, error) {
 	a := m.Annotations
 	n, err := strconv.Atoi(a[annotationNumber])
@@ -718,7 +742,7 @@ func versionOf(d blobstore.Digest, m ocispec.Manifest) (Version, error) {
 	return Version{
 		Entry: Entry{Number: n, Digest: d, Parents: parents, Created: created, Author: a[annotationAuthor],
 			Capture: a[annotationCapture], Tombstone: m.ArtifactType == tombstoneType},
-		Layers: visibleLayers(m.Layers), Subject: m.Subject, Branch: a[ocispec.AnnotationRefName],
+		Layers: visibleLayers(m.Layers), Subject: m.Subject,
 	}, nil
 }
 

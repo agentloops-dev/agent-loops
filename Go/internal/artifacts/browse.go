@@ -68,8 +68,8 @@ func (q Browse) matches(rec Record) bool {
 	return q.Label == "" || hasLabel
 }
 
-// Restore appends the selected bytes with the expected head as their parent.
-func (s *Store) Restore(ctx context.Context, name, selected Ref, head blobstore.Digest, author string) (Record, Version, error) {
+// RestoreBranch checks the named branch before appending a tracked checkout restore.
+func (s *Store) RestoreBranch(ctx context.Context, name, selected Ref, head blobstore.Digest, author, branch string) (Record, Version, error) {
 	rec, old, err := s.Get(ctx, selected)
 	if err != nil {
 		return Record{}, Version{}, err
@@ -77,8 +77,10 @@ func (s *Store) Restore(ctx context.Context, name, selected Ref, head blobstore.
 	if rec.ID != name.ID || rec.Topic != name.Topic || old.Tombstone {
 		return Record{}, Version{}, ErrNotFound
 	}
-	branch := ""
-	if rec.Source != nil && rec.Source.Mode == Tracked {
+	if branch != "" && (rec.Source == nil || rec.Source.Mode != Tracked || old.Branch != branch) {
+		return Record{}, Version{}, ErrInvalid
+	}
+	if branch == "" && rec.Source != nil && rec.Source.Mode == Tracked {
 		for name, state := range rec.Branches {
 			if state.Head == head {
 				branch = name

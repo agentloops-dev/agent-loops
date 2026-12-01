@@ -29,7 +29,9 @@ never race): the Software Engineer persona, the labels `#<n>` and `lane`, the is
 prompt. At most one lane starts for each run, in the same limits; in `high` mode only a
 `priority:high` issue. A `linux-ok` issue goes to an online Linux machine of the project (the
 machine list says each one's `platform`); else, when the project is on several machines, to
-the one Auto picks; else, or when that start fails, to this machine.
+the one Auto picks; else, or when that start fails, to this machine. While main's pause
+stands (the paused `main` row, #5902), it starts no lane either, and its row waits with
+`main red`; a ready child of an epic whose row is paused gets no lane (#8111).
 
 Starting a lead again when it ends while its epic is open (#5901) and pausing an epic whose
 work goes bad (#5902) are the next slices of the epic.
@@ -43,6 +45,7 @@ the priority, the Product Owner sets the priority with care.
 ## What it says
 
 Each epic that waits has a row in `autopilot/status` with the reason: `limit running`,
-`limit open-prs`, `capacity near`, `capacity full`, `on hold`, `blocked by #n` or `mode high`.
+`limit open-prs`, `capacity near`, `capacity full`, `on hold`, `blocked by #n`, `main red` or
+`mode high`.
 Each start, pause and resume is an event: `autopilot.started`, `autopilot.paused` and
 `autopilot.resumed`.

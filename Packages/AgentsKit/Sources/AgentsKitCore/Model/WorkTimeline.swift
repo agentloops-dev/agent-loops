@@ -458,51 +458,22 @@ public enum WorkTimeline {
     /// How wide the mark of an epic on hold with no work yet is, in points (#7335): a short dimmed mark at Now.
     public static let heldMarkWidth: Double = 10
 
-    /// A band's name at the plot's leading edge (#6089, #7335).
-    public static func bandWords(_ band: Int) -> String {
-        switch band {
-        case 0: "High"
-        case 1: "Medium"
-        case 3: "Low"
-        case heldBand: WorkPlan.onHoldWords
-        default: "None"
-        }
-    }
-
-    /// Each priority is a band of rows, High at the top, then Medium, none and Low
-    /// (#6089, Alex, 2026-11-17). In a band, each block goes in the first row that is free at its
-    /// start, sorted by it, then by id (#5506), so a block never moves into a
-    /// higher band's row.
-    /// It packs in time, not in points: a row is busy until the block's reach and `gap` after it, so
-    /// the rows do not change with the range. A block that waits for the person has no end: it holds
-    /// its row while it is open. A label outside a block takes no room. A band with no block takes no row.
+    /// The rows of one group (#8027): each block goes in the first row that is free at its start, sorted by it,
+    /// then by id (#5506). It packs in time, not in points: a row is busy until the block's reach and `gap` after
+    /// it, so the rows do not change with the range. A block that waits for the person has no end: it holds its row
+    /// while it is open. An epic on hold packs as any other; it is drawn in grey. A label outside a block takes no room.
     public static func layout(_ lines: [Line], gap: TimeInterval = packGap) -> [Line] {
-        var out: [Line] = []
-        var first = 0
-        for band in 0...3 {
-            var busy: [Date] = []
-            let mine = lines.filter { $0.priorityBand == band }.sorted { ($0.from, $0.id) < ($1.from, $1.id) }
-            for line in mine {
-                var placed = line
-                var row = 0
-                while row < busy.count, busy[row] > line.from { row += 1 }
-                let until: Date
-                if case .waits = line.how { until = .distantFuture } else { until = reach(line).addingTimeInterval(gap) }
-                if row == busy.count { busy.append(until) } else { busy[row] = until }
-                placed.row = first + row
-                out.append(placed)
-            }
-            first += busy.count
-        }
-        // The epics on hold (#7335): below the rest, a row each, in the order of forge/next (the read's order breaks a tie).
-        let held = lines.filter { $0.priorityBand == heldBand }.enumerated()
-            .sorted { (priorityBand($0.element.priority), $0.offset) < (priorityBand($1.element.priority), $1.offset) }
-        for (row, line) in held.map(\.element).enumerated() {
+        var busy: [Date] = []
+        return lines.sorted { ($0.from, $0.id) < ($1.from, $1.id) }.map { line in
             var placed = line
-            placed.row = first + row
-            out.append(placed)
+            var row = 0
+            while row < busy.count, busy[row] > line.from { row += 1 }
+            let until: Date
+            if case .waits = line.how { until = .distantFuture } else { until = reach(line).addingTimeInterval(gap) }
+            if row == busy.count { busy.append(until) } else { busy[row] = until }
+            placed.row = row
+            return placed
         }
-        return out
     }
 
     public struct PlanningBand: Sendable, Hashable, Identifiable {
@@ -510,10 +481,26 @@ public enum WorkTimeline {
         public let title: String
     }
 
+    /// Work ▸ Timeline's Goal / Lane switch (#8020): the bands of one set at a time.
+    public enum Grouping: String, CaseIterable, Identifiable, Sendable {
+        case goal, lane
+        public var id: String { rawValue }
+        public var title: String { self == .goal ? "Goal" : "Lane" }
+    }
+
+    /// The group of the epics that serve no goal, or are in no lane (#8027): the last one.
+    public static func ungrouped(_ grouping: Grouping) -> PlanningBand {
+        PlanningBand(id: "", title: grouping == .goal ? "No goal" : "No lane")
+    }
+
     /// Index current goal and lane membership by epic. A direct link or a link to a child qualifies.
+    /// `grouping` keeps only that set's bands (#8020); nil keeps both.
     public static func planningBands(
-        _ timeline: DaemonAPI.WorkTimeline, goals: [DaemonAPI.WorkGoalSummary], lanes: [DaemonAPI.WorkLaneColumn]
+        _ timeline: DaemonAPI.WorkTimeline, goals: [DaemonAPI.WorkGoalSummary], lanes: [DaemonAPI.WorkLaneColumn],
+        grouping: Grouping? = nil
     ) -> [String: [PlanningBand]] {
+        let goals = grouping == .lane ? [] : goals
+        let lanes = grouping == .goal ? [] : lanes
         var byIssue: [String: [Int]] = [:]
         var bands: [PlanningBand] = []
         func add(_ id: String, _ title: String, _ refs: [String]) {
@@ -535,15 +522,16 @@ public enum WorkTimeline {
     }
 
     public struct PlanningGroup<Item>: Identifiable {
-        public let band: PlanningBand?
+        public let band: PlanningBand
         public let items: [Item]
 
-        public var id: String? { band?.id }
+        public var id: String { band.id }
     }
 
-    /// A block can appear in every document it serves. Keep the priority layout for other blocks.
+    /// The Timeline's only grouping (#8020, #8027): a group per goal or lane, by title, then the epics in none. A
+    /// block appears in every document it serves. A group with no epic is left out.
     public static func planningGroups<Item>(
-        _ items: [Item], line: KeyPath<Item, Line>, membership: [String: [PlanningBand]]
+        _ items: [Item], line: KeyPath<Item, Line>, membership: [String: [PlanningBand]], grouping: Grouping
     ) -> [PlanningGroup<Item>] {
         var groups: [PlanningBand: [Item]] = [:]
         var other: [Item] = []
@@ -555,23 +543,20 @@ public enum WorkTimeline {
             for band in bands { groups[band, default: []].append(item) }
         }
         return groups.sorted { ($0.key.title, $0.key.id) < ($1.key.title, $1.key.id) }
-            .map { PlanningGroup(band: $0.key, items: $0.value) } + [PlanningGroup(band: nil, items: other)]
+            .map { PlanningGroup(band: $0.key, items: $0.value) }
+            + (other.isEmpty ? [] : [PlanningGroup(band: ungrouped(grouping), items: other)])
     }
 
     public static func planningLayout(
-        _ lines: [Line], membership: [String: [PlanningBand]]
+        _ lines: [Line], membership: [String: [PlanningBand]], grouping: Grouping
     ) -> (lines: [Line], bands: [Band]) {
         var packed: [Line] = []
         var labels: [Band] = []
         var first = 0
-        for group in planningGroups(lines, line: \.self, membership: membership) {
+        for group in planningGroups(lines, line: \.self, membership: membership, grouping: grouping) {
             let rows = layout(group.items)
             let count = rowCount(rows)
-            if let document = group.band {
-                labels.append(Band(band: 2, words: document.title, row: first, rows: count, document: document))
-            } else {
-                labels += bands(rows).map { Band(band: $0.band, words: $0.words, row: first + $0.row, rows: $0.rows) }
-            }
+            labels.append(Band(words: group.band.title, row: first, rows: count, document: group.band))
             packed += rows.map { line in
                 var line = line
                 line.planningBand = group.band
@@ -583,21 +568,13 @@ public enum WorkTimeline {
         return (packed, labels)
     }
 
-    /// The bands in use, each with its first row and its rows, the top first (#6089).
+    /// A group in use (#8027): its name, its first row and how many rows it has.
     public struct Band: Sendable, Hashable {
-        public var band: Int
         public var words: String
         public var row: Int
         public var rows: Int
-        public var document: PlanningBand?
-        public var id: String { document?.id ?? String(band) }
-    }
-
-    public static func bands(_ lines: [Line]) -> [Band] {
-        Dictionary(grouping: lines, by: \.priorityBand).map { band, mine in
-            let rows = mine.map(\.row)
-            return Band(band: band, words: bandWords(band), row: rows.min() ?? 0, rows: (rows.max() ?? 0) - (rows.min() ?? 0) + 1)
-        }.sorted { $0.row < $1.row }
+        public var document: PlanningBand
+        public var id: String { document.id }
     }
 
     /// Where the rule above a band's first row goes: in the gap between the rows.
@@ -810,8 +787,11 @@ public enum WorkTimeline {
     public enum Shows: Sendable, Equatable { case loading, empty, epics }
 
     public static func shows(drawn: Bool, reading: Bool, epics: Int) -> Shows {
+        // Not drawn yet (no read, or its goals or lanes still to come, #8162): the grey rows, never a layout that
+        // then jumps.
+        guard drawn else { return .loading }
         if epics > 0 { return .epics }
-        return !drawn || reading ? .loading : .empty
+        return reading ? .loading : .empty
     }
 
     /// The empty card (S11): "No open epic in these 2 days" (#7334: a closed epic is not drawn, so it names none).

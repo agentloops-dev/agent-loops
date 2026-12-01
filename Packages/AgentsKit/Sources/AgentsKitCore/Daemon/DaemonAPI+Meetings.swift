@@ -65,11 +65,16 @@ extension DaemonAPI {
         public var lastSeq: Int64
         public var sentThroughSeq: Int64
         public var segmentsRemoved: Bool?
+        /// The meeting's Markdown file, relative to its folder (#8016); nil before the first write.
+        public var notesFile: String?
+        /// Why the last write of `notesFile` failed; nil after a write that worked.
+        public var notesFileError: String?
         public var updatedAt: Date
 
         public init(id: UUID, agentID: UUID, folder: URL, title: String, state: MeetingState, startedAt: Date,
                     endedAt: Date? = nil, sources: [String], speakers: [MeetingSpeaker] = [], lastSeq: Int64 = 0,
-                    sentThroughSeq: Int64 = 0, segmentsRemoved: Bool? = nil, updatedAt: Date) {
+                    sentThroughSeq: Int64 = 0, segmentsRemoved: Bool? = nil, notesFile: String? = nil,
+                    notesFileError: String? = nil, updatedAt: Date) {
             self.id = id
             self.agentID = agentID
             self.folder = folder
@@ -82,6 +87,8 @@ extension DaemonAPI {
             self.lastSeq = lastSeq
             self.sentThroughSeq = sentThroughSeq
             self.segmentsRemoved = segmentsRemoved
+            self.notesFile = notesFile
+            self.notesFileError = notesFileError
             self.updatedAt = updatedAt
         }
     }
@@ -228,7 +235,7 @@ extension DaemonAPI {
     }
 
     public enum MeetingActionItemState: String, Codable, Hashable, Sendable, CaseIterable {
-        case proposed, approved, dismissed, filed
+        case proposed, approved, dismissed, filed, filing, canceling, closed
     }
 
     public enum MeetingAuthor: String, Codable, Hashable, Sendable, CaseIterable {
@@ -260,13 +267,17 @@ extension DaemonAPI {
         public var segmentSeqs: [Int64]
         public var state: MeetingActionItemState
         public var issue: MeetingActionItemIssue?
+        public var fileAfter: Date?
+        public var filingRepo: String?
+        public var filingError: String?
         public var editedByPerson: [MeetingActionItemField]
         public var updatedAt: Date
 
         public init(id: UUID, meetingID: UUID, text: String, quote: String, segmentSeqs: [Int64],
                     state: MeetingActionItemState, updatedAt: Date, owner: String? = nil, due: String? = nil,
                     dueOn: String? = nil, issue: MeetingActionItemIssue? = nil,
-                    editedByPerson: [MeetingActionItemField] = []) {
+                    editedByPerson: [MeetingActionItemField] = [], fileAfter: Date? = nil,
+                    filingRepo: String? = nil, filingError: String? = nil) {
             self.id = id
             self.meetingID = meetingID
             self.text = text
@@ -277,6 +288,9 @@ extension DaemonAPI {
             self.segmentSeqs = segmentSeqs
             self.state = state
             self.issue = issue
+            self.fileAfter = fileAfter
+            self.filingRepo = filingRepo
+            self.filingError = filingError
             self.editedByPerson = editedByPerson
             self.updatedAt = updatedAt
         }
@@ -293,6 +307,9 @@ extension DaemonAPI {
             segmentSeqs = try fields.decode([Int64].self, forKey: .segmentSeqs)
             state = try fields.decode(MeetingActionItemState.self, forKey: .state)
             issue = try fields.decodeIfPresent(MeetingActionItemIssue.self, forKey: .issue)
+            fileAfter = try fields.decodeIfPresent(Date.self, forKey: .fileAfter)
+            filingRepo = try fields.decodeIfPresent(String.self, forKey: .filingRepo)
+            filingError = try fields.decodeIfPresent(String.self, forKey: .filingError)
             editedByPerson = try fields.decodeIfPresent([MeetingActionItemField].self, forKey: .editedByPerson) ?? []
             updatedAt = try fields.decode(Date.self, forKey: .updatedAt)
         }
@@ -339,11 +356,13 @@ extension DaemonAPI {
         public var meetingID: UUID
         public var item: MeetingActionItem
         public var baseUpdatedAt: Date?
+        public var withdraw: Bool?
 
-        public init(meetingID: UUID, item: MeetingActionItem, baseUpdatedAt: Date? = nil) {
+        public init(meetingID: UUID, item: MeetingActionItem, baseUpdatedAt: Date? = nil, withdraw: Bool? = nil) {
             self.meetingID = meetingID
             self.item = item
             self.baseUpdatedAt = baseUpdatedAt
+            self.withdraw = withdraw
         }
     }
 

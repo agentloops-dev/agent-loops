@@ -617,6 +617,13 @@ func (d *Daemon) runAgent(w wire.Workflow, run workflowRun, fr fireRequest) (wir
 	if refused != nil {
 		return "", refused
 	}
+	event := fr.event
+	if event == nil && fr.causingEvent != nil {
+		event = d.event(*fr.causingEvent)
+	}
+	if event != nil {
+		r.WorksOn = d.eventWorkRefs(*event)
+	}
 	id, err := d.startFor(r, startedBy{owner: wire.SessionLabelOwnerAgent})
 	if err != nil {
 		_, msg := errMessage(err)
@@ -698,6 +705,9 @@ func (d *Daemon) runAgentStartRequest(w wire.Workflow, fr fireRequest, prompt st
 		r.Levels = levels
 	}
 	r.Sandbox = sandbox
+	// The workflow's priority (#8047), set on the session as start_session sets one, so it
+	// wins over its issue's; set_session_priority on the session still overrides it.
+	r.Priority = w.Priority
 	// Effort, as the file says, on a named runtime; on Auto it follows the model (FR-003).
 	if w.Settings.Effort != nil && runtimeID != autoRuntimeID {
 		if id := effortOptionID(d.runtimeOffers(runtimeID)); id != "" {
@@ -725,11 +735,9 @@ func (d *Daemon) runAgentNoteStarted(w wire.Workflow, run workflowRun, fr fireRe
 	})
 	if e := fr.event; e != nil {
 		d.lineageHealthStarted(*e, id)
-		d.lineagePRStarted(*e, id)
 	} else if fr.causingEvent != nil {
 		if e := d.event(*fr.causingEvent); e != nil {
 			d.lineageHealthStarted(*e, id)
-			d.lineagePRStarted(*e, id)
 		}
 	}
 	if w.Mode == wire.WorkflowModeStanding {

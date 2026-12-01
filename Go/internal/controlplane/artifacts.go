@@ -109,7 +109,7 @@ func (m *Methods) putArtifact(ctx context.Context, params json.RawMessage, perso
 	if err != nil && !errors.Is(err, artifacts.ErrNotFound) {
 		return nil, artifactFailure(err)
 	}
-	if rec.Source != nil {
+	if rec.Source != nil || request.ResolutionBranch != nil {
 		if err := m.artifactBrowseAccess(ctx, put.Topic, person, policy); err != nil {
 			return nil, err
 		}
@@ -176,7 +176,7 @@ func (m *Methods) artifactVersions(ctx context.Context, params json.RawMessage, 
 	if _, isDigest := ref.Digest(); isDigest || !ref.Stored() {
 		return nil, fail(invalidParams, "Name an artifact by its name ref, agents:artifact:<topic>#<id>.")
 	}
-	entries, next, err := m.artifacts.Versions(ctx, ref.Topic, ref.ID, int(deref(request.Before)), int(deref(request.Limit)))
+	entries, next, err := m.artifacts.BranchVersions(ctx, ref.Topic, ref.ID, deref(request.Branch), int(deref(request.Before)), int(deref(request.Limit)))
 	if err != nil {
 		return nil, artifactFailure(err)
 	}
@@ -194,7 +194,7 @@ func (m *Methods) artifactVersions(ctx context.Context, params json.RawMessage, 
 
 func artifactPut(r wire.ArtifactPut) artifacts.Put {
 	p := artifacts.Put{Topic: r.Topic, ID: r.ID, Name: deref(r.Name), Kind: string(deref(r.Kind)), Labels: r.Labels,
-		Capture: string(deref(r.Capture)), Tombstone: deref(r.Tombstone)}
+		Capture: string(deref(r.Capture)), Tombstone: deref(r.Tombstone), ResolutionBranch: deref(r.ResolutionBranch)}
 	for _, d := range r.Parents {
 		p.Parents = append(p.Parents, blobstore.Digest(d))
 	}
@@ -229,6 +229,19 @@ func artifactWire(r artifacts.Record) wire.Artifact {
 	for _, h := range r.Heads {
 		out.Heads = append(out.Heads, string(h))
 	}
+	if len(r.Branches) > 0 {
+		out.Branches = make(map[string]wire.ArtifactBranchHeads, len(r.Branches))
+		for branch, state := range r.Branches {
+			heads := wire.ArtifactBranchHeads{Head: string(state.Head)}
+			for _, head := range state.Heads {
+				heads.Heads = append(heads.Heads, string(head))
+			}
+			out.Branches[branch] = heads
+			if state.Head == r.Head {
+				out.LatestBranch = new(branch)
+			}
+		}
+	}
 	if r.Deleted {
 		out.Deleted = &r.Deleted
 	}
@@ -255,6 +268,12 @@ func versionWire(topic string, e artifacts.Entry, layers []ocispec.Descriptor, c
 	}
 	for _, p := range e.Parents {
 		out.Parents = append(out.Parents, string(p))
+	}
+	if e.Branch != "" {
+		out.Branch = &e.Branch
+	}
+	if e.Revision != "" {
+		out.Revision = &e.Revision
 	}
 	if e.Capture != "" {
 		out.Capture = &e.Capture

@@ -173,11 +173,17 @@ func (d *Daemon) prompt(r wire.PromptRequest) error {
 	if a.RuntimeID == "claude" {
 		d.raiseSignInCard(a.ID, a.RuntimeID) // a Claude that still uses the Mac's sign-in (#7506)
 	}
-	if !d.once(r.SendID) {
-		return nil
-	}
 	if !isDir(store.FolderPath(a.Cwd)) {
 		return &Error{Code: wire.FailureFolderGone, Message: store.FolderPath(a.Cwd) + " is not there any more."}
+	}
+	// An attached owned document is checked out before the words go (#7995), and before
+	// once, so that a retry after a refusal is not taken as sent.
+	attachments, documentLines, err := d.attachAgentDocuments(context.Background(), a, r.Attachments)
+	if err != nil {
+		return err
+	}
+	if !d.once(r.SendID) {
+		return nil
 	}
 	from := r.From
 	if from == "" {
@@ -203,6 +209,14 @@ func (d *Daemon) prompt(r wire.PromptRequest) error {
 			preface = &p
 		}
 	}
+	if len(documentLines) > 0 {
+		// Ended with a blank line: a runtime may join the preface and the words as one text.
+		p := strings.Join(documentLines, "\n") + "\n\n"
+		if preface != nil {
+			p = *preface + "\n\n" + p
+		}
+		preface = &p
+	}
 	if r.Voice != nil && *r.Voice {
 		p := voicePreface
 		if preface != nil {
@@ -216,7 +230,7 @@ func (d *Daemon) prompt(r wire.PromptRequest) error {
 	l.mu.Lock()
 	busy, seq := l.inTurn, l.turnSeq
 	l.mu.Unlock()
-	if err := d.enqueue(a.ID, wire.QueuedPrompt{ID: store.NewUUID(), Text: r.Text, Attachments: r.Attachments,
+	if err := d.enqueue(a.ID, wire.QueuedPrompt{ID: store.NewUUID(), Text: r.Text, Attachments: attachments,
 		QueuedAt: now(), From: from, Preface: preface}, voice); err != nil {
 		return err
 	}
@@ -801,7 +815,7 @@ func (d *Daemon) continueInNew(r wire.ContinueInNewRequest) (wire.UUID, error) {
 	}
 	start := wire.StartRequest{RuntimeID: a.RuntimeID, Cwd: cwd, Prompt: prompt, Attachments: []wire.Attachment{},
 		StartOptions: a.StartOptions, AdditionalDirectories: a.AdditionalDirectories, McpServers: a.McpServers,
-		RequestID: r.RequestID, Sandbox: a.SandboxOverride, Labels: labels, AccountID: r.AccountID}
+		RequestID: r.RequestID, Sandbox: a.SandboxOverride, Labels: labels, WorksOn: personWorkRefs(a), AccountID: r.AccountID}
 	// Continue on Auto (#2658, FR-022): an Auto session whose runtime ran out carries on where
 	// Auto would start one now, with its values; its own runtime's options stay behind.
 	if r.Auto != nil && *r.Auto && a.Auto != nil {
@@ -842,7 +856,10 @@ func (d *Daemon) continueInNewSession(r wire.ContinueInNewSessionRequest) (wire.
 	if err != nil {
 		return "", err
 	}
-	id, err := d.start(continuationStart(a, r.RequestID))
+	start := continuationStart(a, r.RequestID)
+	// The new session keeps this one's levels, so Approve for me stays Approve for me.
+	start.Levels = d.carriedLevels(a)
+	id, err := d.start(start)
 	if err != nil {
 		d.restoreWait(r.AgentID, wait) // a start that fails leaves the chat waiting as it was
 		return "", err
@@ -984,7 +1001,7 @@ func (d *Daemon) continueInFolder(r wire.ContinueInFolderRequest) (wire.UUID, er
 	}
 	id, err := d.start(wire.StartRequest{RuntimeID: a.RuntimeID, Cwd: store.FolderURL(folder), Prompt: prompt,
 		Attachments: r.Attachments, StartOptions: a.StartOptions, AdditionalDirectories: a.AdditionalDirectories,
-		McpServers: a.McpServers, RequestID: r.RequestID, Sandbox: a.SandboxOverride, Labels: labels, AccountID: a.AccountID})
+		McpServers: a.McpServers, RequestID: r.RequestID, Sandbox: a.SandboxOverride, Labels: labels, WorksOn: personWorkRefs(a), AccountID: a.AccountID})
 	if err != nil {
 		return "", err
 	}

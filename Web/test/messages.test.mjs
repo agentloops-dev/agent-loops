@@ -41,7 +41,7 @@ test("a row's words are the window's", () => {
 
 test("Messages is Work's page after Docs (#5267), #/work/messages/<key> is a conversation's page, and #/messages/<key> still opens it", () => {
   assert.ok(!nav.navSections.includes("messages"));
-  assert.equal(nav.navPages.work[1].id, "messages");
+  assert.equal(nav.navPages.work[2].id, "messages");
   const hash = route.routeHash({ nav: "work", section: "messages", item: "slack:C1" });
   assert.equal(hash, "#/work/messages/slack%3AC1");
   assert.deepEqual(route.parseRoute(hash), { nav: "work", section: "messages", item: "slack:C1" });

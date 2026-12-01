@@ -145,9 +145,18 @@ var own = methodSet(
 	"groups/remove",
 	"groups/set",
 	"groups/setRole",
+	"machineGroups/approveInstall",
+	"machineGroups/discover",
 	"machineGroups/get",
+	"machineGroups/history",
+	"machineGroups/installAgain",
+	"machineGroups/linkMember",
 	"machineGroups/list",
+	"machineGroups/refresh",
+	"machineGroups/register",
+	"machineGroups/remove",
 	"machineGroups/set",
+	"machineGroups/stopInstall",
 	"machines/approveJoin",
 	"machines/checkAgain",
 	"machines/deletePreview",
@@ -316,7 +325,14 @@ var writes = methodSet(
 	"groups/remove",
 	"groups/set",
 	"groups/setRole",
+	"machineGroups/approveInstall",
+	"machineGroups/installAgain",
+	"machineGroups/linkMember",
+	"machineGroups/refresh",
+	"machineGroups/register",
+	"machineGroups/remove",
 	"machineGroups/set",
+	"machineGroups/stopInstall",
 	"machines/approveJoin",
 	"machines/denyJoin",
 	"machines/detect",
@@ -419,7 +435,9 @@ func (m *Methods) Handle(method string, params json.RawMessage, from Caller) (an
 		return m.status(from), nil
 	case "maturity/complete":
 		return m.completeMaturity(ctx, params, from)
-	case "machineGroups/get", "machineGroups/list", "machineGroups/set":
+	case "machineGroups/approveInstall", "machineGroups/discover", "machineGroups/get", "machineGroups/history",
+		"machineGroups/installAgain", "machineGroups/linkMember", "machineGroups/list", "machineGroups/refresh",
+		"machineGroups/register", "machineGroups/remove", "machineGroups/set", "machineGroups/stopInstall":
 		return m.machineGroupMethod(ctx, method, params, from)
 	case "machines/list":
 		return m.hostList(from, params)
@@ -1176,6 +1194,9 @@ func (m *Methods) hostRowWithLabels(h records.MachineRecord, labels, automatic [
 	} else if m.router.Team() {
 		row.Missing = []string{wire.CapHostTeam1}
 	}
+	if !h.ControlOnly() {
+		row.UpdateTo = updateTo(h.Version, m.s.cfg.Version)
+	}
 	if n, ok := m.s.capacityOf(h.ID); ok {
 		level, at := n.level, wire.DateOf(n.at)
 		row.Capacity, row.LoadPerCore5, row.CapacityAt = &level, n.load5, &at
@@ -1710,6 +1731,9 @@ func (m *Methods) hostReported(ctx context.Context, host, method string, params 
 		return answer, true, err
 	case wire.CallArtifactsDocument.Name:
 		answer, err := m.artifactDocument(ctx, host, params)
+		return answer, true, err
+	case wire.CallArtifactsAgent.Name:
+		answer, err := m.artifactAgent(ctx, host, params)
 		return answer, true, err
 	case wire.CallDeploysPinArtifacts.Name:
 		answer, err := m.pinDeployArtifacts(ctx, host, params)

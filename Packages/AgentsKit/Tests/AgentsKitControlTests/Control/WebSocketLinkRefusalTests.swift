@@ -44,7 +44,7 @@ struct WebSocketLinkRefusalTests {
                                                body: "This hosted account is suspended. See https://example.com/account.\n",
                                                readyz: "This hosted account is suspended. See https://example.com/account.\n")
         defer { server.stop() }
-        await #expect(throws: ControlRefusal(line: "This hosted account is suspended. See https://example.com/account.")) {
+        await #expect(throws: ControlRefusal(line: "This hosted account is suspended. See https://example.com/account.", kind: "suspended")) {
             _ = try await WebSocketLink.connect(URL(string: "http://127.0.0.1:\(server.port)")!, pin: nil)
         }
     }
@@ -52,7 +52,7 @@ struct WebSocketLinkRefusalTests {
     @Test func theKindStandsInWhenReadyzDoesNotAnswer() async throws {
         let server = try await refusingServer(kind: "limit", body: "Your Free plan allows 2 machines.", readyz: nil)
         defer { server.stop() }
-        await #expect(throws: ControlRefusal(line: "limit")) {
+        await #expect(throws: ControlRefusal(line: "limit", kind: "limit")) {
             _ = try await WebSocketLink.connect(URL(string: "http://127.0.0.1:\(server.port)")!, pin: nil)
         }
     }
@@ -63,16 +63,41 @@ struct WebSocketLinkRefusalTests {
         let server = try await refusingServer(kind: "limit", body: "Your Free plan allows 2 connections at once.",
                                                readyz: "ready\n", readyzRefuses: false)
         defer { server.stop() }
-        await #expect(throws: ControlRefusal(line: "limit")) {
+        await #expect(throws: ControlRefusal(line: "limit", kind: "limit")) {
             _ = try await WebSocketLink.connect(URL(string: "http://127.0.0.1:\(server.port)")!, pin: nil)
         }
+    }
+
+    /// A deleted hosted account (#7626): the kind says gone, so the client offers Connect to
+    /// Another… and tries once a day.
+    @Test func goneIsKeptWithItsLine() async throws {
+        let line = "This hosted account was deleted on 30 May 2027. Your machines keep their folders and agents: connect them to another control plane."
+        let server = try await refusingServer(kind: ControlRefusal.gone, body: line, readyz: line + "\n")
+        defer { server.stop() }
+        do {
+            _ = try await WebSocketLink.connect(URL(string: "http://127.0.0.1:\(server.port)")!, pin: nil)
+            Issue.record("a gone address connected")
+        } catch let refusal as ControlRefusal {
+            #expect(refusal.line == line)
+            #expect(refusal.isGone)
+        }
+    }
+
+    /// URLSession names a WebSocket task's request `https`, not `wss` (#7626): the line is
+    /// read over TLS either way, never as plain `http` on a TLS address.
+    @Test func readyzKeepsTLS() {
+        let read = { (socket: String) in WebSocketLink.readyzURL(for: URL(string: socket)!)?.absoluteString }
+        #expect(read("https://a.example:8443/v1/connect") == "https://a.example:8443/readyz")
+        #expect(read("wss://a.example:8443/v1/connect") == "https://a.example:8443/readyz")
+        #expect(read("ws://127.0.0.1:9/v1/connect") == "http://127.0.0.1:9/readyz")
+        #expect(read("http://127.0.0.1:9/v1/connect") == "http://127.0.0.1:9/readyz")
     }
 
     @Test func theLineIsCutAtTwoHundredCharacters() async throws {
         let long = String(repeating: "x", count: 500)
         let server = try await refusingServer(kind: "limit", body: long, readyz: long)
         defer { server.stop() }
-        await #expect(throws: ControlRefusal(line: String(repeating: "x", count: ControlRefusal.maxLineLength))) {
+        await #expect(throws: ControlRefusal(line: String(repeating: "x", count: ControlRefusal.maxLineLength), kind: "limit")) {
             _ = try await WebSocketLink.connect(URL(string: "http://127.0.0.1:\(server.port)")!, pin: nil)
         }
     }

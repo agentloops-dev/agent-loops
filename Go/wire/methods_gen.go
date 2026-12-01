@@ -64,6 +64,7 @@ var CallAgentsUnqueue = Method[UnqueueRequest, Empty]{"agents/unqueue"}
 var CallApprovalsAnswer = Method[ApprovalAnswer, FolderSummary]{"approvals/answer"}
 var CallApprovalsRead = Method[ApprovalReadRequest, GuardedChangeReading]{"approvals/read"}
 var CallArtifactWrite = Method[ArtifactWriteRequest, Empty]{"artifact/write"}
+var CallArtifactsOwned = Method[OwnedDocumentsAsk, OwnedDocumentList]{"artifacts/owned"}
 var CallAttentionPending = Method[Empty, AttentionPending]{"attention/pending"}
 var CallAutoMappings = Method[Empty, AutoMappings]{"auto/mappings"}
 var CallAutoPreview = Method[AutoPreviewRequest, AutoPreview]{"auto/preview"}
@@ -609,6 +610,7 @@ const FailureWrongProtocolVersion = -32008
 // What the control plane answers (control.openrpc.json).
 var CallApprovalsList = Method[Empty, PersonApprovals]{"approvals/list"}
 var CallApprovalsPut = Method[PersonApprovalsPut, PersonApprovals]{"approvals/put"}
+var CallArtifactsAgent = Method[ArtifactAgentAsk, ArtifactAgentResult]{"artifacts/agent"}
 var CallArtifactsDocument = Method[ArtifactDocumentAsk, ArtifactDocumentState]{"artifacts/document"}
 var CallArtifactsGet = Method[ArtifactGet, ArtifactGot]{"artifacts/get"}
 var CallArtifactsGetPolicy = Method[ArtifactPolicyAsk, ArtifactPolicyResult]{"artifacts/getPolicy"}

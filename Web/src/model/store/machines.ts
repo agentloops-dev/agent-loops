@@ -1,5 +1,5 @@
 // Part of the Store (#5384): machines.
-import type { MachineRef, KeptRequest, ProviderID, StartedMachinePreview } from "../../protocol/generated";
+import type { MachineRef, MachineSetupStepID, KeptRequest, ProviderID, StartedMachinePreview } from "../../protocol/generated";
 import { CallFailed } from "../../wire/link";
 import { describe } from "../errors";
 import { log } from "../../log";
@@ -70,7 +70,8 @@ export const machinesMethods = {
         const note = claimed.fromPool ? replacedNote(claimed.pool ?? "the pool") : claimed.note;
         if (note) this.machinePoolNotes.value = { ...this.machinePoolNotes.value, [name]: note };
       } else {
-        const made = await this.link.call("providers/create", { id: draft.provider as ProviderID, name: draft.name, options: draft.options });
+        const made = await this.link.call("providers/create", { id: draft.provider as ProviderID, name: draft.name, options: draft.options,
+          ...(draft.projects?.length ? { projects: draft.projects } : {}) });
         if (made.workspace.state === "failed") {
           drop(making);
           refused(made.workspace.reason || `Could not make ${made.workspace.name}.`);
@@ -103,9 +104,9 @@ export const machinesMethods = {
     }
   },
   /** Try Again on a machine's set-up (#5354): runs the failed step and the ones after it. */
-  async retrySetup(this: Store, host: string): Promise<void> {
+  async retrySetup(this: Store, host: string, step?: MachineSetupStepID): Promise<void> {
     try {
-      await this.link.call("machines/retrySetup", { host: host as MachineRef });
+      await this.link.call("machines/retrySetup", { host: host as MachineRef, ...(step ? { step } : {}) });
     } catch (error) {
       this.say(describe(error));
     }

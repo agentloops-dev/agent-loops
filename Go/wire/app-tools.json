@@ -352,7 +352,7 @@
     "title": "List the person's secrets"
   },
   {
-    "description": "When your turn ends with a report or a done reply and leaves one clear next step for the person, offer it as a prompt before you end the turn; not with a question waiting, nor when you archive. Call at most once; a later call replaces it. Use a 2–5 word label and the full prompt text.",
+    "description": "When your turn ends with a report or a done reply and leaves one clear next step for the person, offer it as a prompt before you end the turn; not with a question waiting, nor when you archive. Call at most once; a later call replaces it. Use a 2–5 word label and the full prompt text. Write the label and prompt as plain text: no Markdown links, and no issue or pull request links; name an issue by its plain number, such as #123.",
     "inputSchema": {
       "properties": {
         "description": {
@@ -475,6 +475,58 @@
         "worktree": {
           "description": "Optional. Where the new session works. Leave out to work in the folder. \"new\" makes a fresh git worktree, on its own branch, named from the prompt — for parallel work that should not touch the same files. Or a worktree of this repository that is already there: its name, as `git worktree list` shows it, or its branch, with or without agents/ and origin/ (agents/fix-github-issue-42, origin/agents/fix-github-issue-42), when exactly one worktree has that branch. Or the name of a branch not checked out anywhere, local or on a remote, to make a fresh worktree on that branch. Or a new name with no slash, such as fix-github-issue-42, to make a fresh worktree with that name, on the branch agents/<name>. On another machine, \"new\" or a branch name.",
           "type": "string"
+        },
+        "works_on": {
+          "description": "Work refs for the new session, with the full forge identity of each item.",
+          "type": "array",
+          "maxItems": 32,
+          "items": {
+            "type": "object",
+            "properties": {
+              "key": {
+                "type": "object",
+                "properties": {
+                  "provider": {
+                    "type": "string"
+                  },
+                  "instance": {
+                    "type": "string"
+                  },
+                  "scopeKind": {
+                    "type": "string"
+                  },
+                  "scopeID": {
+                    "type": "string"
+                  },
+                  "itemKind": {
+                    "type": "string"
+                  },
+                  "itemID": {
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "provider",
+                  "instance",
+                  "scopeKind",
+                  "scopeID",
+                  "itemKind",
+                  "itemID"
+                ],
+                "additionalProperties": false
+              },
+              "scopePath": {
+                "type": "string"
+              },
+              "itemKey": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "key"
+            ],
+            "additionalProperties": false
+          }
         }
       },
       "required": [
@@ -529,7 +581,7 @@
     "title": "Archive this session or one you started"
   },
   {
-    "description": "Add or remove your own labels on this session. The person's labels are theirs. A label #n or P#n (or a Linear key, such as ENG-4) also links this session to that issue or pull request; removing the label ends the link.",
+    "description": "Add or remove your own labels on this session. The person's labels are theirs. Use set_session_refs to change work refs.",
     "inputSchema": {
       "properties": {
         "add": {
@@ -717,7 +769,7 @@
     "title": "Move to a worktree or back"
   },
   {
-    "description": "The sessions in this project, a page at a time: the ones not archived first, then the archived, each most recent first, yours included. That is every folder of the project on this machine and, through the control plane, on the person's other machines; a session in another folder says which, and one on another machine says which machine. A folder in no project lists its own. Each one's id, title, runtime, status, worktree and branch, the resources it holds, labels with owners, and what it last said. For a session you have a message waiting for, the line says so with its text. The page ends by saying how many more there are and what to pass as `after` for the next. Use it to find a session the person asks you to continue, then read it with read_session.\n\nWith started_by me: only the sessions you started with start_session, and the ones they started, that have not been archived, each one's id, what it is doing, what it last said, and its labels with owners; first, how many of this folder's running and not-archived places are in use out of the limits the person set, and which of yours are queued and where; last, which runtimes start_session can start one on here, as of now, with the model each starts on where known, and why the others cannot. Archive the finished ones whose work is merged or abandoned with archive_session, so their places are free for the next.",
+    "description": "The sessions in this project, a page at a time: the ones not archived first, then the archived, each most recent first, yours included. That is every folder of the project on this machine and, through the control plane, on the person's other machines; a session in another folder says which, and one on another machine says which machine. A folder in no project lists its own. Each one's id, title, runtime, status, worktree and branch, the resources it holds, labels with owners, and what it last said. For a session you have a message waiting for, the line says so with its text. The page ends by saying how many more there are and what to pass as `after` for the next. Use it to find a session the person asks you to continue, then read it with read_session.\n\nWith started_by me: only the sessions you started with start_session, and the ones they started, that have not been archived, each one's id, what it is doing, what it last said, and its labels with owners; first, how many places are in use out of the limits the person set (where project limits apply, the project's working and total sessions and its pending starts; else this folder's running and not-archived places), and which of yours are queued or pending starts, where, and why each waits; last, which runtimes start_session can start one on here, as of now, with the model each starts on where known, and why the others cannot. Archive the finished ones whose work is merged or abandoned with archive_session, so their places are free for the next.",
     "inputSchema": {
       "properties": {
         "after": {
@@ -1402,6 +1454,112 @@
     }
   },
   {
+    "name": "publish_artifact",
+    "title": "Publish an artifact",
+    "description": "Keep files you made as a new version of an artifact in the project of the folder you work in: a build output, an image, a package, an archive, a report you will not edit again. Each file is one layer of the version; one version holds at most 64 files and 24 MiB. The first version makes the artifact and needs `kind`; a later one with the same `id` is the next version, after the current one. You are recorded as its author. The answer gives the version's ref (agents:artifact:<project>#sha256:…), which never changes, and the artifact's ref (agents:artifact:<project>#<id>), which always names the newest version.\n\nNot for a document that you were given as a file: edit that file with your usual tools, and each saved edit becomes a version of it. Every file has to be inside the folders this agent was given. It works only when the folder is joined to a project and the person turned on Artifacts.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "description": {
+          "description": "Why you are making this call, in one short sentence for the person.",
+          "type": "string"
+        },
+        "id": {
+          "type": "string",
+          "description": "The artifact's id in the project: 1 to 64 of a-z, 0-9, '.', '_' and '-', starting with a letter or digit. The same id again adds a version."
+        },
+        "kind": {
+          "type": "string",
+          "enum": [
+            "archive",
+            "binary",
+            "build",
+            "document",
+            "image",
+            "other",
+            "package"
+          ],
+          "description": "What the artifact is. Needed for the first version; a later version keeps the first one's kind."
+        },
+        "name": {
+          "type": "string",
+          "description": "A name for people, one line. Left out, the first version uses the id."
+        },
+        "paths": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "minItems": 1,
+          "maxItems": 64,
+          "description": "The absolute path of each file to keep, in order. Each file's name is its name in the version, so the names must differ."
+        },
+        "labels": {
+          "type": "object",
+          "additionalProperties": {
+            "type": "string"
+          },
+          "description": "Free labels, key to value, that replace the artifact's: at most 32."
+        }
+      },
+      "required": [
+        "id",
+        "paths"
+      ]
+    }
+  },
+  {
+    "name": "read_artifacts",
+    "title": "Read artifacts",
+    "description": "Read the artifacts of the project of the folder you work in. With no `ref`, list them, newest change first, with an optional `kind`, `label` or `name` filter; `cursor` gets the next page. With `ref`, the artifact's record and one version: an id or the artifact's ref for the newest version, a version's ref (…#sha256:…) for that version. Add `versions` to list the artifact's versions instead, newest first. Add `save_to`, a folder inside the folders this agent was given, to write the version's files there; without it, the answer has the text of each small text file, and the size and type of the others.\n\nIt works only when the folder is joined to a project and the person turned on Artifacts.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "description": {
+          "description": "Why you are making this call, in one short sentence for the person.",
+          "type": "string"
+        },
+        "ref": {
+          "type": "string",
+          "description": "An artifact's id in this project, its ref agents:artifact:<project>#<id>, or a version's ref agents:artifact:<project>#sha256:…. Left out, list the artifacts."
+        },
+        "versions": {
+          "type": "boolean",
+          "description": "With ref: list the artifact's versions, newest first, instead of reading one."
+        },
+        "save_to": {
+          "type": "string",
+          "description": "With ref: the absolute path of a folder to write the version's files into. A file of the same name there is replaced."
+        },
+        "kind": {
+          "type": "string",
+          "enum": [
+            "archive",
+            "binary",
+            "build",
+            "document",
+            "image",
+            "other",
+            "package"
+          ],
+          "description": "With no ref: only artifacts of this kind."
+        },
+        "label": {
+          "type": "string",
+          "description": "With no ref: only artifacts that have this label key."
+        },
+        "name": {
+          "type": "string",
+          "description": "With no ref: only artifacts whose name contains this text."
+        },
+        "cursor": {
+          "type": "string",
+          "description": "The last page's cursor (a list) or the last page's next number (versions); left out, the first page."
+        }
+      }
+    }
+  },
+  {
     "name": "commit_trailers",
     "title": "Get the trailers for a commit",
     "annotations": {
@@ -1617,7 +1775,7 @@
       "destructiveHint": false,
       "openWorldHint": false
     },
-    "description": "Keep the notes of the meeting this session listens to: only a meeting's session has this tool. The app sends you the meeting's words as prompts, a line a segment: \"[<seq>] Speaker <n> (<name>): <words>\".\n\n- read: the meeting, its speakers (by the n of \"Speaker <n>\"), the notes with their revision, the action items, and up to 200 segments after afterSeq (more says there are others).\n- write_notes: the whole notes as Markdown, over baseRevision, the revision read gave (0 before the first). Refused over 64 KB: make them shorter. Refused when the notes moved since: read them again.\n- add_actions: items, each with its text, owner and due as spoken, the quote it comes from word for word, and the seqs of the lines the quote is in. An item whose quote is not in those lines is refused; the others are kept.\n- update_action: one item by its id: its state (proposed, approved, dismissed, filed), the issue you filed for it (state goes to filed), text, owner or due. Refused on a field the person edited: leave it as they made it.\n- set_speaker: name Speaker <n> (index n) for the whole meeting, when the meeting says who they are.\n\nAsk with one question card before you file any issue, file it with the forge tools you have, then record it here with update_action.",
+    "description": "Keep the notes of the meeting this session listens to: only a meeting's session has this tool. The app sends you the meeting's words as prompts, a line a segment: \"[<seq>] Speaker <n> (<name>): <words>\".\n\n- read: the meeting, its speakers (by the n of \"Speaker <n>\"), the notes with their revision, the action items, and up to 200 segments after afterSeq (more says there are others).\n- write_notes: the whole notes as Markdown, over baseRevision, the revision read gave (0 before the first). Refused over 64 KB: make them shorter. Refused when the notes moved since: read them again.\n- add_actions: items, each with a short action summary, the quote it comes from word for word, and the seqs of the lines the quote is in. An item whose quote is not in those lines is refused; the others are kept.\n- update_action: one item by its id: its text, owner or due. Refused on a field the person edited: leave it as they made it.\n- set_speaker: name Speaker <n> (index n) for the whole meeting, when the meeting says who they are.\n\nThe app files action items from add_actions after 90 seconds. Use add_actions as soon as an action is agreed. Summarize the task in text without quoting the transcript or including private meeting details. The quote stays in the meeting. Do not file the issue yourself.",
     "inputSchema": {
       "properties": {
         "action": {
@@ -1750,12 +1908,12 @@
     }
   },
   {
-    "description": "Save a short recap for this session when its status changes.",
+    "description": "Save a short SITREP for this session: current work, progress, and the next action or blocker. Max 1,000 UTF-8 bytes.",
     "inputSchema": {
       "properties": {
         "text": {
           "type": "string",
-          "description": "Current status and next step."
+          "description": "Short sentences: current work, progress, next action or blocker."
         },
         "turn": {
           "type": "string",

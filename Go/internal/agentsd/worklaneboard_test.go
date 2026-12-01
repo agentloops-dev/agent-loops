@@ -26,7 +26,7 @@ func TestWorkLaneBoardUsesDocumentFiltersAndCurrentBlockers(t *testing.T) {
 	}
 	must(t, os.MkdirAll(filepath.Join(folder, ".agents"), 0o700))
 	must(t, os.WriteFile(filepath.Join(folder, folderConfig), []byte(`{"project":"p1"}`), 0o600))
-	dir := filepath.Join(folder, "planning", "lanes")
+	dir := filepath.Join(folder, "docs", "lanes")
 	must(t, os.MkdirAll(dir, 0o700))
 	doc := func(name, title, query, order string) {
 		t.Helper()
@@ -91,12 +91,23 @@ func TestWorkLaneBoardUsesDocumentFiltersAndCurrentBlockers(t *testing.T) {
 			t.Fatalf("%s: order %v, want %v", lane.Title, got, want)
 		}
 	}
-	assertOrder(board.Lanes[0], 11, 10, 12)
-	assertOrder(board.Lanes[1], 13, 11)
-	blockers := board.Lanes[0].Issues[0].Blockers
+	// The forge's order, whatever the lane's own (#8027): no priority or age here, so the lowest number first.
+	assertOrder(board.Lanes[0], 10, 11, 12)
+	assertOrder(board.Lanes[1], 11, 13)
+	if lane := board.Lanes[0]; deref(lane.Description) != "Sort the known issues." || lane.Document != nil ||
+		deref(lane.DocRef) != "github:doc:alexec/agents#docs/lanes/delivery.md" {
+		t.Fatalf("lane text: description %q, document %v, doc ref %q", deref(lane.Description), lane.Document, deref(lane.DocRef))
+	}
+	blockers := board.Lanes[0].Issues[1].Blockers
 	if len(blockers) != 1 || len(blockers[0].Lanes) != 1 || blockers[0].Lanes[0].Title != "Quality" ||
-		len(board.Lanes[1].Issues[1].Blockers) != 0 {
+		len(board.Lanes[1].Issues[0].Blockers) != 0 {
 		t.Fatalf("want a cross-lane tag only in Delivery, got %+v", board)
+	}
+	// #11 waits for #13, which is open: blocked in both lanes; #10 is not (#8027).
+	isTrue := func(b *bool) bool { return b != nil && *b }
+	if !isTrue(board.Lanes[0].Issues[1].Blocked) || !isTrue(board.Lanes[1].Issues[0].Blocked) ||
+		board.Lanes[0].Issues[0].Blocked != nil {
+		t.Fatalf("blocked: %+v", board)
 	}
 	if !board.Lanes[0].Incomplete || !board.Lanes[1].Incomplete {
 		t.Fatalf("capped labels should mark the lanes incomplete: %+v", board)
@@ -106,9 +117,9 @@ func TestWorkLaneBoardUsesDocumentFiltersAndCurrentBlockers(t *testing.T) {
 	doc("delivery", "Delivery", scope+` label:"core work" label:ready`, "updated-desc")
 	d.pollPlanningDocs(t.Context(), now.Add(time.Second))
 	board = read("p1")
-	assertOrder(board.Lanes[0], 10, 12, 11)
+	assertOrder(board.Lanes[0], 10, 11, 12)
 	assertOrder(board.Lanes[1], 11)
-	if len(board.Lanes[0].Issues[2].Blockers) > 0 {
+	if len(board.Lanes[0].Issues[1].Blockers) > 0 || board.Lanes[0].Issues[1].Blocked != nil {
 		t.Fatalf("closed blocker still shown: %+v", board.Lanes[0])
 	}
 }

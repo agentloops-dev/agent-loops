@@ -36,10 +36,15 @@ struct PromptBar: View {
     @State private var selectedCommand = 0
     @State private var attachments: [Attachment] = []
     @State private var draftLabels: [String] = []
+    @State private var draftWorkRefs: [SessionRefInput]?
     @State private var mentions: [FileMention] = []
     /// The walk for the term typed so far. Each keystroke cancels the last.
     @State private var mentionSearch: Task<Void, Never>?
     @State private var selectedMention = 0
+    /// The owned documents of this folder's project (#7995), read again after a minute.
+    @State private var ownedDocuments: (folder: URL, at: Date, documents: [DaemonAPI.OwnedDocument])?
+    /// The owned documents of a prompt on its way: the host checks them out first.
+    @State private var preparing: [String] = []
     @State private var dismissedMentionTerm: String?
     /// Set when the list is dismissed, so Escape hides it until the word changes.
     @State private var dismissedCommandTerm: String?
@@ -128,6 +133,7 @@ struct PromptBar: View {
             guard isNew, model.offeredStart == offered, model.draftCwd == offered.folder else { return }
             model.offeredStart = nil
             text = offered.start.prompt
+            draftWorkRefs = offered.start.worksOn
             // Held to what a session takes, as a label typed here is.
             draftLabels += SessionLabelPolicy.accepted(offered.start.labels, existing: draftLabels)
             // Kept only if the folder turns out to be a repository (`loadDraftWorktrees`).
@@ -171,6 +177,10 @@ struct PromptBar: View {
             // runtime. A send has only the spinner in the button (#5856).
             if agent == nil, model.isStarting {
                 Telling(host: recipient, doing: AgentState.startingLabel)
+            }
+            // The host checks an owned document out before the prompt goes (#7995).
+            if !preparing.isEmpty {
+                FieldNote(tone: .neutral, text: PromptWords.preparing(preparing))
             }
             field
             options
@@ -323,6 +333,11 @@ struct PromptBar: View {
                                 .appText(.fine)
                                 .foregroundStyle(.secondary)
                                 .lineLimit(1)
+                                .padding(.top, TouchTarget.capsuleVertical)
+                        }
+                        // Its work refs and why it waits for a place (#7938, flag session-refs).
+                        if model.sessionRefsOn {
+                            SessionWorkLine(agent: agent)
                                 .padding(.top, TouchTarget.capsuleVertical)
                         }
                     }
@@ -840,19 +855,34 @@ struct PromptBar: View {
         // typed since is the search that matters, so the walk is cancelled by it.
         let term = mentionQuery.term
         let folders = mentionFolders
+        let agentID = agent?.id
         mentionSearch = Task {
-            let found = await Task.detached(priority: .userInitiated) {
+            async let files = Task.detached(priority: .userInitiated) {
                 FileMention.matching(term, in: folders)
             }.value
+            // Owned documents come from the project, not from the walk (#7995): first in
+            // the list, with "Owned document" under the name.
+            let documents = await owned(in: folders.first, agentID: agentID)
+            let found = await files
             guard !Task.isCancelled else { return }
-            mentions = found
+            mentions = FileMention.owned(documents.map { ($0.ref, $0.title) }, matching: term) + found
         }
+    }
+
+    private func owned(in folder: URL?, agentID: UUID?) async -> [DaemonAPI.OwnedDocument] {
+        guard let folder, model.artifactFeaturesOn else { return [] }
+        if let ownedDocuments, ownedDocuments.folder == folder, Date().timeIntervalSince(ownedDocuments.at) < 60 {
+            return ownedDocuments.documents
+        }
+        let documents = await model.ownedDocuments(forAgent: agentID, folder: folder)
+        ownedDocuments = (folder, Date(), documents)
+        return documents
     }
 
     private func accept(_ mention: FileMention) {
         guard let mentionQuery else { return }
         text = mention.completing(mentionQuery, in: text)
-        attachments.append(.file(mention.url))
+        attachments.append(mention.attachment)
         mentions = []
         selectedMention = 0
     }
@@ -1282,8 +1312,10 @@ struct PromptBar: View {
             return await model.send(words, to: agent.id, voice: true) ? agent.id : nil
         }
         var started: UUID?
-        guard await model.startDraft(prompt: words, labels: draftLabels, voice: true, started: { started = $0 }) else { return nil }
+        guard await model.startDraft(prompt: words, labels: draftLabels, worksOn: draftWorkRefs,
+                                     voice: true, started: { started = $0 }) else { return nil }
         draftLabels = []
+        draftWorkRefs = nil
         return started
     }
 
@@ -1300,6 +1332,7 @@ struct PromptBar: View {
         let outgoing = text
         let going = attachments
         let labels = draftLabels
+        let worksOn = draftWorkRefs
         let starting = agent == nil
         // Read now: once started, this bar is the new agent's.
         let key = draftKey
@@ -1322,16 +1355,20 @@ struct PromptBar: View {
         // back to its end even if you were reading three screens up.
         if let popped { popped.scrollToEnd() } else { model.scrollToEnd() }
         let agentID = agent?.id
+        let documents = going.filter(\.isOwnedDocument).map(\.displayName)
         Task {
+            preparing = documents
+            defer { preparing = [] }
             if starting {
                 // Kept in the field if it did not start, with the reason over it.
                 // The field was held while it started, and gave up the caret; it
                 // takes it back, started or not, once the page has settled (#650).
                 defer { DispatchQueue.main.asyncAfter(deadline: .now() + 0.4) { focused = true } }
-                guard await model.startDraft(prompt: outgoing, attachments: going, labels: labels) else { return }
+                guard await model.startDraft(prompt: outgoing, attachments: going, labels: labels, worksOn: worksOn) else { return }
                 if text == outgoing { text = "" }
                 attachments = []
                 draftLabels = []
+                draftWorkRefs = nil
                 DraftKeeper.shared.clear(key)
                 return
             }

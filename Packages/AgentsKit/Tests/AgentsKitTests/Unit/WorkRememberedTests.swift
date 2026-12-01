@@ -56,6 +56,10 @@ struct WorkRememberedTests {
         #expect(t.held == false)
         #expect(WorkRemembered.timeline(range: .twoDays, project: "", board: "", held: true) == "held=on")
         #expect(WorkRemembered.timeline("held=on").held)
+        // The Goal / Lane switch (#8020): nothing until a person chooses.
+        #expect(WorkRemembered.timeline(range: .twoDays, project: "", board: "", group: .lane) == "group=lane")
+        #expect(WorkRemembered.timeline("group=lane").group == .lane)
+        #expect(WorkRemembered.timeline("").group == nil)
     }
 
     @Test func eachPageHasItsOwnKey() {

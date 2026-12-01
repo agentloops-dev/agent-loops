@@ -49,6 +49,9 @@ public enum Dashboard {
     /// or done with a pull request that still needs something).
     public enum Section: String, CaseIterable, Sendable, Hashable, Identifiable {
         case needsYou, working, waiting
+        /// Finished and not read yet (#5850): the sessions that were done while the person did not look.
+        /// Reading one takes its row off the board again.
+        case done
 
         public var id: Self { self }
 
@@ -57,6 +60,7 @@ public enum Dashboard {
             case .needsYou: "Needs you"
             case .working: "Working"
             case .waiting: "Waiting"
+            case .done: "Done"
             }
         }
     }
@@ -84,9 +88,11 @@ public enum Dashboard {
         public var draft: Bool
         public var review: String?
         public var labels: [String]
+        /// Its address on the forge, for the row's ⋯ menu (#5535).
+        public var url: String?
 
         public init(node: DaemonAPI.LineageNode?, number: Int, state: String? = nil, checks: String? = nil, draft: Bool = false,
-                    review: String? = nil, labels: [String] = []) {
+                    review: String? = nil, labels: [String] = [], url: String? = nil) {
             self.node = node
             self.number = number
             self.state = state
@@ -94,6 +100,7 @@ public enum Dashboard {
             self.draft = draft
             self.review = review
             self.labels = labels
+            self.url = url
         }
 
         /// It waits for the person to approve it (#5534): open, ready for review, with a review
@@ -132,6 +139,24 @@ public enum Dashboard {
         public var startedAt: Date
         /// The folder of its first session, for a row with no issue.
         public var folder: URL
+        /// The issue's address on the forge, where the forge listed it (#5535).
+        public var url: String?
+
+        /// The session that Message writes to (#5535): the one that did something last.
+        public var messageSession: Session? {
+            sessions.max { ($0.agent.lastActivityAt, $0.id.uuidString) < ($1.agent.lastActivityAt, $1.id.uuidString) }
+        }
+
+        /// The session that Retry continues (#5535): the failed one that did something last.
+        public var failedSession: Session? {
+            sessions.filter { $0.mark == .failed }
+                .max { ($0.agent.lastActivityAt, $0.id.uuidString) < ($1.agent.lastActivityAt, $1.id.uuidString) }
+        }
+
+        /// Where the ⋯ menu's Open on the forge goes: the pull request's address, else the issue's.
+        public var forgeURL: URL? {
+            (pullRequest?.url ?? url).flatMap { URL(string: $0) }
+        }
 
         /// "#5534" or "PR #5560"; nil for a session's own row.
         public var refText: String? {
@@ -175,7 +200,8 @@ public enum Dashboard {
     /// neither is a row of its own.
     ///
     /// Finished work is not on the board (Alex, #5695): a session that is done, paused or archived
-    /// is left out, unless it failed or has a card for the person. A row whose sessions are all
+    /// is left out (one the person archived never makes a row, #7964), unless it failed, has a card for the person, or is done and not read yet (#5850:
+    /// it is listed under Done until the person opens it). A row whose sessions are all
     /// left out stays only while its pull request needs something: an approval, or failing checks.
     /// Rows and the sessions on them keep their order while they work: the oldest first, by when
     /// they started, never by their state or last activity.
@@ -194,12 +220,15 @@ public enum Dashboard {
 
         for agent in agents {
             let g = group(agent)
-            // An archived session can still name a pull request that needs the person, but only for the day.
+            // A session the person archived is gone from the board (#7964). One an agent archived can
+            // still name a pull request that needs the person, but only for the day.
             if g == .archived {
+                guard agent.archivedReason != .byUser else { continue }
                 guard let at = agent.archivedAt, calendar.isDate(at, inSameDayAs: now) else { continue }
             }
             let session = Session(agent: agent, mark: g != .archived && asks(agent) ? .needsYou : Mark.of(agent, group: g))
-            let shows = isLive(g) || session.mark == .needsYou || session.mark == .failed
+            let unreadDone = g == .finished && agent.showsUnread && session.mark == .done
+            let shows = isLive(g) || session.mark == .needsYou || session.mark == .failed || unreadDone
             let repo = folders[path(agent.folderPath)]
             let issueN = agent.labels.lazy.filter { $0.kind == .issue }.compactMap { number($0.value) }.first
             let pullN = agent.labels.lazy.filter { $0.kind == .pullRequest }.compactMap { number($0.value) }.first
@@ -212,6 +241,7 @@ public enum Dashboard {
                                          title: forge?.title ?? "Issue #\(n)", epic: forge?.parent, pullRequest: nil,
                                          sessions: [], mark: .done, lastActivity: .distantPast, startedAt: .distantFuture,
                             folder: agent.folderPath)
+                item.url = forge?.url
             } else if let n = pullN {
                 id = "\(repo ?? path(agent.folderPath))!\(n)"
                 let forge = repo.flatMap { pullBy["\($0)#\(n)"] }
@@ -229,7 +259,7 @@ public enum Dashboard {
                 let forge = repo.flatMap { pullBy["\($0)#\(n)"] }
                 item.pullRequest = PullRequest(node: forge?.node, number: n, state: forge?.state, checks: forge?.checks,
                                                draft: forge?.draft ?? false, review: forge?.review,
-                                               labels: forge?.labels.map(\.name) ?? [])
+                                               labels: forge?.labels.map(\.name) ?? [], url: forge?.url)
             }
             if shows { item.sessions.append(session) }
             item.lastActivity = max(item.lastActivity, agent.lastActivityAt)
@@ -253,14 +283,20 @@ public enum Dashboard {
             // A pull request that waits for the person's approval needs them, whatever its sessions do.
             if item.pullRequest?.waitsForApproval == true { item.mark = .needsYou }
             let section: Section = item.mark == .needsYou ? .needsYou
-                : item.sessions.contains { $0.mark == .working } ? .working : .waiting
+                : item.sessions.contains { $0.mark == .working } ? .working
+                : item.mark == .done ? .done : .waiting
             rows[section, default: []].append(item)
         }
         for key in rows.keys {
             rows[key]?.sort(by: startsFirst)
         }
 
-        // An epic card for each epic that a row on the board is a child of, the most urgent first.
+        return Board(epics: cards(rows: rows, epics: epics), rows: rows)
+    }
+
+    /// An epic card for each epic that a row on the board is a child of, in the order of their
+    /// oldest row, so a card keeps its place as a row's state moves.
+    static func cards(rows: [Section: [Item]], epics: [DaemonAPI.ForgeItem]) -> [Epic] {
         let epicBy = Dictionary(epics.map { ($0.node.ref, $0) }, uniquingKeysWith: { a, _ in a })
         var cards: [String: Epic] = [:]
         var cardOrder: [String] = []
@@ -274,8 +310,74 @@ public enum Dashboard {
             if cards[node.ref] == nil { cardOrder.append(node.ref) }
             cards[node.ref] = card
         }
-        // In the order of their oldest row, so a card keeps its place as a row's state moves.
-        return Board(epics: cardOrder.compactMap { cards[$0] }, rows: rows)
+        return cardOrder.compactMap { cards[$0] }
+    }
+
+    /// The same board, with each row in the section it is shown in (#5770). Its mark is always
+    /// true, but it changes section only after its new section has held for `Hold.delay`.
+    public static func board(agents: [Agent], group: (Agent) -> AgentGroup, asks: (Agent) -> Bool = { _ in false },
+                             issues: [DaemonAPI.ForgeItem] = [], pulls: [DaemonAPI.ForgeItem] = [],
+                             epics: [DaemonAPI.ForgeItem] = [], hold: inout Hold,
+                             now: Date = Date(), calendar: Calendar = .current) -> Board {
+        let truth = board(agents: agents, group: group, asks: asks, issues: issues, pulls: pulls, epics: epics,
+                          now: now, calendar: calendar)
+        return hold.settle(truth, epics: epics, now: now)
+    }
+
+    /// What each row is shown under (#5770, Alex 2026-11-15): a row keeps its section until its new
+    /// section, or its leaving the board, has been the same for `delay`; each change restarts the
+    /// delay, and a change back cancels the move. A new row shows at once.
+    public struct Hold: Sendable {
+        public static let delay: TimeInterval = 2
+
+        enum Place: Sendable, Equatable { case section(Section), gone }
+
+        struct Entry: Sendable {
+            var item: Item
+            var shown: Section
+            var truth: Place
+            var since: Date
+        }
+
+        var entries: [String: Entry] = [:]
+
+        public init() {}
+
+        /// When the next move is due, so a timer can build the board again; nil when none waits.
+        public var nextDue: Date? {
+            entries.values.compactMap { $0.truth == .section($0.shown) ? nil : $0.since.addingTimeInterval(Hold.delay) }.min()
+        }
+
+        public mutating func settle(_ board: Board, epics: [DaemonAPI.ForgeItem] = [], now: Date) -> Board {
+            var seen = Set<String>()
+            for (section, items) in board.rows {
+                for item in items {
+                    seen.insert(item.id)
+                    if var e = entries[item.id] {
+                        e.item = item
+                        if e.truth != .section(section) { e.truth = .section(section); e.since = now }
+                        entries[item.id] = e
+                    } else {
+                        entries[item.id] = Entry(item: item, shown: section, truth: .section(section), since: now)
+                    }
+                }
+            }
+            for id in Array(entries.keys) where !seen.contains(id) {
+                if entries[id]?.truth != .gone { entries[id]?.truth = .gone; entries[id]?.since = now }
+            }
+            var rows: [Section: [Item]] = [:]
+            for (id, var e) in entries {
+                if now.timeIntervalSince(e.since) >= Hold.delay {
+                    switch e.truth {
+                    case .gone: entries[id] = nil; continue
+                    case .section(let s): e.shown = s; entries[id] = e
+                    }
+                }
+                rows[e.shown, default: []].append(e.item)
+            }
+            for key in rows.keys { rows[key]?.sort(by: Dashboard.startsFirst) }
+            return Board(epics: Dashboard.cards(rows: rows, epics: epics), rows: rows)
+        }
     }
 
     /// A session that has not finished: it works, waits on something, or needs the person.

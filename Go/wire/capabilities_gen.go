@@ -16,6 +16,8 @@ const CapAgentsStartNow1 = "agents.start-now/1"
 const CapAgents1 = "agents/1"
 const CapApprovals1 = "approvals/1"
 const CapArtifact1 = "artifact/1"
+const CapArtifactsAgent1 = "artifacts.agent/1"
+const CapArtifactsAttach1 = "artifacts.attach/1"
 const CapArtifactsBrowse1 = "artifacts.browse/1"
 const CapArtifactsDocument1 = "artifacts.document/1"
 const CapArtifactsPolicy1 = "artifacts.policy/1"
@@ -226,6 +228,7 @@ const CapProvidersCarry2 = "providers.carry/2"
 const CapProvidersCarry3 = "providers.carry/3"
 const CapProvidersCarry4 = "providers.carry/4"
 const CapProvidersCarry5 = "providers.carry/5"
+const CapProvidersCarry6 = "providers.carry/6"
 const CapProvidersOauth1 = "providers.oauth/1"
 const CapProvidersProjects1 = "providers.projects/1"
 const CapProviders1 = "providers/1"
@@ -356,6 +359,7 @@ var HostCapabilities = pairs([][2]string{
 	{"approvals/answer", "approvals/1"},
 	{"approvals/read", "approvals/1"},
 	{"artifact/write", "artifact/1"},
+	{"artifacts/owned", "artifacts.attach/1"},
 	{"attention/pending", "attention/1"},
 	{"auto/mappings", "auto/1"},
 	{"auto/preview", "auto/1"},
@@ -619,7 +623,7 @@ var HostCapabilities = pairs([][2]string{
 	{"providers/forget", "providers.carry/1"},
 	{"providers/keepSecrets", "providers.carry/1"},
 	{"providers/oauth", "providers.carry/3"},
-	{"providers/ssh", "providers.carry/2"},
+	{"providers/ssh", "providers.carry/6"},
 	{"reports/features", "features/1"},
 	{"reports/problem", "reports.problem/1"},
 	{"requests/answer", "requests/1"},
@@ -874,6 +878,7 @@ var HostNotifications = set([]string{
 var ControlCapabilities = pairs([][2]string{
 	{"approvals/list", "approvals/1"},
 	{"approvals/put", "approvals/1"},
+	{"artifacts/agent", "artifacts.agent/1"},
 	{"artifacts/document", "artifacts.document/1"},
 	{"artifacts/get", "artifacts/1"},
 	{"artifacts/getPolicy", "artifacts.policy/1"},
@@ -1331,5 +1336,6 @@ var DeclaredCapabilities = map[string][]string{
 		"auto.weights/1",
 		"host.user-parts/1",
 		"providers.carry/4",
+		"providers.carry/2",
 	},
 }

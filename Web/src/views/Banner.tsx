@@ -22,6 +22,15 @@ export function Banner({ session, store }: { session: Session; store: Store }) {
   if (state.kind === "down" && state.crowded) {
     return <MessageBanner tone="neutral" name="banner" actions={tryNow}><strong>{pairingWords.crowded}</strong> Trying again.{fresh}</MessageBanner>;
   }
+  // The hosted account was deleted (410 gone, #7626): its words, and Connect to Another… in place
+  // of Try Now, because the page tries once a day by itself.
+  if (state.kind === "down" && state.refusalLine && state.gone) {
+    return (
+      <MessageBanner tone="attention" name="banner" actions={
+        <button type="button" class="prominent" onClick={() => void session.connectAnother()}>Connect to Another…</button>
+      }><strong>{state.refusalLine}</strong></MessageBanner>
+    );
+  }
   // The address itself refused the connection (suspended, over a plan's limit, 1003
   // CL-002, #2235): its own words, not "can't reach".
   if (state.kind === "down" && state.refusalLine) {

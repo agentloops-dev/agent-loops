@@ -1542,6 +1542,9 @@ final class AppModel {
     /// The address itself refused the connection (suspended, over a plan's limit,
     /// #2235): its words, shown in the away strip in place of "can't reach".
     var controlPlaneRefusalLine: String?
+    /// That refusal said the hosted account is deleted (`gone`, #7626): the away strip offers
+    /// Connect to Another… in place of Try Again.
+    var controlPlaneGone = false
     /// No control plane and nothing of the old way: the window asks how to work, and
     /// starts nothing until it is told (058, FR-017).
     private(set) var needsFirstRun = ControlConfig.needsFirstRun
@@ -1913,7 +1916,7 @@ final class AppModel {
 
     func refreshBroadcastStatus(_ summary: WorkflowSummary, on host: MachineRef) async {
         guard let refreshed = try? await client(for: host).call(
-            DaemonAPI.Method.workflowsList, DaemonAPI.WorkflowsListRequest(folder: summary.folder),
+            DaemonAPI.Method.workflowsList, DaemonAPI.WorkflowsListRequest(folder: summary.folder, workflowID: summary.workflowID),
             returning: [WorkflowSummary].self
         ), !Task.isCancelled, let current = refreshed.first(where: { $0.id == summary.id }) else { return }
         keepBroadcastStatus(current, on: host)
@@ -2123,7 +2126,7 @@ final class AppModel {
     func setWorkflowSettings(_ summary: WorkflowSummary, _ settings: WorkflowSettings,
                              cooldown: String? = nil, hours: WorkflowHours? = nil, labels: [String]? = nil,
                              runsOn: [String]? = nil, whenDone: String? = nil,
-                             continueWhenBack: Bool? = nil) async {
+                             continueWhenBack: Bool? = nil, priority: String? = nil) async {
         let host = selectedFolderHost
         do {
             let updated: WorkflowSummary = try await client(for: host).call(
@@ -2132,7 +2135,7 @@ final class AppModel {
                                                   workflowID: summary.workflowID,
                                                   settings: settings, cooldown: cooldown, hours: hours,
                                                   labels: labels, runsOn: runsOn, whenDone: whenDone,
-                                                  continueWhenBack: continueWhenBack),
+                                                  continueWhenBack: continueWhenBack, priority: priority),
                 returning: WorkflowSummary.self)
             keepWorkflow(updated, on: host)
         } catch {
@@ -3542,6 +3545,7 @@ final class AppModel {
         controlPlaneMissed = false
         controlPlaneReadAt = nil
         controlPlaneRefusalLine = nil
+        controlPlaneGone = false
         directHost = nil
         keptHost = nil
         KeptThisMacHost.forget(in: WindowDefaults.store)
@@ -5226,6 +5230,20 @@ final class AppModel {
         }
     }
 
+    /// Asks the session for its SITREP (#8003, `agents/summarise`) when Summary opens with none
+    /// saved. The host shares one request among every view and reconnect, and answers at once;
+    /// `agents/changed` brings the text. A saved SITREP is only read, so nothing asks then.
+    func requestSitrep(_ agentID: UUID) async {
+        guard agent(agentID, has: Capability.sessionSummary1) else { return }
+        do {
+            _ = try await client(forAgent: agentID).call(DaemonAPI.Method.agentsSummarise,
+                                                         DaemonAPI.AgentRequest(agentID: agentID),
+                                                         returning: SessionSummary.self)
+        } catch {
+            Self.chatLog.info("agent \(agentID, privacy: .public): no SITREP asked: \(error.localizedDescription, privacy: .public)")
+        }
+    }
+
     /// Whether Start now is offered on this session: queued by an agent, on a host that has it.
     func canStartNow(_ agent: Agent) -> Bool {
         HelperLimit.canStartNow(agent) && self.agent(agent.id, has: Capability.agentsStartNow1)
@@ -5411,8 +5429,12 @@ final class AppModel {
 
     /// The row being dragged onto a lead in the sidebar (#7539), while the drag lasts.
     var parentDrag: ParentDrag?
+    /// The session tree the pickers and the drag read, until the sessions change (#7978).
+    @ObservationIgnored let parentTreeCache = ParentTreeCache()
     /// The session the Move Under Lead… sheet is open for (#7539).
     var movingUnderLead: UUID?
+    /// The session whose Edit Work Refs sheet is open (#7938).
+    var editingRefs: UUID?
     /// What a drop where the pointer is would do, or why not, while a row is dragged (#7539).
     var parentDropTip: ParentDropTip?
 
@@ -5831,6 +5853,12 @@ struct FolderGoneAsk: Identifiable, Equatable {
 extension AppModel: WorkModel {
     func askWorkConnectors() -> Bool {
         settingsPaneAsked = .connectors
+        return true
+    }
+
+    /// A link in a goal's or lane's document (#8175): the document it names, in Docs.
+    func showWorkDoc(_ ref: String) -> Bool {
+        showDocs(DocsPlace(ref: ref))
         return true
     }
 }

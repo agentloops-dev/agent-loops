@@ -1636,11 +1636,11 @@
     },
     "SessionSummary": {
       "type": "object",
-      "description": "A session's summary (#7321): at most 600 characters of text, when it was written, the turn that supplied it, and the model when known.",
+      "description": "A session's SITREP (#7321, #8003): at most 1,000 UTF-8 bytes of text, when it was written, the turn that supplied it, and the model when known. State writing with no text means a SITREP was asked for and has not come; failed means the ask failed and may be sent again.",
       "properties": {
         "text": {
           "type": "string",
-          "description": "What is going on: two to four sentences, at most 600 characters. Empty until the first is written."
+          "description": "The working agent's report in short sentences, at most 1,000 UTF-8 bytes. Empty until the first is written."
         },
         "at": {
           "$ref": "core.schema.json#/definitions/WireDate",
@@ -1990,7 +1990,7 @@
         },
         "parentID": {
           "$ref": "core.schema.json#/definitions/UUID",
-          "description": "Puts the new session under this lead at once (#7538), with the checks of agents/setParent: a live session on this host labelled lead, within the depth and child limits."
+          "description": "Puts the new session under this parent, with the checks of agents/setParent: a live session on this host, within the depth and child limits."
         },
         "worksOn": {
           "type": "array",

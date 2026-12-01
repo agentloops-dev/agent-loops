@@ -186,7 +186,7 @@ test("each block takes the first row free at its start, packed in time", () => {
   assert.deepEqual(waits.map((l) => l.row), [0, 1]);
 });
 
-test("each priority is a band of rows, High at the top, and none on hold (#6093, #7058)", () => {
+test("blocks pack by their start whatever their priority, and none on hold (#8027, #7058)", () => {
   const with_ = (e, priority, onHold) => ({ ...e, item: { ...e.item, ...priority ? { priority } : {}, ...onHold ? { onHold } : {} } });
   const timeline = { epics: [
     with_(epic(30, [child(50, { started: -20, closed: -10 })])),
@@ -198,9 +198,8 @@ test("each priority is a band of rows, High at the top, and none on hold (#6093,
   ], releases: [] };
   const lines = t.layout(t.timelineLines(timeline, now));
   const rowOf = Object.fromEntries(lines.map((l) => [l.number, l.row]));
-  // High packs in its own rows (#32 then #31 in row 0), none next, then Low.
-  assert.deepEqual(rowOf, { "#31": 0, "#32": 0, "#30": 1, "#33": 2 });
-  assert.deepEqual(t.bands(lines).map((b) => [b.words, b.row, b.rows]), [["High", 0, 1], ["None", 1, 1], ["Low", 2, 1]]);
+  // No priority rows (#8027): #31 takes row 0 again after #30, whatever their priorities.
+  assert.deepEqual(rowOf, { "#30": 0, "#32": 1, "#33": 2, "#31": 0 });
   assert.equal(t.bandRuleY(1), t.rowTop(1) - t.rowGap / 2);
   assert.deepEqual(lines.map((l) => t.chipWords(l)), lines.map((l) => ({ "#31": "High", "#32": "High", "#33": "Low" })[l.number]));
   // The list: High first.
@@ -369,6 +368,8 @@ test("the window is loading, not empty, until every read ended (#5925)", () => {
   const first = { epics: [], releases: [] };
   const both = t.mergeTimelines([first, { epics: [epic(42, [child(1, { started: -2 })])], releases: [] }]);
   assert.equal(t.timelineShows(false, true, 0), "loading");
+  // Rows waiting for their goals or lanes are not drawn yet (#8162).
+  assert.equal(t.timelineShows(false, false, rows(both)), "loading");
   assert.equal(t.timelineShows(true, true, rows(first)), "loading");
   assert.equal(t.timelineShows(true, true, rows(both)), "epics");
   assert.equal(t.timelineShows(true, false, rows(both)), "epics");
@@ -433,10 +434,12 @@ test("sessions on every machine start the children", () => {
   assert.equal(timeline.epics[0].children[1].startedAt, undefined);
 });
 
-test("Timeline is a row after Releases and Deploys in Work", () => {
+test("Goals is Work's first row, and Lanes and Timeline follow Issues (#8027)", () => {
   const ids = nav.navPages.work.map((p) => p.id);
-  assert.deepEqual(ids.slice(-5), ["release", "deploys", "timeline", "goals", "lanes"]);
-  assert.deepEqual(nav.navPages.work.at(-3).draw, { kind: "timeline" });
+  assert.equal(ids[0], "goals");
+  const issues = ids.indexOf("issue");
+  assert.deepEqual(ids.slice(issues, issues + 3), ["issue", "lanes", "timeline"]);
+  assert.deepEqual(nav.navPages.work.find((p) => p.id === "timeline").draw, { kind: "timeline" });
 });
 
 // #7029: each repo is asked of one machine, and of the next when it fails or is late; as the window's test.
@@ -492,9 +495,8 @@ test("with the On hold toggle, an open epic on hold is drawn dimmed, below the r
   assert.deepEqual([by["#42"].how.how, by["#42"].work, by["#42"].from, by["#42"].end], ["held", undefined, now, now]);
   assert.equal(t.markWidth(by["#42"]), t.heldMarkWidth);
   assert.equal(t.markWidth(by["#41"]), 0);
-  // Below the rest, a row each, in the order of forge/next: High before Low.
-  assert.deepEqual([by["#40"].row, by["#42"].row, by["#41"].row], [0, 1, 2]);
-  assert.deepEqual(t.bands(lines).map((b) => [b.words, b.row, b.rows]), [["None", 0, 1], ["On hold", 1, 2]]);
+  // Packed with the rest (#8027): #42's mark at Now fits in #41's row after it.
+  assert.deepEqual([by["#40"].row, by["#41"].row, by["#42"].row], [0, 1, 1]);
   // The words: after the block, in the hover card and in the list.
   const measure = (s) => s.length * 6;
   assert.match(t.blockWords(by["#42"], axis, measure).outside, /On hold$/);
@@ -523,10 +525,18 @@ test("planning bands use current direct and child membership without hiding othe
   ];
   const lines = t.timelineLines(timeline, now);
   const membership = t.planningBands(timeline, goals, lanes);
-  const grouped = t.planningLayout(lines, membership);
-  assert.deepEqual(grouped.bands.map((band) => band.document?.title), ["Goal: Delivery", "Lane: Launch", undefined]);
+  const grouped = t.planningLayout(lines, membership, "goal");
+  assert.deepEqual(grouped.bands.map((band) => band.document.title), ["Goal: Delivery", "Lane: Launch", "No goal"]);
   assert.deepEqual(grouped.lines.map((line) => [line.epic, line.row]), [[ref(1), 0], [ref(1), 1], [ref(2), 2]]);
   assert.equal(new Set(grouped.lines.map((line) => line.id)).size, 3);
   assert.deepEqual(grouped.lines.slice(0, 2).map((line) => line.work), [lines[0].work, lines[0].work]);
-  assert.deepEqual(t.planningLayout(lines, t.planningBands(timeline, [], [])).lines, t.layout(lines));
+  // With no goal read, every epic is in the one group, packed by time: no priority rows (#8027).
+  const none = t.planningLayout(lines, t.planningBands(timeline, [], []), "goal");
+  assert.deepEqual(none.bands.map((band) => band.document.title), ["No goal"]);
+  assert.deepEqual(none.lines.map((line) => line.row), t.layout(lines).map((line) => line.row));
+  // The Goal / Lane switch (#8020) draws one set's groups at a time.
+  const byGoal = t.planningLayout(lines, t.planningBands(timeline, goals, lanes, "goal"), "goal");
+  assert.deepEqual(byGoal.bands.map((band) => band.document.title), ["Goal: Delivery", "No goal"]);
+  const byLane = t.planningLayout(lines, t.planningBands(timeline, goals, lanes, "lane"), "lane");
+  assert.deepEqual(byLane.bands.map((band) => band.document.title), ["Lane: Launch", "No lane"]);
 });

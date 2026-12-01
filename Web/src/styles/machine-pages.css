@@ -101,8 +101,9 @@
 .plane-move-row .dot { display: inline-block; width: 7px; height: 7px; border-radius: var(--radius-round); margin-right: 6px; background: var(--tint-attention); }
 .plane-move-sheet { max-width: 560px; }
 .plane-move-sheet .step-title { margin: 12px 0 4px; font-size: var(--type-fine); font-weight: 600; text-transform: uppercase; opacity: 0.65; }
-.plane-move-sheet pre.command { margin: 6px 0; padding: 8px; font-size: var(--type-fine); white-space: pre-wrap; user-select: text;
+.plane-move-sheet pre.command, .setup-output { margin: 6px 0; padding: 8px; font-size: var(--type-fine); white-space: pre-wrap; user-select: text;
   background: var(--paper-raised); border: 1px solid var(--paper-rule); border-radius: var(--radius-control); }
+.setup-output { max-height: 45vh; overflow: auto; overflow-wrap: anywhere; }
 .plane-move-steps { margin: 0; padding-left: 20px; }
 .plane-move-steps p { margin: 4px 0; }
 .plane-move-address { display: flex; gap: 8px; }
@@ -181,9 +182,12 @@
 .setup-step.done .setup-mark { color: var(--tint-vouched); opacity: 1; }
 .setup-step.needs-you .setup-mark { color: var(--tint-attention); opacity: 1; }
 .setup-step.failed .setup-mark { color: var(--tint-failure); opacity: 1; }
+.setup-step .setup-mark.warned { color: var(--tint-warning); opacity: 1; }
+.setup-warning { display: flex; align-items: baseline; gap: 6px; color: var(--tint-warning); }
 .setup-words { display: flex; flex-direction: column; min-width: 0; }
 .setup-line { overflow-wrap: anywhere; }
 .setup-time { font-variant-numeric: tabular-nums; }
+.setup-actions { grid-column: 2 / -1; }
 .setup-sign-in { grid-column: 2 / -1; list-style: none; margin: 4px 0 0; padding: 0; }
 .setup-sign-in li { display: flex; align-items: center; gap: 8px; justify-content: space-between; padding: 8px 12px; margin-top: 4px;
   border: 1px solid var(--paper-rule); border-radius: var(--radius-control); background: var(--paper-raised); }

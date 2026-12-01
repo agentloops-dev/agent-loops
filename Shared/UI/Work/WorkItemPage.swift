@@ -184,15 +184,12 @@ struct WorkItemPage: View {
     // MARK: Toolbar (Mac)
 
     #if os(macOS)
-    /// The place, *Issues › #4331* (Issues opens the list), or the trail through the epic,
-    /// *Issues › Epic #5448 › #5452* (#5452), then Previous and Next and Refresh
-    /// at the toolbar's end, as the list has Refresh (#4400 notes 1 to 3).
+    /// Previous and Next and Refresh at the toolbar's end, as the list has Refresh (#4400 notes 1 to 3).
+    /// No trail (#5789): the sidebar opens the list, Back and Forward follow the window's history,
+    /// the heading has the number and Linked the parent.
     @ToolbarContentBuilder
     private var toolbar: some ToolbarContent {
-        ToolbarItem(placement: .navigation) {
-            WorkTrailView(model: model, parts: trail).fixedSize()
-        }
-        // With no title in the toolbar, they would follow the place: the spacer keeps them at its end.
+        // With no title in the toolbar, they would go to its start: the spacer keeps them at its end.
         ToolbarSpacer(.flexible)
         ToolbarItemGroup(placement: .primaryAction) {
             stepper
@@ -254,12 +251,12 @@ struct WorkItemPage: View {
     }
     #endif
 
-    /// The page's trail (#5452): through its feature and its epic once the item is read.
+    #if os(iOS)
+    /// The page's trail (#5452): through its feature and its epic once the item is read. The Remote's only (#5789).
     private var trail: [WorkTrail.Part] {
         WorkTrail.parts(kind: place.kind, ref: node.ref, feature: item?.feature, parent: item?.parent)
     }
 
-    #if os(iOS)
     /// The Remote's trail, a line above the title (#5452): the whole of it on an iPad, and the
     /// page and the part above it on a phone, by its width. None for a page in no feature or
     /// epic: the bar's ‹ Issues says it all.
@@ -421,7 +418,7 @@ struct WorkItemPage: View {
             return
         }
         let lead = WorkPlan.leadStart(start, url: detail.got.item.url)
-        let offer = AppViewStart(prompt: lead.prompt, labels: lead.labels, worktree: lead.worktree)
+        let offer = AppViewStart(prompt: lead.prompt, labels: lead.labels, worktree: lead.worktree, worksOn: lead.worksOn)
         if let why = model.offerStart(offer, in: FolderKey(host: detail.host, folder: URL(fileURLWithPath: folder))) {
             said = (why, true)
         }
@@ -442,7 +439,7 @@ struct WorkItemPage: View {
             said = ("No folder on this machine is on this issue's repo.", true)
             return
         }
-        let offer = AppViewStart(prompt: start.prompt, labels: start.labels, worktree: start.worktree)
+        let offer = AppViewStart(prompt: start.prompt, labels: start.labels, worktree: start.worktree, worksOn: start.worksOn)
         if let why = model.offerStart(offer, in: FolderKey(host: detail.host, folder: URL(fileURLWithPath: folder))) {
             said = (why, true)
         }
