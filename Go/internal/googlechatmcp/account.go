@@ -23,7 +23,7 @@ const DefaultSubscription = "agents-chat"
 
 // ErrNotConnected says how to connect when no key is set.
 var ErrNotConnected = errors.New("Google Chat is not connected: set GOOGLE_CHAT_CREDENTIALS to the Chat app's service account key " +
-	"(its JSON, or the path of its file) in Settings ▸ Secrets; see docs/how-to/use-google-chat.md")
+	"(its JSON, or the path of its file) in Status ▸ Secrets; see docs/how-to/use-google-chat.md")
 
 // Account is what the server signs in with.
 type Account struct {

@@ -351,7 +351,7 @@ final class RemoteModel {
     @ObservationIgnored weak var mainScene: UISceneSession?
     /// Each Work list's filters, sort and rows (#3257), so a page goes through its list and Back finds it as left.
     let workLists = WorkLists()
-    /// The person's settings and the names of their secrets (#1760), for Settings ▸ You ▸ Secrets
+    /// The person's settings and the names of their secrets (#1760), for Status ▸ Secrets
     /// (#4032), fed from the control plane's watch.
     let userScope = UserScopeState()
     /// What `control/status` last said: its version and capabilities, for Settings (#1748).
@@ -1018,7 +1018,7 @@ struct FolderGoneAsk: Identifiable, Equatable {
 /// Work (#3256): `RemoteModel+Work.swift`. Declared here, as Sendable conformance must be.
 extension RemoteModel: WorkModel {}
 
-/// Settings ▸ You ▸ Secrets ▸ For One Session (#4032), through the Mac's host.
+/// Status ▸ Secrets ▸ For One Session (#4032), through the Mac's host.
 extension RemoteModel: LocalSecretsSource {}
 
 /// Which of a folder's two archive pages (#4448): its archived sessions or its archived workflows.

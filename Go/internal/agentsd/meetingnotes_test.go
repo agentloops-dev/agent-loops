@@ -136,7 +136,7 @@ func meetingNotesActions(t *testing.T, d *Daemon, m *mcpClient, id wire.UUID) {
 		t.Errorf("%v %q", isErr, text)
 	}
 	items, _ := d.meetings().ActionItems(id)
-	if len(items) != 1 || items[0].State != wire.MeetingActionItemStateProposed || *items[0].Owner != "Alex" {
+	if len(items) != 1 || items[0].State != wire.MeetingActionItemStateProposed || items[0].Owner != nil || items[0].Due != nil || items[0].FileAfter == nil {
 		t.Fatalf("%+v", items)
 	}
 	item := items[0]
@@ -148,23 +148,22 @@ func meetingNotesActions(t *testing.T, d *Daemon, m *mcpClient, id wire.UUID) {
 	items, _ = d.meetings().ActionItems(id)
 	edited := items[0]
 	edited.Text = "Send the deck to Priya"
-	edited.State = wire.MeetingActionItemStateApproved
 	if _, err := d.meetings().SetActionItem(id, edited, &items[0].UpdatedAt, wire.MeetingAuthorPerson, nowFunc()); err != nil {
 		t.Fatal(err)
 	}
 	if text, isErr := m.tool(11, meetingNotesName, map[string]any{"action": "update_action", "id": item.ID, "text": "Send it"}); !isErr || !strings.Contains(text, "a person edited the text") {
 		t.Errorf("%v %q", isErr, text)
 	}
-	if text, isErr := m.tool(12, meetingNotesName, map[string]any{"action": "update_action", "id": item.ID, "state": "dismissed"}); !isErr || !strings.Contains(text, "a person edited the state") {
+	if text, isErr := m.tool(12, meetingNotesName, map[string]any{"action": "update_action", "id": item.ID, "state": "dismissed"}); !isErr || !strings.Contains(text, "The app manages filing") {
 		t.Errorf("%v %q", isErr, text)
 	}
-	// The one change of the person's state the agent makes: approved to filed, with its issue.
+	// A meeting agent cannot attach an issue to a pending action.
 	issue := map[string]any{"repo": "acme/app", "number": 12, "url": "https://github.com/acme/app/issues/12"}
-	if text, isErr := m.tool(13, meetingNotesName, map[string]any{"action": "update_action", "id": item.ID, "issue": issue}); isErr || !strings.Contains(text, "is filed") {
+	if text, isErr := m.tool(13, meetingNotesName, map[string]any{"action": "update_action", "id": item.ID, "issue": issue}); !isErr || !strings.Contains(text, "The app manages filing") {
 		t.Fatalf("%v %q", isErr, text)
 	}
 	items, _ = d.meetings().ActionItems(id)
-	if got := items[0]; got.Issue == nil || got.Issue.Forge != "github" || got.Issue.Number != 12 || got.Text != "Send the deck to Priya" {
+	if got := items[0]; got.Issue != nil || got.Text != "Send the deck to Priya" {
 		t.Errorf("%+v", got)
 	}
 	if text, isErr := m.tool(14, meetingNotesName, map[string]any{"action": "update_action", "id": "nope", "owner": "Sam"}); !isErr || !strings.Contains(text, "no action item nope") {

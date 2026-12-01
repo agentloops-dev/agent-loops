@@ -160,8 +160,6 @@ struct SettingsWindow: View {
         case .bots: control != nil && model.people.you?.isAdmin == true
         // A machine's list (#7139): the machines are the control plane's.
         case .imageHosts: control != nil
-        // The control plane keeps them (#1760): no row without one.
-        case .secrets, .accounts: control != nil
         default: true
         }
     }
@@ -194,8 +192,6 @@ struct SettingsWindow: View {
         switch pane.wrappedValue {
         // The person's own (#3998), from the sidebar's Your setup (#3632, #3967).
         case .connectors: MCPServersView()
-        case .secrets: SecretsView()
-        case .accounts: AccountsView()
         case .appearance: FormColumn { Form { AppearanceSettingsView() }.paperForm() }
         // The archive switch is a rule of Agents ▸ Policy now (#2957, FR-023).
         case .sidebar: FormColumn { Form { SidebarSettingsSection() }.paperForm() }
@@ -293,9 +289,8 @@ struct SettingsWindow: View {
 extension SettingsScope {
     var panes: [SettingsPane] {
         switch self {
-        // The person's own, on every machine of theirs (#3998): not one machine's, this app's
-        // or the control plane's. Secrets has For One Session after it, on its page.
-        case .you: [.connectors, .secrets, .accounts]
+        // The person's connectors, on every machine of theirs (#3998).
+        case .you: [.connectors]
         // How this app draws: Sidebar is kept on the Mac's host so every client draws the
         // same (#1033, #2079), but its subject is the app (#2157).
         // Notifications' limits are rules of Agents ▸ Policy now (#2957, FR-023).
@@ -356,14 +351,13 @@ enum SettingsPane: String, Hashable, CaseIterable {
     case signIns
     /// Was Shared (#754): the raw value is what a window left open on it kept.
     case agentConfiguration = "shared"
-    /// The person's own connectors (#589, #753), their secrets and cards (#1760) and their
-    /// outside accounts (#3967): Settings ▸ You (#3998), from the sidebar's Your setup (#3632).
-    case connectors, secrets, accounts
+    /// The person's connectors (#589, #753): Settings ▸ You (#3998).
+    case connectors
 
     /// A pane drawn only with a control plane to show: a window left on one moves away when
     /// the Mac is forgotten (#2258).
     var needsControlPlane: Bool {
-        [.controlPlane, .providers, .clients, .signIns, .people, .bots, .groups, .channels, .signIn, .policy, .secrets, .accounts]
+        [.controlPlane, .providers, .clients, .signIns, .people, .bots, .groups, .channels, .signIn, .policy]
             .contains(self)
     }
 
@@ -393,8 +387,6 @@ enum SettingsPane: String, Hashable, CaseIterable {
         case .policy: OrgPolicyWords.title
         case .signIns: SignInWords.signInsTitle
         case .connectors: "Connectors"
-        case .secrets: UserScopeWords.secretsTitle
-        case .accounts: AccountsWords.title
         }
     }
 
@@ -424,8 +416,6 @@ enum SettingsPane: String, Hashable, CaseIterable {
         case .policy: OrgPolicyWords.symbol
         case .signIns: "person.badge.key"
         case .connectors: "server.rack"
-        case .secrets: "key"
-        case .accounts: "person.crop.rectangle.stack"
         }
     }
 }

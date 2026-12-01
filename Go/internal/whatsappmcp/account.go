@@ -25,7 +25,7 @@ const DefaultAPIURL = "https://graph.facebook.com/v24.0"
 
 // ErrNotConnected says how to connect when a value is missing.
 var ErrNotConnected = errors.New("WhatsApp is not connected: set WHATSAPP_TOKEN, WHATSAPP_PHONE_NUMBER_ID, WHATSAPP_APP_SECRET and " +
-	"WHATSAPP_VERIFY_TOKEN in Settings ▸ Secrets; see docs/how-to/use-whatsapp.md")
+	"WHATSAPP_VERIFY_TOKEN in Status ▸ Secrets; see docs/how-to/use-whatsapp.md")
 
 // notConnected is ErrNotConnected that names only the values that are missing.
 type notConnected string
@@ -69,7 +69,7 @@ func AccountFrom(getenv func(string) string) (Account, error) {
 		return Account{}, ErrNotConnected
 	}
 	if len(missing) > 0 {
-		return Account{}, notConnected("WhatsApp is not connected: set " + strings.Join(missing, " and ") + " in Settings ▸ Secrets; see docs/how-to/use-whatsapp.md")
+		return Account{}, notConnected("WhatsApp is not connected: set " + strings.Join(missing, " and ") + " in Status ▸ Secrets; see docs/how-to/use-whatsapp.md")
 	}
 	if !phoneNumberIDRule.MatchString(a.PhoneNumberID) {
 		return Account{}, errors.New("WHATSAPP_PHONE_NUMBER_ID is the phone number's id from the app's WhatsApp ▸ API Setup page, all digits, not the number itself")

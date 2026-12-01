@@ -47,7 +47,9 @@ func TestSetParentChecks(t *testing.T) {
 		mustUnmarshal(t, c.call(t, n, "agents/setParent", params), &got)
 		return got
 	}
-	refused(under(child.ID, plain.ID), wire.FailureParentNotLead)
+	if got := ok(under(child.ID, plain.ID)); got.Parent == nil || got.Parent.ID == nil || *got.Parent.ID != plain.ID {
+		t.Fatalf("plain parent: %+v", got.Parent)
+	}
 	refused(under(child.ID, store.NewUUID()), wire.FailureParentNotFound)
 	refused(under(a.ID, a.ID), wire.FailureParentCycle)
 	got := ok(under(b.ID, a.ID))
