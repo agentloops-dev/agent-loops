@@ -381,25 +381,7 @@ func (d *Daemon) startFor(r wire.StartRequest, by startedBy) (wire.UUID, error) 
 		a.QueuedPrompts = []wire.QueuedPrompt{{ID: a.ID, Text: r.Prompt, QueuedAt: t,
 			Attachments: []wire.Attachment{}, From: wire.PromptOriginApp}}
 	}
-	// Under a lead from the start (#7538): checked and saved under one hold of parentMu.
-	if r.ParentID != nil {
-		d.parentMu.Lock()
-		if err := d.startUnder(&a, *r.ParentID, t); err != nil {
-			d.parentMu.Unlock()
-			if wt != nil {
-				undoWorktree(*r.Worktree, wt)
-			}
-			return "", err
-		}
-	}
-	err = d.Store.Save(a)
-	if r.ParentID != nil {
-		if err == nil {
-			d.startedUnder(a, t)
-		}
-		d.parentMu.Unlock()
-	}
-	if err != nil {
+	if err := d.saveStartedAgent(&a, r.ParentID, t); err != nil {
 		if wt != nil {
 			undoWorktree(*r.Worktree, wt)
 		}
@@ -423,6 +405,24 @@ func (d *Daemon) startFor(r wire.StartRequest, by startedBy) (wire.UUID, error) 
 		return "", err
 	}
 	return a.ID, nil
+}
+
+// saveStartedAgent checks a requested parent and saves the session under the
+// same lock, so concurrent starts cannot take the last place under a lead.
+func (d *Daemon) saveStartedAgent(a *wire.Agent, parentID *wire.UUID, t wire.Date) error {
+	if parentID == nil {
+		return d.Store.Save(*a)
+	}
+	d.parentMu.Lock()
+	defer d.parentMu.Unlock()
+	if err := d.startUnder(a, *parentID, t); err != nil {
+		return err
+	}
+	if err := d.Store.Save(*a); err != nil {
+		return err
+	}
+	d.startedUnder(*a, t)
+	return nil
 }
 
 // startAccount sets the account the start runs on, and checks that it may run there. It
@@ -1378,45 +1378,51 @@ func (d *Daemon) end(l *live, s wire.AgentState, why wire.EndedReason) {
 			return
 		}
 	}
-	d.record(l.id, stateChanged(s, reason(why)))
+	d.publishTurnEnding(l.id, s, why, requested, archiveNow, keptBlock)
+}
+
+// publishTurnEnding runs the effects of a saved turn ending. A continuing
+// allowance stop keeps the workflow and the logical child wait open.
+func (d *Daemon) publishTurnEnding(id wire.UUID, s wire.AgentState, why wire.EndedReason, requested, archiveNow, keptBlock bool) {
+	d.record(id, stateChanged(s, reason(why)))
 	// A stopped session holds nothing (#6190): a runtime that died, or an error that ended
 	// the turn, let go of its leases at once, not when they run out, so its line moves. Only
 	// the daemon's going keeps them: the next start picks the session up with them.
 	if s == wire.AgentStateStopped && why != wire.EndedReasonDaemonGone {
-		d.dropLeases(l.id, "holderStopped")
+		d.dropLeases(id, "holderStopped")
 	}
 	if keptBlock {
-		d.keptBlock(l.id)
+		d.keptBlock(id)
 	}
 	// A move asked for in this turn is made now, before the ending is heard and before an
 	// archive, so the worktree left is removed either way (053).
 	// An agent that moved itself and goes on in the new folder has not finished (#1955):
 	// no agent.finished, its workflow run goes on, and those waiting on it wait on.
-	goesOn := d.afterTurnMove(l.id, s, requested || archiveNow)
+	goesOn := d.afterTurnMove(id, s, requested || archiveNow)
 	// The event after the record (042): what a waiting agent hears and what the log keeps.
-	current := d.Store.Agent(l.id)
+	current := d.Store.Agent(id)
 	continuing := current != nil && (handoffHolds(current) || current.ContinueWhenBack != nil ||
 		(current.PredecessorID != nil && !d.allowanceFirstTurnAccepted(current)))
 	if !goesOn && !continuing {
-		d.raiseAgentEnding(l.id, s, reason(why), archiveNow)
-		d.workflowRunFinished(l.id)
+		d.raiseAgentEnding(id, s, reason(why), archiveNow)
+		d.workflowRunFinished(id)
 	}
-	d.afterArchiveRequest(l.id, requested, archiveNow)
+	d.afterArchiveRequest(id, requested, archiveNow)
 	// What the turn did to the app's own files is looked at as it ends (guardedTurnEnded).
-	d.guardedTurnEnded(l.id)
+	d.guardedTurnEnded(id)
 	// A place may have come free for a queued helper, and those waiting on it may go on.
-	if a := d.Store.Agent(l.id); a != nil {
+	if a := d.Store.Agent(id); a != nil {
 		d.checkQueueSoon(folderPath(a))
 	}
 	if goesOn || continuing {
 		return
 	}
-	d.agentEnded(l.id)
+	d.agentEnded(id)
 	if s == wire.AgentStateFinished {
-		d.scoreAssessmentIfDue(l.id)
+		d.scoreAssessmentIfDue(id)
 	}
 	// A move to another machine asked for in this turn goes now (#3717).
-	d.afterTurnMachineMove(l.id, s)
+	d.afterTurnMachineMove(id, s)
 }
 
 // endArchivedTurn is the rest of the ending of a turn its archive cut off (#1611), after its
