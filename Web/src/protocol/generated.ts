@@ -4099,6 +4099,13 @@ export interface ControlMachine {
   /** The user who owns the machine (#994). */
   owner?: string;
   /**
+   * The control plane's own version, when this host's version is older (#8172): Update…
+   * (machines/update) brings the host to that build and keeps its enrollment. Absent when the host
+   * is as new or newer, when either version is not a semantic version, for a control-only machine,
+   * and from an older control plane.
+   */
+  updateTo?: string;
+  /**
    * The machine's capacity level as it last pushed it (#4578, #5374). Absent from a host older than
    * #4578 or before its first look: it counts as ok, last among the ok ones. It can be stale by the
    * host's look interval (15 s) and the push; capacityAt says when it was heard.
@@ -20427,7 +20434,7 @@ export const Shapes: Record<string, { required: readonly string[]; optional: rea
   ControlEndpoint: { required: ["url"], optional: ["pin"] },
   ControlHello: { required: ["v", "name", "control", "nonce", "copy"], optional: ["previous"] },
   ControlInstallProgress: { required: ["name", "step"], optional: [] },
-  ControlMachine: { required: ["id", "name", "platform", "version", "state", "reach"], optional: ["group", "environment", "machineID", "tunnel", "workspace", "implementation", "capabilities", "maturity", "missing", "owner", "capacity", "loadPerCore5", "capacityAt", "setup", "roles", "labels", "autoLabels"] },
+  ControlMachine: { required: ["id", "name", "platform", "version", "state", "reach"], optional: ["group", "environment", "machineID", "tunnel", "workspace", "implementation", "capabilities", "maturity", "missing", "owner", "updateTo", "capacity", "loadPerCore5", "capacityAt", "setup", "roles", "labels", "autoLabels"] },
   ControlMove: { required: ["id", "from", "to", "toName", "phase", "startedAt", "updatedAt", "by"], optional: ["failedPhase", "address", "copied", "total", "forwardingUntil", "error"] },
   ControlMoveRequest: { required: ["machine"], optional: [] },
   ControlMoveResult: { required: ["move"], optional: [] },

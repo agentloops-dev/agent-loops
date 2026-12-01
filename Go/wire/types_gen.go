@@ -4399,6 +4399,9 @@ type ControlMachine struct {
 	// The user who owns the machine (#994).
 	Owner *string `json:"owner,omitzero"`
 
+	// The control plane's own version, when this host's version is older (#8172): Update… (machines/update) brings the host to that build and keeps its enrollment. Absent when the host is as new or newer, when either version is not a semantic version, for a control-only machine, and from an older control plane.
+	UpdateTo *string `json:"updateTo,omitzero"`
+
 	// The machine's capacity level as it last pushed it (#4578, #5374). Absent from a host older than #4578 or before its first look: it counts as ok, last among the ok ones. It can be stale by the host's look interval (15 s) and the push; capacityAt says when it was heard.
 	Capacity *CapacityLevel `json:"capacity,omitzero"`
 

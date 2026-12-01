@@ -1194,6 +1194,9 @@ func (m *Methods) hostRowWithLabels(h records.MachineRecord, labels, automatic [
 	} else if m.router.Team() {
 		row.Missing = []string{wire.CapHostTeam1}
 	}
+	if !h.ControlOnly() {
+		row.UpdateTo = updateTo(h.Version, m.s.cfg.Version)
+	}
 	if n, ok := m.s.capacityOf(h.ID); ok {
 		level, at := n.level, wire.DateOf(n.at)
 		row.Capacity, row.LoadPerCore5, row.CapacityAt = &level, n.load5, &at

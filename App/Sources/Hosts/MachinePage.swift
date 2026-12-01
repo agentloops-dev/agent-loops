@@ -473,7 +473,7 @@ struct MachineRow: View {
                     Button("Stop") { Task { await stop() } }
                 }
                 Button("Check Again") { Task { await model.checkAgain(host) } }
-                if row.state == "needsUpdate" {
+                if row.offersUpdate {
                     Button("Update…") { show(.update) }
                 }
                 Divider()
