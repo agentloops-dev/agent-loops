@@ -46,4 +46,15 @@ struct MarkdownLinkTests {
         #expect(try target("https://example.com/a.md") == .other(URL(string: "https://example.com/a.md")!))
         #expect(try target("mailto:a@example.com") == .other(URL(string: "mailto:a@example.com")!))
     }
+
+    /// A goal's or lane's document on Goals and Lanes (#8175): a relative link opens the document it names in Docs.
+    @Test func aRelativeLinkInADocNamesAnotherDoc() throws {
+        let doc = "github:doc:example/shop#docs/goals/ship.md"
+        #expect(MarkdownLink.docRef(of: try link("../explanation/direction.md"), onDoc: doc)
+            == "github:doc:example/shop#docs/explanation/direction.md")
+        #expect(MarkdownLink.docRef(of: try link("other.md#why"), onDoc: doc) == "github:doc:example/shop#docs/goals/other.md")
+        #expect(MarkdownLink.docRef(of: try link("https://example.com/a.md"), onDoc: doc) == nil)
+        #expect(MarkdownLink.docRef(of: try link("#why"), onDoc: doc) == nil)
+        #expect(MarkdownLink.docRef(of: try link("a.md"), onDoc: "github:doc:example/shop") == nil)
+    }
 }

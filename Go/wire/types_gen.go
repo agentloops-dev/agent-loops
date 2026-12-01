@@ -19558,6 +19558,9 @@ type WorkGoalSummary struct {
 	// The rest of the goal's document as Markdown, without its title and intended outcome (#8027). At most 16 KB; absent when the host could not read the document or it has nothing more.
 	Document *string `json:"document,omitzero"`
 
+	// The goal's document as Docs names it (`<forge>:doc:<repo>#<path>`, #8175): a relative link in its Markdown is read against the path after `#`. Absent when the host could not read the document.
+	DocRef *string `json:"docRef,omitzero"`
+
 	// The goal's open issues, in the work order of forge/next (#8027). Each one's blockers are empty.
 	Issues []WorkLaneIssue `json:"issues,omitzero"`
 }
@@ -19595,6 +19598,9 @@ type WorkLaneColumn struct {
 
 	// The rest of the lane's document as Markdown, without its title and rationale (#8027). At most 16 KB; absent when the host could not read the document or it has nothing more.
 	Document *string `json:"document,omitzero"`
+
+	// The lane's document as Docs names it (`<forge>:doc:<repo>#<path>`, #8175): a relative link in its Markdown is read against the path after `#`. Absent when the host could not read the document.
+	DocRef *string `json:"docRef,omitzero"`
 }
 
 type WorkLaneIssue struct {

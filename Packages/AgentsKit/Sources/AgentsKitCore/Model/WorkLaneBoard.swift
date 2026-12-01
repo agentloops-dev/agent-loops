@@ -19,6 +19,9 @@ public extension DaemonAPI {
         public let description: String?
         /// The rest of the document, without its title and rationale (#8027).
         public let document: String?
+        /// The document as Docs names it (`<forge>:doc:<repo>#<path>`, #8175): a relative link in its
+        /// Markdown is read against the path after `#`. Nil when the host could not read it.
+        public var docRef: String?
 
         public var id: String { ref }
     }
