@@ -863,8 +863,20 @@ func (d *Daemon) continueInNewSession(r wire.ContinueInNewSessionRequest) (wire.
 		return "", &Error{Code: CodeInvalidParams, Message: "Only a chat whose allowance ran out can continue in a new session."}
 	}
 	start := continuationStart(a, r.RequestID)
+	// The chat stops waiting for its allowance before the new session starts (#8046): a
+	// first turn that works on the same credential sends on every waiting chat
+	// (allowanceBack), and would resume this one before it is archived. A start that
+	// fails gives the wait back.
+	wait := a.ContinueWhenBack
+	if wait != nil {
+		d.change(r.AgentID, func(a *wire.Agent) { a.ContinueWhenBack = nil })
+	}
 	id, err := d.start(start)
 	if err != nil {
+		if wait != nil {
+			d.change(r.AgentID, func(a *wire.Agent) { a.ContinueWhenBack = wait })
+			d.armContinue(r.AgentID, *wait)
+		}
 		return "", err
 	}
 	d.change(id, func(s *wire.Agent) {
