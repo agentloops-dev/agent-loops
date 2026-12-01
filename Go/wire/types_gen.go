@@ -1016,6 +1016,35 @@ type Artifact struct {
 	LatestBranch *string `json:"latestBranch,omitzero"`
 }
 
+// artifacts/agent (#5959): on channel 0, a machine publishes or reads artifacts for one of its sessions, in the project of a folder it joined. Exactly one of put, get, list and versions. The control plane checks the machine's owner, the owner's Artifacts feature flag and the joined folder. A put is authored session:<session>, is a manual capture, and takes the head as its parent.
+type ArtifactAgentAsk struct {
+	// A folder this machine joined to the project that the request names.
+	Folder URL `json:"folder"`
+
+	// The session that asks: the author of a put.
+	Session UUID `json:"session"`
+
+	// Publish a version. No subject, tombstone, parents or resolutionBranch, and not for a bound document: an agent edits a document as its file.
+	Put *ArtifactPut `json:"put,omitzero"`
+
+	Get *ArtifactGet `json:"get,omitzero"`
+
+	List *ArtifactListAsk `json:"list,omitzero"`
+
+	Versions *ArtifactVersionsAsk `json:"versions,omitzero"`
+}
+
+// artifacts/agent's answer: the one field that matches the request.
+type ArtifactAgentResult struct {
+	Put *ArtifactPutResult `json:"put,omitzero"`
+
+	Got *ArtifactGot `json:"got,omitzero"`
+
+	Page *ArtifactListPage `json:"page,omitzero"`
+
+	Versions *ArtifactVersionPage `json:"versions,omitzero"`
+}
+
 type ArtifactBranchHeads struct {
 	Head string `json:"head"`
 

@@ -1454,6 +1454,112 @@
     }
   },
   {
+    "name": "publish_artifact",
+    "title": "Publish an artifact",
+    "description": "Keep files you made as a new version of an artifact in the project of the folder you work in: a build output, an image, a package, an archive, a report you will not edit again. Each file is one layer of the version; one version holds at most 64 files and 24 MiB. The first version makes the artifact and needs `kind`; a later one with the same `id` is the next version, after the current one. You are recorded as its author. The answer gives the version's ref (agents:artifact:<project>#sha256:…), which never changes, and the artifact's ref (agents:artifact:<project>#<id>), which always names the newest version.\n\nNot for a document that you were given as a file: edit that file with your usual tools, and each saved edit becomes a version of it. Every file has to be inside the folders this agent was given. It works only when the folder is joined to a project and the person turned on Artifacts.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "description": {
+          "description": "Why you are making this call, in one short sentence for the person.",
+          "type": "string"
+        },
+        "id": {
+          "type": "string",
+          "description": "The artifact's id in the project: 1 to 64 of a-z, 0-9, '.', '_' and '-', starting with a letter or digit. The same id again adds a version."
+        },
+        "kind": {
+          "type": "string",
+          "enum": [
+            "archive",
+            "binary",
+            "build",
+            "document",
+            "image",
+            "other",
+            "package"
+          ],
+          "description": "What the artifact is. Needed for the first version; a later version keeps the first one's kind."
+        },
+        "name": {
+          "type": "string",
+          "description": "A name for people, one line. Left out, the first version uses the id."
+        },
+        "paths": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "minItems": 1,
+          "maxItems": 64,
+          "description": "The absolute path of each file to keep, in order. Each file's name is its name in the version, so the names must differ."
+        },
+        "labels": {
+          "type": "object",
+          "additionalProperties": {
+            "type": "string"
+          },
+          "description": "Free labels, key to value, that replace the artifact's: at most 32."
+        }
+      },
+      "required": [
+        "id",
+        "paths"
+      ]
+    }
+  },
+  {
+    "name": "read_artifacts",
+    "title": "Read artifacts",
+    "description": "Read the artifacts of the project of the folder you work in. With no `ref`, list them, newest change first, with an optional `kind`, `label` or `name` filter; `cursor` gets the next page. With `ref`, the artifact's record and one version: an id or the artifact's ref for the newest version, a version's ref (…#sha256:…) for that version. Add `versions` to list the artifact's versions instead, newest first. Add `save_to`, a folder inside the folders this agent was given, to write the version's files there; without it, the answer has the text of each small text file, and the size and type of the others.\n\nIt works only when the folder is joined to a project and the person turned on Artifacts.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "description": {
+          "description": "Why you are making this call, in one short sentence for the person.",
+          "type": "string"
+        },
+        "ref": {
+          "type": "string",
+          "description": "An artifact's id in this project, its ref agents:artifact:<project>#<id>, or a version's ref agents:artifact:<project>#sha256:…. Left out, list the artifacts."
+        },
+        "versions": {
+          "type": "boolean",
+          "description": "With ref: list the artifact's versions, newest first, instead of reading one."
+        },
+        "save_to": {
+          "type": "string",
+          "description": "With ref: the absolute path of a folder to write the version's files into. A file of the same name there is replaced."
+        },
+        "kind": {
+          "type": "string",
+          "enum": [
+            "archive",
+            "binary",
+            "build",
+            "document",
+            "image",
+            "other",
+            "package"
+          ],
+          "description": "With no ref: only artifacts of this kind."
+        },
+        "label": {
+          "type": "string",
+          "description": "With no ref: only artifacts that have this label key."
+        },
+        "name": {
+          "type": "string",
+          "description": "With no ref: only artifacts whose name contains this text."
+        },
+        "cursor": {
+          "type": "string",
+          "description": "The last page's cursor (a list) or the last page's next number (versions); left out, the first page."
+        }
+      }
+    }
+  },
+  {
     "name": "commit_trailers",
     "title": "Get the trailers for a commit",
     "annotations": {
