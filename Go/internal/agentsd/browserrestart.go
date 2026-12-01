@@ -25,7 +25,7 @@ type browserLiveRecord struct {
 }
 
 func (d *Daemon) browserLiveFile() string {
-	return filepath.Join(d.Store.Loc.Root, "browser-live-agents.json")
+	return filepath.Join(d.Store.Loc.Root, "browser", "live-agents.json")
 }
 
 // loadBrowserRestarted reads the agents whose browser the last host left, when this host
@@ -92,6 +92,6 @@ func (d *Daemon) saveBrowserLiveLocked() {
 	if err != nil {
 		return
 	}
-	// store-bounds: kind=document; count=1; size=64KiB; age=until-deleted; applied=on write (at most 1000 agent ids)
+	// store-bounds: kind=key-value; count=1; size=64KiB; age=until-deleted; applied=on write
 	_ = store.WriteAtomically(file, b, 0o600)
 }
