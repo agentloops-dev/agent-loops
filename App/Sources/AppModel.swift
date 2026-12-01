@@ -2123,7 +2123,7 @@ final class AppModel {
     func setWorkflowSettings(_ summary: WorkflowSummary, _ settings: WorkflowSettings,
                              cooldown: String? = nil, hours: WorkflowHours? = nil, labels: [String]? = nil,
                              runsOn: [String]? = nil, whenDone: String? = nil,
-                             continueWhenBack: Bool? = nil) async {
+                             continueWhenBack: Bool? = nil, priority: String? = nil) async {
         let host = selectedFolderHost
         do {
             let updated: WorkflowSummary = try await client(for: host).call(
@@ -2132,7 +2132,7 @@ final class AppModel {
                                                   workflowID: summary.workflowID,
                                                   settings: settings, cooldown: cooldown, hours: hours,
                                                   labels: labels, runsOn: runsOn, whenDone: whenDone,
-                                                  continueWhenBack: continueWhenBack),
+                                                  continueWhenBack: continueWhenBack, priority: priority),
                 returning: WorkflowSummary.self)
             keepWorkflow(updated, on: host)
         } catch {
@@ -5226,6 +5226,20 @@ final class AppModel {
         }
     }
 
+    /// Asks the session for its SITREP (#8003, `agents/summarise`) when Summary opens with none
+    /// saved. The host shares one request among every view and reconnect, and answers at once;
+    /// `agents/changed` brings the text. A saved SITREP is only read, so nothing asks then.
+    func requestSitrep(_ agentID: UUID) async {
+        guard agent(agentID, has: Capability.sessionSummary1) else { return }
+        do {
+            _ = try await client(forAgent: agentID).call(DaemonAPI.Method.agentsSummarise,
+                                                         DaemonAPI.AgentRequest(agentID: agentID),
+                                                         returning: SessionSummary.self)
+        } catch {
+            Self.chatLog.info("agent \(agentID, privacy: .public): no SITREP asked: \(error.localizedDescription, privacy: .public)")
+        }
+    }
+
     /// Whether Start now is offered on this session: queued by an agent, on a host that has it.
     func canStartNow(_ agent: Agent) -> Bool {
         HelperLimit.canStartNow(agent) && self.agent(agent.id, has: Capability.agentsStartNow1)
@@ -5413,6 +5427,8 @@ final class AppModel {
     var parentDrag: ParentDrag?
     /// The session the Move Under Lead… sheet is open for (#7539).
     var movingUnderLead: UUID?
+    /// The session whose Edit Work Refs sheet is open (#7938).
+    var editingRefs: UUID?
     /// What a drop where the pointer is would do, or why not, while a row is dragged (#7539).
     var parentDropTip: ParentDropTip?
 

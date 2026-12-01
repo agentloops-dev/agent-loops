@@ -12,6 +12,7 @@ import SwiftUI
 /// awake, that a host is not answering. One list keeps all of that in sight.
 struct FolderListView: View {
     @Environment(AppModel.self) private var model
+    @Environment(\.openWindow) private var openWindow
     @Environment(WindowRequests.self) private var requests
     @Binding var selection: SidebarItem?
 
@@ -552,6 +553,9 @@ struct FolderListView: View {
                 .help("Each work item on this Mac, its sessions, pull request and checks, and what waits on you")
                 .activityIcon("square.grid.2x2")
                 .appText(.supporting).sidebarInk(.dashboard).tag(SidebarItem.dashboard)
+                .contextMenu {
+                    Button("Open in New Window") { openWindow(id: DashboardWindowScene.id) }
+                }
         }
         if model.flags.isOn(.docs) {
             // Docs (#3321): the folders' docs and the docs connectors'.
@@ -963,7 +967,7 @@ struct SessionSidebarRow: View {
             // Every move a drag makes, without one (#7539, wireframe 4c).
             .accessibilityActions {
                 if model.canSetParent(agent) {
-                    Button(SessionParents.moveUnderLead) { model.movingUnderLead = agent.id }
+                    Button(model.parentMenuTitle) { model.movingUnderLead = agent.id }
                     if SessionParents.effectiveParent(of: agent) != nil {
                         Button(SessionParents.moveToTop) { Task { await model.setParent(agent.id, .top) } }
                     }

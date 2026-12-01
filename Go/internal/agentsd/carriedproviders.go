@@ -441,8 +441,12 @@ func (d *Daemon) installProgress(name, step string) {
 }
 
 // ssh is providers/ssh: a codespace reached through gh with the provider's token, which
-// stays here (#3347). progress says an install's steps.
+// stays here (#3347), or a machine group's member over this machine's own ssh (#7971).
+// progress says an install's steps.
 func (c *carriedProviders) ssh(request wire.ProviderSSH, progress func(name, step string)) wire.ProviderCarried {
+	if request.Op == "installMember" {
+		return c.installMember(request, progress)
+	}
 	token := c.store.Values(string(request.Provider))[workspacecommands.GitHubSecret]
 	codespace := deref(request.Codespace)
 	if request.Op == "letSleep" && codespace != "" {

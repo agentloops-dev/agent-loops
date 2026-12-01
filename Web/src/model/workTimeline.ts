@@ -230,8 +230,22 @@ export function layout(lines: readonly TimelineLine[], gap = packGap): TimelineL
 
 interface PlanningBand { id: string; title: string }
 
-/** Index current goal and lane membership by epic, including links to its children. */
-export function planningBands(timeline: WorkTimeline, goals: readonly WorkGoalSummary[], lanes: readonly WorkLaneColumn[]) {
+/** Work ▸ Timeline's Goal / Lane switch (#8020): the bands of one set at a time. */
+export type TimelineGrouping = "goal" | "lane";
+export const timelineGroupings: readonly TimelineGrouping[] = ["goal", "lane"];
+export const groupingTitle: Record<TimelineGrouping, string> = { goal: "Goal", lane: "Lane" };
+
+/** The set of bands drawn (#8020): the one a person chose, else Goal, or Lane when only lanes were read. */
+export function timelineGrouping(chosen: TimelineGrouping | "", goals: boolean, lanes: boolean): TimelineGrouping {
+  return chosen || (!goals && lanes ? "lane" : "goal");
+}
+
+/** Index current goal and lane membership by epic, including links to its children. `grouping` keeps only that set's
+ * bands (#8020); none keeps both. */
+export function planningBands(timeline: WorkTimeline, goals: readonly WorkGoalSummary[], lanes: readonly WorkLaneColumn[],
+  grouping?: TimelineGrouping) {
+  if (grouping === "lane") goals = [];
+  if (grouping === "goal") lanes = [];
   const byIssue = new Map<string, number[]>();
   const documents: PlanningBand[] = [];
   const add = (id: string, title: string, refs: readonly string[]) => {

@@ -58,9 +58,9 @@ func TestLineagePlanningPoll(t *testing.T) {
 		}
 		return path
 	}
-	original := write("planning/goals/ship.md", planningGoalFixture)
-	write("planning/goals/bad-yaml.md", "---\ntype: goal\nref: [bad\n---\n")
-	write("planning/lanes/planning.md", planningLaneFixture)
+	original := write("docs/goals/ship.md", planningGoalFixture)
+	write("docs/goals/bad-yaml.md", "---\ntype: goal\nref: [bad\n---\n")
+	write("docs/lanes/planning.md", planningLaneFixture)
 	start := time.Now()
 	d.pollPlanningDocs(t.Context(), start)
 	st := d.lineage()
@@ -68,7 +68,7 @@ func TestLineagePlanningPoll(t *testing.T) {
 	goal := "github:goal:alexec/agents#ship"
 	lane := "github:lane:alexec/agents#planning"
 	initial, ok := st.Snapshot(goal)
-	if !ok || initial.Title != "Ship work" || initial.Path != "planning/goals/ship.md" {
+	if !ok || initial.Title != "Ship work" || initial.Path != "docs/goals/ship.md" {
 		t.Fatalf("goal snapshot = %+v", initial)
 	}
 	if s, ok := st.Snapshot(lane); !ok || s.Forge != "github" || s.Order != "updated-desc" ||
@@ -91,14 +91,14 @@ func TestLineagePlanningPoll(t *testing.T) {
 	if err := os.Remove(original); err != nil {
 		t.Fatal(err)
 	}
-	moved := write("planning/goals/delivery/new.md", strings.Replace(planningGoalFixture, "Ship work", "Deliver work", 1))
+	moved := write("docs/goals/delivery/new.md", strings.Replace(planningGoalFixture, "Ship work", "Deliver work", 1))
 	d.pollPlanningDocs(t.Context(), start.Add(2*time.Minute))
-	if s, ok := st.Snapshot(goal); !ok || s.Title != "Deliver work" || s.Path != "planning/goals/delivery/new.md" ||
+	if s, ok := st.Snapshot(goal); !ok || s.Title != "Deliver work" || s.Path != "docs/goals/delivery/new.md" ||
 		len(st.Snapshots()) != 2 {
 		t.Fatalf("renamed snapshot = %+v, snapshots = %+v", s, st.Snapshots())
 	}
 
-	write("planning/goals/duplicate.md", planningGoalFixture)
+	write("docs/goals/duplicate.md", planningGoalFixture)
 	d.pollPlanningDocs(t.Context(), start.Add(3*time.Minute))
 	if s, _ := st.Snapshot(goal); s.State != lineage.SnapshotDeleted {
 		t.Fatalf("ambiguous goal snapshot = %+v", s)
@@ -107,8 +107,48 @@ func TestLineagePlanningPoll(t *testing.T) {
 		t.Fatal(err)
 	}
 	d.pollPlanningDocs(t.Context(), start.Add(4*time.Minute))
-	if s, _ := st.Snapshot(goal); s.State != lineage.SnapshotOpen || s.Path != "planning/goals/duplicate.md" {
+	if s, _ := st.Snapshot(goal); s.State != lineage.SnapshotOpen || s.Path != "docs/goals/duplicate.md" {
 		t.Fatalf("goal after duplicate removed = %+v", s)
+	}
+}
+
+// A project with records in the legacy planning/ folder keeps them (#8021). Once a kind's
+// docs/ folder exists, its legacy folder is not read, so a record copied across has one ref.
+func TestLineagePlanningLegacyFolder(t *testing.T) {
+	folder := t.TempDir()
+	write := func(rel, contents string) {
+		t.Helper()
+		path := filepath.Join(folder, rel)
+		must(t, os.MkdirAll(filepath.Dir(path), 0o700))
+		must(t, os.WriteFile(path, []byte(contents), 0o600))
+	}
+	read := func() map[string]string {
+		t.Helper()
+		paths := map[string]string{}
+		err := readPlanningFolder(t.Context(), folder, wire.Ref{Provider: "folder", Topic: "mac/scratch"},
+			func(path string, s lineage.Snapshot, err error) {
+				if err != nil {
+					t.Errorf("%s: %v", path, err)
+				}
+				paths[s.Ref] = path
+			})
+		must(t, err)
+		return paths
+	}
+	goal, lane := "folder:goal:mac/scratch#ship", "folder:lane:mac/scratch#planning"
+	write("planning/goals/ship.md", planningGoalFixture)
+	write("planning/lanes/planning.md", planningLaneFixture)
+	if got := read(); len(got) != 2 || got[goal] != "planning/goals/ship.md" || got[lane] != "planning/lanes/planning.md" {
+		t.Fatalf("legacy records = %v", got)
+	}
+	write("docs/goals/ship.md", planningGoalFixture)
+	if got := read(); len(got) != 2 || got[goal] != "docs/goals/ship.md" || got[lane] != "planning/lanes/planning.md" {
+		t.Fatalf("records with docs/goals = %v", got)
+	}
+	must(t, os.RemoveAll(filepath.Join(folder, "docs")))
+	write("docs", "not a folder")
+	if got := read(); len(got) != 2 || got[goal] != "planning/goals/ship.md" {
+		t.Fatalf("records with a docs file = %v", got)
 	}
 }
 
@@ -144,12 +184,12 @@ func TestLineagePlanningFormat(t *testing.T) {
 	} {
 		t.Run(test.name, func(t *testing.T) {
 			text := strings.Replace(planningGoalFixture, test.from, test.to, 1)
-			if _, err := parsePlanningDoc([]byte(text), "planning/goals/ship.md", lineage.KindGoal, scope); err == nil {
+			if _, err := parsePlanningDoc([]byte(text), "docs/goals/ship.md", lineage.KindGoal, scope); err == nil {
 				t.Fatal("accepted invalid document")
 			}
 		})
 	}
-	s, err := parsePlanningDoc([]byte(planningGoalFixture), "planning/goals/ship.md", lineage.KindGoal, scope)
+	s, err := parsePlanningDoc([]byte(planningGoalFixture), "docs/goals/ship.md", lineage.KindGoal, scope)
 	if err != nil || s.Ref != "folder:goal:mac/scratch#ship" {
 		t.Fatalf("folder goal = %+v, %v", s, err)
 	}

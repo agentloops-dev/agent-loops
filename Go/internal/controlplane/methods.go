@@ -145,9 +145,18 @@ var own = methodSet(
 	"groups/remove",
 	"groups/set",
 	"groups/setRole",
+	"machineGroups/approveInstall",
+	"machineGroups/discover",
 	"machineGroups/get",
+	"machineGroups/history",
+	"machineGroups/installAgain",
+	"machineGroups/linkMember",
 	"machineGroups/list",
+	"machineGroups/refresh",
+	"machineGroups/register",
+	"machineGroups/remove",
 	"machineGroups/set",
+	"machineGroups/stopInstall",
 	"machines/approveJoin",
 	"machines/checkAgain",
 	"machines/deletePreview",
@@ -316,7 +325,14 @@ var writes = methodSet(
 	"groups/remove",
 	"groups/set",
 	"groups/setRole",
+	"machineGroups/approveInstall",
+	"machineGroups/installAgain",
+	"machineGroups/linkMember",
+	"machineGroups/refresh",
+	"machineGroups/register",
+	"machineGroups/remove",
 	"machineGroups/set",
+	"machineGroups/stopInstall",
 	"machines/approveJoin",
 	"machines/denyJoin",
 	"machines/detect",
@@ -419,7 +435,9 @@ func (m *Methods) Handle(method string, params json.RawMessage, from Caller) (an
 		return m.status(from), nil
 	case "maturity/complete":
 		return m.completeMaturity(ctx, params, from)
-	case "machineGroups/get", "machineGroups/list", "machineGroups/set":
+	case "machineGroups/approveInstall", "machineGroups/discover", "machineGroups/get", "machineGroups/history",
+		"machineGroups/installAgain", "machineGroups/linkMember", "machineGroups/list", "machineGroups/refresh",
+		"machineGroups/register", "machineGroups/remove", "machineGroups/set", "machineGroups/stopInstall":
 		return m.machineGroupMethod(ctx, method, params, from)
 	case "machines/list":
 		return m.hostList(from, params)

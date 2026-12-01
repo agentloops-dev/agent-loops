@@ -1010,6 +1010,16 @@ type Artifact struct {
 
 	// Total bytes in the current version, when known.
 	Size *int64 `json:"size,omitzero"`
+
+	Branches map[string]ArtifactBranchHeads `json:"branches,omitzero"`
+
+	LatestBranch *string `json:"latestBranch,omitzero"`
+}
+
+type ArtifactBranchHeads struct {
+	Head string `json:"head"`
+
+	Heads []string `json:"heads,omitzero"`
 }
 
 // A machine reads or captures a bound document in one of its joined folders.
@@ -1227,6 +1237,9 @@ type ArtifactPut struct {
 	Tombstone *bool `json:"tombstone,omitzero"`
 
 	Layers []ArtifactLayerPut `json:"layers"`
+
+	// Resolve the current competing heads on this tracked branch. Parents must match the entire current head set.
+	ResolutionBranch *string `json:"resolutionBranch,omitzero"`
 }
 
 // artifacts/put's answer.
@@ -1246,6 +1259,8 @@ type ArtifactRestore struct {
 	Version string `json:"version"`
 
 	ExpectedHead string `json:"expectedHead"`
+
+	Branch *string `json:"branch,omitzero"`
 }
 
 // One version: its manifest, as the record and the log say it.
@@ -1280,6 +1295,10 @@ type ArtifactVersion struct {
 	Enforcement *string `json:"enforcement,omitzero"`
 
 	LockMode *string `json:"lockMode,omitzero"`
+
+	Branch *string `json:"branch,omitzero"`
+
+	Revision *string `json:"revision,omitzero"`
 }
 
 // artifacts/versions's answer: newest first.
@@ -1303,6 +1322,8 @@ type ArtifactVersionsAsk struct {
 
 	// Require the artifacts feature and access to an existing project.
 	ProjectScoped *bool `json:"projectScoped,omitzero"`
+
+	Branch *string `json:"branch,omitzero"`
 }
 
 type ArtifactWriteRequest struct {
@@ -7476,6 +7497,8 @@ type ForgeStart struct {
 	Labels []string `json:"labels"`
 
 	Worktree *string `json:"worktree,omitzero"`
+
+	WorksOn []SessionRefInput `json:"worksOn,omitzero"`
 }
 
 // A move an issue's workflow allows now (#3260): its id, which forge/close takes, and its name, as Start Progress. category is the status category it goes to: new, indeterminate or done.
@@ -11166,6 +11189,12 @@ type Meeting struct {
 	// Its segments aged out (90 days): the notes and the action items stay.
 	SegmentsRemoved *bool `json:"segmentsRemoved,omitzero"`
 
+	// The meeting's Markdown file (#8016), relative to its folder, as docs/meetings/<name>.md: its notes and the issues it filed. Chosen at the first write and kept, so a new title or another meeting of the same title never moves or overwrites it. Absent before the first write.
+	NotesFile *string `json:"notesFile,omitzero"`
+
+	// Why the last write of notesFile failed; absent after a write that worked.
+	NotesFileError *string `json:"notesFileError,omitzero"`
+
 	UpdatedAt Date `json:"updatedAt"`
 }
 
@@ -11200,6 +11229,12 @@ type MeetingActionItem struct {
 	// The fields a person changed: the agent may not change them.
 	EditedByPerson []MeetingActionItemField `json:"editedByPerson,omitzero"`
 
+	FileAfter *Date `json:"fileAfter,omitzero"`
+
+	FilingRepo *string `json:"filingRepo,omitzero"`
+
+	FilingError *string `json:"filingError,omitzero"`
+
 	UpdatedAt Date `json:"updatedAt"`
 }
 
@@ -11232,6 +11267,9 @@ const MeetingActionItemStateProposed MeetingActionItemState = "proposed"
 const MeetingActionItemStateApproved MeetingActionItemState = "approved"
 const MeetingActionItemStateDismissed MeetingActionItemState = "dismissed"
 const MeetingActionItemStateFiled MeetingActionItemState = "filed"
+const MeetingActionItemStateFiling MeetingActionItemState = "filing"
+const MeetingActionItemStateCanceling MeetingActionItemState = "canceling"
+const MeetingActionItemStateClosed MeetingActionItemState = "closed"
 
 // meetings/append: the listening client's final segments. A segment with a seq after the last is new and must follow it with no gap; one with an earlier seq is a changed speaker of that segment (its text is not changed).
 type MeetingAppendRequest struct {
@@ -11364,6 +11402,9 @@ type MeetingSetActionItemRequest struct {
 	MeetingID UUID `json:"meetingID"`
 
 	Item MeetingActionItem `json:"item"`
+
+	// Cancel the pending filing or close the issue for this item.
+	Withdraw *bool `json:"withdraw,omitzero"`
 
 	// The updatedAt of the item the change was made to; absent for a new item. Refused (changedElsewhere) when the item changed since.
 	BaseUpdatedAt *Date `json:"baseUpdatedAt,omitzero"`
@@ -14258,14 +14299,17 @@ type ProviderRequest struct {
 	ID *ProviderID `json:"id,omitzero"`
 }
 
-// providers/ssh (#3398): the machine that carries a codespaces provider starts a codespace's agentsd over ssh (`start`), reads its host key (`hostKey`), installs Agents in it with a host code from the control plane (`install`, #3497), or holds an ssh session to it that GitHub counts as use while its machine works (`keepAwake`, renewed each few minutes, and `letSleep`, #4637), with the token it keeps. Its result is ProviderSSHResult.
+// providers/ssh (#3398): the machine that carries a codespaces provider starts a codespace's agentsd over ssh (`start`), reads its host key (`hostKey`), installs Agents in it with a host code from the control plane (`install`, #3497), installs Agents on a machine group's member over the carrying machine's own ssh (`installMember`, #7971, providers.carry/6), or holds an ssh session to it that GitHub counts as use while its machine works (`keepAwake`, renewed each few minutes, and `letSleep`, #4637), with the token it keeps. Its result is ProviderSSHResult.
 type ProviderSSH struct {
 	Provider ProviderID `json:"provider"`
 
 	Op string `json:"op"`
 
-	// install's host code: the codespace runs the control plane's install.sh with it, from the address and pin it names.
+	// install's and installMember's host code: the server runs the control plane's install.sh with it, from the address and pin it names.
 	HostCode *string `json:"hostCode,omitzero"`
+
+	// installMember (#8086): the member's environment runs no sessions, so install.sh gets --no-runtimes and installs the host only, with no runtime, toolset or MCP server.
+	NoRuntimes *bool `json:"noRuntimes,omitzero"`
 
 	Destination string `json:"destination"`
 
@@ -16644,9 +16688,9 @@ type SessionSecrets struct {
 	Secrets []SessionSecret `json:"secrets"`
 }
 
-// A session's summary (#7321): at most 600 characters of text, when it was written, the turn that supplied it, and the model when known.
+// A session's SITREP (#7321, #8003): at most 1,000 UTF-8 bytes of text, when it was written, the turn that supplied it, and the model when known. State writing with no text means a SITREP was asked for and has not come; failed means the ask failed and may be sent again.
 type SessionSummary struct {
-	// What is going on: two to four sentences, at most 600 characters. Empty until the first is written.
+	// The working agent's report in short sentences, at most 1,000 UTF-8 bytes. Empty until the first is written.
 	Text string `json:"text"`
 
 	// When the text was written: the view's Last update.
@@ -17740,7 +17784,7 @@ type StartRequest struct {
 	// The line the control plane made when Auto picked this machine (#5375), "Auto chose Mac mini: you last started here.": the session's chat says it first. A client sends what sessions/previewStart gave in text.
 	AutoChose *string `json:"autoChose,omitzero"`
 
-	// Puts the new session under this lead at once (#7538), with the checks of agents/setParent: a live session on this host labelled lead, within the depth and child limits.
+	// Puts the new session under this parent, with the checks of agents/setParent: a live session on this host, within the depth and child limits.
 	ParentID *UUID `json:"parentID,omitzero"`
 
 	WorksOn []SessionRefInput `json:"worksOn,omitzero"`
@@ -19454,6 +19498,15 @@ type WorkGoalSummary struct {
 	IssueRefs []string `json:"issueRefs,omitzero"`
 
 	Status WorkGoalStatus `json:"status"`
+
+	// The goal's intended outcome as Markdown (#8027). Absent when the host could not read the document.
+	Description *string `json:"description,omitzero"`
+
+	// The rest of the goal's document as Markdown, without its title and intended outcome (#8027). At most 16 KB; absent when the host could not read the document or it has nothing more.
+	Document *string `json:"document,omitzero"`
+
+	// The goal's open issues, in the work order of forge/next (#8027). Each one's blockers are empty.
+	Issues []WorkLaneIssue `json:"issues,omitzero"`
 }
 
 type WorkLaneBlocker struct {
@@ -19483,6 +19536,12 @@ type WorkLaneColumn struct {
 	Issues []WorkLaneIssue `json:"issues"`
 
 	Incomplete bool `json:"incomplete"`
+
+	// The lane's rationale as Markdown (#8027). Absent when the host could not read the document.
+	Description *string `json:"description,omitzero"`
+
+	// The rest of the lane's document as Markdown, without its title and rationale (#8027). At most 16 KB; absent when the host could not read the document or it has nothing more.
+	Document *string `json:"document,omitzero"`
 }
 
 type WorkLaneIssue struct {
@@ -19791,6 +19850,9 @@ type Workflow struct {
 
 	// When true, high-priority sessions can start during this hold.
 	HoldStartsExceptHigh *bool `json:"holdStartsExceptHigh,omitzero"`
+
+	// priority: (#8047): high, medium or low; absent for none. Each session a run starts is started with it, so it wins over the priority the session would take from its issue; set_session_priority on the session still overrides it.
+	Priority *SessionPriority `json:"priority,omitzero"`
 }
 
 type WorkflowApproval struct {
@@ -20134,6 +20196,9 @@ type WorkflowSettingsRequest struct {
 	WhenDone *string `json:"whenDone,omitzero"`
 
 	ContinueWhenBack *bool `json:"continueWhenBack,omitzero"`
+
+	// The priority: to write (#8047): high, medium or low; empty or none takes priority: out. Left out means left alone.
+	Priority *string `json:"priority,omitzero"`
 
 	// runs-on: (#1761, FR-034), which replaced hosts:: labels a machine must all have to run it: its id, its os (macos, linux), its provider, and its user's or bot's name. None runs on every machine of each person who turned it on.
 	RunsOn []string `json:"runsOn,omitzero"`

@@ -3,6 +3,7 @@ package agentsd
 import (
 	"encoding/json"
 	"fmt"
+	"slices"
 	"strings"
 
 	"github.com/agentloops-dev/agent-loops/Go/internal/agentsd/store"
@@ -169,30 +170,54 @@ func (d *Daemon) meetingNotesAdd(m wire.Meeting, a meetingNotesArgs) (string, er
 	if len(a.Items) == 0 || len(a.Items) > meetingActionsAdded {
 		return "", Invalid("add_actions takes 1 to %d items.", meetingActionsAdded)
 	}
+	d.meetingActionMu.Lock()
+	defer d.meetingActionMu.Unlock()
+	items, err := d.meetings().ActionItems(m.ID)
+	if err != nil {
+		return "", err
+	}
 	var added []wire.MeetingActionItem
 	var lines []string
+	accepted := false
 	for i, it := range a.Items {
-		item := wire.MeetingActionItem{ID: store.NewUUID(), Text: strings.TrimSpace(it.Text), Owner: it.Owner, Due: it.Due,
+		summary := strings.Join(strings.Fields(it.Text), " ")
+		match := slices.IndexFunc(items, func(item wire.MeetingActionItem) bool {
+			return strings.EqualFold(strings.Join(strings.Fields(item.Text), " "), summary)
+		})
+		if match >= 0 {
+			accepted = true
+			lines = append(lines, fmt.Sprintf("Item %d is already action item %s.", i+1, items[match].ID))
+			continue
+		}
+		at := nowFunc()
+		item := wire.MeetingActionItem{ID: store.NewUUID(), Text: summary, FileAfter: new(wire.DateOf(at.Add(meetingActionDelay))),
 			Quote: it.Quote, SegmentSeqs: it.SegmentSeqs, State: wire.MeetingActionItemStateProposed}
 		if item.SegmentSeqs == nil {
 			item.SegmentSeqs = []int64{}
 		}
-		kept, err := d.meetings().SetActionItem(m.ID, item, nil, wire.MeetingAuthorAgent, nowFunc())
+		kept, err := d.meetings().SetActionItem(m.ID, item, nil, wire.MeetingAuthorAgent, at)
 		if err != nil {
 			lines = append(lines, fmt.Sprintf("Item %d (%q) was refused: %s", i+1, it.Text, err.Error()))
 			continue
 		}
+		accepted = true
 		added = append(added, kept)
+		items = append(items, kept)
+		d.scheduleMeetingAction(kept, kept.FileAfter.Time().Sub(at))
 		lines = append(lines, fmt.Sprintf("Item %d (%q) is action item %s.", i+1, kept.Text, kept.ID))
 	}
-	if len(added) == 0 {
+	if !accepted {
 		return "", Invalid("%s", strings.Join(lines, "\n"))
 	}
-	d.sayMeeting(m.ID, nil, added)
+	if len(added) > 0 {
+		d.sayMeeting(m.ID, nil, added)
+	}
 	return strings.Join(lines, "\n"), nil
 }
 
 func (d *Daemon) meetingNotesUpdate(m wire.Meeting, a meetingNotesArgs) (string, error) {
+	d.meetingActionMu.Lock()
+	defer d.meetingActionMu.Unlock()
 	if a.ID == "" {
 		return "", Invalid("update_action needs the id of the action item.")
 	}
@@ -208,6 +233,9 @@ func (d *Daemon) meetingNotesUpdate(m wire.Meeting, a meetingNotesArgs) (string,
 	}
 	if item == nil {
 		return "", Invalid("the meeting has no action item %s.", a.ID)
+	}
+	if item.FileAfter != nil && (a.State != nil || a.Issue != nil) {
+		return "", Invalid("The app manages filing for this action item.")
 	}
 	if a.Text != nil {
 		item.Text = strings.TrimSpace(*a.Text)

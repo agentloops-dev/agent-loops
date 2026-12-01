@@ -26,7 +26,7 @@ func TestWorkLaneBoardUsesDocumentFiltersAndCurrentBlockers(t *testing.T) {
 	}
 	must(t, os.MkdirAll(filepath.Join(folder, ".agents"), 0o700))
 	must(t, os.WriteFile(filepath.Join(folder, folderConfig), []byte(`{"project":"p1"}`), 0o600))
-	dir := filepath.Join(folder, "planning", "lanes")
+	dir := filepath.Join(folder, "docs", "lanes")
 	must(t, os.MkdirAll(dir, 0o700))
 	doc := func(name, title, query, order string) {
 		t.Helper()
@@ -93,6 +93,9 @@ func TestWorkLaneBoardUsesDocumentFiltersAndCurrentBlockers(t *testing.T) {
 	}
 	assertOrder(board.Lanes[0], 11, 10, 12)
 	assertOrder(board.Lanes[1], 13, 11)
+	if lane := board.Lanes[0]; deref(lane.Description) != "Sort the known issues." || lane.Document != nil {
+		t.Fatalf("lane text: description %q, document %v", deref(lane.Description), lane.Document)
+	}
 	blockers := board.Lanes[0].Issues[0].Blockers
 	if len(blockers) != 1 || len(blockers[0].Lanes) != 1 || blockers[0].Lanes[0].Title != "Quality" ||
 		len(board.Lanes[1].Issues[1].Blockers) != 0 {

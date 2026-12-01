@@ -10,7 +10,7 @@ import SwiftUI
 /// `machine/usage` when it opens and every few seconds while it is open, never otherwise.
 /// A machine a provider made has its provider's options and Unlink here (#3975: Settings ▸
 /// Machines lists no machines now). This Mac's own
-/// settings stay in Settings ▸ Machines; Settings… goes there. The web page draws the same in Web/src/views/MachinePage.tsx.
+/// settings stay in Settings ▸ Machines ▸ This Mac; Settings… goes there. The web page draws the same in Web/src/views/MachinePage.tsx.
 struct MachinePage: View {
     @Environment(AppModel.self) private var model
     @Environment(\.openSettings) private var openSettings
@@ -51,7 +51,7 @@ struct MachinePage: View {
                         model.settingsPaneAsked = .machines
                         openSettings()
                     }
-                    .help("\(name)’s sleep, backups and desktop control, in Settings ▸ Machines")
+                    .help("\(name)’s sleep, backups and desktop control, in Settings ▸ Machines ▸ This Mac")
                 }
             }
             .padding(.horizontal, 24)
@@ -68,7 +68,10 @@ struct MachinePage: View {
                                             readAt: model.machineSetupReadAt,
                                             onDelete: { Task { await model.deleteMachine(host) } },
                                             onRootCommand: { rootSheet = .command(failed: true) },
-                                            onRootLog: { rootSheet = .log }) {
+                                            onRootLog: { rootSheet = .log },
+                                            userSetup: model.showsMachineScripts(host) ? {
+                                                AnyView(MachineScriptsSection(host: host, row: row))
+                                            } : nil) {
                             MachineSignInCards(host: host)
                         }
                         // From a warm pool, or a claim that found it empty (#5366, board 4).
@@ -81,9 +84,9 @@ struct MachinePage: View {
                        row.workspace == nil, row.platform.lowercased().hasPrefix("linux"), model.host(host, has: Capability.machineRootSetup1) {
                         OwnServerRootSection(name: name) { rootSheet = .command(failed: false) }
                     }
-                    // The person's setup.sh: what it ran, Send Set-up… and Run Again (#7155).
-                    if let row = model.hosts.controlRows[host], model.showsMachineScripts(host) {
-                        MachineScriptsSection(host: host, row: row)
+                    if let row = model.hosts.controlRows[host], model.showsMachineScripts(host),
+                       MachineScriptWords.step(row.setup) == nil, row.setup.map(MachineSetupWords.isReady) ?? true {
+                        Section("Your set-up") { MachineScriptsSection(host: host, row: row) }
                     }
                     // It runs the control plane too: its level and figures, for an admin (#6591).
                     if model.runsControlPlane(host) { ControlPlaneSection(host: host) }

@@ -1,12 +1,7 @@
 import AgentsKitCore
 import SwiftUI
 
-/// "Your scripts" on a machine's page (#7155, gate 2 of #7151, boards *page done*, *page changed*
-/// and *page sender offline*): what the machine ran of the person's `setup.sh`, against the file
-/// on this Mac, the machine that sends it, with Send Set-up… and Run Again. Under the steps, as
-/// those fold into one line after 24 hours and a changed script must still show. Read with
-/// `setup/scripts` when the page opens, so it says how old that read is. Behind the flag
-/// machine-setup; the Mac only (web: #7160; the Remote does not have it).
+/// Approval and rerun controls for setup.sh, under Your set-up.
 struct MachineScriptsSection: View {
     @Environment(AppModel.self) private var model
     let host: MachineRef
@@ -19,29 +14,15 @@ struct MachineScriptsSection: View {
 
     private var sender: String { model.hosts.label(.mac) }
     private var step: DaemonAPI.MachineSetupStep? { MachineScriptWords.step(row.setup) }
-    private var rootStep: DaemonAPI.MachineSetupStep? { row.setup?.steps.first { $0.id == "root" } }
 
     var body: some View {
-        Section {
+        VStack(alignment: .leading, spacing: 4) {
             if let failure, scripts == nil {
                 Text(failure).foregroundStyle(.secondary)
-            } else if scripts == nil {
-                ProgressView()
-            } else {
-                if let rootStep, rootStep.state == .done {
-                    rowView(name: "root.sh", note: nil, line: "Ran \(Self.when(rootStep)), as root.") { EmptyView() }
-                }
-                setupRow
             }
-        } header: {
-            HStack {
-                Text("Your scripts")
-                Spacer()
-                if let readAt {
-                    LastUpdateTimeline(read: readAt) { now in
-                        Text(LastUpdate.line(since: readAt, now: now)).appText(.fine).foregroundStyle(.secondary)
-                    }
-                }
+            setupRow
+            if let readAt {
+                LastUpdateText(read: readAt)
             }
         }
         .task(id: host) { await read() }
@@ -65,16 +46,16 @@ struct MachineScriptsSection: View {
                     line: "Sends when \(pending.waitsFor) is back. \(row.name) keeps the one it has.") {
                 Button("Cancel Send") { model.setupSends.cancel(host) }
             }
-        } else {
-            // A send whose tries stopped says why (#7547); Send Set-up… goes again.
+        } else if step == nil || step?.state == .done || step?.state == .failed {
             rowView(name: "setup.sh", note: pending?.note ?? MachineScriptWords.note(standing, sender: sender), noteTint: .warning,
                     line: pending?.ended ?? MachineScriptWords.line(standing, step: step, machine: row.name, sender: sender)) {
-                if let script, script.present, script.text != nil {
+                if let script, script.present, script.text != nil,
+                   step == nil || step?.state == .failed && step?.hash != script.hash || standing == .changed {
                     Button("Send Set-up…") { sending = script }
                         .modifier(MainButton(isMain: MachineScriptWords.sendIsMain(standing)))
                         .help("Send \(sender)’s setup.sh to \(row.name), and run it there")
                 }
-                if MachineScriptWords.canRunAgain(standing) {
+                if step?.hash != nil, MachineScriptWords.canRunAgain(standing) {
                     Button("Run Again") { Task { await model.runSetupAgain(host) } }
                         .help("Run the setup.sh that \(row.name) has again. It must be safe to run again.")
                 }
@@ -95,11 +76,6 @@ struct MachineScriptsSection: View {
             Spacer(minLength: 8)
             buttons()
         }
-    }
-
-    static func when(_ step: DaemonAPI.MachineSetupStep) -> String {
-        guard let at = step.endedAt ?? step.startedAt else { return "" }
-        return at.formatted(date: .abbreviated, time: .shortened)
     }
 
     private func read() async {

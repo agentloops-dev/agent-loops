@@ -10,6 +10,7 @@ import (
 	"strings"
 
 	"github.com/agentloops-dev/agent-loops/Go/internal/blobstore"
+	"github.com/agentloops-dev/agent-loops/Go/internal/controlplane/store"
 )
 
 const (
@@ -139,14 +140,20 @@ func (s *Store) captured(ctx context.Context, rec *Record, p Put) (Version, bool
 // of one branch's conflicting heads as parents.
 func sourceForResolution(rec *Record, p Put) (Put, error) {
 	if rec == nil || rec.Source == nil || rec.Source.Mode != Tracked || p.Source != nil || p.Tombstone {
+		if p.ResolutionBranch != "" {
+			return p, ErrInvalid
+		}
 		return p, nil
 	}
 	for branch, heads := range rec.Branches {
-		if len(heads.Heads) > 1 && len(heads.Heads) == len(p.Parents) &&
+		if (p.ResolutionBranch == "" || branch == p.ResolutionBranch) && !rec.Deleted && len(heads.Heads) > 1 && len(heads.Heads) == len(p.Parents) &&
 			!slices.ContainsFunc(heads.Heads, func(head blobstore.Digest) bool { return !slices.Contains(p.Parents, head) }) {
 			p.Source, p.Branch = rec.Source, branch
 			return p, p.checkSource()
 		}
+	}
+	if p.ResolutionBranch != "" {
+		return p, &store.ConflictError{Key: p.ID}
 	}
 	return p, fmt.Errorf("%w: use all conflicting heads of one branch", ErrInvalid)
 }

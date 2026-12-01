@@ -1,6 +1,6 @@
 // A lead's sidebar row (#3270, spec 3265), as the window's LeadProgress: a session labelled lead
 // that works on an epic shows the epic's progress after its title, "Work pages lead · 5/7". The
-// epic is the issue the session works on (lineage, from its #<n> label); the figures are its
+// epic is the issue the session works on (from Lineage); the figures are its
 // plan's children closed of all of them, as the Plan section's header.
 import type { Agent, ForgePlan, LineageLink, LineageNode } from "../protocol/generated";
 import { sessionIdOf } from "../protocol/ref";

@@ -3,7 +3,7 @@ import SwiftUI
 
 /// The Dashboard (#5511, PoC #5534): one place to see what is being worked on, on this Mac. The
 /// counts on top, the epics' cards with their progress, then a row per work item under Needs you,
-/// Working and Waiting (#5698), each with its sessions, its pull request and checks; finished work leaves (#5695).
+/// Working, Waiting (#5698) and Done (finished, not read yet; #5850), each with its sessions, its pull request and checks; finished work leaves (#5695).
 /// What waits on the person is answered on its row, with the chat's own cards. A row's title
 /// opens its Work page; a session opens its chat. No releases and no cost (Alex, 2026-11-14).
 ///
@@ -11,20 +11,34 @@ import SwiftUI
 /// read when the page opens and each minute after, and "Last update" says when (#5139).
 ///
 /// The Mac window's for now: the web page follows in #5536 and the Remote in #5537.
+/// The board's holds, in a box so building the board in `body` can update them (#5770).
+final class DashboardHold {
+    var value = Dashboard.Hold()
+}
+
 struct DashboardView: View {
     @Environment(AppModel.self) private var model
+    @Environment(\.openWindow) private var openWindow
+    @Environment(\.showMainWindow) private var showMainWindow
     @State private var forge = DashboardForge()
     /// A count on top picked: only its section is listed. Nil lists them all.
     @State private var only: Dashboard.Section?
 
+    /// What each row is shown under: a row moves to its new section after 2 seconds (#5770).
+    @State private var hold = DashboardHold()
+    /// Changes when a move falls due, so the board is built again then.
+    @State private var tick = 0
+
     private var board: Dashboard.Board {
-        Dashboard.board(agents: model.agents.filter { $0.host == .mac }, group: { model.work.group(of: $0) },
-                        asks: { hasCard($0.id) },
-                        issues: forge.issues, pulls: forge.pulls, epics: forge.epics)
+        _ = tick
+        return Dashboard.board(agents: model.agents.filter { $0.host == .mac }, group: { model.work.group(of: $0) },
+                               asks: { hasCard($0.id) },
+                               issues: forge.issues, pulls: forge.pulls, epics: forge.epics, hold: &hold.value)
     }
 
     var body: some View {
         let board = board
+        let due = hold.value.nextDue
         ScrollView {
             VStack(alignment: .leading, spacing: 20) {
                 header
@@ -44,9 +58,16 @@ struct DashboardView: View {
             }
             .frame(maxWidth: 1000, alignment: .leading)
             .padding(24)
-            .frame(maxWidth: .infinity, alignment: .leading)
+            .frame(maxWidth: .infinity, alignment: .center)
         }
         .navigationTitle("Dashboard")
+        .animation(.default, value: board.rows.mapValues { $0.map(\.id) })
+        .task(id: due) {
+            // A row that changed state moves to its new section when its 2 seconds end (#5770).
+            guard let due else { return }
+            try? await Task.sleep(for: .seconds(max(0.05, due.timeIntervalSinceNow)))
+            if !Task.isCancelled { tick += 1 }
+        }
         .task(id: model.firstListDrawn) {
             // Each minute while the page is open: the forge's state moves with no event here. The first read waits
             // for the sessions' first list (#6311): the Dashboard is the page a window opens on.
@@ -82,7 +103,7 @@ struct DashboardView: View {
         .padding(.top, 40)
     }
 
-    /// ✋ 2 need you · ● 3 working · the beacon and 2 waiting: each one lists only its section.
+    /// ✋ 2 need you · ● 3 working · the beacon and 2 waiting · ✓ 2 done: each one lists only its section.
     private func counts(_ board: Dashboard.Board) -> some View {
         HStack(spacing: 10) {
             ForEach(Dashboard.Section.allCases) { section in
@@ -117,7 +138,7 @@ struct DashboardView: View {
             HStack(spacing: 10) {
                 ForEach(epics) { epic in
                     DashboardEpicCard(epic: epic) {
-                        model.showWork(WorkPlace(kind: .issue, ref: epic.node.ref))
+                        model.showWorkFromDashboard(WorkPlace(kind: .issue, ref: epic.node.ref), ownWindow: showMainWindow != nil, opening: openWindow)
                     }
                     // Work off (#6572): there is no page to open.
                     .allowsHitTesting(model.flags.isOn(.work))
@@ -191,6 +212,7 @@ extension Dashboard.Section {
         case .needsYou: .needsYou
         case .working: .working
         case .waiting: .waiting
+        case .done: .done
         }
     }
 
@@ -199,6 +221,7 @@ extension Dashboard.Section {
         case .needsYou: n == 1 ? "needs you" : "need you"
         case .working: "working"
         case .waiting: "waiting"
+        case .done: "done"
         }
     }
 }
@@ -296,6 +319,8 @@ private struct DashboardEpicsLoading: View {
 /// anything; its sessions under it, and under a session that waits on the person, its cards.
 private struct DashboardRow: View {
     @Environment(AppModel.self) private var model
+    @Environment(\.openWindow) private var openWindow
+    @Environment(\.showMainWindow) private var showMainWindow
     let item: Dashboard.Item
     let epicTitle: String?
     /// The session whose card takes the keys, of the whole page.
@@ -329,7 +354,7 @@ private struct DashboardRow: View {
                     .padding(.leading, 24)
             }
             ForEach(item.sessions) { session in
-                DashboardSessionLine(session: session)
+                DashboardSessionLine(session: session, rowMark: item.mark)
                 if session.mark == .needsYou {
                     DashboardCards(agentID: session.agent.id)
                         .environment(\.cardKeys, session.agent.id == keysFor)
@@ -351,7 +376,7 @@ private struct DashboardRow: View {
                 .buttonStyle(.plain)
                 .help("Open \(item.refText ?? item.title) in Work")
         } else if item.subject == .session, let session = item.sessions.first {
-            Button { model.openAgent(session.agent.id) } label: { Text(item.title).lineLimit(1) }
+            Button { model.openSessionFromDashboard(session.agent.id, ownWindow: showMainWindow != nil, opening: openWindow) } label: { Text(item.title).lineLimit(1) }
                 .buttonStyle(.plain)
                 .help("Open its chat")
         } else {
@@ -360,7 +385,8 @@ private struct DashboardRow: View {
     }
 
     private func open(_ node: DaemonAPI.LineageNode) {
-        model.showWork(WorkPlace(kind: node.kind == "pr" ? .pr : .issue, ref: node.ref))
+        model.showWorkFromDashboard(WorkPlace(kind: node.kind == "pr" ? .pr : .issue, ref: node.ref),
+                                    ownWindow: showMainWindow != nil, opening: openWindow)
     }
 }
 
@@ -413,13 +439,20 @@ private struct DashboardPullChip: View {
 /// anything. Opens its chat.
 private struct DashboardSessionLine: View {
     @Environment(AppModel.self) private var model
+    @Environment(\.openWindow) private var openWindow
+    @Environment(\.showMainWindow) private var showMainWindow
     let session: Dashboard.Session
+    /// The row's own mark: the line draws its mark only when it differs, so an icon shows once (#5807).
+    let rowMark: Dashboard.Mark
 
     var body: some View {
         let agent = session.agent
-        Button { model.openAgent(agent.id) } label: {
+        Button { model.openSessionFromDashboard(agent.id, ownWindow: showMainWindow != nil, opening: openWindow) } label: {
             HStack(alignment: .center, spacing: 8) {
+                // Hidden, not removed, so the titles stay in line; the status text says the state.
                 DashboardMark(mark: session.mark, agent: session.agent)
+                    .opacity(session.mark == rowMark ? 0 : 1)
+                    .accessibilityHidden(session.mark == rowMark)
                 Text(title(agent)).lineLimit(1)
                 // High or low (#5849), as the session list marks it.
                 if let chip = WorkPriorityChip(agent) { chip }

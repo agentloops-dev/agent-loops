@@ -20,6 +20,12 @@ public extension DaemonAPI {
         public let unresolved: Int
         public let issueRefs: [String]?
         public let status: WorkGoalStatus
+        /// The intended outcome, as Markdown (#8027).
+        public let description: String?
+        /// The rest of the document, without its title and intended outcome (#8027).
+        public let document: String?
+        /// The open issues, in the work order of forge/next (#8027).
+        public let issues: [WorkLaneIssue]?
 
         public var id: String { ref }
     }

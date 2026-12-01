@@ -23,10 +23,19 @@ struct ControlProvidersPage: View {
     @State private var madeByDroplet: Set<String> = []
     /// Reconnect… on an OAuth provider's card (#6074, W6).
     @State private var reconnecting: DaemonAPI.ProviderSummary?
+    /// A machine group's page, open in place of the providers (#7972).
+    @State private var openGroup: String?
+    /// Machine groups are in work (#7972): off until the person turns them on.
+    @AppStorage(FeatureFlag.machineGroups.key, store: WindowDefaults.store) private var groupsOn = false
+
+    /// Whether this page draws machine groups: the flag is on and the control plane has them.
+    private var showsGroups: Bool { groupsOn && control.machineGroups.here }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 14) {
-            if let off = control.providersOff {
+            if showsGroups, let openGroup {
+                MachineGroupPage(control: control, id: openGroup) { self.openGroup = nil }
+            } else if let off = control.providersOff {
                 Text(off)
                     .appText(.supporting).foregroundStyle(.secondary)
                     .fixedSize(horizontal: false, vertical: true)
@@ -55,6 +64,8 @@ struct ControlProvidersPage: View {
         }
         // Lists every provider again when the page opens (FR-004).
         .task { await control.listMachinesAgain() }
+        // The machine groups from the control plane's records (#7972), never a live call.
+        .task(id: showsGroups) { if showsGroups { await control.machineGroups.load() } }
         // The warm pools, read again every 30 s while the page is open: their machines set
         // themselves up and are claimed (#5366). The section says when it last read them.
         .task {
@@ -190,6 +201,10 @@ struct ControlProvidersPage: View {
             if OneClickMake.offers(provider) {
                 Divider()
                 NewDropletRow(control: control, provider: provider, change: { making = provider }, made: $madeByDroplet)
+            }
+            // A provider with the groups tools lists its autoscale pools (#7972).
+            if showsGroups, provider.capabilities.contains("groups") {
+                MachineGroupRows(control: control, provider: provider) { openGroup = $0 }
             }
             ForEach(provider.workspaces) { workspace in
                 Divider()

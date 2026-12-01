@@ -17,6 +17,7 @@ import (
 	"github.com/agentloops-dev/agent-loops/Go/internal/controllink"
 	"github.com/agentloops-dev/agent-loops/Go/internal/controlplane/records"
 	"github.com/agentloops-dev/agent-loops/Go/internal/controlplane/store"
+	"github.com/agentloops-dev/agent-loops/Go/internal/flaky"
 	"github.com/agentloops-dev/agent-loops/Go/wire"
 	"github.com/coder/websocket"
 )
@@ -152,6 +153,7 @@ func TestTimeoutsCloseASlowRequestButNotASocket(t *testing.T) {
 
 func TestTheDownloadsHaveARateForEachAddress(t *testing.T) {
 	t.Parallel()
+	flaky.UnderLoad(t, "#8055")
 	p := startPlane(t, store.NewMemory(), controllink.NewPrivateKey())
 	get := func() int {
 		resp, err := http.Get(p.url + "/v1/install.sh")

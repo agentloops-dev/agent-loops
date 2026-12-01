@@ -801,7 +801,7 @@ func (d *Daemon) continueInNew(r wire.ContinueInNewRequest) (wire.UUID, error) {
 	}
 	start := wire.StartRequest{RuntimeID: a.RuntimeID, Cwd: cwd, Prompt: prompt, Attachments: []wire.Attachment{},
 		StartOptions: a.StartOptions, AdditionalDirectories: a.AdditionalDirectories, McpServers: a.McpServers,
-		RequestID: r.RequestID, Sandbox: a.SandboxOverride, Labels: labels, AccountID: r.AccountID}
+		RequestID: r.RequestID, Sandbox: a.SandboxOverride, Labels: labels, WorksOn: personWorkRefs(a), AccountID: r.AccountID}
 	// Continue on Auto (#2658, FR-022): an Auto session whose runtime ran out carries on where
 	// Auto would start one now, with its values; its own runtime's options stay behind.
 	if r.Auto != nil && *r.Auto && a.Auto != nil {
@@ -865,7 +865,7 @@ func (d *Daemon) continueInNewSession(r wire.ContinueInNewSessionRequest) (wire.
 	start := continuationStart(a, r.RequestID)
 	// The new session keeps this one's levels, so Approve for me stays Approve for me.
 	start.Levels = d.carriedLevels(a)
-	id, err := d.start(start)
+	id, err := d.startInsteadOfWaiting(a, start)
 	if err != nil {
 		return "", err
 	}
@@ -880,6 +880,24 @@ func (d *Daemon) continueInNewSession(r wire.ContinueInNewSessionRequest) (wire.
 		return "", err
 	}
 	return id, nil
+}
+
+// startInsteadOfWaiting starts the session that carries on a's work. The chat stops
+// waiting for its allowance first (#8046): a first turn that works on the same credential
+// sends on every waiting chat (allowanceBack), and would resume this one before it is
+// archived. A start that fails gives the wait back.
+func (d *Daemon) startInsteadOfWaiting(a *wire.Agent, start wire.StartRequest) (wire.UUID, error) {
+	wait := a.ContinueWhenBack
+	if wait == nil {
+		return d.start(start)
+	}
+	d.change(a.ID, func(a *wire.Agent) { a.ContinueWhenBack = nil })
+	id, err := d.start(start)
+	if err != nil {
+		d.change(a.ID, func(a *wire.Agent) { a.ContinueWhenBack = wait })
+		d.armContinue(a.ID, *wait)
+	}
+	return id, err
 }
 
 func continuationStart(a *wire.Agent, requestID *wire.UUID) wire.StartRequest {
@@ -936,7 +954,7 @@ func (d *Daemon) continueInFolder(r wire.ContinueInFolderRequest) (wire.UUID, er
 	}
 	id, err := d.start(wire.StartRequest{RuntimeID: a.RuntimeID, Cwd: store.FolderURL(folder), Prompt: prompt,
 		Attachments: r.Attachments, StartOptions: a.StartOptions, AdditionalDirectories: a.AdditionalDirectories,
-		McpServers: a.McpServers, RequestID: r.RequestID, Sandbox: a.SandboxOverride, Labels: labels, AccountID: a.AccountID})
+		McpServers: a.McpServers, RequestID: r.RequestID, Sandbox: a.SandboxOverride, Labels: labels, WorksOn: personWorkRefs(a), AccountID: a.AccountID})
 	if err != nil {
 		return "", err
 	}

@@ -212,6 +212,46 @@ func (d *Daemon) failAllowanceHandoff(a *wire.Agent, err error) {
 	d.agentEnded(a.ID)
 }
 
+const (
+	firstOutputUnknown int32 = iota
+	firstOutputSeen
+	firstOutputNotLooked
+)
+
+// noteFirstOutput accepts a replacement at the first output of its first prompt (#8037):
+// a message, a thought, a tool call or a card. The runtime has then taken the turn, so
+// the predecessor is archived, the parent told and the link shown while the turn still
+// runs. It looks at the record once a live; a session that is not a replacement still to
+// be accepted is not looked at again.
+func (l *live) noteFirstOutput() {
+	if l.firstOutput.Load() != firstOutputUnknown {
+		return
+	}
+	d := l.d
+	a := d.Store.Agent(l.id)
+	if a == nil || a.PredecessorID == nil || d.allowanceFirstTurnAccepted(a) {
+		l.firstOutput.Store(firstOutputNotLooked)
+		return
+	}
+	// Output before the first prompt went is not its answer.
+	if a.HandoffDispatchStarted == nil || !*a.HandoffDispatchStarted {
+		return
+	}
+	if !l.firstOutput.CompareAndSwap(firstOutputUnknown, firstOutputSeen) {
+		return
+	}
+	// Archiving the predecessor and telling the parent wait for no runtime update.
+	d.goJob("accept allowance continuation", func() {
+		d.settleAllowanceFirstTurn(d.Store.Agent(l.id), true, false)
+	})
+}
+
+// acceptedByOutput is whether the first prompt had output before its turn ended, so a
+// stop or a later limit still leaves the replacement accepted.
+func (l *live) acceptedByOutput() bool {
+	return l.firstOutput.Load() == firstOutputSeen
+}
+
 func (d *Daemon) settleAllowanceFirstTurn(next *wire.Agent, accepted, refused bool) {
 	if next == nil || next.PredecessorID == nil || d.allowanceFirstTurnAccepted(next) {
 		return

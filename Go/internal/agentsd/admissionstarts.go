@@ -34,7 +34,9 @@ func (d *Daemon) admissionStartID(request wire.UUID) wire.UUID {
 	sum := sha256.Sum256([]byte(d.Store.RootID + "/session-admission/" + strings.ToLower(string(request))))
 	sum[6] = sum[6]&0x0f | 0x80
 	sum[8] = sum[8]&0x3f | 0x80
-	return wire.UUID(fmt.Sprintf("%x-%x-%x-%x-%x", sum[:4], sum[4:6], sum[6:8], sum[8:10], sum[10:16]))
+	// Upper case, as the store keys and the wire write every session ID (#8080): the file
+	// name and the ID inside it then agree on a case-sensitive disk.
+	return wire.UUID(fmt.Sprintf("%X-%X-%X-%X-%X", sum[:4], sum[4:6], sum[6:8], sum[8:10], sum[10:16]))
 }
 
 func (d *Daemon) admissionStartPath(id wire.UUID) string {
@@ -186,6 +188,16 @@ func (d *Daemon) findAdmissionStart(id wire.UUID) *pendingAdmissionStart {
 	return &start
 }
 
+// pendingStartNamed is the pending start whose ID is name, in any case, or nil (#8080).
+func (d *Daemon) pendingStartNamed(name string) *pendingAdmissionStart {
+	for _, id := range []string{name, strings.ToUpper(name), strings.ToLower(name)} {
+		if start := d.findAdmissionStart(wire.UUID(id)); start != nil {
+			return start
+		}
+	}
+	return nil
+}
+
 // compatibilityRow lets clients using agents/list read pending starts without
 // putting them in the live session store or the total count.
 func (p pendingAdmissionStart) compatibilityRow() wire.Agent {
@@ -214,10 +226,17 @@ func (d *Daemon) identifyAdmissionStart(a *wire.Agent, request wire.StartRequest
 // saveAdmittedStart keeps the admission and parent locks through the durable save.
 // A nonempty returned ID is an earlier start with the same request ID.
 func (d *Daemon) saveAdmittedStart(a *wire.Agent, r wire.StartRequest, pending pendingAdmissionStart, by startedBy, at wire.Date) (wire.UUID, bool, error) {
-	if r.ParentID != nil {
+	starterPlacement := a.Parent == nil && a.StartedByAgent != nil && by.queued == nil && by.replaces == nil
+	if r.ParentID != nil || starterPlacement {
 		d.parentMu.Lock()
 		defer d.parentMu.Unlock()
-		if err := d.startUnder(a, *r.ParentID, at); err != nil {
+		var err error
+		if r.ParentID != nil {
+			err = d.startUnder(a, *r.ParentID, at)
+		} else {
+			err = d.startWithStarter(a, at)
+		}
+		if err != nil {
 			return "", false, err
 		}
 	}

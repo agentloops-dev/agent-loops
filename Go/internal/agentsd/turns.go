@@ -36,6 +36,8 @@ type live struct {
 	// elicitations is the forms it is waiting on (elicitations.go).
 	elicitations map[wire.UUID]*pendingElicitation
 	stop         context.CancelFunc
+	// turnDone is closed when the turn in flight is stopped or ends.
+	turnDone <-chan struct{}
 	// inTurn is whether a turn is in flight: a form is asked only in one.
 	inTurn bool
 	// stopEarly is a stop that came after kick and before the turn began (#3621): turn
@@ -107,6 +109,10 @@ type live struct {
 	denied string
 	// lastUpdate is when the runtime last sent a session/update (opencoderefusal.go).
 	lastUpdate atomic.Int64
+	// firstOutput is what this live knows of the first output of an allowance
+	// replacement's first prompt (allowancehandoff.go, #8037): firstOutputUnknown until
+	// it looks, then seen, or none to look for.
+	firstOutput atomic.Int32
 	// noticeTurn is the prompt entry of a turn that told parent notices (#7538), until the
 	// runtime answers it.
 	noticeTurn atomic.Pointer[wire.UUID]
@@ -254,8 +260,8 @@ func (d *Daemon) editAgentRecord(id wire.UUID, moveOn, mayUnarchive bool, edit f
 	if told := d.changeTold; told != nil {
 		told(*a)
 	}
-	d.tellChanged(*a, &before)
 	d.noteLineage(&before, *a)
+	d.tellChanged(*a, &before)
 	d.folderChanged(folderPath(a))
 	// A folder quiet after working says folder.idle (#1368).
 	if before.State != a.State {
@@ -420,8 +426,8 @@ func (d *Daemon) materializeStart(r, original wire.StartRequest, by startedBy, p
 	}
 	saved = true
 	d.actedOn(a.ID, by.actor)
-	d.tellChanged(a, nil)
 	d.noteLineage(nil, a)
+	d.tellChanged(a, nil)
 	d.folderChanged(folderPath(&a))
 	d.recordStartNotes(a.ID, r, wt, pick, policyNote)
 	if r.Purpose == nil {
@@ -454,6 +460,9 @@ func (d *Daemon) prepareStartedRefs(a *wire.Agent, by startedBy, edit wire.SetRe
 		evidence = d.refEvidence(by.queued)
 	} else if a.LegacyRefScope == nil {
 		a.LegacyRefScope = d.startRefScope(folderPath(a))
+	}
+	if by.queued == nil && by.replaces == nil {
+		removeConflictingStartLabels(a, add)
 	}
 	migrateRefLabels(a, evidence)
 	_, err := applyRefChanges(a, edit, by.owner, add, remove)
@@ -578,6 +587,7 @@ func (d *Daemon) newStartedAgent(r wire.StartRequest, by startedBy, path string,
 		a.PrioritySet, a.Priority, a.PrioritySource = q.PrioritySet, q.Priority, q.PrioritySource
 		a.WorksOn, a.RefsRevision, a.UnresolvedRefs = q.WorksOn, q.RefsRevision, q.UnresolvedRefs
 		a.LegacyRefScope, a.RemovedWorkRefs = q.LegacyRefScope, q.RemovedWorkRefs
+		a.Parent, a.ParentNotices = q.Parent, q.ParentNotices
 	}
 	if title != "" && a.Title == nil {
 		a.Title = &title
@@ -805,6 +815,9 @@ func (l *live) turn() bool {
 	ctx, cancel := context.WithCancel(d.ctx)
 	noSession, early := l.resetForTurn(cancel)
 	defer cancel()
+	l.mu.Lock()
+	l.turnDone = ctx.Done()
+	l.mu.Unlock()
 	// Stopped before the turn began: it ends cancelled, as a stop while it got ready.
 	if early {
 		cancel()
@@ -865,8 +878,8 @@ func (l *live) turn() bool {
 	if a.Purpose == nil && d.flagOn(summaryFlag) {
 		l.beginSummaryTurn(turnEntry)
 		defer l.beginSummaryTurn("")
-		bs = append([]wire.ContentBlock{textBlock("Call update_session_summary with turn " + string(turnEntry) +
-			" when you reach a milestone, hit or clear a blocker, or need the person to act. Give the current status and next step before waiting.")}, bs...)
+		defer l.endSitrepRequest(q.ID)
+		bs = append([]wire.ContentBlock{textBlock("Call update_session_summary with turn " + string(turnEntry) + sitrepBrief)}, bs...)
 	}
 	bs, s, stopped := l.addTurnBrief(bs)
 	if stopped || s == nil {
@@ -884,6 +897,13 @@ func (l *live) turn() bool {
 	// runtime says (#999, FR-019), also from a runtime that says nothing.
 	d.recordTurnUsage(l.id, r)
 	return l.endAnsweredTurn(a, r)
+}
+
+// turnDoneSignal is closed when the turn in flight is stopped or ends; nil outside a turn.
+func (l *live) turnDoneSignal() <-chan struct{} {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	return l.turnDone
 }
 
 // resetForTurn sets up the turn's state on l, with cancel as its stop. It returns
@@ -1388,7 +1408,7 @@ func (d *Daemon) end(l *live, s wire.AgentState, why wire.EndedReason) {
 	}
 	why = d.endedReasonFor(l.id, s, why)
 	before := d.Store.Agent(l.id)
-	d.settleAllowanceFirstTurn(before, s == wire.AgentStateFinished && why == wire.EndedReasonEndTurn,
+	d.settleAllowanceFirstTurn(before, l.acceptedByOutput() || s == wire.AgentStateFinished && why == wire.EndedReasonEndTurn,
 		why == wire.EndedReasonAllowanceSpent || why == wire.EndedReasonRateLimited)
 	var wait *wire.ContinueWhenBack
 	var claim *wire.AllowanceHandoff
@@ -1711,6 +1731,9 @@ func (l *live) Update(n sdk.SessionNotification) {
 			l.noteLate()
 		}
 	}
+	if beginsWork(u) {
+		l.noteFirstOutput()
+	}
 	// What a message chunk held back goes before any other update (#1001).
 	if u.AgentMessageChunk == nil {
 		l.flushHeld()
@@ -1962,6 +1985,7 @@ func isAppToolTitle(title string) bool {
 // "" when the turn was stopped.
 func (l *live) Permission(ctx context.Context, p sdk.RequestPermissionRequest) string {
 	d := l.d
+	l.noteFirstOutput()
 	l.waitForToolCall(string(p.ToolCall.ToolCallId), 500*time.Millisecond)
 	req := wire.PermissionRequest{ID: store.NewUUID(), AgentID: l.id, ToolCall: toolCall(p.ToolCall), AskedAt: now(),
 		Options: []wire.PermissionOption{}}

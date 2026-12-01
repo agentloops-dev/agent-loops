@@ -19,14 +19,14 @@ import (
 	"github.com/agentloops-dev/agent-loops/Go/internal/hostsetup"
 )
 
-const installUsage = `usage: agentsd install --join <host code> [--name NAME] [--runtime ID]... [--project DIR]... [--from-pool]
+const installUsage = `usage: agentsd install --join <host code> [--name NAME] [--runtime ID]... [--project DIR]... [--from-pool] [--no-runtimes]
        agentsd install --control [--no-agents] [--domain NAME [--acme-email ADDR] | --address HOST] [--port N] [--name NAME] [--runtime ID]...
        agentsd install --control --no-agents --join <host code> [--domain NAME [--acme-email ADDR] | --address HOST] [--port N] [--name NAME]
 
 --control also runs the control plane (agents-control) as a systemd user unit beside this host (#6610): no root, no container. Alone with --no-agents, the machine only runs the control plane. With both roles the host joins that control plane by itself, so no --join: this is for one person's machine only, never a team's (an agent there could read the control key). With --no-agents and --join, the machine also joins the current control plane with the control role alone (#7314), so a team's control plane can move to it: it takes no sessions, folders or providers. --domain makes a publicly trusted certificate (ACME) in the unit; without it the certificate is its own, pinned in every code, and the address in each code is --address (a name or IP address other machines reach this one at), else this machine's own IP address, never its hostname (#7467).
 
 Sets this machine up (#5356): installs this host, joins the control plane, installs the
-runtimes, runs each project's .agents/setup.sh, and starts one short session to check the machine answers (step 8; --no-smoke leaves it out). Each step is reported to the control plane
+runtimes, runs each project's .agents/setup.sh, and starts one short session to check the machine answers (step 8; --no-smoke leaves it out). --no-runtimes is for a machine whose environment runs no sessions (#8086): it installs no runtime, and has no sign-in or smoke step. Each step is reported to the control plane
 as it ends. Run it again to do only what is missing.`
 
 // installCommand is `agentsd install --join <code>`, the one installer.
@@ -55,6 +55,8 @@ func installCommand(args []string) int {
 			noSmoke = true
 		case a == "--from-pool":
 			o.FromPool = true
+		case a == "--no-runtimes":
+			o.NoRuntimes = true
 		case a == "--control":
 			control = true
 		case a == "--no-agents":
@@ -74,10 +76,8 @@ func installCommand(args []string) int {
 			return 2
 		}
 	}
-	o.Smoke = !noSmoke
-	if noAgents && !control || control && !noAgents && o.Join != "" || (c.Domain != "" || c.Port != 0 || c.ACMEEmail != "" || c.Address != "") && !control || c.Domain != "" && c.Address != "" ||
-		noAgents && (len(o.Runtimes) > 0 || len(o.Projects) > 0 || o.FromPool) ||
-		o.Join == "" && !control {
+	o.Smoke = !noSmoke && !o.NoRuntimes
+	if installArgsClash(o, c, control, noAgents) {
 		fmt.Fprintln(os.Stderr, installUsage)
 		return 2
 	}
@@ -125,6 +125,15 @@ func installCommand(args []string) int {
 	}
 	fmt.Println("This machine is set up.")
 	return 0
+}
+
+// installArgsClash says the options of agentsd install do not go together.
+func installArgsClash(o hostsetup.Options, c controlsetup.Options, control, noAgents bool) bool {
+	return noAgents && !control || control && !noAgents && o.Join != "" ||
+		(c.Domain != "" || c.Port != 0 || c.ACMEEmail != "" || c.Address != "") && !control || c.Domain != "" && c.Address != "" ||
+		noAgents && (len(o.Runtimes) > 0 || len(o.Projects) > 0 || o.FromPool) ||
+		o.NoRuntimes && (len(o.Runtimes) > 0 || control) ||
+		o.Join == "" && !control
 }
 
 // refuseInstall says why this install would put the other role beside the one this machine

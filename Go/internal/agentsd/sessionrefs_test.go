@@ -131,3 +131,33 @@ func TestSessionRefsReconcileAfterRecordSave(t *testing.T) {
 		t.Fatalf("Recovery did not project the durable refs: %v", edges)
 	}
 }
+
+func TestSessionRefsStartOnAnotherRepo(t *testing.T) {
+	t.Parallel()
+	d, _ := start(t, t.TempDir())
+	defer d.Shutdown()
+	folder := t.TempDir()
+	d.origins = map[string]string{folder: "https://github.com/owner/local.git"}
+	remote := forgeRepo{"github", "owner/remote"}
+	epic := wire.ForgeItem{Node: remote.issue(12), Title: "Epic"}
+	r := autopilotLeadRequest(folder, epic, "")
+	r.RuntimeID = "codex"
+	id, err := d.startFor(r, startedBy{owner: wire.SessionLabelOwnerAgent})
+	if err != nil {
+		t.Fatal(err)
+	}
+	a := d.Store.Agent(id)
+	if len(a.WorksOn) != 1 || workRefKey(a.WorksOn[0]).ScopeID != remote.path || hasSessionLabel(a, "#12") {
+		t.Fatalf("The start assigned work in the wrong repository: %+v, %+v", a.WorksOn, a.Labels)
+	}
+	if lead := d.leadOf(epic); lead == nil || lead.Session != id {
+		t.Fatalf("The typed assignment did not identify the lead: %+v", lead)
+	}
+	if _, err := d.setRefs(wire.SetRefsRequest{AgentID: id, Remove: []wire.SessionRefKey{workRefKey(a.WorksOn[0])}},
+		wire.SessionLabelOwnerAgent); err != nil {
+		t.Fatal(err)
+	}
+	if lead := d.autopilotLastLead(epic); lead != nil {
+		t.Fatalf("An ended assignment still identified a lead: %s", lead.ID)
+	}
+}

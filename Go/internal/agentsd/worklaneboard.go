@@ -68,7 +68,15 @@ func (d *Daemon) workLaneBoard(project string) wire.WorkLaneBoard {
 			membership[ref] = resolvedLaneNames(ref, issue, lanes)
 		}
 	}
+	var docs []lineage.Snapshot
 	for _, lane := range lanes {
+		if s, ok := st.Snapshot(lane.Ref); ok {
+			docs = append(docs, s)
+		}
+	}
+	texts := d.planningTexts(project, lineage.KindLane, st, docs)
+	for _, lane := range lanes {
+		lane.Description, lane.Document = texts[lane.Ref].fields()
 		lane.noteUnordered(unordered[lane.Ref], graph.Resolved)
 		for i := range lane.Issues {
 			row := &lane.Issues[i]
