@@ -622,7 +622,7 @@ export const HostCapabilities: Readonly<Record<string, Capability>> = {
   "providers/forget": Capability.providersCarry1,
   "providers/keepSecrets": Capability.providersCarry1,
   "providers/oauth": Capability.providersCarry3,
-  "providers/ssh": Capability.providersCarry2,
+  "providers/ssh": Capability.providersCarry6,
   "reports/features": Capability.features1,
   "reports/problem": Capability.reportsProblem1,
   "requests/answer": Capability.requests1,
@@ -1207,6 +1207,6 @@ export const DeclaredCapabilities: Readonly<Record<string, readonly Capability[]
     Capability.autoWeights1,
     Capability.hostUserParts1,
     Capability.providersCarry4,
-    Capability.providersCarry6,
+    Capability.providersCarry2,
   ],
 };

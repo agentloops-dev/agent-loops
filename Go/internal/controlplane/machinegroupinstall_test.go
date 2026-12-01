@@ -132,10 +132,16 @@ func TestMachineGroupInstallJoinsTheApprovedMembers(t *testing.T) {
 	if approved.Install == nil || approved.Install.ApprovedBy != owner || approved.Install.NewMembers {
 		t.Fatalf("approval = %+v", approved.Install)
 	}
-	group = eventually(t, p, group.ID, func(g wire.MachineGroup) bool {
-		return stateOf(g, "1") == memberInstallInstalled && memberOf(g, "1").Machine != nil &&
-			stateOf(g, "2") == memberInstallInstalled && memberOf(g, "2").Machine != nil
-	})
+	// The member is kept first, then its machine joins the group.
+	inGroup := func(g wire.MachineGroup, id string) bool {
+		member := memberOf(g, id)
+		if installState(*member) != memberInstallInstalled || member.Machine == nil {
+			return false
+		}
+		host := p.s.records.Host(string(*member.Machine))
+		return host != nil && deref(host.Group) == g.ID
+	}
+	group = eventually(t, p, group.ID, func(g wire.MachineGroup) bool { return inGroup(g, "1") && inGroup(g, "2") })
 	if stateOf(group, "3") != memberInstallWaiting {
 		t.Fatalf("the stopped member: %q", stateOf(group, "3"))
 	}

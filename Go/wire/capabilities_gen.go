@@ -620,7 +620,7 @@ var HostCapabilities = pairs([][2]string{
 	{"providers/forget", "providers.carry/1"},
 	{"providers/keepSecrets", "providers.carry/1"},
 	{"providers/oauth", "providers.carry/3"},
-	{"providers/ssh", "providers.carry/2"},
+	{"providers/ssh", "providers.carry/6"},
 	{"reports/features", "features/1"},
 	{"reports/problem", "reports.problem/1"},
 	{"requests/answer", "requests/1"},
@@ -1332,6 +1332,6 @@ var DeclaredCapabilities = map[string][]string{
 		"auto.weights/1",
 		"host.user-parts/1",
 		"providers.carry/4",
-		"providers.carry/6",
+		"providers.carry/2",
 	},
 }
