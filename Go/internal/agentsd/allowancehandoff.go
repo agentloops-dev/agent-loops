@@ -153,26 +153,43 @@ func (d *Daemon) allowanceReplacementRequest(a *wire.Agent) (wire.StartRequest, 
 		return wire.StartRequest{}, Invalid("%s", why)
 	}
 	r := continuationStart(a, &a.AllowanceHandoff.SuccessorID)
-	levels := *a.Levels
-	// The less permissive of the two known levels wins.
-	if prior := a.Auto.Levels.Permission; prior != nil &&
-		policylayers.PermissionModeOrder(*prior) > policylayers.PermissionModeOrder(*levels.Permission) {
-		levels.Permission = prior
-	}
-	if cap, _, ok := d.effectivePermissionMode(); ok &&
-		policylayers.PermissionModeOrder(cap) > policylayers.PermissionModeOrder(*levels.Permission) {
-		levels.Permission = &cap
-	}
-	if a.ClientPermission != nil && *a.ClientPermission != wire.ClientPermissionModeAlwaysApprove {
-		levels.PermissionRequests = requestCards
-	}
-	r.Levels, r.Sandbox = &levels, a.SandboxOverride
+	levels := d.carriedLevels(a)
+	r.Levels, r.Sandbox = levels, a.SandboxOverride
 	if a.EffectiveSandbox != nil && a.EffectiveSandbox.State == wire.SandboxStateOn {
 		on := wire.SandboxChoiceOn
 		r.Sandbox = &on
 	}
 	r.AdditionalDirectories, r.McpServers, r.Persona = a.AdditionalDirectories, a.McpServers, a.Persona
 	return r, nil
+}
+
+// carriedLevels is the values a session that continues a's work starts with: a's own, so a
+// chat on Approve for me stays on it. The less permissive of its levels and the Auto pick's
+// wins, and the effective permissionMode rule caps it. Nil when a has no levels to carry.
+func (d *Daemon) carriedLevels(a *wire.Agent) *wire.Levels {
+	var levels wire.Levels
+	switch {
+	case a.Levels != nil:
+		levels = *a.Levels
+	case a.Auto != nil:
+		levels = a.Auto.Levels
+	default:
+		return nil
+	}
+	if a.Auto != nil {
+		if prior := a.Auto.Levels.Permission; prior != nil && (levels.Permission == nil ||
+			policylayers.PermissionModeOrder(*prior) > policylayers.PermissionModeOrder(*levels.Permission)) {
+			levels.Permission = prior
+		}
+	}
+	if cap, _, ok := d.effectivePermissionMode(); ok && levels.Permission != nil &&
+		policylayers.PermissionModeOrder(cap) > policylayers.PermissionModeOrder(*levels.Permission) {
+		levels.Permission = &cap
+	}
+	if a.ClientPermission != nil && *a.ClientPermission != wire.ClientPermissionModeAlwaysApprove {
+		levels.PermissionRequests = requestCards
+	}
+	return &levels
 }
 
 func (d *Daemon) setHandoffStatus(a *wire.Agent, status wire.AllowanceHandoffStatus) bool {

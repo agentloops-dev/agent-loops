@@ -862,7 +862,10 @@ func (d *Daemon) continueInNewSession(r wire.ContinueInNewSessionRequest) (wire.
 	if !pausedBySpentAllowance(a) {
 		return "", &Error{Code: CodeInvalidParams, Message: "Only a chat whose allowance ran out can continue in a new session."}
 	}
-	id, err := d.startInsteadOfWaiting(a, continuationStart(a, r.RequestID))
+	start := continuationStart(a, r.RequestID)
+	// The new session keeps this one's levels, so Approve for me stays Approve for me.
+	start.Levels = d.carriedLevels(a)
+	id, err := d.startInsteadOfWaiting(a, start)
 	if err != nil {
 		return "", err
 	}
