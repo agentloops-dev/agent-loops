@@ -18,6 +18,8 @@ final class DashboardHold {
 
 struct DashboardView: View {
     @Environment(AppModel.self) private var model
+    @Environment(\.openWindow) private var openWindow
+    @Environment(\.showMainWindow) private var showMainWindow
     @State private var forge = DashboardForge()
     /// A count on top picked: only its section is listed. Nil lists them all.
     @State private var only: Dashboard.Section?
@@ -136,7 +138,7 @@ struct DashboardView: View {
             HStack(spacing: 10) {
                 ForEach(epics) { epic in
                     DashboardEpicCard(epic: epic) {
-                        model.showWork(WorkPlace(kind: .issue, ref: epic.node.ref))
+                        model.showWorkFromDashboard(WorkPlace(kind: .issue, ref: epic.node.ref), ownWindow: showMainWindow != nil, opening: openWindow)
                     }
                     // Work off (#6572): there is no page to open.
                     .allowsHitTesting(model.flags.isOn(.work))
@@ -315,6 +317,8 @@ private struct DashboardEpicsLoading: View {
 /// anything; its sessions under it, and under a session that waits on the person, its cards.
 private struct DashboardRow: View {
     @Environment(AppModel.self) private var model
+    @Environment(\.openWindow) private var openWindow
+    @Environment(\.showMainWindow) private var showMainWindow
     let item: Dashboard.Item
     let epicTitle: String?
     /// The session whose card takes the keys, of the whole page.
@@ -370,7 +374,7 @@ private struct DashboardRow: View {
                 .buttonStyle(.plain)
                 .help("Open \(item.refText ?? item.title) in Work")
         } else if item.subject == .session, let session = item.sessions.first {
-            Button { model.openAgent(session.agent.id) } label: { Text(item.title).lineLimit(1) }
+            Button { model.openSessionFromDashboard(session.agent.id, ownWindow: showMainWindow != nil, opening: openWindow) } label: { Text(item.title).lineLimit(1) }
                 .buttonStyle(.plain)
                 .help("Open its chat")
         } else {
@@ -379,7 +383,8 @@ private struct DashboardRow: View {
     }
 
     private func open(_ node: DaemonAPI.LineageNode) {
-        model.showWork(WorkPlace(kind: node.kind == "pr" ? .pr : .issue, ref: node.ref))
+        model.showWorkFromDashboard(WorkPlace(kind: node.kind == "pr" ? .pr : .issue, ref: node.ref),
+                                    ownWindow: showMainWindow != nil, opening: openWindow)
     }
 }
 
@@ -432,11 +437,13 @@ private struct DashboardPullChip: View {
 /// anything. Opens its chat.
 private struct DashboardSessionLine: View {
     @Environment(AppModel.self) private var model
+    @Environment(\.openWindow) private var openWindow
+    @Environment(\.showMainWindow) private var showMainWindow
     let session: Dashboard.Session
 
     var body: some View {
         let agent = session.agent
-        Button { model.openAgent(agent.id) } label: {
+        Button { model.openSessionFromDashboard(agent.id, ownWindow: showMainWindow != nil, opening: openWindow) } label: {
             HStack(alignment: .center, spacing: 8) {
                 DashboardMark(mark: session.mark, agent: session.agent)
                 Text(title(agent)).lineLimit(1)

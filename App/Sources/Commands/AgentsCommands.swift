@@ -232,6 +232,7 @@ struct AgentsCommands: Commands {
             if model.flags.isOn(.dashboard) {
                 // The page the window opens to (#5696).
                 Button("Dashboard") { model.showDashboard() }
+                Button("Open Dashboard in New Window") { openWindow(id: DashboardWindowScene.id) }
             }
             if model.flags.isOn(.work) {
                 // A list each, as the sidebar's Work group (#4004).
