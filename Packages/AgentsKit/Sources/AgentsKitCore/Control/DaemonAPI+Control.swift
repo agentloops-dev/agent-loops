@@ -330,6 +330,8 @@ public extension DaemonAPI {
         public var state: String
         public var reach: String
         public var machineID: String?
+        public var group: String?
+        public var environment: MachineEnvironment?
         /// A server behind a bastion dials the control plane through a reverse tunnel the
         /// control plane holds over ssh (#435): how that session stands. Nil for a host
         /// that dials it directly.
@@ -389,6 +391,11 @@ public extension DaemonAPI {
         }
     }
 
+    /// The environment of a machine or machine group.
+    enum MachineEnvironment: String, Codable, Sendable, CaseIterable {
+        case development, test, staging, production
+    }
+
     /// `machines/list` with a query (#5283): what the Machines page asks for (`MachineListQuery`).
     /// Every field is optional; a control plane with `machines/2` then answers `MachineList`.
     struct MachineListQuery: Codable, Sendable, Hashable {
@@ -405,9 +412,12 @@ public extension DaemonAPI {
         public var sort: Sort?
         public var limit: Int?
         public var cursor: String?
+        public var group: String?
+        public var environment: MachineEnvironment?
 
         public init(query: String? = nil, state: String? = nil, labels: [String]? = nil, provider: String? = nil,
-                    os: String? = nil, version: String? = nil, sort: Sort? = nil, limit: Int? = nil, cursor: String? = nil) {
+                    os: String? = nil, version: String? = nil, sort: Sort? = nil, limit: Int? = nil, cursor: String? = nil,
+                    group: String? = nil, environment: MachineEnvironment? = nil) {
             self.query = query
             self.state = state
             self.labels = labels
@@ -417,6 +427,8 @@ public extension DaemonAPI {
             self.sort = sort
             self.limit = limit
             self.cursor = cursor
+            self.group = group
+            self.environment = environment
         }
     }
 

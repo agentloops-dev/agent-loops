@@ -62,6 +62,30 @@ WORKSPACE_COMMANDS_CONFIG='{"preset":"docker","containers":["agents-devbox"],"ss
 - `states` maps the CLI's words to contract states. A status output is matched
   case-insensitively after trimming whitespace.
 
+## Machine groups
+
+Add both `groups` and `members` to offer the optional contract tools. Each entry has a
+`command` or a `request` and a `json` map. Commands and requests take `${cursor}`.
+The members entry also takes `${id}` for the provider's group ID.
+
+```json
+{
+  "groups": {
+    "command": "cloud pools --cursor ${cursor}",
+    "json": {"items": "pools", "id": "id", "name": "name", "desired": "target", "next": "next"}
+  },
+  "members": {
+    "request": {"url": "https://provider.example/pools/${id}/members?cursor=${cursor}"},
+    "json": {"items": "nodes", "id": "id", "name": "name", "state": "status", "ip": "publicIPv4", "next": "next"}
+  }
+}
+```
+
+The `next` path is inside the full response. Other field paths are inside each item.
+Each page must contain an array of at most 200 items with unique IDs. Use an empty
+array when there are no items. Members use workspace IDs. Group counts are optional
+(`desired`, `min`, and `max`). For members, `ip`, `ip6`, and `ssh` are optional.
+
 ## Presets (FR-071)
 
 `{"preset": "<name>", …parameters}`. A preset is a set of the commands above, compiled in.

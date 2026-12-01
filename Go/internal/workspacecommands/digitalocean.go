@@ -150,6 +150,7 @@ type digitalOcean struct {
 	mu      sync.Mutex
 	regions map[string]string // slug: name
 	sizes   map[string]doSize
+	groups  doGroupReads
 }
 
 // doSize is one of DigitalOcean's sizes, as /v2/sizes gives it.
@@ -242,8 +243,11 @@ func nearestFirst(regions []doRegion) {
 
 // get is one GET on the API, its answer read into out.
 func (d *digitalOcean) get(p *Provider, path, doing string, out any) error {
-	answer, err := p.call(Request{Method: http.MethodGet, URL: d.base + path, Headers: d.headers}, map[string]string{},
-		p.Timing.Quick, doing)
+	return d.getWithin(p, path, doing, out, p.Timing.Quick)
+}
+
+func (d *digitalOcean) getWithin(p *Provider, path, doing string, out any, deadline time.Duration) error {
+	answer, err := p.call(Request{Method: http.MethodGet, URL: d.base + path, Headers: d.headers}, nil, deadline, doing)
 	if err != nil {
 		return err
 	}

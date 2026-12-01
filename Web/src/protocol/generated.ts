@@ -4042,6 +4042,8 @@ export interface ControlInstallProgress {
 }
 
 export interface ControlMachine {
+  group?: string;
+  environment?: MachineEnvironment;
   id: MachineRef;
   name: string;
   platform: string;
@@ -9445,6 +9447,12 @@ export interface MachineEnroll {
   pendingSetup?: boolean;
 }
 
+export type MachineEnvironment =
+  | "development"
+  | "test"
+  | "staging"
+  | "production";
+
 /** A machine's EventsPage in events/listAll (#5592). */
 export interface MachineEventsPage {
   machine: MachineRef;
@@ -9523,6 +9531,169 @@ export interface MachineForgeList {
   machine: MachineRef;
   machineName: string;
   list: ForgeList;
+}
+
+export interface MachineGroup {
+  id: string;
+  name: string;
+  provider: ProviderID;
+  providerGroup: string;
+  environment: MachineEnvironment;
+  owner: string;
+  install?: MachineGroupInstallApproval;
+  listedAt?: WireDate;
+  listProblem?: string;
+  desired?: number;
+  min?: number;
+  max?: number;
+  rev: number;
+  forgotten?: boolean;
+  forgottenAt?: WireDate;
+  members: MachineGroupMember[];
+  next?: string;
+}
+
+export interface MachineGroupApproveInstall {
+  id: string;
+  newMembers: boolean;
+  ssh: MachineGroupSSH;
+  rev: number;
+}
+
+export interface MachineGroupDiscover {
+  provider: ProviderID;
+}
+
+export interface MachineGroupDiscovered {
+  id: string;
+  name: string;
+  state: string;
+  desired?: number;
+  min?: number;
+  max?: number;
+  registered: boolean;
+}
+
+export interface MachineGroupDiscovery {
+  groups: MachineGroupDiscovered[];
+  more?: number;
+}
+
+export interface MachineGroupGet {
+  id: string;
+  cursor?: string;
+  limit?: number;
+}
+
+export interface MachineGroupHistory {
+  events: MachineGroupHistoryEvent[];
+  next?: string;
+}
+
+export interface MachineGroupHistoryEvent {
+  id?: string;
+  at: WireDate;
+  state: string;
+  description?: string;
+}
+
+export interface MachineGroupHistoryQuery {
+  id: string;
+  cursor?: string;
+}
+
+export interface MachineGroupInstallAgain {
+  id: string;
+  member: string;
+}
+
+export interface MachineGroupInstallApproval {
+  approvedBy: string;
+  approvedAt: WireDate;
+  newMembers: boolean;
+  ssh: MachineGroupSSH;
+}
+
+export interface MachineGroupLinkMember {
+  id: string;
+  member: string;
+  machine: MachineRef;
+}
+
+export interface MachineGroupListQuery {
+  provider?: ProviderID;
+  environment?: MachineEnvironment;
+}
+
+export interface MachineGroupMember {
+  providerId: string;
+  name: string;
+  state: string;
+  address?: string;
+  machine?: MachineRef;
+  seenAt: WireDate;
+  missingSince?: WireDate;
+  install?: MachineGroupMemberInstall;
+}
+
+export interface MachineGroupMemberInstall {
+  state: string;
+  at: WireDate;
+  failure?: string;
+}
+
+export interface MachineGroupRegister {
+  provider: ProviderID;
+  providerGroup: string;
+  environment: MachineEnvironment;
+  name?: string;
+}
+
+export interface MachineGroupRemove {
+  id: string;
+  removeMachines: boolean;
+  rev: number;
+}
+
+export interface MachineGroupRequest {
+  id: string;
+}
+
+export interface MachineGroupRevision {
+  id: string;
+  rev: number;
+}
+
+export interface MachineGroupSSH {
+  user: string;
+  port?: number;
+}
+
+export interface MachineGroupSet {
+  id: string;
+  name?: string;
+  environment?: MachineEnvironment;
+  rev: number;
+}
+
+export interface MachineGroupSummary {
+  id: string;
+  name: string;
+  provider: ProviderID;
+  providerGroup: string;
+  environment: MachineEnvironment;
+  owner: string;
+  install?: MachineGroupInstallApproval;
+  listedAt?: WireDate;
+  listProblem?: string;
+  desired?: number;
+  min?: number;
+  max?: number;
+  rev: number;
+  forgotten?: boolean;
+  forgottenAt?: WireDate;
+  memberCount: number;
+  machineCount: number;
 }
 
 /** machine/hello, on every connect of an uplink. `implementation` is `swift` or `go` (#1134). */
@@ -9629,6 +9800,8 @@ export interface MachineInstall {
   trust?: string;
   tunnel?: boolean;
   provider?: ProviderID;
+  group?: string;
+  member?: string;
   workspace?: string;
 }
 
@@ -9738,6 +9911,8 @@ export interface MachineList {
  * `next`.
  */
 export interface MachineListQuery {
+  group?: string;
+  environment?: MachineEnvironment;
   query?: string;
   state?: string;
   labels?: string[];
@@ -13097,9 +13272,12 @@ export interface ProviderCarried {
 export interface ProviderCarry {
   provider: ProviderID;
   record: JSONValue;
-  call: "check" | "list" | "start" | "stop" | "options" | "create" | "delete" | "joinMarker";
+  /** The three group calls require providers.carry/5. */
+  call: "check" | "list" | "start" | "stop" | "options" | "create" | "delete" | "joinMarker" | "groups_list" | "group_members" | "group_history";
+  /** The provider group ID for group_members and group_history. */
   workspace?: string;
   name?: string;
+  /** For group reads, a ProviderGroupPageOptions value. */
   options?: JSONValue;
   firstBoot?: string;
   /** A public pending-join marker for this workspace. It carries no secret. */
@@ -13151,9 +13329,37 @@ export interface ProviderGroup {
   group?: string;
 }
 
+export interface ProviderGroupHistoryPage {
+  history: MachineGroupHistoryEvent[];
+  next?: string;
+}
+
+export interface ProviderGroupMembersPage {
+  members: MachineInfo[];
+  next?: string;
+}
+
+export interface ProviderGroupPageOptions {
+  cursor?: string;
+}
+
+export interface ProviderGroupsPage {
+  groups: ProviderMachineGroup[];
+  next?: string;
+}
+
 /** providers/list and control/providersChanged. */
 export interface ProviderList {
   providers: ProviderSummary[];
+}
+
+export interface ProviderMachineGroup {
+  id: string;
+  name: string;
+  state: string;
+  desired?: number;
+  min?: number;
+  max?: number;
 }
 
 /**
@@ -13315,6 +13521,7 @@ export interface ProviderSummary {
   name: string;
   kind: string;
   secrets: Record<string, boolean>;
+  /** Includes groups when the provider serves both groups_list and group_members. */
   capabilities: string[];
   contract: number;
   preset?: string;
@@ -19056,6 +19263,18 @@ export interface Methods {
   "lock/joinReveal": { params: LockJoinNonce; result: Empty };
   "lock/reset": { params: Empty; result: Empty };
   "machine/usage": { params: Empty; result: MachineUsageState };
+  "machineGroups/approveInstall": { params: MachineGroupApproveInstall; result: MachineGroup };
+  "machineGroups/discover": { params: MachineGroupDiscover; result: MachineGroupDiscovery };
+  "machineGroups/get": { params: MachineGroupGet; result: MachineGroup };
+  "machineGroups/history": { params: MachineGroupHistoryQuery; result: MachineGroupHistory };
+  "machineGroups/installAgain": { params: MachineGroupInstallAgain; result: Empty };
+  "machineGroups/linkMember": { params: MachineGroupLinkMember; result: MachineGroup };
+  "machineGroups/list": { params: MachineGroupListQuery; result: MachineGroupSummary[] };
+  "machineGroups/refresh": { params: MachineGroupRequest; result: MachineGroup };
+  "machineGroups/register": { params: MachineGroupRegister; result: MachineGroup };
+  "machineGroups/remove": { params: MachineGroupRemove; result: Empty };
+  "machineGroups/set": { params: MachineGroupSet; result: MachineGroup };
+  "machineGroups/stopInstall": { params: MachineGroupRevision; result: MachineGroup };
   "machines/agents": { params: MachineRequest; result: MachineAgents };
   "machines/agentsChanges": { params: AgentsChangesRequest; result: AgentsChanges };
   "machines/approveJoin": { params: JoinRequestDecide; result: JoinApproved };
@@ -19559,6 +19778,18 @@ export const MethodTarget = {
   "lock/joinReveal": "control",
   "lock/reset": "control",
   "machine/usage": "host",
+  "machineGroups/approveInstall": "control",
+  "machineGroups/discover": "control",
+  "machineGroups/get": "control",
+  "machineGroups/history": "control",
+  "machineGroups/installAgain": "control",
+  "machineGroups/linkMember": "control",
+  "machineGroups/list": "control",
+  "machineGroups/refresh": "control",
+  "machineGroups/register": "control",
+  "machineGroups/remove": "control",
+  "machineGroups/set": "control",
+  "machineGroups/stopInstall": "control",
   "machines/agents": "control",
   "machines/agentsChanges": "control",
   "machines/approveJoin": "control",
@@ -19841,6 +20072,7 @@ export interface Notifications {
   "control/lockChanged": LockHead;
   "control/lockJoinDecided": LockJoinDecided;
   "control/lockJoinRequested": LockJoinRequest;
+  "control/machineGroupChanged": MachineGroupSummary;
   "control/moveChanged": ControlMove;
   "control/orgRoutesChanged": Empty;
   "control/peopleChanged": PeopleChanged;
@@ -20167,7 +20399,7 @@ export const Shapes: Record<string, { required: readonly string[]; optional: rea
   ControlEndpoint: { required: ["url"], optional: ["pin"] },
   ControlHello: { required: ["v", "name", "control", "nonce", "copy"], optional: ["previous"] },
   ControlInstallProgress: { required: ["name", "step"], optional: [] },
-  ControlMachine: { required: ["id", "name", "platform", "version", "state", "reach"], optional: ["machineID", "tunnel", "workspace", "implementation", "capabilities", "maturity", "missing", "owner", "capacity", "loadPerCore5", "capacityAt", "setup", "roles", "labels", "autoLabels"] },
+  ControlMachine: { required: ["id", "name", "platform", "version", "state", "reach"], optional: ["group", "environment", "machineID", "tunnel", "workspace", "implementation", "capabilities", "maturity", "missing", "owner", "capacity", "loadPerCore5", "capacityAt", "setup", "roles", "labels", "autoLabels"] },
   ControlMove: { required: ["id", "from", "to", "toName", "phase", "startedAt", "updatedAt", "by"], optional: ["failedPhase", "address", "copied", "total", "forwardingUntil", "error"] },
   ControlMoveRequest: { required: ["machine"], optional: [] },
   ControlMoveResult: { required: ["move"], optional: [] },
@@ -20588,10 +20820,32 @@ export const Shapes: Record<string, { required: readonly string[]; optional: rea
   MachineFolderSent: { required: [], optional: ["state", "folder", "facts", "pack", "read", "seed", "partsAtOnce"] },
   MachineForgeBoards: { required: ["machine", "machineName", "boards"], optional: [] },
   MachineForgeList: { required: ["machine", "machineName", "list"], optional: [] },
+  MachineGroup: { required: ["id", "name", "provider", "providerGroup", "environment", "owner", "rev", "members"], optional: ["install", "listedAt", "listProblem", "desired", "min", "max", "forgotten", "forgottenAt", "next"] },
+  MachineGroupApproveInstall: { required: ["id", "newMembers", "ssh", "rev"], optional: [] },
+  MachineGroupDiscover: { required: ["provider"], optional: [] },
+  MachineGroupDiscovered: { required: ["id", "name", "state", "registered"], optional: ["desired", "min", "max"] },
+  MachineGroupDiscovery: { required: ["groups"], optional: ["more"] },
+  MachineGroupGet: { required: ["id"], optional: ["cursor", "limit"] },
+  MachineGroupHistory: { required: ["events"], optional: ["next"] },
+  MachineGroupHistoryEvent: { required: ["at", "state"], optional: ["id", "description"] },
+  MachineGroupHistoryQuery: { required: ["id"], optional: ["cursor"] },
+  MachineGroupInstallAgain: { required: ["id", "member"], optional: [] },
+  MachineGroupInstallApproval: { required: ["approvedBy", "approvedAt", "newMembers", "ssh"], optional: [] },
+  MachineGroupLinkMember: { required: ["id", "member", "machine"], optional: [] },
+  MachineGroupListQuery: { required: [], optional: ["provider", "environment"] },
+  MachineGroupMember: { required: ["providerId", "name", "state", "seenAt"], optional: ["address", "machine", "missingSince", "install"] },
+  MachineGroupMemberInstall: { required: ["state", "at"], optional: ["failure"] },
+  MachineGroupRegister: { required: ["provider", "providerGroup", "environment"], optional: ["name"] },
+  MachineGroupRemove: { required: ["id", "removeMachines", "rev"], optional: [] },
+  MachineGroupRequest: { required: ["id"], optional: [] },
+  MachineGroupRevision: { required: ["id", "rev"], optional: [] },
+  MachineGroupSSH: { required: ["user"], optional: ["port"] },
+  MachineGroupSet: { required: ["id", "rev"], optional: ["name", "environment"] },
+  MachineGroupSummary: { required: ["id", "name", "provider", "providerGroup", "environment", "owner", "rev", "memberCount", "machineCount"], optional: ["install", "listedAt", "listProblem", "desired", "min", "max", "forgotten", "forgottenAt"] },
   MachineHello: { required: ["version", "platform", "machineID"], optional: ["host", "name", "implementation", "capabilities", "maturity", "control"] },
   MachineHelloAnswer: { required: [], optional: ["capabilities", "address"] },
   MachineInfo: { required: ["id", "name", "state"], optional: ["ssh", "addresses", "tunnel", "hostKeyRenews", "cost", "idleTimeoutMinutes", "host", "reason", "joining", "setupId", "notJoined", "setup"] },
-  MachineInstall: { required: ["destination"], optional: ["name", "key", "trust", "tunnel", "provider", "workspace"] },
+  MachineInstall: { required: ["destination"], optional: ["name", "key", "trust", "tunnel", "provider", "group", "member", "workspace"] },
   MachineJoinAsk: { required: ["name", "platform", "publicKey"], optional: ["version", "machineID", "person"] },
   MachineJoinDecision: { required: ["result"], optional: ["host", "controlKey", "name"] },
   MachineJoinStatus: { required: ["member", "connected", "at"], optional: ["problem"] },
@@ -20602,7 +20856,7 @@ export const Shapes: Record<string, { required: readonly string[]; optional: rea
   MachineLineageForecast: { required: ["machine", "machineName", "forecast"], optional: [] },
   MachineLink: { required: ["host", "provider", "workspace"], optional: ["startWhenUsed", "stopWhenIdleMinutes", "trust"] },
   MachineList: { required: ["machines", "total", "counts"], optional: ["next"] },
-  MachineListQuery: { required: [], optional: ["query", "state", "labels", "provider", "os", "version", "sort", "limit", "cursor"] },
+  MachineListQuery: { required: [], optional: ["group", "environment", "query", "state", "labels", "provider", "os", "version", "sort", "limit", "cursor"] },
   MachineMessagesError: { required: ["machine", "machineName", "error"], optional: [] },
   MachineOptions: { required: ["host"], optional: ["startWhenUsed", "stopWhenIdleMinutes", "startForSchedules"] },
   MachinePolicy: { required: [], optional: ["policy", "signature", "none"] },
@@ -20873,7 +21127,12 @@ export const Shapes: Record<string, { required: readonly string[]; optional: rea
   ProviderCreated: { required: ["workspace", "joining"], optional: [] },
   ProviderForget: { required: ["provider"], optional: [] },
   ProviderGroup: { required: ["provider"], optional: ["group"] },
+  ProviderGroupHistoryPage: { required: ["history"], optional: ["next"] },
+  ProviderGroupMembersPage: { required: ["members"], optional: ["next"] },
+  ProviderGroupPageOptions: { required: [], optional: ["cursor"] },
+  ProviderGroupsPage: { required: ["groups"], optional: ["next"] },
   ProviderList: { required: ["providers"], optional: [] },
+  ProviderMachineGroup: { required: ["id", "name", "state"], optional: ["desired", "min", "max"] },
   ProviderOAuth: { required: ["state"], optional: ["account", "team"] },
   ProviderOAuthCarried: { required: [], optional: ["url", "state", "account", "team", "scope", "secretNames"] },
   ProviderOAuthCarry: { required: ["op", "preset"], optional: ["provider", "origin", "state", "code", "error"] },

@@ -81,7 +81,7 @@ A control plane in the cloud serves the same page at its own address, such as
 `https://agents.example.com/`, for a browser anywhere. **Pair a Client…** ▸ **Browser** in the
 window, or **Add a Browser…** at the foot of the Remote's sidebar, gives the code and says the
 address. See
-[Run the control plane in the cloud](run-the-control-plane-in-the-cloud.md#use-agent-loops-in-a-browser).
+[Run the control plane in the cloud](run-the-control-plane-in-the-cloud.md#use-dragon-rider-in-a-browser).
 
 ### What you can do there
 

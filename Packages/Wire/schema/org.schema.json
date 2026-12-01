@@ -1081,6 +1081,12 @@
     "ControlMachine": {
       "type": "object",
       "properties": {
+        "group": {
+          "type": "string"
+        },
+        "environment": {
+          "$ref": "machines.schema.json#/definitions/MachineEnvironment"
+        },
         "id": {
           "$ref": "machines.schema.json#/definitions/MachineRef"
         },
@@ -3241,6 +3247,12 @@
       "type": "object",
       "description": "machines/list (#5283): what to show, as the Machines page asks for it. Every field is optional; with none, the answer is the plain array of up to 200 machines, as before. `query` matches a name, id or label, any case. `state`, `provider`, `os` and `version` each match one value; `labels` matches a machine that has every one. `sort` is name (the default), state, lastSeen (latest first) or version. `limit` is 1 to 200 (default 200); `cursor` is the previous answer's `next`.",
       "properties": {
+        "group": {
+          "type": "string"
+        },
+        "environment": {
+          "$ref": "machines.schema.json#/definitions/MachineEnvironment"
+        },
         "query": {
           "type": "string"
         },
