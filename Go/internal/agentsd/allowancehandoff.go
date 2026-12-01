@@ -83,6 +83,26 @@ func (d *Daemon) allowanceStopPlan(a *wire.Agent, sent *wire.QueuedPrompt) (*wir
 		TurnID: sent.ID, Status: wire.AllowanceHandoffStatusPending}
 }
 
+// prepareAllowanceSuccessor copies session context and its first prompt before
+// the start is saved, so the first prompt and its ID survive a restart.
+func prepareAllowanceSuccessor(a, old *wire.Agent, r wire.StartRequest) {
+	a.ID = old.AllowanceHandoff.SuccessorID
+	a.PredecessorID = &old.ID
+	logical := logicalChild(old)
+	count := allowanceReplacementCount(old) + 1
+	a.LogicalChildID, a.ReplacementCount = &logical, &count
+	a.Title, a.TitleIsPersons = old.Title, old.TitleIsPersons
+	a.StartedByWorkflow, a.StartedByRun, a.ChainDepth = old.StartedByWorkflow, old.StartedByRun, old.ChainDepth
+	a.Parent, a.AdditionalDirectories, a.McpServers = old.Parent, r.AdditionalDirectories, r.McpServers
+	a.Labels, a.PrioritySet = old.Labels, old.PrioritySet
+	a.CostCeiling, a.TokenCeiling = old.CostCeiling, old.TokenCeiling
+	a.QueuedPrompts = []wire.QueuedPrompt{{ID: a.ID, Text: r.Prompt, QueuedAt: a.CreatedAt,
+		Attachments: []wire.Attachment{}, From: wire.PromptOriginApp}}
+	a.WorksOn, a.RefsRevision = slices.Clone(old.WorksOn), old.RefsRevision
+	a.UnresolvedRefs, a.RemovedWorkRefs = slices.Clone(old.UnresolvedRefs), slices.Clone(old.RemovedWorkRefs)
+	a.LegacyRefScope = old.LegacyRefScope
+}
+
 // startAllowanceHandoff runs only after the predecessor's turn has unwound.
 // The predecessor record owns the claim. A successor record is committed with
 // its first prompt before the scheduler can see it.

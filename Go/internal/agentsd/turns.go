@@ -231,13 +231,25 @@ func (d *Daemon) changeAgent(id wire.UUID, moveOn bool, edit func(a *wire.Agent)
 // writeChange is changeAgent; with mayUnarchive, the edit may take the agent out of the
 // archive (changeFromArchive).
 func (d *Daemon) writeChange(id wire.UUID, moveOn, mayUnarchive bool, edit func(a *wire.Agent)) *wire.Agent {
+	a, err := d.editAgentRecord(id, moveOn, mayUnarchive, func(a *wire.Agent) (bool, error) {
+		edit(a)
+		return true, nil
+	})
+	if err != nil {
+		return nil
+	}
+	return a
+}
+
+// editAgentRecord runs a conditional edit in the same order as ordinary session writes.
+func (d *Daemon) editAgentRecord(id wire.UUID, moveOn, mayUnarchive bool, edit func(*wire.Agent) (bool, error)) (*wire.Agent, error) {
 	// agentMu covers only the read, the edit and the save; the tell lock keeps this
 	// agent's tells in the order of its saves (agenttell.go, #4509).
 	unlockTell := d.lockAgentTell(id)
 	defer unlockTell()
-	a, before := d.saveChange(id, moveOn, mayUnarchive, edit)
-	if a == nil {
-		return nil
+	a, before, changed, err := d.saveChange(id, moveOn, mayUnarchive, edit)
+	if err != nil || !changed {
+		return a, err
 	}
 	if told := d.changeTold; told != nil {
 		told(*a)
@@ -252,35 +264,38 @@ func (d *Daemon) writeChange(id wire.UUID, moveOn, mayUnarchive bool, edit func(
 	}
 	// Every place a need begins or ends moves the record (DaemonCore.move's reconsider).
 	d.goJob("reconsider", d.reconsider)
-	return a
+	return a, nil
 }
 
 // saveChange is changeAgent's part under agentMu: the record after the edit, saved, and
 // the record before it; nil when there is no such agent, the save failed, or the edit would
 // take an archived agent out of the archive without mayUnarchive.
-func (d *Daemon) saveChange(id wire.UUID, moveOn, mayUnarchive bool, edit func(a *wire.Agent)) (*wire.Agent, wire.Agent) {
+func (d *Daemon) saveChange(id wire.UUID, moveOn, mayUnarchive bool, edit func(a *wire.Agent) (bool, error)) (*wire.Agent, wire.Agent, bool, error) {
 	d.agentMu.Lock()
 	defer d.agentMu.Unlock()
 	a := d.Store.Agent(id)
 	if a == nil {
-		return nil, wire.Agent{}
+		return nil, wire.Agent{}, false, noSuchAgent()
 	}
 	before := *a
-	edit(a)
+	changed, err := edit(a)
+	if err != nil || !changed {
+		return &before, before, false, err
+	}
 	// An edit that set a state from what it saw before the archive (a turn's ending, a
 	// stop) would bring the session back, as Save clears ArchivedAt (#6619): it is dropped.
 	if before.State == wire.AgentStateArchived && a.State != wire.AgentStateArchived && !mayUnarchive {
 		log.Printf("agent %s: kept archived; a change to %s came after the archive", id, a.State)
-		return nil, wire.Agent{}
+		return nil, before, false, Invalid("The session is archived.")
 	}
 	if moveOn {
 		a.LastActivityAt = now()
 	}
 	if err := d.Store.Save(*a); err != nil {
 		log.Printf("agent %s: %v", id, err)
-		return nil, wire.Agent{}
+		return nil, before, false, &Error{Code: wire.FailureCouldNotSave, Message: "The session could not be saved: " + err.Error()}
 	}
-	return a, before
+	return a, before, true, nil
 }
 
 func reason(r wire.EndedReason) *wire.EndedReason { return &r }
@@ -327,6 +342,11 @@ func (d *Daemon) startFor(r wire.StartRequest, by startedBy) (wire.UUID, error) 
 			return "", err
 		}
 	}
+	edit := wire.SetRefsRequest{Add: r.WorksOn}
+	add, remove, err := refChanges(edit)
+	if err != nil {
+		return "", err
+	}
 	pick, client, levelsNote, err := d.resolveLevels(&r, by)
 	if err != nil {
 		return "", err
@@ -367,21 +387,7 @@ func (d *Daemon) startFor(r wire.StartRequest, by startedBy) (wire.UUID, error) 
 	t := now()
 	a := d.newStartedAgent(r, by, path, options, pick, client, t)
 	a.Worktree = wt
-	if old := by.replaces; old != nil {
-		a.ID = old.AllowanceHandoff.SuccessorID
-		a.PredecessorID = &old.ID
-		logical := logicalChild(old)
-		count := allowanceReplacementCount(old) + 1
-		a.LogicalChildID, a.ReplacementCount = &logical, &count
-		a.Title, a.TitleIsPersons = old.Title, old.TitleIsPersons
-		a.StartedByWorkflow, a.StartedByRun, a.ChainDepth = old.StartedByWorkflow, old.StartedByRun, old.ChainDepth
-		a.Parent, a.AdditionalDirectories, a.McpServers = old.Parent, r.AdditionalDirectories, r.McpServers
-		a.Labels, a.PrioritySet = old.Labels, old.PrioritySet
-		a.CostCeiling, a.TokenCeiling = old.CostCeiling, old.TokenCeiling
-		a.QueuedPrompts = []wire.QueuedPrompt{{ID: a.ID, Text: r.Prompt, QueuedAt: t,
-			Attachments: []wire.Attachment{}, From: wire.PromptOriginApp}}
-	}
-	if err := d.saveStartedAgent(&a, r.ParentID, t); err != nil {
+	if err := d.saveStartedAgent(&a, r, by, edit, add, remove, t); err != nil {
 		if wt != nil {
 			undoWorktree(*r.Worktree, wt)
 		}
@@ -407,15 +413,32 @@ func (d *Daemon) startFor(r wire.StartRequest, by startedBy) (wire.UUID, error) 
 	return a.ID, nil
 }
 
-// saveStartedAgent checks a requested parent and saves the session under the
-// same lock, so concurrent starts cannot take the last place under a lead.
-func (d *Daemon) saveStartedAgent(a *wire.Agent, parentID *wire.UUID, t wire.Date) error {
-	if parentID == nil {
+// saveStartedAgent saves the refs and parent with the new session.
+func (d *Daemon) saveStartedAgent(a *wire.Agent, r wire.StartRequest, by startedBy, edit wire.SetRefsRequest,
+	add map[wire.SessionRefKey]wire.SessionRefInput, remove map[wire.SessionRefKey]bool, t wire.Date) error {
+	if old := by.replaces; old != nil {
+		prepareAllowanceSuccessor(a, old, r)
+	}
+	if r.Purpose == nil {
+		var evidence []wire.LineageLink
+		if by.queued == nil {
+			if a.LegacyRefScope == nil {
+				a.LegacyRefScope = d.startRefScope(folderPath(a))
+			}
+		} else {
+			evidence = d.refEvidence(by.queued)
+		}
+		migrateRefLabels(a, evidence)
+		if _, err := applyRefChanges(a, edit, by.owner, add, remove); err != nil {
+			return err
+		}
+	}
+	if r.ParentID == nil {
 		return d.Store.Save(*a)
 	}
 	d.parentMu.Lock()
 	defer d.parentMu.Unlock()
-	if err := d.startUnder(a, *parentID, t); err != nil {
+	if err := d.startUnder(a, *r.ParentID, t); err != nil {
 		return err
 	}
 	if err := d.Store.Save(*a); err != nil {
@@ -541,6 +564,8 @@ func (d *Daemon) newStartedAgent(r wire.StartRequest, by startedBy, path string,
 		// priority set on it (#5847).
 		a.ID, a.CreatedAt, a.Title, a.Labels = q.ID, q.CreatedAt, q.Title, q.Labels
 		a.PrioritySet, a.Priority, a.PrioritySource = q.PrioritySet, q.Priority, q.PrioritySource
+		a.WorksOn, a.RefsRevision, a.UnresolvedRefs = q.WorksOn, q.RefsRevision, q.UnresolvedRefs
+		a.LegacyRefScope, a.RemovedWorkRefs = q.LegacyRefScope, q.RemovedWorkRefs
 	}
 	if title != "" && a.Title == nil {
 		a.Title = &title

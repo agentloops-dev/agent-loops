@@ -48,6 +48,7 @@ var CallAgentsSetMuted = Method[SetMutedRequest, Empty]{"agents/setMuted"}
 var CallAgentsSetOption = Method[SetOptionRequest, []ConfigOption]{"agents/setOption"}
 var CallAgentsSetParent = Method[SetParentRequest, Agent]{"agents/setParent"}
 var CallAgentsSetPriority = Method[SetPriorityRequest, Agent]{"agents/setPriority"}
+var CallAgentsSetRefs = Method[SetRefsRequest, Agent]{"agents/setRefs"}
 var CallAgentsSetSandbox = Method[SetSandboxRequest, Agent]{"agents/setSandbox"}
 var CallAgentsSetUnread = Method[SetUnreadRequest, Empty]{"agents/setUnread"}
 var CallAgentsStart = Method[StartRequest, UUID]{"agents/start"}

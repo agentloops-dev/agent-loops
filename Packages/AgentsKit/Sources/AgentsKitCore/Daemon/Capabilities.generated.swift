@@ -11,6 +11,7 @@ public enum Capability {
     public static let agentsFind1 = "agents.find/1"
     public static let agentsMoveWorktree1 = "agents.move-worktree/1"
     public static let agentsParent1 = "agents.parent/1"
+    public static let agentsRefs1 = "agents.refs/1"
     public static let agentsSaid1 = "agents.said/1"
     public static let agentsStartNow1 = "agents.start-now/1"
     public static let agents1 = "agents/1"
@@ -338,6 +339,7 @@ public enum Capability {
         "agents/setOption": "agents/1",
         "agents/setParent": "agents.parent/1",
         "agents/setPriority": "agents/1",
+        "agents/setRefs": "agents.refs/1",
         "agents/setSandbox": "agents/1",
         "agents/setUnread": "agents/1",
         "agents/start": "agents/1",

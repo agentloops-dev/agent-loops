@@ -10,6 +10,7 @@ const CapAgentsExport1 = "agents.export/1"
 const CapAgentsFind1 = "agents.find/1"
 const CapAgentsMoveWorktree1 = "agents.move-worktree/1"
 const CapAgentsParent1 = "agents.parent/1"
+const CapAgentsRefs1 = "agents.refs/1"
 const CapAgentsSaid1 = "agents.said/1"
 const CapAgentsStartNow1 = "agents.start-now/1"
 const CapAgents1 = "agents/1"
@@ -337,6 +338,7 @@ var HostCapabilities = pairs([][2]string{
 	{"agents/setOption", "agents/1"},
 	{"agents/setParent", "agents.parent/1"},
 	{"agents/setPriority", "agents/1"},
+	{"agents/setRefs", "agents.refs/1"},
 	{"agents/setSandbox", "agents/1"},
 	{"agents/setUnread", "agents/1"},
 	{"agents/start", "agents/1"},
