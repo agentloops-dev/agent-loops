@@ -182,6 +182,7 @@ const CapMachineUsage1 = "machine.usage/1"
 const CapMachine1 = "machine/1"
 const CapMachineGroups1 = "machineGroups/1"
 const CapMachinesAll1 = "machines.all/1"
+const CapMachinesLastHeard1 = "machines.last-heard/1"
 const CapMachinesPendingJoin1 = "machines.pending-join/1"
 const CapMachinesSetupDeliver1 = "machines.setup-deliver/1"
 const CapMachinesSetupStepRetry1 = "machines.setup-step-retry/1"
@@ -1032,6 +1033,7 @@ var ControlCapabilities = pairs([][2]string{
 	{"machines/joinRequests", "hosts.join/1"},
 	{"machines/keep", "machines/1"},
 	{"machines/lastHeard", "machines/1"},
+	{"machines/lastHeardAll", "machines.last-heard/1"},
 	{"machines/link", "machines/1"},
 	{"machines/list", "machines/2"},
 	{"machines/listKept", "machines/2"},

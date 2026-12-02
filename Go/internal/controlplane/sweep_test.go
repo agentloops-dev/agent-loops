@@ -3,9 +3,9 @@ package controlplane
 // StoreHousekeepingTests' sweep cases, ported, and the kept host lists (#962).
 
 import (
-	"fmt"
 	"context"
 	"encoding/json"
+	"fmt"
 	"os"
 	"path/filepath"
 	"strings"
@@ -16,6 +16,7 @@ import (
 	"github.com/agentloops-dev/agent-loops/Go/internal/controlplane/providers"
 	"github.com/agentloops-dev/agent-loops/Go/internal/controlplane/records"
 	"github.com/agentloops-dev/agent-loops/Go/internal/controlplane/store"
+	"github.com/agentloops-dev/agent-loops/Go/wire"
 )
 
 func TestTheSweepRemovesTheDeadAndKeepsTheLive(t *testing.T) {
@@ -584,6 +585,107 @@ func TestWhatAHostLastListedIsKept(t *testing.T) {
 	if e := callError(t, window, "", "machines/lastHeard", map[string]string{"host": box.member.Host}); !strings.Contains(e, "-32091") {
 		t.Fatal(e)
 	}
+}
+
+// machines/lastHeardAll is one call for every offline machine of the caller (#7368).
+// A machine that answers, and another person's machine, are not in it.
+func TestLastHeardAllIsOneList(t *testing.T) {
+	t.Parallel()
+	p := startPlane(t, store.NewMemory(), controllink.NewPrivateKey())
+	_, window := p.client("Window")
+	offline := p.host("MACHINE-OFF")
+	live := p.host("MACHINE-ON")
+	call(t, window, offline.member.Host, "agents/list", map[string]any{"lean": true})
+	call(t, window, live.member.Host, "agents/list", map[string]any{"lean": true})
+	p.waitFor(func() bool {
+		o, _ := p.store.Get(context.Background(), copyKey(offline.member.Host))
+		return o != nil
+	}, "the offline machine's copy")
+	offline.stop()
+	p.waitFor(func() bool {
+		s, _ := p.s.Router().State(offline.member.Host)
+		return !s.online()
+	}, "the host offline")
+	var status wire.ControlStatus
+	must(t, json.Unmarshal(call(t, window, "", "control/status", map[string]any{}), &status))
+	if !containsString(status.Capabilities, "machines.last-heard/1") {
+		t.Fatal("machines.last-heard/1 is not advertised")
+	}
+	heard := lastHeardAll(t, window)
+	if heard.NotAsked != 0 || !heard.has(offline.member.Host) || heard.has(live.member.Host) {
+		t.Fatalf("%+v", heard.hosts())
+	}
+	sam := p.invite(window, "Sam", wire.UserRoleMember)
+	samBox := p.machine(sam, "MACHINE-SAM")
+	samBox.stop()
+	p.waitFor(func() bool {
+		s, _ := p.s.Router().State(samBox.member.Host)
+		return !s.online()
+	}, "Sam's machine offline")
+	if lastHeardAll(t, window).has(samBox.member.Host) {
+		t.Fatal("another person's machine was listed")
+	}
+	sams := lastHeardAll(t, sam.window)
+	if !sams.has(samBox.member.Host) || sams.has(offline.member.Host) {
+		t.Fatalf("Sam's list: %+v", sams.hosts())
+	}
+}
+
+func TestPackLastHeardStopsAtEightMiB(t *testing.T) {
+	t.Parallel()
+	pad := strings.Repeat("x", lastHeardAllBytes/2)
+	first := map[string]any{"host": "a", "note": pad}
+	second := map[string]any{"host": "b", "note": pad}
+	kept, left := packLastHeard([]map[string]any{first, second})
+	if len(kept) != 1 || left != 1 || kept[0]["host"] != "a" {
+		t.Fatalf("kept %d left %d", len(kept), left)
+	}
+	var small []map[string]any
+	for i := 0; i < 5; i++ {
+		small = append(small, map[string]any{"host": fmt.Sprintf("h%d", i)})
+	}
+	kept, left = packLastHeard(small)
+	if len(kept) != 5 || left != 0 {
+		t.Fatalf("small: kept %d left %d", len(kept), left)
+	}
+}
+
+type lastHeardAllAnswer struct {
+	Heard    []map[string]json.RawMessage `json:"heard"`
+	NotAsked int                          `json:"notAsked"`
+}
+
+func (a lastHeardAllAnswer) has(host string) bool {
+	for _, item := range a.Heard {
+		if string(item["host"]) == `"`+host+`"` {
+			return true
+		}
+	}
+	return false
+}
+
+func (a lastHeardAllAnswer) hosts() []string {
+	var ids []string
+	for _, item := range a.Heard {
+		ids = append(ids, string(item["host"]))
+	}
+	return ids
+}
+
+func lastHeardAll(t *testing.T, window *controllink.Session) lastHeardAllAnswer {
+	t.Helper()
+	var heard lastHeardAllAnswer
+	must(t, json.Unmarshal(call(t, window, "", "machines/lastHeardAll", map[string]any{}), &heard))
+	return heard
+}
+
+func containsString(list []string, want string) bool {
+	for _, item := range list {
+		if item == want {
+			return true
+		}
+	}
+	return false
 }
 
 // The hour's sweep deletes the ended requests, not only a list someone asks for (#3649).

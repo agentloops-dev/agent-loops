@@ -183,6 +183,7 @@ public enum Capability {
     public static let machine1 = "machine/1"
     public static let machineGroups1 = "machineGroups/1"
     public static let machinesAll1 = "machines.all/1"
+    public static let machinesLastHeard1 = "machines.last-heard/1"
     public static let machinesPendingJoin1 = "machines.pending-join/1"
     public static let machinesSetupDeliver1 = "machines.setup-deliver/1"
     public static let machinesSetupStepRetry1 = "machines.setup-step-retry/1"
@@ -971,6 +972,7 @@ public enum Capability {
         "machines/joinRequests": "hosts.join/1",
         "machines/keep": "machines/1",
         "machines/lastHeard": "machines/1",
+        "machines/lastHeardAll": "machines.last-heard/1",
         "machines/link": "machines/1",
         "machines/list": "machines/2",
         "machines/listKept": "machines/2",

@@ -134,8 +134,8 @@ export const controlPlaneMethods = {
         await this.loadHost(host.id);
       })));
       // One offline or stopped now lists what it last did, greyed, as the window keeps it (#962).
-      await Promise.all(this.hosts.value.filter((host) => !hostAnswers(host.state))
-        .map((host) => this.onHost(host.id, () => this.loadLastHeard(host.id))));
+      // One call for all of them (#7368).
+      await this.loadOfflineHeard();
       const watching = this.watching.value;
       if (watching) await this.loadTranscript(watching.host, watching.session);
     });

@@ -227,7 +227,7 @@ type Service struct {
 	webPush *webPushes
 	// The compares of two Agents versions' commits (#5273).
 	agentsCompares agentsCompareBook
-	// What each host last listed (#962), for machines/lastHeard.
+	// What each host last listed (#962), for machines/lastHeard and machines/lastHeardAll.
 	copies *hostCopies
 	// The reverse tunnels this copy holds for servers behind a bastion (#435): a single
 	// copy's, whose ssh is the person's on this machine.

@@ -3974,12 +3974,23 @@ final class AppModel {
             await reach(host, through: controlLink)
         }
         // One offline or stopped when this window started lists what it last did, greyed, as
-        // one that went while it ran (#962).
-        for host in others where !host.answers && !work.holdsFolders(of: host.id) {
-            if let heard = try? await control.call(DaemonAPI.Method.hostsLastHeard, DaemonAPI.MachineRequest(host: host.id),
-                                                   returning: DaemonAPI.MachineLastHeard.self) {
-                hosts.noteLastHeard(host.id, at: heard.heardAt)
-                work.takeLastHeard(heard)
+        // one that went while it ran (#962). One call for all of them (#7368). An older
+        // control plane is asked once for each machine.
+        if status.capabilities?.contains(Capability.machinesLastHeard1) == true {
+            if let all = try? await control.call(DaemonAPI.Method.hostsLastHeardAll, DaemonAPI.Empty(),
+                                                 returning: DaemonAPI.MachineLastHeardAll.self) {
+                for heard in all.heard where !work.holdsFolders(of: heard.host) {
+                    hosts.noteLastHeard(heard.host, at: heard.heardAt)
+                    work.takeLastHeard(heard)
+                }
+            }
+        } else {
+            for host in others where !host.answers && !work.holdsFolders(of: host.id) {
+                if let heard = try? await control.call(DaemonAPI.Method.hostsLastHeard, DaemonAPI.MachineRequest(host: host.id),
+                                                       returning: DaemonAPI.MachineLastHeard.self) {
+                    hosts.noteLastHeard(host.id, at: heard.heardAt)
+                    work.takeLastHeard(heard)
+                }
             }
         }
         // A host removed from the control plane leaves the window too: its folders and
