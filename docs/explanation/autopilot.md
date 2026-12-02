@@ -17,6 +17,8 @@ It is set with `autopilot/set` and read with `autopilot/status` (`docs/reference
 
 ## What it starts
 
+In `forge/next`, a ready blocker can inherit the ordering key of open work it blocks.
+
 While the mode is `on` or `high`, the daemon reads `forge/next` with `level: epic` and starts a
 lead for the top open epic with no lead, as **Start lead** does: the lead prompt, the labels
 `#<n>` and `lead`, no worktree. It starts at most one lead for each run. A run happens when
