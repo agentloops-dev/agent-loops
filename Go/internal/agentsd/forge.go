@@ -70,6 +70,8 @@ type forgeGitHub interface {
 	Plan(ctx context.Context, repo string, number int) (githubmcp.Plan, error)
 	// Blockers are the blockers of a standing epic's children (#4200).
 	Blockers(ctx context.Context, repo string, numbers []int) (map[int][]githubmcp.Ref, error)
+	// Bodies are the bodies of the items the requests sweep reads, in one query (#6645).
+	Bodies(ctx context.Context, repo string, numbers []int) (map[int]string, error)
 	// WaitingDeploys are the runs waiting for an environment's reviewers (#3587).
 	WaitingDeploys(ctx context.Context, repo, workflow, branch string) ([]githubmcp.WaitingDeploy, error)
 	// Tags and Compare say what a waiting deploy of a tag ships (#3587).

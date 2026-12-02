@@ -766,6 +766,45 @@ func (g *RealGitHub) Blockers(ctx context.Context, repo string, numbers []int) (
 	return out, nil
 }
 
+// BodiesMost bounds the items one Bodies read asks about.
+const BodiesMost = 50
+
+// Bodies are the bodies of numbers in repo, issues or pull requests (at most BodiesMost), in one
+// query of an aliased issueOrPullRequest(number:) each (#6645): the requests sweep reads the
+// items a search found, which does not read bodies, and one read each was N+1 calls. A number
+// that is neither, or that the token cannot read, is left out.
+func (g *RealGitHub) Bodies(ctx context.Context, repo string, numbers []int) (map[int]string, error) {
+	owner, name, err := ownerName(repo)
+	if err != nil {
+		return nil, err
+	}
+	out := map[int]string{}
+	numbers = numbers[:min(len(numbers), BodiesMost)]
+	if len(numbers) == 0 {
+		return out, nil
+	}
+	var q strings.Builder
+	q.WriteString("query($owner: String!, $name: String!) { repository(owner: $owner, name: $name) {")
+	for _, n := range numbers {
+		fmt.Fprintf(&q, " i%d: issueOrPullRequest(number: %d) { ... on Issue { body } ... on PullRequest { body } }", n, n)
+	}
+	q.WriteString(" } }")
+	var data struct {
+		Repository map[string]*struct {
+			Body *string `json:"body"`
+		} `json:"repository"`
+	}
+	if err := g.graphql(ctx, q.String(), map[string]any{"owner": owner, "name": name}, &data); err != nil {
+		return nil, err
+	}
+	for _, n := range numbers {
+		if i := data.Repository[fmt.Sprintf("i%d", n)]; i != nil && i.Body != nil {
+			out[n] = *i.Body
+		}
+	}
+	return out, nil
+}
+
 type gqlLinked struct {
 	Number     int    `json:"number"`
 	Title      string `json:"title"`
