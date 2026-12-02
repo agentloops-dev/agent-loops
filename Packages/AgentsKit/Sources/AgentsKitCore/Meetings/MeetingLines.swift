@@ -214,7 +214,22 @@ public enum MeetingLines {
         count == 1 ? "1 filed" : "\(count) filed"
     }
 
-    public static let agentAsksBeforeFiling = "The agent asks before it files"
+    public static let cancelFiling = "Cancel filing"
+    public static let closeIssue = "Close issue"
+    public static let checkFiling = "Check filing and close issue"
+    public static let filing = "Filing issue…"
+    public static let cancelingFiling = "Canceling filing…"
+    public static let closingIssue = "Closing issue…"
+    public static let closedIssue = "Issue closed"
+    public static let canceledFiling = "Filing canceled"
+
+    public static func filesIn(_ seconds: Int) -> String {
+        seconds > 0 ? "Files in \(seconds) s" : "Waiting to file…"
+    }
+
+    public static func withdrawFailure(_ reason: String) -> String {
+        "Could not cancel filing or close the issue. \(reason)"
+    }
     public static let noActionItems = "No action items yet."
     public static let firstActionItem = "The agent adds an item when someone says who does what. "
         + "Each one quotes the words it came from."
@@ -244,6 +259,9 @@ public enum MeetingLines {
     public static let notesEmpty = "The agent writes the notes here as the meeting goes: a summary, "
         + "the decisions and the open questions. You can edit them; the agent keeps your words."
     public static let showMyEdit = "Show My Edit"
+
+    /// Where the meeting's Markdown file is, in its folder (#8016).
+    public static func notesFileLine(_ file: String) -> String { "Saved in \(file)" }
 
     public static func notesRevision(_ notes: DaemonAPI.MeetingNotes, now: Date = Date()) -> String {
         "revision \(notes.revision) · \(authorWord(notes.updatedBy)), \(LastUpdate.age(since: notes.updatedAt, now: now))"

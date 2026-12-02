@@ -138,7 +138,9 @@ func (d *Daemon) forgeNext(ctx context.Context, r wire.ForgeNextRequest) (wire.F
 	epics := level == "epic"
 	taken := d.takenIssues()
 	keep := func(i wire.ForgeItem) bool {
-		if i.Node.Kind != lineage.KindIssue || i.State != "open" || len(i.Assignees) > 0 || taken[strings.ToLower(i.Node.Ref)] {
+		if i.Node.Kind != lineage.KindIssue || i.State != "open" || len(i.Assignees) > 0 || taken[strings.ToLower(i.Node.Ref)] || slices.ContainsFunc(forgeWorkRefs(i), func(ref wire.SessionRefInput) bool {
+			return taken[refNode(ref).Ref]
+		}) {
 			return false
 		}
 		isEpic := deref(i.Level) == "epic" || hasLabel(i, "epic")
@@ -400,13 +402,17 @@ func (d *Daemon) forgeNextParents(ctx context.Context, method string, items []wi
 	}
 }
 
-// takenIssues are the issues (by ref, in lower case) that a session on this machine that is not
-// archived is labelled with: #n, a key, AB#n, or a P#n whose pull request fixes them.
+// takenIssues indexes current work refs and compatible legacy issue and PR links.
 func (d *Daemon) takenIssues() map[string]bool {
 	out := map[string]bool{}
 	for _, a := range d.Store.Agents() {
 		if a.State == wire.AgentStateArchived {
 			continue
+		}
+		for _, ref := range a.WorksOn {
+			if ref.Ref.Key.ItemKind == "issue" {
+				out[refNode(ref.Ref).Ref] = true
+			}
 		}
 		for _, n := range d.labelIssues(a) {
 			out[strings.ToLower(n.Ref)] = true

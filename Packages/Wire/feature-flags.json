@@ -26,9 +26,15 @@
       "issue": 6951
     },
     {
+      "name": "machine-groups",
+      "title": "Machine groups",
+      "about": "On the Mac: register a provider's autoscale pools as machine groups in Settings ▸ Machine Providers, approve the install of agentsd on their members, and set each group's environment.",
+      "issue": 7972
+    },
+    {
       "name": "machine-scripts",
       "title": "Machine scripts",
-      "about": "On the Mac: your root.sh and setup.sh set up each new machine. A failed Root set-up shows its last lines and what to do.",
+      "about": "On the Mac and web: approve root.sh and setup.sh for new machines. The set-up steps show progress and failures.",
       "issue": 7151
     },
     {
@@ -42,6 +48,12 @@
       "title": "Session parents",
       "about": "Put a session under a lead or director: in New Session, and by a drag in the sidebar. On the Mac.",
       "issue": 7535
+    },
+    {
+      "name": "session-refs",
+      "title": "Session work and capacity",
+      "about": "On the Mac: edit the issues and pull requests a session works on, put a session under any live session, and see the project's working and total session limits with its queue.",
+      "issue": 7932
     },
     {
       "name": "session-summary",

@@ -709,12 +709,16 @@ private struct ProjectWorkAtOncePane: View {
             Grid(alignment: .leadingFirstTextBaseline, horizontalSpacing: 14, verticalSpacing: 12) {
                 // Rules of the policy now (#2957, FR-015, FR-023): what applies here, and where
                 // to change it. Project Settings ▸ Policy sets this project's own.
-                settingsRow(HelperLimitWords.helpers) {
-                    VStack(alignment: .leading, spacing: 6) {
-                        Text(HelperLimitWords.helpersNow(summary.helperLimits))
-                            .monospacedDigit()
-                        if let mark = summary.helperLimitsSetBy { OrgPolicyLine(mark: mark) }
-                        settingsNote(HelperLimitWords.helpersNote)
+                // With the project's own limits shown below (#7938), the helpers' line would
+                // say other numbers for the same thing.
+                if !model.sessionRefsOn {
+                    settingsRow(HelperLimitWords.helpers) {
+                        VStack(alignment: .leading, spacing: 6) {
+                            Text(HelperLimitWords.helpersNow(summary.helperLimits))
+                                .monospacedDigit()
+                            if let mark = summary.helperLimitsSetBy { OrgPolicyLine(mark: mark) }
+                            settingsNote(HelperLimitWords.helpersNote)
+                        }
                     }
                 }
                 settingsRow(HelperLimitWords.allowance) {
@@ -736,6 +740,12 @@ private struct ProjectWorkAtOncePane: View {
                 }
             }
             .appText(.supporting)
+            // The project's shared working and total limits and its queue (#7938, flag session-refs).
+            if model.sessionRefsOn {
+                Divider().padding(.vertical, 14)
+                ProjectCapacitySection(summary: summary)
+                    .appText(.supporting)
+            }
         }
     }
 }

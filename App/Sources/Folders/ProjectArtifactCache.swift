@@ -74,13 +74,14 @@ final class ProjectArtifactCache {
                 return
             }
         }
-        if version.layers == nil, await self.version(version.ref) != nil { return }
+        if version.layers == nil, let old = await self.version(version.ref),
+           old.value.layers != nil, old.value.branch == version.branch { return }
         guard !revoked else { return }
         await store.keep(version, namespace, asked: "version/\(version.ref)")
     }
 
-    func history(_ ref: String, before: Int?) async -> (Index, [DaemonAPI.StoredArtifactVersion], Date)? {
-        guard let kept = await store.kept(Index.self, namespace, asked: historyKey(ref, before)) else { return nil }
+    func history(_ ref: String, branch: String?, before: Int?) async -> (Index, [DaemonAPI.StoredArtifactVersion], Date)? {
+        guard let kept = await store.kept(Index.self, namespace, asked: historyKey(ref, branch, before)) else { return nil }
         var versions: [DaemonAPI.StoredArtifactVersion] = []
         for ref in kept.value.refs {
             if let cached = await version(ref) { versions.append(cached.value) }
@@ -88,15 +89,15 @@ final class ProjectArtifactCache {
         return (kept.value, versions, kept.read)
     }
 
-    func keepHistory(_ ref: String, before: Int?, page: DaemonAPI.ArtifactHistoryPage) async {
+    func keepHistory(_ ref: String, branch: String?, before: Int?, page: DaemonAPI.ArtifactHistoryPage) async {
         for version in page.versions { await keep(version) }
         let index = Index(refs: page.versions.map(\.ref), next: page.next.map(String.init))
         guard !revoked else { return }
-        await store.keep(index, namespace, asked: historyKey(ref, before))
+        await store.keep(index, namespace, asked: historyKey(ref, branch, before))
     }
 
-    private func historyKey(_ ref: String, _ before: Int?) -> String {
-        "history/\(ref)/\(before ?? 0)"
+    private func historyKey(_ ref: String, _ branch: String?, _ before: Int?) -> String {
+        "history/\(ref)/\(before ?? 0)/\(branch ?? "")"
     }
 
     private func listKey(_ request: DaemonAPI.ArtifactListRequest) -> String {

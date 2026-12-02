@@ -76,6 +76,9 @@ type MeetingStore interface {
 	SetSpeaker(id wire.UUID, source string, index int64, name string, at time.Time) (wire.Meeting, error)
 	// SentThrough says the segments through seq went to the session's agent.
 	SentThrough(id wire.UUID, seq int64, at time.Time) (wire.Meeting, error)
+	// SetNotesFile keeps the meeting's Markdown file (#8016) and the failure of its last
+	// write, nil after a write that worked.
+	SetNotesFile(id wire.UUID, file string, failure *string, at time.Time) (wire.Meeting, error)
 	// Notes is the meeting's notes, nil before the first write.
 	Notes(id wire.UUID) (*wire.MeetingNotes, error)
 	// SetNotes writes the notes over baseRevision.
@@ -418,6 +421,17 @@ func (s *meetingFiles) SentThrough(id wire.UUID, seq int64, at time.Time) (wire.
 			return meetingRefused(MeetingInvalid, "seq %d is not between %d and %d", seq, m.SentThroughSeq, m.LastSeq)
 		}
 		m.SentThroughSeq = seq
+		return nil
+	})
+}
+
+func (s *meetingFiles) SetNotesFile(id wire.UUID, file string, failure *string, at time.Time) (wire.Meeting, error) {
+	return s.change(id, at, func(m *wire.Meeting, _ string) error {
+		m.NotesFile = nil
+		if file != "" {
+			m.NotesFile = &file
+		}
+		m.NotesFileError = failure
 		return nil
 	})
 }
@@ -837,6 +851,9 @@ func (s *meetingFiles) SetActionItem(id wire.UUID, item wire.MeetingActionItem, 
 	return item, WriteAtomically(actionsPath(dir), b, 0o600)
 }
 
+// MeetingFilingAuthor is used by the daemon's filing lifecycle to update system fields.
+const MeetingFilingAuthor wire.MeetingAuthor = "filing"
+
 // newItem is a new item as it is kept, given how many the meeting has.
 func newItem(item wire.MeetingActionItem, have int, base *wire.Date, by wire.MeetingAuthor) (wire.MeetingActionItem, error) {
 	if base != nil {
@@ -861,6 +878,10 @@ func changedItem(was, item wire.MeetingActionItem, base *wire.Date, by wire.Meet
 	if base != nil && *base != was.UpdatedAt {
 		return item, meetingRefused(MeetingChanged, "action item %s changed since", item.ID)
 	}
+	if by == MeetingFilingAuthor {
+		return item, nil
+	}
+	item.FileAfter, item.FilingRepo, item.FilingError = was.FileAfter, was.FilingRepo, was.FilingError
 	changed := itemFields(was, item)
 	item.EditedByPerson = was.EditedByPerson
 	if by == wire.MeetingAuthorPerson {
@@ -893,7 +914,8 @@ func filesApproved(was, item wire.MeetingActionItem, f wire.MeetingActionItemFie
 // for word in the segments it names, and so is a person's when they give one.
 func (s *meetingFiles) checkItem(m wire.Meeting, dir string, item wire.MeetingActionItem, by wire.MeetingAuthor, isNew bool) error {
 	switch item.State {
-	case wire.MeetingActionItemStateProposed, wire.MeetingActionItemStateApproved, wire.MeetingActionItemStateDismissed, wire.MeetingActionItemStateFiled:
+	case wire.MeetingActionItemStateProposed, wire.MeetingActionItemStateApproved, wire.MeetingActionItemStateDismissed, wire.MeetingActionItemStateFiled,
+		wire.MeetingActionItemStateFiling, wire.MeetingActionItemStateCanceling, wire.MeetingActionItemStateClosed:
 	default:
 		return meetingRefused(MeetingInvalid, "no action item state %q", item.State)
 	}

@@ -1,7 +1,8 @@
-// Start a Machine from a Repository (#1809): pick a repository, pick a provider that makes
-// machines, start. The control plane gives the repository to the provider (Codespaces makes the
-// codespace from it) or has the new host clone it once it joins, and the folder shows then.
-// The window's and the Remote's MachineFromRepository words are the same.
+// A machine from a provider's New Machine form, with an optional repository (#1809, #2131): the
+// control plane gives the repository to the provider (Codespaces makes the codespace from it) or
+// has the new host clone it once it joins, and the folder shows then. The dedicated "Start a
+// Machine from a Repository…" flow went in #7784. The window draws the same form in
+// NewMachineSheet.
 import type { JSONValue, ProviderCreate, ProviderID, ProviderSummary } from "../protocol/generated";
 
 /** An https repository address, as the control plane takes one (repositoryPath in providers.go). */
@@ -124,8 +125,6 @@ export function createRequest(provider: string, name: string, repository: Reposi
 }
 
 export const machineWords = {
-  title: "Start a Machine from a Repository",
-  menuItem: "Start a Machine from a Repository…",
   repositoryPrompt: "The repository’s https address",
   repositoryNote: (r: Repository | null, typed: boolean) => r ? `The machine clones ${r.path} and adds it as a folder.`
     : typed ? "Give an https address of a repository, such as on GitHub or GitLab." : "The repository to work in.",

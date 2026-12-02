@@ -258,6 +258,9 @@ func (d *Daemon) registerFiles() {
 		}
 		return listing(path)
 	})
+	On(d, wire.CallArtifactsOwned, func(ctx context.Context, c *Client, r wire.OwnedDocumentsAsk) (wire.OwnedDocumentList, error) {
+		return d.ownedDocumentList(r), nil
+	})
 	On(d, wire.CallFilesMention, func(ctx context.Context, c *Client, r wire.FileMentionRequest) ([]wire.FileMentionDTO, error) {
 		return d.filesMentionMatches(r), nil
 	})

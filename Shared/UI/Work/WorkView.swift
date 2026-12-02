@@ -28,12 +28,7 @@ struct WorkView: View {
             } else if place.kind == .timeline {
                 WorkTimelinePane(model: model, state: model.workLists.timeline)
             } else if place.kind == .goals {
-                WorkPlanningPage(projects: model.timelineProjects, selection: model.workLists.timeline,
-                                 machines: model.goalStripMachines, kind: .goals, title: \.title,
-                                 empty: "No goals", unavailable: "Goals unavailable", problem: "Some machines could not read goals.",
-                                 read: { try await readWorkGoals(model: model, project: $0, host: $1) }) {
-                    WorkGoalStrip(items: $0)
-                }
+                WorkGoalsPage(model: model, selection: model.workLists.timeline)
             } else if place.kind == .lanes {
                 WorkLanesPage(model: model, selection: model.workLists.timeline)
             } else {

@@ -1,0 +1,191 @@
+import AgentsKitCore
+import SwiftUI
+
+struct WorkPlanningRequest: Equatable, Sendable {
+    let project: String
+    let hosts: [MachineRef]
+    let refresh: Int
+}
+
+struct WorkPlanningRead<Item: Sendable>: Sendable {
+    let project: String
+    let items: [Item]
+    let at: Date
+}
+
+/// The last read of Goals and of Lanes from each machine, kept while the app runs (#8027): a page
+/// opened again draws its counts at once, with Last update, and reads again behind them.
+@MainActor
+enum WorkPlanningKept {
+    private static var reads: [String: Any] = [:]
+
+    static func read<Item: Sendable>(_ kind: WorkList.Kind, _ host: MachineRef) -> WorkPlanningRead<Item>? {
+        reads["\(kind.rawValue)|\(host.rawValue)"] as? WorkPlanningRead<Item>
+    }
+
+    static func keep<Item: Sendable>(_ kind: WorkList.Kind, _ host: MachineRef, _ read: WorkPlanningRead<Item>) {
+        reads["\(kind.rawValue)|\(host.rawValue)"] = read
+    }
+}
+
+/// A document can be copied on several machines. Show the first copy in machine order.
+struct WorkPlanningRows<Item: Identifiable & Sendable> where Item.ID == String {
+    let items: [Item]
+    let readAt: Date?
+
+    init(_ request: WorkPlanningRequest, reads: [MachineRef: WorkPlanningRead<Item>], title: KeyPath<Item, String>) {
+        var seen: Set<Item.ID> = []
+        var items: [Item] = []
+        var times: [Date] = []
+        for host in request.hosts {
+            guard let read = reads[host], read.project == request.project else { continue }
+            let added = read.items.filter { seen.insert($0.id).inserted }
+            if !added.isEmpty {
+                items.append(contentsOf: added)
+                times.append(read.at)
+            }
+        }
+        self.items = items.sorted { ($0[keyPath: title], $0.id) < ($1[keyPath: title], $1.id) }
+        readAt = times.min()
+    }
+}
+
+@MainActor
+func readWorkGoals(model: any WorkModel, project: String, host: MachineRef) async throws
+    -> ([DaemonAPI.WorkGoalSummary], Bool) {
+    let answer = try await model.forge(DaemonAPI.Method.workGoalStrip, DaemonAPI.WorkGoalStripRequest(project: project),
+                                       returning: DaemonAPI.WorkGoalStrip.self, on: host)
+    return (answer.goals, answer.resolving)
+}
+
+/// One read of a machine, asked again after 2, 4 and 8 seconds when it fails (#8162): a read at first load can be
+/// refused while the client is still joining the machine, and the Timeline then drew no goal until the next refresh.
+@MainActor
+private func readAgainOnRefusal<Item: Sendable>(
+    _ host: MachineRef, _ read: @MainActor @Sendable (MachineRef) async throws -> ([Item], Bool)
+) async -> ([Item], Bool)? {
+    for retry in 0...3 {
+        if let answer = try? await read(host) { return answer }
+        guard retry < 3, !Task.isCancelled else { return nil }
+        try? await Task.sleep(for: .seconds(2 << retry))
+    }
+    return nil
+}
+
+@MainActor
+@discardableResult
+func loadPlanning<Item: Sendable>(
+    _ request: WorkPlanningRequest,
+    read: @escaping @MainActor @Sendable (MachineRef) async throws -> ([Item], Bool),
+    remember: @escaping @MainActor @Sendable (MachineRef, WorkPlanningRead<Item>) -> Void
+) async -> Int {
+    await withTaskGroup(of: Bool.self) { group in
+        for host in request.hosts {
+            group.addTask {
+                // Give background lookups up to 30 seconds before the next normal refresh.
+                for attempt in 0...15 {
+                    guard !Task.isCancelled, let (items, resolving) = await readAgainOnRefusal(host, read),
+                          !Task.isCancelled else { return false }
+                    await remember(host, WorkPlanningRead(project: request.project, items: items, at: .now))
+                    guard resolving, attempt < 15 else { break }
+                    try? await Task.sleep(for: .seconds(2))
+                }
+                return true
+            }
+        }
+        var answered = 0
+        while let ok = await group.next() {
+            if ok { answered += 1 }
+        }
+        return answered
+    }
+}
+
+struct WorkPlanningPage<Item: Identifiable & Sendable, Content: View>: View where Item.ID == String {
+    let projects: [WorkList.Project]
+    let selection: WorkTimelineState
+    let machines: [MachineRef]
+    let kind: WorkList.Kind
+    let title: KeyPath<Item, String>
+    let empty: String
+    let unavailable: String
+    let problem: String
+    let read: @MainActor @Sendable (String, MachineRef) async throws -> ([Item], Bool)
+    /// The page's content, given the items and a way to read them again. It scrolls itself.
+    let content: ([Item], @escaping () -> Void) -> Content
+    @State private var refresh = 0
+    @State private var completed: WorkPlanningRequest?
+    @State private var answered = 0
+    @State private var reads: [MachineRef: WorkPlanningRead<Item>] = [:]
+
+    var body: some View {
+        let selected = projects.first { $0.id == selection.project } ?? projects.first
+        let hosts = machines.filter { host in
+            selected?.folders.contains { $0.hasPrefix(host.rawValue + "|") } == true
+        }
+        let request = WorkPlanningRequest(project: selected?.id ?? "", hosts: hosts, refresh: refresh)
+        let rows = WorkPlanningRows(request, reads: reads, title: title)
+        let readAt = rows.readAt ?? hosts.compactMap { host in
+            reads[host].flatMap { $0.project == request.project ? $0.at : nil }
+        }.min()
+        let reading = !hosts.isEmpty && completed != request
+        let failed = !reading && answered == 0
+        VStack(spacing: 0) {
+            if projects.count > 1 {
+                WorkFilterMenu(name: "Project",
+                               selection: Binding(get: { request.project }, set: { selection.project = $0 }),
+                               options: projects.map(\.id), words: { id in projects.first { $0.id == id }?.name ?? id },
+                               named: true)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .padding(.horizontal, 16).padding(.vertical, 8)
+                Divider()
+            }
+            if !rows.items.isEmpty {
+                content(rows.items) { refresh += 1 }
+            } else {
+                ScrollView {
+                    if projects.isEmpty {
+                        WorkEmptyState(symbol: kind.sidebarIcon, title: "No project to show")
+                    } else if hosts.isEmpty || failed {
+                        WorkEmptyState(symbol: kind.sidebarIcon, title: unavailable)
+                    } else if !reading {
+                        WorkEmptyState(symbol: kind.sidebarIcon, title: empty)
+                    }
+                }
+                .refreshable { refresh += 1 }
+                .frame(maxHeight: .infinity)
+            }
+            WorkPageBar(state: WorkLook.pageFooterState(drawn: readAt != nil, reading: reading, fromDevice: false,
+                                                         lines: problems(request)),
+                        count: nil, read: readAt) { refresh += 1 }
+        }
+        .toolbar {
+            ToolbarItem(placement: .primaryAction) {
+                WorkRefreshButton(running: reading) { refresh += 1 }
+            }
+        }
+        .task(id: request) {
+            completed = nil
+            reads = reads.filter { hosts.contains($0.key) && $0.value.project == request.project }
+            for host in hosts where reads[host] == nil {
+                if let kept: WorkPlanningRead<Item> = WorkPlanningKept.read(kind, host), kept.project == request.project {
+                    reads[host] = kept
+                }
+            }
+            let count = await loadPlanning(request, read: { host in
+                try await read(request.project, host)
+            }, remember: { [kind] host, read in
+                reads[host] = read
+                WorkPlanningKept.keep(kind, host, read)
+            })
+            guard !Task.isCancelled else { return }
+            answered = count
+            completed = request
+        }
+    }
+
+    private func problems(_ request: WorkPlanningRequest) -> [String] {
+        guard completed == request, !request.hosts.isEmpty, answered < request.hosts.count else { return [] }
+        return [problem]
+    }
+}

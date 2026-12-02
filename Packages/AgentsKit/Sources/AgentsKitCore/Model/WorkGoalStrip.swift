@@ -20,6 +20,15 @@ public extension DaemonAPI {
         public let unresolved: Int
         public let issueRefs: [String]?
         public let status: WorkGoalStatus
+        /// The intended outcome, as Markdown (#8027).
+        public let description: String?
+        /// The rest of the document, without its title and intended outcome (#8027).
+        public let document: String?
+        /// The open issues, in the work order of forge/next (#8027).
+        public let issues: [WorkLaneIssue]?
+        /// The document as Docs names it (`<forge>:doc:<repo>#<path>`, #8175): a relative link in its
+        /// Markdown is read against the path after `#`. Nil when the host could not read it.
+        public var docRef: String?
 
         public var id: String { ref }
     }

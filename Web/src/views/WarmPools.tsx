@@ -3,8 +3,9 @@
 // claims, what the idle ones cost and a line for each machine; New Warm Pool… and Edit… on one form, and Delete…. Only a
 // provider that makes machines has pools. The pools are read again every 30 s while the page is open, and the section
 // says when it last read them (#5139).
+import { approveSetupScript, needsMadeApproval, ScriptDiff, showsSetupScripts } from "./MachineScripts";
 import { useEffect, useState } from "preact/hooks";
-import type { ProviderID, ProviderSummary, WarmPool, WarmPoolSet } from "../protocol/generated";
+import type { ProviderID, ProviderSummary, SetupScript, WarmPool, WarmPoolSet } from "../protocol/generated";
 import type { Store } from "../model/store";
 import { describe } from "../model/errors";
 import { formFields, type FormField } from "../model/machineFromRepository";
@@ -52,14 +53,14 @@ export function WarmPoolsSection({ store, provider }: { store: Store; provider: 
       {pools.length === 0 && <p class="hint small">{poolsIntro}</p>}
       {problem && <FieldNote>{problem}</FieldNote>}
       {pools.map((pool) => (
-        <PoolCard key={pool.id} store={store} pool={pool} edit={() => setEditing({ pool })} remove={() => void remove(pool)} />
+        <PoolCard key={pool.id} store={store} pool={pool} sender={provider.machine} edit={() => setEditing({ pool })} remove={() => void remove(pool)} />
       ))}
       {editing && <WarmPoolDialog store={store} provider={provider} {...(editing.pool ? { pool: editing.pool } : {})} close={() => setEditing(null)} />}
     </div>
   );
 }
 
-function PoolCard({ store, pool, edit, remove }: { store: Store; pool: WarmPool; edit: () => void; remove: () => void }) {
+function PoolCard({ store, pool, sender, edit, remove }: { store: Store; pool: WarmPool; sender: string | undefined; edit: () => void; remove: () => void }) {
   const [now, setNow] = useState(() => new Date());
   const machines = pool.machines ?? [];
   // A second's tick while it holds machines, so their ages move.
@@ -95,6 +96,9 @@ function PoolCard({ store, pool, edit, remove }: { store: Store; pool: WarmPool;
           <p class="small quiet">{idleCost(pool, price)}</p>
         </div>
       </div>
+      {pool.review === "root" && sender && showsSetupScripts(store, sender) && (
+        <PoolScriptReview store={store} pool={pool} sender={sender} />
+      )}
       {why && <p class={`small ${pool.state === "stopped" ? "failure" : "quiet"}`}>{why}</p>}
       {machines.length > 0 && (
         <ul class="warm-pool-machines">
@@ -104,6 +108,57 @@ function PoolCard({ store, pool, edit, remove }: { store: Store; pool: WarmPool;
         </ul>
       )}
     </section>
+  );
+}
+
+function PoolScriptReview({ store, pool, sender }: { store: Store; pool: WarmPool; sender: string }) {
+  const [review, setReview] = useState<SetupScript>();
+  const [working, setWorking] = useState(false);
+  const [problem, setProblem] = useState<string>();
+  const apply = async () => {
+    setWorking(true);
+    setProblem(undefined);
+    try {
+      if (review) {
+        await approveSetupScript(store, sender, review);
+      } else {
+        const { scripts } = await store.link.call("setup/scripts", {}, sender);
+        const root = scripts.find((script) => script.name === "root" && needsMadeApproval(script));
+        if (root) { setReview(root); return; }
+      }
+      const { id, name, scope, provider, size, region, runtimes, projects, minReady, maxSize, replaceAfter, hours } = pool;
+      const why = await store.providers.setPool({ id, name, scope, provider, minReady, maxSize, reviewed: true,
+        ...(size !== undefined && { size }), ...(region !== undefined && { region }),
+        ...(runtimes !== undefined && { runtimes }), ...(projects !== undefined && { projects }),
+        ...(replaceAfter !== undefined && { replaceAfter }), ...(hours !== undefined && { hours }) });
+      if (why) throw new Error(why);
+      setReview(undefined);
+    } catch (error) {
+      setProblem(describe(error));
+      setReview(undefined);
+    } finally {
+      setWorking(false);
+    }
+  };
+  return (
+    <>
+      <button type="button" disabled={working} onClick={() => void apply()}>Review root.sh…</button>
+      {problem && <p class="small failure" role="alert">{problem}</p>}
+      {review && (
+        <Modal label="Review root.sh" close={() => setReview(undefined)} keep={() => working}>
+          <div class="sheet-body">
+            <h2>Review root.sh</h2>
+            <p>After you approve, the pool replaces its unclaimed machines.</p>
+            {review.problem ? <p class="failure">{review.problem}</p> : <ScriptDiff script={review} />}
+            <div class="sheet-actions">
+              <button type="button" disabled={working} onClick={() => setReview(undefined)}>Cancel</button>
+              <button type="button" class="prominent" disabled={working || !review.text || !store.machineLock.canSign()}
+                onClick={() => void apply()}>Approve</button>
+            </div>
+          </div>
+        </Modal>
+      )}
+    </>
   );
 }
 
@@ -235,7 +290,7 @@ function WarmPoolDialog({ store, provider, pool, close }: { store: Store; provid
             </>
           )}
           <fieldset class="pool-projects">
-            <legend>Projects to send</legend>
+            <legend>Projects to pull</legend>
             {projects.length === 0 && <p class="small quiet">No projects on the Mac.</p>}
             {projects.map((p) => (
               <label key={p} title={p}><input type="checkbox" checked={sending.has(p)}

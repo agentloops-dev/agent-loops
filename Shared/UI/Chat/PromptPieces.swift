@@ -28,6 +28,11 @@ enum PromptWords {
     /// Whether what is typed now will wait rather than go.
     static func willQueue(_ agent: Agent) -> Bool { AgentsModel.willQueue(agent) }
 
+    /// While the host checks out the owned documents of a prompt (#7995).
+    static func preparing(_ names: [String]) -> String {
+        "Preparing " + names.formatted(.list(type: .and)) + "…"
+    }
+
     /// The prompt's own words when nothing better is on offer.
     static let askPlaceholder = "What do you want to do?"
     static func sendSymbol(willQueue: Bool) -> String { willQueue ? "arrow.up.to.line" : "arrow.up" }

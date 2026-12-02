@@ -5,6 +5,18 @@ extension AppModel {
     var artifactFeaturesOn: Bool {
         (try? userScope.settings?.artifactFeatures?.decode(DaemonAPI.ArtifactFeatures.self))?.artifacts == true
     }
+
+    /// The owned documents that a prompt in this folder can attach (#7995), asked of the
+    /// machine the session or the draft is on. Empty with the artifacts feature off, or when
+    /// that machine does not answer: the @ list then shows files only.
+    func ownedDocuments(forAgent agentID: UUID?, folder: URL) async -> [DaemonAPI.OwnedDocument] {
+        guard artifactFeaturesOn else { return [] }
+        let client = agentID.map { client(forAgent: $0) } ?? draftHostClient
+        let list = try? await client.call(DaemonAPI.Method.artifactsOwned,
+                                          DaemonAPI.OwnedDocumentsAsk(folder: folder),
+                                          returning: DaemonAPI.OwnedDocumentList.self)
+        return list?.documents ?? []
+    }
 }
 
 struct ProjectArtifactsSetting: View {
@@ -42,7 +54,16 @@ struct ProjectArtifactsPage: View {
         if model.artifactFeaturesOn, let summary = model.work.folder(folder), let project = summary.project,
            let client = model.controlRequests, let pairing = ControlConfig.client, let store = model.workCache {
             ProjectArtifactBrowser(project: project, title: model.projectNames.name(of: project) ?? summary.name,
-                                   client: client, cache: ProjectArtifactCache(store: store, client: pairing, project: project))
+                                   client: client, cache: ProjectArtifactCache(store: store, client: pairing, project: project)) {
+                let worktrees = try? await model.worktreeClient(folder.host).call(
+                    DaemonAPI.Method.worktreesList, DaemonAPI.WorktreesListRequest(folder: folder.folder),
+                    returning: DaemonAPI.WorktreesListResponse.self)
+                let checkout = worktrees?.worktrees.first { worktree in
+                    if worktree.root.standardizedFileURL == folder.folder { return true }
+                    return folder.host == .mac && worktree.root.resolvingSymlinksInPath() == folder.folder.resolvingSymlinksInPath()
+                }
+                return checkout?.branch
+            }
                 .id("\(pairing)/\(project)")
         } else {
             ContentUnavailableView("Artifacts unavailable", icon: "archivebox",
@@ -57,6 +78,7 @@ struct ProjectArtifactBrowser: View {
     let title: String
     let client: DaemonClient
     @State var cache: ProjectArtifactCache
+    let checkoutBranch: () async -> String?
 
     @State private var name = ""
     @State private var kind = ""
@@ -100,7 +122,7 @@ struct ProjectArtifactBrowser: View {
             if let selected {
                 ProjectArtifactViewer(artifact: selected.artifact, pinned: selected.version,
                                       lineageOpen: selected.lineageOpen, project: project,
-                                      client: client, cache: cache, revoke: revoke) { previous, version, target in
+                                      client: client, cache: cache, checkoutBranch: checkoutBranch, revoke: revoke) { previous, version, target in
                     back.append(Selection(artifact: previous, version: version, lineageOpen: true))
                     self.selected = Selection(artifact: target.artifact, version: target.version.ref)
                 }

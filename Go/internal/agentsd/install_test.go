@@ -528,11 +528,11 @@ func TestClaudesFirstUseInstallsTheAppsCopy(t *testing.T) {
 	if !strings.Contains(string(shim), `exec "$d/node/bin/node" "$d/lib/node_modules/@x/adapter/dist/index.js"`) || strings.Contains(string(shim), "npx") {
 		t.Fatalf("the shim: %s", shim)
 	}
-	if d.installOnFirstUse(r) {
+	if d.installOnFirstUse(r, "") {
 		t.Fatal("a whole copy installed again")
 	}
 	// Codex, which uses the app's copy only, is installed by the person, not by a use.
-	if d.installOnFirstUse(runtimeByID("codex")) {
+	if d.installOnFirstUse(runtimeByID("codex"), "") {
 		t.Fatal("codex installed on use")
 	}
 	// One that failed waits for the person's Install.
@@ -540,7 +540,7 @@ func TestClaudesFirstUseInstallsTheAppsCopy(t *testing.T) {
 	d.instMu.Lock()
 	d.states["claude"] = installFailed("no room")
 	d.instMu.Unlock()
-	if d.installOnFirstUse(r) {
+	if d.installOnFirstUse(r, "") {
 		t.Fatal("a failed install was tried again by itself")
 	}
 }
@@ -568,5 +568,79 @@ func TestTheBundlesNodeToolsetsPinOneVersion(t *testing.T) {
 			t.Fatalf("%s pins %s %s in package.json and %s in its lock, and its manifest says %s: run scripts/update-toolset.sh for %s with %s",
 				id, manifest.Package, pinned, locked, manifest.PackageVersion, id, pinned)
 		}
+	}
+}
+
+// A server with no OpenCode installs it from the toolset's Linux archive when a session
+// first asks for it (#8123), as a Mac does for Claude; until then the start says so, with the
+// ChatGPT sign-in line, and a server with no recipe says where it looked.
+func TestAServerInstallsOpenCodeAtItsFirstUse(t *testing.T) {
+	archive := tarGz(t, map[string]string{"opencode*": "#!/bin/sh\necho opencode\n"})
+	gate := make(chan struct{})
+	openGate := sync.OnceFunc(func() { close(gate) })
+	vendor := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		<-gate
+		check(t, errOnly(w.Write(archive)))
+	}))
+	t.Cleanup(vendor.Close)
+	t.Cleanup(openGate) // before vendor.Close, which waits for the held download
+	toolsets := t.TempDir()
+	oc := filepath.Join(toolsets, "opencode")
+	must(t, os.MkdirAll(oc, 0o750))
+	m, _ := json.Marshal(map[string]any{"kind": "archive", "runtimeID": "opencode", "version": "1", "minFreeBytes": 1,
+		"platforms": map[string]any{
+			"linux-test":     map[string]any{"url": vendor.URL + "/opencode.tar.gz", "sha256": sha(archive), "size": len(archive), "command": "opencode"},
+			"linux-test-zip": map[string]any{"url": vendor.URL + "/opencode.zip", "sha256": sha(archive), "size": len(archive), "command": "opencode"},
+		}})
+	must(t, os.WriteFile(filepath.Join(oc, "manifest.json"), m, 0o600))
+
+	home := t.TempDir()
+	t.Setenv("HOME", home)
+	d, c := start(t, t.TempDir())
+	oldMac, oldPlatform := macToolsHome, serverPlatform
+	macToolsHome = ""
+	platform := "linux-test"
+	serverPlatform = func() string { return platform }
+	t.Cleanup(func() {
+		macToolsHome, serverPlatform = oldMac, oldPlatform
+		toolsHome, serverToolsets = "", false
+	})
+	r := runtimeByID("opencode")
+	bin := filepath.Join(home, ".agents-server", "tools", "opencode", "current", "bin")
+
+	// With no toolsets, nothing installs, and the start says where it looked.
+	_, err := d.launchFor(r, t.TempDir())
+	if err == nil || !strings.Contains(err.Error(), "looked in "+bin) || !strings.Contains(err.Error(), "no install recipe") {
+		t.Fatalf("no recipe: %v", err)
+	}
+
+	d.serveServerInstall(toolsets)
+	// A server unpacks no zip: a platform whose build is one has no recipe.
+	platform = "linux-test-zip"
+	if d.recipe("opencode") != nil {
+		t.Fatal("a zip is a recipe on a server")
+	}
+	platform = "linux-test"
+	if d.recipe("opencode") == nil {
+		t.Fatal("no recipe for OpenCode's tar.gz on a server")
+	}
+	_, err = d.launchFor(r, t.TempDir())
+	if err == nil || !strings.Contains(err.Error(), "OpenCode is being installed on this server. Start again when it is ready.") ||
+		!strings.Contains(err.Error(), "auth login") || !strings.Contains(err.Error(), filepath.Join(bin, "opencode")) {
+		t.Fatalf("the first use: %v", err)
+	}
+	if s := d.statusOf(r); s.Availability.Installing == nil {
+		t.Fatalf("runtimes/list says %+v while it installs", s.Availability)
+	}
+	openGate()
+	end := waitInstalled(t, c, "opencode")
+	if end.Availability.Available == nil || end.Availability.Available.Path != filepath.Join(bin, "opencode") {
+		t.Fatalf("installed as %+v", end.Availability)
+	}
+	if launch, err := d.launchFor(r, t.TempDir()); err != nil || launch.Command != filepath.Join(bin, "opencode") {
+		t.Fatalf("the next use ran %q, %v", launch.Command, err)
+	}
+	if d.installOnFirstUse(r, filepath.Join(bin, "opencode")) {
+		t.Fatal("an installed OpenCode installed again")
 	}
 }

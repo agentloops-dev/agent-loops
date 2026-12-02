@@ -1010,6 +1010,45 @@ type Artifact struct {
 
 	// Total bytes in the current version, when known.
 	Size *int64 `json:"size,omitzero"`
+
+	Branches map[string]ArtifactBranchHeads `json:"branches,omitzero"`
+
+	LatestBranch *string `json:"latestBranch,omitzero"`
+}
+
+// artifacts/agent (#5959): on channel 0, a machine publishes or reads artifacts for one of its sessions, in the project of a folder it joined. Exactly one of put, get, list and versions. The control plane checks the machine's owner, the owner's Artifacts feature flag and the joined folder. A put is authored session:<session>, is a manual capture, and takes the head as its parent.
+type ArtifactAgentAsk struct {
+	// A folder this machine joined to the project that the request names.
+	Folder URL `json:"folder"`
+
+	// The session that asks: the author of a put.
+	Session UUID `json:"session"`
+
+	// Publish a version. No subject, tombstone, parents or resolutionBranch, and not for a bound document: an agent edits a document as its file.
+	Put *ArtifactPut `json:"put,omitzero"`
+
+	Get *ArtifactGet `json:"get,omitzero"`
+
+	List *ArtifactListAsk `json:"list,omitzero"`
+
+	Versions *ArtifactVersionsAsk `json:"versions,omitzero"`
+}
+
+// artifacts/agent's answer: the one field that matches the request.
+type ArtifactAgentResult struct {
+	Put *ArtifactPutResult `json:"put,omitzero"`
+
+	Got *ArtifactGot `json:"got,omitzero"`
+
+	Page *ArtifactListPage `json:"page,omitzero"`
+
+	Versions *ArtifactVersionPage `json:"versions,omitzero"`
+}
+
+type ArtifactBranchHeads struct {
+	Head string `json:"head"`
+
+	Heads []string `json:"heads,omitzero"`
 }
 
 // A machine reads or captures a bound document in one of its joined folders.
@@ -1227,6 +1266,9 @@ type ArtifactPut struct {
 	Tombstone *bool `json:"tombstone,omitzero"`
 
 	Layers []ArtifactLayerPut `json:"layers"`
+
+	// Resolve the current competing heads on this tracked branch. Parents must match the entire current head set.
+	ResolutionBranch *string `json:"resolutionBranch,omitzero"`
 }
 
 // artifacts/put's answer.
@@ -1246,6 +1288,8 @@ type ArtifactRestore struct {
 	Version string `json:"version"`
 
 	ExpectedHead string `json:"expectedHead"`
+
+	Branch *string `json:"branch,omitzero"`
 }
 
 // One version: its manifest, as the record and the log say it.
@@ -1280,6 +1324,10 @@ type ArtifactVersion struct {
 	Enforcement *string `json:"enforcement,omitzero"`
 
 	LockMode *string `json:"lockMode,omitzero"`
+
+	Branch *string `json:"branch,omitzero"`
+
+	Revision *string `json:"revision,omitzero"`
 }
 
 // artifacts/versions's answer: newest first.
@@ -1303,6 +1351,8 @@ type ArtifactVersionsAsk struct {
 
 	// Require the artifacts feature and access to an existing project.
 	ProjectScoped *bool `json:"projectScoped,omitzero"`
+
+	Branch *string `json:"branch,omitzero"`
 }
 
 type ArtifactWriteRequest struct {
@@ -4377,6 +4427,9 @@ type ControlMachine struct {
 
 	// The user who owns the machine (#994).
 	Owner *string `json:"owner,omitzero"`
+
+	// The control plane's own version, when this host's version is older (#8172): Update… (machines/update) brings the host to that build and keeps its enrollment. Absent when the host is as new or newer, when either version is not a semantic version, for a control-only machine, and from an older control plane.
+	UpdateTo *string `json:"updateTo,omitzero"`
 
 	// The machine's capacity level as it last pushed it (#4578, #5374). Absent from a host older than #4578 or before its first look: it counts as ok, last among the ok ones. It can be stale by the host's look interval (15 s) and the push; capacityAt says when it was heard.
 	Capacity *CapacityLevel `json:"capacity,omitzero"`
@@ -7476,6 +7529,8 @@ type ForgeStart struct {
 	Labels []string `json:"labels"`
 
 	Worktree *string `json:"worktree,omitzero"`
+
+	WorksOn []SessionRefInput `json:"worksOn,omitzero"`
 }
 
 // A move an issue's workflow allows now (#3260): its id, which forge/close takes, and its name, as Start Progress. category is the status category it goes to: new, indeterminate or done.
@@ -11166,6 +11221,12 @@ type Meeting struct {
 	// Its segments aged out (90 days): the notes and the action items stay.
 	SegmentsRemoved *bool `json:"segmentsRemoved,omitzero"`
 
+	// The meeting's Markdown file (#8016), relative to its folder, as docs/meetings/<name>.md: its notes and the issues it filed. Chosen at the first write and kept, so a new title or another meeting of the same title never moves or overwrites it. Absent before the first write.
+	NotesFile *string `json:"notesFile,omitzero"`
+
+	// Why the last write of notesFile failed; absent after a write that worked.
+	NotesFileError *string `json:"notesFileError,omitzero"`
+
 	UpdatedAt Date `json:"updatedAt"`
 }
 
@@ -11200,6 +11261,12 @@ type MeetingActionItem struct {
 	// The fields a person changed: the agent may not change them.
 	EditedByPerson []MeetingActionItemField `json:"editedByPerson,omitzero"`
 
+	FileAfter *Date `json:"fileAfter,omitzero"`
+
+	FilingRepo *string `json:"filingRepo,omitzero"`
+
+	FilingError *string `json:"filingError,omitzero"`
+
 	UpdatedAt Date `json:"updatedAt"`
 }
 
@@ -11232,6 +11299,9 @@ const MeetingActionItemStateProposed MeetingActionItemState = "proposed"
 const MeetingActionItemStateApproved MeetingActionItemState = "approved"
 const MeetingActionItemStateDismissed MeetingActionItemState = "dismissed"
 const MeetingActionItemStateFiled MeetingActionItemState = "filed"
+const MeetingActionItemStateFiling MeetingActionItemState = "filing"
+const MeetingActionItemStateCanceling MeetingActionItemState = "canceling"
+const MeetingActionItemStateClosed MeetingActionItemState = "closed"
 
 // meetings/append: the listening client's final segments. A segment with a seq after the last is new and must follow it with no gap; one with an earlier seq is a changed speaker of that segment (its text is not changed).
 type MeetingAppendRequest struct {
@@ -11364,6 +11434,9 @@ type MeetingSetActionItemRequest struct {
 	MeetingID UUID `json:"meetingID"`
 
 	Item MeetingActionItem `json:"item"`
+
+	// Cancel the pending filing or close the issue for this item.
+	Withdraw *bool `json:"withdraw,omitzero"`
 
 	// The updatedAt of the item the change was made to; absent for a new item. Refused (changedElsewhere) when the item changed since.
 	BaseUpdatedAt *Date `json:"baseUpdatedAt,omitzero"`
@@ -12480,6 +12553,27 @@ type OutsideAccount struct {
 // The accounts part of the person's settings (#3967), and machine/accounts' answer.
 type OutsideAccounts struct {
 	Accounts []OutsideAccount `json:"accounts"`
+}
+
+// An owned document that a prompt can attach. Attach it as a resource link to its ref; the host checks it out in the session's folder before the prompt goes.
+type OwnedDocument struct {
+	// agents:artifact:<topic>#<id>
+	Ref string `json:"ref"`
+
+	// Its path in the folder, under .agents/artifacts/.
+	Path string `json:"path"`
+
+	Title string `json:"title"`
+}
+
+// artifacts/owned's answer: empty when the folder has no project, the artifacts feature is off or this machine has no access.
+type OwnedDocumentList struct {
+	Documents []OwnedDocument `json:"documents"`
+}
+
+// artifacts/owned (#7995): the owned documents that a prompt in this folder can attach. The folder is a joined folder, or a linked worktree of one.
+type OwnedDocumentsAsk struct {
+	Folder URL `json:"folder"`
 }
 
 // What the host says on a folder's pull request when it merges (#2352): nothing (off, the default), the tokens and time only, or the cost too. Kept in the folder's .agents/folder.json, so the repo's people choose what a public repo publishes.
@@ -14258,14 +14352,17 @@ type ProviderRequest struct {
 	ID *ProviderID `json:"id,omitzero"`
 }
 
-// providers/ssh (#3398): the machine that carries a codespaces provider starts a codespace's agentsd over ssh (`start`), reads its host key (`hostKey`), installs Agents in it with a host code from the control plane (`install`, #3497), or holds an ssh session to it that GitHub counts as use while its machine works (`keepAwake`, renewed each few minutes, and `letSleep`, #4637), with the token it keeps. Its result is ProviderSSHResult.
+// providers/ssh (#3398): the machine that carries a codespaces provider starts a codespace's agentsd over ssh (`start`), reads its host key (`hostKey`), installs Agents in it with a host code from the control plane (`install`, #3497), installs Agents on a machine group's member over the carrying machine's own ssh (`installMember`, #7971, providers.carry/6), or holds an ssh session to it that GitHub counts as use while its machine works (`keepAwake`, renewed each few minutes, and `letSleep`, #4637), with the token it keeps. Its result is ProviderSSHResult.
 type ProviderSSH struct {
 	Provider ProviderID `json:"provider"`
 
 	Op string `json:"op"`
 
-	// install's host code: the codespace runs the control plane's install.sh with it, from the address and pin it names.
+	// install's and installMember's host code: the server runs the control plane's install.sh with it, from the address and pin it names.
 	HostCode *string `json:"hostCode,omitzero"`
+
+	// installMember (#8086): the member's environment runs no sessions, so install.sh gets --no-runtimes and installs the host only, with no runtime, toolset or MCP server.
+	NoRuntimes *bool `json:"noRuntimes,omitzero"`
 
 	Destination string `json:"destination"`
 
@@ -16644,9 +16741,9 @@ type SessionSecrets struct {
 	Secrets []SessionSecret `json:"secrets"`
 }
 
-// A session's summary (#7321): at most 600 characters of text, when it was written, the turn that supplied it, and the model when known.
+// A session's SITREP (#7321, #8003): at most 1,000 UTF-8 bytes of text, when it was written, the turn that supplied it, and the model when known. State writing with no text means a SITREP was asked for and has not come; failed means the ask failed and may be sent again.
 type SessionSummary struct {
-	// What is going on: two to four sentences, at most 600 characters. Empty until the first is written.
+	// The working agent's report in short sentences, at most 1,000 UTF-8 bytes. Empty until the first is written.
 	Text string `json:"text"`
 
 	// When the text was written: the view's Last update.
@@ -16864,6 +16961,11 @@ type SetupDeliver struct {
 	Approval LockRecord `json:"approval"`
 
 	Made *bool `json:"made,omitzero"`
+}
+
+// setup/open (#7929): the script to open for editing.
+type SetupOpen struct {
+	Script string `json:"script"`
 }
 
 // setup/rootAgain (#7159): read root.sh's result on this machine again.
@@ -17740,7 +17842,7 @@ type StartRequest struct {
 	// The line the control plane made when Auto picked this machine (#5375), "Auto chose Mac mini: you last started here.": the session's chat says it first. A client sends what sessions/previewStart gave in text.
 	AutoChose *string `json:"autoChose,omitzero"`
 
-	// Puts the new session under this lead at once (#7538), with the checks of agents/setParent: a live session on this host labelled lead, within the depth and child limits.
+	// Puts the new session under this parent, with the checks of agents/setParent: a live session on this host, within the depth and child limits.
 	ParentID *UUID `json:"parentID,omitzero"`
 
 	WorksOn []SessionRefInput `json:"worksOn,omitzero"`
@@ -19454,6 +19556,18 @@ type WorkGoalSummary struct {
 	IssueRefs []string `json:"issueRefs,omitzero"`
 
 	Status WorkGoalStatus `json:"status"`
+
+	// The goal's intended outcome as Markdown (#8027). Absent when the host could not read the document.
+	Description *string `json:"description,omitzero"`
+
+	// The rest of the goal's document as Markdown, without its title and intended outcome (#8027). At most 16 KB; absent when the host could not read the document or it has nothing more.
+	Document *string `json:"document,omitzero"`
+
+	// The goal's document as Docs names it (`<forge>:doc:<repo>#<path>`, #8175): a relative link in its Markdown is read against the path after `#`. Absent when the host could not read the document.
+	DocRef *string `json:"docRef,omitzero"`
+
+	// The goal's open issues, in the work order of forge/next (#8027). Each one's blockers are empty.
+	Issues []WorkLaneIssue `json:"issues,omitzero"`
 }
 
 type WorkLaneBlocker struct {
@@ -19483,6 +19597,15 @@ type WorkLaneColumn struct {
 	Issues []WorkLaneIssue `json:"issues"`
 
 	Incomplete bool `json:"incomplete"`
+
+	// The lane's rationale as Markdown (#8027). Absent when the host could not read the document.
+	Description *string `json:"description,omitzero"`
+
+	// The rest of the lane's document as Markdown, without its title and rationale (#8027). At most 16 KB; absent when the host could not read the document or it has nothing more.
+	Document *string `json:"document,omitzero"`
+
+	// The lane's document as Docs names it (`<forge>:doc:<repo>#<path>`, #8175): a relative link in its Markdown is read against the path after `#`. Absent when the host could not read the document.
+	DocRef *string `json:"docRef,omitzero"`
 }
 
 type WorkLaneIssue struct {
@@ -19491,12 +19614,33 @@ type WorkLaneIssue struct {
 	Title string `json:"title"`
 
 	Blockers []WorkLaneBlocker `json:"blockers"`
+
+	// The issue's priority, as forge/next reads it (#8027). Absent for none.
+	Priority *string `json:"priority,omitzero"`
+
+	// The issue is on hold (#8027). Absent when it is not.
+	OnHold *bool `json:"onHold,omitzero"`
+
+	// An issue it is blocked by is still open (#8027). Absent when none is.
+	Blocked *bool `json:"blocked,omitzero"`
+
+	// The sessions on this machine that are not archived and work on the issue or are labelled with it, as forge/next counts it taken (#8027). Absent when none.
+	Sessions []WorkLaneSession `json:"sessions,omitzero"`
 }
 
 type WorkLaneName struct {
 	Ref string `json:"ref"`
 
 	Title string `json:"title"`
+}
+
+// A session on an issue of Goals or Lanes (#8027): its id, title and state.
+type WorkLaneSession struct {
+	ID string `json:"id"`
+
+	Title string `json:"title"`
+
+	State AgentState `json:"state"`
 }
 
 // An open epic with no lead, as work/suggest-leads says it (#5458, epic #5457). node, title and url are the epic's; folder is a folder on this machine on its repo; milestone is its name and due its due date (YYYY-MM-DD) where the forge says them. done and total are its children closed and all (0 and 0 for a standing epic, whose plan is a query). high says an open child has the label priority:high, and ui that an open child is a story (a person can see or use it: a client changes); the order says why. start is the new-agent form Start lead fills: the prompt, the labels #<n> and lead, and no worktree. It starts nothing.
@@ -19791,6 +19935,9 @@ type Workflow struct {
 
 	// When true, high-priority sessions can start during this hold.
 	HoldStartsExceptHigh *bool `json:"holdStartsExceptHigh,omitzero"`
+
+	// priority: (#8047): high, medium or low; absent for none. Each session a run starts is started with it, so it wins over the priority the session would take from its issue; set_session_priority on the session still overrides it.
+	Priority *SessionPriority `json:"priority,omitzero"`
 }
 
 type WorkflowApproval struct {
@@ -20135,6 +20282,9 @@ type WorkflowSettingsRequest struct {
 
 	ContinueWhenBack *bool `json:"continueWhenBack,omitzero"`
 
+	// The priority: to write (#8047): high, medium or low; empty or none takes priority: out. Left out means left alone.
+	Priority *string `json:"priority,omitzero"`
+
 	// runs-on: (#1761, FR-034), which replaced hosts:: labels a machine must all have to run it: its id, its os (macos, linux), its provider, and its user's or bot's name. None runs on every machine of each person who turned it on.
 	RunsOn []string `json:"runsOn,omitzero"`
 }
@@ -20278,6 +20428,9 @@ type WorkflowsListRequest struct {
 	Folder *URL `json:"folder,omitzero"`
 
 	Scope *string `json:"scope,omitzero"`
+
+	// Only this workflow of the folder, from the files as last read: no new scan of every folder's workflows (#7888).
+	WorkflowID *string `json:"workflowID,omitzero"`
 }
 
 type WorktreeChoice struct {

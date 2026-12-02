@@ -50,10 +50,16 @@ enum ContinueWhenBackWords {
         return wait.resetKnown ? "Continues at \(time)" : "Continues when it is back · tries at \(time)"
     }
 
-    static func replacement(_ agent: Agent) -> (line: String, link: UUID?, title: String)? {
+    /// `known` is whether the client has the new session's record: while the handoff is
+    /// pending, the link shows once it does (#8037).
+    static func replacement(_ agent: Agent, known: (UUID) -> Bool = { _ in false })
+        -> (line: String, link: UUID?, title: String)? {
         switch agent.allowanceHandoff?.status {
         case .pending:
-            return ("Starting a new session", nil, "")
+            guard let next = agent.allowanceHandoff?.successorID, known(next) else {
+                return ("Starting a new session", nil, "")
+            }
+            return ("Starting a new session", next, "View new session")
         case .review:
             return ("Check the new session before continuing", agent.allowanceHandoff?.successorID, "View new session")
         case .accepted:

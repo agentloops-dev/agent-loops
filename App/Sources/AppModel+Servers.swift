@@ -79,9 +79,11 @@ extension AppModel {
                     // its words replace "can't reach", and trying again soon is pointless.
                     // `DaemonClient` keeps only "could not connect", so `ControlLink` kept
                     // the line on the side as it dialled.
-                    if let line = ControlLink.hostedRefusal.take() {
-                        self?.controlPlaneRefusalLine = line
-                        backoff.holdOff()
+                    if let refusal = ControlLink.hostedRefusal.take() {
+                        self?.controlPlaneRefusalLine = refusal.line
+                        // A deleted hosted account (#7626): once a day, and Connect to Another….
+                        self?.controlPlaneGone = refusal.isGone
+                        if refusal.isGone { backoff.holdOff(for: ControlRefusal.goneRetry) } else { backoff.holdOff() }
                     }
                     answered = false
                 }
@@ -208,6 +210,7 @@ extension AppModel {
         controlPlaneReachable = true
         controlPlaneMissed = false
         controlPlaneRefusalLine = nil
+        controlPlaneGone = false
     }
 
     func controlPlaneWent() {

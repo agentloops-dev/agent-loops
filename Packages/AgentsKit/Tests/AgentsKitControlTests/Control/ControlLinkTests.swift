@@ -16,7 +16,7 @@ struct ControlLinkTests {
         await #expect(throws: ControlRefusal.self) {
             _ = try await link.controlLink.transport()
         }
-        #expect(ControlLink.hostedRefusal.take() == "This hosted account is suspended.")
+        #expect(ControlLink.hostedRefusal.take()?.line == "This hosted account is suspended.")
         // Taken once: a second read, as the next failed try would make, finds nothing left.
         #expect(ControlLink.hostedRefusal.take() == nil)
     }

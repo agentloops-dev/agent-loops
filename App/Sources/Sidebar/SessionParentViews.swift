@@ -89,7 +89,7 @@ private struct LeadDrop: DropDelegate {
     /// Nil when the drop is no move at all (not a lead, or the lead it is under now).
     private var tip: ParentDropTip? {
         guard let child, SessionParents.isLead(lead) else { return nil }
-        if let refusal = model.parentRefusal(moving: child, under: lead) {
+        if let refusal = model.parentRefusal(moving: child, under: lead, childHeight: model.parentDrag?.height) {
             return ParentDropTip(words: refusal.words, refused: true)
         }
         guard child.parent?.id != lead.id else { return nil }
@@ -263,6 +263,7 @@ struct ParentDropTipView: View {
 
 /// The Lead chip's list in New Session: No lead, then the leads, with a search past 8.
 struct LeadPickerList: View {
+    @Environment(AppModel.self) private var model
     let choices: [SessionParents.Choice]
     let chosen: UUID?
     let heading: String
@@ -272,7 +273,7 @@ struct LeadPickerList: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
             if choices.count > SessionParents.searchPast {
-                TextField(SessionParents.searchPrompt, text: $query)
+                TextField(model.sessionRefsOn ? SessionParents.searchSessions : SessionParents.searchPrompt, text: $query)
                     .textFieldStyle(.roundedBorder)
                     .padding(.horizontal, 4)
                     .padding(.bottom, 6)
@@ -307,7 +308,9 @@ enum LeadSearch {
     /// "Leads on this Mac", or on the machine's name.
     @MainActor
     static func heading(_ host: MachineRef, in model: AppModel) -> String {
-        host == .mac ? SessionParents.leadsHeading : "Leads on \(model.hosts.label(host))"
+        let what = model.sessionRefsOn ? "Sessions" : "Leads"
+        return host == .mac ? (model.sessionRefsOn ? SessionParents.sessionsHeading : SessionParents.leadsHeading)
+            : "\(what) on \(model.hosts.label(host))"
     }
 }
 
@@ -366,13 +369,15 @@ struct MoveUnderLeadSheet: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
             VStack(alignment: .leading, spacing: 2) {
-                Text(SessionParents.sheetTitle(SessionParents.title(agent))).appText(.reading).fontWeight(.semibold)
+                Text(model.sessionRefsOn ? SessionParents.chooseTitle(SessionParents.title(agent))
+                     : SessionParents.sheetTitle(SessionParents.title(agent)))
+                    .appText(.reading).fontWeight(.semibold)
                 Text(SessionParents.sheetLine(lead: model.lead(of: agent).map(SessionParents.title),
-                                              starter: starter.map(SessionParents.title)))
+                                              starter: starter.map(SessionParents.title), anyRole: model.sessionRefsOn))
                     .appText(.fine)
                     .foregroundStyle(.secondary)
             }
-            TextField(SessionParents.searchPrompt, text: $query)
+            TextField(model.sessionRefsOn ? SessionParents.searchSessions : SessionParents.searchPrompt, text: $query)
                 .textFieldStyle(.roundedBorder)
                 .focused($searchFocused)
                 .onKeyPress(.downArrow) { step(1); return .handled }
@@ -391,6 +396,9 @@ struct MoveUnderLeadSheet: View {
                     if let picked { scroller.scrollTo(Self.rowID(picked)) }
                 }
             }
+            if model.sessionRefsOn {
+                Text(SessionParents.parentNote).appText(.fine).foregroundStyle(.secondary)
+            }
             if let problem {
                 SheetNote(text: problem, reservesSpace: false)
             }
@@ -398,7 +406,7 @@ struct MoveUnderLeadSheet: View {
                 Spacer()
                 Button("Cancel", role: .cancel) { dismiss() }
                     .keyboardShortcut(.cancelAction)
-                Button("Move") { move() }
+                Button(model.sessionRefsOn ? "Save Parent" : "Move") { move() }
                     .keyboardShortcut(.defaultAction)
                     .disabled(picked == nil || picked == current)
             }

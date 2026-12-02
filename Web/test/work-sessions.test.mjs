@@ -41,8 +41,8 @@ test("a row's session is a live one labelled with the item, one that needs you f
 });
 
 test("Work lists Releases after Pull requests", () => {
-  // Docs and Messages are in Work since #5267; Next after Issues since #5691.
-  assert.deepEqual(nav.navPages.work.map((p) => p.title), ["Docs", "Messages", "Issues", "Next", "Pull requests", "Releases", "Deploys", "Timeline", "Goals", "Lanes"]);
+  // Docs and Messages are in Work since #5267; Goals first, and Lanes and Timeline after Issues, since #8027.
+  assert.deepEqual(nav.navPages.work.map((p) => p.title), ["Goals", "Docs", "Messages", "Issues", "Lanes", "Timeline", "Next", "Pull requests", "Releases", "Deploys"]);
   // Work has no Milestones list now (#3878): an old #/work/milestone opens the Work default.
   assert.equal(nav.openPage("work", "milestone", true).id, "issue");
 });

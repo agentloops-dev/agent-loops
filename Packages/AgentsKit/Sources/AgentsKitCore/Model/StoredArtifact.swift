@@ -7,6 +7,11 @@ public extension DaemonAPI {
         public init(artifacts: Bool) { self.artifacts = artifacts }
     }
 
+    struct ArtifactBranchHeads: Codable, Sendable {
+        public let head: String
+        public let heads: [String]?
+    }
+
     struct StoredArtifact: Codable, Identifiable, Sendable {
         public let id: String
         public let ref: String
@@ -15,6 +20,8 @@ public extension DaemonAPI {
         public let labels: [String: String]?
         public var head: String
         public let heads: [String]?
+        public let branches: [String: ArtifactBranchHeads]?
+        public let latestBranch: String?
         public let updated: String
         public let size: Int64?
     }
@@ -35,6 +42,30 @@ public extension DaemonAPI {
         }
     }
 
+    /// artifacts/owned (#7995): the owned documents that a prompt in this folder can attach.
+    struct OwnedDocumentsAsk: Codable, Hashable, Sendable {
+        public let folder: URL
+
+        public init(folder: URL) { self.folder = folder }
+    }
+
+    /// An owned document, attached by its ref. The host checks it out before the prompt goes.
+    struct OwnedDocument: Codable, Hashable, Sendable {
+        public let ref: String
+        public let path: String
+        public let title: String
+
+        public init(ref: String, path: String, title: String) {
+            self.ref = ref
+            self.path = path
+            self.title = title
+        }
+    }
+
+    struct OwnedDocumentList: Codable, Sendable {
+        public let documents: [OwnedDocument]
+    }
+
     struct ArtifactListPage: Codable, Sendable {
         public let artifacts: [StoredArtifact]
         public let next: String?
@@ -47,6 +78,8 @@ public extension DaemonAPI {
         public let created: String
         public let author: String
         public let capture: String?
+        public let branch: String?
+        public let revision: String?
         public let layers: [StoredArtifactLayer]?
         public let tombstone: Bool?
         public let retainUntil: String?
@@ -84,11 +117,13 @@ public extension DaemonAPI {
     struct ArtifactHistoryRequest: Encodable, Sendable {
         public let ref: String
         public let before: Int?
+        public let branch: String?
         public let projectScoped = true
 
-        public init(ref: String, before: Int? = nil) {
+        public init(ref: String, before: Int? = nil, branch: String? = nil) {
             self.ref = ref
             self.before = before
+            self.branch = branch
         }
     }
 
@@ -101,11 +136,13 @@ public extension DaemonAPI {
         public let ref: String
         public let version: String
         public let expectedHead: String
+        public let branch: String?
 
-        public init(ref: String, version: String, expectedHead: String) {
+        public init(ref: String, version: String, expectedHead: String, branch: String? = nil) {
             self.ref = ref
             self.version = version
             self.expectedHead = expectedHead
+            self.branch = branch
         }
     }
 }
