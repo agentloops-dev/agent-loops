@@ -24,7 +24,9 @@ var (
 )
 
 // autopilotWakes are the events that start a run (forge changes are the poll's).
-var autopilotWakes = map[string]bool{"forge.changed": true, "agent.ended": true, "machine.ok": true, "pr.merged": true}
+var autopilotWakes = map[string]bool{
+	"forge.changed": true, "agent.ended": true, "machine.ok": true, "pr.merged": true, epicEstimateChanged: true,
+}
 
 // These are the Reason of a row that waits, in the words of AutopilotRow.reason.
 const (

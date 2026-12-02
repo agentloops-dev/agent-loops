@@ -8000,8 +8000,10 @@ export interface LineageEstimateDates {
  * Reports ▸ Value can say how often the range held the actual.
  */
 export interface LineageEstimateKept {
-  /** The start of work it was made for: the history is the issues merged before it. */
+  /** The start of work for a calculated estimate, or the time the client set the estimate. */
   at: WireDate;
+  /** Who set this estimate. When present, at is the time they set it. */
+  setBy?: string;
   /**
    * level, type or all, as LineageEstimate.matchedBy; absent for an epic and with too few closed
    * issues.
@@ -8519,6 +8521,14 @@ export interface LineageSessionsOnRequest {
  */
 export interface LineageSessionsRequest {
   number: number;
+}
+
+export interface LineageSetEpicEstimateRequest {
+  node: LineageNode;
+  /** A positive amount in US dollars. */
+  dollars: number;
+  /** Hours of work. Zero or more. */
+  hours: number;
 }
 
 /**
@@ -19610,6 +19620,7 @@ export interface Methods {
   "lineage/forecastAll": { params: LineageForecastRequest; result: LineageForecastAll };
   "lineage/sessions": { params: LineageSessionsRequest; result: LineageSessions };
   "lineage/sessionsOn": { params: LineageSessionsOnRequest; result: LineageSessionsOn };
+  "lineage/setEpicEstimate": { params: LineageSetEpicEstimateRequest; result: LineageEstimateKept };
   "lineage/walk": { params: LineageNodeRequest; result: LineageGraph };
   "lineage/walkAll": { params: LineageWalkAllRequest; result: LineageGraph };
   "links/approve": { params: ChannelLinkDecide; result: Empty };
@@ -20082,6 +20093,7 @@ export const HostMethods = new Set<keyof Methods>([
   "lineage/figures",
   "lineage/forecast",
   "lineage/sessions",
+  "lineage/setEpicEstimate",
   "lineage/walk",
   "lock/hello",
   "machine/usage",
@@ -20878,7 +20890,7 @@ export const Shapes: Record<string, { required: readonly string[]; optional: rea
   LineageEndRequest: { required: ["from", "to", "rel"], optional: [] },
   LineageEstimate: { required: ["node", "closedIssues", "matches"], optional: ["type", "level", "step", "matchedBy", "cost", "inputTokens", "outputTokens", "workingSeconds", "leadTimeSeconds", "cycleTimeSeconds", "landsAt", "openChildren", "closedChildren", "spent", "children", "kept", "actual", "loaded", "overhead"] },
   LineageEstimateDates: { required: ["median", "p10", "p90"], optional: [] },
-  LineageEstimateKept: { required: ["at", "matches"], optional: ["matchedBy", "cost", "costP10", "costP90", "outputTokens", "outputTokensP10", "outputTokensP90", "workingSeconds", "workingSecondsP10", "workingSecondsP90", "cycleTimeSeconds", "landsAt"] },
+  LineageEstimateKept: { required: ["at", "matches"], optional: ["setBy", "matchedBy", "cost", "costP10", "costP90", "outputTokens", "outputTokensP10", "outputTokensP90", "workingSeconds", "workingSecondsP10", "workingSecondsP90", "cycleTimeSeconds", "landsAt"] },
   LineageEstimateRange: { required: ["median", "p10", "p90"], optional: [] },
   LineageEstimateRequest: { required: ["node"], optional: ["startAt"] },
   LineageFigures: { required: ["node", "cost", "sessions", "running", "runtimes"], optional: ["leadTimeSeconds", "limited", "delivery"] },
@@ -20913,6 +20925,7 @@ export const Shapes: Record<string, { required: readonly string[]; optional: rea
   LineageSessionsOn: { required: ["sessions"], optional: ["limited"] },
   LineageSessionsOnRequest: { required: ["nodes"], optional: ["scope"] },
   LineageSessionsRequest: { required: ["number"], optional: [] },
+  LineageSetEpicEstimateRequest: { required: ["node", "dollars", "hours"], optional: [] },
   LineageStateChange: { required: ["node", "state", "at"], optional: [] },
   LineageSync: { required: [], optional: ["links", "states", "reset"] },
   LineageSyncAnswer: { required: [], optional: ["full"] },

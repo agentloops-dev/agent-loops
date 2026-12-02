@@ -81,7 +81,7 @@ func (d *Daemon) autopilotStatus(r wire.AutopilotRequest) (wire.AutopilotStatus,
 	return st, nil
 }
 
-func autopilotSetBy(c *Client) string {
+func clientSetBy(c *Client) string {
 	if c != nil {
 		if a := c.actor(); a != nil {
 			if a.UserName != nil && *a.UserName != "" {
@@ -111,7 +111,7 @@ func (d *Daemon) setAutopilot(c *Client, r wire.AutopilotSetRequest) (wire.Autop
 	if r.Mode != wire.AutopilotModeOff {
 		others = d.autopilotSiblings(folder)
 	}
-	setBy, at := autopilotSetBy(c), now()
+	setBy, at := clientSetBy(c), now()
 	if err := d.editRecord(folder, func(p *wire.Folder) {
 		if r.Mode == wire.AutopilotModeOff {
 			p.Autopilot = nil

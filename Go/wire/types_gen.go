@@ -8397,8 +8397,11 @@ type LineageEstimateDates struct {
 
 // An estimate as it was when work started (#3561): lineage/estimate's figures, made from the closed issues that had merged before the start, so it can be set against what the work took when it closes. Dollars, output tokens and working seconds keep the median, and (#4525) the P10 and P90 beside it; the cycle time and the landing date keep the median and the P10 to P90 range, so Reports ▸ Value can say how often the range held the actual.
 type LineageEstimateKept struct {
-	// The start of work it was made for: the history is the issues merged before it.
+	// The start of work for a calculated estimate, or the time the client set the estimate.
 	At Date `json:"at"`
+
+	// Who set this estimate. When present, at is the time they set it.
+	SetBy *string `json:"setBy,omitzero"`
 
 	// level, type or all, as LineageEstimate.matchedBy; absent for an epic and with too few closed issues.
 	MatchedBy *string `json:"matchedBy,omitzero"`
@@ -8869,6 +8872,16 @@ type LineageSessionsOnRequest struct {
 // lineage/sessions (#3899): a session search for #<number> asks for the sessions on that issue, on the issues part-of it (its sub-issues, at most 100) and on the PRs that fix them. The issue is #<number> in the forge repo of each of this machine's folders.
 type LineageSessionsRequest struct {
 	Number int64 `json:"number"`
+}
+
+type LineageSetEpicEstimateRequest struct {
+	Node LineageNode `json:"node"`
+
+	// A positive amount in US dollars.
+	Dollars float64 `json:"dollars"`
+
+	// Hours of work. Zero or more.
+	Hours float64 `json:"hours"`
 }
 
 // A session node's change of state, and when (#4275), as lineage/sync sends it. Only the ref, the state and the time: no title or text (principle 7).

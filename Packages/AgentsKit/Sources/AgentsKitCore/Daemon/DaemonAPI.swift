@@ -134,6 +134,7 @@ public enum DaemonAPI {
         public static let lineageFigures = "lineage/figures"
         /// What an issue or an epic will probably cost and take, from past work (#3559, #3560).
         public static let lineageEstimate = "lineage/estimate"
+        public static let lineageSetEpicEstimate = "lineage/setEpicEstimate"
         /// When an epic lands, its estimate to complete, the spend, the burn and service levels (#4526).
         public static let lineageForecast = "lineage/forecast"
         /// Build trends (#5177, spec 5166): a repository's CI timings, figures and change points,
