@@ -12,6 +12,7 @@ import (
 	"time"
 
 	"github.com/agentloops-dev/agent-loops/Go/internal/agentsd/store"
+	"github.com/agentloops-dev/agent-loops/Go/internal/githubmcp"
 	"github.com/agentloops-dev/agent-loops/Go/internal/lineage"
 	"github.com/agentloops-dev/agent-loops/Go/wire"
 )
@@ -156,14 +157,18 @@ func (d *Daemon) sweepForgeRequests(ctx context.Context) {
 			continue
 		}
 		seen := map[string]bool{}
+		var changed []forgeRequestItem
 		for _, i := range list.Items {
 			repo, number, ok := nodeOfRepo(i.Node)
 			if !ok || repo.forge != "github" || i.URL == nil || i.Folder == nil || i.State != "open" || i.Draft != nil && *i.Draft {
 				continue
 			}
 			seen[*i.URL] = true
-			d.forgeRequestSeen(ctx, l, i, repo, number)
+			if old, read := d.forgeRequestUnchanged(l, i); read {
+				changed = append(changed, forgeRequestItem{i, repo, number, old})
+			}
 		}
+		d.forgeRequestsRead(ctx, l, changed)
 		// Only a whole list says an item lost its label or its requested review: a forge that
 		// could not be read, or a list cut at its page, ends nothing.
 		if len(list.Errors) > 0 || list.Cursor != nil {
@@ -205,40 +210,90 @@ func setForgeLocked(r *wire.Request, title string, f *wire.RequestForge) {
 	r.Title, r.Forge = wasTitle, &kept
 }
 
-// forgeRequestSeen opens the request for an item the sweep saw, or reads it again when the
-// item changed since.
-func (d *Daemon) forgeRequestSeen(ctx context.Context, l forgeRequestLabel, i wire.ForgeItem, repo forgeRepo, number int) {
-	at := now()
+// forgeRequestItem is an item the sweep saw that is new or changed since its request was read.
+type forgeRequestItem struct {
+	item   wire.ForgeItem
+	repo   forgeRepo
+	number int
+	old    *wire.Request
+}
+
+// forgeRequestUnchanged marks an item's open request seen when the item has not changed since,
+// and says whether to read it: it is new or changed, and not past the limit of open requests.
+func (d *Daemon) forgeRequestUnchanged(l forgeRequestLabel, i wire.ForgeItem) (*wire.Request, bool) {
 	old := d.openForgeRequest(*i.URL, l)
 	if old != nil && old.Forge.UpdatedAt != nil && *old.Forge.UpdatedAt == i.UpdatedAt {
 		d.requests.mu.Lock()
 		if r := d.requests.byID[old.ID]; r != nil && r.Forge != nil {
-			r.Forge.SeenAt = at
+			r.Forge.SeenAt = now()
 			d.saveRequestLocked(r)
 		}
 		d.requests.mu.Unlock()
-		return
+		return nil, false
 	}
 	if old == nil && len(d.listRequests(wire.RequestsListStateOpen, "")) >= requestFileLimit {
 		log.Printf("requests: %d open already, so %s is not a request yet", requestFileLimit, *i.URL)
+		return nil, false
+	}
+	return old, true
+}
+
+// forgeRequestsRead reads the bodies of the new and changed items in one query for each repo and
+// BodiesMost items (#6645), not one read each, and opens or updates their requests. An item it
+// cannot read waits for the next sweep.
+func (d *Daemon) forgeRequestsRead(ctx context.Context, l forgeRequestLabel, items []forgeRequestItem) {
+	if len(items) == 0 {
 		return
 	}
+	gh, err := d.forgeGitHub()
+	if err != nil {
+		log.Printf("requests: %v", err)
+		return
+	}
+	byRepo := map[string][]forgeRequestItem{}
+	var repos []string
+	for _, it := range items {
+		if _, ok := byRepo[it.repo.path]; !ok {
+			repos = append(repos, it.repo.path)
+		}
+		byRepo[it.repo.path] = append(byRepo[it.repo.path], it)
+	}
+	for _, repo := range repos {
+		for chunk := range slices.Chunk(byRepo[repo], githubmcp.BodiesMost) {
+			numbers := make([]int, len(chunk))
+			for n, it := range chunk {
+				numbers[n] = it.number
+			}
+			bodies, err := gh.Bodies(ctx, repo, numbers)
+			if err != nil {
+				log.Printf("requests: %s: %v", repo, err)
+				continue
+			}
+			for _, it := range chunk {
+				if body, ok := bodies[it.number]; ok {
+					d.forgeRequestSeen(l, it, body)
+				}
+			}
+		}
+	}
+}
+
+// forgeRequestSeen opens the request for a new item the sweep saw, or updates it for one that
+// changed since, from its body.
+func (d *Daemon) forgeRequestSeen(l forgeRequestLabel, it forgeRequestItem, body string) {
+	at := now()
+	i, repo, number, old := it.item, it.repo, it.number, it.old
 	kind := lineage.KindIssue
 	if l.pr {
 		kind = lineage.KindPR
-	}
-	detail, err := d.forgeItem(ctx, kind, wire.ForgeItemRequest{Node: i.Node})
-	if err != nil {
-		log.Printf("requests: %s: %v", *i.URL, err)
-		return
 	}
 	updated := i.UpdatedAt
 	f := &wire.RequestForge{Provider: repo.forge, Repo: repo.path, Item: kind, Number: int64(number), URL: *i.URL,
 		Label: l.label, Checklist: []wire.RequestChecklistLine{}, Author: i.Author, UpdatedAt: &updated, SeenAt: at}
 	if l.pr {
-		f.Screenshots = screenshotsOf(detail.Body)
+		f.Screenshots = screenshotsOf(body)
 	} else {
-		f.Checklist = checklistOf(detail.Body)
+		f.Checklist = checklistOf(body)
 	}
 	d.requests.mu.Lock()
 	if d.requests.byID == nil {
