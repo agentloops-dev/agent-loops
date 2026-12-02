@@ -1,25 +1,37 @@
 import Foundation
 
-/// Work ▸ Next (#8211, #5691): the rows of `forge/next` for one project's folder, and what Autopilot
-/// does with each, as the web page's `Web/src/model/workNext.ts`. The view is in `Shared/UI`.
+/// Work ▸ Next (#8211, #5691, #8276): the open epics of one project's folder in the order of
+/// `forge/next` with `level: epic`, the order Autopilot starts their leads in, and what each
+/// waits for, as the web page's `Web/src/model/workNext.ts`. The view is in `Shared/UI`.
 public enum WorkNext {
-    /// What the page shows: the ready issues, or the open epics in the same order.
-    public enum Level: String, Sendable, CaseIterable, Codable {
-        case issue, epic
-
-        public var title: String { self == .issue ? "Issues" : "Epics" }
-    }
-
-    /// The page's own state, in the same words as the web page's address.
+    /// The page's own state, in the same words as the web page's address: the project only, as
+    /// every issue is in an epic (#7033) and the epic is the unit that starts or waits (#8276).
     public struct Choice: Equatable, Sendable {
         public var project: String
-        public var epic: String
-        public var level: Level
 
-        public init(project: String = "", epic: String = "", level: Level = .issue) {
+        public init(project: String = "") {
             self.project = project
-            self.epic = epic
-            self.level = level
+        }
+    }
+
+    /// A row's state in words (#8276): **Starts next**, **Running** with its lead, or
+    /// **Waits: <reason>**, with the ref **Resume** sends when Autopilot paused it.
+    public enum State: Equatable, Sendable {
+        case startsNext
+        case running(lead: UUID?)
+        case waits(String, resume: String? = nil)
+
+        public var words: String {
+            switch self {
+            case .startsNext: "Starts next"
+            case .running: "Running"
+            case let .waits(why, _): "Waits: \(why)"
+            }
+        }
+
+        public var resume: String? {
+            if case let .waits(_, resume) = self { return resume }
+            return nil
         }
     }
 
@@ -36,17 +48,6 @@ public enum WorkNext {
         public var url: URL { URL(fileURLWithPath: path) }
     }
 
-    /// The Autopilot cell on a row: words, and the ref **Resume** sends when the row is paused.
-    public struct Cell: Equatable, Sendable {
-        public var words: String
-        public var resume: String?
-
-        public init(words: String, resume: String? = nil) {
-            self.words = words
-            self.resume = resume
-        }
-    }
-
     /// The strip at the top.
     public struct Strip: Equatable, Sendable {
         public var text: String
@@ -58,9 +59,12 @@ public enum WorkNext {
         }
     }
 
-    public static let allEpics = "All epics"
     public static let onHoldTitle = "On hold"
-    public static let onHoldLine = "Not picked up next. Take the on hold label off to give one a place."
+    public static let openLead = "Open lead"
+    public static let leadHelp = "Open the epic's lead session"
+    public static let childrenTitle = "Ready children, in the order its lead takes them"
+    public static let noChildren = "Nothing in this epic is ready or waiting."
+    public static let readingChildren = "Reading its children…"
     public static let noMachine = "No machine reads a forge"
     public static let noProjectTitle = "No project reads a forge"
     public static let noProject = "Add a folder whose repo is on a forge, and its ready work shows here."
@@ -74,18 +78,15 @@ public enum WorkNext {
     public static func query(_ choice: Choice) -> String {
         var items: [URLQueryItem] = []
         if !choice.project.isEmpty { items.append(URLQueryItem(name: "project", value: choice.project)) }
-        if choice.level == .epic { items.append(URLQueryItem(name: "level", value: "epic")) }
-        else if !choice.epic.isEmpty { items.append(URLQueryItem(name: "epic", value: choice.epic)) }
         var c = URLComponents()
         c.queryItems = items
         return (c.percentEncodedQuery ?? "").replacingOccurrences(of: "+", with: "%2B")
     }
 
-    /// A choice from the words kept when the page was last left. What they leave out is the default.
+    /// A choice from the words kept when the page was last left. What they leave out is the
+    /// default. The `epic` and `level` of an older page are not read.
     public static func choice(_ words: String?) -> Choice {
-        let q = fields(words)
-        let level: Level = q["level"] == "epic" ? .epic : .issue
-        return Choice(project: q["project"] ?? "", epic: level == .epic ? "" : q["epic"] ?? "", level: level)
+        Choice(project: fields(words)["project"] ?? "")
     }
 
     /// As `URLSearchParams`: "+" is a space. Words that are not a query give nothing.
@@ -118,12 +119,6 @@ public enum WorkNext {
         return DaemonAPI.LineageNode(kind: String(parts[1]), ref: ref)
     }
 
-    /// The rows that are ready, then those on hold under their own heading.
-    public static func split(_ next: DaemonAPI.ForgeNext?) -> (ready: [DaemonAPI.ForgeNextRow], onHold: [DaemonAPI.ForgeNextRow]) {
-        let rows = next?.rows ?? []
-        return (rows.filter { !$0.onHold }, rows.filter(\.onHold))
-    }
-
     /// The reasons for a row's place, as one line.
     public static func reasons(_ row: DaemonAPI.ForgeNextRow) -> String { row.reasons.joined(separator: " · ") }
 
@@ -134,25 +129,15 @@ public enum WorkNext {
         return String(ref[ref.index(after: colon)...])
     }
 
-    /// The Epic filter's choices: the open epics, in `forge/next`'s order.
-    public static func epicChoices(_ epics: DaemonAPI.ForgeNext?) -> [(value: String, words: String)] {
-        (epics?.rows ?? []).map { ($0.item.node.ref, "\(number($0.item.node.ref)) \($0.item.title)") }
-    }
-
     /// The label chips of a row: not `priority:` (that is the chip) and not `on hold` (that is the section).
     public static func rowLabels(_ item: DaemonAPI.ForgeItem) -> [DaemonAPI.ForgeLabel] {
         WorkPlan.labels(item.labels, onHold: item.onHold == true).filter { !$0.name.lowercased().hasPrefix("priority:") }
     }
 
-    public static func emptyTitle(_ choice: Choice) -> String {
-        if choice.level == .epic { return "No open epics" }
-        return choice.epic.isEmpty ? "Nothing is ready" : "Nothing in this epic is ready"
-    }
-
-    public static func emptyLine(_ choice: Choice) -> String {
-        if choice.level == .epic { return "An open issue with the epic label shows here, in the order a lead is given one." }
-        return "An open issue shows here when nothing blocks it and no session, pull request or person has it."
-    }
+    public static let pageLine = "The epics Autopilot works on, in the order it starts them, and why each one waits."
+    public static let childrenRead = "read when opened"
+    public static let emptyTitle = "No open epics"
+    public static let emptyLine = "An open issue with the epic label shows here, in the order Autopilot starts their leads."
 
     /// What a machine said when its Dragon Rider has no `forge/next`.
     public static func problem(_ words: String) -> String {
@@ -166,10 +151,10 @@ public enum WorkNext {
     /// The strip at the top. Nil when Autopilot was not read: Next does not depend on it.
     public static func strip(_ status: DaemonAPI.AutopilotStatus?, now: Date = Date()) -> Strip? {
         guard let status else { return nil }
-        if status.mode == .off { return Strip(text: "Autopilot: Off · turn it on in Project Settings", paused: false) }
+        if status.mode == .off { return Strip(text: "Autopilot: Off · nothing starts on its own", paused: false) }
         let paused = status.rows.filter { $0.state == .paused }.min { $0.since < $1.since }
         if let paused {
-            let reason = paused.reason.replacingOccurrences(of: "^paused: ", with: "", options: .regularExpression)
+            let reason = pausedReason(paused.reason)
             return Strip(text: "Paused: \(reason) for \(span(paused.since, now: now))", paused: true)
         }
         let mode = status.mode == .high ? "On, high priority only" : "On"
@@ -193,25 +178,120 @@ public enum WorkNext {
         return status?.rows.first { $0.ref == short || $0.ref == ref }
     }
 
-    /// The cell on a row. Nil when Autopilot is off, or when it has nothing to say on the row.
-    public static func cell(_ status: DaemonAPI.AutopilotStatus?, _ row: DaemonAPI.ForgeNextRow, starts: Bool) -> Cell? {
-        guard let status, status.mode != .off else { return nil }
-        if let found = autopilotRow(status, row.item.node.ref) {
-            if found.state == .started { return Cell(words: "Started") }
-            let resume = found.state == .paused ? found.ref : nil
-            // An empty cell is the same as none: the web page still draws the span.
-            if found.reason.isEmpty, resume == nil { return nil }
-            return Cell(words: found.reason, resume: resume)
-        }
-        if row.onHold { return Cell(words: "on hold") }
-        return starts ? Cell(words: "Starts next") : nil
+    /// Whether nothing blocks the row: `ready` is said in the blocked view, and absent from an
+    /// older machine's rows, which are all ready.
+    public static func isReady(_ row: DaemonAPI.ForgeNextRow) -> Bool { row.ready != false && !row.onHold }
+
+    /// "blocked by #12, #14": the row's open blockers, by number.
+    public static func blockedWords(_ row: DaemonAPI.ForgeNextRow) -> String {
+        let refs = (row.waitsFor ?? []).map { number($0.ref) }
+        return refs.isEmpty ? "blocked" : "blocked by " + refs.joined(separator: ", ")
     }
 
-    /// The ref of the first ready row Autopilot has no row for: the item it starts next.
-    public static func startsNext(_ status: DaemonAPI.AutopilotStatus?, _ ready: [DaemonAPI.ForgeNextRow]) -> String? {
-        guard let status, status.mode != .off else { return nil }
-        return ready.first { autopilotRow(status, $0.item.node.ref) == nil }?.item.node.ref
+    /// A row's state (#8276). A pause comes first, as **Resume** is on it; then a blocker and
+    /// on hold, which the forge says; then Autopilot's reason. The first epic that is ready and
+    /// that Autopilot has no row for **Starts next**. Nil when Autopilot is off and nothing
+    /// blocks the row: the strip says it is off.
+    public static func state(_ status: DaemonAPI.AutopilotStatus?, _ row: DaemonAPI.ForgeNextRow, starts: Bool) -> State? {
+        let on = status.map { $0.mode != .off } ?? false
+        let found = on ? autopilotRow(status, row.item.node.ref) : nil
+        if let found, found.state == .paused {
+            return .waits(pausedReason(found.reason), resume: found.ref)
+        }
+        if row.ready == false { return .waits(blockedWords(row)) }
+        if row.onHold { return .waits("on hold") }
+        guard on else { return nil }
+        // A started row for an epic that is in the list again is a lead that ended: it waits.
+        if let found, found.state == .waiting, !found.reason.isEmpty { return .waits(found.reason) }
+        return starts ? .startsNext : .waits("its turn")
     }
+
+    /// "main red" for "paused: main red".
+    static func pausedReason(_ reason: String) -> String {
+        reason.replacingOccurrences(of: "^paused: ", with: "", options: .regularExpression)
+    }
+
+    /// The ref of the first ready row Autopilot has no row for: the epic it starts next.
+    public static func startsNext(_ status: DaemonAPI.AutopilotStatus?, _ rows: [DaemonAPI.ForgeNextRow]) -> String? {
+        guard let status, status.mode != .off else { return nil }
+        return rows.first { isReady($0) && autopilotRow(status, $0.item.node.ref) == nil }?.item.node.ref
+    }
+
+    /// The epics whose lead Autopilot started and that are not in the list (#8276): a lead takes
+    /// its epic, so `forge/next` leaves it out. The newest first, as the status has them, once each.
+    public static func running(_ status: DaemonAPI.AutopilotStatus?, _ rows: [DaemonAPI.ForgeNextRow]) -> [DaemonAPI.AutopilotRow] {
+        guard let status else { return [] }
+        let listed = Set(rows.flatMap { [$0.item.node.ref, number($0.item.node.ref)] })
+        var seen = Set<String>()
+        return status.rows.filter { r in
+            r.kind == .lead && r.state == .started && r.session != nil && !listed.contains(r.ref) && seen.insert(r.ref).inserted
+        }
+    }
+
+    /// A child's words in an opened epic: "Ready: next for the lead" for the first that is
+    /// ready, "Ready", or what it waits for.
+    public static func childWords(_ row: DaemonAPI.ForgeNextRow, first: Bool = false) -> String {
+        if row.ready == false { return "Waits: " + blockedWords(row) }
+        if row.onHold { return "Waits: on hold" }
+        return first ? "Ready: next for the lead" : "Ready"
+    }
+
+    /// The ref of an opened epic's first ready child: the one its lead takes next.
+    public static func firstReady(_ rows: [DaemonAPI.ForgeNextRow]) -> String? {
+        rows.first(where: isReady)?.item.node.ref
+    }
+
+    /// The line under a state, where there is one more thing to say (wireframes v2, #8276):
+    /// when a place is free, or the first blocker's title and its row in the list.
+    public static func stateDetail(_ state: State?, _ row: DaemonAPI.ForgeNextRow, in rows: [DaemonAPI.ForgeNextRow],
+                                   running: Int = 0) -> String? {
+        switch state {
+        case .startsNext:
+            return "when a place is free"
+        case let .waits(why, _) where why.hasPrefix("blocked by"):
+            guard let first = row.waitsFor?.first else { return nil }
+            let title = first.title.isEmpty ? number(first.ref) : first.title
+            if let i = rows.firstIndex(where: { $0.item.node.ref == first.ref }) { return "\(title), row \(running + i + 1)" }
+            return title
+        default:
+            return nil
+        }
+    }
+
+    /// The line under a row's title: its number, the reasons for its place, and its children
+    /// closed: "#790 · priority high · no size · 3 of 7 children closed".
+    public static func rowLine(_ row: DaemonAPI.ForgeNextRow) -> String {
+        var parts = [number(row.item.node.ref)]
+        let why = reasons(row)
+        if !why.isEmpty { parts.append(why) }
+        if let p = row.item.progress, p.total > 0 { parts.append("\(p.done) of \(p.total) children closed") }
+        return parts.joined(separator: " · ")
+    }
+
+    /// Next's summary (wireframes v2): Autopilot's mode or its pause, the epic it starts next,
+    /// and the latest decision, which opens Work ▸ Autopilot activity.
+    public struct Summary: Equatable, Sendable {
+        public var head: String
+        public var paused: Bool
+        public var starts: String?
+        public var lastRun: String?
+    }
+
+    public static func summary(_ status: DaemonAPI.AutopilotStatus?, starts: DaemonAPI.ForgeNextRow?,
+                               log: DaemonAPI.AutopilotLog?, now: Date = Date()) -> Summary? {
+        guard let status, let strip = strip(status, now: now) else { return nil }
+        var head = strip.text
+        if !strip.paused, status.mode != .off { head = status.mode == .high ? "Autopilot: On, high priority only" : "Autopilot: On" }
+        let next = starts.map { "Starts next: \(number($0.item.node.ref)) \($0.item.title)" }
+        var last: String?
+        if let entry = log?.entries.first {
+            last = latestDecision(entry, lastRun: status.lastRunAt, now: now)
+        } else if status.mode != .off {
+            last = status.lastRunAt.map { "Last run \(LastUpdate.age(since: $0, now: now))" } ?? "Not run yet"
+        }
+        return Summary(head: head, paused: strip.paused, starts: next, lastRun: last)
+    }
+
 
     public static let activityTitle = "Autopilot activity"
     public static let sessionTitle = "Session"
@@ -298,5 +378,66 @@ public enum WorkNext {
         if seconds < 3600 { return "\(Int(seconds / 60)) min" }
         if seconds < 86_400 { return "\(Int(seconds / 3600)) h" }
         return "\(Int(seconds / 86_400)) d"
+    }
+
+    // MARK: Work ▸ Autopilot activity (#8276): its own page, with filters by kind and by epic.
+
+    public static let activityPageLine = "What Autopilot started, paused, resumed or skipped on each run, and why. Newest first. The last 200 runs."
+    public static let activityEmpty = "Nothing matches these filters."
+    public static let activityNotRead = "Could not read what Autopilot did"
+
+    /// The kind filter: All, Started (a lead or a lane), Paused, Resumed, Skipped.
+    public enum ActivityKind: String, CaseIterable, Sendable {
+        case all, started, paused, resumed, skipped
+
+        public var title: String { rawValue.capitalized }
+
+        public func holds(_ kind: DaemonAPI.AutopilotLogKind) -> Bool {
+            switch self {
+            case .all: true
+            case .started: kind == .startedLead || kind == .startedLane
+            case .paused: kind == .paused
+            case .resumed: kind == .resumed
+            case .skipped: kind == .skipped
+            }
+        }
+    }
+
+    /// The entries the filters keep, newest first. An empty epic is any.
+    public static func filtered(_ entries: [DaemonAPI.AutopilotLogEntry], kind: ActivityKind, epic: String) -> [DaemonAPI.AutopilotLogEntry] {
+        entries.filter { kind.holds($0.kind) && (epic.isEmpty || $0.ref == epic) }
+    }
+
+    /// The Epic filter's choices: the epics the log names, by number, each once, in the log's order.
+    public static func activityEpics(_ entries: [DaemonAPI.AutopilotLogEntry]) -> [String] {
+        var seen = Set<String>()
+        return entries.compactMap { e in
+            guard e.role == .lead, let ref = e.ref, !ref.isEmpty, ref != "main", seen.insert(ref).inserted else { return nil }
+            return ref
+        }
+    }
+
+    /// The What cell: Started lead, Started lane, Paused, Resumed, Skipped, or Started nothing.
+    public static func activityWhat(_ entry: DaemonAPI.AutopilotLogEntry) -> String {
+        switch entry.kind {
+        case .startedLead: "Started lead"
+        case .startedLane: "Started lane"
+        case .paused: "Paused"
+        case .resumed: "Resumed"
+        case .skipped: entry.ref.map { $0.isEmpty ? "Started nothing" : "Skipped" } ?? "Started nothing"
+        }
+    }
+
+    /// The Epic cell: the item's number, "main", or nothing.
+    public static func activityItem(_ entry: DaemonAPI.AutopilotLogEntry) -> String {
+        guard let ref = entry.ref, !ref.isEmpty else { return "" }
+        return ref == "main" ? "main" : number(ref)
+    }
+
+    /// The Why cell: the reason, with where it started a lane.
+    public static func activityWhy(_ entry: DaemonAPI.AutopilotLogEntry) -> String {
+        var why = entry.reason
+        if entry.kind == .startedLane, let machine = entry.machine, !machine.isEmpty { why += why.isEmpty ? "on \(machine)" : " · on \(machine)" }
+        return why
     }
 }

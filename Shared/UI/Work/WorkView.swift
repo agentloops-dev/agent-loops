@@ -34,6 +34,8 @@ struct WorkView: View {
             } else if place.kind == .next {
                 // Not a forge list: the subscript would read `reports/nodes` of kind `next` (#8211).
                 WorkNextPage(model: model)
+            } else if place.kind == .autopilot {
+                WorkAutopilotPage(model: model)
             } else {
                 WorkListPane(model: model, kind: place.kind, list: model.workLists[place.kind]).id(place.kind)
             }
@@ -100,6 +102,7 @@ extension WorkList.Kind {
         case .goals: "target"
         case .lanes: "rectangle.split.3x1"
         case .next: "list.number"
+        case .autopilot: "clock.arrow.circlepath"
         }
     }
 
@@ -112,7 +115,8 @@ extension WorkList.Kind {
         case .timeline: "Your epics in time: when each started, what closed, and when it is forecast to close"
         case .goals: "Goals and their issue counts"
         case .lanes: "Lanes and their ordered issues"
-        case .next: "What goes next, in order, and why each place is where it is"
+        case .next: "The epics Autopilot works on, in the order it starts them, and why each one waits"
+        case .autopilot: "What Autopilot started, paused, resumed or skipped, and why"
         }
     }
 }

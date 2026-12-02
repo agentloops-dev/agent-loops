@@ -28,6 +28,7 @@ import { DeliveryPage } from "./Delivery";
 import { WorkList, WorkPage } from "./Work";
 import { WorkReleasePage } from "./WorkRelease";
 import { WorkNext } from "./WorkNext";
+import { WorkAutopilot } from "./WorkAutopilot";
 import { WorkGoalsPage } from "./WorkGoalStrip";
 import { WorkLanesPage } from "./WorkLaneBoard";
 import { WorkTimeline } from "./WorkTimeline";
@@ -379,6 +380,7 @@ export function PageView({ store, page, down, section = sectionOfPage(page) }: {
         : page.draw.kind === "timeline" ? <WorkTimeline store={store} />
         : page.draw.kind === "deploys" ? <WorkDeploysPage store={store} />
         : page.draw.kind === "next" ? <WorkNext store={store} />
+        : page.draw.kind === "autopilot" ? <WorkAutopilot store={store} />
         // Every secret of the person's (#5257): theirs (#1760), a machine's for one session (#3548) and what agents saved
         // on that machine (#5122), in one list beside the selected one's detail. Settings ▸ You keeps a line to it.
         : page.draw.kind === "secrets" ? <SecretsPage store={store} down={down} />

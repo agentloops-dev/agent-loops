@@ -212,6 +212,11 @@ func (d *Daemon) forgeNextBlocked(ctx context.Context, method string, candidates
 	}
 	ready = slices.DeleteFunc(ready, func(i wire.ForgeItem) bool { return confirmed[i.Node] })
 	vertices := d.nextGraph(candidates)
+	// A blocker the forge or the epic's plan says, that lineage has no link for yet, still makes
+	// the row wait (#8276): Work Next must not say an epic starts next when its blocker is open.
+	for _, v := range vertices {
+		v.outside = v.outside || confirmed[v.item.Node] || planBlocked[v.item.Node]
+	}
 	nextEffectiveKeys(vertices)
 	order := nextBlockedOrder(vertices, ready, nextMost)
 	cyclic := nextCycleVertices(vertices)
