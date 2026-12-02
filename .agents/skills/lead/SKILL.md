@@ -76,32 +76,16 @@ gh api repos/agentloops-dev/agent-loops/issues/<child>/dependencies/blocked_by \
 
 ## The order: `forge/next`
 
-The order of work is the one order of `forge/next` (#5689, #5692), the same order as Work's
-**Next**: not on hold first; then priority `high`, `medium`, none, `low`; then
-size `XS`, `S`, `M`, `L`, `XL`, no size last (#7033); then the oldest (then the
-lowest number). An epic has no size. Do not work out an order of your own from prose. `forge/next` with `epic`
-gives the epic's children that are ready (open, no open blocker, not taken, no assignee),
-and those on hold, in that order, with the reasons for each place; a standing epic's
-query comes in the same order. Its top row that is not on hold is the next one.
+Use the order of `forge/next` (#5689, #5692), the same order as Work ▸ **Next**.
+A blocker goes before the work it blocks. It keeps its own place or moves up to the
+earliest place of any open work it blocks, directly or through a chain. Start work only
+when all its blockers are closed. The base order is in AGENTS.md under “Every issue has
+an epic” and “Work goes by epic”.
 
-Until the lead can call `forge/next`, read the ready children (step 1) and sort them in
-the same order with `gh` and `jq`. This reads the labels only; the daemon also reads
-GitHub's **Priority** issue field where the repo has one (#5747):
-
-```zsh
-gh issue list --limit 100 --json number,title,labels,createdAt \
-  --search "is:open -label:epic parent-issue:agentloops-dev/agent-loops#$epic" | jq -r '
-  def rank: ([.labels[].name] as $l
-    | if ($l|index("priority:high")) then 0 elif ($l|index("priority:medium")) then 1
-      elif ($l|index("priority:low")) then 3 else 2 end);
-  def size: [.labels[].name | ascii_downcase | select(startswith("size:")) | .[5:] as $s
-    | ["xs","s","m","l","xl"] | index($s) | select(. != null)] | max // 5;
-  map(. + {hold: ([.labels[].name|ascii_downcase]|any(. == "on hold" or . == "on-hold"))})
-  | sort_by([.hold, rank, size, .createdAt, .number])
-  | .[] | "\(.number)\(if .hold then " (on hold)" else "" end) \(.title)"'
-```
-
-For a standing epic, put its query in `--search` in place of `parent-issue:…`.
+`forge/next` with `epic` gives the epic's ready children (open, no open blocker, not taken,
+no assignee), and those on hold, with the reasons for each place. A standing epic's query
+uses the same order. Take the top row that is not on hold. If the lead cannot call
+`forge/next`, read the order in Work ▸ **Next**.
 
 ## 2. Start the lanes
 
@@ -250,8 +234,8 @@ gh issue list --limit 100 --json number,title,labels,assignees \
   --search "is:open -label:epic label:bug no:parent-issue"
 ```
 
-- **The order:** the one order of `forge/next` ("The order", above): on hold last, then
-  priority, size and the oldest. In the bug lane (#4207), a bug that
+- **The order:** the one order of `forge/next`, including the blocker rule ("The order", above).
+  In the bug lane (#4207), a bug that
   names a quarantine (`flaky.UnderLoad`, `.flakyUnderLoad` or `flakyUnderLoad`) goes
   before the other bugs of its priority (Alex, 2026-11-17, #6037): while it waits, the
   bug it hides stays in `main`.
