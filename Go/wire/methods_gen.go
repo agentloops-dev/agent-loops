@@ -239,6 +239,7 @@ var CallLineageForecast = Method[LineageForecastRequest, LineageForecast]{"linea
 var CallLineageLink = Method[LineageLinkRequest, LineageLink]{"lineage/link"}
 var CallLineageLinks = Method[LineageNodeRequest, LineageLinks]{"lineage/links"}
 var CallLineageSessions = Method[LineageSessionsRequest, LineageSessions]{"lineage/sessions"}
+var CallLineageSetEpicEstimate = Method[LineageSetEpicEstimateRequest, LineageEstimateKept]{"lineage/setEpicEstimate"}
 var CallLineageWalk = Method[LineageNodeRequest, LineageGraph]{"lineage/walk"}
 var CallLockHello = Method[LockHello, LockHelloReply]{"lock/hello"}
 var CallMacOpen = Method[MacPathRequest, Empty]{"mac/open"}

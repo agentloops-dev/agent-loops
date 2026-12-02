@@ -359,6 +359,8 @@ public extension DaemonAPI {
                     kind: .hostRequest),
                 Row(Method.lineageEstimate, params: LineageEstimateRequest.self, result: LineageEstimate.self,
                     kind: .hostRequest),
+                Row(Method.lineageSetEpicEstimate, params: LineageSetEpicEstimateRequest.self, result: LineageEstimateKept.self,
+                    kind: .hostRequest),
                 Row(Method.lineageForecast, params: LineageForecastRequest.self, result: LineageForecast.self,
                     kind: .hostRequest),
                 // A release's Lineage panel on the web page (#4423).
