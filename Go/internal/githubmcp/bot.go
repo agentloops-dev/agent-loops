@@ -72,6 +72,19 @@ func (i *Identity) Token() string {
 	return i.user()
 }
 
+// UserOrBot is the token the views and the events send (#8238): the user's when there is
+// one, else the bot's installation token. A host with only the bot (a Linux host that never
+// signed the person in) would otherwise ask GitHub with no token, and every poll after the
+// first would say it needs a sign-in.
+func UserOrBot(user, bot func() string) func() string {
+	return func() string {
+		if t := user(); t != "" {
+			return t
+		}
+		return bot()
+	}
+}
+
 // The writes whose text names the person: a body that ends in the footer, or a commit message
 // that ends in the trailer.
 var (
