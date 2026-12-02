@@ -1,12 +1,16 @@
 package agentsd
 
 import (
+	"bufio"
 	"context"
 	"encoding/json"
+	"fmt"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/agentloops-dev/agent-loops/Go/internal/agentsd/store"
 	"github.com/agentloops-dev/agent-loops/Go/wire"
@@ -220,6 +224,108 @@ func TestAnAgentASignalCutOffIsPickedBackUp(t *testing.T) {
 	waitFor(t, "finished", func() bool { return d.Store.Agent(id).State == wire.AgentStateFinished })
 	if m := userMessages(d, id); len(m) != 2 || !strings.HasPrefix(m[1], "(The app restarted while you were working") {
 		t.Fatalf("%q", m)
+	}
+}
+
+func TestCutOffAgentIsPickedUpAfterShutdownIsKilled(t *testing.T) {
+	const child = "AGENTS_TEST_KILLED_SHUTDOWN_CHILD"
+	fakeRuntimes(t)
+	if os.Getenv(child) == "1" {
+		root, err := os.Getwd()
+		if err != nil {
+			t.Fatal(err)
+		}
+		ctx, signal := context.WithCancel(context.Background())
+		defer signal()
+		first, c := startWith(t, ctx, root)
+		var id wire.UUID
+		mustUnmarshal(t, c.call(t, 1, "agents/start", map[string]any{"runtimeID": "claude", "cwd": "file://" + root,
+			"prompt": "wait for me"}), &id)
+		c.until(t, "running", ended(id, wire.AgentStateRunning))
+		release := make(chan struct{})
+		if !first.goAfterTurn("blocked test job", func() { <-release }) {
+			t.Fatal("could not start after-turn job")
+		}
+		signal()
+		shutdownDone := make(chan struct{})
+		go func() {
+			defer close(shutdownDone)
+			first.Shutdown()
+		}()
+		defer func() {
+			close(release)
+			<-shutdownDone
+		}()
+		<-first.shutdownBegun()
+		waitFor(t, "cut off", func() bool { return stoppedWithTheDaemon(first.Store.Agent(id)) })
+		fmt.Println("cut-off agent", id)
+		<-shutdownDone
+		t.Fatal("parent did not kill the scratch daemon")
+	}
+
+	root := t.TempDir()
+	ctx, cancel := context.WithTimeout(context.Background(), 20*time.Second)
+	defer cancel()
+	self, err := os.Executable()
+	if err != nil {
+		t.Fatal(err)
+	}
+	cmd := exec.CommandContext(ctx, self, "-test.run=^TestCutOffAgentIsPickedUpAfterShutdownIsKilled$") //nolint:gosec // Run this test binary with a fixed test name.
+	cmd.Dir = root
+	cmd.Env = append(cmd.Environ(), child+"=1")
+	cmd.Stderr = os.Stderr
+	out, err := cmd.StdoutPipe()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := cmd.Start(); err != nil {
+		t.Fatal(err)
+	}
+	var id wire.UUID
+	for lines := bufio.NewScanner(out); lines.Scan(); {
+		if value, ok := strings.CutPrefix(lines.Text(), "cut-off agent "); ok {
+			id = wire.UUID(value)
+			break
+		}
+		t.Log(lines.Text())
+	}
+	killErr := cmd.Process.Kill()
+	waitErr := cmd.Wait()
+	if id == "" || killErr != nil || waitErr == nil {
+		t.Fatalf("scratch shutdown did not reach the kill point: agent=%q kill=%v wait=%v", id, killErr, waitErr)
+	}
+
+	d, _ := start(t, root)
+	if d.interruptedCount() != 1 {
+		t.Fatalf("cut-off agent %s is missing from the restart queue", id)
+	}
+	d.PickUpAfterRestart()
+	waitFor(t, "picked-up agent finished", func() bool { return d.Store.Agent(id).State == wire.AgentStateFinished })
+	if messages := userMessages(d, id); len(messages) != 2 || !strings.HasPrefix(messages[1], "(The app restarted while you were working") {
+		t.Fatalf("messages: %q", messages)
+	}
+}
+
+func TestCutOffWakeWithFinishedStateIsPickedUp(t *testing.T) {
+	t.Parallel()
+
+	fakeRuntimes(t)
+	root := t.TempDir()
+	id := leftWorking(t, root, wire.AgentStateFinished, "fake-session", func(a *wire.Agent) {
+		a.EndedReason = reason(wire.EndedReasonEndTurn)
+	})
+	first, _ := start(t, root)
+	first.closeAfterTurns()
+	// A wake was opening its runtime when shutdown cancelled it, before it could
+	// record Running.
+	first.end(first.live(id), wire.AgentStateStopped, wire.EndedReasonCancelled)
+	first.Shutdown()
+
+	d, _ := start(t, root)
+	d.PickUpAfterRestart()
+	waitFor(t, "picked-up wake finished", func() bool { return d.Store.Agent(id).State == wire.AgentStateFinished })
+	if messages := userMessages(d, id); len(messages) != 1 || !strings.HasPrefix(messages[0], "(The app restarted while you were working") {
+		t.Fatalf("messages: %q", messages)
 	}
 }
 
