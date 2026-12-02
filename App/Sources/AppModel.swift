@@ -1465,6 +1465,8 @@ final class AppModel {
     let userScope = UserScopeState()
     /// Hosts whose Start was pressed here and not answered yet.
     var hostsBeingStarted: Set<MachineRef> = []
+    /// Host notes heard since this window connected, so an older list does not cover them (#8205).
+    var hostNotes = HostRowNotes()
     /// Prompts and starts the control plane keeps for stopped workspaces (#691 US3), every host's.
     var kept: [DaemonAPI.KeptRequest] = []
     /// The kept starts the New Agent prompt has shown here: the one that reaches its host opens.
@@ -3941,10 +3943,13 @@ final class AppModel {
     }
 
     func syncControlHosts(_ control: DaemonClient) async {
+        // A note heard while this list is out keeps its state (#8205).
+        let asked = hostNotes.generation
         guard let controlLink,
-              let listed = try? await control.call(DaemonAPI.Method.hostsList, returning: [DaemonAPI.ControlMachine].self),
+              let fetched = try? await control.call(DaemonAPI.Method.hostsList, returning: [DaemonAPI.ControlMachine].self),
               let status = try? await control.call(DaemonAPI.Method.controlStatus, returning: DaemonAPI.ControlStatus.self)
         else { return }
+        let listed = hostNotes.merge(listed: fetched, current: Array(hosts.controlRows.values), asked: asked)
         controlPlaneHosts = listed
         OlderPeer.controlVersion = status.version
         OlderPeer.know(listed, home: ThisMacHost.resolve(listed))
