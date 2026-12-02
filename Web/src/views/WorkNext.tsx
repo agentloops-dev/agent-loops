@@ -121,23 +121,25 @@ async function load(store: Store) {
       if (copy && read === key && next.value === null) { next.value = copy.value; readAt.value = copy.at; fromDevice.value = true; }
     }
     const node = c.level === "issue" ? epicNode(c.epic) : undefined;
-    const [rows, epicRows] = await Promise.all([
-      ask(store, folders, c.level === "epic" ? { level: "epic" } : node ? { epic: node } : {}),
-      c.level === "epic" ? Promise.resolve(undefined) : ask(store, folders, { level: "epic" }),
-    ]);
-    if (read !== key) return;
-    problem.value = rows.got ? null : rows.failed.join("\n") || null;
-    if (epicRows?.got) epics.value = epicRows.got;
-    if (c.level === "epic" && rows.got) epics.value = rows.got;
-    // Every folder failed: what is on screen stays, with its time in the footer.
-    if (!rows.got) return;
-    const held = await askAutopilot(store, folders);
-    if (read !== key) return;
-    autopilot.value = held;
-    next.value = rows.got;
-    readAt.value = fromWireDate(rows.got.readAt).getTime();
-    fromDevice.value = false;
-    if (!rows.got.errors?.length) keepWork("next", copyKey, rows.got);
+    // Each pane is drawn when its own read ends (#8271): a slow Epic menu or Autopilot feed does not hold the rows.
+    const rows = ask(store, folders, c.level === "epic" ? { level: "epic" } : node ? { epic: node } : {}).then((got) => {
+      if (read !== key) return;
+      problem.value = got.got ? null : got.failed.join("\n") || null;
+      // Every folder failed: what is on screen stays, with its time in the footer.
+      if (!got.got) return;
+      if (c.level === "epic") epics.value = got.got;
+      next.value = got.got;
+      readAt.value = fromWireDate(got.got.readAt).getTime();
+      fromDevice.value = false;
+      if (!got.got.errors?.length) keepWork("next", copyKey, got.got);
+    });
+    const epicRows = c.level === "epic" ? undefined : ask(store, folders, { level: "epic" }).then((got) => {
+      if (read === key && got.got) epics.value = got.got;
+    });
+    const held = askAutopilot(store, folders).then((got) => {
+      if (read === key) autopilot.value = got;
+    });
+    await Promise.all([rows, epicRows, held]);
   } finally {
     if (read === key) reading.value = false;
   }
