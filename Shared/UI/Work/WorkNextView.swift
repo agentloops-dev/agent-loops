@@ -256,31 +256,42 @@ struct WorkNextPage: View {
         let folders = WorkNext.folders(picked, hosts: model.forgeMachines.map(\.id))
         let epic = choice.level == .issue ? WorkNext.epicNode(choice.epic) : nil
         let level = choice.level == .epic ? "epic" : nil
-        async let rows = ask(folders, level: level, epic: epic)
-        async let epicRows = listedEpics(folders, level: choice.level)
-        let got = await rows
-        let epicsGot = await epicRows
-        guard generation == mine else { return }
-        if let list = epicsGot?.got ?? (choice.level == .epic ? got.got : nil) { epics = list }
-        guard let answer = got.got else {
-            problem = got.failed
-            return
+        // Each pane is drawn when its own read ends (#8271): a slow Epic menu or Autopilot feed does not hold the rows.
+        await withTaskGroup(of: Pane.self) { group in
+            group.addTask { .rows(await ask(folders, level: level, epic: epic)) }
+            if choice.level == .issue { group.addTask { .epics(await ask(folders, level: "epic", epic: nil)) } }
+            group.addTask { .autopilot(await askAutopilot(folders)) }
+            for await pane in group {
+                guard generation == mine else {
+                    group.cancelAll()
+                    return
+                }
+                switch pane {
+                case let .rows(got):
+                    if choice.level == .epic, let list = got.got { epics = list }
+                    guard let answer = got.got else {
+                        problem = got.failed
+                        continue
+                    }
+                    problem = []
+                    next = answer
+                    readAt = answer.readAt
+                    fromDevice = false
+                    if answer.errors?.isEmpty != false { model.keepWork(answer, .next, copyKey) }
+                case let .epics(got):
+                    if let list = got.got { epics = list }
+                case let .autopilot(held):
+                    autopilot = held
+                }
+            }
         }
-        problem = []
-        let held = await askAutopilot(folders)
-        guard generation == mine else { return }
-        autopilot = held
-        next = answer
-        readAt = answer.readAt
-        fromDevice = false
-        if answer.errors?.isEmpty != false { model.keepWork(answer, .next, copyKey) }
     }
 
-    /// The open epics, for the Epic menu. At epic level the page's own read is that list.
-    private func listedEpics(_ folders: [WorkNext.Folder], level: WorkNext.Level) async
-        -> (got: DaemonAPI.ForgeNext?, failed: [String])? {
-        guard level == .issue else { return nil }
-        return await ask(folders, level: "epic", epic: nil)
+    /// One pane's read in a refresh.
+    private enum Pane: Sendable {
+        case rows((got: DaemonAPI.ForgeNext?, failed: [String]))
+        case epics((got: DaemonAPI.ForgeNext?, failed: [String]))
+        case autopilot(Held?)
     }
 
     /// The first folder that answers. Empty rows with forge errors is a failed read, so the rows on screen stay.

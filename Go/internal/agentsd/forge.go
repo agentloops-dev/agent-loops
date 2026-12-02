@@ -160,6 +160,8 @@ type forgeBook struct {
 	// called as each ask comes to it.
 	forgeJoin        singleflight.Group
 	forgeListJoining func()
+	// blockers joins the blocker reads of the forge/next calls in flight (#8271).
+	blockers blockerBook
 	// forgeRoots is the GitLab each GitLab folder's remote is on, and its project there, read
 	// once: a remote seldom changes.
 	forgeRoots map[string][2]string
