@@ -146,7 +146,7 @@ function ProviderCard({ store, provider, say, edit, link, install, openGroup }: 
       {provider.workspaces.map((w) => (
         <WorkspaceRow key={w.id} store={store} provider={provider} workspace={w} hosts={hosts} say={say} link={() => link(w)} install={() => install(w)} />
       ))}
-      {making && <MachineDialog store={store} machine picked={provider.id} close={() => setMaking(false)} />}
+      {making && <MachineDialog store={store} picked={provider.id} close={() => setMaking(false)} />}
       {reconnecting && (
         <Modal label={`${doWords.reconnect.replace("…", "")} ${provider.name}`} close={() => setReconnecting(false)}>
           <div class="sheet-body connect-sheet provider-sheet">

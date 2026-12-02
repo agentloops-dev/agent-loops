@@ -51,6 +51,10 @@ func within(what string, data []byte, most int) error {
 // they encode to. The encoding grows with the items. It fails only when no item fits and the
 // empty list is over most too.
 func fitting[T any](items []T, most int, encode func([]T) ([]byte, error)) ([]T, []byte, error) {
+	// The common case is one encode: a day that fits whole (#8201).
+	if data, err := encode(items); err == nil && len(data) <= most {
+		return items, data, nil
+	}
 	n := sort.Search(len(items), func(i int) bool {
 		data, err := encode(items[:i+1])
 		return err != nil || len(data) > most

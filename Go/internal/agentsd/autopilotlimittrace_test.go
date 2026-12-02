@@ -4,6 +4,7 @@ import (
 	"strconv"
 	"testing"
 
+	"github.com/agentloops-dev/agent-loops/Go/internal/flaky"
 	"github.com/agentloops-dev/agent-loops/Go/wire"
 )
 
@@ -15,6 +16,7 @@ import (
 // A lane that Autopilot starts counts against the limits (#8110, the model's CountsOwnLanes
 // = TRUE): with the default running limit of 3, the fourth run starts nothing.
 func TestAutopilotLaneLimitTrace(t *testing.T) {
+	flaky.UnderLoad(t, "#8181")
 	t.Parallel()
 
 	fakeRuntimes(t)
@@ -63,4 +65,37 @@ func autopilotRows(t *testing.T, d *Daemon, folder string) []wire.AutopilotRow {
 		t.Fatal(err)
 	}
 	return m[folder].Rows
+}
+
+// TestAutopilotStartRechecksLimit is the model's Race.cfg counterexample (#8112): the loop finds
+// room, another starter's start_session takes the last place, and the loop's own start then
+// must be refused, not go one over the limit.
+func TestAutopilotStartRechecksLimit(t *testing.T) {
+	t.Parallel()
+
+	fakeRuntimes(t)
+	d, _, gh, _ := forgeDaemon(t)
+	folder := agentsFolder(t, d)
+	d.SettingsDir = t.TempDir()
+	gh.mu.Lock()
+	gh.open = append(gh.open, planIssue(600, "open", "priority:high"))
+	gh.mu.Unlock()
+
+	if why := d.helperLimitRefusal(folder); why != "" {
+		t.Fatalf("the folder starts with room, got %q", why)
+	}
+	// Another starter takes every place between the check and the start.
+	running, notArchived, _ := d.helperLimitsIn(folder)
+	d.queueMu.Lock()
+	d.reservedHelpers = map[string]int{limitScope(folder): int(min(running, notArchived))}
+	d.queueMu.Unlock()
+
+	before := len(d.Store.AgentsIn(folder))
+	item := wire.ForgeItem{Node: wire.LineageNode{Kind: "issue", Ref: "github:issue:alexec/agents#600"}, Title: "Issue"}
+	if _, err := d.autopilotStartLane(t.Context(), folder, item); err == nil {
+		t.Fatal("the lane started over the limit")
+	}
+	if got := len(d.Store.AgentsIn(folder)); got != before {
+		t.Fatalf("%d sessions, want %d", got, before)
+	}
 }

@@ -45,4 +45,9 @@ extension AppModel {
         showWork(place)
         if ownWindow { bringMainWindowForward(opening: openWindow) }
     }
+
+    /// The main window, in front, after a Dashboard row opened a form there (#5535).
+    func showMainFromDashboard(ownWindow: Bool, opening openWindow: OpenWindowAction) {
+        if ownWindow { bringMainWindowForward(opening: openWindow) }
+    }
 }

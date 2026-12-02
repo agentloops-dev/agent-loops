@@ -307,6 +307,8 @@ type Service struct {
 	lineageMerges atomic.Int64
 	// buildsChanges is each repository's change points over the build timings' copy (#5232).
 	buildsChanges buildsChangesCache
+	// buildsWritten is the hash of each day of builds/sync last written (#8201).
+	buildsWritten buildsWritten
 	// What each machine here was last sent of its projects (#2735).
 	toldProjects toldProjects
 

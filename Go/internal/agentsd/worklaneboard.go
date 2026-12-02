@@ -75,13 +75,18 @@ func (d *Daemon) workLaneBoard(project string) wire.WorkLaneBoard {
 		}
 	}
 	texts := d.planningTexts(project, lineage.KindLane, st, docs)
+	sessions := d.issueSessions()
 	for _, lane := range lanes {
-		lane.Description, lane.Document = texts[lane.Ref].fields()
+		lane.Description, lane.Document, lane.DocRef = texts[lane.Ref].fields()
 		lane.noteUnordered(unordered[lane.Ref], graph.Resolved)
 		for i := range lane.Issues {
 			row := &lane.Issues[i]
 			row.Blockers = lane.crossLaneBlockers(links[row.Ref], known, graph.Resolved, membership)
+			if openBlocker(links[row.Ref], known, graph.Resolved) {
+				row.Blocked = new(true)
+			}
 		}
+		lane.Issues = withSessions(lane.Issues, sessions)
 		out.Lanes = append(out.Lanes, lane.WorkLaneColumn)
 	}
 	return out
@@ -149,20 +154,8 @@ func (lane *boardLane) collectIssues(st lineage.Store, issues []lineage.Snapshot
 			membership[issue.Ref] = append(membership[issue.Ref], wire.WorkLaneName{Ref: lane.Ref, Title: lane.Title})
 		}
 	}
-	if lane.filter.forgeNext {
-		lane.collectForgeNextIssues(matches)
-		return
-	}
-	slices.SortFunc(matches, func(a, b lineage.Snapshot) int {
-		order := cmp.Compare(a.UpdatedAt, b.UpdatedAt)
-		if lane.filter.newestFirst {
-			order = -order
-		}
-		return cmp.Or(order, cmp.Compare(a.Ref, b.Ref))
-	})
-	for _, issue := range matches {
-		lane.Issues = append(lane.Issues, wire.WorkLaneIssue{Ref: issue.Ref, Title: issue.Title})
-	}
+	// The forge's order, whatever the lane's own (Alex, 2026-12-01, #8027): the page reads as Work ▸ Next does.
+	lane.collectForgeNextIssues(matches)
 }
 
 func (lane *boardLane) collectForgeNextIssues(matches []lineage.Snapshot) {
@@ -185,7 +178,7 @@ func (lane *boardLane) collectForgeNextIssues(matches []lineage.Snapshot) {
 	}
 	nextOrder(items)
 	for _, item := range items {
-		lane.Issues = append(lane.Issues, wire.WorkLaneIssue{Ref: item.Node.Ref, Title: item.Title})
+		lane.Issues = append(lane.Issues, laneIssueOf(item))
 	}
 }
 
@@ -263,6 +256,17 @@ func (lane *boardLane) crossLaneBlockers(links []wire.LineageLink, known map[str
 	}
 	slices.SortFunc(out, func(a, b wire.WorkLaneBlocker) int { return cmp.Compare(a.Ref, b.Ref) })
 	return out
+}
+
+// openBlocker says an issue it is blocked by is still open, as this host's copy or the forge says (#8027).
+func openBlocker(links []wire.LineageLink, known map[string]lineage.Snapshot, resolved map[string]wire.LineageResolved) bool {
+	return slices.ContainsFunc(links, func(edge wire.LineageLink) bool {
+		state := known[edge.To.Ref].State
+		if state == "" {
+			state = deref(resolved[edge.To.Ref].State)
+		}
+		return state == lineage.SnapshotOpen
+	})
 }
 
 func resolvedLaneNames(rawRef string, issue wire.LineageResolved, lanes []boardLane) []wire.WorkLaneName {

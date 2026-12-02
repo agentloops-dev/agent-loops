@@ -626,6 +626,32 @@
       }
     },
     {
+      "name": "setup/open",
+      "x-capability": "host.setup-open/1",
+      "tags": [
+        {
+          "name": "web"
+        }
+      ],
+      "description": "Opens root.sh or setup.sh of this Mac in its default text editor, for its link on a set-up step (#7929): never in a terminal, so it does not run. Only these two files, in setup/scripts' folder; fileGone when the script is not there. Off a Mac it says so.",
+      "paramStructure": "by-name",
+      "params": [
+        {
+          "name": "params",
+          "required": true,
+          "schema": {
+            "$ref": "schema/machines.schema.json#/definitions/SetupOpen"
+          }
+        }
+      ],
+      "result": {
+        "name": "result",
+        "schema": {
+          "$ref": "schema/core.schema.json#/definitions/Empty"
+        }
+      }
+    },
+    {
       "name": "setup/pullWork",
       "x-capability": "machine.setup-work/2",
       "description": "The local installer reads the projects assigned to this host and whether Your set-up is ready.",

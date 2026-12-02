@@ -21,6 +21,7 @@ control/status
   },
   "capabilities": [
     "approvals/1",
+    "artifacts.agent/1",
     "artifacts.browse/1",
     "artifacts.document/1",
     "artifacts.policy/1",
@@ -315,6 +316,7 @@ control/status
   },
   "capabilities": [
     "approvals/1",
+    "artifacts.agent/1",
     "artifacts.browse/1",
     "artifacts.document/1",
     "artifacts.policy/1",

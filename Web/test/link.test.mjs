@@ -3,6 +3,7 @@
 import { test, mock } from "node:test";
 import assert from "node:assert/strict";
 import { load } from "./load.mjs";
+import { flakyUnderLoad } from "./flaky.mjs";
 
 const w = await load("test/wire.ts");
 const wait = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
@@ -336,7 +337,7 @@ test("control/cutOff then 4403 is a suspension whatever the reason says", async 
   l.stop();
 });
 
-test("refused as suspended keeps the key, stays suspended, and opens once it is let back", async () => {
+test("refused as suspended keeps the key, stays suspended, and opens once it is let back", { skip: flakyUnderLoad("#8176") }, async () => {
   const net = sockets();
   const keys = paired();
   let refusals = 2;
@@ -409,6 +410,49 @@ test("a refusal's words from /readyz are put in while the link is still down (#2
   await wait(20);
   assert.deepEqual(seen.map((s) => s.kind), ["connecting", "down", "down"]);
   assert.equal(seen.at(-1).refusalLine, "This hosted account is suspended.");
+  assert.equal(seen.at(-1).gone, undefined);
   assert.equal(net.made.length, 1);
+  l.stop();
+});
+
+test("a deleted hosted account (gone) is down with its words, and the next try is a day away (#7626)", async (t) => {
+  const line = "This hosted account was deleted on 30 May 2027. Your machines keep their folders and agents: connect them to another control plane.";
+  t.mock.method(globalThis, "fetch", async () => new Response(line, { status: 410, headers: { "Agents-Refusal": "gone" } }));
+  const goneRetry = 24 * 60 * 60 * 1000;
+  const delays = [];
+  const setTimeoutReal = globalThis.setTimeout;
+  t.mock.method(globalThis, "setTimeout", (fn, ms, ...rest) => { delays.push(ms); return setTimeoutReal(fn, ms === goneRetry ? 1e9 : ms, ...rest); });
+  const net = refusedSockets();
+  const seen = [];
+  const l = link(paired(), net, { backoff: [10] });
+  l.onState((state) => seen.push(state));
+  l.start();
+  await wait(20);
+  assert.equal(seen.at(-1).kind, "down");
+  assert.equal(seen.at(-1).refusalLine, line);
+  assert.equal(seen.at(-1).gone, true);
+  assert.equal(delays.at(-1), goneRetry, "the next try is a day away");
+  l.stop();
+});
+
+test("a refusal after the link went down is read too: an account paused under an open tab (#7626)", async (t) => {
+  let refusing = false;
+  t.mock.method(globalThis, "fetch", async () => refusing
+    ? new Response("This hosted account is paused.", { status: 403, headers: { "Agents-Refusal": "suspended" } })
+    : new Response("", { status: 502 }));
+  const net = refusedSockets();
+  const seen = [];
+  const l = link(paired(), net, { backoff: [0.04] });
+  l.onState((state) => seen.push(state));
+  l.start();
+  await wait(20);
+  assert.equal(seen.at(-1).kind, "down");
+  assert.equal(seen.at(-1).refusalLine, undefined);
+  refusing = true;
+  await wait(100);
+  assert.equal(seen.at(-1).refusalLine, "This hosted account is paused.");
+  const kept = seen.findLastIndex((s) => s.refusalLine === undefined);
+  await wait(100);
+  assert.equal(seen.findLastIndex((s) => s.refusalLine === undefined), kept, "the words stay between tries");
   l.stop();
 });

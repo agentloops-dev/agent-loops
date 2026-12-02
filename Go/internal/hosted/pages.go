@@ -26,6 +26,7 @@ import (
 //	/account           the control plane's address, Open in This Browser, Sign Out, Delete
 //	/account/open      a new code for this browser, then to the control plane
 //	/app/connect       the Mac app's sign-in (#4228, app.go): a code for the app, on agents://hosted
+//	/account/keep      Keep My Account: a paused account runs again (#7626)
 //	/account/delete    the account and its store, once its name is typed
 //	/signout           the session ends
 //	/account/upgrade, /account/billing, /billing/webhook   with billing on (billing.go)
@@ -56,6 +57,8 @@ func (s *Service) pages(w http.ResponseWriter, r *http.Request) {
 		s.openIn(w, r, account)
 	case r.URL.Path == "/app/connect" && r.Method == http.MethodGet:
 		s.appConnect(w, r, account)
+	case r.URL.Path == "/account/keep" && r.Method == http.MethodPost:
+		s.keepAccount(w, r, account)
 	case r.URL.Path == "/account/delete" && r.Method == http.MethodPost:
 		s.deleteAccount(w, r, account)
 	case r.URL.Path == "/account/upgrade" && r.Method == http.MethodPost && s.billingOn(),
@@ -260,9 +263,20 @@ func (s *Service) callback(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	made := false
+	// The day an idle pause began, when this sign-in lifts it: the account page says
+	// Welcome back (#7626).
+	back := ""
 	if acc != nil {
 		// A use, which lifts an idle pause (#6785).
+		was := idlePaused(acc)
+		pausedAt := time.Time{}
+		if was {
+			pausedAt = acc.Suspended.At
+		}
 		acc = s.signedIn(ctx, acc)
+		if was && !idlePaused(acc) {
+			back = dayOf(pausedAt)
+		}
 	}
 	if acc == nil {
 		// A new person: who may sign up (#2152).
@@ -291,7 +305,7 @@ func (s *Service) callback(w http.ResponseWriter, r *http.Request) {
 			s.toApp(w, r, acc.ID)
 			return
 		}
-		http.Redirect(w, r, "/account", http.StatusSeeOther)
+		http.Redirect(w, r, accountAfter(back), http.StatusSeeOther)
 		return
 	}
 	s.metrics.signedUp("account")
@@ -343,6 +357,62 @@ func (s *Service) openIn(w http.ResponseWriter, r *http.Request, account string)
 	http.Redirect(w, r, link, http.StatusSeeOther)
 }
 
+// accountAfter is the account page's address after a sign-in or Keep My Account; with the
+// day an idle pause began, it says Welcome back (#7626).
+func accountAfter(back string) string {
+	if back == "" {
+		return "/account"
+	}
+	return "/account?back=" + url.QueryEscape(back)
+}
+
+// keepAccount is Keep My Account on a paused account's page (#7626): a use, as a sign-in
+// is, which lifts an idle pause. The operator's own suspension stays.
+func (s *Service) keepAccount(w http.ResponseWriter, r *http.Request, account string) {
+	if account == "" || !s.sessions.formOK(r, account) {
+		http.Redirect(w, r, "/", http.StatusSeeOther)
+		return
+	}
+	acc, err := s.accounts.get(r.Context(), account)
+	if err != nil || acc == nil {
+		s.accountPage(w, r, account, "")
+		return
+	}
+	back := ""
+	if idlePaused(acc) {
+		at := acc.Suspended.At
+		if acc = s.signedIn(r.Context(), acc); !idlePaused(acc) {
+			back = dayOf(at)
+		}
+	}
+	http.Redirect(w, r, accountAfter(back), http.StatusSeeOther)
+}
+
+// lastUsedText is when the account was last used, as the account page says it (#7626):
+// today, yesterday, or on a day; "" before the sweep first wrote it.
+func lastUsedText(lastUsed string, now time.Time) string {
+	t, err := time.Parse(usedDay, lastUsed)
+	if err != nil {
+		return ""
+	}
+	switch lastUsed {
+	case dayOf(now):
+		return "today"
+	case dayOf(now.Add(-day)):
+		return "yesterday"
+	}
+	return "on " + shownDay(t)
+}
+
+// shownBack is Welcome back's day from the page's address, or "" when it is not a day.
+func shownBack(back string) string {
+	t, err := time.Parse(usedDay, back)
+	if err != nil {
+		return ""
+	}
+	return shownDay(t)
+}
+
 func (s *Service) accountPage(w http.ResponseWriter, r *http.Request, account, problem string) {
 	if account == "" {
 		http.Redirect(w, r, "/", http.StatusSeeOther)
@@ -362,7 +432,18 @@ func (s *Service) accountPage(w http.ResponseWriter, r *http.Request, account, p
 		s.log(acc.ID + ": use: " + err.Error())
 	}
 	billingOn := s.billingOn()
+	p := page{Title: "Your account", Account: acc, LastUsed: lastUsedText(acc.LastUsed, s.cfg.Now())}
+	if idlePaused(acc) {
+		p.Paused, p.Token, p.Problem = true, s.sessions.form(acc.ID), problem
+		p.PausedOn = shownDay(acc.Suspended.At)
+		if acc.Suspended.Deletes != nil {
+			p.DeletesOn = shownDay(*acc.Suspended.Deletes)
+		}
+		s.page(w, http.StatusOK, p)
+		return
+	}
 	s.page(w, http.StatusOK, page{Title: "Your account", Account: acc, Address: s.accountURL(acc.ID),
+		LastUsed: p.LastUsed, Back: shownBack(r.URL.Query().Get("back")),
 		Token: s.sessions.form(acc.ID), Problem: problem, Use: &use, StorageUsed: bytesText(use.Storage),
 		StorageAllowed: bytesText(use.Plan.Storage), EventsDays: int(use.Plan.EventsKept / day),
 		Upgrade: billingOn && use.Plan.ID == PlanFree, ManageBilling: billingOn && acc.StripeCustomer != "",
@@ -427,6 +508,13 @@ type page struct {
 	// Billing (#2225): Upgrade and Manage Billing, each only with billing on; Confirming
 	// is back from Checkout before Stripe's event came.
 	Upgrade, ManageBilling, Confirming bool
+	// Idle accounts (#7626): when it was last used ("today", "on 3 Mar 2027"); paused for
+	// idle, with the day it stopped and the day it is deleted; and, after a sign-in or
+	// Keep My Account lifted a pause, the day that pause began (Welcome back).
+	LastUsed            string
+	Paused              bool
+	PausedOn, DeletesOn string
+	Back                string
 }
 
 // offer is a provider on the sign-up page: its name in /signin?with=, and as people read it.
@@ -457,6 +545,9 @@ var pageTemplate = template.Must(template.New("page").Parse(`<!doctype html>
   section { margin-top: 2rem; }
   form { display: inline; }
   td { padding: .15rem 1.5rem .15rem 0; }
+  .paused, .back { padding: .5rem .75rem; background: var(--paper-wash); border-radius: var(--radius-control); }
+  .paused { border-left: 3px solid var(--tint-warning); }
+  .back { border-left: 3px solid var(--accent); }
 </style>
 </head>
 <body>
@@ -484,6 +575,21 @@ var pageTemplate = template.Must(template.New("page").Parse(`<!doctype html>
 {{if .Open}}<p class="quiet">You need an email address that Apple, Google or GitHub has verified. Dragon Rider does not keep the address. It keeps only a mark of it, so that one email has one account.</p>
 {{else if not .Invite}}<p class="quiet">Sign-up is by invitation while Dragon Rider is in beta. Without an invite, you join the waitlist.</p>{{end}}
 <p class="quiet">Signed up before? The same button signs you in.</p>
+{{else if .Paused}}
+<h1>Your account</h1>
+<p class="quiet">Signed in with {{.Account.SignIn.Shown}}.</p>
+{{if .Problem}}<p class="problem" role="alert">{{.Problem}}</p>{{end}}
+<div class="paused" role="alert">
+<p><strong>Your account is paused.</strong> Nobody used it for 90 days, so its control plane stopped on {{.PausedOn}}. Its records are kept.</p>
+<p>Keep it before {{if .DeletesOn}}<strong>{{.DeletesOn}}</strong>{{else}}90 days pass{{end}}, or it is deleted with its machines’ backups. Your machines keep their folders and agents.</p>
+<form method="post" action="/account/keep"><input type="hidden" name="token" value="{{.Token}}"><button class="prominent">Keep My Account</button></form>
+<form method="post" action="/signout"><button>Sign Out</button></form>
+</div>
+<section>
+<h2>Delete Account</h2>
+<p>This deletes your control plane and everything it keeps now{{if .DeletesOn}}, not on {{.DeletesOn}}{{end}}. Type <code>{{.Account.ID}}</code> to delete it.</p>
+<form method="post" action="/account/delete"><input type="hidden" name="token" value="{{.Token}}"><input name="confirm" aria-label="Account name" autocomplete="off"> <button class="destructive">Delete Account</button></form>
+</section>
 {{else if .Account.Suspended}}
 <h1>Your account</h1>
 <p class="quiet">Signed in with {{.Account.SignIn.Shown}}.</p>
@@ -499,6 +605,7 @@ var pageTemplate = template.Must(template.New("page").Parse(`<!doctype html>
 <h1>Your account</h1>
 <p class="quiet">Signed in with {{.Account.SignIn.Shown}}.</p>
 {{if .Problem}}<p class="problem" role="alert">{{.Problem}}</p>{{end}}
+{{if .Back}}<p class="back" role="status"><strong>Welcome back.</strong> Your account was paused on {{.Back}} because nobody used it for 90 days. It runs again, with all its records. Your clients and machines connect on their own in a minute.</p>{{end}}
 <section>
 <p>Your control plane is at <a href="{{.Address}}">{{.Address}}</a>. Each browser, Mac and phone you use pairs with it once.</p>
 <form method="post" action="/account/open"><input type="hidden" name="token" value="{{.Token}}"><button class="prominent">Open in This Browser</button></form>
@@ -515,6 +622,7 @@ var pageTemplate = template.Must(template.New("page").Parse(`<!doctype html>
 <tr><td>Agents running at once</td><td>up to {{.Plan.AgentsRunning}}</td></tr>
 </table>
 <p class="quiet">At a limit, nothing is deleted: the next machine, client or write is refused, with words that say which limit.</p>
+{{if eq .Plan.ID "free"}}<p>{{if $.LastUsed}}Last used {{$.LastUsed}}. {{end}}A free account that nobody uses for 90 days is paused, and deleted 90 days after that. Pro accounts are never paused.</p>{{end}}
 {{if $.Confirming}}<p role="status">Stripe is confirming your payment. Your account is on Pro in a minute; reload this page.</p>{{end}}
 {{if $.Upgrade}}<form method="post" action="/account/upgrade"><input type="hidden" name="token" value="{{$.Token}}"><button class="prominent">Upgrade</button></form>{{end}}
 {{if $.ManageBilling}}<form method="post" action="/account/billing"><input type="hidden" name="token" value="{{$.Token}}"><button>Manage Billing</button></form>{{end}}

@@ -4,11 +4,11 @@
 import type { ControlMachine, FoundFolder, MachineInfo, ProviderSummary } from "../protocol/generated";
 import { folderPathOf } from "./projectSettings";
 
-/** Which of the three a row's menu has: Update… for one that needs it, Choose Folders… (online only) and
+/** Which of the three a row's menu has: Update… for one that needs it or is on an older build (#8172), Choose Folders… (online only) and
  * Link to Provider… for a registered machine. This Mac has none. */
 export function machineSheets(host: ControlMachine, macID: string, online: boolean): { update: boolean; folders: boolean; foldersReady: boolean; link: boolean } {
   if (host.id === macID) return { update: false, folders: false, foldersReady: false, link: false };
-  return { update: host.state === "needsUpdate", folders: true, foldersReady: online, link: !host.workspace };
+  return { update: host.state === "needsUpdate" || !!host.updateTo, folders: true, foldersReady: online, link: !host.workspace };
 }
 
 export const updateWords = {

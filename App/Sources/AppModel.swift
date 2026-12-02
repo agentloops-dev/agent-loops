@@ -1542,6 +1542,9 @@ final class AppModel {
     /// The address itself refused the connection (suspended, over a plan's limit,
     /// #2235): its words, shown in the away strip in place of "can't reach".
     var controlPlaneRefusalLine: String?
+    /// That refusal said the hosted account is deleted (`gone`, #7626): the away strip offers
+    /// Connect to Another… in place of Try Again.
+    var controlPlaneGone = false
     /// No control plane and nothing of the old way: the window asks how to work, and
     /// starts nothing until it is told (058, FR-017).
     private(set) var needsFirstRun = ControlConfig.needsFirstRun
@@ -3542,6 +3545,7 @@ final class AppModel {
         controlPlaneMissed = false
         controlPlaneReadAt = nil
         controlPlaneRefusalLine = nil
+        controlPlaneGone = false
         directHost = nil
         keptHost = nil
         KeptThisMacHost.forget(in: WindowDefaults.store)
@@ -5849,6 +5853,12 @@ struct FolderGoneAsk: Identifiable, Equatable {
 extension AppModel: WorkModel {
     func askWorkConnectors() -> Bool {
         settingsPaneAsked = .connectors
+        return true
+    }
+
+    /// A link in a goal's or lane's document (#8175): the document it names, in Docs.
+    func showWorkDoc(_ ref: String) -> Bool {
+        showDocs(DocsPlace(ref: ref))
         return true
     }
 }

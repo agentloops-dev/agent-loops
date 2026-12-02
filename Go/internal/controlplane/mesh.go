@@ -19,7 +19,7 @@ import (
 
 // Several copies over one store (058, US3), as Leases.swift and PeerLinks.swift keep
 // them. A host is held by one copy, its lease in v1/leases/<host>.json, taken with a
-// conditional write and renewed every 10 s. Every pair of live copies (v1/copies/<id>.json,
+// conditional write and renewed every 10 s. Every pair of live copies (v1/mesh/copies/<id>.json,
 // a heartbeat every 10 s) has one WebSocket, dialled by the smaller id and proved as
 // x:<copy>. A copy reaches a host another holds through a stream on that link, which its
 // router takes for the host's uplink. Changes people make go out on every link, and into
@@ -46,7 +46,12 @@ type hostLease struct {
 const leasesPrefix = "v1/leases/"
 
 func leaseKey(host string) string      { return leasesPrefix + host + ".json" }
-func copyRecordKey(copy string) string { return copiesPrefix + copy + ".json" }
+// copyRecordsPrefix holds the live copies' records, apart from the hosts' kept lists in
+// copiesPrefix (#7377): mesh.tick lists it every 10 s and must not read a list of up to 4 MiB.
+// store-bounds: kind=document; size=4KiB a live copy's heartbeat; age=until-deleted; applied=on write, and any copy deletes a heartbeat 30 s after its last
+const copyRecordsPrefix = "v1/mesh/copies/"
+
+func copyRecordKey(copy string) string { return copyRecordsPrefix + copy + ".json" }
 
 // leaseData is a lease as stored, or why it cannot be (#7248).
 func leaseData(l hostLease) ([]byte, error) {
@@ -288,7 +293,7 @@ func (m *mesh) tick() {
 	if data, err := records.Encode(record); err == nil && len(data) <= copyRecordBytes {
 		_, _ = st.Put(ctx, copyRecordKey(me), data, store.Always)
 	}
-	listed, err := st.List(ctx, copiesPrefix)
+	listed, err := st.List(ctx, copyRecordsPrefix)
 	if err != nil {
 		return
 	}
@@ -300,7 +305,6 @@ func (m *mesh) tick() {
 		if err != nil || object == nil {
 			continue
 		}
-		// HostCopies keep their lists in the same folder: those are no copy.
 		var c copyRecord
 		if json.Unmarshal(object.Data, &c) != nil || c.ID == "" || c.PeerURL == "" {
 			continue

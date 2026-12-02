@@ -12,6 +12,8 @@ struct WorkPlanningRecord: Identifiable {
     let description: String?
     let document: String?
     let issues: [DaemonAPI.WorkLaneIssue]
+    /// The document as Docs names it, which a relative link in it is read against (#8175).
+    let docRef: String?
     /// A line over the issues, as "Results incomplete".
     var note: String?
 
@@ -21,6 +23,7 @@ struct WorkPlanningRecord: Identifiable {
         line = "\(goal.done) of \(goal.total) done · \(Self.statusWords(goal.status))"
         description = goal.description
         document = goal.document
+        docRef = goal.docRef
         issues = goal.issues ?? []
         note = switch goal.unresolved {
         case 0: nil
@@ -35,6 +38,7 @@ struct WorkPlanningRecord: Identifiable {
         line = lane.issues.count == 1 ? "1 open issue" : "\(lane.issues.count) open issues"
         description = lane.description
         document = lane.document
+        docRef = lane.docRef
         issues = lane.issues
         note = lane.incomplete ? "Results incomplete" : nil
     }
@@ -50,7 +54,8 @@ struct WorkPlanningRecord: Identifiable {
     }
 }
 
-/// The list of goals or lanes and the selected one's detail (#8027). Wide (a Mac window, an
+/// The list of goals or lanes and the selected one's detail (#8027). The detail's issues are in the order of
+/// forge/next, each with its priority, on hold and blocked. Wide (a Mac window, an
 /// iPad), the list is a column at the leading side and the detail fills the rest. Narrow (a
 /// phone, a Mac window under 700 points), the list fills the page, and a selection opens the
 /// detail at full width with Back to the list.
@@ -58,6 +63,8 @@ struct WorkPlanningSplit: View {
     let kind: WorkList.Kind
     let records: [WorkPlanningRecord]
     let open: (String) -> Void
+    /// Opens a document in Docs by its ref; false where the app has no Docs (#8175).
+    var openDoc: (String) -> Bool = { _ in false }
     var refresh: () -> Void = {}
     #if os(iOS)
     @Environment(\.horizontalSizeClass) private var sizeClass
@@ -145,12 +152,15 @@ struct WorkPlanningSplit: View {
                     .appText(.title)
                     .accessibilityAddTraits(.isHeader)
                     .textSelection(.enabled)
-                if let description = record.description {
-                    MarkdownText(markdown: description)
+                Group {
+                    if let description = record.description {
+                        MarkdownText(markdown: description)
+                    }
+                    if let document = record.document {
+                        MarkdownText(markdown: document)
+                    }
                 }
-                if let document = record.document {
-                    MarkdownText(markdown: document)
-                }
+                .environment(\.openURL, OpenURLAction { follow($0, from: record) })
                 issues(record)
             }
             .frame(maxWidth: 760, alignment: .leading)
@@ -159,6 +169,16 @@ struct WorkPlanningSplit: View {
         }
         .refreshable { refresh() }
         .id(record.id)
+    }
+
+    /// A link in the document (#8175): a relative one opens the document it names in Docs; one with a scheme is the
+    /// system's. A relative link is never handed to the system, which refuses it with error -50.
+    private func follow(_ link: URL, from record: WorkPlanningRecord) -> OpenURLAction.Result {
+        if link.scheme != nil, !link.isFileURL { return .systemAction }
+        if let docRef = record.docRef, let ref = MarkdownLink.docRef(of: link, onDoc: docRef) {
+            _ = openDoc(ref)
+        }
+        return .handled
     }
 
     private func issues(_ record: WorkPlanningRecord) -> some View {
@@ -207,6 +227,10 @@ private struct WorkPlanningIssueRow: View {
                     HStack(spacing: 6) {
                         Text(WorkList.shortRef(issue.ref))
                             .appText(.fine).foregroundStyle(Paper.secondary)
+                        // Its state as Work ▸ Next shows it (#8027): the priority, on hold, then blocked.
+                        WorkPriorityChip(priority: issue.priority)
+                        WorkOnHoldChip(onHold: issue.onHold == true)
+                        if issue.blocked == true { tag("Blocked") }
                         ForEach(issue.blockers) { blocker in
                             if blocker.unresolved {
                                 tag("Blocker pending · \(WorkList.shortRef(blocker.ref))")
@@ -215,6 +239,14 @@ private struct WorkPlanningIssueRow: View {
                                 tag("Blocked by \(lane.title)")
                             }
                         }
+                    }
+                    // Its open sessions (#8027): the title and the state, as the Plan's lead line says them.
+                    ForEach(issue.sessions ?? []) { session in
+                        HStack(spacing: 6) {
+                            Text("“\(session.title)”").lineLimit(1)
+                            WorkLeadState(state: session.state)
+                        }
+                        .appText(.fine)
                     }
                 }
                 .frame(maxWidth: .infinity, alignment: .leading)

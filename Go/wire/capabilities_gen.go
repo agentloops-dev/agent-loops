@@ -16,6 +16,7 @@ const CapAgentsStartNow1 = "agents.start-now/1"
 const CapAgents1 = "agents/1"
 const CapApprovals1 = "approvals/1"
 const CapArtifact1 = "artifact/1"
+const CapArtifactsAgent1 = "artifacts.agent/1"
 const CapArtifactsAttach1 = "artifacts.attach/1"
 const CapArtifactsBrowse1 = "artifacts.browse/1"
 const CapArtifactsDocument1 = "artifacts.document/1"
@@ -139,6 +140,7 @@ const CapHostSecretSignIn1 = "host.secret-sign-in/1"
 const CapHostSecretTerminal1 = "host.secret-terminal/1"
 const CapHostSessionEnvironments1 = "host.session-environments/1"
 const CapHostSessionSecrets1 = "host.session-secrets/1"
+const CapHostSetupOpen1 = "host.setup-open/1"
 const CapHostSetupScriptPull1 = "host.setup-script-pull/1"
 const CapHostSuspend1 = "host.suspend/1"
 const CapHostTeam1 = "host.team/1"
@@ -682,6 +684,7 @@ var HostCapabilities = pairs([][2]string{
 	{"settings/userPart", "host.user-settings/4"},
 	{"setup/approve", "host.machine-setup/1"},
 	{"setup/deliver", "host.machine-setup/2"},
+	{"setup/open", "host.setup-open/1"},
 	{"setup/pullWork", "machine.setup-work/2"},
 	{"setup/rootAgain", "machine.root-setup/1"},
 	{"setup/rootCommand", "machine.root-setup/1"},
@@ -877,6 +880,7 @@ var HostNotifications = set([]string{
 var ControlCapabilities = pairs([][2]string{
 	{"approvals/list", "approvals/1"},
 	{"approvals/put", "approvals/1"},
+	{"artifacts/agent", "artifacts.agent/1"},
 	{"artifacts/document", "artifacts.document/1"},
 	{"artifacts/get", "artifacts/1"},
 	{"artifacts/getPolicy", "artifacts.policy/1"},

@@ -967,6 +967,36 @@ export interface Artifact {
   latestBranch?: string;
 }
 
+/**
+ * artifacts/agent (#5959): on channel 0, a machine publishes or reads artifacts for one of its
+ * sessions, in the project of a folder it joined. Exactly one of put, get, list and versions. The
+ * control plane checks the machine's owner, the owner's Artifacts feature flag and the joined
+ * folder. A put is authored session:<session>, is a manual capture, and takes the head as its
+ * parent.
+ */
+export interface ArtifactAgentAsk {
+  /** A folder this machine joined to the project that the request names. */
+  folder: URLString;
+  /** The session that asks: the author of a put. */
+  session: UUID;
+  /**
+   * Publish a version. No subject, tombstone, parents or resolutionBranch, and not for a bound
+   * document: an agent edits a document as its file.
+   */
+  put?: ArtifactPut;
+  get?: ArtifactGet;
+  list?: ArtifactListAsk;
+  versions?: ArtifactVersionsAsk;
+}
+
+/** artifacts/agent's answer: the one field that matches the request. */
+export interface ArtifactAgentResult {
+  put?: ArtifactPutResult;
+  got?: ArtifactGot;
+  page?: ArtifactListPage;
+  versions?: ArtifactVersionPage;
+}
+
 export interface ArtifactBranchHeads {
   head: string;
   heads?: string[];
@@ -4098,6 +4128,13 @@ export interface ControlMachine {
   missing?: string[];
   /** The user who owns the machine (#994). */
   owner?: string;
+  /**
+   * The control plane's own version, when this host's version is older (#8172): Update…
+   * (machines/update) brings the host to that build and keeps its enrollment. Absent when the host
+   * is as new or newer, when either version is not a semantic version, for a control-only machine,
+   * and from an older control plane.
+   */
+  updateTo?: string;
   /**
    * The machine's capacity level as it last pushed it (#4578, #5374). Absent from a host older than
    * #4578 or before its first look: it counts as ok, last among the ok ones. It can be stale by the
@@ -16085,6 +16122,11 @@ export interface SetupDeliver {
   made?: boolean;
 }
 
+/** setup/open (#7929): the script to open for editing. */
+export interface SetupOpen {
+  script: "root" | "setup";
+}
+
 /** setup/rootAgain (#7159): read root.sh's result on this machine again. */
 export interface SetupRootAgain {
   /** Then run the steps after Root set-up too, as Try Again does after it failed. */
@@ -18387,6 +18429,12 @@ export interface WorkGoalSummary {
    */
   document?: string;
   /**
+   * The goal's document as Docs names it (`<forge>:doc:<repo>#<path>`, #8175): a relative link in
+   * its Markdown is read against the path after `#`. Absent when the host could not read the
+   * document.
+   */
+  docRef?: string;
+  /**
    * The goal's open issues, in the work order of forge/next (#8027). Each one's blockers are empty.
    */
   issues?: WorkLaneIssue[];
@@ -18420,17 +18468,41 @@ export interface WorkLaneColumn {
    * 16 KB; absent when the host could not read the document or it has nothing more.
    */
   document?: string;
+  /**
+   * The lane's document as Docs names it (`<forge>:doc:<repo>#<path>`, #8175): a relative link in
+   * its Markdown is read against the path after `#`. Absent when the host could not read the
+   * document.
+   */
+  docRef?: string;
 }
 
 export interface WorkLaneIssue {
   ref: string;
   title: string;
   blockers: WorkLaneBlocker[];
+  /** The issue's priority, as forge/next reads it (#8027). Absent for none. */
+  priority?: "high" | "medium" | "low";
+  /** The issue is on hold (#8027). Absent when it is not. */
+  onHold?: boolean;
+  /** An issue it is blocked by is still open (#8027). Absent when none is. */
+  blocked?: boolean;
+  /**
+   * The sessions on this machine that are not archived and work on the issue or are labelled with
+   * it, as forge/next counts it taken (#8027). Absent when none.
+   */
+  sessions?: WorkLaneSession[];
 }
 
 export interface WorkLaneName {
   ref: string;
   title: string;
+}
+
+/** A session on an issue of Goals or Lanes (#8027): its id, title and state. */
+export interface WorkLaneSession {
+  id: string;
+  title: string;
+  state: AgentState;
 }
 
 /**
@@ -19662,6 +19734,7 @@ export interface Methods {
   "sessions/previewStart": { params: AutoMachineRequest; result: AutoMachinePick };
   "settings/passThrough": { params: Empty; result: PassThroughState };
   "setup/approve": { params: SetupApprove; result: SetupScript };
+  "setup/open": { params: SetupOpen; result: Empty };
   "setup/rootAgain": { params: SetupRootAgain; result: Empty };
   "setup/rootCommand": { params: Empty; result: SetupRootCommand };
   "setup/rootLog": { params: Empty; result: SetupRootLog };
@@ -20011,6 +20084,7 @@ export const HostMethods = new Set<keyof Methods>([
   "selfUpdate/status",
   "settings/passThrough",
   "setup/approve",
+  "setup/open",
   "setup/rootAgain",
   "setup/rootCommand",
   "setup/rootLog",
@@ -20194,6 +20268,8 @@ export const Shapes: Record<string, { required: readonly string[]; optional: rea
   ApprovalAnswer: { required: ["folder", "kind", "key", "action"], optional: ["digest", "note"] },
   ApprovalReadRequest: { required: ["folder", "kind", "key"], optional: [] },
   Artifact: { required: ["id", "topic", "ref", "name", "kind", "head", "versions", "created", "updated"], optional: ["labels", "heads", "deleted", "size", "branches", "latestBranch"] },
+  ArtifactAgentAsk: { required: ["folder", "session"], optional: ["put", "get", "list", "versions"] },
+  ArtifactAgentResult: { required: [], optional: ["put", "got", "page", "versions"] },
   ArtifactBranchHeads: { required: ["head"], optional: ["heads"] },
   ArtifactDocumentAsk: { required: ["folder", "topic", "id", "path", "mode"], optional: ["branch", "revision", "head", "knownContent", "captureID", "capture", "author", "cursor", "layer"] },
   ArtifactDocumentBinding: { required: ["id", "path"], optional: [] },
@@ -20427,7 +20503,7 @@ export const Shapes: Record<string, { required: readonly string[]; optional: rea
   ControlEndpoint: { required: ["url"], optional: ["pin"] },
   ControlHello: { required: ["v", "name", "control", "nonce", "copy"], optional: ["previous"] },
   ControlInstallProgress: { required: ["name", "step"], optional: [] },
-  ControlMachine: { required: ["id", "name", "platform", "version", "state", "reach"], optional: ["group", "environment", "machineID", "tunnel", "workspace", "implementation", "capabilities", "maturity", "missing", "owner", "capacity", "loadPerCore5", "capacityAt", "setup", "roles", "labels", "autoLabels"] },
+  ControlMachine: { required: ["id", "name", "platform", "version", "state", "reach"], optional: ["group", "environment", "machineID", "tunnel", "workspace", "implementation", "capabilities", "maturity", "missing", "owner", "updateTo", "capacity", "loadPerCore5", "capacityAt", "setup", "roles", "labels", "autoLabels"] },
   ControlMove: { required: ["id", "from", "to", "toName", "phase", "startedAt", "updatedAt", "by"], optional: ["failedPhase", "address", "copied", "total", "forwardingUntil", "error"] },
   ControlMoveRequest: { required: ["machine"], optional: [] },
   ControlMoveResult: { required: ["move"], optional: [] },
@@ -21377,6 +21453,7 @@ export const Shapes: Record<string, { required: readonly string[]; optional: rea
   SettleUntrustedYourPolicyRequest: { required: ["file", "revision", "sign"], optional: [] },
   SetupApprove: { required: ["script", "approval"], optional: [] },
   SetupDeliver: { required: ["script", "text", "approval"], optional: ["made"] },
+  SetupOpen: { required: ["script"], optional: [] },
   SetupRootAgain: { required: ["rest"], optional: [] },
   SetupRootCommand: { required: ["command", "hash"], optional: [] },
   SetupRootLog: { required: ["text", "cut"], optional: [] },
@@ -21564,13 +21641,14 @@ export const Shapes: Record<string, { required: readonly string[]; optional: rea
   WorkDismissLeadRequest: { required: ["node"], optional: [] },
   WorkGoalStrip: { required: ["goals", "resolving"], optional: [] },
   WorkGoalStripRequest: { required: ["project"], optional: [] },
-  WorkGoalSummary: { required: ["ref", "title", "done", "total", "open", "blocked", "unresolved", "status"], optional: ["issueRefs", "description", "document", "issues"] },
+  WorkGoalSummary: { required: ["ref", "title", "done", "total", "open", "blocked", "unresolved", "status"], optional: ["issueRefs", "description", "document", "docRef", "issues"] },
   WorkLaneBlocker: { required: ["ref", "lanes", "unresolved"], optional: [] },
   WorkLaneBoard: { required: ["lanes", "resolving"], optional: [] },
   WorkLaneBoardRequest: { required: ["project"], optional: [] },
-  WorkLaneColumn: { required: ["ref", "title", "issues", "incomplete"], optional: ["description", "document"] },
-  WorkLaneIssue: { required: ["ref", "title", "blockers"], optional: [] },
+  WorkLaneColumn: { required: ["ref", "title", "issues", "incomplete"], optional: ["description", "document", "docRef"] },
+  WorkLaneIssue: { required: ["ref", "title", "blockers"], optional: ["priority", "onHold", "blocked", "sessions"] },
   WorkLaneName: { required: ["ref", "title"], optional: [] },
+  WorkLaneSession: { required: ["id", "title", "state"], optional: [] },
   WorkLeadSuggestion: { required: ["node", "title", "done", "total", "start"], optional: ["url", "folder", "milestone", "due", "high", "ui", "standing"] },
   WorkReport: { required: ["outcome", "message", "at"], optional: ["block"] },
   WorkSuggestLeads: { required: ["suggestions", "more"], optional: ["errors"] },

@@ -35,6 +35,7 @@ export function goalRecord(goal: WorkGoalSummary): PlanningRecord {
     line: `${goal.done} of ${goal.total} done · ${statusWords[goal.status]}`,
     description: goal.description,
     document: goal.document,
+    docRef: goal.docRef,
     issues: goal.issues ?? [],
     note: goal.unresolved === 0 ? undefined : goal.unresolved === 1 ? "1 issue not yet read" : `${goal.unresolved} issues not yet read`,
   };

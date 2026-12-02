@@ -187,7 +187,7 @@ struct RemoteSidebar: View {
                 // Work, Status, Machines, then Reports, as the window has them (#5454). New Session
                 // is in the + (#5447), and a folder's long press.
                 // Work (#3119, #3256): a row per list, as the window has them (#4004), above
-                // Status, and Timeline after Releases, as the window has it (#6044).
+                // Status: Goals first, then Lanes and Timeline after Issues, as the window has them (#8027).
                 // No Deploys: it is Mac + web.
                 // Only with Work's flag on (#6572): off, no list is read ahead either.
                 if model.flags.isOn(.work) {

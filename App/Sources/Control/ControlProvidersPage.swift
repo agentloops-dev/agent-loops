@@ -13,8 +13,6 @@ struct ControlProvidersPage: View {
     @State private var making: DaemonAPI.ProviderSummary?
     /// Edit… (#1932): a preset's name, and its token or keys again.
     @State private var editing: DaemonAPI.ProviderSummary?
-    /// Start a Machine from a Repository… (#1809).
-    @State private var startingMachine = false
     /// Link to <machine>: its host key, to trust first (#3379).
     @State private var trusting: LinkTrust?
     /// Delete… on a failed make's row (#6078).
@@ -44,15 +42,9 @@ struct ControlProvidersPage: View {
                         WarmPoolsSection(control: control, provider: provider)
                     }
                 }
-                HStack(spacing: 8) {
-                    // Only an admin adds one (#1761).
-                    if control.isAdmin {
-                        Button("Add Provider…") { adding = true }.buttonStyle(.paper)
-                    }
-                    // A machine of its own for a repository (#1809), from a provider that makes them.
-                    Button(MachineFromRepository.Words.menuItem) { startingMachine = true }
-                        .buttonStyle(.paper)
-                        .disabled(!control.providers.contains { $0.capabilities.contains("create") && $0.usable })
+                // Only an admin adds one (#1761).
+                if control.isAdmin {
+                    Button("Add Provider…") { adding = true }.buttonStyle(.paper)
                 }
                 Text("A provider starts and stops your machines: Docker containers, DigitalOcean Droplets, GitHub Codespaces, Coder workspaces, Google Cloud Workstations and Compute Engine VMs, AWS EC2 instances, or anything with a command. One of your machines carries it: it runs there and keeps its tokens, and the control plane keeps none.")
                     .appText(.supporting).foregroundStyle(.secondary)
@@ -72,11 +64,6 @@ struct ControlProvidersPage: View {
             }
         }
         .sheet(isPresented: $adding) { AddProviderSheet(control: control).paperSheet() }
-        .sheet(isPresented: $startingMachine) {
-            MachineFromRepositorySheet(calls: control.machineCalls, close: { startingMachine = false },
-                                       sentence: ControlSettingsModel.refusal)
-                .paperSheet()
-        }
         .sheet(item: $editing) { provider in EditProviderSheet(control: control, provider: provider).paperSheet() }
         .sheet(item: $reconnecting) { provider in
             DigitalOceanConnect(control: control, reconnecting: provider, cancel: { reconnecting = nil }) { _ in reconnecting = nil }
