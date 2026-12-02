@@ -17,7 +17,7 @@ export function useLaneBoard(store: Store, project: string, hostKey: string, ref
 /** Work ▸ Lanes (#8027): each lane, and the selected one's rationale, document and the open issues its query matches, in its own order. */
 export function WorkLanesPage({ store }: { store: Store }) {
   return <WorkPlanningPage store={store} kind="lanes" capability={Capability.workLaneBoard1} read={readLanes}
-    render={(items) => <WorkPlanningSplit kind="lanes" records={items.map(laneRecord)} />} />;
+    render={(items, edit) => <WorkPlanningSplit kind="lanes" records={items.map(laneRecord)} edit={edit} />} />;
 }
 
 export function laneRecord(lane: WorkLaneColumn): PlanningRecord {
