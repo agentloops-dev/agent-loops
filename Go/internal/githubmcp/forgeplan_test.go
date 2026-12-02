@@ -104,3 +104,34 @@ func TestBlockersReadsManyIssuesInOneQuery(t *testing.T) {
 		t.Fatalf("none: %v %+v %d", err, by, len(queries))
 	}
 }
+
+// #6645: one query reads the bodies of many issues and pull requests by an alias each; a
+// number GitHub does not give is left out; no numbers ask nothing.
+func TestBodiesReadsManyItemsInOneQuery(t *testing.T) {
+	var queries []string
+	s := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		var req struct {
+			Query string `json:"query"`
+		}
+		body, _ := io.ReadAll(r.Body)
+		unmarshal(t, body, &req)
+		queries = append(queries, req.Query)
+		reply(t, w, `{"data":{"repository":{"i5":{"body":"## What Alex does"},"i12":{"body":""},"i13":null}}}`)
+	}))
+	t.Cleanup(s.Close)
+	g := NewRealGitHub(s.URL, func() string { return "t" }, nil)
+	bodies, err := g.Bodies(context.Background(), "o/r", []int{5, 12, 13})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(queries) != 1 || !strings.Contains(queries[0], "i5: issueOrPullRequest(number: 5) { ... on Issue { body } ... on PullRequest { body } }") ||
+		!strings.Contains(queries[0], "i13: issueOrPullRequest(number: 13)") {
+		t.Fatalf("queries: %q", queries)
+	}
+	if len(bodies) != 2 || bodies[5] != "## What Alex does" || bodies[12] != "" {
+		t.Fatalf("bodies: %+v", bodies)
+	}
+	if bodies, err := g.Bodies(context.Background(), "o/r", nil); err != nil || len(bodies) != 0 || len(queries) != 1 {
+		t.Fatalf("none: %v %+v %d", err, bodies, len(queries))
+	}
+}
