@@ -28,4 +28,7 @@ test("machine sessions: the line and the header agree", () => {
   assert.equal(m.sessionsHeader(m.machineSessions(list)), "5 sessions · 2 running");
   assert.equal(m.runningLineOf(m.machineSessions([])), "Idle");
   assert.equal(m.sessionsHeader(m.machineSessions([a("1", "running", "2026-11-14T10:00:00Z")])), "1 session · 1 running");
+  const waiting = m.machineSessions([a("3", "queued", "2026-11-14T09:00:00Z"), a("4", "waitingOnUser", "2026-11-14T08:00:00Z")]);
+  assert.equal(m.runningLineOf(waiting), "2 waiting");
+  assert.equal(waiting.waiting, 2);
 });

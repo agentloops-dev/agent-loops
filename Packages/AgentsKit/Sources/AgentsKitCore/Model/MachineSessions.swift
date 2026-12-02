@@ -1,7 +1,7 @@
 import Foundation
 
 /// One count of a machine's sessions (#5488, specs/machine-sessions), as `machineSessions.ts`:
-/// the sidebar line ("N running") and the machine's page ("N sessions · M running", the groups)
+/// the sidebar line ("N running", else "N waiting", else "Idle") and the machine's page ("N sessions · M running", the groups)
 /// both read it, so the two never disagree. A stopped or offline machine's list is the last one
 /// it sent, so it counts as last known.
 public struct MachineSessions: Sendable {
@@ -34,8 +34,8 @@ public struct MachineSessions: Sendable {
     /// Sessions with status Working.
     public var running: Int { agents(.working).count }
 
-    /// The sidebar's line under an online machine: "3 running", or "Idle".
-    public var runningLine: String { MachineSessionCounts.line(running) }
+    /// The sidebar's line under an online machine: "3 running", else "2 waiting", else "Idle" (#8205).
+    public var runningLine: String { MachineSessionCounts.line(working: running, waiting: agents(.waiting).count) }
     /// The page's header: "7 sessions · 2 running".
     public var header: String { "\(total) \(total == 1 ? "session" : "sessions") · \(running) running" }
 }
@@ -58,9 +58,14 @@ public struct MachineSessionCounts: Equatable, Sendable {
     /// Sessions work or wait for the person there: what makes the machine active in the group.
     public var busy: Bool { working > 0 || waiting > 0 }
     /// The sidebar's line under an online machine, as `MachineSessions.runningLine`.
-    public var runningLine: String { Self.line(working) }
+    /// Running sessions come first; waiting sessions take the line when none run (#8205).
+    public var runningLine: String { Self.line(working: working, waiting: waiting) }
 
-    static func line(_ running: Int) -> String { running > 0 ? "\(running) running" : "Idle" }
+    static func line(working: Int, waiting: Int) -> String {
+        if working > 0 { return "\(working) running" }
+        if waiting > 0 { return "\(waiting) waiting" }
+        return "Idle"
+    }
 
     /// One agent of `group` more (`by` 1) or less (`by` -1). False when the group is not
     /// counted here, and nothing changed.

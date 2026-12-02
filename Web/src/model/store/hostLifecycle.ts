@@ -10,6 +10,7 @@ import { Capability } from "../../protocol/capabilities.generated";
 import { markOnce } from "../marks";
 import type { Store } from "../store";
 import { pruneSidebarPins } from "../machinesGroup";
+import { mergeHostRows, noteHost } from "../hostNotes";
 import { pruneFolderKeys, searchShown, byAsked, machineRows } from "./shared";
 
 export const hostLifecycleMethods = {
@@ -56,7 +57,11 @@ export const hostLifecycleMethods = {
       return;
     }
     // Its state and workspace as said, at once: a workspace's start shows its steps as they come (#691).
-    if (typeof said?.state === "string" && said.state !== "removed") this.takeHostRow({ id: host, state: said.state, workspace: said.workspace });
+    // Counted first, so a list already out does not put this note's older row back (#8205).
+    if (typeof said?.state === "string") {
+      this.hostNoteGeneration = noteHost(this.hostNotes, this.hostNoteGeneration, host, said.state);
+      if (said.state !== "removed") this.takeHostRow({ id: host, state: said.state, workspace: said.workspace });
+    }
     clearTimeout(this.settling.get(host));
     this.settling.set(host, setTimeout(() => {
       this.settling.delete(host);
@@ -64,8 +69,9 @@ export const hostLifecycleMethods = {
     }, 250));
   },
   async reloadHost(this: Store, host: string): Promise<void> {
+    const asked = this.hostNoteGeneration;
     const hosts = await this.link.call("machines/list", {});
-    this.takeHosts(machineRows(hosts));
+    this.takeHosts(mergeHostRows(machineRows(hosts), this.hosts.peek(), this.hostNotes, asked));
     await this.onHost(host, async () => {
       const now = this.hosts.value.find((h) => h.id === host);
       if (!now) return this.forgetHost(host);
