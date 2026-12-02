@@ -210,9 +210,7 @@ func (s *Service) putJoinedFolders(ctx context.Context, host string, folders []w
 		membership[i].Origin, membership[i].Branch = nil, nil
 	}
 	// The folders sent first, as many as fit: the machine sends the list again (#7248).
-	_, data, err := fitting(membership, projectFoldersBytes, func(some []wire.JoinedFolder) ([]byte, error) {
-		return records.Encode(storedProjectFolders{Folders: some})
-	})
+	_, data, err := fitting(membership, projectFoldersBytes, "folders", storedProjectFolders{Folders: membership[:0]})
 	if err != nil {
 		return false, err
 	}

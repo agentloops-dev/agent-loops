@@ -73,9 +73,7 @@ func (s *Service) keepDeploysSync(ctx context.Context, host string, sync wire.De
 	all := kept.Deploys
 	var data []byte
 	var err error
-	kept.Deploys, data, err = fitting(all, deploysBytes, func(some []wire.DeployDeliveryFact) ([]byte, error) {
-		return records.Encode(storedDeploys{Deploys: some, Resolving: kept.Resolving, At: kept.At})
-	})
+	kept.Deploys, data, err = fitting(all, deploysBytes, "deploys", storedDeploys{Deploys: all[:0], Resolving: kept.Resolving, At: kept.At})
 	if err != nil {
 		return wire.Empty{}, err
 	}

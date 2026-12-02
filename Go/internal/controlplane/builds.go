@@ -199,9 +199,7 @@ func (w *buildsWritten) forget(key string) {
 // encodeBuildsDay is a day's runs as stored. Runs are oldest first, so those over buildsDayBytes
 // that the machine sent last go: it sends them again (#7248).
 func encodeBuildsDay(runs []citimings.Run, now time.Time) ([]byte, error) {
-	_, data, err := fitting(runs, buildsDayBytes, func(some []citimings.Run) ([]byte, error) {
-		return records.Encode(storedBuildsDay{Runs: some, At: records.At(now)})
-	})
+	_, data, err := fitting(runs, buildsDayBytes, "runs", storedBuildsDay{Runs: runs[:0], At: records.At(now)})
 	return data, err
 }
 

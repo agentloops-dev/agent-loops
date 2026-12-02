@@ -174,11 +174,13 @@ func (c *hostCopies) take(host, method, reply string) {
 		return
 	}
 	same := false
+	next.HeardAt = records.Now()
+	var data []byte
 	if method == "folders/list" {
 		same = copy != nil && bytes.Equal(next.Folders, answer.Result)
 		next.Folders = answer.Result
 		// Folders that alone come to more than the most are not kept (#7248).
-		if size, err := records.Encode(hostCopy{Folders: next.Folders, HeardAt: records.Now()}); err != nil || len(size) > hostCopyBytes {
+		if size, err := records.Encode(hostCopy{Folders: next.Folders, HeardAt: next.HeardAt}); err != nil || len(size) > hostCopyBytes {
 			next.Folders = nil
 		}
 	} else {
@@ -186,21 +188,16 @@ func (c *hostCopies) take(host, method, reply string) {
 			items = items[:agentsKept]
 		}
 		// The agents listed first, as many as fit with the folders: the host lists them again.
-		kept, _, err := fitting(items, hostCopyBytes, func(some []json.RawMessage) ([]byte, error) {
-			agents, err := json.Marshal(some)
-			if err != nil {
-				return nil, err
-			}
-			return records.Encode(hostCopy{Folders: next.Folders, Agents: agents, HeardAt: records.Now()})
-		})
+		next.Agents, _ = json.Marshal(items[:0])
+		kept, encoded, err := fitting(items, hostCopyBytes, "agents", next)
 		if err != nil {
 			return
 		}
+		data = encoded
 		agents, _ := json.Marshal(kept)
-		same = copy != nil && bytes.Equal(next.Agents, agents)
+		same = copy != nil && bytes.Equal(copy.Agents, agents)
 		next.Agents = agents
 	}
-	next.HeardAt = records.Now()
 	c.mu.Lock()
 	c.held[host] = &next
 	written, ok := c.written[host]
@@ -212,7 +209,10 @@ func (c *hostCopies) take(host, method, reply string) {
 	if !due {
 		return
 	}
-	if data, err := records.Encode(next); err == nil && len(data) <= hostCopyBytes {
+	if data == nil {
+		data, _ = records.Encode(next)
+	}
+	if len(data) > 0 && len(data) <= hostCopyBytes {
 		// A copy not written is written again at the next due beat.
 		_, _ = c.store.Put(ctx, copyKey(host), data, store.Always)
 	}
