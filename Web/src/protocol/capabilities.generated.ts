@@ -368,6 +368,7 @@ export const HostCapabilities: Readonly<Record<string, Capability>> = {
   "auto/preview": Capability.auto1,
   "auto/set": Capability.auto1,
   "auto/state": Capability.auto1,
+  "autopilot/log": Capability.autopilot1,
   "autopilot/resume": Capability.autopilot1,
   "autopilot/set": Capability.autopilot1,
   "autopilot/status": Capability.autopilot1,

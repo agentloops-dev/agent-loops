@@ -3356,6 +3356,13 @@ final class AppModel {
             returning: DaemonAPI.NotCommittedResponse.self)
     }
 
+    /// What Autopilot started, paused, resumed or skipped (#8185), read by its own machine.
+    func autopilotLog(in key: FolderKey) async throws -> DaemonAPI.AutopilotLog {
+        try await client(for: key.host).call(
+            DaemonAPI.Method.autopilotLog, DaemonAPI.AutopilotRequest(folder: key.folder),
+            returning: DaemonAPI.AutopilotLog.self)
+    }
+
     /// What Autopilot did in a folder and why each item waits (#5904, #5898), read by its own machine.
     func autopilotStatus(in key: FolderKey) async throws -> DaemonAPI.AutopilotStatus {
         try await client(for: key.host).call(

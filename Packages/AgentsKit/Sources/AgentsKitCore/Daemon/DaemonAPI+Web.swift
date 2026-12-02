@@ -499,6 +499,7 @@ public extension DaemonAPI {
                 Row(Method.foldersSetPRCostComment, params: SetPRCostCommentRequest.self, result: FolderSummary.self,
                     kind: .hostRequest),
                 // Autopilot in Project Settings (#5904), as the window's has it.
+                Row(Method.autopilotLog, params: AutopilotRequest.self, result: AutopilotLog.self, kind: .hostRequest),
                 Row(Method.autopilotSet, params: AutopilotSetRequest.self, result: AutopilotStatus.self, kind: .hostRequest),
                 Row(Method.autopilotStatus, params: AutopilotRequest.self, result: AutopilotStatus.self, kind: .hostRequest),
                 Row(Method.autopilotResume, params: AutopilotResumeRequest.self, result: AutopilotStatus.self, kind: .hostRequest),

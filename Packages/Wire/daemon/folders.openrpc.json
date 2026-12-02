@@ -54,6 +54,32 @@
       }
     },
     {
+      "name": "autopilot/log",
+      "x-capability": "autopilot/1",
+      "tags": [
+        {
+          "name": "web"
+        }
+      ],
+      "paramStructure": "by-name",
+      "params": [
+        {
+          "name": "params",
+          "required": true,
+          "schema": {
+            "$ref": "schema/files.schema.json#/definitions/AutopilotRequest"
+          }
+        }
+      ],
+      "result": {
+        "name": "result",
+        "schema": {
+          "$ref": "schema/files.schema.json#/definitions/AutopilotLog"
+        }
+      },
+      "description": "The newest Autopilot decisions for a folder (#8185): what it started, paused, resumed or skipped, and why. Newest first. A run that started nothing is one entry, recorded only when its reason changed."
+    },
+    {
       "name": "autopilot/resume",
       "x-capability": "autopilot/1",
       "tags": [

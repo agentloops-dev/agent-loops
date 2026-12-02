@@ -5,15 +5,16 @@
 // issue's page finds the page as it was left.
 import { signal } from "@preact/signals";
 import { useEffect } from "preact/hooks";
-import type { URLString, AutopilotStatus, ForgeNext, ForgeNextRequest, ForgeNextRow } from "../protocol/generated";
+import type { URLString, AutopilotLog, AutopilotStatus, ForgeNext, ForgeNextRequest, ForgeNextRow } from "../protocol/generated";
 import { fromWireDate, toWireDate } from "../protocol/dates";
 import type { Store } from "../model/store";
 import { describe } from "../model/errors";
+import { sessionHost } from "../model/lineage";
 import { forgeHosts } from "../model/workLists";
 import { keepWork, keptWorkRead } from "../model/workCache";
 import { choiceFrom, rememberEach, remembered } from "../model/workRemembered";
 import {
-  allEpics, autopilotCell, autopilotStrip, emptyLine, emptyTitle, epicChoices, epicNode, itemNumber, nextFolders, nextLevelTitle, nextLevels, nextProblem,
+  activityLine, activitySession, activityTitle, allEpics, autopilotActivity, autopilotCell, autopilotStrip, emptyLine, emptyTitle, epicChoices, epicNode, itemNumber, nextFolders, nextLevelTitle, nextLevels, nextProblem,
   nextQuery, noMachine, noProject, noProjectTitle, onHoldLine, onHoldTitle, parseNextQuery, placeHelp, reasonsWords, resumeHelp, resumeTitle, splitNext, startsNext,
   type NextChoice, type NextLevel,
 } from "../model/workNext";
@@ -21,6 +22,7 @@ import { go, replace, route, routeHash } from "../route";
 import { ForgeTitle } from "../render/ForgeTitle";
 import { workProjects } from "./Work";
 import { EmptyState, ErrorStrip, FilterMenu, LabelChip, PlaceholderRows, PriorityChip, RefreshButton, StateIcon, WorkFooter } from "./WorkParts";
+import { HeadWithUpdate } from "./LastUpdate";
 import { pageCount, pageFooterState } from "../model/workFooter";
 
 /** The middle of Next when nothing was read (#5971). */
@@ -42,8 +44,8 @@ const asked = signal(0);
 const readAt = signal<number | undefined>(undefined);
 /** What is on screen came from this device's copy (#4930), until the machine answers. */
 const fromDevice = signal(false);
-/** Autopilot's status for the project (#5905), and the folder it came from, which Resume writes to. */
-const autopilot = signal<{ status: AutopilotStatus; host: string; folder: string } | null>(null);
+/** Autopilot's status for the project (#5905), the activity log (#8185), and the folder Resume writes to. */
+const autopilot = signal<{ status: AutopilotStatus; host: string; folder: string; log: AutopilotLog | null; logRead?: number } | null>(null);
 let read: string | undefined;
 
 /** autopilot/status on the project's folders: the one with Autopilot on, else the first that answers. A machine that is
@@ -53,11 +55,20 @@ async function askAutopilot(store: Store, folders: readonly { host: string; fold
   for (const f of folders) {
     try {
       const status: AutopilotStatus = await store.link.call("autopilot/status", { folder: f.folder as URLString }, f.host);
-      if (status.mode !== "off") return { status, ...f };
+      if (status.mode !== "off") return withLog(store, { status, ...f });
       first ??= { status, ...f };
     } catch { /* no strip from this folder */ }
   }
-  return first;
+  return first ? withLog(store, first) : null;
+}
+
+/** The activity log for the folder the status came from. An older daemon has none, and the section stays hidden. */
+async function withLog(store: Store, held: { status: AutopilotStatus; host: string; folder: string }) {
+  let log: AutopilotLog | null = null;
+  try {
+    log = await store.autopilotLog(held.host, held.folder);
+  } catch { /* the section stays hidden */ }
+  return { ...held, log, logRead: Date.now() };
 }
 
 async function resume(store: Store, ref: string) {
@@ -65,7 +76,7 @@ async function resume(store: Store, ref: string) {
   if (!a) return;
   try {
     const status: AutopilotStatus = await store.link.call("autopilot/resume", { folder: a.folder as URLString, ref }, a.host);
-    autopilot.value = { ...a, status };
+    autopilot.value = await withLog(store, { status, host: a.host, folder: a.folder });
   } catch (e) {
     problem.value = describe(e);
   }
@@ -120,8 +131,9 @@ async function load(store: Store) {
     if (c.level === "epic" && rows.got) epics.value = rows.got;
     // Every folder failed: what is on screen stays, with its time in the footer.
     if (!rows.got) return;
-    autopilot.value = await askAutopilot(store, folders);
+    const held = await askAutopilot(store, folders);
     if (read !== key) return;
+    autopilot.value = held;
     next.value = rows.got;
     readAt.value = fromWireDate(rows.got.readAt).getTime();
     fromDevice.value = false;
@@ -165,6 +177,7 @@ export function WorkNext({ store }: { store: Store }) {
   const errors = [...problem.value ? problem.value.split("\n") : [], ...(next.value?.errors ?? []).map((e) => e.message)];
   const n = next.value;
   const ap = autopilot.value?.status ?? null;
+  const activity = autopilotActivity(ap, autopilot.value?.log ?? null);
   const strip = autopilotStrip(ap, Date.now());
   const starts = startsNext(ap, ready);
   // The read's state, the count and Last update are in the footer, as on every Work page (#5971); no strip.
@@ -197,9 +210,10 @@ export function WorkNext({ store }: { store: Store }) {
         : (
           <>
             {next.value === null ? (errors.length > 0 && !reading.value ? <ErrorStrip lines={errors} retry={refresh} middle title={couldNotReadNext} /> : <PlaceholderRows />)
-              : ready.length === 0 && onHold.length === 0 ? reading.value ? <PlaceholderRows /> : <EmptyState kind="issue" title={emptyTitle(c)} line={emptyLine(c)} />
+              : ready.length === 0 && onHold.length === 0 && !activity ? reading.value ? <PlaceholderRows /> : <EmptyState kind="issue" title={emptyTitle(c)} line={emptyLine(c)} />
               : (
                 <>
+                  {ready.length === 0 && onHold.length === 0 && !reading.value && <EmptyState kind="issue" title={emptyTitle(c)} line={emptyLine(c)} />}
                   {ready.length > 0 && <ul class="work-rows next-rows" aria-label={c.level === "epic" ? "Epics in order" : "Ready, in order"}>
                     {ready.map((r) => <NextRowView key={r.item.node.ref} row={r} ap={ap} starts={starts} resume={(ref) => void resume(store, ref)} />)}
                   </ul>}
@@ -212,6 +226,7 @@ export function WorkNext({ store }: { store: Store }) {
                       </ul>
                     </section>
                   )}
+                  {activity && <ActivitySection store={store} entries={activity.entries} empty={activity.empty} read={autopilot.value?.logRead} />}
                 </>
               )}
           </>
@@ -219,6 +234,41 @@ export function WorkNext({ store }: { store: Store }) {
       <WorkFooter state={footer} retry={refresh} at={n !== null ? readAt.value : undefined}
         count={n !== null ? pageCount(ready.length + onHold.length, c.level === "epic" ? "epic" : "issue") : undefined} />
     </div>
+  );
+}
+
+/** What Autopilot started, paused, resumed or skipped (#8185). The item and the session are two links, side by side. */
+function ActivitySection({ store, entries, empty, read }: {
+  store: Store; entries: AutopilotLog["entries"]; empty: string | undefined; read: number | undefined;
+}) {
+  return (
+    <section class="next-activity" aria-label={activityTitle}>
+      <HeadWithUpdate id="autopilot-activity" title={activityTitle} at={read} />
+      {empty && <p class="quiet small">{empty}</p>}
+      {entries.length > 0 && (
+        <ul class="work-rows next-rows">
+          {entries.map((entry, i) => {
+            const line = activityLine(entry);
+            const ref = entry.ref && entry.ref !== "main" ? entry.ref : undefined;
+            const to = ref ? { nav: "work" as const, section: "issue", item: ref } : undefined;
+            const host = entry.session ? sessionHost(store.agents.value, entry.session) : undefined;
+            const session = host && entry.session ? store.agent(host, entry.session) : undefined;
+            const chat = host && session ? { host, folder: session.worktree?.folder || session.cwd, session: session.id } : undefined;
+            return (
+              <li key={`${entry.run}-${entry.at}-${i}`}>
+                {to ? (
+                  <a class="activity-line" href={routeHash(to)}
+                    onClick={(e) => { if (e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return; e.preventDefault(); go(to); }}>
+                    {line}
+                  </a>
+                ) : <span class="activity-line">{line}</span>}
+                {chat && <a class="link" href={routeHash(chat)}>{activitySession}</a>}
+              </li>
+            );
+          })}
+        </ul>
+      )}
+    </section>
   );
 }
 

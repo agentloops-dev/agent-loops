@@ -49,3 +49,10 @@ Each epic that waits has a row in `autopilot/status` with the reason: `limit run
 `mode high`.
 Each start, pause and resume is an event: `autopilot.started`, `autopilot.paused` and
 `autopilot.resumed`.
+
+`autopilot/log` is the history (#8185): what each run started, paused, resumed or skipped, newest first.
+A run that started nothing is one line, and only when its reason changed, so a reason that holds
+does not add a line every ten minutes. The daemon keeps the last 200 runs in `autopilot-log.json`.
+Work ▸ Next shows them under **Autopilot activity**, with *Last update*. Project Settings ▸ Autopilot
+adds one line under the choices: *Last run 3 min ago: started nothing: capacity near*.
+Turning Autopilot off clears the status and leaves the log.

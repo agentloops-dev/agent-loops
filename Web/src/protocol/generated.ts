@@ -1637,6 +1637,54 @@ export interface AutoSkip {
 }
 
 /**
+ * The newest Autopilot decisions for a folder (#8185): at most 500 entries, the newest first,
+ * covering the last 200 runs. A run that started nothing is one entry, and only when its reason
+ * changed.
+ */
+export interface AutopilotLog {
+  entries: AutopilotLogEntry[];
+  /** When the daemon last wrote the log. The page shows the time of its own read. */
+  updated?: WireDate;
+}
+
+export interface AutopilotLogEntry {
+  /** When this decision was recorded. */
+  at: WireDate;
+  kind: AutopilotLogKind;
+  /**
+   * Why: `top of forge/next`, `place N in forge/next`, `limit open-prs (7/7)`, `capacity near`,
+   * `main red`, or empty when a resume names no reason.
+   */
+  reason: string;
+  /**
+   * The run this decision belongs to. Entries of one run share it, so the last 200 runs stay
+   * together.
+   */
+  run: WireDate;
+  /**
+   * The issue or epic, as the forge names it (#123). `main` when the decision is about main. Absent
+   * when a skip names no item.
+   */
+  ref?: string;
+  /** Lead or lane. Absent when a skip names no item. `main` is a ref, not a role. */
+  role?: AutopilotRowKind;
+  /** The session this decision started. Absent for a skip, a pause or a resume. */
+  session?: UUID;
+  /** Its place in forge/next, 1 at the top. Absent when the decision names no rank. */
+  place?: number;
+  /** The machine a lane started on, when that machine is not this one. Absent otherwise. */
+  machine?: string;
+}
+
+/** What one Autopilot decision did (#8185). */
+export type AutopilotLogKind =
+  | "paused"
+  | "resumed"
+  | "skipped"
+  | "startedLane"
+  | "startedLead";
+
+/**
  * What Autopilot starts in a folder (#5898, epic #5897). Off starts nothing; high starts only work
  * whose priority is high; on starts any ready work. Absent is off.
  */
@@ -19355,6 +19403,7 @@ export interface Methods {
   "auto/preview": { params: AutoPreviewRequest; result: AutoPreview };
   "auto/set": { params: AutoSettings; result: AutoSettings };
   "auto/state": { params: Empty; result: AutoSettings };
+  "autopilot/log": { params: AutopilotRequest; result: AutopilotLog };
   "autopilot/resume": { params: AutopilotResumeRequest; result: AutopilotStatus };
   "autopilot/set": { params: AutopilotSetRequest; result: AutopilotStatus };
   "autopilot/status": { params: AutopilotRequest; result: AutopilotStatus };
@@ -19871,6 +19920,7 @@ export const HostMethods = new Set<keyof Methods>([
   "auto/preview",
   "auto/set",
   "auto/state",
+  "autopilot/log",
   "autopilot/resume",
   "autopilot/set",
   "autopilot/status",
@@ -20325,6 +20375,8 @@ export const Shapes: Record<string, { required: readonly string[]; optional: rea
   AutoPreviewRequest: { required: ["cwd"], optional: ["levels", "sandbox", "needs"] },
   AutoSettings: { required: ["order", "excluded", "overrides"], optional: ["selectionMode", "weights", "allowanceContinuation", "selectionRevision", "setBy"] },
   AutoSkip: { required: ["runtimeID", "reason"], optional: [] },
+  AutopilotLog: { required: ["entries"], optional: ["updated"] },
+  AutopilotLogEntry: { required: ["at", "kind", "reason", "run"], optional: ["ref", "role", "session", "place", "machine"] },
   AutopilotRequest: { required: ["folder"], optional: [] },
   AutopilotResumeRequest: { required: ["folder", "ref"], optional: [] },
   AutopilotRow: { required: ["ref", "kind", "state", "reason", "since"], optional: ["session"] },
