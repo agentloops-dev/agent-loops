@@ -468,6 +468,10 @@ func (f *fakeRuntime) Prompt(ctx context.Context, p sdk.PromptRequest) (sdk.Prom
 	if strings.Contains(text, "typed limit") || strings.Contains(text, "pay extra") {
 		return f.promptTypedLimit(ctx, p.SessionId, text, say)
 	}
+	if strings.Contains(text, "codex quota refusal") {
+		return sdk.PromptResponse{StopReason: sdk.StopReasonEndTurn, Meta: map[string]any{"jetbrains": map[string]any{"air": map[string]any{
+			"sessionFailure": map[string]any{"id": "quota-turn:error", "category": "limit", "title": "You’ve hit your usage limit."}}}}}, nil
+	}
 	// Claude's sign-in ended (#7472): a revoked or expired token comes typed with the login action.
 	if strings.Contains(text, "signed out") {
 		return sdk.PromptResponse{StopReason: sdk.StopReasonEndTurn, Meta: map[string]any{"jetbrains": map[string]any{"air": map[string]any{
