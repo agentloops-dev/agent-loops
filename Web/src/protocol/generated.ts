@@ -6888,10 +6888,10 @@ export interface ForgeMergeRequest {
 }
 
 /**
- * forge/next (#5689): the work that is ready, in one order, at most 100 rows. The top row that is
- * not on hold is the next one to pick up. readAt is when this answer was made; the forge reads in
- * it may be up to the forge cache's minute older. errors says a forge that could not be read, as
- * ForgeList's does; the rows of the others still come.
+ * forge/next (#5689): the ready work, or all candidate work when blocked is true, in one order, at
+ * most 100 rows. readAt is when this answer was made; the forge reads in it may be up to the forge
+ * cache's minute older. errors says a forge that could not be read, as ForgeList's does; the rows
+ * of the others still come.
  */
 export interface ForgeNext {
   rows: ForgeNextRow[];
@@ -6902,30 +6902,47 @@ export interface ForgeNext {
 /**
  * forge/next (#5689): the folder whose work is read. epic (an issue's lineage node) gives only that
  * epic's children, or a standing epic's query (#3661). level epic gives the open epics instead of
- * the issues, in the same order, to choose which epic gets a lead; it takes no epic.
+ * the issues, in the same order, to choose which epic gets a lead; it takes no epic. blocked
+ * includes blocked rows for Work Next.
  */
 export interface ForgeNextRequest {
   folder: string;
   epic?: LineageNode;
   level?: string;
+  blocked?: boolean;
 }
 
 /**
- * A row of forge/next (#5689): an item that is ready (open, not an epic unless the level is epic,
- * no open blocked by, and not taken: no session on this machine that is not archived is labelled
- * with it, no open pull request fixes it, and it has no assignee), or one that is on hold and
- * otherwise ready. place is its place, 1 first. The order: not on hold first; then priority high,
- * medium, none, low; then size (its size: label, #7034), XS, S, M, L, XL, no size last; then the
- * oldest (createdAt, then the lowest number). A milestone's due date gives no place. reasons are
- * short words for the keys that put it there, as priority high, size S (or no size), and oldest
- * (when its age put it above the next row). onHold says it is on hold: it is never the next one,
- * and its first reason is on hold.
+ * A row of forge/next (#5689). In the default view, each row is ready: it is open, not an epic
+ * unless the level is epic, has no open blocker, is not taken by a session or an open pull request,
+ * and has no assignee. In the blocked view, ready is false when the item has an open blocker. place
+ * is its place, 1 first. reasons say why it has this place. onHold says it is on hold. waitsFor
+ * lists its open blockers and who works on them. ownKey gives its order keys without inherited
+ * keys.
  */
 export interface ForgeNextRow {
   item: ForgeItem;
   place: number;
   reasons: string[];
   onHold: boolean;
+  ready: boolean;
+  waitsFor: ForgeNextWait[];
+  ownKey: string[];
+}
+
+/** An open blocker of a forge/next row, and the work or people that hold it. */
+export interface ForgeNextWait {
+  ref: string;
+  title: string;
+  why: "open" | "onHold" | "cycle";
+  workedOn: ForgeNextWorker[];
+}
+
+/** A session or open pull request that works on a blocker. */
+export interface ForgeNextWorker {
+  kind: "session" | "pr";
+  ref: string;
+  name: string;
 }
 
 /** forge/labels, forge/rerun and forge/diff (#3130): the issue or pull request. */
@@ -20725,8 +20742,10 @@ export const Shapes: Record<string, { required: readonly string[]; optional: rea
   ForgeLogins: { required: [], optional: ["github", "gitlab", "linear", "jira", "forgejo", "bitbucket", "azureDevOps"] },
   ForgeMergeRequest: { required: ["node", "sha"], optional: ["method", "auto"] },
   ForgeNext: { required: ["rows", "readAt"], optional: ["errors"] },
-  ForgeNextRequest: { required: ["folder"], optional: ["epic", "level"] },
-  ForgeNextRow: { required: ["item", "place", "reasons", "onHold"], optional: [] },
+  ForgeNextRequest: { required: ["folder"], optional: ["epic", "level", "blocked"] },
+  ForgeNextRow: { required: ["item", "place", "reasons", "onHold", "ready", "waitsFor", "ownKey"], optional: [] },
+  ForgeNextWait: { required: ["ref", "title", "why", "workedOn"], optional: [] },
+  ForgeNextWorker: { required: ["kind", "ref", "name"], optional: [] },
   ForgeNodeRequest: { required: ["node"], optional: [] },
   ForgePlan: { required: ["item", "children", "steps"], optional: ["lead", "standing"] },
   ForgePlanChild: { required: ["item", "blockedBy", "step"], optional: ["blockedOutside"] },

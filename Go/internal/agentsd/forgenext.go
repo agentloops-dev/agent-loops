@@ -4,6 +4,7 @@ import (
 	"cmp"
 	"context"
 	"errors"
+	"fmt"
 	"maps"
 	"slices"
 	"strings"
@@ -164,6 +165,9 @@ func (d *Daemon) forgeNext(ctx context.Context, r wire.ForgeNextRequest) (wire.F
 	if epics {
 		planBlocked = tree.blocked
 	}
+	if r.Blocked != nil && *r.Blocked {
+		return d.forgeNextBlocked(ctx, method, candidates, epics, planBlocked, out)
+	}
 	items, lanes := d.nextReady(candidates, epics, planBlocked)
 	confirm := items
 	if epics {
@@ -191,9 +195,57 @@ func (d *Daemon) forgeNext(ctx context.Context, r wire.ForgeNextRequest) (wire.F
 			}
 			reasons = append(reasons, lane.title+" ("+order+")")
 		}
-		out.Rows = append(out.Rows, wire.ForgeNextRow{Item: i, Place: int64(n + 1), Reasons: reasons, OnHold: onHold(i)})
+		out.Rows = append(out.Rows, wire.ForgeNextRow{Item: i, Place: int64(n + 1), Reasons: reasons, OnHold: onHold(i),
+			Ready: true, WaitsFor: []wire.ForgeNextWait{}, OwnKey: nextReasons(i, false)})
 	}
 	return out, nil
+}
+
+func (d *Daemon) forgeNextBlocked(ctx context.Context, method string, candidates []wire.ForgeItem, epics bool,
+	planBlocked map[wire.LineageNode]bool, out wire.ForgeNext) (wire.ForgeNext, error) {
+	ready, _ := d.nextReady(candidates, epics, planBlocked)
+	confirmed, err := d.openBlockers(ctx, method, ready)
+	if err != nil {
+		return wire.ForgeNext{}, err
+	}
+	ready = slices.DeleteFunc(ready, func(i wire.ForgeItem) bool { return confirmed[i.Node] })
+	vertices := d.nextGraph(candidates)
+	nextEffectiveKeys(vertices)
+	order := nextBlockedOrder(vertices, ready, nextMost)
+	cyclic := nextCycleVertices(vertices)
+	for n, vertex := range order {
+		out.Rows = append(out.Rows, d.nextBlockedRow(vertex, cyclic, n+1))
+	}
+	return out, nil
+}
+
+func (d *Daemon) nextBlockedRow(v *nextVertex, cyclic map[wire.LineageNode]bool, place int) wire.ForgeNextRow {
+	waits := d.nextWaitsFor(v, cyclic)
+	reasons := nextReasons(v.item, false)
+	for _, wait := range waits {
+		reasons = append(reasons, nextWaitReasons(wait)...)
+	}
+	if v.effective != nil && v.effective != v && v.effective.key.compare(v.key) < 0 {
+		reasons = append([]string{fmt.Sprintf("first because it blocks #%d (%s)", refNumber(v.effective.item.Node.Ref), strings.Join(nextReasons(v.effective.item, false), ", "))}, reasons...)
+	}
+	return wire.ForgeNextRow{Item: v.item, Place: int64(place), Reasons: reasons, OnHold: onHold(v.item), Ready: len(waits) == 0 && !v.outside,
+		WaitsFor: waits, OwnKey: nextReasons(v.item, false)}
+}
+
+func nextWaitReasons(wait wire.ForgeNextWait) []string {
+	base := fmt.Sprintf("waits for #%d", refNumber(wait.Ref))
+	if wait.Why == "onHold" {
+		base += ", which is on hold"
+	}
+	out := []string{base}
+	for _, worker := range wait.WorkedOn {
+		if worker.Kind == "pr" {
+			out = append(out, fmt.Sprintf("waits for #%d, PR #%d is open", refNumber(wait.Ref), refNumber(worker.Ref)))
+		} else {
+			out = append(out, fmt.Sprintf("waits for #%d, worked on by %s", refNumber(wait.Ref), worker.Name))
+		}
+	}
+	return out
 }
 
 // nextEpicTree is the folder's open epics, read once (#7035): an issue under an epic on hold,
