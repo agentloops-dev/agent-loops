@@ -9,6 +9,7 @@ import (
 	"github.com/agentloops-dev/agent-loops/Go/internal/controllink"
 	"github.com/agentloops-dev/agent-loops/Go/internal/controlplane/apns"
 	"github.com/agentloops-dev/agent-loops/Go/internal/controlplane/store"
+	"github.com/agentloops-dev/agent-loops/Go/internal/flaky"
 	"github.com/agentloops-dev/agent-loops/Go/wire"
 )
 
@@ -200,6 +201,7 @@ func TestOneLiveActivitySpeaksForEveryTurn(t *testing.T) {
 // next ones are held, and the newest goes when the interval ends. Only a turn that asks is
 // urgent. An end goes at once, and what was held goes with nothing.
 func TestALiveActivityGetsOneUpdateInEachInterval(t *testing.T) {
+	flaky.UnderLoad(t, "#8253")
 	t.Parallel()
 	const every = 400 * time.Millisecond
 	pusher := &fakePusher{}

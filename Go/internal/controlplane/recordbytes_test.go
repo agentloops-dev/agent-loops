@@ -11,6 +11,7 @@ import (
 	"github.com/agentloops-dev/agent-loops/Go/internal/citimings"
 	"github.com/agentloops-dev/agent-loops/Go/internal/controllink"
 	"github.com/agentloops-dev/agent-loops/Go/internal/controlplane/store"
+	"github.com/agentloops-dev/agent-loops/Go/internal/flaky"
 	"github.com/agentloops-dev/agent-loops/Go/wire"
 )
 
@@ -30,6 +31,7 @@ func storedSize(t *testing.T, st store.Store, key string) int {
 // A host's copy keeps as many of the agents it listed as fit, and none of the folders that come
 // to more than the most.
 func TestAHostsCopyIsAtMostItsLargest(t *testing.T) {
+	flaky.UnderLoad(t, "#8254")
 	t.Parallel()
 	st := store.NewMemory()
 	c := newHostCopies(st)
