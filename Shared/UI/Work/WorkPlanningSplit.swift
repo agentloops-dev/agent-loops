@@ -66,6 +66,8 @@ struct WorkPlanningSplit: View {
     /// Opens a document in Docs by its ref; false where the app has no Docs (#8175).
     var openDoc: (String) -> Bool = { _ in false }
     var refresh: () -> Void = {}
+    /// An issue row's right-click menu (#8239): nil where no machine writes to the forge.
+    var edit: WorkPlanningEdit?
     #if os(iOS)
     @Environment(\.horizontalSizeClass) private var sizeClass
     #endif
@@ -199,7 +201,7 @@ struct WorkPlanningSplit: View {
             } else {
                 VStack(alignment: .leading, spacing: 0) {
                     ForEach(Array(record.issues.enumerated()), id: \.element.id) { index, issue in
-                        WorkPlanningIssueRow(position: index + 1, issue: issue) { open(issue.ref) }
+                        WorkPlanningIssueRow(position: index + 1, issue: issue, edit: edit, open: { open(issue.ref) })
                     }
                 }
             }
@@ -208,10 +210,56 @@ struct WorkPlanningSplit: View {
     }
 }
 
+/// What an issue row's menu writes with (#8239): the machine that writes, and a read again after a write.
+struct WorkPlanningEdit {
+    let model: any WorkModel
+    let host: MachineRef
+    let refresh: () -> Void
+}
+
 private struct WorkPlanningIssueRow: View {
     let position: Int
     let issue: DaemonAPI.WorkLaneIssue
+    let edit: WorkPlanningEdit?
     let open: () -> Void
+    /// The value a menu choice sets, shown until the read after it; a failed write puts the old one back.
+    @State private var priority: String??
+    @State private var hold: Bool?
+    @State private var problem: String?
+
+    private var shownPriority: String? { priority ?? issue.priority }
+    private var shownHold: Bool { hold ?? (issue.onHold == true) }
+
+    private func write(_ method: String, _ params: some Encodable & Sendable) {
+        guard let edit else { return }
+        problem = nil
+        Task {
+            do {
+                _ = try await edit.model.forge(method, params, returning: DaemonAPI.ForgeDone.self, on: edit.host)
+                edit.refresh()
+            } catch {
+                problem = WorkList.failureWords(error)
+            }
+            priority = nil
+            hold = nil
+        }
+    }
+
+    @ViewBuilder
+    private var menu: some View {
+        if edit != nil {
+            let node = DaemonAPI.LineageNode(kind: "issue", ref: issue.ref)
+            WorkRowPriorityMenu(priority: shownPriority, onHold: shownHold, sets: (true, true), setPriority: { choice in
+                guard choice != shownPriority?.lowercased() else { return }
+                priority = .some(choice)
+                write(DaemonAPI.Method.forgePriority, DaemonAPI.ForgePriorityRequest(node: node, priority: choice))
+            }, setHold: { on in
+                guard on != shownHold else { return }
+                hold = on
+                write(DaemonAPI.Method.forgeHold, DaemonAPI.ForgeHoldRequest(node: node, on: on))
+            })
+        }
+    }
 
     var body: some View {
         Button(action: open) {
@@ -228,8 +276,8 @@ private struct WorkPlanningIssueRow: View {
                         Text(WorkList.shortRef(issue.ref))
                             .appText(.fine).foregroundStyle(Paper.secondary)
                         // Its state as Work ▸ Next shows it (#8027): the priority, on hold, then blocked.
-                        WorkPriorityChip(priority: issue.priority)
-                        WorkOnHoldChip(onHold: issue.onHold == true)
+                        WorkPriorityChip(priority: shownPriority)
+                        WorkOnHoldChip(onHold: shownHold)
                         if issue.blocked == true { tag("Blocked") }
                         ForEach(issue.blockers) { blocker in
                             if blocker.unresolved {
@@ -240,6 +288,7 @@ private struct WorkPlanningIssueRow: View {
                             }
                         }
                     }
+                    if let problem { Text(problem).appText(.fine).tinted(.failure) }
                     // Its open sessions (#8027): the title and the state, as the Plan's lead line says them.
                     ForEach(issue.sessions ?? []) { session in
                         HStack(spacing: 6) {
@@ -256,6 +305,7 @@ private struct WorkPlanningIssueRow: View {
         }
         .buttonStyle(.plain)
         .paperRow()
+        .contextMenu { menu }
         .accessibilityHint("Opens the issue")
     }
 
