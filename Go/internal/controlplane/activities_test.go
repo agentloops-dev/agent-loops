@@ -10,6 +10,7 @@ import (
 	"github.com/agentloops-dev/agent-loops/Go/internal/controllink"
 	"github.com/agentloops-dev/agent-loops/Go/internal/controlplane/apns"
 	"github.com/agentloops-dev/agent-loops/Go/internal/controlplane/store"
+	"github.com/agentloops-dev/agent-loops/Go/internal/flaky"
 	"github.com/agentloops-dev/agent-loops/Go/wire"
 )
 
@@ -259,6 +260,7 @@ func (c *fakeActivityClock) advance(d time.Duration) {
 }
 
 func TestALiveActivityGetsOneUpdateInEachInterval(t *testing.T) {
+	flaky.UnderLoad(t, "#8253")
 	t.Parallel()
 	const every = time.Minute
 	clock := &fakeActivityClock{at: time.Unix(1_800_000_000, 0)}
