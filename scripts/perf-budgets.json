@@ -33,6 +33,10 @@
     "counts": {
       "mac.callsBeforeFirstList": 2,
       "remote.callsBeforeFirstList": 4
+    },
+    "quiet": {
+      "_about": "Not a budget of the app: one fixed job on one core that scripts/perf-nightly.sh times before and after its measures (#7439). It takes about 1,000 ms on this Mac when the Mac is at its own speed; a run that takes longer, or a serious or critical thermal state, or Low Power Mode, is a slow Mac, and the run files nothing.",
+      "sha-256 of 500 MB": 1500
     }
   },
   "scale": {
