@@ -59,7 +59,9 @@ const pickerPrompt = "Resume a session by its number, or press Enter for a new o
 
 // chat is loops, loops "…", loops -c and loops -r (wireframes 1 to 3).
 func chat(ctx context.Context, o options, a chatArgs) error {
+	showStatus(statusWriter(), "Connecting to the control plane…")
 	s, p, err := connect(ctx, &o)
+	clearStatus()
 	if err != nil {
 		return err
 	}
