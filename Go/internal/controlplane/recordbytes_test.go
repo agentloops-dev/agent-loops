@@ -1,6 +1,7 @@
 package controlplane
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
 	"fmt"
@@ -10,8 +11,8 @@ import (
 
 	"github.com/agentloops-dev/agent-loops/Go/internal/citimings"
 	"github.com/agentloops-dev/agent-loops/Go/internal/controllink"
+	"github.com/agentloops-dev/agent-loops/Go/internal/controlplane/records"
 	"github.com/agentloops-dev/agent-loops/Go/internal/controlplane/store"
-	"github.com/agentloops-dev/agent-loops/Go/internal/flaky"
 	"github.com/agentloops-dev/agent-loops/Go/wire"
 )
 
@@ -28,10 +29,30 @@ func storedSize(t *testing.T, st store.Store, key string) int {
 	return len(object.Data)
 }
 
+// Fitting has the same bytes as encoding the selected prefix as a whole.
+func TestFittingUsesExactRecordBytes(t *testing.T) {
+	t.Parallel()
+	items := []json.RawMessage{
+		json.RawMessage(`{"z":[{"b":"<a>&/","a":1.0}],"a":null}`),
+		json.RawMessage(`["line\nfeed",true]`),
+	}
+	record := func(some []json.RawMessage) map[string]any {
+		return map[string]any{"agents": some, "folders": []string{"<folder>"}}
+	}
+	for count := range len(items) + 1 {
+		expected, err := records.Encode(record(items[:count]))
+		must(t, err)
+		kept, data, err := fitting(items, len(expected), "agents", record(items[:0]))
+		must(t, err)
+		if len(kept) != count || !bytes.Equal(expected, data) {
+			t.Fatalf("at %d bytes kept %d, want %d; got %s, want %s", len(expected), len(kept), count, data, expected)
+		}
+	}
+}
+
 // A host's copy keeps as many of the agents it listed as fit, and none of the folders that come
 // to more than the most.
 func TestAHostsCopyIsAtMostItsLargest(t *testing.T) {
-	flaky.UnderLoad(t, "#8254")
 	t.Parallel()
 	st := store.NewMemory()
 	c := newHostCopies(st)
