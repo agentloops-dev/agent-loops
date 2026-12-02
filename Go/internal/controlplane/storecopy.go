@@ -21,12 +21,12 @@ var ErrDestinationInUse = errors.New("The new store already holds a control plan
 // and each copy keeps the control key its own way (a Mac in a file or the keychain, a cloud
 // machine sealed in its store by its own keeper, #1458), so a sealed key stays where it is.
 // store-bounds: not a store: the prefixes that a copy leaves out
-var copySkipped = []string{"v1/leases/", "v1/copies/", "v1/keys/"}
+var copySkipped = []string{"v1/leases/", "v1/copies/", "v1/mesh/copies/", "v1/keys/"}
 
 // backupSkipped is what a backup leaves out (#2137): only what a copy rebuilds when it
 // starts. A sealed key stays in, as a restore at the same keeper needs it.
 // store-bounds: not a store: the prefixes that a backup leaves out
-var backupSkipped = []string{"v1/leases/", "v1/copies/"}
+var backupSkipped = []string{"v1/leases/", "v1/copies/", "v1/mesh/copies/"}
 
 // leftOut says a key is under one of the prefixes skipped.
 func leftOut(key string, skipped []string) bool {
