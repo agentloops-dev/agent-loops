@@ -67,6 +67,15 @@ The report goes to `~/.agents/reviews/performance-nightly/<date>.md`. When a tim
 its budget, the run files an issue, "Performance budgets over at night", labelled
 `feature:performance`, or adds its numbers to the one still open.
 
+A slow Mac files nothing (#7439). Before the times and after them, the run times one fixed
+job on one core (the SHA-256 of 500 MB of zeros, about 1,000 ms on this Mac) against
+`night.quiet`, and reads the thermal state and Low Power Mode. The report's "This Mac"
+section gives both readings. When the job is over its budget, the thermal state is serious
+or critical, or Low Power Mode is on, the line says `SLOW`, and a run over budget files no
+issue. **Why:** on 2026-11-26 a thermal emergency left the Mac about three times slower all
+night. Every time went over together, its builds took three times as long, and the next
+night was under budget at the same code.
+
 To run it by hand, on a quiet Mac:
 
 ```sh

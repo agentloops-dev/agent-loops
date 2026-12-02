@@ -24,11 +24,12 @@ file or branch yourself.
 3. Run `scripts/perf-nightly.sh` in the foreground, with a timeout of 55 minutes. It builds
    Agents, seeds `/tmp/run-perf-night`, measures, takes the scratch set-up down, writes the
    report to `~/.agents/reviews/performance-nightly/<date>.md`, and, when a time is over its
-   budget, files or comments on the issue "Performance budgets over at night". Never stop
+   budget, files or comments on the issue "Performance budgets over at night". On a slow Mac
+   (a `SLOW` line under "This Mac" in the report) it files nothing (#7439). Never stop
    any other `agentsd` or `agents-control`.
 4. Release `build` with `release_resource` the moment it ends, whether it passed or not.
 5. Remove the worktree's build output (`build/`, `.build`), and leave the worktree with
    `move_worktree` and `leave_worktree: remove`.
 
 Finish with `done`, and in the message give each time that was over with its budget, and the
-issue the run filed or commented on. Then call `archive_session` (no id).
+issue the run filed or commented on, or that the Mac was slow. Then call `archive_session` (no id).
