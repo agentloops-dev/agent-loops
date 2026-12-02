@@ -157,6 +157,8 @@ type Config struct {
 	// The least time between two updates of one Live Activity (#4997); an end goes at once.
 	// Zero is liveActivityEvery.
 	ActivityEvery time.Duration
+	// activityClock replaces the clock of that interval in a test (#8253).
+	activityClock *activityClock
 	// Posts this copy's own Web Push to a browser (#1486). Nil, with no VAPID key on the
 	// machine, sends none.
 	WebPush WebPusher
@@ -361,7 +363,7 @@ func New(cfg Config) (*Service, error) {
 	s.auditWriter = audit.NewWriter(s.auditLog(), s.log)
 	s.downloads, s.socketsMost, s.refusals = newAddressRates(), socketsMost, newRefusalLog(s.log)
 	if cfg.Push != nil {
-		s.pushes = newPushes(s, cfg.Push, cmp.Or(cfg.ActivityEvery, liveActivityEvery))
+		s.pushes = newPushes(s, cfg.Push, cmp.Or(cfg.ActivityEvery, liveActivityEvery), cfg.activityClock)
 	}
 	if cfg.WebPush != nil {
 		s.webPush = newWebPushes(s, cfg.WebPush)
