@@ -119,9 +119,11 @@ public enum WorkNext {
     }
 
     /// The rows that are ready, then those on hold under their own heading.
-    public static func split(_ next: DaemonAPI.ForgeNext?) -> (ready: [DaemonAPI.ForgeNextRow], onHold: [DaemonAPI.ForgeNextRow]) {
+    public static func split(_ next: DaemonAPI.ForgeNext?) -> (ready: [DaemonAPI.ForgeNextRow], onHold: [DaemonAPI.ForgeNextRow], blocked: [DaemonAPI.ForgeNextRow]) {
         let rows = next?.rows ?? []
-        return (rows.filter { !$0.onHold }, rows.filter(\.onHold))
+        return (rows.filter { !$0.onHold && $0.ready != false },
+                rows.filter(\.onHold),
+                rows.filter { !$0.onHold && $0.ready == false })
     }
 
     /// The reasons for a row's place, as one line.

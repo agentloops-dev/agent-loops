@@ -52,16 +52,20 @@ struct WorkNextTests {
     }
 
     @Test func onHoldRowsGoUnderTheirOwnHeading() throws {
-        let next = DaemonAPI.ForgeNext(rows: [row(1, 1), row(2, 2), row(3, 3, onHold: true, reasons: ["on hold", "no priority"])],
+        let blocked = DaemonAPI.ForgeNextRow(item: row(4, 4).item, place: 4, reasons: ["waits for #3"],
+                                             onHold: false, ready: false)
+        let next = DaemonAPI.ForgeNext(rows: [row(1, 1), row(2, 2), row(3, 3, onHold: true, reasons: ["on hold", "no priority"]), blocked],
                                        readAt: .distantPast)
         let split = WorkNext.split(next)
         try #require(split.onHold.count == 1)
         #expect(split.ready.map(\.place) == [1, 2])
         #expect(split.onHold.map(\.item.title) == ["Item 3"])
+        #expect(split.blocked.map(\.item.title) == ["Item 4"])
         #expect(WorkNext.reasons(split.onHold[0]) == "on hold · no priority")
         let none = WorkNext.split(nil)
         #expect(none.ready.isEmpty)
         #expect(none.onHold.isEmpty)
+        #expect(none.blocked.isEmpty)
     }
 
     @Test func theEpicFilterListsTheEpicsInOrder() {

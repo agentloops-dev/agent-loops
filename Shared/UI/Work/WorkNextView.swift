@@ -16,6 +16,7 @@ struct WorkNextPage: View {
     @State private var readAt: Date?
     @State private var fromDevice = false
     @State private var generation = 0
+    @State private var showBlocked = false
 
     var body: some View {
         let projects = model.workProjects
@@ -35,7 +36,8 @@ struct WorkNextPage: View {
                     .accessibilityAddTraits(.updatesFrequently)
             }
             Divider()
-            middle(projects: projects, machines: machines, ready: parts.ready, onHold: parts.onHold, lines: lines)
+            middle(projects: projects, machines: machines, ready: parts.ready, onHold: parts.onHold,
+                   blocked: parts.blocked, lines: lines)
             WorkPageBar(state: footer(projects: projects, machines: machines, drawn: drawn, lines: lines),
                         count: drawn ? WorkLook.pageCount(parts.ready.count + parts.onHold.count,
                                                           choice.level == .epic ? "epic" : "issue") : nil,
@@ -62,7 +64,7 @@ struct WorkNextPage: View {
     private var loadKey: String {
         let hosts = model.forgeMachines.map(\.id.rawValue).joined(separator: ",")
         let projects = model.workProjects.map(\.id).joined(separator: ",")
-        return "\(asked) \(WorkNext.query(choice)) \(hosts) \(projects)"
+        return "\(asked) \(WorkNext.query(choice)) blocked=\(showBlocked) \(hosts) \(projects)"
     }
 
     private var footerLines: [String] {
@@ -88,6 +90,10 @@ struct WorkNextPage: View {
                                words: { ref in choices.first { $0.value == ref }?.words ?? WorkNext.number(ref) },
                                any: "", anyWords: WorkNext.allEpics)
             }
+            Toggle("Show blocked", isOn: $showBlocked)
+                .toggleStyle(.switch)
+                .fixedSize()
+                .onChange(of: showBlocked) { _, _ in asked += 1 }
             Spacer(minLength: 0)
             Picker("Show", selection: levelChoice) {
                 ForEach(WorkNext.Level.allCases, id: \.self) { Text($0.title).tag($0) }
@@ -103,7 +109,8 @@ struct WorkNextPage: View {
 
     @ViewBuilder
     private func middle(projects: [WorkList.Project], machines: [(id: MachineRef, name: String)],
-                        ready: [DaemonAPI.ForgeNextRow], onHold: [DaemonAPI.ForgeNextRow], lines: [String]) -> some View {
+                        ready: [DaemonAPI.ForgeNextRow], onHold: [DaemonAPI.ForgeNextRow],
+                        blocked: [DaemonAPI.ForgeNextRow], lines: [String]) -> some View {
         if machines.isEmpty {
             WorkEmptyState(symbol: WorkList.Kind.next.sidebarIcon, title: WorkNext.noMachine)
         } else if projects.isEmpty {
@@ -115,7 +122,7 @@ struct WorkNextPage: View {
             } else {
                 List { WorkPlaceholderRows() }.listStyle(.inset).disabled(true)
             }
-        } else if ready.isEmpty, onHold.isEmpty {
+        } else if ready.isEmpty, onHold.isEmpty, blocked.isEmpty {
             if reading {
                 List { WorkPlaceholderRows() }.listStyle(.inset).disabled(true)
             } else {
@@ -123,11 +130,12 @@ struct WorkNextPage: View {
                                line: WorkNext.emptyLine(choice))
             }
         } else {
-            rows(ready: ready, onHold: onHold)
+            rows(ready: ready, onHold: onHold, blocked: blocked)
         }
     }
 
-    private func rows(ready: [DaemonAPI.ForgeNextRow], onHold: [DaemonAPI.ForgeNextRow]) -> some View {
+    private func rows(ready: [DaemonAPI.ForgeNextRow], onHold: [DaemonAPI.ForgeNextRow],
+                      blocked: [DaemonAPI.ForgeNextRow]) -> some View {
         let starts = WorkNext.startsNext(autopilot?.status, ready)
         return List {
             if !ready.isEmpty {
@@ -153,6 +161,16 @@ struct WorkNextPage: View {
                     ForEach(onHold, id: \.item.node.ref) { row in
                         NextRow(row: row, status: autopilot?.status, starts: false,
                                 open: { open(row) }, resume: { ref in Task { await resume(ref) } })
+                    }
+                }
+            }
+            if !blocked.isEmpty {
+                Section("Blocked") {
+                    ForEach(blocked, id: \.item.node.ref) { row in
+                        NextRow(row: row, status: nil, starts: false,
+                                open: { open(row) }, resume: { _ in })
+                            .padding(.leading, 18)
+                            .foregroundStyle(.secondary)
                     }
                 }
             }
@@ -211,7 +229,7 @@ struct WorkNextPage: View {
         }
         reading = true
         defer { if generation == mine { reading = false } }
-        let copyKey = [picked.id, choice.level.rawValue, choice.epic].joined(separator: "|")
+        let copyKey = [picked.id, choice.level.rawValue, choice.epic, showBlocked ? "blocked" : "ready"].joined(separator: "|")
         if next == nil, let copy = await model.keptWorkRead(DaemonAPI.ForgeNext.self, .next, copyKey), generation == mine, next == nil {
             next = copy.value
             readAt = copy.at
@@ -257,7 +275,8 @@ struct WorkNextPage: View {
             let say: (String) -> String = { folders.count > 1 ? "\(names[folder.host] ?? folder.host.rawValue): \($0)" : $0 }
             do {
                 let got = try await model.forge(DaemonAPI.Method.forgeNext,
-                                                DaemonAPI.ForgeNextRequest(folder: folder.path, epic: epic, level: level),
+                                                DaemonAPI.ForgeNextRequest(folder: folder.path, epic: epic, level: level,
+                                                                           blocked: showBlocked ? true : nil),
                                                 returning: DaemonAPI.ForgeNext.self, on: folder.host)
                 if got.rows.isEmpty, let errors = got.errors, !errors.isEmpty {
                     failed += errors.map { say($0.message) }
