@@ -3,8 +3,9 @@
 // reasons for it. A filter for one epic, and the epics in order (level epic). On hold rows go at the end, under their
 // own heading, with no place: no lead takes one next. The page is Web + Mac link (#4937): the Mac's Issues list has
 // Next ↗, which opens #/work/next?folder=<path>.
-import type { AutopilotRow, AutopilotStatus, ForgeNext, ForgeNextRow, LineageNode } from "../protocol/generated";
+import type { AutopilotLog, AutopilotLogEntry, AutopilotRow, AutopilotStatus, ForgeNext, ForgeNextRow, LineageNode, WireDate } from "../protocol/generated";
 import { fromWireDate } from "../protocol/dates";
+import { lastUpdateAge } from "./lastUpdate";
 import { shortAge } from "./work";
 import type { WorkProject } from "./work";
 
@@ -152,3 +153,72 @@ export function startsNext(st: AutopilotStatus | null, ready: readonly ForgeNext
 
 export const resumeTitle = "Resume";
 export const resumeHelp = "Autopilot may start this epic's work again";
+
+/** The activity section on Work ▸ Next (#8185). */
+export const activityTitle = "Autopilot activity";
+export const activitySession = "Session";
+const activityNever = "Autopilot has not run in this folder yet.";
+const months = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
+
+/** The section, or null when the log was not read, or Autopilot is off and has no history. */
+export function autopilotActivity(st: AutopilotStatus | null, log: AutopilotLog | null): { entries: AutopilotLogEntry[]; empty?: string } | null {
+  if (!log) return null;
+  if (log.entries.length === 0) {
+    if (!st || st.mode === "off") return null;
+    return { entries: [], empty: activityNever };
+  }
+  return { entries: log.entries };
+}
+
+/** "10:42 started a lead for epic #123 (top of forge/next)". */
+export function activityLine(entry: AutopilotLogEntry, now = Date.now()): string {
+  return `${activityClock(fromWireDate(entry.at).getTime(), now)} ${activityPhrase(entry)}`;
+}
+
+/** "Last run 3 min ago: started nothing: capacity near". lastRun is a WireDate, when it last looked. */
+export function latestDecision(entry: AutopilotLogEntry, lastRun: WireDate | undefined, now = Date.now()): string {
+  const at = fromWireDate(lastRun ?? entry.at).getTime();
+  return `Last run ${lastUpdateAge(at, now)}: ${activityPhrase(entry)}`;
+}
+
+export function activityPhrase(entry: AutopilotLogEntry): string {
+  switch (entry.kind) {
+    case "skipped":
+      return `started nothing: ${entry.reason}`;
+    case "startedLead":
+      return `started a lead for ${activitySubject(entry)} (${activityRank(entry)})`;
+    case "startedLane": {
+      const on = entry.machine ? ` on ${entry.machine}` : "";
+      const rank = entry.place !== undefined ? ` (${activityRank(entry)})` : "";
+      return `started a lane for ${activitySubject(entry)}${on}${rank}`;
+    }
+    case "paused":
+      return `paused ${activitySubject(entry)}: ${entry.reason}`;
+    case "resumed":
+      return entry.reason ? `resumed ${activitySubject(entry)}: ${entry.reason}` : `resumed ${activitySubject(entry)}`;
+  }
+}
+
+/** 24-hour. The same day is HH:mm; any other day leads with "2 Dec". */
+export function activityClock(at: number, now: number): string {
+  const day = new Date(at);
+  const today = new Date(now);
+  const hh = String(day.getHours()).padStart(2, "0");
+  const mm = String(day.getMinutes()).padStart(2, "0");
+  const same = day.getFullYear() === today.getFullYear() && day.getMonth() === today.getMonth() && day.getDate() === today.getDate();
+  return same ? `${hh}:${mm}` : `${day.getDate()} ${months[day.getMonth()]} ${hh}:${mm}`;
+}
+
+function activitySubject(entry: AutopilotLogEntry): string {
+  const ref = entry.ref ?? "";
+  if (ref === "main") return "main";
+  if (!ref) return "the item";
+  const number = itemNumber(ref);
+  return entry.role === "lead" ? `epic ${number}` : number;
+}
+
+function activityRank(entry: AutopilotLogEntry): string {
+  if (entry.place === 1 || entry.reason === "top of forge/next") return "top of forge/next";
+  if (entry.place !== undefined) return `place ${entry.place} in forge/next`;
+  return entry.reason;
+}

@@ -1784,6 +1784,51 @@ type AutoSkip struct {
 	Reason string `json:"reason"`
 }
 
+// The newest Autopilot decisions for a folder (#8185): at most 500 entries, the newest first, covering the last 200 runs. A run that started nothing is one entry, and only when its reason changed.
+type AutopilotLog struct {
+	Entries []AutopilotLogEntry `json:"entries"`
+
+	// When the daemon last wrote the log. The page shows the time of its own read.
+	Updated *Date `json:"updated,omitzero"`
+}
+
+type AutopilotLogEntry struct {
+	// When this decision was recorded.
+	At Date `json:"at"`
+
+	Kind AutopilotLogKind `json:"kind"`
+
+	// Why: `top of forge/next`, `place N in forge/next`, `limit open-prs (7/7)`, `capacity near`, `main red`, or empty when a resume names no reason.
+	Reason string `json:"reason"`
+
+	// The run this decision belongs to. Entries of one run share it, so the last 200 runs stay together.
+	Run Date `json:"run"`
+
+	// The issue or epic, as the forge names it (#123). `main` when the decision is about main. Absent when a skip names no item.
+	Ref *string `json:"ref,omitzero"`
+
+	// Lead or lane. Absent when a skip names no item. `main` is a ref, not a role.
+	Role *AutopilotRowKind `json:"role,omitzero"`
+
+	// The session this decision started. Absent for a skip, a pause or a resume.
+	Session *UUID `json:"session,omitzero"`
+
+	// Its place in forge/next, 1 at the top. Absent when the decision names no rank.
+	Place *int64 `json:"place,omitzero"`
+
+	// The machine a lane started on, when that machine is not this one. Absent otherwise.
+	Machine *string `json:"machine,omitzero"`
+}
+
+// What one Autopilot decision did (#8185).
+type AutopilotLogKind string
+
+const AutopilotLogKindPaused AutopilotLogKind = "paused"
+const AutopilotLogKindResumed AutopilotLogKind = "resumed"
+const AutopilotLogKindSkipped AutopilotLogKind = "skipped"
+const AutopilotLogKindStartedLane AutopilotLogKind = "startedLane"
+const AutopilotLogKindStartedLead AutopilotLogKind = "startedLead"
+
 // What Autopilot starts in a folder (#5898, epic #5897). Off starts nothing; high starts only work whose priority is high; on starts any ready work. Absent is off.
 type AutopilotMode string
 

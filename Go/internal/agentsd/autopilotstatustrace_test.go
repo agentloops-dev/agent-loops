@@ -23,7 +23,7 @@ func TestAutopilotRepairsALostStartedRow(t *testing.T) {
 
 	// Choose a, StartSession a: startFor saves the lane; the crash comes before autopilotNote.
 	item := wire.ForgeItem{Node: wire.LineageNode{Kind: "issue", Ref: "github:issue:alexec/agents#900"}, Title: "Issue"}
-	id, err := d.autopilotStartLane(t.Context(), folder, item)
+	id, _, err := d.autopilotStartLane(t.Context(), folder, item)
 	if err != nil {
 		t.Fatal(err)
 	}

@@ -313,6 +313,85 @@
       ],
       "additionalProperties": false
     },
+    "AutopilotLog": {
+      "type": "object",
+      "description": "The newest Autopilot decisions for a folder (#8185): at most 500 entries, the newest first, covering the last 200 runs. A run that started nothing is one entry, and only when its reason changed.",
+      "properties": {
+        "entries": {
+          "type": "array",
+          "maxItems": 500,
+          "items": {
+            "$ref": "#/definitions/AutopilotLogEntry"
+          }
+        },
+        "updated": {
+          "$ref": "core.schema.json#/definitions/WireDate",
+          "description": "When the daemon last wrote the log. The page shows the time of its own read."
+        }
+      },
+      "required": [
+        "entries"
+      ],
+      "additionalProperties": false
+    },
+    "AutopilotLogEntry": {
+      "type": "object",
+      "properties": {
+        "at": {
+          "$ref": "core.schema.json#/definitions/WireDate",
+          "description": "When this decision was recorded."
+        },
+        "kind": {
+          "$ref": "#/definitions/AutopilotLogKind"
+        },
+        "reason": {
+          "type": "string",
+          "description": "Why: `top of forge/next`, `place N in forge/next`, `limit open-prs (7/7)`, `capacity near`, `main red`, or empty when a resume names no reason."
+        },
+        "run": {
+          "$ref": "core.schema.json#/definitions/WireDate",
+          "description": "The run this decision belongs to. Entries of one run share it, so the last 200 runs stay together."
+        },
+        "ref": {
+          "type": "string",
+          "description": "The issue or epic, as the forge names it (#123). `main` when the decision is about main. Absent when a skip names no item."
+        },
+        "role": {
+          "$ref": "#/definitions/AutopilotRowKind",
+          "description": "Lead or lane. Absent when a skip names no item. `main` is a ref, not a role."
+        },
+        "session": {
+          "$ref": "core.schema.json#/definitions/UUID",
+          "description": "The session this decision started. Absent for a skip, a pause or a resume."
+        },
+        "place": {
+          "type": "integer",
+          "description": "Its place in forge/next, 1 at the top. Absent when the decision names no rank."
+        },
+        "machine": {
+          "type": "string",
+          "description": "The machine a lane started on, when that machine is not this one. Absent otherwise."
+        }
+      },
+      "required": [
+        "at",
+        "kind",
+        "reason",
+        "run"
+      ],
+      "additionalProperties": false
+    },
+    "AutopilotLogKind": {
+      "type": "string",
+      "enum": [
+        "paused",
+        "resumed",
+        "skipped",
+        "startedLane",
+        "startedLead"
+      ],
+      "description": "What one Autopilot decision did (#8185)."
+    },
     "AutopilotMode": {
       "type": "string",
       "enum": [

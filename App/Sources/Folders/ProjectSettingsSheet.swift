@@ -565,9 +565,16 @@ private struct ProjectAutopilotPane: View {
     let openLimits: () -> Void
 
     @State private var status: DaemonAPI.AutopilotStatus?
+    /// The newest activity line (#8185), when the log has one.
+    @State private var latest: DaemonAPI.AutopilotLogEntry?
     @State private var readAt: Date?
     @State private var problem: String?
     @State private var asking: DaemonAPI.AutopilotMode?
+
+    private var decision: String? {
+        guard let latest, let status else { return nil }
+        return WorkNext.latestDecision(latest, lastRun: status.mode == .off ? nil : status.lastRunAt)
+    }
 
     private var offline: Bool { model.hosts.isOffline(summary.host) }
     private var supported: Bool { model.host(summary.host, has: Capability.autopilot1) }
@@ -601,6 +608,9 @@ private struct ProjectAutopilotPane: View {
                             } else if let status {
                                 VStack(alignment: .leading, spacing: 2) {
                                     Text(mode == .off ? AutopilotWords.offLine : AutopilotWords.lastRunLine(status))
+                                    if let decision {
+                                        Text(decision).lineLimit(2)
+                                    }
                                     if mode != .off {
                                         ForEach(Array(WorkNext.statusLines(status).enumerated()), id: \.offset) { _, line in
                                             Text(line).lineLimit(1)
@@ -636,6 +646,7 @@ private struct ProjectAutopilotPane: View {
         guard supported else { return }
         do {
             status = try await model.autopilotStatus(in: summary.key)
+            latest = (try? await model.autopilotLog(in: summary.key))?.entries.first
             readAt = Date()
             problem = nil
         } catch {

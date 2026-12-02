@@ -131,6 +131,11 @@
   color: var(--paper-secondary); }
 .next-rows li.on-hold .work-title { color: var(--paper-secondary); }
 .next-on-hold { margin-top: 16px; }
+.next-activity { margin-top: 16px; }
+.next-activity .section-head-row { margin: 0 16px 6px; }
+.next-activity .section-head { margin: 0; }
+.next-activity > p { margin: 0 16px 6px; }
+.next-activity .activity-line { flex: 1; min-width: 0; }
 .next-on-hold .section-head { margin: 0 16px 2px; }
 .next-on-hold > p { margin: 0 16px 6px; }
 .next-rows > li, .next-on-hold li { display: flex; align-items: center; }
