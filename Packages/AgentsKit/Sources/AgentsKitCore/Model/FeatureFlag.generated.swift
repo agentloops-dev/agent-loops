@@ -12,8 +12,6 @@ public enum FeatureFlag: String, CaseIterable, Sendable {
     case docs = "docs"
     /// Labelled workflows (#6951).
     case labelledWorkflows = "labelled-workflows"
-    /// Machine groups (#7972).
-    case machineGroups = "machine-groups"
     /// Machine scripts (#7151).
     case machineScripts = "machine-scripts"
     /// Meeting mode (#7327).
@@ -40,7 +38,6 @@ public enum FeatureFlag: String, CaseIterable, Sendable {
         case .dashboard: "Dashboard"
         case .docs: "Docs"
         case .labelledWorkflows: "Labelled workflows"
-        case .machineGroups: "Machine groups"
         case .machineScripts: "Machine scripts"
         case .meetingMode: "Meeting mode"
         case .sessionParents: "Session parents"
@@ -60,7 +57,6 @@ public enum FeatureFlag: String, CaseIterable, Sendable {
         case .dashboard: "The Dashboard on the Mac: each work item with its sessions. The window opens to it."
         case .docs: "Docs in the sidebar, and the Docs section on a work item's page. On the Mac and the web page."
         case .labelledWorkflows: "On the Mac: a workflow with agent: labelled sends a message to each session with its labels, until: ends it, and the workflow's page shows it active with End now."
-        case .machineGroups: "On the Mac: register a provider's autoscale pools as machine groups in Settings ▸ Machine Providers, approve the install of agentsd on their members, and set each group's environment."
         case .machineScripts: "On the Mac and web: approve root.sh and setup.sh for new machines. The set-up steps show progress and failures."
         case .meetingMode: "On the Mac: the app listens to a meeting, and an agent keeps the notes and files the action items."
         case .sessionParents: "Put a session under a lead or director: in New Session, and by a drag in the sidebar. On the Mac."
@@ -80,7 +76,6 @@ public enum FeatureFlag: String, CaseIterable, Sendable {
         case .dashboard: 6572
         case .docs: 6572
         case .labelledWorkflows: 6951
-        case .machineGroups: 7972
         case .machineScripts: 7151
         case .meetingMode: 7327
         case .sessionParents: 7535
