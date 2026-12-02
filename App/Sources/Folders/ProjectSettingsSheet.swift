@@ -558,11 +558,9 @@ private struct ProjectGeneralPane: View {
 }
 
 /// Project Settings ▸ Autopilot (#5904, epic #5897): Off, Only high priority or On, with what it
-/// did last. Turning it on asks once. Work ▸ Next is on the web page, so See what waits opens it
-/// there, and only when this Mac can open the web page (#4937).
+/// did last. Turning it on asks once. What is waiting is drawn here (#8211); the queue is Work ▸ Next.
 private struct ProjectAutopilotPane: View {
     @Environment(AppModel.self) private var model
-    @Environment(\.openWebPlace) private var openWebPlace
     let summary: DaemonAPI.FolderSummary
     let openLimits: () -> Void
 
@@ -601,12 +599,12 @@ private struct ProjectAutopilotPane: View {
                             if let problem {
                                 Text(problem).foregroundStyle(StateTint.attention.style(or: .secondary))
                             } else if let status {
-                                HStack(spacing: 6) {
+                                VStack(alignment: .leading, spacing: 2) {
                                     Text(mode == .off ? AutopilotWords.offLine : AutopilotWords.lastRunLine(status))
-                                    if mode != .off, let openWebPlace {
-                                        Text("·")
-                                        Button(AutopilotWords.seeWhatWaits + " ▸") { seeWhatWaits(openWebPlace) }
-                                            .buttonStyle(.link)
+                                    if mode != .off {
+                                        ForEach(Array(WorkNext.statusLines(status).enumerated()), id: \.offset) { _, line in
+                                            Text(line).lineLimit(1)
+                                        }
                                     }
                                 }
                                 .foregroundStyle(.secondary)
@@ -652,14 +650,6 @@ private struct ProjectAutopilotPane: View {
             problem = nil
         } catch {
             problem = model.describe(error)
-        }
-    }
-
-    private func seeWhatWaits(_ open: OpenWebPlace) {
-        Task {
-            let place = "/work/next?folder=" + (summary.folder.folder.path
-                .addingPercentEncoding(withAllowedCharacters: .alphanumerics) ?? "")
-            if let why = await open.run(place) { problem = why }
         }
     }
 }

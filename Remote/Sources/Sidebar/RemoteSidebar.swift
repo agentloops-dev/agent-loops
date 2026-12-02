@@ -188,11 +188,11 @@ struct RemoteSidebar: View {
                 // is in the + (#5447), and a folder's long press.
                 // Work (#3119, #3256): a row per list, as the window has them (#4004), above
                 // Status: Goals first, then Lanes and Timeline after Issues, as the window has them (#8027).
-                // No Deploys: it is Mac + web.
+                // No Deploys: it is Mac + web. No Next: the port is #8214, on hold.
                 // Only with Work's flag on (#6572): off, no list is read ahead either.
                 if model.flags.isOn(.work) {
                     Section(isExpanded: $showsWork) {
-                        ForEach(WorkList.Kind.allCases.filter { $0 != .deploy }) { kind in
+                        ForEach(WorkList.Kind.allCases.filter { $0 != .deploy && $0 != .next }) { kind in
                             HStack { Text(kind.title); Spacer() }
                                 .accessibilityHint(kind.sidebarHelp)
                                 .activityIcon(kind.sidebarIcon).appText(.supporting).paperTag(SidebarItem.work(kind))
