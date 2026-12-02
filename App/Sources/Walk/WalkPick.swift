@@ -69,10 +69,6 @@ enum WalkPick {
                 }
             }
             opened = menu
-        } else if let control = found.reversed().lazy.compactMap({ segmented($0.element) }).first,
-                  let menu = control.menu(forSegment: control.segmentCount - 1) {
-            // A split button (#7903: the toolbar's New): its arrow's menu, as a pop-up's.
-            opened = menu
         } else if let menu = tracked {
             opened = menu
         } else {
@@ -109,27 +105,16 @@ enum WalkPick {
         return nil
     }
 
-    /// The split button the element is or is in (#7903): a SwiftUI `Menu` with a primary
-    /// action draws one segmented control, the action's segment, then the arrow's.
-    static func segmented(_ element: WalkAX) -> NSSegmentedControl? {
-        var current: WalkAX? = element
-        var hops = 0
-        while let now = current, !now.isWindow, hops <= 6 {
-            if let control = now.object as? NSSegmentedControl ?? (now.object as? NSSegmentedCell)?.controlView as? NSSegmentedControl {
-                return control
-            }
-            current = now.parent
-            hops += 1
-        }
-        return nil
+    /// A split button's halves (#7903: the toolbar's New): a SwiftUI `Menu` with a primary
+    /// action is one element with an `AXButton` (the action) and an `AXMenuButton` (the arrow).
+    private static func half(_ element: WalkAX, _ role: String) -> WalkAX? {
+        element.children.first { $0.role == role }
     }
 
-    /// A split button's primary action, as a click on its first segment runs it.
+    /// A split button's primary action, pressed as a click on its main half runs it.
     static func pressPrimary(_ element: WalkAX) -> Bool {
-        guard let control = segmented(element), control.segmentCount > 1,
-              control.menu(forSegment: control.segmentCount - 1) != nil else { return false }
-        control.selectedSegment = 0
-        return control.sendAction(control.action, to: control.target)
+        guard half(element, "AXMenuButton") != nil, let main = half(element, "AXButton") else { return false }
+        return main.press()
     }
 
     /// The element, or the nearest above it, that is a menu button.
@@ -137,7 +122,8 @@ enum WalkPick {
         var current: WalkAX? = element
         var hops = 0
         while let now = current, !now.isWindow, hops <= 6 {
-            if ["AXMenuButton", "AXPopUpButton"].contains(now.role) { return now }
+            // A split button's arrow, not the whole of it (#7903).
+            if ["AXMenuButton", "AXPopUpButton"].contains(now.role) { return half(now, "AXMenuButton") ?? now }
             current = now.parent
             hops += 1
         }
