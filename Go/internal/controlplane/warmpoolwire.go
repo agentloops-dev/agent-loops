@@ -221,6 +221,11 @@ func cleanFolder(folder string) string {
 
 // setupWork is machine/setupWork: what the set-up of host has left (#6890, #6896).
 func (s *Service) setupWork(ctx context.Context, host string) (workResult wire.MachineSetupWork, workErr error) {
+	defer func() {
+		if workErr == nil {
+			workResult.Runtimes = s.setupRuntimes(host)
+		}
+	}()
 	none := wire.MachineSetupWork{Done: true}
 	stored, _, err := s.readMachineSetup(ctx, host)
 	if err == nil && stored != nil && s.pullsSetupScript(host) {
