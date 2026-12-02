@@ -554,12 +554,22 @@ extension RemoteModel {
             presence?.connected()
         }
         // One offline or stopped when this started lists what it last did, greyed, as one that
-        // went while it ran (#962).
-        for host in controlHosts where host.id != status.homeHost && !host.answers
-            && !work.holdsFolders(of: host.id) {
-            if let heard = try? await control.call(DaemonAPI.Method.hostsLastHeard, DaemonAPI.MachineRequest(host: host.id),
-                                                   returning: DaemonAPI.MachineLastHeard.self) {
-                work.takeLastHeard(heard)
+        // went while it ran (#962). One call for all of them (#7368). An older control plane
+        // is asked once for each machine.
+        if status.capabilities?.contains(Capability.machinesLastHeard1) == true {
+            if let all = try? await control.call(DaemonAPI.Method.hostsLastHeardAll, DaemonAPI.Empty(),
+                                                 returning: DaemonAPI.MachineLastHeardAll.self) {
+                for heard in all.heard where heard.host != status.homeHost && !work.holdsFolders(of: heard.host) {
+                    work.takeLastHeard(heard)
+                }
+            }
+        } else {
+            for host in controlHosts where host.id != status.homeHost && !host.answers
+                && !work.holdsFolders(of: host.id) {
+                if let heard = try? await control.call(DaemonAPI.Method.hostsLastHeard, DaemonAPI.MachineRequest(host: host.id),
+                                                       returning: DaemonAPI.MachineLastHeard.self) {
+                    work.takeLastHeard(heard)
+                }
             }
         }
         // A host that went offline keeps its folders, greyed under its heading (frame H).

@@ -10536,6 +10536,13 @@ type MachineLastHeard struct {
 	HeardAt *Date `json:"heardAt,omitzero"`
 }
 
+// machines/lastHeardAll (#7368): what each of the caller's offline machines last listed, in one call, by name. heard holds as many as fit in 8 MiB. notAsked counts the machines that did not fit. A client asks machines/lastHeard for one of those when it shows that machine. A machine that answers is not here. The client reads it live.
+type MachineLastHeardAll struct {
+	Heard []MachineLastHeard `json:"heard"`
+
+	NotAsked *int64 `json:"notAsked,omitzero"`
+}
+
 // A machine's LineageForecast in lineage/forecastAll (#5592).
 type MachineLineageForecast struct {
 	Machine MachineRef `json:"machine"`

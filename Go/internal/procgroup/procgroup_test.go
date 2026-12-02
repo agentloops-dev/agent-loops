@@ -22,15 +22,37 @@ func leaver(t *testing.T) (*exec.Cmd, string) {
 }
 
 func childOf(t *testing.T, pidFile string) int {
-	data, err := os.ReadFile(pidFile)
-	if err != nil {
-		t.Fatal(err)
-	}
-	pid, err := strconv.Atoi(strings.TrimSpace(string(data)))
+	pid, err := readChild(pidFile)
 	if err != nil {
 		t.Fatal(err)
 	}
 	return pid
+}
+
+// waitForChild reads the pid the shell writes. It retries while the file is
+// missing or empty.
+func waitForChild(t *testing.T, pidFile string) int {
+	t.Helper()
+	deadline := time.Now().Add(2 * time.Second)
+	var last error
+	for time.Now().Before(deadline) {
+		pid, err := readChild(pidFile)
+		if err == nil {
+			return pid
+		}
+		last = err
+		time.Sleep(20 * time.Millisecond)
+	}
+	t.Fatal(last)
+	return 0
+}
+
+func readChild(pidFile string) (int, error) {
+	data, err := os.ReadFile(pidFile)
+	if err != nil {
+		return 0, err
+	}
+	return strconv.Atoi(strings.TrimSpace(string(data)))
 }
 
 // gone waits a moment for pid to end. A child of init can stay a zombie for a moment.
@@ -74,13 +96,8 @@ func TestACancelledCommandsGroupIsEnded(t *testing.T) {
 	if err := cmd.Start(); err != nil {
 		t.Fatal(err)
 	}
-	for range 100 {
-		if _, err := os.Stat(pidFile); err == nil {
-			break
-		}
-		time.Sleep(20 * time.Millisecond)
-	}
-	child := childOf(t, pidFile)
+	// The redirect creates the file before echo writes the pid.
+	child := waitForChild(t, pidFile)
 	t.Cleanup(func() { _ = syscall.Kill(child, syscall.SIGKILL) }) // ESRCH once End ended it, as it should
 	cancel()
 	_ = cmd.Wait() // the cancel kills it, so it ends with an error

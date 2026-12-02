@@ -633,6 +633,7 @@ public extension DaemonAPI {
                 Row(Method.hostsRetryKept, params: KeptRequestID.self, result: Empty.self, kind: .controlRequest),
                 // What an offline host last listed (#962).
                 Row(Method.hostsLastHeard, params: MachineRequest.self, result: MachineLastHeard.self, kind: .controlRequest),
+                Row(Method.hostsLastHeardAll, params: Empty.self, result: MachineLastHeardAll.self, kind: .controlRequest),
                 // A machine page's Agent Loops section (#5273).
                 Row(Method.machinesAgents, params: MachineRequest.self, result: MachineAgents.self, kind: .controlRequest),
                 Row(Method.machinesAgentsChanges, params: AgentsChangesRequest.self, result: AgentsChanges.self,
