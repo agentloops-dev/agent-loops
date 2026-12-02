@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"slices"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 
@@ -335,7 +336,7 @@ func TestForgeNextFollowsTheEpicsAbove(t *testing.T) {
 	gh.mu.Lock()
 	asked := len(gh.blocked)
 	gh.mu.Unlock()
-	if asked != 4 { // hierarchy and selected rows for each request
+	if asked != 2 { // the hierarchy once, and the issue rows; the epic call reads again none of the kept epics (#8271)
 		t.Errorf("blockers read %d times: %v", asked, gh.blocked)
 	}
 
@@ -399,5 +400,53 @@ func TestForgeNextReadsNoForgejoParents(t *testing.T) {
 	defer fj.mu.Unlock()
 	if len(fj.parented) != 0 {
 		t.Errorf("parents asked %q", fj.parented)
+	}
+}
+
+// #8271: Work Next asks for its rows and its Epic menu at once, and both check the open epics'
+// blockers. Each epic's blockers are sent to the forge once, joined in flight or kept, and both
+// answers are as when asked alone.
+func TestForgeNextReadsEachEpicsBlockersOnceAcrossCalls(t *testing.T) {
+	t.Parallel()
+
+	d, _, gh, _ := forgeDaemon(t)
+	folder := agentsFolder(t, d)
+	under := func(i githubmcp.Item, parent int) githubmcp.Item {
+		i.ParentRepo, i.ParentNumber = "alexec/agents", parent
+		return i
+	}
+	gh.epics = []githubmcp.Item{planIssue(50, "open", "epic"), planIssue(52, "open", "epic"), under(planIssue(54, "open", "epic"), 50)}
+	for n := 55; n < 85; n++ {
+		gh.epics = append(gh.epics, planIssue(n, "open", "epic"))
+	}
+	gh.open = []githubmcp.Item{under(planIssue(60, "open"), 52), planIssue(64, "open")}
+	gh.blockers = map[int][]githubmcp.Ref{52: {{Repo: "alexec/agents", Number: 99, Open: true}}}
+
+	var issues, epics wire.ForgeNext
+	var issuesErr, epicsErr error
+	var wg sync.WaitGroup
+	wg.Go(func() { issues, issuesErr = d.forgeNext(t.Context(), wire.ForgeNextRequest{Folder: folder}) })
+	wg.Go(func() { epics, epicsErr = d.forgeNext(t.Context(), wire.ForgeNextRequest{Folder: folder, Level: new("epic")}) })
+	wg.Wait()
+	must(t, issuesErr)
+	must(t, epicsErr)
+	if got := strings.Join(nextRows(t, issues), "\n"); got != "64: no priority; no size" {
+		t.Errorf("issues:\n%s", got)
+	}
+	if got := nextRows(t, epics); len(got) != 32 || slices.ContainsFunc(got, func(r string) bool { return strings.HasPrefix(r, "52:") }) {
+		t.Errorf("epics: %d rows, with 52 left out: %v", len(got), got)
+	}
+	gh.mu.Lock()
+	defer gh.mu.Unlock()
+	sent := map[int]int{}
+	for _, batch := range gh.blocked {
+		for _, n := range batch {
+			sent[n]++
+		}
+	}
+	for n, times := range sent {
+		if n >= 50 && n < 85 && times != 1 {
+			t.Errorf("#%d's blockers sent %d times: %v", n, times, gh.blocked)
+		}
 	}
 }

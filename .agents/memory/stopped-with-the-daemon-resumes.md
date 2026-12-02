@@ -16,4 +16,6 @@ A wait that clears with "stopped with the daemon" does not mean the lane is gone
 
 2026-11-12, #4917: the cause. A start that died before it picked the agents up (an install makes 1–15 such starts) lost the list: it was in memory only, and the start wrote alive.json without it. Since #4917, alive.json keeps it (`pickUp`) until each agent is picked up. If a lane still stays stopped after that fix, file a new bug with the daemon log around the restart.
 
+2026-12-02, #8255: launchd can kill the daemon after 5 s while shutdown waits for after-turn jobs. The agent record already said `daemonGone`, but the cut-off list was still in memory. Each turn now saves its entry in `alive.json` before saving `daemonGone`. This includes a woken turn whose saved state still says `finished`.
+
 **How to apply:** after "stopped with the daemon", check list_sessions for that id (Working again?) and wait on it; start a new lane only if it is still stopped some minutes later. Related: [[a-stopped-lane-may-be-alex]].

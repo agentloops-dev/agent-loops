@@ -8,6 +8,8 @@ import (
 	"maps"
 	"slices"
 	"strings"
+	"sync"
+	"time"
 
 	"github.com/agentloops-dev/agent-loops/Go/internal/gitlabmcp"
 	"github.com/agentloops-dev/agent-loops/Go/internal/lineage"
@@ -510,7 +512,7 @@ func (d *Daemon) openBlockers(ctx context.Context, method string, items []wire.F
 	out := map[wire.LineageNode]bool{}
 	for _, name := range names {
 		g := groups[name]
-		by, err := g.f.Blockers(ctx, g.refs)
+		by, err := d.joinedBlockers(ctx, g.f, g.refs)
 		if c := (*forgeCannot)(nil); errors.As(err, &c) {
 			continue
 		}
@@ -522,6 +524,92 @@ func (d *Daemon) openBlockers(ctx context.Context, method string, items []wire.F
 				out[g.nodes[n]] = true
 			}
 		}
+	}
+	return out, nil
+}
+
+// blockersKeep is how long a finished blocker read answers the same refs (#8271). One refresh of
+// Work Next asks for its rows and the Epic menu at once, and both check the open epics' blockers;
+// the second check can start just after the first ends. It is short beside the list cache under it.
+const blockersKeep = 10 * time.Second
+
+type blockerKey struct {
+	forge string
+	ref   forgeRef
+}
+
+// blockerRead is one read of a forge's blockers: in flight until done closes, then kept for
+// blockersKeep from ended.
+type blockerRead struct {
+	done  chan struct{}
+	by    map[forgeRef][]planRef
+	err   error
+	ended time.Time
+}
+
+// blockerBook joins blocker reads per ref (#8271): a ref that another forge/next is reading, or read
+// in the last blockersKeep, is not sent again. It holds only the refs of the last blockersKeep.
+type blockerBook struct {
+	mu    sync.Mutex
+	reads map[blockerKey]*blockerRead
+}
+
+// joinedBlockers is f.Blockers(refs), with each ref read once across the forge/next calls in flight.
+// It sends one batch of the refs that no read has or is getting, and waits for the others.
+func (d *Daemon) joinedBlockers(ctx context.Context, f Forge, refs []forgeRef) (map[forgeRef][]planRef, error) {
+	name := f.Name()
+	own := &blockerRead{done: make(chan struct{})}
+	var mine []forgeRef
+	others := map[forgeRef]*blockerRead{}
+	b := &d.blockers
+	b.mu.Lock()
+	if b.reads == nil {
+		b.reads = map[blockerKey]*blockerRead{}
+	}
+	now := time.Now()
+	maps.DeleteFunc(b.reads, func(_ blockerKey, r *blockerRead) bool {
+		return !r.ended.IsZero() && now.Sub(r.ended) > blockersKeep
+	})
+	for _, ref := range refs {
+		key := blockerKey{name, ref}
+		if r, ok := b.reads[key]; ok {
+			others[ref] = r
+			continue
+		}
+		b.reads[key] = own
+		mine = append(mine, ref)
+	}
+	b.mu.Unlock()
+	out := map[forgeRef][]planRef{}
+	if len(mine) > 0 {
+		// The read is shared, so a caller that goes away does not cancel it for the others.
+		by, err := f.Blockers(context.WithoutCancel(ctx), mine)
+		b.mu.Lock()
+		own.by, own.err, own.ended = by, err, time.Now()
+		if err != nil {
+			for _, ref := range mine {
+				delete(b.reads, blockerKey{name, ref})
+			}
+		}
+		b.mu.Unlock()
+		close(own.done)
+		if err != nil {
+			return nil, err
+		}
+		for _, ref := range mine {
+			out[ref] = by[ref]
+		}
+	}
+	for ref, r := range others {
+		select {
+		case <-ctx.Done():
+			return nil, ctx.Err()
+		case <-r.done:
+		}
+		if r.err != nil {
+			return nil, r.err
+		}
+		out[ref] = r.by[ref]
 	}
 	return out, nil
 }

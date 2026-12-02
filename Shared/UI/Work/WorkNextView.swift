@@ -122,7 +122,8 @@ struct WorkNextPage: View {
             } else {
                 List { WorkPlaceholderRows() }.listStyle(.inset).disabled(true)
             }
-        } else if ready.isEmpty, onHold.isEmpty, blocked.isEmpty {
+        } else if ready.isEmpty, onHold.isEmpty, blocked.isEmpty,
+                  WorkNext.activity(autopilot?.status, autopilot?.log) == nil {
             if reading {
                 List { WorkPlaceholderRows() }.listStyle(.inset).disabled(true)
             } else {
@@ -174,8 +175,39 @@ struct WorkNextPage: View {
                     }
                 }
             }
+            if ready.isEmpty, onHold.isEmpty, blocked.isEmpty {
+                Section {
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text(WorkNext.emptyTitle(choice))
+                        Text(WorkNext.emptyLine(choice)).foregroundStyle(.secondary)
+                    }
+                    .appText(.supporting)
+                }
+            }
+            if let activity = WorkNext.activity(autopilot?.status, autopilot?.log) {
+                activitySection(activity)
+            }
         }
         .listStyle(.inset)
+    }
+
+    /// What Autopilot started, paused, resumed or skipped (#8185). The issue and the session are
+    /// links beside each other, not one button inside the other.
+    private func activitySection(_ activity: WorkNext.Activity) -> some View {
+        Section {
+            if let empty = activity.empty {
+                Text(empty).foregroundStyle(.secondary)
+            }
+            ForEach(Array(activity.entries.enumerated()), id: \.offset) { _, entry in
+                ActivityLine(entry: entry, openItem: { openActivity($0) }, openSession: { model.openWorkSession($0) })
+            }
+        } header: {
+            HStack {
+                Text(WorkNext.activityTitle)
+                Spacer(minLength: 8)
+                if let read = autopilot?.logRead { LastUpdateText(read: read) }
+            }
+        }
     }
 
     private func projectChoice(_ projects: [WorkList.Project]) -> Binding<String> {
@@ -214,6 +246,10 @@ struct WorkNextPage: View {
         model.showWork(WorkPlace(kind: WorkList.kind(of: node) ?? .issue, ref: node.ref))
     }
 
+    private func openActivity(_ ref: String) {
+        model.showWork(WorkPlace(kind: .issue, ref: ref))
+    }
+
     private func load(_ mine: Int) async {
         let projects = model.workProjects
         let picked = projects.first { $0.id == choice.project } ?? projects.first
@@ -239,30 +275,42 @@ struct WorkNextPage: View {
         let folders = WorkNext.folders(picked, hosts: model.forgeMachines.map(\.id))
         let epic = choice.level == .issue ? WorkNext.epicNode(choice.epic) : nil
         let level = choice.level == .epic ? "epic" : nil
-        async let rows = ask(folders, level: level, epic: epic)
-        async let epicRows = listedEpics(folders, level: choice.level)
-        let got = await rows
-        let epicsGot = await epicRows
-        guard generation == mine else { return }
-        if let list = epicsGot?.got ?? (choice.level == .epic ? got.got : nil) { epics = list }
-        guard let answer = got.got else {
-            problem = got.failed
-            return
+        // Each pane is drawn when its own read ends (#8271): a slow Epic menu or Autopilot feed does not hold the rows.
+        await withTaskGroup(of: Pane.self) { group in
+            group.addTask { .rows(await ask(folders, level: level, epic: epic)) }
+            if choice.level == .issue { group.addTask { .epics(await ask(folders, level: "epic", epic: nil)) } }
+            group.addTask { .autopilot(await askAutopilot(folders)) }
+            for await pane in group {
+                guard generation == mine else {
+                    group.cancelAll()
+                    return
+                }
+                switch pane {
+                case let .rows(got):
+                    if choice.level == .epic, let list = got.got { epics = list }
+                    guard let answer = got.got else {
+                        problem = got.failed
+                        continue
+                    }
+                    problem = []
+                    next = answer
+                    readAt = answer.readAt
+                    fromDevice = false
+                    if answer.errors?.isEmpty != false { model.keepWork(answer, .next, copyKey) }
+                case let .epics(got):
+                    if let list = got.got { epics = list }
+                case let .autopilot(held):
+                    autopilot = held
+                }
+            }
         }
-        problem = []
-        autopilot = await askAutopilot(folders).map { Held(status: $0.status, folder: $0.folder) }
-        guard generation == mine else { return }
-        next = answer
-        readAt = answer.readAt
-        fromDevice = false
-        if answer.errors?.isEmpty != false { model.keepWork(answer, .next, copyKey) }
     }
 
-    /// The open epics, for the Epic menu. At epic level the page's own read is that list.
-    private func listedEpics(_ folders: [WorkNext.Folder], level: WorkNext.Level) async
-        -> (got: DaemonAPI.ForgeNext?, failed: [String])? {
-        guard level == .issue else { return nil }
-        return await ask(folders, level: "epic", epic: nil)
+    /// One pane's read in a refresh.
+    private enum Pane: Sendable {
+        case rows((got: DaemonAPI.ForgeNext?, failed: [String]))
+        case epics((got: DaemonAPI.ForgeNext?, failed: [String]))
+        case autopilot(Held?)
     }
 
     /// The first folder that answers. Empty rows with forge errors is a failed read, so the rows on screen stay.
@@ -291,20 +339,34 @@ struct WorkNextPage: View {
     }
 
     /// The folder whose Autopilot is not off, else the first that answers. A failure leaves the strip off.
-    private func askAutopilot(_ folders: [WorkNext.Folder]) async -> (status: DaemonAPI.AutopilotStatus, folder: WorkNext.Folder)? {
-        var first: (status: DaemonAPI.AutopilotStatus, folder: WorkNext.Folder)?
+    /// The activity log is read for that folder. An older daemon has no log, and the section stays hidden.
+    private func askAutopilot(_ folders: [WorkNext.Folder]) async -> Held? {
+        var first: Held?
         for folder in folders {
             do {
                 let status = try await model.forge(DaemonAPI.Method.autopilotStatus,
                                                    DaemonAPI.AutopilotRequest(folder: folder.url),
                                                    returning: DaemonAPI.AutopilotStatus.self, on: folder.host)
-                if status.mode != .off { return (status, folder) }
-                if first == nil { first = (status, folder) }
+                let held = Held(status: status, folder: folder)
+                if status.mode != .off { return await withLog(held) }
+                if first == nil { first = held }
             } catch {
                 continue
             }
         }
-        return first
+        guard let first else { return nil }
+        return await withLog(first)
+    }
+
+    private func withLog(_ held: Held) async -> Held {
+        var held = held
+        if let log = try? await model.forge(DaemonAPI.Method.autopilotLog,
+                                            DaemonAPI.AutopilotRequest(folder: held.folder.url),
+                                            returning: DaemonAPI.AutopilotLog.self, on: held.folder.host) {
+            held.log = log
+            held.logRead = Date()
+        }
+        return held
     }
 
     private func resume(_ ref: String) async {
@@ -313,7 +375,7 @@ struct WorkNextPage: View {
             let status = try await model.forge(DaemonAPI.Method.autopilotResume,
                                                DaemonAPI.AutopilotResumeRequest(folder: held.folder.url, ref: ref),
                                                returning: DaemonAPI.AutopilotStatus.self, on: held.folder.host)
-            autopilot = Held(status: status, folder: held.folder)
+            autopilot = await withLog(Held(status: status, folder: held.folder))
         } catch {
             problem = [WorkList.failureWords(error)]
         }
@@ -321,10 +383,38 @@ struct WorkNextPage: View {
     }
 }
 
-/// Autopilot's answer, and the folder **Resume** writes to.
+/// Autopilot's answer, and the folder **Resume** writes to. The log is the activity section (#8185).
 private struct Held: Equatable {
     var status: DaemonAPI.AutopilotStatus
     var folder: WorkNext.Folder
+    var log: DaemonAPI.AutopilotLog?
+    var logRead: Date?
+}
+
+/// One activity line. The item and the session are two controls, side by side.
+private struct ActivityLine: View {
+    let entry: DaemonAPI.AutopilotLogEntry
+    let openItem: (String) -> Void
+    let openSession: (UUID) -> Void
+
+    var body: some View {
+        let line = WorkNext.activityLine(entry)
+        HStack(alignment: .firstTextBaseline, spacing: 8) {
+            if let ref = entry.ref, ref != "main" {
+                Button(action: { openItem(ref) }) {
+                    Text(line).frame(maxWidth: .infinity, alignment: .leading).multilineTextAlignment(.leading)
+                }
+                .buttonStyle(.plain)
+            } else {
+                Text(line).frame(maxWidth: .infinity, alignment: .leading)
+            }
+            if let session = entry.session {
+                Button(WorkNext.sessionTitle) { openSession(session) }
+                    .buttonStyle(.borderless)
+                    .help("Open the session Autopilot started")
+            }
+        }
+    }
 }
 
 /// One row: its place, the item, and Autopilot's cell. **Resume** is beside the row's button, not inside it.

@@ -215,6 +215,84 @@ public enum WorkNext {
         return ready.first { autopilotRow(status, $0.item.node.ref) == nil }?.item.node.ref
     }
 
+    public static let activityTitle = "Autopilot activity"
+    public static let sessionTitle = "Session"
+
+    /// The activity section. Nil when the log was not read, or Autopilot is off and has no history.
+    /// `empty` is the line when it is on and has not run.
+    public struct Activity: Equatable, Sendable {
+        public var entries: [DaemonAPI.AutopilotLogEntry]
+        public var empty: String?
+
+        public init(entries: [DaemonAPI.AutopilotLogEntry], empty: String? = nil) {
+            self.entries = entries
+            self.empty = empty
+        }
+    }
+
+    public static func activity(_ status: DaemonAPI.AutopilotStatus?, _ log: DaemonAPI.AutopilotLog?) -> Activity? {
+        guard let log else { return nil }
+        if log.entries.isEmpty {
+            guard let status, status.mode != .off else { return nil }
+            return Activity(entries: [], empty: AutopilotWords.never)
+        }
+        return Activity(entries: log.entries)
+    }
+
+    /// "10:42 started a lead for epic #123 (top of forge/next)". The clock is 24-hour, and a day
+    /// other than today leads with the day.
+    public static func activityLine(_ entry: DaemonAPI.AutopilotLogEntry, now: Date = Date()) -> String {
+        "\(clock(entry.at, now: now)) \(phrase(entry))"
+    }
+
+    /// "Last run 3 min ago: started nothing: capacity near". `lastRun` is when Autopilot last
+    /// looked, so a repeated skip still says the last run was recent. With none, the entry's time.
+    public static func latestDecision(_ entry: DaemonAPI.AutopilotLogEntry, lastRun: Date?, now: Date = Date()) -> String {
+        "Last run \(LastUpdate.age(since: lastRun ?? entry.at, now: now)): \(phrase(entry))"
+    }
+
+    public static func phrase(_ entry: DaemonAPI.AutopilotLogEntry) -> String {
+        switch entry.kind {
+        case .skipped:
+            return "started nothing: \(entry.reason)"
+        case .startedLead:
+            return "started a lead for \(subject(entry)) (\(rank(entry)))"
+        case .startedLane:
+            var line = "started a lane for \(subject(entry))"
+            if let machine = entry.machine, !machine.isEmpty { line += " on \(machine)" }
+            if entry.place != nil { line += " (\(rank(entry)))" }
+            return line
+        case .paused:
+            return "paused \(subject(entry)): \(entry.reason)"
+        case .resumed:
+            return entry.reason.isEmpty ? "resumed \(subject(entry))" : "resumed \(subject(entry)): \(entry.reason)"
+        }
+    }
+
+    /// 24-hour. The same day is `HH:mm`; any other day leads with `d MMM`.
+    public static func clock(_ at: Date, now: Date = Date()) -> String {
+        var calendar = Calendar(identifier: .gregorian)
+        calendar.timeZone = .current
+        let format = DateFormatter()
+        format.locale = Locale(identifier: "en_US_POSIX")
+        format.timeZone = .current
+        format.dateFormat = calendar.isDate(at, inSameDayAs: now) ? "HH:mm" : "d MMM HH:mm"
+        return format.string(from: at)
+    }
+
+    private static func subject(_ entry: DaemonAPI.AutopilotLogEntry) -> String {
+        guard let ref = entry.ref, !ref.isEmpty else { return "the item" }
+        if ref == "main" { return "main" }
+        let number = number(ref)
+        return entry.role == .lead ? "epic \(number)" : number
+    }
+
+    private static func rank(_ entry: DaemonAPI.AutopilotLogEntry) -> String {
+        if entry.place == 1 || entry.reason == "top of forge/next" { return "top of forge/next" }
+        if let place = entry.place { return "place \(place) in forge/next" }
+        return entry.reason
+    }
+
     /// "2 min", "3 h": how long ago, without "ago". "a moment" under a minute.
     static func span(_ since: Date, now: Date) -> String {
         let seconds = max(0, now.timeIntervalSince(since))

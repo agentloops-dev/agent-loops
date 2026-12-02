@@ -6,7 +6,7 @@
 import { useSignal } from "@preact/signals";
 import { useEffect } from "preact/hooks";
 import type { Store } from "../model/store";
-import type { AutopilotStatus, FolderSummary, HelperLimits, NotCommittedResponse, PRCostComment, Project, WorkflowHours } from "../protocol/generated";
+import type { AutopilotLogEntry, AutopilotStatus, FolderSummary, HelperLimits, NotCommittedResponse, PRCostComment, Project, WorkflowHours } from "../protocol/generated";
 import { Capability } from "../protocol/capabilities.generated";
 import { describe } from "../model/errors";
 import { go } from "../route";
@@ -19,6 +19,7 @@ import {
   removeQuestion, withDiskLine, withLimit, writtenIn, type FolderPane, type ProjectPane,
 } from "../model/projectSettings";
 import { autopilotModes, autopilotWords, lastRunLine, limitsLine, needsConfirm } from "../model/autopilotSettings";
+import { latestDecision } from "../model/workNext";
 import { LastUpdate } from "./LastUpdate";
 import { Modal } from "./Modal";
 import { ProjectModal } from "./ProjectPicker";
@@ -240,6 +241,8 @@ function AutopilotPane({ store, host, folder, summary, off, save, openLimits, se
   save: (change: () => Promise<void>) => Promise<void>; openLimits: () => void; seeWhatWaits: () => void;
 }) {
   const status = useSignal<AutopilotStatus | undefined>(undefined);
+  // The newest activity line (#8185), when the log has one.
+  const latest = useSignal<AutopilotLogEntry | undefined>(undefined);
   // When the status was read: the pane's "Last update" (#5139).
   const readAt = useSignal<number | undefined>(undefined);
   const problem = useSignal<string | null>(null);
@@ -247,7 +250,12 @@ function AutopilotPane({ store, host, folder, summary, off, save, openLimits, se
   useEffect(() => {
     if (!supported) return;
     void store.autopilotStatus(host, folder)
-      .then((got) => { status.value = got; readAt.value = Date.now(); problem.value = null; })
+      .then(async (got) => {
+        status.value = got;
+        latest.value = await store.autopilotLog(host, folder).then((log) => log.entries[0]).catch(() => undefined);
+        readAt.value = Date.now();
+        problem.value = null;
+      })
       .catch((error) => { problem.value = describe(error); });
   }, [host, folder, supported]);
   if (!supported) return <p class="sheet-note">This machine's agents are too old to run Autopilot. Update them first.</p>;
@@ -273,8 +281,11 @@ function AutopilotPane({ store, host, folder, summary, off, save, openLimits, se
         </div>
         <p class="sheet-note">{limitsLine(helpersNow(summary.folder.helperLimits))} · <button type="button" class="link" onClick={openLimits}>{autopilotWords.changeLimits}</button></p>
         {problem.value ? <p class="sheet-note failure" role="alert">{problem.value}</p>
-          : status.value && <p class="sheet-note">{mode === "off" ? autopilotWords.off : lastRunLine(status.value)}
-            {mode !== "off" && <> · <button type="button" class="link" onClick={seeWhatWaits}>{autopilotWords.seeWhatWaits} ▸</button></>}</p>}
+          : status.value && <>
+            <p class="sheet-note">{mode === "off" ? autopilotWords.off : lastRunLine(status.value)}
+              {mode !== "off" && <> · <button type="button" class="link" onClick={seeWhatWaits}>{autopilotWords.seeWhatWaits} ▸</button></>}</p>
+            {latest.value && <p class="sheet-note">{latestDecision(latest.value, mode === "off" ? undefined : status.value.lastRunAt)}</p>}
+          </>}
         {readAt.value !== undefined && <p class="sheet-note"><LastUpdate at={readAt.value} /></p>}
       </dd>
     </dl>
