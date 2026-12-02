@@ -9,6 +9,7 @@ import { openCaps } from "../teamGroups";
 import { knowPublicViews } from "../../place";
 import { hostAnswers } from "../capabilities";
 import { Capability } from "../../protocol/capabilities.generated";
+import { mergeHostRows } from "../hostNotes";
 import { machineRows } from "./shared";
 import { providerManaged, withoutJoin } from "../people";
 import { orgNames } from "../signIn";
@@ -110,18 +111,20 @@ export const controlPlaneMethods = {
    */
   load(this: Store): Promise<void> {
     return this.once("*", async () => {
+      const asked = this.hostNoteGeneration;
       const [hosts] = await Promise.all([this.link.call("machines/list", {}),
         // The capacity after the status, which says whether the person is an admin.
         this.loadPlane().then(() => this.loadControlCapacity()), this.loadKept(), this.loadJoinRequests(),
         this.loadPeople().then(() => Promise.all([this.loadLinkRequests(), this.loadGovernanceRequests(), this.loadBudgetRequests(),
           this.loadRemoveRequests(), this.loadControlMoves()])),
         this.loadSignInRequests()]);
-      this.takeHosts(machineRows(hosts));
+      const rows = mergeHostRows(machineRows(hosts), this.hosts.peek(), this.hostNotes, asked);
+      this.takeHosts(rows);
       this.hostsListed = true;
-      pruneSidebarPins((id) => machineRows(hosts).some((h) => h.id === id));
+      pruneSidebarPins((id) => rows.some((h) => h.id === id));
       // A machine this device's copy drew that the control plane no longer lists goes (#4790).
       for (const host of this.fromDevice.value) {
-        if (machineRows(hosts).some((h) => h.id === host)) continue;
+        if (rows.some((h) => h.id === host)) continue;
         this.forgetHost(host);
         this.answered(host);
       }
@@ -134,8 +137,8 @@ export const controlPlaneMethods = {
         await this.loadHost(host.id);
       })));
       // One offline or stopped now lists what it last did, greyed, as the window keeps it (#962).
-      await Promise.all(this.hosts.value.filter((host) => !hostAnswers(host.state))
-        .map((host) => this.onHost(host.id, () => this.loadLastHeard(host.id))));
+      // One call for all of them (#7368).
+      await this.loadOfflineHeard();
       const watching = this.watching.value;
       if (watching) await this.loadTranscript(watching.host, watching.session);
     });

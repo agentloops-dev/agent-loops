@@ -24,5 +24,9 @@ struct MachineSessionsTests {
         let one = MachineSessions([agent(.running, at: 1)])
         #expect(one.runningLine == "1 running")
         #expect(one.header == "1 session · 1 running")
+        let waiting = MachineSessions([agent(.queued, at: 1), agent(.waitingOnUser, at: 2)])
+        #expect(waiting.runningLine == "2 waiting")
+        let both = MachineSessions([agent(.running, at: 1), agent(.queued, at: 2)])
+        #expect(both.runningLine == "1 running")
     }
 }

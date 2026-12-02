@@ -335,7 +335,7 @@ func TestForgeNextFollowsTheEpicsAbove(t *testing.T) {
 	gh.mu.Lock()
 	asked := len(gh.blocked)
 	gh.mu.Unlock()
-	if asked != 3 { // the epics, then the issues; the epics once more at level epic
+	if asked != 4 { // hierarchy and selected rows for each request
 		t.Errorf("blockers read %d times: %v", asked, gh.blocked)
 	}
 

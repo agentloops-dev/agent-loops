@@ -111,6 +111,7 @@ public enum Capability {
     public static let forgeBoards1 = "forge.boards/1"
     public static let forgeCancelAutoMerge1 = "forge.cancel-auto-merge/1"
     public static let forgeImage1 = "forge.image/1"
+    public static let forgeNext2 = "forge.next/2"
     public static let forgeReady1 = "forge.ready/1"
     public static let forgeReleases1 = "forge.releases/1"
     public static let forge1 = "forge/1"
@@ -183,6 +184,7 @@ public enum Capability {
     public static let machine1 = "machine/1"
     public static let machineGroups1 = "machineGroups/1"
     public static let machinesAll1 = "machines.all/1"
+    public static let machinesLastHeard1 = "machines.last-heard/1"
     public static let machinesPendingJoin1 = "machines.pending-join/1"
     public static let machinesSetupDeliver1 = "machines.setup-deliver/1"
     public static let machinesSetupStepRetry1 = "machines.setup-step-retry/1"
@@ -367,6 +369,7 @@ public enum Capability {
         "auto/preview": "auto/1",
         "auto/set": "auto/1",
         "auto/state": "auto/1",
+        "autopilot/log": "autopilot/1",
         "autopilot/resume": "autopilot/1",
         "autopilot/set": "autopilot/1",
         "autopilot/status": "autopilot/1",
@@ -512,7 +515,7 @@ public enum Capability {
         "forge/labels": "forge-write/1",
         "forge/log": "forge-write/1",
         "forge/merge": "forge-write/1",
-        "forge/next": "forge/1",
+        "forge/next": "forge.next/2",
         "forge/plan": "forge/1",
         "forge/priority": "forge-write/1",
         "forge/pull": "forge/1",
@@ -971,6 +974,7 @@ public enum Capability {
         "machines/joinRequests": "hosts.join/1",
         "machines/keep": "machines/1",
         "machines/lastHeard": "machines/1",
+        "machines/lastHeardAll": "machines.last-heard/1",
         "machines/link": "machines/1",
         "machines/list": "machines/2",
         "machines/listKept": "machines/2",

@@ -174,11 +174,13 @@ func (c *hostCopies) take(host, method, reply string) {
 		return
 	}
 	same := false
+	next.HeardAt = records.Now()
+	var data []byte
 	if method == "folders/list" {
 		same = copy != nil && bytes.Equal(next.Folders, answer.Result)
 		next.Folders = answer.Result
 		// Folders that alone come to more than the most are not kept (#7248).
-		if size, err := records.Encode(hostCopy{Folders: next.Folders, HeardAt: records.Now()}); err != nil || len(size) > hostCopyBytes {
+		if size, err := records.Encode(hostCopy{Folders: next.Folders, HeardAt: next.HeardAt}); err != nil || len(size) > hostCopyBytes {
 			next.Folders = nil
 		}
 	} else {
@@ -186,21 +188,16 @@ func (c *hostCopies) take(host, method, reply string) {
 			items = items[:agentsKept]
 		}
 		// The agents listed first, as many as fit with the folders: the host lists them again.
-		kept, _, err := fitting(items, hostCopyBytes, func(some []json.RawMessage) ([]byte, error) {
-			agents, err := json.Marshal(some)
-			if err != nil {
-				return nil, err
-			}
-			return records.Encode(hostCopy{Folders: next.Folders, Agents: agents, HeardAt: records.Now()})
-		})
+		next.Agents, _ = json.Marshal(items[:0])
+		kept, encoded, err := fitting(items, hostCopyBytes, "agents", next)
 		if err != nil {
 			return
 		}
+		data = encoded
 		agents, _ := json.Marshal(kept)
-		same = copy != nil && bytes.Equal(next.Agents, agents)
+		same = copy != nil && bytes.Equal(copy.Agents, agents)
 		next.Agents = agents
 	}
-	next.HeardAt = records.Now()
 	c.mu.Lock()
 	c.held[host] = &next
 	written, ok := c.written[host]
@@ -212,7 +209,10 @@ func (c *hostCopies) take(host, method, reply string) {
 	if !due {
 		return
 	}
-	if data, err := records.Encode(next); err == nil && len(data) <= hostCopyBytes {
+	if data == nil {
+		data, _ = records.Encode(next)
+	}
+	if len(data) > 0 && len(data) <= hostCopyBytes {
 		// A copy not written is written again at the next due beat.
 		_, _ = c.store.Put(ctx, copyKey(host), data, store.Always)
 	}
@@ -221,8 +221,23 @@ func (c *hostCopies) take(host, method, reply string) {
 // lastHeard is machines/lastHeard: what the host last listed, and when; only its id when
 // nothing is kept.
 func (c *hostCopies) lastHeard(host string) map[string]any {
+	return lastHeardSnapshot(host, c.current(context.Background(), host))
+}
+
+// Bulk reads can visit many machines at once. Reuse live copies without filling the
+// cache with cold snapshots, including the first copy that does not fit the reply.
+func (c *hostCopies) lastHeardUncached(ctx context.Context, host string) map[string]any {
+	c.mu.Lock()
+	held := c.held[host]
+	c.mu.Unlock()
+	if held == nil {
+		held = c.storedCopy(ctx, host)
+	}
+	return lastHeardSnapshot(host, held)
+}
+
+func lastHeardSnapshot(host string, copy *hostCopy) map[string]any {
 	said := map[string]any{"host": host}
-	copy := c.current(context.Background(), host)
 	if copy == nil {
 		return said
 	}
@@ -255,17 +270,26 @@ func (c *hostCopies) current(ctx context.Context, host string) *hostCopy {
 	}
 	c.read[host] = true
 	c.mu.Unlock()
-	if object, err := c.store.Get(ctx, copyKey(host)); err == nil && object != nil {
-		var stored hostCopy
-		if json.Unmarshal(object.Data, &stored) == nil {
-			c.mu.Lock()
-			if c.held[host] == nil {
-				c.held[host] = &stored
-			}
-			c.mu.Unlock()
+	if stored := c.storedCopy(ctx, host); stored != nil {
+		c.mu.Lock()
+		if c.held[host] == nil {
+			c.held[host] = stored
 		}
+		c.mu.Unlock()
 	}
 	c.mu.Lock()
 	defer c.mu.Unlock()
 	return c.held[host]
+}
+
+func (c *hostCopies) storedCopy(ctx context.Context, host string) *hostCopy {
+	object, err := c.store.Get(ctx, copyKey(host))
+	if err != nil || object == nil {
+		return nil
+	}
+	var stored hostCopy
+	if json.Unmarshal(object.Data, &stored) != nil {
+		return nil
+	}
+	return &stored
 }

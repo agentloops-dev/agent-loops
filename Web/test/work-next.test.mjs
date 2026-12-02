@@ -91,3 +91,29 @@ test("Autopilot: the strip, the cell and the item that starts next (#5905)", () 
   assert.deepEqual(n.autopilotCell(st, rows[4], false), { words: "on hold", resume: null });
   assert.equal(n.autopilotCell(status("off"), rows[0], true), null);
 });
+
+test("Autopilot activity says what a run decided (#8185)", () => {
+  const at = (ms) => (ms - Date.UTC(2001, 0, 1)) / 1000;
+  const now = Date.parse("2026-11-26T12:00:00Z");
+  const entry = (kind, extra = {}) => ({ at: at(now), kind, reason: "", run: at(now), ...extra });
+  const lead = entry("startedLead", { ref: "github:issue:alexec/agents#123", role: "lead", reason: "top of forge/next", place: 1 });
+  assert.equal(n.activityPhrase(lead), "started a lead for epic #123 (top of forge/next)");
+  assert.equal(n.activityPhrase(entry("startedLead", { ref: "github:issue:alexec/agents#4", role: "lead", reason: "place 4 in forge/next", place: 4 })),
+    "started a lead for epic #4 (place 4 in forge/next)");
+  assert.equal(n.activityPhrase(entry("startedLane", { ref: "github:issue:alexec/agents#789", role: "lane", reason: "top of forge/next", place: 1, machine: "box" })),
+    "started a lane for #789 on box (top of forge/next)");
+  assert.equal(n.activityPhrase(entry("skipped", { reason: "limit open-prs (7/7)" })), "started nothing: limit open-prs (7/7)");
+  assert.equal(n.activityPhrase(entry("paused", { ref: "main", role: "lead", reason: "main red" })), "paused main: main red");
+  assert.equal(n.activityPhrase(entry("paused", { ref: "github:issue:alexec/agents#456", role: "lead", reason: "main red" })), "paused epic #456: main red");
+  assert.equal(n.activityPhrase(entry("resumed", { ref: "github:issue:alexec/agents#456", role: "lead" })), "resumed epic #456");
+  assert.equal(n.activityPhrase(entry("resumed", { ref: "github:issue:alexec/agents#456", role: "lead", reason: "main is green" })),
+    "resumed epic #456: main is green");
+  assert.equal(n.latestDecision(entry("skipped", { reason: "capacity near" }), at(now - 180_000), now),
+    "Last run 3 min ago: started nothing: capacity near");
+  assert.equal(n.autopilotActivity(null, null), null);
+  assert.equal(n.autopilotActivity({ mode: "off", rows: [] }, { entries: [] }), null);
+  assert.equal(n.autopilotActivity({ mode: "on", rows: [] }, { entries: [] }).empty, "Autopilot has not run in this folder yet.");
+  assert.equal(n.autopilotActivity({ mode: "off", rows: [] }, { entries: [lead] }).entries.length, 1);
+  assert.match(n.activityClock(now, now), /^\d{2}:\d{2}$/);
+  assert.match(n.activityClock(now - 86_400_000, now), /^\d{1,2} [A-Z][a-z]{2} \d{2}:\d{2}$/);
+});

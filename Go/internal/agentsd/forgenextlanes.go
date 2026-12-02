@@ -13,11 +13,15 @@ type nextLane struct {
 	filter     laneFilter
 }
 
-// nextIssueOrder keeps the legacy order between lane slots. Within each hold
-// group, members take the first slots and each lane fills its own slots in
-// its configured order. This also gives a total order when lane queries overlap.
-func (d *Daemon) nextIssueOrder(items []wire.ForgeItem) map[wire.LineageNode]nextLane {
+func (d *Daemon) nextIssueOrder(items []wire.ForgeItem) {
 	nextOrder(items)
+	if lanes := d.nextIssueLanes(items); len(lanes) > 0 {
+		nextLaneSlots(items, lanes)
+	}
+}
+
+// nextIssueLanes finds the first matching lane for each issue.
+func (d *Daemon) nextIssueLanes(items []wire.ForgeItem) map[wire.LineageNode]nextLane {
 	st := d.lineage()
 	byRepo := map[forgeRepo][]nextLane{}
 	membership := map[wire.LineageNode]nextLane{}
@@ -41,10 +45,11 @@ func (d *Daemon) nextIssueOrder(items []wire.ForgeItem) map[wire.LineageNode]nex
 			membership[item.Node] = lane
 		}
 	}
-	if len(membership) == 0 {
-		return membership
-	}
+	return membership
+}
 
+// nextLaneSlots preserves the configured order within each lane's slots.
+func nextLaneSlots(items []wire.ForgeItem, membership map[wire.LineageNode]nextLane) {
 	// Start with the legacy slot order, with unassigned issues last among
 	// issues with the same hold status.
 	slices.SortStableFunc(items, func(a, b wire.ForgeItem) int {
@@ -81,7 +86,6 @@ func (d *Daemon) nextIssueOrder(items []wire.ForgeItem) map[wire.LineageNode]nex
 			items[slot] = members[i]
 		}
 	}
-	return membership
 }
 
 func nextLaneOf(st lineage.Store, item wire.ForgeItem, repo forgeRepo, lanes []nextLane) nextLane {

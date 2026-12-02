@@ -409,7 +409,7 @@ struct MachineRow: View {
         let row = model.hosts.controlRows[host]
         let need = model.need(of: host)
         let state = need.map { MachineNeedWords.line($0, name: name, row: row) }
-        // Under an online machine with no state line: how many sessions run there (#5489).
+        // Under an online machine with no state line: how many sessions run, or wait, there (#5489, #8205).
         let actions = MachineRowActions.of(row, isThisMac: host == .mac)
         let dot = MachineDot.of(row, online: !model.hostUnreachable(host),
                                 starting: model.hostsBeingStarted.contains(host))

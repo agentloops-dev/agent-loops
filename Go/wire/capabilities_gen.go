@@ -110,6 +110,7 @@ const CapForgeAssign1 = "forge.assign/1"
 const CapForgeBoards1 = "forge.boards/1"
 const CapForgeCancelAutoMerge1 = "forge.cancel-auto-merge/1"
 const CapForgeImage1 = "forge.image/1"
+const CapForgeNext2 = "forge.next/2"
 const CapForgeReady1 = "forge.ready/1"
 const CapForgeReleases1 = "forge.releases/1"
 const CapForge1 = "forge/1"
@@ -182,6 +183,7 @@ const CapMachineUsage1 = "machine.usage/1"
 const CapMachine1 = "machine/1"
 const CapMachineGroups1 = "machineGroups/1"
 const CapMachinesAll1 = "machines.all/1"
+const CapMachinesLastHeard1 = "machines.last-heard/1"
 const CapMachinesPendingJoin1 = "machines.pending-join/1"
 const CapMachinesSetupDeliver1 = "machines.setup-deliver/1"
 const CapMachinesSetupStepRetry1 = "machines.setup-step-retry/1"
@@ -366,6 +368,7 @@ var HostCapabilities = pairs([][2]string{
 	{"auto/preview", "auto/1"},
 	{"auto/set", "auto/1"},
 	{"auto/state", "auto/1"},
+	{"autopilot/log", "autopilot/1"},
 	{"autopilot/resume", "autopilot/1"},
 	{"autopilot/set", "autopilot/1"},
 	{"autopilot/status", "autopilot/1"},
@@ -511,7 +514,7 @@ var HostCapabilities = pairs([][2]string{
 	{"forge/labels", "forge-write/1"},
 	{"forge/log", "forge-write/1"},
 	{"forge/merge", "forge-write/1"},
-	{"forge/next", "forge/1"},
+	{"forge/next", "forge.next/2"},
 	{"forge/plan", "forge/1"},
 	{"forge/priority", "forge-write/1"},
 	{"forge/pull", "forge/1"},
@@ -1032,6 +1035,7 @@ var ControlCapabilities = pairs([][2]string{
 	{"machines/joinRequests", "hosts.join/1"},
 	{"machines/keep", "machines/1"},
 	{"machines/lastHeard", "machines/1"},
+	{"machines/lastHeardAll", "machines.last-heard/1"},
 	{"machines/link", "machines/1"},
 	{"machines/list", "machines/2"},
 	{"machines/listKept", "machines/2"},

@@ -298,6 +298,7 @@ func newWith(ctx context.Context, root string, opts startOptions) (*Daemon, erro
 	d.erased = d.openErased()
 	d.deployStore = d.openDeploys()
 	d.autopilotFile = d.openAutopilot()
+	d.autopilotLogFile = d.openAutopilotLog()
 	d.broadcastFile = d.openBroadcasts()
 	d.releaseDone = d.openReleaseTags()
 	d.secretOps.pending = d.openSecretOpsPending()
