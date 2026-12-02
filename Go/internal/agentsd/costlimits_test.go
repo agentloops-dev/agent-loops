@@ -84,3 +84,21 @@ func TestALimitRaisedAsTheWorkIsHeldLetsItGo(t *testing.T) {
 		t.Fatalf("the hold is said once: %+v", stop)
 	}
 }
+
+// A limit raised in Agents ▸ Policy lets the held message go, as cost/setLimits does (#6991).
+func TestAPolicyBudgetRaisedLetsHeldWorkGo(t *testing.T) {
+	t.Parallel()
+
+	fakeRuntimes(t)
+	d, c := start(t, t.TempDir())
+	defer d.Shutdown()
+	d.SettingsDir = t.TempDir()
+	a := seeded(t, d, t.TempDir(), nil)
+	d.bankSessionCost(a.ID, wire.Cost{Amount: 2, Currency: "USD"})
+	low, high := wire.Cost{Amount: 1, Currency: "USD"}, wire.Cost{Amount: 10, Currency: "USD"}
+	c.call(t, 1, "policy/setYours", wire.SetYourPolicyRequest{Rules: wire.PolicyRules{Budgets: &wire.PolicyRuleBudgets{Daily: &low}}, Revision: 1})
+	c.call(t, 2, "agents/prompt", map[string]any{"agentID": a.ID, "text": "go on", "from": "person"})
+	waitFor(t, "the hold said", func() bool { return len(policyStops(d, a.ID)) == 1 })
+	c.call(t, 3, "policy/setYours", wire.SetYourPolicyRequest{Rules: wire.PolicyRules{Budgets: &wire.PolicyRuleBudgets{Daily: &high}}, Revision: 2})
+	waitFor(t, "it went", func() bool { u := userMessages(d, a.ID); return len(u) == 1 && u[0] == "go on" })
+}
