@@ -114,6 +114,7 @@ func readLock(ctx context.Context, c caller, m *controllink.ClientMembership, h 
 // join asks to join the lock and waits until another device approves it, says no, or the
 // request runs out. It gives back the lock that names this terminal's key.
 func join(ctx context.Context, c caller, notes <-chan controllink.Note, m *controllink.ClientMembership, h *hosts, key *ecdsa.PrivateKey, say io.Writer) (*machinelock.State, error) {
+	clearStatus()
 	public := machinelock.PublicKey(key)
 	nonce := make([]byte, machinelock.NonceSize)
 	if _, err := rand.Read(nonce); err != nil {
