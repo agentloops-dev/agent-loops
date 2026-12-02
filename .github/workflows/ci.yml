@@ -492,8 +492,6 @@ jobs:
           xcode="$(git ls-tree HEAD -- project.yml App Host Packages Remote RemoteNotify RemoteShare RemoteWidget Shared Web | git hash-object --stdin)"
           echo "base=${{ steps.toolchain.outputs.fingerprint }}-${MANIFESTS}" >> "$GITHUB_OUTPUT"
           echo "xcode=${xcode}" >> "$GITHUB_OUTPUT"
-          agentskit="$(git ls-tree HEAD -- Packages/AgentsKit/Package.swift Packages/AgentsKit/Sources | git hash-object --stdin)"
-          echo "agentskit=${agentskit}" >> "$GITHUB_OUTPUT"
       # DerivedData (build-cache.sh's build/DerivedData) and the packages it fetches. Each falls
       # back to a part of the same sources (#5794), then to the newest built from the same
       # manifests, then to the newest for this toolchain; there is deliberately no key that
@@ -517,20 +515,10 @@ jobs:
       - name: Mark the restored Xcode build cache
         if: env.APPS != 'skip'
         run: touch "$RUNNER_TEMP/xcode-restored"
-      # A graph restored from another tree can hold an AgentsKit that Xcode will not rebuild
-      # (#679, #681, #683): when the recorded AgentsKit sources differ, only AgentsKit's own
-      # objects go, and the rest stays warm.
-      - name: Drop a stale AgentsKit from the Xcode build cache
-        if: ${{ env.APPS != 'skip' && (steps.xcode-cache.outputs.cache-matched-key != '' && steps.xcode-cache.outputs.cache-hit != 'true') }}
-        env:
-          AGENTSKIT: ${{ steps.keys.outputs.agentskit }}
-        run: |
-          built="$(cat build/DerivedData/agentskit-sources 2>/dev/null || true)"
-          if [[ "$built" != "$AGENTSKIT" ]]; then
-            echo "AgentsKit sources differ from the restored graph's (${built:-unrecorded}); dropping its objects."
-            rm -rf build/DerivedData/Build/Intermediates.noindex/AgentsKit.build
-            find build/DerivedData/Build/Products -maxdepth 2 -name 'AgentsKit*' -exec rm -rf {} +
-          fi
+      # No step drops AgentsKit's objects from a restored graph any more (#684 did, before
+      # content times): a changed AgentsKit source has another time, so Xcode rebuilds it and
+      # what depends on it. The drop made Xcode build the whole graph again, third-party
+      # packages too (about 2,100 compiles, 11 to 17 minutes), in 5 of 9 PR runs.
       - name: Tools
         if: env.APPS != 'skip'
         run: |
@@ -692,7 +680,6 @@ jobs:
           intermediates=build/DerivedData/Build/Intermediates.noindex
           built="$(find "$products/Debug" "$products/Debug-iphonesimulator" "$intermediates" -newer "$RUNNER_TEMP/xcode-restored" -type f -print -quit 2>/dev/null || true)"
           if [[ -n "$built" ]]; then
-            echo "${{ steps.keys.outputs.agentskit }}" > build/DerivedData/agentskit-sources
             echo "save=true" >> "$GITHUB_OUTPUT"
             if [[ $OUTCOME == success ]]; then
               echo "key=full-graph" >> "$GITHUB_OUTPUT"
