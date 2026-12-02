@@ -498,7 +498,7 @@ func fanOut(up *controllink.Uplink, fs []fanned, line string) {
 // Shutdown ends what the host runs: every runtime it started.
 func (d *Daemon) Shutdown() {
 	// First, so a stop that goes wrong below still counts as a stop (#1219).
-	stoppedAt := d.noteCleanStop()
+	d.noteCleanStop()
 	// No turn starts, nothing new follows one, and nothing more goes to a client unasked,
 	// before the steps below wait for the clock's and the loops' goroutines: a loop's write
 	// in line for a client that reads nothing waited, with each write before it, the
@@ -528,7 +528,6 @@ func (d *Daemon) Shutdown() {
 	d.handBackgroundOver()
 	d.stopAll()
 	d.waitAfterTurns(afterTurnLimit)
-	d.noteCutOffAgents(stoppedAt)
 	d.closeReport()
 	d.closeLineage()
 	d.clearPickUps()

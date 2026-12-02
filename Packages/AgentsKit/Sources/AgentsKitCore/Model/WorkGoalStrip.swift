@@ -18,6 +18,7 @@ public extension DaemonAPI {
         public let open: Int
         public let blocked: Int
         public let unresolved: Int
+        public var readyCount: Int?
         public let issueRefs: [String]?
         public let status: WorkGoalStatus
         /// The intended outcome, as Markdown (#8027).
