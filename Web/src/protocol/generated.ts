@@ -18520,6 +18520,8 @@ export interface WorkGoalSummary {
    * document.
    */
   docRef?: string;
+  /** Open issues that are neither on hold nor blocked. Absent when the result is incomplete. */
+  readyCount?: number;
   /**
    * The goal's open issues, in the work order of forge/next (#8027). Each one's blockers are empty.
    */
@@ -18545,6 +18547,8 @@ export interface WorkLaneBoardRequest {
 export interface WorkLaneColumn {
   ref: string;
   title: string;
+  /** Open matches that are neither on hold nor blocked. Absent when the result is incomplete. */
+  readyCount?: number;
   issues: WorkLaneIssue[];
   incomplete: boolean;
   /** The lane's rationale as Markdown (#8027). Absent when the host could not read the document. */
@@ -21738,11 +21742,11 @@ export const Shapes: Record<string, { required: readonly string[]; optional: rea
   WorkDismissLeadRequest: { required: ["node"], optional: [] },
   WorkGoalStrip: { required: ["goals", "resolving"], optional: [] },
   WorkGoalStripRequest: { required: ["project"], optional: [] },
-  WorkGoalSummary: { required: ["ref", "title", "done", "total", "open", "blocked", "unresolved", "status"], optional: ["issueRefs", "description", "document", "docRef", "issues"] },
+  WorkGoalSummary: { required: ["ref", "title", "done", "total", "open", "blocked", "unresolved", "status"], optional: ["issueRefs", "description", "document", "docRef", "readyCount", "issues"] },
   WorkLaneBlocker: { required: ["ref", "lanes", "unresolved"], optional: [] },
   WorkLaneBoard: { required: ["lanes", "resolving"], optional: [] },
   WorkLaneBoardRequest: { required: ["project"], optional: [] },
-  WorkLaneColumn: { required: ["ref", "title", "issues", "incomplete"], optional: ["description", "document", "docRef"] },
+  WorkLaneColumn: { required: ["ref", "title", "issues", "incomplete"], optional: ["readyCount", "description", "document", "docRef"] },
   WorkLaneIssue: { required: ["ref", "title", "blockers"], optional: ["priority", "onHold", "blocked", "sessions"] },
   WorkLaneName: { required: ["ref", "title"], optional: [] },
   WorkLaneSession: { required: ["id", "title", "state"], optional: [] },

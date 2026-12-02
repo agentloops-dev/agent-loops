@@ -19659,6 +19659,9 @@ type WorkGoalSummary struct {
 	// The goal's document as Docs names it (`<forge>:doc:<repo>#<path>`, #8175): a relative link in its Markdown is read against the path after `#`. Absent when the host could not read the document.
 	DocRef *string `json:"docRef,omitzero"`
 
+	// Open issues that are neither on hold nor blocked. Absent when the result is incomplete.
+	ReadyCount *int64 `json:"readyCount,omitzero"`
+
 	// The goal's open issues, in the work order of forge/next (#8027). Each one's blockers are empty.
 	Issues []WorkLaneIssue `json:"issues,omitzero"`
 }
@@ -19686,6 +19689,9 @@ type WorkLaneColumn struct {
 	Ref string `json:"ref"`
 
 	Title string `json:"title"`
+
+	// Open matches that are neither on hold nor blocked. Absent when the result is incomplete.
+	ReadyCount *int64 `json:"readyCount,omitzero"`
 
 	Issues []WorkLaneIssue `json:"issues"`
 

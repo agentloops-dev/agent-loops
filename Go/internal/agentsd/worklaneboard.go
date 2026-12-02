@@ -79,17 +79,29 @@ func (d *Daemon) workLaneBoard(project string) wire.WorkLaneBoard {
 	for _, lane := range lanes {
 		lane.Description, lane.Document, lane.DocRef = texts[lane.Ref].fields()
 		lane.noteUnordered(unordered[lane.Ref], graph.Resolved)
+		var ready int64
 		for i := range lane.Issues {
 			row := &lane.Issues[i]
 			row.Blockers = lane.crossLaneBlockers(links[row.Ref], known, graph.Resolved, membership)
 			if openBlocker(links[row.Ref], known, graph.Resolved) {
 				row.Blocked = new(true)
 			}
+			if known[row.Ref].State == lineage.SnapshotOpen && canCountAsReady(*row) {
+				ready++
+			}
+		}
+		if !lane.Incomplete {
+			lane.ReadyCount = &ready
 		}
 		lane.Issues = withSessions(lane.Issues, sessions)
 		out.Lanes = append(out.Lanes, lane.WorkLaneColumn)
 	}
 	return out
+}
+
+// canCountAsReady checks the common readiness flags of an open issue.
+func canCountAsReady(row wire.WorkLaneIssue) bool {
+	return (row.OnHold == nil || !*row.OnHold) && (row.Blocked == nil || !*row.Blocked)
 }
 
 func (d *Daemon) boardLanes(snapshots []lineage.Snapshot, scopes map[string]bool) []boardLane {
