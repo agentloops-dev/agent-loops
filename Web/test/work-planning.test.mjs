@@ -11,7 +11,8 @@ test("a goal shows its outcome, document and open issues in the order the host g
   const issues = [{ ref: "github:issue:o/r#2", title: "Second", blockers: [] }, { ref: "github:issue:o/r#1", title: "First", blockers: [] }];
   const record = goalRecord({ ref: "g", title: "Ship", done: 1, total: 4, open: 2, blocked: 0, unresolved: 1, status: "inProgress",
     description: "People ship.", document: "## Success criteria\n\n- One.", issues });
-  assert.equal(record.line, "1 of 4 done · In progress");
+  assert.equal(record.line, undefined);
+  assert.equal(goalRecord({ ...record, readyCount: 2 }).line, "2 issues ready");
   assert.equal(record.description, "People ship.");
   assert.equal(record.document, "## Success criteria\n\n- One.");
   assert.deepEqual(record.issues.map((i) => i.title), ["Second", "First"]);
@@ -20,6 +21,7 @@ test("a goal shows its outcome, document and open issues in the order the host g
 
 test("a goal from an older host has no issues, and the page says so", () => {
   const record = goalRecord({ ref: "g", title: "Ship", done: 0, total: 0, open: 0, blocked: 0, unresolved: 0, status: "noIssues" });
+  assert.equal(record.line, undefined);
   assert.deepEqual(record.issues, []);
   assert.equal(record.note, undefined);
 });
@@ -27,10 +29,11 @@ test("a goal from an older host has no issues, and the page says so", () => {
 test("a lane shows its rationale and counts its matches", () => {
   const one = laneRecord({ ref: "l", title: "Bugs", incomplete: true, description: "Fix bugs.",
     issues: [{ ref: "github:issue:o/r#3", title: "Crash", blockers: [] }] });
-  assert.equal(one.line, "1 open issue");
+  assert.equal(one.line, undefined);
   assert.equal(one.description, "Fix bugs.");
   assert.equal(one.note, "Results incomplete");
-  assert.equal(laneRecord({ ref: "l", title: "None", incomplete: false, issues: [] }).line, "0 open issues");
+  assert.equal(laneRecord({ ref: "l", title: "Bugs", incomplete: false, readyCount: 1, issues: one.issues }).line, "1 issue ready");
+  assert.equal(laneRecord({ ref: "l", title: "None", incomplete: false, readyCount: 0, issues: [] }).line, "0 issues ready");
 });
 
 test("a relative link in a goal's or lane's document is read against its path (#8175)", () => {

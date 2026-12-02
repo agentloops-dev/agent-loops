@@ -1,8 +1,8 @@
 import { Capability } from "../protocol/capabilities.generated";
 import type { Store } from "../model/store";
-import type { WorkGoalStatus, WorkGoalSummary } from "../protocol/generated";
+import type { WorkGoalSummary } from "../protocol/generated";
 import { WorkPlanningPage } from "./WorkPlanningPage";
-import { type PlanningRecord, WorkPlanningSplit } from "./WorkPlanningSplit";
+import { type PlanningRecord, readyLine, WorkPlanningSplit } from "./WorkPlanningSplit";
 import { usePlanningRows } from "./usePlanningRows";
 
 /** Work ▸ Goals (#8027): each goal, and the selected one's intended outcome, document and open issues in the work order. */
@@ -20,19 +20,11 @@ export function useGoalStrip(store: Store, project: string, hostKey: string, ref
   return usePlanningRows(store, project, hostKey, refresh, readGoals);
 }
 
-const statusWords: Record<WorkGoalStatus, string> = {
-  noIssues: "No issues",
-  unknown: "Unknown",
-  blocked: "Blocked",
-  inProgress: "In progress",
-  done: "Done",
-};
-
 export function goalRecord(goal: WorkGoalSummary): PlanningRecord {
   return {
     ref: goal.ref,
     title: goal.title,
-    line: `${goal.done} of ${goal.total} done · ${statusWords[goal.status]}`,
+    line: goal.readyCount === undefined ? undefined : readyLine(goal.readyCount),
     description: goal.description,
     document: goal.document,
     docRef: goal.docRef,
