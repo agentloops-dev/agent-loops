@@ -259,6 +259,9 @@ struct ContentView: View {
         // Back and Forward along every page the window showed (#5784), where Finder,
         // Safari and System Settings have them: Go ▸ Back (⌘[) and Forward (⌘]) too.
         ToolbarItemGroup(placement: .navigation) {
+            // New (#7903): a session in one click, the rest on its arrow. In the window's toolbar,
+            // so it stays when the sidebar is hidden, and first, so a narrow window keeps it.
+            NewItemsMenu()
             Button { model.goBack() } label: { Image(toolbarIcon: "chevron.left") }
                 .disabled(!model.canGoBack)
                 .help("Back")
@@ -266,8 +269,6 @@ struct ContentView: View {
                 .disabled(!model.canGoForward)
                 .help("Forward")
         }
-        // No New Session button (#375): the folder's New session row, ⌘N and the
-        // folder menu start one.
         // A meeting's Transcript | Chat (#7585, gate 2): the transcript, or the session's own
         // chat with the gap prompts and the agent's turns.
         if meetingModeOn, let agent = chatAgent, model.meetings.meeting(for: agent.id) != nil {

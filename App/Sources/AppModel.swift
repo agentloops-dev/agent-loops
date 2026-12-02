@@ -999,7 +999,7 @@ final class AppModel {
         draftWorktree = nil
     }
 
-    /// The folder New Session in the toolbar's + starts in (#495, #2160, #5447):
+    /// The folder New in the window's toolbar starts a session in (#495, #2160, #5447, #7903):
     /// `NewSessionFolder`, the Remote's rule too.
     var newSessionFolder: FolderKey? {
         NewSessionFolder.choose(live: liveFolders.map(\.key), remembered: rememberedNewSessionFolder,

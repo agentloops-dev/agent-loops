@@ -465,10 +465,7 @@ struct FolderListView: View {
             searchFocused = true
             requests.wantsSessionSearchFocus = false
         }
-        // The + over the sidebar (#5447), always shown: every "new", as the web's + menu has them.
-        .toolbar {
-            ToolbarItem { NewItemsMenu() }
-        }
+        // New is in the window's toolbar (#7903), not over the sidebar: it stays with the sidebar hidden.
         // A folder dragged in from Finder becomes a folder, as File ▸ Add Folder
         // Folder… does. Folders only: a file is not somewhere to work. A file dropped on
         // a folder's or a session's row goes into its drop box instead (#231).
@@ -745,7 +742,7 @@ struct FolderFold: View {
                 get: { isOpen },
                 set: { folds.set(key, open: $0) })) {
                 // Folded, nothing at all is under the heading (#356): see `isUnfolded`.
-                // A session starts from New Session in the toolbar's + (#5447), ⌘N or the menu.
+                // A session starts from New in the window's toolbar (#7903), ⌘N or the menu.
                 // The folder's pinned pages (#159), before its sessions. Not while
                 // searching: the search is for sessions.
                 if fold.showsPinnedPages {
@@ -1202,8 +1199,8 @@ private struct NewMachineItems: View {
     }
 }
 
-/// Add Folder On… and Clone Folder On… a server (037), in the File menu and the toolbar's +
-/// (#5447): each opens the one machine picker (#5621); nothing with no server.
+/// Add Folder On… and Clone Folder On… a server (037), in the File menu only (#7903; was also
+/// the toolbar's +, #5447): each opens the one machine picker (#5621); nothing with no server.
 struct FolderOnMenus: View {
     let model: AppModel
     let requests: WindowRequests
@@ -1223,33 +1220,26 @@ struct FolderOnMenus: View {
     }
 }
 
-/// The + in the toolbar over the sidebar (#5447), as the web page's + at the head of its folders
-/// column (`NewFolderMenu`): New Session, in the folder last started in or the one selected
-/// (#628); Add Folder… and Clone Folder from Git URL…, with their On menus for a server, as the
-/// File menu has them; New App…; and New Machine, on ▸ with two or more providers. ⌘N and the
-/// File menu keep theirs.
-private struct NewItemsMenu: View {
+/// New in the window's toolbar (#7903; was the + over the sidebar, #5447): a split button.
+/// A click starts a session, in the folder last started in or the one selected (#628), as ⌘N
+/// does; its arrow lists New Session, New Meeting… (behind its flag), New App… and New Machine.
+/// Add Folder… and Clone Folder from Git URL… are in File only: they are set-up, not daily work.
+/// In the toolbar's navigation place, so a narrow window keeps it out of the overflow.
+struct NewItemsMenu: View {
     @Environment(AppModel.self) private var model
     @Environment(WindowRequests.self) private var requests
     @AppStorage(FeatureFlag.meetingMode.key, store: WindowDefaults.store) private var meetingModeOn = false
 
     var body: some View {
         Menu {
-            Button("New Session") {
-                guard let folder = model.newSessionFolder else { return }
-                model.showFolder(folder)
-                requests.focusPrompt()
-            }
-            .disabled(model.newSessionFolder == nil)
+            Button("New Session") { newSession() }
+                .disabled(model.newSessionFolder == nil)
             // Meeting mode (#7585), under New Session, behind its flag.
             if meetingModeOn {
                 Button(MeetingLines.sheetTitle + "…") { requests.newMeeting = true }
                     .disabled(model.foldersInListOrder.isEmpty)
             }
             Divider()
-            Button("Add Folder…") { requests.folderSheet = .chooseFolder() }
-            Button("Clone Folder from Git URL…") { requests.folderSheet = .clone() }
-            FolderOnMenus(model: model, requests: requests)
             // Let's build your idea, again (#5132), as File ▸ New App….
             Button(FirstBuild.newAppItem) { model.newApp() }
                 .disabled(model.needsFirstRun || model.asksFirstBuild)
@@ -1260,12 +1250,19 @@ private struct NewItemsMenu: View {
             }
         } label: {
             Label("New", toolbarIcon: "plus")
+        } primaryAction: {
+            newSession()
         }
-        .menuIndicator(.hidden)
-        .help(meetingModeOn ? "New Session, New Meeting…, Add Folder…, Clone Folder from Git URL…, New App… or New Machine…"
-                            : "New Session, Add Folder…, Clone Folder from Git URL…, New App… or New Machine…")
+        .help("New Session (⌘N). The arrow has "
+              + (meetingModeOn ? "New Meeting…, " : "") + "New App… and New Machine…")
         .accessibilityLabel("New")
         .task { await model.loadMachineProviders() }
+    }
+
+    private func newSession() {
+        guard let folder = model.newSessionFolder else { return }
+        model.showFolder(folder)
+        requests.focusPrompt()
     }
 }
 
