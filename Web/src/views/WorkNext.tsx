@@ -33,6 +33,8 @@ const choice = signal<NextChoice>({
 });
 rememberEach("next", () => nextQuery(choice.value));
 const next = signal<ForgeNext | null>(null);
+/** Show the full blocked plan for issue rows, rather than only ready work. */
+const showBlocked = signal(false);
 /** The open epics in order: the Epic filter's choices. */
 const epics = signal<ForgeNext | null>(null);
 const problem = signal<string | null>(null);
@@ -96,13 +98,14 @@ async function load(store: Store) {
   const hosts = forgeHosts(store).map((h) => h.id);
   const c = choice.value;
   const project = projects.find((p) => p.id === c.project) ?? projects[0];
-  const key = `${asked.value} ${project?.id} ${c.epic} ${c.level} ${hosts.join(",")}`;
+  const blocked = showBlocked.value && c.level === "issue";
+  const key = `${asked.value} ${project?.id} ${c.epic} ${c.level} ${blocked} ${hosts.join(",")}`;
   if (read === key) return;
   read = key;
   if (!project) { next.value = { rows: [], readAt: toWireDate(new Date()) }; return; }
   if (c.project !== project.id) choice.value = { ...c, project: project.id };
   const folders = nextFolders(project, hosts);
-  const copyKey = [project.id, c.level, c.epic].join("|");
+  const copyKey = [project.id, c.level, c.epic, blocked ? "blocked" : "ready"].join("|");
   reading.value = true;
   try {
     if (next.value === null) {
@@ -111,7 +114,7 @@ async function load(store: Store) {
     }
     const node = c.level === "issue" ? epicNode(c.epic) : undefined;
     const [rows, epicRows] = await Promise.all([
-      ask(store, folders, c.level === "epic" ? { level: "epic" } : node ? { epic: node } : {}),
+      ask(store, folders, c.level === "epic" ? { level: "epic" } : { ...(node ? { epic: node } : {}), ...(blocked ? { blocked: true } : {}) }),
       c.level === "epic" ? Promise.resolve(undefined) : ask(store, folders, { level: "epic" }),
     ]);
     if (read !== key) return;
@@ -162,11 +165,12 @@ export function WorkNext({ store }: { store: Store }) {
   };
   const c = choice.value;
   const { ready, onHold } = splitNext(next.value);
+  const planRows = next.value?.rows ?? [];
   const errors = [...problem.value ? problem.value.split("\n") : [], ...(next.value?.errors ?? []).map((e) => e.message)];
   const n = next.value;
   const ap = autopilot.value?.status ?? null;
   const strip = autopilotStrip(ap, Date.now());
-  const starts = startsNext(ap, ready);
+  const starts = startsNext(ap, showBlocked.value ? planRows.filter((r) => r.ready && !r.onHold) : ready);
   // The read's state, the count and Last update are in the footer, as on every Work page (#5971); no strip.
   const footer = hosts.length === 0 || projects.length === 0 ? { kind: "none" as const }
     : pageFooterState(n !== null, reading.value, fromDevice.value, errors);
@@ -188,6 +192,13 @@ export function WorkNext({ store }: { store: Store }) {
               <button key={l} type="button" aria-pressed={c.level === l} onClick={() => set({ level: l })}>{nextLevelTitle[l]}</button>
             ))}
           </div>
+          {c.level === "issue" && (
+            <label class="switch-row" title="Show issues that wait for open blockers">
+              <input type="checkbox" role="switch" checked={showBlocked.value}
+                onChange={(e) => { showBlocked.value = e.currentTarget.checked; next.value = null; read = undefined; asked.value++; }} />
+              Show blocked
+            </label>
+          )}
         </span>
         <RefreshButton busy={reading.value} onClick={refresh} />
       </div>
@@ -197,13 +208,13 @@ export function WorkNext({ store }: { store: Store }) {
         : (
           <>
             {next.value === null ? (errors.length > 0 && !reading.value ? <ErrorStrip lines={errors} retry={refresh} middle title={couldNotReadNext} /> : <PlaceholderRows />)
-              : ready.length === 0 && onHold.length === 0 ? reading.value ? <PlaceholderRows /> : <EmptyState kind="issue" title={emptyTitle(c)} line={emptyLine(c)} />
+              : (showBlocked.value ? next.value.rows.length === 0 : ready.length === 0 && onHold.length === 0) ? reading.value ? <PlaceholderRows /> : <EmptyState kind="issue" title={emptyTitle(c)} line={emptyLine(c)} />
               : (
                 <>
-                  {ready.length > 0 && <ul class="work-rows next-rows" aria-label={c.level === "epic" ? "Epics in order" : "Ready, in order"}>
-                    {ready.map((r) => <NextRowView key={r.item.node.ref} row={r} ap={ap} starts={starts} resume={(ref) => void resume(store, ref)} />)}
+                  {(showBlocked.value ? planRows : ready).length > 0 && <ul class="work-rows next-rows" aria-label={showBlocked.value ? "Work in order" : c.level === "epic" ? "Epics in order" : "Ready, in order"}>
+                    {(showBlocked.value ? planRows : ready).map((r) => <NextRowView key={r.item.node.ref} row={r} ap={ap} starts={starts} blocked={!r.ready && !r.onHold} resume={(ref) => void resume(store, ref)} />)}
                   </ul>}
-                  {onHold.length > 0 && (
+                  {!showBlocked.value && onHold.length > 0 && (
                     <section class="next-on-hold" aria-label={onHoldTitle}>
                       <h3 class="section-head">{onHoldTitle} <span class="quiet small">{onHold.length}</span></h3>
                       <p class="quiet small">{onHoldLine}</p>
@@ -217,20 +228,20 @@ export function WorkNext({ store }: { store: Store }) {
           </>
         )}
       <WorkFooter state={footer} retry={refresh} at={n !== null ? readAt.value : undefined}
-        count={n !== null ? pageCount(ready.length + onHold.length, c.level === "epic" ? "epic" : "issue") : undefined} />
+        count={n !== null ? pageCount(showBlocked.value ? n.rows.length : ready.length + onHold.length, c.level === "epic" ? "epic" : "issue") : undefined} />
     </div>
   );
 }
 
 /** A row: its place (none when on hold), the state icon, the title, the priority chip and at most three labels; under it
  * the number and the reasons for its place. A link to the item's page, as a Work row is. */
-function NextRowView({ row, ap, starts, resume }: { row: ForgeNextRow; ap: AutopilotStatus | null; starts: string | undefined; resume: (ref: string) => void }) {
+function NextRowView({ row, ap, starts, blocked = false, resume }: { row: ForgeNextRow; ap: AutopilotStatus | null; starts: string | undefined; blocked?: boolean; resume: (ref: string) => void }) {
   const item = row.item;
   const to = { nav: "work" as const, section: item.node.kind, item: item.node.ref };
   const cell = autopilotCell(ap, row, item.node.ref === starts);
   const labels = item.labels.filter((l) => !/^priority:/i.test(l.name));
   return (
-    <li data-ref={item.node.ref} class={row.onHold ? "on-hold" : undefined}>
+    <li data-ref={item.node.ref} class={[row.onHold && "on-hold", blocked && "blocked"].filter(Boolean).join(" ") || undefined}>
       <a class="work-row work-item-row next-row" href={routeHash(to)}
         onClick={(e) => { if (e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return; e.preventDefault(); go(to); }}>
         <span class="next-place" title={row.onHold ? onHoldLine : placeHelp} aria-label={row.onHold ? onHoldTitle : `Place ${row.place}`}>
@@ -249,7 +260,8 @@ function NextRowView({ row, ap, starts, resume }: { row: ForgeNextRow; ap: Autop
             )}
           </span>
           <span class="work-row-line quiet small">
-            <span class="next-number">{itemNumber(item.node.ref)}</span> <span class="next-reasons">{reasonsWords(row)}</span>
+            <span class="next-number">{itemNumber(item.node.ref)}</span>{" "}
+            <span class="next-reasons">{blocked ? `waits for ${row.waitsFor.map((w) => itemNumber(w.ref)).join(", ")}` : reasonsWords(row)}</span>
           </span>
         </span>
       </a>
