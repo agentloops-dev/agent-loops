@@ -582,6 +582,10 @@ func fakePromptWords(blocks []sdk.ContentBlock) (text string, before []string) {
 // promptTypedLimit answers as Claude does when its plan window says spent: the refusal
 // comes typed beside end_turn (052). With "pay extra" it is on extra usage, and answers.
 func (f *fakeRuntime) promptTypedLimit(ctx context.Context, session sdk.SessionId, text string, say func(string)) (sdk.PromptResponse, error) {
+	if strings.Contains(text, "codex typed limit") {
+		return sdk.PromptResponse{StopReason: sdk.StopReasonEndTurn, Meta: map[string]any{"jetbrains": map[string]any{"air": map[string]any{
+			"sessionFailure": map[string]any{"id": "quota-turn:error", "category": "limit", "title": "You’ve hit your usage limit."}}}}}, nil
+	}
 	var u sdk.SessionUpdate
 	w := fmt.Sprintf(`{"status":"rejected","resetsAt":%d,"rateLimitType":"five_hour","utilization":1}`, time.Now().Add(3*time.Hour).Unix())
 	if strings.Contains(text, "pay extra") {

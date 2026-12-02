@@ -183,9 +183,10 @@ function MachineNeedLine({ store, host }: { store: Store; host: string }) {
   if (!row) return null;
   // "Control plane near capacity", when it runs the control plane too and needs nothing more urgent (#6592).
   const control = runsControlPlane(store, host) ? agentsRowLine(lookOn(host, store.hosts.value)) : null;
-  // Nothing wrong: how many sessions run on it, or Idle (#5490), from the count the machine's page reads.
+  // Nothing wrong: how many sessions run, or wait, on it (#5490, #8205), from the count the machine's page reads.
+  const counts = store.sessionsByMachine.value[host];
   const words = need ? machineNeedLine(need, row) : control ? control
-    : store.hostIsOnline(host) ? runningLineOf({ running: store.sessionsByMachine.value[host]?.working ?? 0 }) : null;
+    : store.hostIsOnline(host) ? runningLineOf({ running: counts?.working ?? 0, waiting: counts?.waiting ?? 0 }) : null;
   if (!words) return null;
   return (
     <p class="machine-need quiet small" role="status">{words}</p>

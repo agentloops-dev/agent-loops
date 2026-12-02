@@ -298,6 +298,10 @@ export class Store extends Work {
 
   settling = new Map<string, ReturnType<typeof setTimeout>>();
 
+  /** Host notes heard, so a list or a start asked before the latest one does not cover it (#8205). */
+  hostNoteGeneration = 0;
+  hostNotes = new Map<string, { generation: number; removed: boolean }>();
+
   /** The folders whose archived sessions are on screen: the limit each view asked for, and the
    *  most listed since this connection opened. The sidebar's fold and the Archive page each hold
    *  one, so the one closing first does not take the other's rows (#2731). */

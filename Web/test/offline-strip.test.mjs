@@ -68,6 +68,31 @@ function fakeLink(answer) {
     call: async (method, params, host) => { asked.push({ method, params, host }); return answer(method, params); } };
 }
 
+test("a start's row does not cover a newer hostChanged", async () => {
+  let answer;
+  const link = fakeLink((method) => method === "machines/start" ? new Promise((resolve) => { answer = resolve; }) : []);
+  const store = new Store(link);
+  store.takeHosts([row("stopped", workspace())]);
+  const started = store.startHost("box");
+  link.notify("control/hostChanged", { host: "box", state: "online" });
+  answer(row("starting", workspace({ phase: "provider" })));
+  await started;
+  assert.equal(store.hosts.value[0].state, "online");
+});
+
+test("a list asked before a newer hostChanged does not put Starting back", async () => {
+  let answer;
+  const link = fakeLink((method) => method === "machines/list" ? new Promise((resolve) => { answer = resolve; }) : []);
+  const store = new Store(link);
+  store.takeHosts([row("starting", workspace({ phase: "provider" }))]);
+  link.notify("control/hostChanged", { host: "box", state: "starting", workspace: workspace({ phase: "provider" }) });
+  await new Promise((resolve) => setTimeout(resolve, 260));
+  link.notify("control/hostChanged", { host: "box", state: "online" });
+  answer([row("starting", workspace({ phase: "provider" }))]);
+  await new Promise((resolve) => setTimeout(resolve, 20));
+  assert.equal(store.hosts.value[0].state, "online");
+});
+
 test("Start asks the control plane, waits while it is out, and takes the row it answers", async () => {
   let answer;
   const link = fakeLink((method) => method === "machines/start" ? new Promise((r) => { answer = r; }) : []);

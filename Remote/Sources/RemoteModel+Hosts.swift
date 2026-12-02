@@ -242,9 +242,13 @@ extension RemoteModel {
         hostsBeingStarted.insert(host)
         defer { hostsBeingStarted.remove(host) }
         do {
+            let asked = hostNotes.generation
             let row = try await control.call(DaemonAPI.Method.hostsStart, DaemonAPI.MachineRequest(host: host),
                                              returning: DaemonAPI.ControlMachine.self)
-            if let index = controlHosts.firstIndex(where: { $0.id == row.id }) { controlHosts[index] = row }
+            // A note heard while the start was out is newer than the snapshot it returns (#8205).
+            if hostNotes.startReplaces(row.id, asked: asked), let index = controlHosts.firstIndex(where: { $0.id == row.id }) {
+                controlHosts[index] = row
+            }
         } catch {
             problem = sentence(for: error)
         }

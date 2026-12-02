@@ -130,12 +130,13 @@ extension RemoteModel {
             problem = "The control plane isn’t answering, so the labels weren’t saved."
             return
         }
+        let asked = hostNotes.generation
         do {
             _ = try await control.call(DaemonAPI.Method.hostsSetLabels,
                                        DaemonAPI.MachineLabelsRequest(machines: [host], set: labels),
                                        returning: DaemonAPI.MachineLabelsResult.self)
-            if let listed = try? await control.call(DaemonAPI.Method.hostsList, returning: [DaemonAPI.ControlMachine].self) {
-                controlHosts = listed
+            if let fetched = try? await control.call(DaemonAPI.Method.hostsList, returning: [DaemonAPI.ControlMachine].self) {
+                controlHosts = hostNotes.merge(listed: fetched, current: controlHosts, asked: asked)
             }
         } catch {
             problem = sentence(for: error)
@@ -403,6 +404,7 @@ extension RemoteModel {
                         guard change.method == DaemonAPI.Notification.controlHostChanged else { continue }
                         // A host back while this phone waits out its backoff: go back now (#172).
                         if !self.isConnected, DaemonAPI.ControlMachine.answers(change.params?["state"]?.stringValue) { self.backoff.nudge() }
+                        self.heardHostChange(change.params)
                         await self.syncOtherHosts(control, link: link)
                     }
                     note("hosts: the control plane's watch closed")
@@ -449,10 +451,22 @@ extension RemoteModel {
         await client.disconnect()
     }
 
+    /// `control/hostChanged` shows on the row at once (#8205). The list that follows can be
+    /// one asked earlier; `hostNotes` keeps this note's state when it is.
+    func heardHostChange(_ params: JSONValue?) {
+        guard let note = HostChange.read(params) else { return }
+        hostNotes.heard(host: note.host, state: note.state)
+        guard note.state != "removed", let index = controlHosts.firstIndex(where: { $0.id == note.host }) else { return }
+        controlHosts[index] = HostChange.apply(note, to: controlHosts[index])
+    }
+
     func syncOtherHosts(_ control: DaemonClient, link: ControlLink) async {
+        // A note heard while this list is out keeps its state (#8205).
+        let asked = hostNotes.generation
         guard let status = try? await control.call(DaemonAPI.Method.controlStatus, returning: DaemonAPI.ControlStatus.self),
-              let listed = try? await control.call(DaemonAPI.Method.hostsList, returning: [DaemonAPI.ControlMachine].self)
+              let fetched = try? await control.call(DaemonAPI.Method.hostsList, returning: [DaemonAPI.ControlMachine].self)
         else { return }
+        let listed = hostNotes.merge(listed: fetched, current: controlHosts, asked: asked)
         controlHosts = listed
         controlHome = status.homeHost
         controlStatus = status
