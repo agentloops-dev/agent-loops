@@ -47,22 +47,19 @@ type daemonAlive struct {
 	PickUp map[wire.UUID]wire.AgentState `json:"pickUp,omitempty"`
 }
 
-// aliveNow is what alive.json says at a time, with the agents still to pick up (#4917).
-func (d *Daemon) aliveNow(at wire.Date, stoppedAt *wire.Date) daemonAlive {
+func (d *Daemon) saveAlive(at wire.Date) {
 	d.resumeMu.Lock()
 	defer d.resumeMu.Unlock()
-	return daemonAlive{LastAlive: at, StoppedAt: stoppedAt, CutOff: copyStates(d.cutOff), PickUp: copyStates(d.interrupted)}
+	d.saveAliveLocked(at)
 }
 
-func copyStates(m map[wire.UUID]wire.AgentState) map[wire.UUID]wire.AgentState {
-	if len(m) == 0 {
-		return nil
+// Hold resumeMu through the write so a heartbeat or another ending cannot replace
+// the latest recovery list with an older snapshot.
+func (d *Daemon) saveAliveLocked(at wire.Date) {
+	if d.stoppedAt != nil {
+		at = *d.stoppedAt
 	}
-	out := make(map[wire.UUID]wire.AgentState, len(m))
-	for id, was := range m {
-		out[id] = was
-	}
-	return out
+	d.writeAlive(daemonAlive{LastAlive: at, StoppedAt: d.stoppedAt, CutOff: d.cutOff, PickUp: d.interrupted})
 }
 
 type restartBook struct {
@@ -260,7 +257,7 @@ func (d *Daemon) noteRestart() restartGap {
 	d.eventStateNow.WaitRestarts = restarts
 	d.saveEventStateLocked()
 	d.eventMu.Unlock()
-	d.writeAlive(d.aliveNow(at, nil))
+	d.saveAlive(at)
 	log.Printf("restart: %s, down for %s", gap.Reason, gap.downForWords())
 	return gap
 }
@@ -284,7 +281,7 @@ func (d *Daemon) SayRestarted() {
 				case <-d.ctx.Done():
 					return
 				case <-t.C:
-					d.writeAlive(d.aliveNow(now(), nil))
+					d.saveAlive(now())
 				}
 			}
 		})
@@ -296,25 +293,25 @@ func (d *Daemon) SayRestarted() {
 }
 
 // noteCleanStop writes the stop's time, so the next start says stopped rather than crashed.
-func (d *Daemon) noteCleanStop() wire.Date {
+func (d *Daemon) noteCleanStop() {
 	d.restartMu.Lock()
 	if d.aliveStop != nil {
 		close(d.aliveStop)
 		d.aliveStop = nil
 	}
 	d.restartMu.Unlock()
-	at := now()
-	d.writeAlive(d.aliveNow(at, &at))
-	return at
+	d.resumeMu.Lock()
+	defer d.resumeMu.Unlock()
+	d.saveCleanStopLocked()
 }
 
-// noteCutOffAgents writes again, after the turns the stop cut off have ended, the stop's
-// time with those agents and the ones not picked up yet, so the next start picks them up
-// (#1605, #4917).
-func (d *Daemon) noteCutOffAgents(at wire.Date) {
-	if a := d.aliveNow(at, &at); len(a.CutOff)+len(a.PickUp) > 0 {
-		d.writeAlive(a)
+// A turn can end on SIGTERM before Shutdown runs (#1822).
+func (d *Daemon) saveCleanStopLocked() {
+	if d.stoppedAt == nil {
+		at := now()
+		d.stoppedAt = &at
 	}
+	d.saveAliveLocked(*d.stoppedAt)
 }
 
 // noticedAfterRestart is the details a crossing found at the first disk look after a
