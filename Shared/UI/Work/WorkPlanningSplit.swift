@@ -288,6 +288,7 @@ private struct WorkPlanningIssueRow: View {
                             }
                         }
                     }
+                    if let problem { Text(problem).appText(.fine).tinted(.failure) }
                     // Its open sessions (#8027): the title and the state, as the Plan's lead line says them.
                     ForEach(issue.sessions ?? []) { session in
                         HStack(spacing: 6) {
@@ -305,9 +306,6 @@ private struct WorkPlanningIssueRow: View {
         .buttonStyle(.plain)
         .paperRow()
         .contextMenu { menu }
-        .alert("Could not change the priority", isPresented: Binding(get: { problem != nil }, set: { if !$0 { problem = nil } })) {
-            Button("OK") { problem = nil }
-        } message: { Text(problem ?? "") }
         .accessibilityHint("Opens the issue")
     }
 
