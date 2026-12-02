@@ -25,6 +25,7 @@ func codexPremiumRefusal(s *acp.Session, failure *sessionFailure) bool {
 		return false
 	}
 	env := []string{"HOME=" + s.Getenv("HOME"), "CODEX_HOME=" + s.Getenv("CODEX_HOME")}
+	home := envHome(env, "CODEX_HOME", ".codex")
 	patterns := runtimeFilePatterns("codex", session, env)
 	for _, pattern := range patterns {
 		matches, err := filepath.Glob(pattern)
@@ -32,18 +33,27 @@ func codexPremiumRefusal(s *acp.Session, failure *sessionFailure) bool {
 			return false
 		}
 		if len(matches) == 1 {
-			return codexPremiumTurn(matches[0], turn)
+			return codexPremiumTurn(home, matches[0], turn)
 		}
 	}
 	return false
 }
 
-func codexPremiumTurn(path, turn string) bool {
-	info, err := os.Lstat(path)
+func codexPremiumTurn(home, path, turn string) bool {
+	relative, err := filepath.Rel(home, path)
+	if err != nil || !filepath.IsLocal(relative) {
+		return false
+	}
+	root, err := os.OpenRoot(home)
+	if err != nil {
+		return false
+	}
+	defer root.Close()
+	info, err := root.Lstat(relative)
 	if err != nil || !info.Mode().IsRegular() || info.Size() == 0 {
 		return false
 	}
-	f, err := os.Open(path)
+	f, err := root.Open(relative)
 	if err != nil {
 		return false
 	}

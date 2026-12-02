@@ -37,7 +37,7 @@ func TestCodexAllowanceScope(t *testing.T) {
 			d, c := start(t, t.TempDir())
 			var id wire.UUID
 			mustUnmarshal(t, c.call(t, 1, "agents/start", map[string]any{
-				"runtimeID": "codex", "cwd": "file://" + t.TempDir(), "prompt": "codex quota refusal",
+				"runtimeID": "codex", "cwd": "file://" + t.TempDir(), "prompt": "codex typed limit",
 			}), &id)
 			c.until(t, "stopped", ended(id, wire.AgentStateStopped))
 			wantReason := wire.EndedReasonRuntimeError
