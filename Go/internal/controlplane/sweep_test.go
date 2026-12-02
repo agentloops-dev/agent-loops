@@ -633,20 +633,44 @@ func TestLastHeardAllIsOneList(t *testing.T) {
 
 func TestPackLastHeardStopsAtEightMiB(t *testing.T) {
 	t.Parallel()
-	pad := strings.Repeat("x", lastHeardAllBytes/2)
-	first := map[string]any{"host": "a", "note": pad}
-	second := map[string]any{"host": "b", "note": pad}
-	kept, left := packLastHeard([]map[string]any{first, second})
-	if len(kept) != 1 || left != 1 || kept[0]["host"] != "a" {
-		t.Fatalf("kept %d left %d", len(kept), left)
+	// Two copies' payloads fit, but their result envelope does not.
+	pad := strings.Repeat("x", lastHeardAllBytes/2-len(`{"folders":"","host":"a"}`))
+	reads := 0
+	answer := packLastHeard(3, func(i int) map[string]any {
+		reads++
+		return map[string]any{"host": "a", "folders": pad}
+	})
+	raw, err := json.Marshal(answer)
+	must(t, err)
+	if len(raw) > lastHeardAllBytes || len(answer.Heard) != 1 || answer.NotAsked != 2 || reads != 2 {
+		t.Fatalf("size %d, kept %d, omitted %d, read %d", len(raw), len(answer.Heard), answer.NotAsked, reads)
 	}
-	var small []map[string]any
-	for i := 0; i < 5; i++ {
-		small = append(small, map[string]any{"host": fmt.Sprintf("h%d", i)})
+
+	oversized := packLastHeard(1, func(int) map[string]any {
+		return map[string]any{"host": "a", "folders": pad + pad + "extra"}
+	})
+	if len(oversized.Heard) != 0 || oversized.NotAsked != 1 {
+		t.Fatalf("oversized first copy: kept %d, omitted %d", len(oversized.Heard), oversized.NotAsked)
 	}
-	kept, left = packLastHeard(small)
-	if len(kept) != 5 || left != 0 {
-		t.Fatalf("small: kept %d left %d", len(kept), left)
+}
+
+func TestLastHeardBatchDoesNotCacheStoredCopies(t *testing.T) {
+	t.Parallel()
+	ctx := context.Background()
+	st := store.NewMemory()
+	data, err := records.Encode(hostCopy{Folders: json.RawMessage(`[]`), HeardAt: records.Now()})
+	must(t, err)
+	_, err = st.Put(ctx, copyKey("cold"), data, store.Always)
+	must(t, err)
+	copies := newHostCopies(st)
+	answer := packLastHeard(1, func(int) map[string]any {
+		return copies.lastHeardUncached(ctx, "cold")
+	})
+	if len(answer.Heard) != 1 || !strings.Contains(string(answer.Heard[0]), `"folders":[]`) {
+		t.Fatalf("batch did not return the stored folders: %s", answer.Heard)
+	}
+	if len(copies.held) != 0 || len(copies.read) != 0 {
+		t.Fatal("batch cached a cold copy")
 	}
 }
 

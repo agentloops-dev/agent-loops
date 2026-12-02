@@ -11,6 +11,7 @@ import (
 	"os"
 	"slices"
 	"sort"
+	"strconv"
 	"strings"
 	"sync"
 	"syscall"
@@ -596,7 +597,7 @@ func (m *Methods) Handle(method string, params json.RawMessage, from Caller) (an
 	case "machines/lastHeard":
 		return m.machineLastHeard(params)
 	case "machines/lastHeardAll":
-		return m.machinesLastHeardAll(from)
+		return m.machinesLastHeardAll(ctx, from)
 	case "machines/versions":
 		return m.ownMachineVersions(ctx, params, from)
 	case "machines/agents":
@@ -994,17 +995,11 @@ const lastHeardAllBytes = 8 << 20
 
 // machinesLastHeardAll is machines/lastHeardAll: every offline machine of the caller's,
 // by name, in one answer.
-func (m *Methods) machinesLastHeardAll(from Caller) (any, error) {
-	var items []map[string]any
-	for _, h := range m.offlineOwned(from) {
-		items = append(items, m.s.copies.lastHeard(h.ID))
-	}
-	heard, notAsked := packLastHeard(items)
-	answer := map[string]any{"heard": heard}
-	if notAsked > 0 {
-		answer["notAsked"] = notAsked
-	}
-	return answer, nil
+func (m *Methods) machinesLastHeardAll(ctx context.Context, from Caller) (any, error) {
+	rows := m.offlineOwned(from)
+	return packLastHeard(len(rows), func(i int) map[string]any {
+		return m.s.copies.lastHeardUncached(ctx, rows[i].ID)
+	}), nil
 }
 
 // offlineOwned is the caller's machines that do not answer, by name, then id. The same
@@ -1036,27 +1031,30 @@ func (m *Methods) hostAnswers(id string) bool {
 	return state == "online" || state == "needsUpdate"
 }
 
-// packLastHeard keeps copies until the answer would pass lastHeardAllBytes. The first
-// copy is kept even when it is larger, so the call still says one machine.
-func packLastHeard(items []map[string]any) (kept []map[string]any, notAsked int) {
-	kept = []map[string]any{}
-	size := 2
-	for i, item := range items {
-		raw, err := json.Marshal(item)
-		if err != nil {
-			return kept, len(items) - i
-		}
+type lastHeardBatch struct {
+	Heard    []json.RawMessage `json:"heard"`
+	NotAsked int               `json:"notAsked,omitempty"`
+}
+
+// packLastHeard reads only the prefix that fits and the first copy that overflows.
+// Reserve room for the result object, array and maximum omitted count before reading.
+func packLastHeard(count int, read func(int) map[string]any) lastHeardBatch {
+	answer := lastHeardBatch{Heard: []json.RawMessage{}}
+	size := len(`{"heard":[],"notAsked":}`) + len(strconv.Itoa(count))
+	for i := range count {
+		raw, err := json.Marshal(read(i))
 		next := size + len(raw)
-		if len(kept) > 0 {
-			next++
+		if i > 0 {
+			next++ // comma between copies
 		}
-		if len(kept) > 0 && next > lastHeardAllBytes {
-			return kept, len(items) - i
+		if err != nil || next > lastHeardAllBytes {
+			answer.NotAsked = count - i
+			break
 		}
-		kept = append(kept, item)
+		answer.Heard = append(answer.Heard, raw)
 		size = next
 	}
-	return kept, 0
+	return answer
 }
 
 // ownMachineVersions is machines/versions: the Agents versions one of the caller's
