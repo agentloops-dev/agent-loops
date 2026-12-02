@@ -16,16 +16,17 @@ struct HostRowNotesTests {
         return row
     }
 
-    @Test func aListAskedBeforeTheNoteKeepsTheNewerState() {
+    @Test func aListAskedBeforeTheNoteKeepsTheNewerState() throws {
         var notes = HostRowNotes()
         var current = row("online")
         current.workspace = nil
         notes.heard(host: box, state: "online")
         let merged = notes.merge(listed: [row("starting", name: "renamed")], current: [current], asked: 0)
+        let kept = try #require(merged.first)
         #expect(merged.count == 1)
-        #expect(merged[0].state == "online")
-        #expect(merged[0].name == "renamed")
-        #expect(merged[0].workspace == nil)
+        #expect(kept.state == "online")
+        #expect(kept.name == "renamed")
+        #expect(kept.workspace == nil)
     }
 
     @Test func aListAskedAfterTheNoteSuppliesTheRow() {
