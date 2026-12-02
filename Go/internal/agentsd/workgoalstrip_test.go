@@ -99,7 +99,7 @@ func TestWorkGoalStripUsesCurrentGraphAndResolvesMissingIssue(t *testing.T) {
 	close(allowLookup)
 	lookupReleased = true
 	d.resolveSettle(5 * time.Second)
-	want.Done, want.Unresolved = 2, 0
+	want.Done, want.Unresolved, want.ReadyCount = 2, 0, new(int64(0))
 	got = read("p1")
 	if got.Resolving || len(got.Goals) != 1 || !reflect.DeepEqual(got.Goals[0], want) || len(started) != 0 {
 		t.Fatalf("strip after forge responds = %+v, want %+v with no more lookups", got, want)
@@ -107,6 +107,7 @@ func TestWorkGoalStripUsesCurrentGraphAndResolvesMissingIssue(t *testing.T) {
 
 	must(t, st.PutSnapshot(lineage.Snapshot{Ref: blocker.Ref, Type: blocker.Kind, State: lineage.SnapshotClosed, UpdatedAt: wire.DateOf(now.Add(time.Second))}))
 	want.Blocked, want.Status = 0, wire.WorkGoalStatusInProgress
+	want.ReadyCount = new(int64(1))
 	want.Issues[0].Blocked = nil // Its blocker closed (#8027).
 	if got = read("p1"); len(got.Goals) != 1 || !reflect.DeepEqual(got.Goals[0], want) {
 		t.Fatalf("strip after closing the blocker = %+v, want %+v", got, want)
