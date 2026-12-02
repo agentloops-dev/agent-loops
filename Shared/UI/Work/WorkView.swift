@@ -364,7 +364,7 @@ private struct WorkRowsList: View {
     @ViewBuilder
     private func priorityMenu(_ ref: String) -> some View {
         if let row = list.all.first(where: { $0.id == ref }) {
-            WorkRowPriorityMenu(row: row, sets: list.setsPriority(row, model: model),
+            WorkRowPriorityMenu(priority: row.priority, onHold: row.onHold, sets: list.setsPriority(row, model: model),
                                 setPriority: { list.set(priority: $0, on: row, model: model) },
                                 setHold: { list.set(hold: $0, on: row, model: model) })
         }

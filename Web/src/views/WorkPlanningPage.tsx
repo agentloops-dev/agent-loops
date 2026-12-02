@@ -3,7 +3,7 @@ import { useState } from "preact/hooks";
 import { pageFooterState } from "../model/workFooter";
 import { forgeHosts } from "../model/workLists";
 import { choiceFrom, remembered } from "../model/workRemembered";
-import type { Capability } from "../protocol/capabilities.generated";
+import { Capability } from "../protocol/capabilities.generated";
 import { workProjects } from "./Work";
 import { EmptyState, FilterMenu, RefreshButton, WorkFooter } from "./WorkParts";
 import type { Store } from "../model/store";
@@ -13,12 +13,16 @@ import { type PlanningItem, type ReadHost, usePlanningRows } from "./usePlanning
 /** The project choice shared by Goals, Lanes and Timeline. */
 export const planningProject = signal<string>(choiceFrom(remembered("timeline"), "project", ""));
 
+/** What a row's right-click menu needs (#8239): the machine that writes, and a read after a write. */
+export interface PlanningEdit { store: Store; host: string | undefined; reload: () => void }
+
 export function WorkPlanningPage<Item extends PlanningItem>({ store, kind, capability, read, render }: {
   store: Store;
   kind: "goals" | "lanes";
   capability: Capability;
   read: ReadHost<Item>;
-  render: (items: Item[]) => ComponentChildren;
+  /** `edit`: where an issue row's priority and On hold are written (a machine of the person's that writes), and how to read again after one. */
+  render: (items: Item[], edit: PlanningEdit) => ComponentChildren;
 }) {
   const [refresh, setRefresh] = useState(0);
   const projects = workProjects(store);
@@ -27,6 +31,7 @@ export function WorkPlanningPage<Item extends PlanningItem>({ store, kind, capab
   const hosts = forgeHosts(store).filter((host) => selectedHosts.has(host.id) && store.has(host.id, capability));
   const rows = usePlanningRows(store, selected?.id ?? "", hosts.map((host) => host.id).join(","), refresh, read);
   const reload = () => setRefresh((previous) => previous + 1);
+  const writer = hosts.find((host) => store.has(host.id, Capability.forgeWrite1))?.id;
   const failed = rows.answered !== undefined && rows.answered < hosts.length;
   const footer = pageFooterState(rows.readAt !== undefined, rows.reading, false,
     failed ? [`Some machines could not read ${kind}.`] : []);
@@ -41,7 +46,7 @@ export function WorkPlanningPage<Item extends PlanningItem>({ store, kind, capab
         </div>
         <RefreshButton busy={rows.reading} onClick={reload} />
       </div>
-      {rows.items.length > 0 ? render(rows.items)
+      {rows.items.length > 0 ? render(rows.items, { store, host: writer, reload })
         : !selected ? <EmptyState kind={kind} title="No project to show" />
         : hosts.length === 0 || rows.answered === 0 ? <EmptyState kind={kind} title={kind === "goals" ? "Goals unavailable" : "Lanes unavailable"} />
         : !rows.reading && <EmptyState kind={kind} title={`No ${kind}`} />}
