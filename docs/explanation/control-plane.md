@@ -20,7 +20,7 @@ A machine has **roles** (#6609): `agents`, `control` or both. A Mac that runs th
 plane and agents has both. A machine that runs only the control plane, such as the VM of the live
 control plane, has only `control`: the control plane writes its record when its machine has
 none, shows it to admins only, and refuses to remove it. Each copy's record in
-`v1/copies/<id>.json` names its machine (`machine`). `machines/list` says each machine's
+`v1/mesh/copies/<id>.json` names its machine (`machine`). `machines/list` says each machine's
 `roles`; an older control plane does not, and a client reads that as `agents`.
 
 The control plane finds its record by its machine's id (#7399): `AGENTS_CONTROL_MACHINE_ID`, else

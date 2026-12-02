@@ -16,7 +16,7 @@ import (
 // agentsKept is HostCopies.agentsKept: the most agents kept of a host's list.
 const agentsKept = 500
 
-// store-bounds: kind=document; size=4MiB a host's copy, 4KiB a live copy's heartbeat (500 agents at most in a host's copy); age=until-deleted; applied=on write (a list is cut to fit), a host's goes when it is removed, and any copy deletes a heartbeat 30 s after its last
+// store-bounds: kind=document; size=4MiB a host's copy (500 agents at most); age=until-deleted; applied=on write (a list is cut to fit), and a host's goes when it is removed
 const copiesPrefix = "v1/copies/"
 
 // copyRestamp is how often a list that has not changed is written again, only so the
