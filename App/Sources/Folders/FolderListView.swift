@@ -1224,7 +1224,7 @@ struct FolderOnMenus: View {
 /// A click starts a session, in the folder last started in or the one selected (#628), as ⌘N
 /// does; its arrow lists New Session, New Meeting… (behind its flag), New App… and New Machine.
 /// Add Folder… and Clone Folder from Git URL… are in File only: they are set-up, not daily work.
-/// In the toolbar's navigation place, so a narrow window keeps it out of the overflow.
+/// First in the toolbar, with a high visibility priority, so a narrow window overflows it last.
 struct NewItemsMenu: View {
     @Environment(AppModel.self) private var model
     @Environment(WindowRequests.self) private var requests
