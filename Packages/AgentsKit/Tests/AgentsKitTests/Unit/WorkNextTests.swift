@@ -33,7 +33,8 @@ struct WorkNextTests {
         #expect(WorkNext.choice(WorkNext.query(plus)) == plus)
     }
 
-    @Test func forgeNextIsAskedOnTheProjectsFoldersTheMachinesOrderFirst() {
+    @Test func forgeNextIsAskedOnTheProjectsFoldersTheMachinesOrderFirst() throws {
+        try #require(projects.count == 2)
         #expect(WorkNext.folders(projects[0], hosts: [MachineRef(rawValue: "box"), MachineRef(rawValue: "mac")])
             == [WorkNext.Folder(host: MachineRef(rawValue: "box"), path: "/home/a/Agents"),
                 WorkNext.Folder(host: MachineRef(rawValue: "mac"), path: "/Users/a/Agents")])
@@ -50,10 +51,11 @@ struct WorkNextTests {
         #expect(WorkNext.number("plain") == "plain")
     }
 
-    @Test func onHoldRowsGoUnderTheirOwnHeading() {
+    @Test func onHoldRowsGoUnderTheirOwnHeading() throws {
         let next = DaemonAPI.ForgeNext(rows: [row(1, 1), row(2, 2), row(3, 3, onHold: true, reasons: ["on hold", "no priority"])],
                                        readAt: .distantPast)
         let split = WorkNext.split(next)
+        try #require(split.onHold.count == 1)
         #expect(split.ready.map(\.place) == [1, 2])
         #expect(split.onHold.map(\.item.title) == ["Item 3"])
         #expect(WorkNext.reasons(split.onHold[0]) == "on hold · no priority")
@@ -83,7 +85,7 @@ struct WorkNextTests {
         #expect(WorkNext.problem("GitHub refused the token") == "GitHub refused the token")
     }
 
-    @Test func autopilotTheStripTheCellAndTheItemThatStartsNext() {
+    @Test func autopilotTheStripTheCellAndTheItemThatStartsNext() throws {
         let now = Date(timeIntervalSince1970: 1_764_158_400)
         func status(_ mode: DaemonAPI.AutopilotMode, _ rows: [DaemonAPI.AutopilotRow] = [], ran: Date? = nil) -> DaemonAPI.AutopilotStatus {
             .init(mode: mode, lastRunAt: ran, rows: rows)
@@ -100,6 +102,7 @@ struct WorkNextTests {
         #expect(WorkNext.statusLines(status(.on, [paused], ran: now), now: now) == ["Paused: main red for 1 h"])
 
         let rows = [row(1, 1), row(2, 2), row(3, 3), row(9, 4), row(4, 0, onHold: true)]
+        try #require(rows.count == 5)
         let waiting = [
             DaemonAPI.AutopilotRow(ref: "#1", kind: .lane, state: .started, since: now),
             DaemonAPI.AutopilotRow(ref: "#2", kind: .lane, state: .waiting, reason: "limit open-prs", since: now),
