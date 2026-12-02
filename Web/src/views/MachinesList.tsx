@@ -13,6 +13,8 @@ import { bulkActions, bulkDeleteQuestion, bulkLabel, chipWords, chips, countsOf,
 import { describe } from "../model/errors";
 import { go, route } from "../route";
 import { hostsOf } from "../model/machineNames";
+import { environmentTitle, environments, groupWords } from "../model/machineGroups";
+import type { MachineEnvironment } from "../protocol/generated";
 import { LastUpdate } from "./LastUpdate";
 import { FieldNote, ask } from "./MessageKinds";
 import { ControlPlaneLines, controlPlaneTitle, isControlPlaneOnly, runsControlPlane, showsControlPlaneMachine } from "./ControlPlane";
@@ -31,6 +33,15 @@ export function MachinesList({ store }: { store: Store }) {
   const [working, setWorking] = useState(false);
   const paged = store.planeHas(Capability.machines2);
   const macID = store.macHostID.value;
+  // Machine groups (#7973): their filters show when the control plane has them and the person has a group.
+  const groupsHere = store.planeHas(Capability.machineGroups1);
+  const groupCache = store.machineGroups.cache.value;
+  const groupList = Object.values(groupCache.groups).sort((a, b) => a.name.localeCompare(b.name, undefined, { numeric: true }));
+  const showsGroups = groupsHere && groupList.length > 0;
+  useEffect(() => {
+    store.machineGroups.capability(groupsHere);
+    void store.machineGroups.load();
+  }, [groupsHere]);
   const hosts = store.hosts.value;
   // The latest read wins: an answer of an older choice is let go.
   const serial = useRef(0);
@@ -145,6 +156,23 @@ export function MachinesList({ store }: { store: Store }) {
             {sorts.map((s) => <option key={s} value={s}>{sortTitle[s]}</option>)}
           </select>
         </label>
+        {showsGroups && (
+          <>
+            <label class="select-label">Machine group
+              <select value={choice.group ?? ""} onChange={(e) => setChoice({ ...choice, group: (e.target as HTMLSelectElement).value || undefined })}>
+                <option value="">{groupWords.allGroups}</option>
+                {groupList.map((g) => <option key={g.id} value={g.id}>{g.name}</option>)}
+              </select>
+            </label>
+            <label class="select-label">Environment
+              <select value={choice.environment ?? ""}
+                onChange={(e) => setChoice({ ...choice, environment: ((e.target as HTMLSelectElement).value || undefined) as MachineEnvironment | undefined })}>
+                <option value="">{groupWords.allEnvironments}</option>
+                {environments.map((e) => <option key={e} value={e}>{environmentTitle(e)}</option>)}
+              </select>
+            </label>
+          </>
+        )}
         {showsControl && capacityRefreshing.value && <span class="spinner small" aria-label="Refreshing capacity" />}
         {readAt !== null && <LastUpdate at={readAt} />}
       </div>
@@ -198,6 +226,8 @@ export function MachinesList({ store }: { store: Store }) {
                     <button type="button" class="link strong" onClick={() => go({ nav: "machines", section: `machine-${h.id}` })}>{name}</button>
                     <br />{control ? <ControlPlaneLines store={store} row={h} state={stateWords(h)} />
                       : <span class={`fleet-state ${h.state} small`}>{stateWords(h)}</span>}
+                    {showsGroups && <span class="quiet small"> · {[environmentTitle(h.environment ?? "development"),
+                      h.group ? groupCache.groups[h.group]?.name ?? "Machine group" : undefined].filter(Boolean).join(" · ")}</span>}
                   </td>
                   <td>{h.platform}</td>
                   <td>{versionWords(h)}</td>

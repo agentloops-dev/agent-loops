@@ -763,6 +763,7 @@ var CallMachinesInstall = Method[MachineInstall, JSONValue]{"machines/install"}
 var CallMachinesJoinRequests = Method[Empty, []JoinRequest]{"machines/joinRequests"}
 var CallMachinesKeep = Method[KeepRequest, JSONValue]{"machines/keep"}
 var CallMachinesLastHeard = Method[MachineRequest, MachineLastHeard]{"machines/lastHeard"}
+var CallMachinesLastHeardAll = Method[Empty, MachineLastHeardAll]{"machines/lastHeardAll"}
 var CallMachinesLink = Method[MachineLink, ControlMachine]{"machines/link"}
 var CallMachinesList = Method[MachineListQuery, JSONValue]{"machines/list"}
 var CallMachinesListKept = Method[KeptListQuery, KeptList]{"machines/listKept"}

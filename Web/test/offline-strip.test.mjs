@@ -113,7 +113,32 @@ test("the sidebar's foot says a workspace's words, not that it is offline (#961)
   assert.equal(footLine(row("offline")), "devbox is offline");
 });
 
-test("a page opened while a host is stopped lists what it last did, from the control plane (#962)", async () => {
+test("a page opened while a host is stopped lists what it last did, in one call (#962, #7368)", async () => {
+  const { Capability } = await load("src/protocol/capabilities.generated.ts");
+  const agent = { id: "a1", title: "w857 seeded chat", cwd: "file:///home/agents/chat/", createdAt: 1, lastActivityAt: 1,
+    runtimeID: "claude", state: "finished", advertisedOptions: [], availableCommands: [],
+    startOptions: { extraArguments: [], values: {} } };
+  const folder = { folder: { folder: "file:///home/agents/chat/", name: "chat", addedAt: 1 }, lastActivityAt: 1, exists: true };
+  const heard = { host: "box", folders: [folder], agents: [agent] };
+  const link = fakeLink((method) => {
+    if (method === "machines/list") return [row("stopped", workspace()), { ...row("stopped", workspace()), id: "other", name: "other" }];
+    if (method === "machines/lastHeardAll") return { heard: [heard, { ...heard, host: "other" }] };
+    if (method === "control/status") return { machineID: "m", capabilities: [Capability.machinesLastHeard1] };
+    if (method === "machines/listKept") return { kept: [] };
+    return [];
+  });
+  const store = new Store(link);
+  await store.load();
+  assert.equal(link.asked.filter((a) => a.method === "machines/lastHeardAll").length, 1);
+  assert.equal(link.asked.filter((a) => a.method === "machines/lastHeard").length, 0);
+  assert.equal(store.folders.value.box?.length, 1);
+  assert.equal((store.agents.value.box ?? []).length, 1);
+  assert.equal(store.folders.value.other?.length, 1);
+  // Nothing the host itself was asked: it is stopped.
+  assert.equal(link.asked.filter((a) => a.host === "box").length, 0);
+});
+
+test("an older control plane is asked machines/lastHeard once for each offline machine", async () => {
   const agent = { id: "a1", title: "w857 seeded chat", cwd: "file:///home/agents/chat/", createdAt: 1, lastActivityAt: 1,
     runtimeID: "claude", state: "finished", advertisedOptions: [], availableCommands: [],
     startOptions: { extraArguments: [], values: {} } };
@@ -128,10 +153,8 @@ test("a page opened while a host is stopped lists what it last did, from the con
   const store = new Store(link);
   await store.load();
   assert.deepEqual(link.asked.find((a) => a.method === "machines/lastHeard")?.params, { host: "box" });
+  assert.equal(link.asked.filter((a) => a.method === "machines/lastHeardAll").length, 0);
   assert.equal(store.folders.value.box?.length, 1);
-  assert.equal((store.agents.value.box ?? []).length, 1);
-  // Nothing the host itself was asked: it is stopped.
-  assert.equal(link.asked.filter((a) => a.host === "box").length, 0);
 });
 
 // A machine's grey line under Machines (#3764): the same cases as MachineNeedTests.swift.

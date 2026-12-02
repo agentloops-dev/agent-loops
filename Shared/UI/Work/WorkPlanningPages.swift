@@ -15,9 +15,16 @@ struct WorkGoalsPage: View {
                          read: { try await readWorkGoals(model: model, project: $0, host: $1) }) { goals, refresh in
             WorkPlanningSplit(kind: .goals, records: goals.map(WorkPlanningRecord.init(goal:)), open: { ref in
                 model.follow(WorkPlace(kind: .issue, ref: ref), window: openWorkWindow)
-            }, openDoc: { model.showWorkDoc($0) }, refresh: refresh)
+            }, openDoc: { model.showWorkDoc($0) }, refresh: refresh,
+                              edit: planningEdit(model, hosts: model.goalStripMachines, refresh: refresh))
         }
     }
+}
+
+/// The machine whose forge an issue row's menu writes to (#8239): the first that takes writes, in machine order.
+@MainActor
+func planningEdit(_ model: any WorkModel, hosts: [MachineRef], refresh: @escaping () -> Void) -> WorkPlanningEdit? {
+    hosts.first { model.forgeWrites(on: $0) }.map { WorkPlanningEdit(model: model, host: $0, refresh: refresh) }
 }
 
 /// Work ▸ Lanes (#8027): each lane, and the selected one's rationale, document and the open
@@ -34,7 +41,8 @@ struct WorkLanesPage: View {
                          read: { try await readWorkLanes(model: model, project: $0, host: $1) }) { lanes, refresh in
             WorkPlanningSplit(kind: .lanes, records: lanes.map(WorkPlanningRecord.init(lane:)), open: { ref in
                 model.follow(WorkPlace(kind: .issue, ref: ref), window: openWorkWindow)
-            }, openDoc: { model.showWorkDoc($0) }, refresh: refresh)
+            }, openDoc: { model.showWorkDoc($0) }, refresh: refresh,
+                              edit: planningEdit(model, hosts: model.laneBoardMachines, refresh: refresh))
         }
     }
 }

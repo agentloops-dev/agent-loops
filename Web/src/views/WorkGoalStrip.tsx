@@ -8,7 +8,7 @@ import { usePlanningRows } from "./usePlanningRows";
 /** Work ▸ Goals (#8027): each goal, and the selected one's intended outcome, document and open issues in the work order. */
 export function WorkGoalsPage({ store }: { store: Store }) {
   return <WorkPlanningPage store={store} kind="goals" capability={Capability.workGoalStrip1} read={readGoals}
-    render={(items) => <WorkPlanningSplit kind="goals" records={items.map(goalRecord)} />} />;
+    render={(items, edit) => <WorkPlanningSplit kind="goals" records={items.map(goalRecord)} edit={edit} />} />;
 }
 
 async function readGoals(store: Store, project: string, host: string) {

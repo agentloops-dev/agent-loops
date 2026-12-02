@@ -9938,6 +9938,17 @@ export interface MachineLastHeard {
   heardAt?: WireDate;
 }
 
+/**
+ * machines/lastHeardAll (#7368): what each of the caller's offline machines last listed, in one
+ * call, by name. heard holds as many as fit in 8 MiB. notAsked counts the machines that did not
+ * fit. A client asks machines/lastHeard for one of those when it shows that machine. A machine that
+ * answers is not here. The client reads it live.
+ */
+export interface MachineLastHeardAll {
+  heard: MachineLastHeard[];
+  notAsked?: number;
+}
+
 /** A machine's LineageForecast in lineage/forecastAll (#5592). */
 export interface MachineLineageForecast {
   machine: MachineRef;
@@ -19569,6 +19580,7 @@ export interface Methods {
   "machines/install": { params: MachineInstall; result: JSONValue };
   "machines/joinRequests": { params: Empty; result: JoinRequest[] };
   "machines/lastHeard": { params: MachineRequest; result: MachineLastHeard };
+  "machines/lastHeardAll": { params: Empty; result: MachineLastHeardAll };
   "machines/link": { params: MachineLink; result: ControlMachine };
   "machines/list": { params: MachineListQuery; result: ControlMachine[] | MachineList };
   "machines/listKept": { params: KeptListQuery; result: KeptList };
@@ -20957,6 +20969,7 @@ export const Shapes: Record<string, { required: readonly string[]; optional: rea
   MachineLabelsRequest: { required: ["machines"], optional: ["set", "add", "remove"] },
   MachineLabelsResult: { required: ["changed"], optional: [] },
   MachineLastHeard: { required: ["host"], optional: ["folders", "agents", "heardAt"] },
+  MachineLastHeardAll: { required: ["heard"], optional: ["notAsked"] },
   MachineLineageForecast: { required: ["machine", "machineName", "forecast"], optional: [] },
   MachineLink: { required: ["host", "provider", "workspace"], optional: ["startWhenUsed", "stopWhenIdleMinutes", "trust"] },
   MachineList: { required: ["machines", "total", "counts"], optional: ["next"] },

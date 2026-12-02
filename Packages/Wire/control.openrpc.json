@@ -4776,6 +4776,31 @@
       }
     },
     {
+      "name": "machines/lastHeardAll",
+      "x-capability": "machines.last-heard/1",
+      "tags": [
+        {
+          "name": "web"
+        }
+      ],
+      "paramStructure": "by-name",
+      "params": [
+        {
+          "name": "params",
+          "required": true,
+          "schema": {
+            "$ref": "schema/core.schema.json#/definitions/Empty"
+          }
+        }
+      ],
+      "result": {
+        "name": "result",
+        "schema": {
+          "$ref": "schema/machines.schema.json#/definitions/MachineLastHeardAll"
+        }
+      }
+    },
+    {
       "name": "machines/link",
       "x-capability": "machines/1",
       "tags": [

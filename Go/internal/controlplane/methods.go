@@ -11,6 +11,7 @@ import (
 	"os"
 	"slices"
 	"sort"
+	"strconv"
 	"strings"
 	"sync"
 	"syscall"
@@ -165,6 +166,7 @@ var own = methodSet(
 	"machines/install",
 	"machines/joinRequests",
 	"machines/lastHeard",
+	"machines/lastHeardAll",
 	"machines/list",
 	"messages/conversationsAll",
 	"lineage/forecastAll",
@@ -594,6 +596,8 @@ func (m *Methods) Handle(method string, params json.RawMessage, from Caller) (an
 		return m.deletePreview(ctx, params, from)
 	case "machines/lastHeard":
 		return m.machineLastHeard(params)
+	case "machines/lastHeardAll":
+		return m.machinesLastHeardAll(ctx, from)
 	case "machines/versions":
 		return m.ownMachineVersions(ctx, params, from)
 	case "machines/agents":
@@ -982,6 +986,75 @@ func (m *Methods) machineLastHeard(params json.RawMessage) (any, error) {
 		return nil, fail(noSuchHost, "No machine is called %s.", host)
 	}
 	return m.s.copies.lastHeard(host), nil
+}
+
+// lastHeardAllBytes is the most machines/lastHeardAll sends (#7368). One refresh is one
+// call, at 1 machine and at 1,000. A machine that does not fit is counted in notAsked.
+// Its copy stays on machines/lastHeard.
+const lastHeardAllBytes = 8 << 20
+
+// machinesLastHeardAll is machines/lastHeardAll: every offline machine of the caller's,
+// by name, in one answer.
+func (m *Methods) machinesLastHeardAll(ctx context.Context, from Caller) (any, error) {
+	rows := m.offlineOwned(from)
+	return packLastHeard(len(rows), func(i int) map[string]any {
+		return m.s.copies.lastHeardUncached(ctx, rows[i].ID)
+	}), nil
+}
+
+// offlineOwned is the caller's machines that do not answer, by name, then id. The same
+// machines machines/list shows, and the ones a client used to ask machines/lastHeard for.
+func (m *Methods) offlineOwned(from Caller) []records.MachineRecord {
+	admin := m.s.isAdmin(m.callerPerson(from))
+	var rows []records.MachineRecord
+	for _, h := range m.records.Machines() {
+		if !((h.ControlOnly() && admin) || (!h.ControlOnly() && m.owns(from, h.ID))) {
+			continue
+		}
+		if m.hostAnswers(h.ID) {
+			continue
+		}
+		rows = append(rows, h)
+	}
+	sort.Slice(rows, func(i, j int) bool {
+		if rows[i].Name != rows[j].Name {
+			return rows[i].Name < rows[j].Name
+		}
+		return rows[i].ID < rows[j].ID
+	})
+	return rows
+}
+
+// hostAnswers is whether a client reads the machine live: online, or needs an update.
+func (m *Methods) hostAnswers(id string) bool {
+	state, _ := m.router.Described(id)["state"].(string)
+	return state == "online" || state == "needsUpdate"
+}
+
+type lastHeardBatch struct {
+	Heard    []json.RawMessage `json:"heard"`
+	NotAsked int               `json:"notAsked,omitempty"`
+}
+
+// packLastHeard reads only the prefix that fits and the first copy that overflows.
+// Reserve room for the result object, array and maximum omitted count before reading.
+func packLastHeard(count int, read func(int) map[string]any) lastHeardBatch {
+	answer := lastHeardBatch{Heard: []json.RawMessage{}}
+	size := len(`{"heard":[],"notAsked":}`) + len(strconv.Itoa(count))
+	for i := range count {
+		raw, err := json.Marshal(read(i))
+		next := size + len(raw)
+		if i > 0 {
+			next++ // comma between copies
+		}
+		if err != nil || next > lastHeardAllBytes {
+			answer.NotAsked = count - i
+			break
+		}
+		answer.Heard = append(answer.Heard, raw)
+		size = next
+	}
+	return answer
 }
 
 // ownMachineVersions is machines/versions: the Agents versions one of the caller's
