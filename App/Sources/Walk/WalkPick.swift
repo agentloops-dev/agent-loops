@@ -69,6 +69,10 @@ enum WalkPick {
                 }
             }
             opened = menu
+        } else if let control = found.reversed().lazy.compactMap({ segmented($0.element) }).first,
+                  let menu = control.menu(forSegment: control.segmentCount - 1) {
+            // A split button (#7903: the toolbar's New): its arrow's menu, as a pop-up's.
+            opened = menu
         } else if let menu = tracked {
             opened = menu
         } else {
@@ -103,6 +107,29 @@ enum WalkPick {
             hops += 1
         }
         return nil
+    }
+
+    /// The split button the element is or is in (#7903): a SwiftUI `Menu` with a primary
+    /// action draws one segmented control, the action's segment, then the arrow's.
+    static func segmented(_ element: WalkAX) -> NSSegmentedControl? {
+        var current: WalkAX? = element
+        var hops = 0
+        while let now = current, !now.isWindow, hops <= 6 {
+            if let control = now.object as? NSSegmentedControl ?? (now.object as? NSSegmentedCell)?.controlView as? NSSegmentedControl {
+                return control
+            }
+            current = now.parent
+            hops += 1
+        }
+        return nil
+    }
+
+    /// A split button's primary action, as a click on its first segment runs it.
+    static func pressPrimary(_ element: WalkAX) -> Bool {
+        guard let control = segmented(element), control.segmentCount > 1,
+              control.menu(forSegment: control.segmentCount - 1) != nil else { return false }
+        control.selectedSegment = 0
+        return control.sendAction(control.action, to: control.target)
     }
 
     /// The element, or the nearest above it, that is a menu button.
