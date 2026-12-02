@@ -61,48 +61,61 @@ func nextNumbers(vertices []*nextVertex) []int {
 
 func TestNextHeapDAG(t *testing.T) {
 	t.Parallel()
-	rng := rand.New(rand.NewPCG(8216, 1))
+	rng := rand.New(rand.NewPCG(8216, 1)) //nolint:gosec // G404: a fixed seed makes DAG test failures reproducible.
 	for range 40 {
-		const count = 40
-		nodes := make([]*nextVertex, count)
-		for i := range nodes {
-			nodes[i] = &nextVertex{key: nextKey{number: i, priority: rng.IntN(4)}, outside: rng.IntN(5) == 0}
-		}
-		for i, v := range nodes {
-			for _, dependent := range nodes[:i] {
-				if rng.IntN(8) == 0 {
-					linkNextVertices(v, dependent)
-				}
-			}
-		}
+		nodes := randomNextDAG(rng, 40)
 		nextEffectiveKeys(nodes)
-		plan := nextHeapOrder(nodes, false, count)
-		var ready []*nextVertex
-		positions := make(map[*nextVertex]int, count)
-		for i, v := range plan {
-			positions[v] = i
-			if v.incoming == 0 && !v.outside {
-				ready = append(ready, v)
-			}
-			if v.effective.key.compare(v.key) > 0 {
-				t.Fatal("effective key got worse")
-			}
-		}
-		for _, v := range nodes {
-			for _, dependent := range v.dependents {
-				if positions[v] >= positions[dependent] {
-					t.Fatal("dependent passed its blocker")
-				}
-			}
-		}
-		if !slices.Equal(ready, nextHeapOrder(nodes, true, count)) {
-			t.Fatal("ready order differs from the plan projection")
-		}
+		plan := nextHeapOrder(nodes, false, len(nodes))
+		checkNextDAG(t, nodes, plan)
+
 		rng.Shuffle(len(nodes), func(i, j int) { nodes[i], nodes[j] = nodes[j], nodes[i] })
 		nextEffectiveKeys(nodes)
-		if !slices.Equal(plan, nextHeapOrder(nodes, false, count)) {
+		if !slices.Equal(plan, nextHeapOrder(nodes, false, len(nodes))) {
 			t.Fatal("order changed after shuffling")
 		}
+	}
+}
+
+func randomNextDAG(rng *rand.Rand, count int) []*nextVertex {
+	nodes := make([]*nextVertex, count)
+	for i := range nodes {
+		nodes[i] = &nextVertex{key: nextKey{number: i, priority: rng.IntN(4)}, outside: rng.IntN(5) == 0}
+	}
+	for i, v := range nodes {
+		for _, dependent := range nodes[:i] {
+			if rng.IntN(8) == 0 {
+				linkNextVertices(v, dependent)
+			}
+		}
+	}
+	return nodes
+}
+
+func checkNextDAG(t *testing.T, nodes, plan []*nextVertex) {
+	t.Helper()
+	if len(plan) != len(nodes) {
+		t.Fatalf("placed %d of %d vertices", len(plan), len(nodes))
+	}
+	var ready []*nextVertex
+	positions := make(map[*nextVertex]int, len(nodes))
+	for i, v := range plan {
+		positions[v] = i
+		if v.incoming == 0 && !v.outside {
+			ready = append(ready, v)
+		}
+		if v.effective.key.compare(v.key) > 0 {
+			t.Fatal("effective key got worse")
+		}
+	}
+	for _, v := range nodes {
+		for _, dependent := range v.dependents {
+			if positions[v] >= positions[dependent] {
+				t.Fatal("dependent passed its blocker")
+			}
+		}
+	}
+	if !slices.Equal(ready, nextHeapOrder(nodes, true, len(nodes))) {
+		t.Fatal("ready order differs from the plan projection")
 	}
 }
 
