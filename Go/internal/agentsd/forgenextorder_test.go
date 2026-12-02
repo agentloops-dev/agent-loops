@@ -76,6 +76,22 @@ func TestNextHeapDAG(t *testing.T) {
 	}
 }
 
+func TestNextBlockedOrderKeepsTheReadyOrder(t *testing.T) {
+	first := &nextVertex{item: wire.ForgeItem{Node: wire.LineageNode{Ref: "first"}}, key: nextKey{number: 3}, readyRank: -1}
+	second := &nextVertex{item: wire.ForgeItem{Node: wire.LineageNode{Ref: "second"}}, key: nextKey{number: 1}, readyRank: -1}
+	blocker := &nextVertex{item: wire.ForgeItem{Node: wire.LineageNode{Ref: "blocker"}}, key: nextKey{number: 2}, readyRank: -1}
+	dependent := &nextVertex{item: wire.ForgeItem{Node: wire.LineageNode{Ref: "dependent"}}, key: nextKey{number: 0}, readyRank: -1}
+	for _, v := range []*nextVertex{first, second, blocker, dependent} {
+		v.effective = v
+	}
+	linkNextVertices(blocker, dependent)
+	ready := []wire.ForgeItem{first.item, second.item}
+	got := nextBlockedOrder([]*nextVertex{first, second, blocker, dependent}, ready, 4)
+	if !slices.Equal(got, []*nextVertex{first, second, blocker, dependent}) {
+		t.Fatalf("order = %v", nextNumbers(got))
+	}
+}
+
 func randomNextDAG(rng *rand.Rand, count int) []*nextVertex {
 	nodes := make([]*nextVertex, count)
 	for i := range nodes {
@@ -155,6 +171,49 @@ func TestForgeNextInheritsSnapshotKey(t *testing.T) {
 	defer gh.mu.Unlock()
 	if len(gh.blocked) != 1 || !slices.Equal(gh.blocked[0], []int{12, 13, 11}) {
 		t.Fatalf("wanted one confirmation of the selected rows, got %v", gh.blocked)
+	}
+}
+
+func TestForgeNextBlockedView(t *testing.T) {
+	t.Parallel()
+	d, _, gh, _ := forgeDaemon(t)
+	folder := agentsFolder(t, d)
+	repo := forgeRepo{"github", "alexec/agents"}
+	gh.open = []githubmcp.Item{planIssue(10, "open", "priority:high"), planIssue(12, "open", "priority:low")}
+	gh.blockers = map[int][]githubmcp.Ref{10: {{Repo: repo.path, Number: 12, Open: true}}}
+	st := d.lineage()
+	_, err := st.MergeSnapshot(lineage.Snapshot{Ref: repo.issue(10).Ref, Type: lineage.KindIssue, State: lineage.SnapshotOpen,
+		Title: "Dependent", Priority: "high"}, []wire.LineageLinkRequest{{To: repo.issue(12), Rel: lineage.RelBlockedBy}}, time.Now())
+	must(t, err)
+	must(t, st.PutSnapshot(lineage.Snapshot{Ref: repo.issue(12).Ref, Type: lineage.KindIssue, State: lineage.SnapshotOpen,
+		Title: "Blocker", Priority: "low"}))
+
+	got, err := d.forgeNext(t.Context(), wire.ForgeNextRequest{Folder: folder, Blocked: new(true)})
+	must(t, err)
+	if len(got.Rows) != 2 || got.Rows[0].Item.Node != repo.issue(12) || got.Rows[1].Item.Node != repo.issue(10) {
+		t.Fatalf("blocked rows = %v", nextRows(t, got))
+	}
+	if !got.Rows[0].Ready || got.Rows[0].OwnKey[0] != "priority low" || got.Rows[0].WaitsFor == nil {
+		t.Fatalf("ready blocker row = %+v", got.Rows[0])
+	}
+	dependent := got.Rows[1]
+	if dependent.Ready || len(dependent.WaitsFor) != 1 || dependent.WaitsFor[0].Ref != repo.issue(12).Ref || dependent.WaitsFor[0].Why != "open" {
+		t.Fatalf("blocked dependent row = %+v", dependent)
+	}
+	defaultView, err := d.forgeNext(t.Context(), wire.ForgeNextRequest{Folder: folder})
+	must(t, err)
+	var readyProjection []wire.LineageNode
+	for _, row := range got.Rows {
+		if row.Ready {
+			readyProjection = append(readyProjection, row.Item.Node)
+		}
+	}
+	var defaultRows []wire.LineageNode
+	for _, row := range defaultView.Rows {
+		defaultRows = append(defaultRows, row.Item.Node)
+	}
+	if !slices.Equal(readyProjection, defaultRows) {
+		t.Fatalf("ready projection %v != default rows %v", readyProjection, defaultRows)
 	}
 }
 

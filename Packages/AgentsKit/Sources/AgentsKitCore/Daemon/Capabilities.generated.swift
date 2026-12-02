@@ -111,6 +111,7 @@ public enum Capability {
     public static let forgeBoards1 = "forge.boards/1"
     public static let forgeCancelAutoMerge1 = "forge.cancel-auto-merge/1"
     public static let forgeImage1 = "forge.image/1"
+    public static let forgeNext2 = "forge.next/2"
     public static let forgeReady1 = "forge.ready/1"
     public static let forgeReleases1 = "forge.releases/1"
     public static let forge1 = "forge/1"
@@ -513,7 +514,7 @@ public enum Capability {
         "forge/labels": "forge-write/1",
         "forge/log": "forge-write/1",
         "forge/merge": "forge-write/1",
-        "forge/next": "forge/1",
+        "forge/next": "forge.next/2",
         "forge/plan": "forge/1",
         "forge/priority": "forge-write/1",
         "forge/pull": "forge/1",

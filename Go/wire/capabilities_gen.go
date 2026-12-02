@@ -110,6 +110,7 @@ const CapForgeAssign1 = "forge.assign/1"
 const CapForgeBoards1 = "forge.boards/1"
 const CapForgeCancelAutoMerge1 = "forge.cancel-auto-merge/1"
 const CapForgeImage1 = "forge.image/1"
+const CapForgeNext2 = "forge.next/2"
 const CapForgeReady1 = "forge.ready/1"
 const CapForgeReleases1 = "forge.releases/1"
 const CapForge1 = "forge/1"
@@ -512,7 +513,7 @@ var HostCapabilities = pairs([][2]string{
 	{"forge/labels", "forge-write/1"},
 	{"forge/log", "forge-write/1"},
 	{"forge/merge", "forge-write/1"},
-	{"forge/next", "forge/1"},
+	{"forge/next", "forge.next/2"},
 	{"forge/plan", "forge/1"},
 	{"forge/priority", "forge-write/1"},
 	{"forge/pull", "forge/1"},

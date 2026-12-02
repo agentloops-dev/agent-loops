@@ -5,6 +5,7 @@ import (
 	"container/heap"
 	"log/slog"
 	"slices"
+	"strings"
 
 	"github.com/agentloops-dev/agent-loops/Go/internal/lineage"
 	"github.com/agentloops-dev/agent-loops/Go/wire"
@@ -44,9 +45,11 @@ type nextVertex struct {
 	key        nextKey
 	effective  *nextVertex
 	dependents []*nextVertex
+	blockers   []wire.LineageNode
 	incoming   int
 	outside    bool
 	lanePlace  int
+	readyRank  int
 }
 
 func (d *Daemon) nextGraph(items []wire.ForgeItem) []*nextVertex {
@@ -56,7 +59,7 @@ func (d *Daemon) nextGraph(items []wire.ForgeItem) []*nextVertex {
 	for _, item := range items {
 		node := st.Canon(item.Node)
 		if nodes[node] == nil {
-			v := &nextVertex{item: item, key: makeNextKey(item, st)}
+			v := &nextVertex{item: item, key: makeNextKey(item, st), readyRank: -1}
 			nodes[node] = v
 			vertices = append(vertices, v)
 		}
@@ -64,6 +67,7 @@ func (d *Daemon) nextGraph(items []wire.ForgeItem) []*nextVertex {
 
 	for node, dependent := range nodes {
 		for _, edge := range st.ActiveFrom(node, lineage.RelBlockedBy) {
+			dependent.blockers = append(dependent.blockers, edge.To)
 			if blocker := nodes[edge.To]; blocker != nil {
 				blocker.dependents = append(blocker.dependents, dependent)
 				dependent.incoming++
@@ -73,6 +77,143 @@ func (d *Daemon) nextGraph(items []wire.ForgeItem) []*nextVertex {
 		}
 	}
 	return vertices
+}
+
+// nextBlockedOrder places every acyclic candidate after its candidate blockers. Cycles and
+// their descendants have no topological first row; append them in key order for inspection.
+func nextBlockedOrder(vertices []*nextVertex, ready []wire.ForgeItem, limit int) []*nextVertex {
+	byNode := make(map[wire.LineageNode]*nextVertex, len(vertices))
+	for _, v := range vertices {
+		byNode[v.item.Node] = v
+	}
+	for rank, item := range ready {
+		if v := byNode[item.Node]; v != nil {
+			v.readyRank = rank
+		}
+	}
+	topological := nextHeapOrder(vertices, false, len(vertices))
+	seen := make(map[*nextVertex]bool, len(topological))
+	for _, v := range topological {
+		seen[v] = true
+	}
+	var rest []*nextVertex
+	for _, v := range vertices {
+		if !seen[v] {
+			rest = append(rest, v)
+		}
+	}
+	slices.SortFunc(rest, func(a, b *nextVertex) int { return a.key.compare(b.key) })
+	order := append(topological, rest...)
+	return order[:min(limit, len(order))]
+}
+
+// nextCycleVertices identifies vertices left after Kahn's traversal. These cannot be placed
+// because they are in, or depend on, a blocker cycle.
+func nextCycleVertices(vertices []*nextVertex) map[wire.LineageNode]bool {
+	remaining := make(map[*nextVertex]int, len(vertices))
+	queue := make([]*nextVertex, 0, len(vertices))
+	for _, v := range vertices {
+		remaining[v] = v.incoming
+		if v.incoming == 0 {
+			queue = append(queue, v)
+		}
+	}
+	for i := 0; i < len(queue); i++ {
+		for _, d := range queue[i].dependents {
+			remaining[d]--
+			if remaining[d] == 0 {
+				queue = append(queue, d)
+			}
+		}
+	}
+	cyclic := map[wire.LineageNode]bool{}
+	for _, v := range vertices {
+		if remaining[v] > 0 {
+			cyclic[v.item.Node] = true
+		}
+	}
+	return cyclic
+}
+
+func (d *Daemon) nextWaitsFor(v *nextVertex, cyclic map[wire.LineageNode]bool) []wire.ForgeNextWait {
+	st := d.lineage()
+	waits := make([]wire.ForgeNextWait, 0, len(v.blockers))
+	for _, node := range v.blockers {
+		if wait, ok := d.nextWait(st, node, cyclic); ok {
+			waits = append(waits, wait)
+		}
+	}
+	slices.SortFunc(waits, func(a, b wire.ForgeNextWait) int { return strings.Compare(a.Ref, b.Ref) })
+	return waits
+}
+
+func (d *Daemon) nextWait(st lineage.Store, node wire.LineageNode, cyclic map[wire.LineageNode]bool) (wire.ForgeNextWait, bool) {
+	snapshot, exists := st.Snapshot(node.Ref)
+	if exists && snapshot.State != lineage.SnapshotOpen {
+		return wire.ForgeNextWait{}, false
+	}
+	why, title := "open", node.Ref
+	if exists {
+		title = snapshot.Title
+		if snapshot.OnHold {
+			why = "onHold"
+		}
+	}
+	if cyclic[node] {
+		why = "cycle"
+	}
+	if title == "" {
+		title = node.Ref
+	}
+	return wire.ForgeNextWait{Ref: node.Ref, Title: title, Why: why, WorkedOn: d.nextWaitWorkers(st, node)}, true
+}
+
+func (d *Daemon) nextWaitWorkers(st lineage.Store, node wire.LineageNode) []wire.ForgeNextWorker {
+	workers := []wire.ForgeNextWorker{}
+	for _, edge := range st.Reverse(node) {
+		if worker, ok := d.nextWaitWorker(st, edge); ok {
+			workers = append(workers, worker)
+		}
+	}
+	return workers
+}
+
+func (d *Daemon) nextWaitWorker(st lineage.Store, edge wire.LineageLink) (wire.ForgeNextWorker, bool) {
+	kind := ""
+	if edge.From.Kind == lineage.KindSession && edge.Rel == lineage.RelWorksOn {
+		kind = "session"
+	}
+	if edge.From.Kind == lineage.KindPR && (edge.Rel == lineage.RelFixes || edge.Rel == lineage.RelCloses) {
+		kind = "pr"
+	}
+	if kind == "" {
+		return wire.ForgeNextWorker{}, false
+	}
+	snapshot, exists := st.Snapshot(edge.From.Ref)
+	if kind == "pr" && (!exists || snapshot.State != lineage.SnapshotOpen) {
+		return wire.ForgeNextWorker{}, false
+	}
+	name := edge.From.Ref
+	if exists && snapshot.Title != "" {
+		name = snapshot.Title
+	}
+	if kind == "session" {
+		name = d.nextSessionName(edge.From)
+	}
+	return wire.ForgeNextWorker{Kind: kind, Ref: edge.From.Ref, Name: name}, true
+}
+
+func (d *Daemon) nextSessionName(node wire.LineageNode) string {
+	for _, agent := range d.Store.Agents() {
+		if d.sessionNode(agent.ID) != node || agent.State == wire.AgentStateArchived {
+			continue
+		}
+		if agent.Title != nil && *agent.Title != "" {
+			return *agent.Title
+		}
+		return string(agent.ID)
+	}
+	return node.Ref
 }
 
 // nextEffectiveKeys visits the acyclic part of the graph in reverse dependency order.
@@ -118,7 +259,11 @@ func (h nextHeap) Len() int      { return len(h) }
 func (h nextHeap) Swap(i, j int) { h[i], h[j] = h[j], h[i] }
 func (h nextHeap) Less(i, j int) bool {
 	a, b := h[i], h[j]
-	return cmp.Or(cmp.Compare(a.effective.key.hold, b.effective.key.hold),
+	ready := cmp.Compare(a.readyRank, b.readyRank)
+	if a.readyRank < 0 || b.readyRank < 0 {
+		ready = cmp.Compare(boolRank(b.readyRank >= 0), boolRank(a.readyRank >= 0))
+	}
+	return cmp.Or(ready, cmp.Compare(a.effective.key.hold, b.effective.key.hold),
 		cmp.Compare(min(a.lanePlace, a.effective.lanePlace), min(b.lanePlace, b.effective.lanePlace)),
 		a.effective.key.compare(b.effective.key), a.key.compare(b.key)) < 0
 }
