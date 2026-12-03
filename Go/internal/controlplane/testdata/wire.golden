@@ -137,7 +137,8 @@ control/status
     "user/5",
     "user/6",
     "user/7",
-    "user/8"
+    "user/8",
+    "work.lead-targets/1"
   ],
   "maturity": {},
   "required": {
@@ -433,7 +434,8 @@ control/status
     "user/5",
     "user/6",
     "user/7",
-    "user/8"
+    "user/8",
+    "work.lead-targets/1"
   ],
   "maturity": {},
   "required": {
