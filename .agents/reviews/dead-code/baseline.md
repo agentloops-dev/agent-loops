@@ -153,3 +153,22 @@ Added 2026-10-29 (`2026-10-29.md`, the first complete `GOOS=darwin -test` scan):
   `legacyDigest`, `browser.go` `endLeftover`'s retired profile and `lineageplanning.go`'s
   legacy planning path: readers of older records, in D5 (#6023). Not dead
   (added 2026-12-01).
+
+Added 2026-12-03:
+
+- `AppModel.swift`, `RemoteModel+Machines.swift` and
+  `Web/src/model/store/hostLifecycle.ts` offline machine lookups: all three
+  use `machines/lastHeard` when the control plane does not offer the new
+  bulk method. The capability check can select either path.
+- `Go/internal/agentsd/admissionplaces.go` `admissionSnapshot` and
+  `projectPlaces`: `helpers.go` uses helper limits until project admission
+  governs the folder. This includes new projects that have not enabled it.
+  `legacyPendingStart` filters placeholder records from the current count.
+- `Shared/UI/Work/WorkAutopilotView.swift` `WorkAutopilotHeld.withLog` and
+  `Web/src/views/WorkNext.tsx` `withLog`: retain Autopilot status when a
+  daemon cannot serve the separate activity log. Both have page callers.
+- `Go/internal/controlplane/capabilities.go` `updateTo`: called from the
+  machines list to set the update target when the host runs an older build.
+- `Go/internal/agentsd/workflowfile.go` `workflowFileReads`:
+  `workflowstatusreads_test.go` reads the counter to check the bound on
+  file reads. The counter records live reads in `readWorkflowFile`.
