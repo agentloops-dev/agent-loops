@@ -19708,6 +19708,15 @@ const WeekdayThu Weekday = "thu"
 const WeekdayFri Weekday = "fri"
 const WeekdaySat Weekday = "sat"
 
+// work/confirm-lead (#8108), Confirm existing lead: make session the target's one lead, the lead it has or a session that claims it. The other claims leave the target's record; their sessions and work stay as they are. folder is a folder on this machine: its project (else the folder) is the scope.
+type WorkConfirmLeadRequest struct {
+	Target LeadTarget `json:"target"`
+
+	Folder URL `json:"folder"`
+
+	Session UUID `json:"session"`
+}
+
 type WorkGoalStatus string
 
 const WorkGoalStatusNoIssues WorkGoalStatus = "noIssues"
@@ -19859,12 +19868,29 @@ type WorkLead struct {
 	UpdatedAt Date `json:"updatedAt"`
 }
 
-// work/lead's answer (#8105): the target's lead, or none when the target has none or only an ended one more than 90 days old.
+// work/lead's answer (#8105, #8108): the target's lead, or none when the target has none or only an ended one more than 90 days old. autopilot says Autopilot may start and restart this issue's lead: the person chose it (work/set-issue-lead-autopilot), or the old Autopilot's open work was brought in at the cutover; a start by hand needs no such choice. conflicts are other sessions that claim the target, found when the old leads were brought in: the target takes no new start until a person confirms one lead (work/confirm-lead); both sessions and their work stay. cutover says every machine of the scope brought its old leads in, so every start goes through the target records; until then waitingFor names the machines not yet heard from, and a start is deferred.
 type WorkLeadAnswer struct {
 	Lead *WorkLead `json:"lead,omitzero"`
+
+	Autopilot *bool `json:"autopilot,omitzero"`
+
+	Conflicts []WorkLeadClaim `json:"conflicts,omitzero"`
+
+	Cutover *bool `json:"cutover,omitzero"`
+
+	WaitingFor []string `json:"waitingFor,omitzero"`
 }
 
-// Why work/start-lead started nothing (#8105). full: the scope has its 2,000 lead records, and the current leads stay; closed: the target is closed, deleted or not there; unavailable: the scope's authority (the control plane, for a project joined to one) cannot be reached now, so the start is deferred: nothing was reserved, and the same call again (the same request ID) may start it; invalid: the call is not one that can start a lead.
+// A session that claims a target it does not lead (#8108): an old lead session brought in when the target had another lead already. machine is the machine it is on.
+type WorkLeadClaim struct {
+	Session UUID `json:"session"`
+
+	Machine string `json:"machine"`
+
+	State WorkLeadState `json:"state"`
+}
+
+// Why work/start-lead started nothing (#8105). full: the scope has its 2,000 lead records, and the current leads stay; closed: the target is closed, deleted or not there; unavailable: the scope's authority (the control plane, for a project joined to one) cannot be reached now, so the start is deferred: nothing was reserved, and the same call again (the same request ID) may start it; invalid: the call is not one that can start a lead; deferred (#8108): a machine of the project has not brought its old leads in yet, so a start could make a second lead, and nothing was reserved; conflict (#8108): two sessions claim the target, and a person confirms one with work/confirm-lead first.
 type WorkLeadRefusal struct {
 	Code string `json:"code"`
 
@@ -19919,6 +19945,15 @@ type WorkReport struct {
 	At Date `json:"at"`
 
 	Block *Block `json:"block,omitzero"`
+}
+
+// work/set-issue-lead-autopilot (#8108): the person's choice whether Autopilot may start and restart this issue's lead in the background. A label never makes this choice, and a start by hand needs none. target is an issue. folder is a folder on this machine: its project (else the folder) is the scope.
+type WorkSetIssueLeadAutopilotRequest struct {
+	Target LeadTarget `json:"target"`
+
+	Folder URL `json:"folder"`
+
+	Autopilot bool `json:"autopilot"`
 }
 
 // work/start-lead's answer (#8105): the target's lead (started says this call made it; a lead already there or queued, from any start path or any folder of the project, comes back with started false), or why nothing started.

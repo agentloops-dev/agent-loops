@@ -995,6 +995,12 @@ func upperFirst(s string) string {
 // startSession does, so a start_session landing between the check and the start cannot take the
 // place (#8112). It returns the refusal as an error when the folder has no place.
 func (d *Daemon) startWithinLimits(folder string, r wire.StartRequest) (wire.UUID, error) {
+	return d.startWithinLimitsBy(folder, r, startedBy{owner: wire.SessionLabelOwnerAgent})
+}
+
+// startWithinLimitsBy is startWithinLimits for the start by (a lead's start through its target
+// carries its reserved ID and target, #8108).
+func (d *Daemon) startWithinLimitsBy(folder string, r wire.StartRequest, by startedBy) (wire.UUID, error) {
 	scope := limitScope(folder)
 	d.queueMu.Lock()
 	if !d.hasProjectAdmission(folder) {
@@ -1013,5 +1019,5 @@ func (d *Daemon) startWithinLimits(folder string, r wire.StartRequest) (wire.UUI
 		d.reservedHelpers[scope]--
 		d.queueMu.Unlock()
 	}()
-	return d.startFor(r, startedBy{owner: wire.SessionLabelOwnerAgent})
+	return d.startFor(r, by)
 }

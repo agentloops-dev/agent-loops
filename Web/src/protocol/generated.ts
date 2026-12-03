@@ -18584,6 +18584,18 @@ export type Weekday =
   | "fri"
   | "sat";
 
+/**
+ * work/confirm-lead (#8108), Confirm existing lead: make session the target's one lead, the lead it
+ * has or a session that claims it. The other claims leave the target's record; their sessions and
+ * work stay as they are. folder is a folder on this machine: its project (else the folder) is the
+ * scope.
+ */
+export interface WorkConfirmLeadRequest {
+  target: LeadTarget;
+  folder: URLString;
+  session: UUID;
+}
+
 export type WorkGoalStatus =
   | "noIssues"
   | "unknown"
@@ -18729,11 +18741,31 @@ export interface WorkLead {
 }
 
 /**
- * work/lead's answer (#8105): the target's lead, or none when the target has none or only an ended
- * one more than 90 days old.
+ * work/lead's answer (#8105, #8108): the target's lead, or none when the target has none or only an
+ * ended one more than 90 days old. autopilot says Autopilot may start and restart this issue's
+ * lead: the person chose it (work/set-issue-lead-autopilot), or the old Autopilot's open work was
+ * brought in at the cutover; a start by hand needs no such choice. conflicts are other sessions
+ * that claim the target, found when the old leads were brought in: the target takes no new start
+ * until a person confirms one lead (work/confirm-lead); both sessions and their work stay. cutover
+ * says every machine of the scope brought its old leads in, so every start goes through the target
+ * records; until then waitingFor names the machines not yet heard from, and a start is deferred.
  */
 export interface WorkLeadAnswer {
   lead?: WorkLead;
+  autopilot?: boolean;
+  conflicts?: WorkLeadClaim[];
+  cutover?: boolean;
+  waitingFor?: string[];
+}
+
+/**
+ * A session that claims a target it does not lead (#8108): an old lead session brought in when the
+ * target had another lead already. machine is the machine it is on.
+ */
+export interface WorkLeadClaim {
+  session: UUID;
+  machine: string;
+  state: WorkLeadState;
 }
 
 /**
@@ -18741,10 +18773,13 @@ export interface WorkLeadAnswer {
  * current leads stay; closed: the target is closed, deleted or not there; unavailable: the scope's
  * authority (the control plane, for a project joined to one) cannot be reached now, so the start is
  * deferred: nothing was reserved, and the same call again (the same request ID) may start it;
- * invalid: the call is not one that can start a lead.
+ * invalid: the call is not one that can start a lead; deferred (#8108): a machine of the project
+ * has not brought its old leads in yet, so a start could make a second lead, and nothing was
+ * reserved; conflict (#8108): two sessions claim the target, and a person confirms one with
+ * work/confirm-lead first.
  */
 export interface WorkLeadRefusal {
-  code: "full" | "closed" | "unavailable" | "invalid";
+  code: "full" | "closed" | "unavailable" | "invalid" | "deferred" | "conflict";
   message: string;
 }
 
@@ -18778,6 +18813,18 @@ export interface WorkReport {
   message: string;
   at: WireDate;
   block?: Block;
+}
+
+/**
+ * work/set-issue-lead-autopilot (#8108): the person's choice whether Autopilot may start and
+ * restart this issue's lead in the background. A label never makes this choice, and a start by hand
+ * needs none. target is an issue. folder is a folder on this machine: its project (else the folder)
+ * is the scope.
+ */
+export interface WorkSetIssueLeadAutopilotRequest {
+  target: LeadTarget;
+  folder: URLString;
+  autopilot: boolean;
 }
 
 /**
@@ -21891,6 +21938,7 @@ export const Shapes: Record<string, { required: readonly string[]; optional: rea
   WebPushSubscription: { required: [], optional: ["endpoint", "p256dh", "auth"] },
   WebRemoteStatus: { required: ["port", "served"], optional: ["reason", "detail"] },
   WebServe: { required: ["on"], optional: [] },
+  WorkConfirmLeadRequest: { required: ["target", "folder", "session"], optional: [] },
   WorkGoalStrip: { required: ["goals", "resolving"], optional: [] },
   WorkGoalStripRequest: { required: ["project"], optional: [] },
   WorkGoalSummary: { required: ["ref", "title", "done", "total", "open", "blocked", "unresolved", "status"], optional: ["issueRefs", "description", "document", "docRef", "readyCount", "issues"] },
@@ -21902,10 +21950,12 @@ export const Shapes: Record<string, { required: readonly string[]; optional: rea
   WorkLaneName: { required: ["ref", "title"], optional: [] },
   WorkLaneSession: { required: ["id", "title", "state"], optional: [] },
   WorkLead: { required: ["target", "session", "machine", "state", "version", "updatedAt"], optional: [] },
-  WorkLeadAnswer: { required: [], optional: ["lead"] },
+  WorkLeadAnswer: { required: [], optional: ["lead", "autopilot", "conflicts", "cutover", "waitingFor"] },
+  WorkLeadClaim: { required: ["session", "machine", "state"], optional: [] },
   WorkLeadRefusal: { required: ["code", "message"], optional: [] },
   WorkLeadRequest: { required: ["target", "folder"], optional: [] },
   WorkReport: { required: ["outcome", "message", "at"], optional: ["block"] },
+  WorkSetIssueLeadAutopilotRequest: { required: ["target", "folder", "autopilot"], optional: [] },
   WorkStartLead: { required: [], optional: ["lead", "started", "refusal"] },
   WorkStartLeadRequest: { required: ["target", "folder", "requestId"], optional: ["start", "runtimeId"] },
   WorkTimeline: { required: ["epics", "releases"], optional: ["timeZone", "backtest", "errors", "partial", "schedule", "scopes"] },
