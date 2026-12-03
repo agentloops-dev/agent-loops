@@ -92,7 +92,7 @@ func TestAutopilotStartRechecksLimit(t *testing.T) {
 
 	before := len(d.Store.AgentsIn(folder))
 	item := wire.ForgeItem{Node: wire.LineageNode{Kind: "issue", Ref: "github:issue:alexec/agents#600"}, Title: "Issue"}
-	if _, err := d.autopilotStartLane(t.Context(), folder, item); err == nil {
+	if _, _, err := d.autopilotStartLane(t.Context(), folder, item); err == nil {
 		t.Fatal("the lane started over the limit")
 	}
 	if got := len(d.Store.AgentsIn(folder)); got != before {

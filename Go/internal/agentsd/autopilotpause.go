@@ -124,6 +124,7 @@ func (d *Daemon) autopilotPause(folder, ref string, kind wire.AutopilotRowKind, 
 	if err := d.autopilotNote(folder, wire.AutopilotRow{Ref: ref, Kind: kind, State: wire.AutopilotRowStatePaused, Reason: why}); err != nil || !first {
 		return
 	}
+	d.autopilotRecordPause(folder, ref, kind, why)
 	agent, ok := d.autopilotNoticeAgent(folder, lead)
 	if ok {
 		id := autopilotNoticeKey + folder + "\t" + ref
@@ -144,7 +145,10 @@ func (d *Daemon) autopilotResume(folder, ref string, kind wire.AutopilotRowKind,
 	if d.autopilotRowState(folder, ref) != wire.AutopilotRowStatePaused {
 		return
 	}
-	_ = d.autopilotNote(folder, wire.AutopilotRow{Ref: ref, Kind: kind, State: wire.AutopilotRowStateWaiting, Reason: why})
+	if err := d.autopilotNote(folder, wire.AutopilotRow{Ref: ref, Kind: kind, State: wire.AutopilotRowStateWaiting, Reason: why}); err != nil {
+		return
+	}
+	d.autopilotRecordResume(folder, ref, kind, why, 0)
 }
 
 // autopilotNoticeAgent is the session a notice goes on: the epic's lead, else the newest session of

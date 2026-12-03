@@ -2,7 +2,7 @@ import { Capability } from "../protocol/capabilities.generated";
 import { WorkPlanningPage } from "./WorkPlanningPage";
 import type { Store } from "../model/store";
 import type { WorkLaneColumn } from "../protocol/generated";
-import { type PlanningRecord, WorkPlanningSplit } from "./WorkPlanningSplit";
+import { type PlanningRecord, readyLine, WorkPlanningSplit } from "./WorkPlanningSplit";
 import { usePlanningRows } from "./usePlanningRows";
 
 async function readLanes(store: Store, project: string, host: string) {
@@ -24,7 +24,7 @@ export function laneRecord(lane: WorkLaneColumn): PlanningRecord {
   return {
     ref: lane.ref,
     title: lane.title,
-    line: lane.issues.length === 1 ? "1 open issue" : `${lane.issues.length} open issues`,
+    line: lane.readyCount === undefined ? undefined : readyLine(lane.readyCount),
     description: lane.description,
     document: lane.document,
     docRef: lane.docRef,

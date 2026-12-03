@@ -3832,6 +3832,10 @@
           "type": "string",
           "description": "The goal's document as Docs names it (`<forge>:doc:<repo>#<path>`, #8175): a relative link in its Markdown is read against the path after `#`. Absent when the host could not read the document."
         },
+        "readyCount": {
+          "type": "integer",
+          "description": "Open issues that are neither on hold nor blocked. Absent when the result is incomplete."
+        },
         "issues": {
           "type": "array",
           "description": "The goal's open issues, in the work order of forge/next (#8027). Each one's blockers are empty.",
@@ -3911,6 +3915,10 @@
         },
         "title": {
           "type": "string"
+        },
+        "readyCount": {
+          "type": "integer",
+          "description": "Open matches that are neither on hold nor blocked. Absent when the result is incomplete."
         },
         "issues": {
           "type": "array",

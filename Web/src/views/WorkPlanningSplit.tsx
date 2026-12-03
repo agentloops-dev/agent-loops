@@ -19,8 +19,8 @@ import { OnHoldChip, PriorityChip } from "./WorkParts";
 export interface PlanningRecord {
   ref: string;
   title: string;
-  /** The row's second line: "2 of 5 done · In progress", "3 open issues". */
-  line: string;
+  /** The ready count, when the issue rows are available. */
+  line?: string | undefined;
   description?: string | undefined;
   document?: string | undefined;
   issues: WorkLaneIssue[];
@@ -28,6 +28,10 @@ export interface PlanningRecord {
   note?: string | undefined;
   /** The document as Docs names it (`<forge>:doc:<repo>#<path>`), which a relative link in it is read against (#8175). */
   docRef?: string | undefined;
+}
+
+export function readyLine(count: number): string {
+  return count === 1 ? "1 issue ready" : `${count} issues ready`;
 }
 
 /** A relative link in the document opens the document it names in Docs (#8175); with no ref, it stays words. */
@@ -55,7 +59,7 @@ export function WorkPlanningSplit({ kind, records, edit }: { kind: "goals" | "la
               aria-current={record.ref === selected?.ref ? "true" : undefined}
               onClick={() => { setSelection(record.ref); setOpened(true); }}>
               <strong>{record.title}</strong>
-              <span>{record.line}</span>
+              {record.line && <span>{record.line}</span>}
             </button>
           </li>
         ))}
@@ -121,14 +125,8 @@ function PlanningIssue({ issue, edit }: { issue: WorkLaneIssue; edit: PlanningEd
       <a href={routeHash({ nav: "work", section: "issue", item: issue.ref })}>{issue.title || issue.ref}</a>
       <div class="work-lane-tags">
         <span class="work-planning-ref">{shortRef(issue.ref)}</span>
-        {/* Its state as Work ▸ Next shows it (#8027): the priority, on hold, then blocked. */}
         <PriorityChip priority={shown.priority} />
         <OnHoldChip onHold={shown.onHold} />
-        {issue.blocked && <span>Blocked</span>}
-        {issue.blockers.map((blocker) => [
-          blocker.unresolved && <span key={blocker.ref}>Blocker pending · {shortRef(blocker.ref)}</span>,
-          ...blocker.lanes.map((lane) => <span key={`${blocker.ref} ${lane.ref}`}>Blocked by {lane.title}</span>),
-        ])}
       </div>
       {problem && <p class="work-planning-note" role="alert">{problem}</p>}
       {/* Its open sessions (#8027): the title and the state, as the Plan's lead line says them. */}

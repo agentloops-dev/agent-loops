@@ -157,6 +157,7 @@ const CapHostWire1 = "host.wire/1"
 const CapHostsJoin1 = "hosts.join/1"
 const CapImageHosts1 = "image-hosts/1"
 const CapLineageComment1 = "lineage.comment/1"
+const CapLineageEpicEstimate1 = "lineage.epic-estimate/1"
 const CapLineageEstimate1 = "lineage.estimate/1"
 const CapLineageFigures1 = "lineage.figures/1"
 const CapLineageForecast1 = "lineage.forecast/1"
@@ -368,6 +369,7 @@ var HostCapabilities = pairs([][2]string{
 	{"auto/preview", "auto/1"},
 	{"auto/set", "auto/1"},
 	{"auto/state", "auto/1"},
+	{"autopilot/log", "autopilot/1"},
 	{"autopilot/resume", "autopilot/1"},
 	{"autopilot/set", "autopilot/1"},
 	{"autopilot/status", "autopilot/1"},
@@ -536,6 +538,7 @@ var HostCapabilities = pairs([][2]string{
 	{"lineage/link", "lineage/1"},
 	{"lineage/links", "lineage/1"},
 	{"lineage/sessions", "lineage.sessions/1"},
+	{"lineage/setEpicEstimate", "lineage.epic-estimate/1"},
 	{"lineage/walk", "lineage/1"},
 	{"lock/hello", "host.lock/3"},
 	{"mac/open", "mac/1"},

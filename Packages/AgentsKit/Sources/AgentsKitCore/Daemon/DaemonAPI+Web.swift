@@ -359,6 +359,8 @@ public extension DaemonAPI {
                     kind: .hostRequest),
                 Row(Method.lineageEstimate, params: LineageEstimateRequest.self, result: LineageEstimate.self,
                     kind: .hostRequest),
+                Row(Method.lineageSetEpicEstimate, params: LineageSetEpicEstimateRequest.self, result: LineageEstimateKept.self,
+                    kind: .hostRequest),
                 Row(Method.lineageForecast, params: LineageForecastRequest.self, result: LineageForecast.self,
                     kind: .hostRequest),
                 // A release's Lineage panel on the web page (#4423).
@@ -499,6 +501,7 @@ public extension DaemonAPI {
                 Row(Method.foldersSetPRCostComment, params: SetPRCostCommentRequest.self, result: FolderSummary.self,
                     kind: .hostRequest),
                 // Autopilot in Project Settings (#5904), as the window's has it.
+                Row(Method.autopilotLog, params: AutopilotRequest.self, result: AutopilotLog.self, kind: .hostRequest),
                 Row(Method.autopilotSet, params: AutopilotSetRequest.self, result: AutopilotStatus.self, kind: .hostRequest),
                 Row(Method.autopilotStatus, params: AutopilotRequest.self, result: AutopilotStatus.self, kind: .hostRequest),
                 Row(Method.autopilotResume, params: AutopilotResumeRequest.self, result: AutopilotStatus.self, kind: .hostRequest),

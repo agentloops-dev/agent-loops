@@ -1,7 +1,7 @@
 // Part of the Store (#5384): runtimesAccounts.
 import { folderPath as hostedFolderPath, healthTally, personalServers } from "../hostedMCP";
 import { batch } from "@preact/signals";
-import type { AutopilotMode, AutopilotStatus, HelperLimits, DiskThresholds, NotCommittedResponse, AccountProfile, RuntimeAccount, RuntimeSignInStep, RuntimeStatus, UUID, AutoMachinePick, AutoPreview, AutoPreviewRequest, AutoSettings, ClientPermissionMode, Levels, ModelLevel, PermissionLevel, DirectoryListing, MCPHealthSnapshot, MCPToolsAnswer, ConnectorToolLevel, WorkflowHours, ClientPermissionSettings, PRCostComment, Connection } from "../../protocol/generated";
+import type { AutopilotLog, AutopilotMode, AutopilotStatus, HelperLimits, DiskThresholds, NotCommittedResponse, AccountProfile, RuntimeAccount, RuntimeSignInStep, RuntimeStatus, UUID, AutoMachinePick, AutoPreview, AutoPreviewRequest, AutoSettings, ClientPermissionMode, Levels, ModelLevel, PermissionLevel, DirectoryListing, MCPHealthSnapshot, MCPToolsAnswer, ConnectorToolLevel, WorkflowHours, ClientPermissionSettings, PRCostComment, Connection } from "../../protocol/generated";
 import { endedConnections, endedLine, hasEnded } from "../connectorSetup";
 import { describe } from "../errors";
 import { freeProjectName } from "../projectSettings";
@@ -35,6 +35,10 @@ export const runtimesAccountsMethods = {
   async setFolderWorkingHours(this: Store, host: string, folder: string, hours: WorkflowHours | undefined): Promise<void> {
     const summary = await this.link.call("folders/setWorkingHours", { folder: folder as never, ...(hours ? { hours } : {}) }, host);
     this.upsertFolder(summary, host);
+  },
+  /** What Autopilot started, paused, resumed or skipped (#8185). Throws a refusal. */
+  autopilotLog(this: Store, host: string, folder: string): Promise<AutopilotLog> {
+    return this.link.call("autopilot/log", { folder: folder as never }, host);
   },
   /** What Autopilot did in a folder and why each item waits (#5904, #5898). Throws a refusal. */
   autopilotStatus(this: Store, host: string, folder: string): Promise<AutopilotStatus> {

@@ -192,7 +192,7 @@ struct RemoteSidebar: View {
                 // Only with Work's flag on (#6572): off, no list is read ahead either.
                 if model.flags.isOn(.work) {
                     Section(isExpanded: $showsWork) {
-                        ForEach(WorkList.Kind.allCases.filter { $0 != .deploy && $0 != .next }) { kind in
+                        ForEach(WorkList.Kind.allCases.filter { $0 != .deploy && $0 != .next && $0 != .autopilot }) { kind in
                             HStack { Text(kind.title); Spacer() }
                                 .accessibilityHint(kind.sidebarHelp)
                                 .activityIcon(kind.sidebarIcon).appText(.supporting).paperTag(SidebarItem.work(kind))

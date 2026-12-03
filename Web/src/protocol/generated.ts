@@ -1637,6 +1637,54 @@ export interface AutoSkip {
 }
 
 /**
+ * The newest Autopilot decisions for a folder (#8185): at most 500 entries, the newest first,
+ * covering the last 200 runs. A run that started nothing is one entry, and only when its reason
+ * changed.
+ */
+export interface AutopilotLog {
+  entries: AutopilotLogEntry[];
+  /** When the daemon last wrote the log. The page shows the time of its own read. */
+  updated?: WireDate;
+}
+
+export interface AutopilotLogEntry {
+  /** When this decision was recorded. */
+  at: WireDate;
+  kind: AutopilotLogKind;
+  /**
+   * Why: `top of forge/next`, `place N in forge/next`, `limit open-prs (7/7)`, `capacity near`,
+   * `main red`, or empty when a resume names no reason.
+   */
+  reason: string;
+  /**
+   * The run this decision belongs to. Entries of one run share it, so the last 200 runs stay
+   * together.
+   */
+  run: WireDate;
+  /**
+   * The issue or epic, as the forge names it (#123). `main` when the decision is about main. Absent
+   * when a skip names no item.
+   */
+  ref?: string;
+  /** Lead or lane. Absent when a skip names no item. `main` is a ref, not a role. */
+  role?: AutopilotRowKind;
+  /** The session this decision started. Absent for a skip, a pause or a resume. */
+  session?: UUID;
+  /** Its place in forge/next, 1 at the top. Absent when the decision names no rank. */
+  place?: number;
+  /** The machine a lane started on, when that machine is not this one. Absent otherwise. */
+  machine?: string;
+}
+
+/** What one Autopilot decision did (#8185). */
+export type AutopilotLogKind =
+  | "paused"
+  | "resumed"
+  | "skipped"
+  | "startedLane"
+  | "startedLead";
+
+/**
  * What Autopilot starts in a folder (#5898, epic #5897). Off starts nothing; high starts only work
  * whose priority is high; on starts any ready work. Absent is off.
  */
@@ -7952,8 +8000,10 @@ export interface LineageEstimateDates {
  * Reports ▸ Value can say how often the range held the actual.
  */
 export interface LineageEstimateKept {
-  /** The start of work it was made for: the history is the issues merged before it. */
+  /** The start of work for a calculated estimate, or the time the client set the estimate. */
   at: WireDate;
+  /** Who set this estimate. When present, at is the time they set it. */
+  setBy?: string;
   /**
    * level, type or all, as LineageEstimate.matchedBy; absent for an epic and with too few closed
    * issues.
@@ -8471,6 +8521,14 @@ export interface LineageSessionsOnRequest {
  */
 export interface LineageSessionsRequest {
   number: number;
+}
+
+export interface LineageSetEpicEstimateRequest {
+  node: LineageNode;
+  /** A positive amount in US dollars. */
+  dollars: number;
+  /** Hours of work. Zero or more. */
+  hours: number;
 }
 
 /**
@@ -18462,6 +18520,8 @@ export interface WorkGoalSummary {
    * document.
    */
   docRef?: string;
+  /** Open issues that are neither on hold nor blocked. Absent when the result is incomplete. */
+  readyCount?: number;
   /**
    * The goal's open issues, in the work order of forge/next (#8027). Each one's blockers are empty.
    */
@@ -18487,6 +18547,8 @@ export interface WorkLaneBoardRequest {
 export interface WorkLaneColumn {
   ref: string;
   title: string;
+  /** Open matches that are neither on hold nor blocked. Absent when the result is incomplete. */
+  readyCount?: number;
   issues: WorkLaneIssue[];
   incomplete: boolean;
   /** The lane's rationale as Markdown (#8027). Absent when the host could not read the document. */
@@ -19383,6 +19445,7 @@ export interface Methods {
   "auto/preview": { params: AutoPreviewRequest; result: AutoPreview };
   "auto/set": { params: AutoSettings; result: AutoSettings };
   "auto/state": { params: Empty; result: AutoSettings };
+  "autopilot/log": { params: AutopilotRequest; result: AutopilotLog };
   "autopilot/resume": { params: AutopilotResumeRequest; result: AutopilotStatus };
   "autopilot/set": { params: AutopilotSetRequest; result: AutopilotStatus };
   "autopilot/status": { params: AutopilotRequest; result: AutopilotStatus };
@@ -19557,6 +19620,7 @@ export interface Methods {
   "lineage/forecastAll": { params: LineageForecastRequest; result: LineageForecastAll };
   "lineage/sessions": { params: LineageSessionsRequest; result: LineageSessions };
   "lineage/sessionsOn": { params: LineageSessionsOnRequest; result: LineageSessionsOn };
+  "lineage/setEpicEstimate": { params: LineageSetEpicEstimateRequest; result: LineageEstimateKept };
   "lineage/walk": { params: LineageNodeRequest; result: LineageGraph };
   "lineage/walkAll": { params: LineageWalkAllRequest; result: LineageGraph };
   "links/approve": { params: ChannelLinkDecide; result: Empty };
@@ -19900,6 +19964,7 @@ export const HostMethods = new Set<keyof Methods>([
   "auto/preview",
   "auto/set",
   "auto/state",
+  "autopilot/log",
   "autopilot/resume",
   "autopilot/set",
   "autopilot/status",
@@ -20028,6 +20093,7 @@ export const HostMethods = new Set<keyof Methods>([
   "lineage/figures",
   "lineage/forecast",
   "lineage/sessions",
+  "lineage/setEpicEstimate",
   "lineage/walk",
   "lock/hello",
   "machine/usage",
@@ -20354,6 +20420,8 @@ export const Shapes: Record<string, { required: readonly string[]; optional: rea
   AutoPreviewRequest: { required: ["cwd"], optional: ["levels", "sandbox", "needs"] },
   AutoSettings: { required: ["order", "excluded", "overrides"], optional: ["selectionMode", "weights", "allowanceContinuation", "selectionRevision", "setBy"] },
   AutoSkip: { required: ["runtimeID", "reason"], optional: [] },
+  AutopilotLog: { required: ["entries"], optional: ["updated"] },
+  AutopilotLogEntry: { required: ["at", "kind", "reason", "run"], optional: ["ref", "role", "session", "place", "machine"] },
   AutopilotRequest: { required: ["folder"], optional: [] },
   AutopilotResumeRequest: { required: ["folder", "ref"], optional: [] },
   AutopilotRow: { required: ["ref", "kind", "state", "reason", "since"], optional: ["session"] },
@@ -20822,7 +20890,7 @@ export const Shapes: Record<string, { required: readonly string[]; optional: rea
   LineageEndRequest: { required: ["from", "to", "rel"], optional: [] },
   LineageEstimate: { required: ["node", "closedIssues", "matches"], optional: ["type", "level", "step", "matchedBy", "cost", "inputTokens", "outputTokens", "workingSeconds", "leadTimeSeconds", "cycleTimeSeconds", "landsAt", "openChildren", "closedChildren", "spent", "children", "kept", "actual", "loaded", "overhead"] },
   LineageEstimateDates: { required: ["median", "p10", "p90"], optional: [] },
-  LineageEstimateKept: { required: ["at", "matches"], optional: ["matchedBy", "cost", "costP10", "costP90", "outputTokens", "outputTokensP10", "outputTokensP90", "workingSeconds", "workingSecondsP10", "workingSecondsP90", "cycleTimeSeconds", "landsAt"] },
+  LineageEstimateKept: { required: ["at", "matches"], optional: ["setBy", "matchedBy", "cost", "costP10", "costP90", "outputTokens", "outputTokensP10", "outputTokensP90", "workingSeconds", "workingSecondsP10", "workingSecondsP90", "cycleTimeSeconds", "landsAt"] },
   LineageEstimateRange: { required: ["median", "p10", "p90"], optional: [] },
   LineageEstimateRequest: { required: ["node"], optional: ["startAt"] },
   LineageFigures: { required: ["node", "cost", "sessions", "running", "runtimes"], optional: ["leadTimeSeconds", "limited", "delivery"] },
@@ -20857,6 +20925,7 @@ export const Shapes: Record<string, { required: readonly string[]; optional: rea
   LineageSessionsOn: { required: ["sessions"], optional: ["limited"] },
   LineageSessionsOnRequest: { required: ["nodes"], optional: ["scope"] },
   LineageSessionsRequest: { required: ["number"], optional: [] },
+  LineageSetEpicEstimateRequest: { required: ["node", "dollars", "hours"], optional: [] },
   LineageStateChange: { required: ["node", "state", "at"], optional: [] },
   LineageSync: { required: [], optional: ["links", "states", "reset"] },
   LineageSyncAnswer: { required: [], optional: ["full"] },
@@ -21673,11 +21742,11 @@ export const Shapes: Record<string, { required: readonly string[]; optional: rea
   WorkDismissLeadRequest: { required: ["node"], optional: [] },
   WorkGoalStrip: { required: ["goals", "resolving"], optional: [] },
   WorkGoalStripRequest: { required: ["project"], optional: [] },
-  WorkGoalSummary: { required: ["ref", "title", "done", "total", "open", "blocked", "unresolved", "status"], optional: ["issueRefs", "description", "document", "docRef", "issues"] },
+  WorkGoalSummary: { required: ["ref", "title", "done", "total", "open", "blocked", "unresolved", "status"], optional: ["issueRefs", "description", "document", "docRef", "readyCount", "issues"] },
   WorkLaneBlocker: { required: ["ref", "lanes", "unresolved"], optional: [] },
   WorkLaneBoard: { required: ["lanes", "resolving"], optional: [] },
   WorkLaneBoardRequest: { required: ["project"], optional: [] },
-  WorkLaneColumn: { required: ["ref", "title", "issues", "incomplete"], optional: ["description", "document", "docRef"] },
+  WorkLaneColumn: { required: ["ref", "title", "issues", "incomplete"], optional: ["readyCount", "description", "document", "docRef"] },
   WorkLaneIssue: { required: ["ref", "title", "blockers"], optional: ["priority", "onHold", "blocked", "sessions"] },
   WorkLaneName: { required: ["ref", "title"], optional: [] },
   WorkLaneSession: { required: ["id", "title", "state"], optional: [] },

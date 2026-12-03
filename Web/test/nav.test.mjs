@@ -231,7 +231,7 @@ test("a page whose feature flag is off is in no list and opens by no address, an
   assert.equal(f.sectionTitle("work"), "Docs and Messages");
   assert.equal(f.sectionOf({ nav: "work", section: "docs" }), "work");
   f.preferencesSaid({ "flag:work": true });
-  assert.deepEqual(titles(), ["Goals", "Messages", "Issues", "Lanes", "Timeline", "Next", "Pull requests", "Releases", "Deploys"]);
+  assert.deepEqual(titles(), ["Goals", "Messages", "Issues", "Lanes", "Timeline", "Next", "Autopilot activity", "Pull requests", "Releases", "Deploys"]);
   assert.equal(f.sectionTitle("work"), "Work");
   assert.equal(f.sectionOf({ nav: "work", section: "pr" }), "work");
   assert.equal(f.openPage("work", undefined, true).id, "issue");
