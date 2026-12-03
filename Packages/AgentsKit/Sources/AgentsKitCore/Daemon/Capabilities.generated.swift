@@ -89,6 +89,7 @@ public enum Capability {
     public static let eventsAudit1 = "events.audit/1"
     public static let eventsBus1 = "events.bus/1"
     public static let eventsLeases1 = "events.leases/1"
+    public static let eventsRelay1 = "events.relay/1"
     public static let eventsTeam1 = "events.team/1"
     public static let events1 = "events/1"
     public static let features1 = "features/1"
@@ -854,6 +855,7 @@ public enum Capability {
         "bus/log": "events.bus/1",
         "bus/publish": "events.bus/1",
         "bus/subscribe": "events.bus/1",
+        "bus/want": "events.relay/1",
         "clients/announce": "clients/1",
         "clients/connections": "clients/1",
         "clients/forget": "clients/1",
@@ -1114,6 +1116,7 @@ public enum Capability {
         "workflows/fire": "events.team/1",
         "workflows/trigger": "events.team/1",
         "bus/deliver": "events.bus/1",
+        "bus/wanted": "events.relay/1",
         "control/budgetRequested": "policy.ask/1",
         "control/capReached": "bots/1",
         "control/capacityChanged": "console/1",

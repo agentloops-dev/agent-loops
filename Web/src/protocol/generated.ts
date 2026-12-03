@@ -2789,6 +2789,61 @@ export interface BusSubscription {
   subject?: Ref;
 }
 
+/**
+ * bus/want (#8311, spec 8311-forge-events-on-every-machine): the polls a machine cannot make itself
+ * (its server wants a sign-in here), at most 100, each asking another machine of the person to poll
+ * it, and the wants it lets go. A want never takes the poll's lease: the machine stands by on it,
+ * so the holder's events are delivered here (bus/deliver). A want not asked again for 10 minutes
+ * ends.
+ */
+export interface BusWant {
+  wants: BusWantedPoll[];
+  /** The keys of the polls this machine no longer wants. */
+  release?: string[];
+}
+
+/** bus/want's answer (#8311): which machine polls each wanted poll now, in the order asked. */
+export interface BusWantAnswer {
+  polls: BusWantHolder[];
+}
+
+/**
+ * One wanted poll (#8311) and the machine that holds its lease now; no holder when no machine polls
+ * it.
+ */
+export interface BusWantHolder {
+  poll: string;
+  /** The holder's machine id on the control plane. */
+  holder?: string;
+}
+
+/**
+ * bus/wanted (#8311): every poll that the person's other machines want, in place of the list
+ * before. A machine that can make one polls it, as for a wait of its own, and its events go on the
+ * bus with the poll.
+ */
+export interface BusWanted {
+  wants: BusWantedPoll[];
+}
+
+/**
+ * A poll that a machine wants another to make (#8311): its key (BusEvent.poll), and what it is, so
+ * a machine with a folder of the same project and a server of the same name can make it. Routing
+ * data: no token, no event data.
+ */
+export interface BusWantedPoll {
+  /** The poll's key, 1 to 128 bytes. */
+  poll: string;
+  /** The project of the wanting folder. */
+  project: string;
+  /** The MCP server's name in the folder's mcp.json. */
+  server: string;
+  /** The event's name, noun.verbed. */
+  event: string;
+  /** The poll's arguments, as the server's events/poll takes them. */
+  arguments?: Record<string, JSONValue>;
+}
+
 export interface CancelWaitRequest {
   agentID: UUID;
 }
@@ -20591,6 +20646,11 @@ export const Shapes: Record<string, { required: readonly string[]; optional: rea
   BusSubscribe: { required: ["subscriptions"], optional: [] },
   BusSubscribed: { required: ["count"], optional: [] },
   BusSubscription: { required: ["id"], optional: ["provider", "type", "topics", "subject"] },
+  BusWant: { required: ["wants"], optional: ["release"] },
+  BusWantAnswer: { required: ["polls"], optional: [] },
+  BusWantHolder: { required: ["poll"], optional: ["holder"] },
+  BusWanted: { required: ["wants"], optional: [] },
+  BusWantedPoll: { required: ["poll", "project", "server", "event"], optional: ["arguments"] },
   CancelWaitRequest: { required: ["agentID"], optional: [] },
   CapReached: { required: ["user", "name", "spentUSD", "capUSD", "until"], optional: ["group"] },
   CapacityReport: { required: ["level"], optional: ["loadPerCore5"] },

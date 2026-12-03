@@ -45,6 +45,8 @@ type mcpLeaseBook struct {
 	mu sync.Mutex
 	// held and standing are by subscription id, each its poll.
 	held, standing map[string]string
+	// relay is the subscriptions whose server wants a sign-in here, by id (#8311).
+	relay map[string]*mcpRelay
 }
 
 // producerPoll is the key of a subscription's poll, or "" when it has no lease.
@@ -57,10 +59,10 @@ func (d *Daemon) producerPoll(folder, key string) string {
 	return hex.EncodeToString(sum[:16])
 }
 
-// mayStandBy is whether a subscription can leave its polls to another machine: only waits
-// hold it.
+// mayStandBy is whether a subscription can leave its polls to another machine: only waits,
+// and the wants of other machines (#8311), hold it.
 func (s *mcpSubscription) mayStandBy() bool {
-	return len(s.workflows) == 0 && !s.archives && len(s.waits) > 0
+	return len(s.workflows) == 0 && !s.archives && (len(s.waits) > 0 || len(s.wants) > 0)
 }
 
 func (d *Daemon) leasesOn() bool {
@@ -181,6 +183,7 @@ func (d *Daemon) mcpWaitHolding(ctx context.Context, id string, wait time.Durati
 
 // mcpLetGo forgets what s held or stood by on, and lets its lease go: it ended or stopped.
 func (d *Daemon) mcpLetGo(id string) {
+	d.mcpLetRelayGo(id)
 	d.mcpLeases.mu.Lock()
 	key := d.mcpLeases.held[id]
 	delete(d.mcpLeases.held, id)
