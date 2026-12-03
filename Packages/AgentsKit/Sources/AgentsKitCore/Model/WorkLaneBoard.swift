@@ -15,6 +15,7 @@ public extension DaemonAPI {
         public let title: String
         public let issues: [WorkLaneIssue]
         public let incomplete: Bool
+        public var readyCount: Int?
         /// The rationale, as Markdown (#8027).
         public let description: String?
         /// The rest of the document, without its title and rationale (#8027).

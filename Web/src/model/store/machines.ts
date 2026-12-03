@@ -5,6 +5,7 @@ import { describe } from "../errors";
 import { log } from "../../log";
 import { canJoin, type MachineJoin, type MachineMaking } from "../machineRow";
 import type { Store } from "../store";
+import { mergeHostRows, startReplaces } from "../hostNotes";
 import { machineRows, type NewMachineDraft } from "./shared";
 import { replacedNote } from "../warmPools";
 import { go } from "../../route";
@@ -13,9 +14,11 @@ export const machinesMethods = {
   async startHost(this: Store, host: string): Promise<void> {
     if (this.hostsBeingStarted.value.includes(host)) return;
     this.hostsBeingStarted.value = [...this.hostsBeingStarted.value, host];
+    const asked = this.hostNoteGeneration;
     try {
       const row = await this.link.call("machines/start", { host: host as MachineRef });
-      this.takeHostRow(row);
+      // A note heard while the start was out is newer than the snapshot it returns (#8205).
+      if (startReplaces(this.hostNotes, row.id, asked)) this.takeHostRow(row);
     } catch (error) {
       log("call.failed", error instanceof CallFailed ? error.code : undefined);
       this.say(describe(error));
@@ -160,8 +163,9 @@ export const machinesMethods = {
   /** A person's labels on a machine's page (#5284), which replace the ones it had; the list is read again after. */
   async setMachineLabels(this: Store, host: string, labels: string[]): Promise<boolean> {
     try {
+      const asked = this.hostNoteGeneration;
       await this.link.call("machines/setLabels", { machines: [host as MachineRef], set: labels });
-      this.takeHosts(machineRows(await this.link.call("machines/list", {})));
+      this.takeHosts(mergeHostRows(machineRows(await this.link.call("machines/list", {})), this.hosts.peek(), this.hostNotes, asked));
       return true;
     } catch (error) {
       this.say(describe(error));

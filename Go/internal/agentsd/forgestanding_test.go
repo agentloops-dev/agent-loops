@@ -270,14 +270,14 @@ func TestStandingParentlessOnGitLabAndForgejo(t *testing.T) {
 	}
 	d, _, _, gl, _, _ := allForgesDaemon(t)
 	kept, err := d.standingParentless(context.Background(), "forge/plan", wire.ForgeItem{Node: wire.LineageNode{Kind: "issue", Ref: "gitlab:issue:group/app#5"}},
-		items("gitlab:issue:group/app#7", "gitlab:issue:group/app#8", "gitlab:issue:group/app#9"))
+		items("gitlab:issue:group/app#7", "gitlab:issue:group/app#8", "gitlab:issue:group/app#9"), forgeListMost)
 	if err != nil || refs(kept) != "gitlab:issue:group/app#8 gitlab:issue:group/app#9" || fmt.Sprint(gl.parented) != "[Group/App[7 8 9]]" {
 		t.Errorf("GitLab: %q, %v, asked %q", refs(kept), err, gl.parented)
 	}
 
 	d, _, fj, _ := forgejoDaemon(t)
 	kept, err = d.standingParentless(context.Background(), "forge/plan", wire.ForgeItem{Node: wire.LineageNode{Kind: "issue", Ref: "forgejo:issue:walkalex/app#1"}},
-		items("forgejo:issue:walkalex/app#2", "forgejo:issue:walkalex/app#3"))
+		items("forgejo:issue:walkalex/app#2", "forgejo:issue:walkalex/app#3"), forgeListMost)
 	if err != nil || refs(kept) != "forgejo:issue:walkalex/app#3" || fmt.Sprint(fj.parented) != "[walkalex/App[2 3]]" {
 		t.Errorf("Forgejo: %q, %v, asked %q", refs(kept), err, fj.parented)
 	}
@@ -286,7 +286,7 @@ func TestStandingParentlessOnGitLabAndForgejo(t *testing.T) {
 	parent := wire.LineageNode{Kind: "issue", Ref: "linear:issue:eng#ENG-5"}
 	linear := items("linear:issue:eng#ENG-6", "linear:issue:eng#ENG-7")
 	linear[0].Parent = &parent
-	if kept, err = d.standingParentless(context.Background(), "forge/plan", wire.ForgeItem{Node: parent}, linear); err != nil || refs(kept) != "linear:issue:eng#ENG-7" {
+	if kept, err = d.standingParentless(context.Background(), "forge/plan", wire.ForgeItem{Node: parent}, linear, forgeListMost); err != nil || refs(kept) != "linear:issue:eng#ENG-7" {
 		t.Errorf("Linear: %q, %v", refs(kept), err)
 	}
 }

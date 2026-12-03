@@ -1637,6 +1637,54 @@ export interface AutoSkip {
 }
 
 /**
+ * The newest Autopilot decisions for a folder (#8185): at most 500 entries, the newest first,
+ * covering the last 200 runs. A run that started nothing is one entry, and only when its reason
+ * changed.
+ */
+export interface AutopilotLog {
+  entries: AutopilotLogEntry[];
+  /** When the daemon last wrote the log. The page shows the time of its own read. */
+  updated?: WireDate;
+}
+
+export interface AutopilotLogEntry {
+  /** When this decision was recorded. */
+  at: WireDate;
+  kind: AutopilotLogKind;
+  /**
+   * Why: `top of forge/next`, `place N in forge/next`, `limit open-prs (7/7)`, `capacity near`,
+   * `main red`, or empty when a resume names no reason.
+   */
+  reason: string;
+  /**
+   * The run this decision belongs to. Entries of one run share it, so the last 200 runs stay
+   * together.
+   */
+  run: WireDate;
+  /**
+   * The issue or epic, as the forge names it (#123). `main` when the decision is about main. Absent
+   * when a skip names no item.
+   */
+  ref?: string;
+  /** Lead or lane. Absent when a skip names no item. `main` is a ref, not a role. */
+  role?: AutopilotRowKind;
+  /** The session this decision started. Absent for a skip, a pause or a resume. */
+  session?: UUID;
+  /** Its place in forge/next, 1 at the top. Absent when the decision names no rank. */
+  place?: number;
+  /** The machine a lane started on, when that machine is not this one. Absent otherwise. */
+  machine?: string;
+}
+
+/** What one Autopilot decision did (#8185). */
+export type AutopilotLogKind =
+  | "paused"
+  | "resumed"
+  | "skipped"
+  | "startedLane"
+  | "startedLead";
+
+/**
  * What Autopilot starts in a folder (#5898, epic #5897). Off starts nothing; high starts only work
  * whose priority is high; on starts any ready work. Absent is off.
  */
@@ -6888,10 +6936,10 @@ export interface ForgeMergeRequest {
 }
 
 /**
- * forge/next (#5689): the work that is ready, in one order, at most 100 rows. The top row that is
- * not on hold is the next one to pick up. readAt is when this answer was made; the forge reads in
- * it may be up to the forge cache's minute older. errors says a forge that could not be read, as
- * ForgeList's does; the rows of the others still come.
+ * forge/next (#5689): the ready work, or all candidate work when blocked is true, in one order, at
+ * most 100 rows. readAt is when this answer was made; the forge reads in it may be up to the forge
+ * cache's minute older. errors says a forge that could not be read, as ForgeList's does; the rows
+ * of the others still come.
  */
 export interface ForgeNext {
   rows: ForgeNextRow[];
@@ -6902,30 +6950,47 @@ export interface ForgeNext {
 /**
  * forge/next (#5689): the folder whose work is read. epic (an issue's lineage node) gives only that
  * epic's children, or a standing epic's query (#3661). level epic gives the open epics instead of
- * the issues, in the same order, to choose which epic gets a lead; it takes no epic.
+ * the issues, in the same order, to choose which epic gets a lead; it takes no epic. blocked
+ * includes blocked rows for Work Next.
  */
 export interface ForgeNextRequest {
   folder: string;
   epic?: LineageNode;
   level?: string;
+  blocked?: boolean;
 }
 
 /**
- * A row of forge/next (#5689): an item that is ready (open, not an epic unless the level is epic,
- * no open blocked by, and not taken: no session on this machine that is not archived is labelled
- * with it, no open pull request fixes it, and it has no assignee), or one that is on hold and
- * otherwise ready. place is its place, 1 first. The order: not on hold first; then priority high,
- * medium, none, low; then size (its size: label, #7034), XS, S, M, L, XL, no size last; then the
- * oldest (createdAt, then the lowest number). A milestone's due date gives no place. reasons are
- * short words for the keys that put it there, as priority high, size S (or no size), and oldest
- * (when its age put it above the next row). onHold says it is on hold: it is never the next one,
- * and its first reason is on hold.
+ * A row of forge/next (#5689). In the default view, each row is ready: it is open, not an epic
+ * unless the level is epic, has no open blocker, is not taken by a session or an open pull request,
+ * and has no assignee. In the blocked view, ready is false when the item has an open blocker. place
+ * is its place, 1 first. reasons say why it has this place. onHold says it is on hold. waitsFor
+ * lists its open blockers and who works on them. ownKey gives its order keys without inherited
+ * keys.
  */
 export interface ForgeNextRow {
   item: ForgeItem;
   place: number;
   reasons: string[];
   onHold: boolean;
+  ready: boolean;
+  waitsFor: ForgeNextWait[];
+  ownKey: string[];
+}
+
+/** An open blocker of a forge/next row, and the work or people that hold it. */
+export interface ForgeNextWait {
+  ref: string;
+  title: string;
+  why: "open" | "onHold" | "cycle";
+  workedOn: ForgeNextWorker[];
+}
+
+/** A session or open pull request that works on a blocker. */
+export interface ForgeNextWorker {
+  kind: "session" | "pr";
+  ref: string;
+  name: string;
 }
 
 /** forge/labels, forge/rerun and forge/diff (#3130): the issue or pull request. */
@@ -7935,8 +8000,10 @@ export interface LineageEstimateDates {
  * Reports ▸ Value can say how often the range held the actual.
  */
 export interface LineageEstimateKept {
-  /** The start of work it was made for: the history is the issues merged before it. */
+  /** The start of work for a calculated estimate, or the time the client set the estimate. */
   at: WireDate;
+  /** Who set this estimate. When present, at is the time they set it. */
+  setBy?: string;
   /**
    * level, type or all, as LineageEstimate.matchedBy; absent for an epic and with too few closed
    * issues.
@@ -8454,6 +8521,14 @@ export interface LineageSessionsOnRequest {
  */
 export interface LineageSessionsRequest {
   number: number;
+}
+
+export interface LineageSetEpicEstimateRequest {
+  node: LineageNode;
+  /** A positive amount in US dollars. */
+  dollars: number;
+  /** Hours of work. Zero or more. */
+  hours: number;
 }
 
 /**
@@ -9936,6 +10011,17 @@ export interface MachineLastHeard {
   folders?: FolderSummary[];
   agents?: Agent[];
   heardAt?: WireDate;
+}
+
+/**
+ * machines/lastHeardAll (#7368): what each of the caller's offline machines last listed, in one
+ * call, by name. heard holds as many as fit in 8 MiB. notAsked counts the machines that did not
+ * fit. A client asks machines/lastHeard for one of those when it shows that machine. A machine that
+ * answers is not here. The client reads it live.
+ */
+export interface MachineLastHeardAll {
+  heard: MachineLastHeard[];
+  notAsked?: number;
 }
 
 /** A machine's LineageForecast in lineage/forecastAll (#5592). */
@@ -18441,6 +18527,8 @@ export interface WorkGoalSummary {
    * document.
    */
   docRef?: string;
+  /** Open issues that are neither on hold nor blocked. Absent when the result is incomplete. */
+  readyCount?: number;
   /**
    * The goal's open issues, in the work order of forge/next (#8027). Each one's blockers are empty.
    */
@@ -18466,6 +18554,8 @@ export interface WorkLaneBoardRequest {
 export interface WorkLaneColumn {
   ref: string;
   title: string;
+  /** Open matches that are neither on hold nor blocked. Absent when the result is incomplete. */
+  readyCount?: number;
   issues: WorkLaneIssue[];
   incomplete: boolean;
   /** The lane's rationale as Markdown (#8027). Absent when the host could not read the document. */
@@ -19362,6 +19452,7 @@ export interface Methods {
   "auto/preview": { params: AutoPreviewRequest; result: AutoPreview };
   "auto/set": { params: AutoSettings; result: AutoSettings };
   "auto/state": { params: Empty; result: AutoSettings };
+  "autopilot/log": { params: AutopilotRequest; result: AutopilotLog };
   "autopilot/resume": { params: AutopilotResumeRequest; result: AutopilotStatus };
   "autopilot/set": { params: AutopilotSetRequest; result: AutopilotStatus };
   "autopilot/status": { params: AutopilotRequest; result: AutopilotStatus };
@@ -19536,6 +19627,7 @@ export interface Methods {
   "lineage/forecastAll": { params: LineageForecastRequest; result: LineageForecastAll };
   "lineage/sessions": { params: LineageSessionsRequest; result: LineageSessions };
   "lineage/sessionsOn": { params: LineageSessionsOnRequest; result: LineageSessionsOn };
+  "lineage/setEpicEstimate": { params: LineageSetEpicEstimateRequest; result: LineageEstimateKept };
   "lineage/walk": { params: LineageNodeRequest; result: LineageGraph };
   "lineage/walkAll": { params: LineageWalkAllRequest; result: LineageGraph };
   "links/approve": { params: ChannelLinkDecide; result: Empty };
@@ -19576,6 +19668,7 @@ export interface Methods {
   "machines/install": { params: MachineInstall; result: JSONValue };
   "machines/joinRequests": { params: Empty; result: JoinRequest[] };
   "machines/lastHeard": { params: MachineRequest; result: MachineLastHeard };
+  "machines/lastHeardAll": { params: Empty; result: MachineLastHeardAll };
   "machines/link": { params: MachineLink; result: ControlMachine };
   "machines/list": { params: MachineListQuery; result: ControlMachine[] | MachineList };
   "machines/listKept": { params: KeptListQuery; result: KeptList };
@@ -19878,6 +19971,7 @@ export const HostMethods = new Set<keyof Methods>([
   "auto/preview",
   "auto/set",
   "auto/state",
+  "autopilot/log",
   "autopilot/resume",
   "autopilot/set",
   "autopilot/status",
@@ -20006,6 +20100,7 @@ export const HostMethods = new Set<keyof Methods>([
   "lineage/figures",
   "lineage/forecast",
   "lineage/sessions",
+  "lineage/setEpicEstimate",
   "lineage/walk",
   "lock/hello",
   "machine/usage",
@@ -20332,6 +20427,8 @@ export const Shapes: Record<string, { required: readonly string[]; optional: rea
   AutoPreviewRequest: { required: ["cwd"], optional: ["levels", "sandbox", "needs"] },
   AutoSettings: { required: ["order", "excluded", "overrides"], optional: ["selectionMode", "weights", "allowanceContinuation", "selectionRevision", "setBy"] },
   AutoSkip: { required: ["runtimeID", "reason"], optional: [] },
+  AutopilotLog: { required: ["entries"], optional: ["updated"] },
+  AutopilotLogEntry: { required: ["at", "kind", "reason", "run"], optional: ["ref", "role", "session", "place", "machine"] },
   AutopilotRequest: { required: ["folder"], optional: [] },
   AutopilotResumeRequest: { required: ["folder", "ref"], optional: [] },
   AutopilotRow: { required: ["ref", "kind", "state", "reason", "since"], optional: ["session"] },
@@ -20720,8 +20817,10 @@ export const Shapes: Record<string, { required: readonly string[]; optional: rea
   ForgeLogins: { required: [], optional: ["github", "gitlab", "linear", "jira", "forgejo", "bitbucket", "azureDevOps"] },
   ForgeMergeRequest: { required: ["node", "sha"], optional: ["method", "auto"] },
   ForgeNext: { required: ["rows", "readAt"], optional: ["errors"] },
-  ForgeNextRequest: { required: ["folder"], optional: ["epic", "level"] },
-  ForgeNextRow: { required: ["item", "place", "reasons", "onHold"], optional: [] },
+  ForgeNextRequest: { required: ["folder"], optional: ["epic", "level", "blocked"] },
+  ForgeNextRow: { required: ["item", "place", "reasons", "onHold", "ready", "waitsFor", "ownKey"], optional: [] },
+  ForgeNextWait: { required: ["ref", "title", "why", "workedOn"], optional: [] },
+  ForgeNextWorker: { required: ["kind", "ref", "name"], optional: [] },
   ForgeNodeRequest: { required: ["node"], optional: [] },
   ForgePlan: { required: ["item", "children", "steps"], optional: ["lead", "standing"] },
   ForgePlanChild: { required: ["item", "blockedBy", "step"], optional: ["blockedOutside"] },
@@ -20798,7 +20897,7 @@ export const Shapes: Record<string, { required: readonly string[]; optional: rea
   LineageEndRequest: { required: ["from", "to", "rel"], optional: [] },
   LineageEstimate: { required: ["node", "closedIssues", "matches"], optional: ["type", "level", "step", "matchedBy", "cost", "inputTokens", "outputTokens", "workingSeconds", "leadTimeSeconds", "cycleTimeSeconds", "landsAt", "openChildren", "closedChildren", "spent", "children", "kept", "actual", "loaded", "overhead"] },
   LineageEstimateDates: { required: ["median", "p10", "p90"], optional: [] },
-  LineageEstimateKept: { required: ["at", "matches"], optional: ["matchedBy", "cost", "costP10", "costP90", "outputTokens", "outputTokensP10", "outputTokensP90", "workingSeconds", "workingSecondsP10", "workingSecondsP90", "cycleTimeSeconds", "landsAt"] },
+  LineageEstimateKept: { required: ["at", "matches"], optional: ["setBy", "matchedBy", "cost", "costP10", "costP90", "outputTokens", "outputTokensP10", "outputTokensP90", "workingSeconds", "workingSecondsP10", "workingSecondsP90", "cycleTimeSeconds", "landsAt"] },
   LineageEstimateRange: { required: ["median", "p10", "p90"], optional: [] },
   LineageEstimateRequest: { required: ["node"], optional: ["startAt"] },
   LineageFigures: { required: ["node", "cost", "sessions", "running", "runtimes"], optional: ["leadTimeSeconds", "limited", "delivery"] },
@@ -20833,6 +20932,7 @@ export const Shapes: Record<string, { required: readonly string[]; optional: rea
   LineageSessionsOn: { required: ["sessions"], optional: ["limited"] },
   LineageSessionsOnRequest: { required: ["nodes"], optional: ["scope"] },
   LineageSessionsRequest: { required: ["number"], optional: [] },
+  LineageSetEpicEstimateRequest: { required: ["node", "dollars", "hours"], optional: [] },
   LineageStateChange: { required: ["node", "state", "at"], optional: [] },
   LineageSync: { required: [], optional: ["links", "states", "reset"] },
   LineageSyncAnswer: { required: [], optional: ["full"] },
@@ -20964,6 +21064,7 @@ export const Shapes: Record<string, { required: readonly string[]; optional: rea
   MachineLabelsRequest: { required: ["machines"], optional: ["set", "add", "remove"] },
   MachineLabelsResult: { required: ["changed"], optional: [] },
   MachineLastHeard: { required: ["host"], optional: ["folders", "agents", "heardAt"] },
+  MachineLastHeardAll: { required: ["heard"], optional: ["notAsked"] },
   MachineLineageForecast: { required: ["machine", "machineName", "forecast"], optional: [] },
   MachineLink: { required: ["host", "provider", "workspace"], optional: ["startWhenUsed", "stopWhenIdleMinutes", "trust"] },
   MachineList: { required: ["machines", "total", "counts"], optional: ["next"] },
@@ -21648,11 +21749,11 @@ export const Shapes: Record<string, { required: readonly string[]; optional: rea
   WorkDismissLeadRequest: { required: ["node"], optional: [] },
   WorkGoalStrip: { required: ["goals", "resolving"], optional: [] },
   WorkGoalStripRequest: { required: ["project"], optional: [] },
-  WorkGoalSummary: { required: ["ref", "title", "done", "total", "open", "blocked", "unresolved", "status"], optional: ["issueRefs", "description", "document", "docRef", "issues"] },
+  WorkGoalSummary: { required: ["ref", "title", "done", "total", "open", "blocked", "unresolved", "status"], optional: ["issueRefs", "description", "document", "docRef", "readyCount", "issues"] },
   WorkLaneBlocker: { required: ["ref", "lanes", "unresolved"], optional: [] },
   WorkLaneBoard: { required: ["lanes", "resolving"], optional: [] },
   WorkLaneBoardRequest: { required: ["project"], optional: [] },
-  WorkLaneColumn: { required: ["ref", "title", "issues", "incomplete"], optional: ["description", "document", "docRef"] },
+  WorkLaneColumn: { required: ["ref", "title", "issues", "incomplete"], optional: ["readyCount", "description", "document", "docRef"] },
   WorkLaneIssue: { required: ["ref", "title", "blockers"], optional: ["priority", "onHold", "blocked", "sessions"] },
   WorkLaneName: { required: ["ref", "title"], optional: [] },
   WorkLaneSession: { required: ["id", "title", "state"], optional: [] },

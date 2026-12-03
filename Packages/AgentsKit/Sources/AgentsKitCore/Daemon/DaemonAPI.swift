@@ -134,6 +134,7 @@ public enum DaemonAPI {
         public static let lineageFigures = "lineage/figures"
         /// What an issue or an epic will probably cost and take, from past work (#3559, #3560).
         public static let lineageEstimate = "lineage/estimate"
+        public static let lineageSetEpicEstimate = "lineage/setEpicEstimate"
         /// When an epic lands, its estimate to complete, the spend, the burn and service levels (#4526).
         public static let lineageForecast = "lineage/forecast"
         /// Build trends (#5177, spec 5166): a repository's CI timings, figures and change points,
@@ -287,6 +288,8 @@ public enum DaemonAPI {
         /// Autopilot. Not in `ConnectionRole.agentMethods`: only the person turns it on.
         public static let autopilotSet = "autopilot/set"
         public static let autopilotStatus = "autopilot/status"
+        /// What Autopilot started, paused, resumed or skipped, newest first (#8185).
+        public static let autopilotLog = "autopilot/log"
         /// A change to an app-owned file in `.agents` made outside the app (#502): what the
         /// file was and is, line by line; and the person's Keep (the change is used from
         /// now on) or Undo (the approved copy is written back). Not in
@@ -809,6 +812,49 @@ public enum DaemonAPI {
         public init(folder: URL, id: UUID) {
             self.folder = folder
             self.id = id
+        }
+    }
+
+    /// One Autopilot decision (#8185).
+    public enum AutopilotLogKind: String, Codable, Sendable {
+        case paused, resumed, skipped, startedLane, startedLead
+    }
+
+    /// What one run decided: a start, a pause, a resume, or a skip when the run started nothing.
+    public struct AutopilotLogEntry: Codable, Hashable, Sendable {
+        public var at: Date
+        public var kind: AutopilotLogKind
+        public var reason: String
+        public var run: Date
+        public var ref: String?
+        public var role: AutopilotRow.Kind?
+        public var session: UUID?
+        public var place: Int?
+        public var machine: String?
+
+        public init(at: Date, kind: AutopilotLogKind, reason: String = "", run: Date, ref: String? = nil,
+                    role: AutopilotRow.Kind? = nil, session: UUID? = nil, place: Int? = nil, machine: String? = nil) {
+            self.at = at
+            self.kind = kind
+            self.reason = reason
+            self.run = run
+            self.ref = ref
+            self.role = role
+            self.session = session
+            self.place = place
+            self.machine = machine
+        }
+    }
+
+    /// The newest Autopilot decisions for a folder (#8185). `updated` is when the daemon wrote them.
+    /// The page shows the time of its own read.
+    public struct AutopilotLog: Codable, Hashable, Sendable {
+        public var entries: [AutopilotLogEntry]
+        public var updated: Date?
+
+        public init(entries: [AutopilotLogEntry] = [], updated: Date? = nil) {
+            self.entries = entries
+            self.updated = updated
         }
     }
 

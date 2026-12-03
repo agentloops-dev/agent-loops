@@ -28,6 +28,7 @@ import { DeliveryPage } from "./Delivery";
 import { WorkList, WorkPage } from "./Work";
 import { WorkReleasePage } from "./WorkRelease";
 import { WorkNext } from "./WorkNext";
+import { WorkAutopilot } from "./WorkAutopilot";
 import { WorkGoalsPage } from "./WorkGoalStrip";
 import { WorkLanesPage } from "./WorkLaneBoard";
 import { WorkTimeline } from "./WorkTimeline";
@@ -183,9 +184,10 @@ function MachineNeedLine({ store, host }: { store: Store; host: string }) {
   if (!row) return null;
   // "Control plane near capacity", when it runs the control plane too and needs nothing more urgent (#6592).
   const control = runsControlPlane(store, host) ? agentsRowLine(lookOn(host, store.hosts.value)) : null;
-  // Nothing wrong: how many sessions run on it, or Idle (#5490), from the count the machine's page reads.
+  // Nothing wrong: how many sessions run, or wait, on it (#5490, #8205), from the count the machine's page reads.
+  const counts = store.sessionsByMachine.value[host];
   const words = need ? machineNeedLine(need, row) : control ? control
-    : store.hostIsOnline(host) ? runningLineOf({ running: store.sessionsByMachine.value[host]?.working ?? 0 }) : null;
+    : store.hostIsOnline(host) ? runningLineOf({ running: counts?.working ?? 0, waiting: counts?.waiting ?? 0 }) : null;
   if (!words) return null;
   return (
     <p class="machine-need quiet small" role="status">{words}</p>
@@ -378,6 +380,7 @@ export function PageView({ store, page, down, section = sectionOfPage(page) }: {
         : page.draw.kind === "timeline" ? <WorkTimeline store={store} />
         : page.draw.kind === "deploys" ? <WorkDeploysPage store={store} />
         : page.draw.kind === "next" ? <WorkNext store={store} />
+        : page.draw.kind === "autopilot" ? <WorkAutopilot store={store} />
         // Every secret of the person's (#5257): theirs (#1760), a machine's for one session (#3548) and what agents saved
         // on that machine (#5122), in one list beside the selected one's detail. Settings ▸ You keeps a line to it.
         : page.draw.kind === "secrets" ? <SecretsPage store={store} down={down} />

@@ -38,6 +38,7 @@ export type PageDraw =
   | { kind: "lanes" }
   | { kind: "deploys" }
   | { kind: "next" }
+  | { kind: "autopilot" }
   | { kind: "docs" }
   | { kind: "messages" }
   | { kind: "machine"; host: string }
@@ -105,6 +106,8 @@ export const navPages: Record<NavSection, readonly NavPage[]> = {
         { id: "lanes", title: "Lanes", group: "Work", flag: "work", draw: { kind: "lanes" } } satisfies NavPage,
         { id: "timeline", title: "Timeline", group: "Work", flag: "work", draw: { kind: "timeline" } } satisfies NavPage,
         { id: "next", title: "Next", group: "Work", flag: "work", draw: { kind: "next" } } satisfies NavPage,
+        // Autopilot activity (#8276) after Next: what Autopilot did on each run, and why; Next's summary opens it.
+        { id: "autopilot", title: "Autopilot activity", group: "Work", flag: "work", draw: { kind: "autopilot" } } satisfies NavPage,
       ] : [],
       ...k === "release" ? [
         { id: "deploys", title: "Deploys", group: "Work", flag: "work", draw: { kind: "deploys" } } satisfies NavPage,

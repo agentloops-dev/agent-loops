@@ -193,6 +193,28 @@ func refNumber(ref string) int {
 // read with forge/issues on the epic's folder, narrowed on the forge by the query's first label,
 // and the rest of the query is said here, so every forge reads it the same way.
 func (d *Daemon) standingPlan(ctx context.Context, method string, epic wire.ForgeItem) (wire.ForgeStanding, []planChild, error) {
+	q, items, err := d.standingCandidates(ctx, method, epic)
+	if err != nil || q.Error != nil {
+		return q, nil, err
+	}
+	d.nextIssueOrder(items)
+	if q.Parent != nil {
+		if items, err = d.standingParentless(ctx, method, epic, items, forgeListMost); err != nil {
+			return wire.ForgeStanding{}, nil, err
+		}
+	}
+	children := []planChild{}
+	for _, i := range items[:min(len(items), forgeListMost)] {
+		children = append(children, planChild{item: i})
+	}
+	if err := d.standingBlockers(ctx, method, epic, children); err != nil {
+		return wire.ForgeStanding{}, nil, err
+	}
+	return q, children, nil
+}
+
+// standingCandidates reads all matching issues, within the standing plan's page limit.
+func (d *Daemon) standingCandidates(ctx context.Context, method string, epic wire.ForgeItem) (wire.ForgeStanding, []wire.ForgeItem, error) {
 	detail, err := d.forgeItem(ctx, lineage.KindIssue, wire.ForgeItemRequest{Node: epic.Node})
 	if err != nil {
 		return wire.ForgeStanding{}, nil, err
@@ -226,33 +248,18 @@ func (d *Daemon) standingPlan(ctx context.Context, method string, epic wire.Forg
 		}
 		list.Cursor = page.Cursor
 	}
-	d.nextIssueOrder(items)
-	if q.Parent != nil {
-		if items, err = d.standingParentless(ctx, method, epic, items); err != nil {
-			return wire.ForgeStanding{}, nil, err
-		}
-	}
-	children := []planChild{}
-	for _, i := range items[:min(len(items), forgeListMost)] {
-		children = append(children, planChild{item: i})
-	}
-	if err := d.standingBlockers(ctx, method, epic, children); err != nil {
-		return wire.ForgeStanding{}, nil, err
-	}
-	return q, children, nil
+	return q, items, nil
 }
 
 // standingParentsMost is how many issues one read of their parents asks about, as GitLab's and
 // Forgejo's BlockersMost.
 const standingParentsMost = 100
 
-// standingParentless keeps the items, in order, that are no issue's sub-issue (#4335), at most
-// forgeListMost. GitHub's, Linear's, Jira's and Azure Boards' lists say each issue's parent;
-// GitLab's and Forgejo's do not, so their parents are read a page at a time, only until
-// forgeListMost are kept.
-func (d *Daemon) standingParentless(ctx context.Context, method string, epic wire.ForgeItem, items []wire.ForgeItem) ([]wire.ForgeItem, error) {
+// standingParentless keeps the items, in order, that are no issue's sub-issue (#4335), up to the
+// limit. GitLab and Forgejo need a separate parent read, stopping once enough items are kept.
+func (d *Daemon) standingParentless(ctx context.Context, method string, epic wire.ForgeItem, items []wire.ForgeItem, limit int) ([]wire.ForgeItem, error) {
 	out := []wire.ForgeItem{}
-	for len(items) > 0 && len(out) < forgeListMost {
+	for len(items) > 0 && len(out) < limit {
 		page := items[:min(len(items), standingParentsMost)]
 		items = items[len(page):]
 		if err := d.standingParents(ctx, method, epic, page); err != nil {
@@ -264,7 +271,7 @@ func (d *Daemon) standingParentless(ctx context.Context, method string, epic wir
 			}
 		}
 	}
-	return out[:min(len(out), forgeListMost)], nil
+	return out[:min(len(out), limit)], nil
 }
 
 // standingParents sets the parent of each of items on GitLab and Forgejo, whose lists do not
