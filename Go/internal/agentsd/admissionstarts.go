@@ -51,7 +51,12 @@ func (d *Daemon) reserveStart(folder string, pending pendingAdmissionStart, retr
 	if err != nil || state == nil {
 		return false, err
 	}
-	if _, err := d.admissionReady(folder, scope, state); err != nil {
+	// A lost control link is a wait, not a failure: the intent is kept below and the
+	// start tries again when the link is back (#8224).
+	linkLost := false
+	if _, err := d.admissionReady(folder, scope, state); errors.Is(err, sessionadmission.ErrLink) {
+		linkLost = true
+	} else if err != nil {
 		return true, err
 	}
 	path := d.admissionStartPath(pending.ID)
@@ -83,6 +88,9 @@ func (d *Daemon) reserveStart(folder string, pending pendingAdmissionStart, retr
 	if err := store.WriteAtomically(path, data, 0o600); err != nil {
 		return true, err
 	}
+	if linkLost {
+		return true, sessionadmission.ErrLink
+	}
 	token := string(pending.ID)
 	state.Claims[pending.ID] = admissionIntent{Total: token, Working: token, WorkingAt: pending.At}
 	// Pending starts consume only the separate queue. Reserve the durable claim
@@ -110,7 +118,8 @@ func (d *Daemon) reserveStart(folder string, pending pendingAdmissionStart, retr
 
 func pendingStartWait(err error) bool {
 	return errors.Is(err, sessionadmission.ErrWorking) || errors.Is(err, sessionadmission.ErrTotal) ||
-		errors.Is(err, sessionadmission.ErrMachine) || errors.Is(err, sessionadmission.ErrWorkflow)
+		errors.Is(err, sessionadmission.ErrMachine) || errors.Is(err, sessionadmission.ErrWorkflow) ||
+		errors.Is(err, sessionadmission.ErrLink)
 }
 
 func (d *Daemon) admissionPendingStarts() []pendingAdmissionStart {

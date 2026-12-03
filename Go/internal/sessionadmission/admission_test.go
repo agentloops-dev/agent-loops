@@ -115,3 +115,46 @@ func TestProjectAdmissionImportsExistingOverLimit(t *testing.T) {
 		t.Fatalf("restore did not use the released place: %v", err)
 	}
 }
+
+// An owner that never enrolls must not hold the project: the control plane lists only
+// the machines that are online, so the ledger activates without it, and the machine
+// enrolls with its inventory when it connects (#8224).
+func TestProjectAdmissionActivatesWithoutAnOwnerThatNeverEnrolls(t *testing.T) {
+	t.Parallel()
+	ctx := t.Context()
+	l := Ledger{Store: store.NewFolder(t.TempDir()), Key: "project.json"}
+	if err := l.Configure(ctx, Limits{}); err != nil {
+		t.Fatal(err)
+	}
+	online := []string{hostA}
+	if err := l.Enroll(ctx, hostA, []string{hostA, hostB}, Limits{Working: 1, Total: 3, Pending: 1}, nil); err != nil {
+		t.Fatal(err)
+	}
+	// A snapshot with the second machine in the list leaves the ledger preparing.
+	if answer, err := l.Apply(ctx, hostA, []string{hostA, hostB}, Request{Operation: Snapshot}); err != nil || answer.Active {
+		t.Fatalf("an owner that has not enrolled must hold activation while it is listed: %#v, %v", answer, err)
+	}
+	answer, err := l.Apply(ctx, hostA, online, Request{Operation: Snapshot})
+	if err != nil || !answer.Active || answer.Limits.Working != 1 {
+		t.Fatalf("the online owner alone must activate the ledger: %#v, %v", answer, err)
+	}
+	req := Reserve{Session: sessionA, Token: sessionA, At: time.Now().UTC(), Total: true, Working: true}
+	if _, err := l.Reserve(ctx, hostA, req); err != nil {
+		t.Fatalf("a start on the online machine must be admitted: %v", err)
+	}
+	req = Reserve{Session: sessionB, Token: sessionB, At: time.Now().UTC(), Total: true}
+	if _, err := l.Reserve(ctx, hostB, req); !errors.Is(err, ErrUnavailable) {
+		t.Fatalf("a machine that has not enrolled must not reserve: %v", err)
+	}
+	// The late machine enrolls into the active ledger, with a session it already has.
+	if err := l.Enroll(ctx, hostB, []string{hostA, hostB}, DefaultLimits(), map[string]Claim{sessionB: {Total: sessionB}}); err != nil {
+		t.Fatalf("a late machine must enroll: %v", err)
+	}
+	state, err := l.Snapshot(ctx)
+	if err != nil || len(state.Sessions) != 2 || state.Sessions[sessionB].Host != hostB {
+		t.Fatalf("the late machine's inventory must be imported: %#v, %v", state, err)
+	}
+	if _, err := l.Reserve(ctx, hostB, Reserve{Session: turnC, Token: turnC, At: time.Now().UTC(), Total: true}); err != nil {
+		t.Fatalf("the enrolled late machine must reserve: %v", err)
+	}
+}

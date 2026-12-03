@@ -29,6 +29,8 @@ var (
 	ErrStale       = errors.New("the admission operation has expired")
 	ErrMachine     = errors.New("waiting for machine capacity")
 	ErrWorkflow    = errors.New("waiting for a workflow hold")
+	// ErrLink is a lost or slow control link: the start waits and tries again (#8224).
+	ErrLink = errors.New("waiting for the control link")
 )
 
 type Limits struct {
@@ -200,16 +202,37 @@ func (l Ledger) Enroll(ctx context.Context, host string, owners []string, limits
 		if r.Active {
 			return !ready, nil
 		}
-		if policy, allReady := r.policyFromOwners(owners); allReady {
-			r.Limits, r.Active = policy, true
+		if r.activate(owners) {
 			return true, nil
 		}
 		return !ready, nil
 	})
 }
 
+// activate starts the ledger when every owner in the list is ready.
+func (r *Record) activate(owners []string) bool {
+	policy, allReady := r.policyFromOwners(owners)
+	if !allReady || len(owners) == 0 {
+		return false
+	}
+	r.Limits, r.Active = policy, true
+	return true
+}
+
+// Activate starts a preparing ledger once every machine in owners has enrolled. The
+// control plane lists only the machines that are online: one that is offline or has
+// never enrolled must not hold the project (#8224). It enrolls when it connects.
+func (l Ledger) Activate(ctx context.Context, owners []string) error {
+	return l.update(ctx, func(r *Record) (bool, error) {
+		if !r.Preparing || r.Active {
+			return false, nil
+		}
+		return r.activate(owners), nil
+	})
+}
+
 func (r *Record) importInventory(host string, inventory map[string]Claim) error {
-	if len(r.Ready) >= MaxSessions || len(r.Sessions)+len(inventory) > MaxSessions || r.Active && len(inventory) > 0 {
+	if len(r.Ready) >= MaxSessions || len(r.Sessions)+len(inventory) > MaxSessions {
 		return ErrUnavailable
 	}
 	for id, claim := range inventory {

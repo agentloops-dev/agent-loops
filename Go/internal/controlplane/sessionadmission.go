@@ -41,6 +41,14 @@ func (s *Service) projectAdmission(ctx context.Context, host string, request ses
 	if !member {
 		return sessionadmission.Answer{}, fail(wire.FailureNotAllowed, "This machine has no folder in the project.")
 	}
+	// A machine that is offline cannot enroll, and must not hold the project (#8224).
+	online := owners[:0:0]
+	for _, machine := range owners {
+		if state, ok := s.router.State(machine); machine == host || ok && state.online() {
+			online = append(online, machine)
+		}
+	}
+	owners = online
 	scope := sha256.Sum256([]byte(person + "\x00" + request.Project))
 	ledger := sessionadmission.Ledger{Store: s.cfg.Store, Key: projectAdmissionPrefix + hex.EncodeToString(scope[:]) + ".json"}
 	answer, err := ledger.Apply(ctx, host, owners, request)

@@ -13,6 +13,7 @@ import (
 	"time"
 
 	"github.com/agentloops-dev/agent-loops/Go/internal/agentsd/store"
+	"github.com/agentloops-dev/agent-loops/Go/internal/controllink"
 	controlstore "github.com/agentloops-dev/agent-loops/Go/internal/controlplane/store"
 	"github.com/agentloops-dev/agent-loops/Go/internal/sessionadmission"
 	"github.com/agentloops-dev/agent-loops/Go/wire"
@@ -108,11 +109,16 @@ func (d *Daemon) admissionCall(scope admissionScope, request sessionadmission.Re
 	}
 	ask := d.askControl.Load()
 	if ask == nil {
-		return sessionadmission.Answer{}, sessionadmission.ErrUnavailable
+		return sessionadmission.Answer{}, sessionadmission.ErrLink
 	}
 	data, err := (*ask)(ctx, wire.CallMachineSessionAdmission.Name, request)
 	if err != nil {
-		return sessionadmission.Answer{}, sessionadmission.ErrUnavailable
+		// A refusal from the control plane is final; a lost or slow link is not (#8224).
+		var refused *controllink.AskError
+		if errors.As(err, &refused) {
+			return sessionadmission.Answer{}, sessionadmission.ErrUnavailable
+		}
+		return sessionadmission.Answer{}, sessionadmission.ErrLink
 	}
 	var answer sessionadmission.Answer
 	if json.Unmarshal(data, &answer) != nil {
@@ -302,7 +308,7 @@ func (l *live) claimTurn(a *wire.Agent) (func(), bool) {
 	}
 	if d.hasProjectAdmission(folderPath(a)) {
 		wait := sessionadmission.ErrUnavailable.Error()
-		if errors.Is(err, sessionadmission.ErrWorking) {
+		if errors.Is(err, sessionadmission.ErrWorking) || errors.Is(err, sessionadmission.ErrLink) {
 			wait = err.Error()
 		}
 		if a.CapacityWait == nil || *a.CapacityWait != wait {
@@ -436,7 +442,7 @@ func (d *Daemon) resumeAdmittedTurn(id wire.UUID, done <-chan struct{}) bool {
 		if !waiting {
 			waiting = true
 			wait := sessionadmission.ErrUnavailable.Error()
-			if errors.Is(err, sessionadmission.ErrWorking) {
+			if errors.Is(err, sessionadmission.ErrWorking) || errors.Is(err, sessionadmission.ErrLink) {
 				wait = err.Error()
 			}
 			d.change(id, func(a *wire.Agent) { a.CapacityWait = &wait })
