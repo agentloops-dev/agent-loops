@@ -402,6 +402,41 @@ func isSealedSecret(home, name string) bool {
 	return ok && !s.NoAsk
 }
 
+// secretAsksHere is whether name, set here, has Ask before use for a use that no person
+// approves at the time it is made: a runtime's sign-in, setup.sh, list_secrets (#8298). Two
+// copies can say it. The record here, and the person's own secret of that name, as the last
+// sync gave it: an agent's copy that the person adopted keeps the flag it was saved with until
+// the person's copy comes here, and the person can have changed it since. The flag on either
+// side keeps it on, so a change in either direction never gives a value that the person
+// said must ask. When the last sync does not read, the person's setting is not known: then a
+// value that is not the person's own copy asks too.
+func (d *Daemon) secretAsksHere(home, name string) bool {
+	d.userScopeMu.Lock()
+	mark, unread := d.userMarkLocked(), d.userMarkUnread
+	d.userScopeMu.Unlock()
+	s, held := sealedSecretsHere(home)[name]
+	return secretAsks(name, s, held, mark, unread)
+}
+
+// secretAsks is secretAsksHere for a record already read (held is whether there is one) and
+// the sync state.
+func secretAsks(name string, s sealedValue, held bool, mark userSettingsSyncState, unread bool) bool {
+	if held && !s.NoAsk {
+		return true
+	}
+	if unread && (!held || s.From != sealedFromUser) {
+		return true
+	}
+	for _, list := range [][]wire.UserSecretAbout{mark.About, mark.Waiting} {
+		for _, a := range list {
+			if string(a.Name) == name && a.NeedsApproval != nil && *a.NeedsApproval {
+				return true
+			}
+		}
+	}
+	return false
+}
+
 // secretIsSet is whether name is set here: in the store, flag on or off, or in secrets.env.
 func secretIsSet(home, name string) bool {
 	if _, ok := sealedSecretsHere(home)[name]; ok {
