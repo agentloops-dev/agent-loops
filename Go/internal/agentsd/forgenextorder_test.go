@@ -217,6 +217,32 @@ func TestForgeNextBlockedView(t *testing.T) {
 	}
 }
 
+// #8276: a blocker that only the forge's read knows, with no lineage link yet, still makes the row
+// wait in the blocked view, as the default view leaves it out.
+func TestForgeNextBlockedViewKeepsAForgeBlocker(t *testing.T) {
+	t.Parallel()
+	d, _, gh, _ := forgeDaemon(t)
+	folder := agentsFolder(t, d)
+	repo := forgeRepo{"github", "alexec/agents"}
+	gh.open = []githubmcp.Item{planIssue(10, "open", "priority:high"), planIssue(11, "open")}
+	gh.blockers = map[int][]githubmcp.Ref{10: {{Repo: repo.path, Number: 99, Open: true}}}
+
+	got, err := d.forgeNext(t.Context(), wire.ForgeNextRequest{Folder: folder, Blocked: new(true)})
+	must(t, err)
+	ready := map[wire.LineageNode]bool{}
+	for _, row := range got.Rows {
+		ready[row.Item.Node] = row.Ready
+	}
+	if len(got.Rows) != 2 || ready[repo.issue(10)] || !ready[repo.issue(11)] {
+		t.Fatalf("blocked rows = %v, ready = %v", nextRows(t, got), ready)
+	}
+	defaultView, err := d.forgeNext(t.Context(), wire.ForgeNextRequest{Folder: folder})
+	must(t, err)
+	if len(defaultView.Rows) != 1 || defaultView.Rows[0].Item.Node != repo.issue(11) {
+		t.Fatalf("default rows = %v", nextRows(t, defaultView))
+	}
+}
+
 func TestNextHeapCut(t *testing.T) {
 	t.Parallel()
 	nodes := make([]*nextVertex, nextMost+2)
