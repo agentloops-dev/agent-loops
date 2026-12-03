@@ -132,7 +132,7 @@ func (d *Daemon) autopilotLeads(ctx context.Context, folder string, mode wire.Au
 		}
 		row := wire.AutopilotRow{Ref: o.epic.Node.Ref, Kind: wire.AutopilotRowKindLead, State: wire.AutopilotRowStateWaiting, Reason: o.why}
 		if o.paused {
-			row.State = wire.AutopilotRowStatePaused
+			autopilotPausedRow(&row, o.prev)
 		}
 		// The first time this epic is paused for a lead that keeps stopping. autopilotPause is
 		// the other pause path, and it records its own line.
@@ -166,6 +166,14 @@ func (d *Daemon) autopilotLeads(ctx context.Context, folder string, mode wire.Au
 		}
 	}
 	d.autopilotSetQuiet(folder, false, autopilotLeadQuiet(plan, started, failed, room))
+}
+
+// autopilotPausedRow marks a row paused, with its last lead, so Next can open it beside Resume (#8278).
+func autopilotPausedRow(row *wire.AutopilotRow, prev wire.UUID) {
+	row.State = wire.AutopilotRowStatePaused
+	if prev != "" {
+		row.Session = &prev
+	}
 }
 
 // autopilotNoteLead records a pause in the activity log after the status write succeeds.

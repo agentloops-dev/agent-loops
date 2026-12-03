@@ -7,6 +7,12 @@ import SwiftUI
 /// Tools, Work at once, Sessions, Policy, then the Agent Configuration pages that Settings has
 /// too (#754), which the rail shows as one row with the pages listed in its pane (#1076).
 /// What is only one folder's (disk space, worktrees) is Folder Settings' (`FolderSettingsSheet`).
+/// Project Settings of a folder's project at a pane, asked for from Work ▸ Next (#8278).
+struct ProjectSettingsAsk: Equatable {
+    var folder: FolderKey
+    var pane: ProjectSettingsPane
+}
+
 enum ProjectSettingsPane: String, Hashable, CaseIterable, Identifiable {
     case general
     /// The Tasks, Code review and CI slots (#2669), and the folder's other connector slots.

@@ -6,7 +6,7 @@
 // page finds the page as it was left.
 import { signal } from "@preact/signals";
 import { useEffect } from "preact/hooks";
-import type { URLString, AutopilotLog, AutopilotRow, AutopilotStatus, ForgeNext, ForgeNextRequest, ForgeNextRow } from "../protocol/generated";
+import type { URLString, AutopilotLog, AutopilotRoom, AutopilotRow, AutopilotStatus, ForgeNext, ForgeNextRequest, ForgeNextRow } from "../protocol/generated";
 import { fromWireDate, toWireDate } from "../protocol/dates";
 import type { Store } from "../model/store";
 import { describe } from "../model/errors";
@@ -17,9 +17,12 @@ import { choiceFrom, rememberEach, remembered } from "../model/workRemembered";
 import {
   childWords, childrenRead, childrenTitle, emptyLine, emptyTitle, epicNode, firstReady, itemNumber, leadHelp, nextFolders, nextProblem,
   nextQuery, nextSummary, noChildren, noMachine, noProject, noProjectTitle, onHoldTitle, openLead, pageLine, parseNextQuery, placeHelp,
-  readingChildren, resumeHelp, resumeTitle, rowLine, rowState, runningLeads, startsNext, stateDetail, stateWords, visibleChildren,
-  type NextChoice, type NextState,
+  readingChildren, rowFixes, rowLine, rowState, runningLeads, startsNext, stateDetail, stateWords, autopilotRowOf, fixFailed,
+  type Fix, type NextChoice, type NextState, visibleChildren,
 } from "../model/workNext";
+import type { ProjectPane } from "../model/projectSettings";
+import { FixButtons, RaiseEstimateModal, SettingsAt, chatOf, openFix, raiseEstimate, type Held, type RaiseAsk } from "./WorkNextFixes";
+import { MessageBanner } from "./MessageKinds";
 import { go, replace, route, routeHash } from "../route";
 import { ForgeTitle } from "../render/ForgeTitle";
 import { workProjects } from "./Work";
@@ -49,7 +52,14 @@ const readAt = signal<number | undefined>(undefined);
 /** What is on screen came from this device's copy (#4930), until the machine answers. */
 const fromDevice = signal(false);
 /** Autopilot's status for the project (#5905), the activity log (#8185), and the folder Resume writes to. */
-const autopilot = signal<{ status: AutopilotStatus; host: string; folder: string; log: AutopilotLog | null; logRead?: number } | null>(null);
+const autopilot = signal<Held | null>(null);
+/** The epics whose fix is on its way (#8278): drawn as if it worked, until the next read. */
+const pending = signal<ReadonlySet<string>>(new Set());
+/** Why the last fix failed, with its row back as it was. */
+const fixProblem = signal<string | null>(null);
+/** The epic Raise estimate… is open for, and the Project Settings pane a fix opened. */
+const raising = signal<RaiseAsk | null>(null);
+const settingsPane = signal<ProjectPane | null>(null);
 /** The opened epics, by ref, and their children: read when the row opens, not on each refresh (#8276). */
 type Children = { rows?: ForgeNextRow[]; read?: number; failed?: string };
 const opened = signal<ReadonlyMap<string, Children>>(new Map());
@@ -78,6 +88,68 @@ async function withLog(store: Store, held: { status: AutopilotStatus; host: stri
     log = await store.autopilotLog(held.host, held.folder);
   } catch { /* the section stays hidden */ }
   return { ...held, log, logRead: Date.now() };
+}
+
+function setPending(ref: string, on: boolean) {
+  const next = new Set(pending.value);
+  if (on) next.add(ref); else next.delete(ref);
+  pending.value = next;
+}
+
+/** Take off hold: forge/hold off, on the machine whose folder answered. Drawn off hold at once; put back with why when the
+ * forge refuses. */
+async function takeOffHold(store: Store, row: ForgeNextRow) {
+  const ref = row.item.node.ref;
+  const host = autopilot.value?.host ?? readFolders[0]?.host;
+  if (!host) return;
+  setPending(ref, true);
+  fixProblem.value = null;
+  try {
+    await store.link.call("forge/hold", { node: row.item.node, on: false }, host);
+  } catch (e) {
+    fixProblem.value = fixFailed({ kind: "takeOffHold", ref }, ref, describe(e));
+  }
+  setPending(ref, false);
+  asked.value++;
+}
+
+async function raise(store: Store, ask: RaiseAsk, dollars: number, hours: number) {
+  const held = autopilot.value;
+  if (!held) return;
+  setPending(ask.ref, true);
+  fixProblem.value = null;
+  try {
+    const status = await raiseEstimate(store, held, ask, dollars, hours);
+    if (status) autopilot.value = await withLog(store, { status, host: held.host, folder: held.folder });
+  } catch (e) {
+    fixProblem.value = fixFailed({ kind: "raiseEstimate", ref: ask.ref }, ask.ref, describe(e));
+  }
+  setPending(ask.ref, false);
+  asked.value++;
+}
+
+/** Does a fix (#8278). The ones that write are drawn as done at once, and put back with why when they fail. */
+function act(store: Store, f: Fix, rows: readonly ForgeNextRow[]) {
+  switch (f.kind) {
+    case "raiseEstimate": {
+      const budget = autopilotRowOf(autopilot.value?.status ?? null, f.ref)?.budget;
+      const row = rows.find((r) => r.item.node.ref === f.ref);
+      if (budget) raising.value = { ref: f.ref, title: row?.item.title ?? "", progress: row?.item.progress, budget };
+      return;
+    }
+    case "goTo": {
+      const li = document.querySelector(`.next-rows li[data-ref="${CSS.escape(f.ref)}"]`);
+      if (li) { li.scrollIntoView({ block: "center", behavior: "smooth" }); (li.querySelector("a") as HTMLElement | null)?.focus(); return; }
+      break;
+    }
+    case "takeOffHold": {
+      const row = rows.find((r) => r.item.node.ref === f.ref);
+      if (row) void takeOffHold(store, row);
+      return;
+    }
+    case "resume": void resume(store, f.ref); return;
+  }
+  openFix(store, f, autopilot.value, (pane) => { settingsPane.value = pane; });
 }
 
 async function resume(store: Store, ref: string) {
@@ -197,14 +269,19 @@ export function WorkNext({ store }: { store: Store }) {
   const rows = next.value?.rows ?? [];
   const errors = [...problem.value ? problem.value.split("\n") : [], ...(next.value?.errors ?? []).map((e) => e.message)];
   const n = next.value;
-  const ap = autopilot.value?.status ?? null;
+  const held = autopilot.value;
+  // Autopilot's status as drawn: without the rows of the epics whose fix is on its way.
+  const waiting = pending.value;
+  const ap = held && waiting.size > 0
+    ? { ...held.status, rows: held.status.rows.filter((r) => ![...waiting].some((ref) => ref === r.ref || itemNumber(ref) === r.ref)) }
+    : held?.status ?? null;
   const starts = startsNext(ap, rows);
   const summary = nextSummary(ap, rows.find((r) => r.item.node.ref === starts), autopilot.value?.log ?? null);
   // A lead the page knows is archived has ended: its row goes.
   const agents = Object.values(store.agents.value).flat();
   const running = runningLeads(ap, rows).filter((r) => agents.find((a) => a.id === r.session)?.state !== "archived");
   const count = rows.length + running.length;
-  const doResume = (ref: string) => void resume(store, ref);
+  const doAct = (f: Fix) => act(store, f, rows);
   const doToggle = (ref: string) => void toggle(store, ref);
   // The read's state, the count and Last update are in the footer, as on every Work page (#5971); no strip.
   const footer = hosts.length === 0 || projects.length === 0 ? { kind: "none" as const }
@@ -229,10 +306,20 @@ export function WorkNext({ store }: { store: Store }) {
       {summary && (
         <p class={`next-autopilot${summary.paused ? " paused" : ""}`} role="status">
           <strong>{summary.head}</strong>
+          {summary.off && <> <FixButtons store={store} fixes={[{ kind: "turnOn" }]} act={doAct} /></>}
+          {summary.room && <> · <span>{summary.room}</span></>}
           {summary.starts && <> · <span>{summary.starts}</span></>}
           {summary.lastRun && <> · <a class="link" href={routeHash(activityPage)} onClick={(e) => goIn(e, activityPage)}>{summary.lastRun} ›</a></>}
         </p>
       )}
+      {fixProblem.value && (
+        <MessageBanner tone="failure" actions={<button type="button" onClick={() => { fixProblem.value = null; }}>Dismiss</button>}>
+          {fixProblem.value}
+        </MessageBanner>
+      )}
+      {raising.value && <RaiseEstimateModal ask={raising.value} close={() => { raising.value = null; }}
+        raise={(d, h) => { const ask = raising.value; if (ask) void raise(store, ask, d, h); }} />}
+      {settingsPane.value && held && <SettingsAt store={store} held={held} pane={settingsPane.value} close={() => { settingsPane.value = null; }} />}
       {hosts.length === 0 ? <EmptyState kind="issue" title={noMachine} />
         : projects.length === 0 ? <EmptyState kind="issue" title={noProjectTitle} line={noProject} />
         : (
@@ -245,11 +332,14 @@ export function WorkNext({ store }: { store: Store }) {
                     {running.map((r, i) => (
                       <RunningRow key={r.ref} store={store} row={r} place={i + 1} shown={opened.value.get(r.ref)} toggle={doToggle} />
                     ))}
-                    {rows.map((r) => {
+                    {rows.map((listed) => {
+                      // Off hold while its Take off hold is on its way.
+                      const r = waiting.has(listed.item.node.ref) ? { ...listed, onHold: false } : listed;
                       const state = rowState(ap, r, r.item.node.ref === starts);
                       return (
-                      <EpicRow key={r.item.node.ref} store={store} row={r} place={running.length + r.place} state={state} detail={stateDetail(state, r, rows, running.length)}
-                        shown={opened.value.get(r.item.node.ref)} toggle={doToggle} resume={doResume} />
+                      <EpicRow key={r.item.node.ref} store={store} row={r} place={running.length + r.place} state={state}
+                        detail={stateDetail(state, r, rows, running.length, ap)} fixes={rowFixes(state, r, ap)} room={ap?.room}
+                        shown={opened.value.get(r.item.node.ref)} toggle={doToggle} act={doAct} />
                       );
                     })}
                   </ul>}
@@ -271,11 +361,7 @@ export function goIn(e: MouseEvent, to: Parameters<typeof go>[0]) {
 }
 
 /** The chat of a lead's session, when the page knows it. */
-function leadChat(store: Store, id: string | undefined) {
-  const host = id ? sessionHost(store.agents.value, id) : undefined;
-  const session = host && id ? store.agent(host, id) : undefined;
-  return host && session ? { host, folder: session.worktree?.folder || session.cwd, session: session.id } : undefined;
-}
+const leadChat = chatOf;
 
 /** The button that opens a row to show its children. */
 function Fold({ epic, open, toggle }: { epic: string; open: boolean; toggle: (ref: string) => void }) {
@@ -288,11 +374,13 @@ function Fold({ epic, open, toggle }: { epic: string; open: boolean; toggle: (re
   );
 }
 
-/** The cell after a row: its state in words, a link to its lead when it runs, and Resume when Autopilot paused it. */
-function StateCell({ store, state, detail, resume }: { store: Store; state: NextState | null; detail?: string | undefined; resume?: (ref: string) => void }) {
+/** The cell after a row: its state in words, a link to its lead when it runs, and the Fix column (#8278): the actions for
+ * the reason it waits for. */
+function StateCell({ store, state, detail, fixes, room, act }: {
+  store: Store; state: NextState | null; detail?: string | undefined; fixes?: readonly Fix[]; room?: AutopilotRoom | undefined; act?: (f: Fix) => void;
+}) {
   if (!state) return null;
   const chat = state.kind === "running" ? leadChat(store, state.lead) : undefined;
-  const resumeRef = state.kind === "waits" ? state.resume : undefined;
   return (
     <span class="next-autopilot-cell" data-state={state.kind}>
       <span class="next-state">
@@ -300,15 +388,16 @@ function StateCell({ store, state, detail, resume }: { store: Store; state: Next
         {detail && <span class="quiet small">{detail}</span>}
       </span>
       {chat && <a class="link small" href={routeHash(chat)} title={leadHelp}>{openLead}</a>}
-      {resumeRef && resume && <button type="button" class="next-resume" title={resumeHelp} onClick={() => resume(resumeRef)}>{resumeTitle}</button>}
+      {fixes && act && <FixButtons store={store} fixes={fixes} room={room} act={act} />}
     </span>
   );
 }
 
 /** An epic of forge/next: the fold, its place, the state icon, the title, the priority chip and at most three labels;
  * under it the number and the reasons for its place; then its state. The title is a link to the epic's page. */
-function EpicRow({ store, row, place, state, detail, shown, toggle, resume }: {
-  store: Store; row: ForgeNextRow; place: number; state: NextState | null; detail: string | undefined; shown: Children | undefined; toggle: (ref: string) => void; resume: (ref: string) => void;
+function EpicRow({ store, row, place, state, detail, fixes, room, shown, toggle, act }: {
+  store: Store; row: ForgeNextRow; place: number; state: NextState | null; detail: string | undefined; fixes: readonly Fix[];
+  room: AutopilotRoom | undefined; shown: Children | undefined; toggle: (ref: string) => void; act: (f: Fix) => void;
 }) {
   const item = row.item;
   const to = { nav: "work" as const, section: item.node.kind, item: item.node.ref };
@@ -333,7 +422,7 @@ function EpicRow({ store, row, place, state, detail, shown, toggle, resume }: {
           <span class="work-row-line quiet small"><span class="next-reasons">{rowLine(row)}</span></span>
         </span>
       </a>
-      <StateCell store={store} state={state} detail={detail} resume={resume} />
+      <StateCell store={store} state={state} detail={detail} fixes={fixes} room={room} act={act} />
       {shown && <ChildRows epic={item.node.ref} shown={shown} showBlocked={showBlocked.value} />}
     </li>
   );

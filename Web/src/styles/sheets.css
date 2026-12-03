@@ -42,6 +42,8 @@ dialog.sheet:has(.settings-sheet) { width: min(760px, calc(100vw - 32px)); max-h
 .sheet-body .card-address { display: flex; flex-direction: column; gap: 10px; margin: 0; padding: 8px 0 0; border: none; border-top: 1px solid var(--paper-rule); }
 .sheet-body .card-address legend { padding: 0; font-size: var(--type-supporting); font-weight: 600; }
 .sheet-note.failure { color: var(--tint-failure); opacity: 1; }
+/* A sheet's warning that is not a failure: Raise estimate… at a value that does not resume the epic (#8278). */
+.sheet-note.attention { color: var(--tint-attention); opacity: 1; }
 /* The Add Folder sheet's Project (#2671). */
 .new-folder-project { display: flex; flex-direction: column; gap: 4px; margin-top: 10px; }
 .new-folder-project label { display: flex; flex-direction: column; gap: 2px; font-size: var(--type-supporting); }

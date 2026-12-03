@@ -1637,6 +1637,25 @@ export interface AutoSkip {
 }
 
 /**
+ * An epic's spend against its kept estimate, in one currency (#8278). Autopilot pauses the epic at
+ * pauseAt times its estimate, and resumes it below that.
+ */
+export interface AutopilotBudget {
+  /** USD when the estimate has dollars. */
+  currency: string;
+  /** What the epic and its children cost so far. */
+  spent: number;
+  /** The kept estimate. */
+  estimate: number;
+  /** The agents' time at work so far. */
+  spentSeconds?: number;
+  /** The kept estimate's time at work. */
+  estimateSeconds?: number;
+  /** The multiple of the estimate that Autopilot pauses the epic at (2). */
+  pauseAt: number;
+}
+
+/**
  * The newest Autopilot decisions for a folder (#8185): at most 500 entries, the newest first,
  * covering the last 200 runs. A run that started nothing is one entry, and only when its reason
  * changed.
@@ -1703,6 +1722,21 @@ export interface AutopilotResumeRequest {
   ref: string;
 }
 
+/** What the folder and the machine allow Autopilot now (#8278), as its run looks at them. */
+export interface AutopilotRoom {
+  /** Sessions started by sessions or by Autopilot that run now, with the ones still starting. */
+  working: number;
+  /** The folder's limit on running sessions started by sessions. */
+  mostWorking: number;
+  /** The running sessions that use the places, the oldest first. */
+  places: UUID[];
+  /** The repo's open pull requests that are not drafts; absent when the forge could not be read. */
+  openPRs?: number;
+  /** The open-PR limit: the folder's most sessions not archived. */
+  mostOpenPRs: number;
+  capacity: CapacityLevel;
+}
+
 export interface AutopilotRow {
   /** The issue or epic, as the forge names it (#123). */
   ref: string;
@@ -1714,9 +1748,16 @@ export interface AutopilotRow {
    * Empty when it started.
    */
   reason: string;
-  /** The session Autopilot started for it; absent until it started one. */
+  /**
+   * The session Autopilot started for it; absent until it started one. For an epic whose lead keeps
+   * stopping, its last lead; for main, the open Fix main session (#8278).
+   */
   session?: UUID;
   since: WireDate;
+  /** An epic paused over budget: its spend against its estimate (#8278). */
+  budget?: AutopilotBudget;
+  /** For main red: the newest failed run of main on the forge (#8278). */
+  url?: string;
 }
 
 /** A lead is for an epic; a lane is for an issue. */
@@ -1740,6 +1781,11 @@ export interface AutopilotStatus {
   lastRunAt?: WireDate;
   /** The newest 100 rows, the newest first. */
   rows: AutopilotRow[];
+  /**
+   * What the folder and the machine allow now (#8278): places working, open PRs and capacity.
+   * Absent when Autopilot is off.
+   */
+  room?: AutopilotRoom;
 }
 
 export interface BackgroundItem {
@@ -20427,13 +20473,15 @@ export const Shapes: Record<string, { required: readonly string[]; optional: rea
   AutoPreviewRequest: { required: ["cwd"], optional: ["levels", "sandbox", "needs"] },
   AutoSettings: { required: ["order", "excluded", "overrides"], optional: ["selectionMode", "weights", "allowanceContinuation", "selectionRevision", "setBy"] },
   AutoSkip: { required: ["runtimeID", "reason"], optional: [] },
+  AutopilotBudget: { required: ["currency", "spent", "estimate", "pauseAt"], optional: ["spentSeconds", "estimateSeconds"] },
   AutopilotLog: { required: ["entries"], optional: ["updated"] },
   AutopilotLogEntry: { required: ["at", "kind", "reason", "run"], optional: ["ref", "role", "session", "place", "machine"] },
   AutopilotRequest: { required: ["folder"], optional: [] },
   AutopilotResumeRequest: { required: ["folder", "ref"], optional: [] },
-  AutopilotRow: { required: ["ref", "kind", "state", "reason", "since"], optional: ["session"] },
+  AutopilotRoom: { required: ["working", "mostWorking", "places", "mostOpenPRs", "capacity"], optional: ["openPRs"] },
+  AutopilotRow: { required: ["ref", "kind", "state", "reason", "since"], optional: ["session", "budget", "url"] },
   AutopilotSetRequest: { required: ["folder", "mode"], optional: [] },
-  AutopilotStatus: { required: ["mode", "rows"], optional: ["lastRunAt"] },
+  AutopilotStatus: { required: ["mode", "rows"], optional: ["lastRunAt", "room"] },
   BackgroundItem: { required: ["id", "kind", "name", "state", "canStop", "isStopping", "startedAt"], optional: ["taskType", "detail", "command", "parentID", "toolCallID", "outputFilePath", "summary", "lastToolName", "endedAt"] },
   Backup: { required: ["id", "machine", "rootID", "madeAt", "bytes", "agents", "thisMachine"], optional: [] },
   BackupMakeRequest: { required: [], optional: ["wait"] },

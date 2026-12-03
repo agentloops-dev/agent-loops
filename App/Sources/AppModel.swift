@@ -451,6 +451,10 @@ final class AppModel {
 
     /// The machine whose page the window shows (#3626): its CPU, memory and disks, from its
     /// row under Machines. Status, not a setting, so it is here rather than in Settings.
+    /// Project Settings asked for from outside a window (#8278): the main window shows it over
+    /// what it shows, and clears this.
+    var projectSettingsAsked: ProjectSettingsAsk?
+
     var machinePage: MachineRef? {
         didSet {
             guard machinePage != nil, machinePage != oldValue else { return }
@@ -5882,6 +5886,17 @@ extension AppModel: WorkModel {
     /// A link in a goal's or lane's document (#8175): the document it names, in Docs.
     func showWorkDoc(_ ref: String) -> Bool {
         showDocs(DocsPlace(ref: ref))
+        return true
+    }
+
+    /// A fix on Work ▸ Next (#8278): a machine's page here, or Project Settings over the main
+    /// window, which takes `projectSettingsAsked`.
+    func openOutside(_ place: WorkOutside) -> Bool {
+        switch place {
+        case let .machine(host): machinePage = host
+        case let .limits(key): projectSettingsAsked = ProjectSettingsAsk(folder: key, pane: .workAtOnce)
+        case let .autopilot(key): projectSettingsAsked = ProjectSettingsAsk(folder: key, pane: .autopilot)
+        }
         return true
     }
 }
