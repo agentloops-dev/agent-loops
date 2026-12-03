@@ -121,7 +121,7 @@ export function WorkList({ store, kind }: { store: Store; kind: WorkKind }) {
   useEffect(() => { void loadList(store, l); }, [kind, ask]);
   // The Board menu's choices (#3282), from the machines that know boards: Issues only.
   const boardKey = boardHosts(store).map((h) => h.id).join(",");
-  useEffect(() => { if (kind === "issue") void loadBoards(store); }, [kind, boardKey]);
+  useEffect(() => { if (kind === "issue") void loadBoards(store); }, [kind, boardKey, store.readsUp.value]);
   const projects = workProjects(store);
   useEffect(() => { l.projects.value = projects; }, [projectsKey(projects)]);
   const offeredProjects = listProjects(l).map((p) => p.project);

@@ -54,31 +54,18 @@ struct FolderAgentsView: View {
             if let summary {
                 OfflineStrip(host: summary.host)
             }
-            // A change to the folder's own files that no session can be asked about (#531).
             if let summary {
-                ForEach(model.work.guardedChanges(ofFolder: summary.key)) { change in
-                    GuardedChangeQuestion(change: change, key: summary.key)
-                        .frame(maxWidth: 720)
-                        .padding([.horizontal, .top], 16)
-                }
+                FolderGuardedChanges(folder: summary.key)
             }
             Spacer(minLength: 24)
             Huddle(promptFocused: promptFocused, pointer: pointer, typed: typed)
                 .padding(.bottom, 16)
-            heading
+            if let summary {
+                NewSessionHeading(summary: summary, move: windowFolder == nil ? { model.showFolder($0) } : nil)
+            }
             Spacer(minLength: 24)
-            // Starts kept for this folder's stopped workspace (#691 US3, layouts.md L6a):
-            // the agent each makes opens once the host is up.
-            if let summary, case let starts = model.keptStarts(on: summary.host, in: summary.key.folder), !starts.isEmpty {
-                VStack(spacing: 10) {
-                    ForEach(starts) { KeptPromptRow(kept: $0) }
-                }
-                .chatColumn()
-                .padding(.bottom, 12)
-                .environment(\.chatActions, ChatActions(
-                    dropKept: { [model] in await model.dropKept($0) },
-                    retryKept: { [model] in await model.retryKept($0) },
-                    hostName: { [model] in model.hosts.label($0) }))
+            if let summary {
+                KeptStarts(folder: summary.key)
             }
             // The epics with no lead (#5459): a tap fills the bar below, and starts nothing.
             if let summary, model.flags.isOn(.suggested) { SuggestedLeadsSection(host: summary.host) }
@@ -107,163 +94,14 @@ struct FolderAgentsView: View {
     /// Point the prompt at this folder, so what you type starts an agent here.
     private func adopt(_ folder: URL?, again: Bool = false) {
         let window = model.composingWindow
+        let host = model.draftHost
         model.composingWindow = windowFolder
         // The draft is this window's again, not New Session in Background's (#5798).
         model.composingInBackground = false
         guard let folder, model.draftCwd != folder || (again && window != windowFolder) else { return }
+        if model.draftCwd == folder, host != model.draftHost { model.reloadDraftFolderChoices() }
         model.draftCwd = folder
         Task { await model.loadDraftOptions() }
-    }
-
-    /// The name, and where the folder is, in the middle of the empty pane.
-    ///
-    /// What it has cost is on Folder Settings ▸ General: it is a report, and nobody acts
-    /// on it from here. The one thing about the folder that is news here is that it has gone.
-    private var heading: some View {
-        VStack(spacing: 6) {
-            // No menu of folders in a folder's own window: the window is the folder.
-            if windowFolder == nil {
-                projectMenu
-                machineMenu
-            } else {
-                Text(summary?.name ?? "Folder")
-                    .appText(.title).fontWeight(.semibold)
-                    .lineLimit(1)
-            }
-            PersonaChoice()
-            if let summary {
-                Text(place(summary))
-                    .appText(.supporting)
-                    .foregroundStyle(.secondary)
-                    .lineLimit(1)
-                    .truncationMode(.middle)
-                    .help(summary.folder.folder.path)
-                if !summary.exists {
-                    Label("Folder is missing", icon: "exclamationmark.triangle")
-                        .appText(.supporting)
-                        .tinted(.failure)
-                        .lineLimit(1)
-                }
-            }
-        }
-        .multilineTextAlignment(.center)
-        .chatColumn()
-    }
-
-    /// The project's name, as a menu of every project (#495, #3279): New Session at the top
-    /// of the sidebar starts in the last one used, and this is where another is chosen. A
-    /// project with one folder is that folder, with its name, as before.
-    private var projectMenu: some View {
-        let projects = model.newSessionProjects
-        let current = NewSessionProject.choice(of: summary?.key, in: projects)
-        return Menu {
-            ForEach(projects) { project in
-                Button {
-                    model.showProject(project)
-                } label: {
-                    if project.id == current?.id {
-                        Label(projectLabel(project), icon: "checkmark")
-                    } else {
-                        Text(projectLabel(project))
-                    }
-                }
-            }
-        } label: {
-            TitleMenuLabel(title: current?.name ?? summary?.name ?? "Project")
-        }
-        .titleMenu()
-        .help("Start the session in another project")
-        .accessibilityLabel("Project: \(current?.name ?? summary?.name ?? "none")")
-    }
-
-    /// A project with one folder is named as its folder is today: `server:Name` when the
-    /// folder is on a server. One with folders on several machines is named alone.
-    private func projectLabel(_ project: NewSessionProject.Choice) -> String {
-        guard project.hidesMachine, let key = project.folders.first,
-              let folder = model.liveFolders.first(where: { $0.key == key }) else { return project.name }
-        return label(folder)
-    }
-
-    /// On: Auto, then the machines that have a folder of this project.
-    @ViewBuilder private var machineMenu: some View {
-        if let summary, let project = NewSessionProject.choice(of: summary.key, in: model.newSessionProjects),
-           !project.hidesMachine {
-            let pick = model.draftAutoMachine
-            let onAuto = AutoMachine.chosen(summary.key, named: model.draftNamedMachine, pick: pick)
-            let shown = onAuto ? AutoMachine.rowWords(pick) : model.hosts.label(summary.host)
-            let withFolder = Set(project.folders.map(\.host))
-            MachinePicker(
-                label: "On",
-                value: onAuto ? nil : summary.host,
-                title: "On \(shown)",
-                keep: { withFolder.contains($0.id) },
-                // Auto first, chosen at every start (#5375); greyed, with the control plane's
-                // words, when no machine fits.
-                any: AutoMachine.offered(pick)
-                    ? .init(title: AutoMachine.rowWords(pick), disabled: !AutoMachine.usable(pick), help: AutoMachine.offWords(pick))
-                    : nil
-            ) { picked in
-                guard let picked else {
-                    model.draftNamedMachine = nil
-                    return
-                }
-                // A machine named by hand starts there and is not remembered (#5375).
-                if let key = project.folders.first(where: { $0 == summary.key && $0.host == picked })
-                    ?? project.folders.first(where: { $0.host == picked }) {
-                    model.draftNamedMachine = key
-                    model.showFolder(key)
-                }
-            }
-            .buttonStyle(.plain)
-            .fixedSize()
-            .help(AutoMachine.offWords(pick) ?? "Start the session on another machine")
-            // Asked again when the project, the machine or the runtime moves (#5375).
-            .task(id: "\(summary.key.stored)|\(model.draftProjectID ?? "")|\(model.draftAutoMachineRuntime ?? "")|"
-                  + project.folders.map { model.hostUnreachable($0.host) ? "0" : "1" }.joined()) {
-                await model.refreshDraftAutoMachine()
-            }
-        }
-    }
-
-    private func label(_ folder: DaemonAPI.FolderSummary) -> String {
-        SidebarOrder.label(folder) { model.hosts.label($0) }
-    }
-
-    private func place(_ summary: DaemonAPI.FolderSummary) -> String { Self.place(summary, hosts: model.hosts) }
-
-    /// `~/Agents · this Mac`, or the path and the server's name; New Session in Background's too (#5798).
-    static func place(_ summary: DaemonAPI.FolderSummary, hosts: HostSet) -> String {
-        let machine = summary.host == .mac ? "this Mac" : hosts.label(summary.host)
-        return "\(FolderPlace.path(summary.folder.folder, on: summary.host)) · \(machine)"
-    }
-}
-
-/// New Session's title as a menu: the name, large, and a small chevron (#3279); New Session in
-/// Background's folder menu too (#5798).
-struct TitleMenuLabel: View {
-    let title: String
-
-    var body: some View {
-        HStack(spacing: 6) {
-            Text(title)
-                .appText(.title).fontWeight(.semibold)
-                .lineLimit(1)
-            Image(icon: "chevron.up.chevron.down")
-                .imageScale(.small)
-                .foregroundStyle(.secondary)
-                .accessibilityHidden(true)
-        }
-        .contentShape(Rectangle())
-    }
-}
-
-extension View {
-    /// A `Menu` drawn as New Session's title: no button frame, no indicator, its own size.
-    func titleMenu() -> some View {
-        menuStyle(.button)
-            .buttonStyle(.plain)
-            .menuIndicator(.hidden)
-            .fixedSize()
     }
 }
 
