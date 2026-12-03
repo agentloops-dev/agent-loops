@@ -151,6 +151,14 @@ export function messagesStatusLine(unread: number | undefined, last: LastConsequ
   return parts.length ? parts.join(" · ") : undefined;
 }
 
+/** The conversation a page shows (#7096): the row found in the list, else, while the list is read again (the machines
+ * changed, Refresh, a further page), the row it showed before, so the page keeps its messages and does not go back to
+ * placeholders. Undefined when the list was read and does not have it. */
+export function shownRow(found: MessagesRow | undefined, before: MessagesRow | undefined, key: string, rereading: boolean): MessagesRow | undefined {
+  if (found) return found;
+  return rereading && before?.key === key ? before : undefined;
+}
+
 // Next and Mark All as Read (#5137), as the window's.
 
 /** The row after `key` in `rows` (the list as it is filtered and sorted now); undefined at the end, or when `key` is not in it. */

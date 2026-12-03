@@ -115,3 +115,13 @@ test("messages/conversationsAll's pages are one list for each machine, with its 
   const more = hostConversationsOf({ conversations: [{ machine: "a", machineName: "Mac", conversation: c("2") }], errors: [], unreached: [], notAsked: 0 }, first);
   assert.equal(more.find((h) => h.host === "a").conversations.length, 2);
 });
+
+test("a conversation's page keeps its row while the list is read again (#7096)", () => {
+  const a = { key: "slack:C1", host: "mac", item: item("slack", "C1") };
+  const b = { key: "slack:C1", host: "box", item: item("slack", "C1") };
+  assert.equal(m.shownRow(b, a, "slack:C1", false), b, "the row in the list wins");
+  assert.equal(m.shownRow(undefined, a, "slack:C1", true), a, "kept while the list is read again");
+  assert.equal(m.shownRow(undefined, a, "slack:C1", false), undefined, "gone once the list was read without it");
+  assert.equal(m.shownRow(undefined, a, "slack:C2", true), undefined, "never another conversation's row");
+  assert.equal(m.shownRow(undefined, undefined, "slack:C1", true), undefined);
+});

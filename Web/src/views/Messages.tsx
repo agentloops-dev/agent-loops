@@ -13,7 +13,7 @@ import { hostAnswers } from "../model/capabilities";
 import { channelName } from "../model/channelLinks";
 import { ago } from "../model/connectorSetup";
 import {
-  hasUnread, hostConversationsOf, inThread, lastConsequence, leaveThread, markAllHelp, markAllRead, markedRead, markingAllRead, markProblems, mergeConversations, mostPagesToFind,
+  hasUnread, hostConversationsOf, inThread, lastConsequence, leaveThread, markAllHelp, markAllRead, markedRead, markingAllRead, markProblems, mergeConversations, mostPagesToFind, shownRow,
   messagesStatusLine, unreadTotal, messagesProblems, messagesSources, nextConversation, nextHelp, nextRow, noConnector, noConnectorIn,
   noConversations, noMachine, noMessages, noUnread, outside, replyInThread, replyLabel, replyPlaceholder, replyText, send, senderName,
   sending, sentAs, setUp, sourceGlyph, unreadWords, type HostConversations, type MessagesRow,
@@ -210,11 +210,16 @@ export function ConversationPage({ store, conversationKey }: { store: Store; con
   const busy = useSignal(false);
   const sendProblem = useSignal<string | null>(null);
   const l = lists.value;
-  const row = l ? mergeConversations(l).find((r) => r.key === conversationKey) : undefined;
+  const found = l ? mergeConversations(l).find((r) => r.key === conversationKey) : undefined;
   // A new tab on a conversation past the first page (#5482) reads further pages, a few at most, until it has it.
   const pages = useSignal(1);
   const finding = useSignal(false);
-  const looking = l !== null && !row && nextCursor.value !== undefined && pages.value < mostPagesToFind;
+  const looking = l !== null && !found && nextCursor.value !== undefined && pages.value < mostPagesToFind;
+  // While the list is read again (the machines changed, #7096), the page keeps the row it showed, and so its messages.
+  const before = useRef<MessagesRow | undefined>(undefined);
+  const rereading = l === null || looking || finding.value;
+  const row = shownRow(found, before.current, conversationKey, rereading);
+  before.current = row;
   useEffect(() => {
     if (!looking) return;
     pages.value++;
@@ -279,8 +284,8 @@ export function ConversationPage({ store, conversationKey }: { store: Store; con
   const refresh = () => { void read(false); };
   useEffect(() => { messages.value = null; problem.value = null; readAt.value = undefined; loading.value = false; void read(false); }, [row?.key, row?.host]);
 
-  if (l === null || looking || finding.value) return <PlaceholderRows count={4} />;
-  const problems = row ? [] : messagesProblems(l);
+  if (!row && rereading) return <PlaceholderRows count={4} />;
+  const problems = row || l === null ? [] : messagesProblems(l);
   if (problems.length > 0) return (
     <>
       {problems.map((p) => <p key={p} class="hint">{p}</p>)}
