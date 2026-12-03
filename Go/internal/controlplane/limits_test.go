@@ -17,7 +17,6 @@ import (
 	"github.com/agentloops-dev/agent-loops/Go/internal/controllink"
 	"github.com/agentloops-dev/agent-loops/Go/internal/controlplane/records"
 	"github.com/agentloops-dev/agent-loops/Go/internal/controlplane/store"
-	"github.com/agentloops-dev/agent-loops/Go/internal/flaky"
 	"github.com/agentloops-dev/agent-loops/Go/wire"
 	"github.com/coder/websocket"
 )
@@ -153,8 +152,12 @@ func TestTimeoutsCloseASlowRequestButNotASocket(t *testing.T) {
 
 func TestTheDownloadsHaveARateForEachAddress(t *testing.T) {
 	t.Parallel()
-	flaky.UnderLoad(t, "#8055")
 	p := startPlane(t, store.NewMemory(), controllink.NewPrivateKey())
+	// The clock stands still, so a slow machine refills no download between the requests (#8055).
+	at := time.Now()
+	p.s.downloads.mu.Lock()
+	p.s.downloads.now = func() time.Time { return at }
+	p.s.downloads.mu.Unlock()
 	get := func() int {
 		resp, err := http.Get(p.url + "/v1/install.sh")
 		if err != nil {
