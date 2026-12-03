@@ -4,6 +4,7 @@ import (
 	"context"
 	"crypto/sha256"
 	"encoding/hex"
+	"slices"
 
 	"github.com/agentloops-dev/agent-loops/Go/internal/leadtargets"
 	"github.com/agentloops-dev/agent-loops/Go/wire"
@@ -33,10 +34,22 @@ func (s *Service) projectLeadTargets(ctx context.Context, host string, request l
 	for _, folder := range joined[host] {
 		member = member || folder.Project == request.Project
 	}
+	// The scope's machines are the person's machines with a folder in the project: each brings
+	// its old leads in before the project cuts over (#8108).
+	var machines []string
+	for other, folders := range joined {
+		if s.ownerOf(other) != person {
+			continue
+		}
+		if slices.ContainsFunc(folders, func(f wire.JoinedFolder) bool { return f.Project == request.Project }) {
+			machines = append(machines, other)
+		}
+	}
+	slices.Sort(machines)
 	if !member {
 		return leadtargets.Answer{}, fail(wire.FailureNotAllowed, "This machine has no folder in the project.")
 	}
 	scope := sha256.Sum256([]byte(person + "\x00" + request.Project))
-	ledger := leadtargets.Ledger{Store: s.cfg.Store, Key: leadTargetsPrefix + hex.EncodeToString(scope[:]) + ".json"}
+	ledger := leadtargets.Ledger{Store: s.cfg.Store, Key: leadTargetsPrefix + hex.EncodeToString(scope[:]) + ".json", Machines: machines}
 	return ledger.Apply(ctx, host, request)
 }

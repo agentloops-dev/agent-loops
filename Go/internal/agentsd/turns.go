@@ -341,6 +341,13 @@ func (d *Daemon) startFor(r wire.StartRequest, by startedBy) (wire.UUID, error) 
 			return id, nil
 		}
 	}
+	// A lead's start from an old path goes through its target's one reservation once the
+	// scope has cut over (#8108): the lead already there or queued is the answer.
+	if by.leadTarget == nil && by.queued == nil && by.pending == nil && by.replaces == nil {
+		if id, handled, err := d.fencedLeadStart(r, by); handled {
+			return id, err
+		}
+	}
 	// Auto picks the runtime, and the shared words become the runtime's own settings
 	// (#2658), before anything else reads them.
 	if by.agent != nil && by.replaces == nil {
