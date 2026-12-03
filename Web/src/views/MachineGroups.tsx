@@ -8,7 +8,7 @@ import type { ControlMachine, MachineEnvironment, MachineGroupDiscovery, Machine
 import type { Store } from "../model/store";
 import {
   allowedLine, approvalCount, approvalHeader, approvalNote, conflictLine, discoveryMore, emptyLine, environmentNow, environmentTitle, environments,
-  failedLine, groupLine, groupWords, groupsOf, historyTitle, installLine, keyNote, linkAfter, linkNote, memberState, memberStateWords, memberTone,
+  failedLine, groupLine, groupWords, groupsOf, historyTitle, installLine, copyPublicKey, keyMissingNote, keyNote, linkAfter, linkNote, memberState, memberStateWords, memberTone,
   membersLine, membersOf, nameProblem, poolChoice, possibleMatches, providerState, registeredLine, removeMachines, removeNote, removeProvider,
   removeTitle, runningStop, sessionsLine, sshProblem, stopTitle, type GroupFields,
 } from "../model/machineGroups";
@@ -242,7 +242,7 @@ export function MachineGroupPage({ store, id, close }: { store: Store; id: strin
         <button type="button" onClick={() => setSheet({ kind: "history" })}>View Scaling History…</button>
         <button type="button" class="destructive" disabled={working} onClick={() => setSheet({ kind: "remove" })}>Remove Group…</button>
       </div>
-      {sheet?.kind === "approve" && <ApproveSheet store={store} group={group} provider={providerName} carrier={carrier} members={memberCount} close={() => setSheet(undefined)} />}
+      {sheet?.kind === "approve" && <ApproveSheet store={store} group={group} provider={providerName} carrier={carrier} publicKey={provider?.machineSSHPublicKey} members={memberCount} close={() => setSheet(undefined)} />}
       {sheet?.kind === "environment" && <EnvironmentSheet store={store} group={group} close={() => setSheet(undefined)} />}
       {sheet?.kind === "remove" && (
         <RemoveSheet store={store} group={group} provider={providerName} machines={machineCount} done={(removed) => { setSheet(undefined); if (removed) close(); }} />
@@ -274,8 +274,8 @@ function MemberRow({ member, approved, hosts, working, tryAgain, link }: {
 }
 
 /** Approve Install… (board "Install · Owner approval"): the ssh user and port, whether new members get it too, and what the approval covers. */
-function ApproveSheet({ store, group, provider, carrier, members, close }: {
-  store: Store; group: GroupFields; provider: string; carrier: string; members: number; close: () => void;
+function ApproveSheet({ store, group, provider, carrier, publicKey, members, close }: {
+  store: Store; group: GroupFields; provider: string; carrier: string; publicKey?: string; members: number; close: () => void;
 }) {
   const [user, setUser] = useState("");
   const [port, setPort] = useState("");
@@ -309,7 +309,15 @@ function ApproveSheet({ store, group, provider, carrier, members, close }: {
       </form>
       {(user !== "" || port !== "") && bad && <FieldNote>{bad}</FieldNote>}
       <p class="small quiet">{approvalNote(carrier, user.trim(), group.environment)}</p>
-      <p class="small quiet">{keyNote(carrier)}</p>
+      {publicKey ? (
+        <>
+          <p class="small quiet">{keyNote(carrier)}</p>
+          <div class="ssh-public-key">
+            <code aria-label="SSH public key">{publicKey}</code>
+            <button type="button" onClick={() => void navigator.clipboard.writeText(publicKey).catch(() => {})}>{copyPublicKey}</button>
+          </div>
+        </>
+      ) : <p class="small quiet">{keyMissingNote(carrier)}</p>}
     </GroupSheet>
   );
 }

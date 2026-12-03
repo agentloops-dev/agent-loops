@@ -426,6 +426,10 @@ func machineHello(cl commandLine, d *agentsd.Daemon) controllink.MachineHello {
 	// Where its control role serves, when its install gave it one (#7313).
 	if home, err := os.UserHomeDir(); err == nil {
 		hello.Control = controlsetup.Address(home)
+		// The key a machine group's member installs sign in with, when it carries a provider (#8093).
+		if key := agentsd.SSHPublicKey(home); key != "" {
+			hello.SshPublicKey = &key
+		}
 	}
 	return hello
 }

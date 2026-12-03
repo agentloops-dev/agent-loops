@@ -82,3 +82,7 @@ dialog.sheet:has(.background-start) { width: min(760px, calc(100vw - 32px)); max
 .lineage-graph-result ul { list-style: none; margin: 0; padding: 0; }
 .lineage-graph-result li { padding-block: 4px; }
 .lineage-graph-result li + li { border-top: 1px solid var(--paper-rule); }
+/* The carrying machine's ssh public key in Approve Install (#8093): one line to copy. */
+.sheet-body .ssh-public-key { display: flex; align-items: center; gap: 8px; }
+.sheet-body .ssh-public-key code { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+  font-family: var(--font-mono); font-size: var(--type-code); padding: 6px 8px; border: 1px solid var(--paper-rule); user-select: all; }

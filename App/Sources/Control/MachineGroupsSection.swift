@@ -259,6 +259,7 @@ struct MachineGroupPage: View {
         switch sheet {
         case .approve:
             ApproveMachineGroupInstallSheet(groups: groups, group: group, provider: providerName, carrier: carrier,
+                                            publicKey: provider?.machineSSHPublicKey,
                                             members: groups.cache.counts[id]?.memberCount ?? 0) { self.sheet = nil }
         case .environment:
             ChangeMachineGroupEnvironmentSheet(groups: groups, group: group) { self.sheet = nil }

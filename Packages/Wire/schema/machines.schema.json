@@ -3111,6 +3111,10 @@
         "control": {
           "$ref": "#/definitions/MachineControlAddress",
           "description": "Where this machine's own control plane serves, when its install gave it the control role (agentsd install --control, #6610, #7313). Absent when it has none, and from an older host."
+        },
+        "sshPublicKey": {
+          "type": "string",
+          "description": "The public half of the key this machine's own ssh signs in with (~/.ssh/id_ed25519.pub and the like), one OpenSSH line, so a machine group's pool template can let it in for member installs (#8093). Absent when it has none, and from an older host."
         }
       },
       "required": [
@@ -5166,6 +5170,10 @@
         "oauth": {
           "$ref": "#/definitions/ProviderOAuth",
           "description": "It is connected with OAuth (#6072), not a pasted token: whose account, and whether the connection still works. Absent for a pasted token."
+        },
+        "machineSSHPublicKey": {
+          "type": "string",
+          "description": "The ssh public key of the machine that carries it, as that machine said in its last hello (#8093): its machine groups' member installs sign in with it, so the pool template must let it in. Absent when that machine has no key, and from an older machine or control plane."
         }
       },
       "required": [

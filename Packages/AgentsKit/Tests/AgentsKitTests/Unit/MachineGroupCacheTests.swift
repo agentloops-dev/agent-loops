@@ -125,6 +125,9 @@ struct MachineGroupCacheTests {
         #expect(MachineGroupWords.sshProblem(user: "", port: "") != nil)
         #expect(MachineGroupWords.sshProblem(user: "a@b", port: "") != nil)
         #expect(MachineGroupWords.sshProblem(user: "loops", port: "70000") != nil)
+        #expect(MachineGroupWords.copyPublicKey == "Copy Public Key")
+        #expect(MachineGroupWords.keyMissingNote(carrier: "box") == "box has no SSH public key to show. "
+            + "Make one on it with ssh-keygen -t ed25519 and update or restart agentsd there. Then add the key to the pool template.")
         #expect(MachineGroupWords.removeNote(machines: 4, environment: .staging)
             == "Agent Loops stops listing this group. The 4 linked machines keep their Staging environment.")
         #expect(MachineGroupWords.nameProblem(String(repeating: "x", count: 65)) != nil)

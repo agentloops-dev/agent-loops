@@ -135,6 +135,10 @@ export function approvalNote(carrier: string, user: string, environment: Machine
 }
 
 export const keyNote = (carrier: string) => `Add the SSH public key of ${carrier} to the pool template, so it can connect to each member.`;
+/** The approval's key note when the carrying machine said no ssh public key (#8093). */
+export const keyMissingNote = (carrier: string) =>
+  `${carrier} has no SSH public key to show. Make one on it with ssh-keygen -t ed25519 and update or restart agentsd there. Then add the key to the pool template.`;
+export const copyPublicKey = "Copy Public Key";
 
 /** Why an ssh user or port can't be saved; undefined when they can. */
 export function sshProblem(user: string, port: string): string | undefined {

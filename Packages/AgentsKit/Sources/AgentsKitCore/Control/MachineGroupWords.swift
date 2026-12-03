@@ -168,6 +168,14 @@ public enum MachineGroupWords {
         "Add the SSH public key of \(carrier) to the pool template, so it can connect to each member."
     }
 
+    /// The approval's key note when the carrying machine said no ssh public key (#8093): it
+    /// has none in ~/.ssh, or it is older than the key in its hello.
+    public static func keyMissingNote(carrier: String) -> String {
+        "\(carrier) has no SSH public key to show. Make one on it with ssh-keygen -t ed25519 and update or restart agentsd there. Then add the key to the pool template."
+    }
+
+    public static let copyPublicKey = "Copy Public Key"
+
     /// Why an ssh user or port can't be saved; nil when they can.
     public static func sshProblem(user: String, port: String) -> String? {
         let user = user.trimmingCharacters(in: .whitespaces)
