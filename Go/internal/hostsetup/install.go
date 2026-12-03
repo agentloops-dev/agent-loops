@@ -20,8 +20,9 @@ import (
 	"github.com/agentloops-dev/agent-loops/Go/wire"
 )
 
-// DefaultRuntimes are the runtimes installed when none is named: the two the host installs
-// from the Node toolsets the control plane carries.
+// DefaultRuntimes are the runtimes installed when none is named and machine/setupWork
+// leaves the list out: Claude and Codex, from the Node toolsets the control plane carries.
+// A remote machine otherwise installs each runtime that is working on this Mac (#8247).
 var DefaultRuntimes = []string{"claude", "codex"}
 
 // Options is one run of the installer.
@@ -452,14 +453,41 @@ func placeBinary(exe string, l Layout) (string, error) {
 	return sum, os.Rename(link, filepath.Join(l.Bin, "current"))
 }
 
+// runtimeIDs is the list step 5 installs and step 7 signs in. A named list is kept. With
+// none, the control plane's machine/setupWork list is used, including an empty list. Claude
+// and Codex are the list when that call fails or the field is absent (#8247).
+func runtimeIDs(o Options, d Deps) []string {
+	if len(o.Runtimes) > 0 {
+		out := make([]string, len(o.Runtimes))
+		copy(out, o.Runtimes)
+		return out
+	}
+	if d.Call != nil {
+		raw, err := d.Call(wire.CallSetupPullWork.Name, wire.Empty{})
+		if err == nil {
+			var work wire.MachineSetupWork
+			if json.Unmarshal(raw, &work) == nil && work.Runtimes != nil {
+				out := make([]string, len(work.Runtimes))
+				copy(out, work.Runtimes)
+				return out
+			}
+		}
+	}
+	out := make([]string, len(DefaultRuntimes))
+	copy(out, DefaultRuntimes)
+	return out
+}
+
 // installRuntimes is step 5: each runtime through the host's own runtimes/install, which
 // installs from the pinned toolsets, all at once, until each says it is available.
 func installRuntimes(ctx context.Context, o Options, d Deps, rep *Reporter, say func(string, ...any)) error {
-	ids := o.Runtimes
-	if len(ids) == 0 {
-		ids = DefaultRuntimes
-	}
+	ids := runtimeIDs(o, d)
 	step := wire.MachineSetupStepIDRuntimes
+	if len(ids) == 0 {
+		rep.Say(step, wire.MachineSetupStateDone, "No runtimes to install", "")
+		say("Install runtimes: none")
+		return nil
+	}
 	rep.Say(step, wire.MachineSetupStateRunning, "Installing "+strings.Join(ids, ", "), "")
 	versions := map[string]string{}
 	var mu sync.Mutex
