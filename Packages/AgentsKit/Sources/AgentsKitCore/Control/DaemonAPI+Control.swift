@@ -326,6 +326,13 @@ public extension DaemonAPI {
         public var id: MachineRef
         public var name: String
         public var platform: String
+        /// Its operating system (#8195): `darwin`, `linux` or `windows`; nil when not known, and
+        /// from an older control plane.
+        public var os: String?
+        /// Its CPU architecture (#8195): `arm64` or `amd64`; nil when not known.
+        public var arch: String?
+        /// The machine provider that made it (#8195), lower case; nil when none did.
+        public var provider: String?
         public var version: String
         /// `online`, `offline`, `connecting`, `needsUpdate` or `failed`; for a host linked to
         /// a workspace (#691) also `stopped`, `starting` or `stopping`.
@@ -417,6 +424,8 @@ public extension DaemonAPI {
         public var labels: [String]?
         public var provider: String?
         public var os: String?
+        /// `arm64`, `amd64` or `unknown` (#8195).
+        public var arch: String?
         public var version: String?
         public var sort: Sort?
         public var limit: Int?
@@ -425,13 +434,15 @@ public extension DaemonAPI {
         public var environment: MachineEnvironment?
 
         public init(query: String? = nil, state: String? = nil, labels: [String]? = nil, provider: String? = nil,
-                    os: String? = nil, version: String? = nil, sort: Sort? = nil, limit: Int? = nil, cursor: String? = nil,
+                    os: String? = nil, arch: String? = nil, version: String? = nil, sort: Sort? = nil, limit: Int? = nil,
+                    cursor: String? = nil,
                     group: String? = nil, environment: MachineEnvironment? = nil) {
             self.query = query
             self.state = state
             self.labels = labels
             self.provider = provider
             self.os = os
+            self.arch = arch
             self.version = version
             self.sort = sort
             self.limit = limit
@@ -447,14 +458,17 @@ public extension DaemonAPI {
         public var labels: [String: Int]?
         public var provider: [String: Int]?
         public var os: [String: Int]?
+        /// Absent from a control plane older than #8195.
+        public var arch: [String: Int]?
         public var version: [String: Int]?
 
         public init(state: [String: Int]? = nil, labels: [String: Int]? = nil, provider: [String: Int]? = nil,
-                    os: [String: Int]? = nil, version: [String: Int]? = nil) {
+                    os: [String: Int]? = nil, arch: [String: Int]? = nil, version: [String: Int]? = nil) {
             self.state = state
             self.labels = labels
             self.provider = provider
             self.os = os
+            self.arch = arch
             self.version = version
         }
     }

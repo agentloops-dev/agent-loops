@@ -1256,6 +1256,9 @@ func (m *Methods) hostRowWithLabels(h records.MachineRecord, labels, automatic [
 		Owner: optional(m.s.ownerOf(h.ID))}
 	row.Roles = machineRoles(h)
 	row.Group, row.Environment = h.Group, h.Environment
+	machineOS, machineArch := h.OSArch()
+	row.Os, row.Arch = optional(wire.MachineOS(machineOS)), optional(wire.MachineArch(machineArch))
+	row.Provider = optional(machineProvider(h))
 	if raw, ok := h.Extra["implementation"]; ok {
 		var impl string
 		// An implementation that is not a string is not said.
@@ -2040,6 +2043,7 @@ func (m *Methods) hello(ctx context.Context, host string, hello wire.MachineHell
 func applyHello(record *records.MachineRecord, hello wire.MachineHello) {
 	record.Version = hello.Version
 	record.Platform = hello.Platform
+	record.SetOSArch(hello.Os, hello.Arch)
 	mid := hello.MachineID
 	record.MachineID = &mid
 	if hello.Name != nil {

@@ -4258,6 +4258,18 @@ export interface ControlMachine {
   id: MachineRef;
   name: string;
   platform: string;
+  /**
+   * Its operating system (#8195), from its host's hello or read from platform. Absent when not
+   * known: an older host that never said, or an older control plane.
+   */
+  os?: MachineOS;
+  /** Its CPU architecture (#8195), as os. Absent when not known. */
+  arch?: MachineArch;
+  /**
+   * The machine provider that made it (#8195), lower case, read from its provider link. Absent when
+   * no provider made it.
+   */
+  provider?: string;
   version: string;
   state: string;
   reach: string;
@@ -9578,6 +9590,13 @@ export interface MachineAnnounce {
   publicKey: Base64;
   name: string;
   platform: string;
+  /**
+   * Its operating system (#8195). Absent from an older host: the control plane reads it from
+   * platform.
+   */
+  os?: MachineOS;
+  /** Its CPU architecture (#8195), as os. */
+  arch?: MachineArch;
   version: string;
   machineID: string;
   implementation?: string;
@@ -9588,6 +9607,14 @@ export interface MachineAnnounce {
    */
   roles?: ("agents" | "control")[];
 }
+
+/**
+ * A machine's CPU architecture (#8195), as Go's GOARCH names it. aarch64 is arm64; x86_64, x86-64
+ * and x64 are amd64.
+ */
+export type MachineArch =
+  | "arm64"
+  | "amd64";
 
 /**
  * machines/botKey through machine/machines (#3950): one of the person's machines gives the bot's
@@ -9664,13 +9691,15 @@ export interface MachineConversation {
 /**
  * For each filter, how many machines have each of its values, among those every other filter lets
  * through (so a chip says what picking it would show). A machine with no value for a filter is not
- * counted in it.
+ * counted in it, except os and arch, which count it as unknown (#8195).
  */
 export interface MachineCounts {
   state: Record<string, number>;
   labels: Record<string, number>;
   provider: Record<string, number>;
   os: Record<string, number>;
+  /** Absent from a control plane older than #8195. */
+  arch?: Record<string, number>;
   version: Record<string, number>;
 }
 
@@ -9960,6 +9989,13 @@ export interface MachineHello {
   host?: MachineRef;
   version: string;
   platform: string;
+  /**
+   * Its operating system (#8195). Absent from an older host: the control plane reads it from
+   * platform.
+   */
+  os?: MachineOS;
+  /** Its CPU architecture (#8195), as os. */
+  arch?: MachineArch;
   machineID: string;
   name?: string;
   implementation?: string;
@@ -10072,6 +10108,13 @@ export interface MachineInstall {
 export interface MachineJoinAsk {
   name: string;
   platform: string;
+  /**
+   * Its operating system (#8195). Absent from an older host: the control plane reads it from
+   * platform.
+   */
+  os?: MachineOS;
+  /** Its CPU architecture (#8195), as os. */
+  arch?: MachineArch;
   version?: string;
   publicKey: Base64;
   machineID?: string;
@@ -10176,9 +10219,11 @@ export interface MachineList {
 /**
  * machines/list (#5283): what to show, as the Machines page asks for it. Every field is optional;
  * with none, the answer is the plain array of up to 200 machines, as before. `query` matches a
- * name, id or label, any case. `state`, `provider`, `os` and `version` each match one value;
- * `labels` matches a machine that has every one. `sort` is name (the default), state, lastSeen
- * (latest first) or version. `limit` is 1 to 200 (default 200); `cursor` is the previous answer's
+ * name, id or label, any case. `state`, `provider`, `os`, `arch` and `version` each match one
+ * value; `labels` matches a machine that has every one. `os` is darwin, linux or windows (macos is
+ * darwin), `arch` arm64 or amd64; unknown matches a machine whose value is not known (#8195).
+ * `sort` is name (the default), state, lastSeen (latest first), version, os, arch or provider;
+ * unknown and none sort last. `limit` is 1 to 200 (default 200); `cursor` is the previous answer's
  * `next`.
  */
 export interface MachineListQuery {
@@ -10189,8 +10234,9 @@ export interface MachineListQuery {
   labels?: string[];
   provider?: string;
   os?: string;
+  arch?: string;
   version?: string;
-  sort?: "name" | "state" | "lastSeen" | "version";
+  sort?: "name" | "state" | "lastSeen" | "version" | "os" | "arch" | "provider";
   limit?: number;
   cursor?: string;
 }
@@ -10204,6 +10250,15 @@ export interface MachineMessagesError {
   machineName: string;
   error: MessagesError;
 }
+
+/**
+ * A machine's operating system (#8195), as Go's GOOS names it. On input macos is accepted as
+ * darwin.
+ */
+export type MachineOS =
+  | "darwin"
+  | "linux"
+  | "windows";
 
 /** machines/setMachineOptions. stopWhenIdleMinutes 0 turns it off. */
 export interface MachineOptions {
@@ -20751,7 +20806,7 @@ export const Shapes: Record<string, { required: readonly string[]; optional: rea
   ControlEndpoint: { required: ["url"], optional: ["pin"] },
   ControlHello: { required: ["v", "name", "control", "nonce", "copy"], optional: ["previous"] },
   ControlInstallProgress: { required: ["name", "step"], optional: [] },
-  ControlMachine: { required: ["id", "name", "platform", "version", "state", "reach"], optional: ["group", "environment", "machineID", "tunnel", "workspace", "implementation", "capabilities", "maturity", "missing", "owner", "updateTo", "capacity", "loadPerCore5", "capacityAt", "setup", "roles", "labels", "autoLabels"] },
+  ControlMachine: { required: ["id", "name", "platform", "version", "state", "reach"], optional: ["group", "environment", "os", "arch", "provider", "machineID", "tunnel", "workspace", "implementation", "capabilities", "maturity", "missing", "owner", "updateTo", "capacity", "loadPerCore5", "capacityAt", "setup", "roles", "labels", "autoLabels"] },
   ControlMove: { required: ["id", "from", "to", "toName", "phase", "startedAt", "updatedAt", "by"], optional: ["failedPhase", "address", "copied", "total", "forwardingUntil", "error"] },
   ControlMoveRequest: { required: ["machine"], optional: [] },
   ControlMoveResult: { required: ["move"], optional: [] },
@@ -21157,7 +21212,7 @@ export const Shapes: Record<string, { required: readonly string[]; optional: rea
   MachineAgents: { required: ["host", "version", "history", "others"], optional: ["since", "previous", "changes", "changesError"] },
   MachineAgentsOther: { required: ["host", "name", "version"], optional: ["since", "ahead", "behind"] },
   MachineAgentsVersion: { required: ["version"], optional: ["since"] },
-  MachineAnnounce: { required: ["publicKey", "name", "platform", "version", "machineID"], optional: ["implementation", "roles"] },
+  MachineAnnounce: { required: ["publicKey", "name", "platform", "version", "machineID"], optional: ["os", "arch", "implementation", "roles"] },
   MachineBotKey: { required: ["host"], optional: ["copy", "drop"] },
   MachineCatalog: { required: ["items"], optional: [] },
   MachineClient: { required: ["id", "kind", "publicKey"], optional: ["person"] },
@@ -21165,7 +21220,7 @@ export const Shapes: Record<string, { required: readonly string[]; optional: rea
   MachineConnections: { required: ["machine", "machineName", "connections"], optional: [] },
   MachineControlAddress: { required: ["port"], optional: ["domain"] },
   MachineConversation: { required: ["machine", "machineName", "conversation"], optional: [] },
-  MachineCounts: { required: ["state", "labels", "provider", "os", "version"], optional: [] },
+  MachineCounts: { required: ["state", "labels", "provider", "os", "version"], optional: ["arch"] },
   MachineCursor: { required: ["machine", "cursor"], optional: [] },
   MachineDoc: { required: ["machine", "machineName", "doc"], optional: [] },
   MachineDocsSource: { required: ["machine", "machineName", "source"], optional: [] },
@@ -21198,11 +21253,11 @@ export const Shapes: Record<string, { required: readonly string[]; optional: rea
   MachineGroupSSH: { required: ["user"], optional: ["port"] },
   MachineGroupSet: { required: ["id", "rev"], optional: ["confirmRunning", "name", "environment"] },
   MachineGroupSummary: { required: ["id", "name", "provider", "providerGroup", "environment", "owner", "rev", "memberCount", "machineCount"], optional: ["install", "listedAt", "listProblem", "desired", "min", "max", "forgotten", "forgottenAt"] },
-  MachineHello: { required: ["version", "platform", "machineID"], optional: ["host", "name", "implementation", "capabilities", "maturity", "control"] },
+  MachineHello: { required: ["version", "platform", "machineID"], optional: ["host", "os", "arch", "name", "implementation", "capabilities", "maturity", "control"] },
   MachineHelloAnswer: { required: [], optional: ["environment", "capabilities", "address"] },
   MachineInfo: { required: ["id", "name", "state"], optional: ["ssh", "addresses", "tunnel", "hostKeyRenews", "cost", "idleTimeoutMinutes", "host", "reason", "joining", "setupId", "notJoined", "setup"] },
   MachineInstall: { required: ["destination"], optional: ["name", "key", "trust", "tunnel", "provider", "group", "member", "workspace"] },
-  MachineJoinAsk: { required: ["name", "platform", "publicKey"], optional: ["version", "machineID", "person"] },
+  MachineJoinAsk: { required: ["name", "platform", "publicKey"], optional: ["os", "arch", "version", "machineID", "person"] },
   MachineJoinDecision: { required: ["result"], optional: ["host", "controlKey", "name"] },
   MachineJoinStatus: { required: ["member", "connected", "at"], optional: ["problem"] },
   MachineJoinTicket: { required: ["request", "code", "expires"], optional: [] },
@@ -21213,7 +21268,7 @@ export const Shapes: Record<string, { required: readonly string[]; optional: rea
   MachineLineageForecast: { required: ["machine", "machineName", "forecast"], optional: [] },
   MachineLink: { required: ["host", "provider", "workspace"], optional: ["startWhenUsed", "stopWhenIdleMinutes", "trust"] },
   MachineList: { required: ["machines", "total", "counts"], optional: ["next"] },
-  MachineListQuery: { required: [], optional: ["group", "environment", "query", "state", "labels", "provider", "os", "version", "sort", "limit", "cursor"] },
+  MachineListQuery: { required: [], optional: ["group", "environment", "query", "state", "labels", "provider", "os", "arch", "version", "sort", "limit", "cursor"] },
   MachineMessagesError: { required: ["machine", "machineName", "error"], optional: [] },
   MachineOptions: { required: ["host"], optional: ["startWhenUsed", "stopWhenIdleMinutes", "startForSchedules"] },
   MachinePolicy: { required: [], optional: ["policy", "signature", "none"] },
