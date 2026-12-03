@@ -7,7 +7,6 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"io/fs"
 	"os"
 	"path/filepath"
 	"reflect"
@@ -479,12 +478,13 @@ func TestLeftoversPassesReadOnlyWhatChanged(t *testing.T) {
 	young := time.Now().Add(-30 * time.Minute)
 	write("v1/clients/3/.x.json.1.tmp", young)
 	// Folders settled: not changed within the clock's grain of now.
-	must(t, filepath.WalkDir(root, func(p string, d fs.DirEntry, err error) error {
-		if err == nil && d.IsDir() {
-			err = os.Chtimes(p, old, old)
-		}
-		return err
-	}))
+	dirs := []string{"v1/clients", "v1", ""}
+	for folder := range folders {
+		dirs = append([]string{fmt.Sprintf("v1/clients/%d", folder)}, dirs...)
+	}
+	for _, d := range dirs {
+		must(t, os.Chtimes(filepath.Join(root, filepath.FromSlash(d)), old, old))
+	}
 	f := NewFolder(root)
 	cut := time.Now().Add(-time.Hour)
 	if n := f.RemoveLeftovers(cut); n != 0 {
