@@ -24,7 +24,14 @@ extension AppModel {
     /// Whether the draft starts on the machine Auto picks.
     var draftOnAutoMachine: Bool {
         guard let key = draftFolderKey else { return false }
-        return AutoMachine.chosen(key, named: draftNamedMachine, pick: draftAutoMachine)
+        let named = composingInBackground ? backgroundNamedMachine : draftNamedMachine
+        return AutoMachine.chosen(key, named: named, pick: draftAutoMachinePick(for: draftProjectID))
+    }
+
+    func draftAutoMachinePick(for project: String?) -> DaemonAPI.AutoMachinePick? {
+        guard let preview = draftAutoMachine, preview.project == project,
+              preview.runtime == draftAutoMachineRuntime else { return nil }
+        return preview.pick
     }
 
     /// Whether two ids name one machine: this Mac is `mac` until the control plane lists it.
@@ -50,8 +57,8 @@ extension AppModel {
             return
         }
         let pick = await previewAutoMachine(project: project, runtimeID: runtime)
-        guard project == draftProjectID, runtime == draftAutoMachineRuntime else { return }
-        draftAutoMachine = pick
+        guard !Task.isCancelled, project == draftProjectID, runtime == draftAutoMachineRuntime else { return }
+        draftAutoMachine = pick.map { (project, runtime, $0) }
     }
 
     /// Where a start goes when Auto is chosen: asked once more, at start, as the pick may
