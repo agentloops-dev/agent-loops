@@ -24,7 +24,9 @@ var (
 )
 
 // autopilotWakes are the events that start a run (forge changes are the poll's).
-var autopilotWakes = map[string]bool{"forge.changed": true, "agent.ended": true, "machine.ok": true, "pr.merged": true}
+var autopilotWakes = map[string]bool{
+	"forge.changed": true, "agent.ended": true, "machine.ok": true, "pr.merged": true, epicEstimateChanged: true,
+}
 
 // These are the Reason of a row that waits, in the words of AutopilotRow.reason.
 const (
@@ -106,14 +108,13 @@ func (d *Daemon) autopilotLeads(ctx context.Context, folder string, mode wire.Au
 		d.autopilotSetQuiet(folder, false, "forge/next could not be read")
 		return
 	}
-	dismissed, _ := d.dismissedLeads.Read()
 	red := d.autopilotMainCheck(folder)
 	ledger := d.autopilotLedger()
 	var epics []autopilotEpic
 	at := now()
 	restarts := d.autopilotRestarts(folder, at)
 	for _, r := range next.Rows {
-		epics = append(epics, d.autopilotEpicOf(folder, r, ledger, dismissed, restarts, at))
+		epics = append(epics, d.autopilotEpicOf(folder, r, ledger, restarts, at))
 	}
 	room := autopilotRoom{limit: d.helperLimitRefusal(folder) != "", capacity: d.capacityLevel(), mainRed: red}
 	// The open-PR count is read only when an epic could start.
@@ -130,7 +131,7 @@ func (d *Daemon) autopilotLeads(ctx context.Context, folder string, mode wire.Au
 		}
 		row := wire.AutopilotRow{Ref: o.epic.Node.Ref, Kind: wire.AutopilotRowKindLead, State: wire.AutopilotRowStateWaiting, Reason: o.why}
 		if o.paused {
-			row.State = wire.AutopilotRowStatePaused
+			autopilotPausedRow(&row, o.prev)
 		}
 		// The first time this epic is paused for a lead that keeps stopping. autopilotPause is
 		// the other pause path, and it records its own line.
@@ -159,11 +160,19 @@ func (d *Daemon) autopilotLeads(ctx context.Context, folder string, mode wire.Au
 	}
 	// An epic that has a lead and is not over budget now is resumed.
 	for _, e := range epics {
-		if e.over == "" && (e.led || e.dismissed) {
+		if e.over == "" && e.led {
 			d.autopilotResume(folder, e.row.Item.Node.Ref, wire.AutopilotRowKindLead, "back under its estimate")
 		}
 	}
 	d.autopilotSetQuiet(folder, false, autopilotLeadQuiet(plan, started, failed, room))
+}
+
+// autopilotPausedRow marks a row paused, with its last lead, so Next can open it beside Resume (#8278).
+func autopilotPausedRow(row *wire.AutopilotRow, prev wire.UUID) {
+	row.State = wire.AutopilotRowStatePaused
+	if prev != "" {
+		row.Session = &prev
+	}
 }
 
 // autopilotNoteLead records a pause in the activity log after the status write succeeds.
@@ -191,7 +200,7 @@ func (d *Daemon) autopilotMainCheck(folder string) bool {
 // #5901, #5902). A lead that stopped or ended is archived, to be replaced, unless the epic is
 // capped (the person looks) or over budget.
 func (d *Daemon) autopilotEpicOf(folder string, r wire.ForgeNextRow, ledger []wire.LineageCostNode,
-	dismissed map[string]dismissedLead, restarts map[string][]wire.Date, at wire.Date) autopilotEpic {
+	restarts map[string][]wire.Date, at wire.Date) autopilotEpic {
 	e := autopilotEpic{row: r}
 	prev := d.autopilotLastLead(r.Item)
 	lead := d.leadOf(r.Item)
@@ -208,9 +217,6 @@ func (d *Daemon) autopilotEpicOf(folder string, r wire.ForgeNextRow, ledger []wi
 			}
 		}
 	}
-	x, ok := dismissed[r.Item.Node.Ref]
-	p := progressOf(r.Item)
-	e.dismissed = ok && x.Done == p.Done && x.Total == p.Total
 	return e
 }
 
@@ -249,9 +255,8 @@ func (d *Daemon) autopilotOpenPRs(ctx context.Context, folder string) (open, lim
 // autopilotEpic is an open epic of forge/next with what the plan needs of it.
 type autopilotEpic struct {
 	row       wire.ForgeNextRow
-	led       bool
-	dismissed bool
-	lead      *wire.ForgeLead
+	led  bool
+	lead *wire.ForgeLead
 	// over is why the epic is paused for its spend, "" when it is not (#5902).
 	over   string
 	prev   wire.UUID // the newest lead the epic had, in any state ("" for none)
@@ -306,14 +311,14 @@ func isHigh(i wire.ForgeItem) bool {
 // autopilotCanStart is whether some epic could start before the limits are looked at.
 func autopilotCanStart(epics []autopilotEpic, mode wire.AutopilotMode) bool {
 	for _, e := range epics {
-		if !e.led && !e.dismissed && e.over == "" && !e.row.OnHold && (mode != wire.AutopilotModeHigh || isHigh(e.row.Item)) {
+		if !e.led && e.over == "" && !e.row.OnHold && (mode != wire.AutopilotModeHigh || isHigh(e.row.Item)) {
 			return true
 		}
 	}
 	return false
 }
 
-// autopilotLeadPlan is one run's outcome for each epic with no lead that is not dismissed, in
+// autopilotLeadPlan is one run's outcome for each epic with no lead, in
 // the order of forge/next: the first that may start does, when the room allows; every other
 // waits with its reason. An epic with a lead has no row.
 func autopilotLeadPlan(epics []autopilotEpic, mode wire.AutopilotMode, room autopilotRoom) []autopilotOutcome {
@@ -324,7 +329,7 @@ func autopilotLeadPlan(epics []autopilotEpic, mode wire.AutopilotMode, room auto
 			out = append(out, autopilotOutcome{epic: e.row.Item, over: true, why: e.over, lead: e.lead, place: e.row.Place})
 			continue
 		}
-		if e.led || e.dismissed {
+		if e.led {
 			continue
 		}
 		o := autopilotOutcome{epic: e.row.Item, prev: e.prev, place: e.row.Place}

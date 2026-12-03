@@ -28,10 +28,13 @@ var errPersonWait = errors.New("sign-in wait ended")
 func SignIn(ctx context.Context, o Options, d Deps, rep *Reporter, say func(string, ...any)) error {
 	d.defaults()
 	step := wire.MachineSetupStepIDSignIn
-	ids := o.Runtimes
+	ids := runtimeIDs(o, d)
 	if len(ids) == 0 {
-		ids = DefaultRuntimes
+		rep.Say(step, wire.MachineSetupStateDone, "No runtimes to sign in", "")
+		say("Sign in to runtimes: none")
+		return nil
 	}
+	// The person signs in on this machine. A login on the Mac is left where it is.
 	openCode := slices.Contains(ids, "opencode")
 	begun := time.Now()
 	last := ""

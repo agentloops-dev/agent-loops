@@ -7,8 +7,8 @@ import SwiftUI
 struct WorkPlanningRecord: Identifiable {
     let id: String
     let title: String
-    /// The row's second line: "2 of 5 done · In progress", "3 open issues".
-    let line: String
+    /// The ready count, when the issue rows are available.
+    let line: String?
     let description: String?
     let document: String?
     let issues: [DaemonAPI.WorkLaneIssue]
@@ -20,11 +20,11 @@ struct WorkPlanningRecord: Identifiable {
     init(goal: DaemonAPI.WorkGoalSummary) {
         id = goal.ref
         title = goal.title
-        line = "\(goal.done) of \(goal.total) done · \(Self.statusWords(goal.status))"
         description = goal.description
         document = goal.document
         docRef = goal.docRef
         issues = goal.issues ?? []
+        line = goal.readyCount.map(Self.readyLine)
         note = switch goal.unresolved {
         case 0: nil
         case 1: "1 issue not yet read"
@@ -35,7 +35,7 @@ struct WorkPlanningRecord: Identifiable {
     init(lane: DaemonAPI.WorkLaneColumn) {
         id = lane.ref
         title = lane.title
-        line = lane.issues.count == 1 ? "1 open issue" : "\(lane.issues.count) open issues"
+        line = lane.readyCount.map(Self.readyLine)
         description = lane.description
         document = lane.document
         docRef = lane.docRef
@@ -43,19 +43,13 @@ struct WorkPlanningRecord: Identifiable {
         note = lane.incomplete ? "Results incomplete" : nil
     }
 
-    static func statusWords(_ status: DaemonAPI.WorkGoalStatus) -> String {
-        switch status {
-        case .noIssues: "No issues"
-        case .unknown: "Unknown"
-        case .blocked: "Blocked"
-        case .inProgress: "In progress"
-        case .done: "Done"
-        }
+    private static func readyLine(_ count: Int) -> String {
+        return count == 1 ? "1 issue ready" : "\(count) issues ready"
     }
 }
 
 /// The list of goals or lanes and the selected one's detail (#8027). The detail's issues are in the order of
-/// forge/next, each with its priority, on hold and blocked. Wide (a Mac window, an
+/// forge/next, each with its priority and on-hold status. Wide (a Mac window, an
 /// iPad), the list is a column at the leading side and the detail fills the rest. Narrow (a
 /// phone, a Mac window under 700 points), the list fills the page, and a selection opens the
 /// detail at full width with Back to the list.
@@ -121,9 +115,11 @@ struct WorkPlanningSplit: View {
                             Text(record.title)
                                 .appText(.reading).fontWeight(.semibold)
                                 .multilineTextAlignment(.leading)
-                            Text(record.line)
-                                .appText(.supporting)
-                                .foregroundStyle(Paper.secondary)
+                            if let line = record.line {
+                                Text(line)
+                                    .appText(.supporting)
+                                    .foregroundStyle(Paper.secondary)
+                            }
                         }
                         .frame(maxWidth: .infinity, alignment: .leading)
                         .padding(.horizontal, 20).padding(.vertical, 8)
@@ -275,18 +271,8 @@ private struct WorkPlanningIssueRow: View {
                     HStack(spacing: 6) {
                         Text(WorkList.shortRef(issue.ref))
                             .appText(.fine).foregroundStyle(Paper.secondary)
-                        // Its state as Work ▸ Next shows it (#8027): the priority, on hold, then blocked.
                         WorkPriorityChip(priority: shownPriority)
                         WorkOnHoldChip(onHold: shownHold)
-                        if issue.blocked == true { tag("Blocked") }
-                        ForEach(issue.blockers) { blocker in
-                            if blocker.unresolved {
-                                tag("Blocker pending · \(WorkList.shortRef(blocker.ref))")
-                            }
-                            ForEach(blocker.lanes) { lane in
-                                tag("Blocked by \(lane.title)")
-                            }
-                        }
                     }
                     if let problem { Text(problem).appText(.fine).tinted(.failure) }
                     // Its open sessions (#8027): the title and the state, as the Plan's lead line says them.
@@ -307,14 +293,5 @@ private struct WorkPlanningIssueRow: View {
         .paperRow()
         .contextMenu { menu }
         .accessibilityHint("Opens the issue")
-    }
-
-    private func tag(_ title: String) -> some View {
-        Text(title)
-            .appText(.fine)
-            .foregroundStyle(StateTint.warning.style(or: Paper.secondary))
-            .padding(.horizontal, 6)
-            .padding(.vertical, 2)
-            .overlay(RoundedRectangle(cornerRadius: Paper.Radius.card).strokeBorder(Paper.rule))
     }
 }

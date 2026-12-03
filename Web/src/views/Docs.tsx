@@ -19,6 +19,7 @@ import {
   type HostDocs, type ProjectOf,
 } from "../model/docs";
 import { projectName } from "../model/projects";
+import { useReadWhenUp } from "../model/linkReads";
 import { openContextMenu, type MenuItem } from "./ContextMenu";
 import { LiveDocument, type OpenPageFile, type PageSource } from "./LiveDocument";
 import { isPageFile, pathInFolder } from "../model/pageLink";
@@ -94,12 +95,10 @@ export function DocsList({ store }: { store: Store }) {
   const l = lists.value;
   const rows = useMemo(() => (l ? mergeSources(l, projectOf) : []), [l, store.folders.value, projects.value]);
   const shown = rows.filter((r) => (!only.value || r.key === only.value) && (!inProject.value || r.project?.id === inProject.value));
-  useEffect(() => {
-    let current = true;
-    lists.value = null;
-    void readLists(store).then((l) => { if (current) lists.value = l; });
-    return () => { current = false; };
-  }, [hostKey, asked.value]);
+  // Read once the link is open and again when it opens again (#7056): a new tab's first read came before it.
+  useReadWhenUp(store, `${hostKey}|${asked.value}`, {
+    read: () => readLists(store), take: (l) => { lists.value = l; }, clear: () => { lists.value = null; },
+  });
   // A search waits for the typing to rest, and an older answer landing late is dropped.
   const words = query.value.trim();
   useEffect(() => {

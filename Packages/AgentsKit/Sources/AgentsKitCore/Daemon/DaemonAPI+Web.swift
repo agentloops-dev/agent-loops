@@ -342,9 +342,6 @@ public extension DaemonAPI {
                 Row(Method.workLaneBoard, params: WorkLaneBoardRequest.self, result: WorkLaneBoard.self, kind: .hostRequest),
                 Row(Method.workGoalStrip, params: WorkGoalStripRequest.self, result: WorkGoalStrip.self, kind: .hostRequest),
                 Row(Method.workTimeline, params: WorkTimelineRequest.self, result: WorkTimeline.self, kind: .hostRequest),
-                // New Session's Suggested section (#5457, #5461).
-                Row(Method.workSuggestLeads, params: WorkSuggestLeadsRequest.self, result: WorkSuggestLeads.self, kind: .hostRequest),
-                Row(Method.workDismissLead, params: WorkDismissLeadRequest.self, result: ForgeDone.self, kind: .hostRequest),
                 // Work ▸ Deploys (#5270).
                 Row(Method.deploysTargets, params: DeployTargetsRequest.self, result: DeployTargets.self, kind: .hostRequest),
                 Row(Method.docsList, params: DocsListRequest.self, result: DocsList.self, kind: .hostRequest),
@@ -358,6 +355,8 @@ public extension DaemonAPI {
                 Row(Method.lineageCost, params: LineageNodeRequest.self, result: LineageCostRollup.self,
                     kind: .hostRequest),
                 Row(Method.lineageEstimate, params: LineageEstimateRequest.self, result: LineageEstimate.self,
+                    kind: .hostRequest),
+                Row(Method.lineageSetEpicEstimate, params: LineageSetEpicEstimateRequest.self, result: LineageEstimateKept.self,
                     kind: .hostRequest),
                 Row(Method.lineageForecast, params: LineageForecastRequest.self, result: LineageForecast.self,
                     kind: .hostRequest),

@@ -29,8 +29,6 @@ var (
 	ErrStale       = errors.New("the admission operation has expired")
 	ErrMachine     = errors.New("waiting for machine capacity")
 	ErrWorkflow    = errors.New("waiting for a workflow hold")
-	// ErrLink is a lost or slow control link: the start waits and tries again (#8224).
-	ErrLink = errors.New("waiting for the control link")
 )
 
 type Limits struct {
@@ -148,14 +146,14 @@ func (l Ledger) read(ctx context.Context) (Record, store.Condition, error) {
 		return record, store.Absent, err
 	}
 	if len(object.Data) > maxBytes {
-		return Record{}, store.Absent, ErrUnavailable
+		return Record{}, store.Absent, ErrTooLarge
 	}
 	err = json.Unmarshal(object.Data, &record)
 	return record, store.Matching(object.ETag), err
 }
 
 func (l Ledger) update(ctx context.Context, change func(*Record) (bool, error)) error {
-	for range 16 {
+	return store.RetryConflicts(16, ErrConflicts, func() error {
 		r, condition, err := l.read(ctx)
 		if err != nil {
 			return err
@@ -170,24 +168,22 @@ func (l Ledger) update(ctx context.Context, change func(*Record) (bool, error)) 
 			return err
 		}
 		if len(data) > maxBytes {
-			return ErrUnavailable
+			return ErrTooLarge
 		}
-		if _, err = l.Store.Put(ctx, l.Key, data, condition); !store.IsConflict(err) {
-			return err
-		}
-	}
-	return ErrUnavailable
+		_, err = l.Store.Put(ctx, l.Key, data, condition)
+		return err
+	})
 }
 
 // Enroll imports a frozen host's inventory. A host must stop legacy admission before
 // taking the snapshot and stay frozen until the ledger becomes active.
 func (l Ledger) Enroll(ctx context.Context, host string, owners []string, limits Limits, inventory map[string]Claim) error {
 	if len(host) == 0 || len(host) > 64 || !limits.migrationValid() || len(inventory) > MaxSessions || len(owners) == 0 || len(owners) > MaxSessions {
-		return ErrUnavailable
+		return ErrInvalid
 	}
 	return l.update(ctx, func(r *Record) (bool, error) {
 		if !r.Preparing {
-			return false, ErrUnavailable
+			return false, ErrNotActive
 		}
 		_, ready := r.Ready[host]
 		if r.Active && ready {
@@ -233,11 +229,11 @@ func (l Ledger) Activate(ctx context.Context, owners []string) error {
 
 func (r *Record) importInventory(host string, inventory map[string]Claim) error {
 	if len(r.Ready) >= MaxSessions || len(r.Sessions)+len(inventory) > MaxSessions {
-		return ErrUnavailable
+		return ErrTooMany
 	}
 	for id, claim := range inventory {
 		if !records.IsUUID(id) || !records.IsUUID(claim.Total) || claim.Working != "" && !records.IsUUID(claim.Working) {
-			return ErrUnavailable
+			return ErrInvalid
 		}
 		if _, exists := r.Sessions[id]; exists {
 			return ErrOwner
@@ -276,15 +272,15 @@ func (l Ledger) Reserve(ctx context.Context, host string, req Reserve) (Claim, e
 	var result Claim
 	var waiting error
 	if !records.IsUUID(req.Session) || !records.IsUUID(req.Token) || (!req.Total && !req.Working) || (req.Queue && !req.Total) {
-		return result, ErrUnavailable
+		return result, ErrInvalid
 	}
 	err := l.update(ctx, func(r *Record) (bool, error) {
 		result, waiting = Claim{}, nil
 		if !r.Active {
-			return false, ErrUnavailable
+			return false, ErrNotActive
 		}
 		if _, ready := r.Ready[host]; !ready {
-			return false, ErrUnavailable
+			return false, ErrNotEnrolled
 		}
 		claim, exists := r.Sessions[req.Session]
 		if exists && claim.Host != host {
@@ -304,7 +300,7 @@ func (l Ledger) Reserve(ctx context.Context, host string, req Reserve) (Claim, e
 			if exists {
 				return false, ErrStale
 			}
-			return false, ErrUnavailable
+			return false, ErrMismatch
 		}
 		waiting = r.waitForPlaces(req, claim)
 		if waiting != nil {
@@ -369,7 +365,7 @@ func (r *Record) keepPendingStart(host string, req Reserve, start Start, pending
 func (r *Record) setClaim(host string, req Reserve, claim *Claim, current time.Time) (bool, error) {
 	r.pruneReceipts(current)
 	if len(r.Receipts) >= maxReceipts {
-		return false, ErrUnavailable
+		return false, ErrReceipts
 	}
 	if req.Total {
 		claim.Host, claim.Total = host, req.Token
@@ -388,7 +384,7 @@ func (r *Record) setClaim(host string, req Reserve, claim *Claim, current time.T
 // A total release must wait until the turn has released its working place.
 func (l Ledger) Release(ctx context.Context, host, session, token string, total bool) error {
 	if !records.IsUUID(session) || !records.IsUUID(token) {
-		return ErrUnavailable
+		return ErrInvalid
 	}
 	return l.update(ctx, func(r *Record) (bool, error) {
 		claim, ok := r.Sessions[session]
@@ -429,7 +425,7 @@ func (l Ledger) CancelStart(ctx context.Context, host, session, token string) er
 		current := time.Now().UTC()
 		r.pruneReceipts(current)
 		if len(r.Receipts) >= maxReceipts {
-			return false, ErrUnavailable
+			return false, ErrReceipts
 		}
 		r.Receipts[token] = Receipt{Session: session, Host: host, At: current, Cancelled: true}
 		delete(r.Starts, session)
@@ -463,4 +459,10 @@ func (l Ledger) Configure(ctx context.Context, limits Limits) error {
 		r.Limits = limits
 		return changed, nil
 	})
+}
+
+// LinkLost is whether err says the control link is down or slow. A start that finds the
+// link lost waits as a pending start and tries again when it is back (#8224).
+func LinkLost(err error) bool {
+	return errors.Is(err, ErrNotConnected) || errors.Is(err, ErrNoAnswer)
 }

@@ -262,7 +262,8 @@ private struct DocsListPane: View {
         if let results = list.results, !results.isEmpty {
             List {
                 ForEach(results) { found in
-                    VStack(alignment: .leading, spacing: 4) {
+                    // Give each match its own list row so its menu uses the match's line.
+                    Group {
                         Button { open(DocsPlace(ref: found.result.doc.ref)) } label: {
                             HStack(alignment: .firstTextBaseline, spacing: 6) {
                                 Text(found.result.doc.title).fontWeight(.semibold).lineLimit(1)
@@ -292,7 +293,7 @@ private struct DocsListPane: View {
                             .docWindowMenu(found.result.doc.ref, line: match.line)
                         }
                     }
-                    .padding(.vertical, 3)
+                    .listRowInsets(.vertical, 2)
                 }
             }
             .listStyle(.inset)
@@ -364,11 +365,14 @@ struct DocPage: View {
             header.padding(.horizontal, 16).padding(.vertical, 10)
             Divider()
             if let reading {
-                if let next = reading.reading.next {
-                    Text("Showing lines \(reading.reading.from)–\(reading.reading.to) of \(reading.reading.lines); the rest from line \(next) is not shown.")
+                if reading.reading.from > 1 || reading.reading.next != nil {
+                    Text("Showing lines \(reading.reading.from)–\(reading.reading.to) of \(reading.reading.lines).")
                         .appText(.fine).foregroundStyle(.secondary).padding(.horizontal, 16).padding(.vertical, 6)
                 }
-                LivePage(text: reading.reading.text, url: pageURL(reading.reading.doc), line: line)
+                let match = line.flatMap { line in
+                    line >= reading.reading.from && line <= reading.reading.to ? line - reading.reading.from + 1 : nil
+                }
+                LivePage(text: reading.reading.text, url: pageURL(reading.reading.doc), line: match)
                     .environment(\.pageActions, pageActions(reading.reading.doc, on: reading.host))
             } else if let problem {
                 Text(problem).foregroundStyle(.secondary).padding(16)
@@ -554,8 +558,7 @@ struct DocPage: View {
         var failures: [String] = []
         for machine in order {
             do {
-                let got = try await model.docs(DaemonAPI.Method.docsRead, DaemonAPI.DocsReadRequest(ref: ref),
-                                               returning: DaemonAPI.DocsReading.self, on: machine.id)
+                let got = try await readDoc(on: machine.id)
                 if Task.isCancelled { return }
                 took(got, on: machine.id)
                 return
@@ -572,6 +575,15 @@ struct DocPage: View {
         }
     }
 
+    private func readDoc(on host: MachineRef) async throws -> DaemonAPI.DocsReading {
+        let first = try await model.docs(DaemonAPI.Method.docsRead, DaemonAPI.DocsReadRequest(ref: ref),
+                                         returning: DaemonAPI.DocsReading.self, on: host)
+        // A bounded read can end before a search match that still exists in the doc.
+        guard let line, line > first.to, line <= first.lines else { return first }
+        return try await model.docs(DaemonAPI.Method.docsRead, DaemonAPI.DocsReadRequest(ref: ref, from: line),
+                                    returning: DaemonAPI.DocsReading.self, on: host)
+    }
+
     /// A read that worked. What did not change is not set, so a page that follows its file is not drawn again.
     private func took(_ got: DaemonAPI.DocsReading, on host: MachineRef) {
         if reading?.host != host || reading?.reading != got { reading = (host, got) }
@@ -585,8 +597,7 @@ struct DocPage: View {
             try? await Task.sleep(for: Self.followEvery)
             guard !Task.isCancelled else { return }
             do {
-                let got = try await model.docs(DaemonAPI.Method.docsRead, DaemonAPI.DocsReadRequest(ref: ref),
-                                               returning: DaemonAPI.DocsReading.self, on: host)
+                let got = try await readDoc(on: host)
                 if Task.isCancelled { return }
                 took(got, on: host)
             } catch {

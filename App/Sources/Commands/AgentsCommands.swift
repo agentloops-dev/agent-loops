@@ -213,47 +213,47 @@ struct AgentsCommands: Commands {
                 .keyboardShortcut(MenuKeys.terminal)
                 .disabled(!keyTerminal.isOpen && keyFolder?.exists != true)
             Divider()
-            Button("Events") { model.showEvents() }
+            Button("Events") { inMain { model.showEvents() } }
                 .keyboardShortcut(MenuKeys.events)
-            Button("Resources") { model.showResources() }
+            Button("Resources") { inMain { model.showResources() } }
                 .keyboardShortcut(MenuKeys.resources)
             // Status's page (#3998).
-            Button("Runtimes") { model.showRuntimes() }
+            Button("Runtimes") { inMain { model.showRuntimes() } }
                 .keyboardShortcut(MenuKeys.runtimes)
             // The person's own, in Settings ▸ You (#3998).
             Button("Connectors") { model.settingsPaneAsked = .connectors; openSettings() }
             // Status ▸ Secrets, a page of its own (#5257).
-            Button("Secrets") { model.showSecrets() }
+            Button("Secrets") { inMain { model.showSecrets() } }
                 .disabled(ControlConfig.endpoint == nil)
             // Status ▸ Accounts, a page of its own (#5258).
-            Button("Accounts") { model.showAccounts() }
+            Button("Accounts") { inMain { model.showAccounts() } }
                 .disabled(ControlConfig.endpoint == nil)
             // The Dashboard, Work and Docs each with its flag on (#6572).
             if model.flags.isOn(.dashboard) {
                 // The page the window opens to (#5696).
-                Button("Dashboard") { model.showDashboard() }
+                Button("Dashboard") { inMain { model.showDashboard() } }
                 Button("Open Dashboard in New Window") { openWindow(id: DashboardWindowScene.id) }
             }
             if model.flags.isOn(.work) {
                 // A list each, as the sidebar's Work group (#4004).
                 Menu("Work") {
                     ForEach(WorkList.Kind.allCases) { kind in
-                        Button(kind.title) { model.sidebarItem = .work(kind) }
+                        Button(kind.title) { inMain { model.sidebarItem = .work(kind) } }
                     }
                 }
             }
             if model.flags.isOn(.docs) {
-                Button("Docs") { model.showDocs(model.docsHistory.current ?? DocsPlace()) }
+                Button("Docs") { inMain { model.showDocs(model.docsHistory.current ?? DocsPlace()) } }
             }
-            Button(MessagesList.title) { model.sidebarItem = .messages }
+            Button(MessagesList.title) { inMain { model.sidebarItem = .messages } }
             // ⌘1…n are the inspector panes, so ⌘0 is next to them (#3986); Actual Size keeps it
             // while a Markdown page is in front.
-            Button("Achievements") { model.showAchievements() }
+            Button("Achievements") { inMain { model.showAchievements() } }
                 .keyboardShortcut(pageZoom == nil ? KeyboardShortcut("0") : nil)
-            Button("Cost") { model.showsSpending = true }
+            Button("Cost") { inMain { model.showsSpending = true } }
                 .keyboardShortcut(MenuKeys.cost)
-            Button("Velocity") { model.showsVelocity = true }
-            Button("Cycle time") { model.showsCycletime = true }
+            Button("Velocity") { inMain { model.showsVelocity = true } }
+            Button("Cycle time") { inMain { model.showsCycletime = true } }
             // Agents as a web page on this Mac, found from here (#109).
             Button("Open in Browser") { openInBrowser() }
                 .disabled(model.controlPlaneHosts == nil)
@@ -279,7 +279,7 @@ struct AgentsCommands: Commands {
                 .keyboardShortcut(MenuKeys.findInChat)
                 .disabled(!find.isEnabled)
                 .help(find == .needsUpdate ? UpdateWords.hostNeedsUpdate : "Find words in this chat's prompts and replies")
-            Button("Find Session") { requests.focusSessionSearch() }
+            Button("Find Session") { inMain { requests.focusSessionSearch() } }
                 .keyboardShortcut(MenuKeys.findSession)
                 .disabled(model.selectedFolderSummary == nil)
         }
@@ -400,7 +400,7 @@ struct AgentsCommands: Commands {
             Button(CommandMenuWords.menuItem) { openCommandMenu() }
                 .keyboardShortcut(MenuKeys.commandMenu)
             // ⌘P, as in every editor: the session's files by name (#415).
-            Button("Open File…") { requests.showsFileSearch = true }
+            Button("Open File…") { inMain { requests.showsFileSearch = true } }
                 .keyboardShortcut(MenuKeys.openFile)
                 .disabled(model.selectedAgent == nil)
             Divider()
@@ -416,19 +416,21 @@ struct AgentsCommands: Commands {
             // ⌥⌘↓ and ⌥⌘↑ go through the list in front: a Work page's list while one opened
             // from it is shown (#3257), else the folder's sessions. One item per key, so the
             // window never sees the key twice. Off in a Work page's own window, whose list is
-            // the main window's: nothing moves behind it (#7053).
-            let item = model.showsWork && workWindow == nil ? model.workNeighbours : nil
+            // the main window's: nothing moves behind it (#7053). Off in a session's or a
+            // folder's own window too, whose session is not the main window's list (#7078).
+            let ownWindow = workWindow != nil || popped != nil || folderWindow != nil
+            let item = model.showsWork && !ownWindow ? model.workNeighbours : nil
             Button(item == nil ? "Next Session" : "Next Item") {
                 if item == nil { step(by: 1) } else { Task { await model.stepWork(forward: true) } }
             }
             .keyboardShortcut(MenuKeys.nextSession)
-            .disabled(workWindow != nil || (item == nil ? sessionsHere.isEmpty : !model.workHasNext))
+            .disabled(ownWindow || (item == nil ? sessionsHere.isEmpty : !model.workHasNext))
             Button(item == nil ? "Previous Session" : "Previous Item") {
                 if item == nil { step(by: -1) } else { Task { await model.stepWork(forward: false) } }
             }
             .keyboardShortcut(MenuKeys.previousSession)
-            .disabled(workWindow != nil || (item == nil ? sessionsHere.isEmpty : item?.previous == nil))
-            Button("Next Needing Attention") { nextNeedingAttention() }
+            .disabled(ownWindow || (item == nil ? sessionsHere.isEmpty : item?.previous == nil))
+            Button("Next Needing Attention") { inMain { nextNeedingAttention() } }
                 .keyboardShortcut(MenuKeys.nextNeedingAttention)
                 // Each folder's count, not the list itself: the menu bar is drawn again
                 // whenever what it reads changes, and the list reads every session (#165).
@@ -436,7 +438,7 @@ struct AgentsCommands: Commands {
                 .help("Needs you")
             Divider()
             ForEach(Array(foldersInListOrder.prefix(9).enumerated()), id: \.element.key) { index, summary in
-                Button(summary.name) { model.showFolder(summary.key) }
+                Button(summary.name) { inMain { model.showFolder(summary.key) } }
                     // ⌃⌘ rather than ⌃ alone, which Mission Control takes for Spaces.
                     .keyboardShortcut(MenuKeys.folder(at: index))
             }
@@ -566,18 +568,27 @@ struct AgentsCommands: Commands {
 
     // MARK: Command menu
 
+    /// Brings the main window forward when a session's, a folder's or a Work page's own
+    /// window is in front, then does `show` there (#7078): a command that shows something
+    /// in the main window never changes it behind the window the person looks at.
+    private func inMain(_ show: () -> Void) {
+        if popped != nil || folderWindow != nil || workWindow != nil { model.bringMainWindowForward(opening: openWindow) }
+        show()
+    }
+
     /// New App… (#5132): the question page in the main window, in front.
     private func newApp() {
-        if popped != nil || folderWindow != nil || workWindow != nil { model.bringMainWindowForward(opening: openWindow) }
-        model.newApp()
+        inMain { model.newApp() }
     }
 
     /// ⌘K (#4787): the main window's command menu, in front, with the actions that can be
     /// done now. A folder's or a session's own window brings the main window forward.
     private func openCommandMenu() {
-        if popped != nil || folderWindow != nil || workWindow != nil { model.bringMainWindowForward(opening: openWindow) }
-        requests.showsFileSearch = false
-        requests.commandMenu = commandMenuActions
+        let actions = commandMenuActions
+        inMain {
+            requests.showsFileSearch = false
+            requests.commandMenu = actions
+        }
         // With Work off (#6572) the menu has no issues or PRs, so nothing is read.
         guard model.flags.isOn(.work) else { return }
         Task {

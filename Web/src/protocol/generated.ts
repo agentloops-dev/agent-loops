@@ -403,6 +403,11 @@ export interface Agent {
   titleIsPersons?: boolean;
   runtimeTitle?: string;
   madeInRoot?: string;
+  /**
+   * What the session leads, when it is a lead started through work/start-lead (#8105): chat and
+   * Work link to each other by it. It stays when the session moves to another machine.
+   */
+  leadTarget?: LeadTarget;
   queuedStart?: QueuedStart;
   /**
    * The session this one was branched from at one of its prompts (#1658). Until it has a
@@ -1637,6 +1642,25 @@ export interface AutoSkip {
 }
 
 /**
+ * An epic's spend against its kept estimate, in one currency (#8278). Autopilot pauses the epic at
+ * pauseAt times its estimate, and resumes it below that.
+ */
+export interface AutopilotBudget {
+  /** USD when the estimate has dollars. */
+  currency: string;
+  /** What the epic and its children cost so far. */
+  spent: number;
+  /** The kept estimate. */
+  estimate: number;
+  /** The agents' time at work so far. */
+  spentSeconds?: number;
+  /** The kept estimate's time at work. */
+  estimateSeconds?: number;
+  /** The multiple of the estimate that Autopilot pauses the epic at (2). */
+  pauseAt: number;
+}
+
+/**
  * The newest Autopilot decisions for a folder (#8185): at most 500 entries, the newest first,
  * covering the last 200 runs. A run that started nothing is one entry, and only when its reason
  * changed.
@@ -1703,6 +1727,21 @@ export interface AutopilotResumeRequest {
   ref: string;
 }
 
+/** What the folder and the machine allow Autopilot now (#8278), as its run looks at them. */
+export interface AutopilotRoom {
+  /** Sessions started by sessions or by Autopilot that run now, with the ones still starting. */
+  working: number;
+  /** The folder's limit on running sessions started by sessions. */
+  mostWorking: number;
+  /** The running sessions that use the places, the oldest first. */
+  places: UUID[];
+  /** The repo's open pull requests that are not drafts; absent when the forge could not be read. */
+  openPRs?: number;
+  /** The open-PR limit: the folder's most sessions not archived. */
+  mostOpenPRs: number;
+  capacity: CapacityLevel;
+}
+
 export interface AutopilotRow {
   /** The issue or epic, as the forge names it (#123). */
   ref: string;
@@ -1714,9 +1753,16 @@ export interface AutopilotRow {
    * Empty when it started.
    */
   reason: string;
-  /** The session Autopilot started for it; absent until it started one. */
+  /**
+   * The session Autopilot started for it; absent until it started one. For an epic whose lead keeps
+   * stopping, its last lead; for main, the open Fix main session (#8278).
+   */
   session?: UUID;
   since: WireDate;
+  /** An epic paused over budget: its spend against its estimate (#8278). */
+  budget?: AutopilotBudget;
+  /** For main red: the newest failed run of main on the forge (#8278). */
+  url?: string;
 }
 
 /** A lead is for an epic; a lane is for an issue. */
@@ -1740,6 +1786,11 @@ export interface AutopilotStatus {
   lastRunAt?: WireDate;
   /** The newest 100 rows, the newest first. */
   rows: AutopilotRow[];
+  /**
+   * What the folder and the machine allow now (#8278): places working, open PRs and capacity.
+   * Absent when Autopilot is off.
+   */
+  room?: AutopilotRoom;
 }
 
 export interface BackgroundItem {
@@ -7605,6 +7656,17 @@ export interface LabelVocabularyRequest {
   folder: URLString;
 }
 
+/**
+ * What a lead leads (#7946, #8105): a lane (kind lane, the lane's lineage ref, as
+ * github:lane:owner/repo#name) or an issue (kind issue, its forge ref in the full form, as
+ * github:issue:owner/repo#12). An open issue can have a lead with no planning label and no
+ * sub-issues; labels never grant, change or remove a lead.
+ */
+export interface LeadTarget {
+  kind: "lane" | "issue";
+  ref: string;
+}
+
 export interface Lease {
   resource: ResourceName;
   displayName: string;
@@ -8000,8 +8062,10 @@ export interface LineageEstimateDates {
  * Reports ▸ Value can say how often the range held the actual.
  */
 export interface LineageEstimateKept {
-  /** The start of work it was made for: the history is the issues merged before it. */
+  /** The start of work for a calculated estimate, or the time the client set the estimate. */
   at: WireDate;
+  /** Who set this estimate. When present, at is the time they set it. */
+  setBy?: string;
   /**
    * level, type or all, as LineageEstimate.matchedBy; absent for an epic and with too few closed
    * issues.
@@ -8519,6 +8583,14 @@ export interface LineageSessionsOnRequest {
  */
 export interface LineageSessionsRequest {
   number: number;
+}
+
+export interface LineageSetEpicEstimateRequest {
+  node: LineageNode;
+  /** A positive amount in US dollars. */
+  dollars: number;
+  /** Hours of work. Zero or more. */
+  hours: number;
 }
 
 /**
@@ -10338,6 +10410,13 @@ export interface MachineSetupWork {
   projectIds?: string[];
   repositories?: MachineSetupRepository[];
   clones?: string[];
+  /**
+   * The runtimes the host installs when the installer names none. On a remote machine this is each
+   * runtime that is working on an online Mac of the same person, including one that is out of
+   * allowance or still needs a sign-in. An empty list installs none. When the field is absent the
+   * installer uses Claude and Codex.
+   */
+  runtimes?: string[];
 }
 
 /**
@@ -18450,14 +18529,6 @@ export type Weekday =
   | "fri"
   | "sat";
 
-/**
- * work/dismiss-lead (#5458): hide an epic from the suggestions until the epic changes or a lead of
- * it ends. The list is the person's, kept on this machine.
- */
-export interface WorkDismissLeadRequest {
-  node: LineageNode;
-}
-
 export type WorkGoalStatus =
   | "noIssues"
   | "unknown"
@@ -18510,6 +18581,8 @@ export interface WorkGoalSummary {
    * document.
    */
   docRef?: string;
+  /** Open issues that are neither on hold nor blocked. Absent when the result is incomplete. */
+  readyCount?: number;
   /**
    * The goal's open issues, in the work order of forge/next (#8027). Each one's blockers are empty.
    */
@@ -18535,6 +18608,8 @@ export interface WorkLaneBoardRequest {
 export interface WorkLaneColumn {
   ref: string;
   title: string;
+  /** Open matches that are neither on hold nor blocked. Absent when the result is incomplete. */
+  readyCount?: number;
   issues: WorkLaneIssue[];
   incomplete: boolean;
   /** The lane's rationale as Markdown (#8027). Absent when the host could not read the document. */
@@ -18582,28 +18657,56 @@ export interface WorkLaneSession {
 }
 
 /**
- * An open epic with no lead, as work/suggest-leads says it (#5458, epic #5457). node, title and url
- * are the epic's; folder is a folder on this machine on its repo; milestone is its name and due its
- * due date (YYYY-MM-DD) where the forge says them. done and total are its children closed and all
- * (0 and 0 for a standing epic, whose plan is a query). high says an open child has the label
- * priority:high, and ui that an open child is a story (a person can see or use it: a client
- * changes); the order says why. start is the new-agent form Start lead fills: the prompt, the
- * labels #<n> and lead, and no worktree. It starts nothing.
+ * A target's lead, as the authority for the target's scope (the person's project, else the local
+ * folder) keeps it (#8105): one record for each target. session is the lead session's ID, reserved
+ * before its start went in the queue; machine is the ID of the machine it is on now (it changes
+ * when the session moves, and the session ID stays). state: pending (reserved, the start not yet
+ * made), queued (waiting for a place), active (the session is there) or ended (the last lead, kept
+ * at most 90 days). version goes up with each change.
  */
-export interface WorkLeadSuggestion {
-  node: LineageNode;
-  title: string;
-  url?: string;
-  folder?: string;
-  milestone?: string;
-  due?: string;
-  done: number;
-  total: number;
-  high?: boolean;
-  ui?: boolean;
-  standing?: boolean;
-  start: ForgeStart;
+export interface WorkLead {
+  target: LeadTarget;
+  session: UUID;
+  machine: string;
+  state: WorkLeadState;
+  version: number;
+  updatedAt: WireDate;
 }
+
+/**
+ * work/lead's answer (#8105): the target's lead, or none when the target has none or only an ended
+ * one more than 90 days old.
+ */
+export interface WorkLeadAnswer {
+  lead?: WorkLead;
+}
+
+/**
+ * Why work/start-lead started nothing (#8105). full: the scope has its 2,000 lead records, and the
+ * current leads stay; closed: the target is closed, deleted or not there; unavailable: the scope's
+ * authority (the control plane, for a project joined to one) cannot be reached now, so the start is
+ * deferred: nothing was reserved, and the same call again (the same request ID) may start it;
+ * invalid: the call is not one that can start a lead.
+ */
+export interface WorkLeadRefusal {
+  code: "full" | "closed" | "unavailable" | "invalid";
+  message: string;
+}
+
+/**
+ * work/lead (#8105): read one target's lead. folder is a folder on this machine: its project (else
+ * the folder itself) is the scope.
+ */
+export interface WorkLeadRequest {
+  target: LeadTarget;
+  folder: URLString;
+}
+
+export type WorkLeadState =
+  | "pending"
+  | "queued"
+  | "active"
+  | "ended";
 
 /**
  * How a turn ended (#1916): only a question needs the person. A value this build does not know,
@@ -18623,25 +18726,29 @@ export interface WorkReport {
 }
 
 /**
- * work/suggest-leads (#5458): New Session's Suggested section, from the forge's open epics and this
- * machine's sessions. suggestions are at most 3 epics with no lead (no session that is not archived
- * has both #<epic> and lead), ranked: an epic with priority:high children first, then one with UI
- * children, then the earliest milestone due date, then the one nearest to done. more is how many
- * more there are, for N more in Work. An epic the person dismissed is left out until its progress
- * changes (done or total children; not its update time, #5731) or a lead of it has ended. errors
- * say a forge that could not be read.
+ * work/start-lead's answer (#8105): the target's lead (started says this call made it; a lead
+ * already there or queued, from any start path or any folder of the project, comes back with
+ * started false), or why nothing started.
  */
-export interface WorkSuggestLeads {
-  suggestions: WorkLeadSuggestion[];
-  more: number;
-  errors?: ForgeListError[];
+export interface WorkStartLead {
+  lead?: WorkLead;
+  started?: boolean;
+  refusal?: WorkLeadRefusal;
 }
 
 /**
- * work/suggest-leads (#5458): the epics of every folder on this machine, or of one folder's repo.
+ * work/start-lead (#8105): start the target's lead, through the one reservation of the target.
+ * folder is a folder on this machine; the session starts there, and its project (else the folder)
+ * is the scope. requestId is the caller's: a retry with the same one gets the same session. start
+ * is the new-session form (Start lead's prompt, labels and work refs); with none, the daemon writes
+ * one from the target. runtimeId is the runtime, Auto when none.
  */
-export interface WorkSuggestLeadsRequest {
-  folder?: string;
+export interface WorkStartLeadRequest {
+  target: LeadTarget;
+  folder: URLString;
+  requestId: UUID;
+  start?: ForgeStart;
+  runtimeId?: string;
 }
 
 /**
@@ -19606,6 +19713,7 @@ export interface Methods {
   "lineage/forecastAll": { params: LineageForecastRequest; result: LineageForecastAll };
   "lineage/sessions": { params: LineageSessionsRequest; result: LineageSessions };
   "lineage/sessionsOn": { params: LineageSessionsOnRequest; result: LineageSessionsOn };
+  "lineage/setEpicEstimate": { params: LineageSetEpicEstimateRequest; result: LineageEstimateKept };
   "lineage/walk": { params: LineageNodeRequest; result: LineageGraph };
   "lineage/walkAll": { params: LineageWalkAllRequest; result: LineageGraph };
   "links/approve": { params: ChannelLinkDecide; result: Empty };
@@ -19863,10 +19971,8 @@ export interface Methods {
   "views/show": { params: ViewShowRequest; result: Empty };
   "wake/set": { params: WakeSettings; result: WakeSettings };
   "wake/settings": { params: Empty; result: WakeSettings };
-  "work/dismiss-lead": { params: WorkDismissLeadRequest; result: ForgeDone };
   "work/goal-strip": { params: WorkGoalStripRequest; result: WorkGoalStrip };
   "work/lane-board": { params: WorkLaneBoardRequest; result: WorkLaneBoard };
-  "work/suggest-leads": { params: WorkSuggestLeadsRequest; result: WorkSuggestLeads };
   "work/timeline": { params: WorkTimelineRequest; result: WorkTimeline };
   "workflows/approve": { params: WorkflowApproveRequest; result: WorkflowSummary };
   "workflows/archive": { params: WorkflowArchiveRequest; result: WorkflowSummary };
@@ -20078,6 +20184,7 @@ export const HostMethods = new Set<keyof Methods>([
   "lineage/figures",
   "lineage/forecast",
   "lineage/sessions",
+  "lineage/setEpicEstimate",
   "lineage/walk",
   "lock/hello",
   "machine/usage",
@@ -20189,10 +20296,8 @@ export const HostMethods = new Set<keyof Methods>([
   "views/show",
   "wake/set",
   "wake/settings",
-  "work/dismiss-lead",
   "work/goal-strip",
   "work/lane-board",
-  "work/suggest-leads",
   "work/timeline",
   "workflows/approve",
   "workflows/archive",
@@ -20310,7 +20415,7 @@ export const Shapes: Record<string, { required: readonly string[]; optional: rea
   AddFolderRequest: { required: ["folder"], optional: ["project"] },
   Admitted: { required: [], optional: ["environment", "client", "host"] },
   AdoptRequest: { required: ["runtimeID", "sessionID", "cwd"], optional: [] },
-  Agent: { required: ["id", "runtimeID", "cwd", "state", "startOptions", "advertisedOptions", "availableCommands", "createdAt", "lastActivityAt"], optional: ["allowanceHandoff", "predecessorID", "logicalChildID", "replacementCount", "handoffNoticeIDs", "handoffAccepted", "handoffDispatchStarted", "revision", "title", "labels", "priority", "prioritySet", "prioritySource", "capacityWait", "runtimeSessionID", "runtimeKeepsCopy", "browserUsedAt", "isUnread", "isMuted", "reportSeenAt", "endedReason", "archivedReason", "usage", "lastTurnUsage", "costToDate", "costCeiling", "tokensToDate", "tokenCeiling", "plans", "background", "additionalDirectories", "mcpServers", "queuedPrompts", "suggestedPrompts", "startedByWorkflow", "purpose", "startedByRun", "startedByAgent", "parent", "parentNotices", "chainDepth", "eventWait", "worktree", "pendingMove", "startingPoint", "startRequestID", "persona", "restartPickUps", "report", "outcomeAsked", "archiveRequest", "afterTurn", "archivedAt", "archiveWhy", "sandboxOverride", "effectiveSandbox", "pendingSandboxFailure", "desktopControlPause", "missingFolder", "listsLeftOut", "titleIsPersons", "runtimeTitle", "madeInRoot", "queuedStart", "branchedFrom", "movedFrom", "fileToSee", "continueWhenBack", "runningTool", "accountID", "auto", "clientPermission", "levels", "voiceHungUpAt", "goal", "project", "summary", "worksOn", "refsRevision", "unresolvedRefs", "legacyRefScope", "removedWorkRefs"] },
+  Agent: { required: ["id", "runtimeID", "cwd", "state", "startOptions", "advertisedOptions", "availableCommands", "createdAt", "lastActivityAt"], optional: ["allowanceHandoff", "predecessorID", "logicalChildID", "replacementCount", "handoffNoticeIDs", "handoffAccepted", "handoffDispatchStarted", "revision", "title", "labels", "priority", "prioritySet", "prioritySource", "capacityWait", "runtimeSessionID", "runtimeKeepsCopy", "browserUsedAt", "isUnread", "isMuted", "reportSeenAt", "endedReason", "archivedReason", "usage", "lastTurnUsage", "costToDate", "costCeiling", "tokensToDate", "tokenCeiling", "plans", "background", "additionalDirectories", "mcpServers", "queuedPrompts", "suggestedPrompts", "startedByWorkflow", "purpose", "startedByRun", "startedByAgent", "parent", "parentNotices", "chainDepth", "eventWait", "worktree", "pendingMove", "startingPoint", "startRequestID", "persona", "restartPickUps", "report", "outcomeAsked", "archiveRequest", "afterTurn", "archivedAt", "archiveWhy", "sandboxOverride", "effectiveSandbox", "pendingSandboxFailure", "desktopControlPause", "missingFolder", "listsLeftOut", "titleIsPersons", "runtimeTitle", "madeInRoot", "leadTarget", "queuedStart", "branchedFrom", "movedFrom", "fileToSee", "continueWhenBack", "runningTool", "accountID", "auto", "clientPermission", "levels", "voiceHungUpAt", "goal", "project", "summary", "worksOn", "refsRevision", "unresolvedRefs", "legacyRefScope", "removedWorkRefs"] },
   AgentChanges: { required: ["epoch", "revision", "removed", "all"], optional: [] },
   AgentConfigEditorFile: { required: ["path", "content"], optional: [] },
   AgentConfigEditorRequest: { required: ["kind"], optional: ["folder"] },
@@ -20404,13 +20509,15 @@ export const Shapes: Record<string, { required: readonly string[]; optional: rea
   AutoPreviewRequest: { required: ["cwd"], optional: ["levels", "sandbox", "needs"] },
   AutoSettings: { required: ["order", "excluded", "overrides"], optional: ["selectionMode", "weights", "allowanceContinuation", "selectionRevision", "setBy"] },
   AutoSkip: { required: ["runtimeID", "reason"], optional: [] },
+  AutopilotBudget: { required: ["currency", "spent", "estimate", "pauseAt"], optional: ["spentSeconds", "estimateSeconds"] },
   AutopilotLog: { required: ["entries"], optional: ["updated"] },
   AutopilotLogEntry: { required: ["at", "kind", "reason", "run"], optional: ["ref", "role", "session", "place", "machine"] },
   AutopilotRequest: { required: ["folder"], optional: [] },
   AutopilotResumeRequest: { required: ["folder", "ref"], optional: [] },
-  AutopilotRow: { required: ["ref", "kind", "state", "reason", "since"], optional: ["session"] },
+  AutopilotRoom: { required: ["working", "mostWorking", "places", "mostOpenPRs", "capacity"], optional: ["openPRs"] },
+  AutopilotRow: { required: ["ref", "kind", "state", "reason", "since"], optional: ["session", "budget", "url"] },
   AutopilotSetRequest: { required: ["folder", "mode"], optional: [] },
-  AutopilotStatus: { required: ["mode", "rows"], optional: ["lastRunAt"] },
+  AutopilotStatus: { required: ["mode", "rows"], optional: ["lastRunAt", "room"] },
   BackgroundItem: { required: ["id", "kind", "name", "state", "canStop", "isStopping", "startedAt"], optional: ["taskType", "detail", "command", "parentID", "toolCallID", "outputFilePath", "summary", "lastToolName", "endedAt"] },
   Backup: { required: ["id", "machine", "rootID", "madeAt", "bytes", "agents", "thisMachine"], optional: [] },
   BackupMakeRequest: { required: [], optional: ["wait"] },
@@ -20856,6 +20963,7 @@ export const Shapes: Record<string, { required: readonly string[]; optional: rea
   KeptRequest: { required: ["id", "host", "kind", "text", "at"], optional: ["agentID", "folder", "runtimeID", "failed"] },
   KeptRequestID: { required: ["host", "id"], optional: [] },
   LabelVocabularyRequest: { required: ["folder"], optional: [] },
+  LeadTarget: { required: ["kind", "ref"], optional: [] },
   Lease: { required: ["resource", "displayName", "holder", "grantedAt", "expiresAt", "warned"], optional: [] },
   LeaseNameRequest: { required: ["token", "name"], optional: [] },
   LeaseNote: { required: ["note"], optional: [] },
@@ -20874,7 +20982,7 @@ export const Shapes: Record<string, { required: readonly string[]; optional: rea
   LineageEndRequest: { required: ["from", "to", "rel"], optional: [] },
   LineageEstimate: { required: ["node", "closedIssues", "matches"], optional: ["type", "level", "step", "matchedBy", "cost", "inputTokens", "outputTokens", "workingSeconds", "leadTimeSeconds", "cycleTimeSeconds", "landsAt", "openChildren", "closedChildren", "spent", "children", "kept", "actual", "loaded", "overhead"] },
   LineageEstimateDates: { required: ["median", "p10", "p90"], optional: [] },
-  LineageEstimateKept: { required: ["at", "matches"], optional: ["matchedBy", "cost", "costP10", "costP90", "outputTokens", "outputTokensP10", "outputTokensP90", "workingSeconds", "workingSecondsP10", "workingSecondsP90", "cycleTimeSeconds", "landsAt"] },
+  LineageEstimateKept: { required: ["at", "matches"], optional: ["setBy", "matchedBy", "cost", "costP10", "costP90", "outputTokens", "outputTokensP10", "outputTokensP90", "workingSeconds", "workingSecondsP10", "workingSecondsP90", "cycleTimeSeconds", "landsAt"] },
   LineageEstimateRange: { required: ["median", "p10", "p90"], optional: [] },
   LineageEstimateRequest: { required: ["node"], optional: ["startAt"] },
   LineageFigures: { required: ["node", "cost", "sessions", "running", "runtimes"], optional: ["leadTimeSeconds", "limited", "delivery"] },
@@ -20909,6 +21017,7 @@ export const Shapes: Record<string, { required: readonly string[]; optional: rea
   LineageSessionsOn: { required: ["sessions"], optional: ["limited"] },
   LineageSessionsOnRequest: { required: ["nodes"], optional: ["scope"] },
   LineageSessionsRequest: { required: ["number"], optional: [] },
+  LineageSetEpicEstimateRequest: { required: ["node", "dollars", "hours"], optional: [] },
   LineageStateChange: { required: ["node", "state", "at"], optional: [] },
   LineageSync: { required: [], optional: ["links", "states", "reset"] },
   LineageSyncAnswer: { required: [], optional: ["full"] },
@@ -21065,7 +21174,7 @@ export const Shapes: Record<string, { required: readonly string[]; optional: rea
   MachineSetupScriptRead: { required: [], optional: ["accepted"] },
   MachineSetupScriptResult: { required: [], optional: ["delivery", "id"] },
   MachineSetupStep: { required: ["id", "state"], optional: ["startedAt", "endedAt", "nextAttemptAt", "retryQueued", "detail", "error", "fromPool", "slower", "hash", "warning"] },
-  MachineSetupWork: { required: ["pool", "claimed", "done"], optional: ["waitUser", "userFailed", "retryAt", "retry", "from", "projectIds", "repositories", "clones"] },
+  MachineSetupWork: { required: ["pool", "claimed", "done"], optional: ["waitUser", "userFailed", "retryAt", "retry", "from", "projectIds", "repositories", "clones", "runtimes"] },
   MachineStatus: { required: ["idle", "running"], optional: ["schedule"] },
   MachineStop: { required: ["host"], optional: ["confirmRunning"] },
   MachineTunnel: { required: ["up"], optional: ["problem"] },
@@ -21722,21 +21831,23 @@ export const Shapes: Record<string, { required: readonly string[]; optional: rea
   WebPushSubscription: { required: [], optional: ["endpoint", "p256dh", "auth"] },
   WebRemoteStatus: { required: ["port", "served"], optional: ["reason", "detail"] },
   WebServe: { required: ["on"], optional: [] },
-  WorkDismissLeadRequest: { required: ["node"], optional: [] },
   WorkGoalStrip: { required: ["goals", "resolving"], optional: [] },
   WorkGoalStripRequest: { required: ["project"], optional: [] },
-  WorkGoalSummary: { required: ["ref", "title", "done", "total", "open", "blocked", "unresolved", "status"], optional: ["issueRefs", "description", "document", "docRef", "issues"] },
+  WorkGoalSummary: { required: ["ref", "title", "done", "total", "open", "blocked", "unresolved", "status"], optional: ["issueRefs", "description", "document", "docRef", "readyCount", "issues"] },
   WorkLaneBlocker: { required: ["ref", "lanes", "unresolved"], optional: [] },
   WorkLaneBoard: { required: ["lanes", "resolving"], optional: [] },
   WorkLaneBoardRequest: { required: ["project"], optional: [] },
-  WorkLaneColumn: { required: ["ref", "title", "issues", "incomplete"], optional: ["description", "document", "docRef"] },
+  WorkLaneColumn: { required: ["ref", "title", "issues", "incomplete"], optional: ["readyCount", "description", "document", "docRef"] },
   WorkLaneIssue: { required: ["ref", "title", "blockers"], optional: ["priority", "onHold", "blocked", "sessions"] },
   WorkLaneName: { required: ["ref", "title"], optional: [] },
   WorkLaneSession: { required: ["id", "title", "state"], optional: [] },
-  WorkLeadSuggestion: { required: ["node", "title", "done", "total", "start"], optional: ["url", "folder", "milestone", "due", "high", "ui", "standing"] },
+  WorkLead: { required: ["target", "session", "machine", "state", "version", "updatedAt"], optional: [] },
+  WorkLeadAnswer: { required: [], optional: ["lead"] },
+  WorkLeadRefusal: { required: ["code", "message"], optional: [] },
+  WorkLeadRequest: { required: ["target", "folder"], optional: [] },
   WorkReport: { required: ["outcome", "message", "at"], optional: ["block"] },
-  WorkSuggestLeads: { required: ["suggestions", "more"], optional: ["errors"] },
-  WorkSuggestLeadsRequest: { required: [], optional: ["folder"] },
+  WorkStartLead: { required: [], optional: ["lead", "started", "refusal"] },
+  WorkStartLeadRequest: { required: ["target", "folder", "requestId"], optional: ["start", "runtimeId"] },
   WorkTimeline: { required: ["epics", "releases"], optional: ["timeZone", "backtest", "errors", "partial", "schedule", "scopes"] },
   WorkTimelineBacktest: { required: ["error", "width", "cuts", "holds", "epics", "at"], optional: [] },
   WorkTimelineChild: { required: ["item", "createdAt"], optional: ["stateReason", "startedAt", "closedAt", "waitsForPerson"] },

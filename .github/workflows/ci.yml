@@ -96,10 +96,25 @@ jobs:
           package-manager-cache: false
       # The pinned pnpm (package.json's packageManager, its hash checked) and only what the
       # lockfile says, with no install script (rule 1 of #5627).
+      # pnpm's store, its registry metadata and the pinned pnpm, per lockfile (#8264): with them
+      # the install gets nothing from the registry when the lockfile did not change, so one
+      # slow registry request cannot use up the step's 5 minutes. Publish times do not change,
+      # so the supply-chain check's cached metadata is as good as a new read.
+      - name: pnpm's store and metadata
+        uses: actions/cache@v5
+        with:
+          path: |
+            ~/Library/pnpm/store
+            ~/Library/Caches/pnpm
+            ~/.local/share/pnpm/store
+            ~/.cache/pnpm
+            ~/.cache/agents-pnpm
+          key: pnpm-${{ runner.os }}-${{ hashFiles('pnpm-lock.yaml', 'package.json', 'pnpm-workspace.yaml') }}
+          restore-keys: pnpm-${{ runner.os }}-
       - name: Install from the lockfile
         timeout-minutes: 5
         run: |
-          scripts/pnpm.sh install --frozen-lockfile
+          scripts/pnpm.sh install --frozen-lockfile --prefer-offline
           scripts/pnpm.sh audit signatures
       # What each job runs, by what this change affects: on a pull request since its merge base
       # with main, on main since the push before; with no base (a new branch, a run by hand),
@@ -237,10 +252,25 @@ jobs:
           restore-keys: nx-linux-
       # The pinned pnpm (package.json's packageManager, its hash checked) and only what the
       # lockfile says, with no install script (rule 1 of #5627).
+      # pnpm's store, its registry metadata and the pinned pnpm, per lockfile (#8264): with them
+      # the install gets nothing from the registry when the lockfile did not change, so one
+      # slow registry request cannot use up the step's 5 minutes. Publish times do not change,
+      # so the supply-chain check's cached metadata is as good as a new read.
+      - name: pnpm's store and metadata
+        uses: actions/cache@v5
+        with:
+          path: |
+            ~/Library/pnpm/store
+            ~/Library/Caches/pnpm
+            ~/.local/share/pnpm/store
+            ~/.cache/pnpm
+            ~/.cache/agents-pnpm
+          key: pnpm-${{ runner.os }}-${{ hashFiles('pnpm-lock.yaml', 'package.json', 'pnpm-workspace.yaml') }}
+          restore-keys: pnpm-${{ runner.os }}-
       - name: Install from the lockfile
         timeout-minutes: 5
         run: |
-          scripts/pnpm.sh install --frozen-lockfile
+          scripts/pnpm.sh install --frozen-lockfile --prefer-offline
           scripts/pnpm.sh audit signatures
       # The pinned linters (scripts/lint.sh --tools), on the PATH for the lint targets in Nx
       # (#5672): go:lint (golangci-lint, govulncheck, deadcode), web:lint (Biome) and repo-lint:lint
@@ -579,11 +609,27 @@ jobs:
       - name: Name the Nx database for this runner
         if: env.APPS != 'skip'
         run: if [[ -f scripts/ci-nx-db.sh ]]; then bash scripts/ci-nx-db.sh "$NX_WORKSPACE_DATA_DIRECTORY"; fi
+      # pnpm's store, its registry metadata and the pinned pnpm, per lockfile (#8264): with them
+      # the install gets nothing from the registry when the lockfile did not change, so one
+      # slow registry request cannot use up the step's 5 minutes. Publish times do not change,
+      # so the supply-chain check's cached metadata is as good as a new read.
+      - name: pnpm's store and metadata
+        if: env.APPS != 'skip'
+        uses: actions/cache@v5
+        with:
+          path: |
+            ~/Library/pnpm/store
+            ~/Library/Caches/pnpm
+            ~/.local/share/pnpm/store
+            ~/.cache/pnpm
+            ~/.cache/agents-pnpm
+          key: pnpm-${{ runner.os }}-${{ hashFiles('pnpm-lock.yaml', 'package.json', 'pnpm-workspace.yaml') }}
+          restore-keys: pnpm-${{ runner.os }}-
       - name: Install from the lockfile
         if: env.APPS != 'skip'
         timeout-minutes: 5
         run: |
-          scripts/pnpm.sh install --frozen-lockfile
+          scripts/pnpm.sh install --frozen-lockfile --prefer-offline
           scripts/pnpm.sh audit signatures
       - name: Time left for Nx
         if: env.APPS != 'skip'
@@ -845,11 +891,27 @@ jobs:
       - name: Name the Nx database for this runner
         if: env.SWIFT != 'skip' || env.GO != 'skip' || env.SWIFTLINT != 'skip'
         run: if [[ -f scripts/ci-nx-db.sh ]]; then bash scripts/ci-nx-db.sh "$NX_WORKSPACE_DATA_DIRECTORY"; fi
+      # pnpm's store, its registry metadata and the pinned pnpm, per lockfile (#8264): with them
+      # the install gets nothing from the registry when the lockfile did not change, so one
+      # slow registry request cannot use up the step's 5 minutes. Publish times do not change,
+      # so the supply-chain check's cached metadata is as good as a new read.
+      - name: pnpm's store and metadata
+        if: env.SWIFT != 'skip' || env.SWIFTLINT != 'skip'
+        uses: actions/cache@v5
+        with:
+          path: |
+            ~/Library/pnpm/store
+            ~/Library/Caches/pnpm
+            ~/.local/share/pnpm/store
+            ~/.cache/pnpm
+            ~/.cache/agents-pnpm
+          key: pnpm-${{ runner.os }}-${{ hashFiles('pnpm-lock.yaml', 'package.json', 'pnpm-workspace.yaml') }}
+          restore-keys: pnpm-${{ runner.os }}-
       - name: Install from the lockfile
         if: env.SWIFT != 'skip' || env.SWIFTLINT != 'skip'
         timeout-minutes: 5
         run: |
-          scripts/pnpm.sh install --frozen-lockfile
+          scripts/pnpm.sh install --frozen-lockfile --prefer-offline
           scripts/pnpm.sh audit signatures
       # A job that reaches its timeout-minutes ends Cancelled, not Failed, and a pull request
       # with auto-merge on waits for a check that never comes; a step's own timeout fails the
@@ -979,10 +1041,25 @@ jobs:
         with:
           node-version-file: Web/.node-version
           package-manager-cache: false
+      # pnpm's store, its registry metadata and the pinned pnpm, per lockfile (#8264): with them
+      # the install gets nothing from the registry when the lockfile did not change, so one
+      # slow registry request cannot use up the step's 5 minutes. Publish times do not change,
+      # so the supply-chain check's cached metadata is as good as a new read.
+      - name: pnpm's store and metadata
+        uses: actions/cache@v5
+        with:
+          path: |
+            ~/Library/pnpm/store
+            ~/Library/Caches/pnpm
+            ~/.local/share/pnpm/store
+            ~/.cache/pnpm
+            ~/.cache/agents-pnpm
+          key: pnpm-${{ runner.os }}-${{ hashFiles('pnpm-lock.yaml', 'package.json', 'pnpm-workspace.yaml') }}
+          restore-keys: pnpm-${{ runner.os }}-
       - name: Install from the lockfile
         timeout-minutes: 5
         run: |
-          scripts/pnpm.sh install --frozen-lockfile
+          scripts/pnpm.sh install --frozen-lockfile --prefer-offline
           scripts/pnpm.sh audit signatures
       - name: SwiftLint
         timeout-minutes: 10
@@ -1052,11 +1129,27 @@ jobs:
           restore-keys: |
             nx-gomac-
             nx-macos-
+      # pnpm's store, its registry metadata and the pinned pnpm, per lockfile (#8264): with them
+      # the install gets nothing from the registry when the lockfile did not change, so one
+      # slow registry request cannot use up the step's 5 minutes. Publish times do not change,
+      # so the supply-chain check's cached metadata is as good as a new read.
+      - name: pnpm's store and metadata
+        if: env.GO != 'skip'
+        uses: actions/cache@v5
+        with:
+          path: |
+            ~/Library/pnpm/store
+            ~/Library/Caches/pnpm
+            ~/.local/share/pnpm/store
+            ~/.cache/pnpm
+            ~/.cache/agents-pnpm
+          key: pnpm-${{ runner.os }}-${{ hashFiles('pnpm-lock.yaml', 'package.json', 'pnpm-workspace.yaml') }}
+          restore-keys: pnpm-${{ runner.os }}-
       - name: Install from the lockfile
         if: env.GO != 'skip'
         timeout-minutes: 5
         run: |
-          scripts/pnpm.sh install --frozen-lockfile
+          scripts/pnpm.sh install --frozen-lockfile --prefer-offline
           scripts/pnpm.sh audit signatures
       # Go's own caches, under Nx's, as in `go`.
       # Its key ends in full (the Go tasks passed) or part (they failed or ran out of time), then

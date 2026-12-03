@@ -1,0 +1,150 @@
+package leadtargets
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"sync"
+	"testing"
+	"time"
+
+	"github.com/agentloops-dev/agent-loops/Go/internal/controlplane/store"
+)
+
+func uuid(n int) string { return fmt.Sprintf("00000000-0000-4000-8000-%012d", n) }
+
+func issue(n int) Target {
+	return Target{Kind: KindIssue, Ref: fmt.Sprintf("github:issue:acme/app#%d", n)}
+}
+
+func ledger(now *time.Time) Ledger {
+	l := Ledger{Store: store.NewMemory(), Key: "scope.json"}
+	if now != nil {
+		l.Now = func() time.Time { return *now }
+	}
+	return l
+}
+
+// One reservation for each target: of many racing starts, one makes the lead and the others
+// get it (#8105).
+func TestReserveRaceGivesOneLead(t *testing.T) {
+	ctx := context.Background()
+	l := ledger(nil)
+	var wg sync.WaitGroup
+	leads := make([]Lead, 12)
+	made := make([]bool, 12)
+	for n := range leads {
+		wg.Go(func() {
+			var err error
+			leads[n], made[n], err = l.Reserve(ctx, fmt.Sprintf("host-%d", n%3), issue(1), uuid(n+1), uuid(100+n))
+			if err != nil {
+				t.Errorf("reserve %d: %v", n, err)
+			}
+		})
+	}
+	wg.Wait()
+	count := 0
+	for n := range leads {
+		if made[n] {
+			count++
+		}
+		if leads[n].Session != leads[0].Session || leads[n].State != Pending {
+			t.Fatalf("start %d got %+v, start 0 %+v", n, leads[n], leads[0])
+		}
+	}
+	if count != 1 {
+		t.Fatalf("%d starts made the lead, want 1", count)
+	}
+}
+
+// A retry with the same request gets the same lead, and a timeout does not release it: only Set
+// does.
+func TestReserveRetryAndRelease(t *testing.T) {
+	ctx := context.Background()
+	l := ledger(nil)
+	first, made, err := l.Reserve(ctx, "host", issue(2), uuid(1), uuid(9))
+	if err != nil || !made {
+		t.Fatalf("first: %+v %v %v", first, made, err)
+	}
+	again, made, err := l.Reserve(ctx, "host", issue(2), uuid(1), uuid(9))
+	if err != nil || made || again.Session != first.Session {
+		t.Fatalf("retry: %+v %v %v", again, made, err)
+	}
+	if _, err := l.Set(ctx, issue(2), uuid(5), Active, ""); !errors.Is(err, ErrNotHolder) {
+		t.Fatalf("another session's set: %v", err)
+	}
+	active, err := l.Set(ctx, issue(2), uuid(1), Active, "")
+	if err != nil || active.State != Active || active.Version != first.Version+1 {
+		t.Fatalf("active: %+v %v", active, err)
+	}
+	moved, err := l.Set(ctx, issue(2), uuid(1), Active, "other")
+	if err != nil || moved.Machine != "other" || moved.Session != uuid(1) {
+		t.Fatalf("moved: %+v %v", moved, err)
+	}
+	if _, err := l.Set(ctx, issue(2), uuid(1), Ended, ""); err != nil {
+		t.Fatal(err)
+	}
+	next, made, err := l.Reserve(ctx, "host", issue(2), uuid(2), uuid(10))
+	if err != nil || !made || next.Session != uuid(2) || next.Version <= moved.Version {
+		t.Fatalf("after the end: %+v %v %v", next, made, err)
+	}
+}
+
+// At the cap a new target is refused and the leads there stay; an ended lead goes after 90 days.
+func TestCapAndEndedPointer(t *testing.T) {
+	ctx := context.Background()
+	now := time.Date(2026, 12, 1, 0, 0, 0, 0, time.UTC)
+	l := ledger(&now)
+	full := Record{Leads: map[string]Lead{}}
+	for n := range MaxLeads {
+		full.Leads[issue(n).key()] = Lead{Target: issue(n), Session: uuid(n + 1), Machine: "host", State: Pending, Version: 1, At: now}
+	}
+	data, err := json.Marshal(full)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := l.Store.Put(ctx, l.Key, data, store.Absent); err != nil {
+		t.Fatal(err)
+	}
+	if _, _, err := l.Reserve(ctx, "host", issue(MaxLeads), uuid(MaxLeads+1), ""); !errors.Is(err, ErrFull) {
+		t.Fatalf("over the cap: %v", err)
+	}
+	if lead, ok, err := l.Lookup(ctx, issue(7)); err != nil || !ok || lead.Session != uuid(8) {
+		t.Fatalf("a lead at the cap: %+v %v %v", lead, ok, err)
+	}
+	if _, err := l.Set(ctx, issue(7), uuid(8), Ended, ""); err != nil {
+		t.Fatal(err)
+	}
+	if _, _, err := l.Reserve(ctx, "host", issue(MaxLeads), uuid(MaxLeads+1), ""); !errors.Is(err, ErrFull) {
+		t.Fatalf("an ended pointer still counts: %v", err)
+	}
+	now = now.Add(KeptEnded)
+	if _, ok, _ := l.Lookup(ctx, issue(7)); ok {
+		t.Fatal("an ended lead is kept past 90 days")
+	}
+	if _, made, err := l.Reserve(ctx, "host", issue(MaxLeads), uuid(MaxLeads+1), ""); err != nil || !made {
+		t.Fatalf("after the ended pointer went: %v %v", made, err)
+	}
+}
+
+func TestApplyRefusals(t *testing.T) {
+	ctx := context.Background()
+	l := ledger(nil)
+	a, err := l.Apply(ctx, "host", Request{Operation: OpReserve, Target: Target{Kind: "epic", Ref: "x"}, Session: uuid(1)})
+	if err != nil || a.Refusal != RefusalInvalid {
+		t.Fatalf("a kind that is no target: %+v %v", a, err)
+	}
+	a, err = l.Apply(ctx, "host", Request{Operation: OpReserve, Target: issue(1), Session: uuid(1)})
+	if err != nil || !a.Made || a.Lead == nil {
+		t.Fatalf("reserve: %+v %v", a, err)
+	}
+	a, err = l.Apply(ctx, "other", Request{Operation: OpSet, Target: issue(1), Session: uuid(1), State: Active, Moved: true})
+	if err != nil || a.Lead == nil || a.Lead.Machine != "other" {
+		t.Fatalf("moved: %+v %v", a, err)
+	}
+	a, err = l.Apply(ctx, "other", Request{Operation: OpSnapshot})
+	if err != nil || len(a.Leads) != 1 {
+		t.Fatalf("the host's leads: %+v %v", a, err)
+	}
+}

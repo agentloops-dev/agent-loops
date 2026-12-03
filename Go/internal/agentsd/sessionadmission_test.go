@@ -278,13 +278,13 @@ func TestAdmissionCallTellsALostLinkFromARefusal(t *testing.T) {
 	defer d.Shutdown()
 	scope := admissionScope{key: "k", project: "p", remote: true}
 	request := sessionadmission.Request{Operation: sessionadmission.Snapshot}
-	if _, err := d.admissionCall(scope, request); !errors.Is(err, sessionadmission.ErrLink) {
+	if _, err := d.admissionCall(scope, request); !sessionadmission.LinkLost(err) {
 		t.Fatalf("no link must be a wait: %v", err)
 	}
 	d.SetControlAsk(func(context.Context, string, any) (json.RawMessage, error) {
 		return nil, errors.New("the control plane did not answer")
 	})
-	if _, err := d.admissionCall(scope, request); !errors.Is(err, sessionadmission.ErrLink) {
+	if _, err := d.admissionCall(scope, request); !sessionadmission.LinkLost(err) {
 		t.Fatalf("a dropped link must be a wait: %v", err)
 	}
 	d.SetControlAsk(func(context.Context, string, any) (json.RawMessage, error) {
@@ -293,7 +293,7 @@ func TestAdmissionCallTellsALostLinkFromARefusal(t *testing.T) {
 	if _, err := d.admissionCall(scope, request); !errors.Is(err, sessionadmission.ErrUnavailable) {
 		t.Fatalf("a refusal must stay a failure: %v", err)
 	}
-	if !pendingStartWait(sessionadmission.ErrLink) {
+	if !pendingStartWait(sessionadmission.ErrNotConnected) {
 		t.Fatal("a start that finds the link lost must wait as a pending start")
 	}
 }

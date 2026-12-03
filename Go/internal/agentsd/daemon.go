@@ -35,7 +35,6 @@ type Daemon struct {
 	runsFile *store.JSONFile[workflowRun]
 	// removedConnectors is the copies of the personal connectors removed (#2195).
 	removedConnectors *store.JSONFile[removedConnector]
-	dismissedLeads    *store.JSONFile[dismissedLead]
 	autopilotKick     chan struct{}
 	repoAliases       *store.JSONFile[repoalias.Alias]
 	erased            *store.JSONFile[wire.Date]
@@ -47,7 +46,9 @@ type Daemon struct {
 	opts      atomic.Pointer[startOptions]
 	Store     *store.Store
 	admission sessionAdmission
-	handlers  map[string]Handler
+	// leads are this machine's lane and issue lead starts (#8105).
+	leads    leadStarts
+	handlers map[string]Handler
 
 	// joinedControl is true once this host is enrolled, including while offline.
 	joinedControl      atomic.Bool
@@ -291,7 +292,6 @@ func newWith(ctx context.Context, root string, opts startOptions) (*Daemon, erro
 		SettingsDir: filepath.Join(st.Loc.Root, "settings"), HostKey: controllink.HostKeyFile{Root: st.Loc.Root},
 		PersonKey: controllink.PersonKeyFile{Root: st.Loc.Root}}
 	d.setupWake = make(chan struct{}, 1)
-	d.dismissedLeads = d.openDismissedLeads()
 	d.removedConnectors = d.openRemovedConnectors()
 	d.repoAliases = d.openRepoAliases()
 	d.optionCache = d.openOptionCache()
@@ -498,7 +498,7 @@ func fanOut(up *controllink.Uplink, fs []fanned, line string) {
 // Shutdown ends what the host runs: every runtime it started.
 func (d *Daemon) Shutdown() {
 	// First, so a stop that goes wrong below still counts as a stop (#1219).
-	stoppedAt := d.noteCleanStop()
+	d.noteCleanStop()
 	// No turn starts, nothing new follows one, and nothing more goes to a client unasked,
 	// before the steps below wait for the clock's and the loops' goroutines: a loop's write
 	// in line for a client that reads nothing waited, with each write before it, the
@@ -528,7 +528,6 @@ func (d *Daemon) Shutdown() {
 	d.handBackgroundOver()
 	d.stopAll()
 	d.waitAfterTurns(afterTurnLimit)
-	d.noteCutOffAgents(stoppedAt)
 	d.closeReport()
 	d.closeLineage()
 	d.clearPickUps()

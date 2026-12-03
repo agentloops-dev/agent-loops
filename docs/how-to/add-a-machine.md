@@ -51,11 +51,16 @@ it and no port needs opening. See [Folders, hosts and worktrees](../explanation/
    unticked (see [Choose its folders](#choose-its-folders)). The server is listed under
    **Machines** in the sidebar, and has a heading of its own in the folders list.
 
-The host then installs Claude by itself, into `~/.agents-server/tools`, from the pins
-the control plane gives with the host (#1312). This takes about a minute and 500 MB. Until
-it is done, **Runtimes** says Claude is installing. Codex installs the same way
-when you click **Install** under **Runtimes**. The server needs glibc 2.28 or later. Alpine
-(musl) can't run them.
+The host then installs each runtime that is working on this Mac or that you have
+an account for on one of your online machines, into `~/.agents-server/tools`,
+from the pins the control plane gives with the host (#1312). A runtime that is
+out of allowance, or that still needs a sign-in, is included. One install serves
+each runtime, however many accounts it has. Setup then asks you to sign in on the
+new machine. When no online Mac answers, the default is Claude and Codex, and the
+host adds each other runtime you have an account for. This takes about a minute and 500 MB
+for Claude. Until it is done, **Runtimes** says each one is installing. You can
+still install another runtime later with **Install** under **Runtimes**. The
+server needs glibc 2.28 or later. Alpine (musl) can't run them.
 
 ### Sign Grok in during machine setup
 
@@ -80,7 +85,7 @@ The sign-in stays on that machine. See [OpenCode's ChatGPT sign-in guide](https:
 
 1. **Install Agents:** puts this host in `~/.agents-server`, starts it (a systemd user service where there is systemd, else in the background) and waits until it has joined.
 2. **Compare digits:** the host joined with a code the control plane made for it.
-3. **Install runtimes** (Claude and Codex, or each `--runtime <id>`) and **send projects**, at the same time. For each `--project <folder>` on the machine, a script `.agents/setup.sh` in the project runs with `bash -e`, as the machine's user, in the folder, with `AGENTS_SETUP=1`, `AGENTS_PROJECT`, `AGENTS_MACHINE` and `AGENTS_FROM_POOL` (`1` with `--from-pool`) and no credentials, for up to 10 minutes. Its exit code is the result, and its last lines are shown when it fails. Write it so that it is safe to run again. Put its own checks (`command -v node`, a version) at its end, so that a check that fails makes the run fail. A failure is for that project only: the machine is still ready for others. One script runs at a time on a machine. See [the project’s set-up script](set-up-machines-with-scripts.md#the-projects-set-up-script) for when it runs after a session transfer.
+3. **Install runtimes** (each runtime that is working on this Mac or that you have an account for, or each `--runtime <id>`) and **send projects**, at the same time. A remote machine installs only those runtimes, and every one of them, including one that is out of allowance or still needs a sign-in. One install serves each runtime, however many accounts it has. Setup then asks you to sign in on the new machine. A named `--runtime` list is installed as given. When no online Mac answers, the default is Claude and Codex, and the remote machine adds each other runtime you have an account for. For each `--project <folder>` on the machine, a script `.agents/setup.sh` in the project runs with `bash -e`, as the machine's user, in the folder, with `AGENTS_SETUP=1`, `AGENTS_PROJECT`, `AGENTS_MACHINE` and `AGENTS_FROM_POOL` (`1` with `--from-pool`) and no credentials, for up to 10 minutes. Its exit code is the result, and its last lines are shown when it fails. Write it so that it is safe to run again. Put its own checks (`command -v node`, a version) at its end, so that a check that fails makes the run fail. A failure is for that project only: the machine is still ready for others. One script runs at a time on a machine. See [the project’s set-up script](set-up-machines-with-scripts.md#the-projects-set-up-script) for when it runs after a session transfer.
 4. **Smoke session** (step 8): Auto selects an eligible runtime on this machine at the Fast model level. If the runtime runs out of allowance, Auto starts the same check on another eligible runtime. The step passes when a runtime answers and finishes its turn. It shows the time to the first word and reports the cause of a failure within two minutes. It runs in the first project or, if there is no project, in a scratch project that setup removes at the end. Setup archives each session. `--no-smoke` omits this step.
 
 `--no-runtimes` is for a machine whose environment runs no sessions, such as a machine group's staging or production member (#8086). The machine joins and starts its host, and installs no runtime, toolset or MCP server; it has no sign-in or smoke step. `install.sh` takes it too (`sh -s -- --no-runtimes '<host code>'`). The control plane adds it by itself when it installs on a group member whose environment the organisation's **Session environments** leaves out.

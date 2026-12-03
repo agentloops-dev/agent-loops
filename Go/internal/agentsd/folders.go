@@ -795,7 +795,7 @@ func (d *Daemon) registerFolders() {
 	})
 	On(d, wire.CallAutopilotStatus, func(ctx context.Context, c *Client, r wire.AutopilotRequest) (wire.AutopilotStatus, error) {
 		r.Folder = store.FolderURL(folderOf(r.Folder))
-		return d.autopilotStatus(r)
+		return d.autopilotStatusFor(ctx, r)
 	})
 	On(d, wire.CallFoldersSetWorkingHours, func(ctx context.Context, c *Client, r wire.SetWorkingHoursRequest) (wire.FolderSummary, error) {
 		r.Folder = store.FolderURL(folderOf(r.Folder))

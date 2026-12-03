@@ -9,6 +9,7 @@ import (
 	"os/exec"
 	"path/filepath"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 
@@ -81,6 +82,84 @@ func options(t *testing.T) (Options, Layout) {
 	// A code with the right shape is not needed: the join file is written only for a parsed one,
 	// so a test that has no real code joins by an existing membership.
 	return Options{Join: "agents-control:x", Name: "dev-2", Home: home, Executable: exe}, LayoutOf(home)
+}
+
+func TestRuntimeIDsUsesTheSetupListAndKeepsANamedOne(t *testing.T) {
+	calls := 0
+	d := Deps{Call: func(method string, _ any) (json.RawMessage, error) {
+		calls++
+		if method != wire.CallSetupPullWork.Name {
+			t.Fatalf("unexpected call %s", method)
+		}
+		return json.Marshal(wire.MachineSetupWork{Runtimes: []string{"claude", "codex", "grok"}})
+	}}
+	if got := strings.Join(runtimeIDs(Options{}, d), ","); got != "claude,codex,grok" {
+		t.Fatalf("default = %s", got)
+	}
+	if calls != 1 {
+		t.Fatalf("setup calls = %d", calls)
+	}
+	only := Deps{Call: func(method string, _ any) (json.RawMessage, error) {
+		if method != wire.CallSetupPullWork.Name {
+			t.Fatalf("unexpected call %s", method)
+		}
+		return json.Marshal(wire.MachineSetupWork{Runtimes: []string{"grok"}})
+	}}
+	if got := strings.Join(runtimeIDs(Options{}, only), ","); got != "grok" {
+		t.Fatalf("only the working runtime = %s", got)
+	}
+	none := Deps{Call: func(string, any) (json.RawMessage, error) {
+		return []byte(`{"pool":false,"claimed":false,"done":true,"runtimes":[]}`), nil
+	}}
+	if got := runtimeIDs(Options{}, none); len(got) != 0 {
+		t.Fatalf("empty list = %v", got)
+	}
+	named := Deps{Call: func(string, any) (json.RawMessage, error) {
+		t.Fatal("a named list asked for the default")
+		return nil, nil
+	}}
+	if got := strings.Join(runtimeIDs(Options{Runtimes: []string{"claude"}}, named), ","); got != "claude" {
+		t.Fatalf("named = %s", got)
+	}
+	down := Deps{Call: func(string, any) (json.RawMessage, error) {
+		return nil, errors.New("the control plane did not answer")
+	}}
+	if got := strings.Join(runtimeIDs(Options{}, down), ","); got != "claude,codex" {
+		t.Fatalf("fallback = %s", got)
+	}
+}
+
+func TestInstallRuntimesInstallsGrokWhenSetupNamesIt(t *testing.T) {
+	o, l := options(t)
+	rep, err := NewReporter(l.Root)
+	must(t, err)
+	d := Deps{Poll: time.Millisecond, RuntimeWait: time.Second, Call: func(method string, params any) (json.RawMessage, error) {
+		switch method {
+		case wire.CallSetupPullWork.Name:
+			return json.Marshal(wire.MachineSetupWork{Runtimes: []string{"claude", "codex", "grok"}})
+		case wire.CallRuntimesInstall.Name:
+			id := params.(wire.RuntimeRequest).RuntimeID
+			p := "Downloading"
+			return json.Marshal(wire.RuntimeStatus{Runtime: wire.Runtime{ID: id},
+				Availability: wire.RuntimeAvailability{Installing: &wire.RuntimeAvailabilityInstalling{Progress: &p}}})
+		case wire.CallRuntimesList.Name:
+			var all []wire.RuntimeStatus
+			for _, id := range []string{"claude", "codex", "grok"} {
+				v := "1.2." + id
+				all = append(all, wire.RuntimeStatus{Runtime: wire.Runtime{ID: id}, Version: &v,
+					Availability: wire.RuntimeAvailability{Available: &wire.RuntimeAvailabilityAvailable{Path: "/x"}}})
+			}
+			return json.Marshal(all)
+		default:
+			t.Fatalf("unexpected call %s", method)
+		}
+		return nil, nil
+	}}
+	d.defaults()
+	must(t, installRuntimes(t.Context(), o, d, rep, func(string, ...any) {}))
+	if got := *lastOf(reports(t, l), wire.MachineSetupStepIDRuntimes).Detail; got != "claude 1.2.claude · codex 1.2.codex · grok 1.2.grok" {
+		t.Fatalf("detail = %q", got)
+	}
 }
 
 func TestRunWithAnAlreadyJoinedHostSetsUpAndIsSafeToRunAgain(t *testing.T) {
@@ -269,10 +348,14 @@ func TestAPoolMachineStopsAfterItsProjectsAndAClaimGoesOn(t *testing.T) {
 		Repositories: []wire.MachineSetupRepository{{ID: "prj-app", Name: "app", Problem: &problem}}}
 	waitUser := false
 	folder := ""
+	var pullMu sync.Mutex
 	smoke := &smokeHost{signedIn: true, state: wire.AgentStateFinished, message: "Hello.", finishCall: true}
 	deps.Call = func(method string, params any) (json.RawMessage, error) {
 		switch method {
 		case wire.CallSetupPullWork.Name:
+			// Steps 5 and 6 both ask, at the same time.
+			pullMu.Lock()
+			defer pullMu.Unlock()
 			if waitUser {
 				waitUser = false
 				// Your set-up leaves this Git configuration before the next read.

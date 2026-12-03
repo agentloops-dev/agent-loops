@@ -23,6 +23,7 @@ import { MachineLock } from "./machineLock";
 import { failureLine } from "./pendingWrites";
 import { type TranscriptCopy } from "./localCopy";
 import { markOnce } from "./marks";
+import { readsKey } from "./linkReads";
 import { type AgentAct, type RuntimeSignInTarget } from "./store/shared";
 import { mixin } from "./store/mixin";
 import { Work } from "./store/work";
@@ -55,6 +56,14 @@ export class Store extends Work {
 
   /** This browser in its person's machine lock, and the devices that ask to join it (#3490). */
   readonly machineLock: MachineLock;
+
+  /** How often this tab's link opened (#7056); with linkOpen, what readsUp is made of. */
+  private readonly opens = signal(0);
+  private readonly linkOpen = signal(false);
+  /** The key of a page's reads (#7056, model/linkReads.ts): null while the link is not open; it changes each time the
+   * link opens and each time this browser's place in the lock changes, so a page that read too early reads again. */
+  readonly readsUp: ReadonlySignal<string | null> = computed(() =>
+    readsKey(this.linkOpen.value, this.opens.value, this.machineLock.device.value.kind));
 
   /** The server runtime being signed in (#3349), drawn at the page's root and not modal (#5203):
    * a sign-in waits on another tab for minutes, and the person works on meanwhile. */
@@ -279,7 +288,13 @@ export class Store extends Work {
         void this.loadCost(host);
       }
     });
+    this.linkOpen.value = link.state?.kind === "open";
     link.onState((state) => {
+      // A page's reads wait for this (#7056): see readsUp.
+      if ((state.kind === "open") !== this.linkOpen.peek()) {
+        if (state.kind === "open") this.opens.value++;
+        this.linkOpen.value = state.kind === "open";
+      }
       if (state.kind === "open") {
         markOnce("connected");
         void this.load().then(() => this.sealWaiting());

@@ -28,6 +28,7 @@ import { DeliveryPage } from "./Delivery";
 import { WorkList, WorkPage } from "./Work";
 import { WorkReleasePage } from "./WorkRelease";
 import { WorkNext } from "./WorkNext";
+import { WorkAutopilot } from "./WorkAutopilot";
 import { WorkGoalsPage } from "./WorkGoalStrip";
 import { WorkLanesPage } from "./WorkLaneBoard";
 import { WorkTimeline } from "./WorkTimeline";
@@ -278,12 +279,13 @@ export function SectionPage({ store, section, down }: { store: Store; section: E
     const kind: WorkKind = r.section === "pr" || r.section === "release" ? r.section : "issue";
     const l = workList(kind);
     if (!l.loading.peek() || l.read !== askKey(store, l)) void loadList(store, l);
-  }, [section, workOn, forgeOn, forgeOnFolders]);
+  }, [section, workOn, forgeOn, forgeOnFolders, store.readsUp.value]);
   // Status ▸ Events' grey line reads who waits on each machine that answers; events/changed keeps it.
   const online = store.hosts.value.filter((h) => hostAnswers(h.state)).map((h) => h.id);
   useEffect(() => {
     if (section === "status") void store.loadEventsAll(online);
-  }, [section, online.join(",")]);
+    // Again when the link opens or the lock changes (#7056): a new tab's first read came before it.
+  }, [section, online.join(","), store.readsUp.value]);
   // The Machines header (#3974): its menu has New Machine and registers one. New Machine is also in the sidebar's
   // + (#5447); either opens its sheet (#4634).
   const machinesHead = (group: string) => section === "machines" && group === "Machines";
@@ -379,6 +381,7 @@ export function PageView({ store, page, down, section = sectionOfPage(page) }: {
         : page.draw.kind === "timeline" ? <WorkTimeline store={store} />
         : page.draw.kind === "deploys" ? <WorkDeploysPage store={store} />
         : page.draw.kind === "next" ? <WorkNext store={store} />
+        : page.draw.kind === "autopilot" ? <WorkAutopilot store={store} />
         // Every secret of the person's (#5257): theirs (#1760), a machine's for one session (#3548) and what agents saved
         // on that machine (#5122), in one list beside the selected one's detail. Settings ▸ You keeps a line to it.
         : page.draw.kind === "secrets" ? <SecretsPage store={store} down={down} />

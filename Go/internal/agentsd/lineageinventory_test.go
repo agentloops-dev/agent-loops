@@ -12,6 +12,16 @@ import (
 	"github.com/agentloops-dev/agent-loops/Go/wire"
 )
 
+// inventoryCall marks a context as the test's own inventory call (#7898). The daemon's
+// background loops (the lineage forge poll after lineagePollFirst of real time, review polls,
+// request sweeps) reach the fixture too, outside the test's clock and goroutine; only the
+// test's calls are counted and failed, so the counts are the test's and nothing races.
+type inventoryCall struct{}
+
+func inventoryCtx(ctx context.Context) context.Context {
+	return context.WithValue(ctx, inventoryCall{}, true)
+}
+
 type inventoryFixture struct {
 	*syncGitHub
 	calls []time.Time
@@ -34,9 +44,9 @@ func (f *inventoryFixture) request(ctx context.Context) error {
 }
 
 func (f *inventoryFixture) Search(ctx context.Context, repos []string, filter githubmcp.SearchFilter, cursor string, limit int) (githubmcp.SearchPage, error) {
-	// Background review polls and labelled request sweeps run outside the test clock.
-	// Keep both out of the inventory request counts and injected failures.
-	if filter.Reviewer != "" || filter.Label != "" {
+	// The daemon's background polls run outside the test clock: keep them out of the
+	// inventory request counts and injected failures (#7898).
+	if ctx.Value(inventoryCall{}) == nil {
 		return githubmcp.SearchPage{}, nil
 	}
 	if err := f.request(ctx); err != nil {
@@ -67,7 +77,7 @@ func TestGitHubLineageInventoryRequestRate(t *testing.T) {
 		start := time.Now()
 		for time.Since(start) < window {
 			tick := time.Now()
-			ctx, cancel := context.WithTimeout(t.Context(), 2*time.Minute)
+			ctx, cancel := context.WithTimeout(inventoryCtx(t.Context()), 2*time.Minute)
 			err := d.pollLineageIDs(ctx, source, st.Snapshots(), tick)
 			cancel()
 			if err == nil {
@@ -83,7 +93,7 @@ func TestGitHubLineageInventoryRequestRate(t *testing.T) {
 		var inventory githubLineageInventory
 		start = time.Now()
 		for time.Since(start) < window {
-			d.scanDueGitHubInventories(t.Context(), schedule, &inventory)
+			d.scanDueGitHubInventories(inventoryCtx(t.Context()), schedule, &inventory)
 			time.Sleep(time.Minute) //nolint:forbidigo // Advance synctest time to the inventory loop's next tick.
 		}
 		after := len(fixture.calls)
@@ -102,7 +112,7 @@ func TestGitHubLineageInventoryRequestRate(t *testing.T) {
 		}
 		time.Sleep(time.Until(due)) //nolint:forbidigo // Advance synctest time to the scheduled retry.
 		fixture.fail = nil
-		d.scanDueGitHubInventories(t.Context(), schedule, &inventory)
+		d.scanDueGitHubInventories(inventoryCtx(t.Context()), schedule, &inventory)
 		if len(fixture.calls) < after+30 || !fixture.calls[after].Equal(due) {
 			t.Fatal("retry did not scan the full inventory at the scheduled time")
 		}

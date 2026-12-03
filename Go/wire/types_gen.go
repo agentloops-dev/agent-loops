@@ -341,6 +341,9 @@ type Agent struct {
 
 	MadeInRoot *string `json:"madeInRoot,omitzero"`
 
+	// What the session leads, when it is a lead started through work/start-lead (#8105): chat and Work link to each other by it. It stays when the session moves to another machine.
+	LeadTarget *LeadTarget `json:"leadTarget,omitzero"`
+
 	QueuedStart *QueuedStart `json:"queuedStart,omitzero"`
 
 	// The session this one was branched from at one of its prompts (#1658). Until it has a conversation of its own, its runtime reads the record it was given ahead of its first prompt.
@@ -1784,6 +1787,27 @@ type AutoSkip struct {
 	Reason string `json:"reason"`
 }
 
+// An epic's spend against its kept estimate, in one currency (#8278). Autopilot pauses the epic at pauseAt times its estimate, and resumes it below that.
+type AutopilotBudget struct {
+	// USD when the estimate has dollars.
+	Currency string `json:"currency"`
+
+	// What the epic and its children cost so far.
+	Spent float64 `json:"spent"`
+
+	// The kept estimate.
+	Estimate float64 `json:"estimate"`
+
+	// The agents' time at work so far.
+	SpentSeconds *float64 `json:"spentSeconds,omitzero"`
+
+	// The kept estimate's time at work.
+	EstimateSeconds *float64 `json:"estimateSeconds,omitzero"`
+
+	// The multiple of the estimate that Autopilot pauses the epic at (2).
+	PauseAt float64 `json:"pauseAt"`
+}
+
 // The newest Autopilot decisions for a folder (#8185): at most 500 entries, the newest first, covering the last 200 runs. A run that started nothing is one entry, and only when its reason changed.
 type AutopilotLog struct {
 	Entries []AutopilotLogEntry `json:"entries"`
@@ -1847,6 +1871,26 @@ type AutopilotResumeRequest struct {
 	Ref string `json:"ref"`
 }
 
+// What the folder and the machine allow Autopilot now (#8278), as its run looks at them.
+type AutopilotRoom struct {
+	// Sessions started by sessions or by Autopilot that run now, with the ones still starting.
+	Working int64 `json:"working"`
+
+	// The folder's limit on running sessions started by sessions.
+	MostWorking int64 `json:"mostWorking"`
+
+	// The running sessions that use the places, the oldest first.
+	Places []UUID `json:"places"`
+
+	// The repo's open pull requests that are not drafts; absent when the forge could not be read.
+	OpenPRs *int64 `json:"openPRs,omitzero"`
+
+	// The open-PR limit: the folder's most sessions not archived.
+	MostOpenPRs int64 `json:"mostOpenPRs"`
+
+	Capacity CapacityLevel `json:"capacity"`
+}
+
 type AutopilotRow struct {
 	// The issue or epic, as the forge names it (#123).
 	Ref string `json:"ref"`
@@ -1858,10 +1902,16 @@ type AutopilotRow struct {
 	// Why it waits or is paused: one of `limit running`, `limit open-prs`, `capacity near`, `capacity full`, `on hold`, `blocked by #n`, `paused: main red`, `paused: over budget`, `mode high`. Empty when it started.
 	Reason string `json:"reason"`
 
-	// The session Autopilot started for it; absent until it started one.
+	// The session Autopilot started for it; absent until it started one. For an epic whose lead keeps stopping, its last lead; for main, the open Fix main session (#8278).
 	Session *UUID `json:"session,omitzero"`
 
 	Since Date `json:"since"`
+
+	// An epic paused over budget: its spend against its estimate (#8278).
+	Budget *AutopilotBudget `json:"budget,omitzero"`
+
+	// For main red: the newest failed run of main on the forge (#8278).
+	URL *string `json:"url,omitzero"`
 }
 
 // A lead is for an epic; a lane is for an issue.
@@ -1890,6 +1940,9 @@ type AutopilotStatus struct {
 
 	// The newest 100 rows, the newest first.
 	Rows []AutopilotRow `json:"rows"`
+
+	// What the folder and the machine allow now (#8278): places working, open PRs and capacity. Absent when Autopilot is off.
+	Room *AutopilotRoom `json:"room,omitzero"`
 }
 
 type BackgroundItem struct {
@@ -8057,6 +8110,13 @@ type LabelVocabularyRequest struct {
 	Folder URL `json:"folder"`
 }
 
+// What a lead leads (#7946, #8105): a lane (kind lane, the lane's lineage ref, as github:lane:owner/repo#name) or an issue (kind issue, its forge ref in the full form, as github:issue:owner/repo#12). An open issue can have a lead with no planning label and no sub-issues; labels never grant, change or remove a lead.
+type LeadTarget struct {
+	Kind string `json:"kind"`
+
+	Ref string `json:"ref"`
+}
+
 type Lease struct {
 	Resource ResourceName `json:"resource"`
 
@@ -8397,8 +8457,11 @@ type LineageEstimateDates struct {
 
 // An estimate as it was when work started (#3561): lineage/estimate's figures, made from the closed issues that had merged before the start, so it can be set against what the work took when it closes. Dollars, output tokens and working seconds keep the median, and (#4525) the P10 and P90 beside it; the cycle time and the landing date keep the median and the P10 to P90 range, so Reports ▸ Value can say how often the range held the actual.
 type LineageEstimateKept struct {
-	// The start of work it was made for: the history is the issues merged before it.
+	// The start of work for a calculated estimate, or the time the client set the estimate.
 	At Date `json:"at"`
+
+	// Who set this estimate. When present, at is the time they set it.
+	SetBy *string `json:"setBy,omitzero"`
 
 	// level, type or all, as LineageEstimate.matchedBy; absent for an epic and with too few closed issues.
 	MatchedBy *string `json:"matchedBy,omitzero"`
@@ -8869,6 +8932,16 @@ type LineageSessionsOnRequest struct {
 // lineage/sessions (#3899): a session search for #<number> asks for the sessions on that issue, on the issues part-of it (its sub-issues, at most 100) and on the PRs that fix them. The issue is #<number> in the forge repo of each of this machine's folders.
 type LineageSessionsRequest struct {
 	Number int64 `json:"number"`
+}
+
+type LineageSetEpicEstimateRequest struct {
+	Node LineageNode `json:"node"`
+
+	// A positive amount in US dollars.
+	Dollars float64 `json:"dollars"`
+
+	// Hours of work. Zero or more.
+	Hours float64 `json:"hours"`
 }
 
 // A session node's change of state, and when (#4275), as lineage/sync sends it. Only the ref, the state and the time: no title or text (principle 7).
@@ -10929,6 +11002,9 @@ type MachineSetupWork struct {
 	Repositories []MachineSetupRepository `json:"repositories,omitzero"`
 
 	Clones []string `json:"clones,omitzero"`
+
+	// The runtimes the host installs when the installer names none. On a remote machine this is each runtime that is working on an online Mac of the same person, including one that is out of allowance or still needs a sign-in. An empty list installs none. When the field is absent the installer uses Claude and Codex.
+	Runtimes []string `json:"runtimes,omitzero"`
 }
 
 // machine/status on channel 0 (#691 US4): each agent working or waiting on a person, and the next scheduled workflow.
@@ -19588,11 +19664,6 @@ const WeekdayThu Weekday = "thu"
 const WeekdayFri Weekday = "fri"
 const WeekdaySat Weekday = "sat"
 
-// work/dismiss-lead (#5458): hide an epic from the suggestions until the epic changes or a lead of it ends. The list is the person's, kept on this machine.
-type WorkDismissLeadRequest struct {
-	Node LineageNode `json:"node"`
-}
-
 type WorkGoalStatus string
 
 const WorkGoalStatusNoIssues WorkGoalStatus = "noIssues"
@@ -19646,6 +19717,9 @@ type WorkGoalSummary struct {
 	// The goal's document as Docs names it (`<forge>:doc:<repo>#<path>`, #8175): a relative link in its Markdown is read against the path after `#`. Absent when the host could not read the document.
 	DocRef *string `json:"docRef,omitzero"`
 
+	// Open issues that are neither on hold nor blocked. Absent when the result is incomplete.
+	ReadyCount *int64 `json:"readyCount,omitzero"`
+
 	// The goal's open issues, in the work order of forge/next (#8027). Each one's blockers are empty.
 	Issues []WorkLaneIssue `json:"issues,omitzero"`
 }
@@ -19673,6 +19747,9 @@ type WorkLaneColumn struct {
 	Ref string `json:"ref"`
 
 	Title string `json:"title"`
+
+	// Open matches that are neither on hold nor blocked. Absent when the result is incomplete.
+	ReadyCount *int64 `json:"readyCount,omitzero"`
 
 	Issues []WorkLaneIssue `json:"issues"`
 
@@ -19723,32 +19800,46 @@ type WorkLaneSession struct {
 	State AgentState `json:"state"`
 }
 
-// An open epic with no lead, as work/suggest-leads says it (#5458, epic #5457). node, title and url are the epic's; folder is a folder on this machine on its repo; milestone is its name and due its due date (YYYY-MM-DD) where the forge says them. done and total are its children closed and all (0 and 0 for a standing epic, whose plan is a query). high says an open child has the label priority:high, and ui that an open child is a story (a person can see or use it: a client changes); the order says why. start is the new-agent form Start lead fills: the prompt, the labels #<n> and lead, and no worktree. It starts nothing.
-type WorkLeadSuggestion struct {
-	Node LineageNode `json:"node"`
+// A target's lead, as the authority for the target's scope (the person's project, else the local folder) keeps it (#8105): one record for each target. session is the lead session's ID, reserved before its start went in the queue; machine is the ID of the machine it is on now (it changes when the session moves, and the session ID stays). state: pending (reserved, the start not yet made), queued (waiting for a place), active (the session is there) or ended (the last lead, kept at most 90 days). version goes up with each change.
+type WorkLead struct {
+	Target LeadTarget `json:"target"`
 
-	Title string `json:"title"`
+	Session UUID `json:"session"`
 
-	URL *string `json:"url,omitzero"`
+	Machine string `json:"machine"`
 
-	Folder *string `json:"folder,omitzero"`
+	State WorkLeadState `json:"state"`
 
-	Milestone *string `json:"milestone,omitzero"`
+	Version int64 `json:"version"`
 
-	Due *string `json:"due,omitzero"`
-
-	Done int64 `json:"done"`
-
-	Total int64 `json:"total"`
-
-	High *bool `json:"high,omitzero"`
-
-	Ui *bool `json:"ui,omitzero"`
-
-	Standing *bool `json:"standing,omitzero"`
-
-	Start ForgeStart `json:"start"`
+	UpdatedAt Date `json:"updatedAt"`
 }
+
+// work/lead's answer (#8105): the target's lead, or none when the target has none or only an ended one more than 90 days old.
+type WorkLeadAnswer struct {
+	Lead *WorkLead `json:"lead,omitzero"`
+}
+
+// Why work/start-lead started nothing (#8105). full: the scope has its 2,000 lead records, and the current leads stay; closed: the target is closed, deleted or not there; unavailable: the scope's authority (the control plane, for a project joined to one) cannot be reached now, so the start is deferred: nothing was reserved, and the same call again (the same request ID) may start it; invalid: the call is not one that can start a lead.
+type WorkLeadRefusal struct {
+	Code string `json:"code"`
+
+	Message string `json:"message"`
+}
+
+// work/lead (#8105): read one target's lead. folder is a folder on this machine: its project (else the folder itself) is the scope.
+type WorkLeadRequest struct {
+	Target LeadTarget `json:"target"`
+
+	Folder URL `json:"folder"`
+}
+
+type WorkLeadState string
+
+const WorkLeadStatePending WorkLeadState = "pending"
+const WorkLeadStateQueued WorkLeadState = "queued"
+const WorkLeadStateActive WorkLeadState = "active"
+const WorkLeadStateEnded WorkLeadState = "ended"
 
 // How a turn ended (#1916): only a question needs the person. A value this build does not know, such as an old record's `blocked`, `stuck` or `partly_done`, reads as `done`.
 type WorkOutcome string
@@ -19786,18 +19877,26 @@ type WorkReport struct {
 	Block *Block `json:"block,omitzero"`
 }
 
-// work/suggest-leads (#5458): New Session's Suggested section, from the forge's open epics and this machine's sessions. suggestions are at most 3 epics with no lead (no session that is not archived has both #<epic> and lead), ranked: an epic with priority:high children first, then one with UI children, then the earliest milestone due date, then the one nearest to done. more is how many more there are, for N more in Work. An epic the person dismissed is left out until its progress changes (done or total children; not its update time, #5731) or a lead of it has ended. errors say a forge that could not be read.
-type WorkSuggestLeads struct {
-	Suggestions []WorkLeadSuggestion `json:"suggestions"`
+// work/start-lead's answer (#8105): the target's lead (started says this call made it; a lead already there or queued, from any start path or any folder of the project, comes back with started false), or why nothing started.
+type WorkStartLead struct {
+	Lead *WorkLead `json:"lead,omitzero"`
 
-	More int64 `json:"more"`
+	Started *bool `json:"started,omitzero"`
 
-	Errors []ForgeListError `json:"errors,omitzero"`
+	Refusal *WorkLeadRefusal `json:"refusal,omitzero"`
 }
 
-// work/suggest-leads (#5458): the epics of every folder on this machine, or of one folder's repo.
-type WorkSuggestLeadsRequest struct {
-	Folder *string `json:"folder,omitzero"`
+// work/start-lead (#8105): start the target's lead, through the one reservation of the target. folder is a folder on this machine; the session starts there, and its project (else the folder) is the scope. requestId is the caller's: a retry with the same one gets the same session. start is the new-session form (Start lead's prompt, labels and work refs); with none, the daemon writes one from the target. runtimeId is the runtime, Auto when none.
+type WorkStartLeadRequest struct {
+	Target LeadTarget `json:"target"`
+
+	Folder URL `json:"folder"`
+
+	RequestId UUID `json:"requestId"`
+
+	Start *ForgeStart `json:"start,omitzero"`
+
+	RuntimeId *string `json:"runtimeId,omitzero"`
 }
 
 // work/timeline (#4172, specs/time-stream/wireframe.md sections 4, 7 to 9): the epics of a project that overlap from to to, each from its first child's start to when its work stopped (#7058), with its children, its segments and, while open, its forecast (M10); and the releases published in the window. timeZone is the working clock's: this host's, an IANA name, absent when it has none. backtest is how the forecast did on the epics whose work ended in the last 30 days, run again at most once a day; absent when there are too few. errors are the forges that could not be read, as forge/issues says them. partial (#7027): an answer to a first ask that did not read the forecast's history, so it has no forecast and no backtest, and not each epic whose block ends after its close; a host from before it gives all of it.

@@ -24,6 +24,8 @@ type pendingAdmissionStart struct {
 	Starter *wire.UUID             `json:"starter,omitempty"`
 	Owner   wire.SessionLabelOwner `json:"owner"`
 	Actor   *wire.AuditActor       `json:"actor,omitempty"`
+	// LeadTarget is what the session leads, when work/start-lead reserved it (#8105).
+	LeadTarget *wire.LeadTarget `json:"leadTarget,omitempty"`
 	// The host stores the payload before it sends the reservation. A lost response
 	// leaves an intent which can retry with the same ID.
 }
@@ -54,7 +56,7 @@ func (d *Daemon) reserveStart(folder string, pending pendingAdmissionStart, retr
 	// A lost control link is a wait, not a failure: the intent is kept below and the
 	// start tries again when the link is back (#8224).
 	linkLost := false
-	if _, err := d.admissionReady(folder, scope, state); errors.Is(err, sessionadmission.ErrLink) {
+	if _, err := d.admissionReady(folder, scope, state); sessionadmission.LinkLost(err) {
 		linkLost = true
 	} else if err != nil {
 		return true, err
@@ -89,7 +91,7 @@ func (d *Daemon) reserveStart(folder string, pending pendingAdmissionStart, retr
 		return true, err
 	}
 	if linkLost {
-		return true, sessionadmission.ErrLink
+		return true, sessionadmission.ErrNotConnected
 	}
 	token := string(pending.ID)
 	state.Claims[pending.ID] = admissionIntent{Total: token, Working: token, WorkingAt: pending.At}
@@ -119,7 +121,7 @@ func (d *Daemon) reserveStart(folder string, pending pendingAdmissionStart, retr
 func pendingStartWait(err error) bool {
 	return errors.Is(err, sessionadmission.ErrWorking) || errors.Is(err, sessionadmission.ErrTotal) ||
 		errors.Is(err, sessionadmission.ErrMachine) || errors.Is(err, sessionadmission.ErrWorkflow) ||
-		errors.Is(err, sessionadmission.ErrLink)
+		sessionadmission.LinkLost(err)
 }
 
 func (d *Daemon) admissionPendingStarts() []pendingAdmissionStart {
@@ -176,7 +178,8 @@ func (d *Daemon) retryAdmissionStart(start pendingAdmissionStart) error {
 	if why := d.broadcastStartHold(folder, start.Request.Priority != nil && *start.Request.Priority == wire.SessionPriorityHigh); why != "" {
 		return &Error{Code: wire.FailureNotAllowed, Message: why}
 	}
-	_, err := d.startFor(start.Request, startedBy{agent: start.Starter, owner: start.Owner, actor: start.Actor, pending: &start, queued: a})
+	_, err := d.startFor(start.Request, startedBy{agent: start.Starter, owner: start.Owner, actor: start.Actor, pending: &start, queued: a,
+		leadTarget: start.LeadTarget})
 	return err
 }
 
@@ -224,12 +227,12 @@ func (d *Daemon) identifyAdmissionStart(a *wire.Agent, request wire.StartRequest
 		a.ID = by.pending.ID
 		return *by.pending
 	}
-	if by.replaces == nil && by.queued == nil && request.RequestID != nil &&
+	if by.replaces == nil && by.queued == nil && by.id == nil && request.RequestID != nil &&
 		records.IsUUID(string(*request.RequestID)) && d.hasProjectAdmission(folderPath(a)) {
 		a.ID = d.admissionStartID(*request.RequestID)
 	}
 	return pendingAdmissionStart{ID: a.ID, At: time.Now().UTC(), Request: request,
-		Starter: by.agent, Owner: by.owner, Actor: by.actor}
+		Starter: by.agent, Owner: by.owner, Actor: by.actor, LeadTarget: by.leadTarget}
 }
 
 // saveAdmittedStart keeps the admission and parent locks through the durable save.
