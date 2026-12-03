@@ -165,6 +165,13 @@ func (r *Reporter) projectsDone(detail string, pool bool) {
 	r.say(report)
 }
 
+// ranRuntimes says step 5 is done. warned is a step that installed some runtimes and not
+// others (#8307); it is said either way, so a retry that installs them all clears it.
+func (r *Reporter) ranRuntimes(detail string, warned bool) {
+	r.say(wire.MachineSetupReport{Step: wire.MachineSetupStepIDRuntimes, State: wire.MachineSetupStateDone,
+		Detail: new(cut(detail, detailMost)), Warning: &warned})
+}
+
 // Compared says step 4 is done with the digits this machine shows for its join code (#5359,
 // #5765): the control plane compares them with the ones it made for a machine it made.
 func (r *Reporter) Compared(detail, digits string) {

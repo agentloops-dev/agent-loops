@@ -61,9 +61,10 @@ func SignIn(ctx context.Context, o Options, d Deps, rep *Reporter, say func(stri
 			return fail(err)
 		}
 		openCodePath := checkOpenCodeSignIn(all, rep.root, openCode)
-		waiting, ready := splitSignedIn(all, ids)
+		mine := installedOf(all, ids)
+		waiting, ready := splitSignedIn(all, mine)
 		if len(waiting) == 0 {
-			line := signInDoneLine(ready, openCode)
+			line := signInDoneLine(ready, slices.Contains(mine, "opencode"))
 			rep.Say(step, wire.MachineSetupStateDone, line, "")
 			say("Sign in to runtimes: %s", line)
 			return nil
@@ -209,6 +210,28 @@ func signedInOn(r wire.RuntimeStatus) bool {
 		return true
 	}
 	return r.SignIn.SignedIn
+}
+
+// installedOf is ids without the runtimes that are not installed on this machine: step 5 went on
+// without them (#8307), so nobody can sign in to them. When none is installed, it is ids, and the
+// step waits as before.
+func installedOf(all []wire.RuntimeStatus, ids []string) []string {
+	var out []string
+	for _, id := range ids {
+		missing := false
+		for _, r := range all {
+			if a := r.Availability; r.Runtime.ID == id {
+				missing = a.InstallFailed != nil || a.Failed != nil || a.Missing != nil
+			}
+		}
+		if !missing {
+			out = append(out, id)
+		}
+	}
+	if len(out) == 0 {
+		return ids
+	}
+	return out
 }
 
 // splitSignedIn names the runtimes that still need sign-in and those that are ready.
