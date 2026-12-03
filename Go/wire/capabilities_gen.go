@@ -88,6 +88,7 @@ const CapEnv1 = "env/1"
 const CapEventsAudit1 = "events.audit/1"
 const CapEventsBus1 = "events.bus/1"
 const CapEventsLeases1 = "events.leases/1"
+const CapEventsRelay1 = "events.relay/1"
 const CapEventsTeam1 = "events.team/1"
 const CapEvents1 = "events/1"
 const CapFeatures1 = "features/1"
@@ -915,6 +916,7 @@ var ControlCapabilities = pairs([][2]string{
 	{"bus/log", "events.bus/1"},
 	{"bus/publish", "events.bus/1"},
 	{"bus/subscribe", "events.bus/1"},
+	{"bus/want", "events.relay/1"},
 	{"clients/announce", "clients/1"},
 	{"clients/connections", "clients/1"},
 	{"clients/forget", "clients/1"},
@@ -1175,6 +1177,7 @@ var ControlCapabilities = pairs([][2]string{
 	{"workflows/fire", "events.team/1"},
 	{"workflows/trigger", "events.team/1"},
 	{"bus/deliver", "events.bus/1"},
+	{"bus/wanted", "events.relay/1"},
 	{"control/budgetRequested", "policy.ask/1"},
 	{"control/capReached", "bots/1"},
 	{"control/capacityChanged", "console/1"},
@@ -1239,6 +1242,7 @@ var ControlCapabilities = pairs([][2]string{
 // ControlNotifications is each notification in control.openrpc.json: what its server sends, not serves.
 var ControlNotifications = set([]string{
 	"bus/deliver",
+	"bus/wanted",
 	"control/budgetRequested",
 	"control/capReached",
 	"control/capacityChanged",

@@ -27,8 +27,8 @@ import (
 	"github.com/agentloops-dev/agent-loops/Go/internal/controlplane/store"
 	"github.com/agentloops-dev/agent-loops/Go/internal/controlplane/web"
 	"github.com/agentloops-dev/agent-loops/Go/internal/controlplane/webpush"
-	"github.com/agentloops-dev/agent-loops/Go/internal/lineage"
 	"github.com/agentloops-dev/agent-loops/Go/internal/leadtargets"
+	"github.com/agentloops-dev/agent-loops/Go/internal/lineage"
 	"github.com/agentloops-dev/agent-loops/Go/internal/sessionadmission"
 	"github.com/agentloops-dev/agent-loops/Go/wire"
 )
@@ -1678,6 +1678,13 @@ func (m *Methods) HostSaid(host, method string, params json.RawMessage) (any, er
 			return nil, err
 		}
 		return m.s.busLeaseCall(ctx, host, lease, time.Now())
+	case wire.CallBusWant.Name:
+		// Wanted polls (#8311): the polls this machine cannot make, for another to make.
+		want, err := require[wire.BusWant](params, "BusWant")
+		if err != nil {
+			return nil, err
+		}
+		return m.s.busWantCall(ctx, host, want, time.Now())
 	case wire.CallBusSubscribe.Name:
 		sub, err := require[wire.BusSubscribe](params, "BusSubscribe")
 		if err != nil {
