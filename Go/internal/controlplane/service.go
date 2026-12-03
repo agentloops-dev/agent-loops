@@ -251,7 +251,9 @@ type Service struct {
 	// test's stand-in. groupRuns is the member installs this copy runs.
 	groupInstaller MachineGroupInstaller
 	groupRuns      groupRuns
-	// groupSync keeps one list or link of a group at a time.
+	// groupList keeps provider listings in order. Take it before groupSync.
+	groupList sync.Mutex
+	// groupSync serializes group updates and their effects on machines.
 	groupSync sync.Mutex
 	// The other copies over this store, and the leases (US3); nil for a single copy.
 	mesh *mesh
