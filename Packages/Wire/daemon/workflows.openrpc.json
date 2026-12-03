@@ -1279,6 +1279,46 @@
       }
     },
     {
+      "name": "work/lead",
+      "x-capability": "work.lead-targets/1",
+      "paramStructure": "by-name",
+      "params": [
+        {
+          "name": "params",
+          "required": true,
+          "schema": {
+            "$ref": "schema/reports.schema.json#/definitions/WorkLeadRequest"
+          }
+        }
+      ],
+      "result": {
+        "name": "result",
+        "schema": {
+          "$ref": "schema/reports.schema.json#/definitions/WorkLeadAnswer"
+        }
+      }
+    },
+    {
+      "name": "work/start-lead",
+      "x-capability": "work.lead-targets/1",
+      "paramStructure": "by-name",
+      "params": [
+        {
+          "name": "params",
+          "required": true,
+          "schema": {
+            "$ref": "schema/reports.schema.json#/definitions/WorkStartLeadRequest"
+          }
+        }
+      ],
+      "result": {
+        "name": "result",
+        "schema": {
+          "$ref": "schema/reports.schema.json#/definitions/WorkStartLead"
+        }
+      }
+    },
+    {
       "name": "work/suggest-leads",
       "x-capability": "work.suggest-leads/1",
       "tags": [
