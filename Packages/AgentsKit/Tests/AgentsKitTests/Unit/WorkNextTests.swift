@@ -210,6 +210,7 @@ struct WorkNextTests {
         #expect(WorkNext.activityEpics(entries) == [epic, "github:issue:alexec/agents#733"])
         #expect(entries.map(WorkNext.activityWhat) == ["Started nothing", "Started lead", "Resumed", "Paused", "Started lane", "Skipped"])
         #expect(entries.map(WorkNext.activityItem) == ["", "#790", "#790", "main", "#8102", "#733"])
-        #expect(WorkNext.activityWhy(entries[4]) == "top ready bug · on box")
+        #expect(entries.map(WorkNext.activityWhy)
+            == ["limit running (5 of 5)", "top of forge/next", "its blocker #702 closed", "main red", "top ready bug · on box", "on hold"])
     }
 }

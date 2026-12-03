@@ -147,7 +147,7 @@ struct WorkAutopilotPage: View {
                     let words = WorkNext.activityItem(item.entry)
                     if let ref = item.entry.ref, words != "main", !words.isEmpty {
                         Button(words) { model.showWork(WorkPlace(kind: .issue, ref: ref)) }
-                            .buttonStyle(.link)
+                            .buttonStyle(.borderless)
                     } else {
                         Text(words)
                     }
@@ -158,7 +158,7 @@ struct WorkAutopilotPage: View {
                         Text(WorkNext.activityWhy(item.entry)).lineLimit(2)
                         if let session = item.entry.session {
                             Button(WorkNext.sessionTitle) { model.openWorkSession(session) }
-                                .buttonStyle(.link)
+                                .buttonStyle(.borderless)
                                 .help("Open the session Autopilot started")
                         }
                     }

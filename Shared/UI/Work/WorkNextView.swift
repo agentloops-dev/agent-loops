@@ -338,7 +338,7 @@ private struct SummaryLine: View {
             if let last = summary.lastRun {
                 Text(verbatim: "·").foregroundStyle(.secondary)
                 Button("\(last) ›", action: openActivity)
-                    .buttonStyle(.link)
+                    .buttonStyle(.borderless)
                     .lineLimit(1)
                     .help("Open Work ▸ Autopilot activity")
             }
