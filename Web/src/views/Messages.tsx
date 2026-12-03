@@ -19,6 +19,7 @@ import {
   sending, sentAs, setUp, sourceGlyph, unreadWords, type HostConversations, type MessagesRow,
 } from "../model/messages";
 import { go, routeHash } from "../route";
+import { useReadWhenUp } from "../model/linkReads";
 import { pageFooterState } from "../model/workFooter";
 import { PlaceholderRows, RefreshButton, WorkFooter } from "./WorkParts";
 import { renderMarkdown } from "../render/markdown";
@@ -79,22 +80,11 @@ const take = (got: ConversationsPage) => { nextCursor.value = got.cursor; lists.
 /** Reads the lists when the machines or the Unread filter change, or on Refresh. */
 function useLists(store: Store) {
   // A new tab knows its machines from this browser's copy before its link is open and its lock is read (#5482): it reads
-  // once the link is open, and again once it is in the lock, when it can ask the machines itself.
-  const up = useSignal(store.link.state.kind === "open");
-  useEffect(() => {
-    const opened = () => { if (store.link.state.kind === "open") up.value = true; };
-    opened();
-    const stop = store.link.onState(opened);
-    return () => { stop(); };
-  }, [store]);
+  // once the link is open, and again once it is in the lock, when it can ask the machines itself (#7056).
   const hostKey = messagesHosts(store).map((h) => h.id).join(",");
-  useEffect(() => {
-    let current = true;
-    lists.value = null;
-    if (!up.value) return;
-    void readLists(store).then((got) => { if (current) take(got); });
-    return () => { current = false; };
-  }, [hostKey, asked.value, unreadOnly.value, up.value, store.machineLock.device.value.kind]);
+  useReadWhenUp(store, `${hostKey}|${asked.value}|${unreadOnly.value}`, {
+    read: () => readLists(store), take, clear: () => { lists.value = null; },
+  });
 }
 
 /** How often the grey line is read again: the count asks every messaging connector over MCP. */
