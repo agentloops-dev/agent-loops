@@ -160,6 +160,10 @@ func (d *Daemon) brief(a *wire.Agent) string {
 	if p := d.attachedDocumentsBrief(a); p != "" {
 		parts = append(parts, p)
 	}
+	// Only where the folder's project keeps artifacts for this person now (#5959).
+	if p := d.artifactsBriefFor(a); p != "" {
+		parts = append(parts, p)
+	}
 	if r := residueBrief[a.RuntimeID]; r != "" {
 		parts = append(parts, r)
 	}

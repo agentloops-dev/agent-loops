@@ -3231,6 +3231,25 @@
       ],
       "additionalProperties": false
     },
+    "MachineLastHeardAll": {
+      "type": "object",
+      "description": "machines/lastHeardAll (#7368): what each of the caller's offline machines last listed, in one call, by name. heard holds as many as fit in 8 MiB. notAsked counts the machines that did not fit. A client asks machines/lastHeard for one of those when it shows that machine. A machine that answers is not here. The client reads it live.",
+      "properties": {
+        "heard": {
+          "type": "array",
+          "items": {
+            "$ref": "#/definitions/MachineLastHeard"
+          }
+        },
+        "notAsked": {
+          "type": "integer"
+        }
+      },
+      "required": [
+        "heard"
+      ],
+      "additionalProperties": false
+    },
     "MachineLineageForecast": {
       "type": "object",
       "description": "A machine's LineageForecast in lineage/forecastAll (#5592).",
@@ -3685,6 +3704,11 @@
         },
         "clones": {
           "type": "array",
+          "items": {"type": "string"}
+        },
+        "runtimes": {
+          "type": "array",
+          "description": "The runtimes the host installs when the installer names none. On a remote machine this is each runtime that is working on an online Mac of the same person, including one that is out of allowance or still needs a sign-in. An empty list installs none. When the field is absent the installer uses Claude and Codex.",
           "items": {"type": "string"}
         }
       },
@@ -6198,6 +6222,23 @@
         "script",
         "text",
         "approval"
+      ],
+      "additionalProperties": false
+    },
+    "SetupOpen": {
+      "type": "object",
+      "description": "setup/open (#7929): the script to open for editing.",
+      "properties": {
+        "script": {
+          "type": "string",
+          "enum": [
+            "root",
+            "setup"
+          ]
+        }
+      },
+      "required": [
+        "script"
       ],
       "additionalProperties": false
     },

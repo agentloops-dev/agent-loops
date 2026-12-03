@@ -31,9 +31,11 @@ const autopilotLanePersona = "software-engineer"
 
 // autopilotLanes is a run's part for lanes in one folder.
 func (d *Daemon) autopilotLanes(ctx context.Context, folder string, mode wire.AutopilotMode) {
+	d.autopilotRepair(folder)
 	next, err := d.forgeNext(ctx, wire.ForgeNextRequest{Folder: folder})
 	if err != nil {
 		log.Printf("autopilot: %s: %v", folder, err)
+		d.autopilotSetQuiet(folder, true, "forge/next could not be read")
 		return
 	}
 	var cands []wire.ForgeNextRow
@@ -43,6 +45,7 @@ func (d *Daemon) autopilotLanes(ctx context.Context, folder string, mode wire.Au
 		}
 	}
 	if len(cands) == 0 {
+		d.autopilotSetQuiet(folder, true, "")
 		return
 	}
 	standing := d.autopilotStanding(ctx, folder)
@@ -62,6 +65,7 @@ func (d *Daemon) autopilotLanes(ctx context.Context, folder string, mode wire.Au
 		}
 	}
 	if top == nil {
+		d.autopilotSetQuiet(folder, true, "")
 		return
 	}
 	// The recorded pause, not a fresh read of CI: it holds across a restart, as the leads read it.
@@ -74,18 +78,26 @@ func (d *Daemon) autopilotLanes(ctx context.Context, folder string, mode wire.Au
 	if row.Reason != "" && why != "" {
 		row.Reason += "; " + why
 	}
-	if row.Reason == "" {
-		id, err := d.autopilotStartLane(ctx, folder, top.Item)
+	quiet := ""
+	if row.Reason != "" {
+		quiet = room.skipWait()
+	} else {
+		id, machine, err := d.autopilotStartLane(ctx, folder, top.Item)
 		if err != nil {
 			_, row.Reason = errMessage(err)
 			row.Reason = "start failed: " + row.Reason
+			quiet = row.Reason
 		} else {
 			row.State, row.Reason, row.Session = wire.AutopilotRowStateStarted, why, id
+			if id != nil {
+				d.autopilotRecordStart(folder, wire.AutopilotLogKindStartedLane, top.Item.Node.Ref, wire.AutopilotRowKindLane, *id, top.Place, machine)
+			}
 		}
 	}
 	if err := d.autopilotNote(folder, row); err != nil {
 		log.Printf("autopilot: %s: %v", folder, err)
 	}
+	d.autopilotSetQuiet(folder, true, quiet)
 }
 
 // autopilotStray says whether a ready child of an open epic gets a lane with no lead (#5944): the
@@ -181,7 +193,7 @@ func autopilotLaneRequest(folder string, issue wire.ForgeItem, start *wire.Forge
 }
 
 // autopilotStartLane starts the lane on the machine its issue calls for, else here.
-func (d *Daemon) autopilotStartLane(ctx context.Context, folder string, issue wire.ForgeItem) (*wire.UUID, error) {
+func (d *Daemon) autopilotStartLane(ctx context.Context, folder string, issue wire.ForgeItem) (*wire.UUID, string, error) {
 	var start *wire.ForgeStart
 	if detail, err := d.forgeItem(ctx, issue.Node.Kind, wire.ForgeItemRequest{Node: issue.Node}); err == nil {
 		start = detail.Start
@@ -193,7 +205,7 @@ func (d *Daemon) autopilotStartLane(ctx context.Context, folder string, issue wi
 		out, err := d.askWorkspaces("", sessionOnMachine, wire.MachineSessionStart{Host: machine, Start: moved})
 		var id wire.UUID
 		if err == nil && json.Unmarshal(out, &id) == nil && id != "" {
-			return &id, nil
+			return &id, machine, nil
 		}
 		if err != nil {
 			log.Printf("autopilot: %s: start on %s: %v", folder, machine, err)
@@ -201,9 +213,9 @@ func (d *Daemon) autopilotStartLane(ctx context.Context, folder string, issue wi
 	}
 	id, err := d.startWithinLimits(folder, r)
 	if err != nil {
-		return nil, err
+		return nil, "", err
 	}
-	return &id, nil
+	return &id, "", nil
 }
 
 // autopilotMachineFor is the other machine a lane goes to, and the folder there: for a linux-ok

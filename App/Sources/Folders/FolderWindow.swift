@@ -329,7 +329,7 @@ private struct FolderWindowSidebar: View {
 }
 
 /// New Session over a folder's window's sidebar (#5447; was the list's first row): in this
-/// folder, with no menu of others, as the main window's + has it with the rest.
+/// folder, with no menu of others, as the main window's New (#7903) has it with the rest.
 private struct FolderNewSessionButton: View {
     let window: FolderWindowState
 

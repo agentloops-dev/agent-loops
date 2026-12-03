@@ -3,6 +3,7 @@ package agentsd
 import (
 	"context"
 	"log"
+	"slices"
 	"strings"
 	"time"
 
@@ -23,7 +24,9 @@ var (
 )
 
 // autopilotWakes are the events that start a run (forge changes are the poll's).
-var autopilotWakes = map[string]bool{"forge.changed": true, "agent.ended": true, "machine.ok": true, "pr.merged": true}
+var autopilotWakes = map[string]bool{
+	"forge.changed": true, "agent.ended": true, "machine.ok": true, "pr.merged": true, epicEstimateChanged: true,
+}
 
 // These are the Reason of a row that waits, in the words of AutopilotRow.reason.
 const (
@@ -90,8 +93,10 @@ func (d *Daemon) autopilotRun(ctx context.Context) {
 			continue
 		}
 		folder := store.FolderPath(p.Folder)
+		d.autopilotBegin(folder)
 		d.autopilotLeads(ctx, folder, mode)
 		d.autopilotLanes(ctx, folder, mode)
+		d.autopilotFinish(folder)
 	}
 }
 
@@ -100,6 +105,7 @@ func (d *Daemon) autopilotLeads(ctx context.Context, folder string, mode wire.Au
 	next, err := d.forgeNext(ctx, wire.ForgeNextRequest{Folder: folder, Level: new("epic")})
 	if err != nil {
 		log.Printf("autopilot: %s: %v", folder, err)
+		d.autopilotSetQuiet(folder, false, "forge/next could not be read")
 		return
 	}
 	dismissed, _ := d.dismissedLeads.Read()
@@ -116,36 +122,66 @@ func (d *Daemon) autopilotLeads(ctx context.Context, folder string, mode wire.Au
 	if !red && autopilotCanStart(epics, mode) {
 		room.openPRs, room.prLimit = d.autopilotOpenPRs(ctx, folder)
 	}
-	for _, o := range autopilotLeadPlan(epics, mode, room) {
+	plan := autopilotLeadPlan(epics, mode, room)
+	started := false
+	failed := ""
+	for _, o := range plan {
 		if o.over {
 			d.autopilotPause(folder, o.epic.Node.Ref, wire.AutopilotRowKindLead, o.why, o.lead)
 			continue
 		}
 		row := wire.AutopilotRow{Ref: o.epic.Node.Ref, Kind: wire.AutopilotRowKindLead, State: wire.AutopilotRowStateWaiting, Reason: o.why}
 		if o.paused {
-			row.State = wire.AutopilotRowStatePaused
+			autopilotPausedRow(&row, o.prev)
 		}
+		// The first time this epic is paused for a lead that keeps stopping. autopilotPause is
+		// the other pause path, and it records its own line.
+		pausing := o.paused && d.autopilotRowState(folder, o.epic.Node.Ref) != wire.AutopilotRowStatePaused
 		if o.start {
+			// The restart is counted before the start (#8113): a crash between them then spends
+			// one restart for nothing, and never lets the cap of autopilotMostRestarts be passed.
+			if o.prev != "" {
+				d.autopilotRestarted(folder, o.epic.Node.Ref, at, true)
+			}
 			id, err := d.startWithinLimits(folder, autopilotLeadRequest(folder, o.epic, o.prev))
 			if err != nil {
+				if o.prev != "" {
+					d.autopilotRestarted(folder, o.epic.Node.Ref, at, false)
+				}
 				_, row.Reason = errMessage(err)
 				row.Reason = "start failed: " + row.Reason
+				failed = row.Reason
 			} else {
 				row.State, row.Reason, row.Session = wire.AutopilotRowStateStarted, "", &id
-				if o.prev != "" {
-					d.autopilotRestarted(folder, o.epic.Node.Ref, at)
-				}
+				started = true
+				d.autopilotRecordStart(folder, wire.AutopilotLogKindStartedLead, o.epic.Node.Ref, wire.AutopilotRowKindLead, id, o.place, "")
 			}
 		}
-		if err := d.autopilotNote(folder, row); err != nil {
-			log.Printf("autopilot: %s: %v", folder, err)
-		}
+		d.autopilotNoteLead(folder, row, pausing)
 	}
 	// An epic that has a lead and is not over budget now is resumed.
 	for _, e := range epics {
 		if e.over == "" && (e.led || e.dismissed) {
 			d.autopilotResume(folder, e.row.Item.Node.Ref, wire.AutopilotRowKindLead, "back under its estimate")
 		}
+	}
+	d.autopilotSetQuiet(folder, false, autopilotLeadQuiet(plan, started, failed, room))
+}
+
+// autopilotPausedRow marks a row paused, with its last lead, so Next can open it beside Resume (#8278).
+func autopilotPausedRow(row *wire.AutopilotRow, prev wire.UUID) {
+	row.State = wire.AutopilotRowStatePaused
+	if prev != "" {
+		row.Session = &prev
+	}
+}
+
+// autopilotNoteLead records a pause in the activity log after the status write succeeds.
+func (d *Daemon) autopilotNoteLead(folder string, row wire.AutopilotRow, pausing bool) {
+	if err := d.autopilotNote(folder, row); err != nil {
+		log.Printf("autopilot: %s: %v", folder, err)
+	} else if pausing {
+		d.autopilotRecordPause(folder, row.Ref, row.Kind, row.Reason)
 	}
 }
 
@@ -269,6 +305,8 @@ type autopilotOutcome struct {
 	// over: the epic is over budget (#5902); lead is its lead, which is told.
 	over bool
 	lead *wire.ForgeLead
+	// place is its place in forge/next, 1 at the top (#8185).
+	place int64
 }
 
 func isHigh(i wire.ForgeItem) bool {
@@ -293,13 +331,13 @@ func autopilotLeadPlan(epics []autopilotEpic, mode wire.AutopilotMode, room auto
 	started := false
 	for _, e := range epics {
 		if e.over != "" {
-			out = append(out, autopilotOutcome{epic: e.row.Item, over: true, why: e.over, lead: e.lead})
+			out = append(out, autopilotOutcome{epic: e.row.Item, over: true, why: e.over, lead: e.lead, place: e.row.Place})
 			continue
 		}
 		if e.led || e.dismissed {
 			continue
 		}
-		o := autopilotOutcome{epic: e.row.Item, prev: e.prev}
+		o := autopilotOutcome{epic: e.row.Item, prev: e.prev, place: e.row.Place}
 		switch {
 		case room.mainRed:
 			o.why = autopilotMainRedWait
@@ -365,8 +403,9 @@ func (d *Daemon) autopilotRestarts(folder string, at wire.Date) map[string][]wir
 	return out
 }
 
-// autopilotRestarted keeps one restart of an epic's lead, and drops those older than a day.
-func (d *Daemon) autopilotRestarted(folder, ref string, at wire.Date) {
+// autopilotRestarted keeps one restart of an epic's lead at at (keep), or takes it back when
+// the start failed (!keep), and drops those older than a day.
+func (d *Daemon) autopilotRestarted(folder, ref string, at wire.Date, keep bool) {
 	err := d.autopilotFile.Update(func(m map[string]autopilotRecord) error {
 		e := m[folder]
 		kept := map[string][]wire.Date{}
@@ -377,7 +416,11 @@ func (d *Daemon) autopilotRestarted(folder, ref string, at wire.Date) {
 				}
 			}
 		}
-		kept[ref] = append(kept[ref], at)
+		if keep {
+			kept[ref] = append(kept[ref], at)
+		} else if i := slices.Index(kept[ref], at); i >= 0 {
+			kept[ref] = slices.Delete(kept[ref], i, i+1)
+		}
 		e.Restarts = kept
 		if e.Updated == 0 {
 			e.Updated = at
@@ -388,4 +431,48 @@ func (d *Daemon) autopilotRestarted(folder, ref string, at wire.Date) {
 	if err != nil {
 		log.Printf("autopilot: %s: restart not kept: %v", folder, err)
 	}
+}
+
+// autopilotRepair writes the started row of each live lane that Autopilot started and whose row
+// says nothing of it (#8113, the model's RepairRow). startFor saves the session before
+// autopilotNote writes the row: a crash between them leaves the lane running with no started row
+// and no autopilot.started event, and no later run picks its issue again, because the session
+// takes it. The note raises the event once, as the row was not started.
+func (d *Daemon) autopilotRepair(folder string) {
+	m, err := d.autopilotFile.Read()
+	if err != nil {
+		return
+	}
+	noted := map[string]bool{}
+	for _, r := range m[folder].Rows {
+		if r.State == wire.AutopilotRowStateStarted && r.Session != nil {
+			noted[string(*r.Session)] = true
+		}
+	}
+	for _, a := range d.Store.LiveAgentsIn(folder) {
+		if !isAutopilotLane(&a) || noted[string(a.ID)] {
+			continue
+		}
+		ref := autopilotLaneRef(&a)
+		if ref == "" {
+			continue
+		}
+		id := a.ID
+		row := wire.AutopilotRow{Ref: ref, Kind: wire.AutopilotRowKindLane, State: wire.AutopilotRowStateStarted, Session: &id}
+		if err := d.autopilotNote(folder, row); err != nil {
+			log.Printf("autopilot: %s: %v", folder, err)
+			continue
+		}
+		d.autopilotRecordRepair(folder, ref, id)
+	}
+}
+
+// autopilotLaneRef is the ref of the issue a lane works on, as its row names it; "" for none.
+func autopilotLaneRef(a *wire.Agent) string {
+	for _, ref := range a.WorksOn {
+		if ref.Ref.Key.ItemKind == "issue" {
+			return refNode(ref.Ref).Ref
+		}
+	}
+	return ""
 }

@@ -225,6 +225,19 @@ public extension DaemonAPI {
         }
     }
 
+    /// Set an open epic's kept estimate in US dollars and hours of work.
+    struct LineageSetEpicEstimateRequest: Codable, Sendable, Hashable {
+        public var node: LineageNode
+        public var dollars: Double
+        public var hours: Double
+
+        public init(node: LineageNode, dollars: Double, hours: Double) {
+            self.node = node
+            self.dollars = dollars
+            self.hours = hours
+        }
+    }
+
     /// A figure's estimate: the median and the P10 to P90 range.
     struct LineageEstimateRange: Codable, Sendable, Hashable {
         public var median: Double
@@ -249,6 +262,7 @@ public extension DaemonAPI {
     /// before then, and (#4525) the P10 to P90 beside each, the cycle time and landsAt.
     struct LineageEstimateKept: Codable, Sendable, Hashable {
         public var at: Date
+        public var setBy: String?
         public var matchedBy: String?
         public var matches: Int
         /// Dollars, by currency.
@@ -268,8 +282,10 @@ public extension DaemonAPI {
                     costP10: [String: Double]? = nil, costP90: [String: Double]? = nil,
                     outputTokens: Double? = nil, outputTokensP10: Double? = nil, outputTokensP90: Double? = nil,
                     workingSeconds: Double? = nil, workingSecondsP10: Double? = nil, workingSecondsP90: Double? = nil,
-                    cycleTimeSeconds: LineageEstimateRange? = nil, landsAt: LineageEstimateDates? = nil) {
+                    cycleTimeSeconds: LineageEstimateRange? = nil, landsAt: LineageEstimateDates? = nil,
+                    setBy: String? = nil) {
             self.at = at
+            self.setBy = setBy
             self.matchedBy = matchedBy
             self.matches = matches
             self.cost = cost

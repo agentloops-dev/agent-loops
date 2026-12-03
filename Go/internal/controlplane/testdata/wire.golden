@@ -21,6 +21,7 @@ control/status
   },
   "capabilities": [
     "approvals/1",
+    "artifacts.agent/1",
     "artifacts.browse/1",
     "artifacts.document/1",
     "artifacts.policy/1",
@@ -87,6 +88,7 @@ control/status
     "machine/1",
     "machineGroups/1",
     "machines.all/1",
+    "machines.last-heard/1",
     "machines.pending-join/1",
     "machines.setup-deliver/1",
     "machines.setup-step-retry/1",
@@ -315,6 +317,7 @@ control/status
   },
   "capabilities": [
     "approvals/1",
+    "artifacts.agent/1",
     "artifacts.browse/1",
     "artifacts.document/1",
     "artifacts.policy/1",
@@ -381,6 +384,7 @@ control/status
     "machine/1",
     "machineGroups/1",
     "machines.all/1",
+    "machines.last-heard/1",
     "machines.pending-join/1",
     "machines.setup-deliver/1",
     "machines.setup-step-retry/1",

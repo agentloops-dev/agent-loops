@@ -1,6 +1,11 @@
 package controlplane
 
-import "sort"
+import (
+	"bytes"
+	"fmt"
+
+	"github.com/agentloops-dev/agent-loops/Go/internal/controlplane/records"
+)
 
 // The largest record of the families of keys that a host, a copy or a send writes (#7248, epic
 // #6669). Each is measured on what is stored: records.Encode, or json.Marshal where the object
@@ -47,20 +52,48 @@ func within(what string, data []byte, most int) error {
 	return nil
 }
 
-// fitting is the most items from the front of items that encode within most bytes, with what
-// they encode to. The encoding grows with the items. It fails only when no item fits and the
-// empty list is over most too.
-func fitting[T any](items []T, most int, encode func([]T) ([]byte, error)) ([]T, []byte, error) {
-	n := sort.Search(len(items), func(i int) bool {
-		data, err := encode(items[:i+1])
-		return err != nil || len(data) > most
-	})
-	data, err := encode(items[:n])
+// fitting encodes the longest prefix that fits a record's top-level array field.
+// The caller supplies the record with that field set to an empty array when items
+// are present. With no items, the caller's original nil or empty array is kept.
+func fitting[T any](items []T, most int, field string, emptyRecord any) ([]T, []byte, error) {
+	data, err := records.Encode(emptyRecord)
 	if err != nil {
 		return nil, nil, err
 	}
-	if len(data) > most {
-		return nil, nil, within("The record", data, most)
+	if err := within("The record", data, most); err != nil {
+		return nil, nil, err
 	}
-	return items[:n], data, nil
+	if len(items) == 0 {
+		return items, data, nil
+	}
+
+	// Match only a top-level field. Encode uses two spaces per level.
+	marker := []byte("\n  \"" + field + "\": []")
+	at := bytes.Index(data, marker)
+	if at < 0 {
+		return nil, nil, fmt.Errorf("record field %q must be an empty array", field)
+	}
+	at += len(marker) - 1
+	const closingIndent = "\n  "
+	limit := most - len(data[at:]) - len(closingIndent)
+	var out bytes.Buffer
+	out.Write(data[:at])
+	separator := "\n    "
+	kept := 0
+	for i := range items {
+		encoded, err := records.EncodeIndented(&items[i], "    ")
+		if err != nil || len(encoded) > limit-out.Len()-len(separator) {
+			break
+		}
+		out.WriteString(separator)
+		out.Write(encoded)
+		separator = ",\n    "
+		kept++
+	}
+	if kept == 0 {
+		return items[:0], data, nil
+	}
+	out.WriteString(closingIndent)
+	out.Write(data[at:])
+	return items[:kept], out.Bytes(), nil
 }

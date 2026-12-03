@@ -81,6 +81,8 @@ func TestWorkGoalStripUsesCurrentGraphAndResolvesMissingIssue(t *testing.T) {
 	want := wire.WorkGoalSummary{Ref: goal.Ref, Title: "Ship work", Done: 1, Total: 3, Open: 1, Blocked: 1,
 		Unresolved: 1, IssueRefs: []string{open.Ref, closed.Ref, missing.Ref}, Status: wire.WorkGoalStatusBlocked,
 		Description: new("People can deliver work."), Document: new("## Success criteria\n\n- Someone can trace a release to its issue."),
+		// Docs' name for the document, so a relative link in it opens the document it names (#8175).
+		DocRef: new("github:doc:alexec/agents#planning/goals/delivery/ship.md"),
 		Issues: []wire.WorkLaneIssue{{Ref: open.Ref, Blockers: []wire.WorkLaneBlocker{}, Blocked: new(true)}}}
 	got := read("p1")
 	if !got.Resolving || len(got.Goals) != 1 || !reflect.DeepEqual(got.Goals[0], want) {
@@ -97,7 +99,7 @@ func TestWorkGoalStripUsesCurrentGraphAndResolvesMissingIssue(t *testing.T) {
 	close(allowLookup)
 	lookupReleased = true
 	d.resolveSettle(5 * time.Second)
-	want.Done, want.Unresolved = 2, 0
+	want.Done, want.Unresolved, want.ReadyCount = 2, 0, new(int64(0))
 	got = read("p1")
 	if got.Resolving || len(got.Goals) != 1 || !reflect.DeepEqual(got.Goals[0], want) || len(started) != 0 {
 		t.Fatalf("strip after forge responds = %+v, want %+v with no more lookups", got, want)
@@ -105,6 +107,7 @@ func TestWorkGoalStripUsesCurrentGraphAndResolvesMissingIssue(t *testing.T) {
 
 	must(t, st.PutSnapshot(lineage.Snapshot{Ref: blocker.Ref, Type: blocker.Kind, State: lineage.SnapshotClosed, UpdatedAt: wire.DateOf(now.Add(time.Second))}))
 	want.Blocked, want.Status = 0, wire.WorkGoalStatusInProgress
+	want.ReadyCount = new(int64(1))
 	want.Issues[0].Blocked = nil // Its blocker closed (#8027).
 	if got = read("p1"); len(got.Goals) != 1 || !reflect.DeepEqual(got.Goals[0], want) {
 		t.Fatalf("strip after closing the blocker = %+v, want %+v", got, want)

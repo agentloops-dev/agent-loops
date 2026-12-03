@@ -321,19 +321,24 @@ func TestResolveLookupsArePaced(t *testing.T) {
 	seeded(t, d, folder, nil) // A session there makes the folder one the lookups ask in.
 	var mu sync.Mutex
 	var at []time.Time
+	const every = 100 * time.Millisecond
+	// The limiter first and the lookup second, under the lock the resolver reads them with: a lookup between the two
+	// would run unpaced (#8175's CI saw 4 lookups in 165 ms).
+	d.resolveMu.Lock()
+	d.resolvePace = rate.NewLimiter(rate.Every(every), 1)
 	d.resolveLookup = func(_ context.Context, _ string, _ forgeRepo, _ string, n int) (wire.LineageResolved, error) {
 		mu.Lock()
 		at = append(at, time.Now())
 		mu.Unlock()
 		return wire.LineageResolved{Title: fmt.Sprint("Issue ", n)}, nil
 	}
-	const every = 100 * time.Millisecond
-	d.resolvePace = rate.NewLimiter(rate.Every(every), 1)
+	d.resolveMu.Unlock()
 
 	g := wire.LineageGraph{}
 	for n := 1; n <= 4; n++ {
 		g.Nodes = append(g.Nodes, wire.LineageNode{Kind: "issue", Ref: fmt.Sprintf("github:issue:alexec/agents#%d", n)})
 	}
+	asked := time.Now()
 	d.resolvedGraph(g)
 	d.resolveSettle(5 * time.Second)
 
@@ -343,8 +348,9 @@ func TestResolveLookupsArePaced(t *testing.T) {
 		t.Fatalf("asked %d nodes, want 4", len(at))
 	}
 	slices.SortFunc(at, func(a, b time.Time) int { return a.Compare(b) })
-	// The first is the burst; three more wait an interval each.
-	if spread := at[3].Sub(at[0]); spread < 3*every-every/2 {
-		t.Fatalf("4 lookups spread over %v, want about %v", spread, 3*every)
+	// The first is the burst; three more wait an interval each, so the last starts at least three intervals after
+	// the asks. Measured from the asks, not from the first lookup, which a busy runner can start late (#8175's CI).
+	if last := at[3].Sub(asked); last < 3*every-every/10 {
+		t.Fatalf("the 4th lookup started %v after the asks, want at least %v", last, 3*every)
 	}
 }

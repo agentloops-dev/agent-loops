@@ -1211,8 +1211,15 @@ func (r *Router) channelZero(msg, host string, gen int64, calls *hostCalls) {
 		return
 	}
 	call := hostCall{id: m.ID, method: m.Method, params: m.Params}
-	if calls.take(call) {
+	if ok, older := calls.take(call); ok {
 		calls.noteTaken()
+		if older != nil {
+			r.mu.Lock()
+			if h := r.hosts[host]; h != nil && h.gen == gen {
+				h.conn.Send(channelFrame(0, replyError(older.id, hostSuperseded)))
+			}
+			r.mu.Unlock()
+		}
 	} else {
 		calls.noteRefused(m.Method)
 		r.mu.Lock()

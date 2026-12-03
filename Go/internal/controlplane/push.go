@@ -28,7 +28,10 @@ type pushes struct {
 	queue  chan apns.Push
 	// A Live Activity gets at most one update in each interval of this length (#4997).
 	activityEvery time.Duration
-	mu            sync.Mutex
+	// now and after are the clock of that interval; a test replaces them (#8253).
+	now   func() time.Time
+	after func(d time.Duration, f func()) interface{ Stop() bool }
+	mu    sync.Mutex
 	// By activity token: the updates held back.
 	activities map[string]*activityThrottle
 }
@@ -46,12 +49,23 @@ type activityThrottle struct {
 	last   time.Time
 	held   *apns.Push
 	device string
-	timer  *time.Timer
+	timer  interface{ Stop() bool }
 }
 
-func newPushes(s *Service, sender Pusher, activityEvery time.Duration) *pushes {
-	p := &pushes{s: s, sender: sender, queue: make(chan apns.Push, pushQueue), activityEvery: activityEvery,
+// activityClock is the clock of the interval between two updates, which a test replaces
+// so that the interval does not depend on how fast the runner is (#8253).
+type activityClock struct {
+	now   func() time.Time
+	after func(d time.Duration, f func()) interface{ Stop() bool }
+}
+
+func newPushes(s *Service, sender Pusher, activityEvery time.Duration, clock *activityClock) *pushes {
+	p := &pushes{s: s, sender: sender, queue: make(chan apns.Push, pushQueue), activityEvery: activityEvery, now: time.Now,
+		after:      func(d time.Duration, f func()) interface{ Stop() bool } { return time.AfterFunc(d, f) },
 		activities: map[string]*activityThrottle{}}
+	if clock != nil {
+		p.now, p.after = clock.now, clock.after
+	}
 	go p.run()
 	return p
 }
@@ -84,7 +98,7 @@ func (p *pushes) deliver(d notices.RelayDelivery) {
 func (p *pushes) queueActivity(push apns.Push, device string) {
 	p.mu.Lock()
 	defer p.mu.Unlock()
-	now := time.Now()
+	now := p.now()
 	for token, t := range p.activities {
 		// Bound the map: an activity with nothing held and its interval ended is new again.
 		if t.timer == nil && now.Sub(t.last) >= p.activityEvery {
@@ -109,7 +123,7 @@ func (p *pushes) queueActivity(push apns.Push, device string) {
 	}
 	t.held, t.device = &push, device
 	if t.timer == nil {
-		t.timer = time.AfterFunc(t.last.Add(p.activityEvery).Sub(now), func() { p.releaseHeld(push.Token, t) })
+		t.timer = p.after(t.last.Add(p.activityEvery).Sub(now), func() { p.releaseHeld(push.Token, t) })
 	}
 }
 
@@ -121,7 +135,7 @@ func (p *pushes) releaseHeld(token string, t *activityThrottle) {
 		return // It ended.
 	}
 	push := *t.held
-	t.held, t.timer, t.last = nil, nil, time.Now()
+	t.held, t.timer, t.last = nil, nil, p.now()
 	p.queueLocked(push, t.device)
 }
 

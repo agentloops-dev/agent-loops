@@ -22,6 +22,9 @@ const planningTextMost = 16 << 10
 type planningDocText struct {
 	description string
 	document    string
+	// ref is the document as Docs names it (#8175): a client reads a relative link in it against
+	// the path after its "#", and opens the document the link names in Docs.
+	ref string
 }
 
 // planningTexts reads the documents again from the project's folders: the graph keeps only
@@ -70,7 +73,9 @@ func (d *Daemon) planningTexts(project, kind string, st lineage.Store, docs []li
 			if err != nil {
 				continue
 			}
-			out[doc.Ref] = splitPlanningBody(body, kind)
+			text := splitPlanningBody(body, kind)
+			text.ref = d.docRefPrefix(folder) + doc.Path
+			out[doc.Ref] = text
 			break
 		}
 	}
@@ -182,12 +187,15 @@ func boundPlanningText(s string) string {
 	return s
 }
 
-func (t planningDocText) fields() (description, document *string) {
+func (t planningDocText) fields() (description, document, ref *string) {
 	if t.description != "" {
 		description = new(t.description)
 	}
 	if t.document != "" {
 		document = new(t.document)
 	}
-	return description, document
+	if t.ref != "" {
+		ref = new(t.ref)
+	}
+	return description, document, ref
 }

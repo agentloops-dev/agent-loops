@@ -105,12 +105,25 @@ enum WalkPick {
         return nil
     }
 
+    /// A split button's halves (#7903: the toolbar's New): a SwiftUI `Menu` with a primary
+    /// action is one element with an `AXButton` (the action) and an `AXMenuButton` (the arrow).
+    private static func half(_ element: WalkAX, _ role: String) -> WalkAX? {
+        element.children.first { $0.role == role }
+    }
+
+    /// A split button's primary action, pressed as a click on its main half runs it.
+    static func pressPrimary(_ element: WalkAX) -> Bool {
+        guard half(element, "AXMenuButton") != nil, let main = half(element, "AXButton") else { return false }
+        return main.press()
+    }
+
     /// The element, or the nearest above it, that is a menu button.
     private static func menuButton(_ element: WalkAX) -> WalkAX? {
         var current: WalkAX? = element
         var hops = 0
         while let now = current, !now.isWindow, hops <= 6 {
-            if ["AXMenuButton", "AXPopUpButton"].contains(now.role) { return now }
+            // A split button's arrow, not the whole of it (#7903).
+            if ["AXMenuButton", "AXPopUpButton"].contains(now.role) { return half(now, "AXMenuButton") ?? now }
             current = now.parent
             hops += 1
         }

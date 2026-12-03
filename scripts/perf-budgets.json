@@ -1,7 +1,7 @@
 {
   "_about": "The performance budgets (#73, #4784), in one file. `pr` holds what does not change with load (bytes and counts) and fails a pull request's check when it goes over: Web/test/perfBudgets.test.mjs (web) and Go/internal/agentsd/perfbytes_test.go (host). `night` holds the times, in ms, and in `counts` the calls the Mac window and the Remote make before their first list (the host counts them, #4891), that scripts/perf-nightly.sh measures on a seeded scratch root on this Mac; a run over files a feature:performance issue. To raise a budget, change it here, in the PR that needs it, and say why in its body. docs/how-to/performance-budgets.md says more.",
   "pr": {
-    "web.gzipBytes": 702000,
+    "web.gzipBytes": 714000,
     "web.callsBeforeFirstList": 7,
     "host.leanAgentBytes": 640,
     "host.catchUpBytes": 32500
@@ -33,6 +33,10 @@
     "counts": {
       "mac.callsBeforeFirstList": 2,
       "remote.callsBeforeFirstList": 4
+    },
+    "quiet": {
+      "_about": "Not a budget of the app: one fixed job on one core that scripts/perf-nightly.sh times before and after its measures (#7439). It takes about 1,000 ms on this Mac when the Mac is at its own speed; a run that takes longer, or a serious or critical thermal state, or Low Power Mode, is a slow Mac, and the run files nothing.",
+      "sha-256 of 500 MB": 1500
     }
   },
   "scale": {

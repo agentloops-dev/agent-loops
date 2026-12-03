@@ -67,6 +67,12 @@ struct MachineSetupWordsTests {
         #expect(MachineSetupWords.line(.init(id: "smoke", state: .waiting)) == "Not yet")
     }
 
+    @Test func rootAndYourSetUpLinkToTheirScripts() {
+        #expect(MachineSetupWords.script(DaemonAPI.MachineSetupStep(id: "root", state: .done)) == "root")
+        #expect(MachineSetupWords.script(DaemonAPI.MachineSetupStep(id: "user", state: .waiting)) == "setup")
+        #expect(MachineSetupWords.script(DaemonAPI.MachineSetupStep(id: "install", state: .done)) == nil)
+    }
+
     @Test func retryNeedsAnAttempt() {
         let id = "projects"
         #expect(!MachineSetupWords.showsRetry(.init(id: id, state: .waiting, detail: "Waiting for Your set-up")))

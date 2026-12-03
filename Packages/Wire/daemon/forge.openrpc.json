@@ -509,7 +509,7 @@
     },
     {
       "name": "forge/next",
-      "x-capability": "forge/1",
+      "x-capability": "forge.next/2",
       "tags": [
         {
           "name": "web"

@@ -17,6 +17,7 @@ public enum Capability {
     public static let agents1 = "agents/1"
     public static let approvals1 = "approvals/1"
     public static let artifact1 = "artifact/1"
+    public static let artifactsAgent1 = "artifacts.agent/1"
     public static let artifactsAttach1 = "artifacts.attach/1"
     public static let artifactsBrowse1 = "artifacts.browse/1"
     public static let artifactsDocument1 = "artifacts.document/1"
@@ -110,6 +111,7 @@ public enum Capability {
     public static let forgeBoards1 = "forge.boards/1"
     public static let forgeCancelAutoMerge1 = "forge.cancel-auto-merge/1"
     public static let forgeImage1 = "forge.image/1"
+    public static let forgeNext2 = "forge.next/2"
     public static let forgeReady1 = "forge.ready/1"
     public static let forgeReleases1 = "forge.releases/1"
     public static let forge1 = "forge/1"
@@ -140,6 +142,7 @@ public enum Capability {
     public static let hostSecretTerminal1 = "host.secret-terminal/1"
     public static let hostSessionEnvironments1 = "host.session-environments/1"
     public static let hostSessionSecrets1 = "host.session-secrets/1"
+    public static let hostSetupOpen1 = "host.setup-open/1"
     public static let hostSetupScriptPull1 = "host.setup-script-pull/1"
     public static let hostSuspend1 = "host.suspend/1"
     public static let hostTeam1 = "host.team/1"
@@ -155,6 +158,7 @@ public enum Capability {
     public static let hostsJoin1 = "hosts.join/1"
     public static let imageHosts1 = "image-hosts/1"
     public static let lineageComment1 = "lineage.comment/1"
+    public static let lineageEpicEstimate1 = "lineage.epic-estimate/1"
     public static let lineageEstimate1 = "lineage.estimate/1"
     public static let lineageFigures1 = "lineage.figures/1"
     public static let lineageForecast1 = "lineage.forecast/1"
@@ -181,6 +185,7 @@ public enum Capability {
     public static let machine1 = "machine/1"
     public static let machineGroups1 = "machineGroups/1"
     public static let machinesAll1 = "machines.all/1"
+    public static let machinesLastHeard1 = "machines.last-heard/1"
     public static let machinesPendingJoin1 = "machines.pending-join/1"
     public static let machinesSetupDeliver1 = "machines.setup-deliver/1"
     public static let machinesSetupStepRetry1 = "machines.setup-step-retry/1"
@@ -366,6 +371,7 @@ public enum Capability {
         "auto/preview": "auto/1",
         "auto/set": "auto/1",
         "auto/state": "auto/1",
+        "autopilot/log": "autopilot/1",
         "autopilot/resume": "autopilot/1",
         "autopilot/set": "autopilot/1",
         "autopilot/status": "autopilot/1",
@@ -511,7 +517,7 @@ public enum Capability {
         "forge/labels": "forge-write/1",
         "forge/log": "forge-write/1",
         "forge/merge": "forge-write/1",
-        "forge/next": "forge/1",
+        "forge/next": "forge.next/2",
         "forge/plan": "forge/1",
         "forge/priority": "forge-write/1",
         "forge/pull": "forge/1",
@@ -534,6 +540,7 @@ public enum Capability {
         "lineage/link": "lineage/1",
         "lineage/links": "lineage/1",
         "lineage/sessions": "lineage.sessions/1",
+        "lineage/setEpicEstimate": "lineage.epic-estimate/1",
         "lineage/walk": "lineage/1",
         "lock/hello": "host.lock/3",
         "mac/open": "mac/1",
@@ -684,6 +691,7 @@ public enum Capability {
         "settings/userPart": "host.user-settings/4",
         "setup/approve": "host.machine-setup/1",
         "setup/deliver": "host.machine-setup/2",
+        "setup/open": "host.setup-open/1",
         "setup/pullWork": "machine.setup-work/2",
         "setup/rootAgain": "machine.root-setup/1",
         "setup/rootCommand": "machine.root-setup/1",
@@ -819,6 +827,7 @@ public enum Capability {
     public static let control: [String: String] = [
         "approvals/list": "approvals/1",
         "approvals/put": "approvals/1",
+        "artifacts/agent": "artifacts.agent/1",
         "artifacts/document": "artifacts.document/1",
         "artifacts/get": "artifacts/1",
         "artifacts/getPolicy": "artifacts.policy/1",
@@ -971,6 +980,7 @@ public enum Capability {
         "machines/joinRequests": "hosts.join/1",
         "machines/keep": "machines/1",
         "machines/lastHeard": "machines/1",
+        "machines/lastHeardAll": "machines.last-heard/1",
         "machines/link": "machines/1",
         "machines/list": "machines/2",
         "machines/listKept": "machines/2",

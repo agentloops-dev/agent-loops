@@ -7,6 +7,12 @@ import SwiftUI
 /// Tools, Work at once, Sessions, Policy, then the Agent Configuration pages that Settings has
 /// too (#754), which the rail shows as one row with the pages listed in its pane (#1076).
 /// What is only one folder's (disk space, worktrees) is Folder Settings' (`FolderSettingsSheet`).
+/// Project Settings of a folder's project at a pane, asked for from Work ▸ Next (#8278).
+struct ProjectSettingsAsk: Equatable {
+    var folder: FolderKey
+    var pane: ProjectSettingsPane
+}
+
 enum ProjectSettingsPane: String, Hashable, CaseIterable, Identifiable {
     case general
     /// The Tasks, Code review and CI slots (#2669), and the folder's other connector slots.
@@ -558,18 +564,23 @@ private struct ProjectGeneralPane: View {
 }
 
 /// Project Settings ▸ Autopilot (#5904, epic #5897): Off, Only high priority or On, with what it
-/// did last. Turning it on asks once. Work ▸ Next is on the web page, so See what waits opens it
-/// there, and only when this Mac can open the web page (#4937).
+/// did last. Turning it on asks once. What is waiting is drawn here (#8211); the queue is Work ▸ Next.
 private struct ProjectAutopilotPane: View {
     @Environment(AppModel.self) private var model
-    @Environment(\.openWebPlace) private var openWebPlace
     let summary: DaemonAPI.FolderSummary
     let openLimits: () -> Void
 
     @State private var status: DaemonAPI.AutopilotStatus?
+    /// The newest activity line (#8185), when the log has one.
+    @State private var latest: DaemonAPI.AutopilotLogEntry?
     @State private var readAt: Date?
     @State private var problem: String?
     @State private var asking: DaemonAPI.AutopilotMode?
+
+    private var decision: String? {
+        guard let latest, let status else { return nil }
+        return WorkNext.latestDecision(latest, lastRun: status.mode == .off ? nil : status.lastRunAt)
+    }
 
     private var offline: Bool { model.hosts.isOffline(summary.host) }
     private var supported: Bool { model.host(summary.host, has: Capability.autopilot1) }
@@ -601,12 +612,15 @@ private struct ProjectAutopilotPane: View {
                             if let problem {
                                 Text(problem).foregroundStyle(StateTint.attention.style(or: .secondary))
                             } else if let status {
-                                HStack(spacing: 6) {
+                                VStack(alignment: .leading, spacing: 2) {
                                     Text(mode == .off ? AutopilotWords.offLine : AutopilotWords.lastRunLine(status))
-                                    if mode != .off, let openWebPlace {
-                                        Text("·")
-                                        Button(AutopilotWords.seeWhatWaits + " ▸") { seeWhatWaits(openWebPlace) }
-                                            .buttonStyle(.link)
+                                    if let decision {
+                                        Text(decision).lineLimit(2)
+                                    }
+                                    if mode != .off {
+                                        ForEach(Array(WorkNext.statusLines(status).enumerated()), id: \.offset) { _, line in
+                                            Text(line).lineLimit(1)
+                                        }
                                     }
                                 }
                                 .foregroundStyle(.secondary)
@@ -638,6 +652,7 @@ private struct ProjectAutopilotPane: View {
         guard supported else { return }
         do {
             status = try await model.autopilotStatus(in: summary.key)
+            latest = (try? await model.autopilotLog(in: summary.key))?.entries.first
             readAt = Date()
             problem = nil
         } catch {
@@ -652,14 +667,6 @@ private struct ProjectAutopilotPane: View {
             problem = nil
         } catch {
             problem = model.describe(error)
-        }
-    }
-
-    private func seeWhatWaits(_ open: OpenWebPlace) {
-        Task {
-            let place = "/work/next?folder=" + (summary.folder.folder.path
-                .addingPercentEncoding(withAllowedCharacters: .alphanumerics) ?? "")
-            if let why = await open.run(place) { problem = why }
         }
     }
 }

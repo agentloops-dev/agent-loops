@@ -544,7 +544,8 @@ func (d *Daemon) keepEstimatesLocked() {
 	for k, c := range f.Nodes {
 		start := lineage.StartOf(c)
 		if c.Node.Kind != lineage.KindIssue || start == nil || c.Resolved == nil ||
-			(c.Level != nil && *c.Level == "epic") || (c.Estimate != nil && c.Estimate.CycleTimeSeconds != nil) {
+			(c.Level != nil && *c.Level == "epic") ||
+			(c.Estimate != nil && (c.Estimate.CycleTimeSeconds != nil || c.Estimate.SetBy != nil)) {
 			continue
 		}
 		if parents == nil {
@@ -783,7 +784,8 @@ func (d *Daemon) lineageEstimate(ctx context.Context, r wire.LineageEstimateRequ
 // before #4525, with no cycleTimeSeconds, is made again too (the backfill).
 func (d *Daemon) keptEpic(history []lineage.Past, nodes []wire.LineageCostNode, own wire.LineageCostNode, haveOwn bool,
 	of wire.LineageNode, labels []string, children []lineage.EpicChild) *wire.LineageEstimateKept {
-	if haveOwn && own.Estimate != nil && own.Estimate.MatchedBy == nil && own.Estimate.CycleTimeSeconds != nil {
+	if haveOwn && own.Estimate != nil && own.Estimate.MatchedBy == nil &&
+		(own.Estimate.CycleTimeSeconds != nil || own.Estimate.SetBy != nil) {
 		return own.Estimate
 	}
 	in := map[wire.LineageNode]bool{of: true}
@@ -800,11 +802,16 @@ func (d *Daemon) keptEpic(history []lineage.Past, nodes []wire.LineageCostNode, 
 		return nil
 	}
 	kept := lineage.KeepEpic(history, of, labels, children, *start)
-	if haveOwn && (own.Estimate == nil || !reflect.DeepEqual(kept, *own.Estimate)) {
-		d.workMu.Lock()
-		d.keepEstimateLocked(costKey(of), kept)
+	d.workMu.Lock()
+	defer d.workMu.Unlock()
+	key := costKey(of)
+	current, exists := d.costLedgerLocked().Nodes[key]
+	if current.Estimate != nil && current.Estimate.SetBy != nil {
+		return current.Estimate
+	}
+	if exists && (current.Estimate == nil || !reflect.DeepEqual(kept, *current.Estimate)) {
+		d.keepEstimateLocked(key, kept)
 		d.costChangedLocked()
-		d.workMu.Unlock()
 	}
 	return &kept
 }
@@ -827,6 +834,7 @@ func (d *Daemon) registerLineageCost() {
 	On(d, wire.CallLineageEstimate, func(ctx context.Context, _ *Client, r wire.LineageEstimateRequest) (wire.LineageEstimate, error) {
 		return d.lineageEstimate(ctx, r)
 	})
+	On(d, wire.CallLineageSetEpicEstimate, d.setEpicEstimate)
 	On(d, wire.CallLineageForecast, func(ctx context.Context, _ *Client, r wire.LineageForecastRequest) (wire.LineageForecast, error) {
 		return d.lineageForecast(ctx, r)
 	})

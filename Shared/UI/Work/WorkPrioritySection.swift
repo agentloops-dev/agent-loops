@@ -148,7 +148,8 @@ struct WorkPrioritySection: View {
 /// submenu (High, Medium, None, Low, a check on the row's own) and an On hold toggle, each where the
 /// row's forge sets it and its machine writes. A choice writes at once, as the side panel's do (#6092).
 struct WorkRowPriorityMenu: View {
-    let row: WorkList.Row
+    let priority: String?
+    let onHold: Bool
     let sets: (priority: Bool, hold: Bool)
     let setPriority: (String?) -> Void
     let setHold: (Bool) -> Void
@@ -160,7 +161,7 @@ struct WorkRowPriorityMenu: View {
                     Button {
                         setPriority(choice)
                     } label: {
-                        if choice == row.priority?.lowercased() {
+                        if choice == priority?.lowercased() {
                             Label(WorkPrioritySection.words(choice), icon: "checkmark")
                         } else {
                             Text(WorkPrioritySection.words(choice))
@@ -170,7 +171,7 @@ struct WorkRowPriorityMenu: View {
             }
         }
         if sets.hold {
-            Toggle("On hold", isOn: Binding(get: { row.onHold }, set: setHold))
+            Toggle("On hold", isOn: Binding(get: { onHold }, set: setHold))
         }
     }
 }

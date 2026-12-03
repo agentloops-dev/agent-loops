@@ -40,6 +40,12 @@ func (s *Stamp) UnmarshalJSON(b []byte) error {
 // Encode is ControlRecords.encoder: pretty, keys sorted, slashes and HTML characters as
 // they are.
 func Encode(v any) ([]byte, error) {
+	return EncodeIndented(v, "")
+}
+
+// EncodeIndented is Encode with a prefix on each line after the first, for values
+// embedded in an already indented record.
+func EncodeIndented(v any, prefix string) ([]byte, error) {
 	raw, err := json.Marshal(v)
 	if err != nil {
 		return nil, err
@@ -55,7 +61,7 @@ func Encode(v any) ([]byte, error) {
 	var out bytes.Buffer
 	e := json.NewEncoder(&out)
 	e.SetEscapeHTML(false)
-	e.SetIndent("", "  ")
+	e.SetIndent(prefix, "  ")
 	if err := e.Encode(generic); err != nil {
 		return nil, err
 	}

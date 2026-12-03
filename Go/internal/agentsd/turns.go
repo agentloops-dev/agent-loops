@@ -911,7 +911,7 @@ func (l *live) turn() bool {
 	// On an org account, the relay's count of the provider's answers goes beside what the
 	// runtime says (#999, FR-019), also from a runtime that says nothing.
 	d.recordTurnUsage(l.id, r)
-	return l.endAnsweredTurn(a, r)
+	return l.endAnsweredTurn(a, s, r)
 }
 
 // turnDoneSignal is closed when the turn in flight is stopped or ends; nil outside a turn.
@@ -1247,7 +1247,7 @@ func (d *Daemon) recordTurnUsage(id wire.UUID, r sdk.PromptResponse) {
 
 // endAnsweredTurn ends a turn the runtime answered. It returns whether the queue goes
 // on, as turn does.
-func (l *live) endAnsweredTurn(a *wire.Agent, r sdk.PromptResponse) bool {
+func (l *live) endAnsweredTurn(a *wire.Agent, s *acp.Session, r sdk.PromptResponse) bool {
 	d := l.d
 	// What the ending says about the runtime's allowance (052): its typed failure, on the
 	// answer or on an update during the turn, paid overage begun, or a refusal said in
@@ -1271,6 +1271,12 @@ func (l *live) endAnsweredTurn(a *wire.Agent, r sdk.PromptResponse) bool {
 		d.noteFailure(l.id, a.RuntimeID, failure)
 	}
 	lim := classifyLimit(a.RuntimeID, failure, window, nil, "", said)
+	if a.RuntimeID == "codex" && lim.kind == limitSpent && codexPremiumRefusal(s, failure) {
+		// The runtime's note already explains the refusal. Keep this turn's failure
+		// local so other routes stay eligible and account recovery is not scheduled.
+		d.end(l, wire.AgentStateStopped, wire.EndedReasonRuntimeError)
+		return false
+	}
 	worked := r.StopReason == sdk.StopReasonEndTurn && !failed
 	if why, ok, retryAt := d.applyLimit(l, lim, worked); ok {
 		d.end(l, wire.AgentStateStopped, why)

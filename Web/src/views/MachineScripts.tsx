@@ -1,6 +1,8 @@
 import { useEffect, useState } from "preact/hooks";
 import type { Store } from "../model/store";
 import type { ControlMachine, MachineSetupStep, SetupRootCommand, SetupRootLog, SetupScript } from "../protocol/generated";
+import { Failure } from "../protocol/generated";
+import { CallFailed } from "../wire/link";
 import { Capability } from "../protocol/capabilities.generated";
 import { describe } from "../model/errors";
 import { rootCommandAfter, rootCommandLead, rootSudoWarning } from "../model/machineSetup";
@@ -168,5 +170,38 @@ export function RootSetupActions({ store, row, failed = false }: { store: Store;
         </Modal>
       )}
     </div>
+  );
+}
+
+/** The script a set-up step runs, by its name: root.sh for Root set-up, setup.sh for Your set-up (#7929). */
+export function stepScript(step: MachineSetupStep): "root" | "setup" | undefined {
+  return step.id === "root" ? "root" : step.id === "user" ? "setup" : undefined;
+}
+
+/** root.sh or setup.sh as a link on its step (#7929), as the Mac window's: `setup/open` opens the script on the Mac that
+ * keeps it, in its text editor, so it does not run. The web page has no editor for it, and writes no new one. */
+export function ScriptLink({ store, step }: { store: Store; step: MachineSetupStep }) {
+  const sender = store.macHostID.value;
+  const name = stepScript(step);
+  const [note, setNote] = useState<{ text: string; failed: boolean }>();
+  if (!name || !sender || !showsSetupScripts(store, sender, Capability.hostSetupOpen1)) return null;
+  const file = `${name}.sh`;
+  const open = async () => {
+    setNote(undefined);
+    try {
+      await store.link.call("setup/open", { script: name }, sender);
+      setNote({ text: `${file} is open in the text editor on your Mac.`, failed: false });
+    } catch (error) {
+      setNote({ text: error instanceof CallFailed && error.code === Failure.fileGone
+        ? `${file} is not on your Mac yet. Make it with New ${file} in Settings ▸ Machines ▸ Machine scripts there.`
+        : describe(error), failed: true });
+    }
+  };
+  return (
+    <span class="setup-script">
+      <button type="button" class="link" title={`Open ${file} to edit it on your Mac. It does not run.`}
+        aria-label={`Edit ${file}`} onClick={() => void open()}>{file}</button>
+      {note && <span class={note.failed ? "small failure" : "small quiet"} role={note.failed ? "alert" : "status"}> {note.text}</span>}
+    </span>
   );
 }

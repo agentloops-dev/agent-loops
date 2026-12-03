@@ -78,6 +78,32 @@ func (d *Daemon) registerSetupScripts() {
 		}
 		return result, err
 	})
+	// Off a Mac, macOpen says only a Mac can (mac_other.go), as mac/open does.
+	On(d, wire.CallSetupOpen, func(_ context.Context, _ *Client, p wire.SetupOpen) (wire.Empty, error) {
+		return wire.Empty{}, d.openSetupScript(p.Script, openInTextEditor)
+	})
+}
+
+// openInTextEditor opens a file in this Mac's default text editor: `open -t`, never the app that
+// opens a .sh, which can be a terminal that runs it.
+func openInTextEditor(path string) error { return macOpen("-t", path) }
+
+// openSetupScript is setup/open (#7929): root.sh or setup.sh, and no other file, from its link on
+// a set-up step, for editing. fileGone when it is not there: the web page cannot write one.
+func (d *Daemon) openSetupScript(name string, open func(string) error) error {
+	file, _, ok := setupScriptFile(name)
+	if !ok {
+		return &Error{Code: CodeInvalidParams, Message: "No set-up script is named " + name + "."}
+	}
+	folder := d.setupScriptsFolder()
+	if folder == "" {
+		return &Error{Code: wire.FailureFileGone, Message: "This machine has no home folder for scripts."}
+	}
+	path := filepath.Join(folder, file)
+	if err := present(path); err != nil {
+		return err
+	}
+	return open(path)
 }
 
 func (d *Daemon) setupScriptsFolder() string {

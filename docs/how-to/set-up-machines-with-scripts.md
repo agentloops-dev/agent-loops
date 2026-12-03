@@ -52,7 +52,8 @@ is there, and on a machine with no apt it only says so:
 # root.sh: runs once, as root, on each new machine's first boot, with bash -e.
 # It goes to the provider in clear: do not put a token here.
 # An example: the GitHub CLI, from GitHub's own package source.
-set -eu
+# -x writes each line to the log before it runs. A secret goes on stdin, never in a line.
+set -eux
 if command -v gh >/dev/null 2>&1; then
   gh --version
   exit 0
@@ -82,7 +83,8 @@ to `gh` on stdin only, so it is in no command line or log:
 # setup.sh: runs as your user on each new machine, after it joins, with bash -e.
 # It reads only the secrets named above, with agents-secret. Keep it safe to run again.
 # An example: sign gh in with the token GH_TOKEN from your Secrets.
-set -eu
+# -x writes each line to the log before it runs. A secret goes on stdin, never in a line.
+set -eux
 if ! command -v gh >/dev/null 2>&1; then
   echo "setup.sh: gh is not installed; root.sh installs it" >&2
   exit 1

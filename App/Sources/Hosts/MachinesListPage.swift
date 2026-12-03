@@ -27,12 +27,10 @@ struct MachinesListPage: View {
     @State private var stopping: (hosts: [MachineRef], names: [String])?
     /// Delete…, asked once the machines said what work on them is not pushed.
     @State private var deleting: (hosts: [MachineRef], question: String)?
-    /// Machine groups are in work (#7972): their filters show only with the flag on.
-    @AppStorage(FeatureFlag.machineGroups.key, store: WindowDefaults.store) private var groupsOn = false
     /// The person's machine groups' names by ID; nil from a control plane without them.
     @State private var groupNames: [String: String]?
 
-    private var showsGroups: Bool { groupsOn && groupNames != nil }
+    private var showsGroups: Bool { groupNames != nil }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
@@ -56,7 +54,7 @@ struct MachinesListPage: View {
             guard !Task.isCancelled else { return }
             await read(choice)
         }
-        .task(id: groupsOn) { await readGroups() }
+        .task { await readGroups() }
         // The control plane's level, read again as the page opens (#6591).
         .task(id: model.showsControlPlaneMachine) {
             if model.showsControlPlaneMachine, let control = model.controlRequests { await model.controlCapacity.read(control) }
@@ -141,7 +139,7 @@ struct MachinesListPage: View {
     }
 
     private func readGroups() async {
-        guard groupsOn, let control = model.controlRequests else {
+        guard let control = model.controlRequests else {
             groupNames = nil
             choice.group = nil
             choice.environment = nil

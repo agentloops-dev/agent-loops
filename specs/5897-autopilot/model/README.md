@@ -46,7 +46,7 @@ other starters, PRs and red main, for the progress runs.
 
 ## Results
 
-TLC ran with one worker on Linux with Java 21 (about 1.5 s each, including
+TLC ran with one worker on Linux with Java 21 (`Current` again on macOS for #8113; about 1.5 s each, including
 Java startup). A violation stops at its first counterexample, so its counts are
 those of the search up to it.
 
@@ -54,7 +54,7 @@ those of the search up to it.
 | --- | --- | --- | ---: | ---: | ---: |
 | `Fixed` | none (all four fixes) | Safety and `PauseHolds` hold (exit 0) | 4409 | 1348 | 21 |
 | `Progress` | none, no other starters | `ReadyStarts`, `StatusTells` hold (exit 0) | 54 | 37 | 9 |
-| `Current` | `RepairRow` (#8113), as the code is | Safety and `PauseHolds` hold (exit 0) | 4793 | 1476 | 21 |
+| `Current` | none, as the code is since #8113 | Safety and `PauseHolds` hold (exit 0) | 4409 | 1348 | 21 |
 | `OwnLanes` | lanes not counted | `LimitHolds` violated (exit 12) | 41 | 30 | 8 |
 | `Race` | check, then start | `LimitHolds` violated (exit 12) | 87 | 48 | 5 |
 | `Pause` | lanes ignore the pause | `PauseHolds` violated (exit 13) | 123 | 65 | 5 |
@@ -76,12 +76,12 @@ a lost ready lane across the crash. The crash falls between `startFor` and
 | #8112 Autopilot's limit check and its start are not one step | Wake, Choose a, OtherStart, StartSession a | `Race` |
 | #8113 A crash between Autopilot's start and its note leaves the status wrong | Wake, Choose a, StartSession a, Crash, Restart, then every run skips a | `Status` |
 
-`Fixed` is not today's Go. It becomes true when the four bugs are fixed, and
-`Current` is today's Go: since #8110, #8111 and #8112 it sets `CountsOwnLanes`,
-`LanesHonourPause` and `CheckAtomic` to `TRUE`; only `RepairRow` (#8113) is still
-`FALSE`. `TestAutopilotStartRechecksLimit` replays the `Race` counterexample
-against the Go, and `TestAutopilotLanesHonourMainPause` the `Pause` one: no lane
-starts while the `main` row is paused.
+`Current` is today's Go: since #8110, #8111, #8112 and #8113 it sets `CountsOwnLanes`,
+`LanesHonourPause`, `CheckAtomic` and `RepairRow` to `TRUE`, the same fixes as `Fixed`.
+`TestAutopilotStartRechecksLimit` replays the `Race` counterexample
+against the Go, `TestAutopilotLanesHonourMainPause` the `Pause` one (no lane
+starts while the `main` row is paused), and `TestAutopilotRepairsALostStartedRow`
+the `Status` one (the next lane run writes the lost `started` row).
 
 ## Map to the Go code
 
@@ -91,7 +91,7 @@ starts while the `main` row is paused.
 | `Choose` | [`autopilotLanes`](../../../Go/internal/agentsd/autopilotlanes.go) takes the top row of `forge/next` that is not taken (`takenIssues` reads live sessions' `WorksOn` and labels) and reads `autopilotRoom.wait`, which waits with `main red` while the paused `main` row stands (`mainRed`, #8111). `autopilotStray` gives no lane to a child of an epic whose row is paused. |
 | `StartSession` | `autopilotStartLane` calls `startWithinLimits`, which checks the folder's limits and reserves the place under `queueMu` (`CheckAtomic = TRUE`, #8112), then `startFor`, which saves the agent record. `helpersIn` counts the lane (#8110). |
 | `Note` | `autopilotNote` rewrites `autopilot-status.json` and raises `autopilot.started`. |
-| `Crash`, `Restart` | The loop's memory goes; `autopilot-status.json` and the agent records stay. Startup does not repair a row (#8113). |
+| `Crash`, `Restart` | The loop's memory goes; `autopilot-status.json` and the agent records stay. Each lane run first calls `autopilotRepair`, which writes the `started` row (and `autopilot.started`, once) of each live lane that `isAutopilotLane` says Autopilot started and whose row does not name it (`RepairRow = TRUE`, #8113). A lead's restart is counted before its start, and taken back when the start fails, so a crash between them cannot pass the cap. |
 | `OtherStart` | [`startSession`](../../../Go/internal/agentsd/helperstart.go) checks the limit and reserves its place before `startFor`. |
 | `FlipRed`, `OpenPR`, `Merge` | The forge and CI. `autopilotOpenPRs` reads the PR count (-1 for an unread count holds nothing back). |
 

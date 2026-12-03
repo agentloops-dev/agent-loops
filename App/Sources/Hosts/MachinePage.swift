@@ -22,6 +22,8 @@ struct MachinePage: View {
     @State private var readAt: Date?
     /// Root set-up by hand, and root.log (#7159).
     @State private var rootSheet: RootSheet?
+    /// Why root.sh or setup.sh did not open from its step (#7929).
+    @State private var scriptProblem: String?
     @AppStorage(FeatureFlag.machineScripts.key, store: WindowDefaults.store) private var scriptsOn = false
 
     private var name: String { model.hosts.label(host) }
@@ -71,6 +73,9 @@ struct MachinePage: View {
                                             onRootLog: { rootSheet = .log },
                                             userSetup: model.showsMachineScripts(host) ? {
                                                 AnyView(MachineScriptsSection(host: host, row: row))
+                                            } : nil,
+                                            onOpenScript: model.showsMachineScriptsSettings && host != .mac ? { name in
+                                                Task { scriptProblem = await model.openSetupScript(name) }
                                             } : nil) {
                             MachineSignInCards(host: host)
                         }
@@ -135,6 +140,7 @@ struct MachinePage: View {
             }
         }
         .navigationTitle(name)
+        .heldProblem("The script can’t be opened", problem: { scriptProblem }, dismiss: { scriptProblem = nil })
         .sheet(item: $rootSheet) { shown in
             switch shown {
             case .command(let failed): RootCommandSheet(host: host, name: name, failed: failed).paperSheet()
@@ -403,7 +409,7 @@ struct MachineRow: View {
         let row = model.hosts.controlRows[host]
         let need = model.need(of: host)
         let state = need.map { MachineNeedWords.line($0, name: name, row: row) }
-        // Under an online machine with no state line: how many sessions run there (#5489).
+        // Under an online machine with no state line: how many sessions run, or wait, there (#5489, #8205).
         let actions = MachineRowActions.of(row, isThisMac: host == .mac)
         let dot = MachineDot.of(row, online: !model.hostUnreachable(host),
                                 starting: model.hostsBeingStarted.contains(host))

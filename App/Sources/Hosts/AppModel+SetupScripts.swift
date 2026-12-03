@@ -193,6 +193,29 @@ extension AppModel {
         flags.isOn(.machineScripts) && host(.mac, has: Capability.hostMachineSetup2)
     }
 
+    /// root.sh or setup.sh from its set-up step (#7929): opens this Mac's script for editing, as
+    /// Settings' Open does, never in a terminal, which would run it. A script that is not there
+    /// yet is written from the example first, as New root.sh does. Nil once open; else why not.
+    func openSetupScript(_ name: String) async -> String? {
+        let sender = hosts.label(.mac)
+        let scripts: DaemonAPI.SetupScripts
+        do {
+            scripts = try await readSetupScripts()
+        } catch let error as JSONRPCError {
+            return error.message
+        } catch {
+            return "\(sender) is offline, so its scripts can’t be read now."
+        }
+        guard let folder = scripts.folder else { return "\(sender) has no home folder for scripts." }
+        if scripts.script(name)?.present != true,
+           let problem = Self.writeExampleScript(name, folder: folder, readyMade: scripts.script(name)?.example),
+           !problem.hasSuffix("is there already.") {
+            return problem
+        }
+        MachineScriptsSettingsView.open(URL(fileURLWithPath: folder).appendingPathComponent(name + ".sh"))
+        return nil
+    }
+
     /// New root.sh and New setup.sh: writes the example into `folder` when there is no file of
     /// that name, and never over one: `readyMade`, the host's from the pinned dotagents (#7461),
     /// else the app's own. Nil once written; else why not.

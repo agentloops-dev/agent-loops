@@ -31,6 +31,11 @@ struct WorkView: View {
                 WorkGoalsPage(model: model, selection: model.workLists.timeline)
             } else if place.kind == .lanes {
                 WorkLanesPage(model: model, selection: model.workLists.timeline)
+            } else if place.kind == .next {
+                // Not a forge list: the subscript would read `reports/nodes` of kind `next` (#8211).
+                WorkNextPage(model: model)
+            } else if place.kind == .autopilot {
+                WorkAutopilotPage(model: model)
             } else {
                 WorkListPane(model: model, kind: place.kind, list: model.workLists[place.kind]).id(place.kind)
             }
@@ -96,6 +101,8 @@ extension WorkList.Kind {
         case .timeline: "timeline.selection"
         case .goals: "target"
         case .lanes: "rectangle.split.3x1"
+        case .next: "list.number"
+        case .autopilot: "clock.arrow.circlepath"
         }
     }
 
@@ -108,6 +115,8 @@ extension WorkList.Kind {
         case .timeline: "Your epics in time: when each started, what closed, and when it is forecast to close"
         case .goals: "Goals and their issue counts"
         case .lanes: "Lanes and their ordered issues"
+        case .next: "The epics Autopilot works on, in the order it starts them, and why each one waits"
+        case .autopilot: "What Autopilot started, paused, resumed or skipped, and why"
         }
     }
 }
@@ -124,9 +133,6 @@ private struct WorkListPane: View {
     @Environment(\.openSettings) private var openSettings
     @State private var showsLineageGraph = false
     #endif
-    /// Next ↗ on the Issues list (#5691): set only while this Mac can open the web page (#4937).
-    @Environment(\.openWebPlace) private var openWebPlace
-    @State private var nextProblem: String?
     /// The list's state lives in the model (#3257), so an item's page can go through it and Back finds it as it was.
     @Bindable var list: WorkListState
 
@@ -165,9 +171,6 @@ private struct WorkListPane: View {
                 }
             }
             #endif
-            if kind == .issue, let openWebPlace {
-                ToolbarItem(placement: .primaryAction) { nextLink(openWebPlace) }
-            }
             if !compact {
                 ToolbarItem(placement: .primaryAction) {
                     WorkRefreshButton(running: list.reading || list.loadingMore) { list.asked += 1 }
@@ -191,18 +194,6 @@ private struct WorkListPane: View {
         }
         #endif
         .onChange(of: model.workProjects, initial: true) { _, projects in list.projects = projects }
-    }
-
-    /// **Next ↗** (#5691): Work ▸ Next on the web page, for the Project filter's project, else the
-    /// only one. A Web + Mac link (#4937, Lead role, #5290): the Remote sets no `openWebPlace`.
-    private func nextLink(_ open: OpenWebPlace) -> some View {
-        let projects = list.projectRepos.map(\.project)
-        let project = projects.first { $0.id == list.filter.project } ?? (projects.count == 1 ? projects.first : nil)
-        return Button("\(NextLink.title) ↗") {
-            Task { nextProblem = await open.run(NextLink.place(project: project)) }
-        }
-        .help(NextLink.help)
-        .heldProblem(NextLink.cannotOpen, problem: { nextProblem }, dismiss: { nextProblem = nil })
     }
 
     /// The filter bar (lists.md section 1): the search field, Project, State, Repo, Label,
@@ -364,7 +355,7 @@ private struct WorkRowsList: View {
     @ViewBuilder
     private func priorityMenu(_ ref: String) -> some View {
         if let row = list.all.first(where: { $0.id == ref }) {
-            WorkRowPriorityMenu(row: row, sets: list.setsPriority(row, model: model),
+            WorkRowPriorityMenu(priority: row.priority, onHold: row.onHold, sets: list.setsPriority(row, model: model),
                                 setPriority: { list.set(priority: $0, on: row, model: model) },
                                 setHold: { list.set(hold: $0, on: row, model: model) })
         }

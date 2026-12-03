@@ -342,6 +342,8 @@ final class RemoteModel {
     /// What `machines/list` last said, so the folder list can name each host (058, frame H).
     /// Empty when this phone is not a client of a control plane.
     var controlHosts: [DaemonAPI.ControlMachine] = []
+    /// Host notes heard since this phone connected, so an older list or start does not cover them (#8205).
+    var hostNotes = HostRowNotes()
     /// The host this phone's own connection reaches. Its folders are stamped `.mac`.
     var controlHome: MachineRef?
     /// Work's places (#3256), as the window keeps them: the list or the item's page open, and

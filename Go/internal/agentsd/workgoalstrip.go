@@ -64,8 +64,11 @@ func (d *Daemon) workGoalStrip(project string) wire.WorkGoalStrip {
 	sessions := d.issueSessions()
 	for _, goal := range goals {
 		summary := goalSummary(goal, members[goal.Ref], blockers, graph.Resolved)
-		summary.Description, summary.Document = texts[goal.Ref].fields()
+		summary.Description, summary.Document, summary.DocRef = texts[goal.Ref].fields()
 		summary.Issues = withSessions(goalIssues(st, members[goal.Ref], blockers, graph.Resolved), sessions)
+		if summary.Unresolved == 0 {
+			summary.ReadyCount = goalReadyCount(summary.Issues, blockers, graph.Resolved)
+		}
 		out.Goals = append(out.Goals, summary)
 	}
 	slices.SortFunc(out.Goals, func(a, b wire.WorkGoalSummary) int {
@@ -193,6 +196,26 @@ func goalIssues(st lineage.Store, issues []wire.LineageNode, blockers map[wire.L
 	return out
 }
 
+// goalReadyCount uses the same snapshots and background resolver as the issue rows.
+func goalReadyCount(issues []wire.WorkLaneIssue, blockers map[wire.LineageNode][]wire.LineageNode,
+	resolved map[string]wire.LineageResolved,
+) *int64 {
+	var ready int64
+	for _, row := range issues {
+		if !canCountAsReady(row) {
+			continue
+		}
+		node := wire.LineageNode{Kind: lineage.KindIssue, Ref: row.Ref}
+		if slices.ContainsFunc(blockers[node], func(n wire.LineageNode) bool {
+			return deref(resolved[n.Ref].State) == ""
+		}) {
+			return nil
+		}
+		ready++
+	}
+	return &ready
+}
+
 // issueSessions are the sessions on this machine that are not archived, by the issue each works
 // on or is labelled with (lower case), as forge/next counts an issue taken (#8027).
 func (d *Daemon) issueSessions() map[string][]wire.WorkLaneSession {
@@ -220,7 +243,9 @@ func (d *Daemon) issueSessions() map[string][]wire.WorkLaneSession {
 		}
 	}
 	for _, list := range out {
-		slices.SortFunc(list, func(a, b wire.WorkLaneSession) int { return cmp.Or(cmp.Compare(a.Title, b.Title), cmp.Compare(a.ID, b.ID)) })
+		slices.SortFunc(list, func(a, b wire.WorkLaneSession) int {
+			return cmp.Or(cmp.Compare(a.Title, b.Title), cmp.Compare(a.ID, b.ID))
+		})
 	}
 	return out
 }

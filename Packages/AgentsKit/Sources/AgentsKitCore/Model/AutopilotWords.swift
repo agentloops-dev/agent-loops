@@ -11,11 +11,9 @@ public enum AutopilotWords {
     public static let askDetail = "Autopilot starts paid agent work with no press from you, within these limits."
     public static let turnOn = "Turn on"
     public static let changeLimits = "Change limits"
-    public static let seeWhatWaits = "See what waits"
     public static let never = "Autopilot has not run in this folder yet."
     public static let offLine = "Autopilot is off: it starts nothing."
     public static let tooOld = "This machine's agents are too old to run Autopilot. Update them first."
-    public static let cannotOpen = "Agents can’t open Work ▸ Next"
 
     public static func title(of mode: DaemonAPI.AutopilotMode) -> String {
         switch mode {
