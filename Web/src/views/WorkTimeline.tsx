@@ -270,7 +270,7 @@ export function WorkTimeline({ store }: { store: Store }) {
   const laneHosts = hosts.filter((host) => selectedHosts.has(host.id) && store.has(host.id, Capability.workLaneBoard1));
   const lanes = useLaneBoard(store, selected?.id ?? "", laneHosts.map((host) => host.id).join(","), asked.value);
   useEffect(() => { void loadTimeline(store); }, [asked.value, project.value, board.value, range.value, held.value, anchor.value, hostKey, projectKey]);
-  useEffect(() => { void loadBoards(store); }, [hostKey]);
+  useEffect(() => { void loadBoards(store); }, [hostKey, store.readsUp.value]);
   // A machine sent new lineage to the control plane (#4276): the sessions again, no polling.
   const lineageChanges = store.lineageChanges.value;
   useEffect(() => {
