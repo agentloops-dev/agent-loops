@@ -198,16 +198,37 @@ func (l Ledger) Enroll(ctx context.Context, host string, owners []string, limits
 		if r.Active {
 			return !ready, nil
 		}
-		if policy, allReady := r.policyFromOwners(owners); allReady {
-			r.Limits, r.Active = policy, true
+		if r.activate(owners) {
 			return true, nil
 		}
 		return !ready, nil
 	})
 }
 
+// activate starts the ledger when every owner in the list is ready.
+func (r *Record) activate(owners []string) bool {
+	policy, allReady := r.policyFromOwners(owners)
+	if !allReady || len(owners) == 0 {
+		return false
+	}
+	r.Limits, r.Active = policy, true
+	return true
+}
+
+// Activate starts a preparing ledger once every machine in owners has enrolled. The
+// control plane lists only the machines that are online: one that is offline or has
+// never enrolled must not hold the project (#8224). It enrolls when it connects.
+func (l Ledger) Activate(ctx context.Context, owners []string) error {
+	return l.update(ctx, func(r *Record) (bool, error) {
+		if !r.Preparing || r.Active {
+			return false, nil
+		}
+		return r.activate(owners), nil
+	})
+}
+
 func (r *Record) importInventory(host string, inventory map[string]Claim) error {
-	if len(r.Ready) >= MaxSessions || len(r.Sessions)+len(inventory) > MaxSessions || r.Active && len(inventory) > 0 {
+	if len(r.Ready) >= MaxSessions || len(r.Sessions)+len(inventory) > MaxSessions {
 		return ErrTooMany
 	}
 	for id, claim := range inventory {
@@ -438,4 +459,10 @@ func (l Ledger) Configure(ctx context.Context, limits Limits) error {
 		r.Limits = limits
 		return changed, nil
 	})
+}
+
+// LinkLost is whether err says the control link is down or slow. A start that finds the
+// link lost waits as a pending start and tries again when it is back (#8224).
+func LinkLost(err error) bool {
+	return errors.Is(err, ErrNotConnected) || errors.Is(err, ErrNoAnswer)
 }

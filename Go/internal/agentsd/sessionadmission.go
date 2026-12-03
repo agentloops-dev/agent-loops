@@ -13,6 +13,7 @@ import (
 	"time"
 
 	"github.com/agentloops-dev/agent-loops/Go/internal/agentsd/store"
+	"github.com/agentloops-dev/agent-loops/Go/internal/controllink"
 	controlstore "github.com/agentloops-dev/agent-loops/Go/internal/controlplane/store"
 	"github.com/agentloops-dev/agent-loops/Go/internal/sessionadmission"
 	"github.com/agentloops-dev/agent-loops/Go/wire"
@@ -722,5 +723,13 @@ func admissionAskFailed(ctx context.Context, err error) error {
 	if errors.Is(err, context.DeadlineExceeded) || errors.Is(ctx.Err(), context.DeadlineExceeded) {
 		return sessionadmission.ErrNoAnswer
 	}
-	return sessionadmission.CauseOf(err)
+	if cause := sessionadmission.CauseOf(err); cause != sessionadmission.ErrUnavailable {
+		return cause
+	}
+	var refused *controllink.AskError
+	if errors.As(err, &refused) {
+		return sessionadmission.ErrUnavailable
+	}
+	// Not a refusal: the link dropped, or was never up (#8224).
+	return sessionadmission.ErrNotConnected
 }

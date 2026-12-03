@@ -909,6 +909,8 @@ func (d *Daemon) ControlUplinkChanged(up bool) {
 		// The secret operations the audit has not answered: the last run's too (#6464).
 		d.goJob("sendSecretOps", d.sendSecretOps)
 		d.goJob("deliver replacement notices", d.resumeReplacementNotices)
+		// Starts that waited for the link try again at once (#8224).
+		d.goJob("retry project admission", d.syncAdmission)
 	}
 	if !up || d.tellControl.Load() == nil {
 		return

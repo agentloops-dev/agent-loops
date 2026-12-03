@@ -1,7 +1,10 @@
 package agentsd
 
 import (
+	"context"
+	"encoding/json"
 	"errors"
+	"github.com/agentloops-dev/agent-loops/Go/internal/controllink"
 	"strings"
 	"testing"
 	"time"
@@ -264,5 +267,33 @@ func TestEventWaitGivesBackTheWorkingPlace(t *testing.T) {
 	must(t, err)
 	if confirm.Working != 1 || confirm.Claims[string(parent)].Working == "" || confirm.Claims[string(child)].Working != "" {
 		t.Fatalf("the parent must hold the one working place again: %#v", confirm)
+	}
+}
+
+// A control link that drops during a start is a wait, not a failure (#8224). A refusal
+// from the control plane is still a failure.
+func TestAdmissionCallTellsALostLinkFromARefusal(t *testing.T) {
+	fakeRuntimes(t)
+	d, _ := start(t, t.TempDir())
+	defer d.Shutdown()
+	scope := admissionScope{key: "k", project: "p", remote: true}
+	request := sessionadmission.Request{Operation: sessionadmission.Snapshot}
+	if _, err := d.admissionCall(scope, request); !sessionadmission.LinkLost(err) {
+		t.Fatalf("no link must be a wait: %v", err)
+	}
+	d.SetControlAsk(func(context.Context, string, any) (json.RawMessage, error) {
+		return nil, errors.New("the control plane did not answer")
+	})
+	if _, err := d.admissionCall(scope, request); !sessionadmission.LinkLost(err) {
+		t.Fatalf("a dropped link must be a wait: %v", err)
+	}
+	d.SetControlAsk(func(context.Context, string, any) (json.RawMessage, error) {
+		return nil, &controllink.AskError{Message: "not allowed"}
+	})
+	if _, err := d.admissionCall(scope, request); !errors.Is(err, sessionadmission.ErrUnavailable) {
+		t.Fatalf("a refusal must stay a failure: %v", err)
+	}
+	if !pendingStartWait(sessionadmission.ErrNotConnected) {
+		t.Fatal("a start that finds the link lost must wait as a pending start")
 	}
 }

@@ -57,6 +57,9 @@ func (l Ledger) Apply(ctx context.Context, host string, owners []string, request
 		r := request.Reservation
 		return Answer{}, l.CancelStart(ctx, host, r.Session, r.Token)
 	case Snapshot:
+		if err := l.Activate(ctx, owners); err != nil {
+			return Answer{}, err
+		}
 	default:
 		return Answer{}, ErrInvalid
 	}
