@@ -562,3 +562,40 @@ func TestRetrySetupRequestKeepsOfflineWork(t *testing.T) {
 		t.Fatalf("machine list did not show the new attempt: %+v", step)
 	}
 }
+
+// #8307: a runtimes step that installed some runtimes ends with a warning, the steps after it go
+// on, and a retry that installs them all clears the warning.
+func TestAPartialRuntimesStepWarnsAndASelectedRetryClearsIt(t *testing.T) {
+	t.Parallel()
+	now := time.Now()
+	st := newStoredSetup(now)
+	runSteps(t, st, now, setupSteps[:4]...)
+	if _, _, err := st.report(rep(wire.MachineSetupStepIDRuntimes, wire.MachineSetupStateRunning), now); err != nil {
+		t.Fatal(err)
+	}
+	warned, words := true, "This machine runs fewer runtimes. Not installed: antigravity: npm said 404. Installed: claude 1"
+	if _, _, err := st.report(wire.MachineSetupReport{Step: wire.MachineSetupStepIDRuntimes, State: wire.MachineSetupStateDone, Detail: &words, Warning: &warned}, now); err != nil {
+		t.Fatal(err)
+	}
+	runSteps(t, st, now, wire.MachineSetupStepIDProjects, wire.MachineSetupStepIDSignIn)
+	if st.failed() {
+		t.Fatal("a partial runtimes step failed the set-up")
+	}
+	row := st.step(wire.MachineSetupStepIDRuntimes)
+	if row.State != wire.MachineSetupStateDone || !row.Warning || row.Detail != words {
+		t.Fatalf("runtimes = %+v", row)
+	}
+	if !st.retry(wire.MachineSetupStepIDRuntimes) {
+		t.Fatal("the warned runtimes step could not be retried")
+	}
+	if _, _, err := st.report(rep(wire.MachineSetupStepIDRuntimes, wire.MachineSetupStateRunning), now); err != nil {
+		t.Fatal(err)
+	}
+	clear := false
+	if _, _, err := st.report(wire.MachineSetupReport{Step: wire.MachineSetupStepIDRuntimes, State: wire.MachineSetupStateDone, Warning: &clear}, now); err != nil {
+		t.Fatal(err)
+	}
+	if st.step(wire.MachineSetupStepIDRuntimes).Warning {
+		t.Fatal("a retry that installed every runtime kept the warning")
+	}
+}
