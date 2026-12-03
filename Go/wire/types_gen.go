@@ -1784,6 +1784,27 @@ type AutoSkip struct {
 	Reason string `json:"reason"`
 }
 
+// An epic's spend against its kept estimate, in one currency (#8278). Autopilot pauses the epic at pauseAt times its estimate, and resumes it below that.
+type AutopilotBudget struct {
+	// USD when the estimate has dollars.
+	Currency string `json:"currency"`
+
+	// What the epic and its children cost so far.
+	Spent float64 `json:"spent"`
+
+	// The kept estimate.
+	Estimate float64 `json:"estimate"`
+
+	// The agents' time at work so far.
+	SpentSeconds *float64 `json:"spentSeconds,omitzero"`
+
+	// The kept estimate's time at work.
+	EstimateSeconds *float64 `json:"estimateSeconds,omitzero"`
+
+	// The multiple of the estimate that Autopilot pauses the epic at (2).
+	PauseAt float64 `json:"pauseAt"`
+}
+
 // The newest Autopilot decisions for a folder (#8185): at most 500 entries, the newest first, covering the last 200 runs. A run that started nothing is one entry, and only when its reason changed.
 type AutopilotLog struct {
 	Entries []AutopilotLogEntry `json:"entries"`
@@ -1847,6 +1868,26 @@ type AutopilotResumeRequest struct {
 	Ref string `json:"ref"`
 }
 
+// What the folder and the machine allow Autopilot now (#8278), as its run looks at them.
+type AutopilotRoom struct {
+	// Sessions started by sessions or by Autopilot that run now, with the ones still starting.
+	Working int64 `json:"working"`
+
+	// The folder's limit on running sessions started by sessions.
+	MostWorking int64 `json:"mostWorking"`
+
+	// The running sessions that use the places, the oldest first.
+	Places []UUID `json:"places"`
+
+	// The repo's open pull requests that are not drafts; absent when the forge could not be read.
+	OpenPRs *int64 `json:"openPRs,omitzero"`
+
+	// The open-PR limit: the folder's most sessions not archived.
+	MostOpenPRs int64 `json:"mostOpenPRs"`
+
+	Capacity CapacityLevel `json:"capacity"`
+}
+
 type AutopilotRow struct {
 	// The issue or epic, as the forge names it (#123).
 	Ref string `json:"ref"`
@@ -1858,10 +1899,16 @@ type AutopilotRow struct {
 	// Why it waits or is paused: one of `limit running`, `limit open-prs`, `capacity near`, `capacity full`, `on hold`, `blocked by #n`, `paused: main red`, `paused: over budget`, `mode high`. Empty when it started.
 	Reason string `json:"reason"`
 
-	// The session Autopilot started for it; absent until it started one.
+	// The session Autopilot started for it; absent until it started one. For an epic whose lead keeps stopping, its last lead; for main, the open Fix main session (#8278).
 	Session *UUID `json:"session,omitzero"`
 
 	Since Date `json:"since"`
+
+	// An epic paused over budget: its spend against its estimate (#8278).
+	Budget *AutopilotBudget `json:"budget,omitzero"`
+
+	// For main red: the newest failed run of main on the forge (#8278).
+	URL *string `json:"url,omitzero"`
 }
 
 // A lead is for an epic; a lane is for an issue.
@@ -1890,6 +1937,9 @@ type AutopilotStatus struct {
 
 	// The newest 100 rows, the newest first.
 	Rows []AutopilotRow `json:"rows"`
+
+	// What the folder and the machine allow now (#8278): places working, open PRs and capacity. Absent when Autopilot is off.
+	Room *AutopilotRoom `json:"room,omitzero"`
 }
 
 type BackgroundItem struct {

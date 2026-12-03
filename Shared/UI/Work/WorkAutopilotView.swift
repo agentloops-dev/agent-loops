@@ -53,6 +53,10 @@ struct WorkAutopilotPage: View {
     @State private var reading = false
     @State private var read = false
     @State private var asked = 0
+    /// The epic Raise estimate… is open for (#8278), and why the last raise failed.
+    @State private var raising: RaiseAsk?
+    @State private var fixProblem: String?
+    @Environment(\.openURL) private var openURL
 
     var body: some View {
         let projects = model.workProjects
@@ -66,16 +70,19 @@ struct WorkAutopilotPage: View {
                 .padding(.horizontal, 16)
                 .padding(.top, 6)
             bar(projects, epics: WorkNext.activityEpics(entries))
+            if let fixProblem {
+                PaneBanner(tone: .failure, fixProblem) {
+                    Button("Dismiss") { self.fixProblem = nil }.buttonStyle(.paper)
+                }
+                .paneBannerInset()
+                .padding(.bottom, 6)
+            }
             Divider()
             middle(projects: projects, shown: shown)
             WorkPageBar(state: footer(projects), count: held?.log != nil ? WorkLook.pageCount(shown.count, "run") : nil,
                         read: held?.logRead) { asked += 1 }
         }
-        .toolbar {
-            ToolbarItem(placement: .primaryAction) {
-                WorkRefreshButton(running: reading) { asked += 1 }
-            }
-        }
+        .refreshAndRaise(reading: reading, raising: $raising, refresh: { asked += 1 }, raise: raise)
         .task(id: "\(asked) \(project) \(model.forgeMachines.map(\.id.rawValue).joined(separator: ","))") { await load() }
         .task {
             while !Task.isCancelled {
@@ -156,7 +163,11 @@ struct WorkAutopilotPage: View {
                 TableColumn("Why") { item in
                     HStack(spacing: 8) {
                         Text(WorkNext.activityWhy(item.entry)).lineLimit(2)
-                        if let session = item.entry.session {
+                        // The same fix as on Next (wireframes v2, #8278), else the session it started.
+                        if let fix = WorkNext.activityFix(item.entry, status: held?.status) {
+                            FixButtons(fixes: [fix], room: held?.status.room, title: model.workSessionTitle,
+                                       openSession: model.openWorkSession, prominent: false, act: act)
+                        } else if let session = item.entry.session {
                             Button(WorkNext.sessionTitle) { model.openWorkSession(session) }
                                 .buttonStyle(.borderless)
                                 .help("Open the session Autopilot started")
@@ -165,6 +176,27 @@ struct WorkAutopilotPage: View {
                 }
             }
         }
+    }
+
+    /// A line's fix: Raise estimate… opens its sheet; the rest open a place.
+    private func act(_ fix: WorkNext.Fix) {
+        if case let .raiseEstimate(ref) = fix {
+            guard let budget = WorkNext.autopilotRow(held?.status, ref)?.budget else { return }
+            raising = RaiseAsk(ref: ref, title: "", progress: nil, budget: budget)
+            return
+        }
+        WorkNext.open(fix, model: model, folder: held?.folder, openURL: openURL)
+    }
+
+    private func raise(_ ask: RaiseAsk, _ dollars: Double, _ hours: Double) async {
+        guard let held else { return }
+        fixProblem = nil
+        do {
+            if let after = try await held.raise(ask, dollars: dollars, hours: hours, model: model) { self.held = after }
+        } catch {
+            fixProblem = WorkNext.fixFailed(.raiseEstimate(ref: ask.ref), ref: ask.ref, WorkList.failureWords(error))
+        }
+        asked += 1
     }
 
     private func load() async {

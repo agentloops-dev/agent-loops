@@ -478,6 +478,14 @@ struct ContentView: View {
             }
             showWhatWasAskedFor()
         }
+        // A fix on Work ▸ Next (#8278): the folder's Project Settings at a pane, over Work.
+        .onChange(of: model.projectSettingsAsked) {
+            guard let ask = model.projectSettingsAsked else { return }
+            model.projectSettingsAsked = nil
+            if model.selectedFolderKey != ask.folder { model.select(ask.folder) }
+            requests.folderSettings = nil
+            requests.projectSettings = ask.pane
+        }
         // The project's settings or one folder's, over whatever the window is showing (066, #3280).
         .settingsSheets(requests)
         // Help ▸ Report a Problem… (#3718).

@@ -152,7 +152,9 @@ public enum WorkNext {
     public static func strip(_ status: DaemonAPI.AutopilotStatus?, now: Date = Date()) -> Strip? {
         guard let status else { return nil }
         if status.mode == .off { return Strip(text: "Autopilot: Off · nothing starts on its own", paused: false) }
-        let paused = status.rows.filter { $0.state == .paused }.min { $0.since < $1.since }
+        // An epic's own pause (over budget, a lead that keeps stopping) is on its row, with its fix (#8278); the strip
+        // says only a pause of the whole folder, as main red.
+        let paused = status.rows.filter { $0.state == .paused && !epicPause($0.reason) }.min { $0.since < $1.since }
         if let paused {
             let reason = pausedReason(paused.reason)
             return Strip(text: "Paused: \(reason) for \(span(paused.since, now: now))", paused: true)
@@ -196,7 +198,10 @@ public enum WorkNext {
         let on = status.map { $0.mode != .off } ?? false
         let found = on ? autopilotRow(status, row.item.node.ref) : nil
         if let found, found.state == .paused {
-            return .waits(pausedReason(found.reason), resume: found.ref)
+            let why = pausedReason(found.reason)
+            // Over budget's fix is Raise estimate… (#8278): a Resume would be paused again on the next run.
+            if why.hasPrefix(overBudget) { return .waits(overBudget) }
+            return .waits(why, resume: found.ref)
         }
         if row.ready == false { return .waits(blockedWords(row)) }
         if row.onHold { return .waits("on hold") }
@@ -204,6 +209,12 @@ public enum WorkNext {
         // A started row for an epic that is in the list again is a lead that ended: it waits.
         if let found, found.state == .waiting, !found.reason.isEmpty { return .waits(found.reason) }
         return starts ? .startsNext : .waits("its turn")
+    }
+
+    /// Whether a pause is one epic's own, which its row says: over budget, or a lead that keeps stopping.
+    static func epicPause(_ reason: String) -> Bool {
+        let why = pausedReason(reason)
+        return why.hasPrefix(overBudget) || why.hasPrefix(leadStopping)
     }
 
     /// "main red" for "paused: main red".
@@ -244,10 +255,18 @@ public enum WorkNext {
     /// The line under a state, where there is one more thing to say (wireframes v2, #8276):
     /// when a place is free, or the first blocker's title and its row in the list.
     public static func stateDetail(_ state: State?, _ row: DaemonAPI.ForgeNextRow, in rows: [DaemonAPI.ForgeNextRow],
-                                   running: Int = 0) -> String? {
+                                   running: Int = 0, status: DaemonAPI.AutopilotStatus? = nil) -> String? {
         switch state {
         case .startsNext:
             return "when a place is free"
+        case .waits(overBudget, _):
+            guard let b = autopilotRow(status, row.item.node.ref)?.budget, b.estimate > 0 else { return nil }
+            return "spent \(times(b.spent / b.estimate)) its estimate"
+        case .waits(limitRunning, _):
+            return status?.room.map { "\($0.working) of \($0.mostWorking) places" }
+        case .waits(limitPRs, _):
+            guard let room = status?.room, let open = room.openPRs else { return nil }
+            return "\(open) of \(room.mostOpenPRs) open PRs"
         case let .waits(why, _) where why.hasPrefix("blocked by"):
             guard let first = row.waitsFor?.first else { return nil }
             let title = first.title.isEmpty ? number(first.ref) : first.title
@@ -275,6 +294,10 @@ public enum WorkNext {
         public var paused: Bool
         public var starts: String?
         public var lastRun: String?
+        /// "5 of 5 places working · 3 of 7 open PRs · capacity OK" (#8278); nil from an older machine.
+        public var room: String?
+        /// Autopilot is off: the summary offers **Turn on…** (wireframes v2).
+        public var off: Bool = false
     }
 
     public static func summary(_ status: DaemonAPI.AutopilotStatus?, starts: DaemonAPI.ForgeNextRow?,
@@ -289,7 +312,25 @@ public enum WorkNext {
         } else if status.mode != .off {
             last = status.lastRunAt.map { "Last run \(LastUpdate.age(since: $0, now: now))" } ?? "Not run yet"
         }
-        return Summary(head: head, paused: strip.paused, starts: next, lastRun: last)
+        return Summary(head: head, paused: strip.paused, starts: next, lastRun: last,
+                       room: status.mode == .off ? nil : status.room.map(roomWords), off: status.mode == .off)
+    }
+
+    /// "5 of 5 places working · 3 of 7 open PRs · capacity OK" (#8278). The open PRs are left out
+    /// when the forge could not be read.
+    public static func roomWords(_ room: DaemonAPI.AutopilotRoom) -> String {
+        var parts = ["\(room.working) of \(room.mostWorking) \(room.mostWorking == 1 ? "place" : "places") working"]
+        if let open = room.openPRs { parts.append("\(open) of \(room.mostOpenPRs) open PRs") }
+        parts.append(capacityWords(room.capacity))
+        return parts.joined(separator: " · ")
+    }
+
+    public static func capacityWords(_ level: DaemonAPI.CapacityLevel) -> String {
+        switch level {
+        case .ok: "capacity OK"
+        case .near: "capacity near"
+        case .full: "capacity full"
+        }
     }
 
 
@@ -439,5 +480,239 @@ public enum WorkNext {
         var why = entry.reason
         if entry.kind == .startedLane, let machine = entry.machine, !machine.isEmpty { why += why.isEmpty ? "on \(machine)" : " · on \(machine)" }
         return why
+    }
+
+    // MARK: The fix for a reason (#8278): one action next to each reason a row waits for.
+
+    public static let overBudget = "over budget"
+    public static let limitRunning = "limit running"
+    public static let limitPRs = "limit open-prs"
+    public static let onHold = "on hold"
+    public static let modeHigh = "mode high"
+    public static let mainRed = "main red"
+    public static let leadStopping = "lead keeps stopping"
+
+    /// What a row, or a line of Autopilot activity, offers to fix its reason. The first is the
+    /// main one, drawn prominent; the activity page shows only that one.
+    public enum Fix: Hashable, Sendable {
+        /// Over budget: the Raise estimate sheet for the epic.
+        case raiseEstimate(ref: String)
+        /// Blocked by #n: its row when it is in the list, else its page.
+        case goTo(ref: String)
+        /// On hold: `forge/hold` off.
+        case takeOffHold(ref: String)
+        /// Limit running: the sessions that use the places.
+        case showPlaces
+        /// Limit open-prs: Work ▸ Pull requests.
+        case showPullRequests
+        /// Limit running or open-prs: Project Settings ▸ Work at once, where the limits are.
+        case limits
+        /// Capacity near or full: the machine's page, with what uses it.
+        case machineUse
+        /// Main red: the Fix main session.
+        case openFixMain(UUID)
+        /// Main red with no Fix main session: main's failed run on the forge.
+        case openRun(URL)
+        /// Mode high: Project Settings ▸ Autopilot.
+        case turnOn
+        /// A lead that keeps stopping: Autopilot may start it again.
+        case resume(ref: String)
+        /// A lead that keeps stopping: its last lead.
+        case lastLead(UUID)
+        /// A lead Autopilot started (activity only).
+        case openLead(UUID)
+
+        public var title: String {
+            switch self {
+            case .raiseEstimate: "Raise estimate…"
+            case let .goTo(ref): "Go to \(WorkNext.number(ref))"
+            case .takeOffHold: "Take off hold"
+            case .showPlaces: "Show places"
+            case .showPullRequests: "Show PRs"
+            case .limits: "Limits…"
+            case .machineUse: "Show machine use"
+            case .openFixMain: "Open Fix main"
+            case .openRun: "Open failed run"
+            case .turnOn: "Turn Autopilot on…"
+            case .resume: WorkNext.resumeTitle
+            case .lastLead: "Last lead"
+            case .openLead: WorkNext.openLead
+            }
+        }
+
+        public var help: String {
+            switch self {
+            case .raiseEstimate: "See what the epic spent against its estimate, and set a new estimate"
+            case .goTo: "Show the epic it waits for"
+            case .takeOffHold: "Let Autopilot start this epic in its turn"
+            case .showPlaces: "The sessions that use the places now"
+            case .showPullRequests: "The open pull requests"
+            case .limits: "Project Settings ▸ Work at once: how many sessions may run and stay"
+            case .machineUse: "What uses this machine now"
+            case .openFixMain: "The Fix main session, which makes main green again"
+            case .openRun: "Main's newest failed run"
+            case .turnOn: "Project Settings ▸ Autopilot: start every epic, not only high priority"
+            case .resume: WorkNext.resumeHelp
+            case .lastLead: "The last lead Autopilot started for this epic"
+            case .openLead: WorkNext.leadHelp
+            }
+        }
+    }
+
+    /// The fixes for a reason, as `State.waits` or a log line says it. `ref` is the epic's,
+    /// `blocker` the first epic it waits for, `row` Autopilot's row for it and `main` Autopilot's
+    /// row for main.
+    public static func fixes(_ why: String, ref: String?, blocker: String? = nil, row: DaemonAPI.AutopilotRow? = nil,
+                             main: DaemonAPI.AutopilotRow? = nil) -> [Fix] {
+        if why.hasPrefix(overBudget) { return ref.map { [.raiseEstimate(ref: $0)] } ?? [] }
+        if why.hasPrefix("blocked by") { return blocker.map { [.goTo(ref: $0)] } ?? [] }
+        if why.hasPrefix("main has been red") || why == mainRed {
+            if let session = main?.session { return [.openFixMain(session)] }
+            if let url = main?.url.flatMap(URL.init(string:)) { return [.openRun(url)] }
+            return []
+        }
+        if why.hasPrefix("capacity") { return [.machineUse] }
+        // A log line's reason may carry a count: "limit open-prs (7 of 7)".
+        if why.hasPrefix(onHold) { return ref.map { [.takeOffHold(ref: $0)] } ?? [] }
+        if why.hasPrefix(limitRunning) { return [.showPlaces, .limits] }
+        if why.hasPrefix(limitPRs) { return [.showPullRequests, .limits] }
+        if why.hasPrefix(modeHigh) { return [.turnOn] }
+        if why.hasPrefix(leadStopping) {
+            var out: [Fix] = []
+            if let r = row, r.state == .paused { out.append(.resume(ref: r.ref)) }
+            if let session = row?.session { out.append(.lastLead(session)) }
+            return out
+        }
+        return []
+    }
+
+    /// A row's fixes on Next: from its state, with its first blocker and Autopilot's rows.
+    public static func fixes(_ state: State?, _ row: DaemonAPI.ForgeNextRow, status: DaemonAPI.AutopilotStatus?) -> [Fix] {
+        guard case let .waits(why, resume) = state else { return [] }
+        let ref = row.item.node.ref
+        var out = fixes(why, ref: ref, blocker: row.waitsFor?.first?.ref, row: autopilotRow(status, ref),
+                        main: autopilotRow(status, "main"))
+        // A paused row keeps Resume (#5905).
+        if let resume, !out.contains(.resume(ref: resume)) { out.append(.resume(ref: resume)) }
+        return out
+    }
+
+    /// A line of Autopilot activity's fix (wireframes v2): Open lead on a started lead, Raise
+    /// estimate… on an epic still paused over budget, and the fix of a skip's or a pause's reason.
+    public static func activityFix(_ entry: DaemonAPI.AutopilotLogEntry, status: DaemonAPI.AutopilotStatus?) -> Fix? {
+        switch entry.kind {
+        case .startedLead:
+            return entry.session.map { .openLead($0) }
+        case .startedLane:
+            return nil
+        case .resumed:
+            return nil
+        case .paused, .skipped:
+            let why = pausedReason(entry.reason)
+            let row = entry.ref.flatMap { autopilotRow(status, $0) }
+            if why.hasPrefix(overBudget) {
+                // Only while it is still paused, with what it spent.
+                guard let row, row.state == .paused, row.budget != nil else { return nil }
+                return .raiseEstimate(ref: row.ref)
+            }
+            if why.hasPrefix("main has been red") || why == mainRed || entry.ref == "main" {
+                return fixes(mainRed, ref: nil, main: autopilotRow(status, "main")).first
+            }
+            if why == onHold || why.hasPrefix("blocked by") || why == leadStopping { return nil }
+            return fixes(why, ref: entry.ref, row: row).first
+        }
+    }
+
+    /// The words of a fix that failed, with the row put back (wireframes v2).
+    public static func fixFailed(_ fix: Fix, ref: String, _ why: String) -> String {
+        let name = fix.title.replacingOccurrences(of: "…", with: "")
+        return "\(name) failed for \(number(ref)): \(why). The row is back as it was."
+    }
+
+    // MARK: Raise estimate… (#8278, #8277)
+
+    /// The sheet's words for an epic's budget, and what a new estimate does.
+    public enum Raise {
+        public static func title(_ ref: String, _ epicTitle: String) -> String {
+            "Raise the estimate of \(number(ref))" + (epicTitle.isEmpty ? "" : " \(epicTitle)")
+        }
+
+        public static func line(_ b: DaemonAPI.AutopilotBudget) -> String {
+            "Autopilot paused it at \(times(b.pauseAt)) its estimate. It resumes on its next run when what it has spent is under \(times(b.pauseAt)) the new estimate."
+        }
+
+        /// "Spent so far: $48.10, 6 h 20 min · 5 of 9 children closed".
+        public static func spent(_ b: DaemonAPI.AutopilotBudget, progress: DaemonAPI.ForgeProgress? = nil) -> String {
+            var s = "Spent so far: \(money(b.spent, b.currency))"
+            if let seconds = b.spentSeconds, seconds > 0 { s += ", \(workTime(seconds))" }
+            if let p = progress, p.total > 0 { s += " · \(p.done) of \(p.total) children closed" }
+            return s
+        }
+
+        /// "Estimate now: $20.00, 3 h".
+        public static func now(_ b: DaemonAPI.AutopilotBudget) -> String {
+            var s = "Estimate now: \(money(b.estimate, b.currency))"
+            if let seconds = b.estimateSeconds, seconds > 0 { s += ", \(workTime(seconds))" }
+            return s
+        }
+
+        /// Whether a new estimate in dollars resumes the epic: its spend is under pauseAt times it.
+        public static func resumes(_ b: DaemonAPI.AutopilotBudget, dollars: Double) -> Bool {
+            dollars > 0 && b.spent < b.pauseAt * dollars
+        }
+
+        /// "At $40 the epic resumes (spend is 1.2×)." or why it stays paused, and the least that resumes it.
+        public static func verdict(_ b: DaemonAPI.AutopilotBudget, dollars: Double) -> String {
+            guard dollars > 0 else { return "Give an amount over $0." }
+            let at = "At \(money(dollars, b.currency, whole: true))"
+            let ratio = "spend is \(times(b.spent / dollars))"
+            if resumes(b, dollars: dollars) { return "\(at) the epic resumes (\(ratio))." }
+            return "\(at) the epic stays paused (\(ratio)). It resumes above \(money(b.spent / b.pauseAt, b.currency))."
+        }
+
+        /// The new estimate the sheet starts with: what it has spent, rounded up to whole dollars,
+        /// so the epic can spend as much again before Autopilot pauses it; and the hours of work
+        /// at work so far, or the estimate's, whichever is more, rounded up.
+        public static func suggested(_ b: DaemonAPI.AutopilotBudget) -> (dollars: Double, hours: Double) {
+            let hours = max(b.spentSeconds ?? 0, b.estimateSeconds ?? 0) / 3600
+            return (max(1, b.spent.rounded(.up)), hours.rounded(.up))
+        }
+
+        public static let cancel = "Cancel"
+        public static let raiseAndResume = "Raise and resume"
+        public static let raise = "Raise"
+        public static let dollarsLabel = "New estimate in US dollars"
+        public static let hoursLabel = "Hours of work"
+        public static let notPaused = "Autopilot does not pause this epic for its spend now."
+    }
+
+    /// "$48.10"; whole dollars as "$40".
+    public static func money(_ amount: Double, _ currency: String, whole: Bool = false) -> String {
+        let sign = currency == "USD" ? "$" : "\(currency) "
+        if whole, amount == amount.rounded() { return sign + String(format: "%.0f", amount) }
+        return sign + String(format: "%.2f", amount)
+    }
+
+    /// "2.4×".
+    public static func times(_ ratio: Double) -> String {
+        ratio == ratio.rounded() ? String(format: "%.0f×", ratio) : String(format: "%.1f×", ratio)
+    }
+
+    /// "6 h 20 min", "45 min", "3 h".
+    public static func workTime(_ seconds: Double) -> String {
+        let minutes = Int((seconds / 60).rounded())
+        let h = minutes / 60, m = minutes % 60
+        if h == 0 { return "\(m) min" }
+        return m == 0 ? "\(h) h" : "\(h) h \(m) min"
+    }
+
+    // MARK: Show places (#8278)
+
+    public static let placesTitle = "Places working"
+    public static let noPlaces = "No session started by a session runs now."
+
+    /// "5 of 5 places working": the popover's head.
+    public static func placesHead(_ room: DaemonAPI.AutopilotRoom) -> String {
+        "\(room.working) of \(room.mostWorking) places working"
     }
 }

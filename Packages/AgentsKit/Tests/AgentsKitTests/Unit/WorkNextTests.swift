@@ -175,7 +175,7 @@ struct WorkNextTests {
                      lastRun: "Last run 2 min ago: started nothing: limit running"))
         #expect(WorkNext.summary(.init(mode: .on, rows: []), starts: nil, log: nil, now: now)?.lastRun == "Not run yet")
         #expect(WorkNext.summary(.init(mode: .off, rows: []), starts: nil, log: nil, now: now)
-            == .init(head: "Autopilot: Off · nothing starts on its own", paused: false))
+            == .init(head: "Autopilot: Off · nothing starts on its own", paused: false, off: true))
         #expect(WorkNext.summary(nil, starts: r, log: log, now: now) == nil)
         let blocker = DaemonAPI.ForgeNextWait(ref: "github:issue:alexec/agents#790", title: "Offline sync", why: "open", workedOn: [])
         let blocked = row(701, 2, ready: false, waitsFor: [blocker])
@@ -212,5 +212,118 @@ struct WorkNextTests {
         #expect(entries.map(WorkNext.activityItem) == ["", "#790", "#790", "main", "#8102", "#733"])
         #expect(entries.map(WorkNext.activityWhy)
             == ["limit running (5 of 5)", "top of forge/next", "its blocker #702 closed", "main red", "top ready bug · on box", "on hold"])
+    }
+
+    // MARK: The Fix column (#8278)
+
+    @Test func eachReasonOffersItsFix() throws {
+        let now = Date(timeIntervalSince1970: 1_764_158_400)
+        let fixMain = UUID(), last = UUID()
+        let budget = DaemonAPI.AutopilotBudget(spent: 48.1, estimate: 20, spentSeconds: 22_800, estimateSeconds: 10_800)
+        let epic = "github:issue:alexec/agents#655"
+        let rows = [
+            DaemonAPI.AutopilotRow(ref: "#655", kind: .lead, state: .paused,
+                                   reason: "over budget: $48.10 spent, 2.4× its estimate of $20.00. Raise the estimate to resume.",
+                                   since: now, budget: budget),
+            DaemonAPI.AutopilotRow(ref: "#4208", kind: .lead, state: .waiting, reason: "limit running", since: now),
+            DaemonAPI.AutopilotRow(ref: "#11", kind: .lead, state: .waiting, reason: "limit open-prs", since: now),
+            DaemonAPI.AutopilotRow(ref: "#12", kind: .lead, state: .waiting, reason: "capacity near", since: now),
+            DaemonAPI.AutopilotRow(ref: "#13", kind: .lead, state: .waiting, reason: "mode high", since: now),
+            DaemonAPI.AutopilotRow(ref: "#14", kind: .lead, state: .paused, reason: "lead keeps stopping", session: last, since: now),
+            DaemonAPI.AutopilotRow(ref: "#15", kind: .lead, state: .waiting, reason: "main red", since: now),
+            DaemonAPI.AutopilotRow(ref: "main", kind: .lead, state: .paused, reason: "main has been red since 10:42.",
+                                   session: fixMain, since: now, url: "https://github.com/o/r/actions/runs/1"),
+        ]
+        let room = DaemonAPI.AutopilotRoom(working: 5, mostWorking: 5, places: [UUID()], openPRs: 3, mostOpenPRs: 7, capacity: .ok)
+        let st = DaemonAPI.AutopilotStatus(mode: .on, lastRunAt: now, rows: rows, room: room)
+        func fixes(_ number: Int, ready: Bool? = nil, onHold: Bool = false, waitsFor: [DaemonAPI.ForgeNextWait]? = nil) -> [WorkNext.Fix] {
+            let r = row(number, 1, onHold: onHold, ready: ready, waitsFor: waitsFor)
+            return WorkNext.fixes(WorkNext.state(st, r, starts: false), r, status: st)
+        }
+        // Over budget: short words, the spend in the detail, Raise estimate and no Resume.
+        let over = row(655, 1)
+        let overState = WorkNext.state(st, over, starts: false)
+        #expect(overState == .waits("over budget"))
+        #expect(WorkNext.stateDetail(overState, over, in: [over], status: st) == "spent 2.4× its estimate")
+        #expect(fixes(655) == [.raiseEstimate(ref: epic)])
+        let blocker = DaemonAPI.ForgeNextWait(ref: "github:issue:alexec/agents#790", title: "Offline sync", why: "open", workedOn: [])
+        #expect(fixes(701, ready: false, waitsFor: [blocker]) == [.goTo(ref: blocker.ref)])
+        #expect(fixes(733, onHold: true) == [.takeOffHold(ref: "github:issue:alexec/agents#733")])
+        #expect(fixes(4208) == [.showPlaces, .limits])
+        #expect(WorkNext.stateDetail(.waits("limit running"), row(4208, 1), in: [], status: st) == "5 of 5 places")
+        #expect(fixes(11) == [.showPullRequests, .limits])
+        #expect(WorkNext.stateDetail(.waits("limit open-prs"), row(11, 1), in: [], status: st) == "3 of 7 open PRs")
+        #expect(fixes(12) == [.machineUse])
+        #expect(fixes(13) == [.turnOn])
+        #expect(fixes(14) == [.resume(ref: "#14"), .lastLead(last)])
+        #expect(fixes(15) == [.openFixMain(fixMain)])
+        // Main red with no Fix main session: its failed run.
+        var noSession = st
+        let main = try #require(noSession.rows.firstIndex { $0.ref == "main" })
+        noSession.rows[main].session = nil
+        let r15 = row(15, 1)
+        #expect(WorkNext.fixes(WorkNext.state(noSession, r15, starts: false), r15, status: noSession)
+            == [.openRun(URL(string: "https://github.com/o/r/actions/runs/1")!)])
+        // Its turn has no fix.
+        #expect(fixes(3).isEmpty)
+        #expect(WorkNext.Fix.goTo(ref: blocker.ref).title == "Go to #790")
+        #expect(WorkNext.fixFailed(.takeOffHold(ref: "x#733"), ref: "x#733", "no permission to edit labels")
+            == "Take off hold failed for #733: no permission to edit labels. The row is back as it was.")
+    }
+
+    @Test func activityLinesOfferTheSameFix() {
+        let at = Date(timeIntervalSince1970: 1_764_158_400)
+        let lead = UUID()
+        let budget = DaemonAPI.AutopilotBudget(spent: 41, estimate: 20)
+        let st = DaemonAPI.AutopilotStatus(mode: .on, rows: [
+            .init(ref: "#655", kind: .lead, state: .paused, reason: "paused: over budget", since: at, budget: budget),
+        ])
+        func e(_ kind: DaemonAPI.AutopilotLogKind, ref: String? = nil, reason: String = "", session: UUID? = nil) -> DaemonAPI.AutopilotLogEntry {
+            .init(at: at, kind: kind, reason: reason, run: at, ref: ref, role: .lead, session: session)
+        }
+        #expect(WorkNext.activityFix(e(.skipped, reason: "limit running (5 of 5)"), status: st) == .showPlaces)
+        #expect(WorkNext.activityFix(e(.startedLead, ref: "#790", session: lead), status: st) == .openLead(lead))
+        #expect(WorkNext.activityFix(e(.paused, ref: "#655", reason: "over budget: $41 spent"), status: st) == .raiseEstimate(ref: "#655"))
+        // No longer paused: no Raise estimate.
+        #expect(WorkNext.activityFix(e(.paused, ref: "#656", reason: "over budget: $41 spent"), status: st) == nil)
+        #expect(WorkNext.activityFix(e(.skipped, reason: "capacity near"), status: st) == .machineUse)
+        #expect(WorkNext.activityFix(e(.resumed, ref: "#790"), status: st) == nil)
+        #expect(WorkNext.activityFix(e(.skipped, ref: "#733", reason: "on hold"), status: st) == nil)
+    }
+
+    @Test func theSummarySaysTheRoom() {
+        let now = Date(timeIntervalSince1970: 1_764_158_400)
+        let room = DaemonAPI.AutopilotRoom(working: 5, mostWorking: 5, openPRs: 3, mostOpenPRs: 7, capacity: .ok)
+        let on = DaemonAPI.AutopilotStatus(mode: .on, lastRunAt: now, room: room)
+        #expect(WorkNext.summary(on, starts: nil, log: nil, now: now)?.room == "5 of 5 places working · 3 of 7 open PRs · capacity OK")
+        var unread = room
+        unread.openPRs = nil
+        unread.capacity = .full
+        #expect(WorkNext.roomWords(unread) == "5 of 5 places working · capacity full")
+        let off = WorkNext.summary(.init(mode: .off), starts: nil, log: nil, now: now)
+        #expect(off?.off == true && off?.room == nil)
+        // An older machine sends no room.
+        #expect(WorkNext.summary(.init(mode: .on, lastRunAt: now), starts: nil, log: nil, now: now)?.room == nil)
+        #expect(WorkNext.placesHead(room) == "5 of 5 places working")
+        // An epic's own pause is on its row, not the strip.
+        let over = DaemonAPI.AutopilotRow(ref: "#655", kind: .lead, state: .paused, reason: "over budget: $48 spent", since: now)
+        #expect(WorkNext.strip(.init(mode: .on, lastRunAt: now, rows: [over]), now: now)?.paused == false)
+    }
+
+    @Test func raiseEstimateSaysIfTheNewValueResumes() {
+        let b = DaemonAPI.AutopilotBudget(spent: 48.1, estimate: 20, spentSeconds: 22_800, estimateSeconds: 10_800)
+        #expect(WorkNext.Raise.title("x#655", "Team billing") == "Raise the estimate of #655 Team billing")
+        #expect(WorkNext.Raise.spent(b, progress: .init(done: 5, total: 9))
+            == "Spent so far: $48.10, 6 h 20 min · 5 of 9 children closed")
+        #expect(WorkNext.Raise.now(b) == "Estimate now: $20.00, 3 h")
+        #expect(WorkNext.Raise.line(b).hasPrefix("Autopilot paused it at 2× its estimate."))
+        #expect(WorkNext.Raise.resumes(b, dollars: 40))
+        #expect(WorkNext.Raise.verdict(b, dollars: 40) == "At $40 the epic resumes (spend is 1.2×).")
+        #expect(!WorkNext.Raise.resumes(b, dollars: 22))
+        #expect(WorkNext.Raise.verdict(b, dollars: 22) == "At $22 the epic stays paused (spend is 2.2×). It resumes above $24.05.")
+        #expect(WorkNext.Raise.verdict(b, dollars: 0) == "Give an amount over $0.")
+        let s = WorkNext.Raise.suggested(b)
+        #expect(s.dollars == 49 && s.hours == 7)
+        #expect(WorkNext.workTime(2700) == "45 min")
     }
 }
