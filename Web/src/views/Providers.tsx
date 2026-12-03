@@ -49,8 +49,11 @@ export function ProvidersSection({ store }: { store: Store }) {
     // From the control plane's records, never a live call to the provider.
     void store.machineGroups.load();
   }, [groupsHere]);
-  // Lists every provider again when the page opens (FR-004).
-  useEffect(() => { void store.providers.load(); }, []);
+  // List providers when the page and link are open. Read again when the link reopens (#7086).
+  const up = store.readsUp.value;
+  useEffect(() => {
+    if (up !== null) void store.providers.load();
+  }, [up]);
   // The warm pools, read again every 30 s while the page is open (#5354).
   useWarmPools(store);
   const off = store.providers.off.value;
