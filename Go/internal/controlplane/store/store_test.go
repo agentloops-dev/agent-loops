@@ -7,11 +7,13 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"io/fs"
 	"os"
 	"path/filepath"
 	"reflect"
 	"sync"
 	"sync/atomic"
+	"syscall"
 	"testing"
 	"time"
 )
@@ -453,5 +455,99 @@ func TestWritesRaceTheFolderGoing(t *testing.T) {
 	close(errs)
 	for err := range errs {
 		t.Fatal(err)
+	}
+}
+
+// #8316: a second pass over a store that did not change reads no folder, and a leftover
+// that ages, or lands in a folder, or is left for a fresh process, is still removed.
+func TestLeftoversPassesReadOnlyWhatChanged(t *testing.T) {
+	root := t.TempDir()
+	old := time.Now().Add(-3 * time.Hour)
+	write := func(rel string, at time.Time) {
+		p := filepath.Join(root, filepath.FromSlash(rel))
+		must(t, os.MkdirAll(filepath.Dir(p), 0o700))
+		must(t, os.WriteFile(p, nil, 0o600))
+		must(t, os.Chtimes(p, at, at))
+	}
+	const folders = 50
+	for folder := range folders {
+		for key := range 5 {
+			write(fmt.Sprintf("v1/clients/%d/%d.json", folder, key), old)
+		}
+	}
+	// Changed an hour and a half ago: too young for a 1 hour cut-off today, old enough later.
+	young := time.Now().Add(-30 * time.Minute)
+	write("v1/clients/3/.x.json.1.tmp", young)
+	// Folders settled: not changed within the clock's grain of now.
+	must(t, filepath.WalkDir(root, func(p string, d fs.DirEntry, err error) error {
+		if err == nil && d.IsDir() {
+			err = os.Chtimes(p, old, old)
+		}
+		return err
+	}))
+	f := NewFolder(root)
+	cut := time.Now().Add(-time.Hour)
+	if n := f.RemoveLeftovers(cut); n != 0 {
+		t.Fatal(n)
+	}
+	cold := f.LeftoverReads()
+	if cold != folders+3 {
+		t.Fatalf("the first pass read %d folders", cold)
+	}
+	// Warm: nothing changed, nothing read, however many passes.
+	for range 3 {
+		if n := f.RemoveLeftovers(cut); n != 0 {
+			t.Fatal(n)
+		}
+	}
+	if n := f.LeftoverReads(); n != cold {
+		t.Fatalf("warm passes read %d more folders", n-cold)
+	}
+	// It ages without the folder changing: removed, and only its folder is read.
+	if n := f.RemoveLeftovers(time.Now().Add(-10 * time.Minute)); n != 1 {
+		t.Fatal(n)
+	}
+	if n := f.LeftoverReads(); n != cold+1 {
+		t.Fatalf("aging read %d folders", n-cold)
+	}
+	// A leftover another copy leaves in a folder (it changes the folder): found.
+	write("v1/clients/9/gone.json.lock", old)
+	if n := f.RemoveLeftovers(cut); n != 1 {
+		t.Fatal(n)
+	}
+	// Another leftover, with a fresh process that knows nothing: found, whole store read.
+	write("v1/clients/12/.y.json.2.tmp", old)
+	g := NewFolder(root)
+	if n := g.RemoveLeftovers(cut); n != 1 {
+		t.Fatal(n)
+	}
+	if n := g.LeftoverReads(); n != folders+3 {
+		t.Fatalf("a restart read %d folders", n)
+	}
+}
+
+// #8316: a lock nobody may remove yet (held) is tried again each pass, not remembered.
+func TestLeftoversHeldLockIsTriedAgain(t *testing.T) {
+	root := t.TempDir()
+	old := time.Now().Add(-3 * time.Hour)
+	p := filepath.Join(root, "v1", "gone.json.lock")
+	must(t, os.MkdirAll(filepath.Dir(p), 0o700))
+	must(t, os.WriteFile(p, nil, 0o600))
+	must(t, os.Chtimes(p, old, old))
+	must(t, os.Chtimes(filepath.Dir(p), old, old))
+	must(t, os.Chtimes(root, old, old))
+	held, err := os.OpenFile(p, os.O_RDWR, 0)
+	must(t, err)
+	must(t, syscall.Flock(int(held.Fd()), syscall.LOCK_EX))
+	f := NewFolder(root)
+	cut := time.Now().Add(-time.Hour)
+	for range 2 {
+		if n := f.RemoveLeftovers(cut); n != 0 {
+			t.Fatal(n)
+		}
+	}
+	must(t, held.Close())
+	if n := f.RemoveLeftovers(cut); n != 1 {
+		t.Fatal("the released lock stayed", n)
 	}
 }
