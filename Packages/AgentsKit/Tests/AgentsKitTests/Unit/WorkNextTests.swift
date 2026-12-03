@@ -51,6 +51,12 @@ struct WorkNextTests {
         #expect(WorkNext.number("plain") == "plain")
     }
 
+    /// The fold is a button of its own beside the row's other buttons (#8287), in the web's words.
+    @Test func aRowsFoldSaysWhatItDoes() {
+        #expect(WorkNext.foldLabel(open: false, ref: "github:issue:alexec/agents#8210") == "Show the children of #8210")
+        #expect(WorkNext.foldLabel(open: true, ref: "github:issue:alexec/agents#8210") == "Hide the children of #8210")
+    }
+
     @Test func theReasonsForAPlace() {
         #expect(WorkNext.reasons(row(3, 3, reasons: ["on hold", "no priority"])) == "on hold · no priority")
     }
