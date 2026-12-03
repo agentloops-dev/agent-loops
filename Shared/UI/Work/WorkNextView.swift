@@ -19,6 +19,13 @@ struct WorkNextPage: View {
     @State private var generation = 0
     /// The opened epics, by ref, and their children: read when the row opens, not on each refresh.
     @State private var opened: [String: Children] = [:]
+    /// The epics whose fix is on its way (#8278): drawn as if it worked, until the next read.
+    @State private var pending: Set<String> = []
+    /// Why the last fix failed, with its row back as it was.
+    @State private var fixProblem: String?
+    /// The epic Raise estimate… is open for.
+    @State private var raising: RaiseAsk?
+    @Environment(\.openURL) private var openURL
 
     var body: some View {
         let projects = model.workProjects
@@ -37,9 +44,19 @@ struct WorkNextPage: View {
                 .padding(.top, 6)
             if let summary = WorkNext.summary(autopilot?.status, starts: rows.first { $0.item.node.ref == WorkNext.startsNext(autopilot?.status, rows) },
                                               log: autopilot?.log) {
-                SummaryLine(summary: summary) { model.showWork(WorkPlace(kind: .autopilot)) }
-                    .padding(.horizontal, 16)
-                    .padding(.vertical, 6)
+                SummaryLine(summary: summary, room: autopilot?.status.room, title: model.workSessionTitle,
+                            openSession: model.openWorkSession, act: { act($0, rows: rows, proxy: nil) }) {
+                    model.showWork(WorkPlace(kind: .autopilot))
+                }
+                .padding(.horizontal, 16)
+                .padding(.vertical, 6)
+            }
+            if let fixProblem {
+                PaneBanner(tone: .failure, fixProblem) {
+                    Button("Dismiss") { self.fixProblem = nil }.buttonStyle(.paper)
+                }
+                .paneBannerInset()
+                .padding(.bottom, 6)
             }
             Divider()
             middle(projects: projects, machines: machines, rows: rows, running: running, lines: lines)
@@ -47,11 +64,7 @@ struct WorkNextPage: View {
                         count: drawn ? WorkLook.pageCount(rows.count + running.count, "epic") : nil,
                         read: drawn ? readAt : nil) { asked += 1 }
         }
-        .toolbar {
-            ToolbarItem(placement: .primaryAction) {
-                WorkRefreshButton(running: reading) { asked += 1 }
-            }
-        }
+        .refreshAndRaise(reading: reading, raising: $raising, refresh: { asked += 1 }, raise: raise)
         .workTask(id: loadKey) {
             generation += 1
             await load(generation)
@@ -128,9 +141,10 @@ struct WorkNextPage: View {
     }
 
     private func list(rows: [DaemonAPI.ForgeNextRow], running: [DaemonAPI.AutopilotRow]) -> some View {
-        let status = autopilot?.status
+        let status = shownStatus
         let starts = WorkNext.startsNext(status, rows)
-        return List {
+        return ScrollViewReader { proxy in
+        List {
             if !rows.isEmpty || !running.isEmpty {
                 Section {
                     ForEach(running, id: \.ref) { r in
@@ -142,16 +156,23 @@ struct WorkNextPage: View {
                                        open: { openRef(r.ref) }, lead: { r.session.map { model.openWorkSession($0) } })
                         }
                     }
-                    ForEach(rows, id: \.item.node.ref) { row in
-                        let ref = row.item.node.ref
+                    ForEach(rows, id: \.item.node.ref) { listed in
+                        let ref = listed.item.node.ref
+                        let row = shown(listed)
                         DisclosureGroup(isExpanded: fold(ref)) {
                             ChildRows(shown: opened[ref], open: { open($0) })
                         } label: {
                             let state = WorkNext.state(status, row, starts: ref == starts)
                             EpicRow(row: row, place: running.count + row.place, state: state,
-                                    detail: WorkNext.stateDetail(state, row, in: rows, running: running.count),
-                                    open: { open(row) }, resume: { ref in Task { await resume(ref) } })
+                                    detail: WorkNext.stateDetail(state, row, in: rows, running: running.count, status: status),
+                                    open: { open(row) }) {
+                                FixButtons(fixes: WorkNext.fixes(state, row, status: status), room: status?.room,
+                                           title: model.workSessionTitle, openSession: model.openWorkSession) {
+                                    act($0, rows: rows, proxy: proxy)
+                                }
+                            }
                         }
+                        .id(ref)
                     }
                 }
             } else {
@@ -165,6 +186,82 @@ struct WorkNextPage: View {
             }
         }
         .listStyle(.inset)
+        }
+    }
+
+    /// Autopilot's status as drawn: without the rows of the epics whose fix is on its way.
+    private var shownStatus: DaemonAPI.AutopilotStatus? {
+        guard var status = autopilot?.status else { return nil }
+        if !pending.isEmpty {
+            status.rows.removeAll { r in pending.contains { $0 == r.ref || WorkNext.number($0) == r.ref } }
+        }
+        return status
+    }
+
+    /// A row as drawn: off hold while its Take off hold is on its way.
+    private func shown(_ row: DaemonAPI.ForgeNextRow) -> DaemonAPI.ForgeNextRow {
+        guard pending.contains(row.item.node.ref) else { return row }
+        var row = row
+        row.onHold = false
+        return row
+    }
+
+    /// Does a fix (#8278). The ones that write are drawn as done at once, and put back with why
+    /// when they fail.
+    private func act(_ fix: WorkNext.Fix, rows: [DaemonAPI.ForgeNextRow], proxy: ScrollViewProxy?) {
+        switch fix {
+        case let .raiseEstimate(ref):
+            guard let budget = WorkNext.autopilotRow(autopilot?.status, ref)?.budget else {
+                fixProblem = WorkNext.fixFailed(fix, ref: ref, WorkNext.Raise.notPaused)
+                return
+            }
+            let row = rows.first { $0.item.node.ref == ref }
+            raising = RaiseAsk(ref: ref, title: row?.item.title ?? "", progress: row?.item.progress, budget: budget)
+        case let .goTo(ref):
+            if let proxy, rows.contains(where: { $0.item.node.ref == ref }) {
+                withAnimation { proxy.scrollTo(ref, anchor: .center) }
+            } else {
+                openRef(ref)
+            }
+        case let .takeOffHold(ref):
+            guard let row = rows.first(where: { $0.item.node.ref == ref }) else { return }
+            Task { await takeOffHold(row) }
+        case let .resume(ref):
+            Task { await resume(ref) }
+        default:
+            WorkNext.open(fix, model: model, folder: autopilot?.folder, openURL: openURL)
+        }
+    }
+
+    /// **Take off hold**: `forge/hold` off, on the machine whose forge read the rows.
+    private func takeOffHold(_ row: DaemonAPI.ForgeNextRow) async {
+        let ref = row.item.node.ref
+        guard let host = autopilot?.folder.host ?? model.forgeMachines.first?.id else { return }
+        pending.insert(ref)
+        fixProblem = nil
+        do {
+            _ = try await model.forge(DaemonAPI.Method.forgeHold, DaemonAPI.ForgeHoldRequest(node: row.item.node, on: false),
+                                      returning: DaemonAPI.ForgeDone.self, on: host)
+        } catch {
+            fixProblem = WorkNext.fixFailed(.takeOffHold(ref: ref), ref: ref, WorkList.failureWords(error))
+        }
+        pending.remove(ref)
+        asked += 1
+    }
+
+    /// **Raise and resume**: the epic's new estimate (#8277), then, when it resumes the epic,
+    /// `autopilot/resume`, so the row does not wait for the next run.
+    private func raise(_ ask: RaiseAsk, _ dollars: Double, _ hours: Double) async {
+        guard let held = autopilot else { return }
+        pending.insert(ask.ref)
+        fixProblem = nil
+        do {
+            if let after = try await held.raise(ask, dollars: dollars, hours: hours, model: model) { autopilot = after }
+        } catch {
+            fixProblem = WorkNext.fixFailed(.raiseEstimate(ref: ask.ref), ref: ask.ref, WorkList.failureWords(error))
+        }
+        pending.remove(ask.ref)
+        asked += 1
     }
 
     /// Whether an epic's row is open. Opening it reads its children: one read, when it opens.
@@ -324,6 +421,10 @@ struct WorkNextPage: View {
 /// latest decision, which opens Work ▸ Autopilot activity (wireframes v2, #8276).
 private struct SummaryLine: View {
     let summary: WorkNext.Summary
+    var room: DaemonAPI.AutopilotRoom?
+    var title: (UUID) -> String? = { _ in nil }
+    var openSession: (UUID) -> Void = { _ in }
+    var act: (WorkNext.Fix) -> Void = { _ in }
     let openActivity: () -> Void
 
     var body: some View {
@@ -331,6 +432,13 @@ private struct SummaryLine: View {
             Text(summary.head)
                 .fontWeight(.semibold)
                 .foregroundStyle(summary.paused ? StateTint.warning.style(or: .primary) : AnyShapeStyle(.primary))
+            if summary.off {
+                FixButtons(fixes: [.turnOn], act: act)
+            }
+            if let words = summary.room {
+                Text(verbatim: "·").foregroundStyle(.secondary)
+                Text(words).lineLimit(1)
+            }
             if let starts = summary.starts {
                 Text(verbatim: "·").foregroundStyle(.secondary)
                 Text(starts).lineLimit(1)
@@ -358,11 +466,11 @@ private enum Children: Equatable {
 
 /// The cell after a row: its state in words, **Lead** when it runs, and **Resume** when Autopilot
 /// paused it. The buttons are beside the row's own button, not inside it.
-private struct StateCell: View {
+private struct StateCell<Fixes: View>: View {
     let state: WorkNext.State?
     var detail: String?
     var lead: (() -> Void)?
-    var resume: ((String) -> Void)?
+    @ViewBuilder var fixes: () -> Fixes
 
     var body: some View {
         if let state {
@@ -377,11 +485,7 @@ private struct StateCell: View {
                         .buttonStyle(.borderless)
                         .help(WorkNext.leadHelp)
                 }
-                if let ref = state.resume, let resume {
-                    Button(WorkNext.resumeTitle) { resume(ref) }
-                        .buttonStyle(.borderless)
-                        .help(WorkNext.resumeHelp)
-                }
+                fixes()
             }
             .fixedSize()
         }
@@ -389,14 +493,15 @@ private struct StateCell: View {
 }
 
 /// An epic of `forge/next`: its place, the item, and its state. The title opens the epic.
-private struct EpicRow: View {
+private struct EpicRow<Fixes: View>: View {
     let row: DaemonAPI.ForgeNextRow
     /// Its place on the page: after the running epics, which go first.
     let place: Int
     let state: WorkNext.State?
     let detail: String?
     let open: () -> Void
-    let resume: (String) -> Void
+    /// The Fix column (#8278): the actions for the reason it waits for.
+    @ViewBuilder let fixes: () -> Fixes
 
     var body: some View {
         let item = row.item
@@ -425,7 +530,7 @@ private struct EpicRow: View {
                 }
             }
             .buttonStyle(.plain)
-            StateCell(state: state, detail: detail, resume: resume)
+            StateCell(state: state, detail: detail, fixes: fixes)
         }
         .padding(.vertical, 2)
     }
@@ -463,7 +568,7 @@ private struct RunningRow: View {
             }
             .buttonStyle(.plain)
             StateCell(state: .running(lead: row.session),
-                      detail: title.map { "lead: “\($0)”" }, lead: lead)
+                      detail: title.map { "lead: “\($0)”" }, lead: lead) { EmptyView() }
         }
         .padding(.vertical, 2)
     }

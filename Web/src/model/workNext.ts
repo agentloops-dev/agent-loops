@@ -1,7 +1,7 @@
 // Work ▸ Next (#5691, epic #5687; #8276, epic #8210): the open epics of one project's folder, in the order of forge/next
 // (#5689) with level epic, the order Autopilot starts their leads in. Each row says Starts next, Running (with its
 // lead) or Waits: <reason>. An opened row reads that epic's children. A Mac + web page; the Mac's window draws it too.
-import type { AutopilotLog, AutopilotLogEntry, AutopilotRow, AutopilotStatus, ForgeNextRow, LineageNode, WireDate } from "../protocol/generated";
+import type { AutopilotBudget, AutopilotLog, AutopilotLogEntry, AutopilotRoom, AutopilotRow, AutopilotStatus, CapacityLevel, ForgeNextRow, ForgeProgress, LineageNode, WireDate } from "../protocol/generated";
 import { fromWireDate } from "../protocol/dates";
 import { lastUpdateAge } from "./lastUpdate";
 import { shortAge } from "./work";
@@ -95,7 +95,9 @@ export function nextProblem(words: string): string {
 export function autopilotStrip(st: AutopilotStatus | null, now: number): { text: string; paused: boolean } | null {
   if (!st) return null;
   if (st.mode === "off") return { text: "Autopilot: Off · nothing starts on its own", paused: false };
-  const paused = st.rows.filter((r) => r.state === "paused").sort((a, b) => fromWireDate(a.since).getTime() - fromWireDate(b.since).getTime())[0];
+  // An epic's own pause (over budget, a lead that keeps stopping) is on its row, with its fix (#8278); the strip says
+  // only a pause of the whole folder, as main red.
+  const paused = st.rows.filter((r) => r.state === "paused" && !epicPause(r.reason)).sort((a, b) => fromWireDate(a.since).getTime() - fromWireDate(b.since).getTime())[0];
   if (paused) return { text: `Paused: ${pausedReason(paused.reason)} for ${ageWords(fromWireDate(paused.since).getTime(), now)}`, paused: true };
   const mode = st.mode === "high" ? "On, high priority only" : "On";
   return { text: st.lastRunAt ? `Autopilot: ${mode} · last run ${ageWords(fromWireDate(st.lastRunAt).getTime(), now)} ago` : `Autopilot: ${mode} · not run yet`, paused: false };
@@ -111,6 +113,12 @@ function ageWords(t: number, now: number): string {
 export function autopilotRowOf(st: AutopilotStatus | null, ref: string): AutopilotRow | undefined {
   const number = itemNumber(ref);
   return st?.rows.find((r) => r.ref === number || r.ref === ref);
+}
+
+/** Whether a pause is one epic's own, which its row says: over budget, or a lead that keeps stopping. */
+export function epicPause(reason: string): boolean {
+  const why = pausedReason(reason);
+  return why.startsWith(overBudget) || why.startsWith(leadStopping);
 }
 
 /** "main red" for "paused: main red". */
@@ -138,7 +146,12 @@ export function stateWords(s: NextState): string {
 export function rowState(st: AutopilotStatus | null, row: ForgeNextRow, starts: boolean): NextState | null {
   const on = !!st && st.mode !== "off";
   const a = on ? autopilotRowOf(st, row.item.node.ref) : undefined;
-  if (a?.state === "paused") return { kind: "waits", why: pausedReason(a.reason), resume: a.ref };
+  if (a?.state === "paused") {
+    const why = pausedReason(a.reason);
+    // Over budget's fix is Raise estimate… (#8278): a Resume would be paused again on the next run.
+    if (why.startsWith(overBudget)) return { kind: "waits", why: overBudget };
+    return { kind: "waits", why, resume: a.ref };
+  }
   if (row.ready === false) return { kind: "waits", why: blockedWords(row) };
   if (row.onHold) return { kind: "waits", why: "on hold" };
   if (!on) return null;
@@ -179,8 +192,18 @@ export const firstReady = (rows: readonly ForgeNextRow[]) => rows.find(isReady)?
 
 /** The line under a state, where there is one more thing to say: when a place is free, or the first blocker's title
  * and its row in the list. */
-export function stateDetail(state: NextState | null, row: ForgeNextRow, rows: readonly ForgeNextRow[], running = 0): string | undefined {
+export function stateDetail(state: NextState | null, row: ForgeNextRow, rows: readonly ForgeNextRow[], running = 0,
+  st: AutopilotStatus | null = null): string | undefined {
   if (state?.kind === "startsNext") return "when a place is free";
+  if (state?.kind === "waits" && state.why === overBudget) {
+    const b = autopilotRowOf(st, row.item.node.ref)?.budget;
+    return b && b.estimate > 0 ? `spent ${times(b.spent / b.estimate)} its estimate` : undefined;
+  }
+  if (state?.kind === "waits" && state.why === limitRunning) return st?.room ? `${st.room.working} of ${st.room.mostWorking} places` : undefined;
+  if (state?.kind === "waits" && state.why === limitPRs) {
+    const room = st?.room;
+    return room && room.openPRs !== undefined ? `${room.openPRs} of ${room.mostOpenPRs} open PRs` : undefined;
+  }
   if (state?.kind !== "waits" || !state.why.startsWith("blocked by")) return undefined;
   const first = row.waitsFor?.[0];
   if (!first) return undefined;
@@ -201,7 +224,13 @@ export function rowLine(row: ForgeNextRow): string {
 
 /** Next's summary: Autopilot's mode or its pause, the epic it starts next, and the latest decision, which opens
  * Work ▸ Autopilot activity. */
-export interface NextSummary { head: string; paused: boolean; starts?: string; lastRun?: string }
+export interface NextSummary {
+  head: string; paused: boolean; starts?: string; lastRun?: string;
+  /** "5 of 5 places working · 3 of 7 open PRs · capacity OK" (#8278); absent from an older machine. */
+  room?: string;
+  /** Autopilot is off: the summary offers Turn on… (wireframes v2). */
+  off?: boolean;
+}
 
 export function nextSummary(st: AutopilotStatus | null, starts: ForgeNextRow | undefined, log: AutopilotLog | null, now = Date.now()): NextSummary | null {
   const strip = autopilotStrip(st, now);
@@ -212,8 +241,21 @@ export function nextSummary(st: AutopilotStatus | null, starts: ForgeNextRow | u
   const entry = log?.entries[0];
   if (entry) out.lastRun = latestDecision(entry, st.lastRunAt, now);
   else if (st.mode !== "off") out.lastRun = st.lastRunAt ? `Last run ${lastUpdateAge(fromWireDate(st.lastRunAt).getTime(), now)}` : "Not run yet";
+  if (st.mode === "off") out.off = true;
+  else if (st.room) out.room = roomWords(st.room);
   return out;
 }
+
+/** "5 of 5 places working · 3 of 7 open PRs · capacity OK" (#8278). The open PRs are left out when the forge could not
+ * be read. */
+export function roomWords(room: AutopilotRoom): string {
+  const parts = [`${room.working} of ${room.mostWorking} ${room.mostWorking === 1 ? "place" : "places"} working`];
+  if (room.openPRs !== undefined) parts.push(`${room.openPRs} of ${room.mostOpenPRs} open PRs`);
+  parts.push(capacityWords(room.capacity));
+  return parts.join(" · ");
+}
+
+export const capacityWords = (level: CapacityLevel) => level === "ok" ? "capacity OK" : `capacity ${level}`;
 
 export const resumeTitle = "Resume";
 export const resumeHelp = "Autopilot may start this epic's work again";
@@ -324,3 +366,199 @@ export function activityWhy(e: AutopilotLogEntry): string {
   if (e.kind === "startedLane" && e.machine) return e.reason ? `${e.reason} · on ${e.machine}` : `on ${e.machine}`;
   return e.reason;
 }
+
+// The fix for a reason (#8278): one action next to each reason a row waits for. The same words as
+// Packages/AgentsKit/Sources/AgentsKitCore/Model/WorkNext.swift.
+
+export const overBudget = "over budget";
+export const limitRunning = "limit running";
+export const limitPRs = "limit open-prs";
+export const onHold = "on hold";
+export const modeHigh = "mode high";
+export const mainRed = "main red";
+export const leadStopping = "lead keeps stopping";
+
+/** What a row, or a line of Autopilot activity, offers to fix its reason. The first is the main one, drawn prominent;
+ * the activity page shows only that one. */
+export type Fix =
+  | { kind: "raiseEstimate"; ref: string }
+  | { kind: "goTo"; ref: string }
+  | { kind: "takeOffHold"; ref: string }
+  | { kind: "showPlaces" }
+  | { kind: "showPullRequests" }
+  | { kind: "limits" }
+  | { kind: "machineUse" }
+  | { kind: "openFixMain"; session: string }
+  | { kind: "openRun"; url: string }
+  | { kind: "turnOn" }
+  | { kind: "resume"; ref: string }
+  | { kind: "lastLead"; session: string }
+  | { kind: "openLead"; session: string };
+
+export function fixTitle(f: Fix): string {
+  switch (f.kind) {
+    case "raiseEstimate": return "Raise estimate…";
+    case "goTo": return `Go to ${itemNumber(f.ref)}`;
+    case "takeOffHold": return "Take off hold";
+    case "showPlaces": return "Show places";
+    case "showPullRequests": return "Show PRs";
+    case "limits": return "Limits…";
+    case "machineUse": return "Show machine use";
+    case "openFixMain": return "Open Fix main";
+    case "openRun": return "Open failed run";
+    case "turnOn": return "Turn Autopilot on…";
+    case "resume": return resumeTitle;
+    case "lastLead": return "Last lead";
+    case "openLead": return openLead;
+  }
+}
+
+export function fixHelp(f: Fix): string {
+  switch (f.kind) {
+    case "raiseEstimate": return "See what the epic spent against its estimate, and set a new estimate";
+    case "goTo": return "Show the epic it waits for";
+    case "takeOffHold": return "Let Autopilot start this epic in its turn";
+    case "showPlaces": return "The sessions that use the places now";
+    case "showPullRequests": return "The open pull requests";
+    case "limits": return "Project Settings ▸ Work at once: how many sessions may run and stay";
+    case "machineUse": return "What uses this machine now";
+    case "openFixMain": return "The Fix main session, which makes main green again";
+    case "openRun": return "Main's newest failed run";
+    case "turnOn": return "Project Settings ▸ Autopilot: start every epic, not only high priority";
+    case "resume": return resumeHelp;
+    case "lastLead": return "The last lead Autopilot started for this epic";
+    case "openLead": return leadHelp;
+  }
+}
+
+/** The fixes for a reason, as a state or a log line says it. */
+export function reasonFixes(why: string, ref: string | undefined, blocker?: string, row?: AutopilotRow, main?: AutopilotRow): Fix[] {
+  if (why.startsWith(overBudget)) return ref ? [{ kind: "raiseEstimate", ref }] : [];
+  if (why.startsWith("blocked by")) return blocker ? [{ kind: "goTo", ref: blocker }] : [];
+  if (why.startsWith("main has been red") || why === mainRed) {
+    if (main?.session) return [{ kind: "openFixMain", session: main.session }];
+    if (main?.url) return [{ kind: "openRun", url: main.url }];
+    return [];
+  }
+  if (why.startsWith("capacity")) return [{ kind: "machineUse" }];
+  // A log line's reason may carry a count: "limit open-prs (7 of 7)".
+  if (why.startsWith(onHold)) return ref ? [{ kind: "takeOffHold", ref }] : [];
+  if (why.startsWith(limitRunning)) return [{ kind: "showPlaces" }, { kind: "limits" }];
+  if (why.startsWith(limitPRs)) return [{ kind: "showPullRequests" }, { kind: "limits" }];
+  if (why.startsWith(modeHigh)) return [{ kind: "turnOn" }];
+  if (why.startsWith(leadStopping)) {
+    const out: Fix[] = [];
+    if (row?.state === "paused") out.push({ kind: "resume", ref: row.ref });
+    if (row?.session) out.push({ kind: "lastLead", session: row.session });
+    return out;
+  }
+  return [];
+}
+
+/** A row's fixes on Next: from its state, with its first blocker and Autopilot's rows. A paused row keeps Resume. */
+export function rowFixes(state: NextState | null, row: ForgeNextRow, st: AutopilotStatus | null): Fix[] {
+  if (state?.kind !== "waits") return [];
+  const ref = row.item.node.ref;
+  const out = reasonFixes(state.why, ref, row.waitsFor?.[0]?.ref, autopilotRowOf(st, ref), autopilotRowOf(st, "main"));
+  if (state.resume && !out.some((f) => f.kind === "resume" && f.ref === state.resume)) out.push({ kind: "resume", ref: state.resume });
+  return out;
+}
+
+/** A line of Autopilot activity's fix (wireframes v2): Open lead on a started lead, Raise estimate… on an epic still
+ * paused over budget, and the fix of a skip's or a pause's reason. */
+export function activityFix(e: AutopilotLogEntry, st: AutopilotStatus | null): Fix | undefined {
+  switch (e.kind) {
+    case "startedLead": return e.session ? { kind: "openLead", session: e.session } : undefined;
+    case "startedLane":
+    case "resumed": return undefined;
+    default: {
+      const why = pausedReason(e.reason);
+      const row = e.ref ? autopilotRowOf(st, e.ref) : undefined;
+      if (why.startsWith(overBudget)) return row?.state === "paused" && row.budget ? { kind: "raiseEstimate", ref: row.ref } : undefined;
+      if (why.startsWith("main has been red") || why === mainRed || e.ref === "main") return reasonFixes(mainRed, undefined, undefined, undefined, autopilotRowOf(st, "main"))[0];
+      if (why === onHold || why.startsWith("blocked by") || why === leadStopping) return undefined;
+      return reasonFixes(why, e.ref, undefined, row)[0];
+    }
+  }
+}
+
+/** The words of a fix that failed, with the row put back (wireframes v2). */
+export function fixFailed(f: Fix, ref: string, why: string): string {
+  return `${fixTitle(f).replace("…", "")} failed for ${itemNumber(ref)}: ${why}. The row is back as it was.`;
+}
+
+// Raise estimate… (#8278, #8277)
+
+export const raiseWords = {
+  cancel: "Cancel",
+  raiseAndResume: "Raise and resume",
+  raise: "Raise",
+  dollarsLabel: "New estimate in US dollars",
+  hoursLabel: "Hours of work",
+  notPaused: "Autopilot does not pause this epic for its spend now.",
+};
+
+export function raiseTitle(ref: string, title: string): string {
+  return `Raise the estimate of ${itemNumber(ref)}${title ? ` ${title}` : ""}`;
+}
+
+export function raiseLine(b: AutopilotBudget): string {
+  return `Autopilot paused it at ${times(b.pauseAt)} its estimate. It resumes on its next run when what it has spent is under ${times(b.pauseAt)} the new estimate.`;
+}
+
+/** "Spent so far: $48.10, 6 h 20 min · 5 of 9 children closed". */
+export function raiseSpent(b: AutopilotBudget, progress?: ForgeProgress): string {
+  let s = `Spent so far: ${money(b.spent, b.currency)}`;
+  if (b.spentSeconds && b.spentSeconds > 0) s += `, ${workTime(b.spentSeconds)}`;
+  if (progress && progress.total > 0) s += ` · ${progress.done} of ${progress.total} children closed`;
+  return s;
+}
+
+/** "Estimate now: $20.00, 3 h". */
+export function raiseNow(b: AutopilotBudget): string {
+  let s = `Estimate now: ${money(b.estimate, b.currency)}`;
+  if (b.estimateSeconds && b.estimateSeconds > 0) s += `, ${workTime(b.estimateSeconds)}`;
+  return s;
+}
+
+/** Whether a new estimate in dollars resumes the epic: its spend is under pauseAt times it. */
+export const raiseResumes = (b: AutopilotBudget, dollars: number) => dollars > 0 && b.spent < b.pauseAt * dollars;
+
+/** "At $40 the epic resumes (spend is 1.2×)." or why it stays paused, and the least that resumes it. */
+export function raiseVerdict(b: AutopilotBudget, dollars: number): string {
+  if (!(dollars > 0)) return "Give an amount over $0.";
+  const at = `At ${money(dollars, b.currency, true)}`;
+  const ratio = `spend is ${times(b.spent / dollars)}`;
+  if (raiseResumes(b, dollars)) return `${at} the epic resumes (${ratio}).`;
+  return `${at} the epic stays paused (${ratio}). It resumes above ${money(b.spent / b.pauseAt, b.currency)}.`;
+}
+
+/** The new estimate the sheet starts with: what it has spent, rounded up to whole dollars, and the hours at work so far
+ * or the estimate's, whichever is more, rounded up. */
+export function raiseSuggested(b: AutopilotBudget): { dollars: number; hours: number } {
+  const hours = Math.max(b.spentSeconds ?? 0, b.estimateSeconds ?? 0) / 3600;
+  return { dollars: Math.max(1, Math.ceil(b.spent)), hours: Math.ceil(hours) };
+}
+
+/** "$48.10"; whole dollars as "$40". */
+export function money(amount: number, currency: string, whole = false): string {
+  const sign = currency === "USD" ? "$" : `${currency} `;
+  return sign + (whole && Number.isInteger(amount) ? amount.toFixed(0) : amount.toFixed(2));
+}
+
+/** "2.4×". */
+export const times = (ratio: number) => Number.isInteger(ratio) ? `${ratio}×` : `${ratio.toFixed(1)}×`;
+
+/** "6 h 20 min", "45 min", "3 h". */
+export function workTime(seconds: number): string {
+  const minutes = Math.round(seconds / 60);
+  const h = Math.floor(minutes / 60), m = minutes % 60;
+  if (h === 0) return `${m} min`;
+  return m === 0 ? `${h} h` : `${h} h ${m} min`;
+}
+
+// Show places (#8278)
+
+export const placesTitle = "Places working";
+export const noPlaces = "No session started by a session runs now.";
+export const placesHead = (room: AutopilotRoom) => `${room.working} of ${room.mostWorking} places working`;

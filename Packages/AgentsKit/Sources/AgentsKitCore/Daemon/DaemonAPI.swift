@@ -886,15 +886,64 @@ public enum DaemonAPI {
         public var kind: Kind
         public var state: State
         public var reason: String
+        /// For an epic whose lead keeps stopping, its last lead; for main, the open Fix main session (#8278).
         public var session: UUID?
         public var since: Date
-        public init(ref: String, kind: Kind, state: State, reason: String = "", session: UUID? = nil, since: Date) {
+        /// An epic paused over budget: its spend against its estimate (#8278).
+        public var budget: AutopilotBudget?
+        /// For main red: the newest failed run of main (#8278).
+        public var url: String?
+        public init(ref: String, kind: Kind, state: State, reason: String = "", session: UUID? = nil, since: Date,
+                    budget: AutopilotBudget? = nil, url: String? = nil) {
             self.ref = ref
             self.kind = kind
             self.state = state
             self.reason = reason
             self.session = session
             self.since = since
+            self.budget = budget
+            self.url = url
+        }
+    }
+
+    /// An epic's spend against its kept estimate, in one currency (#8278). Autopilot pauses the
+    /// epic at `pauseAt` times its estimate, and resumes it below that.
+    public struct AutopilotBudget: Codable, Hashable, Sendable {
+        public var currency: String
+        public var spent: Double
+        public var estimate: Double
+        public var spentSeconds: Double?
+        public var estimateSeconds: Double?
+        public var pauseAt: Double
+        public init(currency: String = "USD", spent: Double, estimate: Double, spentSeconds: Double? = nil,
+                    estimateSeconds: Double? = nil, pauseAt: Double = 2) {
+            self.currency = currency
+            self.spent = spent
+            self.estimate = estimate
+            self.spentSeconds = spentSeconds
+            self.estimateSeconds = estimateSeconds
+            self.pauseAt = pauseAt
+        }
+    }
+
+    /// What the folder and the machine allow Autopilot now (#8278): places working, open PRs and capacity.
+    public struct AutopilotRoom: Codable, Hashable, Sendable {
+        public var working: Int
+        public var mostWorking: Int
+        /// The running sessions that use the places, the oldest first; at most 20.
+        public var places: [UUID]
+        /// Absent when the forge could not be read.
+        public var openPRs: Int?
+        public var mostOpenPRs: Int
+        public var capacity: CapacityLevel
+        public init(working: Int, mostWorking: Int, places: [UUID] = [], openPRs: Int? = nil, mostOpenPRs: Int,
+                    capacity: CapacityLevel = .ok) {
+            self.working = working
+            self.mostWorking = mostWorking
+            self.places = places
+            self.openPRs = openPRs
+            self.mostOpenPRs = mostOpenPRs
+            self.capacity = capacity
         }
     }
 
@@ -903,10 +952,13 @@ public enum DaemonAPI {
         public var mode: AutopilotMode
         public var lastRunAt: Date?
         public var rows: [AutopilotRow]
-        public init(mode: AutopilotMode, lastRunAt: Date? = nil, rows: [AutopilotRow] = []) {
+        /// Absent when Autopilot is off, or from a machine older than #8278.
+        public var room: AutopilotRoom?
+        public init(mode: AutopilotMode, lastRunAt: Date? = nil, rows: [AutopilotRow] = [], room: AutopilotRoom? = nil) {
             self.mode = mode
             self.lastRunAt = lastRunAt
             self.rows = rows
+            self.room = room
         }
     }
 

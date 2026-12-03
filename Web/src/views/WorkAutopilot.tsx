@@ -3,7 +3,7 @@
 // opens it. A Mac + web page; the Mac's window draws the same (Shared/UI/Work/WorkAutopilotView.swift).
 import { signal } from "@preact/signals";
 import { useEffect } from "preact/hooks";
-import type { AutopilotLog, AutopilotLogEntry, AutopilotStatus } from "../protocol/generated";
+import type { AutopilotLogEntry } from "../protocol/generated";
 import { fromWireDate } from "../protocol/dates";
 import type { Store } from "../model/store";
 import { sessionHost } from "../model/lineage";
@@ -11,8 +11,13 @@ import { lastUpdateAge } from "../model/lastUpdate";
 import { forgeHosts } from "../model/workLists";
 import {
   activityClock, activityEmpty, activityEpics, activityItem, activityKindTitle, activityKinds, activityNever, activityNotRead, activityPageLine, activitySession, activityWhat,
-  activityWhy, filteredActivity, itemNumber, nextFolders, noMachine, noProject, noProjectTitle, type ActivityKind,
+  activityWhy, filteredActivity, itemNumber, nextFolders, noMachine, noProject, noProjectTitle, activityFix, autopilotRowOf, fixFailed,
+  type ActivityKind, type Fix,
 } from "../model/workNext";
+import { describe } from "../model/errors";
+import type { ProjectPane } from "../model/projectSettings";
+import { FixButtons, RaiseEstimateModal, SettingsAt, openFix, raiseEstimate, type Held, type RaiseAsk } from "./WorkNextFixes";
+import { MessageBanner } from "./MessageKinds";
 import { pageCount, pageFooterState } from "../model/workFooter";
 import { routeHash } from "../route";
 import { workProjects } from "./Work";
@@ -23,7 +28,34 @@ import { EmptyState, FilterMenu, PlaceholderRows, RefreshButton, WorkFooter } fr
 const project = signal("");
 const kind = signal<ActivityKind>("all");
 const epic = signal("");
-const held = signal<{ status: AutopilotStatus; log: AutopilotLog | null; logRead?: number } | null>(null);
+const held = signal<Held | null>(null);
+/** The epic Raise estimate… is open for (#8278), the Project Settings pane a fix opened, and why the last raise failed. */
+const raising = signal<RaiseAsk | null>(null);
+const settingsPane = signal<ProjectPane | null>(null);
+const fixProblem = signal<string | null>(null);
+
+/** A line's fix: Raise estimate… opens its sheet; the rest open a place. */
+function act(store: Store, f: Fix) {
+  if (f.kind === "raiseEstimate") {
+    const budget = autopilotRowOf(held.value?.status ?? null, f.ref)?.budget;
+    if (budget) raising.value = { ref: f.ref, title: "", budget };
+    return;
+  }
+  openFix(store, f, held.value, (pane) => { settingsPane.value = pane; });
+}
+
+async function raise(store: Store, ask: RaiseAsk, dollars: number, hours: number) {
+  const h = held.value;
+  if (!h) return;
+  fixProblem.value = null;
+  try {
+    const status = await raiseEstimate(store, h, ask, dollars, hours);
+    if (status) held.value = { ...h, status };
+  } catch (e) {
+    fixProblem.value = fixFailed({ kind: "raiseEstimate", ref: ask.ref }, ask.ref, describe(e));
+  }
+  asked.value++;
+}
 const reading = signal(false);
 const tried = signal(false);
 const asked = signal(0);
@@ -80,6 +112,9 @@ export function WorkAutopilot({ store }: { store: Store }) {
         const host = e.session ? sessionHost(store.agents.value, e.session) : undefined;
         const session = host && e.session ? store.agent(host, e.session) : undefined;
         const chat = host && session ? { host, folder: session.worktree?.folder || session.cwd, session: session.id } : undefined;
+        // The same fix as on Next (wireframes v2, #8278), else the session it started.
+        const fix = activityFix(e, held.value?.status ?? null);
+        if (fix) return <>{activityWhy(e)} <FixButtons store={store} fixes={[fix]} room={held.value?.status.room} prominent={false} act={(f) => act(store, f)} /></>;
         return <>{activityWhy(e)}{chat && <> · <a class="link" href={routeHash(chat)}>{activitySession}</a></>}</>;
       },
     },
@@ -105,6 +140,14 @@ export function WorkAutopilot({ store }: { store: Store }) {
         <RefreshButton busy={reading.value} onClick={refresh} />
       </div>
       <p class="next-page-line quiet small">{activityPageLine}</p>
+      {fixProblem.value && (
+        <MessageBanner tone="failure" actions={<button type="button" onClick={() => { fixProblem.value = null; }}>Dismiss</button>}>
+          {fixProblem.value}
+        </MessageBanner>
+      )}
+      {raising.value && <RaiseEstimateModal ask={raising.value} close={() => { raising.value = null; }}
+        raise={(d, h) => { const ask = raising.value; if (ask) void raise(store, ask, d, h); }} />}
+      {settingsPane.value && held.value && <SettingsAt store={store} held={held.value} pane={settingsPane.value} close={() => { settingsPane.value = null; }} />}
       {hosts.length === 0 ? <EmptyState kind="issue" title={noMachine} />
         : projects.length === 0 ? <EmptyState kind="issue" title={noProjectTitle} line={noProject} />
         : !log ? failed ? <EmptyState kind="issue" title={activityNotRead} /> : <PlaceholderRows />
