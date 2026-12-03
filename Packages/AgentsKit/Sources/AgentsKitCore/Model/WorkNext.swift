@@ -123,6 +123,12 @@ public enum WorkNext {
     public static func reasons(_ row: DaemonAPI.ForgeNextRow) -> String { row.reasons.joined(separator: " · ") }
 
     /// The item's short number: #5691, or a Linear or Jira key as it is.
+    /// The words of a row's fold button (#8287), as the web's `Fold`: VoiceOver reads it, and the
+    /// row's other buttons stay buttons of their own beside it.
+    public static func foldLabel(open: Bool, ref: String) -> String {
+        "\(open ? "Hide" : "Show") the children of \(number(ref))"
+    }
+
     public static func number(_ ref: String) -> String {
         if let hash = ref.lastIndex(of: "#") { return "#" + ref[ref.index(after: hash)...] }
         guard let colon = ref.lastIndex(of: ":") else { return ref }

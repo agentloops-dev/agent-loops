@@ -148,20 +148,19 @@ struct WorkNextPage: View {
             if !rows.isEmpty || !running.isEmpty {
                 Section {
                     ForEach(running, id: \.ref) { r in
-                        DisclosureGroup(isExpanded: fold(r.ref)) {
-                            ChildRows(shown: opened[r.ref], open: { open($0) })
-                        } label: {
+                        NextFoldRow(ref: r.ref, isOpen: fold(r.ref)) {
                             RunningRow(row: r, place: (running.firstIndex(of: r) ?? 0) + 1,
                                        title: r.session.flatMap { model.workSessionTitle($0) },
                                        open: { openRef(r.ref) }, lead: { r.session.map { model.openWorkSession($0) } })
+                        }
+                        if opened[r.ref] != nil {
+                            ChildRows(shown: opened[r.ref], open: { open($0) }).padding(.leading, foldIndent)
                         }
                     }
                     ForEach(rows, id: \.item.node.ref) { listed in
                         let ref = listed.item.node.ref
                         let row = shown(listed)
-                        DisclosureGroup(isExpanded: fold(ref)) {
-                            ChildRows(shown: opened[ref], open: { open($0) })
-                        } label: {
+                        NextFoldRow(ref: ref, isOpen: fold(ref)) {
                             let state = WorkNext.state(status, row, starts: ref == starts)
                             EpicRow(row: row, place: running.count + row.place, state: state,
                                     detail: WorkNext.stateDetail(state, row, in: rows, running: running.count, status: status),
@@ -173,6 +172,9 @@ struct WorkNextPage: View {
                             }
                         }
                         .id(ref)
+                        if opened[ref] != nil {
+                            ChildRows(shown: opened[ref], open: { open($0) }).padding(.leading, foldIndent)
+                        }
                     }
                 }
             } else {
@@ -454,6 +456,43 @@ private struct SummaryLine: View {
         }
         .appText(.supporting)
         .accessibilityAddTraits(.updatesFrequently)
+    }
+}
+
+/// How far an opened row's children sit in: the fold's width and its gap.
+private let foldIndent: CGFloat = 20
+
+/// A row of Next with a fold button of its own (#8287). A `DisclosureGroup`'s label is one
+/// heading on the Mac, which swallows the buttons in it; here the fold, the row's open button and
+/// the Fix column's buttons (Resume, Open lead and the others) are each an element VoiceOver can
+/// find and press. The children are the list's rows under it, when it is open.
+private struct NextFoldRow<Content: View>: View {
+    let ref: String
+    @Binding var isOpen: Bool
+    @ViewBuilder let content: () -> Content
+
+    var body: some View {
+        HStack(alignment: .top, spacing: 4) {
+            Button { isOpen.toggle() } label: {
+                // One label, from the Label's title: a second one stacked on it crashes AppKit.
+                Label {
+                    Text(WorkNext.foldLabel(open: isOpen, ref: ref))
+                } icon: {
+                    Image(icon: "chevron.right")
+                        .rotationEffect(.degrees(isOpen ? 90 : 0))
+                        .appText(.fine)
+                        .foregroundStyle(.secondary)
+                }
+                .labelStyle(.iconOnly)
+                .frame(width: 16, height: 20)
+                .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            .help(WorkNext.childrenTitle)
+            .accessibilityValue(isOpen ? "open" : "folded")
+            content()
+        }
+        .accessibilityElement(children: .contain)
     }
 }
 
