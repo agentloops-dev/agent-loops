@@ -25,7 +25,13 @@ import (
 // already there or queued, and a retry with the same request ID gets the same session. The
 // authority is the control plane for a project joined to one, else a ledger in this root; the
 // scope is the one project admission uses (admissionScope). Labels never grant, change or
-// remove a lead. The old start paths and Autopilot are not changed here (#8108).
+// remove a lead.
+//
+// The move of the old leads (#8108, leadmigrate.go): each machine brings its old lead sessions
+// in once, and the scope cuts over when every machine of it has. Until then a start here is
+// deferred and the old start paths work as before; from then on the old paths are fenced (a
+// start that is a lead's goes through the same reservation) and Autopilot reads and starts
+// leads through these records.
 
 // leadStarts are this machine's lead starts.
 type leadStarts struct {
@@ -36,6 +42,24 @@ type leadStarts struct {
 	// of one of them is not released.
 	flightMu sync.Mutex
 	starting map[wire.UUID]bool
+	// cut are the scopes this daemon saw cut over (#8108): an authority that cannot be reached
+	// later does not open the old start paths again.
+	cut map[string]bool
+}
+
+func (s *leadStarts) setCut(scope string) {
+	s.flightMu.Lock()
+	defer s.flightMu.Unlock()
+	if s.cut == nil {
+		s.cut = make(map[string]bool)
+	}
+	s.cut[scope] = true
+}
+
+func (s *leadStarts) wasCut(scope string) bool {
+	s.flightMu.Lock()
+	defer s.flightMu.Unlock()
+	return s.cut[scope]
 }
 
 func (s *leadStarts) setStarting(id wire.UUID, on bool) {
@@ -63,6 +87,12 @@ func (d *Daemon) registerLeadTargets() {
 	})
 	On(d, wire.CallWorkStartLead, func(_ context.Context, c *Client, r wire.WorkStartLeadRequest) (wire.WorkStartLead, error) {
 		return d.workStartLead(r, c.actor())
+	})
+	On(d, wire.CallWorkConfirmLead, func(_ context.Context, _ *Client, r wire.WorkConfirmLeadRequest) (wire.WorkLeadAnswer, error) {
+		return d.workConfirmLead(r)
+	})
+	On(d, wire.CallWorkSetIssueLeadAutopilot, func(_ context.Context, _ *Client, r wire.WorkSetIssueLeadAutopilotRequest) (wire.WorkLeadAnswer, error) {
+		return d.workSetIssueLeadAutopilot(r)
 	})
 }
 
@@ -156,11 +186,33 @@ func (d *Daemon) workLead(r wire.WorkLeadRequest) (wire.WorkLeadAnswer, error) {
 	if err != nil {
 		return wire.WorkLeadAnswer{}, &Error{Code: wire.FailureNotAllowed, Message: "The project's leads cannot be read now: " + err.Error()}
 	}
-	if answer.Lead == nil {
-		return wire.WorkLeadAnswer{}, nil
+	return workLeadAnswerOf(answer), nil
+}
+
+// workLeadAnswerOf is work/lead's answer from the authority's.
+func workLeadAnswerOf(answer leadtargets.Answer) wire.WorkLeadAnswer {
+	out := wire.WorkLeadAnswer{}
+	if answer.Cutover {
+		out.Cutover = optionalTrue(true)
 	}
-	lead := workLeadOf(*answer.Lead)
-	return wire.WorkLeadAnswer{Lead: &lead}, nil
+	if len(answer.Waiting) > 0 {
+		out.WaitingFor = answer.Waiting
+	}
+	l := answer.Lead
+	if l == nil {
+		return out
+	}
+	if l.Session != "" {
+		lead := workLeadOf(*l)
+		out.Lead = &lead
+	}
+	if l.Autopilot {
+		out.Autopilot = optionalTrue(true)
+	}
+	for _, c := range l.Conflicts {
+		out.Conflicts = append(out.Conflicts, wire.WorkLeadClaim{Session: wire.UUID(c.Session), Machine: c.Machine, State: wire.WorkLeadState(c.State)})
+	}
+	return out
 }
 
 func refusalOf(err error) *wire.WorkLeadRefusal {
@@ -169,6 +221,10 @@ func refusalOf(err error) *wire.WorkLeadRefusal {
 		return &wire.WorkLeadRefusal{Code: "full", Message: fmt.Sprintf("The project has %d lead targets, the most it keeps. The current leads stay; end one to start another.", leadtargets.MaxLeads)}
 	case errors.Is(err, leadtargets.ErrUnavailable):
 		return &wire.WorkLeadRefusal{Code: "unavailable", Message: "The project's leads cannot be reached now, so the start waits: nothing was reserved. Try again with the same request."}
+	case errors.Is(err, leadtargets.ErrDeferred):
+		return &wire.WorkLeadRefusal{Code: "deferred", Message: "A machine of the project has not brought its existing leads in yet, so the start waits: nothing was reserved. It can start when that machine is online again."}
+	case errors.Is(err, leadtargets.ErrConflict):
+		return &wire.WorkLeadRefusal{Code: "conflict", Message: "Two sessions claim this lead. Confirm the existing lead first; both sessions and their work stay."}
 	}
 	return &wire.WorkLeadRefusal{Code: "invalid", Message: "The lead cannot be started: " + err.Error()}
 }
@@ -186,8 +242,17 @@ func (d *Daemon) workStartLead(r wire.WorkStartLeadRequest, actor *wire.AuditAct
 	if refused != nil {
 		return wire.WorkStartLead{Refusal: refused}, nil
 	}
+	return d.startLeadThrough(folder, r.Target, t, r.RequestId, d.leadStartRequest(r, folder, t),
+		startedBy{owner: wire.SessionLabelOwnerPerson, actor: actor}, d.startFor)
+}
+
+// startLeadThrough is every lead start (work/start-lead, a fenced old start, Autopilot): it
+// reserves the session ID for request with the scope's authority, then makes the start with
+// start, unless the target has a lead already: then that lead comes back, started false.
+func (d *Daemon) startLeadThrough(folder string, target wire.LeadTarget, t leadtargets.Target, request wire.UUID,
+	req wire.StartRequest, by startedBy, start func(wire.StartRequest, startedBy) (wire.UUID, error)) (wire.WorkStartLead, error) {
 	scope := d.admissionScope(folder)
-	session := d.leadSessionID(scope, r.RequestId)
+	session := d.leadSessionID(scope, request)
 
 	d.leads.mu.Lock()
 	defer d.leads.mu.Unlock()
@@ -195,12 +260,17 @@ func (d *Daemon) workStartLead(r wire.WorkStartLeadRequest, actor *wire.AuditAct
 	// is let go first, from what the queue and the session store say.
 	d.reconcileLeadScope(scope)
 	answer, err := d.leadCall(scope, leadtargets.Request{Operation: leadtargets.OpReserve, Target: t,
-		Session: string(session), Request: string(r.RequestId)})
+		Session: string(session), Request: string(request)})
 	if err == nil {
 		err = answer.Err()
 	}
 	if err != nil {
-		return wire.WorkStartLead{Refusal: refusalOf(err)}, nil
+		out := wire.WorkStartLead{Refusal: refusalOf(err)}
+		if answer.Lead != nil {
+			lead := workLeadOf(*answer.Lead)
+			out.Lead = &lead
+		}
+		return out, nil
 	}
 	lead := *answer.Lead
 	if lead.Session != string(session) {
@@ -210,8 +280,9 @@ func (d *Daemon) workStartLead(r wire.WorkStartLeadRequest, actor *wire.AuditAct
 	}
 	if _, there := d.localLeadState(session); !there {
 		d.leads.setStarting(session, true)
-		_, err = d.startFor(d.leadStartRequest(r, folder, t), startedBy{owner: wire.SessionLabelOwnerPerson, actor: actor,
-			id: &session, leadTarget: &r.Target})
+		req.RequestID = &request
+		by.id, by.leadTarget = &session, &target
+		_, err = start(req, by)
 		d.leads.setStarting(session, false)
 	}
 	state, there := d.localLeadState(session)
@@ -249,7 +320,6 @@ func (d *Daemon) leadStartRequest(r wire.WorkStartLeadRequest, folder string, t 
 	}
 	req := helperRequest(runtime, folder, s.Prompt, "", nil, nil, s.Labels)
 	req.WorksOn = s.WorksOn
-	req.RequestID = &r.RequestId
 	return req
 }
 
@@ -276,11 +346,13 @@ func (d *Daemon) localLeadState(id wire.UUID) (state string, there bool) {
 // session store. A pending or queued lead whose start is neither in the queue nor a session,
 // and not being made now, never started or was cancelled: it ends, and the target is free. A
 // timeout alone never releases one. An active lead that is not here stays: its session may
-// have moved, and the machine it moved to says so. The caller holds d.leads.mu.
-func (d *Daemon) reconcileLeadScope(scope admissionScope) {
+// have moved, and the machine it moved to says so. Until this machine has brought its old
+// leads in, it does that first (#8108). It says whether the scope has cut over; an authority
+// that cannot be reached is not. The caller holds d.leads.mu.
+func (d *Daemon) reconcileLeadScope(scope admissionScope) (cutover bool) {
 	answer, err := d.leadCall(scope, leadtargets.Request{Operation: leadtargets.OpSnapshot})
 	if err != nil {
-		return
+		return false
 	}
 	for _, lead := range answer.Leads {
 		id := wire.UUID(lead.Session)
@@ -298,6 +370,14 @@ func (d *Daemon) reconcileLeadScope(scope admissionScope) {
 		}
 		_, _ = d.leadCall(scope, leadtargets.Request{Operation: leadtargets.OpSet, Target: lead.Target, Session: lead.Session, State: state})
 	}
+	// Until the cutover, and once more when this daemon first sees it, the old leads are
+	// brought in again: an old start made after this machine's last import, before the
+	// cutover fenced the old paths, is then in the records too. Each import changes nothing
+	// the second time.
+	if !answer.Imported || !answer.Cutover || !d.leads.wasCut(scope.key) {
+		return d.importLegacyLeads(scope)
+	}
+	return true
 }
 
 // sweepLeadTargets reconciles the leads of each scope of this machine's folders, in the hourly
