@@ -124,6 +124,25 @@ fi
 ECHOID=$(python3 "$RUNAPP/rpc.py" "$ROOT" call agents/start "{\"runtimeID\": \"grok\", \"cwd\": \"file://$ROOT/work\", \"prompt\": \"Ready\"}" \
   | python3 -c 'import json, sys; print(json.load(sys.stdin))')
 
+# Is this Mac at its own speed (#7439)? On 2026-11-26 a thermal emergency at 01:59 left it about
+# three times slower all night: every time went over together, its builds took three times as long,
+# and the next night was under budget at the same code. One fixed job on one core (SHA-256 of
+# 500 MB of zeros) and the thermal state, before the times and after them, tell a slow Mac from
+# slow code: a run on a slow Mac writes its report and files nothing.
+QUIET=$(python3 -c 'import json, sys; print(json.load(open(sys.argv[1]))["night"]["quiet"]["sha-256 of 500 MB"])' "$REPO/scripts/perf-budgets.json")
+mac_state() {
+  local ms thermal lowpower
+  ms=$(python3 -c 'import subprocess, time
+start = time.monotonic()
+subprocess.run("head -c 500000000 /dev/zero | shasum -a 256", shell=True, check=True, stdout=subprocess.DEVNULL)
+print(round((time.monotonic() - start) * 1000))')
+  read -r thermal lowpower < <(echo 'import Foundation; let p = ProcessInfo.processInfo; print(["nominal", "fair", "serious", "critical"][p.thermalState.rawValue], p.isLowPowerModeEnabled ? "on" : "off")' | swift - 2>/dev/null)
+  printf '%-6s sha-256 of 500 MB %5d ms (budget %d), thermal state %s, low power %s, load %s\n' \
+    "$([ "${ms:-99999}" -le "$QUIET" ] && [ "$thermal" != serious ] && [ "$thermal" != critical ] && [ "$lowpower" != on ] && echo ok || echo SLOW)" \
+    "${ms:-0}" "$QUIET" "${thermal:-unknown}" "${lowpower:-unknown}" "$(sysctl -n vm.loadavg | tr -d '{}' | xargs)"
+}
+mac_state | sed 's/^/before: /' >"$OUT/mac-state.txt"
+
 over=0
 "$REPO/scripts/perf-budgets.py" "$ROOT" --markdown >"$OUT/host.md" 2>&1 || over=1
 "$REPO/scripts/perf-window.sh" "$SLUG" "$ROOT/work" "$ROOT/big" \
@@ -186,11 +205,24 @@ fi
 } >"$OUT/calls.txt"
 # The tests marked .perfBudget (#225), held to their times only on a quiet Mac.
 "$REPO/scripts/perf-tests.sh" >"$OUT/tests.txt" 2>&1 || over=1
+mac_state | sed 's/^/after:  /' >>"$OUT/mac-state.txt"
+slow=0
+grep -q SLOW "$OUT/mac-state.txt" && slow=1
 
 {
   echo "# Performance budgets at night, $DAY"
   echo
   echo "On this Mac, on a seeded scratch root (41 live sessions, a 100k-entry transcript, a 40,000-file repository), at $(git -C "$REPO" rev-parse --short HEAD). Budgets: \`scripts/perf-budgets.json\` (#4784)."
+  echo
+  echo "## This Mac"
+  echo
+  echo '```'
+  cat "$OUT/mac-state.txt"
+  echo '```'
+  if [ "$slow" = 1 ]; then
+    echo
+    echo "This Mac was slow (a SLOW line above), so the times below say nothing about the code, and the run filed nothing."
+  fi
   echo
   echo "## The host's answers"
   echo
@@ -222,7 +254,9 @@ fi
 } >"$REPORT"
 cat "$REPORT"
 
-if [ "$over" = 1 ] && [ "$ISSUE" = 1 ]; then
+if [ "$over" = 1 ] && [ "$slow" = 1 ]; then
+  echo "perf-nightly: over budget on a slow Mac (see \"This Mac\" in $REPORT); filed nothing"
+elif [ "$over" = 1 ] && [ "$ISSUE" = 1 ]; then
   title="Performance budgets over at night"
   open=$(gh issue list --state open --label feature:performance --search "in:title \"$title\"" --json number --jq '.[0].number // empty')
   if [ -n "$open" ]; then

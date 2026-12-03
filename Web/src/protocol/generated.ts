@@ -967,6 +967,36 @@ export interface Artifact {
   latestBranch?: string;
 }
 
+/**
+ * artifacts/agent (#5959): on channel 0, a machine publishes or reads artifacts for one of its
+ * sessions, in the project of a folder it joined. Exactly one of put, get, list and versions. The
+ * control plane checks the machine's owner, the owner's Artifacts feature flag and the joined
+ * folder. A put is authored session:<session>, is a manual capture, and takes the head as its
+ * parent.
+ */
+export interface ArtifactAgentAsk {
+  /** A folder this machine joined to the project that the request names. */
+  folder: URLString;
+  /** The session that asks: the author of a put. */
+  session: UUID;
+  /**
+   * Publish a version. No subject, tombstone, parents or resolutionBranch, and not for a bound
+   * document: an agent edits a document as its file.
+   */
+  put?: ArtifactPut;
+  get?: ArtifactGet;
+  list?: ArtifactListAsk;
+  versions?: ArtifactVersionsAsk;
+}
+
+/** artifacts/agent's answer: the one field that matches the request. */
+export interface ArtifactAgentResult {
+  put?: ArtifactPutResult;
+  got?: ArtifactGot;
+  page?: ArtifactListPage;
+  versions?: ArtifactVersionPage;
+}
+
 export interface ArtifactBranchHeads {
   head: string;
   heads?: string[];
@@ -1605,6 +1635,54 @@ export interface AutoSkip {
   runtimeID: string;
   reason: string;
 }
+
+/**
+ * The newest Autopilot decisions for a folder (#8185): at most 500 entries, the newest first,
+ * covering the last 200 runs. A run that started nothing is one entry, and only when its reason
+ * changed.
+ */
+export interface AutopilotLog {
+  entries: AutopilotLogEntry[];
+  /** When the daemon last wrote the log. The page shows the time of its own read. */
+  updated?: WireDate;
+}
+
+export interface AutopilotLogEntry {
+  /** When this decision was recorded. */
+  at: WireDate;
+  kind: AutopilotLogKind;
+  /**
+   * Why: `top of forge/next`, `place N in forge/next`, `limit open-prs (7/7)`, `capacity near`,
+   * `main red`, or empty when a resume names no reason.
+   */
+  reason: string;
+  /**
+   * The run this decision belongs to. Entries of one run share it, so the last 200 runs stay
+   * together.
+   */
+  run: WireDate;
+  /**
+   * The issue or epic, as the forge names it (#123). `main` when the decision is about main. Absent
+   * when a skip names no item.
+   */
+  ref?: string;
+  /** Lead or lane. Absent when a skip names no item. `main` is a ref, not a role. */
+  role?: AutopilotRowKind;
+  /** The session this decision started. Absent for a skip, a pause or a resume. */
+  session?: UUID;
+  /** Its place in forge/next, 1 at the top. Absent when the decision names no rank. */
+  place?: number;
+  /** The machine a lane started on, when that machine is not this one. Absent otherwise. */
+  machine?: string;
+}
+
+/** What one Autopilot decision did (#8185). */
+export type AutopilotLogKind =
+  | "paused"
+  | "resumed"
+  | "skipped"
+  | "startedLane"
+  | "startedLead";
 
 /**
  * What Autopilot starts in a folder (#5898, epic #5897). Off starts nothing; high starts only work
@@ -4098,6 +4176,13 @@ export interface ControlMachine {
   missing?: string[];
   /** The user who owns the machine (#994). */
   owner?: string;
+  /**
+   * The control plane's own version, when this host's version is older (#8172): Update…
+   * (machines/update) brings the host to that build and keeps its enrollment. Absent when the host
+   * is as new or newer, when either version is not a semantic version, for a control-only machine,
+   * and from an older control plane.
+   */
+  updateTo?: string;
   /**
    * The machine's capacity level as it last pushed it (#4578, #5374). Absent from a host older than
    * #4578 or before its first look: it counts as ok, last among the ok ones. It can be stale by the
@@ -6851,10 +6936,10 @@ export interface ForgeMergeRequest {
 }
 
 /**
- * forge/next (#5689): the work that is ready, in one order, at most 100 rows. The top row that is
- * not on hold is the next one to pick up. readAt is when this answer was made; the forge reads in
- * it may be up to the forge cache's minute older. errors says a forge that could not be read, as
- * ForgeList's does; the rows of the others still come.
+ * forge/next (#5689): the ready work, or all candidate work when blocked is true, in one order, at
+ * most 100 rows. readAt is when this answer was made; the forge reads in it may be up to the forge
+ * cache's minute older. errors says a forge that could not be read, as ForgeList's does; the rows
+ * of the others still come.
  */
 export interface ForgeNext {
   rows: ForgeNextRow[];
@@ -6865,30 +6950,47 @@ export interface ForgeNext {
 /**
  * forge/next (#5689): the folder whose work is read. epic (an issue's lineage node) gives only that
  * epic's children, or a standing epic's query (#3661). level epic gives the open epics instead of
- * the issues, in the same order, to choose which epic gets a lead; it takes no epic.
+ * the issues, in the same order, to choose which epic gets a lead; it takes no epic. blocked
+ * includes blocked rows for Work Next.
  */
 export interface ForgeNextRequest {
   folder: string;
   epic?: LineageNode;
   level?: string;
+  blocked?: boolean;
 }
 
 /**
- * A row of forge/next (#5689): an item that is ready (open, not an epic unless the level is epic,
- * no open blocked by, and not taken: no session on this machine that is not archived is labelled
- * with it, no open pull request fixes it, and it has no assignee), or one that is on hold and
- * otherwise ready. place is its place, 1 first. The order: not on hold first; then priority high,
- * medium, none, low; then size (its size: label, #7034), XS, S, M, L, XL, no size last; then the
- * oldest (createdAt, then the lowest number). A milestone's due date gives no place. reasons are
- * short words for the keys that put it there, as priority high, size S (or no size), and oldest
- * (when its age put it above the next row). onHold says it is on hold: it is never the next one,
- * and its first reason is on hold.
+ * A row of forge/next (#5689). In the default view, each row is ready: it is open, not an epic
+ * unless the level is epic, has no open blocker, is not taken by a session or an open pull request,
+ * and has no assignee. In the blocked view, ready is false when the item has an open blocker. place
+ * is its place, 1 first. reasons say why it has this place. onHold says it is on hold. waitsFor
+ * lists its open blockers and who works on them. ownKey gives its order keys without inherited
+ * keys.
  */
 export interface ForgeNextRow {
   item: ForgeItem;
   place: number;
   reasons: string[];
   onHold: boolean;
+  ready: boolean;
+  waitsFor: ForgeNextWait[];
+  ownKey: string[];
+}
+
+/** An open blocker of a forge/next row, and the work or people that hold it. */
+export interface ForgeNextWait {
+  ref: string;
+  title: string;
+  why: "open" | "onHold" | "cycle";
+  workedOn: ForgeNextWorker[];
+}
+
+/** A session or open pull request that works on a blocker. */
+export interface ForgeNextWorker {
+  kind: "session" | "pr";
+  ref: string;
+  name: string;
 }
 
 /** forge/labels, forge/rerun and forge/diff (#3130): the issue or pull request. */
@@ -7898,8 +8000,10 @@ export interface LineageEstimateDates {
  * Reports ▸ Value can say how often the range held the actual.
  */
 export interface LineageEstimateKept {
-  /** The start of work it was made for: the history is the issues merged before it. */
+  /** The start of work for a calculated estimate, or the time the client set the estimate. */
   at: WireDate;
+  /** Who set this estimate. When present, at is the time they set it. */
+  setBy?: string;
   /**
    * level, type or all, as LineageEstimate.matchedBy; absent for an epic and with too few closed
    * issues.
@@ -8417,6 +8521,14 @@ export interface LineageSessionsOnRequest {
  */
 export interface LineageSessionsRequest {
   number: number;
+}
+
+export interface LineageSetEpicEstimateRequest {
+  node: LineageNode;
+  /** A positive amount in US dollars. */
+  dollars: number;
+  /** Hours of work. Zero or more. */
+  hours: number;
 }
 
 /**
@@ -9901,6 +10013,17 @@ export interface MachineLastHeard {
   heardAt?: WireDate;
 }
 
+/**
+ * machines/lastHeardAll (#7368): what each of the caller's offline machines last listed, in one
+ * call, by name. heard holds as many as fit in 8 MiB. notAsked counts the machines that did not
+ * fit. A client asks machines/lastHeard for one of those when it shows that machine. A machine that
+ * answers is not here. The client reads it live.
+ */
+export interface MachineLastHeardAll {
+  heard: MachineLastHeard[];
+  notAsked?: number;
+}
+
 /** A machine's LineageForecast in lineage/forecastAll (#5592). */
 export interface MachineLineageForecast {
   machine: MachineRef;
@@ -10225,6 +10348,13 @@ export interface MachineSetupWork {
   projectIds?: string[];
   repositories?: MachineSetupRepository[];
   clones?: string[];
+  /**
+   * The runtimes the host installs when the installer names none. On a remote machine this is each
+   * runtime that is working on an online Mac of the same person, including one that is out of
+   * allowance or still needs a sign-in. An empty list installs none. When the field is absent the
+   * installer uses Claude and Codex.
+   */
+  runtimes?: string[];
 }
 
 /**
@@ -10551,6 +10681,14 @@ export interface Meeting {
   sentThroughSeq: number;
   /** Its segments aged out (90 days): the notes and the action items stay. */
   segmentsRemoved?: boolean;
+  /**
+   * The meeting's Markdown file (#8016), relative to its folder, as docs/meetings/<name>.md: its
+   * notes and the issues it filed. Chosen at the first write and kept, so a new title or another
+   * meeting of the same title never moves or overwrites it. Absent before the first write.
+   */
+  notesFile?: string;
+  /** Why the last write of notesFile failed; absent after a write that worked. */
+  notesFileError?: string;
   updatedAt: WireDate;
 }
 
@@ -11895,6 +12033,34 @@ export interface OutsideAccount {
 /** The accounts part of the person's settings (#3967), and machine/accounts' answer. */
 export interface OutsideAccounts {
   accounts: OutsideAccount[];
+}
+
+/**
+ * An owned document that a prompt can attach. Attach it as a resource link to its ref; the host
+ * checks it out in the session's folder before the prompt goes.
+ */
+export interface OwnedDocument {
+  /** agents:artifact:<topic>#<id> */
+  ref: string;
+  /** Its path in the folder, under .agents/artifacts/. */
+  path: string;
+  title: string;
+}
+
+/**
+ * artifacts/owned's answer: empty when the folder has no project, the artifacts feature is off or
+ * this machine has no access.
+ */
+export interface OwnedDocumentList {
+  documents: OwnedDocument[];
+}
+
+/**
+ * artifacts/owned (#7995): the owned documents that a prompt in this folder can attach. The folder
+ * is a joined folder, or a linked worktree of one.
+ */
+export interface OwnedDocumentsAsk {
+  folder: URLString;
 }
 
 /**
@@ -13563,18 +13729,24 @@ export interface ProviderRequest {
 /**
  * providers/ssh (#3398): the machine that carries a codespaces provider starts a codespace's
  * agentsd over ssh (`start`), reads its host key (`hostKey`), installs Agents in it with a host
- * code from the control plane (`install`, #3497), or holds an ssh session to it that GitHub counts
- * as use while its machine works (`keepAwake`, renewed each few minutes, and `letSleep`, #4637),
- * with the token it keeps. Its result is ProviderSSHResult.
+ * code from the control plane (`install`, #3497), installs Agents on a machine group's member over
+ * the carrying machine's own ssh (`installMember`, #7971, providers.carry/6), or holds an ssh
+ * session to it that GitHub counts as use while its machine works (`keepAwake`, renewed each few
+ * minutes, and `letSleep`, #4637), with the token it keeps. Its result is ProviderSSHResult.
  */
 export interface ProviderSSH {
   provider: ProviderID;
-  op: "start" | "hostKey" | "install" | "keepAwake" | "letSleep";
+  op: "start" | "hostKey" | "install" | "installMember" | "keepAwake" | "letSleep";
   /**
-   * install's host code: the codespace runs the control plane's install.sh with it, from the
-   * address and pin it names.
+   * install's and installMember's host code: the server runs the control plane's install.sh with
+   * it, from the address and pin it names.
    */
   hostCode?: string;
+  /**
+   * installMember (#8086): the member's environment runs no sessions, so install.sh gets
+   * --no-runtimes and installs the host only, with no runtime, toolset or MCP server.
+   */
+  noRuntimes?: boolean;
   destination: string;
   /** The codespace's name, for gh. */
   codespace?: string;
@@ -16043,6 +16215,11 @@ export interface SetupDeliver {
   made?: boolean;
 }
 
+/** setup/open (#7929): the script to open for editing. */
+export interface SetupOpen {
+  script: "root" | "setup";
+}
+
 /** setup/rootAgain (#7159): read root.sh's result on this machine again. */
 export interface SetupRootAgain {
   /** Then run the steps after Root set-up too, as Try Again does after it failed. */
@@ -18334,6 +18511,28 @@ export interface WorkGoalSummary {
   /** Current linked issues, excluding issues known to be deleted. */
   issueRefs?: string[];
   status: WorkGoalStatus;
+  /**
+   * The goal's intended outcome as Markdown (#8027). Absent when the host could not read the
+   * document.
+   */
+  description?: string;
+  /**
+   * The rest of the goal's document as Markdown, without its title and intended outcome (#8027). At
+   * most 16 KB; absent when the host could not read the document or it has nothing more.
+   */
+  document?: string;
+  /**
+   * The goal's document as Docs names it (`<forge>:doc:<repo>#<path>`, #8175): a relative link in
+   * its Markdown is read against the path after `#`. Absent when the host could not read the
+   * document.
+   */
+  docRef?: string;
+  /** Open issues that are neither on hold nor blocked. Absent when the result is incomplete. */
+  readyCount?: number;
+  /**
+   * The goal's open issues, in the work order of forge/next (#8027). Each one's blockers are empty.
+   */
+  issues?: WorkLaneIssue[];
 }
 
 export interface WorkLaneBlocker {
@@ -18355,19 +18554,52 @@ export interface WorkLaneBoardRequest {
 export interface WorkLaneColumn {
   ref: string;
   title: string;
+  /** Open matches that are neither on hold nor blocked. Absent when the result is incomplete. */
+  readyCount?: number;
   issues: WorkLaneIssue[];
   incomplete: boolean;
+  /** The lane's rationale as Markdown (#8027). Absent when the host could not read the document. */
+  description?: string;
+  /**
+   * The rest of the lane's document as Markdown, without its title and rationale (#8027). At most
+   * 16 KB; absent when the host could not read the document or it has nothing more.
+   */
+  document?: string;
+  /**
+   * The lane's document as Docs names it (`<forge>:doc:<repo>#<path>`, #8175): a relative link in
+   * its Markdown is read against the path after `#`. Absent when the host could not read the
+   * document.
+   */
+  docRef?: string;
 }
 
 export interface WorkLaneIssue {
   ref: string;
   title: string;
   blockers: WorkLaneBlocker[];
+  /** The issue's priority, as forge/next reads it (#8027). Absent for none. */
+  priority?: "high" | "medium" | "low";
+  /** The issue is on hold (#8027). Absent when it is not. */
+  onHold?: boolean;
+  /** An issue it is blocked by is still open (#8027). Absent when none is. */
+  blocked?: boolean;
+  /**
+   * The sessions on this machine that are not archived and work on the issue or are labelled with
+   * it, as forge/next counts it taken (#8027). Absent when none.
+   */
+  sessions?: WorkLaneSession[];
 }
 
 export interface WorkLaneName {
   ref: string;
   title: string;
+}
+
+/** A session on an issue of Goals or Lanes (#8027): its id, title and state. */
+export interface WorkLaneSession {
+  id: string;
+  title: string;
+  state: AgentState;
 }
 
 /**
@@ -18685,6 +18917,12 @@ export interface Workflow {
   holdStarts?: boolean;
   /** When true, high-priority sessions can start during this hold. */
   holdStartsExceptHigh?: boolean;
+  /**
+   * priority: (#8047): high, medium or low; absent for none. Each session a run starts is started
+   * with it, so it wins over the priority the session would take from its issue;
+   * set_session_priority on the session still overrides it.
+   */
+  priority?: SessionPriority;
 }
 
 export interface WorkflowApproval {
@@ -18912,6 +19150,11 @@ export interface WorkflowSettingsRequest {
   whenDone?: string;
   continueWhenBack?: boolean;
   /**
+   * The priority: to write (#8047): high, medium or low; empty or none takes priority: out. Left
+   * out means left alone.
+   */
+  priority?: string;
+  /**
    * runs-on: (#1761, FR-034), which replaced hosts:: labels a machine must all have to run it: its
    * id, its os (macos, linux), its provider, and its user's or bot's name. None runs on every
    * machine of each person who turned it on.
@@ -19024,6 +19267,11 @@ export interface WorkflowWriteRequest {
 export interface WorkflowsListRequest {
   folder?: URLString;
   scope?: "folder" | "user";
+  /**
+   * Only this workflow of the folder, from the files as last read: no new scan of every folder's
+   * workflows (#7888).
+   */
+  workflowID?: string;
 }
 
 export type WorktreeChoice =
@@ -19204,6 +19452,7 @@ export interface Methods {
   "auto/preview": { params: AutoPreviewRequest; result: AutoPreview };
   "auto/set": { params: AutoSettings; result: AutoSettings };
   "auto/state": { params: Empty; result: AutoSettings };
+  "autopilot/log": { params: AutopilotRequest; result: AutopilotLog };
   "autopilot/resume": { params: AutopilotResumeRequest; result: AutopilotStatus };
   "autopilot/set": { params: AutopilotSetRequest; result: AutopilotStatus };
   "autopilot/status": { params: AutopilotRequest; result: AutopilotStatus };
@@ -19378,6 +19627,7 @@ export interface Methods {
   "lineage/forecastAll": { params: LineageForecastRequest; result: LineageForecastAll };
   "lineage/sessions": { params: LineageSessionsRequest; result: LineageSessions };
   "lineage/sessionsOn": { params: LineageSessionsOnRequest; result: LineageSessionsOn };
+  "lineage/setEpicEstimate": { params: LineageSetEpicEstimateRequest; result: LineageEstimateKept };
   "lineage/walk": { params: LineageNodeRequest; result: LineageGraph };
   "lineage/walkAll": { params: LineageWalkAllRequest; result: LineageGraph };
   "links/approve": { params: ChannelLinkDecide; result: Empty };
@@ -19418,6 +19668,7 @@ export interface Methods {
   "machines/install": { params: MachineInstall; result: JSONValue };
   "machines/joinRequests": { params: Empty; result: JoinRequest[] };
   "machines/lastHeard": { params: MachineRequest; result: MachineLastHeard };
+  "machines/lastHeardAll": { params: Empty; result: MachineLastHeardAll };
   "machines/link": { params: MachineLink; result: ControlMachine };
   "machines/list": { params: MachineListQuery; result: ControlMachine[] | MachineList };
   "machines/listKept": { params: KeptListQuery; result: KeptList };
@@ -19583,6 +19834,7 @@ export interface Methods {
   "sessions/previewStart": { params: AutoMachineRequest; result: AutoMachinePick };
   "settings/passThrough": { params: Empty; result: PassThroughState };
   "setup/approve": { params: SetupApprove; result: SetupScript };
+  "setup/open": { params: SetupOpen; result: Empty };
   "setup/rootAgain": { params: SetupRootAgain; result: Empty };
   "setup/rootCommand": { params: Empty; result: SetupRootCommand };
   "setup/rootLog": { params: Empty; result: SetupRootLog };
@@ -19719,6 +19971,7 @@ export const HostMethods = new Set<keyof Methods>([
   "auto/preview",
   "auto/set",
   "auto/state",
+  "autopilot/log",
   "autopilot/resume",
   "autopilot/set",
   "autopilot/status",
@@ -19847,6 +20100,7 @@ export const HostMethods = new Set<keyof Methods>([
   "lineage/figures",
   "lineage/forecast",
   "lineage/sessions",
+  "lineage/setEpicEstimate",
   "lineage/walk",
   "lock/hello",
   "machine/usage",
@@ -19932,6 +20186,7 @@ export const HostMethods = new Set<keyof Methods>([
   "selfUpdate/status",
   "settings/passThrough",
   "setup/approve",
+  "setup/open",
   "setup/rootAgain",
   "setup/rootCommand",
   "setup/rootLog",
@@ -20115,6 +20370,8 @@ export const Shapes: Record<string, { required: readonly string[]; optional: rea
   ApprovalAnswer: { required: ["folder", "kind", "key", "action"], optional: ["digest", "note"] },
   ApprovalReadRequest: { required: ["folder", "kind", "key"], optional: [] },
   Artifact: { required: ["id", "topic", "ref", "name", "kind", "head", "versions", "created", "updated"], optional: ["labels", "heads", "deleted", "size", "branches", "latestBranch"] },
+  ArtifactAgentAsk: { required: ["folder", "session"], optional: ["put", "get", "list", "versions"] },
+  ArtifactAgentResult: { required: [], optional: ["put", "got", "page", "versions"] },
   ArtifactBranchHeads: { required: ["head"], optional: ["heads"] },
   ArtifactDocumentAsk: { required: ["folder", "topic", "id", "path", "mode"], optional: ["branch", "revision", "head", "knownContent", "captureID", "capture", "author", "cursor", "layer"] },
   ArtifactDocumentBinding: { required: ["id", "path"], optional: [] },
@@ -20170,6 +20427,8 @@ export const Shapes: Record<string, { required: readonly string[]; optional: rea
   AutoPreviewRequest: { required: ["cwd"], optional: ["levels", "sandbox", "needs"] },
   AutoSettings: { required: ["order", "excluded", "overrides"], optional: ["selectionMode", "weights", "allowanceContinuation", "selectionRevision", "setBy"] },
   AutoSkip: { required: ["runtimeID", "reason"], optional: [] },
+  AutopilotLog: { required: ["entries"], optional: ["updated"] },
+  AutopilotLogEntry: { required: ["at", "kind", "reason", "run"], optional: ["ref", "role", "session", "place", "machine"] },
   AutopilotRequest: { required: ["folder"], optional: [] },
   AutopilotResumeRequest: { required: ["folder", "ref"], optional: [] },
   AutopilotRow: { required: ["ref", "kind", "state", "reason", "since"], optional: ["session"] },
@@ -20348,7 +20607,7 @@ export const Shapes: Record<string, { required: readonly string[]; optional: rea
   ControlEndpoint: { required: ["url"], optional: ["pin"] },
   ControlHello: { required: ["v", "name", "control", "nonce", "copy"], optional: ["previous"] },
   ControlInstallProgress: { required: ["name", "step"], optional: [] },
-  ControlMachine: { required: ["id", "name", "platform", "version", "state", "reach"], optional: ["group", "environment", "machineID", "tunnel", "workspace", "implementation", "capabilities", "maturity", "missing", "owner", "capacity", "loadPerCore5", "capacityAt", "setup", "roles", "labels", "autoLabels"] },
+  ControlMachine: { required: ["id", "name", "platform", "version", "state", "reach"], optional: ["group", "environment", "machineID", "tunnel", "workspace", "implementation", "capabilities", "maturity", "missing", "owner", "updateTo", "capacity", "loadPerCore5", "capacityAt", "setup", "roles", "labels", "autoLabels"] },
   ControlMove: { required: ["id", "from", "to", "toName", "phase", "startedAt", "updatedAt", "by"], optional: ["failedPhase", "address", "copied", "total", "forwardingUntil", "error"] },
   ControlMoveRequest: { required: ["machine"], optional: [] },
   ControlMoveResult: { required: ["move"], optional: [] },
@@ -20558,8 +20817,10 @@ export const Shapes: Record<string, { required: readonly string[]; optional: rea
   ForgeLogins: { required: [], optional: ["github", "gitlab", "linear", "jira", "forgejo", "bitbucket", "azureDevOps"] },
   ForgeMergeRequest: { required: ["node", "sha"], optional: ["method", "auto"] },
   ForgeNext: { required: ["rows", "readAt"], optional: ["errors"] },
-  ForgeNextRequest: { required: ["folder"], optional: ["epic", "level"] },
-  ForgeNextRow: { required: ["item", "place", "reasons", "onHold"], optional: [] },
+  ForgeNextRequest: { required: ["folder"], optional: ["epic", "level", "blocked"] },
+  ForgeNextRow: { required: ["item", "place", "reasons", "onHold", "ready", "waitsFor", "ownKey"], optional: [] },
+  ForgeNextWait: { required: ["ref", "title", "why", "workedOn"], optional: [] },
+  ForgeNextWorker: { required: ["kind", "ref", "name"], optional: [] },
   ForgeNodeRequest: { required: ["node"], optional: [] },
   ForgePlan: { required: ["item", "children", "steps"], optional: ["lead", "standing"] },
   ForgePlanChild: { required: ["item", "blockedBy", "step"], optional: ["blockedOutside"] },
@@ -20636,7 +20897,7 @@ export const Shapes: Record<string, { required: readonly string[]; optional: rea
   LineageEndRequest: { required: ["from", "to", "rel"], optional: [] },
   LineageEstimate: { required: ["node", "closedIssues", "matches"], optional: ["type", "level", "step", "matchedBy", "cost", "inputTokens", "outputTokens", "workingSeconds", "leadTimeSeconds", "cycleTimeSeconds", "landsAt", "openChildren", "closedChildren", "spent", "children", "kept", "actual", "loaded", "overhead"] },
   LineageEstimateDates: { required: ["median", "p10", "p90"], optional: [] },
-  LineageEstimateKept: { required: ["at", "matches"], optional: ["matchedBy", "cost", "costP10", "costP90", "outputTokens", "outputTokensP10", "outputTokensP90", "workingSeconds", "workingSecondsP10", "workingSecondsP90", "cycleTimeSeconds", "landsAt"] },
+  LineageEstimateKept: { required: ["at", "matches"], optional: ["setBy", "matchedBy", "cost", "costP10", "costP90", "outputTokens", "outputTokensP10", "outputTokensP90", "workingSeconds", "workingSecondsP10", "workingSecondsP90", "cycleTimeSeconds", "landsAt"] },
   LineageEstimateRange: { required: ["median", "p10", "p90"], optional: [] },
   LineageEstimateRequest: { required: ["node"], optional: ["startAt"] },
   LineageFigures: { required: ["node", "cost", "sessions", "running", "runtimes"], optional: ["leadTimeSeconds", "limited", "delivery"] },
@@ -20671,6 +20932,7 @@ export const Shapes: Record<string, { required: readonly string[]; optional: rea
   LineageSessionsOn: { required: ["sessions"], optional: ["limited"] },
   LineageSessionsOnRequest: { required: ["nodes"], optional: ["scope"] },
   LineageSessionsRequest: { required: ["number"], optional: [] },
+  LineageSetEpicEstimateRequest: { required: ["node", "dollars", "hours"], optional: [] },
   LineageStateChange: { required: ["node", "state", "at"], optional: [] },
   LineageSync: { required: [], optional: ["links", "states", "reset"] },
   LineageSyncAnswer: { required: [], optional: ["full"] },
@@ -20802,6 +21064,7 @@ export const Shapes: Record<string, { required: readonly string[]; optional: rea
   MachineLabelsRequest: { required: ["machines"], optional: ["set", "add", "remove"] },
   MachineLabelsResult: { required: ["changed"], optional: [] },
   MachineLastHeard: { required: ["host"], optional: ["folders", "agents", "heardAt"] },
+  MachineLastHeardAll: { required: ["heard"], optional: ["notAsked"] },
   MachineLineageForecast: { required: ["machine", "machineName", "forecast"], optional: [] },
   MachineLink: { required: ["host", "provider", "workspace"], optional: ["startWhenUsed", "stopWhenIdleMinutes", "trust"] },
   MachineList: { required: ["machines", "total", "counts"], optional: ["next"] },
@@ -20826,7 +21089,7 @@ export const Shapes: Record<string, { required: readonly string[]; optional: rea
   MachineSetupScriptRead: { required: [], optional: ["accepted"] },
   MachineSetupScriptResult: { required: [], optional: ["delivery", "id"] },
   MachineSetupStep: { required: ["id", "state"], optional: ["startedAt", "endedAt", "nextAttemptAt", "retryQueued", "detail", "error", "fromPool", "slower", "hash", "warning"] },
-  MachineSetupWork: { required: ["pool", "claimed", "done"], optional: ["waitUser", "userFailed", "retryAt", "retry", "from", "projectIds", "repositories", "clones"] },
+  MachineSetupWork: { required: ["pool", "claimed", "done"], optional: ["waitUser", "userFailed", "retryAt", "retry", "from", "projectIds", "repositories", "clones", "runtimes"] },
   MachineStatus: { required: ["idle", "running"], optional: ["schedule"] },
   MachineStop: { required: ["host"], optional: ["confirmRunning"] },
   MachineTunnel: { required: ["up"], optional: ["problem"] },
@@ -20850,7 +21113,7 @@ export const Shapes: Record<string, { required: readonly string[]; optional: rea
   MarketplacesListAnswer: { required: ["marketplaces"], optional: ["problem"] },
   MarketplacesListRequest: { required: [], optional: ["kind", "destination"] },
   MaturityCompletion: { required: ["featureId", "completionId", "buildId", "success", "completed", "eligible", "backgroundRefresh"], optional: ["sessionId"] },
-  Meeting: { required: ["id", "agentID", "folder", "title", "state", "startedAt", "sources", "speakers", "lastSeq", "sentThroughSeq", "updatedAt"], optional: ["endedAt", "segmentsRemoved"] },
+  Meeting: { required: ["id", "agentID", "folder", "title", "state", "startedAt", "sources", "speakers", "lastSeq", "sentThroughSeq", "updatedAt"], optional: ["endedAt", "segmentsRemoved", "notesFile", "notesFileError"] },
   MeetingActionItem: { required: ["id", "meetingID", "text", "quote", "segmentSeqs", "state", "updatedAt"], optional: ["owner", "due", "dueOn", "issue", "editedByPerson", "fileAfter", "filingRepo", "filingError"] },
   MeetingActionItemIssue: { required: ["forge", "repo", "number", "url"], optional: [] },
   MeetingAppendRequest: { required: ["meetingID", "segments"], optional: [] },
@@ -20942,6 +21205,9 @@ export const Shapes: Record<string, { required: readonly string[]; optional: rea
   OrgRoutesMine: { required: ["routes"], optional: [] },
   OutsideAccount: { required: ["service"], optional: ["description", "address", "username", "plan", "monthlyCostUsd", "card", "secret", "twoFactor", "issue", "made", "edited", "lastOp", "tokenExpires", "notes", "projects", "addedBy", "askBeforeUse"] },
   OutsideAccounts: { required: ["accounts"], optional: [] },
+  OwnedDocument: { required: ["ref", "path", "title"], optional: [] },
+  OwnedDocumentList: { required: ["documents"], optional: [] },
+  OwnedDocumentsAsk: { required: ["folder"], optional: [] },
   PagesChangedNotification: { required: ["folder", "folders"], optional: [] },
   ParentNotice: { required: ["id", "about", "change", "at"], optional: ["runtimeID", "was", "again"] },
   ParentNotices: { required: [], optional: ["pending", "more", "sentWith", "sent"] },
@@ -21097,7 +21363,7 @@ export const Shapes: Record<string, { required: readonly string[]; optional: rea
   ProviderOAuthStarted: { required: ["url", "state", "machine"], optional: ["machineName"] },
   ProviderOptions: { required: ["schema"], optional: ["id", "values", "name"] },
   ProviderRequest: { required: [], optional: ["id"] },
-  ProviderSSH: { required: ["provider", "op", "destination"], optional: ["hostCode", "codespace", "knownHosts", "name", "renew", "trust"] },
+  ProviderSSH: { required: ["provider", "op", "destination"], optional: ["hostCode", "noRuntimes", "codespace", "knownHosts", "name", "renew", "trust"] },
   ProviderSSHResult: { required: [], optional: ["knownHosts", "needsTrust"] },
   ProviderSecretsKeep: { required: ["provider", "secrets"], optional: [] },
   ProviderSummary: { required: ["id", "name", "kind", "secrets", "capabilities", "contract", "workspaces", "current"], optional: ["preset", "listedAt", "problem", "group", "mayUse", "default", "machine", "machineName", "machineOffline", "sshToolMissing", "oauth"] },
@@ -21295,6 +21561,7 @@ export const Shapes: Record<string, { required: readonly string[]; optional: rea
   SettleUntrustedYourPolicyRequest: { required: ["file", "revision", "sign"], optional: [] },
   SetupApprove: { required: ["script", "approval"], optional: [] },
   SetupDeliver: { required: ["script", "text", "approval"], optional: ["made"] },
+  SetupOpen: { required: ["script"], optional: [] },
   SetupRootAgain: { required: ["rest"], optional: [] },
   SetupRootCommand: { required: ["command", "hash"], optional: [] },
   SetupRootLog: { required: ["text", "cut"], optional: [] },
@@ -21482,13 +21749,14 @@ export const Shapes: Record<string, { required: readonly string[]; optional: rea
   WorkDismissLeadRequest: { required: ["node"], optional: [] },
   WorkGoalStrip: { required: ["goals", "resolving"], optional: [] },
   WorkGoalStripRequest: { required: ["project"], optional: [] },
-  WorkGoalSummary: { required: ["ref", "title", "done", "total", "open", "blocked", "unresolved", "status"], optional: ["issueRefs"] },
+  WorkGoalSummary: { required: ["ref", "title", "done", "total", "open", "blocked", "unresolved", "status"], optional: ["issueRefs", "description", "document", "docRef", "readyCount", "issues"] },
   WorkLaneBlocker: { required: ["ref", "lanes", "unresolved"], optional: [] },
   WorkLaneBoard: { required: ["lanes", "resolving"], optional: [] },
   WorkLaneBoardRequest: { required: ["project"], optional: [] },
-  WorkLaneColumn: { required: ["ref", "title", "issues", "incomplete"], optional: [] },
-  WorkLaneIssue: { required: ["ref", "title", "blockers"], optional: [] },
+  WorkLaneColumn: { required: ["ref", "title", "issues", "incomplete"], optional: ["readyCount", "description", "document", "docRef"] },
+  WorkLaneIssue: { required: ["ref", "title", "blockers"], optional: ["priority", "onHold", "blocked", "sessions"] },
   WorkLaneName: { required: ["ref", "title"], optional: [] },
+  WorkLaneSession: { required: ["id", "title", "state"], optional: [] },
   WorkLeadSuggestion: { required: ["node", "title", "done", "total", "start"], optional: ["url", "folder", "milestone", "due", "high", "ui", "standing"] },
   WorkReport: { required: ["outcome", "message", "at"], optional: ["block"] },
   WorkSuggestLeads: { required: ["suggestions", "more"], optional: ["errors"] },
@@ -21503,7 +21771,7 @@ export const Shapes: Record<string, { required: readonly string[]; optional: rea
   WorkTimelineSchedule: { required: ["places", "readAt", "rows"], optional: ["incomplete"] },
   WorkTimelineScheduleRow: { required: ["epic"], optional: ["startedAt", "startSource", "plannedStart", "finish", "blockers", "reason"] },
   WorkTimelineSegment: { required: [], optional: ["startedAt", "closedAt"] },
-  Workflow: { required: ["workflowID", "folder", "name", "triggers", "mode", "prompt", "unknownFields", "settings"], optional: ["problem", "cooldown", "hours", "enabled", "archived", "whenDone", "continueWhenBack", "muted", "runsOn", "to", "deliver", "until", "for", "match", "endMessage", "holdStarts", "holdStartsExceptHigh"] },
+  Workflow: { required: ["workflowID", "folder", "name", "triggers", "mode", "prompt", "unknownFields", "settings"], optional: ["problem", "cooldown", "hours", "enabled", "archived", "whenDone", "continueWhenBack", "muted", "runsOn", "to", "deliver", "until", "for", "match", "endMessage", "holdStarts", "holdStartsExceptHigh", "priority"] },
   WorkflowApproval: { required: ["digest", "isNew"], optional: ["note"] },
   WorkflowApproveRequest: { required: ["folder", "workflowID", "digest"], optional: [] },
   WorkflowArchiveRequest: { required: ["folder", "workflowID", "archived"], optional: [] },
@@ -21520,11 +21788,11 @@ export const Shapes: Record<string, { required: readonly string[]; optional: rea
   WorkflowRequest: { required: ["folder", "workflowID"], optional: [] },
   WorkflowSchedule: { required: ["minutes", "hours", "startMinute", "endMinute", "days"], optional: [] },
   WorkflowSettings: { required: ["options", "labels"], optional: ["permissionMode", "runtimeID", "model", "effort", "permissionRequests", "sandbox"] },
-  WorkflowSettingsRequest: { required: ["folder", "workflowID", "settings"], optional: ["cooldown", "hours", "labels", "whenDone", "continueWhenBack", "runsOn"] },
+  WorkflowSettingsRequest: { required: ["folder", "workflowID", "settings"], optional: ["cooldown", "hours", "labels", "whenDone", "continueWhenBack", "priority", "runsOn"] },
   WorkflowSummary: { required: ["workflow", "isArchived", "isEnabled", "nextFireAtByTrigger", "isRunning", "holdsAFire", "queued"], optional: ["scope", "content", "overLimit", "totalLimit", "nextFireAt", "lastOutcome", "causingEvent", "causingEventName", "hearsFor", "readyMadeUpdatedAt", "newerReadyMade", "awaitingApproval", "deniedHere", "lastFiredAt", "lastFiredBy", "cooldownEndsAt", "hoursOpenAt", "offReason", "standingAgentID", "mcpTriggers", "approvedFrom", "broadcastReachable", "broadcastsReadAt", "lastEndedBroadcast", "broadcasts"] },
   WorkflowTo: { required: ["labels"], optional: ["notLabels", "runtime", "account", "eventCredential"] },
   WorkflowWriteRequest: { required: ["workflowID", "content"], optional: [] },
-  WorkflowsListRequest: { required: [], optional: ["folder", "scope"] },
+  WorkflowsListRequest: { required: [], optional: ["folder", "scope", "workflowID"] },
   WorktreeRemovalRequest: { required: ["root", "confirmed", "folder"], optional: [] },
   WorktreeRemoved: { required: ["removedBranch"], optional: [] },
   WorktreeSize: { required: ["bytes", "partial"], optional: [] },

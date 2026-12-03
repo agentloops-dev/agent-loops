@@ -76,6 +76,9 @@ type MeetingStore interface {
 	SetSpeaker(id wire.UUID, source string, index int64, name string, at time.Time) (wire.Meeting, error)
 	// SentThrough says the segments through seq went to the session's agent.
 	SentThrough(id wire.UUID, seq int64, at time.Time) (wire.Meeting, error)
+	// SetNotesFile keeps the meeting's Markdown file (#8016) and the failure of its last
+	// write, nil after a write that worked.
+	SetNotesFile(id wire.UUID, file string, failure *string, at time.Time) (wire.Meeting, error)
 	// Notes is the meeting's notes, nil before the first write.
 	Notes(id wire.UUID) (*wire.MeetingNotes, error)
 	// SetNotes writes the notes over baseRevision.
@@ -418,6 +421,17 @@ func (s *meetingFiles) SentThrough(id wire.UUID, seq int64, at time.Time) (wire.
 			return meetingRefused(MeetingInvalid, "seq %d is not between %d and %d", seq, m.SentThroughSeq, m.LastSeq)
 		}
 		m.SentThroughSeq = seq
+		return nil
+	})
+}
+
+func (s *meetingFiles) SetNotesFile(id wire.UUID, file string, failure *string, at time.Time) (wire.Meeting, error) {
+	return s.change(id, at, func(m *wire.Meeting, _ string) error {
+		m.NotesFile = nil
+		if file != "" {
+			m.NotesFile = &file
+		}
+		m.NotesFileError = failure
 		return nil
 	})
 }

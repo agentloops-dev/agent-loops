@@ -1,12 +1,14 @@
 import { Capability } from "../protocol/capabilities.generated";
 import type { Store } from "../model/store";
-import type { WorkGoalStatus, WorkGoalSummary } from "../protocol/generated";
+import type { WorkGoalSummary } from "../protocol/generated";
 import { WorkPlanningPage } from "./WorkPlanningPage";
+import { type PlanningRecord, readyLine, WorkPlanningSplit } from "./WorkPlanningSplit";
 import { usePlanningRows } from "./usePlanningRows";
 
+/** Work ▸ Goals (#8027): each goal, and the selected one's intended outcome, document and open issues in the work order. */
 export function WorkGoalsPage({ store }: { store: Store }) {
   return <WorkPlanningPage store={store} kind="goals" capability={Capability.workGoalStrip1} read={readGoals}
-    render={(items) => <WorkGoalStrip goals={items} />} />;
+    render={(items, edit) => <WorkPlanningSplit kind="goals" records={items.map(goalRecord)} edit={edit} />} />;
 }
 
 async function readGoals(store: Store, project: string, host: string) {
@@ -18,34 +20,15 @@ export function useGoalStrip(store: Store, project: string, hostKey: string, ref
   return usePlanningRows(store, project, hostKey, refresh, readGoals);
 }
 
-const statusWords: Record<WorkGoalStatus, string> = {
-  noIssues: "No issues",
-  unknown: "Unknown",
-  blocked: "Blocked",
-  inProgress: "In progress",
-  done: "Done",
-};
-
-function WorkGoalStrip({ goals }: { goals: WorkGoalSummary[] }) {
-  return (
-    <section class="work-goals" aria-labelledby="work-goals-title">
-      <h2 id="work-goals-title">Goals</h2>
-      <ul aria-labelledby="work-goals-title" tabIndex={0}>
-        {goals.map((goal) => (
-          <li key={goal.ref}>
-            <h3>{goal.title}</h3>
-            <div class="work-goal-progress">
-              <strong>{goal.done} of {goal.total} done</strong>
-              <span class="work-goal-status" data-status={goal.status}>{statusWords[goal.status]}</span>
-            </div>
-            <div class="work-goal-counts">
-              <span>{goal.open} open</span>
-              <span>{goal.blocked} blocked</span>
-              {goal.unresolved > 0 && <span>{goal.unresolved} unknown</span>}
-            </div>
-          </li>
-        ))}
-      </ul>
-    </section>
-  );
+export function goalRecord(goal: WorkGoalSummary): PlanningRecord {
+  return {
+    ref: goal.ref,
+    title: goal.title,
+    line: goal.readyCount === undefined ? undefined : readyLine(goal.readyCount),
+    description: goal.description,
+    document: goal.document,
+    docRef: goal.docRef,
+    issues: goal.issues ?? [],
+    note: goal.unresolved === 0 ? undefined : goal.unresolved === 1 ? "1 issue not yet read" : `${goal.unresolved} issues not yet read`,
+  };
 }

@@ -115,7 +115,7 @@ func assertThePageServesItsFiles(t *testing.T, s *Service, index []byte) {
 		return w
 	}
 	if w := get("agents.test:8444", "/"); w.Code != http.StatusOK || w.Body.String() != string(index) ||
-		!strings.Contains(w.Header().Get("Content-Security-Policy"), "connect-src wss://agents.test:8444;") ||
+		!strings.Contains(w.Header().Get("Content-Security-Policy"), "connect-src wss://agents.test:8444 https://agents.test:8444/readyz;") ||
 		!strings.Contains(w.Header().Get("Content-Security-Policy"), "frame-src 'none'") ||
 		w.Header().Get("X-Frame-Options") != "DENY" {
 		t.Fatalf("%d %v", w.Code, w.Header())

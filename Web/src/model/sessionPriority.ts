@@ -56,3 +56,23 @@ export function priorityTitle(choice: PriorityChoice, agent: Prioritised): strin
 export function priorityChecked(agent: Prioritised): PriorityChoice {
   return agent.prioritySet ?? "follow";
 }
+
+/** A workflow's Priority menu (#8048): a level, or `none`, which takes `priority:` out of the file. */
+export type WorkflowPriorityChoice = SessionPriority | "none";
+
+export const workflowPriorityChoices: readonly WorkflowPriorityChoice[] = ["none", "high", "medium", "low"];
+
+/** The workflow menu's item: "Priority: High", or "No priority" for none (SessionPriorityWords.workflowTitle). */
+export function workflowPriorityTitle(choice: WorkflowPriorityChoice): string {
+  return choice === "none" ? "No priority" : `Priority: ${levelWords[choice]}`;
+}
+
+/** The sentence beside a workflow's Priority menu: what its priority does to the sessions its runs start. */
+export function workflowPrioritySentence(priority: SessionPriority | undefined): string {
+  switch (priority) {
+    case "high": return "Priority high: the sessions it starts go first for a lease or a place.";
+    case "medium": return "Priority medium: the sessions it starts go before those with none.";
+    case "low": return "Priority low: the sessions it starts go after the others.";
+    default: return "No priority: the sessions it starts follow their issue.";
+  }
+}

@@ -70,7 +70,7 @@ struct AddMachineSheet: View {
 
     // MARK: Choose a way
 
-    private var makers: [DaemonAPI.ProviderSummary] { MachineFromRepository.makers(control.providers) }
+    private var makers: [DaemonAPI.ProviderSummary] { AddMachine.makers(control.providers) }
     private var chosenMaker: ProviderID? { picked.flatMap { id in makers.first { $0.id == id }?.id } ?? makers.first?.id }
 
     private var choose: some View {

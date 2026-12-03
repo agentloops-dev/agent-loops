@@ -135,7 +135,7 @@ func (s *Service) runsCopy(ctx context.Context, host string) (bool, error) {
 	if host != "" && s.controlMachineID() == host {
 		return true, nil
 	}
-	listed, err := s.cfg.Store.List(ctx, copiesPrefix)
+	listed, err := s.cfg.Store.List(ctx, copyRecordsPrefix)
 	if err != nil {
 		return false, err
 	}

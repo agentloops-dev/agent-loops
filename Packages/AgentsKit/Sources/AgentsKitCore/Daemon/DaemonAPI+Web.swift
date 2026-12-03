@@ -230,6 +230,7 @@ public extension DaemonAPI {
                 // A machine's page: its CPU, memory and disks (#3626).
                 Row(Method.machineUsage, params: Empty.self, result: MachineUsageState.self, kind: .hostRequest),
                 Row(Method.capacityState, params: Empty.self, result: CapacityState.self, kind: .hostRequest),
+                Row(Method.setupOpen, params: SetupOpen.self, result: Empty.self, kind: .hostRequest),
                 Row(Method.setupScripts, params: Empty.self, result: SetupScripts.self, kind: .hostRequest),
                 Row(Method.setupApprove, params: SetupApprove.self, result: SetupScript.self, kind: .hostRequest),
                 Row(Method.setupSend, params: SetupSend.self, result: Empty.self, kind: .hostRequest),
@@ -357,6 +358,8 @@ public extension DaemonAPI {
                 Row(Method.lineageCost, params: LineageNodeRequest.self, result: LineageCostRollup.self,
                     kind: .hostRequest),
                 Row(Method.lineageEstimate, params: LineageEstimateRequest.self, result: LineageEstimate.self,
+                    kind: .hostRequest),
+                Row(Method.lineageSetEpicEstimate, params: LineageSetEpicEstimateRequest.self, result: LineageEstimateKept.self,
                     kind: .hostRequest),
                 Row(Method.lineageForecast, params: LineageForecastRequest.self, result: LineageForecast.self,
                     kind: .hostRequest),
@@ -498,6 +501,7 @@ public extension DaemonAPI {
                 Row(Method.foldersSetPRCostComment, params: SetPRCostCommentRequest.self, result: FolderSummary.self,
                     kind: .hostRequest),
                 // Autopilot in Project Settings (#5904), as the window's has it.
+                Row(Method.autopilotLog, params: AutopilotRequest.self, result: AutopilotLog.self, kind: .hostRequest),
                 Row(Method.autopilotSet, params: AutopilotSetRequest.self, result: AutopilotStatus.self, kind: .hostRequest),
                 Row(Method.autopilotStatus, params: AutopilotRequest.self, result: AutopilotStatus.self, kind: .hostRequest),
                 Row(Method.autopilotResume, params: AutopilotResumeRequest.self, result: AutopilotStatus.self, kind: .hostRequest),
@@ -618,7 +622,7 @@ public extension DaemonAPI {
                 Row(Method.hostsUpdate, params: JSONValue.self, result: JSONValue.self, kind: .controlRequest),
                 Row(Method.hostsSetMachineOptions, params: MachineOptions.self, result: ControlMachine.self,
                     kind: .controlRequest),
-                // Start a Machine from a Repository (#1809): the provider's form, then the machine.
+                // New Machine (#2131): the provider's form, then the machine, with an optional repository (#1809).
                 Row(Method.providersOptions, params: ProviderRequest.self, result: ProviderOptions.self, kind: .controlRequest),
                 Row(Method.providersCreate, params: ProviderCreate.self, result: ProviderCreated.self, kind: .controlRequest),
                 // The guided DigitalOcean Connect (#6074): the consent page, then what the hand-back page gave.
@@ -632,6 +636,7 @@ public extension DaemonAPI {
                 Row(Method.hostsRetryKept, params: KeptRequestID.self, result: Empty.self, kind: .controlRequest),
                 // What an offline host last listed (#962).
                 Row(Method.hostsLastHeard, params: MachineRequest.self, result: MachineLastHeard.self, kind: .controlRequest),
+                Row(Method.hostsLastHeardAll, params: Empty.self, result: MachineLastHeardAll.self, kind: .controlRequest),
                 // A machine page's Agent Loops section (#5273).
                 Row(Method.machinesAgents, params: MachineRequest.self, result: MachineAgents.self, kind: .controlRequest),
                 Row(Method.machinesAgentsChanges, params: AgentsChangesRequest.self, result: AgentsChanges.self,

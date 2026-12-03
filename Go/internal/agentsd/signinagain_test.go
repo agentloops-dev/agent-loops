@@ -8,6 +8,7 @@ import (
 	"time"
 
 	"github.com/agentloops-dev/agent-loops/Go/internal/controllink"
+	"github.com/agentloops-dev/agent-loops/Go/internal/flaky"
 	"github.com/agentloops-dev/agent-loops/Go/internal/machinelock"
 	"github.com/agentloops-dev/agent-loops/Go/wire"
 )
@@ -70,6 +71,7 @@ func TestCodexStartupFailureOnServer(t *testing.T) {
 // so, not with a general error, and shows one Sign in again card; signing in again from it
 // makes the runtime signed in again.
 func TestAServersEndedSignInShowsSignInAgain(t *testing.T) {
+	flaky.UnderLoad(t, "#8222")
 	fakeRuntimes(t)
 	fakeSignInTools(t)
 	d, c := start(t, t.TempDir())

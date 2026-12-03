@@ -36,6 +36,8 @@ type live struct {
 	// elicitations is the forms it is waiting on (elicitations.go).
 	elicitations map[wire.UUID]*pendingElicitation
 	stop         context.CancelFunc
+	// turnDone is closed when the turn in flight is stopped or ends.
+	turnDone <-chan struct{}
 	// inTurn is whether a turn is in flight: a form is asked only in one.
 	inTurn bool
 	// stopEarly is a stop that came after kick and before the turn began (#3621): turn
@@ -404,6 +406,11 @@ func (d *Daemon) materializeStart(r, original wire.StartRequest, by startedBy, p
 	t := now()
 	a := d.newStartedAgent(r, by, path, options, pick, client, t)
 	a.Worktree = wt
+	// An attached owned document is checked out in the final folder before the session
+	// is saved (#7995); the Brief names it once it is there.
+	if r.Attachments, _, err = d.attachAgentDocuments(context.Background(), &a, r.Attachments); err != nil {
+		return "", err
+	}
 	if by.replaces != nil {
 		prepareAllowanceSuccessor(&a, by.replaces, r)
 	}
@@ -813,6 +820,9 @@ func (l *live) turn() bool {
 	ctx, cancel := context.WithCancel(d.ctx)
 	noSession, early := l.resetForTurn(cancel)
 	defer cancel()
+	l.mu.Lock()
+	l.turnDone = ctx.Done()
+	l.mu.Unlock()
 	// Stopped before the turn began: it ends cancelled, as a stop while it got ready.
 	if early {
 		cancel()
@@ -891,7 +901,14 @@ func (l *live) turn() bool {
 	// On an org account, the relay's count of the provider's answers goes beside what the
 	// runtime says (#999, FR-019), also from a runtime that says nothing.
 	d.recordTurnUsage(l.id, r)
-	return l.endAnsweredTurn(a, r)
+	return l.endAnsweredTurn(a, s, r)
+}
+
+// turnDoneSignal is closed when the turn in flight is stopped or ends; nil outside a turn.
+func (l *live) turnDoneSignal() <-chan struct{} {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	return l.turnDone
 }
 
 // resetForTurn sets up the turn's state on l, with cancel as its stop. It returns
@@ -1220,7 +1237,7 @@ func (d *Daemon) recordTurnUsage(id wire.UUID, r sdk.PromptResponse) {
 
 // endAnsweredTurn ends a turn the runtime answered. It returns whether the queue goes
 // on, as turn does.
-func (l *live) endAnsweredTurn(a *wire.Agent, r sdk.PromptResponse) bool {
+func (l *live) endAnsweredTurn(a *wire.Agent, s *acp.Session, r sdk.PromptResponse) bool {
 	d := l.d
 	// What the ending says about the runtime's allowance (052): its typed failure, on the
 	// answer or on an update during the turn, paid overage begun, or a refusal said in
@@ -1244,6 +1261,12 @@ func (l *live) endAnsweredTurn(a *wire.Agent, r sdk.PromptResponse) bool {
 		d.noteFailure(l.id, a.RuntimeID, failure)
 	}
 	lim := classifyLimit(a.RuntimeID, failure, window, nil, "", said)
+	if a.RuntimeID == "codex" && lim.kind == limitSpent && codexPremiumRefusal(s, failure) {
+		// The runtime's note already explains the refusal. Keep this turn's failure
+		// local so other routes stay eligible and account recovery is not scheduled.
+		d.end(l, wire.AgentStateStopped, wire.EndedReasonRuntimeError)
+		return false
+	}
 	worked := r.StopReason == sdk.StopReasonEndTurn && !failed
 	if why, ok, retryAt := d.applyLimit(l, lim, worked); ok {
 		d.end(l, wire.AgentStateStopped, why)

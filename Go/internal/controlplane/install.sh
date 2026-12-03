@@ -1,7 +1,7 @@
 #!/bin/sh
 # Make this machine a host of an Agents control plane (058, US4).
 #
-#   curl -fsSL [--pinnedpubkey sha256//…] https://<control plane>/v1/install.sh | sh -s -- '<host code>' [name]
+#   curl -fsSL [--pinnedpubkey sha256//…] https://<control plane>/v1/install.sh | sh -s -- [--no-runtimes] '<host code>' [name]
 #   curl … | sh -s -- --join '<url>' '<pin or ->' '<person>' [name]
 #
 # With --join there is no code: the host asks to join as the person, shows a short code,
@@ -13,16 +13,21 @@
 # with --join, this script starts it. It connects out to the control plane; nothing needs
 # to reach this machine. Run it again with a new code to join again. The Swift host, and
 # --impl, went in #1381.
+#
+# --no-runtimes is for a machine whose environment runs no sessions, such as a machine
+# group's staging or production member (#8086): the host only, with no MCP server, toolset
+# or runtime.
 set -eu
 
-code= name= ask=
+code= name= ask= noruntimes=
 if [ "${1:-}" = --join ]; then
     [ $# -ge 4 ] || { echo "Say the control plane's address, its pin (or -) and the person." >&2; exit 2; }
     ask=1 url=$2 pin=$3 person=$4 name=${5:-}
     case "$url" in https://*) ;; *) echo "The control plane's address starts with https://." >&2; exit 2 ;; esac
 else
     while [ $# -gt 0 ]; do
-        if [ -z "$code" ]; then code=$1; elif [ -z "$name" ]; then name=$1; fi; shift
+        if [ "$1" = --no-runtimes ]; then noruntimes=1
+        elif [ -z "$code" ]; then code=$1; elif [ -z "$name" ]; then name=$1; fi; shift
     done
     [ -n "$code" ] || { echo "Say the host code the control plane showed." >&2; exit 2; }
     case "$code" in agents-control:[234]:h:*) ;; *) echo "That is not a host code." >&2; exit 2 ;; esac
@@ -67,7 +72,7 @@ umask 077
 # A made machine can boot again after join but before set-up finished. Continue
 # with its membership and installed host. The first-boot code has been spent.
 if [ "${AGENTS_FIRST_BOOT:-}" = 1 ] && [ -f "$d/root/control-host.json" ] && [ -x "$d/bin/current" ]; then
-    exec "$d/bin/current" install --join "$code" --name "$name"
+    exec "$d/bin/current" install --join "$code" --name "$name" ${noruntimes:+--no-runtimes}
 fi
 mkdir -p "$d/bin" "$d/root"
 tmp=$(mktemp -d)
@@ -161,7 +166,8 @@ ln -sfn "agentsd-$sha" "$d/bin/current"
 
 # The MCP servers Agents ships (#700), beside agentsd, which puts its own folder first on
 # their PATH, from the same place as the host. One that is not there is left out, with a word.
-for server in github-mcp linear-mcp gitlab-mcp email-mcp jira-mcp slack-mcp googlechat-mcp whatsapp-mcp sentry-mcp betterstack-mcp forgejo-mcp bitbucket-mcp azuredevops-mcp azureboards-mcp; do
+# A machine with no runtimes runs no session, so it needs none of them.
+[ -n "$noruntimes" ] || for server in github-mcp linear-mcp gitlab-mcp email-mcp jira-mcp slack-mcp googlechat-mcp whatsapp-mcp sentry-mcp betterstack-mcp forgejo-mcp bitbucket-mcp azuredevops-mcp azureboards-mcp; do
     if get "/v1/servers/$server-linux-$arch.sha256" "$tmp/$server.sha256" 2>/dev/null &&
         get "/v1/servers/$server-linux-$arch" "$tmp/$server" 2>/dev/null &&
         echo "$(tr -d ' \n' < "$tmp/$server.sha256")  $tmp/$server" | sha256sum -c - >/dev/null 2>&1; then
@@ -172,13 +178,16 @@ for server in github-mcp linear-mcp gitlab-mcp email-mcp jira-mcp slack-mcp goog
     fi
 done
 
-# The Node toolsets the control plane carries (#1312): the Go host installs Claude from
-# them by itself, and Codex when asked, into ~/.agents-server/tools.
+# The toolsets the control plane carries (#1312): the Go host installs Claude from them by
+# itself, and Codex and OpenCode when asked or at a session's first use (#8123), into
+# ~/.agents-server/tools. OpenCode's is an archive's manifest alone.
 offered=
-for runtime in claude codex; do
+[ -n "$noruntimes" ] || for runtime in claude codex opencode; do
     mkdir -p "$tmp/toolsets/$runtime"
     ok=1
-    for file in manifest.json package.json package-lock.json; do
+    files="manifest.json package.json package-lock.json"
+    [ "$runtime" = opencode ] && files=manifest.json
+    for file in $files; do
         fetch "/v1/toolsets/$runtime/$file" "$tmp/toolsets/$runtime/$file" 2>/dev/null || { ok=0; break; }
     done
     if [ $ok = 1 ]; then
@@ -188,7 +197,11 @@ for runtime in claude codex; do
         offered="$offered $runtime"
     fi
 done
-[ -n "$offered" ] || echo "This control plane offers no toolsets; the host installs no Claude by itself." >&2
+if [ -n "$noruntimes" ]; then
+    echo "Sessions do not run in this machine's environment; the host installs no runtime."
+elif [ -z "$offered" ]; then
+    echo "This control plane offers no toolsets; the host installs no Claude by itself." >&2
+fi
 
 # A host already running here stops; it is started again below with the new code.
 if [ -f "$d/root/daemon.lock" ]; then
@@ -204,7 +217,7 @@ if [ -z "$ask" ]; then
     # code, starts the host, installs the runtimes and prepares the projects, and says each
     # step of this machine's set-up, which the machine's page shows. Safe to run again.
     rm -f "$d/root/control-join-ask"
-    exec "$d/bin/current" install --join "$code" --name "$name"
+    exec "$d/bin/current" install --join "$code" --name "$name" ${noruntimes:+--no-runtimes}
 fi
 # The person's id or name, the address and the pin, as JSON: none holds a quote.
 for v in "$url" "$pin" "$person"; do

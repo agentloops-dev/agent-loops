@@ -3014,6 +3014,10 @@
         "holdStartsExceptHigh": {
           "type": "boolean",
           "description": "When true, high-priority sessions can start during this hold."
+        },
+        "priority": {
+          "$ref": "sessions.schema.json#/definitions/SessionPriority",
+          "description": "priority: (#8047): high, medium or low; absent for none. Each session a run starts is started with it, so it wins over the priority the session would take from its issue; set_session_priority on the session still overrides it."
         }
       },
       "required": [
@@ -3953,6 +3957,10 @@
         "continueWhenBack": {
           "type": "boolean"
         },
+        "priority": {
+          "type": "string",
+          "description": "The priority: to write (#8047): high, medium or low; empty or none takes priority: out. Left out means left alone."
+        },
         "runsOn": {
           "type": "array",
           "items": {
@@ -4239,6 +4247,10 @@
             "folder",
             "user"
           ]
+        },
+        "workflowID": {
+          "description": "Only this workflow of the folder, from the files as last read: no new scan of every folder's workflows (#7888).",
+          "type": "string"
         }
       },
       "additionalProperties": false

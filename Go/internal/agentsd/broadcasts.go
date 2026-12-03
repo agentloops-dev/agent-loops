@@ -119,6 +119,8 @@ type broadcastBook struct {
 	broadcastCopy map[string]broadcast
 	// One batch of workflow status notifications for reads in the last five seconds.
 	broadcastReadUpdates map[string][2]string
+	// broadcastWrites counts the file's updates, for tests (#7887).
+	broadcastWrites int
 	// diskRechecked is whether the first disk look since the start has ended the broadcasts
 	// that ended while the daemon was away (#6955).
 	diskRechecked bool
@@ -155,6 +157,7 @@ func (d *Daemon) updateBroadcastsLocked(change func(map[string]broadcast) error)
 		return nil
 	})
 	if err == nil {
+		d.broadcastWrites++
 		d.broadcastCopy = make(map[string]broadcast, len(kept))
 		for k, v := range kept {
 			d.broadcastCopy[k] = v
@@ -430,6 +433,12 @@ func (d *Daemon) broadcastNowRefusal(b broadcast, a *wire.Agent, sent int) strin
 // turn of an idle session. It marks the read first, so the turn's start does not tell it
 // again, and takes it back when the words did not go. It is "" when told, else why not.
 func (d *Daemon) sendBroadcastNow(b broadcast, a *wire.Agent) string {
+	// A session that cannot take the words now is not marked, so the store is not written
+	// twice for nothing (#7887). sendBroadcastWords checks again after the mark, for a turn
+	// that started or ended in between.
+	if why := d.broadcastNotReady(b, a.ID); why != "" {
+		return why
+	}
 	marked, was := d.markBroadcastRead(b.ID, a.ID)
 	if !marked {
 		return "it had read it already"
@@ -439,6 +448,25 @@ func (d *Daemon) sendBroadcastNow(b broadcast, a *wire.Agent) string {
 		d.unmarkBroadcastRead(b.ID, a.ID, was)
 	}
 	return why
+}
+
+// broadcastNotReady is why the session cannot take the words now, from its live state and
+// with no write: "" when it is in a turn that can be steered, or idle and the broadcast
+// wakes it. It gives the same reasons as sendBroadcastWords.
+func (d *Daemon) broadcastNotReady(b broadcast, id wire.UUID) string {
+	l := d.live(id)
+	l.mu.Lock()
+	s, inTurn := l.session, l.inTurn
+	l.mu.Unlock()
+	switch {
+	case inTurn && s != nil && s.SupportsSteering():
+		return ""
+	case inTurn:
+		return "its runtime cannot take words in the middle of a turn, so it hears them at its next turn"
+	case b.Deliver != wire.WorkflowDeliverWake:
+		return "next-turn"
+	}
+	return ""
 }
 
 func (d *Daemon) sendBroadcastWords(b broadcast, a *wire.Agent) string {

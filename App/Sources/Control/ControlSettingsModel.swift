@@ -41,6 +41,8 @@ final class ControlSettingsModel {
     /// Said when an action was refused, in the words the control plane used.
     var problem: String?
     private(set) var isReachable = false
+    /// The person's machine groups (#7972), on this connection.
+    let machineGroups: MachineGroupsModel
 
     /// Where the control plane is, as the page says it when it can't be reached: its
     /// folder on this Mac, or the addresses it was paired at.
@@ -57,6 +59,7 @@ final class ControlSettingsModel {
         guard let link = ControlConfig.link(endpoint) else { return nil }
         self.link = link
         client = DaemonClient(link: link.controlLink)
+        machineGroups = MachineGroupsModel(client: client)
         switch endpoint {
         case .remote(let membership):
             whereItIs = "\(membership.name) (\(membership.url ?? membership.addresses.first ?? "no address"))"
@@ -102,6 +105,13 @@ final class ControlSettingsModel {
                         self.providers = listed
                         continue
                     }
+                    // One group changed (#7972): the cache updates it by ID.
+                    if note.method == DaemonAPI.Notification.controlMachineGroupChanged {
+                        if let summary = try? note.params?.decode(DaemonAPI.MachineGroupSummary.self) {
+                            await self.machineGroups.changed(summary)
+                        }
+                        continue
+                    }
                     if note.method == DaemonAPI.Notification.controlTunnelChanged,
                        let change = try? note.params?.decode(DaemonAPI.MachineTunnelChanged.self) {
                         self.tunnels[change.name] = change.tunnel
@@ -143,6 +153,7 @@ final class ControlSettingsModel {
             try await client.connect(startIfNeeded: false, timeout: .seconds(2))
             status = try await client.call(DaemonAPI.Method.controlStatus, returning: DaemonAPI.ControlStatus.self)
             OlderPeer.controlVersion = status?.version
+            machineGroups.capability(status?.capabilities)
             hosts = try await client.call(DaemonAPI.Method.hostsList, returning: [DaemonAPI.ControlMachine].self)
             clients = try await client.call(DaemonAPI.Method.clientsList, returning: [ClientRecord].self)
                 .sorted { ($0.id == status?.you ? 0 : 1, $0.paired) < ($1.id == status?.you ? 0 : 1, $1.paired) }
@@ -308,9 +319,6 @@ final class ControlSettingsModel {
             return .failure(WorkspaceRefusal("The control plane can’t be reached."))
         }
     }
-
-    /// Start a Machine from a Repository (#1809): the shared sheet's calls, on this connection.
-    var machineCalls: MachineFromRepositorySheet.Calls { .through(client) }
 
     /// A refusal from the control plane, in the window's words.
     nonisolated static func refusal(_ error: any Error) -> String {

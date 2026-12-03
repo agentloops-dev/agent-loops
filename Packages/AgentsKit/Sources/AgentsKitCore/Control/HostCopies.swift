@@ -99,9 +99,18 @@ public extension DaemonAPI {
         public var agents: [Agent]?
         public var heardAt: Date?
     }
+
+    /// `machines/lastHeardAll`'s answer (#7368): every offline machine's last list, in one call.
+    /// `notAsked` counts machines that did not fit. Ask `machines/lastHeard` for one of those.
+    struct MachineLastHeardAll: Codable, Sendable {
+        public var heard: [MachineLastHeard]
+        public var notAsked: Int?
+    }
 }
 
 public extension DaemonAPI.Method {
     /// `MachineRequest` → `MachineLastHeard`.
     static let hostsLastHeard = "machines/lastHeard"
+    /// `Empty` → `MachineLastHeardAll`. One call for every offline machine (#7368).
+    static let hostsLastHeardAll = "machines/lastHeardAll"
 }

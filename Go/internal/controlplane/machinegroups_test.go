@@ -25,8 +25,8 @@ func TestMachineGroupReadsAndCapability(t *testing.T) {
 		Environment: wire.MachineEnvironmentTest, Members: members,
 	}}, 0)
 	must(t, err)
-	if wire.Has(capabilities(), wire.CapMachineGroups1) {
-		t.Fatal("machineGroups/1 was advertised before all its methods were ready")
+	if !wire.Has(capabilities(), wire.CapMachineGroups1) {
+		t.Fatal("machineGroups/1 is not advertised with all its methods ready")
 	}
 	for _, person := range []string{"owner", plane.s.localOwner()} {
 		list, err := m.listMachineGroups(ctx, wire.MachineGroupListQuery{Environment: new(wire.MachineEnvironmentTest)}, person)

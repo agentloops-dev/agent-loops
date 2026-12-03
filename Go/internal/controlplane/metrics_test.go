@@ -57,7 +57,7 @@ func TestMetricsAreServedOnTheirOwnListener(t *testing.T) {
 		`agents_control_requests_total{method="daemon/ping",result="routed"} 1`,
 		`agents_control_request_seconds_bucket{method="control/status",le="+Inf"} 1`,
 		`agents_control_request_seconds_count{method="control/status"} 1`,
-		`agents_control_store_operations_total{op="get"}`,
+		`agents_control_store_operations_total{op="get",prefix=`,
 		"agents_control_hosts_connected 1",
 		"agents_control_clients_connected 1",
 		`agents_control_phase{phase="serving"} 1`,
@@ -224,7 +224,7 @@ func TestStalledScraperDoesNotBlockCounting(t *testing.T) {
 	go func() {
 		m.Request("daemon/ping", "routed", 0)
 		m.Event("agent/changed", 3)
-		m.Store("get", nil, time.Millisecond)
+		m.Store("get", "k/x", nil, time.Millisecond)
 		close(counted)
 	}()
 	select {

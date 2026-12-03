@@ -180,6 +180,84 @@ func TestLabelledWorkflowWakeSaysWhoWasNotTold(t *testing.T) {
 	}
 }
 
+// steer to idle sessions writes the store once, for the broadcast, not twice per session
+// (#7887): a session that cannot take the words now is not marked, then unmarked. Each
+// hears it once, at its next turn.
+func TestLabelledWorkflowSteerToIdleSessionsWritesOnce(t *testing.T) {
+	t.Parallel()
+
+	fakeRuntimes(t)
+	d, c := start(t, t.TempDir())
+	defer d.Shutdown()
+	dir := folder(t, c, 1)
+	url := store.FolderURL(dir)
+	writeLabelledWorkflow(t, dir, "steer", "---\nagent: labelled\nto:\n  labels: lane\ndeliver: steer\n---\nPush nothing new.\n")
+	approveAll(t, c, url)
+	c.call(t, 2, "preferences/set", map[string]any{labelledWorkflowsFlag: true})
+	label := []wire.SessionLabel{{Value: "lane", Owner: wire.SessionLabelOwnerAgent}}
+	idle := make([]wire.Agent, 25)
+	for i := range idle {
+		idle[i] = seeded(t, d, dir, func(a *wire.Agent) { a.Labels = label })
+	}
+
+	writes := func() int {
+		d.broadcastMu.Lock()
+		defer d.broadcastMu.Unlock()
+		return d.broadcastWrites
+	}
+	before := writes()
+	c.call(t, 3, "workflows/run", map[string]any{"folder": url, "workflowID": "steer"})
+	if n := writes() - before; n != 1 {
+		t.Fatalf("%d store writes for 25 idle sessions, want 1", n)
+	}
+	if e := lastRan(t, d); e.Details["told"] != "0" || e.Details["next_turn"] != "25" || e.Details["not_told"] != "" {
+		t.Fatalf("%+v", e)
+	}
+	for _, a := range idle {
+		if !strings.Contains(d.broadcastTurnText(a.ID), "Push nothing new.") {
+			t.Fatalf("%s did not hear it at its next turn", a.ID)
+		}
+		if d.broadcastTurnText(a.ID) != "" {
+			t.Fatalf("%s told twice", a.ID)
+		}
+	}
+}
+
+// A turn that starts while wake delivers takes the words, or the delivery does, never both:
+// the read is still marked before the words go (#7887).
+func TestLabelledWorkflowWakeAndTurnTellOnce(t *testing.T) {
+	t.Parallel()
+
+	fakeRuntimes(t)
+	d, c := start(t, t.TempDir())
+	defer d.Shutdown()
+	dir := folder(t, c, 1)
+	url := store.FolderURL(dir)
+	writeLabelledWorkflow(t, dir, "wake", "---\nagent: labelled\nto:\n  labels: lane\ndeliver: wake\n---\nLook at main.\n")
+	approveAll(t, c, url)
+	c.call(t, 2, "preferences/set", map[string]any{labelledWorkflowsFlag: true})
+	lane := seeded(t, d, dir, func(a *wire.Agent) {
+		a.Labels = []wire.SessionLabel{{Value: "lane", Owner: wire.SessionLabelOwnerAgent}}
+	})
+
+	// The broadcast is kept with the delivery held, so the turn and the delivery race.
+	w := wire.Workflow{Name: "wake", To: &wire.WorkflowTo{Labels: []string{"lane"}}, Deliver: ptr(wire.WorkflowDeliverWake), Prompt: "Look at main."}
+	b, _, why := d.startBroadcast(fireRequest{folder: dir, id: "wake", byHand: true}, w, "Look at main.")
+	if why != "" {
+		t.Fatal(why)
+	}
+	turn := make(chan string, 1)
+	go func() { turn <- d.broadcastTurnText(lane.ID) }()
+	told, _, _ := d.deliverBroadcast(b)
+	byTurn := <-turn != ""
+	if byTurn == (len(told) == 1) {
+		t.Fatalf("told by the turn %v and by the delivery %v", byTurn, told)
+	}
+	if d.broadcastTurnText(lane.ID) != "" {
+		t.Fatal("told again")
+	}
+}
+
 // lastRan is the newest workflow.ran on the log.
 func lastRan(t *testing.T, d *Daemon) wire.Event {
 	t.Helper()

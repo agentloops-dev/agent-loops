@@ -59,6 +59,8 @@ private struct MeetingDetails: View {
                 MeetingNotesSection(
                     notes: notes,
                     failure: failedNotes,
+                    file: current.notesFile,
+                    fileError: current.notesFileError,
                     edit: {
                         notesDraft = notes?.markdown ?? ""
                         editingNotes = true
@@ -375,6 +377,9 @@ private struct MeetingItemFailureLine: View {
 private struct MeetingNotesSection: View {
     let notes: DaemonAPI.MeetingNotes?
     let failure: MeetingFailedNotes?
+    /// The meeting's Markdown file in its folder, and why its last write failed (#8016).
+    let file: String?
+    let fileError: String?
     let edit: () -> Void
     let showEdit: () -> Void
 
@@ -430,7 +435,26 @@ private struct MeetingNotesSection: View {
                             .appText(.supporting)
                             .foregroundStyle(Paper.secondary)
                     }
+                    if let fileError {
+                        HStack(alignment: .firstTextBaseline, spacing: 6) {
+                            Image(icon: "xmark.circle.fill")
+                                .appText(.fine)
+                                .foregroundStyle(Paper.lineFailure)
+                            Text(fileError)
+                                .appText(.fine)
+                                .foregroundStyle(Paper.lineFailure)
+                                .fixedSize(horizontal: false, vertical: true)
+                        }
+                    }
                     HStack {
+                        if let file {
+                            Text(MeetingLines.notesFileLine(file))
+                                .appText(.fine)
+                                .foregroundStyle(Paper.secondary)
+                                .lineLimit(1)
+                                .truncationMode(.middle)
+                                .textSelection(.enabled)
+                        }
                         Spacer()
                         Button(MeetingLines.edit, action: edit)
                             .buttonStyle(.borderless)

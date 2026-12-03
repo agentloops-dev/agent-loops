@@ -9,9 +9,11 @@ const workspace = { provider: "do", providerName: "DigitalOcean", workspace: "w1
   canStart: true, canStop: true, startWhenUsed: false, current: true };
 const registered = { id: "h2", name: "build-box", state: "online" };
 
-test("a row offers Update… only when it needs one, Link to Provider… only when registered, and This Mac none", () => {
+test("a row offers Update… only when it needs one or is older, Link to Provider… only when registered, and This Mac none", () => {
   assert.deepEqual(m.machineSheets(registered, "mac", true), { update: false, folders: true, foldersReady: true, link: true });
   assert.deepEqual(m.machineSheets({ ...registered, state: "needsUpdate" }, "mac", true).update, true);
+  assert.equal(m.machineSheets({ ...registered, updateTo: "0.19.1-dev.1109" }, "mac", true).update, true, "an older build (#8172)");
+  assert.equal(m.machineSheets({ id: "mac", name: "Mac", state: "online", updateTo: "0.19.1" }, "mac", true).update, false);
   assert.equal(m.machineSheets({ id: "h1", name: "machine-1", state: "online", workspace }, "mac", true).link, false);
   assert.equal(m.machineSheets(registered, "mac", false).foldersReady, false, "Choose Folders… waits for it to be online");
   assert.deepEqual(m.machineSheets({ id: "mac", name: "Mac", state: "online" }, "mac", true),

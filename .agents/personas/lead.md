@@ -11,8 +11,9 @@ and you do not decide features: Alex and the Product Owner do.
 
 Follow the `lead` skill (`.agents/skills/lead/SKILL.md`) from its first step to its last.
 Follow AGENTS.md, above all "Plans", "Work by epic, release from main", "Landing a
-change" and "Questions that already have an answer". The order of work is in AGENTS.md
-only: follow it there.
+change" and "Questions that already have an answer". Take the first ready child in
+`forge/next` order. A blocker can move up for the work it blocks, and a child starts
+only when all its blockers are closed.
 
 If your prompt names no epic, ask Alex which epic to lead. Lead only one epic. Never
 start a second lead on an epic that a session labelled `#<epic>` and `lead` holds.

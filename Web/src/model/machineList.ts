@@ -1,7 +1,7 @@
 // The Machines page's list (#5285, epic #5281): a search, filter chips with counts, a sort and a table that loads by
 // page from machines/list (#5283), then Start, Stop and Delete on the rows that are ticked. A control plane before
 // machines/2 answers the plain array, so the page filters and sorts that array itself and has no counts to say.
-import type { ControlMachine, MachineCounts, MachineListQuery } from "../protocol/generated";
+import type { ControlMachine, MachineCounts, MachineEnvironment, MachineListQuery } from "../protocol/generated";
 import { machineActions } from "./machineRow";
 
 export const pageSize = 50;
@@ -24,6 +24,10 @@ export interface MachineChoice {
   os?: string;
   version?: string;
   labels: readonly string[];
+  /** A machine group's id (#7973): only its machines. */
+  group?: string | undefined;
+  /** Only the machines in this environment (#7973). */
+  environment?: MachineEnvironment | undefined;
   sort: MachineSort;
   /** Only these machines, from "and N more" (#5289): a link's `?hosts=`. */
   only?: readonly string[];
@@ -33,7 +37,8 @@ export const noChoice: MachineChoice = { search: "", labels: [], sort: "name" };
 
 /** Whether any search or filter narrows the list. */
 export function narrowed(c: MachineChoice): boolean {
-  return (c.only?.length ?? 0) > 0 || c.search.trim() !== "" || !!c.state || !!c.provider || !!c.os || !!c.version || c.labels.length > 0;
+  return (c.only?.length ?? 0) > 0 || c.search.trim() !== "" || !!c.state || !!c.provider || !!c.os || !!c.version || c.labels.length > 0
+    || !!c.group || !!c.environment;
 }
 
 /** The query of one page; `cursor` is the previous page's `next`. */
@@ -45,6 +50,8 @@ export function pageQuery(c: MachineChoice, cursor?: string): MachineListQuery {
   if (c.os) q.os = c.os;
   if (c.version) q.version = c.version;
   if (c.labels.length > 0) q.labels = [...c.labels];
+  if (c.group) q.group = c.group;
+  if (c.environment) q.environment = c.environment;
   if (cursor) q.cursor = cursor;
   return q;
 }
@@ -97,7 +104,8 @@ export function localList(all: readonly ControlMachine[], c: MachineChoice): Con
   const words = c.search.trim().toLowerCase();
   const rows = all.filter((h) => (!c.only?.length || c.only.includes(h.id)) && (!words || h.name.toLowerCase().includes(words) || h.id.toLowerCase().includes(words))
     && (!c.state || h.state === c.state) && (!c.provider || h.workspace?.providerName === c.provider)
-    && (!c.os || h.platform === c.os) && (!c.version || h.version === c.version));
+    && (!c.os || h.platform === c.os) && (!c.version || h.version === c.version)
+    && (!c.group || h.group === c.group) && (!c.environment || (h.environment ?? "development") === c.environment));
   const by = (h: ControlMachine) => c.sort === "state" ? h.state : c.sort === "version" ? h.version : h.name;
   return rows.sort((a, b) => by(a).localeCompare(by(b), undefined, { numeric: true }) || a.name.localeCompare(b.name));
 }

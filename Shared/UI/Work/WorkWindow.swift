@@ -112,6 +112,7 @@ final class WorkWindowModel: WorkModel, WorkWindowPages {
     var workSaves: WorkSaves? { base.workSaves }
 
     func askWorkConnectors() -> Bool { base.askWorkConnectors() }
+    func showWorkDoc(_ ref: String) -> Bool { base.showWorkDoc(ref) }
     func forgeWrites(on host: MachineRef) -> Bool { base.forgeWrites(on: host) }
     func readsImageHosts(on host: MachineRef) -> Bool { base.readsImageHosts(on: host) }
     func workSessionTitle(_ id: UUID) -> String? { base.workSessionTitle(id) }

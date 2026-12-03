@@ -134,6 +134,7 @@ public enum DaemonAPI {
         public static let lineageFigures = "lineage/figures"
         /// What an issue or an epic will probably cost and take, from past work (#3559, #3560).
         public static let lineageEstimate = "lineage/estimate"
+        public static let lineageSetEpicEstimate = "lineage/setEpicEstimate"
         /// When an epic lands, its estimate to complete, the spend, the burn and service levels (#4526).
         public static let lineageForecast = "lineage/forecast"
         /// Build trends (#5177, spec 5166): a repository's CI timings, figures and change points,
@@ -174,6 +175,8 @@ public enum DaemonAPI {
         /// Files under an agent's folders matching what follows an `@`, found on the
         /// Mac, so a phone can name them too (033).
         public static let filesMention = "files/mention"
+        /// The owned documents a prompt in a folder can attach (#7995).
+        public static let artifactsOwned = "artifacts/owned"
         /// An agent's folder, file and changes, read by the daemon for a device that has
         /// no disk to read (034). The Mac's own panes read the disk themselves; these are
         /// the same readers, behind the same scope as `show_file`.
@@ -260,6 +263,15 @@ public enum DaemonAPI {
         /// paired client (#111). Not in `ConnectionRole.agentMethods`, so no agent and no
         /// workflow can raise a ceiling over agents.
         public static let foldersSetHelperLimits = "folders/setHelperLimits"
+        /// A project's working and total session limits and their use (#7937, epic #7932):
+        /// `available` false when the project cannot confirm capacity now.
+        public static let foldersProjectAdmission = "folders/projectAdmission"
+        /// Sets a project's session limits; with none, it starts the project's migration (#7937).
+        public static let foldersConfigureProjectAdmission = "folders/configureProjectAdmission"
+        /// A page of the project's pending starts: requests with no admitted session yet (#7937).
+        public static let foldersProjectPendingStarts = "folders/projectPendingStarts"
+        /// Cancels one pending start that this machine owns (#7937).
+        public static let foldersCancelProjectPendingStart = "folders/cancelProjectPendingStart"
         /// The person pinning a folder to the top of the sidebar, or unpinning it, from
         /// any client. Not in `ConnectionRole.agentMethods`: the sidebar is the person's.
         public static let foldersSetPinned = "folders/setPinned"
@@ -276,6 +288,8 @@ public enum DaemonAPI {
         /// Autopilot. Not in `ConnectionRole.agentMethods`: only the person turns it on.
         public static let autopilotSet = "autopilot/set"
         public static let autopilotStatus = "autopilot/status"
+        /// What Autopilot started, paused, resumed or skipped, newest first (#8185).
+        public static let autopilotLog = "autopilot/log"
         /// A change to an app-owned file in `.agents` made outside the app (#502): what the
         /// file was and is, line by line; and the person's Keep (the change is used from
         /// now on) or Undo (the approved copy is written back). Not in
@@ -701,6 +715,147 @@ public enum DaemonAPI {
     public struct FolderRequest: Codable, Sendable {
         public var folder: URL
         public init(folder: URL) { self.folder = folder }
+    }
+
+    /// A project's session limits (#7937): working turns, admitted sessions and pending starts.
+    public struct ProjectAdmissionLimits: Codable, Sendable, Hashable {
+        public var working: Int
+        public var total: Int
+        public var pending: Int
+
+        public init(working: Int, total: Int, pending: Int) {
+            self.working = working
+            self.total = total
+            self.pending = pending
+        }
+    }
+
+    /// `folders/projectAdmission` (#7937): the limits, the places in use and when they were
+    /// read. `available` false means the project cannot confirm capacity: starts wait.
+    /// `preparing` is the migration before the limits apply; `active` that they apply.
+    public struct ProjectAdmissionSummary: Codable, Sendable, Hashable {
+        public var preparing: Bool
+        public var active: Bool
+        public var available: Bool
+        public var limits: ProjectAdmissionLimits
+        public var working: Int
+        public var total: Int
+        public var readAt: Date
+
+        public init(preparing: Bool = false, active: Bool, available: Bool, limits: ProjectAdmissionLimits,
+                    working: Int, total: Int, readAt: Date) {
+            self.preparing = preparing
+            self.active = active
+            self.available = available
+            self.limits = limits
+            self.working = working
+            self.total = total
+            self.readAt = readAt
+        }
+    }
+
+    /// `folders/configureProjectAdmission`: nil `limits` starts the migration.
+    public struct ProjectAdmissionConfigure: Codable, Sendable {
+        public var folder: URL
+        public var limits: ProjectAdmissionLimits?
+
+        public init(folder: URL, limits: ProjectAdmissionLimits?) {
+            self.folder = folder
+            self.limits = limits
+        }
+    }
+
+    /// One pending start (#7937): a request with no admitted session yet, and why it waits.
+    public struct ProjectPendingStart: Codable, Sendable, Hashable, Identifiable {
+        public var id: UUID
+        public var machine: String
+        public var at: Date
+        public var title: String?
+        public var wait: String
+
+        public init(id: UUID, machine: String, at: Date, title: String? = nil, wait: String) {
+            self.id = id
+            self.machine = machine
+            self.at = at
+            self.title = title
+            self.wait = wait
+        }
+    }
+
+    public struct ProjectPendingStartsRequest: Codable, Sendable {
+        public var folder: URL
+        public var after: String?
+        public var limit: Int?
+
+        public init(folder: URL, after: String? = nil, limit: Int? = nil) {
+            self.folder = folder
+            self.after = after
+            self.limit = limit
+        }
+    }
+
+    /// A page of pending starts, oldest first; `after` is the next page's cursor.
+    public struct ProjectPendingStarts: Codable, Sendable, Hashable {
+        public var starts: [ProjectPendingStart]
+        public var after: String?
+
+        public init(starts: [ProjectPendingStart], after: String? = nil) {
+            self.starts = starts
+            self.after = after
+        }
+    }
+
+    public struct ProjectPendingStartCancel: Codable, Sendable {
+        public var folder: URL
+        public var id: UUID
+
+        public init(folder: URL, id: UUID) {
+            self.folder = folder
+            self.id = id
+        }
+    }
+
+    /// One Autopilot decision (#8185).
+    public enum AutopilotLogKind: String, Codable, Sendable {
+        case paused, resumed, skipped, startedLane, startedLead
+    }
+
+    /// What one run decided: a start, a pause, a resume, or a skip when the run started nothing.
+    public struct AutopilotLogEntry: Codable, Hashable, Sendable {
+        public var at: Date
+        public var kind: AutopilotLogKind
+        public var reason: String
+        public var run: Date
+        public var ref: String?
+        public var role: AutopilotRow.Kind?
+        public var session: UUID?
+        public var place: Int?
+        public var machine: String?
+
+        public init(at: Date, kind: AutopilotLogKind, reason: String = "", run: Date, ref: String? = nil,
+                    role: AutopilotRow.Kind? = nil, session: UUID? = nil, place: Int? = nil, machine: String? = nil) {
+            self.at = at
+            self.kind = kind
+            self.reason = reason
+            self.run = run
+            self.ref = ref
+            self.role = role
+            self.session = session
+            self.place = place
+            self.machine = machine
+        }
+    }
+
+    /// The newest Autopilot decisions for a folder (#8185). `updated` is when the daemon wrote them.
+    /// The page shows the time of its own read.
+    public struct AutopilotLog: Codable, Hashable, Sendable {
+        public var entries: [AutopilotLogEntry]
+        public var updated: Date?
+
+        public init(entries: [AutopilotLogEntry] = [], updated: Date? = nil) {
+            self.entries = entries
+            self.updated = updated
+        }
     }
 
     /// What Autopilot starts in a folder (#5898, epic #5897). Off starts nothing; high starts only
@@ -2724,7 +2879,13 @@ public enum DaemonAPI {
         public var folder: URL?
         /// `user` lists the files in the person's workflow folder.
         public var scope: String?
-        public init(folder: URL? = nil, scope: String? = nil) { self.folder = folder; self.scope = scope }
+        /// With `folder`, only this workflow, from the files as the host last read them (#7888).
+        public var workflowID: String?
+        public init(folder: URL? = nil, scope: String? = nil, workflowID: String? = nil) {
+            self.folder = folder
+            self.scope = scope
+            self.workflowID = workflowID
+        }
     }
 
     public struct WorkflowWriteRequest: Codable, Sendable {
@@ -2888,9 +3049,13 @@ public enum DaemonAPI {
         /// `continue-when-back: true` to write (#1918), or false to take the line out. Left
         /// out means left alone, as `whenDone` is.
         public var continueWhenBack: Bool?
+        /// The `priority:` to write (#8047): `high`, `medium` or `low`, and `none` or empty
+        /// takes the line out. Left out means left alone, as `whenDone` is.
+        public var priority: String?
         public init(folder: URL, workflowID: String, settings: WorkflowSettings, cooldown: String? = nil,
                     hours: WorkflowHours? = nil, labels: [String]? = nil, runsOn: [String]? = nil,
-                    whenDone: String? = nil, continueWhenBack: Bool? = nil) {
+                    whenDone: String? = nil, continueWhenBack: Bool? = nil, priority: String? = nil) {
+            self.priority = priority
             self.hours = hours
             self.whenDone = whenDone
             self.continueWhenBack = continueWhenBack

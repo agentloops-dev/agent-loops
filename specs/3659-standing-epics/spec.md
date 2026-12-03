@@ -153,6 +153,7 @@ on every forge with no change to their clients. Alex can overrule.
   milestone's due date), then the oldest (`createdAt`). The two
   lines above are older: `ForgeItem` has a priority and a creation date since #5688. The lead
   takes the top row that is not on hold.
+- A ready blocker can inherit the ordering key of open work it blocks.
 - Only the epic's own repo, Linear team or Jira project is read.
 - A list does not read blockers, so one more read on the epic's forge reads them for every
   child (#4200, #4242). Because the plan is one step, `blockedOutside` says each open blocker,

@@ -558,18 +558,23 @@ private struct ProjectGeneralPane: View {
 }
 
 /// Project Settings ▸ Autopilot (#5904, epic #5897): Off, Only high priority or On, with what it
-/// did last. Turning it on asks once. Work ▸ Next is on the web page, so See what waits opens it
-/// there, and only when this Mac can open the web page (#4937).
+/// did last. Turning it on asks once. What is waiting is drawn here (#8211); the queue is Work ▸ Next.
 private struct ProjectAutopilotPane: View {
     @Environment(AppModel.self) private var model
-    @Environment(\.openWebPlace) private var openWebPlace
     let summary: DaemonAPI.FolderSummary
     let openLimits: () -> Void
 
     @State private var status: DaemonAPI.AutopilotStatus?
+    /// The newest activity line (#8185), when the log has one.
+    @State private var latest: DaemonAPI.AutopilotLogEntry?
     @State private var readAt: Date?
     @State private var problem: String?
     @State private var asking: DaemonAPI.AutopilotMode?
+
+    private var decision: String? {
+        guard let latest, let status else { return nil }
+        return WorkNext.latestDecision(latest, lastRun: status.mode == .off ? nil : status.lastRunAt)
+    }
 
     private var offline: Bool { model.hosts.isOffline(summary.host) }
     private var supported: Bool { model.host(summary.host, has: Capability.autopilot1) }
@@ -601,12 +606,15 @@ private struct ProjectAutopilotPane: View {
                             if let problem {
                                 Text(problem).foregroundStyle(StateTint.attention.style(or: .secondary))
                             } else if let status {
-                                HStack(spacing: 6) {
+                                VStack(alignment: .leading, spacing: 2) {
                                     Text(mode == .off ? AutopilotWords.offLine : AutopilotWords.lastRunLine(status))
-                                    if mode != .off, let openWebPlace {
-                                        Text("·")
-                                        Button(AutopilotWords.seeWhatWaits + " ▸") { seeWhatWaits(openWebPlace) }
-                                            .buttonStyle(.link)
+                                    if let decision {
+                                        Text(decision).lineLimit(2)
+                                    }
+                                    if mode != .off {
+                                        ForEach(Array(WorkNext.statusLines(status).enumerated()), id: \.offset) { _, line in
+                                            Text(line).lineLimit(1)
+                                        }
                                     }
                                 }
                                 .foregroundStyle(.secondary)
@@ -638,6 +646,7 @@ private struct ProjectAutopilotPane: View {
         guard supported else { return }
         do {
             status = try await model.autopilotStatus(in: summary.key)
+            latest = (try? await model.autopilotLog(in: summary.key))?.entries.first
             readAt = Date()
             problem = nil
         } catch {
@@ -652,14 +661,6 @@ private struct ProjectAutopilotPane: View {
             problem = nil
         } catch {
             problem = model.describe(error)
-        }
-    }
-
-    private func seeWhatWaits(_ open: OpenWebPlace) {
-        Task {
-            let place = "/work/next?folder=" + (summary.folder.folder.path
-                .addingPercentEncoding(withAllowedCharacters: .alphanumerics) ?? "")
-            if let why = await open.run(place) { problem = why }
         }
     }
 }
@@ -709,12 +710,16 @@ private struct ProjectWorkAtOncePane: View {
             Grid(alignment: .leadingFirstTextBaseline, horizontalSpacing: 14, verticalSpacing: 12) {
                 // Rules of the policy now (#2957, FR-015, FR-023): what applies here, and where
                 // to change it. Project Settings ▸ Policy sets this project's own.
-                settingsRow(HelperLimitWords.helpers) {
-                    VStack(alignment: .leading, spacing: 6) {
-                        Text(HelperLimitWords.helpersNow(summary.helperLimits))
-                            .monospacedDigit()
-                        if let mark = summary.helperLimitsSetBy { OrgPolicyLine(mark: mark) }
-                        settingsNote(HelperLimitWords.helpersNote)
+                // With the project's own limits shown below (#7938), the helpers' line would
+                // say other numbers for the same thing.
+                if !model.sessionRefsOn {
+                    settingsRow(HelperLimitWords.helpers) {
+                        VStack(alignment: .leading, spacing: 6) {
+                            Text(HelperLimitWords.helpersNow(summary.helperLimits))
+                                .monospacedDigit()
+                            if let mark = summary.helperLimitsSetBy { OrgPolicyLine(mark: mark) }
+                            settingsNote(HelperLimitWords.helpersNote)
+                        }
                     }
                 }
                 settingsRow(HelperLimitWords.allowance) {
@@ -736,6 +741,12 @@ private struct ProjectWorkAtOncePane: View {
                 }
             }
             .appText(.supporting)
+            // The project's shared working and total limits and its queue (#7938, flag session-refs).
+            if model.sessionRefsOn {
+                Divider().padding(.vertical, 14)
+                ProjectCapacitySection(summary: summary)
+                    .appText(.supporting)
+            }
         }
     }
 }

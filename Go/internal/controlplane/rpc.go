@@ -11,6 +11,7 @@ import (
 	"github.com/agentloops-dev/agent-loops/Go/internal/controlplane/providers"
 	"github.com/agentloops-dev/agent-loops/Go/internal/controlplane/records"
 	"github.com/agentloops-dev/agent-loops/Go/internal/controlplane/store"
+	"github.com/agentloops-dev/agent-loops/Go/internal/fastjson"
 	"github.com/agentloops-dev/agent-loops/Go/wire"
 )
 
@@ -135,8 +136,26 @@ type message struct {
 
 // decode reads a line.
 func decode(line string) (*message, bool) {
+	if len(line) >= fastjson.Large {
+		return decodeLarge(line)
+	}
 	var m message
 	if json.Unmarshal([]byte(line), &m) != nil {
+		return nil, false
+	}
+	return &m, true
+}
+
+// decodeLarge reads a line of a part of a send as decode does, with a scanner that is ten
+// times as fast (#7280): its params, one string of base64, are only read once.
+func decodeLarge(line string) (*message, bool) {
+	o, ok := fastjson.Fields([]byte(line))
+	if !ok {
+		return nil, false
+	}
+	var m message
+	m.ID, m.Params, m.Result, m.Error, m.Lock = o["id"], o["params"], o["result"], o["error"], o["lock"]
+	if raw, ok := o["method"]; ok && string(raw) != "null" && json.Unmarshal(raw, &m.Method) != nil {
 		return nil, false
 	}
 	return &m, true

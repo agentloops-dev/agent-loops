@@ -86,7 +86,7 @@ serves the page, behind its proxy, at the origin of `AGENTS_CONTROL_URL`, as a b
 `O = "https://<domain>"`, with the port only when it isn't 443.
 
 - **Files:** only the manifest's, only at the page's own `Host` (else 421), with the loopback
-  page's headers, `connect-src wss://<domain>`, `frame-src V` and
+  page's headers, `connect-src wss://<domain> https://<domain>/readyz` (the refusal's words, #7626), `frame-src V` and
   `Strict-Transport-Security`. `/sandbox.html` and `/sandbox.js` are not served there (404).
 - **The views name (#1484):** `V`, the origin of `AGENTS_CONTROL_VIEWS_URL`
   (`https://views.<domain>`), a second name in front of the same listener. There, only

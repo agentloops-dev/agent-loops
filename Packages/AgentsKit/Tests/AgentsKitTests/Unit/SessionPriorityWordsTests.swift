@@ -50,4 +50,19 @@ struct SessionPriorityWordsTests {
         #expect(SessionPriorityWords.Choice.high.priority == .high)
         #expect(SessionPriorityWords.Choice.follow.priority == nil)
     }
+
+    /// A workflow's Priority menu and its sentence (#8047).
+    @Test func workflowPriorityWords() {
+        #expect(([nil] + SessionPriority.allCases).map(SessionPriorityWords.workflowTitle)
+                == ["No priority", "Priority: High", "Priority: Medium", "Priority: Low"])
+        #expect(SessionPriorityWords.workflowSentence(.high).hasPrefix("Priority high:"))
+        #expect(SessionPriorityWords.workflowSentence(nil) == "No priority: the sessions it starts follow their issue.")
+    }
+
+    /// A workflow's `priority:` comes from the daemon's JSON (#8047).
+    @Test func workflowDecodesItsPriority() throws {
+        let json = #"{"workflowID":"fix-main","folder":"file:///p","name":"Fix main","triggers":[],"mode":"new","prompt":"Go","unknownFields":{},"settings":{"options":{},"labels":[]},"priority":"high"}"#
+        let w = try JSONDecoder().decode(Workflow.self, from: Data(json.utf8))
+        #expect(w.priority == .high)
+    }
 }

@@ -1119,12 +1119,20 @@ func (d *Daemon) waitForEvent(agent wire.UUID, args map[string]json.RawMessage) 
 	if answerNow {
 		d.eventHoldReached(agent, wait.ID)
 	}
+	// The runtime cannot advance while the host holds its call, so its turn gives back the
+	// project's working place for the wait and takes one again before the answer goes (#8081).
+	done := d.live(agent).turnDoneSignal()
+	blocked := done != nil && d.blockAdmittedTurn(agent)
+	var text string
 	select {
-	case text := <-call.answer:
-		return prefix + text, nil
+	case text = <-call.answer:
 	case <-d.ctx.Done():
 		return prefix + stillWaitingWords(&wait), nil
 	}
+	if blocked {
+		d.resumeAdmittedTurn(agent, done)
+	}
+	return prefix + text, nil
 }
 
 // eventWaitRequest is what a wait_for_event call asks for, after its checks.

@@ -260,6 +260,9 @@ public enum MeetingLines {
         + "the decisions and the open questions. You can edit them; the agent keeps your words."
     public static let showMyEdit = "Show My Edit"
 
+    /// Where the meeting's Markdown file is, in its folder (#8016).
+    public static func notesFileLine(_ file: String) -> String { "Saved in \(file)" }
+
     public static func notesRevision(_ notes: DaemonAPI.MeetingNotes, now: Date = Date()) -> String {
         "revision \(notes.revision) · \(authorWord(notes.updatedBy)), \(LastUpdate.age(since: notes.updatedAt, now: now))"
     }

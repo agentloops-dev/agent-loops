@@ -66,7 +66,11 @@ func main() {
 		fmt.Fprintln(os.Stderr, "github-mcp:", err)
 		os.Exit(1)
 	}
-	gh := githubmcp.NewRealGitHub(os.Getenv("GITHUB_MCP_API_URL"), token, githubmcp.GitRepo(), issueReader)
+	// A host with only the bot (a Linux host that never signed the person in, #8238) has no
+	// user token: the views and the events then use the bot's installation token, as the
+	// official toolsets do, and never ask GitHub with an empty one.
+	viewToken := githubmcp.UserOrBot(token, identity.Token)
+	gh := githubmcp.NewRealGitHub(os.Getenv("GITHUB_MCP_API_URL"), viewToken, githubmcp.GitRepo(), issueReader)
 	meter.Client(gh.Client)
 	githubmcp.AddViews(upstream, gh, os.Getenv(githubmcp.HostedEnv) == "1")
 	front := &githubmcp.Front{

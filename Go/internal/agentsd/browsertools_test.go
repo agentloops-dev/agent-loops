@@ -440,3 +440,31 @@ func TestPlaywrightsFilesAreNotLinked(t *testing.T) {
 		t.Fatal(got)
 	}
 }
+
+// A host that starts again tells an agent whose browser it had (#7992), once, before it
+// starts another; an agent that never used the browser is told nothing.
+func TestABrowserLeftByTheLastHostIsReported(t *testing.T) {
+	const lost = "The browser you were using stopped running."
+	fakeBrowser(t)
+	root := t.TempDir()
+	folder := t.TempDir()
+	d, _ := start(t, root)
+	a := seeded(t, d, folder, nil)
+	m := appClient(t, d, a.ID)
+	m.post("initialize", map[string]any{}, 1)
+	if r := m.browserTool(2, "browser_snapshot", nil); r.IsError {
+		t.Fatalf("first use: %+v", r)
+	}
+	d.Shutdown()
+
+	d2, _ := start(t, root)
+	defer d2.Shutdown()
+	m2 := appClient(t, d2, a.ID)
+	m2.post("initialize", map[string]any{}, 1)
+	if r := m2.browserTool(2, "browser_snapshot", nil); !r.IsError || r.Content[0].Text != lost {
+		t.Fatalf("after the restart: %+v, want %q", r, lost)
+	}
+	if r := m2.browserTool(3, "browser_snapshot", nil); r.IsError {
+		t.Fatalf("the call after being told: %+v", r)
+	}
+}

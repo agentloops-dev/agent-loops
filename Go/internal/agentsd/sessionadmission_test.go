@@ -4,6 +4,7 @@ import (
 	"errors"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/agentloops-dev/agent-loops/Go/internal/sessionadmission"
 	"github.com/agentloops-dev/agent-loops/Go/wire"
@@ -124,9 +125,144 @@ func TestAWaitOnAQueuedStartWakesWhenItEnds(t *testing.T) {
 	})
 
 	// Once a place is free the child runs with the same ID, and its end closes the wait.
+	// The closed wait resumes the lead, and the lead's next turn puts a new report in
+	// place of the block (#8121): after that, its resume prompt says how the child ended.
 	c.call(t, 7, "agents/stop", map[string]any{"agentID": first})
+	finished := "(id " + string(child) + "): finished"
 	waitFor(t, "the admitted child's end to close the wait", func() bool {
-		w := waits(lead.ID)
-		return len(w) == 1 && w[0].Ending != nil && w[0].Ending.How.Finished != nil
+		if w := waits(lead.ID); len(w) == 1 && w[0].Ending != nil && w[0].Ending.How.Finished != nil {
+			return true
+		}
+		said := userMessages(d, lead.ID)
+		if a := d.Store.Agent(lead.ID); a != nil {
+			for _, p := range a.QueuedPrompts {
+				said = append(said, p.Text)
+			}
+		}
+		for _, u := range said {
+			if strings.HasPrefix(u, "The wait you reported has cleared") && strings.Contains(u, finished) {
+				return true
+			}
+		}
+		return false
 	})
+}
+
+// list_sessions with started_by me gives the project's working and total use against
+// the project's limits, not the helper limits, and lists the caller's pending start
+// with why it waits (#8082). A folder with no admission keeps the helper limits.
+func TestListSessionsShowsProjectPlacesAndPendingStarts(t *testing.T) {
+	fakeRuntimes(t)
+	fakeCapacity(t)
+	d, c := start(t, t.TempDir())
+	defer d.Shutdown()
+	dir := folder(t, c, 1)
+	title := func(s string) *string { return &s }
+	lead := seeded(t, d, dir, func(a *wire.Agent) { a.Title = title("Lead") })
+	m := appClient(t, d, lead.ID)
+	m.post("initialize", map[string]any{}, 1)
+	if text := m.mustTool(t, 2, "list_sessions", map[string]any{"started_by": "me"}); !strings.Contains(text, "0 of 3 running, 0 of 5 not archived") {
+		t.Fatalf("with no admission the helper limits stay: %s", text)
+	}
+
+	_, err := d.configureAdmission(dir, sessionadmission.Limits{})
+	must(t, err)
+	d.syncAdmissionFolder(dir)
+	// The person sets the project's own limits once it is active; the helper limits stay 3 and 5.
+	_, err = d.configureAdmission(dir, sessionadmission.Limits{Working: 1, Total: 3, Pending: 2})
+	must(t, err)
+	first := startAgent(t, c, 3, dir, "wait for me")
+	waitFor(t, "the first working turn", func() bool {
+		a := d.Store.Agent(first)
+		return a != nil && a.State == wire.AgentStateRunning
+	})
+	text := m.mustTool(t, 4, "start_session", map[string]any{"prompt": "answer the pending question"})
+	if !strings.HasPrefix(text, "Queued a start (id ") || !strings.Contains(text, "waiting for a working place") ||
+		!strings.Contains(text, "of 1 working") {
+		t.Fatal(text)
+	}
+	child := helperID(text)
+
+	text = m.mustTool(t, 5, "list_sessions", map[string]any{"started_by": "me"})
+	if strings.Contains(text, "of 3 running") || strings.Contains(text, "not archived") {
+		t.Fatalf("the helper limits must not show under project admission: %s", text)
+	}
+	if !strings.Contains(text, "1 of 1 working") || !strings.Contains(text, "of 3 total") || !strings.Contains(text, "1 of 2 pending starts") {
+		t.Fatalf("the project's places are missing: %s", text)
+	}
+	if !strings.Contains(text, "- "+string(child)+": ") || !strings.Contains(text, "pending start, waiting for a working place") {
+		t.Fatalf("the pending start is missing: %s", text)
+	}
+	if strings.Contains(text, "You have not started any sessions") {
+		t.Fatal(text)
+	}
+	c.call(t, 6, "agents/stop", map[string]any{"agentID": first})
+}
+
+// A turn held in wait_for_event gives back its working place for the wait, so a queued
+// child starts, and takes one again before the call answers (#8081).
+func TestEventWaitGivesBackTheWorkingPlace(t *testing.T) {
+	fakeRuntimes(t)
+	fakeCapacity(t)
+	setFor(t, &eventHoldLimit, 300*time.Millisecond)
+	d, c := start(t, t.TempDir())
+	defer d.Shutdown()
+	dir := folder(t, c, 1)
+	c.call(t, 2, "policy/setFolder", map[string]any{"folder": "file://" + dir + "/", "rules": map[string]any{
+		"helpers": map[string]any{"mostRunning": 1, "mostNotArchived": 2, "mostQueued": 1},
+	}})
+	_, err := d.configureAdmission(dir, sessionadmission.Limits{})
+	must(t, err)
+	d.syncAdmissionFolder(dir)
+	parent := startAgent(t, c, 3, dir, "wait for me")
+	waitFor(t, "the parent's working turn", func() bool {
+		a := d.Store.Agent(parent)
+		return a != nil && a.State == wire.AgentStateRunning
+	})
+	child := startAgent(t, c, 4, dir, "wait for me")
+	if d.Store.Agent(child) != nil {
+		t.Fatal("the child must wait for the only working place")
+	}
+	m := appClient(t, d, parent)
+	m.post("initialize", map[string]any{}, 1)
+	answered := make(chan string, 1)
+	go func() {
+		text, _, err := m.tryTool(2, "wait_for_event", map[string]any{"events": "agent.messaged", "until_minutes": 60})
+		if err != nil {
+			text = err.Error()
+		}
+		answered <- text
+	}()
+	waitFor(t, "the child's turn while the parent waits", func() bool {
+		a := d.Store.Agent(child)
+		return a != nil && a.State == wire.AgentStateRunning
+	})
+	waitFor(t, "the parent waiting for a working place", func() bool {
+		a := d.Store.Agent(parent)
+		return a != nil && a.CapacityWait != nil && *a.CapacityWait == sessionadmission.ErrWorking.Error()
+	})
+	select {
+	case text := <-answered:
+		t.Fatalf("the wait answered with no working place: %s", text)
+	default:
+	}
+	c.call(t, 5, "agents/stop", map[string]any{"agentID": child})
+	select {
+	case text := <-answered:
+		if !strings.HasPrefix(text, "Still waiting for ") {
+			t.Fatal(text)
+		}
+	case <-afterLimit(t):
+		t.Fatal("the wait did not answer once the place was free")
+	}
+	if a := d.Store.Agent(parent); a.CapacityWait != nil {
+		t.Fatalf("the parent still says it waits: %s", *a.CapacityWait)
+	}
+	d.admission.mu.Lock()
+	confirm, err := d.admissionCall(d.admissionScope(dir), sessionadmission.Request{Operation: sessionadmission.Snapshot})
+	d.admission.mu.Unlock()
+	must(t, err)
+	if confirm.Working != 1 || confirm.Claims[string(parent)].Working == "" || confirm.Claims[string(child)].Working != "" {
+		t.Fatalf("the parent must hold the one working place again: %#v", confirm)
+	}
 }

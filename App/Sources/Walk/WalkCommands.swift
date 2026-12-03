@@ -141,7 +141,7 @@ enum WalkCommands {
             if let x = request["x"] as? Double, let y = request["y"] as? Double {
                 return try pressAt(try target(request), CGPoint(x: x, y: y))
             }
-            return try act(request, verb: "pressed") { $0.press() }
+            return try act(request, verb: "pressed") { WalkPick.pressPrimary($0) || $0.press() }
         case "select":
             // A row only: a list's selection is set on its row, as a click would.
             return try act(request, verb: "selected") { element in

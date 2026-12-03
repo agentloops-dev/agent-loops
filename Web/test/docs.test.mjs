@@ -118,9 +118,9 @@ test("search results from every machine, each doc once, the most matches first",
   assert.deepEqual(merged.map((r) => [r.doc.title, r.host]), [["Plans in Work", "mac"], ["Docs, first-class beside Work", "mac"]]);
 });
 
-test("Docs is Work's first page (#5267), #/work/docs/<ref> is a doc's page, and #/docs/<ref> still opens it", () => {
+test("Docs is Work's page after Goals (#5267, #8027), #/work/docs/<ref> is a doc's page, and #/docs/<ref> still opens it", () => {
   assert.ok(!nav.navSections.includes("docs"));
-  assert.equal(nav.navPages.work[0].id, "docs");
+  assert.equal(nav.navPages.work[1].id, "docs");
   assert.equal(nav.openPage("work", undefined, false).id, "issue", "Work still opens on Issues");
   const ref = "github:alexec/agents/doc/specs/3319-docs/spec.md";
   const hash = route.routeHash({ nav: "work", section: "docs", item: ref });

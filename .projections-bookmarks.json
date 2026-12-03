@@ -1,0 +1,27 @@
+{
+  "format": "projections.bookmarks",
+  "version": 0,
+  "bookmarks": [
+    {
+      "id": "forge-next-blockers",
+      "title": "Blocker details for forge/next",
+      "projectionId": "forge-wire",
+      "before": "2dde2093b7df42051a73aa4d98beeb0e4206b725",
+      "after": "02637fde329f9da6ef79c4a9281448de4b7a6210"
+    },
+    {
+      "id": "allowance-events",
+      "title": "Allowance warning and recovery events",
+      "projectionId": "event-contract",
+      "before": "fffefa27be52e47238e52d3e7b33bc63309b8e76",
+      "after": "9d21da2097f88d8d61fd914b29ddc87732ce4231"
+    },
+    {
+      "id": "artifact-tools",
+      "title": "Tools for publishing and reading artifacts",
+      "projectionId": "app-tools",
+      "before": "d0f084c7b216787c0f30a168bbc479d87e17bee6",
+      "after": "07cf22fa8bd4b758b3973b499389ec86312325a7"
+    }
+  ]
+}

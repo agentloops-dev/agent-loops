@@ -79,6 +79,9 @@ protocol WorkModel: AnyObject, Sendable {
     /// Ask Settings to show Connectors (#4393), for a forge whose credential was refused; false
     /// where the app has no such pane, and the list offers only Try again.
     func askWorkConnectors() -> Bool
+    /// Open a document in Docs by its ref (#8175), for a link in a goal's or lane's document; false
+    /// where the app has no Docs (the Remote: Docs is Mac + web).
+    func showWorkDoc(_ ref: String) -> Bool
     /// This device's copy (#4930): Work's last answers, drawn before the host answers; nil
     /// where the app keeps none.
     var workCopy: LocalCopy? { get }
@@ -96,6 +99,7 @@ extension WorkModel {
     var workProjects: [WorkList.Project] { [] }
     var timelineProjects: [WorkList.Project] { workProjects }
     func askWorkConnectors() -> Bool { false }
+    func showWorkDoc(_ ref: String) -> Bool { false }
     var workCopy: LocalCopy? { nil }
     var workCache: (any WorkCaching)? { nil }
     var workSaves: WorkSaves? { nil }

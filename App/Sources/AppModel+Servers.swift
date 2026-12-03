@@ -79,9 +79,11 @@ extension AppModel {
                     // its words replace "can't reach", and trying again soon is pointless.
                     // `DaemonClient` keeps only "could not connect", so `ControlLink` kept
                     // the line on the side as it dialled.
-                    if let line = ControlLink.hostedRefusal.take() {
-                        self?.controlPlaneRefusalLine = line
-                        backoff.holdOff()
+                    if let refusal = ControlLink.hostedRefusal.take() {
+                        self?.controlPlaneRefusalLine = refusal.line
+                        // A deleted hosted account (#7626): once a day, and Connect to Another….
+                        self?.controlPlaneGone = refusal.isGone
+                        if refusal.isGone { backoff.holdOff(for: ControlRefusal.goneRetry) } else { backoff.holdOff() }
                     }
                     answered = false
                 }
@@ -148,7 +150,7 @@ extension AppModel {
                         case DaemonAPI.Notification.controlKeptChanged, DaemonAPI.Notification.controlKeptDelivered:
                             await self?.heardKept(note.method, note.params)
                         case DaemonAPI.Notification.controlHostChanged:
-                            self?.hostCameOnline(note.params)
+                            self?.heardHostChange(note.params)
                             await self?.syncControlHosts(control)
                         case DaemonAPI.Notification.controlProvidersChanged:
                             // The Machines header's New Machine on ▸ and its default (#3979), and the
@@ -194,6 +196,27 @@ extension AppModel {
         backoff.nudge()
     }
 
+    /// `control/hostChanged` shows on the row at once (#8205). The list that follows
+    /// can be one asked earlier; `hostNotes` keeps this note's state when it is.
+    func heardHostChange(_ params: JSONValue?) {
+        hostCameOnline(params)
+        guard let note = HostChange.read(params) else { return }
+        hostNotes.heard(host: note.host, state: note.state)
+        guard note.state != "removed" else { return }
+        if let row = hosts.controlRows[note.host] {
+            let next = HostChange.apply(note, to: row)
+            hosts.controlRows[note.host] = next
+            if var known = hosts.controlled[note.host] {
+                known.online = next.answers
+                hosts.controlled[note.host] = known
+            }
+        }
+        if var listed = controlPlaneHosts, let index = listed.firstIndex(where: { $0.id == note.host }) {
+            listed[index] = HostChange.apply(note, to: listed[index])
+            controlPlaneHosts = listed
+        }
+    }
+
     /// Seals what waits for a copy this window can make (#3397): a machine that joined, or a
     /// client paired, after an org route or one of the person's secrets was sealed.
     static func sealWaiting(on control: DaemonClient, lock: LockState?) async {
@@ -208,6 +231,7 @@ extension AppModel {
         controlPlaneReachable = true
         controlPlaneMissed = false
         controlPlaneRefusalLine = nil
+        controlPlaneGone = false
     }
 
     func controlPlaneWent() {

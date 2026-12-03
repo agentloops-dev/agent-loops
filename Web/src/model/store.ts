@@ -1,7 +1,7 @@
 // What the page holds and what each notification means: the Store class, in slices under ./store (#5384).
 import { sendPreferencesWith } from "./preferences";
 import { computed, signal, type ReadonlySignal } from "@preact/signals";
-import type { BrowserFrame, ControlMachine, JSONValue, RuntimeAccount, RuntimeStatus, UUID, AutoMappings, AutoSettings, BusEvent, CostState, ListRequest, SandboxChoice, PolicySetBy, RuntimeAllowances, MachineJoinStatus, KeptDelivered, KeptList, UsageHistory, TimeHistory, VelocityHistory, CycleTimeHistory, CapReached, ChannelLinkDecided, ChannelLinkRequest, ConnectReport, JoinDecided, JoinRequest, SecretsLeft, SignInDecided, PolicyView, SignInRequest, CatalogRequest, BudgetRequest, ClientPermissionSettings, LineageNode, LineageSessionIssue, PlaneMoveReport, WebRemoteStatus, ControlMove, ControlCapacityCopy } from "../protocol/generated";
+import type { BrowserFrame, ControlMachine, JSONValue, RuntimeAccount, RuntimeStatus, UUID, AutoMappings, AutoSettings, BusEvent, CostState, ListRequest, SandboxChoice, PolicySetBy, RuntimeAllowances, MachineJoinStatus, KeptDelivered, KeptList, UsageHistory, TimeHistory, VelocityHistory, CycleTimeHistory, CapReached, ChannelLinkDecided, ChannelLinkRequest, ConnectReport, JoinDecided, JoinRequest, SecretsLeft, SignInDecided, PolicyView, SignInRequest, CatalogRequest, BudgetRequest, ClientPermissionSettings, LineageNode, LineageSessionIssue, PlaneMoveReport, WebRemoteStatus, ControlMove, ControlCapacityCopy, MachineGroupSummary } from "../protocol/generated";
 import { takeMove } from "./controlMove";
 import { takeLook } from "./controlPlaneMachine";
 import { type Link } from "../wire/link";
@@ -18,6 +18,7 @@ import { withJoin, withoutJoin } from "./people";
 import { withRequest, withoutRequest } from "./channelLinks";
 import { withSignIn, withoutSignIn } from "./signIn";
 import { Providers } from "./providers";
+import { MachineGroups } from "./machineGroups";
 import { MachineLock } from "./machineLock";
 import { failureLine } from "./pendingWrites";
 import { type TranscriptCopy } from "./localCopy";
@@ -49,6 +50,8 @@ export { Work } from "./store/work";
 export class Store extends Work {
   /** The control plane's workspace providers (#1808), for Settings ▸ Control plane. */
   readonly providers: Providers;
+  /** The person's machine groups from a provider's pools (#7973), kept by control/machineGroupChanged. */
+  readonly machineGroups: MachineGroups;
 
   /** This browser in its person's machine lock, and the devices that ask to join it (#3490). */
   readonly machineLock: MachineLock;
@@ -71,6 +74,7 @@ export class Store extends Work {
       (changes) => this.link.call("preferences/set", changes as Record<string, JSONValue>, this.macHostID.peek()),
       (error) => this.say(failureLine("save the setting", describe(error))));
     this.providers = new Providers(link);
+    this.machineGroups = new MachineGroups(link);
     this.machineLock = new MachineLock({
       call: (method, params) => link.call(method as never, params as never),
       keyRecord: () => link.keyRecord(),
@@ -106,6 +110,10 @@ export class Store extends Work {
       }
       if (method === "control/providersChanged") {
         this.providers.take(params);
+        return;
+      }
+      if (method === "control/machineGroupChanged") {
+        if (params) void this.machineGroups.changed(params as MachineGroupSummary);
         return;
       }
       if (method === "control/installProgress") {
@@ -289,6 +297,10 @@ export class Store extends Work {
   detailed = new Set<string>();
 
   settling = new Map<string, ReturnType<typeof setTimeout>>();
+
+  /** Host notes heard, so a list or a start asked before the latest one does not cover it (#8205). */
+  hostNoteGeneration = 0;
+  hostNotes = new Map<string, { generation: number; removed: boolean }>();
 
   /** The folders whose archived sessions are on screen: the limit each view asked for, and the
    *  most listed since this connection opened. The sidebar's fold and the Archive page each hold

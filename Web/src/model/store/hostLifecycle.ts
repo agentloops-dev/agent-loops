@@ -1,7 +1,7 @@
 // Part of the Store (#5384): hostLifecycle.
 import { preferencesSaid } from "../preferences";
 import { batch } from "@preact/signals";
-import type { MachineRef, MachineWorkspace } from "../../protocol/generated";
+import type { MachineLastHeard, MachineRef, MachineWorkspace } from "../../protocol/generated";
 import { CallFailed } from "../../wire/link";
 import { log } from "../../log";
 import { folderKey } from "../groups";
@@ -10,6 +10,7 @@ import { Capability } from "../../protocol/capabilities.generated";
 import { markOnce } from "../marks";
 import type { Store } from "../store";
 import { pruneSidebarPins } from "../machinesGroup";
+import { mergeHostRows, noteHost } from "../hostNotes";
 import { pruneFolderKeys, searchShown, byAsked, machineRows } from "./shared";
 
 export const hostLifecycleMethods = {
@@ -56,7 +57,11 @@ export const hostLifecycleMethods = {
       return;
     }
     // Its state and workspace as said, at once: a workspace's start shows its steps as they come (#691).
-    if (typeof said?.state === "string" && said.state !== "removed") this.takeHostRow({ id: host, state: said.state, workspace: said.workspace });
+    // Counted first, so a list already out does not put this note's older row back (#8205).
+    if (typeof said?.state === "string") {
+      this.hostNoteGeneration = noteHost(this.hostNotes, this.hostNoteGeneration, host, said.state);
+      if (said.state !== "removed") this.takeHostRow({ id: host, state: said.state, workspace: said.workspace });
+    }
     clearTimeout(this.settling.get(host));
     this.settling.set(host, setTimeout(() => {
       this.settling.delete(host);
@@ -64,8 +69,9 @@ export const hostLifecycleMethods = {
     }, 250));
   },
   async reloadHost(this: Store, host: string): Promise<void> {
+    const asked = this.hostNoteGeneration;
     const hosts = await this.link.call("machines/list", {});
-    this.takeHosts(machineRows(hosts));
+    this.takeHosts(mergeHostRows(machineRows(hosts), this.hosts.peek(), this.hostNotes, asked));
     await this.onHost(host, async () => {
       const now = this.hosts.value.find((h) => h.id === host);
       if (!now) return this.forgetHost(host);
@@ -150,14 +156,34 @@ export const hostLifecycleMethods = {
     this.searched.delete(host);
     if (this.searchNext.value[host]) this.searchNext.value = without(this.searchNext.value);
   },
+  /** What every offline machine last listed, in one call (#7368). An older control plane
+   *  is asked once for each machine. */
+  async loadOfflineHeard(this: Store): Promise<void> {
+    const offline = this.hosts.value.filter((host) => !hostAnswers(host.state));
+    if (offline.length === 0) return;
+    if (this.planeHas(Capability.machinesLastHeard1)) {
+      const all = await this.link.call("machines/lastHeardAll", {}).catch(() => null);
+      if (!all) return;
+      for (const heard of all.heard) this.applyLastHeard(heard);
+      return;
+    }
+    await Promise.all(offline.map((host) => this.onHost(host.id, () => this.loadLastHeard(host.id))));
+  },
   /** What an offline host last listed, from the control plane (#962), when nothing of it is held:
    *  a page opened while it is stopped lists its folders and sessions as one open when it went. */
   async loadLastHeard(this: Store, host: string): Promise<void> {
-    // What this device's copy drew is not held: the control plane's word is newer (#4790).
-    const held = () => this.folders.value[host] !== undefined && !this.fromDevice.value.has(host);
-    if (this.hostIsOnline(host) || held()) return;
+    if (this.lastHeardHeld(host)) return;
     const heard = await this.link.call("machines/lastHeard", { host: host as MachineRef }).catch(() => null);
-    if (!heard || this.hostIsOnline(host) || held()) return;
+    if (!heard || this.lastHeardHeld(host)) return;
+    this.applyLastHeard(heard);
+  },
+  /** What this device's copy drew is not held: the control plane's word is newer (#4790). */
+  lastHeardHeld(this: Store, host: string): boolean {
+    return this.hostIsOnline(host) || (this.folders.value[host] !== undefined && !this.fromDevice.value.has(host));
+  },
+  applyLastHeard(this: Store, heard: MachineLastHeard): void {
+    const host = heard.host;
+    if (this.lastHeardHeld(host)) return;
     batch(() => {
       this.answered(host);
       if (heard.agents) this.replaceAgents(heard.agents, host);

@@ -21,6 +21,7 @@ type installCheckpoint struct {
 	Projects    []string `json:"projects,omitempty"`
 	Smoke       bool     `json:"smoke,omitempty"`
 	ControlOnly bool     `json:"controlOnly,omitempty"`
+	NoRuntimes  bool     `json:"noRuntimes,omitempty"`
 }
 
 func lockInstaller(root string) (*os.File, error) {
@@ -79,7 +80,7 @@ func ResumeInstaller(ctx context.Context, root, home string, deps Deps) (busy bo
 	recoverSetupState(state.Steps, data)
 	saved := state.Installer
 	o := Options{Name: saved.Name, Home: home, Runtimes: saved.Runtimes, Projects: saved.Projects,
-		Smoke: saved.Smoke, ControlOnly: saved.ControlOnly}
+		Smoke: saved.Smoke, ControlOnly: saved.ControlOnly, NoRuntimes: saved.NoRuntimes}
 	deps.defaults()
 	reporter := moreReports(ctx, root)
 	done := func(step wire.MachineSetupStepID) bool {

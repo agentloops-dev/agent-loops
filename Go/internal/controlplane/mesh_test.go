@@ -3,6 +3,7 @@ package controlplane
 import (
 	"context"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 
@@ -123,5 +124,42 @@ func TestLeasesAndCopiesAreInTheStore(t *testing.T) {
 	if _, _, err := controllink.Join(context.Background(), single.url, "", controllink.Credentials{Identity: "x:other",
 		Key: controllink.CopyKey(a.private), Kind: "copy"}); err == nil || !strings.Contains(err.Error(), "unknown") {
 		t.Fatal(err)
+	}
+}
+
+// keptReads counts the reads of a key under copiesPrefix, where the hosts' kept lists are.
+type keptReads struct {
+	store.Store
+	mu   sync.Mutex
+	kept []string
+}
+
+func (k *keptReads) Get(ctx context.Context, key string) (*store.Object, error) {
+	if strings.HasPrefix(key, copiesPrefix) {
+		k.mu.Lock()
+		k.kept = append(k.kept, key)
+		k.mu.Unlock()
+	}
+	return k.Store.Get(ctx, key)
+}
+
+// #7377: mesh.tick finds the copy records without reading a host's kept list.
+func TestMeshTickReadsNoHostsKeptList(t *testing.T) {
+	t.Parallel()
+	st := &keptReads{Store: store.NewMemory()}
+	p := startCopy(t, st, controllink.NewPrivateKey())
+	ctx := context.Background()
+	for i := range 5 {
+		_, err := st.Put(ctx, copyKey("HOST-"+itoa(i)), []byte(`{"agents":[]}`), store.Always)
+		must(t, err)
+	}
+	st.mu.Lock()
+	st.kept = nil
+	st.mu.Unlock()
+	p.s.mesh.tick()
+	st.mu.Lock()
+	defer st.mu.Unlock()
+	if len(st.kept) != 0 {
+		t.Fatalf("tick read kept lists: %v", st.kept)
 	}
 }

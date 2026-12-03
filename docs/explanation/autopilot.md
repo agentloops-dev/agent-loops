@@ -17,6 +17,8 @@ It is set with `autopilot/set` and read with `autopilot/status` (`docs/reference
 
 ## What it starts
 
+In `forge/next`, a ready blocker can inherit the ordering key of open work it blocks.
+
 While the mode is `on` or `high`, the daemon reads `forge/next` with `level: epic` and starts a
 lead for the top open epic with no lead, as **Start lead** does: the lead prompt, the labels
 `#<n>` and `lead`, no worktree. It starts at most one lead for each run. A run happens when
@@ -29,7 +31,9 @@ never race): the Software Engineer persona, the labels `#<n>` and `lane`, the is
 prompt. At most one lane starts for each run, in the same limits; in `high` mode only a
 `priority:high` issue. A `linux-ok` issue goes to an online Linux machine of the project (the
 machine list says each one's `platform`); else, when the project is on several machines, to
-the one Auto picks; else, or when that start fails, to this machine.
+the one Auto picks; else, or when that start fails, to this machine. While main's pause
+stands (the paused `main` row, #5902), it starts no lane either, and its row waits with
+`main red`; a ready child of an epic whose row is paused gets no lane (#8111).
 
 Starting a lead again when it ends while its epic is open (#5901) and pausing an epic whose
 work goes bad (#5902) are the next slices of the epic.
@@ -43,6 +47,14 @@ the priority, the Product Owner sets the priority with care.
 ## What it says
 
 Each epic that waits has a row in `autopilot/status` with the reason: `limit running`,
-`limit open-prs`, `capacity near`, `capacity full`, `on hold`, `blocked by #n` or `mode high`.
+`limit open-prs`, `capacity near`, `capacity full`, `on hold`, `blocked by #n`, `main red` or
+`mode high`.
 Each start, pause and resume is an event: `autopilot.started`, `autopilot.paused` and
 `autopilot.resumed`.
+
+`autopilot/log` is the history (#8185): what each run started, paused, resumed or skipped, newest first.
+A run that started nothing is one line, and only when its reason changed, so a reason that holds
+does not add a line every ten minutes. The daemon keeps the last 200 runs in `autopilot-log.json`.
+Work ▸ Next shows them under **Autopilot activity**, with *Last update*. Project Settings ▸ Autopilot
+adds one line under the choices: *Last run 3 min ago: started nothing: capacity near*.
+Turning Autopilot off clears the status and leaves the log.

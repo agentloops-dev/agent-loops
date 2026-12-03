@@ -1,0 +1,20 @@
+{
+  "id": "event-contract",
+  "title": "Workflow event catalogue",
+  "extractor": {
+    "command": [
+      "python3",
+      ".github/projections/extract.py",
+      "event-contract"
+    ],
+    "sources": [
+      ".github/projections/extract.py"
+    ]
+  },
+  "renderer": "dag",
+  "execution": {
+    "scope": [
+      "Packages/Wire/event-catalogue.json"
+    ]
+  }
+}

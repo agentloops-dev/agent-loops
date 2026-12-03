@@ -312,7 +312,7 @@ func TestEveryClientMethodChecksTheOwner(t *testing.T) {
 
 	// Methods that name no machine: answered for the caller alone.
 	namesNone := map[string]bool{
-		"daemon/ping": true, "control/status": true, "machines/list": true, "machines/setLabels": true, "machines/startEnroll": true, "machines/install": true,
+		"daemon/ping": true, "control/status": true, "machines/list": true, "machines/lastHeardAll": true, "machines/setLabels": true, "machines/startEnroll": true, "machines/install": true,
 		"machines/detect": true, "machines/sshHosts": true, "control/setFolderDetection": true, "clients/list": true,
 		"clients/startPairing": true, "clients/stopPairing": true, "clients/setGrant": true, "clients/forget": true,
 		"clients/connections": true, "clients/forgetSelf": true, "clients/setPushToken": true, "clients/setActivityToken": true, "clients/setWebPush": true, "clients/webPushKey": true, "devices/list": true,
@@ -340,7 +340,8 @@ func TestEveryClientMethodChecksTheOwner(t *testing.T) {
 		"policy/get": true, "policy/mine": true, "policy/set": true, "policy/stopAll": true, "policy/raise": true,
 		"machineGroups/get": true, "machineGroups/list": true, "machineGroups/set": true,
 		"machineGroups/discover": true, "machineGroups/register": true, "machineGroups/refresh": true,
-		"machineGroups/history": true, "machineGroups/remove": true,
+		"machineGroups/history": true, "machineGroups/remove": true, "machineGroups/approveInstall": true,
+		"machineGroups/stopInstall": true, "machineGroups/installAgain": true,
 		// It names a machine, and checks itself that it is the group owner's (#7970).
 		"machineGroups/linkMember": true,
 		"pool/list": true, "pool/set": true, "pool/delete": true, "pool/claim": true,

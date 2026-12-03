@@ -44,21 +44,28 @@ type recoveryState struct {
 	// cutOff is the agents this host's clean stop cut off in a turn, with their state
 	// before (#1605).
 	cutOff map[wire.UUID]wire.AgentState
+	// stoppedAt and the recovery lists are saved together under resumeMu.
+	stoppedAt *wire.Date
 }
 
-// noteCutOff keeps an agent the host's going cut off, with its state before the end.
+// noteCutOff saves the recovery entry before the turn saves daemonGone. launchd can
+// kill the host before Shutdown finishes waiting for other jobs (#8255).
 func (d *Daemon) noteCutOff(id wire.UUID, was wire.AgentState) {
 	switch was {
 	case wire.AgentStateStarting, wire.AgentStateRunning, wire.AgentStateWaitingOnUser:
+	case wire.AgentStateFinished:
+		// A wake can start a new turn while the saved state still says Finished.
+		was = wire.AgentStateRunning
 	default:
 		return
 	}
 	d.resumeMu.Lock()
+	defer d.resumeMu.Unlock()
 	if d.cutOff == nil {
 		d.cutOff = map[wire.UUID]wire.AgentState{}
 	}
 	d.cutOff[id] = was
-	d.resumeMu.Unlock()
+	d.saveCleanStopLocked()
 }
 
 // leftAgent is an agent the last host left working, and the state it was in.
@@ -307,15 +314,18 @@ func (d *Daemon) pickUp(id wire.UUID) {
 }
 
 // pickedUp takes an agent off the list to pick up, and off alive.json's, unless the host is
-// going: then its stop writes the list (noteCutOffAgents), the agent still on it.
+// going: the next start still needs the entry in that case.
 func (d *Daemon) pickedUp(id wire.UUID) {
 	if d.going() {
 		return
 	}
 	d.resumeMu.Lock()
+	defer d.resumeMu.Unlock()
+	if d.stoppedAt != nil {
+		return
+	}
 	delete(d.interrupted, id)
-	d.resumeMu.Unlock()
-	d.writeAlive(d.aliveNow(now(), nil))
+	d.saveAliveLocked(now())
 }
 
 // clearPickUps is a clean shutdown's: no agent was cut off by it.

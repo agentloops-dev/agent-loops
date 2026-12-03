@@ -705,6 +705,9 @@ func (d *Daemon) runAgentStartRequest(w wire.Workflow, fr fireRequest, prompt st
 		r.Levels = levels
 	}
 	r.Sandbox = sandbox
+	// The workflow's priority (#8047), set on the session as start_session sets one, so it
+	// wins over its issue's; set_session_priority on the session still overrides it.
+	r.Priority = w.Priority
 	// Effort, as the file says, on a named runtime; on Auto it follows the model (FR-003).
 	if w.Settings.Effort != nil && runtimeID != autoRuntimeID {
 		if id := effortOptionID(d.runtimeOffers(runtimeID)); id != "" {

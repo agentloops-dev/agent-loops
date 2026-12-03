@@ -50,6 +50,9 @@ type storedCode struct {
 	// The workspace an install made a host code for (#3871): the host that joins with it is
 	// linked to it, whatever name the host joins with.
 	Workspace *codeWorkspace `json:"workspace,omitempty"`
+	// GroupMember is the machine group member an approved install made this host code for
+	// (#7971): the host that joins with it is that member's machine, in that group.
+	GroupMember *codeGroupMember `json:"groupMember,omitempty"`
 	// Made says the control plane made the machine this host code is for (a provider's), so
 	// the host's digits for the token are compared with its own (#5359).
 	Made bool `json:"made,omitempty"`
@@ -67,6 +70,26 @@ type codeWorkspace struct {
 	Provider  string `json:"provider"`
 	Workspace string `json:"workspace"`
 	Trust     string `json:"trust,omitempty"`
+}
+
+// codeGroupMember is a machine group's member that a host code is for.
+type codeGroupMember struct {
+	Group  string `json:"group"`
+	Member string `json:"member"`
+}
+
+type codeGroupMemberKey struct{}
+
+// withGroupMember says which machine group member a host code made under ctx is for.
+func withGroupMember(ctx context.Context, group, member string) context.Context {
+	return context.WithValue(ctx, codeGroupMemberKey{}, codeGroupMember{Group: group, Member: member})
+}
+
+func codeGroupMemberOf(ctx context.Context) *codeGroupMember {
+	if m, ok := ctx.Value(codeGroupMemberKey{}).(codeGroupMember); ok {
+		return &m
+	}
+	return nil
 }
 
 // invite is who an invite code makes: their name and role, and the admin who asked.
@@ -143,6 +166,7 @@ func (c *Codes) issue(ctx context.Context, host, browser bool, lifetime time.Dur
 	if host {
 		stored.Purpose = "host"
 		stored.Workspace = codeWorkspaceOf(ctx)
+		stored.GroupMember = codeGroupMemberOf(ctx)
 		stored.MadeHost = madeMachine(ctx)
 		stored.Made = stored.MadeHost != ""
 		if pending, ok := ctx.Value(pendingJoinCodeKey{}).(pendingJoinCode); ok {
@@ -250,6 +274,20 @@ func (c *Codes) Spend(ctx context.Context, id string, by spent) (*spent, error) 
 	return &earlier, nil
 }
 
+// Void spends a code that nobody joined with yet, so no join can spend it (#7971: a
+// member install that was stopped). False when a join spent it first.
+func (c *Codes) Void(ctx context.Context, id string) (bool, error) {
+	data, err := records.Encode(spent{})
+	if err != nil {
+		return false, err
+	}
+	_, err = c.Store.Put(ctx, spentKey(id), data, store.Absent)
+	if store.IsConflict(err) {
+		return false, nil
+	}
+	return err == nil, err
+}
+
 // Respend says the code was spent as something else after all: the join that spent it,
 // and only that one, is given a host id of its own when the one it asked for was taken
 // (#1996), so a replay of it is given the same.
@@ -322,9 +360,10 @@ func ToolsetFolder() string {
 }
 
 // toolsetFileNames are the only files /v1/toolsets/ hands out (#1312): what a Linux host
-// needs to install a Node toolset itself, for the runtimes machines/install installs that way.
+// needs to install a Node toolset itself, for the runtimes machines/install installs that way,
+// and OpenCode's archive manifest, which pins the vendor's Linux builds (#8123).
 var toolsetFileNames = func() map[string]bool {
-	names := map[string]bool{}
+	names := map[string]bool{"opencode/manifest.json": true}
 	for _, runtime := range []string{"claude", "codex"} {
 		for _, file := range []string{"manifest.json", "package.json", "package-lock.json"} {
 			names[runtime+"/"+file] = true

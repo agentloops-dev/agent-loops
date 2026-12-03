@@ -11,6 +11,7 @@ import (
 	"os"
 	"slices"
 	"sort"
+	"strconv"
 	"strings"
 	"sync"
 	"syscall"
@@ -145,15 +146,18 @@ var own = methodSet(
 	"groups/remove",
 	"groups/set",
 	"groups/setRole",
+	"machineGroups/approveInstall",
 	"machineGroups/discover",
 	"machineGroups/get",
 	"machineGroups/history",
+	"machineGroups/installAgain",
 	"machineGroups/linkMember",
 	"machineGroups/list",
 	"machineGroups/refresh",
 	"machineGroups/register",
 	"machineGroups/remove",
 	"machineGroups/set",
+	"machineGroups/stopInstall",
 	"machines/approveJoin",
 	"machines/checkAgain",
 	"machines/deletePreview",
@@ -162,6 +166,7 @@ var own = methodSet(
 	"machines/install",
 	"machines/joinRequests",
 	"machines/lastHeard",
+	"machines/lastHeardAll",
 	"machines/list",
 	"messages/conversationsAll",
 	"lineage/forecastAll",
@@ -322,11 +327,14 @@ var writes = methodSet(
 	"groups/remove",
 	"groups/set",
 	"groups/setRole",
+	"machineGroups/approveInstall",
+	"machineGroups/installAgain",
 	"machineGroups/linkMember",
 	"machineGroups/refresh",
 	"machineGroups/register",
 	"machineGroups/remove",
 	"machineGroups/set",
+	"machineGroups/stopInstall",
 	"machines/approveJoin",
 	"machines/denyJoin",
 	"machines/detect",
@@ -429,8 +437,9 @@ func (m *Methods) Handle(method string, params json.RawMessage, from Caller) (an
 		return m.status(from), nil
 	case "maturity/complete":
 		return m.completeMaturity(ctx, params, from)
-	case "machineGroups/discover", "machineGroups/get", "machineGroups/history", "machineGroups/linkMember", "machineGroups/list",
-		"machineGroups/refresh", "machineGroups/register", "machineGroups/remove", "machineGroups/set":
+	case "machineGroups/approveInstall", "machineGroups/discover", "machineGroups/get", "machineGroups/history",
+		"machineGroups/installAgain", "machineGroups/linkMember", "machineGroups/list", "machineGroups/refresh",
+		"machineGroups/register", "machineGroups/remove", "machineGroups/set", "machineGroups/stopInstall":
 		return m.machineGroupMethod(ctx, method, params, from)
 	case "machines/list":
 		return m.hostList(from, params)
@@ -587,6 +596,8 @@ func (m *Methods) Handle(method string, params json.RawMessage, from Caller) (an
 		return m.deletePreview(ctx, params, from)
 	case "machines/lastHeard":
 		return m.machineLastHeard(params)
+	case "machines/lastHeardAll":
+		return m.machinesLastHeardAll(ctx, from)
 	case "machines/versions":
 		return m.ownMachineVersions(ctx, params, from)
 	case "machines/agents":
@@ -977,6 +988,75 @@ func (m *Methods) machineLastHeard(params json.RawMessage) (any, error) {
 	return m.s.copies.lastHeard(host), nil
 }
 
+// lastHeardAllBytes is the most machines/lastHeardAll sends (#7368). One refresh is one
+// call, at 1 machine and at 1,000. A machine that does not fit is counted in notAsked.
+// Its copy stays on machines/lastHeard.
+const lastHeardAllBytes = 8 << 20
+
+// machinesLastHeardAll is machines/lastHeardAll: every offline machine of the caller's,
+// by name, in one answer.
+func (m *Methods) machinesLastHeardAll(ctx context.Context, from Caller) (any, error) {
+	rows := m.offlineOwned(from)
+	return packLastHeard(len(rows), func(i int) map[string]any {
+		return m.s.copies.lastHeardUncached(ctx, rows[i].ID)
+	}), nil
+}
+
+// offlineOwned is the caller's machines that do not answer, by name, then id. The same
+// machines machines/list shows, and the ones a client used to ask machines/lastHeard for.
+func (m *Methods) offlineOwned(from Caller) []records.MachineRecord {
+	admin := m.s.isAdmin(m.callerPerson(from))
+	var rows []records.MachineRecord
+	for _, h := range m.records.Machines() {
+		if !((h.ControlOnly() && admin) || (!h.ControlOnly() && m.owns(from, h.ID))) {
+			continue
+		}
+		if m.hostAnswers(h.ID) {
+			continue
+		}
+		rows = append(rows, h)
+	}
+	sort.Slice(rows, func(i, j int) bool {
+		if rows[i].Name != rows[j].Name {
+			return rows[i].Name < rows[j].Name
+		}
+		return rows[i].ID < rows[j].ID
+	})
+	return rows
+}
+
+// hostAnswers is whether a client reads the machine live: online, or needs an update.
+func (m *Methods) hostAnswers(id string) bool {
+	state, _ := m.router.Described(id)["state"].(string)
+	return state == "online" || state == "needsUpdate"
+}
+
+type lastHeardBatch struct {
+	Heard    []json.RawMessage `json:"heard"`
+	NotAsked int               `json:"notAsked,omitempty"`
+}
+
+// packLastHeard reads only the prefix that fits and the first copy that overflows.
+// Reserve room for the result object, array and maximum omitted count before reading.
+func packLastHeard(count int, read func(int) map[string]any) lastHeardBatch {
+	answer := lastHeardBatch{Heard: []json.RawMessage{}}
+	size := len(`{"heard":[],"notAsked":}`) + len(strconv.Itoa(count))
+	for i := range count {
+		raw, err := json.Marshal(read(i))
+		next := size + len(raw)
+		if i > 0 {
+			next++ // comma between copies
+		}
+		if err != nil || next > lastHeardAllBytes {
+			answer.NotAsked = count - i
+			break
+		}
+		answer.Heard = append(answer.Heard, raw)
+		size = next
+	}
+	return answer
+}
+
 // ownMachineVersions is machines/versions: the Agents versions one of the caller's
 // machines ran (#5272), for its page (#5273).
 func (m *Methods) ownMachineVersions(ctx context.Context, params json.RawMessage, from Caller) (any, error) {
@@ -1186,6 +1266,9 @@ func (m *Methods) hostRowWithLabels(h records.MachineRecord, labels, automatic [
 		row.Capabilities, row.Missing = list, wire.Missing(list, requiredNow(m.router.Team()).Host)
 	} else if m.router.Team() {
 		row.Missing = []string{wire.CapHostTeam1}
+	}
+	if !h.ControlOnly() {
+		row.UpdateTo = updateTo(h.Version, m.s.cfg.Version)
 	}
 	if n, ok := m.s.capacityOf(h.ID); ok {
 		level, at := n.level, wire.DateOf(n.at)
@@ -1721,6 +1804,9 @@ func (m *Methods) hostReported(ctx context.Context, host, method string, params 
 		return answer, true, err
 	case wire.CallArtifactsDocument.Name:
 		answer, err := m.artifactDocument(ctx, host, params)
+		return answer, true, err
+	case wire.CallArtifactsAgent.Name:
+		answer, err := m.artifactAgent(ctx, host, params)
 		return answer, true, err
 	case wire.CallDeploysPinArtifacts.Name:
 		answer, err := m.pinDeployArtifacts(ctx, host, params)

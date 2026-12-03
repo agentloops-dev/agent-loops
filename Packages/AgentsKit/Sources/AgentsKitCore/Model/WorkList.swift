@@ -10,7 +10,10 @@ public enum WorkList {
         /// Deploys (#5270) is every component in every environment (`WorkDeploys`), Mac + web; its
         /// raw value is lineage's deploy kind, but a deploy node opens no Work page.
         /// Timeline (#4173) is the epics on a time axis (`WorkTimeline`), Core since #6044.
-        case issue, pr, release, deploy, timeline, goals, lanes
+        /// The order is the sidebar's (Alex, 2026-12-01, #8027): Goals first, then Lanes and
+        /// Timeline after Issues. Next (#8211) follows Timeline, as the web page's Work group does,
+        /// and Autopilot activity (#8276) follows Next.
+        case goals, issue, lanes, timeline, next, autopilot, pr, release, deploy
 
         public var id: Self { self }
 
@@ -23,6 +26,8 @@ public enum WorkList {
             case .timeline: "Timeline"
             case .goals: "Goals"
             case .lanes: "Lanes"
+            case .next: "Next"
+            case .autopilot: "Autopilot activity"
             }
         }
 
@@ -668,7 +673,9 @@ public enum WorkList {
 
     /// The Work list a node's page is in: an issue, a PR or a release; nil for any other.
     public static func kind(of node: DaemonAPI.LineageNode) -> Kind? {
-        Kind(rawValue: node.kind).flatMap { $0 == .deploy || $0 == .timeline || $0 == .goals || $0 == .lanes ? nil : $0 }
+        Kind(rawValue: node.kind).flatMap {
+            $0 == .deploy || $0 == .timeline || $0 == .goals || $0 == .lanes || $0 == .next || $0 == .autopilot ? nil : $0
+        }
     }
 
     // MARK: Actions (#3130)

@@ -2,6 +2,7 @@ package agentsd
 
 import (
 	"context"
+	"fmt"
 	"slices"
 	"strings"
 	"testing"
@@ -28,6 +29,19 @@ func (f *fakeForgeGitHub) Unassign(_ context.Context, repo string, number int, l
 func (f *fakeForgeGitHub) Assign(_ context.Context, repo string, number int, logins []string) error {
 	f.note("assign %s#%d %v", repo, number, logins)
 	return nil
+}
+
+func (f *fakeForgeGitHub) Bodies(_ context.Context, _ string, numbers []int) (map[int]string, error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	f.bodyReads = append(f.bodyReads, numbers)
+	out := map[int]string{}
+	for _, n := range numbers {
+		if b, ok := f.bodies[n]; ok {
+			out[n] = b
+		}
+	}
+	return out, nil
 }
 
 const todoBody = "Why.\n\n## What Alex does\n\n- [ ] Sign in to gitlab.com\n- [x] Make a token\n- [ ] Paste it\n\n## Notes\n\n- [ ] not a step\n"
@@ -131,6 +145,34 @@ func TestForgeItemsBecomeRequestsAndTheChecklistGoesBack(t *testing.T) {
 	}
 	if answered == nil || answered.Details["answer"] != "approve: Approved in Dragon Rider." {
 		t.Fatalf("no request.answered with pr 12: %v", names(d))
+	}
+}
+
+// #6645: the sweep reads the bodies of the pull requests waiting for the person in one query,
+// not one read each, and reads none again while they have not changed.
+func TestTheSweepReadsBodiesInOneQuery(t *testing.T) {
+	t.Parallel()
+
+	d, c, gh := forgeRequestsDaemon(t)
+	gh.mu.Lock()
+	gh.todos = nil
+	gh.reviews = nil
+	for n := 20; n < 43; n++ {
+		gh.reviews = append(gh.reviews, githubmcp.Item{Repo: "alexec/agents", Number: n, PR: true, State: "open", Title: "A change",
+			URL: fmt.Sprintf("https://github.com/alexec/agents/pull/%d", n), Author: "alexec-agents[bot]", UpdatedAt: "2026-11-01T10:00:00Z"})
+		gh.bodies[n] = "## Screenshots\n\n![mac](https://x/mac.png)\n"
+	}
+	gh.items = 0
+	gh.mu.Unlock()
+	sweepAgain(d)
+	sweepAgain(d)
+	if open := listedRequests(t, c, 1, "open"); len(open) != 23 {
+		t.Fatalf("one request each: %d", len(open))
+	}
+	gh.mu.Lock()
+	defer gh.mu.Unlock()
+	if gh.items != 0 || len(gh.bodyReads) != 1 || len(gh.bodyReads[0]) != 23 {
+		t.Fatalf("item reads %d, body reads %v", gh.items, gh.bodyReads)
 	}
 }
 

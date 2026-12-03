@@ -68,6 +68,8 @@ type fakeForgeGitHub struct {
 	// body and state by number, when set (#3865).
 	todos  []githubmcp.Item
 	bodies map[int]string
+	// bodyReads are the numbers each Bodies read asked about (#6645).
+	bodyReads [][]int
 	states map[int]string
 	// authors are ItemPage's author by number, when set (#3860); its head is then h<number>.
 	authors map[int]string

@@ -34,3 +34,11 @@ test("the menu follows the issue, or none", () => {
   assert.equal(p.priorityChecked(setLow), "low");
   assert.deepEqual(p.priorityChoices.map((c) => p.priorityTitle(c, setLow)), ["High", "Medium", "Low", "From issue"]);
 });
+
+test("a workflow's Priority menu has the window's words (#8048)", () => {
+  assert.deepEqual(p.workflowPriorityChoices.map(p.workflowPriorityTitle), ["No priority", "Priority: High", "Priority: Medium", "Priority: Low"]);
+  assert.equal(p.workflowPrioritySentence("high"), "Priority high: the sessions it starts go first for a lease or a place.");
+  assert.equal(p.workflowPrioritySentence("medium"), "Priority medium: the sessions it starts go before those with none.");
+  assert.equal(p.workflowPrioritySentence("low"), "Priority low: the sessions it starts go after the others.");
+  assert.equal(p.workflowPrioritySentence(undefined), "No priority: the sessions it starts follow their issue.");
+});

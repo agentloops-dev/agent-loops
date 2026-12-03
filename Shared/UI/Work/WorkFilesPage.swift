@@ -6,7 +6,8 @@ import SwiftUI
 /// request. The diff (`forge/diff`) is read from the machine that read the pull request, else
 /// from the first machine that answers, and drawn by `DiffFilesView`: the file list beside the
 /// diff on a wide page, *Files ▾* on a narrow one, headers that stay and fold. On the Mac the
-/// place, *Pull requests › #12 › Files changed*, and Refresh are the toolbar's; on the Remote
+/// page's heading is *Files changed for #12*, whose number opens the pull request (#5789; no
+/// trail), and Refresh is the toolbar's; on the Remote
 /// (#5479) the bar has ‹ *#12* and the page pulls to refresh, and *Files ▾* opens a sheet. The footer bar says
 /// Loading…, Updating… or what failed (#5970); the diff is read each time the page opens and is never kept, so it has
 /// no "Last update" line.
@@ -15,6 +16,7 @@ struct WorkFilesPage: View {
     let place: WorkPlace
 
     @Environment(\.openURL) private var openURL
+    @Environment(\.openWorkWindow) private var openWorkWindow
     @State private var diff: AppViewDiff?
     @State private var problem: String?
     @State private var reading = false
@@ -25,6 +27,9 @@ struct WorkFilesPage: View {
 
     var body: some View {
         VStack(spacing: 0) {
+            #if os(macOS)
+            heading
+            #endif
             Group {
                 if let diff {
                     // A read that runs or failed over this diff is in the footer; the diff stays at full opacity.
@@ -56,11 +61,32 @@ struct WorkFilesPage: View {
     }
 
     #if os(macOS)
+    /// *Files changed for #12* (#5789): the number is a link to the pull request's page, also when
+    /// this page opened on its own (a window, a link), so a person can get back to it.
+    private var heading: some View {
+        let number = WorkList.shortRef(ref)
+        return HStack(alignment: .firstTextBaseline, spacing: 0) {
+            Text("Files changed for ")
+            Button(number) { model.openTrail(.item(.pr, ref: ref), window: openWorkWindow) }
+                .linkStyle()
+                .monospacedDigit()
+                .help("The page of \(number)")
+                .accessibilityLabel("Pull request \(number)")
+                .accessibilityHint("Opens the pull request")
+                .workWindowMenu(WorkPlace(kind: .pr, ref: ref))
+        }
+        .appText(.title)
+        .fontWeight(.semibold)
+        .lineLimit(1)
+        .padding(.horizontal, 20)
+        .padding(.vertical, 12)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .accessibilityElement(children: .contain)
+        .accessibilityAddTraits(.isHeader)
+    }
+
     @ToolbarContentBuilder
     private var toolbar: some ToolbarContent {
-        ToolbarItem(placement: .navigation) {
-            WorkTrailView(model: model, parts: Self.trail(ref: ref)).fixedSize()
-        }
         ToolbarSpacer(.flexible)
         ToolbarItemGroup(placement: .primaryAction) {
             WorkRefreshButton(running: reading) { asked += 1 }
@@ -93,17 +119,6 @@ struct WorkFilesPage: View {
         if history.canGoBack, history.places[history.at - 1] == pull { model.workHistory.back() } else { model.showWork(pull) }
     }
     #endif
-
-    /// *Pull requests › #12 › Files changed*: the pull request's number opens its page.
-    static func trail(ref: String) -> [WorkTrail.Part] {
-        var parts = WorkTrail.parts(kind: .pr, ref: ref)
-        if var last = parts.popLast() {
-            last.target = .item(.pr, ref: ref)
-            parts.append(last)
-        }
-        parts.append(WorkTrail.Part(words: "Files changed"))
-        return parts
-    }
 
     /// Placeholder lines while the first read runs (#5970), as the other Work pages have: a file's header, then
     /// lines of code of varied length, with the slow shimmer.

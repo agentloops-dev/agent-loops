@@ -6,9 +6,9 @@ import (
 	"time"
 )
 
-// afterTurnLimit is how long Shutdown waits for the writes that follow a turn: long enough
-// for a stopped turn to record its ending, short enough that a stuck write cannot hang a quit.
-const afterTurnLimit = 5 * time.Second
+// afterTurnLimit leaves time for cleanup before launchd's 5-second stop deadline.
+// Each cut-off turn saves its recovery entry before this wait can delay shutdown.
+const afterTurnLimit = 2 * time.Second
 
 // afterTurnState tracks the goroutines that run turns and write what follows them
 // (events.jsonl, workflows.json, time-history.json, achievements.json, guarded-files.json),

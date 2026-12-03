@@ -136,7 +136,9 @@ struct AgentRow: View {
                             .fontWeight(agent.drawsUnread ? .semibold : .regular)
                             .foregroundStyle(.primary)
                             .lineLimit(1)
-                            .accessibilityValue(agent.drawsUnread ? "unread" : "")
+                            // Its real level in the tree (#7980): the indent stops at three.
+                            .accessibilityValue([agent.drawsUnread ? "unread" : nil, tree?.spokenLevel]
+                                .compactMap(\.self).joined(separator: ", "))
                         if let place {
                             Text(place)
                                 .appText(.fine)
@@ -345,7 +347,7 @@ struct AgentRow: View {
             }
             Spacer(minLength: 0)
             if let tree, tree.children > 0 {
-                FoldCount(count: tree.children, isUnfolded: tree.isUnfolded, toggle: toggleFold)
+                FoldCount(tree: tree, toggle: toggleFold)
                     .padding(.top, 1)
             }
             if showsArchivedTime {
@@ -427,8 +429,12 @@ struct AgentRow: View {
                 // Branching leaves the original alone and carries the history so far.
                 Button("Branch") { Task { await model.fork(agent.id) } }
                 // Under a lead (#7539): the sheet with every placement, and the top at once.
+                // The issues and pull requests it works on (#7938, flag session-refs).
+                if model.canEditRefs(agent) {
+                    Button(SessionWorkRefs.editTitle) { model.editingRefs = agent.id }
+                }
                 if model.canSetParent(agent) {
-                    Button(SessionParents.moveUnderLead) { model.movingUnderLead = agent.id }
+                    Button(model.parentMenuTitle) { model.movingUnderLead = agent.id }
                     if SessionParents.effectiveParent(of: agent) != nil {
                         Button(SessionParents.moveToTop) { Task { await model.setParent(agent.id, .top) } }
                     }
@@ -495,9 +501,10 @@ struct AgentRow: View {
 /// A parent's count of the sessions under it and its fold (#835), at the row's end before
 /// the time.
 private struct FoldCount: View {
-    let count: Int
-    let isUnfolded: Bool
+    let tree: SidebarTree.Row
     let toggle: () -> Void
+    private var count: Int { tree.children }
+    private var isUnfolded: Bool { tree.isUnfolded }
 
     var body: some View {
         Button(action: toggle) {
@@ -511,12 +518,13 @@ private struct FoldCount: View {
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
-        .help(isUnfolded ? "Hide the sessions it started" : "Show the \(count) sessions it started")
+        // "Started" only for the rows it started: a lead holds moved ones too (#7980).
+        .help(tree.foldHelp)
         // One element with one label: a label over the Text's own crashes AppKit.
         .accessibilityElement(children: .ignore)
         .accessibilityAddTraits(.isButton)
         .accessibilityAction { toggle() }
-        .accessibilityLabel(isUnfolded ? "Hide \(count) started sessions" : "Show \(count) started sessions")
+        .accessibilityLabel(tree.foldLabel)
     }
 }
 

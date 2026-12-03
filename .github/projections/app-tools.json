@@ -1,0 +1,20 @@
+{
+  "id": "app-tools",
+  "title": "App tools for agents",
+  "extractor": {
+    "command": [
+      "python3",
+      ".github/projections/extract.py",
+      "app-tools"
+    ],
+    "sources": [
+      ".github/projections/extract.py"
+    ]
+  },
+  "renderer": "dag",
+  "execution": {
+    "scope": [
+      "Packages/Wire/app-tools.json"
+    ]
+  }
+}

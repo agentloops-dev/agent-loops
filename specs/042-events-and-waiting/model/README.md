@@ -1,0 +1,151 @@
+# Event waits and matching (#8040)
+
+This model widens the lease model of #7890 (`specs/036-resource-leases/model/`)
+to event waits. Two agents each have one open wait that matches every event.
+A third agent has no wait. Up to two events are raised. Each wait can reach its
+deadline once and be cancelled once. The daemon can crash once and restart once.
+A wait's call can be parked (the agent's turn waits in `wait_for_event`) or
+already answered by its hold (the turn has ended).
+
+The model counts wakes. A wake is an answer to a parked call or a resume prompt
+queued in the agent's record. The model does not send queued prompts; the lease
+model checks that part.
+
+## Properties
+
+| Name | Kind | Meaning |
+| --- | --- | --- |
+| `AtMostOneWake` | invariant | One wait wakes its agent at most once. |
+| `NoStrayWake` | invariant | An agent with no matching wait is never woken. |
+| `NoWakeAfterCancel` | invariant | A wait that a cancel said it stopped does not also wake the agent. |
+| `EventEndsWait` | temporal | A logged event ends every open wait that it matches, without help from the deadline. |
+
+Three constants select the variant:
+
+- `AtomicEnd`: the fix for [#8156](https://github.com/agentloops-dev/agent-loops/issues/8156). Each write ends the wait only when the record still shows it open.
+- `RematchOnStart`: the fix for [#8157](https://github.com/agentloops-dev/agent-loops/issues/8157). Startup matches each open wait against the logged events.
+- `DropEndCheck`: the deliberately broken variant. A match ignores that the wait has ended.
+
+## Run the checks
+
+Use Java 11 or later and the official [TLA+ tools release v1.7.1](https://github.com/tlaplus/tlaplus/releases/tag/v1.7.1)
+(TLC 2.16, revision `cdddf55`), as for the lease model. From the repository
+root, run:
+
+```sh
+specs/042-events-and-waiting/model/validate-trace.sh
+```
+
+The script downloads the pinned jar and checks its SHA-256. Set
+`TLA2TOOLS_JAR` to use a local copy. The script runs the Go traces, then every
+configuration below, and fails when a verdict is not the expected one.
+
+## Results
+
+On macOS with Java 21.0.13.1 (Temurin), TLC ran with one worker. The elapsed
+times include Java startup.
+
+| Configuration | Variant | Verdict | Distinct states | Depth | Elapsed |
+| --- | --- | --- | ---: | ---: | ---: |
+| `Faithful` | as Go is | `NoWakeAfterCancel` violated (exit 12) | 696 | 5 | 0.7 s |
+| `Race` | as Go is | `AtMostOneWake` violated (exit 12) | 1,660 | 6 | 0.7 s |
+| `Progress` | as Go is, one event | `EventEndsWait` violated (exit 13) | 35,378 | n/a | 3.2 s |
+| `Fixed` | `AtomicEnd`, `RematchOnStart` | all invariants hold (exit 0) | 1,121,280 | 25 | 18.6 s |
+| `FixedProgress` | `AtomicEnd`, `RematchOnStart`, one event | `EventEndsWait` holds (exit 0) | 21,482 | 18 | 3.9 s |
+| `Broken` | fixed, with `DropEndCheck` | `AtMostOneWake` violated (exit 12) | 1,650 | 6 | 0.8 s |
+
+**Doubled wake (`Race`, #8156).** The event is logged and `matchWaits` reads
+the wait as open. The deadline timer reads it as open too, ends it as timed out
+and queues a prompt. `matchWaits` then writes on its older read. It ends the
+wait as matched and queues a second prompt. The agent takes two turns.
+
+**Wake after cancel (`Faithful`, #8156).** The deadline timer and `endWait`
+both read the open wait. The time-out queues its prompt, then `endWait` clears
+the wait and reports "Stopped waiting". The prompt stays in the queue, so the
+agent runs after the cancel.
+
+**Lost wake (`Progress`, #8157).** The event is logged and the daemon crashes
+before `matchWaits` runs. Startup does not match the log again, so the wait
+stays open until its deadline. The model makes no deadline fair, so the wait
+stays open for ever.
+
+**Broken variant.** With both fixes on, a match that writes over an ended wait
+queues a second prompt after a time-out. TLC finds it at depth 6.
+
+## Map to the Go code
+
+| Model step | Source and state change |
+| --- | --- |
+| `Init` | [`waitForEvent`](../../../Go/internal/agentsd/eventwaits.go) parks the call in `openWaits`, then writes `EventWait` to the agent record. After [`eventHoldReached`](../../../Go/internal/agentsd/eventwaits.go) the record still shows the open wait and no call is parked. |
+| `Raise` | [`logEvent`](../../../Go/internal/agentsd/events.go), the first half of `raiseEnveloped`, appends to `events.jsonl` under `eventMu`. `raiseEnveloped` then calls `matchWaits` with no lock held. |
+| `MatchRead` | [`matchWaits`](../../../Go/internal/agentsd/eventwaits.go) reads `Store.LiveAgents()` and checks `w.Ending == nil`. |
+| `MatchWrite` | [`wakeWait`](../../../Go/internal/agentsd/eventwaits.go) takes a parked call under `waitMu` and answers it, else writes the matched ending and its resume prompt in one `d.change`. A wait that it read as ended gets only new words in its prompt (`countExtraWakeMatch`). |
+| `DeadlineRead`, `DeadlineWrite` | [`waitDeadlinesPassed`](../../../Go/internal/agentsd/eventwaits.go) reads `LiveAgents()` and calls `endWaitWithNoMatch`, which answers a parked call or writes the timed-out ending and its prompt. The timer is a `jobFunc` on its own goroutine. |
+| `CancelRead`, `CancelWrite` | [`endWait`](../../../Go/internal/agentsd/eventwaits.go) (from `cancel_wait` and `events/cancelWait`) checks `Ending == nil`, clears `EventWait` and answers a parked call with why it ended. |
+| `Crash` | The host stops. Calls in `openWaits`, matchWaits' work and timers are lost. Records and `events.jsonl` stay. |
+| `Reload` | [`loadEvents`](../../../Go/internal/agentsd/events.go) reads the log without matching it. [`resumeEventWaits`](../../../Go/internal/agentsd/eventwaits.go) sends queued wakes and ends passed deadlines. |
+
+Each `*Write` writes what its `*Read` saw, with no check in the write. That is
+the code as it is: the `d.change` closures in `wakeWait`, `endWaitWithNoMatch`
+and `endWait` set `EventWait` without looking at the record they change.
+
+Broadcasts (`broadcasts.go`, `broadcastend.go`) are outside the model.
+`saveBroadcastEnds` checks `EndedAt` inside the locked write, so an `until:`
+event and the `for:` time cannot both end one broadcast. A host stop between an
+event's append and `fireWorkflows` leaves the broadcast active until its `for:`
+time, the same class of gap as #8157. Steer and wake broadcasts send prompts to
+agents that have no wait, and the next-turn mode queues nothing; this model's
+`Idle` agent checks only that matching never wakes an agent with no wait.
+
+## Scope
+
+The model assumes durable, atomic record writes and a schedulable agent.
+It treats a debounce hold, server events, `agent.ended` blocks and the look back
+of a new wait (`eventWaitHitNow`) as out of scope. Every event matches every
+wait. The model has one wait per agent and does not model a new wait that
+replaces an old one. `Fixed` uses two events. The temporal checks use one
+event to keep the graph small.
+
+Weak fairness covers `matchWaits`, the second half of a deadline or a cancel,
+and startup. Raising an event, a deadline, a cancel and a crash may never
+happen.
+
+## Check the Go traces
+
+`validate-trace.sh` runs `TestEventWaitRaceTrace` and
+`TestEventWaitRestartTrace` (`Go/internal/agentsd/eventwaittrace_test.go`)
+with `-race`. Each test calls the real functions in an order that the daemon's
+goroutines can take, without sleeps or signals. A copy of the agent record
+stands in for matchWaits' snapshot. `logEvent` is the half of
+`raiseEnveloped` that runs before `matchWaits`. `waitDeadlinesPassed` runs at a
+clock past the deadline. The fake runtime attaches only after the last row,
+so each row sees the record's queue as it is.
+
+| Go observation | Model action |
+| --- | --- |
+| Race: an open wait, no call | `Init` |
+| The event is in the log | `Raise` |
+| A copy of the record, as matchWaits reads it | `MatchRead` |
+| `waitDeadlinesPassed`: timed out, one prompt | `DeadlineWrite` (with `DeadlineRead` before it) |
+| `wakeWait` on the copy: matched, two prompts | `MatchWrite` |
+| Restart: an open wait, no call | `Init` |
+| The event is in the log | `Raise` |
+| The host stops | `Crash` |
+| A second host starts on the store: the wait is still open | `Reload` |
+| `waitDeadlinesPassed`: timed out, one prompt | `DeadlineWrite` |
+
+`EventTrace.tla` checks each recorded run against the model. `Trace.cfg` (the
+model as Go is) must admit every row. `TraceFixed.cfg` (both fixes) must stop
+where Go differs from the fix: at `MatchWrite` (row 5) in the race, and at
+`Reload` (row 4) in the restart. Each test then lets the runtime run and counts
+the turns: two in the race, and one time-out turn after the restart. When a
+bug is fixed, its test changes to expect the fixed behaviour.
+
+| Check | Result | Distinct states |
+| --- | --- | ---: |
+| Race trace, as Go is | All rows admitted (exit 0) | 6 |
+| Race trace, fixed | Rejected at `MatchWrite`, row 5 (exit 11) | 5 |
+| Restart trace, as Go is | All rows admitted (exit 0) | 6 |
+| Restart trace, fixed | Rejected at `Reload`, row 4 (exit 11) | 3 |
+
+The two Go tests passed 20 of 20 runs with `-race -count=20`.

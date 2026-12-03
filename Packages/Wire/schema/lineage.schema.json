@@ -522,7 +522,11 @@
       "properties": {
         "at": {
           "$ref": "core.schema.json#/definitions/WireDate",
-          "description": "The start of work it was made for: the history is the issues merged before it."
+          "description": "The start of work for a calculated estimate, or the time the client set the estimate."
+        },
+        "setBy": {
+          "type": "string",
+          "description": "Who set this estimate. When present, at is the time they set it."
         },
         "matchedBy": {
           "type": "string",
@@ -1439,6 +1443,28 @@
       },
       "required": [
         "number"
+      ],
+      "additionalProperties": false
+    },
+    "LineageSetEpicEstimateRequest": {
+      "type": "object",
+      "properties": {
+        "node": {
+          "$ref": "#/definitions/LineageNode"
+        },
+        "dollars": {
+          "type": "number",
+          "description": "A positive amount in US dollars."
+        },
+        "hours": {
+          "type": "number",
+          "description": "Hours of work. Zero or more."
+        }
+      },
+      "required": [
+        "node",
+        "dollars",
+        "hours"
       ],
       "additionalProperties": false
     },

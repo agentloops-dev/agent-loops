@@ -337,19 +337,7 @@ func (p *Providers) InstallCarried(request wire.MachineInstall, person string, c
 	}
 	ask := wire.ProviderSSH{Provider: wire.ProviderID(r.ID), Op: "install", Destination: destination,
 		Codespace: &link.Workspace, Name: &name, Trust: request.Trust, HostCode: &text}
-	p.mu.Lock()
-	if p.installing == nil {
-		p.installing = map[string]int{}
-	}
-	p.installing[machine]++
-	p.mu.Unlock()
-	defer func() {
-		p.mu.Lock()
-		if p.installing[machine]--; p.installing[machine] <= 0 {
-			delete(p.installing, machine)
-		}
-		p.mu.Unlock()
-	}()
+	defer p.installingOn(machine)()
 	p.router.BroadcastControl("control/installProgress", wire.ControlInstallProgress{Name: name, Step: "connect"})
 	raw, err := Ask(p.router, machine, p.hostName(machine), wire.CallProvidersSSH.Name, ask, carriedInstallPatience)
 	if err != nil {
@@ -363,6 +351,24 @@ func (p *Providers) InstallCarried(request wire.MachineInstall, person string, c
 		return map[string]any{"needsTrust": trust, "name": name}, true, nil
 	}
 	return map[string]any{"started": true, "name": name, "tunnel": false}, true, nil
+}
+
+// installingOn counts an install that machine runs, so its progress is heard, until the
+// function it gives back is called.
+func (p *Providers) installingOn(machine string) func() {
+	p.mu.Lock()
+	if p.installing == nil {
+		p.installing = map[string]int{}
+	}
+	p.installing[machine]++
+	p.mu.Unlock()
+	return func() {
+		p.mu.Lock()
+		if p.installing[machine]--; p.installing[machine] <= 0 {
+			delete(p.installing, machine)
+		}
+		p.mu.Unlock()
+	}
 }
 
 // installProgress says a step of a carried install to clients, from the machine that

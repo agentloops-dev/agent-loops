@@ -168,6 +168,7 @@ func dialWith(ctx context.Context, o *options, mode joinMode) (*controllink.Sess
 	m := h.pick(o.control)
 	if m == nil && o.control == "" && mode == joinAsk {
 		// No pairing: on a Mac with Dragon Rider, ask it for one (#6875).
+		clearStatus()
 		switch err := pairFromApp(ctx, os.Stderr); {
 		case err == nil:
 			if h, err = readHosts(); err != nil {

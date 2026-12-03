@@ -298,6 +298,11 @@ func (d *Daemon) policyChanged() {
 	// The organisation's or your own layer changed: every folder's effective policy may
 	// have (#2957, contracts/policy-layers-api.md "policy/effectiveChanged").
 	Broadcast(d, wire.NotifyPolicyEffectiveChanged, wire.PolicyEffectiveRequest{})
+	// A limit raised in a policy lets what it held go, as cost/setLimits does (#6991). Not when
+	// the kill switch just went off: a turn it stopped does not start again by itself.
+	if !on && !flipped {
+		d.drainHeld()
+	}
 }
 
 // orgPolicy is the policy in force here, or nil when none applies.

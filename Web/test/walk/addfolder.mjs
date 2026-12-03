@@ -20,8 +20,8 @@ const check = (ok, line) => { if (!ok) failed += 1; say(`${ok ? "ok  " : "FAIL"}
 const probe = await fetch(`${origin}/.well-known/appspecific/com.chrome.devtools.json`);
 const csp = probe.headers.get("content-security-policy") ?? "";
 check(probe.status === 404 && (await probe.text()) === "", `the devtools probe is ${probe.status}, empty`);
-check(/connect-src ws:\/\/localhost:\d+;/.test(csp) && !/connect-src[^;]*http/.test(csp),
-  `connect-src is still the one WebSocket: ${csp.match(/connect-src[^;]*/)?.[0]}`);
+check(/connect-src ws:\/\/localhost:(\d+) http:\/\/localhost:\1\/readyz;/.test(csp),
+  `connect-src is still the one WebSocket and its /readyz (#7626): ${csp.match(/connect-src[^;]*/)?.[0]}`);
 
 const chrome = await launch({ profile: `/tmp/addproject-chrome-${process.pid}` });
 say(`browser: ${await chrome.version()}`);

@@ -125,7 +125,7 @@ func TestAHandoverMovesAMemberWithoutPairingAgain(t *testing.T) {
 	var keys []struct{ Key string }
 	must(t, json.Unmarshal(from.must("store/list", map[string]string{"prefix": "v1/"}), &keys))
 	for _, k := range keys {
-		if strings.HasPrefix(k.Key, "v1/leases/") || strings.HasPrefix(k.Key, "v1/copies/") {
+		if strings.HasPrefix(k.Key, "v1/leases/") || strings.HasPrefix(k.Key, "v1/copies/") || strings.HasPrefix(k.Key, "v1/mesh/copies/") {
 			continue
 		}
 		var object struct{ Data string }

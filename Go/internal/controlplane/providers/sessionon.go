@@ -8,6 +8,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/agentloops-dev/agent-loops/Go/internal/fastjson"
 	"github.com/agentloops-dev/agent-loops/Go/wire"
 )
 
@@ -179,8 +180,7 @@ func (p *Providers) sendFolder(fromName, agent string, params json.RawMessage, c
 		if deliver == nil || deliver.Method != MethodReceiveUpload {
 			return nil, invalid("The signed request is not that step.")
 		}
-		var part wire.ReceiveUploadRequest
-		if err := requireParams(json.RawMessage(deliver.Params), &part, "ReceiveUploadRequest", "upload", "offset", "data"); err != nil {
+		if err := requireUploadPart(json.RawMessage(deliver.Params)); err != nil {
 			return nil, err
 		}
 		method, steps = MethodReceiveUpload, steps+1
@@ -298,18 +298,22 @@ func IsPart(method string, params json.RawMessage) bool {
 	if method != MethodHostMachines {
 		return false
 	}
-	var call struct {
-		Method string `json:"method"`
-		Params struct {
-			Upload       json.RawMessage `json:"upload"`
-			UploadSigned bool            `json:"uploadSigned"`
-			Read         json.RawMessage `json:"read"`
-		} `json:"params"`
-	}
-	if json.Unmarshal(params, &call) != nil || call.Method != MethodSendFolder {
+	// Not decoded as a whole: the signed copy of a part is a string of 5 MB (#7280).
+	top, ok := fastjson.Fields(params)
+	if !ok {
 		return false
 	}
-	return call.Params.Upload != nil || call.Params.UploadSigned || call.Params.Read != nil
+	var name string
+	if json.Unmarshal(top["method"], &name) != nil || name != MethodSendFolder {
+		return false
+	}
+	step, ok := fastjson.Fields(top["params"])
+	if !ok {
+		return false
+	}
+	signed := false
+	_ = json.Unmarshal(step["uploadSigned"], &signed)
+	return step["upload"] != nil || signed || step["read"] != nil
 }
 
 // inProject says host has a folder in project, as it joined it (#3277).

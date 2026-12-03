@@ -30,16 +30,23 @@ public struct MachineListChoice: Equatable, Sendable {
     public var version: String?
     /// A machine must have all of them.
     public var labels: [String] = []
+    /// A machine group's ID (#7972): only its machines.
+    public var group: String?
+    /// Only the machines in this environment (#7972).
+    public var environment: DaemonAPI.MachineEnvironment?
     public var sort: Sort = .name
 
     public init(search: String = "", state: String? = nil, provider: String? = nil, os: String? = nil,
-                version: String? = nil, labels: [String] = [], sort: Sort = .name) {
+                version: String? = nil, labels: [String] = [], group: String? = nil,
+                environment: DaemonAPI.MachineEnvironment? = nil, sort: Sort = .name) {
         self.search = search
         self.state = state
         self.provider = provider
         self.os = os
         self.version = version
         self.labels = labels
+        self.group = group
+        self.environment = environment
         self.sort = sort
     }
 
@@ -48,6 +55,7 @@ public struct MachineListChoice: Equatable, Sendable {
     /// Whether a search or a filter narrows the list.
     public var narrowed: Bool {
         !words.isEmpty || state != nil || provider != nil || os != nil || version != nil || !labels.isEmpty
+            || group != nil || environment != nil
     }
 
     /// The same sort, with no search and no filter: Clear.
@@ -57,7 +65,7 @@ public struct MachineListChoice: Equatable, Sendable {
     public func query(cursor: String? = nil) -> DaemonAPI.MachineListQuery {
         DaemonAPI.MachineListQuery(query: words.isEmpty ? nil : words, state: state, labels: labels.isEmpty ? nil : labels,
                                    provider: provider, os: os, version: version, sort: sort,
-                                   limit: Self.pageSize, cursor: cursor)
+                                   limit: Self.pageSize, cursor: cursor, group: group, environment: environment)
     }
 
     public func value(of filter: Filter) -> String? {
@@ -139,6 +147,8 @@ public struct MachineListChoice: Equatable, Sendable {
             (words.isEmpty || machine.name.lowercased().contains(words) || machine.id.rawValue.lowercased().contains(words))
                 && (state == nil || machine.state == state) && (provider == nil || machine.workspace?.providerName == provider)
                 && (os == nil || machine.platform == os) && (version == nil || machine.version == version)
+                && (group == nil || machine.group == group)
+                && (environment == nil || (machine.environment ?? .development) == environment)
         }
         func key(_ machine: DaemonAPI.ControlMachine) -> String {
             switch sort {

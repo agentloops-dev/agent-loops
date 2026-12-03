@@ -24,6 +24,9 @@ type sessionAdmission struct {
 	mu sync.Mutex
 	// These turns entered before enrollment or still hold a claim.
 	executing map[wire.UUID]string
+	// freed is closed when a place may have come free, for turns waiting to resume.
+	freedMu sync.Mutex
+	freed   chan struct{}
 }
 
 type admissionScope struct {
@@ -330,8 +333,14 @@ func (d *Daemon) reserveAdmittedTurn(folder string, scope admissionScope, state 
 		if state, snapshot, err = d.reconcilePreviousWorker(folder, scope, id, intent); err != nil {
 			return err
 		}
-		intent = state.Claims[id]
 	}
+	return d.reserveWorkingPlace(scope, state, snapshot, id)
+}
+
+// reserveWorkingPlace takes the turn's working place, or finds it held already. A token is
+// kept durably before it is sent, so a lost reply is read back by the same token.
+func (d *Daemon) reserveWorkingPlace(scope admissionScope, state *admissionHostState, snapshot sessionadmission.Answer, id wire.UUID) error {
+	intent := state.Claims[id]
 	claim := snapshot.Claims[string(id)]
 	if claim.Total == "" || claim.Total != intent.Total {
 		return sessionadmission.ErrUnavailable
@@ -349,10 +358,144 @@ func (d *Daemon) reserveAdmittedTurn(folder string, scope admissionScope, state 
 		}
 		return nil
 	}
-	_, err = d.admissionReserve(scope, sessionadmission.Reserve{
+	_, err := d.admissionReserve(scope, sessionadmission.Reserve{
 		Session: string(id), Token: intent.Working, At: intent.WorkingAt, Working: true,
 	})
 	return err
+}
+
+// blockAdmittedTurn gives back the working place of a turn whose runtime is held in a call
+// that the host itself holds open, such as wait_for_event (#8081, #7932): the runtime cannot
+// advance until the host answers. It keeps the total place. It is true when the place was
+// given back, and resumeAdmittedTurn must then take one again before the call answers.
+func (d *Daemon) blockAdmittedTurn(id wire.UUID) bool {
+	a := d.Store.Agent(id)
+	if a == nil {
+		return false
+	}
+	folder := folderPath(a)
+	d.admission.mu.Lock()
+	released := d.releaseBlockedWorking(folder, id)
+	d.admission.mu.Unlock()
+	if released {
+		d.admissionReleased(folder, id)
+	}
+	return released
+}
+
+func (d *Daemon) releaseBlockedWorking(folder string, id wire.UUID) bool {
+	scope := d.admissionScope(folder)
+	if d.admission.executing[id] != scope.key {
+		return false
+	}
+	state, err := d.admissionState(scope)
+	if err != nil || state == nil {
+		return false
+	}
+	intent, ok := state.Claims[id]
+	if !ok || intent.Working == "" || intent.Releasing {
+		return false
+	}
+	token := intent.Working
+	intent.Releasing = true
+	state.Claims[id] = intent
+	if d.saveAdmissionState(scope, state) != nil {
+		return false
+	}
+	if d.admissionRelease(scope, id, token, false) != nil {
+		// Not known to be released: the turn keeps the place, and its end releases it.
+		intent.Releasing = false
+		state.Claims[id] = intent
+		_ = d.saveAdmissionState(scope, state)
+		return false
+	}
+	intent.Working, intent.Releasing = "", false
+	state.Claims[id] = intent
+	_ = d.saveAdmissionState(scope, state)
+	return true
+}
+
+// resumeAdmittedTurn takes a working place again for a turn that blockAdmittedTurn let go,
+// waiting for one as long as the turn lasts. It is false when the turn ended or the host is
+// going first. While it waits, the session says it waits for a working place.
+func (d *Daemon) resumeAdmittedTurn(id wire.UUID, done <-chan struct{}) bool {
+	waiting := false
+	defer func() {
+		if waiting {
+			d.change(id, func(a *wire.Agent) { a.CapacityWait = nil })
+		}
+	}()
+	for {
+		freed := d.admission.freedSignal()
+		d.admission.mu.Lock()
+		ended, err := d.reacquireWorking(id)
+		d.admission.mu.Unlock()
+		if ended || err == nil {
+			return !ended
+		}
+		if !waiting {
+			waiting = true
+			wait := sessionadmission.ErrUnavailable.Error()
+			if errors.Is(err, sessionadmission.ErrWorking) {
+				wait = err.Error()
+			}
+			d.change(id, func(a *wire.Agent) { a.CapacityWait = &wait })
+		}
+		select {
+		case <-freed:
+		case <-done:
+			return false
+		case <-d.ctx.Done():
+			return false
+		case <-time.After(admissionPatience):
+		}
+	}
+}
+
+// reacquireWorking is called with the admission mutex held. ended is true when the turn no
+// longer executes, so no place is needed.
+func (d *Daemon) reacquireWorking(id wire.UUID) (ended bool, err error) {
+	a := d.Store.Agent(id)
+	if a == nil || a.State == wire.AgentStateArchived {
+		return true, nil
+	}
+	folder := folderPath(a)
+	scope := d.admissionScope(folder)
+	if d.admission.executing[id] != scope.key {
+		return true, nil
+	}
+	state, err := d.admissionState(scope)
+	if err != nil {
+		return false, err
+	}
+	if state == nil {
+		return false, nil
+	}
+	snapshot, err := d.admissionReady(folder, scope, state)
+	if err != nil {
+		return false, err
+	}
+	return false, d.reserveWorkingPlace(scope, state, snapshot, id)
+}
+
+// freedSignal is closed when a place may have come free. Take it before trying, so a
+// release in between is not missed.
+func (s *sessionAdmission) freedSignal() <-chan struct{} {
+	s.freedMu.Lock()
+	defer s.freedMu.Unlock()
+	if s.freed == nil {
+		s.freed = make(chan struct{})
+	}
+	return s.freed
+}
+
+func (s *sessionAdmission) signalFreed() {
+	s.freedMu.Lock()
+	defer s.freedMu.Unlock()
+	if s.freed != nil {
+		close(s.freed)
+		s.freed = nil
+	}
 }
 
 func (d *Daemon) reconcilePreviousWorker(folder string, scope admissionScope, id wire.UUID, intent admissionIntent) (*admissionHostState, sessionadmission.Answer, error) {
@@ -467,6 +610,7 @@ func (d *Daemon) admissionReleased(folder string, except wire.UUID) {
 }
 
 func (d *Daemon) wakeAdmittedTurns(folder string, except wire.UUID) {
+	d.admission.signalFreed()
 	if state, err := d.admissionState(d.admissionScope(folder)); err != nil || state == nil {
 		return
 	}

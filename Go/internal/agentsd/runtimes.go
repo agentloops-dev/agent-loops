@@ -13,6 +13,7 @@ import (
 	"time"
 
 	"github.com/agentloops-dev/agent-loops/Go/internal/agentsd/acp"
+	"github.com/agentloops-dev/agent-loops/Go/internal/hostsetup"
 	"github.com/agentloops-dev/agent-loops/Go/wire"
 )
 
@@ -118,7 +119,8 @@ func (r *runtimeDef) locate() (path string, args []string, lookedIn []string) {
 		if mac {
 			return "", nil, []string{filepath.Join(macToolsHome, r.ID, "current", "bin")}
 		}
-		return "", nil, []string{}
+		// A server looks only in its own toolset (#8123): say where.
+		return "", nil, []string{filepath.Join(toolsetFolder(r.ID), "current", "bin")}
 	}
 	if strings.Contains(r.Executable, "/") {
 		if fi, err := os.Stat(r.Executable); err == nil && fi.Mode()&0o111 != 0 {
@@ -320,12 +322,9 @@ func (d *Daemon) launchAs(r *runtimeDef, dir string, account *wire.AccountProfil
 func (d *Daemon) launchOn(r *runtimeDef, dir string, account *wire.AccountProfile, agent wire.UUID) (acp.Launch, error) {
 	path, args, looked := d.locate(r)
 	// Until the app's copy is whole, the person's own (npx) still runs this session.
-	installing := d.installOnFirstUse(r)
+	installing := d.installOnFirstUse(r, path)
 	if path == "" {
-		if installing {
-			return acp.Launch{}, &Error{Code: CodeRuntimeNotFound, Message: r.Name + " is being installed on " + thisMachine() + ". Start again when it is ready."}
-		}
-		return acp.Launch{}, &Error{Code: CodeRuntimeNotFound, Message: r.Name + " is not installed on this machine (looked in " + strings.Join(looked, ", ") + ")"}
+		return acp.Launch{}, &Error{Code: CodeRuntimeNotFound, Message: d.notInstalled(r, installing, looked)}
 	}
 	env := loginEnvironment()
 	// Under "the org path only", nothing of the person's own way to the model reaches the
@@ -596,4 +595,27 @@ func excludeAntigravitySkills(dir string) {
 		line = "/" + repo.prefix + line
 	}
 	_ = excludeLine(repo.commonDir, "# System skills Antigravity writes into the agent's folder (#3731).", line)
+}
+
+// notInstalled is why a session cannot start r, which is missing: it is being installed
+// (with, for OpenCode on a server that is not signed in yet, how to sign it in), or where
+// the host looked for it, or that this machine has no way to install it (#8123).
+func (d *Daemon) notInstalled(r *runtimeDef, installing bool, looked []string) string {
+	if installing {
+		said := r.Name + " is being installed on " + thisMachine() + ". Start again when it is ready."
+		if r.ID == "opencode" && macToolsHome == "" && !hostsetup.OpenCodeHasSubscription(d.Store.Loc.Root) {
+			shim := filepath.Join(toolsetFolder(r.ID), "current", "bin", r.Executable)
+			said += "\nThen sign it in to your ChatGPT subscription. " + hostsetup.OpenCodeSignInLine(d.Store.Loc.Root, shim)
+		}
+		return said
+	}
+	where := "looked in " + strings.Join(looked, ", ")
+	if len(looked) == 0 {
+		where = "it has no place to look"
+	}
+	said := r.Name + " is not installed on this machine (" + where + ")"
+	if d.recipe(r.ID) == nil {
+		said += ", and this machine has no install recipe for it. Install it from " + string(r.InstallPage) + "."
+	}
+	return said
 }

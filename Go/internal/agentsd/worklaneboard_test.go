@@ -44,11 +44,12 @@ func TestWorkLaneBoardUsesDocumentFiltersAndCurrentBlockers(t *testing.T) {
 	put := func(n int, state string, at time.Time, labels ...string) {
 		t.Helper()
 		issue := repo.issue(n)
-		must(t, st.PutSnapshot(lineage.Snapshot{Ref: issue.Ref, Type: issue.Kind, State: state, UpdatedAt: wire.DateOf(at), Labels: labels}))
+		must(t, st.PutSnapshot(lineage.Snapshot{Ref: issue.Ref, Type: issue.Kind, State: state, UpdatedAt: wire.DateOf(at), Labels: labels,
+			CreatedAt: new(wire.DateOf(now)), OnHold: slices.Contains(labels, "on hold")}))
 	}
 	put(10, "open", now, "Core Work", "ready")
 	put(11, "open", now.Add(-time.Minute), "core work", "ready", "bug")
-	put(12, "open", now, "core work", "ready")
+	put(12, "open", now, "core work", "ready", "on hold")
 	put(13, "open", now, "bug")
 	put(14, "closed", now, "core work", "ready")
 	put(15, "deleted", now, "bug")
@@ -91,24 +92,41 @@ func TestWorkLaneBoardUsesDocumentFiltersAndCurrentBlockers(t *testing.T) {
 			t.Fatalf("%s: order %v, want %v", lane.Title, got, want)
 		}
 	}
-	assertOrder(board.Lanes[0], 11, 10, 12)
-	assertOrder(board.Lanes[1], 13, 11)
-	blockers := board.Lanes[0].Issues[0].Blockers
+	// The forge's order, whatever the lane's own (#8027): no priority or age here, so the lowest number first.
+	assertOrder(board.Lanes[0], 10, 11, 12)
+	assertOrder(board.Lanes[1], 11, 13)
+	if lane := board.Lanes[0]; deref(lane.Description) != "Sort the known issues." || lane.Document != nil ||
+		deref(lane.DocRef) != "github:doc:alexec/agents#docs/lanes/delivery.md" {
+		t.Fatalf("lane text: description %q, document %v, doc ref %q", deref(lane.Description), lane.Document, deref(lane.DocRef))
+	}
+	blockers := board.Lanes[0].Issues[1].Blockers
 	if len(blockers) != 1 || len(blockers[0].Lanes) != 1 || blockers[0].Lanes[0].Title != "Quality" ||
-		len(board.Lanes[1].Issues[1].Blockers) != 0 {
+		len(board.Lanes[1].Issues[0].Blockers) != 0 {
 		t.Fatalf("want a cross-lane tag only in Delivery, got %+v", board)
 	}
-	if !board.Lanes[0].Incomplete || !board.Lanes[1].Incomplete {
+	// #11 waits for #13, which is open: blocked in both lanes; #10 is not (#8027).
+	isTrue := func(b *bool) bool { return b != nil && *b }
+	if !isTrue(board.Lanes[0].Issues[1].Blocked) || !isTrue(board.Lanes[1].Issues[0].Blocked) ||
+		board.Lanes[0].Issues[0].Blocked != nil {
+		t.Fatalf("blocked: %+v", board)
+	}
+	if !board.Lanes[0].Incomplete || !board.Lanes[1].Incomplete || board.Lanes[0].ReadyCount != nil || board.Lanes[1].ReadyCount != nil {
 		t.Fatalf("capped labels should mark the lanes incomplete: %+v", board)
 	}
 
 	put(13, "closed", now.Add(time.Second), "bug")
-	doc("delivery", "Delivery", scope+` label:"core work" label:ready`, "updated-desc")
+	put(16, "deleted", now.Add(time.Second))
+	doc("delivery", "Delivery", `repo:alexec/agents is:issue label:"core work" label:ready`, "updated-desc")
 	d.pollPlanningDocs(t.Context(), now.Add(time.Second))
 	board = read("p1")
-	assertOrder(board.Lanes[0], 10, 12, 11)
+	assertOrder(board.Lanes[0], 10, 11, 14, 12)
 	assertOrder(board.Lanes[1], 11)
-	if len(board.Lanes[0].Issues[2].Blockers) > 0 {
+	for i, want := range []int64{2, 1} {
+		if count := board.Lanes[i].ReadyCount; count == nil || *count != want {
+			t.Fatalf("%s: ready count %v, want %d", board.Lanes[i].Title, count, want)
+		}
+	}
+	if len(board.Lanes[0].Issues[1].Blockers) > 0 || board.Lanes[0].Issues[1].Blocked != nil {
 		t.Fatalf("closed blocker still shown: %+v", board.Lanes[0])
 	}
 }

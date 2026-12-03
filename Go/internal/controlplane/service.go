@@ -157,6 +157,8 @@ type Config struct {
 	// The least time between two updates of one Live Activity (#4997); an end goes at once.
 	// Zero is liveActivityEvery.
 	ActivityEvery time.Duration
+	// activityClock replaces the clock of that interval in a test (#8253).
+	activityClock *activityClock
 	// Posts this copy's own Web Push to a browser (#1486). Nil, with no VAPID key on the
 	// machine, sends none.
 	WebPush WebPusher
@@ -206,6 +208,9 @@ type Service struct {
 	peopleFullSaid time.Time
 	codes          *Codes
 	router         *Router
+	// localRuntimes is set by tests (#8247). Nil asks the person's online Macs.
+	localRuntimes      func(person string) []string
+	setupRuntimesCache setupRuntimeCache
 	// auditChain links the audit entries this copy writes, and auditSinks sends them (#1001).
 	auditChain *audit.Chain
 	// auditWriter keeps the entries, one goroutine for all (#2433).
@@ -227,7 +232,7 @@ type Service struct {
 	webPush *webPushes
 	// The compares of two Agents versions' commits (#5273).
 	agentsCompares agentsCompareBook
-	// What each host last listed (#962), for machines/lastHeard.
+	// What each host last listed (#962), for machines/lastHeard and machines/lastHeardAll.
 	copies *hostCopies
 	// The reverse tunnels this copy holds for servers behind a bastion (#435): a single
 	// copy's, whose ssh is the person's on this machine.
@@ -240,6 +245,10 @@ type Service struct {
 	// The provider calls of machine groups (#7970): the providers, or a test's stand-in.
 	groupSource  MachineGroupProvider
 	groupHistory MachineGroupHistoryProvider
+	// groupInstaller installs agentsd on approved members (#7971): the providers, or a
+	// test's stand-in. groupRuns is the member installs this copy runs.
+	groupInstaller MachineGroupInstaller
+	groupRuns      groupRuns
 	// groupSync keeps one list or link of a group at a time.
 	groupSync sync.Mutex
 	// The other copies over this store, and the leases (US3); nil for a single copy.
@@ -303,6 +312,8 @@ type Service struct {
 	lineageMerges atomic.Int64
 	// buildsChanges is each repository's change points over the build timings' copy (#5232).
 	buildsChanges buildsChangesCache
+	// buildsWritten is the hash of each day of builds/sync last written (#8201).
+	buildsWritten buildsWritten
 	// What each machine here was last sent of its projects (#2735).
 	toldProjects toldProjects
 
@@ -355,7 +366,7 @@ func New(cfg Config) (*Service, error) {
 	s.auditWriter = audit.NewWriter(s.auditLog(), s.log)
 	s.downloads, s.socketsMost, s.refusals = newAddressRates(), socketsMost, newRefusalLog(s.log)
 	if cfg.Push != nil {
-		s.pushes = newPushes(s, cfg.Push, cmp.Or(cfg.ActivityEvery, liveActivityEvery))
+		s.pushes = newPushes(s, cfg.Push, cmp.Or(cfg.ActivityEvery, liveActivityEvery), cfg.activityClock)
 	}
 	if cfg.WebPush != nil {
 		s.webPush = newWebPushes(s, cfg.WebPush)
@@ -409,7 +420,7 @@ func New(cfg Config) (*Service, error) {
 			s.log(fmt.Sprintf("providers: no folder at %s: %v", cfg.ProviderHome, err))
 		}
 		s.providers = s.makeProviders()
-		s.groupSource, s.groupHistory = s.providers, s.providers
+		s.groupSource, s.groupHistory, s.groupInstaller = s.providers, s.providers, s.providers
 	}
 	if cfg.PublicWeb != "" {
 		s.openPage(cfg)
@@ -2342,6 +2353,9 @@ func (s *Service) hostEnrolled(ctx context.Context, id string, stored *storedCod
 	w := stored.Workspace
 	if w == nil && stored.MadeHost != "" {
 		w = s.madeWorkspace(ctx, host)
+	}
+	if stored.GroupMember != nil {
+		go s.groupMemberJoined(context.WithoutCancel(ctx), host, *stored.GroupMember)
 	}
 	if w != nil && s.providers != nil {
 		if stored.PendingSetup != "" && s.isReplacementJoin(ctx, host) {

@@ -999,7 +999,7 @@ final class AppModel {
         draftWorktree = nil
     }
 
-    /// The folder New Session in the toolbar's + starts in (#495, #2160, #5447):
+    /// The folder New in the window's toolbar starts a session in (#495, #2160, #5447, #7903):
     /// `NewSessionFolder`, the Remote's rule too.
     var newSessionFolder: FolderKey? {
         NewSessionFolder.choose(live: liveFolders.map(\.key), remembered: rememberedNewSessionFolder,
@@ -1465,6 +1465,8 @@ final class AppModel {
     let userScope = UserScopeState()
     /// Hosts whose Start was pressed here and not answered yet.
     var hostsBeingStarted: Set<MachineRef> = []
+    /// Host notes heard since this window connected, so an older list does not cover them (#8205).
+    var hostNotes = HostRowNotes()
     /// Prompts and starts the control plane keeps for stopped workspaces (#691 US3), every host's.
     var kept: [DaemonAPI.KeptRequest] = []
     /// The kept starts the New Agent prompt has shown here: the one that reaches its host opens.
@@ -1542,6 +1544,9 @@ final class AppModel {
     /// The address itself refused the connection (suspended, over a plan's limit,
     /// #2235): its words, shown in the away strip in place of "can't reach".
     var controlPlaneRefusalLine: String?
+    /// That refusal said the hosted account is deleted (`gone`, #7626): the away strip offers
+    /// Connect to Another… in place of Try Again.
+    var controlPlaneGone = false
     /// No control plane and nothing of the old way: the window asks how to work, and
     /// starts nothing until it is told (058, FR-017).
     private(set) var needsFirstRun = ControlConfig.needsFirstRun
@@ -1913,7 +1918,7 @@ final class AppModel {
 
     func refreshBroadcastStatus(_ summary: WorkflowSummary, on host: MachineRef) async {
         guard let refreshed = try? await client(for: host).call(
-            DaemonAPI.Method.workflowsList, DaemonAPI.WorkflowsListRequest(folder: summary.folder),
+            DaemonAPI.Method.workflowsList, DaemonAPI.WorkflowsListRequest(folder: summary.folder, workflowID: summary.workflowID),
             returning: [WorkflowSummary].self
         ), !Task.isCancelled, let current = refreshed.first(where: { $0.id == summary.id }) else { return }
         keepBroadcastStatus(current, on: host)
@@ -2123,7 +2128,7 @@ final class AppModel {
     func setWorkflowSettings(_ summary: WorkflowSummary, _ settings: WorkflowSettings,
                              cooldown: String? = nil, hours: WorkflowHours? = nil, labels: [String]? = nil,
                              runsOn: [String]? = nil, whenDone: String? = nil,
-                             continueWhenBack: Bool? = nil) async {
+                             continueWhenBack: Bool? = nil, priority: String? = nil) async {
         let host = selectedFolderHost
         do {
             let updated: WorkflowSummary = try await client(for: host).call(
@@ -2132,7 +2137,7 @@ final class AppModel {
                                                   workflowID: summary.workflowID,
                                                   settings: settings, cooldown: cooldown, hours: hours,
                                                   labels: labels, runsOn: runsOn, whenDone: whenDone,
-                                                  continueWhenBack: continueWhenBack),
+                                                  continueWhenBack: continueWhenBack, priority: priority),
                 returning: WorkflowSummary.self)
             keepWorkflow(updated, on: host)
         } catch {
@@ -3353,6 +3358,13 @@ final class AppModel {
             returning: DaemonAPI.NotCommittedResponse.self)
     }
 
+    /// What Autopilot started, paused, resumed or skipped (#8185), read by its own machine.
+    func autopilotLog(in key: FolderKey) async throws -> DaemonAPI.AutopilotLog {
+        try await client(for: key.host).call(
+            DaemonAPI.Method.autopilotLog, DaemonAPI.AutopilotRequest(folder: key.folder),
+            returning: DaemonAPI.AutopilotLog.self)
+    }
+
     /// What Autopilot did in a folder and why each item waits (#5904, #5898), read by its own machine.
     func autopilotStatus(in key: FolderKey) async throws -> DaemonAPI.AutopilotStatus {
         try await client(for: key.host).call(
@@ -3542,6 +3554,7 @@ final class AppModel {
         controlPlaneMissed = false
         controlPlaneReadAt = nil
         controlPlaneRefusalLine = nil
+        controlPlaneGone = false
         directHost = nil
         keptHost = nil
         KeptThisMacHost.forget(in: WindowDefaults.store)
@@ -3937,10 +3950,13 @@ final class AppModel {
     }
 
     func syncControlHosts(_ control: DaemonClient) async {
+        // A note heard while this list is out keeps its state (#8205).
+        let asked = hostNotes.generation
         guard let controlLink,
-              let listed = try? await control.call(DaemonAPI.Method.hostsList, returning: [DaemonAPI.ControlMachine].self),
+              let fetched = try? await control.call(DaemonAPI.Method.hostsList, returning: [DaemonAPI.ControlMachine].self),
               let status = try? await control.call(DaemonAPI.Method.controlStatus, returning: DaemonAPI.ControlStatus.self)
         else { return }
+        let listed = hostNotes.merge(listed: fetched, current: Array(hosts.controlRows.values), asked: asked)
         controlPlaneHosts = listed
         OlderPeer.controlVersion = status.version
         OlderPeer.know(listed, home: ThisMacHost.resolve(listed))
@@ -3970,12 +3986,23 @@ final class AppModel {
             await reach(host, through: controlLink)
         }
         // One offline or stopped when this window started lists what it last did, greyed, as
-        // one that went while it ran (#962).
-        for host in others where !host.answers && !work.holdsFolders(of: host.id) {
-            if let heard = try? await control.call(DaemonAPI.Method.hostsLastHeard, DaemonAPI.MachineRequest(host: host.id),
-                                                   returning: DaemonAPI.MachineLastHeard.self) {
-                hosts.noteLastHeard(host.id, at: heard.heardAt)
-                work.takeLastHeard(heard)
+        // one that went while it ran (#962). One call for all of them (#7368). An older
+        // control plane is asked once for each machine.
+        if status.capabilities?.contains(Capability.machinesLastHeard1) == true {
+            if let all = try? await control.call(DaemonAPI.Method.hostsLastHeardAll, DaemonAPI.Empty(),
+                                                 returning: DaemonAPI.MachineLastHeardAll.self) {
+                for heard in all.heard where !work.holdsFolders(of: heard.host) {
+                    hosts.noteLastHeard(heard.host, at: heard.heardAt)
+                    work.takeLastHeard(heard)
+                }
+            }
+        } else {
+            for host in others where !host.answers && !work.holdsFolders(of: host.id) {
+                if let heard = try? await control.call(DaemonAPI.Method.hostsLastHeard, DaemonAPI.MachineRequest(host: host.id),
+                                                       returning: DaemonAPI.MachineLastHeard.self) {
+                    hosts.noteLastHeard(host.id, at: heard.heardAt)
+                    work.takeLastHeard(heard)
+                }
             }
         }
         // A host removed from the control plane leaves the window too: its folders and
@@ -5425,8 +5452,12 @@ final class AppModel {
 
     /// The row being dragged onto a lead in the sidebar (#7539), while the drag lasts.
     var parentDrag: ParentDrag?
+    /// The session tree the pickers and the drag read, until the sessions change (#7978).
+    @ObservationIgnored let parentTreeCache = ParentTreeCache()
     /// The session the Move Under Lead… sheet is open for (#7539).
     var movingUnderLead: UUID?
+    /// The session whose Edit Work Refs sheet is open (#7938).
+    var editingRefs: UUID?
     /// What a drop where the pointer is would do, or why not, while a row is dragged (#7539).
     var parentDropTip: ParentDropTip?
 
@@ -5845,6 +5876,12 @@ struct FolderGoneAsk: Identifiable, Equatable {
 extension AppModel: WorkModel {
     func askWorkConnectors() -> Bool {
         settingsPaneAsked = .connectors
+        return true
+    }
+
+    /// A link in a goal's or lane's document (#8175): the document it names, in Docs.
+    func showWorkDoc(_ ref: String) -> Bool {
+        showDocs(DocsPlace(ref: ref))
         return true
     }
 }

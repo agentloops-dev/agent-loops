@@ -21,7 +21,7 @@ public struct ControlPlaneLink: DaemonLink {
             throw refusal
         } catch let refusal as ControlRefusal {
             // The address itself refused (suspended, over a plan's limit, #2235).
-            ControlPlaneLink.hostedRefusal.set(refusal.line)
+            ControlPlaneLink.hostedRefusal.set(refusal)
             throw refusal
         }
     }
@@ -44,8 +44,8 @@ public struct ControlPlaneLink: DaemonLink {
 
     public final class HostedRefusal: @unchecked Sendable {
         private let lock = NSLock()
-        private var line: String?
-        func set(_ line: String) { lock.withLock { self.line = line } }
-        public func take() -> String? { lock.withLock { defer { line = nil }; return line } }
+        private var refusal: ControlRefusal?
+        func set(_ refusal: ControlRefusal) { lock.withLock { self.refusal = refusal } }
+        public func take() -> ControlRefusal? { lock.withLock { defer { refusal = nil }; return refusal } }
     }
 }

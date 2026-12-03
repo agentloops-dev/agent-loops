@@ -235,11 +235,32 @@ func (t *macToolset) nodePin() (version, sum string) {
 	return "", ""
 }
 
-// platform is the archive's entry for this Mac, or why there is none.
+// serverPlatform is a Linux server's key in an archive's platforms (#8123):
+// linux-<arch>, then -baseline on an x86_64 with no AVX2, then -musl with no glibc, as
+// the vendors name their builds. Taken once; a test gives its own.
+var serverPlatform = sync.OnceValue(func() string {
+	key := "linux-" + serverArch()
+	if serverArch() == "x86_64" {
+		if info, err := os.ReadFile("/proc/cpuinfo"); err == nil && !strings.Contains(string(info), " avx2") {
+			key += "-baseline"
+		}
+	}
+	if serverLibc() == "" {
+		key += "-musl"
+	}
+	return key
+})
+
+// platform is the archive's entry for this Mac or this server, or why there is none. A
+// server unpacks only a tar.gz: it has no ditto, and no unzip for certain (#8123).
 func (t *macToolset) platform() (archivePlatform, string) {
-	p, ok := t.manifest.Platforms[macPlatform()]
-	if !ok {
-		return archivePlatform{}, fmt.Sprintf("%s publishes no %s for this Mac.", vendorOf(t), runtimeName(t.runtimeID))
+	key := macPlatform()
+	if serverToolsets {
+		key = serverPlatform()
+	}
+	p, ok := t.manifest.Platforms[key]
+	if !ok || serverToolsets && archiveFormat(p.URL) != "tarGz" {
+		return archivePlatform{}, fmt.Sprintf("%s publishes no %s for %s.", vendorOf(t), runtimeName(t.runtimeID), thisMachine())
 	}
 	if p.KnownBroken != nil {
 		return archivePlatform{}, *p.KnownBroken
@@ -293,7 +314,7 @@ func (d *Daemon) recipe(id string) *wire.RuntimeInstall {
 		case t == nil:
 			return nil
 		case t.archive():
-			if _, why := t.platform(); why != "" || serverToolsets {
+			if _, why := t.platform(); why != "" {
 				return nil
 			}
 		default:
@@ -437,8 +458,13 @@ func (d *Daemon) installRuntime(c *Client, id string) (wire.RuntimeStatus, error
 // none, or an older one than this app carries: runtimes/install starts on it, and
 // runtimes/list says installing. It reports whether an install is under way. One that
 // failed is not tried again by itself: the person presses Install.
-func (d *Daemon) installOnFirstUse(r *runtimeDef) bool {
-	if !r.prefersAppCopy || macToolsHome == "" || d.recipe(r.ID) == nil {
+//
+// On a server (#8123), any runtime that is missing (found is "") and that this server has a
+// recipe for installs at its first use, as Claude does on a Mac. A server has no Install
+// button, so one that failed is tried again at the next start.
+func (d *Daemon) installOnFirstUse(r *runtimeDef, found string) bool {
+	server := macToolsHome == "" && serverToolsets
+	if !server && (!r.prefersAppCopy || macToolsHome == "") || d.recipe(r.ID) == nil {
 		return false
 	}
 	d.instMu.Lock()
@@ -447,7 +473,11 @@ func (d *Daemon) installOnFirstUse(r *runtimeDef) bool {
 	if going {
 		return true
 	}
-	if path := appToolset(r); failed || path != "" && !d.outdated(r.ID, path) {
+	if server {
+		if found != "" {
+			return false
+		}
+	} else if path := appToolset(r); failed || path != "" && !d.outdated(r.ID, path) {
 		return false
 	}
 	log.Printf("%s has no copy of the app's own here yet: installing it", r.Name)
@@ -923,7 +953,12 @@ func (t *macToolset) installArchive(progress func(string)) error {
 		var out string
 		var err error
 		if tarGz {
-			out, err = step(installTimeout, part, loginEnvironment(), "/usr/bin/tar", "-xzf", archive, "-C", part)
+			// A Mac's tar is /usr/bin/tar; a Linux server's may be /bin/tar, so it goes by PATH.
+			tar := "/usr/bin/tar"
+			if serverToolsets {
+				tar = "tar"
+			}
+			out, err = step(installTimeout, part, loginEnvironment(), tar, "-xzf", archive, "-C", part)
 		} else {
 			out, err = step(installTimeout, part, loginEnvironment(), "/usr/bin/ditto", "-x", "-k", archive, part)
 		}

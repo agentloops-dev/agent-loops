@@ -8,6 +8,55 @@ struct ParentDrag: Equatable {
     let subtree: Set<UUID>
     /// How many sessions go with it: the ghost's "+2".
     let carried: Int
+    /// How many levels hang under it, worked out once for every lead the drag passes (#7978).
+    let height: Int
+}
+
+/// One host's session tree and the last picker's leads, kept while the held sessions stay
+/// the same (#7978): a picker, a keypress in the Move sheet or a drag over a lead reads them
+/// rather than walking every session again. A change to the sessions drops them.
+@MainActor
+final class ParentTreeCache {
+    private struct ChoicesKey: Equatable {
+        let child: UUID?
+        let host: MachineRef
+        let folder: URL?
+        let anyRole: Bool
+    }
+
+    private var source: [Agent] = []
+    private var indexes: [MachineRef: SessionParents.Index] = [:]
+    private var lastChoices: (key: ChoicesKey, choices: [SessionParents.Choice])?
+
+    /// The array's own storage is compared first, so an unchanged list costs nothing.
+    private func sync(_ agents: [Agent]) {
+        guard agents != source else { return }
+        source = agents
+        indexes = [:]
+        lastChoices = nil
+    }
+
+    func index(on host: MachineRef, in agents: [Agent]) -> SessionParents.Index {
+        sync(agents)
+        if let index = indexes[host] { return index }
+        let started = ContinuousClock.now
+        let index = SessionParents.Index(agents.filter { $0.host == host })
+        indexes[host] = index
+        Perf.measured("parentIndex", .now - started, "\(index.byID.count) sessions")
+        return index
+    }
+
+    func choices(for child: Agent?, on host: MachineRef, folder: URL?, anyRole: Bool,
+                 in agents: [Agent]) -> [SessionParents.Choice] {
+        let index = index(on: host, in: agents)
+        let key = ChoicesKey(child: child?.id, host: host, folder: folder, anyRole: anyRole)
+        if let lastChoices, lastChoices.key == key { return lastChoices.choices }
+        let started = ContinuousClock.now
+        let choices = SessionParents.choices(for: child, folder: folder, in: index, anyRole: anyRole)
+        lastChoices = (key, choices)
+        Perf.measured("parentChoices", .now - started, "\(choices.count) leads")
+        return choices
+    }
 }
 
 /// A session under a lead or a director (#7539, epic #7535, spec 7535): the picker in New
@@ -15,8 +64,9 @@ struct ParentDrag: Equatable {
 /// `session-parents`. The daemon makes the checks again and is the one that is true; the Mac
 /// refuses what its cache can see first, and moves the row at once.
 extension AppModel {
-    /// The flag is on for this person: the controls and the nesting by parent show.
-    var sessionParentsOn: Bool { flags.isOn(.sessionParents) }
+    /// The flag is on for this person: the controls and the nesting by parent show. The flag
+    /// `session-refs` (#7938) turns them on too, with any live session as a parent.
+    var sessionParentsOn: Bool { flags.isOn(.sessionParents) || sessionRefsOn }
 
     /// Whether this session can be moved under a lead now: not archived, on a host that says
     /// `agents.parent/1` and answers.
@@ -27,18 +77,23 @@ extension AppModel {
 
     /// The held sessions of one host, each under its effective parent.
     func parentIndex(on host: MachineRef) -> SessionParents.Index {
-        SessionParents.Index(agents.filter { $0.host == host })
+        parentTreeCache.index(on: host, in: agents)
     }
+
+    /// "Move Under Lead…", or "Choose Parent…" when any live session can be one (#7938).
+    var parentMenuTitle: String { sessionRefsOn ? SessionParents.chooseParent : SessionParents.moveUnderLead }
 
     /// The leads a picker lists for `child` (nil in New Session), on `host`, this folder's first.
     func leadChoices(for child: Agent?, on host: MachineRef, folder: URL?) -> [SessionParents.Choice] {
-        SessionParents.choices(for: child, folder: folder, in: agents.filter { $0.host == host })
+        parentTreeCache.choices(for: child, on: host, folder: folder, anyRole: sessionRefsOn, in: agents)
     }
 
     /// Why `child` cannot go under `lead`, from the cache: nil when it can.
-    func parentRefusal(moving child: Agent, under lead: Agent) -> SessionParents.Refusal? {
+    /// `childHeight` is the drag's, when it has it.
+    func parentRefusal(moving child: Agent, under lead: Agent, childHeight: Int? = nil) -> SessionParents.Refusal? {
         guard lead.host == child.host else { return .notLead(SessionParents.title(lead)) }
-        return parentIndex(on: child.host).refusal(moving: child, under: lead)
+        return parentIndex(on: child.host).refusal(moving: child, under: lead, anyRole: sessionRefsOn,
+                                                   childHeight: childHeight)
     }
 
     /// The lead a session sits under now, when its parent names one the list holds.
@@ -49,20 +104,23 @@ extension AppModel {
     /// The lead New Session has chosen, while it is still a live lead on the form's host.
     var draftLead: Agent? {
         guard sessionParentsOn, let id = draftParentID, let lead = work.agent(id),
-              SessionParents.isLead(lead), lead.host == draftHost else { return nil }
+              sessionRefsOn ? SessionParents.isEligibleParent(lead) : SessionParents.isLead(lead),
+              lead.host == draftHost else { return nil }
         return lead
     }
 
     /// Whether New Session offers the Lead chip: the flag, a host that says it, and a lead.
     var offersDraftLead: Bool {
         sessionParentsOn && host(draftHost, has: Capability.agentsParent1)
-            && agents.contains { $0.host == draftHost && SessionParents.isLead($0) }
+            && agents.contains { $0.host == draftHost && (sessionRefsOn ? SessionParents.isEligibleParent($0) : SessionParents.isLead($0)) }
     }
 
     /// Starts a drag of a row (#7539): the rows that go with it are held until the button is up.
     func beginParentDrag(_ agent: Agent) {
-        let under = parentIndex(on: agent.host).descendants(of: agent.id).filter { $0.state != .archived }
-        parentDrag = ParentDrag(id: agent.id, subtree: Set(under.map(\.id)).union([agent.id]), carried: under.count)
+        let index = parentIndex(on: agent.host)
+        let under = index.descendants(of: agent.id).filter { $0.state != .archived }
+        parentDrag = ParentDrag(id: agent.id, subtree: Set(under.map(\.id)).union([agent.id]), carried: under.count,
+                                height: index.height(of: agent.id))
         // A drag that ends outside every target says nothing: the button coming up ends it.
         Task { @MainActor [weak self] in
             while NSEvent.pressedMouseButtons & 1 != 0 { try? await Task.sleep(for: .milliseconds(150)) }

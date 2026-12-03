@@ -1,10 +1,11 @@
 // Part of the Store (#5384): machines.
-import type { MachineRef, KeptRequest, ProviderID, StartedMachinePreview } from "../../protocol/generated";
+import type { MachineRef, MachineSetupStepID, KeptRequest, ProviderID, StartedMachinePreview } from "../../protocol/generated";
 import { CallFailed } from "../../wire/link";
 import { describe } from "../errors";
 import { log } from "../../log";
 import { canJoin, type MachineJoin, type MachineMaking } from "../machineRow";
 import type { Store } from "../store";
+import { mergeHostRows, startReplaces } from "../hostNotes";
 import { machineRows, type NewMachineDraft } from "./shared";
 import { replacedNote } from "../warmPools";
 import { go } from "../../route";
@@ -13,9 +14,11 @@ export const machinesMethods = {
   async startHost(this: Store, host: string): Promise<void> {
     if (this.hostsBeingStarted.value.includes(host)) return;
     this.hostsBeingStarted.value = [...this.hostsBeingStarted.value, host];
+    const asked = this.hostNoteGeneration;
     try {
       const row = await this.link.call("machines/start", { host: host as MachineRef });
-      this.takeHostRow(row);
+      // A note heard while the start was out is newer than the snapshot it returns (#8205).
+      if (startReplaces(this.hostNotes, row.id, asked)) this.takeHostRow(row);
     } catch (error) {
       log("call.failed", error instanceof CallFailed ? error.code : undefined);
       this.say(describe(error));
@@ -70,7 +73,8 @@ export const machinesMethods = {
         const note = claimed.fromPool ? replacedNote(claimed.pool ?? "the pool") : claimed.note;
         if (note) this.machinePoolNotes.value = { ...this.machinePoolNotes.value, [name]: note };
       } else {
-        const made = await this.link.call("providers/create", { id: draft.provider as ProviderID, name: draft.name, options: draft.options });
+        const made = await this.link.call("providers/create", { id: draft.provider as ProviderID, name: draft.name, options: draft.options,
+          ...(draft.projects?.length ? { projects: draft.projects } : {}) });
         if (made.workspace.state === "failed") {
           drop(making);
           refused(made.workspace.reason || `Could not make ${made.workspace.name}.`);
@@ -103,9 +107,9 @@ export const machinesMethods = {
     }
   },
   /** Try Again on a machine's set-up (#5354): runs the failed step and the ones after it. */
-  async retrySetup(this: Store, host: string): Promise<void> {
+  async retrySetup(this: Store, host: string, step?: MachineSetupStepID): Promise<void> {
     try {
-      await this.link.call("machines/retrySetup", { host: host as MachineRef });
+      await this.link.call("machines/retrySetup", { host: host as MachineRef, ...(step ? { step } : {}) });
     } catch (error) {
       this.say(describe(error));
     }
@@ -159,8 +163,9 @@ export const machinesMethods = {
   /** A person's labels on a machine's page (#5284), which replace the ones it had; the list is read again after. */
   async setMachineLabels(this: Store, host: string, labels: string[]): Promise<boolean> {
     try {
+      const asked = this.hostNoteGeneration;
       await this.link.call("machines/setLabels", { machines: [host as MachineRef], set: labels });
-      this.takeHosts(machineRows(await this.link.call("machines/list", {})));
+      this.takeHosts(mergeHostRows(machineRows(await this.link.call("machines/list", {})), this.hosts.peek(), this.hostNotes, asked));
       return true;
     } catch (error) {
       this.say(describe(error));

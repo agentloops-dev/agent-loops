@@ -283,6 +283,8 @@ var toolsBriefSkips = map[string]string{
 	"list_stores":            "its own description: only work on the app's own stores uses it",
 	"list_resources":         "lease_resource's description; the declared resources are in the brief",
 	"meeting_notes":          "meetingNotesBrief, said only to a meeting's session (#7583)",
+	"publish_artifact":       "artifactsBrief, said only where the folder's project keeps artifacts for the person (#5959)",
+	"read_artifacts":         "artifactsBrief, said only where the folder's project keeps artifacts for the person (#5959)",
 }
 
 // Every tool this host can list is named in the brief, or skipped above with a reason, so a

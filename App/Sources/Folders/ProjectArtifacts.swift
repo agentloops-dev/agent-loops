@@ -5,6 +5,18 @@ extension AppModel {
     var artifactFeaturesOn: Bool {
         (try? userScope.settings?.artifactFeatures?.decode(DaemonAPI.ArtifactFeatures.self))?.artifacts == true
     }
+
+    /// The owned documents that a prompt in this folder can attach (#7995), asked of the
+    /// machine the session or the draft is on. Empty with the artifacts feature off, or when
+    /// that machine does not answer: the @ list then shows files only.
+    func ownedDocuments(forAgent agentID: UUID?, folder: URL) async -> [DaemonAPI.OwnedDocument] {
+        guard artifactFeaturesOn else { return [] }
+        let client = agentID.map { client(forAgent: $0) } ?? draftHostClient
+        let list = try? await client.call(DaemonAPI.Method.artifactsOwned,
+                                          DaemonAPI.OwnedDocumentsAsk(folder: folder),
+                                          returning: DaemonAPI.OwnedDocumentList.self)
+        return list?.documents ?? []
+    }
 }
 
 struct ProjectArtifactsSetting: View {

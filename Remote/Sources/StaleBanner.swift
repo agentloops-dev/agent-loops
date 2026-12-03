@@ -32,6 +32,16 @@ struct StaleBanner: View {
             // last knew, so the one thing to do is said here, on every screen.
             PaneBanner(tone: .attention, symbol: "qrcode.viewfinder", line: "Scan the code on your Mac to connect")
                 .paneBannerInset()
+        } else if let refusal = model.controlPlaneRefusalLine, model.isStale, model.controlPlaneGone {
+            // The hosted account was deleted (`gone`, #7626): no Try Again, because the app
+            // tries once a day by itself, and Connect to Another…, which lets this pairing
+            // go and asks for a new code, as the window's `ControlAwayStrip` offers its sheet.
+            let read = model.lastReadAt
+            LastUpdateTimeline(read: read ?? .distantPast) { now in
+                PaneBanner(tone: .attention, line: LastUpdate.banner(refusal, read: read, now: now),
+                      primary: StripButton(title: ConnectAnother.Words.connect) { model.connectAnother() })
+            }
+            .paneBannerInset()
         } else if let refusal = model.controlPlaneRefusalLine, model.isStale {
             // The control plane's address refused (suspended, over a plan's limit): a
             // fault to act on, not a Mac asleep (#3153). Its account page, when it names

@@ -913,11 +913,13 @@ public extension DaemonAPI {
         public var folder: String
         public var epic: LineageNode?
         public var level: String?
+        public var blocked: Bool?
 
-        public init(folder: String, epic: LineageNode? = nil, level: String? = nil) {
+        public init(folder: String, epic: LineageNode? = nil, level: String? = nil, blocked: Bool? = nil) {
             self.folder = folder
             self.epic = epic
             self.level = level
+            self.blocked = blocked
         }
     }
 
@@ -927,13 +929,33 @@ public extension DaemonAPI {
         public var place: Int
         public var reasons: [String]
         public var onHold: Bool
+        public var ready: Bool?
+        public var waitsFor: [ForgeNextWait]?
+        public var ownKey: [String]?
 
-        public init(item: ForgeItem, place: Int, reasons: [String] = [], onHold: Bool = false) {
+        public init(item: ForgeItem, place: Int, reasons: [String] = [], onHold: Bool = false,
+                    ready: Bool? = nil, waitsFor: [ForgeNextWait]? = nil, ownKey: [String]? = nil) {
             self.item = item
             self.place = place
             self.reasons = reasons
             self.onHold = onHold
+            self.ready = ready
+            self.waitsFor = waitsFor
+            self.ownKey = ownKey
         }
+    }
+
+    struct ForgeNextWait: Codable, Sendable, Hashable {
+        public var ref: String
+        public var title: String
+        public var why: String
+        public var workedOn: [ForgeNextWorker]
+    }
+
+    struct ForgeNextWorker: Codable, Sendable, Hashable {
+        public var kind: String
+        public var ref: String
+        public var name: String
     }
 
     /// The rows, at most 100, when they were read, and the forges that could not be read.

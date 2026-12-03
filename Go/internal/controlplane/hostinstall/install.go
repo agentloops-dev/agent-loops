@@ -75,6 +75,9 @@ type Installer struct {
 	NodeDist string
 	// Log says what went wrong that an install goes on without: a toolset. Nil: nothing.
 	Log func(format string, args ...any)
+	// NoRuntimes is InstallWithCode on a machine whose environment runs no sessions (#8086):
+	// install.sh gets --no-runtimes and installs the host only.
+	NoRuntimes bool
 	// SSH is the ssh to run: "" is AGENTS_SSH, else DefaultSSH.
 	SSH string
 	// ConfigFile is an ssh config for tests, given with -F: "" is AGENTS_SSH_CONFIG,
@@ -653,7 +656,8 @@ const fetchFailed = 90
 // such as a codespace through gh (#3497): over ssh, checked against knownHosts as
 // StartDaemon checks it, the server fetches install.sh from the address and pin that code
 // names, and runs it with code, as the join command does. It has no tunnel: the server
-// dials that address itself. Progress says setUp, then started.
+// dials that address itself. With NoRuntimes, install.sh installs the host only (#8086).
+// Progress says setUp, then started.
 func (i *Installer) InstallWithCode(ctx context.Context, destination, knownHosts, code, name string) error {
 	parsed, err := controllink.ParseCode(code)
 	if err != nil || !parsed.Host {
@@ -665,8 +669,12 @@ func (i *Installer) InstallWithCode(ctx context.Context, destination, knownHosts
 	}
 	defer done()
 	i.progress(name, "setUp")
+	flags := ""
+	if i.NoRuntimes {
+		flags = "--no-runtimes "
+	}
 	script := `f=$(mktemp) || exit 1; ` + controllink.FetchScript(parsed.URL, parsed.Pin) + ` -o "$f" || { rm -f "$f"; exit ` +
-		strconv.Itoa(fetchFailed) + `; }; sh "$f" ` + quote(code) + ` ` + quote(name) + `; s=$?; rm -f "$f"; exit $s`
+		strconv.Itoa(fetchFailed) + `; }; sh "$f" ` + flags + quote(code) + ` ` + quote(name) + `; s=$?; rm -f "$f"; exit $s`
 	out, err := (installer{ssh}).run(ctx, script)
 	if err == nil && out.status == fetchFailed {
 		return fmt.Errorf("%s couldn’t reach the control plane at %s. It joins over that address, with no tunnel, so it has to be one the internet reaches.",

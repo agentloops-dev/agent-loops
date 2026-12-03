@@ -161,7 +161,7 @@ func (d *Daemon) queueDocument(root *os.Root, doc documentCheckout, cursor docum
 				ask.Revision = &revision
 			}
 		}
-	} else if err := excludeOwnedDocuments(doc.root); err != nil {
+	} else if err := excludeOwnedDocuments(doc.root, store.FolderPath(doc.ask.Folder)); err != nil {
 		return err
 	}
 	ask.Layer = &wire.ArtifactLayerPut{Title: filepath.Base(ask.Path), MediaType: documentMediaType(ask.Path), Data: data}
@@ -263,7 +263,10 @@ func (d *Daemon) sendQueuedDocument(ctx context.Context, name, key string) error
 	return os.Remove(filepath.Join(d.documentOutbox(), name))
 }
 
-func excludeOwnedDocuments(root string) error {
+// excludeOwnedDocuments keeps owned documents out of Git. A linked worktree shares its
+// exclude file with the joined folder's repository (#7995), so that file may be in the
+// folder as well as in the root.
+func excludeOwnedDocuments(root, folder string) error {
 	name, err := git(root, "rev-parse", "--path-format=absolute", "--git-path", "info/exclude")
 	if err != nil {
 		if _, statErr := os.Stat(filepath.Join(root, ".git")); os.IsNotExist(statErr) {
@@ -271,7 +274,7 @@ func excludeOwnedDocuments(root string) error {
 		}
 		return err
 	}
-	if !inScope(name, []string{root}) {
+	if !inScope(name, []string{root, folder}) {
 		return errors.New("git exclude file is outside the document folder")
 	}
 	const pattern = "/.agents/artifacts/"

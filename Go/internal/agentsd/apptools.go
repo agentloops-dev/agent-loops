@@ -108,6 +108,8 @@ func appToolCalls() []appTool {
 		{"estimate_issue", (*Daemon).estimateIssueTool},
 		{"conflict_risk_analysis", (*Daemon).conflictRiskTool},
 		{"list_stores", (*Daemon).listStoresTool},
+		{"publish_artifact", (*Daemon).publishArtifact},
+		{"read_artifacts", (*Daemon).readArtifacts},
 		{"commit_trailers", (*Daemon).commitTrailersTool},
 		{"set_ci_secret", (*Daemon).setCISecret},
 		{"set_ci_variable", (*Daemon).setCIVariable},

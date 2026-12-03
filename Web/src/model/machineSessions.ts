@@ -1,5 +1,5 @@
 // One count of a machine's sessions (#5488, specs/machine-sessions), as `MachineSessions` in
-// AgentsKitCore: the sidebar line ("N running") and the machine's page ("N sessions · M running",
+// AgentsKitCore: the sidebar line ("N running", else "N waiting", else "Idle") and the machine's page ("N sessions · M running",
 // the groups) both read it, so the two never disagree. A stopped or offline machine's list is the
 // last one it sent, so it counts as last known.
 import type { Agent } from "../protocol/generated";
@@ -14,6 +14,8 @@ export interface MachineSessions {
   total: number;
   /** Sessions with status Working. */
   running: number;
+  /** Sessions waiting for the person, a free place or an event. */
+  waiting: number;
 }
 
 export const machineSessionGroups: readonly MachineSessionGroup[] = ["working", "waiting", "done"];
@@ -36,7 +38,10 @@ export function machineSessions(agents: readonly Agent[]): MachineSessions {
     if (group) groups[group].push(agent);
   }
   for (const list of Object.values(groups)) list.sort((a, b) => (a.lastActivityAt < b.lastActivityAt ? 1 : a.lastActivityAt > b.lastActivityAt ? -1 : 0));
-  return { groups, total: groups.working.length + groups.waiting.length + groups.done.length, running: groups.working.length };
+  return {
+    groups, total: groups.working.length + groups.waiting.length + groups.done.length,
+    running: groups.working.length, waiting: groups.waiting.length,
+  };
 }
 
 /**
@@ -64,9 +69,11 @@ export function machineSessionCounts(agents: readonly Agent[]): MachineSessionCo
 /** Sessions work or wait there. */
 export const isBusy = (counts: MachineSessionCounts | undefined): boolean => !!counts && counts.working + counts.waiting > 0;
 
-/** The sidebar's line under an online machine: "3 running", or "Idle". */
-export function runningLineOf(counts: { running: number }): string {
-  return counts.running > 0 ? `${counts.running} running` : "Idle";
+/** The sidebar's line under an online machine: "3 running", else "2 waiting", else "Idle" (#8205). */
+export function runningLineOf(counts: { running: number; waiting?: number }): string {
+  if (counts.running > 0) return `${counts.running} running`;
+  if ((counts.waiting ?? 0) > 0) return `${counts.waiting} waiting`;
+  return "Idle";
 }
 
 /** The page's header: "7 sessions · 2 running". */

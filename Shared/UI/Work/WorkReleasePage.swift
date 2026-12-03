@@ -117,22 +117,10 @@ struct WorkReleasePage: View {
     // MARK: Toolbar
 
     #if os(macOS)
-    /// *Releases › v0.42.0* (Releases opens the list), then ↑ *2 of 28* ↓ and Refresh (note 22).
+    /// ↑ *2 of 28* ↓ and Refresh (note 22). No trail (#5789): the sidebar opens the list, and Back
+    /// and Forward follow the window's history.
     @ToolbarContentBuilder
     private var toolbar: some ToolbarContent {
-        ToolbarItem(placement: .navigation) {
-            HStack(spacing: 4) {
-                Button(WorkList.Kind.release.title) { model.showWork(WorkPlace(kind: .release)) }
-                    .buttonStyle(.plain)
-                    .foregroundStyle(.secondary)
-                    .help("All releases")
-                Image(icon: "chevron.compact.right").foregroundStyle(.tertiary).accessibilityHidden(true)
-                Text(tag).fontWeight(.semibold).monospacedDigit()
-            }
-            .appText(.reading)
-            .lineLimit(1)
-            .fixedSize()
-        }
         ToolbarSpacer(.flexible)
         ToolbarItemGroup(placement: .primaryAction) {
             if let n = model.workNeighbours {

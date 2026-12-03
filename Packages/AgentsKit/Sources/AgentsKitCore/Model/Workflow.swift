@@ -99,6 +99,9 @@ public struct Workflow: Codable, Hashable, Sendable, Identifiable {
     /// Whether an active broadcast queues agent starts in its folder.
     public var holdStarts: Bool?
     public var holdStartsExceptHigh: Bool?
+    /// From the file's `priority:` (#8047): every session a run starts is started with it, as
+    /// `start_session` sets one, so it wins over the session's issue. `nil` is none.
+    public var priority: SessionPriority?
     /// SHA-256 of the bytes this was read from, or nil when it was not read from a file.
     /// What runs is this copy, so it is this digest that must be the approved one, not
     /// the digest of whatever the file holds when it fires (security review). The
@@ -108,7 +111,7 @@ public struct Workflow: Codable, Hashable, Sendable, Identifiable {
     private enum CodingKeys: String, CodingKey {
         case workflowID, folder, name, triggers, mode, prompt, problem, unknownFields, settings,
              cooldown, hours, enabled, archived, runsOn, whenDone, continueWhenBack, muted, to, until, endMessage, holdStarts,
-             holdStartsExceptHigh
+             holdStartsExceptHigh, priority
     }
 
     /// Whether it is put away.
@@ -221,8 +224,11 @@ public struct Workflow: Codable, Hashable, Sendable, Identifiable {
         guard !supported.isEmpty || triggers.isEmpty else { return triggers[0].summary }
         let triggerPart = runsOnlyByHand ? Self.byHandSummary
             : supported.map(\.summary).joined(separator: ", and ")
-        var base = "\(triggerPart), \(mode.summary)"
+        var base = "\(triggerPart), \(to?.summary ?? mode.summary)"
         if let cooldownPart { base += ", \(cooldownPart)" }
+        // A labelled workflow (`to:`, #7889) messages the sessions it matches and starts
+        // no agent, so, as for `triggering`, the row does not say its settings.
+        guard to == nil else { return base }
         // A `triggering` workflow never starts an agent — it resumes the one that set
         // it off — so it never applies a setting, and a row saying "in plan mode" about
         // one would be a false statement in the one place this feature exists to make
@@ -244,6 +250,17 @@ public struct WorkflowTo: Codable, Hashable, Sendable {
     public var runtime: String?
     public var account: String?
     public var eventCredential: Bool?
+
+    /// Who a labelled workflow's message goes to, as its row says it (#7889):
+    /// `to sessions labelled ops and oncall, not labelled bot`.
+    public var summary: String {
+        var words = labels.isEmpty ? "to the sessions it matches"
+            : "to sessions labelled \(labels.formatted(.list(type: .and)))"
+        if let notLabels, !notLabels.isEmpty {
+            words += ", not labelled \(notLabels.formatted(.list(type: .or)))"
+        }
+        return words
+    }
 }
 
 /// The host's count and times for one labelled workflow broadcast.
@@ -258,6 +275,14 @@ public struct WorkflowBroadcastStatus: Codable, Hashable, Sendable, Identifiable
     public var endedAt: Date?
     public var endedBy: String?
     public var endTold: Int?
+
+    /// When it ends, as its row says it (#7889): only the time when it ends on the day it
+    /// started, else the day as well, so a next-day end does not read as the start time.
+    public func endsAtWords(calendar: Calendar = .current) -> String {
+        calendar.isDate(endsAt, inSameDayAs: startedAt)
+            ? endsAt.formatted(date: .omitted, time: .shortened)
+            : endsAt.formatted(date: .abbreviated, time: .shortened)
+    }
 }
 
 /// A workflow, plus what the app knows about it that its file cannot say.

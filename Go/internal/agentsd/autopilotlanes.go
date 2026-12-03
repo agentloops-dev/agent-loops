@@ -18,7 +18,10 @@ import (
 // the folder's helper limits, its open-PR limit and the machine's capacity; at most one lane a
 // run; a ready child of an open epic with no lead gets a lane too when the epic needs no lead (#5944); in mode high only an issue of priority high. A linux-ok issue goes to a Linux machine
 // that is online, else the project's machine that Auto picks when it has several (#5876), else
-// this one; a start that fails there runs here.
+// this one; a start that fails there runs here. While the folder's main pause stands (the paused
+// "main" row that autopilotLeads writes, #5902), it starts no lane and waits with "main red"; a
+// stray child of an epic whose row is paused (over budget, or its lead keeps stopping) gets none
+// (#8111).
 
 // autopilotLaneLabel is the label a lane has besides its issue's number.
 const autopilotLaneLabel = "lane"
@@ -28,9 +31,11 @@ const autopilotLanePersona = "software-engineer"
 
 // autopilotLanes is a run's part for lanes in one folder.
 func (d *Daemon) autopilotLanes(ctx context.Context, folder string, mode wire.AutopilotMode) {
+	d.autopilotRepair(folder)
 	next, err := d.forgeNext(ctx, wire.ForgeNextRequest{Folder: folder})
 	if err != nil {
 		log.Printf("autopilot: %s: %v", folder, err)
+		d.autopilotSetQuiet(folder, true, "forge/next could not be read")
 		return
 	}
 	var cands []wire.ForgeNextRow
@@ -40,6 +45,7 @@ func (d *Daemon) autopilotLanes(ctx context.Context, folder string, mode wire.Au
 		}
 	}
 	if len(cands) == 0 {
+		d.autopilotSetQuiet(folder, true, "")
 		return
 	}
 	standing := d.autopilotStanding(ctx, folder)
@@ -53,39 +59,54 @@ func (d *Daemon) autopilotLanes(ctx context.Context, folder string, mode wire.Au
 			}
 			continue
 		}
-		if epic, ok := d.autopilotStray(ctx, r.Item); ok {
+		if epic, ok := d.autopilotStray(ctx, folder, r.Item); ok {
 			top, why = &r, "child of "+epic+", which has no lead"
 			break
 		}
 	}
 	if top == nil {
+		d.autopilotSetQuiet(folder, true, "")
 		return
 	}
-	room := autopilotRoom{limit: d.helperLimitRefusal(folder) != "", capacity: d.capacityLevel()}
-	room.openPRs, room.prLimit = d.autopilotOpenPRs(ctx, folder)
+	// The recorded pause, not a fresh read of CI: it holds across a restart, as the leads read it.
+	room := autopilotRoom{limit: d.helperLimitRefusal(folder) != "", capacity: d.capacityLevel(),
+		mainRed: d.autopilotRowState(folder, autopilotMainRef) == wire.AutopilotRowStatePaused}
+	if !room.mainRed {
+		room.openPRs, room.prLimit = d.autopilotOpenPRs(ctx, folder)
+	}
 	row := wire.AutopilotRow{Ref: top.Item.Node.Ref, Kind: wire.AutopilotRowKindLane, State: wire.AutopilotRowStateWaiting, Reason: room.wait()}
 	if row.Reason != "" && why != "" {
 		row.Reason += "; " + why
 	}
-	if row.Reason == "" {
-		id, err := d.autopilotStartLane(ctx, folder, top.Item)
+	quiet := ""
+	if row.Reason != "" {
+		quiet = room.skipWait()
+	} else {
+		id, machine, err := d.autopilotStartLane(ctx, folder, top.Item)
 		if err != nil {
 			_, row.Reason = errMessage(err)
 			row.Reason = "start failed: " + row.Reason
+			quiet = row.Reason
 		} else {
 			row.State, row.Reason, row.Session = wire.AutopilotRowStateStarted, why, id
+			if id != nil {
+				d.autopilotRecordStart(folder, wire.AutopilotLogKindStartedLane, top.Item.Node.Ref, wire.AutopilotRowKindLane, *id, top.Place, machine)
+			}
 		}
 	}
 	if err := d.autopilotNote(folder, row); err != nil {
 		log.Printf("autopilot: %s: %v", folder, err)
 	}
+	d.autopilotSetQuiet(folder, true, quiet)
 }
 
 // autopilotStray says whether a ready child of an open epic gets a lane with no lead (#5944): the
 // epic has no lead and does not need one, because the child is its only ready child and no other
-// open child waits for it. It returns the epic's ref.
-func (d *Daemon) autopilotStray(ctx context.Context, child wire.ForgeItem) (string, bool) {
-	if child.Parent == nil || d.leadOf(wire.ForgeItem{Node: *child.Parent}) != nil {
+// open child waits for it. An epic whose row is paused (over budget, or its lead keeps stopping)
+// gets no lane (#8111). It returns the epic's ref.
+func (d *Daemon) autopilotStray(ctx context.Context, folder string, child wire.ForgeItem) (string, bool) {
+	if child.Parent == nil || d.leadOf(wire.ForgeItem{Node: *child.Parent}) != nil ||
+		d.autopilotRowState(folder, child.Parent.Ref) == wire.AutopilotRowStatePaused {
 		return "", false
 	}
 	epic, children, standing, err := d.forgePlanRead(ctx, "autopilot", *child.Parent)
@@ -172,7 +193,7 @@ func autopilotLaneRequest(folder string, issue wire.ForgeItem, start *wire.Forge
 }
 
 // autopilotStartLane starts the lane on the machine its issue calls for, else here.
-func (d *Daemon) autopilotStartLane(ctx context.Context, folder string, issue wire.ForgeItem) (*wire.UUID, error) {
+func (d *Daemon) autopilotStartLane(ctx context.Context, folder string, issue wire.ForgeItem) (*wire.UUID, string, error) {
 	var start *wire.ForgeStart
 	if detail, err := d.forgeItem(ctx, issue.Node.Kind, wire.ForgeItemRequest{Node: issue.Node}); err == nil {
 		start = detail.Start
@@ -184,17 +205,17 @@ func (d *Daemon) autopilotStartLane(ctx context.Context, folder string, issue wi
 		out, err := d.askWorkspaces("", sessionOnMachine, wire.MachineSessionStart{Host: machine, Start: moved})
 		var id wire.UUID
 		if err == nil && json.Unmarshal(out, &id) == nil && id != "" {
-			return &id, nil
+			return &id, machine, nil
 		}
 		if err != nil {
 			log.Printf("autopilot: %s: start on %s: %v", folder, machine, err)
 		}
 	}
-	id, err := d.startFor(r, startedBy{owner: wire.SessionLabelOwnerAgent})
+	id, err := d.startWithinLimits(folder, r)
 	if err != nil {
-		return nil, err
+		return nil, "", err
 	}
-	return &id, nil
+	return &id, "", nil
 }
 
 // autopilotMachineFor is the other machine a lane goes to, and the folder there: for a linux-ok

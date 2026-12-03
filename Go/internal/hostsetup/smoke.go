@@ -15,8 +15,10 @@ import (
 	"github.com/agentloops-dev/agent-loops/Go/wire"
 )
 
-// SmokePrompt is what step 8 asks: a short answer, then the app's own end-of-turn call.
-const SmokePrompt = "This is a check that this machine can run you. Reply with one short sentence that says hello, then call finish_turn. Do not read or change any file."
+// SmokePrompt is what step 8 asks: a short answer, with no tool call. It once asked for
+// finish_turn, which the host does not serve; Grok looked for it and stopped on a permission
+// card (#8023).
+const SmokePrompt = "This is a check that this machine can run you. Reply with one short sentence that says hello and then stop. Call no tool. Do not read or change any file."
 
 // SmokeTimeout is how long step 8 waits for the answer (the spec: 2 minutes).
 const SmokeTimeout = 2 * time.Minute

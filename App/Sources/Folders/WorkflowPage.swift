@@ -463,6 +463,42 @@ struct WorkflowPage: View {
             hours(summary)
             whenDone(summary)
             continueWhenBack(summary)
+            priority(summary)
+        }
+    }
+
+    /// The priority of the sessions its runs start (#8047), with a menu that writes
+    /// `priority:` into the file. Not for a triggering or labelled workflow: neither starts
+    /// a session of its own.
+    @ViewBuilder
+    private func priority(_ summary: WorkflowSummary) -> some View {
+        if summary.workflow.mode != .triggering, summary.workflow.to == nil {
+            let current = summary.workflow.priority
+            HStack(alignment: .firstTextBaseline, spacing: 8) {
+                Image(icon: "arrow.up.and.down")
+                    .appText(.fine)
+                    .foregroundStyle(.secondary)
+                note(SessionPriorityWords.workflowSentence(current))
+                Spacer(minLength: 12)
+                Picker(SessionPriorityWords.menu, selection: Binding(
+                    get: { current },
+                    set: { chosen in
+                        guard chosen != current else { return }
+                        Task {
+                            await model.setWorkflowSettings(summary, summary.workflow.settings,
+                                                            priority: chosen?.rawValue ?? "none")
+                        }
+                    })) {
+                    Text(SessionPriorityWords.workflowTitle(nil)).tag(SessionPriority?.none)
+                    ForEach(SessionPriority.allCases, id: \.self) { choice in
+                        Text(SessionPriorityWords.workflowTitle(choice)).tag(SessionPriority?.some(choice))
+                    }
+                }
+                .labelsHidden()
+                .pickerStyle(.menu)
+                .fixedSize()
+                .disabled(summary.workflow.settingsLocked)
+            }
         }
     }
 

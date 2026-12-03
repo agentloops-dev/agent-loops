@@ -2,6 +2,7 @@ package controlplane
 
 import (
 	"context"
+	"crypto/sha256"
 	"encoding/json"
 	"errors"
 	"strings"
@@ -139,23 +140,66 @@ func (s *Service) putBuildsDays(ctx context.Context, dir string, sent []wire.Bui
 			}
 			continue
 		}
+		// A day whose runs are as last written is not encoded or written again, with its
+		// fsync (#8201). The hash is of the runs, not of the stamp; a restart writes each day
+		// once more.
+		key := dir + d.Day + ".json"
+		raw, err := json.Marshal(runs)
+		if err != nil {
+			return err
+		}
+		sum := sha256.Sum256(raw)
+		if s.buildsWritten.same(key, sum) {
+			continue
+		}
 		data, err := encodeBuildsDay(runs, now)
 		if err != nil {
 			return err
 		}
-		if _, err := s.cfg.Store.Put(ctx, dir+d.Day+".json", data, store.Always); err != nil {
+		if _, err := s.cfg.Store.Put(ctx, key, data, store.Always); err != nil {
+			s.buildsWritten.forget(key)
 			return err
 		}
+		s.buildsWritten.note(key, sum)
 	}
 	return nil
+}
+
+// buildsWritten is the hash of each day object this copy last wrote, bounded: past
+// mostBuildsWritten it starts again, and a day is then written once more.
+type buildsWritten struct {
+	mu   sync.Mutex
+	seen map[string][sha256.Size]byte
+}
+
+const mostBuildsWritten = 4096
+
+func (w *buildsWritten) same(key string, sum [sha256.Size]byte) bool {
+	w.mu.Lock()
+	defer w.mu.Unlock()
+	got, ok := w.seen[key]
+	return ok && got == sum
+}
+
+func (w *buildsWritten) note(key string, sum [sha256.Size]byte) {
+	w.mu.Lock()
+	defer w.mu.Unlock()
+	if w.seen == nil || len(w.seen) >= mostBuildsWritten {
+		w.seen = map[string][sha256.Size]byte{}
+	}
+	w.seen[key] = sum
+}
+
+func (w *buildsWritten) forget(key string) {
+	w.mu.Lock()
+	defer w.mu.Unlock()
+	delete(w.seen, key)
 }
 
 // encodeBuildsDay is a day's runs as stored. Runs are oldest first, so those over buildsDayBytes
 // that the machine sent last go: it sends them again (#7248).
 func encodeBuildsDay(runs []citimings.Run, now time.Time) ([]byte, error) {
-	_, data, err := fitting(runs, buildsDayBytes, func(some []citimings.Run) ([]byte, error) {
-		return records.Encode(storedBuildsDay{Runs: some, At: records.At(now)})
-	})
+	_, data, err := fitting(runs, buildsDayBytes, "runs", storedBuildsDay{Runs: runs[:0], At: records.At(now)})
 	return data, err
 }
 

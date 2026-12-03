@@ -1016,6 +1016,35 @@ type Artifact struct {
 	LatestBranch *string `json:"latestBranch,omitzero"`
 }
 
+// artifacts/agent (#5959): on channel 0, a machine publishes or reads artifacts for one of its sessions, in the project of a folder it joined. Exactly one of put, get, list and versions. The control plane checks the machine's owner, the owner's Artifacts feature flag and the joined folder. A put is authored session:<session>, is a manual capture, and takes the head as its parent.
+type ArtifactAgentAsk struct {
+	// A folder this machine joined to the project that the request names.
+	Folder URL `json:"folder"`
+
+	// The session that asks: the author of a put.
+	Session UUID `json:"session"`
+
+	// Publish a version. No subject, tombstone, parents or resolutionBranch, and not for a bound document: an agent edits a document as its file.
+	Put *ArtifactPut `json:"put,omitzero"`
+
+	Get *ArtifactGet `json:"get,omitzero"`
+
+	List *ArtifactListAsk `json:"list,omitzero"`
+
+	Versions *ArtifactVersionsAsk `json:"versions,omitzero"`
+}
+
+// artifacts/agent's answer: the one field that matches the request.
+type ArtifactAgentResult struct {
+	Put *ArtifactPutResult `json:"put,omitzero"`
+
+	Got *ArtifactGot `json:"got,omitzero"`
+
+	Page *ArtifactListPage `json:"page,omitzero"`
+
+	Versions *ArtifactVersionPage `json:"versions,omitzero"`
+}
+
 type ArtifactBranchHeads struct {
 	Head string `json:"head"`
 
@@ -1754,6 +1783,51 @@ type AutoSkip struct {
 
 	Reason string `json:"reason"`
 }
+
+// The newest Autopilot decisions for a folder (#8185): at most 500 entries, the newest first, covering the last 200 runs. A run that started nothing is one entry, and only when its reason changed.
+type AutopilotLog struct {
+	Entries []AutopilotLogEntry `json:"entries"`
+
+	// When the daemon last wrote the log. The page shows the time of its own read.
+	Updated *Date `json:"updated,omitzero"`
+}
+
+type AutopilotLogEntry struct {
+	// When this decision was recorded.
+	At Date `json:"at"`
+
+	Kind AutopilotLogKind `json:"kind"`
+
+	// Why: `top of forge/next`, `place N in forge/next`, `limit open-prs (7/7)`, `capacity near`, `main red`, or empty when a resume names no reason.
+	Reason string `json:"reason"`
+
+	// The run this decision belongs to. Entries of one run share it, so the last 200 runs stay together.
+	Run Date `json:"run"`
+
+	// The issue or epic, as the forge names it (#123). `main` when the decision is about main. Absent when a skip names no item.
+	Ref *string `json:"ref,omitzero"`
+
+	// Lead or lane. Absent when a skip names no item. `main` is a ref, not a role.
+	Role *AutopilotRowKind `json:"role,omitzero"`
+
+	// The session this decision started. Absent for a skip, a pause or a resume.
+	Session *UUID `json:"session,omitzero"`
+
+	// Its place in forge/next, 1 at the top. Absent when the decision names no rank.
+	Place *int64 `json:"place,omitzero"`
+
+	// The machine a lane started on, when that machine is not this one. Absent otherwise.
+	Machine *string `json:"machine,omitzero"`
+}
+
+// What one Autopilot decision did (#8185).
+type AutopilotLogKind string
+
+const AutopilotLogKindPaused AutopilotLogKind = "paused"
+const AutopilotLogKindResumed AutopilotLogKind = "resumed"
+const AutopilotLogKindSkipped AutopilotLogKind = "skipped"
+const AutopilotLogKindStartedLane AutopilotLogKind = "startedLane"
+const AutopilotLogKindStartedLead AutopilotLogKind = "startedLead"
 
 // What Autopilot starts in a folder (#5898, epic #5897). Off starts nothing; high starts only work whose priority is high; on starts any ready work. Absent is off.
 type AutopilotMode string
@@ -4398,6 +4472,9 @@ type ControlMachine struct {
 
 	// The user who owns the machine (#994).
 	Owner *string `json:"owner,omitzero"`
+
+	// The control plane's own version, when this host's version is older (#8172): Update… (machines/update) brings the host to that build and keeps its enrollment. Absent when the host is as new or newer, when either version is not a semantic version, for a control-only machine, and from an older control plane.
+	UpdateTo *string `json:"updateTo,omitzero"`
 
 	// The machine's capacity level as it last pushed it (#4578, #5374). Absent from a host older than #4578 or before its first look: it counts as ok, last among the ok ones. It can be stale by the host's look interval (15 s) and the push; capacityAt says when it was heard.
 	Capacity *CapacityLevel `json:"capacity,omitzero"`
@@ -7265,7 +7342,7 @@ type ForgeMergeRequest struct {
 	Auto *bool `json:"auto,omitzero"`
 }
 
-// forge/next (#5689): the work that is ready, in one order, at most 100 rows. The top row that is not on hold is the next one to pick up. readAt is when this answer was made; the forge reads in it may be up to the forge cache's minute older. errors says a forge that could not be read, as ForgeList's does; the rows of the others still come.
+// forge/next (#5689): the ready work, or all candidate work when blocked is true, in one order, at most 100 rows. readAt is when this answer was made; the forge reads in it may be up to the forge cache's minute older. errors says a forge that could not be read, as ForgeList's does; the rows of the others still come.
 type ForgeNext struct {
 	Rows []ForgeNextRow `json:"rows"`
 
@@ -7274,16 +7351,18 @@ type ForgeNext struct {
 	Errors []ForgeListError `json:"errors,omitzero"`
 }
 
-// forge/next (#5689): the folder whose work is read. epic (an issue's lineage node) gives only that epic's children, or a standing epic's query (#3661). level epic gives the open epics instead of the issues, in the same order, to choose which epic gets a lead; it takes no epic.
+// forge/next (#5689): the folder whose work is read. epic (an issue's lineage node) gives only that epic's children, or a standing epic's query (#3661). level epic gives the open epics instead of the issues, in the same order, to choose which epic gets a lead; it takes no epic. blocked includes blocked rows for Work Next.
 type ForgeNextRequest struct {
 	Folder string `json:"folder"`
 
 	Epic *LineageNode `json:"epic,omitzero"`
 
 	Level *string `json:"level,omitzero"`
+
+	Blocked *bool `json:"blocked,omitzero"`
 }
 
-// A row of forge/next (#5689): an item that is ready (open, not an epic unless the level is epic, no open blocked by, and not taken: no session on this machine that is not archived is labelled with it, no open pull request fixes it, and it has no assignee), or one that is on hold and otherwise ready. place is its place, 1 first. The order: not on hold first; then priority high, medium, none, low; then size (its size: label, #7034), XS, S, M, L, XL, no size last; then the oldest (createdAt, then the lowest number). A milestone's due date gives no place. reasons are short words for the keys that put it there, as priority high, size S (or no size), and oldest (when its age put it above the next row). onHold says it is on hold: it is never the next one, and its first reason is on hold.
+// A row of forge/next (#5689). In the default view, each row is ready: it is open, not an epic unless the level is epic, has no open blocker, is not taken by a session or an open pull request, and has no assignee. In the blocked view, ready is false when the item has an open blocker. place is its place, 1 first. reasons say why it has this place. onHold says it is on hold. waitsFor lists its open blockers and who works on them. ownKey gives its order keys without inherited keys.
 type ForgeNextRow struct {
 	Item ForgeItem `json:"item"`
 
@@ -7292,6 +7371,32 @@ type ForgeNextRow struct {
 	Reasons []string `json:"reasons"`
 
 	OnHold bool `json:"onHold"`
+
+	Ready bool `json:"ready"`
+
+	WaitsFor []ForgeNextWait `json:"waitsFor"`
+
+	OwnKey []string `json:"ownKey"`
+}
+
+// An open blocker of a forge/next row, and the work or people that hold it.
+type ForgeNextWait struct {
+	Ref string `json:"ref"`
+
+	Title string `json:"title"`
+
+	Why string `json:"why"`
+
+	WorkedOn []ForgeNextWorker `json:"workedOn"`
+}
+
+// A session or open pull request that works on a blocker.
+type ForgeNextWorker struct {
+	Kind string `json:"kind"`
+
+	Ref string `json:"ref"`
+
+	Name string `json:"name"`
 }
 
 // forge/labels, forge/rerun and forge/diff (#3130): the issue or pull request.
@@ -8292,8 +8397,11 @@ type LineageEstimateDates struct {
 
 // An estimate as it was when work started (#3561): lineage/estimate's figures, made from the closed issues that had merged before the start, so it can be set against what the work took when it closes. Dollars, output tokens and working seconds keep the median, and (#4525) the P10 and P90 beside it; the cycle time and the landing date keep the median and the P10 to P90 range, so Reports ▸ Value can say how often the range held the actual.
 type LineageEstimateKept struct {
-	// The start of work it was made for: the history is the issues merged before it.
+	// The start of work for a calculated estimate, or the time the client set the estimate.
 	At Date `json:"at"`
+
+	// Who set this estimate. When present, at is the time they set it.
+	SetBy *string `json:"setBy,omitzero"`
 
 	// level, type or all, as LineageEstimate.matchedBy; absent for an epic and with too few closed issues.
 	MatchedBy *string `json:"matchedBy,omitzero"`
@@ -8764,6 +8872,16 @@ type LineageSessionsOnRequest struct {
 // lineage/sessions (#3899): a session search for #<number> asks for the sessions on that issue, on the issues part-of it (its sub-issues, at most 100) and on the PRs that fix them. The issue is #<number> in the forge repo of each of this machine's folders.
 type LineageSessionsRequest struct {
 	Number int64 `json:"number"`
+}
+
+type LineageSetEpicEstimateRequest struct {
+	Node LineageNode `json:"node"`
+
+	// A positive amount in US dollars.
+	Dollars float64 `json:"dollars"`
+
+	// Hours of work. Zero or more.
+	Hours float64 `json:"hours"`
 }
 
 // A session node's change of state, and when (#4275), as lineage/sync sends it. Only the ref, the state and the time: no title or text (principle 7).
@@ -10504,6 +10622,13 @@ type MachineLastHeard struct {
 	HeardAt *Date `json:"heardAt,omitzero"`
 }
 
+// machines/lastHeardAll (#7368): what each of the caller's offline machines last listed, in one call, by name. heard holds as many as fit in 8 MiB. notAsked counts the machines that did not fit. A client asks machines/lastHeard for one of those when it shows that machine. A machine that answers is not here. The client reads it live.
+type MachineLastHeardAll struct {
+	Heard []MachineLastHeard `json:"heard"`
+
+	NotAsked *int64 `json:"notAsked,omitzero"`
+}
+
 // A machine's LineageForecast in lineage/forecastAll (#5592).
 type MachineLineageForecast struct {
 	Machine MachineRef `json:"machine"`
@@ -10817,6 +10942,9 @@ type MachineSetupWork struct {
 	Repositories []MachineSetupRepository `json:"repositories,omitzero"`
 
 	Clones []string `json:"clones,omitzero"`
+
+	// The runtimes the host installs when the installer names none. On a remote machine this is each runtime that is working on an online Mac of the same person, including one that is out of allowance or still needs a sign-in. An empty list installs none. When the field is absent the installer uses Claude and Codex.
+	Runtimes []string `json:"runtimes,omitzero"`
 }
 
 // machine/status on channel 0 (#691 US4): each agent working or waiting on a person, and the next scheduled workflow.
@@ -11188,6 +11316,12 @@ type Meeting struct {
 
 	// Its segments aged out (90 days): the notes and the action items stay.
 	SegmentsRemoved *bool `json:"segmentsRemoved,omitzero"`
+
+	// The meeting's Markdown file (#8016), relative to its folder, as docs/meetings/<name>.md: its notes and the issues it filed. Chosen at the first write and kept, so a new title or another meeting of the same title never moves or overwrites it. Absent before the first write.
+	NotesFile *string `json:"notesFile,omitzero"`
+
+	// Why the last write of notesFile failed; absent after a write that worked.
+	NotesFileError *string `json:"notesFileError,omitzero"`
 
 	UpdatedAt Date `json:"updatedAt"`
 }
@@ -12515,6 +12649,27 @@ type OutsideAccount struct {
 // The accounts part of the person's settings (#3967), and machine/accounts' answer.
 type OutsideAccounts struct {
 	Accounts []OutsideAccount `json:"accounts"`
+}
+
+// An owned document that a prompt can attach. Attach it as a resource link to its ref; the host checks it out in the session's folder before the prompt goes.
+type OwnedDocument struct {
+	// agents:artifact:<topic>#<id>
+	Ref string `json:"ref"`
+
+	// Its path in the folder, under .agents/artifacts/.
+	Path string `json:"path"`
+
+	Title string `json:"title"`
+}
+
+// artifacts/owned's answer: empty when the folder has no project, the artifacts feature is off or this machine has no access.
+type OwnedDocumentList struct {
+	Documents []OwnedDocument `json:"documents"`
+}
+
+// artifacts/owned (#7995): the owned documents that a prompt in this folder can attach. The folder is a joined folder, or a linked worktree of one.
+type OwnedDocumentsAsk struct {
+	Folder URL `json:"folder"`
 }
 
 // What the host says on a folder's pull request when it merges (#2352): nothing (off, the default), the tokens and time only, or the cost too. Kept in the folder's .agents/folder.json, so the repo's people choose what a public repo publishes.
@@ -14293,14 +14448,17 @@ type ProviderRequest struct {
 	ID *ProviderID `json:"id,omitzero"`
 }
 
-// providers/ssh (#3398): the machine that carries a codespaces provider starts a codespace's agentsd over ssh (`start`), reads its host key (`hostKey`), installs Agents in it with a host code from the control plane (`install`, #3497), or holds an ssh session to it that GitHub counts as use while its machine works (`keepAwake`, renewed each few minutes, and `letSleep`, #4637), with the token it keeps. Its result is ProviderSSHResult.
+// providers/ssh (#3398): the machine that carries a codespaces provider starts a codespace's agentsd over ssh (`start`), reads its host key (`hostKey`), installs Agents in it with a host code from the control plane (`install`, #3497), installs Agents on a machine group's member over the carrying machine's own ssh (`installMember`, #7971, providers.carry/6), or holds an ssh session to it that GitHub counts as use while its machine works (`keepAwake`, renewed each few minutes, and `letSleep`, #4637), with the token it keeps. Its result is ProviderSSHResult.
 type ProviderSSH struct {
 	Provider ProviderID `json:"provider"`
 
 	Op string `json:"op"`
 
-	// install's host code: the codespace runs the control plane's install.sh with it, from the address and pin it names.
+	// install's and installMember's host code: the server runs the control plane's install.sh with it, from the address and pin it names.
 	HostCode *string `json:"hostCode,omitzero"`
+
+	// installMember (#8086): the member's environment runs no sessions, so install.sh gets --no-runtimes and installs the host only, with no runtime, toolset or MCP server.
+	NoRuntimes *bool `json:"noRuntimes,omitzero"`
 
 	Destination string `json:"destination"`
 
@@ -16901,6 +17059,11 @@ type SetupDeliver struct {
 	Made *bool `json:"made,omitzero"`
 }
 
+// setup/open (#7929): the script to open for editing.
+type SetupOpen struct {
+	Script string `json:"script"`
+}
+
 // setup/rootAgain (#7159): read root.sh's result on this machine again.
 type SetupRootAgain struct {
 	// Then run the steps after Root set-up too, as Try Again does after it failed.
@@ -19489,6 +19652,21 @@ type WorkGoalSummary struct {
 	IssueRefs []string `json:"issueRefs,omitzero"`
 
 	Status WorkGoalStatus `json:"status"`
+
+	// The goal's intended outcome as Markdown (#8027). Absent when the host could not read the document.
+	Description *string `json:"description,omitzero"`
+
+	// The rest of the goal's document as Markdown, without its title and intended outcome (#8027). At most 16 KB; absent when the host could not read the document or it has nothing more.
+	Document *string `json:"document,omitzero"`
+
+	// The goal's document as Docs names it (`<forge>:doc:<repo>#<path>`, #8175): a relative link in its Markdown is read against the path after `#`. Absent when the host could not read the document.
+	DocRef *string `json:"docRef,omitzero"`
+
+	// Open issues that are neither on hold nor blocked. Absent when the result is incomplete.
+	ReadyCount *int64 `json:"readyCount,omitzero"`
+
+	// The goal's open issues, in the work order of forge/next (#8027). Each one's blockers are empty.
+	Issues []WorkLaneIssue `json:"issues,omitzero"`
 }
 
 type WorkLaneBlocker struct {
@@ -19515,9 +19693,21 @@ type WorkLaneColumn struct {
 
 	Title string `json:"title"`
 
+	// Open matches that are neither on hold nor blocked. Absent when the result is incomplete.
+	ReadyCount *int64 `json:"readyCount,omitzero"`
+
 	Issues []WorkLaneIssue `json:"issues"`
 
 	Incomplete bool `json:"incomplete"`
+
+	// The lane's rationale as Markdown (#8027). Absent when the host could not read the document.
+	Description *string `json:"description,omitzero"`
+
+	// The rest of the lane's document as Markdown, without its title and rationale (#8027). At most 16 KB; absent when the host could not read the document or it has nothing more.
+	Document *string `json:"document,omitzero"`
+
+	// The lane's document as Docs names it (`<forge>:doc:<repo>#<path>`, #8175): a relative link in its Markdown is read against the path after `#`. Absent when the host could not read the document.
+	DocRef *string `json:"docRef,omitzero"`
 }
 
 type WorkLaneIssue struct {
@@ -19526,12 +19716,33 @@ type WorkLaneIssue struct {
 	Title string `json:"title"`
 
 	Blockers []WorkLaneBlocker `json:"blockers"`
+
+	// The issue's priority, as forge/next reads it (#8027). Absent for none.
+	Priority *string `json:"priority,omitzero"`
+
+	// The issue is on hold (#8027). Absent when it is not.
+	OnHold *bool `json:"onHold,omitzero"`
+
+	// An issue it is blocked by is still open (#8027). Absent when none is.
+	Blocked *bool `json:"blocked,omitzero"`
+
+	// The sessions on this machine that are not archived and work on the issue or are labelled with it, as forge/next counts it taken (#8027). Absent when none.
+	Sessions []WorkLaneSession `json:"sessions,omitzero"`
 }
 
 type WorkLaneName struct {
 	Ref string `json:"ref"`
 
 	Title string `json:"title"`
+}
+
+// A session on an issue of Goals or Lanes (#8027): its id, title and state.
+type WorkLaneSession struct {
+	ID string `json:"id"`
+
+	Title string `json:"title"`
+
+	State AgentState `json:"state"`
 }
 
 // An open epic with no lead, as work/suggest-leads says it (#5458, epic #5457). node, title and url are the epic's; folder is a folder on this machine on its repo; milestone is its name and due its due date (YYYY-MM-DD) where the forge says them. done and total are its children closed and all (0 and 0 for a standing epic, whose plan is a query). high says an open child has the label priority:high, and ui that an open child is a story (a person can see or use it: a client changes); the order says why. start is the new-agent form Start lead fills: the prompt, the labels #<n> and lead, and no worktree. It starts nothing.
@@ -19826,6 +20037,9 @@ type Workflow struct {
 
 	// When true, high-priority sessions can start during this hold.
 	HoldStartsExceptHigh *bool `json:"holdStartsExceptHigh,omitzero"`
+
+	// priority: (#8047): high, medium or low; absent for none. Each session a run starts is started with it, so it wins over the priority the session would take from its issue; set_session_priority on the session still overrides it.
+	Priority *SessionPriority `json:"priority,omitzero"`
 }
 
 type WorkflowApproval struct {
@@ -20170,6 +20384,9 @@ type WorkflowSettingsRequest struct {
 
 	ContinueWhenBack *bool `json:"continueWhenBack,omitzero"`
 
+	// The priority: to write (#8047): high, medium or low; empty or none takes priority: out. Left out means left alone.
+	Priority *string `json:"priority,omitzero"`
+
 	// runs-on: (#1761, FR-034), which replaced hosts:: labels a machine must all have to run it: its id, its os (macos, linux), its provider, and its user's or bot's name. None runs on every machine of each person who turned it on.
 	RunsOn []string `json:"runsOn,omitzero"`
 }
@@ -20313,6 +20530,9 @@ type WorkflowsListRequest struct {
 	Folder *URL `json:"folder,omitzero"`
 
 	Scope *string `json:"scope,omitzero"`
+
+	// Only this workflow of the folder, from the files as last read: no new scan of every folder's workflows (#7888).
+	WorkflowID *string `json:"workflowID,omitzero"`
 }
 
 type WorktreeChoice struct {

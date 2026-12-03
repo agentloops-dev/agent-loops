@@ -722,6 +722,15 @@ printf 'printf "%%s\\n" "$@" > "$HOME/install-args"\n' > "$out"
 	if !strings.Contains(f.logged(), "HostKeyAlias="+hosttunnels.PinnedAlias) {
 		t.Errorf("not checked against the trusted key: %q", f.logged())
 	}
+	// A member whose environment runs no sessions gets the host only (#8086).
+	i.NoRuntimes = true
+	if err := i.InstallWithCode(context.Background(), "cs.fuzzy.main", "cs.fuzzy.main "+hostKey+"\n", code, "fuzzy's"); err != nil {
+		t.Fatal(err)
+	}
+	args, _ = os.ReadFile(filepath.Join(f.home, "install-args"))
+	if string(args) != "--no-runtimes\n"+code+"\nfuzzy's\n" {
+		t.Errorf("install.sh ran with %q", args)
+	}
 
 	f.env["FAKE_CURL_FAIL"] = "1"
 	i = f.installer(&fakeCodes{}, &steps)

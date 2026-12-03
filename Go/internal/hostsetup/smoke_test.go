@@ -320,3 +320,12 @@ func TestSignInSaysEachStateInOrderWhenTheDaemonIsSlow(t *testing.T) {
 		t.Fatalf("states %v, want %v", got, want)
 	}
 }
+
+// #8023: step 8 once told the session to call finish_turn, a tool the host does not serve.
+// Grok looked for it and stopped on a permission card, so setup failed. The prompt must not
+// name a tool.
+func TestSmokePromptNamesNoTool(t *testing.T) {
+	if strings.Contains(SmokePrompt, "finish_turn") || strings.Contains(SmokePrompt, "_") {
+		t.Fatalf("the smoke prompt names a tool: %q", SmokePrompt)
+	}
+}

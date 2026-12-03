@@ -13,6 +13,16 @@ public enum MachineSetupWords {
 
     public static func name(_ step: DaemonAPI.MachineSetupStep) -> String { names[step.id] ?? step.id }
 
+    /// The script a step runs, by its name: `root` for Root set-up, `setup` for Your set-up; nil for
+    /// the others. Its step links to it for editing (#7929).
+    public static func script(_ step: DaemonAPI.MachineSetupStep) -> String? {
+        switch step.id {
+        case "root": "root"
+        case "user": "setup"
+        default: nil
+        }
+    }
+
     /// How many steps are done.
     public static func doneCount(_ setup: DaemonAPI.MachineSetup) -> Int {
         setup.steps.filter { $0.state == .done }.count

@@ -42,6 +42,30 @@ public extension DaemonAPI {
         }
     }
 
+    /// artifacts/owned (#7995): the owned documents that a prompt in this folder can attach.
+    struct OwnedDocumentsAsk: Codable, Hashable, Sendable {
+        public let folder: URL
+
+        public init(folder: URL) { self.folder = folder }
+    }
+
+    /// An owned document, attached by its ref. The host checks it out before the prompt goes.
+    struct OwnedDocument: Codable, Hashable, Sendable {
+        public let ref: String
+        public let path: String
+        public let title: String
+
+        public init(ref: String, path: String, title: String) {
+            self.ref = ref
+            self.path = path
+            self.title = title
+        }
+    }
+
+    struct OwnedDocumentList: Codable, Sendable {
+        public let documents: [OwnedDocument]
+    }
+
     struct ArtifactListPage: Codable, Sendable {
         public let artifacts: [StoredArtifact]
         public let next: String?

@@ -176,6 +176,62 @@ func TestAHostWithoutTheRequiredSetNeedsAnUpdate(t *testing.T) {
 	}
 }
 
+// A host with every capability on an older build is offered Update… (#8172): its row says
+// the control plane's version, and its state stays online, so sessions still start there.
+func TestAnOlderHostIsOfferedTheControlPlanesBuild(t *testing.T) {
+	t.Parallel()
+	p := startPlaneWith(t, store.NewMemory(), controllink.NewPrivateKey(), func(c *Config) {
+		c.Version = "0.19.1-dev.1109+g2fffd8737"
+	})
+	box := p.host("MACHINE-2")
+	_, window := p.client("Window")
+	row := func(version string) wire.ControlMachine {
+		params, _ := json.Marshal(wire.MachineHello{Version: version, Platform: "linux x86_64", MachineID: "MACHINE-2",
+			Capabilities: []string{wire.CapAgents1, wire.CapHostWire1}})
+		if _, err := p.s.methods.HostSaid(box.member.Host, "machine/hello", params); err != nil {
+			t.Fatal(err)
+		}
+		var hosts []wire.ControlMachine
+		must(t, json.Unmarshal(call(t, window, "", "machines/list", map[string]any{}), &hosts))
+		for _, h := range hosts {
+			if string(h.ID) == box.member.Host {
+				return h
+			}
+		}
+		t.Fatal("no row for the host")
+		return wire.ControlMachine{}
+	}
+	if h := row("0.19.1-dev.1035"); deref(h.UpdateTo) != "0.19.1-dev.1109+g2fffd8737" || h.State != "online" {
+		t.Fatalf("an older host: updateTo %v, state %s", h.UpdateTo, h.State)
+	}
+	if h := row("0.19.1-dev.1109+g2fffd8737"); h.UpdateTo != nil {
+		t.Fatalf("a host as new: updateTo %v", *h.UpdateTo)
+	}
+}
+
+func TestUpdateToComparesVersions(t *testing.T) {
+	t.Parallel()
+	for _, c := range []struct {
+		host, plane string
+		older       bool
+	}{
+		{"0.19.1-dev.1035", "0.19.1-dev.1109+g2fffd8737", true},
+		{"0.19.1-dev.1109+gabc", "0.19.1-dev.1109+g2fffd8737", false},
+		{"0.19.1-dev.1200", "0.19.1-dev.1109", false},
+		{"0.19.0", "0.19.1-dev.3", true},
+		{"0.19.1-dev.3", "0.19.1", true},
+		{"0.19.1", "0.19.1-dev.3", false},
+		{"0.9.0", "0.10.0", true},
+		{"v0.18.0", "0.19.0", true},
+		{"", "0.19.0", false},
+		{"0.18.0", "dev", false},
+	} {
+		if got := updateTo(c.host, c.plane) != nil; got != c.older {
+			t.Errorf("updateTo(%q, %q): older %v, want %v", c.host, c.plane, got, c.older)
+		}
+	}
+}
+
 // A client whose list lacks a required capability is answered -32008 with what it is
 // missing, on each call but control/status; one that says no list is not.
 func TestAClientWithoutTheRequiredSetIsToldToUpdate(t *testing.T) {

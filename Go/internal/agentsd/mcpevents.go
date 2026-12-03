@@ -1186,6 +1186,10 @@ func (d *Daemon) pollMCPPages(ctx context.Context, id string, s *mcpSubscription
 	return wait, nil, false
 }
 
+// mcpSignInPatience is how many polls in a row may say "needs a sign-in" before the
+// subscription stops: 10 s, 20 s, 40 s and 80 s of backoff, about 2.5 min.
+const mcpSignInPatience = 5
+
 // mcpPollFailed acts on a failed poll of the subscription s: it retries it later, or stops
 // it. It gives the wait before the next poll and the count of failures in a row. stop is
 // true when the subscription stopped.
@@ -1193,6 +1197,13 @@ func (d *Daemon) mcpPollFailed(id string, s *mcpSubscription, failed *mcpEventsE
 	switch failed.kind {
 	case "transport", "timedOut", "needsSignIn":
 		failures++
+		if failed.kind == "needsSignIn" && failures >= mcpSignInPatience {
+			// A sign-in that stays missing is not a moment's trouble (#8238): the waits on
+			// this server end and say so, not sit out their until_minutes in silence. A new
+			// wait starts it again.
+			d.stopMCP(id, s, wire.MCPTriggerFailureCodeNeedsSignIn, mcpEventsWords(failed, s.server)+fmt.Sprintf(" It was asked %d times.", failures))
+			return wait, failures, true
+		}
 		wait = mcpBackoff(failures)
 		if failed.message != mcpTooMany {
 			d.mcpConns.drop(s.pool)

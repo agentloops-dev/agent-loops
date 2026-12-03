@@ -395,6 +395,32 @@
       }
     },
     {
+      "name": "lineage/setEpicEstimate",
+      "x-capability": "lineage.epic-estimate/1",
+      "tags": [
+        {
+          "name": "web"
+        }
+      ],
+      "paramStructure": "by-name",
+      "params": [
+        {
+          "name": "params",
+          "required": true,
+          "schema": {
+            "$ref": "schema/lineage.schema.json#/definitions/LineageSetEpicEstimateRequest"
+          }
+        }
+      ],
+      "result": {
+        "name": "result",
+        "schema": {
+          "$ref": "schema/lineage.schema.json#/definitions/LineageEstimateKept"
+        }
+      },
+      "description": "Set an open epic's kept estimate in US dollars and hours of work (#8277). Autopilot checks the new estimate on its next run."
+    },
+    {
       "name": "lineage/walk",
       "x-capability": "lineage/1",
       "tags": [

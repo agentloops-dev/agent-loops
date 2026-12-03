@@ -472,7 +472,7 @@ func (b *historyBuilder) close() {
 	if len(lines) == 0 {
 		return
 	}
-	turn := strings.Join(lines, "\n")
+	turn := fitTurn(lines, historyBudget/2)
 	if b.first == nil {
 		b.first = &turn
 		return
@@ -484,6 +484,32 @@ func (b *historyBuilder) close() {
 		b.kept = b.kept[1:]
 		b.dropped++
 	}
+}
+
+// fitTurn is a turn's lines in at most limit runes: when they do not fit, its first line
+// (its request) and as many of its latest as fit, the oldest of them cut from its start,
+// so one long turn is neither read whole nor left out whole (#8256).
+func fitTurn(lines []string, limit int) string {
+	whole := strings.Join(lines, "\n")
+	if len([]rune(whole)) <= limit {
+		return whole
+	}
+	head := []rune(lines[0])
+	if len(head) > limit/4 {
+		head = append(head[:limit/4], '…')
+	}
+	room := limit - len(head) - 64
+	var tail []string
+	for i := len(lines) - 1; i > 0 && room > 0; i-- {
+		r := []rune(lines[i])
+		if len(r)+1 > room {
+			tail = append([]string{"…" + string(r[len(r)-room+1:])}, tail...)
+			break
+		}
+		tail = append([]string{lines[i]}, tail...)
+		room -= len(r) + 1
+	}
+	return string(head) + "\n*Some of this turn's work was left out to fit.*\n" + strings.Join(tail, "\n")
 }
 
 func (b *historyBuilder) document(header string) string {
@@ -570,13 +596,19 @@ func (d *Daemon) readSession(caller wire.UUID, args map[string]json.RawMessage) 
 // history is a session's record as read_session gives it, under header.
 func history(a *wire.Agent, entries []wire.TranscriptEntry, header string) string {
 	// The first turn whole, then from the end back at most historyBytes of the rest
-	// (HistoryLines), so a long session is not read whole.
-	firstEnd := len(entries)
-	for i := 1; i < len(entries); i++ {
-		if entries[i].Kind.UserMessage != nil {
+	// (HistoryLines), so a long session is not read whole. The first turn ends at the
+	// second request: the record can start with the daemon's notes before the first one
+	// (#8256).
+	firstEnd, asked := len(entries), false
+	for i, e := range entries {
+		if e.Kind.UserMessage == nil {
+			continue
+		}
+		if asked {
 			firstEnd = i
 			break
 		}
+		asked = true
 	}
 	start, size := len(entries), 0
 	for start > firstEnd {
@@ -588,8 +620,21 @@ func history(a *wire.Agent, entries []wire.TranscriptEntry, header string) strin
 		start--
 	}
 	// Back to the start of a turn, so none is read from its middle.
+	read := start
 	for start < len(entries) && start > firstEnd && entries[start].Kind.UserMessage == nil {
 		start++
+	}
+	// The latest turn alone is more than historyBytes: its request, then its latest work,
+	// not nothing (#8256).
+	partial := -1
+	if start == len(entries) && read < len(entries) {
+		for u := read - 1; u >= firstEnd; u-- {
+			if entries[u].Kind.UserMessage != nil {
+				partial = u
+				break
+			}
+		}
+		start = read
 	}
 	b := historyBuilder{runtime: runtimeName(a.RuntimeID), suppressed: map[string]bool{}}
 	for _, e := range entries[:firstEnd] {
@@ -598,12 +643,16 @@ func history(a *wire.Agent, entries []wire.TranscriptEntry, header string) strin
 	b.replyOpen = false
 	b.close()
 	for i := firstEnd; i < start; i++ {
-		if entries[i].Kind.UserMessage != nil {
+		if entries[i].Kind.UserMessage != nil && i != partial {
 			b.dropped++
 		}
 		if entries[i].Kind.PlanUpdated != nil {
 			b.add(entries[i])
 		}
+	}
+	if partial >= 0 {
+		b.add(entries[partial])
+		b.current = append(b.current, historyPiece{line: "*The start of this turn's work was left out to fit.*"})
 	}
 	for _, e := range entries[start:] {
 		b.add(e)

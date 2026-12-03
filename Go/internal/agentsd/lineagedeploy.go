@@ -86,8 +86,13 @@ type lineageDeployBook struct {
 	deployStore  *store.JSONFile[deployRecord]
 	// autopilotFile is the status of Autopilot in each folder (autopilot.go, #5898).
 	autopilotFile *store.JSONFile[autopilotRecord]
-	deployFile    *deploysFile
-	brings        map[string]bringsEntry
+	// autopilotLogFile is the activity log: what each run started, paused, resumed or skipped (#8185).
+	autopilotLogFile *store.JSONFile[autopilotLogRecord]
+	// autopilotRunMu guards autopilotPass, the run stamp and quiet reasons of a folder's pass.
+	autopilotRunMu sync.Mutex
+	autopilotPass  map[string]autopilotPassState
+	deployFile     *deploysFile
+	brings         map[string]bringsEntry
 	// bringsAsking is the deploys being worked out now; bringsSlots bounds them.
 	bringsAsking map[string]bool
 	bringsSlots  chan struct{}

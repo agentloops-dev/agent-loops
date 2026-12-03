@@ -8,7 +8,7 @@
 
 ![The sidebar](sidebar.svg)
 
-1. **Sidebar line.** Under an *online* machine's name: `N running` (sessions with status Working on that machine), or `Idle`. Any state line (`Stopped`, `Starting…`, `Offline since …`, `Disk 94% full`, setup failures, #3971) takes the line's place; the count shows again when the machine is online and not low on disk. The count never changes the dot or adds a "needs you" badge. This reverses "no count of sessions" in `specs/3971-machines-in-the-sidebar/wireframe.md` for running sessions only (Alex, 2026-11-14).
+1. **Sidebar line.** Under an *online* machine's name: `N running` when sessions are Working there, else `N waiting` when sessions are waiting (needs you, blocked, or waiting for a place or an event), else `Idle` (#8205). Any state line (`Stopped`, `Starting…`, `Offline since …`, `Disk 94% full`, setup failures, #3971) takes the line's place; the count shows again when the machine is online and not low on disk. The count never changes the dot or adds a "needs you" badge. This reverses "no count of sessions" in `specs/3971-machines-in-the-sidebar/wireframe.md` for running sessions only (Alex, 2026-11-14). The state line follows `control/hostChanged` as it arrives, so a machine that has come up does not stay on `Starting…` until the window is opened again (#8205).
 2. **Click** opens the machine's page, as today (no new route).
 
 ![The page, wide](page-wide.svg)

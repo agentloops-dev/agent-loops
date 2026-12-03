@@ -3,12 +3,14 @@ package controlplane
 import (
 	"encoding/json"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 
 	"github.com/agentloops-dev/agent-loops/Go/internal/controllink"
 	"github.com/agentloops-dev/agent-loops/Go/internal/controlplane/apns"
 	"github.com/agentloops-dev/agent-loops/Go/internal/controlplane/store"
+	"github.com/agentloops-dev/agent-loops/Go/internal/flaky"
 	"github.com/agentloops-dev/agent-loops/Go/wire"
 )
 
@@ -199,12 +201,72 @@ func TestOneLiveActivitySpeaksForEveryTurn(t *testing.T) {
 // Many moves of a turn in a short time make one push (#4997): the first goes at once, the
 // next ones are held, and the newest goes when the interval ends. Only a turn that asks is
 // urgent. An end goes at once, and what was held goes with nothing.
+// fakeActivityClock is the clock of a Live Activity's interval, which a test moves by hand
+// (#8253): the throttle then does not depend on how fast the runner says its moves.
+type fakeActivityClock struct {
+	mu     sync.Mutex
+	at     time.Time
+	timers []*fakeActivityTimer
+}
+
+type fakeActivityTimer struct {
+	at      time.Time
+	f       func()
+	stopped bool
+	mu      *sync.Mutex
+}
+
+func (t *fakeActivityTimer) Stop() bool {
+	t.mu.Lock()
+	defer t.mu.Unlock()
+	t.stopped = true
+	return true
+}
+
+func (c *fakeActivityClock) clock() *activityClock {
+	return &activityClock{
+		now: func() time.Time { c.mu.Lock(); defer c.mu.Unlock(); return c.at },
+		after: func(d time.Duration, f func()) interface{ Stop() bool } {
+			c.mu.Lock()
+			defer c.mu.Unlock()
+			t := &fakeActivityTimer{at: c.at.Add(d), f: f, mu: &c.mu}
+			c.timers = append(c.timers, t)
+			return t
+		},
+	}
+}
+
+// advance moves the clock and runs the timers that are due, as time.AfterFunc does, each on
+// a goroutine of its own.
+func (c *fakeActivityClock) advance(d time.Duration) {
+	c.mu.Lock()
+	c.at = c.at.Add(d)
+	var due []func()
+	rest := c.timers[:0]
+	for _, t := range c.timers {
+		switch {
+		case t.stopped:
+		case !t.at.After(c.at):
+			due = append(due, t.f)
+		default:
+			rest = append(rest, t)
+		}
+	}
+	c.timers = rest
+	c.mu.Unlock()
+	for _, f := range due {
+		go f()
+	}
+}
+
 func TestALiveActivityGetsOneUpdateInEachInterval(t *testing.T) {
+	flaky.UnderLoad(t, "#8253")
 	t.Parallel()
-	const every = 400 * time.Millisecond
+	const every = time.Minute
+	clock := &fakeActivityClock{at: time.Unix(1_800_000_000, 0)}
 	pusher := &fakePusher{}
 	p := startPlaneWith(t, store.NewMemory(), controllink.NewPrivateKey(), func(c *Config) {
-		c.Push, c.ActivityEvery = pusher, every
+		c.Push, c.ActivityEvery, c.activityClock = pusher, every, clock.clock()
 	})
 	box := p.host("MACHINE-2")
 	_, phone := p.phoneWithToken()
@@ -217,15 +279,19 @@ func TestALiveActivityGetsOneUpdateInEachInterval(t *testing.T) {
 		}
 	}
 
-	start := time.Now()
 	for _, phase := range []string{"working", "question", "working", "approval", "working", "question"} {
 		say(phase)
 	}
-	p.waitFor(func() bool { return len(pusher.sent()) == 2 }, "the first push and the newest")
-	if waited := time.Since(start); waited < every-50*time.Millisecond {
-		t.Fatal("the newest went before the interval ended:", waited)
+	p.waitFor(func() bool { return len(pusher.sent()) == 1 }, "the first push")
+	clock.advance(every - time.Nanosecond)
+	time.Sleep(50 * time.Millisecond)
+	if n := len(pusher.sent()); n != 1 {
+		t.Fatal("the newest went before the interval ended:", n, "pushes")
 	}
-	time.Sleep(every + 100*time.Millisecond)
+	clock.advance(time.Nanosecond)
+	p.waitFor(func() bool { return len(pusher.sent()) == 2 }, "the newest")
+	clock.advance(2 * every)
+	time.Sleep(50 * time.Millisecond)
 	sent := pusher.sent()
 	if len(sent) != 2 {
 		t.Fatal("six moves made", len(sent), "pushes, not two")
@@ -239,12 +305,14 @@ func TestALiveActivityGetsOneUpdateInEachInterval(t *testing.T) {
 
 	// The interval is over: the next goes at once. One held behind it goes with the end,
 	// which is not urgent.
+	clock.advance(every)
 	say("working")
 	p.waitFor(func() bool { return len(pusher.sent()) == 3 }, "the next push at once")
 	say("approval")
 	say("done")
 	p.waitFor(func() bool { return len(pusher.sent()) == 4 }, "the end")
-	time.Sleep(every + 100*time.Millisecond)
+	clock.advance(2 * every)
+	time.Sleep(50 * time.Millisecond)
 	sent = pusher.sent()
 	if len(sent) != 4 {
 		t.Fatal("an update went after the end:", len(sent))

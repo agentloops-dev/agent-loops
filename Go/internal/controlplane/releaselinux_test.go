@@ -178,6 +178,43 @@ func TestTheInstallScriptFallsBackToTheReleases(t *testing.T) {
 	}
 }
 
+// install.sh --no-runtimes installs the host only (#8086): no MCP server, and the installer
+// is told.
+func TestTheInstallScriptWithNoRuntimesInstallsTheHostOnly(t *testing.T) {
+	for _, tool := range []string{"curl", "tar", "awk"} {
+		if _, err := exec.LookPath(tool); err != nil {
+			t.Skip(tool + " is not here")
+		}
+	}
+	host := "#!/bin/sh\nprintf '%s\\n' \"$@\" > \"$HOME/started-args\"\n"
+	tarball := linuxTarball(t, map[string]string{"agentsd-linux-x86_64": host, "github-mcp-linux-x86_64": "#!/bin/sh\n"})
+	name := "agentsd-linux-x86_64-0.12.0.tar.gz"
+	sums := hexSum(tarball) + "  " + name + "\n"
+	releases := fakeReleaseDownloads(name, sums, tarball, releaseSig(t, "current", sums))
+	defer releases.Close()
+	control := controlWithNoServerFolder()
+	defer control.Close()
+	dir := t.TempDir()
+	bin, home := fakeLinuxBox(t, dir)
+	address := strings.ReplaceAll(strings.ReplaceAll(control.URL, ":", "%3A"), "/", "%2F")
+	code := "agents-control:2:h:-:key:secret:" + address + ":-:test"
+	cmd := exec.Command("sh", "-s", "--", "--no-runtimes", code, "box")
+	cmd.Stdin = strings.NewReader(installScriptForTest())
+	cmd.Env = []string{"PATH=" + bin + ":" + os.Getenv("PATH"), "HOME=" + home, "TMPDIR=" + dir,
+		"AGENTS_RELEASE_DOWNLOADS=" + releases.URL}
+	out, err := cmd.CombinedOutput()
+	if err != nil {
+		t.Fatalf("%v\n%s", err, out)
+	}
+	if _, err := os.Stat(filepath.Join(home, ".agents-server", "bin", "github-mcp")); err == nil {
+		t.Fatalf("installed github-mcp with --no-runtimes\n%s", out)
+	}
+	started, _ := os.ReadFile(filepath.Join(home, "started-args"))
+	if string(started) != "install\n--join\n"+code+"\n--name\nbox\n--no-runtimes\n" {
+		t.Fatalf("started with %q\n%s", started, out)
+	}
+}
+
 // fakeReleaseDownloads serves the release's SHA256SUMS, its signature ("" has none) and tarball, as the release
 // downloads do.
 func fakeReleaseDownloads(name, sums, tarball, sig string) *httptest.Server {

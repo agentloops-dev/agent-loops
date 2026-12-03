@@ -46,6 +46,17 @@ type projectCounts struct {
 }
 
 // isLead says a is a lead (#3265), which counts in no limit.
+// isAutopilotLane is a lane that Autopilot started (autopilotLaneRequest): it has no starting
+// agent, but it has the Software Engineer persona and the label lane that the loop gave it.
+// The folder's helper limits count it as they count an agent's helper (#8110).
+func isAutopilotLane(a *wire.Agent) bool {
+	return a.StartedByAgent == nil && a.StartedByWorkflow == nil && a.StartedByRun == nil &&
+		a.Persona != nil && *a.Persona == autopilotLanePersona &&
+		slices.ContainsFunc(a.Labels, func(l wire.SessionLabel) bool {
+			return l.Value == autopilotLaneLabel && l.Owner == wire.SessionLabelOwnerAgent
+		})
+}
+
 func isLead(a *wire.Agent) bool {
 	return slices.ContainsFunc(a.Labels, func(l wire.SessionLabel) bool { return l.Value == "lead" })
 }
@@ -123,7 +134,7 @@ func (d *Daemon) countProject(folder string) {
 		}
 		for _, s := range sessions {
 			a := s.Session
-			if a.StartedByAgent == nil || a.State == wire.AgentStateArchived || isLead(&a) {
+			if (a.StartedByAgent == nil && !isAutopilotLane(&a)) || a.State == wire.AgentStateArchived || isLead(&a) {
 				continue
 			}
 			title := "Untitled"

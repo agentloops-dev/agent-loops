@@ -198,6 +198,8 @@ type browserDriveState struct {
 	browserDrives map[wire.UUID]*browserDrive
 	// The last process each agent used, even after its Playwright session ends.
 	browserConnections map[wire.UUID]browser.Connection
+	// The agents whose browser the last host left, not told yet (#7992).
+	browserRestarted map[wire.UUID]bool
 }
 
 var browserLeaseName = map[string]json.RawMessage{"name": json.RawMessage(`"` + browser.Resource + `"`)}
@@ -244,6 +246,9 @@ func (d *Daemon) driveBrowser(ctx context.Context, agent wire.UUID, name string,
 			return failed(words)
 		}
 		return []any{map[string]any{"type": "text", "text": words}}, false, words
+	}
+	if d.takeBrowserRestarted(agent) && name != "browser_close" {
+		return failed(browserLostWords)
 	}
 	d.browserMu.Lock()
 	previous := d.browserConnections[agent]
@@ -569,8 +574,10 @@ func (d *Daemon) forgetBrowserConnection(agent wire.UUID) {
 func (d *Daemon) keepBrowserConnection(agent wire.UUID, connection browser.Connection) {
 	d.browserMu.Lock()
 	defer d.browserMu.Unlock()
+	defer d.saveBrowserLiveLocked()
 	if connection.Endpoint == "" {
 		delete(d.browserConnections, agent)
+		delete(d.browserRestarted, agent)
 		return
 	}
 	if d.browserConnections == nil {

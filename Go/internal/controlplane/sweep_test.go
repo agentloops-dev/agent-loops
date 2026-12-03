@@ -3,9 +3,9 @@ package controlplane
 // StoreHousekeepingTests' sweep cases, ported, and the kept host lists (#962).
 
 import (
-	"fmt"
 	"context"
 	"encoding/json"
+	"fmt"
 	"os"
 	"path/filepath"
 	"strings"
@@ -16,6 +16,7 @@ import (
 	"github.com/agentloops-dev/agent-loops/Go/internal/controlplane/providers"
 	"github.com/agentloops-dev/agent-loops/Go/internal/controlplane/records"
 	"github.com/agentloops-dev/agent-loops/Go/internal/controlplane/store"
+	"github.com/agentloops-dev/agent-loops/Go/wire"
 )
 
 func TestTheSweepRemovesTheDeadAndKeepsTheLive(t *testing.T) {
@@ -584,6 +585,131 @@ func TestWhatAHostLastListedIsKept(t *testing.T) {
 	if e := callError(t, window, "", "machines/lastHeard", map[string]string{"host": box.member.Host}); !strings.Contains(e, "-32091") {
 		t.Fatal(e)
 	}
+}
+
+// machines/lastHeardAll is one call for every offline machine of the caller (#7368).
+// A machine that answers, and another person's machine, are not in it.
+func TestLastHeardAllIsOneList(t *testing.T) {
+	t.Parallel()
+	p := startPlane(t, store.NewMemory(), controllink.NewPrivateKey())
+	_, window := p.client("Window")
+	offline := p.host("MACHINE-OFF")
+	live := p.host("MACHINE-ON")
+	call(t, window, offline.member.Host, "agents/list", map[string]any{"lean": true})
+	call(t, window, live.member.Host, "agents/list", map[string]any{"lean": true})
+	p.waitFor(func() bool {
+		o, _ := p.store.Get(context.Background(), copyKey(offline.member.Host))
+		return o != nil
+	}, "the offline machine's copy")
+	offline.stop()
+	p.waitFor(func() bool {
+		s, _ := p.s.Router().State(offline.member.Host)
+		return !s.online()
+	}, "the host offline")
+	var status wire.ControlStatus
+	must(t, json.Unmarshal(call(t, window, "", "control/status", map[string]any{}), &status))
+	if !containsString(status.Capabilities, "machines.last-heard/1") {
+		t.Fatal("machines.last-heard/1 is not advertised")
+	}
+	heard := lastHeardAll(t, window)
+	if heard.NotAsked != 0 || !heard.has(offline.member.Host) || heard.has(live.member.Host) {
+		t.Fatalf("%+v", heard.hosts())
+	}
+	sam := p.invite(window, "Sam", wire.UserRoleMember)
+	samBox := p.machine(sam, "MACHINE-SAM")
+	samBox.stop()
+	p.waitFor(func() bool {
+		s, _ := p.s.Router().State(samBox.member.Host)
+		return !s.online()
+	}, "Sam's machine offline")
+	if lastHeardAll(t, window).has(samBox.member.Host) {
+		t.Fatal("another person's machine was listed")
+	}
+	sams := lastHeardAll(t, sam.window)
+	if !sams.has(samBox.member.Host) || sams.has(offline.member.Host) {
+		t.Fatalf("Sam's list: %+v", sams.hosts())
+	}
+}
+
+func TestPackLastHeardStopsAtEightMiB(t *testing.T) {
+	t.Parallel()
+	// Two copies' payloads fit, but their result envelope does not.
+	pad := strings.Repeat("x", lastHeardAllBytes/2-len(`{"folders":"","host":"a"}`))
+	reads := 0
+	answer := packLastHeard(3, func(i int) map[string]any {
+		reads++
+		return map[string]any{"host": "a", "folders": pad}
+	})
+	raw, err := json.Marshal(answer)
+	must(t, err)
+	if len(raw) > lastHeardAllBytes || len(answer.Heard) != 1 || answer.NotAsked != 2 || reads != 2 {
+		t.Fatalf("size %d, kept %d, omitted %d, read %d", len(raw), len(answer.Heard), answer.NotAsked, reads)
+	}
+
+	oversized := packLastHeard(1, func(int) map[string]any {
+		return map[string]any{"host": "a", "folders": pad + pad + "extra"}
+	})
+	if len(oversized.Heard) != 0 || oversized.NotAsked != 1 {
+		t.Fatalf("oversized first copy: kept %d, omitted %d", len(oversized.Heard), oversized.NotAsked)
+	}
+}
+
+func TestLastHeardBatchDoesNotCacheStoredCopies(t *testing.T) {
+	t.Parallel()
+	ctx := context.Background()
+	st := store.NewMemory()
+	data, err := records.Encode(hostCopy{Folders: json.RawMessage(`[]`), HeardAt: records.Now()})
+	must(t, err)
+	_, err = st.Put(ctx, copyKey("cold"), data, store.Always)
+	must(t, err)
+	copies := newHostCopies(st)
+	answer := packLastHeard(1, func(int) map[string]any {
+		return copies.lastHeardUncached(ctx, "cold")
+	})
+	if len(answer.Heard) != 1 || !strings.Contains(string(answer.Heard[0]), `"folders":[]`) {
+		t.Fatalf("batch did not return the stored folders: %s", answer.Heard)
+	}
+	if len(copies.held) != 0 || len(copies.read) != 0 {
+		t.Fatal("batch cached a cold copy")
+	}
+}
+
+type lastHeardAllAnswer struct {
+	Heard    []map[string]json.RawMessage `json:"heard"`
+	NotAsked int                          `json:"notAsked"`
+}
+
+func (a lastHeardAllAnswer) has(host string) bool {
+	for _, item := range a.Heard {
+		if string(item["host"]) == `"`+host+`"` {
+			return true
+		}
+	}
+	return false
+}
+
+func (a lastHeardAllAnswer) hosts() []string {
+	var ids []string
+	for _, item := range a.Heard {
+		ids = append(ids, string(item["host"]))
+	}
+	return ids
+}
+
+func lastHeardAll(t *testing.T, window *controllink.Session) lastHeardAllAnswer {
+	t.Helper()
+	var heard lastHeardAllAnswer
+	must(t, json.Unmarshal(call(t, window, "", "machines/lastHeardAll", map[string]any{}), &heard))
+	return heard
+}
+
+func containsString(list []string, want string) bool {
+	for _, item := range list {
+		if item == want {
+			return true
+		}
+	}
+	return false
 }
 
 // The hour's sweep deletes the ended requests, not only a list someone asks for (#3649).

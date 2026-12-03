@@ -159,7 +159,7 @@ export const providerWords = {
   editSecret: "Leave empty to keep the one it has.",
   removeTitle: (name: string) => `Remove ${name}?`,
   removeNote: "Its machines stay as they are, unlinked: nothing here can start or stop them any more.",
-  noHosts: "No machine to link: add one with Add a Machine… in the sidebar’s Machines menu, or start one from a repository.",
+  noHosts: "No machine to link: add one with Add a Machine… in the sidebar’s Machines menu.",
   notAHostYet: "Not joined yet, and it gives no ssh destination: add it with the command from Add a Machine…, then Link to Machine….",
   addAsMachine: "Add as Machine…",
   /** Delete's question on a failed make's row (#6078), as the window's. */

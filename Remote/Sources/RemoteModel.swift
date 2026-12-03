@@ -342,6 +342,8 @@ final class RemoteModel {
     /// What `machines/list` last said, so the folder list can name each host (058, frame H).
     /// Empty when this phone is not a client of a control plane.
     var controlHosts: [DaemonAPI.ControlMachine] = []
+    /// Host notes heard since this phone connected, so an older list or start does not cover them (#8205).
+    var hostNotes = HostRowNotes()
     /// The host this phone's own connection reaches. Its folders are stamped `.mac`.
     var controlHome: MachineRef?
     /// Work's places (#3256), as the window keeps them: the list or the item's page open, and
@@ -494,6 +496,16 @@ final class RemoteModel {
         forgetKept()
         forgotItself = true
         return nil
+    }
+
+    /// Connect to Another… on the strip of a deleted hosted account (#7626): its control
+    /// plane is gone, so nothing is asked of it. This device lets the pairing go, as Forget
+    /// This iPhone does, and asks for a new code.
+    func connectAnother() {
+        note("pairing: the hosted account is gone; connecting another")
+        RemoteControl.forget()
+        forgetKept()
+        forgotItself = true
     }
 
     /// The pairing is gone (#3670): what this device kept of that control plane goes with
@@ -832,6 +844,9 @@ final class RemoteModel {
     /// plan's limit, #2235): its words, shown in the stale banner in place of "last
     /// heard from your Mac".
     var controlPlaneRefusalLine: String?
+    /// That refusal said the hosted account is deleted (`gone`, #7626): the strip offers
+    /// Connect to Another… in place of Try Again.
+    var controlPlaneGone = false
 
     /// How long the loop waits before the next attempt, and the wait itself, which coming
     /// back to the app or a network change cuts short (#82); and the other hosts' watch's.

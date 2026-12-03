@@ -6,6 +6,8 @@ import (
 	"slices"
 	"strings"
 
+	"golang.org/x/mod/semver"
+
 	"github.com/agentloops-dev/agent-loops/Go/internal/controlplane/records"
 	"github.com/agentloops-dev/agent-loops/Go/wire"
 )
@@ -111,6 +113,19 @@ func (r *Router) SetNeedsUpdate(host, from, to string) {
 		return
 	}
 	r.setStateLocked(host, hostState{State: "needsUpdate", From: from, To: to})
+}
+
+// updateTo is the control plane's version when a host's is older (#8172), for Update…:
+// a host with every capability can still be behind on a fix, and a development build does
+// not update itself. Nil when the host is as new or newer, or when either version is not
+// a semantic version. A pre-release is older than its release, and its numbered parts
+// go by number (0.19.1-dev.1035 before 0.19.1-dev.1109); build metadata (+g…) is not compared.
+func updateTo(host, plane string) *string {
+	h, p := "v"+strings.TrimPrefix(host, "v"), "v"+strings.TrimPrefix(plane, "v")
+	if !semver.IsValid(h) || !semver.IsValid(p) || semver.Compare(h, p) >= 0 {
+		return nil
+	}
+	return &plane
 }
 
 // hostCapabilities is the list a host said in its last machine/hello, kept beside the record's

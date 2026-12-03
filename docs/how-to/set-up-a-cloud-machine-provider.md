@@ -48,9 +48,8 @@ stay, and say why.
 Each form fills in its own name, such as "AWS EC2 Instances". Change it in **Name** when
 you add more than one of a kind.
 
-**New Machine…**, which makes a new machine from a provider's card, is on the Mac. On all
-three clients, **Start a Machine from a Repository…** makes a machine for one repository
-from a provider that can make machines.
+**New Machine…** makes a new machine from a provider's card. On the web page, its sheet also
+takes an optional repository, which the new machine clones.
 
 ## Where the credentials go
 

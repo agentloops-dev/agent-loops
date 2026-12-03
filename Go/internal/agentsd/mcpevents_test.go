@@ -813,6 +813,39 @@ func TestAWaitOutlastsASignInThatFailsForAMoment(t *testing.T) {
 	}
 }
 
+// #8238: a host whose GitHub sign-in is really missing says so to the wait, after a few polls
+// that say it, instead of leaving it to sit until its until_minutes.
+func TestAWaitIsToldWhenTheSignInStaysMissing(t *testing.T) {
+	t.Parallel()
+
+	d, _ := start(t, t.TempDir())
+	defer d.Shutdown()
+	ci := newEventsServer(t)
+	a := seeded(t, d, t.TempDir(), nil)
+	m := appClient(t, d, a.ID)
+	m.post("initialize", map[string]any{}, 1)
+	serverHome(t, d, ci.URL)
+	quickPolls(d)
+	d.StartMCPEvents()
+	answered := make(chan string, 1)
+	go func() {
+		text, _ := m.tool(2, "wait_for_event", map[string]any{"events": "pr.merged", "where": map[string]any{"pr": 5}, "until_minutes": 10})
+		answered <- text
+	}()
+	waitFor(t, "the first poll", func() bool { return ci.polled("c1") })
+	ci.mu.Lock()
+	ci.notConnected = 1000
+	ci.mu.Unlock()
+	select {
+	case text := <-answered:
+		if !strings.Contains(text, "ended at") || !strings.Contains(text, "wants a sign-in first") {
+			t.Fatal(text)
+		}
+	case <-afterLimit(t):
+		waitFailed(t, "the wait was never told the sign-in is missing")
+	}
+}
+
 // A server's data is the server's whoever wrote it: backticks in it (a PR's title, say) stay
 // inside its fence.
 // #2491: a wait whose only subscription stops for good is told so at once, with the

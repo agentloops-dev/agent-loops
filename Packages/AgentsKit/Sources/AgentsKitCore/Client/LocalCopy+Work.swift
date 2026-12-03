@@ -16,6 +16,8 @@ extension LocalCopy {
         case plan
         /// Work ▸ Timeline (`work/timeline`; Core since #6044).
         case timeline
+        /// Work ▸ Next (`forge/next`, #8211). The web page keeps it as the group `"next"`.
+        case next
         /// Work ▸ Deploys (`deploys/targets`, the Mac's).
         case deploys
         /// The boards (`forge/boards`).
@@ -33,6 +35,7 @@ extension LocalCopy {
             case .item: 50
             case .plan: 50
             case .timeline: 20
+            case .next: 20
             case .deploys: 5
             case .boards: 10
             case .suggestions: 10

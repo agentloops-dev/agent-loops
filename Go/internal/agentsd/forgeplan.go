@@ -121,11 +121,15 @@ func (d *Daemon) forgePlan(ctx context.Context, r wire.ForgePlanRequest) (wire.F
 // forgePlanRead is an epic and its children with their blockers, as forge/plan reads them (from
 // the forge cache within its minute), and a standing epic's query (nil for any other epic).
 func (d *Daemon) forgePlanRead(ctx context.Context, method string, node wire.LineageNode) (wire.ForgeItem, []planChild, *wire.ForgeStanding, error) {
+	return d.readForgePlan(ctx, method, node, false)
+}
+
+func (d *Daemon) readForgePlan(ctx context.Context, method string, node wire.LineageNode, forNext bool) (wire.ForgeItem, []planChild, *wire.ForgeStanding, error) {
 	if node.Kind != lineage.KindIssue {
 		return wire.ForgeItem{}, nil, nil, Invalid("%s: the node's kind is %s, not issue", method, node.Kind)
 	}
 	key, _ := json.Marshal([]any{"forge/plan", node.Ref})
-	if a, ok := d.forgeCached(string(key)); ok && a.plan != nil {
+	if a, ok := d.forgeCached(string(key)); ok && a.plan != nil && (!forNext || a.plan.standing == nil) {
 		return a.plan.epic, a.plan.children, a.plan.standing, nil
 	}
 	f, ref, ok := d.forgeOwning(node)
@@ -141,6 +145,17 @@ func (d *Daemon) forgePlanRead(ctx context.Context, method string, node wire.Lin
 	// A standing epic's plan is its query's issues, not its sub-issues (#3661), and it has
 	// no "done of total".
 	if epic.Standing != nil && *epic.Standing {
+		if forNext {
+			q, candidates, err := d.standingCandidates(ctx, method, epic)
+			if err == nil && q.Parent != nil {
+				candidates, err = d.standingParentless(ctx, method, epic, candidates, len(candidates))
+			}
+			children = make([]planChild, 0, len(candidates))
+			for _, item := range candidates {
+				children = append(children, planChild{item: item})
+			}
+			return epic, children, &q, err
+		}
 		var q wire.ForgeStanding
 		if q, children, err = d.standingPlan(ctx, method, epic); err != nil {
 			return wire.ForgeItem{}, nil, nil, err

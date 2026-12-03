@@ -40,7 +40,7 @@ func (d *Daemon) helperLimitsIn(folder string) (running, notArchived, queued int
 		limit(wire.PolicyRuleNameHelpersMostQueued, defaultHelpersQueued)
 }
 
-// helpersIn is HelperLimit.helpers: started by an agent, not archived, not queued, oldest first.
+// helpersIn is HelperLimit.helpers: started by an agent or by Autopilot as a lane (#8110), not archived, not queued, oldest first.
 // The ones its agents started on other machines count here too (#2927), and, for a folder in
 // a project, those in every folder of the project here and on the other machines (#3281),
 // as last counted (countProject). A lead does not count.
@@ -55,7 +55,7 @@ func (d *Daemon) helpersIn(folder string) []wire.Agent {
 	project := projectOfFolder(folder)
 	projects := projectsOfFolders{folder: project}
 	for _, a := range d.Store.LiveAgents() {
-		if a.StartedByAgent != nil && a.State != wire.AgentStateArchived && a.State != wire.AgentStateQueued && !isLead(&a) &&
+		if (a.StartedByAgent != nil || isAutopilotLane(&a)) && a.State != wire.AgentStateArchived && a.State != wire.AgentStateQueued && !isLead(&a) &&
 			(a.PredecessorID == nil || d.allowanceFirstTurnAccepted(&a) || !d.allowanceDispatchBlocked(&a)) &&
 			inLimitScope(folder, project, projects, &a) {
 			out = append(out, a)
@@ -147,8 +147,12 @@ func (d *Daemon) runningHelpers(folder string) []wire.Agent {
 
 // helperPlaces is "1 of 3 running, 2 of 5 not archived", and the queue once there is one;
 // for a project, and what its count could not reach. Running can read over its limit: a
-// session that wakes from a wait always runs (#4377).
+// session that wakes from a wait always runs (#4377). Where project admission governs,
+// it is the project's working, total and pending starts instead (#8082).
 func (d *Daemon) helperPlaces(folder string) string {
+	if s, ok := d.projectPlaces(folder); ok {
+		return s
+	}
 	running, notArchived, queued := d.helperLimitsIn(folder)
 	s := fmt.Sprintf("%d of %d running, %d of %d not archived", len(d.runningHelpers(folder)), running, len(d.helpersIn(folder)), notArchived)
 	if q := d.queuedCount(folder); q > 0 {

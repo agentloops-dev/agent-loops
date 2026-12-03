@@ -35,8 +35,13 @@ type moveRig struct {
 }
 
 func newMoveRig(t *testing.T) *moveRig {
+	return newMoveRigOn(t, store.NewMemory())
+}
+
+// newMoveRigOn is newMoveRig whose control plane keeps its records in st.
+func newMoveRigOn(t *testing.T, st store.Store) *moveRig {
 	r := &moveRig{t: t}
-	r.p = startPlane(t, store.NewMemory(), controllink.NewPrivateKey())
+	r.p = startPlane(t, st, controllink.NewPrivateKey())
 	r.p.asked = func(host, method string, params json.RawMessage) (any, bool) {
 		switch method {
 		case wire.CallMachineUsage.Name:

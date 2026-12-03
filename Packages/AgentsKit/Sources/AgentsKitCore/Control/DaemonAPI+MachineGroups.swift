@@ -66,6 +66,11 @@ public extension DaemonAPI {
             set { details[keyPath: keyPath] = newValue }
         }
 
+        public init(group: MachineGroupFields, details: Details) {
+            self.group = group
+            self.details = details
+        }
+
         // Both sets of fields are at the top level of the wire object.
         public init(from decoder: any Decoder) throws {
             group = try MachineGroupFields(from: decoder)

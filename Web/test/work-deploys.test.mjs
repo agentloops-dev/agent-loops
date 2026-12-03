@@ -62,8 +62,7 @@ test("two machines keep the newer target", () => {
   assert.deepEqual(d.mergeTargets([[fresh], [old]]).map((t) => t.live[0].deploy.version.name), ["v0.18.0"]);
 });
 
-test("Deploys is a page of Work, after Releases and before Timeline", () => {
+test("Deploys is a page of Work, after Releases", () => {
   const ids = nav.navPages.work.map((p) => p.id);
   assert.equal(ids.indexOf("deploys"), ids.indexOf("release") + 1);
-  assert.equal(ids.indexOf("timeline"), ids.indexOf("deploys") + 1);
 });

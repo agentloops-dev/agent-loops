@@ -112,6 +112,8 @@ var appToolMethods = map[string]string{
 	"estimate_issue":         "issues/estimate",
 	"conflict_risk_analysis": "risks/conflictAnalysis",
 	"list_stores":            "stores/list",
+	"publish_artifact":       "artifacts/publish",
+	"read_artifacts":         "artifacts/read",
 	"commit_trailers":        "git/trailers",
 	"set_ci_secret":          "secrets/setCI",
 	"set_ci_variable":        "variables/setCI",

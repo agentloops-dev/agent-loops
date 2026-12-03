@@ -5,8 +5,9 @@ import SwiftUI
 /// The Settings window (055, look/ frames A–G): one rail down the left and the chosen pane
 /// beside it. It opens at one size for every pane, so choosing another never makes the
 /// window jump, and it can be resized larger than that. The rail has one row for each pane
-/// (#1076), grouped by subject (#2157): You (#3998), This app, Agents (#2957), Machines and Control plane. Agent Runtimes,
-/// Agent Configuration and Machines list their own pages in a column inside the pane.
+/// (#1076), grouped by subject (#2157): You (#3998), This app, Agents (#2957), Machines and Control plane. Agent Runtimes
+/// and Agent Configuration list their own pages in a column inside the pane. Machines' pages, This Mac and
+/// Auto-detect, are rows of the rail (#7271).
 struct SettingsWindow: View {
     @Environment(AppModel.self) private var model
     /// The main window's requests: a folder's line in Agents ▸ Policy opens its Project Settings there (#6534).
@@ -19,7 +20,6 @@ struct SettingsWindow: View {
     /// pane is chosen. Asked for when the window appears, when it is chosen, and whenever the app comes
     /// back to the front, which is when an edit made elsewhere shows.
     @State private var sharedSnapshot: DaemonAPI.SharedSnapshot?
-    @State private var machinesPage: MachinesPage = .thisMac
     /// A Skills, Personas or Workflows file has edits not saved: another pane asks first (#2745).
     @State private var unsaved = false
     @State private var leaving: UnsavedLeave?
@@ -111,8 +111,6 @@ struct SettingsWindow: View {
                     model.agentConfigFileAsked = nil
                 }
             }
-            // This Mac's own page: another machine's settings are in its row's menu in the sidebar (#3975).
-            if asked == .machines { machinesPage = .thisMac }
         }
         .onChange(of: pane.wrappedValue) { _, chosen in
             if chosen == .agentConfiguration { Task { await refreshShared() } }
@@ -151,7 +149,8 @@ struct SettingsWindow: View {
         switch each {
         // A person's own sign-ins (#995), a pane of its own as on the Remote (#2197).
         // People with no control plane would say it can't be reached: it lists Account only (#2258).
-        case .controlPlane, .clients, .people, .channels, .signIns, .policy, .providers: control != nil
+        // Auto-detect is the control plane's: it looks in the same paths on every machine (#7271).
+        case .controlPlane, .clients, .people, .channels, .signIns, .policy, .providers, .autoDetect: control != nil
         // An admin's, and a member's in a group, who sees the groups they are in (#1761, #2076).
         case .groups: control != nil && model.people.showsGroups
         // An admin's: which providers people sign in with (#995).
@@ -160,6 +159,8 @@ struct SettingsWindow: View {
         case .bots: control != nil && model.people.you?.isAdmin == true
         // A machine's list (#7139): the machines are the control plane's.
         case .imageHosts: control != nil
+        // The person's root.sh and setup.sh (#7512), behind the flag machine-scripts.
+        case .machineScripts: model.showsMachineScriptsSettings
         default: true
         }
     }
@@ -219,22 +220,12 @@ struct SettingsWindow: View {
                 }
                 .paperForm()
             }
-        case .machines:
-            if control != nil || model.showsMachineScriptsSettings {
-                HStack(spacing: 0) {
-                    MachinesPageList(page: $machinesPage, autoDetect: control != nil,
-                                     machineScripts: model.showsMachineScriptsSettings)
-                    if machinesPage == .autoDetect, let control {
-                        ControlSettingsView(control: control, page: .autoDetect)
-                    } else if machinesPage == .machineScripts, model.showsMachineScriptsSettings {
-                        FormColumn { MachineScriptsSettingsView() }
-                    } else {
-                        FormColumn { MacSettingsView() }
-                    }
-                }
-            } else {
-                FormColumn { MacSettingsView() }
-            }
+        case .machines: FormColumn { MacSettingsView() }
+        case .autoDetect:
+            if let control { ControlSettingsView(control: control, page: .autoDetect) }
+        case .machineScripts:
+            // A window left on it after the flag went off opens This Mac.
+            if model.showsMachineScriptsSettings { FormColumn { MachineScriptsSettingsView() } } else { FormColumn { MacSettingsView() } }
         case .runtimes:
             HStack(spacing: 0) {
                 RuntimePageList(runtimeID: runtimeID)
@@ -299,9 +290,11 @@ extension SettingsScope {
         case .thisApp: [.appearance, .sidebar, .voice, .earlyFeatures]
         // What agents may do, what they spend and what they take (#2957, FR-018).
         case .agents: [.agentsPolicy, .spending, .resources]
-        case .machines: [.machines, .runtimes, .browser, .imageHosts, .agentConfiguration]
-        // The person's account first, shown with no control plane too (#2157).
-        case .controlPlane: [.account, .signIns, .people, .bots, .groups, .channels, .signIn, .policy, .providers, .clients, .controlPlane]
+        // This Mac, then Auto-detect, each a row of its own (#7271).
+        case .machines: [.machines, .autoDetect, .machineScripts, .runtimes, .browser, .imageHosts, .agentConfiguration]
+        // Overview first (#7267), as on the web page; then the person's account, which is
+        // shown with no control plane too, so it is first when Overview is not (#2157).
+        case .controlPlane: [.controlPlane, .account, .signIns, .people, .bots, .groups, .channels, .signIn, .policy, .providers, .clients]
         }
     }
 }
@@ -319,9 +312,13 @@ enum SettingsPane: String, Hashable, CaseIterable {
     /// with its badge and a switch, on by default (#6052). One section since #6604: a window left
     /// open on the old Feature Flags pane opens Appearance.
     case earlyFeatures
-    /// Every machine, and this Mac's own settings (#1759). Was the Mac pane: its raw value is
-    /// what a window left open on it kept.
+    /// This Mac's own settings (#1759, #7271): the first row of Machines. Was the Mac pane: its
+    /// raw value is what a window left open on it kept.
     case machines = "mac"
+    /// Where the control plane looks for folders on every machine (#7271): was a page of Machines.
+    case autoDetect
+    /// The person's root.sh and setup.sh (#7512): was a page of Machines.
+    case machineScripts
     case runtimes, spending, resources
     /// This Mac's browser, which agents drive (#3535): its sites with sign-ins and its download.
     case browser
@@ -357,7 +354,7 @@ enum SettingsPane: String, Hashable, CaseIterable {
     /// A pane drawn only with a control plane to show: a window left on one moves away when
     /// the Mac is forgotten (#2258).
     var needsControlPlane: Bool {
-        [.controlPlane, .providers, .clients, .signIns, .people, .bots, .groups, .channels, .signIn, .policy]
+        [.controlPlane, .autoDetect, .providers, .clients, .signIns, .people, .bots, .groups, .channels, .signIn, .policy]
             .contains(self)
     }
 
@@ -369,7 +366,9 @@ enum SettingsPane: String, Hashable, CaseIterable {
         case .voice: "Voice"
         case .earlyFeatures: EarlyFeaturesSection.title
         case .account: "Account"
-        case .machines: "Machines"
+        case .machines: "This Mac"
+        case .autoDetect: ControlPage.autoDetect.title
+        case .machineScripts: "Machine scripts"
         case .runtimes: "Agent Runtimes"
         case .agentConfiguration: "Agent Configuration"
         case .spending: "Spending"
@@ -399,6 +398,8 @@ enum SettingsPane: String, Hashable, CaseIterable {
         case .earlyFeatures: "sparkles"
         case .account: "person.crop.circle"
         case .machines: "desktopcomputer"
+        case .autoDetect: "magnifyingglass"
+        case .machineScripts: "terminal"
         case .runtimes: "cpu"
         case .agentConfiguration: "square.on.square"
         case .spending: "dollarsign.circle"
@@ -416,22 +417,6 @@ enum SettingsPane: String, Hashable, CaseIterable {
         case .policy: OrgPolicyWords.symbol
         case .signIns: "person.badge.key"
         case .connectors: "server.rack"
-        }
-    }
-}
-
-/// Machines' pages (#1759): this Mac's own settings, as the Mac pane had them, and where the
-/// folders picker looks. The list of every machine went to the sidebar (#3975).
-enum MachinesPage: Hashable {
-    case thisMac, autoDetect
-    /// The person's root.sh and setup.sh (#7512), behind the flag machine-scripts.
-    case machineScripts
-
-    var title: String {
-        switch self {
-        case .thisMac: "This Mac"
-        case .autoDetect: ControlPage.autoDetect.title
-        case .machineScripts: "Machine scripts"
         }
     }
 }
@@ -653,29 +638,6 @@ private struct RuntimePageList: View {
                          action: { runtimeID = status.id }) {
                     RuntimeStatusIcon(availability: status.availability)
                 }
-            }
-        }
-    }
-}
-
-/// Machines' pages (#1759): every machine, with its count, and this Mac's own settings.
-private struct MachinesPageList: View {
-    @Binding var page: MachinesPage
-    /// Auto-detect is the control plane's.
-    var autoDetect: Bool
-    var machineScripts: Bool
-
-    var body: some View {
-        PageList {
-            PageLine(title: MachinesPage.thisMac.title, lit: page == .thisMac, count: nil,
-                     action: { page = .thisMac })
-            if machineScripts {
-                PageLine(title: MachinesPage.machineScripts.title, lit: page == .machineScripts, count: nil,
-                         action: { page = .machineScripts })
-            }
-            if autoDetect {
-                PageLine(title: MachinesPage.autoDetect.title, lit: page == .autoDetect, count: nil,
-                         action: { page = .autoDetect })
             }
         }
     }

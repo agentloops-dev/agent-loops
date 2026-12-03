@@ -1,0 +1,22 @@
+{
+  "id": "forge-wire",
+  "title": "Forge RPC and schema",
+  "extractor": {
+    "command": [
+      "python3",
+      ".github/projections/extract.py",
+      "forge-wire"
+    ],
+    "sources": [
+      ".github/projections/extract.py"
+    ]
+  },
+  "renderer": "dag",
+  "execution": {
+    "scope": [
+      "Packages/Wire/control.openrpc.json",
+      "Packages/Wire/daemon/forge.openrpc.json",
+      "Packages/Wire/schema"
+    ]
+  }
+}

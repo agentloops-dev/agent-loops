@@ -16,6 +16,8 @@ const CapAgentsStartNow1 = "agents.start-now/1"
 const CapAgents1 = "agents/1"
 const CapApprovals1 = "approvals/1"
 const CapArtifact1 = "artifact/1"
+const CapArtifactsAgent1 = "artifacts.agent/1"
+const CapArtifactsAttach1 = "artifacts.attach/1"
 const CapArtifactsBrowse1 = "artifacts.browse/1"
 const CapArtifactsDocument1 = "artifacts.document/1"
 const CapArtifactsPolicy1 = "artifacts.policy/1"
@@ -108,6 +110,7 @@ const CapForgeAssign1 = "forge.assign/1"
 const CapForgeBoards1 = "forge.boards/1"
 const CapForgeCancelAutoMerge1 = "forge.cancel-auto-merge/1"
 const CapForgeImage1 = "forge.image/1"
+const CapForgeNext2 = "forge.next/2"
 const CapForgeReady1 = "forge.ready/1"
 const CapForgeReleases1 = "forge.releases/1"
 const CapForge1 = "forge/1"
@@ -138,6 +141,7 @@ const CapHostSecretSignIn1 = "host.secret-sign-in/1"
 const CapHostSecretTerminal1 = "host.secret-terminal/1"
 const CapHostSessionEnvironments1 = "host.session-environments/1"
 const CapHostSessionSecrets1 = "host.session-secrets/1"
+const CapHostSetupOpen1 = "host.setup-open/1"
 const CapHostSetupScriptPull1 = "host.setup-script-pull/1"
 const CapHostSuspend1 = "host.suspend/1"
 const CapHostTeam1 = "host.team/1"
@@ -153,6 +157,7 @@ const CapHostWire1 = "host.wire/1"
 const CapHostsJoin1 = "hosts.join/1"
 const CapImageHosts1 = "image-hosts/1"
 const CapLineageComment1 = "lineage.comment/1"
+const CapLineageEpicEstimate1 = "lineage.epic-estimate/1"
 const CapLineageEstimate1 = "lineage.estimate/1"
 const CapLineageFigures1 = "lineage.figures/1"
 const CapLineageForecast1 = "lineage.forecast/1"
@@ -179,6 +184,7 @@ const CapMachineUsage1 = "machine.usage/1"
 const CapMachine1 = "machine/1"
 const CapMachineGroups1 = "machineGroups/1"
 const CapMachinesAll1 = "machines.all/1"
+const CapMachinesLastHeard1 = "machines.last-heard/1"
 const CapMachinesPendingJoin1 = "machines.pending-join/1"
 const CapMachinesSetupDeliver1 = "machines.setup-deliver/1"
 const CapMachinesSetupStepRetry1 = "machines.setup-step-retry/1"
@@ -226,6 +232,7 @@ const CapProvidersCarry2 = "providers.carry/2"
 const CapProvidersCarry3 = "providers.carry/3"
 const CapProvidersCarry4 = "providers.carry/4"
 const CapProvidersCarry5 = "providers.carry/5"
+const CapProvidersCarry6 = "providers.carry/6"
 const CapProvidersOauth1 = "providers.oauth/1"
 const CapProvidersProjects1 = "providers.projects/1"
 const CapProviders1 = "providers/1"
@@ -356,11 +363,13 @@ var HostCapabilities = pairs([][2]string{
 	{"approvals/answer", "approvals/1"},
 	{"approvals/read", "approvals/1"},
 	{"artifact/write", "artifact/1"},
+	{"artifacts/owned", "artifacts.attach/1"},
 	{"attention/pending", "attention/1"},
 	{"auto/mappings", "auto/1"},
 	{"auto/preview", "auto/1"},
 	{"auto/set", "auto/1"},
 	{"auto/state", "auto/1"},
+	{"autopilot/log", "autopilot/1"},
 	{"autopilot/resume", "autopilot/1"},
 	{"autopilot/set", "autopilot/1"},
 	{"autopilot/status", "autopilot/1"},
@@ -506,7 +515,7 @@ var HostCapabilities = pairs([][2]string{
 	{"forge/labels", "forge-write/1"},
 	{"forge/log", "forge-write/1"},
 	{"forge/merge", "forge-write/1"},
-	{"forge/next", "forge/1"},
+	{"forge/next", "forge.next/2"},
 	{"forge/plan", "forge/1"},
 	{"forge/priority", "forge-write/1"},
 	{"forge/pull", "forge/1"},
@@ -529,6 +538,7 @@ var HostCapabilities = pairs([][2]string{
 	{"lineage/link", "lineage/1"},
 	{"lineage/links", "lineage/1"},
 	{"lineage/sessions", "lineage.sessions/1"},
+	{"lineage/setEpicEstimate", "lineage.epic-estimate/1"},
 	{"lineage/walk", "lineage/1"},
 	{"lock/hello", "host.lock/3"},
 	{"mac/open", "mac/1"},
@@ -619,7 +629,7 @@ var HostCapabilities = pairs([][2]string{
 	{"providers/forget", "providers.carry/1"},
 	{"providers/keepSecrets", "providers.carry/1"},
 	{"providers/oauth", "providers.carry/3"},
-	{"providers/ssh", "providers.carry/2"},
+	{"providers/ssh", "providers.carry/6"},
 	{"reports/features", "features/1"},
 	{"reports/problem", "reports.problem/1"},
 	{"requests/answer", "requests/1"},
@@ -679,6 +689,7 @@ var HostCapabilities = pairs([][2]string{
 	{"settings/userPart", "host.user-settings/4"},
 	{"setup/approve", "host.machine-setup/1"},
 	{"setup/deliver", "host.machine-setup/2"},
+	{"setup/open", "host.setup-open/1"},
 	{"setup/pullWork", "machine.setup-work/2"},
 	{"setup/rootAgain", "machine.root-setup/1"},
 	{"setup/rootCommand", "machine.root-setup/1"},
@@ -874,6 +885,7 @@ var HostNotifications = set([]string{
 var ControlCapabilities = pairs([][2]string{
 	{"approvals/list", "approvals/1"},
 	{"approvals/put", "approvals/1"},
+	{"artifacts/agent", "artifacts.agent/1"},
 	{"artifacts/document", "artifacts.document/1"},
 	{"artifacts/get", "artifacts/1"},
 	{"artifacts/getPolicy", "artifacts.policy/1"},
@@ -1025,6 +1037,7 @@ var ControlCapabilities = pairs([][2]string{
 	{"machines/joinRequests", "hosts.join/1"},
 	{"machines/keep", "machines/1"},
 	{"machines/lastHeard", "machines/1"},
+	{"machines/lastHeardAll", "machines.last-heard/1"},
 	{"machines/link", "machines/1"},
 	{"machines/list", "machines/2"},
 	{"machines/listKept", "machines/2"},
@@ -1331,5 +1344,6 @@ var DeclaredCapabilities = map[string][]string{
 		"auto.weights/1",
 		"host.user-parts/1",
 		"providers.carry/4",
+		"providers.carry/2",
 	},
 }

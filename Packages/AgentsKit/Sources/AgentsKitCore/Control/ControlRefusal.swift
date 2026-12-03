@@ -10,8 +10,21 @@ import Foundation
 /// header says there is a line to show, and the body carries it.
 public struct ControlRefusal: Error, Sendable, CustomStringConvertible, Equatable {
     public var line: String
-    public init(line: String) { self.line = line }
+    /// The header's value: `suspended`, `gone`, a plan's limit, or "" when not known.
+    public var kind: String
+    public init(line: String, kind: String = "") {
+        self.line = line
+        self.kind = kind
+    }
     public var description: String { line }
+
+    /// The hosted account was deleted (#6785, #7626): its address answers 410 with this
+    /// kind for 90 days. A client stops dialling it but once a day, in case the operator
+    /// restores it, and offers Connect to Another… in place of Try Again.
+    public static let gone = "gone"
+    public var isGone: Bool { kind == Self.gone }
+    /// How long a client waits between tries at an address that said `gone`.
+    public static let goneRetry: Duration = .seconds(24 * 60 * 60)
 
     /// The header that says an HTTP answer to a dial carries a refusal's line, and how
     /// long a line this device ever shows (a plan's words are the longest, comfortably

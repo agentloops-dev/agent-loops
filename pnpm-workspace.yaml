@@ -14,3 +14,10 @@ minimumReleaseAgeExclude:
 allowBuilds:
   esbuild: false
   nx: false
+# A slow registry request fails fast and is tried again, so one request cannot wait for minutes
+# (#8264: with pnpm's defaults, one metadata request took 229 s in CI and the install step ran
+# out of time). Worst case per request: 5 tries of 30 s, with 1 to 8 s between them.
+fetchTimeout: 30000
+fetchRetries: 4
+fetchRetryMintimeout: 1000
+fetchRetryMaxtimeout: 8000

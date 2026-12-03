@@ -18,7 +18,8 @@ import {
 import { go } from "../route";
 import { RunNow } from "./WorkflowRow";
 import { rowExtras, SessionRow } from "./SessionRow";
-import { CooldownMenu, HoursSetting, WhenDoneMenu, WorkflowSettingsForm } from "./WorkflowSettings";
+import { CooldownMenu, HoursSetting, PriorityMenu, WhenDoneMenu, WorkflowSettingsForm } from "./WorkflowSettings";
+import { workflowPrioritySentence } from "../model/sessionPriority";
 import { picked, whenDoneSentence } from "../model/workflowSettings";
 import { hoursSentence } from "../model/workflowHours";
 import { workflowContinueSentence, workflowContinueSwitch } from "../model/continueWhenBack";
@@ -303,6 +304,12 @@ export function WorkflowPage({ store, host, folder, folderName, workflowID, down
                     onChange={(e) => change({ continueWhenBack: e.currentTarget.checked })} />
                 </label>
                 <p class="quiet small">{workflowContinueSentence(workflow.continueWhenBack === true)}</p>
+                {!workflow.to && (
+                  <>
+                    <PriorityMenu summary={summary} disabled={locked} change={change} />
+                    <p class="quiet small">{workflowPrioritySentence(workflow.priority)}</p>
+                  </>
+                )}
               </>
             )}
 

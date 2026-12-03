@@ -30,7 +30,7 @@ external_inputs=$(python3 "$here/go-test-inputs.py")
 export GODEBUG="${GODEBUG:+$GODEBUG,}agentsgotestinputs=$external_inputs"
 shards=${GO_TEST_SHARDS:-3}
 # The packages to split, slowest first (add one when it sets the step's time).
-slow_pkgs=(./internal/agentsd)
+slow_pkgs=(./internal/agentsd ./internal/controlplane)
 
 if [[ -n ${GO_TEST_LOG_DIR:-} ]]; then
 	out=$GO_TEST_LOG_DIR
