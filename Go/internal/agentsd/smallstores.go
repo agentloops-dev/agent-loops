@@ -48,6 +48,7 @@ func (d *Daemon) sweepSmallStores(now time.Time) {
 	d.sweepCatalogItems(now, gone)
 	d.sweepAccountHomes(now)
 	d.sweepViewCatalogs()
+	d.sweepLeadTargets()
 	carryErr := d.carryRemovedConnectors()
 	if carryErr != nil {
 		log.Printf("retention: mcp.removed.json is not swept: its old copies could not be carried over: %v", carryErr)

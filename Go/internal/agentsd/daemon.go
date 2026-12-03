@@ -35,7 +35,6 @@ type Daemon struct {
 	runsFile *store.JSONFile[workflowRun]
 	// removedConnectors is the copies of the personal connectors removed (#2195).
 	removedConnectors *store.JSONFile[removedConnector]
-	dismissedLeads    *store.JSONFile[dismissedLead]
 	autopilotKick     chan struct{}
 	repoAliases       *store.JSONFile[repoalias.Alias]
 	erased            *store.JSONFile[wire.Date]
@@ -47,7 +46,9 @@ type Daemon struct {
 	opts      atomic.Pointer[startOptions]
 	Store     *store.Store
 	admission sessionAdmission
-	handlers  map[string]Handler
+	// leads are this machine's lane and issue lead starts (#8105).
+	leads    leadStarts
+	handlers map[string]Handler
 
 	// joinedControl is true once this host is enrolled, including while offline.
 	joinedControl      atomic.Bool
@@ -291,7 +292,6 @@ func newWith(ctx context.Context, root string, opts startOptions) (*Daemon, erro
 		SettingsDir: filepath.Join(st.Loc.Root, "settings"), HostKey: controllink.HostKeyFile{Root: st.Loc.Root},
 		PersonKey: controllink.PersonKeyFile{Root: st.Loc.Root}}
 	d.setupWake = make(chan struct{}, 1)
-	d.dismissedLeads = d.openDismissedLeads()
 	d.removedConnectors = d.openRemovedConnectors()
 	d.repoAliases = d.openRepoAliases()
 	d.optionCache = d.openOptionCache()

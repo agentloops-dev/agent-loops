@@ -13,12 +13,13 @@ import { hostAnswers } from "../model/capabilities";
 import { channelName } from "../model/channelLinks";
 import { ago } from "../model/connectorSetup";
 import {
-  hasUnread, hostConversationsOf, inThread, lastConsequence, leaveThread, markAllHelp, markAllRead, markedRead, markingAllRead, markProblems, mergeConversations, mostPagesToFind,
+  hasUnread, hostConversationsOf, inThread, lastConsequence, leaveThread, markAllHelp, markAllRead, markedRead, markingAllRead, markProblems, mergeConversations, mostPagesToFind, shownRow,
   messagesStatusLine, unreadTotal, messagesProblems, messagesSources, nextConversation, nextHelp, nextRow, noConnector, noConnectorIn,
   noConversations, noMachine, noMessages, noUnread, outside, replyInThread, replyLabel, replyPlaceholder, replyText, send, senderName,
   sending, sentAs, setUp, sourceGlyph, unreadWords, type HostConversations, type MessagesRow,
 } from "../model/messages";
 import { go, routeHash } from "../route";
+import { useReadWhenUp } from "../model/linkReads";
 import { pageFooterState } from "../model/workFooter";
 import { PlaceholderRows, RefreshButton, WorkFooter } from "./WorkParts";
 import { renderMarkdown } from "../render/markdown";
@@ -79,22 +80,11 @@ const take = (got: ConversationsPage) => { nextCursor.value = got.cursor; lists.
 /** Reads the lists when the machines or the Unread filter change, or on Refresh. */
 function useLists(store: Store) {
   // A new tab knows its machines from this browser's copy before its link is open and its lock is read (#5482): it reads
-  // once the link is open, and again once it is in the lock, when it can ask the machines itself.
-  const up = useSignal(store.link.state.kind === "open");
-  useEffect(() => {
-    const opened = () => { if (store.link.state.kind === "open") up.value = true; };
-    opened();
-    const stop = store.link.onState(opened);
-    return () => { stop(); };
-  }, [store]);
+  // once the link is open, and again once it is in the lock, when it can ask the machines itself (#7056).
   const hostKey = messagesHosts(store).map((h) => h.id).join(",");
-  useEffect(() => {
-    let current = true;
-    lists.value = null;
-    if (!up.value) return;
-    void readLists(store).then((got) => { if (current) take(got); });
-    return () => { current = false; };
-  }, [hostKey, asked.value, unreadOnly.value, up.value, store.machineLock.device.value.kind]);
+  useReadWhenUp(store, `${hostKey}|${asked.value}|${unreadOnly.value}`, {
+    read: () => readLists(store), take, clear: () => { lists.value = null; },
+  });
 }
 
 /** How often the grey line is read again: the count asks every messaging connector over MCP. */
@@ -220,11 +210,16 @@ export function ConversationPage({ store, conversationKey }: { store: Store; con
   const busy = useSignal(false);
   const sendProblem = useSignal<string | null>(null);
   const l = lists.value;
-  const row = l ? mergeConversations(l).find((r) => r.key === conversationKey) : undefined;
+  const found = l ? mergeConversations(l).find((r) => r.key === conversationKey) : undefined;
   // A new tab on a conversation past the first page (#5482) reads further pages, a few at most, until it has it.
   const pages = useSignal(1);
   const finding = useSignal(false);
-  const looking = l !== null && !row && nextCursor.value !== undefined && pages.value < mostPagesToFind;
+  const looking = l !== null && !found && nextCursor.value !== undefined && pages.value < mostPagesToFind;
+  // While the list is read again (the machines changed, #7096), the page keeps the row it showed, and so its messages.
+  const before = useRef<MessagesRow | undefined>(undefined);
+  const rereading = l === null || looking || finding.value;
+  const row = shownRow(found, before.current, conversationKey, rereading);
+  before.current = row;
   useEffect(() => {
     if (!looking) return;
     pages.value++;
@@ -289,8 +284,8 @@ export function ConversationPage({ store, conversationKey }: { store: Store; con
   const refresh = () => { void read(false); };
   useEffect(() => { messages.value = null; problem.value = null; readAt.value = undefined; loading.value = false; void read(false); }, [row?.key, row?.host]);
 
-  if (l === null || looking || finding.value) return <PlaceholderRows count={4} />;
-  const problems = row ? [] : messagesProblems(l);
+  if (!row && rereading) return <PlaceholderRows count={4} />;
+  const problems = row || l === null ? [] : messagesProblems(l);
   if (problems.length > 0) return (
     <>
       {problems.map((p) => <p key={p} class="hint">{p}</p>)}

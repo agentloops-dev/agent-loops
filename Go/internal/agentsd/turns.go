@@ -326,6 +326,10 @@ type startedBy struct {
 	replaces *wire.Agent
 	// actor is the person whose call started it, when one did (#1751).
 	actor *wire.AuditActor
+	// id is the session ID reserved for it before the start, and leadTarget what it leads: a
+	// lead started through work/start-lead (#8105).
+	id         *wire.UUID
+	leadTarget *wire.LeadTarget
 }
 
 func (d *Daemon) startFor(r wire.StartRequest, by startedBy) (wire.UUID, error) {
@@ -572,7 +576,10 @@ func (d *Daemon) newStartedAgent(r wire.StartRequest, by startedBy, path string,
 		AdvertisedOptions: []wire.ConfigOption{}, AvailableCommands: []wire.SlashCommand{},
 		CreatedAt: t, LastActivityAt: t, MadeInRoot: &d.Store.RootID, StartRequestID: r.RequestID,
 		StartedByAgent: by.agent, SandboxOverride: r.Sandbox, Persona: r.Persona, AccountID: r.AccountID,
-		Auto: pick, ClientPermission: client, PrioritySet: r.Priority,
+		Auto: pick, ClientPermission: client, PrioritySet: r.Priority, LeadTarget: by.leadTarget,
+	}
+	if by.id != nil {
+		a.ID = *by.id
 	}
 	// Start from what was asked for, or Auto's pick: OpenCode's Ask and Approve for me cells
 	// set the same native options, and without this the first match would always win (#6822).
@@ -593,6 +600,9 @@ func (d *Daemon) newStartedAgent(r wire.StartRequest, by startedBy, path string,
 		a.WorksOn, a.RefsRevision, a.UnresolvedRefs = q.WorksOn, q.RefsRevision, q.UnresolvedRefs
 		a.LegacyRefScope, a.RemovedWorkRefs = q.LegacyRefScope, q.RemovedWorkRefs
 		a.Parent, a.ParentNotices = q.Parent, q.ParentNotices
+		if a.LeadTarget == nil {
+			a.LeadTarget = q.LeadTarget
+		}
 	}
 	if title != "" && a.Title == nil {
 		a.Title = &title

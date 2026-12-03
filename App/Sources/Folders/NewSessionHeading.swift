@@ -1,0 +1,201 @@
+import AgentsKitCore
+import SwiftUI
+
+/// The project and machine for a new session, and the folder where its prompt is set up.
+struct NewSessionHeading: View {
+    @Environment(AppModel.self) private var model
+    @Environment(\.startsInBackground) private var startsInBackground
+
+    let summary: DaemonAPI.FolderSummary
+    /// A folder's own window has a fixed folder.
+    let move: ((FolderKey) -> Void)?
+
+    var body: some View {
+        VStack(spacing: 6) {
+            // No menu of folders in a folder's own window: the window is the folder.
+            if let move {
+                projectMenu(move: move)
+                machineMenu(move: move)
+            } else {
+                Text(summary.name)
+                    .appText(.title).fontWeight(.semibold)
+                    .lineLimit(1)
+            }
+            PersonaChoice()
+            Text(place)
+                .appText(.supporting)
+                .foregroundStyle(.secondary)
+                .lineLimit(1)
+                .truncationMode(.middle)
+                .help(summary.folder.folder.path)
+            if !summary.exists {
+                Label("Folder is missing", icon: "exclamationmark.triangle")
+                    .appText(.supporting)
+                    .tinted(.failure)
+                    .lineLimit(1)
+            }
+        }
+        .multilineTextAlignment(.center)
+        .chatColumn()
+    }
+
+    /// The project's name, as a menu of every project (#495, #3279): New Session at the top
+    /// of the sidebar starts in the last one used, and this is where another is chosen. A
+    /// project with one folder is that folder, with its name, as before.
+    private func projectMenu(move: @escaping (FolderKey) -> Void) -> some View {
+        let projects = model.newSessionProjects
+        let current = NewSessionProject.choice(of: summary.key, in: projects)
+        return Menu {
+            ForEach(projects) { project in
+                Button {
+                    if let key = model.folderForNewSession(in: project) {
+                        move(key)
+                    }
+                } label: {
+                    if project.id == current?.id {
+                        Label(projectLabel(project), icon: "checkmark")
+                    } else {
+                        Text(projectLabel(project))
+                    }
+                }
+            }
+        } label: {
+            TitleMenuLabel(title: current?.name ?? summary.name)
+        }
+        .titleMenu()
+        .help("Start the session in another project")
+        .accessibilityLabel("Project: \(current?.name ?? summary.name)")
+    }
+
+    /// A project with one folder is named as its folder is today: `server:Name` when the
+    /// folder is on a server. One with folders on several machines is named alone.
+    private func projectLabel(_ project: NewSessionProject.Choice) -> String {
+        guard project.hidesMachine, let key = project.folders.first,
+              let folder = model.liveFolders.first(where: { $0.key == key }) else { return project.name }
+        return label(folder)
+    }
+
+    /// On: Auto, then the machines that have a folder of this project.
+    @ViewBuilder private func machineMenu(move: @escaping (FolderKey) -> Void) -> some View {
+        if let project = NewSessionProject.choice(of: summary.key, in: model.newSessionProjects),
+           !project.hidesMachine {
+            let pick = model.draftAutoMachinePick(for: summary.project)
+            let named = startsInBackground ? model.backgroundNamedMachine : model.draftNamedMachine
+            let onAuto = AutoMachine.chosen(summary.key, named: named, pick: pick)
+            let ownsDraft = model.draftFolderKey == summary.key
+                && model.composingInBackground == startsInBackground
+            let shown = onAuto ? AutoMachine.rowWords(pick) : model.hosts.label(summary.host)
+            let withFolder = Set(project.folders.map(\.host))
+            MachinePicker(
+                label: "On",
+                value: onAuto ? nil : summary.host,
+                title: "On \(shown)",
+                keep: { withFolder.contains($0.id) },
+                // Auto first, chosen at every start (#5375); greyed, with the control plane's
+                // words, when no machine fits.
+                any: AutoMachine.offered(pick)
+                    ? .init(title: AutoMachine.rowWords(pick), disabled: !AutoMachine.usable(pick), help: AutoMachine.offWords(pick))
+                    : nil
+            ) { picked in
+                guard let picked else {
+                    nameMachine(nil)
+                    return
+                }
+                // A machine named by hand starts there and is not remembered (#5375).
+                if let key = project.folders.first(where: { $0 == summary.key && $0.host == picked })
+                    ?? project.folders.first(where: { $0.host == picked }) {
+                    nameMachine(key)
+                    move(key)
+                }
+            }
+            .buttonStyle(.plain)
+            .fixedSize()
+            .help(AutoMachine.offWords(pick) ?? "Start the session on another machine")
+            // Asked again when the project, the machine or the runtime moves (#5375).
+            .task(id: "\(ownsDraft)|\(summary.key.stored)|\(model.draftProjectID ?? "")|\(model.draftAutoMachineRuntime ?? "")|"
+                  + project.folders.map { model.hostUnreachable($0.host) ? "0" : "1" }.joined()) {
+                if ownsDraft { await model.refreshDraftAutoMachine() }
+            }
+        }
+    }
+
+    private func label(_ folder: DaemonAPI.FolderSummary) -> String {
+        SidebarOrder.label(folder) { model.hosts.label($0) }
+    }
+
+    private var place: String {
+        let machine = summary.host == .mac ? "this Mac" : model.hosts.label(summary.host)
+        return "\(FolderPlace.path(summary.folder.folder, on: summary.host)) · \(machine)"
+    }
+
+    private func nameMachine(_ key: FolderKey?) {
+        if startsInBackground {
+            model.backgroundNamedMachine = key
+        } else {
+            model.draftNamedMachine = key
+        }
+    }
+}
+
+/// Starts waiting for this folder's workspace to start.
+struct KeptStarts: View {
+    @Environment(AppModel.self) private var model
+    let folder: FolderKey
+
+    var body: some View {
+        let starts = model.keptStarts(on: folder.host, in: folder.folder)
+        if !starts.isEmpty {
+            VStack(spacing: 10) {
+                ForEach(starts) { KeptPromptRow(kept: $0) }
+            }
+            .chatColumn()
+            .padding(.bottom, 12)
+            .environment(\.chatActions, ChatActions(
+                dropKept: { [model] in await model.dropKept($0) },
+                retryKept: { [model] in await model.retryKept($0) },
+                hostName: { [model] in model.hosts.label($0) }))
+        }
+    }
+}
+
+/// Questions about changes to the folder's own files.
+struct FolderGuardedChanges: View {
+    @Environment(AppModel.self) private var model
+    let folder: FolderKey
+
+    var body: some View {
+        ForEach(model.work.guardedChanges(ofFolder: folder)) { change in
+            GuardedChangeQuestion(change: change, key: folder)
+                .frame(maxWidth: 720)
+                .padding([.horizontal, .top], 16)
+        }
+    }
+}
+
+/// The project name and chevron in both New Session forms.
+private struct TitleMenuLabel: View {
+    let title: String
+
+    var body: some View {
+        HStack(spacing: 6) {
+            Text(title)
+                .appText(.title).fontWeight(.semibold)
+                .lineLimit(1)
+            Image(icon: "chevron.up.chevron.down")
+                .imageScale(.small)
+                .foregroundStyle(.secondary)
+                .accessibilityHidden(true)
+        }
+        .contentShape(Rectangle())
+    }
+}
+
+private extension View {
+    /// A `Menu` drawn as New Session's title: no button frame, no indicator, its own size.
+    func titleMenu() -> some View {
+        menuStyle(.button)
+            .buttonStyle(.plain)
+            .menuIndicator(.hidden)
+            .fixedSize()
+    }
+}

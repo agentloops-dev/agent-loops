@@ -75,7 +75,7 @@ func (d *Daemon) register() {
 	d.registerWorkGoalStrip()
 	d.registerWorkLaneBoard()
 	d.registerDeployTargets()
-	d.registerWorkSuggestLeads()
+	d.registerLeadTargets()
 	d.registerDocs()
 	d.registerDevices()
 	d.registerAllowances()

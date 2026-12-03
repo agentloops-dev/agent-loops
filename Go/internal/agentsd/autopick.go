@@ -105,7 +105,7 @@ func (d *Daemon) autoOrder(s wire.AutoSettings) []string {
 }
 
 // autoLevels is the levels a start asks for, with the defaults Auto uses for a value not
-// given: Balanced, and the effective permissionMode rule (#2957, FR-008), else Ask.
+// given: Balanced, and the effective permissionMode rule (#2957, FR-008), else Approve for me (#8294).
 func (d *Daemon) autoLevels(l *wire.Levels) wire.Levels {
 	out := wire.Levels{}
 	if l != nil {
@@ -116,7 +116,7 @@ func (d *Daemon) autoLevels(l *wire.Levels) wire.Levels {
 		out.Model = &m
 	}
 	if out.Permission == nil {
-		p := wire.PermissionLevelAsk
+		p := wire.PermissionLevelApproveForMe
 		if v, _, ok := d.effectivePermissionMode(); ok {
 			p = v
 		}

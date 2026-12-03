@@ -153,7 +153,7 @@ func (l Ledger) read(ctx context.Context) (Record, store.Condition, error) {
 }
 
 func (l Ledger) update(ctx context.Context, change func(*Record) (bool, error)) error {
-	for range 16 {
+	return store.RetryConflicts(16, ErrConflicts, func() error {
 		r, condition, err := l.read(ctx)
 		if err != nil {
 			return err
@@ -170,11 +170,9 @@ func (l Ledger) update(ctx context.Context, change func(*Record) (bool, error)) 
 		if len(data) > maxBytes {
 			return ErrTooLarge
 		}
-		if _, err = l.Store.Put(ctx, l.Key, data, condition); !store.IsConflict(err) {
-			return err
-		}
-	}
-	return ErrConflicts
+		_, err = l.Store.Put(ctx, l.Key, data, condition)
+		return err
+	})
 }
 
 // Enroll imports a frozen host's inventory. A host must stop legacy admission before

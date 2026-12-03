@@ -65,7 +65,7 @@ func TestAutopilotLeadPlan(t *testing.T) {
 	epics := []autopilotEpic{
 		{row: epicRow("#1", "", false), led: true},
 		{row: epicRow("#2", "", true)},
-		{row: epicRow("#3", "", false), dismissed: true},
+		{row: epicRow("#3", "", false), led: true},
 		{row: epicRow("#4", "medium", false)},
 		{row: epicRow("#5", "high", false)},
 	}

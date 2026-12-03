@@ -125,12 +125,12 @@ extension AppModel {
     /// The personas the draft folder offers (#760). A host too old to know the method
     /// offers none, and the choice is not drawn.
     func loadDraftPersonas() async {
-        guard let folder = draftCwd else { return }
+        guard let key = draftFolderKey else { return }
         let listed = (try? await draftHostClient.callWithin(StartPageAsks.patience(for: DaemonAPI.Method.personasList),
                                                             DaemonAPI.Method.personasList,
-                                                            DaemonAPI.PersonasListRequest(folder: folder),
+                                                            DaemonAPI.PersonasListRequest(folder: key.folder),
                                                             returning: [Persona].self)) ?? []
-        guard folder == draftCwd else { return }
+        guard key == draftFolderKey else { return }
         draftPersonas = listed
         if let draftPersona, !listed.contains(where: { $0.id == draftPersona && $0.problem == nil }) {
             self.draftPersona = nil
@@ -389,7 +389,7 @@ extension AppModel {
             kept.draftID = nil
             kept.requestID = UUID()
             guard let said = await keepThroughControl(host, DaemonAPI.Method.agentsStart, kept) else { return false }
-            keptStartsShown.insert(said.id)
+            if !inBackground { keptStartsShown.insert(said.id) }
             return true
         }
         do {
@@ -397,7 +397,7 @@ extension AppModel {
             started(id)
             if !moved { draftID = nil }
             // Auto again at the next start: a machine named by hand is not remembered (#5375).
-            draftNamedMachine = nil
+            if inBackground { backgroundNamedMachine = nil } else { draftNamedMachine = nil }
             // The next draft starts live again (#4559, #4721).
             draftPersonaAuto = true
             draftPromptChanged("")
@@ -438,7 +438,7 @@ extension AppModel {
         } catch let error as JSONRPCError where error.code == DaemonAPI.Failure.kept {
             // Kept until its stopped workspace is up (#691 US3): shown under this prompt, and
             // the agent it makes opens once the host is up.
-            if let kept = noteKept(error) { keptStartsShown.insert(kept.id) }
+            if let kept = noteKept(error), !inBackground { keptStartsShown.insert(kept.id) }
             draftID = nil
             return true
         } catch let error as JSONRPCError where error.code == DaemonAPI.Failure.sandboxWillNotStart {
