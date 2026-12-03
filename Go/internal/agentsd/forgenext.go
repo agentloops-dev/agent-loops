@@ -220,14 +220,37 @@ func (d *Daemon) forgeNextBlocked(ctx context.Context, method string, candidates
 	nextEffectiveKeys(vertices)
 	order := nextBlockedOrder(vertices, ready, nextMost)
 	cyclic := nextCycleVertices(vertices)
+	// The index's copy of a blocker can be stale or missing; the forge says whether it is open now.
+	items := make([]wire.ForgeItem, len(order))
 	for n, vertex := range order {
-		out.Rows = append(out.Rows, d.nextBlockedRow(vertex, cyclic, n+1))
+		items[n] = vertex.item
+	}
+	live, err := d.forgeBlockers(ctx, method, items)
+	if err != nil {
+		return wire.ForgeNext{}, err
+	}
+	for n, vertex := range order {
+		out.Rows = append(out.Rows, d.nextBlockedRow(vertex, cyclic, n+1, live[vertex.item.Node]))
 	}
 	return out, nil
 }
 
-func (d *Daemon) nextBlockedRow(v *nextVertex, cyclic map[wire.LineageNode]bool, place int) wire.ForgeNextRow {
+func (d *Daemon) nextBlockedRow(v *nextVertex, cyclic map[wire.LineageNode]bool, place int, live []planRef) wire.ForgeNextRow {
 	waits := d.nextWaitsFor(v, cyclic)
+	outside := v.outside
+	if live != nil {
+		outside = slices.ContainsFunc(live, func(b planRef) bool { return b.open })
+		st := d.lineage()
+		closed := map[wire.LineageNode]bool{}
+		for _, b := range live {
+			if !b.open {
+				closed[st.Canon(b.node)] = true
+			}
+		}
+		waits = slices.DeleteFunc(waits, func(w wire.ForgeNextWait) bool {
+			return slices.ContainsFunc(v.blockers, func(n wire.LineageNode) bool { return n.Ref == w.Ref && closed[st.Canon(n)] })
+		})
+	}
 	reasons := nextReasons(v.item, false)
 	for _, wait := range waits {
 		reasons = append(reasons, nextWaitReasons(wait)...)
@@ -235,7 +258,7 @@ func (d *Daemon) nextBlockedRow(v *nextVertex, cyclic map[wire.LineageNode]bool,
 	if v.effective != nil && v.effective != v && v.effective.key.compare(v.key) < 0 {
 		reasons = append([]string{fmt.Sprintf("first because it blocks #%d (%s)", refNumber(v.effective.item.Node.Ref), strings.Join(nextReasons(v.effective.item, false), ", "))}, reasons...)
 	}
-	return wire.ForgeNextRow{Item: v.item, Place: int64(place), Reasons: reasons, OnHold: onHold(v.item), Ready: len(waits) == 0 && !v.outside,
+	return wire.ForgeNextRow{Item: v.item, Place: int64(place), Reasons: reasons, OnHold: onHold(v.item), Ready: len(waits) == 0 && !outside,
 		WaitsFor: waits, OwnKey: nextReasons(v.item, false)}
 }
 
@@ -492,6 +515,22 @@ func (d *Daemon) prTakes(issue wire.LineageNode) bool {
 // openBlockers says which of items have an open blocker: one read on each forge they are on, as
 // a standing epic's children are read (#4200). A forge that keeps no blockers blocks none.
 func (d *Daemon) openBlockers(ctx context.Context, method string, items []wire.ForgeItem) (map[wire.LineageNode]bool, error) {
+	by, err := d.forgeBlockers(ctx, method, items)
+	if err != nil {
+		return nil, err
+	}
+	out := map[wire.LineageNode]bool{}
+	for node, refs := range by {
+		if slices.ContainsFunc(refs, func(b planRef) bool { return b.open }) {
+			out[node] = true
+		}
+	}
+	return out, nil
+}
+
+// forgeBlockers reads the blockers of items, each with whether the forge says it is open now: one
+// read on each forge they are on. An item on a forge that keeps no blockers is left out.
+func (d *Daemon) forgeBlockers(ctx context.Context, method string, items []wire.ForgeItem) (map[wire.LineageNode][]planRef, error) {
 	type group struct {
 		f     Forge
 		refs  []forgeRef
@@ -514,7 +553,7 @@ func (d *Daemon) openBlockers(ctx context.Context, method string, items []wire.F
 		g.refs = append(g.refs, ref)
 		g.nodes = append(g.nodes, i.Node)
 	}
-	out := map[wire.LineageNode]bool{}
+	out := map[wire.LineageNode][]planRef{}
 	for _, name := range names {
 		g := groups[name]
 		by, err := d.joinedBlockers(ctx, g.f, g.refs)
@@ -525,9 +564,7 @@ func (d *Daemon) openBlockers(ctx context.Context, method string, items []wire.F
 			return nil, forgeCannotErr(method, g.f, err)
 		}
 		for n, ref := range g.refs {
-			if slices.ContainsFunc(by[ref], func(b planRef) bool { return b.open }) {
-				out[g.nodes[n]] = true
-			}
+			out[g.nodes[n]] = by[ref]
 		}
 	}
 	return out, nil
