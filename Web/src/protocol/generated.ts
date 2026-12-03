@@ -18529,14 +18529,6 @@ export type Weekday =
   | "fri"
   | "sat";
 
-/**
- * work/dismiss-lead (#5458): hide an epic from the suggestions until the epic changes or a lead of
- * it ends. The list is the person's, kept on this machine.
- */
-export interface WorkDismissLeadRequest {
-  node: LineageNode;
-}
-
 export type WorkGoalStatus =
   | "noIssues"
   | "unknown"
@@ -18717,30 +18709,6 @@ export type WorkLeadState =
   | "ended";
 
 /**
- * An open epic with no lead, as work/suggest-leads says it (#5458, epic #5457). node, title and url
- * are the epic's; folder is a folder on this machine on its repo; milestone is its name and due its
- * due date (YYYY-MM-DD) where the forge says them. done and total are its children closed and all
- * (0 and 0 for a standing epic, whose plan is a query). high says an open child has the label
- * priority:high, and ui that an open child is a story (a person can see or use it: a client
- * changes); the order says why. start is the new-agent form Start lead fills: the prompt, the
- * labels #<n> and lead, and no worktree. It starts nothing.
- */
-export interface WorkLeadSuggestion {
-  node: LineageNode;
-  title: string;
-  url?: string;
-  folder?: string;
-  milestone?: string;
-  due?: string;
-  done: number;
-  total: number;
-  high?: boolean;
-  ui?: boolean;
-  standing?: boolean;
-  start: ForgeStart;
-}
-
-/**
  * How a turn ended (#1916): only a question needs the person. A value this build does not know,
  * such as an old record's `blocked`, `stuck` or `partly_done`, reads as `done`.
  */
@@ -18781,28 +18749,6 @@ export interface WorkStartLeadRequest {
   requestId: UUID;
   start?: ForgeStart;
   runtimeId?: string;
-}
-
-/**
- * work/suggest-leads (#5458): New Session's Suggested section, from the forge's open epics and this
- * machine's sessions. suggestions are at most 3 epics with no lead (no session that is not archived
- * has both #<epic> and lead), ranked: an epic with priority:high children first, then one with UI
- * children, then the earliest milestone due date, then the one nearest to done. more is how many
- * more there are, for N more in Work. An epic the person dismissed is left out until its progress
- * changes (done or total children; not its update time, #5731) or a lead of it has ended. errors
- * say a forge that could not be read.
- */
-export interface WorkSuggestLeads {
-  suggestions: WorkLeadSuggestion[];
-  more: number;
-  errors?: ForgeListError[];
-}
-
-/**
- * work/suggest-leads (#5458): the epics of every folder on this machine, or of one folder's repo.
- */
-export interface WorkSuggestLeadsRequest {
-  folder?: string;
 }
 
 /**
@@ -20025,10 +19971,8 @@ export interface Methods {
   "views/show": { params: ViewShowRequest; result: Empty };
   "wake/set": { params: WakeSettings; result: WakeSettings };
   "wake/settings": { params: Empty; result: WakeSettings };
-  "work/dismiss-lead": { params: WorkDismissLeadRequest; result: ForgeDone };
   "work/goal-strip": { params: WorkGoalStripRequest; result: WorkGoalStrip };
   "work/lane-board": { params: WorkLaneBoardRequest; result: WorkLaneBoard };
-  "work/suggest-leads": { params: WorkSuggestLeadsRequest; result: WorkSuggestLeads };
   "work/timeline": { params: WorkTimelineRequest; result: WorkTimeline };
   "workflows/approve": { params: WorkflowApproveRequest; result: WorkflowSummary };
   "workflows/archive": { params: WorkflowArchiveRequest; result: WorkflowSummary };
@@ -20352,10 +20296,8 @@ export const HostMethods = new Set<keyof Methods>([
   "views/show",
   "wake/set",
   "wake/settings",
-  "work/dismiss-lead",
   "work/goal-strip",
   "work/lane-board",
-  "work/suggest-leads",
   "work/timeline",
   "workflows/approve",
   "workflows/archive",
@@ -21889,7 +21831,6 @@ export const Shapes: Record<string, { required: readonly string[]; optional: rea
   WebPushSubscription: { required: [], optional: ["endpoint", "p256dh", "auth"] },
   WebRemoteStatus: { required: ["port", "served"], optional: ["reason", "detail"] },
   WebServe: { required: ["on"], optional: [] },
-  WorkDismissLeadRequest: { required: ["node"], optional: [] },
   WorkGoalStrip: { required: ["goals", "resolving"], optional: [] },
   WorkGoalStripRequest: { required: ["project"], optional: [] },
   WorkGoalSummary: { required: ["ref", "title", "done", "total", "open", "blocked", "unresolved", "status"], optional: ["issueRefs", "description", "document", "docRef", "readyCount", "issues"] },
@@ -21904,12 +21845,9 @@ export const Shapes: Record<string, { required: readonly string[]; optional: rea
   WorkLeadAnswer: { required: [], optional: ["lead"] },
   WorkLeadRefusal: { required: ["code", "message"], optional: [] },
   WorkLeadRequest: { required: ["target", "folder"], optional: [] },
-  WorkLeadSuggestion: { required: ["node", "title", "done", "total", "start"], optional: ["url", "folder", "milestone", "due", "high", "ui", "standing"] },
   WorkReport: { required: ["outcome", "message", "at"], optional: ["block"] },
   WorkStartLead: { required: [], optional: ["lead", "started", "refusal"] },
   WorkStartLeadRequest: { required: ["target", "folder", "requestId"], optional: ["start", "runtimeId"] },
-  WorkSuggestLeads: { required: ["suggestions", "more"], optional: ["errors"] },
-  WorkSuggestLeadsRequest: { required: [], optional: ["folder"] },
   WorkTimeline: { required: ["epics", "releases"], optional: ["timeZone", "backtest", "errors", "partial", "schedule", "scopes"] },
   WorkTimelineBacktest: { required: ["error", "width", "cuts", "holds", "epics", "at"], optional: [] },
   WorkTimelineChild: { required: ["item", "createdAt"], optional: ["stateReason", "startedAt", "closedAt", "waitsForPerson"] },
