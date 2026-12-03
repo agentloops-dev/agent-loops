@@ -39,6 +39,9 @@ const inProject = signal("");
 const projects = signal<Project[]>([]);
 const query = signal("");
 const asked = signal(0);
+/** A read of the list runs, and when the last one ended (#7095): the footer says Loading…, Updating… and how old it is. */
+const listReading = signal(false);
+const listReadAt = signal<number | undefined>(undefined);
 /** The machine a doc was listed on, so its page reads it there first. */
 const listedOn = new Map<string, string>();
 
@@ -97,7 +100,9 @@ export function DocsList({ store }: { store: Store }) {
   const shown = rows.filter((r) => (!only.value || r.key === only.value) && (!inProject.value || r.project?.id === inProject.value));
   // Read once the link is open and again when it opens again (#7056): a new tab's first read came before it.
   useReadWhenUp(store, `${hostKey}|${asked.value}`, {
-    read: () => readLists(store), take: (l) => { lists.value = l; }, clear: () => { lists.value = null; },
+    read: () => { listReading.value = true; return readLists(store); },
+    take: (l) => { batch(() => { lists.value = l; if (!l.some((h) => h.host === "" && h.problem)) listReadAt.value = Date.now(); listReading.value = false; }); },
+    clear: () => { lists.value = null; },
   });
   // A search waits for the typing to rest, and an older answer landing late is dropped.
   const words = query.value.trim();
@@ -134,7 +139,7 @@ export function DocsList({ store }: { store: Store }) {
   const problems = (l ?? []).filter((h) => h.problem).map((h) => `${h.name}: ${h.problem}`);
 
   return (
-    <div class="work-list docs-list">
+    <div class="work-list docs-list work-footed">
       <div class="work-filters" role="group" aria-label="Filters">
         <input type="search" placeholder="Search docs" aria-label="Search docs" value={query.value}
           onInput={(e) => { query.value = (e.target as HTMLInputElement).value; }} />
@@ -190,6 +195,10 @@ export function DocsList({ store }: { store: Store }) {
             </section>
           );
         })}
+      {/* How old the list is (#7095); a search's matches are read as the words are typed, and say nothing. */}
+      {hosts.length > 0 && !words && (
+        <WorkFooter state={pageFooterState(l !== null, listReading.value, false, [])} at={listReadAt.value} />
+      )}
     </div>
   );
 }
