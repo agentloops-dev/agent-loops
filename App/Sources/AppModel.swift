@@ -1030,11 +1030,10 @@ final class AppModel {
 
     /// A new session in the project: in its folder on this Mac when it has one, else in
     /// the one last used in it (#3279).
-    func showProject(_ choice: NewSessionProject.Choice) {
+    func folderForNewSession(in choice: NewSessionProject.Choice) -> FolderKey? {
         let remembered = rememberedProjectFolders[choice.id].flatMap(FolderKey.init(stored:))
-        guard let key = NewSessionProject.folder(in: choice, isHere: { $0 == .mac || self.isOnThisMac($0) },
-                                                 remembered: remembered) else { return }
-        showFolder(key)
+        return NewSessionProject.folder(in: choice, isHere: { $0 == .mac || self.isOnThisMac($0) },
+                                        remembered: remembered)
     }
 
     /// The folder last used in each project, by the project's id (#3279).
@@ -1256,17 +1255,20 @@ final class AppModel {
     var draftCwd: URL? {
         didSet {
             guard draftCwd != oldValue else { return }
-            // A worktree belongs to one repository, so a new folder is a new question.
-            draftWorktree = nil
-            draftWorktrees = .notARepository
-            Task { await loadDraftWorktrees() }
-            // A persona is a file in one folder, or the home's (#760).
-            draftPersona = nil
-            draftPersonas = []
-            draftPersonaAuto = true
-            draftAutoPick = nil
-            Task { await loadDraftPersonas() }
+            reloadDraftFolderChoices()
         }
+    }
+
+    /// Worktrees and personas belong to one folder on one machine.
+    func reloadDraftFolderChoices() {
+        draftWorktree = nil
+        draftWorktrees = .notARepository
+        draftPersona = nil
+        draftPersonas = []
+        draftPersonaAuto = true
+        draftAutoPick = nil
+        Task { await loadDraftWorktrees() }
+        Task { await loadDraftPersonas() }
     }
     var draftRuntimeID: String? {
         didSet {
@@ -1327,10 +1329,11 @@ final class AppModel {
     private(set) var draftAutoPreview: AutoPreview?
     /// Which machine Auto would pick for the draft's project (#5375), from the control plane;
     /// nil with no control plane, one that does not know it, or no project.
-    var draftAutoMachine: DaemonAPI.AutoMachinePick?
+    var draftAutoMachine: (project: String, runtime: String, pick: DaemonAPI.AutoMachinePick)?
     /// The folder whose machine the person named by hand in On (#5375): Auto is off for that
     /// form only, and is on again after the next start.
     var draftNamedMachine: FolderKey?
+    var backgroundNamedMachine: FolderKey?
     /// What the draft's attachments need its runtime to take (#3162): Auto's preview picks a
     /// runtime that takes them, as the start does.
     private(set) var draftAttachmentNeeds: ACP.PromptCapabilities?
