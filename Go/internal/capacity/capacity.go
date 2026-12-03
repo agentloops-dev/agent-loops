@@ -32,6 +32,12 @@ func Higher(a, b wire.CapacityLevel) wire.CapacityLevel {
 	return a
 }
 
+// The pressure lines for near, in percent of PSI "full avg60": the disk's and the memory's.
+const (
+	NearIO     = 10
+	NearMemory = 5
+)
+
 // Pressure is Linux's PSI "full avg60" of the memory and the disk: 0 where the kernel has none.
 type Pressure struct{ Memory, IO float64 }
 
@@ -52,9 +58,9 @@ func ControlTarget(load float64, p Pressure) (wire.CapacityLevel, string) {
 		return wire.CapacityLevelFull, "pressure_memory"
 	case load > NearLoad:
 		return wire.CapacityLevelNear, "load"
-	case p.IO > 10:
+	case p.IO > NearIO:
 		return wire.CapacityLevelNear, "pressure_io"
-	case p.Memory > 5:
+	case p.Memory > NearMemory:
 		return wire.CapacityLevelNear, "pressure_memory"
 	}
 	return wire.CapacityLevelOk, ""

@@ -3059,6 +3059,9 @@ type CapacityState struct {
 	Words *string `json:"words,omitzero"`
 
 	Reason *CapacityReason `json:"reason,omitzero"`
+
+	// Every reason the machine is near or at capacity now (#8191), the one in reason first; a machine's row names them all. Absent at ok, and from a daemon before #8191 (read reason then).
+	Reasons []CapacityReason `json:"reasons,omitzero"`
 }
 
 // An approval of an MCP server or skill (#2019, M5): for a group, or for one person.

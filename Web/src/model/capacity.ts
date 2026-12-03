@@ -1,7 +1,7 @@
 // A machine's capacity in words (#4582), as AgentsKitCore's CapacityWords says it on the window's page: the load
 // and the level in the summary, a line that warns at near and full, and the starts that wait. The level and its
 // signals come from machine/usage (#4578).
-import type { CapacityLevel, CapacityReason, MachineUsage, ResourceState } from "../protocol/generated";
+import type { CapacityLevel, CapacityReason, CapacityState, MachineUsage, ResourceState } from "../protocol/generated";
 import { oneDecimal } from "./disk";
 
 /** "Load 2.4 per core", in the summary. */
@@ -14,12 +14,20 @@ export function levelWords(level: CapacityLevel | undefined): string | null {
   return level === "near" ? "Near capacity" : level === "full" ? "At capacity" : null;
 }
 
-/** A machine's row (#6596): "At CPU capacity" or "Near memory capacity"; the level's words when the machine does not say
- *  why. null at ok. CapacityWords.level(_:reason:) says the same. */
-export function levelReasonWords(level: CapacityLevel | undefined, reason: CapacityReason | undefined): string | null {
+/** A machine's row (#6596) with every reason (#8191): one as "At CPU capacity" or "Near memory capacity", several as "Near capacity: CPU and disk" or
+ *  "At capacity: CPU, memory and disk", in that order; the level's words when the machine does not say why. null at
+ *  ok. CapacityWords.level(_:reasons:) says the same. */
+export function levelReasonsWords(level: CapacityLevel | undefined, reasons: readonly CapacityReason[]): string | null {
   const words = levelWords(level);
-  if (!words || !reason) return words;
-  return words.replace(" capacity", ` ${reason === "cpu" ? "CPU" : reason} capacity`);
+  const what = (["cpu", "memory", "disk"] as const).filter((r) => reasons.includes(r)).map((r) => r === "cpu" ? "CPU" : r);
+  if (!words || what.length === 0) return words;
+  if (what.length === 1) return words.replace(" capacity", ` ${what[0]} capacity`);
+  return `${words}: ${what.slice(0, -1).join(", ")} and ${what[what.length - 1]}`;
+}
+
+/** Every reason a machine said (#8191), or its one reason from a daemon before reasons (CapacityState.allReasons). */
+export function capacityReasons(state: CapacityState | undefined): CapacityReason[] {
+  return state?.reasons ?? (state?.reason ? [state.reason] : []);
 }
 
 /** The class for the level's tint: attention at near, failure at full. */

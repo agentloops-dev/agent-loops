@@ -80,12 +80,31 @@ struct MachineNeedTests {
         #expect(MachineNeed.most(row: row("online"), offline: false, runtimes: runtimes) == .signIn(["Claude", "Codex"]))
     }
 
-    /// Its capacity (#4748): after a low disk, before an update; amber at near, red at full.
+    /// A low disk on a machine near capacity is one of its reasons (#8191): the row names every
+    /// reason, and a low disk never hides the capacity.
+    @Test func aLowDiskNearCapacityIsOneOfItsReasons() {
+        let low = disk("Data", .low, free: 24_100_000_000)
+        #expect(MachineNeed.most(row: row("online"), offline: false, runtimes: [], disks: [low], capacity: .near,
+                                 capacityReasons: [.cpu]) == .capacity(.near, [.cpu, .disk]))
+        #expect(MachineNeed.most(row: row("online"), offline: false, runtimes: [], disks: [low], capacity: .full,
+                                 capacityReasons: [.disk, .cpu]) == .capacity(.full, [.disk, .cpu]))
+        #expect(MachineNeed.most(row: row("online"), offline: false, runtimes: [], disks: [low], capacity: .ok,
+                                 capacityReasons: []) == .disk(low))
+        #expect(CapacityWords.level(.near, reasons: [.cpu, .disk]) == "Near capacity: CPU and disk")
+        #expect(CapacityWords.level(.full, reasons: [.disk, .memory, .cpu]) == "At capacity: CPU, memory and disk")
+        #expect(CapacityWords.level(.near, reasons: [.memory]) == "Near memory capacity")
+        #expect(CapacityWords.level(.near, reasons: []) == "Near capacity")
+        // A daemon before #8191 says one reason.
+        #expect(DaemonAPI.CapacityState(level: .near, reason: .cpu).allReasons == [.cpu])
+        #expect(DaemonAPI.CapacityState(level: .near, reason: .cpu, reasons: [.cpu, .memory]).allReasons == [.cpu, .memory])
+    }
+
+    /// Its capacity (#4748): before an update; amber at near, red at full.
     @Test func aMachineNearOrAtCapacitySaysSo() {
         #expect(MachineNeed.most(row: row("online"), offline: false, runtimes: [], capacity: .near) == .capacity(.near))
         #expect(MachineNeed.most(row: row("needsUpdate"), offline: false, runtimes: [], capacity: .full) == .capacity(.full))
-        #expect(MachineNeed.most(row: row("online"), offline: false, runtimes: [], capacity: .full, capacityReason: .memory)
-            == .capacity(.full, .memory))
+        #expect(MachineNeed.most(row: row("online"), offline: false, runtimes: [], capacity: .full, capacityReasons: [.memory])
+            == .capacity(.full, [.memory]))
         #expect(MachineNeed.most(row: row("online"), offline: false, runtimes: [], capacity: .ok) == nil)
         #expect(MachineNeed.most(row: row("offline"), offline: true, runtimes: [], capacity: .full) == .offline)
         #expect(MachineIcon.of(.online, diskLow: false, capacity: .near) == .attention)
