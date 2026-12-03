@@ -10942,6 +10942,9 @@ type MachineSetupWork struct {
 	Repositories []MachineSetupRepository `json:"repositories,omitzero"`
 
 	Clones []string `json:"clones,omitzero"`
+
+	// The runtimes the host installs when the installer names none. On a remote machine this is each runtime that is working on an online Mac of the same person, including one that is out of allowance or still needs a sign-in. An empty list installs none. When the field is absent the installer uses Claude and Codex.
+	Runtimes []string `json:"runtimes,omitzero"`
 }
 
 // machine/status on channel 0 (#691 US4): each agent working or waiting on a person, and the next scheduled workflow.
