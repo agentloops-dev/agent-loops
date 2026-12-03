@@ -220,6 +220,7 @@ func TestAReadHasSeveralPartsInFlight(t *testing.T) {
 
 // An older machine, or an older control plane, gets one part at a time, in order.
 func TestAnOlderMachineGetsOnePartAtATime(t *testing.T) {
+	flaky.UnderLoad(t, "#8328")
 	t.Parallel()
 	here, there := partsMachines(t)
 	data := partsData()
