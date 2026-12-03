@@ -4,6 +4,7 @@ import (
 	"context"
 	"crypto/sha256"
 	"encoding/hex"
+	"errors"
 
 	"github.com/agentloops-dev/agent-loops/Go/internal/sessionadmission"
 	"github.com/agentloops-dev/agent-loops/Go/wire"
@@ -44,6 +45,11 @@ func (s *Service) projectAdmission(ctx context.Context, host string, request ses
 	scope := sha256.Sum256([]byte(person + "\x00" + request.Project))
 	ledger := sessionadmission.Ledger{Store: s.cfg.Store, Key: projectAdmissionPrefix + hex.EncodeToString(scope[:]) + ".json"}
 	answer, err := ledger.Apply(ctx, host, owners, request)
+	var cause *sessionadmission.Cause
+	if errors.As(err, &cause) {
+		// The machine reads the cause from these words (#8225), not "internal error".
+		return answer, fail(storeUnavailable, "%s", cause.Words)
+	}
 	if err != nil {
 		return answer, err
 	}
