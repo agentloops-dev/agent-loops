@@ -102,6 +102,8 @@ test("Autopilot: the strip, each epic's state and the epic that starts next (#59
   assert.equal(n.childWords(row(10, 1), true), "Ready: next for the lead");
   assert.equal(n.firstReady([row(11, 1, { ready: false }), row(10, 2)]), "github:issue:alexec/agents#10");
   assert.equal(n.childWords(row(11, 2, { ready: false, waitsFor: [blocker] })), "Waits: blocked by #7");
+  assert.deepEqual(n.visibleChildren([rows[0], rows[4]], false), [rows[0]]);
+  assert.deepEqual(n.visibleChildren([rows[0], rows[4]], true), [rows[0], rows[4]]);
   assert.equal(n.childWords(row(12, 3, { onHold: true })), "Waits: on hold");
 });
 

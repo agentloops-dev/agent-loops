@@ -190,6 +190,11 @@ export function childWords(row: ForgeNextRow, first = false): string {
 /** The ref of an opened epic's first ready child: the one its lead takes next. */
 export const firstReady = (rows: readonly ForgeNextRow[]) => rows.find(isReady)?.item.node.ref;
 
+/** The opened epic's rows, with blocked issues hidden until the person asks to see them. */
+export function visibleChildren(rows: readonly ForgeNextRow[], showBlocked: boolean): ForgeNextRow[] {
+  return showBlocked ? [...rows] : rows.filter((row) => row.ready !== false);
+}
+
 /** The line under a state, where there is one more thing to say: when a place is free, or the first blocker's title
  * and its row in the list. */
 export function stateDetail(state: NextState | null, row: ForgeNextRow, rows: readonly ForgeNextRow[], running = 0,

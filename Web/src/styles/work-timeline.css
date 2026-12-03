@@ -144,6 +144,7 @@
 p.next-children { margin: 0 16px 8px 52px; }
 .next-children .next-row { padding-top: 4px; padding-bottom: 4px; }
 .next-children ul { margin: 0; padding: 0; list-style: none; }
+.next-children li.blocked { opacity: 0.55; padding-left: 16px; }
 .next-children-head { margin: 4px 16px 2px 0; }
 .next-page-line { margin: 6px 16px 0; }
 .next-state { display: inline-flex; flex-direction: column; align-items: flex-end; text-align: right; }

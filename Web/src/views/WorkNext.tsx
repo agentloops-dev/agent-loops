@@ -18,7 +18,7 @@ import {
   childWords, childrenRead, childrenTitle, emptyLine, emptyTitle, epicNode, firstReady, itemNumber, leadHelp, nextFolders, nextProblem,
   nextQuery, nextSummary, noChildren, noMachine, noProject, noProjectTitle, onHoldTitle, openLead, pageLine, parseNextQuery, placeHelp,
   readingChildren, rowFixes, rowLine, rowState, runningLeads, startsNext, stateDetail, stateWords, autopilotRowOf, fixFailed,
-  type Fix, type NextChoice, type NextState,
+  type Fix, type NextChoice, type NextState, visibleChildren,
 } from "../model/workNext";
 import type { ProjectPane } from "../model/projectSettings";
 import { FixButtons, RaiseEstimateModal, SettingsAt, chatOf, openFix, raiseEstimate, type Held, type RaiseAsk } from "./WorkNextFixes";
@@ -42,6 +42,8 @@ const kept = remembered("next");
 const choice = signal<NextChoice>({ project: choiceFrom(kept, "project", "") });
 rememberEach("next", () => nextQuery(choice.value));
 const next = signal<ForgeNext | null>(null);
+/** Show blocked issues in an opened epic's child list; the choice belongs to this tab. */
+const showBlocked = signal(false);
 const problem = signal<string | null>(null);
 const reading = signal(false);
 const asked = signal(0);
@@ -293,6 +295,11 @@ export function WorkNext({ store }: { store: Store }) {
               onPick={(id) => { choice.value = { project: id }; next.value = null; opened.value = new Map(); }} />
           )}
         </div>
+        <label class="switch-row" title="Show issues that wait for open blockers">
+          <input type="checkbox" role="switch" checked={showBlocked.value}
+            onChange={(e) => { showBlocked.value = e.currentTarget.checked; }} />
+          Show blocked
+        </label>
         <RefreshButton busy={reading.value} onClick={refresh} />
       </div>
       <p class="next-page-line quiet small">{pageLine}</p>
@@ -416,7 +423,7 @@ function EpicRow({ store, row, place, state, detail, fixes, room, shown, toggle,
         </span>
       </a>
       <StateCell store={store} state={state} detail={detail} fixes={fixes} room={room} act={act} />
-      {shown && <ChildRows epic={item.node.ref} shown={shown} />}
+      {shown && <ChildRows epic={item.node.ref} shown={shown} showBlocked={showBlocked.value} />}
     </li>
   );
 }
@@ -445,26 +452,27 @@ function RunningRow({ store, row, place, shown, toggle }: { store: Store; row: A
       {to ? <a class="work-row work-item-row next-row" href={routeHash(to)} onClick={(e) => goIn(e, to)}>{main}</a>
         : <span class="work-row work-item-row next-row">{main}</span>}
       <StateCell store={store} state={{ kind: "running", lead: row.session }} detail={title ? `lead: “${title}”` : undefined} />
-      {shown && <ChildRows epic={row.ref} shown={shown} />}
+      {shown && <ChildRows epic={row.ref} shown={shown} showBlocked={showBlocked.value} />}
     </li>
   );
 }
 
 /** An opened epic's children, in the order its lead takes them, each Ready or with what it waits for. */
-function ChildRows({ epic, shown }: { epic: string; shown: Children }) {
+function ChildRows({ epic, shown, showBlocked }: { epic: string; shown: Children; showBlocked: boolean }) {
   const label = `Children of ${itemNumber(epic)}`;
   if (shown.failed) return <p class="next-children quiet small" role="alert">{shown.failed}</p>;
   if (!shown.rows) return <p class="next-children quiet small" role="status">{readingChildren}</p>;
-  if (shown.rows.length === 0) return <p class="next-children quiet small">{noChildren}</p>;
-  const first = firstReady(shown.rows);
+  const rows = visibleChildren(shown.rows, showBlocked);
+  if (rows.length === 0) return <p class="next-children quiet small">{noChildren}</p>;
+  const first = firstReady(rows);
   return (
     <div class="next-children">
     <p class="quiet small next-children-head">{childrenTitle}</p>
     <ul class="work-rows" aria-label={label}>
-      {shown.rows.map((r) => {
+      {rows.map((r) => {
         const to = { nav: "work" as const, section: r.item.node.kind, item: r.item.node.ref };
         return (
-          <li key={r.item.node.ref} data-ref={r.item.node.ref}>
+          <li key={r.item.node.ref} data-ref={r.item.node.ref} class={r.ready === false ? "blocked" : undefined}>
             <a class="work-row work-item-row next-row" href={routeHash(to)} onClick={(e) => goIn(e, to)}>
               <span class="next-place" aria-label={`Place ${r.place}`}>{r.place}</span>
               <span class="work-row-icon"><StateIcon kind={r.item.node.kind} state={r.item.state} stateReason={r.item.stateReason} /></span>
