@@ -148,3 +148,32 @@ func TestApplyRefusals(t *testing.T) {
 		t.Fatalf("the host's leads: %+v %v", a, err)
 	}
 }
+
+// LookupMany reads the live leads of many targets with one read (#8106): an ended lead and a
+// target with none are left out, and more than MaxLookup targets is refused.
+func TestLookupManyGivesLiveLeads(t *testing.T) {
+	ctx := context.Background()
+	l := ledger(nil)
+	for n := 1; n <= 3; n++ {
+		if _, _, err := l.Reserve(ctx, "host", issue(n), uuid(n), uuid(100+n)); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if _, err := l.Set(ctx, issue(2), uuid(2), Ended, ""); err != nil {
+		t.Fatal(err)
+	}
+	answer, err := l.Apply(ctx, "other", Request{Operation: OpLookupMany, Targets: []Target{issue(1), issue(2), issue(3), issue(4)}})
+	if err != nil || answer.Refusal != "" {
+		t.Fatalf("lookup-many: %+v, %v", answer, err)
+	}
+	if len(answer.Leads) != 2 || answer.Leads[0].Target != issue(1) || answer.Leads[1].Target != issue(3) {
+		t.Fatalf("want the live leads of 1 and 3, got %+v", answer.Leads)
+	}
+	many := make([]Target, MaxLookup+1)
+	for n := range many {
+		many[n] = issue(n + 1)
+	}
+	if answer, err := l.Apply(ctx, "host", Request{Operation: OpLookupMany, Targets: many}); err != nil || answer.Refusal != RefusalInvalid {
+		t.Fatalf("over MaxLookup: %+v, %v", answer, err)
+	}
+}

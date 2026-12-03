@@ -7,6 +7,8 @@ import (
 	"testing"
 	"time"
 
+	"github.com/agentloops-dev/agent-loops/Go/internal/agentsd/store"
+	"github.com/agentloops-dev/agent-loops/Go/internal/leadtargets"
 	"github.com/agentloops-dev/agent-loops/Go/internal/lineage"
 	"github.com/agentloops-dev/agent-loops/Go/wire"
 )
@@ -165,5 +167,98 @@ func TestStandingLaneMembershipAndOrder(t *testing.T) {
 	want := []string{repo.issue(8).Ref, repo.issue(3).Ref, repo.issue(2).Ref, repo.issue(1).Ref, held.Ref}
 	if !slices.Equal(got, want) {
 		t.Fatalf("standing lane contains %v, want %v", got, want)
+	}
+}
+
+// A lane board read for one lane, a page at a time, with the leads of the lane and of each
+// member on the page (#8106): the page starts again from 1 when the members change, and a read
+// that asks for none of it is as before.
+func TestWorkLaneBoardPagesAndLeads(t *testing.T) {
+	d, c, _, _ := forgeDaemon(t)
+	repo := forgeRepo{"github", "alexec/agents"}
+	var folder string
+	for _, path := range d.folderPaths() {
+		if d.folderRepo(path) == repo {
+			folder = path
+			break
+		}
+	}
+	must(t, os.MkdirAll(filepath.Join(folder, ".agents"), 0o700))
+	must(t, os.WriteFile(filepath.Join(folder, folderConfig), []byte(`{"project":"p1"}`), 0o600))
+	dir := filepath.Join(folder, "docs", "lanes")
+	must(t, os.MkdirAll(dir, 0o700))
+	for _, name := range []string{"delivery", "quality"} {
+		body := "---\ntype: lane\nref: " + name + "\nforge: github\nquery: 'repo:alexec/agents is:issue is:open label:" + name +
+			"'\norder: updated-asc\n---\n# " + name + "\n\n## Rationale\nShip it.\n"
+		must(t, os.WriteFile(filepath.Join(dir, name+".md"), []byte(body), 0o600))
+	}
+	now := time.Now()
+	d.pollPlanningDocs(t.Context(), now)
+	st := d.lineage()
+	put := func(n int, labels ...string) {
+		t.Helper()
+		issue := repo.issue(n)
+		must(t, st.PutSnapshot(lineage.Snapshot{Ref: issue.Ref, Type: issue.Kind, State: "open", UpdatedAt: wire.DateOf(now),
+			Labels: labels, CreatedAt: new(wire.DateOf(now))}))
+	}
+	for n := 1; n <= 5; n++ {
+		put(n, "delivery")
+	}
+	lane := repo.node(lineage.KindLane, lineage.KindLane, "delivery").Ref
+	scope := d.admissionScope(folder)
+	reserve := func(kind, ref string) {
+		t.Helper()
+		answer, err := d.leadCall(scope, leadtargets.Request{Operation: leadtargets.OpReserve,
+			Target: leadtargets.Target{Kind: kind, Ref: ref}, Session: string(store.NewUUID()), Request: string(store.NewUUID())})
+		if err != nil || answer.Refusal != "" {
+			t.Fatalf("reserve %s: %+v, %v", ref, answer, err)
+		}
+	}
+	reserve(leadtargets.KindLane, lane)
+	reserve(leadtargets.KindIssue, repo.issue(2).Ref)
+	read := func(r wire.WorkLaneBoardRequest) wire.WorkLaneBoard {
+		t.Helper()
+		var board wire.WorkLaneBoard
+		mustUnmarshal(t, c.call(t, 41, "work/lane-board", r), &board)
+		return board
+	}
+
+	old := read(wire.WorkLaneBoardRequest{Project: "p1"})
+	if len(old.Lanes) != 2 || len(old.Lanes[0].Issues) != 5 || old.Lanes[0].Page != nil || old.Lanes[0].Lead != nil || old.Lanes[0].Folder != nil {
+		t.Fatalf("an old caller's board changed: %+v", old)
+	}
+
+	board := read(wire.WorkLaneBoardRequest{Project: "p1", Lane: &lane, Page: new(int64(1)), PageSize: new(int64(2)), Leads: new(true)})
+	if len(board.Lanes) != 1 || board.Lanes[0].Ref != lane || board.LeadsUnavailable != nil {
+		t.Fatalf("want only the delivery lane: %+v", board)
+	}
+	col := board.Lanes[0]
+	if col.Page == nil || col.Page.Total != 5 || col.Page.PageSize != 2 || len(col.Issues) != 2 ||
+		col.Issues[0].Ref != repo.issue(1).Ref || col.Issues[1].Ref != repo.issue(2).Ref {
+		t.Fatalf("page 1: %+v %+v", col.Page, col.Issues)
+	}
+	if col.Lead == nil || col.Lead.Target.Ref != lane || col.Lead.State != wire.WorkLeadStatePending ||
+		col.Folder == nil || *col.Folder != store.FolderURL(folder) {
+		t.Fatalf("lane lead and folder: %+v %v", col.Lead, col.Folder)
+	}
+	if col.Issues[0].Lead != nil || col.Issues[1].Lead == nil || col.Issues[1].Lead.Target.Ref != repo.issue(2).Ref {
+		t.Fatalf("issue leads: %+v", col.Issues)
+	}
+	membership := col.Page.Membership
+
+	next := read(wire.WorkLaneBoardRequest{Project: "p1", Lane: &lane, Page: new(int64(3)), PageSize: new(int64(2)), Membership: &membership})
+	if p := next.Lanes[0].Page; p.Page != 3 || p.Restarted != nil || len(next.Lanes[0].Issues) != 1 || next.Lanes[0].Issues[0].Ref != repo.issue(5).Ref {
+		t.Fatalf("page 3: %+v %+v", p, next.Lanes[0].Issues)
+	}
+
+	// Issue 6 joins the lane: the next page starts again from page 1.
+	put(6, "delivery")
+	again := read(wire.WorkLaneBoardRequest{Project: "p1", Lane: &lane, Page: new(int64(2)), PageSize: new(int64(2)), Membership: &membership})
+	if p := again.Lanes[0].Page; p.Page != 1 || p.Restarted == nil || p.Total != 6 || p.Membership == membership {
+		t.Fatalf("membership change: %+v", p)
+	}
+
+	if e := c.callError(t, 42, "work/lane-board", wire.WorkLaneBoardRequest{Project: "p1", PageSize: new(int64(101)), Page: new(int64(1))}); e == nil {
+		t.Fatal("a page of 101 should be refused")
 	}
 }

@@ -7,9 +7,11 @@ import { effect, useSignal } from "@preact/signals";
 import { Fragment, type ComponentChildren } from "preact";
 import { useEffect, useMemo, useRef } from "preact/hooks";
 import type {
-  Agent, ForgeCloseRequest, ForgeComment, ForgeDone, ForgeEvent, ForgeLinked, ForgeItemDetail, ForgeLabel, ForgeLabelRequest, LineageCostRollup, LineageEstimate, LineageForecast, LineageGraph,
+  Agent, ForgeCloseRequest, ForgeComment, ForgeDone, ForgeEvent, ForgeLinked, ForgeItemDetail, ForgeLabel, ForgeLabelRequest, LineageCostRollup, LineageEstimate, LineageForecast, LineageGraph, URLString,
 } from "../protocol/generated";
 import { flagOn } from "../model/featureFlags";
+import { leadsFlag } from "../model/leadTargets";
+import { fileURL } from "../model/completions";
 import type { Store } from "../model/store";
 import { Capability } from "../protocol/capabilities.generated";
 import { describe } from "../model/errors";
@@ -52,6 +54,7 @@ import { LineageGraphDialog } from "./LineageGraphDialog";
 import { WorkFilesPage } from "./WorkFilesPage";
 import { branchWords, mergeBox, mergedStrip, offers, pullStateWords, reviewersWords } from "../model/workPull";
 import { type PlanRead, WorkPlan } from "./WorkPlan";
+import { WorkIssueLead } from "./WorkLeadCard";
 import { WorkDocs } from "./Docs";
 import { hasPlan, leadStart, leadWords, planSessions } from "../model/epicPlan";
 import {
@@ -619,7 +622,10 @@ export function WorkPage({ store, kind, ref }: { store: Store; kind: WorkKind; r
     : kind === "pr" && got.item.state === "closed" && offers(got, "reopen") ? "closed" : undefined;
   // Start Agent: on an open issue whose read gives a start (one in a folder), when a machine of the person's writes. An
   // epic has Start lead or Open lead in its place (#4418, epic.md note 1).
-  const isEpic = item !== undefined && hasPlan(item);
+  // With the person's lane-leads flag (#8106), the issue lead card has the issue's lead, and the header Start Agent.
+  const leadCard = kind === "issue" && item?.state === "open" && flagOn(leadsFlag) && !!detail.value &&
+    store.has(detail.value.host, Capability.workLeadTargets1);
+  const isEpic = item !== undefined && hasPlan(item) && !leadCard;
   const lead = isEpic ? epicLead(node, Object.values(store.agents.value).flat()) : undefined;
   const leadAt = lead ? sessionHost(store.agents.value, lead.id) : undefined;
   const start = writes && item?.state === "open" && (isEpic ? !lead : kind === "issue") ? got?.start : undefined;
@@ -780,6 +786,11 @@ export function WorkPage({ store, kind, ref }: { store: Store; kind: WorkKind; r
         </aside>
       )}
       <div class="work-main">
+        {leadCard && detail.value && item && (
+          <WorkIssueLead store={store} host={detail.value.host} issue={item.node.ref}
+            folder={item.folder ? (item.folder.startsWith("/") ? fileURL(item.folder) : item.folder) as URLString : undefined}
+            subIssues={item.progress?.total ?? got?.children?.length ?? 0} asked={asked.value} />
+        )}
         {detail.value && hasPlan(detail.value.got.item) && (
           <WorkPlan store={store} host={detail.value.host} lineageHost={lineageHost} detail={detail.value.got} asked={asked.value}
             estimates={estimate.value?.children ?? []}

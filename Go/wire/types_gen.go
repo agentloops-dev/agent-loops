@@ -19780,11 +19780,29 @@ type WorkLaneBoard struct {
 	Lanes []WorkLaneColumn `json:"lanes"`
 
 	Resolving bool `json:"resolving"`
+
+	// The request asked for leads and the project's leads could not be read now (#8106): no column or issue has one.
+	LeadsUnavailable *bool `json:"leadsUnavailable,omitzero"`
 }
 
 type WorkLaneBoardRequest struct {
 	// The project id.
 	Project string `json:"project"`
+
+	// Only this lane's column (#8106), by its lineage ref. Absent: every lane of the project.
+	Lane *string `json:"lane,omitzero"`
+
+	// Page each column's member issues (#8106): this page, from 1, in the lane's order with the ref as the last tie-break. Absent: every member, as before.
+	Page *int64 `json:"page,omitzero"`
+
+	// The members on a page (#8106): 50 when absent, at most 100.
+	PageSize *int64 `json:"pageSize,omitzero"`
+
+	// The column's membership from the caller's last page (#8106): when the members changed since, the answer is page 1 again, with restarted.
+	Membership *string `json:"membership,omitzero"`
+
+	// Join the column and each member issue on the page to its live lead, and give the folder a lead starts in (#8106): one read of the project's leads, no forge call.
+	Leads *bool `json:"leads,omitzero"`
 }
 
 type WorkLaneColumn struct {
@@ -19807,6 +19825,14 @@ type WorkLaneColumn struct {
 
 	// The lane's document as Docs names it (`<forge>:doc:<repo>#<path>`, #8175): a relative link in its Markdown is read against the path after `#`. Absent when the host could not read the document.
 	DocRef *string `json:"docRef,omitzero"`
+
+	// The lane's live lead, when the request asked for leads (#8106).
+	Lead *WorkLead `json:"lead,omitzero"`
+
+	// A folder on this machine in the lane's repo, where work/start-lead starts the lane's and its issues' leads, when the request asked for leads (#8106).
+	Folder *URL `json:"folder,omitzero"`
+
+	Page *WorkLanePage `json:"page,omitzero"`
 }
 
 type WorkLaneIssue struct {
@@ -19827,12 +19853,28 @@ type WorkLaneIssue struct {
 
 	// The sessions on this machine that are not archived and work on the issue or are labelled with it, as forge/next counts it taken (#8027). Absent when none.
 	Sessions []WorkLaneSession `json:"sessions,omitzero"`
+
+	// The issue's live lead, when the request asked for leads (#8106).
+	Lead *WorkLead `json:"lead,omitzero"`
 }
 
 type WorkLaneName struct {
 	Ref string `json:"ref"`
 
 	Title string `json:"title"`
+}
+
+// A column's page of member issues (#8106). page is the page given, from 1; total is every member; membership names the members now, to send back with the next page; restarted says the members changed since the caller's membership, so this is page 1.
+type WorkLanePage struct {
+	Page int64 `json:"page"`
+
+	PageSize int64 `json:"pageSize"`
+
+	Total int64 `json:"total"`
+
+	Membership string `json:"membership"`
+
+	Restarted *bool `json:"restarted,omitzero"`
 }
 
 // A session on an issue of Goals or Lanes (#8027): its id, title and state.
