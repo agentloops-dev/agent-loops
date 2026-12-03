@@ -36,7 +36,7 @@ func (d *Daemon) projectPlaces(folder string) (string, bool) {
 		return "", false
 	}
 	if err != nil {
-		return "no confirmed capacity (" + sessionadmission.ErrUnavailable.Error() + "), so new starts wait", true
+		return "no confirmed capacity (" + sessionadmission.Why(err) + "), so new starts wait", true
 	}
 	return admissionPlacesWords(answer), true
 }
