@@ -3,11 +3,41 @@ package agentsd
 import (
 	"encoding/json"
 	"fmt"
+	"slices"
 	"strings"
 	"testing"
 
 	"github.com/agentloops-dev/agent-loops/Go/wire"
 )
+
+func TestApprovalRepliesGiveValidWaitArguments(t *testing.T) {
+	const id wire.UUID = "2216414a-4904-4883-a7fd-3c2beef1158a"
+	for _, use := range []wire.SecretUse{
+		wire.SecretUseFill, wire.SecretUseCi, wire.SecretUseAccount, wire.SecretUseMCP,
+		wire.SecretUseWorkflow, wire.SecretUseConnector, wire.SecretUseBrowser, wire.SecretUseScreen,
+	} {
+		t.Run(string(use), func(t *testing.T) {
+			reply := secretUseWords(wire.RequestSecretUse{Use: use, Name: "example", Place: "example"}, id)
+			_, rest, _ := strings.Cut(reply, "Call wait_for_event with `")
+			payload, _, _ := strings.Cut(rest, "`")
+			var args map[string]json.RawMessage
+			if err := json.Unmarshal([]byte(payload), &args); err != nil {
+				t.Fatalf("invalid wait arguments in %q: %v", reply, err)
+			}
+			req, err := readEventWaitRequest(args)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if !slices.Equal(req.names, []string{"request.answered", "request.dropped"}) ||
+				!slices.Equal(req.filters["request"], []string{string(id)}) {
+				t.Fatalf("wrong approval wait: %+v", req)
+			}
+			if _, _, _, err := eventWaitPatterns(req); err != nil {
+				t.Fatal(err)
+			}
+		})
+	}
+}
 
 // openSecretUse is the one open request for a secret's use, once it is there.
 func openSecretUse(t *testing.T, d *Daemon) wire.Request {
@@ -109,7 +139,7 @@ func TestAFlaggedFillWaitsOnAPerson(t *testing.T) {
 	left()
 	got := replyOf(t, fillAsync(m, 3))
 	r = openSecretUse(t, d)
-	if got.IsError || !strings.Contains(replyText(got), `wait_for_event, where: {"request": "`+string(r.ID)+`"}`) || page.value != "" {
+	if got.IsError || !strings.Contains(replyText(got), `"where": {"request": "`+string(r.ID)+`"}`) || page.value != "" {
 		t.Fatalf("%+v %q", got, page.value)
 	}
 	// A call made again joins the same request; deny fails it.
@@ -203,7 +233,7 @@ func TestAFlaggedCISecretWaitsOnAPerson(t *testing.T) {
 	args := ciArgs("name", "SENTRY_AUTH_TOKEN", "secret", "SENTRY_TOKEN")
 	got, err := d.setCISecret(a.ID, args)
 	r := openSecretUse(t, d)
-	if err != nil || !strings.Contains(got, `wait_for_event, where: {"request": "`+string(r.ID)+`"}`) || r.Title != "Set SENTRY_TOKEN as a CI secret in alexec/newapp" {
+	if err != nil || !strings.Contains(got, `"where": {"request": "`+string(r.ID)+`"}`) || r.Title != "Set SENTRY_TOKEN as a CI secret in alexec/newapp" {
 		t.Fatalf("%q %v %+v", got, err, r)
 	}
 	gh.mu.Lock()
