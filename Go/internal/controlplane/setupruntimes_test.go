@@ -110,12 +110,134 @@ func TestSetupWorkInstallsTheRuntimesAMacHas(t *testing.T) {
 	if got := strings.Join(cached.Runtimes, ","); got != "claude,codex,grok" {
 		t.Fatalf("cached = %s", got)
 	}
-	p.s.setupRuntimesCache.put(p.s.ownerOf(linux.member.Host), nil, false, time.Time{})
+	p.s.setupRuntimesCache.put(p.s.ownerOf(linux.member.Host), nil, time.Time{})
 	fresh, err := p.s.setupWork(ctx, linux.member.Host)
 	if err != nil {
 		t.Fatal(err)
 	}
 	if got := strings.Join(fresh.Runtimes, ","); got != "claude,grok" {
 		t.Fatalf("after the cache = %s", got)
+	}
+}
+
+func TestSetupWorkAddsTheRuntimesThePersonHasAccountsFor(t *testing.T) {
+	t.Parallel()
+	p := startPlane(t, store.NewMemory(), controllink.NewPrivateKey())
+	p.asked = func(_, method string, _ json.RawMessage) (any, bool) {
+		switch method {
+		case wire.CallRuntimesList.Name:
+			return []wire.RuntimeStatus{
+				{Runtime: wire.Runtime{ID: "claude"}, Availability: wire.RuntimeAvailability{Available: &wire.RuntimeAvailabilityAvailable{Path: "/c"}}},
+			}, true
+		case wire.CallRuntimesAccountProfiles.Name:
+			return []wire.AccountProfile{
+				{RuntimeID: "claude", Name: "Work"},
+				{RuntimeID: "codex", Name: "Personal"},
+				{RuntimeID: "grok", Name: "Work"},
+				{RuntimeID: "grok", Name: "Personal"},
+				{RuntimeID: "copilot", Name: "Copilot"},
+			}, true
+		}
+		return nil, false
+	}
+	hello := fakeHello("accounts-mac")
+	hello.Platform = "macOS arm64"
+	mac := p.hostSaying(hello, nil)
+	linux := p.host("accounts-linux")
+	ctx := context.Background()
+	remote, err := p.s.setupWork(ctx, linux.member.Host)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := strings.Join(remote.Runtimes, ","); got != "claude,codex,grok" {
+		t.Fatalf("remote = %s", got)
+	}
+	onMac, err := p.s.setupWork(ctx, mac.member.Host)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := strings.Join(onMac.Runtimes, ","); got != "claude,codex" {
+		t.Fatalf("mac = %s", got)
+	}
+}
+
+func TestSetupWorkAddsAccountRuntimesWhenNoMacAnswers(t *testing.T) {
+	t.Parallel()
+	p := startPlane(t, store.NewMemory(), controllink.NewPrivateKey())
+	p.asked = func(_, method string, _ json.RawMessage) (any, bool) {
+		if method == wire.CallRuntimesAccountProfiles.Name {
+			return []wire.AccountProfile{{RuntimeID: "grok", Name: "Work"}}, true
+		}
+		return nil, false
+	}
+	linux := p.host("accounts-only-linux")
+	work, err := p.s.setupWork(context.Background(), linux.member.Host)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := strings.Join(work.Runtimes, ","); got != "claude,codex,grok" {
+		t.Fatalf("remote = %s", got)
+	}
+}
+
+func TestSetupWorkSkipsTheAccountsOfAnotherPerson(t *testing.T) {
+	t.Parallel()
+	p := startPlane(t, store.NewMemory(), controllink.NewPrivateKey())
+	var other string
+	p.asked = func(host, method string, _ json.RawMessage) (any, bool) {
+		switch method {
+		case wire.CallRuntimesList.Name:
+			return []wire.RuntimeStatus{
+				{Runtime: wire.Runtime{ID: "claude"}, Availability: wire.RuntimeAvailability{Available: &wire.RuntimeAvailabilityAvailable{Path: "/c"}}},
+			}, true
+		case wire.CallRuntimesAccountProfiles.Name:
+			if host == other {
+				return []wire.AccountProfile{{RuntimeID: "grok", Name: "Theirs"}}, true
+			}
+			return []wire.AccountProfile{}, true
+		}
+		return nil, false
+	}
+	hello := fakeHello("mine-mac")
+	hello.Platform = "macOS arm64"
+	_ = p.hostSaying(hello, nil)
+	box := p.host("mine-box")
+	theirs := p.host("theirs-box")
+	other = theirs.member.Host
+	ctx := context.Background()
+	record := p.s.records.Host(other)
+	if record == nil {
+		t.Fatal("the other person's host record is missing")
+	}
+	owner := "someone-else"
+	record.Owner = &owner
+	if err := p.s.records.SaveHost(ctx, *record); err != nil {
+		t.Fatal(err)
+	}
+	work, err := p.s.setupWork(ctx, box.member.Host)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := strings.Join(work.Runtimes, ","); got != "claude" {
+		t.Fatalf("remote = %s", got)
+	}
+}
+
+func TestSetupWorkFallsBackToClaudeAndCodex(t *testing.T) {
+	t.Parallel()
+	p := startPlane(t, store.NewMemory(), controllink.NewPrivateKey())
+	p.asked = func(_, method string, _ json.RawMessage) (any, bool) {
+		if method == wire.CallRuntimesAccountProfiles.Name {
+			return []wire.AccountProfile{}, true
+		}
+		return nil, false
+	}
+	linux := p.host("no-accounts-linux")
+	work, err := p.s.setupWork(context.Background(), linux.member.Host)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := strings.Join(work.Runtimes, ","); got != "claude,codex" {
+		t.Fatalf("remote = %s", got)
 	}
 }
