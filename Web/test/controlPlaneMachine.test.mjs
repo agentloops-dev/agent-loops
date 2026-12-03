@@ -70,6 +70,13 @@ test("the figures are in the wireframe's order", () => {
   assert.equal(sections[2].figures[1].value, "0 bytes");
 });
 
+test("a figure macOS does not measure says Not measured, not a healthy 0 (#7365)", () => {
+  const mac = look("near", { pressureIOFullAvg60: undefined, pressureMemoryFullAvg60: undefined, openFiles: undefined });
+  assert.deepEqual(m.summary(mac).slice(2).map((f) => [f.value, f.detail]), [["Not measured", "Linux only"], ["Not measured", "Linux only"]]);
+  assert.equal(m.sections(mac)[1].figures[1].value, "Not measured");
+  assert.equal(m.rowLine(mac), "Near capacity · Load 1.4 per core");
+});
+
 test("no reading: one comes, the read failed, or the control plane gives none", () => {
   assert.deepEqual(m.noReadingWords(false, null), { line: "No capacity reading yet", detail: m.noReadingDetail });
   assert.deepEqual(m.noReadingWords(true, null), { line: "No capacity reading", detail: m.readFailedDetail });

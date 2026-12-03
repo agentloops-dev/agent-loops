@@ -4130,13 +4130,25 @@ export interface ControlCapacityCopy {
   reason: string;
   loadPerCore: number;
   loadPerCore5: number;
-  pressureMemoryFullAvg60: number;
-  pressureIOFullAvg60: number;
+  /**
+   * Linux memory PSI full avg60, in percent. Absent where the kernel does not measure it, as on
+   * macOS (#7365).
+   */
+  pressureMemoryFullAvg60?: number;
+  /**
+   * Linux I/O PSI full avg60, in percent. Absent where the kernel does not measure it, as on macOS
+   * (#7365).
+   */
+  pressureIOFullAvg60?: number;
   memoryAvailableBytes: number;
   swapUsedPercent: number;
   heapInuseBytes: number;
   goroutines: number;
-  openFiles: number;
+  /**
+   * The process's open file descriptors. Absent where the platform does not count them, as on macOS
+   * (#7365).
+   */
+  openFiles?: number;
   storeFiles: number;
   storeBytes: number;
   at: WireDate;
@@ -20741,7 +20753,7 @@ export const Shapes: Record<string, { required: readonly string[]; optional: rea
   ContinueWhenBack: { required: ["at", "resetKnown"], optional: [] },
   ControlAuth: { required: ["id", "nonce", "mac", "kind"], optional: ["epoch", "capabilities", "page", "publicKey"] },
   ControlCapacityBoard: { required: ["copies"], optional: [] },
-  ControlCapacityCopy: { required: ["copy", "level", "reason", "loadPerCore", "loadPerCore5", "pressureMemoryFullAvg60", "pressureIOFullAvg60", "memoryAvailableBytes", "swapUsedPercent", "heapInuseBytes", "goroutines", "openFiles", "storeFiles", "storeBytes", "at"], optional: ["machine"] },
+  ControlCapacityCopy: { required: ["copy", "level", "reason", "loadPerCore", "loadPerCore5", "memoryAvailableBytes", "swapUsedPercent", "heapInuseBytes", "goroutines", "storeFiles", "storeBytes", "at"], optional: ["machine", "pressureMemoryFullAvg60", "pressureIOFullAvg60", "openFiles"] },
   ControlClientChanged: { required: [], optional: ["client", "removed"] },
   ControlCodeShown: { required: ["text", "expires"], optional: ["command", "setupId"] },
   ControlCutOff: { required: ["why"], optional: ["provider"] },

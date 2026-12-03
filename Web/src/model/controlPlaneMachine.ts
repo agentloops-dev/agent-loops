@@ -131,8 +131,9 @@ function figures(look: ControlCapacityCopy, brief = false): string[] {
   const pressure = brief ? "" : " pressure";
   const parts: string[] = [];
   if (look.level !== "ok") {
-    if (look.pressureIOFullAvg60 >= 0.05) parts.push(`I/O${pressure} ${percent(look.pressureIOFullAvg60)}`);
-    if (look.pressureMemoryFullAvg60 >= 0.05) parts.push(`Memory${pressure} ${percent(look.pressureMemoryFullAvg60)}`);
+    const io = look.pressureIOFullAvg60 ?? 0, memory = look.pressureMemoryFullAvg60 ?? 0;
+    if (io >= 0.05) parts.push(`I/O${pressure} ${percent(io)}`);
+    if (memory >= 0.05) parts.push(`Memory${pressure} ${percent(memory)}`);
   }
   parts.push(brief ? `Load ${look.loadPerCore.toFixed(1)}` : `Load ${look.loadPerCore.toFixed(1)} per core`);
   return parts;
@@ -182,13 +183,21 @@ export function noReadingWords(failed: boolean, emptyForMs: number | null): { li
 
 export interface Figure { label: string; value: string; detail?: string }
 
+/** A figure the control plane's platform does not measure (#7365): macOS has no pressure (PSI) and no open-file count,
+ * so the page says so rather than show a healthy 0. */
+export const notMeasured = "Not measured";
+export const notMeasuredDetail = "Linux only";
+
+const pressureFigure = (label: string, value: number | undefined): Figure =>
+  value === undefined ? { label, value: notMeasured, detail: notMeasuredDetail } : { label, value: percent(value), detail: "Full · avg 60 s" };
+
 /** The four figures across the top: the level, load per core, memory and I/O pressure. */
 export function summary(look: ControlCapacityCopy): Figure[] {
   return [
     { label: "Capacity", value: short(look.level) },
     { label: "Load per core", value: load(look.loadPerCore), detail: `${load(look.loadPerCore5)} over 5 min` },
-    { label: "Memory pressure", value: percent(look.pressureMemoryFullAvg60), detail: "Full · avg 60 s" },
-    { label: "I/O pressure", value: percent(look.pressureIOFullAvg60), detail: "Full · avg 60 s" },
+    pressureFigure("Memory pressure", look.pressureMemoryFullAvg60),
+    pressureFigure("I/O pressure", look.pressureIOFullAvg60),
   ];
 }
 
@@ -197,7 +206,8 @@ export function sections(look: ControlCapacityCopy): { title: string; figures: F
   return [
     { title: "Memory", figures: [{ label: "Available", value: bytes(look.memoryAvailableBytes) },
       { label: "Swap used", value: `${Math.round(look.swapUsedPercent)}%` }, { label: "Go heap", value: bytes(look.heapInuseBytes) }] },
-    { title: "Process", figures: [{ label: "Goroutines", value: count(look.goroutines) }, { label: "Open files", value: count(look.openFiles) }] },
+    { title: "Process", figures: [{ label: "Goroutines", value: count(look.goroutines) }, 
+      look.openFiles === undefined ? { label: "Open files", value: notMeasured, detail: notMeasuredDetail } : { label: "Open files", value: count(look.openFiles) }] },
     { title: "Store", figures: [{ label: "Files", value: count(look.storeFiles) }, { label: "Size", value: bytes(look.storeBytes) }] },
   ];
 }
