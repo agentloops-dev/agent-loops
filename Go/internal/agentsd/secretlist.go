@@ -125,7 +125,7 @@ func (d *Daemon) secretList(agent wire.UUID) ([]secretListLine, error) {
 		return out, nil
 	}
 	d.userScopeMu.Lock()
-	mark := d.userMarkLocked()
+	mark, unread := d.userMarkLocked(), d.userMarkUnread
 	d.userScopeMu.Unlock()
 	sent := map[string]wire.UserSecretAbout{}
 	for _, a := range mark.About {
@@ -139,7 +139,10 @@ func (d *Daemon) secretList(agent wire.UUID) ([]secretListLine, error) {
 	}
 	sort.Strings(names)
 	for _, n := range names {
-		l := secretListLine{Name: n, Description: local[n], NeedsApproval: isSealedSecret(home, n), HereToo: true}
+		// A name here that the person has too says the person's setting as well (#8298):
+		// the line for the copy here is the only one, and runtime set-up reads the same.
+		s, held := f.Secrets[n]
+		l := secretListLine{Name: n, Description: local[n], NeedsApproval: secretAsks(n, s, held, mark, unread), HereToo: true}
 		if a, ok := sent[n]; ok {
 			l.Description, l.Kind = aboutText(a.Description), aboutKind(a.Kind)
 		}
