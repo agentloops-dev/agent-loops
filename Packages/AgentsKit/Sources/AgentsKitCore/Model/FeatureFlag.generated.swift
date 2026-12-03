@@ -24,8 +24,6 @@ public enum FeatureFlag: String, CaseIterable, Sendable {
     case sessionSummary = "session-summary"
     /// Store sizes (#6907).
     case storeSizes = "store-sizes"
-    /// Suggested (#6572).
-    case suggested = "suggested"
     /// Work (#6572).
     case work = "work"
     /// Work in windows (#5480).
@@ -44,7 +42,6 @@ public enum FeatureFlag: String, CaseIterable, Sendable {
         case .sessionRefs: "Session work and capacity"
         case .sessionSummary: "Session summary"
         case .storeSizes: "Store sizes"
-        case .suggested: "Suggested"
         case .work: "Work"
         case .workWindows: "Work in windows"
         }
@@ -63,7 +60,6 @@ public enum FeatureFlag: String, CaseIterable, Sendable {
         case .sessionRefs: "On the Mac: edit the issues and pull requests a session works on, put a session under any live session, and see the project's working and total session limits with its queue."
         case .sessionSummary: "On the Mac: a session opens on its summary (what is going on, the goal and plan, the last turn and what waits for you), with the full chat one click away."
         case .storeSizes: "Reports ▸ Store sizes on the web page: how large each data store is, and how much of its limits it uses."
-        case .suggested: "New Session ▸ Suggested: the epics with no lead."
         case .work: "Work in the sidebar: issues, pull requests, releases, deploys and the timeline."
         case .workWindows: "Open in New Window on Work's pages (Mac and iPad): an issue, a pull request or a release, and on the Mac a doc or a conversation of Messages, in a window of its own."
         }
@@ -82,7 +78,6 @@ public enum FeatureFlag: String, CaseIterable, Sendable {
         case .sessionRefs: 7932
         case .sessionSummary: 7318
         case .storeSizes: 6907
-        case .suggested: 6572
         case .work: 6572
         case .workWindows: 5480
         }

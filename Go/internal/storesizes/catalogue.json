@@ -50,7 +50,6 @@
   {"id": "client.web-pinned-machines", "owner": "client", "scope": "person", "kind": "key-value", "maxRecords": 100, "atLimit": "write", "sources": ["Web/src/model/machinePicker.ts"]},
   {"id": "client.web-recent-machines", "owner": "client", "scope": "person", "kind": "key-value", "maxRecords": 5, "atLimit": "write", "sources": ["Web/src/model/machinePicker.ts"]},
   {"id": "client.web-start-form", "owner": "client", "scope": "person", "kind": "key-value", "maxRecords": 100, "atLimit": "write", "sources": ["Web/src/model/startForm.ts"]},
-  {"id": "client.web-suggested-hidden", "owner": "client", "scope": "person", "kind": "key-value", "maxRecords": 1, "atLimit": "write", "sources": ["Web/src/model/suggestedLeads.ts"]},
   {"id": "client.web-table-sort", "owner": "client", "scope": "person", "kind": "key-value", "maxRecords": 100, "atLimit": "write", "sources": ["Web/src/model/sort.ts"]},
   {"id": "client.web-thoughts", "owner": "client", "scope": "person", "kind": "key-value", "maxRecords": 1, "atLimit": "write", "sources": ["Web/src/model/thoughts.ts"]},
   {"id": "client.web-work-cache", "owner": "client", "scope": "person", "kind": "cache", "maxBytes": 52428800, "atLimit": "hourly", "sources": ["Web/src/model/workCache.ts"]},
