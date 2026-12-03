@@ -10348,6 +10348,13 @@ export interface MachineSetupWork {
   projectIds?: string[];
   repositories?: MachineSetupRepository[];
   clones?: string[];
+  /**
+   * The runtimes the host installs when the installer names none. On a remote machine this is each
+   * runtime that is working on an online Mac of the same person, including one that is out of
+   * allowance or still needs a sign-in. An empty list installs none. When the field is absent the
+   * installer uses Claude and Codex.
+   */
+  runtimes?: string[];
 }
 
 /**
@@ -21082,7 +21089,7 @@ export const Shapes: Record<string, { required: readonly string[]; optional: rea
   MachineSetupScriptRead: { required: [], optional: ["accepted"] },
   MachineSetupScriptResult: { required: [], optional: ["delivery", "id"] },
   MachineSetupStep: { required: ["id", "state"], optional: ["startedAt", "endedAt", "nextAttemptAt", "retryQueued", "detail", "error", "fromPool", "slower", "hash", "warning"] },
-  MachineSetupWork: { required: ["pool", "claimed", "done"], optional: ["waitUser", "userFailed", "retryAt", "retry", "from", "projectIds", "repositories", "clones"] },
+  MachineSetupWork: { required: ["pool", "claimed", "done"], optional: ["waitUser", "userFailed", "retryAt", "retry", "from", "projectIds", "repositories", "clones", "runtimes"] },
   MachineStatus: { required: ["idle", "running"], optional: ["schedule"] },
   MachineStop: { required: ["host"], optional: ["confirmRunning"] },
   MachineTunnel: { required: ["up"], optional: ["problem"] },

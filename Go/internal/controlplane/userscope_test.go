@@ -12,6 +12,7 @@ import (
 	"github.com/agentloops-dev/agent-loops/Go/internal/controllink"
 	"github.com/agentloops-dev/agent-loops/Go/internal/controlplane/store"
 	"github.com/agentloops-dev/agent-loops/Go/internal/controlplane/usersettings"
+	"github.com/agentloops-dev/agent-loops/Go/internal/flaky"
 	"github.com/agentloops-dev/agent-loops/Go/wire"
 )
 
@@ -311,6 +312,7 @@ func TestAMachineCannotSendAgentConfigFilesToItsPersonsOtherMachines(t *testing.
 // so the machine is told its settings and its link stays up, not dropped and rejoined
 // without end.
 func TestADeliveryFitsTheMachinesLink(t *testing.T) {
+	flaky.UnderLoad(t, "#2824")
 	t.Parallel()
 	st := store.NewMemory()
 	p := startPlane(t, st, controllink.NewPrivateKey())

@@ -208,6 +208,9 @@ type Service struct {
 	peopleFullSaid time.Time
 	codes          *Codes
 	router         *Router
+	// localRuntimes is set by tests (#8247). Nil asks the person's online Macs.
+	localRuntimes      func(person string) []string
+	setupRuntimesCache setupRuntimeCache
 	// auditChain links the audit entries this copy writes, and auditSinks sends them (#1001).
 	auditChain *audit.Chain
 	// auditWriter keeps the entries, one goroutine for all (#2433).
