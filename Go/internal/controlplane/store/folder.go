@@ -35,6 +35,12 @@ type Folder struct {
 	statsMu        sync.Mutex
 	sizes          map[string]folderSize
 	sizeFileStats  int // Regular-file stats during size scans, for tests.
+	// checkpointGen is the index's gen that the checkpoint on disk holds, when
+	// checkpointSaved; both under index.mu (#8415).
+	checkpointGen   uint64
+	checkpointSaved bool
+	// checkpointWrites is how many checkpoints Stats wrote: for the tests.
+	checkpointWrites int
 	// folders keeps a Delete's removal of empty folders apart from a Put making its folder
 	// and opening its lock (#2676): a Put holds it shared, a removal alone.
 	folders sync.RWMutex
@@ -595,6 +601,9 @@ type folderIndex struct {
 	sweptFolders map[string]sweptFolder
 	// stated is how many entries each folder's scans have stat'ed: for the tests.
 	stated map[string]int
+	// gen counts changes to files and folders, so Stats writes a checkpoint only when
+	// the index differs from the one on disk (#8415).
+	gen uint64
 }
 
 // sweptFolder is a folder the leftovers pass read and found nothing to remove in: its
@@ -655,6 +664,7 @@ func (x *folderIndex) know(key string, s stamp, etag string, hashed bool) {
 		x.files[folder] = map[string]knownFile{}
 	}
 	x.files[folder][name] = knownFile{s, etag}
+	x.gen++
 	if hashed {
 		x.hashed++
 	}
@@ -665,6 +675,7 @@ func (x *folderIndex) forget(key string) {
 	x.mu.Lock()
 	defer x.mu.Unlock()
 	delete(x.files[folder], name)
+	x.gen++
 }
 
 func (x *folderIndex) listing(folder string) (listing, bool) {
@@ -684,6 +695,7 @@ func (x *folderIndex) keep(folder string, l listing, stated int) {
 	x.mu.Lock()
 	defer x.mu.Unlock()
 	x.folders[folder] = l
+	x.gen++
 	x.stated[folder] += stated
 	for name := range x.files[folder] {
 		if !present[name] {
@@ -697,6 +709,7 @@ func (x *folderIndex) forgetFolder(folder string) {
 	inside := folder + "/"
 	x.mu.Lock()
 	defer x.mu.Unlock()
+	x.gen++
 	for k := range x.folders {
 		if k == folder || strings.HasPrefix(k, inside) {
 			delete(x.folders, k)

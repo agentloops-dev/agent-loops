@@ -155,7 +155,7 @@ public enum APIProviderKind: String, CaseIterable, Identifiable, Sendable {
 
 /// Settings ▸ Machine providers' words on a phone and on the web (#1808, #1819).
 public enum MachineProviderWords {
-    public static let notAHostYet = "Not joined yet: add it as a machine in the Mac app, in Settings ▸ Machine Providers."
+    public static let notAHostYet = "Not joined yet: join it from Machines in the Mac app."
 
     /// What a workspace with no host says when no host is free to link to it (#1931): this
     /// device can't install Agents on it, so the person is told where to (the Mac's Add as Host…).
@@ -178,6 +178,16 @@ public enum MachineProviderWords {
         if workspace.host != nil { return [] }
         let free = hosts.filter { $0.workspace == nil }
         return free.filter { mayBe(workspace, hostName: $0.name) } + free.filter { !mayBe(workspace, hostName: $0.name) }
+    }
+
+    /// How many machines a provider lists, on its card (#7785): the sidebar's Machines has them,
+    /// so the card only counts them. The web page's providerWords.machineCount says the same.
+    public static func machineCount(_ count: Int) -> String {
+        switch count {
+        case 0: "No machines"
+        case 1: "1 machine, in Machines"
+        default: "\(count) machines, in Machines"
+        }
     }
 
     /// The Stop when idle choices, in minutes; 0 is Never.

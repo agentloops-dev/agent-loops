@@ -72,7 +72,7 @@ struct MachineRowActionsTests {
     }
 
     /// Every machine the person has shows, also one Agents did not make (#4978): grey and *Not
-    /// joined*, after the ones being made, and a click joins it; a failed make is no machine.
+    /// joined*, after the ones being made, and a click joins it; a failed make is red with why.
     @Test func aMachineAgentsDidNotMakeShowsNotJoined() throws {
         let making = DaemonAPI.MachineInfo(id: "ws-1", name: "machine-1", state: "starting", joining: true)
         let running = DaemonAPI.MachineInfo(id: "cs-1", name: "alpha", state: "running", ssh: "cs.cs-1.main", tunnel: true)
@@ -81,7 +81,7 @@ struct MachineRowActionsTests {
         var failed = DaemonAPI.MachineInfo(id: "failed-x", name: "x", state: "failed")
         failed.reason = "No quota."
         let rows = MachineMaking.rows([provider("codespaces", [stopped, noSSH, failed, running, making])], hostNames: [])
-        #expect(rows.map(\.name) == ["machine-1", "alpha", "beta", "gamma"])
+        #expect(rows.map(\.name) == ["machine-1", "x", "alpha", "beta", "gamma"])
         let alpha = try #require(rows.first { $0.name == "alpha" })
         let beta = try #require(rows.first { $0.name == "beta" })
         let gamma = try #require(rows.first { $0.name == "gamma" })
@@ -96,6 +96,30 @@ struct MachineRowActionsTests {
         #expect(!alpha.failed())
         #expect(alpha.deleteMessage == "Codespaces deletes alpha and its disk. It never joined Agents, so it has no backup: "
             + "work on it that is not pushed is lost.")
+    }
+
+    /// A make that failed is in Machines (#7785): red with why, no join, and Delete drops only
+    /// its row, also when the provider can't delete (#6078). A DigitalOcean machine that did
+    /// not join has Retry.
+    @Test func aFailedMakeAndARetryAreInMachines() throws {
+        var failed = DaemonAPI.MachineInfo(id: "failed-x", name: "x", state: "failed")
+        failed.reason = "No quota."
+        var pending = DaemonAPI.MachineInfo(id: "ws-2", name: "machine-2", state: "running", notJoined: "It didn’t join.")
+        pending.setupId = "setup-1"
+        var digitalOcean = provider("do", [failed, pending], capabilities: [])
+        digitalOcean.preset = "digitalocean-api"
+        let rows = MachineMaking.rows([digitalOcean], hostNames: [])
+        let x = try #require(rows.first { $0.name == "x" })
+        #expect(x.madeNothing && x.failed() && !x.canJoin && x.joinHint == nil)
+        #expect(x.line == "Couldn’t make it: No quota.")
+        #expect(x.canDelete())
+        #expect(x.deleteMessage == "Only its row goes: Do never made it, so nothing is deleted there.")
+        #expect(x.retrySetup == nil)
+        #expect(try #require(rows.first { $0.name == "machine-2" }).retrySetup == "setup-1")
+        // Retry is DigitalOcean's only.
+        var other = provider("cws", [pending])
+        other.preset = "coder-api"
+        #expect(MachineMaking.rows([other], hostNames: []).first?.retrySetup == nil)
     }
 
     /// Delete is on a row the control plane gave up on and on one that never joined, never

@@ -184,12 +184,15 @@ Machine**. **Change…** beside **New Droplet** opens the whole form, where you 
   enough for 2 or 3 agents at once. When the account does not answer, the form has plain
   text fields.
 - **Image** is `ubuntu-24-04-x64`. Choose an image with systemd.
-- **An ssh key for Dragon Rider:** the machine that keeps the token makes a key pair once,
-  in `~/.agents/providers/agent-loops-ssh/`, and adds its public half, named
-  "Dragon Rider", to your account. Each new droplet gets it, so DigitalOcean sends no root
-  password. You can reach the droplet with
-  `ssh -i ~/.agents/providers/agent-loops-ssh/id_ed25519 agents@<address>`. A token
-  without the ssh_key scopes makes droplets with no key, as before.
+- **An SSH key for Dragon Rider.** The machine that keeps the token makes a key pair in
+  `machine-settings/providers/agent-loops-ssh/` in its
+  [local data root](../explanation/architecture.md#where-the-data-is-kept). It adds the
+  public key to your account. Each new droplet gets this key, so DigitalOcean sends no
+  root password. To connect, run `ssh -i <data-root>/machine-settings/providers/agent-loops-ssh/id_ed25519 agents@<address>`
+  with the path to that machine's data root. A token without the SSH key scopes makes
+  droplets without a key.
+- For a droplet made with the old key, use `~/.agents/providers/agent-loops-ssh/id_ed25519`.
+  Dragon Rider keeps that file in place.
 
 The first boot makes a user `agents` with root's ssh keys and installs Dragon Rider as that
 user, never as root. The machine's set-up shows each step as it goes: the key, the

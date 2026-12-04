@@ -136,6 +136,31 @@ func (d *Daemon) readForgePlan(ctx context.Context, method string, node wire.Lin
 	if !ok {
 		return wire.ForgeItem{}, nil, nil, Invalid("%s: %s is not an issue on GitHub, GitLab, Forgejo, Linear, Jira or Azure Boards", method, node.Ref)
 	}
+	// Asks of the same plan at once read it once (#7073): an epic's page asks forge/plan, lineage/estimate
+	// and lineage/forecast together. The read goes on when the first to ask goes, so the others still get
+	// it. An ask that comes just after a read ends finds its answer kept. forge/next reads a standing
+	// epic's query, not its plan, so it joins only asks like it.
+	join := string(key)
+	if forNext {
+		join = "next " + join
+	}
+	if d.forgePlanJoining != nil {
+		d.forgePlanJoining()
+	}
+	answer, err, _ := d.forgeJoin.Do(join, func() (any, error) {
+		if a, ok := d.forgeCached(string(key)); ok && a.plan != nil && (!forNext || a.plan.standing == nil) {
+			return *a.plan, nil
+		}
+		epic, children, standing, err := d.readForgePlanFrom(context.WithoutCancel(ctx), method, f, ref, string(key), forNext)
+		return forgePlanAnswer{epic: epic, children: children, standing: standing}, err
+	})
+	a, _ := answer.(forgePlanAnswer)
+	return a.epic, a.children, a.standing, err
+}
+
+// readForgePlanFrom reads an epic's plan from its forge f, and keeps it under key.
+func (d *Daemon) readForgePlanFrom(ctx context.Context, method string, f Forge, ref forgeRef, key string,
+	forNext bool) (wire.ForgeItem, []planChild, *wire.ForgeStanding, error) {
 	a, err := f.Plan(ctx, ref)
 	if err != nil {
 		return wire.ForgeItem{}, nil, nil, forgeCannotErr(method, f, err)
@@ -162,7 +187,7 @@ func (d *Daemon) readForgePlan(ctx context.Context, method string, node wire.Lin
 		}
 		standing, epic.Progress = &q, nil
 	}
-	d.forgeRemember(string(key), forgeAnswer{plan: &forgePlanAnswer{epic: epic, children: children, standing: standing}})
+	d.forgeRemember(key, forgeAnswer{plan: &forgePlanAnswer{epic: epic, children: children, standing: standing}})
 	items := []wire.ForgeItem{epic}
 	for _, c := range children {
 		items = append(items, c.item)

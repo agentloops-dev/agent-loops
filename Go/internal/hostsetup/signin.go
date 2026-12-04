@@ -141,6 +141,11 @@ func openCodeLoginCommand(root, binary string) string {
 	return "env -u OPENCODE_AUTH_CONTENT XDG_DATA_HOME=" + quote(OpenCodeDataHome(root)) + " " + quote(binary) + " auth login"
 }
 
+// OpenCodeLoginArgs are OpenCode's own ChatGPT subscription sign-in for a machine with no
+// browser (#8414): it prints a link and a one-time code, as Codex's device code does, and
+// keeps the sign-in in auth.json under its data directory. No API key.
+var OpenCodeLoginArgs = []string{"auth", "login", "--provider", "openai", "--method", "ChatGPT Pro/Plus (headless)"}
+
 // checkOpenCodeSignIn requires the local OpenAI OAuth entry for machine setup.
 // It returns the path used for sign-in instructions while the account is missing.
 func checkOpenCodeSignIn(all []wire.RuntimeStatus, root string, requested bool) string {

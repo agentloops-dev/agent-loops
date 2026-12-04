@@ -23,7 +23,7 @@ is what each target runs.
 | `repo-lint:lint` | our text checks (`scripts/check-*.py` and the other self-tests) | a failure | `go` (Linux) |
 | `repo-lint:lint` | design token use (`scripts/check-design-tokens.py`) | a new finding or an obsolete entry in `design/usage-baseline.txt` | `go` (Linux) |
 | `repo-lint:lint` | jscpd (`.jscpd.json`) | a clone not in `.jscpd-baseline.txt` | `go` (Linux) |
-| `swift-lint:lint` | SwiftLint (`.swiftlint.yml`) | a finding not in `.swiftlint-baseline.json` | `swift-lint` (macOS) |
+| `swift-lint:lint` | SwiftLint (`.swiftlint.yml`) | a finding not in `.swiftlint-baseline.json` | `test-swift` (macOS) |
 
 `repo-lint` and `swift-lint` are projects with no code of their own (`lint/`). `repo-lint` reads
 every tracked file, so every change runs it; a change to docs only runs only it. CI's `test-swift` job

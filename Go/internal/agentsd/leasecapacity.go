@@ -109,10 +109,11 @@ func (d *Daemon) serveCapacityLine() {
 	var next *leaseEntry
 	var oldest time.Time
 	for n, e := range d.book.Entries {
-		if !isCompute(n) || e.full() || len(e.Line) == 0 {
+		i := d.nextInLine(e)
+		if !isCompute(n) || e.full() || i < 0 {
 			continue
 		}
-		if at := e.Line[0].AskedAt.Time(); next == nil || at.Before(oldest) || (at.Equal(oldest) && n < name) {
+		if at := e.Line[i].AskedAt.Time(); next == nil || at.Before(oldest) || (at.Equal(oldest) && n < name) {
 			name, next, oldest = n, e, at
 		}
 	}

@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"io"
 	"net"
 	"net/http"
 	"os"
@@ -380,22 +381,24 @@ func TestTheImageHostsFile(t *testing.T) {
 	t.Parallel()
 
 	x := newChosenImages(t, imageAnswers{pics: imageAnswer("image/png", pngBytes)})
-	path := filepath.Join(x.d.SettingsDir, "image-hosts.json")
-	writeFile(t, path, `{"OTHER":{"hosts":[{"host":"pics.example.com","addedAt":"2026-11-24T10:00:00.000Z"}],"later":true}}`)
+	path := x.d.imageHostsPath()
+	shared := filepath.Join(x.d.SettingsDir, imageHostsFile)
+	other := `"OTHER":{"hosts":[{"host":"pics.example.com","addedAt":"2026-11-24T10:00:00.000Z"}]}`
+	writeFile(t, shared, "{"+other+"}")
 	x.mustBlock(t, "pics.example.com", "", pics)
-	x.change(t, "imageHosts/allow", "one.example.com")
-	b, _ := os.ReadFile(path)
-	if !strings.Contains(string(b), `"later": true`) || !strings.Contains(string(b), x.d.Store.RootID) {
-		t.Fatalf("%s", b)
-	}
-	writeFile(t, path, `{"`+x.d.Store.RootID+`":{"hosts":[{"host":"*.example.com","addedAt":"2026-11-24T10:00:00.000Z"},{"host":"127.0.0.1"},{"host":"localhost"},
+	entry := `{"hosts":[{"host":"*.example.com","addedAt":"2026-11-24T10:00:00.000Z"},{"host":"127.0.0.1"},{"host":"localhost"},
 		{"host":"UPPER.example.com","addedAt":"2026-11-24T10:00:00.000Z"},{"host":"pics.example.com","addedAt":"2026-11-24T10:00:00.000Z"},
-		{"host":"pics.example.com","addedAt":"2026-11-25T10:00:00.000Z"}]}}`)
+		{"host":"pics.example.com","addedAt":"2026-11-25T10:00:00.000Z"}]}`
+	legacy := fmt.Sprintf(`{%s,%q:%s}`, other, x.d.Store.RootID, entry)
+	writeFile(t, shared, legacy)
 	x.mustRead(t, pics)
 	var l wire.ImageHosts
 	must(t, callAs(x.d, x.person, "imageHosts/list", wire.Empty{}, &l))
 	if len(l.Hosts) != 1 || !l.Hosts[0].AddedAt.Time().Equal(time.Date(2026, 11, 24, 10, 0, 0, 0, time.UTC)) {
 		t.Fatalf("%+v", l)
+	}
+	if b, err := os.ReadFile(path); err != nil || string(b) != entry {
+		t.Fatalf("migration: %s, %v", b, err)
 	}
 	writeFile(t, path, "half")
 	x.mustBlock(t, "pics.example.com", "", pics)
@@ -407,15 +410,8 @@ func TestTheImageHostsFile(t *testing.T) {
 		t.Fatalf("%s", b)
 	}
 
-	// One machine more than the file keeps is refused.
-	most := map[string]any{}
-	for i := range imageHostsMachines {
-		most[fmt.Sprint(i)] = map[string]any{}
-	}
-	b, _ = json.Marshal(most)
-	writeFile(t, path, string(b))
-	if e := asError(callAs(x.d, x.person, "imageHosts/allow", wire.ImageHostRequest{Host: "two.example.com"}, &out)); e == nil || !strings.Contains(e.Message, "100 machines") {
-		t.Fatalf("%v", e)
+	if b, err := os.ReadFile(shared); err != nil || string(b) != legacy {
+		t.Fatalf("legacy file changed: %s, %v", b, err)
 	}
 }
 
@@ -540,5 +536,118 @@ func TestTheImageGuard(t *testing.T) {
 	tr := publicImageTransport.(*http.Transport)
 	if tr.Proxy != nil || tr.MaxConnsPerHost != imageHostConnections || tr.ForceAttemptHTTP2 {
 		t.Fatalf("%+v", tr)
+	}
+}
+
+// slowImageWeb answers each request after a while, and counts the reads that are open at once:
+// from the request until the body is closed.
+type slowImageWeb struct {
+	after time.Duration
+	mu    sync.Mutex
+	open  int
+	most  int
+}
+
+func (w *slowImageWeb) RoundTrip(req *http.Request) (*http.Response, error) {
+	w.mu.Lock()
+	w.open++
+	w.most = max(w.most, w.open)
+	w.mu.Unlock()
+	closed := func() {
+		w.mu.Lock()
+		w.open--
+		w.mu.Unlock()
+	}
+	// The host's own time to answer, not a wait of the test's.
+	answer := time.NewTimer(w.after)
+	defer answer.Stop()
+	select {
+	case <-answer.C:
+	case <-req.Context().Done():
+		closed()
+		return nil, req.Context().Err()
+	}
+	res := imageAnswer("image/png", pngBytes)()
+	res.Body = &closeNotice{ReadCloser: res.Body, closed: closed}
+	res.Request = req
+	return res, nil
+}
+
+type closeNotice struct {
+	io.ReadCloser
+	closed func()
+	once   sync.Once
+}
+
+func (c *closeNotice) Close() error {
+	c.once.Do(c.closed)
+	return c.ReadCloser.Close()
+}
+
+// readAtOnce reads n images of one chosen host at once, and gives the failures.
+func readAtOnce(t *testing.T, x *chosenImages, n int) []string {
+	t.Helper()
+	var wg sync.WaitGroup
+	var mu sync.Mutex
+	var failed []string
+	for i := range n {
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			if _, err := x.read(fmt.Sprintf("https://pics.example.com/%d.png", i)); err != nil {
+				mu.Lock()
+				failed = append(failed, err.Error())
+				mu.Unlock()
+			}
+		}()
+	}
+	wg.Wait()
+	return failed
+}
+
+// The wait for a place at the host is not part of an image's limit (#7274): 16 reads that take
+// 100 ms each, 4 at once, all end, though the last waits 300 ms with a limit of 250 ms.
+func TestTheWaitForAPlaceIsNotPartOfTheLimit(t *testing.T) {
+	t.Parallel()
+	x := newChosenImages(t, nil)
+	web := &slowImageWeb{after: 100 * time.Millisecond}
+	x.d.publicImageTransport = web
+	x.d.imageWait, x.d.imageWaitMost = 250*time.Millisecond, 10*time.Second
+	x.change(t, "imageHosts/allow", "pics.example.com")
+	if failed := readAtOnce(t, x, 16); len(failed) > 0 {
+		t.Fatalf("%d of 16 failed: %v", len(failed), failed)
+	}
+	if web.most != imageHostConnections {
+		t.Fatalf("%d reads at once, wanted %d", web.most, imageHostConnections)
+	}
+	if len(x.d.imagePlaces.hosts) != 0 {
+		t.Fatalf("places are kept for %d hosts", len(x.d.imagePlaces.hosts))
+	}
+}
+
+// The total, the wait for a place included, is bounded, and so is one read.
+func TestAnImageWaitsForAPlaceOnlySoLong(t *testing.T) {
+	t.Parallel()
+	x := newChosenImages(t, nil)
+	web := &slowImageWeb{after: 100 * time.Millisecond}
+	x.d.publicImageTransport = web
+	x.d.imageWait, x.d.imageWaitMost = 10*time.Second, 250*time.Millisecond
+	x.change(t, "imageHosts/allow", "pics.example.com")
+	failed := readAtOnce(t, x, 16)
+	if len(failed) < 4 || len(failed) > 12 {
+		t.Fatalf("%d of 16 failed, wanted the last ones: %v", len(failed), failed)
+	}
+	for _, f := range failed {
+		if !strings.Contains(f, "it took too long") {
+			t.Fatalf("failed with %q", f)
+		}
+	}
+	web.after = time.Second
+	x.d.imageWait, x.d.imageWaitMost = 100*time.Millisecond, 10*time.Second
+	if f := x.mustFail(t, pics); !strings.Contains(f, "it took too long") {
+		t.Fatalf("a slow read failed with %q", f)
+	}
+	if len(x.d.imagePlaces.hosts) != 0 {
+		t.Fatalf("places are kept for %d hosts", len(x.d.imagePlaces.hosts))
 	}
 }

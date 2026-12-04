@@ -1204,6 +1204,8 @@ export interface ArtifactSearchAsk {
   topic: string;
   text: string;
   kind?: ArtifactKind;
+  /** Only artifacts with this label key, chosen before the best are cut to a page (#8381). */
+  label?: string;
   limit?: number;
 }
 
@@ -20758,7 +20760,7 @@ export const Shapes: Record<string, { required: readonly string[]; optional: rea
   ArtifactPut: { required: ["topic", "id", "layers"], optional: ["name", "kind", "labels", "subject", "parents", "capture", "tombstone", "resolutionBranch"] },
   ArtifactPutResult: { required: ["artifact", "version"], optional: ["diverged"] },
   ArtifactRestore: { required: ["ref", "version", "expectedHead"], optional: ["branch"] },
-  ArtifactSearchAsk: { required: ["topic", "text"], optional: ["kind", "limit"] },
+  ArtifactSearchAsk: { required: ["topic", "text"], optional: ["kind", "label", "limit"] },
   ArtifactVersion: { required: ["number", "digest", "ref", "created", "author"], optional: ["parents", "capture", "tombstone", "layers", "retainUntil", "hold", "enforcement", "lockMode", "branch", "revision"] },
   ArtifactVersionPage: { required: ["versions"], optional: ["next"] },
   ArtifactVersionsAsk: { required: ["ref"], optional: ["before", "limit", "projectScoped", "branch"] },

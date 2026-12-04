@@ -86,6 +86,7 @@ var appToolMethods = map[string]string{
 	"show_file":              "files/show",
 	"ask_question":           "questions/ask",
 	"ask_secret":             "secrets/ask",
+	"need_user_help":         "users/needHelp",
 	"list_secrets":           "secrets/list",
 	"update_session_summary": "sessions/updateSummary",
 	"suggest_next_prompt":    "prompts/suggest",

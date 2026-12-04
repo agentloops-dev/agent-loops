@@ -42,6 +42,7 @@ check() {
 
 cp "$model"/*.tla "$model"/*.cfg "$scratch/"
 check "$scratch" Fixed SessionStatus 0 'Model checking completed. No error has been found.'
+check "$scratch" Person SessionStatus 0 'Model checking completed. No error has been found.'
 check "$scratch" Current SessionStatus 0 'Model checking completed. No error has been found.'
 check "$scratch" Progress SessionStatus 0 'Model checking completed. No error has been found.'
 check "$scratch" Card SessionStatus 12 'Invariant ShapeMatchesGroup is violated'

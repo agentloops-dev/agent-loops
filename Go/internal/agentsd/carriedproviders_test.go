@@ -9,6 +9,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/agentloops-dev/agent-loops/Go/internal/agentsd/store"
 	"github.com/agentloops-dev/agent-loops/Go/internal/codespacessh"
 	"github.com/agentloops-dev/agent-loops/Go/internal/controlplane/providers"
 	"github.com/agentloops-dev/agent-loops/Go/wire"
@@ -16,8 +17,11 @@ import (
 
 func carriedDaemon(t *testing.T) (*Daemon, string) {
 	personalHomeFor(t, "")
+	t.Helper()
 	home := t.TempDir()
-	d := &Daemon{}
+	kept, err := store.Open(t.TempDir())
+	must(t, err)
+	d := &Daemon{Store: kept}
 	d.PersonalHome = home
 	return d, home
 }
