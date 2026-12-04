@@ -1224,18 +1224,18 @@
         "reason": {"type": "string"},
         "loadPerCore": {"type": "number"},
         "loadPerCore5": {"type": "number"},
-        "pressureMemoryFullAvg60": {"type": "number"},
-        "pressureIOFullAvg60": {"type": "number"},
+        "pressureMemoryFullAvg60": {"type": "number", "description": "Linux memory PSI full avg60, in percent. Absent where the kernel does not measure it, as on macOS (#7365)."},
+        "pressureIOFullAvg60": {"type": "number", "description": "Linux I/O PSI full avg60, in percent. Absent where the kernel does not measure it, as on macOS (#7365)."},
         "memoryAvailableBytes": {"type": "number"},
         "swapUsedPercent": {"type": "number"},
         "heapInuseBytes": {"type": "number"},
         "goroutines": {"type": "integer"},
-        "openFiles": {"type": "integer"},
+        "openFiles": {"type": "integer", "description": "The process's open file descriptors. Absent where the platform does not count them, as on macOS (#7365)."},
         "storeFiles": {"type": "integer"},
         "storeBytes": {"type": "integer"},
         "at": {"$ref": "core.schema.json#/definitions/WireDate"}
       },
-      "required": ["copy", "level", "reason", "loadPerCore", "loadPerCore5", "pressureMemoryFullAvg60", "pressureIOFullAvg60", "memoryAvailableBytes", "swapUsedPercent", "heapInuseBytes", "goroutines", "openFiles", "storeFiles", "storeBytes", "at"],
+      "required": ["copy", "level", "reason", "loadPerCore", "loadPerCore5", "memoryAvailableBytes", "swapUsedPercent", "heapInuseBytes", "goroutines", "storeFiles", "storeBytes", "at"],
       "additionalProperties": false
     },
     "ControlEligible": {

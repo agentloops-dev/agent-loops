@@ -191,7 +191,8 @@ func TestACapacitySampleIsWithinItsLargest(t *testing.T) {
 	p := startPlane(t, store.NewMemory(), controllink.NewPrivateKey())
 	const big = 1.7976931348623157e+308
 	p.s.keepControlCapacity(controlCapacity{at: time.Now(), level: wire.CapacityLevelFull, reason: "pressure_memory",
-		load1: big, load5: big, pressureMemory: big, pressureIO: big, memoryAvailable: big, swapUsed: big, heapInuse: big, goroutines: 1 << 62, openFiles: 1 << 62})
+		load1: big, load5: big, pressureMemory: big, pressureIO: big, memoryAvailable: big, swapUsed: big, heapInuse: big, goroutines: 1 << 62, openFiles: 1 << 62,
+		pressureMemoryMeasured: true, pressureIOMeasured: true, openFilesMeasured: true})
 	o, err := p.s.cfg.Store.Get(context.Background(), controlCapacityKey(p.s.copyID))
 	if err != nil || o == nil || len(o.Data) > controlCapacityRecord || !bytes.Contains(o.Data, []byte("e+308")) {
 		t.Fatalf("%v %v", o, err)

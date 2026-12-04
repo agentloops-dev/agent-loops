@@ -4422,9 +4422,11 @@ type ControlCapacityCopy struct {
 
 	LoadPerCore5 float64 `json:"loadPerCore5"`
 
-	PressureMemoryFullAvg60 float64 `json:"pressureMemoryFullAvg60"`
+	// Linux memory PSI full avg60, in percent. Absent where the kernel does not measure it, as on macOS (#7365).
+	PressureMemoryFullAvg60 *float64 `json:"pressureMemoryFullAvg60,omitzero"`
 
-	PressureIOFullAvg60 float64 `json:"pressureIOFullAvg60"`
+	// Linux I/O PSI full avg60, in percent. Absent where the kernel does not measure it, as on macOS (#7365).
+	PressureIOFullAvg60 *float64 `json:"pressureIOFullAvg60,omitzero"`
 
 	MemoryAvailableBytes float64 `json:"memoryAvailableBytes"`
 
@@ -4434,7 +4436,8 @@ type ControlCapacityCopy struct {
 
 	Goroutines int64 `json:"goroutines"`
 
-	OpenFiles int64 `json:"openFiles"`
+	// The process's open file descriptors. Absent where the platform does not count them, as on macOS (#7365).
+	OpenFiles *int64 `json:"openFiles,omitzero"`
 
 	StoreFiles int64 `json:"storeFiles"`
 

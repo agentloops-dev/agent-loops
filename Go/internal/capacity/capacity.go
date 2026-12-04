@@ -98,9 +98,16 @@ func Next(was, target, lastBelow wire.CapacityLevel, below int) (level, nextLast
 
 // ReadPSIFullAvg60 is the "full avg60" of one PSI file, 0 when it does not say.
 func ReadPSIFullAvg60(path string) float64 {
+	v, _ := ReadPSI(path)
+	return v
+}
+
+// ReadPSI is ReadPSIFullAvg60 that also says whether the kernel measured it: false where the
+// file is not there or has no full avg60, as on macOS, which has no PSI (#7365).
+func ReadPSI(path string) (float64, bool) {
 	b, err := os.ReadFile(path)
 	if err != nil {
-		return 0
+		return 0, false
 	}
 	for _, line := range strings.Split(string(b), "\n") {
 		fields := strings.Fields(line)
@@ -114,9 +121,9 @@ func ReadPSIFullAvg60(path string) float64 {
 			}
 			v, err := strconv.ParseFloat(value, 64)
 			if err == nil && !math.IsNaN(v) && !math.IsInf(v, 0) {
-				return v
+				return v, true
 			}
 		}
 	}
-	return 0
+	return 0, false
 }
