@@ -27,7 +27,7 @@ final class TurnActivities {
     static let onKey = "liveActivitiesOn"
     static let onAtFirst = true
     /// The turns the activity speaks for, kept across launches.
-    static let turnsKey = "liveActivityTurns"
+    nonisolated static let turnsKey = "liveActivityTurns"
 
     /// How long a working activity's line is trusted without an update: the Lock Screen
     /// then says to open the app.

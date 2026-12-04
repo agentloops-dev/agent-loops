@@ -18,7 +18,7 @@ final class BrowserPaneStore {
         WKWebsiteDataTypeMemoryCache,
         WKWebsiteDataTypeFetchCache,
     ]
-    private static let sitesKey = "browserPane.sites"
+    nonisolated static let sitesKey = "browserPane.sites"
     /// The caches are emptied at launch, then once a day: they keep nothing from one launch to the next.
     private static let cachesKept: TimeInterval = 24 * 3600
 

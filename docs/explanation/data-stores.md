@@ -142,7 +142,10 @@ other store does.
   A read measures nothing. A measurement more than twice as old is **stale**. A client measures its own
   stores when it reaches the control plane and every 6 hours after, and sends them with
   `reports/sendStoreSizes` (#7204): the Mac and the Remote their copy, Work's cache and the shared
-  inbox, the web page its IndexedDB caches. The control plane keeps one record a person, each
+  inbox, the web page its IndexedDB caches. Each also sends its small stores (#8377): a key-value
+  store in `UserDefaults`, `localStorage` or `sessionStorage` by the keys it owns (the bytes of the
+  keys and values as UTF-8; a record is a key, or each name or entry a key holds), and the hang log,
+  the Remote log, the widget's snapshot and the pairing file by their files. The control plane keeps one record a person, each
   store's last measurement in place of the one before, and `reports/storeSizes` answers the
   client stores with the caller's own. A client store that no app of the person sent, and the
   command-line tools' stores, are **unavailable**. The stores that are
