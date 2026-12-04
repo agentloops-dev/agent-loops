@@ -392,3 +392,29 @@ func TestARunDeletesOnlyLeftOverRuns(t *testing.T) {
 		t.Errorf("refs after a run: %s", refs)
 	}
 }
+
+// A run deletes its refs also when another run holds the packed-refs lock for longer than git
+// waits for it (core.packedRefsTimeout, 1 s): every delete takes that lock, and four runs at
+// once on a loaded runner lost it twice in a row and left a run's refs (#8454).
+func TestARunDeletesItsRefsAfterALockIsHeld(t *testing.T) {
+	s := newScratch(t)
+	refs := runRefs(time.Now())
+	for _, n := range []string{"4", "5"} {
+		run(t, s.repo, "update-ref", refs+n, "main")
+	}
+	lock := filepath.Join(s.repo, ".git", "packed-refs.lock")
+	write(t, filepath.Dir(lock), filepath.Base(lock), "")
+	done := make(chan struct{})
+	go func() {
+		defer close(done)
+		cleanRefs(context.Background(), runner{dir: s.repo}, refs, time.Now)
+	}()
+	time.Sleep(2500 * time.Millisecond) // two of git's 1 s waits fail
+	if err := os.Remove(lock); err != nil {
+		t.Fatal(err)
+	}
+	<-done
+	if left := convRefs(t, s.repo); len(left) != 0 {
+		t.Errorf("refs left after the lock was let go: %v", left)
+	}
+}
