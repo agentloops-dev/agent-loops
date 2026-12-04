@@ -197,7 +197,7 @@ func TestATurnBegunBeforeAnArchiveKeepsItArchived(t *testing.T) {
 		defer l.mu.Unlock()
 		return !l.inTurn && !l.running
 	})
-	time.Sleep(100 * time.Millisecond)
+	// inTurn goes false in turn's defer, after its ending is saved: nothing more to wait for.
 	if !fired.Load() {
 		t.Fatal("the turn never reached the window")
 	}
