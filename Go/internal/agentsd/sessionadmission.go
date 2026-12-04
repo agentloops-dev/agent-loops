@@ -347,7 +347,13 @@ func (d *Daemon) reserveWorkingPlace(scope admissionScope, state *admissionHostS
 		return sessionadmission.ErrMismatch
 	}
 	if intent.Working == "" || claim.Working == "" && time.Since(intent.WorkingAt) > 23*time.Hour {
-		intent.Working, intent.WorkingAt = string(store.NewUUID()), time.Now().UTC()
+		// After the ledger's newest working time, so a clock that stepped back does not
+		// make the new token look like a late retry of an older one (#8356).
+		at := time.Now().UTC()
+		if !at.After(claim.WorkingAt) {
+			at = claim.WorkingAt.Add(time.Millisecond)
+		}
+		intent.Working, intent.WorkingAt = string(store.NewUUID()), at
 		state.Claims[id] = intent
 		if err := d.saveAdmissionState(scope, state); err != nil {
 			return err

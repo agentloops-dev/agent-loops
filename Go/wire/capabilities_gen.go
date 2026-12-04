@@ -21,6 +21,7 @@ const CapArtifactsAttach1 = "artifacts.attach/1"
 const CapArtifactsBrowse1 = "artifacts.browse/1"
 const CapArtifactsDocument1 = "artifacts.document/1"
 const CapArtifactsPolicy1 = "artifacts.policy/1"
+const CapArtifactsSearch1 = "artifacts.search/1"
 const CapArtifacts1 = "artifacts/1"
 const CapAttention1 = "attention/1"
 const CapAttention2 = "attention/2"
@@ -294,6 +295,7 @@ const CapViews1 = "views/1"
 const CapWake1 = "wake/1"
 const CapWorkGoalStrip1 = "work.goal-strip/1"
 const CapWorkLaneBoard1 = "work.lane-board/1"
+const CapWorkLeadMigration1 = "work.lead-migration/1"
 const CapWorkLeadTargets1 = "work.lead-targets/1"
 const CapWorkTimeline1 = "work.timeline/1"
 const CapWorkflowBroadcasts1 = "workflow-broadcasts/1"
@@ -734,9 +736,11 @@ var HostCapabilities = pairs([][2]string{
 	{"wake/set", "wake/1"},
 	{"wake/settings", "wake/1"},
 	{"wake/state", "wake/1"},
+	{"work/confirm-lead", "work.lead-migration/1"},
 	{"work/goal-strip", "work.goal-strip/1"},
 	{"work/lane-board", "work.lane-board/1"},
 	{"work/lead", "work.lead-targets/1"},
+	{"work/set-issue-lead-autopilot", "work.lead-migration/1"},
 	{"work/start-lead", "work.lead-targets/1"},
 	{"work/timeline", "work.timeline/1"},
 	{"workflows/approve", "workflows/1"},
@@ -893,6 +897,7 @@ var ControlCapabilities = pairs([][2]string{
 	{"artifacts/list", "artifacts.browse/1"},
 	{"artifacts/put", "artifacts/1"},
 	{"artifacts/restore", "artifacts.browse/1"},
+	{"artifacts/search", "artifacts.search/1"},
 	{"artifacts/setPolicy", "artifacts.policy/1"},
 	{"artifacts/verify", "artifacts.policy/1"},
 	{"artifacts/versions", "artifacts/1"},

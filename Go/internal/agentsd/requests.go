@@ -3,6 +3,7 @@ package agentsd
 import (
 	"context"
 	"encoding/json"
+	"fmt"
 	"log"
 	"path/filepath"
 	"sort"
@@ -28,6 +29,10 @@ var (
 	requestKeepFor   = 14 * 24 * time.Hour
 	requestFileLimit = 1000
 )
+
+func requestWaitWords(id wire.UUID) string {
+	return fmt.Sprintf("Wait with wait_for_event using `"+`{"events": ["request.answered", "request.dropped"], "where": {"request": %q}, "until_minutes": 60}`+"`", id)
+}
 
 type requestStore struct {
 	mu   sync.Mutex

@@ -59,7 +59,7 @@ extension RemoteModel {
     func need(of host: MachineRef) -> MachineNeed? {
         MachineNeed.most(row: machineRow(host), offline: machineOffline(host),
                          runtimes: runtimes(on: host), disks: diskAlarms(host), capacity: capacityLevel(host),
-                         capacityReason: capacityLevel(host) == nil ? nil : work.capacity[host]?.reason)
+                         capacityReasons: capacityLevel(host) == nil ? [] : work.capacity[host]?.allReasons ?? [])
     }
 
     /// The machine's capacity level, as it last pushed it (#4748); nil while it is offline,

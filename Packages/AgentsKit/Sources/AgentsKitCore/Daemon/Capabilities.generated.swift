@@ -22,6 +22,7 @@ public enum Capability {
     public static let artifactsBrowse1 = "artifacts.browse/1"
     public static let artifactsDocument1 = "artifacts.document/1"
     public static let artifactsPolicy1 = "artifacts.policy/1"
+    public static let artifactsSearch1 = "artifacts.search/1"
     public static let artifacts1 = "artifacts/1"
     public static let attention1 = "attention/1"
     public static let attention2 = "attention/2"
@@ -295,6 +296,7 @@ public enum Capability {
     public static let wake1 = "wake/1"
     public static let workGoalStrip1 = "work.goal-strip/1"
     public static let workLaneBoard1 = "work.lane-board/1"
+    public static let workLeadMigration1 = "work.lead-migration/1"
     public static let workLeadTargets1 = "work.lead-targets/1"
     public static let workTimeline1 = "work.timeline/1"
     public static let workflowBroadcasts1 = "workflow-broadcasts/1"
@@ -735,9 +737,11 @@ public enum Capability {
         "wake/set": "wake/1",
         "wake/settings": "wake/1",
         "wake/state": "wake/1",
+        "work/confirm-lead": "work.lead-migration/1",
         "work/goal-strip": "work.goal-strip/1",
         "work/lane-board": "work.lane-board/1",
         "work/lead": "work.lead-targets/1",
+        "work/set-issue-lead-autopilot": "work.lead-migration/1",
         "work/start-lead": "work.lead-targets/1",
         "work/timeline": "work.timeline/1",
         "workflows/approve": "workflows/1",
@@ -832,6 +836,7 @@ public enum Capability {
         "artifacts/list": "artifacts.browse/1",
         "artifacts/put": "artifacts/1",
         "artifacts/restore": "artifacts.browse/1",
+        "artifacts/search": "artifacts.search/1",
         "artifacts/setPolicy": "artifacts.policy/1",
         "artifacts/verify": "artifacts.policy/1",
         "artifacts/versions": "artifacts/1",

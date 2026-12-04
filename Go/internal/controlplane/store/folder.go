@@ -305,6 +305,13 @@ func (f *Folder) StatsCalls() int {
 	return f.index.statsCalls
 }
 
+// LeftoverReads is how many folders RemoveLeftovers has read: for the tests.
+func (f *Folder) LeftoverReads() int {
+	f.index.mu.Lock()
+	defer f.index.mu.Unlock()
+	return f.index.leftoverReads
+}
+
 // LeftoverStats is how many names RemoveLeftovers has stat'ed: for the tests.
 func (f *Folder) LeftoverStats() int {
 	f.index.mu.Lock()
@@ -313,23 +320,45 @@ func (f *Folder) LeftoverStats() int {
 }
 
 // removeLeftoversIn is RemoveLeftovers in one folder, rel from the root (p on disk), and
-// in those under it.
+// in those under it. A folder whose stamp is what the last pass saw, and which held no
+// leftover that was waiting to age or be released, is not read again (#8316): only its
+// sub-folders are stat'ed. A folder is read again when its stamp moves (a name added or
+// removed, by this copy or another), when it was not settled, when a waiting leftover has
+// become old enough, and on a fresh process, which knows nothing.
 func (f *Folder) removeLeftoversIn(rel, p string, before time.Time) int {
+	st, ok := stampOf(p, rel == "")
+	if !ok || !st.IsDir {
+		f.index.forgetSwept(rel)
+		return 0
+	}
+	if m, known := f.index.swept(rel); known && m.Stamp == st && (m.Waiting.IsZero() || !m.Waiting.Before(before)) {
+		removed := 0
+		for _, name := range m.Folders {
+			removed += f.removeLeftoversIn(join(rel, name), filepath.Join(p, name), before)
+		}
+		return removed
+	}
 	entries, err := os.ReadDir(p)
 	if err != nil {
 		return 0
 	}
+	f.index.mu.Lock()
+	f.index.leftoverReads++
+	f.index.mu.Unlock()
 	names := make(map[string]bool, len(entries))
 	for _, e := range entries {
 		names[e.Name()] = true
 	}
 	probes := rel == "probe" || strings.HasPrefix(rel, "probe/")
 	removed := 0
+	m := sweptFolder{Stamp: st}
+	retry := false
+	var subs []string
 	for _, e := range entries {
 		name := e.Name()
 		// Not followed: a link could lead out of the store.
 		if e.IsDir() {
-			removed += f.removeLeftoversIn(join(rel, name), filepath.Join(p, name), before)
+			subs = append(subs, name)
 			continue
 		}
 		if !e.Type().IsRegular() {
@@ -342,40 +371,62 @@ func (f *Folder) removeLeftoversIn(rel, p string, before time.Time) int {
 		default:
 			continue
 		}
-		if f.removeLeftover(filepath.Join(p, name), lock, before) {
+		done, modified := f.removeLeftover(filepath.Join(p, name), lock, before)
+		switch {
+		case done:
 			removed++
 			f.index.forget(join(rel, name))
+		case modified.IsZero():
+			// Held, or gone and made again: look at it next pass.
+			retry = true
+		case m.Waiting.IsZero() || modified.Before(m.Waiting):
+			m.Waiting = modified
 		}
+	}
+	m.Folders = subs
+	// As a listing does: a folder that changed within the clock's grain of now could
+	// change again with the same stamp, so it is read again next time.
+	if after, ok := stampOf(p, rel == ""); ok && after == st && f.settled(st) && !retry && removed == 0 {
+		f.index.keepSwept(rel, m)
+	} else {
+		f.index.forgetSwept(rel)
+	}
+	for _, name := range subs {
+		removed += f.removeLeftoversIn(join(rel, name), filepath.Join(p, name), before)
 	}
 	return removed
 }
 
 // removeLeftover removes one name that can be a leftover, when it changed before before
 // and, for a lock, nobody holds it and its key is still not there.
-func (f *Folder) removeLeftover(p string, lock bool, before time.Time) bool {
+func (f *Folder) removeLeftover(p string, lock bool, before time.Time) (bool, time.Time) {
 	f.index.mu.Lock()
 	f.index.leftoverStats++
 	f.index.mu.Unlock()
 	info, err := os.Lstat(p)
-	if err != nil || !info.Mode().IsRegular() || !info.ModTime().Before(before) {
-		return false
+	if err != nil || !info.Mode().IsRegular() {
+		return false, time.Time{}
+	}
+	if !info.ModTime().Before(before) {
+		// Too young: when it is old enough is when the folder is read again.
+		return false, info.ModTime()
 	}
 	if lock {
 		// Only a lock nobody holds: one held is a write under way.
 		l, err := os.OpenFile(p, os.O_RDWR, 0)
 		if err != nil {
-			return false
+			return false, time.Time{}
 		}
 		defer l.Close()
 		if syscall.Flock(int(l.Fd()), syscall.LOCK_EX|syscall.LOCK_NB) != nil {
-			return false
+			return false, time.Time{}
 		}
 		// A write may have made the key since the folder was read.
 		if _, err := os.Lstat(strings.TrimSuffix(p, ".lock")); err == nil {
-			return false
+			return false, time.Time{}
 		}
 	}
-	return os.Remove(p) == nil
+	return os.Remove(p) == nil, time.Time{}
 }
 
 // walk lists one folder and those under it, from what is known where nothing changed.
@@ -538,8 +589,43 @@ type folderIndex struct {
 	statsCalls int
 	// leftoverStats is how many names RemoveLeftovers has stat'ed: for the tests.
 	leftoverStats int
+	// leftoverReads is how many folders RemoveLeftovers has read: for the tests.
+	leftoverReads int
+	// sweptFolders is what the last leftovers pass saw of each folder (#8316).
+	sweptFolders map[string]sweptFolder
 	// stated is how many entries each folder's scans have stat'ed: for the tests.
 	stated map[string]int
+}
+
+// sweptFolder is a folder the leftovers pass read and found nothing to remove in: its
+// stamp, its sub-folders, and the oldest change of a leftover that was too young to
+// remove (zero when none waits).
+type sweptFolder struct {
+	Stamp   stamp
+	Waiting time.Time
+	Folders []string
+}
+
+func (x *folderIndex) swept(folder string) (sweptFolder, bool) {
+	x.mu.Lock()
+	defer x.mu.Unlock()
+	m, ok := x.sweptFolders[folder]
+	return m, ok
+}
+
+func (x *folderIndex) keepSwept(folder string, m sweptFolder) {
+	x.mu.Lock()
+	defer x.mu.Unlock()
+	if x.sweptFolders == nil {
+		x.sweptFolders = map[string]sweptFolder{}
+	}
+	x.sweptFolders[folder] = m
+}
+
+func (x *folderIndex) forgetSwept(folder string) {
+	x.mu.Lock()
+	defer x.mu.Unlock()
+	delete(x.sweptFolders, folder)
 }
 
 func newFolderIndex() *folderIndex {

@@ -260,6 +260,27 @@
       }
     },
     {
+      "name": "artifacts/search",
+      "x-capability": "artifacts.search/1",
+      "description": "Search a project's artifacts by their name and the text of their head's text files, best first (#5961): a full-text index derived from the store.",
+      "paramStructure": "by-name",
+      "params": [
+        {
+          "name": "params",
+          "required": true,
+          "schema": {
+            "$ref": "schema/artifacts.schema.json#/definitions/ArtifactSearchAsk"
+          }
+        }
+      ],
+      "result": {
+        "name": "result",
+        "schema": {
+          "$ref": "schema/artifacts.schema.json#/definitions/ArtifactListPage"
+        }
+      }
+    },
+    {
       "name": "artifacts/setPolicy",
       "tags": [{"name": "web"}],
       "x-capability": "artifacts.policy/1",

@@ -7,6 +7,7 @@ import (
 	"os"
 	"path/filepath"
 	goruntime "runtime"
+	"slices"
 	"strconv"
 	"strings"
 	"sync"
@@ -130,18 +131,57 @@ func okOnlyUnderOkLoad(was, target wire.CapacityLevel, s capacitySample) wire.Ca
 	return target
 }
 
-// levelSignal is the signal that holds level after a look: none at ok; this look's when it
-// gave the level itself; else the one before, while the level waits to fall (#6596).
-func levelSignal(level, target wire.CapacityLevel, signal, was string) string {
+// lookSignals is every signal over its near line in one look (#8191), the one that gave the
+// level (signal) first: the load, critical memory pressure and, on a machine with both roles,
+// the control plane's disk and memory pressure.
+func lookSignals(s capacitySample, signal string) []string {
+	var all []string
+	add := func(sig string) {
+		if sig != "" && !slices.Contains(all, sig) {
+			all = append(all, sig)
+		}
+	}
+	add(signal)
+	if s.load1 > capacityNearLoad-s.reserve {
+		add("load")
+	}
+	if s.pressure == wire.MemoryPressureCritical {
+		add("memory_pressure")
+	}
+	if s.control != nil {
+		if s.control.IO > capacity.NearIO {
+			add("pressure_io")
+		}
+		if s.control.Memory > capacity.NearMemory {
+			add("pressure_memory")
+		}
+	}
+	return all
+}
+
+// levelSignals are the signals that hold level after a look: none at ok; this look's when its
+// own signal gave the level; else the ones before, while the level waits to fall (#6596, #8191).
+func levelSignals(level, target wire.CapacityLevel, signals, was []string) []string {
 	switch {
 	case capacity.Rank(level) == 0:
-		return ""
-	case signal != "" && capacity.Rank(target) == capacity.Rank(level):
-		return signal
-	case was == "":
-		return "load"
+		return nil
+	case len(signals) > 0 && capacity.Rank(target) == capacity.Rank(level):
+		return signals
+	case len(was) == 0:
+		return []string{"load"}
 	}
 	return was
+}
+
+// capacityReasons are the signals as the rows say them, each reason once (#8191).
+func capacityReasons(signals []string) []wire.CapacityReason {
+	var rs []wire.CapacityReason
+	for _, sig := range signals {
+		if r := capacityReason(sig); r != nil && !slices.Contains(rs, *r) {
+			rs = append(rs, *r)
+		}
+	}
+	return rs
 }
 
 // capacityReason is a signal as the rows say it: cpu for the load, memory for its pressure, disk for its disk pressure (#7300).
@@ -171,9 +211,9 @@ type capacityBook struct {
 	// higher target of them.
 	capBelow     int
 	capLastBelow wire.CapacityLevel
-	// capSignal is the signal that set capLevel ("load" or "memory_pressure"; "" at ok), kept
-	// while the level waits to fall (#6596).
-	capSignal string
+	// capSignals are the signals that hold capLevel, the one that set it first ("load",
+	// "memory_pressure"; none at ok), kept while the level waits to fall (#6596, #8191).
+	capSignals []string
 	// What machine/capacity last told the control plane (#5374).
 	capSent capacitySent
 }
@@ -217,9 +257,9 @@ func (d *Daemon) checkCapacity(ctx context.Context) {
 	target = okOnlyUnderOkLoad(was, target, s)
 	level, lastBelow, below := capacity.Next(was, target, d.capLastBelow, d.capBelow)
 	d.capLevel, d.capLastBelow, d.capBelow = level, lastBelow, below
-	wasSignal := d.capSignal
-	d.capSignal = levelSignal(level, target, signal, wasSignal)
-	signalMoved := d.capSignal != wasSignal
+	wasSignals := d.capSignals
+	d.capSignals = levelSignals(level, target, lookSignals(s, signal), wasSignals)
+	signalMoved := !slices.Equal(d.capSignals, wasSignals)
 	d.capSample, d.capSampled = s, true
 	d.capMu.Unlock()
 	d.sendCapacitySoon(level, s.load5)
@@ -230,7 +270,7 @@ func (d *Daemon) checkCapacity(ctx context.Context) {
 		d.goAfterTurn("helper queue", d.startQueuesAfterLook)
 	}
 	if level == was {
-		// The same level for another reason (#6596): the rows say the new one.
+		// The same level for other reasons (#6596, #8191): the rows say the new ones.
 		if signalMoved {
 			state := d.capacityState()
 			d.goJob("capacity/changed", func() { Broadcast(d, wire.NotifyCapacityChanged, state) })
@@ -390,11 +430,13 @@ func capacityLevelWords(level wire.CapacityLevel) string {
 func (d *Daemon) capacityState() wire.CapacityState {
 	level := d.capacityLevel()
 	d.capMu.Lock()
-	signal := d.capSignal
+	signals := d.capSignals
 	d.capMu.Unlock()
 	st := wire.CapacityState{Level: level}
 	if capacity.Rank(level) > 0 {
-		st.Reason = capacityReason(signal)
+		if rs := capacityReasons(signals); len(rs) > 0 {
+			st.Reason, st.Reasons = &rs[0], rs
+		}
 	}
 	if w := capacityLevelWords(level); w != "" {
 		st.Words = &w
