@@ -286,7 +286,7 @@ struct MachinesListPage: View {
                     Text("Loading…").appText(.supporting).foregroundStyle(.secondary)
                 } else {
                     ContentUnavailableView {
-                        Label(choice.narrowed ? "No machines match" : "No machines", systemImage: "desktopcomputer")
+                        Label(choice.narrowed ? "No machines match" : "No machines", icon: "desktopcomputer")
                     } actions: {
                         if choice.narrowed {
                             Button("Clear Filters") { choice = choice.cleared }
