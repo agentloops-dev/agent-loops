@@ -247,10 +247,10 @@ public enum SecretsPage {
     }
 
     /// Why one of the person's secrets needs them: not backed up, no copy for this client yet, its copy did not open,
-    /// a machine waits for a copy, it was on a removed machine, or it is not used in 90 days.
+    /// a machine waits for a copy, or it is not used in 90 days. A removed machine it was on (`leftOn`) is not a reason:
+    /// machines come and go, and the person has nothing to do (#7134).
     static func needs(_ row: DaemonAPI.UserSecretRow, item: Item, names: [String: String], oneMachine: Bool, noCopy: Bool,
                       didNotOpen: Bool, clientName: String, now: Date) -> String? {
-        if let left = row.leftOn, !left.isEmpty { return "It was on \(MachineNames.words(left.map(\.name))), which was removed." }
         if didNotOpen { return "This \(clientName == "this Mac" ? "Mac" : "browser")’s copy did not open." }
         if noCopy { return "No copy for \(clientName) yet." }
         if !oneMachine, row.backedUp == false, row.waiting?.isEmpty ?? true, let id = row.machines.first {
