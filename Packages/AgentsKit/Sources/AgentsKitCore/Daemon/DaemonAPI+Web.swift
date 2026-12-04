@@ -340,9 +340,12 @@ public extension DaemonAPI {
                 Row(Method.messagesMarkAllRead, params: MessagesMarkAllReadRequest.self, result: MessagesMarkedAllRead.self, kind: .hostRequest),
                 // Work ▸ Timeline on the web page (#4206).
                 Row(Method.workLaneBoard, params: WorkLaneBoardRequest.self, result: WorkLaneBoard.self, kind: .hostRequest),
-                // Lane and issue leads on the web page (#8106).
+                // Lane and issue leads on the web page (#8106, #8107).
                 Row(Method.workLead, params: WorkLeadRequest.self, result: WorkLeadAnswer.self, kind: .hostRequest),
                 Row(Method.workStartLead, params: WorkStartLeadRequest.self, result: WorkStartLead.self, kind: .hostRequest),
+                Row(Method.workConfirmLead, params: WorkConfirmLeadRequest.self, result: WorkLeadAnswer.self, kind: .hostRequest),
+                Row(Method.workSetIssueLeadAutopilot, params: WorkSetIssueLeadAutopilotRequest.self, result: WorkLeadAnswer.self,
+                    kind: .hostRequest),
                 Row(Method.workGoalStrip, params: WorkGoalStripRequest.self, result: WorkGoalStrip.self, kind: .hostRequest),
                 Row(Method.workTimeline, params: WorkTimelineRequest.self, result: WorkTimeline.self, kind: .hostRequest),
                 // Work ▸ Deploys (#5270).
@@ -353,6 +356,7 @@ public extension DaemonAPI {
                 Row(Method.lineageSessions, params: LineageSessionsRequest.self, result: LineageSessions.self,
                     kind: .hostRequest),
                 Row(Method.lineageWalk, params: LineageNodeRequest.self, result: LineageGraph.self, kind: .hostRequest),
+                Row(Method.lineagePlan, params: LineagePlanRequest.self, result: LineagePlan.self, kind: .hostRequest),
                 // The checked channel to a machine (#3492).
                 Row(Method.lockHello, params: LockHello.self, result: LockHelloReply.self, kind: .hostRequest),
                 Row(Method.lineageCost, params: LineageNodeRequest.self, result: LineageCostRollup.self,

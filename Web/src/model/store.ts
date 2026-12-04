@@ -281,6 +281,11 @@ export class Store extends Work {
         }
         return;
       }
+      if (method === "runtime/changed") {
+        // An install's steps and its end (#8012): the machine's page moves with them, and needs no reopening.
+        if (host && params) this.heardRuntime(host, params as RuntimeStatus);
+        return;
+      }
       if (host) this.apply(method, params, host);
       if (host && method === "daemon/policyStateChanged") {
         // The marks on the lists change with the policy, and the page hears no change of them (#998).
@@ -373,6 +378,12 @@ export class Store extends Work {
 
   /** Each runtime and what each says it can take, by host. */
   readonly runtimes = signal<Record<string, RuntimeStatus[]>>({});
+
+  /**
+   * Each host's runtime/changed heard (#8012): how many, and each runtime's last with the count it was heard at. A list
+   * read asked before one of them is older than it, and does not put "Installing" back over an install that ended.
+   */
+  readonly runtimesHeard = new Map<string, { count: number; latest: Map<string, { at: number; status: RuntimeStatus }> }>();
 
   /** Allowance readings and out states for each host's Runtimes page. */
   readonly runtimeAllowances = signal<Record<string, RuntimeAllowances>>({});

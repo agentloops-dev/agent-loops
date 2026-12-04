@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"strings"
 
 	"github.com/agentloops-dev/agent-loops/Go/internal/controlplane/records"
 	"github.com/agentloops-dev/agent-loops/Go/wire"
@@ -87,7 +88,66 @@ func (m *Methods) machineGroupFor(ctx context.Context, id, person string) (*reco
 	return group, nil
 }
 
-func machineGroupPage(group wire.MachineGroup, cursor *string, limit *int64) (wire.MachineGroup, error) {
+// memberInstallState is how a group's page counts and filters a member (#8128), as its row
+// says it on the Mac and the web: a member with a machine is installed, else its install's
+// state, else what it waits for. A possible match is the client's to see, and counts as what
+// it waits for.
+func memberInstallState(member wire.MachineGroupMember, approved bool) wire.MachineGroupInstallState {
+	if member.Machine != nil {
+		return wire.MachineGroupInstallStateInstalled
+	}
+	running := member.State == "running"
+	if member.Install != nil {
+		switch member.Install.State {
+		case memberInstallInstalled:
+			return wire.MachineGroupInstallStateInstalled
+		case memberInstallInstalling:
+			return wire.MachineGroupInstallStateInstalling
+		case memberInstallFailed:
+			return wire.MachineGroupInstallStateFailed
+		case memberInstallWaiting:
+			if running {
+				return wire.MachineGroupInstallStateQueued
+			}
+			return wire.MachineGroupInstallStateWaiting
+		}
+	}
+	if approved && running && member.Address != nil && *member.Address != "" {
+		return wire.MachineGroupInstallStateQueued
+	}
+	return wire.MachineGroupInstallStateWaiting
+}
+
+// machineGroupFilter is what a group's page shows (#8128): the members in one install state,
+// those whose name has the search, or both. The zero filter shows every member.
+type machineGroupFilter struct {
+	install *wire.MachineGroupInstallState
+	search  string
+}
+
+func newMachineGroupFilter(query wire.MachineGroupGet) (machineGroupFilter, error) {
+	filter := machineGroupFilter{install: query.Install}
+	if query.Install != nil {
+		switch *query.Install {
+		case wire.MachineGroupInstallStateInstalled, wire.MachineGroupInstallStateInstalling,
+			wire.MachineGroupInstallStateQueued, wire.MachineGroupInstallStateFailed, wire.MachineGroupInstallStateWaiting:
+		default:
+			return filter, fail(invalidParams, "Choose installed, installing, queued, failed or waiting.")
+		}
+	}
+	if query.Search != nil {
+		search := strings.TrimSpace(*query.Search)
+		if len(search) > 64 {
+			return filter, fail(invalidParams, "Search with 64 characters or fewer.")
+		}
+		filter.search = strings.ToLower(search)
+	}
+	return filter, nil
+}
+
+// machineGroupPage is one page of a group's members that match the filter, with every member's
+// install state counted and how many matched, so a page of hundreds says how an install goes.
+func machineGroupPage(group wire.MachineGroup, cursor *string, limit *int64, filter machineGroupFilter) (wire.MachineGroup, error) {
 	const maxPage = 100
 	size := maxPage
 	if limit != nil {
@@ -100,12 +160,40 @@ func machineGroupPage(group wire.MachineGroup, cursor *string, limit *int64) (wi
 	if err != nil {
 		return wire.MachineGroup{}, err
 	}
-	start := min(offset, len(group.Members))
-	end := min(start+size, len(group.Members))
-	if end < len(group.Members) {
+	approved := group.Install != nil
+	var counts wire.MachineGroupInstallCounts
+	matched := make([]wire.MachineGroupMember, 0, len(group.Members))
+	for _, member := range group.Members {
+		state := memberInstallState(member, approved)
+		switch state {
+		case wire.MachineGroupInstallStateInstalled:
+			counts.Installed++
+		case wire.MachineGroupInstallStateInstalling:
+			counts.Installing++
+		case wire.MachineGroupInstallStateQueued:
+			counts.Queued++
+		case wire.MachineGroupInstallStateFailed:
+			counts.Failed++
+		default:
+			counts.Waiting++
+		}
+		if filter.install != nil && *filter.install != state {
+			continue
+		}
+		if filter.search != "" && !strings.Contains(strings.ToLower(member.Name), filter.search) {
+			continue
+		}
+		matched = append(matched, member)
+	}
+	group.InstallCounts = &counts
+	group.Matched = new(int64(len(matched)))
+	group.Next = nil
+	start := min(offset, len(matched))
+	end := min(start+size, len(matched))
+	if end < len(matched) {
 		group.Next = new(pageCursor(end))
 	}
-	group.Members = group.Members[start:end]
+	group.Members = matched[start:end]
 	return group, nil
 }
 
@@ -127,7 +215,11 @@ func (m *Methods) machineGroupMethod(ctx context.Context, method string, params 
 		if err != nil {
 			return nil, err
 		}
-		return machineGroupPage(group.MachineGroup, query.Cursor, query.Limit)
+		filter, err := newMachineGroupFilter(query)
+		if err != nil {
+			return nil, err
+		}
+		return machineGroupPage(group.MachineGroup, query.Cursor, query.Limit, filter)
 	case "machineGroups/set":
 		request, err := require[wire.MachineGroupSet](params, "MachineGroupSet")
 		if err != nil {

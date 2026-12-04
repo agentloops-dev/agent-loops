@@ -66,4 +66,11 @@ struct APIProviderKindTests {
         linked.host = MachineRef(rawValue: "free")
         #expect(MachineProviderWords.noHostLine(linked, hosts: []) == nil)
     }
+
+    /// A provider's card counts its machines; the sidebar's Machines lists them (#7785).
+    @Test func aProvidersCardCountsItsMachines() {
+        #expect(MachineProviderWords.machineCount(0) == "No machines")
+        #expect(MachineProviderWords.machineCount(1) == "1 machine, in Machines")
+        #expect(MachineProviderWords.machineCount(3) == "3 machines, in Machines")
+    }
 }

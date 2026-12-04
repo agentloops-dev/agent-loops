@@ -210,7 +210,7 @@ func (m *Methods) approveMachineGroupInstall(ctx context.Context, request wire.M
 	if now, err := m.s.machineGroups.Get(ctx, saved.ID); err == nil && now != nil {
 		saved = now
 	}
-	return machineGroupPage(saved.MachineGroup, nil, nil)
+	return machineGroupPage(saved.MachineGroup, nil, nil, machineGroupFilter{})
 }
 
 // stopMachineGroupInstall is machineGroups/stopInstall: no install starts from now, and the
@@ -237,7 +237,7 @@ func (m *Methods) stopMachineGroupInstall(ctx context.Context, request wire.Mach
 	m.s.voidGroupRuns(ctx, saved.ID)
 	m.s.announce("machineGroupInstallStopped", saved.ID, person)
 	m.s.machineGroupChanged(*saved)
-	return machineGroupPage(saved.MachineGroup, nil, nil)
+	return machineGroupPage(saved.MachineGroup, nil, nil, machineGroupFilter{})
 }
 
 // installMachineGroupMemberAgain is machineGroups/installAgain: Try Again on one member,

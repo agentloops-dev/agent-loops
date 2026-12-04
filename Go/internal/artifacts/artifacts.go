@@ -196,6 +196,9 @@ type Store struct {
 	pending    map[string]bool
 	// pendingLost is a build that had more puts than MaxPending.
 	pendingLost bool
+	// reconciledAt is when this process last reconciled the project index (browse.go).
+	reconcileMu  sync.Mutex
+	reconciledAt time.Time
 }
 
 // New is the artifacts kept in records under prefix ("" or ending in "/"), with their bytes
@@ -275,13 +278,24 @@ func (s *Store) Put(ctx context.Context, p Put) (_ Record, _ Version, _ bool, re
 			}
 			return Record{}, Version{}, false, err
 		}
-		// The record is the truth; a log line lost here is written by the next put.
-		_ = s.writeEntry(ctx, next.ID, next.Last)
-		// The index is derived: one it misses here is put right by the next build.
-		_ = s.Reindex(ctx, next)
+		s.afterWrite(ctx, next, rec == nil)
 		return next, version, diverged, nil
 	}
 	return Record{}, Version{}, false, &store.ConflictError{Key: s.recordKey(p.ID)}
+}
+
+// afterWrite writes what follows a record. The record is the truth: each is put right later
+// when it is lost here.
+func (s *Store) afterWrite(ctx context.Context, next Record, created bool) {
+	// A log line lost here is written by the next put.
+	_ = s.writeEntry(ctx, next.ID, next.Last)
+	if created {
+		// After the record, so a failed or lost create leaves no marker; one lost here is
+		// written by a later reconcile (browse.go).
+		_ = s.indexProject(ctx, next.Topic, next.ID)
+	}
+	// The search index is derived: one it misses here is put right by the next build.
+	_ = s.Reindex(ctx, next)
 }
 
 func (s *Store) preparePut(ctx context.Context, rec *Record, p Put) (Put, Version, error) {

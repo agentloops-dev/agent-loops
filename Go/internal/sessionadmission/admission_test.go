@@ -227,3 +227,58 @@ func TestProjectAdmissionOldWorkingReceiptsCountOnce(t *testing.T) {
 		t.Fatalf("starts in the window: %d, want 1", got)
 	}
 }
+
+// A person's start (Override) is never queued and never refused for capacity (#8341,
+// #4580): with the working, total and pending places all full it takes its places at once,
+// and the places still count, so a helper's start waits or is refused as before.
+func TestProjectAdmissionOverrideStartsPastEveryLimit(t *testing.T) {
+	t.Parallel()
+	ctx := t.Context()
+	l := Ledger{Store: store.NewFolder(t.TempDir()), Key: "project.json"}
+	if err := l.Configure(ctx, Limits{}); err != nil {
+		t.Fatal(err)
+	}
+	if err := l.Enroll(ctx, hostA, []string{hostA}, Limits{Working: 1, Total: 1, Pending: 1}, nil); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := l.Apply(ctx, hostA, []string{hostA}, Request{Operation: Snapshot}); err != nil {
+		t.Fatal(err)
+	}
+	helper := func(session string) Reserve {
+		return Reserve{Session: session, Token: session, At: time.Now().UTC(), Total: true, Working: true, Queue: true}
+	}
+	const (
+		helperQueued  = "20000000-0000-4000-8000-000000000003"
+		helperRefused = "20000000-0000-4000-8000-000000000004"
+		helperLater   = "20000000-0000-4000-8000-000000000005"
+	)
+	if _, err := l.Reserve(ctx, hostA, helper(sessionA)); err != nil {
+		t.Fatalf("the first start must be admitted: %v", err)
+	}
+	if _, err := l.Reserve(ctx, hostA, helper(helperQueued)); !errors.Is(err, ErrTotal) {
+		t.Fatalf("a helper past the total limit must wait: %v", err)
+	}
+	if _, err := l.Reserve(ctx, hostA, helper(helperRefused)); !errors.Is(err, ErrQueue) {
+		t.Fatalf("a helper with the queue full must be refused: %v", err)
+	}
+
+	person := Reserve{Session: sessionB, Token: sessionB, At: time.Now().UTC(), Total: true, Working: true, Override: true}
+	claim, err := l.Reserve(ctx, hostA, person)
+	if err != nil || claim.Total != sessionB || claim.Working != sessionB {
+		t.Fatalf("a person's start must take its places with every limit full: %#v, %v", claim, err)
+	}
+	state, err := l.Snapshot(ctx)
+	if err != nil || len(state.Sessions) != 2 || state.Working() != 2 || len(state.Starts) != 1 {
+		t.Fatalf("the person's places must count and the queue keep the helper: %#v, %v", state, err)
+	}
+	if _, ok := state.Starts[sessionB]; ok {
+		t.Fatal("a person's start must not be queued")
+	}
+	if _, err := l.Reserve(ctx, hostA, helper(helperLater)); !errors.Is(err, ErrQueue) {
+		t.Fatalf("a helper after the person's start must still be refused with the queue full: %v", err)
+	}
+	if _, err := l.Reserve(ctx, hostA, Reserve{Session: helperLater, Token: helperLater, At: time.Now().UTC(),
+		Total: true, Working: true, Queue: true, Override: true}); !errors.Is(err, ErrInvalid) {
+		t.Fatalf("an override that also asks to queue must be refused as invalid: %v", err)
+	}
+}

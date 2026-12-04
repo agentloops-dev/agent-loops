@@ -543,6 +543,7 @@ export const HostCapabilities: Readonly<Record<string, Capability>> = {
   "lineage/forecast": Capability.lineageForecast1,
   "lineage/link": Capability.lineage1,
   "lineage/links": Capability.lineage1,
+  "lineage/plan": Capability.lineage1,
   "lineage/sessions": Capability.lineageSessions1,
   "lineage/setEpicEstimate": Capability.lineageEpicEstimate1,
   "lineage/walk": Capability.lineage1,

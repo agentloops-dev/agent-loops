@@ -55,6 +55,10 @@ public enum AppTool {
     /// it in their sealed store, and the agent gets its name and where it is, never the value.
     public static let askSecret = "ask_secret"
 
+    /// Ask the person for help when the agent is blocked (#8009): a Needs you card with the
+    /// blocker and the help needed, answered as an `ask_question` form is.
+    public static let needUserHelp = "need_user_help"
+
     /// Offer one optional prompt for the person to send next.
     public static let suggestNextPrompt = "suggest_next_prompt"
     /// Ends voice mode once the reply is said: the person is done talking (#2375).
@@ -163,7 +167,7 @@ public enum AppTool {
 
     /// Every tool the app's MCP server serves.
     public static let all: [String] = [
-        finishTurn, showFile, notify, manageWorkflows, manageAccounts, manageConnectors, askQuestion, askSecret, suggestNextPrompt, hangUp, startSession, stopSession, archiveSession,
+        finishTurn, showFile, notify, manageWorkflows, manageAccounts, manageConnectors, askQuestion, askSecret, needUserHelp, suggestNextPrompt, hangUp, startSession, stopSession, archiveSession,
         leaseResource, releaseResource, listResources, waitForEvent,
         cancelWait, listSessions, readSession,
         setSessionLabels, setSessionPriority, moveWorktree, messageSession, cancelMessage,

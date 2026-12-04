@@ -147,10 +147,17 @@ public enum Dashboard {
             sessions.max { ($0.agent.lastActivityAt, $0.id.uuidString) < ($1.agent.lastActivityAt, $1.id.uuidString) }
         }
 
-        /// The session that Retry continues (#5535): the failed one that did something last.
+        /// The session that Retry continues (#5535): the failed one that did something last. A session
+        /// failed when it is finished or stopped and its end was not a normal finish or a cancel, also
+        /// when the host groups it as needing the person (a crash shows under Needs you, #8207).
         public var failedSession: Session? {
-            sessions.filter { $0.mark == .failed }
+            sessions.filter { $0.mark == .failed || Self.endedBadly($0.agent) }
                 .max { ($0.agent.lastActivityAt, $0.id.uuidString) < ($1.agent.lastActivityAt, $1.id.uuidString) }
+        }
+
+        static func endedBadly(_ agent: Agent) -> Bool {
+            guard agent.state == .finished || agent.state == .stopped, let reason = agent.endedReason else { return false }
+            return !reason.isFinish && reason != .cancelled
         }
 
         /// Where the ⋯ menu's Open on the forge goes: the pull request's address, else the issue's.

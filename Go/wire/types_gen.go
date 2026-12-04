@@ -1303,6 +1303,9 @@ type ArtifactSearchAsk struct {
 
 	Kind *ArtifactKind `json:"kind,omitzero"`
 
+	// Only artifacts with this label key, chosen before the best are cut to a page (#8381).
+	Label *string `json:"label,omitzero"`
+
 	Limit *int64 `json:"limit,omitzero"`
 }
 
@@ -8921,6 +8924,23 @@ type LineagePRCI struct {
 	GreenAt *Date `json:"greenAt,omitzero"`
 }
 
+// lineage/plan (#7074): the cost rollups and direct session links for the requested children, in request order.
+type LineagePlan struct {
+	Children []LineagePlanChild `json:"children"`
+}
+
+// The cost and direct session links of one child. The rollup names the child.
+type LineagePlanChild struct {
+	Cost LineageCostRollup `json:"cost"`
+
+	Links []LineageLink `json:"links"`
+}
+
+// lineage/plan (#7074): the issue nodes in an epic's plan, at most 500.
+type LineagePlanRequest struct {
+	Nodes []LineageNode `json:"nodes"`
+}
+
 // A node's title, state and labels from its connector (#3089), resolved and cached on the daemon so a lineage renderer shows "Fix flaky test" rather than its ref. state is open, closed or merged (a pull request's; an issue's is open or closed); absent when the connector does not say. labels is empty when it has none. Resolved for a GitHub or GitLab issue or pull request only; Linear and releases are not resolved yet.
 type LineageResolved struct {
 	Title string `json:"title"`
@@ -10423,6 +10443,12 @@ type MachineGroup struct {
 	Members []MachineGroupMember `json:"members"`
 
 	Next *string `json:"next,omitzero"`
+
+	// machineGroups/get (#8128): every member's install state, counted by the control plane, not only the page's.
+	InstallCounts *MachineGroupInstallCounts `json:"installCounts,omitzero"`
+
+	// machineGroups/get (#8128): how many members the filter matched, of all pages.
+	Matched *int64 `json:"matched,omitzero"`
 }
 
 type MachineGroupApproveInstall struct {
@@ -10461,12 +10487,17 @@ type MachineGroupDiscovery struct {
 	More *int64 `json:"more,omitzero"`
 }
 
+// A group's page of members (#8128): with install, only the members in that install state; with search, only those whose name has it (any case). The control plane filters before it pages, and its answer counts every member's install state.
 type MachineGroupGet struct {
 	ID string `json:"id"`
 
 	Cursor *string `json:"cursor,omitzero"`
 
 	Limit *int64 `json:"limit,omitzero"`
+
+	Install *MachineGroupInstallState `json:"install,omitzero"`
+
+	Search *string `json:"search,omitzero"`
 }
 
 type MachineGroupHistory struct {
@@ -10506,6 +10537,27 @@ type MachineGroupInstallApproval struct {
 
 	SSH MachineGroupSSH `json:"ssh"`
 }
+
+type MachineGroupInstallCounts struct {
+	Installed int64 `json:"installed"`
+
+	Installing int64 `json:"installing"`
+
+	Queued int64 `json:"queued"`
+
+	Failed int64 `json:"failed"`
+
+	Waiting int64 `json:"waiting"`
+}
+
+// A member's install state, as a group's page counts and filters it (#8128): installed (a machine, ours or linked), installing, queued (running, approved, its install waits), failed (after its tries), waiting (for approval, an address or the member to run).
+type MachineGroupInstallState string
+
+const MachineGroupInstallStateInstalled MachineGroupInstallState = "installed"
+const MachineGroupInstallStateInstalling MachineGroupInstallState = "installing"
+const MachineGroupInstallStateQueued MachineGroupInstallState = "queued"
+const MachineGroupInstallStateFailed MachineGroupInstallState = "failed"
+const MachineGroupInstallStateWaiting MachineGroupInstallState = "waiting"
 
 type MachineGroupLinkMember struct {
 	ID string `json:"id"`
@@ -10658,6 +10710,9 @@ type MachineHello struct {
 
 	// Where this machine's own control plane serves, when its install gave it the control role (agentsd install --control, #6610, #7313). Absent when it has none, and from an older host.
 	Control *MachineControlAddress `json:"control,omitzero"`
+
+	// The public half of the key this machine's own ssh signs in with (~/.ssh/id_ed25519.pub and the like), one OpenSSH line, so a machine group's pool template can let it in for member installs (#8093). Absent when it has none, and from an older host.
+	SshPublicKey *string `json:"sshPublicKey,omitzero"`
 }
 
 // The control plane's answer to machine/hello (#4100): what it can do, so the host asks only what it answers, such as machine/accounts with machine.accounts/1. An older control plane answers {}: no list, so the host asks it nothing new.
@@ -14734,6 +14789,9 @@ type ProviderSummary struct {
 
 	// It is connected with OAuth (#6072), not a pasted token: whose account, and whether the connection still works. Absent for a pasted token.
 	Oauth *ProviderOAuth `json:"oauth,omitzero"`
+
+	// The ssh public key of the machine that carries it, as that machine said in its last hello (#8093): its machine groups' member installs sign in with it, so the pool template must let it in. Absent when that machine has no key, and from an older machine or control plane.
+	MachineSSHPublicKey *string `json:"machineSSHPublicKey,omitzero"`
 }
 
 // providers/deleteWorkspace (#4610): one of a provider's workspaces that no machine is linked to.

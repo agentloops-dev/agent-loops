@@ -44,6 +44,50 @@ public extension DaemonAPI {
     struct MachineGroupPage: Codable, Sendable, Hashable {
         public var members: [MachineGroupMember]
         public var next: String?
+        /// Every member's install state, counted by the control plane (#8128); nil from one
+        /// that does not count them.
+        public var installCounts: MachineGroupInstallCounts?
+        /// How many members the page's filter matched, of all pages (#8128).
+        public var matched: Int?
+
+        public init(members: [MachineGroupMember], next: String? = nil,
+                    installCounts: MachineGroupInstallCounts? = nil, matched: Int? = nil) {
+            self.members = members
+            self.next = next
+            self.installCounts = installCounts
+            self.matched = matched
+        }
+    }
+
+    /// A member's install state, as a group's page counts and filters it (#8128).
+    enum MachineGroupInstallState: String, Codable, Sendable, CaseIterable {
+        case installed, installing, queued, failed, waiting
+    }
+
+    struct MachineGroupInstallCounts: Codable, Sendable, Hashable {
+        public var installed: Int
+        public var installing: Int
+        public var queued: Int
+        public var failed: Int
+        public var waiting: Int
+
+        public init(installed: Int = 0, installing: Int = 0, queued: Int = 0, failed: Int = 0, waiting: Int = 0) {
+            self.installed = installed
+            self.installing = installing
+            self.queued = queued
+            self.failed = failed
+            self.waiting = waiting
+        }
+
+        public subscript(state: MachineGroupInstallState) -> Int {
+            switch state {
+            case .installed: installed
+            case .installing: installing
+            case .queued: queued
+            case .failed: failed
+            case .waiting: waiting
+            }
+        }
     }
 
     struct MachineGroupCounts: Codable, Sendable, Hashable {
@@ -124,11 +168,18 @@ public extension DaemonAPI {
         public var id: String
         public var cursor: String?
         public var limit: Int?
+        /// Only the members in this install state (#8128).
+        public var install: MachineGroupInstallState?
+        /// Only the members whose name has this, in any case (#8128).
+        public var search: String?
 
-        public init(id: String, cursor: String? = nil, limit: Int? = nil) {
+        public init(id: String, cursor: String? = nil, limit: Int? = nil,
+                    install: MachineGroupInstallState? = nil, search: String? = nil) {
             self.id = id
             self.cursor = cursor
             self.limit = limit
+            self.install = install
+            self.search = search
         }
     }
 

@@ -20,6 +20,9 @@ const summaryTextLimit = 1000
 // summaryTurn binds each SITREP to the prompt that supplied its turn ID.
 type summaryTurn struct {
 	mu sync.Mutex
+	// id is the turn ID of the newest prompt that carried the SITREP brief. It stays after
+	// that turn ends (#8099): a runtime that works on after its prompt's answer (Codex, an
+	// unprompted turn) has no newer ID to send. A newer turn's start replaces it.
 	id wire.UUID
 	// asked is the queued prompt that asks for a SITREP: one outstanding request a session
 	// (#8003). Empty when none waits.
@@ -40,6 +43,20 @@ func (l *live) beginSummaryTurn(id wire.UUID) {
 	l.summary.id = id
 }
 
+// refusal says why a SITREP for turn is refused, so the agent can recover in one call
+// (#8099); nil when it may be saved. Called with s.mu held.
+func (s *summaryTurn) refusal(turn wire.UUID, on bool) error {
+	switch {
+	case !on:
+		return Invalid("Session summary is off, so no SITREP is kept. Do not send one until a turn asks for it.")
+	case s.id == "":
+		return Invalid("No turn of this session has asked for a SITREP, so there is no turn ID to send. Do not send one until a turn asks for it.")
+	case s.id != turn:
+		return Invalid("Turn %s is not the newest turn. Send the SITREP again with turn %s.", turn, s.id)
+	}
+	return nil
+}
+
 func (d *Daemon) updateSessionSummary(id wire.UUID, args map[string]json.RawMessage) (string, error) {
 	turn := wire.UUID(argString(args, "turn"))
 	raw := strings.TrimSpace(argString(args, "text"))
@@ -53,8 +70,8 @@ func (d *Daemon) updateSessionSummary(id wire.UUID, args map[string]json.RawMess
 	l := d.live(id)
 	l.summary.mu.Lock()
 	defer l.summary.mu.Unlock()
-	if l.summary.id != turn || !d.flagOn(summaryFlag) {
-		return "", Invalid("This turn cannot update the summary.")
+	if err := l.summary.refusal(turn, d.flagOn(summaryFlag)); err != nil {
+		return "", err
 	}
 	asked := l.summary.asked
 	saved := d.changeAgent(id, false, func(a *wire.Agent) {

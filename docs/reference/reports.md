@@ -51,7 +51,7 @@ as before.
 **Store sizes** (#6907, `#/reports/stores`, under **Storage**) is behind the **Store sizes** switch in
 Settings ▸ This app ▸ Features. It lists each declared store of the control plane
 (`reports/storeSizes`, for an admin), of your apps under **Apps** (what your Mac, Remote or web page sent last,
-#7204) and of each of your machines (`stores/list`): its size, its records,
+#7204: its caches and its small stores, #8377) and of each of your machines (`stores/list`): its size, its records,
 its average record, each of its limits with how much of it is used, when it was measured and its status.
 A limit for each person, machine or session shows the largest one.
 

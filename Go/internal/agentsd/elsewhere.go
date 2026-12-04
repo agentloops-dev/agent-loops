@@ -482,17 +482,34 @@ func (d *Daemon) waitThere(name string, caller wire.UUID) (*wire.Agent, error) {
 
 // messageThere is message_session to a session caller started on another machine.
 func (d *Daemon) messageThere(me *wire.Agent, s *startedThere, text string, replace bool) (string, error) {
-	if !replace && !d.spendMessage(me.ID) {
+	return d.messageOtherMachine(me.ID, text, replace, func(call wire.SessionCall) (wire.SessionCallReply, error) {
+		return d.callThere(me.ID, s, call, 0)
+	})
+}
+
+// messageOtherMachine sends message_session's words with call to a session on another
+// machine, and counts them against caller's hour unless they replaced a waiting message.
+func (d *Daemon) messageOtherMachine(caller wire.UUID, text string, replace bool, call func(wire.SessionCall) (wire.SessionCallReply, error)) (string, error) {
+	if !replace && !d.spendMessage(caller) {
 		return "", refusedMessage(fmt.Sprintf("this session has sent %d messages in the last hour, the most it may.", messagesPerHour))
 	}
-	reply, err := d.callThere(me.ID, s, wire.SessionCall{Op: "message", Message: &text, Replace: &replace}, 0)
+	reply, err := call(wire.SessionCall{Op: "message", Message: &text, Replace: &replace})
 	if err != nil {
 		if e, ok := err.(*Error); ok && !strings.HasPrefix(e.Message, "Nothing") {
 			return "", refusedMessage(e.Message)
 		}
 		return "", err
 	}
+	d.spendReplaceSent(caller, replace, reply.Said)
 	return reply.Said, nil
+}
+
+// spendReplaceSent counts a replace that found nothing waiting, and so went as a new
+// message (#7008), against the sender's hour.
+func (d *Daemon) spendReplaceSent(caller wire.UUID, replace bool, said string) {
+	if replace && !strings.HasPrefix(said, "Replaced") {
+		d.spendMessage(caller)
+	}
 }
 
 // spendMessage counts one message_session against the sender's hour, false past it.
@@ -677,9 +694,7 @@ func (d *Daemon) messageFromStarter(t *wire.Agent, from wire.StartedFrom, text s
 		d.replaceWaiting(t.ID, waiting.ID, text)
 		return "Replaced the waiting message to " + name + ".", nil
 	}
-	if replace {
-		return "", refusedMessage("nothing is waiting for " + name + ". Send a new message with message_session.")
-	}
+	// replace with nothing waiting sends it as a new message (#7008).
 	if t.State == wire.AgentStateArchived {
 		return "", refusedMessage(name + " is archived. Only the person can unarchive it.")
 	}

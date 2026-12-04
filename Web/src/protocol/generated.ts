@@ -1204,6 +1204,8 @@ export interface ArtifactSearchAsk {
   topic: string;
   text: string;
   kind?: ArtifactKind;
+  /** Only artifacts with this label key, chosen before the best are cut to a page (#8381). */
+  label?: string;
   limit?: number;
 }
 
@@ -8590,6 +8592,25 @@ export interface LineagePRCI {
 }
 
 /**
+ * lineage/plan (#7074): the cost rollups and direct session links for the requested children, in
+ * request order.
+ */
+export interface LineagePlan {
+  children: LineagePlanChild[];
+}
+
+/** The cost and direct session links of one child. The rollup names the child. */
+export interface LineagePlanChild {
+  cost: LineageCostRollup;
+  links: LineageLink[];
+}
+
+/** lineage/plan (#7074): the issue nodes in an epic's plan, at most 500. */
+export interface LineagePlanRequest {
+  nodes: LineageNode[];
+}
+
+/**
  * A node's title, state and labels from its connector (#3089), resolved and cached on the daemon so
  * a lineage renderer shows "Fix flaky test" rather than its ref. state is open, closed or merged (a
  * pull request's; an issue's is open or closed); absent when the connector does not say. labels is
@@ -9903,6 +9924,13 @@ export interface MachineGroup {
   forgottenAt?: WireDate;
   members: MachineGroupMember[];
   next?: string;
+  /**
+   * machineGroups/get (#8128): every member's install state, counted by the control plane, not only
+   * the page's.
+   */
+  installCounts?: MachineGroupInstallCounts;
+  /** machineGroups/get (#8128): how many members the filter matched, of all pages. */
+  matched?: number;
 }
 
 export interface MachineGroupApproveInstall {
@@ -9931,10 +9959,17 @@ export interface MachineGroupDiscovery {
   more?: number;
 }
 
+/**
+ * A group's page of members (#8128): with install, only the members in that install state; with
+ * search, only those whose name has it (any case). The control plane filters before it pages, and
+ * its answer counts every member's install state.
+ */
 export interface MachineGroupGet {
   id: string;
   cursor?: string;
   limit?: number;
+  install?: MachineGroupInstallState;
+  search?: string;
 }
 
 export interface MachineGroupHistory {
@@ -9965,6 +10000,26 @@ export interface MachineGroupInstallApproval {
   newMembers: boolean;
   ssh: MachineGroupSSH;
 }
+
+export interface MachineGroupInstallCounts {
+  installed: number;
+  installing: number;
+  queued: number;
+  failed: number;
+  waiting: number;
+}
+
+/**
+ * A member's install state, as a group's page counts and filters it (#8128): installed (a machine,
+ * ours or linked), installing, queued (running, approved, its install waits), failed (after its
+ * tries), waiting (for approval, an address or the member to run).
+ */
+export type MachineGroupInstallState =
+  | "installed"
+  | "installing"
+  | "queued"
+  | "failed"
+  | "waiting";
 
 export interface MachineGroupLinkMember {
   id: string;
@@ -10080,6 +10135,12 @@ export interface MachineHello {
    * (agentsd install --control, #6610, #7313). Absent when it has none, and from an older host.
    */
   control?: MachineControlAddress;
+  /**
+   * The public half of the key this machine's own ssh signs in with (~/.ssh/id_ed25519.pub and the
+   * like), one OpenSSH line, so a machine group's pool template can let it in for member installs
+   * (#8093). Absent when it has none, and from an older host.
+   */
+  sshPublicKey?: string;
 }
 
 /**
@@ -14061,6 +14122,12 @@ export interface ProviderSummary {
    * connection still works. Absent for a pasted token.
    */
   oauth?: ProviderOAuth;
+  /**
+   * The ssh public key of the machine that carries it, as that machine said in its last hello
+   * (#8093): its machine groups' member installs sign in with it, so the pool template must let it
+   * in. Absent when that machine has no key, and from an older machine or control plane.
+   */
+  machineSSHPublicKey?: string;
 }
 
 /**
@@ -19981,6 +20048,7 @@ export interface Methods {
   "lineage/figures": { params: LineageNodeRequest; result: LineageFigures };
   "lineage/forecast": { params: LineageForecastRequest; result: LineageForecast };
   "lineage/forecastAll": { params: LineageForecastRequest; result: LineageForecastAll };
+  "lineage/plan": { params: LineagePlanRequest; result: LineagePlan };
   "lineage/sessions": { params: LineageSessionsRequest; result: LineageSessions };
   "lineage/sessionsOn": { params: LineageSessionsOnRequest; result: LineageSessionsOn };
   "lineage/setEpicEstimate": { params: LineageSetEpicEstimateRequest; result: LineageEstimateKept };
@@ -20242,9 +20310,11 @@ export interface Methods {
   "views/show": { params: ViewShowRequest; result: Empty };
   "wake/set": { params: WakeSettings; result: WakeSettings };
   "wake/settings": { params: Empty; result: WakeSettings };
+  "work/confirm-lead": { params: WorkConfirmLeadRequest; result: WorkLeadAnswer };
   "work/goal-strip": { params: WorkGoalStripRequest; result: WorkGoalStrip };
   "work/lane-board": { params: WorkLaneBoardRequest; result: WorkLaneBoard };
   "work/lead": { params: WorkLeadRequest; result: WorkLeadAnswer };
+  "work/set-issue-lead-autopilot": { params: WorkSetIssueLeadAutopilotRequest; result: WorkLeadAnswer };
   "work/start-lead": { params: WorkStartLeadRequest; result: WorkStartLead };
   "work/timeline": { params: WorkTimelineRequest; result: WorkTimeline };
   "workflows/approve": { params: WorkflowApproveRequest; result: WorkflowSummary };
@@ -20456,6 +20526,7 @@ export const HostMethods = new Set<keyof Methods>([
   "lineage/estimate",
   "lineage/figures",
   "lineage/forecast",
+  "lineage/plan",
   "lineage/sessions",
   "lineage/setEpicEstimate",
   "lineage/walk",
@@ -20569,9 +20640,11 @@ export const HostMethods = new Set<keyof Methods>([
   "views/show",
   "wake/set",
   "wake/settings",
+  "work/confirm-lead",
   "work/goal-strip",
   "work/lane-board",
   "work/lead",
+  "work/set-issue-lead-autopilot",
   "work/start-lead",
   "work/timeline",
   "workflows/approve",
@@ -20746,7 +20819,7 @@ export const Shapes: Record<string, { required: readonly string[]; optional: rea
   ArtifactPut: { required: ["topic", "id", "layers"], optional: ["name", "kind", "labels", "subject", "parents", "capture", "tombstone", "resolutionBranch"] },
   ArtifactPutResult: { required: ["artifact", "version"], optional: ["diverged"] },
   ArtifactRestore: { required: ["ref", "version", "expectedHead"], optional: ["branch"] },
-  ArtifactSearchAsk: { required: ["topic", "text"], optional: ["kind", "limit"] },
+  ArtifactSearchAsk: { required: ["topic", "text"], optional: ["kind", "label", "limit"] },
   ArtifactVersion: { required: ["number", "digest", "ref", "created", "author"], optional: ["parents", "capture", "tombstone", "layers", "retainUntil", "hold", "enforcement", "lockMode", "branch", "revision"] },
   ArtifactVersionPage: { required: ["versions"], optional: ["next"] },
   ArtifactVersionsAsk: { required: ["ref"], optional: ["before", "limit", "projectScoped", "branch"] },
@@ -21290,6 +21363,9 @@ export const Shapes: Record<string, { required: readonly string[]; optional: rea
   LineageNodeRequest: { required: ["node"], optional: ["depth"] },
   LineageOverhead: { required: ["windowDays", "linked", "unlinked", "uncounted"], optional: ["currency", "unlinkedRatio", "epicRatio"] },
   LineagePRCI: { required: ["headSha"], optional: ["pushedAt", "greenAt"] },
+  LineagePlan: { required: ["children"], optional: [] },
+  LineagePlanChild: { required: ["cost", "links"], optional: [] },
+  LineagePlanRequest: { required: ["nodes"], optional: [] },
   LineageResolved: { required: ["title"], optional: ["state", "labels", "createdAt", "deploy"] },
   LineageRuntimeCount: { required: ["runtimeID", "sessions"], optional: [] },
   LineageSessionIssue: { required: ["node"], optional: ["title"] },
@@ -21399,17 +21475,18 @@ export const Shapes: Record<string, { required: readonly string[]; optional: rea
   MachineFolderSent: { required: [], optional: ["state", "folder", "facts", "pack", "read", "seed", "partsAtOnce"] },
   MachineForgeBoards: { required: ["machine", "machineName", "boards"], optional: [] },
   MachineForgeList: { required: ["machine", "machineName", "list"], optional: [] },
-  MachineGroup: { required: ["id", "name", "provider", "providerGroup", "environment", "owner", "rev", "members"], optional: ["install", "listedAt", "listProblem", "desired", "min", "max", "forgotten", "forgottenAt", "next"] },
+  MachineGroup: { required: ["id", "name", "provider", "providerGroup", "environment", "owner", "rev", "members"], optional: ["install", "listedAt", "listProblem", "desired", "min", "max", "forgotten", "forgottenAt", "next", "installCounts", "matched"] },
   MachineGroupApproveInstall: { required: ["id", "newMembers", "ssh", "rev"], optional: [] },
   MachineGroupDiscover: { required: ["provider"], optional: [] },
   MachineGroupDiscovered: { required: ["id", "name", "state", "registered"], optional: ["desired", "min", "max"] },
   MachineGroupDiscovery: { required: ["groups"], optional: ["more"] },
-  MachineGroupGet: { required: ["id"], optional: ["cursor", "limit"] },
+  MachineGroupGet: { required: ["id"], optional: ["cursor", "limit", "install", "search"] },
   MachineGroupHistory: { required: ["events"], optional: ["next"] },
   MachineGroupHistoryEvent: { required: ["at", "state"], optional: ["id", "description"] },
   MachineGroupHistoryQuery: { required: ["id"], optional: ["cursor"] },
   MachineGroupInstallAgain: { required: ["id", "member"], optional: [] },
   MachineGroupInstallApproval: { required: ["approvedBy", "approvedAt", "newMembers", "ssh"], optional: [] },
+  MachineGroupInstallCounts: { required: ["installed", "installing", "queued", "failed", "waiting"], optional: [] },
   MachineGroupLinkMember: { required: ["id", "member", "machine"], optional: [] },
   MachineGroupListQuery: { required: [], optional: ["provider", "environment"] },
   MachineGroupMember: { required: ["providerId", "name", "state", "seenAt"], optional: ["address", "machine", "missingSince", "install"] },
@@ -21421,7 +21498,7 @@ export const Shapes: Record<string, { required: readonly string[]; optional: rea
   MachineGroupSSH: { required: ["user"], optional: ["port"] },
   MachineGroupSet: { required: ["id", "rev"], optional: ["confirmRunning", "name", "environment"] },
   MachineGroupSummary: { required: ["id", "name", "provider", "providerGroup", "environment", "owner", "rev", "memberCount", "machineCount"], optional: ["install", "listedAt", "listProblem", "desired", "min", "max", "forgotten", "forgottenAt"] },
-  MachineHello: { required: ["version", "platform", "machineID"], optional: ["host", "os", "arch", "name", "implementation", "capabilities", "maturity", "control"] },
+  MachineHello: { required: ["version", "platform", "machineID"], optional: ["host", "os", "arch", "name", "implementation", "capabilities", "maturity", "control", "sshPublicKey"] },
   MachineHelloAnswer: { required: [], optional: ["environment", "capabilities", "address"] },
   MachineInfo: { required: ["id", "name", "state"], optional: ["ssh", "addresses", "tunnel", "hostKeyRenews", "cost", "idleTimeoutMinutes", "host", "reason", "joining", "setupId", "notJoined", "setup"] },
   MachineInstall: { required: ["destination"], optional: ["name", "key", "trust", "tunnel", "provider", "group", "member", "workspace"] },
@@ -21734,7 +21811,7 @@ export const Shapes: Record<string, { required: readonly string[]; optional: rea
   ProviderSSH: { required: ["provider", "op", "destination"], optional: ["hostCode", "noRuntimes", "codespace", "knownHosts", "name", "renew", "trust"] },
   ProviderSSHResult: { required: [], optional: ["knownHosts", "needsTrust"] },
   ProviderSecretsKeep: { required: ["provider", "secrets"], optional: [] },
-  ProviderSummary: { required: ["id", "name", "kind", "secrets", "capabilities", "contract", "workspaces", "current"], optional: ["preset", "listedAt", "problem", "group", "mayUse", "default", "machine", "machineName", "machineOffline", "sshToolMissing", "oauth"] },
+  ProviderSummary: { required: ["id", "name", "kind", "secrets", "capabilities", "contract", "workspaces", "current"], optional: ["preset", "listedAt", "problem", "group", "mayUse", "default", "machine", "machineName", "machineOffline", "sshToolMissing", "oauth", "machineSSHPublicKey"] },
   ProviderWorkspaceRequest: { required: ["id", "workspace"], optional: [] },
   PushToken: { required: ["environment"], optional: ["token"] },
   QueuedPrompt: { required: ["id", "text", "attachments", "queuedAt", "from"], optional: ["preface", "sender"] },

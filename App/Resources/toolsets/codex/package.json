@@ -1,5 +1,5 @@
 {
   "name": "agents-codex-toolset",
   "private": true,
-  "dependencies": { "@agentclientprotocol/codex-acp": "2.12.1" }
+  "dependencies": { "@agentclientprotocol/codex-acp": "2.13.0" }
 }

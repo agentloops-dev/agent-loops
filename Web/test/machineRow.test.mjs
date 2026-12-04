@@ -87,8 +87,14 @@ test("every machine the person has shows, also one Agents did not make, and a cl
     { id: "ws-1", name: "machine-1", state: "starting", joining: true },
   ] }, { id: "other", name: "Other", mayUse: false, capabilities: [], workspaces: [{ id: "o", name: "o", state: "running", ssh: "o" }] }];
   const rows = m.makingRows([], providers, []);
-  assert.deepEqual(rows.map((r) => r.name), ["machine-1", "alpha", "beta", "gamma"]);
-  const [making, alpha, beta, gamma] = rows;
+  assert.deepEqual(rows.map((r) => r.name), ["machine-1", "x", "alpha", "beta", "gamma"]);
+  const [making, failed, alpha, beta, gamma] = rows;
+  // A make that failed is red with why, and Delete drops only its row (#6078, #7785).
+  assert.equal(m.makingLine(failed), "Couldn’t make it: No quota.");
+  assert.equal(m.makingTone(failed), "failure");
+  assert.equal(m.joinHint(failed), null);
+  assert.ok(m.makingCanDelete({ ...failed }));
+  assert.match(m.deleteMakingQuestion(failed), /^Delete x\? Only its row goes: Codespaces never made it/);
   assert.equal(m.canJoin(making), false);
   assert.ok(m.canJoin(alpha) && alpha.tunnel);
   assert.equal(m.makingLine(alpha), "Not joined");

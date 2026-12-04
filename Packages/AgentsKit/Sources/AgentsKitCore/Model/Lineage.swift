@@ -56,6 +56,22 @@ public extension DaemonAPI {
         }
     }
 
+    /// One read of the costs and session links of an epic's children.
+    struct LineagePlanRequest: Codable, Sendable, Hashable {
+        public var nodes: [LineageNode]
+
+        public init(nodes: [LineageNode]) { self.nodes = nodes }
+    }
+
+    struct LineagePlanChild: Codable, Sendable, Hashable {
+        public var cost: LineageCostRollup
+        public var links: [LineageLink]
+    }
+
+    struct LineagePlan: Codable, Sendable, Hashable {
+        public var children: [LineagePlanChild]
+    }
+
     /// A typed link: `from` works-on, opens, fixes, started, reviews, closes or part-of `to`.
     /// `source` is how the host knows it. Both lists are open.
     struct LineageLink: Codable, Sendable, Hashable {

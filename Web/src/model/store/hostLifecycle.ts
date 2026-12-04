@@ -113,6 +113,7 @@ export const hostLifecycleMethods = {
     const prefix = `${host}|`;
     this.listPoints.delete(host);
     this.detailed.delete(host);
+    this.runtimesHeard.delete(host);
     pruneFolderKeys(host, []);
     pruneSidebarPins((id) => id !== host);
     const without = <T,>(held: Record<string, T>) => Object.fromEntries(Object.entries(held).filter(([key]) => key !== host));
