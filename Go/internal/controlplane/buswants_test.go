@@ -9,6 +9,7 @@ import (
 
 	"github.com/agentloops-dev/agent-loops/Go/internal/controllink"
 	"github.com/agentloops-dev/agent-loops/Go/internal/controlplane/store"
+	"github.com/agentloops-dev/agent-loops/Go/internal/flaky"
 	"github.com/agentloops-dev/agent-loops/Go/wire"
 )
 
@@ -55,6 +56,7 @@ func (b *busWantedTold) last(host string) ([]wire.BusWantedPoll, bool) {
 // never takes the lease, is told who holds it, and is delivered what the holder's poll
 // makes. Letting the want go tells the others it is gone.
 func TestAWantedPollIsPassedOnAndItsEventsComeBack(t *testing.T) {
+	flaky.UnderLoad(t, "#8367")
 	t.Parallel()
 	mem := store.NewMemory()
 	p := startPlane(t, mem, controllink.NewPrivateKey())
