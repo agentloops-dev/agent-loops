@@ -131,7 +131,7 @@ struct NewSessionHeading: View {
 
     @ViewBuilder
     private func operatingSystemPicker(_ pick: DaemonAPI.AutoMachinePick?) -> some View {
-        let reported = Set((model.controlPlaneHosts ?? []).compactMap(\.os))
+        let reported = model.controlPlaneMachineOS
         let selected = machineOS.wrappedValue
         let options = ["darwin", "linux", "windows"].filter { reported.contains($0) || $0 == selected }
         if !options.isEmpty {
