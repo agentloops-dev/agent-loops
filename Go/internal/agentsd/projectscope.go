@@ -2,7 +2,6 @@ package agentsd
 
 import (
 	"encoding/json"
-	"fmt"
 	"strings"
 	"time"
 
@@ -140,18 +139,9 @@ func (d *Daemon) readElsewhere(caller *wire.Agent, s *startedThere) (string, err
 
 // messageElsewhere is message_session to a session of the project on another machine.
 func (d *Daemon) messageElsewhere(me *wire.Agent, s *startedThere, text string, replace bool) (string, error) {
-	if !replace && !d.spendMessage(me.ID) {
-		return "", refusedMessage(fmt.Sprintf("this session has sent %d messages in the last hour, the most it may.", messagesPerHour))
-	}
-	reply, err := d.callMember(me, s, wire.SessionCall{Op: "message", Message: &text, Replace: &replace})
-	if err != nil {
-		if e, ok := err.(*Error); ok && !strings.HasPrefix(e.Message, "Nothing") {
-			return "", refusedMessage(e.Message)
-		}
-		return "", err
-	}
-	d.spendReplaceSent(me.ID, replace, reply.Said)
-	return reply.Said, nil
+	return d.messageOtherMachine(me.ID, text, replace, func(call wire.SessionCall) (wire.SessionCallReply, error) {
+		return d.callMember(me, s, call)
+	})
 }
 
 // waitElsewhere is the session of caller's project on another machine that

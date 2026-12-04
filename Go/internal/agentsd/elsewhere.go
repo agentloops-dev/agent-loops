@@ -482,17 +482,25 @@ func (d *Daemon) waitThere(name string, caller wire.UUID) (*wire.Agent, error) {
 
 // messageThere is message_session to a session caller started on another machine.
 func (d *Daemon) messageThere(me *wire.Agent, s *startedThere, text string, replace bool) (string, error) {
-	if !replace && !d.spendMessage(me.ID) {
+	return d.messageOtherMachine(me.ID, text, replace, func(call wire.SessionCall) (wire.SessionCallReply, error) {
+		return d.callThere(me.ID, s, call, 0)
+	})
+}
+
+// messageOtherMachine sends message_session's words with call to a session on another
+// machine, and counts them against caller's hour unless they replaced a waiting message.
+func (d *Daemon) messageOtherMachine(caller wire.UUID, text string, replace bool, call func(wire.SessionCall) (wire.SessionCallReply, error)) (string, error) {
+	if !replace && !d.spendMessage(caller) {
 		return "", refusedMessage(fmt.Sprintf("this session has sent %d messages in the last hour, the most it may.", messagesPerHour))
 	}
-	reply, err := d.callThere(me.ID, s, wire.SessionCall{Op: "message", Message: &text, Replace: &replace}, 0)
+	reply, err := call(wire.SessionCall{Op: "message", Message: &text, Replace: &replace})
 	if err != nil {
 		if e, ok := err.(*Error); ok && !strings.HasPrefix(e.Message, "Nothing") {
 			return "", refusedMessage(e.Message)
 		}
 		return "", err
 	}
-	d.spendReplaceSent(me.ID, replace, reply.Said)
+	d.spendReplaceSent(caller, replace, reply.Said)
 	return reply.Said, nil
 }
 
