@@ -51,7 +51,7 @@ func publicKeyLine(path string) string {
 	line, _, _ := strings.Cut(string(buf[:n]), "\n")
 	line = strings.TrimSpace(line)
 	fields := strings.Fields(line)
-	if len(fields) < 2 || !(strings.HasPrefix(fields[0], "ssh-") || strings.HasPrefix(fields[0], "ecdsa-")) {
+	if len(fields) < 2 || (!strings.HasPrefix(fields[0], "ssh-") && !strings.HasPrefix(fields[0], "ecdsa-")) {
 		return ""
 	}
 	return line
