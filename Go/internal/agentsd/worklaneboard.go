@@ -38,8 +38,29 @@ func (d *Daemon) registerWorkLaneBoard() {
 		if !wire.ValidProjectID(r.Project) {
 			return wire.WorkLaneBoard{}, Invalid("work/lane-board: project is a project's id")
 		}
-		return d.workLaneBoard(r.Project), nil
+		if r.Page != nil && *r.Page < 1 || r.PageSize != nil && (*r.PageSize < 1 || *r.PageSize > laneMostPageSize) {
+			return wire.WorkLaneBoard{}, Invalid("work/lane-board: page is from 1, and pageSize from 1 to %d", laneMostPageSize)
+		}
+		return d.workLaneBoardFor(r), nil
 	})
+}
+
+// workLaneBoardFor is the board as the request asks (#8106): one lane, a page of each column's
+// members, and their leads; with none of them, the board as before.
+func (d *Daemon) workLaneBoardFor(r wire.WorkLaneBoardRequest) wire.WorkLaneBoard {
+	out := d.workLaneBoard(r.Project)
+	if lane := deref(r.Lane); lane != "" {
+		out.Lanes = slices.DeleteFunc(out.Lanes, func(c wire.WorkLaneColumn) bool { return c.Ref != lane })
+	}
+	if r.Page != nil {
+		for i := range out.Lanes {
+			pageLane(&out.Lanes[i], r)
+		}
+	}
+	if r.Leads != nil && *r.Leads && len(out.Lanes) > 0 && !d.joinLaneLeads(r.Project, d.lineage(), out.Lanes) {
+		out.LeadsUnavailable = new(true)
+	}
+	return out
 }
 
 type boardLane struct {

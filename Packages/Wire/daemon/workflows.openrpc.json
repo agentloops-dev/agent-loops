@@ -1276,6 +1276,11 @@
     {
       "name": "work/lead",
       "x-capability": "work.lead-targets/1",
+      "tags": [
+        {
+          "name": "web"
+        }
+      ],
       "paramStructure": "by-name",
       "params": [
         {
@@ -1316,6 +1321,11 @@
     {
       "name": "work/start-lead",
       "x-capability": "work.lead-targets/1",
+      "tags": [
+        {
+          "name": "web"
+        }
+      ],
       "paramStructure": "by-name",
       "params": [
         {
