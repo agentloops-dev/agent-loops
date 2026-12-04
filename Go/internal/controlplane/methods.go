@@ -443,7 +443,7 @@ func (m *Methods) Handle(method string, params json.RawMessage, from Caller) (an
 		"machineGroups/register", "machineGroups/remove", "machineGroups/set", "machineGroups/stopInstall":
 		return m.machineGroupMethod(ctx, method, params, from)
 	case "machines/list":
-		return m.hostList(from, params)
+		return m.hostList(ctx, from, params)
 	case "artifacts/get", "artifacts/getPolicy", "artifacts/list", "artifacts/put", "artifacts/restore", "artifacts/setPolicy", "artifacts/verify", "artifacts/versions":
 		return m.artifactsMethod(ctx, method, params, from)
 	case "clients/list", "devices/list":
@@ -1147,7 +1147,7 @@ func (m *Methods) SetWeb(status *web.Status) {
 // hostList is the caller's own machines (#994): another's are in People, by name and
 // state only. With no query it is every one, up to the cap, as an array; with one (#5283) it
 // is a page, filtered and sorted, with the counts for each filter's values.
-func (m *Methods) hostList(from Caller, params json.RawMessage) (any, error) {
+func (m *Methods) hostList(ctx context.Context, from Caller, params json.RawMessage) (any, error) {
 	var query wire.MachineListQuery
 	if len(bytes.TrimSpace(params)) > 0 && string(bytes.TrimSpace(params)) != "null" {
 		if err := json.Unmarshal(params, &query); err != nil {
@@ -1156,10 +1156,22 @@ func (m *Methods) hostList(from Caller, params json.RawMessage) (any, error) {
 	}
 	var rows []machineFacts
 	groupNames := map[string]string{}
-	admin := m.s.isAdmin(m.callerPerson(from))
+	person := m.callerPerson(from)
+	admin := m.s.isAdmin(person)
+	var held poolInventory
+	if m.s.pools != nil {
+		var err error
+		held, err = m.s.pools.inventory(ctx, person)
+		if err != nil {
+			return nil, fail(storeUnavailable, "The warm pools could not be read: %v", err)
+		}
+	}
 	for _, h := range m.records.Machines() {
 		// A machine with only the control role is shown to admins only (#6609).
 		if (h.ControlOnly() && admin) || (!h.ControlOnly() && m.owns(from, h.ID)) {
+			if held.contains(&h) {
+				continue
+			}
 			groupID := deref(h.Group)
 			name, cached := groupNames[groupID]
 			if !cached && groupID != "" {
