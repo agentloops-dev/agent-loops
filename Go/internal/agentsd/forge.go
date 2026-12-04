@@ -156,10 +156,12 @@ type forgePlanAnswer struct {
 type forgeBook struct {
 	forgeMu    sync.Mutex
 	forgeCache map[string]forgeAnswer
-	// forgeJoin joins the asks of one list that are in flight at once (#6538); a test's forgeListJoining is
+	// forgeJoin joins the asks of one list (#6538) or one plan (#7073) that are in flight at once; a test's forgeListJoining is
 	// called as each ask comes to it.
 	forgeJoin        singleflight.Group
 	forgeListJoining func()
+	// forgePlanJoining, a test's, is called as each ask of a plan comes to forgeJoin (#7073).
+	forgePlanJoining func()
 	// blockers joins the blocker reads of the forge/next calls in flight (#8271).
 	blockers blockerBook
 	// forgeRoots is the GitLab each GitLab folder's remote is on, and its project there, read
