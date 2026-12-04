@@ -362,6 +362,16 @@ extension RemoteModel {
                     // A notice this device missed, read again while connected (#6625).
                     let lockWatch = Task { [lock = self?.lock] in await lock?.watch(control) }
                     defer { lockWatch.cancel() }
+                    // This device's own store sizes, for Reports ▸ Store sizes (#7204).
+                    let caches: [(id: String, cache: (any CacheStore)?)] = [
+                        ("client.local-copy", self?.localCopy?.copy), ("client.work-cache", self?.workCacheStore),
+                    ]
+                    let sizesWatch = Task {
+                        await ClientStoreReport.keepSending(on: control) {
+                            await ClientStoreReport.measure(caches: caches) + [ClientStoreReport.sharedInbox()].compactMap { $0 }
+                        }
+                    }
+                    defer { sizesWatch.cancel() }
                     await self?.syncOtherHosts(control, link: link)
                     await self?.loadMachineProviders()
                     await self?.loadKept(control)

@@ -79,6 +79,8 @@ func installPlane(t *testing.T) (*plane, *fakeGroupPools, *fakeGroupInstaller) {
 	p, pools := groupPlane(t)
 	installer := &fakeGroupInstaller{t: t}
 	p.s.groupInstaller = installer
+	// The steps are written in batches (#8126), here short ones.
+	p.s.groupInstallBatch = 10 * time.Millisecond
 	return p, pools, installer
 }
 
@@ -181,6 +183,9 @@ func TestMachineGroupInstallJoinsTheApprovedMembers(t *testing.T) {
 	// A list later: the installed members are not installed again, and a new member is
 	// not installed without newMembers.
 	pools.set("pool-a", "1", "2", "3", "4")
+	pools.mu.Lock()
+	pools.members["pool-a"][2].State = "stopped"
+	pools.mu.Unlock()
 	p.s.syncAllMachineGroups(ctx)
 	group = eventually(t, p, group.ID, func(g wire.MachineGroup) bool { return memberOf(g, "4") != nil })
 	if stateOf(group, "4") != "" || installer.count() != 2 {
