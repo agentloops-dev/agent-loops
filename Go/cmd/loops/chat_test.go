@@ -398,6 +398,43 @@ func TestAPromptStartsASessionFromTheCLIAndAScriptFollowsItToTheEndOfItsTurn(t *
 	}
 }
 
+// Following a start that waits for a place says it is queued, and stays until the same
+// session runs and its turn ends, with its reply (#8342).
+func TestFollowingAQueuedSessionWaitsForItsReply(t *testing.T) {
+	f := newChatFake()
+	id := wire.UUID("D7E1A000-0000-0000-0000-000000000004")
+	f.answer["agents/list"] = func(any) any {
+		return []wire.Agent{{ID: id, Title: ptr("Plan the remote test"), RuntimeID: "opencode", State: wire.AgentStateQueued,
+			LastActivityAt: wire.Date(time.Since(time.Date(2001, 1, 1, 0, 0, 0, 0, time.UTC)).Seconds() - 120)}}
+	}
+	f.answer["agents/transcript"] = func(any) any { return wire.TranscriptPage{Entries: []wire.TranscriptEntry{}} }
+	f.answer["permissions/pending"] = func(any) any { return []wire.PermissionRequest{} }
+	f.answer["elicitations/pending"] = func(any) any { return []wire.ElicitationRequest{} }
+	out := &syncBuffer{}
+	done := make(chan error, 1)
+	go func() {
+		done <- runChat(context.Background(), f, chatHere, options{}, chatArgs{resume: string(id)}, terminal{out: out, st: plain})
+	}()
+	waitFor(t, "the attach", func() bool { return strings.Contains(out.String(), "queued: it starts when a place is free") })
+	f.note("agent/changed", wire.Agent{ID: id, State: wire.AgentStateRunning})
+	f.note("agent/entry", wire.EntryNotification{AgentID: id, Entry: wire.TranscriptEntry{ID: "A", Kind: wire.TranscriptEntryKind{AgentMessage: &wire.TranscriptEntryKindAgentMessage{MessageID: ptr("m"), Text: "Here is the plan."}}}})
+	f.note("agent/changed", wire.Agent{ID: id, State: wire.AgentStateFinished})
+	select {
+	case err := <-done:
+		if err != nil {
+			t.Fatal(err)
+		}
+	case <-time.After(5 * time.Second):
+		t.Fatal("following a queued session did not end with its turn")
+	}
+	got := out.String()
+	for _, want := range []string{`Continuing "Plan the remote test" · queued: it starts when a place is free`, "  agent  Here is the plan.\n", "● done"} {
+		if !strings.Contains(got, want) {
+			t.Fatalf("no %q in\n%s", want, got)
+		}
+	}
+}
+
 func TestContinuingShowsTheLastEntriesAndAnswersAWaitingCardInTheTerminal(t *testing.T) {
 	f := newChatFake()
 	id := wire.UUID("C40D1100-0000-0000-0000-000000000003")
