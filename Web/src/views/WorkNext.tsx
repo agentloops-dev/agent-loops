@@ -6,10 +6,10 @@
 // page finds the page as it was left.
 import { signal } from "@preact/signals";
 import { useEffect } from "preact/hooks";
-import type { URLString, AutopilotLog, AutopilotRoom, AutopilotRow, AutopilotStatus, ForgeNext, ForgeNextRequest, ForgeNextRow } from "../protocol/generated";
+import type { URLString, AutopilotRoom, AutopilotRow, AutopilotStatus, ForgeNext, ForgeNextRequest, ForgeNextRow } from "../protocol/generated";
 import { fromWireDate, toWireDate } from "../protocol/dates";
 import type { Store } from "../model/store";
-import { describe } from "../model/errors";
+import { CallFailed, describe, methodNotFound } from "../model/errors";
 import { sessionHost } from "../model/lineage";
 import { forgeHosts } from "../model/workLists";
 import { keepWork, keptWorkRead } from "../model/workCache";
@@ -18,7 +18,7 @@ import {
   childWords, childrenRead, childrenTitle, emptyLine, emptyTitle, epicNode, firstReady, itemNumber, leadHelp, nextFolders, nextProblem,
   nextQuery, nextSummary, noChildren, noMachine, noProject, noProjectTitle, onHoldTitle, openLead, pageLine, parseNextQuery, placeHelp,
   readingChildren, rowFixes, rowLine, rowState, runningLeads, startsNext, stateDetail, stateWords, autopilotRowOf, fixFailed,
-  type Fix, type NextChoice, type NextState, visibleChildren,
+  activityAfter, activityNotRead, activityNotUpdated, type ActivityAnswer, type Fix, type NextChoice, type NextState, visibleChildren,
 } from "../model/workNext";
 import type { ProjectPane } from "../model/projectSettings";
 import { FixButtons, RaiseEstimateModal, SettingsAt, chatOf, openFix, raiseEstimate, type Held, type RaiseAsk } from "./WorkNextFixes";
@@ -68,26 +68,34 @@ let readFolders: { host: string; folder: string }[] = [];
 let read: string | undefined;
 
 /** autopilot/status on the project's folders: the one with Autopilot on, else the first that answers. A machine that is
- * older than Autopilot, or that fails, has no strip: Next does not depend on it. */
-export async function askAutopilot(store: Store, folders: readonly { host: string; folder: string }[]) {
+ * older than Autopilot has no strip: Next does not depend on it. When none answers, `last` stays with why (#8274), if it
+ * is one of these folders. */
+export async function askAutopilot(store: Store, folders: readonly { host: string; folder: string }[], last: Held | null = null): Promise<Held | null> {
   let first: { status: AutopilotStatus; host: string; folder: string } | null = null;
+  let why: string | undefined;
   for (const f of folders) {
     try {
       const status: AutopilotStatus = await store.link.call("autopilot/status", { folder: f.folder as URLString }, f.host);
-      if (status.mode !== "off") return withLog(store, { status, ...f });
+      if (status.mode !== "off") return withLog(store, { status, ...f }, last);
       first ??= { status, ...f };
-    } catch { /* no strip from this folder */ }
+    } catch (e) { why ??= describe(e); }
   }
-  return first ? withLog(store, first) : null;
+  if (first) return withLog(store, first, last);
+  if (!last || !folders.some((f) => f.host === last.host && f.folder === last.folder)) return null;
+  return { ...last, logProblem: why ?? activityNotRead };
 }
 
-/** The activity log for the folder the status came from. An older daemon has none, and the section stays hidden. */
-async function withLog(store: Store, held: { status: AutopilotStatus; host: string; folder: string }) {
-  let log: AutopilotLog | null = null;
+/** The same, with the folder's activity log. A failed read keeps `last`'s log of the same folder and its time, with why;
+ * an older daemon has none (#8274). */
+async function withLog(store: Store, held: { status: AutopilotStatus; host: string; folder: string }, last: Held | null = null): Promise<Held> {
+  let answer: ActivityAnswer;
   try {
-    log = await store.autopilotLog(held.host, held.folder);
-  } catch { /* the section stays hidden */ }
-  return { ...held, log, logRead: Date.now() };
+    answer = { log: await store.autopilotLog(held.host, held.folder) };
+  } catch (e) {
+    answer = e instanceof CallFailed && e.code === methodNotFound ? { missing: true } : { failed: describe(e) };
+  }
+  const same = last && last.host === held.host && last.folder === held.folder ? last : null;
+  return { ...held, ...activityAfter(answer, same) };
 }
 
 function setPending(ref: string, on: boolean) {
@@ -120,7 +128,7 @@ async function raise(store: Store, ask: RaiseAsk, dollars: number, hours: number
   fixProblem.value = null;
   try {
     const status = await raiseEstimate(store, held, ask, dollars, hours);
-    if (status) autopilot.value = await withLog(store, { status, host: held.host, folder: held.folder });
+    if (status) autopilot.value = await withLog(store, { status, host: held.host, folder: held.folder }, held);
   } catch (e) {
     fixProblem.value = fixFailed({ kind: "raiseEstimate", ref: ask.ref }, ask.ref, describe(e));
   }
@@ -157,7 +165,7 @@ async function resume(store: Store, ref: string) {
   if (!a) return;
   try {
     const status: AutopilotStatus = await store.link.call("autopilot/resume", { folder: a.folder as URLString, ref }, a.host);
-    autopilot.value = await withLog(store, { status, host: a.host, folder: a.folder });
+    autopilot.value = await withLog(store, { status, host: a.host, folder: a.folder }, a);
   } catch (e) {
     problem.value = describe(e);
   }
@@ -233,7 +241,7 @@ async function load(store: Store) {
       fromDevice.value = false;
       if (!got.got.errors?.length) keepWork("next", copyKey, got.got);
     });
-    const held = askAutopilot(store, folders).then((got) => {
+    const held = askAutopilot(store, folders, autopilot.peek()).then((got) => {
       if (read === key) autopilot.value = got;
     });
     await Promise.all([rows, held]);
@@ -310,6 +318,8 @@ export function WorkNext({ store }: { store: Store }) {
           {summary.room && <> · <span>{summary.room}</span></>}
           {summary.starts && <> · <span>{summary.starts}</span></>}
           {summary.lastRun && <> · <a class="link" href={routeHash(activityPage)} onClick={(e) => goIn(e, activityPage)}>{summary.lastRun} ›</a></>}
+          {held?.logProblem && <> · <span class="next-activity-problem" title={held.logProblem}>{activityNotUpdated}</span>
+            {" "}<button type="button" class="link" onClick={refresh}>Try again</button></>}
         </p>
       )}
       {fixProblem.value && (

@@ -5,13 +5,13 @@
 // (Shared/UI/Work/WorkNextFixes.swift).
 import { useSignal } from "@preact/signals";
 import { useEffect, useRef } from "preact/hooks";
-import type { AutopilotLog, AutopilotRoom, AutopilotStatus, ForgeProgress, URLString, AutopilotBudget } from "../protocol/generated";
+import type { AutopilotRoom, AutopilotStatus, ForgeProgress, URLString, AutopilotBudget } from "../protocol/generated";
 import type { Store } from "../model/store";
 import { sessionHost } from "../model/lineage";
 import { folderKey } from "../model/groups";
 import {
   epicNode, fixHelp, fixTitle, noPlaces, placesHead, placesTitle, raiseLine, raiseNow, raiseResumes, raiseSpent, raiseSuggested,
-  raiseTitle, raiseVerdict, raiseWords, autopilotRowOf, type Fix,
+  raiseTitle, raiseVerdict, raiseWords, autopilotRowOf, type ActivityLog, type Fix,
 } from "../model/workNext";
 import type { ProjectPane } from "../model/projectSettings";
 import { go, routeHash } from "../route";
@@ -19,7 +19,7 @@ import { Modal } from "./Modal";
 import { ProjectSettingsModal } from "./ProjectSettings";
 
 /** Autopilot's answer for a project's folder, as Next and Autopilot activity hold it. */
-export type Held = { status: AutopilotStatus; host: string; folder: string; log: AutopilotLog | null; logRead?: number };
+export type Held = { status: AutopilotStatus; host: string; folder: string } & ActivityLog;
 
 /** A session's chat, when the page knows it. */
 export function chatOf(store: Store, id: string | undefined) {
