@@ -918,16 +918,16 @@ func (l *live) turn() bool {
 		return false
 	}
 	r, refused, err := l.promptRuntime(ctx, a, s, bs)
-	if refused != nil && ctx.Err() == nil {
-		return d.openCodeRefused(l, a, *refused)
-	}
 	if err != nil {
+		if refused != "" && ctx.Err() == nil {
+			return d.openCodeRefused(l, a, refused)
+		}
 		return l.endFailedPrompt(ctx, a, s, err)
 	}
 	// On an org account, the relay's count of the provider's answers goes beside what the
 	// runtime says (#999, FR-019), also from a runtime that says nothing.
 	d.recordTurnUsage(l.id, r)
-	return l.endAnsweredTurn(a, s, r)
+	return l.endAnsweredTurn(a, s, r, refused)
 }
 
 // turnDoneSignal is closed when the turn in flight is stopped or ends; nil outside a turn.
@@ -1146,21 +1146,32 @@ func (l *live) endWithoutPrompt(ctx context.Context, stopped bool) {
 
 // promptRuntime sends the blocks to the runtime and waits for its answer. It returns
 // the answer, what an OpenCode provider said when it refused the turn, and the error.
-func (l *live) promptRuntime(ctx context.Context, a *wire.Agent, s *acp.Session, bs []wire.ContentBlock) (sdk.PromptResponse, *string, error) {
+func (l *live) promptRuntime(ctx context.Context, a *wire.Agent, s *acp.Session, bs []wire.ContentBlock) (sdk.PromptResponse, string, error) {
 	d := l.d
 	// An OpenCode turn its provider refused never ends by itself (#3736): its log says why.
 	promptCtx, endPrompt := context.WithCancel(ctx)
-	var refused atomic.Pointer[string]
+	var result <-chan string
+	var watchCancelled atomic.Bool
 	if a.RuntimeID == "opencode" {
-		d.goJob("watch OpenCode refusal", func() {
-			watchOpenCodeRefusal(promptCtx, openCodeLog(openCodeLogDir(s.Getenv)), string(s.ID),
-				func() time.Time { return time.Unix(0, l.lastUpdate.Load()) },
-				func(said string) {
-					refused.Store(&said)
-					_ = s.Cancel(promptCtx)
-					endPrompt()
-				})
-		})
+		path := openCodeLog(openCodeLogDir(s.Getenv))
+		if path != "" && s.ID != "" {
+			tail := newOpenCodeLogTail(path)
+			done := make(chan string, 1)
+			if d.goJobAt("watch OpenCode refusal", callerSite(0), func() {
+				defer close(done)
+				done <- watchOpenCodeRefusal(promptCtx, tail, string(s.ID),
+					func() time.Time { return time.Unix(0, l.lastUpdate.Load()) },
+					func(string) {
+						if promptCtx.Err() == nil {
+							watchCancelled.Store(true)
+							_ = s.Cancel(promptCtx)
+							endPrompt()
+						}
+					})
+			}) {
+				result = done
+			}
+		}
 	}
 	r, err := s.Prompt(promptCtx, acpBlocks(bs))
 	endPrompt()
@@ -1176,7 +1187,17 @@ func (l *live) promptRuntime(ctx context.Context, a *wire.Agent, s *acp.Session,
 	}
 	// The turn is over: what a message chunk held back goes now (#1001).
 	l.flushHeld()
-	return r, refused.Load(), err
+	var refused string
+	if result != nil {
+		said := <-result
+		if watchCancelled.Load() && r.StopReason == sdk.StopReasonCancelled {
+			err = context.Canceled
+		}
+		if err == nil || watchCancelled.Load() {
+			refused = said
+		}
+	}
+	return r, refused, err
 }
 
 // endFailedPrompt ends a turn whose prompt the runtime did not answer. It returns
@@ -1263,13 +1284,14 @@ func (d *Daemon) recordTurnUsage(id wire.UUID, r sdk.PromptResponse) {
 
 // endAnsweredTurn ends a turn the runtime answered. It returns whether the queue goes
 // on, as turn does.
-func (l *live) endAnsweredTurn(a *wire.Agent, s *acp.Session, r sdk.PromptResponse) bool {
+func (l *live) endAnsweredTurn(a *wire.Agent, s *acp.Session, r sdk.PromptResponse, providerError string) bool {
 	d := l.d
 	// What the ending says about the runtime's allowance (052): its typed failure, on the
 	// answer or on an update during the turn, paid overage begun, or a refusal said in
 	// words in a turn ended as usual.
 	l.mu.Lock()
 	failure, window, said := l.failure, l.rateLimit, l.lastMessage.String()
+	silent := !l.evidence.replied && len(l.toolCalls) == 0 && !l.reported
 	l.mu.Unlock()
 	failure = failure.supersededBy(failureIn(r.Meta))
 	if r.StopReason != sdk.StopReasonEndTurn {
@@ -1285,6 +1307,20 @@ func (l *live) endAnsweredTurn(a *wire.Agent, s *acp.Session, r sdk.PromptRespon
 	}
 	if failure != nil {
 		d.noteFailure(l.id, a.RuntimeID, failure)
+	}
+	if a.RuntimeID == "opencode" && r.StopReason == sdk.StopReasonEndTurn && silent && !failed {
+		if l.sandboxFailure("") != "" {
+			d.end(l, wire.AgentStateStopped, wire.EndedReasonSandboxFailed)
+			return false
+		}
+		if providerError != "" {
+			return d.openCodeRefused(l, a, providerError)
+		}
+		if failure == nil {
+			d.record(l.id, notice("error", "The turn failed", "OpenCode ended the turn without sending a reply or an error."))
+		}
+		d.end(l, wire.AgentStateStopped, wire.EndedReasonRuntimeError)
+		return true
 	}
 	lim := classifyLimit(a.RuntimeID, failure, window, nil, "", said)
 	if a.RuntimeID == "codex" && lim.kind == limitSpent && codexPremiumRefusal(s, failure) {
