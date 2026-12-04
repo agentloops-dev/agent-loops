@@ -18758,11 +18758,35 @@ export interface WorkLaneBlocker {
 export interface WorkLaneBoard {
   lanes: WorkLaneColumn[];
   resolving: boolean;
+  /**
+   * The request asked for leads and the project's leads could not be read now (#8106): no column or
+   * issue has one.
+   */
+  leadsUnavailable?: boolean;
 }
 
 export interface WorkLaneBoardRequest {
   /** The project id. */
   project: string;
+  /** Only this lane's column (#8106), by its lineage ref. Absent: every lane of the project. */
+  lane?: string;
+  /**
+   * Page each column's member issues (#8106): this page, from 1, in the lane's order with the ref
+   * as the last tie-break. Absent: every member, as before.
+   */
+  page?: number;
+  /** The members on a page (#8106): 50 when absent, at most 100. */
+  pageSize?: number;
+  /**
+   * The column's membership from the caller's last page (#8106): when the members changed since,
+   * the answer is page 1 again, with restarted.
+   */
+  membership?: string;
+  /**
+   * Join the column and each member issue on the page to its live lead, and give the folder a lead
+   * starts in (#8106): one read of the project's leads, no forge call.
+   */
+  leads?: boolean;
 }
 
 export interface WorkLaneColumn {
@@ -18785,6 +18809,14 @@ export interface WorkLaneColumn {
    * document.
    */
   docRef?: string;
+  /** The lane's live lead, when the request asked for leads (#8106). */
+  lead?: WorkLead;
+  /**
+   * A folder on this machine in the lane's repo, where work/start-lead starts the lane's and its
+   * issues' leads, when the request asked for leads (#8106).
+   */
+  folder?: URLString;
+  page?: WorkLanePage;
 }
 
 export interface WorkLaneIssue {
@@ -18802,11 +18834,26 @@ export interface WorkLaneIssue {
    * it, as forge/next counts it taken (#8027). Absent when none.
    */
   sessions?: WorkLaneSession[];
+  /** The issue's live lead, when the request asked for leads (#8106). */
+  lead?: WorkLead;
 }
 
 export interface WorkLaneName {
   ref: string;
   title: string;
+}
+
+/**
+ * A column's page of member issues (#8106). page is the page given, from 1; total is every member;
+ * membership names the members now, to send back with the next page; restarted says the members
+ * changed since the caller's membership, so this is page 1.
+ */
+export interface WorkLanePage {
+  page: number;
+  pageSize: number;
+  total: number;
+  membership: string;
+  restarted?: boolean;
 }
 
 /** A session on an issue of Goals or Lanes (#8027): its id, title and state. */
@@ -20168,6 +20215,8 @@ export interface Methods {
   "wake/settings": { params: Empty; result: WakeSettings };
   "work/goal-strip": { params: WorkGoalStripRequest; result: WorkGoalStrip };
   "work/lane-board": { params: WorkLaneBoardRequest; result: WorkLaneBoard };
+  "work/lead": { params: WorkLeadRequest; result: WorkLeadAnswer };
+  "work/start-lead": { params: WorkStartLeadRequest; result: WorkStartLead };
   "work/timeline": { params: WorkTimelineRequest; result: WorkTimeline };
   "workflows/approve": { params: WorkflowApproveRequest; result: WorkflowSummary };
   "workflows/archive": { params: WorkflowArchiveRequest; result: WorkflowSummary };
@@ -20493,6 +20542,8 @@ export const HostMethods = new Set<keyof Methods>([
   "wake/settings",
   "work/goal-strip",
   "work/lane-board",
+  "work/lead",
+  "work/start-lead",
   "work/timeline",
   "workflows/approve",
   "workflows/archive",
@@ -22037,11 +22088,12 @@ export const Shapes: Record<string, { required: readonly string[]; optional: rea
   WorkGoalStripRequest: { required: ["project"], optional: [] },
   WorkGoalSummary: { required: ["ref", "title", "done", "total", "open", "blocked", "unresolved", "status"], optional: ["issueRefs", "description", "document", "docRef", "readyCount", "issues"] },
   WorkLaneBlocker: { required: ["ref", "lanes", "unresolved"], optional: [] },
-  WorkLaneBoard: { required: ["lanes", "resolving"], optional: [] },
-  WorkLaneBoardRequest: { required: ["project"], optional: [] },
-  WorkLaneColumn: { required: ["ref", "title", "issues", "incomplete"], optional: ["readyCount", "description", "document", "docRef"] },
-  WorkLaneIssue: { required: ["ref", "title", "blockers"], optional: ["priority", "onHold", "blocked", "sessions"] },
+  WorkLaneBoard: { required: ["lanes", "resolving"], optional: ["leadsUnavailable"] },
+  WorkLaneBoardRequest: { required: ["project"], optional: ["lane", "page", "pageSize", "membership", "leads"] },
+  WorkLaneColumn: { required: ["ref", "title", "issues", "incomplete"], optional: ["readyCount", "description", "document", "docRef", "lead", "folder", "page"] },
+  WorkLaneIssue: { required: ["ref", "title", "blockers"], optional: ["priority", "onHold", "blocked", "sessions", "lead"] },
   WorkLaneName: { required: ["ref", "title"], optional: [] },
+  WorkLanePage: { required: ["page", "pageSize", "total", "membership"], optional: ["restarted"] },
   WorkLaneSession: { required: ["id", "title", "state"], optional: [] },
   WorkLead: { required: ["target", "session", "machine", "state", "version", "updatedAt"], optional: [] },
   WorkLeadAnswer: { required: [], optional: ["lead", "autopilot", "conflicts", "cutover", "waitingFor"] },

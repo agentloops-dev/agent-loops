@@ -12,6 +12,8 @@ public enum FeatureFlag: String, CaseIterable, Sendable {
     case docs = "docs"
     /// Labelled workflows (#6951).
     case labelledWorkflows = "labelled-workflows"
+    /// Lane and issue leads (#7946).
+    case laneLeads = "lane-leads"
     /// Machine scripts (#7151).
     case machineScripts = "machine-scripts"
     /// Meeting mode (#7327).
@@ -36,6 +38,7 @@ public enum FeatureFlag: String, CaseIterable, Sendable {
         case .dashboard: "Dashboard"
         case .docs: "Docs"
         case .labelledWorkflows: "Labelled workflows"
+        case .laneLeads: "Lane and issue leads"
         case .machineScripts: "Machine scripts"
         case .meetingMode: "Meeting mode"
         case .sessionParents: "Session parents"
@@ -54,6 +57,7 @@ public enum FeatureFlag: String, CaseIterable, Sendable {
         case .dashboard: "The Dashboard on the Mac: each work item with its sessions. The window opens to it."
         case .docs: "Docs in the sidebar, and the Docs section on a work item's page. On the Mac and the web page."
         case .labelledWorkflows: "On the Mac: a workflow with agent: labelled sends a message to each session with its labels, until: ends it, and the workflow's page shows it active with End now."
+        case .laneLeads: "On the web page: start and open a lead for a lane in Work ▸ Lanes, and for an issue on its page, with each member issue's lead."
         case .machineScripts: "On the Mac and web: approve root.sh and setup.sh for new machines. The set-up steps show progress and failures."
         case .meetingMode: "On the Mac: the app listens to a meeting, and an agent keeps the notes and files the action items."
         case .sessionParents: "Put a session under a lead or director: in New Session, and by a drag in the sidebar. On the Mac."
@@ -72,6 +76,7 @@ public enum FeatureFlag: String, CaseIterable, Sendable {
         case .dashboard: 6572
         case .docs: 6572
         case .labelledWorkflows: 6951
+        case .laneLeads: 7946
         case .machineScripts: 7151
         case .meetingMode: 7327
         case .sessionParents: 7535

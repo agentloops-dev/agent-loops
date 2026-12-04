@@ -11,6 +11,8 @@ const (
 	OpReserve  = "reserve"
 	OpSet      = "set"
 	OpSnapshot = "snapshot"
+	// OpLookupMany reads the live leads of Targets (#8106), with no change.
+	OpLookupMany = "lookup-many"
 	// The move of the old leads and Autopilot (#8108).
 	OpImport    = "import"
 	OpImported  = "imported"
@@ -25,9 +27,11 @@ type Request struct {
 	Project   string `json:"project,omitempty"`
 	Operation string `json:"operation"`
 	Target    Target `json:"target,omitzero"`
-	Session   string `json:"session,omitempty"`
-	Request   string `json:"request,omitempty"`
-	State     string `json:"state,omitempty"`
+	// Targets are OpLookupMany's, at most MaxLookup.
+	Targets []Target `json:"targets,omitempty"`
+	Session string   `json:"session,omitempty"`
+	Request string   `json:"request,omitempty"`
+	State   string   `json:"state,omitempty"`
 	// Moved says the session is on the asking host now (it moved there): only that host can
 	// say so, so the machine is the link's, never the request's.
 	Moved bool `json:"moved,omitempty"`
@@ -93,6 +97,8 @@ func (l Ledger) Apply(ctx context.Context, host string, request Request) (Answer
 		if err == nil || errors.Is(err, ErrNotHolder) && lead.Session != "" {
 			answer.Lead = &lead
 		}
+	case OpLookupMany:
+		answer.Leads, err = l.LookupMany(ctx, request.Targets)
 	case OpSnapshot:
 		var r Record
 		if r, err = l.Snapshot(ctx); err == nil {
