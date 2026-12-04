@@ -40,10 +40,7 @@ import (
 // run here (refuseToRun).
 
 const (
-	backupSettingsFile = "backup-settings.json"
-	// backupSettingsMost and backupSettingsMostBytes bound backup-settings.json: its machines,
-	// and one machine's entry.
-	backupSettingsMost      = 100
+	backupSettingsFile      = "backup-settings.json"
 	backupSettingsMostBytes = 32 << 10
 	backupKeepDefault       = 3
 	backupKeepMost          = 10
@@ -137,82 +134,24 @@ func (d *Daemon) registerBackups() {
 
 // MARK: settings
 
-// backupSettingsPath is <settings>/backup-settings.json (#6746): one entry for each machine, by
-// its root id, so machines that share ~/.agents keep their own.
-func (d *Daemon) backupSettingsPath() string { return filepath.Join(d.SettingsDir, backupSettingsFile) }
+func (d *Daemon) backupSettingsPath() string { return d.machineSettingPath(backupSettingsFile) }
 
 // oldBackupSettingsPath is where this machine's settings were before #6746.
 func (d *Daemon) oldBackupSettingsPath() string {
 	return filepath.Join(d.Store.Loc.Root, backupSettingsFile)
 }
 
-// backupEntries is every machine's entry, as it is in the file. backupSettingsMu is held.
-func (d *Daemon) backupEntries() (map[string]json.RawMessage, error) {
-	entries := map[string]json.RawMessage{}
-	b, err := os.ReadFile(d.backupSettingsPath())
-	if errors.Is(err, os.ErrNotExist) {
-		return entries, nil
-	}
-	if err == nil {
-		err = json.Unmarshal(b, &entries)
-	}
-	if err != nil {
-		return nil, fmt.Errorf("%s could not be read: %w", d.backupSettingsPath(), err)
-	}
-	if entries == nil {
-		entries = map[string]json.RawMessage{}
-	}
-	return entries, nil
-}
-
-// keepBackupEntry writes this machine's entry among the others. backupSettingsMu is held.
-func (d *Daemon) keepBackupEntry(entries map[string]json.RawMessage, entry json.RawMessage) error {
-	if err := tooLarge(backupSettingsFile, entry, backupSettingsMostBytes); err != nil {
-		return err
-	}
-	if _, ok := entries[d.Store.RootID]; !ok && len(entries) >= backupSettingsMost {
-		return fmt.Errorf("%s has %d machines, the most it keeps; remove one that is gone: %w", d.backupSettingsPath(), len(entries), store.ErrLimit)
-	}
-	entries[d.Store.RootID] = entry
-	b, err := json.MarshalIndent(entries, "", "  ")
-	if err != nil {
-		return err
-	}
-	// store-bounds: kind=key-value; count=100; size=32KiB a machine; age=until-deleted; applied=on write (refused)
-	return store.WriteAtomically(d.backupSettingsPath(), b, 0o600)
-}
-
-// backupEntry is this machine's entry, nil for none. An entry in the old place is moved here
-// once; until it can be, it is read there.
 func (d *Daemon) backupEntry() (json.RawMessage, error) {
 	d.backupSettingsMu.Lock()
 	defer d.backupSettingsMu.Unlock()
-	old, oldErr := os.ReadFile(d.oldBackupSettingsPath())
-	isOld := oldErr == nil && json.Valid(old)
-	entries, err := d.backupEntries()
-	if err != nil {
-		if isOld {
-			return old, nil
+	b, err := d.readMachineSetting(backupSettingsFile, d.oldBackupSettingsPath())
+	if err != nil && b == nil {
+		// A damaged shared file must not hide settings from before #6746.
+		if _, localErr := os.Lstat(d.backupSettingsPath()); errors.Is(localErr, os.ErrNotExist) {
+			b, _ = readSettingObject(d.oldBackupSettingsPath())
 		}
-		return nil, err
 	}
-	entry := entries[d.Store.RootID]
-	switch {
-	case !isOld:
-		return entry, nil
-	case entry != nil:
-		setMovedAside(d.oldBackupSettingsPath())
-		return entry, nil
-	}
-	if err := d.keepBackupEntry(entries, old); err != nil {
-		log.Printf("backups: the settings were not moved: %v", err)
-		return old, nil
-	}
-	if err := os.Remove(d.oldBackupSettingsPath()); err != nil {
-		log.Printf("backups: %v", err)
-	}
-	log.Printf("backups: moved the settings to %s", d.backupSettingsPath())
-	return old, nil
+	return b, err
 }
 
 // backupSettings is this machine's entry of backup-settings.json: a value it cannot read is
@@ -227,9 +166,6 @@ func (d *Daemon) backupSettings() wire.BackupSettings {
 func (d *Daemon) readBackupSettings() (wire.BackupSettings, error) {
 	s := wire.BackupSettings{Every: wire.BackupEveryDaily, Keep: backupKeepDefault}
 	b, err := d.backupEntry()
-	if err != nil {
-		s.Keep = backupKeepMost
-	}
 	if b != nil {
 		var read wire.BackupSettings
 		if json.Unmarshal(b, &read) == nil {
@@ -242,6 +178,9 @@ func (d *Daemon) readBackupSettings() (wire.BackupSettings, error) {
 			}
 			s.Target = read.Target
 		}
+	}
+	if err != nil {
+		s.Keep = backupKeepMost
 	}
 	if s.Every == "" {
 		s.Every = wire.BackupEveryDaily
@@ -275,21 +214,18 @@ func (d *Daemon) configureBackups(s wire.BackupSettings) error {
 	return nil
 }
 
-// setBackupEntry writes this machine's entry, which then stands for one in the old place.
+// setBackupEntry saves one record with this machine's backup settings.
 func (d *Daemon) setBackupEntry(entry json.RawMessage) error {
 	d.backupSettingsMu.Lock()
 	defer d.backupSettingsMu.Unlock()
-	entries, err := d.backupEntries()
-	if err == nil {
-		err = d.keepBackupEntry(entries, entry)
-	}
-	if err != nil {
+	if err := tooLarge(backupSettingsFile, entry, backupSettingsMostBytes); err != nil {
 		return err
 	}
-	if err := os.Remove(d.oldBackupSettingsPath()); err != nil && !errors.Is(err, os.ErrNotExist) {
-		log.Printf("backups: %v", err)
+	if _, err := d.readMachineSetting(backupSettingsFile, d.oldBackupSettingsPath()); err != nil {
+		return err
 	}
-	return nil
+	// store-bounds: kind=key-value; count=1; size=32KiB; age=until-deleted; applied=on write (refused)
+	return store.WriteAtomically(d.backupSettingsPath(), entry, 0o600)
 }
 
 // backupTarget is where backups go: the settings', else the control plane's store for a
