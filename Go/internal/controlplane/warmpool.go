@@ -576,6 +576,46 @@ func (w *warmPools) all(ctx context.Context, person string) ([]storedPool, error
 	return out, nil
 }
 
+type poolWorkspace struct{ provider, workspace string }
+
+// poolInventory lists the machines that belong on their pool's card until claimed.
+type poolInventory struct {
+	making     map[string]bool
+	workspaces map[poolWorkspace]bool
+}
+
+func (w *warmPools) inventory(ctx context.Context, person string) (poolInventory, error) {
+	held := poolInventory{making: map[string]bool{}, workspaces: map[poolWorkspace]bool{}}
+	// Take this snapshot before reading the store: a make can become a saved pool
+	// member between the two reads.
+	w.makingMu.Lock()
+	for name, p := range w.making {
+		if p.Owner == person {
+			held.making[name] = true
+		}
+	}
+	w.makingMu.Unlock()
+	pools, err := w.all(ctx, person)
+	if err != nil {
+		return poolInventory{}, err
+	}
+	for _, p := range pools {
+		for _, machine := range p.Machines {
+			held.workspaces[poolWorkspace{p.Provider, machine.Workspace}] = true
+		}
+	}
+	return held, nil
+}
+
+func (p poolInventory) contains(host *records.MachineRecord) bool {
+	if link := providers.LinkOf(host); link != nil {
+		if p.workspaces[poolWorkspace{link.Provider, link.Workspace}] {
+			return true
+		}
+	}
+	return p.making[host.Name]
+}
+
 func (w *warmPools) machines(p *storedPool, now time.Time) []poolMachine {
 	out := make([]poolMachine, len(p.Machines))
 	for i, m := range p.Machines {

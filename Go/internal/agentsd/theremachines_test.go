@@ -72,9 +72,9 @@ func TestSessionsOnADownOrDeletedMachineHoldNoRunningPlace(t *testing.T) {
 		t.Fatal(p)
 	}
 
-	// machine-35 is deleted: its session has ended with it.
+	// machine-35 is deleted: its session has ended with it, and holds no place (#7142).
 	set(wire.AgentMachinesHost{Name: "pc", State: "offline"})
-	if p := d.helperPlaces(dir); p != "0 of 3 running, 2 of 5 not archived" {
+	if p := d.helperPlaces(dir); p != "0 of 3 running, 1 of 5 not archived" {
 		t.Fatal(p)
 	}
 	if text, _ := m.tool(2, "list_sessions", map[string]any{"started_by": "me"}); !strings.Contains(text, "“on a codespace” on machine-35, in /workspaces/app — gone") {

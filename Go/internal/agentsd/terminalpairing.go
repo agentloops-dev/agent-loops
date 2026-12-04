@@ -12,7 +12,7 @@ import (
 	"github.com/agentloops-dev/agent-loops/Go/wire"
 )
 
-// loops with no pairing on this Mac (#6875): it asks agentsd for one on daemon.sock
+// dragon with no pairing on this Mac (#6875): it asks agentsd for one on daemon.sock
 // (clients/pairTerminal), and a person approves it once in Needs you, in Dragon Rider on this
 // Mac. The window that approves makes a one-use client code for this Mac's control plane
 // (clients/startPairing) and, with a machine lock, signs an addClient for the terminal's key
@@ -79,7 +79,7 @@ func (d *Daemon) pairTerminal(ctx context.Context, r wire.TerminalPairingRequest
 		return wire.TerminalPairingReply{}, Invalid("This machine has no personal home.")
 	}
 	if !d.hasControlPlane() {
-		return wire.TerminalPairingReply{}, Invalid("This Mac is not on a control plane yet. Open Dragon Rider and finish set-up, then run loops again.")
+		return wire.TerminalPairingReply{}, Invalid("This Mac is not on a control plane yet. Open Dragon Rider and finish set-up, then run dragon again.")
 	}
 	ask := wire.RequestSecretUse{Name: name, Use: wire.SecretUsePairing, Place: terminalCommandName(deref(r.Command)),
 		Client: &client, Key: r.Key}

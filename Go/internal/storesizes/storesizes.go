@@ -53,6 +53,8 @@ type Place struct {
 	// that contain Only.
 	Skip string `json:"skip"`
 	Only string `json:"only"`
+	// OmitPrefix leaves out a separate store nested under Prefix.
+	OmitPrefix string `json:"omitPrefix"`
 	// Count is what a record is: files (or objects), items (of the JSON file), items:<field>,
 	// or fields:<a>,<b>, where the limit is for each field. Empty counts none.
 	Count string `json:"count"`
@@ -60,6 +62,9 @@ type Place struct {
 	// levels of them) of keys.
 	Part string `json:"part"`
 }
+
+// OwnerHosted is for service stores in the operator CLI.
+const OwnerHosted wire.StoreOwner = "hosted"
 
 // Catalogue is the declared stores of owner, by id.
 func Catalogue(owner wire.StoreOwner) []Row {
@@ -129,8 +134,8 @@ func (r Row) size(m Measure, measured bool, now time.Time, staleAfter time.Durat
 	}
 	why := r.Why
 	switch {
-	case why == "" && r.Owner == wire.StoreOwnerClient:
-		why = "A client does not send its measurements."
+	case why == "" && r.Owner == wire.StoreOwnerClient && !measured:
+		why = "None of your apps has sent its measurement yet."
 	case why == "" && !measured:
 		why = "Not measured yet."
 	case why == "":

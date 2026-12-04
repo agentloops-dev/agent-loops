@@ -21,16 +21,21 @@ extension AppModel {
         isAutoDraft ? draftAutoPreview?.runtimeID : draftRuntimeID
     }
 
-    /// Whether the draft starts on the machine Auto picks.
-    var draftOnAutoMachine: Bool {
-        guard let key = draftFolderKey else { return false }
-        let named = composingInBackground ? backgroundNamedMachine : draftNamedMachine
-        return AutoMachine.chosen(key, named: named, pick: draftAutoMachinePick(for: draftProjectID))
+    var draftAutoMachineOS: String? {
+        if composingInBackground { return backgroundMachineOS }
+        return composingWindow == nil ? draftMachineOS : nil
+    }
+
+    /// Start waits for a matching Auto preview when the form specifies an OS.
+    var draftAutoMachineBlocksStart: Bool {
+        guard let os = draftAutoMachineOS else { return false }
+        let pick = draftAutoMachinePick(for: draftProjectID)
+        return !AutoMachine.usable(pick) || pick?.os != os
     }
 
     func draftAutoMachinePick(for project: String?) -> DaemonAPI.AutoMachinePick? {
         guard let preview = draftAutoMachine, preview.project == project,
-              preview.runtime == draftAutoMachineRuntime else { return nil }
+              preview.runtime == draftAutoMachineRuntime, preview.os == draftAutoMachineOS else { return nil }
         return preview.pick
     }
 
@@ -43,10 +48,10 @@ extension AppModel {
 
     /// What Auto would pick for `project` and `runtimeID`; nil when the control plane does
     /// not say (none, or one older than auto-machine/1).
-    func previewAutoMachine(project: String, runtimeID: String) async -> DaemonAPI.AutoMachinePick? {
+    func previewAutoMachine(project: String, runtimeID: String, os: String?) async -> DaemonAPI.AutoMachinePick? {
         guard let control = controlRequests else { return nil }
         return try? await control.call(DaemonAPI.Method.sessionsPreviewStart,
-                                       DaemonAPI.AutoMachineRequest(project: project, runtimeID: runtimeID),
+                                       DaemonAPI.AutoMachineRequest(project: project, runtimeID: runtimeID, os: os),
                                        returning: DaemonAPI.AutoMachinePick.self)
     }
 
@@ -56,18 +61,28 @@ extension AppModel {
             draftAutoMachine = nil
             return
         }
-        let pick = await previewAutoMachine(project: project, runtimeID: runtime)
-        guard !Task.isCancelled, project == draftProjectID, runtime == draftAutoMachineRuntime else { return }
-        draftAutoMachine = pick.map { (project, runtime, $0) }
+        _ = await readDraftAutoMachine(project: project, runtime: runtime)
     }
 
-    /// Where a start goes when Auto is chosen: asked once more, at start, as the pick may
-    /// have moved since the preview. Nil starts where the form is.
+    private func readDraftAutoMachine(project: String, runtime: String) async -> DaemonAPI.AutoMachinePick? {
+        let os = draftAutoMachineOS
+        let pick = await previewAutoMachine(project: project, runtimeID: runtime, os: os)
+        guard !Task.isCancelled, project == draftProjectID, runtime == draftAutoMachineRuntime,
+              os == draftAutoMachineOS else { return nil }
+        draftAutoMachine = pick.map { (project, runtime, os, $0) }
+        return pick
+    }
+
+    /// Ask again at Start, as the pick can change after the preview.
     func draftAutoMachineTarget() async -> AutoMachine.Target? {
-        guard draftOnAutoMachine, let key = draftFolderKey, let project = draftProjectID,
+        guard let key = draftFolderKey, let project = draftProjectID,
               let runtime = draftAutoMachineRuntime,
               let choice = NewSessionProject.choice(of: key, in: newSessionProjects) else { return nil }
-        let pick = await previewAutoMachine(project: project, runtimeID: runtime)
+        let named = composingInBackground ? backgroundNamedMachine : draftNamedMachine
+        guard named != key, AutoMachine.usable(draftAutoMachinePick(for: project)) else { return nil }
+        let os = draftAutoMachineOS
+        let pick = await readDraftAutoMachine(project: project, runtime: runtime)
+        if let os, pick?.os != os { return nil }
         return AutoMachine.target(from: key, project: choice.folders, pick: pick, same: sameMachine)
     }
 }

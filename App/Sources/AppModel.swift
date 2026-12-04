@@ -1329,11 +1329,13 @@ final class AppModel {
     private(set) var draftAutoPreview: AutoPreview?
     /// Which machine Auto would pick for the draft's project (#5375), from the control plane;
     /// nil with no control plane, one that does not know it, or no project.
-    var draftAutoMachine: (project: String, runtime: String, pick: DaemonAPI.AutoMachinePick)?
+    var draftAutoMachine: (project: String, runtime: String, os: String?, pick: DaemonAPI.AutoMachinePick)?
     /// The folder whose machine the person named by hand in On (#5375): Auto is off for that
     /// form only, and is on again after the next start.
     var draftNamedMachine: FolderKey?
     var backgroundNamedMachine: FolderKey?
+    var draftMachineOS: String?
+    var backgroundMachineOS: String?
     /// What the draft's attachments need its runtime to take (#3162): Auto's preview picks a
     /// runtime that takes them, as the start does.
     private(set) var draftAttachmentNeeds: ACP.PromptCapabilities?
@@ -1479,9 +1481,11 @@ final class AppModel {
     /// The kept starts the New Agent prompt has shown here: the one that reaches its host opens.
     @ObservationIgnored var keptStartsShown: Set<UUID> = []
     @ObservationIgnored var controlWatch: Task<Void, Never>?
-    /// Every host the control plane last listed, this Mac's included. Nil when the
+    /// The first page of hosts the control plane last listed. Nil when the
     /// window is not its client; empty until the first list arrives (058, R11).
     var controlPlaneHosts: [DaemonAPI.ControlMachine]? = ControlConfig.endpoint == nil ? nil : []
+    private(set) var controlPlaneMachineTotal: Int?
+    private(set) var controlPlaneMachineOS: Set<String> = []
     /// `control/status.maturity` (#6579): the levels of the control plane's capabilities that are
     /// not GA. Nil from one older than that, or before its status arrives.
     var controlPlaneMaturity: [String: String]?
@@ -3556,6 +3560,8 @@ final class AppModel {
         controlLink?.disconnect()
         controlLink = nil
         controlPlaneHosts = nil
+        controlPlaneMachineTotal = nil
+        controlPlaneMachineOS = []
         controlPlaneListed = false
         controlPlaneReachable = false
         controlPlaneMissed = false
@@ -3960,11 +3966,17 @@ final class AppModel {
         // A note heard while this list is out keeps its state (#8205).
         let asked = hostNotes.generation
         guard let controlLink,
-              let fetched = try? await control.call(DaemonAPI.Method.hostsList, returning: [DaemonAPI.ControlMachine].self),
-              let status = try? await control.call(DaemonAPI.Method.controlStatus, returning: DaemonAPI.ControlStatus.self)
+              let answer = try? await control.call(DaemonAPI.Method.hostsList, DaemonAPI.MachineListQuery(limit: 200)),
+              let status = try? await control.call(DaemonAPI.Method.controlStatus, returning: DaemonAPI.ControlStatus.self),
+              self.controlLink === controlLink
         else { return }
+        let page = try? answer.decode(DaemonAPI.MachineList.self)
+        // Control planes before machines/2 return a plain array.
+        guard let fetched = page?.machines ?? (try? answer.decode([DaemonAPI.ControlMachine].self)) else { return }
         let listed = hostNotes.merge(listed: fetched, current: Array(hosts.controlRows.values), asked: asked)
         controlPlaneHosts = listed
+        controlPlaneMachineTotal = page?.total
+        controlPlaneMachineOS = Set(page?.counts.os?.filter { $0.value > 0 }.map(\.key) ?? fetched.compactMap(\.os))
         OlderPeer.controlVersion = status.version
         OlderPeer.know(listed, home: ThisMacHost.resolve(listed))
         if let controlKey = Self.controlKey {

@@ -326,11 +326,14 @@ func (d *Daemon) heardThere(session wire.UUID, machine, title string, ended *wir
 
 // thereAgents is the sessions on other machines that count in folder's helper limits, as
 // records helpersIn can count: running until heard to have ended, and not while their
-// machine was last listed as offline (#5976).
+// machine was last listed as offline (#5976). One that is gone, with its machine or on its
+// own, counts in neither limit (#7142): nothing is left there to archive, so it would hold
+// its not-archived place until its starter archived it, and a starter that has ended never
+// does. list_sessions still shows it to its starter, as gone.
 func (d *Daemon) thereAgents(folder string) []wire.Agent {
 	var out []wire.Agent
 	for _, s := range d.theres(elsewhereStarted) {
-		if s.Folder != folder {
+		if s.Folder != folder || (s.Ended != nil && s.Ended.Gone != nil) {
 			continue
 		}
 		title, starter := s.Title+" (on "+s.Machine+")", s.Starter

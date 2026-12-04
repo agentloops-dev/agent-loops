@@ -136,7 +136,7 @@ jobs:
             changed=$(git diff --name-only "$BASE" HEAD)
             # The marks (#4615): a mark, its source or this file.
             grep -qE '^(design/logo/blob/final/|scripts/design\.sh$|App/Resources/Assets\.xcassets/|Remote/Resources/Assets\.xcassets/AppIcon|Web/assets/|docs/assets/|docs/favicon\.ico$|www/assets/|\.github/workflows/ci\.yml$)' <<<"$changed" || marks=skip
-            # SwiftLint (swift-lint:lint, the `swift-lint` job): any Swift file, its rules and
+            # SwiftLint (swift-lint:lint, a step of `test-swift`): any Swift file, its rules and
             # baseline, the Xcode (its SourceKit), lint.sh, or this file. swift-lint is affected by
             # every change, so its own files say when.
             grep -qE '(\.swift$|^\.swiftlint(\.yml|-baseline\.json)$|^\.xcode-version$|^scripts/lint\.sh$|^lint/swift/|^\.github/workflows/ci\.yml$)' <<<"$changed" || swiftlint=skip
@@ -776,7 +776,7 @@ jobs:
     needs: changes
     # `always()` so a failed `changes` still runs this job rather than skipping it, which would
     # read as a pass: an output that `changes` did not reach is empty, not 'skip', so its steps run.
-    if: ${{ always() && !cancelled() && (!inputs.jobs || contains(format(' {0} ', inputs.jobs), ' test ')) && needs.changes.outputs.swift != 'skip' }}
+    if: ${{ always() && !cancelled() && (!inputs.jobs || contains(format(' {0} ', inputs.jobs), ' test ')) && (needs.changes.outputs.swift != 'skip' || needs.changes.outputs.swiftlint != 'skip') }}
     runs-on: xcode-27
     # The limit of every job, as in `go` (#5673): warm, the Swift targets take about 5 to 8
     # minutes. Every AgentsKit target from cold does not fit in it: such a run fails, and its
@@ -949,6 +949,15 @@ jobs:
             fi
           }
           clean_retry "$RESTORED" Packages/AgentsKit/.build Packages/CodeText/.build -- nx_swift
+      # swift-lint:lint: SwiftLint over every Swift file (#6336), with this Xcode's SourceKit. It
+      # had a macOS job of its own for Periphery's index builds; with Periphery gone (#6526) that
+      # job ran about a minute of SwiftLint and waited up to 19 minutes for a macOS runner, and
+      # every Swift change started it beside this job. It runs here also when the tests failed,
+      # and inside the 3 minutes the budget step above keeps back.
+      - name: SwiftLint
+        if: ${{ always() && !cancelled() && env.SWIFTLINT != 'skip' }}
+        timeout-minutes: 3
+        run: scripts/nx.sh run swift-lint:lint --output-style=stream
       - name: Save the Nx cache
         if: ${{ (always() && !cancelled()) && !inputs.sha }}
         uses: actions/cache/save@v5
@@ -1007,63 +1016,6 @@ jobs:
           JOB_MINUTES: 20
           STATUS: ${{ job.status }}
         run: bash scripts/ci-step-times.sh
-
-  # swift-lint:lint: SwiftLint over every Swift file (#6336; Periphery removed, #6526).
-  swift-lint:
-    needs: changes
-    if: ${{ always() && !cancelled() && (!inputs.jobs || contains(format(' {0} ', inputs.jobs), ' test ')) && needs.changes.outputs.swiftlint != 'skip' }}
-    runs-on: xcode-27
-    # The limit of every job, as in `go` (#5673).
-    timeout-minutes: 20
-    permissions:
-      contents: read
-    env:
-      NX_NO_CLOUD: "true"
-      NX_DAEMON: "false"
-      NX_LOAD_DOT_ENV_FILES: "false"
-      NX_TUI: "false"
-    steps:
-      - name: Nx's folders
-        run: |
-          echo "NX_CACHE_DIRECTORY=$RUNNER_TEMP/nx/cache" >> "$GITHUB_ENV"
-          echo "NX_WORKSPACE_DATA_DIRECTORY=$RUNNER_TEMP/nx/data" >> "$GITHUB_ENV"
-      - uses: actions/checkout@v6
-        with:
-          fetch-depth: 1
-          ref: ${{ inputs.sha || github.event.pull_request.head.sha || github.sha }}
-      - name: History
-        run: bash scripts/ci-history.sh
-      # SwiftLint reads Swift with this Xcode's SourceKit.
-      - name: Xcode
-        run: echo "DEVELOPER_DIR=/Applications/Xcode_$(cat .xcode-version).app/Contents/Developer" >> "$GITHUB_ENV"
-      # Nx itself runs on Node, from the lockfile.
-      - uses: actions/setup-node@v5
-        with:
-          node-version-file: Web/.node-version
-          package-manager-cache: false
-      # pnpm's store, its registry metadata and the pinned pnpm, per lockfile (#8264): with them
-      # the install gets nothing from the registry when the lockfile did not change, so one
-      # slow registry request cannot use up the step's 5 minutes. Publish times do not change,
-      # so the supply-chain check's cached metadata is as good as a new read.
-      - name: pnpm's store and metadata
-        uses: actions/cache@v5
-        with:
-          path: |
-            ~/Library/pnpm/store
-            ~/Library/Caches/pnpm
-            ~/.local/share/pnpm/store
-            ~/.cache/pnpm
-            ~/.cache/agents-pnpm
-          key: pnpm-${{ runner.os }}-${{ hashFiles('pnpm-lock.yaml', 'package.json', 'pnpm-workspace.yaml') }}
-          restore-keys: pnpm-${{ runner.os }}-
-      - name: Install from the lockfile
-        timeout-minutes: 5
-        run: |
-          scripts/pnpm.sh install --frozen-lockfile --prefer-offline
-          scripts/pnpm.sh audit signatures
-      - name: SwiftLint
-        timeout-minutes: 10
-        run: scripts/nx.sh run swift-lint:lint --output-style=stream
 
   # test-go, beside test-swift and `apps`: the Go module on a Mac (#1138), so a Mac-only path
   # (its root, its folders, a *_darwin.go file) is held as Linux's is. TMPDIR is resolved,
@@ -1275,20 +1227,19 @@ jobs:
   # Cancelled, #5609). A skipped job satisfies a required check, so with both skipped this passes
   # too. The failing job's own log says what failed.
   test:
-    needs: [changes, test-swift, test-go, swift-lint]
+    needs: [changes, test-swift, test-go]
     if: ${{ always() && !cancelled() && (!inputs.jobs || contains(format(' {0} ', inputs.jobs), ' test ')) }}
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:
-      - name: test-swift, test-go and swift-lint
+      - name: test-swift and test-go
         env:
           SWIFT: ${{ needs.test-swift.result }}
           GO: ${{ needs.test-go.result }}
-          LINT: ${{ needs.swift-lint.result }}
         run: |
-          echo "test-swift: $SWIFT, test-go: $GO, swift-lint: $LINT"
+          echo "test-swift: $SWIFT, test-go: $GO"
           failed=0
-          for job in "test-swift:$SWIFT" "test-go:$GO" "swift-lint:$LINT"; do
+          for job in "test-swift:$SWIFT" "test-go:$GO"; do
             case ${job#*:} in
               success | skipped) ;;
               *) echo "::error::${job%%:*} ended ${job#*:}: its own log says why."; failed=1 ;;

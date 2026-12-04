@@ -44,7 +44,7 @@ func TestTheCatalogueIsWhole(t *testing.T) {
 	seen := map[string]bool{}
 	atLimits := map[wire.StoreAtLimit]bool{wire.StoreAtLimitRefuse: true, wire.StoreAtLimitWrite: true, wire.StoreAtLimitHourly: true, wire.StoreAtLimitDaily: true}
 	kinds := map[string]bool{"document": true, "log": true, "time series": true, "graph": true, "blob": true, "key-value": true, "cache": true, "secret": true}
-	for _, owner := range []wire.StoreOwner{wire.StoreOwnerMachine, wire.StoreOwnerControlPlane, wire.StoreOwnerClient} {
+	for _, owner := range []wire.StoreOwner{wire.StoreOwnerMachine, wire.StoreOwnerControlPlane, wire.StoreOwnerClient, OwnerHosted} {
 		rows := Catalogue(owner)
 		if len(rows) == 0 {
 			t.Errorf("%s has no store", owner)

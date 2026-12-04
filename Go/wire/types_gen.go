@@ -3713,6 +3713,32 @@ type ClientRequest struct {
 	Client UUID `json:"client"`
 }
 
+// One client store as the client measured it (#7204): sizes and counts only, never what is stored. id is a client store of the catalogue. A measure that is not known is absent; why says why it could not be measured.
+type ClientStoreSize struct {
+	// A client store's id, such as client.work-cache.
+	ID string `json:"id"`
+
+	// The whole store's bytes.
+	Bytes *int64 `json:"bytes,omitzero"`
+
+	// The whole store's records.
+	Records *int64 `json:"records,omitzero"`
+
+	// The bytes of its largest part, of a store whose limits are for each part.
+	LargestBytes *int64 `json:"largestBytes,omitzero"`
+
+	// The records of its largest part, of a store whose limits are for each part.
+	LargestRecords *int64 `json:"largestRecords,omitzero"`
+
+	// Why it could not be measured, in words for a person; at most 200 characters.
+	Why *string `json:"why,omitzero"`
+}
+
+// reports/sendStoreSizes (#7204): a client's measurement of its own stores, at most 100. Each replaces the caller's last measurement of the same store; the control plane stamps the time.
+type ClientStoreSizes struct {
+	Stores []ClientStoreSize `json:"stores"`
+}
+
 type CloneNotification struct {
 	Clone CloneSummary `json:"clone"`
 

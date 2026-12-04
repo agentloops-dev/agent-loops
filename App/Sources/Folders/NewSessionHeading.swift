@@ -4,6 +4,7 @@ import SwiftUI
 /// The project and machine for a new session, and the folder where its prompt is set up.
 struct NewSessionHeading: View {
     @Environment(AppModel.self) private var model
+    @Environment(WindowRequests.self) private var requests
     @Environment(\.startsInBackground) private var startsInBackground
 
     let summary: DaemonAPI.FolderSummary
@@ -49,6 +50,7 @@ struct NewSessionHeading: View {
             ForEach(projects) { project in
                 Button {
                     if let key = model.folderForNewSession(in: project) {
+                        machineOS.wrappedValue = nil
                         move(key)
                     }
                 } label: {
@@ -81,7 +83,8 @@ struct NewSessionHeading: View {
            !project.hidesMachine {
             let pick = model.draftAutoMachinePick(for: summary.project)
             let named = startsInBackground ? model.backgroundNamedMachine : model.draftNamedMachine
-            let onAuto = AutoMachine.chosen(summary.key, named: named, pick: pick)
+            let os = machineOS.wrappedValue
+            let onAuto = named != summary.key && (os != nil || AutoMachine.usable(pick))
             let ownsDraft = model.draftFolderKey == summary.key
                 && model.composingInBackground == startsInBackground
             let shown = onAuto ? AutoMachine.rowWords(pick) : model.hosts.label(summary.host)
@@ -93,8 +96,8 @@ struct NewSessionHeading: View {
                 keep: { withFolder.contains($0.id) },
                 // Auto first, chosen at every start (#5375); greyed, with the control plane's
                 // words, when no machine fits.
-                any: AutoMachine.offered(pick)
-                    ? .init(title: AutoMachine.rowWords(pick), disabled: !AutoMachine.usable(pick), help: AutoMachine.offWords(pick))
+                any: (onAuto || AutoMachine.offered(pick))
+                    ? .init(title: AutoMachine.rowWords(pick), disabled: !onAuto && !AutoMachine.usable(pick), help: AutoMachine.offWords(pick))
                     : nil
             ) { picked in
                 guard let picked else {
@@ -104,6 +107,7 @@ struct NewSessionHeading: View {
                 // A machine named by hand starts there and is not remembered (#5375).
                 if let key = project.folders.first(where: { $0 == summary.key && $0.host == picked })
                     ?? project.folders.first(where: { $0.host == picked }) {
+                    machineOS.wrappedValue = nil
                     nameMachine(key)
                     move(key)
                 }
@@ -112,9 +116,42 @@ struct NewSessionHeading: View {
             .fixedSize()
             .help(AutoMachine.offWords(pick) ?? "Start the session on another machine")
             // Asked again when the project, the machine or the runtime moves (#5375).
-            .task(id: "\(ownsDraft)|\(summary.key.stored)|\(model.draftProjectID ?? "")|\(model.draftAutoMachineRuntime ?? "")|"
+            .task(id: "\(ownsDraft)|\(summary.key.stored)|\(model.draftProjectID ?? "")|\(model.draftAutoMachineRuntime ?? "")|\(os ?? "")|"
                   + project.folders.map { model.hostUnreachable($0.host) ? "0" : "1" }.joined()) {
                 if ownsDraft { await model.refreshDraftAutoMachine() }
+            }
+            if onAuto, ownsDraft { operatingSystemPicker(pick) }
+        }
+    }
+
+    private var machineOS: Binding<String?> {
+        @Bindable var model = model
+        return startsInBackground ? $model.backgroundMachineOS : $model.draftMachineOS
+    }
+
+    @ViewBuilder
+    private func operatingSystemPicker(_ pick: DaemonAPI.AutoMachinePick?) -> some View {
+        let reported = model.controlPlaneMachineOS
+        let selected = machineOS.wrappedValue
+        let options = ["darwin", "linux", "windows"].filter { reported.contains($0) || $0 == selected }
+        if !options.isEmpty {
+            Picker("Operating system", selection: machineOS) {
+                Text("Any").tag(String?.none)
+                ForEach(options, id: \.self) { os in
+                    Text(MachineListChoice.osTitle(os)).tag(Optional(os))
+                }
+            }
+            .pickerStyle(.segmented)
+            .fixedSize()
+        }
+        if let text = pick?.text {
+            if pick?.none != nil {
+                PaneBanner(tone: .attention, text) {
+                    Button("Add a Machine…") { requests.folderSheet = .addMachine }
+                    Button("Choose Any") { machineOS.wrappedValue = nil }
+                }
+            } else {
+                Text(text).appText(.supporting).foregroundStyle(.secondary)
             }
         }
     }
