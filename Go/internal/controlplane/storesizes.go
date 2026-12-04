@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"slices"
 	"strings"
 	"time"
 	"unicode/utf8"
@@ -181,28 +182,9 @@ func (s *Service) sendStoreSizes(ctx context.Context, user string, sent wire.Cli
 	if user == "" {
 		return fail(notPermitted, "Only a person's client sends its store sizes.")
 	}
-	if len(sent.Stores) > storesizes.MostPage {
-		return fail(invalidParams, "Send at most %d stores.", storesizes.MostPage)
-	}
-	declared := map[string]bool{}
-	for _, r := range storesizes.Catalogue(wire.StoreOwnerClient) {
-		declared[r.ID] = true
-	}
-	for _, c := range sent.Stores {
-		if !declared[c.ID] {
-			return fail(invalidParams, "%q is not a client store.", c.ID)
-		}
-		for _, n := range []*int64{c.Bytes, c.Records, c.LargestBytes, c.LargestRecords} {
-			if n != nil && *n < 0 {
-				return fail(invalidParams, "A size or count of %s is less than 0.", c.ID)
-			}
-		}
-		if c.Why != nil && utf8.RuneCountInString(*c.Why) > clientStoreWhyMost {
-			return fail(invalidParams, "Say why %s is not measured in at most %d characters.", c.ID, clientStoreWhyMost)
-		}
-		if c.Why == nil && c.Bytes == nil && c.Records == nil {
-			return fail(invalidParams, "Send a size, a count or why %s is not measured.", c.ID)
-		}
+	declared, err := checkClientStoreSizes(sent)
+	if err != nil {
+		return err
 	}
 	kept, object, err := s.readClientStoreSizes(ctx, user)
 	if err != nil {
@@ -238,4 +220,31 @@ func (s *Service) sendStoreSizes(ctx context.Context, user string, sent wire.Cli
 		return fail(storeUnavailable, "The store sizes could not be kept: %v", err)
 	}
 	return nil
+}
+
+// checkClientStoreSizes refuses a send that is not a measurement of client stores; else it is the
+// client stores declared.
+func checkClientStoreSizes(sent wire.ClientStoreSizes) (map[string]bool, error) {
+	if len(sent.Stores) > storesizes.MostPage {
+		return nil, fail(invalidParams, "Send at most %d stores.", storesizes.MostPage)
+	}
+	declared := map[string]bool{}
+	for _, r := range storesizes.Catalogue(wire.StoreOwnerClient) {
+		declared[r.ID] = true
+	}
+	for _, c := range sent.Stores {
+		if !declared[c.ID] {
+			return nil, fail(invalidParams, "%q is not a client store.", c.ID)
+		}
+		if slices.ContainsFunc([]*int64{c.Bytes, c.Records, c.LargestBytes, c.LargestRecords}, func(n *int64) bool { return n != nil && *n < 0 }) {
+			return nil, fail(invalidParams, "A size or count of %s is less than 0.", c.ID)
+		}
+		if c.Why != nil && utf8.RuneCountInString(*c.Why) > clientStoreWhyMost {
+			return nil, fail(invalidParams, "Say why %s is not measured in at most %d characters.", c.ID, clientStoreWhyMost)
+		}
+		if c.Why == nil && c.Bytes == nil && c.Records == nil {
+			return nil, fail(invalidParams, "Send a size, a count or why %s is not measured.", c.ID)
+		}
+	}
+	return declared, nil
 }
