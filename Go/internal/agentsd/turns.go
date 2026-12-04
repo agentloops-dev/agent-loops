@@ -908,7 +908,6 @@ func (l *live) turn() bool {
 	}
 	if a.Purpose == nil && d.flagOn(summaryFlag) {
 		l.beginSummaryTurn(turnEntry)
-		defer l.beginSummaryTurn("")
 		defer l.endSitrepRequest(q.ID)
 		bs = append([]wire.ContentBlock{textBlock("Call update_session_summary with turn " + string(turnEntry) + sitrepBrief)}, bs...)
 	}
