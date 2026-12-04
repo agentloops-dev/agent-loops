@@ -223,7 +223,7 @@ func (d *Daemon) change(id wire.UUID, edit func(a *wire.Agent)) *wire.Agent {
 }
 
 // changeFromArchive is change for the one edit that may take an agent out of the archive:
-// an unarchive, or a turn's words sent to an archived agent (moveState, #1611).
+// an unarchive (#1611, #8388).
 func (d *Daemon) changeFromArchive(id wire.UUID, edit func(a *wire.Agent)) *wire.Agent {
 	return d.writeChange(id, true, true, edit)
 }
@@ -890,7 +890,16 @@ func (l *live) turn() bool {
 	}
 	l.forgetTools()
 	l.holdBlockForTurn(from)
-	d.moveState(l.id, wire.AgentStateRunning, true, nil)
+	if hook := d.turnGoesRunning; hook != nil {
+		hook(l.id)
+	}
+	d.setState(l.id, wire.AgentStateRunning)
+	// Archived after the turn read it, before halt ended its context (#8388): the archive
+	// stands, and the turn ends as a stop while it got ready.
+	if cur := d.Store.Agent(l.id); cur == nil || cur.State == wire.AgentStateArchived {
+		d.end(l, wire.AgentStateStopped, wire.EndedReasonCancelled)
+		return false
+	}
 	bs = l.turnPrefaceBlocks(bs, q, branch)
 	l.noticeTurn.Store(nil)
 	if notices.text != "" {
@@ -1373,20 +1382,16 @@ func acpBlocks(bs []wire.ContentBlock) []sdk.ContentBlock {
 // answered mid-turn (waiting on the person, then running again) keeps the turn's report:
 // a block reported before the card is still how the turn ends (#1432).
 func (d *Daemon) setState(id wire.UUID, s wire.AgentState) {
-	d.moveState(id, s, false, nil)
+	d.moveState(id, s, nil)
 }
 
-// moveState is setState; only a turn's words sent to an archived agent take it out of the
-// archive (unarchive): a card or an answer in a turn its archive cut off leaves it there
-// (#1611). With from, it moves only an agent in that state, in the same change (#6367).
-func (d *Daemon) moveState(id wire.UUID, s wire.AgentState, fromArchive bool, from *wire.AgentState) {
+// moveState is setState. It never takes an agent out of the archive: only unarchive does
+// (#1611, #8388), so a card, an answer or a turn that began before the archive leaves it
+// there. With from, it moves only an agent in that state, in the same change (#6367).
+func (d *Daemon) moveState(id wire.UUID, s wire.AgentState, from *wire.AgentState) {
 	changed, started := false, false
-	write := d.change
-	if fromArchive {
-		write = d.changeFromArchive
-	}
-	write(id, func(a *wire.Agent) {
-		if a.State == s || a.State == wire.AgentStateArchived && !fromArchive || from != nil && a.State != *from {
+	d.change(id, func(a *wire.Agent) {
+		if a.State == s || a.State == wire.AgentStateArchived || from != nil && a.State != *from {
 			return
 		}
 		changed, started = true, a.State == wire.AgentStateStarting && s == wire.AgentStateRunning
@@ -1394,9 +1399,6 @@ func (d *Daemon) moveState(id wire.UUID, s wire.AgentState, fromArchive bool, fr
 		a.State = s
 		a.EndedReason = nil
 		a.ArchivedReason = nil
-		if fromArchive {
-			a.ArchiveWhy = nil
-		}
 		if s == wire.AgentStateRunning && !answered {
 			a.Report = nil
 			a.RunningTool = nil // a new turn begins thinking (#1902)
