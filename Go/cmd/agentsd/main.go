@@ -427,7 +427,13 @@ func machineHello(cl commandLine, d *agentsd.Daemon) controllink.MachineHello {
 	if home, err := os.UserHomeDir(); err == nil {
 		hello.Control = controlsetup.Address(home)
 		// The key a machine group's member installs sign in with, when it carries a provider (#8093).
-		if key := agentsd.SSHPublicKey(home); key != "" {
+		// AGENTS_TEST_SSH_HOME reads it from a scratch home instead, so a walk's screenshots
+		// show a throwaway key, never the person's own.
+		sshHome := home
+		if scratch := os.Getenv("AGENTS_TEST_SSH_HOME"); scratch != "" {
+			sshHome = scratch
+		}
+		if key := agentsd.SSHPublicKey(sshHome); key != "" {
 			hello.SshPublicKey = &key
 		}
 	}
