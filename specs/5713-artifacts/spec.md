@@ -191,7 +191,7 @@ Policy is on the artifact, or on a project (inherited by each of its artifacts; 
 
 - **Where the daemon's outbox is bounded** (data bound, `HADR`): size cap and what is shown when full. The capture task sets it.
 - **A person's typed edit versions** show as `settled` every 2 s of pause; the thinning rule's default age (N days) is a setting, `thin settled versions after 7 days` proposed.
-- **Index.** Bleve over the head's text layers, in the daemon or the control plane, derived from the store and rebuildable; not decided here (a story).
+- **Index.** Bleve over the head's text layers, in the daemon or the control plane, derived from the store and rebuildable; not decided here (a story). **Decided in #5961:** in the control plane, in memory (`Go/internal/artifacts/search.go`): built from the store at the first search, updated by each put, built again when older than 15 minutes; each hit's record is read again from the store. It takes the name and the text files of each head, at most 64 KiB an artifact and 64 MiB in all; `artifacts/search` answers one project, best first.
 - **Signatures** (cosign) as referrers: not in the epic; the shape leaves room.
 - **Tier** (Alex, 2026-11-15): viewing artifacts is Core; retention and compliance policy is Web only.
 - **Export as an OCI layout** (so `oras`, `skopeo` read it): a possible small task after versions exist; not filed.

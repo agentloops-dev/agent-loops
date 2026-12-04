@@ -42,6 +42,19 @@ public extension DaemonAPI {
         }
     }
 
+    /// artifacts/search (#5961): a project's artifacts whose name or head text matches, best first.
+    struct ArtifactSearchRequest: Codable, Hashable, Sendable {
+        public let topic: String
+        public let text: String
+        public let kind: String?
+
+        public init(topic: String, text: String, kind: String? = nil) {
+            self.topic = topic
+            self.text = text
+            self.kind = kind
+        }
+    }
+
     /// artifacts/owned (#7995): the owned documents that a prompt in this folder can attach.
     struct OwnedDocumentsAsk: Codable, Hashable, Sendable {
         public let folder: URL

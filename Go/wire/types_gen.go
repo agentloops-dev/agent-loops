@@ -1295,6 +1295,17 @@ type ArtifactRestore struct {
 	Branch *string `json:"branch,omitzero"`
 }
 
+// Search one project's artifacts by name and text, best first.
+type ArtifactSearchAsk struct {
+	Topic string `json:"topic"`
+
+	Text string `json:"text"`
+
+	Kind *ArtifactKind `json:"kind,omitzero"`
+
+	Limit *int64 `json:"limit,omitzero"`
+}
+
 // One version: its manifest, as the record and the log say it.
 type ArtifactVersion struct {
 	// Its place in the artifact's log, from 1.

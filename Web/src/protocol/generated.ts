@@ -1199,6 +1199,14 @@ export interface ArtifactRestore {
   branch?: string;
 }
 
+/** Search one project's artifacts by name and text, best first. */
+export interface ArtifactSearchAsk {
+  topic: string;
+  text: string;
+  kind?: ArtifactKind;
+  limit?: number;
+}
+
 /** One version: its manifest, as the record and the log say it. */
 export interface ArtifactVersion {
   /** Its place in the artifact's log, from 1. */
@@ -20658,6 +20666,7 @@ export const Shapes: Record<string, { required: readonly string[]; optional: rea
   ArtifactPut: { required: ["topic", "id", "layers"], optional: ["name", "kind", "labels", "subject", "parents", "capture", "tombstone", "resolutionBranch"] },
   ArtifactPutResult: { required: ["artifact", "version"], optional: ["diverged"] },
   ArtifactRestore: { required: ["ref", "version", "expectedHead"], optional: ["branch"] },
+  ArtifactSearchAsk: { required: ["topic", "text"], optional: ["kind", "limit"] },
   ArtifactVersion: { required: ["number", "digest", "ref", "created", "author"], optional: ["parents", "capture", "tombstone", "layers", "retainUntil", "hold", "enforcement", "lockMode", "branch", "revision"] },
   ArtifactVersionPage: { required: ["versions"], optional: ["next"] },
   ArtifactVersionsAsk: { required: ["ref"], optional: ["before", "limit", "projectScoped", "branch"] },
