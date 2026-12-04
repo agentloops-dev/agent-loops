@@ -25,8 +25,10 @@ struct WindowEnvironmentTests {
         }.joined(separator: "\n")
     }
 
-    private static var declaration: Regex<AnyRegexOutput> { try! Regex(
-        #"(?m)^(?:(?:private|fileprivate|public|internal)\s+)?(struct|final class|class|enum|extension)\s+(\w+)"#) }
+    private static var declaration: Regex<(Substring, Substring, Substring)> {
+        #/^(?:(?:private|fileprivate|public|internal)\s+)?(struct|final class|class|enum|extension)\s+(\w+)/#
+            .anchorsMatchLineEndings()
+    }
 
     /// Each struct's text, by name, from its declaration to the next top-level declaration.
     static func structs(in texts: [String]) -> [String: String] {
@@ -34,8 +36,8 @@ struct WindowEnvironmentTests {
         for raw in texts {
             let text = code(raw)
             let matches = text.matches(of: declaration)
-            for (index, match) in matches.enumerated() where match.output[1].substring == "struct" {
-                guard let name = match.output[2].substring.map(String.init) else { continue }
+            for (index, match) in matches.enumerated() where match.output.1 == "struct" {
+                let name = String(match.output.2)
                 let end = index + 1 < matches.count ? matches[index + 1].range.lowerBound : text.endIndex
                 found[name, default: ""] += String(text[match.range.lowerBound..<end])
             }
@@ -45,13 +47,13 @@ struct WindowEnvironmentTests {
 
     /// A view that reads the frame or the states and would crash without them (not an optional read).
     static func reads(_ text: String) -> Bool {
-        text.contains(try! Regex(#"@Environment\((SidebarFrame|SidebarStates)\.self\)\s+(private\s+)?var\s+\w+\s*\n"#))
+        text.contains(#/@Environment\((SidebarFrame|SidebarStates)\.self\)\s+(private\s+)?var\s+\w+\s*\n/#)
     }
 
     /// A view that gives both, as `.environment(frame)` and `.environment(states)` (or a holder's).
     static func gives(_ text: String) -> Bool {
-        text.contains(try! Regex(#"\.environment\((\w+\.)?frame\)"#))
-            && text.contains(try! Regex(#"\.environment\((\w+\.)?\w*[sS]tates\)"#))
+        text.contains(#/\.environment\((\w+\.)?frame\)/#)
+            && text.contains(#/\.environment\((\w+\.)?\w*[sS]tates\)/#)
     }
 
     /// Each path, from a root to a view that reads, that passes no view that gives; as
@@ -60,10 +62,10 @@ struct WindowEnvironmentTests {
         let readers = Set(structs.filter { reads($0.value) }.keys)
         let givers = Set(structs.filter { gives($0.value) }.keys)
         // A view draws another where the other's name comes before `(` or `{`.
-        let use = try! Regex(#"\b([A-Z]\w*)\s*[({]"#)
+        let use = #/\b([A-Z]\w*)\s*[({]/#
         var edges: [String: [String]] = [:]
         for (name, text) in structs {
-            let used = Set(text.matches(of: use).compactMap { $0.output[1].substring.map(String.init) })
+            let used = Set(text.matches(of: use).map { String($0.output.1) })
             edges[name] = used.filter { $0 != name && structs[$0] != nil }.sorted()
         }
         var paths: [String] = []
@@ -128,7 +130,8 @@ struct WindowEnvironmentTests {
         }
         let found = Self.structs(in: texts)
         let app = Self.code(try String(contentsOf: base.appending(path: "AgentsApp.swift"), encoding: .utf8))
-        let roots = found.keys.filter { app.contains(try! Regex(#"\b"# + $0 + #"\("#)) }
+        let named = Set(app.matches(of: #/\b([A-Z]\w*)\(/#).map { String($0.output.1) })
+        let roots = found.keys.filter { named.contains($0) }
         #expect(roots.contains("DashboardWindow"), "the scan no longer finds the windows in AgentsApp")
         #expect(found.values.contains(where: Self.reads), "the scan no longer finds a view that reads SidebarFrame")
         #expect(Self.unsafePaths(structs: found, roots: roots) == [])
