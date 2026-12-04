@@ -10693,6 +10693,9 @@ type MachineHello struct {
 
 	// Where this machine's own control plane serves, when its install gave it the control role (agentsd install --control, #6610, #7313). Absent when it has none, and from an older host.
 	Control *MachineControlAddress `json:"control,omitzero"`
+
+	// The public half of the key this machine's own ssh signs in with (~/.ssh/id_ed25519.pub and the like), one OpenSSH line, so a machine group's pool template can let it in for member installs (#8093). Absent when it has none, and from an older host.
+	SshPublicKey *string `json:"sshPublicKey,omitzero"`
 }
 
 // The control plane's answer to machine/hello (#4100): what it can do, so the host asks only what it answers, such as machine/accounts with machine.accounts/1. An older control plane answers {}: no list, so the host asks it nothing new.
@@ -14769,6 +14772,9 @@ type ProviderSummary struct {
 
 	// It is connected with OAuth (#6072), not a pasted token: whose account, and whether the connection still works. Absent for a pasted token.
 	Oauth *ProviderOAuth `json:"oauth,omitzero"`
+
+	// The ssh public key of the machine that carries it, as that machine said in its last hello (#8093): its machine groups' member installs sign in with it, so the pool template must let it in. Absent when that machine has no key, and from an older machine or control plane.
+	MachineSSHPublicKey *string `json:"machineSSHPublicKey,omitzero"`
 }
 
 // providers/deleteWorkspace (#4610): one of a provider's workspaces that no machine is linked to.

@@ -213,6 +213,19 @@ func (h MachineRecord) HasRole(role string) bool {
 	return slices.Contains(h.Roles, role)
 }
 
+// SSHPublicKeyExtra is where a machine's record keeps the ssh public key of its last hello
+// (#8093).
+const SSHPublicKeyExtra = "sshPublicKey"
+
+// SSHPublicKey is the ssh public key the machine said in its last hello, or "" (#8093).
+func (h MachineRecord) SSHPublicKey() string {
+	var key string
+	if raw, ok := h.Extra[SSHPublicKeyExtra]; !ok || json.Unmarshal(raw, &key) != nil {
+		return ""
+	}
+	return key
+}
+
 // ControlOnly says the machine runs the control plane and no agents. Its host, when one
 // joined with the control role alone (#7314), links only for the store copy and the handover.
 func (h MachineRecord) ControlOnly() bool { return !h.HasRole(RoleAgents) }
