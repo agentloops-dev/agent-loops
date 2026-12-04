@@ -291,7 +291,10 @@ struct FolderListView: View {
                     }
                     // The Machines page (#5567): every machine, with a search, filters and actions on many.
                     // Past seven machines it says how many there are (#5286).
-                    Text(rows.bounded ? MachinesGroup.allTitle(rows.total) : "All Machines").activityIcon("list.bullet.rectangle")
+                    let making = model.machinesBeingMade + model.machinesMaking.count
+                    let total = max(rows.total, (model.controlPlaneMachineTotal ?? 0) + making)
+                    Text(total > rows.machines.count + rows.making ? MachinesGroup.allTitle(total) : "All Machines")
+                        .activityIcon("list.bullet.rectangle")
                         .help("Every machine: search, filter, and start, stop or delete many at once")
                         .appText(.supporting).sidebarInk(.allMachines).tag(SidebarItem.allMachines)
                 } header: {
