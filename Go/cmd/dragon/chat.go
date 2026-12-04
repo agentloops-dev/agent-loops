@@ -101,7 +101,7 @@ func openTerminal() (terminal, func(), error) {
 		return t, func() {}, nil
 	}
 	t.raw = true
-	t.askTheme = t.st.on && os.Getenv("LOOPS_THEME") == "" && os.Getenv("COLORFGBG") == ""
+	t.askTheme = t.st.on && dragonEnv(os.Getenv, "THEME") == "" && os.Getenv("COLORFGBG") == ""
 	keys := make(chan key, 64)
 	go func() {
 		var kr keyReader

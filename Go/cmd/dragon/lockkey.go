@@ -15,7 +15,7 @@ import (
 // A terminal's key in its person's machine lock (#6563): one for each pairing, by the client
 // id the control plane knows it by, so a new pairing is a new device. On a Mac it is in the
 // Keychain (lockkey_darwin.go), where only dragon reads it; elsewhere, and with
-// LOOPS_KEY_FILES=1 (a pairing copied to CI), a file of mode 0600 under
+// DRAGON_KEY_FILES=1 (a pairing copied to CI), a file of mode 0600 under
 // ~/.config/dragon/lock-keys. The key is P-256, kept as its raw 32-byte scalar.
 
 // lockKeyStore keeps the keys; a test replaces lockKeys with files under its own folder.
@@ -28,7 +28,7 @@ type lockKeyStore interface {
 var lockKeys = pickLockKeys()
 
 func pickLockKeys() lockKeyStore {
-	if os.Getenv("LOOPS_KEY_FILES") == "1" {
+	if dragonEnv(os.Getenv, "KEY_FILES") == "1" {
 		return fileLockKeys{}
 	}
 	return platformLockKeys()

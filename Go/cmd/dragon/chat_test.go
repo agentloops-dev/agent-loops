@@ -167,6 +167,9 @@ func TestColourIsTheDesignTokensOnlyOnATerminalAndNeverWithNoColor(t *testing.T)
 	if got := full.paint(roleBrand, "x"); got != "\x1b[38;2;26;82;192mx\x1b[39m" {
 		t.Fatalf("the accent is the token's light #1a52c0: %q", got)
 	}
+	if s := detectStyle(true, env(map[string]string{"DRAGON_THEME": "dark", "LOOPS_THEME": "light"})); !s.dark {
+		t.Fatal("DRAGON_THEME takes precedence over LOOPS_THEME")
+	}
 	cubed := detectStyle(true, env(map[string]string{"COLORFGBG": "15;0"}))
 	if !cubed.dark || cubed.full {
 		t.Fatalf("COLORFGBG 15;0 is a dark background, with no COLORTERM the 256 colours: %+v", cubed)

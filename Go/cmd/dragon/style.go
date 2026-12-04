@@ -57,11 +57,11 @@ func styleOf(w io.Writer) style {
 	return detectStyle(ok && term.IsTerminal(int(f.Fd())), osEnv)
 }
 
-// darkBackground reads LOOPS_THEME (light or dark), else COLORFGBG ("15;0": the background
+// darkBackground reads DRAGON_THEME (light or dark), else COLORFGBG ("15;0": the background
 // is the last number, 0 to 6 and 8 dark), else takes a dark background, as most terminals
 // that agents run in have. The live session asks the terminal itself (askBackground).
 func darkBackground(env func(string) string) bool {
-	switch strings.ToLower(env("LOOPS_THEME")) {
+	switch strings.ToLower(dragonEnv(env, "THEME")) {
 	case "light":
 		return false
 	case "dark":

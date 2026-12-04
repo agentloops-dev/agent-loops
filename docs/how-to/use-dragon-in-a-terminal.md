@@ -222,11 +222,11 @@ has the folder, and the runner only starts it and follows it.
    with no public address is not available from a hosted runner. See
    [Run the control plane in the cloud](run-the-control-plane-in-the-cloud.md).
 2. On your computer, pair `dragon` one time for CI only, with its own configuration
-   directory. `LOOPS_KEY_FILES=1` keeps its machine lock key in a file of that directory,
+   directory. `DRAGON_KEY_FILES=1` keeps its machine lock key in a file of that directory,
    not in the Keychain. When it shows the digits, approve it on another device:
 
    ```sh
-   export LOOPS_KEY_FILES=1 XDG_CONFIG_HOME=$(mktemp -d)
+   export DRAGON_KEY_FILES=1 XDG_CONFIG_HOME=$(mktemp -d)
    dragon auth login '<the code>' && tar -C "$XDG_CONFIG_HOME" -cz dragon | base64
    ```
 
@@ -235,7 +235,7 @@ has the folder, and the runner only starts it and follows it.
 4. In the job, write the files and run print mode, with the machine and the folder named:
 
    ```sh
-   export LOOPS_KEY_FILES=1 XDG_CONFIG_HOME="$RUNNER_TEMP/dragon-config"
+   export DRAGON_KEY_FILES=1 XDG_CONFIG_HOME="$RUNNER_TEMP/dragon-config"
    mkdir -p "$XDG_CONFIG_HOME"
    printf '%s' "$LOOPS_CONFIG" | base64 -d | tar -C "$XDG_CONFIG_HOME" -xz
    dragon -p --machine build-mac --folder my-app --on-ask=fail --timeout 30m \

@@ -33,7 +33,8 @@ func TestReadHostsMovesLegacyPairingAndLockKey(t *testing.T) {
 			t.Fatalf("load migrated key: found=%t, %v", ok, err)
 		}
 	}
-	if _, err := os.Stat(legacy); !os.IsNotExist(err) {
-		t.Fatalf("old configuration directory: %v", err)
+	target, err := os.Readlink(legacy)
+	if err != nil || target != "dragon" {
+		t.Fatalf("old configuration directory: %q, %v", target, err)
 	}
 }

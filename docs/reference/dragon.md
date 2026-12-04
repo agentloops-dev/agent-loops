@@ -188,7 +188,7 @@ The chat has colour only on a terminal.
 |---|---|
 | `NO_COLOR` | When it is set, no colour. `TERM=dumb` also gives no colour. |
 | `COLORTERM` | `truecolor` or `24bit`: 24-bit colour. Otherwise, the nearest of 256 colours. |
-| `LOOPS_THEME` | `light` or `dark`: the palette. When it is not set, `dragon` reads `COLORFGBG`, or asks the terminal for its background. |
+| `DRAGON_THEME` | `light` or `dark`: the palette. When it is not set, `dragon` reads `COLORFGBG`, or asks the terminal for its background. |
 
 ## The machine lock
 
@@ -206,7 +206,7 @@ When the link comes back after a loss, it does not ask either.
 
 | Variable | What it does |
 |---|---|
-| `LOOPS_KEY_FILES` | `1`: the machine lock key is in a file in `lock-keys/` beside `hosts.json`, also on a Mac. For a pairing that you copy to CI. |
+| `DRAGON_KEY_FILES` | `1`: the machine lock key is in a file in `lock-keys/` beside `hosts.json`, also on a Mac. For a pairing that you copy to CI. |
 
 ## What it keeps
 
@@ -214,11 +214,15 @@ When the link comes back after a loss, it does not ask either.
 |---|---|
 | `~/.config/dragon/hosts.json` | The pairing: one entry for each control plane, with its key, and the head of your machine lock that it saw last. Mode 0600. With `XDG_CONFIG_HOME` set, it is `$XDG_CONFIG_HOME/dragon/hosts.json`. It keeps at most 20 control planes: `dragon auth login` refuses one more, until you unpair from one with `dragon auth logout --control`. It is not in `~/.agents`, because a pairing is for one terminal and a sync of `~/.agents` would copy it. |
 | The Keychain, `dev.agentloops.loops.lock` | On a Mac, the machine lock key of each pairing. Only `dragon` reads it. |
-| `~/.config/dragon/lock-keys/<client>.key` | On Linux, or with `LOOPS_KEY_FILES=1`, the machine lock key of each pairing. Mode 0600. |
+| `~/.config/dragon/lock-keys/<client>.key` | On Linux, or with `DRAGON_KEY_FILES=1`, the machine lock key of each pairing. Mode 0600. |
 
 On the first command that reads a pairing, `dragon` moves the old `loops` configuration
 directory to `dragon` if the new directory does not exist. It moves the pairings, lock pins
-and file-based lock keys together. On a Mac it uses the same Keychain items.
+and file-based lock keys together. A link at the old path lets an older command use the
+same files. On a Mac it uses the same Keychain items.
+
+The command also reads `LOOPS_THEME` and `LOOPS_KEY_FILES` during the transition.
+The new variable takes precedence when set to a non-empty value.
 
 `dragon` keeps no other file and no copy of your sessions. A session that it starts says
 that it started from the command line (`startedVia`: `cli`, or `cli-print` in print mode

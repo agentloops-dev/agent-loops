@@ -91,7 +91,13 @@ func migrateConfig() error {
 	}
 	old := filepath.Join(filepath.Dir(dir), "loops")
 	err := os.Rename(old, dir)
-	if err == nil || errors.Is(err, fs.ErrNotExist) {
+	if err == nil {
+		// An older binary can still read and update the same state after rollback.
+		// Leave any entry another process put at the old path since the move.
+		_ = os.Symlink(filepath.Base(dir), old)
+		return nil
+	}
+	if errors.Is(err, fs.ErrNotExist) {
 		return nil
 	}
 	if info, statErr := os.Stat(dir); statErr == nil && info.IsDir() {

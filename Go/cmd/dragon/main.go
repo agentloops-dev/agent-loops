@@ -144,6 +144,14 @@ func main() {
 	os.Exit(codeOf(err))
 }
 
+// dragonEnv keeps old shell and CI settings working during the rename.
+func dragonEnv(get func(string) string, name string) string {
+	if value := get("DRAGON_" + name); value != "" {
+		return value
+	}
+	return get("LOOPS_" + name)
+}
+
 // dial is the paired control plane's socket; it keeps a key the control plane rotated. A
 // terminal that is not in its machine lock yet asks to join it first (#6563).
 func dial(ctx context.Context, o *options) (*controllink.Session, error) {
