@@ -134,8 +134,8 @@ func (r Row) size(m Measure, measured bool, now time.Time, staleAfter time.Durat
 	}
 	why := r.Why
 	switch {
-	case why == "" && r.Owner == wire.StoreOwnerClient:
-		why = "A client does not send its measurements."
+	case why == "" && r.Owner == wire.StoreOwnerClient && !measured:
+		why = "None of your apps has sent its measurement yet."
 	case why == "" && !measured:
 		why = "Not measured yet."
 	case why == "":

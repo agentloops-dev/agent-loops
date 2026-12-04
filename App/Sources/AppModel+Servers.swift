@@ -97,6 +97,12 @@ extension AppModel {
                     // A notice the window missed, read again while connected (#6625).
                     let lockWatch = Task { [lock = self?.lock] in await lock?.watch(control) }
                     defer { lockWatch.cancel() }
+                    // This Mac's own store sizes, for Reports ▸ Store sizes (#7204).
+                    let caches: [(id: String, cache: (any CacheStore)?)] = [
+                        ("client.local-copy", self?.localCopy?.copy), ("client.work-cache", self?.workCache),
+                    ]
+                    let sizesWatch = Task { await ClientStoreReport.keepSending(on: control) { await ClientStoreReport.measure(caches: caches) } }
+                    defer { sizesWatch.cancel() }
                     // Status ▸ Secrets and Accounts' rows say when the newest operation was (#4161).
                     // Read before the machines are reached: what the control plane keeps, a
                     // machine has from it, and gets no call of its own from here (#5573).
