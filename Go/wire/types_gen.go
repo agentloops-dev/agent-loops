@@ -1594,10 +1594,11 @@ const AutoFieldPermission AutoField = "permission"
 const AutoFieldPermissionRequests AutoField = "permissionRequests"
 const AutoFieldSandbox AutoField = "sandbox"
 
-// Why no machine fits: none has the project, none has the runtime installed and signed in, or every machine with the project is offline.
+// Why no machine fits: none has the project, none with the project runs the os asked for (#8196; text names the ones that do), none has the runtime installed and signed in, or every machine with the project is offline.
 type AutoMachineNone string
 
 const AutoMachineNoneNoFolder AutoMachineNone = "noFolder"
+const AutoMachineNoneNoOS AutoMachineNone = "noOS"
 const AutoMachineNoneNoRuntime AutoMachineNone = "noRuntime"
 const AutoMachineNoneOffline AutoMachineNone = "offline"
 
@@ -1607,6 +1608,9 @@ type AutoMachinePick struct {
 	Machine *MachineRef `json:"machine,omitzero"`
 
 	MachineName *string `json:"machineName,omitzero"`
+
+	// The chosen machine's operating system, when known (#8196). An asker that gave os checks it: a control plane older than #8196 ignores os and leaves this out.
+	Os *MachineOS `json:"os,omitzero"`
 
 	// The tier the pick came from.
 	Tier *CapacityLevel `json:"tier,omitzero"`
@@ -1644,6 +1648,9 @@ type AutoMachineRequest struct {
 	Project string `json:"project"`
 
 	RuntimeID string `json:"runtimeID"`
+
+	// Optional (#8196): only machines with this operating system, darwin, linux or windows (macos and macOS are darwin). Absent: any machine, as before. A machine whose os is not known never matches.
+	Os *string `json:"os,omitzero"`
 }
 
 // One cell of Settings ▸ Agent Runtimes ▸ Auto ▸ Mappings (#2658): what a level is on one runtime. native is absent when the runtime cannot honour the level.

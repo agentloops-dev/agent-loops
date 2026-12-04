@@ -308,6 +308,9 @@ func (d *Daemon) startSession(caller wire.UUID, args map[string]json.RawMessage)
 			return "", Invalid("Nothing was started: %s", why)
 		}
 	}
+	if err := checkAutoOS(args); err != nil {
+		return "", err
+	}
 	// Another machine has runtimes, folders and limits of its own (#2887).
 	if onMachine(args) != "" {
 		r := withPriority(withEffort(helperRequest(runtimeID, "", prompt, model, mode, nil, labels), effortID, effort), priority)
@@ -897,6 +900,9 @@ func (d *Daemon) startAutoHelper(me *wire.Agent, args map[string]json.RawMessage
 		}
 		return "", Invalid("Nothing was started: %s would let it do more without asking than you may (%s). Name no mode and it takes yours.",
 			permissionWord(*levels.Permission), ownWords)
+	}
+	if err := checkAutoOS(args); err != nil {
+		return "", err
 	}
 	if onMachine(args) != "" {
 		r := helperRequest(autoRuntimeID, "", prompt, "", nil, nil, labels)

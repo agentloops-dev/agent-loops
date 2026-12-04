@@ -1471,11 +1471,13 @@ export type AutoField =
   | "sandbox";
 
 /**
- * Why no machine fits: none has the project, none has the runtime installed and signed in, or every
- * machine with the project is offline.
+ * Why no machine fits: none has the project, none with the project runs the os asked for (#8196;
+ * text names the ones that do), none has the runtime installed and signed in, or every machine with
+ * the project is offline.
  */
 export type AutoMachineNone =
   | "noFolder"
+  | "noOS"
   | "noRuntime"
   | "offline";
 
@@ -1488,6 +1490,11 @@ export interface AutoMachinePick {
   /** The machine chosen; absent when none fits. */
   machine?: MachineRef;
   machineName?: string;
+  /**
+   * The chosen machine's operating system, when known (#8196). An asker that gave os checks it: a
+   * control plane older than #8196 ignores os and leaves this out.
+   */
+  os?: MachineOS;
   /** The tier the pick came from. */
   tier?: CapacityLevel;
   reason?: AutoMachineReason;
@@ -1528,6 +1535,12 @@ export interface AutoMachineRequest {
   /** The project id. */
   project: string;
   runtimeID: string;
+  /**
+   * Optional (#8196): only machines with this operating system, darwin, linux or windows (macos and
+   * macOS are darwin). Absent: any machine, as before. A machine whose os is not known never
+   * matches.
+   */
+  os?: string;
 }
 
 /**
@@ -20655,8 +20668,8 @@ export const Shapes: Record<string, { required: readonly string[]; optional: rea
   AuditSinksState: { required: ["sinks"], optional: [] },
   AuthStatus: { required: ["kind", "label"], optional: [] },
   AuthenticateRequest: { required: ["runtimeID", "methodID"], optional: ["accountID"] },
-  AutoMachinePick: { required: [], optional: ["machine", "machineName", "tier", "reason", "loadPerCore", "commit", "text", "none", "offline", "single"] },
-  AutoMachineRequest: { required: ["project", "runtimeID"], optional: [] },
+  AutoMachinePick: { required: [], optional: ["machine", "machineName", "os", "tier", "reason", "loadPerCore", "commit", "text", "none", "offline", "single"] },
+  AutoMachineRequest: { required: ["project", "runtimeID"], optional: ["os"] },
   AutoMapping: { required: ["runtimeID", "field", "level", "words", "mark"], optional: ["native", "note"] },
   AutoMappings: { required: ["cells", "choices"], optional: [] },
   AutoNativeChoice: { required: ["runtimeID", "field", "native", "words"], optional: [] },
