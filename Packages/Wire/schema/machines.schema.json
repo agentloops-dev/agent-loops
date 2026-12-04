@@ -2126,6 +2126,14 @@
         "platform": {
           "type": "string"
         },
+        "os": {
+          "$ref": "#/definitions/MachineOS",
+          "description": "Its operating system (#8195). Absent from an older host: the control plane reads it from platform."
+        },
+        "arch": {
+          "$ref": "#/definitions/MachineArch",
+          "description": "Its CPU architecture (#8195), as os."
+        },
         "version": {
           "type": "string"
         },
@@ -2155,6 +2163,14 @@
         "machineID"
       ],
       "additionalProperties": false
+    },
+    "MachineArch": {
+      "type": "string",
+      "description": "A machine's CPU architecture (#8195), as Go's GOARCH names it. aarch64 is arm64; x86_64, x86-64 and x64 are amd64.",
+      "enum": [
+        "arm64",
+        "amd64"
+      ]
     },
     "MachineClient": {
       "type": "object",
@@ -3048,6 +3064,14 @@
         "platform": {
           "type": "string"
         },
+        "os": {
+          "$ref": "#/definitions/MachineOS",
+          "description": "Its operating system (#8195). Absent from an older host: the control plane reads it from platform."
+        },
+        "arch": {
+          "$ref": "#/definitions/MachineArch",
+          "description": "Its CPU architecture (#8195), as os."
+        },
         "machineID": {
           "type": "string"
         },
@@ -3321,6 +3345,15 @@
         "error"
       ],
       "additionalProperties": false
+    },
+    "MachineOS": {
+      "type": "string",
+      "description": "A machine's operating system (#8195), as Go's GOOS names it. On input macos is accepted as darwin.",
+      "enum": [
+        "darwin",
+        "linux",
+        "windows"
+      ]
     },
     "MachineOptions": {
       "type": "object",

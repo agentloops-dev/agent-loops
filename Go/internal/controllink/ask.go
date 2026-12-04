@@ -44,7 +44,7 @@ func AskToJoin(ctx context.Context, root string, ask JoinAsk, private []byte, he
 	if hello.Name != nil {
 		name = *hello.Name
 	}
-	body, _ := json.Marshal(wire.MachineJoinAsk{Name: name, Platform: hello.Platform, Version: &hello.Version,
+	body, _ := json.Marshal(wire.MachineJoinAsk{Name: name, Platform: hello.Platform, Os: hello.Os, Arch: hello.Arch, Version: &hello.Version,
 		PublicKey: pub, MachineID: &hello.MachineID, Person: &ask.Person})
 	var ticket wire.MachineJoinTicket
 	if err := callJSON(ctx, client, http.MethodPost, base+"/v1/join", body, &ticket); err != nil {
