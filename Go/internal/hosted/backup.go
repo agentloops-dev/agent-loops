@@ -76,6 +76,7 @@ type backupCopy struct {
 	backup, id string // the backup's folder's name, and the account
 	at         time.Time
 	whole      bool
+	bytes      int64
 }
 
 // PruneBackups takes the backups beside dir, dir among them, under their bounds (#3123, #6787):
@@ -192,6 +193,7 @@ func backupCopies(parent, name string) []backupCopy {
 			if err != nil || !fi.Mode().IsRegular() || f.Name() != "account.json" && f.Name() != "records.jsonl" && !strings.HasPrefix(f.Name(), ".records-") {
 				return nil
 			}
+			c.bytes += fi.Size()
 			has[f.Name()] = true
 			if fi.ModTime().After(c.at) {
 				c.at = fi.ModTime()
