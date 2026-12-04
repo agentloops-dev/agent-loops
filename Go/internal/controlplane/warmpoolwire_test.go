@@ -143,6 +143,20 @@ func TestAPoolMachineIsReadyWithItsProjectsAndAClaimRunsTheRest(t *testing.T) {
 	if stage() != stageReady {
 		t.Fatal("not ready with its projects")
 	}
+	// #7109: a pool machine takes no schedule, before its claim or while the claim's steps run.
+	takesSchedule := func(at time.Time) bool {
+		t.Helper()
+		claim := wire.WorkflowClaim{Workflow: "~/daily-checks", Trigger: wire.ScheduleTriggerID(at)}
+		got, err := p.s.claimRun(ctx, made, claim, at)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return got.Won
+	}
+	start := time.Now().Truncate(time.Minute)
+	if takesSchedule(start) {
+		t.Fatal("a ready machine still in its pool took a schedule")
+	}
 
 	host, err := b.Bind(p.s.localOwner(), "do-1", "ws-1", nil, []string{"prj-app"})
 	if err != nil || host != made {
@@ -151,6 +165,9 @@ func TestAPoolMachineIsReadyWithItsProjectsAndAClaimRunsTheRest(t *testing.T) {
 	// The claim took it out of its pool.
 	if _, err := p.s.pools.takeMachine(ctx, pool.ID, "ws-1"); err != nil {
 		t.Fatal(err)
+	}
+	if takesSchedule(start.Add(time.Minute)) {
+		t.Fatal("a claimed machine took a schedule before its set-up was done")
 	}
 	for _, id := range setupSteps[5:] {
 		work = ask()
@@ -169,6 +186,9 @@ func TestAPoolMachineIsReadyWithItsProjectsAndAClaimRunsTheRest(t *testing.T) {
 	}
 	if work = ask(); !work.Done || b.ReadyAt(made) == nil {
 		t.Fatalf("the claimed machine is not ready: %+v", work)
+	}
+	if !takesSchedule(start.Add(2 * time.Minute)) {
+		t.Fatal("the claimed machine took no schedule once its set-up was done")
 	}
 	for i, step := range p.s.machineSetup(ctx, made).Steps {
 		if step.State != wire.MachineSetupStateDone || (i < 5) != (step.FromPool != nil && *step.FromPool) {

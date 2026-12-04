@@ -77,9 +77,8 @@ func (b poolsBackend) Bind(person, provider, workspace string, stopWhenIdle *int
 	if host == nil {
 		return "", fmt.Errorf("the machine has not joined")
 	}
-	if err := b.s.providers.PoolBind(host.ID, person, stopWhenIdle); err != nil {
-		return "", err
-	}
+	// The set-up is marked not ready before the machine is the person's, so it takes none of
+	// their schedules while its claim's steps run (#7109).
 	_, err := b.s.changeMachineSetup(context.Background(), host.ID, true, func(st *storedSetup) error {
 		for i := range st.Steps {
 			if !claimSteps[st.Steps[i].ID] {
@@ -93,6 +92,9 @@ func (b poolsBackend) Bind(person, provider, workspace string, stopWhenIdle *int
 		return nil
 	})
 	if err != nil {
+		return "", err
+	}
+	if err := b.s.providers.PoolBind(host.ID, person, stopWhenIdle); err != nil {
 		return "", err
 	}
 	b.s.setupChanged(context.Background(), host.ID)
