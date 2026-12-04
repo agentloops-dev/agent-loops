@@ -110,7 +110,9 @@ lineage, M = members of a lane, K = old leads or epics brought in, H = machines 
    open; **Refresh** took the row away but did not name it, as lane 00 has two pages
    (#8446). A member whose lead is on another machine shows only a disabled button (#8448).
 
-## Findings (children of #7946)
+## Findings (follow-up epic #8450)
+
+Filed as children of #7946. The lead then moved them to the follow-up epic #8450, which #7946 blocks.
 
 None is critical or high: nothing makes a page slow at the data model's volume (the
 worst lane board is about 80 ms), no path calls the forge, and no lead is lost or
