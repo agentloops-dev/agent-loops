@@ -99,3 +99,4 @@ What agents learnt about this repo: its code, tools, process and decisions. One 
 - [Scratch server host on the Mac](scratch-server-host-on-the-mac.md) — a second agentsd as a server by a Go overlay; a fake HOME alone raises a Keychain dialog
 - [autopilot-lead-restart](autopilot-lead-restart.md) — Autopilot replaces a stalled lead; cancelled = person's stop, never restarted
 - [Second scratch host by a second root](second-scratch-host-by-a-second-root.md) — an online second machine for a walk: agentsd on its own root, real HOME, --control-code + --host-name; set-up records are store files (#7558)
+- [Control calls through the scratch web page](control-calls-through-the-scratch-web-page.md) — rpc.py reaches only the host; send providers/add (a preset's api) or machineGroups/* over the paired page's WebSocket
