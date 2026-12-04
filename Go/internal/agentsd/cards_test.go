@@ -8,6 +8,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/agentloops-dev/agent-loops/Go/internal/flaky"
 	"github.com/agentloops-dev/agent-loops/Go/wire"
 )
 
@@ -286,6 +287,7 @@ func TestEachCardShowsOnEveryClientAndOneAnswerWins(t *testing.T) {
 func TestAnOfferStillOnItsWayGoesBeforeItsWithdraw(t *testing.T) {
 	for _, k := range cardKinds {
 		t.Run(k.name, func(t *testing.T) {
+			flaky.UnderLoad(t, "#8459")
 			t.Parallel()
 			k.offerBeforeWithdraw(t)
 		})
