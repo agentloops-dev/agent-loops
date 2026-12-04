@@ -104,9 +104,13 @@ export function needsAPerson(agent: Agent): boolean {
       && ((agent.report !== undefined && outcomeNeedsAPerson(agent.report.outcome)) || waitingForPerson(agent)));
 }
 
+function isMissingOutcome(report: WorkReport | undefined, asked: boolean): boolean {
+  return asked && report === undefined;
+}
+
 /** Agent.endingIsUnaccountedFor: finished, was asked how it went, gave no report. */
 export function endingIsUnaccountedFor(agent: Agent): boolean {
-  return agent.state === "finished" && agent.report === undefined && agent.outcomeAsked === true;
+  return agent.state === "finished" && isMissingOutcome(agent.report, agent.outcomeAsked === true);
 }
 
 function settled(wantsAPerson: boolean, report: WorkReport | undefined, waitingOnEvents: boolean): AgentGroup {
@@ -130,7 +134,7 @@ export function groupOf(agent: Agent): AgentGroup {
       if (outcomeAsked) return settled(wantsAnswer || report === undefined, report, waitingOnEvents);
       return "running";
     case "finished":
-      return settled(wantsAnswer || endingIsUnaccountedFor(agent), report, waitingOnEvents);
+      return settled(wantsAnswer || isMissingOutcome(report, outcomeAsked), report, waitingOnEvents);
     case "stopped":
       // Waiting for its allowance to carry on (#1859), as the Mac's "waiting for an allowance" arm.
       if (agent.continueWhenBack) return "waiting";
