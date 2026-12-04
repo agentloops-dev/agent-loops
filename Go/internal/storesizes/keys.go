@@ -45,16 +45,9 @@ func (r Row) KeysPaced(ctx context.Context, s store.Store, now time.Time, pace P
 	if ctx.Err() != nil {
 		return Unmeasured(now, stopped)
 	}
-	prefixes := []string{r.At.Prefix}
-	if r.At.Walk == "folder" {
-		folders, err := store.Folders(ctx, s, r.At.Prefix)
-		if err != nil {
-			return Unmeasured(now, "The store could not be listed.")
-		}
-		prefixes = prefixes[:0]
-		for _, f := range folders {
-			prefixes = append(prefixes, r.At.Prefix+f+"/"+r.At.Sub)
-		}
+	prefixes, err := r.At.prefixes(ctx, s)
+	if err != nil {
+		return Unmeasured(now, "The store could not be listed.")
 	}
 	t, listed := newTally(), 0
 	for _, prefix := range prefixes {
@@ -72,23 +65,44 @@ func (r Row) KeysPaced(ctx context.Context, s store.Store, now time.Time, pace P
 			return Unmeasured(now, "It has too many records to measure.")
 		}
 		for _, k := range keys {
-			// A key on its own is not the family of those that begin with it.
-			if !strings.HasSuffix(r.At.Prefix, "/") && k.Key != r.At.Prefix {
-				continue
-			}
-			if r.At.OmitPrefix != "" && strings.HasPrefix(k.Key, r.At.OmitPrefix) {
-				continue
-			}
-			part := r.At.part(k.Key)
-			n := int64(1)
-			if r.At.Skip != "" && strings.HasSuffix(k.Key, r.At.Skip) || !strings.Contains(k.Key, r.At.Only) {
-				n = 0
-			}
-			if k.Size < 0 {
-				t.bytesUnknown = true
-			}
-			t.add(part, max(k.Size, 0), n)
+			r.At.count(t, k)
 		}
 	}
 	return t.measure(now, r.At.Count != "", r.LimitPer != "" && r.At.Part != "")
+}
+
+// prefixes is what a measurement lists: the prefix, or with Walk "folder" Sub in each folder
+// under it.
+func (p *Place) prefixes(ctx context.Context, s store.Store) ([]string, error) {
+	if p.Walk != "folder" {
+		return []string{p.Prefix}, nil
+	}
+	folders, err := store.Folders(ctx, s, p.Prefix)
+	if err != nil {
+		return nil, err
+	}
+	prefixes := make([]string, 0, len(folders))
+	for _, f := range folders {
+		prefixes = append(prefixes, p.Prefix+f+"/"+p.Sub)
+	}
+	return prefixes, nil
+}
+
+// count adds a listed key to t, when it is of the family.
+func (p *Place) count(t *tally, k store.Key) {
+	// A key on its own is not the family of those that begin with it.
+	if !strings.HasSuffix(p.Prefix, "/") && k.Key != p.Prefix {
+		return
+	}
+	if p.OmitPrefix != "" && strings.HasPrefix(k.Key, p.OmitPrefix) {
+		return
+	}
+	n := int64(1)
+	if p.Skip != "" && strings.HasSuffix(k.Key, p.Skip) || !strings.Contains(k.Key, p.Only) {
+		n = 0
+	}
+	if k.Size < 0 {
+		t.bytesUnknown = true
+	}
+	t.add(p.part(k.Key), max(k.Size, 0), n)
 }
