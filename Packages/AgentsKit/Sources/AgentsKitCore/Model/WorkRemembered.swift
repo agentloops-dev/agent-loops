@@ -6,7 +6,9 @@ import Foundation
 /// The window and the Remote keep it in defaults, under `key(_:)`; the web page in localStorage, under the same name.
 public enum WorkRemembered {
     /// What a page is kept under: `agents.work.filters.issue`, `.pr`, `.release` or `.timeline`.
-    public static func key(_ kind: WorkList.Kind) -> String { "agents.work.filters.\(kind.rawValue)" }
+    public static func key(_ kind: WorkList.Kind) -> String { prefix + kind.rawValue }
+    /// What every page's key starts with.
+    public static let prefix = "agents.work.filters."
 
     /// A list's filters and sort as words; "" when all are the defaults.
     public static func words(_ filter: WorkList.Filter, sort: WorkList.Sort, kind: WorkList.Kind) -> String {
