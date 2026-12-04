@@ -9,9 +9,11 @@ struct RuntimeListReadsTests {
     func inOrder() {
         var reads = RuntimeListReads<String>()
         let first = reads.ask("mac")
-        #expect(reads.keeps(first, for: "mac"))
+        let kept1 = reads.keeps(first, for: "mac")
+        #expect(kept1)
         let second = reads.ask("mac")
-        #expect(reads.keeps(second, for: "mac"))
+        let kept2 = reads.keeps(second, for: "mac")
+        #expect(kept2)
     }
 
     @Test("An older read answered after a newer one is dropped")
@@ -19,8 +21,10 @@ struct RuntimeListReadsTests {
         var reads = RuntimeListReads<String>()
         let installing = reads.ask("mac")
         let installed = reads.ask("mac")
-        #expect(reads.keeps(installed, for: "mac"))
-        #expect(!reads.keeps(installing, for: "mac"))
+        let kept3 = reads.keeps(installed, for: "mac")
+        #expect(kept3)
+        let kept4 = reads.keeps(installing, for: "mac")
+        #expect(!kept4)
     }
 
     @Test("Each host has its own order")
@@ -29,8 +33,11 @@ struct RuntimeListReadsTests {
         let mac = reads.ask("mac")
         let server = reads.ask("server")
         let macAgain = reads.ask("mac")
-        #expect(reads.keeps(macAgain, for: "mac"))
-        #expect(!reads.keeps(mac, for: "mac"))
-        #expect(reads.keeps(server, for: "server"))
+        let kept5 = reads.keeps(macAgain, for: "mac")
+        #expect(kept5)
+        let kept6 = reads.keeps(mac, for: "mac")
+        #expect(!kept6)
+        let kept7 = reads.keeps(server, for: "server")
+        #expect(kept7)
     }
 }
