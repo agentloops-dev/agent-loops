@@ -9,7 +9,6 @@ import (
 
 	"github.com/agentloops-dev/agent-loops/Go/internal/controllink"
 	"github.com/agentloops-dev/agent-loops/Go/internal/controlplane/store"
-	"github.com/agentloops-dev/agent-loops/Go/internal/flaky"
 	"github.com/agentloops-dev/agent-loops/Go/wire"
 )
 
@@ -56,7 +55,6 @@ func (b *busWantedTold) last(host string) ([]wire.BusWantedPoll, bool) {
 // never takes the lease, is told who holds it, and is delivered what the holder's poll
 // makes. Letting the want go tells the others it is gone.
 func TestAWantedPollIsPassedOnAndItsEventsComeBack(t *testing.T) {
-	flaky.UnderLoad(t, "#8367")
 	t.Parallel()
 	mem := store.NewMemory()
 	p := startPlane(t, mem, controllink.NewPrivateKey())
@@ -102,14 +100,14 @@ func TestAWantedPollIsPassedOnAndItsEventsComeBack(t *testing.T) {
 	busSay[wire.BusWantAnswer](t, p, a, wire.CallBusWant.Name, wire.BusWant{Wants: []wire.BusWantedPoll{}, Release: []string{poll}})
 	p.waitFor(func() bool { w, ok := told.last(b); return ok && len(w) == 0 }, "B told the want is gone")
 
-	// A want not asked again for 10 minutes ends.
+	// A want not asked again for 10 minutes ends. Tells reach B in order but not at once
+	// (#8367): wait for the renewed want, then for the empty list that ends it.
 	if _, err := p.s.busWantCall(context.Background(), a, wire.BusWant{Wants: []wire.BusWantedPoll{want}}, time.Now()); err != nil {
 		t.Fatal(err)
 	}
+	p.waitFor(func() bool { w, _ := told.last(b); return len(w) == 1 }, "B told of A's renewed want")
 	p.s.busTellWanted(p.s.ownerOf(a), time.Now().Add(busStandbyFor+time.Minute))
-	if w, ok := told.last(b); !ok || len(w) != 0 {
-		t.Fatalf("B should be told an old want is gone: %+v", w)
-	}
+	p.waitFor(func() bool { w, ok := told.last(b); return ok && len(w) == 0 }, "B told an old want is gone")
 }
 
 // #8311: a want with a bad poll, or no server, is refused.
