@@ -323,6 +323,25 @@ function activityRank(entry: AutopilotLogEntry): string {
 export const activityPageLine = "What Autopilot started, paused, resumed or skipped on each run, and why. Newest first. The last 200 runs.";
 export const activityEmpty = "Nothing matches these filters.";
 export const activityNotRead = "Could not read what Autopilot did";
+/** Next's summary line when the last read of the activity failed (#8274); the last log read stays. */
+export const activityNotUpdated = "Could not update Autopilot activity";
+/** A machine older than autopilot/log (#8185): no activity, and not a failed read (#8274). */
+export const activityMissing = "This machine does not keep Autopilot activity. Update it to see what Autopilot did.";
+
+/** The activity log as drawn (#8274): the last log read and when, why the last read failed, and whether the machine
+ * keeps no log. */
+export type ActivityLog = { log: AutopilotLog | null; logRead?: number; logProblem?: string; logMissing?: boolean };
+/** What one read of autopilot/log gave. */
+export type ActivityAnswer = { log: AutopilotLog } | { missing: true } | { failed: string };
+
+/** The activity after a read (#8274). A failed read keeps the last log and its own read time, with why; a machine that
+ * keeps no log has none, which is not a failure. */
+export function activityAfter(answer: ActivityAnswer, last: ActivityLog | null, now = Date.now()): ActivityLog {
+  if ("log" in answer) return { log: answer.log, logRead: now };
+  if ("missing" in answer) return { log: null, logMissing: true };
+  const log = last?.log ?? null;
+  return { log, ...log && last?.logRead !== undefined ? { logRead: last.logRead } : {}, logProblem: answer.failed };
+}
 
 /** The kind filter: All, Started (a lead or a lane), Paused, Resumed, Skipped. */
 export type ActivityKind = "all" | "started" | "paused" | "resumed" | "skipped";

@@ -170,6 +170,19 @@ struct WorkNextTests {
         #expect(LocalCopy.WorkGroup.next.kept == 20)
     }
 
+    /// #8274: a failed activity read keeps the last log and its own time, with why; an older machine is not a failure.
+    @Test func aFailedActivityReadKeepsTheLastLog() {
+        let then = Date(timeIntervalSince1970: 1_764_158_400)
+        let later = then.addingTimeInterval(60)
+        let log = DaemonAPI.AutopilotLog(entries: [.init(at: then, kind: .skipped, reason: "capacity near", run: then)])
+        let read = WorkNext.activityLog(.log(log), last: nil, now: then)
+        #expect(read == .init(log: log, read: then))
+        #expect(WorkNext.activityLog(.failed("bad JSON"), last: read, now: later) == .init(log: log, read: then, problem: "bad JSON"))
+        #expect(WorkNext.activityLog(.failed("bad JSON"), last: nil, now: later) == .init(problem: "bad JSON"))
+        #expect(WorkNext.activityLog(.missing, last: read, now: later) == .init(missing: true))
+        #expect(WorkNext.activityLog(.log(log), last: .init(log: log, read: then, problem: "bad JSON"), now: later) == .init(log: log, read: later))
+    }
+
     @Test func theSummaryTheDetailLineAndTheRowLine() {
         let now = Date(timeIntervalSince1970: 1_764_158_400)
         let r = row(812, 3, title: "Calendar import")

@@ -44,8 +44,9 @@ struct WorkNextPage: View {
                 .padding(.top, 6)
             if let summary = WorkNext.summary(autopilot?.status, starts: rows.first { $0.item.node.ref == WorkNext.startsNext(autopilot?.status, rows) },
                                               log: autopilot?.log) {
-                SummaryLine(summary: summary, room: autopilot?.status.room, title: model.workSessionTitle,
-                            openSession: model.openWorkSession, act: { act($0, rows: rows, proxy: nil) }) {
+                SummaryLine(summary: summary, room: autopilot?.status.room, problem: autopilot?.activity.problem,
+                            title: model.workSessionTitle, openSession: model.openWorkSession,
+                            act: { act($0, rows: rows, proxy: nil) }, retry: { asked += 1 }) {
                     model.showWork(WorkPlace(kind: .autopilot))
                 }
                 .padding(.horizontal, 16)
@@ -327,7 +328,8 @@ struct WorkNextPage: View {
         // view keeps the epics that wait for another, with what they wait for (#8263).
         await withTaskGroup(of: Pane.self) { group in
             group.addTask { .rows(await ask(folders, DaemonAPI.ForgeNextRequest(folder: "", level: "epic", blocked: true))) }
-            group.addTask { .autopilot(await askAutopilot(folders)) }
+            let last = autopilot
+            group.addTask { .autopilot(await askAutopilot(folders, keeping: last)) }
             for await pane in group {
                 guard generation == mine else {
                     group.cancelAll()
@@ -401,8 +403,8 @@ struct WorkNextPage: View {
         return (nil, failed)
     }
 
-    private func askAutopilot(_ folders: [WorkNext.Folder]) async -> WorkAutopilotHeld? {
-        await WorkAutopilotHeld.ask(model, folders)
+    private func askAutopilot(_ folders: [WorkNext.Folder], keeping last: WorkAutopilotHeld?) async -> WorkAutopilotHeld? {
+        await WorkAutopilotHeld.ask(model, folders, keeping: last)
     }
 
     private func resume(_ ref: String) async {
@@ -411,7 +413,7 @@ struct WorkNextPage: View {
             let status = try await model.forge(DaemonAPI.Method.autopilotResume,
                                                DaemonAPI.AutopilotResumeRequest(folder: held.folder.url, ref: ref),
                                                returning: DaemonAPI.AutopilotStatus.self, on: held.folder.host)
-            autopilot = await WorkAutopilotHeld(status: status, folder: held.folder).withLog(model)
+            autopilot = await WorkAutopilotHeld(status: status, folder: held.folder).withLog(model, keeping: held)
         } catch {
             problem = [WorkList.failureWords(error)]
         }
@@ -424,9 +426,12 @@ struct WorkNextPage: View {
 private struct SummaryLine: View {
     let summary: WorkNext.Summary
     var room: DaemonAPI.AutopilotRoom?
+    /// Why the last read of the activity failed (#8274): the last run read stays, with this and Try again.
+    var problem: String?
     var title: (UUID) -> String? = { _ in nil }
     var openSession: (UUID) -> Void = { _ in }
     var act: (WorkNext.Fix) -> Void = { _ in }
+    var retry: () -> Void = {}
     let openActivity: () -> Void
 
     var body: some View {
@@ -451,6 +456,15 @@ private struct SummaryLine: View {
                     .buttonStyle(.borderless)
                     .lineLimit(1)
                     .help("Open Work ▸ Autopilot activity")
+            }
+            if let problem {
+                Text(verbatim: "·").foregroundStyle(.secondary)
+                Text(WorkNext.activityNotUpdated)
+                    .foregroundStyle(StateTint.warning.style(or: .primary))
+                    .lineLimit(1)
+                    .help(problem)
+                Button(WorkLook.tryAgain, action: retry)
+                    .buttonStyle(.borderless)
             }
             Spacer(minLength: 0)
         }

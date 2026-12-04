@@ -156,7 +156,7 @@ extension WorkAutopilotHeld {
         let after = try await model.forge(DaemonAPI.Method.autopilotResume,
                                           DaemonAPI.AutopilotResumeRequest(folder: folder.url, ref: row.ref),
                                           returning: DaemonAPI.AutopilotStatus.self, on: folder.host)
-        return await WorkAutopilotHeld(status: after, folder: folder).withLog(model)
+        return await WorkAutopilotHeld(status: after, folder: folder).withLog(model, keeping: self)
     }
 }
 

@@ -161,6 +161,7 @@ p.next-children { margin: 0 16px 8px 52px; }
 .next-autopilot .next-fixes { vertical-align: middle; }
 .next-autopilot { margin: 0; padding: 6px 16px; color: var(--paper-secondary); font-size: var(--type-fine); }
 .next-autopilot.paused { color: var(--paper-ink); font-weight: 600; }
+.next-activity-problem { color: var(--tint-warning); }
 .next-number { font-variant-numeric: tabular-nums; }
 @media (max-width: 600px) {
   .next-trailing { margin-left: 0; }
