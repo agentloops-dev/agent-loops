@@ -238,6 +238,7 @@ var CallLineageFigures = Method[LineageNodeRequest, LineageFigures]{"lineage/fig
 var CallLineageForecast = Method[LineageForecastRequest, LineageForecast]{"lineage/forecast"}
 var CallLineageLink = Method[LineageLinkRequest, LineageLink]{"lineage/link"}
 var CallLineageLinks = Method[LineageNodeRequest, LineageLinks]{"lineage/links"}
+var CallLineagePlan = Method[LineagePlanRequest, LineagePlan]{"lineage/plan"}
 var CallLineageSessions = Method[LineageSessionsRequest, LineageSessions]{"lineage/sessions"}
 var CallLineageSetEpicEstimate = Method[LineageSetEpicEstimateRequest, LineageEstimateKept]{"lineage/setEpicEstimate"}
 var CallLineageWalk = Method[LineageNodeRequest, LineageGraph]{"lineage/walk"}

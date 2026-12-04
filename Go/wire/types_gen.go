@@ -8924,6 +8924,23 @@ type LineagePRCI struct {
 	GreenAt *Date `json:"greenAt,omitzero"`
 }
 
+// lineage/plan (#7074): the cost rollups and direct session links for the requested children, in request order.
+type LineagePlan struct {
+	Children []LineagePlanChild `json:"children"`
+}
+
+// The cost and direct session links of one child. The rollup names the child.
+type LineagePlanChild struct {
+	Cost LineageCostRollup `json:"cost"`
+
+	Links []LineageLink `json:"links"`
+}
+
+// lineage/plan (#7074): the issue nodes in an epic's plan, at most 500.
+type LineagePlanRequest struct {
+	Nodes []LineageNode `json:"nodes"`
+}
+
 // A node's title, state and labels from its connector (#3089), resolved and cached on the daemon so a lineage renderer shows "Fix flaky test" rather than its ref. state is open, closed or merged (a pull request's; an issue's is open or closed); absent when the connector does not say. labels is empty when it has none. Resolved for a GitHub or GitLab issue or pull request only; Linear and releases are not resolved yet.
 type LineageResolved struct {
 	Title string `json:"title"`
