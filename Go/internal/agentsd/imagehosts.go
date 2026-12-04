@@ -2,8 +2,6 @@ package agentsd
 
 import (
 	"context"
-	"encoding/json"
-	"errors"
 	"fmt"
 	"io/fs"
 	"net"
@@ -11,7 +9,6 @@ import (
 	"net/netip"
 	"net/url"
 	"os"
-	"path/filepath"
 	"slices"
 	"strings"
 	"sync"
@@ -25,19 +22,13 @@ import (
 	"github.com/agentloops-dev/agent-loops/Go/wire"
 )
 
-// The hosts that the person allowed forge/image to read images from (#7138, epic #7136):
-// <settings>/image-hosts.json, one entry for each machine by its root id, so machines that share
-// ~/.agents keep their own. The list is empty until the person allows a host that they saw
-// blocked; the forges' own hosts are code (forgeImageHosts) and never in it. Only the person's
-// own clients read or change it. A hand edit counts at the next image.
+// The person allows hosts for forge/image on this machine. The list starts empty.
+// The forges' own hosts are in forgeImageHosts. Only the person's clients can change
+// the list. A hand edit takes effect at the next image request.
 const (
-	imageHostsFile = "image-hosts.json"
-	// imageHostsMost is the hosts of one machine, imageHostsMostBytes its entry, and
-	// imageHostsMachines the machines of one file. A write over one is refused: the list is the
-	// person's own, so nothing is evicted.
+	imageHostsFile      = "image-hosts.json"
 	imageHostsMost      = 100
 	imageHostsMostBytes = 32 << 10
-	imageHostsMachines  = 100
 	// imageHostMost is the longest host, as DNS has it.
 	imageHostMost = 253
 	// imageShowMost is the hosts of one read that the person can show: the first and each redirect's.
@@ -93,29 +84,10 @@ func imageHostOf(u *url.URL) (string, bool) {
 	return imageHostName(u.Hostname())
 }
 
-func (d *Daemon) imageHostsPath() string { return filepath.Join(d.SettingsDir, imageHostsFile) }
+func (d *Daemon) imageHostsPath() string { return d.machineSettingPath(imageHostsFile) }
 
 type imageHostsEntry struct {
 	Hosts []wire.ImageHost `json:"hosts"`
-}
-
-// imageHostEntries is every machine's entry, as it is in the file. imageHosts.mu is held.
-func (d *Daemon) imageHostEntries() (map[string]json.RawMessage, error) {
-	entries := map[string]json.RawMessage{}
-	b, err := os.ReadFile(d.imageHostsPath())
-	if errors.Is(err, fs.ErrNotExist) {
-		return entries, nil
-	}
-	if err == nil {
-		err = json.Unmarshal(b, &entries)
-	}
-	if err != nil {
-		return nil, fmt.Errorf("%s could not be read: %w", d.imageHostsPath(), err)
-	}
-	if entries == nil {
-		entries = map[string]json.RawMessage{}
-	}
-	return entries, nil
 }
 
 // loadImageHosts reads this machine's list again when the file changed. A host that breaks the
@@ -126,17 +98,17 @@ func (d *Daemon) loadImageHosts() error {
 	if err != nil {
 		stamp = nil
 	}
-	if s.read && (stamp == nil && s.stamp == nil || stamp != nil && s.stamp != nil && os.SameFile(stamp, s.stamp) &&
-		stamp.Size() == s.stamp.Size() && stamp.ModTime().Equal(s.stamp.ModTime())) {
+	if s.read && stamp != nil && s.stamp != nil && os.SameFile(stamp, s.stamp) &&
+		stamp.Size() == s.stamp.Size() && stamp.ModTime().Equal(s.stamp.ModTime()) {
 		return nil
 	}
 	s.read, s.stamp, s.hosts, s.set = false, stamp, []wire.ImageHost{}, map[string]bool{}
-	entries, err := d.imageHostEntries()
+	raw, err := d.readMachineSetting(imageHostsFile, "")
 	if err != nil {
 		return err
 	}
 	var entry imageHostsEntry
-	if raw := entries[d.Store.RootID]; raw != nil {
+	if raw != nil {
 		if err := diskjson.Unmarshal(raw, &entry); err != nil {
 			return fmt.Errorf("%s could not be read: %w", d.imageHostsPath(), err)
 		}
@@ -157,7 +129,7 @@ func (d *Daemon) allowedImageHost(host string) bool {
 	return d.loadImageHosts() == nil && d.imageHosts.set[host]
 }
 
-// changeImageHosts writes this machine's list as change leaves it, among the other machines'.
+// changeImageHosts writes this machine's list as change leaves it.
 func (d *Daemon) changeImageHosts(change func([]wire.ImageHost) ([]wire.ImageHost, error)) (wire.ImageHosts, error) {
 	s := &d.imageHosts
 	s.mu.Lock()
@@ -175,10 +147,6 @@ func (d *Daemon) changeImageHosts(change func([]wire.ImageHost) ([]wire.ImageHos
 	if slices.Equal(hosts, s.hosts) {
 		return wire.ImageHosts{Hosts: hosts}, nil
 	}
-	entries, err := d.imageHostEntries()
-	if err != nil {
-		return refused(err)
-	}
 	entry, err := diskjson.Marshal(imageHostsEntry{Hosts: hosts})
 	if err != nil {
 		return refused(err)
@@ -186,19 +154,8 @@ func (d *Daemon) changeImageHosts(change func([]wire.ImageHost) ([]wire.ImageHos
 	if err := tooLarge(imageHostsFile, entry, imageHostsMostBytes); err != nil {
 		return refused(err)
 	}
-	if _, ok := entries[d.Store.RootID]; !ok && len(entries) >= imageHostsMachines {
-		return refused(fmt.Errorf("%s has %d machines, the most it keeps; remove one that is gone: %w", d.imageHostsPath(), len(entries), store.ErrLimit))
-	}
-	entries[d.Store.RootID] = entry
-	b, err := json.MarshalIndent(entries, "", "  ")
-	if err == nil {
-		err = os.MkdirAll(d.SettingsDir, 0o700)
-	}
-	if err == nil {
-		// store-bounds: kind=key-value; count=100; size=32KiB a machine; age=until-deleted; applied=on write (refused)
-		err = store.WriteAtomically(d.imageHostsPath(), b, 0o600)
-	}
-	if err != nil {
+	// store-bounds: kind=key-value; count=1; size=32KiB; age=until-deleted; applied=on write (refused)
+	if err := store.WriteAtomically(d.imageHostsPath(), entry, 0o600); err != nil {
 		return refused(err)
 	}
 	// The answer is the list as it is stored.

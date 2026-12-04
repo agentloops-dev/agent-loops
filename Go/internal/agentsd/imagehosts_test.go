@@ -380,22 +380,24 @@ func TestTheImageHostsFile(t *testing.T) {
 	t.Parallel()
 
 	x := newChosenImages(t, imageAnswers{pics: imageAnswer("image/png", pngBytes)})
-	path := filepath.Join(x.d.SettingsDir, "image-hosts.json")
-	writeFile(t, path, `{"OTHER":{"hosts":[{"host":"pics.example.com","addedAt":"2026-11-24T10:00:00.000Z"}],"later":true}}`)
+	path := x.d.imageHostsPath()
+	shared := filepath.Join(x.d.SettingsDir, imageHostsFile)
+	other := `"OTHER":{"hosts":[{"host":"pics.example.com","addedAt":"2026-11-24T10:00:00.000Z"}]}`
+	writeFile(t, shared, "{"+other+"}")
 	x.mustBlock(t, "pics.example.com", "", pics)
-	x.change(t, "imageHosts/allow", "one.example.com")
-	b, _ := os.ReadFile(path)
-	if !strings.Contains(string(b), `"later": true`) || !strings.Contains(string(b), x.d.Store.RootID) {
-		t.Fatalf("%s", b)
-	}
-	writeFile(t, path, `{"`+x.d.Store.RootID+`":{"hosts":[{"host":"*.example.com","addedAt":"2026-11-24T10:00:00.000Z"},{"host":"127.0.0.1"},{"host":"localhost"},
+	entry := `{"hosts":[{"host":"*.example.com","addedAt":"2026-11-24T10:00:00.000Z"},{"host":"127.0.0.1"},{"host":"localhost"},
 		{"host":"UPPER.example.com","addedAt":"2026-11-24T10:00:00.000Z"},{"host":"pics.example.com","addedAt":"2026-11-24T10:00:00.000Z"},
-		{"host":"pics.example.com","addedAt":"2026-11-25T10:00:00.000Z"}]}}`)
+		{"host":"pics.example.com","addedAt":"2026-11-25T10:00:00.000Z"}]}`
+	legacy := fmt.Sprintf(`{%s,%q:%s}`, other, x.d.Store.RootID, entry)
+	writeFile(t, shared, legacy)
 	x.mustRead(t, pics)
 	var l wire.ImageHosts
 	must(t, callAs(x.d, x.person, "imageHosts/list", wire.Empty{}, &l))
 	if len(l.Hosts) != 1 || !l.Hosts[0].AddedAt.Time().Equal(time.Date(2026, 11, 24, 10, 0, 0, 0, time.UTC)) {
 		t.Fatalf("%+v", l)
+	}
+	if b, err := os.ReadFile(path); err != nil || string(b) != entry {
+		t.Fatalf("migration: %s, %v", b, err)
 	}
 	writeFile(t, path, "half")
 	x.mustBlock(t, "pics.example.com", "", pics)
@@ -407,15 +409,8 @@ func TestTheImageHostsFile(t *testing.T) {
 		t.Fatalf("%s", b)
 	}
 
-	// One machine more than the file keeps is refused.
-	most := map[string]any{}
-	for i := range imageHostsMachines {
-		most[fmt.Sprint(i)] = map[string]any{}
-	}
-	b, _ = json.Marshal(most)
-	writeFile(t, path, string(b))
-	if e := asError(callAs(x.d, x.person, "imageHosts/allow", wire.ImageHostRequest{Host: "two.example.com"}, &out)); e == nil || !strings.Contains(e.Message, "100 machines") {
-		t.Fatalf("%v", e)
+	if b, err := os.ReadFile(shared); err != nil || string(b) != legacy {
+		t.Fatalf("legacy file changed: %s, %v", b, err)
 	}
 }
 
