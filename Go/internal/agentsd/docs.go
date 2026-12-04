@@ -503,7 +503,6 @@ func (d *Daemon) docsRead(ctx context.Context, r wire.DocsReadRequest) (wire.Doc
 // docsReadIn is docs/read over src: every folder's for the wire, one folder's for the
 // docs_read tool (#3317).
 func (d *Daemon) docsReadIn(ctx context.Context, src docsSources, r wire.DocsReadRequest) (wire.DocsReading, error) {
-	const method = "docs/read"
 	from, to := int64(1), int64(0)
 	if r.From != nil {
 		from = *r.From
@@ -512,7 +511,7 @@ func (d *Daemon) docsReadIn(ctx context.Context, src docsSources, r wire.DocsRea
 		to = *r.To
 	}
 	if from < 1 || (r.To != nil && to < from) {
-		return wire.DocsReading{}, Invalid("%s: from is 1 or more, and to is from or more", method)
+		return wire.DocsReading{}, Invalid("Start at line 1 or later. End at or after the start line.")
 	}
 	for _, f := range src.folders {
 		prefix := d.docRefPrefix(f)
@@ -539,14 +538,14 @@ func (d *Daemon) docsReadIn(ctx context.Context, src docsSources, r wire.DocsRea
 	}
 	c, id, ok := connectorFor(src.connectors, r.Ref)
 	if !ok {
-		return wire.DocsReading{}, Invalid("%s: no doc on this machine has the ref %s", method, r.Ref)
+		return wire.DocsReading{}, Invalid("No doc on this machine has the ref %s.", r.Ref)
 	}
 	if !c.mapped {
-		return wire.DocsReading{}, Invalid("%s: %s has no map yet; the map-a-docs-server skill writes one", method, c.name)
+		return wire.DocsReading{}, Invalid("%s has no map yet. Use the map-a-docs-server skill to add one.", c.name)
 	}
 	s, cwd, err := d.docsServerFor(c.name, c.folder, d.secrets())
 	if err != nil {
-		return wire.DocsReading{}, Invalid("%s: %s: %v", method, c.name, err)
+		return wire.DocsReading{}, Invalid("%s: %v", c.name, err)
 	}
 	args := map[string]any{}
 	for k, v := range c.m.Read.Arguments {
@@ -556,11 +555,11 @@ func (d *Daemon) docsReadIn(ctx context.Context, src docsSources, r wire.DocsRea
 	raw, err := callDocsTool(ctx, s, cwd, c.m, c.m.Read.Tool, args, docsConnectorTimeout)
 	if err != nil {
 		log.Printf("docs: %s read failed", c.name)
-		return wire.DocsReading{}, Invalid("%s: %s: %v", method, c.name, err)
+		return wire.DocsReading{}, Invalid("%s: %v", c.name, err)
 	}
 	text, err := docsMarkdown(raw)
 	if err != nil {
-		return wire.DocsReading{}, Invalid("%s: %s: %v", method, c.name, err)
+		return wire.DocsReading{}, Invalid("%s: %v", c.name, err)
 	}
 	doc := wire.Doc{Ref: r.Ref, Title: markdownTitle(text, id), Source: "mcp:" + c.name, Folder: &c.folder}
 	return docsWindow(doc, text, from, to)
@@ -720,7 +719,7 @@ func docsWindow(doc wire.Doc, text string, from, to int64) (wire.DocsReading, er
 		return out, nil
 	}
 	if from > total {
-		return wire.DocsReading{}, Invalid("docs/read: from is past the end; the doc has %d lines", total)
+		return wire.DocsReading{}, Invalid("The start line is past the end of the doc. Line count: %d.", total)
 	}
 	last := total
 	if to > 0 && to < last {
