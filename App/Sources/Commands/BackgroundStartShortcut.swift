@@ -82,6 +82,7 @@ final class BackgroundStartShortcut {
         guard let data = try? JSONEncoder().encode(shortcut), register(shortcut) else { return false }
         self.shortcut = shortcut
         isRegistered = true
+        // store-bounds: not a store: one fixed key for one shortcut, replaced on each change.
         WindowDefaults.store.set(data, forKey: Self.defaultsKey)
         return true
     }
