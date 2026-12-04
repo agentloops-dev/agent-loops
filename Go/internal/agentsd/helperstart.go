@@ -43,11 +43,17 @@ func modeRank(m string) (int, bool) {
 	return r, ok
 }
 
+// noLooser says if a helper may run in mode wanted when its starter runs in limit. The
+// strictest modes (rank 0, such as plan) are never looser, also than a mode with no rank,
+// such as OpenCode's build (#7141); another mode with no rank must be the starter's own.
 func noLooser(wanted, limit string) bool {
 	if wanted == limit {
 		return true
 	}
 	w, ok1 := modeRank(wanted)
+	if ok1 && w == 0 {
+		return true
+	}
 	l, ok2 := modeRank(limit)
 	return ok1 && ok2 && w <= l
 }
