@@ -3377,6 +3377,34 @@ export interface ClientRequest {
   client: UUID;
 }
 
+/**
+ * One client store as the client measured it (#7204): sizes and counts only, never what is stored.
+ * id is a client store of the catalogue. A measure that is not known is absent; why says why it
+ * could not be measured.
+ */
+export interface ClientStoreSize {
+  /** A client store's id, such as client.work-cache. */
+  id: string;
+  /** The whole store's bytes. */
+  bytes?: number;
+  /** The whole store's records. */
+  records?: number;
+  /** The bytes of its largest part, of a store whose limits are for each part. */
+  largestBytes?: number;
+  /** The records of its largest part, of a store whose limits are for each part. */
+  largestRecords?: number;
+  /** Why it could not be measured, in words for a person; at most 200 characters. */
+  why?: string;
+}
+
+/**
+ * reports/sendStoreSizes (#7204): a client's measurement of its own stores, at most 100. Each
+ * replaces the caller's last measurement of the same store; the control plane stamps the time.
+ */
+export interface ClientStoreSizes {
+  stores: ClientStoreSize[];
+}
+
 export interface CloneNotification {
   clone: CloneSummary;
   finished: boolean;
@@ -20121,6 +20149,7 @@ export interface Methods {
   "reports/problem": { params: ProblemReportRequest; result: ProblemReport };
   "reports/saveView": { params: ReportView; result: ReportViews };
   "reports/scopes": { params: Empty; result: ReportScopes };
+  "reports/sendStoreSizes": { params: ClientStoreSizes; result: Empty };
   "reports/setPolicy": { params: ReportPolicy; result: ReportPolicy };
   "reports/storeSizes": { params: StoreSizesQuery; result: StoreSizes };
   "reports/usage": { params: ReportQuery; result: UsageReport };
@@ -20887,6 +20916,8 @@ export const Shapes: Record<string, { required: readonly string[]; optional: rea
   ClientPermissionSettings: { required: ["cursor", "grok", "opencode"], optional: ["setBy"] },
   ClientRecord: { required: ["id", "name", "kind", "publicKey", "paired", "rev"], optional: ["lastSeen", "mayNotify", "owner", "forgotten", "forgottenAt", "knownEpoch"] },
   ClientRequest: { required: ["client"], optional: [] },
+  ClientStoreSize: { required: ["id"], optional: ["bytes", "records", "largestBytes", "largestRecords", "why"] },
+  ClientStoreSizes: { required: ["stores"], optional: [] },
   CloneNotification: { required: ["clone", "finished"], optional: [] },
   CloneRequest: { required: ["url"], optional: [] },
   CloneSummary: { required: ["id", "url", "folder", "startedAt"], optional: [] },

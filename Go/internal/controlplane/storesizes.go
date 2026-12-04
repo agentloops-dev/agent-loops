@@ -4,7 +4,9 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"strings"
 	"time"
+	"unicode/utf8"
 
 	"github.com/agentloops-dev/agent-loops/Go/internal/controlplane/records"
 	"github.com/agentloops-dev/agent-loops/Go/internal/controlplane/store"
@@ -23,6 +25,13 @@ const (
 	storeSizesKey       = "v1/store-sizes.json"
 	storeSizesMostBytes = 128 << 10
 	storeSizesEvery     = 6 * time.Hour
+	// Each person's clients' last measurement of each client store (#7204): one record a person, a
+	// store's in place of its last; deleted with the person.
+	// store-bounds: kind=key-value; count=1 a person; size=64KiB a person; age=90d; applied=on write, and when the person is removed
+	clientStoreSizesPrefix    = "v1/client-store-sizes/"
+	clientStoreSizesMostBytes = 64 << 10
+	clientStoreSizesMostAge   = 90 * 24 * time.Hour
+	clientStoreWhyMost        = 200
 )
 
 // storeSizesRecord is storeSizesKey.
@@ -102,18 +111,24 @@ func (s *Service) measureStores(ctx context.Context, now time.Time) error {
 }
 
 // storeSizes is reports/storeSizes: an admin sees the control plane's stores, and anyone the
-// client stores that are declared.
+// client stores that are declared, with what their own clients sent last (#7204).
 func (s *Service) storeSizes(ctx context.Context, q wire.StoreSizesQuery, user string) (wire.StoreSizes, error) {
 	rows := storesizes.Catalogue(wire.StoreOwnerClient)
-	var last storeSizesRecord
+	measured, _, err := s.readClientStoreSizes(ctx, user)
+	if err != nil {
+		return wire.StoreSizes{}, fail(storeUnavailable, "The store sizes could not be read: %v", err)
+	}
 	if s.isAdmin(user) {
 		rows = append(rows, storesizes.Catalogue(wire.StoreOwnerControlPlane)...)
-		var err error
-		if last, _, err = s.readStoreSizes(ctx); err != nil {
+		last, _, err := s.readStoreSizes(ctx)
+		if err != nil {
 			return wire.StoreSizes{}, fail(storeUnavailable, "The store sizes could not be read: %v", err)
 		}
+		for id, m := range last.Stores {
+			measured[id] = m
+		}
 	}
-	page, err := storesizes.Page(rows, last.Stores, q, time.Now(), 2*storeSizesEvery)
+	page, err := storesizes.Page(rows, measured, q, time.Now(), 2*storeSizesEvery)
 	if errors.Is(err, storesizes.ErrQuery) {
 		return page, fail(invalidParams, "Ask for 1 to %d stores a page.", storesizes.MostPage)
 	}
@@ -139,4 +154,88 @@ func (s *Service) countFolderStore() {
 		return
 	}
 	s.metrics.setStoreSize(files, size)
+}
+
+func clientStoreSizesKey(user string) string {
+	return clientStoreSizesPrefix + strings.ToLower(user) + ".json"
+}
+
+// readClientStoreSizes is what user's clients sent last, by store; empty when they sent nothing.
+// One that does not read is as none: the next send writes it again.
+func (s *Service) readClientStoreSizes(ctx context.Context, user string) (map[string]storesizes.Measure, *store.Object, error) {
+	out := map[string]storesizes.Measure{}
+	object, err := s.cfg.Store.Get(ctx, clientStoreSizesKey(user))
+	if err != nil {
+		return out, nil, err
+	}
+	if object != nil && json.Unmarshal(object.Data, &out) != nil || out == nil {
+		out = map[string]storesizes.Measure{}
+	}
+	return out, object, nil
+}
+
+// sendStoreSizes is reports/sendStoreSizes (#7204): a client's measurement of its own stores, kept
+// for the caller alone, each store's in place of its last. A store not declared for clients is
+// refused, so the record has at most one measurement for each, and one older than 90 days goes.
+func (s *Service) sendStoreSizes(ctx context.Context, user string, sent wire.ClientStoreSizes, now time.Time) error {
+	if user == "" {
+		return fail(notPermitted, "Only a person's client sends its store sizes.")
+	}
+	if len(sent.Stores) > storesizes.MostPage {
+		return fail(invalidParams, "Send at most %d stores.", storesizes.MostPage)
+	}
+	declared := map[string]bool{}
+	for _, r := range storesizes.Catalogue(wire.StoreOwnerClient) {
+		declared[r.ID] = true
+	}
+	for _, c := range sent.Stores {
+		if !declared[c.ID] {
+			return fail(invalidParams, "%q is not a client store.", c.ID)
+		}
+		for _, n := range []*int64{c.Bytes, c.Records, c.LargestBytes, c.LargestRecords} {
+			if n != nil && *n < 0 {
+				return fail(invalidParams, "A size or count of %s is less than 0.", c.ID)
+			}
+		}
+		if c.Why != nil && utf8.RuneCountInString(*c.Why) > clientStoreWhyMost {
+			return fail(invalidParams, "Say why %s is not measured in at most %d characters.", c.ID, clientStoreWhyMost)
+		}
+		if c.Why == nil && c.Bytes == nil && c.Records == nil {
+			return fail(invalidParams, "Send a size, a count or why %s is not measured.", c.ID)
+		}
+	}
+	kept, object, err := s.readClientStoreSizes(ctx, user)
+	if err != nil {
+		return fail(storeUnavailable, "The store sizes could not be read: %v", err)
+	}
+	for id, m := range kept {
+		if !declared[id] || now.Sub(m.At.Time()) > clientStoreSizesMostAge {
+			delete(kept, id)
+		}
+	}
+	for _, c := range sent.Stores {
+		m := storesizes.Measure{At: wire.DateOf(now), Bytes: c.Bytes, Records: c.Records,
+			LargestBytes: c.LargestBytes, LargestRecords: c.LargestRecords}
+		if c.Why != nil {
+			m = storesizes.Unmeasured(now, *c.Why)
+		}
+		kept[c.ID] = m
+	}
+	data, err := records.Encode(kept)
+	if err != nil {
+		return err
+	}
+	key := clientStoreSizesKey(user)
+	if err := records.Fits(ctx, s.cfg.Store, key, "Your store sizes", data, clientStoreSizesMostBytes); err != nil {
+		return err
+	}
+	// Only the person's own clients write it: two at once each keep a measurement as good.
+	when := store.Absent
+	if object != nil {
+		when = store.Matching(object.ETag)
+	}
+	if _, err := s.cfg.Store.Put(ctx, key, data, when); err != nil && !store.IsConflict(err) {
+		return fail(storeUnavailable, "The store sizes could not be kept: %v", err)
+	}
+	return nil
 }

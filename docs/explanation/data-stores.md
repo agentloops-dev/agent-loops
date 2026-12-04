@@ -139,8 +139,13 @@ other store does.
   `stores/list` for its own, and an agent on it calls `list_stores`. A machine measures once an
   hour from the files' sizes, and reads a small JSON file to count its entries only when it
   changed. A control plane measures every 6 hours from the store's listing, and reads no object.
-  A read measures nothing. A measurement more than twice as old is **stale**. Client stores are
-  **unavailable**, because a client does not send its measurements. The stores that are
+  A read measures nothing. A measurement more than twice as old is **stale**. A client measures its own
+  stores when it reaches the control plane and every 6 hours after, and sends them with
+  `reports/sendStoreSizes` (#7204): the Mac and the Remote their copy, Work's cache and the shared
+  inbox, the web page its IndexedDB caches. The control plane keeps one record a person, each
+  store's last measurement in place of the one before, and `reports/storeSizes` answers the
+  client stores with the caller's own. A client store that no app of the person sent, and the
+  command-line tools' stores, are **unavailable**. The stores that are
   measured are in `Go/internal/storesizes/catalogue.json`, which the check of **Declare** holds
   to the declarations.
 
