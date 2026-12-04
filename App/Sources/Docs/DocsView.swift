@@ -18,6 +18,10 @@ final class DocsListState {
     var results: [DocsList.Result]?
     var searching = false
     var asked = 0
+    /// A read of the list runs, and when the last one that worked ended (#7095): the footer says Loading… and how old
+    /// the list is.
+    var reading = false
+    var readAt: Date?
     /// The machine each doc was listed on, so its page reads it there first.
     var listedOn: [String: MachineRef] = [:]
     /// The line a doc's window is asked to go to (#5481), until it has.
@@ -33,7 +37,9 @@ final class DocsListState {
     func load(model: AppModel) async {
         let asked = asked
         lists = nil
+        reading = true
         var read: [DocsList.HostDocs] = []
+        var failed = false
         if model.docsMachines.isEmpty {
             // No machine reads docs: nothing to ask.
         } else if let control = model.controlRequests {
@@ -55,12 +61,17 @@ final class DocsListState {
                     if cursor == nil { break }
                 }
             } catch {
+                failed = true
                 read = [.init(host: MachineRef(rawValue: ""), name: "Control plane", problem: error.localizedDescription)]
             }
         }
         await readProjectNames(model: model)
         // A newer Refresh wins.
-        if asked == self.asked { lists = read }
+        guard asked == self.asked else { return }
+        lists = read
+        reading = false
+        // A read that failed is no newer than the one before.
+        if !failed { readAt = .now }
     }
 
     /// The projects' names, from the control plane; a failed read keeps the last.
@@ -150,6 +161,12 @@ private struct DocsListPane: View {
             filters.padding(.horizontal, 16).padding(.vertical, 8)
             Divider()
             content
+            // How old the list is (#7095); a search's matches are read as the words are typed, and say nothing.
+            if !model.docsMachines.isEmpty, words.isEmpty {
+                WorkPageBar(state: WorkLook.pageFooterState(drawn: list.lists != nil, reading: list.reading,
+                                                            fromDevice: false, lines: []),
+                            count: nil, read: list.readAt) { list.asked += 1 }
+            }
         }
         .task(id: list.ask) { await list.load(model: model) }
         .task(id: [list.query, list.only, list.inProject]) { await list.search(model: model) }
