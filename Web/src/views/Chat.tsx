@@ -72,7 +72,7 @@ import { runningTool } from "../model/sidebar";
 import { composerReason } from "../model/orgPolicy";
 import { autoHeader, autoID, autoWords, cellOf } from "../model/levels";
 import { PageTitle, chatCrumbs } from "./TopBar";
-import { startLineWords } from "../model/capacity";
+import { capacityWaitWords, startLineWords } from "../model/capacity";
 import { Icon } from "./Icon";
 import { RecordLine } from "./chat/RecordLine";
 
@@ -812,6 +812,8 @@ export function Chat({ store, host, session, down: linkDown }: { store: Store; h
             <>
               <Place store={store} host={host} agent={agent} />
               {r.folder && <Labels store={store} host={host} agent={agent} folder={r.folder} disabled={down} />}
+              {/* Why it waits for a place, in its host's words, as the window's SessionWorkLine (#8318). */}
+              {agent.capacityWait && <span class="capacity-wait">{capacityWaitWords(agent.capacityWait)}</span>}
             </>
           )}
           runtime={agent && <RuntimeLabel store={store} host={host} agent={agent} />}>
