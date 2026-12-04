@@ -290,3 +290,42 @@ func TestOwnedDocumentCaptureChecksTheMachineFolderAndFlag(t *testing.T) {
 		t.Fatalf("inventory: %+v", inventory)
 	}
 }
+
+func TestArtifactSearchFindsHeadTextInOneProjectWithAccess(t *testing.T) {
+	t.Parallel()
+	p := startPlane(t, store.NewMemory(), controllink.NewPrivateKey())
+	_, owner := p.client("Owner")
+	guest := p.invite(owner, "Guest", wire.UserRoleMember)
+	var project wire.Project
+	must(t, json.Unmarshal(call(t, owner, "", "projects/set", wire.ProjectSet{Name: "Relay"}), &project))
+	ask := wire.ArtifactSearchAsk{Topic: project.ID, Text: "walrus"}
+	if got := callError(t, owner, "", "artifacts/search", ask); !strings.Contains(got, "Turn on") {
+		t.Fatal(got)
+	}
+	for _, window := range []*controllink.Session{owner, guest.window} {
+		call(t, window, "", "user/setSettings", wire.UserSettingsPart{
+			Part: wire.UserSettingsPartNameArtifactFeatures, Value: json.RawMessage(`{"artifacts":true}`),
+		})
+	}
+	if got := callError(t, guest.window, "", "artifacts/search", ask); !strings.Contains(got, "access") {
+		t.Fatal(got)
+	}
+	kind := wire.ArtifactKindDocument
+	put := func(topic, id, content string) {
+		t.Helper()
+		call(t, owner, "", "artifacts/put", wire.ArtifactPut{Topic: topic, ID: id, Kind: &kind,
+			Layers: []wire.ArtifactLayerPut{{MediaType: "text/markdown", Title: "plan.md", Data: []byte(content)}}})
+	}
+	put(project.ID, "plan", "# Plan\nMove the walrus.")
+	put(project.ID, "notes", "nothing")
+	put("other", "elsewhere", "walrus")
+	var page wire.ArtifactListPage
+	must(t, json.Unmarshal(call(t, owner, "", "artifacts/search", ask), &page))
+	if len(page.Artifacts) != 1 || page.Artifacts[0].ID != "plan" || page.Next != nil {
+		t.Fatalf("%+v", page)
+	}
+	ask.Text = " "
+	if got := callError(t, owner, "", "artifacts/search", ask); got == "" {
+		t.Fatal("an empty search was answered")
+	}
+}

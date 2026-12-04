@@ -22,6 +22,7 @@ import (
 	"slices"
 	"strconv"
 	"strings"
+	"sync"
 	"time"
 
 	digest "github.com/opencontainers/go-digest"
@@ -188,6 +189,13 @@ type Store struct {
 	bucket     *blobstore.Bucket
 	folderLock func(context.Context, string) (func(), error)
 	controlKey func() ([]byte, []byte)
+	// The full-text index (search.go): nil until the first search builds it.
+	indexMu    sync.Mutex
+	indexState sync.Mutex
+	index      *index
+	pending    map[string]bool
+	// pendingLost is a build that had more puts than MaxPending.
+	pendingLost bool
 }
 
 // New is the artifacts kept in records under prefix ("" or ending in "/"), with their bytes
@@ -269,6 +277,8 @@ func (s *Store) Put(ctx context.Context, p Put) (_ Record, _ Version, _ bool, re
 		}
 		// The record is the truth; a log line lost here is written by the next put.
 		_ = s.writeEntry(ctx, next.ID, next.Last)
+		// The index is derived: one it misses here is put right by the next build.
+		_ = s.Reindex(ctx, next)
 		return next, version, diverged, nil
 	}
 	return Record{}, Version{}, false, &store.ConflictError{Key: s.recordKey(p.ID)}

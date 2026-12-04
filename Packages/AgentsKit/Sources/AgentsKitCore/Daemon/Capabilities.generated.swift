@@ -22,6 +22,7 @@ public enum Capability {
     public static let artifactsBrowse1 = "artifacts.browse/1"
     public static let artifactsDocument1 = "artifacts.document/1"
     public static let artifactsPolicy1 = "artifacts.policy/1"
+    public static let artifactsSearch1 = "artifacts.search/1"
     public static let artifacts1 = "artifacts/1"
     public static let attention1 = "attention/1"
     public static let attention2 = "attention/2"
@@ -831,6 +832,7 @@ public enum Capability {
         "artifacts/list": "artifacts.browse/1",
         "artifacts/put": "artifacts/1",
         "artifacts/restore": "artifacts.browse/1",
+        "artifacts/search": "artifacts.search/1",
         "artifacts/setPolicy": "artifacts.policy/1",
         "artifacts/verify": "artifacts.policy/1",
         "artifacts/versions": "artifacts/1",

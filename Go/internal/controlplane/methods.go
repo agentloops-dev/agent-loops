@@ -91,6 +91,7 @@ var own = methodSet(
 	"artifacts/list",
 	"artifacts/put",
 	"artifacts/restore",
+	"artifacts/search",
 	"artifacts/setPolicy",
 	"artifacts/verify",
 	"artifacts/versions",
@@ -444,7 +445,7 @@ func (m *Methods) Handle(method string, params json.RawMessage, from Caller) (an
 		return m.machineGroupMethod(ctx, method, params, from)
 	case "machines/list":
 		return m.hostList(from, params)
-	case "artifacts/get", "artifacts/getPolicy", "artifacts/list", "artifacts/put", "artifacts/restore", "artifacts/setPolicy", "artifacts/verify", "artifacts/versions":
+	case "artifacts/get", "artifacts/getPolicy", "artifacts/list", "artifacts/put", "artifacts/restore", "artifacts/search", "artifacts/setPolicy", "artifacts/verify", "artifacts/versions":
 		return m.artifactsMethod(ctx, method, params, from)
 	case "clients/list", "devices/list":
 		return m.ownClients(from), nil

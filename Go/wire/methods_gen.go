@@ -620,6 +620,7 @@ var CallArtifactsGetPolicy = Method[ArtifactPolicyAsk, ArtifactPolicyResult]{"ar
 var CallArtifactsList = Method[ArtifactListAsk, ArtifactListPage]{"artifacts/list"}
 var CallArtifactsPut = Method[ArtifactPut, ArtifactPutResult]{"artifacts/put"}
 var CallArtifactsRestore = Method[ArtifactRestore, ArtifactGot]{"artifacts/restore"}
+var CallArtifactsSearch = Method[ArtifactSearchAsk, ArtifactListPage]{"artifacts/search"}
 var CallArtifactsSetPolicy = Method[ArtifactPolicySet, ArtifactPolicyResult]{"artifacts/setPolicy"}
 var CallArtifactsVerify = Method[ArtifactVersionsAsk, Empty]{"artifacts/verify"}
 var CallArtifactsVersions = Method[ArtifactVersionsAsk, ArtifactVersionPage]{"artifacts/versions"}

@@ -21,6 +21,7 @@ const CapArtifactsAttach1 = "artifacts.attach/1"
 const CapArtifactsBrowse1 = "artifacts.browse/1"
 const CapArtifactsDocument1 = "artifacts.document/1"
 const CapArtifactsPolicy1 = "artifacts.policy/1"
+const CapArtifactsSearch1 = "artifacts.search/1"
 const CapArtifacts1 = "artifacts/1"
 const CapAttention1 = "attention/1"
 const CapAttention2 = "attention/2"
@@ -892,6 +893,7 @@ var ControlCapabilities = pairs([][2]string{
 	{"artifacts/list", "artifacts.browse/1"},
 	{"artifacts/put", "artifacts/1"},
 	{"artifacts/restore", "artifacts.browse/1"},
+	{"artifacts/search", "artifacts.search/1"},
 	{"artifacts/setPolicy", "artifacts.policy/1"},
 	{"artifacts/verify", "artifacts.policy/1"},
 	{"artifacts/versions", "artifacts/1"},
