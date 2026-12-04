@@ -9,7 +9,7 @@ import type { Store } from "../model/store";
 import { deleteQuestion, machineActions, machineDot, machineIcon, machineKind, machineSwipes, removeQuestion, swipeDistance,
   type MachineIconTone, type MachineJoin, type MachineKind, type MachineMaking, joinHint, makingCanDelete, makingFailed,
   makingLine, makingTone } from "../model/machineRow";
-import { levelReasonWords } from "../model/capacity";
+import { capacityReasons, levelReasonsWords } from "../model/capacity";
 import { machineSheets } from "../model/machineSheets";
 import { pickerWords } from "../model/machinePicker";
 import { machinesGroupWords, sidebarPins, toggleSidebarPin } from "../model/machinesGroup";
@@ -97,10 +97,10 @@ export function MachineRow({ store, host, on, open, children }: {
   const dot = machineDot(row, store.hostIsOnline(host), store.hostsBeingStarted.value.includes(host));
   const diskLow = (store.disk.value[host]?.alarms ?? []).some((a) => a.level !== "ok");
   const capacity = store.hostIsOnline(host) ? store.capacity.value[host]?.level : undefined;
-  const reason = capacity ? store.capacity.value[host]?.reason : undefined;
+  const reasons = capacity ? capacityReasons(store.capacity.value[host]) : [];
   const tone = machineIcon(dot, diskLow, capacity);
-  const stateWords = tone === "failure" && dot !== "offline" ? (diskLow ? "A disk is low" : levelReasonWords("full", reason))
-    : tone === "attention" && capacity === "near" ? levelReasonWords("near", reason) : toneWords[tone];
+  const stateWords = tone === "failure" && dot !== "offline" ? (diskLow ? "A disk is low" : levelReasonsWords("full", reasons))
+    : tone === "attention" && capacity === "near" ? levelReasonsWords("near", reasons) : toneWords[tone];
 
   const stop = async () => {
     const asked = await store.providers.stop(host);

@@ -31,17 +31,25 @@ extension DaemonAPI {
     }
 
     /// What capacity/state answers and capacity/changed carries (#4748): the level, and at
-    /// near and full the words "this Mac is near capacity" and what put it there (#6596).
+    /// near and full the words "this Mac is near capacity" and what put it there (#6596): every
+    /// reason, the first in `reason` too (#8191).
     public struct CapacityState: Codable, Hashable, Sendable {
         public var level: CapacityLevel
         public var words: String?
         public var reason: CapacityReason?
+        /// Nil from a daemon before #8191: `allReasons` reads `reason` then.
+        public var reasons: [CapacityReason]?
 
-        public init(level: CapacityLevel, words: String? = nil, reason: CapacityReason? = nil) {
+        public init(level: CapacityLevel, words: String? = nil, reason: CapacityReason? = nil,
+                    reasons: [CapacityReason]? = nil) {
             self.level = level
             self.words = words
             self.reason = reason
+            self.reasons = reasons
         }
+
+        /// Every reason the machine said, or its one reason when it says only one.
+        public var allReasons: [CapacityReason] { reasons ?? reason.map { [$0] } ?? [] }
     }
 
     /// The kernel's memory pressure (#4578).

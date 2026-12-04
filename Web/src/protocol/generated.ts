@@ -2901,6 +2901,11 @@ export interface CapacityState {
    */
   words?: string;
   reason?: CapacityReason;
+  /**
+   * Every reason the machine is near or at capacity now (#8191), the one in reason first; a
+   * machine's row names them all. Absent at ok, and from a daemon before #8191 (read reason then).
+   */
+  reasons?: CapacityReason[];
 }
 
 /** An approval of an MCP server or skill (#2019, M5): for a group, or for one person. */
@@ -20756,7 +20761,7 @@ export const Shapes: Record<string, { required: readonly string[]; optional: rea
   CancelWaitRequest: { required: ["agentID"], optional: [] },
   CapReached: { required: ["user", "name", "spentUSD", "capUSD", "until"], optional: ["group"] },
   CapacityReport: { required: ["level"], optional: ["loadPerCore5"] },
-  CapacityState: { required: ["level"], optional: ["words", "reason"] },
+  CapacityState: { required: ["level"], optional: ["words", "reason", "reasons"] },
   CatalogApproval: { required: ["kind", "name", "by", "at"], optional: ["source", "group", "groupName", "user", "userName"] },
   CatalogApprovalList: { required: ["approvals"], optional: [] },
   CatalogAsk: { required: ["kind", "name"], optional: ["source", "why"] },

@@ -868,6 +868,13 @@
         },
         "reason": {
           "$ref": "#/definitions/CapacityReason"
+        },
+        "reasons": {
+          "type": "array",
+          "description": "Every reason the machine is near or at capacity now (#8191), the one in reason first; a machine's row names them all. Absent at ok, and from a daemon before #8191 (read reason then).",
+          "items": {
+            "$ref": "#/definitions/CapacityReason"
+          }
         }
       },
       "required": [
