@@ -2,6 +2,7 @@ package controlplane
 
 import (
 	"encoding/json"
+	"fmt"
 	"strings"
 	"testing"
 
@@ -70,7 +71,8 @@ func TestArtifactsPutGetAndVersions(t *testing.T) {
 		t.Fatalf("%v %v", keys, err)
 	}
 	for _, k := range keys {
-		if !strings.HasPrefix(k.Key, "v1/artifacts/blobs/sha256/") && !strings.HasPrefix(k.Key, "v1/artifacts/by-id/plan-5713/") {
+		if !strings.HasPrefix(k.Key, "v1/artifacts/blobs/sha256/") && !strings.HasPrefix(k.Key, "v1/artifacts/by-id/plan-5713/") &&
+			k.Key != "v1/artifacts/by-topic/agent-loops/plan-5713" {
 			t.Fatalf("a key out of place: %s", k.Key)
 		}
 	}
@@ -327,5 +329,36 @@ func TestArtifactSearchFindsHeadTextInOneProjectWithAccess(t *testing.T) {
 	ask.Text = " "
 	if got := callError(t, owner, "", "artifacts/search", ask); got == "" {
 		t.Fatal("an empty search was answered")
+	}
+}
+
+// The Mac's browse sends no limit (#8382): a project's 21 artifacts are one page with no
+// next, however many other projects' artifacts the store holds.
+func TestArtifactBrowseShowsAProjectOnOnePageAmongOthers(t *testing.T) {
+	t.Parallel()
+	p := startPlane(t, store.NewMemory(), controllink.NewPrivateKey())
+	_, owner := p.client("Owner")
+	var project wire.Project
+	must(t, json.Unmarshal(call(t, owner, "", "projects/set", wire.ProjectSet{Name: "Relay"}), &project))
+	call(t, owner, "", "user/setSettings", wire.UserSettingsPart{
+		Part: wire.UserSettingsPartNameArtifactFeatures, Value: json.RawMessage(`{"artifacts":true}`),
+	})
+	kind := wire.ArtifactKindDocument
+	put := func(topic, id string) {
+		t.Helper()
+		call(t, owner, "", "artifacts/put", wire.ArtifactPut{Topic: topic, ID: id, Kind: &kind,
+			Layers: []wire.ArtifactLayerPut{{MediaType: "text/plain", Title: "notes.txt", Data: []byte(id)}}})
+	}
+	// Other projects' IDs sort before and among this project's, as in the review's store.
+	for i := range 150 {
+		put(fmt.Sprintf("other-%d", i%10), fmt.Sprintf("a-%03d", i))
+	}
+	for i := range 21 {
+		put(project.ID, fmt.Sprintf("b-%02d", i))
+	}
+	var page wire.ArtifactListPage
+	must(t, json.Unmarshal(call(t, owner, "", "artifacts/list", wire.ArtifactListAsk{Topic: project.ID}), &page))
+	if len(page.Artifacts) != 21 || page.Next != nil || page.Artifacts[0].ID != "b-00" {
+		t.Fatalf("%d rows, next %v", len(page.Artifacts), page.Next)
 	}
 }
