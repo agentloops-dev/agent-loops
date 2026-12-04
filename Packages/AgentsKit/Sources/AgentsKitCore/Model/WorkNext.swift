@@ -342,6 +342,8 @@ public enum WorkNext {
 
     public static let activityTitle = "Autopilot activity"
     public static let sessionTitle = "Session"
+    /// An activity line's session that this app no longer has (#8273): Work stays open and says so.
+    public static let sessionGone = "That session is no longer available. It was removed, or its machine is not connected."
 
     /// The activity section. Nil when the log was not read, or Autopilot is off and has no history.
     /// `empty` is the line when it is on and has not run.
