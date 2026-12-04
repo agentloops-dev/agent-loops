@@ -257,7 +257,8 @@ func askToolWords(runtimeID string) string {
 // recommended option, and agents waited 65 hours on them. A secret has a tool of its own,
 // so its value stays out of the chat (#2885). A choice said to be the person's, or one
 // that turns on what they want, is asked even when it is easy to undo: Haiku and
-// Antigravity took the assessment's shelf choice as decide-and-tell (#3699).
+// Antigravity took the assessment's shelf choice as decide-and-tell (#3699). A blocked agent
+// asks for help with need_user_help (#8009), not with a turn that ends saying it could not.
 func escalationBrief(runtimeID string) string {
 	named := askToolWords(runtimeID)
 	return "When something is mine to decide (anything hard to undo, money or an outside " +
@@ -273,7 +274,12 @@ func escalationBrief(runtimeID string) string {
 		"about the next step of what I asked for, a report with nothing to choose, anything you " +
 		"can find out yourself, or the same thing twice. Ask for a missing secret (an API key, a " +
 		"token) with ask_secret, never in a question or a reply, where what is typed goes into the chat; " +
-		"call list_secrets first, and use the one I have given when its description fits."
+		"call list_secrets first, and use the one I have given when its description fits. " +
+		"When you are blocked and have tried the ways forward you have, call need_user_help with the " +
+		"blocker and the help you need (help to find out what is wrong is enough), then end your turn, " +
+		"rather than ending it saying you could not do the work: that card stays in Needs you until I " +
+		"answer. One more failed try of the same thing is not a reason to call it. Use " + named +
+		" for a specific choice and notify to tell me something."
 }
 
 // schedulingRemoved is the runtimes whose own scheduling tools the tool policy takes away

@@ -304,6 +304,32 @@
     "title": "Ask the person a question"
   },
   {
+    "description": "Ask me for help when you are blocked: you tried the ways forward you have, and the work cannot continue until a person helps. It puts one card in Needs you, linked to this conversation, with the blocker and the help you need, on every device I use. The card stays until I answer, also after your turn ends; my reply comes to this conversation and you continue. You can ask for help to find out what is wrong when you cannot name a fix.\n\nDo not call it only because one attempt failed: try the other ways first. For a specific choice that is mine, use ask_question; to tell me that something happened, use notify. The call waits up to 45 seconds, as ask_question does; if I have not answered by then, end your turn, and you are started again with my reply. A second call with the same blocker and help makes no second card. Do not ask again.",
+    "inputSchema": {
+      "properties": {
+        "blocker": {
+          "description": "What stops the work, in plain words: what you tried and what happened.",
+          "type": "string"
+        },
+        "description": {
+          "description": "Why you are making this call, in one short sentence for the person.",
+          "type": "string"
+        },
+        "help_needed": {
+          "description": "What you need the person to do or tell you. This can be help to find out what is wrong.",
+          "type": "string"
+        }
+      },
+      "required": [
+        "blocker",
+        "help_needed"
+      ],
+      "type": "object"
+    },
+    "name": "need_user_help",
+    "title": "Ask the person for help when blocked"
+  },
+  {
     "description": "Ask me for one secret, such as an API key or a token, when you need it and it is not set. Call list_secrets first: when I have given it already, use it, and do not ask again. I type it into a masked field; it is saved to my secrets file on this machine, and you get its name and where it is, never the value. Never ask for a secret with ask_question or in your reply: what is typed there goes into the chat.\n\nThe call waits up to 45 seconds, as ask_question does; if I have not answered by then, end your turn, and you are started again when I save it or say no. Do not ask again.\n\nUse the secret without printing it: never echo, cat or log it, and never write it into a file in the folder.",
     "inputSchema": {
       "properties": {
