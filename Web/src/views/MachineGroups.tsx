@@ -275,7 +275,7 @@ function MemberRow({ member, approved, hosts, working, tryAgain, link }: {
 
 /** Approve Install… (board "Install · Owner approval"): the ssh user and port, whether new members get it too, and what the approval covers. */
 function ApproveSheet({ store, group, provider, carrier, publicKey, members, close }: {
-  store: Store; group: GroupFields; provider: string; carrier: string; publicKey?: string; members: number; close: () => void;
+  store: Store; group: GroupFields; provider: string; carrier: string; publicKey: string | undefined; members: number; close: () => void;
 }) {
   const [user, setUser] = useState("");
   const [port, setPort] = useState("");
