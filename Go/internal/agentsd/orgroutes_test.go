@@ -961,6 +961,9 @@ func TestAnOrgKeyReplacedAndRemoved(t *testing.T) {
 	fakeRuntimes(t)
 	root := t.TempDir()
 	d, c, public := orgMachine(t, root, newControlKeys(t))
+	// The same on a Mac as on Linux CI: a server, where a session on no account waits for
+	// its runtime's sign-in (#7609). After the start, which sets a Mac's tools home.
+	asAServer(t)
 	p := newFakeProvider(t)
 	deliver(t, d, testRoute(t, public, "acme", 1, wire.OrgRouteKindKey, wire.OrgRouteVendorAnthropic, p.URL, map[string]string{"apiKey": "key-1"}, "claude"))
 	r, _ := d.relay()
@@ -1048,7 +1051,9 @@ func TestAnOrgKeyReplacedAndRemoved(t *testing.T) {
 		t.Fatalf("%+v", e)
 	}
 	// Continue in New moves it: a session in the same folder that reads this one, on the
-	// runtime's account for new sessions, here its own sign-in.
+	// runtime's account for new sessions, here its own sign-in. A server with none would
+	// hold the moved session's first turn for a sign-in card (#7609).
+	t.Setenv("ANTHROPIC_API_KEY", "own-sign-in")
 	var moved wire.UUID
 	mustUnmarshal(t, c.call(t, 3, "agents/continueInNew", map[string]any{"agentID": id}), &moved)
 	c.until(t, "moved", func(method string, params json.RawMessage) bool {
