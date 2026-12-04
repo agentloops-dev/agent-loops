@@ -452,7 +452,7 @@ outer:
 	return out
 }
 
-// needsSignIn reports a missing Claude, Codex or Grok sign-in on an enrolled server.
+// needsSignIn reports a missing Claude, Codex, Grok or OpenCode sign-in on an enrolled server.
 func (d *Daemon) needsSignIn(runtimeID string) error {
 	if !d.joinedControl.Load() || macToolsHome != "" {
 		return nil
@@ -468,6 +468,12 @@ func (d *Daemon) needsSignIn(runtimeID string) error {
 		}
 	case "grok":
 		if ownGrokSignIn() {
+			return nil
+		}
+	case "opencode":
+		// The ChatGPT subscription (#7723, #8414): without it a server's OpenCode offers only
+		// OpenCode's own models.
+		if d.ownOpenCodeSignIn() {
 			return nil
 		}
 	default:

@@ -67,7 +67,19 @@ case "$1 $2" in
 esac
 `
 
-// fakeSignInTools puts fake claude, codex and grok in a fresh home's ~/.local/bin and gives
+// fakeOpenCodeTool is `opencode auth login --provider openai --method "ChatGPT Pro/Plus
+// (headless)"` as measured on OpenCode 1.19.6 (#8414): a link and a code in its prompt's frame,
+// then a wait. It keeps the ChatGPT sign-in in $XDG_DATA_HOME/opencode/auth.json.
+const fakeOpenCodeTool = `#!/bin/sh
+[ "$1 $2 $3 $4 $5" = "auth login --provider openai --method" ] && [ "$6" = "ChatGPT Pro/Plus (headless)" ] || exit 2
+[ -n "$XDG_DATA_HOME" ] && [ -z "$OPENCODE_AUTH_CONTENT" ] || exit 3
+printf '\033[0m\n\342\224\214  Add credential\n\342\224\202\n\342\227\217  Go to: https://auth.openai.com/codex/device\n\342\224\202\n\342\227\217  Enter code: Q7RT-K2MX9\n\342\224\202\n'
+while [ ! -f "$HOME/entered" ]; do printf '\342\227\222  Waiting for authorization\033[999D\033[J'; sleep 0.1; done
+mkdir -p "$XDG_DATA_HOME/opencode" && echo '{"openai":{"type":"oauth","access":"a","refresh":"r","expires":1}}' > "$XDG_DATA_HOME/opencode/auth.json"
+echo 'Login successful'
+`
+
+// fakeSignInTools puts fake claude, codex, grok and opencode in a fresh home's ~/.local/bin and gives
 // back the home. That folder is the whole login shell PATH, so searchPaths finds the fakes
 // before any folder a real claude, codex or grok is in: the real login shell keeps this
 // process's PATH, the person's ~/.local/bin among it, and a test that took the real codex
@@ -87,10 +99,13 @@ func fakeSignInTools(t *testing.T) string {
 	for _, v := range []string{"CLAUDE_CODE_OAUTH_TOKEN", "ANTHROPIC_API_KEY", "OPENAI_API_KEY", "XAI_API_KEY"} {
 		t.Setenv(v, "")
 	}
-	must(t, os.MkdirAll(bin, 0o755))                                                   //nolint:gosec // G301: the mode this folder always had; only its error is new
-	must(t, os.WriteFile(filepath.Join(bin, "claude"), []byte(fakeClaudeTool), 0o755)) //nolint:gosec // G306: the mode this file always had; only its error is new
-	must(t, os.WriteFile(filepath.Join(bin, "codex"), []byte(fakeCodexTool), 0o755))   //nolint:gosec // G306: the mode this file always had; only its error is new
-	must(t, os.WriteFile(filepath.Join(bin, "grok"), []byte(fakeGrokTool), 0o755))     //nolint:gosec // G306: the mode this file always had; only its error is new
+	must(t, os.MkdirAll(bin, 0o755))                                                       //nolint:gosec // G301: the mode this folder always had; only its error is new
+	must(t, os.WriteFile(filepath.Join(bin, "claude"), []byte(fakeClaudeTool), 0o755))     //nolint:gosec // G306: the mode this file always had; only its error is new
+	must(t, os.WriteFile(filepath.Join(bin, "codex"), []byte(fakeCodexTool), 0o755))       //nolint:gosec // G306: the mode this file always had; only its error is new
+	must(t, os.WriteFile(filepath.Join(bin, "grok"), []byte(fakeGrokTool), 0o755))         //nolint:gosec // G306: the mode this file always had; only its error is new
+	must(t, os.WriteFile(filepath.Join(bin, "opencode"), []byte(fakeOpenCodeTool), 0o755)) //nolint:gosec // G306: a fake command must run
+	t.Setenv("XDG_DATA_HOME", "")
+	t.Setenv("OPENCODE_AUTH_CONTENT", "")
 	return home
 }
 
@@ -375,12 +390,68 @@ func TestSigningGrokInOnAServer(t *testing.T) {
 	}
 }
 
+// #8414: a server's OpenCode signs in with the ChatGPT subscription's device code, into the
+// data directory its sessions open. Until then, a turn waits for it; no API key is taken.
+func TestSigningOpenCodeInOnAServer(t *testing.T) {
+	fakeRuntimes(t)
+	home := fakeSignInTools(t)
+	setFor(t, &codexFinishWait, 200*time.Millisecond)
+	d, c := start(t, t.TempDir())
+	defer d.Shutdown()
+	asAServer(t)
+	d.joinedControl.Store(true)
+
+	if s := statusFor(t, c, 1, "opencode"); s.SignIn == nil || s.SignIn.SignedIn {
+		t.Fatalf("before: %+v", s.SignIn)
+	}
+	if err := d.needsSignIn("opencode"); err == nil {
+		t.Fatal("a server's OpenCode with no ChatGPT sign-in was ready")
+	}
+	auth := filepath.Join(d.appHomes()["opencode"], "opencode", "auth.json")
+	must(t, os.MkdirAll(filepath.Dir(auth), 0o700))
+	must(t, os.WriteFile(auth, []byte(`{"openai":{"type":"api","key":"k"}}`), 0o600))
+	if s := statusFor(t, c, 2, "opencode"); s.SignIn == nil || s.SignIn.SignedIn {
+		t.Fatalf("an API key counted as the subscription: %+v", s.SignIn)
+	}
+
+	t.Setenv("OPENCODE_AUTH_CONTENT", "{}")
+	var step wire.RuntimeSignInStep
+	mustUnmarshal(t, c.call(t, 3, "runtimes/signInStart", map[string]any{"runtimeID": "opencode"}), &step)
+	if string(step.URL) != "https://auth.openai.com/codex/device" || step.UserCode == nil || *step.UserCode != "Q7RT-K2MX9" || step.WantsCode {
+		t.Fatalf("%+v", step)
+	}
+	if e := c.callError(t, 4, "runtimes/signInFinish", map[string]any{"signInID": step.SignInID}); e.Code != wire.FailureNeedsSignIn ||
+		!strings.Contains(e.Message, "still waiting") {
+		t.Fatalf("too soon: %+v", e)
+	}
+	must(t, os.WriteFile(filepath.Join(home, "entered"), nil, 0o600))
+	var s wire.RuntimeStatus
+	for id, deadline := 100, time.Now().Add(15*time.Second); ; id++ {
+		c.send(requestLine(id, "runtimes/signInFinish", map[string]any{"signInID": step.SignInID}))
+		var m message
+		mustUnmarshal(t, []byte(c.answer(t, id)), &m)
+		if m.Error == nil {
+			mustUnmarshal(t, m.Result, &s)
+			break
+		}
+		if !strings.Contains(m.Error.Message, "still waiting") || time.Now().After(deadline) {
+			t.Fatalf("after entering the code: %+v", m.Error)
+		}
+	}
+	if s.SignIn == nil || !s.SignIn.SignedIn || d.needsSignIn("opencode") != nil {
+		t.Fatalf("after: %+v", s.SignIn)
+	}
+	if e := c.callError(t, 5, "runtimes/signInKey", map[string]any{"runtimeID": "opencode", "key": "sk-test"}); e.Code != CodeNotSupported {
+		t.Fatalf("an API key was taken: %+v", e)
+	}
+}
+
 // The sign-in tests run only the fakes in their scratch home, never a real claude or
 // codex from the person's own home (#5341).
 func TestSignInTestsRunOnlyTheFakes(t *testing.T) {
 	home := fakeSignInTools(t)
 	asAServer(t)
-	for _, id := range []string{"claude", "codex", "grok"} {
+	for _, id := range []string{"claude", "codex", "grok", "opencode"} {
 		env, err := (&Daemon{}).signInEnvironment(runtimeByID(id))
 		if err != nil {
 			t.Fatal(err)
