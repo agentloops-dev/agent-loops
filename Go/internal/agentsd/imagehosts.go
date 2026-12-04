@@ -235,7 +235,8 @@ var imageGuard = ssrf.New(ssrf.WithPorts(443), ssrf.WithDeniedV4Prefixes(netip.M
 
 // publicImageTransport reads from the hosts that the person chose. It has no proxy, as a proxy
 // would resolve the name in its place. A Transport with its own dialer speaks HTTP/1, so
-// MaxConnsPerHost bounds the reads of one host.
+// MaxConnsPerHost bounds the connections to one host; imageHostPlaces bounds the reads to the
+// same number before their clock starts (#7274).
 var publicImageTransport http.RoundTripper = newPublicImageTransport(&net.Dialer{Timeout: forgeImageWait, Control: imageGuard.Safe})
 
 func newPublicImageTransport(dialer *net.Dialer) *http.Transport {
