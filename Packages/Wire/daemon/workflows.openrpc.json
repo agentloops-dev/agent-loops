@@ -370,6 +370,31 @@
       }
     },
     {
+      "name": "lineage/plan",
+      "x-capability": "lineage/1",
+      "tags": [
+        {
+          "name": "web"
+        }
+      ],
+      "paramStructure": "by-name",
+      "params": [
+        {
+          "name": "params",
+          "required": true,
+          "schema": {
+            "$ref": "schema/lineage.schema.json#/definitions/LineagePlanRequest"
+          }
+        }
+      ],
+      "result": {
+        "name": "result",
+        "schema": {
+          "$ref": "schema/lineage.schema.json#/definitions/LineagePlan"
+        }
+      }
+    },
+    {
       "name": "lineage/sessions",
       "x-capability": "lineage.sessions/1",
       "tags": [

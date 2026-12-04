@@ -542,6 +542,7 @@ public enum Capability {
         "lineage/forecast": "lineage.forecast/1",
         "lineage/link": "lineage/1",
         "lineage/links": "lineage/1",
+        "lineage/plan": "lineage/1",
         "lineage/sessions": "lineage.sessions/1",
         "lineage/setEpicEstimate": "lineage.epic-estimate/1",
         "lineage/walk": "lineage/1",

@@ -498,13 +498,34 @@ struct WorkPlanSection: View {
         fromDevice = false
         problem = nil
         model.keepWork(got, .plan, mine.node.ref)
-        guard let lineageHost else { rollups = [:]; links = [:]; return }
-        // Each child's cost and links: the links name a lane at once, the cost once it banked a turn.
+        guard let lineageHost, !got.children.isEmpty else { rollups = [:]; links = [:]; return }
+        let nodes = got.children.map(\.item.node)
+        do {
+            let found = try await model.forge(DaemonAPI.Method.lineagePlan, DaemonAPI.LineagePlanRequest(nodes: nodes),
+                                              returning: DaemonAPI.LineagePlan.self, on: lineageHost)
+            guard ask == mine, !Task.isCancelled else { return }
+            rollups = Dictionary(found.children.map { ($0.cost.node, $0.cost) }, uniquingKeysWith: { first, _ in first })
+            links = Dictionary(found.children.map { ($0.cost.node, $0.links) }, uniquingKeysWith: { first, _ in first })
+        } catch let error as JSONRPCError where error.code == JSONRPCError.methodNotFound {
+            guard ask == mine, !Task.isCancelled else { return }
+            let (found, linked) = await loadLegacyLineage(nodes, on: lineageHost)
+            guard ask == mine, !Task.isCancelled else { return }
+            rollups = found
+            links = linked
+        } catch {
+            guard ask == mine, !Task.isCancelled else { return }
+            rollups = [:]
+            links = [:]
+        }
+    }
+
+    /// Older hosts read each child's cost and links separately.
+    private func loadLegacyLineage(_ nodes: [DaemonAPI.LineageNode], on lineageHost: MachineRef) async
+        -> ([DaemonAPI.LineageNode: DaemonAPI.LineageCostRollup], [DaemonAPI.LineageNode: [DaemonAPI.LineageLink]]) {
         var found: [DaemonAPI.LineageNode: DaemonAPI.LineageCostRollup] = [:]
         var linked: [DaemonAPI.LineageNode: [DaemonAPI.LineageLink]] = [:]
         await withTaskGroup(of: (DaemonAPI.LineageNode, DaemonAPI.LineageCostRollup?, [DaemonAPI.LineageLink]?).self) { group in
-            for child in got.children {
-                let node = child.item.node
+            for node in nodes {
                 group.addTask {
                     async let cost = model.lineageCost(node, on: lineageHost)
                     async let walk = try? model.lineageWalk(node, depth: LineageList.depth, on: lineageHost)
@@ -516,9 +537,7 @@ struct WorkPlanSection: View {
                 linked[node] = walked
             }
         }
-        guard ask == mine else { return }
-        rollups = found
-        links = linked
+        return (found, linked)
     }
 }
 
