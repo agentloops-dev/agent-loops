@@ -10426,6 +10426,12 @@ type MachineGroup struct {
 	Members []MachineGroupMember `json:"members"`
 
 	Next *string `json:"next,omitzero"`
+
+	// machineGroups/get (#8128): every member's install state, counted by the control plane, not only the page's.
+	InstallCounts *MachineGroupInstallCounts `json:"installCounts,omitzero"`
+
+	// machineGroups/get (#8128): how many members the filter matched, of all pages.
+	Matched *int64 `json:"matched,omitzero"`
 }
 
 type MachineGroupApproveInstall struct {
@@ -10464,12 +10470,17 @@ type MachineGroupDiscovery struct {
 	More *int64 `json:"more,omitzero"`
 }
 
+// A group's page of members (#8128): with install, only the members in that install state; with search, only those whose name has it (any case). The control plane filters before it pages, and its answer counts every member's install state.
 type MachineGroupGet struct {
 	ID string `json:"id"`
 
 	Cursor *string `json:"cursor,omitzero"`
 
 	Limit *int64 `json:"limit,omitzero"`
+
+	Install *MachineGroupInstallState `json:"install,omitzero"`
+
+	Search *string `json:"search,omitzero"`
 }
 
 type MachineGroupHistory struct {
@@ -10509,6 +10520,27 @@ type MachineGroupInstallApproval struct {
 
 	SSH MachineGroupSSH `json:"ssh"`
 }
+
+type MachineGroupInstallCounts struct {
+	Installed int64 `json:"installed"`
+
+	Installing int64 `json:"installing"`
+
+	Queued int64 `json:"queued"`
+
+	Failed int64 `json:"failed"`
+
+	Waiting int64 `json:"waiting"`
+}
+
+// A member's install state, as a group's page counts and filters it (#8128): installed (a machine, ours or linked), installing, queued (running, approved, its install waits), failed (after its tries), waiting (for approval, an address or the member to run).
+type MachineGroupInstallState string
+
+const MachineGroupInstallStateInstalled MachineGroupInstallState = "installed"
+const MachineGroupInstallStateInstalling MachineGroupInstallState = "installing"
+const MachineGroupInstallStateQueued MachineGroupInstallState = "queued"
+const MachineGroupInstallStateFailed MachineGroupInstallState = "failed"
+const MachineGroupInstallStateWaiting MachineGroupInstallState = "waiting"
 
 type MachineGroupLinkMember struct {
 	ID string `json:"id"`

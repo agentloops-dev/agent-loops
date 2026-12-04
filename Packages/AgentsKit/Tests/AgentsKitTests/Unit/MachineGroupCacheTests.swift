@@ -133,6 +133,32 @@ struct MachineGroupCacheTests {
         #expect(MachineGroupWords.nameProblem(String(repeating: "x", count: 65)) != nil)
     }
 
+    @Test("A page of hundreds counts its installs and says how many failed (#8128)")
+    func installCounts() throws {
+        let counts = DaemonAPI.MachineGroupInstallCounts(installed: 312, installing: 4, queued: 180, failed: 4)
+        #expect(MachineGroupWords.membersLine(fields("a"), listed: 500, installs: counts)
+            == "500 listed · 312 installed · 4 installing · 180 queued · 4 failed · Desired 8 · Min 4 · Max 12")
+        #expect(MachineGroupWords.membersLine(fields("a"), listed: 3, installs: .init(installed: 3))
+            == "3 listed · 3 installed · Desired 8 · Min 4 · Max 12")
+        #expect(MachineGroupWords.failedLine(count: 4, named: member("1")) == "Install failed on 4 members after 3 attempts.")
+        #expect(MachineGroupWords.failedLine(count: 1, named: member("1")) == "Install failed on ledger-1 after 3 attempts.")
+        #expect(MachineGroupWords.failedLine(count: 1, named: nil) == "Install failed on 1 member after 3 attempts.")
+        #expect(MachineGroupWords.matchedLine(4, of: 500) == "4 of 500 members match")
+
+        var cache = MachineGroupCache()
+        var first = page(fields("a"), [member("1", install: "failed")], next: "1")
+        first.installCounts = counts
+        first.matched = 4
+        cache.apply(first, at: Date())
+        #expect(cache.installCounts["a"] == counts && cache.matched["a"] == 4)
+        cache.drop("a")
+        #expect(cache.installCounts["a"] == nil && cache.matched["a"] == nil)
+
+        let wire = try JSONEncoder().encode(DaemonAPI.MachineGroupGet(id: "a", install: .failed, search: "web"))
+        let object = try JSONSerialization.jsonObject(with: wire) as? [String: String]
+        #expect(object == ["id": "a", "install": "failed", "search": "web"])
+    }
+
     @Test("The Machines page asks for a group and an environment")
     func listChoice() {
         var choice = MachineListChoice()

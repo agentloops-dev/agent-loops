@@ -65,6 +65,8 @@ struct MachineGroupPage: View {
     @State private var stopping = false
     @State private var problem: String?
     @State private var working = false
+    /// The member search as typed; the page filters a moment after the typing stops (#8128).
+    @State private var search = ""
 
     enum Sheet: Identifiable {
         case approve, environment, remove, history
@@ -101,7 +103,14 @@ struct MachineGroupPage: View {
         }
         .task(id: id) {
             groups.shown = id
+            search = groups.filters[id]?.search ?? ""
             await groups.open(id)
+        }
+        .task(id: search) {
+            guard (try? await Task.sleep(for: .milliseconds(300))) != nil else { return }
+            var filter = groups.filters[id] ?? .init()
+            filter.search = search
+            await groups.filter(id, filter)
         }
         .onDisappear {
             if groups.shown == id { groups.shown = nil }
@@ -123,11 +132,15 @@ struct MachineGroupPage: View {
     private func content(_ group: DaemonAPI.MachineGroupFields) -> some View {
         let members = groups.cache.members(of: id)
         let failed = members.first { $0.install?.state == "failed" }
+        let installs = groups.cache.installCounts[id]
+        let failedCount = installs?.failed ?? members.filter { $0.install?.state == "failed" }.count
+        let filter = groups.filters[id] ?? .init()
+        let listed = groups.cache.counts[id]?.memberCount ?? members.count
         let refreshing = groups.refreshing.contains(id)
         HStack(alignment: .firstTextBaseline) {
             Text(group.name).appText(.title).fontWeight(.semibold)
             Spacer()
-            if !refreshing, failed == nil, let read = groups.cache.groupReadAt[id] { LastUpdateText(read: read) }
+            if !refreshing, failedCount == 0, let read = groups.cache.groupReadAt[id] { LastUpdateText(read: read) }
         }
         if refreshing {
             PaneBanner(tone: .neutral, "Refreshing members…")
@@ -138,8 +151,12 @@ struct MachineGroupPage: View {
                 Button("Review Group") { Task { await groups.review(id) } }.buttonStyle(.paper)
             }
         }
-        if let failed, !refreshing {
-            PaneBanner(tone: .failure, MachineGroupWords.failedLine(failed))
+        if failedCount > 0, !refreshing {
+            PaneBanner(tone: .failure, MachineGroupWords.failedLine(count: failedCount, named: failed)) {
+                if filter.install != .failed {
+                    Button(MachineGroupWords.showFailed) { show(.failed) }.buttonStyle(.paper)
+                }
+            }
         }
         if let problem = group.listProblem, !problem.isEmpty {
             PaneBanner(tone: .attention, "Couldn’t list \(providerName)’s members.", detail: problem)
@@ -163,13 +180,24 @@ struct MachineGroupPage: View {
             }
         }
         ControlCard {
-            ControlRow(dot: .none, title: "Members", detail: MachineGroupWords.membersLine(group, listed: groups.cache.counts[id]?.memberCount ?? members.count)) {
+            ControlRow(dot: .none, title: "Members", detail: MachineGroupWords.membersLine(group, listed: listed, installs: installs)) {
                 Button(refreshing ? "Refreshing…" : "Refresh") { Task { await groups.refresh(id) } }
                     .buttonStyle(.paper)
                     .disabled(refreshing)
             }
             Divider()
-            if members.isEmpty {
+            if listed > 0 {
+                memberFilter(filter, listed: listed)
+                Divider()
+            }
+            if members.isEmpty, !filter.isEmpty {
+                VStack(spacing: 8) {
+                    Text(MachineGroupWords.noMatches).appText(.supporting).fontWeight(.semibold)
+                    Button(MachineGroupWords.clearFilter) { clearFilter() }.buttonStyle(.paper)
+                }
+                .frame(maxWidth: .infinity)
+                .padding(.vertical, 16)
+            } else if members.isEmpty {
                 VStack(spacing: 4) {
                     Text(MachineGroupWords.noMembers).appText(.supporting).fontWeight(.semibold)
                     Text("\(providerName) lists no members in this pool.").appText(.supporting).foregroundStyle(.secondary)
@@ -203,6 +231,48 @@ struct MachineGroupPage: View {
             Button("View Scaling History…") { sheet = .history }.buttonStyle(.paper)
             Button("Remove Group…") { sheet = .remove }.buttonStyle(.paper).disabled(working)
         }
+    }
+
+    private static let filterChoices: [DaemonAPI.MachineGroupInstallState?] =
+        [nil] + DaemonAPI.MachineGroupInstallState.allCases.map { Optional($0) }
+
+    /// The member filter (#8128): an install state and a name search, read by the control plane.
+    private func memberFilter(_ filter: MachineGroupsModel.MemberFilter, listed: Int) -> some View {
+        VStack(alignment: .leading, spacing: 6) {
+            HStack(spacing: 10) {
+                Picker("Install state", selection: Binding(get: { filter.install }, set: { show($0) })) {
+                    ForEach(Self.filterChoices, id: \.self) { state in
+                        Text(MachineGroupWords.filterTitle(state)).tag(state)
+                    }
+                }
+                .pickerStyle(.menu)
+                .labelsHidden()
+                .fixedSize()
+                PageSearchField(prompt: MachineGroupWords.searchPrompt, label: MachineGroupWords.searchPrompt,
+                                clearLabel: "Clear search", text: $search)
+                    .frame(minWidth: 200, maxWidth: 280)
+                Spacer(minLength: 0)
+            }
+            if !filter.isEmpty, let matched = groups.cache.matched[id] {
+                Text(MachineGroupWords.matchedLine(matched, of: listed)).foregroundStyle(.secondary)
+            }
+        }
+        .appText(.supporting)
+        .padding(.horizontal, 16)
+        .padding(.vertical, 8)
+    }
+
+    /// Shows the members in one install state, or every state with nil; the search stays.
+    private func show(_ state: DaemonAPI.MachineGroupInstallState?) {
+        var filter = groups.filters[id] ?? .init()
+        filter.install = state
+        filter.search = search
+        Task { await groups.filter(id, filter) }
+    }
+
+    private func clearFilter() {
+        search = ""
+        Task { await groups.filter(id, .init()) }
     }
 
     private func memberTable(_ members: [DaemonAPI.MachineGroupMember], approved: Bool) -> some View {

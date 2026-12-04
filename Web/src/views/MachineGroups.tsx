@@ -4,11 +4,13 @@
 // history and Remove Group…. It reads the cache (model/machineGroups.ts) when it opens; "Last update" says when.
 import type { ComponentChildren } from "preact";
 import { useEffect, useState } from "preact/hooks";
-import type { ControlMachine, MachineEnvironment, MachineGroupDiscovery, MachineGroupHistoryEvent, MachineGroupMember, MachineRef, ProviderSummary } from "../protocol/generated";
+import type {
+  ControlMachine, MachineEnvironment, MachineGroupDiscovery, MachineGroupHistoryEvent, MachineGroupInstallState, MachineGroupMember, MachineRef, ProviderSummary,
+} from "../protocol/generated";
 import type { Store } from "../model/store";
 import {
   allowedLine, approvalCount, approvalHeader, approvalNote, conflictLine, discoveryMore, emptyLine, environmentNow, environmentTitle, environments,
-  failedLine, groupLine, groupWords, groupsOf, historyTitle, installLine, copyPublicKey, keyMissingNote, keyNote, linkAfter, linkNote, memberState, memberStateWords, memberTone,
+  failedCountLine, filterIsEmpty, filterTitle, filterWords, groupLine, installStates, matchedLine, groupWords, groupsOf, historyTitle, installLine, copyPublicKey, keyMissingNote, keyNote, linkAfter, linkNote, memberState, memberStateWords, memberTone,
   membersLine, membersOf, nameProblem, poolChoice, possibleMatches, providerState, registeredLine, removeMachines, removeNote, removeProvider,
   removeTitle, runningStop, sessionsLine, sshProblem, stopTitle, type GroupFields,
 } from "../model/machineGroups";
@@ -148,7 +150,13 @@ export function MachineGroupPage({ store, id, close }: { store: Store; id: strin
   const [sheet, setSheet] = useState<Sheet>();
   const [problem, setProblem] = useState<string>();
   const [working, setWorking] = useState(false);
+  // The member search as typed; the page filters a moment after the typing stops (#8128).
+  const [search, setSearch] = useState(groups.filters.value[id]?.search ?? "");
   useEffect(() => { void groups.open(id); }, [id]);
+  useEffect(() => {
+    const timer = setTimeout(() => void groups.filter(id, { ...groups.filters.value[id], search }), 300);
+    return () => clearTimeout(timer);
+  }, [id, search]);
   const provider = group ? store.providers.list.value?.find((p) => p.id === group.provider) : undefined;
   const providerName = provider?.name ?? "the provider";
   const carrier = provider?.machineName ?? `The machine that carries ${providerName}`;
@@ -162,6 +170,12 @@ export function MachineGroupPage({ store, id, close }: { store: Store; id: strin
 
   const members = membersOf(cache, id);
   const failed = members.find((m) => m.install?.state === "failed");
+  const installs = cache.installCounts?.[id];
+  const failedCount = installs?.failed ?? members.filter((m) => m.install?.state === "failed").length;
+  const filter = groups.filters.value[id];
+  const filtered = !filterIsEmpty(filter);
+  const show = (install?: MachineGroupInstallState) => void groups.filter(id, { install, search });
+  const clear = () => { setSearch(""); void groups.filter(id, { search: "" }); };
   const refreshing = groups.refreshing.value.includes(id);
   const read = cache.groupReadAt[id];
   const conflict = groups.conflict.value?.group === id ? groups.conflict.value : null;
@@ -176,14 +190,18 @@ export function MachineGroupPage({ store, id, close }: { store: Store; id: strin
   return (
     <div class="provider-group-page">
       {back}
-      <h3 class="section-head">{group.name} {!refreshing && !failed && read !== undefined && <span class="small quiet">{lastUpdateLine(read)}</span>}</h3>
+      <h3 class="section-head">{group.name} {!refreshing && failedCount === 0 && read !== undefined && <span class="small quiet">{lastUpdateLine(read)}</span>}</h3>
       {refreshing && <MessageBanner tone="neutral" busy>Refreshing members…</MessageBanner>}
       {conflict && (
         <MessageBanner tone="failure" actions={<button type="button" onClick={() => void groups.review(id)}>Review Group</button>}>
           {conflict.words} The change was put back. {conflict.asked ? conflictLine(conflict.asked, group.environment) : ""}
         </MessageBanner>
       )}
-      {failed && !refreshing && <MessageBanner tone="failure">{failedLine(failed)}</MessageBanner>}
+      {failedCount > 0 && !refreshing && (
+        <MessageBanner tone="failure" actions={filter?.install !== "failed" ? <button type="button" onClick={() => show("failed")}>{filterWords.showFailed}</button> : undefined}>
+          {failedCountLine(failedCount, failed)}
+        </MessageBanner>
+      )}
       {group.listProblem && <MessageBanner tone="attention">Couldn’t list {providerName}’s members. {group.listProblem}</MessageBanner>}
       <ul class="setup-card list provider-card" aria-label="Environment and install">
         <li class="connection">
@@ -210,11 +228,29 @@ export function MachineGroupPage({ store, id, close }: { store: Store; id: strin
         <li class="connection">
           <div class="grow">
             <p class="strong">Members</p>
-            <p class="small quiet">{membersLine(group, memberCount)}</p>
+            <p class="small quiet">{membersLine(group, memberCount, installs)}</p>
           </div>
           <button type="button" disabled={refreshing} onClick={() => void groups.refresh(id)}>{refreshing ? "Refreshing…" : "Refresh"}</button>
         </li>
-        {members.length === 0 && (
+        {memberCount > 0 && (
+          <li class="connection machines-tools" role="search">
+            <label class="select-label">Install state
+              <select value={filter?.install ?? ""} onChange={(e) => show(((e.target as HTMLSelectElement).value || undefined) as MachineGroupInstallState | undefined)}>
+                <option value="">{filterTitle()}</option>
+                {installStates.map((state) => <option key={state} value={state}>{filterTitle(state)}</option>)}
+              </select>
+            </label>
+            <input type="search" aria-label={filterWords.searchPrompt} placeholder={filterWords.searchPrompt} value={search} maxLength={64}
+              onInput={(e) => setSearch((e.target as HTMLInputElement).value)} />
+            {filtered && cache.matched?.[id] !== undefined && <span class="small quiet">{matchedLine(cache.matched[id], memberCount)}</span>}
+          </li>
+        )}
+        {members.length === 0 && filtered && (
+          <li class="connection"><div class="grow">
+            <p class="strong">{filterWords.noMatches}</p>
+          </div><button type="button" onClick={clear}>{filterWords.clearFilter}</button></li>
+        )}
+        {members.length === 0 && !filtered && (
           <li class="connection"><div class="grow">
             <p class="strong">{groupWords.noMembers}</p>
             <p class="small quiet">{providerName} lists no members in this pool.</p>

@@ -87,3 +87,36 @@ test("members are kept once by key, as id lists, and pages append", () => {
   c = g.dropGroup(c, "g1");
   assert.deepEqual(c.members, {});
 });
+
+test("a page of hundreds counts its installs and says how many failed (#8128)", () => {
+  const installs = { installed: 312, installing: 4, queued: 180, failed: 4, waiting: 0 };
+  assert.equal(g.membersLine(fields({ desired: 500 }), 500, installs), "500 listed · 312 installed · 4 installing · 180 queued · 4 failed · Desired 500");
+  assert.equal(g.failedCountLine(4, member("a")), "Install failed on 4 members after 3 attempts.");
+  assert.equal(g.failedCountLine(1, member("a")), "Install failed on m-a after 3 attempts.");
+  assert.equal(g.failedCountLine(1), "Install failed on 1 member after 3 attempts.");
+  assert.equal(g.matchedLine(4, 500), "4 of 500 members match");
+  assert.equal(g.filterTitle(), "All members");
+  assert.equal(g.filterTitle("failed"), "Install failed");
+  assert.ok(g.filterIsEmpty({ search: "  " }) && !g.filterIsEmpty({ install: "queued", search: "" }));
+  let c = g.applyGroup(g.emptyCache(), { ...fields(), members: [member("a")], installCounts: installs, matched: 4 }, 5);
+  assert.deepEqual(c.installCounts.g1, installs);
+  assert.equal(c.matched.g1, 4);
+  assert.equal(c.groups.g1.installCounts, undefined);
+  c = g.dropGroup(c, "g1");
+  assert.equal(c.installCounts.g1, undefined);
+});
+
+test("a filter goes to the control plane, and an older read does not replace the page (#8128)", async () => {
+  const asked = [];
+  const answers = [];
+  const caller = { call: (_method, params) => new Promise((resolve) => { asked.push(params); answers.push(resolve); }) };
+  const groups = new g.MachineGroups(caller);
+  const opening = groups.open("g1");
+  const filtering = groups.filter("g1", { install: "failed", search: " web " });
+  assert.deepEqual(asked, [{ id: "g1" }, { id: "g1", install: "failed", search: "web" }]);
+  answers[1]({ ...fields(), members: [member("f")], matched: 1 });
+  await filtering;
+  answers[0]({ ...fields(), members: [member("a"), member("b")] });
+  await opening;
+  assert.deepEqual(g.membersOf(groups.cache.value, "g1").map((m) => m.providerId), ["f"]);
+});

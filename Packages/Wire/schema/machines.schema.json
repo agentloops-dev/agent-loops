@@ -2587,6 +2587,14 @@
         },
         "next": {
           "type": "string"
+        },
+        "installCounts": {
+          "$ref": "#/definitions/MachineGroupInstallCounts",
+          "description": "machineGroups/get (#8128): every member's install state, counted by the control plane, not only the page's."
+        },
+        "matched": {
+          "type": "integer",
+          "description": "machineGroups/get (#8128): how many members the filter matched, of all pages."
         }
       },
       "required": [
@@ -2691,6 +2699,7 @@
     },
     "MachineGroupGet": {
       "type": "object",
+      "description": "A group's page of members (#8128): with install, only the members in that install state; with search, only those whose name has it (any case). The control plane filters before it pages, and its answer counts every member's install state.",
       "properties": {
         "id": {
           "type": "string"
@@ -2700,6 +2709,12 @@
         },
         "limit": {
           "type": "integer"
+        },
+        "install": {
+          "$ref": "#/definitions/MachineGroupInstallState"
+        },
+        "search": {
+          "type": "string"
         }
       },
       "required": [
@@ -2802,6 +2817,45 @@
         "ssh"
       ],
       "additionalProperties": false
+    },
+    "MachineGroupInstallCounts": {
+      "type": "object",
+      "properties": {
+        "installed": {
+          "type": "integer"
+        },
+        "installing": {
+          "type": "integer"
+        },
+        "queued": {
+          "type": "integer"
+        },
+        "failed": {
+          "type": "integer"
+        },
+        "waiting": {
+          "type": "integer"
+        }
+      },
+      "required": [
+        "installed",
+        "installing",
+        "queued",
+        "failed",
+        "waiting"
+      ],
+      "additionalProperties": false
+    },
+    "MachineGroupInstallState": {
+      "type": "string",
+      "description": "A member's install state, as a group's page counts and filters it (#8128): installed (a machine, ours or linked), installing, queued (running, approved, its install waits), failed (after its tries), waiting (for approval, an address or the member to run).",
+      "enum": [
+        "installed",
+        "installing",
+        "queued",
+        "failed",
+        "waiting"
+      ]
     },
     "MachineGroupLinkMember": {
       "type": "object",

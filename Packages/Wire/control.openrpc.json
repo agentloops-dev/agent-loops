@@ -4211,7 +4211,7 @@
           "name": "web"
         }
       ],
-      "description": "Read a machine group and one page of its members.",
+      "description": "Read a machine group and one page of its members, with every member's install state counted; install and search filter the members before they are paged (#8128).",
       "paramStructure": "by-name",
       "params": [
         {
