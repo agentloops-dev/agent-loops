@@ -145,40 +145,58 @@ func TestMachineGroupScaleSync(t *testing.T) {
 }
 
 func TestMachineGroupScaleInstall(t *testing.T) {
-	// It measures, and asserts nothing yet: a member's every install step writes the whole
-	// group (a follow-up of #8120). It takes seconds, so it runs only when asked.
+	// The members' install steps are written in batches (#8126): the group's writes and
+	// reads grow with the time the install takes, not with each member's step.
+	sizes := []int{100, 500}
 	if os.Getenv("AGENTS_RUN_PERF") == "" {
-		t.Skip("set AGENTS_RUN_PERF=1 to measure the install of a 500-member group")
+		sizes = sizes[:1]
 	}
-	members := 500
-	p, counted, _ := scalePlane(t, 1, members)
-	installer := &countingInstaller{}
-	p.s.groupInstaller = installer
-	groups, err := p.s.machineGroups.List(t.Context())
-	must(t, err)
-	group := groups[0]
-	uncounted := records.NewMachineGroups(counted.Store)
-	counted.reset()
-	start := time.Now()
-	_, err = p.s.methods.approveMachineGroupInstall(t.Context(), wire.MachineGroupApproveInstall{ID: group.ID, Rev: group.Rev,
-		SSH: wire.MachineGroupSSH{User: "root"}}, "alex")
-	must(t, err)
-	for done := false; !done; {
-		if time.Since(start) > 2*time.Minute {
-			t.Fatal("the installs never all ended")
-		}
-		time.Sleep(20 * time.Millisecond)
-		now, err := uncounted.Get(t.Context(), group.ID)
-		must(t, err)
-		done = true
-		for _, member := range now.Members {
-			done = done && installState(member) == memberInstallInstalled
-		}
+	for _, members := range sizes {
+		t.Run(fmt.Sprint(members), func(t *testing.T) {
+			p, counted, _ := scalePlane(t, 1, members)
+			installer := &countingInstaller{}
+			p.s.groupInstaller = installer
+			batch := 50 * time.Millisecond
+			p.s.groupInstallBatch = batch
+			groups, err := p.s.machineGroups.List(t.Context())
+			must(t, err)
+			group := groups[0]
+			uncounted := records.NewMachineGroups(counted.Store)
+			counted.reset()
+			start := time.Now()
+			_, err = p.s.methods.approveMachineGroupInstall(t.Context(), wire.MachineGroupApproveInstall{ID: group.ID, Rev: group.Rev,
+				SSH: wire.MachineGroupSSH{User: "root"}}, "alex")
+			must(t, err)
+			for done := false; !done; {
+				if time.Since(start) > 2*time.Minute {
+					t.Fatal("the installs never all ended")
+				}
+				time.Sleep(20 * time.Millisecond)
+				now, err := uncounted.Get(t.Context(), group.ID)
+				must(t, err)
+				done = true
+				for _, member := range now.Members {
+					done = done && installState(member) == memberInstallInstalled
+				}
+			}
+			took := time.Since(start)
+			gets, puts, readBytes, putBytes := counted.counts()
+			t.Logf("install on %d members: %d installs; %d store reads (%d KiB), %d writes (%d KiB); %v",
+				members, installer.count(), gets, readBytes>>10, puts, putBytes>>10, took)
+			if installer.count() != members {
+				t.Errorf("%d installs, want %d", installer.count(), members)
+			}
+			// The approval, its queue, and one batch in each batch time; the reads of a
+			// write and of the view in each.
+			batches := int(took/batch) + 1
+			if most := 2 + batches; puts > most {
+				t.Errorf("%d writes in %v, want at most %d: each member's step writes the group", puts, took, most)
+			}
+			if most := 6 + 6*batches; gets > most {
+				t.Errorf("%d reads in %v, want at most %d: each member's step reads the group", gets, took, most)
+			}
+		})
 	}
-	took := time.Since(start)
-	gets, puts, readBytes, putBytes := counted.counts()
-	t.Logf("install on %d members: %d installs; %d store reads (%d KiB), %d writes (%d KiB); %v",
-		members, installer.count(), gets, readBytes>>10, puts, putBytes>>10, took)
 }
 
 // countingInstaller installs at once, and joins nothing.
