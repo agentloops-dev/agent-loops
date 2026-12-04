@@ -107,7 +107,9 @@ export const confirmNote = "The other session stays open.";
 export const confirmWords = "Confirm existing lead";
 export const confirmingWords = "Confirming…";
 export const confirmFailedWords = (problem: string) => `Could not confirm the lead. ${problem}`;
-export const openClaimWords = (machine: string) => `Open session on ${machine}`;
+/** "Open session on Mac Studio"; with the chat's title when two claims are on one machine, so the links differ. */
+export const openClaimWords = (machine: string, title?: string) =>
+  title?.trim() ? `Open “${title.trim()}” on ${machine}` : `Open session on ${machine}`;
 
 /** A claim's state in words: the chat's own when this page has it, else the lead record's. */
 export function claimStateWords(claim: WorkLeadClaim, chat: AgentState | undefined): string {
@@ -115,9 +117,11 @@ export function claimStateWords(claim: WorkLeadClaim, chat: AgentState | undefin
   return claim.state === "active" ? "working" : claim.state === "ended" ? "ended" : "queued";
 }
 
-/** "Mac Studio · working": one session that claims an issue. */
-export function claimLine(claim: WorkLeadClaim, machine: string | undefined, chat: AgentState | undefined): string {
-  return `${machine ?? "Another machine"} · ${claimStateWords(claim, chat)}`;
+/** "Mac Studio · working": one session that claims an issue; "“Fix the build” · Mac Studio · working" with the chat's
+ *  title, when two claims are on one machine. */
+export function claimLine(claim: WorkLeadClaim, machine: string | undefined, chat: AgentState | undefined, title?: string): string {
+  const named = title?.trim() ? `“${title.trim()}” · ` : "";
+  return `${named}${machine ?? "Another machine"} · ${claimStateWords(claim, chat)}`;
 }
 
 /** The sessions that claim an issue: its lead and the claims another lead already took (#8108). Empty when one

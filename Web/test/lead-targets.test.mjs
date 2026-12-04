@@ -80,7 +80,10 @@ test("a claim says its machine and state (#8107)", () => {
   assert.equal(m.claimLine(lead("active"), "Mac Studio", "running"), "Mac Studio · working");
   assert.equal(m.claimLine(lead("queued"), "Build Mac", undefined), "Build Mac · queued");
   assert.equal(m.claimLine(lead("ended"), undefined, undefined), "Another machine · ended");
+  assert.equal(m.claimLine(lead("active"), "Mac Studio", "running", " Fix the build "), "“Fix the build” · Mac Studio · working");
   assert.equal(m.openClaimWords("Mac Studio"), "Open session on Mac Studio");
+  assert.equal(m.openClaimWords("Mac Studio", " Fix the build "), "Open “Fix the build” on Mac Studio");
+  assert.equal(m.openClaimWords("Mac Studio", " "), "Open session on Mac Studio");
 });
 
 test("a lead target's name and the Work place it opens (#8107)", () => {

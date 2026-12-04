@@ -217,7 +217,10 @@ function ConflictCard({ store, claims, canReview, onReview }: {
         <h3>{conflictTitle}</h3>
         <p class="work-lead-notice">{conflictNoticeWords}</p>
         <div class="work-lead-claims">
-          {claims.map((claim) => <ClaimLink key={claim.session} store={store} claim={claim} />)}
+          {claims.map((claim) => (
+            <ClaimLink key={claim.session} store={store} claim={claim}
+              titled={claims.filter((c) => c.machine === claim.machine).length > 1} />
+          ))}
         </div>
         <p>{conflictChooseWords}</p>
       </div>
@@ -253,15 +256,19 @@ function LeadReview({ store, host, folder, issue, claims, done, cancel }: {
         <p>{confirmNote}</p>
       </div>
       <div class="work-lead-claims" role="radiogroup" aria-label="Existing leads">
-        {claims.map((claim) => (
-          <div key={claim.session} class="work-lead-claim">
-            <label>
-              <input type="radio" name={`lead-claim-${issue}`} checked={chosen === claim.session} onChange={() => setChosen(claim.session)} />
-              {claimLine(claim, machineName(store, claim.machine), chatOfSession(store, claim.session)?.chat?.state)}
-            </label>
-            <ClaimLink store={store} claim={claim} words="Open session" />
-          </div>
-        ))}
+        {claims.map((claim) => {
+          const chat = chatOfSession(store, claim.session)?.chat;
+          const titled = claims.filter((c) => c.machine === claim.machine).length > 1;
+          return (
+            <div key={claim.session} class="work-lead-claim">
+              <label>
+                <input type="radio" name={`lead-claim-${issue}`} checked={chosen === claim.session} onChange={() => setChosen(claim.session)} />
+                {claimLine(claim, machineName(store, claim.machine), chat?.state, titled ? chat?.title : undefined)}
+              </label>
+              <ClaimLink store={store} claim={claim} words="Open session" />
+            </div>
+          );
+        })}
       </div>
       {problem && <p class="work-lead-card-problem" role="alert">{confirmFailedWords(problem)}</p>}
       <div class="work-lead-actions">
@@ -275,9 +282,9 @@ function LeadReview({ store, host, folder, issue, claims, done, cancel }: {
 }
 
 /** A link to one session that claims an issue, where this page can open it. */
-function ClaimLink({ store, claim, words }: { store: Store; claim: WorkLeadClaim; words?: string }) {
+function ClaimLink({ store, claim, words, titled }: { store: Store; claim: WorkLeadClaim; words?: string; titled?: boolean }) {
   const at = chatOfSession(store, claim.session);
-  const text = words ?? openClaimWords(machineName(store, claim.machine) ?? "another machine");
+  const text = words ?? openClaimWords(machineName(store, claim.machine) ?? "another machine", titled ? at?.chat?.title : undefined);
   if (!at?.chat) return <span class="quiet" title="The session is on a machine this page cannot open">{text}</span>;
   const chat = at.chat;
   return (
