@@ -6,13 +6,14 @@ import Foundation
 /// control plane before `machines/2` answers the plain array, so the page filters and sorts it itself.
 public struct MachineListChoice: Equatable, Sendable {
     public enum Filter: String, CaseIterable, Sendable {
-        case state, provider, os, version, labels
+        case state, os, arch, provider, version, labels
 
         public var title: String {
             switch self {
             case .state: "State"
             case .provider: "Provider"
             case .os: "OS"
+            case .arch: "Arch"
             case .version: "Version"
             case .labels: "Label"
             }
@@ -27,6 +28,7 @@ public struct MachineListChoice: Equatable, Sendable {
     public var state: String?
     public var provider: String?
     public var os: String?
+    public var arch: String?
     public var version: String?
     /// A machine must have all of them.
     public var labels: [String] = []
@@ -37,12 +39,13 @@ public struct MachineListChoice: Equatable, Sendable {
     public var sort: Sort = .name
 
     public init(search: String = "", state: String? = nil, provider: String? = nil, os: String? = nil,
-                version: String? = nil, labels: [String] = [], group: String? = nil,
+                arch: String? = nil, version: String? = nil, labels: [String] = [], group: String? = nil,
                 environment: DaemonAPI.MachineEnvironment? = nil, sort: Sort = .name) {
         self.search = search
         self.state = state
         self.provider = provider
         self.os = os
+        self.arch = arch
         self.version = version
         self.labels = labels
         self.group = group
@@ -54,7 +57,7 @@ public struct MachineListChoice: Equatable, Sendable {
 
     /// Whether a search or a filter narrows the list.
     public var narrowed: Bool {
-        !words.isEmpty || state != nil || provider != nil || os != nil || version != nil || !labels.isEmpty
+        !words.isEmpty || state != nil || provider != nil || os != nil || arch != nil || version != nil || !labels.isEmpty
             || group != nil || environment != nil
     }
 
@@ -64,7 +67,7 @@ public struct MachineListChoice: Equatable, Sendable {
     /// The query of one page; `cursor` is the previous page's `next`.
     public func query(cursor: String? = nil) -> DaemonAPI.MachineListQuery {
         DaemonAPI.MachineListQuery(query: words.isEmpty ? nil : words, state: state, labels: labels.isEmpty ? nil : labels,
-                                   provider: provider, os: os, version: version, sort: sort,
+                                   provider: provider, os: os, arch: arch, version: version, sort: sort,
                                    limit: Self.pageSize, cursor: cursor, group: group, environment: environment)
     }
 
@@ -73,6 +76,7 @@ public struct MachineListChoice: Equatable, Sendable {
         case .state: state
         case .provider: provider
         case .os: os
+        case .arch: arch
         case .version: version
         case .labels: nil
         }
@@ -90,6 +94,7 @@ public struct MachineListChoice: Equatable, Sendable {
         case .state: next.state = off ? nil : value
         case .provider: next.provider = off ? nil : value
         case .os: next.os = off ? nil : value
+        case .arch: next.arch = off ? nil : value
         case .version: next.version = off ? nil : value
         case .labels: next.labels = off ? labels.filter { $0 != value } : labels + [value]
         }
@@ -103,7 +108,16 @@ public struct MachineListChoice: Equatable, Sendable {
         public var on: Bool
         public var id: String { "\(filter.rawValue):\(value)" }
         /// What it says: `online 84`, or `# gpu 3` for a label.
-        public var words: String { filter == .labels ? "# \(value) \(count)" : "\(value) \(count)" }
+        public var words: String { filter == .labels ? "# \(value) \(count)" : "\(displayValue) \(count)" }
+
+        public var displayValue: String {
+            switch filter {
+            case .os: MachineListChoice.osTitle(value)
+            case .arch where value == "unknown": "Unknown"
+            case .provider: MachineListChoice.providerTitle(value)
+            default: value
+            }
+        }
     }
 
     /// The chips of each filter the counts have values for (and the one chosen, even at 0), most machines first.
@@ -123,6 +137,7 @@ public struct MachineListChoice: Equatable, Sendable {
         case .state: counts.state ?? [:]
         case .provider: counts.provider ?? [:]
         case .os: counts.os ?? [:]
+        case .arch: counts.arch ?? [:]
         case .version: counts.version ?? [:]
         case .labels: counts.labels ?? [:]
         }
@@ -130,11 +145,13 @@ public struct MachineListChoice: Equatable, Sendable {
 
     /// The counts of a plain array, when the control plane has no pages: the shape `machines/list` would say.
     public static func counts(of all: [DaemonAPI.ControlMachine]) -> DaemonAPI.MachineCounts {
-        var counts = DaemonAPI.MachineCounts(state: [:], labels: [:], provider: [:], os: [:], version: [:])
+        var counts = DaemonAPI.MachineCounts(state: [:], labels: [:], provider: [:], os: [:], arch: [:], version: [:])
         for machine in all {
             counts.state?[machine.state, default: 0] += 1
-            if let provider = machine.workspace?.providerName { counts.provider?[provider, default: 0] += 1 }
-            counts.os?[machine.platform, default: 0] += 1
+            if let provider = machine.provider ?? machine.workspace?.providerName { counts.provider?[provider, default: 0] += 1 }
+            counts.os?[machine.os ?? "unknown", default: 0] += 1
+            counts.arch?[machine.arch ?? "unknown", default: 0] += 1
+            for label in machine.ownLabels { counts.labels?[label, default: 0] += 1 }
             counts.version?[machine.version, default: 0] += 1
         }
         return counts
@@ -145,8 +162,10 @@ public struct MachineListChoice: Equatable, Sendable {
         let words = words.lowercased()
         let rows = all.filter { machine in
             (words.isEmpty || machine.name.lowercased().contains(words) || machine.id.rawValue.lowercased().contains(words))
-                && (state == nil || machine.state == state) && (provider == nil || machine.workspace?.providerName == provider)
-                && (os == nil || machine.platform == os) && (version == nil || machine.version == version)
+                && (state == nil || machine.state == state) && (provider == nil || (machine.provider ?? machine.workspace?.providerName) == provider)
+                && (os == nil || (machine.os ?? "unknown") == os)
+                && (arch == nil || (machine.arch ?? "unknown") == arch)
+                && labels.allSatisfy { label in machine.ownLabels.contains { $0.caseInsensitiveCompare(label) == .orderedSame } } && (version == nil || machine.version == version)
                 && (group == nil || machine.group == group)
                 && (environment == nil || (machine.environment ?? .development) == environment)
         }
@@ -154,11 +173,17 @@ public struct MachineListChoice: Equatable, Sendable {
             switch sort {
             case .state: machine.state
             case .version: machine.version
+            case .os: machine.os ?? ""
+            case .arch: machine.arch ?? ""
+            case .provider: machine.provider ?? machine.workspace?.providerName ?? ""
             case .name, .lastSeen: machine.name
             }
         }
         return rows.sorted {
-            let order = key($0).localizedStandardCompare(key($1))
+            let left = key($0)
+            let right = key($1)
+            if [.os, .arch, .provider].contains(sort), left.isEmpty != right.isEmpty { return !left.isEmpty }
+            let order = left.localizedStandardCompare(right)
             return order != .orderedSame ? order == .orderedAscending
                 : $0.name.localizedStandardCompare($1.name) == .orderedAscending
         }
@@ -171,7 +196,24 @@ public struct MachineListChoice: Equatable, Sendable {
         case .state: "State"
         case .lastSeen: "Last seen"
         case .version: "Version"
+        case .os: "OS"
+        case .arch: "Arch"
+        case .provider: "Provider"
         }
+    }
+
+    public static func osTitle(_ os: String) -> String {
+        switch os {
+        case "darwin", "macos", "macOS": "macOS"
+        case "linux", "Linux": "Linux"
+        case "windows", "Windows": "Windows"
+        case "unknown": "Unknown"
+        default: os
+        }
+    }
+
+    public static func providerTitle(_ provider: String) -> String {
+        provider.lowercased() == "digitalocean" ? "DigitalOcean" : provider
     }
 
     /// A machine's state as a row says it: "Needs an update" for `needsUpdate`.

@@ -7037,6 +7037,32 @@
       }
     },
     {
+      "name": "reports/sendStoreSizes",
+      "x-capability": "stores.client-sizes/1",
+      "description": "A client's measurement of its own stores (#7204), kept for the caller only, one record a person with each client store's last measurement. reports/storeSizes answers the client stores with the caller's. A store not in the catalogue is refused.",
+      "tags": [
+        {
+          "name": "web"
+        }
+      ],
+      "paramStructure": "by-name",
+      "params": [
+        {
+          "name": "params",
+          "required": true,
+          "schema": {
+            "$ref": "schema/reports.schema.json#/definitions/ClientStoreSizes"
+          }
+        }
+      ],
+      "result": {
+        "name": "result",
+        "schema": {
+          "$ref": "schema/core.schema.json#/definitions/Empty"
+        }
+      }
+    },
+    {
       "name": "reports/setPolicy",
       "x-capability": "reports.scope/2",
       "description": "Changes the organisation budget in Reports (#1804). Admins only.",

@@ -1217,7 +1217,14 @@ struct PromptBar: View {
     /// typed and sends it when the turn ends, which is what the queue below the
     /// prompt is showing.
     /// The machine this prompt would go to (037).
-    private var targetHost: MachineRef { agent?.host ?? model.selectedFolderHost }
+    private var targetHost: MachineRef {
+        if let agent { return agent.host }
+        if model.draftAutoMachineOS != nil,
+           let machine = model.draftAutoMachinePick(for: model.draftProjectID)?.machine {
+            return model.sameMachine(machine, .mac) ? .mac : machine
+        }
+        return model.selectedFolderHost
+    }
     /// Offline, and not a stopped workspace that keeps what is sent until it is up (#691 US3).
     private var targetOffline: Bool { model.hosts.isOffline(targetHost) && !model.startsWhenUsed(targetHost) }
 
@@ -1256,7 +1263,7 @@ struct PromptBar: View {
         // Kept in the field, never sent into nothing.
         guard !targetOffline, !targetSettingUp else { return false }
         if agent != nil { return true }
-        return model.draftCwd != nil && model.draftRuntimeID != nil
+        return model.draftCwd != nil && model.draftRuntimeID != nil && !model.draftAutoMachineBlocksStart
     }
 
     /// Whether what is typed now will wait rather than go.
