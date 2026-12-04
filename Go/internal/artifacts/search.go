@@ -4,7 +4,9 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"maps"
 	"mime"
+	"slices"
 	"strings"
 	"sync"
 	"time"
@@ -49,9 +51,11 @@ const (
 )
 
 // Search is one query of the index, in one project.
+// Topic, Kind and Label (a label key the artifact has) are part of the query, so they
+// choose what is ranked before a page is cut (#8381).
 type Search struct {
-	Topic, Text, Kind string
-	Limit             int
+	Topic, Text, Kind, Label string
+	Limit                    int
 }
 
 // Hit is one artifact that matches, with the record as it is in the store now.
@@ -78,10 +82,11 @@ type index struct {
 }
 
 type indexDoc struct {
-	Topic string `json:"topic"`
-	Kind  string `json:"kind"`
-	Name  string `json:"name"`
-	Text  string `json:"text"`
+	Topic  string   `json:"topic"`
+	Kind   string   `json:"kind"`
+	Labels []string `json:"labels,omitempty"`
+	Name   string   `json:"name"`
+	Text   string   `json:"text"`
 }
 
 func indexMapping() mapping.IndexMapping {
@@ -95,6 +100,7 @@ func indexMapping() mapping.IndexMapping {
 	doc := bleve.NewDocumentMapping()
 	doc.AddFieldMappingsAt("topic", keywordField)
 	doc.AddFieldMappingsAt("kind", keywordField)
+	doc.AddFieldMappingsAt("labels", keywordField)
 	doc.AddFieldMappingsAt("name", textField)
 	doc.AddFieldMappingsAt("text", textField)
 	m := bleve.NewIndexMapping()
@@ -127,7 +133,7 @@ func (s *Store) Search(ctx context.Context, q Search) ([]Hit, error) {
 			return nil, err
 		}
 		idx.mu.Lock()
-		result, err = idx.bleve.SearchInContext(ctx, searchRequest(q.Topic, text, q.Kind, limit))
+		result, err = idx.bleve.SearchInContext(ctx, searchRequest(q, text, limit))
 		idx.mu.Unlock()
 		if errors.Is(err, bleve.ErrorIndexClosed) {
 			// A build replaced it between the two: search the new one.
@@ -156,19 +162,22 @@ func (s *Store) Search(ctx context.Context, q Search) ([]Hit, error) {
 			// matches on the next search.
 			_ = s.Reindex(ctx, *rec)
 		}
+		if _, has := rec.Labels[q.Label]; q.Kind != "" && rec.Kind != q.Kind || q.Label != "" && !has {
+			continue
+		}
 		hits = append(hits, Hit{Record: *rec, Score: h.Score})
 	}
 	return hits, nil
 }
 
-func searchRequest(topic, text, kind string, limit int) *bleve.SearchRequest {
-	topicQuery := bleve.NewTermQuery(topic)
-	topicQuery.SetField("topic")
-	must := []query.Query{topicQuery}
-	if kind != "" {
-		kindQuery := bleve.NewTermQuery(kind)
-		kindQuery.SetField("kind")
-		must = append(must, kindQuery)
+func searchRequest(q Search, text string, limit int) *bleve.SearchRequest {
+	must := []query.Query{}
+	for field, term := range map[string]string{"topic": q.Topic, "kind": q.Kind, "labels": q.Label} {
+		if term != "" {
+			termQuery := bleve.NewTermQuery(term)
+			termQuery.SetField(field)
+			must = append(must, termQuery)
+		}
 	}
 	var should []query.Query
 	for _, field := range []string{"name", "text"} {
@@ -398,7 +407,7 @@ func (idx *index) headOf(id string) blobstore.Digest {
 // text files up to MaxIndexedText, or none once the index holds MaxIndexText (used is what
 // it holds without this artifact).
 func (s *Store) indexDocument(ctx context.Context, rec Record, used int) (indexDoc, error) {
-	doc := indexDoc{Topic: rec.Topic, Kind: rec.Kind, Name: rec.Name}
+	doc := indexDoc{Topic: rec.Topic, Kind: rec.Kind, Labels: slices.Sorted(maps.Keys(rec.Labels)), Name: rec.Name}
 	room := min(MaxIndexedText, MaxIndexText-used)
 	if room <= 0 || rec.Head == "" {
 		return doc, nil

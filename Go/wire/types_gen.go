@@ -1303,6 +1303,9 @@ type ArtifactSearchAsk struct {
 
 	Kind *ArtifactKind `json:"kind,omitzero"`
 
+	// Only artifacts with this label key, chosen before the best are cut to a page (#8381).
+	Label *string `json:"label,omitzero"`
+
 	Limit *int64 `json:"limit,omitzero"`
 }
 
