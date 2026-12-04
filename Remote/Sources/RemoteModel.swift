@@ -905,6 +905,10 @@ final class RemoteModel {
     @ObservationIgnored var labelsReloading: Set<URL> = []
 
     @ObservationIgnored var runtimesReloading = false
+    /// A runtime/changed heard while a read was on its way: one more read follows it (#8012).
+    @ObservationIgnored var runtimesReloadAgain = false
+    /// The order of each host's runtime reads (#8012): an older answer never lands over a newer one.
+    @ObservationIgnored var runtimeReads = RuntimeListReads<MachineRef>()
 
     /// The banners, in the order the Mac said: each waits for the one before.
     @ObservationIgnored var notifierTail: Task<Void, Never>?
