@@ -90,12 +90,11 @@ public struct CommandLineTool: Sendable, Equatable {
     public func install() throws {
         let manager = FileManager.default
         guard manager.isExecutableFile(atPath: program.path) else { throw Failure.noProgram }
+        let current = state
+        guard current != .otherFile else { throw Failure.otherFile }
         do {
-            switch state {
-            case .installed: break
-            case .otherFile: throw Failure.otherFile
-            case .otherCopy, .notInstalled:
-                if case .otherCopy = state { try manager.removeItem(at: link) }
+            if current != .installed {
+                if case .otherCopy = current { try manager.removeItem(at: link) }
                 try manager.createDirectory(at: folder, withIntermediateDirectories: true)
                 try manager.createSymbolicLink(atPath: link.path, withDestinationPath: program.path)
             }
@@ -105,8 +104,6 @@ public struct CommandLineTool: Sendable, Equatable {
                (try? manager.destinationOfSymbolicLink(atPath: aliasLink.path)) == nil {
                 try manager.createSymbolicLink(atPath: aliasLink.path, withDestinationPath: aliasProgram.path)
             }
-        } catch let failure as Failure {
-            throw failure
         } catch {
             throw Failure.cannot(error.localizedDescription)
         }

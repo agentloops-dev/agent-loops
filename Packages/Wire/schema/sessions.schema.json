@@ -1986,7 +1986,7 @@
         },
         "startedVia": {
           "$ref": "#/definitions/StartedVia",
-          "description": "The dragon CLI started it (#6444); absent from the Mac window, the Remote and the web page. It is not startedFrom, which the control plane signs and the host trusts for agents/fromStarter."
+          "description": "The loops CLI started it (#6444); absent from the Mac window, the Remote and the web page. It is not startedFrom, which the control plane signs and the host trusts for agents/fromStarter."
         },
         "autoChose": {
           "type": "string",
@@ -2042,7 +2042,7 @@
         "cli",
         "cli-print"
       ],
-      "description": "The dragon CLI started the session (#6444, epic #6443): cli from a terminal that follows the chat; cli-print from -p or --detach, a script that reads only the end."
+      "description": "The loops CLI started the session (#6444, epic #6443): cli from a terminal that follows the chat; cli-print from -p or --detach, a script that reads only the end."
     },
     "StartingPoint": {
       "type": "object",

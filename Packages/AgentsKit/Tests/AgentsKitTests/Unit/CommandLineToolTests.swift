@@ -43,6 +43,23 @@ struct CommandLineToolTests {
         #expect(tool.state == .installed)
     }
 
+    @Test func upgradeAddsDragonAndKeepsTheManagedAlias() throws {
+        let (home, program) = try scratch()
+        defer { try? FileManager.default.removeItem(at: home) }
+        let tool = CommandLineTool(home: home, program: program, environment: [:])
+        let manager = FileManager.default
+        let aliasProgram = program.deletingLastPathComponent().appendingPathComponent("loops")
+        let aliasLink = tool.folder.appendingPathComponent("loops")
+        try manager.createSymbolicLink(atPath: aliasProgram.path, withDestinationPath: "dragon")
+        try manager.createDirectory(at: tool.folder, withIntermediateDirectories: true)
+        try manager.createSymbolicLink(atPath: aliasLink.path, withDestinationPath: aliasProgram.path)
+        tool.upgradeLegacyInstall()
+        #expect(tool.state == .installed)
+        #expect(try manager.destinationOfSymbolicLink(atPath: aliasLink.path) == aliasProgram.path)
+        try tool.remove()
+        #expect(!manager.fileExists(atPath: aliasLink.path))
+    }
+
     @Test func anotherProgramStays() throws {
         let (home, program) = try scratch()
         defer { try? FileManager.default.removeItem(at: home) }
@@ -66,6 +83,10 @@ struct CommandLineToolTests {
         let config = home.appendingPathComponent("xdg", isDirectory: true)
         let tool = CommandLineTool(home: home, program: program, environment: ["XDG_CONFIG_HOME": config.path])
         #expect(!tool.paired)
+        let legacy = config.appendingPathComponent("loops", isDirectory: true)
+        try FileManager.default.createDirectory(at: legacy, withIntermediateDirectories: true)
+        try Data(#"{"hosts":[{"client":"C1"}]}"#.utf8).write(to: legacy.appendingPathComponent("hosts.json"))
+        #expect(tool.paired)
         try FileManager.default.createDirectory(at: tool.config, withIntermediateDirectories: true)
         try Data(#"{"hosts":[]}"#.utf8).write(to: tool.config.appendingPathComponent("hosts.json"))
         #expect(!tool.paired)
