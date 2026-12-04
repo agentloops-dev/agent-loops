@@ -28,7 +28,6 @@ import (
 
 	"github.com/agentloops-dev/agent-loops/Go/internal/agentsd/store"
 	"github.com/agentloops-dev/agent-loops/Go/internal/controllink"
-	"github.com/agentloops-dev/agent-loops/Go/internal/flaky"
 	"github.com/agentloops-dev/agent-loops/Go/internal/orgtoken"
 	"github.com/agentloops-dev/agent-loops/Go/wire"
 )
@@ -959,7 +958,6 @@ func TestTheOrgPathOnly(t *testing.T) {
 // T017, US4: a replaced key is used from the next request, and none fails; a removed
 // route stops its sessions with a line, its file goes and its account leaves the list.
 func TestAnOrgKeyReplacedAndRemoved(t *testing.T) {
-	flaky.UnderLoad(t, "#7486")
 	fakeRuntimes(t)
 	root := t.TempDir()
 	d, c, public := orgMachine(t, root, newControlKeys(t))
@@ -997,9 +995,16 @@ func TestAnOrgKeyReplacedAndRemoved(t *testing.T) {
 			time.Sleep(5 * time.Millisecond)
 		}
 	}()
-	time.Sleep(50 * time.Millisecond)
+	// Wait on what the provider saw, not a fixed time (#7486): under load the asking
+	// goroutine can make no request in a few milliseconds. Requests go one after another
+	// and deliver swaps the route before it returns, so once the provider sees key-2,
+	// every later request carries it too.
+	waitFor(t, "a request on the first key", func() bool { return p.count() > 0 })
 	deliver(t, d, testRoute(t, public, "acme", 2, wire.OrgRouteKindKey, wire.OrgRouteVendorAnthropic, p.URL, map[string]string{"apiKey": "key-2"}, "claude"))
-	time.Sleep(50 * time.Millisecond)
+	waitFor(t, "a request on the second key", func() bool {
+		got, _ := p.last(t)
+		return got.Header.Get("X-Api-Key") == "key-2"
+	})
 	close(stop)
 	wg.Wait()
 	if len(failed) > 0 {
