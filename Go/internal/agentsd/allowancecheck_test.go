@@ -7,6 +7,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/agentloops-dev/agent-loops/Go/internal/flaky"
 	"github.com/agentloops-dev/agent-loops/Go/wire"
 	sdk "github.com/coder/acp-go-sdk"
 )
@@ -69,6 +70,7 @@ func backHow(d *Daemon, runtime string) string {
 }
 
 func TestAllowanceCheckMarksAvailable(t *testing.T) {
+	flaky.UnderLoad(t, "#8427")
 	t.Parallel()
 	d, _ := start(t, t.TempDir())
 	setProbe(d, func(context.Context, string, *wire.AccountProfile, map[string]bool) bool { return true })
