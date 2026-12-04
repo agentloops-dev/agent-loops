@@ -47,11 +47,14 @@ public extension DaemonAPI {
         public let topic: String
         public let text: String
         public let kind: String?
+        /// A label key: chosen before the best are cut to a page (#8381).
+        public let label: String?
 
-        public init(topic: String, text: String, kind: String? = nil) {
+        public init(topic: String, text: String, kind: String? = nil, label: String? = nil) {
             self.topic = topic
             self.text = text
             self.kind = kind
+            self.label = label
         }
     }
 

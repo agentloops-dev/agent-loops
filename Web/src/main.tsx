@@ -16,7 +16,7 @@ import { startAgentLinks } from "./model/agentLink";
 import { startSpinnerClock } from "./spinnerClock";
 import { LocalCopy, setWorkCopy, startLocalCopy } from "./model/localCopy";
 import { WorkCache, setWorkCache } from "./model/workCache";
-import { startStoreReport } from "./model/clientStoreReport";
+import { keyValueStores, measureKeyValue, startStoreReport } from "./model/clientStoreReport";
 
 handBack();
 const session = new Session();
@@ -33,9 +33,10 @@ setWorkCopy(copy);
 const work = new WorkCache();
 setWorkCache(work);
 store.drafts.open();
-// This page's own store sizes, for Reports ▸ Store sizes (#7204).
+// This page's own store sizes, for Reports ▸ Store sizes (#7204): its caches, and its small stores (#8377).
 const sizes = startStoreReport({ "client.web-local-copy": copy, "client.web-work-cache": work },
-  (stores) => session.link.call("reports/sendStoreSizes", { stores }));
+  (stores) => session.link.call("reports/sendStoreSizes", { stores }), undefined,
+  () => measureKeyValue(keyValueStores, { local: globalThis.window?.localStorage, session: globalThis.window?.sessionStorage }));
 effect(() => {
   const kind = session.state.value.kind;
   if (kind === "open" || kind === "down") { copy.open(); work.open(); }

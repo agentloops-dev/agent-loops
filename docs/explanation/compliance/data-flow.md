@@ -66,7 +66,7 @@ drawn as C4 diagrams in [Architecture](../architecture.md).
 | A server to the control plane, for a backup | The backup, in parts of 8 MiB | Inside the machine's connection (TLS, as above). The control plane seals each part when it arrives. |
 | The control plane to Apple Push Notification service | A notification, and Live Activity updates | HTTPS to Apple. The words of a notification are sealed with the device's own key (HPKE: P-256, HKDF-SHA256, AES-256-GCM), and the visible alert says only "An agent needs you". A Live Activity update is not sealed. It carries only the turn's phase and times. |
 | The control plane to a machine provider | Calls that start, stop and make machines | Sent to the machine that carries the provider, which runs its MCP server or CLI with the credentials it keeps (#3398), over HTTPS. |
-| The control plane to KMS | Calls to seal and open the control plane's key | HTTPS to Google Cloud KMS or HashiCorp Vault. |
+| The control plane to KMS | Calls to seal and open the control key or to wrap and unwrap data keys for records that the control plane needs to open | HTTPS to Google Cloud KMS or HashiCorp Vault. |
 
 ### Server sign-in
 
@@ -81,7 +81,8 @@ directly to its provider.
 | Secrets on each machine | Connection tokens (GitHub, GitLab, Linear, mail), MCP sign-ins, the person's secrets from the control plane | On a Mac, connection tokens are in the Keychain. MCP sign-ins are a plain file of mode 0600 in `~/.agents-secrets`, on a Mac too. The person's secrets are sealed in `~/.agents-secrets/sealed.json` to the machine's key, and only agentsd opens them. On Linux, connection tokens are files of mode 0600 there too. See [Security overview](security-overview.md#where-secrets-live). |
 | A local backup | A `.tar.gz` of the agents and their history | No. Files of mode 0600 in the folder you choose. |
 | The control plane's store | Clients, machines, people, groups, codes, settings, usage reports, audit events, prompts kept for a stopped workspace | Most records are plain JSON. A folder store keeps them in files of mode 0600. A bucket is as its machine stores it. |
-| | A person's secrets set on the control plane | Yes, sealed (AES-256-GCM, with a data key wrapped by KMS or a local `secrets-key`). A control plane with neither refuses to keep secrets. |
+| | A person's synced secrets | Yes. The web page, Mac window or Remote seals the value to each recipient's key with HPKE (P-256, HKDF-SHA256, AES-256-GCM). The control plane stores the encrypted values and has no key that can open them. |
+| | Organisation sign-in credentials, audit sink tokens and Linux release keys for Ask before use | Yes. The control plane seals these records with AES-256-GCM and wraps the data keys with the keeper in `AGENTS_CONTROL_KMS` or the local `secrets-key`. |
 | | A server's backups | Yes, each part sealed with AES-256-GCM under a key made from the control key. The index beside each backup (machine, date, size, number of agents) is plain. |
 | | The control key, on a control plane in the cloud | Yes, sealed by KMS. On a Mac it is in the Keychain, or in a file of mode 0600. |
 | The hosted service's store | Each account's records | As above, under `accounts/<id>/`, with the account's own control key sealed by Google Cloud KMS. |

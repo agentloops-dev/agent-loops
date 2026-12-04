@@ -95,6 +95,22 @@ struct SecretsPageTests {
         #expect(items[0].needs == "No copy for this browser yet.")
     }
 
+    /// A removed machine it was on needs nothing of the person; a real reason on the same secret still shows (#7134).
+    @Test func aRemovedMachineItWasOnNeedsNothingAndARealReasonStillShows() throws {
+        func left(_ row: DaemonAPI.UserSecretRow) -> DaemonAPI.UserSecretRow {
+            var row = row
+            row.leftOn = [.init(host: "m9", name: "old-box", at: iso(daysAgo: 2))]
+            return row
+        }
+        let alone = SecretsPage.items(yours: [left(secret("A"))], now: now)
+        #expect(try #require(alone.first).needs == nil)
+        #expect(SecretsPage.counts(alone, search: "")[.needsYou] == 0)
+        let noCopy = SecretsPage.items(yours: [left(secret("B"))], noCopy: ["B"], now: now)
+        #expect(try #require(noCopy.first).needs == "No copy for this Mac yet.")
+        let waits = SecretsPage.items(yours: [left(secret("C", waiting: ["m3"]))], now: now)
+        #expect(try #require(waits.first).needs == "1 machine waits for a copy.")
+    }
+
     @Test func detailWords() throws {
         let github = try #require(sample.first { $0.name == "GITHUB_TOKEN" })
         #expect(SecretsPage.whereLine(github) == "Yours, on 2 machines")

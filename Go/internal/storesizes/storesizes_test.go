@@ -238,3 +238,30 @@ func TestKeys(t *testing.T) {
 		}
 	}
 }
+
+// A paced measurement lists sizes, reads no file of a folder store, tells its pace of each
+// listing, and stops when its pace or its context says so (#8415).
+func TestKeysPaced(t *testing.T) {
+	root := t.TempDir()
+	writer := store.NewFolder(root)
+	for _, key := range []string{"v1/bus/p/log/1", "v1/bus/p/log/2", "v1/bus/q/log/1"} {
+		if _, err := writer.Put(context.Background(), key, make([]byte, 10), store.Always); err != nil {
+			t.Fatal(err)
+		}
+	}
+	row := Row{ID: "x", MaxBytes: 20, LimitPer: "person", At: &Place{Prefix: "v1/bus/", Count: "files", Walk: "folder", Sub: "log/", Part: "folder"}}
+	cold := store.NewFolder(root)
+	var listings []int
+	m := row.KeysPaced(context.Background(), cold, now, func(n int) bool { listings = append(listings, n); return true })
+	if m.Why != "" || *m.Records != 3 || len(listings) != 2 || listings[0]+listings[1] != 3 || cold.HashedByListing() != 0 {
+		t.Errorf("paced: %+v, listings %v, %d hashed", m, listings, cold.HashedByListing())
+	}
+	if m := row.KeysPaced(context.Background(), cold, now, func(int) bool { return false }); m.Why != stopped || m.Records != nil {
+		t.Errorf("stopped by pace: %+v", m)
+	}
+	ctx, cancel := context.WithCancel(context.Background())
+	cancel()
+	if m := row.KeysPaced(ctx, cold, now, nil); m.Why != stopped {
+		t.Errorf("cancelled: %+v", m)
+	}
+}

@@ -424,8 +424,8 @@ newer than a row above for the same store.
 | Keychain `agents.connection.<hash>` (Linux `~/.agents-secrets/connections.json`) | secret | Forge connections: the token, and where it is sent (stays with the token, Alex, 2026-11-24) | Linux: 16 of 64 KiB each; Mac: one a provider, a `security` line of 4,095 bytes; else refused; until removed | `Go/internal/connections/store.go` (`MaxConnections`) | #6743 |
 | `<root>/folders.json` | key-value | The folders of this machine: path, added, archived, pinned | 10,000 of 16 KiB each, else refused; until deleted (no age, on purpose); stays in the data root on purpose: paths of one machine (Alex, 2026-11-24) | `Go/internal/agentsd/store/store.go` (`foldersMost`, `checkFolders`) | #6744 |
 | `~/.agents/settings/wake.json` | key-value | Keep awake, grace hours, warm runtimes | One, 4 KiB. Moved from the data root; shared by the machines that share the folder (Alex, 2026-11-24) | `Go/internal/agentsd/wake.go` (`Set`) | #6745 |
-| `~/.agents/settings/backup-settings.json` | key-value | Backup target and Keep | One entry a machine, 100 of 32 KiB, else refused. Moved from the data root (Alex, 2026-11-24) | `Go/internal/agentsd/backups.go` (`keepBackupEntry`) | #6746 |
-| `~/.agents/settings/image-hosts.json` | key-value | The hosts the person allowed images from | One entry a machine, 100 of 100 hosts and 32 KiB, else refused; until removed | `Go/internal/agentsd/imagehosts.go` (`changeImageHosts`) | #7138 |
+| `<root>/machine-settings/backup-settings.json` | key-value | This machine's backup schedule, target, folder and retention count | One record of 32 KiB on write. Imports the record for the root ID and keeps the source files | `Go/internal/agentsd/backups.go` | #7099 |
+| `<root>/machine-settings/image-hosts.json` | key-value | The image hosts allowed on this machine | 100 hosts and 32 KiB on write. Imports the record for the root ID and keeps the source file | `Go/internal/agentsd/imagehosts.go` | #7099 |
 | `<root>/allowances.json` | key-value | Allowance for each credential | 90 days; 500 of 64 KiB, the oldest goes. Derived, stays in the data root | `Go/internal/agentsd/allowances.go` (`boundAllowancesLocked`) | #6747 |
 | `<root>/runtime-accounts.json` | key-value | Runtime accounts the person added and named | Until removed; 100 of 4 KiB, else refused. Stays in the data root (Alex, 2026-11-24) | `Go/internal/agentsd/accounts.go` (`saveAccountsLocked`) | #6748 |
 | `<root>/relay/granted.json` | key-value | A SHA-256 of the stand-in bearer last granted for each runtime whose sign-in this Mac lends | Until the next grant replaces it; 2 entries, one a runtime | `Go/internal/mac/signin/relays.go` (`keep`) | #7170 |
@@ -495,6 +495,18 @@ newer than a row above for the same store.
 | `sessionSummaryMode` (Mac mirror) | cache | The last Summary / Chat choice of the session picker, in `display.json` | One short value (`chat`, or none for the summary); the Web and the Remote read it when they add the picker (#7324, #7325) | `Packages/AgentsKit/Sources/AgentsKitCore/Model/DisplayPreference.swift` | #7576 |
 | `dragon` `~/.config/dragon/hosts.json`, `lock-keys/` | secret | Pairings with their keys, the default host, lock pins | 20 control planes of 4 KiB, one over that refused; a lock key and a pin for each; until `dragon auth logout`; stays outside `.agents` on purpose: one terminal's identity | `Go/cmd/dragon/hosts.go` (`room`, `write`); `lockkey.go` | #6807 |
 | `agentsctl` `~/.agents-go/ctl.json` | secret | One pairing, with its key | 1 of 4 KiB; until `agentsctl unpair`; stays outside `.agents` on purpose: one client's identity | `Go/cmd/agentsctl/main.go` (`file`, `unpair`) | #6808 |
+
+### Machine ownership audit (#7099)
+
+| Data | Owner and path |
+| --- | --- |
+| Backup settings and image-host approvals | One daemon installation. The local data root holds both settings. |
+| Folder paths, allowances, runtime accounts, connector and plugin approvals, host user, lock pin, signed organisation policy, and project tools | One machine. The daemon's data root already holds these records. |
+| Keep-awake settings, personal connector definitions and removed connectors | The person. These stay with the rest of the person's settings and connector files in `~/.agents/`. |
+| Saved daily summaries and retired check suggestions | Legacy files. Only the existing retention sweeps use them. The files have no machine ID. |
+| Connection credentials, secret descriptions and provider secrets | The credential store on the machine. Keep each credential with its metadata. |
+| Mac host role | One Mac. The local root holds the role. The app copies the entry for its current Bonjour name and keeps the shared file. |
+| DigitalOcean SSH key pair | The machine that carries the provider. It makes a local key pair for new droplets. The old key stays available for existing droplets. |
 
 Two more stores have a bug instead of a store issue: the bus log `v1/bus/` (log; 100,000
 envelopes and 1 GiB a person, 90 days; #6671) and `v1/release-keys/` (secret; deleted with the machine and

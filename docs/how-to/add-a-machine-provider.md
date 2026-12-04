@@ -57,7 +57,7 @@ The token goes in only as the provider's secret, kept on the machine that carrie
 sent in a request's header, never in an address, a log or an error. A codespace and a Coder
 machine have no ssh port of their own, so ssh to them still goes through `gh` or `coder`, as
 the ssh ProxyCommand. A codespace's agentsd is started over ssh from the machine that
-carries its provider, with the token there, so that machine needs `gh`. **Add as Machine…**
+carries its provider, with the token there, so that machine needs `gh`. A join from **Machines**
 on a codespace installs Dragon Rider in it from that machine too (#3497): the control plane makes a
 host code and sends it there, and the codespace runs the control plane's `install.sh` with
 it, as its join command would. The steps show as the install goes. The control plane has no
@@ -140,7 +140,8 @@ GitHub Codespaces, Coder machines, Google Compute Engine VMs and AWS EC2 instanc
 
 Each one asks for the same fields and the same token as the Mac. The token goes to the
 machine that carries the provider, and the page never shows it again. **List Again**, **Edit…** and
-**Remove…** are on each provider, and **Stop** and **Unlink** on each linked host.
+**Remove…** are on each provider. A provider's machines are under **Machines** in the sidebar:
+**Start** and **Stop** are in a machine's menu, and **Stop when idle** and **Unlink** on its page.
 
 Add Docker, Cloud Workstations and your own commands in the Mac app. They need a CLI or
 commands, which the Remote and the page do not edit.

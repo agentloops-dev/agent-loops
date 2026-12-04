@@ -231,3 +231,38 @@ func TestPutsDuringABuildAreIndexedWhenItEnds(t *testing.T) {
 		t.Fatalf("after overflow: %v", got)
 	}
 }
+
+// The issue's reproduction (#8381): 60 artifacts match the text with equal scores, and the
+// only one with the label ranks last; the label chooses before the page is cut.
+func TestSearchFiltersByLabelBeforeThePageIsCut(t *testing.T) {
+	t.Parallel()
+	s, _, _ := newStore(t)
+	for i := range 60 {
+		mustPut(t, s, Put{Topic: "agent-loops", ID: fmt.Sprintf("a%02d", i), Kind: "document", Author: "person:alex", Layers: doc("kestrel")})
+	}
+	mustPut(t, s, Put{Topic: "agent-loops", ID: "z-rare", Kind: "document", Author: "person:alex",
+		Labels: map[string]string{"release": "1.0"}, Layers: doc("kestrel")})
+	mustPut(t, s, Put{Topic: "other", ID: "z-other", Kind: "document", Author: "person:alex",
+		Labels: map[string]string{"release": "1.0"}, Layers: doc("kestrel")})
+
+	if got := searchIDs(t, s, Search{Topic: "agent-loops", Text: "kestrel"}); len(got) != DefaultSearchLimit || slices.Contains(got, "z-rare") {
+		t.Fatalf("unfiltered page: %d %v", len(got), got)
+	}
+	if got := searchIDs(t, s, Search{Topic: "agent-loops", Text: "kestrel", Label: "release"}); !slices.Equal(got, []string{"z-rare"}) {
+		t.Fatalf("label: %v", got)
+	}
+	if got := searchIDs(t, s, Search{Topic: "agent-loops", Text: "kestrel", Label: "release", Kind: "binary"}); len(got) != 0 {
+		t.Fatalf("label and another kind: %v", got)
+	}
+	if got := searchIDs(t, s, Search{Topic: "agent-loops", Text: "kestrel", Label: "missing"}); len(got) != 0 {
+		t.Fatalf("a label nothing has: %v", got)
+	}
+
+	// The index follows a put that takes the label off.
+	rec, _ := s.Record(context.Background(), "agent-loops", "z-rare")
+	mustPut(t, s, Put{Topic: "agent-loops", ID: "z-rare", Author: "person:alex", Labels: map[string]string{},
+		Parents: []blobstore.Digest{rec.Head}, Layers: doc("kestrel")})
+	if got := searchIDs(t, s, Search{Topic: "agent-loops", Text: "kestrel", Label: "release"}); len(got) != 0 {
+		t.Fatalf("label taken off: %v", got)
+	}
+}

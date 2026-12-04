@@ -143,9 +143,16 @@ def repeat_key(title: str) -> str:
     return text[:160]
 
 
+# Runtimes title a call to one of the app's own tools in different ways:
+# `mcp__agents__X` (Claude), `mcp.agents.X`, `agents: X` and `agents__X`.
+# Read all of them as X, or most waits count as tool time (#8404).
+APP_TOOL = re.compile(r"^(?:mcp__agents__|mcp\.agents\.|agents: |agents__)(\w+)$")
+
+
 def category(title: str, kind: str | None, inp: dict | None = None) -> str:
-    if title.startswith("mcp__"):
-        name = title.split("__", 2)[-1]
+    m = APP_TOOL.match(title.strip())
+    if m or title.startswith("mcp__"):
+        name = m.group(1) if m else title.split("__", 2)[-1]
         return ("wait: " if name in WAITS else "tool: ") + name
     if title == "Asking for your input":
         return "wait: question to the person"

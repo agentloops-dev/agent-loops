@@ -24,10 +24,12 @@ A command of yours reads one with `agents-secret NAME`.
 - When a machine of yours is removed, the secrets it had say so. Change each one where it
   was issued, then replace it here.
 
-The control plane seals each secret in an envelope of its own. A data key encrypts the
-secret, and the control plane's keeper wraps the data key. On a cloud machine the keeper is
-the key service in `AGENTS_CONTROL_KMS`. On a Mac it is a key in `secrets-key`, a 0600 file
-beside the control key and outside the store. The store holds no readable secret.
+The client you use (the web page, the Mac window or the Remote) seals each secret with
+HPKE to the key of each machine that can use it. It also seals a copy to each of your
+clients that can seal it again. The control plane stores and forwards the encrypted
+values. It has no key that can open them.
+
+See [Security overview](../explanation/compliance/security-overview.md#where-secrets-live).
 
 ## Settings
 
