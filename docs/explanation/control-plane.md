@@ -23,6 +23,14 @@ none, shows it to admins only, and refuses to remove it. Each copy's record in
 `v1/mesh/copies/<id>.json` names its machine (`machine`). `machines/list` says each machine's
 `roles`; an older control plane does not, and a client reads that as `agents`.
 
+A machine's `os` (`darwin`, `linux` or `windows`) and `arch` (`arm64` or `amd64`) are fields of
+its record (#8195): its host says them in `machine/hello`, and for an older host the control plane
+reads them from `platform` ("macOS arm64", "Linux x86-64"), so no stored record is rewritten. Its
+`provider` is read from its provider link, never copied. The labels `os=`, `arch=` and
+`provider=` are made from these fields each time, so they cannot drift; `macos` is an alias of
+`darwin` in a filter, a label and `runs-on:`. A machine whose os is not known has no `os=` label,
+so no `runs-on:` names it, and `machines/list` counts and filters it as `unknown`.
+
 The control plane finds its record by its machine's id (#7399): `AGENTS_CONTROL_MACHINE_ID`, else
 the id kept in the file `AGENTS_CONTROL_MACHINE_ID_FILE` names, made there the first time, else
 the machine's own id (the Mac's hardware UUID, Linux's `/etc/machine-id`, else its host name).
