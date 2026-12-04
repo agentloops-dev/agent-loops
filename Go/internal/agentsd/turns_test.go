@@ -450,12 +450,12 @@ func (f *fakeRuntime) Prompt(ctx context.Context, p sdk.PromptRequest) (sdk.Prom
 	}
 	// A pause before ending the turn, so a test can open an event wait on this agent
 	// first, as joining a lease's line does mid-turn (#2911).
-	if strings.Contains(text, "line for a lease") {
+	switch {
+	case strings.Contains(text, "line for a lease"):
 		time.Sleep(300 * time.Millisecond)
 		say("Waiting for the build lease.")
 		return sdk.PromptResponse{StopReason: sdk.StopReasonEndTurn}, nil
-	}
-	if strings.Contains(text, "finish with no reply") {
+	case strings.Contains(text, "finish with no reply"):
 		return sdk.PromptResponse{StopReason: sdk.StopReasonEndTurn}, nil
 	}
 	// Refused once for too many requests, then answered.
@@ -839,19 +839,7 @@ func TestOpenCodeEndTurnWithoutReply(t *testing.T) {
 			fakeRuntimes(t)
 			testHooksOf(t).change(func(h *testHooks) {
 				h.opts.attach = func(launch acp.Launch) (acp.Attached, error) {
-					f := fakeRuntime{env: launch.Env}
-					dir := openCodeLogDir(f.getenv)
-					if err := os.MkdirAll(dir, 0o700); err != nil {
-						return acp.Attached{}, err
-					}
-					path := filepath.Join(dir, "opencode.log")
-					return attachObservedFakeRuntime(launch, func(sdk.PromptRequest) {
-						if tc.log != "" {
-							if err := os.WriteFile(path, []byte(tc.log+"\n"), 0o600); err != nil {
-								t.Error(err)
-							}
-						}
-					})
+					return attachFakeOpenCodeWithLog(t, launch, tc.log)
 				}
 			})
 			d, c := start(t, t.TempDir())
@@ -877,6 +865,23 @@ func TestOpenCodeEndTurnWithoutReply(t *testing.T) {
 			}
 		})
 	}
+}
+
+func attachFakeOpenCodeWithLog(t *testing.T, launch acp.Launch, line string) (acp.Attached, error) {
+	if line == "" {
+		return attachFakeRuntime(launch)
+	}
+	f := fakeRuntime{env: launch.Env}
+	dir := openCodeLogDir(f.getenv)
+	if err := os.MkdirAll(dir, 0o700); err != nil {
+		return acp.Attached{}, err
+	}
+	path := filepath.Join(dir, "opencode.log")
+	return attachObservedFakeRuntime(launch, func(sdk.PromptRequest) {
+		if err := os.WriteFile(path, []byte(line+"\n"), 0o600); err != nil {
+			t.Error(err)
+		}
+	})
 }
 
 // A whole turn: the agent starts, the runtime asks, the card is answered, the turn ends
