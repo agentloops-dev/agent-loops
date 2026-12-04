@@ -81,7 +81,9 @@ func (b *autoBook) lastStart(person, project string) string {
 
 // autoMachine is one of the person's machines as Auto sees it.
 type autoMachine struct {
-	ID, Name     string
+	ID, Name string
+	// OS is its os in wire.NormalOS form, "" when not known (#8196).
+	OS           string
 	HasFolder    bool
 	Online       bool
 	RuntimeReady bool
@@ -106,9 +108,10 @@ func (m autoMachine) tier(now time.Time) wire.CapacityLevel {
 var tierOrder = map[wire.CapacityLevel]int{wire.CapacityLevelOk: 0, wire.CapacityLevelNear: 1, wire.CapacityLevelFull: 2}
 
 // autoPick is the rule of specs/5373-auto-machine as a pure function: from the person's
-// machines, the one the person last started this project on ("" for none) and the runtime
-// asked for, the pick or why none fits.
-func autoPick(machines []autoMachine, lastUsed, runtime string, now time.Time) wire.AutoMachinePick {
+// machines, the one the person last started this project on ("" for none), the runtime
+// asked for and the os asked for (wire.NormalOS form, "" for any; #8196), the pick or why
+// none fits.
+func autoPick(machines []autoMachine, lastUsed, runtime, os string, now time.Time) wire.AutoMachinePick {
 	var withFolder []autoMachine
 	for _, m := range machines {
 		if m.HasFolder {
@@ -125,6 +128,19 @@ func autoPick(machines []autoMachine, lastUsed, runtime string, now time.Time) w
 	}
 	if len(withFolder) == 0 {
 		return none(wire.AutoMachineNoneNoFolder, "No machine has this project. Add a folder on one.", nil)
+	}
+	if os != "" {
+		// Only machines of that os are candidates (#8196); one whose os is not known never is.
+		var ofOS []autoMachine
+		for _, m := range withFolder {
+			if m.OS == os {
+				ofOS = append(ofOS, m)
+			}
+		}
+		if len(ofOS) == 0 {
+			return none(wire.AutoMachineNoneNoOS, noOSText(os, withFolder), nil)
+		}
+		withFolder = ofOS
 	}
 	var online []autoMachine
 	var offline []string
@@ -152,6 +168,10 @@ func autoPick(machines []autoMachine, lastUsed, runtime string, now time.Time) w
 	tier := best.tier(now)
 	out := wire.AutoMachinePick{Machine: new(wire.MachineRef), MachineName: &best.Name, Tier: &tier, Single: &single}
 	*out.Machine = wire.MachineRef(best.ID)
+	if best.OS != "" {
+		pickOS := wire.MachineOS(best.OS)
+		out.Os = &pickOS
+	}
 	var load string
 	if best.known(now) && best.Load5 != nil {
 		out.LoadPerCore = best.Load5
@@ -165,6 +185,29 @@ func autoPick(machines []autoMachine, lastUsed, runtime string, now time.Time) w
 	text := "Auto chose " + best.Name + ": " + autoPickWhy(tier, reason, load)
 	out.Text = &text
 	return out
+}
+
+// osNames are the words a person reads for each os (#8194: macOS, Linux, Windows).
+var osNames = map[string]string{wire.OSDarwin: "macOS", wire.OSLinux: "Linux", wire.OSWindows: "Windows"}
+
+// noOSText is Auto's sentence when no machine with the project runs os (#8196): it names the
+// ones that do, so the person or agent can ask again.
+func noOSText(os string, withFolder []autoMachine) string {
+	var have []string
+	for _, m := range withFolder {
+		if name, ok := osNames[m.OS]; ok && !slices.Contains(have, name) {
+			have = append(have, name)
+		}
+	}
+	text := "No " + osNames[os] + " machine has this project. The machines that have it "
+	switch len(have) {
+	case 0:
+		return text + "have not said which OS they run."
+	case 1:
+		return text + "run " + have[0] + " only."
+	}
+	slices.Sort(have)
+	return text + "run " + strings.Join(have[:len(have)-1], ", ") + " and " + have[len(have)-1] + "."
 }
 
 // compareAutoMachines orders two machines for Auto, the better first: the lower capacity
@@ -227,6 +270,10 @@ func (m *Methods) previewStart(ctx context.Context, request wire.AutoMachineRequ
 	if !wire.ValidProjectID(request.Project) {
 		return wire.AutoMachinePick{}, fail(invalidParams, "%q is not a project id.", request.Project)
 	}
+	os, err := autoOS(request.Os)
+	if err != nil {
+		return wire.AutoMachinePick{}, err
+	}
 	joined, err := m.s.joinedFolders(ctx)
 	if err != nil {
 		return wire.AutoMachinePick{}, err
@@ -238,6 +285,7 @@ func (m *Methods) previewStart(ctx context.Context, request wire.AutoMachineRequ
 			continue
 		}
 		am := autoMachine{ID: h.ID, Name: h.Name}
+		am.OS, _ = h.OSArch()
 		for _, f := range joined[h.ID] {
 			if f.Project == request.Project {
 				am.HasFolder = true
@@ -254,7 +302,19 @@ func (m *Methods) previewStart(ctx context.Context, request wire.AutoMachineRequ
 		machines = append(machines, am)
 	}
 	m.s.fillRuntimes(machines, request.RuntimeID)
-	return autoPick(machines, m.s.lastStart(person, request.Project), request.RuntimeID, now), nil
+	return autoPick(machines, m.s.lastStart(person, request.Project), request.RuntimeID, os, now), nil
+}
+
+// autoOS is the os an Auto request asks for, in wire.NormalOS form (macos is darwin), "" for
+// any; an os that is not one of the three is refused, not read as any (#8196).
+func autoOS(given *string) (string, error) {
+	if given == nil || strings.TrimSpace(*given) == "" {
+		return "", nil
+	}
+	if os := wire.NormalOS(*given); os != "" {
+		return os, nil
+	}
+	return "", fail(invalidParams, "%q is not an OS Auto knows: say darwin, linux or windows.", *given)
 }
 
 // fillRuntimes asks each online machine with the folder whether the runtime is installed

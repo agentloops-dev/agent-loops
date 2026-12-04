@@ -308,10 +308,11 @@
       "type": "string",
       "enum": [
         "noFolder",
+        "noOS",
         "noRuntime",
         "offline"
       ],
-      "description": "Why no machine fits: none has the project, none has the runtime installed and signed in, or every machine with the project is offline."
+      "description": "Why no machine fits: none has the project, none with the project runs the os asked for (#8196; text names the ones that do), none has the runtime installed and signed in, or every machine with the project is offline."
     },
     "AutoMachinePick": {
       "type": "object",
@@ -323,6 +324,10 @@
         },
         "machineName": {
           "type": "string"
+        },
+        "os": {
+          "$ref": "#/definitions/MachineOS",
+          "description": "The chosen machine's operating system, when known (#8196). An asker that gave os checks it: a control plane older than #8196 ignores os and leaves this out."
         },
         "tier": {
           "$ref": "#/definitions/CapacityLevel",
@@ -379,6 +384,10 @@
         },
         "runtimeID": {
           "type": "string"
+        },
+        "os": {
+          "type": "string",
+          "description": "Optional (#8196): only machines with this operating system, darwin, linux or windows (macos and macOS are darwin). Absent: any machine, as before. A machine whose os is not known never matches."
         }
       },
       "required": [
