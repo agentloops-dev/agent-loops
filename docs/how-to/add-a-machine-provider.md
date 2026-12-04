@@ -87,7 +87,7 @@ the tag (here `agents`):
 `ec2:DescribeInstances` can't be limited to some instances: AWS allows it on all or none.
 The preset makes and deletes no instances.
 
-For anything else, choose **Your commands** and give:
+For anything else, choose **Your commands**. Select **One machine** and enter its name and:
 
 - **Start** and **Stop**: the commands you would type, such as `cws start devstack-1`.
 - **Status** (optional): a command that prints `running` or `stopped`. Without it, Dragon Rider
@@ -100,15 +100,19 @@ The commands run with `/bin/sh` on the machine that carries the provider, as you
 root. A secret you add goes to them as an environment variable of the same name: write
 `$TOKEN` in a command to use it.
 
-To make and delete machines from Dragon Rider as well, configure the command provider with a
-`list` command and add:
+To get machines from a command, select **From a list** in the Mac app. Enter a **List** command
+that prints one machine per line. In **Columns**, enter the column names in output order, with
+spaces between names. Include `id`. Use `name` for the machine name and `state` for
+`running` or `stopped`. Use column values such as `${id}` in **Start** and **Stop**, or
+`${ip}` in **ssh** if the list has an `ip` column.
 
-- **`create`**: the command that makes one. `${name}`, `${firstBoot}` and each option's
-  key are filled in, each as one shell word. With `${firstBoot}` in it, the new machine
-  installs Dragon Rider on its first boot. Without it, you add it over ssh once it is made.
-- **`delete`**: the command that deletes one, with `${id}` and its list's columns.
-- **`options`**: the New Machine form, as a JSON Schema object. A property's `default`
-  fills in a choice the form leaves empty.
+To make machines, enter a **Create** command. Use `${name}` for the name that **List**
+will return, `${firstBoot}` for the Dragon Rider install command, and `${rootBoot}`
+for the path to the root setup script file. To delete machines, enter a **Delete** command
+that uses `${id}` or another column from **List**.
+
+For JSON output, state mappings, or extra fields in the New Machine form, use the
+[command provider configuration](../reference/machine-providers.md#the-command-provider).
 
 The Docker preset makes machines when you give it an **Image** and no containers. New
 Machine… runs `docker run -d --name <name> --label agents.machine <image>`, then the
