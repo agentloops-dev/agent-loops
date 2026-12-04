@@ -42,10 +42,8 @@ struct ClientStoreReportTests {
 
     // The small stores (#8377): each by the keys it owns in defaults, or by its files.
 
-    @Test func eachSmallStoreIsItsKeysBytesAndRecords() throws {
-        let suite = "client-store-report-\(UUID().uuidString)"
-        let defaults = try #require(UserDefaults(suiteName: suite))
-        defer { defaults.removePersistentDomain(forName: suite) }
+    @Test func eachSmallStoreIsItsKeysBytesAndRecords() {
+        let defaults = MemoryDefaults()
         defaults.set(["a", "bc"], forKey: "sidebar.folds")
         defaults.set(["d"], forKey: "sidebar.folded.root")
         defaults.set(Data("{}".utf8), forKey: "machineLockPin.0011")
