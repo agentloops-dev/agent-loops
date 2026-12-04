@@ -161,12 +161,27 @@ const MaxRecord = 128 << 20
 
 const requestTimeout = 10 * time.Second
 
-var recordClient = func() *http.Client {
+// readClient sends a request with no body. A bucket answers it before it sends any data,
+// so the wait for its headers is short.
+var readClient = func() *http.Client {
 	transport := http.DefaultTransport.(*http.Transport).Clone()
-	// This timer starts after the upload. It also bounds the wait for GET headers.
 	transport.ResponseHeaderTimeout = requestTimeout
 	return &http.Client{Transport: transport}
 }()
+
+// writeClient sends a request with a body. After the upload, a bucket reads the rest of
+// the body and checks its hash before it answers, and that time grows with the size. So no
+// fixed timer bounds the wait for its headers: the request's deadline does, which grows
+// with the size (recordTimeout, #8440).
+var writeClient = &http.Client{Transport: http.DefaultTransport.(*http.Transport).Clone()}
+
+// recordClient is the client for a request with a body of bodySize bytes.
+func recordClient(bodySize int) *http.Client {
+	if bodySize > 0 {
+		return writeClient
+	}
+	return readClient
+}
 
 // New makes a store. A nil client uses the store's default timeouts.
 func New(loc Location, creds Credentials, client *http.Client) *Store {
@@ -321,7 +336,7 @@ func (s *Store) send(ctx context.Context, method, key string, hasKey bool, body 
 		var cancel context.CancelFunc
 		ctx, cancel = context.WithTimeout(ctx, recordTimeout(method, hasKey, len(body)))
 		defer cancel()
-		client = recordClient
+		client = recordClient(len(body))
 	}
 	req, err := http.NewRequestWithContext(ctx, method, target, bytes.NewReader(body))
 	if err != nil {

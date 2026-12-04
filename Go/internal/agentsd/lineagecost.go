@@ -720,6 +720,50 @@ func (d *Daemon) lineageCost(of wire.LineageNode) wire.LineageCostRollup {
 	return lineage.Rollup(nodes, of)
 }
 
+const lineagePlanMost = 500
+
+func (d *Daemon) lineagePlan(r wire.LineagePlanRequest) (wire.LineagePlan, error) {
+	out := wire.LineagePlan{Children: []wire.LineagePlanChild{}}
+	if len(r.Nodes) > lineagePlanMost {
+		return out, Invalid("lineage/plan: ask for at most %d issues.", lineagePlanMost)
+	}
+	for _, node := range r.Nodes {
+		if node.Kind != lineage.KindIssue {
+			return out, Invalid("lineage/plan: each node must be an issue.")
+		}
+		if err := lineage.CheckNode(node); err != nil {
+			return out, Invalid("lineage/plan: %v", err)
+		}
+	}
+	if len(r.Nodes) == 0 {
+		return out, nil
+	}
+
+	d.lineageSettle(2 * time.Second)
+	d.workMu.Lock()
+	d.refreshCostLinksLocked()
+	nodes := ledgerNodes(d.costLedgerLocked())
+	for i := range nodes {
+		nodes[i].Banked.Cost = maps.Clone(nodes[i].Banked.Cost)
+	}
+	d.workMu.Unlock()
+	rollups := lineage.IssueRollups(nodes, r.Nodes)
+	graph := d.lineage()
+	for _, node := range r.Nodes {
+		// The Plan uses only links between this child and its sessions. The first
+		// step of the old walk finds them, with the same order and node limit.
+		links := []wire.LineageLink{}
+		for _, link := range graph.Walk(node, 1).Links {
+			if (link.From == node && link.To.Kind == lineage.KindSession) ||
+				(link.To == node && link.From.Kind == lineage.KindSession) {
+				links = append(links, link)
+			}
+		}
+		out.Children = append(out.Children, wire.LineagePlanChild{Cost: *rollups[node], Links: links})
+	}
+	return out, nil
+}
+
 // lineageEstimate is lineage/estimate (#3559): an issue or an epic estimated from the closed
 // issues in this machine's totals. Its labels, children, their state and steps come from the
 // forge's plan (forge/plan, cached); an issue with children, or labelled epic, is an epic.
@@ -827,6 +871,9 @@ func forgeLabelNames(labels []wire.ForgeLabel) []string {
 func (d *Daemon) registerLineageCost() {
 	On(d, wire.CallLineageCost, func(_ context.Context, _ *Client, r wire.LineageNodeRequest) (wire.LineageCostRollup, error) {
 		return d.lineageCost(r.Node), nil
+	})
+	On(d, wire.CallLineagePlan, func(_ context.Context, _ *Client, r wire.LineagePlanRequest) (wire.LineagePlan, error) {
+		return d.lineagePlan(r)
 	})
 	On(d, wire.CallMultiplierState, func(ctx context.Context, _ *Client, _ wire.Empty) (wire.Multiplier, error) {
 		return d.multiplierState(ctx), nil

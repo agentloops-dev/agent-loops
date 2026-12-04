@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"reflect"
 	"strconv"
 	"strings"
 	"testing"
@@ -15,6 +16,56 @@ import (
 )
 
 func usd(r wire.LineageCost) float64 { return r.Cost["USD"] }
+
+func TestLineagePlanReadsCostsAndLinksFor100Children(t *testing.T) {
+	t.Parallel()
+	d, c := start(t, t.TempDir())
+	defer d.Shutdown()
+	repo := forgeRepo{"github", "alexec/agents"}
+	nodes := make([]wire.LineageNode, 100)
+	for i := range nodes {
+		nodes[i] = repo.issue(i + 1)
+	}
+	pr := wire.LineageNode{Kind: lineage.KindPR, Ref: "github:pr:alexec/agents#120"}
+	session := sessionNode("10000000-0000-0000-0000-000000000001")
+	at := time.Now()
+	c.call(t, 1, "lineage/link", wire.LineageLinkRequest{From: session, To: nodes[0], Rel: lineage.RelWorksOn, Source: "start"})
+	c.call(t, 2, "lineage/link", wire.LineageLinkRequest{From: pr, To: nodes[0], Rel: lineage.RelFixes, Source: "forge"})
+	c.call(t, 3, "lineage/link", wire.LineageLinkRequest{From: pr, To: nodes[1], Rel: lineage.RelFixes, Source: "forge"})
+	c.call(t, 4, "lineage/end", wire.LineageEndRequest{From: pr, To: nodes[1], Rel: lineage.RelFixes})
+	d.workMu.Lock()
+	d.noteCostLocked(nodes[0], at, func(n *wire.LineageCostNode) { n.Banked.Cost["USD"] = 1 })
+	d.noteCostLocked(pr, at.Add(time.Second), func(n *wire.LineageCostNode) {
+		n.Banked.Cost["USD"] = 2
+		n.Outcome = new(lineage.OutcomeClosed)
+	})
+	d.workMu.Unlock()
+
+	var plan wire.LineagePlan
+	mustUnmarshal(t, c.call(t, 5, "lineage/plan", wire.LineagePlanRequest{Nodes: nodes}), &plan)
+	if len(plan.Children) != len(nodes) {
+		t.Fatalf("got %d children, want %d", len(plan.Children), len(nodes))
+	}
+	for i, child := range plan.Children {
+		if got := child.Cost.Node; got != nodes[i] {
+			t.Fatalf("child %d has node %v, want %v", i, got, nodes[i])
+		}
+	}
+	for _, i := range []int{0, 1, 99} {
+		var want wire.LineageCostRollup
+		mustUnmarshal(t, c.call(t, 6+i, "lineage/cost", wire.LineageNodeRequest{Node: nodes[i]}), &want)
+		if got := plan.Children[i].Cost; !reflect.DeepEqual(got, want) {
+			t.Fatalf("child %d rollup = %+v, want %+v", i, got, want)
+		}
+	}
+	links := plan.Children[0].Links
+	if len(links) != 1 || links[0].From != session || links[0].To != nodes[0] {
+		t.Fatalf("first child session links = %+v", links)
+	}
+	if links := plan.Children[1].Links; len(links) != 0 {
+		t.Fatalf("second child has indirect links: %+v", links)
+	}
+}
 
 // #2350: a turn's cost goes under the links active then, split evenly; a label taken off
 // later moves nothing; a turn with no link stays on its session.

@@ -2066,24 +2066,29 @@ func applyHello(record *records.MachineRecord, hello wire.MachineHello) {
 	}
 	// Which language the host is written in (#1134), kept beside the record's own fields
 	// so a Swift copy keeps it too.
-	if deref(hello.Implementation) != "" {
-		impl, _ := json.Marshal(*hello.Implementation)
-		extra := records.Extra{}
-		for k, v := range record.Extra {
+	setHelloExtra(record, "implementation", deref(hello.Implementation))
+	// The key its ssh signs in with, shown with a provider it carries (#8093).
+	setHelloExtra(record, records.SSHPublicKeyExtra, deref(hello.SshPublicKey))
+	*record = withCapabilities(*record, hello.Capabilities, hello.Maturity)
+}
+
+// setHelloExtra keeps a string a hello said in the record's Extra, or takes it out when the
+// hello said none. The map is copied: the record read may be shared.
+func setHelloExtra(record *records.MachineRecord, key, value string) {
+	if _, had := record.Extra[key]; value == "" && !had {
+		return
+	}
+	extra := records.Extra{}
+	for k, v := range record.Extra {
+		if k != key {
 			extra[k] = v
 		}
-		extra["implementation"] = impl
-		record.Extra = extra
-	} else if _, had := record.Extra["implementation"]; had {
-		extra := records.Extra{}
-		for k, v := range record.Extra {
-			if k != "implementation" {
-				extra[k] = v
-			}
-		}
-		record.Extra = extra
 	}
-	*record = withCapabilities(*record, hello.Capabilities, hello.Maturity)
+	if value != "" {
+		raw, _ := json.Marshal(value)
+		extra[key] = raw
+	}
+	record.Extra = extra
 }
 
 // settleHomeHost makes the host the home host when it should be, and says whether it did.

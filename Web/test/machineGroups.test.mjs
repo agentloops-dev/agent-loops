@@ -54,6 +54,9 @@ test("the sheets' words", () => {
   assert.equal(g.poolChoice({ name: "p", registered: true }), "p (registered)");
   assert.equal(g.poolChoice({ name: "p", registered: false, desired: 12 }), "p (desired 12)");
   assert.equal(g.nameProblem("x".repeat(65)), "Use 64 characters or fewer.");
+  assert.equal(g.copyPublicKey, "Copy Public Key");
+  assert.equal(g.keyMissingNote("box"),
+    "box has no SSH public key to show. Make one on it with ssh-keygen -t ed25519 and update or restart agentsd there. Then add the key to the pool template.");
 });
 
 test("the list replaces the groups, and a notice updates one by id", () => {

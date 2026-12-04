@@ -8592,6 +8592,25 @@ export interface LineagePRCI {
 }
 
 /**
+ * lineage/plan (#7074): the cost rollups and direct session links for the requested children, in
+ * request order.
+ */
+export interface LineagePlan {
+  children: LineagePlanChild[];
+}
+
+/** The cost and direct session links of one child. The rollup names the child. */
+export interface LineagePlanChild {
+  cost: LineageCostRollup;
+  links: LineageLink[];
+}
+
+/** lineage/plan (#7074): the issue nodes in an epic's plan, at most 500. */
+export interface LineagePlanRequest {
+  nodes: LineageNode[];
+}
+
+/**
  * A node's title, state and labels from its connector (#3089), resolved and cached on the daemon so
  * a lineage renderer shows "Fix flaky test" rather than its ref. state is open, closed or merged (a
  * pull request's; an issue's is open or closed); absent when the connector does not say. labels is
@@ -10116,6 +10135,12 @@ export interface MachineHello {
    * (agentsd install --control, #6610, #7313). Absent when it has none, and from an older host.
    */
   control?: MachineControlAddress;
+  /**
+   * The public half of the key this machine's own ssh signs in with (~/.ssh/id_ed25519.pub and the
+   * like), one OpenSSH line, so a machine group's pool template can let it in for member installs
+   * (#8093). Absent when it has none, and from an older host.
+   */
+  sshPublicKey?: string;
 }
 
 /**
@@ -14097,6 +14122,12 @@ export interface ProviderSummary {
    * connection still works. Absent for a pasted token.
    */
   oauth?: ProviderOAuth;
+  /**
+   * The ssh public key of the machine that carries it, as that machine said in its last hello
+   * (#8093): its machine groups' member installs sign in with it, so the pool template must let it
+   * in. Absent when that machine has no key, and from an older machine or control plane.
+   */
+  machineSSHPublicKey?: string;
 }
 
 /**
@@ -20017,6 +20048,7 @@ export interface Methods {
   "lineage/figures": { params: LineageNodeRequest; result: LineageFigures };
   "lineage/forecast": { params: LineageForecastRequest; result: LineageForecast };
   "lineage/forecastAll": { params: LineageForecastRequest; result: LineageForecastAll };
+  "lineage/plan": { params: LineagePlanRequest; result: LineagePlan };
   "lineage/sessions": { params: LineageSessionsRequest; result: LineageSessions };
   "lineage/sessionsOn": { params: LineageSessionsOnRequest; result: LineageSessionsOn };
   "lineage/setEpicEstimate": { params: LineageSetEpicEstimateRequest; result: LineageEstimateKept };
@@ -20494,6 +20526,7 @@ export const HostMethods = new Set<keyof Methods>([
   "lineage/estimate",
   "lineage/figures",
   "lineage/forecast",
+  "lineage/plan",
   "lineage/sessions",
   "lineage/setEpicEstimate",
   "lineage/walk",
@@ -21330,6 +21363,9 @@ export const Shapes: Record<string, { required: readonly string[]; optional: rea
   LineageNodeRequest: { required: ["node"], optional: ["depth"] },
   LineageOverhead: { required: ["windowDays", "linked", "unlinked", "uncounted"], optional: ["currency", "unlinkedRatio", "epicRatio"] },
   LineagePRCI: { required: ["headSha"], optional: ["pushedAt", "greenAt"] },
+  LineagePlan: { required: ["children"], optional: [] },
+  LineagePlanChild: { required: ["cost", "links"], optional: [] },
+  LineagePlanRequest: { required: ["nodes"], optional: [] },
   LineageResolved: { required: ["title"], optional: ["state", "labels", "createdAt", "deploy"] },
   LineageRuntimeCount: { required: ["runtimeID", "sessions"], optional: [] },
   LineageSessionIssue: { required: ["node"], optional: ["title"] },
@@ -21462,7 +21498,7 @@ export const Shapes: Record<string, { required: readonly string[]; optional: rea
   MachineGroupSSH: { required: ["user"], optional: ["port"] },
   MachineGroupSet: { required: ["id", "rev"], optional: ["confirmRunning", "name", "environment"] },
   MachineGroupSummary: { required: ["id", "name", "provider", "providerGroup", "environment", "owner", "rev", "memberCount", "machineCount"], optional: ["install", "listedAt", "listProblem", "desired", "min", "max", "forgotten", "forgottenAt"] },
-  MachineHello: { required: ["version", "platform", "machineID"], optional: ["host", "os", "arch", "name", "implementation", "capabilities", "maturity", "control"] },
+  MachineHello: { required: ["version", "platform", "machineID"], optional: ["host", "os", "arch", "name", "implementation", "capabilities", "maturity", "control", "sshPublicKey"] },
   MachineHelloAnswer: { required: [], optional: ["environment", "capabilities", "address"] },
   MachineInfo: { required: ["id", "name", "state"], optional: ["ssh", "addresses", "tunnel", "hostKeyRenews", "cost", "idleTimeoutMinutes", "host", "reason", "joining", "setupId", "notJoined", "setup"] },
   MachineInstall: { required: ["destination"], optional: ["name", "key", "trust", "tunnel", "provider", "group", "member", "workspace"] },
@@ -21775,7 +21811,7 @@ export const Shapes: Record<string, { required: readonly string[]; optional: rea
   ProviderSSH: { required: ["provider", "op", "destination"], optional: ["hostCode", "noRuntimes", "codespace", "knownHosts", "name", "renew", "trust"] },
   ProviderSSHResult: { required: [], optional: ["knownHosts", "needsTrust"] },
   ProviderSecretsKeep: { required: ["provider", "secrets"], optional: [] },
-  ProviderSummary: { required: ["id", "name", "kind", "secrets", "capabilities", "contract", "workspaces", "current"], optional: ["preset", "listedAt", "problem", "group", "mayUse", "default", "machine", "machineName", "machineOffline", "sshToolMissing", "oauth"] },
+  ProviderSummary: { required: ["id", "name", "kind", "secrets", "capabilities", "contract", "workspaces", "current"], optional: ["preset", "listedAt", "problem", "group", "mayUse", "default", "machine", "machineName", "machineOffline", "sshToolMissing", "oauth", "machineSSHPublicKey"] },
   ProviderWorkspaceRequest: { required: ["id", "workspace"], optional: [] },
   PushToken: { required: ["environment"], optional: ["token"] },
   QueuedPrompt: { required: ["id", "text", "attachments", "queuedAt", "from"], optional: ["preface", "sender"] },

@@ -356,6 +356,7 @@ public extension DaemonAPI {
                 Row(Method.lineageSessions, params: LineageSessionsRequest.self, result: LineageSessions.self,
                     kind: .hostRequest),
                 Row(Method.lineageWalk, params: LineageNodeRequest.self, result: LineageGraph.self, kind: .hostRequest),
+                Row(Method.lineagePlan, params: LineagePlanRequest.self, result: LineagePlan.self, kind: .hostRequest),
                 // The checked channel to a machine (#3492).
                 Row(Method.lockHello, params: LockHello.self, result: LockHelloReply.self, kind: .hostRequest),
                 Row(Method.lineageCost, params: LineageNodeRequest.self, result: LineageCostRollup.self,

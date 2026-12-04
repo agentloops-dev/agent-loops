@@ -1859,9 +1859,14 @@ final class AppModel {
         host == .mac ? runtimes : serverRuntimes[host] ?? []
     }
 
+    /// The order of each host's runtime reads (#8012): an older answer never lands over a newer one.
+    @ObservationIgnored var runtimeReads = RuntimeListReads<MachineRef>()
+
     func refreshServerRuntimes(_ host: MachineRef) async {
+        let read = runtimeReads.ask(host)
         if let listed = try? await client(for: host).call(DaemonAPI.Method.runtimesList, Optional<String>.none,
-                                                          returning: [RuntimeStatus].self) {
+                                                          returning: [RuntimeStatus].self),
+           runtimeReads.keeps(read, for: host) {
             serverRuntimes[host] = RuntimeCatalog.sortedByName(listed)
         }
     }
@@ -4608,10 +4613,11 @@ final class AppModel {
     }
 
     func refreshRuntimes() async {
+        let read = runtimeReads.ask(.mac)
         let listed = await attempt(quietWhenDown: true) {
-            self.runtimes = RuntimeCatalog.sortedByName(try await self.macClient.call(DaemonAPI.Method.runtimesList,
-                                                                                   Optional<String>.none,
-                                                                                   returning: [RuntimeStatus].self))
+            let listed = try await self.macClient.call(DaemonAPI.Method.runtimesList, Optional<String>.none,
+                                                       returning: [RuntimeStatus].self)
+            if self.runtimeReads.keeps(read, for: .mac) { self.runtimes = RuntimeCatalog.sortedByName(listed) }
         }
         if listed { weighInstallOffer() }
     }
@@ -4630,11 +4636,16 @@ final class AppModel {
             await refreshServerRuntimes(host)
             return
         }
+        // The answer is Installing, said before the install started (#6865). A fast install's
+        // runtime/changed can be read before the answer comes back: the answer is then older,
+        // and kept only when no read asked after it was kept first (#8012).
+        let read = runtimeReads.ask(.mac)
         await attempt {
             let status = try await self.macClient.call(DaemonAPI.Method.runtimesInstall,
                                                     DaemonAPI.RuntimeRequest(runtimeID: runtimeID),
                                                     returning: RuntimeStatus.self)
-            if let index = self.runtimes.firstIndex(where: { $0.id == status.id }) {
+            if self.runtimeReads.keeps(read, for: .mac),
+               let index = self.runtimes.firstIndex(where: { $0.id == status.id }) {
                 self.runtimes[index] = status
             }
         }
