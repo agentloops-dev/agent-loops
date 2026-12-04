@@ -13,6 +13,69 @@ import (
 	"github.com/agentloops-dev/agent-loops/Go/wire"
 )
 
+// queueHelperStart has the session parent start a helper with start_session, and gives its
+// ID. A helper's start waits for a place; a person's never does (#8341).
+func queueHelperStart(t *testing.T, d *Daemon, parent wire.UUID, prompt string) wire.UUID {
+	t.Helper()
+	m := appClient(t, d, parent)
+	m.post("initialize", map[string]any{}, 1)
+	text := m.mustTool(t, 2, "start_session", map[string]any{"prompt": prompt})
+	if !strings.HasPrefix(text, "Queued a start (id ") {
+		t.Fatal(text)
+	}
+	return helperID(text)
+}
+
+// A session that a person starts always starts, also with the project's working, total and
+// pending places all full (#8341, #4580). Its places count: a helper's start after it is
+// still refused while the queue is full.
+func TestAPersonsStartStartsAtCapacity(t *testing.T) {
+	fakeRuntimes(t)
+	fakeCapacity(t)
+	d, c := start(t, t.TempDir())
+	defer d.Shutdown()
+	dir := folder(t, c, 1)
+	c.call(t, 2, "policy/setFolder", map[string]any{"folder": "file://" + dir + "/", "rules": map[string]any{
+		"helpers": map[string]any{"mostRunning": 1, "mostNotArchived": 1, "mostQueued": 1},
+	}})
+	_, err := d.configureAdmission(dir, sessionadmission.Limits{})
+	must(t, err)
+	d.syncAdmissionFolder(dir)
+	first := startAgent(t, c, 3, dir, "wait for me")
+	waitFor(t, "the first working turn", func() bool {
+		a := d.Store.Agent(first)
+		return a != nil && a.State == wire.AgentStateRunning
+	})
+	queued := queueHelperStart(t, d, first, "answer")
+	if d.Store.Agent(queued) != nil || d.findAdmissionStart(queued) == nil {
+		t.Fatal("a helper's start past the limits must wait")
+	}
+	m := appClient(t, d, first)
+	m.post("initialize", map[string]any{}, 1)
+	if text, isErr, err := m.tryTool(3, "start_session", map[string]any{"prompt": "answer"}); err != nil || !isErr {
+		t.Fatalf("a helper's start with the queue full must be refused: %s, %v", text, err)
+	}
+
+	person := startAgent(t, c, 4, dir, "wait for me")
+	waitFor(t, "the person's session running", func() bool {
+		a := d.Store.Agent(person)
+		return a != nil && a.State == wire.AgentStateRunning
+	})
+	if d.findAdmissionStart(person) != nil {
+		t.Fatal("a person's start must not be left pending")
+	}
+	d.admission.mu.Lock()
+	confirm, err := d.admissionCall(d.admissionScope(dir), sessionadmission.Request{Operation: sessionadmission.Snapshot})
+	d.admission.mu.Unlock()
+	must(t, err)
+	if confirm.Total != 2 || confirm.Working != 2 || len(confirm.Starts) != 1 || confirm.Claims[string(person)].Working == "" {
+		t.Fatalf("the person's places must count, past the limits: %#v", confirm)
+	}
+	if text, isErr, err := m.tryTool(5, "start_session", map[string]any{"prompt": "answer"}); err != nil || !isErr {
+		t.Fatalf("a helper's start must still be refused after the person's: %s, %v", text, err)
+	}
+}
+
 func TestProjectAdmissionWakesPendingStartAndKeepsItsID(t *testing.T) {
 	fakeRuntimes(t)
 	fakeCapacity(t)
@@ -30,7 +93,7 @@ func TestProjectAdmissionWakesPendingStartAndKeepsItsID(t *testing.T) {
 		a := d.Store.Agent(first)
 		return a != nil && a.State == wire.AgentStateRunning
 	})
-	second := startAgent(t, c, 4, dir, "answer")
+	second := queueHelperStart(t, d, first, "answer")
 	if d.Store.Agent(second) != nil || d.findAdmissionStart(second) == nil {
 		t.Fatal("the pending start must have an ID and no live session")
 	}
@@ -70,7 +133,7 @@ func TestAQueuedStartHasAnEmptyTranscriptUntilItRuns(t *testing.T) {
 		a := d.Store.Agent(first)
 		return a != nil && a.State == wire.AgentStateRunning
 	})
-	second := startAgent(t, c, 4, dir, "answer")
+	second := queueHelperStart(t, d, first, "answer")
 	if d.Store.Agent(second) != nil || d.findAdmissionStart(second) == nil {
 		t.Fatal("the second start must wait for a place")
 	}
@@ -266,12 +329,16 @@ func TestEventWaitGivesBackTheWorkingPlace(t *testing.T) {
 		a := d.Store.Agent(parent)
 		return a != nil && a.State == wire.AgentStateRunning
 	})
-	child := startAgent(t, c, 4, dir, "wait for me")
+	m := appClient(t, d, parent)
+	m.post("initialize", map[string]any{}, 1)
+	text := m.mustTool(t, 3, "start_session", map[string]any{"prompt": "wait for me"})
+	if !strings.HasPrefix(text, "Queued a start (id ") {
+		t.Fatal(text)
+	}
+	child := helperID(text)
 	if d.Store.Agent(child) != nil {
 		t.Fatal("the child must wait for the only working place")
 	}
-	m := appClient(t, d, parent)
-	m.post("initialize", map[string]any{}, 1)
 	answered := make(chan string, 1)
 	go func() {
 		text, _, err := m.tryTool(2, "wait_for_event", map[string]any{"events": "agent.messaged", "until_minutes": 60})

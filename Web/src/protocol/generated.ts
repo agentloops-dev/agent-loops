@@ -1204,6 +1204,8 @@ export interface ArtifactSearchAsk {
   topic: string;
   text: string;
   kind?: ArtifactKind;
+  /** Only artifacts with this label key, chosen before the best are cut to a page (#8381). */
+  label?: string;
   limit?: number;
 }
 
@@ -9903,6 +9905,13 @@ export interface MachineGroup {
   forgottenAt?: WireDate;
   members: MachineGroupMember[];
   next?: string;
+  /**
+   * machineGroups/get (#8128): every member's install state, counted by the control plane, not only
+   * the page's.
+   */
+  installCounts?: MachineGroupInstallCounts;
+  /** machineGroups/get (#8128): how many members the filter matched, of all pages. */
+  matched?: number;
 }
 
 export interface MachineGroupApproveInstall {
@@ -9931,10 +9940,17 @@ export interface MachineGroupDiscovery {
   more?: number;
 }
 
+/**
+ * A group's page of members (#8128): with install, only the members in that install state; with
+ * search, only those whose name has it (any case). The control plane filters before it pages, and
+ * its answer counts every member's install state.
+ */
 export interface MachineGroupGet {
   id: string;
   cursor?: string;
   limit?: number;
+  install?: MachineGroupInstallState;
+  search?: string;
 }
 
 export interface MachineGroupHistory {
@@ -9965,6 +9981,26 @@ export interface MachineGroupInstallApproval {
   newMembers: boolean;
   ssh: MachineGroupSSH;
 }
+
+export interface MachineGroupInstallCounts {
+  installed: number;
+  installing: number;
+  queued: number;
+  failed: number;
+  waiting: number;
+}
+
+/**
+ * A member's install state, as a group's page counts and filters it (#8128): installed (a machine,
+ * ours or linked), installing, queued (running, approved, its install waits), failed (after its
+ * tries), waiting (for approval, an address or the member to run).
+ */
+export type MachineGroupInstallState =
+  | "installed"
+  | "installing"
+  | "queued"
+  | "failed"
+  | "waiting";
 
 export interface MachineGroupLinkMember {
   id: string;
@@ -20242,9 +20278,11 @@ export interface Methods {
   "views/show": { params: ViewShowRequest; result: Empty };
   "wake/set": { params: WakeSettings; result: WakeSettings };
   "wake/settings": { params: Empty; result: WakeSettings };
+  "work/confirm-lead": { params: WorkConfirmLeadRequest; result: WorkLeadAnswer };
   "work/goal-strip": { params: WorkGoalStripRequest; result: WorkGoalStrip };
   "work/lane-board": { params: WorkLaneBoardRequest; result: WorkLaneBoard };
   "work/lead": { params: WorkLeadRequest; result: WorkLeadAnswer };
+  "work/set-issue-lead-autopilot": { params: WorkSetIssueLeadAutopilotRequest; result: WorkLeadAnswer };
   "work/start-lead": { params: WorkStartLeadRequest; result: WorkStartLead };
   "work/timeline": { params: WorkTimelineRequest; result: WorkTimeline };
   "workflows/approve": { params: WorkflowApproveRequest; result: WorkflowSummary };
@@ -20569,9 +20607,11 @@ export const HostMethods = new Set<keyof Methods>([
   "views/show",
   "wake/set",
   "wake/settings",
+  "work/confirm-lead",
   "work/goal-strip",
   "work/lane-board",
   "work/lead",
+  "work/set-issue-lead-autopilot",
   "work/start-lead",
   "work/timeline",
   "workflows/approve",
@@ -20746,7 +20786,7 @@ export const Shapes: Record<string, { required: readonly string[]; optional: rea
   ArtifactPut: { required: ["topic", "id", "layers"], optional: ["name", "kind", "labels", "subject", "parents", "capture", "tombstone", "resolutionBranch"] },
   ArtifactPutResult: { required: ["artifact", "version"], optional: ["diverged"] },
   ArtifactRestore: { required: ["ref", "version", "expectedHead"], optional: ["branch"] },
-  ArtifactSearchAsk: { required: ["topic", "text"], optional: ["kind", "limit"] },
+  ArtifactSearchAsk: { required: ["topic", "text"], optional: ["kind", "label", "limit"] },
   ArtifactVersion: { required: ["number", "digest", "ref", "created", "author"], optional: ["parents", "capture", "tombstone", "layers", "retainUntil", "hold", "enforcement", "lockMode", "branch", "revision"] },
   ArtifactVersionPage: { required: ["versions"], optional: ["next"] },
   ArtifactVersionsAsk: { required: ["ref"], optional: ["before", "limit", "projectScoped", "branch"] },
@@ -21399,17 +21439,18 @@ export const Shapes: Record<string, { required: readonly string[]; optional: rea
   MachineFolderSent: { required: [], optional: ["state", "folder", "facts", "pack", "read", "seed", "partsAtOnce"] },
   MachineForgeBoards: { required: ["machine", "machineName", "boards"], optional: [] },
   MachineForgeList: { required: ["machine", "machineName", "list"], optional: [] },
-  MachineGroup: { required: ["id", "name", "provider", "providerGroup", "environment", "owner", "rev", "members"], optional: ["install", "listedAt", "listProblem", "desired", "min", "max", "forgotten", "forgottenAt", "next"] },
+  MachineGroup: { required: ["id", "name", "provider", "providerGroup", "environment", "owner", "rev", "members"], optional: ["install", "listedAt", "listProblem", "desired", "min", "max", "forgotten", "forgottenAt", "next", "installCounts", "matched"] },
   MachineGroupApproveInstall: { required: ["id", "newMembers", "ssh", "rev"], optional: [] },
   MachineGroupDiscover: { required: ["provider"], optional: [] },
   MachineGroupDiscovered: { required: ["id", "name", "state", "registered"], optional: ["desired", "min", "max"] },
   MachineGroupDiscovery: { required: ["groups"], optional: ["more"] },
-  MachineGroupGet: { required: ["id"], optional: ["cursor", "limit"] },
+  MachineGroupGet: { required: ["id"], optional: ["cursor", "limit", "install", "search"] },
   MachineGroupHistory: { required: ["events"], optional: ["next"] },
   MachineGroupHistoryEvent: { required: ["at", "state"], optional: ["id", "description"] },
   MachineGroupHistoryQuery: { required: ["id"], optional: ["cursor"] },
   MachineGroupInstallAgain: { required: ["id", "member"], optional: [] },
   MachineGroupInstallApproval: { required: ["approvedBy", "approvedAt", "newMembers", "ssh"], optional: [] },
+  MachineGroupInstallCounts: { required: ["installed", "installing", "queued", "failed", "waiting"], optional: [] },
   MachineGroupLinkMember: { required: ["id", "member", "machine"], optional: [] },
   MachineGroupListQuery: { required: [], optional: ["provider", "environment"] },
   MachineGroupMember: { required: ["providerId", "name", "state", "seenAt"], optional: ["address", "machine", "missingSince", "install"] },

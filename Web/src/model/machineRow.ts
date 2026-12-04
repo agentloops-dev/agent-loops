@@ -105,7 +105,8 @@ export function removeQuestion(host: ControlMachine): string {
  * control plane waits for one New Machine made, the reason and Delete once it gave up; grey and Not joined for one
  * Agents did not make (a codespace made on github.com, a stopped one), which a click joins. An empty provider is the
  * page's own row, before the control plane lists the machine. A machine a warm pool holds has no row (#5354): nobody owns it
- * until a claim, and the pool's card in Settings shows it. */
+ * until a claim, and the pool's card in Settings shows it. A make that failed is red with why, and Delete drops only its
+ * row (#6078, #7785: Settings ▸ Machine Providers lists no machines). */
 export interface MachineMaking {
   provider: string;
   providerName: string;
@@ -119,6 +120,8 @@ export interface MachineMaking {
   tunnel: boolean;
   /** Whether its provider can delete a machine (`delete` in its capabilities). */
   deletable: boolean;
+  /** A make that failed (#6078): the provider made nothing, so Delete drops only its row. */
+  madeNothing?: boolean;
 }
 
 /** How a click on a machine that never joined goes (#4978), as the window's MachineJoin. */
@@ -126,7 +129,7 @@ export type MachineJoin = { joining: string | null } | { needsTrust: string } | 
 
 /** The rows: each provider's workspaces that no machine is linked to and no machine of the name has joined; then the
  * page's own names the list does not have yet. Making… first, then the ones the control plane gave up on, then the ones
- * that never joined (#4978), each by name. A failed make is no machine. */
+ * that never joined (#4978), each by name. A failed make is red with why, among the ones given up on (#7785). */
 export function makingRows(making: readonly string[], providers: readonly ProviderSummary[] | null,
   hosts: readonly { name: string }[], pools: readonly string[] = []): MachineMaking[] {
   const joined = (name: string) => hosts.some((h) => h.name === name);
@@ -134,7 +137,13 @@ export function makingRows(making: readonly string[], providers: readonly Provid
   for (const p of providers ?? []) {
     if (p.mayUse === false) continue;
     for (const w of p.workspaces) {
-      if (w.host || w.state === "failed" || joined(w.name) || isPoolMachine(w.name, pools)) continue;
+      if (w.host || joined(w.name) || isPoolMachine(w.name, pools)) continue;
+      if (w.state === "failed") {
+        rows.push({ provider: p.id, providerName: p.name, workspace: w.id, name: w.name,
+          notJoined: w.reason ? `Couldn’t make it: ${w.reason}` : "Couldn’t make it", joinable: false, state: w.state,
+          ssh: null, tunnel: false, deletable: true, madeNothing: true });
+        continue;
+      }
       rows.push({ provider: p.id, providerName: p.name, workspace: w.id, name: w.name, notJoined: w.notJoined ?? null,
         joinable: !(w.joining || w.notJoined), state: w.state, ssh: w.ssh ?? null, tunnel: w.tunnel ?? false,
         deletable: p.capabilities.includes("delete") });
@@ -212,6 +221,7 @@ export function makingCanDelete(row: MachineMaking, join?: MachineJoin): boolean
 /** Delete's question. Agents installed nothing on a machine it gave up on (#4610); one that never joined, such as a
  * codespace made on github.com, can hold the person's own work. */
 export function deleteMakingQuestion(row: MachineMaking): string {
+  if (row.madeNothing) return `Delete ${row.name}? Only its row goes: ${row.providerName} never made it, so nothing is deleted there.`;
   return row.joinable
     ? `Delete ${row.name}? ${row.providerName} deletes ${row.name} and its disk. It never joined Dragon Rider, so it has no backup: work on it that is not pushed is lost.`
     : `Delete ${row.name}? ${row.providerName} deletes it. Nothing was installed on it, so there is nothing to back up.`;

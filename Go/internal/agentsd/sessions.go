@@ -820,9 +820,8 @@ func (d *Daemon) messageSessionCheckTarget(caller wire.UUID, target *wire.Agent,
 		d.replaceWaiting(target.ID, waiting.ID, text)
 		return "Replaced the waiting message to " + name + ".", true, nil
 	}
-	if replace {
-		return "", true, refusedMessage("nothing is waiting for " + name + ". Send a new message with message_session.")
-	}
+	// replace with nothing waiting sends it as a new message: the caller wants the target to
+	// have these words, and the earlier one was read or taken back (#7008).
 	if target.State == wire.AgentStateArchived {
 		return "", true, refusedMessage(name + " is archived. Only the person can unarchive it.")
 	}

@@ -1063,13 +1063,6 @@ func (s *Service) sweepServing(events *eventSweep, backupsSwept *string) (sweepR
 				return s.phase.now() == phaseServing
 			}
 		})
-	// The folder walk for the store gauges is inside measureStores, on the 6-hour cadence.
-	// The deletion sweep above still runs every hour (#7690).
-	if err == nil {
-		if sizesErr := s.measureStores(context.Background(), s.now()); sizesErr != nil {
-			s.log("store: sizes not measured: " + sizesErr.Error())
-		}
-	}
 	// Once a day, the backups no host of their owner prunes any more (#2293).
 	if day := time.Now().UTC().Format(sweptDayLayout); err == nil && s.backups != nil && day != *backupsSwept {
 		if err := s.backups.pruneOrphans(context.Background()); err != nil {
@@ -1091,6 +1084,14 @@ func (s *Service) sweepServing(events *eventSweep, backupsSwept *string) (sweepR
 	s.renewConnected(context.Background())
 	s.forgetExpired(context.Background(), time.Now(), mostPerSweep)
 	s.dropPreviousKey(context.Background())
+	// The folder walk for the store gauges is inside measureStores, on the 6-hour cadence,
+	// and paced. It runs last, so the hour's retention work above never waits on it (#7690,
+	// #8415).
+	if err == nil {
+		if sizesErr := s.measureStores(context.Background(), s.now()); sizesErr != nil {
+			s.log("store: sizes not measured: " + sizesErr.Error())
+		}
+	}
 	return report, err
 }
 

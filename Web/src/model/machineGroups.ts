@@ -7,8 +7,8 @@
 // in IndexedDB (workCache.ts, page "machine-groups"), so a page seen before draws at once.
 import { signal } from "@preact/signals";
 import type {
-  ControlMachine, MachineEnvironment, MachineGroup, MachineGroupDiscovered, MachineGroupDiscovery, MachineGroupHistory,
-  MachineGroupHistoryEvent, MachineGroupInstallApproval, MachineGroupMember, MachineGroupRegister, MachineGroupSummary, MachineRef,
+  ControlMachine, MachineEnvironment, MachineGroup, MachineGroupDiscovered, MachineGroupGet, MachineGroupDiscovery, MachineGroupHistory,
+  MachineGroupHistoryEvent, MachineGroupInstallApproval, MachineGroupInstallCounts, MachineGroupInstallState, MachineGroupMember, MachineGroupRegister, MachineGroupSummary, MachineRef,
   ProviderID, ProviderSummary,
 } from "../protocol/generated";
 import type { Caller } from "../protocol/methods";
@@ -70,9 +70,12 @@ export function installLine(install?: MachineGroupInstallApproval, approver?: st
   return `${approver ? `Approved by ${approver}` : "Approved"} · Install on new members is ${install.newMembers ? "on" : "off"}`;
 }
 
-/** "8 listed · Desired 8 · Min 4 · Max 12". */
-export function membersLine(group: GroupFields, listed: number): string {
+const countedStates: readonly MachineGroupInstallState[] = ["installed", "installing", "queued", "failed"];
+
+/** "500 listed · 312 installed · 4 installing · 180 queued · 4 failed · Desired 500 · Min 100 · Max 500", with the install states the control plane counted (#8128). */
+export function membersLine(group: GroupFields, listed: number, installs?: MachineGroupInstallCounts): string {
   const parts = [`${listed} listed`];
+  if (installs) for (const state of countedStates) if (installs[state] > 0) parts.push(`${installs[state]} ${state}`);
   if (group.desired !== undefined) parts.push(`Desired ${group.desired}`);
   if (group.min !== undefined) parts.push(`Min ${group.min}`);
   if (group.max !== undefined) parts.push(`Max ${group.max}`);
@@ -122,6 +125,28 @@ export function possibleMatches(member: MachineGroupMember, among: readonly Cont
 }
 
 export const failedLine = (member: MachineGroupMember) => `Install failed on ${member.name} after 3 attempts.`;
+
+/** The banner with every failed member counted (#8128): one by its name when the page has it, else how many. */
+export function failedCountLine(count: number, member?: MachineGroupMember): string {
+  if (count <= 1 && member) return failedLine(member);
+  return `Install failed on ${plural(count, "member", "members")} after 3 attempts.`;
+}
+
+/** The member filter's choices (#8128): every member, or one install state. */
+export const installStates: readonly MachineGroupInstallState[] = ["installed", "installing", "queued", "failed", "waiting"];
+const filterTitles: Record<MachineGroupInstallState, string> = {
+  installed: "Installed", installing: "Installing", queued: "Queued", failed: "Install failed", waiting: "Waiting",
+};
+export const filterTitle = (state?: MachineGroupInstallState) => state ? filterTitles[state] : "All members";
+export const filterWords = {
+  searchPrompt: "Search members", noMatches: "No members match", clearFilter: "Show All Members", showFailed: "Show Failed Members",
+} as const;
+/** Under a filtered member list: "4 of 500 members match". */
+export const matchedLine = (matched: number, listed: number) => `${matched} of ${listed} ${listed === 1 ? "member matches" : "members match"}`;
+
+/** What a group's page shows (#8128): one install state, a name search, or both. The control plane filters before it pages. */
+export interface MemberFilter { install?: MachineGroupInstallState | undefined; search: string }
+export const filterIsEmpty = (f?: MemberFilter) => !f || (f.install === undefined && f.search.trim() === "");
 
 export const approvalHeader = (group: GroupFields, provider: string) => `${group.name} · ${provider} · ${environmentTitle(group.environment)}`;
 export const approvalCount = (members: number) => `${plural(members, "member", "members")}. Installation starts on running members with an address.`;
@@ -200,6 +225,10 @@ export interface GroupCache {
   memberIDs: Record<string, string[]>;
   members: Record<string, MachineGroupMember>;
   next: Record<string, string>;
+  /** Each group's members by install state, all pages (#8128); absent from a cache kept before. */
+  installCounts?: Record<string, MachineGroupInstallCounts>;
+  /** How many members the page's filter matched (#8128). */
+  matched?: Record<string, number>;
   /** When the list was read here (ms). */
   readAt?: number | undefined;
   groupReadAt: Record<string, number>;
@@ -208,7 +237,7 @@ export interface GroupCache {
 export const emptyCache = (): GroupCache => ({ groups: {}, counts: {}, memberIDs: {}, members: {}, next: {}, groupReadAt: {} });
 
 const fieldsOf = (g: MachineGroup | MachineGroupSummary): GroupFields => {
-  const { members: _members, next: _next, memberCount: _m, machineCount: _c, ...fields } = g as MachineGroup & MachineGroupSummary;
+  const { members: _members, next: _next, memberCount: _m, machineCount: _c, installCounts: _i, matched: _x, ...fields } = g as MachineGroup & MachineGroupSummary;
   return fields;
 };
 
@@ -231,7 +260,9 @@ export function dropGroup(cache: GroupCache, id: string): GroupCache {
   const { [id]: gone, ...memberIDs } = cache.memberIDs;
   const members = { ...cache.members };
   for (const member of gone ?? []) delete members[memberKey(id, member)];
-  return { ...cache, groups, counts, next, groupReadAt, memberIDs, members };
+  const { [id]: _i, ...installCounts } = cache.installCounts ?? {};
+  const { [id]: _x, ...matched } = cache.matched ?? {};
+  return { ...cache, groups, counts, next, groupReadAt, memberIDs, members, installCounts, matched };
 }
 
 /** machineGroups/list: every group the person sees. A group not in it is gone. */
@@ -269,6 +300,8 @@ export function applyGroup(cache: GroupCache, group: MachineGroup, at: number, a
   return {
     ...cache, groups: { ...cache.groups, [group.id]: fieldsOf(group) }, members, memberIDs: { ...cache.memberIDs, [group.id]: ids },
     next, groupReadAt: { ...cache.groupReadAt, [group.id]: at },
+    installCounts: group.installCounts ? { ...cache.installCounts, [group.id]: group.installCounts } : cache.installCounts ?? {},
+    matched: group.matched !== undefined ? { ...cache.matched, [group.id]: group.matched } : cache.matched ?? {},
   };
 }
 
@@ -288,6 +321,8 @@ export class MachineGroups {
   /** Why the last read of the list or a group failed; the cache keeps what it last read. */
   readonly problem = signal<string | null>(null);
   readonly conflict = signal<Conflict | null>(null);
+  /** The members each group's page shows (#8128); a filter finds members past the first page. */
+  readonly filters = signal<Record<string, MemberFilter>>({});
   private restored = false;
   private writing: ReturnType<typeof setTimeout> | undefined;
 
@@ -326,10 +361,44 @@ export class MachineGroups {
     }
   }
 
+  /** The machineGroups/get of a page of the group's members, with the group's filter. */
+  private query(id: string, cursor?: string): MachineGroupGet {
+    const filter = this.filters.value[id];
+    const search = filter?.search.trim().slice(0, 64) ?? "";
+    return { id, ...(cursor ? { cursor } : {}), ...(filter?.install ? { install: filter.install } : {}), ...(search ? { search } : {}) };
+  }
+
+  private same(id: string, asked: object, cursor?: string): boolean {
+    return JSON.stringify(this.query(id, cursor)) === JSON.stringify(asked);
+  }
+
+  /** Shows only the members that match (#8128): the first page is read again with the filter. */
+  async filter(id: string, filter: MemberFilter): Promise<void> {
+    const before = this.filters.value[id];
+    if ((before?.install ?? undefined) === filter.install && (before?.search ?? "") === filter.search) return;
+    const { [id]: _was, ...rest } = this.filters.value;
+    this.filters.value = filterIsEmpty(filter) ? rest : { ...rest, [id]: filter };
+    await this.open(id);
+  }
+
+  /** An action's answer: the group and its first page, with no filter. A page that shows a filter reads its own page again. */
+  private async answered(group: MachineGroup): Promise<void> {
+    if (!this.filters.value[group.id]) {
+      this.set(applyGroup(this.cache.value, group, Date.now()));
+      return;
+    }
+    this.set({ ...this.cache.value, groups: { ...this.cache.value.groups, [group.id]: fieldsOf(group) } });
+    await this.open(group.id);
+  }
+
   /** A group's page: the group and its first page of members. */
   async open(id: string): Promise<void> {
+    const asked = this.query(id);
     try {
-      this.set(applyGroup(this.cache.value, await this.caller.call("machineGroups/get", { id }), Date.now()));
+      const group = await this.caller.call("machineGroups/get", asked);
+      // A filter changed while this read ran: the read for the new one keeps the page.
+      if (!this.same(id, asked)) return;
+      this.set(applyGroup(this.cache.value, group, Date.now()));
       this.problem.value = null;
     } catch (error) {
       this.problem.value = this.failed(error);
@@ -340,8 +409,11 @@ export class MachineGroups {
   async more(id: string): Promise<void> {
     const cursor = this.cache.value.next[id];
     if (!cursor) return;
+    const asked = this.query(id, cursor);
     try {
-      this.set(applyGroup(this.cache.value, await this.caller.call("machineGroups/get", { id, cursor }), Date.now(), true));
+      const group = await this.caller.call("machineGroups/get", asked);
+      if (!this.same(id, asked, cursor) || this.cache.value.next[id] !== cursor) return;
+      this.set(applyGroup(this.cache.value, group, Date.now(), true));
     } catch (error) {
       this.problem.value = this.failed(error);
     }
@@ -360,7 +432,7 @@ export class MachineGroups {
   async refresh(id: string): Promise<void> {
     this.refreshing.value = [...this.refreshing.value, id];
     try {
-      this.set(applyGroup(this.cache.value, await this.caller.call("machineGroups/refresh", { id }), Date.now()));
+      await this.answered(await this.caller.call("machineGroups/refresh", { id }));
       this.problem.value = null;
     } catch (error) {
       this.problem.value = this.failed(error);
@@ -396,8 +468,7 @@ export class MachineGroups {
     this.set({ ...this.cache.value, groups: { ...this.cache.value.groups, [id]: { ...before, environment } } });
     const restore = () => this.set({ ...this.cache.value, groups: { ...this.cache.value.groups, [id]: before } });
     try {
-      const group = await this.caller.call("machineGroups/set", { id, environment, rev: before.rev, ...(confirm ? { confirmRunning: true } : {}) });
-      this.set(applyGroup(this.cache.value, group, Date.now()));
+      await this.answered(await this.caller.call("machineGroups/set", { id, environment, rev: before.rev, ...(confirm ? { confirmRunning: true } : {}) }));
       this.conflict.value = null;
       return { kind: "changed" };
     } catch (error) {
@@ -426,8 +497,7 @@ export class MachineGroups {
     const rev = this.cache.value.groups[id]?.rev;
     if (rev === undefined) return groupWords.changed;
     try {
-      const group = await this.caller.call("machineGroups/approveInstall", { id, newMembers, ssh: { user, ...(port !== undefined ? { port } : {}) }, rev });
-      this.set(applyGroup(this.cache.value, group, Date.now()));
+      await this.answered(await this.caller.call("machineGroups/approveInstall", { id, newMembers, ssh: { user, ...(port !== undefined ? { port } : {}) }, rev }));
       return undefined;
     } catch (error) {
       await this.open(id);
@@ -442,8 +512,7 @@ export class MachineGroups {
     const { install: _install, ...without } = before;
     this.set({ ...this.cache.value, groups: { ...this.cache.value.groups, [id]: without } });
     try {
-      const group = await this.caller.call("machineGroups/stopInstall", { id, rev: before.rev });
-      this.set(applyGroup(this.cache.value, group, Date.now()));
+      await this.answered(await this.caller.call("machineGroups/stopInstall", { id, rev: before.rev }));
       return undefined;
     } catch (error) {
       this.set({ ...this.cache.value, groups: { ...this.cache.value.groups, [id]: before } });
@@ -465,7 +534,7 @@ export class MachineGroups {
   /** Link Machine: a possible match joins the group as this member. */
   async link(id: string, member: string, machine: MachineRef): Promise<string | undefined> {
     try {
-      this.set(applyGroup(this.cache.value, await this.caller.call("machineGroups/linkMember", { id, member, machine }), Date.now()));
+      await this.answered(await this.caller.call("machineGroups/linkMember", { id, member, machine }));
       return undefined;
     } catch (error) {
       return this.failed(error);

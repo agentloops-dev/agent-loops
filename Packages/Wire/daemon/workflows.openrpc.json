@@ -1206,6 +1206,11 @@
     {
       "name": "work/confirm-lead",
       "x-capability": "work.lead-migration/1",
+      "tags": [
+        {
+          "name": "web"
+        }
+      ],
       "paramStructure": "by-name",
       "params": [
         {
@@ -1301,6 +1306,11 @@
     {
       "name": "work/set-issue-lead-autopilot",
       "x-capability": "work.lead-migration/1",
+      "tags": [
+        {
+          "name": "web"
+        }
+      ],
       "paramStructure": "by-name",
       "params": [
         {

@@ -36,9 +36,48 @@ public extension DaemonAPI {
         }
     }
 
-    /// work/lead's answer: the lead, or none.
+    /// A session that claims a target it does not lead (#8108), brought in with the old leads.
+    struct WorkLeadClaim: Codable, Sendable, Hashable {
+        public let session: String
+        public let machine: String
+        public let state: String
+    }
+
+    /// work/lead's answer: the lead, or none; whether Autopilot may start and restart this
+    /// issue's lead; the sessions that claim the target; and whether every machine has brought
+    /// its old leads in, with the machines not yet heard from.
     struct WorkLeadAnswer: Codable, Sendable {
         public let lead: WorkLead?
+        public let autopilot: Bool?
+        public let conflicts: [WorkLeadClaim]?
+        public let cutover: Bool?
+        public let waitingFor: [String]?
+    }
+
+    /// work/confirm-lead: make a session the target's one lead.
+    struct WorkConfirmLeadRequest: Codable, Sendable {
+        public let target: LeadTarget
+        public let folder: URL
+        public let session: String
+
+        public init(target: LeadTarget, folder: URL, session: String) {
+            self.target = target
+            self.folder = folder
+            self.session = session
+        }
+    }
+
+    /// work/set-issue-lead-autopilot: whether Autopilot may start and restart this issue's lead.
+    struct WorkSetIssueLeadAutopilotRequest: Codable, Sendable {
+        public let target: LeadTarget
+        public let folder: URL
+        public let autopilot: Bool
+
+        public init(target: LeadTarget, folder: URL, autopilot: Bool) {
+            self.target = target
+            self.folder = folder
+            self.autopilot = autopilot
+        }
     }
 
     /// work/start-lead: start the target's lead, through its one reservation.
@@ -75,4 +114,6 @@ public extension DaemonAPI {
 public extension DaemonAPI.Method {
     static let workLead = "work/lead"
     static let workStartLead = "work/start-lead"
+    static let workConfirmLead = "work/confirm-lead"
+    static let workSetIssueLeadAutopilot = "work/set-issue-lead-autopilot"
 }
