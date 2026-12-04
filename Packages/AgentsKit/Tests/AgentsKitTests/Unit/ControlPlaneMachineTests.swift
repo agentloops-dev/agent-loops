@@ -140,7 +140,7 @@ struct ControlPlaneMachineTests {
         mac.openFiles = nil
         let figures = ControlPlaneMachine.summary(mac)
         #expect(figures.map(\.value) == ["Near", "1.42", "Not measured", "Not measured"])
-        #expect(figures[2].detail == "Linux only")
+        #expect(figures.map(\.detail).suffix(2) == ["Linux only", "Linux only"])
         let sections = ControlPlaneMachine.sections(mac)
         try #require(sections.count == 3)
         #expect(sections[1].figures.map(\.value) == ["87", "Not measured"])
