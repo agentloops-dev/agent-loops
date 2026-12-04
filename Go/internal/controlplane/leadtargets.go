@@ -22,7 +22,8 @@ func (s *Service) projectLeadTargets(ctx context.Context, host string, request l
 		return leadtargets.Answer{}, fail(wire.FailureNotAllowed, "The project ID is invalid.")
 	}
 	person := s.ownerOf(host)
-	if person == "" || s.suspended(person) && request.Operation != leadtargets.OpLookup && request.Operation != leadtargets.OpSnapshot {
+	if person == "" || s.suspended(person) && request.Operation != leadtargets.OpLookup && request.Operation != leadtargets.OpLookupMany &&
+		request.Operation != leadtargets.OpSnapshot {
 		return leadtargets.Answer{}, fail(wire.FailureNotAllowed, "This machine cannot lead targets in the project.")
 	}
 	joined, err := s.joinedFolders(ctx)

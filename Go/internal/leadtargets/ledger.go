@@ -27,6 +27,9 @@ const (
 	// KeptEnded is how long the last ended lead of a target is kept.
 	KeptEnded = 90 * 24 * time.Hour
 	maxRef    = 512
+	// MaxLookup is the most targets one LookupMany reads: a lane, a page of 100 members and
+	// the members that left it since the caller's last read.
+	MaxLookup = 256
 	// maxBytes holds MaxLeads records of MaxLeadBytes, with room for the record's own fields.
 	maxBytes = 4 << 20
 )
@@ -212,6 +215,30 @@ func (l Ledger) Lookup(ctx context.Context, t Target) (Lead, bool, error) {
 		return Lead{}, false, nil
 	}
 	return lead, ok, nil
+}
+
+// LookupMany is the live leads of targets, with one read (#8106: a lane board's page joins its
+// leads so). An invalid target, or more than MaxLookup, is ErrInvalid.
+func (l Ledger) LookupMany(ctx context.Context, targets []Target) ([]Lead, error) {
+	if len(targets) > MaxLookup {
+		return nil, ErrInvalid
+	}
+	for _, t := range targets {
+		if !t.Valid() {
+			return nil, ErrInvalid
+		}
+	}
+	r, _, err := l.read(ctx)
+	if err != nil {
+		return nil, err
+	}
+	var out []Lead
+	for _, t := range targets {
+		if lead, ok := r.Leads[t.key()]; ok && lead.Live() {
+			out = append(out, lead)
+		}
+	}
+	return out, nil
 }
 
 // Snapshot is every lead of the scope.
