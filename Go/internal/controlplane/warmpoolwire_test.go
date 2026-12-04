@@ -3,6 +3,7 @@ package controlplane
 import (
 	"context"
 	"encoding/json"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -66,6 +67,47 @@ func poolPlane(t *testing.T) (p *plane, mac *fakeHost, made string, pool *stored
 	return p, mac, made, pool
 }
 
+// A pool member belongs on the pool card until the person claims it (#7110).
+func TestMachinesListOmitsUnclaimedPoolMembers(t *testing.T) {
+	t.Parallel()
+	p, _, made, pool := poolPlane(t)
+	ctx := t.Context()
+	_, window := p.client("window")
+	listed := func() []wire.ControlMachine {
+		t.Helper()
+		var rows []wire.ControlMachine
+		must(t, json.Unmarshal(call(t, window, "", "machines/list", nil), &rows))
+		return rows
+	}
+
+	before := listed()
+	if slices.ContainsFunc(before, func(row wire.ControlMachine) bool { return string(row.ID) == made }) {
+		t.Fatal("the pool machine was listed during set-up")
+	}
+	must(t, p.s.setupStep(ctx, made, rep(wire.MachineSetupStepIDProjects, wire.MachineSetupStateRunning)))
+	must(t, p.s.setupStep(ctx, made, rep(wire.MachineSetupStepIDProjects, wire.MachineSetupStateDone)))
+	backend := poolsBackend{p.s}
+	if backend.Stage(pool.Provider, "ws-1", pool.Machines[0].MadeAt, time.Now()) != stageReady {
+		t.Fatal("the pool machine is not ready")
+	}
+	var page wire.MachineList
+	must(t, json.Unmarshal(call(t, window, "", "machines/list", map[string]int{"limit": 10}), &page))
+	if page.Total != int64(len(before)) || slices.ContainsFunc(page.Machines, func(row wire.ControlMachine) bool { return string(row.ID) == made }) {
+		t.Fatalf("the ready pool machine changed the list: total %d, want %d", page.Total, len(before))
+	}
+
+	_, err := p.s.pools.takeMachine(ctx, pool.ID, "ws-1")
+	must(t, err)
+	_, err = backend.Bind(p.s.localOwner(), pool.Provider, "ws-1", nil, []string{"prj-app"})
+	must(t, err)
+	for _, row := range listed() {
+		if string(row.ID) == made && row.Setup != nil {
+			return
+		}
+	}
+	t.Fatal("the claimed machine and its set-up were not listed")
+}
+
 // #6890, #6896: over the real backend. A pool machine is told the pool's projects and who has
 // them, is ready only once it has them, and after the claim steps 6 to 8 run and end.
 func TestAPoolMachineIsReadyWithItsProjectsAndAClaimRunsTheRest(t *testing.T) {
@@ -74,13 +116,6 @@ func TestAPoolMachineIsReadyWithItsProjectsAndAClaimRunsTheRest(t *testing.T) {
 	ctx := context.Background()
 	b := poolsBackend{p.s}
 	stage := func() poolStage { return b.Stage("do-1", "ws-1", pool.Machines[0].MadeAt, time.Now()) }
-	_, window := p.client("window")
-	listed := func() []wire.ControlMachine {
-		t.Helper()
-		var rows []wire.ControlMachine
-		must(t, json.Unmarshal(call(t, window, "", "machines/list", nil), &rows))
-		return rows
-	}
 	ask := func() wire.MachineSetupWork {
 		t.Helper()
 		got, ok, err := p.s.methods.hostReported(ctx, made, wire.CallMachineSetupWork.Name, json.RawMessage(`{}`))
@@ -100,9 +135,6 @@ func TestAPoolMachineIsReadyWithItsProjectsAndAClaimRunsTheRest(t *testing.T) {
 	if stage() != stageSettingUp {
 		t.Fatal("ready with no projects")
 	}
-	if rows := listed(); len(rows) != 1 || string(rows[0].ID) != mac.member.Host {
-		t.Fatalf("machines/list while the pool machine is setting up: %+v", rows)
-	}
 	must(t, p.s.setupStep(ctx, made, rep(wire.MachineSetupStepIDProjects, wire.MachineSetupStateRunning)))
 	if stage() != stageSettingUp {
 		t.Fatal("ready while the projects come")
@@ -111,23 +143,14 @@ func TestAPoolMachineIsReadyWithItsProjectsAndAClaimRunsTheRest(t *testing.T) {
 	if stage() != stageReady {
 		t.Fatal("not ready with its projects")
 	}
-	var page wire.MachineList
-	must(t, json.Unmarshal(call(t, window, "", "machines/list", map[string]int{"limit": 10}), &page))
-	if page.Total != 1 || len(page.Machines) != 1 || string(page.Machines[0].ID) != mac.member.Host {
-		t.Fatalf("machines/list while the pool machine is ready: %+v", page)
-	}
 
-	// The claim takes the machine out of its pool before binding it.
-	if _, err := p.s.pools.takeMachine(ctx, pool.ID, "ws-1"); err != nil {
-		t.Fatal(err)
-	}
 	host, err := b.Bind(p.s.localOwner(), "do-1", "ws-1", nil, []string{"prj-app"})
 	if err != nil || host != made {
 		t.Fatal(host, err)
 	}
-	rows := listed()
-	if len(rows) != 2 || string(rows[0].ID) != made || rows[0].Setup == nil {
-		t.Fatalf("machines/list after the claim: %+v", rows)
+	// The claim took it out of its pool.
+	if _, err := p.s.pools.takeMachine(ctx, pool.ID, "ws-1"); err != nil {
+		t.Fatal(err)
 	}
 	for _, id := range setupSteps[5:] {
 		work = ask()
