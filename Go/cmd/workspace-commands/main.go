@@ -31,10 +31,10 @@ func main() {
 		os.Exit(2)
 	}
 	server := workspacecommands.NewServer(config, workspacecommands.StandardTiming, workspacecommands.Shell, buildinfo.Version)
-	// What it makes for itself, such as the Agent Loops ssh key (#6073), goes in the folder
-	// it is started in: the carrying machine's ~/.agents/providers.
-	if folder, err := os.Getwd(); err == nil {
-		server.Provider.Folder = folder
+	server.Provider.Folder = os.Getenv(workspacecommands.DataDirEnv)
+	if server.Provider.Folder == "" {
+		// Standalone providers keep their data in the working directory.
+		server.Provider.Folder, _ = os.Getwd()
 	}
 	log.Printf("workspace-commands %s on stdio", buildinfo.String())
 	if err := server.Serve(os.Stdin, os.Stdout); err != nil {

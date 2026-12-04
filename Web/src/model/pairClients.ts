@@ -1,7 +1,7 @@
 // Settings ▸ Control plane ▸ Clients (#4253), as the window's: Pair a Client… (#7270), with the kind to choose in
 // its dialog: an iPhone or iPad (a QR code the Remote scans), a Mac or a browser (a code to paste), each a one-use
 // code from clients/startPairing. A Mac's code is a
-// terminal's too, as loops auth login takes it (#6875).
+// terminal's too, as dragon auth login takes it (#6875).
 import { encode } from "uqr";
 import type { WebRemoteStatus } from "../protocol/generated";
 import { serveLine } from "./controlOverview";
@@ -65,19 +65,19 @@ export function qrModules(text: string): { size: number; dark: [number, number][
   return { size: qr.size, dark };
 }
 
-/** A terminal's pairing (#6875): the code as loops auth login takes it, quoted for a shell. */
+/** A terminal's pairing (#6875): the code as dragon auth login takes it, quoted for a shell. */
 export function terminalLogin(code: string): string {
-  return `loops auth login '${code}'`;
+  return `dragon auth login '${code}'`;
 }
 
-/** Settings ▸ Control plane ▸ Clients ▸ Command line (#6875): how to put loops on the PATH, as the docs say it. The
+/** Settings ▸ Control plane ▸ Clients ▸ Command line (#6875): how to put dragon on the PATH, as the docs say it. The
  * web page cannot write to a computer's disk, so each line is to copy. On a Mac, Dragon Rider's set-up links it. */
 export const commandLine = {
   heading: "Command line",
-  hint: "loops starts and continues sessions from a terminal. Put it on your PATH, then pair it with a Mac's code from Pair a Client…. On a Mac with Dragon Rider it needs no code: run any loops command, and approve it in Needs you on that Mac.",
-  releases: "Each release has loops for darwin and linux, arm64 and amd64, on the releases page of agentloops-dev/agents-releases.",
+  hint: "dragon starts and continues sessions from a terminal. Put it on your PATH, then pair it with a Mac's code from Pair a Client…. On a Mac with Dragon Rider it needs no code: run any dragon command, and approve it in Needs you on that Mac.",
+  releases: "Each release has dragon for darwin and linux, arm64 and amd64, on the releases page of agentloops-dev/agents-releases.",
   lines: [
-    { label: "On a Mac with Dragon Rider (set-up does this for you)", line: "mkdir -p ~/.local/bin && ln -sf \"/Applications/Dragon Rider.app/Contents/Helpers/loops\" ~/.local/bin/loops" },
-    { label: "On Linux or a Mac, from a release download", line: "tar -xzf loops-<os>-<arch>-<version>.tar.gz && install -m 755 loops ~/.local/bin/loops" },
+    { label: "On a Mac with Dragon Rider (set-up does this for you)", line: "mkdir -p ~/.local/bin && ln -sf \"/Applications/Dragon Rider.app/Contents/Helpers/dragon\" ~/.local/bin/dragon" },
+    { label: "On Linux or a Mac, from a release download", line: "tar -xzf dragon-<os>-<arch>-<version>.tar.gz && install -m 755 dragon ~/.local/bin/dragon" },
   ],
 } as const;

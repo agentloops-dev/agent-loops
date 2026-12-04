@@ -87,7 +87,8 @@ func (m *Methods) searchArtifacts(ctx context.Context, params json.RawMessage, p
 	if err := m.artifactBrowseAccess(ctx, ask.Topic, person, enabled); err != nil {
 		return nil, err
 	}
-	hits, err := m.artifacts.Search(ctx, artifacts.Search{Topic: ask.Topic, Text: ask.Text, Kind: string(deref(ask.Kind)), Limit: int(deref(ask.Limit))})
+	hits, err := m.artifacts.Search(ctx, artifacts.Search{Topic: ask.Topic, Text: ask.Text, Kind: string(deref(ask.Kind)),
+		Label: deref(ask.Label), Limit: int(deref(ask.Limit))})
 	if err != nil {
 		return nil, artifactFailure(err)
 	}

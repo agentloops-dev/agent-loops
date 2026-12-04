@@ -19,7 +19,7 @@ surface looks for them:
 
 and the colours as Go, for the terminal client (#6446):
 
-    Go/cmd/loops/tokens_gen.go      each colour's light and dark value; loops maps them to ANSI
+    Go/cmd/dragon/tokens_gen.go      each colour's light and dark value; dragon maps them to ANSI
 
 and the token tables on the docs' design-system page (#4604), docs/reference/design-system.md:
 gen writes each table between its `<!-- design.sh gen: NAME -->` and `<!-- /design.sh gen -->`
@@ -134,7 +134,7 @@ OUTPUTS = {
 }
 
 
-GO_OUTPUT = "Go/cmd/loops/tokens_gen.go"
+GO_OUTPUT = "Go/cmd/dragon/tokens_gen.go"
 
 
 def go_string(text):

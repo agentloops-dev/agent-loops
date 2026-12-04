@@ -267,12 +267,14 @@ struct ProjectArtifactBrowser: View {
         if !Task.isCancelled { refreshing = false }
     }
 
-    /// The full-text search (#5961), best first, one page; the label filter applies to what it
-    /// finds. Nil from a control plane that has no search: the name filter then lists.
+    /// The full-text search (#5961), best first, one page. The control plane applies the kind
+    /// and label filters before it cuts the page (#8381), so a rare label is found; the label
+    /// is checked here too, for a control plane from before #8381 that does not know it. Nil
+    /// from a control plane that has no search: the name filter then lists.
     private func search(_ text: String, _ request: DaemonAPI.ArtifactListRequest) async throws -> [DaemonAPI.StoredArtifact]? {
         do {
             let page = try await client.call("artifacts/search",
-                                             DaemonAPI.ArtifactSearchRequest(topic: request.topic, text: text, kind: request.kind),
+                                             DaemonAPI.ArtifactSearchRequest(topic: request.topic, text: text, kind: request.kind, label: request.label),
                                              returning: DaemonAPI.ArtifactListPage.self)
             guard let label = request.label else { return page.artifacts }
             return page.artifacts.filter { $0.labels?[label] != nil }

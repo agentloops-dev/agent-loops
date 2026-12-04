@@ -22,7 +22,7 @@ on:
       - scripts/release-*.sh
       - scripts/check-store-archive.sh
       - scripts/build-linux-agentsd.sh
-      - scripts/build-loops.sh
+      - scripts/build-dragon.sh
       - Go/cmd/release-sign/**
       - Go/internal/releasesig/**
       - .github/workflows/release.yml

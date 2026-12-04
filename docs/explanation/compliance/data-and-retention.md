@@ -146,6 +146,7 @@ Mac.
 | `Outgoing/`, `Incoming/` | cache | Exports, sends and imports | 1 hour untouched | On the next transfer, at start and hourly (#3649) |
 | `Seeds/<id>` | blob | The commits that a send's new folder gets from its origin (#7119) | Until the folder is made; 1 hour if it never is; a get ends after 10 minutes, or 1 minute after the sender last asked; 4 at once | On use; 1 hour after the get; at start |
 | `Clones/<id>` | blob | A clone in progress | Removed after the clone | After the clone, and at start |
+| `machine-settings/backup-settings.json` | key-value | This machine's backup schedule, target, folder and retention count | One record of at most 32 KiB on write. Kept until changed (#7099). | On write |
 
 ### Caches and logs
 
@@ -161,6 +162,12 @@ Mac.
 | Cache and log folders of each other data folder (`roots/<name>-<hash>`) | cache | As above, for a second copy | Removed when that data folder is gone (#3746). Each has a `root-path` mark of 4 KiB, its data folder's path (#7350). Each keeps its data folder's path in `root-path`; a folder made before that is kept, and so is one whose data folder's parent is gone too, as on a disk that is not attached. | Hourly, by a machine whose data folder is not a temporary one |
 | Terminal scrollback | log | What a terminal showed | In memory only, 4 MiB a terminal | On write |
 
+### Machine settings
+
+| Store | Kind | What it keeps | How long, how large | Applied |
+| --- | --- | --- | --- | --- |
+| `machine-settings/image-hosts.json` | key-value | The image hosts allowed on this machine | At most 100 hosts and 32 KiB. Kept until removed (#7099). | On write |
+
 ### `~/.agents` and `~/.agents-secrets`
 
 | Store | Kind | What it keeps | How long, how large | Applied |
@@ -171,10 +178,8 @@ Mac.
 | `~/.agents/AGENTS.md`, `personas/`, `skills/`, from your settings | key-value | Your instructions, personas and skills as the control plane sent them | 1,000 files of 1 MiB each: more, or a larger one, is refused whole and nothing is written. No age, on purpose: your configuration (#7246) | On delivery |
 | `~/.agents/env` | key-value | Your environment variables | 64 KB: a larger one is refused. No age, on purpose: your configuration | On delivery |
 | `~/.agents/settings/wake.json` | key-value | Keep awake, and the warm runtimes | One, of 4 KiB. No age, on purpose: a person's choice (#6745). `wake.json.moved` in the data folder is an old one that another machine's stood for | On write |
-| `~/.agents/settings/backup-settings.json` | key-value | Each machine's backup target, folder and Keep | 100 machines of 32 KiB each: one more is refused, with a message. No age, on purpose: a person's choice, and a machine off for 90 days keeps its own (#6746). `backup-settings.json.moved` in the data folder is an old one, as above | On write |
 | `~/.agents/marketplaces.json` | key-value | The marketplaces you added, and which are on and off | 200 marketplaces of 4 KiB each, and 1,000 ids in each of on and off: one more is refused, with a message. No age, on purpose: a person's choice (#7247) | On write |
 | `~/.agents/.skill-lock.json`, and a folder's `skills-lock.json` | key-value | The skills and personas added from a catalogue, in the `skills` CLI's own file | 2,000 skills and 2,000 personas of 8 KiB each in a file: the app refuses one more, with a message, and nothing is evicted. No age, on purpose: an entry stays until you remove its skill or persona (#7247) | On write |
-| `~/.agents/settings/image-hosts.json` | key-value | Each machine's hosts that the person allowed images from, and when | 100 hosts and 32 KiB a machine, 100 machines: one more is refused, with a message. No age, on purpose: a person's choice, until they remove it (#7138) | On write |
 | `~/.agents/summaries/` | document | Daily summaries saved before #5853, and `pages.json` with who wrote each: none is written now. A file that is not one of these is yours and stays | The newest 3 of at most 1 MiB, 90 days after their last change; `pages.json` goes with the last of them | Hourly |
 | `~/.agents/settings/ready-made-copy.json` | document | The ready-made workflows and skills fetched for this release | One, of 8 MiB: a larger copy is refused, and the one before stays. Each release's fetch replaces it (#7349) | On fetch |
 | `~/.agents/settings/removed-workflows.json`, `ready-made-workflows.json`, `ready-made-kept.json`, `ready-made-skills.json` | key-value | The ready-made workflows you removed; the digest of each ready-made copy made, and of the version you kept | 1,000 ids of 256 bytes each: one more is not kept, with a log line. No age, on purpose: an id says what you chose (#7349) | On write |
@@ -438,9 +443,9 @@ What the Mac window and the Remote keep in their defaults, and the web page in
 | `liveActivityTurns` (Remote) | key-value | The turns that the Live Activity speaks for | 100, the oldest out first; a place is cut at 256 bytes; 90 days (#7252) | On write and at start |
 | `control.thisMacHost` (Mac) | key-value | This Mac's host, as the control plane last listed it | One of 64 KiB: one over that is not kept (#7252) | When the machines are listed, and on **Forget** |
 | `newSessionFolder`, `selectedFolderPath`, `startRuntimeID`, `machinePicker.recent`, and the host's choices mirrored here (Mac, Remote) | key-value | New Session's last folder; the open folder; the runtime a share starts with; the machines picked last; the choices in `display.json` | 4 KiB each; 5 machine ids of 64 bytes, the oldest out first. A mirrored choice over that is none on this client, which does not change the host's (#7252) | On write |
-| `~/.agents/settings/host.json` (Mac) | document | Each Mac's role | 100 entries of 64 KiB each: one past that is refused, with a message, and nothing goes to make room. A Mac whose earlier entry cannot be set aside keeps it (#7252) | On write |
-| `~/.config/loops/hosts.json`, `lock-keys/` | secret | Pairings of `loops`, with their keys, the default control plane and the lock pins | 20 control planes, 4 KiB each: one over that is refused, with a message. A lock key and a lock pin for each. No age, on purpose: a pairing stays until `loops auth logout`. Not in `~/.agents`, on purpose: it identifies one terminal, and a sync of `~/.agents` would copy it (#6807). | Before a pairing, and on `loops auth logout` |
-| `~/.agents-go/ctl.json` | secret | The pairing of `agentsctl`, with its key | One, 4 KiB. No age, on purpose: it stays until `agentsctl unpair`. Not in `~/.agents`, on purpose, as for `loops` (#6808). | On pair, and on `agentsctl unpair` |
+| `machine-settings/host.json` and `host.unreadable.json` in the Mac's local data root | document | This Mac's role and the first record the app could not read | One record of 64 KiB per file on write. The app keeps an unreadable record before it replaces it (#7252, #7099). | On write |
+| `~/.config/dragon/hosts.json`, `lock-keys/` | secret | Pairings of `dragon`, with their keys, the default control plane and the lock pins | 20 control planes, 4 KiB each: one over that is refused, with a message. A lock key and a lock pin for each. No age, on purpose: a pairing stays until `dragon auth logout`. Not in `~/.agents`, on purpose: it identifies one terminal, and a sync of `~/.agents` would copy it (#6807). | Before a pairing, and on `dragon auth logout` |
+| `~/.agents-go/ctl.json` | secret | The pairing of `agentsctl`, with its key | One, 4 KiB. No age, on purpose: it stays until `agentsctl unpair`. Not in `~/.agents`, on purpose, as for `dragon` (#6808). | On pair, and on `agentsctl unpair` |
 
 ## In memory
 

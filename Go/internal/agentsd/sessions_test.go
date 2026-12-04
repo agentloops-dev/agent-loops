@@ -224,8 +224,16 @@ func TestOneQueuedMessagePerTarget(t *testing.T) {
 	if text != "Nothing is waiting for “Helper”; it has already been read, or nothing was sent." {
 		t.Fatal(text)
 	}
+	// replace: true with nothing waiting sends a new message, and counts as one (#7008).
+	sent = messagesSentCount(d, lead.ID)
 	text, isErr = m.tool(11, "message_session", map[string]any{"to": "Helper", "message": "fresh", "replace": true})
-	checkToolAnswer(t, text, isErr, true, "Nothing was sent: nothing is waiting for “Helper”. Send a new message with message_session.")
+	checkToolAnswerPrefix(t, text, isErr, "Sent to “Helper”")
+	if w := waitingFrom(d.Store.Agent(helper.ID), lead.ID); w == nil || w.Text != "fresh" {
+		t.Fatalf("wanted “fresh” waiting from lead: %+v", w)
+	}
+	if got := messagesSentCount(d, lead.ID); got != sent+1 {
+		t.Fatalf("a replace that sent new did not count: %d -> %d", sent, got)
+	}
 
 	text, isErr = m.tool(12, "message_session", map[string]any{"to": "Wake", "message": "go"})
 	checkToolAnswerPrefix(t, text, isErr, "Sent to “Wake”")

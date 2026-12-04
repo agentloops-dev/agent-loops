@@ -12,6 +12,7 @@ CONSTANTS UnaccountedNeedsEndTurn, \* StatusShape's "finished without saying how
           RearmOnRestart,          \* a restart arms the waits kept on records (resumeContinues)
           PersonQuiet,             \* the person does nothing (progress runs)
           MaxTurns,                \* turns that the person or the app starts
+          ByPerson,                \* a person started it (no starting agent): never queued (#8341)
           MaxCrashes
 
 VARIABLES state,   \* Agent.state
@@ -94,7 +95,9 @@ Shape == ShapeOf(state, report, asked, wait, ended, allow, back)
 
 \* --- Actions -----------------------------------------------------------------------
 
-Init == /\ state \in {"starting", "queued"}
+\* A person's start takes its places at once, also past the limits; only a helper's start
+\* (an agent, a lead, Autopilot, a workflow) waits in the queue (#8341, #4580).
+Init == /\ state \in IF ByPerson THEN {"starting"} ELSE {"starting", "queued"}
         /\ report = "none" /\ asked = FALSE /\ wait = "none" /\ ended = "none"
         /\ allow = FALSE /\ armed = FALSE /\ back = FALSE /\ up = TRUE
         /\ turns = 0 /\ crashes = 0
@@ -210,6 +213,10 @@ TypeOK == /\ state \in States /\ report \in Reports /\ asked \in BOOLEAN /\ wait
           /\ (armed => allow)
           /\ (back => state = "stopped" /\ ended = "daemonGone")
           /\ Group \in Groups /\ Shape \in Shapes
+
+\* A person's session is never queued: it starts at once, even with the project at its
+\* limits (#8341).
+PersonNeverQueued == ByPerson => state # "queued"
 
 \* A session is in one group, and the daemon counts it in the one the app shows.
 OneGroup == DaemonGroup = Group
