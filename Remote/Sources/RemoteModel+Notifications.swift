@@ -20,10 +20,19 @@ extension RemoteModel {
     }
 
     func reloadRuntimes() {
-        guard !runtimesReloading else { return }
+        // One read at a time, and one more after it for a change heard while it was on its
+        // way: dropped, the last runtime/changed of an install was lost, and the machine's
+        // page said Installing until it was opened again (#8012).
+        guard !runtimesReloading else {
+            runtimesReloadAgain = true
+            return
+        }
         runtimesReloading = true
         Task {
-            await refreshRuntimes()
+            repeat {
+                runtimesReloadAgain = false
+                await refreshRuntimes()
+            } while runtimesReloadAgain
             runtimesReloading = false
         }
     }
