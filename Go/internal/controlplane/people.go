@@ -552,6 +552,8 @@ func (m *Methods) removePerson(ctx context.Context, user string, from Caller) er
 		}
 	}
 	_ = m.s.cfg.Store.Delete(ctx, reportViewsKey(user))
+	// What their clients sent of their own stores (#7204).
+	_ = m.s.cfg.Store.Delete(ctx, clientStoreSizesKey(user))
 	// Their machine-N counter (#6759). The hourly sweep takes it when this does not.
 	if err := providers.ForgetMachineNames(ctx, m.s.cfg.Store, user); err != nil {
 		m.s.log("person " + user + ": their machine names could not be deleted: " + err.Error())

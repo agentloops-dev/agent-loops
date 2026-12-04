@@ -857,6 +857,7 @@ var CallReportsNodes = Method[ReportNodesQuery, ReportNodes]{"reports/nodes"}
 var CallReportsPolicy = Method[Empty, ReportPolicy]{"reports/policy"}
 var CallReportsSaveView = Method[ReportView, ReportViews]{"reports/saveView"}
 var CallReportsScopes = Method[Empty, ReportScopes]{"reports/scopes"}
+var CallReportsSendStoreSizes = Method[ClientStoreSizes, Empty]{"reports/sendStoreSizes"}
 var CallReportsSetPolicy = Method[ReportPolicy, ReportPolicy]{"reports/setPolicy"}
 var CallReportsStoreSizes = Method[StoreSizesQuery, StoreSizes]{"reports/storeSizes"}
 var CallReportsUsage = Method[ReportQuery, UsageReport]{"reports/usage"}

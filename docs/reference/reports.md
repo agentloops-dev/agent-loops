@@ -50,12 +50,13 @@ as before.
 
 **Store sizes** (#6907, `#/reports/stores`, under **Storage**) is behind the **Store sizes** switch in
 Settings ▸ This app ▸ Features. It lists each declared store of the control plane
-(`reports/storeSizes`, for an admin) and of each of your machines (`stores/list`): its size, its records,
+(`reports/storeSizes`, for an admin), of your apps under **Apps** (what your Mac, Remote or web page sent last,
+#7204) and of each of your machines (`stores/list`): its size, its records,
 its average record, each of its limits with how much of it is used, when it was measured and its status.
 A limit for each person, machine or session shows the largest one.
 
 - **Over limit:** past its byte or its record limit. **Near limit:** 90% or more of one.
-- **Stale:** measured more than 2 h ago on a machine, or 12 h ago on the control plane.
+- **Stale:** measured more than 2 h ago on a machine, or 12 h ago on the control plane or in an app.
 - **Unavailable:** not measured, or with no measure that its limits count; the row says why.
 - **A machine that does not answer** is named in the banner, with the age of what is shown of it.
 
