@@ -191,6 +191,11 @@ type forgeBook struct {
 	// publicImageTransport reads from the hosts that the person chose; a test gives a fake, nil
 	// is the package's.
 	publicImageTransport http.RoundTripper
+	// imagePlaces are the places at each host that the person chose: a read takes one (#7274).
+	imagePlaces imageHostPlaces
+	// imageWait and imageWaitMost are forgeImageWait and forgeImageWaitMost; a test gives
+	// shorter ones, 0 is the constant.
+	imageWait, imageWaitMost time.Duration
 	// imageHosts is the hosts that the person allowed (#7138).
 	imageHosts imageHostsState
 	// keptGitHub is forgeGitHubKept's client, as keptGitHubToken (#6349).
