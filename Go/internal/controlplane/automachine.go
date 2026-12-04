@@ -301,7 +301,7 @@ func (m *Methods) previewStart(ctx context.Context, request wire.AutoMachineRequ
 		}
 		machines = append(machines, am)
 	}
-	m.s.fillRuntimes(machines, request.RuntimeID)
+	m.s.fillRuntimes(machines, request.RuntimeID, os)
 	return autoPick(machines, m.s.lastStart(person, request.Project), request.RuntimeID, os, now), nil
 }
 
@@ -318,11 +318,12 @@ func autoOS(given *string) (string, error) {
 }
 
 // fillRuntimes asks each online machine with the folder whether the runtime is installed
-// and signed in there, all at once.
-func (s *Service) fillRuntimes(machines []autoMachine, runtime string) {
+// and signed in there, all at once. With an os ("" for any), it asks only machines of that
+// os: autoPick never picks another, so asking one is a wasted runtimes/list (#8385).
+func (s *Service) fillRuntimes(machines []autoMachine, runtime, os string) {
 	var wg sync.WaitGroup
 	for i := range machines {
-		if !machines[i].HasFolder || !machines[i].Online {
+		if !machines[i].HasFolder || !machines[i].Online || (os != "" && machines[i].OS != os) {
 			continue
 		}
 		wg.Add(1)
