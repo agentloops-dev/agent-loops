@@ -410,8 +410,12 @@ func (f *live) attach(ctx context.Context, a wire.Agent, others int) error {
 		head += " · " + m
 	}
 	line := fmt.Sprintf("Continuing %q · %s %s", f.title, stateWord(a.State), strings.TrimSuffix(ago(time.Now(), a.LastActivityAt.Time()), " ago"))
-	if a.State == wire.AgentStateRunning || a.State == wire.AgentStateStarting {
+	switch a.State {
+	case wire.AgentStateRunning, wire.AgentStateStarting:
 		line = fmt.Sprintf("Continuing %q · working", f.title)
+	case wire.AgentStateQueued:
+		// A start that waits for a place in its project (#8342): its reply comes here when it runs.
+		line = fmt.Sprintf("Continuing %q · queued: it starts when a place is free", f.title)
 	}
 	switch {
 	case others < 0:
@@ -439,7 +443,7 @@ func (f *live) attach(ctx context.Context, a wire.Agent, others int) error {
 	}
 	f.print(f.tr.end()...)
 	f.pending(ctx)
-	if f.state == wire.AgentStateRunning || f.state == wire.AgentStateStarting {
+	if f.state == wire.AgentStateRunning || f.state == wire.AgentStateStarting || f.state == wire.AgentStateQueued {
 		f.since, f.sent, f.working = time.Now(), true, true
 	}
 	return nil
