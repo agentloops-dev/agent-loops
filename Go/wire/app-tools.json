@@ -849,7 +849,7 @@
     "title": "Read another session's history"
   },
   {
-    "description": "Say something to another session in this project, on this machine or another of the person's, which it reads as a prompt marked as yours, not the person's; the person sees it in that chat too. A session that is working gets it after its turn; one that is done or asking to be archived is woken by it, within the folder's running limit for sessions started by sessions; one that is stopped waits until it is next started. It never answers a question that session is waiting on. A session that another session started takes messages only from that session: send to its starter instead. A reply comes back the same way, as a message to you. You may have one message waiting for a given session at a time. While it is queued, a second send is refused; pass replace: true to swap the waiting text and keep its place, or take it back with cancel_message. list_sessions and read_session say when your message waits, with its text. Limits: 4000 characters and 30 new messages an hour. Replace and cancel do not count towards the hour.",
+    "description": "Say something to another session in this project, on this machine or another of the person's, which it reads as a prompt marked as yours, not the person's; the person sees it in that chat too. A session that is working gets it after its turn; one that is done or asking to be archived is woken by it, within the folder's running limit for sessions started by sessions; one that is stopped waits until it is next started. It never answers a question that session is waiting on. A session that another session started takes messages only from that session: send to its starter instead. A reply comes back the same way, as a message to you. An acknowledgement (\"thanks, I will wait\") needs no message: send one only when there is something to say. You may have one message waiting for a given session at a time. While it is queued, a second send is refused; pass replace: true to swap the waiting text and keep its place, or take it back with cancel_message. list_sessions and read_session say when your message waits, with its text. Limits: 4000 characters and 30 new messages an hour. Replacing a waiting message and cancel do not count towards the hour.",
     "inputSchema": {
       "properties": {
         "description": {
@@ -861,7 +861,7 @@
           "type": "string"
         },
         "replace": {
-          "description": "When true, swap the text of the message you already have waiting for that session, and keep its place. Refused when nothing is waiting.",
+          "description": "When true, swap the text of the message you already have waiting for that session, and keep its place. When nothing is waiting, it is sent as a new message.",
           "type": "boolean"
         },
         "to": {

@@ -150,6 +150,7 @@ func (d *Daemon) messageElsewhere(me *wire.Agent, s *startedThere, text string, 
 		}
 		return "", err
 	}
+	d.spendReplaceSent(me.ID, replace, reply.Said)
 	return reply.Said, nil
 }
 

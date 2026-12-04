@@ -492,7 +492,16 @@ func (d *Daemon) messageThere(me *wire.Agent, s *startedThere, text string, repl
 		}
 		return "", err
 	}
+	d.spendReplaceSent(me.ID, replace, reply.Said)
 	return reply.Said, nil
+}
+
+// spendReplaceSent counts a replace that found nothing waiting, and so went as a new
+// message (#7008), against the sender's hour.
+func (d *Daemon) spendReplaceSent(caller wire.UUID, replace bool, said string) {
+	if replace && !strings.HasPrefix(said, "Replaced") {
+		d.spendMessage(caller)
+	}
 }
 
 // spendMessage counts one message_session against the sender's hour, false past it.
@@ -677,9 +686,7 @@ func (d *Daemon) messageFromStarter(t *wire.Agent, from wire.StartedFrom, text s
 		d.replaceWaiting(t.ID, waiting.ID, text)
 		return "Replaced the waiting message to " + name + ".", nil
 	}
-	if replace {
-		return "", refusedMessage("nothing is waiting for " + name + ". Send a new message with message_session.")
-	}
+	// replace with nothing waiting sends it as a new message (#7008).
 	if t.State == wire.AgentStateArchived {
 		return "", refusedMessage(name + " is archived. Only the person can unarchive it.")
 	}

@@ -232,14 +232,15 @@ func TestOnlyTheStarterReachesASessionFromAnotherMachine(t *testing.T) {
 		t.Fatal(reply.Said)
 	}
 
-	// Its starter's message goes at once, and the end goes back to its machine.
+	// Its starter's message goes at once, and the end goes back to its machine. With
+	// replace: true and nothing waiting, it goes as a new message (#7008).
 	d.change(id, func(a *wire.Agent) {
 		a.Report = &wire.WorkReport{Outcome: wire.WorkOutcomeDone, Message: "Done.", At: now()}
 	})
 	mu.Lock()
 	ended = nil
 	mu.Unlock()
-	mustUnmarshal(t, c.call(t, 7, "agents/fromStarter", map[string]any{"from": from, "session": string(id), "op": "message", "message": "Try the 32-bit build too."}), &reply)
+	mustUnmarshal(t, c.call(t, 7, "agents/fromStarter", map[string]any{"from": from, "session": string(id), "op": "message", "message": "Try the 32-bit build too.", "replace": true}), &reply)
 	if reply.Said != "Sent to “Check the Windows bug”, which is working on it now. Wait for it with wait_for_event on agent.ended, naming it in agent, and read its answer with read_session." {
 		t.Fatal(reply.Said)
 	}
@@ -367,4 +368,21 @@ func TestAskThereWaitsWithNoStore(t *testing.T) {
 	t.Parallel()
 
 	(&Daemon{ctx: context.Background()}).askThereWaits()
+}
+
+// #7008: a replace that the other machine sent as a new message counts against the sender's
+// hour; one that replaced a waiting message, and a plain send counted before the call, do not.
+func TestSpendReplaceSentCountsOnlyANewMessage(t *testing.T) {
+	t.Parallel()
+	d := &Daemon{}
+	caller := store.NewUUID()
+	d.spendReplaceSent(caller, true, "Replaced the waiting message to “Helper”.")
+	d.spendReplaceSent(caller, false, "Sent to “Helper”, which is working on it now.")
+	if got := messagesSentCount(d, caller); got != 0 {
+		t.Fatalf("counted %d, wanted 0", got)
+	}
+	d.spendReplaceSent(caller, true, "Sent to “Helper”, which is working on it now.")
+	if got := messagesSentCount(d, caller); got != 1 {
+		t.Fatalf("counted %d, wanted 1", got)
+	}
 }
