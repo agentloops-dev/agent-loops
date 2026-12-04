@@ -52,6 +52,9 @@ func (r Row) Keys(ctx context.Context, s store.Store, now time.Time) Measure {
 			if !strings.HasSuffix(r.At.Prefix, "/") && k.Key != r.At.Prefix {
 				continue
 			}
+			if r.At.OmitPrefix != "" && strings.HasPrefix(k.Key, r.At.OmitPrefix) {
+				continue
+			}
 			part := r.At.part(k.Key)
 			n := int64(1)
 			if r.At.Skip != "" && strings.HasSuffix(k.Key, r.At.Skip) || !strings.Contains(k.Key, r.At.Only) {

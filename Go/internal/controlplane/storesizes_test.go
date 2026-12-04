@@ -38,6 +38,11 @@ func TestStoreSizes(t *testing.T) {
 		t.Fatal(err)
 	}
 	got := ask(admin)
+	for id, row := range got {
+		if row.Owner != wire.StoreOwnerClient && row.Owner != wire.StoreOwnerControlPlane {
+			t.Errorf("an organisation admin sees %s: %+v", id, row)
+		}
+	}
 	if s := got["control.policy-versions"]; s.State != wire.StoreSizeStateCurrent || *s.Records != 1 || *s.PercentRecords != 1 {
 		t.Errorf("under its limit: %+v", s)
 	}
