@@ -65,8 +65,9 @@ public enum AgentGroup: String, Codable, Hashable, Sendable, CaseIterable {
             self = Self.settled(wantsAnswer || report == nil, report,
                                 waitingOnEvents: waitingOnEvents)
         case .running: self = .running
-        case .finished: self = Self.settled(wantsAnswer || (outcomeAsked && report == nil), report,
-                                            waitingOnEvents: waitingOnEvents)
+        case .finished:
+            self = Self.settled(wantsAnswer || Self.isMissingOutcome(report, asked: outcomeAsked), report,
+                                waitingOnEvents: waitingOnEvents)
         case .stopped where waitingForAllowance: self = .waiting
         // A spent allowance ended the session in an error. Keep deliberate stops Paused.
         case .stopped: self = [.cancelled, .stoppedByAgent, .stoppedByAdmin].contains(endedReason) ? .stopped : .needsAttention
@@ -75,6 +76,10 @@ public enum AgentGroup: String, Codable, Hashable, Sendable, CaseIterable {
         // anything, which is what Waiting means.
         case .queued: self = .waiting
         }
+    }
+
+    fileprivate static func isMissingOutcome(_ report: WorkReport?, asked: Bool) -> Bool {
+        asked && report == nil
     }
 
     /// A finished turn that asks something, or says nothing when asked, is not Done.
@@ -176,11 +181,9 @@ public extension Agent {
         return group == .needsAttention || group == .blocked
     }
 
-    /// A turn that ended cleanly, was asked how it went, and still said nothing.
-    ///
-    /// Not a completion — nothing vouched for it. It needs review even after being read.
+    /// A finished turn that was asked how it went and gave no report. It needs review.
     var endingIsUnaccountedFor: Bool {
-        state == .finished && endedReason == .endTurn && report == nil && outcomeAsked
+        state == .finished && AgentGroup.isMissingOutcome(report, asked: outcomeAsked)
     }
 
     /// The plan it is working to, if it still stands.
