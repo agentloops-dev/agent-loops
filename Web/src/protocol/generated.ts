@@ -20278,9 +20278,11 @@ export interface Methods {
   "views/show": { params: ViewShowRequest; result: Empty };
   "wake/set": { params: WakeSettings; result: WakeSettings };
   "wake/settings": { params: Empty; result: WakeSettings };
+  "work/confirm-lead": { params: WorkConfirmLeadRequest; result: WorkLeadAnswer };
   "work/goal-strip": { params: WorkGoalStripRequest; result: WorkGoalStrip };
   "work/lane-board": { params: WorkLaneBoardRequest; result: WorkLaneBoard };
   "work/lead": { params: WorkLeadRequest; result: WorkLeadAnswer };
+  "work/set-issue-lead-autopilot": { params: WorkSetIssueLeadAutopilotRequest; result: WorkLeadAnswer };
   "work/start-lead": { params: WorkStartLeadRequest; result: WorkStartLead };
   "work/timeline": { params: WorkTimelineRequest; result: WorkTimeline };
   "workflows/approve": { params: WorkflowApproveRequest; result: WorkflowSummary };
@@ -20605,9 +20607,11 @@ export const HostMethods = new Set<keyof Methods>([
   "views/show",
   "wake/set",
   "wake/settings",
+  "work/confirm-lead",
   "work/goal-strip",
   "work/lane-board",
   "work/lead",
+  "work/set-issue-lead-autopilot",
   "work/start-lead",
   "work/timeline",
   "workflows/approve",

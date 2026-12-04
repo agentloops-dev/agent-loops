@@ -6,11 +6,14 @@
 import { useEffect, useRef, useState } from "preact/hooks";
 import { describe } from "../model/errors";
 import {
-  type LeadCardState, type LeadKind, failedWords, leadLine, newRequestId, noLeadWords, noSubIssuesWords, openQueuedWords, openWords,
-  readState, requestingWords, startAnswered, startFailed, startingWords, startWords, tryAgainWords, updateWords, waits,
+  type LeadCardState, type LeadKind, autopilotFailedWords, autopilotWords, claimLine, claimsOf, confirmFailedWords, confirmNote, confirmTitle,
+  confirmWords, confirmingWords, conflictChooseWords, conflictNoticeWords, conflictReviewWords, conflictTitle, failedWords, leadLine, newRequestId,
+  noLeadWords, noSubIssuesWords, openClaimWords, openQueuedWords, openWords, readState, requestingWords, startAnswered, startFailed, startingWords,
+  startWords, tryAgainWords, updateWords, waits,
 } from "../model/leadTargets";
 import { sessionHost } from "../model/lineage";
-import type { URLString, UUID, WorkLead } from "../protocol/generated";
+import { Capability } from "../protocol/capabilities.generated";
+import type { URLString, UUID, WorkLead, WorkLeadAnswer, WorkLeadClaim } from "../protocol/generated";
 import { go } from "../route";
 import type { Store } from "../model/store";
 
@@ -78,10 +81,18 @@ export function WorkLeadCard({ store, kind, target, title, lead, host, folder, n
   );
 }
 
-function chatOf(store: Store, lead: WorkLead) {
-  const id = lead.session.toUpperCase();
+function chatOfSession(store: Store, session: UUID) {
+  const id = session.toUpperCase();
   const host = sessionHost(store.agents.value, id);
   return host ? { host, chat: store.agent(host, id) } : undefined;
+}
+
+function chatOf(store: Store, lead: WorkLead) {
+  return chatOfSession(store, lead.session);
+}
+
+function machineName(store: Store, machine: string): string | undefined {
+  return store.hosts.value.find((h) => h.id === machine)?.name;
 }
 
 function LeadText({ store, lead }: { store: Store; lead: WorkLead }) {
@@ -104,11 +115,19 @@ export function OpenLead({ store, kind, lead, link }: { store: Store; kind: Lead
 
 // The issue lead each issue page read last (#8106), drawn at once when the page opens again while a read goes out
 // behind it. The read asks the person's machine, never the forge.
-const issueLeads = new Map<string, { lead: WorkLead | undefined; at: number }>();
+const issueLeads = new Map<string, { answer: WorkLeadAnswer; at: number }>();
 const mostIssueLeads = 200;
 
+function keepIssueLead(issue: string, answer: WorkLeadAnswer) {
+  const next = { answer, at: Date.now() };
+  issueLeads.delete(issue);
+  issueLeads.set(issue, next);
+  if (issueLeads.size > mostIssueLeads) issueLeads.delete(issueLeads.keys().next().value as string);
+  return next;
+}
+
 /** The issue lead card on an issue's page (#8106): also for an issue with no sub-issues, whose lead works from the
- *  issue itself. */
+ *  issue itself. Autopilot's checkbox and the two-claim pause and review are #8107. */
 export function WorkIssueLead({ store, host, folder, issue, subIssues, asked }: {
   store: Store; host: string; folder: URLString | undefined; issue: string; subIssues: number; asked: number;
 }) {
@@ -116,28 +135,160 @@ export function WorkIssueLead({ store, host, folder, issue, subIssues, asked }: 
   const [reading, setReading] = useState(false);
   const [problem, setProblem] = useState<string>();
   const [again, setAgain] = useState(0);
+  const [reviewing, setReviewing] = useState(false);
   useEffect(() => {
     if (!folder) return;
     let active = true;
     setReading(true);
     store.link.call("work/lead", { target: { kind: "issue", ref: issue }, folder }, host).then((answer) => {
       if (!active) return;
-      const next = { lead: answer.lead, at: Date.now() };
-      issueLeads.delete(issue);
-      issueLeads.set(issue, next);
-      if (issueLeads.size > mostIssueLeads) issueLeads.delete(issueLeads.keys().next().value as string);
-      setRead(next);
+      setRead(keepIssueLead(issue, answer));
       setProblem(undefined);
     }).catch((e: unknown) => { if (active) setProblem(describe(e)); }).finally(() => { if (active) setReading(false); });
     return () => { active = false; };
   }, [store, host, folder, issue, asked, again]);
+  const answer = read?.answer;
+  const claims = claimsOf(answer);
+  const migration = store.has(host, Capability.workLeadMigration1);
+  useEffect(() => { if (claims.length < 2) setReviewing(false); }, [claims.length]);
   const update = updateWords(reading, read?.at);
+  const apply = (next: WorkLeadAnswer) => { setRead(keepIssueLead(issue, next)); setProblem(undefined); };
   return (
     <div class="work-issue-lead">
       {update && <p class="work-planning-note" role="status">{update}</p>}
       {problem && <p class="work-planning-note" role="alert">The issue's lead cannot be read now: {problem}</p>}
-      <WorkLeadCard store={store} kind="issue" target={issue} title="Issue lead" lead={read?.lead} host={folder ? host : undefined}
-        folder={folder} note={subIssues === 0 ? noSubIssuesWords : `The lead will work on its ${subIssues === 1 ? "sub-issue" : `${subIssues} sub-issues`}.`} reload={() => setAgain((n) => n + 1)} />
+      {claims.length >= 2 ? (
+        reviewing
+          ? <LeadReview store={store} host={host} folder={folder} issue={issue} claims={claims}
+              done={(next) => { apply(next); setReviewing(false); }} cancel={() => setReviewing(false)} />
+          : <ConflictCard store={store} claims={claims} canReview={migration && folder !== undefined} onReview={() => setReviewing(true)} />
+      ) : (
+        <>
+          <WorkLeadCard store={store} kind="issue" target={issue} title="Issue lead" lead={answer?.lead} host={folder ? host : undefined}
+            folder={folder} note={subIssues === 0 ? noSubIssuesWords : `The lead will work on its ${subIssues === 1 ? "sub-issue" : `${subIssues} sub-issues`}.`}
+            reload={() => setAgain((n) => n + 1)} />
+          {migration && (
+            <AutopilotToggle store={store} host={host} folder={folder} issue={issue} answer={answer} onChange={apply} />
+          )}
+        </>
+      )}
     </div>
+  );
+}
+
+/** The person's choice whether Autopilot may start or restart this issue's lead (#8107). */
+function AutopilotToggle({ store, host, folder, issue, answer, onChange }: {
+  store: Store; host: string; folder: URLString | undefined; issue: string; answer: WorkLeadAnswer | undefined;
+  onChange: (answer: WorkLeadAnswer) => void;
+}) {
+  const [saving, setSaving] = useState(false);
+  const [problem, setProblem] = useState<string>();
+  const checked = answer?.autopilot === true;
+  const toggle = async () => {
+    if (!folder) return;
+    setSaving(true);
+    setProblem(undefined);
+    try {
+      onChange(await store.link.call("work/set-issue-lead-autopilot", { target: { kind: "issue", ref: issue }, folder, autopilot: !checked }, host));
+    } catch (e) {
+      setProblem(describe(e));
+    } finally {
+      setSaving(false);
+    }
+  };
+  return (
+    <div class="work-lead-autopilot">
+      <label>
+        <input type="checkbox" checked={checked} disabled={saving || folder === undefined} onChange={() => void toggle()} />
+        {autopilotWords}
+      </label>
+      {problem && <p class="work-lead-card-problem" role="alert">{autopilotFailedWords(problem)}</p>}
+    </div>
+  );
+}
+
+/** Two sessions claim the issue: new leads wait until a person confirms one, and both chats stay open (#8107). */
+function ConflictCard({ store, claims, canReview, onReview }: {
+  store: Store; claims: WorkLeadClaim[]; canReview: boolean; onReview: () => void;
+}) {
+  return (
+    <section class="work-lead-card" aria-label={conflictTitle}>
+      <div class="work-lead-card-text">
+        <h3>{conflictTitle}</h3>
+        <p class="work-lead-notice">{conflictNoticeWords}</p>
+        <div class="work-lead-claims">
+          {claims.map((claim) => (
+            <ClaimLink key={claim.session} store={store} claim={claim}
+              titled={claims.filter((c) => c.machine === claim.machine).length > 1} />
+          ))}
+        </div>
+        <p>{conflictChooseWords}</p>
+      </div>
+      {canReview && <button type="button" class="link" onClick={onReview}>{conflictReviewWords}</button>}
+    </section>
+  );
+}
+
+/** Choose one of the issue's existing sessions as its lead (#8107); the other session stays open. */
+function LeadReview({ store, host, folder, issue, claims, done, cancel }: {
+  store: Store; host: string; folder: URLString | undefined; issue: string; claims: WorkLeadClaim[];
+  done: (answer: WorkLeadAnswer) => void; cancel: () => void;
+}) {
+  const [chosen, setChosen] = useState<UUID | undefined>(claims[0]?.session);
+  const [busy, setBusy] = useState(false);
+  const [problem, setProblem] = useState<string>();
+  const confirmLead = async () => {
+    if (!folder || !chosen) return;
+    setBusy(true);
+    setProblem(undefined);
+    try {
+      done(await store.link.call("work/confirm-lead", { target: { kind: "issue", ref: issue }, folder, session: chosen }, host));
+    } catch (e) {
+      setProblem(describe(e));
+    } finally {
+      setBusy(false);
+    }
+  };
+  return (
+    <section class="work-lead-card" aria-label={confirmTitle}>
+      <div class="work-lead-card-text">
+        <h3>{confirmTitle}</h3>
+        <p>{confirmNote}</p>
+      </div>
+      <div class="work-lead-claims" role="radiogroup" aria-label="Existing leads">
+        {claims.map((claim) => {
+          const chat = chatOfSession(store, claim.session)?.chat;
+          const titled = claims.filter((c) => c.machine === claim.machine).length > 1;
+          return (
+            <div key={claim.session} class="work-lead-claim">
+              <label>
+                <input type="radio" name={`lead-claim-${issue}`} checked={chosen === claim.session} onChange={() => setChosen(claim.session)} />
+                {claimLine(claim, machineName(store, claim.machine), chat?.state, titled ? chat?.title : undefined)}
+              </label>
+              <ClaimLink store={store} claim={claim} words="Open session" />
+            </div>
+          );
+        })}
+      </div>
+      {problem && <p class="work-lead-card-problem" role="alert">{confirmFailedWords(problem)}</p>}
+      <div class="work-lead-actions">
+        <button type="button" class="link" onClick={cancel}>Cancel</button>
+        <button type="button" class="prominent" disabled={busy || !chosen || folder === undefined} onClick={() => void confirmLead()}>
+          {busy ? confirmingWords : confirmWords}
+        </button>
+      </div>
+    </section>
+  );
+}
+
+/** A link to one session that claims an issue, where this page can open it. */
+function ClaimLink({ store, claim, words, titled }: { store: Store; claim: WorkLeadClaim; words?: string; titled?: boolean }) {
+  const at = chatOfSession(store, claim.session);
+  const text = words ?? openClaimWords(machineName(store, claim.machine) ?? "another machine", titled ? at?.chat?.title : undefined);
+  if (!at?.chat) return <span class="quiet" title="The session is on a machine this page cannot open">{text}</span>;
+  const chat = at.chat;
+  return (
+    <button type="button" class="link"
+      onClick={() => go({ host: at.host, folder: chat.worktree?.folder || chat.cwd, session: chat.id })}>{text}</button>
   );
 }

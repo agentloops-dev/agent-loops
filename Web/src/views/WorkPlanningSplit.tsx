@@ -53,10 +53,17 @@ export function planningLinks(docRef: string | undefined): PageLinks | undefined
   };
 }
 
-export function WorkPlanningSplit({ kind, records, edit }: { kind: "goals" | "lanes"; records: PlanningRecord[]; edit?: PlanningEdit }) {
-  const [selection, setSelection] = useState<string>();
-  // On a narrow page, whether the detail is open over the list.
-  const [opened, setOpened] = useState(false);
+export function WorkPlanningSplit({ kind, records, edit, initial }: {
+  kind: "goals" | "lanes"; records: PlanningRecord[]; edit?: PlanningEdit; initial?: string | undefined;
+}) {
+  const [selection, setSelection] = useState<string | undefined>(initial);
+  // On a narrow page, whether the detail is open over the list; a linked lane opens it.
+  const [opened, setOpened] = useState(initial !== undefined);
+  useEffect(() => {
+    if (initial === undefined) return;
+    setSelection(initial);
+    setOpened(true);
+  }, [initial]);
   const selected = records.find((record) => record.ref === selection) ?? records[0];
   const name = kind === "goals" ? "Goals" : "Lanes";
   return (
