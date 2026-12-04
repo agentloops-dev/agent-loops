@@ -423,6 +423,7 @@ final class AgentsAppDelegate: NSObject, NSApplicationDelegate {
 
     @MainActor func applicationDidFinishLaunching(_ notification: Notification) {
         BackgroundStartShortcut.shared.start()
+        DragonCommand.shared.tool.upgradeLegacyInstall()
     }
 
     @MainActor func applicationDockMenu(_ sender: NSApplication) -> NSMenu? {
