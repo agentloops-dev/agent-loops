@@ -100,19 +100,34 @@ func (l *live) Elicitation(ctx context.Context, params json.RawMessage) (string,
 // down, or ctx: the runtime's own questions are held so.
 func (l *live) holdForm(ctx context.Context, req wire.ElicitationRequest) elicitationReply {
 	d := l.d
+	// The hold is one of the host's jobs (#7179): the runtime's call comes on a goroutine of
+	// the connection's, and when the runtime goes at Shutdown the branch below writes the
+	// request and the chat into the root. Shutdown waits for it, so nothing writes there
+	// after Shutdown returns. Once the host is going, no form is shown.
+	n, ok := d.enterJobAt("held form", callerSite(0))
+	if !ok {
+		return cancelled()
+	}
+	defer d.leaveJob(n)
 	pe := l.showForm(req)
 	select {
 	case r := <-pe.reply:
 		return r
-	case <-ctx.Done():
-		// The runtime went (closeQuestionsOfAGoneRuntime): nothing to say to it.
-		if l.take(req.ID) != nil {
-			d.endRequest(req.ID, wire.RequestStateDropped, nil, wire.RequestEndedWhyAskerEnded, nil)
-			d.record(l.id, wire.TranscriptEntryKind{RuntimeNote: &wire.TranscriptEntryKindRuntimeNote{Value: questionWentUnanswered}})
-			d.formDown(l.id, req.ID)
+	case <-d.hostCtx().Done():
+		// The host goes and the runtime's call is still held: the job ends, and the
+		// request stays open on disk, as when the host went with it held.
+		if ctx.Err() == nil {
+			return cancelled()
 		}
-		return cancelled()
+	case <-ctx.Done():
 	}
+	// The runtime went (closeQuestionsOfAGoneRuntime): nothing to say to it.
+	if l.take(req.ID) != nil {
+		d.endRequest(req.ID, wire.RequestStateDropped, nil, wire.RequestEndedWhyAskerEnded, nil)
+		d.record(l.id, wire.TranscriptEntryKind{RuntimeNote: &wire.TranscriptEntryKindRuntimeNote{Value: questionWentUnanswered}})
+		d.formDown(l.id, req.ID)
+	}
+	return cancelled()
 }
 
 // showForm puts a form in front of the person, on every client.
