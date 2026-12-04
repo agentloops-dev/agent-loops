@@ -266,10 +266,9 @@ A second Mac joins with a Mac code from Pair a Client…. Its window pairs and i
 ### Or add it from a machine provider
 
 If the server is a workspace of a provider you have added (a Docker container, a DigitalOcean
-droplet, a Codespace), open **Settings ▸ Machine Providers** and choose **Add as
-Host…** beside it. Add a Machine opens over ssh, with the address the provider gives already
-filled in. Once the server joins, it is linked to its workspace, so it can be started and
-stopped from Dragon Rider. See [Start workspaces from Dragon Rider](start-machines-from-agents.md).
+droplet, a Codespace), find it under **Machines** in the sidebar, grey and **Not joined**,
+and click it. Dragon Rider installs over the ssh address the provider gives. Once the server
+joins, it is linked to its workspace, so it can be started and stopped from Dragon Rider. See [Start workspaces from Dragon Rider](start-machines-from-agents.md).
 
 **New Machine…** on a provider's card has **Clone these folders**: git URLs, one a line.
 Once the new workspace joins, it clones each one, and they appear under its heading. A

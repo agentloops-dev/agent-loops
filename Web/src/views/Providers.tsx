@@ -1,23 +1,22 @@
 // Settings ▸ Machine providers (#1808), the window's Settings ▸ Machine Providers: each
-// provider as a card of its workspaces, Add Provider… (a grouped list of kinds, then a form in sections, #6069), Edit…,
-// List Again and Remove…, and on a workspace Add as Machine…, Link to Host…, Start, Stop, Stop when
-// idle and Unlink.
+// provider as a card of its settings, Add Provider… (a grouped list of kinds, then a form in sections, #6069), Edit…,
+// List Again and Remove…. Its machines are not listed here (#7785): the sidebar's Machines has them, with Join,
+// Delete, Start, Stop, Link to Provider…, and Stop when idle and Unlink on a machine's page.
 // Add and Edit… choose the machine that carries it, and its card says which (#3496).
 import { Fragment } from "preact";
 import { useEffect, useState } from "preact/hooks";
-import type { ControlMachine, JSONValue, MachineInfo, MachineSetup as Setup, ProviderID, ProviderSummary } from "../protocol/generated";
+import type { JSONValue, MachineSetup as Setup, ProviderID, ProviderSummary } from "../protocol/generated";
 import type { Store } from "../model/store";
 import {
-  addAsMachine, carrierChoices, carrierLine, carrierStart, choiceDescription, choiceDocs, choiceKind, choiceTitle, defaultIdleMinutes, idleChoices, idleRowWords,
-  keptAwakeLine, kindChip, kindFields, kindNote, kindOfPreset, kindTitle, linkableHosts, mayBe, movesTo, noHostLine, providerGroups, providerLine,
-  providerRequest, providerWords as words, sshDestination, workspaceLine, type ProviderChoice, type ProviderField, type ProviderKind,
+  carrierChoices, carrierLine, carrierStart, choiceDescription, choiceDocs, choiceKind, choiceTitle,
+  kindChip, kindFields, kindNote, kindOfPreset, kindTitle, movesTo, providerGroups, providerLine,
+  providerRequest, providerWords as words, type ProviderChoice, type ProviderField, type ProviderKind,
 } from "../model/machineProviders";
 import { MachineGroupPage, MachineGroupRows } from "./MachineGroups";
 import { hasGroupTools } from "../model/machineGroups";
 import { Capability } from "../protocol/capabilities.generated";
 import { Icon, type IconName } from "./Icon";
 import { Modal } from "./Modal";
-import { MachinePicker } from "./MachinePicker";
 import { MachineDialog } from "./MachineDialog";
 import { makers } from "../model/machineFromRepository";
 import { adminsOnly, providerLine as groupLine } from "../model/teamGroups";
@@ -38,8 +37,6 @@ export function ProvidersSection({ store }: { store: Store }) {
   const problem = store.providers.problem.value;
   const [adding, setAdding] = useState(false);
   const [editing, setEditing] = useState<ProviderSummary>();
-  const [linking, setLinking] = useState<{ provider: ProviderSummary; workspace: MachineInfo }>();
-  const [installing, setInstalling] = useState<{ provider: ProviderSummary; workspace: MachineInfo }>();
   const [said, setSaid] = useState<string | null>(null);
   // A machine group's page, open in place of the providers (#7973).
   const [openGroup, setOpenGroup] = useState<string>();
@@ -67,7 +64,6 @@ export function ProvidersSection({ store }: { store: Store }) {
       {!off && providers?.map((p) => (
         <Fragment key={p.id}>
           <ProviderCard store={store} provider={p} say={setSaid} edit={() => setEditing(p)}
-            link={(workspace) => setLinking({ provider: p, workspace })} install={(workspace) => setInstalling({ provider: p, workspace })}
             openGroup={groupsHere && hasGroupTools(p) ? setOpenGroup : undefined} />
           {/* A provider that makes machines can keep some ready (#5354). */}
           {hasWarmPools(store, p) && <WarmPoolsSection store={store} provider={p} />}
@@ -85,21 +81,14 @@ export function ProvidersSection({ store }: { store: Store }) {
       {(adding || editing) && (
         <AddProviderDialog store={store} editing={editing} close={() => { setAdding(false); setEditing(undefined); }} />
       )}
-      {linking && (
-        <LinkDialog store={store} provider={linking.provider} workspace={linking.workspace} close={() => setLinking(undefined)} />
-      )}
-      {installing && (
-        <InstallDialog store={store} provider={installing.provider} workspace={installing.workspace} close={() => setInstalling(undefined)} />
-      )}
     </section>
   );
 }
 
-function ProviderCard({ store, provider, say, edit, link, install, openGroup }: {
-  store: Store; provider: ProviderSummary; say: (why: string | null) => void; edit: () => void; link: (w: MachineInfo) => void;
-  install: (w: MachineInfo) => void; openGroup?: ((id: string) => void) | undefined;
+function ProviderCard({ store, provider, say, edit, openGroup }: {
+  store: Store; provider: ProviderSummary; say: (why: string | null) => void; edit: () => void;
+  openGroup?: ((id: string) => void) | undefined;
 }) {
-  const hosts = store.hosts.value;
   const groups = store.providers.groups.value;
   const admin = store.person.value?.role !== "member";
   // W6 (#6074): an OAuth connection says whose account, and when DigitalOcean stopped taking it.
@@ -146,9 +135,6 @@ function ProviderCard({ store, provider, say, edit, link, install, openGroup }: 
       </li>
       {openGroup && <MachineGroupRows store={store} provider={provider} open={openGroup} />}
       {offersOneClick(provider) && <NewDropletRow store={store} provider={provider} change={() => setMaking(true)} />}
-      {provider.workspaces.map((w) => (
-        <WorkspaceRow key={w.id} store={store} provider={provider} workspace={w} hosts={hosts} say={say} link={() => link(w)} install={() => install(w)} />
-      ))}
       {making && <MachineDialog store={store} picked={provider.id} close={() => setMaking(false)} />}
       {reconnecting && (
         <Modal label={`${doWords.reconnect.replace("…", "")} ${provider.name}`} close={() => setReconnecting(false)}>
@@ -161,80 +147,10 @@ function ProviderCard({ store, provider, say, edit, link, install, openGroup }: 
   );
 }
 
-function WorkspaceRow({ store, provider, workspace, hosts, say, link, install }: {
-  store: Store; provider: ProviderSummary; workspace: MachineInfo; hosts: readonly ControlMachine[];
-  say: (why: string | null) => void; link: () => void; install: () => void;
-}) {
-  const host = workspace.host ? hosts.find((h) => h.id === workspace.host) : undefined;
-  const linked = host?.workspace;
-  const starting = store.hostsBeingStarted.value.includes(host?.id ?? "");
-  const stop = async () => {
-    if (!host) return;
-    let answer = await store.providers.stop(host.id);
-    if (answer && typeof answer === "object") {
-      if (!await ask(answer.question)) return;
-      answer = await store.providers.stop(host.id, true);
-    }
-    say(typeof answer === "string" ? answer : null);
-  };
-  const unlink = async () => {
-    if (!host || !await ask(`Unlink ${host.name} from ${workspace.name}? ${provider.name} can no longer start or stop it.`)) return;
-    say(await store.providers.unlink(host.id));
-  };
-  const setIdle = async (minutes: number) => { if (host) say(await store.providers.setIdle(host.id, minutes)); };
-  // A make that failed is no machine (#6078): its row offers only Delete.
-  const failed = workspace.state === "failed";
-  const deleteFailed = async () => {
-    if (!await ask(words.deleteFailed(workspace.name, provider.name))) return;
-    say(await store.providers.deleteFailed(provider.id, workspace.id));
-  };
-  // Made here and joining by itself (#6577): its steps show below, and nothing is to be linked or added yet.
-  const joining = !workspace.host && workspace.joining === true;
-  const free = failed || joining ? [] : linkableHosts(workspace, hosts);
-  const noHost = noHostLine(workspace, hosts);
-  const adding = joining ? undefined : addAsMachine(workspace);
-  const awake = linked ? keptAwakeLine(linked) : null;
-  return (
-    <>
-    <li class="connection workspace-row">
-      <span class={`dot ${workspace.state === "running" ? "online" : workspace.state === "unknown" ? "attention" : "offline"}`} aria-hidden="true" />
-      <div class="grow">
-        <p>{workspace.name}</p>
-        <p class="small quiet">{linked?.phase ?? workspaceLine(workspace, hosts)}</p>
-        {noHost && <p class="small quiet">{noHost}</p>}
-        {awake && <p class="small quiet">{awake}</p>}
-      </div>
-      {host && linked?.canStart && (
-        <button type="button" disabled={starting} onClick={() => void store.startHost(host.id)}>{starting ? "Starting…" : "Start"}</button>
-      )}
-      {host && linked?.canStop && <button type="button" onClick={() => void stop()}>Stop</button>}
-      {host && linked && (
-        <select aria-label={`${host.name}: Stop when idle`} title="Stop when idle" value={String(linked.stopWhenIdleMinutes ?? 0)}
-          onChange={(e) => void setIdle(Number((e.currentTarget as HTMLSelectElement).value))}>
-          {idleChoices.map((c) => <option key={c.minutes} value={String(c.minutes)}>{idleRowWords(c.minutes)}</option>)}
-        </select>
-      )}
-      {host && <button type="button" class="link small" onClick={() => void unlink()}>Unlink</button>}
-      {!workspace.host && free.length > 0 && (
-        <button type="button" onClick={link}>
-          {free.length === 1 && mayBe(workspace, free[0]!.name) ? `Link to ${free[0]!.name}…` : "Link to Machine…"}
-        </button>
-      )}
-      {adding && (
-        <button type="button" disabled={!adding.ready} title={adding.help} onClick={install}>{words.addAsMachine}</button>
-      )}
-      {failed && <button type="button" onClick={() => void deleteFailed()}>Delete…</button>}
-      {joining && <span class="small quiet">Joining…</span>}
-    </li>
-    {/* A make's steps on its row, from the press until it joins (#6577, W4). */}
-    {!workspace.host && workspace.setup && <li class="provider-setup"><ProviderSetupSteps setup={workspace.setup} /></li>}
-    </>
-  );
-}
-
 /** New Droplet on a connected DigitalOcean provider's card (#6577, epic #6070 W3), as the window's NewDropletRow: one
  * click makes a machine with what New Machine would make, and the line beside it says where and what it costs. Change…
- * opens the whole New Machine form. The make's steps show on its row (W4), and Open Machine once it joins (W5). */
+ * opens the whole New Machine form. The make's steps show under it until it joins (W4; the sidebar's Machines has its
+ * row, #7785), and Open Machine once it joins (W5). */
 function NewDropletRow({ store, provider, change }: { store: Store; provider: ProviderSummary; change: () => void }) {
   const [plan, setPlan] = useState<OneClickPlan | null>(null);
   const [problem, setProblem] = useState<string | null>(null);
@@ -286,6 +202,12 @@ function NewDropletRow({ store, provider, change }: { store: Store; provider: Pr
         </div>
         {plan && <p class="small quiet">{oneClickWords.note(plan.name)}</p>}
         {problem && <p class="small failure" role="alert">{problem}</p>}
+        {provider.workspaces.filter((w) => !w.host && w.setup && made.includes(w.name)).map((w) => (
+          <div key={w.id} class="provider-setup">
+            <p>{w.name}</p>
+            <ProviderSetupSteps setup={w.setup!} />
+          </div>
+        ))}
         {ready.map((h) => (
           <div key={h.id} class="row-actions new-droplet-ready">
             <Icon name="circle-check" title="Ready" />
@@ -486,126 +408,6 @@ export function AddProviderDialog({ store, editing, close, added }: {
             </button>
           )}
         </div>}
-      </div>
-    </Modal>
-  );
-}
-
-/** Link to Machine (#691 L5): a host that already runs on this workspace, with when to start and stop it. */
-function LinkDialog({ store, provider, workspace, close }: {
-  store: Store; provider: ProviderSummary; workspace: MachineInfo; close: () => void;
-}) {
-  const hosts = linkableHosts(workspace, store.hosts.value);
-  const [host, setHost] = useState(hosts[0]?.id ?? "");
-  const [startWhenUsed, setStartWhenUsed] = useState(true);
-  const [idle, setIdle] = useState(defaultIdleMinutes);
-  const [problem, setProblem] = useState<string | null>(null);
-  const [fingerprint, setFingerprint] = useState<string>();
-  const [working, setWorking] = useState(false);
-  const link = async () => {
-    setWorking(true);
-    setProblem(null);
-    const outcome = await store.providers.link(host, provider.id, workspace.id, startWhenUsed, idle, fingerprint);
-    setWorking(false);
-    // A machine that joined with the command: its host key, to trust first (#3379).
-    if ("needsTrust" in outcome) return setFingerprint(outcome.needsTrust);
-    setFingerprint(undefined);
-    if ("failed" in outcome) setProblem(outcome.failed);
-    else close();
-  };
-  return (
-    <Modal label={`Link ${workspace.name} to a Machine`} close={close}>
-      <div class="sheet-body connect-sheet provider-sheet">
-        <p class="strong">Link {workspace.name} to a Machine</p>
-        <p class="small quiet">Dragon Rider already runs on this machine: {provider.name} starts and stops it, and nothing is installed again.</p>
-        {hosts.length === 0 ? <p class="small">{words.noHosts}</p> : (
-          <form class="token-form" onSubmit={(e) => { e.preventDefault(); void link(); }}>
-            <label>Machine
-              <MachinePicker store={store} label="Machine" value={host || null} disabled={working || !!fingerprint}
-                skip={(h) => !hosts.some((o) => o.id === h.id)} onPick={(id) => setHost(id ?? "")} />
-            </label>
-            <label class="setting">
-              <span>Start when used</span>
-              <input type="checkbox" role="switch" checked={startWhenUsed} onChange={(e) => setStartWhenUsed(e.currentTarget.checked)} />
-            </label>
-            <label>Stop when idle
-              <select value={String(idle)} onChange={(e) => setIdle(Number((e.target as HTMLSelectElement).value))}>
-                {idleChoices.map((c) => <option key={c.minutes} value={String(c.minutes)}>{c.label}</option>)}
-              </select>
-            </label>
-          </form>
-        )}
-        {fingerprint && <p class="small">{words.linkTrustNote(fingerprint)}</p>}
-        {working && <p class="quiet small">{words.linking}</p>}
-        {problem && <p class="small failure">{problem}</p>}
-        <div class="sheet-actions">
-          <button type="button" onClick={close}>Cancel</button>
-          <button type="button" class="prominent" disabled={!host || working} onClick={() => void link()}>
-            {fingerprint ? "Trust and Link" : "Link"}
-          </button>
-        </div>
-      </div>
-    </Modal>
-  );
-}
-
-/**
- * Add as Machine… (#3365), the window's ControlAddServerSheet as a workspace fills it in: the
- * control plane installs Agents over its ssh (gh's, for a codespace), a new host key is shown
- * to trust first, and the machine is linked to the workspace once it joins.
- */
-function InstallDialog({ store, provider, workspace, close }: {
-  store: Store; provider: ProviderSummary; workspace: MachineInfo; close: () => void;
-}) {
-  const [name, setName] = useState(workspace.name);
-  const [destination, setDestination] = useState(sshDestination(workspace.ssh ?? ""));
-  const [fingerprint, setFingerprint] = useState<string>();
-  const [working, setWorking] = useState(false);
-  const [problem, setProblem] = useState<string>();
-  const [installed, setInstalled] = useState<string>();
-  const install = async () => {
-    if (!destination.trim()) return setProblem("Give the ssh destination.");
-    setWorking(true);
-    setProblem(undefined);
-    const outcome = await store.providers.install(destination.trim(), name.trim(), provider.id, workspace.id, fingerprint);
-    setWorking(false);
-    if ("needsTrust" in outcome) return setFingerprint(outcome.needsTrust);
-    setFingerprint(undefined);
-    if ("failed" in outcome) return setProblem(outcome.failed);
-    setInstalled(outcome.added);
-    // It may have joined while the install ran.
-    store.providers.linkJoined(store.hosts.peek());
-  };
-  return (
-    <Modal label={`Add ${workspace.name} as a Machine`} close={close}>
-      <div class="sheet-body connect-sheet provider-sheet">
-        <p class="strong">Add {workspace.name} as a Machine</p>
-        <p class="small quiet">{words.installNote(provider.name)}</p>
-        {installed ? <p class="small">{words.installed(installed)}</p> : (
-          <form class="token-form" onSubmit={(e) => { e.preventDefault(); void install(); }}>
-            <label>Name
-              <input type="text" value={name} disabled={working} autocomplete="off" spellcheck={false}
-                onInput={(e) => setName((e.target as HTMLInputElement).value)} />
-            </label>
-            <label>ssh destination
-              <input type="text" value={destination} disabled={working || !!fingerprint} autocomplete="off" autocapitalize="off" spellcheck={false}
-                onInput={(e) => setDestination((e.target as HTMLInputElement).value)} />
-            </label>
-          </form>
-        )}
-        {fingerprint && <p class="small">{words.trustNote(fingerprint)}</p>}
-        {working && <p class="quiet small">{words.installing}</p>}
-        {problem && <p class="small failure">{problem}</p>}
-        <div class="sheet-actions">
-          {installed ? <button type="button" class="prominent" onClick={close}>Done</button> : (
-            <>
-              <button type="button" onClick={close}>Cancel</button>
-              <button type="button" class="prominent" disabled={working} onClick={() => void install()}>
-                {fingerprint ? "Trust and Install" : "Install"}
-              </button>
-            </>
-          )}
-        </div>
       </div>
     </Modal>
   );
