@@ -206,6 +206,10 @@ func TestWorkLaneBoardPagesAndLeads(t *testing.T) {
 	}
 	lane := repo.node(lineage.KindLane, lineage.KindLane, "delivery").Ref
 	scope := d.admissionScope(folder)
+	// The first read brings the old leads in and cuts the scope over (#8108), so a start is not deferred.
+	if got := readLead(t, d, folder, wire.LeadTarget{Kind: leadtargets.KindLane, Ref: lane}); got != nil {
+		t.Fatalf("a lead before any start: %+v", got)
+	}
 	reserve := func(kind, ref string) {
 		t.Helper()
 		answer, err := d.leadCall(scope, leadtargets.Request{Operation: leadtargets.OpReserve,
