@@ -279,6 +279,7 @@ public enum Capability {
     public static let skills1 = "skills/1"
     public static let storage1 = "storage/1"
     public static let store1 = "store/1"
+    public static let storesClientSizes1 = "stores.client-sizes/1"
     public static let storesSizes1 = "stores.sizes/1"
     public static let surface1 = "surface/1"
     public static let time1 = "time/1"
@@ -1071,6 +1072,7 @@ public enum Capability {
         "reports/policy": "reports.scope/1",
         "reports/saveView": "reports.views/2",
         "reports/scopes": "reports.scope/1",
+        "reports/sendStoreSizes": "stores.client-sizes/1",
         "reports/setPolicy": "reports.scope/2",
         "reports/storeSizes": "stores.sizes/1",
         "reports/usage": "reports/2",

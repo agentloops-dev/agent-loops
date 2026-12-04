@@ -199,3 +199,21 @@ p.next-children { margin: 0 16px 8px 52px; }
 .work-planning-session { display: flex; align-items: center; gap: 6px; margin-top: 4px; color: var(--paper-secondary); }
 .work-lane-tags { display: flex; flex-wrap: wrap; gap: 4px; margin-top: 4px; font-size: var(--type-fine); }
 .work-lane-tags > span:not(.work-label, .work-planning-ref) { padding: 1px 6px; border: 1px solid var(--line-warning); border-radius: var(--radius-pill); color: var(--tint-warning); }
+
+/* The lane lead and issue lead card (#8106, the approved UX of #7948): the title and the lead's line, its one button at
+   the end; a start that failed says why under them. */
+.work-lead-card {
+  display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px 14px;
+  margin: 0 0 16px; padding: 12px 14px; background: var(--paper-raised); border: 1px solid var(--paper-rule); border-radius: var(--radius-card);
+}
+.work-lead-card-text { min-width: 0; }
+.work-lead-card h3 { margin: 0; font-size: var(--type-reading); font-weight: 600; }
+.work-lead-card p { margin: 3px 0 0; color: var(--paper-secondary); font-size: var(--type-supporting); }
+.work-lead-card > button { white-space: nowrap; }
+.work-lead-card .work-lead-card-problem {
+  flex-basis: 100%; margin: 0; padding: 4px 10px; color: var(--paper-ink); background: var(--paper-well); border-left: 3px solid var(--tint-failure);
+}
+.work-lane-leads > .work-planning-note { margin-bottom: 8px; }
+.work-planning-session .link { padding: 0; }
+.work-lane-more { margin-top: 10px; }
+.work-issue-lead { padding: 12px 16px 0; }

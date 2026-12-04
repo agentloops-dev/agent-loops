@@ -47,6 +47,7 @@ func (s *Service) canSeeMachineGroup(person string, group records.MachineGroupRe
 }
 
 func (s *Service) machineGroupChanged(group records.MachineGroupRecord) {
+	s.setGroupView(group)
 	summary := groupSummary(group)
 	s.router.BroadcastControlEach(wire.NotifyControlMachineGroupChanged.Name, func(person string) any {
 		if s.canSeeMachineGroup(person, group) {

@@ -3,6 +3,7 @@ package controlplane
 import (
 	"context"
 	"encoding/json"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -64,6 +65,47 @@ func poolPlane(t *testing.T) (p *plane, mac *fakeHost, made string, pool *stored
 	must(t, p.s.setupStep(ctx, made, compare))
 	must(t, p.s.setupStep(ctx, made, rep(wire.MachineSetupStepIDRuntimes, wire.MachineSetupStateDone)))
 	return p, mac, made, pool
+}
+
+// A pool member belongs on the pool card until the person claims it (#7110).
+func TestMachinesListOmitsUnclaimedPoolMembers(t *testing.T) {
+	t.Parallel()
+	p, _, made, pool := poolPlane(t)
+	ctx := t.Context()
+	_, window := p.client("window")
+	listed := func() []wire.ControlMachine {
+		t.Helper()
+		var rows []wire.ControlMachine
+		must(t, json.Unmarshal(call(t, window, "", "machines/list", nil), &rows))
+		return rows
+	}
+
+	before := listed()
+	if slices.ContainsFunc(before, func(row wire.ControlMachine) bool { return string(row.ID) == made }) {
+		t.Fatal("the pool machine was listed during set-up")
+	}
+	must(t, p.s.setupStep(ctx, made, rep(wire.MachineSetupStepIDProjects, wire.MachineSetupStateRunning)))
+	must(t, p.s.setupStep(ctx, made, rep(wire.MachineSetupStepIDProjects, wire.MachineSetupStateDone)))
+	backend := poolsBackend{p.s}
+	if backend.Stage(pool.Provider, "ws-1", pool.Machines[0].MadeAt, time.Now()) != stageReady {
+		t.Fatal("the pool machine is not ready")
+	}
+	var page wire.MachineList
+	must(t, json.Unmarshal(call(t, window, "", "machines/list", map[string]int{"limit": 10}), &page))
+	if page.Total != int64(len(before)) || slices.ContainsFunc(page.Machines, func(row wire.ControlMachine) bool { return string(row.ID) == made }) {
+		t.Fatalf("the ready pool machine changed the list: total %d, want %d", page.Total, len(before))
+	}
+
+	_, err := p.s.pools.takeMachine(ctx, pool.ID, "ws-1")
+	must(t, err)
+	_, err = backend.Bind(p.s.localOwner(), pool.Provider, "ws-1", nil, []string{"prj-app"})
+	must(t, err)
+	for _, row := range listed() {
+		if string(row.ID) == made && row.Setup != nil {
+			return
+		}
+	}
+	t.Fatal("the claimed machine and its set-up were not listed")
 }
 
 // #6890, #6896: over the real backend. A pool machine is told the pool's projects and who has

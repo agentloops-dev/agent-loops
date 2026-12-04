@@ -3377,6 +3377,34 @@ export interface ClientRequest {
   client: UUID;
 }
 
+/**
+ * One client store as the client measured it (#7204): sizes and counts only, never what is stored.
+ * id is a client store of the catalogue. A measure that is not known is absent; why says why it
+ * could not be measured.
+ */
+export interface ClientStoreSize {
+  /** A client store's id, such as client.work-cache. */
+  id: string;
+  /** The whole store's bytes. */
+  bytes?: number;
+  /** The whole store's records. */
+  records?: number;
+  /** The bytes of its largest part, of a store whose limits are for each part. */
+  largestBytes?: number;
+  /** The records of its largest part, of a store whose limits are for each part. */
+  largestRecords?: number;
+  /** Why it could not be measured, in words for a person; at most 200 characters. */
+  why?: string;
+}
+
+/**
+ * reports/sendStoreSizes (#7204): a client's measurement of its own stores, at most 100. Each
+ * replaces the caller's last measurement of the same store; the control plane stamps the time.
+ */
+export interface ClientStoreSizes {
+  stores: ClientStoreSize[];
+}
+
 export interface CloneNotification {
   clone: CloneSummary;
   finished: boolean;
@@ -18770,11 +18798,35 @@ export interface WorkLaneBlocker {
 export interface WorkLaneBoard {
   lanes: WorkLaneColumn[];
   resolving: boolean;
+  /**
+   * The request asked for leads and the project's leads could not be read now (#8106): no column or
+   * issue has one.
+   */
+  leadsUnavailable?: boolean;
 }
 
 export interface WorkLaneBoardRequest {
   /** The project id. */
   project: string;
+  /** Only this lane's column (#8106), by its lineage ref. Absent: every lane of the project. */
+  lane?: string;
+  /**
+   * Page each column's member issues (#8106): this page, from 1, in the lane's order with the ref
+   * as the last tie-break. Absent: every member, as before.
+   */
+  page?: number;
+  /** The members on a page (#8106): 50 when absent, at most 100. */
+  pageSize?: number;
+  /**
+   * The column's membership from the caller's last page (#8106): when the members changed since,
+   * the answer is page 1 again, with restarted.
+   */
+  membership?: string;
+  /**
+   * Join the column and each member issue on the page to its live lead, and give the folder a lead
+   * starts in (#8106): one read of the project's leads, no forge call.
+   */
+  leads?: boolean;
 }
 
 export interface WorkLaneColumn {
@@ -18797,6 +18849,14 @@ export interface WorkLaneColumn {
    * document.
    */
   docRef?: string;
+  /** The lane's live lead, when the request asked for leads (#8106). */
+  lead?: WorkLead;
+  /**
+   * A folder on this machine in the lane's repo, where work/start-lead starts the lane's and its
+   * issues' leads, when the request asked for leads (#8106).
+   */
+  folder?: URLString;
+  page?: WorkLanePage;
 }
 
 export interface WorkLaneIssue {
@@ -18814,11 +18874,26 @@ export interface WorkLaneIssue {
    * it, as forge/next counts it taken (#8027). Absent when none.
    */
   sessions?: WorkLaneSession[];
+  /** The issue's live lead, when the request asked for leads (#8106). */
+  lead?: WorkLead;
 }
 
 export interface WorkLaneName {
   ref: string;
   title: string;
+}
+
+/**
+ * A column's page of member issues (#8106). page is the page given, from 1; total is every member;
+ * membership names the members now, to send back with the next page; restarted says the members
+ * changed since the caller's membership, so this is page 1.
+ */
+export interface WorkLanePage {
+  page: number;
+  pageSize: number;
+  total: number;
+  membership: string;
+  restarted?: boolean;
 }
 
 /** A session on an issue of Goals or Lanes (#8027): its id, title and state. */
@@ -20086,6 +20161,7 @@ export interface Methods {
   "reports/problem": { params: ProblemReportRequest; result: ProblemReport };
   "reports/saveView": { params: ReportView; result: ReportViews };
   "reports/scopes": { params: Empty; result: ReportScopes };
+  "reports/sendStoreSizes": { params: ClientStoreSizes; result: Empty };
   "reports/setPolicy": { params: ReportPolicy; result: ReportPolicy };
   "reports/storeSizes": { params: StoreSizesQuery; result: StoreSizes };
   "reports/usage": { params: ReportQuery; result: UsageReport };
@@ -20180,6 +20256,8 @@ export interface Methods {
   "wake/settings": { params: Empty; result: WakeSettings };
   "work/goal-strip": { params: WorkGoalStripRequest; result: WorkGoalStrip };
   "work/lane-board": { params: WorkLaneBoardRequest; result: WorkLaneBoard };
+  "work/lead": { params: WorkLeadRequest; result: WorkLeadAnswer };
+  "work/start-lead": { params: WorkStartLeadRequest; result: WorkStartLead };
   "work/timeline": { params: WorkTimelineRequest; result: WorkTimeline };
   "workflows/approve": { params: WorkflowApproveRequest; result: WorkflowSummary };
   "workflows/archive": { params: WorkflowArchiveRequest; result: WorkflowSummary };
@@ -20505,6 +20583,8 @@ export const HostMethods = new Set<keyof Methods>([
   "wake/settings",
   "work/goal-strip",
   "work/lane-board",
+  "work/lead",
+  "work/start-lead",
   "work/timeline",
   "workflows/approve",
   "workflows/archive",
@@ -20848,6 +20928,8 @@ export const Shapes: Record<string, { required: readonly string[]; optional: rea
   ClientPermissionSettings: { required: ["cursor", "grok", "opencode"], optional: ["setBy"] },
   ClientRecord: { required: ["id", "name", "kind", "publicKey", "paired", "rev"], optional: ["lastSeen", "mayNotify", "owner", "forgotten", "forgottenAt", "knownEpoch"] },
   ClientRequest: { required: ["client"], optional: [] },
+  ClientStoreSize: { required: ["id"], optional: ["bytes", "records", "largestBytes", "largestRecords", "why"] },
+  ClientStoreSizes: { required: ["stores"], optional: [] },
   CloneNotification: { required: ["clone", "finished"], optional: [] },
   CloneRequest: { required: ["url"], optional: [] },
   CloneSummary: { required: ["id", "url", "folder", "startedAt"], optional: [] },
@@ -22049,11 +22131,12 @@ export const Shapes: Record<string, { required: readonly string[]; optional: rea
   WorkGoalStripRequest: { required: ["project"], optional: [] },
   WorkGoalSummary: { required: ["ref", "title", "done", "total", "open", "blocked", "unresolved", "status"], optional: ["issueRefs", "description", "document", "docRef", "readyCount", "issues"] },
   WorkLaneBlocker: { required: ["ref", "lanes", "unresolved"], optional: [] },
-  WorkLaneBoard: { required: ["lanes", "resolving"], optional: [] },
-  WorkLaneBoardRequest: { required: ["project"], optional: [] },
-  WorkLaneColumn: { required: ["ref", "title", "issues", "incomplete"], optional: ["readyCount", "description", "document", "docRef"] },
-  WorkLaneIssue: { required: ["ref", "title", "blockers"], optional: ["priority", "onHold", "blocked", "sessions"] },
+  WorkLaneBoard: { required: ["lanes", "resolving"], optional: ["leadsUnavailable"] },
+  WorkLaneBoardRequest: { required: ["project"], optional: ["lane", "page", "pageSize", "membership", "leads"] },
+  WorkLaneColumn: { required: ["ref", "title", "issues", "incomplete"], optional: ["readyCount", "description", "document", "docRef", "lead", "folder", "page"] },
+  WorkLaneIssue: { required: ["ref", "title", "blockers"], optional: ["priority", "onHold", "blocked", "sessions", "lead"] },
   WorkLaneName: { required: ["ref", "title"], optional: [] },
+  WorkLanePage: { required: ["page", "pageSize", "total", "membership"], optional: ["restarted"] },
   WorkLaneSession: { required: ["id", "title", "state"], optional: [] },
   WorkLead: { required: ["target", "session", "machine", "state", "version", "updatedAt"], optional: [] },
   WorkLeadAnswer: { required: [], optional: ["lead", "autopilot", "conflicts", "cutover", "waitingFor"] },

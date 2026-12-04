@@ -67,7 +67,7 @@ func TestDocsSearchAndReadTools(t *testing.T) {
 	if text, isErr = m.tool(7, "docs_read", map[string]any{"ref": "notion:abc"}); !isErr || !strings.HasPrefix(text, "notion has no map yet") {
 		t.Fatalf("docs_read of a connector with no map: %s", text)
 	}
-	if text, isErr = m.tool(8, "docs_read", map[string]any{"ref": "github:doc:alexec/agents#specs/12-checkout/spec.md", "from": 9}); !isErr || text != "from is past the end; the doc has 5 lines" {
+	if text, isErr = m.tool(8, "docs_read", map[string]any{"ref": "github:doc:alexec/agents#specs/12-checkout/spec.md", "from": 9}); !isErr || text != "The start line is past the end of the doc. Line count: 5." {
 		t.Fatalf("docs_read past the end: %s", text)
 	}
 

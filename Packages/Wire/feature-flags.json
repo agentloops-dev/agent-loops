@@ -26,6 +26,12 @@
       "issue": 6951
     },
     {
+      "name": "lane-leads",
+      "title": "Lane and issue leads",
+      "about": "On the web page: start and open a lead for a lane in Work ▸ Lanes, and for an issue on its page, with each member issue's lead.",
+      "issue": 7946
+    },
+    {
       "name": "machine-scripts",
       "title": "Machine scripts",
       "about": "On the Mac and web: approve root.sh and setup.sh for new machines. The set-up steps show progress and failures.",

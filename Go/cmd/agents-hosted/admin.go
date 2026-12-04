@@ -2,6 +2,7 @@ package main
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"io"
@@ -23,6 +24,7 @@ const adminUsage = `usage: agents-hosted admin <verb> …
   waitlist                   everyone waiting, in order
   admit <login>              let someone on the waitlist sign up
   accounts                   every account
+  store-sizes [backup-parent]  sizes and counts of the service stores, as JSON
   suspend <account> <why>    stop its control plane; the person reads why
   unsuspend <account>        let it start again
   block <sign-in> [why]      refuse a sign-in and its account's email, and suspend its
@@ -105,6 +107,19 @@ func runAdmin(ctx context.Context, a hosted.Admin, args []string, out io.Writer)
 		return adminWaitlist(ctx, a, out)
 	case "accounts":
 		return adminAccounts(ctx, a, out)
+	case "store-sizes":
+		if len(rest) > 1 {
+			return errUsage
+		}
+		var backupParent string
+		if len(rest) == 1 {
+			backupParent = rest[0]
+		}
+		sizes, err := a.StoreSizes(ctx, backupParent)
+		if err != nil {
+			return err
+		}
+		return json.NewEncoder(out).Encode(sizes)
 	case "suspend":
 		if err := need(2); err != nil {
 			return err
