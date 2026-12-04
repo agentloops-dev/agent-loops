@@ -82,12 +82,14 @@ func loadPlanning<Item: Sendable>(
     await withTaskGroup(of: Bool.self) { group in
         for host in request.hosts {
             group.addTask {
-                // Give background lookups up to 30 seconds before the next normal refresh.
+                // Give background lookups up to 30 seconds before the next normal refresh. The first answer is
+                // kept also when the task was cancelled while it read (#8054): the Remote can cancel a page's task
+                // as the page is pushed and never start it again, and the page then stayed on Loading.
                 for attempt in 0...15 {
-                    guard !Task.isCancelled, let (items, resolving) = await readAgainOnRefusal(host, read),
-                          !Task.isCancelled else { return false }
+                    guard attempt == 0 || !Task.isCancelled,
+                          let (items, resolving) = await readAgainOnRefusal(host, read) else { return false }
                     await remember(host, WorkPlanningRead(project: request.project, items: items, at: .now))
-                    guard resolving, attempt < 15 else { break }
+                    guard resolving, attempt < 15, !Task.isCancelled else { break }
                     try? await Task.sleep(for: .seconds(2))
                 }
                 return true
@@ -117,6 +119,8 @@ struct WorkPlanningPage<Item: Identifiable & Sendable, Content: View>: View wher
     @State private var completed: WorkPlanningRequest?
     @State private var answered = 0
     @State private var reads: [MachineRef: WorkPlanningRead<Item>] = [:]
+    /// The request of the newest read this page started: an older one's end does not say it is done.
+    @State private var asked: WorkPlanningRequest?
 
     var body: some View {
         let selected = projects.first { $0.id == selection.project } ?? projects.first
@@ -165,6 +169,7 @@ struct WorkPlanningPage<Item: Identifiable & Sendable, Content: View>: View wher
             }
         }
         .task(id: request) {
+            asked = request
             completed = nil
             reads = reads.filter { hosts.contains($0.key) && $0.value.project == request.project }
             for host in hosts where reads[host] == nil {
@@ -178,7 +183,9 @@ struct WorkPlanningPage<Item: Identifiable & Sendable, Content: View>: View wher
                 reads[host] = read
                 WorkPlanningKept.keep(kind, host, read)
             })
-            guard !Task.isCancelled else { return }
+            // Not `Task.isCancelled` (#8054): on the Remote the task of the page on screen can be cancelled as the
+            // page is pushed, with no new one; only a newer read of this page makes this one's end stale.
+            guard asked == request else { return }
             answered = count
             completed = request
         }
