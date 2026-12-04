@@ -173,8 +173,12 @@ func TestDocsListSearchAndRead(t *testing.T) {
 	}
 	for i, ref := range []string{"github:doc:alexec/agents#src/notes.md", "github:doc:alexec/agents#../x.md",
 		"github:doc:alexec/agents#docs/missing.md", "mcp:kb/P9", "notion:abc", "nowhere"} {
-		if e := c.callError(t, 9+i, "docs/read", wire.DocsReadRequest{Ref: ref}); e == nil {
+		err := c.callError(t, 9+i, "docs/read", wire.DocsReadRequest{Ref: ref})
+		if err == nil {
 			t.Fatalf("docs/read %s worked", ref)
+		}
+		if strings.HasPrefix(err.Message, "docs/read:") {
+			t.Errorf("read error for %s includes the method name: %s", ref, err.Message)
 		}
 	}
 
@@ -229,8 +233,8 @@ func TestDocsWindow(t *testing.T) {
 	if r.Lines != 0 || r.Text != "" {
 		t.Fatalf("an empty doc: %+v", r)
 	}
-	if _, err := docsWindow(wire.Doc{}, "a\n", 2, 0); err == nil {
-		t.Fatal("from past the end worked")
+	if _, err := docsWindow(wire.Doc{}, "a\n", 2, 0); err == nil || strings.Contains(err.Error(), "docs/read:") {
+		t.Fatalf("unexpected error for a start line past the end: %v", err)
 	}
 }
 
