@@ -353,13 +353,15 @@ extension AppModel {
     /// heard; `started` is told the new agent's id.
     func startDraft(prompt: String, attachments: [Attachment] = [], labels: [String] = [],
                     worksOn: [SessionRefInput]? = nil, voice: Bool = false, started: (UUID) -> Void = { _ in }) async -> Bool {
-        guard !isStarting, let runtimeID = draftRuntimeID, let cwd = draftCwd else { return false }
+        guard !isStarting, !draftAutoMachineBlocksStart, let runtimeID = draftRuntimeID, let cwd = draftCwd else { return false }
         // Read now: the person may go to another window while it starts (#5798).
         let inBackground = composingInBackground
         isStarting = true
         defer { isStarting = false }
         // Auto picks once, at start (#5375): the control plane says where, and the session says why.
+        let requiresOS = draftAutoMachineOS != nil
         let auto = await draftAutoMachineTarget()
+        if requiresOS, auto == nil { return false }
         let host = auto?.folder.host ?? draftHost
         let startCwd = auto?.folder.folder ?? cwd
         // The draft, the account, the worktree and the added folders belong to the machine the
@@ -397,7 +399,13 @@ extension AppModel {
             started(id)
             if !moved { draftID = nil }
             // Auto again at the next start: a machine named by hand is not remembered (#5375).
-            if inBackground { backgroundNamedMachine = nil } else { draftNamedMachine = nil }
+            if inBackground {
+                backgroundNamedMachine = nil
+                backgroundMachineOS = nil
+            } else {
+                draftNamedMachine = nil
+                draftMachineOS = nil
+            }
             // The next draft starts live again (#4559, #4721).
             draftPersonaAuto = true
             draftPromptChanged("")

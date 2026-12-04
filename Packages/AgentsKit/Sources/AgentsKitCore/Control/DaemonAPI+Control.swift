@@ -416,7 +416,7 @@ public extension DaemonAPI {
     /// Every field is optional; a control plane with `machines/2` then answers `MachineList`.
     struct MachineListQuery: Codable, Sendable, Hashable {
         public enum Sort: String, Codable, Sendable, CaseIterable {
-            case name, state, lastSeen, version
+            case name, state, lastSeen, version, os, arch, provider
         }
 
         public var query: String?
