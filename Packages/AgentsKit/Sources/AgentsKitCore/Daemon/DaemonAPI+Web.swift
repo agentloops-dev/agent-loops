@@ -679,6 +679,8 @@ public extension DaemonAPI {
                 // The figures changed since a cursor, for Work's local cache (#6350).
                 Row(Method.reportsChanges, params: ReportChangesQuery.self, result: ReportChanges.self, kind: .controlRequest),
                 Row(Method.reportsStoreSizes, params: StoreSizesQuery.self, result: StoreSizes.self, kind: .controlRequest),
+                // A client's own store sizes (#7204).
+                Row(Method.reportsSendStoreSizes, params: ClientStoreSizes.self, result: Empty.self, kind: .controlRequest),
                 Row(Method.reportsScopes, params: Empty.self, result: ReportScopes.self, kind: .controlRequest),
                 // Lineage over every machine's copy (#4276): Work ▸ Timeline's sessions.
                 Row(Method.lineageWalkAll, params: LineageWalkAllRequest.self, result: LineageGraph.self, kind: .controlRequest),

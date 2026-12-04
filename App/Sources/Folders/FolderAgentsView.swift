@@ -93,6 +93,7 @@ struct FolderAgentsView: View {
     private func adopt(_ folder: URL?, again: Bool = false) {
         let window = model.composingWindow
         let host = model.draftHost
+        if model.draftCwd != folder { model.draftMachineOS = nil }
         model.composingWindow = windowFolder
         // The draft is this window's again, not New Session in Background's (#5798).
         model.composingInBackground = false

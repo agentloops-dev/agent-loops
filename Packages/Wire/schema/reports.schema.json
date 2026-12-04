@@ -992,6 +992,57 @@
       ],
       "additionalProperties": false
     },
+    "ClientStoreSize": {
+      "type": "object",
+      "description": "One client store as the client measured it (#7204): sizes and counts only, never what is stored. id is a client store of the catalogue. A measure that is not known is absent; why says why it could not be measured.",
+      "properties": {
+        "id": {
+          "type": "string",
+          "description": "A client store's id, such as client.work-cache."
+        },
+        "bytes": {
+          "type": "integer",
+          "description": "The whole store's bytes."
+        },
+        "records": {
+          "type": "integer",
+          "description": "The whole store's records."
+        },
+        "largestBytes": {
+          "type": "integer",
+          "description": "The bytes of its largest part, of a store whose limits are for each part."
+        },
+        "largestRecords": {
+          "type": "integer",
+          "description": "The records of its largest part, of a store whose limits are for each part."
+        },
+        "why": {
+          "type": "string",
+          "description": "Why it could not be measured, in words for a person; at most 200 characters."
+        }
+      },
+      "required": [
+        "id"
+      ],
+      "additionalProperties": false
+    },
+    "ClientStoreSizes": {
+      "type": "object",
+      "description": "reports/sendStoreSizes (#7204): a client's measurement of its own stores, at most 100. Each replaces the caller's last measurement of the same store; the control plane stamps the time.",
+      "properties": {
+        "stores": {
+          "type": "array",
+          "maxItems": 100,
+          "items": {
+            "$ref": "#/definitions/ClientStoreSize"
+          }
+        }
+      },
+      "required": [
+        "stores"
+      ],
+      "additionalProperties": false
+    },
     "ConnectReport": {
       "type": "object",
       "description": "Where the Mac's window is in a Connect to Another… a client asked for (#4257), told to the person's clients as control/connectReported. One of step or problem.",

@@ -1329,11 +1329,13 @@ final class AppModel {
     private(set) var draftAutoPreview: AutoPreview?
     /// Which machine Auto would pick for the draft's project (#5375), from the control plane;
     /// nil with no control plane, one that does not know it, or no project.
-    var draftAutoMachine: (project: String, runtime: String, pick: DaemonAPI.AutoMachinePick)?
+    var draftAutoMachine: (project: String, runtime: String, os: String?, pick: DaemonAPI.AutoMachinePick)?
     /// The folder whose machine the person named by hand in On (#5375): Auto is off for that
     /// form only, and is on again after the next start.
     var draftNamedMachine: FolderKey?
     var backgroundNamedMachine: FolderKey?
+    var draftMachineOS: String?
+    var backgroundMachineOS: String?
     /// What the draft's attachments need its runtime to take (#3162): Auto's preview picks a
     /// runtime that takes them, as the start does.
     private(set) var draftAttachmentNeeds: ACP.PromptCapabilities?

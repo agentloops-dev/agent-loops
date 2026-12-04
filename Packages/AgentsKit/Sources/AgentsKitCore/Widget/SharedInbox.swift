@@ -221,6 +221,21 @@ public enum SharedInbox {
         coordinate(url, merging: false) { try? FileManager.default.removeItem(at: $0) }
     }
 
+    /// Its bytes and the shares waiting, for the store sizes (#7204): no file is none. A file past its
+    /// limit is not read, so its shares are nil.
+    public static func measure(in container: URL? = nil) -> (bytes: Int, shares: Int?)? {
+        guard let url = url(in: container) else { return nil }
+        guard FileManager.default.fileExists(atPath: url.path) else { return (0, 0) }
+        var measured: (bytes: Int, shares: Int?)?
+        var error: NSError?
+        NSFileCoordinator().coordinate(readingItemAt: url, options: [], error: &error) { url in
+            let bytes = size(url)
+            guard bytes <= bytesMost, let data = try? Data(contentsOf: url) else { return measured = (bytes, nil) }
+            measured = (bytes, decode(data, url)?.shares.count)
+        }
+        return measured
+    }
+
     static func expiredWords(_ count: Int) -> String {
         count == 1 ? "1 share that waited more than 90 days was deleted."
             : "\(count) shares that waited more than 90 days were deleted."

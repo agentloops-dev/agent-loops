@@ -16,6 +16,7 @@ import { startAgentLinks } from "./model/agentLink";
 import { startSpinnerClock } from "./spinnerClock";
 import { LocalCopy, setWorkCopy, startLocalCopy } from "./model/localCopy";
 import { WorkCache, setWorkCache } from "./model/workCache";
+import { startStoreReport } from "./model/clientStoreReport";
 
 handBack();
 const session = new Session();
@@ -32,9 +33,13 @@ setWorkCopy(copy);
 const work = new WorkCache();
 setWorkCache(work);
 store.drafts.open();
+// This page's own store sizes, for Reports ▸ Store sizes (#7204).
+const sizes = startStoreReport({ "client.web-local-copy": copy, "client.web-work-cache": work },
+  (stores) => session.link.call("reports/sendStoreSizes", { stores }));
 effect(() => {
   const kind = session.state.value.kind;
   if (kind === "open" || kind === "down") { copy.open(); work.open(); }
+  sizes.connected(kind === "open");
 });
 // Forgotten, here or in another tab (#3670): the drafts, the lock pins and the push subscription
 // were that control plane's, and go with it, as does the copy, deleted with the keys (#4790).
