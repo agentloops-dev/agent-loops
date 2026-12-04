@@ -296,9 +296,12 @@ func (l *live) claimTurn(a *wire.Agent) (func(), bool) {
 	d := l.d
 	release, err := d.beginAdmittedTurn(a)
 	if err == nil {
-		if a.CapacityWait != nil {
+		waited := a.CapacityWait != nil
+		if waited {
 			d.change(a.ID, func(a *wire.Agent) { a.CapacityWait = nil })
 		}
+		// Its leases are used now, and the lines that passed it over serve it (#8360).
+		d.leasesAdmitted(a.ID, waited)
 		return release, true
 	}
 	if d.hasProjectAdmission(folderPath(a)) {
@@ -309,6 +312,8 @@ func (l *live) claimTurn(a *wire.Agent) (func(), bool) {
 		if a.CapacityWait == nil || *a.CapacityWait != wait {
 			d.change(a.ID, func(a *wire.Agent) { a.CapacityWait = &wait })
 		}
+		// A lease that came to it goes on to the next in line; it keeps its place (#8360).
+		d.leasesRefused(a.ID, wait)
 	}
 	return nil, false
 }
@@ -438,6 +443,14 @@ func (d *Daemon) resumeAdmittedTurn(id wire.UUID, done <-chan struct{}) bool {
 		ended, err := d.reacquireWorking(id)
 		d.admission.mu.Unlock()
 		if ended || err == nil {
+			waited := waiting
+			if waiting {
+				d.change(id, func(a *wire.Agent) { a.CapacityWait = nil })
+				waiting = false
+			}
+			if !ended {
+				d.leasesAdmitted(id, waited)
+			}
 			return !ended
 		}
 		if !waiting {
@@ -447,6 +460,8 @@ func (d *Daemon) resumeAdmittedTurn(id wire.UUID, done <-chan struct{}) bool {
 				wait = err.Error()
 			}
 			d.change(id, func(a *wire.Agent) { a.CapacityWait = &wait })
+			// A lease the wait was answered with goes on; it keeps its place (#8360).
+			d.leasesRefused(id, wait)
 		}
 		select {
 		case <-freed:
