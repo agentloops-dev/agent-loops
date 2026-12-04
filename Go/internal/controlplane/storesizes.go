@@ -33,7 +33,50 @@ const (
 	clientStoreSizesMostBytes = 64 << 10
 	clientStoreSizesMostAge   = 90 * 24 * time.Hour
 	clientStoreWhyMost        = 200
+	// A measurement lists and counts at most storeSizesBatch entries, then waits
+	// storeSizesPause, so a large folder store is measured in batches rather than one burst
+	// of disk reads beside the requests (#8415). 4,096 entries a quarter second is under
+	// 16,384 a second; a store of two million keys takes about two minutes.
+	storeSizesBatch = 4096
+	storeSizesPause = 250 * time.Millisecond
 )
+
+// sizesPace paces one measurement: it counts the entries listed or counted and waits after
+// each batch. It stops the measurement when the copy stops or stops serving.
+type sizesPace struct {
+	s       *Service
+	done    int
+	stopped bool
+}
+
+func (p *sizesPace) pace(n int) bool {
+	if p.stopped {
+		return false
+	}
+	p.done += n
+	for p.done >= storeSizesBatch {
+		p.done -= storeSizesBatch
+		if !p.wait() {
+			p.stopped = true
+			return false
+		}
+	}
+	return true
+}
+
+func (p *sizesPace) wait() bool {
+	if p.s.sizesWait != nil {
+		return p.s.sizesWait(storeSizesPause)
+	}
+	t := time.NewTimer(storeSizesPause)
+	defer t.Stop()
+	select {
+	case <-p.s.stop:
+		return false
+	case <-t.C:
+		return p.s.phase.now() == phaseServing
+	}
+}
 
 // storeSizesRecord is storeSizesKey.
 type storeSizesRecord struct {
@@ -61,6 +104,8 @@ func storeSizesFresh(now, measured time.Time) bool {
 // measureStores measures each store when the last measurement is storeSizesEvery old. Another
 // copy that measured at the same time wins: either result is as good. The folder-store gauges
 // are counted in the same step, so an hourly sweep that is not due does not walk the folder.
+// The listings and the folder count are paced in batches (#8415). A measurement stopped part
+// way keeps nothing: the last one stays, and the next sweep measures again.
 func (s *Service) measureStores(ctx context.Context, now time.Time) error {
 	last, object, err := s.readStoreSizes(ctx)
 	if err != nil {
@@ -78,6 +123,7 @@ func (s *Service) measureStores(ctx context.Context, now time.Time) error {
 		return nil
 	}
 	record := storeSizesRecord{Stores: map[string]storesizes.Measure{}}
+	pace := &sizesPace{s: s}
 	for _, r := range storesizes.Catalogue(wire.StoreOwnerControlPlane) {
 		select {
 		case <-s.stop:
@@ -88,11 +134,16 @@ func (s *Service) measureStores(ctx context.Context, now time.Time) error {
 			return nil
 		}
 		if r.At != nil {
-			record.Stores[r.ID] = r.Keys(ctx, s.cfg.Store, now)
+			record.Stores[r.ID] = r.KeysPaced(ctx, s.cfg.Store, now, pace.pace)
+		}
+		if pace.stopped || ctx.Err() != nil {
+			return nil
 		}
 	}
 	// Save the folder checkpoint after the store listings have filled its index.
-	s.countFolderStore()
+	if !s.countFolderStore(pace.pace) {
+		return nil
+	}
 	record.At = wire.DateOf(now)
 	data, err := records.Encode(record)
 	if err != nil {
@@ -139,22 +190,32 @@ func (s *Service) storeSizes(ctx context.Context, q wire.StoreSizesQuery, user s
 // countFolderStore sets the store gauges from one walk of a folder store. A memory or bucket
 // store leaves them as they are. measureStores calls it only when a measurement is due, so
 // the gauges keep the last count between those measurements (#7690). After a restart they
-// stay at zero until the next one: the last count is not kept in the store.
-func (s *Service) countFolderStore() {
+// stay at zero until the next one: the last count is not kept in the store. It is false
+// when pace stopped the count.
+func (s *Service) countFolderStore(pace func(int) bool) bool {
 	st := s.cfg.Store
-	if unwrapped, ok := st.(interface{ Unwrap() store.Store }); ok {
+	// A store can be wrapped more than once (counted, then the tests' own).
+	for range 4 {
+		unwrapped, ok := st.(interface{ Unwrap() store.Store })
+		if !ok {
+			break
+		}
 		st = unwrapped.Unwrap()
 	}
 	folder, ok := st.(*store.Folder)
 	if !ok {
-		return
+		return true
 	}
-	files, size, err := folder.Stats()
+	files, size, err := folder.StatsPaced(pace)
+	if errors.Is(err, store.ErrStopped) {
+		return false
+	}
 	if err != nil {
 		s.log("store: capacity size not read: " + err.Error())
-		return
+		return true
 	}
 	s.metrics.setStoreSize(files, size)
+	return true
 }
 
 func clientStoreSizesKey(user string) string {

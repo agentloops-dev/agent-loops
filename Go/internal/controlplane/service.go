@@ -178,6 +178,9 @@ type WebConfig struct {
 // Service is ControlService.
 type Service struct {
 	cfg Config
+	// sizesWait is how a store-size measurement waits between its batches (#8415): nil waits
+	// storeSizesPause, or less when stopped. The tests count the batches with it.
+	sizesWait func(time.Duration) bool
 	// The public releases' files kept for the Macs (#5786).
 	releases *releaseFiles
 	// The control key, and the one before a rotation (#997): read with currentKeys.
