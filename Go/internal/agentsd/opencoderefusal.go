@@ -139,49 +139,43 @@ func openCodeStreamError(line, sessionID string) (string, bool) {
 	return msg, msg != ""
 }
 
-// watchOpenCodeRefusal reads the log until ctx ends, and calls refused once with the
-// provider's words when the session's turn was refused and no update came for the grace
-// after it. lastUpdate is when the runtime last sent an update this turn.
-func watchOpenCodeRefusal(ctx context.Context, path, sessionID string, lastUpdate func() time.Time, refused func(string)) {
-	if path == "" || sessionID == "" {
-		return
-	}
-	tail := newOpenCodeLogTail(path)
+// watchOpenCodeRefusal calls refused if the runtime stops sending updates after a stream
+// error. At prompt completion it reads the tail once more, so a prompt that ends before
+// the first poll can still report the provider error (#8371).
+func watchOpenCodeRefusal(ctx context.Context, tail *openCodeLogTail, sessionID string, lastUpdate func() time.Time, refused func(string)) string {
 	grace := openCodeRefusalGrace
 	tick := time.NewTicker(openCodeRefusalPoll)
 	defer tick.Stop()
 	var said string
 	var seen time.Time
-	for {
-		select {
-		case <-ctx.Done():
-			return
-		case <-tick.C:
-		}
+	read := func() {
 		for _, line := range tail.lines() {
 			if msg, ok := openCodeStreamError(line, sessionID); ok {
 				said, seen = msg, time.Now()
 			}
 		}
-		if said == "" {
-			continue
+	}
+	for {
+		select {
+		case <-ctx.Done():
+			read()
+			return said
+		case <-tick.C:
 		}
-		// An update after it: OpenCode went on (a retry of its own that worked).
-		if lastUpdate().After(seen) {
-			said = ""
-			continue
-		}
-		if time.Since(seen) >= grace {
+		read()
+		// Any later update can mean a retry. Keep the error for an empty end_turn,
+		// which may follow a usage update even when the provider did not answer.
+		if said != "" && !lastUpdate().After(seen) && time.Since(seen) >= grace {
 			refused(said)
-			return
+			return said
 		}
 	}
 }
 
-// openCodeRefused ends a turn OpenCode's provider refused: a spent allowance as one, else a
-// failed turn in the provider's words. It is true when what is queued behind may go next.
+// openCodeRefused uses the provider's words for classification only. They can contain
+// account details. Only the chosen notice goes into the transcript.
 func (d *Daemon) openCodeRefused(l *live, a *wire.Agent, said string) bool {
-	log.Printf("agent %s: opencode provider refused the turn: %s", l.id, said)
+	log.Printf("agent %s: opencode provider refused the turn", l.id)
 	l.closeForms(false)
 	l.mu.Lock()
 	window := l.rateLimit
@@ -193,7 +187,21 @@ func (d *Daemon) openCodeRefused(l *live, a *wire.Agent, said string) bool {
 		}
 		return false
 	}
-	d.record(l.id, notice("error", "The turn failed", "OpenCode’s model provider refused it: "+said))
+	d.record(l.id, notice("error", "The turn failed", openCodeProviderNotice(said)))
 	d.end(l, wire.AgentStateStopped, wire.EndedReasonRuntimeError)
 	return true
+}
+
+func openCodeProviderNotice(said string) string {
+	lower := strings.ToLower(said)
+	switch {
+	case strings.Contains(lower, "unauthorized"), strings.Contains(lower, "authentication"),
+		strings.Contains(lower, "sign in"), strings.Contains(lower, "401"):
+		return "OpenCode’s model provider could not verify the sign-in."
+	case strings.Contains(lower, "model") && (strings.Contains(lower, "not found") ||
+		strings.Contains(lower, "unavailable") || strings.Contains(lower, "not supported")):
+		return "OpenCode’s model provider could not use the selected model."
+	default:
+		return "OpenCode’s model provider stopped the reply with an error."
+	}
 }
