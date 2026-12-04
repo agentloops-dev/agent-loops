@@ -185,7 +185,7 @@ func TestAutoRuntimesOnlyOfOS(t *testing.T) {
 	var mu sync.Mutex
 	var asked []string
 	s := &Service{}
-	s.autoBook.runtimeReady = func(host, _ string) bool {
+	s.runtimeReady = func(host, _ string) bool {
 		mu.Lock()
 		asked = append(asked, host)
 		mu.Unlock()
