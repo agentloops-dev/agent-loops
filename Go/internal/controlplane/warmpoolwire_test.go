@@ -143,6 +143,9 @@ func TestAPoolMachineIsReadyWithItsProjectsAndAClaimRunsTheRest(t *testing.T) {
 	if stage() != stageReady {
 		t.Fatal("not ready with its projects")
 	}
+	// #7109: a pool machine takes no schedule, before its claim or while the claim's steps run.
+	start := time.Now().Truncate(time.Minute)
+	assertTakesSchedule(t, p, made, start, false, "a ready machine still in its pool")
 
 	host, err := b.Bind(p.s.localOwner(), "do-1", "ws-1", nil, []string{"prj-app"})
 	if err != nil || host != made {
@@ -152,6 +155,7 @@ func TestAPoolMachineIsReadyWithItsProjectsAndAClaimRunsTheRest(t *testing.T) {
 	if _, err := p.s.pools.takeMachine(ctx, pool.ID, "ws-1"); err != nil {
 		t.Fatal(err)
 	}
+	assertTakesSchedule(t, p, made, start.Add(time.Minute), false, "a claimed machine before its set-up was done")
 	for _, id := range setupSteps[5:] {
 		work = ask()
 		from := work.From
@@ -170,6 +174,7 @@ func TestAPoolMachineIsReadyWithItsProjectsAndAClaimRunsTheRest(t *testing.T) {
 	if work = ask(); !work.Done || b.ReadyAt(made) == nil {
 		t.Fatalf("the claimed machine is not ready: %+v", work)
 	}
+	assertTakesSchedule(t, p, made, start.Add(2*time.Minute), true, "the claimed machine once its set-up was done")
 	for i, step := range p.s.machineSetup(ctx, made).Steps {
 		if step.State != wire.MachineSetupStateDone || (i < 5) != (step.FromPool != nil && *step.FromPool) {
 			t.Fatalf("step %s: %+v", step.ID, step)
@@ -178,6 +183,16 @@ func TestAPoolMachineIsReadyWithItsProjectsAndAClaimRunsTheRest(t *testing.T) {
 	// A machine no pool made has nothing to ask for.
 	if got, err := p.s.setupWork(ctx, mac.member.Host); err != nil || got.Pool || !got.Done {
 		t.Fatalf("%+v %v", got, err)
+	}
+}
+
+// assertTakesSchedule checks whether host wins the claim of a person-level schedule due at at.
+func assertTakesSchedule(t *testing.T, p *plane, host string, at time.Time, want bool, who string) {
+	t.Helper()
+	claim := wire.WorkflowClaim{Workflow: "~/daily-checks", Trigger: wire.ScheduleTriggerID(at)}
+	got, err := p.s.claimRun(context.Background(), host, claim, at)
+	if err != nil || got.Won != want {
+		t.Fatalf("%s: took the schedule %v (want %v), %v", who, got.Won, want, err)
 	}
 }
 
