@@ -71,7 +71,16 @@ that machine. This setup flow does not read `XAI_API_KEY` or use an API key.
 
 ### Sign OpenCode in during machine setup
 
-When **Sign-in** asks for OpenCode, run the command shown in that step in a terminal on the
+When **Sign-in** asks for OpenCode, the step shows OpenCode's link and one-time code, as it
+does for Codex. Open the link in any browser, sign in with an existing ChatGPT Plus or Pro
+account, enter the code, then click **Done**. Setup does not use an API key.
+
+A remote machine that installs OpenCode after setup, for example when its first OpenCode
+session starts, asks the same way: the session shows a sign-in card with the link and the
+code, and what you sent waits until OpenCode is signed in (#8414). Until then, OpenCode
+offers only its own models.
+
+To sign in from a terminal instead, run the command shown in that step on the
 new machine. The command uses the installed OpenCode and the same data directory as Dragon Rider.
 Choose **OpenAI**, then **ChatGPT Pro/Plus (headless)**. Open the link that OpenCode shows,
 sign in with an existing ChatGPT Plus or Pro account, and enter the one-time code.
@@ -257,10 +266,9 @@ A second Mac joins with a Mac code from Pair a Client…. Its window pairs and i
 ### Or add it from a machine provider
 
 If the server is a workspace of a provider you have added (a Docker container, a DigitalOcean
-droplet, a Codespace), open **Settings ▸ Machine Providers** and choose **Add as
-Host…** beside it. Add a Machine opens over ssh, with the address the provider gives already
-filled in. Once the server joins, it is linked to its workspace, so it can be started and
-stopped from Dragon Rider. See [Start workspaces from Dragon Rider](start-machines-from-agents.md).
+droplet, a Codespace), find it under **Machines** in the sidebar, grey and **Not joined**,
+and click it. Dragon Rider installs over the ssh address the provider gives. Once the server
+joins, it is linked to its workspace, so it can be started and stopped from Dragon Rider. See [Start workspaces from Dragon Rider](start-machines-from-agents.md).
 
 **New Machine…** on a provider's card has **Clone these folders**: git URLs, one a line.
 Once the new workspace joins, it clones each one, and they appear under its heading. A
