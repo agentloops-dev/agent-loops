@@ -29,6 +29,8 @@ func (m *Methods) artifactsMethod(ctx context.Context, method string, params jso
 		return m.putArtifact(ctx, params, person, enabled)
 	case "artifacts/list":
 		return m.listArtifacts(ctx, params, person, enabled)
+	case "artifacts/search":
+		return m.searchArtifacts(ctx, params, person, enabled)
 	case "artifacts/restore":
 		return m.restoreArtifact(ctx, params, person, enabled)
 	case "artifacts/get":

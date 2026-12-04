@@ -3,7 +3,7 @@
 // first, with Source and Unread filters; a conversation's page from messages/read, with a reply field
 // (messages/reply, #4345) when its connector can send. Its text is outside content: drawn as Markdown
 // by renderMarkdown, which draws no HTML, fetches no image and follows only http, https and mailto links.
-import { signal, useSignal } from "@preact/signals";
+import { batch, signal, useSignal } from "@preact/signals";
 import { useEffect, useRef } from "preact/hooks";
 import type { MessagingMessage } from "../protocol/generated";
 import type { Store } from "../model/store";
@@ -30,6 +30,9 @@ const lists = signal<HostConversations[] | null>(null);
 const source = signal("");
 const unreadOnly = signal(false);
 const asked = signal(0);
+/** A read of the list runs, and when the last one ended (#7095): the footer says Loading…, Updating… and how old it is. */
+const listReading = signal(false);
+const listReadAt = signal<number | undefined>(undefined);
 /** Goes up each time a conversation or all of them were marked read (#5137), so the grey line reads its count again. */
 const marked = signal(0);
 const markingAll = signal(false);
@@ -74,6 +77,9 @@ async function readLists(store: Store, cursor?: string, into: HostConversations[
   }
 }
 
+/** The read itself failed: the list has only the control plane's line, and is no newer than before. */
+const controlFailed = (l: readonly HostConversations[]) => l.some((h) => h.host === "" && h.problem);
+
 /** A read's answer drawn, while no newer read started. */
 const take = (got: ConversationsPage) => { nextCursor.value = got.cursor; lists.value = got.lists; };
 
@@ -83,7 +89,9 @@ function useLists(store: Store) {
   // once the link is open, and again once it is in the lock, when it can ask the machines itself (#7056).
   const hostKey = messagesHosts(store).map((h) => h.id).join(",");
   useReadWhenUp(store, `${hostKey}|${asked.value}|${unreadOnly.value}`, {
-    read: () => readLists(store), take, clear: () => { lists.value = null; },
+    read: () => { listReading.value = true; return readLists(store); },
+    take: (got) => { batch(() => { take(got); if (!controlFailed(got.lists)) listReadAt.value = Date.now(); listReading.value = false; }); },
+    clear: () => { lists.value = null; },
   });
 }
 
@@ -135,7 +143,7 @@ export function MessagesList({ store }: { store: Store }) {
   };
 
   return (
-    <div class="work-list messages-list">
+    <div class="work-list messages-list work-footed">
       <MessagesStatusLine store={store} />
       <div class="work-filters" role="group" aria-label="Filters">
         <label>Source <select value={source.value} onChange={(e) => { source.value = (e.target as HTMLSelectElement).value; }}>
@@ -169,6 +177,8 @@ export function MessagesList({ store }: { store: Store }) {
             <button type="button" class="link" disabled={more.value} onClick={() => { void loadMore(); }}>{more.value ? "Loading…" : "More"}</button>
           )}
         </>}
+      {/* How old the list is (#7095). */}
+      {hosts.length > 0 && <WorkFooter state={pageFooterState(l !== null, listReading.value, false, [])} at={listReadAt.value} />}
     </div>
   );
 }

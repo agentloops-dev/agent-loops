@@ -18,10 +18,14 @@ func issue(n int) Target {
 	return Target{Kind: KindIssue, Ref: fmt.Sprintf("github:issue:acme/app#%d", n)}
 }
 
+// ledger is a scope of one machine that has cut over (#8108).
 func ledger(now *time.Time) Ledger {
 	l := Ledger{Store: store.NewMemory(), Key: "scope.json"}
 	if now != nil {
 		l.Now = func() time.Time { return *now }
+	}
+	if cut, _, err := l.MarkImported(context.Background(), "host-0"); err != nil || !cut {
+		panic(fmt.Sprintf("cutover: %v %v", cut, err))
 	}
 	return l
 }
@@ -95,8 +99,9 @@ func TestReserveRetryAndRelease(t *testing.T) {
 func TestCapAndEndedPointer(t *testing.T) {
 	ctx := context.Background()
 	now := time.Date(2026, 12, 1, 0, 0, 0, 0, time.UTC)
-	l := ledger(&now)
-	full := Record{Leads: map[string]Lead{}}
+	l := Ledger{Store: store.NewMemory(), Key: "scope.json", Now: func() time.Time { return now }}
+	cut := now
+	full := Record{Leads: map[string]Lead{}, Cutover: &cut}
 	for n := range MaxLeads {
 		full.Leads[issue(n).key()] = Lead{Target: issue(n), Session: uuid(n + 1), Machine: "host", State: Pending, Version: 1, At: now}
 	}

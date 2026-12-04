@@ -93,6 +93,7 @@ struct BackgroundStartWindow: View {
     }
 
     private func leave() {
+        BackgroundStartShortcut.shared.restoreFocus()
         model.backgroundNamedMachine = nil
         model.startedInBackground = nil
         if model.composingInBackground {

@@ -308,10 +308,11 @@
       "type": "string",
       "enum": [
         "noFolder",
+        "noOS",
         "noRuntime",
         "offline"
       ],
-      "description": "Why no machine fits: none has the project, none has the runtime installed and signed in, or every machine with the project is offline."
+      "description": "Why no machine fits: none has the project, none with the project runs the os asked for (#8196; text names the ones that do), none has the runtime installed and signed in, or every machine with the project is offline."
     },
     "AutoMachinePick": {
       "type": "object",
@@ -323,6 +324,10 @@
         },
         "machineName": {
           "type": "string"
+        },
+        "os": {
+          "$ref": "#/definitions/MachineOS",
+          "description": "The chosen machine's operating system, when known (#8196). An asker that gave os checks it: a control plane older than #8196 ignores os and leaves this out."
         },
         "tier": {
           "$ref": "#/definitions/CapacityLevel",
@@ -379,6 +384,10 @@
         },
         "runtimeID": {
           "type": "string"
+        },
+        "os": {
+          "type": "string",
+          "description": "Optional (#8196): only machines with this operating system, darwin, linux or windows (macos and macOS are darwin). Absent: any machine, as before. A machine whose os is not known never matches."
         }
       },
       "required": [
@@ -868,6 +877,13 @@
         },
         "reason": {
           "$ref": "#/definitions/CapacityReason"
+        },
+        "reasons": {
+          "type": "array",
+          "description": "Every reason the machine is near or at capacity now (#8191), the one in reason first; a machine's row names them all. Absent at ok, and from a daemon before #8191 (read reason then).",
+          "items": {
+            "$ref": "#/definitions/CapacityReason"
+          }
         }
       },
       "required": [
@@ -1208,18 +1224,18 @@
         "reason": {"type": "string"},
         "loadPerCore": {"type": "number"},
         "loadPerCore5": {"type": "number"},
-        "pressureMemoryFullAvg60": {"type": "number"},
-        "pressureIOFullAvg60": {"type": "number"},
+        "pressureMemoryFullAvg60": {"type": "number", "description": "Linux memory PSI full avg60, in percent. Absent where the kernel does not measure it, as on macOS (#7365)."},
+        "pressureIOFullAvg60": {"type": "number", "description": "Linux I/O PSI full avg60, in percent. Absent where the kernel does not measure it, as on macOS (#7365)."},
         "memoryAvailableBytes": {"type": "number"},
         "swapUsedPercent": {"type": "number"},
         "heapInuseBytes": {"type": "number"},
         "goroutines": {"type": "integer"},
-        "openFiles": {"type": "integer"},
+        "openFiles": {"type": "integer", "description": "The process's open file descriptors. Absent where the platform does not count them, as on macOS (#7365)."},
         "storeFiles": {"type": "integer"},
         "storeBytes": {"type": "integer"},
         "at": {"$ref": "core.schema.json#/definitions/WireDate"}
       },
-      "required": ["copy", "level", "reason", "loadPerCore", "loadPerCore5", "pressureMemoryFullAvg60", "pressureIOFullAvg60", "memoryAvailableBytes", "swapUsedPercent", "heapInuseBytes", "goroutines", "openFiles", "storeFiles", "storeBytes", "at"],
+      "required": ["copy", "level", "reason", "loadPerCore", "loadPerCore5", "memoryAvailableBytes", "swapUsedPercent", "heapInuseBytes", "goroutines", "storeFiles", "storeBytes", "at"],
       "additionalProperties": false
     },
     "ControlEligible": {
@@ -2126,6 +2142,14 @@
         "platform": {
           "type": "string"
         },
+        "os": {
+          "$ref": "#/definitions/MachineOS",
+          "description": "Its operating system (#8195). Absent from an older host: the control plane reads it from platform."
+        },
+        "arch": {
+          "$ref": "#/definitions/MachineArch",
+          "description": "Its CPU architecture (#8195), as os."
+        },
         "version": {
           "type": "string"
         },
@@ -2155,6 +2179,14 @@
         "machineID"
       ],
       "additionalProperties": false
+    },
+    "MachineArch": {
+      "type": "string",
+      "description": "A machine's CPU architecture (#8195), as Go's GOARCH names it. aarch64 is arm64; x86_64, x86-64 and x64 are amd64.",
+      "enum": [
+        "arm64",
+        "amd64"
+      ]
     },
     "MachineClient": {
       "type": "object",
@@ -3048,6 +3080,14 @@
         "platform": {
           "type": "string"
         },
+        "os": {
+          "$ref": "#/definitions/MachineOS",
+          "description": "Its operating system (#8195). Absent from an older host: the control plane reads it from platform."
+        },
+        "arch": {
+          "$ref": "#/definitions/MachineArch",
+          "description": "Its CPU architecture (#8195), as os."
+        },
         "machineID": {
           "type": "string"
         },
@@ -3321,6 +3361,15 @@
         "error"
       ],
       "additionalProperties": false
+    },
+    "MachineOS": {
+      "type": "string",
+      "description": "A machine's operating system (#8195), as Go's GOOS names it. On input macos is accepted as darwin.",
+      "enum": [
+        "darwin",
+        "linux",
+        "windows"
+      ]
     },
     "MachineOptions": {
       "type": "object",

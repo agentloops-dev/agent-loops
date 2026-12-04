@@ -64,6 +64,16 @@ func (f *fakeGroupPools) set(pool string, ids ...string) {
 	f.members[pool] = members
 }
 
+type groupPoolsBeforeMembers struct {
+	*fakeGroupPools
+	before func()
+}
+
+func (f groupPoolsBeforeMembers) ListGroupMembers(ctx context.Context, person string, provider wire.ProviderID, pool, cursor string) (wire.ProviderGroupMembersPage, error) {
+	f.before()
+	return f.fakeGroupPools.ListGroupMembers(ctx, person, provider, pool, cursor)
+}
+
 func newFakePools() *fakeGroupPools {
 	return &fakeGroupPools{members: map[string][]wire.MachineInfo{}, fail: map[string]error{}, revoked: map[string]bool{},
 		pools: []wire.ProviderMachineGroup{
@@ -338,6 +348,32 @@ func TestMachineGroupLinkMember(t *testing.T) {
 	must(t, err)
 	if memberOf(again, "1").Machine != nil {
 		t.Fatalf("a removed machine stayed linked: %+v", memberOf(again, "1"))
+	}
+}
+
+func TestMachineGroupListKeepsLinkMadeDuringProviderCall(t *testing.T) {
+	t.Parallel()
+	p, pools := groupPlane(t)
+	m, ctx, owner := p.s.methods, t.Context(), p.s.localOwner()
+	host := p.host("droplet-1").member.Host
+	pools.set("pool-a", "1")
+	group, err := m.registerMachineGroup(ctx, wire.MachineGroupRegister{Provider: "do", ProviderGroup: "pool-a",
+		Environment: wire.MachineEnvironmentStaging}, owner)
+	must(t, err)
+	p.s.groupSource = groupPoolsBeforeMembers{fakeGroupPools: pools, before: func() {
+		if !p.s.groupSync.TryLock() {
+			t.Fatal("the provider call holds the group update lock")
+		}
+		p.s.groupSync.Unlock()
+		_, err := m.linkMachineGroupMember(ctx, wire.MachineGroupLinkMember{ID: group.ID, Member: "1", Machine: wire.MachineRef(host)}, owner)
+		must(t, err)
+	}}
+	pools.set("pool-a", "1", "2")
+	listed, err := m.refreshMachineGroup(ctx, group.ID, owner)
+	must(t, err)
+	member := memberOf(listed, "1")
+	if member == nil || deref(member.Machine) != wire.MachineRef(host) || memberOf(listed, "2") == nil {
+		t.Fatalf("the refresh must keep the link and add the new member: %+v", listed.Members)
 	}
 }
 

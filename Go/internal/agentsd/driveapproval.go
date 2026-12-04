@@ -115,7 +115,7 @@ func driveDeniedWords(use wire.SecretUse) string {
 // driveWaitWords is a call held on its request past the hold: wait, then call again.
 func driveWaitWords(r wire.RequestSecretUse, id wire.UUID) string {
 	return "Nothing was done yet: " + r.Place + " asks a person before an agent uses " + r.Name + ", and they have not answered yet. " +
-		"Wait with wait_for_event, where: {\"request\": \"" + string(id) + "\"}, then call again."
+		requestWaitWords(id) + ". Then call again."
 }
 
 // driveAsk is the request for an agent's use of the browser or the screen on this machine.

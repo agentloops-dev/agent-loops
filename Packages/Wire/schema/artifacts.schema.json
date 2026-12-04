@@ -623,6 +623,29 @@
       ],
       "additionalProperties": false
     },
+    "ArtifactSearchAsk": {
+      "type": "object",
+      "description": "Search one project's artifacts by name and text, best first.",
+      "properties": {
+        "topic": {
+          "type": "string"
+        },
+        "text": {
+          "type": "string"
+        },
+        "kind": {
+          "$ref": "#/definitions/ArtifactKind"
+        },
+        "limit": {
+          "type": "integer"
+        }
+      },
+      "required": [
+        "topic",
+        "text"
+      ],
+      "additionalProperties": false
+    },
     "ArtifactVersion": {
       "type": "object",
       "description": "One version: its manifest, as the record and the log say it.",

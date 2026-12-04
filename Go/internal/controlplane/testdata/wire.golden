@@ -25,6 +25,7 @@ control/status
     "artifacts.browse/1",
     "artifacts.document/1",
     "artifacts.policy/1",
+    "artifacts.search/1",
     "artifacts/1",
     "attention/1",
     "attention/2",
@@ -51,6 +52,7 @@ control/status
     "events.audit/1",
     "events.bus/1",
     "events.leases/1",
+    "events.relay/1",
     "events.team/1",
     "folders.send-seed/1",
     "folders.signed-upload/1",
@@ -163,6 +165,8 @@ machines/list
     "id": "<host a>",
     "name": "box MACHINE-2",
     "platform": "linux aarch64",
+    "os": "linux",
+    "arch": "arm64",
     "version": "0.1",
     "state": "online",
     "reach": "dialOut",
@@ -185,6 +189,8 @@ machines/list
     "id": "<host b>",
     "name": "plain mac",
     "platform": "macOS arm64",
+    "os": "darwin",
+    "arch": "arm64",
     "version": "1",
     "state": "online",
     "reach": "dialOut",
@@ -195,10 +201,10 @@ machines/list
     ],
     "labels": [
       "arch=arm64",
-      "os=macos"
+      "os=darwin"
     ],
     "autoLabels": [
-      "os=macos",
+      "os=darwin",
       "arch=arm64"
     ]
   },
@@ -206,6 +212,8 @@ machines/list
     "id": "mac",
     "name": "box MACHINE-1",
     "platform": "linux aarch64",
+    "os": "linux",
+    "arch": "arm64",
     "version": "0.1",
     "state": "online",
     "reach": "dialOut",
@@ -322,6 +330,7 @@ control/status
     "artifacts.browse/1",
     "artifacts.document/1",
     "artifacts.policy/1",
+    "artifacts.search/1",
     "artifacts/1",
     "attention/1",
     "attention/2",
@@ -348,6 +357,7 @@ control/status
     "events.audit/1",
     "events.bus/1",
     "events.leases/1",
+    "events.relay/1",
     "events.team/1",
     "folders.send-seed/1",
     "folders.signed-upload/1",
@@ -460,6 +470,8 @@ machines/list
     "id": "<host a>",
     "name": "box MACHINE-2",
     "platform": "linux aarch64",
+    "os": "linux",
+    "arch": "arm64",
     "version": "0.1",
     "state": "online",
     "reach": "dialOut",
@@ -482,6 +494,8 @@ machines/list
     "id": "<host b>",
     "name": "plain mac",
     "platform": "macOS arm64",
+    "os": "darwin",
+    "arch": "arm64",
     "version": "1",
     "state": "online",
     "reach": "dialOut",
@@ -492,10 +506,10 @@ machines/list
     ],
     "labels": [
       "arch=arm64",
-      "os=macos"
+      "os=darwin"
     ],
     "autoLabels": [
-      "os=macos",
+      "os=darwin",
       "arch=arm64"
     ]
   },
@@ -503,6 +517,8 @@ machines/list
     "id": "mac",
     "name": "box MACHINE-1",
     "platform": "linux aarch64",
+    "os": "linux",
+    "arch": "arm64",
     "version": "0.1",
     "state": "online",
     "reach": "dialOut",

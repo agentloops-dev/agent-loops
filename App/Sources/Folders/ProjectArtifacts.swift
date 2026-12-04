@@ -153,7 +153,7 @@ struct ProjectArtifactBrowser: View {
                     .disabled(refreshing)
             }
             HStack {
-                TextField("Search by name", text: $name)
+                TextField("Search names and text", text: $name)
                 Picker("Kind", selection: $kind) {
                     Text("All kinds").tag("")
                     ForEach(["archive", "binary", "build", "document", "image", "other", "package"], id: \.self) { kind in
@@ -204,7 +204,7 @@ struct ProjectArtifactBrowser: View {
                 ProgressView("Reading artifacts…").frame(maxWidth: .infinity, maxHeight: .infinity)
             } else if problem == nil {
                 ContentUnavailableView(
-                    name.isEmpty && kind.isEmpty && label.isEmpty && next == nil ? "No artifacts in \(title)" : "No matches on this page",
+                    name.isEmpty && kind.isEmpty && label.isEmpty && next == nil ? "No artifacts in \(title)" : next == nil ? "No matches" : "No matches on this page",
                     icon: "archivebox",
                     description: Text(next == nil ? "Artifacts appear when a build or session adds them." : "Open the next page to continue.")
                 )
@@ -242,6 +242,14 @@ struct ProjectArtifactBrowser: View {
             read = kept.2
         }
         do {
+            if let text = request.name, request.cursor == nil, let found = try await search(text, request) {
+                try Task.checkCancellation()
+                next = nil
+                rows = found
+                read = .now
+                refreshing = false
+                return
+            }
             let page = try await client.call("artifacts/list", request, returning: DaemonAPI.ArtifactListPage.self)
             try Task.checkCancellation()
             await cache.keepList(request, page: page)
@@ -257,6 +265,20 @@ struct ProjectArtifactBrowser: View {
             problem = artifactError(error)
         }
         if !Task.isCancelled { refreshing = false }
+    }
+
+    /// The full-text search (#5961), best first, one page; the label filter applies to what it
+    /// finds. Nil from a control plane that has no search: the name filter then lists.
+    private func search(_ text: String, _ request: DaemonAPI.ArtifactListRequest) async throws -> [DaemonAPI.StoredArtifact]? {
+        do {
+            let page = try await client.call("artifacts/search",
+                                             DaemonAPI.ArtifactSearchRequest(topic: request.topic, text: text, kind: request.kind),
+                                             returning: DaemonAPI.ArtifactListPage.self)
+            guard let label = request.label else { return page.artifacts }
+            return page.artifacts.filter { $0.labels?[label] != nil }
+        } catch let error as JSONRPCError where error.isMethodNotFound {
+            return nil
+        }
     }
 
     private func revoke() async {

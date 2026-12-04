@@ -14,6 +14,7 @@ import { artifactPolicyPage, gated, groupedPages, machinePages, navPages, openPa
   type NavPage, type NavSection, pageRoute, routePageID, sectionTitle } from "../model/nav";
 import { adminOf, adminsOnly } from "../model/console";
 import { hostAnswers } from "../model/capabilities";
+import { capacityReasons } from "../model/capacity";
 import { needingYou, placedSessions } from "../model/overview";
 import { ActivityPageView } from "./Activity";
 import { useArtifactPolicyFlag } from "./ConsoleArtifactPolicy";
@@ -180,7 +181,7 @@ function PageMark({ store, page }: { store: Store; page: NavPage }) {
 function MachineNeedLine({ store, host }: { store: Store; host: string }) {
   const row = store.hosts.value.find((h) => h.id === host);
   const need = row ? machineNeed(row, store.hostIsOnline(host), store.runtimes.value[host] ?? [],
-    store.disk.value[host]?.alarms ?? [], store.capacity.value[host]?.level, store.capacity.value[host]?.reason) : null;
+    store.disk.value[host]?.alarms ?? [], store.capacity.value[host]?.level, capacityReasons(store.capacity.value[host])) : null;
   if (!row) return null;
   // "Control plane near capacity", when it runs the control plane too and needs nothing more urgent (#6592).
   const control = runsControlPlane(store, host) ? agentsRowLine(lookOn(host, store.hosts.value)) : null;

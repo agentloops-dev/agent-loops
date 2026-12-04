@@ -8,7 +8,6 @@ import (
 	"time"
 
 	"github.com/agentloops-dev/agent-loops/Go/internal/controllink"
-	"github.com/agentloops-dev/agent-loops/Go/internal/flaky"
 	"github.com/agentloops-dev/agent-loops/Go/internal/machinelock"
 	"github.com/agentloops-dev/agent-loops/Go/wire"
 )
@@ -71,7 +70,6 @@ func TestCodexStartupFailureOnServer(t *testing.T) {
 // so, not with a general error, and shows one Sign in again card; signing in again from it
 // makes the runtime signed in again.
 func TestAServersEndedSignInShowsSignInAgain(t *testing.T) {
-	flaky.UnderLoad(t, "#8222")
 	fakeRuntimes(t)
 	fakeSignInTools(t)
 	d, c := start(t, t.TempDir())
@@ -109,9 +107,18 @@ func TestAServersEndedSignInShowsSignInAgain(t *testing.T) {
 	}
 	// A second turn that fails the same way: still the one card.
 	c.call(t, 3, "agents/prompt", map[string]any{"agentID": id, "text": "signed out", "from": "person"})
+	// The second turn's own notice, then Stopped (#8222): the person's message is recorded
+	// before the turn moves to Running, so two messages and Stopped can still be the first
+	// turn's end, and the second turn would mark Claude signed out after the answer below.
 	waitFor(t, "stopped again", func() bool {
-		users, _ := saidIn(d, id)
-		return len(users) == 2 && d.Store.Agent(id).State == wire.AgentStateStopped
+		ends := 0
+		entries, _, _ := d.Store.Transcript(id, 0)
+		for _, e := range entries {
+			if n := e.Kind.Notice; n != nil && n.Value.Title == want {
+				ends++
+			}
+		}
+		return ends == 2 && d.Store.Agent(id).State == wire.AgentStateStopped
 	})
 	// The person's message does not close it: it is the daemon's card, not the agent's question.
 	waitFor(t, "no card being raised", func() bool {

@@ -64,7 +64,7 @@ func TestAutoPick(t *testing.T) {
 			"Every machine with this project is offline: a, d.", wire.AutoMachineNoneOffline},
 	}
 	for _, c := range cases {
-		got := autoPick(c.machines, c.last, "claude", now)
+		got := autoPick(c.machines, c.last, "claude", "", now)
 		var machine string
 		if got.Machine != nil {
 			machine = string(*got.Machine)
@@ -83,20 +83,83 @@ func TestAutoPick(t *testing.T) {
 	}
 }
 
+// TestAutoPickOS: with an os, only machines of that os are candidates; with none, nothing
+// changes; a machine whose os is not known never matches (#8196).
+func TestAutoPickOS(t *testing.T) {
+	now := time.Now()
+	ok := wire.CapacityLevelOk
+	of := func(id, os string, load float64) autoMachine { m := mach(id, ok, load, now); m.OS = os; return m }
+	mac, linux, unknown := of("mini", wire.OSDarwin, 0.1), of("devbox", wire.OSLinux, 0.9), of("old", "", 0.0)
+	offlineLinux := of("box2", wire.OSLinux, 0.1)
+	offlineLinux.Online = false
+	cases := []struct {
+		name, os, machine, text string
+		machines                []autoMachine
+		none                    wire.AutoMachineNone
+	}{
+		{"no os: any machine", "", "old", "Auto chose old: least busy, load 0.0 per core.", []autoMachine{mac, linux, unknown}, ""},
+		{"linux: the linux one, though busier", wire.OSLinux, "devbox", "Auto chose devbox: least busy, load 0.9 per core.", []autoMachine{mac, linux, unknown}, ""},
+		{"darwin", wire.OSDarwin, "mini", "Auto chose mini: least busy, load 0.1 per core.", []autoMachine{mac, linux, unknown}, ""},
+		{"no windows machine names the ones there are", wire.OSWindows, "",
+			"No Windows machine has this project. The machines that have it run Linux and macOS.", []autoMachine{mac, linux, unknown}, wire.AutoMachineNoneNoOS},
+		{"one os there", wire.OSLinux, "", "No Linux machine has this project. The machines that have it run macOS only.", []autoMachine{mac, unknown}, wire.AutoMachineNoneNoOS},
+		{"unknown never matches", wire.OSLinux, "", "No Linux machine has this project. The machines that have it have not said which OS they run.",
+			[]autoMachine{unknown}, wire.AutoMachineNoneNoOS},
+		{"the linux one is offline", wire.OSLinux, "", "Every machine with this project is offline: box2.", []autoMachine{mac, offlineLinux}, wire.AutoMachineNoneOffline},
+		{"no folder comes first", wire.OSLinux, "", "No machine has this project. Add a folder on one.", nil, wire.AutoMachineNoneNoFolder},
+	}
+	for _, c := range cases {
+		got := autoPick(c.machines, "", "claude", c.os, now)
+		var machine, text string
+		var none wire.AutoMachineNone
+		if got.Machine != nil {
+			machine = string(*got.Machine)
+		}
+		if got.Text != nil {
+			text = *got.Text
+		}
+		if got.None != nil {
+			none = *got.None
+		}
+		if machine != c.machine || text != c.text || none != c.none {
+			t.Errorf("%s: machine %q text %q none %q; want %q %q %q", c.name, machine, text, none, c.machine, c.text, c.none)
+		}
+		if c.machine != "" && c.os != "" && (got.Os == nil || string(*got.Os) != c.os) {
+			t.Errorf("%s: the pick's os = %v, want %s", c.name, got.Os, c.os)
+		}
+	}
+}
+
+func TestAutoOSInput(t *testing.T) {
+	for given, want := range map[string]string{"": "", "darwin": wire.OSDarwin, "macos": wire.OSDarwin, "macOS": wire.OSDarwin, " Linux ": wire.OSLinux, "windows": wire.OSWindows} {
+		got, err := autoOS(&given)
+		if err != nil || got != want {
+			t.Errorf("autoOS(%q) = %q, %v; want %q", given, got, err, want)
+		}
+	}
+	if got, err := autoOS(nil); err != nil || got != "" {
+		t.Errorf("autoOS(nil) = %q, %v", got, err)
+	}
+	bad := "beos"
+	if _, err := autoOS(&bad); err == nil {
+		t.Error("an os Auto does not know is refused")
+	}
+}
+
 func TestAutoPickSingleMachine(t *testing.T) {
 	now := time.Now()
-	one := autoPick([]autoMachine{mach("mini", wire.CapacityLevelOk, 0.2, now), {ID: "x", Name: "x"}}, "", "claude", now)
+	one := autoPick([]autoMachine{mach("mini", wire.CapacityLevelOk, 0.2, now), {ID: "x", Name: "x"}}, "", "claude", "", now)
 	if one.Single == nil || !*one.Single {
 		t.Fatalf("one machine with the folder: single = %v", one.Single)
 	}
-	two := autoPick([]autoMachine{mach("a", wire.CapacityLevelOk, 0.2, now), mach("b", wire.CapacityLevelOk, 0.2, now)}, "", "claude", now)
+	two := autoPick([]autoMachine{mach("a", wire.CapacityLevelOk, 0.2, now), mach("b", wire.CapacityLevelOk, 0.2, now)}, "", "claude", "", now)
 	if two.Single == nil || *two.Single {
 		t.Fatalf("two machines: single = %v", two.Single)
 	}
 	// A single machine that fails the test says why.
 	m := mach("mini", wire.CapacityLevelOk, 0.2, now)
 	m.Online = false
-	off := autoPick([]autoMachine{m}, "", "claude", now)
+	off := autoPick([]autoMachine{m}, "", "claude", "", now)
 	if off.None == nil || *off.None != wire.AutoMachineNoneOffline || !*off.Single {
 		t.Fatalf("one offline machine: %+v", off)
 	}

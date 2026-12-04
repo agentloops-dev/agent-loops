@@ -82,6 +82,7 @@ struct MacSettingsView: View {
             DesktopControlSettingsSection()
             SelfUpdateSection()
             CommandLineSection()
+            BackgroundStartShortcutSetting()
             RecoveryKeySettingsSection()
             ArchiveSettingsSection()
             if let backups = model.work.backupState {

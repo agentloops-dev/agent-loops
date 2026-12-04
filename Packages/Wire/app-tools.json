@@ -447,6 +447,10 @@
           "description": "Optional. The model, as a workflow's `model:`. One the runtime does not offer is refused, naming the ones it does.",
           "type": "string"
         },
+        "os": {
+          "description": "Optional, with machine \"auto\" only. The operating system the machine must run: darwin, linux or windows (macos is darwin). Leave it out for any. When no machine with this project runs it, nothing starts and the answer names the ones that do.",
+          "type": "string"
+        },
         "permission_mode": {
           "description": "Optional. The runtime's own permission mode, as a workflow's `permission-mode:` — e.g. a read-only or plan mode. Leave out to start it in the mode you are in now, when it runs on your runtime.",
           "type": "string"

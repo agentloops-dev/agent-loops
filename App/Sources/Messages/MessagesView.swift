@@ -12,6 +12,10 @@ final class MessagesListState {
     /// The conversation open over the list.
     var open: MessagesList.Row?
     var asked = 0
+    /// A read of the list runs, and when the last one that worked ended (#7095): the footer says Loading… and how old
+    /// the list is.
+    var reading = false
+    var readAt: Date?
     var loadingMore = false
     /// Goes up each time a conversation or all of them were marked read (#5137), so the sidebar row reads its count
     /// again at once.
@@ -48,9 +52,15 @@ final class MessagesListState {
         let asked = asked
         let unread = unreadOnly
         lists = nil
+        reading = true
         let (read, cursor) = await Self.read(model: model, unread: unread)
         // A newer Refresh wins.
-        if asked == self.asked, unread == unreadOnly { lists = read; nextCursor = cursor }
+        guard asked == self.asked, unread == unreadOnly else { return }
+        lists = read
+        nextCursor = cursor
+        reading = false
+        // A read that failed has only the control plane's line, and is no newer than the one before.
+        if !read.contains(where: { $0.host.rawValue.isEmpty && $0.problem != nil }) { readAt = .now }
     }
 
     /// A read marked the conversation `key` read (#5137): its count goes to 0 here, and the sidebar's is read again.
@@ -264,6 +274,12 @@ private struct MessagesListPane: View {
             filters.padding(.horizontal, 16).padding(.vertical, 8)
             Divider()
             content
+            // How old the list is (#7095).
+            if !model.messagesMachines.isEmpty {
+                WorkPageBar(state: WorkLook.pageFooterState(drawn: list.lists != nil, reading: list.reading,
+                                                            fromDevice: false, lines: []),
+                            count: nil, read: list.readAt) { list.asked += 1 }
+            }
         }
         .task(id: list.ask) { await list.load(model: model) }
     }
