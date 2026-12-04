@@ -5,7 +5,7 @@ import {
   emptyLaneWords, type LaneMember, leadsFlag, leftMembers, leftWords, memberLeadWords, updateWords, waits,
 } from "../model/leadTargets";
 import { Capability } from "../protocol/capabilities.generated";
-import { routeHash } from "../route";
+import { route, routeHash } from "../route";
 import { WorkLeadCard, OpenLead } from "./WorkLeadCard";
 import { type PlanningEdit, WorkPlanningPage } from "./WorkPlanningPage";
 import type { Store } from "../model/store";
@@ -44,7 +44,8 @@ export function useLaneBoard(store: Store, project: string, hostKey: string, ref
 export function WorkLanesPage({ store }: { store: Store }) {
   if (flagOn(leadsFlag)) {
     return <WorkPlanningPage store={store} kind="lanes" capability={Capability.workLaneBoard1} read={readLaneLeads}
-      render={(items, edit) => <WorkPlanningSplit kind="lanes" records={items.map((lane) => laneLeadRecord(lane, edit))} edit={edit} />} />;
+      render={(items, edit) => <WorkPlanningSplit kind="lanes" records={items.map((lane) => laneLeadRecord(lane, edit))} edit={edit}
+        initial={route.value.section === "lanes" ? route.value.item : undefined} />} />;
   }
   return <WorkPlanningPage store={store} kind="lanes" capability={Capability.workLaneBoard1} read={readLanes}
     render={(items, edit) => <WorkPlanningSplit kind="lanes" records={items.map(laneRecord)} edit={edit} />} />;

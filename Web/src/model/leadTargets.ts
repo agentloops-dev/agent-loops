@@ -1,8 +1,10 @@
 // Lane and issue leads on the web page (#8106, build step 3 of #7946; the approved UX of #7948):
 // the words and the states of a lead card, the issue lead of each member of a lane, and the
 // members that left a lane since the last read. Behind the person's `lane-leads` flag (#6254).
-import type { AgentState, UUID, WorkLaneIssue, WorkLead, WorkStartLead } from "../protocol/generated";
+import type { AgentState, LeadTarget, UUID, WorkLaneIssue, WorkLead, WorkLeadAnswer, WorkLeadClaim, WorkStartLead } from "../protocol/generated";
 import { leadWords } from "./epicPlan";
+import { routeHash } from "../route";
+import { shortRef } from "./work";
 
 export type LeadKind = "lane" | "issue";
 
@@ -90,4 +92,53 @@ export const leftWords = (member: LaneMember) => `“${member.title || member.re
  *  comes back, not a second. */
 export function newRequestId(): UUID {
   return crypto.randomUUID().toUpperCase() as UUID;
+}
+
+// Autopilot and confirming a legacy lead (#8107, build step 4 of #7946): the person's choice whether Autopilot may
+// start or restart an issue's lead, and the two sessions that claim an issue until one is confirmed.
+export const autopilotWords = "Let Autopilot start or restart the lead";
+export const autopilotFailedWords = (problem: string) => `Could not change Autopilot. ${problem}`;
+export const conflictNoticeWords = "Two existing sessions claim this issue. Starting a new lead is paused.";
+export const conflictChooseWords = "Choose the current lead after checking both sessions.";
+export const conflictReviewWords = "Review existing leads";
+export const conflictTitle = "Issue lead needs confirmation";
+export const confirmTitle = "Confirm the current issue lead";
+export const confirmNote = "The other session stays open.";
+export const confirmWords = "Confirm existing lead";
+export const confirmingWords = "Confirming…";
+export const confirmFailedWords = (problem: string) => `Could not confirm the lead. ${problem}`;
+export const openClaimWords = (machine: string) => `Open session on ${machine}`;
+
+/** A claim's state in words: the chat's own when this page has it, else the lead record's. */
+export function claimStateWords(claim: WorkLeadClaim, chat: AgentState | undefined): string {
+  if (chat) return leadWords(chat);
+  return claim.state === "active" ? "working" : claim.state === "ended" ? "ended" : "queued";
+}
+
+/** "Mac Studio · working": one session that claims an issue. */
+export function claimLine(claim: WorkLeadClaim, machine: string | undefined, chat: AgentState | undefined): string {
+  return `${machine ?? "Another machine"} · ${claimStateWords(claim, chat)}`;
+}
+
+/** The sessions that claim an issue: its lead and the claims another lead already took (#8108). Empty when one
+ *  session alone owns it, so new starts are not paused. */
+export function claimsOf(answer: WorkLeadAnswer | undefined): WorkLeadClaim[] {
+  const lead = answer?.lead;
+  if (!lead || lead.state === "ended" || !answer?.conflicts?.length) return [];
+  return [{ session: lead.session, machine: lead.machine, state: lead.state },
+    ...answer.conflicts.map(({ session, machine, state }) => ({ session, machine, state }))];
+}
+
+/** The target's name for "Leading <target>": an issue's "#12", or a lane's name. */
+export function leadTargetName(target: LeadTarget): string {
+  if (target.kind === "issue") return shortRef(target.ref);
+  const hash = target.ref.indexOf("#");
+  return hash >= 0 ? target.ref.slice(hash + 1) : target.ref;
+}
+
+/** Where "Leading <target>" opens in Work: the issue's page, or its lane on Work ▸ Lanes (#8107). */
+export function leadTargetHref(target: LeadTarget): string {
+  return target.kind === "issue"
+    ? routeHash({ nav: "work", section: "issue", item: target.ref })
+    : routeHash({ nav: "work", section: "lanes", item: target.ref });
 }
