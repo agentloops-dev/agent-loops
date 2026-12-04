@@ -1,6 +1,8 @@
 package controlplane
 
 import (
+	"fmt"
+	"sync"
 	"testing"
 	"time"
 
@@ -173,5 +175,56 @@ func TestAutoBookLastStart(t *testing.T) {
 	b.noteStart("p", "proj", "mini")
 	if b.lastStart("p", "proj") != "mini" || b.lastStart("q", "proj") != "" {
 		t.Fatal("the last start is the person's own")
+	}
+}
+
+// TestAutoRuntimesOnlyOfOS: with an os asked for, Auto asks only machines of that os for
+// their runtimes, so many online machines of another os cost no runtimes/list (#8385).
+func TestAutoRuntimesOnlyOfOS(t *testing.T) {
+	now := time.Now()
+	var mu sync.Mutex
+	var asked []string
+	s := &Service{}
+	s.autoBook.runtimeReady = func(host, _ string) bool {
+		mu.Lock()
+		asked = append(asked, host)
+		mu.Unlock()
+		return true
+	}
+	many := func(extra ...autoMachine) []autoMachine {
+		var ms []autoMachine
+		for i := range 50 {
+			ms = append(ms, autoMachine{ID: fmt.Sprintf("linux-%d", i), Name: fmt.Sprintf("linux-%d", i), OS: wire.OSLinux, HasFolder: true, Online: true})
+		}
+		return append(ms, extra...)
+	}
+	cases := []struct {
+		name, os, machine string
+		machines          []autoMachine
+		asked             int
+		none              wire.AutoMachineNone
+	}{
+		{"no macOS machine: no runtime request", wire.OSDarwin, "", many(), 0, wire.AutoMachineNoneNoOS},
+		{"one macOS machine: one runtime request", wire.OSDarwin, "mini", many(autoMachine{ID: "mini", Name: "mini", OS: wire.OSDarwin, HasFolder: true, Online: true}), 1, ""},
+		{"any os: every online machine", "", "linux-0", many(), 50, ""},
+	}
+	for _, c := range cases {
+		asked = nil
+		s.fillRuntimes(c.machines, "claude", c.os)
+		got := autoPick(c.machines, "", "claude", c.os, now)
+		if len(asked) != c.asked {
+			t.Errorf("%s: %d runtime requests, want %d", c.name, len(asked), c.asked)
+		}
+		var machine string
+		var none wire.AutoMachineNone
+		if got.Machine != nil {
+			machine = string(*got.Machine)
+		}
+		if got.None != nil {
+			none = *got.None
+		}
+		if machine != c.machine || none != c.none {
+			t.Errorf("%s: machine %q none %q; want %q %q", c.name, machine, none, c.machine, c.none)
+		}
 	}
 }
