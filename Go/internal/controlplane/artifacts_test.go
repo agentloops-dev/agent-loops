@@ -326,6 +326,22 @@ func TestArtifactSearchFindsHeadTextInOneProjectWithAccess(t *testing.T) {
 	if len(page.Artifacts) != 1 || page.Artifacts[0].ID != "plan" || page.Next != nil {
 		t.Fatalf("%+v", page)
 	}
+	// The label is chosen before the page is cut (#8381): the one labelled artifact is found
+	// when more than a page match the text without it.
+	for i := range 55 {
+		put(project.ID, fmt.Sprintf("a%02d", i), "walrus")
+	}
+	call(t, owner, "", "artifacts/put", wire.ArtifactPut{Topic: project.ID, ID: "z-rare", Kind: &kind,
+		Labels: map[string]string{"release": "1.0"},
+		Layers: []wire.ArtifactLayerPut{{MediaType: "text/markdown", Title: "plan.md", Data: []byte("walrus")}}})
+	label := "release"
+	labelled := ask
+	labelled.Label = &label
+	page = wire.ArtifactListPage{}
+	must(t, json.Unmarshal(call(t, owner, "", "artifacts/search", labelled), &page))
+	if len(page.Artifacts) != 1 || page.Artifacts[0].ID != "z-rare" {
+		t.Fatalf("label: %+v", page)
+	}
 	ask.Text = " "
 	if got := callError(t, owner, "", "artifacts/search", ask); got == "" {
 		t.Fatal("an empty search was answered")
