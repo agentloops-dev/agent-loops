@@ -43,11 +43,17 @@ func modeRank(m string) (int, bool) {
 	return r, ok
 }
 
+// noLooser says if a helper may run in mode wanted when its starter runs in limit. The
+// strictest modes (rank 0, such as plan) are never looser, also than a mode with no rank,
+// such as OpenCode's build (#7141); another mode with no rank must be the starter's own.
 func noLooser(wanted, limit string) bool {
 	if wanted == limit {
 		return true
 	}
 	w, ok1 := modeRank(wanted)
+	if ok1 && w == 0 {
+		return true
+	}
 	l, ok2 := modeRank(limit)
 	return ok1 && ok2 && w <= l
 }
@@ -307,6 +313,9 @@ func (d *Daemon) startSession(caller wire.UUID, args map[string]json.RawMessage)
 		if effortID, effort, why = d.helperEffort(runtimeID, effort); why != "" {
 			return "", Invalid("Nothing was started: %s", why)
 		}
+	}
+	if err := checkAutoOS(args); err != nil {
+		return "", err
 	}
 	// Another machine has runtimes, folders and limits of its own (#2887).
 	if onMachine(args) != "" {
@@ -897,6 +906,9 @@ func (d *Daemon) startAutoHelper(me *wire.Agent, args map[string]json.RawMessage
 		}
 		return "", Invalid("Nothing was started: %s would let it do more without asking than you may (%s). Name no mode and it takes yours.",
 			permissionWord(*levels.Permission), ownWords)
+	}
+	if err := checkAutoOS(args); err != nil {
+		return "", err
 	}
 	if onMachine(args) != "" {
 		r := helperRequest(autoRuntimeID, "", prompt, "", nil, nil, labels)

@@ -1594,10 +1594,11 @@ const AutoFieldPermission AutoField = "permission"
 const AutoFieldPermissionRequests AutoField = "permissionRequests"
 const AutoFieldSandbox AutoField = "sandbox"
 
-// Why no machine fits: none has the project, none has the runtime installed and signed in, or every machine with the project is offline.
+// Why no machine fits: none has the project, none with the project runs the os asked for (#8196; text names the ones that do), none has the runtime installed and signed in, or every machine with the project is offline.
 type AutoMachineNone string
 
 const AutoMachineNoneNoFolder AutoMachineNone = "noFolder"
+const AutoMachineNoneNoOS AutoMachineNone = "noOS"
 const AutoMachineNoneNoRuntime AutoMachineNone = "noRuntime"
 const AutoMachineNoneOffline AutoMachineNone = "offline"
 
@@ -1607,6 +1608,9 @@ type AutoMachinePick struct {
 	Machine *MachineRef `json:"machine,omitzero"`
 
 	MachineName *string `json:"machineName,omitzero"`
+
+	// The chosen machine's operating system, when known (#8196). An asker that gave os checks it: a control plane older than #8196 ignores os and leaves this out.
+	Os *MachineOS `json:"os,omitzero"`
 
 	// The tier the pick came from.
 	Tier *CapacityLevel `json:"tier,omitzero"`
@@ -1644,6 +1648,9 @@ type AutoMachineRequest struct {
 	Project string `json:"project"`
 
 	RuntimeID string `json:"runtimeID"`
+
+	// Optional (#8196): only machines with this operating system, darwin, linux or windows (macos and macOS are darwin). Absent: any machine, as before. A machine whose os is not known never matches.
+	Os *string `json:"os,omitzero"`
 }
 
 // One cell of Settings ▸ Agent Runtimes ▸ Auto ▸ Mappings (#2658): what a level is on one runtime. native is absent when the runtime cannot honour the level.
@@ -3059,6 +3066,9 @@ type CapacityState struct {
 	Words *string `json:"words,omitzero"`
 
 	Reason *CapacityReason `json:"reason,omitzero"`
+
+	// Every reason the machine is near or at capacity now (#8191), the one in reason first; a machine's row names them all. Absent at ok, and from a daemon before #8191 (read reason then).
+	Reasons []CapacityReason `json:"reasons,omitzero"`
 }
 
 // An approval of an MCP server or skill (#2019, M5): for a group, or for one person.
@@ -4543,6 +4553,15 @@ type ControlMachine struct {
 	Name string `json:"name"`
 
 	Platform string `json:"platform"`
+
+	// Its operating system (#8195), from its host's hello or read from platform. Absent when not known: an older host that never said, or an older control plane.
+	Os *MachineOS `json:"os,omitzero"`
+
+	// Its CPU architecture (#8195), as os. Absent when not known.
+	Arch *MachineArch `json:"arch,omitzero"`
+
+	// The machine provider that made it (#8195), lower case, read from its provider link. Absent when no provider made it.
+	Provider *string `json:"provider,omitzero"`
 
 	Version string `json:"version"`
 
@@ -10112,6 +10131,12 @@ type MachineAnnounce struct {
 
 	Platform string `json:"platform"`
 
+	// Its operating system (#8195). Absent from an older host: the control plane reads it from platform.
+	Os *MachineOS `json:"os,omitzero"`
+
+	// Its CPU architecture (#8195), as os.
+	Arch *MachineArch `json:"arch,omitzero"`
+
 	Version string `json:"version"`
 
 	MachineID string `json:"machineID"`
@@ -10121,6 +10146,12 @@ type MachineAnnounce struct {
 	// What the machine does (#6609, #7314): agents, control or both, from its install. Absent means agents. A machine with control alone runs no agents: it keeps a link for the store copy and the handover, and the control plane opens no client's channel to it.
 	Roles []string `json:"roles,omitzero"`
 }
+
+// A machine's CPU architecture (#8195), as Go's GOARCH names it. aarch64 is arm64; x86_64, x86-64 and x64 are amd64.
+type MachineArch string
+
+const MachineArchArm64 MachineArch = "arm64"
+const MachineArchAmd64 MachineArch = "amd64"
 
 // machines/botKey through machine/machines (#3950): one of the person's machines gives the bot's key, sealed, to another of theirs (copy), or tells it to forget it (drop). Exactly one of them.
 type MachineBotKey struct {
@@ -10183,7 +10214,7 @@ type MachineConversation struct {
 	Conversation MessagesConversation `json:"conversation"`
 }
 
-// For each filter, how many machines have each of its values, among those every other filter lets through (so a chip says what picking it would show). A machine with no value for a filter is not counted in it.
+// For each filter, how many machines have each of its values, among those every other filter lets through (so a chip says what picking it would show). A machine with no value for a filter is not counted in it, except os and arch, which count it as unknown (#8195).
 type MachineCounts struct {
 	State map[string]int64 `json:"state"`
 
@@ -10192,6 +10223,9 @@ type MachineCounts struct {
 	Provider map[string]int64 `json:"provider"`
 
 	Os map[string]int64 `json:"os"`
+
+	// Absent from a control plane older than #8195.
+	Arch map[string]int64 `json:"arch,omitzero"`
 
 	Version map[string]int64 `json:"version"`
 }
@@ -10564,6 +10598,12 @@ type MachineHello struct {
 
 	Platform string `json:"platform"`
 
+	// Its operating system (#8195). Absent from an older host: the control plane reads it from platform.
+	Os *MachineOS `json:"os,omitzero"`
+
+	// Its CPU architecture (#8195), as os.
+	Arch *MachineArch `json:"arch,omitzero"`
+
 	MachineID string `json:"machineID"`
 
 	Name *string `json:"name,omitzero"`
@@ -10658,6 +10698,12 @@ type MachineJoinAsk struct {
 	Name string `json:"name"`
 
 	Platform string `json:"platform"`
+
+	// Its operating system (#8195). Absent from an older host: the control plane reads it from platform.
+	Os *MachineOS `json:"os,omitzero"`
+
+	// Its CPU architecture (#8195), as os.
+	Arch *MachineArch `json:"arch,omitzero"`
 
 	Version *string `json:"version,omitzero"`
 
@@ -10768,7 +10814,7 @@ type MachineList struct {
 	Counts MachineCounts `json:"counts"`
 }
 
-// machines/list (#5283): what to show, as the Machines page asks for it. Every field is optional; with none, the answer is the plain array of up to 200 machines, as before. `query` matches a name, id or label, any case. `state`, `provider`, `os` and `version` each match one value; `labels` matches a machine that has every one. `sort` is name (the default), state, lastSeen (latest first) or version. `limit` is 1 to 200 (default 200); `cursor` is the previous answer's `next`.
+// machines/list (#5283): what to show, as the Machines page asks for it. Every field is optional; with none, the answer is the plain array of up to 200 machines, as before. `query` matches a name, id or label, any case. `state`, `provider`, `os`, `arch` and `version` each match one value; `labels` matches a machine that has every one. `os` is darwin, linux or windows (macos is darwin), `arch` arm64 or amd64; unknown matches a machine whose value is not known (#8195). `sort` is name (the default), state, lastSeen (latest first), version, os, arch or provider; unknown and none sort last. `limit` is 1 to 200 (default 200); `cursor` is the previous answer's `next`.
 type MachineListQuery struct {
 	Group *string `json:"group,omitzero"`
 
@@ -10783,6 +10829,8 @@ type MachineListQuery struct {
 	Provider *string `json:"provider,omitzero"`
 
 	Os *string `json:"os,omitzero"`
+
+	Arch *string `json:"arch,omitzero"`
 
 	Version *string `json:"version,omitzero"`
 
@@ -10801,6 +10849,13 @@ type MachineMessagesError struct {
 
 	Error MessagesError `json:"error"`
 }
+
+// A machine's operating system (#8195), as Go's GOOS names it. On input macos is accepted as darwin.
+type MachineOS string
+
+const MachineOSDarwin MachineOS = "darwin"
+const MachineOSLinux MachineOS = "linux"
+const MachineOSWindows MachineOS = "windows"
 
 // machines/setMachineOptions. stopWhenIdleMinutes 0 turns it off.
 type MachineOptions struct {

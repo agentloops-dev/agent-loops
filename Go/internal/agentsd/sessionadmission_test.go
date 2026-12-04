@@ -51,6 +51,50 @@ func TestProjectAdmissionWakesPendingStartAndKeepsItsID(t *testing.T) {
 	}
 }
 
+// A client follows a start that waits for a place: its transcript is an empty page, not
+// "no agent", and once it runs with the same ID the same read gives its entries (#8342).
+func TestAQueuedStartHasAnEmptyTranscriptUntilItRuns(t *testing.T) {
+	fakeRuntimes(t)
+	fakeCapacity(t)
+	d, c := start(t, t.TempDir())
+	defer d.Shutdown()
+	dir := folder(t, c, 1)
+	c.call(t, 2, "policy/setFolder", map[string]any{"folder": "file://" + dir + "/", "rules": map[string]any{
+		"helpers": map[string]any{"mostRunning": 1, "mostNotArchived": 2, "mostQueued": 1},
+	}})
+	_, err := d.configureAdmission(dir, sessionadmission.Limits{})
+	must(t, err)
+	d.syncAdmissionFolder(dir)
+	first := startAgent(t, c, 3, dir, "wait for me")
+	waitFor(t, "the first working turn", func() bool {
+		a := d.Store.Agent(first)
+		return a != nil && a.State == wire.AgentStateRunning
+	})
+	second := startAgent(t, c, 4, dir, "answer")
+	if d.Store.Agent(second) != nil || d.findAdmissionStart(second) == nil {
+		t.Fatal("the second start must wait for a place")
+	}
+	read := func(id int) wire.TranscriptPage {
+		var page wire.TranscriptPage
+		must(t, json.Unmarshal(c.call(t, id, "agents/transcript", map[string]any{"agentID": second, "limit": 50}), &page))
+		return page
+	}
+	if page := read(5); page.Total != 0 || page.FirstIndex != 0 || page.Entries == nil || len(page.Entries) != 0 {
+		t.Fatalf("a queued start's transcript is an empty page: %+v", page)
+	}
+	c.call(t, 6, "agents/stop", map[string]any{"agentID": first})
+	waitFor(t, "the admitted start's turn", func() bool {
+		a := d.Store.Agent(second)
+		return a != nil && a.State == wire.AgentStateFinished
+	})
+	if page := read(7); page.Total == 0 || len(page.Entries) == 0 {
+		t.Fatalf("the admitted start's transcript has its entries: %+v", page)
+	}
+	if e := c.callError(t, 8, "agents/transcript", map[string]any{"agentID": "00000000-0000-0000-0000-00000000DEAD", "limit": 50}); e == nil || e.Code != CodeNoSuchAgent {
+		t.Fatalf("an unknown ID is still no agent: %+v", e)
+	}
+}
+
 // A parent waits on the child it queued: the start's session ID is accepted before the
 // session has a record, the wait stays open over a restart's check, and it closes when
 // the admitted child ends, or when the start is cancelled (#8080).

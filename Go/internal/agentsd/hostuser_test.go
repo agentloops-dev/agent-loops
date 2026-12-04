@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"os"
+	goruntime "runtime"
 	"strings"
 	"testing"
 	"time"
@@ -95,5 +96,26 @@ func TestABotsMachineAsksNobodyAndClaimsItsRuns(t *testing.T) {
 	}
 	if _, capped := d.capped(time.Now().Add(2 * time.Hour)); capped {
 		t.Fatal("capped past its end")
+	}
+}
+
+// runs-on: matches a machine's os and arch as the control plane labels them, with macos still
+// darwin (#8195).
+func TestRunsOnMatchesTheOSAndArchFields(t *testing.T) {
+	t.Parallel()
+	d, _ := start(t, t.TempDir())
+	defer d.Shutdown()
+	goos := wire.NormalOS(goruntime.GOOS)
+	wants := []string{goos, "os=" + goos, "arch=" + wire.NormalArch(goruntime.GOARCH)}
+	if goos == wire.OSDarwin {
+		wants = append(wants, "macos", "os=macos", "OS=Darwin")
+	}
+	for _, want := range wants {
+		if !d.runsOnHere([]string{want}) {
+			t.Fatalf("%s: labels %v", want, d.machineLabels())
+		}
+	}
+	if d.runsOnHere([]string{"os=windows"}) {
+		t.Fatal("os=windows")
 	}
 }

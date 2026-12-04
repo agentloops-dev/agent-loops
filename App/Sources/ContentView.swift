@@ -449,6 +449,7 @@ struct ContentView: View {
         // What opens a folder's own window from outside a view: a notification, the
         // Dock's menu (#1089).
         .onAppear {
+            BackgroundStartShortcut.shared.openWindow = { [openWindow] in openWindow(id: BackgroundStartScene.id) }
             AgentsAppDelegate.model = model
             model.openFolderWindow = { [openWindow] in openWindow(id: FolderWindowScene.id, value: $0) }
         }

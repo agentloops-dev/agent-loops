@@ -2270,6 +2270,7 @@ func (s *Service) spendHostCode(ctx context.Context, id string, stored *storedCo
 	// The machine is the person's who made the code (FR-017).
 	record := records.MachineRecord{ID: host, Name: a.Name, PublicKey: a.PublicKey, Platform: a.Platform,
 		Version: a.Version, MachineID: &mid, Owner: stored.Owner, Expires: s.newExpiry(), Roles: roles}
+	record.SetOSArch(a.Os, a.Arch)
 	if deref(a.Implementation) != "" {
 		impl, _ := json.Marshal(*a.Implementation)
 		record.Extra = records.Extra{"implementation": impl}
