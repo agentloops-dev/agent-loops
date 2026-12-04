@@ -131,6 +131,22 @@ struct ControlPlaneMachineTests {
         #expect(!ControlPlaneMachine.bytes(0).contains("Zero"))
     }
 
+    /// #7365: on macOS the control plane has no pressure and no open-file count; the page says
+    /// "Not measured", not a healthy 0, and the row names no pressure.
+    @Test func aFigureNotMeasuredSaysSo() throws {
+        var mac = look("a", machine: "m")
+        mac.pressureMemoryFullAvg60 = nil
+        mac.pressureIOFullAvg60 = nil
+        mac.openFiles = nil
+        let figures = ControlPlaneMachine.summary(mac)
+        #expect(figures.map(\.value) == ["Near", "1.42", "Not measured", "Not measured"])
+        #expect(figures.map(\.detail).suffix(2) == ["Linux only", "Linux only"])
+        let sections = ControlPlaneMachine.sections(mac)
+        try #require(sections.count == 3)
+        #expect(sections[1].figures.map(\.value) == ["87", "Not measured"])
+        #expect(ControlPlaneMachine.rowLine(mac) == "Near capacity · Load 1.4 per core")
+    }
+
     /// Two control-only machines have different titles and sentences; one keeps "Control plane" (#7362).
     @Test func severalControlOnlyMachinesAreNamedApart() throws {
         let one = try row("control", roles: ["control"])

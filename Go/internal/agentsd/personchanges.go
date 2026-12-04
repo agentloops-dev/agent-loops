@@ -37,7 +37,7 @@ func personChangeWaitWords(r wire.RequestSecretUse, id wire.UUID) string {
 		what, call = "approving the connector "+r.Name, "manage_connectors approve"
 	}
 	return "Nothing was changed yet: " + what + " in " + r.Place + " is the person's choice, and they have not answered yet. " +
-		"Wait with wait_for_event, where: {\"request\": \"" + string(id) + "\"}, then call " + call + " again."
+		requestWaitWords(id) + ". Then call " + call + " again."
 }
 
 // errPersonChangeDenied is a change a person denied, or whose request was dropped.
