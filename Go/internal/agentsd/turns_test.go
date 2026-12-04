@@ -450,9 +450,12 @@ func (f *fakeRuntime) Prompt(ctx context.Context, p sdk.PromptRequest) (sdk.Prom
 	}
 	// A pause before ending the turn, so a test can open an event wait on this agent
 	// first, as joining a lease's line does mid-turn (#2911).
-	if strings.Contains(text, "line for a lease") {
+	switch {
+	case strings.Contains(text, "line for a lease"):
 		time.Sleep(300 * time.Millisecond)
 		say("Waiting for the build lease.")
+		return sdk.PromptResponse{StopReason: sdk.StopReasonEndTurn}, nil
+	case strings.Contains(text, "finish with no reply"):
 		return sdk.PromptResponse{StopReason: sdk.StopReasonEndTurn}, nil
 	}
 	// Refused once for too many requests, then answered.
@@ -803,6 +806,82 @@ func ended(id wire.UUID, state wire.AgentState) func(string, json.RawMessage) bo
 		var a wire.Agent
 		return json.Unmarshal(p, &a) == nil && a.ID == id && a.State == state
 	}
+}
+
+func TestOpenCodeEndTurnWithoutReply(t *testing.T) {
+	t.Parallel()
+	for _, tc := range []struct {
+		name, prompt, log, detail string
+		state                     wire.AgentState
+		reason                    wire.EndedReason
+	}{
+		{
+			name: "no provider error", prompt: "finish with no reply",
+			state: wire.AgentStateStopped, reason: wire.EndedReasonRuntimeError,
+			detail: "OpenCode ended the turn without sending a reply or an error.",
+		},
+		{
+			name: "provider error before the first poll", prompt: "finish with no reply",
+			log:    `message="stream error" session.id=fake-session small=false error.error="The selected model is unavailable."`,
+			state:  wire.AgentStateStopped,
+			reason: wire.EndedReasonRuntimeError,
+			detail: "OpenCode’s model provider could not use the selected model.",
+		},
+		{
+			name: "reply after a provider error", prompt: "hello",
+			log:    `message="stream error" session.id=fake-session small=false error.error="The selected model is unavailable."`,
+			state:  wire.AgentStateFinished,
+			reason: wire.EndedReasonEndTurn,
+		},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			fakeRuntimes(t)
+			testHooksOf(t).change(func(h *testHooks) {
+				h.opts.attach = func(launch acp.Launch) (acp.Attached, error) {
+					return attachFakeOpenCodeWithLog(t, launch, tc.log)
+				}
+			})
+			d, c := start(t, t.TempDir())
+			defer d.Shutdown()
+			var id wire.UUID
+			mustUnmarshal(t, c.call(t, 1, "agents/start", map[string]any{
+				"runtimeID": "opencode", "cwd": "file://" + t.TempDir(), "prompt": tc.prompt,
+			}), &id)
+			c.until(t, "the end", ended(id, tc.state))
+			if a := d.Store.Agent(id); a.EndedReason == nil || *a.EndedReason != tc.reason {
+				t.Fatalf("end reason = %v, want %s", a.EndedReason, tc.reason)
+			}
+			entries, _, err := d.Store.Transcript(id, 0)
+			must(t, err)
+			var detail string
+			for _, e := range entries {
+				if n := e.Kind.Notice; n != nil && n.Value.Severity == "error" && n.Value.Detail != nil {
+					detail = *n.Value.Detail
+				}
+			}
+			if detail != tc.detail {
+				t.Fatalf("error detail = %q, want %q", detail, tc.detail)
+			}
+		})
+	}
+}
+
+func attachFakeOpenCodeWithLog(t *testing.T, launch acp.Launch, line string) (acp.Attached, error) {
+	if line == "" {
+		return attachFakeRuntime(launch)
+	}
+	f := fakeRuntime{env: launch.Env}
+	dir := openCodeLogDir(f.getenv)
+	if err := os.MkdirAll(dir, 0o700); err != nil {
+		return acp.Attached{}, err
+	}
+	path := filepath.Join(dir, "opencode.log")
+	return attachObservedFakeRuntime(launch, func(sdk.PromptRequest) {
+		if err := os.WriteFile(path, []byte(line+"\n"), 0o600); err != nil {
+			t.Error(err)
+		}
+	})
 }
 
 // A whole turn: the agent starts, the runtime asks, the card is answered, the turn ends

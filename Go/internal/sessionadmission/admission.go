@@ -272,6 +272,11 @@ type Reserve struct {
 	Working bool      `json:"working,omitempty"`
 	Queue   bool      `json:"queue,omitempty"`
 	Hold    string    `json:"hold,omitempty"`
+	// Override takes the places at once, past the working and total limits, and never
+	// waits or queues: a person's start (#8341, #4580). The host sets it for a start with no
+	// starting agent; the places it takes still count, so helpers wait until the project
+	// is back under its limits.
+	Override bool `json:"override,omitempty"`
 }
 
 // Reserve places together. An admitted session can take a working place at the total limit.
@@ -279,7 +284,8 @@ type Reserve struct {
 func (l Ledger) Reserve(ctx context.Context, host string, req Reserve) (Claim, error) {
 	var result Claim
 	var waiting error
-	if !records.IsUUID(req.Session) || !records.IsUUID(req.Token) || (!req.Total && !req.Working) || (req.Queue && !req.Total) {
+	if !records.IsUUID(req.Session) || !records.IsUUID(req.Token) || (!req.Total && !req.Working) || (req.Queue && !req.Total) ||
+		(req.Override && (req.Queue || !req.Total)) {
 		return result, ErrInvalid
 	}
 	err := l.update(ctx, func(r *Record) (bool, error) {
@@ -349,6 +355,8 @@ func (req Reserve) checkPending(host string, start Start, pending bool, current 
 
 func (r *Record) waitForPlaces(req Reserve, claim Claim) error {
 	switch {
+	case req.Override:
+		return nil
 	case req.Total && len(r.Sessions) >= r.Limits.Total:
 		return ErrTotal
 	case req.Working && (claim.Working != "" || r.Working() >= r.Limits.Working):

@@ -159,11 +159,17 @@ var _ store.Store = (*Store)(nil)
 // have written, is left as it is: it can be listed, replaced and deleted, and not read.
 const MaxRecord = 128 << 20
 
-// New makes a store. A nil client is one with a 10 second timeout.
+const requestTimeout = 10 * time.Second
+
+var recordClient = func() *http.Client {
+	transport := http.DefaultTransport.(*http.Transport).Clone()
+	// This timer starts after the upload. It also bounds the wait for GET headers.
+	transport.ResponseHeaderTimeout = requestTimeout
+	return &http.Client{Transport: transport}
+}()
+
+// New makes a store. A nil client uses the store's default timeouts.
 func New(loc Location, creds Credentials, client *http.Client) *Store {
-	if client == nil {
-		client = &http.Client{Timeout: 10 * time.Second}
-	}
 	return &Store{Location: loc, credentials: creds, client: client}
 }
 
@@ -310,6 +316,13 @@ func (s *Store) objectKey(key string) string {
 func (s *Store) send(ctx context.Context, method, key string, hasKey bool, body []byte,
 	extra, query [][2]string) (reply, error) {
 	target, headers := s.request(method, key, hasKey, body, extra, query, time.Now())
+	client := s.client
+	if client == nil {
+		var cancel context.CancelFunc
+		ctx, cancel = context.WithTimeout(ctx, recordTimeout(method, hasKey, len(body)))
+		defer cancel()
+		client = recordClient
+	}
 	req, err := http.NewRequestWithContext(ctx, method, target, bytes.NewReader(body))
 	if err != nil {
 		return reply{}, store.Unavailable("cannot make a request to the bucket: %v", err)
@@ -317,7 +330,7 @@ func (s *Store) send(ctx context.Context, method, key string, hasKey bool, body 
 	for _, h := range headers {
 		req.Header.Set(h[0], h[1])
 	}
-	resp, err := s.client.Do(req)
+	resp, err := client.Do(req)
 	if err != nil {
 		return reply{}, store.Unavailable("the bucket at %s could not be reached: %v", s.Location.Endpoint.Hostname(), err)
 	}
@@ -330,6 +343,15 @@ func (s *Store) send(ctx context.Context, method, key string, hasKey bool, body 
 		return reply{}, store.Unavailable("the bucket answered more than %d bytes for %s", MaxRecord, key)
 	}
 	return reply{status: resp.StatusCode, etag: resp.Header.Get("ETag"), body: data}, nil
+}
+
+// Allow one extra second per MiB of record data. A GET must allow for the largest
+// record because the size is unknown when the request starts.
+func recordTimeout(method string, hasKey bool, bodySize int) time.Duration {
+	if method == http.MethodGet && hasKey {
+		bodySize = MaxRecord
+	}
+	return requestTimeout + time.Duration(bodySize)*time.Second/(1<<20)
 }
 
 // request signs a request but does not send it. It returns the URL and every header to

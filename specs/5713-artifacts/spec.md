@@ -61,6 +61,7 @@ Choices that are not obvious:
 <prefix>/v1/artifacts/blobs/sha256/<hex>          bytes, manifests too (OCI image layout's blobs/)
 <prefix>/v1/artifacts/by-id/<id>/artifact.json    name, kind, labels, policy, head, heads (when diverged)
 <prefix>/v1/artifacts/by-id/<id>/log/<n>.json     one line per version: n, digest, time, author (append-only, conditional create)
+<prefix>/v1/artifacts/by-topic/<topic>/<id>      empty marker: the project index a browse lists (#8382); written before the first record
 ```
 
 The `blobs/sha256/` directory is OCI's image layout, so an export is a copy of the reachable blobs plus an `index.json`. **Plain files, no SQLite** (`local-first`): a folder a person can read. The store belongs to the organisation's prefix (`direction.md`, "Isolation"); the one-person Mac's control plane is a folder.

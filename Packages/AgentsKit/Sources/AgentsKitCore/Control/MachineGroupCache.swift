@@ -15,6 +15,10 @@ public struct MachineGroupCache: Equatable, Sendable {
     public private(set) var memberIDs: [String: [String]] = [:]
     /// The members, by `MachineGroupCache.key(group:member:)`.
     public private(set) var members: [String: DaemonAPI.MachineGroupMember] = [:]
+    /// Each group's members by install state, all pages, as its page last read them (#8128).
+    public private(set) var installCounts: [String: DaemonAPI.MachineGroupInstallCounts] = [:]
+    /// How many members the page's filter matched when it was last read (#8128).
+    public private(set) var matched: [String: Int] = [:]
     /// Each group's next page of members; absent when the last page was read.
     public private(set) var next: [String: String] = [:]
     /// When the list was last read here.
@@ -76,6 +80,8 @@ public struct MachineGroupCache: Equatable, Sendable {
         }
         memberIDs[id] = ids
         next[id] = group.details.next
+        if let counts = group.details.installCounts { installCounts[id] = counts }
+        if let count = group.details.matched { matched[id] = count }
         groupReadAt[id] = read
     }
 
@@ -100,6 +106,8 @@ public struct MachineGroupCache: Equatable, Sendable {
         groups[id] = nil
         counts[id] = nil
         next[id] = nil
+        installCounts[id] = nil
+        matched[id] = nil
         groupReadAt[id] = nil
         for member in memberIDs[id] ?? [] { members[Self.key(group: id, member: member)] = nil }
         memberIDs[id] = nil

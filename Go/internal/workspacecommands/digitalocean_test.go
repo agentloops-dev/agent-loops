@@ -218,6 +218,37 @@ func TestDigitalOceanFormIsThePlainOneWhenTheAccountCantBeRead(t *testing.T) {
 	}
 }
 
+func TestDigitalOceanKeysStayWithTheirMachine(t *testing.T) {
+	t.Parallel()
+
+	folders := []string{t.TempDir(), t.TempDir()}
+	fingerprints := map[string]bool{}
+	for _, folder := range folders {
+		key, err := agentLoopsKey(folder)
+		if err != nil {
+			t.Fatal(err)
+		}
+		fingerprint := ssh.FingerprintSHA256(key)
+		if fingerprints[fingerprint] {
+			t.Fatal("two machine data folders shared a key")
+		}
+		fingerprints[fingerprint] = true
+		// A retry repairs a missing public key and uses the private key already saved.
+		public := filepath.Join(folder, agentLoopsKeyFolder, "id_ed25519.pub")
+		if err := os.Remove(public); err != nil {
+			t.Fatal(err)
+		}
+		again, err := agentLoopsKey(folder)
+		if err != nil || ssh.FingerprintSHA256(again) != fingerprint {
+			t.Fatalf("the machine lost its key: %v", err)
+		}
+		data, err := os.ReadFile(public)
+		if err != nil || !strings.HasPrefix(string(data), strings.TrimSpace(string(ssh.MarshalAuthorizedKey(key)))) {
+			t.Fatalf("the public key was not restored: %v", err)
+		}
+	}
+}
+
 func TestDigitalOceanMakeAddsTheAgentLoopsKeyOnceAndSaysEachStep(t *testing.T) {
 	account := &doAccount{keys: map[string]bool{}}
 	f, text := fakeDigitalOceanAccount(t, account)

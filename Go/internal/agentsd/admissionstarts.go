@@ -97,14 +97,19 @@ func (d *Daemon) reserveStart(folder string, pending pendingAdmissionStart, retr
 	state.Claims[pending.ID] = admissionIntent{Total: token, Working: token, WorkingAt: pending.At}
 	// Pending starts consume only the separate queue. Reserve the durable claim
 	// intent once the ledger has confirmed admission, before writing the session.
+	// A person's start never waits: no hold, no queue, past the limits (#8341).
+	person := pending.byPerson()
 	hold := ""
-	if d.capacityHold() != "" {
+	switch {
+	case person:
+	case d.capacityHold() != "":
 		hold = sessionadmission.ErrMachine.Error()
-	} else if d.broadcastStartHold(folder, pending.Request.Priority != nil && *pending.Request.Priority == wire.SessionPriorityHigh) != "" {
+	case d.broadcastStartHold(folder, pending.Request.Priority != nil && *pending.Request.Priority == wire.SessionPriorityHigh) != "":
 		hold = sessionadmission.ErrWorkflow.Error()
 	}
 	_, err = d.admissionReserve(scope, sessionadmission.Reserve{
-		Session: token, Token: token, At: pending.At, Total: true, Working: true, Queue: true, Hold: hold,
+		Session: token, Token: token, At: pending.At, Total: true, Working: true, Queue: !person, Hold: hold,
+		Override: person,
 	})
 	if err != nil {
 		if errors.Is(err, sessionadmission.ErrQueue) {
@@ -116,6 +121,14 @@ func (d *Daemon) reserveStart(folder string, pending pendingAdmissionStart, retr
 		return true, err
 	}
 	return true, nil
+}
+
+// byPerson is a start that a person made in the window, the Remote or the web page: no
+// agent started it, and its labels are a person's (#8341). The host decides it from its own
+// record of the call, never from a field the caller sends. Helpers (an agent's
+// start_session, a lead, Autopilot, a workflow) are owned by an agent.
+func (p pendingAdmissionStart) byPerson() bool {
+	return p.Starter == nil && p.Owner == wire.SessionLabelOwnerPerson
 }
 
 func pendingStartWait(err error) bool {
@@ -171,12 +184,15 @@ func (d *Daemon) retryAdmissionStart(start pendingAdmissionStart) error {
 		_ = os.Remove(d.admissionStartPath(start.ID))
 		return nil
 	}
-	if d.capacityHold() != "" {
-		return &Error{Code: wire.FailureNotAllowed, Message: "Waiting for machine capacity."}
-	}
-	folder := store.FolderPath(start.Request.Cwd)
-	if why := d.broadcastStartHold(folder, start.Request.Priority != nil && *start.Request.Priority == wire.SessionPriorityHigh); why != "" {
-		return &Error{Code: wire.FailureNotAllowed, Message: why}
+	// A person's start queued before #8341 goes at once, as a new one does.
+	if !start.byPerson() {
+		if d.capacityHold() != "" {
+			return &Error{Code: wire.FailureNotAllowed, Message: "Waiting for machine capacity."}
+		}
+		folder := store.FolderPath(start.Request.Cwd)
+		if why := d.broadcastStartHold(folder, start.Request.Priority != nil && *start.Request.Priority == wire.SessionPriorityHigh); why != "" {
+			return &Error{Code: wire.FailureNotAllowed, Message: why}
+		}
 	}
 	_, err := d.startFor(start.Request, startedBy{agent: start.Starter, owner: start.Owner, actor: start.Actor, pending: &start, queued: a,
 		leadTarget: start.LeadTarget})

@@ -184,3 +184,44 @@ func TestSitrepRequestFailureAllowsRetry(t *testing.T) {
 		t.Fatalf("no retry: %+v", got)
 	}
 }
+
+// A Codex session sends its SITREP after its prompt's answer, with the turn ID that prompt
+// gave (#8099): it is saved, and a stale ID is told the newest one.
+func TestSessionSummaryAcceptsTheNewestTurnAfterItEnds(t *testing.T) {
+	fakeRuntimes(t)
+	d, c := start(t, t.TempDir())
+	defer d.Shutdown()
+	_, err := d.setPreferences(map[string]wire.JSONValue{summaryFlag: asJSON(true)})
+	must(t, err)
+	var id wire.UUID
+	mustUnmarshal(t, c.call(t, 1, "agents/start", map[string]any{"runtimeID": "codex", "cwd": "file://" + t.TempDir(), "prompt": "say your brief"}), &id)
+	briefTurn := func(n int) wire.UUID {
+		t.Helper()
+		waitFor(t, "the answer", func() bool {
+			a := d.Store.Agent(id)
+			return strings.Count(agentMessages(d, id), "System: ") == n && a.State != wire.AgentStateRunning
+		})
+		answers := strings.Split(agentMessages(d, id), "System: ")
+		_, rest, ok := strings.Cut(answers[len(answers)-1], "Call update_session_summary with turn ")
+		if !ok {
+			t.Fatalf("turn %d: no brief", n)
+		}
+		return wire.UUID(strings.Fields(rest)[0])
+	}
+	update := func(turn wire.UUID) error {
+		_, err := d.updateSessionSummary(id, map[string]json.RawMessage{"text": asJSON("Tests pass."), "turn": asJSON(turn)})
+		return err
+	}
+	first := briefTurn(1)
+	must(t, update(first))
+	c.call(t, 2, "agents/prompt", map[string]any{"agentID": id, "text": "say your brief", "from": "person"})
+	second := briefTurn(2)
+	err = update(first)
+	if err == nil || !strings.Contains(err.Error(), "with turn "+string(second)) {
+		t.Fatalf("stale turn: %v", err)
+	}
+	must(t, update(second))
+	if got := d.savedSummary(id); got.ThroughTurn == nil || *got.ThroughTurn != second {
+		t.Fatalf("saved: %+v", got)
+	}
+}

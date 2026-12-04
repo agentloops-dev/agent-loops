@@ -30,8 +30,9 @@ type carriedProviders struct {
 	held  map[string]*carriedConnection
 	store *providers.Secrets
 	// The providers here connected with OAuth (#6072): their verifiers, refreshes and revokes.
-	oauth *provideroauth.Carrier
-	home  string
+	oauth   *provideroauth.Carrier
+	home    string
+	dataDir string
 	// The codespaces this machine keeps awake while their machines work (#4637).
 	awake awake
 	// rootBoot is the lines that run the person's root.sh on a machine this one makes (#7154),
@@ -57,7 +58,7 @@ func (d *Daemon) carried() *carriedProviders {
 		}
 		store := providers.NewSecrets(filepath.Join(home, ".agents-secrets"))
 		d.carriedHeld = &carriedProviders{held: map[string]*carriedConnection{}, home: home,
-			store: store, oauth: provideroauth.NewCarrier(store), rootBoot: d.rootBootForMake}
+			dataDir: d.machineSettingPath("providers"), store: store, oauth: provideroauth.NewCarrier(store), rootBoot: d.rootBootForMake}
 	})
 	return d.carriedHeld
 }
@@ -359,7 +360,7 @@ func (c *carriedProviders) connection(record providers.ProviderRecord, raw []byt
 				values[k] = v
 			}
 		}
-		made, err := providers.NewConnection(record, values, folder, providers.StandardCalls, providers.CommandProvider(), logf)
+		made, err := providers.NewConnection(record, values, folder, c.dataDir, providers.StandardCalls, providers.CommandProvider(), logf)
 		return made, true, err
 	}
 	c.mu.Lock()
@@ -373,7 +374,7 @@ func (c *carriedProviders) connection(record providers.ProviderRecord, raw []byt
 	if held != nil {
 		held.connection.End()
 	}
-	made, err := providers.NewConnection(record, c.store.Values(record.ID), folder, providers.StandardCalls,
+	made, err := providers.NewConnection(record, c.store.Values(record.ID), folder, c.dataDir, providers.StandardCalls,
 		providers.CommandProvider(), logf)
 	if err != nil {
 		return nil, false, err

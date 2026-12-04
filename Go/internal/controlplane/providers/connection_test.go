@@ -224,7 +224,7 @@ func fake(t *testing.T, mode string, timing CallTiming) *Connection {
 	}
 	// The command provider is this test binary: TestMain runs fakeProvider when FAKE_PROVIDER is set.
 	r := ProviderRecord{ID: "fake-" + mode, Name: "Fake", Kind: KindCommands, Commands: map[string]any{}}
-	c, err := NewConnection(r, map[string]string{"FAKE_PROVIDER": mode}, t.TempDir(), timing, exe, nil)
+	c, err := NewConnection(r, map[string]string{"FAKE_PROVIDER": mode}, t.TempDir(), "", timing, exe, nil)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -359,7 +359,7 @@ func TestAToolDroppedAfterTheProviderWasAddedIsNamed(t *testing.T) {
 }
 
 func TestACommandThatIsNotThereCannotBeReached(t *testing.T) {
-	c, _ := NewConnection(ProviderRecord{ID: "x", Name: "x", Kind: KindCommands, Commands: map[string]any{}}, nil, t.TempDir(),
+	c, _ := NewConnection(ProviderRecord{ID: "x", Name: "x", Kind: KindCommands, Commands: map[string]any{}}, nil, t.TempDir(), "",
 		fiveSeconds, "no-such-provider-command", nil)
 	defer c.End()
 	if _, err := c.Check(); !strings.HasPrefix(said(err), "It can’t be reached: ") {

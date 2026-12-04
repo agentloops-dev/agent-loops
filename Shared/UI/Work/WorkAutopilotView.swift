@@ -166,9 +166,10 @@ struct WorkAutopilotPage: View {
                         // The same fix as on Next (wireframes v2, #8278), else the session it started.
                         if let fix = WorkNext.activityFix(item.entry, status: held?.status) {
                             FixButtons(fixes: [fix], room: held?.status.room, title: model.workSessionTitle,
-                                       openSession: model.openWorkSession, prominent: false, act: act)
-                        } else if let session = item.entry.session {
-                            Button(WorkNext.sessionTitle) { model.openWorkSession(session) }
+                                       openSession: openSession, prominent: false, act: act)
+                        } else if let session = item.entry.session, model.workSessionState(session) != nil {
+                            // Only a session this app has (#8273): the web leaves the link out the same way.
+                            Button(WorkNext.sessionTitle) { openSession(session) }
                                 .buttonStyle(.borderless)
                                 .help("Open the session Autopilot started")
                         }
@@ -178,6 +179,15 @@ struct WorkAutopilotPage: View {
         }
     }
 
+    /// A session's chat, when this app still has it; else Work stays open and says why (#8273).
+    private func openSession(_ id: UUID) {
+        guard model.workSessionState(id) != nil else {
+            fixProblem = WorkNext.sessionGone
+            return
+        }
+        model.openWorkSession(id)
+    }
+
     /// A line's fix: Raise estimate… opens its sheet; the rest open a place.
     private func act(_ fix: WorkNext.Fix) {
         if case let .raiseEstimate(ref) = fix {
@@ -185,7 +195,10 @@ struct WorkAutopilotPage: View {
             raising = RaiseAsk(ref: ref, title: "", progress: nil, budget: budget)
             return
         }
-        WorkNext.open(fix, model: model, folder: held?.folder, openURL: openURL)
+        switch fix {
+        case let .openFixMain(id), let .lastLead(id), let .openLead(id): openSession(id)
+        default: WorkNext.open(fix, model: model, folder: held?.folder, openURL: openURL)
+        }
     }
 
     private func raise(_ ask: RaiseAsk, _ dollars: Double, _ hours: Double) async {

@@ -236,6 +236,12 @@ func TestTheBriefSaysWhatToAskAndWhatToDecide(t *testing.T) {
 		!strings.Contains(got, "Ask for a missing secret (an API key, a token) with ask_secret") {
 		t.Fatal(got)
 	}
+	// A blocked agent asks for help, not with a turn that ends saying it could not (#8009).
+	if got := escalationBrief("claude"); !strings.Contains(got, "call need_user_help with the blocker and the help you need") ||
+		!strings.Contains(got, "One more failed try of the same thing is not a reason to call it.") ||
+		!strings.Contains(got, "for a specific choice and notify to tell me something.") {
+		t.Fatal(got)
+	}
 }
 
 // The workflow line forbids cron entries only where the runtime still has its scheduler.

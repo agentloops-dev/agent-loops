@@ -55,3 +55,42 @@ test("a member that left with an issue lead is named; one with none, or still a 
 test("a request ID is an upper-case UUID", () => {
   assert.match(m.newRequestId(), /^[0-9A-F]{8}-[0-9A-F]{4}-4[0-9A-F]{3}-[89AB][0-9A-F]{3}-[0-9A-F]{12}$/);
 });
+
+test("Autopilot's choice and a failed change say so (#8107)", () => {
+  assert.equal(m.autopilotWords, "Let Autopilot start or restart the lead");
+  assert.equal(m.autopilotFailedWords("The link closed."), "Could not change Autopilot. The link closed.");
+});
+
+test("two sessions claim an issue until one is confirmed (#8107)", () => {
+  assert.deepEqual(m.claimsOf(undefined), []);
+  assert.deepEqual(m.claimsOf({ lead: lead("active") }), []);
+  const second = { ...lead("queued"), session: "A2", machine: "m2" };
+  assert.deepEqual(m.claimsOf({ lead: lead("active"), conflicts: [second] }),
+    [{ session: "A1", machine: "m1", state: "active" }, { session: "A2", machine: "m2", state: "queued" }]);
+  assert.deepEqual(m.claimsOf({ lead: lead("ended"), conflicts: [second] }), []);
+  assert.equal(m.conflictNoticeWords, "Two existing sessions claim this issue. Starting a new lead is paused.");
+  assert.equal(m.conflictChooseWords, "Choose the current lead after checking both sessions.");
+  assert.equal(m.conflictReviewWords, "Review existing leads");
+  assert.equal(m.confirmTitle, "Confirm the current issue lead");
+  assert.equal(m.confirmNote, "The other session stays open.");
+  assert.equal(m.confirmFailedWords("It ended."), "Could not confirm the lead. It ended.");
+});
+
+test("a claim says its machine and state (#8107)", () => {
+  assert.equal(m.claimLine(lead("active"), "Mac Studio", "running"), "Mac Studio · working");
+  assert.equal(m.claimLine(lead("queued"), "Build Mac", undefined), "Build Mac · queued");
+  assert.equal(m.claimLine(lead("ended"), undefined, undefined), "Another machine · ended");
+  assert.equal(m.claimLine(lead("active"), "Mac Studio", "running", " Fix the build "), "“Fix the build” · Mac Studio · working");
+  assert.equal(m.openClaimWords("Mac Studio"), "Open session on Mac Studio");
+  assert.equal(m.openClaimWords("Mac Studio", " Fix the build "), "Open “Fix the build” on Mac Studio");
+  assert.equal(m.openClaimWords("Mac Studio", " "), "Open session on Mac Studio");
+});
+
+test("a lead target's name and the Work place it opens (#8107)", () => {
+  assert.equal(m.leadTargetName({ kind: "issue", ref: "github:issue:acme/app#12" }), "#12");
+  assert.equal(m.leadTargetName({ kind: "lane", ref: "github:lane:acme/app#session-coordination" }), "session-coordination");
+  const issue = m.leadTargetHref({ kind: "issue", ref: "github:issue:acme/app#12" });
+  const lane = m.leadTargetHref({ kind: "lane", ref: "github:lane:acme/app#session-coordination" });
+  assert.equal(decodeURIComponent(issue), "#/work/issue/github:issue:acme/app#12");
+  assert.equal(decodeURIComponent(lane), "#/work/lanes/github:lane:acme/app#session-coordination");
+});

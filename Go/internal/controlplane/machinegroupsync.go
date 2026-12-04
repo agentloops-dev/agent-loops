@@ -195,7 +195,7 @@ func (m *Methods) refreshMachineGroup(ctx context.Context, id, person string) (w
 	if now, err := m.s.machineGroups.Get(ctx, id); err == nil && now != nil {
 		listed = now
 	}
-	return machineGroupPage(listed.MachineGroup, nil, nil)
+	return machineGroupPage(listed.MachineGroup, nil, nil, machineGroupFilter{})
 }
 
 // machineGroupHistory is machineGroups/history: the provider's own scaling events, read
@@ -561,7 +561,7 @@ func (m *Methods) linkMachineGroupMember(ctx context.Context, request wire.Machi
 	m.s.applyGroupPlan(ctx, *saved, groupPlan{link: []groupLink{{machine: host.ID, member: request.Member}}})
 	m.s.announce("machineGroupMemberLinked", saved.ID, person)
 	m.s.machineGroupChanged(*saved)
-	return machineGroupPage(saved.MachineGroup, nil, nil)
+	return machineGroupPage(saved.MachineGroup, nil, nil, machineGroupFilter{})
 }
 
 // removeMachineGroup is machineGroups/remove: Agent Loops stops listing the pool. Its

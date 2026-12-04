@@ -5,7 +5,7 @@
 // Only the providers that work through their API with a token (#1119) are offered here: a CLI
 // preset needs its CLI signed in on that machine, and a person who starts in a browser has no
 // shell there.
-import type { ControlMachine, MachineRef, ProviderAdd, ProviderSummary, MachineInfo } from "../protocol/generated";
+import type { ControlMachine, MachineRef, ProviderAdd, ProviderSummary } from "../protocol/generated";
 import { fromWireDate } from "../protocol/dates";
 import { Capability } from "../protocol/capabilities.generated";
 import { hostAnswers } from "./capabilities";
@@ -159,19 +159,8 @@ export const providerWords = {
   editSecret: "Leave empty to keep the one it has.",
   removeTitle: (name: string) => `Remove ${name}?`,
   removeNote: "Its machines stay as they are, unlinked: nothing here can start or stop them any more.",
-  noHosts: "No machine to link: add one with Add a Machine… in the sidebar’s Machines menu.",
-  notAHostYet: "Not joined yet, and it gives no ssh destination: add it with the command from Add a Machine…, then Link to Machine….",
-  addAsMachine: "Add as Machine…",
-  /** Delete's question on a failed make's row (#6078), as the window's. */
-  deleteFailed: (name: string, provider: string) => `Delete ${name}? Only its row goes: ${provider} never made it, so nothing is deleted there.`,
-  addAsMachineHelp: "Installs Dragon Rider on it over ssh, and links the machine to it.",
-  startFirst: "Start it first: it has to be running to be installed.",
-  installNote: (provider: string) => `The control plane installs Dragon Rider on it over its own ssh, and links the machine to it, so ${provider} starts it again.`,
-  installing: "Installing Dragon Rider… This takes a minute or two.",
   linking: "Linking… This reads the machine’s ssh host key.",
   linkTrustNote: (fingerprint: string) => `This machine’s host key is new to the control plane: ${fingerprint}. Link only if this is the key the machine shows (ssh-keygen -lf on its host key): its provider starts it over ssh with this key.`,
-  trustNote: (fingerprint: string) => `This machine’s host key is new to the control plane: ${fingerprint}. Install only if this is the key the machine shows (ssh-keygen -lf on its host key).`,
-  installed: (name: string) => `Installed on ${name}. It is linked to this machine when it joins.`,
 };
 
 export function kindTitle(kind: ProviderKind): string { return kinds[kind].title; }
@@ -283,67 +272,16 @@ export function providerLine(provider: ProviderSummary, time: (at: Date) => stri
   const parts: string[] = [];
   if (provider.problem && (!provider.current || provider.listedAt == null)) parts.push(`Couldn’t list: ${provider.problem}`);
   if (provider.listedAt != null) parts.push(`${provider.current ? "Listed" : "Showing what it listed at"} ${time(fromWireDate(provider.listedAt))}`);
-  if (provider.workspaces.length === 0 && provider.listedAt != null) parts.push("No machines");
+  // How many it lists; the sidebar's Machines has them (#7785).
+  if (provider.listedAt != null) parts.push(machineCount(provider.workspaces.length));
   // Only when the machine that runs it has no such CLI (#3367).
   if (provider.sshToolMissing) parts.push(`needs ${provider.sshToolMissing} for ssh`);
   return parts.join(" · ");
 }
 
-function capitalized(word: string): string { return word.slice(0, 1).toUpperCase() + word.slice(1); }
-
-/** The grey line under a workspace, as the window's workspaceLine. */
-export function workspaceLine(workspace: MachineInfo, hosts: readonly ControlMachine[]): string {
-  const parts = [capitalized(workspace.state)];
-  // A make that failed says why (#4706), in place of "not joined".
-  const failed = workspace.state === "failed" && workspace.reason ? workspace.reason : null;
-  parts.push(workspace.host ? `linked to ${hosts.find((h) => h.id === workspace.host)?.name ?? "a machine"}` : failed ?? "not joined");
-  if (workspace.cost) parts.push(workspace.cost);
-  return parts.join(" · ");
-}
-
-/**
- * What a workspace with no host says when no host is free to link to it and it gives no ssh
- * destination (#1931): Add as Machine… cannot reach it, so the person is told the other way in.
- */
-export function noHostLine(workspace: MachineInfo, hosts: readonly ControlMachine[]): string | undefined {
-  return !workspace.host && !workspace.ssh && workspace.state !== "failed" && linkableHosts(workspace, hosts).length === 0 ? providerWords.notAHostYet : undefined;
-}
-
-/**
- * Add as Machine… on a workspace no host has (#3365), as the window's: offered when the provider
- * gives an ssh destination, and pressable only while it runs. Answers undefined when it is not
- * offered, else whether it can be pressed and its help line.
- */
-export function addAsMachine(workspace: MachineInfo): { ready: boolean; help: string } | undefined {
-  if (workspace.host || !workspace.ssh || workspace.state === "failed") return undefined;
-  const ready = workspace.state === "running";
-  return { ready, help: ready ? providerWords.addAsMachineHelp : providerWords.startFirst };
-}
-
-/** `alex@127.0.0.1 -p 2222`, as a provider may give it, as ssh takes it in one word (the window's sshDestination). */
-export function sshDestination(destination: string): string {
-  const words = destination.trim().split(/\s+/);
-  if (words.length !== 3 || words[1] !== "-p" || !/^\d+$/.test(words[2]!)) return destination.trim();
-  return `ssh://${words[0]}:${Number(words[2])}`;
-}
-
-/** Whether a host named `hostName` may be this workspace (MachineInfo.mayBe, #976). */
-export function mayBe(workspace: MachineInfo, hostName: string): boolean {
-  const host = hostName.toLowerCase();
-  if (workspace.ssh && workspace.ssh.toLowerCase() === host) return true;
-  const name = workspace.name.toLowerCase();
-  if (!name) return false;
-  return host === name || `.${host}.`.includes(`.${name}.`);
-}
-
-/**
- * The hosts Link to Machine can offer for a workspace no host has: those that run agents and
- * are linked to none, the ones that may be it by name first.
- */
-export function linkableHosts(workspace: MachineInfo, hosts: readonly ControlMachine[]): ControlMachine[] {
-  if (workspace.host) return [];
-  const free = hosts.filter((h) => !h.workspace);
-  return [...free.filter((h) => mayBe(workspace, h.name)), ...free.filter((h) => !mayBe(workspace, h.name))];
+/** How many machines a provider lists, on its card (#7785), as the window's MachineProviderWords.machineCount. */
+export function machineCount(count: number): string {
+  return count === 0 ? "No machines" : count === 1 ? "1 machine, in Machines" : `${count} machines, in Machines`;
 }
 
 /** The window's Stop when idle choices, in minutes; 0 is Never. */
@@ -354,13 +292,6 @@ export const idleChoices: readonly { minutes: number; label: string }[] = [
   { minutes: 60, label: "After 1 hour" },
   { minutes: 120, label: "After 2 hours" },
 ];
-
-/** A Stop when idle choice as a linked machine's row says it, standing alone (#3729). */
-export function idleRowWords(minutes: number): string {
-  const choice = idleChoices.find((c) => c.minutes === minutes);
-  if (!minutes) return "Never stop when idle";
-  return `Stop ${choice ? choice.label.toLowerCase() : `after ${minutes} minutes`} idle`;
-}
 
 /**
  * "Kept awake while it works; GitHub stops it 240 minutes after that." (#4803;
