@@ -31,7 +31,7 @@ var (
 )
 
 func requestWaitWords(id wire.UUID) string {
-	return fmt.Sprintf("Call wait_for_event with `"+`{"events": ["request.answered", "request.dropped"], "where": {"request": %q}, "until_minutes": 60}`+"`", id)
+	return fmt.Sprintf("Wait with wait_for_event using `"+`{"events": ["request.answered", "request.dropped"], "where": {"request": %q}, "until_minutes": 60}`+"`", id)
 }
 
 type requestStore struct {

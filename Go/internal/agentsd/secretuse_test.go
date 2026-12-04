@@ -18,7 +18,7 @@ func TestApprovalRepliesGiveValidWaitArguments(t *testing.T) {
 	} {
 		t.Run(string(use), func(t *testing.T) {
 			reply := secretUseWords(wire.RequestSecretUse{Use: use, Name: "example", Place: "example"}, id)
-			_, rest, _ := strings.Cut(reply, "Call wait_for_event with `")
+			_, rest, _ := strings.Cut(reply, "Wait with wait_for_event using `")
 			payload, _, _ := strings.Cut(rest, "`")
 			var args map[string]json.RawMessage
 			if err := json.Unmarshal([]byte(payload), &args); err != nil {
