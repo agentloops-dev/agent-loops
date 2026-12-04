@@ -713,6 +713,12 @@ const maxPage = 500
 
 func (d *Daemon) transcript(r wire.TranscriptRequest) (wire.TranscriptPage, error) {
 	if !d.Store.Has(r.AgentID) {
+		// A start that waits for a place (agents/list shows it queued) has no transcript
+		// yet: it is an empty page, so a client can follow it until it runs with the same
+		// ID (#8342).
+		if d.findAdmissionStart(r.AgentID) != nil {
+			return wire.TranscriptPage{Entries: []wire.TranscriptEntry{}}, nil
+		}
 		return wire.TranscriptPage{}, &Error{Code: CodeNoSuchAgent, Message: "no agent " + string(r.AgentID)}
 	}
 	if r.Limit < 0 || r.Before != nil && *r.Before < 0 || r.From != nil && *r.From < 0 {

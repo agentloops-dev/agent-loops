@@ -27,8 +27,8 @@ import (
 	"github.com/agentloops-dev/agent-loops/Go/internal/controlplane/store"
 	"github.com/agentloops-dev/agent-loops/Go/internal/controlplane/web"
 	"github.com/agentloops-dev/agent-loops/Go/internal/controlplane/webpush"
-	"github.com/agentloops-dev/agent-loops/Go/internal/lineage"
 	"github.com/agentloops-dev/agent-loops/Go/internal/leadtargets"
+	"github.com/agentloops-dev/agent-loops/Go/internal/lineage"
 	"github.com/agentloops-dev/agent-loops/Go/internal/sessionadmission"
 	"github.com/agentloops-dev/agent-loops/Go/wire"
 )
@@ -1257,6 +1257,9 @@ func (m *Methods) hostRowWithLabels(h records.MachineRecord, labels, automatic [
 		Owner: optional(m.s.ownerOf(h.ID))}
 	row.Roles = machineRoles(h)
 	row.Group, row.Environment = h.Group, h.Environment
+	machineOS, machineArch := h.OSArch()
+	row.Os, row.Arch = optional(wire.MachineOS(machineOS)), optional(wire.MachineArch(machineArch))
+	row.Provider = optional(machineProvider(h))
 	if raw, ok := h.Extra["implementation"]; ok {
 		var impl string
 		// An implementation that is not a string is not said.
@@ -1679,6 +1682,13 @@ func (m *Methods) HostSaid(host, method string, params json.RawMessage) (any, er
 			return nil, err
 		}
 		return m.s.busLeaseCall(ctx, host, lease, time.Now())
+	case wire.CallBusWant.Name:
+		// Wanted polls (#8311): the polls this machine cannot make, for another to make.
+		want, err := require[wire.BusWant](params, "BusWant")
+		if err != nil {
+			return nil, err
+		}
+		return m.s.busWantCall(ctx, host, want, time.Now())
 	case wire.CallBusSubscribe.Name:
 		sub, err := require[wire.BusSubscribe](params, "BusSubscribe")
 		if err != nil {
@@ -2034,6 +2044,7 @@ func (m *Methods) hello(ctx context.Context, host string, hello wire.MachineHell
 func applyHello(record *records.MachineRecord, hello wire.MachineHello) {
 	record.Version = hello.Version
 	record.Platform = hello.Platform
+	record.SetOSArch(hello.Os, hello.Arch)
 	mid := hello.MachineID
 	record.MachineID = &mid
 	if hello.Name != nil {

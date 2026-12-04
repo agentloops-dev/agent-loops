@@ -824,6 +824,43 @@
       }
     },
     {
+      "name": "bus/want",
+      "x-capability": "events.relay/1",
+      "description": "A machine, on its channel 0 (#8311, spec 8311-forge-events-on-every-machine): the polls it cannot make itself, as its server wants a sign-in here, for another machine of the person to make. It stands by on each, never takes its lease, and is told who holds it. The control plane passes the wants on (bus/wanted) and delivers the events of each poll to the machines that want it (bus/deliver).",
+      "paramStructure": "by-name",
+      "params": [
+        {
+          "name": "params",
+          "required": true,
+          "schema": {
+            "$ref": "schema/workflows.schema.json#/definitions/BusWant"
+          }
+        }
+      ],
+      "result": {
+        "name": "result",
+        "schema": {
+          "$ref": "schema/workflows.schema.json#/definitions/BusWantAnswer"
+        }
+      }
+    },
+    {
+      "name": "bus/wanted",
+      "x-capability": "events.relay/1",
+      "description": "To a machine, on its channel 0, which only the control plane writes (#8311): every poll the person's other machines want (bus/want), in place of the list before. A machine with a folder of the same project and a server of the same name polls it, as for a wait of its own.",
+      "x-notification": true,
+      "paramStructure": "by-name",
+      "params": [
+        {
+          "name": "params",
+          "required": true,
+          "schema": {
+            "$ref": "schema/workflows.schema.json#/definitions/BusWanted"
+          }
+        }
+      ]
+    },
+    {
       "name": "clients/announce",
       "x-capability": "clients/1",
       "description": "On a pairing connection, before any other.",

@@ -421,6 +421,10 @@ final class AgentsAppDelegate: NSObject, NSApplicationDelegate {
         ScratchWindowFrames.start()
     }
 
+    @MainActor func applicationDidFinishLaunching(_ notification: Notification) {
+        BackgroundStartShortcut.shared.start()
+    }
+
     @MainActor func applicationDockMenu(_ sender: NSApplication) -> NSMenu? {
         guard let model = Self.model, model.openFolderWindow != nil else { return nil }
         let menu = NSMenu()

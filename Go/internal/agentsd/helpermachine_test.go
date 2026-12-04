@@ -311,3 +311,83 @@ func TestStartSessionOnAutoStartsWhereTheControlPlanePicks(t *testing.T) {
 		t.Fatalf("%+v", starts)
 	}
 }
+
+// start_session with machine "auto" and os (#8196): the os goes to the control plane in its
+// one form (macos is darwin), a pick whose os does not match (an older control plane) is
+// refused, Auto's noOS words refuse, and os without machine auto is refused before any ask.
+func TestStartSessionOnAutoWithOS(t *testing.T) {
+	t.Parallel()
+
+	d, c := start(t, t.TempDir())
+	defer d.Shutdown()
+	dir := projectFolder(t, "p-app")
+	a := seeded(t, d, dir, func(a *wire.Agent) { a.State, a.EndedReason, a.RuntimeID = wire.AgentStateRunning, nil, "claude" })
+	var mu sync.Mutex
+	var pick wire.AutoMachinePick
+	var asked []wire.AutoMachineRequest
+	starts := 0
+	d.SetControlAsk(func(_ context.Context, method string, params any) (json.RawMessage, error) {
+		call, _ := params.(wire.MachineWorkspaceCall)
+		b, _ := json.Marshal(call.Params)
+		mu.Lock()
+		defer mu.Unlock()
+		switch call.Method {
+		case "machines/previewStart":
+			var r wire.AutoMachineRequest
+			mustUnmarshal(t, b, &r)
+			asked = append(asked, r)
+			return json.Marshal(pick)
+		case "machines/projectFolders":
+			return json.Marshal(wire.ProjectFolders{Machines: []wire.ProjectMachineFolders{
+				{Machine: "h-mini", MachineName: "Mac mini", Folders: []string{"/home/me/app"}}}})
+		case "machines/startSession":
+			starts++
+			return json.RawMessage(`"11111111-2222-3333-4444-555555555555"`), nil
+		}
+		return nil, &controllink.AskError{Code: -32010, Message: "Dragon Rider can’t ask that of the control plane."}
+	})
+	c.call(t, 2, "folders/setHelperLimits", map[string]any{"folder": "file://" + dir + "/", "limits": map[string]any{"agentsMayStartOnMachines": true}})
+	m := appClient(t, d, a.ID)
+	m.post("initialize", map[string]any{}, 1)
+
+	picked := func(os *wire.MachineOS) wire.AutoMachinePick {
+		ref, name, text, tier := wire.MachineRef("h-mini"), "Mac mini", "Auto chose Mac mini: least busy.", wire.CapacityLevelOk
+		return wire.AutoMachinePick{Machine: &ref, MachineName: &name, Tier: &tier, Text: &text, Os: os}
+	}
+	darwin := wire.MachineOS(wire.OSDarwin)
+	noOS, noOSText := wire.AutoMachineNoneNoOS, "No Windows machine has this project. The machines that have it run macOS only."
+	for i, tc := range []struct {
+		pick    wire.AutoMachinePick
+		machine string
+		os      string
+		want    string
+		fails   bool
+	}{
+		{picked(&darwin), "auto", "macos", "Auto chose Mac mini: least busy. Started ", false},
+		{picked(nil), "auto", "linux", "Nothing was started: this control plane cannot pick a machine by OS yet.", true},
+		{wire.AutoMachinePick{None: &noOS, Text: &noOSText}, "auto", "windows", "Nothing was started: " + noOSText, true},
+		{picked(&darwin), "Mac mini", "darwin", "Nothing was started: os goes with machine auto only", true},
+		{picked(&darwin), "", "darwin", "Nothing was started: os goes with machine auto only", true},
+		{picked(&darwin), "auto", "beos", "Nothing was started: \"beos\" is not an OS Auto knows.", true},
+	} {
+		mu.Lock()
+		pick = tc.pick
+		mu.Unlock()
+		args := map[string]any{"prompt": "Check it", "os": tc.os}
+		if tc.machine != "" {
+			args["machine"] = tc.machine
+		}
+		text, isErr := m.tool(10+i, "start_session", args)
+		if !strings.HasPrefix(text, tc.want) || isErr != tc.fails {
+			t.Fatalf("%d: %v %q", i, isErr, text)
+		}
+	}
+	mu.Lock()
+	defer mu.Unlock()
+	if len(asked) != 3 || asked[0].Os == nil || *asked[0].Os != wire.OSDarwin || *asked[1].Os != wire.OSLinux {
+		t.Fatalf("%+v", asked)
+	}
+	if starts != 1 {
+		t.Fatalf("started %d", starts)
+	}
+}

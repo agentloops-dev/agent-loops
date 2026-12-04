@@ -628,7 +628,7 @@ struct StatusIcon: View {
     var outcome: WorkOutcome?
     /// The app will carry it on by itself (`Agent.isWaiting`): Waiting, not Blocked.
     var isWaiting = false
-    /// A turn that ended cleanly, was asked how it went, and still said nothing.
+    /// A finished turn that was asked how it went and gave no report.
     var isUnaccountedFor = false
     /// Why it stopped, where it did, in `EndedReason`'s words.
     var ending: String?

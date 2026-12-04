@@ -139,7 +139,7 @@ func machinesThroughThePages(t *testing.T, list func(map[string]any) wire.Machin
 func assertLinuxAtTenFilter(t *testing.T, page wire.MachineList) {
 	t.Helper()
 	for _, m := range page.Machines {
-		if m.Version != "0.10.0" || len(m.Platform) < 5 || m.Platform[:5] != "linux" {
+		if m.Version != "0.10.0" || m.Os == nil || *m.Os != wire.MachineOS(wire.OSLinux) {
 			t.Fatalf("%+v passed os=linux version=0.10.0", m)
 		}
 	}
@@ -176,7 +176,8 @@ func TestMachineLabelsAreSetByAPersonAndFiltered(t *testing.T) {
 	var ids []string
 	for _, row := range all.Machines {
 		ids = append(ids, string(row.ID))
-		if len(row.AutoLabels) == 0 || row.AutoLabels[0][:3] != "os=" {
+		// A platform that names no os gives no os label (#8195).
+		if row.Os != nil && (len(row.AutoLabels) == 0 || row.AutoLabels[0][:3] != "os=") {
 			t.Fatalf("%s has no os label: %v", row.Name, row.AutoLabels)
 		}
 	}
@@ -211,6 +212,77 @@ func TestMachineLabelsAreSetByAPersonAndFiltered(t *testing.T) {
 		}
 		if e := callError(t, window, "", "machines/setLabels", map[string]any{"machines": ids[:1], "add": []string{bad}}); e == "" {
 			t.Fatalf("%q was taken", bad)
+		}
+	}
+}
+
+// os, arch and provider are fields of a machine (#8195): read from an older host's platform,
+// filtered with macos as darwin and unknown as not known, counted, sorted, and the labels
+// runs-on: matches derived from them.
+func TestMachinesListHasOSArchAndProviderFields(t *testing.T) {
+	t.Parallel()
+	st := store.NewMemory()
+	if err := SeedFakeMachines(context.Background(), st, 70); err != nil {
+		t.Fatal(err)
+	}
+	p := startPlane(t, st, controllink.NewPrivateKey())
+	_, window := p.client("Window")
+	list := func(q map[string]any) wire.MachineList {
+		t.Helper()
+		var page wire.MachineList
+		if err := json.Unmarshal(call(t, window, "", "machines/list", q), &page); err != nil {
+			t.Fatal(err)
+		}
+		return page
+	}
+	all := list(map[string]any{"limit": 200})
+	byID := map[string]wire.ControlMachine{}
+	for _, m := range all.Machines {
+		byID[string(m.ID)] = m
+	}
+	// fake-0004 is "macOS arm64", fake-0005 "Linux x86-64" (a real Go host), fake-0006 "Plan9".
+	for id, want := range map[string][2]string{"fake-0004": {"darwin", "arm64"}, "fake-0005": {"linux", "amd64"},
+		"fake-0003": {"windows", "amd64"}, "fake-0006": {"", ""}} {
+		if m := byID[id]; string(deref(m.Os)) != want[0] || string(deref(m.Arch)) != want[1] {
+			t.Fatalf("%s (%s): os %v arch %v, want %v", id, m.Platform, m.Os, m.Arch, want)
+		}
+	}
+	if labels := byID["fake-0005"].AutoLabels; !hasLabel(labels, "arch=amd64") || !hasLabel(labels, "os=linux") {
+		t.Fatalf("Linux x86-64 labels %v", labels)
+	}
+	if labels := byID["fake-0006"].AutoLabels; len(labels) != 0 {
+		t.Fatalf("a machine with no known os has labels %v", labels)
+	}
+
+	darwin := list(map[string]any{"os": "darwin", "limit": 200})
+	if macos := list(map[string]any{"os": "macOS", "limit": 200}); macos.Total != darwin.Total || darwin.Total == 0 {
+		t.Fatalf("os macOS matched %d, darwin %d", macos.Total, darwin.Total)
+	}
+	if byLabel := list(map[string]any{"labels": []string{"os=macos"}, "limit": 200}); byLabel.Total != darwin.Total {
+		t.Fatalf("label os=macos matched %d, darwin %d", byLabel.Total, darwin.Total)
+	}
+	unknown := list(map[string]any{"os": "unknown", "limit": 200})
+	if unknown.Total != 10 || darwin.Counts.Os["unknown"] != 10 || darwin.Counts.Os["linux"] == 0 {
+		t.Fatalf("unknown os: %d, counts %v", unknown.Total, darwin.Counts.Os)
+	}
+	amd := list(map[string]any{"arch": "x86_64", "os": "linux", "limit": 200})
+	for _, m := range amd.Machines {
+		if m.Arch == nil || *m.Arch != "amd64" || m.Os == nil || *m.Os != "linux" {
+			t.Fatalf("%s passed os=linux arch=amd64", m.ID)
+		}
+	}
+	if amd.Total == 0 || amd.Counts.Arch["arm64"] == 0 || amd.Counts.Arch["amd64"] != amd.Total {
+		t.Fatalf("arch: %d, counts %v", amd.Total, amd.Counts.Arch)
+	}
+
+	// Sorted by os, a to z, the unknown last.
+	byOS := list(map[string]any{"sort": "os", "limit": 200})
+	if first, last := byOS.Machines[0], byOS.Machines[len(byOS.Machines)-1]; first.Os == nil || *first.Os != "darwin" || last.Os != nil {
+		t.Fatalf("os sort: first %v, last %v", first.Os, last.Os)
+	}
+	for _, sort := range []string{"arch", "provider"} {
+		if page := list(map[string]any{"sort": sort, "limit": 5}); len(page.Machines) != 5 {
+			t.Fatalf("sort %s: %d rows", sort, len(page.Machines))
 		}
 	}
 }

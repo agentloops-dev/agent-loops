@@ -251,7 +251,9 @@ type Service struct {
 	// test's stand-in. groupRuns is the member installs this copy runs.
 	groupInstaller MachineGroupInstaller
 	groupRuns      groupRuns
-	// groupSync keeps one list or link of a group at a time.
+	// groupList keeps provider listings in order. Take it before groupSync.
+	groupList sync.Mutex
+	// groupSync serializes group updates and their effects on machines.
 	groupSync sync.Mutex
 	// The other copies over this store, and the leases (US3); nil for a single copy.
 	mesh *mesh
@@ -2268,6 +2270,7 @@ func (s *Service) spendHostCode(ctx context.Context, id string, stored *storedCo
 	// The machine is the person's who made the code (FR-017).
 	record := records.MachineRecord{ID: host, Name: a.Name, PublicKey: a.PublicKey, Platform: a.Platform,
 		Version: a.Version, MachineID: &mid, Owner: stored.Owner, Expires: s.newExpiry(), Roles: roles}
+	record.SetOSArch(a.Os, a.Arch)
 	if deref(a.Implementation) != "" {
 		impl, _ := json.Marshal(*a.Implementation)
 		record.Extra = records.Extra{"implementation": impl}
