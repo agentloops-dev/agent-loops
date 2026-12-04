@@ -184,7 +184,7 @@ func TestOnAskWaitWaitsForAnAnswerFromAnyClient(t *testing.T) {
 func TestTimeoutEndsWithExitFourAndLeavesTheSession(t *testing.T) {
 	f, _ := hostFake(t, []step{{state: wire.AgentStateRunning}})
 	_, err := printRun(t, f, options{print: true, timeout: 30 * time.Millisecond})
-	if codeOf(err) != exitTimedOut || !strings.Contains(err.Error(), "loops -r ab12cd") {
+	if codeOf(err) != exitTimedOut || !strings.Contains(err.Error(), "dragon -r ab12cd") {
 		t.Fatalf("exit %d: %v", codeOf(err), err)
 	}
 	for _, c := range f.calls {

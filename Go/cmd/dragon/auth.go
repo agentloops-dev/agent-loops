@@ -20,7 +20,7 @@ func init() {
 			Short: "pair this terminal, forget it, or see its state",
 			Args:  cobra.ArbitraryArgs,
 			RunE: func(cmd *cobra.Command, args []string) error {
-				return &exit{code: exitError, msg: "loops auth <login|logout|status>"}
+				return &exit{code: exitError, msg: "dragon auth <login|logout|status>"}
 			},
 		}
 		auth.AddCommand(&cobra.Command{
@@ -28,7 +28,7 @@ func init() {
 			Short: "pair this terminal with a control plane; with no code, through Dragon Rider on this Mac",
 			Args: func(cmd *cobra.Command, args []string) error {
 				if len(args) > 1 {
-					return &exit{code: exitError, msg: "loops auth login '<code>'"}
+					return &exit{code: exitError, msg: "dragon auth login '<code>'"}
 				}
 				return nil
 			},
@@ -59,12 +59,12 @@ func init() {
 	})
 }
 
-// authLoginFromApp is loops auth login with no code: through Dragon Rider on this Mac (#6875).
+// authLoginFromApp is dragon auth login with no code: through Dragon Rider on this Mac (#6875).
 func authLoginFromApp(ctx context.Context, say io.Writer) error {
 	err := pairFromApp(ctx, say)
 	if errors.Is(err, errNoApp) {
 		return &exit{code: exitError, msg: "Dragon Rider is not running on this Mac, so it cannot pair this terminal.\n" +
-			"Open it and run this again, or get a code in Settings ▸ Devices, then: loops auth login '<code>'"}
+			"Open it and run this again, or get a code in Settings ▸ Devices, then: dragon auth login '<code>'"}
 	}
 	return err
 }
@@ -137,7 +137,7 @@ func authLogout(ctx context.Context, say io.Writer, o options) error {
 	// not answer, the pairing goes here all the same, and its Devices list still shows it.
 	forgot := controllink.ForgetSelf(ctx, m) == nil
 	if err := lockKeys.remove(m.Client); err != nil {
-		fmt.Fprintf(say, "loops: could not remove this terminal's machine lock key: %v\n", err)
+		fmt.Fprintf(say, "dragon: could not remove this terminal's machine lock key: %v\n", err)
 	}
 	h.remove(u)
 	if err := h.write(); err != nil {

@@ -20,7 +20,7 @@ func init() {
 			Short: "folders this machine has",
 			Args:  cobra.ArbitraryArgs,
 			RunE: func(cmd *cobra.Command, args []string) error {
-				return &exit{code: exitError, msg: "loops folders add [dir]"}
+				return &exit{code: exitError, msg: "dragon folders add [dir]"}
 			},
 		}
 		folders.AddCommand(&cobra.Command{

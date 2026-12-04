@@ -68,7 +68,7 @@ func (p *lockPlane) Call(_ context.Context, host, method string, params any) (js
 		out = wire.Lock{Person: "sam", Entries: append([]wire.LockEntry(nil), p.entries...)}
 	case wire.CallLockJoin.Name:
 		j := params.(wire.LockJoin)
-		p.row = &wire.LockJoinRequest{Request: "r1", Client: "LOOPS", Name: "loops on box", Key: j.Key, Commitment: j.Commitment,
+		p.row = &wire.LockJoinRequest{Request: "r1", Client: "LOOPS", Name: "dragon on box", Key: j.Key, Commitment: j.Commitment,
 			Expires: wire.DateOf(time.Now().Add(time.Minute))}
 		// The signer presses Compare Digits: its nonce.
 		p.row.Nonce = bytes.Repeat([]byte{7}, machinelock.NonceSize)
@@ -184,7 +184,7 @@ func TestATerminalThatIsNotApprovedSaysWhat(t *testing.T) {
 func TestAMachinesRefusalSaysWhatToDoInATerminal(t *testing.T) {
 	refused := fmt.Errorf(`{"code":-32104,"message":"This machine takes requests only from your devices: the request is not signed by one of them. Open Dragon Rider on this device again; if it asks to join, approve it on another of your devices."}`)
 	err := unreachable("Sam's MacBook", refused)
-	if strings.Contains(err.Error(), "Open Dragon Rider") || !strings.Contains(err.Error(), "loops auth status") || !strings.Contains(err.Error(), "Sam's MacBook") {
+	if strings.Contains(err.Error(), "Open Dragon Rider") || !strings.Contains(err.Error(), "dragon auth status") || !strings.Contains(err.Error(), "Sam's MacBook") {
 		t.Fatalf("the refusal: %v", err)
 	}
 }

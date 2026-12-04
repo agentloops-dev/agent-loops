@@ -35,7 +35,7 @@ func newApp(ctx context.Context, out io.Writer) *app {
 // any words that are not a command are the prompt, as they were with the hand parser.
 func (a *app) root() *cobra.Command {
 	r := &cobra.Command{
-		Use:           `loops ["prompt"]`,
+		Use:           `dragon ["prompt"]`,
 		Short:         "Dragon Rider on the command line",
 		SilenceUsage:  true,
 		SilenceErrors: true,
@@ -56,7 +56,7 @@ func (a *app) root() *cobra.Command {
 	r.SetOut(a.out)
 	r.SetErr(a.err)
 	r.SetFlagErrorFunc(func(cmd *cobra.Command, err error) error {
-		return &exit{code: exitError, msg: err.Error() + "\nSee: loops --help"}
+		return &exit{code: exitError, msg: err.Error() + "\nSee: dragon --help"}
 	})
 	r.CompletionOptions.DisableDefaultCmd = true
 	r.SetHelpFunc(func(cmd *cobra.Command, args []string) {
@@ -72,7 +72,7 @@ func (a *app) root() *cobra.Command {
 	flags.StringVar(&a.o.runtime, "runtime", "", "the runtime a new session starts on (Auto by default)")
 	flags.StringVar(&a.o.mode, "mode", "", "the permission a new session starts at: plan, ask, approve-for-me or bypass-permissions")
 	flags.BoolVarP(&a.o.print, "print", "p", false, "start here, follow the turn, print the last reply")
-	flags.BoolVar(&a.o.noInput, "no-input", false, "do not prompt for a session; bare loops needs a terminal")
+	flags.BoolVar(&a.o.noInput, "no-input", false, "do not prompt for a session; bare dragon needs a terminal")
 	flags.BoolVar(&a.o.detach, "detach", false, "start a session here, print its id and exit")
 	flags.BoolVar(&a.o.json, "json", false, "one JSON object per line: the session first, the end last")
 	flags.StringVar(&a.o.onAsk, "on-ask", "", "a card waits: wait on any client, or fail with exit 3")
@@ -103,7 +103,7 @@ func parse(args []string) (options, []string, error) {
 	a := newApp(context.Background(), io.Discard)
 	r := a.root()
 	if err := r.ParseFlags(args); err != nil {
-		return options{}, nil, &exit{code: exitError, msg: err.Error() + "\nSee: loops --help"}
+		return options{}, nil, &exit{code: exitError, msg: err.Error() + "\nSee: dragon --help"}
 	}
 	return a.o, r.Flags().Args(), nil
 }
@@ -114,8 +114,8 @@ func helpText(c *cobra.Command) string {
 	b.WriteString("Dragon Rider on the command line. Works in the folder of this directory.\n\n")
 	b.WriteString("USAGE\n")
 	if c == c.Root() {
-		b.WriteString("  loops [\"prompt\"]            choose a recent session in this folder, or start one\n")
-		b.WriteString("  loops <command> [flags]     run one of the commands below\n\n")
+		b.WriteString("  dragon [\"prompt\"]            choose a recent session in this folder, or start one\n")
+		b.WriteString("  dragon <command> [flags]     run one of the commands below\n\n")
 	} else {
 		fmt.Fprintf(&b, "  %s%s\n\n", c.CommandPath(), strings.TrimPrefix(c.Use, c.Name()))
 		fmt.Fprintf(&b, "%s\n\n", c.Short)
@@ -134,11 +134,11 @@ func helpText(c *cobra.Command) string {
 	b.WriteString(c.Root().PersistentFlags().FlagUsages())
 	if c == c.Root() {
 		b.WriteString("\nEXAMPLES\n")
-		b.WriteString("  $ loops \"fix the flaky test\"\n")
-		b.WriteString("  $ loops sessions list --all\n")
-		b.WriteString("  $ loops sessions create --detach \"Fix the login redirect\"\n")
-		b.WriteString("  $ loops -p \"summarise the diff\" --on-ask=fail\n\n")
-		b.WriteString("Run 'loops <command> --help' for more.\n")
+		b.WriteString("  $ dragon \"fix the flaky test\"\n")
+		b.WriteString("  $ dragon sessions list --all\n")
+		b.WriteString("  $ dragon sessions create --detach \"Fix the login redirect\"\n")
+		b.WriteString("  $ dragon -p \"summarise the diff\" --on-ask=fail\n\n")
+		b.WriteString("Run 'dragon <command> --help' for more.\n")
 	}
 	return b.String()
 }

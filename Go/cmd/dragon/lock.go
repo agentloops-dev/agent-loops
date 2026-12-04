@@ -2,7 +2,7 @@ package main
 
 // The machine lock (#6563, specs/3399-machine-lock): a machine that holds its person's lock
 // takes calls only from that person's devices, each on a channel that a key of the lock
-// opened (lock/hello). loops has a key of its own for each pairing (lockkey.go), reads the
+// opened (lock/hello). dragon has a key of its own for each pairing (lockkey.go), reads the
 // lock from the control plane and checks it against the head it pinned, and asks to join
 // when the lock does not name its key yet: it prints the six digits, and another of the
 // person's devices compares them and approves. Then every call to a machine goes on a
@@ -70,7 +70,7 @@ func clientLock(ctx context.Context, c caller, notes <-chan controllink.Note, m 
 		return nil, nil
 	case joinFail:
 		return nil, &exit{code: exitAsked, msg: "This terminal is not one of your devices yet, so your machines refuse it.\n" +
-			"Run any loops command without --on-ask=fail to ask to join, and approve it on another of your devices."}
+			"Run any dragon command without --on-ask=fail to ask to join, and approve it on another of your devices."}
 	}
 	if state, err = join(ctx, c, notes, m, h, key, say); err != nil {
 		return nil, err
@@ -265,16 +265,16 @@ func (j *joining) ended(result string) error {
 	if result == "denied" {
 		why = "another of your devices said no"
 	}
-	return &exit{code: exitError, msg: fmt.Sprintf("This terminal did not join your machine lock: %s.\nTo ask again, run: loops auth status", why)}
+	return &exit{code: exitError, msg: fmt.Sprintf("This terminal did not join your machine lock: %s.\nTo ask again, run: dragon auth status", why)}
 }
 
-// pairedName is the name this terminal pairs with: "loops on <host name>".
+// pairedName is the name this terminal pairs with: "dragon on <host name>".
 func pairedName() string {
 	hostname, _ := os.Hostname()
 	if hostname == "" {
-		return "loops"
+		return "dragon"
 	}
-	return "loops on " + hostname
+	return "dragon on " + hostname
 }
 
 // notInLock says err is a machine's refusal of a call that no key of the lock vouched for.
@@ -284,5 +284,5 @@ func notInLock(err error) bool { return controllink.FailureCode(err) == wire.Fai
 // words are for an app ("Open Dragon Rider on this device again").
 func lockRefusal(what string, err error) error {
 	return &exit{code: exitError, msg: fmt.Sprintf("%s takes requests only from your devices, and refused this terminal.\n"+
-		"Run loops auth status to ask to join your machine lock, then approve it on another of your devices.", what) + debugLine(err)}
+		"Run dragon auth status to ask to join your machine lock, then approve it on another of your devices.", what) + debugLine(err)}
 }

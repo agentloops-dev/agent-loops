@@ -62,7 +62,7 @@ func TestFoldersAddRefusalChangesNothing(t *testing.T) {
 func TestFoldersAddNeedsPairing(t *testing.T) {
 	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
 	err := run(t.Context(), []string{"folders", "add"}, &bytes.Buffer{})
-	if codeOf(err) != exitNotPair || !strings.Contains(err.Error(), "loops auth login '<code>'") {
+	if codeOf(err) != exitNotPair || !strings.Contains(err.Error(), "dragon auth login '<code>'") {
 		t.Fatalf("not paired: %v", err)
 	}
 }

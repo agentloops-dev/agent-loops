@@ -14,9 +14,9 @@ import (
 
 // A terminal's key in its person's machine lock (#6563): one for each pairing, by the client
 // id the control plane knows it by, so a new pairing is a new device. On a Mac it is in the
-// Keychain (lockkey_darwin.go), where only loops reads it; elsewhere, and with
+// Keychain (lockkey_darwin.go), where only dragon reads it; elsewhere, and with
 // LOOPS_KEY_FILES=1 (a pairing copied to CI), a file of mode 0600 under
-// ~/.config/loops/lock-keys. The key is P-256, kept as its raw 32-byte scalar.
+// ~/.config/dragon/lock-keys. The key is P-256, kept as its raw 32-byte scalar.
 
 // lockKeyStore keeps the keys; a test replaces lockKeys with files under its own folder.
 type lockKeyStore interface {
@@ -39,12 +39,12 @@ func lockKey(m *controllink.ClientMembership) (*ecdsa.PrivateKey, error) {
 	raw, ok, err := lockKeys.load(m.Client)
 	if err != nil {
 		return nil, &exit{code: exitError, msg: fmt.Sprintf("Could not read this terminal's machine lock key (%v).\n"+
-			"Pair again to make a new one: loops auth login '<code>'", err)}
+			"Pair again to make a new one: dragon auth login '<code>'", err)}
 	}
 	if ok {
 		key, err := machinelock.MachineSigner(raw)
 		if err != nil {
-			return nil, &exit{code: exitError, msg: "This terminal's machine lock key is not a key.\nPair again to make a new one: loops auth login '<code>'"}
+			return nil, &exit{code: exitError, msg: "This terminal's machine lock key is not a key.\nPair again to make a new one: dragon auth login '<code>'"}
 		}
 		return key, nil
 	}

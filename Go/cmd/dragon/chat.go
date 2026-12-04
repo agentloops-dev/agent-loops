@@ -17,7 +17,7 @@ import (
 	"github.com/agentloops-dev/agent-loops/Go/wire"
 )
 
-// attachEntries is how many entries loops reads when it attaches (bounds, Stage 3).
+// attachEntries is how many entries dragon reads when it attaches (bounds, Stage 3).
 const attachEntries = 50
 
 // autoRuntime is the runtime a session starts on with no --runtime: Auto picks one, as a
@@ -53,11 +53,11 @@ var terminalAvailable = func() bool {
 	return term.IsTerminal(int(os.Stdin.Fd())) && term.IsTerminal(int(os.Stdout.Fd()))
 }
 
-var errNoTerminal = &exit{code: exitError, msg: `loops needs a terminal to choose a session. Use: loops -c, loops -r <id>, or loops "…"`}
+var errNoTerminal = &exit{code: exitError, msg: `dragon needs a terminal to choose a session. Use: dragon -c, dragon -r <id>, or dragon "…"`}
 
 const pickerPrompt = "Resume a session by its number, or press Enter for a new one: "
 
-// chat is loops, loops "…", loops -c and loops -r (wireframes 1 to 3).
+// chat is dragon, dragon "…", dragon -c and dragon -r (wireframes 1 to 3).
 func chat(ctx context.Context, o options, a chatArgs) error {
 	showStatus(statusWriter(), "Connecting to the control plane…")
 	s, p, err := connect(ctx, &o)
@@ -182,7 +182,7 @@ func runChat(ctx context.Context, c noter, p place, o options, a chatArgs, t ter
 		}
 	case a.pick:
 	case t.keys == nil:
-		return &exit{code: exitError, msg: fmt.Sprintf("%s has no sessions yet, and there is nothing to send.\nStart one: loops \"what this folder needs\"", p.folderName())}
+		return &exit{code: exitError, msg: fmt.Sprintf("%s has no sessions yet, and there is nothing to send.\nStart one: dragon \"what this folder needs\"", p.folderName())}
 	default:
 		f.print(fmt.Sprintf("%s · %s · %s", f.t.st.bold(f.t.st.paint(roleBrand, "Dragon Rider")), p.folderName(), p.machineName()),
 			f.t.st.paint(roleQuiet, "No sessions here yet. Type what this one should do."), "")
@@ -204,7 +204,7 @@ func (f *live) askTheme(ctx context.Context) {
 }
 
 // pick is the session to continue, or nil to start one: -r names one, -c takes the newest,
-// a bare loops asks for a number, and a prompt alone starts a new one. others counts the
+// a bare dragon asks for a number, and a prompt alone starts a new one. others counts the
 // folder's other sessions on the first page; it is -1 when the page was full, so there are more.
 func (f *live) pick(ctx context.Context, a chatArgs) (*wire.Agent, int, error) {
 	if a.pick {
@@ -294,7 +294,7 @@ func (f *live) pickRecent(ctx context.Context) (*wire.Agent, int, error) {
 	}
 }
 
-// find is the session -r names: an id or the start of one (as loops sessions list shows it), or a
+// find is the session -r names: an id or the start of one (as dragon sessions list shows it), or a
 // title, whole or a part that only one has.
 func (f *live) find(ctx context.Context, want string) (*wire.Agent, error) {
 	p := f.p
@@ -369,7 +369,7 @@ func match(list []wire.Agent, want string) (*wire.Agent, error) {
 	case 1:
 		return &list[hits[0]], nil
 	case 0:
-		return nil, &exit{code: exitError, msg: fmt.Sprintf("No session %q here.\nSee them: loops sessions list", want)}
+		return nil, &exit{code: exitError, msg: fmt.Sprintf("No session %q here.\nSee them: dragon sessions list", want)}
 	default:
 		ids := shortIDs(list)
 		var names []string
@@ -419,11 +419,11 @@ func (f *live) attach(ctx context.Context, a wire.Agent, others int) error {
 	}
 	switch {
 	case others < 0:
-		line += fmt.Sprintf(" · %d+ other sessions here (loops sessions list)", pageSize-1)
+		line += fmt.Sprintf(" · %d+ other sessions here (dragon sessions list)", pageSize-1)
 	case others == 1:
-		line += " · 1 other session here (loops sessions list)"
+		line += " · 1 other session here (dragon sessions list)"
 	case others > 1:
-		line += fmt.Sprintf(" · %d other sessions here (loops sessions list)", others)
+		line += fmt.Sprintf(" · %d other sessions here (dragon sessions list)", others)
 	}
 	f.print(head, st.paint(roleQuiet, line), "")
 	r, err := f.c.Call(ctx, f.host(), "agents/transcript", wire.TranscriptRequest{AgentID: a.ID, Limit: attachEntries})
@@ -539,7 +539,7 @@ func (f *live) startWith(ctx context.Context, text string, attachments []wire.At
 	st := f.t.st
 	short := shortIDs([]wire.Agent{{ID: id}})[0]
 	f.print(fmt.Sprintf("%s %s · %s · %s · in %s", st.paint(roleDone, "Started"), titleLine(text), short, runtime, f.p.folderName()),
-		st.paint(roleQuiet, "Continue it anywhere: loops -r "+short+", or on any client"), "")
+		st.paint(roleQuiet, "Continue it anywhere: dragon -r "+short+", or on any client"), "")
 	f.since, f.sent, f.working = time.Now(), true, false
 	f.hint()
 	// The first prompt is the session's first entry; it is shown here, so not again.
@@ -783,7 +783,7 @@ func (f *live) leave() {
 	if f.id == "" {
 		return
 	}
-	_, _ = io.WriteString(f.t.out, f.t.st.paint(roleQuiet, "The session goes on. Continue it: loops -r "+f.short())+f.sc.eol())
+	_, _ = io.WriteString(f.t.out, f.t.st.paint(roleQuiet, "The session goes on. Continue it: dragon -r "+f.short())+f.sc.eol())
 }
 
 // key is one key at the prompt.

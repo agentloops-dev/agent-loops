@@ -487,8 +487,8 @@ func TestContinuingShowsTheLastEntriesAndAnswersAWaitingCardInTheTerminal(t *tes
 		t.Fatal("leaving never stops the session")
 	}
 	got := out.String()
-	for _, want := range []string{"Dragon Rider · agent-loops (Alex's MacBook Pro) · claude · opus-5.5", `Continuing "Fix the flaky stop test" · needs you 12 min · 1 other session here (loops sessions list)`,
-		"… 41 earlier entries", "  agent  I want to run: scripts/docs-parts.py", "✓ answered", "  you    and the docs", "The session goes on. Continue it: loops -r c40d11"} {
+	for _, want := range []string{"Dragon Rider · agent-loops (Alex's MacBook Pro) · claude · opus-5.5", `Continuing "Fix the flaky stop test" · needs you 12 min · 1 other session here (dragon sessions list)`,
+		"… 41 earlier entries", "  agent  I want to run: scripts/docs-parts.py", "✓ answered", "  you    and the docs", "The session goes on. Continue it: dragon -r c40d11"} {
 		if !strings.Contains(got, want) {
 			t.Fatalf("no %q in\n%q", want, got)
 		}
@@ -523,7 +523,7 @@ func TestControlCStopsTheTurnAndASecondOneLeaves(t *testing.T) {
 	}
 }
 
-// A bare loops in a script (no terminal, no prompt) on an idle session prints its last
+// A bare dragon in a script (no terminal, no prompt) on an idle session prints its last
 // entries and ends; it waited for ever (#6473). A full first page says the others are more.
 func TestWithNoTerminalAnIdleSessionPrintsItsLastEntriesAndEnds(t *testing.T) {
 	f := newChatFake()
@@ -548,10 +548,10 @@ func TestWithNoTerminalAnIdleSessionPrintsItsLastEntriesAndEnds(t *testing.T) {
 			t.Fatal(err)
 		}
 	case <-time.After(5 * time.Second):
-		t.Fatal("loops with no terminal waited on an idle session")
+		t.Fatal("dragon with no terminal waited on an idle session")
 	}
 	got := out.String()
-	for _, want := range []string{"Tests pass 20 of 20.", "19+ other sessions here (loops sessions list)"} {
+	for _, want := range []string{"Tests pass 20 of 20.", "19+ other sessions here (dragon sessions list)"} {
 		if !strings.Contains(got, want) {
 			t.Fatalf("no %q in\n%s", want, got)
 		}

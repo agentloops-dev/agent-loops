@@ -15,7 +15,7 @@ import (
 	"github.com/agentloops-dev/agent-loops/Go/internal/machinelock"
 )
 
-// hosts is ~/.config/loops/hosts.json (mode 0600): one pairing per control plane, as gh
+// hosts is ~/.config/dragon/hosts.json (mode 0600): one pairing per control plane, as gh
 // keeps one entry per host in ~/.config/gh/hosts.yml. The CLI keeps nothing else.
 //
 // It is not in ~/.agents, on purpose (#6807, as #6800): a pairing is the identity of one
@@ -68,22 +68,43 @@ func (h *hosts) room(text, u string) error {
 		return nil
 	}
 	return &exit{code: exitError, msg: fmt.Sprintf("This terminal is paired with %d control planes, the most it keeps.\n"+
-		"First unpair from one: loops auth logout --control %s", len(h.Hosts), hostOf(h.Hosts[0].URL))}
+		"First unpair from one: dragon auth logout --control %s", len(h.Hosts), hostOf(h.Hosts[0].URL))}
 }
 
-// configDir is $XDG_CONFIG_HOME/loops, else ~/.config/loops.
+// configDir is $XDG_CONFIG_HOME/dragon, else ~/.config/dragon.
 func configDir() string {
 	if d := os.Getenv("XDG_CONFIG_HOME"); d != "" {
-		return filepath.Join(d, "loops")
+		return filepath.Join(d, "dragon")
 	}
 	home, _ := os.UserHomeDir()
-	return filepath.Join(home, ".config", "loops")
+	return filepath.Join(home, ".config", "dragon")
 }
 
 func hostsFile() string { return filepath.Join(configDir(), "hosts.json") }
 
+// Move the directory in one operation so the pairing and its file-based lock keys
+// always arrive together. If another invocation moved it first, use what it moved.
+func migrateConfig() error {
+	dir := configDir()
+	if _, err := os.Lstat(dir); !errors.Is(err, fs.ErrNotExist) {
+		return err
+	}
+	old := filepath.Join(filepath.Dir(dir), "loops")
+	err := os.Rename(old, dir)
+	if err == nil || errors.Is(err, fs.ErrNotExist) {
+		return nil
+	}
+	if info, statErr := os.Stat(dir); statErr == nil && info.IsDir() {
+		return nil
+	}
+	return fmt.Errorf("could not move the terminal pairing to %s: %w", dir, err)
+}
+
 // readHosts reads the file; a missing file is no pairing, not an error.
 func readHosts() (*hosts, error) {
+	if err := migrateConfig(); err != nil {
+		return nil, err
+	}
 	b, err := os.ReadFile(hostsFile())
 	if errors.Is(err, fs.ErrNotExist) {
 		return &hosts{}, nil
@@ -113,7 +134,7 @@ func (h *hosts) write() error {
 	if err != nil {
 		return err
 	}
-	// store-bounds: kind=secret; count=20; size=4KiB a record; age=until-deleted; applied=before a pairing, and loops auth logout deletes it
+	// store-bounds: kind=secret; count=20; size=4KiB a record; age=until-deleted; applied=before a pairing, and dragon auth logout deletes it
 	tmp, err := os.CreateTemp(dir, ".hosts-*.json")
 	if err != nil {
 		return err

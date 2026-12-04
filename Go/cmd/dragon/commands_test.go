@@ -104,7 +104,7 @@ func TestLoopsSlashCommandsBesideTheRuntimes(t *testing.T) {
 		`Renamed to "Slash command check".`,
 		"Session b21e90", "runtime: claude", "model:   Sonnet 5.5", "mode:    approve-for-me", "effort:  High",
 		"folder:  agent-loops", "machine: Alex's MacBook Pro",
-		"loops commands", "/mode [name]", "This runtime's commands", "/compact Compact the conversation",
+		"dragon commands", "/mode [name]", "This runtime's commands", "/compact Compact the conversation",
 		`"nope" is not a mode. Offered: ask, approveForMe.`,
 		"claude · Sonnet 5.5 · approve-for-me · High",
 	} {
@@ -113,7 +113,7 @@ func TestLoopsSlashCommandsBesideTheRuntimes(t *testing.T) {
 		}
 	}
 	if strings.Contains(got, "› /help  compact") || strings.Contains(got, "› /mode edits  compact") {
-		t.Fatal("a loops command is not sent to the runtime too")
+		t.Fatal("a dragon command is not sent to the runtime too")
 	}
 }
 
@@ -197,7 +197,7 @@ func TestCliCommandsNeedASessionExceptHelpAndExit(t *testing.T) {
 		t.Fatal("^D did not leave with no session")
 	}
 	got := out.String()
-	for _, want := range []string{"loops commands", "Start a session to see its runtime's commands."} {
+	for _, want := range []string{"dragon commands", "Start a session to see its runtime's commands."} {
 		if !strings.Contains(got, want) {
 			t.Fatalf("no %q in\n%s", want, got)
 		}

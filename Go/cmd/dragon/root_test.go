@@ -51,7 +51,7 @@ func TestBareLoopsNeedsATerminalToPickASession(t *testing.T) {
 	t.Cleanup(func() { terminalAvailable = old })
 	terminalAvailable = func() bool { return false }
 	err := run(context.Background(), []string{}, &bytes.Buffer{})
-	if err != errNoTerminal || codeOf(err) != exitError || err.Error() != `loops needs a terminal to choose a session. Use: loops -c, loops -r <id>, or loops "…"` {
+	if err != errNoTerminal || codeOf(err) != exitError || err.Error() != `dragon needs a terminal to choose a session. Use: dragon -c, dragon -r <id>, or dragon "…"` {
 		t.Fatalf("no terminal: %v", err)
 	}
 }
@@ -76,7 +76,7 @@ func TestBareLoopsInATerminalStillConnects(t *testing.T) {
 	t.Cleanup(func() { terminalAvailable = old })
 	terminalAvailable = func() bool { return true }
 	err := run(context.Background(), []string{}, &bytes.Buffer{})
-	if codeOf(err) != exitNotPair || !strings.Contains(err.Error(), "loops auth login '<code>'") {
+	if codeOf(err) != exitNotPair || !strings.Contains(err.Error(), "dragon auth login '<code>'") {
 		t.Fatalf("a terminal reaches the pairing check: %v", err)
 	}
 }
@@ -87,8 +87,8 @@ func TestCommandsSayTheirOwnShape(t *testing.T) {
 		help []string
 		msg  string
 	}{
-		{[]string{"auth"}, []string{"auth", "--help"}, "loops auth <login|logout|status>"},
-		{[]string{"folders"}, []string{"folders", "add", "--help"}, "loops folders add [dir]"},
+		{[]string{"auth"}, []string{"auth", "--help"}, "dragon auth <login|logout|status>"},
+		{[]string{"folders"}, []string{"folders", "add", "--help"}, "dragon folders add [dir]"},
 	} {
 		err := run(context.Background(), tc.args, &bytes.Buffer{})
 		if err == nil || !strings.Contains(err.Error(), tc.msg) {
@@ -103,16 +103,16 @@ func TestCommandsSayTheirOwnShape(t *testing.T) {
 
 func TestSessionsCommandsSayTheirShape(t *testing.T) {
 	err := run(context.Background(), []string{"sessions"}, &bytes.Buffer{})
-	if err == nil || !strings.Contains(err.Error(), "loops sessions <list|create|follow>") {
+	if err == nil || !strings.Contains(err.Error(), "dragon sessions <list|create|follow>") {
 		t.Fatalf("sessions: %v", err)
 	}
 	for _, tc := range []struct {
 		args []string
 		want string
 	}{
-		{[]string{"sessions", "list", "--help"}, "loops sessions list"},
-		{[]string{"sessions", "create", "--help"}, `loops sessions create ["prompt"]`},
-		{[]string{"sessions", "follow", "--help"}, "loops sessions follow [<id>]"},
+		{[]string{"sessions", "list", "--help"}, "dragon sessions list"},
+		{[]string{"sessions", "create", "--help"}, `dragon sessions create ["prompt"]`},
+		{[]string{"sessions", "follow", "--help"}, "dragon sessions follow [<id>]"},
 	} {
 		var b bytes.Buffer
 		if err := run(context.Background(), tc.args, &b); err != nil || !strings.Contains(b.String(), tc.want) {

@@ -97,7 +97,7 @@ func TestHostsRefusesAControlPlaneOverTheLimit(t *testing.T) {
 		}
 		h.put(controllink.ClientMembership{Client: "A", URL: u})
 	}
-	if err := h.room("code", "wss://more.example"); codeOf(err) != exitError || !strings.Contains(err.Error(), "loops auth logout --control c0.example") {
+	if err := h.room("code", "wss://more.example"); codeOf(err) != exitError || !strings.Contains(err.Error(), "dragon auth logout --control c0.example") {
 		t.Fatalf("one more: %v", err)
 	}
 	if err := h.room("code", "wss://c3.example"); err != nil {
@@ -189,7 +189,7 @@ func TestLocateFindsTheNearestFolderInOneCall(t *testing.T) {
 		t.Fatalf("not in a folder: %+v %v", p, err)
 	}
 	err = notInFolder(p)
-	want := "/tmp is not in a folder on Alex's MacBook Pro.\nAdd it: loops folders add"
+	want := "/tmp is not in a folder on Alex's MacBook Pro.\nAdd it: dragon folders add"
 	if codeOf(err) != exitNoFolder || err.Error() != want {
 		t.Fatalf("state 6: got %q, want %q", err.Error(), want)
 	}
@@ -328,13 +328,13 @@ c40d11  Fix the flaky stop test              idle     opencode  agent-loops  12 
 	if out.String() != want {
 		t.Fatalf("state 4:\n%s\nwant:\n%s", out.String(), want)
 	}
-	if got := errOut.String(); got != "4 sessions · loops sessions list --all\n" {
+	if got := errOut.String(); got != "4 sessions · dragon sessions list --all\n" {
 		t.Fatalf("state 4 hint: %q", got)
 	}
 	out.Reset()
 	errOut.Reset()
 	printList(&out, &errOut, plain, place{machine: wire.ControlMachine{ID: "h1", Name: "Alex's MacBook Pro"}, folder: "file:///src/new-thing"}, nil, false, false, now)
-	if out.String() != "" || errOut.String() != "No sessions in new-thing.\nStart one: loops \"what this folder needs\"\n" {
+	if out.String() != "" || errOut.String() != "No sessions in new-thing.\nStart one: dragon \"what this folder needs\"\n" {
 		t.Fatalf("state 5: %q %q", out.String(), errOut.String())
 	}
 }
@@ -343,7 +343,7 @@ func TestSessionsListPageCutHintGoesToStderr(t *testing.T) {
 	now := time.Now()
 	var out, errOut bytes.Buffer
 	printList(&out, &errOut, plain, place{machine: wire.ControlMachine{ID: "h1"}, folder: "file:///src/x"}, agents(pageSize+2, now), true, false, now)
-	if got := errOut.String(); got != "22 of many · loops sessions list --all\n" {
+	if got := errOut.String(); got != "22 of many · dragon sessions list --all\n" {
 		t.Fatalf("page cut: %q", got)
 	}
 	if !strings.Contains(out.String(), "TITLE") || !strings.Contains(out.String(), "00000015") {
@@ -372,7 +372,7 @@ func TestNotPairedExitsFive(t *testing.T) {
 	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
 	for _, args := range [][]string{{"sessions", "list"}, {"sessions", "create"}, {"auth", "status"}, {"auth", "logout"}, {"folders", "add"}, {"fix the test"}, {"--all", "sessions", "list"}} {
 		err := run(context.Background(), args, &bytes.Buffer{})
-		if codeOf(err) != exitNotPair || !strings.Contains(err.Error(), "loops auth login '<code>'") {
+		if codeOf(err) != exitNotPair || !strings.Contains(err.Error(), "dragon auth login '<code>'") {
 			t.Errorf("%v: %v", args, err)
 		}
 	}
@@ -394,7 +394,7 @@ func TestFlagsGoBeforeOrAfterTheCommand(t *testing.T) {
 
 func TestUnreachableSaysNothingChanged(t *testing.T) {
 	err := unreachable("control.agentloops.dev", fmt.Errorf("dial: %w", context.DeadlineExceeded))
-	if codeOf(err) != exitError || err.Error() != "Cannot reach control.agentloops.dev (timed out).\nNothing changed. Try again, or run: loops auth status" {
+	if codeOf(err) != exitError || err.Error() != "Cannot reach control.agentloops.dev (timed out).\nNothing changed. Try again, or run: dragon auth status" {
 		t.Fatalf("state 9: %q", err)
 	}
 	if codeOf(errors.New("x")) != exitError || codeOf(nil) != exitOK {
@@ -411,7 +411,7 @@ func TestHelpFlagsPrintTheUsageAndExitZero(t *testing.T) {
 		}
 	}
 	err := run(context.Background(), []string{"--bogus"}, &bytes.Buffer{})
-	if codeOf(err) != exitError || !strings.Contains(err.Error(), "See: loops --help") || strings.Contains(err.Error(), "USAGE") {
+	if codeOf(err) != exitError || !strings.Contains(err.Error(), "See: dragon --help") || strings.Contains(err.Error(), "USAGE") {
 		t.Fatalf("an unknown flag says so in two lines: %v", err)
 	}
 }

@@ -1,22 +1,22 @@
-// loops is Dragon Rider on the command line (epic #6443): a thin client of the control
+// dragon is Dragon Rider on the command line (epic #6443): a thin client of the control
 // plane, as the window is one, that works in the folder of the directory it runs in. It
 // grows from agentsctl's pairing (controllink). It keeps one file, the pairing, in
-// ~/.config/loops/hosts.json (0600), and no cache: every command reads fresh.
+// ~/.config/dragon/hosts.json (0600), and no cache: every command reads fresh.
 //
-//	loops                    choose a recent session in this folder, or start one, in the terminal
-//	loops "…"                start a session here with this prompt, and follow it
-//	loops -c ["…"]           continue the newest session here (with a prompt)
-//	loops -r <id|title> ["…"]  continue one session
-//	loops auth login '<code>'    pair this terminal with a control plane
-//	loops auth logout            forget the pairing, here and on the control plane
-//	loops auth status            the pairing, this machine and the folder here
-//	loops sessions list [--all]  this folder's sessions: 20, or with --all every one
-//	loops sessions create ["…"] start a session here, and follow it
-//	loops sessions follow [<id>] continue the newest session here, or one by id or title
-//	loops folders add [dir]      add this directory (or dir) as a folder
-//	loops -p "…" [--json]    print mode for scripts: start a session here, follow it to the
+//	dragon                    choose a recent session in this folder, or start one, in the terminal
+//	dragon "…"                start a session here with this prompt, and follow it
+//	dragon -c ["…"]           continue the newest session here (with a prompt)
+//	dragon -r <id|title> ["…"]  continue one session
+//	dragon auth login '<code>'    pair this terminal with a control plane
+//	dragon auth logout            forget the pairing, here and on the control plane
+//	dragon auth status            the pairing, this machine and the folder here
+//	dragon sessions list [--all]  this folder's sessions: 20, or with --all every one
+//	dragon sessions create ["…"] start a session here, and follow it
+//	dragon sessions follow [<id>] continue the newest session here, or one by id or title
+//	dragon folders add [dir]      add this directory (or dir) as a folder
+//	dragon -p "…" [--json]    print mode for scripts: start a session here, follow it to the
 //	                         end, print the last reply (#6447)
-//	loops --detach "…"       start a session here, print its id and exit
+//	dragon --detach "…"       start a session here, print its id and exit
 //
 // Exit codes (Stage 3): 0 done; 1 an error; 2 not in a folder; 3 a card waits and
 // --on-ask=fail; 4 timed out; 5 not paired; 6 the link was lost and did not come back.
@@ -28,6 +28,7 @@ import (
 	"fmt"
 	"net"
 	"os"
+	"path/filepath"
 	"syscall"
 	"time"
 
@@ -70,7 +71,7 @@ func unreachable(what string, err error) error {
 	if notInLock(err) {
 		return lockRefusal(what, err)
 	}
-	return &exit{code: exitError, msg: fmt.Sprintf("Cannot reach %s (%s).\nNothing changed. Try again, or run: loops auth status", what, reason(err)) + debugLine(err)}
+	return &exit{code: exitError, msg: fmt.Sprintf("Cannot reach %s (%s).\nNothing changed. Try again, or run: dragon auth status", what, reason(err)) + debugLine(err)}
 }
 
 // debug is --debug: an error's raw words go after its short ones (#6479).
@@ -91,7 +92,7 @@ func reason(err error) string {
 	var dns *net.DNSError
 	switch {
 	case notInLock(err):
-		return "it takes requests only from your devices, and this terminal is not one yet: run loops auth status to ask to join"
+		return "it takes requests only from your devices, and this terminal is not one yet: run dragon auth status to ask to join"
 	case errors.As(err, &noAnswer):
 		return fmt.Sprintf("timed out after %d s", int(noAnswer.Wait.Round(time.Second).Seconds()))
 	case errors.Is(err, context.DeadlineExceeded):
@@ -109,7 +110,7 @@ func reason(err error) string {
 }
 
 var errNotPaired = &exit{code: exitNotPair, msg: "This terminal is not paired.\n" +
-	"Get a code in Settings ▸ Devices, then: loops auth login '<code>'"}
+	"Get a code in Settings ▸ Devices, then: dragon auth login '<code>'"}
 
 // options are the flags, which may come before or after the command.
 type options struct {
@@ -130,6 +131,10 @@ type options struct {
 }
 
 func main() {
+	// The release and Mac app carry this same executable under the old name.
+	if filepath.Base(os.Args[0]) == "loops" {
+		fmt.Fprintln(os.Stderr, "loops is deprecated. Use dragon instead.")
+	}
 	ctx, cancel := context.WithCancel(context.Background())
 	err := runTo(ctx, os.Args[1:], os.Stdout, os.Stderr)
 	cancel()
@@ -181,7 +186,7 @@ func dialWith(ctx context.Context, o *options, mode joinMode) (*controllink.Sess
 	}
 	if m == nil {
 		if o.control != "" {
-			return nil, &exit{code: exitNotPair, msg: fmt.Sprintf("This terminal is not paired with %s.\nThen: loops auth login '<code>'", o.control)}
+			return nil, &exit{code: exitNotPair, msg: fmt.Sprintf("This terminal is not paired with %s.\nThen: dragon auth login '<code>'", o.control)}
 		}
 		return nil, errNotPaired
 	}
@@ -193,7 +198,7 @@ func dialWith(ctx context.Context, o *options, mode joinMode) (*controllink.Sess
 	}
 	if string(m.ControlKey) != key {
 		if err := h.write(); err != nil {
-			fmt.Fprintf(os.Stderr, "loops: could not keep the control plane's new key: %v\n", err)
+			fmt.Fprintf(os.Stderr, "dragon: could not keep the control plane's new key: %v\n", err)
 		}
 	}
 	if err := useLock(ctx, s, m, h, mode, os.Stderr); err != nil {

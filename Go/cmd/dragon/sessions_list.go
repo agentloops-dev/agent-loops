@@ -12,7 +12,7 @@ import (
 	"github.com/agentloops-dev/agent-loops/Go/wire"
 )
 
-// pageSize is the rows loops sessions list shows, and each page --all reads (bounds, Stage 3).
+// pageSize is the rows dragon sessions list shows, and each page --all reads (bounds, Stage 3).
 const pageSize = 20
 
 const recentLimit = 9
@@ -47,7 +47,7 @@ func listSessions(ctx context.Context, c caller, p place, all bool) (list []wire
 // printList is state 4 of the wireframes, or state 5 when the folder has no session.
 func printList(out, errOut io.Writer, st style, p place, list []wire.Agent, more, all bool, now time.Time) {
 	if len(list) == 0 {
-		fmt.Fprintf(errOut, "No sessions in %s.\nStart one: loops \"what this folder needs\"\n", p.folderName())
+		fmt.Fprintf(errOut, "No sessions in %s.\nStart one: dragon \"what this folder needs\"\n", p.folderName())
 		return
 	}
 	ids := shortIDs(list)
@@ -85,7 +85,7 @@ func printList(out, errOut io.Writer, st style, p place, list []wire.Agent, more
 	if more {
 		count = fmt.Sprintf("%d of many", len(list))
 	}
-	fmt.Fprintf(errOut, "%s · loops sessions list --all\n", count)
+	fmt.Fprintf(errOut, "%s · dragon sessions list --all\n", count)
 }
 
 func recentSessions(ctx context.Context, c caller, p place) ([]wire.Agent, error) {
@@ -217,7 +217,7 @@ func ago(now, t time.Time) string {
 	}
 }
 
-// minID is the shortest ID loops sessions list shows, as git's short SHA.
+// minID is the shortest ID dragon sessions list shows, as git's short SHA.
 const minID = 6
 
 // shortIDs is each session's id in lower case, at the shortest length (at least minID)

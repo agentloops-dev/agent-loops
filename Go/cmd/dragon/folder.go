@@ -67,7 +67,7 @@ func pickMachine(list []wire.ControlMachine, want, here, hostname string) (wire.
 				return m, nil
 			}
 		}
-		return wire.ControlMachine{}, &exit{code: exitError, msg: fmt.Sprintf("No machine %q on this control plane.\nSee them: loops auth status", want)}
+		return wire.ControlMachine{}, &exit{code: exitError, msg: fmt.Sprintf("No machine %q on this control plane.\nSee them: dragon auth status", want)}
 	}
 	for _, m := range list {
 		if m.MachineID != nil && here != "" && strings.EqualFold(*m.MachineID, here) {
@@ -80,7 +80,7 @@ func pickMachine(list []wire.ControlMachine, want, here, hostname string) (wire.
 			return m, nil
 		}
 	}
-	return wire.ControlMachine{}, &exit{code: exitError, msg: "This computer is not a machine of this control plane.\nName one: loops --machine <name> …"}
+	return wire.ControlMachine{}, &exit{code: exitError, msg: "This computer is not a machine of this control plane.\nName one: dragon --machine <name> …"}
 }
 
 // candidates is dir and each of its parents, nearest first: the folders folders/find is
@@ -174,13 +174,13 @@ func folderNamed(ctx context.Context, c caller, host, name string) (wire.URL, er
 	case 0:
 		return "", &exit{code: exitNoFolder, msg: fmt.Sprintf("No folder %q on this machine.", name)}
 	default:
-		return "", &exit{code: exitError, msg: fmt.Sprintf("%d folders are named %q: name one by its path: loops --folder <path> …", len(hits), name)}
+		return "", &exit{code: exitError, msg: fmt.Sprintf("%d folders are named %q: name one by its path: dragon --folder <path> …", len(hits), name)}
 	}
 }
 
 // notInFolder is state 6 of the wireframes (exit 2).
 func notInFolder(p place) error {
-	return &exit{code: exitNoFolder, msg: fmt.Sprintf("%s is not in a folder on %s.\nAdd it: loops folders add",
+	return &exit{code: exitNoFolder, msg: fmt.Sprintf("%s is not in a folder on %s.\nAdd it: dragon folders add",
 		tilde(p.dir), p.machineName())}
 }
 

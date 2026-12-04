@@ -1,6 +1,6 @@
 package main
 
-// Print mode for scripts (#6447, state 8 of #6443's wireframes): loops -p starts a session in
+// Print mode for scripts (#6447, state 8 of #6443's wireframes): dragon -p starts a session in
 // the folder here, follows its turn to the end with no TUI, and prints the agent's last reply
 // (--json: one object per line, the session first and the end last). --detach prints the
 // session's id and exits at once. A card (a question or a permission) waits for an answer
@@ -58,7 +58,7 @@ func checkPrintFlags(o options) error {
 		name string
 	}{{o.json, "--json"}, {o.onAsk != "", "--on-ask"}, {o.timeout != 0, "--timeout"}} {
 		if f.set {
-			return &exit{code: exitError, msg: f.name + " goes with -p or --detach: loops -p " + f.name + " \"…\""}
+			return &exit{code: exitError, msg: f.name + " goes with -p or --detach: dragon -p " + f.name + " \"…\""}
 		}
 	}
 	return nil
@@ -80,12 +80,12 @@ func promptOf(rest []string, stdin *os.File) (string, error) {
 		}
 	}
 	if text == "" {
-		return "", &exit{code: exitError, msg: "Print mode needs a prompt: loops -p \"what to do\" (or on stdin)"}
+		return "", &exit{code: exitError, msg: "Print mode needs a prompt: dragon -p \"what to do\" (or on stdin)"}
 	}
 	return text, nil
 }
 
-// printMode is loops -p and loops --detach.
+// printMode is dragon -p and dragon --detach.
 func printMode(ctx context.Context, w io.Writer, o options, rest []string) error {
 	prompt, err := promptOf(rest, os.Stdin)
 	if err != nil {
@@ -120,7 +120,7 @@ func startAndFollow(ctx context.Context, w io.Writer, c caller, notes <-chan con
 	// The host sends a session's entries to the connections that show it. Showing is not
 	// watching: it marks nothing read, and an inactive report never hides the Mac window.
 	if _, err := c.Call(ctx, string(p.machine.ID), "presence/report", wire.PresenceReport{Active: false, Showing: &id}); err != nil {
-		fmt.Fprintf(os.Stderr, "loops: the host may not send this session's entries as they come: %v\n", err)
+		fmt.Fprintf(os.Stderr, "dragon: the host may not send this session's entries as they come: %v\n", err)
 	}
 	f := &follow{c: c, host: string(p.machine.ID), id: id, out: out, onAsk: o.onAsk, control: o.controlName, relinkFor: relinkFor}
 	f.rl, _ = c.(relinker)
@@ -225,7 +225,7 @@ func (f *follow) run(ctx context.Context, notes <-chan controllink.Note, timeout
 // that does not come back is exit 6.
 func (f *follow) relink(ctx context.Context, notes <-chan controllink.Note, cause error) (<-chan controllink.Note, error) {
 	until := time.Now().Add(f.relinkFor)
-	fmt.Fprintln(os.Stderr, "loops: lost the link to the session's host; reconnecting…")
+	fmt.Fprintln(os.Stderr, "dragon: lost the link to the session's host; reconnecting…")
 	err := cause
 	if !hostOffline(cause) && f.rl != nil {
 		if err = f.rl.relink(ctx, f.relinkFor, func() {}); err == nil {
@@ -238,7 +238,7 @@ func (f *follow) relink(ctx context.Context, notes <-chan controllink.Note, caus
 		err = waitHost(hctx, f.c, f.host, wire.PresenceReport{Active: false, Showing: &id})
 		cancel()
 		if err != nil && !lost(err) && !hostOffline(err) {
-			fmt.Fprintf(os.Stderr, "loops: the host may not send this session's entries as they come: %v\n", err)
+			fmt.Fprintf(os.Stderr, "dragon: the host may not send this session's entries as they come: %v\n", err)
 			err = nil
 		}
 	}
@@ -247,7 +247,7 @@ func (f *follow) relink(ctx context.Context, notes <-chan controllink.Note, caus
 		e := lostForGood(f.control, f.relinkFor, short(f.id), err)
 		return nil, f.end("lost", exitLinkLost, e.Error())
 	}
-	fmt.Fprintln(os.Stderr, "loops: reconnected.")
+	fmt.Fprintln(os.Stderr, "dragon: reconnected.")
 	return notes, nil
 }
 
@@ -428,12 +428,12 @@ func (f *follow) asked() (bool, error) {
 	}
 	f.out.flush()
 	if f.onAsk == onAskFail {
-		return true, f.end("needs-you", exitAsked, fmt.Sprintf("%s waits for an answer.\nAnswer it on any client (Needs you), then: loops -r %s", card, short(f.id)), "card", card)
+		return true, f.end("needs-you", exitAsked, fmt.Sprintf("%s waits for an answer.\nAnswer it on any client (Needs you), then: dragon -r %s", card, short(f.id)), "card", card)
 	}
 	if card != f.toldCard {
 		f.toldCard = card
 		f.out.card(card)
-		fmt.Fprintf(os.Stderr, "loops: %s waits for an answer on any client (Needs you).\n", card)
+		fmt.Fprintf(os.Stderr, "dragon: %s waits for an answer on any client (Needs you).\n", card)
 	}
 	return false, nil
 }
@@ -453,7 +453,7 @@ func (f *follow) done() error {
 
 func (f *follow) timedOut(after time.Duration) error {
 	f.out.flush()
-	return f.end("timed-out", exitTimedOut, fmt.Sprintf("Timed out after %s. The session goes on: loops -r %s", after, short(f.id)))
+	return f.end("timed-out", exitTimedOut, fmt.Sprintf("Timed out after %s. The session goes on: dragon -r %s", after, short(f.id)))
 }
 
 // end is a command that ends with a code other than 0: the end line with --json, and the
@@ -474,10 +474,10 @@ func (f *follow) unreachable(err error) error {
 		return err
 	}
 	f.out.flush()
-	return f.end("gone", exitError, fmt.Sprintf("Lost the session's host (%s). The session goes on: loops -r %s", reason(err), short(f.id))+debugLine(err))
+	return f.end("gone", exitError, fmt.Sprintf("Lost the session's host (%s). The session goes on: dragon -r %s", reason(err), short(f.id))+debugLine(err))
 }
 
-// short is a session id as loops sessions list shows it.
+// short is a session id as dragon sessions list shows it.
 func short(id wire.UUID) string { return shortIDs([]wire.Agent{{ID: id}})[0] }
 
 // printer writes what print mode prints. The chunks of one agent message come as entries of

@@ -83,7 +83,7 @@ func useApp(t *testing.T, socket string) {
 	t.Setenv("LOOPS_KEY_FILES", "1")
 }
 
-// #6875: loops asks the app, says once that it waits, and asks again on the same client id
+// #6875: dragon asks the app, says once that it waits, and asks again on the same client id
 // and key until a person answered.
 func TestPairFromAppAsksUntilAPersonAnswers(t *testing.T) {
 	f, socket := serveFakeApp(t,
@@ -108,7 +108,7 @@ func TestPairFromAppAsksUntilAPersonAnswers(t *testing.T) {
 		t.Fatalf("asked %d times", len(f.asked))
 	}
 	first := f.asked[0]
-	if !strings.HasPrefix(first.Name, "loops") || first.Client == "" || len(first.Key) != 65 || deref(first.Command) != "zsh" {
+	if !strings.HasPrefix(first.Name, "dragon") || first.Client == "" || len(first.Key) != 65 || deref(first.Command) != "zsh" {
 		t.Fatalf("the request: %+v", first)
 	}
 	for _, a := range f.asked[1:] {
@@ -118,7 +118,7 @@ func TestPairFromAppAsksUntilAPersonAnswers(t *testing.T) {
 	}
 }
 
-// #6875: with no app, or one from before the method, loops is not paired as before; a person
+// #6875: with no app, or one from before the method, dragon is not paired as before; a person
 // who said no gets words and the way to pair by hand.
 func TestPairFromAppWithNoAppOrANo(t *testing.T) {
 	useApp(t, "")
@@ -139,15 +139,15 @@ func TestPairFromAppWithNoAppOrANo(t *testing.T) {
 	_, no := serveFakeApp(t, refused, refused)
 	useApp(t, no)
 	err := pairFromApp(t.Context(), &bytes.Buffer{})
-	if codeOf(err) != exitNotPair || !strings.Contains(err.Error(), "did not pair") || !strings.Contains(err.Error(), "loops auth login '<code>'") {
+	if codeOf(err) != exitNotPair || !strings.Contains(err.Error(), "did not pair") || !strings.Contains(err.Error(), "dragon auth login '<code>'") {
 		t.Fatalf("a no: %v", err)
 	}
 	if err := authLoginFromApp(t.Context(), &bytes.Buffer{}); codeOf(err) != exitNotPair {
-		t.Fatalf("loops auth login with no code: %v", err)
+		t.Fatalf("dragon auth login with no code: %v", err)
 	}
 	useApp(t, "")
 	if err := authLoginFromApp(t.Context(), &bytes.Buffer{}); codeOf(err) != exitError || !strings.Contains(err.Error(), "not running on this Mac") {
-		t.Fatalf("loops auth login with no app: %v", err)
+		t.Fatalf("dragon auth login with no app: %v", err)
 	}
 }
 

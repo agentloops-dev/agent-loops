@@ -20,7 +20,7 @@ type cliCommand struct {
 }
 
 var cliCommands = []cliCommand{
-	{"/help", "", "show loops' commands and the runtime's"},
+	{"/help", "", "show dragon' commands and the runtime's"},
 	{"/exit", "", "leave this chat; the session goes on"},
 	{"/stop", "", "stop the turn"},
 	{"/new", "", "leave the session and start another with the next prompt"},
@@ -214,7 +214,7 @@ func (f *live) commandFail(what string, err error) {
 }
 
 func (f *live) commandHelp(ctx context.Context) error {
-	f.printCommand(f.t.st.bold("loops commands"))
+	f.printCommand(f.t.st.bold("dragon commands"))
 	for _, c := range cliCommands {
 		name := c.name
 		if c.args != "" {
@@ -287,7 +287,7 @@ func (f *live) commandResume(ctx context.Context) error {
 			return err
 		}
 		printRecent(f.t.out, f.t.st, f.p, list, time.Now())
-		f.printCommand(f.t.st.paint(roleQuiet, "Use loops -r <id> to resume one."))
+		f.printCommand(f.t.st.paint(roleQuiet, "Use dragon -r <id> to resume one."))
 		return nil
 	}
 	a, _, err := f.pickRecent(ctx)

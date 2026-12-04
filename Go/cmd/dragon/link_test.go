@@ -152,7 +152,7 @@ func TestALinkLostForGoodIsExitSix(t *testing.T) {
 	r := &relinkFake{fake: f, drop: map[int]bool{2: true}, dials: -1}
 	var b bytes.Buffer
 	err := startAndFollow(context.Background(), &b, r, make(chan controllink.Note), here, options{print: true, json: true}, "go")
-	if codeOf(err) != exitLinkLost || !strings.Contains(err.Error(), "loops -r ab12cd") || !strings.Contains(err.Error(), "connection refused") {
+	if codeOf(err) != exitLinkLost || !strings.Contains(err.Error(), "dragon -r ab12cd") || !strings.Contains(err.Error(), "connection refused") {
 		t.Fatalf("got %d %v", codeOf(err), err)
 	}
 	if !strings.HasSuffix(b.String(), `{"exit":6,"state":"lost","type":"end"}`+"\n") {
@@ -298,7 +298,7 @@ func TestAChatWithNoRelinkEndsWithExitSix(t *testing.T) {
 	close(cf.ch)
 	select {
 	case err := <-done:
-		if codeOf(err) != exitLinkLost || !strings.Contains(err.Error(), "loops -r b21e90") {
+		if codeOf(err) != exitLinkLost || !strings.Contains(err.Error(), "dragon -r b21e90") {
 			t.Fatalf("got %d %v", codeOf(err), err)
 		}
 	case <-time.After(5 * time.Second):

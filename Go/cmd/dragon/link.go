@@ -1,7 +1,7 @@
 package main
 
 // The link to the control plane dials again when it drops (#6478, follow-up 1 of #6473). A
-// blip used to end a long loops -p with exit 1 while the turn went on at the host, and the
+// blip used to end a long dragon -p with exit 1 while the turn went on at the host, and the
 // live chat with it. Now the chat and print mode dial again with backoff for up to
 // --timeout (or relinkFor), then read the transcript from the last index they read, so no
 // entry is lost or shown twice. A link that stays lost ends the command with exit 6.
@@ -143,7 +143,7 @@ func lostForGood(control string, wait time.Duration, id string, err error) error
 	}
 	msg := fmt.Sprintf("Lost the link to %s and could not get it back in %s%s.", control, wait, why)
 	if id != "" {
-		msg += "\nThe session goes on: loops -r " + id
+		msg += "\nThe session goes on: dragon -r " + id
 	}
 	return &exit{code: exitLinkLost, msg: msg}
 }

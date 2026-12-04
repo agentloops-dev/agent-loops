@@ -7,7 +7,7 @@ import (
 	"sync"
 )
 
-// status is the one line `loops` shows on stderr while it connects, before the first
+// status is the one line `dragon` shows on stderr while it connects, before the first
 // output (#7135). It is erased when the connection is up, and before anything else
 // writes to the terminal (a join prompt).
 var status struct {

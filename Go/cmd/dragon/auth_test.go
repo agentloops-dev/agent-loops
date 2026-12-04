@@ -8,7 +8,7 @@ import (
 
 func TestAuthLoginNeedsACode(t *testing.T) {
 	err := run(t.Context(), []string{"auth", "login"}, &bytes.Buffer{})
-	if codeOf(err) != exitError || !strings.Contains(err.Error(), "loops auth login '<code>'") {
+	if codeOf(err) != exitError || !strings.Contains(err.Error(), "dragon auth login '<code>'") {
 		t.Fatalf("no code: %v", err)
 	}
 	var say bytes.Buffer

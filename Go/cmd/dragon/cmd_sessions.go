@@ -14,7 +14,7 @@ func init() {
 			Short: "list, start and follow sessions in this folder",
 			Args:  cobra.ArbitraryArgs,
 			RunE: func(cmd *cobra.Command, args []string) error {
-				return &exit{code: exitError, msg: "loops sessions <list|create|follow>"}
+				return &exit{code: exitError, msg: "dragon sessions <list|create|follow>"}
 			},
 		}
 		sessions.AddCommand(&cobra.Command{
@@ -68,7 +68,7 @@ func (a *app) follow(args []string) error {
 	case 1:
 		o.resume = args[0]
 	default:
-		return &exit{code: exitError, msg: "loops sessions follow [<id>]"}
+		return &exit{code: exitError, msg: "dragon sessions follow [<id>]"}
 	}
 	return chat(a.ctx, o, chatArgs{cont: o.cont, resume: o.resume})
 }

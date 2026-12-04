@@ -1,10 +1,10 @@
 package main
 
-// Pairing from the app (#6875): loops with no pairing, on a Mac where Dragon Rider runs, asks
+// Pairing from the app (#6875): dragon with no pairing, on a Mac where Dragon Rider runs, asks
 // this Mac's agentsd for a pairing over its local socket (clients/pairTerminal). A person
 // approves it once in Needs you there. The window then makes a one-use client code for this
 // Mac's control plane and puts this terminal's key in the machine lock, so there is no code to
-// copy and no Compare Digits. On Linux, or with no agentsd answering, nothing changes: loops
+// copy and no Compare Digits. On Linux, or with no agentsd answering, nothing changes: dragon
 // auth login '<code>'.
 
 import (
@@ -86,7 +86,7 @@ func pairFromApp(ctx context.Context, say io.Writer) error {
 	}
 	if err != nil {
 		return &exit{code: exitNotPair, msg: fmt.Sprintf("This terminal is not paired: %v\n", err) +
-			"Get a code in Settings ▸ Devices, then: loops auth login '<code>'"}
+			"Get a code in Settings ▸ Devices, then: dragon auth login '<code>'"}
 	}
 	code, err := controllink.ParseCode(text)
 	if err != nil {
@@ -194,7 +194,7 @@ func callApp(ctx context.Context, socket, method string, params, result any) err
 	}
 }
 
-// commandName is the program that ran loops, as the request names it (a shell, or an agent's
+// commandName is the program that ran dragon, as the request names it (a shell, or an agent's
 // runtime), so the person sees who asks. agentsd cannot check it.
 var commandName = func() string {
 	ppid := os.Getppid()
