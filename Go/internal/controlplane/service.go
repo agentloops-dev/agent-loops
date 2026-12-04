@@ -251,6 +251,10 @@ type Service struct {
 	// test's stand-in. groupRuns is the member installs this copy runs.
 	groupInstaller MachineGroupInstaller
 	groupRuns      groupRuns
+	// groupBatches is the member install steps that wait to be written (#8126), and
+	// groupInstallBatch how long they wait (groupInstallBatchEvery when zero).
+	groupBatches      groupBatches
+	groupInstallBatch time.Duration
 	// groupSync keeps one list or link of a group at a time.
 	groupSync sync.Mutex
 	// The other copies over this store, and the leases (US3); nil for a single copy.
