@@ -97,11 +97,18 @@ type Start struct {
 	At      time.Time `json:"at"`
 }
 
+// Receipt lets a lost reply be read back by its token. A start's receipt counts
+// against maxReceipts; a turn's (a working place without a total one) does not: a
+// session keeps only its newest turn receipt, so turns are bounded by sessions (#8356).
 type Receipt struct {
 	Cancelled bool      `json:"cancelled,omitempty"`
 	Session   string    `json:"session"`
 	Host      string    `json:"host"`
 	At        time.Time `json:"at"`
+	// Turn marks a working place taken without a total one; Asked is that
+	// request's time, so a late retry of an older turn token gets ErrStale.
+	Turn  bool      `json:"turn,omitempty"`
+	Asked time.Time `json:"asked,omitzero"`
 }
 
 type Record struct {
@@ -296,6 +303,9 @@ func (l Ledger) Reserve(ctx context.Context, host string, req Reserve) (Claim, e
 		if err := req.checkPending(host, start, pending, current); err != nil {
 			return false, err
 		}
+		if r.olderTurn(req) {
+			return false, ErrStale
+		}
 		if req.Total == exists {
 			if exists {
 				return false, ErrStale
@@ -364,7 +374,10 @@ func (r *Record) keepPendingStart(host string, req Reserve, start Start, pending
 
 func (r *Record) setClaim(host string, req Reserve, claim *Claim, current time.Time) (bool, error) {
 	r.pruneReceipts(current)
-	if len(r.Receipts) >= maxReceipts {
+	turn := !req.Total
+	if turn {
+		r.dropTurns(req.Session)
+	} else if r.starts() >= maxReceipts {
 		return false, ErrReceipts
 	}
 	if req.Total {
@@ -375,7 +388,11 @@ func (r *Record) setClaim(host string, req Reserve, claim *Claim, current time.T
 	}
 	claim.At = current
 	r.Sessions[req.Session] = *claim
-	r.Receipts[req.Token] = Receipt{Session: req.Session, Host: host, At: current}
+	receipt := Receipt{Session: req.Session, Host: host, At: current}
+	if turn {
+		receipt.Turn, receipt.Asked = true, req.At
+	}
+	r.Receipts[req.Token] = receipt
 	delete(r.Starts, req.Session)
 	return true, nil
 }
@@ -424,7 +441,7 @@ func (l Ledger) CancelStart(ctx context.Context, host, session, token string) er
 		}
 		current := time.Now().UTC()
 		r.pruneReceipts(current)
-		if len(r.Receipts) >= maxReceipts {
+		if r.starts() >= maxReceipts {
 			return false, ErrReceipts
 		}
 		r.Receipts[token] = Receipt{Session: session, Host: host, At: current, Cancelled: true}
@@ -437,8 +454,49 @@ func (r *Record) pruneReceipts(at time.Time) {
 	for token, receipt := range r.Receipts {
 		if receipt.At.Before(at.Add(-retryWindow)) {
 			delete(r.Receipts, token)
+			continue
+		}
+		// A receipt written before turns were marked (#8356) whose token is not its
+		// session's total token is a turn's: it no longer counts as a start.
+		if !receipt.Turn && !receipt.Cancelled && r.Sessions[receipt.Session].Total != token {
+			receipt.Turn = true
+			r.Receipts[token] = receipt
 		}
 	}
+}
+
+// starts counts the receipts that count against maxReceipts.
+func (r *Record) starts() int {
+	n := 0
+	for _, receipt := range r.Receipts {
+		if !receipt.Turn {
+			n++
+		}
+	}
+	return n
+}
+
+// dropTurns removes a session's turn receipts before its next turn's is written.
+func (r *Record) dropTurns(session string) {
+	for token, receipt := range r.Receipts {
+		if receipt.Turn && receipt.Session == session {
+			delete(r.Receipts, token)
+		}
+	}
+}
+
+// olderTurn is true for a turn token older than the session's newest turn receipt:
+// its own receipt is gone, and it must not take a place again.
+func (r *Record) olderTurn(req Reserve) bool {
+	if req.Total {
+		return false
+	}
+	for _, receipt := range r.Receipts {
+		if receipt.Turn && receipt.Session == req.Session && !receipt.Asked.IsZero() && !req.At.After(receipt.Asked) {
+			return true
+		}
+	}
+	return false
 }
 
 // Configure begins inventory collection, or updates an active policy. Before cutover

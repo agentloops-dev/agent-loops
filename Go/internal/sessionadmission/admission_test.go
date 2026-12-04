@@ -3,6 +3,7 @@ package sessionadmission
 import (
 	"context"
 	"errors"
+	"fmt"
 	"testing"
 	"time"
 
@@ -90,6 +91,73 @@ func TestProjectAdmissionConcurrentClaimsAndRestart(t *testing.T) {
 	}
 }
 
+// Each wake of a wait takes the working place again with a new token. Those turns
+// must not use the budget for starts, and an older turn token must not come back (#8356).
+func TestProjectAdmissionTurnsDoNotUseTheStartBudget(t *testing.T) {
+	t.Parallel()
+	ctx := t.Context()
+	ledger := Ledger{Store: store.NewFolder(t.TempDir()), Key: "project.json"}
+	if err := ledger.Configure(ctx, Limits{}); err != nil {
+		t.Fatal(err)
+	}
+	if err := ledger.Enroll(ctx, hostA, []string{hostA}, Limits{Working: 2, Total: 2, Pending: 1}, nil); err != nil {
+		t.Fatal(err)
+	}
+	at := time.Now().UTC().Add(-time.Hour)
+	start := Reserve{Session: sessionA, Token: sessionA, Total: true, Working: true, At: at}
+	if _, err := ledger.Reserve(ctx, hostA, start); err != nil {
+		t.Fatal(err)
+	}
+	token := start.Token
+	var first Reserve
+	for i := range maxReceipts + 10 {
+		if err := ledger.Release(ctx, hostA, sessionA, token, false); err != nil {
+			t.Fatal(err)
+		}
+		at = at.Add(time.Millisecond)
+		turn := Reserve{Session: sessionA, Token: testUUID(i), Working: true, At: at}
+		if _, err := ledger.Reserve(ctx, hostA, turn); err != nil {
+			t.Fatalf("turn %d: %v", i, err)
+		}
+		if i == 0 {
+			first = turn
+		}
+		token = turn.Token
+	}
+	state, err := ledger.Snapshot(ctx)
+	if err != nil || len(state.Receipts) != 2 {
+		t.Fatalf("want the start's receipt and the newest turn's only, got %d, %v", len(state.Receipts), err)
+	}
+	if err := ledger.Release(ctx, hostA, sessionA, token, false); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := ledger.Reserve(ctx, hostA, first); !errors.Is(err, ErrStale) {
+		t.Fatalf("a late retry of an older turn token took a place: %v", err)
+	}
+	next := Reserve{Session: sessionB, Token: sessionB, Total: true, Working: true, At: time.Now().UTC()}
+	if _, err := ledger.Reserve(ctx, hostA, next); err != nil {
+		t.Fatalf("a new start was refused after many turns: %v", err)
+	}
+}
+
+// A ledger written before turns were marked holds turn receipts that count as starts.
+// They stop counting once the ledger is next written (#8356).
+func TestProjectAdmissionUnmarkedTurnReceiptsStopCounting(t *testing.T) {
+	t.Parallel()
+	now := time.Now().UTC()
+	r := Record{
+		Sessions: map[string]Claim{sessionA: {Host: hostA, Total: sessionA}},
+		Receipts: map[string]Receipt{sessionA: {Session: sessionA, Host: hostA, At: now}},
+	}
+	for i := range maxReceipts {
+		r.Receipts[testUUID(i)] = Receipt{Session: sessionA, Host: hostA, At: now}
+	}
+	r.pruneReceipts(now)
+	if got := r.starts(); got != 1 {
+		t.Fatalf("want one start, got %d", got)
+	}
+}
+
 func TestProjectAdmissionImportsExistingOverLimit(t *testing.T) {
 	t.Parallel()
 	ctx := context.Background()
@@ -158,3 +226,5 @@ func TestProjectAdmissionActivatesWithoutAnOwnerThatNeverEnrolls(t *testing.T) {
 		t.Fatalf("the enrolled late machine must reserve: %v", err)
 	}
 }
+
+func testUUID(i int) string { return fmt.Sprintf("40000000-0000-4000-8000-%012d", i) }
