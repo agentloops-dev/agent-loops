@@ -434,6 +434,44 @@ public enum WorkNext {
     public static let activityPageLine = "What Autopilot started, paused, resumed or skipped on each run, and why. Newest first. The last 200 runs."
     public static let activityEmpty = "Nothing matches these filters."
     public static let activityNotRead = "Could not read what Autopilot did"
+    /// Next's summary line when the last read of the activity failed (#8274); the last log read stays.
+    public static let activityNotUpdated = "Could not update Autopilot activity"
+    /// A machine older than `autopilot/log` (#8185): no activity, and not a failed read (#8274).
+    public static let activityMissing = "This machine does not keep Autopilot activity. Update it to see what Autopilot did."
+
+    /// The activity log as drawn (#8274): the last log read and when, why the last read failed, and
+    /// whether the machine keeps no log.
+    public struct ActivityLog: Equatable, Sendable {
+        public var log: DaemonAPI.AutopilotLog?
+        public var read: Date?
+        public var problem: String?
+        public var missing: Bool
+
+        public init(log: DaemonAPI.AutopilotLog? = nil, read: Date? = nil, problem: String? = nil, missing: Bool = false) {
+            self.log = log
+            self.read = read
+            self.problem = problem
+            self.missing = missing
+        }
+    }
+
+    /// What one read of `autopilot/log` gave.
+    public enum ActivityAnswer: Sendable {
+        case log(DaemonAPI.AutopilotLog)
+        /// The machine does not have the method.
+        case missing
+        case failed(String)
+    }
+
+    /// The activity after a read (#8274). A failed read keeps the last log and its own read time, with
+    /// why; a machine that keeps no log has none, which is not a failure.
+    public static func activityLog(_ answer: ActivityAnswer, last: ActivityLog?, now: Date = Date()) -> ActivityLog {
+        switch answer {
+        case let .log(log): ActivityLog(log: log, read: now)
+        case .missing: ActivityLog(missing: true)
+        case let .failed(why): ActivityLog(log: last?.log, read: last?.log == nil ? nil : last?.read, problem: why)
+        }
+    }
 
     /// The kind filter: All, Started (a lead or a lane), Paused, Resumed, Skipped.
     public enum ActivityKind: String, CaseIterable, Sendable {

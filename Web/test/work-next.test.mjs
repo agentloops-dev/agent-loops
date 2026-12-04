@@ -129,6 +129,16 @@ test("Autopilot activity says what a run decided (#8185)", () => {
   assert.match(n.activityClock(now - 86_400_000, now), /^\d{1,2} [A-Z][a-z]{2} \d{2}:\d{2}$/);
 });
 
+test("a failed activity read keeps the last log and its own time, with why; an older machine is not a failure (#8274)", () => {
+  const log = { entries: [{ at: 0, kind: "skipped", reason: "capacity near", run: 0 }] };
+  const read = n.activityAfter({ log }, null, 1000);
+  assert.deepEqual(read, { log, logRead: 1000 });
+  assert.deepEqual(n.activityAfter({ failed: "bad JSON" }, read, 5000), { log, logRead: 1000, logProblem: "bad JSON" });
+  assert.deepEqual(n.activityAfter({ failed: "bad JSON" }, null, 5000), { log: null, logProblem: "bad JSON" });
+  assert.deepEqual(n.activityAfter({ missing: true }, read, 5000), { log: null, logMissing: true });
+  assert.deepEqual(n.activityAfter({ log }, { log, logRead: 1000, logProblem: "bad JSON" }, 9000), { log, logRead: 9000 });
+});
+
 test("Next's summary, a state's detail line and a row's line (wireframes v2, #8276)", () => {
   const at = (ms) => (ms - Date.UTC(2001, 0, 1)) / 1000;
   const now = Date.parse("2026-11-26T12:00:00Z");

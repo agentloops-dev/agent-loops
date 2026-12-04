@@ -236,13 +236,19 @@ public extension DaemonAPI {
         /// Connected with OAuth (#6072), not a pasted token: whose account, and whether the
         /// connection still works. Nil for a pasted token.
         public var oauth: ProviderOAuth?
+        /// The ssh public key of the machine that carries it (#8093): its machine groups'
+        /// member installs sign in with it, so the pool template must let it in. Nil when that
+        /// machine has none, and from an older machine or control plane.
+        public var machineSSHPublicKey: String?
 
         public init(id: ProviderID, name: String, kind: String, secrets: [String: Bool] = [:],
                     capabilities: [String] = [], contract: Int = 1, preset: String? = nil,
                     workspaces: [MachineInfo] = [], listedAt: Date? = nil, current: Bool = true,
                     problem: String? = nil, group: String? = nil, mayUse: Bool? = nil,
                     sshToolMissing: String? = nil, machine: MachineRef? = nil, machineName: String? = nil,
-                    machineOffline: Bool? = nil, default isDefault: Bool? = nil, oauth: ProviderOAuth? = nil) {
+                    machineOffline: Bool? = nil, default isDefault: Bool? = nil, oauth: ProviderOAuth? = nil,
+                    machineSSHPublicKey: String? = nil) {
+            self.machineSSHPublicKey = machineSSHPublicKey
             self.default = isDefault
             self.oauth = oauth
             self.machine = machine

@@ -10135,6 +10135,12 @@ export interface MachineHello {
    * (agentsd install --control, #6610, #7313). Absent when it has none, and from an older host.
    */
   control?: MachineControlAddress;
+  /**
+   * The public half of the key this machine's own ssh signs in with (~/.ssh/id_ed25519.pub and the
+   * like), one OpenSSH line, so a machine group's pool template can let it in for member installs
+   * (#8093). Absent when it has none, and from an older host.
+   */
+  sshPublicKey?: string;
 }
 
 /**
@@ -14116,6 +14122,12 @@ export interface ProviderSummary {
    * connection still works. Absent for a pasted token.
    */
   oauth?: ProviderOAuth;
+  /**
+   * The ssh public key of the machine that carries it, as that machine said in its last hello
+   * (#8093): its machine groups' member installs sign in with it, so the pool template must let it
+   * in. Absent when that machine has no key, and from an older machine or control plane.
+   */
+  machineSSHPublicKey?: string;
 }
 
 /**
@@ -20298,9 +20310,11 @@ export interface Methods {
   "views/show": { params: ViewShowRequest; result: Empty };
   "wake/set": { params: WakeSettings; result: WakeSettings };
   "wake/settings": { params: Empty; result: WakeSettings };
+  "work/confirm-lead": { params: WorkConfirmLeadRequest; result: WorkLeadAnswer };
   "work/goal-strip": { params: WorkGoalStripRequest; result: WorkGoalStrip };
   "work/lane-board": { params: WorkLaneBoardRequest; result: WorkLaneBoard };
   "work/lead": { params: WorkLeadRequest; result: WorkLeadAnswer };
+  "work/set-issue-lead-autopilot": { params: WorkSetIssueLeadAutopilotRequest; result: WorkLeadAnswer };
   "work/start-lead": { params: WorkStartLeadRequest; result: WorkStartLead };
   "work/timeline": { params: WorkTimelineRequest; result: WorkTimeline };
   "workflows/approve": { params: WorkflowApproveRequest; result: WorkflowSummary };
@@ -20626,9 +20640,11 @@ export const HostMethods = new Set<keyof Methods>([
   "views/show",
   "wake/set",
   "wake/settings",
+  "work/confirm-lead",
   "work/goal-strip",
   "work/lane-board",
   "work/lead",
+  "work/set-issue-lead-autopilot",
   "work/start-lead",
   "work/timeline",
   "workflows/approve",
@@ -21482,7 +21498,7 @@ export const Shapes: Record<string, { required: readonly string[]; optional: rea
   MachineGroupSSH: { required: ["user"], optional: ["port"] },
   MachineGroupSet: { required: ["id", "rev"], optional: ["confirmRunning", "name", "environment"] },
   MachineGroupSummary: { required: ["id", "name", "provider", "providerGroup", "environment", "owner", "rev", "memberCount", "machineCount"], optional: ["install", "listedAt", "listProblem", "desired", "min", "max", "forgotten", "forgottenAt"] },
-  MachineHello: { required: ["version", "platform", "machineID"], optional: ["host", "os", "arch", "name", "implementation", "capabilities", "maturity", "control"] },
+  MachineHello: { required: ["version", "platform", "machineID"], optional: ["host", "os", "arch", "name", "implementation", "capabilities", "maturity", "control", "sshPublicKey"] },
   MachineHelloAnswer: { required: [], optional: ["environment", "capabilities", "address"] },
   MachineInfo: { required: ["id", "name", "state"], optional: ["ssh", "addresses", "tunnel", "hostKeyRenews", "cost", "idleTimeoutMinutes", "host", "reason", "joining", "setupId", "notJoined", "setup"] },
   MachineInstall: { required: ["destination"], optional: ["name", "key", "trust", "tunnel", "provider", "group", "member", "workspace"] },
@@ -21795,7 +21811,7 @@ export const Shapes: Record<string, { required: readonly string[]; optional: rea
   ProviderSSH: { required: ["provider", "op", "destination"], optional: ["hostCode", "noRuntimes", "codespace", "knownHosts", "name", "renew", "trust"] },
   ProviderSSHResult: { required: [], optional: ["knownHosts", "needsTrust"] },
   ProviderSecretsKeep: { required: ["provider", "secrets"], optional: [] },
-  ProviderSummary: { required: ["id", "name", "kind", "secrets", "capabilities", "contract", "workspaces", "current"], optional: ["preset", "listedAt", "problem", "group", "mayUse", "default", "machine", "machineName", "machineOffline", "sshToolMissing", "oauth"] },
+  ProviderSummary: { required: ["id", "name", "kind", "secrets", "capabilities", "contract", "workspaces", "current"], optional: ["preset", "listedAt", "problem", "group", "mayUse", "default", "machine", "machineName", "machineOffline", "sshToolMissing", "oauth", "machineSSHPublicKey"] },
   ProviderWorkspaceRequest: { required: ["id", "workspace"], optional: [] },
   PushToken: { required: ["environment"], optional: ["token"] },
   QueuedPrompt: { required: ["id", "text", "attachments", "queuedAt", "from"], optional: ["preface", "sender"] },
