@@ -356,7 +356,7 @@ struct AgentRow: View {
                     .padding(.top, 1)
             } else {
                 // When it last did anything, as the page's row has it (#341).
-                ActivityTime(date: agent.lastActivityAt)
+                ActivityTime(date: ActivityWords.lastActivity(of: agent))
                     .padding(.top, 1)
             }
         }

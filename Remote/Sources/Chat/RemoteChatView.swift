@@ -136,7 +136,6 @@ struct RemoteChatView: View {
                                hasMore: page.hasMoreOfTheConversation,
                                entryCount: page.entries.count + page.turns.count,
                                isComingBack: model.isComingBack(agent),
-                               lastEntryAt: page.lastEntryAt,
                                loadFailure: page.transcriptLoadFailure,
                                removedStart: page.removedStartLine,
                                settleKey: model.chatID(popped),

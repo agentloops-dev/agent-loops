@@ -177,11 +177,6 @@ public final class AgentsModel {
     /// The prompts the person sent in the page, oldest first: what Up and Down in the
     /// prompt bar give back (#1551).
     public var sentPrompts: [String] { PromptHistory.sent(turns: turns, entries: entries) }
-    /// When the conversation last did anything: its last entry, or the last stored turn's
-    /// when the page holds none. The foot of the chat says it once it is quiet (#1564).
-    public var lastEntryAt: Date? {
-        entries.last?.at ?? turns.last.flatMap { $0.outcome?.last?.at ?? $0.ask?.at }
-    }
     @ObservationIgnored private var display = TranscriptDisplayBuilder()
     /// Everything exchanged in the page, newest first: `Artifact.all(in: entries)`,
     /// folded as each entry lands and moved only when one brings something (#929).
