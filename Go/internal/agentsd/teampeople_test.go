@@ -22,7 +22,7 @@ func TestAgentOnByNumber(t *testing.T) {
 	defer d.Shutdown()
 	folder := t.TempDir()
 	other := t.TempDir()
-	d.repos = map[string]forgeRepo{folder: {"github", "alexec/agents"}, other: {"github", "alexec/other"}}
+	setRepos(d, map[string]forgeRepo{folder: {"github", "alexec/agents"}, other: {"github", "alexec/other"}})
 
 	title := "Fix the cart totals"
 	seeded(t, d, folder, func(a *wire.Agent) {

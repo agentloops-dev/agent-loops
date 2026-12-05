@@ -21,7 +21,7 @@ func TestLineageSessionOpensTheIssuesItFiles(t *testing.T) {
 	defer d.Shutdown()
 	folder := t.TempDir()
 	repo := forgeRepo{"github", "alexec/agents"}
-	d.repos = map[string]forgeRepo{folder: repo}
+	setRepos(d, map[string]forgeRepo{folder: repo})
 	forge := &fakeParents{known: map[string]bool{repo.issue(1).Ref: true, repo.issue(2).Ref: true, repo.issue(3).Ref: true}, asked: map[string]int{}}
 	d.issueLookup = forge.lookup
 	a := seeded(t, d, folder, func(*wire.Agent) {})

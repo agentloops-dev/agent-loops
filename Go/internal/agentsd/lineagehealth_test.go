@@ -41,7 +41,7 @@ func TestLineageHealthSeenInItsRelease(t *testing.T) {
 	d, _ := start(t, t.TempDir())
 	defer d.Shutdown()
 	folder := realTempDir(t)
-	d.repos = map[string]forgeRepo{folder: {"github", "alexec/agents"}}
+	setRepos(d, map[string]forgeRepo{folder: {"github", "alexec/agents"}})
 	repo := d.repos[folder]
 	release, pr, issue := repo.release("v1.2.0"), repo.pr(40), repo.issue(12)
 	d.lineageDo(func() {
@@ -81,7 +81,7 @@ func TestLineageHealthWithNoFolder(t *testing.T) {
 	one, two := realTempDir(t), realTempDir(t)
 	seeded(t, d, one, nil)
 	seeded(t, d, two, nil)
-	d.repos = map[string]forgeRepo{one: {"github", "alexec/agents"}, two: {"github", "alexec/other"}}
+	setRepos(d, map[string]forgeRepo{one: {"github", "alexec/agents"}, two: {"github", "alexec/other"}})
 	agents, other := d.repos[one], d.repos[two]
 	d.lineageDo(func() { d.link(agents.pr(40), agents.release("v1.2.0"), lineage.RelPartOf, lineage.SourceForge) })
 	health := wire.LineageNode{Kind: "health", Ref: "sentry:issue:scratch#42"}
@@ -113,7 +113,7 @@ func TestLineageHealthSeenInItsDeploy(t *testing.T) {
 	d, _ := start(t, t.TempDir())
 	defer d.Shutdown()
 	folder := realTempDir(t)
-	d.repos = map[string]forgeRepo{folder: {"github", "alexec/agents"}}
+	setRepos(d, map[string]forgeRepo{folder: {"github", "alexec/agents"}})
 	release := d.repos[folder].release("v0.16.0")
 	deploy := wire.LineageNode{Kind: "deploy", Ref: "testflight:deploy:com.example.app#812"}
 	d.lineageDo(func() { d.link(release, deploy, "deployed-as", lineage.SourceForge) })
@@ -162,7 +162,7 @@ func TestLineageABugReportsTheHealthThatStartedIt(t *testing.T) {
 	d, _ := start(t, t.TempDir())
 	defer d.Shutdown()
 	folder := realTempDir(t)
-	d.repos = map[string]forgeRepo{folder: {"github", "alexec/agents"}}
+	setRepos(d, map[string]forgeRepo{folder: {"github", "alexec/agents"}})
 	repo := d.repos[folder]
 	release, pr, bug := repo.release("v1.2.0"), repo.pr(40), repo.issue(77)
 	d.lineageDo(func() { d.link(pr, release, lineage.RelPartOf, lineage.SourceForge) })
@@ -214,7 +214,7 @@ func TestLineageIncidentSeenInTheReleaseOut(t *testing.T) {
 	d, _ := start(t, t.TempDir())
 	defer d.Shutdown()
 	folder := realTempDir(t)
-	d.repos = map[string]forgeRepo{folder: {"github", "alexec/agents"}}
+	setRepos(d, map[string]forgeRepo{folder: {"github", "alexec/agents"}})
 	repo := d.repos[folder]
 	day := func(n int) time.Time { return time.Date(2026, 11, n, 9, 0, 0, 0, time.UTC) }
 	for i, tag := range []string{"v1.2.0", "v1.10.0", "v1.11.0"} {

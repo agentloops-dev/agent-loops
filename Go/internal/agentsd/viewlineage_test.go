@@ -54,7 +54,7 @@ func TestAnIssuesLineageSection(t *testing.T) {
 	d, _ := start(t, t.TempDir())
 	defer d.Shutdown()
 	folder := t.TempDir()
-	d.repos = map[string]forgeRepo{folder: {"github", "alexec/agents"}}
+	setRepos(d, map[string]forgeRepo{folder: {"github", "alexec/agents"}})
 	branch := "agents/7-fix"
 	a := seeded(t, d, folder, func(a *wire.Agent) {
 		title := "Fix the walk"
