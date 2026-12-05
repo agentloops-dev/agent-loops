@@ -20,7 +20,8 @@ import (
 
 const (
 	// MaxLeads is the most target records in one scope, the ended ones and the pending
-	// reservations counted. At the cap a new target is refused and the current leads stay.
+	// reservations counted. At the cap a new target takes the place of the oldest ended
+	// pointer (#8445), and is refused only when every record is kept: the current leads stay.
 	MaxLeads = 2000
 	// MaxLeadBytes is the most one record is, as JSON.
 	MaxLeadBytes = 2 << 10
@@ -201,6 +202,32 @@ func (r *Record) prune(now time.Time) {
 	}
 }
 
+// makeRoom makes room for one more record at the cap (#8445): the ended leads past their time
+// go first, then the oldest records with nothing to keep (an ended pointer with no session in
+// conflict and no Autopilot choice). It says false when every record is kept.
+func (r *Record) makeRoom(now time.Time) bool {
+	if len(r.Leads) < MaxLeads {
+		return true
+	}
+	r.prune(now)
+	for len(r.Leads) >= MaxLeads {
+		oldest, found := "", false
+		for key, lead := range r.Leads {
+			if lead.kept() {
+				continue
+			}
+			if o := r.Leads[oldest]; !found || lead.At.Before(o.At) || lead.At.Equal(o.At) && key < oldest {
+				oldest, found = key, true
+			}
+		}
+		if !found {
+			return false
+		}
+		delete(r.Leads, oldest)
+	}
+	return true
+}
+
 // Lookup is the target's lead; ok is false for none, or an ended one past KeptEnded.
 func (l Ledger) Lookup(ctx context.Context, t Target) (Lead, bool, error) {
 	if !t.Valid() {
@@ -249,8 +276,9 @@ func (l Ledger) Snapshot(ctx context.Context) (Record, error) {
 
 // Reserve makes session, on host, the target's pending lead, unless the target has a live lead:
 // then it is that lead, and made is false. A retry of the same request with the same session is
-// the lead it made. At the cap a new target is refused with ErrFull; a target already in the
-// record (an ended lead) can be led again. Before the scope's cutover a start is ErrDeferred,
+// the lead it made. At the cap a new target takes the place of the oldest ended pointer, and is
+// refused with ErrFull only when every record is live, enrolled or in conflict; a target already
+// in the record (an ended lead) can be led again. Before the scope's cutover a start is ErrDeferred,
 // and while two sessions claim the target ErrConflict, with the lead that holds it (#8108).
 func (l Ledger) Reserve(ctx context.Context, host string, t Target, session, request string) (Lead, bool, error) {
 	if !t.Valid() || !records.IsUUID(session) || request != "" && !records.IsUUID(request) || host == "" || len(host) > 64 {
@@ -273,12 +301,8 @@ func (l Ledger) Reserve(ctx context.Context, host string, t Target, session, req
 			out = prev
 			return false, nil
 		}
-		if !had && len(r.Leads) >= MaxLeads {
-			// The ended leads past their time go first: they would be pruned on this write.
-			r.prune(l.now())
-			if len(r.Leads) >= MaxLeads {
-				return false, ErrFull
-			}
+		if !had && !r.makeRoom(l.now()) {
+			return false, ErrFull
 		}
 		lead := Lead{Target: t, Session: session, Machine: host, State: Pending,
 			Version: prev.Version + 1, Request: request, At: l.now(),

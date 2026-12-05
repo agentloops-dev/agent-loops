@@ -218,7 +218,7 @@ func workLeadAnswerOf(answer leadtargets.Answer) wire.WorkLeadAnswer {
 func refusalOf(err error) *wire.WorkLeadRefusal {
 	switch {
 	case errors.Is(err, leadtargets.ErrFull):
-		return &wire.WorkLeadRefusal{Code: "full", Message: fmt.Sprintf("The project has %d lead targets, the most it keeps. The current leads stay; end one to start another.", leadtargets.MaxLeads)}
+		return &wire.WorkLeadRefusal{Code: "full", Message: fmt.Sprintf("The project has %d lead targets, the most it keeps, and each has a running lead, Autopilot on or two sessions to choose from. End a lead, turn Autopilot off for a target, or choose one session of a conflict, then start again.", leadtargets.MaxLeads)}
 	case errors.Is(err, leadtargets.ErrUnavailable):
 		return &wire.WorkLeadRefusal{Code: "unavailable", Message: "The project's leads cannot be reached now, so the start waits: nothing was reserved. Try again with the same request."}
 	case errors.Is(err, leadtargets.ErrDeferred):

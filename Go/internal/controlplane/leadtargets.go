@@ -10,7 +10,7 @@ import (
 	"github.com/agentloops-dev/agent-loops/Go/wire"
 )
 
-// store-bounds: kind=document; count=2000 lead targets a project; size=4MiB a record; age=until-deleted; applied=refused
+// store-bounds: kind=document; count=2000 lead targets a project; size=4MiB a record; age=90d; applied=on write (the oldest ended pointer goes at the count, refused when every record is kept) (#8445)
 const leadTargetsPrefix = "v1/leadTargets/"
 
 // projectLeadTargets is the authority for a project's lane and issue leads (#8105): every
