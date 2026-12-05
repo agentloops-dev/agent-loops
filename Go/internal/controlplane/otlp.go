@@ -15,6 +15,8 @@ import (
 	"time"
 
 	"github.com/agentloops-dev/agent-loops/Go/wire"
+	semconv "go.opentelemetry.io/otel/semconv/v1.41.0"
+	"go.opentelemetry.io/otel/semconv/v1.41.0/genaiconv"
 )
 
 // The OTLP exporter of the report figures (#2019, #1804 decision 4): off unless
@@ -218,6 +220,7 @@ func (s *Service) otlpBody(ctx context.Context, now time.Time) ([]byte, error) {
 	turns := series("agents.turns", "{turn}", "The agents' turns today, by runtime.")
 	sessions := series("agents.sessions", "{session}", "Sessions today, by runtime and outcome.")
 	prs := series("agents.pull_requests", "{pull_request}", "Pull requests the agents opened, merged and reverted today, by runtime.")
+	usage := genAIUsage{}
 	runs := series("agents.workflow.runs", "{run}", "Workflow runs today, by runtime and outcome.")
 	seconds := series("agents.time", "s", "Seconds the agents worked, or waited for a person, today, by runtime.")
 	for _, r := range rows {
@@ -231,6 +234,7 @@ func (s *Service) otlpBody(ctx context.Context, now time.Time) ([]byte, error) {
 		tokens.add(float64(r.CachedReadTokens), "kind", "cachedRead", "runtime", rt)
 		tokens.add(float64(r.CachedWriteTokens), "kind", "cachedWrite", "runtime", rt)
 		turns.add(float64(r.Turns), "runtime", rt)
+		usage.add(r)
 		seconds.add(r.WorkingSeconds, "state", "working", "runtime", rt)
 		seconds.add(r.WaitingSeconds, "state", "waiting", "runtime", rt)
 		if c := r.Counts; c != nil {
@@ -266,6 +270,7 @@ func (s *Service) otlpBody(ctx context.Context, now time.Time) ([]byte, error) {
 			// AGGREGATION_TEMPORALITY_CUMULATIVE: today's total, from midnight.
 			"sum": map[string]any{"aggregationTemporality": 2, "isMonotonic": true, "dataPoints": points}})
 	}
+	metrics = append(metrics, usage.histogram(start, at)...)
 	// The organisation's delivery figures (#4555), as gauges: a figure, not today's sum. One
 	// that cannot be read leaves them out of this send, not the usage.
 	all := func(string) bool { return true }
@@ -284,7 +289,9 @@ func (s *Service) otlpBody(ctx context.Context, now time.Time) ([]byte, error) {
 	return json.Marshal(map[string]any{"resourceMetrics": []any{map[string]any{
 		"resource": map[string]any{"attributes": otlpAttributes(map[string]string{"service.name": "agents-control",
 			"service.instance.id": name})},
-		"scopeMetrics": []any{map[string]any{"scope": map[string]any{"name": otlpScope}, "metrics": metrics}},
+		// The scope's schema is the GenAI conventions' version the gen_ai.* names are from (#5556).
+		"scopeMetrics": []any{map[string]any{"scope": map[string]any{"name": otlpScope}, "schemaUrl": semconv.SchemaURL,
+			"metrics": metrics}},
 	}}})
 }
 
@@ -299,4 +306,93 @@ func otlpAttributes(attrs map[string]string) []any {
 		out = append(out, map[string]any{"key": k, "value": map[string]any{"stringValue": attrs[k]}})
 	}
 	return out
+}
+
+// The token use again with OpenTelemetry's GenAI names (#5556), beside agents.tokens, so a
+// tool that knows those conventions reads it with no mapping. The names are pinned to
+// semantic conventions 1.41.0, the last release with gen_ai.client.token.usage before the
+// GenAI conventions moved to their own repository and replaced it; the scope's schemaUrl
+// says the version. The metric is a histogram there, of tokens per operation: here each
+// point is today's turns (count) and tokens (sum) of a runtime and token type, in one
+// bucket, cumulative from midnight. The tokens are as the runtime reported them: input,
+// output, and the cache reads as gen_ai.token.type "cache_read" (the conventions have no
+// value for them; the name is gen_ai.usage.cache_read.input_tokens'). There is no model on
+// a report row, so gen_ai.request.model is left out until the charge line has it (#5531),
+// and there is no GenAI cost attribute, so agents.cost stays the only cost.
+
+// genAIProviders is gen_ai.provider.name by runtime, where a runtime has one provider; any
+// other runtime (Copilot, Cursor, OpenCode: many providers) sends its own id.
+var genAIProviders = map[string]string{
+	"claude": semconv.GenAIProviderNameAnthropic.Value.AsString(),
+	"codex":  semconv.GenAIProviderNameOpenAI.Value.AsString(),
+	"gemini": semconv.GenAIProviderNameGCPGemini.Value.AsString(),
+	"grok":   semconv.GenAIProviderNameXAI.Value.AsString(),
+}
+
+// genAITokenTypeCacheRead is the token type of the cache reads, which the conventions do
+// not list (their enum is open).
+const genAITokenTypeCacheRead = "cache_read"
+
+type genAIPoint struct {
+	runtime, tokenType string
+	turns, tokens      int64
+}
+
+// genAIUsage is the points of gen_ai.client.token.usage, by runtime and token type.
+type genAIUsage map[[2]string]*genAIPoint
+
+func (u genAIUsage) add(r wire.ReportRow) {
+	for _, kind := range []struct {
+		tokenType string
+		tokens    int64
+	}{
+		{semconv.GenAITokenTypeInput.Value.AsString(), r.InputTokens},
+		{semconv.GenAITokenTypeOutput.Value.AsString(), r.OutputTokens},
+		{genAITokenTypeCacheRead, r.CachedReadTokens},
+	} {
+		if kind.tokens <= 0 {
+			continue
+		}
+		key := [2]string{r.Runtime, kind.tokenType}
+		p := u[key]
+		if p == nil {
+			p = &genAIPoint{runtime: r.Runtime, tokenType: kind.tokenType}
+			u[key] = p
+		}
+		p.turns += r.Turns
+		p.tokens += kind.tokens
+	}
+}
+
+// histogram is gen_ai.client.token.usage as an OTLP metric, or none when no tokens were used.
+func (u genAIUsage) histogram(start, at string) []any {
+	keys := make([][2]string, 0, len(u))
+	for k := range u {
+		keys = append(keys, k)
+	}
+	sort.Slice(keys, func(i, j int) bool {
+		return keys[i][0] < keys[j][0] || keys[i][0] == keys[j][0] && keys[i][1] < keys[j][1]
+	})
+	points := []any{}
+	for _, k := range keys {
+		p := u[k]
+		provider := genAIProviders[p.runtime]
+		if provider == "" {
+			provider = p.runtime
+		}
+		count := strconv.FormatInt(max(p.turns, 1), 10)
+		points = append(points, map[string]any{"attributes": otlpAttributes(map[string]string{
+			string(semconv.GenAIOperationNameKey): semconv.GenAIOperationNameInvokeAgent.Value.AsString(),
+			string(semconv.GenAIProviderNameKey):  provider,
+			string(semconv.GenAITokenTypeKey):     p.tokenType,
+			"runtime":                             p.runtime,
+		}), "startTimeUnixNano": start, "timeUnixNano": at, "count": count, "sum": float64(p.tokens),
+			"bucketCounts": []string{count}, "explicitBounds": []float64{}})
+	}
+	if len(points) == 0 {
+		return nil
+	}
+	m := genaiconv.ClientTokenUsage{}
+	return []any{map[string]any{"name": m.Name(), "unit": m.Unit(), "description": m.Description(),
+		"histogram": map[string]any{"aggregationTemporality": 2, "dataPoints": points}}}
 }
