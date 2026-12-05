@@ -22,8 +22,7 @@ import (
 // made, the server can run its queued turns.
 //
 // Grok uses the same card (#7716). `grok login --device-auth` prints a link and a code, and
-// Grok keeps the session in its own auth.json on the server. So does OpenCode's ChatGPT
-// subscription sign-in (#8414), `opencode auth login` with the headless ChatGPT method.
+// Grok keeps the session in its own auth.json on the server.
 
 // signInCardReplaced is what the chat says of a sign-in card whose code ran out or went with
 // a restart, once a new card takes its place.
@@ -187,13 +186,7 @@ func (d *Daemon) signInAlreadyHeld(runtimeID string, out, endsSoon bool) bool {
 	if runtimeID == "claude" && !out && !endsSoon && d.needsSignIn("claude") == nil {
 		return true // a sign-in of its own already (#7506), or a standalone host
 	}
-	switch runtimeID {
-	case "grok":
-		return !out && ownGrokSignIn()
-	case "opencode":
-		return !out && d.ownOpenCodeSignIn()
-	}
-	return false
+	return runtimeID == "grok" && !out && ownGrokSignIn()
 }
 
 // signInCardWords is the card's words and its shape: a link for Codex's device code, a form
@@ -256,7 +249,7 @@ func (d *Daemon) serverName() string {
 }
 
 // holdsForSignIn says whether the agent's turn waits for a sign-in on this server (#7609).
-// A server with no sign-in of its own for Claude, Codex, Grok or OpenCode starts the agent
+// A server with no sign-in of its own for Claude, Codex or Grok starts the agent
 // all the same: its words stay in its queue, the first sign-in card shows on every client,
 // and the turn goes once a sign-in is made (releaseSignInHolds). It is said once.
 func (d *Daemon) holdsForSignIn(id wire.UUID) bool {
@@ -312,7 +305,7 @@ func signInEnded(f *sessionFailure) bool {
 
 // usesOwnSignIn reports whether the agent uses this server's own sign-in.
 func (d *Daemon) usesOwnSignIn(a *wire.Agent) bool {
-	if macToolsHome != "" || a.AccountID != nil {
+	if macToolsHome != "" || a.AccountID != nil || !headlessRuntimes[a.RuntimeID] {
 		return false
 	}
 	// Still signed out: Codex deletes its auth.json once its sign-in fails, so the next turn
@@ -329,8 +322,6 @@ func (d *Daemon) usesOwnSignIn(a *wire.Agent) bool {
 		// The session file only. An xAI key is a different credential (#7515): a turn that
 		// fails with only the key set is not this server's device-code sign-in ending.
 		return grokSessionSignIn()
-	case "opencode":
-		return d.ownOpenCodeSignIn()
 	}
 	return false
 }
@@ -388,7 +379,7 @@ func (d *Daemon) markSignedOut(runtimeID string, out bool) {
 		log.Printf("sign-in: %s signed out: %v", runtimeID, err)
 		return
 	}
-	// store-bounds: kind=key-value; count=4; age=until-deleted; applied=on write: one empty file each for Claude, Codex, Grok and OpenCode, removed on sign-in (#7472)
+	// store-bounds: kind=key-value; count=4; age=until-deleted; applied=on write: one file per runtime, including legacy OpenCode markers (#8486)
 	if err := os.WriteFile(file, nil, 0o600); err != nil {
 		log.Printf("sign-in: %s signed out: %v", runtimeID, err)
 	}

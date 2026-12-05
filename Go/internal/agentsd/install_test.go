@@ -572,8 +572,8 @@ func TestTheBundlesNodeToolsetsPinOneVersion(t *testing.T) {
 }
 
 // A server with no OpenCode installs it from the toolset's Linux archive when a session
-// first asks for it (#8123), as a Mac does for Claude; until then the start says so, with the
-// ChatGPT sign-in line, and a server with no recipe says where it looked.
+// first asks for it (#8123). Until then the start says that installation is in progress.
+// A server with no recipe says where it looked.
 func TestAServerInstallsOpenCodeAtItsFirstUse(t *testing.T) {
 	archive := tarGz(t, map[string]string{"opencode*": "#!/bin/sh\necho opencode\n"})
 	gate := make(chan struct{})
@@ -626,7 +626,7 @@ func TestAServerInstallsOpenCodeAtItsFirstUse(t *testing.T) {
 	}
 	_, err = d.launchFor(r, t.TempDir())
 	if err == nil || !strings.Contains(err.Error(), "OpenCode is being installed on this server. Start again when it is ready.") ||
-		!strings.Contains(err.Error(), "auth login") || !strings.Contains(err.Error(), filepath.Join(bin, "opencode")) {
+		strings.Contains(err.Error(), "auth login") {
 		t.Fatalf("the first use: %v", err)
 	}
 	if s := d.statusOf(r); s.Availability.Installing == nil {

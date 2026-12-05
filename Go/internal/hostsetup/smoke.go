@@ -26,9 +26,9 @@ const SmokeTimeout = 2 * time.Minute
 // SmokeLabel identifies machine setup sessions.
 const SmokeLabel = "machine-smoke"
 
-// OpenCodeSmokeModel selects a model that uses the ChatGPT sign-in from setup.
+// OpenCodeSmokeModel selects a model that OpenCode provides.
 func OpenCodeSmokeModel(options []wire.ConfigOption) *string {
-	return smokeModel(options, "openai")
+	return smokeModel(options, "opencode")
 }
 
 var cheapWords = []string{"haiku", "nano", "flash-lite", "lite", "mini", "flash", "small"}

@@ -467,11 +467,13 @@ func TestListSessionsShowsProjectPlacesAndPendingStarts(t *testing.T) {
 }
 
 // A turn held in wait_for_event gives back its working place for the wait, so a queued
-// child starts, and takes one again before the call answers (#8081).
+// child starts, and takes one again (#8081). With no place free, the call still answers
+// inside its hold, and the place is taken once one is free (#8355).
 func TestEventWaitGivesBackTheWorkingPlace(t *testing.T) {
 	fakeRuntimes(t)
 	fakeCapacity(t)
 	setFor(t, &eventHoldLimit, 300*time.Millisecond)
+	setFor(t, &retakeMinimum, 100*time.Millisecond)
 	d, c := start(t, t.TempDir())
 	defer d.Shutdown()
 	dir := folder(t, c, 1)
@@ -512,23 +514,24 @@ func TestEventWaitGivesBackTheWorkingPlace(t *testing.T) {
 		a := d.Store.Agent(parent)
 		return a != nil && a.CapacityWait != nil && *a.CapacityWait == sessionadmission.ErrWorking.Error()
 	})
+	// The call answers inside its hold with no place free, as the client gives up on a call
+	// held longer (#8355); the place is taken in the background.
 	select {
 	case text := <-answered:
-		t.Fatalf("the wait answered with no working place: %s", text)
-	default:
-	}
-	c.call(t, 5, "agents/stop", map[string]any{"agentID": child})
-	select {
-	case text := <-answered:
-		if !strings.HasPrefix(text, "Still waiting for ") {
+		if !strings.HasPrefix(text, "Still waiting for ") || !strings.HasSuffix(text, noPlaceYetWords) {
 			t.Fatal(text)
 		}
 	case <-afterLimit(t):
-		t.Fatal("the wait did not answer once the place was free")
+		t.Fatal("the wait did not answer while the project had no working place free")
 	}
-	if a := d.Store.Agent(parent); a.CapacityWait != nil {
-		t.Fatalf("the parent still says it waits: %s", *a.CapacityWait)
+	if a := d.Store.Agent(parent); a.CapacityWait == nil {
+		t.Fatal("the parent must still say it waits for a working place")
 	}
+	c.call(t, 5, "agents/stop", map[string]any{"agentID": child})
+	waitFor(t, "the parent's working place again", func() bool {
+		a := d.Store.Agent(parent)
+		return a != nil && a.CapacityWait == nil
+	})
 	d.admission.mu.Lock()
 	confirm, err := d.admissionCall(d.admissionScope(dir), sessionadmission.Request{Operation: sessionadmission.Snapshot})
 	d.admission.mu.Unlock()

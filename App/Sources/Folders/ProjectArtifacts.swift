@@ -170,7 +170,7 @@ struct ProjectArtifactBrowser: View {
             }
             results
             HStack {
-                Text("\(rows.count) artifacts on this page").appText(.fine).foregroundStyle(Paper.secondary)
+                Text(rows.count == 1 ? "1 artifact on this page" : "\(rows.count) artifacts on this page").appText(.fine).foregroundStyle(Paper.secondary)
                 Spacer()
                 if !cursors.isEmpty {
                     Button("Previous page") { cursors.removeLast() }.buttonStyle(.paper).disabled(refreshing)
@@ -198,17 +198,32 @@ struct ProjectArtifactBrowser: View {
         }
     }
 
+    /// What an empty page says (#8383). A search or filter that finds nothing says so and how
+    /// to widen it; only a project with no artifacts at all says how artifacts get there.
+    private var emptyText: (title: String, icon: String, detail: String) {
+        let searching = !name.isEmpty || !kind.isEmpty || !label.isEmpty
+        if next != nil {
+            return (searching ? "No matches on this page" : "No artifacts on this page",
+                    "archivebox", "Open the next page to continue.")
+        }
+        if searching {
+            return ("No matches", "magnifyingglass",
+                    "No artifacts match this search. Change the search text, kind or label key.")
+        }
+        if !cursors.isEmpty {
+            return ("No artifacts on this page", "archivebox", "Go to the previous page.")
+        }
+        return ("No artifacts in \(title)", "archivebox", "Artifacts appear when a build or session adds them.")
+    }
+
     @ViewBuilder private var results: some View {
         if rows.isEmpty {
             if refreshing && read == nil {
                 ProgressView("Reading artifacts…").frame(maxWidth: .infinity, maxHeight: .infinity)
             } else if problem == nil {
-                ContentUnavailableView(
-                    name.isEmpty && kind.isEmpty && label.isEmpty && next == nil ? "No artifacts in \(title)" : next == nil ? "No matches" : "No matches on this page",
-                    icon: "archivebox",
-                    description: Text(next == nil ? "Artifacts appear when a build or session adds them." : "Open the next page to continue.")
-                )
-                .frame(maxWidth: .infinity, maxHeight: .infinity)
+                let empty = emptyText
+                ContentUnavailableView(empty.title, icon: empty.icon, description: Text(empty.detail))
+                    .frame(maxWidth: .infinity, maxHeight: .infinity)
             } else {
                 Spacer()
             }

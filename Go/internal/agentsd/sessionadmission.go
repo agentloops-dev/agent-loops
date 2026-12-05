@@ -428,9 +428,9 @@ func (d *Daemon) releaseBlockedWorking(folder string, id wire.UUID) bool {
 }
 
 // resumeAdmittedTurn takes a working place again for a turn that blockAdmittedTurn let go,
-// waiting for one as long as the turn lasts. It is false when the turn ended or the host is
-// going first. While it waits, the session says it waits for a working place.
-func (d *Daemon) resumeAdmittedTurn(id wire.UUID, done <-chan struct{}) bool {
+// waiting for one as long as the turn lasts. It is false when the turn ended, cancel closed
+// or the host is going first. While it waits, the session says it waits for a working place.
+func (d *Daemon) resumeAdmittedTurn(id wire.UUID, done, cancel <-chan struct{}) bool {
 	waiting := false
 	defer func() {
 		if waiting {
@@ -466,6 +466,8 @@ func (d *Daemon) resumeAdmittedTurn(id wire.UUID, done <-chan struct{}) bool {
 		select {
 		case <-freed:
 		case <-done:
+			return false
+		case <-cancel:
 			return false
 		case <-d.ctx.Done():
 			return false

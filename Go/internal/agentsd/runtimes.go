@@ -13,7 +13,6 @@ import (
 	"time"
 
 	"github.com/agentloops-dev/agent-loops/Go/internal/agentsd/acp"
-	"github.com/agentloops-dev/agent-loops/Go/internal/hostsetup"
 	"github.com/agentloops-dev/agent-loops/Go/wire"
 )
 
@@ -452,7 +451,7 @@ outer:
 	return out
 }
 
-// needsSignIn reports a missing Claude, Codex, Grok or OpenCode sign-in on an enrolled server.
+// needsSignIn reports a missing Claude, Codex or Grok sign-in on an enrolled server.
 func (d *Daemon) needsSignIn(runtimeID string) error {
 	if !d.joinedControl.Load() || macToolsHome != "" {
 		return nil
@@ -468,12 +467,6 @@ func (d *Daemon) needsSignIn(runtimeID string) error {
 		}
 	case "grok":
 		if ownGrokSignIn() {
-			return nil
-		}
-	case "opencode":
-		// The ChatGPT subscription (#7723, #8414): without it a server's OpenCode offers only
-		// OpenCode's own models.
-		if d.ownOpenCodeSignIn() {
 			return nil
 		}
 	default:
@@ -604,16 +597,10 @@ func excludeAntigravitySkills(dir string) {
 }
 
 // notInstalled is why a session cannot start r, which is missing: it is being installed
-// (with, for OpenCode on a server that is not signed in yet, how to sign it in), or where
-// the host looked for it, or that this machine has no way to install it (#8123).
+// where the host looked for it, or that this machine has no way to install it (#8123).
 func (d *Daemon) notInstalled(r *runtimeDef, installing bool, looked []string) string {
 	if installing {
-		said := r.Name + " is being installed on " + thisMachine() + ". Start again when it is ready."
-		if r.ID == "opencode" && macToolsHome == "" && !hostsetup.OpenCodeHasSubscription(d.Store.Loc.Root) {
-			shim := filepath.Join(toolsetFolder(r.ID), "current", "bin", r.Executable)
-			said += "\nThen sign it in to your ChatGPT subscription. " + hostsetup.OpenCodeSignInLine(d.Store.Loc.Root, shim)
-		}
-		return said
+		return r.Name + " is being installed on " + thisMachine() + ". Start again when it is ready."
 	}
 	where := "looked in " + strings.Join(looked, ", ")
 	if len(looked) == 0 {

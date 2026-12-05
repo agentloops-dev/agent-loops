@@ -13,7 +13,6 @@ import (
 
 	"github.com/agentloops-dev/agent-loops/Go/internal/controllink"
 	"github.com/agentloops-dev/agent-loops/Go/internal/controlplane/store"
-	"github.com/agentloops-dev/agent-loops/Go/internal/flaky"
 	"github.com/agentloops-dev/agent-loops/Go/wire"
 )
 
@@ -117,7 +116,6 @@ func registerPool(t *testing.T, p *plane, owner string) wire.MachineGroup {
 }
 
 func TestMachineGroupInstallJoinsTheApprovedMembers(t *testing.T) {
-	flaky.UnderLoad(t, "#8094")
 	t.Parallel()
 	p, pools, installer := installPlane(t)
 	m, ctx, owner := p.s.methods, t.Context(), p.s.localOwner()
@@ -181,10 +179,15 @@ func TestMachineGroupInstallJoinsTheApprovedMembers(t *testing.T) {
 	}
 
 	// A list later: the installed members are not installed again, and a new member is
-	// not installed without newMembers.
-	pools.set("pool-a", "1", "2", "3", "4")
+	// not installed without newMembers. Member 3 stays stopped, so the list must not
+	// install it (pools.set marks every member running).
 	pools.mu.Lock()
-	pools.members["pool-a"][2].State = "stopped"
+	pools.members["pool-a"] = []wire.MachineInfo{
+		{ID: "1", Name: "droplet-1", State: "running", Addresses: []string{"203.0.113.1"}},
+		{ID: "2", Name: "droplet-2", State: "running", Addresses: []string{"203.0.113.2"}},
+		{ID: "3", Name: "droplet-3", State: "stopped", Addresses: []string{"203.0.113.3"}},
+		{ID: "4", Name: "droplet-4", State: "running", Addresses: []string{"203.0.113.4"}},
+	}
 	pools.mu.Unlock()
 	p.s.syncAllMachineGroups(ctx)
 	group = eventually(t, p, group.ID, func(g wire.MachineGroup) bool { return memberOf(g, "4") != nil })

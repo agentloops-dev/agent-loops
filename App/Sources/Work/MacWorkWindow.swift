@@ -2,12 +2,15 @@ import AgentsKitCore
 import SwiftUI
 
 /// A Work page (#5475) or a doc's page (#5481) in a window of its own on the Mac, beside the main window, whose place is not
-/// touched by it. Work's lists, sessions and new sessions open in the main window.
+/// touched by it. Sessions and new sessions open in the main window; Work's lists too, unless the window was opened on
+/// one from the sidebar (#7255).
 struct WorkWindow: View {
     @Environment(AppModel.self) private var model
     @Environment(\.openWindow) private var openWindow
     @Binding var key: WorkWindowKey?
     @State private var shown: (any WorkWindowPages)?
+    /// Messages' list in this window, when it shows it (#7255).
+    @State private var messages = MessagesListState()
 
     private var showMain: @MainActor () -> Void {
         { [model, openWindow] in model.bringMainWindowForward(opening: openWindow) }
@@ -31,10 +34,16 @@ struct WorkWindow: View {
 
     @ViewBuilder
     private var page: some View {
-        if key?.docRef != nil {
+        if key?.isDocs == true {
             DocWindow(key: $key, opened: { shown = $0 })
         } else if let conversation = key?.conversation {
             ConversationWindow(conversation: conversation, list: model.messagesList).id(conversation)
+                .onAppear { shown = WorkWindowModel(base: model, place: nil, showMain: showMain, showSession: showSession) }
+                .onDisappear { shown = nil }
+        } else if key == .messagesList {
+            // Messages' list (#7255), from its row in the sidebar: a list of its own, so a conversation opened here
+            // leaves the main window's where it is.
+            MessagesView(list: messages)
                 .onAppear { shown = WorkWindowModel(base: model, place: nil, showMain: showMain, showSession: showSession) }
                 .onDisappear { shown = nil }
         } else {

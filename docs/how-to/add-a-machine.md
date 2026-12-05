@@ -69,24 +69,10 @@ needs an account sign-in. Open its link, sign in with an existing Grok Build sub
 account, type the code on that page, then click **Done** on the card. The sign-in stays on
 that machine. This setup flow does not read `XAI_API_KEY` or use an API key.
 
-### Sign OpenCode in during machine setup
+### Use OpenCode on a remote machine
 
-When **Sign-in** asks for OpenCode, the step shows OpenCode's link and one-time code, as it
-does for Codex. Open the link in any browser, sign in with an existing ChatGPT Plus or Pro
-account, enter the code, then click **Done**. Setup does not use an API key.
-
-A remote machine that installs OpenCode after setup, for example when its first OpenCode
-session starts, asks the same way: the session shows a sign-in card with the link and the
-code, and what you sent waits until OpenCode is signed in (#8414). Until then, OpenCode
-offers only its own models.
-
-To sign in from a terminal instead, run the command shown in that step on the
-new machine. The command uses the installed OpenCode and the same data directory as Dragon Rider.
-Choose **OpenAI**, then **ChatGPT Pro/Plus (headless)**. Open the link that OpenCode shows,
-sign in with an existing ChatGPT Plus or Pro account, and enter the one-time code.
-
-When setup detects the sign-in, choose an OpenAI model when you start an OpenCode session.
-The sign-in stays on that machine. See [OpenCode's ChatGPT sign-in guide](https://opencode.ai/docs/providers/#chatgpt).
+OpenCode can run with its own models as soon as it is installed. Machine setup
+and OpenCode sessions do not require a ChatGPT sign-in.
 
 ### Set the machine up with one command
 
