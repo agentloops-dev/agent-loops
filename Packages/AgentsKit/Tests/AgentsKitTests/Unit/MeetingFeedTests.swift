@@ -55,6 +55,67 @@ struct MeetingFeedTests {
         #expect(feed.takeLevel() == 0)
     }
 
+    @Test func slowProcessorsKeepOnlyTheAlignedPrefix() async throws {
+        typealias Chunk = (frames: Int, start: TimeInterval)
+        let words = MeetingAudioQueue<Chunk>()
+        let speakers = MeetingAudioQueue<Chunk>()
+        let feed = MeetingFeed()
+        let format = MeetingFeed.diarizerFormat
+        let buffer = try #require(AVAudioPCMBuffer(pcmFormat: format, frameCapacity: 320))
+        buffer.frameLength = 320
+        let samples = try #require(buffer.floatChannelData?[0])
+        for index in 0..<320 { samples[index] = 0 }
+
+        feed.transcriber(format) { buffer, start in
+            let frames = Int(buffer.frameLength)
+            _ = words.append(seconds: Double(frames) / 16_000) { (frames, start) }
+        }
+        feed.diarizer { samples, start in
+            _ = speakers.append(seconds: Double(samples.count) / 16_000) { (samples.count, start) }
+        }
+
+        // Hold both consumers while the producer offers 80 seconds, then drain slowly.
+        for _ in 0..<4_000 { feed.append(buffer) }
+        #expect(abs(feed.fedSeconds - 80) < 0.001)
+        feed.close()
+        let stoppedAt = ContinuousClock.now
+        // Overflow must already have closed each queue.
+        async let transcribed = Self.drain(words)
+        async let diarized = Self.drain(speakers)
+        let (wordChunks, speakerChunks) = try await (transcribed, diarized)
+        let elapsed = stoppedAt.duration(to: .now)
+        let bufferedSeconds = Double(speakerChunks.reduce(0) { $0 + $1.frames }) / 16_000
+
+        #expect(wordChunks.count == 32)
+        #expect(speakerChunks.count == 32)
+        #expect(abs(bufferedSeconds - 0.64) < 0.001)
+        #expect(wordChunks.map(\.start) == speakerChunks.map(\.start))
+        for (index, chunk) in speakerChunks.enumerated() {
+            #expect(abs(chunk.start - Double(index) * 0.02) < 0.001)
+        }
+        #expect(elapsed < .seconds(2))
+        print("Meeting queue test: \(bufferedSeconds) s per processor, drain \(elapsed)")
+    }
+
+    private static func drain(_ queue: MeetingAudioQueue<(frames: Int, start: TimeInterval)>) async throws
+        -> [(frames: Int, start: TimeInterval)] {
+        var chunks: [(frames: Int, start: TimeInterval)] = []
+        for await chunk in queue.stream {
+            chunks.append(chunk)
+            try await Task.sleep(for: .milliseconds(2))
+        }
+        return chunks
+    }
+
+    @Test func excessAudioReportsOneOverload() async {
+        let queue = MeetingAudioQueue<Int>()
+        #expect(!queue.append(seconds: 0.5) { 1 })
+        #expect(queue.append(seconds: 0.02) { 2 })
+        #expect(!queue.hasAudio)
+        var iterator = queue.stream.makeAsyncIterator()
+        #expect(await iterator.next() == nil)
+    }
+
     @Test func aClosedFeedHandsNothingOn() throws {
         let feed = MeetingFeed()
         let got = Got()

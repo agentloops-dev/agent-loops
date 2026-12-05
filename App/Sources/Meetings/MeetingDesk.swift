@@ -383,6 +383,7 @@ final class MeetingDesk {
         #if DEBUG
         listener.walkFiles = walkFiles
         #endif
+        listener.onAudioOverload = { [weak self] message in self?.problem(message) }
         self.listener = listener
         watchLevel()
         await listener.listen(to: meeting)

@@ -2,8 +2,7 @@
 @preconcurrency import AVFoundation
 
 /// One stream's audio (#7584), from the realtime thread that gives it to the stream's
-/// transcriber and its diarizer, each in its own format. Audio is never kept: each buffer is
-/// converted, handed on and let go.
+/// transcriber and its diarizer, each in its own format. The feed hands off owned audio to each consumer.
 ///
 /// The fed clock is the seconds of audio handed on since the stream opened. The transcriber
 /// is given each buffer's start on it, and the diarizer each chunk's, so both put the same
@@ -78,7 +77,7 @@ public final class MeetingFeed: @unchecked Sendable {
         level = max(level, Self.peak(of: buffer))
         if let toTranscriber, let transcriberFormat {
             if buffer.format == transcriberFormat {
-                toTranscriber(buffer, start)
+                if let copy = HeldAudio.copy(buffer) { toTranscriber(copy, start) }
             } else {
                 if transcriberConverter?.inputFormat != buffer.format {
                     transcriberConverter = DictationAudio.converter(from: buffer.format, to: transcriberFormat)
