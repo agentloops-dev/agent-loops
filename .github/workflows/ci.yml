@@ -932,7 +932,9 @@ jobs:
       # time, one per core (#1320; each target's command). Nx's log says which target failed and
       # how long each took, and a failing one does not stop the rest (--nx-bail is off). A run
       # that fails on a restored .build gets one more go from clean; the targets that passed are
-      # in the Nx cache, so only the failed ones run again.
+      # in the Nx cache, so only the failed ones run again. A run whose failed targets all built
+      # gets no second go: their tests failed, and a clean build of AgentsKit does not fit in
+      # the time left (#8357, scripts/ci-failed-after-build.sh).
       - name: Nx affected, Swift
         if: env.SWIFT != 'skip'
         id: nx
@@ -943,14 +945,16 @@ jobs:
           RESTORED: ${{ steps.agentskit-cache.outputs.cache-matched-key }}${{ steps.codetext-cache.outputs.cache-matched-key }}
         run: |
           source scripts/ci-clean-retry.sh
+          log="$RUNNER_TEMP/nx-swift.log"
           nx_swift() {
             if [[ -n "$BASE" ]] && git cat-file -e "$BASE^{commit}" 2>/dev/null; then
-              scripts/nx.sh affected -t test --exclude='*,!agentskit,!agentskit-repo,!codetext' --base="$BASE" --head=HEAD --parallel=1 --output-style=stream
+              scripts/nx.sh affected -t test --exclude='*,!agentskit,!agentskit-repo,!codetext' --base="$BASE" --head=HEAD --parallel=1 --output-style=stream 2>&1 | tee "$log"
             else
-              scripts/nx.sh run-many -t test --projects=agentskit,agentskit-repo,codetext --parallel=1 --output-style=stream
+              scripts/nx.sh run-many -t test --projects=agentskit,agentskit-repo,codetext --parallel=1 --output-style=stream 2>&1 | tee "$log"
             fi
+            return "${PIPESTATUS[0]}"
           }
-          clean_retry "$RESTORED" Packages/AgentsKit/.build Packages/CodeText/.build -- nx_swift
+          clean_retry "$RESTORED" --keep-if 'scripts/ci-failed-after-build.sh "$log"' Packages/AgentsKit/.build Packages/CodeText/.build -- nx_swift
       # swift-lint:lint: SwiftLint over every Swift file (#6336), with this Xcode's SourceKit. It
       # had a macOS job of its own for Periphery's index builds; with Periphery gone (#6526) that
       # job ran about a minute of SwiftLint and waited up to 19 minutes for a macOS runner, and
