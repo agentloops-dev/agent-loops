@@ -2,8 +2,8 @@
 """A stand-in ACP runtime for walking 052 on a scratch app (T005). Test-only: never
 linked into the app or agentsd, and never installed anywhere but a scratch folder.
 
-Copied (or linked) as `grok` and `copilot` into a folder named by
-AGENTS_TEST_SEARCH_PATHS, it speaks ACP over stdio. What each turn does is read,
+Copied (or linked) under a runtime's executable name into the folder named by
+AGENTS_TEST_RUNTIMES (#8289), it speaks ACP over stdio. What each turn does is read,
 every turn, from `<its folder>/<its name>.behaviour`:
 
   spent   the turn ends with the typed session failure a spent plan sends

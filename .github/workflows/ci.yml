@@ -97,8 +97,8 @@ jobs:
       # The pinned pnpm (package.json's packageManager, its hash checked) and only what the
       # lockfile says, with no install script (rule 1 of #5627).
       # pnpm's store, its registry metadata and the pinned pnpm, per lockfile (#8264): with them
-      # the install gets nothing from the registry when the lockfile did not change, so one
-      # slow registry request cannot use up the step's 5 minutes. Publish times do not change,
+      # a warm cache avoids registry requests during install. The signature audit still fetches
+      # fresh registry metadata. Publish times do not change,
       # so the supply-chain check's cached metadata is as good as a new read.
       - name: pnpm's store and metadata
         uses: actions/cache@v5
@@ -115,7 +115,7 @@ jobs:
         timeout-minutes: 5
         run: |
           scripts/pnpm.sh install --frozen-lockfile --prefer-offline
-          scripts/pnpm.sh audit signatures
+          scripts/ci-pnpm-signatures.sh
       # What each job runs, by what this change affects: on a pull request since its merge base
       # with main, on main since the push before; with no base (a new branch, a run by hand),
       # everything. Each step of `go`, `apps` and `test` reads these in its `if:`.
@@ -217,12 +217,14 @@ jobs:
           cache: false
       # Go's own caches, under Nx's: a go:test that Nx runs again still skips the packages
       # whose inputs did not change. Content-addressed, so an older restore is only less warm.
+      # Keyed by a 4-hour window, not the Go files' hash (#8261, scripts/ci-go-cache-key.sh): main
+      # saved one on almost every push, and that churn evicted it from the repo's 10 GB.
       # Its key ends in full (the Go tasks passed) or part (they failed or ran out of time), then
       # the run (#5704): a part restores by prefix, so a rerun and the next run start warm, and
       # it never hits the exact key that would stop a full one from being saved.
       - name: Go build cache key
         id: go-key
-        run: echo "prefix=go-race-$RUNNER_OS-${{ hashFiles('Go/go.mod', 'Go/go.sum') }}-${{ hashFiles('Go/**/*.go') }}" >> "$GITHUB_OUTPUT"
+        run: bash scripts/ci-go-cache-key.sh go-race "${{ hashFiles('Go/go.mod', 'Go/go.sum') }}"
       - name: Restore Go build cache
         id: go-cache
         uses: actions/cache/restore@v5
@@ -253,8 +255,8 @@ jobs:
       # The pinned pnpm (package.json's packageManager, its hash checked) and only what the
       # lockfile says, with no install script (rule 1 of #5627).
       # pnpm's store, its registry metadata and the pinned pnpm, per lockfile (#8264): with them
-      # the install gets nothing from the registry when the lockfile did not change, so one
-      # slow registry request cannot use up the step's 5 minutes. Publish times do not change,
+      # a warm cache avoids registry requests during install. The signature audit still fetches
+      # fresh registry metadata. Publish times do not change,
       # so the supply-chain check's cached metadata is as good as a new read.
       - name: pnpm's store and metadata
         uses: actions/cache@v5
@@ -271,7 +273,7 @@ jobs:
         timeout-minutes: 5
         run: |
           scripts/pnpm.sh install --frozen-lockfile --prefer-offline
-          scripts/pnpm.sh audit signatures
+          scripts/ci-pnpm-signatures.sh
       # The pinned linters (scripts/lint.sh --tools), on the PATH for the lint targets in Nx
       # (#5672): go:lint (golangci-lint, govulncheck, deadcode), web:lint (Biome) and repo-lint:lint
       # (shellcheck, zsh -n, our text checks, jscpd). Each fails on a finding. The binaries are
@@ -578,7 +580,7 @@ jobs:
       - name: Go build cache key
         id: go-key
         if: env.APPS != 'skip'
-        run: echo "prefix=go-apps-$RUNNER_OS-${{ hashFiles('Go/go.mod', 'Go/go.sum') }}-${{ hashFiles('Go/**/*.go') }}" >> "$GITHUB_OUTPUT"
+        run: bash scripts/ci-go-cache-key.sh go-apps "${{ hashFiles('Go/go.mod', 'Go/go.sum') }}"
       - name: Restore Go build cache
         if: env.APPS != 'skip'
         id: go-cache
@@ -610,8 +612,8 @@ jobs:
         if: env.APPS != 'skip'
         run: if [[ -f scripts/ci-nx-db.sh ]]; then bash scripts/ci-nx-db.sh "$NX_WORKSPACE_DATA_DIRECTORY"; fi
       # pnpm's store, its registry metadata and the pinned pnpm, per lockfile (#8264): with them
-      # the install gets nothing from the registry when the lockfile did not change, so one
-      # slow registry request cannot use up the step's 5 minutes. Publish times do not change,
+      # a warm cache avoids registry requests during install. The signature audit still fetches
+      # fresh registry metadata. Publish times do not change,
       # so the supply-chain check's cached metadata is as good as a new read.
       - name: pnpm's store and metadata
         if: env.APPS != 'skip'
@@ -630,7 +632,7 @@ jobs:
         timeout-minutes: 5
         run: |
           scripts/pnpm.sh install --frozen-lockfile --prefer-offline
-          scripts/pnpm.sh audit signatures
+          scripts/ci-pnpm-signatures.sh
       - name: Time left for Nx
         if: env.APPS != 'skip'
         id: budget
@@ -892,8 +894,8 @@ jobs:
         if: env.SWIFT != 'skip' || env.GO != 'skip' || env.SWIFTLINT != 'skip'
         run: if [[ -f scripts/ci-nx-db.sh ]]; then bash scripts/ci-nx-db.sh "$NX_WORKSPACE_DATA_DIRECTORY"; fi
       # pnpm's store, its registry metadata and the pinned pnpm, per lockfile (#8264): with them
-      # the install gets nothing from the registry when the lockfile did not change, so one
-      # slow registry request cannot use up the step's 5 minutes. Publish times do not change,
+      # a warm cache avoids registry requests during install. The signature audit still fetches
+      # fresh registry metadata. Publish times do not change,
       # so the supply-chain check's cached metadata is as good as a new read.
       - name: pnpm's store and metadata
         if: env.SWIFT != 'skip' || env.SWIFTLINT != 'skip'
@@ -912,7 +914,7 @@ jobs:
         timeout-minutes: 5
         run: |
           scripts/pnpm.sh install --frozen-lockfile --prefer-offline
-          scripts/pnpm.sh audit signatures
+          scripts/ci-pnpm-signatures.sh
       # A job that reaches its timeout-minutes ends Cancelled, not Failed, and a pull request
       # with auto-merge on waits for a check that never comes; a step's own timeout fails the
       # step (scripts/ci-time-left.sh, #5609).
@@ -930,7 +932,9 @@ jobs:
       # time, one per core (#1320; each target's command). Nx's log says which target failed and
       # how long each took, and a failing one does not stop the rest (--nx-bail is off). A run
       # that fails on a restored .build gets one more go from clean; the targets that passed are
-      # in the Nx cache, so only the failed ones run again.
+      # in the Nx cache, so only the failed ones run again. A run whose failed targets all built
+      # gets no second go: their tests failed, and a clean build of AgentsKit does not fit in
+      # the time left (#8357, scripts/ci-failed-after-build.sh).
       - name: Nx affected, Swift
         if: env.SWIFT != 'skip'
         id: nx
@@ -941,14 +945,16 @@ jobs:
           RESTORED: ${{ steps.agentskit-cache.outputs.cache-matched-key }}${{ steps.codetext-cache.outputs.cache-matched-key }}
         run: |
           source scripts/ci-clean-retry.sh
+          log="$RUNNER_TEMP/nx-swift.log"
           nx_swift() {
             if [[ -n "$BASE" ]] && git cat-file -e "$BASE^{commit}" 2>/dev/null; then
-              scripts/nx.sh affected -t test --exclude='*,!agentskit,!agentskit-repo,!codetext' --base="$BASE" --head=HEAD --parallel=1 --output-style=stream
+              scripts/nx.sh affected -t test --exclude='*,!agentskit,!agentskit-repo,!codetext' --base="$BASE" --head=HEAD --parallel=1 --output-style=stream 2>&1 | tee "$log"
             else
-              scripts/nx.sh run-many -t test --projects=agentskit,agentskit-repo,codetext --parallel=1 --output-style=stream
+              scripts/nx.sh run-many -t test --projects=agentskit,agentskit-repo,codetext --parallel=1 --output-style=stream 2>&1 | tee "$log"
             fi
+            return "${PIPESTATUS[0]}"
           }
-          clean_retry "$RESTORED" Packages/AgentsKit/.build Packages/CodeText/.build -- nx_swift
+          clean_retry "$RESTORED" --keep-if 'scripts/ci-failed-after-build.sh "$log"' Packages/AgentsKit/.build Packages/CodeText/.build -- nx_swift
       # swift-lint:lint: SwiftLint over every Swift file (#6336), with this Xcode's SourceKit. It
       # had a macOS job of its own for Periphery's index builds; with Periphery gone (#6526) that
       # job ran about a minute of SwiftLint and waited up to 19 minutes for a macOS runner, and
@@ -1082,8 +1088,8 @@ jobs:
             nx-gomac-
             nx-macos-
       # pnpm's store, its registry metadata and the pinned pnpm, per lockfile (#8264): with them
-      # the install gets nothing from the registry when the lockfile did not change, so one
-      # slow registry request cannot use up the step's 5 minutes. Publish times do not change,
+      # a warm cache avoids registry requests during install. The signature audit still fetches
+      # fresh registry metadata. Publish times do not change,
       # so the supply-chain check's cached metadata is as good as a new read.
       - name: pnpm's store and metadata
         if: env.GO != 'skip'
@@ -1102,7 +1108,7 @@ jobs:
         timeout-minutes: 5
         run: |
           scripts/pnpm.sh install --frozen-lockfile --prefer-offline
-          scripts/pnpm.sh audit signatures
+          scripts/ci-pnpm-signatures.sh
       # Go's own caches, under Nx's, as in `go`.
       # Its key ends in full (the Go tasks passed) or part (they failed or ran out of time), then
       # the run (#5704): a part restores by prefix, so a rerun and the next run start warm, and
@@ -1110,7 +1116,7 @@ jobs:
       - name: Go build cache key
         id: go-key
         if: env.GO != 'skip'
-        run: echo "prefix=go-race-$RUNNER_OS-${{ hashFiles('Go/go.mod', 'Go/go.sum') }}-${{ hashFiles('Go/**/*.go') }}" >> "$GITHUB_OUTPUT"
+        run: bash scripts/ci-go-cache-key.sh go-race "${{ hashFiles('Go/go.mod', 'Go/go.sum') }}"
       - name: Restore Go build cache
         id: go-cache
         if: env.GO != 'skip'

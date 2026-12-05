@@ -324,7 +324,18 @@ by `repo`: `agents.delivery.lead_time`, `agents.delivery.recovery_time`,
 `agents.delivery.approval_wait` and `agents.delivery.ci_time_to_green` (the median, in
 seconds), `agents.delivery.deployment_frequency` (releases a week),
 `agents.delivery.change_failure_rate`, `agents.delivery.rework_rate` and
-`agents.delivery.flow_efficiency` (0 to 1). A figure made from none sends no point. No person, folder or machine is named. Console ▸ Read API shows where the
+`agents.delivery.flow_efficiency` (0 to 1). A figure made from none sends no point. The token use is
+also sent with OpenTelemetry's GenAI names (#5556), pinned to
+[semantic conventions 1.41.0](https://github.com/open-telemetry/semantic-conventions/blob/v1.41.0/docs/gen-ai/gen-ai-metrics.md)
+(the scope's `schemaUrl` says so): the histogram `gen_ai.client.token.usage`, each point
+today's turns (count) and tokens (sum), by `gen_ai.provider.name` (`anthropic` for
+Claude, `openai` for Codex, `gcp.gemini`, `x_ai` for Grok, else the runtime's id),
+`gen_ai.token.type` (`input`, `output`, and `cache_read` for the cache reads, a value of
+ours) and `runtime`, with `gen_ai.operation.name` `invoke_agent`. The GenAI conventions are
+still experimental: 1.41.0 is the last release with this metric before they moved to their
+own repository, whose v0.1.0 replaces it. `gen_ai.request.model` is not sent yet (a report
+row has no model; the charge line, #5531, will), and there is no GenAI cost name, so
+`agents.cost` is the only cost. No person, folder or machine is named. Console ▸ Read API shows where the
 exporter sends and how its last send went. For the control plane's own health, use the
 Prometheus metrics (`AGENTS_CONTROL_METRICS`, #2176).
 
