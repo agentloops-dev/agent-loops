@@ -95,7 +95,8 @@ func TestReserveRetryAndRelease(t *testing.T) {
 	}
 }
 
-// At the cap a new target is refused and the leads there stay; an ended lead goes after 90 days.
+// At the cap a new target is refused while every record is kept, and the leads there stay; an
+// ended pointer makes room for it (#8445), and an ended lead goes after 90 days.
 func TestCapAndEndedPointer(t *testing.T) {
 	ctx := context.Background()
 	now := time.Date(2026, 12, 1, 0, 0, 0, 0, time.UTC)
@@ -121,15 +122,64 @@ func TestCapAndEndedPointer(t *testing.T) {
 	if _, err := l.Set(ctx, issue(7), uuid(8), Ended, ""); err != nil {
 		t.Fatal(err)
 	}
-	if _, _, err := l.Reserve(ctx, "host", issue(MaxLeads), uuid(MaxLeads+1), ""); !errors.Is(err, ErrFull) {
-		t.Fatalf("an ended pointer still counts: %v", err)
+	if _, made, err := l.Reserve(ctx, "host", issue(MaxLeads), uuid(MaxLeads+1), ""); err != nil || !made {
+		t.Fatalf("an ended pointer makes room: %v %v", made, err)
+	}
+	if _, ok, _ := l.Lookup(ctx, issue(7)); ok {
+		t.Fatal("the ended pointer is kept at the cap")
+	}
+	if lead, ok, _ := l.Lookup(ctx, issue(8)); !ok || !lead.Live() {
+		t.Fatalf("a live lead went at the cap: %+v %v", lead, ok)
+	}
+	if _, err := l.Set(ctx, issue(9), uuid(10), Ended, ""); err != nil {
+		t.Fatal(err)
 	}
 	now = now.Add(KeptEnded)
-	if _, ok, _ := l.Lookup(ctx, issue(7)); ok {
+	if _, ok, _ := l.Lookup(ctx, issue(9)); ok {
 		t.Fatal("an ended lead is kept past 90 days")
 	}
+}
+
+// At a cap full of ended pointers the oldest goes first, and a record with Autopilot's choice
+// or a conflict stays (#8445).
+func TestCapDropsOldestEndedPointer(t *testing.T) {
+	ctx := context.Background()
+	now := time.Date(2026, 12, 1, 0, 0, 0, 0, time.UTC)
+	l := Ledger{Store: store.NewMemory(), Key: "scope.json", Now: func() time.Time { return now }}
+	cut := now
+	full := Record{Leads: map[string]Lead{}, Cutover: &cut}
+	for n := range MaxLeads {
+		lead := Lead{Target: issue(n), Session: uuid(n + 1), Machine: "host", State: Ended, Version: 1,
+			At: now.Add(-time.Duration(MaxLeads-n) * time.Minute)}
+		switch n {
+		case 0:
+			lead.Autopilot = true
+		case 1:
+			lead.Conflicts = []Claim{{Session: uuid(9000), Machine: "host", State: Active}}
+		}
+		full.Leads[issue(n).key()] = lead
+	}
+	data, err := json.Marshal(full)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := l.Store.Put(ctx, l.Key, data, store.Absent); err != nil {
+		t.Fatal(err)
+	}
 	if _, made, err := l.Reserve(ctx, "host", issue(MaxLeads), uuid(MaxLeads+1), ""); err != nil || !made {
-		t.Fatalf("after the ended pointer went: %v %v", made, err)
+		t.Fatalf("at a cap of ended pointers: %v %v", made, err)
+	}
+	r, err := l.Snapshot(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(r.Leads) != MaxLeads {
+		t.Fatalf("%d records, want %d", len(r.Leads), MaxLeads)
+	}
+	for n, want := range map[int]bool{0: true, 1: true, 2: false, 3: true} {
+		if _, ok := r.Leads[issue(n).key()]; ok != want {
+			t.Fatalf("record %d kept %v, want %v", n, ok, want)
+		}
 	}
 }
 

@@ -55,7 +55,7 @@ func (l Ledger) Import(ctx context.Context, host string, t Target, session, stat
 		case state == Ended && had && prev.Session != "":
 			// The target has an ended lead already: the newest is not known, so it stays.
 			return false, nil
-		case !had && len(r.Leads) >= MaxLeads:
+		case !had && !r.makeRoom(l.now()):
 			return false, ErrFull
 		}
 		lead := Lead{Target: t, Session: session, Machine: host, State: state, Version: prev.Version + 1,
@@ -179,7 +179,7 @@ func (l Ledger) Enroll(ctx context.Context, t Target, on, imported bool) (Lead, 
 			if !on {
 				return false, nil
 			}
-			if len(r.Leads) >= MaxLeads {
+			if !r.makeRoom(l.now()) {
 				return false, ErrFull
 			}
 			lead = Lead{Target: t}
