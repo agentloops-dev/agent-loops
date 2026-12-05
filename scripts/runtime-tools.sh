@@ -91,8 +91,16 @@ POLICIES = {
                     "Monitor", "RemoteTrigger", "PushNotification", "ReportFindings", "DesignSync",
                     "mcp__claude_ai_Claude_Docs", "mcp__claude_ai_Google_Drive",
                     "EnterWorktree", "ExitWorktree"],
-        "kept": ["AskUserQuestion", "Agent", "ListAgents", "SendMessage", "TaskOutput", "TaskStop"],
+        # Claude 0.114.0 (#6307): TaskOutput is gone from Claude Code (a background task's
+        # output is a file the agent reads), and the to-do tools that #5093 turns on for
+        # every model (CLAUDE_CODE_ENABLE_TODO_TOOLS) are named here as kept.
+        "kept": ["AskUserQuestion", "Agent", "ListAgents", "SendMessage", "TaskStop",
+                 "TaskCreate", "TaskGet", "TaskList", "TaskUpdate"],
         "residue": [],
+        # Tools whose names look like ours but duplicate nothing the app owns.
+        # McpTaskCheck (0.114.0, #6307) says how the agent's own background MCP task is
+        # going; it starts, schedules and notifies nothing.
+        "unrelated": ["McpTaskCheck"],
         "meta": {"claudeCode": {"options": {"disallowedTools": None}}},  # filled from removed
         "args": [],
         "env": {},
@@ -341,7 +349,8 @@ def report(name):
             if tool not in still:
                 print(f"   FREED   {tool:38} removable now? move it out of residue")
 
-    accounted = set(policy["removed"]) | set(policy["kept"]) | set(policy["residue"])
+    accounted = (set(policy["removed"]) | set(policy["kept"]) | set(policy["residue"])
+                 | set(policy.get("unrelated", [])))
     unaccounted = sorted(
         word for word in names(scoped)
         if any(hint in word.lower() for hint in SUSPECT)
