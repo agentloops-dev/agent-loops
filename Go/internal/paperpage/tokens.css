@@ -131,6 +131,8 @@
   --radius-card: 10px;
   /* Sheets, menus, and the prompt bar. */
   --radius-floating: 16px;
+  /* A bar in a chart: a little round at the corners, square in shape. */
+  --radius-bar: 2px;
   /* A state badge: round ends. */
   --radius-pill: 99px;
   /* Between an icon and its words; inside a chip. */
