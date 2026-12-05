@@ -9,7 +9,6 @@ import (
 	"time"
 
 	"github.com/agentloops-dev/agent-loops/Go/internal/agentsd/store"
-	"github.com/agentloops-dev/agent-loops/Go/internal/flaky"
 	"github.com/agentloops-dev/agent-loops/Go/wire"
 )
 
@@ -301,7 +300,6 @@ func TestARequestDeferredAtTheMacComesBackWhenThePersonDoes(t *testing.T) {
 }
 
 func TestADeferralSurvivesARestart(t *testing.T) {
-	flaky.UnderLoad(t, "#7680")
 	t.Parallel()
 
 	root := t.TempDir()
