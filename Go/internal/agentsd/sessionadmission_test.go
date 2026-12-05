@@ -158,6 +158,65 @@ func TestAQueuedStartHasAnEmptyTranscriptUntilItRuns(t *testing.T) {
 	}
 }
 
+// A person opens a start that waits for a place: the calls a chat opens with answer it as
+// a queued session (no turns, its prompt queued, why it waits), not "no agent", and its
+// queued prompt's Cancel takes it off the queue for good (#8343).
+func TestOpeningAQueuedStartShowsItQueued(t *testing.T) {
+	fakeRuntimes(t)
+	fakeCapacity(t)
+	d, c := start(t, t.TempDir())
+	defer d.Shutdown()
+	dir := folder(t, c, 1)
+	c.call(t, 2, "policy/setFolder", map[string]any{"folder": "file://" + dir + "/", "rules": map[string]any{
+		"helpers": map[string]any{"mostRunning": 1, "mostNotArchived": 2, "mostQueued": 1},
+	}})
+	_, err := d.configureAdmission(dir, sessionadmission.Limits{})
+	must(t, err)
+	d.syncAdmissionFolder(dir)
+	first := startAgent(t, c, 3, dir, "wait for me")
+	waitFor(t, "the first working turn", func() bool {
+		a := d.Store.Agent(first)
+		return a != nil && a.State == wire.AgentStateRunning
+	})
+	second := queueHelperStart(t, d, first, "answer the question")
+	if d.Store.Agent(second) != nil || d.findAdmissionStart(second) == nil {
+		t.Fatal("the second start must wait for a place")
+	}
+	var turns wire.TurnsPage
+	must(t, json.Unmarshal(c.call(t, 4, "agents/turns", map[string]any{"agentID": second, "limit": 3}), &turns))
+	if turns.Turns == nil || len(turns.Turns) != 0 || turns.OpenStart != 0 {
+		t.Fatalf("a queued start has no turns yet: %+v", turns)
+	}
+	var listed []wire.Agent
+	must(t, json.Unmarshal(c.call(t, 5, "agents/list", map[string]any{"agentID": second}), &listed))
+	if len(listed) != 1 || listed[0].State != wire.AgentStateQueued {
+		t.Fatalf("the open chat's record is the queued start: %+v", listed)
+	}
+	row := listed[0]
+	if len(row.QueuedPrompts) != 1 || row.QueuedPrompts[0].Text != "answer the question" || row.QueuedPrompts[0].ID != second {
+		t.Fatalf("its prompt is its one queued prompt, by the start's ID: %+v", row.QueuedPrompts)
+	}
+	if row.CapacityWait == nil || *row.CapacityWait != sessionadmission.ErrWorking.Error() {
+		t.Fatalf("it says why it waits: %v", row.CapacityWait)
+	}
+	c.call(t, 6, "agents/unqueue", map[string]any{"agentID": second, "promptID": second})
+	if d.findAdmissionStart(second) != nil {
+		t.Fatal("Cancel on its prompt cancels the pending start")
+	}
+	c.call(t, 7, "agents/stop", map[string]any{"agentID": first})
+	waitFor(t, "the first session to stop", func() bool {
+		a := d.Store.Agent(first)
+		return a != nil && a.State != wire.AgentStateRunning
+	})
+	d.syncAdmission()
+	if d.Store.Agent(second) != nil {
+		t.Fatal("a cancelled start never runs")
+	}
+	if e := c.callError(t, 8, "agents/turns", map[string]any{"agentID": second, "limit": 3}); e == nil || e.Code != CodeNoSuchAgent {
+		t.Fatalf("a cancelled start is no agent: %+v", e)
+	}
+}
+
 // A parent waits on the child it queued: the start's session ID is accepted before the
 // session has a record, the wait stays open over a restart's check, and it closes when
 // the admitted child ends, or when the start is cancelled (#8080).

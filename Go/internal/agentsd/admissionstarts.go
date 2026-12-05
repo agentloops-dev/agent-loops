@@ -26,6 +26,9 @@ type pendingAdmissionStart struct {
 	Actor   *wire.AuditActor       `json:"actor,omitempty"`
 	// LeadTarget is what the session leads, when work/start-lead reserved it (#8105).
 	LeadTarget *wire.LeadTarget `json:"leadTarget,omitempty"`
+	// Wait is why it waits, as the last reservation answered: what its row says while it
+	// is open (#8343). Empty until a reservation has answered.
+	Wait string `json:"wait,omitempty"`
 	// The host stores the payload before it sends the reservation. A lost response
 	// leaves an intent which can retry with the same ID.
 }
@@ -86,11 +89,11 @@ func (d *Daemon) reserveStart(folder string, pending pendingAdmissionStart, retr
 			return true, sessionadmission.ErrQueue
 		}
 	}
-	// store-bounds: kind=document; count=1000 pending intents a machine; size=1MiB a record; age=until-deleted; applied=on write
-	if err := store.WriteAtomically(path, data, 0o600); err != nil {
+	if err := writePendingIntent(path, data); err != nil {
 		return true, err
 	}
 	if linkLost {
+		d.notePendingWait(path, pending, sessionadmission.ErrNotConnected, retry)
 		return true, sessionadmission.ErrNotConnected
 	}
 	token := string(pending.ID)
@@ -114,6 +117,8 @@ func (d *Daemon) reserveStart(folder string, pending pendingAdmissionStart, retr
 	if err != nil {
 		if errors.Is(err, sessionadmission.ErrQueue) {
 			_ = os.Remove(path)
+		} else if pendingStartWait(err) {
+			d.notePendingWait(path, pending, err, retry)
 		}
 		return true, err
 	}
@@ -121,6 +126,33 @@ func (d *Daemon) reserveStart(folder string, pending pendingAdmissionStart, retr
 		return true, err
 	}
 	return true, nil
+}
+
+// writePendingIntent writes one pending start's intent: reserveStart bounds their count.
+func writePendingIntent(path string, data []byte) error {
+	// store-bounds: kind=document; count=1000 pending intents a machine; size=1MiB a record; age=until-deleted; applied=on write
+	return store.WriteAtomically(path, data, 0o600)
+}
+
+// notePendingWait keeps why a pending start waits in its intent, written again only when
+// the words change, so its row says it with no call to the ledger (#8343). A retry tells
+// the clients; a first start's caller tells them with the new row.
+func (d *Daemon) notePendingWait(path string, pending pendingAdmissionStart, err error, retry bool) {
+	wait := pendingWaitWords(err)
+	if pending.Wait == wait {
+		return
+	}
+	pending.Wait = wait
+	data, err := json.Marshal(pending)
+	if err != nil || len(data) > pendingStartMostBytes {
+		return
+	}
+	if writePendingIntent(path, data) != nil {
+		return
+	}
+	if retry {
+		d.tellChanged(pending.compatibilityRow(), nil)
+	}
 }
 
 // byPerson is a start that a person made in the window, the Remote or the web page: no
@@ -227,15 +259,37 @@ func (d *Daemon) pendingStartNamed(name string) *pendingAdmissionStart {
 }
 
 // compatibilityRow lets clients using agents/list read pending starts without
-// putting them in the live session store or the total count.
+// putting them in the live session store or the total count. Opened, it is a queued
+// session (#8343): its prompt is its one queued prompt, with Send Now and Cancel, and
+// capacityWait says why it waits, as a session's turn that waits for a place says it.
 func (p pendingAdmissionStart) compatibilityRow() wire.Agent {
 	t := wire.DateOf(p.At)
+	prompt := firstPrompt(p.Request, t)
+	// The start's own ID: the same prompt on every read, so Cancel names it (#8343).
+	prompt.ID = p.ID
+	wait := p.Wait
+	if wait == "" {
+		wait = "waiting for a place"
+	}
 	return wire.Agent{ID: p.ID, Cwd: p.Request.Cwd, RuntimeID: p.Request.RuntimeID,
 		Title: new(titleFrom(p.Request.Prompt)), State: wire.AgentStateQueued,
 		CreatedAt: t, LastActivityAt: t, StartedByAgent: p.Starter, PrioritySet: p.Request.Priority,
 		AdvertisedOptions: []wire.ConfigOption{}, AvailableCommands: []wire.SlashCommand{},
-		StartOptions: wire.StartOptions{Values: map[string]wire.JSONValue{}, ExtraArguments: []string{}},
+		StartOptions:  wire.StartOptions{Values: map[string]wire.JSONValue{}, ExtraArguments: []string{}},
+		QueuedPrompts: []wire.QueuedPrompt{prompt}, CapacityWait: &wait,
 	}
+}
+
+// pendingWaitWords is why a pending start waits, from its reservation's answer: the
+// words a turn that waits for a place shows (claimTurn), or the cause of a lost link.
+func pendingWaitWords(err error) string {
+	for _, wait := range []error{sessionadmission.ErrWorking, sessionadmission.ErrTotal,
+		sessionadmission.ErrMachine, sessionadmission.ErrWorkflow} {
+		if errors.Is(err, wait) {
+			return wait.Error()
+		}
+	}
+	return sessionadmission.Why(err)
 }
 
 func (d *Daemon) identifyAdmissionStart(a *wire.Agent, request wire.StartRequest, by startedBy) pendingAdmissionStart {

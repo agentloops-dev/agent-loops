@@ -432,6 +432,10 @@ func (d *Daemon) materializeStart(r, original wire.StartRequest, by startedBy, p
 	id, admitted, err := d.saveAdmittedStart(&a, r, pending, by, t)
 	if err != nil {
 		if admitted && by.replaces == nil && pendingStartWait(err) && by.pending == nil && by.queued == nil {
+			// As written with why it waits (#8343).
+			if kept := d.findAdmissionStart(pending.ID); kept != nil {
+				pending = *kept
+			}
 			d.tellChanged(pending.compatibilityRow(), nil)
 			return a.ID, nil
 		}
