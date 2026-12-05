@@ -116,8 +116,8 @@ func TestCapAndEndedPointer(t *testing.T) {
 	if _, _, err := l.Reserve(ctx, "host", issue(MaxLeads), uuid(MaxLeads+1), ""); !errors.Is(err, ErrFull) {
 		t.Fatalf("over the cap: %v", err)
 	}
-	if lead, ok, err := l.Lookup(ctx, issue(7)); err != nil || !ok || lead.Session != uuid(8) {
-		t.Fatalf("a lead at the cap: %+v %v %v", lead, ok, err)
+	if answer, err := l.Apply(ctx, "host", Request{Operation: OpLookup, Target: issue(7)}); err != nil || answer.Lead == nil || answer.Lead.Session != uuid(8) {
+		t.Fatalf("a lead at the cap: %+v %v", answer, err)
 	}
 	if _, err := l.Set(ctx, issue(7), uuid(8), Ended, ""); err != nil {
 		t.Fatal(err)
@@ -125,17 +125,17 @@ func TestCapAndEndedPointer(t *testing.T) {
 	if _, made, err := l.Reserve(ctx, "host", issue(MaxLeads), uuid(MaxLeads+1), ""); err != nil || !made {
 		t.Fatalf("an ended pointer makes room: %v %v", made, err)
 	}
-	if _, ok, _ := l.Lookup(ctx, issue(7)); ok {
+	if answer, err := l.Apply(ctx, "host", Request{Operation: OpLookup, Target: issue(7)}); err != nil || answer.Lead != nil {
 		t.Fatal("the ended pointer is kept at the cap")
 	}
-	if lead, ok, _ := l.Lookup(ctx, issue(8)); !ok || !lead.Live() {
-		t.Fatalf("a live lead went at the cap: %+v %v", lead, ok)
+	if answer, err := l.Apply(ctx, "host", Request{Operation: OpLookup, Target: issue(8)}); err != nil || answer.Lead == nil || !answer.Lead.Live() {
+		t.Fatalf("a live lead went at the cap: %+v %v", answer, err)
 	}
 	if _, err := l.Set(ctx, issue(9), uuid(10), Ended, ""); err != nil {
 		t.Fatal(err)
 	}
 	now = now.Add(KeptEnded)
-	if _, ok, _ := l.Lookup(ctx, issue(9)); ok {
+	if answer, err := l.Apply(ctx, "host", Request{Operation: OpLookup, Target: issue(9)}); err != nil || answer.Lead != nil {
 		t.Fatal("an ended lead is kept past 90 days")
 	}
 }
@@ -204,6 +204,46 @@ func TestApplyRefusals(t *testing.T) {
 	}
 }
 
+type countingStore struct {
+	store.Store
+	reads  int
+	writes int
+}
+
+func (s *countingStore) Get(ctx context.Context, key string) (*store.Object, error) {
+	s.reads++
+	return s.Store.Get(ctx, key)
+}
+
+func (s *countingStore) Put(ctx context.Context, key string, data []byte, condition store.Condition) (string, error) {
+	s.writes++
+	return s.Store.Put(ctx, key, data, condition)
+}
+
+func TestLookupReadsLeadAndCutoverOnce(t *testing.T) {
+	ctx := context.Background()
+	l := ledger(nil)
+	host := "host-0"
+	target := issue(1)
+	if _, _, err := l.Reserve(ctx, host, target, uuid(1), ""); err != nil {
+		t.Fatal(err)
+	}
+	if err := l.MarkScheduled(ctx, host); err != nil {
+		t.Fatal(err)
+	}
+	counted := &countingStore{Store: l.Store}
+	l.Store = counted
+
+	answer, err := l.Apply(ctx, host, Request{Operation: OpLookup, Target: target})
+	if err != nil || answer.Lead == nil || answer.Lead.Session != uuid(1) ||
+		!answer.Cutover || !answer.Imported || !answer.Scheduled {
+		t.Fatalf("lookup: %+v, %v", answer, err)
+	}
+	if counted.reads != 1 {
+		t.Fatalf("lookup read the store %d times, want 1", counted.reads)
+	}
+}
+
 // LookupMany reads the live leads of many targets with one read (#8106): an ended lead and a
 // target with none are left out, and more than MaxLookup targets is refused.
 func TestLookupManyGivesLiveLeads(t *testing.T) {
@@ -230,5 +270,62 @@ func TestLookupManyGivesLiveLeads(t *testing.T) {
 	}
 	if answer, err := l.Apply(ctx, "host", Request{Operation: OpLookupMany, Targets: many}); err != nil || answer.Refusal != RefusalInvalid {
 		t.Fatalf("over MaxLookup: %+v, %v", answer, err)
+	}
+}
+
+func TestMigrationBatchesReadAndWriteOnce(t *testing.T) {
+	ctx := t.Context()
+	l := ledger(nil)
+	if _, err := l.Import(ctx, "host-0", issue(1), uuid(1), Active); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := l.Enroll(ctx, issue(1), false, false); err != nil {
+		t.Fatal(err)
+	}
+	counted := &countingStore{Store: l.Store}
+	l.Store = counted
+	imports := Request{Operation: OpImportMany, Imports: []ImportEntry{
+		{Target: issue(1), Session: uuid(1), State: Active},
+		{Target: issue(1), Session: uuid(2), State: Queued},
+		{Target: issue(2), Session: uuid(3), State: Ended},
+	}}
+	enroll := Request{Operation: OpEnrollMany, Targets: []Target{issue(1), issue(2), issue(3)}}
+	for i, request := range []Request{imports, enroll, imports, enroll} {
+		counted.reads, counted.writes = 0, 0
+		answer, err := l.Apply(ctx, "host-0", request)
+		if err != nil || answer.Err() != nil {
+			t.Fatalf("%s: %+v, %v", request.Operation, answer, err)
+		}
+		wantWrites := 0
+		if i < 2 {
+			wantWrites = 1
+		}
+		if counted.reads != 1 || counted.writes != wantWrites {
+			t.Fatalf("%s: %d reads and %d writes, want 1 and %d", request.Operation, counted.reads, counted.writes, wantWrites)
+		}
+		if request.Operation == OpImportMany &&
+			(len(answer.Imports) != 3 || !answer.Imports[0].Holder || answer.Imports[1].Holder || !answer.Imports[2].Holder) {
+			t.Fatalf("import results: %+v", answer.Imports)
+		}
+	}
+	r, err := l.Snapshot(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	first := r.Leads[issue(1).key()]
+	if first.Autopilot || !first.AutopilotSet || len(first.Conflicts) != 1 || first.Conflicts[0].Session != uuid(2) {
+		t.Fatalf("explicit choice and claim: %+v", first)
+	}
+	if !r.Leads[issue(2).key()].Autopilot || !r.Leads[issue(3).key()].Autopilot {
+		t.Fatalf("missing enrollment: %+v", r.Leads)
+	}
+	for _, request := range []Request{
+		{Operation: OpImportMany, Imports: make([]ImportEntry, MaxMigrationBatch+1)},
+		{Operation: OpEnrollMany, Targets: make([]Target, MaxMigrationBatch+1)},
+	} {
+		counted.reads = 0
+		if answer, err := l.Apply(ctx, "host-0", request); err != nil || answer.Refusal != RefusalInvalid || counted.reads != 0 {
+			t.Fatalf("oversized %s: %+v, %v, %d reads", request.Operation, answer, err, counted.reads)
+		}
 	}
 }
