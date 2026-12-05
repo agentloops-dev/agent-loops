@@ -159,6 +159,9 @@ type Config struct {
 	ActivityEvery time.Duration
 	// activityClock replaces the clock of that interval in a test (#8253).
 	activityClock *activityClock
+	// runsRead is the most claims console/teamWorkflows reads; 0 is mostRunsRead. A test
+	// sets a few, so it proves the bound with tens of claims, not thousands (#7061).
+	runsRead int
 	// Posts this copy's own Web Push to a browser (#1486). Nil, with no VAPID key on the
 	// machine, sends none.
 	WebPush WebPusher
