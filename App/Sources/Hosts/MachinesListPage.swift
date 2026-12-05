@@ -228,14 +228,17 @@ struct MachinesListPage: View {
                 Task { await start(actions.start.map(\.id)) }
             }
             .disabled(working || actions.start.isEmpty)
+            .buttonStyle(.paper)
             Button(MachineBulkActions.label("Stop", reached: actions.stop.count, selected: selected.count)) {
                 Task { await stop(actions.stop.map(\.id)) }
             }
             .disabled(working || actions.stop.isEmpty)
+            .buttonStyle(.paper)
             Button(MachineBulkActions.label("Delete…", reached: actions.delete.count, selected: selected.count)) {
                 Task { await askDelete(actions.delete) }
             }
             .disabled(working || actions.delete.isEmpty)
+            .buttonStyle(.paper)
             Button("Clear Selection") { picked = [] }
                 .buttonStyle(.link)
             Spacer()

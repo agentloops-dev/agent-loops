@@ -95,7 +95,7 @@ struct MachineScriptsSection: View {
 private struct MainButton: ViewModifier {
     let isMain: Bool
     func body(content: Content) -> some View {
-        if isMain { content.buttonStyle(.borderedProminent) } else { content }
+        if isMain { content.buttonStyle(.paperProminent) } else { content }
     }
 }
 
@@ -125,7 +125,7 @@ struct SendSetupSheet: View {
             }
             HStack {
                 Spacer()
-                Button("Cancel", role: .cancel, action: done).keyboardShortcut(.cancelAction)
+                Button("Cancel", role: .cancel, action: done).keyboardShortcut(.cancelAction).buttonStyle(.paper)
                 Button("Approve and Send") {
                     working = true
                     Task {
@@ -136,6 +136,7 @@ struct SendSetupSheet: View {
                 }
                 .keyboardShortcut(.defaultAction)
                 .disabled(working)
+                .buttonStyle(.paperProminent)
             }
         }
         .padding(20)

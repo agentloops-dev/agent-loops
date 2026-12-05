@@ -115,17 +115,19 @@ struct ConnectSheet: View {
             HStack {
                 Spacer()
                 if joined != nil {
-                    Button("Done") { dismiss() }.keyboardShortcut(.defaultAction)
+                    Button("Done") { dismiss() }.keyboardShortcut(.defaultAction).buttonStyle(.paperProminent)
                 } else {
                     Button("Cancel") {
                         attempt?.cancel()
                         dismiss()
                     }
+                        .buttonStyle(.paper)
                     if connecting { ProgressView().controlSize(.small) }
                     if usingCode {
                         Button(answer == nil ? "Connect" : "Try Again") { connect() }
                             .keyboardShortcut(.defaultAction)
                             .disabled(code.trimmingCharacters(in: .whitespaces).isEmpty || connecting || isHostCode)
+                            .buttonStyle(.paperProminent)
                     }
                 }
             }

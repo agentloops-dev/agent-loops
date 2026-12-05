@@ -173,9 +173,11 @@ private struct DeclareResourceSheet: View {
                 Spacer()
                 Button("Cancel", role: .cancel) { dismiss() }
                     .keyboardShortcut(.cancelAction)
+                    .buttonStyle(.paper)
                 Button(original == nil ? "Declare" : "Save") { Task { await save() } }
                     .keyboardShortcut(.defaultAction)
                     .disabled(isSaving || name.trimmingCharacters(in: .whitespaces).isEmpty)
+                    .buttonStyle(.paperProminent)
             }
         }
         .padding(20)

@@ -121,7 +121,7 @@ private struct Failed: View {
                 .foregroundStyle(.secondary)
                 .multilineTextAlignment(.center)
             Button("Try again", action: retry)
-                .controlSize(.small)
+                .buttonStyle(.paper)
         }
         .padding(24)
         .frame(maxWidth: .infinity, maxHeight: .infinity)

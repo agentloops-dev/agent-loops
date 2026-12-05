@@ -389,7 +389,7 @@ struct WorkItemPage: View {
                 }
                 .frame(maxWidth: narrow ? .infinity : nil)
             }
-            .buttonStyle(.bordered)
+            .buttonStyle(.paper)
             .controlSize(compact ? .large : .regular)
             .help("The lead's chat")
             .accessibilityValue(WorkPlan.leadWords(lead.state))

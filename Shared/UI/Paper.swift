@@ -463,7 +463,8 @@ extension View {
         #if os(macOS)
         controlSize(.small)
         #else
-        controlSize(.large)
+        // A paper button ignores the control size: its tap area grows to 44 pt instead.
+        controlSize(.large).environment(\.paperTapTargets, true)
         #endif
     }
 }
@@ -530,6 +531,8 @@ struct PaperSheet<Content: View, Actions: View>: View {
                 Spacer(minLength: 0)
                 actions
             }
+            // Every action is a paper button; the primary one sets `.paperProminent` itself.
+            .buttonStyle(.paper)
         }
         .padding(20)
     }

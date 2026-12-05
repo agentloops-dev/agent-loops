@@ -48,7 +48,7 @@ struct LockJoinCard: View {
                     EmptyView()
                 }
                 Button("Deny", action: deny)
-                    .buttonStyle(.bordered)
+                    .buttonStyle(.paper)
                 if isAnswering { ProgressView().controlSize(.small) }
             }
             .cardButtons()
@@ -118,10 +118,10 @@ struct ThisDeviceLockCard: View {
                 HStack(spacing: 8) {
                     if !recovering {
                         Button(LockWords.useRecovery) { recovering = true }
-                            .buttonStyle(.bordered)
+                            .buttonStyle(.paper)
                     }
                     Button(LockWords.askAgain, action: askAgain)
-                        .buttonStyle(.bordered)
+                        .buttonStyle(.paper)
                 }
                 .cardButtons()
                 .padding(.top, 2)
@@ -142,7 +142,7 @@ struct ThisDeviceLockCard: View {
             form
         } else {
             Button(LockWords.useRecovery) { recovering = true }
-                .buttonStyle(.bordered)
+                .buttonStyle(.paper)
                 .cardButtons()
                 .padding(.top, 2)
         }
@@ -173,9 +173,9 @@ struct ThisDeviceLockCard: View {
                     recovering = false
                     failure = nil
                 }
-                .buttonStyle(.bordered)
+                .buttonStyle(.paper)
                 Button(LockWords.startNewLock) { confirmsNewLock = true }
-                    .buttonStyle(.bordered)
+                    .buttonStyle(.paper)
                 if isBusy { ProgressView().controlSize(.small) }
             }
             .cardButtons()
@@ -221,7 +221,7 @@ struct RecoveryKeyCard: View {
                     Button(LockWords.makeRecoveryButton, action: make)
                         .buttonStyle(.paperProminent)
                     Button(LockWords.skip, action: dismiss)
-                        .buttonStyle(.bordered)
+                        .buttonStyle(.paper)
                     if isBusy { ProgressView().controlSize(.small) }
                 }
                 .cardButtons()
@@ -244,9 +244,9 @@ struct RecoveryKeyCard: View {
                         Clipboard.copy(text)
                         copied = true
                     }
-                    .buttonStyle(.bordered)
+                    .buttonStyle(.paper)
                     Button(LockWords.skip, action: dismiss)
-                        .buttonStyle(.bordered)
+                        .buttonStyle(.paper)
                 }
                 .cardButtons()
                 .padding(.top, 2)

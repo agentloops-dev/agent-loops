@@ -84,10 +84,11 @@ struct AddMachineSheet: View {
             if way == .provider { providerPart }
             HStack {
                 Spacer()
-                Button("Cancel") { dismiss() }.keyboardShortcut(.cancelAction)
+                Button("Cancel") { dismiss() }.keyboardShortcut(.cancelAction).buttonStyle(.paper)
                 Button(Words.next) { next() }
                     .keyboardShortcut(.defaultAction)
                     .disabled(way == .provider && (!control.providersHere || chosenMaker == nil))
+                    .buttonStyle(.paperProminent)
             }
         }
         .padding(28)

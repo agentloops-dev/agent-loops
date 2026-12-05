@@ -488,6 +488,7 @@ private struct ConversationPage: View {
                     .keyboardShortcut(.return, modifiers: .command)
                     .disabled(sending || MessagesList.replyText(draft) == nil)
                     .help("Send the reply (⌘↩)")
+                    .buttonStyle(.paperProminent)
             }
             Text(MessagesList.sentAs(replyAs)).appText(.fine).foregroundStyle(.secondary)
             if let sendProblem {

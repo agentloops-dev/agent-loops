@@ -98,7 +98,9 @@ private struct BrowserOwnWindow: View {
                 } actions: {
                     Button("Bring to Front") { Task { await show() } }
                         .keyboardShortcut(.defaultAction)
+                        .buttonStyle(.paperProminent)
                     Button("Show Here") { Task { await showHere() } }
+                        .buttonStyle(.paper)
                 }
             case .here:
                 AgentBrowserPane(agent: agent, isVisible: true)

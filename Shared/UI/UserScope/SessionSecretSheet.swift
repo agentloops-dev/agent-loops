@@ -64,7 +64,7 @@ struct SessionSecretSheet: View {
                     .fixedSize(horizontal: false, vertical: true)
             }
             HStack {
-                Button("Cancel", role: .cancel) { dismiss() }
+                Button("Cancel", role: .cancel) { dismiss() }.buttonStyle(.paper)
                 Spacer()
                 Button("Add") {
                     guard let session else { return }
@@ -79,6 +79,7 @@ struct SessionSecretSheet: View {
                 }
                 .keyboardShortcut(.defaultAction)
                 .disabled(saving || session == nil || value.isEmpty || !UserScopeWords.isSecretName(chosen))
+                .buttonStyle(.paperProminent)
             }
             .rowButtons()
         }

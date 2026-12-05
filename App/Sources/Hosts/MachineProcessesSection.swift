@@ -144,6 +144,7 @@ struct MachineProcessesSheet: View {
             Button("Done") { dismiss() }
                 .keyboardShortcut(.defaultAction)
                 .padding()
+                .buttonStyle(.paperProminent)
         }
         .frame(width: 560, height: 560)
     }

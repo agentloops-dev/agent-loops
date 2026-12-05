@@ -599,7 +599,7 @@ private struct SecretDetail: View {
             Text(SecretsPage.editNote).appText(.fine).foregroundStyle(.secondary)
                 .fixedSize(horizontal: false, vertical: true)
             HStack {
-                Button("Cancel", role: .cancel) { edit(false) }
+                Button("Cancel", role: .cancel) { edit(false) }.buttonStyle(.paper)
                 Spacer()
                 Button("Save") {
                     Task {
@@ -614,6 +614,7 @@ private struct SecretDetail: View {
                 }
                 .keyboardShortcut(.defaultAction)
                 .disabled(saving || value.isEmpty)
+                .buttonStyle(.paperProminent)
             }
         }
         .onDisappear { value = "" }

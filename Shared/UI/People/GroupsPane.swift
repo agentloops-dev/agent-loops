@@ -187,7 +187,9 @@ struct GroupSheet: View {
                 Button(editing.group == nil ? "Make Group" : "Save") { Task { await save() } }
                     .keyboardShortcut(.defaultAction)
                     .disabled(trimmed.isEmpty || isAsking)
+                    .buttonStyle(.paperProminent)
             }
+            .buttonStyle(.paper)
         }
         .padding(24)
         .frame(width: 420)

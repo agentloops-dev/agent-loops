@@ -46,9 +46,11 @@ struct CloneSheet: View {
                 Spacer()
                 Button("Cancel", role: .cancel) { dismiss() }
                     .keyboardShortcut(.cancelAction)
+                    .buttonStyle(.paper)
                 Button("Clone", action: clone)
                     .keyboardShortcut(.defaultAction)
                     .disabled(remote == nil)
+                    .buttonStyle(.paperProminent)
             }
         }
         .padding(20)
