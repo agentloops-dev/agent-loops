@@ -289,8 +289,9 @@ export function DocPage({ store, docRef }: { store: Store; docRef: string }) {
         try {
           const read = await store.link.call("docs/read", { ref: docRef }, h.id);
           if (!current) return;
-          if (last.current) last.current.fresh = read.text;
-          else last.current = { text: read.text, fresh: read.text };
+          const since = (read.doc.updated as WireDate | undefined);
+          if (last.current) { last.current.fresh = read.text; last.current.since = since; }
+          else last.current = { text: read.text, fresh: read.text, since };
           batch(() => {
             got.value = { host: h.id, reading: read };
             problem.value = null;
@@ -324,6 +325,7 @@ export function DocPage({ store, docRef }: { store: Store; docRef: string }) {
     // The page has gone on to another machine's copy.
     if (got.peek()?.host !== host) return;
     if (!read) { problem.value = why ?? null; return; }
+    if (read.unchanged) { problem.value = null; return; }
     if (JSON.stringify(got.peek()?.reading) !== JSON.stringify(read)) got.value = { host, reading: read };
     problem.value = null;
     readAt.value = Date.now();
@@ -497,17 +499,19 @@ export function WorkDocs({ store, itemRef, title, body, asked }: { store: Store;
 }
 
 /** A doc's text as its page has it, and what the page itself has just read, which the live page takes next. */
-interface DocText { text: string; fresh?: string | undefined }
+interface DocText { text: string; fresh?: string | undefined; since?: WireDate | undefined }
 
-/** A doc as a live page reads it: docs/read again at each tick, the same text "unchanged". Read only. `said` hears how
- * each read ended. */
+/** A doc as a live page reads it: docs/read again at each tick, "unchanged" with no text when it did not change.
+ * Read only. `said` hears how each read ended. */
 function docSource(store: Store, host: string, ref: string, last: DocText, tick: number,
   said: (read: DocsReading | null, why?: string) => void): PageSource {
-  const read = async () => {
+  const read = async (since?: WireDate): Promise<{ text: string; since?: WireDate | undefined }> => {
     try {
-      const got = await store.link.call("docs/read", { ref }, host);
+      const got = await store.link.call("docs/read", since ? { ref, unchangedSince: since } : { ref }, host);
       said(got);
-      return got.text;
+      if (got.unchanged) return { text: last.text, since: last.since };
+      const nextSince = (got.doc.updated as WireDate | undefined) ?? since;
+      return { text: got.text, since: nextSince };
     } catch (e) {
       said(null, describe(e));
       throw e;
@@ -517,7 +521,14 @@ function docSource(store: Store, host: string, ref: string, last: DocText, tick:
     read: async (stamp) => {
       const fresh = last.fresh;
       last.fresh = undefined;
-      const text = fresh ?? (stamp ? await read() : last.text);
+      let text = last.text;
+      if (fresh !== undefined) {
+        text = fresh;
+      } else if (stamp) {
+        const got = await read(last.since);
+        text = got.text;
+        last.since = got.since;
+      }
       const now: FileReading = text === last.text && stamp
         ? { kind: "unchanged", stamp }
         : { kind: "text", text, stamp: { size: text.length, modifiedAt: Date.now() as WireDate }, isTruncated: false, size: text.length };

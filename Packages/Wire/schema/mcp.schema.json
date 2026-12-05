@@ -680,7 +680,7 @@
     },
     "DocsReadRequest": {
       "type": "object",
-      "description": "docs/read (#3319): a doc by its ref, lines from to to (1 is the first; both included). Absent from is 1; absent to reads as far as the read's limits allow.",
+      "description": "docs/read (#3319): a doc by its ref, lines from to to (1 is the first; both included). Absent from is 1; absent to reads as far as the read's limits allow. unchangedSince is the updated time the caller already has; when the doc has not changed since then, the answer is unchanged with no text.",
       "properties": {
         "ref": {
           "type": "string"
@@ -690,6 +690,9 @@
         },
         "to": {
           "type": "integer"
+        },
+        "unchangedSince": {
+          "$ref": "core.schema.json#/definitions/WireDate"
         }
       },
       "required": [
@@ -699,7 +702,7 @@
     },
     "DocsReading": {
       "type": "object",
-      "description": "docs/read (#3319): the doc's Markdown from line from to line to, and its total lines. next is the from of the next read when this one was cut short (by to, or by the line or byte limit), absent at the end. A connector doc is its read tool's answer turned into Markdown.",
+      "description": "docs/read (#3319): the doc's Markdown from line from to line to, and its total lines. next is the from of the next read when this one was cut short (by to, or by the line or byte limit), absent at the end. unchanged is true when the doc has not changed since the request's unchangedSince, and text is empty. A connector doc is its read tool's answer turned into Markdown.",
       "properties": {
         "doc": {
           "$ref": "files.schema.json#/definitions/Doc"
@@ -718,6 +721,9 @@
         },
         "next": {
           "type": "integer"
+        },
+        "unchanged": {
+          "type": "boolean"
         }
       },
       "required": [

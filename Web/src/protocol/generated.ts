@@ -5297,18 +5297,22 @@ export interface DocsMatch {
 
 /**
  * docs/read (#3319): a doc by its ref, lines from to to (1 is the first; both included). Absent
- * from is 1; absent to reads as far as the read's limits allow.
+ * from is 1; absent to reads as far as the read's limits allow. unchangedSince is the updated time
+ * the caller already has; when the doc has not changed since then, the answer is unchanged with no
+ * text.
  */
 export interface DocsReadRequest {
   ref: string;
   from?: number;
   to?: number;
+  unchangedSince?: WireDate;
 }
 
 /**
  * docs/read (#3319): the doc's Markdown from line from to line to, and its total lines. next is the
  * from of the next read when this one was cut short (by to, or by the line or byte limit), absent
- * at the end. A connector doc is its read tool's answer turned into Markdown.
+ * at the end. unchanged is true when the doc has not changed since the request's unchangedSince,
+ * and text is empty. A connector doc is its read tool's answer turned into Markdown.
  */
 export interface DocsReading {
   doc: Doc;
@@ -5317,6 +5321,7 @@ export interface DocsReading {
   to: number;
   lines: number;
   next?: number;
+  unchanged?: boolean;
 }
 
 /**
@@ -21123,8 +21128,8 @@ export const Shapes: Record<string, { required: readonly string[]; optional: rea
   DocsListAllRequest: { required: [], optional: ["source", "limit", "cursor"] },
   DocsListRequest: { required: [], optional: ["folder", "source", "cursor", "limit"] },
   DocsMatch: { required: ["snippet"], optional: ["line"] },
-  DocsReadRequest: { required: ["ref"], optional: ["from", "to"] },
-  DocsReading: { required: ["doc", "text", "from", "to", "lines"], optional: ["next"] },
+  DocsReadRequest: { required: ["ref"], optional: ["from", "to", "unchangedSince"] },
+  DocsReading: { required: ["doc", "text", "from", "to", "lines"], optional: ["next", "unchanged"] },
   DocsSearch: { required: ["results", "sources"], optional: [] },
   DocsSearchRequest: { required: ["query"], optional: ["sources", "limit"] },
   DocsSearchResult: { required: ["doc", "matches"], optional: [] },
