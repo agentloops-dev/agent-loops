@@ -14,6 +14,8 @@ on:
   push:
     branches: [main]
   pull_request:
+  pull_request_review:
+    types: [submitted, dismissed]
   # By hand, or by scripts/bisect-main.sh (#5587): `sha` runs at that commit of main, not the
   # branch's head, and `jobs` runs only those jobs (space-separated: go, apps, test; empty: all).
   # `test` is test-swift, test-go and their gate, `test` (#5755).
@@ -1228,24 +1230,41 @@ jobs:
           STATUS: ${{ job.status }}
         run: bash scripts/ci-step-times.sh
 
-  # The check main requires (#5645): it passes when test-swift and test-go each passed or were
-  # skipped, and fails when either failed or was cancelled (a job that reaches its limit ends
-  # Cancelled, #5609). A skipped job satisfies a required check, so with both skipped this passes
-  # too. The failing job's own log says what failed.
+  design-review:
+    if: github.event.pull_request != null
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      pull-requests: read
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          ref: ${{ github.event.pull_request.head.sha }}
+      - name: History
+        run: bash scripts/ci-history.sh
+      - name: Check Alex's review
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: python3 scripts/check-design-review.py
+
+  # The check main requires (#5645). Each dependency must pass or be skipped.
+  # A review reruns the same dependencies so it cannot replace failing tests with skipped tests.
   test:
-    needs: [changes, test-swift, test-go]
+    needs: [changes, test-swift, test-go, design-review]
     if: ${{ always() && !cancelled() && (!inputs.jobs || contains(format(' {0} ', inputs.jobs), ' test ')) }}
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:
-      - name: test-swift and test-go
+      - name: Check test and design review results
         env:
+          DESIGN: ${{ needs.design-review.result }}
           SWIFT: ${{ needs.test-swift.result }}
           GO: ${{ needs.test-go.result }}
         run: |
-          echo "test-swift: $SWIFT, test-go: $GO"
+          echo "test-swift: $SWIFT, test-go: $GO, design-review: $DESIGN"
           failed=0
-          for job in "test-swift:$SWIFT" "test-go:$GO"; do
+          for job in "test-swift:$SWIFT" "test-go:$GO" "design-review:$DESIGN"; do
             case ${job#*:} in
               success | skipped) ;;
               *) echo "::error::${job%%:*} ended ${job#*:}: its own log says why."; failed=1 ;;
