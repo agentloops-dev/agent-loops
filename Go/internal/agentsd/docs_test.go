@@ -1,6 +1,7 @@
 package agentsd
 
 import (
+	"context"
 	"encoding/json"
 	"fmt"
 	"net/http"
@@ -8,6 +9,7 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -333,5 +335,57 @@ func TestDocsFindsGoalAndLaneRecords(t *testing.T) {
 	mustUnmarshal(t, c.call(t, 3, "docs/search", wire.DocsSearchRequest{Query: "ready to plan"}), &found)
 	if len(found.Results) != 1 || found.Results[0].Doc.Ref != "github:doc:alexec/agents#docs/lanes/planning.md" {
 		t.Fatalf("docs/search: %+v", found.Results)
+	}
+}
+
+// docs/search with each (#7079): an issue's page searches its title's words in one call, which
+// reads each doc file once, not once a word, and gives the docs of each word alone, in the
+// order asked; a word said twice is searched once; more than eight words are refused.
+func TestDocsSearchEachReadsEveryFileOnce(t *testing.T) {
+	t.Parallel()
+
+	personalHomeFor(t, t.TempDir())
+	d, c := start(t, t.TempDir())
+	defer d.Shutdown()
+	folder := gitFolder(t, "git@github.com:Alexec/Agents.git")
+	c.call(t, 1, "folders/add", map[string]any{"folder": "file://" + folder})
+	writeFile(t, filepath.Join(folder, "README.md"), "# Agents\n\nLeases and windows.\n")
+	writeFile(t, filepath.Join(folder, "docs", "leases.md"), "# Leases\n\nA lease.\nAnother lease.\n")
+	writeFile(t, filepath.Join(folder, "docs", "windows.md"), "# Windows\n\nOne window.\n")
+
+	var reads atomic.Int64
+	d.docsFileSearched = func(string) { reads.Add(1) }
+	got, err := d.docsSearch(context.Background(), wire.DocsSearchRequest{Query: "Lease window lease docks", Each: new(true)})
+	check(t, err)
+	if n := reads.Load(); n != 3 {
+		t.Fatalf("doc files read: %d, want 3 (once each)", n)
+	}
+	if len(got.Results) != 0 || len(got.Each) != 3 {
+		t.Fatalf("each: %+v", got)
+	}
+	var words []string
+	for _, e := range got.Each {
+		var paths []string
+		for _, r := range e.Results {
+			paths = append(paths, *r.Doc.Path)
+		}
+		words = append(words, e.Word+" "+strings.Join(paths, ","))
+	}
+	// The most matches first: leases.md has three lines with "lease", README.md one.
+	want := []string{"lease docs/leases.md,README.md", "window docs/windows.md,README.md", "docks "}
+	if strings.Join(words, "|") != strings.Join(want, "|") {
+		t.Fatalf("each: %q", words)
+	}
+
+	// Without each, every word is on one line, as before.
+	reads.Store(0)
+	got, err = d.docsSearch(context.Background(), wire.DocsSearchRequest{Query: "leases windows"})
+	check(t, err)
+	if reads.Load() != 3 || len(got.Each) != 0 || len(got.Results) != 1 || *got.Results[0].Doc.Path != "README.md" {
+		t.Fatalf("all words: %d reads, %+v", reads.Load(), got)
+	}
+
+	if _, err := d.docsSearch(context.Background(), wire.DocsSearchRequest{Query: "a b c d e f g h i", Each: new(true)}); err == nil {
+		t.Fatal("nine words with each: no error")
 	}
 }

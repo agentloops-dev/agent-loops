@@ -152,11 +152,25 @@ public extension DaemonAPI {
         public var query: String
         public var sources: [String]?
         public var limit: Int?
+        /// true (#7079): each word of query searched alone, in one read of each file; the answer's `each`.
+        public var each: Bool?
 
-        public init(query: String, sources: [String]? = nil, limit: Int? = nil) {
+        public init(query: String, sources: [String]? = nil, limit: Int? = nil, each: Bool? = nil) {
             self.query = query
             self.sources = sources
             self.limit = limit
+            self.each = each
+        }
+    }
+
+    /// The docs one word of a docs/search with each found (#7079), the most matches first.
+    struct DocsSearchWord: Codable, Sendable, Hashable {
+        public var word: String
+        public var results: [DocsSearchResult]
+
+        public init(word: String, results: [DocsSearchResult] = []) {
+            self.word = word
+            self.results = results
         }
     }
 
@@ -184,10 +198,13 @@ public extension DaemonAPI {
 
     struct DocsSearch: Codable, Sendable, Hashable {
         public var results: [DocsSearchResult]
+        /// With each in the request (#7079): one list a word, in the order of the query's words.
+        public var each: [DocsSearchWord]?
         public var sources: [DocsSource]
 
-        public init(results: [DocsSearchResult] = [], sources: [DocsSource] = []) {
+        public init(results: [DocsSearchResult] = [], each: [DocsSearchWord]? = nil, sources: [DocsSource] = []) {
             self.results = results
+            self.each = each
             self.sources = sources
         }
     }

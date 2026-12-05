@@ -41,6 +41,8 @@ const (
 	// docsSearchDefault and docsSearchMost are how many docs docs/search gives.
 	docsSearchDefault = 20
 	docsSearchMost    = 100
+	// docsSearchWordsMost is the most words a docs/search with each searches alone (#7079).
+	docsSearchWordsMost = 8
 	// docsMatchesShown is the most matches one search result shows.
 	docsMatchesShown = 5
 	// docsSnippetLimit is the most a match's snippet holds, in characters.
@@ -396,96 +398,179 @@ func (d *Daemon) docsSearch(ctx context.Context, r wire.DocsSearchRequest) (wire
 }
 
 // docsSearchIn is docs/search over src: every folder's for the wire, one folder's for the
-// docs_search tool (#3317).
+// docs_search tool (#3317). With each, every word is searched alone, in one read of each file
+// (#7079).
 func (d *Daemon) docsSearchIn(ctx context.Context, src docsSources, r wire.DocsSearchRequest) (wire.DocsSearch, error) {
 	const method = "docs/search"
 	limit, err := docsLimit(method, r.Limit, docsSearchDefault, docsSearchMost)
 	if err != nil {
 		return wire.DocsSearch{}, err
 	}
-	words := strings.Fields(strings.ToLower(r.Query))
-	if len(words) == 0 {
-		return wire.DocsSearch{}, Invalid("%s: query has no words", method)
+	searches, err := docsSearches(method, r)
+	if err != nil {
+		return wire.DocsSearch{}, err
 	}
+	each := r.Each != nil && *r.Each
 	out := wire.DocsSearch{Results: []wire.DocsSearchResult{}, Sources: []wire.DocsSource{}}
-	type hit struct {
-		result wire.DocsSearchResult
-		count  int
+	hits := make([]docsHits, len(searches))
+	for i := range hits {
+		hits[i].seen = map[string]bool{}
 	}
-	var hits []hit
-	seen := map[string]bool{}
 	for _, f := range src.folders {
 		out.Sources = append(out.Sources, folderSource(f))
-		prefix := d.docRefPrefix(f)
-		for _, file := range folderDocFiles(f) {
-			if seen[prefix+file.rel] {
-				continue
+		d.searchDocFolder(f, searches, hits)
+	}
+	for i, words := range searches {
+		query := strings.TrimSpace(r.Query)
+		if each {
+			query = words[0]
+		}
+		for _, a := range d.askConnectors(ctx, src.connectors, query) {
+			if i == 0 {
+				out.Sources = append(out.Sources, a.source)
 			}
-			matches, count := searchDocFile(filepath.Join(f, file.rel), words)
-			if count > 0 {
-				seen[prefix+file.rel] = true
-				hits = append(hits, hit{wire.DocsSearchResult{Doc: d.folderDoc(f, prefix, file), Matches: matches}, count})
-			}
+			hits[i].addConnector(src.connectors, a)
 		}
 	}
-	for _, a := range d.askConnectors(ctx, src.connectors, strings.TrimSpace(r.Query)) {
-		out.Sources = append(out.Sources, a.source)
-		for _, f := range a.found {
-			doc, ok := connectorDoc(connectorOf(src.connectors, a.source.ID), f)
-			if !ok || seen[doc.Ref] {
-				continue
-			}
-			seen[doc.Ref] = true
-			res := wire.DocsSearchResult{Doc: doc, Matches: []wire.DocsMatch{}}
-			if f.snippet != "" {
-				res.Matches = append(res.Matches, wire.DocsMatch{Snippet: cutSnippet(f.snippet)})
-			}
-			hits = append(hits, hit{res, 1})
+	for i := range hits {
+		results := hits[i].first(limit)
+		if each {
+			out.Each = append(out.Each, wire.DocsSearchWord{Word: searches[i][0], Results: results})
+		} else {
+			out.Results = results
 		}
 	}
-	slices.SortStableFunc(hits, func(a, b hit) int {
+	return out, nil
+}
+
+// docsSearches is the searches a docs/search makes, each a set of words that must all be on
+// one line: the query's words together, or with each every word alone, once.
+func docsSearches(method string, r wire.DocsSearchRequest) ([][]string, error) {
+	words := strings.Fields(strings.ToLower(r.Query))
+	if len(words) == 0 {
+		return nil, Invalid("%s: query has no words", method)
+	}
+	if r.Each == nil || !*r.Each {
+		return [][]string{words}, nil
+	}
+	var searches [][]string
+	seen := map[string]bool{}
+	for _, w := range words {
+		if !seen[w] {
+			seen[w] = true
+			searches = append(searches, []string{w})
+		}
+	}
+	if len(searches) > docsSearchWordsMost {
+		return nil, Invalid("%s: each searches at most %d words", method, docsSearchWordsMost)
+	}
+	return searches, nil
+}
+
+// docsHit is a doc one search found and how many of its lines matched.
+type docsHit struct {
+	result wire.DocsSearchResult
+	count  int
+}
+
+// docsHits is what one search found, each doc once.
+type docsHits struct {
+	hits []docsHit
+	seen map[string]bool
+}
+
+func (h *docsHits) add(result wire.DocsSearchResult, count int) {
+	if h.seen[result.Doc.Ref] {
+		return
+	}
+	h.seen[result.Doc.Ref] = true
+	h.hits = append(h.hits, docsHit{result, count})
+}
+
+// addConnector adds what a connector found, a match each.
+func (h *docsHits) addConnector(cs []docsConnector, a connectorAnswer) {
+	for _, f := range a.found {
+		doc, ok := connectorDoc(connectorOf(cs, a.source.ID), f)
+		if !ok {
+			continue
+		}
+		res := wire.DocsSearchResult{Doc: doc, Matches: []wire.DocsMatch{}}
+		if f.snippet != "" {
+			res.Matches = append(res.Matches, wire.DocsMatch{Snippet: cutSnippet(f.snippet)})
+		}
+		h.add(res, 1)
+	}
+}
+
+// first is the limit docs with the most matches, the newer first among equals.
+func (h *docsHits) first(limit int) []wire.DocsSearchResult {
+	slices.SortStableFunc(h.hits, func(a, b docsHit) int {
 		if a.count != b.count {
 			return b.count - a.count
 		}
 		return newerFirst(a.result.Doc, b.result.Doc)
 	})
-	for i := 0; i < len(hits) && i < limit; i++ {
-		out.Results = append(out.Results, hits[i].result)
+	out := []wire.DocsSearchResult{}
+	for i := 0; i < len(h.hits) && i < limit; i++ {
+		out = append(out, h.hits[i].result)
 	}
-	return out, nil
+	return out
 }
 
-// searchDocFile is the lines of a file that have every word, in any case: the first few, and
-// how many.
-func searchDocFile(path string, words []string) ([]wire.DocsMatch, int) {
+// searchDocFolder reads each doc file of folder f once, for all the searches (#7079).
+func (d *Daemon) searchDocFolder(f string, searches [][]string, hits []docsHits) {
+	prefix := d.docRefPrefix(f)
+	for _, file := range folderDocFiles(f) {
+		path := filepath.Join(f, file.rel)
+		if d.docsFileSearched != nil {
+			d.docsFileSearched(path)
+		}
+		for i, found := range searchDocFile(path, searches) {
+			if found.count > 0 {
+				hits[i].add(wire.DocsSearchResult{Doc: d.folderDoc(f, prefix, file), Matches: found.matches}, found.count)
+			}
+		}
+	}
+}
+
+// docFileFound is what one search found in a file: the first few lines and how many.
+type docFileFound struct {
+	matches []wire.DocsMatch
+	count   int
+}
+
+// searchDocFile is, for each search, the lines of a file that have every word of it, in any
+// case: the first few, and how many. It reads the file once for all of them (#7079).
+func searchDocFile(path string, searches [][]string) []docFileFound {
+	out := make([]docFileFound, len(searches))
 	fh, err := os.Open(path)
 	if err != nil {
-		return nil, 0
+		return out
 	}
 	defer fh.Close()
 	sc := bufio.NewScanner(io.LimitReader(fh, docsFileBytes))
 	sc.Buffer(make([]byte, 0, 64<<10), docsReadBytes)
-	var matches []wire.DocsMatch
-	count := 0
 	for n := int64(1); sc.Scan(); n++ {
 		line := sc.Text()
 		lower := strings.ToLower(line)
-		all := true
-		for _, w := range words {
-			if !strings.Contains(lower, w) {
-				all = false
-				break
+		for i, words := range searches {
+			all := true
+			for _, w := range words {
+				if !strings.Contains(lower, w) {
+					all = false
+					break
+				}
+			}
+			if !all {
+				continue
+			}
+			out[i].count++
+			if len(out[i].matches) < docsMatchesShown {
+				out[i].matches = append(out[i].matches, wire.DocsMatch{Line: new(n), Snippet: cutSnippet(line)})
 			}
 		}
-		if !all {
-			continue
-		}
-		count++
-		if len(matches) < docsMatchesShown {
-			matches = append(matches, wire.DocsMatch{Line: new(n), Snippet: cutSnippet(line)})
-		}
 	}
-	return matches, count
+	return out
 }
 
 func cutSnippet(s string) string {

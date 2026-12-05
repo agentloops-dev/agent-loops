@@ -425,7 +425,7 @@ function StartMenu({ store, host, doc, said }: { store: Store; host: string; doc
 }
 
 /** The Docs section on an issue's and a PR's Work page (#3322), as the window's WorkDocsSection: the
- * docs its body names, then the docs most like its title (docs/search, a search a word). Each opens
+ * docs its body names, then the docs most like its title (docs/search with each, a list a word). Each opens
  * the doc's page. */
 export function WorkDocs({ store, itemRef, title, body, asked }: { store: Store; itemRef: string; title: string; body: string; asked: number }) {
   const hosts = docsHosts(store);
@@ -447,15 +447,22 @@ export function WorkDocs({ store, itemRef, title, body, asked }: { store: Store;
           } catch { /* the next machine */ }
         }
       }
-      const searches = await Promise.all(searchWords(title).map(async (word) => (await Promise.all(hosts.map(async (h) => {
+      // One search a machine for all the title's words, each word alone (#7079), every machine at once.
+      const words = searchWords(title);
+      const answers = words.length === 0 ? [] : await Promise.all(hosts.map(async (h) => {
         try {
-          const r = await store.link.call("docs/search", { query: word, limit: 20 }, h.id);
-          for (const x of r.results) if (!listedOn.has(x.doc.ref)) listedOn.set(x.doc.ref, h.id);
-          return r.results;
+          return { host: h.id, got: await store.link.call("docs/search", { query: words.join(" "), limit: 20, each: true }, h.id) };
         } catch {
-          return [];
+          return null;
         }
-      }))).flat()));
+      }));
+      const searches = words.map((word, i) => answers.flatMap((a) => {
+        if (!a) return [];
+        // A machine from before #7079 gives no each: its results have every word on a line.
+        const mine = a.got.each ? a.got.each.find((e) => e.word === word)?.results ?? [] : i === 0 ? a.got.results : [];
+        for (const x of mine) if (!listedOn.has(x.doc.ref)) listedOn.set(x.doc.ref, a.host);
+        return mine;
+      }));
       if (current) got.value = { linked, related: relatedDocs(searches, new Set(linked.map((l) => l.ref))) };
     })();
     return () => { current = false; };
