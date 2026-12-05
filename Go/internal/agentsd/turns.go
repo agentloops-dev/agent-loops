@@ -994,6 +994,13 @@ func (l *live) takeTurnWords() (wire.QueuedPrompt, turnNotices, bool) {
 				a.HandoffDispatchStarted = &started
 			}
 			told, more = takeNotices(a, tn.entry)
+			// The runtime is up and the turn begins: a pickup has not stopped the app, so
+			// a later restart counts from none again (#8435). Zero, not nil: the agent was
+			// still picked up, for the workflow runs that wait on it.
+			if a.RestartPickUps != nil {
+				var none int64
+				a.RestartPickUps = &none
+			}
 		}
 	}) == nil {
 		taken = false
