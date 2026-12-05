@@ -386,13 +386,15 @@ func (d *Daemon) sealedLocalSecret(home, name string) (string, bool) {
 }
 
 // secretIsSealed is whether the name an agent uses is flagged: its session's own, else this
-// machine's.
+// machine's. For this machine's, the person's current setting counts as well as this copy's
+// (secretAsksHere, #8338): agents-secret, fill_secret, set_ci_secret, a passkey and an MCP
+// server's ${NAME} ask before use when either says so, or when the last sync does not read.
 func (d *Daemon) secretIsSealed(agent wire.UUID, name string) bool {
 	if v, ok := d.readSessionSecrets(agent).Secrets[name]; ok {
 		return v.Sealed != nil
 	}
 	home := d.personalHome()
-	return home != "" && isSealedSecret(home, name)
+	return home != "" && secretIsSet(home, name) && d.secretAsksHere(home, name)
 }
 
 // isSealedSecret is whether name has Ask before use here, without opening it. A record in
