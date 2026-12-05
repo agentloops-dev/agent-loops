@@ -23,19 +23,10 @@ func (d *Daemon) bankCharge(a *wire.Agent, runtime string, at time.Time, cost wi
 			base.Model = &model
 		}
 	}
-	workflow := reportWorkflow(a)
-	overhead := workflow != ""
-	if a != nil && !overhead {
-		switch deref(a.Persona) {
-		case "lead", "merge-wave", "fix-failed-checks":
-			workflow, overhead = *a.Persona, true
-		}
-		for _, label := range a.Labels {
-			if label.Value == "lead" {
-				workflow, overhead = "lead", true
-				break
-			}
-		}
+	workflow := chargeWorkflow(a)
+	base.Method = wire.ChargeMethodUnassigned
+	if workflow != "" {
+		base.Method = wire.ChargeMethodOverhead
 	}
 	folder, route, hour := reportFolder(a), reportRoute(a), utcHour(at)
 	d.bankWorkWithReport(a, cost, func(work []wire.LineageNode, shares []wire.LineageCost) {
@@ -44,10 +35,6 @@ func (d *Daemon) bankCharge(a *wire.Agent, runtime string, at time.Time, cost wi
 			cost   map[string]float64
 		}
 		var lines []spendShare
-		base.Method = wire.ChargeMethodUnassigned
-		if overhead {
-			base.Method = wire.ChargeMethodOverhead
-		}
 		if len(work) == 0 {
 			lines = append(lines, spendShare{charge: base, cost: cost.Cost})
 		}
@@ -74,6 +61,24 @@ func (d *Daemon) bankCharge(a *wire.Agent, runtime string, at time.Time, cost wi
 		}
 		d.reportChangedLocked()
 	})
+}
+
+// chargeWorkflow names the workflow or helper role for overhead.
+func chargeWorkflow(a *wire.Agent) string {
+	workflow := reportWorkflow(a)
+	if a == nil || workflow != "" {
+		return workflow
+	}
+	for _, label := range a.Labels {
+		if label.Value == "lead" {
+			return "lead"
+		}
+	}
+	switch role := deref(a.Persona); role {
+	case "lead", "merge-wave", "fix-failed-checks":
+		return role
+	}
+	return ""
 }
 
 func (d *Daemon) chargeIssues(node wire.LineageNode) []wire.LineageNode {
