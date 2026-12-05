@@ -14,7 +14,7 @@ import { OpenablePicture } from "./OpenablePicture";
 import type { ImageBlocked } from "../protocol/generated";
 import {
   allowFull, allowWords, blockedWords, failedWords, type ImageControls, type ImagePhase, imageHostsWords,
-  learnsWords, shownOnceWords,
+  learnsWords, showFull, shownOnceWords,
 } from "../model/imageHosts";
 import { Icon } from "../views/Icon";
 
@@ -103,13 +103,13 @@ function ControlledPicture({ url, alt, controls, linked, inWords }: {
   }
   // In a link, the link's words: its Blocked chip is beside the link (BlockedChip).
   if (!hasCard(phase) || linked) return <Placeholder url={url} alt={alt} />;
-  if (inWords) return <Chip url={url} words={`${pictureName(url, alt)} · blocked`} controls={controls} phase={phase} />;
+  if (inWords) return <Chip url={url} name={pictureName(url, alt)} words={`${pictureName(url, alt)} · blocked`} controls={controls} phase={phase} />;
   return (
     <div class="blocked-image" role="group" aria-label={pictureName(url, alt)}>
       <Icon name="image-off" class="blocked-image-icon" />
       <div class="blocked-image-body">
         <div class="blocked-image-name">{pictureName(url, alt)}</div>
-        <CardParts url={url} controls={controls} phase={phase} />
+        <CardParts url={url} name={pictureName(url, alt)} controls={controls} phase={phase} />
       </div>
     </div>
   );
@@ -121,10 +121,10 @@ export function BlockedChip({ url, read }: { url: string; read: ReadForgePicture
   if (!controls) return null;
   const phase = controls.images.phase(url);
   if (!hasCard(phase)) return null;
-  return <>{" "}<Chip url={url} words={imageHostsWords.blockedChip} controls={controls} phase={phase} /></>;
+  return <>{" "}<Chip url={url} name={pictureName(url, "")} words={imageHostsWords.blockedChip} controls={controls} phase={phase} /></>;
 }
 
-function Chip({ url, words, controls, phase }: { url: string; words: string; controls: ImageControls; phase: ImagePhase }) {
+function Chip({ url, name, words, controls, phase }: { url: string; name: string; words: string; controls: ImageControls; phase: ImagePhase }) {
   const open = useSignal(false);
   const root = useRef<HTMLSpanElement>(null);
   useEffect(() => {
@@ -143,15 +143,15 @@ function Chip({ url, words, controls, phase }: { url: string; words: string; con
       </button>
       {open.value && (
         <span class="popover blocked-popover" role="dialog" aria-label={words}>
-          <CardParts url={url} controls={controls} phase={phase} />
+          <CardParts url={url} name={name} controls={controls} phase={phase} />
         </span>
       )}
     </span>
   );
 }
 
-/** What a blocked image says and its buttons, in a card or a chip's popover. */
-function CardParts({ url, controls, phase }: { url: string; controls: ImageControls; phase: ImagePhase }) {
+/** What a blocked image says and its buttons, in a card or a chip's popover. name: the image's, for Show image's label (#7276). */
+function CardParts({ url, name, controls, phase }: { url: string; name: string; controls: ImageControls; phase: ImagePhase }) {
   const { images, machineName } = controls;
   switch (phase.kind) {
     case "blocked":
@@ -160,7 +160,7 @@ function CardParts({ url, controls, phase }: { url: string; controls: ImageContr
           <Words blocked={phase.blocked} machineName={machineName} />
           {phase.problem && <span class="failure blocked-image-line">{phase.problem}</span>}
           <Buttons>
-            <button type="button" onClick={() => images.show(url)}>{imageHostsWords.show}</button>
+            <button type="button" aria-label={showFull(name, phase.blocked.host)} onClick={() => images.show(url)}>{imageHostsWords.show}</button>
             <button type="button" class="blocked-image-allow" title={allowFull(phase.blocked.host)} aria-label={allowFull(phase.blocked.host)}
               onClick={() => void images.allow(phase.blocked.host, url, machineName)}>{allowWords(phase.blocked.host)}</button>
           </Buttons>

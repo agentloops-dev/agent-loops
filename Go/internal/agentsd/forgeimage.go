@@ -3,15 +3,18 @@ package agentsd
 import (
 	"container/list"
 	"context"
+	"crypto/tls"
 	"encoding/base64"
 	"errors"
 	"fmt"
 	"io"
+	"net"
 	"net/http"
 	"net/url"
 	"slices"
 	"strings"
 	"sync"
+	"syscall"
 	"time"
 
 	"code.dny.dev/ssrf"
@@ -937,24 +940,24 @@ func (d *Daemon) forgeImage(ctx context.Context, raw string, show []string) (wir
 	if res.StatusCode != http.StatusOK {
 		host := res.Request.URL.Hostname()
 		if res.StatusCode == http.StatusNotFound {
-			return wire.ForgeImage{}, fmt.Errorf("%s says it is not there (404)", host)
+			return wire.ForgeImage{}, imageUnusable("%s says it is not there (404)", host)
 		}
 		return wire.ForgeImage{}, fmt.Errorf("%s answered %s", host, res.Status)
 	}
 	if res.ContentLength > forgeImageMost {
-		return wire.ForgeImage{}, fmt.Errorf("the image is more than %d MB", forgeImageMost>>20)
+		return wire.ForgeImage{}, imageUnusable("the image is more than %d MB", forgeImageMost>>20)
 	}
 	data, err := io.ReadAll(io.LimitReader(res.Body, forgeImageMost+1))
 	if err != nil {
 		return wire.ForgeImage{}, tookTooLong(err)
 	}
 	if len(data) > forgeImageMost {
-		return wire.ForgeImage{}, fmt.Errorf("the image is more than %d MB", forgeImageMost>>20)
+		return wire.ForgeImage{}, imageUnusable("the image is more than %d MB", forgeImageMost>>20)
 	}
 	// The type is read from the bytes: a server's Content-Type can say image/png for an SVG.
 	mime := http.DetectContentType(data)
 	if !forgeImageTypes[mime] {
-		return wire.ForgeImage{}, fmt.Errorf("it is %s, not a PNG, JPEG, GIF or WebP image", mime)
+		return wire.ForgeImage{}, imageUnusable("it is %s, not a PNG, JPEG, GIF or WebP image", mime)
 	}
 	image := wire.ForgeImage{MimeType: mime, Data: data}
 	if len(r.chosen) > 0 {
@@ -967,20 +970,46 @@ func (d *Daemon) forgeImage(ctx context.Context, raw string, show []string) (wir
 	return image, nil
 }
 
+// imageUnusable is a read that reading again does not help (#7276): no Try Again.
+func imageUnusable(format string, a ...any) error {
+	return &Error{Code: wire.FailureImageUnusable, Message: fmt.Sprintf(format, a...)}
+}
+
 // forgeImageError is a read's failure: imageBlocked and the like as they are, not as the HTTP
-// client wraps them, which says the URL.
+// client wraps them, which says the URL. The words go to the person after "The image could not be
+// read:" (#7139), so the network's own words are said plainly (#7276).
 func forgeImageError(err error) error {
 	var e *Error
 	if errors.As(err, &e) {
 		return e
 	}
-	// The words go to the person after "The image could not be read:" (#7139).
+	host := "the host"
 	var sent *url.Error
 	if errors.As(err, &sent) {
 		if sent.Timeout() {
-			return errors.New("it took too long")
+			return errImageTookTooLong
+		}
+		if u, perr := url.Parse(sent.URL); perr == nil && u.Hostname() != "" {
+			host = u.Hostname()
 		}
 		err = sent.Err
+	}
+	var dns *net.DNSError
+	var cert *tls.CertificateVerificationError
+	switch {
+	case errors.Is(err, context.DeadlineExceeded):
+		return errImageTookTooLong
+	case errors.As(err, &dns):
+		if dns.IsNotFound {
+			return fmt.Errorf("%s was not found", dns.Name)
+		}
+		return fmt.Errorf("%s could not be looked up", dns.Name)
+	case errors.Is(err, syscall.ECONNREFUSED):
+		return fmt.Errorf("%s refused the connection", host)
+	case errors.Is(err, syscall.ECONNRESET), errors.Is(err, io.ErrUnexpectedEOF):
+		return fmt.Errorf("%s closed the connection", host)
+	case errors.As(err, &cert):
+		return fmt.Errorf("%s's certificate is not valid", host)
 	}
 	return err
 }

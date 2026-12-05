@@ -227,6 +227,10 @@
         "code": -32110,
         "message": "imageNotPublic"
       },
+      "imageUnusable": {
+        "code": -32117,
+        "message": "imageUnusable"
+      },
       "importedAgent": {
         "code": -32096,
         "message": "importedAgent"

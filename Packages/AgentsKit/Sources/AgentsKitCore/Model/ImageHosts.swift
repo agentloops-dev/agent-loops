@@ -6,6 +6,10 @@ public enum ImageHostsWords {
     public static let symbol = "photo.slash"
     public static let show = "Show image"
     public static let showShort = "Show"
+    /// Show image's name for VoiceOver: which image, and from where (#7276).
+    public static func showFull(_ name: String, host: String) -> String {
+        name.isEmpty ? "Show image from \(host)" : "Show image \(name) from \(host)"
+    }
     public static let reading = "Reading…"
     public static let tryAgain = "Try Again"
     public static let remove = "Remove"
@@ -83,7 +87,9 @@ public enum PageImageAnswer: Sendable {
             guard let blocked = try? error.data?.decode(DaemonAPI.ImageBlocked.self) else { fallthrough }
             self = .blocked(blocked)
         default:
-            self = .failed(error.message, again: error.code != DaemonAPI.Failure.imageNotPublic)
+            // Not public, not there, or not an image: reading it again does not help (#7276).
+            let again = error.code != DaemonAPI.Failure.imageNotPublic && error.code != DaemonAPI.Failure.imageUnusable
+            self = .failed(error.message, again: again)
         }
     }
 }
@@ -168,6 +174,16 @@ public final class PageImages<Picture: Sendable> {
         start(url)
     }
 
+    /// Refresh of the page: each image that failed as it loaded is read again (#7276), as Refresh
+    /// may be what the person does after the host came back.
+    public func reload() {
+        for (url, entry) in entries {
+            guard case .none = entry.phase else { continue }
+            entries[url]?.phase = .loading
+            start(url)
+        }
+    }
+
     /// Show image: this one, this time. One press accepts one host.
     public func show(_ url: URL) {
         guard let entry = entries[url], case .blocked(let blocked, _) = entry.phase else { return }
@@ -231,7 +247,7 @@ public final class PageImages<Picture: Sendable> {
         switch answer {
         case .image(let data):
             if let picture = decode(data) { return .image(picture) }
-            return pressed ? .failed("it is not an image", again: true) : .none
+            return pressed ? .failed("it is not an image", again: false) : .none
         case .blocked(let blocked):
             return .blocked(blocked, problem: nil)
         case .failed(let why, let again):

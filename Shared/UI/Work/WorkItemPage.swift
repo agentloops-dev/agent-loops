@@ -123,6 +123,8 @@ struct WorkItemPage: View {
         #endif
         .workWindowTitle(model, title: item?.title ?? row?.title, ref: node.ref)
         .workTask(id: asked) { await loadForge() }
+        // Refresh reads again each image that failed as the page loaded (#7276).
+        .onChange(of: asked) { images.reload() }
         .workTask(id: estimateAsk) { await loadEstimate() }
         .workTask(id: forecastAsk) { await loadForecast() }
         .workTask(id: lineageAsk) { await loadLineage() }

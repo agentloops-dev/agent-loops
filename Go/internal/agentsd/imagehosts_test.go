@@ -3,12 +3,14 @@ package agentsd
 import (
 	"bytes"
 	"context"
+	"crypto/tls"
 	"encoding/json"
 	"errors"
 	"fmt"
 	"io"
 	"net"
 	"net/http"
+	"net/url"
 	"os"
 	"path/filepath"
 	"strings"
@@ -649,5 +651,41 @@ func TestAnImageWaitsForAPlaceOnlySoLong(t *testing.T) {
 	}
 	if len(x.d.imagePlaces.hosts) != 0 {
 		t.Fatalf("places are kept for %d hosts", len(x.d.imagePlaces.hosts))
+	}
+}
+
+// A read that reading again does not help is imageUnusable (#7276): the client shows no Try Again.
+func TestAnImageThatIsNotThereIsUnusable(t *testing.T) {
+	t.Parallel()
+	x := newChosenImages(t, imageAnswers{
+		"https://pics.example.com/a.svg": imageAnswer("image/png", []byte(`<svg xmlns="http://www.w3.org/2000/svg"></svg>`)),
+	})
+	x.change(t, "imageHosts/allow", "pics.example.com")
+	for _, u := range []string{"https://pics.example.com/gone.png", "https://pics.example.com/a.svg"} {
+		_, err := x.read(u)
+		if e := asError(err); e == nil || e.Code != wire.FailureImageUnusable {
+			t.Fatalf("%s: %v, wanted imageUnusable", u, err)
+		}
+	}
+}
+
+// The network's own words are said plainly (#7276): no "dial tcp" or "context deadline exceeded".
+func TestAnImageReadsFailureInPlainWords(t *testing.T) {
+	t.Parallel()
+	sent := func(err error) error { return &url.Error{Op: "Get", URL: "https://pics.example.com/a.png", Err: err} }
+	for _, c := range []struct {
+		err  error
+		want string
+	}{
+		{sent(&net.OpError{Op: "dial", Net: "tcp", Err: &net.DNSError{Err: "no such host", Name: "pics.example.com", IsNotFound: true}}), "pics.example.com was not found"},
+		{sent(&net.DNSError{Err: "server misbehaving", Name: "pics.example.com"}), "pics.example.com could not be looked up"},
+		{sent(&net.OpError{Op: "dial", Net: "tcp", Err: os.NewSyscallError("connect", syscall.ECONNREFUSED)}), "pics.example.com refused the connection"},
+		{sent(context.DeadlineExceeded), "it took too long"},
+		{fmt.Errorf("reading: %w", context.DeadlineExceeded), "it took too long"},
+		{sent(&tls.CertificateVerificationError{Err: errors.New("x509: certificate signed by unknown authority")}), "pics.example.com's certificate is not valid"},
+	} {
+		if got := forgeImageError(c.err).Error(); got != c.want {
+			t.Fatalf("%v: %q, wanted %q", c.err, got, c.want)
+		}
 	}
 }

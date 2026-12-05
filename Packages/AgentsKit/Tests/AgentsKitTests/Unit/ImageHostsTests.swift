@@ -214,6 +214,19 @@ struct ImageHostsTests {
         #expect(page.shownOnce(pics) == "pics.example.com")
     }
 
+    @Test func refreshReadsAgainAnImageThatFailedAsItLoaded() async {
+        machine.allowed = ["graphs.example.org"]
+        machine.failures[graphs] = .failed("gone", again: true)
+        let page = page()
+        page.load(graphs, on: mac)
+        await settled(1)
+        #expect(words(page.phase(graphs)) == "none")
+        machine.failures[graphs] = nil
+        page.reload()
+        await settled(2)
+        #expect(words(page.phase(graphs)) == "image")
+    }
+
     @Test func theMachinesFailureSaysWhatItIsByItsCode() throws {
         let data = try JSONValue.encoding(DaemonAPI.ImageBlocked(host: "cdn.example.net", from: "pics.example.com"))
         guard case .blocked(let blocked) = PageImageAnswer(JSONRPCError(code: DaemonAPI.Failure.imageBlocked, message: "x", data: data)) else {
@@ -223,6 +236,10 @@ struct ImageHostsTests {
         #expect(blocked == DaemonAPI.ImageBlocked(host: "cdn.example.net", from: "pics.example.com"))
         guard case .failed(_, again: false) = PageImageAnswer(JSONRPCError(code: DaemonAPI.Failure.imageNotPublic, message: "x")) else {
             Issue.record("a private address can be tried again")
+            return
+        }
+        guard case .failed(_, again: false) = PageImageAnswer(JSONRPCError(code: DaemonAPI.Failure.imageUnusable, message: "x")) else {
+            Issue.record("a 404 or a file that is not an image can be tried again (#7276)")
             return
         }
         // An older machine, and any other failure.
