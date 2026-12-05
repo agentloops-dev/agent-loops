@@ -22,7 +22,7 @@ struct MeetingWindowTests {
             window.mergeEarlier(Self.lines((read.after + 1)...(read.after + Int64(read.limit))))
             #expect(window.segments.count <= MeetingWindow.held)
             let seqs = window.segments.map(\.seq)
-            #expect(seqs == Array(seqs[0]...seqs[seqs.count - 1]))
+            #expect(zip(seqs, seqs.dropFirst()).allSatisfy { $0 + 1 == $1 })
         }
         #expect(reads == 28)
         #expect(window.first == 1)
