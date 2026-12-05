@@ -149,6 +149,7 @@ func (l *live) showForm(req wire.ElicitationRequest) *pendingElicitation {
 		d.holdFormRequest(r.ID)
 		opened = &c
 	}
+	early := req.ElicitationID != nil && l.takeCompletedEarly(*req.ElicitationID)
 	l.mu.Unlock()
 	if opened != nil {
 		d.requestOpened(*opened)
@@ -156,7 +157,27 @@ func (l *live) showForm(req wire.ElicitationRequest) *pendingElicitation {
 	Broadcast(d, wire.NotifyAgentElicitation, wire.ElicitationNotification{AgentID: l.id, RequestID: req.ID, Request: &req})
 	d.raiseAgentEvent("agent.asked_form", l.id, "is asking for a form to be filled in.", nil)
 	d.reconsider()
+	if early {
+		// The runtime took it down before it was held (#6832): down now, as if it came after.
+		l.ElicitationComplete(*req.ElicitationID)
+	}
 	return pe
+}
+
+// completedEarlyMost bounds live.completedEarly: an id stays only until its form is asked,
+// and a runtime that takes down forms it never asked must not grow it.
+const completedEarlyMost = 16
+
+// takeCompletedEarly says whether the runtime took this form down before it was held, and
+// forgets that it did. l.mu is held.
+func (l *live) takeCompletedEarly(elicitationID string) bool {
+	for i, id := range l.completedEarly {
+		if id == elicitationID {
+			l.completedEarly = append(l.completedEarly[:i], l.completedEarly[i+1:]...)
+			return true
+		}
+	}
+	return false
 }
 
 // holdAskedForm is ask_question's form: held until until (formHoldLimit after the call
@@ -228,6 +249,13 @@ func (l *live) ElicitationComplete(elicitationID string) {
 		if pe.req.ElicitationID != nil && *pe.req.ElicitationID == elicitationID {
 			ids = append(ids, id)
 		}
+	}
+	if len(ids) == 0 {
+		// Not held yet (#6832): the complete passed its create, which showForm finishes.
+		if len(l.completedEarly) == completedEarlyMost {
+			l.completedEarly = l.completedEarly[1:]
+		}
+		l.completedEarly = append(l.completedEarly, elicitationID)
 	}
 	l.mu.Unlock()
 	for _, id := range ids {
