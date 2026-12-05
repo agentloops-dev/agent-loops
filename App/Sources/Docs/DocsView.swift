@@ -360,6 +360,7 @@ struct DocPage: View {
     @Environment(AppModel.self) private var model
     @Environment(\.showMainWindow) private var showMainWindow
     @Environment(\.openURL) private var openURL
+    @Environment(\.controlActiveState) private var controlActiveState
     let ref: String
     let line: Int?
     /// Set in a window of its own (#5481): a link to another doc opens there.
@@ -592,8 +593,12 @@ struct DocPage: View {
         }
     }
 
-    private func readDoc(on host: MachineRef) async throws -> DaemonAPI.DocsReading {
-        let first = try await model.docs(DaemonAPI.Method.docsRead, DaemonAPI.DocsReadRequest(ref: ref),
+    /// The latest read's updated time, so a follow can ask for "unchanged since" (#7077).
+    private var updatedSince: Date? { reading?.reading.doc.updated }
+
+    private func readDoc(on host: MachineRef, since: Date? = nil) async throws -> DaemonAPI.DocsReading {
+        let first = try await model.docs(DaemonAPI.Method.docsRead,
+                                         DaemonAPI.DocsReadRequest(ref: ref, unchangedSince: since),
                                          returning: DaemonAPI.DocsReading.self, on: host)
         // A bounded read can end before a search match that still exists in the doc.
         guard let line, line > first.to, line <= first.lines else { return first }
@@ -603,6 +608,11 @@ struct DocPage: View {
 
     /// A read that worked. What did not change is not set, so a page that follows its file is not drawn again.
     private func took(_ got: DaemonAPI.DocsReading, on host: MachineRef) {
+        if got.unchanged == true {
+            // The doc is the same: keep the text and the age, and say nothing new (#7077).
+            if problem != nil { problem = nil }
+            return
+        }
         if reading?.host != host || reading?.reading != got { reading = (host, got) }
         if problem != nil { problem = nil }
         readAt = .now
@@ -613,8 +623,10 @@ struct DocPage: View {
         while !Task.isCancelled, let host = reading?.host, follows {
             try? await Task.sleep(for: Self.followEvery)
             guard !Task.isCancelled else { return }
+            // Hidden or minimized: no read until the window is seen again (#7077).
+            guard controlActiveState != .inactive else { continue }
             do {
-                let got = try await readDoc(on: host)
+                let got = try await readDoc(on: host, since: updatedSince)
                 if Task.isCancelled { return }
                 took(got, on: host)
             } catch {

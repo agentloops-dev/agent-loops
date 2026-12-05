@@ -171,6 +171,24 @@ func TestDocsListSearchAndRead(t *testing.T) {
 	if page.Text != "# Checkout redesign\n\nOne\nTwo\n" || page.Lines != 4 || page.Next != nil || page.Doc.Title != "Checkout redesign" {
 		t.Fatalf("docs/read of a connector doc: %+v", page)
 	}
+
+	// An unchanged folder doc reads no text (#7077).
+	var first wire.DocsReading
+	mustUnmarshal(t, c.call(t, 30, "docs/read", wire.DocsReadRequest{Ref: "github:doc:alexec/agents#specs/3319-docs/spec.md"}), &first)
+	if first.Doc.Updated == nil || first.Text == "" {
+		t.Fatalf("docs/read first: %+v", first)
+	}
+	var same wire.DocsReading
+	mustUnmarshal(t, c.call(t, 31, "docs/read", wire.DocsReadRequest{Ref: "github:doc:alexec/agents#specs/3319-docs/spec.md", UnchangedSince: first.Doc.Updated}), &same)
+	if same.Unchanged == nil || !*same.Unchanged || same.Text != "" || same.Doc.Ref != first.Doc.Ref {
+		t.Fatalf("docs/read unchanged: %+v", same)
+	}
+	changedSince := wire.DateOf(first.Doc.Updated.Time().Add(-time.Second))
+	var changed wire.DocsReading
+	mustUnmarshal(t, c.call(t, 32, "docs/read", wire.DocsReadRequest{Ref: "github:doc:alexec/agents#specs/3319-docs/spec.md", UnchangedSince: &changedSince}), &changed)
+	if (changed.Unchanged != nil && *changed.Unchanged) || changed.Text == "" {
+		t.Fatalf("docs/read changed since: %+v", changed)
+	}
 	for i, ref := range []string{"github:doc:alexec/agents#src/notes.md", "github:doc:alexec/agents#../x.md",
 		"github:doc:alexec/agents#docs/missing.md", "mcp:kb/P9", "notion:abc", "nowhere"} {
 		err := c.callError(t, 9+i, "docs/read", wire.DocsReadRequest{Ref: ref})

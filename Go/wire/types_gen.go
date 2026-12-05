@@ -5587,16 +5587,18 @@ type DocsMatch struct {
 	Snippet string `json:"snippet"`
 }
 
-// docs/read (#3319): a doc by its ref, lines from to to (1 is the first; both included). Absent from is 1; absent to reads as far as the read's limits allow.
+// docs/read (#3319): a doc by its ref, lines from to to (1 is the first; both included). Absent from is 1; absent to reads as far as the read's limits allow. unchangedSince is the updated time the caller already has; when the doc has not changed since then, the answer is unchanged with no text.
 type DocsReadRequest struct {
 	Ref string `json:"ref"`
 
 	From *int64 `json:"from,omitzero"`
 
 	To *int64 `json:"to,omitzero"`
+
+	UnchangedSince *Date `json:"unchangedSince,omitzero"`
 }
 
-// docs/read (#3319): the doc's Markdown from line from to line to, and its total lines. next is the from of the next read when this one was cut short (by to, or by the line or byte limit), absent at the end. A connector doc is its read tool's answer turned into Markdown.
+// docs/read (#3319): the doc's Markdown from line from to line to, and its total lines. next is the from of the next read when this one was cut short (by to, or by the line or byte limit), absent at the end. unchanged is true when the doc has not changed since the request's unchangedSince, and text is empty. A connector doc is its read tool's answer turned into Markdown.
 type DocsReading struct {
 	Doc Doc `json:"doc"`
 
@@ -5609,6 +5611,8 @@ type DocsReading struct {
 	Lines int64 `json:"lines"`
 
 	Next *int64 `json:"next,omitzero"`
+
+	Unchanged *bool `json:"unchanged,omitzero"`
 }
 
 // docs/search (#3319): the docs that match, the most matches first. sources are the sources it searched, each with its state: one that failed is named, and the results of the others still come.

@@ -525,6 +525,10 @@ func (d *Daemon) docsReadIn(ctx context.Context, src docsSources, r wire.DocsRea
 		if !ok {
 			continue
 		}
+		doc := d.folderDoc(f, prefix, file)
+		if docUnchanged(doc, r.UnchangedSince) {
+			return wire.DocsReading{Doc: doc, Unchanged: new(true)}, nil
+		}
 		fh, err := os.Open(filepath.Join(f, rel))
 		if err != nil {
 			continue
@@ -534,7 +538,7 @@ func (d *Daemon) docsReadIn(ctx context.Context, src docsSources, r wire.DocsRea
 		if err != nil {
 			continue
 		}
-		return docsWindow(d.folderDoc(f, prefix, file), string(b), from, to)
+		return docsWindow(doc, string(b), from, to)
 	}
 	c, id, ok := connectorFor(src.connectors, r.Ref)
 	if !ok {
@@ -593,6 +597,11 @@ func folderDocFile(folder, rel string) (docFile, bool) {
 		return docFile{}, false
 	}
 	return docFile{rel: rel, at: info.ModTime(), size: info.Size()}, true
+}
+
+// docUnchanged reports a read that knows the doc's updated time already (#7077).
+func docUnchanged(doc wire.Doc, since *wire.Date) bool {
+	return since != nil && doc.Updated != nil && *doc.Updated == *since
 }
 
 // connectorFor is the connector a connector doc's ref names, and the doc's id there.
