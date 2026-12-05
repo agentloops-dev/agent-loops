@@ -23,8 +23,8 @@ import (
 //     when none has tokens); with no row, onto an idle row: the runtime, the machine the
 //     person last used it on that month, and no folder.
 //
-// The part is added to the row's cost and to its seatCost, which Spend marks Seat spread. It
-// is final when the month ends. Nothing is stored: a price changed shows on every past day.
+// The part is added to the row's cost and to its seatCost, which Spend marks Seat spread, and
+// the row's turns count as priced. It is final when the month ends. Nothing is stored: a price changed shows on every past day.
 
 // mostSeats bounds the seat prices of a policy: one a runtime.
 const mostSeats = 32
@@ -170,6 +170,8 @@ func spreadOver(rows []wire.ReportRow, idx []int, part float64) {
 		}
 		boundmap.AddMoney(seat, "USD", add)
 		rows[i].Cost, rows[i].SeatCost = cost, seat
+		// The seat is the runtime's price: its turns are priced now, so not "At least".
+		rows[i].UnpricedTurns = 0
 	}
 }
 

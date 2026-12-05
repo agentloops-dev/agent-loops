@@ -21,7 +21,11 @@ func TestSpreadSeatsByDay(t *testing.T) {
 	now := time.Date(2026, 11, 3, 12, 0, 0, 0, time.UTC) // November: 30 days
 	rows := []wire.ReportRow{
 		seatRow("2026-11-01", "ann", "cursor", "a", 300),
-		seatRow("2026-11-01", "ann", "cursor", "b", 100),
+		func() wire.ReportRow {
+			r := seatRow("2026-11-01", "ann", "cursor", "b", 100)
+			r.UnpricedTurns = 1
+			return r
+		}(),
 		seatRow("2026-11-03", "ann", "claude", "a", 50),
 		seatRow("2026-11-03", "bob", "grok", "a", 10),
 	}
@@ -36,7 +40,7 @@ func TestSpreadSeatsByDay(t *testing.T) {
 	if r := byKey["2026-11-01 ann cursor a"]; !near(r.SeatCost["USD"], 0.75) || !near(r.Cost["USD"], 0.75) {
 		t.Errorf("ann's first cursor row: %+v", r)
 	}
-	if r := byKey["2026-11-01 ann cursor b"]; !near(r.SeatCost["USD"], 0.25) {
+	if r := byKey["2026-11-01 ann cursor b"]; !near(r.SeatCost["USD"], 0.25) || r.UnpricedTurns != 0 {
 		t.Errorf("ann's second cursor row: %+v", r)
 	}
 	// The 2nd and 3rd: no use, so an idle row on the machine she used it on, no folder.

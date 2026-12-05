@@ -19,8 +19,8 @@ var pricesJSON []byte
 
 // Price is one model's list price, in US dollars a million tokens.
 type Price struct {
-	Input      float64 `json:"input"`
-	Output     float64 `json:"output"`
+	Input      float64  `json:"input"`
+	Output     float64  `json:"output"`
 	CacheRead  *float64 `json:"cacheRead,omitempty"`
 	CacheWrite *float64 `json:"cacheWrite,omitempty"`
 }
