@@ -124,7 +124,7 @@ func (d *Daemon) driveAsk(use wire.SecretUse, app string) wire.RequestSecretUse 
 	if use == wire.SecretUseScreen {
 		name = "the screen"
 	}
-	ask := wire.RequestSecretUse{Name: name, Use: use, Place: strings.TrimSpace(d.ownName())}
+	ask := wire.RequestSecretUse{Name: name, Use: use, Place: strings.TrimSpace(d.serverName())}
 	if ask.Place == "" {
 		ask.Place = thisMachine()
 	}
