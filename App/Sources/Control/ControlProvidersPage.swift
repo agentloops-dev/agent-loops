@@ -270,7 +270,7 @@ struct AddProviderSheet: View {
             case .coder: "Workspaces on your Coder deployment."
             case .workstations: "Workstations in one cluster."
             case .docker: "Containers on a machine that has docker."
-            case .commands: "Your own commands to list, start and stop machines."
+            case .commands: "Your own commands to list, start, stop, make and delete machines."
             }
         }
 
@@ -362,7 +362,12 @@ struct AddProviderSheet: View {
     @State private var serviceAccount = ""
     @State private var choosingKey = false
     // Your commands
+    @State private var usesList = false
     @State private var workspace = ""
+    @State private var listCommand = ""
+    @State private var listColumns = "id name state"
+    @State private var createCommand = ""
+    @State private var deleteCommand = ""
     @State private var start = ""
     @State private var stop = ""
     @State private var status = ""
@@ -660,11 +665,34 @@ struct AddProviderSheet: View {
 
     private var commandsForm: some View {
         Section("Commands") {
-            TextField("Machine", text: $workspace, prompt: Text("devstack"))
+            Picker("Machines", selection: $usesList) {
+                Text("One machine").tag(false)
+                Text("From a list").tag(true)
+            }
+            .pickerStyle(.segmented)
+            if usesList {
+                field("List", help: "Print one machine per line.") {
+                    TextField("List", text: $listCommand)
+                }
+                field("Columns", help: "Separate names with spaces. Use id for the machine ID, name for its name, and state for running or stopped.") {
+                    TextField("Columns", text: $listColumns)
+                }
+            } else {
+                TextField("Machine", text: $workspace, prompt: Text("devstack"))
+            }
             TextField("ssh", text: $ssh, prompt: Text("devstack-1.cws"))
-            TextField("Start", text: $start, prompt: Text("cws start devstack-1"))
-            TextField("Stop", text: $stop, prompt: Text("cws stop devstack-1"))
-            TextField("Status", text: $status, prompt: Text("Optional: prints running or stopped"))
+            TextField("Start", text: $start, prompt: Text(verbatim: usesList ? "cws start ${id}" : "cws start devstack-1"))
+            TextField("Stop", text: $stop, prompt: Text(verbatim: usesList ? "cws stop ${id}" : "cws stop devstack-1"))
+            if usesList {
+                field("Create", help: "Optional. Use ${name} for the name in List. Use ${firstBoot} to install Dragon Rider and ${rootBoot} for the root setup script file.") {
+                    TextField("Create", text: $createCommand)
+                }
+                field("Delete", help: "Optional. Use ${id} or another column to identify the machine.") {
+                    TextField("Delete", text: $deleteCommand)
+                }
+            } else {
+                TextField("Status", text: $status, prompt: Text("Optional: prints running or stopped"))
+            }
         }
     }
 
@@ -731,13 +759,30 @@ struct AddProviderSheet: View {
 
     /// Your commands, as the fields hold them.
     private func commandsJSON() throws -> JSONValue {
-        guard !trimmed(workspace).isEmpty, !trimmed(start).isEmpty, !trimmed(stop).isEmpty else {
-            throw Wrong(description: "Give the machine a name, and its Start and Stop commands.")
+        guard !trimmed(start).isEmpty, !trimmed(stop).isEmpty else {
+            throw Wrong(description: "Enter the Start and Stop commands.")
         }
-        var entry: [String: JSONValue] = ["name": .string(trimmed(workspace)), "start": .string(trimmed(start)),
-                                          "stop": .string(trimmed(stop))]
-        if !trimmed(status).isEmpty { entry["status"] = .string(trimmed(status)) }
+        var entry: [String: JSONValue] = ["start": .string(trimmed(start)), "stop": .string(trimmed(stop))]
         if !trimmed(ssh).isEmpty { entry["ssh"] = .string(trimmed(ssh)) }
+        if usesList {
+            let columns = listColumns.split(whereSeparator: \.isWhitespace).map(String.init)
+            guard !trimmed(listCommand).isEmpty else {
+                throw Wrong(description: "Enter the List command.")
+            }
+            guard columns.contains("id"), Set(columns).count == columns.count else {
+                throw Wrong(description: "Include id in Columns and use each column name once.")
+            }
+            entry["list"] = .string(trimmed(listCommand))
+            entry["columns"] = .array(columns.map(JSONValue.string))
+            if !trimmed(createCommand).isEmpty { entry["create"] = .string(trimmed(createCommand)) }
+            if !trimmed(deleteCommand).isEmpty { entry["delete"] = .string(trimmed(deleteCommand)) }
+            return .object(entry)
+        }
+        guard !trimmed(workspace).isEmpty else {
+            throw Wrong(description: "Enter the machine name.")
+        }
+        entry["name"] = .string(trimmed(workspace))
+        if !trimmed(status).isEmpty { entry["status"] = .string(trimmed(status)) }
         return ["workspaces": [.object(entry)]]
     }
 

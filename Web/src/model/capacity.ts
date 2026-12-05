@@ -89,3 +89,14 @@ export function startLineWords(words: string): string {
 export function heldForCapacityWords(words: string): string {
   return `Held for capacity: ${words}`;
 }
+
+/**
+ * Why a session waits for a place (`Agent.capacityWait`, its host's reason, #8225), as the
+ * window's SessionWorkRefs.waitWords says it: one sentence, "Waiting for a working place." (#8318).
+ */
+export function capacityWaitWords(reason: string): string {
+  const r = reason.trim();
+  if (!r) return "";
+  const sentence = r.charAt(0).toUpperCase() + r.slice(1);
+  return sentence.endsWith(".") ? sentence : `${sentence}.`;
+}

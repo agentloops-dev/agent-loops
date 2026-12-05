@@ -96,3 +96,12 @@ test("the waits for the machine say why (#4748)", async () => {
   assert.equal(c.startLineWords("this Mac is near capacity"), "◷ In line to start · this Mac is near capacity");
   assert.equal(c.heldForCapacityWords("this Mac is at capacity"), "Held for capacity: this Mac is at capacity");
 });
+
+test("a session's wait for project capacity is one sentence, as the window says it (#8318)", async () => {
+  const c = await load("src/model/capacity.ts");
+  assert.equal(c.capacityWaitWords("waiting for a working place"), "Waiting for a working place.");
+  assert.equal(c.capacityWaitWords(" the control plane is not connected, so this machine cannot confirm the project's capacity "),
+    "The control plane is not connected, so this machine cannot confirm the project's capacity.");
+  assert.equal(c.capacityWaitWords("Already said."), "Already said.");
+  assert.equal(c.capacityWaitWords("  "), "");
+});
