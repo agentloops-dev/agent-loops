@@ -396,3 +396,69 @@ func TestAMadeMachineWhoseDigitsMatchedIsCompared(t *testing.T) {
 		}
 	}
 }
+
+// #8345: a machine the control plane made is approved without its person, so while its compare
+// step runs its request is shown to no client (no "Approve the new machine" card): the first
+// the signers hear of it is the request marked compared. A made machine that showed other
+// digits is not approved by itself, and its request goes to the person.
+func TestAMadeMachineAsksNobodyWhileItCompares(t *testing.T) {
+	t.Parallel()
+	p := startPlane(t, store.NewMemory(), controllink.NewPrivateKey())
+	_, mac := p.client("Mac")
+	macKey := lockKey(t)
+	signOnto(t, mac, macKey, wire.LockBody{Kind: wire.LockEntryKindRoot, Key: machinelock.PublicKey(macKey)})
+	ctx := context.Background()
+	digits := "MX47V6"
+	listed := func() []wire.LockJoinRequest {
+		var out []wire.LockJoinRequest
+		must(t, json.Unmarshal(call(t, mac, "", "lock/joinRequests", nil), &out))
+		return out
+	}
+	// The machine enrols with the token the control plane made, then asks to join the lock.
+	ask := func(name string) (string, string) {
+		h := p.host(name)
+		p.s.madeMachineJoined(ctx, h.member.Host, digits)
+		key, _ := controllink.PublicKey(h.private)
+		var started wire.LockJoinStarted
+		b, err := h.uplink.Ask(ctx, "machine/lockJoin", wire.LockJoin{Key: key, Commitment: machinelock.Commitment(key, bytes.Repeat([]byte{5}, machinelock.NonceSize))})
+		must(t, err)
+		must(t, json.Unmarshal(b, &started))
+		for _, r := range listed() {
+			if r.Request == started.Request {
+				t.Fatalf("%s is listed while it compares: %+v", name, r)
+			}
+		}
+		return h.member.Host, started.Request
+	}
+	compare := func(host string, code string) {
+		for _, r := range []wire.MachineSetupReport{rep(wire.MachineSetupStepIDInstall, wire.MachineSetupStateRunning),
+			rep(wire.MachineSetupStepIDInstall, wire.MachineSetupStateDone),
+			{Step: wire.MachineSetupStepIDCompare, State: wire.MachineSetupStateDone, Code: &code}} {
+			must(t, p.s.setupStep(ctx, host, r))
+		}
+	}
+
+	box, request := ask("box")
+	compare(box, digits)
+	// Notes come in order: had the request been told before, this first one would not be compared.
+	if told := joinNote(t, mac, request, func(wire.LockJoinRequest) bool { return true }); told.Compared == nil || !*told.Compared {
+		t.Fatalf("the first the signers hear of a made machine: %+v", told)
+	}
+	if l := listed(); len(l) != 1 || l[0].Compared == nil || !*l[0].Compared {
+		t.Fatalf("listed: %+v", l)
+	}
+
+	// Another digits: not the machine that was made, so the person sees its card.
+	odd, other := ask("odd")
+	compare(odd, "ZZZZZZ")
+	if told := joinNote(t, mac, other, func(wire.LockJoinRequest) bool { return true }); told.Compared != nil {
+		t.Fatalf("a machine with other digits is compared: %+v", told)
+	}
+	found := false
+	for _, r := range listed() {
+		found = found || r.Request == other && r.Compared == nil
+	}
+	if !found {
+		t.Fatalf("a machine with other digits is not listed for its person: %+v", listed())
+	}
+}

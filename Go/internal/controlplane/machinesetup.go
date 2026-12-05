@@ -1005,6 +1005,11 @@ func (s *Service) setupStep(ctx context.Context, host string, report wire.Machin
 		}
 		return fail(storeUnavailable, "The machine's set-up could not be kept: %v", err)
 	}
+	if report.Step == wire.MachineSetupStepIDCompare && !finished {
+		// A made machine that did not show its digits (the step failed, also for a report of
+		// done with other digits): its request is told to the person now (#8345).
+		s.lockJoins.compared(ctx, host)
+	}
 	if finished {
 		s.noteSetupTime(ctx, report.Step, took)
 		if report.Step == wire.MachineSetupStepIDCompare && s.madeAndCompared(ctx, host) {
@@ -1020,15 +1025,36 @@ func (s *Service) setupStep(ctx context.Context, host string, report wire.Machin
 	return nil
 }
 
+// madeCompare is the compare step of a machine the control plane made (#5359): made is false
+// for a machine that came by a code a person pasted, or asked to join, where a person compares.
+func (s *Service) madeCompare(ctx context.Context, host string) (made bool, state wire.MachineSetupState) {
+	stored, _, err := s.readMachineSetup(ctx, host)
+	if err != nil || stored == nil || stored.Expect == "" {
+		return false, ""
+	}
+	if step := stored.step(wire.MachineSetupStepIDCompare); step != nil {
+		state = step.State
+	}
+	return true, state
+}
+
 // madeAndCompared says whether host is a machine the control plane made whose compare step
 // is done (#5776): it showed the digits made from its join token, so it is the one that was
 // made (#5359). A signer adds it to the lock with no person to compare digits again.
 func (s *Service) madeAndCompared(ctx context.Context, host string) bool {
-	stored, _, err := s.readMachineSetup(ctx, host)
-	if err != nil || stored == nil || stored.Expect == "" {
-		return false
-	}
-	return stored.step(wire.MachineSetupStepIDCompare).State == wire.MachineSetupStateDone
+	made, state := s.madeCompare(ctx, host)
+	return made && state == wire.MachineSetupStateDone
+}
+
+// approvedWithoutPerson is the one rule that says a machine joins the lock with no Approve
+// from its person (#8345): the control plane made it, and its compare step has not failed. Its
+// lock join request is not shown to the person's clients while that step runs, so no client
+// shows an "Approve the new machine" card for it. Once the step is done, the request is
+// shown marked compared and a signer approves it by itself (#5776); when the step failed, the
+// machine is not the one that was made and the person's card shows.
+func (s *Service) approvedWithoutPerson(ctx context.Context, host string) bool {
+	made, state := s.madeCompare(ctx, host)
+	return made && state != wire.MachineSetupStateFailed
 }
 
 // retrySetup is machines/retrySetup.

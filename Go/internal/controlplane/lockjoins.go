@@ -145,9 +145,9 @@ func (j *lockJoins) row(r lockJoinRecord) wire.LockJoinRequest {
 	return row
 }
 
-// compared is a machine's compare step done with the digits the control plane made (#5776):
-// each open request of that machine is told again, now marked compared, so a signer
-// approves it with no card for the person.
+// compared is a machine's compare step ended (#5776, #8345): each open request of that
+// machine is told again. Done with the digits the control plane made, it is marked compared,
+// so a signer approves it with no card for the person; failed, the person's card shows.
 func (j *lockJoins) compared(ctx context.Context, host string) {
 	all, err := j.all(ctx)
 	if err != nil {
@@ -170,7 +170,21 @@ func (j *lockJoins) tell(r lockJoinRecord) {
 		j.s.router.TellPerson(r.Person, wire.NotifyControlLockJoinDecided.Name, wire.LockJoinDecided{Request: r.ID, Result: r.Result})
 		return
 	}
+	if j.held(r) {
+		return
+	}
 	j.s.router.TellPerson(r.Person, wire.NotifyControlLockJoinRequested.Name, j.row(r))
+}
+
+// held is a request the person's clients do not see yet (#8345): a machine approved without
+// its person whose compare step still runs. No client shows a card for it, and compared tells
+// it once that step ends.
+func (j *lockJoins) held(r lockJoinRecord) bool {
+	if !r.Machine || !j.s.approvedWithoutPerson(context.Background(), r.Client) {
+		return false
+	}
+	_, state := j.s.madeCompare(context.Background(), r.Client)
+	return state != wire.MachineSetupStateDone
 }
 
 // changed is a request written here: its person's clients here, and at every other copy.
@@ -213,7 +227,7 @@ func (m *Methods) lockJoinMethod(ctx context.Context, method string, params json
 		}
 		out := []wire.LockJoinRequest{}
 		for _, r := range all {
-			if j.open(r) && r.Person == person {
+			if j.open(r) && r.Person == person && !j.held(r) {
 				out = append(out, j.row(r))
 			}
 		}
