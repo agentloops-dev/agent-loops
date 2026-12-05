@@ -37,7 +37,8 @@ final class MeetingDesk {
 
     /// The app model, for this Mac's host and the window's failure toast.
     @ObservationIgnored weak var model: AppModel?
-    @ObservationIgnored private var reading: Set<UUID> = []
+    @ObservationIgnored private var readingAfter: [UUID: Int64] = [:]
+    @ObservationIgnored private var pendingAfter: [UUID: Int64] = [:]
     @ObservationIgnored private var readingNotes: Set<UUID> = []
     @ObservationIgnored private var levels: Task<Void, Never>?
 
@@ -122,41 +123,67 @@ final class MeetingDesk {
             touched = true
         }
         if touched { readsAt[change.meetingID] = Date() }
-        guard let meeting = meeting(id: change.meetingID), segments[meeting.id] != nil else { return }
-        let have = segments[meeting.id]?.last?.seq ?? 0
-        if change.lastSeq > have { Task { await readAfter(meeting.id, have) } }
+        let id = change.meetingID
+        guard segments[id] != nil || readingAfter[id] != nil else { return }
+        let have = segments[id]?.last?.seq ?? readingAfter[id] ?? 0
+        if change.lastSeq > have { requestRead(id, after: have) }
     }
 
     private func keep(_ meeting: DaemonAPI.Meeting) {
         let old = byAgent[meeting.agentID]
         if let old, old.updatedAt > meeting.updatedAt { return }
         byAgent[meeting.agentID] = meeting
-        guard segments[meeting.id] != nil else { return }
+        guard segments[meeting.id] != nil || readingAfter[meeting.id] != nil else { return }
         let before = old?.sentThroughSeq ?? 0
         if let gap = MeetingLines.gap(movedFrom: before, to: meeting.sentThroughSeq,
                                       at: old == nil ? nil : MeetingLines.elapsed(meeting, now: Date())) {
             gaps[meeting.id, default: []].append(gap)
             // The words of a gap have settled speakers by now: read them again.
-            Task { await readAfter(meeting.id, max(0, gap.from - 1), replacing: true) }
+            requestRead(meeting.id, after: max(0, gap.from - 1))
         }
     }
 
     /// The transcript of a meeting that opens: its last `kept` segments.
     func open(_ meeting: DaemonAPI.Meeting) async {
-        guard segments[meeting.id] == nil else { return }
-        segments[meeting.id] = []
+        guard segments[meeting.id] == nil, readingAfter[meeting.id] == nil else { return }
         if meeting.sentThroughSeq > 0 {
             gaps[meeting.id] = [MeetingLines.Gap(from: 1, through: meeting.sentThroughSeq, at: nil)]
         }
-        await readAfter(meeting.id, max(0, meeting.lastSeq - Int64(Self.kept)))
+        let read = requestRead(meeting.id, after: max(0, meeting.lastSeq - Int64(Self.kept)))
+        await read?.value
     }
 
-    /// The segments after `seq`, page by page; with `replacing`, those already held are
-    /// read again (a changed speaker).
-    private func readAfter(_ id: UUID, _ seq: Int64, replacing: Bool = false) async {
-        guard !reading.contains(id) else { return }
-        reading.insert(id)
-        defer { reading.remove(id) }
+    /// One read at a time per meeting. The earliest pending cursor covers new lines and
+    /// any lines with a speaker correction.
+    @discardableResult
+    private func requestRead(_ id: UUID, after seq: Int64) -> Task<Void, Never>? {
+        if readingAfter[id] != nil {
+            pendingAfter[id] = min(pendingAfter[id] ?? seq, seq)
+            return nil
+        }
+        readingAfter[id] = seq
+        return Task { await readAfter(id, seq) }
+    }
+
+    private func readAfter(_ id: UUID, _ seq: Int64) async {
+        defer { readingAfter[id] = nil }
+        var hasTranscript = segments[id] != nil
+        var after = min(seq, pendingAfter.removeValue(forKey: id) ?? seq)
+        while true {
+            readingAfter[id] = after
+            let complete = await readPages(id, after: after)
+            hasTranscript = hasTranscript || complete
+            if !hasTranscript {
+                segments[id] = nil
+            } else if segments[id] == nil {
+                segments[id] = []
+            }
+            guard let pending = pendingAfter.removeValue(forKey: id) else { return }
+            after = complete ? pending : min(after, pending)
+        }
+    }
+
+    private func readPages(_ id: UUID, after seq: Int64) async -> Bool {
         var after = seq
         while true {
             let page: DaemonAPI.MeetingSegmentsPage
@@ -167,16 +194,17 @@ final class MeetingDesk {
                                                returning: DaemonAPI.MeetingSegmentsPage.self)
             } catch {
                 note("meetings: segments of \(id) refused: \(error)")
-                return
+                return false
             }
             merge(page.segments, into: id)
-            guard page.more, let last = page.segments.last?.seq else { return }
+            guard page.more, let last = page.segments.last?.seq else { return true }
             after = last
         }
     }
 
     private func merge(_ new: [DaemonAPI.MeetingSegment], into id: UUID) {
-        guard !new.isEmpty, var held = segments[id] else { return }
+        guard !new.isEmpty else { return }
+        var held = segments[id] ?? []
         let first = new[0].seq
         held.removeAll { $0.seq >= first && $0.seq <= new[new.count - 1].seq }
         held += new
