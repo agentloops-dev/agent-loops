@@ -125,10 +125,16 @@ func (d *Daemon) raiseSignInCard(agent wire.UUID, runtimeID string) {
 	d.signInCards.raising[runtimeID] = true
 	d.headlessMu.Unlock()
 	d.goJob("sign-in card", func() {
+		var kept *headlessSignIn
 		defer func() {
 			d.headlessMu.Lock()
 			delete(d.signInCards.raising, runtimeID)
 			d.headlessMu.Unlock()
+			// Its code ran out before its card was kept: the expiry found no card to replace,
+			// or found this one while it was still being raised (#7989).
+			if kept != nil && kept.expired.Load() {
+				d.replaceExpiredSignInCard(kept.id, runtimeID)
+			}
 		}()
 		// A card left open by a restart: its sign-in is gone with the daemon.
 		for _, form := range d.lostForms("") {
@@ -145,7 +151,7 @@ func (d *Daemon) raiseSignInCard(agent wire.UUID, runtimeID string) {
 			}
 			d.formDown(c.agent, c.req)
 		}
-		step, err := d.startHeadlessSignIn(d.ctx, runtimeID)
+		step, run, err := d.runHeadlessSignIn(d.ctx, runtimeID)
 		if err != nil {
 			log.Printf("sign-in card: %s: %v", runtimeID, err)
 			return
@@ -165,6 +171,7 @@ func (d *Daemon) raiseSignInCard(agent wire.UUID, runtimeID string) {
 		}
 		d.signInCards.cards[req.ID] = signInCard{signInID: step.SignInID, agentID: agent}
 		d.headlessMu.Unlock()
+		kept = run
 		// Not held by a call: it is drawn as a lost form is (#4990), and answered the same way.
 		d.record(agent, wire.TranscriptEntryKind{ElicitationAsked: &wire.TranscriptEntryKindElicitationAsked{Value: req}})
 		opened := d.keepFormRequest(r)
