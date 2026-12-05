@@ -27,6 +27,12 @@ func (d *Daemon) registerAgents() {
 		return wire.Empty{}, d.prompt(r)
 	})
 	On(d, wire.CallAgentsUnqueue, func(ctx context.Context, c *Client, r wire.UnqueueRequest) (wire.Empty, error) {
+		// A pending start's one queued prompt is its start: Cancel takes it off the
+		// project's queue, as Stop does (#8343).
+		if r.PromptID == r.AgentID && d.findAdmissionStart(r.AgentID) != nil {
+			d.actedOn(r.AgentID, c.actor())
+			return wire.Empty{}, d.cancelAdmissionStart(r.AgentID, "")
+		}
 		if d.change(r.AgentID, func(a *wire.Agent) { a.QueuedPrompts = unqueued(a.QueuedPrompts, r.PromptID) }) == nil {
 			return wire.Empty{}, noSuchAgent()
 		}
@@ -124,6 +130,10 @@ func unqueued(queue []wire.QueuedPrompt, id wire.UUID) []wire.QueuedPrompt {
 // keeps its place. Edited is false when it is not waiting any more (sent, or taken back),
 // so the client keeps the words for the person; another agent's prompt is not theirs to edit.
 func (d *Daemon) editQueued(r wire.EditQueuedRequest) (wire.EditQueuedResult, error) {
+	// A pending start's prompt is not edited (#8343): the client keeps the words.
+	if d.Store.Agent(r.AgentID) == nil && d.findAdmissionStart(r.AgentID) != nil {
+		return wire.EditQueuedResult{}, nil
+	}
 	edited := false
 	if d.change(r.AgentID, func(a *wire.Agent) {
 		queue := append([]wire.QueuedPrompt{}, a.QueuedPrompts...)
