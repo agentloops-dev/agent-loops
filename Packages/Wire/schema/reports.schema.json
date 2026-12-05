@@ -992,6 +992,49 @@
       ],
       "additionalProperties": false
     },
+    "ChargeMethod": {
+      "type": "string",
+      "enum": [
+        "direct",
+        "overhead",
+        "idle",
+        "unassigned",
+        "other"
+      ]
+    },
+    "ChargeWork": {
+      "type": "object",
+      "description": "Work at the time spend was banked. An empty project means Unassigned. Other holds spend above the line count limit.",
+      "properties": {
+        "project": {
+          "type": "string"
+        },
+        "method": {
+          "$ref": "#/definitions/ChargeMethod"
+        },
+        "account": {
+          "type": "string",
+          "description": "The runtime account ID. Absent for the runtime's own sign-in."
+        },
+        "model": {
+          "type": "string"
+        },
+        "node": {
+          "$ref": "lineage.schema.json#/definitions/LineageNode"
+        },
+        "epic": {
+          "type": "string"
+        },
+        "feature": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "project",
+        "method"
+      ],
+      "additionalProperties": false
+    },
     "ClientStoreSize": {
       "type": "object",
       "description": "One client store as the client measured it (#7204): sizes and counts only, never what is stored. id is a client store of the catalogue. A measure that is not known is absent; why says why it could not be measured.",
@@ -2631,6 +2674,9 @@
       "type": "object",
       "description": "One hour or day of one machine's folder and runtime, with its person (#1811).",
       "properties": {
+        "charge": {
+          "$ref": "#/definitions/ChargeWork"
+        },
         "at": {
           "type": "string",
           "description": "The UTC hour (\"2026-10-21T15\") or day (\"2026-10-21\")."
@@ -3150,6 +3196,35 @@
       ],
       "additionalProperties": false
     },
+    "SpendBreakdown": {
+      "type": "object",
+      "properties": {
+        "byProject": {
+          "type": "array",
+          "items": {
+            "$ref": "#/definitions/SpendTotal"
+          }
+        },
+        "byEpic": {
+          "type": "array",
+          "items": {
+            "$ref": "#/definitions/SpendTotal"
+          }
+        },
+        "byFeature": {
+          "type": "array",
+          "items": {
+            "$ref": "#/definitions/SpendTotal"
+          }
+        }
+      },
+      "required": [
+        "byProject",
+        "byEpic",
+        "byFeature"
+      ],
+      "additionalProperties": false
+    },
     "SpendCaps": {
       "type": "object",
       "description": "Spend caps (#1761, spec 736 FR-033): a bot or a group stops starting work once its spend today (UTC) reaches one. None is no cap.",
@@ -3159,6 +3234,38 @@
         }
       },
       "required": [],
+      "additionalProperties": false
+    },
+    "SpendRequest": {
+      "type": "object",
+      "properties": {
+        "range": {
+          "$ref": "#/definitions/ReportRange"
+        }
+      },
+      "required": [
+        "range"
+      ],
+      "additionalProperties": false
+    },
+    "SpendTotal": {
+      "type": "object",
+      "description": "Spend by currency. An empty key means Unassigned.",
+      "properties": {
+        "key": {
+          "type": "string"
+        },
+        "cost": {
+          "type": "object",
+          "additionalProperties": {
+            "type": "number"
+          }
+        }
+      },
+      "required": [
+        "key",
+        "cost"
+      ],
       "additionalProperties": false
     },
     "StoreAtLimit": {
@@ -3587,6 +3694,9 @@
       "type": "object",
       "description": "reports/usage's answer (#1811): rows oldest first, by the hour for D and by the day otherwise.",
       "properties": {
+        "spend": {
+          "$ref": "#/definitions/SpendBreakdown"
+        },
         "range": {
           "$ref": "#/definitions/ReportRange"
         },
@@ -3622,7 +3732,7 @@
     },
     "UsageRollup": {
       "type": "object",
-      "description": "usage/rollup (#1811): a machine's hours and days that changed since it last sent them, sent each hour on its channel 0. The control plane keeps hours 7 days and days 90.",
+      "description": "usage/rollup (#1811): a machine's hours and days that changed since it last sent them, sent each hour on its channel 0. The control plane keeps hours 7 days and days 13 months.",
       "properties": {
         "hours": {
           "type": "array",
@@ -3674,6 +3784,9 @@
       "type": "object",
       "description": "One folder and runtime's usage in an hour or a day (#1811), as a machine adds it up.",
       "properties": {
+        "charge": {
+          "$ref": "#/definitions/ChargeWork"
+        },
         "runtime": {
           "type": "string"
         },

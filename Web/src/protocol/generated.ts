@@ -3305,6 +3305,28 @@ export interface ChannelSender {
   dkim?: ChannelDKIM;
 }
 
+export type ChargeMethod =
+  | "direct"
+  | "overhead"
+  | "idle"
+  | "unassigned"
+  | "other";
+
+/**
+ * Work at the time spend was banked. An empty project means Unassigned. Other holds spend above the
+ * line count limit.
+ */
+export interface ChargeWork {
+  project: string;
+  method: ChargeMethod;
+  /** The runtime account ID. Absent for the runtime's own sign-in. */
+  account?: string;
+  model?: string;
+  node?: LineageNode;
+  epic?: string;
+  feature?: string;
+}
+
 export interface ChartHint {
   mark: ChartMark;
   x: string;
@@ -14674,6 +14696,7 @@ export type ReportRange =
 
 /** One hour or day of one machine's folder and runtime, with its person (#1811). */
 export interface ReportRow {
+  charge?: ChargeWork;
   /** The UTC hour ("2026-10-21T15") or day ("2026-10-21"). */
   at: string;
   person: string;
@@ -17342,12 +17365,28 @@ export interface SlashCommand {
   inputHint?: string;
 }
 
+export interface SpendBreakdown {
+  byProject: SpendTotal[];
+  byEpic: SpendTotal[];
+  byFeature: SpendTotal[];
+}
+
 /**
  * Spend caps (#1761, spec 736 FR-033): a bot or a group stops starting work once its spend today
  * (UTC) reaches one. None is no cap.
  */
 export interface SpendCaps {
   dailyUSD?: number;
+}
+
+export interface SpendRequest {
+  range: ReportRange;
+}
+
+/** Spend by currency. An empty key means Unassigned. */
+export interface SpendTotal {
+  key: string;
+  cost: Record<string, number>;
 }
 
 export interface StartOptions {
@@ -18012,6 +18051,7 @@ export interface UsageHistory {
  * reports/usage's answer (#1811): rows oldest first, by the hour for D and by the day otherwise.
  */
 export interface UsageReport {
+  spend?: SpendBreakdown;
   range: ReportRange;
   rows: ReportRow[];
   /** Whether the caller sees every person's machines. */
@@ -18029,7 +18069,7 @@ export interface UsageReport {
 
 /**
  * usage/rollup (#1811): a machine's hours and days that changed since it last sent them, sent each
- * hour on its channel 0. The control plane keeps hours 7 days and days 90.
+ * hour on its channel 0. The control plane keeps hours 7 days and days 13 months.
  */
 export interface UsageRollup {
   hours: UsageRollupPeriod[];
@@ -18052,6 +18092,7 @@ export interface UsageRollupPeriod {
 
 /** One folder and runtime's usage in an hour or a day (#1811), as a machine adds it up. */
 export interface UsageRollupRow {
+  charge?: ChargeWork;
   runtime: string;
   /**
    * The workflow that started the agents of this row (#2019), by its id; absent for agents a person
@@ -21046,6 +21087,7 @@ export const Shapes: Record<string, { required: readonly string[]; optional: rea
   ChannelLinkRequest: { required: ["request", "channel", "identity", "expires"], optional: ["name", "email", "for", "forName"] },
   ChannelOpen: { required: ["client"], optional: ["device", "fanOut", "fanOutLock", "actor"] },
   ChannelSender: { required: ["channel", "identity"], optional: ["name", "email", "dkim"] },
+  ChargeWork: { required: ["project", "method"], optional: ["account", "model", "node", "epic", "feature"] },
   ChartHint: { required: ["mark", "x", "y"], optional: ["color", "title"] },
   ClientAnnounce: { required: ["id", "publicKey", "name", "kind"], optional: [] },
   ClientConnection: { required: ["client"], optional: [] },
@@ -21917,7 +21959,7 @@ export const Shapes: Record<string, { required: readonly string[]; optional: rea
   ReportNodesQuery: { required: ["kind"], optional: ["state", "repo", "label", "since", "sort", "cursor", "limit", "scope"] },
   ReportPolicy: { required: ["budgetsUSD"], optional: [] },
   ReportQuery: { required: ["range"], optional: ["format", "scope"] },
-  ReportRow: { required: ["at", "person", "personName", "host", "hostName", "runtime", "cost", "inputTokens", "outputTokens", "thoughtTokens", "cachedReadTokens", "cachedWriteTokens", "turns", "unpricedTurns", "workingSeconds", "waitingSeconds", "folder"], optional: ["workflow", "counts", "project", "projectName"] },
+  ReportRow: { required: ["at", "person", "personName", "host", "hostName", "runtime", "cost", "inputTokens", "outputTokens", "thoughtTokens", "cachedReadTokens", "cachedWriteTokens", "turns", "unpricedTurns", "workingSeconds", "waitingSeconds", "folder"], optional: ["charge", "workflow", "counts", "project", "projectName"] },
   ReportScope: { required: ["kind"], optional: ["project"] },
   ReportScopeOption: { required: ["scope", "name"], optional: [] },
   ReportScopes: { required: ["scopes", "admin"], optional: [] },
@@ -22153,7 +22195,10 @@ export const Shapes: Record<string, { required: readonly string[]; optional: rea
   SkillsListAnswer: { required: ["skills"], optional: [] },
   SkillsListRequest: { required: ["destination"], optional: [] },
   SlashCommand: { required: ["name"], optional: ["description", "inputHint"] },
+  SpendBreakdown: { required: ["byProject", "byEpic", "byFeature"], optional: [] },
   SpendCaps: { required: [], optional: ["dailyUSD"] },
+  SpendRequest: { required: ["range"], optional: [] },
+  SpendTotal: { required: ["key", "cost"], optional: [] },
   StartOptions: { required: ["values", "extraArguments"], optional: [] },
   StartRequest: { required: ["runtimeID", "cwd", "prompt", "attachments", "startOptions", "additionalDirectories", "mcpServers", "labels"], optional: ["draftID", "worktree", "requestID", "sandbox", "priority", "persona", "levels", "purpose", "accountID", "voice", "startedFrom", "startedVia", "autoChose", "parentID", "worksOn"] },
   StartedFrom: { required: ["machine", "agent", "who"], optional: [] },
@@ -22201,10 +22246,10 @@ export const Shapes: Record<string, { required: readonly string[]; optional: rea
   Usage: { required: ["used", "size", "at"], optional: ["cost"] },
   UsageBucket: { required: ["cost", "inputTokens", "outputTokens", "thoughtTokens", "cachedReadTokens", "cachedWriteTokens", "turns", "unpricedTurns"], optional: [] },
   UsageHistory: { required: ["hours", "days", "now"], optional: ["timeZone"] },
-  UsageReport: { required: ["range", "rows", "admin"], optional: ["scope", "budgetUSD", "monthSpentUSD"] },
+  UsageReport: { required: ["range", "rows", "admin"], optional: ["spend", "scope", "budgetUSD", "monthSpentUSD"] },
   UsageRollup: { required: ["hours", "days"], optional: ["work"] },
   UsageRollupPeriod: { required: ["at", "rows"], optional: [] },
-  UsageRollupRow: { required: ["runtime", "cost", "inputTokens", "outputTokens", "thoughtTokens", "cachedReadTokens", "cachedWriteTokens", "turns", "unpricedTurns", "workingSeconds", "waitingSeconds", "folder"], optional: ["workflow", "counts", "limitTokens", "route"] },
+  UsageRollupRow: { required: ["runtime", "cost", "inputTokens", "outputTokens", "thoughtTokens", "cachedReadTokens", "cachedWriteTokens", "turns", "unpricedTurns", "workingSeconds", "waitingSeconds", "folder"], optional: ["charge", "workflow", "counts", "limitTokens", "route"] },
   UserAgentConfig: { required: [], optional: ["instructions", "personas", "skills"] },
   UserEnvironment: { required: ["text"], optional: [] },
   UserPartHere: { required: ["part", "value"], optional: ["leftOut"] },

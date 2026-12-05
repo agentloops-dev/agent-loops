@@ -3,9 +3,11 @@ package agentsd
 import (
 	"context"
 	"log"
+	"maps"
 	"path/filepath"
+	"slices"
 	"sort"
-	"strings"
+
 	"sync"
 	"time"
 
@@ -13,21 +15,17 @@ import (
 	"github.com/agentloops-dev/agent-loops/Go/wire"
 )
 
-// What the control plane adds up across machines (#1811): cost, tokens and time by the
-// UTC hour, folder and runtime, in <root>/report-hours.json. The hours are kept 8 days,
-// so a UTC day's hours are all here to add up. Each hour, and each time the uplink comes
-// back, the hours that changed since they were last sent go to the control plane
-// (usage/rollup) with the UTC days they fall in. The control plane keeps hours 7 days and
-// days 90; this host keeps no days.
-//
-// UTC, not the host's own hours (usage-history.json), so that machines in other time
-// zones add up into the same hour and day.
-//
+// Reports use UTC hours and days so machines in different time zones add up.
+// The machine keeps hourly totals for 7 days and daily totals for 13 months.
+// Each send replaces the whole of a period on the control plane (#1811).
+
 // The hours are kept in memory and saved at most every reportSaveAfter, after a send and
 // at shutdown, not on each usage update under costMu and timeMu (#2052).
 
 const (
-	reportHoursKept = 8 * 24
+	reportHoursKept = 7 * 24
+	reportDaysKept  = 400
+	reportDayRows   = 200
 	reportEvery     = time.Hour
 	reportPatience  = 30 * time.Second
 	// reportMostHours bounds one send: a host offline for a week sends its hours in turns.
@@ -36,6 +34,8 @@ const (
 )
 
 type reportFile struct {
+	Days       map[string]map[string]wire.UsageRollupRow `json:"days,omitempty"`
+	UnsentDays map[string]int64                          `json:"unsentDays,omitempty"`
 	// Hours is each UTC hour's rows, by reportKey.
 	Hours map[string]map[string]wire.UsageRollupRow `json:"hours"`
 	// Unsent is the hours that changed since the control plane last took them, each with
@@ -137,6 +137,31 @@ func (d *Daemon) reportLocked() *reportFile {
 			d.report.Unsent = map[string]int64{}
 		}
 		boundReport(d.report)
+		if d.report.UnsentDays == nil {
+			d.report.UnsentDays = map[string]int64{}
+		}
+		if d.report.Days == nil {
+			d.report.Days = map[string]map[string]wire.UsageRollupRow{}
+			// Older files have only hours. Rebuild whole days, so a retry cannot
+			// replace a full day on the control plane with a partial one.
+			oldest := utcHour(time.Now().Add(-8 * 24 * time.Hour))[:10]
+			for _, hour := range slices.Sorted(maps.Keys(d.report.Hours)) {
+				if len(hour) != len("2006-01-02T15") {
+					continue
+				}
+				day := hour[:10]
+				if day <= oldest {
+					continue
+				}
+				for _, row := range rows(d.report.Hours[hour]) {
+					addReportDay(d.report, day, row.Folder, row.Runtime, deref(row.Workflow), deref(row.Route), row)
+				}
+				if seq := d.report.Unsent[hour]; seq > d.report.UnsentDays[day] {
+					d.report.UnsentDays[day] = seq
+				}
+			}
+		}
+		pruneReport(d.report, time.Now())
 	}
 	return d.report
 }
@@ -176,16 +201,18 @@ func addRollupRow(r *wire.UsageRollupRow, o wire.UsageRollupRow) {
 // pruneReport keeps the newest reportHoursKept hours, and only unsent hours still kept.
 func pruneReport(r *reportFile, now time.Time) {
 	oldest := utcHour(now.Add(-reportHoursKept * time.Hour))
-	for h := range r.Hours {
-		if h < oldest {
-			delete(r.Hours, h)
-		}
-	}
 	// A clock that was set ahead leaves hours that are never old.
 	keepSince(r.Hours, oldest, reportHoursKept+1, utcHour(now))
 	for h := range r.Unsent {
 		if _, ok := r.Hours[h]; !ok {
 			delete(r.Unsent, h)
+		}
+	}
+	day := utcHour(now)[:10]
+	keepSince(r.Days, reportDayCutoff(now), reportDaysKept, day)
+	for k := range r.UnsentDays {
+		if _, ok := r.Days[k]; !ok {
+			delete(r.UnsentDays, k)
 		}
 	}
 }
@@ -206,6 +233,9 @@ func (d *Daemon) addReportLocked(folder, runtime, workflow, route, hour string, 
 	addReportRow(r.Hours[hour], folder, runtime, workflow, route, add)
 	r.Seq++
 	r.Unsent[hour] = r.Seq
+	day := hour[:10]
+	addReportDay(r, day, folder, runtime, workflow, route, add)
+	r.UnsentDays[day] = r.Seq
 }
 
 // reportChangedLocked saves the hours within reportSaveAfter, or at once after shutdown.
@@ -230,6 +260,7 @@ func (d *Daemon) flushReport() {
 
 // closeReport saves what is unsaved at shutdown.
 func (d *Daemon) closeReport() {
+	d.lineageSettle(2 * time.Second)
 	d.flushReport()
 	d.reportMu.Lock()
 	d.reportClosed = true
@@ -243,7 +274,7 @@ func (d *Daemon) saveReportLocked(now time.Time) {
 	}
 	r := d.reportLocked()
 	pruneReport(r, now)
-	// store-bounds: kind=time series; count=193; size=4MiB an hour; age=8d; applied=write (a row past 200 goes on "other")
+	// store-bounds: kind=time series; count=569; size=4MiB a period; age=13 months (hours 7d); applied=write (a row past 200 goes on "other")
 	if err := writeStore(d.reportPath(), r); err != nil {
 		log.Printf("report-hours.json: could not save: %v", err)
 	}
@@ -303,62 +334,48 @@ func rows(m map[string]wire.UsageRollupRow) []wire.UsageRollupRow {
 	out := make([]wire.UsageRollupRow, 0, len(keys))
 	for _, k := range keys {
 		row := m[k]
+		// Sends encode these rows after releasing reportMu.
+		row.Cost = maps.Clone(row.Cost)
 		if row.Cost == nil {
 			row.Cost = map[string]float64{}
+		}
+		if row.Counts != nil {
+			row.Counts = new(*row.Counts)
 		}
 		out = append(out, row)
 	}
 	return out
 }
 
-// rollupLocked is what to send: the oldest unsent hours, at most reportMostHours, and
-// each UTC day they fall in, added up from every hour of it this host keeps. It says the
-// change each hour was at, to mark them sent.
-func (d *Daemon) rollupLocked() (wire.UsageRollup, map[string]int64) {
+// rollupLocked sends whole periods, including days whose hours have aged out.
+func (d *Daemon) rollupLocked() (wire.UsageRollup, map[string]int64, map[string]int64) {
 	r := d.reportLocked()
-	out := wire.UsageRollup{Hours: []wire.UsageRollupPeriod{}, Days: []wire.UsageRollupPeriod{}}
-	hours := make([]string, 0, len(r.Unsent))
-	for h := range r.Unsent {
-		hours = append(hours, h)
-	}
-	sort.Strings(hours)
-	if len(hours) > reportMostHours {
-		hours = hours[:reportMostHours]
-	}
+	pruneReport(r, time.Now())
+	hours, sentHours := reportPeriods(r.Hours, r.Unsent)
+	days, sentDays := reportPeriods(r.Days, r.UnsentDays)
+	return wire.UsageRollup{Hours: hours, Days: days}, sentHours, sentDays
+}
+
+func reportPeriods(periods map[string]map[string]wire.UsageRollupRow, unsent map[string]int64) ([]wire.UsageRollupPeriod, map[string]int64) {
+	keys := slices.Sorted(maps.Keys(unsent))
+	out := []wire.UsageRollupPeriod{}
 	sent := map[string]int64{}
-	days := map[string]bool{}
-	for _, h := range hours {
-		sent[h] = r.Unsent[h]
-		out.Hours = append(out.Hours, wire.UsageRollupPeriod{At: h, Rows: rows(r.Hours[h])})
-		days[h[:10]] = true
-	}
-	var dayList []string
-	for day := range days {
-		dayList = append(dayList, day)
-	}
-	sort.Strings(dayList)
-	// A day whose first hours are no longer kept would be sent short: the control plane
-	// keeps what it had.
-	whole := utcHour(time.Now().Add(-reportHoursKept * time.Hour))[:10]
-	for _, day := range dayList {
-		if day <= whole {
-			continue
-		}
-		sum := map[string]wire.UsageRollupRow{}
-		for h, hr := range r.Hours {
-			if !strings.HasPrefix(h, day) {
-				continue
-			}
-			for k, row := range hr {
-				s := sum[k]
-				s.Folder, s.Runtime, s.Workflow = row.Folder, row.Runtime, row.Workflow
-				addRollupRow(&s, row)
-				sum[k] = s
-			}
-		}
-		out.Days = append(out.Days, wire.UsageRollupPeriod{At: day, Rows: rows(sum)})
+	for _, key := range keys[:min(len(keys), reportMostHours)] {
+		out = append(out, wire.UsageRollupPeriod{At: key, Rows: rows(periods[key])})
+		sent[key] = unsent[key]
 	}
 	return out, sent
+}
+
+func reportDayCutoff(now time.Time) string {
+	return now.UTC().AddDate(0, -13, 0).Format(time.DateOnly)
+}
+
+func addReportDay(r *reportFile, day, folder, runtime, workflow, route string, add wire.UsageRollupRow) {
+	if r.Days[day] == nil {
+		r.Days[day] = map[string]wire.UsageRollupRow{}
+	}
+	addReportPeriodRow(r.Days[day], folder, runtime, workflow, route, add, reportDayRows, reportDayRows)
 }
 
 // sendReport sends the unsent hours, if this host has a control plane, until none are
@@ -375,10 +392,10 @@ func (d *Daemon) sendReport() {
 	d.lineageSettle(5 * time.Second)
 	for d.ctx.Err() == nil {
 		d.reportMu.Lock()
-		rollup, sent := d.rollupLocked()
+		rollup, sent, sentDays := d.rollupLocked()
 		d.reportMu.Unlock()
 		work, workSent := d.unsentCost()
-		if len(sent) == 0 && len(work) == 0 {
+		if len(sent) == 0 && len(sentDays) == 0 && len(work) == 0 {
 			return
 		}
 		if len(work) > 0 {
@@ -397,6 +414,11 @@ func (d *Daemon) sendReport() {
 			// An hour that changed while it was on its way is sent again.
 			if r.Unsent[h] == seq {
 				delete(r.Unsent, h)
+			}
+		}
+		for day, seq := range sentDays {
+			if r.UnsentDays[day] == seq {
+				delete(r.UnsentDays, day)
 			}
 		}
 		d.saveReportLocked(time.Now())

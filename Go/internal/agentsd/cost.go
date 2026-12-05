@@ -361,10 +361,9 @@ func (d *Daemon) bankSessionCost(id wire.UUID, c wire.Cost) {
 		runtime = a.RuntimeID
 	}
 	d.recordUsageLocked(runtime, wire.UsageBucket{Cost: map[string]float64{c.Currency: added}})
-	d.addReport(a, runtime, time.Now(), wire.UsageRollupRow{Cost: map[string]float64{c.Currency: added}})
+	at := time.Now()
 	d.costMu.Unlock()
-	// On the work the session is on now (#2350).
-	d.bankWork(a, wire.LineageCost{Cost: map[string]float64{c.Currency: added}})
+	d.bankCharge(a, runtime, at, wire.LineageCost{Cost: map[string]float64{c.Currency: added}})
 	d.change(id, func(a *wire.Agent) {
 		to := map[string]float64{}
 		for k, v := range a.CostToDate {
@@ -551,6 +550,9 @@ func (d *Daemon) registerCost() {
 	}
 	On(d, wire.CallUsageHistory, func(ctx context.Context, c *Client, _ wire.Empty) (wire.UsageHistory, error) {
 		return d.usageHistory(), nil
+	})
+	On(d, wire.CallUsageSpend, func(_ context.Context, _ *Client, r wire.SpendRequest) (wire.SpendBreakdown, error) {
+		return d.localSpend(r, time.Now())
 	})
 	On(d, wire.CallTimeHistory, func(ctx context.Context, c *Client, _ wire.Empty) (wire.TimeHistory, error) {
 		h := d.timeHistory()

@@ -3581,6 +3581,32 @@ type ChannelSender struct {
 	Dkim *ChannelDKIM `json:"dkim,omitzero"`
 }
 
+type ChargeMethod string
+
+const ChargeMethodDirect ChargeMethod = "direct"
+const ChargeMethodOverhead ChargeMethod = "overhead"
+const ChargeMethodIdle ChargeMethod = "idle"
+const ChargeMethodUnassigned ChargeMethod = "unassigned"
+const ChargeMethodOther ChargeMethod = "other"
+
+// Work at the time spend was banked. An empty project means Unassigned. Other holds spend above the line count limit.
+type ChargeWork struct {
+	Project string `json:"project"`
+
+	Method ChargeMethod `json:"method"`
+
+	// The runtime account ID. Absent for the runtime's own sign-in.
+	Account *string `json:"account,omitzero"`
+
+	Model *string `json:"model,omitzero"`
+
+	Node *LineageNode `json:"node,omitzero"`
+
+	Epic *string `json:"epic,omitzero"`
+
+	Feature *string `json:"feature,omitzero"`
+}
+
 type ChartHint struct {
 	Mark ChartMark `json:"mark"`
 
@@ -15335,6 +15361,8 @@ const ReportRangeThreeMonths ReportRange = "threeMonths"
 
 // One hour or day of one machine's folder and runtime, with its person (#1811).
 type ReportRow struct {
+	Charge *ChargeWork `json:"charge,omitzero"`
+
 	// The UTC hour ("2026-10-21T15") or day ("2026-10-21").
 	At string `json:"at"`
 
@@ -18176,9 +18204,28 @@ type SlashCommand struct {
 	InputHint *string `json:"inputHint,omitzero"`
 }
 
+type SpendBreakdown struct {
+	ByProject []SpendTotal `json:"byProject"`
+
+	ByEpic []SpendTotal `json:"byEpic"`
+
+	ByFeature []SpendTotal `json:"byFeature"`
+}
+
 // Spend caps (#1761, spec 736 FR-033): a bot or a group stops starting work once its spend today (UTC) reaches one. None is no cap.
 type SpendCaps struct {
 	DailyUSD *float64 `json:"dailyUSD,omitzero"`
+}
+
+type SpendRequest struct {
+	Range ReportRange `json:"range"`
+}
+
+// Spend by currency. An empty key means Unassigned.
+type SpendTotal struct {
+	Key string `json:"key"`
+
+	Cost map[string]float64 `json:"cost"`
 }
 
 type StartOptions struct {
@@ -19098,6 +19145,8 @@ type UsageHistory struct {
 
 // reports/usage's answer (#1811): rows oldest first, by the hour for D and by the day otherwise.
 type UsageReport struct {
+	Spend *SpendBreakdown `json:"spend,omitzero"`
+
 	Range ReportRange `json:"range"`
 
 	Rows []ReportRow `json:"rows"`
@@ -19115,7 +19164,7 @@ type UsageReport struct {
 	MonthSpentUSD *float64 `json:"monthSpentUSD,omitzero"`
 }
 
-// usage/rollup (#1811): a machine's hours and days that changed since it last sent them, sent each hour on its channel 0. The control plane keeps hours 7 days and days 90.
+// usage/rollup (#1811): a machine's hours and days that changed since it last sent them, sent each hour on its channel 0. The control plane keeps hours 7 days and days 13 months.
 type UsageRollup struct {
 	Hours []UsageRollupPeriod `json:"hours"`
 
@@ -19134,6 +19183,8 @@ type UsageRollupPeriod struct {
 
 // One folder and runtime's usage in an hour or a day (#1811), as a machine adds it up.
 type UsageRollupRow struct {
+	Charge *ChargeWork `json:"charge,omitzero"`
+
 	Runtime string `json:"runtime"`
 
 	// The workflow that started the agents of this row (#2019), by its id; absent for agents a person or another agent started.

@@ -9,6 +9,7 @@ import (
 
 	"github.com/agentloops-dev/agent-loops/Go/internal/controlplane/records"
 	"github.com/agentloops-dev/agent-loops/Go/internal/controlplane/store"
+	"github.com/agentloops-dev/agent-loops/Go/internal/spendreport"
 	"github.com/agentloops-dev/agent-loops/Go/wire"
 )
 
@@ -156,7 +157,16 @@ func (s *Service) scopedReport(ctx context.Context, r wire.ReportRange, scope *w
 		return wire.UsageReport{}, err
 	}
 	rows = projectRows(rows, scope)
-	out := wire.UsageReport{Range: r, Rows: rows, Admin: admin, Scope: scope}
+	spend := spendreport.New()
+	for _, row := range rows {
+		var project string
+		if row.Project != nil {
+			project = *row.Project
+		}
+		spend.Add(project, row.Charge, row.Cost)
+	}
+	totals := spend.Totals()
+	out := wire.UsageReport{Range: r, Rows: rows, Admin: admin, Scope: scope, Spend: &totals}
 	if scope.Kind == wire.ReportScopeKindOrg {
 		if usd, ok := policy.BudgetsUSD[orgBudget]; ok {
 			out.BudgetUSD = &usd

@@ -79,6 +79,23 @@ group opens as Me and says so.
 
 The Mac and the Remote show the Me scope only, also of the pages below (#2183).
 
+### Spend in the API
+
+`reports/usage` and the Read API return spend by project, epic and feature. Each
+breakdown adds up to the spend in its scope, by currency. An empty key means
+**Unassigned**. If a day reaches its row limit, the excess goes to **Other**.
+The CSV and JSON lines exports include the project and initiative on each charge.
+
+The machine keeps the project and initiative it knew at the time of banking.
+Changes to a folder's project, an issue's parent or a feature label apply to
+future charges. Older report rows have no epic or feature stamp. They count as
+Unassigned in those breakdowns. For project, the control plane uses the
+machine's last reported folder mapping for those older rows.
+
+On a machine, call `usage/spend` with the same range to read its spend breakdown.
+For a Lineage total, call `lineage/cost` with node kind `epic` and the full issue
+ref, or kind `feature` and the name after `feature:`.
+
 ## Reports ▸ Outcomes and Time, on the web page
 
 Two more pages of Reports (#2019), with the same scopes, ranges and **By** as Spend:
