@@ -570,6 +570,16 @@ var toolPolicyArgs = map[string][]string{
 	"copilot": {"--disable-mcp-server", "software-factory", "--disable-builtin-mcps", "--excluded-tools", "session_store_sql", "dynamic_workflows_manage", "run_dynamic_workflow"},
 }
 
+// toolPolicyVars is each runtime's plain variables, the person's own replaced.
+//   - Grok's own memory is off (#7828). Its memory index tells the model to read topic files
+//     in ~/.grok/memory-v2, and over ACP those reads go to the app's file reader, which
+//     serves only the agent's folder and ~/.agents/memory (#6034): every read was refused,
+//     again in each session. An agent keeps its memory in .agents/memory and
+//     ~/.agents/memory, never in the runtime's own (#3949, #3960).
+var toolPolicyVars = map[string]map[string]string{
+	"grok": {"GROK_MEMORY": "0"},
+}
+
 // withToolPolicy is the launch with the runtime's tool policy in its arguments and
 // environment.
 func withToolPolicy(l acp.Launch, runtimeID string) acp.Launch {
@@ -577,6 +587,9 @@ func withToolPolicy(l acp.Launch, runtimeID string) acp.Launch {
 	for k, v := range toolPolicyEnv[runtimeID] {
 		b, _ := json.Marshal(v)
 		l.Env = append(without(l.Env, k), k+"="+string(b))
+	}
+	for k, v := range toolPolicyVars[runtimeID] {
+		l.Env = append(without(l.Env, k), k+"="+v)
 	}
 	return l
 }
