@@ -173,9 +173,32 @@ public enum MeetingLines {
         }
     }
 
-    /// The line over the first one shown, when earlier ones are not: "↑ 259 earlier lines".
-    public static func earlierLine(_ count: Int64) -> String? {
-        count > 0 ? (count == 1 ? "1 earlier line" : "\(count) earlier lines") : nil
+    /// The button over the first line held, when earlier ones are not (#8536): "Show 200 of
+    /// 5600 earlier lines".
+    public static func showEarlier(_ count: Int64) -> String { show(count, "earlier") }
+
+    /// The button under the last line held, while the person reads earlier pages (#8536).
+    public static func showLater(_ count: Int64) -> String { show(count, "later") }
+
+    private static func show(_ count: Int64, _ way: String) -> String {
+        let page = min(count, Int64(MeetingWindow.page))
+        let lines = page == 1 ? "line" : "lines"
+        if page == count { return "Show \(count) \(way) \(lines)" }
+        return "Show \(page) of \(count) \(way) lines"
+    }
+
+    /// What VoiceOver says when a page of earlier lines is in.
+    public static func readEarlier(_ count: Int64) -> String {
+        let page = min(count, Int64(MeetingWindow.page))
+        return page == 1 ? "1 earlier line shown" : "\(page) earlier lines shown"
+    }
+
+    /// What VoiceOver says when a page of later lines is in.
+    public static let readLater = "Later lines shown"
+
+    /// The page buttons' help.
+    public static func pageHelp(_ count: Int64) -> String {
+        "Read the next page of the transcript, \(min(count, Int64(MeetingWindow.page))) lines"
     }
 
     /// The transcript with nothing in it yet.

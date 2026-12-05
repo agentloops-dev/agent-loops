@@ -9,6 +9,9 @@ struct MeetingTranscriptPage: View {
     @Environment(AppModel.self) private var model
     let meeting: DaemonAPI.Meeting
     let bottomInset: CGFloat
+    /// The line to keep where it was once a page is in: the old first under Show Earlier, the
+    /// old last over Show Later (#8536).
+    @State private var keeping: KeptLine?
 
     private var desk: MeetingDesk { model.meetings }
     /// The meeting as the desk has it now, not as it was handed.
@@ -16,7 +19,7 @@ struct MeetingTranscriptPage: View {
 
     var body: some View {
         let current = current
-        let segments = desk.segments[current.id] ?? []
+        let segments = desk.segments(current)
         Group {
             if segments.isEmpty, desk.liveLine(current) == nil {
                 empty(desk.capsuleState(current))
@@ -57,44 +60,85 @@ struct MeetingTranscriptPage: View {
     private func lines(_ meeting: DaemonAPI.Meeting, _ segments: [DaemonAPI.MeetingSegment]) -> some View {
         let rows = MeetingLines.rows(segments, meeting: meeting, gaps: desk.gaps[meeting.id] ?? [])
         let now = Date()
-        return ScrollView {
-            LazyVStack(alignment: .leading, spacing: 2) {
-                if let earlier = MeetingLines.earlierLine(desk.earlier(meeting)) {
-                    GapLine(icon: "arrow.up", text: earlier)
-                }
-                ForEach(rows) { row in
-                    MeetingLineRow(meeting: meeting, time: row.time, speaker: row.speaker, voice: row.voice,
-                                   text: row.text, isLive: false)
-                    if let gap = row.gapAfter {
-                        GapLine(icon: "arrow.turn.down.right", text: gap.line)
+        let later = desk.later(meeting)
+        return ScrollViewReader { proxy in
+            ScrollView {
+                LazyVStack(alignment: .leading, spacing: 2) {
+                    let earlier = desk.earlier(meeting)
+                    if earlier > 0 {
+                        TranscriptPageButton(icon: "arrow.up", count: earlier, words: MeetingLines.showEarlier(earlier),
+                                 isReading: desk.paging.contains(meeting.id)) {
+                            Task {
+                                // Keep the line that was first where it was, as the page goes above it.
+                                guard let first = await desk.readEarlier(meeting) else { return }
+                                keeping = KeptLine(seq: first, anchor: .top)
+                                AccessibilityNotification.Announcement(MeetingLines.readEarlier(earlier)).post()
+                            }
+                        }
+                    }
+                    ForEach(rows) { row in
+                        MeetingLineRow(meeting: meeting, time: row.time, speaker: row.speaker, voice: row.voice,
+                                       text: row.text, isLive: false)
+                        if let gap = row.gapAfter {
+                            GapLine(icon: "arrow.turn.down.right", text: gap.line)
+                        }
+                    }
+                    if later > 0 {
+                        TranscriptPageButton(icon: "arrow.down", count: later, words: MeetingLines.showLater(later),
+                                 isReading: desk.paging.contains(meeting.id)) {
+                            Task {
+                                guard let last = await desk.readLater(meeting) else { return }
+                                keeping = KeptLine(seq: last, anchor: .bottom)
+                                AccessibilityNotification.Announcement(MeetingLines.readLater).post()
+                            }
+                        }
+                    } else {
+                        end(meeting, now: now)
                     }
                 }
-                if let live = desk.liveLine(meeting) {
-                    let voice = MeetingLines.speaker(meeting, source: live.source, index: nil)
-                    MeetingLineRow(meeting: meeting, time: MeetingLines.clock(MeetingLines.elapsed(meeting, now: now)),
-                                   speaker: nil, voice: voice, text: live.text, isLive: true)
-                }
-                switch desk.capsuleState(meeting) {
-                case .paused:
-                    GapLine(icon: "pause.circle", text: MeetingLines.pausedAt(MeetingLines.elapsed(meeting, now: now)))
-                case .ended:
-                    GapLine(icon: "stop", text: MeetingLines.endedAt(MeetingLines.elapsed(meeting, now: now)))
-                    if let readAt = desk.readsAt[meeting.id] {
-                        LastUpdateText(read: readAt)
-                    }
-                default:
-                    EmptyView()
+                .chatColumn()
+                .padding(.horizontal, 28)
+                .padding(.top, 8)
+                .padding(.bottom, bottomInset + 12)
+            }
+            .defaultScrollAnchor(.bottom, for: .initialOffset)
+            // Follows new words at the end, but not while the person reads earlier pages: a
+            // page above the first line would push the lines they read out of view.
+            .defaultScrollAnchor(desk.isFollowing(meeting) ? .bottom : nil, for: .sizeChanges)
+            // After the page's rows are in the stack, not before: a scroll to a row not laid
+            // out yet does nothing.
+            .onChange(of: keeping) { _, line in
+                guard let line else { return }
+                Task { @MainActor in
+                    proxy.scrollTo(line.seq, anchor: line.anchor)
+                    keeping = nil
                 }
             }
-            .chatColumn()
-            .padding(.horizontal, 28)
-            .padding(.top, 8)
-            .padding(.bottom, bottomInset + 12)
         }
-        .defaultScrollAnchor(.bottom)
         // The lines start under the capsule and never scroll beneath it: selectable text
         // draws in AppKit's layer, over any SwiftUI view, the capsule too.
         .padding(.top, 56)
+    }
+
+    /// The live line and the pause or end, under the last line of the meeting.
+    @ViewBuilder
+    private func end(_ meeting: DaemonAPI.Meeting, now: Date) -> some View {
+        if let live = desk.liveLine(meeting) {
+            let voice = MeetingLines.speaker(meeting, source: live.source, index: nil)
+            MeetingLineRow(meeting: meeting, time: MeetingLines.clock(MeetingLines.elapsed(meeting, now: now)),
+                           speaker: nil, voice: voice, text: live.text, isLive: true)
+        }
+        switch desk.capsuleState(meeting) {
+        case .paused:
+            GapLine(icon: "pause.circle", text: MeetingLines.pausedAt(MeetingLines.elapsed(meeting, now: now)))
+        case .ended:
+            GapLine(icon: "stop", text: MeetingLines.endedAt(MeetingLines.elapsed(meeting, now: now)))
+            if let readAt = desk.readsAt[meeting.id] {
+                LastUpdateText(read: readAt)
+            }
+        default:
+            EmptyView()
+        }
     }
 }
 
@@ -237,8 +281,50 @@ struct SpeakerNamePopover: View {
     }
 }
 
-/// A thin line across the transcript with a few words: a gap sent to the agent, the earlier
-/// lines not shown, a pause or the end.
+private struct KeptLine: Equatable {
+    let seq: Int64
+    let anchor: UnitPoint
+}
+
+/// The thin line over the first line held or under the last, as a button: Show 200 earlier
+/// lines, Show 200 later lines (#8536). A spinner while the page is read.
+private struct TranscriptPageButton: View {
+    let icon: String
+    let count: Int64
+    let words: String
+    let isReading: Bool
+    let action: () -> Void
+
+    var body: some View {
+        HStack(spacing: 10) {
+            Button(action: action) {
+                Label {
+                    Text(words)
+                } icon: {
+                    Image(icon: icon)
+                }
+                .labelStyle(.titleAndIcon)
+                .lineLimit(1)
+                .fixedSize()
+            }
+            .buttonStyle(.paper)
+            .controlSize(.small)
+            .disabled(isReading)
+            .help(MeetingLines.pageHelp(count))
+            if isReading {
+                ProgressView().controlSize(.small)
+            }
+            Rectangle()
+                .fill(Paper.rule)
+                .frame(height: 1)
+        }
+        .padding(.leading, 108)
+        .padding(.vertical, 6)
+    }
+}
+
+/// A thin line across the transcript with a few words: a gap sent to the agent, a pause or
+/// the end.
 private struct GapLine: View {
     let icon: String
     let text: String
