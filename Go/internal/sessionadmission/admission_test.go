@@ -228,6 +228,49 @@ func TestProjectAdmissionOldWorkingReceiptsCountOnce(t *testing.T) {
 	}
 }
 
+// A full receipts window refuses new starts, never a cancel (#8344): a queued start that
+// waits there can still be stopped or archived, and it leaves the queue.
+func TestProjectAdmissionCancelsWithTheReceiptsWindowFull(t *testing.T) {
+	t.Parallel()
+	ctx := t.Context()
+	ledger := Ledger{Store: store.NewFolder(t.TempDir()), Key: "project.json"}
+	if err := ledger.Configure(ctx, Limits{}); err != nil {
+		t.Fatal(err)
+	}
+	if err := ledger.Enroll(ctx, hostA, []string{hostA}, DefaultLimits(), nil); err != nil {
+		t.Fatal(err)
+	}
+	at := time.Now().UTC()
+	if err := ledger.update(ctx, func(r *Record) (bool, error) {
+		if r.Receipts == nil {
+			r.Receipts = map[string]Receipt{}
+		}
+		if r.Starts == nil {
+			r.Starts = map[string]Start{}
+		}
+		for range maxReceipts {
+			r.Receipts[records.NewUUID()] = Receipt{Session: records.NewUUID(), Host: hostA, At: at}
+		}
+		r.Starts[sessionB] = Start{Host: hostA, Request: sessionB, At: at, Wait: ErrWorking.Error()}
+		return true, nil
+	}); err != nil {
+		t.Fatal(err)
+	}
+	if err := ledger.CancelStart(ctx, hostA, sessionB, sessionB); err != nil {
+		t.Fatalf("a full window refused the cancel: %v", err)
+	}
+	state, err := ledger.Snapshot(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, ok := state.Starts[sessionB]; ok {
+		t.Fatal("the cancelled start is still queued")
+	}
+	if len(state.Receipts) > maxReceipts {
+		t.Fatalf("the cancel grew the receipts past their bound: %d", len(state.Receipts))
+	}
+}
+
 // A person's start (Override) is never queued and never refused for capacity (#8341,
 // #4580): with the working, total and pending places all full it takes its places at once,
 // and the places still count, so a helper's start waits or is refused as before.

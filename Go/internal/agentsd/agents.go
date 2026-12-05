@@ -74,6 +74,9 @@ func (d *Daemon) registerAgents() {
 	})
 	On(d, wire.CallAgentsDelete, func(ctx context.Context, c *Client, r wire.AgentRequest) (wire.Empty, error) {
 		d.actedOn(r.AgentID, c.actor())
+		if done, err := d.cancelPendingStart(r.AgentID); done {
+			return wire.Empty{}, err
+		}
 		return wire.Empty{}, d.delete(r.AgentID)
 	})
 	On(d, wire.CallAgentsSetCeiling, func(ctx context.Context, c *Client, r wire.SetCeilingRequest) (wire.Agent, error) {
