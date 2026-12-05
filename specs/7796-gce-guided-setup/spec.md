@@ -1,6 +1,6 @@
 # Guided Google Compute Engine set-up: connection and data model
 
-Status: design for [#7796](https://github.com/agentloops-dev/agent-loops/issues/7796), child of epic #7793. **The data model is not approved.** The issue closes on Alex's approval. Extends the DigitalOcean pilot (#6070: `Go/internal/provideroauth`, `controlplane/providers/oauth.go`, `docs/how-to/set-up-a-cloud-machine-provider.md`) and the existing `gcp-compute-api` preset (#1346, `workspacecommands/presets.go`).
+Status: design for [#7796](https://github.com/agentloops-dev/agent-loops/issues/7796), child of epic #7793. **Alex approved the data model** (https://github.com/agentloops-dev/agent-loops/pull/8534#pullrequestreview-6205740242). Extends the DigitalOcean pilot (#6070: `Go/internal/provideroauth`, `controlplane/providers/oauth.go`, `docs/how-to/set-up-a-cloud-machine-provider.md`) and the existing `gcp-compute-api` preset (#1346, `workspacecommands/presets.go`).
 
 Clients: Mac MVP, then web (tier Mac + web; `remote: tier mac+web`). Principle 1 and 6 of `docs/explanation/direction.md` apply: the web page does all of it with no Mac, and the control plane never holds a reusable credential.
 
