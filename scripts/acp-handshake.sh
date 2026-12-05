@@ -107,6 +107,9 @@ HANDLED = {
     "providers": "choosing who answers",
     "mcpCapabilities.http": "attaching an MCP server over http",
     "mcpCapabilities.sse": "attaching an MCP server over sse",
+    # Claude 0.114.0 (#6307): MCP over ACP, a server the client serves on the ACP connection
+    # itself ("type": "acp"). The app's MCP servers run by stdio or http, so none needs it.
+    "mcpCapabilities.acp": "not sent: the app's MCP servers go by stdio or http, none over the ACP connection",
     "nes": "OUT OF SCOPE (an editor watching a buffer)",
     "positionEncoding": "OUT OF SCOPE (goes with nes)",
 }
@@ -170,6 +173,9 @@ META = {
         # Claude and Codex's adapters
         "steering": "Send now: a prompt sent into the running turn",
         "jetbrains": "sessionFailure read, for a failed turn's reason; the rest read for nothing",
+        # Claude 0.114.0 (#6307): _session/read, a stored conversation's title and messages
+        # without opening it.
+        "sessionRead": READ_FOR_NOTHING + "_session/read is not asked: the app picks an agent back up by resume or load",
         "goal": READ_FOR_NOTHING + "_session/goal, a standing objective (Claude, Codex), is not offered",
         # Grok: what it says about itself and its host, and its model list again.
         **{key: READ_FOR_NOTHING + "Grok describing itself" for key in [
