@@ -483,8 +483,17 @@ func grokRules() string {
 	}
 	return "These tools are fully specified. Call one with use_tool, setting tool_name to the " +
 		"name given and tool_input to its arguments. Do not call search_tool for these names. " +
-		"Tools from any other server still need a search.\n\n" + strings.Join(cards, "\n\n")
+		"Tools from any other server still need a search.\n\n" + strings.Join(cards, "\n\n") +
+		"\n\n" + grokFileRule
 }
+
+// grokFileRule tells Grok once where its file reader reads (#7828). Over ACP, read_file goes
+// to the app's file reader, which serves only the agent's folder and ~/.agents/memory
+// (#6034), so a read of a SKILL.md in ~/.grok/skills or ~/.grok/bundled was refused, again
+// in each session. Grok's skill tool loads a skill by its name from its own copy.
+const grokFileRule = "Files: read_file reads only this folder and ~/.agents/memory. It refuses every " +
+	"other path, also the skills in ~/.grok. To use a skill, call the skill tool with the skill's " +
+	"name. Do not use read_file on a SKILL.md outside this folder. Do not read a refused path again."
 
 // toolFields is one line per argument, required ones first, objects and arrays of objects
 // one level further, as deep as any of these schemas go.

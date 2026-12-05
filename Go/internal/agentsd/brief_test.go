@@ -69,6 +69,21 @@ func TestTheBriefGoesWhereTheRuntimeTakesASystemPrompt(t *testing.T) {
 	}
 }
 
+// Grok starts with its own memory off, also when the person turned it on, so its memory
+// index sends no reads of ~/.grok/memory-v2 to the app's file reader (#7828). No other
+// runtime gets the variable.
+func TestGrokStartsWithItsOwnMemoryOff(t *testing.T) {
+	t.Parallel()
+
+	l := withToolPolicy(acp.Launch{Env: []string{"HOME=/h", "GROK_MEMORY=1"}}, "grok")
+	if !slices.Equal(l.Env, []string{"HOME=/h", "GROK_MEMORY=0"}) {
+		t.Fatalf("%q", l.Env)
+	}
+	if l := withToolPolicy(acp.Launch{Env: []string{"HOME=/h"}}, "claude"); !slices.Equal(l.Env, []string{"HOME=/h"}) {
+		t.Fatalf("%q", l.Env)
+	}
+}
+
 // OpenCode's brief is a file in the agent's own folder, added to the instructions of the
 // configuration the app gives it, and only the brief's words are in the file (#2612).
 func TestOpenCodeHasTheBriefAsAnInstructionsFile(t *testing.T) {
@@ -488,6 +503,9 @@ func TestGroksRulesWriteOutTheAppsTools(t *testing.T) {
 	}
 	if m := sessionMeta("grok"); m["rules"] != rules {
 		t.Fatalf("%v", m)
+	}
+	if !strings.HasSuffix(rules, "\n\n"+grokFileRule) || !strings.Contains(grokFileRule, "call the skill tool") {
+		t.Fatal(rules)
 	}
 	got := toolFields(map[string]any{"required": []any{"b"}, "properties": map[string]any{
 		"a": map[string]any{"type": "integer", "minimum": 1.0, "maximum": 5.0},
