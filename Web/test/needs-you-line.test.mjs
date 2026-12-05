@@ -31,3 +31,12 @@ test("a wait only the person can settle says what it asks of them (#3147)", () =
   assert.equal(status.needsYouLine({ ...agent, eventWait: { ...wait, ending: { timedOut: {} } } }), null);
   assert.equal(status.statusWords({ ...agent, report: { outcome: "needs_answer" } }), "Waiting on your answer");
 });
+
+test("a runtime error says what the runtime said (#8308)", () => {
+  const failed = { state: "stopped", endedReason: "runtimeError" };
+  assert.equal(status.needsYouLine(failed), "The runtime reported an error");
+  assert.equal(status.needsYouLine({ ...failed, endedMessage: "Authentication required" }), "Runtime error: Authentication required");
+  assert.equal(status.statusWords({ ...failed, endedMessage: "Authentication required" }), "Runtime error: Authentication required");
+  assert.equal(status.needsYouLine({ ...failed, endedMessage: "  " }), "The runtime reported an error");
+  assert.equal(status.endingSummaryOf({ endedReason: "signInRefused", endedMessage: "Authentication required" }), "Its sign-in was refused");
+});

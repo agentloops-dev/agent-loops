@@ -39,8 +39,8 @@ var groupTitles = map[string]string{"needsAttention": "Needs you", "blocked": "B
 // sessionStatus is SessionLookup.status: the group, and for a stopped one why.
 func sessionStatus(a *wire.Agent) string {
 	g := groupTitles[Group(a)]
-	if a.State == wire.AgentStateStopped && a.EndedReason != nil {
-		if why, ok := endedSummary[*a.EndedReason]; ok {
+	if a.State == wire.AgentStateStopped {
+		if why, ok := agentEndingSummary(a); ok {
 			return g + ": " + why
 		}
 	}

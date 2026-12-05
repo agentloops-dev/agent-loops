@@ -143,7 +143,7 @@ public extension StatusShape {
     static func words(row agent: Agent, isComingBack: Bool) -> String {
         words(StatusShape(row: agent, isComingBack: isComingBack), state: agent.state, isComingBack: isComingBack,
               outcome: agent.report?.outcome, isUnaccountedFor: agent.endingIsUnaccountedFor,
-              ending: agent.endedReason?.summary, isUnread: agent.isUnread,
+              ending: agent.endingSummary, isUnread: agent.isUnread,
               isWaitingForAllowance: agent.continueWhenBack != nil,
               tool: agent.state == .running ? agent.runningTool : nil,
               personLine: agent.eventWait?.personLine,
@@ -161,7 +161,7 @@ public extension StatusShape {
             let line = first.trimmingCharacters(in: .whitespacesAndNewlines)
             if !line.isEmpty { return line }
         }
-        if agent.state == .stopped, let summary = agent.endedReason?.summary { return summary }
+        if agent.state == .stopped, let summary = agent.endingSummary { return summary }
         if agent.endingIsUnaccountedFor { return "Finished without saying how it went" }
         if agent.report?.outcome.needsAPerson != true, let line = agent.eventWait?.personLine { return line }
         return nil

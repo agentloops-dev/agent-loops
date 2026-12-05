@@ -36,6 +36,14 @@ export const endingSummaries: Record<EndedReason, string | null> = {
   stoppedByAdmin: "Stopped by an admin in the Console",
 };
 
+/** Agent.endingSummary: a runtime error says what the runtime said (#8308). */
+export function endingSummaryOf(agent: Pick<Agent, "endedReason" | "endedMessage">): string | null {
+  if (!agent.endedReason) return null;
+  const said = agent.endedMessage?.trim();
+  if (agent.endedReason === "runtimeError" && said) return `Runtime error: ${said}`;
+  return endingSummaries[agent.endedReason];
+}
+
 export const comingBackDescription = "Coming back after a restart";
 export const waitingLabel = "Waiting";
 export const startingLabel = "Starting";
@@ -98,7 +106,7 @@ export function statusWords(agent: Agent, isComingBack = false): string {
     case "starting": return startingLabel;
     case "waitingOnUser": return "Waiting on you";
     case "finished": return "Finished";
-    case "stopped": return (agent.endedReason && endingSummaries[agent.endedReason]) ?? "Stopped";
+    case "stopped": return endingSummaryOf(agent) ?? "Stopped";
     case "archived": return "Archived";
   }
 }
@@ -159,7 +167,7 @@ export function needsYouLine(agent: Agent, question?: string | null, isComingBac
     const first = question.split(/\r?\n/, 1)[0]?.trim();
     if (first) return first;
   }
-  if (agent.state === "stopped" && agent.endedReason) return endingSummaries[agent.endedReason];
+  if (agent.state === "stopped" && agent.endedReason) return endingSummaryOf(agent);
   if (endingIsUnaccountedFor(agent)) return "Finished without saying how it went";
   return personAsked(agent, isComingBack);
 }
