@@ -217,12 +217,14 @@ jobs:
           cache: false
       # Go's own caches, under Nx's: a go:test that Nx runs again still skips the packages
       # whose inputs did not change. Content-addressed, so an older restore is only less warm.
+      # Keyed by a 4-hour window, not the Go files' hash (#8261, scripts/ci-go-cache-key.sh): main
+      # saved one on almost every push, and that churn evicted it from the repo's 10 GB.
       # Its key ends in full (the Go tasks passed) or part (they failed or ran out of time), then
       # the run (#5704): a part restores by prefix, so a rerun and the next run start warm, and
       # it never hits the exact key that would stop a full one from being saved.
       - name: Go build cache key
         id: go-key
-        run: echo "prefix=go-race-$RUNNER_OS-${{ hashFiles('Go/go.mod', 'Go/go.sum') }}-${{ hashFiles('Go/**/*.go') }}" >> "$GITHUB_OUTPUT"
+        run: bash scripts/ci-go-cache-key.sh go-race "${{ hashFiles('Go/go.mod', 'Go/go.sum') }}"
       - name: Restore Go build cache
         id: go-cache
         uses: actions/cache/restore@v5
@@ -578,7 +580,7 @@ jobs:
       - name: Go build cache key
         id: go-key
         if: env.APPS != 'skip'
-        run: echo "prefix=go-apps-$RUNNER_OS-${{ hashFiles('Go/go.mod', 'Go/go.sum') }}-${{ hashFiles('Go/**/*.go') }}" >> "$GITHUB_OUTPUT"
+        run: bash scripts/ci-go-cache-key.sh go-apps "${{ hashFiles('Go/go.mod', 'Go/go.sum') }}"
       - name: Restore Go build cache
         if: env.APPS != 'skip'
         id: go-cache
@@ -1158,7 +1160,7 @@ jobs:
       - name: Go build cache key
         id: go-key
         if: env.GO != 'skip'
-        run: echo "prefix=go-race-$RUNNER_OS-${{ hashFiles('Go/go.mod', 'Go/go.sum') }}-${{ hashFiles('Go/**/*.go') }}" >> "$GITHUB_OUTPUT"
+        run: bash scripts/ci-go-cache-key.sh go-race "${{ hashFiles('Go/go.mod', 'Go/go.sum') }}"
       - name: Restore Go build cache
         id: go-cache
         if: env.GO != 'skip'
