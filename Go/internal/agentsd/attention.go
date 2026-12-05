@@ -75,11 +75,15 @@ type attentionRecords struct {
 type attentionState struct {
 	attentionMu sync.Mutex
 	// toldMu keeps reconsider's messages to the control plane in the order of its rounds
-	// (#6627): a round takes it before it lets attentionMu go and holds it while it sends,
-	// so an offer from a round before an answer never goes after that answer's withdraw,
-	// and a round that returns has seen every earlier round's messages sent.
-	toldMu    sync.Mutex
-	presences map[int64]presence
+	// (#6627): a round takes a turn (toldNext) under attentionMu, and sends under toldMu
+	// only when toldTurn comes to it, so an offer from a round before an answer never goes
+	// after that answer's withdraw, and a round that returns has seen every earlier round's
+	// messages sent. A round never waits for its turn with attentionMu held (#8459): a
+	// slow control plane would then hold every client's tell (showers) with it.
+	toldMu             sync.Mutex
+	toldCond           *sync.Cond
+	toldNext, toldTurn uint64
+	presences          map[int64]presence
 	// macHereAt is when a report last found the person at the Mac, so a window that
 	// reconnects is not the person coming back (#4233).
 	macHereAt  time.Time
@@ -668,14 +672,24 @@ func (d *Daemon) reconsider() {
 		r.countWaitingLocked()
 	}
 	d.writeAttentionIfMoved()
-	d.toldMu.Lock()
+	ticket := d.toldNext
+	d.toldNext++
 	d.attentionMu.Unlock()
+	d.toldMu.Lock()
+	if d.toldCond == nil {
+		d.toldCond = sync.NewCond(&d.toldMu)
+	}
+	for d.toldTurn != ticket {
+		d.toldCond.Wait()
+	}
 	for _, m := range r.told {
 		(*r.tell)(wire.CallAttentionNeed.Name, m)
 	}
 	for _, turn := range turns {
 		(*r.tell)(wire.CallAttentionTurn.Name, turn)
 	}
+	d.toldTurn++
+	d.toldCond.Broadcast()
 	d.toldMu.Unlock()
 	for _, note := range r.notes {
 		Broadcast(d, wire.NotifyAttentionChanged, note)
