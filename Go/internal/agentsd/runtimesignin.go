@@ -17,7 +17,6 @@ import (
 	"time"
 
 	"github.com/agentloops-dev/agent-loops/Go/internal/agentsd/store"
-	"github.com/agentloops-dev/agent-loops/Go/internal/hostsetup"
 	"github.com/agentloops-dev/agent-loops/Go/wire"
 	"github.com/creack/pty"
 )
@@ -33,9 +32,6 @@ import (
 //   - Grok: `grok login --device-auth` (#7716). It gives a link and a code to type there, and
 //     keeps the sign-in in ~/.grok/auth.json (or $GROK_HOME/auth.json when that variable is
 //     already set). This daemon does not set GROK_HOME and does not copy the Mac's session.
-//   - OpenCode: `opencode auth login` with OpenAI's ChatGPT Pro/Plus (headless) method (#8414).
-//     It gives a link and a code to type there, and keeps the ChatGPT subscription's sign-in
-//     in auth.json in the data directory the app gives OpenCode. It takes no API key here.
 //   - An API key, for Claude or Codex: kept in the root for Claude, given to `codex login
 //     --with-api-key` for Codex. An xAI key is XAI_API_KEY in Secrets (#7515), not this path.
 //
@@ -49,10 +45,10 @@ var headlessSignInTime = 15 * time.Minute
 var codexFinishWait = 20 * time.Second
 
 // headlessRuntimes are the runtimes a client signs in on a machine this way.
-var headlessRuntimes = map[string]bool{"claude": true, "codex": true, "grok": true, "opencode": true}
+var headlessRuntimes = map[string]bool{"claude": true, "codex": true, "grok": true}
 
-// deviceCodeRuntime is a sign-in that prints a link and a one-time code (Codex, Grok, OpenCode).
-func deviceCodeRuntime(id string) bool { return id == "codex" || id == "grok" || id == "opencode" }
+// deviceCodeRuntime is a sign-in that prints a link and a one-time code (Codex, Grok).
+func deviceCodeRuntime(id string) bool { return id == "codex" || id == "grok" }
 
 type headlessSignInState struct {
 	headlessMu  sync.Mutex
@@ -194,8 +190,6 @@ func (d *Daemon) runHeadlessSignIn(ctx context.Context, runtimeID string) (wire.
 	switch runtimeID {
 	case "claude":
 		args = []string{"setup-token"}
-	case "opencode":
-		args = hostsetup.OpenCodeLoginArgs
 	default:
 		args = []string{"login", "--device-auth"}
 	}
@@ -340,7 +334,7 @@ func (d *Daemon) finishHeadlessSignIn(ctx context.Context, r wire.RuntimeSignInF
 		}
 		return d.signedInHere(rt), nil
 	}
-	// A device code (Codex, Grok, OpenCode) waits for the person to type it. The process ends when they have.
+	// A device code (Codex, Grok) waits for the person to type it. The process ends when they have.
 	name := s.runtimeID
 	if rt != nil && rt.Name != "" {
 		name = rt.Name
@@ -369,16 +363,8 @@ func (d *Daemon) deviceSignInKept(runtimeID string) bool {
 		return d.ownCodexSignIn()
 	case "grok":
 		return grokSessionSignIn()
-	case "opencode":
-		return d.ownOpenCodeSignIn()
 	}
 	return false
-}
-
-// ownOpenCodeSignIn says whether OpenCode has the ChatGPT subscription's sign-in on this
-// server, in the data directory the app gives it (#8414). An API key there is not it.
-func (d *Daemon) ownOpenCodeSignIn() bool {
-	return d.Store != nil && hostsetup.OpenCodeHasSubscription(d.Store.Loc.Root)
 }
 
 // signInWithKey is runtimes/signInKey: an API key for Claude (or a token from `claude
@@ -408,10 +394,6 @@ func (d *Daemon) signInWithKey(ctx context.Context, runtimeID, key string) (wire
 	if runtimeID == "grok" {
 		return wire.RuntimeStatus{}, &Error{Code: CodeNotSupported,
 			Message: "An xAI key is XAI_API_KEY in Secrets. Sign Grok in with the device code."}
-	}
-	if runtimeID == "opencode" {
-		return wire.RuntimeStatus{}, &Error{Code: CodeNotSupported,
-			Message: "OpenCode signs in with your ChatGPT subscription. Sign it in with the device code."}
 	}
 	ctx, cancel := context.WithTimeout(ctx, 60*time.Second)
 	defer cancel()
@@ -541,15 +523,6 @@ func (d *Daemon) signInEnvironment(rt *runtimeDef) ([]string, error) {
 		}
 		env = append(without(env, "CODEX_HOME"), "CODEX_HOME="+home)
 	}
-	if rt.ID == "opencode" && d.Store != nil {
-		// The same data directory its sessions open (runtimeEnvironment), and no sign-in
-		// given in the environment, so the one it keeps is the one its sessions read.
-		data := d.appHomes()["opencode"]
-		if err := os.MkdirAll(data, 0o700); err != nil {
-			return nil, err
-		}
-		env = append(without(env, "XDG_DATA_HOME", "OPENCODE_AUTH_CONTENT"), "XDG_DATA_HOME="+data)
-	}
 	return append(env, "TERM=xterm-256color", "BROWSER=true"), nil
 }
 
@@ -571,12 +544,6 @@ func runtimeTool(runtimeID string, env []string, args ...string) (*exec.Cmd, err
 			return d.Name() == "codex.js" && strings.HasSuffix(filepath.Dir(path), filepath.Join("@openai", "codex", "bin"))
 		}); script != "" {
 			return commandWith(env, filepath.Join(folder, "node", "bin", "node"), append([]string{script}, args...)...), nil
-		}
-	}
-	if runtimeID == "opencode" {
-		// The copy its sessions run: OpenCode's toolset on a server.
-		if path, _, _ := runtimeByID(runtimeID).locate(); path != "" {
-			return commandWith(env, path, args...), nil
 		}
 	}
 	if path := onPath(env, runtimeID); path != "" {
@@ -700,7 +667,7 @@ func ownGrokSignIn() bool {
 	return os.Getenv("XAI_API_KEY") != "" || grokSessionSignIn()
 }
 
-// noteSignIn says on a server's Claude, Codex, Grok or OpenCode whether it is signed in on the machine.
+// noteSignIn says on a server's Claude, Codex or Grok whether it is signed in on the machine.
 func (d *Daemon) noteSignIn(s *wire.RuntimeStatus) {
 	if macToolsHome != "" || s.Availability.Available == nil || !headlessRuntimes[s.Runtime.ID] {
 		return
@@ -713,8 +680,6 @@ func (d *Daemon) noteSignIn(s *wire.RuntimeStatus) {
 		in.SignedIn = d.ownCodexSignIn()
 	case "grok":
 		in.SignedIn = ownGrokSignIn()
-	case "opencode":
-		in.SignedIn = d.ownOpenCodeSignIn()
 	}
 	if d.signedOutHere(s.Runtime.ID) {
 		in.SignedIn = false // its sign-in here ended (#7472)
