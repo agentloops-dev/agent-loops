@@ -423,6 +423,8 @@ export function WorkPage({ store, kind, ref }: { store: Store; kind: WorkKind; r
   const imageHost = detail.value && store.has(detail.value.host, Capability.forgeImage1) ? detail.value.host : null;
   // With a machine that keeps image hosts, a blocked image has its controls (#7140); the page's choices last while it is open.
   const pageImages = useMemo(() => newPageImages(store), [store, kind, ref]);
+  // Refresh reads again each image that failed as the page loaded (#7276).
+  useEffect(() => { if (asked.peek() > 0) pageImages.reload(); }, [asked.value]);
   const controlsOn = imageHost !== null && store.has(imageHost, Capability.imageHosts1);
   const imageMachineName = store.hosts.value.find((h) => h.id === imageHost)?.name ?? "the machine";
   const forgeImages = useMemo<ForgeImages | undefined>(() => {

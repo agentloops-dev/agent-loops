@@ -42,6 +42,8 @@ export function shortHost(host: string): string {
 export const allowWords = (host: string) => `Always allow ${shortHost(host)}`;
 /** The button's whole words, for its tooltip and a screen reader. */
 export const allowFull = (host: string) => `Always allow ${host}`;
+/** Show image's name for a screen reader: which image, and from where (#7276). */
+export const showFull = (name: string, host: string) => (name ? `Show image ${name} from ${host}` : `Show image from ${host}`);
 export const blockedWords = (b: ImageBlocked) =>
   b.from ? `Image blocked: ${b.from} redirects to ${b.host}` : `Image blocked: ${b.host}`;
 export const learnsWords = (host: string, machine: string) =>
@@ -80,7 +82,8 @@ export function answerOf(error: unknown): PageImageAnswer {
       return { kind: "blocked", blocked: { host: data.host, ...(typeof data.from === "string" ? { from: data.from } : {}) } };
     }
   }
-  const again = !(error instanceof CallFailed && error.code === Failure.imageNotPublic);
+  // Not public, not there, or not an image: reading it again does not help (#7276).
+  const again = !(error instanceof CallFailed && (error.code === Failure.imageNotPublic || error.code === Failure.imageUnusable));
   return { kind: "failed", why: describe(error), again };
 }
 
@@ -154,6 +157,15 @@ export class PageImages {
     if (had && (had.phase.kind === "image" || had.phase.kind === "reading" || had.machine === machine)) return;
     this.set(url, { machine, phase: { kind: "loading" }, show: [], pressed: null, problem: null, serial: had?.serial ?? 0 });
     this.start(url);
+  }
+
+  /** Refresh of the page: each image that failed as it loaded is read again (#7276). */
+  reload(): void {
+    for (const [url, entry] of this.entries.peek()) {
+      if (entry.phase.kind !== "none") continue;
+      this.set(url, { ...entry, phase: { kind: "loading" } });
+      this.start(url);
+    }
   }
 
   /** Show image: this one, this time. One press accepts one host. */

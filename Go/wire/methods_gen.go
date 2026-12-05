@@ -546,6 +546,7 @@ const FailureHostKeyToTrust = -32069
 const FailureHostOffline = -32090
 const FailureImageBlocked = -32109
 const FailureImageNotPublic = -32110
+const FailureImageUnusable = -32117
 const FailureImportedAgent = -32096
 const FailureKept = -32067
 const FailureLastOperator = -32092
