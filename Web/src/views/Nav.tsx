@@ -45,7 +45,8 @@ import { MachineRow, MakingRow } from "./MachineRow";
 import { ControlPlanePage, ControlPlaneRow, controlPlaneTitle, isControlPlaneOnly, runsControlPlane } from "./ControlPlane";
 import { agentsRowLine, lookOn } from "../model/controlPlaneMachine";
 import { deleteMakingQuestion, joinTrustQuestion, type MachineMaking, makingRows, newMachineItems } from "../model/machineRow";
-import { openContextMenu, type MenuItem } from "./ContextMenu";
+import { holdForMenu, isMenuKey, openContextMenu, type MenuItem } from "./ContextMenu";
+import { pageTabItems } from "./pageTab";
 import { AddMachineDialog } from "./AddMachineDialog";
 import { addMachineWords } from "../model/addMachine";
 import { SettingsPage } from "./Settings";
@@ -316,8 +317,12 @@ export function SectionPage({ store, section, down }: { store: Store; section: E
                 </MachineRow>
               ) : (
                 <Fragment key={p.id}>
+                  {/* Its menu has Open in New Tab (#7255): its page, or chosen, the page this tab is at now. */}
                   <button type="button" class={`sub-app-row${p.id === (open?.tabOf ?? open?.id) ? " on" : ""}${p.under ? " under" : ""}`}
-                    aria-current={p.id === (open?.tabOf ?? open?.id) ? "page" : undefined} onClick={() => go(pageRoute(section, p))}>
+                    aria-current={p.id === (open?.tabOf ?? open?.id) ? "page" : undefined} onClick={() => go(pageRoute(section, p))}
+                    onContextMenu={(e) => openContextMenu(e, pageTabItems(section, p, p.id === (open?.tabOf ?? open?.id)))}
+                    onKeyDown={(e) => { if (isMenuKey(e)) openContextMenu(e, pageTabItems(section, p, p.id === (open?.tabOf ?? open?.id))); }}
+                    {...holdForMenu(() => pageTabItems(section, p, p.id === (open?.tabOf ?? open?.id)))}>
                     {p.title}
                     <PageMark store={store} page={p} />
                   </button>

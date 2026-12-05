@@ -1,7 +1,8 @@
 import AgentsKitCore
 import SwiftUI
 
-/// The docs a window of its own goes along (#5481): its Back and Forward never move another window.
+/// The docs a window of its own goes along (#5481): its Back and Forward never move another window. Opened from Docs'
+/// row in the sidebar (#7255), it starts on the list, and a doc picked there opens in it.
 @MainActor @Observable
 final class DocWindowModel: WorkWindowPages {
     @ObservationIgnored private let bringForward: @MainActor (WorkWindowKey) -> Void
@@ -12,7 +13,7 @@ final class DocWindowModel: WorkWindowPages {
         history.go(place)
     }
 
-    var key: WorkWindowKey? { history.current?.ref.map { .doc($0) } }
+    var key: WorkWindowKey? { history.current.map { place in place.ref.map { .doc($0) } ?? .docs } }
     var canGoBack: Bool { history.canGoBack }
     var canGoForward: Bool { history.canGoForward }
 
@@ -23,18 +24,18 @@ final class DocWindowModel: WorkWindowPages {
     /// The doc it shows, at a line.
     func show(line: Int) { history.replace(DocsPlace(ref: history.current?.ref, line: line)) }
 
-    /// Another window that shows the doc comes forward: a doc has one window at most.
+    /// Another window that shows the doc, or the list, comes forward: a page has one window at most.
     private func take(_ move: (inout LineageHistory<DocsPlace>) -> Void) {
         var next = history
         move(&next)
-        guard let ref = next.current?.ref else { return }
-        let key = WorkWindowKey.doc(ref)
+        guard let place = next.current else { return }
+        let key = place.ref.map { WorkWindowKey.doc($0) } ?? .docs
         if key != self.key, OpenWorkWindows.shows(key, besides: self) { return bringForward(key) }
         history = next
     }
 }
 
-/// A doc's page in a window of its own (#5481), in the window scene of Work's pages (#5475).
+/// A doc's page in a window of its own (#5481), in the window scene of Work's pages (#5475), or Docs' list (#7255).
 struct DocWindow: View {
     @Environment(AppModel.self) private var app
     @Environment(\.openWindow) private var openWindow
@@ -48,6 +49,10 @@ struct DocWindow: View {
         Group {
             if let model, let place = model.history.current, let ref = place.ref {
                 DocPage(ref: ref, line: place.line, window: model).id(place)
+                    .toolbar { WorkWindowHistoryButtons(pages: model) }
+            } else if let model, model.history.current != nil {
+                DocsListPane(list: app.docsList, window: model)
+                    .navigationTitle("Docs")
                     .toolbar { WorkWindowHistoryButtons(pages: model) }
             } else {
                 Color.clear
@@ -68,9 +73,10 @@ struct DocWindow: View {
     }
 
     private func follow() {
-        guard let ref = key?.docRef, model?.key != key else { return }
+        guard let key, key.isDocs, model?.key != key else { return }
         close()
-        let line = app.docsList.windowLine.removeValue(forKey: ref)
+        let ref = key.docRef
+        let line = ref.flatMap { app.docsList.windowLine.removeValue(forKey: $0) }
         let made = DocWindowModel(place: DocsPlace(ref: ref, line: line)) { [openWindow] in
             openWindow(id: OpenWorkWindow.sceneID, value: $0)
         }

@@ -149,10 +149,12 @@ struct DocsView: View {
     }
 }
 
-private struct DocsListPane: View {
+/// Docs' list: in the main window, or in a window of its own (#7255), where a doc picked opens.
+struct DocsListPane: View {
     @Environment(AppModel.self) private var model
     @Environment(\.openWorkWindow) private var openWorkWindow
     @Bindable var list: DocsListState
+    var window: DocWindowModel?
 
     private var words: String { list.query.trimmingCharacters(in: .whitespacesAndNewlines) }
 
@@ -254,7 +256,10 @@ private struct DocsListPane: View {
         }
     }
 
-    private func open(_ place: DocsPlace) { model.followDoc(place, window: openWorkWindow) }
+    private func open(_ place: DocsPlace) {
+        if let window, !OpenWorkWindow.commandHeld { return window.go(place) }
+        model.followDoc(place, window: openWorkWindow)
+    }
 
     private func sourceHeading(_ row: DocsList.SourceRow) -> some View {
         HStack(spacing: 8) {
@@ -407,9 +412,6 @@ struct DocPage: View {
         }
         .navigationTitle(window == nil ? "Docs" : doc.map { $0.title.isEmpty ? DocsList.shortForm($0) : $0.title } ?? ref)
         .toolbar {
-            if window == nil {
-                ToolbarItem(placement: .primaryAction) { WorkWindowToolbarButton(key: .doc(ref)) }
-            }
             ToolbarItem(placement: .primaryAction) { WorkRefreshButton(running: fetching) { asked += 1 } }
         }
         // A window opened again at launch is there before the machines are.

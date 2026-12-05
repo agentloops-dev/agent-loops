@@ -76,7 +76,7 @@
     {
       "name": "work-windows",
       "title": "Work in windows",
-      "about": "Open in New Window on Work's pages (Mac and iPad): an issue, a pull request or a release, and on the Mac a doc or a conversation of Messages, in a window of its own.",
+      "about": "Open in New Window in the menu of Work's rows in the sidebar and of a row or link (Mac and iPad): a list, an issue, a pull request or a release, and on the Mac Docs, a doc, Messages or a conversation, in a window of its own.",
       "issue": 5480
     }
   ]

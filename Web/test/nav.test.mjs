@@ -238,3 +238,14 @@ test("a page whose feature flag is off is in no list and opens by no address, an
   assert.equal(f.openPage("work", "goals", true).draw.kind, "goals");
   assert.equal(f.openPage("work", "lanes", true).draw.kind, "lanes");
 });
+
+test("a sidebar row's Open in New Tab opens its page, or chosen, the page the tab is at (#7255)", async () => {
+  const { pageTabURL } = await load("src/views/pageTab.ts");
+  const here = { pathname: "/agents/", search: "?k=1", hash: "#/work/issue/acme%2Fapp%2312" };
+  const issues = { id: "issue", title: "Issues", group: "Work", draw: { kind: "work", work: "issue" } };
+  assert.equal(pageTabURL("work", issues, true, here), "/agents/?k=1#/work/issue/acme%2Fapp%2312");
+  const open = pageTabURL("work", issues, false, here);
+  assert.ok(open.startsWith("/agents/?k=1#"), open);
+  assert.notEqual(open, pageTabURL("work", issues, true, here));
+  assert.equal(open, "/agents/?k=1" + (await load("src/route.ts")).routeHash({ nav: "work", section: "issue" }));
+});

@@ -65,7 +65,7 @@ public enum FeatureFlag: String, CaseIterable, Sendable {
         case .sessionSummary: "On the Mac: a session opens on its summary (what is going on, the goal and plan, the last turn and what waits for you), with the full chat one click away."
         case .storeSizes: "Reports ▸ Store sizes on the web page: how large each data store is, and how much of its limits it uses."
         case .work: "Work in the sidebar: issues, pull requests, releases, deploys and the timeline."
-        case .workWindows: "Open in New Window on Work's pages (Mac and iPad): an issue, a pull request or a release, and on the Mac a doc or a conversation of Messages, in a window of its own."
+        case .workWindows: "Open in New Window in the menu of Work's rows in the sidebar and of a row or link (Mac and iPad): a list, an issue, a pull request or a release, and on the Mac Docs, a doc, Messages or a conversation, in a window of its own."
         }
     }
 
