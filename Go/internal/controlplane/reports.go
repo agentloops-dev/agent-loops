@@ -486,23 +486,29 @@ func reportCSV(rows []wire.ReportRow) string {
 		for _, c := range codes {
 			line = append(line, f(r.EstimatedCost[c]), f(r.SeatCost[c]))
 		}
-		var method, node, epic, feature string
-		if c := r.Charge; c != nil {
-			method = string(c.Method)
-			if c.Node != nil {
-				node = c.Node.Ref
-			}
-			if c.Epic != nil {
-				epic = *c.Epic
-			}
-			if c.Feature != nil {
-				feature = *c.Feature
-			}
-		}
-		line = append(line, method, node, epic, feature)
+		line = append(line, csvChargeFields(r.Charge)...)
 		// A csv.Writer to a bytes.Buffer does not fail.
 		_ = w.Write(line)
 	}
 	w.Flush()
 	return b.String()
+}
+
+// csvChargeFields keeps the charge columns blank for older usage rows.
+func csvChargeFields(charge *wire.ChargeWork) []string {
+	fields := make([]string, 4)
+	if charge == nil {
+		return fields
+	}
+	fields[0] = string(charge.Method)
+	if charge.Node != nil {
+		fields[1] = charge.Node.Ref
+	}
+	if charge.Epic != nil {
+		fields[2] = *charge.Epic
+	}
+	if charge.Feature != nil {
+		fields[3] = *charge.Feature
+	}
+	return fields
 }
