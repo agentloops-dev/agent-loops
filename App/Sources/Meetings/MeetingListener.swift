@@ -23,6 +23,9 @@ final class MeetingListener {
     /// The live line of each stream, by source.
     private(set) var volatile: [String: String] = [:]
     private(set) var problem: String?
+    @ObservationIgnored var onAudioOverload: ((String) -> Void)?
+    @ObservationIgnored private var audioOverloaded = false
+    @ObservationIgnored private var changingCapture = false
     /// The last seq the daemon kept.
     private(set) var lastSeq: Int64 = 0
     /// Segments sent, new and changed, for the log and a walk.
@@ -49,6 +52,8 @@ final class MeetingListener {
         guard phase == .idle || phase == .ended else { return }
         self.meeting = meeting
         phase = .starting
+        changingCapture = true
+        audioOverloaded = false
         problem = nil
         lastSeq = meeting.lastSeq
         sentCount = 0
@@ -75,6 +80,9 @@ final class MeetingListener {
         let now = meetingTime(of: meeting)
         streams = []
         for stream in prepared {
+            stream.onAudioOverload = { [weak self, source = stream.source] processor in
+                self?.audioOverload(processor: processor, source: source)
+            }
             stream.onWords = { [weak self] words in self?.send(self?.clerk.heard(words) ?? []) }
             stream.onDiarizer = { [weak self, source = stream.source] news in
                 self?.send(self?.clerk.diarizer(news, of: source) ?? [])
@@ -91,6 +99,7 @@ final class MeetingListener {
             }
         }
         guard !streams.isEmpty else {
+            changingCapture = false
             await stop()
             return
         }
@@ -98,10 +107,13 @@ final class MeetingListener {
         MeetingTones.listening()
         watchTheCap(from: now)
         if meeting.state != .listening { await setState(.listening) }
+        changingCapture = false
+        if audioOverloaded { await stop() }
     }
 
     func pause() async {
         guard phase == .listening else { return }
+        changingCapture = true
         phase = .paused
         MeetingTones.stopped()
         cap?.cancel()
@@ -109,10 +121,13 @@ final class MeetingListener {
         send(clerk.finish())
         await drained()
         await setState(.paused)
+        changingCapture = false
+        if audioOverloaded { await stop() }
     }
 
     func resume() async {
-        guard phase == .paused, let meeting else { return }
+        guard phase == .paused, !audioOverloaded, !changingCapture, let meeting else { return }
+        changingCapture = true
         let now = meetingTime(of: meeting)
         for stream in streams {
             do {
@@ -125,6 +140,8 @@ final class MeetingListener {
         MeetingTones.listening()
         watchTheCap(from: now)
         await setState(.listening)
+        changingCapture = false
+        if audioOverloaded { await stop() }
     }
 
     /// The end: the last words and speakers go, then the meeting ends.
@@ -134,6 +151,7 @@ final class MeetingListener {
         phase = .ended
         cap?.cancel()
         if wasListening { MeetingTones.stopped() }
+        for stream in streams { stream.endInput() }
         for stream in streams { await stream.stop() }
         send(clerk.finish())
         await drained()
@@ -149,6 +167,20 @@ final class MeetingListener {
     }
 
     // MARK: -
+
+    private func audioOverload(processor: String, source: String) {
+        guard !audioOverloaded else { return }
+        audioOverloaded = true
+        let input = DaemonAPI.MeetingSource.bundleID(of: source) ?? "the microphone"
+        let message = "Could not keep listening. The \(processor) queue for \(input) could not keep up. "
+            + "Meeting capture stopped and the transcript is incomplete."
+        problem = message
+        note("meeting: \(message)")
+        onAudioOverload?(message)
+        // The active start, pause or resume calls stop after its state change.
+        guard !changingCapture else { return }
+        Task { await stop() }
+    }
 
     private func isWalked(_ source: String) -> Bool {
         #if DEBUG
