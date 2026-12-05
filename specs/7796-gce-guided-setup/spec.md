@@ -142,7 +142,7 @@ No new control-plane method. Reused, with `gcp-compute-api` added to `oauthFlows
 | `providers/oauthStart` / `oauthFinish` | accept preset `gcp-compute-api`; `ProviderOAuthStarted` unchanged |
 | `providers/oauth` (control → carrier, `providers.oauth/1`) | `op: "start" \| "finish" \| "revoke"` as now; Google adds `ProviderOAuthCarried.account` = email |
 | `providers/add` / `providers/update` | `credential` in the summary; `commands.project/zone/label` as today |
-| `providers/create` + `workspace_options` | options schema gains `project` is **not** in it (the project is on the provider, chosen in step 2 and saved by `providers/update`), `zone` and `machineType` enums with `x-costs` |
+| `providers/create` + `workspace_options` | the options schema has `zone` and `machineType` enums with `x-costs`; the project is not in it (it is on the provider, chosen in step 2 and saved by `providers/update`) |
 | `providers/carry` capability | `providers.oauth/1` hosts only; others show "update Dragon Rider on it first" (as DigitalOcean) |
 
 Decided: **the project is on the provider, not in the New Machine options**, because the zone list depends on it and contract 1 has no dependent enums; a person with several projects adds a second provider. Alex can overrule.
@@ -157,7 +157,7 @@ External calls (all from the carrier, never the control plane):
 | `GET compute/v1/projects/P/zones`, `…/zones/Z/machineTypes` | `compute` | pickers; a 403 `accessNotConfigured` means the API is off |
 | `POST compute/v1/projects/P/zones/Z/instances?requestId=U` | `compute` | make VM |
 | `GET/POST …/instances`, `…/start`, `…/stop`, `DELETE` | `compute` | as today |
-| `POST …/testIamPermissions` (`cloudresourcemanager`) | `cloudplatformprojects.readonly` is **not** enough: use `compute.projects.get` plus a dry list | permission check: try `instances.list` and `machineTypes.list` (read), and report create as unproven until the first make |
+| `GET …/instances`, `…/machineTypes` | `compute` | permission check: `testIamPermissions` needs a wider scope, so the connection proves read access with these two calls and reports create as unproven until the first make |
 
 Permissions the connected person's roles need, smallest: Compute Instance Admin (v1) on the project (or the custom role from today's docs), and Service Account User on the VM's service account only when a VM is made with one (the MVP makes VMs with **no** service account, so none is needed). The connection verifies read access at once and create at the first make, and says so.
 
