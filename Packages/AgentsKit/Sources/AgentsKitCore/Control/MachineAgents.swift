@@ -178,39 +178,6 @@ public enum AgentsVersionWords {
         changes.complete ? nil : "Show all \(changes.ahead)"
     }
 
-    /// Another machine's second line: `0.18.0 · since 8 Nov, 11:02`.
-    public static func otherLine(_ other: DaemonAPI.MachineAgentsOther, calendar: Calendar = .current) -> String {
-        guard let since = other.since else { return short(other.version) }
-        return "\(short(other.version)) · since \(when(since, calendar: calendar))"
-    }
-
-    /// How far another machine is from this one: `544 changes behind this one`; nil when it
-    /// runs the same commit or GitHub could not say.
-    public static func behindLine(_ other: DaemonAPI.MachineAgentsOther) -> String? {
-        guard let ahead = other.ahead, let behind = other.behind else { return nil }
-        switch (ahead, behind) {
-        case (0, 0): return nil
-        case (0, _): return "\(count(behind)) behind this one"
-        case (_, 0): return "\(count(ahead)) ahead of this one"
-        default: return "\(ahead) ahead of and \(behind) behind this one"
-        }
-    }
-
-    /// Whether another machine is behind, so its line is in the warning tint.
-    public static func isBehind(_ other: DaemonAPI.MachineAgentsOther) -> Bool { (other.behind ?? 0) > 0 }
-
-    /// The compare whose changes another machine's line opens: what this one has that it has not,
-    /// else what it has that this one has not.
-    public static func compare(from other: DaemonAPI.MachineAgentsOther, to version: String,
-                               limit: Int? = nil) -> DaemonAPI.AgentsChangesRequest {
-        (other.behind ?? 0) > 0
-            ? DaemonAPI.AgentsChangesRequest(base: other.version, head: version, limit: limit)
-            : DaemonAPI.AgentsChangesRequest(base: version, head: other.version, limit: limit)
-    }
-
-    /// How many changes a list shows before its Show all, as the control plane's page answer.
-    public static let shown = 6
-
     /// A change's link: its PR, else its commit.
     public static func link(_ change: DaemonAPI.AgentsChange) -> URL? {
         if let number = change.number { return URL(string: "https://github.com/\(repo)/pull/\(number)") }
