@@ -113,8 +113,10 @@ Change one on any of them and the others follow. They are kept on your Mac, in
 **Runtimes** is not a Settings pane either. It is a page under **Activity**, at the foot
 of the folders column, and it says where every runtime this app knows stands: whether it
 is on this Mac, and where its allowance is, as **Available**, **Rate limited · trying
-again at** a time, **Out · reset** a time **· checking after** a time, **Out since** a
-time **· checking after** a time, or **Credit used up · checking after** a time. Under
+again at** a time, **Out · reset** a time **· checking again in** a span, **Out for** a
+span **· checking again in** a span, or **Credit used up · checking again in** a span, such
+as **Out for 2 days · checking again in 3 hours**. When the check is late, it says **check
+was due 1 hour ago** (#7959). Under
 it, where the runtime says so, what is left of its plan, such as **28% left this week ·
 resets Sun 20:39 · as of 14:02**. For a weekly plan, a line under it compares the week with
 an even pace: **3 days to go · used faster than an even pace (43% left)**. When the week

@@ -1,7 +1,7 @@
 // The order runtimes are listed in, as RuntimeCatalog.sortedByName (AgentsKitCore) has it (#154):
 // alphabetical by the name shown, case-insensitive and as the person's language would, the id
 // breaking a tie. A host on an older build still answers in its catalog's order.
-import type { AccountProfile, Agent, AllowanceReading, AllowanceState, OrgPolicy, PolicySetBy, RuntimeAllowances, RuntimeAllowancesRow, RuntimeStatus } from "../protocol/generated";
+import type { AccountProfile, Agent, AllowanceReading, AllowanceState, OrgPolicy, PolicySetBy, RuntimeAllowances, RuntimeAllowancesRow, RuntimeStatus, WireDate } from "../protocol/generated";
 import { namesWords } from "./machineNames";
 import { line, runtimeName, tokens } from "./orgPolicy";
 import { fromWireDate } from "../protocol/dates";
@@ -409,17 +409,32 @@ function outWhy(why: string | undefined): string {
   }
 }
 
-/** An allowance's state, as the Runtimes page says it. */
-export function allowanceLine(state: AllowanceState): string {
+/** How long, in the largest whole unit: "under a minute", "1 minute", "3 hours", "2 days". PoolWords.span (#7959). */
+export function span(ms: number): string {
+  const s = Math.max(0, ms / 1000);
+  const [count, unit] = s >= 86_400 ? [Math.floor(s / 86_400), "day"] : s >= 3_600 ? [Math.floor(s / 3_600), "hour"]
+    : s >= 60 ? [Math.floor(s / 60), "minute"] : [0, ""];
+  return count > 0 ? `${count} ${unit}${count === 1 ? "" : "s"}` : "under a minute";
+}
+
+/** "checking again in 3 hours", or "check was due 2 hours ago" once that time has passed. PoolWords.checking (#7959). */
+export function checkingLine(retry: WireDate, now: Date): string {
+  const ms = fromWireDate(retry).getTime() - now.getTime();
+  return ms > 0 ? `checking again in ${span(ms)}` : `check was due ${span(-ms)} ago`;
+}
+
+/** An allowance's state, as the Runtimes page says it: how long it has been out, not a bare clock time (#7959). */
+export function allowanceLine(state: AllowanceState, now: Date = new Date()): string {
   if ("available" in state.status) return "Available";
   if ("rateLimited" in state.status) return `Rate limited · trying again at ${runtimeTime(state.status.rateLimited.until)}`;
   const out = state.status.out;
-  const retry = out.retryAfter ? ` · checking after ${runtimeTime(out.retryAfter)}` : "";
+  const retry = out.retryAfter ? ` · ${checkingLine(out.retryAfter, now)}` : "";
   if (out.until) return `Out · reset ${runtimeTime(out.until)}${retry}${outWhy(out.why)}`;
   // These two lines already name the reason.
   if (out.why === "creditUsedUp") return out.retryAfter ? `Credit used up${retry}` : "Credit used up";
   if (out.why === "creditExpired" && !out.retryAfter) return "Free credit expired";
-  return `Out since ${runtimeTime(state.since)}${retry}${outWhy(out.why)}`;
+  const outFor = span(now.getTime() - fromWireDate(state.since).getTime());
+  return `Out for ${outFor}${retry}${outWhy(out.why)}`;
 }
 
 /**
@@ -433,7 +448,8 @@ export function choiceNote(account: AccountProfile | undefined, row: RuntimeAllo
   if (!row) return fallback;
   if (row.unusable) return `Not usable: ${row.unusable}`;
   if (!("out" in row.state.status)) return fallback;
-  return isOrgRow(row) ? orgAllowanceLine(row.state, row.tokensToday, now, runtimeTime, allowanceLine) : allowanceLine(row.state);
+  return isOrgRow(row) ? orgAllowanceLine(row.state, row.tokensToday, now, runtimeTime, (s) => allowanceLine(s, now))
+    : allowanceLine(row.state, now);
 }
 
 // What a member sees of an org account (#999, slice 3): OrgAccountMemberWords on the Mac and the Remote.
