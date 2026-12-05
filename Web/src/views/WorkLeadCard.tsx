@@ -6,14 +6,15 @@
 import { useEffect, useRef, useState } from "preact/hooks";
 import { describe } from "../model/errors";
 import {
-  type LeadCardState, type LeadKind, autopilotFailedWords, autopilotWords, claimLine, claimsOf, confirmFailedWords, confirmNote, confirmTitle,
+  type ClaimTimes, type LeadCardState, type LeadKind, autopilotFailedWords, autopilotWords, claimLine, claimsOf, confirmFailedWords, confirmNote, confirmTitle,
   confirmWords, confirmingWords, conflictChooseWords, conflictNoticeWords, conflictReviewWords, conflictTitle, failedWords, leadLine, newRequestId,
   noLeadWords, noSubIssuesWords, openClaimWords, openQueuedWords, openWords, readState, requestingWords, startAnswered, startFailed, startingWords,
   startWords, tryAgainWords, updateWords, waits,
 } from "../model/leadTargets";
 import { sessionHost } from "../model/lineage";
 import { Capability } from "../protocol/capabilities.generated";
-import type { URLString, UUID, WorkLead, WorkLeadAnswer, WorkLeadClaim } from "../protocol/generated";
+import { fromWireDate } from "../protocol/dates";
+import type { URLString, UUID, WireDate, WorkLead, WorkLeadAnswer, WorkLeadClaim } from "../protocol/generated";
 import { go } from "../route";
 import type { Store } from "../model/store";
 
@@ -263,7 +264,8 @@ function LeadReview({ store, host, folder, issue, claims, done, cancel }: {
             <div key={claim.session} class="work-lead-claim">
               <label>
                 <input type="radio" name={`lead-claim-${issue}`} checked={chosen === claim.session} onChange={() => setChosen(claim.session)} />
-                {claimLine(claim, machineName(store, claim.machine), chat?.state, titled ? chat?.title : undefined)}
+                {claimLine(claim, machineName(store, claim.machine), chat?.state, titled ? chat?.title : undefined,
+                  titled ? claimTimes(chat) : undefined)}
               </label>
               <ClaimLink store={store} claim={claim} words="Open session" />
             </div>
@@ -284,11 +286,17 @@ function LeadReview({ store, host, folder, issue, claims, done, cancel }: {
 /** A link to one session that claims an issue, where this page can open it. */
 function ClaimLink({ store, claim, words, titled }: { store: Store; claim: WorkLeadClaim; words?: string; titled?: boolean }) {
   const at = chatOfSession(store, claim.session);
-  const text = words ?? openClaimWords(machineName(store, claim.machine) ?? "another machine", titled ? at?.chat?.title : undefined);
+  const text = words ?? openClaimWords(machineName(store, claim.machine) ?? "another machine", titled ? at?.chat?.title : undefined,
+    titled ? claimTimes(at?.chat) : undefined);
   if (!at?.chat) return <span class="quiet" title="The session is on a machine this page cannot open">{text}</span>;
   const chat = at.chat;
   return (
     <button type="button" class="link"
       onClick={() => go({ host: at.host, folder: chat.worktree?.folder || chat.cwd, session: chat.id })}>{text}</button>
   );
+}
+
+/** When a claim's chat started and last did anything, where this page has the chat (#8447). */
+function claimTimes(chat: { createdAt: WireDate; lastActivityAt: WireDate } | undefined): ClaimTimes | undefined {
+  return chat ? { startedAt: fromWireDate(chat.createdAt), activeAt: fromWireDate(chat.lastActivityAt) } : undefined;
 }
