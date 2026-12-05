@@ -18,7 +18,8 @@
 .machine-group-head { margin: 0 0 4px; font-size: var(--type-reading); font-weight: 600; }
 .machine-group-fold > summary { list-style: none; cursor: pointer; display: flex; align-items: baseline; gap: 10px; }
 .machine-group-fold > summary::-webkit-details-marker { display: none; }
-.machine-group-fold > summary::before { content: "▸"; display: inline-block; width: 1em; opacity: 0.6; }
+/* The arrow sits in the margin, so a folded group's heading lines up with an open group's. */
+.machine-group-fold > summary::before { content: "▸"; display: inline-block; width: 1em; margin-left: -1em; margin-right: -10px; opacity: 0.6; }
 .machine-group-fold[open] > summary::before { content: "▾"; }
 .machine-group-fold[open] > summary .machine-group-line { display: none; }
 
