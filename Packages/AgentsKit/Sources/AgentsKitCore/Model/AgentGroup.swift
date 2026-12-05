@@ -51,11 +51,15 @@ public enum AgentGroup: String, Codable, Hashable, Sendable, CaseIterable {
     /// pane say it, and most files shown ask nothing of the person.
     public init(for state: AgentState, report: WorkReport?, outcomeAsked: Bool,
                 waitingOnEvents: Bool = false, waitingForPerson: Bool = false,
-                endedReason: EndedReason? = nil, waitingForAllowance: Bool = false) {
+                endedReason: EndedReason? = nil, waitingForAllowance: Bool = false,
+                waitingForPlace: Bool = false) {
         // A wait only the connected person can settle (#3051) needs them too, as a
         // question does: review.requested or issue.assigned today.
         let wantsAnswer = report?.outcome.needsAPerson == true || waitingForPerson
         switch state {
+        // Its next turn waits for a place (#8418) and runs by itself when one is free,
+        // whatever the last turn said.
+        case .finished where waitingForPlace, .stopped where waitingForPlace: self = .waiting
         // Grouped with the working agents. No heading is added, renamed or removed
         // (FR-006, FR-023).
         case .starting: self = .running
@@ -134,7 +138,8 @@ public extension Agent {
     func group() -> AgentGroup {
         AgentGroup(for: state, report: report, outcomeAsked: outcomeAsked,
                    waitingOnEvents: eventWait?.isOpen == true, waitingForPerson: isWaitingForPerson,
-                   endedReason: endedReason, waitingForAllowance: continueWhenBack != nil)
+                   endedReason: endedReason, waitingForAllowance: continueWhenBack != nil,
+                   waitingForPlace: isWaitingForPlace)
     }
 
     /// Whether only the connected person can carry this open wait on, given its filter

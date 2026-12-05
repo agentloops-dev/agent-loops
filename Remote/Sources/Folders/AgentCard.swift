@@ -71,6 +71,7 @@ struct AgentCard: View {
                            endedReason: agent.endedReason,
                            outcomeUnknown: agent.endingIsUnaccountedFor,
                            isWaitingForPerson: agent.isWaitingForPerson,
+                           isWaitingForPlace: agent.isWaitingForPlace,
                            tool: RunningToolWords.tool(agent),
                            waitKind: WaitKind.of(agent))
                     .padding(.top, 1)
@@ -486,6 +487,8 @@ struct StatusIcon: View {
     var isWaitingForAllowance = false
     /// Only the connected person can carry this on (`Agent.isWaitingForPerson`, #3051).
     var isWaitingForPerson = false
+    /// Its next turn waits for a place (`Agent.isWaitingForPlace`, #8418): Waiting, not Done.
+    var isWaitingForPlace = false
     /// The tool it runs, which tips the working ring (#2044, #2332).
     var tool: String?
     /// What it waits on (#5022), which the waiting beacon draws.
@@ -496,7 +499,8 @@ struct StatusIcon: View {
                     endedReason: endedReason,
                     waitingForAllowance: isWaitingForAllowance,
                     outcomeUnknown: outcomeUnknown,
-                    waitingForPerson: isWaitingForPerson)
+                    waitingForPerson: isWaitingForPerson,
+                    waitingForPlace: isWaitingForPlace)
     }
 
     var body: some View {

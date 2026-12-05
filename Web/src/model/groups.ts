@@ -120,8 +120,18 @@ function settled(wantsAPerson: boolean, report: WorkReport | undefined, waitingO
   return "finished";
 }
 
+/**
+ * Agent.isWaitingForPlace (#8418): its next turn waits for a place that project admission refused
+ * it, and runs by itself when one is free. A stop clears capacityWait.
+ */
+export function isWaitingForPlace(agent: Agent): boolean {
+  return agent.capacityWait !== undefined && (agent.state === "finished" || agent.state === "stopped");
+}
+
 /** Agent.group(). A shown file is never a group (#1057). */
 export function groupOf(agent: Agent): AgentGroup {
+  // Waiting for a place (#8418), whatever the last turn said.
+  if (isWaitingForPlace(agent)) return "waiting";
   const report = agent.report;
   // A wait only the connected person can settle (#3051) needs them too, as a question does.
   const wantsAnswer = (report !== undefined && outcomeNeedsAPerson(report.outcome)) || waitingForPerson(agent);
