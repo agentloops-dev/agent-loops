@@ -102,6 +102,22 @@ enum Paper {
     static let diffRemovedBar = Color(light: 0xFF8182, dark: 0xF85149)
     static let diffRemovedWord = Color(light: 0xFFCECB, dark: 0x73302C)
 
+    /// A feature's colour on Work ▸ Timeline (`design/tokens.json`'s `color.timeline.feature`,
+    /// #8618): the system hues as the light appearance draws them; grey for an epic with none.
+    /// A feature is not a state. The pane darkens each until white text on it has 4.5:1.
+    static let timelineBlue = Color(light: 0x007AFF, dark: 0x007AFF)
+    static let timelinePurple = Color(light: 0xAF52DE, dark: 0xAF52DE)
+    static let timelinePink = Color(light: 0xFF2D55, dark: 0xFF2D55)
+    static let timelineOrange = Color(light: 0xFF9500, dark: 0xFF9500)
+    static let timelineGreen = Color(light: 0x34C759, dark: 0x34C759)
+    static let timelineTeal = Color(light: 0x30B0C7, dark: 0x30B0C7)
+    static let timelineIndigo = Color(light: 0x5856D6, dark: 0x5856D6)
+    static let timelineMint = Color(light: 0x00C7BE, dark: 0x00C7BE)
+    static let timelineBrown = Color(light: 0xA2845E, dark: 0xA2845E)
+    static let timelineCyan = Color(light: 0x32ADE6, dark: 0x32ADE6)
+    static let timelineRed = Color(light: 0xFF3B30, dark: 0xFF3B30)
+    static let timelineGrey = Color(light: 0x8E8E93, dark: 0x8E8E93)
+
     /// Corner radii: a chart's bar, code, control (chips, rail), card (rows, wells), and a
     /// pill for a state badge.
     enum Radius {

@@ -136,6 +136,18 @@ Mac window and the iPhone and iPad app hold the same value.
 | timeline.trunk | `--timeline-trunk` | `none: WorkTimelinePane's trunk` | `#999999` | `#e7e8ea` | The trunk every feature leaves from. |
 | timeline.release | `--timeline-release` | `none: WorkTimelinePane's release` | `#000000` | `#ffffff` | A release's ring on the trunk. |
 | timeline.now | `--timeline-now` | `none: WorkTimelinePane.nowGrey` | `#8c8c8c` | `#8c8c8c` | The Now line. |
+| timeline.feature.blue | `--timeline-feature-blue` | `Paper.timelineBlue` | `#007aff` | `#007aff` | A feature's blue. |
+| timeline.feature.purple | `--timeline-feature-purple` | `Paper.timelinePurple` | `#af52de` | `#af52de` | A feature's purple. |
+| timeline.feature.pink | `--timeline-feature-pink` | `Paper.timelinePink` | `#ff2d55` | `#ff2d55` | A feature's pink. |
+| timeline.feature.orange | `--timeline-feature-orange` | `Paper.timelineOrange` | `#ff9500` | `#ff9500` | A feature's orange. |
+| timeline.feature.green | `--timeline-feature-green` | `Paper.timelineGreen` | `#34c759` | `#34c759` | A feature's green. |
+| timeline.feature.teal | `--timeline-feature-teal` | `Paper.timelineTeal` | `#30b0c7` | `#30b0c7` | A feature's teal. |
+| timeline.feature.indigo | `--timeline-feature-indigo` | `Paper.timelineIndigo` | `#5856d6` | `#5856d6` | A feature's indigo. |
+| timeline.feature.mint | `--timeline-feature-mint` | `Paper.timelineMint` | `#00c7be` | `#00c7be` | A feature's mint. |
+| timeline.feature.brown | `--timeline-feature-brown` | `Paper.timelineBrown` | `#a2845e` | `#a2845e` | A feature's brown. |
+| timeline.feature.cyan | `--timeline-feature-cyan` | `Paper.timelineCyan` | `#32ade6` | `#32ade6` | A feature's cyan. |
+| timeline.feature.red | `--timeline-feature-red` | `Paper.timelineRed` | `#ff3b30` | `#ff3b30` | A feature's red. |
+| timeline.feature.grey | `--timeline-feature-grey` | `Paper.timelineGrey` | `#8e8e93` | `#8e8e93` | An epic with no feature, or on hold. |
 <!-- /design.sh gen -->
 
 ## Shape

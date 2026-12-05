@@ -256,7 +256,7 @@ struct DashboardMark: View {
             case .queued: Image(icon: "list.number").foregroundStyle(Paper.accent)
             case .paused: Image(icon: "pause.circle").foregroundStyle(Paper.accent)
             case .failed: Image(icon: "xmark.circle").foregroundStyle(StateTint.failure.style(or: .secondary))
-            case .done: Image(icon: "checkmark").foregroundStyle(Paper.accent)
+            case .done: Image(icon: "checkmark").foregroundStyle(StateTint.vouched.style(or: .secondary))
             }
         }
         .frame(width: 16 * scale, height: 16 * scale)

@@ -19,7 +19,8 @@ struct CapReachedCard: View {
             Image(icon: "dollarsign.circle")
                 // Decorative: the card says what it is in words.
                 .glyph(size: 13)
-                .foregroundStyle(StateTint.warning.style(or: .primary))
+                // A cap that stopped the work is a failure, not a warning (#8618).
+                .foregroundStyle(StateTint.failure.style(or: .primary))
                 .accessibilityHidden(true)
             VStack(alignment: .leading, spacing: 4) {
                 Text(BotWords.capReachedTitle(reached)).fontWeight(.semibold)

@@ -115,6 +115,30 @@
   --timeline-release: #000000;
   /* The Now line. */
   --timeline-now: #8c8c8c;
+  /* A feature's blue. */
+  --timeline-feature-blue: #007aff;
+  /* A feature's purple. */
+  --timeline-feature-purple: #af52de;
+  /* A feature's pink. */
+  --timeline-feature-pink: #ff2d55;
+  /* A feature's orange. */
+  --timeline-feature-orange: #ff9500;
+  /* A feature's green. */
+  --timeline-feature-green: #34c759;
+  /* A feature's teal. */
+  --timeline-feature-teal: #30b0c7;
+  /* A feature's indigo. */
+  --timeline-feature-indigo: #5856d6;
+  /* A feature's mint. */
+  --timeline-feature-mint: #00c7be;
+  /* A feature's brown. */
+  --timeline-feature-brown: #a2845e;
+  /* A feature's cyan. */
+  --timeline-feature-cyan: #32ade6;
+  /* A feature's red. */
+  --timeline-feature-red: #ff3b30;
+  /* An epic with no feature, or on hold. */
+  --timeline-feature-grey: #8e8e93;
   /* Menus, the prompt bar, toasts, with a rule line. */
   --shadow-floating: 0 4px 12px rgb(26 25 24 / 10%);
   /* Sheets and dialogs, over a dimmed page. */
@@ -238,6 +262,18 @@
   --timeline-trunk: #e7e8ea;
   --timeline-release: #ffffff;
   --timeline-now: #8c8c8c;
+  --timeline-feature-blue: #007aff;
+  --timeline-feature-purple: #af52de;
+  --timeline-feature-pink: #ff2d55;
+  --timeline-feature-orange: #ff9500;
+  --timeline-feature-green: #34c759;
+  --timeline-feature-teal: #30b0c7;
+  --timeline-feature-indigo: #5856d6;
+  --timeline-feature-mint: #00c7be;
+  --timeline-feature-brown: #a2845e;
+  --timeline-feature-cyan: #32ade6;
+  --timeline-feature-red: #ff3b30;
+  --timeline-feature-grey: #8e8e93;
   --shadow-floating: 0 4px 12px rgb(0 0 0 / 40%);
   --shadow-sheet: 0 12px 32px rgb(0 0 0 / 55%);
 }

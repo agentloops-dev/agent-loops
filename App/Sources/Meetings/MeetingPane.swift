@@ -358,12 +358,13 @@ private struct MeetingItemFailureLine: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 4) {
             HStack(alignment: .firstTextBaseline, spacing: 6) {
+                // The tint on the icon, the words in ink (#8618): the pale line colour cannot be read.
                 Image(icon: "xmark.circle.fill")
                     .appText(.fine)
-                    .foregroundStyle(Paper.lineFailure)
+                    .foregroundStyle(StateTint.failure.style(or: .secondary))
                 Text(failure.message)
                     .appText(.fine)
-                    .foregroundStyle(Paper.lineFailure)
+                    .foregroundStyle(Paper.ink)
                     .fixedSize(horizontal: false, vertical: true)
             }
             Button(MeetingLines.tryAgain, action: retry)
