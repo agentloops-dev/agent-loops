@@ -411,6 +411,8 @@ public final class AgentsModel {
     /// Every folder's worktrees on each host (#790), for each machine's page, as last
     /// asked: a list, not kept up by the host, so asked again when the page is shown.
     public private(set) var worktrees: [MachineRef: [DaemonAPI.FolderWorktrees]] = [:]
+    /// When each host's worktrees were last listed (#8616): its page says how old the list is.
+    public private(set) var worktreesReadAt: [MachineRef: Date] = [:]
     /// Each worktree's size as `worktrees/sized` last said, by host and root, newer than
     /// any list: a chooser or a page already drawn fills in from here.
     public private(set) var worktreeSizes: [MachineRef: [URL: DaemonAPI.WorktreeSize]] = [:]
@@ -1404,6 +1406,7 @@ public final class AgentsModel {
     /// kept apart, and win: `size(of:on:)`.
     public func replaceWorktrees(_ listed: [DaemonAPI.FolderWorktrees], from host: MachineRef = .mac) {
         worktrees[host] = listed
+        worktreesReadAt[host] = Date()
         // What the list now says is as new as anything heard before it.
         worktreeSizes[host] = nil
     }

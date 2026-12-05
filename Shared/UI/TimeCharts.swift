@@ -21,10 +21,6 @@ struct TimeChartsSection: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
-            if let read = pageRead {
-                // How old what the page shows is (#5144): the oldest of its reads, at the top.
-                LastUpdateText(read: read).frame(maxWidth: .infinity, alignment: .trailing)
-            }
             Picker("Range", selection: $range) {
                 ForEach(TimeChart.Range.allCases) { Text($0.rawValue).tag($0) }
             }
@@ -40,6 +36,9 @@ struct TimeChartsSection: View {
                 .foregroundStyle(.secondary)
                 .fixedSize(horizontal: false, vertical: true)
         }
+        // How old what the page shows is (#5144): the oldest of its reads, said once at the trailing end of
+        // the page's header (#8616).
+        .lastUpdateRead(pageRead)
         .onChange(of: range) { picked = nil }
         .task {
             while !Task.isCancelled {

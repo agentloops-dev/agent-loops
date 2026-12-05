@@ -39,8 +39,13 @@ struct MachineWorktreesSections: View {
                 WorktreesGroup(group: group, host: host)
             }
         } header: {
-            Text("Worktrees")
-                .help(WorktreeTally.intro)
+            // How old the list is, at the trailing end of the section's header (#5139, #8616).
+            HStack {
+                Text("Worktrees")
+                    .help(WorktreeTally.intro)
+                Spacer(minLength: 8)
+                if let readAt = model.work.worktreesReadAt[host] { LastUpdateText(read: readAt) }
+            }
         }
         .task(id: host) { await model.loadWorktrees(on: host) }
     }
