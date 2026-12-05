@@ -1,12 +1,13 @@
 package agentsd
 
 import (
+	"bytes"
 	"encoding/json"
-	"log"
 	"os"
 	"path/filepath"
 	"slices"
 	"strings"
+	"sync"
 	"testing"
 
 	"github.com/agentloops-dev/agent-loops/Go/internal/agentsd/store"
@@ -96,16 +97,19 @@ func TestACarryIsRefusedOrFailsInWords(t *testing.T) {
 // control plane's copy of the reason can go with a redeploy.
 func TestAFailedCarriedMakeIsLoggedWithItsReason(t *testing.T) {
 	d, _ := carriedDaemon(t)
-	var logged strings.Builder
-	log.SetOutput(&logged)
-	t.Cleanup(func() { log.SetOutput(os.Stderr) })
+	// Locked: other tests' daemons log at the same time (#8460).
+	var logged bytes.Buffer
+	var logMu sync.Mutex
+	t.Cleanup(captureLog(&logged, &logMu))
 	record, _ := json.Marshal(providers.ProviderRecord{ID: "p3", Name: "Gone", Kind: "stdio"})
 	out := ask(t, d, wire.CallProvidersCarry.Name, wire.ProviderCarry{Provider: "p3", Record: record, Call: "create",
 		Name: new("machine-21"), Secrets: map[string]string{"GITHUB_TOKEN": "draft-secret-value"}})
 	if out.Error == nil {
 		t.Fatalf("%+v", out)
 	}
+	logMu.Lock()
 	text := logged.String()
+	logMu.Unlock()
 	if !strings.Contains(text, "providers: create machine-21 at p3 failed: "+*out.Error) {
 		t.Fatalf("%q", text)
 	}
