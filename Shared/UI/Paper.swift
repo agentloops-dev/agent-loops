@@ -112,6 +112,35 @@ enum Paper {
         static let pill: CGFloat = 99
     }
 
+    /// Padding and gaps (#8608): steps of 4. Use the step the design system's Space table
+    /// names, or the nearest one, not a number of the screen's own.
+    enum Space {
+        /// Between an icon and its words; inside a chip.
+        static let xs: CGFloat = 4
+        /// Between the parts of a row or a control group.
+        static let s: CGFloat = 8
+        /// Inside a row or a small card (a sidebar card).
+        static let m: CGFloat = 12
+        /// Inside a card or a toast; between the groups of a pane.
+        static let l: CGFloat = 16
+        /// Inside a sheet or a dialog: its edge to its content.
+        static let xl: CGFloat = 20
+        /// Between the sections of a sheet or a pane.
+        static let xxl: CGFloat = 24
+        /// Around an empty state; the edge of a wide page.
+        static let xxxl: CGFloat = 32
+    }
+
+    /// A sheet's or a dialog's width (#8608); its height comes from its content.
+    enum SheetWidth {
+        /// Asks one thing: a confirmation, a name, one field.
+        static let narrow: CGFloat = 420
+        /// A form: set-up, a connector, a new session.
+        static let regular: CGFloat = 520
+        /// A list or a long form: settings pages, a picker of many items.
+        static let wide: CGFloat = 640
+    }
+
     /// Depth. Only what floats over the page casts a shadow; cards, buttons and rows have
     /// none, only a rule. The ink's colour in the light, black in the dark.
     struct Shadow {

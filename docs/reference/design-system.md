@@ -170,6 +170,29 @@ a 3px bar cannot have the card's radius, so it stops before the corners.
 A picked row (`selection`) keeps its accent bar clipped to the row's shape (#5237): a row
 is not a card, and its radius is small.
 
+## Space
+
+Padding, gaps and a sheet's width come from these tokens (#8608), in place of a number of
+the screen's own: Swift `Paper.Space` and `Paper.SheetWidth`, CSS `var(--space-…)` and
+`var(--sheet-width-…)`. The space scale is in steps of 4px. Use the step the row says; when
+no row says it, use the nearest step. A sheet takes one of the three widths; its height comes
+from its content.
+
+<!-- design.sh gen: space -->
+| Token | CSS | Swift | Value | For |
+|---|---|---|---|---|
+| space.xs | `--space-xs` | `Paper.Space.xs` | `4px` | Between an icon and its words; inside a chip. |
+| space.s | `--space-s` | `Paper.Space.s` | `8px` | Between the parts of a row or a control group. |
+| space.m | `--space-m` | `Paper.Space.m` | `12px` | Inside a row or a small card (a sidebar card). |
+| space.l | `--space-l` | `Paper.Space.l` | `16px` | Inside a card or a toast; between the groups of a pane. |
+| space.xl | `--space-xl` | `Paper.Space.xl` | `20px` | Inside a sheet or a dialog: its edge to its content. |
+| space.xxl | `--space-xxl` | `Paper.Space.xxl` | `24px` | Between the sections of a sheet or a pane. |
+| space.xxxl | `--space-xxxl` | `Paper.Space.xxxl` | `32px` | Around an empty state; the edge of a wide page. |
+| sheet-width.narrow | `--sheet-width-narrow` | `Paper.SheetWidth.narrow` | `420px` | A sheet that asks one thing: a confirmation, a name, one field. |
+| sheet-width.regular | `--sheet-width-regular` | `Paper.SheetWidth.regular` | `520px` | A sheet with a form: set-up, a connector, a new session. |
+| sheet-width.wide | `--sheet-width-wide` | `Paper.SheetWidth.wide` | `640px` | A sheet with a list or a long form: settings pages, a picker of many items. |
+<!-- /design.sh gen -->
+
 ## Depth and focus
 
 The `shadow` and `focus` rows are in the table above: `shadow.floating` for a menu, the
