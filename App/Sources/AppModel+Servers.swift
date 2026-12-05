@@ -164,7 +164,7 @@ extension AppModel {
                         case DaemonAPI.Notification.controlKeptChanged, DaemonAPI.Notification.controlKeptDelivered:
                             await self?.heardKept(note.method, note.params)
                         case DaemonAPI.Notification.controlHostChanged:
-                            self?.heardHostChange(note.params)
+                            await self?.heardHostChange(note.params)
                             await self?.syncControlHosts(control)
                         case DaemonAPI.Notification.controlProvidersChanged:
                             // The Machines header's New Machine on ▸ and its default (#3979), and the
@@ -212,13 +212,15 @@ extension AppModel {
 
     /// `control/hostChanged` shows on the row at once (#8205). The list that follows
     /// can be one asked earlier; `hostNotes` keeps this note's state when it is.
-    func heardHostChange(_ params: JSONValue?) {
+    func heardHostChange(_ params: JSONValue?) async {
         hostCameOnline(params)
         guard let note = HostChange.read(params) else { return }
         hostNotes.heard(host: note.host, state: note.state)
         guard note.state != "removed" else {
-            // A confirmed removal clears its pin, also for a machine after the listed page (#8396).
-            return MachinePins.drop(WindowDefaults.store, host: note.host)
+            MachinePins.drop(WindowDefaults.store, host: note.host)
+            await forgetControlHost(note.host)
+            await localCopy?.removed(note.host)
+            return
         }
         if let row = hosts.controlRows[note.host] {
             let next = HostChange.apply(note, to: row)

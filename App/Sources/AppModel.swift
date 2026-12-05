@@ -4029,17 +4029,24 @@ final class AppModel {
                 }
             }
         }
-        // A host removed from the control plane leaves the window too: its folders and
-        // agents are no longer anybody's to show here (FR-014; they carry on where they are).
-        for id in controlHosts.keys where !others.contains(where: { $0.id == id }) {
-            await controlHosts.removeValue(forKey: id)?.disconnect()
-            work.replaceFolders([], from: id)
-            work.replaceAgents([], from: id)
-            pruneFolderDefaults(of: id, listed: [])
+        let complete = page?.next == nil
+        if complete {
+            let current = Set(others.map(\.id))
+            for id in Set(controlHosts.keys).subtracting(current) {
+                await forgetControlHost(id)
+            }
         }
-        localCopy?.listed(machines: listed.map(\.id))
-        // One page of more removes no pin (#8396): a removal note drops it (`heardHostChange`).
-        MachinePins.keep(WindowDefaults.store, listed: listed.map(\.id), complete: page?.next == nil)
+        localCopy?.listed(machines: listed.map(\.id), complete: complete)
+        MachinePins.keep(WindowDefaults.store, listed: listed.map(\.id), complete: complete)
+    }
+
+    /// A machine removed from the control plane leaves the window too (FR-014).
+    func forgetControlHost(_ id: MachineRef) async {
+        guard id != .mac else { return }
+        await controlHosts.removeValue(forKey: id)?.disconnect()
+        work.replaceFolders([], from: id)
+        work.replaceAgents([], from: id)
+        pruneFolderDefaults(of: id, listed: [])
     }
 
     /// A client for one of the control plane's hosts, connected: first directly over its

@@ -210,6 +210,29 @@ struct LocalCopyTests {
         #expect(await keeper.copy.transcript(of: stays.id) != nil)
     }
 
+    @Test func aPartialListKeepsMachinesOffThePageUntilTheirRemoval() async {
+        let model = AgentsModel()
+        let keeper = LocalCopyKeeper(copy: LocalCopy(folder: folder(), cap: LocalCopy.macCap), work: model)
+        defer { Task { await keeper.forget() } }
+        let onPage = MachineRef(rawValue: "devbox02")
+        let (gone, stays) = (agent("gone"), agent("stays"))
+        for (host, one) in [(devbox, gone), (onPage, stays)] {
+            await keeper.copy.keep(LocalCopy.Machine(host: host, folders: [summary()], agents: [one]))
+            await keeper.copy.keep(transcript(one.id))
+        }
+
+        await keeper.drawMachines()
+        keeper.listed(machines: [onPage], complete: false)
+        #expect(model.holdsFolders(of: devbox))
+        #expect(model.agent(gone.id) != nil)
+        #expect(Set(await keeper.copy.allMachines().map(\.host)) == [onPage, devbox])
+
+        await keeper.removed(devbox)
+        #expect(await keeper.copy.allMachines().map(\.host) == [onPage])
+        #expect(await keeper.copy.transcript(of: gone.id) == nil)
+        #expect(await keeper.copy.transcript(of: stays.id) != nil)
+    }
+
     /// A host let go of while the window is open lists nothing: its file goes.
     @Test func aMachineThatListsNothingIsNotKept() async {
         let copy = LocalCopy(folder: folder(), cap: LocalCopy.macCap)
