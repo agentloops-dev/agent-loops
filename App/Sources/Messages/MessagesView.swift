@@ -163,30 +163,21 @@ struct MessagesView: View {
                     .help(MessagesList.nextHelp)
                     .accessibilityLabel(MessagesList.nextConversation)
             }
-            ToolbarItem(placement: .primaryAction) {
-                if let row = list.open { ConversationWindowButton(row: row, list: list, inToolbar: true) }
-            }
         }
         .modifier(WorkWindows())
     }
 }
 
-/// **Open in New Window** on a conversation (#5482), in its row's menu and in its page's toolbar.
+/// **Open in New Window** in a conversation's row's menu (#5482); its page has none (#7255): Messages' row in the
+/// sidebar has it.
 private struct ConversationWindowButton: View {
     @Environment(\.openWorkWindow) private var openWorkWindow
     let row: MessagesList.Row
     let list: MessagesListState
-    var inToolbar = false
 
     var body: some View {
         if let openWorkWindow {
-            if inToolbar {
-                Button { list.openInWindow(row, openWorkWindow) } label: { Image(toolbarIcon: "macwindow.badge.plus") }
-                    .help(OpenWorkWindow.words)
-                    .accessibilityLabel(OpenWorkWindow.words)
-            } else {
-                Button(OpenWorkWindow.words) { list.openInWindow(row, openWorkWindow) }
-            }
+            Button(OpenWorkWindow.words) { list.openInWindow(row, openWorkWindow) }
         }
     }
 }
