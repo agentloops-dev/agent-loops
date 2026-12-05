@@ -18,7 +18,7 @@ export type LeadCardState =
   | { kind: "none" }
   | { kind: "starting" }
   | { kind: "lead"; lead: WorkLead }
-  | { kind: "failed"; problem: string; before: WorkLead | undefined };
+  | { kind: "failed"; problem: string; before: WorkLead | undefined; deferred?: boolean };
 
 /** The card's state from the last read, when no start is in flight or failed. */
 export function readState(lead: WorkLead | undefined): LeadCardState {
@@ -29,7 +29,18 @@ export function readState(lead: WorkLead | undefined): LeadCardState {
  *  old state with the reason. */
 export function startAnswered(answer: WorkStartLead, before: WorkLead | undefined): LeadCardState {
   if (answer.lead && answer.lead.state !== "ended") return { kind: "lead", lead: answer.lead };
+  if (answer.refusal?.code === "deferred") return { kind: "failed", problem: answer.refusal.message, before, deferred: true };
   return { kind: "failed", problem: answer.refusal?.message ?? "No session was made.", before };
+}
+
+/** The scope is waiting for its machines to import their earlier leads. */
+export function leadImportWait(answer: WorkLeadAnswer | undefined, name: (id: string) => string | undefined): string | undefined {
+  if (!answer || answer.cutover === true) return undefined;
+  const machines = answer.waitingFor ?? [];
+  if (machines.length === 0) return "Waiting for the project's machines to bring their leads in";
+  const names = machines.map((id) => name(id) || id);
+  const owners = new Intl.ListFormat("en").format(names);
+  return `Waiting for ${owners} to bring ${names.length === 1 ? "its" : "their"} leads in`;
 }
 
 /** The card after work/start-lead failed on the link. */
