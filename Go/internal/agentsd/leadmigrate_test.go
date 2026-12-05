@@ -76,6 +76,9 @@ func TestLegacyLeadsImportAndWorkAndAutopilotAgree(t *testing.T) {
 			t.Fatalf("%s: the session does not hold its target: %+v", target.Ref, a.LeadTarget)
 		}
 	}
+	if rev := leadRecord(t, d, dir).Revision; rev != 2 {
+		t.Fatalf("import and cutover made %d writes, want 2", rev)
+	}
 	wantState := map[int]wire.WorkLeadState{70: wire.WorkLeadStateActive, 71: wire.WorkLeadStateQueued, 72: wire.WorkLeadStateActive}
 	for n, target := range targets {
 		if got := readLead(t, d, dir, target); got.State != wantState[n] {
@@ -102,6 +105,9 @@ func TestLegacyLeadsImportAndWorkAndAutopilotAgree(t *testing.T) {
 
 	scope := d.admissionScope(dir)
 	before := leadRecord(t, d, dir).Revision
+	if before != 4 {
+		t.Fatalf("import, cutover, enrollment and scheduling made %d writes, want 4", before)
+	}
 	d.leads.mu.Lock()
 	cutAgain := d.importLegacyLeads(scope)
 	d.leads.mu.Unlock()
