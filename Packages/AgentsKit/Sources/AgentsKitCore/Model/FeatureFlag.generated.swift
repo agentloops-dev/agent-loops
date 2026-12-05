@@ -28,8 +28,6 @@ public enum FeatureFlag: String, CaseIterable, Sendable {
     case storeSizes = "store-sizes"
     /// Work (#6572).
     case work = "work"
-    /// Work in windows (#5480).
-    case workWindows = "work-windows"
 
     /// What Settings calls it.
     public var title: String {
@@ -46,7 +44,6 @@ public enum FeatureFlag: String, CaseIterable, Sendable {
         case .sessionSummary: "Session summary"
         case .storeSizes: "Store sizes"
         case .work: "Work"
-        case .workWindows: "Work in windows"
         }
     }
 
@@ -65,7 +62,6 @@ public enum FeatureFlag: String, CaseIterable, Sendable {
         case .sessionSummary: "On the Mac: a session opens on its summary (what is going on, the goal and plan, the last turn and what waits for you), with the full chat one click away."
         case .storeSizes: "Reports ▸ Store sizes on the web page: how large each data store is, and how much of its limits it uses."
         case .work: "Work in the sidebar: issues, pull requests, releases, deploys and the timeline."
-        case .workWindows: "Open in New Window in the menu of Work's rows in the sidebar and of a row or link (Mac and iPad): a list, an issue, a pull request or a release, and on the Mac Docs, a doc, Messages or a conversation, in a window of its own."
         }
     }
 
@@ -84,7 +80,6 @@ public enum FeatureFlag: String, CaseIterable, Sendable {
         case .sessionSummary: 7318
         case .storeSizes: 6907
         case .work: 6572
-        case .workWindows: 5480
         }
     }
 }

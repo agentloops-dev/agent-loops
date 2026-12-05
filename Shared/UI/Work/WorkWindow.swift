@@ -262,7 +262,7 @@ struct WorkWindowHistoryButtons: ToolbarContent {
 }
 
 /// Opens an item's page in a window of its own, or brings its window forward. In the environment where
-/// the person has Work's windows on (`FeatureFlag.workWindows`) and the device has more than one window.
+/// the device has more than one window.
 struct OpenWorkWindow: Equatable {
     fileprivate let open: OpenWindowAction
 
@@ -294,12 +294,11 @@ extension EnvironmentValues {
 
 /// Gives the Work views inside it `openWorkWindow`.
 struct WorkWindows: ViewModifier {
-    @AppStorage(FeatureFlag.workWindows.key, store: WindowDefaults.store) private var on = false
     @Environment(\.supportsMultipleWindows) private var supportsMultipleWindows
     @Environment(\.openWindow) private var openWindow
 
     func body(content: Content) -> some View {
-        content.environment(\.openWorkWindow, on && supportsMultipleWindows ? OpenWorkWindow(open: openWindow) : nil)
+        content.environment(\.openWorkWindow, supportsMultipleWindows ? OpenWorkWindow(open: openWindow) : nil)
     }
 }
 
