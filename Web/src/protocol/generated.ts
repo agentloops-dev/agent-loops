@@ -5331,6 +5331,11 @@ export interface DocsReading {
  */
 export interface DocsSearch {
   results: DocsSearchResult[];
+  /**
+   * With each in the request (#7079): the docs each word found alone, one list a word, in the order
+   * of the query's words. results is then empty.
+   */
+  each?: DocsSearchWord[];
   sources: DocsSource[];
 }
 
@@ -5343,12 +5348,23 @@ export interface DocsSearchRequest {
   query: string;
   sources?: string[];
   limit?: number;
+  /**
+   * true (#7079): search each word of query alone, in one read of each file, and give the docs of
+   * each word in each, at most limit a word. At most 8 words.
+   */
+  each?: boolean;
 }
 
 /** A doc that docs/search found, with its matches (at most 5). */
 export interface DocsSearchResult {
   doc: Doc;
   matches: DocsMatch[];
+}
+
+/** The docs that one word of a docs/search with each found (#7079), the most matches first. */
+export interface DocsSearchWord {
+  word: string;
+  results: DocsSearchResult[];
 }
 
 /**
@@ -21130,9 +21146,10 @@ export const Shapes: Record<string, { required: readonly string[]; optional: rea
   DocsMatch: { required: ["snippet"], optional: ["line"] },
   DocsReadRequest: { required: ["ref"], optional: ["from", "to", "unchangedSince"] },
   DocsReading: { required: ["doc", "text", "from", "to", "lines"], optional: ["next", "unchanged"] },
-  DocsSearch: { required: ["results", "sources"], optional: [] },
-  DocsSearchRequest: { required: ["query"], optional: ["sources", "limit"] },
+  DocsSearch: { required: ["results", "sources"], optional: ["each"] },
+  DocsSearchRequest: { required: ["query"], optional: ["sources", "limit", "each"] },
   DocsSearchResult: { required: ["doc", "matches"], optional: [] },
+  DocsSearchWord: { required: ["word", "results"], optional: [] },
   DocsServer: { required: ["name", "state"], optional: ["proof", "message"] },
   DocsSource: { required: ["id", "kind", "name", "state"], optional: ["folder", "message"] },
   DomainClaim: { required: ["domain", "provider", "state", "txtName", "txtValue", "sendHere", "require"], optional: ["lastGood", "failingSince", "claimed"] },

@@ -5619,6 +5619,9 @@ type DocsReading struct {
 type DocsSearch struct {
 	Results []DocsSearchResult `json:"results"`
 
+	// With each in the request (#7079): the docs each word found alone, one list a word, in the order of the query's words. results is then empty.
+	Each []DocsSearchWord `json:"each,omitzero"`
+
 	Sources []DocsSource `json:"sources"`
 }
 
@@ -5629,6 +5632,9 @@ type DocsSearchRequest struct {
 	Sources []string `json:"sources,omitzero"`
 
 	Limit *int64 `json:"limit,omitzero"`
+
+	// true (#7079): search each word of query alone, in one read of each file, and give the docs of each word in each, at most limit a word. At most 8 words.
+	Each *bool `json:"each,omitzero"`
 }
 
 // A doc that docs/search found, with its matches (at most 5).
@@ -5636,6 +5642,13 @@ type DocsSearchResult struct {
 	Doc Doc `json:"doc"`
 
 	Matches []DocsMatch `json:"matches"`
+}
+
+// The docs that one word of a docs/search with each found (#7079), the most matches first.
+type DocsSearchWord struct {
+	Word string `json:"word"`
+
+	Results []DocsSearchResult `json:"results"`
 }
 
 // One docs connector in the Docs slot (#3307): its name in mcp.json, and what its one real search found.

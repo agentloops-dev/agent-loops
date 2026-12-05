@@ -745,6 +745,13 @@
             "$ref": "#/definitions/DocsSearchResult"
           }
         },
+        "each": {
+          "type": "array",
+          "description": "With each in the request (#7079): the docs each word found alone, one list a word, in the order of the query's words. results is then empty.",
+          "items": {
+            "$ref": "#/definitions/DocsSearchWord"
+          }
+        },
         "sources": {
           "type": "array",
           "items": {
@@ -773,6 +780,10 @@
         },
         "limit": {
           "type": "integer"
+        },
+        "each": {
+          "type": "boolean",
+          "description": "true (#7079): search each word of query alone, in one read of each file, and give the docs of each word in each, at most limit a word. At most 8 words."
         }
       },
       "required": [
@@ -797,6 +808,26 @@
       "required": [
         "doc",
         "matches"
+      ],
+      "additionalProperties": false
+    },
+    "DocsSearchWord": {
+      "type": "object",
+      "description": "The docs that one word of a docs/search with each found (#7079), the most matches first.",
+      "properties": {
+        "word": {
+          "type": "string"
+        },
+        "results": {
+          "type": "array",
+          "items": {
+            "$ref": "#/definitions/DocsSearchResult"
+          }
+        }
+      },
+      "required": [
+        "word",
+        "results"
       ],
       "additionalProperties": false
     },
