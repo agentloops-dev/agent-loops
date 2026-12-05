@@ -1,6 +1,9 @@
 package agentsd
 
 import (
+	"context"
+	"encoding/json"
+	"fmt"
 	"os"
 	"path/filepath"
 	"slices"
@@ -8,6 +11,7 @@ import (
 	"time"
 
 	"github.com/agentloops-dev/agent-loops/Go/internal/agentsd/store"
+	controlstore "github.com/agentloops-dev/agent-loops/Go/internal/controlplane/store"
 	"github.com/agentloops-dev/agent-loops/Go/internal/leadtargets"
 	"github.com/agentloops-dev/agent-loops/Go/internal/lineage"
 	"github.com/agentloops-dev/agent-loops/Go/wire"
@@ -279,4 +283,102 @@ func TestWorkLaneBoardPagesAndLeads(t *testing.T) {
 	if e := c.callError(t, 42, "work/lane-board", wire.WorkLaneBoardRequest{Project: "p1", PageSize: new(int64(101)), Page: new(int64(1))}); e == nil {
 		t.Fatal("a page of 101 should be refused")
 	}
+}
+
+// A board's leads are one read of the scope's record (#8442): one call to the control plane for
+// a page that fits a lookup-many, and one snapshot for a board of more targets than that, where
+// the old join read the whole record once per MaxLookup targets.
+func TestWorkLaneBoardReadsEachScopeOnce(t *testing.T) {
+	d, c, _, _ := forgeDaemon(t)
+	repo := forgeRepo{"github", "alexec/agents"}
+	var folder string
+	for _, path := range d.folderPaths() {
+		if d.folderRepo(path) == repo {
+			folder = path
+			break
+		}
+	}
+	must(t, os.MkdirAll(filepath.Join(folder, ".agents"), 0o700))
+	must(t, os.WriteFile(filepath.Join(folder, folderConfig), []byte(`{"project":"p1"}`), 0o600))
+	dir := filepath.Join(folder, "docs", "lanes")
+	must(t, os.MkdirAll(dir, 0o700))
+	body := "---\ntype: lane\nref: delivery\nforge: github\nquery: 'repo:alexec/agents is:issue is:open label:delivery'\n" +
+		"order: updated-asc\n---\n# delivery\n\n## Rationale\nShip it.\n"
+	must(t, os.WriteFile(filepath.Join(dir, "delivery.md"), []byte(body), 0o600))
+	now := time.Now()
+	d.pollPlanningDocs(t.Context(), now)
+	st := d.lineage()
+	const members = leadtargets.MaxLookup + 44
+	for n := 1; n <= members; n++ {
+		issue := repo.issue(n)
+		must(t, st.PutSnapshot(lineage.Snapshot{Ref: issue.Ref, Type: issue.Kind, State: "open", UpdatedAt: wire.DateOf(now),
+			Labels: []string{"delivery"}, CreatedAt: new(wire.DateOf(now))}))
+	}
+	lane := repo.node(lineage.KindLane, lineage.KindLane, "delivery").Ref
+
+	// The project's authority is the control plane: a ledger that counts the calls and the reads
+	// of its record.
+	ctx := t.Context()
+	reads := 0
+	ledger := leadtargets.Ledger{Store: readCountingStore{Store: controlstore.NewFolder(t.TempDir()), gets: &reads}, Key: "scope.json"}
+	if cutover, _, err := ledger.MarkImported(ctx, "h"); err != nil || !cutover {
+		t.Fatalf("cutover: %v, %v", cutover, err)
+	}
+	for _, target := range []leadtargets.Target{{Kind: leadtargets.KindLane, Ref: lane}, {Kind: leadtargets.KindIssue, Ref: repo.issue(members).Ref}} {
+		if _, made, err := ledger.Reserve(ctx, "h", target, string(store.NewUUID()), string(store.NewUUID())); err != nil || !made {
+			t.Fatalf("reserve %s: %v, %v", target.Ref, made, err)
+		}
+	}
+	calls := 0
+	ask := askControl(func(ctx context.Context, method string, request any) (json.RawMessage, error) {
+		if method != wire.CallMachineLeadTargets.Name {
+			return nil, fmt.Errorf("unexpected %s", method)
+		}
+		calls++
+		answer, err := ledger.Apply(ctx, "h", request.(leadtargets.Request))
+		if err != nil {
+			return nil, err
+		}
+		return json.Marshal(answer)
+	})
+	d.askControl.Store(&ask)
+	d.joinedControl.Store(true)
+	t.Cleanup(func() { d.joinedControl.Store(false); d.askControl.Store(nil) })
+
+	read := func(r wire.WorkLaneBoardRequest) wire.WorkLaneBoard {
+		t.Helper()
+		calls, reads = 0, 0
+		var board wire.WorkLaneBoard
+		mustUnmarshal(t, c.call(t, 43, "work/lane-board", r), &board)
+		if calls != 1 || reads != 1 || board.LeadsUnavailable != nil || len(board.Lanes) != 1 {
+			t.Fatalf("one call and one read of the record for a board, got %d calls and %d reads: %+v", calls, reads, board.LeadsUnavailable)
+		}
+		return board
+	}
+	// Every member: more targets than one lookup-many takes.
+	all := read(wire.WorkLaneBoardRequest{Project: "p1", Leads: new(true)}).Lanes[0]
+	if len(all.Issues) != members || all.Lead == nil || all.Lead.Target.Ref != lane {
+		t.Fatalf("the whole lane and its lead: %d members, %+v", len(all.Issues), all.Lead)
+	}
+	for i, issue := range all.Issues {
+		if (issue.Ref == repo.issue(members).Ref) != (issue.Lead != nil) {
+			t.Fatalf("member %d (%s) lead: %+v", i, issue.Ref, issue.Lead)
+		}
+	}
+	// A page of 100: a lookup-many.
+	page := read(wire.WorkLaneBoardRequest{Project: "p1", Page: new(int64(1)), PageSize: new(int64(100)), Leads: new(true)}).Lanes[0]
+	if len(page.Issues) != 100 || page.Lead == nil {
+		t.Fatalf("page 1 and the lane lead: %d members, %+v", len(page.Issues), page.Lead)
+	}
+}
+
+// readCountingStore counts the reads of a record.
+type readCountingStore struct {
+	controlstore.Store
+	gets *int
+}
+
+func (s readCountingStore) Get(ctx context.Context, key string) (*controlstore.Object, error) {
+	*s.gets++
+	return s.Store.Get(ctx, key)
 }
