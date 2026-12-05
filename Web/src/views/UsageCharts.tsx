@@ -71,6 +71,9 @@ export function UsageCharts({ metric, history, runtimeName }: {
       {chart.metric === "tokens" && chart.cachedReadTokens > 0 && (
         <p class="quiet small">Plus {tokenWords(chart.cachedReadTokens)} read from cache, not drawn.</p>
       )}
+      {chart.metric === "cost" && chart.estimated > 0 && (
+        <p class="quiet small">Estimated: {usageWords(chart, chart.estimated)} of it is from a model price table, not the runtime’s bill.</p>
+      )}
       {chart.metric === "cost" && chart.unpricedTurns > 0 && (
         <p class="quiet small">At least this much: {chart.unpricedTurns === 1 ? "1 turn" : `${chart.unpricedTurns} turns`} ran on a runtime that reported no price.</p>
       )}

@@ -105,3 +105,61 @@ func TestNamedZone(t *testing.T) {
 		}
 	}
 }
+
+// A turn with tokens and no price is priced from the model price table, marked estimated, and
+// is not a turn without a price (#5524). It does not count against the dollar budget. A model
+// the table lacks stays not priced.
+func TestTokensOnlyTurnIsEstimated(t *testing.T) {
+	t.Parallel()
+
+	root := t.TempDir()
+	d, c := start(t, root)
+	defer d.Shutdown()
+	d.SettingsDir = t.TempDir()
+	codex := seeded(t, d, t.TempDir(), func(a *wire.Agent) {
+		a.RuntimeID = "codex"
+		a.StartOptions.Values["model"] = wire.JSONValue(`"gpt-5-codex/high"`)
+	})
+	unknown := seeded(t, d, t.TempDir(), func(a *wire.Agent) {
+		a.RuntimeID = "cursor"
+		a.StartOptions.Values["model"] = wire.JSONValue(`"no-such-model"`)
+	})
+	read := int64(200_000)
+	// 1M in (200k of it from cache), 100k out: gpt-5-codex is $1.25 in, $0.125 cache read, $10 out a million.
+	d.bankTurnUsage(codex.ID, wire.TurnUsage{TotalTokens: 1_100_000, InputTokens: 1_000_000, OutputTokens: 100_000, CachedReadTokens: &read})
+	d.bankTurnUsage(unknown.ID, wire.TurnUsage{TotalTokens: 10, InputTokens: 5, OutputTokens: 5})
+	want := 0.8*1.25 + 0.2*0.125 + 0.1*10
+
+	var h wire.UsageHistory
+	mustUnmarshal(t, c.call(t, 1, "usage/history", nil), &h)
+	day := h.Days[time.Now().Format("2006-01-02")]
+	got := day["codex"]
+	if !nearUSD(got.Cost["USD"], want) || !nearUSD(got.EstimatedCost["USD"], want) || got.EstimatedTurns == nil || *got.EstimatedTurns != 1 || got.UnpricedTurns != 0 {
+		t.Fatalf("codex: %+v, want $%v estimated", got, want)
+	}
+	if other := day["cursor"]; other.UnpricedTurns != 1 || len(other.Cost) != 0 || other.EstimatedTurns != nil {
+		t.Fatalf("cursor: %+v", other)
+	}
+	// The rows the control plane gets say the same.
+	d.reportMu.Lock()
+	var row wire.UsageRollupRow
+	for _, rows := range d.reportLocked().Hours {
+		for _, r := range rows {
+			if r.Runtime == "codex" {
+				row = r
+			}
+		}
+	}
+	d.reportMu.Unlock()
+	if !nearUSD(row.EstimatedCost["USD"], want) || row.EstimatedTurns == nil || *row.EstimatedTurns != 1 {
+		t.Fatalf("report row: %+v", row)
+	}
+	// Not a dollar budget's spend.
+	var st wire.CostState
+	mustUnmarshal(t, c.call(t, 2, "cost/state", nil), &st)
+	if st.Today["USD"] != 0 {
+		t.Fatalf("spend today %+v", st.Today)
+	}
+}
+
+func nearUSD(a, b float64) bool { return a-b < 1e-9 && b-a < 1e-9 }

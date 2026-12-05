@@ -125,6 +125,8 @@ export function runningWords(m: FleetMachine): string {
 
 export const orgKey = "org";
 export const policyFoot = "A budget is for a calendar month in US dollars, drawn with a forecast on Reports ▸ Spend.";
+/** Console ▸ Report Policy ▸ Seats (#5524). */
+export const seatsFoot = "A seat price a month, per person, for a runtime that reports no price or a flat plan. Reports spread it over the days of each person who used the runtime that month, marked Seat spread.";
 export const notSaved = "Not saved. Your changes stay here until you save or revert them.";
 
 /** A budget as typed: "250", "1,200.50", "$90"; null for anything else; 0 for nothing. */

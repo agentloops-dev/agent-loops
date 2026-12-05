@@ -17,6 +17,7 @@ import (
 	"github.com/agentloops-dev/agent-loops/Go/internal/agentsd/diskjson"
 	"github.com/agentloops-dev/agent-loops/Go/internal/agentsd/store"
 	"github.com/agentloops-dev/agent-loops/Go/internal/boundmap"
+	"github.com/agentloops-dev/agent-loops/Go/internal/modelprices"
 	"github.com/agentloops-dev/agent-loops/Go/wire"
 )
 
@@ -239,7 +240,37 @@ func sumUsage(b, add wire.UsageBucket) wire.UsageBucket {
 	b.CachedWriteTokens += add.CachedWriteTokens
 	b.Turns += add.Turns
 	b.UnpricedTurns += add.UnpricedTurns
+	b.EstimatedCost = addEstimated(b.EstimatedCost, add.EstimatedCost)
+	b.EstimatedTurns = addCount(b.EstimatedTurns, add.EstimatedTurns)
 	return b
+}
+
+// addEstimated is the estimated part of two sums of cost (#5524), in a map of its own; nil
+// when neither has one.
+func addEstimated(to, add map[string]float64) map[string]float64 {
+	if len(add) == 0 {
+		return to
+	}
+	out := maps.Clone(to)
+	if out == nil {
+		out = map[string]float64{}
+	}
+	for c, v := range add {
+		boundmap.AddMoney(out, c, v)
+	}
+	return out
+}
+
+// addCount is two optional counts added; nil when neither is.
+func addCount(to, add *int64) *int64 {
+	if add == nil {
+		return to
+	}
+	n := *add
+	if to != nil {
+		n += *to
+	}
+	return &n
 }
 
 func (d *Daemon) recordUsageLocked(runtime string, add wire.UsageBucket) {
@@ -399,6 +430,41 @@ func limitTokens(u wire.TurnUsage) int64 {
 	return max(0, fresh+u.OutputTokens)
 }
 
+// estimateTurnUSD is a turn's tokens at its model's list price (#5524), in US dollars:
+// fresh input, cache reads and writes, and output with thoughts when the runtime counts them
+// apart. False when the model is not in the table or the turn has no tokens. It is not
+// counted against a dollar budget (spend.json): a budget counts what a runtime reports, and
+// the token budget holds a runtime that reports none (spec 998).
+func estimateTurnUSD(model string, u wire.TurnUsage) (float64, bool) {
+	p, ok := modelprices.Lookup(model)
+	if !ok {
+		return 0, false
+	}
+	read, write, thought := int64(0), int64(0), int64(0)
+	if u.CachedReadTokens != nil {
+		read = *u.CachedReadTokens
+	}
+	if u.CachedWriteTokens != nil {
+		write = *u.CachedWriteTokens
+	}
+	if u.ThoughtTokens != nil {
+		thought = *u.ThoughtTokens
+	}
+	// Input counts the cache reads when the total says so, as limitTokens reads it.
+	fresh := u.InputTokens
+	if read > 0 && read <= u.InputTokens && (u.TotalTokens == u.InputTokens+u.OutputTokens || u.TotalTokens == u.InputTokens+u.OutputTokens+thought) {
+		fresh = u.InputTokens - read
+	}
+	output := u.OutputTokens
+	if thought > 0 && u.TotalTokens == u.InputTokens+u.OutputTokens+thought {
+		output += thought
+	}
+	if fresh+read+write+output <= 0 {
+		return 0, false
+	}
+	return p.USD(fresh, read, write, output), true
+}
+
 // bankTurnUsage is finishTurn's banking: the turn's tokens on the agent, the day and the
 // charts.
 func (d *Daemon) bankTurnUsage(id wire.UUID, u wire.TurnUsage) {
@@ -424,13 +490,24 @@ func (d *Daemon) bankTurnUsage(id wire.UUID, u wire.TurnUsage) {
 	if u.CachedWriteTokens != nil {
 		b.CachedWriteTokens = *u.CachedWriteTokens
 	}
+	var estimated *int64
 	if !priced {
-		b.UnpricedTurns = 1
+		// Tokens and no price (Codex, OpenCode, Copilot): the model's list price, marked
+		// Estimated (#5524). A model the table lacks stays not priced.
+		if usd, ok := estimateTurnUSD(agentModel(a), u); ok {
+			b.Cost["USD"] = usd
+			b.EstimatedCost = map[string]float64{"USD": usd}
+			one := int64(1)
+			b.EstimatedTurns, estimated = &one, &one
+		} else {
+			b.UnpricedTurns = 1
+		}
 	}
 	d.recordUsageLocked(a.RuntimeID, b)
 	d.addReport(a, a.RuntimeID, time.Now(), wire.UsageRollupRow{Route: u.Route, Cost: b.Cost, InputTokens: b.InputTokens,
 		OutputTokens: b.OutputTokens, ThoughtTokens: b.ThoughtTokens, CachedReadTokens: b.CachedReadTokens,
-		CachedWriteTokens: b.CachedWriteTokens, Turns: b.Turns, UnpricedTurns: b.UnpricedTurns, LimitTokens: &counted})
+		CachedWriteTokens: b.CachedWriteTokens, Turns: b.Turns, UnpricedTurns: b.UnpricedTurns, LimitTokens: &counted,
+		EstimatedCost: b.EstimatedCost, EstimatedTurns: estimated})
 	d.costMu.Unlock()
 	d.bankWork(a, wire.LineageCost{Cost: map[string]float64{}, InputTokens: b.InputTokens, OutputTokens: b.OutputTokens,
 		LimitTokens: &counted, Turns: 1})
