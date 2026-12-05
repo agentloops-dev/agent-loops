@@ -193,18 +193,8 @@ private struct Note: View {
     let words: String
 
     var body: some View {
-        VStack(spacing: 6) {
-            Image(icon: symbol)
-                .appText(.title)
-                .foregroundStyle(.tertiary)
-            Text(title)
-                .appText(.reading).fontWeight(.semibold)
-            Text(words)
-                .appText(.supporting)
-                .foregroundStyle(.secondary)
-                .multilineTextAlignment(.center)
-        }
-        .padding(24)
+        ContentUnavailableView(title, icon: symbol,
+                               description: Text(words))
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         .background(Paper.ground)
     }

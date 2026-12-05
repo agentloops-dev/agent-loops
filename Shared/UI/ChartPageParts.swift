@@ -48,8 +48,7 @@ struct RepositoryPicker: View {
 
 struct ChartEmpty: View {
     var body: some View {
-        Text("No pull requests landed in this range.")
-            .foregroundStyle(.secondary)
+        ContentUnavailableView("No pull requests landed in this range.", icon: "chart.bar")
             .frame(maxWidth: .infinity, minHeight: 160)
     }
 }
@@ -148,9 +147,7 @@ struct ChartLoadingOrFailure<Content: View>: View {
         if hasHistory {
             content
         } else if failed {
-            ContentUnavailableView {
-                Label(message, icon: "exclamationmark.triangle")
-            } actions: {
+            ContentUnavailableView(message, icon: "exclamationmark.triangle") {
                 Button(WorkLook.tryAgain, action: retry).buttonStyle(.paper)
             }
             .frame(maxWidth: .infinity, minHeight: 200)

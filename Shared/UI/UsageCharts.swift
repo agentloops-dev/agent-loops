@@ -17,6 +17,8 @@ struct UsageChartsSection<Refresh: Equatable>: View {
     var shown: Binding<UsageChart.Range>?
     /// When the page's other part was read (Cost's and Tokens' day, #5144): the line says the older.
     var alsoRead: Date?
+    /// The page already explains why its totals are empty.
+    var showsEmptyRange = true
 
     @State private var history: UsageHistory?
     /// When `history` was read (#5144).
@@ -40,7 +42,8 @@ struct UsageChartsSection<Refresh: Equatable>: View {
             .pickerStyle(.segmented)
             .labelsHidden()
             if let history {
-                UsageChartBody(chart: UsageChart(history, range: range, metric: metric), picked: $picked)
+                UsageChartBody(chart: UsageChart(history, range: range, metric: metric),
+                               showsEmptyRange: showsEmptyRange, picked: $picked)
             } else {
                 ProgressView().frame(maxWidth: .infinity, minHeight: 200)
             }
@@ -57,6 +60,7 @@ struct UsageChartsSection<Refresh: Equatable>: View {
 
 private struct UsageChartBody: View {
     let chart: UsageChart
+    let showsEmptyRange: Bool
     @Binding var picked: Date?
 
     private var pickedBar: UsageChart.Bar? {
@@ -66,12 +70,14 @@ private struct UsageChartBody: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
-            headline
             if chart.isEmpty {
-                Text(chart.metric == .cost ? "Nothing was spent in this range." : "No tokens were used in this range.")
-                    .foregroundStyle(.secondary)
-                    .frame(maxWidth: .infinity, minHeight: 160)
+                if showsEmptyRange {
+                    ContentUnavailableView(chart.metric == .cost ? "Nothing was spent in this range." : "No tokens were used in this range.",
+                                           icon: chart.metric == .cost ? "dollarsign.circle" : "chart.bar")
+                        .frame(maxWidth: .infinity, minHeight: 160)
+                }
             } else {
+                headline
                 bars
                 shares
             }

@@ -26,8 +26,7 @@ struct ResourcesSettingsView: View {
         Form {
             Section {
                 if declared.isEmpty {
-                    Text("Nothing declared yet.")
-                        .foregroundStyle(.secondary)
+                    ContentUnavailableView("Nothing declared yet.", icon: SettingsPane.resources.symbol)
                 }
                 ForEach(declared) { resource in
                     DeclaredRow(resource: resource,

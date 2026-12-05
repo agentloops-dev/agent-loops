@@ -212,9 +212,7 @@ private struct ArchivedNoMatch: View {
     let clear: () -> Void
 
     var body: some View {
-        ContentUnavailableView {
-            Label(title, icon: "magnifyingglass")
-        } actions: {
+        ContentUnavailableView(title, icon: "magnifyingglass") {
             Button("Clear", action: clear)
         }
     }

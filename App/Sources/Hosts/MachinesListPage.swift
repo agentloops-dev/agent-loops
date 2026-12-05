@@ -288,9 +288,7 @@ struct MachinesListPage: View {
                 if readAt == nil {
                     Text("Loading…").appText(.supporting).foregroundStyle(.secondary)
                 } else {
-                    ContentUnavailableView {
-                        Label(choice.narrowed ? "No machines match" : "No machines", icon: "desktopcomputer")
-                    } actions: {
+                    ContentUnavailableView(choice.narrowed ? "No machines match" : "No machines", icon: "desktopcomputer") {
                         if choice.narrowed {
                             Button("Clear Filters") { choice = choice.cleared }
                         }

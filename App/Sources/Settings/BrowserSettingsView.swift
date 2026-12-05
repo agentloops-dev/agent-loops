@@ -36,7 +36,7 @@ struct BrowserSettingsView: View {
                     if let problem = state.problem {
                         Text(problem).foregroundStyle(.secondary)
                     } else if state.sites.isEmpty {
-                        Text(BrowserSettingsWords.noSites).foregroundStyle(.secondary)
+                        ContentUnavailableView(BrowserSettingsWords.noSites, icon: BrowserSettingsWords.symbol)
                     }
                     ForEach(state.sites) { site in
                         LabeledContent {
@@ -56,7 +56,7 @@ struct BrowserSettingsView: View {
                         }
                     }
                 } else if loaded {
-                    Text(BrowserSettingsWords.notDownloaded).foregroundStyle(.secondary)
+                    ContentUnavailableView(BrowserSettingsWords.notDownloaded, icon: BrowserSettingsWords.symbol)
                 } else {
                     ProgressView().controlSize(.small)
                 }

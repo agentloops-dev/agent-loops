@@ -172,20 +172,8 @@ struct SidebarView: View {
 /// What the sidebar says when there is no agent to show. Not five blank panes (FR-007).
 private struct NoAgent: View {
     var body: some View {
-        VStack(spacing: 8) {
-            // Deliberately not the sidebar glyph: that one means the control in the
-            // toolbar, and repeating it here reads as a button that does nothing.
-            Image(icon: "square.dashed")
-                .appText(.title)
-                .foregroundStyle(.tertiary)
-            Text("No agent chosen")
-                .appText(.reading).fontWeight(.semibold)
-            Text("Start an agent, or pick one from the list, and its folder, a shell in that folder, and what it hands over all appear here.")
-                .appText(.supporting)
-                .foregroundStyle(.secondary)
-                .multilineTextAlignment(.center)
-        }
-        .padding(24)
+        ContentUnavailableView("No agent chosen", icon: "square.dashed",
+                               description: Text("Start an agent, or pick one from the list, and its folder, a shell in that folder, and what it hands over all appear here."))
         .frame(maxWidth: .infinity, maxHeight: .infinity)
     }
 }

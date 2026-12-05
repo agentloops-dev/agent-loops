@@ -204,12 +204,10 @@ struct SecretsPageView<Source: LocalSecretsSource>: View {
 
     @ViewBuilder private func emptyList(_ items: [SecretsPage.Item]) -> some View {
         if items.isEmpty {
-            Text(SecretsPage.none).appText(.supporting).foregroundStyle(.secondary)
-                .fixedSize(horizontal: false, vertical: true)
+            ContentUnavailableView(SecretsPage.none, icon: "key")
                 .selectionDisabled()
         } else if !search.isEmpty {
-            VStack(alignment: .leading, spacing: 6) {
-                Text(SecretsPage.noMatch(search)).appText(.supporting).foregroundStyle(.secondary)
+            ContentUnavailableView(SecretsPage.noMatch(search), icon: "magnifyingglass") {
                 Button(SecretsPage.clearSearch) { search = "" }
             }
             .selectionDisabled()
