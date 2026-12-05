@@ -179,7 +179,7 @@ func TestRestartsAfterThePickedUpTurnBeganStillPickItUp(t *testing.T) {
 		var count int64
 		select {
 		case count = <-seen:
-		case <-time.After(30 * time.Second):
+		case <-afterLimit(t):
 			t.Fatalf("restart %d: not picked up: %q", round, notes(d, id))
 		}
 		if count != 0 {
