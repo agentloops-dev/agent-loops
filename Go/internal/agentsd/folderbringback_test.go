@@ -13,7 +13,6 @@ import (
 
 	"github.com/agentloops-dev/agent-loops/Go/internal/agentsd/store"
 	"github.com/agentloops-dev/agent-loops/Go/internal/controllink"
-	"github.com/agentloops-dev/agent-loops/Go/internal/flaky"
 	"github.com/agentloops-dev/agent-loops/Go/wire"
 )
 
@@ -22,21 +21,34 @@ import (
 // bringBack/changed; a window that connects mid-way finds it with folders/bringingBack. An
 // offline machine, or a branch it does not have, refuses at once, and nothing comes.
 
-// nextBringBack is the next bringBack/changed c hears, or nil after wait.
+// nextBringBack is the next bringBack/changed c hears, or nil after wait. It takes first
+// those that the last call read past (#7341): the bring-back's job tells how far it is while
+// folders/bringBackFrom answers, so a part's notification can come before the answer. Read
+// only from c.out, that one was lost, and with the last part held no other came.
 func nextBringBack(c *conn, wait time.Duration) *wire.BringBackNotification {
+	bringBack := func(m message) *wire.BringBackNotification {
+		var n wire.BringBackNotification
+		if m.Method != wire.NotifyBringBackChanged.Name || json.Unmarshal(m.Params, &n) != nil {
+			return nil
+		}
+		return &n
+	}
+	for m, some := c.nextHeard(); some; m, some = c.nextHeard() {
+		if n := bringBack(m); n != nil {
+			return n
+		}
+	}
 	deadline := time.After(wait)
 	for {
 		select {
 		case line := <-c.out:
 			var m message
-			if json.Unmarshal([]byte(line), &m) != nil || m.Method != wire.NotifyBringBackChanged.Name {
+			if json.Unmarshal([]byte(line), &m) != nil {
 				continue
 			}
-			var n wire.BringBackNotification
-			if json.Unmarshal(m.Params, &n) != nil {
-				continue
+			if n := bringBack(m); n != nil {
+				return n
 			}
-			return &n
 		case <-deadline:
 			return nil
 		}
@@ -140,7 +152,6 @@ func waitBringBackFinished(t *testing.T, c *conn, last *wire.BringBackNotificati
 }
 
 func TestFoldersBringBackFromBringsOnItsOwn(t *testing.T) {
-	flaky.UnderLoad(t, "#7341")
 	t.Parallel()
 
 	d, c := start(t, t.TempDir())
