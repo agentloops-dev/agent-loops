@@ -28,6 +28,20 @@ public enum ActivityWords {
         return "Last activity \(ago(minutes)) · started \(ago(age))"
     }
 
+    /// When a session last did anything: the one moment its row's corner (`short`) and its
+    /// chat's foot (`quiet`) both say, so the two never disagree (#8545). The agent's own
+    /// record, not the last entry of a transcript page, which only the open chat has.
+    /// The page has its own copy (`lastActivity` in `Web/src/model/activity.ts`).
+    public static func lastActivity(of agent: Agent) -> Date { agent.lastActivityAt }
+
+    /// When the chat's foot says it went quiet (`quiet`): `lastActivity(of:)`, or nil while
+    /// the agent is at work or starting, where the foot says so already (#1564), and while
+    /// something else (a coming-back line, the Now card, #5033) has the foot.
+    public static func quietSince(_ agent: Agent, footTaken: Bool) -> Date? {
+        guard !footTaken, agent.state != .running, agent.state != .starting else { return nil }
+        return lastActivity(of: agent)
+    }
+
     /// Whole minutes as a time ago, rounded down to the largest unit: "5 minutes ago",
     /// "1 hour ago", "3 days ago".
     static func ago(_ minutes: Int) -> String {

@@ -16,10 +16,9 @@ import { drawsUnread, folderPath } from "../model/groups";
 import { archiveDetail, archiveLine, archiveMark } from "../model/archiveWords";
 import { fileToSeeLine, reportLine } from "../model/fileToSeeWords";
 import { needsYouLine, queuedLine, rowStatus, type StatusShape } from "../model/status";
-import { fromWireDate } from "../protocol/dates";
 import { Telling } from "./Telling";
 import { folderIsMissing, folderPath as missingFolderPath, missingFolderLabel } from "../model/missingFolder";
-import { shortAgo } from "../model/activity";
+import { lastActivity, shortAgo } from "../model/activity";
 import { FilterChip } from "./Labels";
 import { runningTool, runningToolLabel, sessionMark, type SessionMark } from "../model/sidebar";
 import { isMuted, muteMark, mutedHelp, mutedWords } from "../model/mute";
@@ -233,7 +232,7 @@ export function SessionRow({ agent, chosen, onPick, going, extras, inSidebar = f
   const fileToSee = fileToSeeLine(agent);
   const report = reportLine(agent);
   const reason = needsYouLine(agent, extras?.question, extras?.comingBack);
-  const activity = fromWireDate(agent.lastActivityAt);
+  const activity = lastActivity(agent);
   const labels = agent.labels ?? [];
   return (
     <button class={`row session${chosen ? " chosen" : ""}`} aria-current={chosen} onClick={onPick}>
