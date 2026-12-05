@@ -227,7 +227,7 @@ jobs:
         timeout-minutes: 5
         run: |
           scripts/pnpm.sh install --frozen-lockfile
-          scripts/pnpm.sh audit signatures
+          scripts/ci-pnpm-signatures.sh
       # The pinned linters on the PATH, as ci.yml's go job puts them there (#5890): on Linux
       # scripts/lint.sh runs only a linter on the PATH, so without this step every lint target
       # fails here and is filed as an input that nobody declared. On macOS lint.sh gets them.
