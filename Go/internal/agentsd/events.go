@@ -811,6 +811,21 @@ var endedSummary = map[wire.EndedReason]string{
 	wire.EndedReasonStoppedByAdmin: "Stopped by an admin in the Console",
 }
 
+// agentEndingSummary is Agent.endingSummary: endedSummary, except that a runtime error says
+// what the runtime said, "Runtime error: Authentication required" (#8308).
+func agentEndingSummary(a *wire.Agent) (string, bool) {
+	if a == nil || a.EndedReason == nil {
+		return "", false
+	}
+	if *a.EndedReason == wire.EndedReasonRuntimeError && a.EndedMessage != nil {
+		if said := strings.TrimSpace(*a.EndedMessage); said != "" {
+			return "Runtime error: " + said, true
+		}
+	}
+	s, ok := endedSummary[*a.EndedReason]
+	return s, ok
+}
+
 // endedCode is EndedReason.code: allowanceSpent → allowance_spent.
 func endedCode(r wire.EndedReason) string {
 	var b strings.Builder

@@ -253,6 +253,9 @@ type Agent struct {
 
 	EndedReason *EndedReason `json:"endedReason,omitzero"`
 
+	// What the runtime said when its error ended the turn (#8308): the structured message of its error, beside endedReason runtimeError, shown as 'Runtime error: <message>'. Absent when the runtime gave none, and cleared when a new turn starts.
+	EndedMessage *string `json:"endedMessage,omitzero"`
+
 	ArchivedReason *AgentArchivedReason `json:"archivedReason,omitzero"`
 
 	Usage *Usage `json:"usage,omitzero"`

@@ -96,7 +96,10 @@ type live struct {
 	// runtime reported (limits.go); lastSent the turn's prompt, sent again after a rate
 	// limit as resend, which is not recorded twice; rateLimitStreak and rateLimitAttempts
 	// this chat's rate limits; stops counts the person's stops, which end a retry's wait.
-	failure           *sessionFailure
+	failure *sessionFailure
+	// endedMessage is what the runtime's error said, for the agent's endedMessage when
+	// this turn ends with runtimeError (#8308); end takes it.
+	endedMessage      string
 	rateLimit         *wire.RateLimitInfo
 	lastSent          *wire.QueuedPrompt
 	resend            wire.UUID
@@ -1257,7 +1260,11 @@ func (l *live) endFailedPrompt(ctx context.Context, a *wire.Agent, s *acp.Sessio
 		d.end(l, wire.AgentStateStopped, wire.EndedReasonSignInRefused)
 		return false
 	}
-	d.record(l.id, notice("error", "The turn failed", err.Error()))
+	said := runtimeErrorWords(err)
+	d.record(l.id, notice("error", "The turn failed", turnFailedDetail(err, said)))
+	l.mu.Lock()
+	l.endedMessage = said
+	l.mu.Unlock()
 	select {
 	case <-s.Done():
 		d.end(l, wire.AgentStateStopped, wire.EndedReasonProcessDied)
@@ -1265,6 +1272,38 @@ func (l *live) endFailedPrompt(ctx context.Context, a *wire.Agent, s *acp.Sessio
 		d.end(l, wire.AgentStateStopped, wire.EndedReasonRuntimeError)
 	}
 	return true
+}
+
+// runtimeErrorWords is what a failed prompt's error says to a person (#8308): the ACP
+// error's own message ("Authentication required"), without its code or its data, which
+// can hold raw diagnostics; one line, its tokens cut out. Empty when it has none.
+func runtimeErrorWords(err error) string {
+	var re *sdk.RequestError
+	if !errors.As(err, &re) {
+		return ""
+	}
+	line, _, _ := strings.Cut(strings.TrimSpace(re.Message), "\n")
+	line = strings.TrimSpace(redact.Text(line))
+	if r := []rune(line); len(r) > runtimeErrorWordsMost {
+		line = strings.TrimSpace(string(r[:runtimeErrorWordsMost-1])) + "…"
+	}
+	return line
+}
+
+// runtimeErrorWordsMost is the longest message runtimeErrorWords keeps, in characters.
+const runtimeErrorWordsMost = 200
+
+// turnFailedDetail is the line under "The turn failed": what the runtime said, else, for
+// an ACP error with no message, its code, else the error as Go says it (#8308).
+func turnFailedDetail(err error, said string) string {
+	if said != "" {
+		return said
+	}
+	var re *sdk.RequestError
+	if errors.As(err, &re) {
+		return fmt.Sprintf("The runtime gave no message (error %d).", re.Code)
+	}
+	return redact.Text(err.Error())
 }
 
 // recordTurnUsage records the turn's tokens, the runtime's and the relay's, and banks
@@ -1448,7 +1487,7 @@ func (d *Daemon) moveState(id wire.UUID, s wire.AgentState, from *wire.AgentStat
 		changed, started = true, a.State == wire.AgentStateStarting && s == wire.AgentStateRunning
 		answered := a.State == wire.AgentStateWaitingOnUser
 		a.State = s
-		a.EndedReason = nil
+		a.EndedReason, a.EndedMessage = nil, nil
 		a.ArchivedReason = nil
 		if s == wire.AgentStateRunning && !answered {
 			a.Report = nil
@@ -1473,6 +1512,8 @@ func (d *Daemon) end(l *live, s wire.AgentState, why wire.EndedReason) {
 	last, reported, showedFile, held, sent := l.lastMessage.String(), l.reported, l.showedFile, l.heldBlock, l.lastSent
 	l.heldBlock = nil
 	l.kicksAtEnd = l.kicks
+	said := l.endedMessage
+	l.endedMessage = ""
 	l.mu.Unlock()
 	d.noteDocLinks(l.id, last)
 	// The report says the last message as the transcript does: whole, so a token in it,
@@ -1506,6 +1547,10 @@ func (d *Daemon) end(l *live, s wire.AgentState, why wire.EndedReason) {
 	// not said. A save that failed goes on as before.
 	if d.change(l.id, func(a *wire.Agent) {
 		a.State, a.EndedReason, a.RunningTool = s, reason(why), nil
+		a.EndedMessage = nil
+		if why == wire.EndedReasonRuntimeError && said != "" {
+			a.EndedMessage = &said
+		}
 		if why != wire.EndedReasonDaemonGone {
 			a.RestartPickUps = nil // any ending but the daemon's going clears the count
 		}

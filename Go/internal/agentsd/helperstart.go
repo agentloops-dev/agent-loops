@@ -841,10 +841,8 @@ func helperStatus(a *wire.Agent, queue []wire.Agent) string {
 		return "finished" + said
 	case wire.AgentStateStopped:
 		why := ""
-		if a.EndedReason != nil {
-			if s, ok := endedSummary[*a.EndedReason]; ok {
-				why = " (" + strings.ToLower(s) + ")"
-			}
+		if s, ok := agentEndingSummary(a); ok {
+			why = " (" + strings.ToLower(s) + ")"
 		}
 		return "stopped" + why + said
 	}

@@ -102,7 +102,7 @@ struct AgentRow: View {
                        outcome: agent.report?.outcome,
                        isWaiting: agent.isWaiting,
                        isUnaccountedFor: agent.endingIsUnaccountedFor,
-                       ending: agent.endedReason?.summary,
+                       ending: agent.endingSummary,
                        endedReason: agent.endedReason,
                        isUnread: agent.isUnread,
                        isWaitingForPerson: agent.isWaitingForPerson,

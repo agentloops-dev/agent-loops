@@ -54,10 +54,8 @@ func (d *Daemon) hasEnded(a *wire.Agent) string {
 	case wire.AgentStateArchived:
 		return "archived"
 	case wire.AgentStateStopped:
-		if a.EndedReason != nil {
-			if s, ok := endedSummary[*a.EndedReason]; ok {
-				return strings.ToLower(s)
-			}
+		if s, ok := agentEndingSummary(a); ok {
+			return strings.ToLower(s)
 		}
 		return "stopped"
 	}

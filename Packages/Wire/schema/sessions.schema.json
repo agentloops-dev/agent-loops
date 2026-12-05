@@ -125,6 +125,10 @@
         "endedReason": {
           "$ref": "#/definitions/EndedReason"
         },
+        "endedMessage": {
+          "description": "What the runtime said when its error ended the turn (#8308): the structured message of its error, beside endedReason runtimeError, shown as 'Runtime error: <message>'. Absent when the runtime gave none, and cleared when a new turn starts.",
+          "type": "string"
+        },
         "archivedReason": {
           "$ref": "#/definitions/AgentArchivedReason"
         },
