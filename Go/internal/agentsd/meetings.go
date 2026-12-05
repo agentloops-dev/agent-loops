@@ -174,16 +174,7 @@ func (d *Daemon) sayMeeting(id wire.UUID, notes *wire.MeetingNotes, items []wire
 }
 
 func (d *Daemon) readMeeting(id wire.UUID) (wire.MeetingRead, error) {
-	m, err := d.meetings().Meeting(id)
-	if err != nil {
-		return wire.MeetingRead{}, err
-	}
-	notes, err := d.meetings().Notes(id)
-	if err != nil {
-		return wire.MeetingRead{}, err
-	}
-	items, err := d.meetings().ActionItems(id)
-	return wire.MeetingRead{Meeting: m, Notes: notes, ActionItems: items}, err
+	return d.meetings().Read(id)
 }
 
 // startMeeting makes the meeting's session in the folder, with the meeting's starter prompt,

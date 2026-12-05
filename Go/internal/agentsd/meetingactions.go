@@ -17,33 +17,16 @@ import (
 const meetingActionDelay = 90 * time.Second
 
 func (d *Daemon) restoreMeetingActions() {
-	for cursor := ""; ; {
-		page, err := d.meetings().List(cursor, store.MeetingsPage)
-		if err != nil {
-			log.Printf("restore meeting actions: %v", err)
-			return
+	items, err := d.meetings().PendingActions()
+	if err != nil {
+		log.Printf("restore meeting actions: %v", err)
+	}
+	for _, item := range items {
+		var after time.Duration
+		if item.State == wire.MeetingActionItemStateProposed {
+			after = item.FileAfter.Time().Sub(nowFunc())
 		}
-		for _, m := range page.Meetings {
-			items, err := d.meetings().ActionItems(m.ID)
-			if err != nil {
-				log.Printf("restore meeting actions: %v", err)
-				continue
-			}
-			for _, item := range items {
-				switch item.State {
-				case wire.MeetingActionItemStateProposed:
-					if item.FileAfter != nil && item.FilingError == nil {
-						d.scheduleMeetingAction(item, item.FileAfter.Time().Sub(nowFunc()))
-					}
-				case wire.MeetingActionItemStateFiling, wire.MeetingActionItemStateCanceling:
-					d.scheduleMeetingAction(item, 0)
-				}
-			}
-		}
-		if page.Cursor == nil {
-			return
-		}
-		cursor = *page.Cursor
+		d.scheduleMeetingAction(item, after)
 	}
 }
 
