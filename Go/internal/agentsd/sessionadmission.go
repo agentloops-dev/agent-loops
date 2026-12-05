@@ -655,6 +655,7 @@ func (d *Daemon) syncAdmission() {
 	for _, folder := range folders {
 		d.syncAdmissionFolder(folder)
 	}
+	d.sendAdmissionCancels()
 	for _, start := range d.admissionPendingStarts() {
 		if d.going() {
 			return

@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"github.com/agentloops-dev/agent-loops/Go/internal/controllink"
+	"os"
 	"strings"
 	"testing"
 	"time"
@@ -214,6 +215,103 @@ func TestOpeningAQueuedStartShowsItQueued(t *testing.T) {
 	}
 	if e := c.callError(t, 8, "agents/turns", map[string]any{"agentID": second, "limit": 3}); e == nil || e.Code != CodeNoSuchAgent {
 		t.Fatalf("a cancelled start is no agent: %+v", e)
+	}
+}
+
+// Archive, Stop and Delete on a start that waits for a place cancel it, from a person's
+// client and from the agent that started it (stop_session, archive_session): its row goes,
+// and it never runs (#8344). A cancel the control plane cannot answer is kept, and the
+// ledger is told on the next pass.
+func TestArchivingAQueuedStartCancelsIt(t *testing.T) {
+	fakeRuntimes(t)
+	fakeCapacity(t)
+	d, c := start(t, t.TempDir())
+	defer d.Shutdown()
+	dir := folder(t, c, 1)
+	c.call(t, 2, "policy/setFolder", map[string]any{"folder": "file://" + dir + "/", "rules": map[string]any{
+		"helpers": map[string]any{"mostRunning": 1, "mostNotArchived": 8, "mostQueued": 6},
+	}})
+	_, err := d.configureAdmission(dir, sessionadmission.Limits{})
+	must(t, err)
+	d.syncAdmissionFolder(dir)
+	first := startAgent(t, c, 3, dir, "wait for me")
+	waitFor(t, "the first working turn", func() bool {
+		a := d.Store.Agent(first)
+		return a != nil && a.State == wire.AgentStateRunning
+	})
+	queued := map[string]wire.UUID{}
+	for _, name := range []string{"archive", "stop", "delete", "stop_session", "archive_session", "offline"} {
+		queued[name] = queueHelperStart(t, d, first, "queued to "+name)
+		if d.findAdmissionStart(queued[name]) == nil {
+			t.Fatalf("%s: the start must wait for a place", name)
+		}
+	}
+	listed := func() map[wire.UUID]bool {
+		var rows []wire.Agent
+		must(t, json.Unmarshal(c.call(t, 4, "agents/list", map[string]any{}), &rows))
+		ids := map[wire.UUID]bool{}
+		for _, row := range rows {
+			ids[row.ID] = true
+		}
+		return ids
+	}
+	gone := func(name string) {
+		t.Helper()
+		if d.findAdmissionStart(queued[name]) != nil || listed()[queued[name]] {
+			t.Fatalf("%s: the queued start is still there", name)
+		}
+	}
+	c.call(t, 5, "agents/archive", map[string]any{"agentID": queued["archive"]})
+	gone("archive")
+	c.call(t, 6, "agents/stop", map[string]any{"agentID": queued["stop"]})
+	gone("stop")
+	c.call(t, 7, "agents/delete", map[string]any{"agentID": queued["delete"]})
+	gone("delete")
+
+	m := appClient(t, d, first)
+	m.post("initialize", map[string]any{}, 1)
+	for i, name := range []string{"stop_session", "archive_session"} {
+		text := m.mustTool(t, 10+i, name, map[string]any{"id": string(queued[name]), "reason": "not needed"})
+		if !strings.HasPrefix(text, "Cancelled the start of ") {
+			t.Fatalf("%s: %s", name, text)
+		}
+		gone(name)
+	}
+
+	// The control plane does not answer: the start goes here at once, and the ledger hears
+	// of it on the next pass.
+	offline := queued["offline"]
+	scope := d.admissionScope(dir)
+	d.admission.mu.Lock()
+	err = d.keepAdmissionCancel(offline)
+	d.admission.mu.Unlock()
+	must(t, err)
+	gone("offline")
+	answer, err := d.admissionCall(scope, sessionadmission.Request{Operation: sessionadmission.Snapshot})
+	must(t, err)
+	if _, ok := answer.Starts[string(offline)]; !ok {
+		t.Fatal("the ledger has not been told yet")
+	}
+	d.syncAdmission()
+	answer, err = d.admissionCall(scope, sessionadmission.Request{Operation: sessionadmission.Snapshot})
+	must(t, err)
+	if _, ok := answer.Starts[string(offline)]; ok {
+		t.Fatal("the next pass tells the ledger of the cancel")
+	}
+	if _, err := os.Stat(d.admissionCancelPath(offline)); !errors.Is(err, os.ErrNotExist) {
+		t.Fatalf("the kept cancel is forgotten once the ledger has it: %v", err)
+	}
+
+	c.call(t, 20, "agents/stop", map[string]any{"agentID": first})
+	waitFor(t, "the first session to stop", func() bool {
+		a := d.Store.Agent(first)
+		return a != nil && a.State != wire.AgentStateRunning
+	})
+	d.syncAdmission()
+	for name, id := range queued {
+		if d.Store.Agent(id) != nil {
+			t.Fatalf("%s: a cancelled start never runs", name)
+		}
 	}
 }
 

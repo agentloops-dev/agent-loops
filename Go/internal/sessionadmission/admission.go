@@ -446,10 +446,11 @@ func (l Ledger) CancelStart(ctx context.Context, host, session, token string) er
 		}
 		current := time.Now().UTC()
 		r.pruneReceipts(current)
-		if r.startsInWindow() >= maxReceipts {
-			return false, ErrReceipts
+		// A full window refuses new starts, never a cancel (#8344): the start goes with no
+		// receipt then. The host removed its intent, so nothing asks for it again.
+		if r.startsInWindow() < maxReceipts {
+			r.Receipts[token] = Receipt{Session: session, Host: host, At: current, Cancelled: true}
 		}
-		r.Receipts[token] = Receipt{Session: session, Host: host, At: current, Cancelled: true}
 		delete(r.Starts, session)
 		return true, nil
 	})

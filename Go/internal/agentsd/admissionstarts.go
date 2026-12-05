@@ -48,6 +48,62 @@ func (d *Daemon) admissionStartPath(id wire.UUID) string {
 	return filepath.Join(d.admissionDir(), "starts", string(id)+".json")
 }
 
+// admissionCancelPath is where a start cancelled with no answer from the control plane
+// waits until the ledger has been told (#8344). It is out of starts/, so no list shows it
+// and no retry starts it.
+func (d *Daemon) admissionCancelPath(id wire.UUID) string {
+	return filepath.Join(d.admissionDir(), "cancels", string(id)+".json")
+}
+
+// keepAdmissionCancel moves a pending start's intent to cancels/, under the admission
+// mutex. At the bound it is removed with no note: the ledger keeps that start until its
+// project's queue is cleared, as it does for a machine that never comes back.
+func (d *Daemon) keepAdmissionCancel(id wire.UUID) error {
+	path := d.admissionCancelPath(id)
+	dir := filepath.Dir(path)
+	if err := os.MkdirAll(dir, 0o700); err != nil {
+		return err
+	}
+	// store-bounds: kind=document; count=1000 cancels a machine; size=1MiB a record; age=until-deleted; applied=on write
+	if entries, err := os.ReadDir(dir); err != nil || len(entries) >= sessionadmission.MaxStarts {
+		return os.Remove(d.admissionStartPath(id))
+	}
+	return os.Rename(d.admissionStartPath(id), path)
+}
+
+// sendAdmissionCancels tells the ledger of each start cancelled while the control plane
+// did not answer, and forgets it once the ledger has its answer (#8344).
+func (d *Daemon) sendAdmissionCancels() {
+	dir := filepath.Join(d.admissionDir(), "cancels")
+	entries, err := os.ReadDir(dir)
+	if err != nil {
+		return
+	}
+	for _, entry := range entries {
+		if d.going() {
+			return
+		}
+		path := filepath.Join(dir, entry.Name())
+		info, err := entry.Info()
+		data, readErr := os.ReadFile(path)
+		var start pendingAdmissionStart
+		if err != nil || !info.Mode().IsRegular() || info.Size() > pendingStartMostBytes || readErr != nil ||
+			json.Unmarshal(data, &start) != nil || string(start.ID)+".json" != entry.Name() {
+			_ = os.Remove(path)
+			continue
+		}
+		d.admission.mu.Lock()
+		_, err = d.admissionCall(d.admissionScope(store.FolderPath(start.Request.Cwd)), sessionadmission.Request{
+			Operation:   sessionadmission.Cancel,
+			Reservation: sessionadmission.Reserve{Session: string(start.ID), Token: string(start.ID)},
+		})
+		if !sessionadmission.LinkLost(err) && !errors.Is(err, sessionadmission.ErrUnavailable) {
+			_ = os.Remove(path)
+		}
+		d.admission.mu.Unlock()
+	}
+}
+
 // reserveStart is called under the admission mutex. It writes the host intent before
 // reserving both places. If a place is full, the ledger allocates a pending start.
 func (d *Daemon) reserveStart(folder string, pending pendingAdmissionStart, retry bool) (bool, error) {
