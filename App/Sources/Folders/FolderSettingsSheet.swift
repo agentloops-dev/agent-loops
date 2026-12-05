@@ -201,12 +201,12 @@ private struct FolderDiskSpacePane: View {
             SettingsPaneTitle(title: FolderSettingsPane.diskSpace.title)
             Grid(alignment: .leadingFirstTextBaseline, horizontalSpacing: 14, verticalSpacing: 12) {
                 settingsRow("Low disk space") {
-                    diskLine(\.lowPercent, default: DiskThresholds.defaultLowPercent, choices: DiskThresholds.lowChoices)
+                    diskLine("Low disk space", \.lowPercent, default: DiskThresholds.defaultLowPercent, choices: DiskThresholds.lowChoices)
                 }
                 settingsRow("Critical disk space") {
                     VStack(alignment: .leading, spacing: 6) {
-                        diskLine(\.criticalPercent, default: DiskThresholds.defaultCriticalPercent,
-                                 choices: DiskThresholds.criticalChoices)
+                        diskLine("Critical disk space", \.criticalPercent,
+                                 default: DiskThresholds.defaultCriticalPercent, choices: DiskThresholds.criticalChoices)
                         settingsNote("When free space on the disk holding this folder or its worktrees falls below "
                                      + "these, as a percent of the disk, the machine's row and page say so and "
                                      + "machine.disk_low is raised for agents and workflows. Saved in .agents/folder.json.")
@@ -219,12 +219,13 @@ private struct FolderDiskSpacePane: View {
 
     /// One disk space line (#195) as a menu of percents, its default marked and choosing it
     /// putting the folder back to the default. A percent set by hand is offered too.
-    private func diskLine(_ key: WritableKeyPath<DiskThresholds, Int?>, default standard: Int,
+    private func diskLine(_ title: String, _ key: WritableKeyPath<DiskThresholds, Int?>, default standard: Int,
                           choices: [Int]) -> some View {
         let kept = summary.folder.diskSpace ?? DiskThresholds()
         let current = kept[keyPath: key] ?? standard
         let offered = Set(choices + [current]).sorted()
-        return Picker("", selection: Binding(get: { current }, set: { chosen in
+        // Titled for VoiceOver; the settings row shows the same words beside it.
+        return Picker(title, selection: Binding(get: { current }, set: { chosen in
             var lines = kept
             lines[keyPath: key] = chosen == standard ? nil : chosen
             Task { await model.setDiskSpace(lines, for: summary.key) }

@@ -191,6 +191,7 @@ struct ChangeFileView: View {
                 Image(icon: "chevron.up")
             }
             .help("Previous change")
+            .accessibilityLabel("Previous change")
             .disabled(current == nil || current == 0)
             Button {
                 go(to: current.map { stops[min($0 + 1, stops.count - 1)] } ?? stops[0])
@@ -198,6 +199,7 @@ struct ChangeFileView: View {
                 Image(icon: "chevron.down")
             }
             .help("Next change")
+            .accessibilityLabel("Next change")
             .disabled(current == stops.count - 1)
         }
         .buttonStyle(.borderless)
@@ -219,6 +221,7 @@ struct ChangeFileView: View {
             }
             .buttonStyle(.borderless)
             .help("All changed files")
+            .accessibilityLabel("All changed files")
 
             VStack(alignment: .leading, spacing: 1) {
                 HStack(alignment: .firstTextBaseline, spacing: 6) {
