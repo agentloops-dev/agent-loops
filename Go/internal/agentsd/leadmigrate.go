@@ -90,15 +90,35 @@ func (d *Daemon) importLegacyLeads(scope admissionScope) bool {
 		targets = append(targets, t)
 	}
 	slices.SortFunc(targets, func(a, b leadtargets.Target) int { return cmp.Compare(a.Ref, b.Ref) })
+	var entries []leadtargets.ImportEntry
 	for _, t := range targets {
 		for _, a := range byTarget[t] {
-			if !d.importLegacyLead(scope, t, a) {
-				return false
+			state, _ := d.localLeadState(a.ID)
+			entries = append(entries, leadtargets.ImportEntry{Target: t, Session: string(a.ID), State: state})
+		}
+	}
+	for batch := range slices.Chunk(entries, leadtargets.MaxMigrationBatch) {
+		results, err := d.importLeadBatch(scope, batch)
+		if err != nil {
+			return false
+		}
+		for i, result := range results {
+			entry := batch[i]
+			switch {
+			case result.Refusal != "":
+				log.Printf("lead targets: %s: lead %s not brought in: %s", entry.Target.Ref, entry.Session, result.Refusal)
+			case result.Holder && entry.State != leadtargets.Ended:
+				target := wire.LeadTarget{Kind: entry.Target.Kind, Ref: entry.Target.Ref}
+				d.change(wire.UUID(entry.Session), func(a *wire.Agent) {
+					if a.State != wire.AgentStateArchived {
+						a.LeadTarget = &target
+					}
+				})
 			}
 		}
 	}
 	answer, err := d.leadCall(scope, leadtargets.Request{Operation: leadtargets.OpImported})
-	if err != nil {
+	if err != nil || answer.Err() != nil {
 		return false
 	}
 	if answer.Cutover {
@@ -107,22 +127,31 @@ func (d *Daemon) importLegacyLeads(scope admissionScope) bool {
 	return answer.Cutover
 }
 
-// importLegacyLead brings one old lead in; the session holds its target when it is the lead.
-// It is false when the authority cannot be reached.
-func (d *Daemon) importLegacyLead(scope admissionScope, t leadtargets.Target, a wire.Agent) bool {
-	state, _ := d.localLeadState(a.ID)
-	answer, err := d.leadCall(scope, leadtargets.Request{Operation: leadtargets.OpImport, Target: t,
-		Session: string(a.ID), State: state})
-	switch {
-	case err != nil:
-		return false
-	case answer.Refusal != "":
-		log.Printf("lead targets: %s: lead %s not brought in: %s", t.Ref, a.ID, answer.Refusal)
-	case answer.Lead != nil && answer.Lead.Session == string(a.ID) && a.State != wire.AgentStateArchived:
-		target := wire.LeadTarget{Kind: t.Kind, Ref: t.Ref}
-		d.change(a.ID, func(a *wire.Agent) { a.LeadTarget = &target })
+// importLeadBatch uses single-entry calls when an older control plane refuses the operation.
+func (d *Daemon) importLeadBatch(scope admissionScope, entries []leadtargets.ImportEntry) ([]leadtargets.ImportResult, error) {
+	answer, err := d.leadCall(scope, leadtargets.Request{Operation: leadtargets.OpImportMany, Imports: entries})
+	if err != nil {
+		return nil, err
 	}
-	return true
+	if scope.remote && answer.Refusal == leadtargets.RefusalInvalid {
+		results := make([]leadtargets.ImportResult, len(entries))
+		for i, entry := range entries {
+			a, err := d.leadCall(scope, leadtargets.Request{Operation: leadtargets.OpImport, Target: entry.Target,
+				Session: entry.Session, State: entry.State})
+			if err != nil {
+				return nil, err
+			}
+			results[i] = leadtargets.ImportResult{Refusal: a.Refusal, Holder: a.Lead != nil && a.Lead.Session == entry.Session}
+		}
+		return results, nil
+	}
+	if err := answer.Err(); err != nil {
+		return nil, err
+	}
+	if len(answer.Imports) != len(entries) {
+		return nil, leadtargets.ErrUnavailable
+	}
+	return answer.Imports, nil
 }
 
 // scopeCutOver says whether the scope has cut over, from the authority, else from what this
@@ -264,16 +293,14 @@ func (d *Daemon) autopilotTargets(folder string, next []wire.ForgeNextRow) (map[
 		return nil, true, err
 	}
 	if !answer.Scheduled {
-		for _, r := range next {
-			t := leadtargets.Target{Kind: leadtargets.KindIssue, Ref: r.Item.Node.Ref}
-			if !t.Valid() {
-				continue
-			}
-			if _, err := d.leadCall(scope, leadtargets.Request{Operation: leadtargets.OpEnroll, Target: t, Autopilot: true, Imported: true}); err != nil {
-				return nil, true, err
-			}
+		if err := d.enrollAutopilotTargets(scope, next); err != nil {
+			return nil, true, err
 		}
-		if _, err := d.leadCall(scope, leadtargets.Request{Operation: leadtargets.OpScheduled}); err != nil {
+		scheduled, err := d.leadCall(scope, leadtargets.Request{Operation: leadtargets.OpScheduled})
+		if err != nil {
+			return nil, true, err
+		}
+		if err := scheduled.Err(); err != nil {
 			return nil, true, err
 		}
 		if answer, err = d.leadCall(scope, leadtargets.Request{Operation: leadtargets.OpSnapshot, All: true}); err != nil {
@@ -287,6 +314,35 @@ func (d *Daemon) autopilotTargets(folder string, next []wire.ForgeNextRow) (map[
 		}
 	}
 	return out, true, nil
+}
+
+func (d *Daemon) enrollAutopilotTargets(scope admissionScope, next []wire.ForgeNextRow) error {
+	targets := make([]leadtargets.Target, 0, len(next))
+	for _, r := range next {
+		t := leadtargets.Target{Kind: leadtargets.KindIssue, Ref: r.Item.Node.Ref}
+		if t.Valid() {
+			targets = append(targets, t)
+		}
+	}
+	for batch := range slices.Chunk(targets, leadtargets.MaxMigrationBatch) {
+		answer, err := d.leadCall(scope, leadtargets.Request{Operation: leadtargets.OpEnrollMany, Targets: batch})
+		if err != nil {
+			return err
+		}
+		if scope.remote && answer.Refusal == leadtargets.RefusalInvalid {
+			for _, t := range batch {
+				if _, err := d.leadCall(scope, leadtargets.Request{Operation: leadtargets.OpEnroll, Target: t,
+					Autopilot: true, Imported: true}); err != nil {
+					return err
+				}
+			}
+			continue
+		}
+		if err := answer.Err(); err != nil {
+			return err
+		}
+	}
+	return nil
 }
 
 // autopilotTargetEpicOf is autopilotEpicOf after the cutover: the epic's lead is its target's,

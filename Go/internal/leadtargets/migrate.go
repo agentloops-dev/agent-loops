@@ -22,52 +22,85 @@ import (
 // no live lead takes the session as its lead; a target whose live lead is another session keeps
 // it as a claim. The same import again changes nothing.
 func (l Ledger) Import(ctx context.Context, host string, t Target, session, state string) (Lead, error) {
+	var out Lead
+	err := l.update(ctx, func(r *Record) (changed bool, err error) {
+		out, changed, err = l.importLead(r, host, ImportEntry{Target: t, Session: session, State: state})
+		return changed, err
+	})
+	return out, err
+}
+
+// ImportMany applies the entries in order and returns one result per entry.
+// Like separate imports, a refused entry does not stop the rest.
+func (l Ledger) ImportMany(ctx context.Context, host string, entries []ImportEntry) ([]ImportResult, error) {
+	if len(entries) == 0 || len(entries) > MaxMigrationBatch {
+		return nil, ErrInvalid
+	}
+	results := make([]ImportResult, len(entries))
+	err := l.update(ctx, func(r *Record) (bool, error) {
+		changed := false
+		for i, entry := range entries {
+			lead, edit, err := l.importLead(r, host, entry)
+			results[i] = ImportResult{Holder: lead.Session == entry.Session && err == nil}
+			switch err {
+			case ErrInvalid:
+				results[i].Refusal = RefusalInvalid
+			case ErrFull:
+				results[i].Refusal = RefusalFull
+			case nil:
+			default:
+				return false, err
+			}
+			changed = changed || edit
+		}
+		return changed, nil
+	})
+	return results, err
+}
+
+func (l Ledger) importLead(r *Record, host string, entry ImportEntry) (Lead, bool, error) {
+	t, session, state := entry.Target, entry.Session, entry.State
 	switch state {
 	case Queued, Active, Ended:
 	default:
-		return Lead{}, ErrInvalid
+		return Lead{}, false, ErrInvalid
 	}
 	if !t.Valid() || !records.IsUUID(session) || host == "" || len(host) > 64 {
-		return Lead{}, ErrInvalid
+		return Lead{}, false, ErrInvalid
 	}
-	var out Lead
-	err := l.update(ctx, func(r *Record) (bool, error) {
-		key := t.key()
-		prev, had := r.Leads[key]
-		out = prev
-		claimed := slices.ContainsFunc(prev.Conflicts, func(c Claim) bool { return c.Session == session }) ||
-			slices.Contains(prev.Dismissed, session)
-		switch {
-		case had && (prev.Session == session || claimed):
-			return false, nil
-		case had && prev.Live():
-			if state == Ended {
-				return false, nil
-			}
-			if len(prev.Conflicts) < maxClaims {
-				prev.Conflicts = append(prev.Conflicts, Claim{Session: session, Machine: host, State: state})
-			}
-			prev.Version++
-			prev.At = l.now()
-			r.Leads[key] = prev
-			out = prev
-			return true, nil
-		case state == Ended && had && prev.Session != "":
-			// The target has an ended lead already: the newest is not known, so it stays.
-			return false, nil
-		case !had && !r.makeRoom(l.now()):
-			return false, ErrFull
+	key := t.key()
+	prev, had := r.Leads[key]
+	claimed := slices.ContainsFunc(prev.Conflicts, func(c Claim) bool { return c.Session == session }) ||
+		slices.Contains(prev.Dismissed, session)
+	switch {
+	case had && (prev.Session == session || claimed):
+		return prev, false, nil
+	case had && prev.Live():
+		if state == Ended {
+			return prev, false, nil
 		}
-		lead := Lead{Target: t, Session: session, Machine: host, State: state, Version: prev.Version + 1,
-			At: l.now(), Autopilot: prev.Autopilot, AutopilotSet: prev.AutopilotSet}
-		if data, err := json.Marshal(lead); err != nil || len(key)+len(data) > MaxLeadBytes {
-			return false, ErrInvalid
+		if len(prev.Conflicts) >= maxClaims {
+			return prev, false, nil
 		}
-		r.Leads[key] = lead
-		out = lead
-		return true, nil
-	})
-	return out, err
+		prev.Conflicts = append(prev.Conflicts, Claim{Session: session, Machine: host, State: state})
+		prev.Version++
+		prev.At = l.now()
+		r.Leads[key] = prev
+		return prev, true, nil
+	case state == Ended && had && prev.Session != "":
+		// The target has an ended lead already: the newest is not known, so it stays.
+		return prev, false, nil
+	}
+	lead := Lead{Target: t, Session: session, Machine: host, State: state, Version: prev.Version + 1,
+		At: l.now(), Autopilot: prev.Autopilot, AutopilotSet: prev.AutopilotSet}
+	if data, err := json.Marshal(lead); err != nil || len(key)+len(data) > MaxLeadBytes {
+		return Lead{}, false, ErrInvalid
+	}
+	if !had && !r.makeRoom(l.now()) {
+		return Lead{}, false, ErrFull
+	}
+	r.Leads[key] = lead
+	return lead, true, nil
 }
 
 // MarkImported records that host brought its old leads in, and cuts the scope over when every
@@ -164,34 +197,56 @@ func (l Ledger) Confirm(ctx context.Context, t Target, session string) (Lead, er
 // (imported false), or the import of the old scheduler's open work (imported true), which does
 // not change a person's choice.
 func (l Ledger) Enroll(ctx context.Context, t Target, on, imported bool) (Lead, error) {
-	if !t.Valid() || t.Kind != KindIssue {
-		return Lead{}, ErrInvalid
-	}
 	var out Lead
-	err := l.update(ctx, func(r *Record) (bool, error) {
-		key := t.key()
-		lead, had := r.Leads[key]
-		out = lead
-		if imported && lead.AutopilotSet || lead.Autopilot == on && (imported || lead.AutopilotSet) {
-			return false, nil
-		}
-		if !had {
-			if !on {
-				return false, nil
-			}
-			if !r.makeRoom(l.now()) {
-				return false, ErrFull
-			}
-			lead = Lead{Target: t}
-		}
-		lead.Autopilot, lead.AutopilotSet = on, lead.AutopilotSet || !imported
-		lead.Version++
-		lead.At = l.now()
-		r.Leads[key] = lead
-		out = lead
-		return true, nil
+	err := l.update(ctx, func(r *Record) (changed bool, err error) {
+		out, changed, err = l.enroll(r, t, on, imported)
+		return changed, err
 	})
 	return out, err
+}
+
+// EnrollMany imports the old scheduler's choices in order. As with individual
+// enrollments, a full ledger can still accept a choice for an existing target.
+func (l Ledger) EnrollMany(ctx context.Context, targets []Target) error {
+	if len(targets) == 0 || len(targets) > MaxMigrationBatch {
+		return ErrInvalid
+	}
+	return l.update(ctx, func(r *Record) (bool, error) {
+		changed := false
+		for _, t := range targets {
+			_, edit, err := l.enroll(r, t, true, true)
+			if err != nil && err != ErrFull {
+				return false, err
+			}
+			changed = changed || edit
+		}
+		return changed, nil
+	})
+}
+
+func (l Ledger) enroll(r *Record, t Target, on, imported bool) (Lead, bool, error) {
+	if !t.Valid() || t.Kind != KindIssue {
+		return Lead{}, false, ErrInvalid
+	}
+	key := t.key()
+	lead, had := r.Leads[key]
+	if imported && lead.AutopilotSet || lead.Autopilot == on && (imported || lead.AutopilotSet) {
+		return lead, false, nil
+	}
+	if !had {
+		if !on {
+			return lead, false, nil
+		}
+		if !r.makeRoom(l.now()) {
+			return Lead{}, false, ErrFull
+		}
+		lead = Lead{Target: t}
+	}
+	lead.Autopilot, lead.AutopilotSet = on, lead.AutopilotSet || !imported
+	lead.Version++
+	lead.At = l.now()
+	r.Leads[key] = lead
+	return lead, true, nil
 }
 
 // MarkScheduled records that host brought in the old Autopilot's open work, once after the

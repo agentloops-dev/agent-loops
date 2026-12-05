@@ -206,12 +206,18 @@ func TestApplyRefusals(t *testing.T) {
 
 type countingStore struct {
 	store.Store
-	reads int
+	reads  int
+	writes int
 }
 
 func (s *countingStore) Get(ctx context.Context, key string) (*store.Object, error) {
 	s.reads++
 	return s.Store.Get(ctx, key)
+}
+
+func (s *countingStore) Put(ctx context.Context, key string, data []byte, condition store.Condition) (string, error) {
+	s.writes++
+	return s.Store.Put(ctx, key, data, condition)
 }
 
 func TestLookupReadsLeadAndCutoverOnce(t *testing.T) {
@@ -264,5 +270,62 @@ func TestLookupManyGivesLiveLeads(t *testing.T) {
 	}
 	if answer, err := l.Apply(ctx, "host", Request{Operation: OpLookupMany, Targets: many}); err != nil || answer.Refusal != RefusalInvalid {
 		t.Fatalf("over MaxLookup: %+v, %v", answer, err)
+	}
+}
+
+func TestMigrationBatchesReadAndWriteOnce(t *testing.T) {
+	ctx := t.Context()
+	l := ledger(nil)
+	if _, err := l.Import(ctx, "host-0", issue(1), uuid(1), Active); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := l.Enroll(ctx, issue(1), false, false); err != nil {
+		t.Fatal(err)
+	}
+	counted := &countingStore{Store: l.Store}
+	l.Store = counted
+	imports := Request{Operation: OpImportMany, Imports: []ImportEntry{
+		{Target: issue(1), Session: uuid(1), State: Active},
+		{Target: issue(1), Session: uuid(2), State: Queued},
+		{Target: issue(2), Session: uuid(3), State: Ended},
+	}}
+	enroll := Request{Operation: OpEnrollMany, Targets: []Target{issue(1), issue(2), issue(3)}}
+	for i, request := range []Request{imports, enroll, imports, enroll} {
+		counted.reads, counted.writes = 0, 0
+		answer, err := l.Apply(ctx, "host-0", request)
+		if err != nil || answer.Err() != nil {
+			t.Fatalf("%s: %+v, %v", request.Operation, answer, err)
+		}
+		wantWrites := 0
+		if i < 2 {
+			wantWrites = 1
+		}
+		if counted.reads != 1 || counted.writes != wantWrites {
+			t.Fatalf("%s: %d reads and %d writes, want 1 and %d", request.Operation, counted.reads, counted.writes, wantWrites)
+		}
+		if request.Operation == OpImportMany &&
+			(len(answer.Imports) != 3 || !answer.Imports[0].Holder || answer.Imports[1].Holder || !answer.Imports[2].Holder) {
+			t.Fatalf("import results: %+v", answer.Imports)
+		}
+	}
+	r, err := l.Snapshot(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	first := r.Leads[issue(1).key()]
+	if first.Autopilot || !first.AutopilotSet || len(first.Conflicts) != 1 || first.Conflicts[0].Session != uuid(2) {
+		t.Fatalf("explicit choice and claim: %+v", first)
+	}
+	if !r.Leads[issue(2).key()].Autopilot || !r.Leads[issue(3).key()].Autopilot {
+		t.Fatalf("missing enrollment: %+v", r.Leads)
+	}
+	for _, request := range []Request{
+		{Operation: OpImportMany, Imports: make([]ImportEntry, MaxMigrationBatch+1)},
+		{Operation: OpEnrollMany, Targets: make([]Target, MaxMigrationBatch+1)},
+	} {
+		counted.reads = 0
+		if answer, err := l.Apply(ctx, "host-0", request); err != nil || answer.Refusal != RefusalInvalid || counted.reads != 0 {
+			t.Fatalf("oversized %s: %+v, %v, %d reads", request.Operation, answer, err, counted.reads)
+		}
 	}
 }
