@@ -1163,9 +1163,6 @@ func (d *Daemon) runMCPSubscription(ctx context.Context, id string) {
 				return
 			}
 		}
-		if failed == nil && s.archiveOnly() {
-			wait = max(wait, mcpArchivePace)
-		}
 		d.setMCPNextPoll(id, wait)
 		if !d.mcpWaitHolding(ctx, id, wait) {
 			return
@@ -1228,6 +1225,9 @@ func (d *Daemon) pollMCPPages(ctx context.Context, id string, s *mcpSubscription
 		if !result.HasMore {
 			break
 		}
+	}
+	if s.archiveOnly() {
+		wait = max(wait, mcpArchivePace)
 	}
 	return wait, nil, false
 }
