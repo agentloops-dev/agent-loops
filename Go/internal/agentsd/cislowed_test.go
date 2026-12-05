@@ -61,7 +61,7 @@ func ciSlowedDaemon(t *testing.T) (*Daemon, string) {
 		t.Fatal(err)
 	}
 	d.repoMu.Lock()
-	d.repos = map[string]forgeRepo{store.FolderPath(store.FolderURL(folder)): {"github", "alexec/agents"}}
+	setRepos(d, map[string]forgeRepo{store.FolderPath(store.FolderURL(folder)): {"github", "alexec/agents"}})
 	d.repoMu.Unlock()
 	d.ciMu.Lock()
 	d.ciRepoLocked("github:alexec/agents").Default = "main"

@@ -49,7 +49,7 @@ func TestLineageWalkResolvesForgeNodes(t *testing.T) {
 	d, c := start(t, t.TempDir())
 	defer d.Shutdown()
 	folder := t.TempDir()
-	d.repos = map[string]forgeRepo{folder: {"github", "alexec/agents"}}
+	setRepos(d, map[string]forgeRepo{folder: {"github", "alexec/agents"}})
 	issue := wire.LineageNode{Kind: "issue", Ref: "github:issue:alexec/agents#12"}
 	pr := wire.LineageNode{Kind: "pr", Ref: "github:pr:alexec/agents#13"}
 	fake := &fakeResolves{asked: map[string]int{}, of: map[string]wire.LineageResolved{
@@ -126,7 +126,7 @@ func TestLineageWalkResolvesOffTheRequestPath(t *testing.T) {
 	d, _ := start(t, t.TempDir())
 	defer d.Shutdown()
 	folder := t.TempDir()
-	d.repos = map[string]forgeRepo{folder: {"github", "alexec/agents"}}
+	setRepos(d, map[string]forgeRepo{folder: {"github", "alexec/agents"}})
 	seeded(t, d, folder, nil)
 	var mu sync.Mutex
 	asked := map[int]int{}
@@ -275,7 +275,7 @@ func TestAFailedAskKeepsANewerAnswer(t *testing.T) {
 	d, _ := start(t, t.TempDir())
 	defer d.Shutdown()
 	folder := t.TempDir()
-	d.repos = map[string]forgeRepo{folder: {"github", "alexec/agents"}}
+	setRepos(d, map[string]forgeRepo{folder: {"github", "alexec/agents"}})
 	seeded(t, d, folder, nil)
 	issue := wire.LineageNode{Kind: "issue", Ref: "github:issue:alexec/agents#12"}
 	put := func(at time.Time) {
@@ -317,7 +317,7 @@ func TestResolveLookupsArePaced(t *testing.T) {
 	d, _ := start(t, t.TempDir())
 	defer d.Shutdown()
 	folder := t.TempDir()
-	d.repos = map[string]forgeRepo{folder: {"github", "alexec/agents"}}
+	setRepos(d, map[string]forgeRepo{folder: {"github", "alexec/agents"}})
 	seeded(t, d, folder, nil) // A session there makes the folder one the lookups ask in.
 	var mu sync.Mutex
 	var at []time.Time

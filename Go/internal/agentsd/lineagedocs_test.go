@@ -33,7 +33,7 @@ func TestDocsASessionReadsOrLinksTo(t *testing.T) {
 	d, _ := start(t, t.TempDir())
 	defer d.Shutdown()
 	folder, worktree := t.TempDir(), t.TempDir()
-	d.repos = map[string]forgeRepo{folder: {"github", "alexec/agents"}}
+	setRepos(d, map[string]forgeRepo{folder: {"github", "alexec/agents"}})
 	writeDoc(t, folder, "docs/how-to/use-jira.md")
 	spec := writeDoc(t, worktree, "specs/2348-lineage/spec.md")
 	readme := writeDoc(t, folder, "README.md")
@@ -68,7 +68,7 @@ func TestADocInAFolderWithNoForge(t *testing.T) {
 	d, _ := start(t, t.TempDir())
 	defer d.Shutdown()
 	folder := t.TempDir()
-	d.repos = map[string]forgeRepo{folder: {}}
+	setRepos(d, map[string]forgeRepo{folder: {}})
 	writeDoc(t, folder, "specs/1-x/spec.md")
 	a := seeded(t, d, folder, nil)
 	d.noteDocLinks(a.ID, "Per specs/1-x/spec.md.")
@@ -84,7 +84,7 @@ func TestTheLineageSectionNamesTheDocs(t *testing.T) {
 	d, _ := start(t, t.TempDir())
 	defer d.Shutdown()
 	folder := t.TempDir()
-	d.repos = map[string]forgeRepo{folder: {"github", "alexec/agents"}}
+	setRepos(d, map[string]forgeRepo{folder: {"github", "alexec/agents"}})
 	spec := writeDoc(t, folder, "specs/2348-lineage/spec.md")
 	writeDoc(t, folder, "docs/explanation/views.md")
 	lane := func(label, title, branch string) wire.Agent {
