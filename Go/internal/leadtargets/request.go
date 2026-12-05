@@ -75,14 +75,7 @@ func (l Ledger) Apply(ctx context.Context, host string, request Request) (Answer
 	answer := Answer{}
 	switch request.Operation {
 	case OpLookup:
-		var ok bool
-		lead, ok, err = l.Lookup(ctx, request.Target)
-		if err == nil && ok {
-			answer.Lead = &lead
-		}
-		if err == nil {
-			err = l.state(ctx, host, &answer)
-		}
+		err = l.lookup(ctx, host, request.Target, &answer)
 	case OpReserve:
 		lead, answer.Made, err = l.Reserve(ctx, host, request.Target, request.Session, request.Request)
 		if err == nil {
@@ -134,13 +127,22 @@ func (l Ledger) Apply(ctx context.Context, host string, request Request) (Answer
 	return answer, err
 }
 
-// state fills in the scope's cutover and the host's imports.
-func (l Ledger) state(ctx context.Context, host string, answer *Answer) error {
-	r, err := l.Snapshot(ctx)
-	if err == nil {
-		l.stateOf(r, host, answer)
+// lookup reads the target's lead and the scope's cutover state from the same record.
+func (l Ledger) lookup(ctx context.Context, host string, target Target, answer *Answer) error {
+	if !target.Valid() {
+		return ErrInvalid
 	}
-	return err
+	r, err := l.Snapshot(ctx)
+	if err != nil {
+		return err
+	}
+	if lead, ok := r.Leads[target.key()]; ok {
+		if lead.kept() || (lead.Session != "" && l.now().Sub(lead.At) < KeptEnded) {
+			answer.Lead = &lead
+		}
+	}
+	l.stateOf(r, host, answer)
+	return nil
 }
 
 func (l Ledger) stateOf(r Record, host string, answer *Answer) {

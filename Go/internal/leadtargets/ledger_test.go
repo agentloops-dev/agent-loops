@@ -116,8 +116,8 @@ func TestCapAndEndedPointer(t *testing.T) {
 	if _, _, err := l.Reserve(ctx, "host", issue(MaxLeads), uuid(MaxLeads+1), ""); !errors.Is(err, ErrFull) {
 		t.Fatalf("over the cap: %v", err)
 	}
-	if lead, ok, err := l.Lookup(ctx, issue(7)); err != nil || !ok || lead.Session != uuid(8) {
-		t.Fatalf("a lead at the cap: %+v %v %v", lead, ok, err)
+	if answer, err := l.Apply(ctx, "host", Request{Operation: OpLookup, Target: issue(7)}); err != nil || answer.Lead == nil || answer.Lead.Session != uuid(8) {
+		t.Fatalf("a lead at the cap: %+v %v", answer, err)
 	}
 	if _, err := l.Set(ctx, issue(7), uuid(8), Ended, ""); err != nil {
 		t.Fatal(err)
@@ -125,17 +125,17 @@ func TestCapAndEndedPointer(t *testing.T) {
 	if _, made, err := l.Reserve(ctx, "host", issue(MaxLeads), uuid(MaxLeads+1), ""); err != nil || !made {
 		t.Fatalf("an ended pointer makes room: %v %v", made, err)
 	}
-	if _, ok, _ := l.Lookup(ctx, issue(7)); ok {
+	if answer, err := l.Apply(ctx, "host", Request{Operation: OpLookup, Target: issue(7)}); err != nil || answer.Lead != nil {
 		t.Fatal("the ended pointer is kept at the cap")
 	}
-	if lead, ok, _ := l.Lookup(ctx, issue(8)); !ok || !lead.Live() {
-		t.Fatalf("a live lead went at the cap: %+v %v", lead, ok)
+	if answer, err := l.Apply(ctx, "host", Request{Operation: OpLookup, Target: issue(8)}); err != nil || answer.Lead == nil || !answer.Lead.Live() {
+		t.Fatalf("a live lead went at the cap: %+v %v", answer, err)
 	}
 	if _, err := l.Set(ctx, issue(9), uuid(10), Ended, ""); err != nil {
 		t.Fatal(err)
 	}
 	now = now.Add(KeptEnded)
-	if _, ok, _ := l.Lookup(ctx, issue(9)); ok {
+	if answer, err := l.Apply(ctx, "host", Request{Operation: OpLookup, Target: issue(9)}); err != nil || answer.Lead != nil {
 		t.Fatal("an ended lead is kept past 90 days")
 	}
 }
@@ -201,6 +201,40 @@ func TestApplyRefusals(t *testing.T) {
 	a, err = l.Apply(ctx, "other", Request{Operation: OpSnapshot})
 	if err != nil || len(a.Leads) != 1 {
 		t.Fatalf("the host's leads: %+v %v", a, err)
+	}
+}
+
+type countingStore struct {
+	store.Store
+	reads int
+}
+
+func (s *countingStore) Get(ctx context.Context, key string) (*store.Object, error) {
+	s.reads++
+	return s.Store.Get(ctx, key)
+}
+
+func TestLookupReadsLeadAndCutoverOnce(t *testing.T) {
+	ctx := context.Background()
+	l := ledger(nil)
+	host := "host-0"
+	target := issue(1)
+	if _, _, err := l.Reserve(ctx, host, target, uuid(1), ""); err != nil {
+		t.Fatal(err)
+	}
+	if err := l.MarkScheduled(ctx, host); err != nil {
+		t.Fatal(err)
+	}
+	counted := &countingStore{Store: l.Store}
+	l.Store = counted
+
+	answer, err := l.Apply(ctx, host, Request{Operation: OpLookup, Target: target})
+	if err != nil || answer.Lead == nil || answer.Lead.Session != uuid(1) ||
+		!answer.Cutover || !answer.Imported || !answer.Scheduled {
+		t.Fatalf("lookup: %+v, %v", answer, err)
+	}
+	if counted.reads != 1 {
+		t.Fatalf("lookup read the store %d times, want 1", counted.reads)
 	}
 }
 
