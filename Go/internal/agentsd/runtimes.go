@@ -143,7 +143,12 @@ func (r *runtimeDef) locate() (path string, args []string, lookedIn []string) {
 // searchPaths is LoginShellPath.directories: the login shell's PATH, then the usual places.
 // The login shell's PATH is kept for shellPathTTL, so a broadcast that locates each runtime
 // starts one shell at most, not one a row (#2251).
-func searchPaths() []string {
+func searchPaths() []string { return searchPathsContext(context.Background()) }
+
+// searchPathsContext is searchPaths for work the host can stop: when ctx ends while the login
+// shell is read, it does not wait for the shell, and gives the PATH last kept, or the usual
+// places only (#6886). The shell is read on a goroutine of its own, once for all who wait.
+func searchPathsContext(ctx context.Context) []string {
 	shell := os.Getenv("SHELL")
 	if shell == "" {
 		shell = "/bin/sh"
@@ -152,9 +157,33 @@ func searchPaths() []string {
 	key := shell + "\x00" + home
 	shellPath.Lock()
 	if shellPath.key != key || time.Since(shellPath.at) >= shellPathTTL {
-		shellPath.key, shellPath.dirs, shellPath.at = key, loginShellPath(shell), time.Now()
+		read := shellPath.reading
+		if read == nil || shellPath.readingKey != key {
+			read = make(chan struct{})
+			shellPath.reading, shellPath.readingKey = read, key
+			look := loginShellPath // read under the lock: a test swaps it under the lock too
+			go func() {
+				dirs := look(shell)
+				shellPath.Lock()
+				shellPath.key, shellPath.dirs, shellPath.at = key, dirs, time.Now()
+				if shellPath.reading == read {
+					shellPath.reading = nil
+				}
+				shellPath.Unlock()
+				close(read)
+			}()
+		}
+		shellPath.Unlock()
+		select {
+		case <-read:
+		case <-ctx.Done():
+		}
+		shellPath.Lock()
 	}
-	dirs := slices.Clone(shellPath.dirs)
+	var dirs []string
+	if shellPath.key == key {
+		dirs = slices.Clone(shellPath.dirs)
+	}
 	shellPath.Unlock()
 	dirs = append(dirs, "/opt/homebrew/bin", "/usr/local/bin", filepath.Join(home, ".local/bin"), filepath.Join(home, ".grok/bin"),
 		filepath.Join(home, ".bun/bin"), "/usr/bin", "/bin", "/usr/sbin", "/sbin")
@@ -172,20 +201,27 @@ func searchPaths() []string {
 // shellPathTTL is how long searchPaths keeps the login shell's PATH.
 const shellPathTTL = 60 * time.Second
 
-// shellPath is the one PATH searchPaths keeps, for the shell and home it was read with.
+// shellPath is the one PATH searchPaths keeps, for the shell and home it was read with, and
+// the read under way: reading is closed when it ends.
 var shellPath struct {
 	sync.Mutex
 	key  string
 	dirs []string
 	at   time.Time
+	// reading is the read of readingKey under way, nil when none is.
+	reading    chan struct{}
+	readingKey string
 }
 
 // loginShellPath is the PATH the login shell sets, or nothing when it fails; a test
-// replaces it to count the shells.
+// replaces it to count the shells. WaitDelay ends the read when a process the shell started
+// still holds its output after the timeout.
 var loginShellPath = func(shell string) []string {
 	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
 	defer cancel()
-	out, err := exec.CommandContext(ctx, shell, "-lc", `printf %s "$PATH"`).Output()
+	cmd := exec.CommandContext(ctx, shell, "-lc", `printf %s "$PATH"`)
+	cmd.WaitDelay = time.Second
+	out, err := cmd.Output()
 	if err != nil {
 		return nil
 	}
@@ -195,8 +231,11 @@ var loginShellPath = func(shell string) []string {
 // loginEnvironment is LoginShellPath.environment: this process's, with the login shell's
 // PATH and the system's folders. launchd starts agentsd with the system's folders only, so
 // a runtime's `#!/usr/bin/env node` or an `npx` MCP server needs the person's (#1382).
-func loginEnvironment() []string {
-	path := searchPaths()
+func loginEnvironment() []string { return loginEnvironmentContext(context.Background()) }
+
+// loginEnvironmentContext is loginEnvironment for work the host can stop (searchPathsContext).
+func loginEnvironmentContext(ctx context.Context) []string {
+	path := searchPathsContext(ctx)
 	for _, s := range []string{"/usr/bin", "/bin", "/usr/sbin", "/sbin"} {
 		found := false
 		for _, p := range path {
@@ -213,8 +252,8 @@ func loginEnvironment() []string {
 // shipped servers' folder (beside agentsd) first on PATH, so `.agents/mcp.json` names one
 // by its bare name ("github-mcp") on a Mac and a server alike, and a stale copy elsewhere
 // on PATH never answers for it (#1389).
-func mcpServerEnvironment() []string {
-	env := loginEnvironment()
+func mcpServerEnvironment(ctx context.Context) []string {
+	env := loginEnvironmentContext(ctx)
 	self, err := os.Executable()
 	if err != nil {
 		return env

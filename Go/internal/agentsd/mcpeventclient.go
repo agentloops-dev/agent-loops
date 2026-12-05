@@ -262,7 +262,7 @@ func (p *mcpEventConns) connect(key string, c *mcpEventConn, es eventServer) err
 	switch {
 	case c.c != nil:
 	case s.Stdio != nil:
-		sc, err := startStdioMCP(s.Stdio, es.cwd)
+		sc, err := startStdioMCP(context.Background(), s.Stdio, es.cwd)
 		if err != nil {
 			return err
 		}
