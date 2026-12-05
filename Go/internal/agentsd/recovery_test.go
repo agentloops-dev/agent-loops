@@ -154,6 +154,52 @@ func TestOneCutOffThreeTimesAndOneCopiedInAreLeft(t *testing.T) {
 	}
 }
 
+// A run of restarts that each come after the picked-up turn began does not leave the agent
+// alone (#8435): the turn's beginning clears the count, so the fourth start picks it up too.
+func TestRestartsAfterThePickedUpTurnBeganStillPickItUp(t *testing.T) {
+	t.Parallel()
+
+	fakeRuntimes(t)
+	root := t.TempDir()
+	id := leftWorking(t, root, wire.AgentStateRunning, "fake-session", nil)
+	for round := 1; round <= pickUpsBeforeLeavingAlone+1; round++ {
+		d, _ := start(t, root)
+		seen := make(chan int64, 1)
+		d.turnGoesRunning = func(turn wire.UUID) {
+			if turn == id {
+				if a := d.Store.Agent(id); a != nil {
+					select {
+					case seen <- pickUps(a):
+					default:
+					}
+				}
+			}
+		}
+		d.PickUpAfterRestart()
+		var count int64
+		select {
+		case count = <-seen:
+		case <-time.After(30 * time.Second):
+			t.Fatalf("restart %d: not picked up: %q", round, notes(d, id))
+		}
+		if count != 0 {
+			t.Fatalf("restart %d: count %d as the turn began, want 0", round, count)
+		}
+		waitFor(t, "finished", func() bool { return d.Store.Agent(id).State == wire.AgentStateFinished })
+		d.Shutdown()
+		// The app stops while that turn runs: the store as a crash then leaves it.
+		s, err := store.Open(root)
+		if err != nil {
+			t.Fatal(err)
+		}
+		a := *s.Agent(id)
+		a.State, a.EndedReason, a.RestartPickUps = wire.AgentStateRunning, nil, &count
+		if err := s.Save(a); err != nil {
+			t.Fatal(err)
+		}
+	}
+}
+
 // A clean stop (an update) cuts a working agent off: the next start picks it up, as after a
 // crash, and the stop is not said to be somebody's (#1605).
 func TestAnAgentACleanStopCutOffIsPickedBackUp(t *testing.T) {

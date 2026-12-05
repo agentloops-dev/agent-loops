@@ -14,7 +14,8 @@ import (
 // What a host does with the agents the last one left working (DaemonCore+Recovery): each
 // is said to have stopped with the daemon, and then picked back up, most recent first and
 // two at a time, with words that say what happened, unless picking it up has taken the
-// daemon down three times in a row.
+// daemon down three times in a row: before the picked-up turn began, which clears the count
+// (#8435).
 
 const pickUpsBeforeLeavingAlone = 3
 
