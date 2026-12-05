@@ -4258,8 +4258,10 @@ final class AppModel {
         async let modes: Void = refreshModes()
         async let display: Void = refreshDisplayPreferences()
         async let auto: Void = refreshAuto()
+        await display
+        await meetings.refresh()
         _ = await (runtimes, accounts, cost, retention, clientPermissions, sandbox, policy, person, runtimeStates, wake,
-                   storeNotes, achievements, leases, hostedMCP, events, modes, display, auto)
+                   storeNotes, achievements, leases, hostedMCP, events, modes, auto)
     }
 
     func refreshEverything() async {
@@ -4303,11 +4305,12 @@ final class AppModel {
         async let transcript: Void = loadTranscript()
         async let popped: Void = loadPoppedTranscripts()
         async let auto: Void = refreshAuto()
-        async let meetingsList: Void = meetings.refresh()
-        _ = await (meetingsList, popped, runtimes, accounts, workflows, pinned, requests, permissions,
+        await display
+        await meetings.refresh()
+        _ = await (popped, runtimes, accounts, workflows, pinned, requests, permissions,
                    elicitations, attention, resuming, cost, retention, clientPermissions, cloning, bringing, moving, wake, leases, events, modes,
                    transcript, runtimeStates, sandbox, person, disk, capacity, storeNotes, hostedMCP, mcpHealth, achievements, multiplier,
-                   display, auto)
+                   auto)
     }
 
     #if DEBUG

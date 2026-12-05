@@ -61,14 +61,20 @@ final class MeetingDesk {
 
     // MARK: Reads
 
-    /// The newest page of meetings, after a connect.
+    /// Load the retained meetings after connecting so session rows can use the cache.
     func refresh() async {
         guard Self.isOn else { return }
+        var cursor: String?
         do {
-            let page = try await client.call(DaemonAPI.Method.meetingsList,
-                                               DaemonAPI.MeetingListRequest(limit: DaemonAPI.MeetingListRequest.pageLimit),
-                                               returning: DaemonAPI.MeetingPage.self)
-            for meeting in page.meetings { keep(meeting) }
+            repeat {
+                let page = try await client.call(
+                    DaemonAPI.Method.meetingsList,
+                    DaemonAPI.MeetingListRequest(cursor: cursor, limit: DaemonAPI.MeetingListRequest.pageLimit),
+                    returning: DaemonAPI.MeetingPage.self)
+                guard !Task.isCancelled else { return }
+                for meeting in page.meetings { keep(meeting) }
+                cursor = page.cursor
+            } while cursor != nil
         } catch {
             note("meetings: list refused: \(error)")
         }
