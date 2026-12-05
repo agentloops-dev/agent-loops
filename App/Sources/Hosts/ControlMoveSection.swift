@@ -43,7 +43,7 @@ struct ControlMoveSection: View {
             }
         } header: {
             HStack {
-                Text(ControlMoveWords.section)
+                Text("Move the control plane")
                 Spacer()
                 if checks?.checking == true {
                     ProgressView().controlSize(.small).accessibilityLabel("Checking")
