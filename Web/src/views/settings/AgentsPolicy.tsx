@@ -17,6 +17,7 @@ import { absolutePath } from "../../model/fileWatch";
 import {
   backToYours, banner, behindLine, behindMore, cappedByYours, choice, count, folderFile, folderIsKept, folderName, foldersLine, folderWaits, foot,
   isLooser, keptNotUsed, layerLine, moneyValue, notSet, openFolder, organisationItem, organisationTitle, policyFolderOf, policyItem,
+  projectLine, projectValue,
   rowsIn, rulesCount, sameAsYoursLine, sections, sectionTitles, setAside, setting, signAgain, title, tokensValue, toolsFoot, ruleValue,
   untrustedLine, untrustedNone, untrustedRule, untrustedTitle, whereFrom, yoursIsKept, type Row,
 } from "../../model/policyLayers";
@@ -68,6 +69,9 @@ function Layer({ store, host, down, folder }: { store: Store; host: string; down
   };
   const changes = store.policyChanges.value;
   useEffect(() => { if (!down) void load(); }, [down, host, changes]);
+  // The folder's summary, for its project's shared limits (#8321).
+  const folderSummary = folder === undefined ? undefined
+    : (store.folders.value[host] ?? []).find((f) => absolutePath(f.folder.folder) === absolutePath(folder));
   // The rules this layer sets, and nothing else (FR-014).
   const own = folder === undefined ? yours.value?.policy.rules : folderState.value?.rules;
   const save = async (rule: string, value: JSONValue | undefined) => {
@@ -144,11 +148,15 @@ function Layer({ store, host, down, folder }: { store: Store; host: string; down
           {sections.map((section) => (
             <div key={section} class="policy-section">
               <h4 class="section-head">{sectionTitles[section]}</h4>
-              {rowsIn(section).map((row) => (
-                <RuleRow key={row.rule} row={row} rule={eff.rules.find((r) => r.rule === row.rule)} folder={folder !== undefined}
-                  yours={own ? ruleValue(own, row.rule) : undefined}
-                  editable={!down && own !== undefined && !saving.value} set={(v) => void save(row.rule, v)} />
-              ))}
+              {rowsIn(section).map((row) => {
+                // A helper rule the project decides (#8321) shows the project's limit, which a change here sets.
+                const project = folder === undefined ? undefined : projectValue(folderSummary?.projectLimits, row.rule);
+                return (
+                  <RuleRow key={row.rule} row={row} rule={eff.rules.find((r) => r.rule === row.rule)} folder={folder !== undefined}
+                    yours={project ?? (own ? ruleValue(own, row.rule) : undefined)} project={project !== undefined}
+                    editable={!down && own !== undefined && !saving.value} set={(v) => void save(row.rule, v)} />
+                );
+              })}
               {section === "tools" && <p class="hint">{toolsFoot}</p>}
             </div>
           ))}
@@ -218,8 +226,8 @@ function FolderList({ store, host, folders }: { store: Store; host: string; fold
   );
 }
 
-function RuleRow({ row, rule, folder, yours, editable, set }: { row: Row; rule: EffectiveRule | undefined; folder: boolean;
-  yours: JSONValue | undefined; editable: boolean; set: (value: JSONValue | undefined) => void }) {
+function RuleRow({ row, rule, folder, yours, project, editable, set }: { row: Row; rule: EffectiveRule | undefined; folder: boolean;
+  yours: JSONValue | undefined; project?: boolean; editable: boolean; set: (value: JSONValue | undefined) => void }) {
   const open = useSignal(false);
   const id = `policy-${row.rule.replace(".", "-")}`;
   // Your value under a cap is kept, not used (FR-006); a folder's value above yours is capped by yours (US3 scenario 6).
@@ -228,8 +236,10 @@ function RuleRow({ row, rule, folder, yours, editable, set }: { row: Row; rule: 
     <div class="policy-rule">
       <label class="setting" for={id}>
         <span>{row.title}</span>
-        <Control id={id} row={row} rule={rule} folder={folder} yours={yours} editable={editable} set={set} />
+        <Control id={id} row={row} rule={rule} folder={folder} yours={yours} editable={editable}
+          set={(v) => { if (!project || v !== undefined) set(v); }} />
       </label>
+      {project && <p class="hint">{projectLine}</p>}
       {rule?.capLine && <p class="hint"><Icon name="lock" />{" "}{rule.capLine}</p>}
       {rule && kept && <p class="hint">{folder ? cappedByYours : keptNotUsed}. {rule.words} applies.</p>}
       <button type="button" class="link small" aria-expanded={open.value} disabled={!rule} onClick={() => { open.value = !open.value; }}>

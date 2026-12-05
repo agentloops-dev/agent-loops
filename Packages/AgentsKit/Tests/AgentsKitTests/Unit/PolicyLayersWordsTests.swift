@@ -10,6 +10,16 @@ struct PolicyLayersWordsTests {
         PolicyLayersWords.rows.first { $0.rule == rule }!
     }
 
+    /// A folder's helper rule shows the project's limit once the project shares them (#8321).
+    @Test func aHelperRuleShowsTheProjectsLimit() {
+        let limits = DaemonAPI.ProjectAdmissionLimits(working: 3, total: 40, pending: 20)
+        #expect(PolicyLayersWords.projectValue(limits, rule: "helpers.mostRunning") == 3)
+        #expect(PolicyLayersWords.projectValue(limits, rule: "helpers.mostNotArchived") == 40)
+        #expect(PolicyLayersWords.projectValue(limits, rule: "helpers.mostQueued") == 20)
+        #expect(PolicyLayersWords.projectValue(limits, rule: "workflows.mostOn") == nil)
+        #expect(PolicyLayersWords.projectValue(nil, rule: "helpers.mostQueued") == nil)
+    }
+
     @Test func everyRuleOfTheSpecHasARowInOneOfTheFiveSections() {
         let rules = Set(PolicyLayersWords.rows.map(\.rule))
         #expect(rules == ["permissionMode", "permissionRequests", "sandbox", "budgets.perAgent", "budgets.daily",

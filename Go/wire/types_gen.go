@@ -6831,6 +6831,9 @@ type FolderSummary struct {
 	// Set when the organisation's policy caps this folder's helper limits (#998, #64): the lower number is used.
 	HelperLimitsSetBy *PolicySetBy `json:"helperLimitsSetBy,omitzero"`
 
+	// The project's shared session limits, once its project admission is on (#8321): these apply on every machine in the project, not the folder's helpers.mostRunning, mostNotArchived and mostQueued. A change to those in Settings changes these. Absent before, and while this machine has not read them.
+	ProjectLimits *ProjectAdmissionLimits `json:"projectLimits,omitzero"`
+
 	Folder Folder `json:"folder"`
 }
 

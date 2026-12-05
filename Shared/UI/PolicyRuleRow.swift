@@ -16,6 +16,9 @@ struct PolicyRuleRow: View {
     /// The person's own value for a folder's row (FR-022): nil on your own layer. A folder
     /// row that sets nothing says "Same as yours (<value>)", and a value above it is capped.
     var yourValue: String? = nil
+    /// Set when the project decides this rule on every machine (#8321): the row shows the
+    /// project's value, says so, and has no **Not set**, which would leave the project's as it is.
+    var projectLine: String? = nil
     let set: (JSONValue?) -> Void
 
     @State private var showsSource = false
@@ -26,6 +29,11 @@ struct PolicyRuleRow: View {
                 control
             } label: {
                 Text(row.title)
+            }
+            if let projectLine {
+                Label(projectLine, icon: "square.stack.3d.up")
+                    .appText(.fine).foregroundStyle(.secondary)
+                    .fixedSize(horizontal: false, vertical: true)
             }
             if let line = rule?.capLine {
                 Label(line, icon: "lock.fill")
@@ -93,7 +101,7 @@ struct PolicyRuleRow: View {
     /// above and the default.
     private var countStepper: some View {
         HStack(spacing: 8) {
-            if yours != nil {
+            if yours != nil, projectLine == nil {
                 Button(notSetWords) { set(nil) }.buttonStyle(.borderless).appText(.fine)
             }
             Stepper(value: Binding(get: { yours?.intValue ?? defaultCount },

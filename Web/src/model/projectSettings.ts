@@ -2,7 +2,7 @@
 // App/Sources/Folders/ProjectSettingsSheet.swift and FolderSettingsSheet.swift: what every folder
 // of a project shares (it is in the repository's .agents and travels with Git), and what is one
 // folder's alone. The defaults are HelperLimit's and DiskThresholds' in Packages/AgentsKit.
-import type { DiskThresholds, HelperLimits } from "../protocol/generated";
+import type { DiskThresholds, FolderSummary, HelperLimits } from "../protocol/generated";
 
 export const projectSettingsWords = {
   title: "Project Settings",
@@ -68,6 +68,18 @@ export const helpersNote = "Set in Agents ▸ Policy, or for this project in Pol
   + "one that waits for an event holds no place, and runs again when it wakes. A start past running waits in the queue; "
   + "a start past queued or total is refused. They count across all the project's folders, on every machine. "
   + "A lead doesn't count; the sessions it starts do.";
+
+/** Under the Helpers line once the project shares its limits (#8321): HelperLimitWords.projectNote. */
+export const projectHelpersNote = "The project's limits: they apply on every machine in the project, whatever "
+  + "each machine's own policy says. Change them in Policy; a change there sets them for the whole project. "
+  + "A start past running waits in the queue; a start past queued or total is refused.";
+
+/** The helper limits that apply to a folder: the project's shared ones once its project admission is on (#8321), else
+ * the folder's own. FolderSummary.helperLimits in the window. */
+export function helpersOf(summary: FolderSummary): HelperLimits | undefined {
+  const p = summary.projectLimits;
+  return p ? { ...summary.folder.helperLimits, running: p.working, notArchived: p.total, queued: p.pending } : summary.folder.helperLimits;
+}
 
 /** Project Settings ▸ Work at once's Helpers line (#4377): the project's own policy layer, or the defaults, as
  * HelperLimitWords.helpersNow says it in the window. */
