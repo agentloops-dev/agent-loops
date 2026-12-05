@@ -19,6 +19,14 @@ enum HelperLimitWords {
         + "when it wakes. A start past running waits in the queue; a start past queued or total is refused. "
         + "They count across all the project's folders, on every machine. A lead doesn't count; "
         + "the sessions it starts do."
+    /// Under the Helpers line once the project shares its limits (#8321): the numbers are the
+    /// project's, on every machine, and Policy changes them for the whole project.
+    static let projectNote = "The project's limits: they apply on every machine in the project, whatever "
+        + "each machine's own policy says. Change them in Policy; a change there sets them for the whole project. "
+        + "A start past running waits in the queue; a start past queued or total is refused."
+    static func note(_ summary: DaemonAPI.FolderSummary) -> String {
+        summary.projectLimits == nil ? helpersNote : projectNote
+    }
 
     static let allowance = "Allowance spent"
     static let allowanceSwitch = "Helpers continue when the allowance is back"

@@ -28,6 +28,12 @@ type sessionAdmission struct {
 	// freed is closed when a place may have come free, for turns waiting to resume.
 	freedMu sync.Mutex
 	freed   chan struct{}
+	// limits is each active project ledger's limits, by scope, as it last said them (#8321).
+	limitsMu sync.Mutex
+	limits   map[string]sessionadmission.Limits
+	// rulesMu holds a folder policy write from its change of the project's limits to the
+	// file, so two saves at once leave the file and the project the same (#8321).
+	rulesMu sync.Mutex
 }
 
 type admissionScope struct {
@@ -105,7 +111,11 @@ func (d *Daemon) admissionCall(scope admissionScope, request sessionadmission.Re
 			Store: controlstore.NewFolder(filepath.Join(d.admissionDir(), "local")),
 			Key:   scope.key + ".json",
 		}
-		return ledger.Apply(ctx, host, []string{host}, request)
+		answer, err := ledger.Apply(ctx, host, []string{host}, request)
+		if err == nil {
+			d.rememberProjectLimits(scope, answer)
+		}
+		return answer, err
 	}
 	ask := d.askControl.Load()
 	if ask == nil {
@@ -119,6 +129,7 @@ func (d *Daemon) admissionCall(scope admissionScope, request sessionadmission.Re
 	if json.Unmarshal(data, &answer) != nil {
 		return sessionadmission.Answer{}, sessionadmission.ErrUnavailable
 	}
+	d.rememberProjectLimits(scope, answer)
 	return answer, nil
 }
 

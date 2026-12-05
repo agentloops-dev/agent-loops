@@ -6399,6 +6399,13 @@ export interface FolderSummary {
    * number is used.
    */
   helperLimitsSetBy?: PolicySetBy;
+  /**
+   * The project's shared session limits, once its project admission is on (#8321): these apply on
+   * every machine in the project, not the folder's helpers.mostRunning, mostNotArchived and
+   * mostQueued. A change to those in Settings changes these. Absent before, and while this machine
+   * has not read them.
+   */
+  projectLimits?: ProjectAdmissionLimits;
   folder: Folder;
 }
 
@@ -21245,7 +21252,7 @@ export const Shapes: Record<string, { required: readonly string[]; optional: rea
   FolderPlugin: { required: ["folder", "name", "carries", "folderPath"], optional: ["awaitingApproval"] },
   FolderRemovedNotification: { required: ["folder"], optional: [] },
   FolderRequest: { required: ["folder"], optional: [] },
-  FolderSummary: { required: ["name", "exists", "lastActivityAt", "counts", "costToDate", "unmeasuredAgents", "folder"], optional: ["guardedChanges", "approvals", "project", "projectProblem", "machine", "helperLimitsSetBy"] },
+  FolderSummary: { required: ["name", "exists", "lastActivityAt", "counts", "costToDate", "unmeasuredAgents", "folder"], optional: ["guardedChanges", "approvals", "project", "projectProblem", "machine", "helperLimitsSetBy", "projectLimits"] },
   FolderWorktrees: { required: ["worktrees", "folder"], optional: [] },
   FoldersFindRequest: { required: [], optional: ["paths", "folders"] },
   FoldersListRequest: { required: ["includeArchived"], optional: [] },

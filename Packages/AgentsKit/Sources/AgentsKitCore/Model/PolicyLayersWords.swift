@@ -167,6 +167,22 @@ public enum PolicyLayersWords {
     /// A folder row's Not set: the person's value applies. "Same as yours (Ask)".
     public static func sameAsYours(_ yours: String) -> String { "\(sameAsYours) (\(yours))" }
 
+    /// The project's shared limit for a folder's helper rule, once its project admission is on
+    /// (#8321): it applies, not the rule's own value, and a change to the rule sets it. Nil for
+    /// any other rule, or before.
+    public static func projectValue(_ limits: DaemonAPI.ProjectAdmissionLimits?, rule: String) -> Int? {
+        guard let limits else { return nil }
+        switch rule {
+        case "helpers.mostRunning": return limits.working
+        case "helpers.mostNotArchived": return limits.total
+        case "helpers.mostQueued": return limits.pending
+        default: return nil
+        }
+    }
+    /// Under a helper rule that the project decides (#8321).
+    public static let projectLine = "The project’s limit, on every machine in it. A change here sets it for the whole project."
+
+
     /// A folder value looser than yours is kept in the file and capped (US3 scenario 6).
     public static func folderIsCapped(_ rule: DaemonAPI.EffectiveRule) -> Bool {
         rule.layers.contains { $0.layer.kind == "folder" && $0.kept }

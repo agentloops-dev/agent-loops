@@ -1151,6 +1151,10 @@ public enum DaemonAPI {
         /// Set when the organisation's policy caps this folder's helper limits (#998, #64):
         /// the lower number is used, and the rows say so. Absent with no cap.
         public var helperLimitsSetBy: PolicySetBy?
+        /// The project's shared session limits once its project admission is on (#8321): they
+        /// apply on every machine, not the folder's own helper rules, and a change to those
+        /// rules in Settings changes them. Absent before, and from an older host.
+        public var projectLimits: ProjectAdmissionLimits?
         /// The project id that `.agents/folder.json` names (#2317). Nil when it names none
         /// or one that is not valid, and from a machine before projects.
         public var project: String?
@@ -1169,15 +1173,17 @@ public enum DaemonAPI {
 
         public var id: URL { folder.folder }
         public var key: FolderKey { FolderKey(host: host, folder: folder.folder) }
-        /// The helper limits enforced here (#64): the person's, or the defaults.
+        /// The helper limits enforced here (#64): the project's shared ones (#8321), else the
+        /// person's, or the defaults.
         public var helperLimits: (running: Int, notArchived: Int, queued: Int) {
+            if let project = projectLimits { return (project.working, project.total, project.pending) }
             let limits = folder.helperLimits ?? HelperLimits()
             return (limits.effective.running, limits.effective.notArchived, limits.effectiveQueued)
         }
 
         enum CodingKeys: String, CodingKey {
             case folder, name, exists, lastActivityAt, counts, costToDate, unmeasuredAgents
-            case guardedChanges, approvals, helperLimitsSetBy, project, projectProblem
+            case guardedChanges, approvals, helperLimitsSetBy, projectLimits, project, projectProblem
         }
 
         /// Whether anything in this folder wants the user.
@@ -1221,6 +1227,7 @@ public enum DaemonAPI {
             approvals = (try? c.decodeIfPresent([LenientApproval].self, forKey: .approvals))
                 .map { $0.compactMap(\.approval) }
             helperLimitsSetBy = try? c.decodeIfPresent(PolicySetBy.self, forKey: .helperLimitsSetBy)
+            projectLimits = try? c.decodeIfPresent(ProjectAdmissionLimits.self, forKey: .projectLimits)
             project = try? c.decodeIfPresent(String.self, forKey: .project)
             projectProblem = try? c.decodeIfPresent(String.self, forKey: .projectProblem)
         }

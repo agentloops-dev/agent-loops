@@ -322,6 +322,7 @@ func (d *Daemon) folders(includeArchived bool) []wire.FolderSummary {
 		}
 		d.dress(&s, agents)
 		d.markHelperLimits(&s)
+		d.markProjectLimits(&s)
 		out = append(out, s)
 	}
 	sort.Slice(out, func(i, j int) bool {
@@ -362,6 +363,7 @@ func (d *Daemon) folderSummary(folder string) (wire.FolderSummary, bool) {
 	s := summary(folder, records, agents, archived)
 	d.dress(&s, agents)
 	d.markHelperLimits(&s)
+	d.markProjectLimits(&s)
 	return s, true
 }
 

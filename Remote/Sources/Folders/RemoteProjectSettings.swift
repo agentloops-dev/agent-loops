@@ -93,11 +93,12 @@ struct RemoteProjectSettings: View {
                     Text(HelperLimitWords.helpersNow(summary.helperLimits))
                         .monospacedDigit()
                 }
-                if let mark = summary.helperLimitsSetBy { OrgPolicyLine(mark: mark) }
+                // The project's shared limits (#8321) are no layer's: the mark would name the wrong one.
+                if summary.projectLimits == nil, let mark = summary.helperLimitsSetBy { OrgPolicyLine(mark: mark) }
             } header: {
                 Text(HelperLimitWords.workAtOnce)
             } footer: {
-                Text(HelperLimitWords.helpersNote)
+                Text(HelperLimitWords.note(summary))
             }
             Section {
                 HelperLimitSwitch(limits: limits, title: HelperLimitWords.allowanceSwitch, disabled: offline,
