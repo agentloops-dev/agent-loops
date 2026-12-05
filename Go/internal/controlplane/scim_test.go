@@ -43,8 +43,13 @@ func scimOn(t *testing.T, owner *controllink.Session, match wire.SCIMMatch) (str
 
 // scimPlane is a plane with the fake provider as acme-okta, SCIM on, and a token.
 func scimPlane(t *testing.T, join wire.OrgProviderJoin) (*plane, *controllink.Session, *signintest.Provider, string, string) {
+	return scimPlaneOn(t, store.NewMemory(), join)
+}
+
+// scimPlaneOn is scimPlane on the store st.
+func scimPlaneOn(t *testing.T, st store.Store, join wire.OrgProviderJoin) (*plane, *controllink.Session, *signintest.Provider, string, string) {
 	prov := signintest.NewProvider(t, "RS256", "")
-	p, _, owner, _ := orgPlane(t, prov, nil)
+	p, _, owner, _ := orgPlaneOn(t, st, prov, nil)
 	addOrg(t, owner, prov, join)
 	token, base := scimOn(t, owner, wire.SCIMMatchExternalId)
 	return p, owner, prov, token, base
@@ -932,16 +937,17 @@ func TestSCIMUnknownBearersKeepNothing(t *testing.T) {
 var scimSyncUsers = flag.Int("scim-sync", 1000, "how many users TestAFirstSyncListsNoPeoplePerUser syncs")
 
 func TestAFirstSyncListsNoPeoplePerUser(t *testing.T) {
-	flaky.UnderLoad(t, "#7312")
 	// Not parallel (#2512): it holds a wall-clock limit, which other tests running beside it would make flaky.
 	n := *scimSyncUsers
-	p, _, _, _, _ := scimPlane(t, wire.OrgProviderJoinScim)
-	counted := &countingStore{Store: p.s.records.Store}
-	p.s.records.Store = counted
+	// The plane is made on the counting store, not given it after it starts: a client's
+	// hello writes through the records' store on another goroutine (#7312).
+	counted := &countingStore{Store: store.NewMemory()}
+	p, _, _, _, _ := scimPlaneOn(t, counted, wire.OrgProviderJoinScim)
 	d := scimDirectory{p.s}
 	ctx := context.Background()
 	c := scim.Caller{Provider: "acme-okta"}
 	var took []time.Duration
+	before := counted.lists.Load()
 	for i := range n {
 		userName := fmt.Sprintf("user%05d@acme.example", i)
 		start := time.Now()
@@ -955,7 +961,7 @@ func TestAFirstSyncListsNoPeoplePerUser(t *testing.T) {
 		took = append(took, time.Since(start))
 	}
 	slices.Sort(took)
-	lists := counted.lists.Load()
+	lists := counted.lists.Load() - before
 	t.Logf("a first sync of %d users: median GET+POST %v, slowest %v, %d store Lists", n, took[n/2], took[n-1], lists)
 	// Some Lists come from elsewhere as people change (a reload, a group's roles); one per
 	// user is the cost this bounds.
