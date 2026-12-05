@@ -33,7 +33,7 @@ struct CapReachedCard: View {
                         .buttonStyle(.paperProminent)
                         .disabled(bot == nil || control == nil)
                     Button("OK") { people.dismissCap(reached) }
-                        .buttonStyle(.bordered)
+                        .buttonStyle(.paper)
                 }
                 .cardButtons()
                 .padding(.top, 2)

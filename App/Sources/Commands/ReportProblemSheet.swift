@@ -48,9 +48,11 @@ struct ReportProblemSheet: View {
                 Spacer()
                 Button("Cancel", role: .cancel) { dismiss() }
                     .keyboardShortcut(.cancelAction)
+                    .buttonStyle(.paper)
                 Button("Review…", action: make)
                     .keyboardShortcut(.defaultAction)
                     .disabled(making || happened.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+                    .buttonStyle(.paperProminent)
             }
         }
     }
@@ -85,15 +87,17 @@ struct ReportProblemSheet: View {
             .frame(height: 260)
             .background(RoundedRectangle(cornerRadius: Paper.Radius.control).strokeBorder(.separator))
             HStack {
-                Button("Back") { self.report = nil }
+                Button("Back") { self.report = nil }.buttonStyle(.paper)
                 Spacer()
                 Button("Cancel", role: .cancel) { dismiss() }
                     .keyboardShortcut(.cancelAction)
+                    .buttonStyle(.paper)
                 Button("Open on GitHub") {
                     if let url = URL(string: report.url) { NSWorkspace.shared.open(url) }
                     dismiss()
                 }
                 .keyboardShortcut(.defaultAction)
+                .buttonStyle(.paperProminent)
             }
         }
     }

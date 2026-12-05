@@ -525,6 +525,7 @@ private struct AccountDetail: View {
                 }
                 .keyboardShortcut(.defaultAction)
                 .disabled(saving || (fields["service"] ?? "").trimmingCharacters(in: .whitespaces).isEmpty)
+                .buttonStyle(.paperProminent)
             }
         }
     }
@@ -607,7 +608,7 @@ private struct AccountSheet: View {
                     .tinted(problem == nil ? .none : .failure)
                     .fixedSize(horizontal: false, vertical: true)
                 HStack {
-                    Button("Cancel", role: .cancel) { dismiss() }
+                    Button("Cancel", role: .cancel) { dismiss() }.buttonStyle(.paper)
                     Spacer()
                     Button("Add") {
                         Task {
@@ -619,6 +620,7 @@ private struct AccountSheet: View {
                     }
                     .keyboardShortcut(.defaultAction)
                     .disabled(saving || (fields["service"] ?? "").trimmingCharacters(in: .whitespaces).isEmpty)
+                    .buttonStyle(.paperProminent)
                 }
             }
             .padding(20)

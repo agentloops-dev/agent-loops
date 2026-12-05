@@ -34,7 +34,7 @@ struct SecretOfferCard: View {
                                 .buttonStyle(.paperProminent)
                                 .disabled(offer.mine == nil)
                             Button(SecretOfferWords.keepYours) { choose(false) }
-                                .buttonStyle(.bordered)
+                                .buttonStyle(.paper)
                             if isAnswering { ProgressView().controlSize(.small) }
                         }
                         .cardButtons()

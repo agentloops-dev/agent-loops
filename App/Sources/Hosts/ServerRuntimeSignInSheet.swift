@@ -41,16 +41,19 @@ struct ServerRuntimeSignInSheet: View {
                 if RuntimeSignInWords.offersKey(runtime.id) {
                     Button(byKey ? RuntimeSignInWords.useAccount : RuntimeSignInWords.useKey) { switchWay() }
                         .disabled(busy)
+                        .buttonStyle(.paper)
                 }
                 Spacer()
                 Button("Cancel") { leave() }
                     .keyboardShortcut(.cancelAction)
+                    .buttonStyle(.paper)
                 Button(busy ? RuntimeSignInWords.signingIn
                        : byKey || step?.wantsCode == true ? RuntimeSignInWords.signIn : RuntimeSignInWords.done) {
                     Task { await finish() }
                 }
                 .keyboardShortcut(.defaultAction)
                 .disabled(!ready || busy)
+                .buttonStyle(.paperProminent)
             }
             .padding(16)
         }

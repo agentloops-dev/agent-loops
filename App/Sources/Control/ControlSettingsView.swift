@@ -346,7 +346,7 @@ struct CodeSheet: View {
             }
             HStack {
                 Spacer()
-                Button("Done") { dismiss() }.keyboardShortcut(.defaultAction)
+                Button("Done") { dismiss() }.keyboardShortcut(.defaultAction).buttonStyle(.paperProminent)
             }
         }
         .padding(24)
@@ -384,6 +384,7 @@ struct HostBackupsSheet: View {
             Button("Done") { dismiss() }
                 .keyboardShortcut(.defaultAction)
                 .padding()
+                .buttonStyle(.paperProminent)
         }
         .frame(width: 520, height: 480)
     }

@@ -64,10 +64,13 @@ struct RootCommandSheet: View {
                 Spacer()
                 Button(copied ? "Copied" : "Copy Command", action: copy)
                     .disabled(command == nil)
+                    .buttonStyle(.paper)
                 Button("Check") { Task { await check() } }
                     .disabled(command == nil || checking)
+                    .buttonStyle(.paper)
                 Button("Done") { dismiss() }
                     .keyboardShortcut(.defaultAction)
+                    .buttonStyle(.paperProminent)
             }
         }
         .padding(20)
@@ -153,7 +156,7 @@ struct RootLogSheet: View {
             Spacer(minLength: 0)
             HStack {
                 Spacer()
-                Button("Done") { dismiss() }.keyboardShortcut(.defaultAction)
+                Button("Done") { dismiss() }.keyboardShortcut(.defaultAction).buttonStyle(.paperProminent)
             }
         }
         .padding(20)

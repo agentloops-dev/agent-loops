@@ -315,10 +315,11 @@ struct RemovePersonSheet: View {
             form
             HStack {
                 Spacer()
-                Button("Cancel") { dismiss() }.keyboardShortcut(.cancelAction)
+                Button("Cancel") { dismiss() }.keyboardShortcut(.cancelAction).buttonStyle(.paper)
                 Button("Remove", role: .destructive) { Task { await remove() } }
                     .keyboardShortcut(.defaultAction)
                     .disabled(isAsking || isRemoving || checkProblem != nil)
+                    .buttonStyle(.paperProminent)
             }
         }
         .padding(24)
@@ -430,12 +431,13 @@ struct InvitePersonSheet: View {
             HStack {
                 Spacer()
                 if invited == nil {
-                    Button("Cancel") { dismiss() }.keyboardShortcut(.cancelAction)
+                    Button("Cancel") { dismiss() }.keyboardShortcut(.cancelAction).buttonStyle(.paper)
                     Button("Make Invite Code") { Task { await invite() } }
                         .keyboardShortcut(.defaultAction)
                         .disabled(trimmed.isEmpty || isAsking)
+                        .buttonStyle(.paperProminent)
                 } else {
-                    Button("Done") { dismiss() }.keyboardShortcut(.defaultAction)
+                    Button("Done") { dismiss() }.keyboardShortcut(.defaultAction).buttonStyle(.paperProminent)
                 }
             }
         }

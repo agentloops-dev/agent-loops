@@ -498,7 +498,7 @@ private struct MeetingFieldEditor: View {
                     .buttonStyle(.borderless)
                     .appText(.reading)
                 Button(MeetingLines.save, action: commit)
-                    .buttonStyle(.borderedProminent)
+                    .buttonStyle(.paperProminent)
                     .appText(.reading)
             }
         }
@@ -536,7 +536,7 @@ private struct MeetingNotesEditor: View {
                     save(text)
                     dismiss()
                 }
-                .buttonStyle(.borderedProminent)
+                .buttonStyle(.paperProminent)
                 .appText(.reading)
             }
         }
