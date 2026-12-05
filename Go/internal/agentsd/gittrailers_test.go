@@ -23,9 +23,7 @@ func TestGitTrailersWritesTheBlockByTheRule(t *testing.T) {
 	d, c := start(t, t.TempDir())
 	defer d.Shutdown()
 	dir := folder(t, c, 1)
-	d.repoMu.Lock()
 	setRepos(d, map[string]forgeRepo{dir: {"github", "alexec/agents"}})
-	d.repoMu.Unlock()
 	repo := forgeRepo{"github", "alexec/agents"}
 	issue, epic, pr := repo.issue(7), repo.issue(5), repo.pr(10)
 
@@ -134,9 +132,7 @@ func TestGitTrailersEpicReadsTheForgeOnceAtMostAndAtTheSameTime(t *testing.T) {
 	d, c := start(t, t.TempDir())
 	defer d.Shutdown()
 	dir := folder(t, c, 1)
-	d.repoMu.Lock()
 	setRepos(d, map[string]forgeRepo{dir: {"github", "alexec/agents"}})
-	d.repoMu.Unlock()
 	repo := forgeRepo{"github", "alexec/agents"}
 	issue, epic := repo.issue(7), repo.issue(5)
 	a := seeded(t, d, dir, func(a *wire.Agent) {
