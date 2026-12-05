@@ -38,23 +38,6 @@ struct AgentsVersionWordsTests {
         #expect(AgentsVersionWords.count(1) == "1 change")
     }
 
-    @Test func theOtherMachines() {
-        var other = DaemonAPI.MachineAgentsOther(host: MachineRef(rawValue: "box"), name: "linux-server", version: "0.18.0",
-                                                 since: at(11, 8, 11, 2), ahead: 0, behind: 544)
-        #expect(AgentsVersionWords.otherLine(other, calendar: calendar) == "0.18.0 · since 8 Nov, 11:02")
-        #expect(AgentsVersionWords.behindLine(other) == "544 changes behind this one")
-        #expect(AgentsVersionWords.isBehind(other))
-        #expect(AgentsVersionWords.compare(from: other, to: "0.18.1-dev.544+g8162a5a06")
-            == DaemonAPI.AgentsChangesRequest(base: "0.18.0", head: "0.18.1-dev.544+g8162a5a06"))
-        other.ahead = 3
-        other.behind = 0
-        #expect(AgentsVersionWords.behindLine(other) == "3 changes ahead of this one")
-        other.behind = 5
-        #expect(AgentsVersionWords.behindLine(other) == "3 ahead of and 5 behind this one")
-        other.ahead = nil
-        #expect(AgentsVersionWords.behindLine(other) == nil)
-    }
-
     @Test func aChangesLinkAndLabel() {
         #expect(AgentsVersionWords.link(DaemonAPI.AgentsChange(number: 5250, title: "t", sha: "abc"))?.absoluteString
             == "https://github.com/agentloops-dev/agent-loops/pull/5250")

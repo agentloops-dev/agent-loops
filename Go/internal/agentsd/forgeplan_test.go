@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"strconv"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 
@@ -15,6 +16,12 @@ import (
 )
 
 func (f *fakeForgeGitHub) Plan(_ context.Context, repo string, number int) (githubmcp.Plan, error) {
+	if f.planHold != nil {
+		if f.planEntered != nil {
+			f.planEntered <- struct{}{}
+		}
+		<-f.planHold
+	}
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	f.plans++
@@ -193,6 +200,51 @@ func TestForgePlanStepsAndLead(t *testing.T) {
 	}
 	if _, err := d.forgePlan(context.Background(), wire.ForgePlanRequest{Node: wire.LineageNode{Kind: "issue", Ref: "github:issue:alexec/agents#404"}}); err == nil {
 		t.Fatal("a missing issue has a plan")
+	}
+}
+
+// #7073: an epic's page asks forge/plan, lineage/estimate and lineage/forecast at once; the three
+// read the plan from GitHub once, and each gets it.
+func TestThreeAsksOfOnePlanAtOnceReadItOnce(t *testing.T) {
+	t.Parallel()
+
+	d, _, gh, _ := forgeDaemon(t)
+	gh.plan = githubmcp.Plan{Epic: planIssue(3265, "open", "epic", "feature:work"), Children: []githubmcp.PlanChild{
+		{Item: planIssue(3267, "open", "task"), BlockedBy: []githubmcp.Ref{}},
+	}}
+	gh.planHold, gh.planEntered = make(chan struct{}), make(chan struct{}, 3)
+	joining := make(chan struct{}, 3)
+	d.forgePlanJoining = func() { joining <- struct{}{} }
+	epic := wire.LineageNode{Kind: "issue", Ref: "github:issue:alexec/agents#3265"}
+	var wg sync.WaitGroup
+	children := make([]int, 3)
+	ask := func(n int) {
+		wg.Go(func() {
+			_, c, _, err := d.forgePlanRead(context.Background(), "forge/plan", epic)
+			if err != nil {
+				t.Error(err)
+			}
+			children[n] = len(c)
+		})
+	}
+	// The first ask's read is held; the other two come to the join while it is.
+	ask(0)
+	<-joining
+	<-gh.planEntered
+	ask(1)
+	ask(2)
+	<-joining
+	<-joining
+	close(gh.planHold)
+	wg.Wait()
+	gh.mu.Lock()
+	plans := gh.plans
+	gh.mu.Unlock()
+	if plans != 1 {
+		t.Fatalf("three asks at once read the plan %d times", plans)
+	}
+	if children[0] != 1 || children[1] != 1 || children[2] != 1 {
+		t.Fatalf("children: %v", children)
 	}
 }
 

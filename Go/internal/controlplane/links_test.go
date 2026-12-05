@@ -302,7 +302,7 @@ func TestARemovedPersonsRecordsGo(t *testing.T) {
 	ctx := context.Background()
 	keys := func(user string) []string {
 		return []string{usersettings.Prefix + user + "/settings.json", usersettings.Prefix + user + "/secrets/TOKEN.json",
-			reportViewsKey(user), locks.Prefix + user + "/000000.json", locks.Prefix + user + "/000001.json"}
+			reportViewsKey(user), clientStoreSizesKey(user), locks.Prefix + user + "/000000.json", locks.Prefix + user + "/000001.json"}
 	}
 	for _, user := range []string{sam.id, "someone-else"} {
 		for _, k := range keys(user) {

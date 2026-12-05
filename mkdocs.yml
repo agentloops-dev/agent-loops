@@ -56,6 +56,8 @@ plugins:
   # A page that moves leaves its old path here, pointing at the new one: old.md: new.md
   - redirects:
       redirect_maps:
+        reference/loops.md: reference/dragon.md
+        how-to/use-loops-in-a-terminal.md: how-to/use-dragon-in-a-terminal.md
         reference/get-started-checklist.md: reference/achievements.md
         how-to/add-an-mcp-server-by-hand.md: how-to/add-a-connector-by-hand.md
         how-to/add-an-mcp-server-from-the-registry.md: how-to/add-a-connector-from-the-registry.md
@@ -122,7 +124,7 @@ nav:
       - how-to/use-auto.md
       - how-to/choose-runtime-model-mode.md
       - how-to/pick-up-a-conversation.md
-      - how-to/use-loops-in-a-terminal.md
+      - how-to/use-dragon-in-a-terminal.md
       - how-to/answer-a-question.md
       - how-to/read-a-chat.md
       - how-to/find-in-a-chat-or-a-session.md
@@ -205,7 +207,7 @@ nav:
       - reference/linters.md
       - reference/remote-gestures.md
       - reference/keyboard-shortcuts.md
-      - reference/loops.md
+      - reference/dragon.md
       - reference/feature-matrix.md
   - Explanation:
       - explanation/index.md

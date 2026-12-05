@@ -14,7 +14,11 @@ import { type PlanningItem, type ReadHost, usePlanningRows } from "./usePlanning
 export const planningProject = signal<string>(choiceFrom(remembered("timeline"), "project", ""));
 
 /** What a row's right-click menu needs (#8239): the machine that writes, and a read after a write. */
-export interface PlanningEdit { store: Store; host: string | undefined; reload: () => void }
+export interface PlanningEdit {
+  store: Store; host: string | undefined; reload: () => void;
+  /** The project read, whether a read is out, and when the page's rows were read (#8106: Last update on a lead card). */
+  project: string; reading: boolean; at: number | undefined;
+}
 
 export function WorkPlanningPage<Item extends PlanningItem>({ store, kind, capability, read, render }: {
   store: Store;
@@ -46,7 +50,7 @@ export function WorkPlanningPage<Item extends PlanningItem>({ store, kind, capab
         </div>
         <RefreshButton busy={rows.reading} onClick={reload} />
       </div>
-      {rows.items.length > 0 ? render(rows.items, { store, host: writer, reload })
+      {rows.items.length > 0 ? render(rows.items, { store, host: writer, reload, project: selected?.id ?? "", reading: rows.reading, at: rows.readAt })
         : !selected ? <EmptyState kind={kind} title="No project to show" />
         : hosts.length === 0 || rows.answered === 0 ? <EmptyState kind={kind} title={kind === "goals" ? "Goals unavailable" : "Lanes unavailable"} />
         : !rows.reading && <EmptyState kind={kind} title={`No ${kind}`} />}

@@ -9,7 +9,6 @@ import (
 	"testing"
 	"time"
 
-	"github.com/agentloops-dev/agent-loops/Go/internal/flaky"
 	"github.com/agentloops-dev/agent-loops/Go/wire"
 )
 
@@ -126,25 +125,49 @@ func TestARootScriptWithNoResultFailsAfterTheWait(t *testing.T) {
 }
 
 func TestTheRootStepSaysTheLastLineAsItRunsAndWaitsForTheResult(t *testing.T) {
-	flaky.UnderLoad(t, "#7756")
-	var folder string
-	rs, _, err := rootRun(t, "Setting up build-essential (12.10ubuntu1)…\n", "", func(d *Deps) {
-		folder = d.RootFolder
-		go func() {
-			time.Sleep(50 * time.Millisecond)
-			_ = os.WriteFile(filepath.Join(folder, "root.exit"), []byte("0\n"), 0o600)
-		}()
-	})
-	if err != nil {
-		t.Fatal(err)
+	const lastLine = "Setting up build-essential (12.10ubuntu1)…"
+	l := Layout{Root: t.TempDir()}
+	started := 1
+	d := fakeHost(t, l, &started)
+	d.RootWait = RootWait
+	must(t, os.WriteFile(filepath.Join(d.RootFolder, "root.sh"), []byte("apt-get install -y build-essential\n"), 0o600))
+	must(t, os.WriteFile(filepath.Join(d.RootFolder, "root.log"), []byte("Installing packages\n"+lastLine+"\n"), 0o600))
+	rep, err := NewReporter(l.Root)
+	must(t, err)
+
+	ctx, cancel := context.WithTimeout(t.Context(), 10*time.Second)
+	done := make(chan struct{})
+	var runErr error
+	go func() {
+		defer close(done)
+		runErr = rootSetup(ctx, d, l, rep)
+	}()
+	defer func() {
+		cancel()
+		<-done
+	}()
+
+	// First boot writes its result only after the test observes the progress report.
+	poll := time.NewTicker(d.Poll)
+	defer poll.Stop()
+	for {
+		root := lastOf(reports(t, l), wire.MachineSetupStepIDRoot)
+		if root != nil && root.State == wire.MachineSetupStateRunning && root.Detail != nil && *root.Detail == lastLine {
+			break
+		}
+		select {
+		case <-done:
+			t.Fatalf("root step ended before reporting the last log line: %v", runErr)
+		case <-ctx.Done():
+			t.Fatalf("waiting for the last root log line: %v", ctx.Err())
+		case <-poll.C:
+		}
 	}
-	said := false
-	for _, r := range rs {
-		said = said || r.Step == wire.MachineSetupStepIDRoot && r.State == wire.MachineSetupStateRunning &&
-			r.Detail != nil && *r.Detail == "Setting up build-essential (12.10ubuntu1)…"
-	}
-	if !said || lastOf(rs, wire.MachineSetupStepIDRoot).State != wire.MachineSetupStateDone {
-		t.Errorf("%+v", rs)
+	must(t, os.WriteFile(filepath.Join(d.RootFolder, "root.exit"), []byte("0\n"), 0o600))
+	<-done
+	must(t, runErr)
+	if root := lastOf(reports(t, l), wire.MachineSetupStepIDRoot); root == nil || root.State != wire.MachineSetupStateDone {
+		t.Errorf("last root report = %+v, want done", root)
 	}
 }
 

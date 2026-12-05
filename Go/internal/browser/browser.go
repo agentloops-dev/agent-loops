@@ -111,6 +111,10 @@ type process struct {
 	// shown is how many hand-offs have its window on the screen now (ShowWindow), under
 	// the machine's lock: the keeper moves nothing then.
 	shown int
+	// parking is held by the keeper for one look at the windows, and by ShowWindow while it
+	// counts the window shown, so a look that started before a hand-off cannot move its
+	// window back below the screen (#8482).
+	parking sync.Mutex
 	// watch hears the address of each page it opens, until it ends; visits is those sites since
 	// the last sweep, under sitesMu, and swept when that was (bounds.go).
 	watch  func(opened func(string))

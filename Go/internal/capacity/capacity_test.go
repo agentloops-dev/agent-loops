@@ -26,6 +26,16 @@ func TestReadPSIFullAvg60(t *testing.T) {
 	if got := ReadPSIFullAvg60(path); got != 16.65 {
 		t.Fatalf("got %v, want 16.65", got)
 	}
+	if got, ok := ReadPSI(path); got != 16.65 || !ok {
+		t.Fatalf("got %v %v, want 16.65 true", got, ok)
+	}
+}
+
+// #7365: macOS has no PSI file, so the figure is not measured, not 0.
+func TestReadPSIWithNoFileIsNotMeasured(t *testing.T) {
+	if got, ok := ReadPSI(t.TempDir() + "/none"); got != 0 || ok {
+		t.Fatalf("got %v %v, want 0 false", got, ok)
+	}
 }
 
 func TestControlTarget(t *testing.T) {

@@ -93,6 +93,7 @@ type turnEvidence struct {
 	outputs []evidenceOutput
 	seen    map[string]bool
 	reply   string
+	replied bool
 }
 
 type evidenceOutput struct {
@@ -127,7 +128,10 @@ func (e *turnEvidence) takeCall(c wire.ToolCall) {
 	e.outputs = append(e.outputs, evidenceOutput{didWork: *c.Status == "completed" && changes, text: lastBytes(printedText(c), 8*1024)})
 }
 
-func (e *turnEvidence) takeReply(text string) { e.reply = lastBytes(e.reply+text, 8*1024) }
+func (e *turnEvidence) takeReply(text string) {
+	e.reply = lastBytes(e.reply+text, 8*1024)
+	e.replied = e.replied || strings.TrimSpace(text) != ""
+}
 
 // printedText is ToolCall.printedText: its text content, then its raw output.
 func printedText(c wire.ToolCall) string {

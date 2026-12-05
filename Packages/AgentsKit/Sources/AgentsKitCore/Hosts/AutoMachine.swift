@@ -11,16 +11,19 @@ public extension DaemonAPI {
     struct AutoMachineRequest: Codable, Hashable, Sendable {
         public var project: String
         public var runtimeID: String
+        /// Only machines with this OS (#8196): darwin, linux or windows; nil for any.
+        public var os: String?
 
-        public init(project: String, runtimeID: String) {
+        public init(project: String, runtimeID: String, os: String? = nil) {
             self.project = project
             self.runtimeID = runtimeID
+            self.os = os
         }
     }
 
     /// Why no machine fits.
     enum AutoMachineNone: String, Codable, Hashable, Sendable {
-        case noFolder, noRuntime, offline
+        case noFolder, noOS, noRuntime, offline
     }
 
     /// Why Auto chose the machine it chose.
@@ -33,6 +36,8 @@ public extension DaemonAPI {
     struct AutoMachinePick: Codable, Hashable, Sendable {
         public var machine: MachineRef?
         public var machineName: String?
+        /// The chosen machine's OS, when known (#8196).
+        public var os: String?
         public var tier: CapacityLevel?
         public var reason: AutoMachineReason?
         public var loadPerCore: Double?
@@ -42,11 +47,12 @@ public extension DaemonAPI {
         public var offline: [String]?
         public var single: Bool?
 
-        public init(machine: MachineRef? = nil, machineName: String? = nil, tier: CapacityLevel? = nil,
+        public init(machine: MachineRef? = nil, machineName: String? = nil, os: String? = nil, tier: CapacityLevel? = nil,
                     reason: AutoMachineReason? = nil, loadPerCore: Double? = nil, commit: String? = nil,
                     text: String? = nil, none: AutoMachineNone? = nil, offline: [String]? = nil, single: Bool? = nil) {
             self.machine = machine
             self.machineName = machineName
+            self.os = os
             self.tier = tier
             self.reason = reason
             self.loadPerCore = loadPerCore

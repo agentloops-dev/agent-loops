@@ -15,6 +15,9 @@ import ServiceManagement
 /// bootstraps them with `launchctl` and boots them out again in `remove`.
 struct LocalServices {
     let paths: HostPaths
+    /// The copy this process runs from, as it was at launch. It can be moved or deleted while
+    /// the process runs (a scratch copy after a walk, an update).
+    var bundle: URL = Bundle.main.bundleURL
 
     enum Outcome: Equatable {
         case enabled
@@ -34,18 +37,27 @@ struct LocalServices {
     func unregister(_ job: Job) async {
         if paths.scratch {
             _ = await Self.launchctl(["bootout", "gui/\(getuid())/\(label(job))"])
-        } else {
+        } else if bundledPlist(job) != nil {
             try? await SMAppService.agent(plistName: plist(job)).unregister()
         }
     }
 
     /// The program this copy's plist names for it, as launchd prints it: `BundleProgram`.
     func bundledProgram(_ job: Job) -> String? {
-        let url = Bundle.main.bundleURL.appendingPathComponent("Contents/Library/LaunchAgents/\(plist(job))")
+        bundledPlist(job)?["BundleProgram"] as? String
+    }
+
+    /// This copy's plist for the job, read from the bundle, when it is there with a label and
+    /// a program. `SMAppService` reads the same file, and when the bundle was moved or deleted
+    /// while this copy ran, it reads a NULL path and crashes the process (#8266). So no
+    /// `register` or `unregister` goes to it without this first.
+    func bundledPlist(_ job: Job) -> [String: Any]? {
+        let url = bundle.appendingPathComponent("Contents/Library/LaunchAgents/\(plist(job))")
         guard let data = try? Data(contentsOf: url),
-              let plist = try? PropertyListSerialization.propertyList(from: data, format: nil) as? [String: Any]
+              let plist = try? PropertyListSerialization.propertyList(from: data, format: nil) as? [String: Any],
+              plist["Label"] is String, plist["BundleProgram"] is String
         else { return nil }
-        return plist["BundleProgram"] as? String
+        return plist
     }
 
     /// Registered, and launchd runs another program than this copy's plist names (#1379).
@@ -155,6 +167,9 @@ struct LocalServices {
     }
 
     private func registerWithSystem(_ job: Job) -> Outcome {
+        guard bundledPlist(job) != nil else {
+            return .failed("This copy of the app has no \(plist(job)) at \(bundle.path): it was moved or deleted after it opened. Quit it and open the app from where it is now.")
+        }
         let service = SMAppService.agent(plistName: plist(job))
         switch service.status {
         case .enabled: return .enabled

@@ -1,7 +1,7 @@
 // Settings ▸ Control plane ▸ Clients (#4253), as the window's: Pair a Client… (#7270) opens one dialog with the
 // kind of client to choose: an iPhone or iPad scans a QR code, a Mac and a browser paste a code. Each code is made
-// when the dialog opens or the kind changes, and works once; the dialog names the client it let in. A Mac's code also shows as loops auth login takes it, and Command line the
-// lines that put loops on the PATH, each to copy (#6875). Listed in ./sections.ts.
+// when the dialog opens or the kind changes, and works once; the dialog names the client it let in. A Mac's code also shows as dragon auth login takes it, and Command line the
+// lines that put dragon on the PATH, each to copy (#6875). Listed in ./sections.ts.
 import { useEffect, useState } from "preact/hooks";
 import { useSignal } from "@preact/signals";
 import type { ClientRecord, ControlCodeShown } from "../../protocol/generated";
@@ -26,7 +26,7 @@ export function ClientsSection({ store, down }: { store: Store; down: boolean })
   );
 }
 
-/** The lines that put loops on the PATH (#6875), each with Copy. */
+/** The lines that put dragon on the PATH (#6875), each with Copy. */
 function CommandLine() {
   const copied = useSignal<string | null>(null);
   const copy = (line: string) => {

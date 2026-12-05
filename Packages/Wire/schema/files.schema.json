@@ -313,6 +313,43 @@
       ],
       "additionalProperties": false
     },
+    "AutopilotBudget": {
+      "type": "object",
+      "description": "An epic's spend against its kept estimate, in one currency (#8278). Autopilot pauses the epic at pauseAt times its estimate, and resumes it below that.",
+      "properties": {
+        "currency": {
+          "type": "string",
+          "description": "USD when the estimate has dollars."
+        },
+        "spent": {
+          "type": "number",
+          "description": "What the epic and its children cost so far."
+        },
+        "estimate": {
+          "type": "number",
+          "description": "The kept estimate."
+        },
+        "spentSeconds": {
+          "type": "number",
+          "description": "The agents' time at work so far."
+        },
+        "estimateSeconds": {
+          "type": "number",
+          "description": "The kept estimate's time at work."
+        },
+        "pauseAt": {
+          "type": "number",
+          "description": "The multiple of the estimate that Autopilot pauses the epic at (2)."
+        }
+      },
+      "required": [
+        "currency",
+        "spent",
+        "estimate",
+        "pauseAt"
+      ],
+      "additionalProperties": false
+    },
     "AutopilotLog": {
       "type": "object",
       "description": "The newest Autopilot decisions for a folder (#8185): at most 500 entries, the newest first, covering the last 200 runs. A run that started nothing is one entry, and only when its reason changed.",
@@ -430,6 +467,47 @@
       ],
       "additionalProperties": false
     },
+    "AutopilotRoom": {
+      "type": "object",
+      "description": "What the folder and the machine allow Autopilot now (#8278), as its run looks at them.",
+      "properties": {
+        "working": {
+          "type": "integer",
+          "description": "Sessions started by sessions or by Autopilot that run now, with the ones still starting."
+        },
+        "mostWorking": {
+          "type": "integer",
+          "description": "The folder's limit on running sessions started by sessions."
+        },
+        "places": {
+          "type": "array",
+          "maxItems": 20,
+          "items": {
+            "$ref": "core.schema.json#/definitions/UUID"
+          },
+          "description": "The running sessions that use the places, the oldest first."
+        },
+        "openPRs": {
+          "type": "integer",
+          "description": "The repo's open pull requests that are not drafts; absent when the forge could not be read."
+        },
+        "mostOpenPRs": {
+          "type": "integer",
+          "description": "The open-PR limit: the folder's most sessions not archived."
+        },
+        "capacity": {
+          "$ref": "machines.schema.json#/definitions/CapacityLevel"
+        }
+      },
+      "required": [
+        "working",
+        "mostWorking",
+        "places",
+        "mostOpenPRs",
+        "capacity"
+      ],
+      "additionalProperties": false
+    },
     "AutopilotRow": {
       "type": "object",
       "properties": {
@@ -449,10 +527,18 @@
         },
         "session": {
           "$ref": "core.schema.json#/definitions/UUID",
-          "description": "The session Autopilot started for it; absent until it started one."
+          "description": "The session Autopilot started for it; absent until it started one. For an epic whose lead keeps stopping, its last lead; for main, the open Fix main session (#8278)."
         },
         "since": {
           "$ref": "core.schema.json#/definitions/WireDate"
+        },
+        "budget": {
+          "$ref": "#/definitions/AutopilotBudget",
+          "description": "An epic paused over budget: its spend against its estimate (#8278)."
+        },
+        "url": {
+          "type": "string",
+          "description": "For main red: the newest failed run of main on the forge (#8278)."
         }
       },
       "required": [
@@ -513,6 +599,10 @@
             "$ref": "#/definitions/AutopilotRow"
           },
           "description": "The newest 100 rows, the newest first."
+        },
+        "room": {
+          "$ref": "#/definitions/AutopilotRoom",
+          "description": "What the folder and the machine allow now (#8278): places working, open PRs and capacity. Absent when Autopilot is off."
         }
       },
       "required": [

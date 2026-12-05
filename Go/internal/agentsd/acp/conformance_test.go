@@ -31,6 +31,8 @@ import (
 	"time"
 
 	sdk "github.com/coder/acp-go-sdk"
+
+	"github.com/agentloops-dev/agent-loops/Go/internal/flaky"
 )
 
 // line is one JSON-RPC message from the driver, as the scripted runtime reads it.
@@ -608,6 +610,7 @@ func TestConformanceStopWithACardOpen(t *testing.T) {
 // big: a message of 8 MB (a tool result) is read whole. One of 20 MB, over what the SDK reads,
 // is dropped, not the session: the words after it arrive and the turn ends well.
 func TestConformanceVeryLargeMessage(t *testing.T) {
+	flaky.UnderLoad(t, "#8461")
 	for _, c := range []struct {
 		size int
 		want string

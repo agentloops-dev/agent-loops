@@ -12,7 +12,6 @@ import (
 	"github.com/agentloops-dev/agent-loops/Go/internal/controllink"
 	"github.com/agentloops-dev/agent-loops/Go/internal/controlplane/records"
 	"github.com/agentloops-dev/agent-loops/Go/internal/controlplane/store"
-	"github.com/agentloops-dev/agent-loops/Go/internal/flaky"
 	"github.com/agentloops-dev/agent-loops/Go/wire"
 )
 
@@ -186,13 +185,19 @@ func TestCapacitySamplesAreSwept(t *testing.T) {
 
 // A sample with each field at its longest is within its largest record.
 func TestACapacitySampleIsWithinItsLargest(t *testing.T) {
-	flaky.UnderLoad(t, "#7564")
 	t.Parallel()
-	p := startPlane(t, store.NewMemory(), controllink.NewPrivateKey())
+	// The test is the only writer to this store.
+	st := store.NewMemory()
+	s := &Service{
+		cfg:     Config{Store: st, Log: func(line string) { t.Log(line) }},
+		copyID:  "test-copy",
+		metrics: &Metrics{},
+	}
 	const big = 1.7976931348623157e+308
-	p.s.keepControlCapacity(controlCapacity{at: time.Now(), level: wire.CapacityLevelFull, reason: "pressure_memory",
-		load1: big, load5: big, pressureMemory: big, pressureIO: big, memoryAvailable: big, swapUsed: big, heapInuse: big, goroutines: 1 << 62, openFiles: 1 << 62})
-	o, err := p.s.cfg.Store.Get(context.Background(), controlCapacityKey(p.s.copyID))
+	s.keepControlCapacity(controlCapacity{at: time.Now(), level: wire.CapacityLevelFull, reason: "pressure_memory",
+		load1: big, load5: big, pressureMemory: big, pressureIO: big, memoryAvailable: big, swapUsed: big, heapInuse: big, goroutines: 1 << 62, openFiles: 1 << 62,
+		pressureMemoryMeasured: true, pressureIOMeasured: true, openFilesMeasured: true})
+	o, err := st.Get(context.Background(), controlCapacityKey(s.copyID))
 	if err != nil || o == nil || len(o.Data) > controlCapacityRecord || !bytes.Contains(o.Data, []byte("e+308")) {
 		t.Fatalf("%v %v", o, err)
 	}

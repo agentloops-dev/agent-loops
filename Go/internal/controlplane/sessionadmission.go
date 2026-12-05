@@ -4,6 +4,7 @@ import (
 	"context"
 	"crypto/sha256"
 	"encoding/hex"
+	"errors"
 
 	"github.com/agentloops-dev/agent-loops/Go/internal/sessionadmission"
 	"github.com/agentloops-dev/agent-loops/Go/wire"
@@ -41,9 +42,15 @@ func (s *Service) projectAdmission(ctx context.Context, host string, request ses
 	if !member {
 		return sessionadmission.Answer{}, fail(wire.FailureNotAllowed, "This machine has no folder in the project.")
 	}
+	owners = s.onlineOwners(host, owners)
 	scope := sha256.Sum256([]byte(person + "\x00" + request.Project))
 	ledger := sessionadmission.Ledger{Store: s.cfg.Store, Key: projectAdmissionPrefix + hex.EncodeToString(scope[:]) + ".json"}
 	answer, err := ledger.Apply(ctx, host, owners, request)
+	var cause *sessionadmission.Cause
+	if errors.As(err, &cause) {
+		// The machine reads the cause from these words (#8225), not "internal error".
+		return answer, fail(storeUnavailable, "%s", cause.Words)
+	}
 	if err != nil {
 		return answer, err
 	}
@@ -63,4 +70,16 @@ func (s *Service) projectAdmission(ctx context.Context, host string, request ses
 		}
 	}
 	return answer, nil
+}
+
+// onlineOwners drops the machines that are offline: they cannot enroll, and must not
+// hold the project (#8224). The asking machine stays.
+func (s *Service) onlineOwners(host string, owners []string) []string {
+	online := owners[:0:0]
+	for _, machine := range owners {
+		if state, ok := s.router.State(machine); machine == host || ok && state.online() {
+			online = append(online, machine)
+		}
+	}
+	return online
 }

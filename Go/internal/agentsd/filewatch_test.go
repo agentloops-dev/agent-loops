@@ -151,6 +151,52 @@ func TestAFileStillBeingWrittenIsAddedOnceAfterItStops(t *testing.T) {
 	}
 }
 
+func TestChangingFileGlobsPreservesPendingFileEvents(t *testing.T) {
+	folder := canonical(t.TempDir())
+	d, _ := start(t, t.TempDir())
+	defer d.Shutdown()
+
+	for _, dir := range []string{"reports", "notes"} {
+		must(t, os.Mkdir(filepath.Join(folder, dir), 0o700))
+	}
+	const added, removed, existing = "reports/new.csv", "reports/old.csv", "notes/old.md"
+	must(t, os.WriteFile(filepath.Join(folder, removed), nil, 0o600))
+	must(t, os.WriteFile(filepath.Join(folder, existing), nil, 0o600))
+
+	endReports := d.followStartingFileWait(folder, []string{"reports/*.csv"})
+	defer endReports()
+	must(t, os.WriteFile(filepath.Join(folder, added), nil, 0o600))
+	must(t, os.Remove(filepath.Join(folder, removed)))
+
+	// Stage the next check directly so the glob change always happens while the
+	// addition is settling and the removal is pending.
+	stamp, ok := fileStamp(filepath.Join(folder, added))
+	if !ok {
+		t.Fatal("new file has no stamp")
+	}
+	d.fileMu.Lock()
+	st := d.fileWatches[folder]
+	st.settling[added] = stamp
+	st.pending[added], st.pending[removed] = true, true
+	d.fileMu.Unlock()
+
+	endNotes := d.followStartingFileWait(folder, []string{"notes/*.md"})
+	defer endNotes()
+	d.fileMu.Lock()
+	_, baselined := st.seen[existing]
+	d.fileMu.Unlock()
+	if !baselined {
+		t.Fatal("existing file in the newly watched path was not baselined")
+	}
+	d.checkWatchedFiles(folder)
+	for name, want := range map[string]string{"file.added": added, "file.removed": removed} {
+		events := raised(d, name)
+		if len(events) != 1 || !slices.Equal(eventPaths(events[0]), []string{want}) {
+			t.Errorf("%s: got %+v, want one event for %s", name, events, want)
+		}
+	}
+}
+
 func TestAFileWaitWithoutPathsIsRefusedAtOnce(t *testing.T) {
 	t.Parallel()
 

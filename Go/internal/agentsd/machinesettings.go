@@ -1,18 +1,78 @@
 package agentsd
 
 import (
+	"bytes"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"io/fs"
 	"log"
 	"os"
+	"path/filepath"
 	"time"
 
 	"github.com/agentloops-dev/agent-loops/Go/internal/agentsd/store"
 )
 
-// Settings that moved from the data folder to the person's settings (#6745, #6746), and the
-// largest record of the small files that hold one record.
+// machineSettingPath is inside the daemon's data root. Each installation has its own
+// root and keeps its identity in root-id.json.
+func (d *Daemon) machineSettingPath(name string) string {
+	return filepath.Join(d.Store.Loc.Root, "machine-settings", name)
+}
+
+// readMachineSetting imports only this root's entry from the old shared file. The caller
+// holds the store's lock. The old files stay available for older builds and other roots.
+func (d *Daemon) readMachineSetting(name, older string) (json.RawMessage, error) {
+	path := d.machineSettingPath(name)
+	b, err := readSettingObject(path)
+	if !errors.Is(err, fs.ErrNotExist) {
+		return b, err
+	}
+
+	shared := filepath.Join(d.SettingsDir, name)
+	var entries map[string]json.RawMessage
+	raw, err := os.ReadFile(shared)
+	if err == nil {
+		if err := json.Unmarshal(raw, &entries); err != nil {
+			return nil, fmt.Errorf("%s could not be read: %w", shared, err)
+		}
+	}
+	if err != nil && !errors.Is(err, fs.ErrNotExist) {
+		return nil, err
+	}
+	b = entries[d.Store.RootID]
+	if b != nil {
+		var object map[string]json.RawMessage
+		if err := json.Unmarshal(b, &object); err != nil || object == nil {
+			return nil, fmt.Errorf("%s: the setting for this root must be a JSON object", shared)
+		}
+	} else if older != "" {
+		b, err = readSettingObject(older)
+		if err != nil && !errors.Is(err, fs.ErrNotExist) {
+			return nil, err
+		}
+	}
+	if b == nil {
+		return nil, nil
+	}
+	// store-bounds: not a store: migration copies the existing record unchanged; its store checks new writes.
+	if err := store.WriteAtomically(path, b, 0o600); err != nil {
+		return b, fmt.Errorf("copy %s into the machine data root: %w", name, err)
+	}
+	return b, nil
+}
+
+func readSettingObject(path string) (json.RawMessage, error) {
+	b, err := os.ReadFile(path)
+	if err != nil {
+		return nil, err
+	}
+	trimmed := bytes.TrimSpace(b)
+	if len(trimmed) == 0 || trimmed[0] != '{' || !json.Valid(trimmed) {
+		return nil, fmt.Errorf("%s: expected a JSON object", path)
+	}
+	return b, nil
+}
 
 // settingStamp tells a changed file from the one read before; the zero stamp is no file.
 type settingStamp struct {

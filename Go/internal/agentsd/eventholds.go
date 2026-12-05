@@ -67,3 +67,82 @@ func slowServersWords(serverNames []string, limit time.Duration) string {
 	return fmt.Sprintf("This folder's servers did not say in %s whether they offer %s. Nothing is waiting yet: "+
 		"call wait_for_event again.", limit.Round(time.Second), strings.Join(serverNames, ", "))
 }
+
+// A turn held in wait_for_event gives back its working place, and takes one again before
+// the call answers (#8081). When the project has no place free (it is full, it refuses
+// every turn, or its link is not back after a restart), that took as long as the project
+// stayed full, and the client gave up first, with "The operation timed out" (#8355). So
+// the call answers inside its hold all the same, and the place is taken in the background
+// for as long as the turn lasts; until then the session says it waits for a working place.
+
+// noPlaceYetWords is added to a wait's answer when the turn has no working place yet.
+const noPlaceYetWords = "This project has no working place free yet: this session takes one as soon as one is free."
+
+// placeRetake is a working place being taken again in the background.
+type placeRetake struct {
+	cancel chan struct{}
+	done   chan struct{}
+	got    bool // written before done closes
+}
+
+// retakeMinimum is how long a call whose hold has run out still waits for its place: a
+// place that is free is taken in far less.
+var retakeMinimum = 2 * time.Second
+
+// retakeWorkingPlace takes the turn's working place again, waiting for it until by, or
+// retakeMinimum when that is later. It is true when the place is back or the turn no longer needs one; false
+// when the place is still being taken, in the background.
+func (d *Daemon) retakeWorkingPlace(agent wire.UUID, done <-chan struct{}, by time.Time) bool {
+	r := &placeRetake{cancel: make(chan struct{}), done: make(chan struct{})}
+	d.waitMu.Lock()
+	if d.retakes == nil {
+		d.retakes = map[wire.UUID]*placeRetake{}
+	}
+	d.retakes[agent] = r
+	d.waitMu.Unlock()
+	started := d.goJobAt("retake working place", callerSite(1), func() {
+		defer close(r.done)
+		r.got = d.resumeAdmittedTurn(agent, done, r.cancel)
+		d.waitMu.Lock()
+		if d.retakes[agent] == r {
+			delete(d.retakes, agent)
+		}
+		d.waitMu.Unlock()
+	})
+	if !started {
+		d.waitMu.Lock()
+		delete(d.retakes, agent)
+		d.waitMu.Unlock()
+		return true
+	}
+	timer := time.NewTimer(max(retakeMinimum, time.Until(by)))
+	defer timer.Stop()
+	select {
+	case <-r.done:
+		return true
+	case <-d.ctx.Done():
+		return true
+	case <-timer.C:
+	}
+	select { // a place taken in the same instant counts
+	case <-r.done:
+		return true
+	default:
+		return false
+	}
+}
+
+// stopRetaking stops taking agent's working place in the background, for a new call that
+// takes it itself. It is true when the turn has no working place now.
+func (d *Daemon) stopRetaking(agent wire.UUID) bool {
+	d.waitMu.Lock()
+	r := d.retakes[agent]
+	delete(d.retakes, agent)
+	d.waitMu.Unlock()
+	if r == nil {
+		return false
+	}
+	close(r.cancel)
+	<-r.done
+	return !r.got
+}

@@ -382,7 +382,8 @@ Alex, 2026-11-12 (#5139): every page that shows cached data says how old it is, 
   *No machine keeps lineage.* there; Files changed says no age, because its diff is not kept.
   The web page has the same bar on every Work page (#5971), Work ▸ Next too, with the same
   words; it sticks to the bottom of the pane. A doc's page and a conversation's page of Messages have it too
-  (#7076); a folder doc, read every 5 s, has it only after a read fails.
+  (#7076); a folder doc, read every 5 s, has it only after a read fails. The Docs and Messages lists have the bar
+  too (#7095); Docs leaves it out while it shows a search's matches.
 
 The pages and the plan are in `specs/5139-last-update/spec.md`.
 

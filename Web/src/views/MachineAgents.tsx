@@ -1,13 +1,12 @@
 // A machine page's Dragon Rider sections (#5273, spec 5239 board 6), as the window's and the Remote's MachineAgentsSections:
-// the version the machine runs, since when, and the changes since the version before, newest first, with Show all; the
-// person's other machines, each with how far it is behind this one, which opens those changes; and the versions this
-// machine ran. Read from the control plane with machines/agents when the page opens, so it says when (#5139). How the machine updates itself (#6114) is read
+// the version the machine runs, since when, and the changes since the version before, newest first, with Show all; and the
+// versions this machine ran (#8011 took out the other machines). Read from the control plane with machines/agents when the page opens, so it says when (#5139). How the machine updates itself (#6114) is read
 // from the machine every few seconds while the page is open and the tab is seen.
 import { useEffect, useState } from "preact/hooks";
 import type { Store } from "../model/store";
-import type { AgentsChange, AgentsChanges, MachineAgents as Agents, MachineAgentsOther, MachineRef, SelfUpdate } from "../protocol/generated";
+import type { AgentsChange, AgentsChanges, MachineAgents as Agents, MachineRef, SelfUpdate } from "../protocol/generated";
 import {
-  agentsTitle, behindLine, changeLabel, changesShown, changeLink, compareWith, dayWords, isBehind, listHeading, noVersion, otherLine,
+  agentsTitle, changeLabel, changeLink, dayWords, listHeading, noVersion,
   shortVersion, showAllWords, sinceLine, versionParts, whenWords,
 } from "../model/agentsVersions";
 import { automaticUpdates, updateFailed, updateLine, updateNoAnswer, updateValue } from "../model/selfUpdate";
@@ -18,7 +17,6 @@ export function MachineAgents({ store, host, name, asksUpdate }: { store: Store;
   const [failure, setFailure] = useState<string | null>(null);
   const [readAt, setReadAt] = useState<number | null>(null);
   const [all, setAll] = useState<AgentsChanges | null>(null);
-  const [opened, setOpened] = useState<Record<string, AgentsChanges>>({});
   const [asking, setAsking] = useState<string | null>(null);
   // How often the machine came back with another version: an update, so the section is read again.
   const [updates, setUpdates] = useState(0);
@@ -46,7 +44,7 @@ export function MachineAgents({ store, host, name, asksUpdate }: { store: Store;
   }, [store, host, asksUpdate]);
   useEffect(() => {
     let gone = false;
-    setAgents(null); setFailure(null); setReadAt(null); setAll(null); setOpened({});
+    setAgents(null); setFailure(null); setReadAt(null); setAll(null);
     store.link.call("machines/agents", { host: host as MachineRef }).then(
       (a) => { if (!gone) { setAgents(a); setReadAt(Date.now()); } },
       () => { if (!gone) setFailure("The control plane can’t say which version runs here now."); });
@@ -58,17 +56,6 @@ export function MachineAgents({ store, host, name, asksUpdate }: { store: Store;
     setAsking("all");
     store.link.call("machines/agentsChanges", { base: a.previous, head: a.version }).then(
       (c) => { setAll(c); setAsking(null); }, () => setAsking(null));
-  };
-  // Opens or closes another machine's changes: the newest few, then every one with Show all.
-  const open = (other: MachineAgentsOther, a: Agents, all = false) => {
-    if (!all && opened[other.host]) {
-      const { [other.host]: _, ...rest } = opened;
-      setOpened(rest);
-      return;
-    }
-    setAsking(other.host);
-    store.link.call("machines/agentsChanges", compareWith(other, a.version, all ? undefined : changesShown)).then(
-      (c) => { setOpened((o) => ({ ...o, [other.host]: c })); setAsking(null); }, () => setAsking(null));
   };
 
   const shown = all ?? agents?.changes;
@@ -99,36 +86,6 @@ export function MachineAgents({ store, host, name, asksUpdate }: { store: Store;
           {showAllWords(shown) && (
             <p><button type="button" class="link small" disabled={asking === "all"} onClick={() => showAll(agents)}>{showAllWords(shown)}</button></p>
           )}
-        </section>
-      )}
-      {agents && agents.others.length > 0 && (
-        <section aria-labelledby="machine-agents-others">
-          <h3 class="section-head" id="machine-agents-others">Other machines</h3>
-          <ul class="agents-others">
-            {agents.others.map((other) => {
-              const behind = behindLine(other);
-              const compare = opened[other.host];
-              return (
-                <li key={other.host}>
-                  <p><span class="strong">{other.name}</span></p>
-                  <p class="quiet small">{otherLine(other)}</p>
-                  {behind && (
-                    <p><button type="button" class={`link small${isBehind(other) ? " warning" : ""}`} aria-expanded={compare !== undefined}
-                      disabled={asking === other.host} onClick={() => open(other, agents)}>{behind}</button></p>
-                  )}
-                  {compare && (
-                    <>
-                      <ul class="agents-changes">{compare.changes.map((c) => <ChangeRow key={c.sha} change={c} />)}</ul>
-                      {showAllWords(compare) && (
-                        <p><button type="button" class="link small" disabled={asking === other.host}
-                          onClick={() => open(other, agents, true)}>{showAllWords(compare)}</button></p>
-                      )}
-                    </>
-                  )}
-                </li>
-              );
-            })}
-          </ul>
         </section>
       )}
       {agents && agents.history.length > 1 && (

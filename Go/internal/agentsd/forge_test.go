@@ -85,6 +85,9 @@ type fakeForgeGitHub struct {
 	// sorts are each Search's sort, and entered, when set, hears each Search that hold keeps (#6538).
 	sorts   []string
 	entered chan struct{}
+	// planHold, when set, keeps every Plan waiting until it is closed, and planEntered hears each one (#7073).
+	planHold    chan struct{}
+	planEntered chan struct{}
 }
 
 func (f *fakeForgeGitHub) Milestones(context.Context, string) ([]githubmcp.Milestone, error) {

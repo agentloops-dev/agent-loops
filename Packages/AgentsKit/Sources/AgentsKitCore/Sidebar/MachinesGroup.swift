@@ -109,11 +109,22 @@ public enum MachinePins {
 
     /// The control plane listed its machines: the pin of one it does not list goes. An offline
     /// machine is listed, so its pin stays; so does this Mac's, which goes by a name of its own.
-    public static func keep(_ store: UserDefaults, listed: some Sequence<MachineRef>) {
+    /// A list that is one page of more (`complete` false) removes no pin: a machine after that
+    /// page is still there (#8396). `drop` removes the pin of a machine the control plane removed.
+    public static func keep(_ store: UserDefaults, listed: some Sequence<MachineRef>, complete: Bool = true) {
+        guard complete else { return }
         let there = Set(listed).union([.mac])
         let left = joined(pinned(read(store)).filter(there.contains))
         guard store.object(forKey: key) != nil, store.string(forKey: key) != left else { return }
         put(left, in: store)
+    }
+
+    /// The control plane removed `host` (`control/hostChanged`, state `removed`): its pin goes,
+    /// also when it was not on the page the window last listed (#8396).
+    public static func drop(_ store: UserDefaults, host: MachineRef) {
+        let now = pinned(read(store))
+        guard now.contains(host) else { return }
+        put(joined(now.filter { $0 != host }), in: store)
     }
 
     /// Keeps the pins, the defaults' string, which `toggled` and `keep` bound.

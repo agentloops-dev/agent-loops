@@ -45,7 +45,8 @@ type hostLease struct {
 // store-bounds: kind=key-value; count=1 a machine; size=1KiB a record; age=until-deleted; applied=on write, and the hourly sweep deletes the lease of a machine that is gone
 const leasesPrefix = "v1/leases/"
 
-func leaseKey(host string) string      { return leasesPrefix + host + ".json" }
+func leaseKey(host string) string { return leasesPrefix + host + ".json" }
+
 // copyRecordsPrefix holds the live copies' records, apart from the hosts' kept lists in
 // copiesPrefix (#7377): mesh.tick lists it every 10 s and must not read a list of up to 4 MiB.
 // store-bounds: kind=document; size=4KiB a live copy's heartbeat; age=until-deleted; applied=on write, and any copy deletes a heartbeat 30 s after its last
@@ -511,6 +512,9 @@ func (m *mesh) received(line string, link *peerLink) {
 	case o["bus"] != nil:
 		// A new event another copy took (#4729): for the machines held here.
 		m.s.busFromPeer(o["bus"])
+	case o["busWants"] != nil:
+		// A machine's wanted polls changed at another copy (#8311).
+		m.s.busWantsFromPeer(o["busWants"])
 	case o["presence"] != nil:
 		var p struct {
 			Client string          `json:"client"`

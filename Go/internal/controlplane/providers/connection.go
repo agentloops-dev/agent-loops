@@ -10,6 +10,8 @@ import (
 	"strings"
 	"sync"
 	"time"
+
+	"github.com/agentloops-dev/agent-loops/Go/internal/workspacecommands"
 )
 
 // Provider is WorkspaceProvider: what the control plane asks of a provider, a Connection
@@ -74,11 +76,14 @@ type Connection struct {
 // NewConnection is ProviderConnection.init: an error when the record cannot be reached as
 // it is, or no command provider to run. commandProvider is
 // CommandProvider's answer, "" for none.
-func NewConnection(record ProviderRecord, secrets map[string]string, cwd string, timing CallTiming,
+func NewConnection(record ProviderRecord, secrets map[string]string, cwd, dataDir string, timing CallTiming,
 	commandProvider string, log func(string)) (*Connection, error) {
 	server, err := serverFor(record, secrets, commandProvider)
 	if err != nil {
 		return nil, err
+	}
+	if dataDir != "" {
+		server.Env[workspacecommands.DataDirEnv] = dataDir
 	}
 	if log == nil {
 		log = func(string) {}

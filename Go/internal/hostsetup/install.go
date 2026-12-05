@@ -554,18 +554,33 @@ func installRuntimes(ctx context.Context, o Options, d Deps, rep *Reporter, say 
 		}()
 	}
 	wg.Wait()
-	var problems []string
-	for _, err := range errs {
+	var problems, installed []string
+	for i, err := range errs {
 		if err != nil {
 			problems = append(problems, err.Error())
+		} else {
+			installed = append(installed, ids[i]+" "+versions[ids[i]])
 		}
 	}
-	if len(problems) > 0 {
+	if len(installed) == 0 {
+		// No runtime to run a session with: the set-up stops here (#8307).
 		return fmt.Errorf("%s", strings.Join(problems, "; "))
 	}
-	rep.Say(step, wire.MachineSetupStateDone, line(), "")
-	say("Install runtimes: %s", line())
+	detail := line()
+	if len(problems) > 0 {
+		// Some runtimes are ready: the set-up goes on with them, with a warning that names the
+		// others and why (#8307).
+		detail = runtimesWarning(installed, problems)
+	}
+	rep.ranRuntimes(detail, len(problems) > 0)
+	say("Install runtimes: %s", detail)
 	return nil
+}
+
+// runtimesWarning is the runtimes step's detail when some runtimes installed and some did not.
+func runtimesWarning(installed, problems []string) string {
+	return fmt.Sprintf("This machine runs fewer runtimes. Not installed: %s. Installed: %s",
+		strings.Join(problems, "; "), strings.Join(installed, " · "))
 }
 
 // installRuntimeWithRetry asks for only the runtime that failed.

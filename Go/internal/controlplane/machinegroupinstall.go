@@ -184,6 +184,7 @@ func (m *Methods) approveMachineGroupInstall(ctx context.Context, request wire.M
 		return wire.MachineGroup{}, err
 	}
 	replaced := group.Install != nil
+	m.s.applyInstallSteps(group)
 	group.Install = &wire.MachineGroupInstallApproval{ApprovedBy: person, ApprovedAt: wire.DateOf(m.s.now()),
 		NewMembers: request.NewMembers, SSH: request.SSH}
 	stamp := wire.DateOf(m.s.now())
@@ -198,6 +199,7 @@ func (m *Methods) approveMachineGroupInstall(ctx context.Context, request wire.M
 		m.s.groupSync.Unlock()
 		return wire.MachineGroup{}, err
 	}
+	m.s.installStepsWritten(saved.ID)
 	m.s.groupSync.Unlock()
 	if replaced {
 		m.s.voidGroupRuns(ctx, saved.ID)
@@ -208,7 +210,7 @@ func (m *Methods) approveMachineGroupInstall(ctx context.Context, request wire.M
 	if now, err := m.s.machineGroups.Get(ctx, saved.ID); err == nil && now != nil {
 		saved = now
 	}
-	return machineGroupPage(saved.MachineGroup, nil, nil)
+	return machineGroupPage(saved.MachineGroup, nil, nil, machineGroupFilter{})
 }
 
 // stopMachineGroupInstall is machineGroups/stopInstall: no install starts from now, and the
@@ -218,6 +220,7 @@ func (m *Methods) stopMachineGroupInstall(ctx context.Context, request wire.Mach
 	if err != nil {
 		return wire.MachineGroup{}, err
 	}
+	m.s.applyInstallSteps(group)
 	group.Install = nil
 	for i := range group.Members {
 		if state := installState(group.Members[i]); state != "" && state != memberInstallInstalled {
@@ -229,11 +232,12 @@ func (m *Methods) stopMachineGroupInstall(ctx context.Context, request wire.Mach
 		m.s.groupSync.Unlock()
 		return wire.MachineGroup{}, err
 	}
+	m.s.installStepsWritten(saved.ID)
 	m.s.groupSync.Unlock()
 	m.s.voidGroupRuns(ctx, saved.ID)
 	m.s.announce("machineGroupInstallStopped", saved.ID, person)
 	m.s.machineGroupChanged(*saved)
-	return machineGroupPage(saved.MachineGroup, nil, nil)
+	return machineGroupPage(saved.MachineGroup, nil, nil, machineGroupFilter{})
 }
 
 // installMachineGroupMemberAgain is machineGroups/installAgain: Try Again on one member,
@@ -275,8 +279,12 @@ func (m *Methods) installMachineGroupMemberAgain(ctx context.Context, request wi
 		m.s.groupSync.Unlock()
 		return map[string]any{}, nil
 	}
+	m.s.applyInstallSteps(group)
 	member.Install = &wire.MachineGroupMemberInstall{State: memberInstallWaiting, At: wire.DateOf(m.s.now())}
 	saved, err := m.s.machineGroups.Put(ctx, *group, group.Rev)
+	if err == nil {
+		m.s.installStepsWritten(saved.ID)
+	}
 	m.s.groupSync.Unlock()
 	if err := groupWriteRefusal(err); err != nil {
 		return nil, err
@@ -347,7 +355,8 @@ func (s *Service) queueGroupInstalls(ctx context.Context, id string) {
 	generation := s.groupRuns.generation(id)
 	stamp := wire.DateOf(s.now())
 	var starts []groupInstall
-	changed := false
+	// The steps that wait go first, so a member whose try ended is seen as it ended.
+	changed := s.applyInstallSteps(group)
 	s.groupRuns.mu.Lock()
 	for i := range group.Members {
 		member := &group.Members[i]
@@ -369,7 +378,9 @@ func (s *Service) queueGroupInstalls(ctx context.Context, id string) {
 	s.groupRuns.mu.Unlock()
 	saved := group
 	if changed {
-		saved, err = s.machineGroups.Put(ctx, *group, group.Rev)
+		if saved, err = s.machineGroups.Put(ctx, *group, group.Rev); err == nil {
+			s.installStepsWritten(id)
+		}
 	}
 	s.groupSync.Unlock()
 	if err != nil {
@@ -465,50 +476,17 @@ func (s *Service) sessionsRunIn(ctx context.Context, environment wire.MachineEnv
 	return slices.Contains(allowed, environment)
 }
 
-// keepGroupInstall writes a member's install state, while the approval the try started
-// under is still the group's and the member still wants it; false when it is not.
+// keepGroupInstall keeps a member's install state for the next batch (#8126), while the
+// approval the try started under is still the group's and the member still wants it; false
+// when it is not. It reads no group: see machinegroupbatch.go.
 func (s *Service) keepGroupInstall(ctx context.Context, id string, start groupInstall, state, failure string) bool {
 	s.groupSync.Lock()
 	defer s.groupSync.Unlock()
-	if s.groupRuns.generation(id) != start.generation {
-		return false
-	}
-	group, err := s.machineGroups.Get(ctx, id)
-	if err != nil || group == nil || !sameApproval(group.Install, &start.approval) {
-		return false
-	}
-	index := -1
-	for i, member := range group.Members {
-		if member.ProviderId == start.member.ProviderId {
-			index = i
-		}
-	}
-	if index < 0 {
-		return false
-	}
-	member := &group.Members[index]
-	switch {
-	case member.MissingSince != nil:
-		return false
-	case member.Machine != nil:
-		// The join came first: the member is installed.
-		return false
-	case state == memberInstallInstalling && installState(*member) != memberInstallWaiting:
-		return false
-	case state != memberInstallInstalling && installState(*member) != memberInstallInstalling:
-		return false
-	}
-	member.Install = &wire.MachineGroupMemberInstall{State: state, At: wire.DateOf(s.now())}
+	step := wire.MachineGroupMemberInstall{State: state, At: wire.DateOf(s.now())}
 	if failure != "" {
-		member.Install.Failure = new(failure)
+		step.Failure = new(failure)
 	}
-	saved, err := s.machineGroups.Put(ctx, *group, group.Rev)
-	if err != nil {
-		s.log("machine groups: could not keep the install of " + start.member.ProviderId + " in " + id + ": " + err.Error())
-		return false
-	}
-	s.machineGroupChanged(*saved)
-	return true
+	return s.addInstallStep(ctx, id, start, step)
 }
 
 // lastLines is at most the last n lines of words, at most 1 KiB.
@@ -564,6 +542,8 @@ func (s *Service) groupMemberJoined(ctx context.Context, host string, at codeGro
 		}
 		group.Members[index].Machine = new(wire.MachineRef(host))
 		group.Members[index].Install = &wire.MachineGroupMemberInstall{State: memberInstallInstalled, At: wire.DateOf(s.now())}
+		// The other members' steps that wait go in the same write (#8126).
+		s.applyInstallSteps(group)
 		saved, err := s.machineGroups.Put(ctx, *group, group.Rev)
 		if errors.Is(err, records.ErrMachineGroupChanged) {
 			continue
@@ -572,6 +552,7 @@ func (s *Service) groupMemberJoined(ctx context.Context, host string, at codeGro
 			s.log("machine groups: could not link " + host + " to its member: " + err.Error())
 			return
 		}
+		s.installStepsWritten(saved.ID)
 		s.applyGroupPlan(ctx, *saved, groupPlan{link: []groupLink{{machine: host, member: at.Member}}})
 		s.announce("machineGroupMemberJoined", saved.ID, group.Owner)
 		s.machineGroupChanged(*saved)

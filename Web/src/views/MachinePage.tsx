@@ -31,6 +31,9 @@ import { MachineSetupSection } from "./MachineSetup";
 import { ControlMoveSection, showsControlMove, useControlCopies } from "./ControlMove";
 import { controlRole, runsControl } from "../model/controlMove";
 import { ControlPlaneSection, runsControlPlane } from "./ControlPlane";
+import { idleChoices, keptAwakeLine } from "../model/machineProviders";
+import { ask } from "./MessageKinds";
+import type { ControlMachine } from "../protocol/generated";
 
 const disksHelp = "Each disk its agents write to. Low and almost full are the lines set in Folder Settings ▸ Disk Space.";
 
@@ -105,6 +108,7 @@ export function MachinePage({ store, host }: { store: Store; host: string }) {
       {movable && !runsControl(machine, copies, hosts.filter(controlRole).length) && <ControlMoveSection store={store} machine={machine} />}
       {/* The control plane's figures, on a machine that also runs agents (#6592). */}
       {runsControlPlane(store, host) && <ControlPlaneSection store={store} host={host} />}
+      {machine.workspace && <MachineProviderSection store={store} machine={machine} />}
       <MachineSessionsSection store={store} host={host} name={name} online={answers} />
       <MachineLabels store={store} host={host} machine={machine} />
       {!answers ? <p class="hint">{name} is offline, so it can’t say how it is doing now.</p>
@@ -158,6 +162,41 @@ export function MachinePage({ store, host }: { store: Store; host: string }) {
         <MachineProcesses store={store} host={host} name={name} showsTotals={false} folds />
       )}
     </>
+  );
+}
+
+/** A machine a provider made (#7785), as the window's MachineLinkSections: its provider and machine there, Stop when
+ * idle and Unlink, which were on Settings ▸ Machine Providers' rows. Start and Stop are in the row's menu. */
+function MachineProviderSection({ store, machine }: { store: Store; machine: ControlMachine }) {
+  const linked = machine.workspace;
+  if (!linked) return null;
+  const awake = keptAwakeLine(linked);
+  const setIdle = async (minutes: number) => {
+    const problem = await store.providers.setIdle(machine.id, minutes);
+    if (problem) store.say(problem);
+  };
+  const unlink = async () => {
+    if (!await ask(`Unlink ${machine.name} from ${linked.workspaceName}? ${linked.providerName} can no longer start or stop it.`)) return;
+    const problem = await store.providers.unlink(machine.id);
+    if (problem) store.say(problem);
+  };
+  return (
+    <section aria-labelledby="machine-provider">
+      <h3 class="section-head" id="machine-provider">Provider</h3>
+      <div class="setting">
+        <span>{linked.providerName}: {linked.workspaceName}</span>
+        <button type="button" class="link small" onClick={() => void unlink()}>Unlink from {linked.workspaceName}…</button>
+      </div>
+      <label class="setting">
+        <span>Stop when idle</span>
+        <select aria-label={`${machine.name}: Stop when idle`} value={String(linked.stopWhenIdleMinutes ?? 0)}
+          onChange={(e) => void setIdle(Number((e.currentTarget as HTMLSelectElement).value))}>
+          {idleChoices.map((c) => <option key={c.minutes} value={String(c.minutes)}>{c.label}</option>)}
+        </select>
+      </label>
+      {linked.problem && <p class="hint">{linked.problem}</p>}
+      {awake && <p class="hint">{awake}</p>}
+    </section>
   );
 }
 

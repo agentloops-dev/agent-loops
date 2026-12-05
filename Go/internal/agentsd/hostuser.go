@@ -121,7 +121,7 @@ func (d *Daemon) capped(at time.Time) (time.Time, bool) {
 	return until, at.Before(until)
 }
 
-// osLabel is the os label: macos or linux.
+// osLabel is the os label: macos or linux. darwin is a label too (machineLabels, #8195).
 func osLabel() string {
 	if goruntime.GOOS == "darwin" {
 		return "macos"
@@ -133,6 +133,18 @@ func osLabel() string {
 // and what the control plane said (its provider, its user's or bot's name).
 func (d *Daemon) machineLabels() map[string]bool {
 	labels := map[string]bool{strings.ToLower(d.machineID()): true, osLabel(): true}
+	// The machine's os and arch fields as the control plane labels them (#8195): os=darwin,
+	// with macos and os=macos kept as aliases so older runs-on: lists still match.
+	goos, goarch := wire.NormalOS(goruntime.GOOS), wire.NormalArch(goruntime.GOARCH)
+	if goos != "" {
+		labels[goos], labels["os="+goos] = true, true
+		if goos == wire.OSDarwin {
+			labels["os=macos"] = true
+		}
+	}
+	if goarch != "" {
+		labels["arch="+goarch] = true
+	}
 	if u := d.user(); u != nil {
 		for _, l := range u.Labels {
 			labels[strings.ToLower(strings.TrimSpace(l))] = true

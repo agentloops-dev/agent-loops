@@ -119,21 +119,58 @@ func IsReleaseRef(ref string) bool {
 // Each part counts once. Waste is the parts' PRs closed without a merge or reverted, and
 // unlinked is the parts' sessions.
 func Rollup(nodes []wire.LineageCostNode, of wire.LineageNode) wire.LineageCostRollup {
-	r := wire.LineageCostRollup{Node: of, Own: blankCost(), Total: blankCost(), Waste: blankCost(), Unlinked: blankCost(),
-		Parts: []wire.LineageCostNode{}}
+	r := emptyRollup(of)
 	in := rollupMembers(nodes, of)
 	for _, n := range nodes {
 		if in[n.Node] {
 			addToRollup(&r, n, of)
 		}
 	}
+	finishRollup(&r)
+	return r
+}
+
+// IssueRollups visits the ledger once. Each issue gets its own cost and the PRs that
+// fix it, including PRs whose links have ended.
+func IssueRollups(nodes []wire.LineageCostNode, issues []wire.LineageNode) map[wire.LineageNode]*wire.LineageCostRollup {
+	rollups := make(map[wire.LineageNode]*wire.LineageCostRollup, len(issues))
+	for _, issue := range issues {
+		rollups[issue] = new(emptyRollup(issue))
+	}
+	for _, n := range nodes {
+		if r := rollups[n.Node]; r != nil {
+			addToRollup(r, n, n.Node)
+		}
+		if n.Node.Kind != KindPR {
+			continue
+		}
+		seen := map[string]bool{}
+		for _, ref := range n.Fixes {
+			issue := wire.LineageNode{Kind: KindIssue, Ref: ref}
+			if r := rollups[issue]; r != nil && !seen[ref] {
+				addToRollup(r, n, issue)
+				seen[ref] = true
+			}
+		}
+	}
+	for _, r := range rollups {
+		finishRollup(r)
+	}
+	return rollups
+}
+
+func emptyRollup(of wire.LineageNode) wire.LineageCostRollup {
+	return wire.LineageCostRollup{Node: of, Own: blankCost(), Total: blankCost(), Waste: blankCost(), Unlinked: blankCost(),
+		Parts: []wire.LineageCostNode{}}
+}
+
+func finishRollup(r *wire.LineageCostRollup) {
 	sort.SliceStable(r.Parts, func(i, j int) bool { return r.Parts[i].LastAt > r.Parts[j].LastAt })
 	if len(r.Parts) > MostAnswer {
 		r.Parts = r.Parts[:MostAnswer]
 		t := true
 		r.Limited = &t
 	}
-	return r
 }
 
 // rollupMembers says which nodes a rollup of the node of counts: an issue and the PRs that

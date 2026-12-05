@@ -220,7 +220,7 @@ func (g *mergedLineage) addLinks(data []byte, changes []storedChanges, host stri
 	for _, l := range kept.Links {
 		l.From, l.To = g.names.Name(l.From), g.names.Name(l.To)
 		// An issue's link is on each machine that knows it only once it is the same link.
-		k := syncLinkKey{l.From, l.To, l.Rel, l.At}
+		k := syncLinkKey{l.From, l.To, l.Rel, l.At.Millis()}
 		if seen[k] {
 			continue
 		}

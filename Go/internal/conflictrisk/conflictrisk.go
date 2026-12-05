@@ -238,17 +238,41 @@ func leftOver(rest string, now time.Time) bool {
 }
 
 // cleanRefs deletes this run's refs and the left-over ones in one git update-ref, also when
-// the call's context has ended. When that fails (another run deleted a left-over one first,
-// or held its lock), it deletes only this run's, which no other run touches.
+// the call's context has ended. A delete can fail when another run holds a lock for a moment:
+// every delete takes the packed-refs lock, and git waits only core.packedRefsTimeout (1 s)
+// for it, so four runs at once on a loaded machine lost it twice in a row (#8454). Then it
+// reads the refs again and deletes only this run's, which no other run touches (another run
+// may have deleted a left-over one first), and tries again until they are gone or its
+// 30 seconds end. A folder that stays all the same is deleted by a later run once it is stale.
 func cleanRefs(ctx context.Context, r runner, refs string, now func() time.Time) {
 	ctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), 30*time.Second)
 	defer cancel()
+	withOld := true
+	for wait := 10 * time.Millisecond; ; wait = min(2*wait, time.Second) {
+		mine, old, err := runRefsNow(ctx, r, refs, now())
+		if err == nil {
+			if !withOld {
+				old = nil
+			}
+			if len(mine)+len(old) == 0 || deleteRefs(ctx, r, append(mine, old...)) == nil {
+				return
+			}
+			withOld = false
+		}
+		select {
+		case <-ctx.Done():
+			return
+		case <-time.After(wait):
+		}
+	}
+}
+
+// runRefsNow lists this run's refs (mine) and the left-over ones of earlier runs (old).
+func runRefsNow(ctx context.Context, r runner, refs string, t time.Time) (mine, old []string, err error) {
 	out, _, err := r.git(ctx, "for-each-ref", "--format=%(refname)", refRoot)
 	if err != nil {
-		return
+		return nil, nil, err
 	}
-	var mine, old []string
-	t := now()
 	for _, name := range strings.Fields(string(out)) {
 		switch {
 		case strings.HasPrefix(name, refs):
@@ -257,10 +281,7 @@ func cleanRefs(ctx context.Context, r runner, refs string, now func() time.Time)
 			old = append(old, name)
 		}
 	}
-	if deleteRefs(ctx, r, append(mine, old...)) != nil {
-		// Best effort: a folder that stays is deleted by a later run once it is stale.
-		_ = deleteRefs(ctx, r, mine)
-	}
+	return mine, old, nil
 }
 
 func deleteRefs(ctx context.Context, r runner, names []string) error {

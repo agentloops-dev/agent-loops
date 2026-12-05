@@ -325,6 +325,21 @@ struct DashboardTests {
         #expect(plain?.failedSession == nil)
     }
 
+    /// #8207: the host groups a crashed session as needing the person, so its row is under Needs you
+    /// with no Failed mark; Retry still continues it. A cancelled or normally finished one has no Retry.
+    @Test func retryContinuesACrashedSessionUnderNeedsYou() {
+        let b = board([agent("crashed", labels: ["#1"], state: .finished, ended: .processDied)],
+                      groups: ["crashed": .needsAttention])
+        let row = b.rows[.needsYou]?.first
+        #expect(row?.failedSession?.agent.title == "crashed")
+        let cancelled = board([agent("c", labels: ["#2"], state: .stopped, ended: .cancelled)],
+                              groups: ["c": .needsAttention]).rows.values.joined().first
+        #expect(cancelled?.failedSession == nil)
+        let running = board([agent("r", labels: ["#3"], ended: .processDied)],
+                            groups: ["r": .needsAttention]).rows.values.joined().first
+        #expect(running?.failedSession == nil)
+    }
+
     /// #5535: the ⋯ menu's Open goes to the pull request, else the issue.
     @Test func theForgeAddressIsThePullRequestsElseTheIssues() {
         var i = issue(3, "Issue")

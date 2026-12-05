@@ -467,6 +467,13 @@ func (d *Daemon) sessionEntries(folder string, agent wire.UUID) []sessionEntry {
 	var flagged func(string) bool
 	if agent != "" {
 		flagged = func(name string) bool { return d.secretIsSealed(agent, name) }
+		// A value with Ask before use is never put in a server's command, args or env
+		// (#8338): its copy here can have the flag off while the person's setting is on.
+		for name := range secrets {
+			if flagged(name) {
+				delete(secrets, name)
+			}
+		}
 	}
 	folderEntries, _, _, _ := d.folderMCP(folder, secrets, flagged)
 	personal, _, _ := d.personalMCP(secrets, flagged)

@@ -49,6 +49,11 @@ struct PastedCodeField: View {
     let busy: Bool
     let submit: (String) -> Void
 
+    #if os(macOS)
+    /// Whether the field holds the Mac's keyboard focus, for its ring.
+    @State private var focused = false
+    #endif
+
     var body: some View {
         HStack(spacing: 8) {
             field
@@ -66,12 +71,19 @@ struct PastedCodeField: View {
             .padding(.horizontal, 8)
             .padding(.vertical, 5)
             .paperWell(in: RoundedRectangle(cornerRadius: Paper.Radius.control))
-            .overlay(RoundedRectangle(cornerRadius: Paper.Radius.control).strokeBorder(Paper.rule, lineWidth: 1))
-            #endif
+            .overlay(RoundedRectangle(cornerRadius: Paper.Radius.control)
+                .strokeBorder(focused ? Paper.accent : Paper.rule, lineWidth: focused ? 2 : 1))
+            // A `.focusable()` Text took no focus from a click and `pasteDestination` got no
+            // ⌘V on the Mac (#8293): an AppKit view under the field takes the click as first
+            // responder and answers Edit ▸ Paste and ⌘V, reading the pasteboard as the
+            // Paste Code button does.
+            .overlay(PasteTarget(focused: $focused) { take($0) })
+            #else
             .focusable()
             .pasteDestination(for: String.self) { strings in
                 Task { @MainActor in take(strings.first) }
             }
+            #endif
     }
 
     @ViewBuilder private var paste: some View {
@@ -100,3 +112,53 @@ struct PastedCodeField: View {
         submit(text)
     }
 }
+
+#if os(macOS)
+/// The Mac's paste target for the Code field (#8293): first responder on a click, it takes
+/// the `paste:` action that Edit ▸ Paste and ⌘V send, and holds no text of its own.
+private struct PasteTarget: NSViewRepresentable {
+    @Binding var focused: Bool
+    let paste: (String?) -> Void
+
+    func makeNSView(context: Context) -> PasteTargetView {
+        let view = PasteTargetView()
+        view.setAccessibilityElement(false)
+        return view
+    }
+
+    func updateNSView(_ view: PasteTargetView, context: Context) {
+        view.onPaste = paste
+        view.focusChanged = { focused = $0 }
+    }
+}
+
+final class PasteTargetView: NSView, NSMenuItemValidation {
+    var onPaste: (String?) -> Void = { _ in }
+    var focusChanged: (Bool) -> Void = { _ in }
+
+    override var acceptsFirstResponder: Bool { true }
+    override func acceptsFirstMouse(for event: NSEvent?) -> Bool { true }
+
+    override func mouseDown(with event: NSEvent) {
+        window?.makeFirstResponder(self)
+    }
+
+    override func becomeFirstResponder() -> Bool {
+        focusChanged(true)
+        return true
+    }
+
+    override func resignFirstResponder() -> Bool {
+        focusChanged(false)
+        return true
+    }
+
+    @objc func paste(_ sender: Any?) {
+        onPaste(NSPasteboard.general.string(forType: .string))
+    }
+
+    func validateMenuItem(_ item: NSMenuItem) -> Bool {
+        item.action == #selector(paste(_:)) ? NSPasteboard.general.string(forType: .string) != nil : false
+    }
+}
+#endif

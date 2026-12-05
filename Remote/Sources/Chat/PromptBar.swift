@@ -61,6 +61,14 @@ struct PromptBar: View {
                 // window and the page (#108, #242).
                 PromptHead(agent: agent)
             }
+            // Why it waits for a place, in its host's words, as the window's SessionWorkLine
+            // (#8318). Shown only while it waits: the phone's bar has no line to spare.
+            if let wait = agent.capacityWait {
+                Text(SessionWorkRefs.waitWords(wait))
+                    .appText(.fine)
+                    .foregroundStyle(StateTint.warning.style(or: .primary))
+                    .lineLimit(2)
+            }
             // A field note (#4737), shown only while there is one: a kept line would cost the
             // phone's bar a line for ever.
             if let attachRefusal {

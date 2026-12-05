@@ -218,11 +218,13 @@ extension RemoteModel {
     }
 
     func refreshRuntimes() async {
+        let read = runtimeReads.ask(.mac)
         do {
             let listed = try await client.call(DaemonAPI.Method.runtimesList,
                                                Optional<String>.none,
                                                returning: [RuntimeStatus].self)
-            runtimes = RuntimeCatalog.sortedByName(listed)
+            // An older read answered after a newer one is dropped (#8012).
+            if runtimeReads.keeps(read, for: .mac) { runtimes = RuntimeCatalog.sortedByName(listed) }
             runtimesFailure[.mac] = nil
         } catch {
             runtimesFailure[.mac] = sentence(for: error)

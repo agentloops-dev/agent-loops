@@ -117,17 +117,20 @@ let boardsRead: string | undefined;
 export async function loadBoards(store: Store, again = false): Promise<void> {
   const hosts = boardHosts(store);
   const mine = hosts.map((h) => h.id).join(",");
-  if (boardsRead === mine && !again) return;
-  boardsRead = mine;
+  // Read again when the link opens or the lock changes (#7056), as askKey.
+  const read = `${mine}|${store.readsUp.peek()}`;
+  if (boardsRead === read && !again) return;
+  boardsRead = read;
   // The boards this device kept from the same machines at once (#4930), until they answer.
   if (boards.peek().length === 0) {
     const kept = await keptWorkRead<ProjectBoard[]>("boards", mine);
-    if (kept && boardsRead === mine && boards.peek().length === 0) boards.value = kept.value;
+    if (kept && boardsRead === read && boards.peek().length === 0) boards.value = kept.value;
   }
   // Every machine's boards in one call to the control plane (#5592), which waits for a slow machine at most 5 s.
   const asked = new Set(hosts.map((h) => h.id));
   const all = await store.link.call("forge/boardsAll", {}).catch(() => null);
-  if (boardsRead !== mine) return;
+  // A failed read keeps the boards shown (#7056): the read when the link opens gets them.
+  if (boardsRead !== read || !all) return;
   boards.value = mergeBoards((all?.boards ?? []).filter((b) => asked.has(b.machine)).map((b) => b.boards.boards));
   if (boards.peek().length > 0) keepWork("boards", mine, boards.peek());
 }
@@ -168,7 +171,9 @@ async function readLineage(store: Store, kind: WorkKind, sort: ReportNodesSort, 
 export function askKey(store: Store, l: WorkListState): string {
   const { state, board } = l.filter.value;
   const hosts = listHosts(store, board).map((h) => h.id);
-  return [forgeState(state), board, nodesSort(l), forgeSort(l), hosts.join(","), forgeFolders(store, hosts), l.asked.value].join("|");
+  // With the link's key (#7056): a list read before the link was open, or before this browser was in its lock, is read
+  // again when it is, and the rows read before stay until it answers.
+  return [forgeState(state), board, nodesSort(l), forgeSort(l), hosts.join(","), forgeFolders(store, hosts), l.asked.value, store.readsUp.value].join("|");
 }
 
 /** The machines' live folders, as the page knows them (#6152): a list read before a folder was added is read again when

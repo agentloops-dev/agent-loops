@@ -10,6 +10,7 @@ import SwiftUI
 /// the sidebar.
 struct MachinesListPage: View {
     @Environment(AppModel.self) private var model
+    @Environment(WindowRequests.self) private var requests
 
     @State private var choice = MachineListChoice()
     @State private var rows: [DaemonAPI.ControlMachine] = []
@@ -36,8 +37,9 @@ struct MachinesListPage: View {
         VStack(alignment: .leading, spacing: 12) {
             header
             tools
-            let chips = choice.chips(counts)
-            if !chips.isEmpty { chipRow(chips) }
+            filters
+            let labels = choice.chips(counts).filter { $0.filter == .labels && isOwnLabel($0.value) }
+            if !labels.isEmpty { chipRow(labels) }
             if !selected.isEmpty { bulkBar }
             if let problem {
                 Text(problem).appText(.supporting).foregroundStyle(StateTint.failure.style(or: .secondary))
@@ -93,6 +95,11 @@ struct MachinesListPage: View {
         }
     }
 
+    private var sorts: [MachineListChoice.Sort] {
+        if counts?.arch != nil { return MachineListChoice.Sort.allCases }
+        return [.name, .state, .lastSeen, .version]
+    }
+
     private var tools: some View {
         HStack(spacing: 12) {
             TextField("Search by name, id or label", text: $choice.search)
@@ -100,7 +107,7 @@ struct MachinesListPage: View {
                 .frame(maxWidth: 320)
                 .accessibilityLabel("Search machines")
             Picker("Sort", selection: $choice.sort) {
-                ForEach(MachineListChoice.Sort.allCases, id: \.self) { sort in
+                ForEach(sorts, id: \.self) { sort in
                     Text(MachineListChoice.title(sort)).tag(sort)
                 }
             }
@@ -154,22 +161,57 @@ struct MachinesListPage: View {
         }
     }
 
+    private var filters: some View {
+        HStack(spacing: 12) {
+            ScrollView(.horizontal, showsIndicators: false) {
+                HStack(spacing: 12) {
+                    let facets = choice.chips(counts)
+                    ForEach([MachineListChoice.Filter.os, .arch, .provider, .state, .version], id: \.self) { filter in
+                        facetPicker(filter, facets: facets.filter { $0.filter == filter })
+                    }
+                }
+            }
+            if choice.narrowed {
+                Button("Clear Filters") { choice = choice.cleared }
+                    .buttonStyle(.link)
+            }
+        }
+    }
+
+    private func facetPicker(_ filter: MachineListChoice.Filter, facets: [MachineListChoice.Chip]) -> some View {
+        Picker(filter.title, selection: Binding(get: { choice.value(of: filter) }, set: { value in
+            if let value, !choice.isChosen(filter, value) {
+                choice = choice.toggled(filter, value)
+            } else if value == nil, let previous = choice.value(of: filter) {
+                choice = choice.toggled(filter, previous)
+            }
+        })) {
+            Text("Any").tag(String?.none)
+            ForEach(facets) { facet in
+                Text(facet.words).tag(Optional(facet.value))
+            }
+        }
+        .accessibilityIdentifier("machine-filter-\(filter.rawValue)")
+        .frame(maxWidth: 156)
+    }
+
+    /// Older control planes include reserved machine properties in their label counts.
+    private func isOwnLabel(_ label: String) -> Bool {
+        let key = label.split(separator: "=", maxSplits: 1).first?.lowercased() ?? ""
+        return !["os", "arch", "provider", "group", "environment"].contains(key)
+    }
+
     private func chipRow(_ chips: [MachineListChoice.Chip]) -> some View {
         // One line that scrolls sideways: a wrapping row asked at no width stood each chip's words a letter a line, and
         // the window grew to hold them.
         ScrollView(.horizontal, showsIndicators: false) {
             HStack(spacing: 6) {
             ForEach(chips) { chip in
-                PageChip(title: chip.filter == .labels ? "# \(chip.value)" : chip.value, count: chip.count, warns: false, on: chip.on) {
+                PageChip(title: "# \(chip.value)", count: chip.count, warns: false, on: chip.on) {
                     choice = choice.toggled(chip.filter, chip.value)
                 }
                 .fixedSize()
                 .help(chip.filter.title)
-            }
-            if choice.narrowed {
-                Button("Clear") { choice = choice.cleared }
-                    .buttonStyle(.link)
-                    .appText(.fine)
             }
             }
             .padding(.vertical, 2)
@@ -214,8 +256,17 @@ struct MachinesListPage: View {
                     }
                 }
             }
-            TableColumn("OS") { row in Text(row.platform).lineLimit(1) }
-                .width(min: 60, ideal: 90)
+            TableColumn("OS") { row in Text(MachineListChoice.osTitle(row.os ?? "unknown")).lineLimit(1) }
+                .width(min: 60, ideal: 80)
+            TableColumn("Arch") { row in Text(row.arch ?? "Unknown").lineLimit(1) }
+                .width(min: 60, ideal: 75)
+            TableColumn("Provider") { row in
+                Text(row.provider.map(MachineListChoice.providerTitle) ?? row.workspace?.providerName ?? "—")
+                    .lineLimit(1)
+            }
+            .width(min: 65, ideal: 95)
+            TableColumn("Labels") { row in Text(row.ownLabels.joined(separator: ", ")).lineLimit(1) }
+                .width(min: 65, ideal: 95)
             TableColumn("Version") { row in Text(MachineListChoice.versionWords(row)).lineLimit(1) }
                 .width(min: 100, ideal: 150)
             TableColumn("Working") { row in
@@ -231,9 +282,18 @@ struct MachinesListPage: View {
         }
         .overlay {
             if rows.isEmpty {
-                Text(readAt == nil ? "Loading…" : MachineListChoice.emptyWords(narrowed: choice.narrowed))
-                    .appText(.supporting)
-                    .foregroundStyle(.secondary)
+                if readAt == nil {
+                    Text("Loading…").appText(.supporting).foregroundStyle(.secondary)
+                } else {
+                    ContentUnavailableView {
+                        Label(choice.narrowed ? "No machines match" : "No machines", icon: "desktopcomputer")
+                    } actions: {
+                        if choice.narrowed {
+                            Button("Clear Filters") { choice = choice.cleared }
+                        }
+                        Button("Add a Machine…") { requests.folderSheet = .addMachine }
+                    }
+                }
             }
         }
         .accessibilityLabel("Machines")

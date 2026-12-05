@@ -130,12 +130,13 @@ gives, and Node has no race detector. An XCTest test has no `--repeat-until`: ru
 
 1. Search for an open `bug` about the same test (`gh issue list --search "<test>
    in:title,body"`). When there is one, comment with the run's link and the failure lines.
-   Else file one `bug`, with no milestone and no parent (the bug lane, #4207, takes it; say so in it), the labels `bug` and `size:XS` and no priority (the quarantine
-   unblocks `main`; #5692), titled by what fails, not "flaky" ("`<test>` times out
-   waiting for <what>"). The body gives the job, the failure lines from the log (in a
-   fence), the run's link, why it is a flake (step 2.5, and the run alone above) and the **probable cause**, with
-   what the log shows. The bug stays open: its root-cause lane (step 3.7) removes the
-   quarantine.
+   If the existing bug has no parent and no milestone, raise its priority to
+   `priority:medium` when it has no priority or has `priority:low`.
+   If there is no open bug for the test, file one with no milestone, no parent,
+   and the labels `bug`, `size:XS` and `priority:medium`. Say that the standing bug
+   lane (#4207) takes it. Name the failure in the title ("`<test>` times out waiting
+   for <what>"). Give the job, the failure lines in a fence, the run link, the
+   evidence that the test is flaky (step 2.5 and the 20 runs), and the probable cause.
 2. Label the session `#<bug>` with `set_session_labels`.
 3. Move to a worktree of your own with `move_worktree` on a new branch
    `fix-main/quarantine-<bug>`. Run `git fetch origin` and `git rebase origin/main`.
@@ -155,11 +156,10 @@ gives, and Node has no race detector. An XCTest test has no `--repeat-until`: ru
    push, and open the PR with `gh pr create`: the body says `Refs #<bug>` (not `Fixes`:
    the bug is for the fix), the failing run and step 2.5's reason. Turn on squash
    auto-merge at once. Label the session `P#<quarantine pr>`.
-7. **Start a root-cause lane at once (Alex, 2026-11-17, #6037).** Start a session on the
-   bug with `start_session` (on a Linux machine when the test is Go or web), or, when you
-   cannot start one, ask the bug lane's lead (#4207) with `message_session` to start it.
-   The lane finds the cause, fixes it and takes the quarantine out. A quarantine keeps
-   `main` green, but the bug it hides stays in the product until that lane lands.
+7. **Hand off the root-cause work.** Add the quarantine PR link and the probable cause
+   to the bug. Leave the bug open for the lead that owns it. The standing bug lane
+   takes eligible bugs from its query in priority order. The lead starts the lane
+   that fixes the cause and removes the quarantine.
 8. Go to step 6.
 
 ## 4. File a break

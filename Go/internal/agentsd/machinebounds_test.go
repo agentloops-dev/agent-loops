@@ -3,9 +3,8 @@ package agentsd
 import (
 	"bytes"
 	"fmt"
-	"log"
-	"os"
 	"strings"
+	"sync"
 	"testing"
 
 	"github.com/agentloops-dev/agent-loops/Go/internal/agentsd/store"
@@ -15,9 +14,12 @@ import (
 // logsOf is what fn logs.
 func logsOf(fn func()) string {
 	var buf bytes.Buffer
-	log.SetOutput(&buf)
-	defer log.SetOutput(os.Stderr)
+	var mu sync.Mutex
+	restore := captureLog(&buf, &mu)
 	fn()
+	restore()
+	mu.Lock()
+	defer mu.Unlock()
 	return buf.String()
 }
 

@@ -4,6 +4,16 @@ import SwiftUI
 /// What the Work views (#3119, #3130) ask of the app that draws them: the Mac's `AppModel` and
 /// the Remote's `RemoteModel` (#3256). Each reaches the machines its own way: the Mac through the
 /// control plane's hosts, the phone through its home host and the others it has a link to.
+/// A place outside Work that a fix on Work ▸ Next opens (#8278).
+enum WorkOutside: Equatable, Sendable {
+    /// Project Settings ▸ Work at once of the folder's project: how many sessions may run and stay.
+    case limits(FolderKey)
+    /// Project Settings ▸ Autopilot of the folder's project.
+    case autopilot(FolderKey)
+    /// The machine's page: what uses it now.
+    case machine(MachineRef)
+}
+
 @MainActor
 protocol WorkModel: AnyObject, Sendable {
     /// Work's places: the list or the item's page open, and the ones before and after it.
@@ -82,6 +92,9 @@ protocol WorkModel: AnyObject, Sendable {
     /// Open a document in Docs by its ref (#8175), for a link in a goal's or lane's document; false
     /// where the app has no Docs (the Remote: Docs is Mac + web).
     func showWorkDoc(_ ref: String) -> Bool
+    /// Open a place outside Work that a fix on Work ▸ Next goes to (#8278): Project Settings at
+    /// the limits or Autopilot, or a machine's page. False where the app has none (the Remote).
+    func openOutside(_ place: WorkOutside) -> Bool
     /// This device's copy (#4930): Work's last answers, drawn before the host answers; nil
     /// where the app keeps none.
     var workCopy: LocalCopy? { get }
@@ -100,6 +113,7 @@ extension WorkModel {
     var timelineProjects: [WorkList.Project] { workProjects }
     func askWorkConnectors() -> Bool { false }
     func showWorkDoc(_ ref: String) -> Bool { false }
+    func openOutside(_ place: WorkOutside) -> Bool { false }
     var workCopy: LocalCopy? { nil }
     var workCache: (any WorkCaching)? { nil }
     var workSaves: WorkSaves? { nil }

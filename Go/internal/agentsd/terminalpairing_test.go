@@ -22,7 +22,7 @@ func testClientCode(t *testing.T, host bool) string {
 	return c.Text()
 }
 
-// #6875: loops with no pairing asks this Mac's agentsd over daemon.sock, which a stranger may
+// #6875: dragon with no pairing asks this Mac's agentsd over daemon.sock, which a stranger may
 // call. The request has no session, names the terminal, its client id and key, and takes once
 // or deny. Only an answer that carries a client code pairs it: the web page's or the Remote's
 // Approve, with none, gets words that say to approve on this Mac. The code goes to the call
@@ -36,7 +36,7 @@ func TestALoopsWithNoPairingAsksAPersonOnThisMac(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	ask := wire.TerminalPairingRequest{Name: "loops on test-mac", Client: "C0FFEE-6875", Key: machinelock.PublicKey(key)}
+	ask := wire.TerminalPairingRequest{Name: "dragon on test-mac", Client: "C0FFEE-6875", Key: machinelock.PublicKey(key)}
 	command := "zsh"
 	ask.Command = &command
 	type result struct {
@@ -127,7 +127,7 @@ func TestALoopsWithNoPairingAsksAPersonOnThisMac(t *testing.T) {
 
 	// Its banner names the terminal, with Approve and Deny.
 	wanted := pairingWanted(*u)
-	if !strings.Contains(wanted, "loops on test-mac") || !strings.Contains(wanted, pairingCaveat) {
+	if !strings.Contains(wanted, "dragon on test-mac") || !strings.Contains(wanted, pairingCaveat) {
 		t.Fatalf("the banner's line: %q", wanted)
 	}
 	if answers := secretUseAnswers(*u); len(answers) != 2 || answers[0].ID != secretUseOnce || answers[1].ID != secretUseDeny {
@@ -144,17 +144,17 @@ func TestAPairingRequestIsBounded(t *testing.T) {
 	key := make([]byte, 65)
 	for _, bad := range []wire.TerminalPairingRequest{
 		{Name: "", Client: "C1", Key: key},
-		{Name: "loops", Client: "", Key: key},
-		{Name: "loops", Client: "../C1", Key: key},
-		{Name: "loops", Client: strings.Repeat("A", 65), Key: key},
-		{Name: "loops", Client: "C1"},
-		{Name: "loops", Client: "C1", Key: make([]byte, 200)},
+		{Name: "dragon", Client: "", Key: key},
+		{Name: "dragon", Client: "../C1", Key: key},
+		{Name: "dragon", Client: strings.Repeat("A", 65), Key: key},
+		{Name: "dragon", Client: "C1"},
+		{Name: "dragon", Client: "C1", Key: make([]byte, 200)},
 	} {
 		if _, err := d.pairTerminal(t.Context(), bad, time.Millisecond); err == nil {
 			t.Fatalf("took %+v", bad)
 		}
 	}
-	if n := printable("loops\x1b[31m on "+strings.Repeat("x", 200), maxPairingName); len([]rune(n)) != maxPairingName || strings.ContainsRune(n, '\x1b') {
+	if n := printable("dragon\x1b[31m on "+strings.Repeat("x", 200), maxPairingName); len([]rune(n)) != maxPairingName || strings.ContainsRune(n, '\x1b') {
 		t.Fatalf("printable: %q", n)
 	}
 }

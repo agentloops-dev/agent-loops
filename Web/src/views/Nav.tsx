@@ -14,6 +14,7 @@ import { artifactPolicyPage, gated, groupedPages, machinePages, navPages, openPa
   type NavPage, type NavSection, pageRoute, routePageID, sectionTitle } from "../model/nav";
 import { adminOf, adminsOnly } from "../model/console";
 import { hostAnswers } from "../model/capabilities";
+import { capacityReasons } from "../model/capacity";
 import { needingYou, placedSessions } from "../model/overview";
 import { ActivityPageView } from "./Activity";
 import { useArtifactPolicyFlag } from "./ConsoleArtifactPolicy";
@@ -44,7 +45,8 @@ import { MachineRow, MakingRow } from "./MachineRow";
 import { ControlPlanePage, ControlPlaneRow, controlPlaneTitle, isControlPlaneOnly, runsControlPlane } from "./ControlPlane";
 import { agentsRowLine, lookOn } from "../model/controlPlaneMachine";
 import { deleteMakingQuestion, joinTrustQuestion, type MachineMaking, makingRows, newMachineItems } from "../model/machineRow";
-import { openContextMenu, type MenuItem } from "./ContextMenu";
+import { holdForMenu, isMenuKey, openContextMenu, type MenuItem } from "./ContextMenu";
+import { pageTabItems } from "./pageTab";
 import { AddMachineDialog } from "./AddMachineDialog";
 import { addMachineWords } from "../model/addMachine";
 import { SettingsPage } from "./Settings";
@@ -180,7 +182,7 @@ function PageMark({ store, page }: { store: Store; page: NavPage }) {
 function MachineNeedLine({ store, host }: { store: Store; host: string }) {
   const row = store.hosts.value.find((h) => h.id === host);
   const need = row ? machineNeed(row, store.hostIsOnline(host), store.runtimes.value[host] ?? [],
-    store.disk.value[host]?.alarms ?? [], store.capacity.value[host]?.level, store.capacity.value[host]?.reason) : null;
+    store.disk.value[host]?.alarms ?? [], store.capacity.value[host]?.level, capacityReasons(store.capacity.value[host])) : null;
   if (!row) return null;
   // "Control plane near capacity", when it runs the control plane too and needs nothing more urgent (#6592).
   const control = runsControlPlane(store, host) ? agentsRowLine(lookOn(host, store.hosts.value)) : null;
@@ -279,12 +281,13 @@ export function SectionPage({ store, section, down }: { store: Store; section: E
     const kind: WorkKind = r.section === "pr" || r.section === "release" ? r.section : "issue";
     const l = workList(kind);
     if (!l.loading.peek() || l.read !== askKey(store, l)) void loadList(store, l);
-  }, [section, workOn, forgeOn, forgeOnFolders]);
+  }, [section, workOn, forgeOn, forgeOnFolders, store.readsUp.value]);
   // Status ▸ Events' grey line reads who waits on each machine that answers; events/changed keeps it.
   const online = store.hosts.value.filter((h) => hostAnswers(h.state)).map((h) => h.id);
   useEffect(() => {
     if (section === "status") void store.loadEventsAll(online);
-  }, [section, online.join(",")]);
+    // Again when the link opens or the lock changes (#7056): a new tab's first read came before it.
+  }, [section, online.join(","), store.readsUp.value]);
   // The Machines header (#3974): its menu has New Machine and registers one. New Machine is also in the sidebar's
   // + (#5447); either opens its sheet (#4634).
   const machinesHead = (group: string) => section === "machines" && group === "Machines";
@@ -314,8 +317,12 @@ export function SectionPage({ store, section, down }: { store: Store; section: E
                 </MachineRow>
               ) : (
                 <Fragment key={p.id}>
+                  {/* Its menu has Open in New Tab (#7255): its page, or chosen, the page this tab is at now. */}
                   <button type="button" class={`sub-app-row${p.id === (open?.tabOf ?? open?.id) ? " on" : ""}${p.under ? " under" : ""}`}
-                    aria-current={p.id === (open?.tabOf ?? open?.id) ? "page" : undefined} onClick={() => go(pageRoute(section, p))}>
+                    aria-current={p.id === (open?.tabOf ?? open?.id) ? "page" : undefined} onClick={() => go(pageRoute(section, p))}
+                    onContextMenu={(e) => openContextMenu(e, pageTabItems(section, p, p.id === (open?.tabOf ?? open?.id)))}
+                    onKeyDown={(e) => { if (isMenuKey(e)) openContextMenu(e, pageTabItems(section, p, p.id === (open?.tabOf ?? open?.id))); }}
+                    {...holdForMenu(() => pageTabItems(section, p, p.id === (open?.tabOf ?? open?.id)))}>
                     {p.title}
                     <PageMark store={store} page={p} />
                   </button>

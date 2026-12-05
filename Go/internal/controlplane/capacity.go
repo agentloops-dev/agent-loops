@@ -42,6 +42,9 @@ type controlCapacity struct {
 	memoryAvailable, swapUsed  float64
 	heapInuse                  float64
 	goroutines, openFiles      int
+	// Whether the platform measured the figures above (#7365): macOS has no PSI files and no
+	// /proc/self/fd, so there they are not measured rather than 0.
+	pressureMemoryMeasured, pressureIOMeasured, openFilesMeasured bool
 }
 
 // sampleControlCapacity reads local machine and process signals. It makes no network calls.
@@ -57,15 +60,15 @@ func sampleControlCapacity(ctx context.Context) controlCapacity {
 	if swap, err := mem.SwapMemoryWithContext(ctx); err == nil {
 		s.swapUsed = swap.UsedPercent
 	}
-	p := capacity.ReadPressure()
-	s.pressureMemory, s.pressureIO = p.Memory, p.IO
+	s.pressureMemory, s.pressureMemoryMeasured = capacity.ReadPSI("/proc/pressure/memory")
+	s.pressureIO, s.pressureIOMeasured = capacity.ReadPSI("/proc/pressure/io")
 	var sample [1]runtimemetrics.Sample
 	sample[0].Name = "/memory/classes/heap/objects:bytes"
 	runtimemetrics.Read(sample[:])
 	s.heapInuse = float64(sample[0].Value.Uint64())
 	s.goroutines = runtime.NumGoroutine()
 	if entries, err := os.ReadDir("/proc/self/fd"); err == nil {
-		s.openFiles = len(entries)
+		s.openFiles, s.openFilesMeasured = len(entries), true
 	}
 	s.at = time.Now().UTC()
 	return s
@@ -111,8 +114,8 @@ func (s *Service) startCapacityMonitor() {
 			if level != previous {
 				previous = level
 				s.capacityChangedAdmins(snapshot)
-				s.log(fmt.Sprintf("control capacity: %s (reason %s; load %.2f per core; memory PSI full avg60 %.2f; I/O PSI full avg60 %.2f)",
-					level, reason, sample.load1, sample.pressureMemory, sample.pressureIO))
+				s.log(fmt.Sprintf("control capacity: %s (reason %s; load %.2f per core; memory PSI full avg60 %s; I/O PSI full avg60 %s)",
+					level, reason, sample.load1, psiWords(sample.pressureMemory, sample.pressureMemoryMeasured), psiWords(sample.pressureIO, sample.pressureIOMeasured)))
 			}
 		}
 		look()
@@ -160,6 +163,14 @@ func (n *capacityNotices) look(level wire.CapacityLevel, at time.Time) string {
 	return ""
 }
 
+// psiWords is a PSI figure for the log: "12.50", or "not measured" where the kernel has none.
+func psiWords(v float64, ok bool) string {
+	if !ok {
+		return "not measured"
+	}
+	return fmt.Sprintf("%.2f", v)
+}
+
 func controlCapacityWords(level wire.CapacityLevel, reason string) string {
 	why := controlCapacityWhy(reason)
 	state := "near capacity"
@@ -189,7 +200,7 @@ func controlCapacityWhy(reason string) string {
 
 func (s *Service) keepControlCapacity(c controlCapacity) wire.ControlCapacityCopy {
 	files, bytes := s.metrics.storeSize()
-	snapshot := wire.ControlCapacityCopy{Copy: s.copyID, Machine: optional(s.controlMachineID()), Level: c.level, Reason: controlCapacityReason(c.level, c.reason), LoadPerCore: c.load1, LoadPerCore5: c.load5, PressureMemoryFullAvg60: c.pressureMemory, PressureIOFullAvg60: c.pressureIO, MemoryAvailableBytes: c.memoryAvailable, SwapUsedPercent: c.swapUsed, HeapInuseBytes: c.heapInuse, Goroutines: int64(c.goroutines), OpenFiles: int64(c.openFiles), StoreFiles: files, StoreBytes: bytes, At: wire.DateOf(c.at)}
+	snapshot := wire.ControlCapacityCopy{Copy: s.copyID, Machine: optional(s.controlMachineID()), Level: c.level, Reason: controlCapacityReason(c.level, c.reason), LoadPerCore: c.load1, LoadPerCore5: c.load5, PressureMemoryFullAvg60: measured(c.pressureMemory, c.pressureMemoryMeasured), PressureIOFullAvg60: measured(c.pressureIO, c.pressureIOMeasured), MemoryAvailableBytes: c.memoryAvailable, SwapUsedPercent: c.swapUsed, HeapInuseBytes: c.heapInuse, Goroutines: int64(c.goroutines), OpenFiles: measured(int64(c.openFiles), c.openFilesMeasured), StoreFiles: files, StoreBytes: bytes, At: wire.DateOf(c.at)}
 	data, err := json.Marshal(snapshot)
 	if err != nil {
 		return snapshot
@@ -202,6 +213,15 @@ func (s *Service) keepControlCapacity(c controlCapacity) wire.ControlCapacityCop
 		s.log("capacity snapshot could not be kept: " + err.Error())
 	}
 	return snapshot
+}
+
+// measured is v when the platform measured it, else nil: absent on the wire, so a client says
+// "Not measured" rather than show a healthy 0 (#7365). A measured 0 is sent.
+func measured[T any](v T, ok bool) *T {
+	if !ok {
+		return nil
+	}
+	return &v
 }
 
 // sweepControlCapacity deletes the samples of copies that stopped without deleting them: those

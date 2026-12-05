@@ -954,6 +954,9 @@ type eventWaitState struct {
 	blockTimer *time.Timer
 	// blockFires is how many times blockTimer fired: a test's count (#4687).
 	blockFires atomic.Int64
+	// retakes is, by agent, a working place taken back after its wait_for_event call
+	// answered (#8355).
+	retakes map[wire.UUID]*placeRetake
 }
 
 func (d *Daemon) inScope(e wire.Event, a *wire.Agent) bool {
@@ -1111,7 +1114,8 @@ func (d *Daemon) waitForEvent(agent wire.UUID, args map[string]json.RawMessage) 
 		prefix += replacedWords(prev)
 	}
 	// In a dark wake, held only a moment: the next sleep comes soon (#6541).
-	hold := time.AfterFunc(max(0, d.waitHold()-time.Since(entered)), d.jobFunc("eventwaits timer", func() { d.eventHoldReached(agent, wait.ID) }))
+	holdFor := d.waitHold()
+	hold := time.AfterFunc(max(0, holdFor-time.Since(entered)), d.jobFunc("eventwaits timer", func() { d.eventHoldReached(agent, wait.ID) }))
 	defer hold.Stop()
 	d.waitMu.Lock()
 	answerNow := call.answerNow
@@ -1121,16 +1125,18 @@ func (d *Daemon) waitForEvent(agent wire.UUID, args map[string]json.RawMessage) 
 	}
 	// The runtime cannot advance while the host holds its call, so its turn gives back the
 	// project's working place for the wait and takes one again before the answer goes (#8081).
+	// A place still being taken back after the last call (#8355) is given up instead: this
+	// call takes it back in its turn.
 	done := d.live(agent).turnDoneSignal()
-	blocked := done != nil && d.blockAdmittedTurn(agent)
+	blocked := done != nil && (d.stopRetaking(agent) || d.blockAdmittedTurn(agent))
 	var text string
 	select {
 	case text = <-call.answer:
 	case <-d.ctx.Done():
 		return prefix + stillWaitingWords(&wait), nil
 	}
-	if blocked {
-		d.resumeAdmittedTurn(agent, done)
+	if blocked && !d.retakeWorkingPlace(agent, done, entered.Add(holdFor)) {
+		text += " " + noPlaceYetWords
 	}
 	return prefix + text, nil
 }

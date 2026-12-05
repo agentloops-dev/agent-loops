@@ -88,6 +88,10 @@ type Claim struct {
 	Total   string    `json:"total"`
 	Working string    `json:"working,omitempty"`
 	At      time.Time `json:"at"`
+	// WorkingAt is the request time of the newest working token given to the session
+	// (#8356). Its older working receipts are dropped, so a late retry of an older token
+	// is refused by its time.
+	WorkingAt time.Time `json:"workingAt,omitzero"`
 }
 
 type Start struct {
@@ -98,7 +102,11 @@ type Start struct {
 }
 
 type Receipt struct {
-	Cancelled bool      `json:"cancelled,omitempty"`
+	Cancelled bool `json:"cancelled,omitempty"`
+	// Working marks the receipt of a working place for a session that has its total place
+	// already: a turn, or a turn woken from a wait (#8356). It is not a start, and only the
+	// newest one of each session is kept.
+	Working bool      `json:"working,omitempty"`
 	Session   string    `json:"session"`
 	Host      string    `json:"host"`
 	At        time.Time `json:"at"`
@@ -146,14 +154,14 @@ func (l Ledger) read(ctx context.Context) (Record, store.Condition, error) {
 		return record, store.Absent, err
 	}
 	if len(object.Data) > maxBytes {
-		return Record{}, store.Absent, ErrUnavailable
+		return Record{}, store.Absent, ErrTooLarge
 	}
 	err = json.Unmarshal(object.Data, &record)
 	return record, store.Matching(object.ETag), err
 }
 
 func (l Ledger) update(ctx context.Context, change func(*Record) (bool, error)) error {
-	for range 16 {
+	return store.RetryConflicts(16, ErrConflicts, func() error {
 		r, condition, err := l.read(ctx)
 		if err != nil {
 			return err
@@ -168,24 +176,22 @@ func (l Ledger) update(ctx context.Context, change func(*Record) (bool, error)) 
 			return err
 		}
 		if len(data) > maxBytes {
-			return ErrUnavailable
+			return ErrTooLarge
 		}
-		if _, err = l.Store.Put(ctx, l.Key, data, condition); !store.IsConflict(err) {
-			return err
-		}
-	}
-	return ErrUnavailable
+		_, err = l.Store.Put(ctx, l.Key, data, condition)
+		return err
+	})
 }
 
 // Enroll imports a frozen host's inventory. A host must stop legacy admission before
 // taking the snapshot and stay frozen until the ledger becomes active.
 func (l Ledger) Enroll(ctx context.Context, host string, owners []string, limits Limits, inventory map[string]Claim) error {
 	if len(host) == 0 || len(host) > 64 || !limits.migrationValid() || len(inventory) > MaxSessions || len(owners) == 0 || len(owners) > MaxSessions {
-		return ErrUnavailable
+		return ErrInvalid
 	}
 	return l.update(ctx, func(r *Record) (bool, error) {
 		if !r.Preparing {
-			return false, ErrUnavailable
+			return false, ErrNotActive
 		}
 		_, ready := r.Ready[host]
 		if r.Active && ready {
@@ -200,21 +206,42 @@ func (l Ledger) Enroll(ctx context.Context, host string, owners []string, limits
 		if r.Active {
 			return !ready, nil
 		}
-		if policy, allReady := r.policyFromOwners(owners); allReady {
-			r.Limits, r.Active = policy, true
+		if r.activate(owners) {
 			return true, nil
 		}
 		return !ready, nil
 	})
 }
 
+// activate starts the ledger when every owner in the list is ready.
+func (r *Record) activate(owners []string) bool {
+	policy, allReady := r.policyFromOwners(owners)
+	if !allReady || len(owners) == 0 {
+		return false
+	}
+	r.Limits, r.Active = policy, true
+	return true
+}
+
+// Activate starts a preparing ledger once every machine in owners has enrolled. The
+// control plane lists only the machines that are online: one that is offline or has
+// never enrolled must not hold the project (#8224). It enrolls when it connects.
+func (l Ledger) Activate(ctx context.Context, owners []string) error {
+	return l.update(ctx, func(r *Record) (bool, error) {
+		if !r.Preparing || r.Active {
+			return false, nil
+		}
+		return r.activate(owners), nil
+	})
+}
+
 func (r *Record) importInventory(host string, inventory map[string]Claim) error {
-	if len(r.Ready) >= MaxSessions || len(r.Sessions)+len(inventory) > MaxSessions || r.Active && len(inventory) > 0 {
-		return ErrUnavailable
+	if len(r.Ready) >= MaxSessions || len(r.Sessions)+len(inventory) > MaxSessions {
+		return ErrTooMany
 	}
 	for id, claim := range inventory {
 		if !records.IsUUID(id) || !records.IsUUID(claim.Total) || claim.Working != "" && !records.IsUUID(claim.Working) {
-			return ErrUnavailable
+			return ErrInvalid
 		}
 		if _, exists := r.Sessions[id]; exists {
 			return ErrOwner
@@ -245,6 +272,11 @@ type Reserve struct {
 	Working bool      `json:"working,omitempty"`
 	Queue   bool      `json:"queue,omitempty"`
 	Hold    string    `json:"hold,omitempty"`
+	// Override takes the places at once, past the working and total limits, and never
+	// waits or queues: a person's start (#8341, #4580). The host sets it for a start with no
+	// starting agent; the places it takes still count, so helpers wait until the project
+	// is back under its limits.
+	Override bool `json:"override,omitempty"`
 }
 
 // Reserve places together. An admitted session can take a working place at the total limit.
@@ -252,16 +284,17 @@ type Reserve struct {
 func (l Ledger) Reserve(ctx context.Context, host string, req Reserve) (Claim, error) {
 	var result Claim
 	var waiting error
-	if !records.IsUUID(req.Session) || !records.IsUUID(req.Token) || (!req.Total && !req.Working) || (req.Queue && !req.Total) {
-		return result, ErrUnavailable
+	if !records.IsUUID(req.Session) || !records.IsUUID(req.Token) || (!req.Total && !req.Working) || (req.Queue && !req.Total) ||
+		(req.Override && (req.Queue || !req.Total)) {
+		return result, ErrInvalid
 	}
 	err := l.update(ctx, func(r *Record) (bool, error) {
 		result, waiting = Claim{}, nil
 		if !r.Active {
-			return false, ErrUnavailable
+			return false, ErrNotActive
 		}
 		if _, ready := r.Ready[host]; !ready {
-			return false, ErrUnavailable
+			return false, ErrNotEnrolled
 		}
 		claim, exists := r.Sessions[req.Session]
 		if exists && claim.Host != host {
@@ -272,6 +305,9 @@ func (l Ledger) Reserve(ctx context.Context, host string, req Reserve) (Claim, e
 			result, err = receipt.replay(host, req, claim)
 			return false, err
 		}
+		if !req.Total && req.At.Before(claim.WorkingAt) {
+			return false, ErrStale
+		}
 		current := time.Now().UTC()
 		start, pending := r.Starts[req.Session]
 		if err := req.checkPending(host, start, pending, current); err != nil {
@@ -281,7 +317,7 @@ func (l Ledger) Reserve(ctx context.Context, host string, req Reserve) (Claim, e
 			if exists {
 				return false, ErrStale
 			}
-			return false, ErrUnavailable
+			return false, ErrMismatch
 		}
 		waiting = r.waitForPlaces(req, claim)
 		if waiting != nil {
@@ -319,6 +355,8 @@ func (req Reserve) checkPending(host string, start Start, pending bool, current 
 
 func (r *Record) waitForPlaces(req Reserve, claim Claim) error {
 	switch {
+	case req.Override:
+		return nil
 	case req.Total && len(r.Sessions) >= r.Limits.Total:
 		return ErrTotal
 	case req.Working && (claim.Working != "" || r.Working() >= r.Limits.Working):
@@ -345,18 +383,21 @@ func (r *Record) keepPendingStart(host string, req Reserve, start Start, pending
 
 func (r *Record) setClaim(host string, req Reserve, claim *Claim, current time.Time) (bool, error) {
 	r.pruneReceipts(current)
-	if len(r.Receipts) >= maxReceipts {
-		return false, ErrUnavailable
+	resume := !req.Total
+	if resume {
+		r.dropWorkingReceipts(req.Session)
+	} else if r.startsInWindow() >= maxReceipts {
+		return false, ErrReceipts
 	}
 	if req.Total {
 		claim.Host, claim.Total = host, req.Token
 	}
 	if req.Working {
-		claim.Working = req.Token
+		claim.Working, claim.WorkingAt = req.Token, req.At
 	}
 	claim.At = current
 	r.Sessions[req.Session] = *claim
-	r.Receipts[req.Token] = Receipt{Session: req.Session, Host: host, At: current}
+	r.Receipts[req.Token] = Receipt{Session: req.Session, Host: host, At: current, Working: resume}
 	delete(r.Starts, req.Session)
 	return true, nil
 }
@@ -365,7 +406,7 @@ func (r *Record) setClaim(host string, req Reserve, claim *Claim, current time.T
 // A total release must wait until the turn has released its working place.
 func (l Ledger) Release(ctx context.Context, host, session, token string, total bool) error {
 	if !records.IsUUID(session) || !records.IsUUID(token) {
-		return ErrUnavailable
+		return ErrInvalid
 	}
 	return l.update(ctx, func(r *Record) (bool, error) {
 		claim, ok := r.Sessions[session]
@@ -405,13 +446,37 @@ func (l Ledger) CancelStart(ctx context.Context, host, session, token string) er
 		}
 		current := time.Now().UTC()
 		r.pruneReceipts(current)
-		if len(r.Receipts) >= maxReceipts {
-			return false, ErrUnavailable
+		// A full window refuses new starts, never a cancel (#8344): the start goes with no
+		// receipt then. The host removed its intent, so nothing asks for it again.
+		if r.startsInWindow() < maxReceipts {
+			r.Receipts[token] = Receipt{Session: session, Host: host, At: current, Cancelled: true}
 		}
-		r.Receipts[token] = Receipt{Session: session, Host: host, At: current, Cancelled: true}
 		delete(r.Starts, session)
 		return true, nil
 	})
+}
+
+// startsInWindow is how many sessions started, or gave up a pending start, in the last
+// retryWindow. A session counts once, so receipts written before #8356, when each working
+// place had a receipt of its own, do not count as more starts.
+func (r *Record) startsInWindow() int {
+	sessions := make(map[string]struct{}, len(r.Receipts))
+	for _, receipt := range r.Receipts {
+		if !receipt.Working {
+			sessions[receipt.Session] = struct{}{}
+		}
+	}
+	return len(sessions)
+}
+
+// dropWorkingReceipts removes the session's older working receipts before a new one is
+// written, so each session keeps at most one (#8356). Claim.WorkingAt refuses their tokens.
+func (r *Record) dropWorkingReceipts(session string) {
+	for token, receipt := range r.Receipts {
+		if receipt.Working && receipt.Session == session {
+			delete(r.Receipts, token)
+		}
+	}
 }
 
 func (r *Record) pruneReceipts(at time.Time) {
@@ -440,4 +505,10 @@ func (l Ledger) Configure(ctx context.Context, limits Limits) error {
 		r.Limits = limits
 		return changed, nil
 	})
+}
+
+// LinkLost is whether err says the control link is down or slow. A start that finds the
+// link lost waits as a pending start and tries again when it is back (#8224).
+func LinkLost(err error) bool {
+	return errors.Is(err, ErrNotConnected) || errors.Is(err, ErrNoAnswer)
 }

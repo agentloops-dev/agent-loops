@@ -171,8 +171,11 @@ epic takes it: #4207 for a bug, #4208 for all else (AGENTS.md, "Every issue has 
 from the rubric in `.agents/personas/product-owner.md`, and "blocked by" for what it waits
 for. Never add `on hold`.
 
-Then send the bug lane's lead one message (`list_sessions`, then `message_session` to the
-session not archived that is labelled `#4207` and `lead`): the high issues in priority order (security, runtimes, the rest), then the
+Find the active bug lane lead with `list_sessions` and the labels `#4207` and `lead`.
+For each lead in this handoff, use `message_session` directly if you started the lead
+or if no session started it. Otherwise send the handoff to its starter (#1695).
+
+Give the bug lane's lead the high issues in priority order (security, runtimes, the rest), then the
 unfixed draft security advisory URLs as priority work. Say that the release waits for
 high issues and never waits for a draft advisory. A high issue that is a child of another epic goes to that epic's lead as well. Other medium issues go to the ordinary
 lanes after the release: each to its epic's lead, an orphan to its standing epic's (a bug to the bug lane).
@@ -202,7 +205,8 @@ ones. For each draft advisory
    `python3 .agents/skills/release/scripts/advisory.py fixed <ghsa_id> <merge commit>`.
    `.claude/settings.json` allows it, and no other change to an advisory. Do not hand it
    off.
-2. Otherwise leave it a draft and send its URL only (it is private) to the bug lane's lead (#4207) as
+2. Otherwise leave it a draft and use the message route above to give the bug lane's
+   lead (#4207) only its private URL as
    priority work. Its lane fixes the finding on the advisory's private fork, then opens
    the pull request on `main` with a title and body that name no attack ("Harden token
    comparison"), and runs `advisory.py fixed <ghsa_id> <merge commit>`. A draft advisory
@@ -465,7 +469,7 @@ Make no new milestone. The next milestone is the open one with the earliest due 
 work did not wait for this release (#3465), so there is nothing to unpark. A lead may not read a message from you
 until Alex speaks to it (#1728), so do the rest yourself:
 
-3. Tell the bug lane's lead (`message_session`) that the release shipped.
+3. Use the message route in step 3 of this skill to tell the bug lane's lead that the release shipped.
 
 If step 8 failed, leave the milestones open and say so in the report.
 

@@ -696,3 +696,19 @@ func TestSetLevelsRefreshesTheMappedAnswerOnANamedRuntime(t *testing.T) {
 		t.Fatalf("explicit alwaysApprove: %v", a.ClientPermission)
 	}
 }
+
+// Auto starts a session in Approve for me when no permission level is named and no policy
+// sets a mode (#8294); a level that is named stays.
+func TestAutoLevelsDefaultPermissionIsApproveForMe(t *testing.T) {
+	t.Parallel()
+
+	d, _ := start(t, t.TempDir())
+	defer d.Shutdown()
+	if l := d.autoLevels(nil); l.Permission == nil || *l.Permission != wire.PermissionLevelApproveForMe {
+		t.Fatalf("default: %+v", l)
+	}
+	ask := wire.PermissionLevelAsk
+	if l := d.autoLevels(&wire.Levels{Permission: &ask}); *l.Permission != wire.PermissionLevelAsk {
+		t.Fatalf("named: %+v", l)
+	}
+}

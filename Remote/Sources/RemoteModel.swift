@@ -645,12 +645,6 @@ final class RemoteModel {
 
     var offeredStart: OfferedStart?
 
-    /// New Session's Suggested section (#5460), by folder: the last read, when it was read, and
-    /// whether it is this showing's own (else it is the device's copy, with its "Last update").
-    var startSuggestions: [FolderKey: SuggestionsRead] = [:]
-    /// Why a folder's first Suggested read failed, while there is no read to show (#5790).
-    var startSuggestionsFailed: [FolderKey: String] = [:]
-
     /// The offered worktree's name, chosen once the page's repository has answered: before
     /// then the page has no Worktree row, and opening it puts the place back.
     @ObservationIgnored var offeredWorktree: (folder: FolderKey, choice: WorktreeChoice)?
@@ -911,6 +905,10 @@ final class RemoteModel {
     @ObservationIgnored var labelsReloading: Set<URL> = []
 
     @ObservationIgnored var runtimesReloading = false
+    /// A runtime/changed heard while a read was on its way: one more read follows it (#8012).
+    @ObservationIgnored var runtimesReloadAgain = false
+    /// The order of each host's runtime reads (#8012): an older answer never lands over a newer one.
+    @ObservationIgnored var runtimeReads = RuntimeListReads<MachineRef>()
 
     /// The banners, in the order the Mac said: each waits for the one before.
     @ObservationIgnored var notifierTail: Task<Void, Never>?

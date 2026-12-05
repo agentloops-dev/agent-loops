@@ -308,10 +308,11 @@
       "type": "string",
       "enum": [
         "noFolder",
+        "noOS",
         "noRuntime",
         "offline"
       ],
-      "description": "Why no machine fits: none has the project, none has the runtime installed and signed in, or every machine with the project is offline."
+      "description": "Why no machine fits: none has the project, none with the project runs the os asked for (#8196; text names the ones that do), none has the runtime installed and signed in, or every machine with the project is offline."
     },
     "AutoMachinePick": {
       "type": "object",
@@ -323,6 +324,10 @@
         },
         "machineName": {
           "type": "string"
+        },
+        "os": {
+          "$ref": "#/definitions/MachineOS",
+          "description": "The chosen machine's operating system, when known (#8196). An asker that gave os checks it: a control plane older than #8196 ignores os and leaves this out."
         },
         "tier": {
           "$ref": "#/definitions/CapacityLevel",
@@ -379,6 +384,10 @@
         },
         "runtimeID": {
           "type": "string"
+        },
+        "os": {
+          "type": "string",
+          "description": "Optional (#8196): only machines with this operating system, darwin, linux or windows (macos and macOS are darwin). Absent: any machine, as before. A machine whose os is not known never matches."
         }
       },
       "required": [
@@ -868,6 +877,13 @@
         },
         "reason": {
           "$ref": "#/definitions/CapacityReason"
+        },
+        "reasons": {
+          "type": "array",
+          "description": "Every reason the machine is near or at capacity now (#8191), the one in reason first; a machine's row names them all. Absent at ok, and from a daemon before #8191 (read reason then).",
+          "items": {
+            "$ref": "#/definitions/CapacityReason"
+          }
         }
       },
       "required": [
@@ -1208,18 +1224,18 @@
         "reason": {"type": "string"},
         "loadPerCore": {"type": "number"},
         "loadPerCore5": {"type": "number"},
-        "pressureMemoryFullAvg60": {"type": "number"},
-        "pressureIOFullAvg60": {"type": "number"},
+        "pressureMemoryFullAvg60": {"type": "number", "description": "Linux memory PSI full avg60, in percent. Absent where the kernel does not measure it, as on macOS (#7365)."},
+        "pressureIOFullAvg60": {"type": "number", "description": "Linux I/O PSI full avg60, in percent. Absent where the kernel does not measure it, as on macOS (#7365)."},
         "memoryAvailableBytes": {"type": "number"},
         "swapUsedPercent": {"type": "number"},
         "heapInuseBytes": {"type": "number"},
         "goroutines": {"type": "integer"},
-        "openFiles": {"type": "integer"},
+        "openFiles": {"type": "integer", "description": "The process's open file descriptors. Absent where the platform does not count them, as on macOS (#7365)."},
         "storeFiles": {"type": "integer"},
         "storeBytes": {"type": "integer"},
         "at": {"$ref": "core.schema.json#/definitions/WireDate"}
       },
-      "required": ["copy", "level", "reason", "loadPerCore", "loadPerCore5", "pressureMemoryFullAvg60", "pressureIOFullAvg60", "memoryAvailableBytes", "swapUsedPercent", "heapInuseBytes", "goroutines", "openFiles", "storeFiles", "storeBytes", "at"],
+      "required": ["copy", "level", "reason", "loadPerCore", "loadPerCore5", "memoryAvailableBytes", "swapUsedPercent", "heapInuseBytes", "goroutines", "storeFiles", "storeBytes", "at"],
       "additionalProperties": false
     },
     "ControlEligible": {
@@ -2126,6 +2142,14 @@
         "platform": {
           "type": "string"
         },
+        "os": {
+          "$ref": "#/definitions/MachineOS",
+          "description": "Its operating system (#8195). Absent from an older host: the control plane reads it from platform."
+        },
+        "arch": {
+          "$ref": "#/definitions/MachineArch",
+          "description": "Its CPU architecture (#8195), as os."
+        },
         "version": {
           "type": "string"
         },
@@ -2155,6 +2179,14 @@
         "machineID"
       ],
       "additionalProperties": false
+    },
+    "MachineArch": {
+      "type": "string",
+      "description": "A machine's CPU architecture (#8195), as Go's GOARCH names it. aarch64 is arm64; x86_64, x86-64 and x64 are amd64.",
+      "enum": [
+        "arm64",
+        "amd64"
+      ]
     },
     "MachineClient": {
       "type": "object",
@@ -2555,6 +2587,14 @@
         },
         "next": {
           "type": "string"
+        },
+        "installCounts": {
+          "$ref": "#/definitions/MachineGroupInstallCounts",
+          "description": "machineGroups/get (#8128): every member's install state, counted by the control plane, not only the page's."
+        },
+        "matched": {
+          "type": "integer",
+          "description": "machineGroups/get (#8128): how many members the filter matched, of all pages."
         }
       },
       "required": [
@@ -2659,6 +2699,7 @@
     },
     "MachineGroupGet": {
       "type": "object",
+      "description": "A group's page of members (#8128): with install, only the members in that install state; with search, only those whose name has it (any case). The control plane filters before it pages, and its answer counts every member's install state.",
       "properties": {
         "id": {
           "type": "string"
@@ -2668,6 +2709,12 @@
         },
         "limit": {
           "type": "integer"
+        },
+        "install": {
+          "$ref": "#/definitions/MachineGroupInstallState"
+        },
+        "search": {
+          "type": "string"
         }
       },
       "required": [
@@ -2770,6 +2817,45 @@
         "ssh"
       ],
       "additionalProperties": false
+    },
+    "MachineGroupInstallCounts": {
+      "type": "object",
+      "properties": {
+        "installed": {
+          "type": "integer"
+        },
+        "installing": {
+          "type": "integer"
+        },
+        "queued": {
+          "type": "integer"
+        },
+        "failed": {
+          "type": "integer"
+        },
+        "waiting": {
+          "type": "integer"
+        }
+      },
+      "required": [
+        "installed",
+        "installing",
+        "queued",
+        "failed",
+        "waiting"
+      ],
+      "additionalProperties": false
+    },
+    "MachineGroupInstallState": {
+      "type": "string",
+      "description": "A member's install state, as a group's page counts and filters it (#8128): installed (a machine, ours or linked), installing, queued (running, approved, its install waits), failed (after its tries), waiting (for approval, an address or the member to run).",
+      "enum": [
+        "installed",
+        "installing",
+        "queued",
+        "failed",
+        "waiting"
+      ]
     },
     "MachineGroupLinkMember": {
       "type": "object",
@@ -3048,6 +3134,14 @@
         "platform": {
           "type": "string"
         },
+        "os": {
+          "$ref": "#/definitions/MachineOS",
+          "description": "Its operating system (#8195). Absent from an older host: the control plane reads it from platform."
+        },
+        "arch": {
+          "$ref": "#/definitions/MachineArch",
+          "description": "Its CPU architecture (#8195), as os."
+        },
         "machineID": {
           "type": "string"
         },
@@ -3071,6 +3165,10 @@
         "control": {
           "$ref": "#/definitions/MachineControlAddress",
           "description": "Where this machine's own control plane serves, when its install gave it the control role (agentsd install --control, #6610, #7313). Absent when it has none, and from an older host."
+        },
+        "sshPublicKey": {
+          "type": "string",
+          "description": "The public half of the key this machine's own ssh signs in with (~/.ssh/id_ed25519.pub and the like), one OpenSSH line, so a machine group's pool template can let it in for member installs (#8093). Absent when it has none, and from an older host."
         }
       },
       "required": [
@@ -3321,6 +3419,15 @@
         "error"
       ],
       "additionalProperties": false
+    },
+    "MachineOS": {
+      "type": "string",
+      "description": "A machine's operating system (#8195), as Go's GOOS names it. On input macos is accepted as darwin.",
+      "enum": [
+        "darwin",
+        "linux",
+        "windows"
+      ]
     },
     "MachineOptions": {
       "type": "object",
@@ -5117,6 +5224,10 @@
         "oauth": {
           "$ref": "#/definitions/ProviderOAuth",
           "description": "It is connected with OAuth (#6072), not a pasted token: whose account, and whether the connection still works. Absent for a pasted token."
+        },
+        "machineSSHPublicKey": {
+          "type": "string",
+          "description": "The ssh public key of the machine that carries it, as that machine said in its last hello (#8093): its machine groups' member installs sign in with it, so the pool template must let it in. Absent when that machine has no key, and from an older machine or control plane."
         }
       },
       "required": [

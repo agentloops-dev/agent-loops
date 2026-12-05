@@ -318,6 +318,7 @@ Run these on the service's machine. A running service sees each change within a 
 
 | Command | What it does |
 | --- | --- |
+| `agents-hosted admin store-sizes [backup-parent]` | Measures the service stores from object listings and gives sizes and counts as JSON. Supply the parent directory, such as `/data/backups`, to measure backups from file metadata. |
 | `agents-hosted admin accounts` | Lists every account, its sign-in (`apple:…`, `google:…` or `github:<id>`), GitHub login, plan, state (with the delete date of an idle pause) and the day it was last used |
 | `agents-hosted admin suspend <account> <why>` | Stops its control plane, which then refuses every request. Its records are kept. The person reads why on their account page, and can delete the account |
 | `agents-hosted admin unsuspend <account>` | Lets it start again. It lifts an idle pause too, and counts as a use today |

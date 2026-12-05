@@ -139,7 +139,6 @@ struct WorkReleasePage: View {
                 }
                 .buttonStyle(.borderless)
             }
-            WorkWindowToolbarButton(model: model, place: place)
             WorkRefreshButton(running: reading) { asked += 1 }
         }
     }
@@ -174,7 +173,6 @@ struct WorkReleasePage: View {
                     .disabled(!model.workHasNext || list.loadingMore)
                     .accessibilityLabel("Next")
             }
-            WorkWindowToolbarButton(model: model, place: place)
             if compact, let url = forgeURL {
                 Button { openURL(url) } label: { Image(toolbarIcon: "arrow.up.right.square") }
                     .accessibilityLabel(WorkList.openOnWords(node.ref))

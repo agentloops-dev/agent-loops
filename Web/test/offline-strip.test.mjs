@@ -229,20 +229,26 @@ test("a machine's need in words", () => {
   assert.equal(machineNeedLine({ kind: "signIn", runtimes: ["Claude", "Codex"] }, row("online")), "Claude and Codex need sign-in");
 });
 
-test("a machine near or at capacity says so after a low disk (#4748)", () => {
+test("a machine near or at capacity says so, a low disk among its reasons (#4748, #8191)", () => {
   const low = disk("Data", "low", 24_100_000_000);
   assert.deepEqual(machineNeed(row("online"), true, [], [], "near"), { kind: "capacity", level: "near" });
   assert.deepEqual(machineNeed(row("needsUpdate"), true, [], [], "full"), { kind: "capacity", level: "full" });
-  assert.deepEqual(machineNeed(row("online"), true, [], [low], "full"), { kind: "disk", alarm: low });
+  // A low disk on a machine at capacity is one of its reasons, never a line that hides it (#8191).
+  assert.deepEqual(machineNeed(row("online"), true, [], [low], "full"), { kind: "capacity", level: "full", reasons: ["disk"] });
+  assert.deepEqual(machineNeed(row("online"), true, [], [low], "near", ["cpu"]), { kind: "capacity", level: "near", reasons: ["cpu", "disk"] });
+  assert.deepEqual(machineNeed(row("online"), true, [], [low], "ok", ["cpu"]), { kind: "disk", alarm: low });
+  assert.equal(machineNeedLine({ kind: "capacity", level: "near", reasons: ["disk", "cpu"] }, row("online")), "Near capacity: CPU and disk");
+  assert.equal(machineNeedLine({ kind: "capacity", level: "full", reasons: ["disk", "memory", "cpu"] }, row("online")),
+    "At capacity: CPU, memory and disk");
   assert.equal(machineNeed(row("online"), true, [], [], "ok"), null);
   assert.equal(machineNeedLine({ kind: "capacity", level: "near" }, row("online")), "Near capacity");
   assert.equal(machineNeedLine({ kind: "capacity", level: "full" }, row("online")), "At capacity");
 });
 
 test("a machine at capacity says which: CPU or memory (#6596)", () => {
-  assert.deepEqual(machineNeed(row("online"), true, [], [], "full", "memory"), { kind: "capacity", level: "full", reason: "memory" });
-  assert.equal(machineNeedLine({ kind: "capacity", level: "full", reason: "cpu" }, row("online")), "At CPU capacity");
-  assert.equal(machineNeedLine({ kind: "capacity", level: "full", reason: "memory" }, row("online")), "At memory capacity");
-  assert.equal(machineNeedLine({ kind: "capacity", level: "near", reason: "cpu" }, row("online")), "Near CPU capacity");
-  assert.equal(machineNeedLine({ kind: "capacity", level: "near", reason: "memory" }, row("online")), "Near memory capacity");
+  assert.deepEqual(machineNeed(row("online"), true, [], [], "full", ["memory"]), { kind: "capacity", level: "full", reasons: ["memory"] });
+  assert.equal(machineNeedLine({ kind: "capacity", level: "full", reasons: ["cpu"] }, row("online")), "At CPU capacity");
+  assert.equal(machineNeedLine({ kind: "capacity", level: "full", reasons: ["memory"] }, row("online")), "At memory capacity");
+  assert.equal(machineNeedLine({ kind: "capacity", level: "near", reasons: ["cpu"] }, row("online")), "Near CPU capacity");
+  assert.equal(machineNeedLine({ kind: "capacity", level: "near", reasons: ["memory"] }, row("online")), "Near memory capacity");
 });

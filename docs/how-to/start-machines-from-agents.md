@@ -53,9 +53,14 @@ waits for its agentsd to connect, and the server comes online by itself.
 
 - **For a server you already have:** in **Settings ▸ Machines**, open its `···`
   menu, choose **Link to Provider…**, pick the machine and choose **Link**.
-- **For a machine that isn't a server yet:** start it, then choose **Add as Machine…** beside
-  it on the Providers page. Add a Machine opens over ssh, with the provider's address filled
-  in. The new server is linked to the machine once it joins.
+- **For a machine that isn't a server yet:** find it under **Machines** in the sidebar. It is
+  grey and says **Not joined**. Click it, or choose **Join ‹name›** in its menu: Dragon Rider
+  starts it if it is stopped, installs over the ssh address the provider gives, and links the
+  new server to the machine once it joins. **Settings ▸ Machine Providers** lists providers
+  only, not their machines (#7785).
+- **A make that failed** shows under **Machines** in red, with the reason. Choose
+  **Delete ‹name›…** in its menu to remove the row. The provider made nothing, so nothing is
+  deleted there. A DigitalOcean machine that did not join has **Retry** in its menu on the Mac.
 
 A machine belongs to one server at a time: linking it to another moves the link.
 
@@ -94,8 +99,8 @@ A linked server's `···` menu has three settings:
 - **Stop when idle**, after 2 hours by default (#3729), or **Never**.
 - **Start for scheduled workflows**, on by default.
 
-All three are kept with the link. On the web page, **Stop when idle** is on the server's row in
-**Settings ▸ Machine providers**.
+All three are kept with the link. On the web page, **Stop when idle** and **Unlink** are on the
+machine's page, under **Provider**: click the machine under **Machines** in the sidebar.
 
 ### Start when used
 
@@ -173,9 +178,9 @@ Providers** has **New Machine…**.
 2. Choose **Make…**. Dragon Rider says what it will make and, if the provider says, what it costs.
 3. Choose **Make**.
 
-The new machine shows **Joining…** until it has installed Dragon Rider and joined. Then it is
-linked to its host. A provider that can't install on first boot opens **Add a Machine** with
-the new machine filled in, as **Add as Machine…** does.
+The new machine shows **Making…** under **Machines** in the sidebar until it has installed
+Dragon Rider and joined. Then it is linked to its host. A provider that can't install on first
+boot opens **Add a Machine** with the new machine filled in.
 
 To delete one, choose **Delete Machine…** in its server's `···` menu on Settings ▸ Machines.
 Dragon Rider names what is lost first: the machine, everything on its disk, and the server with

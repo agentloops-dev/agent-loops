@@ -73,6 +73,11 @@ var errShrunk = errors.New("the transcript shrank")
 // turns is agents/turns.
 func (d *Daemon) turns(r wire.TurnsRequest) (wire.TurnsPage, error) {
 	if d.Store.Agent(r.AgentID) == nil {
+		// A start that waits for a place has no turns yet: an open chat shows it queued,
+		// not "no agent", and becomes the session when it runs with the same ID (#8343).
+		if d.findAdmissionStart(r.AgentID) != nil {
+			return wire.TurnsPage{Turns: []wire.TurnSummary{}}, nil
+		}
 		return wire.TurnsPage{}, &Error{Code: CodeNoSuchAgent, Message: "no agent " + string(r.AgentID)}
 	}
 	if r.Limit < 0 || r.Before != nil && *r.Before < 0 {

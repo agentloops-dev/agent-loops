@@ -3,16 +3,16 @@ import AgentsKitCore
 import Foundation
 import Testing
 
-/// `loops` on the PATH (#6875): a link into the app, made with no password, and never over
+/// `dragon` on the PATH (#6875): a link into the app, made with no password, and never over
 /// another program.
-@Suite("The loops command's link")
+@Suite("The dragon command's link")
 struct CommandLineToolTests {
-    /// A scratch home with an app that carries loops.
+    /// A scratch home with an app that carries dragon.
     private func scratch() throws -> (home: URL, program: URL) {
         let home = FileManager.default.temporaryDirectory.appendingPathComponent("cli-\(UUID().uuidString)", isDirectory: true)
         let helpers = home.appendingPathComponent("Applications/Agent Loops.app/Contents/Helpers", isDirectory: true)
         try FileManager.default.createDirectory(at: helpers, withIntermediateDirectories: true)
-        let program = helpers.appendingPathComponent("loops")
+        let program = helpers.appendingPathComponent("dragon")
         try Data("#!/bin/sh\n".utf8).write(to: program)
         try FileManager.default.setAttributes([.posixPermissions: 0o755], ofItemAtPath: program.path)
         return (home, program)
@@ -37,10 +37,27 @@ struct CommandLineToolTests {
         defer { try? FileManager.default.removeItem(at: home) }
         let tool = CommandLineTool(home: home, program: program, environment: [:])
         try FileManager.default.createDirectory(at: tool.folder, withIntermediateDirectories: true)
-        try FileManager.default.createSymbolicLink(atPath: tool.link.path, withDestinationPath: "/Applications/Old Agent Loops.app/Contents/Helpers/loops")
+        try FileManager.default.createSymbolicLink(atPath: tool.link.path, withDestinationPath: "/Applications/Old Agent Loops.app/Contents/Helpers/dragon")
         guard case .otherCopy = tool.state else { Issue.record("state: \(tool.state)"); return }
         try tool.install()
         #expect(tool.state == .installed)
+    }
+
+    @Test func upgradeAddsDragonAndKeepsTheManagedAlias() throws {
+        let (home, program) = try scratch()
+        defer { try? FileManager.default.removeItem(at: home) }
+        let tool = CommandLineTool(home: home, program: program, environment: [:])
+        let manager = FileManager.default
+        let aliasProgram = program.deletingLastPathComponent().appendingPathComponent("loops")
+        let aliasLink = tool.folder.appendingPathComponent("loops")
+        try manager.createSymbolicLink(atPath: aliasProgram.path, withDestinationPath: "dragon")
+        try manager.createDirectory(at: tool.folder, withIntermediateDirectories: true)
+        try manager.createSymbolicLink(atPath: aliasLink.path, withDestinationPath: aliasProgram.path)
+        tool.upgradeLegacyInstall()
+        #expect(tool.state == .installed)
+        #expect(try manager.destinationOfSymbolicLink(atPath: aliasLink.path) == aliasProgram.path)
+        try tool.remove()
+        #expect(!manager.fileExists(atPath: aliasLink.path))
     }
 
     @Test func anotherProgramStays() throws {
@@ -66,6 +83,10 @@ struct CommandLineToolTests {
         let config = home.appendingPathComponent("xdg", isDirectory: true)
         let tool = CommandLineTool(home: home, program: program, environment: ["XDG_CONFIG_HOME": config.path])
         #expect(!tool.paired)
+        let legacy = config.appendingPathComponent("loops", isDirectory: true)
+        try FileManager.default.createDirectory(at: legacy, withIntermediateDirectories: true)
+        try Data(#"{"hosts":[{"client":"C1"}]}"#.utf8).write(to: legacy.appendingPathComponent("hosts.json"))
+        #expect(tool.paired)
         try FileManager.default.createDirectory(at: tool.config, withIntermediateDirectories: true)
         try Data(#"{"hosts":[]}"#.utf8).write(to: tool.config.appendingPathComponent("hosts.json"))
         #expect(!tool.paired)
@@ -74,7 +95,7 @@ struct CommandLineToolTests {
     }
 
     @Test func thePathLineIsTheShellsOwn() throws {
-        let tool = CommandLineTool(home: URL(fileURLWithPath: "/Users/someone"), program: URL(fileURLWithPath: "/x/loops"), environment: [:])
+        let tool = CommandLineTool(home: URL(fileURLWithPath: "/Users/someone"), program: URL(fileURLWithPath: "/x/dragon"), environment: [:])
         #expect(tool.onPath("/usr/bin:/Users/someone/.local/bin"))
         #expect(tool.onPath("/Users/someone/.local/bin/:/bin"))
         #expect(!tool.onPath("/usr/bin:/bin"))

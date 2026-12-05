@@ -11,7 +11,6 @@ import (
 	"os"
 	"path/filepath"
 	"slices"
-	"strconv"
 	"strings"
 	"sync"
 	"testing"
@@ -55,7 +54,7 @@ func TestBackupDefaults(t *testing.T) {
 		t.Fatalf("state %+v", s)
 	}
 	// A file from a later build, with a value this one can't read, keeps backups on.
-	writeFile(t, d.backupSettingsPath(), `{"`+d.Store.RootID+`":{"every":"hourly","keep":99,"folder":"relative"}}`)
+	writeFile(t, d.backupSettingsPath(), `{"every":"hourly","keep":99,"folder":"relative"}`)
 	if s := d.backupSettings(); s.Every != wire.BackupEveryDaily || s.Keep != backupKeepDefault || s.Folder != nil {
 		t.Fatalf("unreadable values %+v", s)
 	}
@@ -664,35 +663,52 @@ func TestABackupFolderOnTheSameDiskIsSaid(t *testing.T) {
 	}
 }
 
-// backup-settings.json moves from the data folder once, to an entry of this machine's own
-// (#6746): another machine's entry is kept and never used.
-func TestBackupSettingsMoveToOneEntryForEachMachine(t *testing.T) {
+func TestBackupSettingsMoveToMachineRoot(t *testing.T) {
 	t.Parallel()
 
 	d, _ := start(t, t.TempDir())
-	writeFile(t, d.backupSettingsPath(), `{"OTHER":{"every":"off","keep":1,"later":true}}`)
-	if s := d.backupSettings(); s.Every != wire.BackupEveryDaily || s.Keep != backupKeepDefault {
-		t.Fatalf("another machine's entry was used: %+v", s)
-	}
-	writeFile(t, d.oldBackupSettingsPath(), `{"every":"weekly","keep":7}`)
-	for range 2 {
-		if s := d.backupSettings(); s.Every != wire.BackupEveryWeekly || s.Keep != 7 {
-			t.Fatalf("not moved: %+v", s)
+	other, _ := start(t, t.TempDir())
+	d.SettingsDir = t.TempDir()
+	other.SettingsDir = d.SettingsDir
+	shared := filepath.Join(d.SettingsDir, backupSettingsFile)
+	first := `{"every":"weekly","keep":7,"later":true}`
+	second := `{"every":"off","keep":1}`
+	old := fmt.Sprintf(`{%q:%s,%q:%s}`, d.Store.RootID, first, other.Store.RootID, second)
+	writeFile(t, shared, old)
+	writeFile(t, d.oldBackupSettingsPath(), `{"every":"daily","keep":4}`)
+	for machine, want := range map[*Daemon]string{d: first, other: second} {
+		raw, err := machine.backupEntry()
+		must(t, err)
+		saved, err := os.ReadFile(machine.backupSettingsPath())
+		must(t, err)
+		if string(raw) != want || string(saved) != want {
+			t.Fatalf("wrong record: read %s, saved %s, want %s", raw, saved, want)
 		}
 	}
-	if fileExists(d.oldBackupSettingsPath()) {
-		t.Fatal("the old file is still there")
-	}
 	must(t, d.configureBackups(wire.BackupSettings{Every: wire.BackupEveryDaily, Keep: 2}))
-	b, err := os.ReadFile(d.backupSettingsPath())
-	must(t, err)
-	if !strings.Contains(string(b), `"later": true`) {
-		t.Fatalf("another machine's entry was changed: %s", b)
+	if d.backupSettings().Keep != 2 || other.backupSettings().Keep != 1 {
+		t.Fatal("a backup setting changed on the wrong machine")
 	}
-	// An old file that comes back does not win over the entry, and is kept.
-	writeFile(t, d.oldBackupSettingsPath(), `{"every":"weekly","keep":7}`)
-	if s := d.backupSettings(); s.Keep != 2 || !fileExists(d.oldBackupSettingsPath()+".moved") {
-		t.Fatalf("the old file won: %+v", s)
+	b, err := os.ReadFile(shared)
+	must(t, err)
+	if string(b) != old || !fileExists(d.oldBackupSettingsPath()) {
+		t.Fatal("a source file changed")
+	}
+}
+
+func TestBackupSettingsMoveFromOldDataRoot(t *testing.T) {
+	t.Parallel()
+
+	d, _ := start(t, t.TempDir())
+	legacy := `{"every":"weekly","keep":7}`
+	writeFile(t, d.oldBackupSettingsPath(), legacy)
+	for range 2 {
+		if s := d.backupSettings(); s.Every != wire.BackupEveryWeekly || s.Keep != 7 {
+			t.Fatalf("not migrated: %+v", s)
+		}
+	}
+	if b, err := os.ReadFile(d.backupSettingsPath()); err != nil || string(b) != legacy {
+		t.Fatalf("new file: %s, %v", b, err)
 	}
 }
 
@@ -705,22 +721,6 @@ func TestBackupSettingsLimits(t *testing.T) {
 	if d.configureBackups(wire.BackupSettings{Every: wire.BackupEveryDaily, Keep: 2, Folder: &long}) == nil {
 		t.Fatal("an entry over the largest was taken")
 	}
-	full := map[string]any{}
-	for i := range backupSettingsMost {
-		full[strconv.Itoa(i)] = set
-	}
-	b, err := json.Marshal(full)
-	must(t, err)
-	writeFile(t, d.backupSettingsPath(), string(b))
-	if d.configureBackups(set) == nil {
-		t.Fatal("a machine past the most was taken")
-	}
-	// The settings of the old place stay there, and count, while there is no room.
-	writeFile(t, d.oldBackupSettingsPath(), `{"every":"weekly","keep":7}`)
-	if s := d.backupSettings(); s.Keep != 7 || !fileExists(d.oldBackupSettingsPath()) {
-		t.Fatalf("lost: %+v", s)
-	}
-	must(t, os.Remove(d.oldBackupSettingsPath()))
 	// A file that cannot be read is never written over, and no backup is deleted for it.
 	writeFile(t, d.backupSettingsPath(), `half`)
 	if s := d.backupSettings(); s.Keep != backupKeepMost {

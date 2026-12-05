@@ -78,6 +78,27 @@ func (m *Methods) listArtifacts(ctx context.Context, params json.RawMessage, per
 	return page, nil
 }
 
+// searchArtifacts answers a project's artifacts whose name or head text matches (#5961).
+func (m *Methods) searchArtifacts(ctx context.Context, params json.RawMessage, person string, enabled bool) (any, error) {
+	ask, err := require[wire.ArtifactSearchAsk](params, "ArtifactSearchAsk")
+	if err != nil {
+		return nil, err
+	}
+	if err := m.artifactBrowseAccess(ctx, ask.Topic, person, enabled); err != nil {
+		return nil, err
+	}
+	hits, err := m.artifacts.Search(ctx, artifacts.Search{Topic: ask.Topic, Text: ask.Text, Kind: string(deref(ask.Kind)),
+		Label: deref(ask.Label), Limit: int(deref(ask.Limit))})
+	if err != nil {
+		return nil, artifactFailure(err)
+	}
+	page := wire.ArtifactListPage{Artifacts: make([]wire.Artifact, 0, len(hits))}
+	for _, hit := range hits {
+		page.Artifacts = append(page.Artifacts, artifactWire(hit.Record))
+	}
+	return page, nil
+}
+
 func (m *Methods) restoreArtifact(ctx context.Context, params json.RawMessage, person string, enabled bool) (any, error) {
 	ask, err := require[wire.ArtifactRestore](params, "ArtifactRestore")
 	if err != nil {

@@ -81,6 +81,10 @@ type eventBus struct {
 	subs map[string][]wire.BusSubscription
 	// standby is the polls each machine stands by on (#4731), and when it last asked.
 	standby map[string]map[string]time.Time
+	// wants is each machine's wanted polls (#8311), its own copy's and its peers'; told is
+	// what each machine held here was last told of them.
+	wants map[string]*busHostWants
+	told  map[string]busTold
 	// kept, dropped and delivered count since this copy started.
 	kept, dropped, delivered atomic.Int64
 }

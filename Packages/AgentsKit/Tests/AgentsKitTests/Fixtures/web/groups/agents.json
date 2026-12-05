@@ -1623,5 +1623,166 @@
       }
     },
     "name" : "queued for a place (#362)"
+  },
+  {
+    "expected" : {
+      "asksToArchive" : false,
+      "group" : "waiting",
+      "isWaiting" : false,
+      "needsAPerson" : false,
+      "showsUnread" : false,
+      "title" : "Waiting"
+    },
+    "input" : {
+      "agent" : {
+        "advertisedOptions" : [
+
+        ],
+        "availableCommands" : [
+
+        ],
+        "capacityWait" : "waiting for a working place",
+        "createdAt" : 812500000,
+        "cwd" : "file:///fixture/folder/",
+        "endedReason" : "endTurn",
+        "id" : "00000000-0000-0000-0000-000000000103",
+        "lastActivityAt" : 812500000,
+        "report" : {
+          "at" : 812500060,
+          "message" : "It went.",
+          "outcome" : "done"
+        },
+        "runtimeID" : "claude",
+        "startOptions" : {
+          "extraArguments" : [
+
+          ],
+          "values" : {
+
+          }
+        },
+        "state" : "finished",
+        "title" : "Session 103"
+      }
+    },
+    "name" : "finished, its turn refused a place (#8418)"
+  },
+  {
+    "expected" : {
+      "asksToArchive" : false,
+      "group" : "waiting",
+      "isWaiting" : false,
+      "needsAPerson" : true,
+      "showsUnread" : true,
+      "title" : "Waiting"
+    },
+    "input" : {
+      "agent" : {
+        "advertisedOptions" : [
+
+        ],
+        "availableCommands" : [
+
+        ],
+        "capacityWait" : "too many starts in the last 24 hours",
+        "createdAt" : 812500000,
+        "cwd" : "file:///fixture/folder/",
+        "id" : "00000000-0000-0000-0000-000000000104",
+        "isUnread" : true,
+        "lastActivityAt" : 812500000,
+        "report" : {
+          "at" : 812500060,
+          "message" : "It went.",
+          "outcome" : "needs_answer"
+        },
+        "runtimeID" : "claude",
+        "startOptions" : {
+          "extraArguments" : [
+
+          ],
+          "values" : {
+
+          }
+        },
+        "state" : "finished",
+        "title" : "Session 104"
+      }
+    },
+    "name" : "unread, needs an answer, its turn refused a place (#8418)"
+  },
+  {
+    "expected" : {
+      "asksToArchive" : false,
+      "group" : "waiting",
+      "isWaiting" : false,
+      "needsAPerson" : false,
+      "showsUnread" : false,
+      "title" : "Waiting"
+    },
+    "input" : {
+      "agent" : {
+        "advertisedOptions" : [
+
+        ],
+        "availableCommands" : [
+
+        ],
+        "capacityWait" : "waiting for a working place",
+        "createdAt" : 812500000,
+        "cwd" : "file:///fixture/folder/",
+        "endedReason" : "cancelled",
+        "id" : "00000000-0000-0000-0000-000000000105",
+        "lastActivityAt" : 812500000,
+        "runtimeID" : "claude",
+        "startOptions" : {
+          "extraArguments" : [
+
+          ],
+          "values" : {
+
+          }
+        },
+        "state" : "stopped",
+        "title" : "Session 105"
+      }
+    },
+    "name" : "stopped by the person, its turn refused a place (#8418)"
+  },
+  {
+    "expected" : {
+      "asksToArchive" : false,
+      "group" : "running",
+      "isWaiting" : false,
+      "needsAPerson" : false,
+      "showsUnread" : false,
+      "title" : "Working"
+    },
+    "input" : {
+      "agent" : {
+        "advertisedOptions" : [
+
+        ],
+        "availableCommands" : [
+
+        ],
+        "capacityWait" : "waiting for a working place",
+        "createdAt" : 812500000,
+        "cwd" : "file:///fixture/folder/",
+        "id" : "00000000-0000-0000-0000-000000000106",
+        "lastActivityAt" : 812500000,
+        "runtimeID" : "claude",
+        "startOptions" : {
+          "extraArguments" : [
+
+          ],
+          "values" : {
+
+          }
+        },
+        "state" : "running",
+        "title" : "Session 106"
+      }
+    },
+    "name" : "running, its turn waited for a place (#8418)"
   }
 ]

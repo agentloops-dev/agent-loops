@@ -76,6 +76,17 @@ test("secrets page: no copy for this browser needs the person", () => {
   assert.equal(items[0].needs, "No copy for this browser yet.");
 });
 
+test("secrets page: a removed machine it was on needs nothing, and a real reason still shows (#7134)", () => {
+  const leftOn = [{ host: "m9", name: "old-box", at: iso(2) }];
+  const [alone] = p.items({ yours: [{ ...secret("A"), leftOn }] }, now);
+  assert.equal(alone.needs, null);
+  assert.equal(p.counts([alone], "").needsYou, 0);
+  const [noCopy] = p.items({ yours: [{ ...secret("B"), leftOn }], noCopy: new Set(["B"]) }, now);
+  assert.equal(noCopy.needs, "No copy for this browser yet.");
+  const [waits] = p.items({ yours: [{ ...secret("C", { waiting: ["m3"] }), leftOn }] }, now);
+  assert.equal(waits.needs, "1 machine waits for a copy.");
+});
+
 test("secrets page: the detail's words", () => {
   const github = sample.find((i) => i.name === "GITHUB_TOKEN");
   assert.equal(p.whereLine(github), "Yours, on 2 machines");

@@ -128,8 +128,8 @@ public enum ControlPlaneMachine {
         let pressure = short ? "" : " pressure"
         var parts: [String] = []
         if look.level != .ok {
-            if look.pressureIOFullAvg60 >= 0.05 { parts.append("I/O\(pressure) \(percent(look.pressureIOFullAvg60))") }
-            if look.pressureMemoryFullAvg60 >= 0.05 { parts.append("Memory\(pressure) \(percent(look.pressureMemoryFullAvg60))") }
+            if let io = look.pressureIOFullAvg60, io >= 0.05 { parts.append("I/O\(pressure) \(percent(io))") }
+            if let memory = look.pressureMemoryFullAvg60, memory >= 0.05 { parts.append("Memory\(pressure) \(percent(memory))") }
         }
         parts.append(short ? "Load \(String(format: "%.1f", look.loadPerCore))" : CapacityWords.load(look.loadPerCore))
         return parts
@@ -198,6 +198,11 @@ public enum ControlPlaneMachine {
         String(format: "%.1f%%", value)
     }
 
+    /// A figure the control plane's platform does not measure (#7365): macOS has no pressure
+    /// (PSI) and no open-file count, so the page says so rather than show a healthy 0.
+    public static let notMeasured = "Not measured"
+    public static let notMeasuredDetail = "Linux only"
+
     /// "1.42": the load per core over a minute.
     public static func load(_ value: Double) -> String {
         String(format: "%.2f", value)
@@ -227,8 +232,13 @@ public enum ControlPlaneMachine {
     public static func summary(_ look: DaemonAPI.ControlCapacityCopy) -> [Figure] {
         [Figure(label: "Capacity", value: short(look.level), detail: nil),
          Figure(label: "Load per core", value: load(look.loadPerCore), detail: "\(load(look.loadPerCore5)) over 5 min"),
-         Figure(label: "Memory pressure", value: percent(look.pressureMemoryFullAvg60), detail: "Full \u{00B7} avg 60 s"),
-         Figure(label: "I/O pressure", value: percent(look.pressureIOFullAvg60), detail: "Full \u{00B7} avg 60 s")]
+         pressureFigure("Memory pressure", look.pressureMemoryFullAvg60),
+         pressureFigure("I/O pressure", look.pressureIOFullAvg60)]
+    }
+
+    private static func pressureFigure(_ label: String, _ value: Double?) -> Figure {
+        guard let value else { return Figure(label: label, value: notMeasured, detail: notMeasuredDetail) }
+        return Figure(label: label, value: percent(value), detail: "Full \u{00B7} avg 60 s")
     }
 
     /// The sections under them: Memory, Process and Store, each a line of figures.
@@ -237,7 +247,8 @@ public enum ControlPlaneMachine {
                      Figure(label: "Swap used", value: "\(Int(look.swapUsedPercent.rounded()))%", detail: nil),
                      Figure(label: "Go heap", value: bytes(look.heapInuseBytes), detail: nil)]),
          ("Process", [Figure(label: "Goroutines", value: count(look.goroutines), detail: nil),
-                      Figure(label: "Open files", value: count(look.openFiles), detail: nil)]),
+                      Figure(label: "Open files", value: look.openFiles.map(count) ?? notMeasured,
+                             detail: look.openFiles == nil ? notMeasuredDetail : nil)]),
          ("Store", [Figure(label: "Files", value: count(look.storeFiles), detail: nil),
                     Figure(label: "Size", value: bytes(Double(look.storeBytes)), detail: nil)])]
     }

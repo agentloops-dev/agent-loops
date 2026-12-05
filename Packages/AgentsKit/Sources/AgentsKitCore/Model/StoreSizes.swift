@@ -51,6 +51,33 @@ public extension DaemonAPI {
         public var cursor: String?
         public var limit: Int?
     }
+
+    /// One of this client's stores as it measured it (#7204): sizes and counts, or why not.
+    struct ClientStoreSize: Codable, Sendable, Hashable {
+        public var id: String
+        public var bytes: Int?
+        public var records: Int?
+        public var largestBytes: Int?
+        public var largestRecords: Int?
+        public var why: String?
+
+        public init(id: String, bytes: Int? = nil, records: Int? = nil, largestBytes: Int? = nil,
+                    largestRecords: Int? = nil, why: String? = nil) {
+            self.id = id
+            self.bytes = bytes
+            self.records = records
+            self.largestBytes = largestBytes
+            self.largestRecords = largestRecords
+            self.why = why
+        }
+    }
+
+    /// At most 100; the control plane keeps each for the caller alone.
+    struct ClientStoreSizes: Codable, Sendable, Hashable {
+        public var stores: [ClientStoreSize]
+
+        public init(stores: [ClientStoreSize]) { self.stores = stores }
+    }
 }
 
 public extension DaemonAPI.Method {
@@ -58,4 +85,6 @@ public extension DaemonAPI.Method {
     static let storesList = "stores/list"
     /// `StoreSizesQuery` → `StoreSizes`: the control plane's, for an admin, and the clients'.
     static let reportsStoreSizes = "reports/storeSizes"
+    /// `ClientStoreSizes` → `Empty`: this client's own stores (#7204).
+    static let reportsSendStoreSizes = "reports/sendStoreSizes"
 }

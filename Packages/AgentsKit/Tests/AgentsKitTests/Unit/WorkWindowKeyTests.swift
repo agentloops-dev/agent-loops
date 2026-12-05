@@ -48,6 +48,26 @@ struct WorkWindowKeyTests {
         #expect(WorkWindowKey(kind: "pr", ref: ref).conversation == nil)
     }
 
+    @Test func aSidebarRowsRootPageHasAWindow() throws {
+        // #7255: Open in New Window on a list's row in the sidebar, not selected, opens the list.
+        let issues = try #require(WorkWindowKey.page(WorkPlace(kind: .issue)))
+        #expect(issues == .list(.issue))
+        #expect(issues.place == WorkPlace(kind: .issue))
+        #expect(WorkWindowKey.list(.timeline).place == WorkPlace(kind: .timeline))
+        #expect(WorkWindowKey.page(WorkPlace(kind: .pr, ref: ref)) == WorkWindowKey(kind: "pr", ref: ref))
+        #expect(WorkWindowKey.page(WorkPlace(kind: .pr, ref: ref, files: true)) == WorkWindowKey(kind: "pr", ref: ref))
+        #expect(try JSONDecoder().decode(WorkWindowKey.self, from: JSONEncoder().encode(issues)) == issues)
+    }
+
+    @Test func docsAndMessagesListsAreNoItemsPage() {
+        #expect(WorkWindowKey.docs.isDocs && WorkWindowKey.docs.docRef == nil && WorkWindowKey.docs.place == nil)
+        #expect(WorkWindowKey.doc("notion:1").isDocs)
+        #expect(WorkWindowKey.messagesList.isMessages && WorkWindowKey.messagesList.conversation == nil)
+        #expect(WorkWindowKey.messagesList.place == nil)
+        #expect(WorkWindowKey(conversation: "slack:C01").isMessages)
+        #expect(!WorkWindowKey.list(.issue).isDocs && !WorkWindowKey.list(.issue).isMessages)
+    }
+
     @Test func theTitleIsTheNumberAndTheItemsTitle() {
         #expect(WorkWindowKey.title("Fix the build", ref: ref) == "#12 Fix the build")
         #expect(WorkWindowKey.title("Fix the build #12", ref: ref) == "Fix the build #12")

@@ -51,7 +51,16 @@ func browserArgs(endpoint, output string) []string {
 // browserNavigateNote is added to browser_navigate's description, so an agent picks the
 // app's browser for a page a person may need to see over a browser of its own.
 const browserNavigateNote = " This is the app's browser on this machine: it keeps the sign-ins that agents here share, " +
-	"and the person can see its pages. Use it for any page a person may need to see or act on."
+	"and the person can see its pages. Use it for any page a person may need to see or act on. " +
+	"It refuses file: URLs: to show a local HTML file, serve its folder on 127.0.0.1 " +
+	"(for example python3 -m http.server 8000 --bind 127.0.0.1) and open http://127.0.0.1:8000/<file> (#6882)."
+
+// browserScreenshotNote is added to browser_take_screenshot's description (#6882): Playwright
+// writes only under its output folder and the session's folder (cmd.Dir), and an agent that
+// gives /tmp is refused and tries again.
+const browserScreenshotNote = " Leave filename out to save the screenshot in the app's output folder for this session " +
+	"(the image is in the result). A filename must be under this session's folder, and a relative name is put there; " +
+	"a path anywhere else, such as /tmp, is refused."
 
 // browserCallLongest is the most one browser call may take: Playwright's own navigation
 // timeout is a minute, and the first call also installs Node and Chromium.
@@ -86,8 +95,11 @@ var browserTools = sync.OnceValues(func() ([]json.RawMessage, map[string]bool) {
 		if name == "" {
 			continue
 		}
-		if name == "browser_navigate" {
+		switch name {
+		case "browser_navigate":
 			t["description"], _ = json.Marshal(description + browserNavigateNote)
+		case "browser_take_screenshot":
+			t["description"], _ = json.Marshal(description + browserScreenshotNote)
 		}
 		names[name] = true
 		b, _ := json.Marshal(t)

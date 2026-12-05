@@ -127,7 +127,7 @@ type leaseEvent struct {
 	granted, released, extended bool
 	lease                       wire.Lease
 	waiter                      *waiter
-	ending                      string // released: released, expired, endedByPerson, holderStopped, holderArchived, couldNotStart
+	ending                      string // released: released, expired, endedByPerson, holderStopped, holderArchived, couldNotStart, refusedByAdmission
 }
 
 type leaseState struct {
@@ -135,6 +135,9 @@ type leaseState struct {
 	book      *leaseBook
 	declared  []wire.DeclaredResource
 	leaseTick *time.Timer
+	// unused is each grant from a line that its holder has not had a turn with yet, with
+	// the place it came from (#8360). Not kept over a restart.
+	unused map[wire.UUID]map[wire.ResourceName]waiter
 	capacityState
 }
 
@@ -258,22 +261,25 @@ func (d *Daemon) pruneNotices(at time.Time) {
 
 // handOn gives free places to the line, in its order (lineBefore: priority, `by`, first to
 // ask). A compute resource's line waits while the machine is near or full, and is served one
-// a look after (#4579).
+// a look after (#4579). One whose turn admission refuses is passed over and keeps its
+// place (#8360).
 func (d *Daemon) handOn(name wire.ResourceName, e *leaseEntry) []leaseEvent {
 	var events []leaseEvent
 	if !e.full() && len(e.Line) > 1 {
 		orderLine(e, d.lineRank)
 	}
-	for !e.full() && len(e.Line) > 0 && !d.heldByCapacity(name, e) {
+	for !e.full() && d.nextInLine(e) >= 0 && !d.heldByCapacity(name, e) {
 		events = append(events, d.grantNext(name, e))
 	}
 	return events
 }
 
-// grantNext gives the first in e's line a place.
+// grantNext gives the first in e's line that can run a place (nextInLine must not be -1).
 func (d *Daemon) grantNext(name wire.ResourceName, e *leaseEntry) leaseEvent {
-	next := e.Line[0]
-	e.Line = e.Line[1:]
+	i := d.nextInLine(e)
+	next := e.Line[i]
+	e.Line = append(e.Line[:i:i], e.Line[i+1:]...)
+	d.noteUnused(name, next)
 	length, _ := e.Rules.length(next.Minutes)
 	t := now()
 	l := wire.Lease{Resource: name, DisplayName: e.DisplayName, Holder: next.AgentID, GrantedAt: t,
@@ -419,6 +425,7 @@ func (d *Daemon) settle(events []leaseEvent) {
 			case "holderArchived":
 				note = "Let go of " + l.DisplayName + " when it was archived."
 			}
+			// refusedByAdmission: leasesRefused says it, with why.
 			if note != "" {
 				d.record(l.Holder, runtimeNote(note))
 			}
@@ -496,6 +503,7 @@ func (d *Daemon) dropLeases(agent wire.UUID, ending string) {
 		d.store(name, e)
 	}
 	delete(d.book.Notices, string(agent))
+	delete(d.unused, agent)
 	if _, ok := d.book.Kept[string(agent)]; ok {
 		delete(d.book.Kept, string(agent))
 		moved = true

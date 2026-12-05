@@ -201,8 +201,8 @@ var help = map[string][2]string{
 	"agents_control_capacity_reason":            {"gauge", "1 with the signal that set the current capacity level."},
 	"agents_control_load_per_core":              {"gauge", "One-minute load average per CPU core."},
 	"agents_control_load_per_core5":             {"gauge", "Five-minute load average per CPU core."},
-	"agents_control_pressure_memory_full_avg60": {"gauge", "Linux memory PSI full avg60, in percent."},
-	"agents_control_pressure_io_full_avg60":     {"gauge", "Linux I/O PSI full avg60, in percent."},
+	"agents_control_pressure_memory_full_avg60": {"gauge", "Linux memory PSI full avg60, in percent; absent where the kernel has no PSI."},
+	"agents_control_pressure_io_full_avg60":     {"gauge", "Linux I/O PSI full avg60, in percent; absent where the kernel has no PSI."},
 	"agents_control_memory_available_bytes":     {"gauge", "Available physical memory in bytes."},
 	"agents_control_swap_used_percent":          {"gauge", "Swap space used, as a percent of total."},
 	"agents_control_heap_inuse_bytes":           {"gauge", "Go heap objects in use, in bytes."},
@@ -269,13 +269,19 @@ func (m *Metrics) text(w *bytes.Buffer, g gauges) {
 	}
 	gauge("agents_control_load_per_core", "", c.load1)
 	gauge("agents_control_load_per_core5", "", c.load5)
-	gauge("agents_control_pressure_memory_full_avg60", "", c.pressureMemory)
-	gauge("agents_control_pressure_io_full_avg60", "", c.pressureIO)
+	if c.pressureMemoryMeasured {
+		gauge("agents_control_pressure_memory_full_avg60", "", c.pressureMemory)
+	}
+	if c.pressureIOMeasured {
+		gauge("agents_control_pressure_io_full_avg60", "", c.pressureIO)
+	}
 	gauge("agents_control_memory_available_bytes", "", c.memoryAvailable)
 	gauge("agents_control_swap_used_percent", "", c.swapUsed)
 	gauge("agents_control_heap_inuse_bytes", "", c.heapInuse)
 	gauge("agents_control_goroutines", "", float64(c.goroutines))
-	gauge("agents_control_open_files", "", float64(c.openFiles))
+	if c.openFilesMeasured {
+		gauge("agents_control_open_files", "", float64(c.openFiles))
+	}
 	gauge("agents_control_store_files", "", float64(m.storeFiles))
 	gauge("agents_control_store_bytes", "", float64(m.storeBytes))
 	gauge("agents_control_build_info", label("version", g.version), 1)

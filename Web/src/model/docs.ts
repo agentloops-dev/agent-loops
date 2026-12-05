@@ -331,7 +331,7 @@ const commonWords = new Set([
 ]);
 
 /** The words an item's title is searched by: its own words of four letters or more, not the common
- * ones, the longest first. Each is searched alone, since docs/search wants every word on one line. */
+ * ones, the longest first. Each is searched alone (docs/search with each, #7079), since a plain search wants every word on one line. */
 export function searchWords(title: string, most = 4): string[] {
   const seen = new Set<string>();
   const words = title.toLowerCase().split(/[^\p{L}\p{N}]+/u)

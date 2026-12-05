@@ -58,6 +58,9 @@ func (f *Folder) readCheckpoint() {
 	f.sizes = saved.Sizes
 	f.index.mu.Lock()
 	defer f.index.mu.Unlock()
+	// What is on disk is what was read. A tag a Put added before it is not in the file, so
+	// the next pass that changes nothing else need not write it: it is found again by hashing.
+	defer func() { f.checkpointGen, f.checkpointSaved = f.index.gen, true }()
 	maps.Copy(f.index.folders, saved.Listings)
 	for rel, files := range saved.Files {
 		if len(files) == 0 {
@@ -67,6 +70,14 @@ func (f *Folder) readCheckpoint() {
 		maps.Copy(files, f.index.files[rel])
 		f.index.files[rel] = files
 	}
+}
+
+// checkpointCurrent says the checkpoint on disk holds the index as it is now: nothing was
+// learned or forgotten since it was read or written.
+func (f *Folder) checkpointCurrent() bool {
+	f.index.mu.Lock()
+	defer f.index.mu.Unlock()
+	return f.checkpointSaved && f.checkpointGen == f.index.gen
 }
 
 func (f *Folder) writeCheckpoint(dir string) {
@@ -80,6 +91,7 @@ func (f *Folder) writeCheckpoint(dir string) {
 		Sizes:    f.sizes,
 	}
 	f.index.mu.Lock()
+	gen := f.index.gen
 	// Stats visited every live directory. Omit index entries for removed paths.
 	for rel := range f.sizes {
 		if l, ok := f.index.folders[rel]; ok {
@@ -101,7 +113,12 @@ func (f *Folder) writeCheckpoint(dir string) {
 	tmp := filepath.Join(dir, ".index."+randomHex(16)+".tmp")
 	if writeSynced(tmp, data.Bytes()) == nil {
 		// A lost checkpoint costs a scan. It is safe to omit a directory sync.
-		_ = os.Rename(tmp, filepath.Join(dir, checkpointFile))
+		if os.Rename(tmp, filepath.Join(dir, checkpointFile)) == nil {
+			f.index.mu.Lock()
+			f.checkpointGen, f.checkpointSaved = gen, true
+			f.checkpointWrites++
+			f.index.mu.Unlock()
+		}
 	}
 	_ = os.Remove(tmp)
 }

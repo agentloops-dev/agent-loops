@@ -18,17 +18,23 @@ public enum CapacityWords {
         }
     }
 
-    /// A machine's row (#6596): "At CPU capacity" or "Near memory capacity"; the level's
-    /// words when the machine does not say why. Nil at ok.
-    public static func level(_ level: DaemonAPI.CapacityLevel?, reason: DaemonAPI.CapacityReason?) -> String? {
+    /// A machine's row (#6596) with every reason (#8191): one as "Near CPU capacity", several as
+    /// "Near capacity: CPU and disk" or "At capacity: CPU, memory and disk", in that order.
+    /// The level's words when the machine does not say why. Nil at ok.
+    public static func level(_ level: DaemonAPI.CapacityLevel?, reasons: [DaemonAPI.CapacityReason]) -> String? {
         guard let words = Self.level(level) else { return nil }
-        guard let reason else { return words }
-        let what = switch reason {
-        case .cpu: "CPU"
-        case .memory: "memory"
-        case .disk: "disk"
+        let what = DaemonAPI.CapacityReason.allCases.filter(reasons.contains).map { reason in
+            switch reason {
+            case .cpu: "CPU"
+            case .memory: "memory"
+            case .disk: "disk"
+            }
         }
-        return words.replacingOccurrences(of: " capacity", with: " \(what) capacity")
+        switch what.count {
+        case 0: return words
+        case 1: return words.replacingOccurrences(of: " capacity", with: " \(what[0]) capacity")
+        default: return "\(words): \(what.dropLast().joined(separator: ", ")) and \(what.last!)"
+        }
     }
 
     /// The warning at near and full: "This Mac is near capacity: load 2.4 per core." Nil at ok.

@@ -35,6 +35,30 @@ the one Auto picks; else, or when that start fails, to this machine. While main'
 stands (the paused `main` row, #5902), it starts no lane either, and its row waits with
 `main red`; a ready child of an epic whose row is paused gets no lane (#8111).
 
+## Issue leads and the cutover (#8108)
+
+A lead's link to its issue is a lead target record (#8105), not a label. Each machine of a
+project brings its existing lead sessions in once: a session labelled `lead` that works on an
+issue becomes that issue's lead, with the same session ID, runtime, links, queued work and
+transcript. When every machine of the project has done this, the project cuts over. Until then
+`work/start-lead` defers each start, and the old start paths work as before. A machine that is
+offline holds the cutover, because its leads are not known.
+
+After the cutover:
+
+- Autopilot reads and restarts issue leads through the target records, and starts each one
+  through `work/start-lead`'s reservation. Its readiness, limits, pauses, restart cap and budget
+  rules do not change. A start by Autopilot and a start by hand get the same session.
+- Autopilot leads only the issues it may lead. The epics in `forge/next` when the project cut
+  over are imported with Autopilot on. After that, a person turns Autopilot on or off for one
+  issue with `work/set-issue-lead-autopilot`. A label change does not add or remove an issue.
+  A start by hand does not need this setting.
+- An old start (Start lead from an older client, or any start labelled `lead` that works on an
+  issue) goes through the same reservation. It gets the issue lead that is already there.
+- When two sessions claim one issue, both sessions and their work stay. The issue gets no new
+  start, and its Autopilot row waits with `lead to confirm`, until a person confirms one lead
+  with `work/confirm-lead`.
+
 Starting a lead again when it ends while its epic is open (#5901) and pausing an epic whose
 work goes bad (#5902) are the next slices of the epic.
 
@@ -47,8 +71,8 @@ the priority, the Product Owner sets the priority with care.
 ## What it says
 
 Each epic that waits has a row in `autopilot/status` with the reason: `limit running`,
-`limit open-prs`, `capacity near`, `capacity full`, `on hold`, `blocked by #n`, `main red` or
-`mode high`.
+`limit open-prs`, `capacity near`, `capacity full`, `on hold`, `blocked by #n`, `main red`,
+`mode high` or `lead to confirm`.
 Each start, pause and resume is an event: `autopilot.started`, `autopilot.paused` and
 `autopilot.resumed`.
 

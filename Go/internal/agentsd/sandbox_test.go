@@ -53,6 +53,22 @@ func TestEachRuntimesSandboxAsItTakesIt(t *testing.T) {
 	}
 }
 
+// TestPlanStartsFromAModeWithNoRank: a helper in plan starts from OpenCode's build, which has
+// no rank; a mode with no rank is still refused when it is not the starter's own (#7141).
+func TestPlanStartsFromAModeWithNoRank(t *testing.T) {
+	t.Parallel()
+
+	if !noLooser("plan", "build") || !noLooser("opencode#plan", "build") {
+		t.Fatal("refused plan from build")
+	}
+	if !noLooser("build", "build") {
+		t.Fatal("refused the starter's own mode")
+	}
+	if noLooser("build", "plan") || noLooser("build", "agent") || noLooser("default", "build") {
+		t.Fatal("allowed a mode with no rank, or a ranked mode past one")
+	}
+}
+
 func TestAnAgentsSandbox(t *testing.T) {
 	t.Parallel()
 

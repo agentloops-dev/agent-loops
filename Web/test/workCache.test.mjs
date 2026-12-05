@@ -153,14 +153,19 @@ test("signed out: nothing is written, and forget drops what is in memory", async
   assert.equal(await c.item(item(1).node), undefined);
 });
 
-test("a kept answer of 300 items draws in under 10 ms once read", async () => {
+// Once read, an answer draws from memory: the store gives only the answer's record, never its items again. Counted, not
+// timed: a wall-clock limit failed under a parallel run's load (#8033).
+test("a kept answer of 300 items draws from memory once read: the store reads only the answer's record", async () => {
   const { c } = cache();
   await c.keepPage(q, "mac", 0, { items: Array.from({ length: 300 }, (_, i) => item(i)) });
   await c.answer(q, ["mac"]);
-  const start = performance.now();
+  const read = [];
+  const get = c.store.get.bind(c.store);
+  c.store.get = (keys) => { read.push(...keys); return get(keys); };
   const got = await c.answer(q, ["mac"]);
   assert.equal(got.hosts[0].items.length, 300);
-  assert.ok(performance.now() - start < 10);
+  assert.equal(read.length, 1, read.join(", "));
+  assert.ok(!read[0].startsWith("item "), read[0]);
 });
 
 const day = 24 * 60 * 60 * 1000;

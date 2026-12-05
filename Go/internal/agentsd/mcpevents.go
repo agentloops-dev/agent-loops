@@ -70,8 +70,10 @@ type mcpSubscription struct {
 	waitIDs []wire.UUID
 	// archives is whether Archive a session when its pull request merges holds it (#2886).
 	archives bool
-	pool     string
-	source   eventServer
+	// wants are the polls other machines of the person want of it (#8311, bus/wanted).
+	wants  []string
+	pool   string
+	source eventServer
 	// fingerprint is what a stopped subscription waits to see change: the event as the
 	// server lists it, the server's entry, and the workflows' files.
 	fingerprint string
@@ -246,6 +248,8 @@ type mcpEventsBook struct {
 	mcpSleep func(ctx context.Context, d time.Duration) bool
 	// mcpLeases is which polls this machine holds, and stands by on (#4731).
 	mcpLeases mcpLeaseBook
+	// mcpWanted is what the person's other machines want polled (#8311).
+	mcpWanted mcpWantedBook
 }
 
 func (d *Daemon) mcpEventsPath() string { return filepath.Join(d.Store.Loc.Root, "mcp-events.json") }
@@ -699,6 +703,7 @@ func (d *Daemon) reconcileMCPEvents(ctx context.Context) {
 		return resolved[folder]
 	}
 	d.addMCPWaits(wanted, serversOf)
+	d.addMCPWanted(wanted, serversOf)
 	d.addMergeArchives(wanted, serversOf)
 	addWorkflowDigestsToMCPFingerprints(hearing, wanted)
 	if ctx.Err() != nil {
@@ -1070,6 +1075,9 @@ func (d *Daemon) applyMCPSubscriptionsLocked(ctx context.Context, wanted map[str
 		if s.archives {
 			holders = append(holders, "archive when merged")
 		}
+		if len(s.wants) > 0 {
+			holders = append(holders, "other machines")
+		}
 		log.Printf("mcp events: %s %s subscribed for %s (key %s)", s.server, s.event, strings.Join(holders, ", "), s.key)
 		subCtx, cancel := context.WithCancel(ctx)
 		d.mcpCancels[id] = cancel
@@ -1111,6 +1119,13 @@ func (d *Daemon) runMCPSubscription(ctx context.Context, id string) {
 		if s == nil {
 			return
 		}
+		if d.mcpInRelay(id) {
+			// Its server wants a sign-in here: another machine polls for it (#8311).
+			if d.mcpRelayTurn(ctx, s) {
+				return
+			}
+			continue
+		}
 		if !d.mcpMayPoll(ctx, s) {
 			if !d.mcpStandBy(ctx, id) {
 				return
@@ -1123,6 +1138,8 @@ func (d *Daemon) runMCPSubscription(ctx context.Context, id string) {
 		}
 		if failed == nil {
 			failures = 0
+			// Its own poll works again: no other machine is asked for it now (#8311).
+			d.mcpLetRelayGo(id)
 			d.setMCPLive(id, mcpLive{state: wire.MCPTriggerStatusStateActive})
 		} else {
 			var stop bool
@@ -1196,6 +1213,11 @@ const mcpSignInPatience = 5
 func (d *Daemon) mcpPollFailed(id string, s *mcpSubscription, failed *mcpEventsError, failures int, wait time.Duration) (time.Duration, int, bool) {
 	switch failed.kind {
 	case "transport", "timedOut", "needsSignIn":
+		if failed.kind == "needsSignIn" && d.mcpEnterRelay(s) {
+			// Another machine of the person may poll it (#8311): no backoff, no stop here.
+			d.mcpConns.drop(s.pool)
+			return 0, 0, false
+		}
 		failures++
 		if failed.kind == "needsSignIn" && failures >= mcpSignInPatience {
 			// A sign-in that stays missing is not a moment's trouble (#8238): the waits on

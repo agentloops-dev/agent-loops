@@ -52,6 +52,16 @@ struct MachineListChoiceTests {
         #expect(MachineListChoice().chips(nil).isEmpty)
     }
 
+    @Test func machineFactsUseWireValuesAndDisplayNames() throws {
+        let choice = MachineListChoice(os: "darwin", arch: "arm64", sort: .provider)
+        #expect(try JSONValue.encoding(choice.query()) == .object([
+            "os": .string("darwin"), "arch": .string("arm64"), "sort": .string("provider"), "limit": .int(50),
+        ]))
+        let counts = DaemonAPI.MachineCounts(os: ["darwin": 1], arch: ["unknown": 1])
+        #expect(choice.chips(counts).first { $0.filter == .os }?.words == "macOS 1")
+        #expect(choice.chips(counts).first { $0.filter == .arch }?.words == "Unknown 1")
+    }
+
     @Test func aControlPlaneWithNoPagesIsFilteredSortedAndCountedHere() {
         let all = [made("b", "online"), made("a", "stopped"), made("c", "online", version: "0.17.0")]
         #expect(MachineListChoice().filtered(all).map(\.name) == ["a", "b", "c"])

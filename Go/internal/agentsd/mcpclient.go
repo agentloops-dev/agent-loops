@@ -128,7 +128,7 @@ func checkMCP(ctx context.Context, s sdk.McpServer, cwd string, timeout time.Dur
 	var c mcpConn
 	switch {
 	case s.Stdio != nil:
-		sc, err := startStdioMCP(s.Stdio, cwd)
+		sc, err := startStdioMCP(ctx, s.Stdio, cwd)
 		if err != nil {
 			return nil, none, err
 		}
@@ -258,10 +258,19 @@ type stdioMCP struct {
 	gone chan struct{}
 	// heard is told each notification's method, seen while a call waits for its answer.
 	heard func(string)
+	// stop is the start's context: once it ends, end kills the server without waiting.
+	stop context.Context
 }
 
-func startStdioMCP(s *sdk.McpServerStdio, cwd string) (*stdioMCP, error) {
-	cmd := loginCommand(mcpServerEnvironment(), s.Command, s.Args...)
+// startStdioMCP starts the server. ctx is the check's: when it ends before the server
+// starts, it is not started, and when it ends before the check ends, end does not wait for
+// the server to go (#6886). A connection that outlives its start gives context.Background.
+func startStdioMCP(ctx context.Context, s *sdk.McpServerStdio, cwd string) (*stdioMCP, error) {
+	env := mcpServerEnvironment(ctx)
+	if ctx.Err() != nil {
+		return nil, &mcpCheckFailure{kind: "timedOut"}
+	}
+	cmd := loginCommand(env, s.Command, s.Args...)
 	cmd.Dir = cwd
 	for _, e := range s.Env {
 		cmd.Env = append(cmd.Env, e.Name+"="+e.Value)
@@ -278,7 +287,7 @@ func startStdioMCP(s *sdk.McpServerStdio, cwd string) (*stdioMCP, error) {
 		return nil, &mcpCheckFailure{kind: "stopped", message: "It could not be started: " + strings.TrimPrefix(err.Error(), "exec: ") + "."}
 	}
 	log.Printf("mcp client: %s started (pid %d)", s.Name, cmd.Process.Pid)
-	c := &stdioMCP{cmd: cmd, in: in, lines: make(chan []byte, 16), gone: make(chan struct{})}
+	c := &stdioMCP{cmd: cmd, in: in, lines: make(chan []byte, 16), gone: make(chan struct{}), stop: ctx}
 	go func() {
 		r := bufio.NewReaderSize(out, 64*1024)
 		defer close(c.lines)
@@ -326,16 +335,22 @@ func (c *stdioMCP) notify(_ context.Context, method string) error {
 	return nil
 }
 
-// end closes its input, the way to ask a stdio server to go, then ends it.
+// end closes its input, the way to ask a stdio server to go, then ends it: at once when
+// the start's context has ended (the host stops, or the check ran out of time).
 func (c *stdioMCP) end() {
 	close(c.gone)
 	c.in.Close()
 	done := make(chan struct{})
 	go func() { _ = c.cmd.Wait(); close(done) }() // how a server that is asked to go exits says nothing
+	t := time.NewTimer(2 * time.Second)
+	defer t.Stop()
 	select {
 	case <-done:
-	case <-time.After(2 * time.Second):
+	case <-t.C:
 		_ = c.cmd.Process.Kill() // it may have ended already
+		<-done
+	case <-c.stop.Done():
+		_ = c.cmd.Process.Kill()
 		<-done
 	}
 }

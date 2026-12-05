@@ -3,6 +3,7 @@ package agentsd
 import (
 	"context"
 	"encoding/json"
+	"fmt"
 	"log"
 	"path/filepath"
 	"sort"
@@ -28,6 +29,10 @@ var (
 	requestKeepFor   = 14 * 24 * time.Hour
 	requestFileLimit = 1000
 )
+
+func requestWaitWords(id wire.UUID) string {
+	return fmt.Sprintf("Wait with wait_for_event using `"+`{"events": ["request.answered", "request.dropped"], "where": {"request": %q}, "until_minutes": 60}`+"`", id)
+}
 
 type requestStore struct {
 	mu   sync.Mutex
@@ -322,9 +327,17 @@ func (d *Daemon) dropRequestsOf(agent wire.UUID, why wire.RequestEndedWhy) {
 			continue
 		}
 		if d.endRequest(r.ID, wire.RequestStateDropped, nil, why, nil) && r.Detail.Elicitation != nil {
-			d.formDown(agent, r.ID)
+			d.formClosed(agent, r.ID)
 		}
 	}
+}
+
+// formClosed takes down the card of a form dropped with no answer, and says so in the chat,
+// which draws a card asked and never answered as waiting (#7630).
+func (d *Daemon) formClosed(agent, id wire.UUID) {
+	d.record(agent, wire.TranscriptEntryKind{ElicitationAnswered: &wire.TranscriptEntryKindElicitationAnswered{ID: id,
+		Summary: outcomeSummary(wire.AnswerElicitationRequestActionCancel)}})
+	d.formDown(agent, id)
 }
 
 func copyRequest(r *wire.Request) wire.Request {
@@ -713,6 +726,8 @@ func (d *Daemon) dropRequest(r wire.RequestsDrop, by *wire.AuditActor) (wire.Req
 		if err := d.answerElicitation(wire.AnswerElicitationRequest{RequestID: r.ID, Action: wire.AnswerElicitationRequestActionCancel}); err != nil {
 			log.Printf("requests: drop %s: could not cancel its form: %v", r.ID, err)
 		}
+	} else if rec.Detail.Elicitation != nil && rec.AskedBy != nil {
+		d.formClosed(*rec.AskedBy, r.ID) // a lost form (#4990): no call to cancel
 	}
 	d.secretUseEnded(r.ID)
 	after := d.request(r.ID)

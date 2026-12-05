@@ -421,9 +421,21 @@ func machineHello(cl commandLine, d *agentsd.Daemon) controllink.MachineHello {
 	if name != "" {
 		hello.Name = &name
 	}
+	// Its os and arch as fields (#8195); the control plane reads an older host's from Platform.
+	hello.Os, hello.Arch = machineOSArch()
 	// Where its control role serves, when its install gave it one (#7313).
 	if home, err := os.UserHomeDir(); err == nil {
 		hello.Control = controlsetup.Address(home)
+		// The key a machine group's member installs sign in with, when it carries a provider (#8093).
+		// AGENTS_TEST_SSH_HOME reads it from a scratch home instead, so a walk's screenshots
+		// show a throwaway key, never the person's own.
+		sshHome := home
+		if scratch := os.Getenv("AGENTS_TEST_SSH_HOME"); scratch != "" {
+			sshHome = scratch
+		}
+		if key := agentsd.SSHPublicKey(sshHome); key != "" {
+			hello.SshPublicKey = &key
+		}
 	}
 	return hello
 }
@@ -612,6 +624,20 @@ func askToJoin(ctx context.Context, root string, ask controllink.JoinAsk, privat
 }
 
 // platform is Daemon.platform: "Linux arm64" or "Linux x86-64".
+// machineOSArch is this machine's os and arch as MachineHello says them (#8195), nil for one
+// the wire does not name.
+func machineOSArch() (*wire.MachineOS, *wire.MachineArch) {
+	var goos *wire.MachineOS
+	var goarch *wire.MachineArch
+	if v := wire.NormalOS(runtime.GOOS); v != "" {
+		goos = new(wire.MachineOS(v))
+	}
+	if v := wire.NormalArch(runtime.GOARCH); v != "" {
+		goarch = new(wire.MachineArch(v))
+	}
+	return goos, goarch
+}
+
 func platform() string {
 	name := "Linux"
 	if runtime.GOOS == "darwin" {

@@ -50,11 +50,13 @@ function useSaving() {
   return { problem, busy, save };
 }
 
-export function ProjectSettingsModal({ store, host, folder, summary, down, close, openFolder }: Props & {
+export function ProjectSettingsModal({ store, host, folder, summary, down, close, openFolder, startPane }: Props & {
   /** Folder Settings of one of the project's folders, in place of this dialog. */
   openFolder: (host: string, folder: string) => void;
+  /** The pane it opens at: Work at once or Autopilot, from a fix on Work ▸ Next (#8278). */
+  startPane?: ProjectPane;
 }) {
-  const pane = useSignal<ProjectPane>("general");
+  const pane = useSignal<ProjectPane>(startPane ?? "general");
   const project = useSignal<Project | undefined>(undefined);
   // The owner's name, from people/list; undefined when it could not be read.
   const owner = useSignal<string | undefined>(undefined);

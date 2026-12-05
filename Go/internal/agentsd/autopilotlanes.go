@@ -256,7 +256,7 @@ func (d *Daemon) autopilotMachineFor(folder string, linux bool, runtime string) 
 		}
 	}
 	if pick == "" && len(listed.Machines) > 1 {
-		if name, _, err := d.autoMachineIn(project, "", runtime); err == nil {
+		if name, _, err := d.autoMachineIn(project, "", runtime, ""); err == nil {
 			pick = name
 		}
 	}

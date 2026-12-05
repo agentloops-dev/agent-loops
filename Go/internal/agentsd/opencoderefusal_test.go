@@ -84,8 +84,8 @@ func TestARefusalWithNoUpdateAfterItEndsTheTurn(t *testing.T) {
 	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
 	defer cancel()
 	got := make(chan string, 1)
-	go watchOpenCodeRefusal(ctx, path, "ses_e4c0", func() time.Time { return time.Time{} }, func(s string) { got <- s })
-	time.Sleep(20 * time.Millisecond)
+	tail := newOpenCodeLogTail(path)
+	go watchOpenCodeRefusal(ctx, tail, "ses_e4c0", func() time.Time { return time.Time{} }, func(s string) { got <- s })
 	appendLog(t, path, openCodeRefusalLine+"\n")
 	select {
 	case said := <-got:
@@ -105,8 +105,8 @@ func TestAnUpdateAfterTheRefusalKeepsTheTurn(t *testing.T) {
 	ctx, cancel := context.WithTimeout(context.Background(), 300*time.Millisecond)
 	defer cancel()
 	got := make(chan string, 1)
-	go watchOpenCodeRefusal(ctx, path, "ses_e4c0", time.Now, func(s string) { got <- s })
-	time.Sleep(20 * time.Millisecond)
+	tail := newOpenCodeLogTail(path)
+	go watchOpenCodeRefusal(ctx, tail, "ses_e4c0", time.Now, func(s string) { got <- s })
 	appendLog(t, path, openCodeRefusalLine+"\n")
 	select {
 	case said := <-got:

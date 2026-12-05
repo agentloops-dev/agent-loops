@@ -452,6 +452,7 @@ func (d *Daemon) moveIn(r wire.SessionMoveIn) error {
 		from = "another machine"
 	}
 	d.record(id, runtimeNote("Moved here from "+from+", into "+folder+"."))
+	d.leadMovedHere(id)
 	if r.From.Agent != "" && r.From.Agent != id {
 		d.noteStartedHere(id, r.From)
 	}

@@ -37,6 +37,8 @@ struct BlockedImageView: View {
         .background(Paper.well, in: RoundedRectangle(cornerRadius: Paper.Radius.card))
         .overlay(RoundedRectangle(cornerRadius: Paper.Radius.card).strokeBorder(Paper.rule, lineWidth: 1))
         .accessibilityElement(children: .contain)
+        // The card has the image's name, so 40 of them are not 40 "Show image" (#7276).
+        .accessibilityLabel(Text(verbatim: name))
     }
 
     // MARK: Card
@@ -52,6 +54,7 @@ struct BlockedImageView: View {
                     if let problem { failure(problem).padding(.top, 2) }
                     buttons {
                         Button(ImageHostsWords.show) { remote.page.show(url) }
+                            .accessibilityLabel(ImageHostsWords.showFull(name, host: blocked.host))
                         allow(blocked.host)
                     }
                 case .reading(let blocked):
@@ -144,7 +147,7 @@ struct BlockedImageView: View {
                 switch state {
                 case .blocked(let blocked, _):
                     Button(ImageHostsWords.showShort) { remote.page.show(url) }
-                        .accessibilityLabel(ImageHostsWords.show)
+                        .accessibilityLabel(ImageHostsWords.showFull(name, host: blocked.host))
                         .help(ImageHostsWords.learns(blocked.host, machine: remote.machineName))
                     Menu {
                         Button { Task { await remote.page.allow(blocked.host, from: url, machineName: remote.machineName) } } label: {

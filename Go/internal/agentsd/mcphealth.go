@@ -210,6 +210,9 @@ func (d *Daemon) checkMCPServer(item mcpDue) {
 	delete(d.running, item.id)
 	d.results[item.id] = r
 	d.healthMu.Unlock()
+	if d.ctx.Err() != nil {
+		return // the host stops: no pass of the files, no check it could not start (#6886)
+	}
 	d.reconcileMCPHealth()
 }
 

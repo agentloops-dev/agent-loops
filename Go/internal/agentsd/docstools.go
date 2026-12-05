@@ -136,7 +136,7 @@ func (d *Daemon) docsReadTool(caller wire.UUID, args map[string]json.RawMessage)
 	defer cancel()
 	got, err := d.docsReadIn(ctx, src, r)
 	if err != nil {
-		return "", toolWords(err, "docs/read: ")
+		return "", err
 	}
 	return docsReadWords(got), nil
 }

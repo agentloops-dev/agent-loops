@@ -3,10 +3,10 @@ package agentsd
 import (
 	"bytes"
 	"errors"
-	"log"
 	"os"
 	"path/filepath"
 	"strings"
+	"sync"
 	"testing"
 
 	"github.com/agentloops-dev/agent-loops/Go/internal/agentsd/store"
@@ -57,8 +57,8 @@ func TestThePinFileIsReadOnlyWhenRootOwnsIt(t *testing.T) {
 // US7 AS4, FR-029: any other key, a rule, is ignored and logged once.
 func TestARuleInThePinFileIsIgnoredAndSaidOnce(t *testing.T) {
 	var out bytes.Buffer
-	log.SetOutput(&out)
-	t.Cleanup(func() { log.SetOutput(os.Stderr) })
+	var mu sync.Mutex
+	restore := captureLog(&out, &mu)
 	path := writePin(t, `{"controlPlane": {"address": "control.acme.dev", "modes": "ask"}, "stopAll": {"on": true}, "budgets": {}}`, 0o644)
 	for range 3 {
 		pin, err := ReadPinFile(path, me())
@@ -66,6 +66,9 @@ func TestARuleInThePinFileIsIgnoredAndSaidOnce(t *testing.T) {
 			t.Fatalf("%+v %v", pin, err)
 		}
 	}
+	restore()
+	mu.Lock()
+	defer mu.Unlock()
 	for _, key := range []string{"stopAll is ignored", "budgets is ignored", "controlPlane.modes is ignored"} {
 		if n := strings.Count(out.String(), key); n != 1 {
 			t.Fatalf("%q said %d times:\n%s", key, n, out.String())

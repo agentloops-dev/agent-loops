@@ -3,17 +3,18 @@ import type { Store } from "../model/store";
 
 export interface PlanningItem { ref: string; title: string }
 interface Read<Item> { project: string; items: Item[]; at: number }
-export type ReadHost<Item> = (store: Store, project: string, host: string) => Promise<{ items: Item[]; resolving: boolean }>;
+export type ReadHost<Item> = (store: Store, project: string, host: string,
+  previous: readonly Item[]) => Promise<{ items: Item[]; resolving: boolean }>;
 
 // The last read of each page from each machine, kept while the web page is open (#8027): a page
 // opened again draws its counts at once, with Last update, and reads again behind them.
-const keptReads = new WeakMap<ReadHost<never>, Map<string, Read<PlanningItem>>>();
+const keptReads = new WeakMap<object, Map<string, Read<PlanningItem>>>();
 
 function keptFor<Item extends PlanningItem>(readHost: ReadHost<Item>): Map<string, Read<Item>> {
-  let kept = keptReads.get(readHost as ReadHost<never>);
+  let kept = keptReads.get(readHost);
   if (!kept) {
     kept = new Map();
-    keptReads.set(readHost as ReadHost<never>, kept);
+    keptReads.set(readHost, kept);
   }
   return kept as Map<string, Read<Item>>;
 }
@@ -43,7 +44,8 @@ export function usePlanningRows<Item extends PlanningItem>(
     const readOnce = async (host: string) => {
       for (let retry = 0; ; retry++) {
         try {
-          return await readHost(store, project, host);
+          const previous = kept.get(host);
+          return await readHost(store, project, host, previous?.project === project ? previous.items : []);
         } catch (error) {
           if (!active || retry >= 3) throw error;
           await wait(host, 2000 * 2 ** retry);

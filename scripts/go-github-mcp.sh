@@ -2,7 +2,7 @@
 # The github MCP server (#1232), or another Go MCP server named last (linear-mcp, #839, gitlab-mcp, #1629, email-mcp, #1780, jira-mcp, #3247, slack-mcp, #1351,
 # googlechat-mcp, #1016, whatsapp-mcp, #1352, sentry-mcp, #3583, betterstack-mcp, #3655, forgejo-mcp, #1753, bitbucket-mcp, #2828, azuredevops-mcp, #2829, azureboards-mcp, #3804, or
 # workspace-commands, #1364, the command machine provider agents-control looks for beside
-# itself, or loops, #6448, the command-line client a person links into PATH), for Agents Host to carry beside agentsd (#700): what Agents Host's build runs first. Builds
+# itself, or dragon, #6448, the command-line client a person links into PATH), for Agents Host to carry beside agentsd (#700): what Agents Host's build runs first. Builds
 # Go/out/helpers/<name>, for both Mac architectures, when a Go source is newer than it. With no
 # Go here, it leaves none and warns: the app still builds,
 # without it.
@@ -26,7 +26,7 @@
 #   scripts/go-github-mcp.sh [--force|--carry] azuredevops-mcp
 #   scripts/go-github-mcp.sh [--force|--carry] azureboards-mcp
 #   scripts/go-github-mcp.sh [--force|--carry] workspace-commands
-#   scripts/go-github-mcp.sh [--force|--carry] loops
+#   scripts/go-github-mcp.sh [--force|--carry] dragon
 #
 # agentsd puts Contents/Helpers first on an MCP server's PATH, so `.agents/mcp.json` names it
 # by its bare name, "command": "github-mcp".
@@ -35,7 +35,7 @@ set -eu
 mode=
 case "${1:-}" in --force | --carry) mode=$1; shift ;; esac
 name=${1:-github-mcp}
-case "$name" in github-mcp | linear-mcp | gitlab-mcp | email-mcp | jira-mcp | slack-mcp | googlechat-mcp | whatsapp-mcp | sentry-mcp | betterstack-mcp | forgejo-mcp | bitbucket-mcp | azuredevops-mcp | azureboards-mcp | workspace-commands | loops) ;; *) echo "go-github-mcp.sh: no Go MCP server $name" >&2; exit 2 ;; esac
+case "$name" in github-mcp | linear-mcp | gitlab-mcp | email-mcp | jira-mcp | slack-mcp | googlechat-mcp | whatsapp-mcp | sentry-mcp | betterstack-mcp | forgejo-mcp | bitbucket-mcp | azuredevops-mcp | azureboards-mcp | workspace-commands | dragon) ;; *) echo "go-github-mcp.sh: no Go MCP server $name" >&2; exit 2 ;; esac
 
 root=$(CDPATH= cd -- "$(dirname -- "$0")/.." && pwd)
 out="$root/Go/out/helpers/$name"
@@ -46,14 +46,21 @@ if [ "$mode" = --carry ]; then
 	helpers="$TARGET_BUILD_DIR/$WRAPPER_NAME/Contents/Helpers"
 	if [ ! -x "$out" ]; then
 		rm -f "$helpers/$name"
+		[ "$name" != dragon ] || rm -f "$helpers/loops"
 		exit 0
 	fi
 	mkdir -p "$helpers"
 	ditto "$out" "$helpers/$name"
 	flags="--force --options runtime"
+	# Existing machine lock keys trust the original signing identifier.
+	[ "$name" != dragon ] || flags="$flags --identifier loops"
 	[ "${CONFIGURATION:-Debug}" = Debug ] || flags="$flags --timestamp"
 	# shellcheck disable=SC2086
 	codesign $flags --sign "${EXPANDED_CODE_SIGN_IDENTITY:--}" "$helpers/$name"
+	if [ "$name" = dragon ]; then
+		rm -f "$helpers/loops"
+		ln -s dragon "$helpers/loops"
+	fi
 	exit 0
 fi
 

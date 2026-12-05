@@ -234,7 +234,6 @@ func isNeed(d *Daemon, id wire.UUID) bool {
 }
 
 func TestARequestDeferredToATimeComesBack(t *testing.T) {
-	flaky.UnderLoad(t, "#7179")
 	t.Parallel()
 
 	fakeRuntimes(t)
@@ -280,7 +279,6 @@ func TestARequestDeferredToATimeComesBack(t *testing.T) {
 }
 
 func TestARequestDeferredAtTheMacComesBackWhenThePersonDoes(t *testing.T) {
-	flaky.UnderLoad(t, "#7179")
 	fakeRuntimes(t)
 	setFor(t, &macIdle, 300*time.Millisecond)
 	d, c := start(t, t.TempDir())

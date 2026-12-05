@@ -7,7 +7,6 @@ import (
 	"testing"
 	"time"
 
-	"github.com/agentloops-dev/agent-loops/Go/internal/flaky"
 	"github.com/agentloops-dev/agent-loops/Go/wire"
 )
 
@@ -191,15 +190,25 @@ func TestStoppingAnAgentTakesItsFormDownWithIt(t *testing.T) {
 }
 
 func TestAWithdrawnFormTakesTheAgentOutOfWaiting(t *testing.T) {
-	flaky.UnderLoad(t, "#6832")
 	t.Parallel()
+	for _, prompt := range []string{"a form, then withdraw it",
+		// The complete passes the create (#6832): the SDK runs each request on a goroutine of
+		// its own, and a notification on another, so the daemon can hear it first.
+		"a form, and withdraw it before it is asked"} {
+		t.Run(prompt, func(t *testing.T) {
+			t.Parallel()
+			aWithdrawnForm(t, prompt)
+		})
+	}
+}
 
+func aWithdrawnForm(t *testing.T, prompt string) {
 	fakeRuntimes(t)
 	d, c := start(t, t.TempDir())
 	defer d.Shutdown()
 	var id wire.UUID
 	mustUnmarshal(t, c.call(t, 1, "agents/start", map[string]any{"runtimeID": "claude", "cwd": "file://" + t.TempDir(),
-		"prompt": "a form, then withdraw it"}), &id)
+		"prompt": prompt}), &id)
 	var form wire.ElicitationRequest
 	c.until(t, "a link", asked(&form))
 	if form.Mode.URL == nil || form.Mode.URL.Value != "https://example.com/sign-in" || form.ElicitationID == nil || *form.ElicitationID != "e1" {

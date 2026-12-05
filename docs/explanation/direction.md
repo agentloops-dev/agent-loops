@@ -180,9 +180,9 @@ The control plane adopts an id that it does not know, so a clone joins with noth
 - **Credentials:** a secret lives in the person's account on their machines, or, for an
   organisation credential (such as a Slack app or an org model key), on the control plane,
   sealed to each machine's key. A secret is never written to the store in clear text.
-  Today the control plane opens an organisation credential to seal it again for each
-  machine. Principle 6 removes that: the customer's client seals it, and the control plane
-  stores only what it cannot open (#3397).
+  For org model keys and personal synced secrets, the customer's client seals each value
+  to the recipient's key. The control plane stores the encrypted values and has no key
+  that can open them (#3397).
 
 ## Where data lives
 

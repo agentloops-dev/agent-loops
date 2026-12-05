@@ -2,6 +2,8 @@ package agentsd
 
 import (
 	"strings"
+	"sync"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -147,5 +149,59 @@ func TestAnArchiveWhileATurnEndsStaysArchived(t *testing.T) {
 		if err := d.unarchive(id); err != nil {
 			t.Fatal(err)
 		}
+	}
+}
+
+// A turn that read its agent before an archive, and moves it to running after the archive
+// but before halt ends its context (#8388): the session stays archived. Only unarchive takes
+// a session out of the archive.
+func TestATurnBegunBeforeAnArchiveKeepsItArchived(t *testing.T) {
+	t.Parallel()
+
+	fakeRuntimes(t)
+	d, c := start(t, t.TempDir())
+	defer d.Shutdown()
+	id := startAgent(t, c, 1, t.TempDir(), "hello")
+	second := startAgent(t, c, 2, t.TempDir(), "hello")
+	c.until(t, "finished", ended(id, wire.AgentStateFinished))
+	waitFor(t, "the second finished", func() bool { return d.Store.Agent(second).State == wire.AgentStateFinished })
+	// The window, held open: archived (with no turn, halt ends nothing), then the turn's
+	// move to running.
+	if err := d.archive(id); err != nil {
+		t.Fatal(err)
+	}
+	d.setState(id, wire.AgentStateRunning)
+	if a := d.Store.Agent(id); a.State != wire.AgentStateArchived || a.ArchivedAt == nil {
+		t.Fatalf("%s %v", a.State, a.ArchivedAt)
+	}
+
+	// The race itself: the next turn is archived after its last look for a stop, before it
+	// goes running. Before #8388 its move to running took the session out of the archive.
+	var archived sync.Once
+	var fired atomic.Bool
+	d.turnGoesRunning = func(turn wire.UUID) {
+		if turn != second {
+			return
+		}
+		archived.Do(func() {
+			fired.Store(true)
+			if err := d.archive(turn); err != nil {
+				t.Error(err)
+			}
+		})
+	}
+	l := d.live(second)
+	c.call(t, 3, "agents/prompt", map[string]any{"agentID": second, "prompt": "again"})
+	waitFor(t, "the turn over", func() bool {
+		l.mu.Lock()
+		defer l.mu.Unlock()
+		return !l.inTurn && !l.running
+	})
+	// inTurn goes false in turn's defer, after its ending is saved: nothing more to wait for.
+	if !fired.Load() {
+		t.Fatal("the turn never reached the window")
+	}
+	if a := d.Store.Agent(second); a.State != wire.AgentStateArchived || a.ArchivedAt == nil {
+		t.Fatalf("%s %v", a.State, a.ArchivedAt)
 	}
 }

@@ -14,7 +14,6 @@ import (
 	"github.com/agentloops-dev/agent-loops/Go/internal/controllink"
 	"github.com/agentloops-dev/agent-loops/Go/internal/controlplane/records"
 	"github.com/agentloops-dev/agent-loops/Go/internal/controlplane/store"
-	"github.com/agentloops-dev/agent-loops/Go/internal/flaky"
 	"github.com/agentloops-dev/agent-loops/Go/wire"
 )
 
@@ -137,9 +136,17 @@ func (r *moveRig) waitEnded() wire.ControlMove {
 // The whole move from one call: the key opens only at the machine, the new copy takes the
 // store and serves, the old copy forwards to it for 30 days, and both keep the move.
 func TestControlMoveMovesThePlaneToTheMachine(t *testing.T) {
-	flaky.UnderLoad(t, "#8044")
 	t.Parallel()
 	r := newMoveRig(t)
+	// The machine starts its copy only after the second call: the move runs on its own, and
+	// once it forwards, the window's socket closes (#8044).
+	second := make(chan struct{})
+	release := sync.OnceFunc(func() { close(second) })
+	t.Cleanup(release)
+	r.receive = func(key []byte) *Service {
+		<-second
+		return r.startCopy(store.NewMemory(), key, true)
+	}
 	started := r.move()
 	if started.Phase != wire.ControlMovePhaseChecking || started.By == "" || started.To != wire.MachineRef(r.box.member.Host) {
 		t.Fatalf("%+v", started)
@@ -149,6 +156,7 @@ func TestControlMoveMovesThePlaneToTheMachine(t *testing.T) {
 		!strings.Contains(e, "in a handover already") {
 		t.Fatal(e)
 	}
+	release()
 	ended := r.waitEnded()
 	if ended.Phase != wire.ControlMovePhaseForwarding || ended.ForwardingUntil == nil || ended.Error != nil {
 		t.Fatalf("%+v", ended)

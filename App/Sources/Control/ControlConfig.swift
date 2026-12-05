@@ -38,7 +38,7 @@ enum ControlConfig {
     static var walkFolder: URL? { walk == nil ? nil : folder }
     /// Not backed up (#1031): a restored Mac pairs again. Not in `~/.agents` (#6800, Alex
     /// 2026-11-24): it is this device's identity, and a dotfile sync would copy it.
-    private static var membershipFile: URL { folder.appendingPathComponent("control-client.json") }
+    static var membershipFile: URL { folder.appendingPathComponent("control-client.json") }
     /// The window's key in the keychain; a walk's window has its own, as it has its own pairing.
     private static var keyAccount: String { walk.map { "control-client-key.walk.\($0)" } ?? "control-client-key" }
 

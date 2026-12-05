@@ -612,7 +612,7 @@ extension AppModel {
     func need(of host: MachineRef) -> MachineNeed? {
         MachineNeed.most(row: hosts.controlRows[host], offline: hostUnreachable(host),
                          runtimes: runtimes(on: host), disks: diskAlarms(host), capacity: capacityLevel(host),
-                         capacityReason: capacityLevel(host) == nil ? nil : work.capacity[host]?.reason)
+                         capacityReasons: capacityLevel(host) == nil ? [] : work.capacity[host]?.allReasons ?? [])
     }
 
     /// The machine's capacity level, as it last pushed it (#4748); nil while it is unreachable,
@@ -636,7 +636,9 @@ extension AppModel {
 /// reason, and Delete, once the control plane gave up. Nil while providers/create has not
 /// answered yet: a row at once, named once the provider names it. A machine of the person's that
 /// never joined, such as a codespace made on github.com (#4978), is grey and *Not joined*: a
-/// click joins it, and the line says each step and why it failed.
+/// click joins it, and the line says each step and why it failed. A make that failed is red with
+/// why, and Delete drops its row; a DigitalOcean machine that did not join has Retry (#7785: these
+/// were on Settings ▸ Machine Providers' rows).
 struct MakingMachineRow: View {
     @Environment(AppModel.self) private var model
     let making: MachineMaking?
@@ -687,8 +689,11 @@ struct MakingMachineRow: View {
             if hint != nil {
                 Button(failed ? "Join \(name) Again" : "Join \(name)") { join(trust: nil) }
             }
+            if let setup = making?.retrySetup {
+                Button("Retry") { retry(setup) }
+            }
             if canDelete {
-                if hint != nil { Divider() }
+                if hint != nil || making?.retrySetup != nil { Divider() }
                 Button("Delete \(name)…", role: .destructive) { deleting = true }
             }
         }
@@ -714,5 +719,15 @@ struct MakingMachineRow: View {
     private func join(trust: String?) {
         guard let making, making.canJoin else { return }
         Task { await model.joinMachine(making, trust: trust) }
+    }
+
+    /// Retry on a DigitalOcean machine that did not join, as its provider's row had it (#6577).
+    private func retry(_ setup: String) {
+        guard let control = ControlConfig.endpoint.flatMap({ ControlSettingsModel(endpoint: $0) }) else { return }
+        Task {
+            _ = await control.retryPendingJoin(setup)
+            if let problem = control.problem { model.problem = problem }
+            await model.loadMachineProviders()
+        }
     }
 }

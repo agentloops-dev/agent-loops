@@ -8,6 +8,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"net/url"
+	"reflect"
 	"strings"
 	"sync"
 	"testing"
@@ -382,6 +383,64 @@ func checkIssuesPage(t *testing.T, html string) {
 	}
 	if strings.Contains(html, "Show details") || strings.Contains(html, "Hide details") {
 		t.Error("issues page still has a details button")
+	}
+}
+
+func TestShowToolsAcceptGitHubArgumentNames(t *testing.T) {
+	for _, tc := range []struct {
+		tool   string
+		number int
+		keys   []string
+	}{
+		{tool: "show_pull_requests"},
+		{tool: "show_issues"},
+		{tool: "show_issue_details", number: 3, keys: []string{"issue_number"}},
+		{tool: "show_pull_request", number: 7, keys: []string{"pullNumber", "pull_number"}},
+		{tool: "show_pull_request_diff", number: 7, keys: []string{"pullNumber", "pull_number"}},
+	} {
+		t.Run(tc.tool, func(t *testing.T) {
+			c, _ := viewsClient(t)
+			original := map[string]any{"repo": "o/r"}
+			if tc.number > 0 {
+				original["number"] = tc.number
+			}
+			result, want := callTool(t, c, tc.tool, original)
+			if result.IsError || want == nil {
+				t.Fatalf("original arguments failed: %v", result.Content)
+			}
+			keys := tc.keys
+			if len(keys) == 0 {
+				keys = []string{""}
+			}
+			for _, key := range keys {
+				args := map[string]any{"owner": "o", "repo": "r"}
+				if key != "" {
+					args[key] = tc.number
+				}
+				result, got := callTool(t, c, tc.tool, args)
+				if result.IsError || !reflect.DeepEqual(got, want) {
+					t.Errorf("arguments %v: got %v, want %v (content %v)", args, got, want, result.Content)
+				}
+			}
+		})
+	}
+}
+
+func TestShowToolsExplainInvalidArguments(t *testing.T) {
+	c, _ := viewsClient(t)
+	for _, tc := range []struct {
+		tool string
+		args map[string]any
+		want string
+	}{
+		{"show_pull_requests", map[string]any{"owner": "o"}, "owner and a bare repo name"},
+		{"show_pull_request", map[string]any{"number": 7, "pullNumber": 8}, "number, pullNumber or pull_number"},
+		{"show_issue_details", map[string]any{"issue_number": 0}, "number or issue_number"},
+	} {
+		result, _ := callTool(t, c, tc.tool, tc.args)
+		if !result.IsError || len(result.Content) != 1 || !strings.Contains(result.Content[0].(*mcp.TextContent).Text, tc.want) {
+			t.Errorf("%s arguments %v: expected error with %q, got %v", tc.tool, tc.args, tc.want, result.Content)
+		}
 	}
 }
 

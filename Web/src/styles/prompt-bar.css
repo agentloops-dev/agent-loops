@@ -4,6 +4,8 @@
 .bar-head { display: flex; align-items: center; gap: 12px; }
 .bar-where { flex: 1; min-width: 0; display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
 .bar-runtime { flex: none; margin-left: auto; }
+/* Why the session waits for a place (#8318), as the window's SessionWorkLine: fine, in the warning tint, one line. */
+.bar-where .capacity-wait { min-width: 0; font-size: var(--type-fine); color: var(--tint-warning); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 
 .prompt {
   display: flex;

@@ -64,11 +64,22 @@ func uiMeta(uri string, visibility ...string) mcp.Meta {
 }
 
 type repoArgs struct {
-	Repo string `json:"repo,omitempty" jsonschema:"owner/name; the repo this folder pushes to when left out"`
+	Owner string `json:"owner,omitempty" jsonschema:"repository owner when repo is a bare name"`
+	Repo  string `json:"repo,omitempty" jsonschema:"owner/name or a bare name with owner. Omit both for the folder's repository"`
+}
+
+func (in repoArgs) resolve(ctx context.Context, repoOf func(context.Context, string) (string, error)) (string, error) {
+	if in.Owner == "" {
+		return repoOf(ctx, in.Repo)
+	}
+	if in.Repo == "" || strings.Contains(in.Repo, "/") || strings.Contains(in.Owner, "/") {
+		return "", fmt.Errorf("use repo as owner/name or pass owner and a bare repo name")
+	}
+	return repoOf(ctx, in.Owner+"/"+in.Repo)
 }
 
 type issuesArgs struct {
-	Repo  string `json:"repo,omitempty" jsonschema:"owner/name; the repo this folder pushes to when left out"`
+	repoArgs
 	Label string `json:"label,omitempty" jsonschema:"only issues with this label"`
 	// Labels and Query are the Issues page's filters (#2686): one call for all of them.
 	Labels []string `json:"labels,omitempty" jsonschema:"only issues with all of these labels"`
@@ -76,8 +87,9 @@ type issuesArgs struct {
 }
 
 type issueDetailsArgs struct {
-	Repo   string `json:"repo,omitempty" jsonschema:"owner/name; the repo this folder pushes to when left out"`
-	Number int    `json:"number" jsonschema:"the issue's number"`
+	repoArgs
+	Number      *int `json:"number,omitempty" jsonschema:"the issue number. Use number or issue_number"`
+	IssueNumber *int `json:"issue_number,omitempty" jsonschema:"alias for number"`
 }
 
 type prArgs struct {
@@ -85,10 +97,33 @@ type prArgs struct {
 	Number int    `json:"number" jsonschema:"the pull request's number"`
 }
 
+type pullDetailsArgs struct {
+	repoArgs
+	Number          *int `json:"number,omitempty" jsonschema:"the pull request number. Use number, pullNumber or pull_number"`
+	PullNumber      *int `json:"pullNumber,omitempty" jsonschema:"alias for number"`
+	PullNumberSnake *int `json:"pull_number,omitempty" jsonschema:"alias for number"`
+}
+
 type diffArgs struct {
-	Repo   string `json:"repo,omitempty" jsonschema:"owner/name; the repo this folder pushes to when left out"`
-	Number int    `json:"number" jsonschema:"the pull request's number"`
-	Sha    string `json:"sha,omitempty" jsonschema:"the head commit that the page shows (headSha); refused when the head is another"`
+	pullDetailsArgs
+	Sha string `json:"sha,omitempty" jsonschema:"the head commit that the page shows (headSha); refused when the head is another"`
+}
+
+func viewNumber(fields string, numbers ...*int) (int, error) {
+	var number *int
+	for _, value := range numbers {
+		if value == nil {
+			continue
+		}
+		if number != nil && *number != *value {
+			return 0, fmt.Errorf("pass a single number using %s", fields)
+		}
+		number = value
+	}
+	if number == nil || *number < 1 {
+		return 0, fmt.Errorf("pass a positive number using %s", fields)
+	}
+	return *number, nil
 }
 
 type runArgs struct {
@@ -336,7 +371,7 @@ func addListTools(server *mcp.Server, gh Views, repoOf func(context.Context, str
 			"Its view is the Pull requests page, where a person opens a pull request's page.",
 		Annotations: readOnly, Meta: uiMeta(pullsURI, "model", "app")},
 		func(ctx context.Context, req *mcp.CallToolRequest, in repoArgs) (*mcp.CallToolResult, any, error) {
-			repo, err := repoOf(ctx, in.Repo)
+			repo, err := in.resolve(ctx, repoOf)
 			if err != nil {
 				return failed(err), nil, nil
 			}
@@ -356,7 +391,7 @@ func addListTools(server *mcp.Server, gh Views, repoOf func(context.Context, str
 			"A query searches titles and descriptions. Its view is the Issues page, where a person expands a row to read its rich-text description and linked pull requests.",
 		Annotations: readOnly, Meta: uiMeta(issuesURI, "model", "app")},
 		func(ctx context.Context, req *mcp.CallToolRequest, in issuesArgs) (*mcp.CallToolResult, any, error) {
-			repo, err := repoOf(ctx, in.Repo)
+			repo, err := in.resolve(ctx, repoOf)
 			if err != nil {
 				return failed(err), nil, nil
 			}
@@ -377,14 +412,15 @@ func addPageTools(server *mcp.Server, gh Views, repoOf func(context.Context, str
 		Description: "One issue's description and the pull requests GitHub's issue_read tool links to it by closing keywords.",
 		Annotations: readOnly, Meta: uiMeta("", "model", "app")},
 		func(ctx context.Context, _ *mcp.CallToolRequest, in issueDetailsArgs) (*mcp.CallToolResult, any, error) {
-			repo, err := repoOf(ctx, in.Repo)
+			repo, err := in.resolve(ctx, repoOf)
 			if err != nil {
 				return failed(err), nil, nil
 			}
-			if in.Number < 1 {
-				return failed(fmt.Errorf("issue number must be positive")), nil, nil
+			number, err := viewNumber("number or issue_number", in.Number, in.IssueNumber)
+			if err != nil {
+				return failed(err), nil, nil
 			}
-			details, err := gh.IssueDetails(ctx, repo, in.Number)
+			details, err := gh.IssueDetails(ctx, repo, number)
 			if err != nil {
 				return failed(err), nil, nil
 			}
@@ -400,12 +436,16 @@ func addPageTools(server *mcp.Server, gh Views, repoOf func(context.Context, str
 			"An app's words say which app (app: CodeRabbit); codeRabbit is CodeRabbit's summary, its review status and its last review's state. " +
 			"Its view is the pull request's page.",
 		Annotations: readOnly, Meta: uiMeta(prURI, "model", "app")},
-		func(ctx context.Context, _ *mcp.CallToolRequest, in prArgs) (*mcp.CallToolResult, any, error) {
-			repo, err := repoOf(ctx, in.Repo)
+		func(ctx context.Context, _ *mcp.CallToolRequest, in pullDetailsArgs) (*mcp.CallToolResult, any, error) {
+			repo, err := in.resolve(ctx, repoOf)
 			if err != nil {
 				return failed(err), nil, nil
 			}
-			p, err := gh.PRPage(ctx, repo, in.Number)
+			number, err := viewNumber("number, pullNumber or pull_number", in.Number, in.PullNumber, in.PullNumberSnake)
+			if err != nil {
+				return failed(err), nil, nil
+			}
+			p, err := gh.PRPage(ctx, repo, number)
 			if err != nil {
 				return failed(err), nil, nil
 			}
@@ -417,11 +457,15 @@ func addPageTools(server *mcp.Server, gh Views, repoOf func(context.Context, str
 			"in all, and the head commit it is of (headSha). The pull request's page opens it in the app's own diff.", diffLines),
 		Annotations: readOnly, Meta: uiMeta("", "model", "app")},
 		func(ctx context.Context, _ *mcp.CallToolRequest, in diffArgs) (*mcp.CallToolResult, any, error) {
-			repo, err := repoOf(ctx, in.Repo)
+			repo, err := in.resolve(ctx, repoOf)
 			if err != nil {
 				return failed(err), nil, nil
 			}
-			d, err := gh.PRDiff(ctx, repo, in.Number, in.Sha)
+			number, err := viewNumber("number, pullNumber or pull_number", in.Number, in.PullNumber, in.PullNumberSnake)
+			if err != nil {
+				return failed(err), nil, nil
+			}
+			d, err := gh.PRDiff(ctx, repo, number, in.Sha)
 			if err != nil {
 				return failed(err), nil, nil
 			}

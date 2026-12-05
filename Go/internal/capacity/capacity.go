@@ -32,6 +32,12 @@ func Higher(a, b wire.CapacityLevel) wire.CapacityLevel {
 	return a
 }
 
+// The pressure lines for near, in percent of PSI "full avg60": the disk's and the memory's.
+const (
+	NearIO     = 10
+	NearMemory = 5
+)
+
 // Pressure is Linux's PSI "full avg60" of the memory and the disk: 0 where the kernel has none.
 type Pressure struct{ Memory, IO float64 }
 
@@ -52,9 +58,9 @@ func ControlTarget(load float64, p Pressure) (wire.CapacityLevel, string) {
 		return wire.CapacityLevelFull, "pressure_memory"
 	case load > NearLoad:
 		return wire.CapacityLevelNear, "load"
-	case p.IO > 10:
+	case p.IO > NearIO:
 		return wire.CapacityLevelNear, "pressure_io"
-	case p.Memory > 5:
+	case p.Memory > NearMemory:
 		return wire.CapacityLevelNear, "pressure_memory"
 	}
 	return wire.CapacityLevelOk, ""
@@ -92,9 +98,16 @@ func Next(was, target, lastBelow wire.CapacityLevel, below int) (level, nextLast
 
 // ReadPSIFullAvg60 is the "full avg60" of one PSI file, 0 when it does not say.
 func ReadPSIFullAvg60(path string) float64 {
+	v, _ := ReadPSI(path)
+	return v
+}
+
+// ReadPSI is ReadPSIFullAvg60 that also says whether the kernel measured it: false where the
+// file is not there or has no full avg60, as on macOS, which has no PSI (#7365).
+func ReadPSI(path string) (float64, bool) {
 	b, err := os.ReadFile(path)
 	if err != nil {
-		return 0
+		return 0, false
 	}
 	for _, line := range strings.Split(string(b), "\n") {
 		fields := strings.Fields(line)
@@ -108,9 +121,9 @@ func ReadPSIFullAvg60(path string) float64 {
 			}
 			v, err := strconv.ParseFloat(value, 64)
 			if err == nil && !math.IsNaN(v) && !math.IsInf(v, 0) {
-				return v
+				return v, true
 			}
 		}
 	}
-	return 0
+	return 0, false
 }

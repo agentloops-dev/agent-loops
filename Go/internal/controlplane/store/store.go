@@ -108,6 +108,17 @@ var (
 	Always = Condition{kind: always}
 )
 
+// RetryConflicts runs attempt, one conditional read and write, again while its write
+// conflicts, at most tries times; then it returns exhausted.
+func RetryConflicts(tries int, exhausted error, attempt func() error) error {
+	for range tries {
+		if err := attempt(); !IsConflict(err) {
+			return err
+		}
+	}
+	return exhausted
+}
+
 // Matching is If-Match: tag.
 func Matching(tag string) Condition { return Condition{kind: matching, tag: tag} }
 

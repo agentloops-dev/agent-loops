@@ -18,6 +18,10 @@ final class DocsListState {
     var results: [DocsList.Result]?
     var searching = false
     var asked = 0
+    /// A read of the list runs, and when the last one that worked ended (#7095): the footer says Loading… and how old
+    /// the list is.
+    var reading = false
+    var readAt: Date?
     /// The machine each doc was listed on, so its page reads it there first.
     var listedOn: [String: MachineRef] = [:]
     /// The line a doc's window is asked to go to (#5481), until it has.
@@ -33,7 +37,9 @@ final class DocsListState {
     func load(model: AppModel) async {
         let asked = asked
         lists = nil
+        reading = true
         var read: [DocsList.HostDocs] = []
+        var failed = false
         if model.docsMachines.isEmpty {
             // No machine reads docs: nothing to ask.
         } else if let control = model.controlRequests {
@@ -55,12 +61,17 @@ final class DocsListState {
                     if cursor == nil { break }
                 }
             } catch {
+                failed = true
                 read = [.init(host: MachineRef(rawValue: ""), name: "Control plane", problem: error.localizedDescription)]
             }
         }
         await readProjectNames(model: model)
         // A newer Refresh wins.
-        if asked == self.asked { lists = read }
+        guard asked == self.asked else { return }
+        lists = read
+        reading = false
+        // A read that failed is no newer than the one before.
+        if !failed { readAt = .now }
     }
 
     /// The projects' names, from the control plane; a failed read keeps the last.
@@ -138,10 +149,12 @@ struct DocsView: View {
     }
 }
 
-private struct DocsListPane: View {
+/// Docs' list: in the main window, or in a window of its own (#7255), where a doc picked opens.
+struct DocsListPane: View {
     @Environment(AppModel.self) private var model
     @Environment(\.openWorkWindow) private var openWorkWindow
     @Bindable var list: DocsListState
+    var window: DocWindowModel?
 
     private var words: String { list.query.trimmingCharacters(in: .whitespacesAndNewlines) }
 
@@ -150,6 +163,12 @@ private struct DocsListPane: View {
             filters.padding(.horizontal, 16).padding(.vertical, 8)
             Divider()
             content
+            // How old the list is (#7095); a search's matches are read as the words are typed, and say nothing.
+            if !model.docsMachines.isEmpty, words.isEmpty {
+                WorkPageBar(state: WorkLook.pageFooterState(drawn: list.lists != nil, reading: list.reading,
+                                                            fromDevice: false, lines: []),
+                            count: nil, read: list.readAt) { list.asked += 1 }
+            }
         }
         .task(id: list.ask) { await list.load(model: model) }
         .task(id: [list.query, list.only, list.inProject]) { await list.search(model: model) }
@@ -237,7 +256,10 @@ private struct DocsListPane: View {
         }
     }
 
-    private func open(_ place: DocsPlace) { model.followDoc(place, window: openWorkWindow) }
+    private func open(_ place: DocsPlace) {
+        if let window, !OpenWorkWindow.commandHeld { return window.go(place) }
+        model.followDoc(place, window: openWorkWindow)
+    }
 
     private func sourceHeading(_ row: DocsList.SourceRow) -> some View {
         HStack(spacing: 8) {
@@ -262,7 +284,8 @@ private struct DocsListPane: View {
         if let results = list.results, !results.isEmpty {
             List {
                 ForEach(results) { found in
-                    VStack(alignment: .leading, spacing: 4) {
+                    // Give each match its own list row so its menu uses the match's line.
+                    Group {
                         Button { open(DocsPlace(ref: found.result.doc.ref)) } label: {
                             HStack(alignment: .firstTextBaseline, spacing: 6) {
                                 Text(found.result.doc.title).fontWeight(.semibold).lineLimit(1)
@@ -292,7 +315,7 @@ private struct DocsListPane: View {
                             .docWindowMenu(found.result.doc.ref, line: match.line)
                         }
                     }
-                    .padding(.vertical, 3)
+                    .listRowInsets(.vertical, 2)
                 }
             }
             .listStyle(.inset)
@@ -342,6 +365,7 @@ struct DocPage: View {
     @Environment(AppModel.self) private var model
     @Environment(\.showMainWindow) private var showMainWindow
     @Environment(\.openURL) private var openURL
+    @Environment(\.controlActiveState) private var controlActiveState
     let ref: String
     let line: Int?
     /// Set in a window of its own (#5481): a link to another doc opens there.
@@ -364,11 +388,14 @@ struct DocPage: View {
             header.padding(.horizontal, 16).padding(.vertical, 10)
             Divider()
             if let reading {
-                if let next = reading.reading.next {
-                    Text("Showing lines \(reading.reading.from)–\(reading.reading.to) of \(reading.reading.lines); the rest from line \(next) is not shown.")
+                if reading.reading.from > 1 || reading.reading.next != nil {
+                    Text("Showing lines \(reading.reading.from)–\(reading.reading.to) of \(reading.reading.lines).")
                         .appText(.fine).foregroundStyle(.secondary).padding(.horizontal, 16).padding(.vertical, 6)
                 }
-                LivePage(text: reading.reading.text, url: pageURL(reading.reading.doc), line: line)
+                let match = line.flatMap { line in
+                    line >= reading.reading.from && line <= reading.reading.to ? line - reading.reading.from + 1 : nil
+                }
+                LivePage(text: reading.reading.text, url: pageURL(reading.reading.doc), line: match)
                     .environment(\.pageActions, pageActions(reading.reading.doc, on: reading.host))
             } else if let problem {
                 Text(problem).foregroundStyle(.secondary).padding(16)
@@ -385,9 +412,6 @@ struct DocPage: View {
         }
         .navigationTitle(window == nil ? "Docs" : doc.map { $0.title.isEmpty ? DocsList.shortForm($0) : $0.title } ?? ref)
         .toolbar {
-            if window == nil {
-                ToolbarItem(placement: .primaryAction) { WorkWindowToolbarButton(key: .doc(ref)) }
-            }
             ToolbarItem(placement: .primaryAction) { WorkRefreshButton(running: fetching) { asked += 1 } }
         }
         // A window opened again at launch is there before the machines are.
@@ -554,8 +578,7 @@ struct DocPage: View {
         var failures: [String] = []
         for machine in order {
             do {
-                let got = try await model.docs(DaemonAPI.Method.docsRead, DaemonAPI.DocsReadRequest(ref: ref),
-                                               returning: DaemonAPI.DocsReading.self, on: machine.id)
+                let got = try await readDoc(on: machine.id)
                 if Task.isCancelled { return }
                 took(got, on: machine.id)
                 return
@@ -572,8 +595,26 @@ struct DocPage: View {
         }
     }
 
+    /// The latest read's updated time, so a follow can ask for "unchanged since" (#7077).
+    private var updatedSince: Date? { reading?.reading.doc.updated }
+
+    private func readDoc(on host: MachineRef, since: Date? = nil) async throws -> DaemonAPI.DocsReading {
+        let first = try await model.docs(DaemonAPI.Method.docsRead,
+                                         DaemonAPI.DocsReadRequest(ref: ref, unchangedSince: since),
+                                         returning: DaemonAPI.DocsReading.self, on: host)
+        // A bounded read can end before a search match that still exists in the doc.
+        guard let line, line > first.to, line <= first.lines else { return first }
+        return try await model.docs(DaemonAPI.Method.docsRead, DaemonAPI.DocsReadRequest(ref: ref, from: line),
+                                    returning: DaemonAPI.DocsReading.self, on: host)
+    }
+
     /// A read that worked. What did not change is not set, so a page that follows its file is not drawn again.
     private func took(_ got: DaemonAPI.DocsReading, on host: MachineRef) {
+        if got.unchanged == true {
+            // The doc is the same: keep the text and the age, and say nothing new (#7077).
+            if problem != nil { problem = nil }
+            return
+        }
         if reading?.host != host || reading?.reading != got { reading = (host, got) }
         if problem != nil { problem = nil }
         readAt = .now
@@ -584,9 +625,10 @@ struct DocPage: View {
         while !Task.isCancelled, let host = reading?.host, follows {
             try? await Task.sleep(for: Self.followEvery)
             guard !Task.isCancelled else { return }
+            // Hidden or minimized: no read until the window is seen again (#7077).
+            guard controlActiveState != .inactive else { continue }
             do {
-                let got = try await model.docs(DaemonAPI.Method.docsRead, DaemonAPI.DocsReadRequest(ref: ref),
-                                               returning: DaemonAPI.DocsReading.self, on: host)
+                let got = try await readDoc(on: host, since: updatedSince)
                 if Task.isCancelled { return }
                 took(got, on: host)
             } catch {

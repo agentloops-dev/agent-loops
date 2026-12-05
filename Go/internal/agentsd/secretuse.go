@@ -74,15 +74,15 @@ func secretUseWords(r wire.RequestSecretUse, id wire.UUID) string {
 	}
 	if r.Use == wire.SecretUseAccount {
 		return "Nothing was read yet: the account " + r.Name + " has Ask before use, and a person has not yet approved your " + accountCall(r) + " of it. " +
-			"Wait with wait_for_event, where: {\"request\": \"" + string(id) + "\"}, then call manage_accounts again."
+			requestWaitWords(id) + ". Then call manage_accounts again."
 	}
 	if r.Use == wire.SecretUseMCP {
 		return "Nothing was sent to the MCP server " + r.Place + ": " + r.Name + " has Ask before use, and a person has not yet approved its use there. " +
-			"Wait with wait_for_event, where: {\"request\": \"" + string(id) + "\"}: once they allow it, the server connects from your next turn."
+			requestWaitWords(id) + ". Once they allow it, the server connects from your next turn."
 	}
 	what := map[wire.SecretUse]string{wire.SecretUseFill: "fill_secret", wire.SecretUseCi: "set_ci_secret"}[r.Use]
 	return "Nothing was used yet: " + r.Name + " has Ask before use, and a person has not yet approved its use at " + r.Place +
-		". Wait with wait_for_event, where: {\"request\": \"" + string(id) + "\"}, then call " + what + " again."
+		". " + requestWaitWords(id) + ". Then call " + what + " again."
 }
 
 // errSecretUseDenied is a use a person denied, or whose request was dropped.

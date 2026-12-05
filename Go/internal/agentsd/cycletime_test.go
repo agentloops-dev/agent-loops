@@ -6,18 +6,19 @@ import (
 	"testing"
 	"time"
 
-	"github.com/agentloops-dev/agent-loops/Go/internal/flaky"
 	"github.com/agentloops-dev/agent-loops/Go/internal/lineage"
 	"github.com/agentloops-dev/agent-loops/Go/wire"
 )
 
 func TestCycletimeHistorySplitsAndCountsMissingStarts(t *testing.T) {
-	flaky.UnderLoad(t, "#6927")
 	t.Parallel()
 
 	d, c := start(t, t.TempDir())
 	defer d.Shutdown()
-	now := time.Now()
+	// A fixed clock at local noon (#6927): with the real clock, the merges an hour or two
+	// before now are on yesterday from midnight to 02:00, and a slow run can cross the hour.
+	y, m, day := time.Now().Date()
+	now := time.Date(y, m, day, 12, 0, 0, 0, time.Local)
 	repo := "github:alexec/agents"
 	str := func(s string) *string { return &s }
 	date := func(at time.Time) *wire.Date { v := wire.DateOf(at); return &v }
@@ -53,9 +54,17 @@ func TestCycletimeHistorySplitsAndCountsMissingStarts(t *testing.T) {
 	}
 	d.workMu.Unlock()
 
-	answer := c.call(t, 1, "cycletime/history", map[string]any{})
-	var h wire.CycleTimeHistory
-	if err := json.Unmarshal(answer, &h); err != nil {
+	var served wire.CycleTimeHistory
+	if err := json.Unmarshal(c.call(t, 1, "cycletime/history", map[string]any{}), &served); err != nil {
+		t.Fatal(err)
+	}
+	if served.Now == "" || served.Hours == nil || served.Days == nil {
+		t.Fatalf("served: %+v", served)
+	}
+
+	h := d.cycletimeHistory(now)
+	answer, err := json.Marshal(h)
+	if err != nil {
 		t.Fatal(err)
 	}
 	var raw struct {

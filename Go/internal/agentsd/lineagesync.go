@@ -79,7 +79,7 @@ type notingStore struct {
 func (s notingStore) Link(r wire.LineageLinkRequest, at time.Time) (wire.LineageLink, error) {
 	l, err := s.Store.Link(r, at)
 	// An active link is the answer unchanged, and was noted when it started.
-	if err == nil && l.At == wire.DateOf(at) {
+	if err == nil && l.At == wire.DateOf(at).Millis() {
 		s.link(l)
 	}
 	return l, err

@@ -29,11 +29,13 @@ public enum StatusShape: Hashable, Sendable {
     public init(state: AgentState, outcome: WorkOutcome?, isWaiting: Bool, isComingBack: Bool,
                 endedReason: EndedReason? = nil,
                 waitingForAllowance: Bool = false, outcomeUnknown: Bool = false,
-                waitingForPerson: Bool = false) {
+                waitingForPerson: Bool = false, waitingForPlace: Bool = false) {
         // Coming back is work being done on the chat's behalf, even though the record
         // still reads stopped until the pick-up lands. Showing the stop mark would say
         // it was left for dead; the spinner says wait.
         if isComingBack { self = .working; return }
+        // Its next turn waits for a place (#8418): it runs by itself when one is free.
+        if waitingForPlace, state == .finished || state == .stopped { self = .waiting; return }
         switch state {
         case .starting, .running: self = .working
         case .waitingOnUser: self = .needsYou
@@ -94,7 +96,8 @@ public extension StatusShape {
                   isComingBack: isComingBack, endedReason: agent.endedReason,
                   waitingForAllowance: agent.continueWhenBack != nil,
                   outcomeUnknown: agent.endingIsUnaccountedFor,
-                  waitingForPerson: agent.isWaitingForPerson)
+                  waitingForPerson: agent.isWaitingForPerson,
+                  waitingForPlace: agent.isWaitingForPlace)
     }
 
     /// Whether the row draws the shape in the app's one colour: it wants a person, and the
@@ -109,8 +112,10 @@ public extension StatusShape {
     static func words(_ shape: StatusShape, state: AgentState, isComingBack: Bool, outcome: WorkOutcome?,
                       isUnaccountedFor: Bool, ending: String?, isUnread: Bool,
                       isWaitingForAllowance: Bool = false, tool: String? = nil,
-                      personLine: String? = nil) -> String {
+                      personLine: String? = nil, placeWait: String? = nil) -> String {
         if isComingBack { return AgentsModel.comingBackDescription }
+        // Why its next turn waits for a place (#8418), in the daemon's words.
+        if shape == .waiting, let placeWait, !placeWait.isEmpty { return SessionWorkRefs.waitWords(placeWait) }
         // A wait only the person can settle says what it asks of them (#3147), where an
         // outcome's heading would say Finished. A question's own heading still wins.
         if shape == .needsYou, state == .finished, !isUnaccountedFor, outcome?.needsAPerson != true,
@@ -138,10 +143,11 @@ public extension StatusShape {
     static func words(row agent: Agent, isComingBack: Bool) -> String {
         words(StatusShape(row: agent, isComingBack: isComingBack), state: agent.state, isComingBack: isComingBack,
               outcome: agent.report?.outcome, isUnaccountedFor: agent.endingIsUnaccountedFor,
-              ending: agent.endedReason?.summary, isUnread: agent.isUnread,
+              ending: agent.endingSummary, isUnread: agent.isUnread,
               isWaitingForAllowance: agent.continueWhenBack != nil,
               tool: agent.state == .running ? agent.runningTool : nil,
-              personLine: agent.eventWait?.personLine)
+              personLine: agent.eventWait?.personLine,
+              placeWait: agent.isWaitingForPlace ? agent.capacityWait : nil)
     }
 
     /// The single grey line for a session under Needs You: its pending question, why it
@@ -155,7 +161,7 @@ public extension StatusShape {
             let line = first.trimmingCharacters(in: .whitespacesAndNewlines)
             if !line.isEmpty { return line }
         }
-        if agent.state == .stopped, let summary = agent.endedReason?.summary { return summary }
+        if agent.state == .stopped, let summary = agent.endingSummary { return summary }
         if agent.endingIsUnaccountedFor { return "Finished without saying how it went" }
         if agent.report?.outcome.needsAPerson != true, let line = agent.eventWait?.personLine { return line }
         return nil

@@ -42,6 +42,43 @@ func TestSameBounds(t *testing.T) {
 	}
 }
 
+// TestAHandOffWaitsForTheKeepersLook (#8482): a hand-off that shows the window while the
+// keeper is looking at the windows waits for that look to end, so the look cannot move the
+// window back below the screen after it came up; no look moves anything while it is shown,
+// and the looks start again when it is not.
+func TestAHandOffWaitsForTheKeepersLook(t *testing.T) {
+	m, p := &Machine{}, &process{}
+	looking, lookEnds := make(chan struct{}), make(chan struct{})
+	looked := make(chan bool, 1)
+	go func() {
+		looked <- m.keeperLook(p, func() {
+			close(looking)
+			<-lookEnds
+		})
+	}()
+	<-looking
+	marked := make(chan func(), 1)
+	go func() { marked <- m.markShown(p) }()
+	select {
+	case <-marked:
+		t.Fatal("the window counted as shown while the keeper's look could still move it")
+	case <-time.After(100 * time.Millisecond):
+	}
+	close(lookEnds)
+	if !<-looked {
+		t.Fatal("the look in progress did not run")
+	}
+	unshow := <-marked
+	if m.keeperLook(p, func() { t.Fatal("the keeper moved a window a hand-off shows") }) {
+		t.Fatal("the keeper looked while a hand-off shows the window")
+	}
+	unshow()
+	ran := false
+	if !m.keeperLook(p, func() { ran = true }) || !ran {
+		t.Fatal("the keeper did not look again after the hand-off")
+	}
+}
+
 // TestARealChromiumKeepsItsWindowsBelow starts the Chromium in AGENTS_TEST_CHROMIUM
 // with a window on this machine's screen (#5313): take the "browser" lease. A window it
 // opens later comes up on the screen; the keeper moves it below the screen, faster than its

@@ -110,8 +110,8 @@ public extension DocsList {
     }
 
     /// The words an item's title is searched by: its own words of four letters or more, not the
-    /// common ones, the longest first. Each is searched alone, since `docs/search` wants every word
-    /// on one line.
+    /// common ones, the longest first. Each is searched alone (`docs/search` with `each`, #7079),
+    /// since a plain search wants every word on one line.
     static func searchWords(_ title: String, most: Int = 4) -> [String] {
         var seen = Set<String>()
         let words = title.lowercased()

@@ -1,22 +1,19 @@
 import AgentsKitCore
 import SwiftUI
 
-/// Settings ▸ Machine Providers (#691, layouts.md L3): each machine provider as a
-/// card of its workspaces, which are hosts already or can be added as one. A machine of the
-/// person's carries each provider: it runs its server and keeps its secrets (#3398, #3496).
+/// Settings ▸ Machine Providers (#691, layouts.md L3): each machine provider as a card of its
+/// settings and its provider-level controls. Its machines are not listed here (#7785): the
+/// sidebar's Machines has them, with Join, Delete, Retry, Link to Provider… and Stop when idle.
+/// A machine of the person's carries each provider: it runs its server and keeps its secrets
+/// (#3398, #3496).
 struct ControlProvidersPage: View {
     let control: ControlSettingsModel
     @State private var adding = false
     @State private var removing: DaemonAPI.ProviderSummary?
-    @State private var addingHost: ControlAddServerSheet.Prefill?
     /// New Machine… (US5, L9; was New Machine…).
     @State private var making: DaemonAPI.ProviderSummary?
     /// Edit… (#1932): a preset's name, and its token or keys again.
     @State private var editing: DaemonAPI.ProviderSummary?
-    /// Link to <machine>: its host key, to trust first (#3379).
-    @State private var trusting: LinkTrust?
-    /// Delete… on a failed make's row (#6078).
-    @State private var deletingFailed: FailedRow?
     /// The machines New Droplet made from this page, until each is ready (#6577, W5).
     @State private var madeByDroplet: Set<String> = []
     /// Reconnect… on an OAuth provider's card (#6074, W6).
@@ -69,7 +66,6 @@ struct ControlProvidersPage: View {
             DigitalOceanConnect(control: control, reconnecting: provider, cancel: { reconnecting = nil }) { _ in reconnecting = nil }
                 .padding(28).frame(width: 560).paperSheet()
         }
-        .sheet(item: $addingHost) { prefill in ControlAddServerSheet(control: control, prefill: prefill).paperSheet() }
         // The same sheet as Settings ▸ Machines' Add a Machine…, at this provider (#2131).
         .sheet(item: $making) { provider in
             AddMachineSheet(control: control, start: .provider(provider.id)).paperSheet()
@@ -82,57 +78,6 @@ struct ControlProvidersPage: View {
         } message: { provider in
             Text(DigitalOceanConnectWords.isOAuth(provider) ? DigitalOceanConnectWords.removeNote
                  : "Its machines stay as they are, unlinked: nothing here can start or stop them any more.")
-        }
-        .confirmationDialog(deletingFailed.map { "Delete \($0.name)?" } ?? "",
-                            isPresented: Binding(get: { deletingFailed != nil }, set: { if !$0 { deletingFailed = nil } }),
-                            titleVisibility: .visible, presenting: deletingFailed) { row in
-            Button("Delete", role: .destructive) {
-                Task { await control.deleteFailedMake(row.provider, workspace: row.workspace) }
-            }
-            Button("Cancel", role: .cancel) {}
-        } message: { row in
-            Text(Self.deleteFailedMessage(row.providerName))
-        }
-        .heldAlert({ "Trust \($0.name)’s host key?" }, item: { trusting },
-                   dismiss: { if trusting?.id == $0.id { trusting = nil } }) { trust in
-            Button("Trust and Link") {
-                Task { await control.link(trust.host, to: trust.provider, workspace: trust.workspace, trust: trust.fingerprint) }
-            }
-            Button("Cancel", role: .cancel) {}
-        } message: { trust in
-            Text(LinkWorkspaceSheet.trustNote(trust.fingerprint))
-        }
-    }
-
-    /// A failed make's row to delete (#6078).
-    struct FailedRow: Identifiable {
-        var provider: ProviderID
-        var providerName: String
-        var workspace: String
-        var name: String
-        var id: String { workspace }
-    }
-
-    /// Delete's question on a failed make's row, as the web page's.
-    static func deleteFailedMessage(_ provider: String) -> String {
-        "Only its row goes: \(provider) never made it, so nothing is deleted there."
-    }
-
-    /// A link that waits on a host key to trust (#3379).
-    struct LinkTrust: Identifiable {
-        var host: MachineRef
-        var name: String
-        var provider: ProviderID
-        var workspace: String
-        var fingerprint: String
-        var id: String { fingerprint }
-    }
-
-    private func link(_ host: DaemonAPI.ControlMachine, to provider: ProviderID, workspace: String) {
-        Task {
-            if let fingerprint = await control.link(host.id, to: provider, workspace: workspace) {
-                trusting = LinkTrust(host: host.id, name: host.name, provider: provider, workspace: workspace, fingerprint: fingerprint)
-            }
         }
     }
 
@@ -190,69 +135,19 @@ struct ControlProvidersPage: View {
             if showsGroups, provider.capabilities.contains("groups") {
                 MachineGroupRows(control: control, provider: provider) { openGroup = $0 }
             }
-            ForEach(provider.workspaces) { workspace in
-                Divider()
-                ControlRow(dot: dot(workspace), title: workspace.name, detail: workspaceLine(workspace)) {
-                    if control.isJoining(provider.id, workspace) || (workspace.host == nil && workspace.joining == true) {
-                        // Made here, installing on its first boot (US5).
-                        HStack(spacing: 6) {
-                            ProgressView().controlSize(.small)
-                            Text("Joining…").appText(.supporting).foregroundStyle(.secondary)
-                        }
-                    } else if workspace.state == "failed" {
-                        // A make that failed is no machine (#6078): its row offers only Delete.
-                        Button("Delete…") {
-                            deletingFailed = .init(provider: provider.id, providerName: provider.name,
-                                                   workspace: workspace.id, name: workspace.name)
-                        }
-                        .buttonStyle(.paper)
-                    } else if workspace.host == nil {
-                        HStack(spacing: 8) {
-                            if let setup = workspace.setupId, workspace.notJoined != nil, provider.preset == "digitalocean-api" {
-                                Button("Retry") { Task { _ = await control.retryPendingJoin(setup) } }
-                                    .buttonStyle(.paper)
-                            }
-                            linkToExistingHost(workspace, of: provider)
-                            Button("Add as Machine…") {
-                                addingHost = .init(destination: workspace.ssh ?? "", name: workspace.name,
-                                                   tunnel: workspace.tunnel ?? false, provider: provider.id,
-                                                   workspace: workspace.id)
-                            }
-                            .buttonStyle(.paper)
-                            .disabled(workspace.ssh == nil || workspace.state != "running")
-                            .help(workspace.ssh == nil ? "\(provider.name) gives no ssh destination for it: add it by command, then use Link to Provider… on it."
-                                  : workspace.state == "running" ? "Installs Dragon Rider on it over ssh, and links the machine to it."
-                                  : "Start it first: it has to be running to be installed.")
-                        }
-                        .fixedSize()
+            // The steps of a make New Droplet started here, until it joins (#6577, W4); the
+            // sidebar's Machines has its row, and its page once it joins (#7785).
+            ForEach(provider.workspaces.filter { $0.host == nil && madeByDroplet.contains($0.name) }) { workspace in
+                if let setup = workspace.setup {
+                    Divider()
+                    VStack(alignment: .leading, spacing: 4) {
+                        Text(workspace.name).appText(.reading)
+                        ProviderSetupSteps(setup: setup)
                     }
-                }
-                // A make's steps on its row, from the press until it joins (#6577, W4).
-                if workspace.host == nil, let setup = workspace.setup {
-                    ProviderSetupSteps(setup: setup)
+                    .padding(.horizontal, 16)
+                    .padding(.vertical, 10)
                 }
             }
-        }
-    }
-
-    /// Link to existing host (#976): a host added by hand under the workspace's ssh alias,
-    /// such as `cws.devstack-d7539e59`, is linked to it rather than installed again.
-    @ViewBuilder
-    private func linkToExistingHost(_ workspace: DaemonAPI.MachineInfo, of provider: DaemonAPI.ProviderSummary) -> some View {
-        let hosts = control.hostsThatMayBe(workspace)
-        if hosts.count == 1, let host = hosts.first {
-            Button("Link to \(host.name)") { link(host, to: provider.id, workspace: workspace.id) }
-            .buttonStyle(.paper)
-            .help("\(host.name) may already be this machine: links it, without installing again.")
-        } else if !hosts.isEmpty {
-            // The one machine picker (#5621).
-            let byID = Dictionary(hosts.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
-            MachinePicker(label: "Link to Existing Machine", value: nil, placeholder: "Link to Existing Machine",
-                          keep: { byID[$0.id] != nil }) { picked in
-                if let host = picked.flatMap({ byID[$0] }) { link(host, to: provider.id, workspace: workspace.id) }
-            }
-            .fixedSize()
-            .help("One of these machines may already be this one: links it, without installing again.")
         }
     }
 
@@ -286,7 +181,8 @@ struct ControlProvidersPage: View {
         if let at = provider.listedAt {
             parts.append("\(provider.current ? "Listed" : "Showing what it listed at") \(at.formatted(date: .omitted, time: .shortened))")
         }
-        if provider.workspaces.isEmpty, provider.listedAt != nil { parts.append("No machines") }
+        // How many it lists; the sidebar's Machines has them (#7785).
+        if provider.listedAt != nil { parts.append(MachineProviderWords.machineCount(provider.workspaces.count)) }
         if let group = GroupWords.providerLine(provider, groups: control.groups) { parts.append(group) }
         if let tool = provider.sshToolMissing { parts.append("needs \(tool) for ssh") }
         // The machine that carries it (#3496), and when it is offline.
@@ -299,32 +195,11 @@ struct ControlProvidersPage: View {
         }
         // Commands written for it that give no ssh (#975); a preset's own way in is its own.
         if provider.preset == nil, !provider.workspaces.isEmpty, provider.workspaces.allSatisfy({ $0.ssh == nil }) {
-            parts.append("⚠ No ssh destination: Add as Machine… and starting agentsd over ssh won’t work for these machines. Add one by hand: `user@{field}`.")
+            parts.append("⚠ No ssh destination: these machines can’t join from Machines, and starting agentsd over ssh won’t work for them. Add one by hand: `user@{field}`.")
         }
         return parts.joined(separator: " · ")
     }
 
-    private func dot(_ workspace: DaemonAPI.MachineInfo) -> ControlDot {
-        switch workspace.state {
-        case "running": .online
-        case "unknown": .attention
-        default: .offline
-        }
-    }
-
-    private func workspaceLine(_ workspace: DaemonAPI.MachineInfo) -> String {
-        var parts = [workspace.state.capitalized]
-        if let host = workspace.host {
-            parts.append("linked to \(control.hosts.first { $0.id == host }?.name ?? "a machine")")
-        } else if workspace.state == "failed", let reason = workspace.reason, !reason.isEmpty {
-            // A make that failed says why (#4706), in place of "not joined".
-            parts.append(reason)
-        } else {
-            parts.append("not joined")
-        }
-        if let cost = workspace.cost { parts.append(cost) }
-        return parts.joined(separator: " · ")
-    }
 }
 
 /// Add a Provider (#691, layouts.md L4, as Alex chose it): pick what kind first, then a short
@@ -395,7 +270,7 @@ struct AddProviderSheet: View {
             case .coder: "Workspaces on your Coder deployment."
             case .workstations: "Workstations in one cluster."
             case .docker: "Containers on a machine that has docker."
-            case .commands: "Your own commands to list, start and stop machines."
+            case .commands: "Your own commands to list, start, stop, make and delete machines."
             }
         }
 
@@ -487,7 +362,12 @@ struct AddProviderSheet: View {
     @State private var serviceAccount = ""
     @State private var choosingKey = false
     // Your commands
+    @State private var usesList = false
     @State private var workspace = ""
+    @State private var listCommand = ""
+    @State private var listColumns = "id name state"
+    @State private var createCommand = ""
+    @State private var deleteCommand = ""
     @State private var start = ""
     @State private var stop = ""
     @State private var status = ""
@@ -785,11 +665,34 @@ struct AddProviderSheet: View {
 
     private var commandsForm: some View {
         Section("Commands") {
-            TextField("Machine", text: $workspace, prompt: Text("devstack"))
+            Picker("Machines", selection: $usesList) {
+                Text("One machine").tag(false)
+                Text("From a list").tag(true)
+            }
+            .pickerStyle(.segmented)
+            if usesList {
+                field("List", help: "Print one machine per line.") {
+                    TextField("List", text: $listCommand)
+                }
+                field("Columns", help: "Separate names with spaces. Use id for the machine ID, name for its name, and state for running or stopped.") {
+                    TextField("Columns", text: $listColumns)
+                }
+            } else {
+                TextField("Machine", text: $workspace, prompt: Text("devstack"))
+            }
             TextField("ssh", text: $ssh, prompt: Text("devstack-1.cws"))
-            TextField("Start", text: $start, prompt: Text("cws start devstack-1"))
-            TextField("Stop", text: $stop, prompt: Text("cws stop devstack-1"))
-            TextField("Status", text: $status, prompt: Text("Optional: prints running or stopped"))
+            TextField("Start", text: $start, prompt: Text(verbatim: usesList ? "cws start ${id}" : "cws start devstack-1"))
+            TextField("Stop", text: $stop, prompt: Text(verbatim: usesList ? "cws stop ${id}" : "cws stop devstack-1"))
+            if usesList {
+                field("Create", help: "Optional. Use ${name} for the name in List. Use ${firstBoot} to install Dragon Rider and ${rootBoot} for the root setup script file.") {
+                    TextField("Create", text: $createCommand)
+                }
+                field("Delete", help: "Optional. Use ${id} or another column to identify the machine.") {
+                    TextField("Delete", text: $deleteCommand)
+                }
+            } else {
+                TextField("Status", text: $status, prompt: Text("Optional: prints running or stopped"))
+            }
         }
     }
 
@@ -856,13 +759,30 @@ struct AddProviderSheet: View {
 
     /// Your commands, as the fields hold them.
     private func commandsJSON() throws -> JSONValue {
-        guard !trimmed(workspace).isEmpty, !trimmed(start).isEmpty, !trimmed(stop).isEmpty else {
-            throw Wrong(description: "Give the machine a name, and its Start and Stop commands.")
+        guard !trimmed(start).isEmpty, !trimmed(stop).isEmpty else {
+            throw Wrong(description: "Enter the Start and Stop commands.")
         }
-        var entry: [String: JSONValue] = ["name": .string(trimmed(workspace)), "start": .string(trimmed(start)),
-                                          "stop": .string(trimmed(stop))]
-        if !trimmed(status).isEmpty { entry["status"] = .string(trimmed(status)) }
+        var entry: [String: JSONValue] = ["start": .string(trimmed(start)), "stop": .string(trimmed(stop))]
         if !trimmed(ssh).isEmpty { entry["ssh"] = .string(trimmed(ssh)) }
+        if usesList {
+            let columns = listColumns.split(whereSeparator: \.isWhitespace).map(String.init)
+            guard !trimmed(listCommand).isEmpty else {
+                throw Wrong(description: "Enter the List command.")
+            }
+            guard columns.contains("id"), Set(columns).count == columns.count else {
+                throw Wrong(description: "Include id in Columns and use each column name once.")
+            }
+            entry["list"] = .string(trimmed(listCommand))
+            entry["columns"] = .array(columns.map(JSONValue.string))
+            if !trimmed(createCommand).isEmpty { entry["create"] = .string(trimmed(createCommand)) }
+            if !trimmed(deleteCommand).isEmpty { entry["delete"] = .string(trimmed(deleteCommand)) }
+            return .object(entry)
+        }
+        guard !trimmed(workspace).isEmpty else {
+            throw Wrong(description: "Enter the machine name.")
+        }
+        entry["name"] = .string(trimmed(workspace))
+        if !trimmed(status).isEmpty { entry["status"] = .string(trimmed(status)) }
         return ["workspaces": [.object(entry)]]
     }
 

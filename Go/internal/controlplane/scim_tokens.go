@@ -80,6 +80,9 @@ type scimTokens struct {
 	// read is each token read, by its hash, and when; noted is when its last use was written.
 	read  map[string]keptSCIMToken
 	noted map[string]time.Time
+	// lastUseEvery is how often a token's last use is written: scimLastUseEvery when zero.
+	// A test that counts store writes sets it longer than its run (#7347).
+	lastUseEvery time.Duration
 }
 
 // mostSCIMTokensKept is how many tokens a copy keeps read before it starts again, as the
@@ -147,7 +150,11 @@ func (st *scimTokens) noteUse(hash, address string, now time.Time) {
 	if st.noted == nil {
 		st.noted = map[string]time.Time{}
 	}
-	if now.Sub(st.noted[hash]) < scimLastUseEvery {
+	every := st.lastUseEvery
+	if every <= 0 {
+		every = scimLastUseEvery
+	}
+	if now.Sub(st.noted[hash]) < every {
 		st.mu.Unlock()
 		return
 	}

@@ -1,7 +1,8 @@
 // The shape and words beside a session's title: StatusShape (UI/StatusShape.swift) as the Mac's
 // sessions list draws it, ported by hand and held to Fixtures/web/status (research R7).
 import type { Agent, AgentState, EndedReason, WorkOutcome } from "../protocol/generated";
-import { endingIsUnaccountedFor, isWaiting, outcomeNeedsAPerson, personLine, waitingForPerson, folderPath } from "./groups";
+import { endingIsUnaccountedFor, isWaiting, isWaitingForPlace, outcomeNeedsAPerson, personLine, waitingForPerson, folderPath } from "./groups";
+import { capacityWaitWords } from "./capacity";
 import { runningToolLabel } from "./sidebar";
 
 /** Working is a spinner; the rest are drawn. Only needsYou is ever in colour. */
@@ -35,6 +36,14 @@ export const endingSummaries: Record<EndedReason, string | null> = {
   stoppedByAdmin: "Stopped by an admin in the Console",
 };
 
+/** Agent.endingSummary: a runtime error says what the runtime said (#8308). */
+export function endingSummaryOf(agent: Pick<Agent, "endedReason" | "endedMessage">): string | null {
+  if (!agent.endedReason) return null;
+  const said = agent.endedMessage?.trim();
+  if (agent.endedReason === "runtimeError" && said) return `Runtime error: ${said}`;
+  return endingSummaries[agent.endedReason];
+}
+
 export const comingBackDescription = "Coming back after a restart";
 export const waitingLabel = "Waiting";
 export const startingLabel = "Starting";
@@ -44,6 +53,8 @@ const pausedEndings: readonly (EndedReason | undefined)[] = ["cancelled", "stopp
 /** StatusShape(row:isComingBack:). */
 export function shapeOf(agent: Agent, isComingBack = false): StatusShape {
   if (isComingBack) return "working";
+  // Its next turn waits for a place (#8418): it runs by itself when one is free.
+  if (isWaitingForPlace(agent)) return "waiting";
   const outcome = agent.report?.outcome;
   switch (agent.state) {
     case "starting":
@@ -77,6 +88,8 @@ export function statusWords(agent: Agent, isComingBack = false): string {
   const state: AgentState = agent.state;
   const outcome = agent.report?.outcome;
   if (isComingBack) return comingBackDescription;
+  // Why its next turn waits for a place (#8418), in the host's words.
+  if (isWaitingForPlace(agent) && agent.capacityWait) return capacityWaitWords(agent.capacityWait);
   // A wait only the person can settle says what it asks of them (#3147), where an outcome's
   // heading would say Finished. A question's own heading still wins.
   const asks = personAsked(agent, isComingBack);
@@ -93,7 +106,7 @@ export function statusWords(agent: Agent, isComingBack = false): string {
     case "starting": return startingLabel;
     case "waitingOnUser": return "Waiting on you";
     case "finished": return "Finished";
-    case "stopped": return (agent.endedReason && endingSummaries[agent.endedReason]) ?? "Stopped";
+    case "stopped": return endingSummaryOf(agent) ?? "Stopped";
     case "archived": return "Archived";
   }
 }
@@ -154,7 +167,7 @@ export function needsYouLine(agent: Agent, question?: string | null, isComingBac
     const first = question.split(/\r?\n/, 1)[0]?.trim();
     if (first) return first;
   }
-  if (agent.state === "stopped" && agent.endedReason) return endingSummaries[agent.endedReason];
+  if (agent.state === "stopped" && agent.endedReason) return endingSummaryOf(agent);
   if (endingIsUnaccountedFor(agent)) return "Finished without saying how it went";
   return personAsked(agent, isComingBack);
 }

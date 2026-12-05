@@ -239,6 +239,10 @@ func (d *Daemon) Told(method string, params json.RawMessage) {
 		d.toldBusDelivery(params)
 		return
 	}
+	if method == wire.NotifyBusWanted.Name {
+		d.toldBusWanted(params)
+		return
+	}
 	if method == wire.NotifyMachineUser.Name {
 		d.toldHostUser(params)
 		return

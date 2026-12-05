@@ -13,6 +13,7 @@ import (
 	"time"
 
 	"github.com/agentloops-dev/agent-loops/Go/internal/agentsd/store"
+	"github.com/agentloops-dev/agent-loops/Go/internal/controllink"
 	controlstore "github.com/agentloops-dev/agent-loops/Go/internal/controlplane/store"
 	"github.com/agentloops-dev/agent-loops/Go/internal/sessionadmission"
 	"github.com/agentloops-dev/agent-loops/Go/wire"
@@ -70,11 +71,11 @@ func (d *Daemon) admissionState(scope admissionScope) (*admissionHostState, erro
 		return nil, nil
 	}
 	if err != nil || len(data) > 512<<10 {
-		return nil, sessionadmission.ErrUnavailable
+		return nil, sessionadmission.ErrHostFile
 	}
 	var state admissionHostState
 	if json.Unmarshal(data, &state) != nil || state.Claims == nil || state.Remote != scope.remote {
-		return nil, sessionadmission.ErrUnavailable
+		return nil, sessionadmission.ErrHostFile
 	}
 	return &state, nil
 }
@@ -85,7 +86,7 @@ func (d *Daemon) saveAdmissionState(scope admissionScope, state *admissionHostSt
 		return err
 	}
 	if len(data) > 512<<10 || len(state.Claims) > sessionadmission.MaxSessions {
-		return sessionadmission.ErrUnavailable
+		return sessionadmission.ErrHostFile
 	}
 	if err := os.MkdirAll(d.admissionDir(), 0o700); err != nil {
 		return err
@@ -108,11 +109,11 @@ func (d *Daemon) admissionCall(scope admissionScope, request sessionadmission.Re
 	}
 	ask := d.askControl.Load()
 	if ask == nil {
-		return sessionadmission.Answer{}, sessionadmission.ErrUnavailable
+		return sessionadmission.Answer{}, sessionadmission.ErrNotConnected
 	}
 	data, err := (*ask)(ctx, wire.CallMachineSessionAdmission.Name, request)
 	if err != nil {
-		return sessionadmission.Answer{}, sessionadmission.ErrUnavailable
+		return sessionadmission.Answer{}, admissionAskFailed(ctx, err)
 	}
 	var answer sessionadmission.Answer
 	if json.Unmarshal(data, &answer) != nil {
@@ -127,13 +128,13 @@ func (d *Daemon) admissionReady(folder string, scope admissionScope, state *admi
 	answer, err := d.admissionCall(scope, sessionadmission.Request{Operation: sessionadmission.Snapshot})
 	if err != nil || answer.Ready {
 		if err == nil && !answer.Active {
-			err = sessionadmission.ErrUnavailable
+			err = sessionadmission.ErrNotActive
 		}
 		return answer, err
 	}
 	for _, runningScope := range d.admission.executing {
 		if runningScope == scope.key {
-			return answer, sessionadmission.ErrUnavailable
+			return answer, sessionadmission.ErrNotEnrolled
 		}
 	}
 	inventory := make(map[string]sessionadmission.Claim)
@@ -155,7 +156,7 @@ func (d *Daemon) admissionReady(folder string, scope admissionScope, state *admi
 		Operation: sessionadmission.Enroll, Inventory: inventory, Limits: d.admissionLimits(folder),
 	})
 	if err == nil && !answer.Active {
-		err = sessionadmission.ErrUnavailable
+		err = sessionadmission.ErrNotActive
 	}
 	return answer, err
 }
@@ -295,19 +296,24 @@ func (l *live) claimTurn(a *wire.Agent) (func(), bool) {
 	d := l.d
 	release, err := d.beginAdmittedTurn(a)
 	if err == nil {
-		if a.CapacityWait != nil {
+		waited := a.CapacityWait != nil
+		if waited {
 			d.change(a.ID, func(a *wire.Agent) { a.CapacityWait = nil })
 		}
+		// Its leases are used now, and the lines that passed it over serve it (#8360).
+		d.leasesAdmitted(a.ID, waited)
 		return release, true
 	}
 	if d.hasProjectAdmission(folderPath(a)) {
-		wait := sessionadmission.ErrUnavailable.Error()
+		wait := sessionadmission.Why(err)
 		if errors.Is(err, sessionadmission.ErrWorking) {
 			wait = err.Error()
 		}
 		if a.CapacityWait == nil || *a.CapacityWait != wait {
 			d.change(a.ID, func(a *wire.Agent) { a.CapacityWait = &wait })
 		}
+		// A lease that came to it goes on to the next in line; it keeps its place (#8360).
+		d.leasesRefused(a.ID, wait)
 	}
 	return nil, false
 }
@@ -343,10 +349,16 @@ func (d *Daemon) reserveWorkingPlace(scope admissionScope, state *admissionHostS
 	intent := state.Claims[id]
 	claim := snapshot.Claims[string(id)]
 	if claim.Total == "" || claim.Total != intent.Total {
-		return sessionadmission.ErrUnavailable
+		return sessionadmission.ErrMismatch
 	}
 	if intent.Working == "" || claim.Working == "" && time.Since(intent.WorkingAt) > 23*time.Hour {
-		intent.Working, intent.WorkingAt = string(store.NewUUID()), time.Now().UTC()
+		// After the ledger's newest working time, so a clock that stepped back does not
+		// make the new token look like a late retry of an older one (#8356).
+		at := time.Now().UTC()
+		if !at.After(claim.WorkingAt) {
+			at = claim.WorkingAt.Add(time.Millisecond)
+		}
+		intent.Working, intent.WorkingAt = string(store.NewUUID()), at
 		state.Claims[id] = intent
 		if err := d.saveAdmissionState(scope, state); err != nil {
 			return err
@@ -354,7 +366,7 @@ func (d *Daemon) reserveWorkingPlace(scope admissionScope, state *admissionHostS
 	}
 	if claim.Working != "" {
 		if claim.Working != intent.Working {
-			return sessionadmission.ErrUnavailable
+			return sessionadmission.ErrMismatch
 		}
 		return nil
 	}
@@ -416,9 +428,9 @@ func (d *Daemon) releaseBlockedWorking(folder string, id wire.UUID) bool {
 }
 
 // resumeAdmittedTurn takes a working place again for a turn that blockAdmittedTurn let go,
-// waiting for one as long as the turn lasts. It is false when the turn ended or the host is
-// going first. While it waits, the session says it waits for a working place.
-func (d *Daemon) resumeAdmittedTurn(id wire.UUID, done <-chan struct{}) bool {
+// waiting for one as long as the turn lasts. It is false when the turn ended, cancel closed
+// or the host is going first. While it waits, the session says it waits for a working place.
+func (d *Daemon) resumeAdmittedTurn(id wire.UUID, done, cancel <-chan struct{}) bool {
 	waiting := false
 	defer func() {
 		if waiting {
@@ -431,19 +443,31 @@ func (d *Daemon) resumeAdmittedTurn(id wire.UUID, done <-chan struct{}) bool {
 		ended, err := d.reacquireWorking(id)
 		d.admission.mu.Unlock()
 		if ended || err == nil {
+			waited := waiting
+			if waiting {
+				d.change(id, func(a *wire.Agent) { a.CapacityWait = nil })
+				waiting = false
+			}
+			if !ended {
+				d.leasesAdmitted(id, waited)
+			}
 			return !ended
 		}
 		if !waiting {
 			waiting = true
-			wait := sessionadmission.ErrUnavailable.Error()
+			wait := sessionadmission.Why(err)
 			if errors.Is(err, sessionadmission.ErrWorking) {
 				wait = err.Error()
 			}
 			d.change(id, func(a *wire.Agent) { a.CapacityWait = &wait })
+			// A lease the wait was answered with goes on; it keeps its place (#8360).
+			d.leasesRefused(id, wait)
 		}
 		select {
 		case <-freed:
 		case <-done:
+			return false
+		case <-cancel:
 			return false
 		case <-d.ctx.Done():
 			return false
@@ -500,7 +524,7 @@ func (s *sessionAdmission) signalFreed() {
 
 func (d *Daemon) reconcilePreviousWorker(folder string, scope admissionScope, id wire.UUID, intent admissionIntent) (*admissionHostState, sessionadmission.Answer, error) {
 	if intent.Dispatched && !admissionWorkerExited(intent) {
-		return nil, sessionadmission.Answer{}, sessionadmission.ErrUnavailable
+		return nil, sessionadmission.Answer{}, sessionadmission.ErrEarlierTurn
 	}
 	d.reconcileAdmission(folder, id, false)
 	state, err := d.admissionState(scope)
@@ -512,7 +536,7 @@ func (d *Daemon) reconcilePreviousWorker(folder string, scope admissionScope, id
 	}
 	intent = state.Claims[id]
 	if intent.Releasing || intent.Dispatched {
-		return nil, sessionadmission.Answer{}, sessionadmission.ErrUnavailable
+		return nil, sessionadmission.Answer{}, sessionadmission.ErrEarlierTurn
 	}
 	snapshot, err := d.admissionReady(folder, scope, state)
 	return state, snapshot, err
@@ -633,6 +657,7 @@ func (d *Daemon) syncAdmission() {
 	for _, folder := range folders {
 		d.syncAdmissionFolder(folder)
 	}
+	d.sendAdmissionCancels()
 	for _, start := range d.admissionPendingStarts() {
 		if d.going() {
 			return
@@ -714,4 +739,21 @@ func (d *Daemon) configureAdmission(folder string, limits sessionadmission.Limit
 func (d *Daemon) hasProjectAdmission(folder string) bool {
 	state, err := d.admissionState(d.admissionScope(folder))
 	return err != nil || state != nil
+}
+
+// admissionAskFailed is why the control plane gave no answer: it did not answer in
+// time, or it said a cause (#8225).
+func admissionAskFailed(ctx context.Context, err error) error {
+	if errors.Is(err, context.DeadlineExceeded) || errors.Is(ctx.Err(), context.DeadlineExceeded) {
+		return sessionadmission.ErrNoAnswer
+	}
+	if cause := sessionadmission.CauseOf(err); cause != sessionadmission.ErrUnavailable {
+		return cause
+	}
+	var refused *controllink.AskError
+	if errors.As(err, &refused) {
+		return sessionadmission.ErrUnavailable
+	}
+	// Not a refusal: the link dropped, or was never up (#8224).
+	return sessionadmission.ErrNotConnected
 }

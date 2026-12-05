@@ -13,8 +13,9 @@ store. A copy of the store alone does not restore it:
   `this store belongs to a control plane with another key`.
 - **Without the certificate,** it makes a new one. Every window, phone and machine refuses the
   new certificate (`the certificate is not the pinned one`), and each one must pair again.
-- **Without the secrets key,** your secrets and the machine providers' secrets do not
-  open.
+- **Without the secrets key,** the restored control plane cannot open records such as
+  organisation sign-in credentials, audit sink tokens and Linux release keys for
+  **Ask before use**.
 
 `agents-control backup` puts all of these into one folder. `agents-control restore` puts
 them back. This page is about the control plane. For the agents and conversations on a
@@ -24,9 +25,9 @@ machine, see [Back up and restore a machine](back-up-and-restore.md).
 
 | In the backup | What it is |
 | --- | --- |
-| `store/` | Every record: clients, machines, people, settings, and your and the providers' secrets, sealed. Machine records are under `v1/machines/`. The servers' backups, sealed with their own key, are under `v1/backups/`, and that key, sealed with the control key, is `v1/backups.key`. On a cloud machine, the control key sealed by its KMS too. |
+| `store/` | The control plane's records, including clients, machines, people, settings and the encrypted copies of your synced secrets. Your clients seal those copies to the recipients' keys. Machine records are under `v1/machines/`. The servers' backups, sealed with their own key, are under `v1/backups/`, and that key, sealed with the control key, is `v1/backups.key`. On a cloud machine, the store also contains the control key sealed by KMS. |
 | `control-key` | The control key, when it is in a file or handed in (a Mac). |
-| `secrets-key` | The key that seals secrets on a Mac. A cloud machine uses its KMS instead. |
+| `secrets-key` | The local key that protects records the control plane needs to open. A cloud machine can use its KMS for these records. |
 | `tls/cert.pem`, `tls/key.pem` | The certificate that every device and machine is pinned to, when the control plane makes its own. |
 | `apns.p8` | The APNs key, when there is one. |
 | `webpush-key.pem` | The Web Push (VAPID) key, when there is one (`AGENTS_WEBPUSH_KEY_FILE`). Without it, a restored control plane cannot push to a browser that subscribed before. |

@@ -449,6 +449,7 @@ struct ContentView: View {
         // What opens a folder's own window from outside a view: a notification, the
         // Dock's menu (#1089).
         .onAppear {
+            BackgroundStartShortcut.shared.openWindow = { [openWindow] in openWindow(id: BackgroundStartScene.id) }
             AgentsAppDelegate.model = model
             model.openFolderWindow = { [openWindow] in openWindow(id: FolderWindowScene.id, value: $0) }
         }
@@ -477,6 +478,14 @@ struct ContentView: View {
                 if model.meetings.meeting(for: id) == nil { frame.isOpen = false }
             }
             showWhatWasAskedFor()
+        }
+        // A fix on Work ▸ Next (#8278): the folder's Project Settings at a pane, over Work.
+        .onChange(of: model.projectSettingsAsked) {
+            guard let ask = model.projectSettingsAsked else { return }
+            model.projectSettingsAsked = nil
+            if model.selectedFolderKey != ask.folder { model.select(ask.folder) }
+            requests.folderSettings = nil
+            requests.projectSettings = ask.pane
         }
         // The project's settings or one folder's, over whatever the window is showing (066, #3280).
         .settingsSheets(requests)

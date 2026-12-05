@@ -13,7 +13,7 @@ type MachineGroupRecord struct {
 }
 
 func (g MachineGroupRecord) MarshalJSON() ([]byte, error) {
-	g.Next = nil
+	g.Next, g.InstallCounts, g.Matched = nil, nil, nil
 	return encodeKeeping(g.MachineGroup, g.Extra)
 }
 
@@ -23,8 +23,10 @@ func (g *MachineGroupRecord) UnmarshalJSON(data []byte) error {
 	if err != nil {
 		return err
 	}
-	record.Next = nil
+	record.Next, record.InstallCounts, record.Matched = nil, nil, nil
 	delete(extra, "next")
+	delete(extra, "installCounts")
+	delete(extra, "matched")
 	*g = MachineGroupRecord{MachineGroup: record, Extra: extra}
 	return nil
 }

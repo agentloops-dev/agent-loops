@@ -81,7 +81,7 @@ public enum SidebarSmartRow: String, CaseIterable, Hashable, Sendable {
             // over the live sessions, not the shelf's sums, which are for all four.
             return agents(in: work, folders: folders, on: on).count
                 + (self == .needsYou ? folders.reduce(work.terminalRequests.count) { $0 + Self.ownApprovals(in: work, $1).count
-                    + work.requests(in: $1.folder).count } : 0)
+                    + work.requests(in: $1).count } : 0)
                 + pulls(in: work, folders: folders).count
         }
         return folders.reduce(self == .needsYou ? work.terminalRequests.count : 0) { total, key in
@@ -305,9 +305,10 @@ public enum SidebarSmartRow: String, CaseIterable, Hashable, Sendable {
         let words = query.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
         let terminal = work.terminalRequests.map { (folder: FolderKey(folder: $0.folder), request: $0) }
         return (terminal + folders.flatMap { key in
-            work.requests(in: key.folder).map { (folder: key, request: $0) }
+            work.requests(in: key).map { (folder: key, request: $0) }
         })
         .filter { words.isEmpty || "\($0.request.title) \($0.request.kindWord)".lowercased().contains(words) }
+        .uniqued(by: \.request.id)
         .sorted { $0.request.askedAt < $1.request.askedAt }
     }
 
@@ -321,9 +322,10 @@ public enum SidebarSmartRow: String, CaseIterable, Hashable, Sendable {
         let words = query.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
         let terminal = work.laterTerminalRequests.map { (folder: FolderKey(folder: $0.folder), request: $0) }
         return (terminal + folders.flatMap { key in
-            work.laterRequests(in: key.folder).map { (folder: key, request: $0) }
+            work.laterRequests(in: key).map { (folder: key, request: $0) }
         })
         .filter { words.isEmpty || "\($0.request.title) \($0.request.kindWord)".lowercased().contains(words) }
+        .uniqued(by: \.request.id)
         .sorted { ($0.request.deferred?.until ?? .distantFuture, $0.request.askedAt)
             < ($1.request.deferred?.until ?? .distantFuture, $1.request.askedAt) }
     }
@@ -333,7 +335,7 @@ public enum SidebarSmartRow: String, CaseIterable, Hashable, Sendable {
     /// Later, as its request's row, and not in Needs You (#4234).
     @MainActor
     public static func askers(in work: AgentsModel, _ key: FolderKey) -> Set<UUID> {
-        Set(work.openRequests(in: key.folder).compactMap(\.askedBy))
+        Set(work.openRequests(in: key).compactMap(\.askedBy))
     }
 
     /// What one folder's requests change in Needs You's count and the badge (#3864): one for
@@ -347,7 +349,7 @@ public enum SidebarSmartRow: String, CaseIterable, Hashable, Sendable {
             guard let agent = work.agent(id), !pinned.contains(id) else { return false }
             return home(of: agent, in: work.group(of: agent), isPinned: false) == .needsYou
         }
-        return work.requests(in: key.folder).count - counted
+        return work.requests(in: key).count - counted
     }
 
     /// The pull requests waiting for the person's approval in the folders named, each with
@@ -394,5 +396,14 @@ public enum SidebarSmartRow: String, CaseIterable, Hashable, Sendable {
         return work.pinnedWorkflows(in: key.folder).compactMap { id in
             held.first { $0.workflowID == id && !$0.isArchived }
         }
+    }
+}
+
+extension Sequence {
+    /// The first of each key, in order (#8190): one row per request, however many folders
+    /// name it.
+    func uniqued<Key: Hashable>(by key: (Element) -> Key) -> [Element] {
+        var seen = Set<Key>()
+        return filter { seen.insert(key($0)).inserted }
     }
 }

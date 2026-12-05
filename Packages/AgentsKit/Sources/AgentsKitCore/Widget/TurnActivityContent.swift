@@ -207,9 +207,9 @@ public struct TurnActivityContent: Codable, Hashable, Sendable {
             let ended = max(agent.lastActivityAt, startedAt)
             // The docs' words for the reason (statuses.md), and the word says which kind:
             // Paused for a stop someone chose, else Unexpected stop.
-            if agent.state == .stopped || agent.endedReason?.summary != nil {
+            if agent.state == .stopped || agent.endingSummary != nil {
                 let paused = agent.endedReason.map(pausingReasons.contains) ?? false
-                return TurnActivityContent(phase: paused ? .paused : .failed, title: title, line: agent.endedReason?.summary,
+                return TurnActivityContent(phase: paused ? .paused : .failed, title: title, line: agent.endingSummary,
                                            startedAt: startedAt, endedAt: ended)
             }
             // The sidebars' rule (StatusShape): a clean end that still wants the person.

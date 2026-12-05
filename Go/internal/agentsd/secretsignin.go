@@ -52,7 +52,8 @@ func (d *Daemon) signInKey(runtimeID string) (wire.SecretSignInKey, error) {
 		if !secretIsSet(home, name) {
 			continue
 		}
-		if isSealedSecret(home, name) {
+		// The person's current setting counts, not only this copy's (#8298).
+		if d.secretAsksHere(home, name) {
 			out.Refused = append(out.Refused, name)
 			continue
 		}

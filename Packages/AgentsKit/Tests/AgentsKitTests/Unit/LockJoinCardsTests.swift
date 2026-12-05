@@ -2,7 +2,7 @@ import Foundation
 import Testing
 @testable import AgentsKitCore
 
-/// A signer's join cards (#6625): the loops CLI asked to join while the Mac window's connection
+/// A signer's join cards (#6625): the dragon CLI asked to join while the Mac window's connection
 /// to the control plane was down, and the window showed no card.
 @Suite("Lock join cards")
 struct LockJoinCardsTests {
@@ -11,7 +11,7 @@ struct LockJoinCardsTests {
 
     static func request(_ id: String, client: String = "6F1C2D3E-0000-4000-8000-0000000000CC", nonce: Data? = nil,
                         expires: Date = later) -> DaemonAPI.LockJoinRequest {
-        DaemonAPI.LockJoinRequest(request: id, client: client, name: "loops on a Mac", kind: .mac, key: Data([4]),
+        DaemonAPI.LockJoinRequest(request: id, client: client, name: "dragon on a Mac", kind: .mac, key: Data([4]),
                                   commitment: Data(repeating: 1, count: 32), expires: expires, nonce: nonce)
     }
 

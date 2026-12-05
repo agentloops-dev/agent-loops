@@ -370,6 +370,31 @@
       }
     },
     {
+      "name": "lineage/plan",
+      "x-capability": "lineage/1",
+      "tags": [
+        {
+          "name": "web"
+        }
+      ],
+      "paramStructure": "by-name",
+      "params": [
+        {
+          "name": "params",
+          "required": true,
+          "schema": {
+            "$ref": "schema/lineage.schema.json#/definitions/LineagePlanRequest"
+          }
+        }
+      ],
+      "result": {
+        "name": "result",
+        "schema": {
+          "$ref": "schema/lineage.schema.json#/definitions/LineagePlan"
+        }
+      }
+    },
+    {
       "name": "lineage/sessions",
       "x-capability": "lineage.sessions/1",
       "tags": [
@@ -1204,8 +1229,8 @@
       }
     },
     {
-      "name": "work/dismiss-lead",
-      "x-capability": "work.suggest-leads/1",
+      "name": "work/confirm-lead",
+      "x-capability": "work.lead-migration/1",
       "tags": [
         {
           "name": "web"
@@ -1217,14 +1242,14 @@
           "name": "params",
           "required": true,
           "schema": {
-            "$ref": "schema/reports.schema.json#/definitions/WorkDismissLeadRequest"
+            "$ref": "schema/reports.schema.json#/definitions/WorkConfirmLeadRequest"
           }
         }
       ],
       "result": {
         "name": "result",
         "schema": {
-          "$ref": "schema/forge.schema.json#/definitions/ForgeDone"
+          "$ref": "schema/reports.schema.json#/definitions/WorkLeadAnswer"
         }
       }
     },
@@ -1279,8 +1304,8 @@
       }
     },
     {
-      "name": "work/suggest-leads",
-      "x-capability": "work.suggest-leads/1",
+      "name": "work/lead",
+      "x-capability": "work.lead-targets/1",
       "tags": [
         {
           "name": "web"
@@ -1292,14 +1317,64 @@
           "name": "params",
           "required": true,
           "schema": {
-            "$ref": "schema/reports.schema.json#/definitions/WorkSuggestLeadsRequest"
+            "$ref": "schema/reports.schema.json#/definitions/WorkLeadRequest"
           }
         }
       ],
       "result": {
         "name": "result",
         "schema": {
-          "$ref": "schema/reports.schema.json#/definitions/WorkSuggestLeads"
+          "$ref": "schema/reports.schema.json#/definitions/WorkLeadAnswer"
+        }
+      }
+    },
+    {
+      "name": "work/set-issue-lead-autopilot",
+      "x-capability": "work.lead-migration/1",
+      "tags": [
+        {
+          "name": "web"
+        }
+      ],
+      "paramStructure": "by-name",
+      "params": [
+        {
+          "name": "params",
+          "required": true,
+          "schema": {
+            "$ref": "schema/reports.schema.json#/definitions/WorkSetIssueLeadAutopilotRequest"
+          }
+        }
+      ],
+      "result": {
+        "name": "result",
+        "schema": {
+          "$ref": "schema/reports.schema.json#/definitions/WorkLeadAnswer"
+        }
+      }
+    },
+    {
+      "name": "work/start-lead",
+      "x-capability": "work.lead-targets/1",
+      "tags": [
+        {
+          "name": "web"
+        }
+      ],
+      "paramStructure": "by-name",
+      "params": [
+        {
+          "name": "params",
+          "required": true,
+          "schema": {
+            "$ref": "schema/reports.schema.json#/definitions/WorkStartLeadRequest"
+          }
+        }
+      ],
+      "result": {
+        "name": "result",
+        "schema": {
+          "$ref": "schema/reports.schema.json#/definitions/WorkStartLead"
         }
       }
     },

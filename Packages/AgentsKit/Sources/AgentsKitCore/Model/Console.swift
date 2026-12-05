@@ -12,13 +12,15 @@ public extension DaemonAPI {
         public var reason: String
         public var loadPerCore: Double
         public var loadPerCore5: Double
-        public var pressureMemoryFullAvg60: Double
-        public var pressureIOFullAvg60: Double
+        /// Nil where the kernel has no PSI, as on macOS (#7365): not measured, not 0.
+        public var pressureMemoryFullAvg60: Double?
+        public var pressureIOFullAvg60: Double?
         public var memoryAvailableBytes: Double
         public var swapUsedPercent: Double
         public var heapInuseBytes: Double
         public var goroutines: Int64
-        public var openFiles: Int64
+        /// Nil where the platform does not count them, as on macOS (#7365).
+        public var openFiles: Int64?
         public var storeFiles: Int64
         public var storeBytes: Int64
         public var at: Date

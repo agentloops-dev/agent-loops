@@ -292,6 +292,59 @@ func TestAnOfferStillOnItsWayGoesBeforeItsWithdraw(t *testing.T) {
 	}
 }
 
+// A round that waits for its turn to tell the control plane does not hold the clients'
+// tells (#8459): while one offer is held on a slow uplink, the next round waits with
+// attentionMu free, so a card's record (showers) still reaches the clients.
+func TestAHeldOfferHoldsNoClientTell(t *testing.T) {
+	fakeRuntimes(t)
+	d, c := start(t, t.TempDir())
+	held, release := make(chan struct{}), make(chan struct{})
+	var once sync.Once
+	var heldTurn uint64 // the held round's turn: it sends with toldMu held
+	d.SetControl(func(method string, params any) {
+		if n, ok := params.(wire.AttentionNeed); ok && n.Need != nil {
+			once.Do(func() {
+				heldTurn = d.toldTurn
+				close(held)
+				select {
+				case <-release:
+				case <-afterLimit(t):
+				}
+			})
+		}
+	})
+	defer close(release)
+	one := listen(t, d)
+	k := cardKinds[0]
+	agent := k.start(t, c, 1, t.TempDir())
+	select {
+	case <-held:
+	case <-afterLimit(t):
+		t.Fatal("the card was never offered to the control plane")
+	}
+	second := make(chan struct{})
+	go func() { d.reconsider(); close(second) }()
+	// The second round has its turn and waits for the first; the clients' tells go on.
+	waitFor(t, "the second round's turn", func() bool {
+		d.attentionMu.Lock()
+		defer d.attentionMu.Unlock()
+		return d.toldNext > heldTurn+1
+	})
+	told := make(chan struct{})
+	go func() { d.showers(agent); close(told) }()
+	select {
+	case <-told:
+	case <-time.After(cardLimit): //nolint:forbidigo // the card's own limit
+		t.Fatalf("a client's tell waited for the held offer")
+	}
+	one.wait(t, "the client hears the "+k.name+" card", k.raised(agent))
+	select {
+	case <-second:
+		t.Fatal("the second round told before the first")
+	default:
+	}
+}
+
 func (k cardKind) offerBeforeWithdraw(t *testing.T) {
 	t.Helper()
 	fakeRuntimes(t)

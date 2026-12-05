@@ -50,7 +50,7 @@ struct WorkView: View {
         #endif
         .toolbar {
             // The Remote's item page has its own bar: ‹ Issues, ↑ ↓ and Open on GitHub (#4401).
-            if Self.history(place) {
+            if Self.history(place), !model.isOwnWindow {
                 ToolbarItemGroup(placement: Self.historyPlacement) {
                     Button { model.workHistory.back() } label: { Image(toolbarIcon: "chevron.left") }
                         .disabled(!model.workHistory.canGoBack)
@@ -71,7 +71,7 @@ struct WorkView: View {
     }
 
     /// The Remote's list has Back and Forward along Work's places; the Mac window's are its own,
-    /// along every page (#5784).
+    /// along every page (#5784), and so are a list's in a window of its own (#7255).
     private static func history(_ place: WorkPlace) -> Bool {
         #if os(iOS)
         place.ref == nil

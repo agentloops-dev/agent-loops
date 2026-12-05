@@ -276,18 +276,7 @@ final class ControlSettingsModel {
         return nil
     }
 
-    /// Delete on a failed make's row (#6078): the control plane drops the row and asks the
-    /// provider for nothing, since it made nothing.
-    func deleteFailedMake(_ provider: ProviderID, workspace: String) async {
-        await perform(DaemonAPI.Method.providersDeleteWorkspace,
-                      DaemonAPI.ProviderWorkspaceRequest(id: provider, workspace: workspace))
-    }
-
     // MARK: Making and deleting workspaces (US5)
-
-    /// Workspaces made here that install on their first boot, as `provider/workspace`, shown
-    /// as Joining… until their host joins and is linked.
-    private(set) var joiningWorkspaces: Set<String> = []
 
     /// The New Machine form and its starting values (#4634), or why it couldn’t be read.
     func workspaceOptions(_ provider: ProviderID?) async -> Result<DaemonAPI.ProviderOptions, WorkspaceRefusal> {
@@ -310,7 +299,6 @@ final class ControlSettingsModel {
                                              DaemonAPI.ProviderCreate(id: provider, name: name, options: options,
                                                                       clones: clones.isEmpty ? nil : clones),
                                              returning: DaemonAPI.ProviderCreated.self)
-            if made.joining { joiningWorkspaces.insert("\(provider.rawValue)/\(made.workspace.id)") }
             await refresh()
             return .success(made)
         } catch let error as JSONRPCError {
@@ -323,10 +311,6 @@ final class ControlSettingsModel {
     /// A refusal from the control plane, in the window's words.
     nonisolated static func refusal(_ error: any Error) -> String {
         (error as? JSONRPCError).map(HostProblem.controlRefusal) ?? "The control plane can’t be reached."
-    }
-
-    func isJoining(_ provider: ProviderID, _ workspace: DaemonAPI.MachineInfo) -> Bool {
-        workspace.host == nil && joiningWorkspaces.contains("\(provider.rawValue)/\(workspace.id)")
     }
 
     /// Links a server added from a workspace once it joins under `name` (Add as Host…).
@@ -344,13 +328,6 @@ final class ControlSettingsModel {
                                        DaemonAPI.MachineLink(host: host.id, provider: wanted.provider, workspace: wanted.workspace,
                                                              trust: wanted.trust))
         }
-    }
-
-    /// The unlinked hosts that may already be `workspace`, added by hand under its ssh alias
-    /// (#976): Add as Host… offers to link one instead.
-    func hostsThatMayBe(_ workspace: DaemonAPI.MachineInfo) -> [DaemonAPI.ControlMachine] {
-        guard workspace.host == nil else { return [] }
-        return hosts.filter { $0.workspace == nil && workspace.mayBe(hostNamed: $0.name) }
     }
 
     struct WorkspaceRefusal: Error {

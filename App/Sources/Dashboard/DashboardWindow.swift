@@ -14,9 +14,18 @@ enum DashboardWindowScene {
 struct DashboardWindow: View {
     @Environment(AppModel.self) private var model
     @Environment(\.openWindow) private var openWindow
+    /// What a row's cards reach for in the main window (`PermissionView` reads the frame and the
+    /// states, `ElicitationView` the requests). Here, none of it is drawn: the window has no
+    /// inspector. Without them, a waiting permission crashed the window (#8370).
+    @State private var frame = SidebarFrame()
+    @State private var states = SidebarStates()
+    @State private var requests = WindowRequests()
 
     var body: some View {
         DashboardView()
+            .environment(frame)
+            .environment(states)
+            .environment(requests)
             .paperGround()
             .windowFloor(width: 480, height: 360)
             .tint(Paper.accent)

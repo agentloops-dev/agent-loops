@@ -51,11 +51,13 @@ it and no port needs opening. See [Folders, hosts and worktrees](../explanation/
    unticked (see [Choose its folders](#choose-its-folders)). The server is listed under
    **Machines** in the sidebar, and has a heading of its own in the folders list.
 
-The host then installs each runtime that is working on this Mac, into
-`~/.agents-server/tools`, from the pins the control plane gives with the host
-(#1312). A runtime that is out of allowance, or that still needs a sign-in, is
-included. Setup then asks you to sign in on the new machine. When no online Mac
-answers, the host installs Claude and Codex. This takes about a minute and 500 MB
+The host then installs each runtime that is working on this Mac or that you have
+an account for on one of your online machines, into `~/.agents-server/tools`,
+from the pins the control plane gives with the host (#1312). A runtime that is
+out of allowance, or that still needs a sign-in, is included. One install serves
+each runtime, however many accounts it has. Setup then asks you to sign in on the
+new machine. When no online Mac answers, the default is Claude and Codex, and the
+host adds each other runtime you have an account for. This takes about a minute and 500 MB
 for Claude. Until it is done, **Runtimes** says each one is installing. You can
 still install another runtime later with **Install** under **Runtimes**. The
 server needs glibc 2.28 or later. Alpine (musl) can't run them.
@@ -67,15 +69,10 @@ needs an account sign-in. Open its link, sign in with an existing Grok Build sub
 account, type the code on that page, then click **Done** on the card. The sign-in stays on
 that machine. This setup flow does not read `XAI_API_KEY` or use an API key.
 
-### Sign OpenCode in during machine setup
+### Use OpenCode on a remote machine
 
-When **Sign-in** asks for OpenCode, run the command shown in that step in a terminal on the
-new machine. The command uses the installed OpenCode and the same data directory as Dragon Rider.
-Choose **OpenAI**, then **ChatGPT Pro/Plus (headless)**. Open the link that OpenCode shows,
-sign in with an existing ChatGPT Plus or Pro account, and enter the one-time code.
-
-When setup detects the sign-in, choose an OpenAI model when you start an OpenCode session.
-The sign-in stays on that machine. See [OpenCode's ChatGPT sign-in guide](https://opencode.ai/docs/providers/#chatgpt).
+OpenCode can run with its own models as soon as it is installed. Machine setup
+and OpenCode sessions do not require a ChatGPT sign-in.
 
 ### Set the machine up with one command
 
@@ -83,7 +80,7 @@ The sign-in stays on that machine. See [OpenCode's ChatGPT sign-in guide](https:
 
 1. **Install Agents:** puts this host in `~/.agents-server`, starts it (a systemd user service where there is systemd, else in the background) and waits until it has joined.
 2. **Compare digits:** the host joined with a code the control plane made for it.
-3. **Install runtimes** (each runtime that is working on this Mac, or each `--runtime <id>`) and **send projects**, at the same time. A remote machine installs only those runtimes, and every one of them, including one that is out of allowance or still needs a sign-in. Setup then asks you to sign in on the new machine. A named `--runtime` list is installed as given. When no online Mac answers, the remote machine installs Claude and Codex. For each `--project <folder>` on the machine, a script `.agents/setup.sh` in the project runs with `bash -e`, as the machine's user, in the folder, with `AGENTS_SETUP=1`, `AGENTS_PROJECT`, `AGENTS_MACHINE` and `AGENTS_FROM_POOL` (`1` with `--from-pool`) and no credentials, for up to 10 minutes. Its exit code is the result, and its last lines are shown when it fails. Write it so that it is safe to run again. Put its own checks (`command -v node`, a version) at its end, so that a check that fails makes the run fail. A failure is for that project only: the machine is still ready for others. One script runs at a time on a machine. See [the project’s set-up script](set-up-machines-with-scripts.md#the-projects-set-up-script) for when it runs after a session transfer.
+3. **Install runtimes** (each runtime that is working on this Mac or that you have an account for, or each `--runtime <id>`) and **send projects**, at the same time. A remote machine installs only those runtimes, and every one of them, including one that is out of allowance or still needs a sign-in. One install serves each runtime, however many accounts it has. Setup then asks you to sign in on the new machine. A named `--runtime` list is installed as given. When no online Mac answers, the default is Claude and Codex, and the remote machine adds each other runtime you have an account for. For each `--project <folder>` on the machine, a script `.agents/setup.sh` in the project runs with `bash -e`, as the machine's user, in the folder, with `AGENTS_SETUP=1`, `AGENTS_PROJECT`, `AGENTS_MACHINE` and `AGENTS_FROM_POOL` (`1` with `--from-pool`) and no credentials, for up to 10 minutes. Its exit code is the result, and its last lines are shown when it fails. Write it so that it is safe to run again. Put its own checks (`command -v node`, a version) at its end, so that a check that fails makes the run fail. A failure is for that project only: the machine is still ready for others. One script runs at a time on a machine. See [the project’s set-up script](set-up-machines-with-scripts.md#the-projects-set-up-script) for when it runs after a session transfer.
 4. **Smoke session** (step 8): Auto selects an eligible runtime on this machine at the Fast model level. If the runtime runs out of allowance, Auto starts the same check on another eligible runtime. The step passes when a runtime answers and finishes its turn. It shows the time to the first word and reports the cause of a failure within two minutes. It runs in the first project or, if there is no project, in a scratch project that setup removes at the end. Setup archives each session. `--no-smoke` omits this step.
 
 `--no-runtimes` is for a machine whose environment runs no sessions, such as a machine group's staging or production member (#8086). The machine joins and starts its host, and installs no runtime, toolset or MCP server; it has no sign-in or smoke step. `install.sh` takes it too (`sh -s -- --no-runtimes '<host code>'`). The control plane adds it by itself when it installs on a group member whose environment the organisation's **Session environments** leaves out.
@@ -255,10 +252,9 @@ A second Mac joins with a Mac code from Pair a Client…. Its window pairs and i
 ### Or add it from a machine provider
 
 If the server is a workspace of a provider you have added (a Docker container, a DigitalOcean
-droplet, a Codespace), open **Settings ▸ Machine Providers** and choose **Add as
-Host…** beside it. Add a Machine opens over ssh, with the address the provider gives already
-filled in. Once the server joins, it is linked to its workspace, so it can be started and
-stopped from Dragon Rider. See [Start workspaces from Dragon Rider](start-machines-from-agents.md).
+droplet, a Codespace), find it under **Machines** in the sidebar, grey and **Not joined**,
+and click it. Dragon Rider installs over the ssh address the provider gives. Once the server
+joins, it is linked to its workspace, so it can be started and stopped from Dragon Rider. See [Start workspaces from Dragon Rider](start-machines-from-agents.md).
 
 **New Machine…** on a provider's card has **Clone these folders**: git URLs, one a line.
 Once the new workspace joins, it clones each one, and they appear under its heading. A

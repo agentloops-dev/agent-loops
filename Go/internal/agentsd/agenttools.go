@@ -171,6 +171,50 @@ func (d *Daemon) askQuestion(id wire.UUID, args map[string]json.RawMessage) (str
 	return note, err
 }
 
+// needUserHelpPrefix starts the title of a need_user_help card (#8009), so Needs you says
+// the agent is blocked, not that it asks a question.
+const needUserHelpPrefix = "Needs help: "
+
+// helpStillOpen is what need_user_help says when the same request is open already: the
+// person has it, and a second card would only be a duplicate.
+const helpStillOpen = "That request for help is open already in Needs you. Your place is kept: end your turn. " +
+	"You'll be started again with the reply when they answer it. Do not ask again."
+
+// needUserHelp is need_user_help (#8009): the agent has tried what it can and needs a person.
+// It is ask_question's form, with the blocker as its title and the help needed as its one
+// free-text question, so it is the same Needs you card on every client, kept on disk past
+// the turn, and its reply comes back to this session. The same open request is not made
+// twice.
+func (d *Daemon) needUserHelp(id wire.UUID, args map[string]json.RawMessage) (string, error) {
+	blocker := strings.Join(strings.Fields(argString(args, "blocker")), " ")
+	help := strings.TrimSpace(argString(args, "help_needed"))
+	if blocker == "" || help == "" {
+		return "", Invalid("Nobody was asked: send a non-empty `blocker` and `help_needed`.")
+	}
+	title, prompt := needUserHelpPrefix+blocker, "Help needed: "+help
+	if d.helpAlreadyOpen(id, title, prompt) {
+		return helpStillOpen, nil
+	}
+	q, _ := json.Marshal([]map[string]string{{"id": "reply", "prompt": prompt}})
+	t, _ := json.Marshal(title)
+	return d.askQuestion(id, map[string]json.RawMessage{"title": t, "questions": q})
+}
+
+// helpAlreadyOpen is whether this agent has an open request with this title and question:
+// a retry of a need_user_help call, also after the host restarted.
+func (d *Daemon) helpAlreadyOpen(id wire.UUID, title, prompt string) bool {
+	for _, r := range d.listRequests(wire.RequestsListStateOpen, "") {
+		e := r.Detail.Elicitation
+		if r.AskedBy == nil || *r.AskedBy != id || e == nil || e.Message == nil || *e.Message != title || e.Mode.Form == nil {
+			continue
+		}
+		if ps := e.Mode.Form.Value.Properties; len(ps) == 1 && ps[0].Title != nil && *ps[0].Title == prompt {
+			return true
+		}
+	}
+	return false
+}
+
 // askForm is askQuestion, false when the form is left open at until (#4986); its answer
 // then goes to late when it is not nil (#4261), and as a prompt when it is.
 func (d *Daemon) askForm(id wire.UUID, args map[string]json.RawMessage, late func(note string), until time.Time) (string, bool, error) {

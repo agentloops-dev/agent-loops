@@ -75,7 +75,7 @@ something particular done.
   what order, and read or change what each value is on each runtime.
 - [Pick up a conversation started somewhere else](pick-up-a-conversation.md): carry on
   in Dragon Rider with one you began in Terminal, or delete one.
-- [Start or continue a session from a terminal](use-loops-in-a-terminal.md): the `loops`
+- [Start or continue a session from a terminal](use-dragon-in-a-terminal.md): the `dragon`
   command in the folder you are in, its cards, and print mode for scripts and CI.
 - [Answer a question or a permission request](answer-a-question.md): from the Mac, the
   iPhone or iPad, or a notification.

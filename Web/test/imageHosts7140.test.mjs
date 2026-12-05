@@ -28,7 +28,9 @@ test("only imageBlocked is blocked; a host that is not public has no Try Again",
   assert.deepEqual(answerOf(blocked("cdn.example.net", "pics.example.com")),
     { kind: "blocked", blocked: { host: "cdn.example.net", from: "pics.example.com" } });
   assert.equal(answerOf(new CallFailed(-32110, "intranet.example.com is on a private network")).again, false);
+  assert.equal(answerOf(new CallFailed(-32117, "pics.example.com says it is not there (404)")).again, false);
   assert.equal(answerOf(new CallFailed(-32000, "not there")).again, true);
+  assert.equal(m.showFull("graph.png", "pics.example.com"), "Show image graph.png from pics.example.com");
 });
 
 test("one Show accepts one host: a redirect is blocked again and names both", async () => {
@@ -98,6 +100,18 @@ test("an image that fails as it loads is its alternative text; after a press, wh
   page.show("https://pics.example.com/y.png");
   await tick();
   assert.deepEqual(page.phase("https://pics.example.com/y.png"), { kind: "failed", why: "it is not there (404)", again: true });
+});
+
+test("Refresh reads again an image that failed as it loaded (#7276)", async () => {
+  let up = false;
+  const page = new PageImages(async () => (up ? image : answerOf(new CallFailed(-32000, "pics.example.com was not found"))), async () => {});
+  page.load("https://pics.example.com/a.png", "m1");
+  await tick();
+  assert.equal(page.phase("https://pics.example.com/a.png").kind, "none");
+  up = true;
+  page.reload();
+  await tick();
+  assert.equal(page.phase("https://pics.example.com/a.png").kind, "image");
 });
 
 test("Remove takes the row out at once and puts it back where it was when the machine refuses", async () => {

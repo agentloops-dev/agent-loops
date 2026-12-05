@@ -20,7 +20,9 @@ func SeedFakeMachines(ctx context.Context, st store.Store, n int) error {
 	if err := r.Load(ctx); err != nil {
 		return err
 	}
-	platforms := []string{"darwin arm64", "linux aarch64", "linux x86_64", "windows x86_64"}
+	// The last two as a real Go host says them (#8195: "x86-64", with a hyphen) and as an
+	// unknown one would.
+	platforms := []string{"darwin arm64", "linux aarch64", "linux x86_64", "windows x86_64", "macOS arm64", "Linux x86-64", "Plan9"}
 	versions := []string{"0.9.0", "0.9.1", "0.10.0"}
 	impls := []string{"go", "go", "swift"}
 	for i := 1; i <= n; i++ {

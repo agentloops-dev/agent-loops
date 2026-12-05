@@ -42,10 +42,10 @@
 #                           control.agentloops.dev, with deploy/gcp/up.sh (#4712): the
 #                           release's image on a release tag, else built (--build: Go and Node
 #                           here, the image on the VM, so this Mac needs no Docker)
-#   ship.sh --install-cli   also put loops, the command-line client, on the PATH (#6559):
-#                           with the Mac install, ~/.local/bin/loops links to the installed
-#                           app's Contents/Helpers/loops, so it updates with the app; with
-#                           --no-mac, it builds loops here and copies it there
+#   ship.sh --install-cli   also put dragon, the command-line client, on the PATH (#6559):
+#                           with the Mac install, ~/.local/bin/dragon links to the installed
+#                           app's Contents/Helpers/dragon, so it updates with the app; with
+#                           --no-mac, it builds dragon here and copies it there
 #
 # The jobs name their app by bundle id only, so launchd can start them from any copy that
 # LaunchServices knows, such as an old Debug build in some checkout (#3451). launchd keeps
@@ -420,8 +420,8 @@ if (( BUILD )); then
     (( LINUX )) && run build-linux scripts/build-linux-agentsd.sh
     run build-host scripts/build-cache.sh xcodebuild -scheme AgentsHost -configuration $CONFIG -destination 'platform=macOS' -derivedDataPath build/DD-host $XFLAGS build
   elif (( INSTALL_CLI )); then
-    # No app to carry loops: build it alone, for both Mac architectures (#6559).
-    run build-loops scripts/go-github-mcp.sh --force loops
+    # No app to carry dragon: build it alone, for both Mac architectures (#6559).
+    run build-dragon scripts/go-github-mcp.sh --force dragon
   fi
   if (( DEVICES )); then
     # Xcode makes the Remote's profiles (the app, RemoteShare and their App Group) with an
@@ -509,27 +509,31 @@ else
   echo "leaving the Mac app where it is: no copy into Applications, no login-item restart"
 fi
 
-# loops on the PATH (#6559). With the Mac install it is a link into the installed app, which
-# the restart swaps in at the same path, so loops updates with the app.
+# dragon on the PATH (#6559). With the Mac install it is a link into the installed app, which
+# the restart swaps in at the same path, so dragon updates with the app.
 CLI_FAILED=0
 if (( INSTALL_CLI )); then
-  CLI_AT=$HOME/.local/bin/loops
+  CLI_AT=$HOME/.local/bin/dragon
   mkdir -p ${CLI_AT:h}
   if (( MAC )); then
-    if [[ -x "$LIVE/Dragon Rider.app/Contents/Helpers/loops" ]]; then
-      rm -f $CLI_AT && ln -s "$HOSTAPP_AT/Contents/Helpers/loops" $CLI_AT
-      echo "$(date +%T) linked $CLI_AT to $HOSTAPP_AT/Contents/Helpers/loops"
+    if [[ -x "$LIVE/Dragon Rider.app/Contents/Helpers/dragon" ]]; then
+      rm -f $CLI_AT && ln -s "$HOSTAPP_AT/Contents/Helpers/dragon" $CLI_AT
+      echo "$(date +%T) linked $CLI_AT to $HOSTAPP_AT/Contents/Helpers/dragon"
     else
       CLI_FAILED=1
-      echo "FAILED: install-cli: the app carries no loops (built with no Go?); see $LOGS/build-host.log" >&2
+      echo "FAILED: install-cli: the app carries no dragon (built with no Go?); see $LOGS/build-host.log" >&2
     fi
-  elif [[ -x $REPO/Go/out/helpers/loops ]]; then
+  elif [[ -x $REPO/Go/out/helpers/dragon ]]; then
     # A file, not a link: Go/out is written over by every build in this checkout.
-    rm -f $CLI_AT && install -m 755 $REPO/Go/out/helpers/loops $CLI_AT
+    rm -f $CLI_AT && install -m 755 $REPO/Go/out/helpers/dragon $CLI_AT
     echo "$(date +%T) installed $CLI_AT, built from $SHA"
   else
     CLI_FAILED=1
-    echo "FAILED: install-cli: no $REPO/Go/out/helpers/loops (no Go here, or --no-build with none built)" >&2
+    echo "FAILED: install-cli: no $REPO/Go/out/helpers/dragon (no Go here, or --no-build with none built)" >&2
+  fi
+  CLI_ALIAS=${CLI_AT:h}/loops
+  if (( ! CLI_FAILED )) && [[ ! -e $CLI_ALIAS && ! -L $CLI_ALIAS ]]; then
+    ln -s dragon "$CLI_ALIAS"
   fi
   if (( ! CLI_FAILED )) && [[ :$PATH: != *:${CLI_AT:h}:* ]]; then
     echo "note: ${CLI_AT:h} is not on PATH; add it in ~/.zprofile: export PATH=\"\$HOME/.local/bin:\$PATH\""

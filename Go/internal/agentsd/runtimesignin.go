@@ -13,6 +13,7 @@ import (
 	"regexp"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"github.com/agentloops-dev/agent-loops/Go/internal/agentsd/store"
@@ -65,6 +66,10 @@ type headlessSignIn struct {
 	done               chan struct{}
 	waitErr            error
 	stop               context.CancelFunc
+	// shown is closed when the link and code are found: the code's time starts then (#7989).
+	shown chan struct{}
+	// expired is set when the code's time ran out, before the sign-in is dropped (#7989).
+	expired atomic.Bool
 }
 
 // signInOutput is what a sign-in has printed, the last 64 KiB of it.
@@ -129,42 +134,75 @@ func headlessRuntime(id string) (*runtimeDef, error) {
 }
 
 // endHeadlessSignIn ends a sign-in when its time is up or it is stopped. Only the code's own
-// time gives a new card: a sign-in that fails at once must not loop.
-func (d *Daemon) endHeadlessSignIn(life context.Context, s *headlessSignIn) {
-	<-life.Done()
-	s.end()
-	d.dropHeadless(s)
-	if life.Err() == context.DeadlineExceeded && deviceCodeRuntime(s.runtimeID) {
-		d.replaceExpiredSignInCard(s.id, s.runtimeID)
+// time gives a new card: a sign-in that fails at once must not loop. The time starts when the
+// link and code are shown, not when the process starts: a slow start under load used up a
+// short code's time before it printed its link, and the replacement card never came (#7989).
+func (d *Daemon) endHeadlessSignIn(life context.Context, s *headlessSignIn, limit time.Duration) {
+	shown := s.shown
+	var expire <-chan time.Time
+	var timer *time.Timer
+	defer func() {
+		if timer != nil {
+			timer.Stop()
+		}
+	}()
+	for {
+		select {
+		case <-life.Done():
+			s.end()
+			d.dropHeadless(s)
+			return
+		case <-shown:
+			shown = nil
+			timer = time.NewTimer(limit)
+			expire = timer.C
+		case <-expire:
+			s.expired.Store(true)
+			s.end()
+			d.dropHeadless(s)
+			if deviceCodeRuntime(s.runtimeID) {
+				d.replaceExpiredSignInCard(s.id, s.runtimeID)
+			}
+			return
+		}
 	}
 }
 
 func (d *Daemon) startHeadlessSignIn(ctx context.Context, runtimeID string) (wire.RuntimeSignInStep, error) {
+	step, _, err := d.runHeadlessSignIn(ctx, runtimeID)
+	return step, err
+}
+
+// runHeadlessSignIn starts a runtime's sign-in and gives back its first step and the sign-in.
+func (d *Daemon) runHeadlessSignIn(ctx context.Context, runtimeID string) (wire.RuntimeSignInStep, *headlessSignIn, error) {
 	rt, err := headlessRuntime(runtimeID)
 	if err != nil {
-		return wire.RuntimeSignInStep{}, err
+		return wire.RuntimeSignInStep{}, nil, err
 	}
 	if err := noticeRefusal(d.orgPolicy(), runtimeID); err != nil {
-		return wire.RuntimeSignInStep{}, err
+		return wire.RuntimeSignInStep{}, nil, err
 	}
 	env, err := d.signInEnvironment(rt)
 	if err != nil {
-		return wire.RuntimeSignInStep{}, err
+		return wire.RuntimeSignInStep{}, nil, err
 	}
 	var args []string
-	if runtimeID == "claude" {
+	switch runtimeID {
+	case "claude":
 		args = []string{"setup-token"}
-	} else {
+	default:
 		args = []string{"login", "--device-auth"}
 	}
 	cmd, err := runtimeTool(runtimeID, env, args...)
 	if err != nil {
-		return wire.RuntimeSignInStep{}, err
+		return wire.RuntimeSignInStep{}, nil, err
 	}
 	d.stopHeadlessFor(runtimeID)
 
-	life, stop := context.WithTimeout(d.ctx, headlessSignInTime)
-	s := &headlessSignIn{id: newSignInID(), runtimeID: runtimeID, cmd: cmd, out: &signInOutput{}, done: make(chan struct{}), stop: stop}
+	limit := headlessSignInTime
+	life, stop := context.WithCancel(d.ctx)
+	s := &headlessSignIn{id: newSignInID(), runtimeID: runtimeID, cmd: cmd, out: &signInOutput{}, done: make(chan struct{}),
+		stop: stop, shown: make(chan struct{})}
 	if runtimeID == "claude" {
 		// Wide, so Ink does not break the link or the token over lines.
 		s.tty, err = pty.StartWithSize(cmd, &pty.Winsize{Rows: 50, Cols: 2000})
@@ -179,7 +217,7 @@ func (d *Daemon) startHeadlessSignIn(ctx context.Context, runtimeID string) (wir
 	}
 	if err != nil {
 		stop()
-		return wire.RuntimeSignInStep{}, &Error{Code: CodeRuntimeWillNotStart, Message: rt.Name + "'s sign-in did not start: " + err.Error()}
+		return wire.RuntimeSignInStep{}, nil, &Error{Code: CodeRuntimeWillNotStart, Message: rt.Name + "'s sign-in did not start: " + err.Error()}
 	}
 	d.goJob("runtime sign-in", func() {
 		err := cmd.Wait()
@@ -193,7 +231,7 @@ func (d *Daemon) startHeadlessSignIn(ctx context.Context, runtimeID string) (wir
 		s.waitErr = err
 		close(s.done)
 	})
-	d.goJob("runtime sign-in time", func() { d.endHeadlessSignIn(life, s) })
+	d.goJob("runtime sign-in time", func() { d.endHeadlessSignIn(life, s, limit) })
 	d.headlessMu.Lock()
 	if d.headless == nil {
 		d.headless = map[string]*headlessSignIn{}
@@ -227,9 +265,10 @@ func (d *Daemon) startHeadlessSignIn(ctx context.Context, runtimeID string) (wir
 	if !found {
 		s.end()
 		d.dropHeadless(s)
-		return wire.RuntimeSignInStep{}, &Error{Code: CodeServer, Message: rt.Name + " gave no link to sign in with" + lastLine(s.out.text())}
+		return wire.RuntimeSignInStep{}, nil, &Error{Code: CodeServer, Message: rt.Name + " gave no link to sign in with" + lastLine(s.out.text())}
 	}
-	return step, nil
+	close(s.shown)
+	return step, s, nil
 }
 
 func (d *Daemon) finishHeadlessSignIn(ctx context.Context, r wire.RuntimeSignInFinish) (wire.RuntimeStatus, error) {

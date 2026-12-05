@@ -196,6 +196,10 @@ struct RemoteSidebar: View {
                             HStack { Text(kind.title); Spacer() }
                                 .accessibilityHint(kind.sidebarHelp)
                                 .activityIcon(kind.sidebarIcon).appText(.supporting).paperTag(SidebarItem.work(kind))
+                                // Open in New Window on an iPad (#7255): the list, or selected, the page it shows now.
+                                .contextMenu {
+                                    SidebarWindowButton(kind: kind, selected: model.sidebarItem == .work(kind), model: model)
+                                }
                         }
                         // Work shown: its first list read ahead, so the page draws at once (#4930), and again when a
                         // machine joins or a folder is added (#6152).

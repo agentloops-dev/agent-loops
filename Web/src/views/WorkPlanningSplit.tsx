@@ -3,6 +3,7 @@
 // and the detail fills the rest; under 700 px the list fills the page, and a selection opens the
 // detail at full width with Back to the list. The description is the goal's intended outcome or
 // the lane's rationale, and the document is the rest of the file, so no prose shows twice.
+import type { ComponentChildren } from "preact";
 import { useEffect, useState } from "preact/hooks";
 import { describe } from "../model/errors";
 import { couldNotSetPriority, holdToggleWords, priorityChoices, priorityChoiceWords, priorityTitle } from "../model/forgeNextOrder";
@@ -28,6 +29,14 @@ export interface PlanningRecord {
   note?: string | undefined;
   /** The document as Docs names it (`<forge>:doc:<repo>#<path>`), which a relative link in it is read against (#8175). */
   docRef?: string | undefined;
+  /** Over the description (#8106): the lane lead card, its Last update and the members that left. */
+  head?: ComponentChildren;
+  /** After an issue row's tags (#8106): its issue lead. */
+  issueTail?: ((issue: WorkLaneIssue) => ComponentChildren) | undefined;
+  /** Under the issues (#8106): the members' next pages. */
+  more?: ComponentChildren;
+  /** The words for no issues; "No open issues" when absent. */
+  empty?: string | undefined;
 }
 
 export function readyLine(count: number): string {
@@ -44,10 +53,17 @@ export function planningLinks(docRef: string | undefined): PageLinks | undefined
   };
 }
 
-export function WorkPlanningSplit({ kind, records, edit }: { kind: "goals" | "lanes"; records: PlanningRecord[]; edit?: PlanningEdit }) {
-  const [selection, setSelection] = useState<string>();
-  // On a narrow page, whether the detail is open over the list.
-  const [opened, setOpened] = useState(false);
+export function WorkPlanningSplit({ kind, records, edit, initial }: {
+  kind: "goals" | "lanes"; records: PlanningRecord[]; edit?: PlanningEdit; initial?: string | undefined;
+}) {
+  const [selection, setSelection] = useState<string | undefined>(initial);
+  // On a narrow page, whether the detail is open over the list; a linked lane opens it.
+  const [opened, setOpened] = useState(initial !== undefined);
+  useEffect(() => {
+    if (initial === undefined) return;
+    setSelection(initial);
+    setOpened(true);
+  }, [initial]);
   const selected = records.find((record) => record.ref === selection) ?? records[0];
   const name = kind === "goals" ? "Goals" : "Lanes";
   return (
@@ -76,14 +92,16 @@ function PlanningDetail({ name, record, back, edit }: { name: string; record: Pl
         <Icon name="chevron-left" />{name}
       </button>
       <h2 id="work-planning-title">{record.title}</h2>
+      {record.head}
       {record.description && <div class="markdown work-planning-description">{renderMarkdown(record.description, undefined, undefined, undefined, planningLinks(record.docRef))}</div>}
       {record.document && <div class="markdown work-planning-document">{renderMarkdown(record.document, undefined, undefined, undefined, planningLinks(record.docRef))}</div>}
       <section class="work-planning-issues" aria-labelledby="work-planning-issues-title">
         <h3 id="work-planning-issues-title">Open issues</h3>
         {record.note && <p class="work-planning-note">{record.note}</p>}
         {record.issues.length === 0
-          ? <p class="work-planning-empty">No open issues</p>
-          : <ol>{record.issues.map((issue) => <PlanningIssue key={issue.ref} issue={issue} edit={edit} />)}</ol>}
+          ? <p class="work-planning-empty">{record.empty ?? "No open issues"}</p>
+          : <ol>{record.issues.map((issue) => <PlanningIssue key={issue.ref} issue={issue} edit={edit} tail={record.issueTail} />)}</ol>}
+        {record.more}
       </section>
     </article>
   );
@@ -91,7 +109,9 @@ function PlanningDetail({ name, record, back, edit }: { name: string; record: Pl
 
 /** An issue row's right-click menu (#8239), as Work ▸ Issues has (#6192): Priority (High, Medium, None, Low) and On hold. A
  * choice shows at once and writes with forge/priority or forge/hold; a failed write puts the old value back and says why. */
-function PlanningIssue({ issue, edit }: { issue: WorkLaneIssue; edit: PlanningEdit | undefined }) {
+export function PlanningIssue({ issue, edit, tail }: {
+  issue: WorkLaneIssue; edit: PlanningEdit | undefined; tail?: ((issue: WorkLaneIssue) => ComponentChildren) | undefined;
+}) {
   const [shown, setShown] = useState<{ priority: WorkLaneIssue["priority"]; onHold: boolean | undefined }>(
     { priority: issue.priority, onHold: issue.onHold });
   const [problem, setProblem] = useState<string>();
@@ -128,6 +148,7 @@ function PlanningIssue({ issue, edit }: { issue: WorkLaneIssue; edit: PlanningEd
         <PriorityChip priority={shown.priority} />
         <OnHoldChip onHold={shown.onHold} />
       </div>
+      {tail?.(issue)}
       {problem && <p class="work-planning-note" role="alert">{problem}</p>}
       {/* Its open sessions (#8027): the title and the state, as the Plan's lead line says them. */}
       {issue.sessions?.map((session) => (

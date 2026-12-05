@@ -222,18 +222,32 @@ func TestAReadHasSeveralPartsInFlight(t *testing.T) {
 func TestAnOlderMachineGetsOnePartAtATime(t *testing.T) {
 	t.Parallel()
 	here, there := partsMachines(t)
-	data := partsData()
-	link := &partsLink{there: there}
-	here.SetControlAsk(link.ask)
-	id, err := here.uploadThere(personSending, "devbox", outgoing(t, here, data).ID, nil)
+	// After the first part, the transfer needs three more parts to grow its window.
+	// A read needs one more because its last part always goes alone.
+	uploadData := make([]byte, 3*sendThereParts+1)
+	_, _ = rand.Read(uploadData)
+	uploadLink := &partsLink{there: there}
+	here.SetControlAsk(uploadLink.ask)
+	id, err := here.uploadThere(personSending, "devbox", outgoing(t, here, uploadData).ID, nil)
 	must(t, err)
-	read := store.NewUUID()
-	must(t, here.readThere(personSending, "devbox", outgoing(t, there, data), read, nil))
-	if !bytes.Equal(uploaded(t, there, id), data) || !bytes.Equal(uploaded(t, here, read), data) {
-		t.Fatal("what came is not what went")
+	if !bytes.Equal(uploaded(t, there, id), uploadData) {
+		t.Fatal("uploaded data differs from the source")
 	}
-	if link.most != 1 || !slices.IsSorted(link.ended[:9]) || !slices.IsSorted(link.ended[9:]) {
-		t.Fatalf("%d in flight, %v", link.most, link.ended)
+	if want := []int64{0, sendThereParts, 2 * sendThereParts, 3 * sendThereParts}; uploadLink.most != 1 || !slices.Equal(uploadLink.ended, want) {
+		t.Fatalf("upload had %d parts in flight and finished at offsets %v", uploadLink.most, uploadLink.ended)
+	}
+
+	readData := make([]byte, 4*sendPartSize+1)
+	_, _ = rand.Read(readData)
+	readLink := &partsLink{there: there}
+	here.SetControlAsk(readLink.ask)
+	read := store.NewUUID()
+	must(t, here.readThere(personSending, "devbox", outgoing(t, there, readData), read, nil))
+	if !bytes.Equal(uploaded(t, here, read), readData) {
+		t.Fatal("read data differs from the source")
+	}
+	if want := []int64{0, sendPartSize, 2 * sendPartSize, 3 * sendPartSize, 4 * sendPartSize}; readLink.most != 1 || !slices.Equal(readLink.ended, want) {
+		t.Fatalf("read had %d parts in flight and finished at offsets %v", readLink.most, readLink.ended)
 	}
 }
 

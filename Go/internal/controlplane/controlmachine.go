@@ -8,6 +8,7 @@ import (
 	"time"
 
 	"github.com/agentloops-dev/agent-loops/Go/internal/controlplane/records"
+	"github.com/agentloops-dev/agent-loops/Go/wire"
 )
 
 // controlMachine is the id of the machine record of the machine this copy runs on (#6609),
@@ -55,6 +56,8 @@ func (s *Service) ensureControlMachine(ctx context.Context) error {
 	mid := s.cfg.MachineID
 	record := records.MachineRecord{ID: controlMachineHostID(), Name: s.cfg.Name, Platform: controlPlatform(),
 		Version: s.cfg.Version, MachineID: &mid, Roles: []string{records.RoleControl}}
+	goos, goarch := wire.MachineOS(runtime.GOOS), wire.MachineArch(runtime.GOARCH)
+	record.SetOSArch(&goos, &goarch)
 	if s.records.Host(record.ID) != nil {
 		// A host on another machine took the id: this one has its own.
 		record.ID = records.NewHostID()

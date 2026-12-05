@@ -3,7 +3,7 @@
 // first, with Source and Unread filters; a conversation's page from messages/read, with a reply field
 // (messages/reply, #4345) when its connector can send. Its text is outside content: drawn as Markdown
 // by renderMarkdown, which draws no HTML, fetches no image and follows only http, https and mailto links.
-import { signal, useSignal } from "@preact/signals";
+import { batch, signal, useSignal } from "@preact/signals";
 import { useEffect, useRef } from "preact/hooks";
 import type { MessagingMessage } from "../protocol/generated";
 import type { Store } from "../model/store";
@@ -13,12 +13,13 @@ import { hostAnswers } from "../model/capabilities";
 import { channelName } from "../model/channelLinks";
 import { ago } from "../model/connectorSetup";
 import {
-  hasUnread, hostConversationsOf, inThread, lastConsequence, leaveThread, markAllHelp, markAllRead, markedRead, markingAllRead, markProblems, mergeConversations, mostPagesToFind,
+  hasUnread, hostConversationsOf, inThread, lastConsequence, leaveThread, markAllHelp, markAllRead, markedRead, markingAllRead, markProblems, mergeConversations, mostPagesToFind, shownRow,
   messagesStatusLine, unreadTotal, messagesProblems, messagesSources, nextConversation, nextHelp, nextRow, noConnector, noConnectorIn,
   noConversations, noMachine, noMessages, noUnread, outside, replyInThread, replyLabel, replyPlaceholder, replyText, send, senderName,
   sending, sentAs, setUp, sourceGlyph, unreadWords, type HostConversations, type MessagesRow,
 } from "../model/messages";
 import { go, routeHash } from "../route";
+import { useReadWhenUp } from "../model/linkReads";
 import { pageFooterState } from "../model/workFooter";
 import { PlaceholderRows, RefreshButton, WorkFooter } from "./WorkParts";
 import { renderMarkdown } from "../render/markdown";
@@ -29,6 +30,9 @@ const lists = signal<HostConversations[] | null>(null);
 const source = signal("");
 const unreadOnly = signal(false);
 const asked = signal(0);
+/** A read of the list runs, and when the last one ended (#7095): the footer says Loading…, Updating… and how old it is. */
+const listReading = signal(false);
+const listReadAt = signal<number | undefined>(undefined);
 /** Goes up each time a conversation or all of them were marked read (#5137), so the grey line reads its count again. */
 const marked = signal(0);
 const markingAll = signal(false);
@@ -73,28 +77,22 @@ async function readLists(store: Store, cursor?: string, into: HostConversations[
   }
 }
 
+/** The read itself failed: the list has only the control plane's line, and is no newer than before. */
+const controlFailed = (l: readonly HostConversations[]) => l.some((h) => h.host === "" && h.problem);
+
 /** A read's answer drawn, while no newer read started. */
 const take = (got: ConversationsPage) => { nextCursor.value = got.cursor; lists.value = got.lists; };
 
 /** Reads the lists when the machines or the Unread filter change, or on Refresh. */
 function useLists(store: Store) {
   // A new tab knows its machines from this browser's copy before its link is open and its lock is read (#5482): it reads
-  // once the link is open, and again once it is in the lock, when it can ask the machines itself.
-  const up = useSignal(store.link.state.kind === "open");
-  useEffect(() => {
-    const opened = () => { if (store.link.state.kind === "open") up.value = true; };
-    opened();
-    const stop = store.link.onState(opened);
-    return () => { stop(); };
-  }, [store]);
+  // once the link is open, and again once it is in the lock, when it can ask the machines itself (#7056).
   const hostKey = messagesHosts(store).map((h) => h.id).join(",");
-  useEffect(() => {
-    let current = true;
-    lists.value = null;
-    if (!up.value) return;
-    void readLists(store).then((got) => { if (current) take(got); });
-    return () => { current = false; };
-  }, [hostKey, asked.value, unreadOnly.value, up.value, store.machineLock.device.value.kind]);
+  useReadWhenUp(store, `${hostKey}|${asked.value}|${unreadOnly.value}`, {
+    read: () => { listReading.value = true; return readLists(store); },
+    take: (got) => { batch(() => { take(got); if (!controlFailed(got.lists)) listReadAt.value = Date.now(); listReading.value = false; }); },
+    clear: () => { lists.value = null; },
+  });
 }
 
 /** How often the grey line is read again: the count asks every messaging connector over MCP. */
@@ -145,7 +143,7 @@ export function MessagesList({ store }: { store: Store }) {
   };
 
   return (
-    <div class="work-list messages-list">
+    <div class="work-list messages-list work-footed">
       <MessagesStatusLine store={store} />
       <div class="work-filters" role="group" aria-label="Filters">
         <label>Source <select value={source.value} onChange={(e) => { source.value = (e.target as HTMLSelectElement).value; }}>
@@ -179,6 +177,8 @@ export function MessagesList({ store }: { store: Store }) {
             <button type="button" class="link" disabled={more.value} onClick={() => { void loadMore(); }}>{more.value ? "Loading…" : "More"}</button>
           )}
         </>}
+      {/* How old the list is (#7095). */}
+      {hosts.length > 0 && <WorkFooter state={pageFooterState(l !== null, listReading.value, false, [])} at={listReadAt.value} />}
     </div>
   );
 }
@@ -220,11 +220,16 @@ export function ConversationPage({ store, conversationKey }: { store: Store; con
   const busy = useSignal(false);
   const sendProblem = useSignal<string | null>(null);
   const l = lists.value;
-  const row = l ? mergeConversations(l).find((r) => r.key === conversationKey) : undefined;
+  const found = l ? mergeConversations(l).find((r) => r.key === conversationKey) : undefined;
   // A new tab on a conversation past the first page (#5482) reads further pages, a few at most, until it has it.
   const pages = useSignal(1);
   const finding = useSignal(false);
-  const looking = l !== null && !row && nextCursor.value !== undefined && pages.value < mostPagesToFind;
+  const looking = l !== null && !found && nextCursor.value !== undefined && pages.value < mostPagesToFind;
+  // While the list is read again (the machines changed, #7096), the page keeps the row it showed, and so its messages.
+  const before = useRef<MessagesRow | undefined>(undefined);
+  const rereading = l === null || looking || finding.value;
+  const row = shownRow(found, before.current, conversationKey, rereading);
+  before.current = row;
   useEffect(() => {
     if (!looking) return;
     pages.value++;
@@ -289,8 +294,8 @@ export function ConversationPage({ store, conversationKey }: { store: Store; con
   const refresh = () => { void read(false); };
   useEffect(() => { messages.value = null; problem.value = null; readAt.value = undefined; loading.value = false; void read(false); }, [row?.key, row?.host]);
 
-  if (l === null || looking || finding.value) return <PlaceholderRows count={4} />;
-  const problems = row ? [] : messagesProblems(l);
+  if (!row && rereading) return <PlaceholderRows count={4} />;
+  const problems = row || l === null ? [] : messagesProblems(l);
   if (problems.length > 0) return (
     <>
       {problems.map((p) => <p key={p} class="hint">{p}</p>)}

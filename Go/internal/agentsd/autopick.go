@@ -105,7 +105,7 @@ func (d *Daemon) autoOrder(s wire.AutoSettings) []string {
 }
 
 // autoLevels is the levels a start asks for, with the defaults Auto uses for a value not
-// given: Balanced, and the effective permissionMode rule (#2957, FR-008), else Ask.
+// given: Balanced, and the effective permissionMode rule (#2957, FR-008), else Approve for me (#8294).
 func (d *Daemon) autoLevels(l *wire.Levels) wire.Levels {
 	out := wire.Levels{}
 	if l != nil {
@@ -116,7 +116,7 @@ func (d *Daemon) autoLevels(l *wire.Levels) wire.Levels {
 		out.Model = &m
 	}
 	if out.Permission == nil {
-		p := wire.PermissionLevelAsk
+		p := wire.PermissionLevelApproveForMe
 		if v, _, ok := d.effectivePermissionMode(); ok {
 			p = v
 		}
@@ -400,7 +400,7 @@ func drawAutoCandidate(candidates []autoCandidate, draw func(int64) int64) autoC
 	panic("Auto draw outside the weight interval")
 }
 
-// setSmokeModel keeps the OpenCode smoke prompt on the provider set up in step 7.
+// setSmokeModel keeps the OpenCode smoke prompt on OpenCode’s own models.
 func (d *Daemon) setSmokeModel(rt *runtimeDef, cwd wire.URL, smoke bool, native *wire.NativeSetting) string {
 	if !smoke || rt.ID != "opencode" {
 		return ""
@@ -412,7 +412,7 @@ func (d *Daemon) setSmokeModel(rt *runtimeDef, cwd wire.URL, smoke bool, native 
 	}
 	model := hostsetup.OpenCodeSmokeModel(offers)
 	if model == nil {
-		return "offers no OpenAI model. Check its ChatGPT sign-in on this machine"
+		return "offers none of its own models"
 	}
 	if native.Options == nil {
 		native.Options = map[string]wire.JSONValue{}

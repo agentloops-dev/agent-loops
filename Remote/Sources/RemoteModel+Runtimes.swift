@@ -85,9 +85,12 @@ extension RemoteModel {
 
     func refreshServerRuntimes(_ host: MachineRef) async {
         guard let other = otherHosts[host] else { return }
+        let read = runtimeReads.ask(host)
         do {
             let listed = try await other.call(DaemonAPI.Method.runtimesList, Optional<String>.none,
                                               returning: [RuntimeStatus].self)
+            // An older read answered after a newer one is dropped (#8012).
+            guard runtimeReads.keeps(read, for: host) else { return }
             serverRuntimes[host] = RuntimeCatalog.sortedByName(listed)
             runtimesFailure[host] = nil
         } catch {

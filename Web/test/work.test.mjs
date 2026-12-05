@@ -448,6 +448,7 @@ test("a list is read again when a machine's folder is added or goes, not for ano
     hosts: { value: [{ id: "mac", state: "online" }, { id: "box", state: "offline" }] },
     has: () => true,
     folders: { value: {} },
+    readsUp: { value: "1|member" },
   };
   const before = lists.askKey(store, l);
   store.folders = { value: { mac: [folder("file:///work/shop")] } };
@@ -457,6 +458,9 @@ test("a list is read again when a machine's folder is added or goes, not for ano
   assert.equal(lists.askKey(store, l), added, "an archived folder, or one on a machine not asked, reads nothing again");
   store.folders = { value: {} };
   assert.equal(lists.askKey(store, l), before);
+  // A list read before the link was open is read again once it is (#7056).
+  store.readsUp = { value: "2|member" };
+  assert.notEqual(lists.askKey(store, l), before, "the link opened again: the list is read again");
 });
 
 // The issue page's words (#4402), as WorkItemPage's on the window (#4400).

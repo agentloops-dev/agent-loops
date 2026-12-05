@@ -13,6 +13,26 @@ import { timeWords } from "./time";
 import { costWords, spent } from "./value";
 import { shortAge, shortRef } from "./work";
 import { sessionIdOf } from "../protocol/ref";
+import { CallFailed, methodNotFound } from "./errors";
+import type { Caller } from "../protocol/methods";
+
+/** Read lineage once for the whole plan. An older host needs the two reads per child. */
+export async function readPlanLineage(link: Caller, nodes: LineageNode[], host: string, current: () => boolean) {
+  if (nodes.length === 0) return [];
+  try {
+    const answer = await link.call("lineage/plan", { nodes }, host);
+    return answer.children.map(({ cost, links }) => ({ ref: cost.node.ref, cost, links }));
+  } catch (error) {
+    if (!(error instanceof CallFailed && error.code === methodNotFound) || !current()) return [];
+  }
+  return Promise.all(nodes.map(async (node) => {
+    const [cost, walk] = await Promise.all([
+      link.call("lineage/cost", { node }, host).catch(() => undefined),
+      link.call("lineage/walk", { node }, host).catch(() => undefined),
+    ]);
+    return { ref: node.ref, cost, links: walk?.links ?? [] };
+  }));
+}
 
 /** A child's mark: closed; a lane runs or a PR is open; a question waits or a check failed; waiting
  * for its step; blocked by an open issue outside the plan. In the Work look (#4418) it is a glyph in

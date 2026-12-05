@@ -1,6 +1,7 @@
 package store
 
 import (
+	"errors"
 	"os"
 	"path/filepath"
 	"strings"
@@ -16,9 +17,20 @@ type folderSize struct {
 	Settled bool
 }
 
+// ErrStopped is a size count that its pace stopped: nothing it counted is kept.
+var ErrStopped = errors.New("store: the size count was stopped")
+
 // Stats counts regular files and their bytes, including lock files. It also
 // saves the listing and size indexes on the control plane's size cadence.
 func (f *Folder) Stats() (int64, int64, error) {
+	return f.StatsPaced(nil)
+}
+
+// StatsPaced is Stats, with pace told after each folder how many entries it stat'ed or
+// read there (#8415). It can wait, so a large store is counted in batches; false stops the
+// count with ErrStopped, and the sizes and the checkpoint stay as they were. The checkpoint
+// is written only when the indexes changed since it was last read or written.
+func (f *Folder) StatsPaced(pace func(touched int) bool) (int64, int64, error) {
 	f.loadCheckpoint.Do(f.readCheckpoint)
 	f.statsMu.Lock()
 	defer f.statsMu.Unlock()
@@ -44,26 +56,44 @@ func (f *Folder) Stats() (int64, int64, error) {
 	if err != nil {
 		return 0, 0, err
 	}
-	next := make(map[string]folderSize, len(f.sizes))
-	files, size, err := f.sizeTree("", fileStamp(info), next)
+	w := sizeWalk{next: make(map[string]folderSize, len(f.sizes)), pace: pace}
+	files, size, err := f.sizeTree("", fileStamp(info), &w)
 	if err == nil {
-		f.sizes = next
-		f.writeCheckpoint(cacheDir)
+		changed := w.scanned || len(w.next) != len(f.sizes)
+		f.sizes = w.next
+		if changed || !f.checkpointCurrent() {
+			f.writeCheckpoint(cacheDir)
+		}
 	}
 	return files, size, err
 }
 
-func (f *Folder) sizeTree(rel string, st stamp, next map[string]folderSize) (int64, int64, error) {
+// sizeWalk is one Stats pass: the sizes it found, whether it scanned any folder again, and
+// its pace.
+type sizeWalk struct {
+	next    map[string]folderSize
+	scanned bool
+	pace    func(touched int) bool
+}
+
+func (f *Folder) sizeTree(rel string, st stamp, w *sizeWalk) (int64, int64, error) {
 	dir := filepath.Join(f.Root, filepath.FromSlash(rel))
 	entry, ok := f.sizes[rel]
+	touched := len(entry.Folders)
 	if !ok || !entry.Settled || entry.Stamp != st {
+		before := f.sizeFileStats
 		var err error
 		entry, err = f.scanSize(rel, dir, st)
 		if err != nil {
 			return entry.Files, entry.Bytes, err
 		}
+		w.scanned = true
+		touched = 1 + f.sizeFileStats - before + len(entry.Folders)
 	}
-	next[rel] = entry
+	w.next[rel] = entry
+	if w.pace != nil && !w.pace(touched) {
+		return 0, 0, ErrStopped
+	}
 	files, size := entry.Files, entry.Bytes
 	for _, name := range entry.Folders {
 		child, err := os.Lstat(filepath.Join(dir, name))
@@ -75,7 +105,7 @@ func (f *Folder) sizeTree(rel string, st stamp, next map[string]folderSize) (int
 			size += child.Size()
 		}
 		if child.IsDir() {
-			n, b, err := f.sizeTree(join(rel, name), fileStamp(child), next)
+			n, b, err := f.sizeTree(join(rel, name), fileStamp(child), w)
 			files += n
 			size += b
 			if err != nil {

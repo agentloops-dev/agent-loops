@@ -301,3 +301,65 @@ func TestDismissingAFormLeavesTheReplyToTheNextMessage(t *testing.T) {
 		t.Fatalf("%+v", got)
 	}
 }
+
+// need_user_help (#8009): a blocked agent's one Needs you card, with the blocker and the
+// help needed, kept past the turn; the same call again makes no second card, and the reply
+// comes to the same session.
+func TestABlockedAgentAsksForHelp(t *testing.T) {
+	fakeRuntimes(t)
+	_, left := formHolds(t)
+	left() // the call must outlast its hold
+	d, c := start(t, t.TempDir())
+	defer d.Shutdown()
+	a := seeded(t, d, t.TempDir(), func(a *wire.Agent) { a.State, a.EndedReason = wire.AgentStateRunning, nil })
+	m := appClient(t, d, a.ID)
+	m.post("initialize", map[string]any{}, 1)
+	if text, isErr := m.tool(2, "need_user_help", map[string]any{"blocker": "  "}); !isErr ||
+		text != "Nobody was asked: send a non-empty `blocker` and `help_needed`." {
+		t.Fatal(text)
+	}
+	l := d.live(a.ID)
+	l.mu.Lock()
+	l.inTurn = true
+	l.mu.Unlock()
+	help := map[string]any{"blocker": "The build fails\nwith a signing error I cannot read.",
+		"help_needed": "Look at the Keychain prompt on the Mac and say what it asks."}
+	if text, isErr := m.tool(3, "need_user_help", help); isErr || text != formStillOpen {
+		t.Fatal(text)
+	}
+	if text, isErr := m.tool(4, "need_user_help", help); isErr || text != helpStillOpen {
+		t.Fatal(text)
+	}
+	l.closeForms(false) // the turn stops
+	l.mu.Lock()
+	l.inTurn = false
+	l.mu.Unlock()
+	var open []wire.Request
+	for _, r := range d.listRequests(wire.RequestsListStateOpen, "") {
+		if r.AskedBy != nil && *r.AskedBy == a.ID {
+			open = append(open, r)
+		}
+	}
+	if len(open) != 1 || open[0].Title != "Needs help: The build fails with a signing error I cannot read." ||
+		*open[0].Detail.Elicitation.Mode.Form.Value.Properties[0].Title != "Help needed: Look at the Keychain prompt on the Mac and say what it asks." {
+		t.Fatalf("%+v", open)
+	}
+	var pending []wire.ElicitationRequest
+	mustUnmarshal(t, c.call(t, 1, "elicitations/pending", nil), &pending)
+	if len(pending) != 1 {
+		t.Fatalf("%+v", pending)
+	}
+	c.call(t, 2, "elicitations/answer", map[string]any{"requestID": pending[0].ID, "action": "accept",
+		"content": map[string]any{"reply": "It asks for the login password; I typed it."}})
+	waitFor(t, "the reply in its chat", func() bool {
+		for _, m := range userMessages(d, a.ID) {
+			if strings.Contains(m, "It asks for the login password; I typed it.") {
+				return true
+			}
+		}
+		return false
+	})
+	if rs := d.listRequests(wire.RequestsListStateOpen, ""); len(rs) != 0 {
+		t.Fatalf("the request is still open: %+v", rs)
+	}
+}

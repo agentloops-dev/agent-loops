@@ -168,7 +168,20 @@ public struct Agent: Codable, Hashable, Sendable, Identifiable {
     /// so no two clocks are ever compared.
     public var reportSeenAt: Date?
     public var endedReason: EndedReason?
+    /// What the runtime said when its error ended the turn (#8308), beside
+    /// `.runtimeError`: "Authentication required". `nil` when it said nothing readable.
+    public var endedMessage: String?
     public var archivedReason: ArchivedReason?
+
+    /// Why it stopped, in the summary's words: `EndedReason.summary`, except that a runtime
+    /// error says what the runtime said, "Runtime error: Authentication required" (#8308).
+    public var endingSummary: String? {
+        if endedReason == .runtimeError,
+           let said = endedMessage?.trimmingCharacters(in: .whitespacesAndNewlines), !said.isEmpty {
+            return "Runtime error: " + said
+        }
+        return endedReason?.summary
+    }
 
     /// The workflow that started or resumed this agent, if one did. What lets the agent
     /// list say where an agent nobody typed for came from.
@@ -277,6 +290,12 @@ public struct Agent: Codable, Hashable, Sendable, Identifiable {
     /// Why the next turn is waiting on project capacity.
     public var capacityWait: String? {
         unknownFields["capacityWait"]?.stringValue
+    }
+    /// Its next turn waits for a place that project admission refused it (#8418): the
+    /// turn runs by itself when one is free, so it is Waiting, not Done or Paused. Set
+    /// between turns only; a stop clears `capacityWait`.
+    public var isWaitingForPlace: Bool {
+        capacityWait != nil && (state == .finished || state == .stopped)
     }
     /// The session this one was branched from at one of its prompts (#1658). Until it has a
     /// conversation of its own, its runtime reads the record it was given ahead of its
@@ -388,6 +407,7 @@ public struct Agent: Codable, Hashable, Sendable, Identifiable {
         isMuted = (try? c.decodeIfPresent(Bool.self, forKey: .isMuted)) ?? false
         reportSeenAt = try c.decodeIfPresent(Date.self, forKey: .reportSeenAt)
         endedReason = try c.decodeIfPresent(EndedReason.self, forKey: .endedReason)
+        endedMessage = try c.decodeIfPresent(String.self, forKey: .endedMessage)
         // A state we have never heard of, and no reason beside it, is an ending
         // nothing vouched for. Only when there is no reason: a newer build that wrote
         // `maxTokens` beside a state of its own said something this build understands,
@@ -533,6 +553,7 @@ public struct Agent: Codable, Hashable, Sendable, Identifiable {
         if isMuted { try c.encode(isMuted, forKey: .isMuted) }
         try c.encodeIfPresent(reportSeenAt, forKey: .reportSeenAt)
         try c.encodeIfPresent(endedReason, forKey: .endedReason)
+        try c.encodeIfPresent(endedMessage, forKey: .endedMessage)
         try c.encodeIfPresent(archivedReason, forKey: .archivedReason)
         try c.encodeIfPresent(usage, forKey: .usage)
         try c.encodeIfPresent(lastTurnUsage, forKey: .lastTurnUsage)
@@ -611,7 +632,7 @@ public struct Agent: Codable, Hashable, Sendable, Identifiable {
         case worksOn, refsRevision, unresolvedRefs
         case id, revision, runtimeID, cwd, title, labels, state, runtimeSessionID, runtimeKeepsCopy, startOptions
         case advertisedOptions, availableCommands, createdAt, lastActivityAt, browserUsedAt, isUnread, isMuted, reportSeenAt
-        case endedReason, archivedReason
+        case endedReason, endedMessage, archivedReason
         case usage, lastTurnUsage, costToDate, costCeiling, tokensToDate, tokenCeiling, plans, additionalDirectories, mcpServers
         case queuedPrompts, suggestedPrompts
         case startedByWorkflow, startedByRun, startedByAgent, parent, chainDepth, eventWait, startRequestID
@@ -676,6 +697,7 @@ public struct Agent: Codable, Hashable, Sendable, Identifiable {
                 isMuted: Bool = false,
                 reportSeenAt: Date? = nil,
                 endedReason: EndedReason? = nil,
+                endedMessage: String? = nil,
                 archivedReason: Agent.ArchivedReason? = nil,
                 usage: Usage? = nil,
                 lastTurnUsage: TurnUsage? = nil,
@@ -721,6 +743,7 @@ public struct Agent: Codable, Hashable, Sendable, Identifiable {
         self.isMuted = isMuted
         self.reportSeenAt = reportSeenAt
         self.endedReason = endedReason
+        self.endedMessage = endedMessage
         self.archivedReason = archivedReason
         self.usage = usage
         self.lastTurnUsage = lastTurnUsage

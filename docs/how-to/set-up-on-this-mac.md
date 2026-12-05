@@ -48,10 +48,10 @@ plane on this Mac is an option for a person who wants nothing remote.
      starts them;
    - joins this Mac's host to the control plane;
    - pairs the window with the control plane;
-   - links the `loops` command to `~/.local/bin/loops`, with no administrator password. It
+   - links the `dragon` command to `~/.local/bin/dragon`, with no administrator password. It
      does not edit your shell's files. When the link fails, set-up continues, and you can
      install it later in **Settings ▸ Machines ▸ This Mac ▸ Command line** (see
-     [Start or continue a session from a terminal](use-loops-in-a-terminal.md)).
+     [Start or continue a session from a terminal](use-dragon-in-a-terminal.md)).
 
    You copy and paste no code, and you can type at once. A line shows under the box only
    when a step is slow or fails.

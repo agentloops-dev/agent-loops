@@ -21,9 +21,20 @@ final class MachineGroupsModel {
     /// The groups whose members are read again now, and those changed again while that read ran.
     private var rereading: Set<String> = []
     private var changedAgain: Set<String> = []
+    /// The members each group's page shows (#8128): one install state, a name search, or both.
+    /// The control plane filters before it pages, so a filter finds members past the first page.
+    private(set) var filters: [String: MemberFilter] = [:]
     /// A refused edit (#7972 "recovery for failed edits"): the group's page says it, with what
     /// was asked, until the person looks at the group again.
     private(set) var conflict: Conflict?
+
+    struct MemberFilter: Equatable {
+        var install: DaemonAPI.MachineGroupInstallState?
+        var search = ""
+
+        var isEmpty: Bool { install == nil && trimmed.isEmpty }
+        var trimmed: String { search.trimmingCharacters(in: .whitespaces) }
+    }
 
     struct Conflict: Equatable {
         var group: String
@@ -58,11 +69,28 @@ final class MachineGroupsModel {
         }
     }
 
+    /// The `machineGroups/get` of a page of the group's members, with the group's filter.
+    private func query(_ id: String, cursor: String? = nil) -> DaemonAPI.MachineGroupGet {
+        let filter = filters[id] ?? MemberFilter()
+        return DaemonAPI.MachineGroupGet(id: id, cursor: cursor, install: filter.install,
+                                         search: filter.trimmed.isEmpty ? nil : String(filter.trimmed.prefix(64)))
+    }
+
+    /// Shows only the members that match (#8128): the first page is read again with the filter.
+    func filter(_ id: String, _ filter: MemberFilter) async {
+        guard filters[id, default: MemberFilter()] != filter else { return }
+        filters[id] = filter.isEmpty ? nil : filter
+        await open(id)
+    }
+
     /// A group's page: the group and its first page of members.
     func open(_ id: String) async {
+        let asked = query(id)
         do {
-            let group = try await client.call(DaemonAPI.Method.machineGroupsGet, DaemonAPI.MachineGroupGet(id: id),
+            let group = try await client.call(DaemonAPI.Method.machineGroupsGet, asked,
                                               returning: DaemonAPI.MachineGroup.self)
+            // A filter changed while this read ran: the read for the new one keeps the page.
+            guard query(id) == asked else { return }
             cache.apply(group, at: Date())
             problem = nil
         } catch {
@@ -73,9 +101,11 @@ final class MachineGroupsModel {
     /// The next page of a group's members.
     func more(_ id: String) async {
         guard let cursor = cache.next[id] else { return }
+        let asked = query(id, cursor: cursor)
         do {
-            let group = try await client.call(DaemonAPI.Method.machineGroupsGet, DaemonAPI.MachineGroupGet(id: id, cursor: cursor),
+            let group = try await client.call(DaemonAPI.Method.machineGroupsGet, asked,
                                               returning: DaemonAPI.MachineGroup.self)
+            guard query(id, cursor: cursor) == asked, cache.next[id] == cursor else { return }
             cache.apply(group, appending: true, at: Date())
         } catch {
             problem = ControlSettingsModel.refusal(error)
@@ -109,16 +139,21 @@ final class MachineGroupsModel {
         repeat {
             changedAgain.remove(id)
             let shownCount = max(cache.memberIDs[id]?.count ?? 0, 1)
+            let asked = query(id)
             do {
-                var pages = [try await client.call(DaemonAPI.Method.machineGroupsGet, DaemonAPI.MachineGroupGet(id: id),
+                var pages = [try await client.call(DaemonAPI.Method.machineGroupsGet, asked,
                                                    returning: DaemonAPI.MachineGroup.self)]
                 var count = pages[0].details.members.count
                 while count < shownCount, let cursor = pages.last?.details.next {
-                    let page = try await client.call(DaemonAPI.Method.machineGroupsGet, DaemonAPI.MachineGroupGet(id: id, cursor: cursor),
+                    var next = asked
+                    next.cursor = cursor
+                    let page = try await client.call(DaemonAPI.Method.machineGroupsGet, next,
                                                      returning: DaemonAPI.MachineGroup.self)
                     pages.append(page)
                     count += page.details.members.count
                 }
+                // The filter changed while this read ran; the read for the new one fills the page.
+                guard query(id) == asked else { return }
                 var fresh = cache
                 let read = Date()
                 for (index, page) in pages.enumerated() {
@@ -133,6 +168,18 @@ final class MachineGroupsModel {
         } while changedAgain.contains(id)
     }
 
+    /// An action's answer: the group and its first page of members, with no filter. A page that
+    /// shows a filter reads its own page again.
+    private func answered(_ group: DaemonAPI.MachineGroup) async {
+        let id = group.group.id
+        guard filters[id] != nil else {
+            cache.apply(group, at: Date())
+            return
+        }
+        cache.edit(id) { $0 = group.group }
+        await open(id)
+    }
+
     /// Refresh: the provider is listed again now, and the page shows what it said.
     func refresh(_ id: String) async {
         refreshing.insert(id)
@@ -140,7 +187,7 @@ final class MachineGroupsModel {
         do {
             let group = try await client.call(DaemonAPI.Method.machineGroupsRefresh, DaemonAPI.MachineGroupRequest(id: id),
                                               returning: DaemonAPI.MachineGroup.self)
-            cache.apply(group, at: Date())
+            await answered(group)
             problem = nil
         } catch {
             problem = ControlSettingsModel.refusal(error)
@@ -190,7 +237,7 @@ final class MachineGroupsModel {
                                               DaemonAPI.MachineGroupSet(id: id, environment: environment, rev: before.rev,
                                                                         confirmRunning: confirm ? true : nil),
                                               returning: DaemonAPI.MachineGroup.self)
-            cache.apply(group, at: Date())
+            await answered(group)
             conflict = nil
             return .changed
         } catch let error as JSONRPCError {
@@ -222,7 +269,7 @@ final class MachineGroupsModel {
                                               DaemonAPI.MachineGroupApproveInstall(id: id, newMembers: newMembers,
                                                                                    ssh: .init(user: user, port: port), rev: rev),
                                               returning: DaemonAPI.MachineGroup.self)
-            cache.apply(group, at: Date())
+            await answered(group)
             return nil
         } catch {
             await open(id)
@@ -237,7 +284,7 @@ final class MachineGroupsModel {
             let group = try await client.call(DaemonAPI.Method.machineGroupsStopInstall,
                                               DaemonAPI.MachineGroupRevision(id: id, rev: before.rev),
                                               returning: DaemonAPI.MachineGroup.self)
-            cache.apply(group, at: Date())
+            await answered(group)
             return nil
         } catch {
             cache.restore(before)
@@ -263,7 +310,7 @@ final class MachineGroupsModel {
             let group = try await client.call(DaemonAPI.Method.machineGroupsLinkMember,
                                               DaemonAPI.MachineGroupLinkMember(id: id, member: member, machine: machine),
                                               returning: DaemonAPI.MachineGroup.self)
-            cache.apply(group, at: Date())
+            await answered(group)
             return nil
         } catch {
             return ControlSettingsModel.refusal(error)

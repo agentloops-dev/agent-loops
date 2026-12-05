@@ -1,6 +1,6 @@
 ---
 name: lead
-description: Lead one epic from start to end (#3265) - read its plan (the sub-issues and their "blocked by" links), start a lane for each child whose blockers are closed, wait on events, file the new children that the lanes find, and close the epic with a summary when all its children are closed. A standing epic (#3659) has a query as its plan and never closes. Writes no code. Use when a session is started on an issue labelled `epic` (Start lead in Work, the Lead persona, or Alex), or when Alex asks for a lead on an epic.
+description: Lead one epic from start to end (#3265) - read its plan (the sub-issues and their "blocked by" links), start a lane for each child whose blockers are closed, wait on events, file the new children that the lanes find, and close the epic with a summary when all its children are closed. A standing epic (#3659) has a query as its plan and never closes. Writes no code. Use when a session is started as an issue's lead (Start lead in Work, Autopilot, the Lead persona, or Alex), or when Alex asks for a lead on an epic.
 ---
 
 # Lead
@@ -31,8 +31,11 @@ it again because the epic is open and the lead before it ended, stopped or was a
 (#5901), the prompt names that lead, and this lead reads it first (`read_session`) to
 take up where it stopped.
 
-Only one lead per epic: if a session labelled `#<epic>` and `lead` is not archived, do
-not start a second one.
+Only one lead per issue. The issue lead is the session in the issue's lead target record
+(#8108), not a label: read it with `work/lead`, and start one only through `work/start-lead`,
+which gives back the issue lead that is already there or queued. A label change does not make,
+move or end an issue lead. Until the project cuts over, a session labelled `#<epic>` and `lead`
+that is not archived is the issue lead.
 
 ## Rules for the whole run
 

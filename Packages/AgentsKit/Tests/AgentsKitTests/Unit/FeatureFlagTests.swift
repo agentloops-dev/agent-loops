@@ -42,7 +42,7 @@ struct FeatureFlagTests {
         #expect(!flag.isOn(in: defaults))
     }
 
-    /// A model's flags follow the mirror with no restart (#6572): the four features off by default.
+    /// A model's flags follow the mirror with no restart (#6572): the three features off by default.
     @MainActor
     @Test func aModelsFlagsFollowTheMirror() {
         let defaults = MemoryDefaults()
@@ -53,7 +53,7 @@ struct FeatureFlagTests {
             mirror.hostSaid(preferences)
             NotificationCenter.default.post(name: UserDefaults.didChangeNotification, object: defaults)
         }
-        let hidden: [FeatureFlag] = [.dashboard, .docs, .suggested, .work]
+        let hidden: [FeatureFlag] = [.dashboard, .docs, .work]
         said([:])
         #expect(hidden.allSatisfy { !states.isOn($0) })
         said([FeatureFlag.work.key: .bool(true)])

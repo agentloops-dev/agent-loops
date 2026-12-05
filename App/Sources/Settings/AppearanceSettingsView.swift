@@ -71,7 +71,7 @@ struct AccountSettingsView: View {
 
 /// Settings ▸ Machines ▸ This Mac (#846): first, whether Agents runs here and Remove Agents
 /// from This Mac (#4227); then whether this Mac stays awake, whether Agents updates itself
-/// (#2178), the loops command (#6875), its lock's recovery key (#4299), how long archived agents are kept, and its backups (#1810).
+/// (#2178), the dragon command (#6875), its lock's recovery key (#4299), how long archived agents are kept, and its backups (#1810).
 struct MacSettingsView: View {
     @Environment(AppModel.self) private var model
 
@@ -82,6 +82,7 @@ struct MacSettingsView: View {
             DesktopControlSettingsSection()
             SelfUpdateSection()
             CommandLineSection()
+            BackgroundStartShortcutSetting()
             RecoveryKeySettingsSection()
             ArchiveSettingsSection()
             if let backups = model.work.backupState {

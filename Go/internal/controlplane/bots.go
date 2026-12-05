@@ -264,7 +264,9 @@ func (s *Service) claimRun(ctx context.Context, host string, claim wire.Workflow
 	return s.claimAs(ctx, s.ownerOf(host), host, claim, now)
 }
 
-// readyForSchedule allows machines without a set-up record as well as ready machines.
+// readyForSchedule allows machines without a set-up record as well as ready machines. A
+// machine still in a warm pool is ready for no one's schedule: it is not a person's until a
+// claim, and then its set-up runs again (#7109).
 func (s *Service) readyForSchedule(ctx context.Context, host string) (bool, error) {
 	setup, tag, err := s.readMachineSetup(ctx, host)
 	if err != nil {
@@ -273,7 +275,14 @@ func (s *Service) readyForSchedule(ctx context.Context, host string) (bool, erro
 	if setup == nil {
 		return tag == "", nil
 	}
-	return setup.Ready != nil, nil
+	if setup.Ready == nil {
+		return false, nil
+	}
+	if setup.claimed() || s.pools == nil {
+		return true, nil
+	}
+	pool, err := s.pools.poolOf(ctx, s.records.Host(host), nil)
+	return err == nil && pool == nil, err
 }
 
 // claimAs claims a trigger of a user's workflow for host: a machine of theirs, or, for a

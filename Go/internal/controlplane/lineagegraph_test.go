@@ -430,3 +430,20 @@ func TestLineageStatesAreBounded(t *testing.T) {
 		t.Fatalf("%d, first %v", len(kept), kept[0].At)
 	}
 }
+
+// A link sent with its exact start, then ended with the start the host's file kept (to the
+// millisecond), is one ended link (#7175).
+func TestMergeLinksTakesAStartToTheMillisecond(t *testing.T) {
+	t.Parallel()
+	node := func(r string) wire.LineageNode { return wire.LineageNode{Kind: "issue", Ref: r} }
+	exact := wire.DateOf(time.Date(2026, 11, 25, 1, 2, 3, 123456789, time.UTC))
+	sent := wire.LineageLink{From: node("a"), To: node("b"), Rel: "works-on", At: exact}
+	end := exact + 10
+	ended := sent
+	ended.At = exact.Millis()
+	ended.EndedAt = &end
+	got := mergeLinks([]wire.LineageLink{sent}, []wire.LineageLink{ended})
+	if len(got) != 1 || got[0].EndedAt == nil {
+		t.Fatalf("%+v", got)
+	}
+}

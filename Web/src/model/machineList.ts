@@ -14,7 +14,10 @@ export const filterTitle: Record<MachineFilterKey, string> = {
 
 export type MachineSort = NonNullable<MachineListQuery["sort"]>;
 export const sorts: readonly MachineSort[] = ["name", "state", "lastSeen", "version"];
-export const sortTitle: Record<MachineSort, string> = { name: "Name", state: "State", lastSeen: "Last seen", version: "Version" };
+// os, arch and provider sorts (#8195) have titles, but no place in `sorts` until the port epic offers them.
+export const sortTitle: Record<MachineSort, string> = {
+  name: "Name", state: "State", lastSeen: "Last seen", version: "Version", os: "OS", arch: "Architecture", provider: "Provider",
+};
 
 /** What the person chose: the search words, one value for each filter (labels: all of them), and the sort. */
 export interface MachineChoice {

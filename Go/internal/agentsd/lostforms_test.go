@@ -119,3 +119,47 @@ func TestASecondAnswerMidTakeIsNotALostFormsAnswer(t *testing.T) {
 		t.Fatal("an ended request is still held")
 	}
 }
+
+// #7630: a lost form that is dropped, by requests/drop or by an archive, is answered in the
+// chat, which draws a card asked and never answered as waiting.
+func TestADroppedLostFormIsAnsweredInTheChat(t *testing.T) {
+	t.Parallel()
+
+	closed := func(t *testing.T, d *Daemon, asker, id wire.UUID) {
+		t.Helper()
+		entries, _, _ := d.Store.Transcript(asker, 0)
+		n := 0
+		for _, e := range entries {
+			if a := e.Kind.ElicitationAnswered; a != nil && a.ID == id {
+				n++
+				if a.Summary != outcomeSummary(wire.AnswerElicitationRequestActionCancel) {
+					t.Fatalf("%+v", a)
+				}
+			}
+		}
+		if n != 1 {
+			t.Fatalf("answered %d times in the chat", n)
+		}
+	}
+	t.Run("drop", func(t *testing.T) {
+		t.Parallel()
+		d, c := start(t, t.TempDir())
+		defer d.Shutdown()
+		asker := seeded(t, d, t.TempDir(), nil)
+		req := lostForm(t, d, asker.ID, "Sign in?")
+		c.call(t, 1, "requests/drop", map[string]any{"id": req.ID})
+		if r := d.request(req.ID); r == nil || r.State != wire.RequestStateDropped {
+			t.Fatalf("%+v", r)
+		}
+		closed(t, d, asker.ID, req.ID)
+	})
+	t.Run("archive", func(t *testing.T) {
+		t.Parallel()
+		d, c := start(t, t.TempDir())
+		defer d.Shutdown()
+		asker := seeded(t, d, t.TempDir(), nil)
+		req := lostForm(t, d, asker.ID, "Make a machine?")
+		c.call(t, 1, "agents/archive", map[string]any{"agentID": asker.ID})
+		closed(t, d, asker.ID, req.ID)
+	})
+}

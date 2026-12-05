@@ -40,6 +40,12 @@ function ago(minutes: number): string {
   return count === 1 ? `1 ${unit} ago` : `${count} ${unit}s ago`;
 }
 
+/** "12 minutes ago", "just now" under a minute: a time ago in the largest unit (#8447). */
+export function agoWords(date: Date, now = new Date()): string {
+  const minutes = Math.max(0, Math.floor((now.getTime() - date.getTime()) / 60_000));
+  return minutes < 1 ? "just now" : ago(minutes);
+}
+
 /**
  * How long a chat has been quiet and how old it is, at the foot of its transcript (#1564): "Last
  * activity 12 minutes ago · started 3 hours ago". Null under five minutes. ActivityWords.quiet,

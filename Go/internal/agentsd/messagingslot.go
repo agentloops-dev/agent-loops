@@ -154,7 +154,7 @@ func readMessagingServer(ctx context.Context, s sdk.McpServer, cwd string, timeo
 	var c mcpConn
 	switch {
 	case s.Stdio != nil:
-		sc, err := startStdioMCP(s.Stdio, cwd)
+		sc, err := startStdioMCP(ctx, s.Stdio, cwd)
 		if err != nil {
 			return nil, nil, docsSearchError(mcpFailureOf(err).sentence(timeout))
 		}

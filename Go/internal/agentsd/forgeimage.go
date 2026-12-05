@@ -3,15 +3,18 @@ package agentsd
 import (
 	"container/list"
 	"context"
+	"crypto/tls"
 	"encoding/base64"
 	"errors"
 	"fmt"
 	"io"
+	"net"
 	"net/http"
 	"net/url"
 	"slices"
 	"strings"
 	"sync"
+	"syscall"
 	"time"
 
 	"code.dny.dev/ssrf"
@@ -39,8 +42,11 @@ import (
 const (
 	// forgeImageMost is the most bytes of one image; reading stops past it.
 	forgeImageMost = 10 << 20
-	// forgeImageWait is how long one image may take, redirects included.
+	// forgeImageWait is how long one image may take, redirects included. It starts when the read
+	// has its place at the host, not while it waits for one (#7274).
 	forgeImageWait = 15 * time.Second
+	// forgeImageWaitMost bounds one image's total time, the wait for a place included.
+	forgeImageWaitMost = 60 * time.Second
 	// forgeImagesKept and forgeImageBytesKept bound the cache: the least recently read go first.
 	forgeImagesKept     = 64
 	forgeImageBytesKept = 50 << 20
@@ -688,6 +694,8 @@ type forgeImageRead struct {
 	// chosen are the person's hosts it went through, and shown says that one was only shown.
 	chosen []string
 	shown  bool
+	// started starts the read's clock (forgeImageWait), once: when it has its first place.
+	started func()
 }
 
 // next checks the URL of the read's next request, which from redirected to ("" for the first
@@ -742,13 +750,137 @@ func (r *forgeImageRead) RoundTrip(req *http.Request) (*http.Response, error) {
 	} else if !r.tokenless {
 		r.forge.authorize(r.d, req)
 	}
-	res, err := transport.RoundTrip(req)
-	if errors.Is(err, ssrf.ErrProhibitedIP) {
-		// A code of its own (#7139): a client offers no second try, as it does for other failures.
-		return nil, &Error{Code: wire.FailureImageNotPublic, Message: req.URL.Hostname() + " is on a private network"}
+	// A read of a host that the person chose waits for one of the host's places first, and its
+	// clock starts after that wait (#7274). The place is held until the body is closed.
+	release := func() {}
+	if r.forge == nil {
+		var err error
+		if release, err = r.d.imagePlaces.take(req.Context(), req.URL.Hostname()); err != nil {
+			return nil, err
+		}
 	}
-	return res, err
+	if r.started != nil {
+		r.started()
+	}
+	res, err := transport.RoundTrip(req)
+	if err != nil {
+		release()
+		if errors.Is(err, ssrf.ErrProhibitedIP) {
+			// A code of its own (#7139): a client offers no second try, as it does for other failures.
+			return nil, &Error{Code: wire.FailureImageNotPublic, Message: req.URL.Hostname() + " is on a private network"}
+		}
+		return nil, err
+	}
+	res.Body = &placeBody{ReadCloser: res.Body, release: release}
+	return res, nil
 }
+
+// placeBody gives its read's place at the host back when it is closed.
+type placeBody struct {
+	io.ReadCloser
+	release func()
+}
+
+func (b *placeBody) Close() error {
+	err := b.ReadCloser.Close()
+	b.release()
+	return err
+}
+
+// imageHostPlaces bounds the reads of each host that the person chose to imageHostConnections at
+// once. A read waits for a place before its clock starts, so the reads that wait do not use up
+// forgeImageWait (#7274). A host with no read and no wait has no entry.
+type imageHostPlaces struct {
+	mu    sync.Mutex
+	hosts map[string]*imageHostPlace
+}
+
+type imageHostPlace struct {
+	places chan struct{}
+	// users are the reads that hold or wait for one of its places.
+	users int
+}
+
+// take waits for a place at host, until ctx ends. release gives it back, and does nothing the
+// second time.
+func (p *imageHostPlaces) take(ctx context.Context, host string) (release func(), err error) {
+	p.mu.Lock()
+	if p.hosts == nil {
+		p.hosts = map[string]*imageHostPlace{}
+	}
+	h := p.hosts[host]
+	if h == nil {
+		h = &imageHostPlace{places: make(chan struct{}, imageHostConnections)}
+		p.hosts[host] = h
+	}
+	h.users++
+	p.mu.Unlock()
+	leave := func() {
+		p.mu.Lock()
+		if h.users--; h.users == 0 {
+			delete(p.hosts, host)
+		}
+		p.mu.Unlock()
+	}
+	select {
+	case h.places <- struct{}{}:
+	case <-ctx.Done():
+		leave()
+		return nil, ctx.Err()
+	}
+	var once sync.Once
+	return func() {
+		once.Do(func() {
+			<-h.places
+			leave()
+		})
+	}, nil
+}
+
+// clock bounds the read: forgeImageWait from when it has its first place at a host (RoundTrip),
+// and forgeImageWaitMost in all, the wait for a place included (#7274). tookTooLong is the
+// failure for a read's error, and stop ends the clocks.
+func (r *forgeImageRead) clock(ctx context.Context) (_ context.Context, tookTooLong func(error) error, stop func()) {
+	wait, most := r.d.imageWait, r.d.imageWaitMost
+	if wait == 0 {
+		wait = forgeImageWait
+	}
+	if most == 0 {
+		most = forgeImageWaitMost
+	}
+	ctx, cancel := context.WithCancelCause(ctx)
+	total := time.AfterFunc(most, func() { cancel(errImageTookTooLong) })
+	var (
+		mu    sync.Mutex
+		read  *time.Timer
+		start sync.Once
+	)
+	r.started = func() {
+		start.Do(func() {
+			mu.Lock()
+			read = time.AfterFunc(wait, func() { cancel(errImageTookTooLong) })
+			mu.Unlock()
+		})
+	}
+	tookTooLong = func(err error) error {
+		if errors.Is(context.Cause(ctx), errImageTookTooLong) {
+			return errImageTookTooLong
+		}
+		return forgeImageError(err)
+	}
+	return ctx, tookTooLong, func() {
+		total.Stop()
+		mu.Lock()
+		if read != nil {
+			read.Stop()
+		}
+		mu.Unlock()
+		cancel(nil)
+	}
+}
+
+// errImageTookTooLong ends a read that went past forgeImageWait or forgeImageWaitMost.
+var errImageTookTooLong = errors.New("it took too long")
 
 // forgeImage reads an image. show is the hosts that the person accepts for this one read.
 func (d *Daemon) forgeImage(ctx context.Context, raw string, show []string) (wire.ForgeImage, error) {
@@ -784,8 +916,8 @@ func (d *Daemon) forgeImage(ctx context.Context, raw string, show []string) (wir
 			return wire.ForgeImage{}, fmt.Errorf("forge/image: %s is not a forge's image host", read.Hostname())
 		}
 	}
-	ctx, cancel := context.WithTimeout(ctx, forgeImageWait)
-	defer cancel()
+	ctx, tookTooLong, stop := r.clock(ctx)
+	defer stop()
 	req, err := http.NewRequestWithContext(ctx, http.MethodGet, read.String(), nil)
 	if err != nil {
 		return wire.ForgeImage{}, fmt.Errorf("forge/image: %w", err)
@@ -802,30 +934,30 @@ func (d *Daemon) forgeImage(ctx context.Context, raw string, show []string) (wir
 	}
 	res, err := client.Do(req)
 	if err != nil {
-		return wire.ForgeImage{}, forgeImageError(err)
+		return wire.ForgeImage{}, tookTooLong(err)
 	}
 	defer res.Body.Close()
 	if res.StatusCode != http.StatusOK {
 		host := res.Request.URL.Hostname()
 		if res.StatusCode == http.StatusNotFound {
-			return wire.ForgeImage{}, fmt.Errorf("%s says it is not there (404)", host)
+			return wire.ForgeImage{}, imageUnusable("%s says it is not there (404)", host)
 		}
 		return wire.ForgeImage{}, fmt.Errorf("%s answered %s", host, res.Status)
 	}
 	if res.ContentLength > forgeImageMost {
-		return wire.ForgeImage{}, fmt.Errorf("the image is more than %d MB", forgeImageMost>>20)
+		return wire.ForgeImage{}, imageUnusable("the image is more than %d MB", forgeImageMost>>20)
 	}
 	data, err := io.ReadAll(io.LimitReader(res.Body, forgeImageMost+1))
 	if err != nil {
-		return wire.ForgeImage{}, forgeImageError(err)
+		return wire.ForgeImage{}, tookTooLong(err)
 	}
 	if len(data) > forgeImageMost {
-		return wire.ForgeImage{}, fmt.Errorf("the image is more than %d MB", forgeImageMost>>20)
+		return wire.ForgeImage{}, imageUnusable("the image is more than %d MB", forgeImageMost>>20)
 	}
 	// The type is read from the bytes: a server's Content-Type can say image/png for an SVG.
 	mime := http.DetectContentType(data)
 	if !forgeImageTypes[mime] {
-		return wire.ForgeImage{}, fmt.Errorf("it is %s, not a PNG, JPEG, GIF or WebP image", mime)
+		return wire.ForgeImage{}, imageUnusable("it is %s, not a PNG, JPEG, GIF or WebP image", mime)
 	}
 	image := wire.ForgeImage{MimeType: mime, Data: data}
 	if len(r.chosen) > 0 {
@@ -838,20 +970,46 @@ func (d *Daemon) forgeImage(ctx context.Context, raw string, show []string) (wir
 	return image, nil
 }
 
+// imageUnusable is a read that reading again does not help (#7276): no Try Again.
+func imageUnusable(format string, a ...any) error {
+	return &Error{Code: wire.FailureImageUnusable, Message: fmt.Sprintf(format, a...)}
+}
+
 // forgeImageError is a read's failure: imageBlocked and the like as they are, not as the HTTP
-// client wraps them, which says the URL.
+// client wraps them, which says the URL. The words go to the person after "The image could not be
+// read:" (#7139), so the network's own words are said plainly (#7276).
 func forgeImageError(err error) error {
 	var e *Error
 	if errors.As(err, &e) {
 		return e
 	}
-	// The words go to the person after "The image could not be read:" (#7139).
+	host := "the host"
 	var sent *url.Error
 	if errors.As(err, &sent) {
 		if sent.Timeout() {
-			return errors.New("it took too long")
+			return errImageTookTooLong
+		}
+		if u, perr := url.Parse(sent.URL); perr == nil && u.Hostname() != "" {
+			host = u.Hostname()
 		}
 		err = sent.Err
+	}
+	var dns *net.DNSError
+	var cert *tls.CertificateVerificationError
+	switch {
+	case errors.Is(err, context.DeadlineExceeded):
+		return errImageTookTooLong
+	case errors.As(err, &dns):
+		if dns.IsNotFound {
+			return fmt.Errorf("%s was not found", dns.Name)
+		}
+		return fmt.Errorf("%s could not be looked up", dns.Name)
+	case errors.Is(err, syscall.ECONNREFUSED):
+		return fmt.Errorf("%s refused the connection", host)
+	case errors.Is(err, syscall.ECONNRESET), errors.Is(err, io.ErrUnexpectedEOF):
+		return fmt.Errorf("%s closed the connection", host)
+	case errors.As(err, &cert):
+		return fmt.Errorf("%s's certificate is not valid", host)
 	}
 	return err
 }

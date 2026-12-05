@@ -82,6 +82,7 @@ export const runtimesAccountsMethods = {
       this.detailed.add(host);
       this.loadHostExtras(host);
     }
+    const asked = this.runtimesHeardCount(host);
     const [runtimes, accounts, modes, sandbox, allowances, profiles, policy, passThrough, permissions] = await Promise.all([
       this.link.call("runtimes/list", {}, host).catch(() => null),
       detail ? this.link.call("runtimes/accounts", {}, host).catch(() => null) : null,
@@ -103,7 +104,7 @@ export const runtimesAccountsMethods = {
         const { [host]: _, ...rest } = this.sandboxSetBy.value;
         this.sandboxSetBy.value = sandbox.setBy ? { ...rest, [host]: sandbox.setBy } : rest;
       }
-      if (runtimes) this.runtimes.value = { ...this.runtimes.value, [host]: sortedRuntimes(runtimes) };
+      if (runtimes) this.keepRuntimeList(host, runtimes, asked);
       if (allowances) this.runtimeAllowances.value = { ...this.runtimeAllowances.value, [host]: allowances };
       if (accounts) this.accounts.value = { ...this.accounts.value, [host]: accounts };
       if (profiles) this.accountProfiles.value = { ...this.accountProfiles.value, [host]: profiles };
@@ -338,24 +339,56 @@ export const runtimesAccountsMethods = {
   },
   /**
    * Update on a machine's runtime (#4174, as the Remote's #4035): the machine installs the app's newer copy over the one it
-   * has. The page is not told runtime/changed, so it reads the machine's list again until the install is over.
+   * has. Its steps and its end come on runtime/changed (#8012); the list is read again until the install is over too, for a
+   * notification lost with the connection.
    */
   async updateRuntime(this: Store, host: string, runtimeID: string): Promise<void> {
+    const asked = this.runtimesHeardCount(host);
     const status = await this.act("runtimes/install", { runtimeID }, host);
     if (!status) return;
-    this.noteRuntime(host, status);
+    // The answer is Installing, said as the install started: a fast install's end can be heard before it (#6865, #8012).
+    if (this.runtimesHeardCount(host) === asked) this.noteRuntime(host, status);
     for (let tries = 0; tries < 200; tries++) {
       const now = (this.runtimes.peek()[host] ?? []).find((r) => r.runtime.id === runtimeID);
       if (!now || !("installing" in now.availability)) return;
       await new Promise((resolve) => setTimeout(resolve, 3_000));
-      const list = await this.link.call("runtimes/list", {}, host).catch(() => null);
-      if (list) this.runtimes.value = { ...this.runtimes.value, [host]: sortedRuntimes(list) };
+      await this.reloadRuntimeList(host);
     }
   },
   /** A host's runtimes read again alone, for a page waiting on an install or a sign-in made elsewhere (#5054). */
   async reloadRuntimeList(this: Store, host: string): Promise<void> {
+    const asked = this.runtimesHeardCount(host);
     const list = await this.link.call("runtimes/list", {}, host).catch(() => null);
-    if (list) this.runtimes.value = { ...this.runtimes.value, [host]: sortedRuntimes(list) };
+    if (list) this.keepRuntimeList(host, list, asked);
+  },
+  /** How many runtime/changed a host has said (#8012): taken as a list read is asked. */
+  runtimesHeardCount(this: Store, host: string): number {
+    return this.runtimesHeard.get(host)?.count ?? 0;
+  },
+  /** A runtime/changed from a host (#8012): an install's step, its end or its failure, in place of the runtime's row. */
+  heardRuntime(this: Store, host: string, status: RuntimeStatus): void {
+    const heard = this.runtimesHeard.get(host) ?? { count: 0, latest: new Map() };
+    heard.count++;
+    heard.latest.set(status.runtime.id, { at: heard.count, status });
+    this.runtimesHeard.set(host, heard);
+    const list = this.runtimes.peek()[host];
+    if (!list) return;
+    const known = list.some((r) => r.runtime.id === status.runtime.id);
+    const next = known ? list.map((r) => (r.runtime.id === status.runtime.id ? status : r)) : sortedRuntimes([...list, status]);
+    this.runtimes.value = { ...this.runtimes.value, [host]: next };
+  },
+  /**
+   * A host's runtimes/list answer, asked when `asked` runtime/changed had been heard (#8012): a runtime heard of since
+   * keeps what it said, since the list is older. Without this, a list asked while a runtime installed, and answered after
+   * the install's end was heard, put "Installing" back until the page was opened again.
+   */
+  keepRuntimeList(this: Store, host: string, list: RuntimeStatus[], asked: number): void {
+    const heard = this.runtimesHeard.get(host);
+    const kept = !heard || heard.count === asked ? list : list.map((r) => {
+      const since = heard.latest.get(r.runtime.id);
+      return since && since.at > asked ? since.status : r;
+    });
+    this.runtimes.value = { ...this.runtimes.value, [host]: sortedRuntimes(kept) };
   },
   /** Whether a host's github connector is connected (#5054); undefined when it could not be read. */
   async githubConnected(this: Store, host: string): Promise<boolean | undefined> {

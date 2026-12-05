@@ -89,10 +89,7 @@ which the audit keeps by name too.
 | `sandbox.json` | The command sandbox of each runtime | **Settings ▸ Agent Runtimes** |
 | `modes.json` | The mode last chosen for each runtime | The start form |
 | `display.json` | Your display choices, the same on every client: how much of a turn shows, the smart groups that are off, whether Archived folders, Status and Usage are open, the new-session form's runtime and choices, how a diff is drawn, and the marketplaces last chosen | Any client |
-| `host.json` | The role of each of your Macs (its control plane here or elsewhere, and its web remote), one entry per Mac, by its local host name. | Dragon Rider |
 | `wake.json` | Keep awake: the switch and the hours, and how many finished sessions stay ready. One value for all the Macs that share the folder | **Settings ▸ Machines ▸ This Mac** |
-| `backup-settings.json` | Backups: how often, how many, and where. One entry for each machine, by the ID in its `root-id.json`, so machines that share the folder keep their own. 100 machines at most: remove by hand one that is gone | A machine's **Backups** |
-| `image-hosts.json` | The hosts that you allowed images from on Work pages. One entry for each machine, by the ID in its `root-id.json`, with 100 hosts at most. A host that is not an exact name in lower case is ignored. 100 machines at most: remove by hand one that is gone | Dragon Rider |
 
 `display.json` holds 1000 settings at most, 64 KiB each and 256 KiB in all; `person.json` is
 4 KiB at most; and `auto.json`, `browser-control.json`, `client-permissions.json`,
@@ -100,16 +97,22 @@ which the audit keeps by name too.
 each. `policy-yours.json` is 1 MiB at most. A change over a limit is refused, and the earlier value stays.
 
 A file you change by hand counts at once, without a restart. A file that cannot be read is
-set aside as `<name>.corrupt-<time>`, and the setting goes back to its default. For
-`host.json`, the file is left as it is, and Dragon Rider starts with the defaults until you
-mend the file or remove it. `backup-settings.json` is left as it is too: until you mend it
-or remove it, the settings cannot be changed, and 10 backups are kept. `image-hosts.json` is
-left as it is too: until you mend it or remove it, no host is allowed and the list cannot be
-changed.
+set aside as `<name>.corrupt-<time>`, and the setting goes back to its default.
 
-`wake.json` and `backup-settings.json` were in the machine's data folder before. Dragon Rider
-moves each one once. When the settings folder has one already, that one is used, and the old
-file is renamed `<name>.moved`.
+Dragon Rider moves `wake.json` from the machine's data root into the settings folder.
+If the settings folder already has a copy, Dragon Rider uses it and keeps the old file
+as `wake.json.moved`.
+
+The daemon keeps `backup-settings.json` and `image-hosts.json` in
+`machine-settings/` in its [local data root](../explanation/architecture.md#where-the-data-is-kept).
+On first read, the daemon copies the entry that matches the root's `root-id.json` from the
+old shared settings file. For backup settings from before #6746, it can also read
+the old file in the root. The source files stay in place. To reset a migrated
+setting, use the app or write an empty JSON object to its local file.
+
+On Mac, the app and its launch agents read `machine-settings/host.json` in the same
+local root. If it is missing, Dragon Rider imports the entry for the Mac's current
+Bonjour name from `~/.agents/settings/host.json`. The shared file stays in place.
 
 `retention.json`, `person.json`, `client-permissions.json`, `sandbox.json` and `auto.json`
 follow you to each of your machines. Your Mac sets each one once on the control plane

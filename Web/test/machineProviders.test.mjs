@@ -74,11 +74,10 @@ test("the card's chip and lines are the window's", () => {
   // The control plane has gh (#3367): nothing to say.
   assert.equal(w.providerLine(summary({ preset: "codespaces-api", listedAt: 0 }), () => "9:00"), "Listed 9:00 · No machines");
   assert.equal(w.providerLine(summary({ problem: "401", current: false }), () => ""), "Couldn’t list: 401");
-  const hosts = [{ id: "h1", name: "box" }];
-  assert.equal(w.workspaceLine({ id: "a", name: "a", state: "running", host: "h1", cost: "$4/mo" }, hosts), "Running · linked to box · $4/mo");
-  assert.equal(w.workspaceLine({ id: "a", name: "a", state: "stopped" }, hosts), "Stopped · not joined");
-  // A make that failed says why (#4706).
-  assert.equal(w.workspaceLine({ id: "f", name: "f", state: "failed", reason: "The quota is reached." }, hosts), "Failed · The quota is reached.");
+  // The card counts its machines; the sidebar's Machines lists them (#7785).
+  const two = [{ id: "a", name: "a", state: "running" }, { id: "b", name: "b", state: "stopped" }];
+  assert.equal(w.providerLine(summary({ listedAt: 0, workspaces: two }), () => "9:00"), "Listed 9:00 · 2 machines, in Machines");
+  assert.equal(w.machineCount(1), "1 machine, in Machines");
 });
 
 test("Carried by offers the person's online machines that can carry it, their Mac first (#3496)", () => {
@@ -116,41 +115,6 @@ test("the card says which machine carries it, and when it is offline (#3496)", (
   assert.equal(w.carrierLine(summary(), false), undefined);
   assert.equal(w.providerWords.secretsFoot("box"), "Tokens and keys go to box, which keeps them. The control plane keeps none.");
   assert.ok(!w.providerWords.footer(true).includes("runs on the control plane"));
-});
-
-test("Link to Host offers free hosts, the likely one first", () => {
-  const hosts = [
-    { id: "1", name: "other" }, { id: "2", name: "cws.devbox" },
-    { id: "4", name: "devbox", workspace: { provider: "p" } },
-  ];
-  assert.deepEqual(w.linkableHosts({ id: "x", name: "devbox", state: "running" }, hosts).map((h) => h.id), ["2", "1"]);
-  assert.deepEqual(w.linkableHosts({ id: "x", name: "devbox", state: "running", host: "4" }, hosts), []);
-});
-
-test("a workspace no host can be linked to says where to make it one (#1931)", () => {
-  const taken = [{ id: "4", name: "devbox", workspace: { provider: "p" } }];
-  assert.equal(w.noHostLine({ id: "x", name: "other", state: "stopped" }, taken), w.providerWords.notAHostYet);
-  assert.equal(w.noHostLine({ id: "x", name: "other", state: "running" }, [...taken, { id: "1", name: "free" }]), undefined);
-  assert.equal(w.noHostLine({ id: "x", name: "devbox", state: "running", host: "4" }, taken), undefined);
-  // One with an ssh destination has Add as Machine… in place of the line (#3365).
-  assert.equal(w.noHostLine({ id: "x", name: "other", state: "stopped", ssh: "cs.other" }, taken), undefined);
-});
-
-test("Add as Machine… is offered with an ssh destination, and pressable only while it runs (#3365)", () => {
-  assert.deepEqual(w.addAsMachine({ id: "x", name: "cs", state: "running", ssh: "cs.cs" }), { ready: true, help: w.providerWords.addAsMachineHelp });
-  assert.deepEqual(w.addAsMachine({ id: "x", name: "cs", state: "stopped", ssh: "cs.cs" }), { ready: false, help: w.providerWords.startFirst });
-  assert.equal(w.addAsMachine({ id: "x", name: "cs", state: "running" }), undefined);
-  assert.equal(w.addAsMachine({ id: "x", name: "cs", state: "running", ssh: "cs.cs", host: "4" }), undefined);
-  // A failed make is no machine (#6078): no Add as Machine…, no "not joined" line, only Delete.
-  assert.equal(w.addAsMachine({ id: "failed-cs", name: "cs", state: "failed", ssh: "cs.cs" }), undefined);
-  assert.equal(w.noHostLine({ id: "failed-cs", name: "cs", state: "failed" }, []), undefined);
-  assert.match(w.providerWords.deleteFailed("cs", "DigitalOcean"), /never made it, so nothing is deleted there/);
-});
-
-test("a provider's ssh with a port is one word, as ssh takes it", () => {
-  assert.equal(w.sshDestination("alex@127.0.0.1 -p 2222"), "ssh://alex@127.0.0.1:2222");
-  assert.equal(w.sshDestination(" cs.devbox "), "cs.devbox");
-  assert.equal(w.sshDestination("a@b -p x"), "a@b -p x");
 });
 
 test("Add as Machine… installs, shows a new host key first, and links the machine once it joins (#3365)", async () => {
@@ -279,17 +243,9 @@ test("Stop asks first while agents work there, then stops with confirmRunning", 
   assert.deepEqual(link.asked.at(-1).params, { host: "h1", confirmRunning: true });
 });
 
-test("Link to Machine with no machine says Add a Machine…, not the Mac app (#3382)", () => {
-  assert.doesNotMatch(w.providerWords.noHosts, /\bMac\b/);
-  assert.match(w.providerWords.noHosts, /Add a Machine…/);
-});
-
 test("a cloud machine stops after 2 hours idle unless the person says Never (#3729)", async () => {
   assert.equal(w.defaultIdleMinutes, 120);
   assert.deepEqual(w.idleChoices[0], { minutes: 0, label: "Never" });
-  assert.equal(w.idleRowWords(0), "Never stop when idle");
-  assert.equal(w.idleRowWords(120), "Stop after 2 hours idle");
-  assert.equal(w.idleRowWords(7), "Stop after 7 minutes idle");
   assert.equal(w.keptAwakeLine({ idleTimeoutMinutes: 240 }), "Kept awake while it works; GitHub stops it 240 minutes after that.");
   assert.equal(w.keptAwakeLine({ idleTimeoutMinutes: 1 }), "Kept awake while it works; GitHub stops it 1 minute after that.");
   assert.equal(w.keptAwakeLine({}), null);

@@ -3,6 +3,7 @@
 // sends each hour. Cost ▸ Reports shows the caller's own machines (Me, #2071); Reports ▸ Spend
 // has a scope, Me or the organisation, and names it.
 import { useEffect, useMemo, useRef } from "preact/hooks";
+import { useReadWhenUp } from "../model/linkReads";
 import { signal, useSignal } from "@preact/signals";
 import { go, replace, route, routeHash, usageAsked } from "../route";
 import { flagOn } from "../model/featureFlags";
@@ -547,7 +548,10 @@ function NextPart({ store, epics }: { store: Store; epics: readonly LineageNode[
   const assumes = useSignal<LineageForecastAssumes | undefined>(undefined);
   const whatIf = whatIfOf(lanes.value, mix.value, assumes.value);
   const whatIfKey = JSON.stringify(whatIf ?? null);
+  // Read once the link is open, and again when it opens again or the lock changes (#7056).
+  const up = store.readsUp.value;
   useEffect(() => {
+    if (up === null) return;
     let live = true;
     // A new what-if keeps the figures on screen until its answer comes; the epics say they are forecasting.
     lands.value = {};
@@ -571,7 +575,7 @@ function NextPart({ store, epics }: { store: Store; epics: readonly LineageNode[
         }
       });
     return () => { live = false; };
-  }, [hosts.join(" "), epicKey, whatIfKey]);
+  }, [hosts.join(" "), epicKey, whatIfKey, up]);
   if (hosts.length === 0) return <p class="hint">{answering.length === 0 ? noNextOffline : noNextHere}</p>;
   if (all.value === null) return <p class="hint">Loading…</p>;
   const main = mainForecast(all.value, store.macHostID.value);
@@ -647,14 +651,16 @@ function mainForecast<T extends { host: MachineRef; forecast: LineageForecast }>
 function FeaturesPane({ store }: { store: Store }) {
   const usage = useSignal<FeatureUsage | null>(null);
   const hosts = store.hosts.value.filter((h) => hostAnswers(h.state)).map((h) => h.id);
-  useEffect(() => {
-    usage.value = null;
-    // Every machine's counts in one call to the control plane (#5592).
-    const asked = new Set<string>(hosts);
-    void store.link.call("reports/featuresAll", {}).then((all) => all.usage, () => []).then((all) => {
-      usage.value = mergeFeatures(all.filter((u) => asked.has(u.machine)).map((u) => u.usage));
-    });
-  }, [hosts.join(" ")]);
+  // Every machine's counts in one call to the control plane (#5592), once the link is open (#7056).
+  useReadWhenUp(store, hosts.join(" "), {
+    read: () => {
+      const asked = new Set<string>(hosts);
+      return store.link.call("reports/featuresAll", {}).then((all) => all.usage, () => [])
+        .then((all) => mergeFeatures(all.filter((u) => asked.has(u.machine)).map((u) => u.usage)));
+    },
+    take: (got) => { usage.value = got; },
+    clear: () => { usage.value = null; },
+  });
   const shown = usage.value;
   return (
     <div class="reports-pane">

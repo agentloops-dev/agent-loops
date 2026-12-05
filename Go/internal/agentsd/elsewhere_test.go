@@ -13,6 +13,7 @@ import (
 
 	"github.com/agentloops-dev/agent-loops/Go/internal/agentsd/store"
 	"github.com/agentloops-dev/agent-loops/Go/internal/controllink"
+	"github.com/agentloops-dev/agent-loops/Go/internal/sessionadmission"
 	"github.com/agentloops-dev/agent-loops/Go/wire"
 )
 
@@ -232,14 +233,15 @@ func TestOnlyTheStarterReachesASessionFromAnotherMachine(t *testing.T) {
 		t.Fatal(reply.Said)
 	}
 
-	// Its starter's message goes at once, and the end goes back to its machine.
+	// Its starter's message goes at once, and the end goes back to its machine. With
+	// replace: true and nothing waiting, it goes as a new message (#7008).
 	d.change(id, func(a *wire.Agent) {
 		a.Report = &wire.WorkReport{Outcome: wire.WorkOutcomeDone, Message: "Done.", At: now()}
 	})
 	mu.Lock()
 	ended = nil
 	mu.Unlock()
-	mustUnmarshal(t, c.call(t, 7, "agents/fromStarter", map[string]any{"from": from, "session": string(id), "op": "message", "message": "Try the 32-bit build too."}), &reply)
+	mustUnmarshal(t, c.call(t, 7, "agents/fromStarter", map[string]any{"from": from, "session": string(id), "op": "message", "message": "Try the 32-bit build too.", "replace": true}), &reply)
 	if reply.Said != "Sent to “Check the Windows bug”, which is working on it now. Wait for it with wait_for_event on agent.ended, naming it in agent, and read its answer with read_session." {
 		t.Fatal(reply.Said)
 	}
@@ -367,4 +369,81 @@ func TestAskThereWaitsWithNoStore(t *testing.T) {
 	t.Parallel()
 
 	(&Daemon{ctx: context.Background()}).askThereWaits()
+}
+
+// #7008: a replace that the other machine sent as a new message counts against the sender's
+// hour; one that replaced a waiting message, and a plain send counted before the call, do not.
+func TestSpendReplaceSentCountsOnlyANewMessage(t *testing.T) {
+	t.Parallel()
+	d := &Daemon{}
+	caller := store.NewUUID()
+	d.spendReplaceSent(caller, true, "Replaced the waiting message to “Helper”.")
+	d.spendReplaceSent(caller, false, "Sent to “Helper”, which is working on it now.")
+	if got := messagesSentCount(d, caller); got != 0 {
+		t.Fatalf("counted %d, wanted 0", got)
+	}
+	d.spendReplaceSent(caller, true, "Sent to “Helper”, which is working on it now.")
+	if got := messagesSentCount(d, caller); got != 1 {
+		t.Fatalf("counted %d, wanted 1", got)
+	}
+}
+
+// #8327: a start from another machine that waits for a place here keeps who started it, so
+// its starter reaches it while it waits and once it runs, and can cancel it.
+func TestTheStarterReachesAQueuedStartFromAnotherMachine(t *testing.T) {
+	fakeRuntimes(t)
+	fakeCapacity(t)
+	d, c := start(t, t.TempDir())
+	defer d.Shutdown()
+	dir := folder(t, c, 1)
+	c.call(t, 2, "policy/setFolder", map[string]any{"folder": "file://" + dir + "/", "rules": map[string]any{
+		"helpers": map[string]any{"mostRunning": 1, "mostNotArchived": 3, "mostQueued": 2},
+	}})
+	_, err := d.configureAdmission(dir, sessionadmission.Limits{})
+	must(t, err)
+	d.syncAdmissionFolder(dir)
+	first := startAgent(t, c, 3, dir, "wait for me")
+	waitFor(t, "the first working turn", func() bool {
+		a := d.Store.Agent(first)
+		return a != nil && a.State == wire.AgentStateRunning
+	})
+	starter := "AAAAAAAA-BBBB-CCCC-DDDD-EEEEEEEEEEEE"
+	from := map[string]any{"machine": "Alex's Mac", "agent": starter, "who": "Claude (lead)"}
+	queue := func(n int, prompt string) wire.UUID {
+		var id wire.UUID
+		mustUnmarshal(t, c.call(t, n, "agents/start", map[string]any{"runtimeID": "claude", "cwd": "file://" + dir, "prompt": prompt,
+			"startedFrom": from}), &id)
+		if d.Store.Agent(id) != nil || d.findAdmissionStart(id) == nil {
+			t.Fatal("a start from another machine past the limits must wait")
+		}
+		if d.startedFromOf(id) == nil {
+			t.Fatal("a queued start must keep who started it")
+		}
+		return id
+	}
+	kept, dropped := queue(4, "answer"), queue(5, "drop me")
+
+	var reply wire.SessionCallReply
+	mustUnmarshal(t, c.call(t, 6, "agents/fromStarter", map[string]any{"from": from, "session": string(kept), "op": "status"}), &reply)
+	if !strings.HasPrefix(reply.Said, "queued") || reply.Ended != nil {
+		t.Fatalf("%+v", reply)
+	}
+	other := map[string]any{"machine": "laptop", "agent": starter, "who": "x"}
+	if e := c.callError(t, 7, "agents/fromStarter", map[string]any{"from": other, "session": string(kept), "op": "status"}); e == nil || e.Code != wire.FailureNotYours {
+		t.Fatalf("%+v", e)
+	}
+	mustUnmarshal(t, c.call(t, 8, "agents/fromStarter", map[string]any{"from": from, "session": string(dropped), "op": "archive"}), &reply)
+	if reply.Ended == nil || reply.Ended.Archived == nil || d.findAdmissionStart(dropped) != nil {
+		t.Fatalf("%+v", reply)
+	}
+
+	c.call(t, 9, "agents/stop", map[string]any{"agentID": first})
+	waitFor(t, "the queued start to run with the same ID", func() bool {
+		a := d.Store.Agent(kept)
+		return a != nil && a.State == wire.AgentStateFinished && d.hasEnded(a) != ""
+	})
+	mustUnmarshal(t, c.call(t, 10, "agents/fromStarter", map[string]any{"from": from, "session": string(kept), "op": "read"}), &reply)
+	if !strings.Contains(reply.Said, "answer") || reply.Ended == nil {
+		t.Fatalf("%+v", reply)
+	}
 }

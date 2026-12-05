@@ -9,7 +9,6 @@ import (
 	"testing"
 	"time"
 
-	"github.com/agentloops-dev/agent-loops/Go/internal/flaky"
 	"github.com/agentloops-dev/agent-loops/Go/wire"
 )
 
@@ -123,7 +122,6 @@ func TestAServersGrokSignsInFromACard(t *testing.T) {
 }
 
 func TestExpiredGrokCardIsReplacedWithoutAnotherTurn(t *testing.T) {
-	flaky.UnderLoad(t, "#7989")
 	fakeRuntimes(t)
 	fakeSignInTools(t)
 	setFor(t, &headlessSignInTime, 800*time.Millisecond)

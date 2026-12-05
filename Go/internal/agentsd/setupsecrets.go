@@ -96,11 +96,13 @@ func (d *Daemon) setupSecretsState(names []string) (problem string, waiting []st
 		return "This machine's user has no home for secrets, so setup.sh cannot read " + andList(names) + ".", nil
 	}
 	d.userScopeMu.Lock()
-	mark := d.userMarkLocked()
+	mark, unread := d.userMarkLocked(), d.userMarkUnread
 	d.userScopeMu.Unlock()
+	here := sealedSecretsHere(home)
 	var asks, missing []string
 	for _, n := range names {
-		if isSealedSecret(home, n) {
+		// The person's current setting counts, not only this copy's (#8298).
+		if s, held := here[n]; secretIsSet(home, n) && secretAsks(n, s, held, mark, unread) {
 			asks = append(asks, n)
 			continue
 		}
@@ -222,7 +224,7 @@ func (d *Daemon) secretForScript(g scriptGrant, name string) (value string, stat
 		return "", http.StatusForbidden, "setup.sh does not declare " + name + ": add it to the # secrets: line at its top."
 	}
 	home := d.personalHome()
-	if home != "" && isSealedSecret(home, name) {
+	if home != "" && d.secretAsksHere(home, name) {
 		return "", http.StatusForbidden, name + " has Ask before use, so agentsd never puts its value in a script. " +
 			"A person turns Ask before use off for " + name + " in Status ▸ Secrets."
 	}

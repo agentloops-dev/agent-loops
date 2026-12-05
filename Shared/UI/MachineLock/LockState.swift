@@ -281,7 +281,7 @@ final class LockState {
     }
 
     /// While connected, a signer reads the requests again now and then, in case a notice did
-    /// not come (#6625), as the loops CLI reads its own. Ends when its task is cancelled.
+    /// not come (#6625), as the dragon CLI reads its own. Ends when its task is cancelled.
     func watch(_ control: DaemonClient, every interval: Duration = .seconds(10)) async {
         while !Task.isCancelled {
             try? await Task.sleep(for: interval)

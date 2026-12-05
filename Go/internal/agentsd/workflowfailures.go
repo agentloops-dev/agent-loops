@@ -73,10 +73,8 @@ func runFailure(a *wire.Agent) (string, bool) {
 			return "", false
 		}
 		why := "it stopped"
-		if a.EndedReason != nil {
-			if s, ok := endedSummary[*a.EndedReason]; ok {
-				why = s
-			}
+		if s, ok := agentEndingSummary(a); ok {
+			why = s
 		}
 		return "Run failed — " + why, true
 	}

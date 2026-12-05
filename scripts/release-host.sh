@@ -1,7 +1,7 @@
 #!/bin/zsh
 # Build Dragon Rider for a GitHub release (#669, #4225): the window and this Mac's host in one app,
 # signed with Developer ID, notarized and stapled, in a .dmg and a .zip, beside the Linux agentsd
-# and loops (#6448) as tarballs and a SHA256SUMS. The zip is for Macs that may not mount a disk
+# and dragon (#6448) as tarballs and a SHA256SUMS. The zip is for Macs that may not mount a disk
 # image (#675: CyberArk, no hdiutil): unzip, then move the app to ~/Applications, which needs no
 # admin rights.
 #
@@ -88,7 +88,7 @@ fi
 
 # What the bundle must hold, signed: the helpers, the MCP servers it ships (#700) and the
 # Linux agentsd.
-for helper in agentsd agents-control github-mcp linear-mcp gitlab-mcp email-mcp jira-mcp slack-mcp googlechat-mcp whatsapp-mcp sentry-mcp betterstack-mcp forgejo-mcp bitbucket-mcp azuredevops-mcp azureboards-mcp workspace-commands loops; do
+for helper in agentsd agents-control github-mcp linear-mcp gitlab-mcp email-mcp jira-mcp slack-mcp googlechat-mcp whatsapp-mcp sentry-mcp betterstack-mcp forgejo-mcp bitbucket-mcp azuredevops-mcp azureboards-mcp workspace-commands dragon loops; do
     [[ -e "$app/Contents/Helpers/$helper" ]] || { print -u2 "Dragon Rider has no Helpers/$helper"; exit 1 }
 done
 [[ $("$app/Contents/Helpers/agentsd" --version) == "$version (go)" ]] ||
@@ -141,11 +141,11 @@ for arch in x86_64 aarch64; do
     # and one with the control role serves the page (#7288), which the archive above built.
     $root/scripts/release-linux-tarball.sh $servers $root/Web/dist $arch $out/agentsd-linux-$arch-$version.tar.gz
 done
-# loops, the command-line client (#6448), on its own for macOS and Linux: a person who has no
+# dragon, the command-line client (#6448), on its own for macOS and Linux: a person who has no
 # Dragon Rider.app, or a Linux machine, downloads it from here.
-loops_flags=()
-(( dry )) && loops_flags=(--dry-run)
-$root/scripts/build-loops.sh $loops_flags $version $out
+dragon_flags=()
+(( dry )) && dragon_flags=(--dry-run)
+$root/scripts/build-dragon.sh $dragon_flags $version $out
 (cd $out && shasum -a 256 *.dmg *.zip *.tar.gz > SHA256SUMS)
 print "\n$out:"
 (cd $out && ls -lh *.dmg *.zip *.tar.gz SHA256SUMS)

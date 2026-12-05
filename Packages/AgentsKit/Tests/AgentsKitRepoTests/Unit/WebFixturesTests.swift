@@ -70,6 +70,13 @@ struct WebFixturesTests {
               archiveRequest: archiveRequest)
     }
 
+    /// An agent whose next turn project admission refused (#8418): `capacityWait` set.
+    static func waitingForPlace(_ base: Agent, _ why: String = "waiting for a working place") -> Agent {
+        var agent = base
+        agent.unknownFields["capacityWait"] = .string(why)
+        return agent
+    }
+
     static func report(_ outcome: WorkOutcome, _ message: String = "It went.", block: Block? = nil) -> WorkReport {
         WorkReport(outcome: outcome, message: message, at: at(1), block: block)
     }
@@ -137,6 +144,14 @@ struct WebFixturesTests {
             ("archived", agent(35, .archived)),
             ("archived, a request left on it", agent(36, .archived, archiveRequest: .requested(at: at(5)))),
             ("queued for a place (#362)", agent(37, .queued)),
+            ("finished, its turn refused a place (#8418)", waitingForPlace(agent(103, .finished, endedReason: .endTurn,
+                                                                                 report: report(.done)))),
+            ("unread, needs an answer, its turn refused a place (#8418)",
+             waitingForPlace(agent(104, .finished, isUnread: true, report: report(.needsAnswer)),
+                             "too many starts in the last 24 hours")),
+            ("stopped by the person, its turn refused a place (#8418)",
+             waitingForPlace(agent(105, .stopped, endedReason: .cancelled))),
+            ("running, its turn waited for a place (#8418)", waitingForPlace(agent(106, .running))),
         ]
     }
 

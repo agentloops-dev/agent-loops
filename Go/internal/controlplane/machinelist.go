@@ -8,7 +8,6 @@ import (
 	"time"
 	"unicode"
 
-	"github.com/agentloops-dev/agent-loops/Go/internal/controlplane/providers"
 	"github.com/agentloops-dev/agent-loops/Go/internal/controlplane/records"
 	"github.com/agentloops-dev/agent-loops/Go/wire"
 )
@@ -22,6 +21,7 @@ type machineFacts struct {
 	record    records.MachineRecord
 	state     string
 	os        string
+	arch      string
 	provider  string
 	labels    []string
 	automatic []string
@@ -32,20 +32,16 @@ type machineFacts struct {
 func (m *Methods) machineFactsOf(h records.MachineRecord, groupName string) machineFacts {
 	state, _ := m.router.Described(h.ID)["state"].(string)
 	f := machineFacts{record: h, state: state, version: h.Version, lastSeen: m.router.LastSeen(h.ID)}
-	if fields := strings.Fields(h.Platform); len(fields) > 0 {
-		f.os = fields[0]
-	}
+	f.os, f.arch = h.OSArch()
 	f.automatic = autoLabels(h, groupName)
 	f.labels = machineLabels(h, f.automatic)
-	if link := providers.LinkOf(&h); link != nil && link.Provider != "" {
-		f.provider = link.Provider
-	}
+	f.provider = machineProvider(h)
 	return f
 }
 
 // machineFilter is the filters of a machines/list query, ready to match.
 type machineFilter struct {
-	query, state, provider, os, version string
+	query, state, provider, os, arch, version string
 	group                               string
 	environment                         wire.MachineEnvironment
 	labels                              []string
@@ -53,7 +49,8 @@ type machineFilter struct {
 
 func newMachineFilter(q wire.MachineListQuery) machineFilter {
 	f := machineFilter{query: strings.ToLower(strings.TrimSpace(deref(q.Query)))}
-	f.state, f.provider, f.os, f.version = deref(q.State), deref(q.Provider), deref(q.Os), deref(q.Version)
+	f.state, f.provider, f.version = deref(q.State), deref(q.Provider), deref(q.Version)
+	f.os, f.arch = factFilter(deref(q.Os), wire.NormalOS), factFilter(deref(q.Arch), wire.NormalArch)
 	f.labels = q.Labels
 	f.group, f.environment = deref(q.Group), deref(q.Environment)
 	return f
@@ -72,7 +69,10 @@ func (f machineFilter) matches(m machineFacts, except string) bool {
 	if except != "provider" && f.provider != "" && !strings.EqualFold(m.provider, f.provider) {
 		return false
 	}
-	if except != "os" && f.os != "" && !strings.EqualFold(m.os, f.os) {
+	if except != "os" && f.os != "" && f.os != factOrUnknown(m.os) {
+		return false
+	}
+	if except != "arch" && f.arch != "" && f.arch != factOrUnknown(m.arch) {
 		return false
 	}
 	if except != "version" && f.version != "" && m.version != f.version {
@@ -91,7 +91,28 @@ func (f machineFilter) matches(m machineFacts, except string) bool {
 	return true
 }
 
+// factFilter is an os or arch filter in its normal form: macos is darwin, x86_64 is amd64.
+// unknown stays unknown; a value that is no os or arch at all is kept, so it matches nothing.
+func factFilter(value string, normal func(string) string) string {
+	if value == "" || strings.EqualFold(value, wire.UnknownFact) {
+		return strings.ToLower(value)
+	}
+	if n := normal(value); n != "" {
+		return n
+	}
+	return value
+}
+
+// factOrUnknown is an os or arch as its facet and filter name it: unknown when not known.
+func factOrUnknown(value string) string {
+	if value == "" {
+		return wire.UnknownFact
+	}
+	return value
+}
+
 func hasLabel(labels []string, want string) bool {
+	want = labelAlias(want)
 	for _, l := range labels {
 		if strings.EqualFold(l, want) {
 			return true
@@ -115,7 +136,7 @@ func (m machineFacts) matchesQuery(q string) bool {
 // listMachines answers machines/list (#5283). With no filter, sort, limit or cursor it is the
 // plain array of up to machineListCap machines by name, as it was; otherwise a MachineList.
 func (m *Methods) listMachines(facts []machineFacts, q wire.MachineListQuery) (any, error) {
-	plain := q.Query == nil && q.State == nil && len(q.Labels) == 0 && q.Provider == nil && q.Os == nil &&
+	plain := q.Query == nil && q.State == nil && len(q.Labels) == 0 && q.Provider == nil && q.Os == nil && q.Arch == nil &&
 		q.Group == nil && q.Environment == nil && q.Version == nil && q.Sort == nil && q.Limit == nil && q.Cursor == nil
 	if q.Environment != nil && !records.ValidMachineEnvironment(*q.Environment) {
 		return nil, fail(invalidParams, "Choose development, test, staging or production.")
@@ -124,8 +145,8 @@ func (m *Methods) listMachines(facts []machineFacts, q wire.MachineListQuery) (a
 	if sortKey == "" {
 		sortKey = "name"
 	}
-	if !slicesContains([]string{"name", "state", "lastSeen", "version"}, sortKey) {
-		return nil, fail(invalidParams, "machines/list: sort is name, state, lastSeen or version.")
+	if !slicesContains([]string{"name", "state", "lastSeen", "version", "os", "arch", "provider"}, sortKey) {
+		return nil, fail(invalidParams, "machines/list: sort is name, state, lastSeen, version, os, arch or provider.")
 	}
 	limit := machineListCap
 	if q.Limit != nil && *q.Limit >= 1 && *q.Limit < machineListCap {
@@ -163,7 +184,7 @@ func (m *Methods) listMachines(facts []machineFacts, q wire.MachineListQuery) (a
 // counts applies the other filters to each facet so its alternatives stay visible.
 func (filter machineFilter) counts(facts []machineFacts) wire.MachineCounts {
 	counts := wire.MachineCounts{State: map[string]int64{}, Labels: map[string]int64{}, Provider: map[string]int64{},
-		Os: map[string]int64{}, Version: map[string]int64{}}
+		Os: map[string]int64{}, Arch: map[string]int64{}, Version: map[string]int64{}}
 	for _, f := range facts {
 		if filter.matches(f, "state") && f.state != "" {
 			counts.State[f.state]++
@@ -176,8 +197,11 @@ func (filter machineFilter) counts(facts []machineFacts) wire.MachineCounts {
 		if filter.matches(f, "provider") && f.provider != "" {
 			counts.Provider[f.provider]++
 		}
-		if filter.matches(f, "os") && f.os != "" {
-			counts.Os[f.os]++
+		if filter.matches(f, "os") {
+			counts.Os[factOrUnknown(f.os)]++
+		}
+		if filter.matches(f, "arch") {
+			counts.Arch[factOrUnknown(f.arch)]++
 		}
 		if filter.matches(f, "version") && f.version != "" {
 			counts.Version[f.version]++
@@ -234,9 +258,34 @@ func sortMachines(list []machineFacts, by string) {
 			if c := compareVersions(a.version, b.version); c != 0 {
 				return c < 0
 			}
+		case "os":
+			if c := compareKnownFirst(a.os, b.os); c != 0 {
+				return c < 0
+			}
+		case "arch":
+			if c := compareKnownFirst(a.arch, b.arch); c != 0 {
+				return c < 0
+			}
+		case "provider":
+			if c := compareKnownFirst(a.provider, b.provider); c != 0 {
+				return c < 0
+			}
 		}
 		return byName(a, b) < 0
 	})
+}
+
+// compareKnownFirst orders two values a to z, with "" (not known, or none) last.
+func compareKnownFirst(a, b string) int {
+	switch {
+	case a == b:
+		return 0
+	case a == "":
+		return 1
+	case b == "":
+		return -1
+	}
+	return strings.Compare(a, b)
 }
 
 // compareVersions orders version strings by their numbers (1.10 after 1.9); none sorts last.

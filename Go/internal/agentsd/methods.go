@@ -75,7 +75,7 @@ func (d *Daemon) register() {
 	d.registerWorkGoalStrip()
 	d.registerWorkLaneBoard()
 	d.registerDeployTargets()
-	d.registerWorkSuggestLeads()
+	d.registerLeadTargets()
 	d.registerDocs()
 	d.registerDevices()
 	d.registerAllowances()
@@ -212,8 +212,8 @@ func (d *Daemon) registerAgentCalls() {
 		return wire.Empty{}, d.endedElsewhere(r)
 	})
 	On(d, wire.CallAgentsStop, func(ctx context.Context, c *Client, r wire.AgentStopRequest) (wire.Empty, error) {
-		if d.findAdmissionStart(r.AgentID) != nil {
-			return wire.Empty{}, d.cancelAdmissionStart(r.AgentID, "")
+		if done, err := d.cancelPendingStart(r.AgentID); done {
+			return wire.Empty{}, err
 		}
 		a := d.Store.Agent(r.AgentID)
 		if a == nil {
@@ -236,6 +236,9 @@ func (d *Daemon) registerAgentCalls() {
 	})
 	On(d, wire.CallAgentsArchive, func(ctx context.Context, c *Client, r wire.AgentRequest) (wire.Empty, error) {
 		d.actedOn(r.AgentID, c.actor())
+		if done, err := d.cancelPendingStart(r.AgentID); done {
+			return wire.Empty{}, err
+		}
 		return wire.Empty{}, d.archive(r.AgentID)
 	})
 	On(d, wire.CallAgentsSetUnread, func(ctx context.Context, c *Client, r wire.SetUnreadRequest) (wire.Empty, error) {
@@ -474,6 +477,21 @@ func (d *Daemon) addFolderOf(folder wire.URL, project bool, pick string) (wire.F
 // MARK: agents
 
 // archive puts an agent away, then stops its turn and ends its runtime.
+// cancelPendingStart is Stop, Archive and Delete on a start that waits for a project place
+// (#8344): it cancels the start, which never runs, and its row goes from every client.
+// done is false when id has no pending start, or when it has a session too (it started
+// while this was asked, or a record from before #8018): the caller acts on that session.
+func (d *Daemon) cancelPendingStart(id wire.UUID) (done bool, err error) {
+	if d.findAdmissionStart(id) == nil {
+		return false, nil
+	}
+	err = d.cancelAdmissionStart(id, "")
+	if d.Store.Agent(id) != nil {
+		return false, nil
+	}
+	return true, err
+}
+
 func (d *Daemon) archive(id wire.UUID) error {
 	return d.archiveBy(id, wire.AgentArchivedReasonByUser)
 }
@@ -713,6 +731,12 @@ const maxPage = 500
 
 func (d *Daemon) transcript(r wire.TranscriptRequest) (wire.TranscriptPage, error) {
 	if !d.Store.Has(r.AgentID) {
+		// A start that waits for a place (agents/list shows it queued) has no transcript
+		// yet: it is an empty page, so a client can follow it until it runs with the same
+		// ID (#8342).
+		if d.findAdmissionStart(r.AgentID) != nil {
+			return wire.TranscriptPage{Entries: []wire.TranscriptEntry{}}, nil
+		}
 		return wire.TranscriptPage{}, &Error{Code: CodeNoSuchAgent, Message: "no agent " + string(r.AgentID)}
 	}
 	if r.Limit < 0 || r.Before != nil && *r.Before < 0 || r.From != nil && *r.From < 0 {

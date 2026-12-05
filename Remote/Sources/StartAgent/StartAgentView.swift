@@ -63,10 +63,6 @@ struct StartAgentView: View {
             focused = true
         }
         .onChange(of: model.offeredStart) { takeOffer() }
-        // Read each time the page comes, and when its folder's host comes back (#5460).
-        .task(id: SuggestionsAsk(key: key, can: model.suggestsLeads(on: key.host))) {
-            await model.loadSuggestions(in: key)
-        }
         // Share ▸ Dragon Rider while this page is already on screen (#4915).
         .onChange(of: model.sharedArrivals) { takeShared() }
         // Voice mode turned on in a chat (another window on an iPad): one listener (#2445).
@@ -116,9 +112,6 @@ struct StartAgentView: View {
             // Project, then On (#3279): not in a folder's own scene, which is the folder.
             if sceneFolder == nil { ProjectRows(folder: key) }
             personaHeading
-            // Suggested (#5460): open epics with no lead, a tap fills the form as Start lead does.
-            // Only with its flag on (#6572).
-            if model.flags.isOn(.suggested) { SuggestedLeadsSection(key: key) { fill($0.start) } }
             // Starts kept for this folder's stopped workspace (#691 US3, layouts.md L6a): the
             // agent each makes opens once the host is up.
             if case let starts = model.keptStarts(in: folder), !starts.isEmpty {
@@ -211,12 +204,6 @@ struct StartAgentView: View {
         }
     }
 
-    /// What the Suggested read waits on: the folder, and whether its host can answer now.
-    private struct SuggestionsAsk: Equatable {
-        let key: FolderKey
-        let can: Bool
-    }
-
     /// Every setting the persona names, and its labels beside any already there, in place
     /// of the last one's (#2649).
     /// A pick by hand sticks for this page (#4559): typing no longer moves it.
@@ -239,11 +226,6 @@ struct StartAgentView: View {
     /// labels beside any already there. Its worktree is the model's to choose.
     private func takeOffer() {
         guard let start = model.takeOfferedStart(in: key) else { return }
-        fill(prompt: start.prompt, labels: start.labels, worksOn: start.worksOn)
-    }
-
-    /// A Suggested row's Start lead (#5460): as a view's offer, with no worktree.
-    private func fill(_ start: DaemonAPI.ForgeStart) {
         fill(prompt: start.prompt, labels: start.labels, worksOn: start.worksOn)
     }
 

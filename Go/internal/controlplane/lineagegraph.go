@@ -424,10 +424,10 @@ func mergeLinks(kept, links []wire.LineageLink) []wire.LineageLink {
 	}
 	at := make(map[syncLinkKey]int, len(kept)+len(links))
 	for i, l := range kept {
-		at[syncLinkKey{l.From, l.To, l.Rel, l.At}] = i
+		at[syncLinkKey{l.From, l.To, l.Rel, l.At.Millis()}] = i
 	}
 	for _, l := range links {
-		k := syncLinkKey{l.From, l.To, l.Rel, l.At}
+		k := syncLinkKey{l.From, l.To, l.Rel, l.At.Millis()}
 		if i, ok := at[k]; ok {
 			if l.EndedAt != nil || kept[i].EndedAt == nil {
 				kept[i] = l

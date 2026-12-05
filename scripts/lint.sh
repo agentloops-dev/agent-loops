@@ -25,7 +25,7 @@
 # Nx runs the linters, one target per language (#5672), as `scripts/nx.sh affected -t lint`
 # does and CI does: go:lint (go, govulncheck, deadcode), web:lint (web and knip, beside tsc and its own checks),
 # repo-lint:lint (shell, zsh, checks, design-tokens, dupes; lint/project.json) and swift-lint:lint (swift, in
-# CI's macOS `swift-lint` job). Each is cached by its inputs, so a lint that passed at the same
+# CI's macOS `test-swift` job). Each is cached by its inputs, so a lint that passed at the same
 # files is not run again.
 #
 # Every linter fails on a finding (#5672): there is no linter that only reports. A linter

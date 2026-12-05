@@ -2,14 +2,14 @@ import AgentsKitCore
 import AppKit
 import SwiftUI
 
-/// The `loops` command on this Mac (#6875): set-up links it, and Settings ▸ Machines ▸ This
+/// The `dragon` command on this Mac (#6875): set-up links it, and Settings ▸ Machines ▸ This
 /// Mac ▸ Command line shows it. One for the app.
 @MainActor
 @Observable
-final class LoopsCommand {
-    static let shared = LoopsCommand()
-    /// The app menu's item: Dragon Rider ▸ Install loops Command….
-    static let menuItem = "Install loops Command…"
+final class DragonCommand {
+    static let shared = DragonCommand()
+    /// The app menu's item: Dragon Rider ▸ Install dragon Command….
+    static let menuItem = "Install dragon Command…"
 
     private(set) var state: CommandLineTool.State = .notInstalled
     private(set) var paired = false
@@ -26,7 +26,7 @@ final class LoopsCommand {
         // A walk's scratch home (#6875): the real ~/.local/bin is never written by a scratch app.
         let home = environment["AGENTS_TEST_HOME"].map { URL(fileURLWithPath: $0, isDirectory: true) }
             ?? FileManager.default.homeDirectoryForCurrentUser
-        tool = CommandLineTool(home: home, program: HostPaths.current.helpers.appendingPathComponent("loops"), environment: environment)
+        tool = CommandLineTool(home: home, program: HostPaths.current.helpers.appendingPathComponent("dragon"), environment: environment)
         shell = environment["SHELL"] ?? "/bin/zsh"
     }
 
@@ -66,7 +66,7 @@ final class LoopsCommand {
     func installAtSetUp() async -> String? {
         if case .otherFile = tool.state { return nil }
         await install()
-        return problem.map { "loops is not on your PATH: \($0) Install it in Settings ▸ This Mac ▸ Command line." }
+        return problem.map { "dragon is not on your PATH: \($0) Install it in Settings ▸ This Mac ▸ Command line." }
     }
 
     /// The login shell's `PATH`, as a terminal gets it: `$SHELL -l -c`, in 5 s at most.
@@ -90,16 +90,16 @@ final class LoopsCommand {
     }
 }
 
-/// Settings ▸ Machines ▸ This Mac ▸ Command line (#6875): whether `loops` is installed and
+/// Settings ▸ Machines ▸ This Mac ▸ Command line (#6875): whether `dragon` is installed and
 /// paired, Install or Remove, and the `PATH` line to copy when its folder is not on the
 /// login shell's `PATH`. The app never edits a shell file.
 struct CommandLineSection: View {
-    @State private var cli = LoopsCommand.shared
+    @State private var cli = DragonCommand.shared
     @State private var copied = false
 
     var body: some View {
         Section {
-            LabeledContent("loops") {
+            LabeledContent("dragon") {
                 HStack(spacing: 8) {
                     // Whole, never cut: the path is the state (#6875).
                     Text(stateWords).foregroundStyle(.secondary).fixedSize()
@@ -118,7 +118,7 @@ struct CommandLineSection: View {
             }
             if cli.state == .installed, cli.onPath == false {
                 VStack(alignment: .leading, spacing: 6) {
-                    Text("\(CommandLineTool.linkWords.replacingOccurrences(of: "/loops", with: "")) is not on your PATH. Add this line to \(cli.pathLine.file):")
+                    Text("\(CommandLineTool.linkWords.replacingOccurrences(of: "/dragon", with: "")) is not on your PATH. Add this line to \(cli.pathLine.file):")
                         .appText(.fine).foregroundStyle(.secondary)
                     HStack(spacing: 8) {
                         Text(cli.pathLine.line)
@@ -153,9 +153,9 @@ struct CommandLineSection: View {
     private var footer: String {
         switch cli.state {
         case .otherFile:
-            "Dragon Rider leaves that program as it is. Remove it yourself to use the loops that comes with Dragon Rider."
+            "Dragon Rider leaves that program as it is. Remove it yourself to use the dragon that comes with Dragon Rider."
         default:
-            "loops starts and continues sessions from a terminal. The link goes into Dragon Rider, so loops updates when the app does. The first time it runs, Dragon Rider asks you to approve it in Needs you."
+            "dragon starts and continues sessions from a terminal. The link goes into Dragon Rider, so dragon updates when the app does. The first time it runs, Dragon Rider asks you to approve it in Needs you."
         }
     }
 

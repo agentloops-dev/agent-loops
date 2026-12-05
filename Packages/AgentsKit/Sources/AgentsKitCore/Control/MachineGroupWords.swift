@@ -66,13 +66,42 @@ public enum MachineGroupWords {
         return "\(who) · Install on new members is \(install.newMembers ? "on" : "off")"
     }
 
-    /// The members row's line: "8 listed · Desired 8 · Min 4 · Max 12".
-    public static func membersLine(_ group: DaemonAPI.MachineGroupFields, listed: Int) -> String {
+    /// The members row's line: "500 listed · 312 installed · 4 installing · 180 queued · 4 failed ·
+    /// Desired 500 · Min 100 · Max 500", with the install states the control plane counted (#8128).
+    public static func membersLine(_ group: DaemonAPI.MachineGroupFields, listed: Int,
+                                   installs: DaemonAPI.MachineGroupInstallCounts? = nil) -> String {
         var parts = ["\(listed) listed"]
+        if let installs {
+            for state in [DaemonAPI.MachineGroupInstallState.installed, .installing, .queued, .failed] where installs[state] > 0 {
+                parts.append("\(installs[state]) \(state.rawValue)")
+            }
+        }
         if let desired = group.desired { parts.append("Desired \(desired)") }
         if let min = group.min { parts.append("Min \(min)") }
         if let max = group.max { parts.append("Max \(max)") }
         return parts.joined(separator: " · ")
+    }
+
+    /// The member filter's choices (#8128): every member, or one install state.
+    public static func filterTitle(_ state: DaemonAPI.MachineGroupInstallState?) -> String {
+        switch state {
+        case nil: "All members"
+        case .installed: "Installed"
+        case .installing: "Installing"
+        case .queued: "Queued"
+        case .failed: "Install failed"
+        case .waiting: "Waiting"
+        }
+    }
+
+    public static let searchPrompt = "Search members"
+    public static let noMatches = "No members match"
+    public static let clearFilter = "Show All Members"
+    public static let showFailed = "Show Failed Members"
+
+    /// Under a filtered member list: "4 of 500 members match".
+    public static func matchedLine(_ matched: Int, of listed: Int) -> String {
+        "\(matched) of \(listed) \(listed == 1 ? "member matches" : "members match")"
     }
 
     /// A member's install state, as its row says it.
@@ -141,6 +170,13 @@ public enum MachineGroupWords {
         "Install failed on \(member.name) after 3 attempts."
     }
 
+    /// The banner over a group's page with every failed member counted (#8128): one by its name
+    /// when the page has it, else how many.
+    public static func failedLine(count: Int, named member: DaemonAPI.MachineGroupMember?) -> String {
+        if count <= 1, let member { return failedLine(member) }
+        return count == 1 ? "Install failed on 1 member after 3 attempts." : "Install failed on \(count) members after 3 attempts."
+    }
+
     // MARK: Sheets
 
     public static func approvalTitle() -> String { "Approve agentsd installation?" }
@@ -167,6 +203,14 @@ public enum MachineGroupWords {
     public static func keyNote(carrier: String) -> String {
         "Add the SSH public key of \(carrier) to the pool template, so it can connect to each member."
     }
+
+    /// The approval's key note when the carrying machine said no ssh public key (#8093): it
+    /// has none in ~/.ssh, or it is older than the key in its hello.
+    public static func keyMissingNote(carrier: String) -> String {
+        "\(carrier) has no SSH public key to show. Make one on it with ssh-keygen -t ed25519 and update or restart agentsd there. Then add the key to the pool template."
+    }
+
+    public static let copyPublicKey = "Copy Public Key"
 
     /// Why an ssh user or port can't be saved; nil when they can.
     public static func sshProblem(user: String, port: String) -> String? {

@@ -153,7 +153,7 @@ struct ProjectArtifactBrowser: View {
                     .disabled(refreshing)
             }
             HStack {
-                TextField("Search by name", text: $name)
+                TextField("Search names and text", text: $name)
                 Picker("Kind", selection: $kind) {
                     Text("All kinds").tag("")
                     ForEach(["archive", "binary", "build", "document", "image", "other", "package"], id: \.self) { kind in
@@ -170,7 +170,7 @@ struct ProjectArtifactBrowser: View {
             }
             results
             HStack {
-                Text("\(rows.count) artifacts on this page").appText(.fine).foregroundStyle(Paper.secondary)
+                Text(rows.count == 1 ? "1 artifact on this page" : "\(rows.count) artifacts on this page").appText(.fine).foregroundStyle(Paper.secondary)
                 Spacer()
                 if !cursors.isEmpty {
                     Button("Previous page") { cursors.removeLast() }.buttonStyle(.paper).disabled(refreshing)
@@ -198,17 +198,32 @@ struct ProjectArtifactBrowser: View {
         }
     }
 
+    /// What an empty page says (#8383). A search or filter that finds nothing says so and how
+    /// to widen it; only a project with no artifacts at all says how artifacts get there.
+    private var emptyText: (title: String, icon: String, detail: String) {
+        let searching = !name.isEmpty || !kind.isEmpty || !label.isEmpty
+        if next != nil {
+            return (searching ? "No matches on this page" : "No artifacts on this page",
+                    "archivebox", "Open the next page to continue.")
+        }
+        if searching {
+            return ("No matches", "magnifyingglass",
+                    "No artifacts match this search. Change the search text, kind or label key.")
+        }
+        if !cursors.isEmpty {
+            return ("No artifacts on this page", "archivebox", "Go to the previous page.")
+        }
+        return ("No artifacts in \(title)", "archivebox", "Artifacts appear when a build or session adds them.")
+    }
+
     @ViewBuilder private var results: some View {
         if rows.isEmpty {
             if refreshing && read == nil {
                 ProgressView("Reading artifacts…").frame(maxWidth: .infinity, maxHeight: .infinity)
             } else if problem == nil {
-                ContentUnavailableView(
-                    name.isEmpty && kind.isEmpty && label.isEmpty && next == nil ? "No artifacts in \(title)" : "No matches on this page",
-                    icon: "archivebox",
-                    description: Text(next == nil ? "Artifacts appear when a build or session adds them." : "Open the next page to continue.")
-                )
-                .frame(maxWidth: .infinity, maxHeight: .infinity)
+                let empty = emptyText
+                ContentUnavailableView(empty.title, icon: empty.icon, description: Text(empty.detail))
+                    .frame(maxWidth: .infinity, maxHeight: .infinity)
             } else {
                 Spacer()
             }
@@ -242,6 +257,14 @@ struct ProjectArtifactBrowser: View {
             read = kept.2
         }
         do {
+            if let text = request.name, request.cursor == nil, let found = try await search(text, request) {
+                try Task.checkCancellation()
+                next = nil
+                rows = found
+                read = .now
+                refreshing = false
+                return
+            }
             let page = try await client.call("artifacts/list", request, returning: DaemonAPI.ArtifactListPage.self)
             try Task.checkCancellation()
             await cache.keepList(request, page: page)
@@ -257,6 +280,22 @@ struct ProjectArtifactBrowser: View {
             problem = artifactError(error)
         }
         if !Task.isCancelled { refreshing = false }
+    }
+
+    /// The full-text search (#5961), best first, one page. The control plane applies the kind
+    /// and label filters before it cuts the page (#8381), so a rare label is found; the label
+    /// is checked here too, for a control plane from before #8381 that does not know it. Nil
+    /// from a control plane that has no search: the name filter then lists.
+    private func search(_ text: String, _ request: DaemonAPI.ArtifactListRequest) async throws -> [DaemonAPI.StoredArtifact]? {
+        do {
+            let page = try await client.call("artifacts/search",
+                                             DaemonAPI.ArtifactSearchRequest(topic: request.topic, text: text, kind: request.kind, label: request.label),
+                                             returning: DaemonAPI.ArtifactListPage.self)
+            guard let label = request.label else { return page.artifacts }
+            return page.artifacts.filter { $0.labels?[label] != nil }
+        } catch let error as JSONRPCError where error.isMethodNotFound {
+            return nil
+        }
     }
 
     private func revoke() async {

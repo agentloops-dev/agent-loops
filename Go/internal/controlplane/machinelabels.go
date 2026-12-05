@@ -26,26 +26,21 @@ func labelKey(label string) string {
 	return strings.ToLower(key)
 }
 
-// autoLabels are the labels a provider sets itself: os and arch from its platform, and the
-// provider's name when it has one (#5284).
+// autoLabels are the labels a provider sets itself (#5284): os and arch from the machine's
+// fields, and the provider's name when it has one. They are read from the fields each time
+// (#8195), never kept, so they cannot drift; a field not known gives no label, so no runs-on:
+// os=… ever matches that machine.
 func autoLabels(h records.MachineRecord, groupName string) []string {
 	var out []string
-	fields := strings.Fields(strings.ToLower(h.Platform))
-	if len(fields) > 0 {
-		out = append(out, "os="+fields[0])
+	os, arch := h.OSArch()
+	if os != "" {
+		out = append(out, "os="+os)
 	}
-	if len(fields) > 1 {
-		arch := fields[len(fields)-1]
-		switch arch {
-		case "aarch64":
-			arch = "arm64"
-		case "x86_64":
-			arch = "amd64"
-		}
+	if arch != "" {
 		out = append(out, "arch="+arch)
 	}
-	if link := providers.LinkOf(&h); link != nil && link.Provider != "" {
-		out = append(out, "provider="+strings.ToLower(link.Provider))
+	if provider := machineProvider(h); provider != "" {
+		out = append(out, "provider="+provider)
 	}
 	if h.Environment != nil {
 		out = append(out, "environment="+string(*h.Environment))
@@ -54,6 +49,25 @@ func autoLabels(h records.MachineRecord, groupName string) []string {
 		out = append(out, "group="+groupName)
 	}
 	return out
+}
+
+// machineProvider is the machine provider that made it, lower case, from its provider link
+// (#8195): the link is the one place it changes, so it is not copied onto the record.
+func machineProvider(h records.MachineRecord) string {
+	if link := providers.LinkOf(&h); link != nil {
+		return strings.ToLower(link.Provider)
+	}
+	return ""
+}
+
+// labelAlias is a label as runs-on: and the filters match it: os=macos is os=darwin (#8195).
+func labelAlias(label string) string {
+	if key, value, ok := strings.Cut(label, "="); ok && strings.EqualFold(key, "os") {
+		if os := wire.NormalOS(value); os != "" {
+			return "os=" + os
+		}
+	}
+	return label
 }
 
 // machineLabels are all of a machine's labels, sorted: the provider's and the person's.

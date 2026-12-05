@@ -178,6 +178,9 @@ type WebConfig struct {
 // Service is ControlService.
 type Service struct {
 	cfg Config
+	// sizesWait is how a store-size measurement waits between its batches (#8415): nil waits
+	// storeSizesPause, or less when stopped. The tests count the batches with it.
+	sizesWait func(time.Duration) bool
 	// The public releases' files kept for the Macs (#5786).
 	releases *releaseFiles
 	// The control key, and the one before a rotation (#997): read with currentKeys.
@@ -208,8 +211,10 @@ type Service struct {
 	peopleFullSaid time.Time
 	codes          *Codes
 	router         *Router
-	// localRuntimes is set by tests (#8247). Nil asks the person's online Macs.
+	// localRuntimes and localAccounts are set by tests (#8247, #7952). Nil asks the
+	// person's online machines.
 	localRuntimes      func(person string) []string
+	localAccounts      func(person string) []string
 	setupRuntimesCache setupRuntimeCache
 	// auditChain links the audit entries this copy writes, and auditSinks sends them (#1001).
 	auditChain *audit.Chain
@@ -249,7 +254,13 @@ type Service struct {
 	// test's stand-in. groupRuns is the member installs this copy runs.
 	groupInstaller MachineGroupInstaller
 	groupRuns      groupRuns
-	// groupSync keeps one list or link of a group at a time.
+	// groupBatches is the member install steps that wait to be written (#8126), and
+	// groupInstallBatch how long they wait (groupInstallBatchEvery when zero).
+	groupBatches      groupBatches
+	groupInstallBatch time.Duration
+	// groupList keeps provider listings in order. Take it before groupSync.
+	groupList sync.Mutex
+	// groupSync serializes group updates and their effects on machines.
 	groupSync sync.Mutex
 	// The other copies over this store, and the leases (US3); nil for a single copy.
 	mesh *mesh
@@ -2266,6 +2277,7 @@ func (s *Service) spendHostCode(ctx context.Context, id string, stored *storedCo
 	// The machine is the person's who made the code (FR-017).
 	record := records.MachineRecord{ID: host, Name: a.Name, PublicKey: a.PublicKey, Platform: a.Platform,
 		Version: a.Version, MachineID: &mid, Owner: stored.Owner, Expires: s.newExpiry(), Roles: roles}
+	record.SetOSArch(a.Os, a.Arch)
 	if deref(a.Implementation) != "" {
 		impl, _ := json.Marshal(*a.Implementation)
 		record.Extra = records.Extra{"implementation": impl}

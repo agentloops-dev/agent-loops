@@ -156,6 +156,13 @@ func TestTheBrowserToolsAreListed(t *testing.T) {
 	if !strings.HasSuffix(got["browser_navigate"], browserNavigateNote) || strings.Contains(got["browser_click"], browserNavigateNote) {
 		t.Fatal(got["browser_navigate"])
 	}
+	// #6882: the descriptions say what each refuses, so an agent does not try it first.
+	if !strings.Contains(got["browser_navigate"], "file: URLs") || !strings.Contains(got["browser_navigate"], "127.0.0.1") {
+		t.Fatal(got["browser_navigate"])
+	}
+	if !strings.HasSuffix(got["browser_take_screenshot"], browserScreenshotNote) || !strings.Contains(got["browser_take_screenshot"], "/tmp, is refused") {
+		t.Fatal(got["browser_take_screenshot"])
+	}
 	// A host with nowhere to install the browser lists none of them.
 	toolsHome = ""
 	_, list = m.post("tools/list", nil, 3)

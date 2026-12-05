@@ -311,7 +311,7 @@ func verifyMCP(ctx context.Context, s sdk.McpServer, cwd string, timeout time.Du
 	var c mcpConn
 	switch {
 	case s.Stdio != nil:
-		sc, err := startStdioMCP(s.Stdio, cwd)
+		sc, err := startStdioMCP(ctx, s.Stdio, cwd)
 		if err != nil {
 			return nil, nil, nil, err
 		}

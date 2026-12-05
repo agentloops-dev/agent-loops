@@ -19,6 +19,11 @@ func Group(a *wire.Agent) string {
 	// does: review.requested or issue.assigned today, waitForEvent sets ForPerson.
 	forPerson := waiting && a.EventWait.ForPerson != nil && *a.EventWait.ForPerson
 	wantsAnswer := a.Report != nil && needsAPerson(a.Report.Outcome) || forPerson
+	// Its next turn waits for a place that project admission refused it (#8418): it runs by
+	// itself when one is free, whatever the last turn said. A stop clears CapacityWait.
+	if a.CapacityWait != nil && (a.State == wire.AgentStateFinished || a.State == wire.AgentStateStopped) {
+		return "waiting"
+	}
 	switch a.State {
 	case wire.AgentStateStarting:
 		return "running"
@@ -32,9 +37,15 @@ func Group(a *wire.Agent) string {
 	case wire.AgentStateFinished:
 		return settled(wantsAnswer || (outcomeAsked && a.Report == nil), a.Report, waiting)
 	case wire.AgentStateStopped:
+		// Waiting for the allowance to come back carries on by itself (#8323).
+		if a.ContinueWhenBack != nil {
+			return "waiting"
+		}
+		// Only a deliberate stop is Paused. A spent allowance ended the session in an error,
+		// so it needs the person, as AgentGroup says.
 		if a.EndedReason != nil {
 			switch *a.EndedReason {
-			case wire.EndedReasonCancelled, wire.EndedReasonStoppedByAgent, wire.EndedReasonStoppedByAdmin, wire.EndedReasonAllowanceSpent:
+			case wire.EndedReasonCancelled, wire.EndedReasonStoppedByAgent, wire.EndedReasonStoppedByAdmin:
 				return "stopped"
 			}
 		}

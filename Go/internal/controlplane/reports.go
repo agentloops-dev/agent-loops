@@ -339,6 +339,12 @@ func (m *Methods) reportMethod(ctx context.Context, method string, params json.R
 			return nil, err
 		}
 		return m.s.setReportPolicy(ctx, policy)
+	case wire.CallReportsSendStoreSizes.Name:
+		request, err := require[wire.ClientStoreSizes](params, "ClientStoreSizes")
+		if err != nil {
+			return nil, err
+		}
+		return wire.Empty{}, m.s.sendStoreSizes(ctx, user, request, time.Now())
 	case wire.CallReportsStoreSizes.Name:
 		request, err := require[wire.StoreSizesQuery](params, "StoreSizesQuery")
 		if err != nil {

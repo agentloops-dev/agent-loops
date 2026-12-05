@@ -109,6 +109,18 @@ struct StatusShapeTests {
         #expect(StatusShape.needsYouLine(row: asking) == nil)
     }
 
+    @Test("A runtime error says what the runtime said, else the generic words (#8308)")
+    func runtimeErrorLine() {
+        var agent = Agent(runtimeID: "test", cwd: URL(fileURLWithPath: "/tmp"), state: .stopped)
+        agent.endedReason = .runtimeError
+        #expect(StatusShape.needsYouLine(row: agent) == "The runtime reported an error")
+        agent.endedMessage = "Authentication required"
+        #expect(StatusShape.needsYouLine(row: agent) == "Runtime error: Authentication required")
+        #expect(StatusShape.words(row: agent, isComingBack: false) == "Runtime error: Authentication required")
+        agent.endedReason = .signInRefused
+        #expect(agent.endingSummary == "Its sign-in was refused")
+    }
+
     @Test("A wait for the person says what it asks of them, and links the PR (#3147)")
     func personWait() {
         let trigger = MCPEventTrigger(event: "review.requested", servers: ["github"],

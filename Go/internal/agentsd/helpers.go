@@ -3,6 +3,7 @@ package agentsd
 import (
 	"encoding/json"
 	"fmt"
+	"slices"
 	"sort"
 	"strings"
 	"time"
@@ -220,6 +221,37 @@ func (d *Daemon) helperTarget(caller, target wire.UUID, verb string) (*wire.Agen
 	return t, nil
 }
 
+// cancelHelperStart is stop_session and archive_session on a start that waits for a place
+// (#8344): it has no session yet, so either takes it off the queue at once, with no
+// approval, as there is nothing to keep. ok is false when target is no pending start, or
+// when it started meanwhile: the caller then acts on the session.
+func (d *Daemon) cancelHelperStart(caller, target wire.UUID) (said string, ok bool, err error) {
+	if d.Store.Agent(target) != nil {
+		return "", false, nil
+	}
+	start := d.findAdmissionStart(target)
+	if start == nil {
+		return "", false, nil
+	}
+	if d.Store.Agent(caller) == nil {
+		return "", true, &Error{Code: CodeNoSuchAgent, Message: "That conversation is not open any more, so nothing was changed."}
+	}
+	row := start.compatibilityRow()
+	if !slices.Contains(d.starters(&row), caller) {
+		return "", true, &Error{Code: wire.FailureNotYours, Message: "Nothing changed: you did not start " + quotedTitle(row.Title) +
+			", nor did a session you started. You can only stop or archive sessions you started and the sessions they started."}
+	}
+	if err := d.cancelAdmissionStart(target, ""); err != nil {
+		if d.Store.Agent(target) != nil {
+			return "", false, nil // it started while this was asked
+		}
+		return "", true, err
+	}
+	folder := folderPath(&row)
+	return "Cancelled the start of " + quotedTitle(row.Title) + ": it had not started, so it holds no place now. " +
+		scopeTitle(folder) + " now has " + d.helperPlaces(folder) + ".", true, nil
+}
+
 func quotedTitle(t *string) string {
 	if t == nil {
 		return "“Untitled”"
@@ -232,6 +264,9 @@ func (d *Daemon) stopSession(caller wire.UUID, args map[string]json.RawMessage) 
 	id := wire.UUID(strings.ToUpper(strings.TrimSpace(argString(args, "id"))))
 	if s := d.thereNamed(caller, string(id)); s != nil && d.Store.Agent(id) == nil {
 		return d.thereOp(caller, s, "stop")
+	}
+	if said, ok, err := d.cancelHelperStart(caller, id); ok {
+		return said, err
 	}
 	t, err := d.helperTarget(caller, id, "stop")
 	if err != nil {
@@ -284,6 +319,9 @@ func (d *Daemon) requestArchiveHelper(caller, target wire.UUID, why *string) (st
 	if s := d.thereNamed(caller, string(target)); s != nil && d.Store.Agent(target) == nil {
 		reply, err := d.callThere(caller, s, wire.SessionCall{Op: "archive", Reason: why}, 0)
 		return reply.Said, err
+	}
+	if said, ok, err := d.cancelHelperStart(caller, target); ok {
+		return said, err
 	}
 	t, err := d.helperTarget(caller, target, "request")
 	if err != nil {

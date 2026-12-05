@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/base64"
 	"encoding/json"
+	"errors"
 	"os"
 	"slices"
 	"strings"
@@ -152,10 +153,15 @@ func (d *Daemon) cancelAdmissionStart(id wire.UUID, folder string) error {
 	}
 	if _, err := d.admissionCall(scope, sessionadmission.Request{Operation: sessionadmission.Cancel,
 		Reservation: sessionadmission.Reserve{Session: string(id), Token: string(id)},
-	}); err != nil {
+	}); sessionadmission.LinkLost(err) || errors.Is(err, sessionadmission.ErrUnavailable) {
+		// No answer from the control plane: the start is cancelled here at once, and the
+		// ledger is told when the link is back (#8344), so Stop and Archive never stick.
+		if err := d.keepAdmissionCancel(id); err != nil {
+			return err
+		}
+	} else if err != nil {
 		return err
-	}
-	if err := os.Remove(d.admissionStartPath(id)); err != nil {
+	} else if err := os.Remove(d.admissionStartPath(id)); err != nil {
 		return err
 	}
 	Broadcast(d, wire.NotifyAgentRemoved, wire.AgentRemovedNotification{AgentID: id})

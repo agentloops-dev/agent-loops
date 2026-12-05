@@ -1,7 +1,7 @@
 {
   "helpers": {
-    "mostNotArchived": 20,
-    "mostQueued": 5,
+    "mostNotArchived": 40,
+    "mostQueued": 20,
     "mostRunning": 10
   },
   "commitTrailers": {

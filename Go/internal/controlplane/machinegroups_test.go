@@ -50,18 +50,83 @@ func TestMachineGroupReadsAndCapability(t *testing.T) {
 	}
 	detail, err := m.machineGroupFor(ctx, group.ID, "owner")
 	must(t, err)
-	page, err := machineGroupPage(detail.MachineGroup, nil, nil)
+	page, err := machineGroupPage(detail.MachineGroup, nil, nil, machineGroupFilter{})
 	must(t, err)
 	if len(page.Members) != 100 || page.Next == nil {
 		t.Fatalf("first page: %d, next %v", len(page.Members), page.Next)
 	}
-	page, err = machineGroupPage(detail.MachineGroup, page.Next, nil)
+	page, err = machineGroupPage(detail.MachineGroup, page.Next, nil, machineGroupFilter{})
 	must(t, err)
 	if len(page.Members) != 1 || page.Members[0].ProviderId != "100" || page.Next != nil {
 		t.Fatalf("last page: %+v", page)
 	}
-	if _, err = machineGroupPage(detail.MachineGroup, new("invalid"), nil); err == nil {
+	if _, err = machineGroupPage(detail.MachineGroup, new("invalid"), nil, machineGroupFilter{}); err == nil {
 		t.Fatal("invalid page cursor was accepted")
+	}
+}
+
+// A pool of hundreds (#8128): the page counts every member's install state and filters by
+// install state and name before it pages, so a filtered page reads past the first hundred.
+func TestMachineGroupPageCountsAndFilters(t *testing.T) {
+	t.Parallel()
+	running, address := "running", new("10.0.0.1")
+	install := func(state string) *wire.MachineGroupMemberInstall {
+		return &wire.MachineGroupMemberInstall{State: state}
+	}
+	var members []wire.MachineGroupMember
+	add := func(n int, prefix string, member wire.MachineGroupMember) {
+		for i := range n {
+			member.ProviderId = fmt.Sprintf("%s-%d", prefix, i)
+			member.Name = fmt.Sprintf("%s-%03d", prefix, i)
+			members = append(members, member)
+		}
+	}
+	add(150, "web", wire.MachineGroupMember{State: running, Address: address})                        // approved, no install yet: queued
+	add(120, "api", wire.MachineGroupMember{State: running, Machine: new(wire.MachineRef("m"))})             // installed
+	add(3, "db", wire.MachineGroupMember{State: running, Install: install(memberInstallInstalling)})  // installing
+	add(105, "batch", wire.MachineGroupMember{State: running, Install: install(memberInstallFailed)}) // failed
+	add(2, "cold", wire.MachineGroupMember{State: "stopped", Install: install(memberInstallWaiting)}) // waiting
+	add(1, "noaddr", wire.MachineGroupMember{State: running})                                         // waiting
+	group := wire.MachineGroup{Install: &wire.MachineGroupInstallApproval{}, Members: members}
+
+	page, err := machineGroupPage(group, nil, nil, machineGroupFilter{})
+	must(t, err)
+	want := wire.MachineGroupInstallCounts{Installed: 120, Installing: 3, Queued: 150, Failed: 105, Waiting: 3}
+	if page.InstallCounts == nil || *page.InstallCounts != want || page.Matched == nil || *page.Matched != 381 {
+		t.Fatalf("counts %+v matched %v", page.InstallCounts, page.Matched)
+	}
+
+	failed, err := newMachineGroupFilter(wire.MachineGroupGet{Install: new(wire.MachineGroupInstallStateFailed)})
+	must(t, err)
+	page, err = machineGroupPage(group, nil, nil, failed)
+	must(t, err)
+	if len(page.Members) != 100 || page.Next == nil || *page.Matched != 105 || *page.InstallCounts != want {
+		t.Fatalf("failed, first page: %d members, matched %d", len(page.Members), *page.Matched)
+	}
+	page, err = machineGroupPage(group, page.Next, nil, failed)
+	must(t, err)
+	if len(page.Members) != 5 || page.Next != nil || page.Members[4].Name != "batch-104" {
+		t.Fatalf("failed, last page: %+v", page.Members)
+	}
+
+	search, err := newMachineGroupFilter(wire.MachineGroupGet{Search: new("  WEB-14 "), Install: new(wire.MachineGroupInstallStateQueued)})
+	must(t, err)
+	page, err = machineGroupPage(group, nil, nil, search)
+	must(t, err)
+	if *page.Matched != 10 || page.Members[0].Name != "web-140" {
+		t.Fatalf("search: matched %d, first %+v", *page.Matched, page.Members)
+	}
+
+	unapproved := group
+	unapproved.Install = nil
+	page, err = machineGroupPage(unapproved, nil, nil, machineGroupFilter{})
+	must(t, err)
+	if page.InstallCounts.Queued != 0 || page.InstallCounts.Waiting != 153 {
+		t.Fatalf("with no approval nothing is queued: %+v", page.InstallCounts)
+	}
+
+	if _, err := newMachineGroupFilter(wire.MachineGroupGet{Install: new(wire.MachineGroupInstallState("lost"))}); err == nil {
+		t.Fatal("an unknown install state was accepted")
 	}
 }
 
