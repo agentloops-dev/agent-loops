@@ -2,6 +2,7 @@ package agentsd
 
 import (
 	"encoding/json"
+	"maps"
 	"os"
 	"path/filepath"
 	"sort"
@@ -25,11 +26,10 @@ import (
 // one that adds or removes a matching file is written to the event log. So a folder with
 // no such wait or trigger writes nothing, and one with them writes only what they watch.
 //
-// What a folder's matching files are is taken when the globs change (a wait starts, a
-// workflow is read or turned on), so a file that appears afterwards is added and one that
-// goes is removed. A file written over under the same name fires nothing. A file still
-// being written is added once, after it has stayed as it is for fileSettle. Every file
-// added (or removed) in one look is one event.
+// Existing files are recorded when they first come under watch. A file that appears
+// afterwards is added and one that goes is removed. A file written over under the same
+// name fires nothing. A file still being written is added once, after it has stayed as
+// it is for fileSettle. Every file added (or removed) in one look is one event.
 
 // fileEventPathsLimit is the most paths an event lists; count says how many there were.
 const fileEventPathsLimit = 100
@@ -296,8 +296,8 @@ func (d *Daemon) fileFollowLock(folder string) *sync.Mutex {
 	return mu
 }
 
-// followFileGlobs looks at a folder's matching files again when its globs changed, so what is
-// there now is not raised as added; with no globs it forgets them. One call at a time for a
+// followFileGlobs records existing files newly covered by the globs and keeps the state
+// of files that remain covered. With no globs it forgets them. One call at a time for a
 // folder, from reading the globs to keeping them: a call that read older globs could otherwise
 // keep them last, or forget what a newer one follows (#7210).
 func (d *Daemon) followFileGlobs(folder string) {
@@ -332,6 +332,19 @@ func (d *Daemon) followFileGlobs(folder string) {
 	if st = d.fileWatches[folder]; st == nil {
 		st = &watchedFiles{settling: map[string]watchStamp{}, pending: map[string]bool{}}
 		d.fileWatches[folder] = st
+	} else {
+		for rel := range seen {
+			if matchesAnyGlob(rel, st.globs) {
+				delete(seen, rel)
+			}
+		}
+		for rel, stamp := range st.seen {
+			if matchesAnyGlob(rel, globs) {
+				seen[rel] = stamp
+			}
+		}
+		maps.DeleteFunc(st.settling, func(rel string, _ watchStamp) bool { return !matchesAnyGlob(rel, globs) })
+		maps.DeleteFunc(st.pending, func(rel string, _ bool) bool { return !matchesAnyGlob(rel, globs) })
 	}
 	st.globs, st.seen = globs, seen
 }
@@ -460,6 +473,9 @@ func (d *Daemon) checkWatchedFiles(folder string) {
 	}
 	var added, removed []string
 	for rel := range pending {
+		if !matchesAnyGlob(rel, st.globs) {
+			continue
+		}
 		stamp, here := stamps[rel]
 		_, was := st.seen[rel]
 		switch {
