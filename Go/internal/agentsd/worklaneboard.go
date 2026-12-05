@@ -52,6 +52,12 @@ func (d *Daemon) workLaneBoardFor(r wire.WorkLaneBoardRequest) wire.WorkLaneBoar
 	if lane := deref(r.Lane); lane != "" {
 		out.Lanes = slices.DeleteFunc(out.Lanes, func(c wire.WorkLaneColumn) bool { return c.Ref != lane })
 	}
+	for i := range out.Lanes {
+		lane := &out.Lanes[i]
+		if refs := r.CheckMembers[lane.Ref]; len(refs) > 0 {
+			lane.MissingMembers = missingLaneMembers(lane.Issues, refs)
+		}
+	}
 	if r.Page != nil {
 		for i := range out.Lanes {
 			pageLane(&out.Lanes[i], r)
@@ -61,6 +67,20 @@ func (d *Daemon) workLaneBoardFor(r wire.WorkLaneBoardRequest) wire.WorkLaneBoar
 		out.LeadsUnavailable = new(true)
 	}
 	return out
+}
+
+func missingLaneMembers(issues []wire.WorkLaneIssue, refs []string) []string {
+	current := make(map[string]bool, len(issues))
+	for _, issue := range issues {
+		current[issue.Ref] = true
+	}
+	missing := make([]string, 0)
+	for _, ref := range refs {
+		if !current[ref] {
+			missing = append(missing, ref)
+		}
+	}
+	return missing
 }
 
 type boardLane struct {

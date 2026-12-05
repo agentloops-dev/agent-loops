@@ -1,4 +1,4 @@
-import { useState } from "preact/hooks";
+import { useRef, useState } from "preact/hooks";
 import { describe } from "../model/errors";
 import { flagOn } from "../model/featureFlags";
 import {
@@ -22,17 +22,49 @@ async function readLanes(store: Store, project: string, host: string) {
 const lanePageSize = 50;
 
 /** A lane as a machine with lane leads read it (#8106): the machine, to start its leads and read its next pages. */
-type LaneItem = WorkLaneColumn & { host: string; leadsUnavailable?: boolean };
+type LaneItem = WorkLaneColumn & {
+  host: string;
+  leadsUnavailable?: boolean | undefined;
+  tracked: Map<string, LaneMember>;
+  left: LaneMember[];
+};
 
 /** The lanes with the first page of each one's members and their leads (#8106), from a machine that has lead targets;
  *  from one that has not, the lanes as before. One read of the project's leads; no forge call. */
-async function readLaneLeads(store: Store, project: string, host: string) {
+async function readLaneLeads(store: Store, project: string, host: string, previous: readonly LaneItem[]) {
   const leads = store.has(host, Capability.workLeadTargets1);
-  const answer = await store.link.call("work/lane-board", leads ? { project, leads: true, page: 1, pageSize: lanePageSize } : { project }, host);
+  const before = new Map(previous.map((lane) => [lane.ref, lane]));
+  const checkMembers: Record<string, string[]> = Object.fromEntries(previous
+    .filter((lane) => lane.tracked.size > 0).map((lane) => [lane.ref, [...lane.tracked.keys()]]));
+  const answer = await store.link.call("work/lane-board", leads ? {
+    project, leads: true, page: 1, pageSize: lanePageSize, checkMembers,
+  } : { project }, host);
   return {
-    items: answer.lanes.map((lane): LaneItem => ({ ...lane, host, ...answer.leadsUnavailable ? { leadsUnavailable: true } : {} })),
+    items: answer.lanes.map((lane) => readLaneItem(lane, host, answer.leadsUnavailable, before.get(lane.ref))),
     resolving: answer.resolving,
   };
+}
+
+export function readLaneItem(lane: WorkLaneColumn, host: string, leadsUnavailable?: boolean, before?: LaneItem): LaneItem {
+  const tracked = new Map(before?.tracked);
+  const visible = new Set(lane.issues.map((issue) => issue.ref));
+  let left = before?.left ?? [];
+  if (lane.missingMembers !== undefined) {
+    const missing = new Set(lane.missingMembers);
+    left = [...tracked.values()].filter((member) => missing.has(member.ref));
+  } else if (lane.page && lane.page.total === lane.issues.length) {
+    // A full read still confirms departures on older hosts.
+    left = leftMembers([...tracked.values()], lane.issues);
+  }
+  rememberLeads(tracked, lane.issues, leadsUnavailable);
+  return { ...lane, host, leadsUnavailable, tracked, left: left.filter((member) => !visible.has(member.ref)) };
+}
+
+export function rememberLeads(tracked: Map<string, LaneMember>, issues: WorkLaneIssue[], leadsUnavailable?: boolean) {
+  for (const { ref, title, lead } of issues) {
+    if (lead && lead.state !== "ended") tracked.set(ref, { ref, title, lead });
+    else if (!leadsUnavailable) tracked.delete(ref);
+  }
 }
 
 export function useLaneBoard(store: Store, project: string, hostKey: string, refresh: number) {
@@ -64,26 +96,9 @@ export function laneRecord(lane: WorkLaneColumn): PlanningRecord {
   };
 }
 
-// The members of each lane at its last full read, and those that left with an issue lead (#8106): the lane says they
-// left, and their lead stays theirs, on the issue's page. Kept while the page is open, as the reads are.
-const lastMembers = new Map<string, { membership: string; members: LaneMember[]; left: LaneMember[] }>();
-
-/** The members that left the lane since an earlier read, when this read and the earlier one each had every member. */
-export function laneLeft(lane: WorkLaneColumn): LaneMember[] {
-  const page = lane.page;
-  if (!page || page.total > lane.issues.length) return lastMembers.get(lane.ref)?.left ?? [];
-  const kept = lastMembers.get(lane.ref);
-  if (kept?.membership === page.membership) return kept.left;
-  const now = new Set(lane.issues.map((issue) => issue.ref));
-  const left = kept ? [...kept.left.filter((member) => !now.has(member.ref)), ...leftMembers(kept.members, lane.issues)] : [];
-  lastMembers.set(lane.ref, { membership: page.membership, left, members: lane.issues.map(({ ref, title, lead }) => ({ ref, title, lead })) });
-  return left;
-}
-
 function laneLeadRecord(lane: LaneItem, edit: PlanningEdit): PlanningRecord {
   const leads = lane.page !== undefined;
   if (!leads) return laneRecord(lane);
-  const left = laneLeft(lane);
   const folder = lane.folder;
   const update = updateWords(edit.reading, edit.at);
   return {
@@ -95,7 +110,7 @@ function laneLeadRecord(lane: LaneItem, edit: PlanningEdit): PlanningRecord {
         {lane.leadsUnavailable && <p class="work-planning-note" role="alert">The project's leads cannot be read now.</p>}
         <WorkLeadCard store={edit.store} kind="lane" target={lane.ref} title={`${lane.title} lead`} lead={lane.lead}
           host={lane.host} folder={folder} reload={edit.reload} />
-        {left.map((member) => (
+        {lane.left.map((member) => (
           <p key={member.ref} class="work-planning-note">
             {leftWords(member)} <a href={routeHash({ nav: "work", section: "issue", item: member.ref })}>Open its issue lead</a>.
           </p>
@@ -104,7 +119,7 @@ function laneLeadRecord(lane: LaneItem, edit: PlanningEdit): PlanningRecord {
     ),
     issueTail: (issue) => <MemberLead store={edit.store} issue={issue} />,
     more: lane.page && lane.page.total > lane.issues.length
-      ? <LaneMore key={lane.page.membership} lane={lane} edit={edit} /> : undefined,
+      ? <LaneMore key={JSON.stringify([edit.project, lane.host, lane.ref, lane.page.membership])} lane={lane} edit={edit} /> : undefined,
   };
 }
 
@@ -123,6 +138,8 @@ function MemberLead({ store, issue }: { store: Store; issue: WorkLaneIssue }) {
 /** The next pages of a lane's members (#8106), a page of 50 at a time; when the members changed since the first page,
  *  the page reads again from page 1. */
 function LaneMore({ lane, edit }: { lane: LaneItem; edit: PlanningEdit }) {
+  const current = useRef(lane);
+  current.current = lane;
   const [more, setMore] = useState<WorkLaneIssue[]>([]);
   const [page, setPage] = useState(1);
   const [busy, setBusy] = useState(false);
@@ -142,6 +159,7 @@ function LaneMore({ lane, edit }: { lane: LaneItem; edit: PlanningEdit }) {
         edit.reload();
         return;
       }
+      rememberLeads(current.current.tracked, column.issues, answer.leadsUnavailable);
       setMore((previous) => [...previous, ...column.issues]);
       setPage(page + 1);
     } catch (e) {
