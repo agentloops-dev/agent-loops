@@ -50,3 +50,29 @@ func TestIsForPersonEvent(t *testing.T) {
 		}
 	}
 }
+
+// A session whose next turn project admission refused (#8418) waits for a place and runs by
+// itself when one is free: Waiting, not Done or Paused, whatever its last turn said.
+func TestASessionRefusedAPlaceIsWaiting(t *testing.T) {
+	t.Parallel()
+
+	id := wire.UUID("A0000000-0000-4000-8000-000000000002")
+	why := "too many starts in the last 24 hours"
+	done := &wire.WorkReport{Outcome: wire.WorkOutcomeDone}
+	ask := &wire.WorkReport{Outcome: wire.WorkOutcomeNeedsAnswer}
+	for _, c := range []struct {
+		name  string
+		agent wire.Agent
+		want  string
+	}{
+		{"finished, done, refused a place", wire.Agent{ID: id, State: wire.AgentStateFinished, Report: done, CapacityWait: &why}, "waiting"},
+		{"finished, asked a question, refused a place", wire.Agent{ID: id, State: wire.AgentStateFinished, Report: ask, CapacityWait: &why}, "waiting"},
+		{"stopped by the person, refused a place", wire.Agent{ID: id, State: wire.AgentStateStopped, EndedReason: reason(wire.EndedReasonCancelled), CapacityWait: &why}, "waiting"},
+		{"running after a wait", wire.Agent{ID: id, State: wire.AgentStateRunning, CapacityWait: &why}, "running"},
+		{"finished, done, no wait", wire.Agent{ID: id, State: wire.AgentStateFinished, Report: done}, "finished"},
+	} {
+		if got := Group(&c.agent); got != c.want {
+			t.Errorf("%s: Group() = %s, want %s", c.name, got, c.want)
+		}
+	}
+}

@@ -1,7 +1,8 @@
 // The shape and words beside a session's title: StatusShape (UI/StatusShape.swift) as the Mac's
 // sessions list draws it, ported by hand and held to Fixtures/web/status (research R7).
 import type { Agent, AgentState, EndedReason, WorkOutcome } from "../protocol/generated";
-import { endingIsUnaccountedFor, isWaiting, outcomeNeedsAPerson, personLine, waitingForPerson, folderPath } from "./groups";
+import { endingIsUnaccountedFor, isWaiting, isWaitingForPlace, outcomeNeedsAPerson, personLine, waitingForPerson, folderPath } from "./groups";
+import { capacityWaitWords } from "./capacity";
 import { runningToolLabel } from "./sidebar";
 
 /** Working is a spinner; the rest are drawn. Only needsYou is ever in colour. */
@@ -44,6 +45,8 @@ const pausedEndings: readonly (EndedReason | undefined)[] = ["cancelled", "stopp
 /** StatusShape(row:isComingBack:). */
 export function shapeOf(agent: Agent, isComingBack = false): StatusShape {
   if (isComingBack) return "working";
+  // Its next turn waits for a place (#8418): it runs by itself when one is free.
+  if (isWaitingForPlace(agent)) return "waiting";
   const outcome = agent.report?.outcome;
   switch (agent.state) {
     case "starting":
@@ -77,6 +80,8 @@ export function statusWords(agent: Agent, isComingBack = false): string {
   const state: AgentState = agent.state;
   const outcome = agent.report?.outcome;
   if (isComingBack) return comingBackDescription;
+  // Why its next turn waits for a place (#8418), in the host's words.
+  if (isWaitingForPlace(agent) && agent.capacityWait) return capacityWaitWords(agent.capacityWait);
   // A wait only the person can settle says what it asks of them (#3147), where an outcome's
   // heading would say Finished. A question's own heading still wins.
   const asks = personAsked(agent, isComingBack);

@@ -278,6 +278,12 @@ public struct Agent: Codable, Hashable, Sendable, Identifiable {
     public var capacityWait: String? {
         unknownFields["capacityWait"]?.stringValue
     }
+    /// Its next turn waits for a place that project admission refused it (#8418): the
+    /// turn runs by itself when one is free, so it is Waiting, not Done or Paused. Set
+    /// between turns only; a stop clears `capacityWait`.
+    public var isWaitingForPlace: Bool {
+        capacityWait != nil && (state == .finished || state == .stopped)
+    }
     /// The session this one was branched from at one of its prompts (#1658). Until it has a
     /// conversation of its own, its runtime reads the record it was given ahead of its
     /// first prompt.

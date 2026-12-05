@@ -19,6 +19,11 @@ func Group(a *wire.Agent) string {
 	// does: review.requested or issue.assigned today, waitForEvent sets ForPerson.
 	forPerson := waiting && a.EventWait.ForPerson != nil && *a.EventWait.ForPerson
 	wantsAnswer := a.Report != nil && needsAPerson(a.Report.Outcome) || forPerson
+	// Its next turn waits for a place that project admission refused it (#8418): it runs by
+	// itself when one is free, whatever the last turn said. A stop clears CapacityWait.
+	if a.CapacityWait != nil && (a.State == wire.AgentStateFinished || a.State == wire.AgentStateStopped) {
+		return "waiting"
+	}
 	switch a.State {
 	case wire.AgentStateStarting:
 		return "running"
