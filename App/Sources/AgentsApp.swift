@@ -123,6 +123,16 @@ struct AgentsApp: App {
         .windowResizability(.contentSize)
         .restorationBehavior(.disabled)
 
+        #if DEBUG
+        // The component gallery (#8579): Window ▸ Component Gallery, Debug builds only. It reads
+        // no model. Never restored at launch.
+        Window(ComponentGalleryScene.title, id: ComponentGalleryScene.id) {
+            ComponentGalleryWindow()
+        }
+        .defaultSize(width: 1_100, height: 800)
+        .restorationBehavior(.disabled)
+        #endif
+
         // The app's first Settings scene, and what gives it ⌘, and the menu item.
         // A scene rather than a page beside Spending, which Spending itself is not:
         // that one is read-only by construction, and a limit is the one number in

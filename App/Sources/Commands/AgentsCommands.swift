@@ -391,6 +391,10 @@ struct AgentsCommands: Commands {
                 }
             }
             .disabled(foldersInListOrder.isEmpty)
+            #if DEBUG
+            // Every component the window draws, side by side (#8579). Debug builds only.
+            Button(ComponentGalleryScene.title) { openWindow(id: ComponentGalleryScene.id) }
+            #endif
             Divider()
         }
 
