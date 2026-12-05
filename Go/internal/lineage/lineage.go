@@ -829,7 +829,7 @@ func (f *Files) Link(r wire.LineageLinkRequest, at time.Time) (wire.LineageLink,
 
 func (f *Files) linkLocked(r wire.LineageLinkRequest, at time.Time, compact bool) (wire.LineageLink, error) {
 	r.From, r.To = f.canonLocked(r.From), f.canonLocked(r.To)
-	l := wire.LineageLink{From: r.From, To: r.To, Rel: r.Rel, Source: r.Source, At: wire.DateOf(at)}
+	l := wire.LineageLink{From: r.From, To: r.To, Rel: r.Rel, Source: r.Source, At: wire.DateOf(at).Millis()}
 	k := keyOf(l)
 	if i, on := f.active[k]; on {
 		return f.links[i], nil

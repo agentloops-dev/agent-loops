@@ -2,6 +2,7 @@ package wire
 
 import (
 	"encoding/json"
+	"math"
 	"strings"
 	"time"
 )
@@ -24,6 +25,10 @@ var reference = time.Date(2001, 1, 1, 0, 0, 0, 0, time.UTC)
 
 // DateOf is the Date of a time.
 func DateOf(t time.Time) Date { return Date(t.Sub(reference).Seconds()) }
+
+// Millis is the Date rounded to the millisecond, the precision a link's start keeps in
+// files and as a key, so a copy that was stored and read again is the same one.
+func (d Date) Millis() Date { return Date(math.Round(float64(d)*1000) / 1000) }
 
 // Time is the time a Date says.
 func (d Date) Time() time.Time {
