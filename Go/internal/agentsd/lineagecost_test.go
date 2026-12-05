@@ -344,8 +344,8 @@ func TestCostNodeKeepsStartAndLevel(t *testing.T) {
 		return d.costLedgerLocked().Nodes[costKey(issue)]
 	}
 	n := node()
-	if n.StartedAt == nil || *n.StartedAt != wire.DateOf(began) {
-		t.Fatalf("started %v, want %v", n.StartedAt, wire.DateOf(began))
+	if n.StartedAt == nil || *n.StartedAt != wire.DateOf(began).Millis() {
+		t.Fatalf("started %v, want %v", n.StartedAt, wire.DateOf(began).Millis())
 	}
 	// Asked of the forge, as it had no level.
 	select {
@@ -379,7 +379,7 @@ func TestCostNodeKeepsStartAndLevel(t *testing.T) {
 	d.resolveMu.Unlock()
 	d.unlink(s, issue, lineage.RelOpens)
 	n = node()
-	if n.StartedAt == nil || *n.StartedAt != wire.DateOf(began) || n.Level == nil || *n.Level != "story" || n.Parent == nil ||
+	if n.StartedAt == nil || *n.StartedAt != wire.DateOf(began).Millis() || n.Level == nil || *n.Level != "story" || n.Parent == nil ||
 		n.Milestone == nil {
 		t.Fatalf("%+v", n)
 	}
