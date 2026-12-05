@@ -18900,6 +18900,8 @@ export interface WorkLaneBoardRequest {
    * the answer is page 1 again, with restarted.
    */
   membership?: string;
+  /** Issue refs to check against the full membership of each lane, keyed by lane ref. */
+  checkMembers?: Record<string, string[]>;
   /**
    * Join the column and each member issue on the page to its live lead, and give the folder a lead
    * starts in (#8106): one read of the project's leads, no forge call.
@@ -18935,6 +18937,11 @@ export interface WorkLaneColumn {
    */
   folder?: URLString;
   page?: WorkLanePage;
+  /**
+   * Checked issue refs that no longer match this lane, including an empty list when all still
+   * match.
+   */
+  missingMembers?: string[];
 }
 
 export interface WorkLaneIssue {
@@ -22221,8 +22228,8 @@ export const Shapes: Record<string, { required: readonly string[]; optional: rea
   WorkGoalSummary: { required: ["ref", "title", "done", "total", "open", "blocked", "unresolved", "status"], optional: ["issueRefs", "description", "document", "docRef", "readyCount", "issues"] },
   WorkLaneBlocker: { required: ["ref", "lanes", "unresolved"], optional: [] },
   WorkLaneBoard: { required: ["lanes", "resolving"], optional: ["leadsUnavailable"] },
-  WorkLaneBoardRequest: { required: ["project"], optional: ["lane", "page", "pageSize", "membership", "leads"] },
-  WorkLaneColumn: { required: ["ref", "title", "issues", "incomplete"], optional: ["readyCount", "description", "document", "docRef", "lead", "folder", "page"] },
+  WorkLaneBoardRequest: { required: ["project"], optional: ["lane", "page", "pageSize", "membership", "checkMembers", "leads"] },
+  WorkLaneColumn: { required: ["ref", "title", "issues", "incomplete"], optional: ["readyCount", "description", "document", "docRef", "lead", "folder", "page", "missingMembers"] },
   WorkLaneIssue: { required: ["ref", "title", "blockers"], optional: ["priority", "onHold", "blocked", "sessions", "lead"] },
   WorkLaneName: { required: ["ref", "title"], optional: [] },
   WorkLanePage: { required: ["page", "pageSize", "total", "membership"], optional: ["restarted"] },

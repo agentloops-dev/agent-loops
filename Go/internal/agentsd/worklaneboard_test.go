@@ -262,6 +262,20 @@ func TestWorkLaneBoardPagesAndLeads(t *testing.T) {
 		t.Fatalf("membership change: %+v", p)
 	}
 
+	// A checked issue beyond page 1 still belongs to the lane.
+	check := wire.WorkLaneBoardRequest{Project: "p1", Page: new(int64(1)), PageSize: new(int64(2)),
+		CheckMembers: map[string][]string{lane: {repo.issue(2).Ref, repo.issue(5).Ref}}}
+	if missing := read(check).Lanes[0].MissingMembers; missing == nil || len(missing) != 0 {
+		t.Fatalf("both issues still match the lane: %v", missing)
+	}
+	put(2, "other")
+	if missing := read(check).Lanes[0].MissingMembers; len(missing) != 1 || missing[0] != repo.issue(2).Ref {
+		t.Fatalf("only issue 2 left the lane: %v", missing)
+	}
+	if got := readLead(t, d, folder, wire.LeadTarget{Kind: leadtargets.KindIssue, Ref: repo.issue(2).Ref}); got == nil {
+		t.Fatal("the issue lead should stay after issue 2 leaves the lane")
+	}
+
 	if e := c.callError(t, 42, "work/lane-board", wire.WorkLaneBoardRequest{Project: "p1", PageSize: new(int64(101)), Page: new(int64(1))}); e == nil {
 		t.Fatal("a page of 101 should be refused")
 	}

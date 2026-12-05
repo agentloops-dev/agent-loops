@@ -19980,6 +19980,9 @@ type WorkLaneBoardRequest struct {
 	// The column's membership from the caller's last page (#8106): when the members changed since, the answer is page 1 again, with restarted.
 	Membership *string `json:"membership,omitzero"`
 
+	// Issue refs to check against the full membership of each lane, keyed by lane ref.
+	CheckMembers map[string][]string `json:"checkMembers,omitzero"`
+
 	// Join the column and each member issue on the page to its live lead, and give the folder a lead starts in (#8106): one read of the project's leads, no forge call.
 	Leads *bool `json:"leads,omitzero"`
 }
@@ -20012,6 +20015,9 @@ type WorkLaneColumn struct {
 	Folder *URL `json:"folder,omitzero"`
 
 	Page *WorkLanePage `json:"page,omitzero"`
+
+	// Checked issue refs that no longer match this lane, including an empty list when all still match.
+	MissingMembers []string `json:"missingMembers,omitzero"`
 }
 
 type WorkLaneIssue struct {
