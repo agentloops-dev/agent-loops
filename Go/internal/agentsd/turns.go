@@ -35,7 +35,11 @@ type live struct {
 	pending map[wire.UUID]*pendingPermission
 	// elicitations is the forms it is waiting on (elicitations.go).
 	elicitations map[wire.UUID]*pendingElicitation
-	stop         context.CancelFunc
+	// completedEarly is the runtime's own ids of forms it took down before the daemon held
+	// them (#6832): elicitation/complete can pass the elicitation/create it follows. At most
+	// completedEarlyMost, the oldest dropped first.
+	completedEarly []string
+	stop           context.CancelFunc
 	// turnDone is closed when the turn in flight is stopped or ends.
 	turnDone <-chan struct{}
 	// inTurn is whether a turn is in flight: a form is asked only in one.
@@ -948,6 +952,7 @@ func (l *live) resetForTurn(cancel context.CancelFunc) (noSession, early bool) {
 	l.stop = cancel
 	l.turnSeq++
 	l.inTurn, l.prompting, l.stopped, l.reported, l.showedFile = true, false, false, false, false
+	l.completedEarly = nil // a complete from an earlier turn takes no form of this one
 	l.heldBlock = nil
 	// A prompt takes over from the runtime's own turn (#4323): its end is this turn's.
 	l.unprompted = false

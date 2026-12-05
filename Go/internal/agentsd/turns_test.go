@@ -502,7 +502,7 @@ func (f *fakeRuntime) Prompt(ctx context.Context, p sdk.PromptRequest) (sdk.Prom
 		return f.promptBackgroundBuild(p.SessionId, text, path, say)
 	}
 	if strings.Contains(text, "a form") {
-		return f.form(ctx, p.SessionId, strings.Contains(text, "withdraw"), say)
+		return f.form(ctx, p.SessionId, strings.Contains(text, "withdraw"), strings.Contains(text, "before it is asked"), say)
 	}
 	// Copilot on a refused card (#3722): the call fails and the turn ends, with no word.
 	if strings.Contains(text, "deny quietly") {
@@ -682,20 +682,28 @@ func (f *fakeRuntime) promptWriteFile(ctx context.Context, session sdk.SessionId
 }
 
 // form asks which colour, and says what it heard; with withdraw, it asks for a page by
-// its own id and takes the question down itself.
-func (f *fakeRuntime) form(ctx context.Context, session sdk.SessionId, withdraw bool, say func(string)) (sdk.PromptResponse, error) {
+// its own id and takes the question down itself: 300 ms after it asks, or with early, before
+// (#6832), as the daemon may hear a complete before the create it follows.
+func (f *fakeRuntime) form(ctx context.Context, session sdk.SessionId, withdraw, early bool, say func(string)) (sdk.PromptResponse, error) {
 	req := sdk.UnstableCreateElicitationRequest{Form: &sdk.UnstableCreateElicitationForm{Mode: "form", Message: "Which colour?",
 		RequestedSchema: sdk.UnstableElicitationSchema{Type: "object", Required: []string{"colour"},
 			Properties: map[string]any{"colour": map[string]any{"type": "string", "enum": []string{"red", "blue"}}}}}}
 	if withdraw {
 		req = sdk.UnstableCreateElicitationRequest{Url: &sdk.UnstableCreateElicitationUrl{Mode: "url", Message: "Sign in",
 			ElicitationId: "e1", Url: "https://example.com/sign-in"}}
-		go func() {
-			time.Sleep(300 * time.Millisecond)
+		complete := func() {
 			if err := f.conn.UnstableCompleteElicitation(ctx, sdk.UnstableCompleteElicitationNotification{ElicitationId: "e1"}); err != nil {
 				fmt.Fprintf(os.Stderr, "fake runtime: elicitation/complete: %v\n", err)
 			}
-		}()
+		}
+		if early {
+			complete()
+		} else {
+			go func() {
+				time.Sleep(300 * time.Millisecond)
+				complete()
+			}()
+		}
 	}
 	r, err := f.conn.UnstableCreateElicitation(ctx, req)
 	switch {
