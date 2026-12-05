@@ -7,7 +7,6 @@ import (
 	"testing"
 	"time"
 
-	"github.com/agentloops-dev/agent-loops/Go/internal/flaky"
 	"github.com/agentloops-dev/agent-loops/Go/wire"
 	sdk "github.com/coder/acp-go-sdk"
 )
@@ -70,7 +69,6 @@ func backHow(d *Daemon, runtime string) string {
 }
 
 func TestAllowanceCheckMarksAvailable(t *testing.T) {
-	flaky.UnderLoad(t, "#8427")
 	t.Parallel()
 	d, _ := start(t, t.TempDir())
 	setProbe(d, func(context.Context, string, *wire.AccountProfile, map[string]bool) bool { return true })
@@ -90,9 +88,9 @@ func TestAllowanceCheckMarksAvailable(t *testing.T) {
 	if s.ChangedAt == before.ChangedAt || s.Since == before.Since {
 		t.Fatal("a pass keeps the old stamps")
 	}
-	if backHow(d, "grok") != "check" {
-		t.Fatalf("allowance back how %q", backHow(d, "grok"))
-	}
+	// The check raises cost.allowance_back after it clears allowChecking and unlocks,
+	// so the entry can come after waitCheckDone returns (#8427).
+	waitFor(t, `cost.allowance_back with how "check"`, func() bool { return backHow(d, "grok") == "check" })
 }
 
 func TestAllowanceCheckDefersOnFail(t *testing.T) {
