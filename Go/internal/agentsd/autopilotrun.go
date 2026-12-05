@@ -4,6 +4,7 @@ import (
 	"context"
 	"log"
 	"slices"
+	"strconv"
 	"strings"
 	"time"
 
@@ -119,6 +120,13 @@ func (d *Daemon) autopilotLeads(ctx context.Context, folder string, mode wire.Au
 		d.autopilotSetQuiet(folder, false, "the project's leads could not be read")
 		return
 	}
+	// A lead on another machine of the project leads its epic too (#8572): this machine reads
+	// the other machines' sessions, and starts no lead while it cannot.
+	elsewhere, heard := d.autopilotLeadsElsewhere(folder)
+	if !heard {
+		d.autopilotSetQuiet(folder, false, "the project's other machines could not be read")
+		return
+	}
 	red := d.autopilotMainCheck(folder)
 	ledger := d.autopilotLedger()
 	var epics []autopilotEpic
@@ -126,6 +134,9 @@ func (d *Daemon) autopilotLeads(ctx context.Context, folder string, mode wire.Au
 	restarts := d.autopilotRestarts(folder, at)
 	for _, r := range next.Rows {
 		if e, ok := d.autopilotEpicFor(folder, r, targets, cut, ledger, restarts, at); ok {
+			if l := leadElsewhereOf(r.Item, elsewhere); !e.led && l != nil {
+				e.led, e.lead = true, l
+			}
 			epics = append(epics, e)
 		}
 	}
@@ -277,6 +288,56 @@ func (d *Daemon) autopilotEpicOf(folder string, r wire.ForgeNextRow, ledger []wi
 		}
 	}
 	return e
+}
+
+// autopilotLeadsElsewhere is the leads not archived on the project's other machines, asked again
+// when the last count is old (#8572). heard is false when the folder is in a project on a control
+// plane that did not answer: who leads what there is not known. A machine that did not answer is
+// left out, as in the helper limits: an offline machine must not hold Autopilot back.
+func (d *Daemon) autopilotLeadsElsewhere(folder string) (leads []wire.ProjectSession, heard bool) {
+	d.countProject(folder)
+	c, ok := d.projectCountOf(folder)
+	switch {
+	case !ok:
+		return nil, projectOfFolder(folder) == "" || d.askControl.Load() == nil
+	case !c.counted:
+		return nil, false
+	}
+	return c.leads, true
+}
+
+// leadElsewhereOf is the first of leads, another machine's, that leads epic: a work ref of it
+// names the epic, or it has the epic's label #<n> beside lead, as Start lead gives (#8572).
+func leadElsewhereOf(epic wire.ForgeItem, leads []wire.ProjectSession) *wire.ForgeLead {
+	refs := forgeWorkRefs(epic)
+	label := ""
+	if _, n, ok := nodeOfRepo(epic.Node); ok {
+		label = "#" + strconv.Itoa(n)
+	}
+	for _, s := range leads {
+		a := s.Session
+		named := label != "" && hasSessionLabel(&a, label)
+		for _, w := range a.WorksOn {
+			named = named || slices.ContainsFunc(refs, func(r wire.SessionRefInput) bool { return sameRefKey(r.Key, w.Ref.Key) })
+		}
+		if !named {
+			continue
+		}
+		title := "Untitled"
+		if a.Title != nil {
+			title = *a.Title
+		}
+		title += " (on " + s.MachineName + ")"
+		return &wire.ForgeLead{Session: a.ID, Title: &title, State: a.State}
+	}
+	return nil
+}
+
+// sameRefKey says two work refs name the same item; the forge's names are not case sensitive.
+func sameRefKey(a, b wire.SessionRefKey) bool {
+	return strings.EqualFold(a.Provider, b.Provider) && strings.EqualFold(a.Instance, b.Instance) &&
+		strings.EqualFold(a.ScopeKind, b.ScopeKind) && strings.EqualFold(a.ScopeID, b.ScopeID) &&
+		strings.EqualFold(a.ItemKind, b.ItemKind) && strings.EqualFold(a.ItemID, b.ItemID)
 }
 
 // autopilotLeadRequest is Start lead's request for an epic: Auto runtime, the lead prompt, the
