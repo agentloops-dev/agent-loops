@@ -75,9 +75,8 @@ struct PeoplePane: View {
             }
             if let list {
                 if shown.isEmpty {
-                    Text(kind == .bot ? BotWords.empty : "No people yet.")
-                        .appText(.supporting).foregroundStyle(.secondary)
-                        .fixedSize(horizontal: false, vertical: true)
+                    ContentUnavailableView(kind == .bot ? BotWords.empty : "No people yet.",
+                                           icon: kind == .bot ? "gearshape.2" : "person.2")
                         .paperListRow()
                 }
                 ForEach(shown) { person in

@@ -113,10 +113,14 @@ struct EventsView: View {
                         filters
                             .padding(.top, 20)
                         if shown.events.isEmpty {
-                            Text(model.work.eventsLoaded ? emptyWords : "Loading…")
-                                .appText(.supporting)
-                                .foregroundStyle(.secondary)
-                                .padding(.top, 20)
+                            if model.work.eventsLoaded {
+                                ContentUnavailableView(emptyWords, icon: "clock")
+                            } else {
+                                Text("Loading…")
+                                    .appText(.supporting)
+                                    .foregroundStyle(.secondary)
+                                    .padding(.top, 20)
+                            }
                         }
                         ForEach(shown.days, id: \.day) { day in
                             Text(EventDay.heading(for: day.day).uppercased())

@@ -12,17 +12,8 @@ struct MeetingPane: View {
             if let meeting {
                 MeetingDetails(meeting: meeting)
             } else {
-                VStack(spacing: 8) {
-                    Image(icon: "waveform")
-                        .appText(.title)
-                        .foregroundStyle(.tertiary)
-                    Text(MeetingLines.noMeeting)
-                        .appText(.supporting)
-                        .foregroundStyle(Paper.secondary)
-                        .multilineTextAlignment(.center)
-                }
-                .frame(maxWidth: .infinity, maxHeight: .infinity)
-                .padding(24)
+                ContentUnavailableView(MeetingLines.noMeeting, icon: "waveform")
+                    .frame(maxWidth: .infinity, maxHeight: .infinity)
             }
         }
     }

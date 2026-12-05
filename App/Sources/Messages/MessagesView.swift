@@ -206,7 +206,7 @@ struct ConversationWindow: View {
             } else if let missing {
                 notFound(missing.lists)
             } else if model.controlPlaneListed, model.messagesMachines.isEmpty {
-                Text(MessagesList.noMachine).foregroundStyle(.secondary).padding(24)
+                ContentUnavailableView(MessagesList.noMachine, icon: "bubble.left.and.bubble.right")
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
             } else {
                 List { WorkPlaceholderRows(count: 4) }.listStyle(.inset).disabled(true)
@@ -310,7 +310,8 @@ private struct MessagesListPane: View {
     @ViewBuilder
     private var content: some View {
         if model.messagesMachines.isEmpty {
-            message(MessagesList.noMachine)
+            ContentUnavailableView(MessagesList.noMachine, icon: "bubble.left.and.bubble.right")
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
         } else if let lists = list.lists {
             if MessagesList.noConnector(lists), !list.unreadOnly {
                 noConnector
@@ -321,7 +322,8 @@ private struct MessagesListPane: View {
                         Label(line, icon: "exclamationmark.triangle").foregroundStyle(.secondary)
                     }
                     if rows.isEmpty {
-                        Text(list.unreadOnly ? MessagesList.noUnread : MessagesList.noConversations).foregroundStyle(.secondary)
+                        ContentUnavailableView(list.unreadOnly ? MessagesList.noUnread : MessagesList.noConversations,
+                                               icon: "bubble.left.and.bubble.right")
                     }
                     ForEach(rows) { row in
                         Button { open(row) } label: { ConversationRow(row: row) }
@@ -344,28 +346,14 @@ private struct MessagesListPane: View {
 
     /// No connector yet: a way to the Messaging slot, in the folder's Connectors.
     private var noConnector: some View {
-        VStack(spacing: 12) {
-            Text(MessagesList.noConnector)
-                .appText(.supporting)
-                .foregroundStyle(.secondary)
-                .multilineTextAlignment(.center)
+        ContentUnavailableView(MessagesList.noConnector, icon: "bubble.left.and.bubble.right") {
             if let key = model.selectedFolderKey ?? model.folders.first.map({ FolderKey(host: $0.host, folder: $0.folder.folder) }) {
                 Button(MessagesList.setUp) { model.sidebarItem = .folderMCPServers(key) }
                     .linkStyle()
                     .help("The folder’s Connectors, with its Messaging slot")
             }
         }
-        .padding(24)
         .frame(maxWidth: .infinity, maxHeight: .infinity)
-    }
-
-    private func message(_ text: String) -> some View {
-        Text(text)
-            .appText(.supporting)
-            .foregroundStyle(.secondary)
-            .multilineTextAlignment(.center)
-            .padding(24)
-            .frame(maxWidth: .infinity, maxHeight: .infinity)
     }
 }
 

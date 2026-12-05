@@ -202,22 +202,8 @@ struct ArtifactsPane: View {
 /// Nothing has gone wrong: nothing has been passed either way yet.
 private struct Nothing: View {
     var body: some View {
-        VStack(spacing: 8) {
-            Image(icon: "tray")
-                .appText(.title)
-                .foregroundStyle(.tertiary)
-            Text("Nothing exchanged yet")
-                .appText(.reading).fontWeight(.semibold)
-            Text("A file you attach to a prompt, or one an agent hands back by name, appears here, so you can find it again without scrolling back through the conversation.")
-                .appText(.supporting)
-                .foregroundStyle(.secondary)
-                .multilineTextAlignment(.center)
-            Text("Files the agent merely changed are marked in Files instead.")
-                .appText(.fine)
-                .foregroundStyle(.tertiary)
-                .multilineTextAlignment(.center)
-        }
-        .padding(24)
+        ContentUnavailableView("Nothing exchanged yet", icon: "tray",
+                               description: Text("A file you attach to a prompt, or one an agent hands back by name, appears here, so you can find it again without scrolling back through the conversation.\n\nFiles the agent merely changed are marked in Files instead."))
         .frame(maxWidth: .infinity, maxHeight: .infinity)
     }
 }

@@ -98,15 +98,11 @@ struct DashboardView: View {
 
     @ViewBuilder
     private var empty: some View {
-        VStack(alignment: .leading, spacing: 10) {
-            Text("Nothing is being worked on").appText(.reading)
-            Text("The sessions on this Mac show here, one row for each issue or pull request they work on.")
-                .appText(.supporting).foregroundStyle(Paper.secondary)
+        ContentUnavailableView("Nothing is being worked on", icon: "rectangle.grid.2x2",
+                               description: Text("The sessions on this Mac show here, one row for each issue or pull request they work on.")) {
             if model.selectedFolderKey != nil {
-                Button("New Session") {
-                    model.composing = true
-                }
-                .buttonStyle(.paperProminent)
+                Button("New Session") { model.composing = true }
+                    .buttonStyle(.paperProminent)
             }
         }
         .padding(.top, 40)

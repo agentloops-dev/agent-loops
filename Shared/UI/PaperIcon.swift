@@ -122,3 +122,17 @@ extension ContentUnavailableView where Label == SwiftUI.Label<Text, Image>, Desc
         self.init { SwiftUI.Label(title, icon: systemName) } description: { description }
     }
 }
+
+extension ContentUnavailableView where Label == SwiftUI.Label<Text, Image>, Description == Text? {
+    /// An empty state with the shared icon and actions such as Retry or Clear Filters.
+    init(_ titleKey: LocalizedStringKey, icon systemName: String, description: Text? = nil,
+         @ViewBuilder actions: () -> Actions) {
+        self.init { SwiftUI.Label(titleKey, icon: systemName) } description: { description } actions: { actions() }
+    }
+
+    @_disfavoredOverload
+    init<S: StringProtocol>(_ title: S, icon systemName: String, description: Text? = nil,
+                            @ViewBuilder actions: () -> Actions) {
+        self.init { SwiftUI.Label(title, icon: systemName) } description: { description } actions: { actions() }
+    }
+}

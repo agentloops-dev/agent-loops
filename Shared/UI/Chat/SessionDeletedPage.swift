@@ -40,11 +40,8 @@ struct SessionNotLoadedPage: View {
     @State private var retrying = false
 
     var body: some View {
-        ContentUnavailableView {
-            Label("This session did not load", icon: "exclamationmark.triangle")
-        } description: {
-            Text(failure.reason)
-        } actions: {
+        ContentUnavailableView("This session did not load", icon: "exclamationmark.triangle",
+                               description: Text(failure.reason)) {
             Button("Try Again") {
                 retrying = true
                 Task {

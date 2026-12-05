@@ -668,20 +668,12 @@ private struct Gone: View {
     var retry: (() -> Void)?
 
     var body: some View {
-        VStack(spacing: 6) {
-            Image(icon: "questionmark.folder")
-                .appText(.title)
-                .foregroundStyle(.tertiary)
-            Text(message)
-                .appText(.supporting)
-                .foregroundStyle(.secondary)
-                .multilineTextAlignment(.center)
+        ContentUnavailableView(message, icon: "questionmark.folder") {
             if let retry {
                 Button("Try Again", action: retry)
                     .padding(.top, 4)
             }
         }
-        .padding(20)
         .frame(maxWidth: .infinity, maxHeight: .infinity)
     }
 }

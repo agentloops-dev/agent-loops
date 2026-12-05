@@ -88,18 +88,8 @@ private struct Empty: View {
     let folder: String
 
     var body: some View {
-        VStack(spacing: 6) {
-            Image(icon: "globe")
-                .appText(.title)
-                .foregroundStyle(.tertiary)
-            Text("Nothing loaded")
-                .appText(.reading).fontWeight(.semibold)
-            Text("Type an address above. If the agent started a server in \(folder), this is where to look at it.")
-                .appText(.supporting)
-                .foregroundStyle(.secondary)
-                .multilineTextAlignment(.center)
-        }
-        .padding(24)
+        ContentUnavailableView("Nothing loaded", icon: "globe",
+                               description: Text("Type an address above. If the agent started a server in \(folder), this is where to look at it."))
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         .background(Paper.ground)
     }
@@ -112,18 +102,10 @@ private struct Failed: View {
     let retry: () -> Void
 
     var body: some View {
-        VStack(spacing: 8) {
-            Image(icon: "exclamationmark.triangle")
-                .appText(.title)
-                .foregroundStyle(.tertiary)
-            Text(message)
-                .appText(.supporting)
-                .foregroundStyle(.secondary)
-                .multilineTextAlignment(.center)
+        ContentUnavailableView(message, icon: "exclamationmark.triangle") {
             Button("Try again", action: retry)
                 .controlSize(.small)
         }
-        .padding(24)
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         .background(Paper.ground)
     }
