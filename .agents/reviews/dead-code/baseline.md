@@ -172,3 +172,19 @@ Added 2026-12-03:
 - `Go/internal/agentsd/workflowfile.go` `workflowFileReads`:
   `workflowstatusreads_test.go` reads the counter to check the bound on
   file reads. The counter records live reads in `readWorkflowFile`.
+
+Added 2026-12-05:
+
+- `Go/internal/agentsd/leadmigrate.go` `legacyLeadTarget`, `legacyLeadOf`,
+  `legacyLeads`, `importLegacyLeads`, `importLegacyLead`, `fencedLeadStart`
+  (#8108/#7946): reads lead records from the daemon's older file layout and
+  writes them to the settings record on the next start. Current records do not
+  carry the fields it moves. Live migration, the D6 class.
+- `Host/Sources/HostSettings.swift` `legacyFile`, `read(_:aside:legacy:)` and
+  `load(_:legacy:)`: reads the old `host.json` when the current file is absent
+  and moves it aside after a successful write. Live while a host can hold the
+  old location.
+- Deprecation and bypass wording is product copy, not a compatibility reader:
+  `Go/cmd/loops/main.go:136`, `MachinePage.tsx:179`, `WorkDocsSection.swift:105`,
+  `WorkNext.swift:345-346`, `WorkAutopilotView.swift:40`, `leadTargets.ts:109`,
+  `epicPlan.ts:19` and `WorkLaneBoard.tsx:56`.
