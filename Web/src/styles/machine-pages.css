@@ -11,6 +11,17 @@
 .machine-fold > summary::before { content: "▸"; display: inline-block; width: 1em; opacity: 0.6; }
 .machine-fold[open] > summary::before { content: "▾"; }
 .machine-summary { font-variant-numeric: tabular-nums; }
+/* A machine page's groups (#8547): Now, Capacity, Software, Identity & links, Control plane, each a heading over its
+   sections. Software and Identity & links fold to their heading and a summary line when there is nothing to act on. */
+.machine-notice { margin: 4px 0 0; }
+.machine-group { margin-top: 18px; }
+.machine-group-head { margin: 0 0 4px; font-size: var(--type-reading); font-weight: 600; }
+.machine-group-fold > summary { list-style: none; cursor: pointer; display: flex; align-items: baseline; gap: 10px; }
+.machine-group-fold > summary::-webkit-details-marker { display: none; }
+.machine-group-fold > summary::before { content: "▸"; display: inline-block; width: 1em; opacity: 0.6; }
+.machine-group-fold[open] > summary::before { content: "▾"; }
+.machine-group-fold[open] > summary .machine-group-line { display: none; }
+
 /* At near and full, the level and why, over the summary (#4582); tinted by .tinted or .failure. */
 .machine-capacity { font-variant-numeric: tabular-nums; margin: 0 0 4px; }
 /* A view's agents/open-diff (#1341): the files over the chat or the pin, with the Review page's diff. */
