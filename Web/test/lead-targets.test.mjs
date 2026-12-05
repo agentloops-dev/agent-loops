@@ -35,6 +35,19 @@ test("a queued lead waits for a place; an active one says its machine and state"
   assert.equal(m.memberLeadWords(lead("queued")), "Queued · Waiting for a place");
 });
 
+test("a lead card names the machines that have yet to import their leads", () => {
+  const name = (id) => ({ "m1": "Build Mac", "m2": "Test Mac" })[id];
+  assert.equal(m.leadImportWait(undefined, name), undefined);
+  assert.equal(m.leadImportWait({ cutover: true }, name), undefined);
+  assert.equal(m.leadImportWait({ waitingFor: ["m1"] }, name), "Waiting for Build Mac to bring its leads in");
+  assert.equal(m.leadImportWait({ cutover: false, waitingFor: ["m1", "m2"] }, name),
+    "Waiting for Build Mac and Test Mac to bring their leads in");
+  assert.equal(m.leadImportWait({ waitingFor: ["m3"] }, name), "Waiting for m3 to bring its leads in");
+  assert.equal(m.leadImportWait({}, name), "Waiting for the project's machines to bring their leads in");
+  const refused = m.startAnswered({ refusal: { code: "deferred", message: "The start waits." } }, undefined);
+  assert.equal(refused.deferred, true);
+});
+
 test("Last update, and Refreshing while a read is out", () => {
   const now = Date.UTC(2026, 11, 3, 12);
   assert.equal(m.updateWords(false, now - 10_000, now), "Last update just now");

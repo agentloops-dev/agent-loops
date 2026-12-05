@@ -1,4 +1,4 @@
-import { useRef, useState } from "preact/hooks";
+import { useEffect, useRef, useState } from "preact/hooks";
 import { describe } from "../model/errors";
 import { flagOn } from "../model/featureFlags";
 import {
@@ -9,7 +9,7 @@ import { route, routeHash } from "../route";
 import { WorkLeadCard, OpenLead } from "./WorkLeadCard";
 import { type PlanningEdit, WorkPlanningPage } from "./WorkPlanningPage";
 import type { Store } from "../model/store";
-import type { WorkLaneColumn, WorkLaneIssue } from "../protocol/generated";
+import type { WorkLaneColumn, WorkLaneIssue, WorkLeadAnswer } from "../protocol/generated";
 import { type PlanningRecord, PlanningIssue, readyLine, WorkPlanningSplit } from "./WorkPlanningSplit";
 import { usePlanningRows } from "./usePlanningRows";
 
@@ -99,7 +99,6 @@ export function laneRecord(lane: WorkLaneColumn): PlanningRecord {
 function laneLeadRecord(lane: LaneItem, edit: PlanningEdit): PlanningRecord {
   const leads = lane.page !== undefined;
   if (!leads) return laneRecord(lane);
-  const folder = lane.folder;
   const update = updateWords(edit.reading, edit.at);
   return {
     ...laneRecord(lane),
@@ -108,8 +107,7 @@ function laneLeadRecord(lane: LaneItem, edit: PlanningEdit): PlanningRecord {
       <div class="work-lane-leads">
         {update && <p class="work-planning-note" role="status">{update}</p>}
         {lane.leadsUnavailable && <p class="work-planning-note" role="alert">The project's leads cannot be read now.</p>}
-        <WorkLeadCard store={edit.store} kind="lane" target={lane.ref} title={`${lane.title} lead`} lead={lane.lead}
-          host={lane.host} folder={folder} reload={edit.reload} />
+        <LaneLead key={JSON.stringify([lane.host, lane.folder, lane.ref])} lane={lane} edit={edit} />
         {lane.left.map((member) => (
           <p key={member.ref} class="work-planning-note">
             {leftWords(member)} <a href={routeHash({ nav: "work", section: "issue", item: member.ref })}>Open its issue lead</a>.
@@ -121,6 +119,32 @@ function laneLeadRecord(lane: LaneItem, edit: PlanningEdit): PlanningRecord {
     more: lane.page && lane.page.total > lane.issues.length
       ? <LaneMore key={JSON.stringify([edit.project, lane.host, lane.ref, lane.page.membership])} lane={lane} edit={edit} /> : undefined,
   };
+}
+
+/** Read the scope status only for the selected lane. The board reads the member leads in batches. */
+function LaneLead({ lane, edit }: { lane: LaneItem; edit: PlanningEdit }) {
+  const { store, at, reload } = edit;
+  const { host, folder, ref } = lane;
+  const [answer, setAnswer] = useState<WorkLeadAnswer>();
+  const [problem, setProblem] = useState<string>();
+  const checksImport = store.has(host, Capability.workLeadMigration1);
+  useEffect(() => {
+    if (!folder || !checksImport) return;
+    let active = true;
+    store.link.call("work/lead", { target: { kind: "lane", ref }, folder }, host).then((next) => {
+      if (!active) return;
+      setAnswer(next);
+      setProblem(undefined);
+    }).catch((error: unknown) => { if (active) setProblem(describe(error)); });
+    return () => { active = false; };
+  }, [store, host, folder, ref, checksImport, at]);
+  return (
+    <>
+      {problem && <p class="work-planning-note" role="alert">The lane's lead cannot be read now: {problem}</p>}
+      <WorkLeadCard store={store} kind="lane" target={ref} title={`${lane.title} lead`} lead={lane.lead}
+        host={host} folder={folder} answer={answer} readProblem={problem} reload={reload} />
+    </>
+  );
 }
 
 /** A member's issue lead (#8106): Open issue lead, Open queued session while it waits, or No issue lead. */

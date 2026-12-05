@@ -789,7 +789,8 @@ export function WorkPage({ store, kind, ref }: { store: Store; kind: WorkKind; r
       )}
       <div class="work-main">
         {leadCard && detail.value && item && (
-          <WorkIssueLead store={store} host={detail.value.host} issue={item.node.ref}
+          <WorkIssueLead key={JSON.stringify([detail.value.host, item.folder, item.node.ref])}
+            store={store} host={detail.value.host} issue={item.node.ref}
             folder={item.folder ? (item.folder.startsWith("/") ? fileURL(item.folder) : item.folder) as URLString : undefined}
             subIssues={item.progress?.total ?? got?.children?.length ?? 0} asked={asked.value} />
         )}
