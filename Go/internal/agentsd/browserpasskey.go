@@ -277,9 +277,9 @@ func (d *Daemon) passkeySaver(agent wire.UUID, p *sessionPasskey) func(*webauthn
 			return
 		}
 		// A new secret is an agent's write: Ask before use on (#4014). One that is there
-		// keeps the flag the person gave it.
+		// keeps the flag the person gave it, here or on their own copy (#8338).
 		home := d.personalHome()
-		ask := !had || home == "" || isSealedSecret(home, p.secret)
+		ask := !had || home == "" || d.secretAsksHere(home, p.secret)
 		if err := d.saveSecret(p.secret, string(b), ask); err != nil {
 			log.Printf("browser: couldn't save a passkey: %v", err)
 			return
