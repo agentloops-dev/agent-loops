@@ -12,7 +12,7 @@ import (
 
 // bankCharge fixes the folder's project and the work at banking. Each share holds
 // its spend already allocated, so summing rows gives the full cost.
-func (d *Daemon) bankCharge(a *wire.Agent, runtime string, at time.Time, cost wire.LineageCost) {
+func (d *Daemon) bankCharge(a *wire.Agent, runtime string, at time.Time, cost wire.LineageCost, estimated bool) {
 	var base wire.ChargeWork
 	if a != nil {
 		base.Project = projectOfFolder(folderPath(a))
@@ -57,7 +57,11 @@ func (d *Daemon) bankCharge(a *wire.Agent, runtime string, at time.Time, cost wi
 		d.reportMu.Lock()
 		defer d.reportMu.Unlock()
 		for _, line := range lines {
-			d.addReportLocked(folder, runtime, workflow, route, hour, wire.UsageRollupRow{Charge: &line.charge, Cost: line.cost})
+			row := wire.UsageRollupRow{Charge: &line.charge, Cost: line.cost}
+			if estimated {
+				row.EstimatedCost = line.cost
+			}
+			d.addReportLocked(folder, runtime, workflow, route, hour, row)
 		}
 		d.reportChangedLocked()
 	})

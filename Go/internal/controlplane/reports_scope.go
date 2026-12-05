@@ -17,7 +17,7 @@ import (
 // machine, for an admin; a project is its folders on every machine (#5277). There is no group
 // scope (#5278).
 //
-// The policy is the organisation's budget, one object, v1/reports/policy.json, read on each call, so every copy of
+// The policy is the organisation's budget and seat prices (#5524), one object, v1/reports/policy.json, read on each call, so every copy of
 // the control plane answers the same.
 
 // scopeMethods are the scopes', their policy's (#1804) and the saved views' (#2019): each
@@ -29,7 +29,8 @@ var scopeMethods = map[string]bool{"reports/scopes": true, "reports/policy": tru
 // store-bounds: kind=key-value; count=1; size=4KiB a record; age=until-deleted; applied=on write
 const reportPolicyKey = "v1/reports/policy.json"
 
-// reportPolicyMostBytes is the largest reportPolicyKey record (#6778): one budget.
+// reportPolicyMostBytes is the largest reportPolicyKey record (#6778): one budget and at
+// most mostSeats seat prices.
 const reportPolicyMostBytes = 4 << 10
 
 // orgBudget is the organisation's key among the budgets.
@@ -57,11 +58,16 @@ func (s *Service) reportPolicy(ctx context.Context) (wire.ReportPolicy, error) {
 			delete(policy.BudgetsUSD, key)
 		}
 	}
+	if seats, err := cleanSeats(policy.SeatsUSD); err == nil {
+		policy.SeatsUSD = seats
+	} else {
+		policy.SeatsUSD = nil
+	}
 	return policy, nil
 }
 
-// setReportPolicy keeps an admin's policy: the organisation's budget, above nothing. A group's
-// budget or lead from before #5278 is dropped.
+// setReportPolicy keeps an admin's policy: the organisation's budget and the seat prices
+// (#5524). A group's budget or lead from before #5278 is dropped.
 func (s *Service) setReportPolicy(ctx context.Context, p wire.ReportPolicy) (wire.ReportPolicy, error) {
 	out := wire.ReportPolicy{BudgetsUSD: map[string]float64{}}
 	for key, usd := range p.BudgetsUSD {
@@ -75,6 +81,11 @@ func (s *Service) setReportPolicy(ctx context.Context, p wire.ReportPolicy) (wir
 			out.BudgetsUSD[key] = usd
 		}
 	}
+	seats, err := cleanSeats(p.SeatsUSD)
+	if err != nil {
+		return out, err
+	}
+	out.SeatsUSD = seats
 	data, err := records.Encode(out)
 	if err != nil {
 		return out, err
@@ -152,7 +163,7 @@ func (s *Service) scopedReport(ctx context.Context, r wire.ReportRange, scope *w
 	if err != nil {
 		return wire.UsageReport{}, err
 	}
-	rows, err := s.report(ctx, r, keep, time.Now())
+	rows, err := s.report(ctx, r, keep, policy.SeatsUSD, time.Now())
 	if err != nil {
 		return wire.UsageReport{}, err
 	}
@@ -170,7 +181,7 @@ func (s *Service) scopedReport(ctx context.Context, r wire.ReportRange, scope *w
 	if scope.Kind == wire.ReportScopeKindOrg {
 		if usd, ok := policy.BudgetsUSD[orgBudget]; ok {
 			out.BudgetUSD = &usd
-			if spent, err := s.monthSpentUSD(ctx, keep, time.Now()); err == nil {
+			if spent, err := s.monthSpentUSD(ctx, keep, policy.SeatsUSD, time.Now()); err == nil {
 				out.MonthSpentUSD = &spent
 			}
 		}

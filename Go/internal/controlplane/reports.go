@@ -150,20 +150,30 @@ func reportSpan(r wire.ReportRange, now time.Time) (prefix, first string, ok boo
 	return usageDaysPrefix, first, true
 }
 
-// report is the range's rows, oldest first, of the people keep says (reports_scope.go).
-func (s *Service) report(ctx context.Context, r wire.ReportRange, keep func(person string) bool, now time.Time) ([]wire.ReportRow, error) {
+// report is the range's rows, oldest first, of the people keep says (reports_scope.go), with
+// the seat prices spread over them (#5524).
+func (s *Service) report(ctx context.Context, r wire.ReportRange, keep func(person string) bool, seats map[string]float64, now time.Time) ([]wire.ReportRow, error) {
 	prefix, first, ok := reportSpan(r, now)
 	if !ok {
 		return nil, fail(invalidParams, "Say a range: day, week, month or threeMonths.")
 	}
-	return s.reportFrom(ctx, prefix, first, keep)
+	rows, err := s.reportFrom(ctx, prefix, first, keep)
+	if err != nil {
+		return nil, err
+	}
+	return s.withSeats(ctx, rows, prefix, first, keep, seats, now)
 }
 
 // monthSpentUSD is what the people keep says spent this calendar month, UTC, in US
-// dollars: the budget's figure, so the page need not ask for the month's rows (#2057).
-func (s *Service) monthSpentUSD(ctx context.Context, keep func(person string) bool, now time.Time) (float64, error) {
-	rows, err := s.reportFrom(ctx, usageDaysPrefix, now.UTC().Format("2006-01")+"-01", keep)
+// dollars, seats too (#5524): the budget's figure, so the page need not ask for the month's
+// rows (#2057).
+func (s *Service) monthSpentUSD(ctx context.Context, keep func(person string) bool, seats map[string]float64, now time.Time) (float64, error) {
+	first := now.UTC().Format("2006-01") + "-01"
+	rows, err := s.reportFrom(ctx, usageDaysPrefix, first, keep)
 	if err != nil {
+		return 0, err
+	}
+	if rows, err = s.withSeats(ctx, rows, usageDaysPrefix, first, keep, seats, now); err != nil {
 		return 0, err
 	}
 	spent := 0.0
@@ -261,7 +271,8 @@ func (s *Service) appendReportRows(out []wire.ReportRow, stored storedUsage, w r
 			InputTokens: row.InputTokens, OutputTokens: row.OutputTokens, ThoughtTokens: row.ThoughtTokens,
 			CachedReadTokens: row.CachedReadTokens, CachedWriteTokens: row.CachedWriteTokens, Turns: row.Turns,
 			UnpricedTurns: row.UnpricedTurns, WorkingSeconds: row.WorkingSeconds, WaitingSeconds: row.WaitingSeconds,
-			Workflow: row.Workflow, Counts: row.Counts, Charge: row.Charge})
+			Workflow: row.Workflow, Counts: row.Counts, Charge: row.Charge, EstimatedCost: row.EstimatedCost,
+			EstimatedTurns: row.EstimatedTurns, LimitTokens: row.LimitTokens})
 		report := &out[len(out)-1]
 		if row.Charge == nil {
 			if p := projects[row.Folder]; p != nil {
@@ -429,7 +440,12 @@ func reportCSV(rows []wire.ReportRow) string {
 	header = append(header, "inputTokens", "outputTokens", "thoughtTokens", "cachedReadTokens",
 		"cachedWriteTokens", "turns", "unpricedTurns", "workingSeconds", "waitingSeconds",
 		"workflow", "sessions", "failedSessions", "prsOpened", "prsMerged", "prsReverted", "mergeSeconds", "waits",
-		"workflowRuns", "workflowFailures", "chargeMethod", "workNode", "epic", "feature")
+		"workflowRuns", "workflowFailures", "estimatedTurns")
+	// The estimated and seat parts of each cost column (#5524), after the columns before them.
+	for _, c := range codes {
+		header = append(header, "estimatedCost"+c, "seatCost"+c)
+	}
+	header = append(header, "chargeMethod", "workNode", "epic", "feature")
 	var b bytes.Buffer
 	w := csv.NewWriter(&b)
 	// A csv.Writer to a bytes.Buffer does not fail.
@@ -461,6 +477,14 @@ func reportCSV(rows []wire.ReportRow) string {
 				f(c.MergeSeconds), i(c.Waits), i(c.WorkflowRuns), i(c.WorkflowFailures))
 		} else {
 			line = append(line, "", "", "", "", "", "", "", "", "")
+		}
+		estimated := int64(0)
+		if r.EstimatedTurns != nil {
+			estimated = *r.EstimatedTurns
+		}
+		line = append(line, i(estimated))
+		for _, c := range codes {
+			line = append(line, f(r.EstimatedCost[c]), f(r.SeatCost[c]))
 		}
 		var method, node, epic, feature string
 		if c := r.Charge; c != nil {

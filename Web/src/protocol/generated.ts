@@ -14669,10 +14669,19 @@ export type ReportPage =
   | "workflows"
   | "value";
 
-/** The organisation's budget in Reports (#1804), set by an admin in Console ▸ Report Policy. */
+/**
+ * The organisation's budget and seat prices in Reports (#1804, #5524), set by an admin in Console ▸
+ * Report Policy.
+ */
 export interface ReportPolicy {
   /** A budget for a calendar month in US dollars, by "org" for the organisation. */
   budgetsUSD: Record<string, number>;
+  /**
+   * A seat price a month in US dollars, by runtime id (#5524), for a runtime that reports no price
+   * (Cursor, Antigravity, Grok) or a flat plan. Reports spread it over the days of each month, for
+   * each person who used the runtime that month. Absent or empty: no seat is priced.
+   */
+  seatsUSD?: Record<string, number>;
 }
 
 /**
@@ -14718,6 +14727,26 @@ export interface ReportRow {
   cachedWriteTokens: number;
   turns: number;
   unpricedTurns: number;
+  /**
+   * The part of cost that is an estimate (#5524), by currency: turns whose runtime reported tokens
+   * and no price, priced from the model price table (Go/internal/modelprices). Spend marks it
+   * Estimated. Absent when none is.
+   */
+  estimatedCost?: Record<string, number>;
+  /** How many of turns were priced by the estimate (#5524); absent when none was. */
+  estimatedTurns?: number;
+  /**
+   * The part of cost that is a seat's fee (#5524), by currency: the seat price a month an admin set
+   * for the runtime (ReportPolicy.seatsUSD), spread over the days, and in a day over the person's
+   * rows of the runtime by limitTokens (turns when none). A row of only this, with no folder, is
+   * idle: a day of the month with no use. Spend marks it Seat spread; final when the month ends.
+   */
+  seatCost?: Record<string, number>;
+  /**
+   * The row's tokens as its machine counts them for a limit (UsageRollupRow.limitTokens); absent
+   * from an older machine.
+   */
+  limitTokens?: number;
   /** The agent, its tools and waiting on others: TimeBucket's agent + tools + others. */
   workingSeconds: number;
   /** Waiting for the person: TimeBucket's person. */
@@ -18034,6 +18063,14 @@ export interface UsageBucket {
   cachedWriteTokens: number;
   turns: number;
   unpricedTurns: number;
+  /**
+   * The part of cost that is an estimate (#5524), by currency: turns whose runtime reported tokens
+   * and no price, priced from the model price table (Go/internal/modelprices). Spend marks it
+   * Estimated. Absent when none is.
+   */
+  estimatedCost?: Record<string, number>;
+  /** How many of turns were priced by the estimate (#5524); absent when none was. */
+  estimatedTurns?: number;
 }
 
 export interface UsageHistory {
@@ -18108,6 +18145,14 @@ export interface UsageRollupRow {
   cachedWriteTokens: number;
   turns: number;
   unpricedTurns: number;
+  /**
+   * The part of cost that is an estimate (#5524), by currency: turns whose runtime reported tokens
+   * and no price, priced from the model price table (Go/internal/modelprices). Spend marks it
+   * Estimated. Absent when none is.
+   */
+  estimatedCost?: Record<string, number>;
+  /** How many of turns were priced by the estimate (#5524); absent when none was. */
+  estimatedTurns?: number;
   /** The agent, its tools and waiting on others: TimeBucket's agent + tools + others. */
   workingSeconds: number;
   /** Waiting for the person: TimeBucket's person. */
@@ -21957,9 +22002,9 @@ export const Shapes: Record<string, { required: readonly string[]; optional: rea
   ReportNodeCost: { required: ["own", "total", "waste"], optional: [] },
   ReportNodes: { required: ["nodes", "limited", "unresolved"], optional: ["cursor"] },
   ReportNodesQuery: { required: ["kind"], optional: ["state", "repo", "label", "since", "sort", "cursor", "limit", "scope"] },
-  ReportPolicy: { required: ["budgetsUSD"], optional: [] },
+  ReportPolicy: { required: ["budgetsUSD"], optional: ["seatsUSD"] },
   ReportQuery: { required: ["range"], optional: ["format", "scope"] },
-  ReportRow: { required: ["at", "person", "personName", "host", "hostName", "runtime", "cost", "inputTokens", "outputTokens", "thoughtTokens", "cachedReadTokens", "cachedWriteTokens", "turns", "unpricedTurns", "workingSeconds", "waitingSeconds", "folder"], optional: ["charge", "workflow", "counts", "project", "projectName"] },
+  ReportRow: { required: ["at", "person", "personName", "host", "hostName", "runtime", "cost", "inputTokens", "outputTokens", "thoughtTokens", "cachedReadTokens", "cachedWriteTokens", "turns", "unpricedTurns", "workingSeconds", "waitingSeconds", "folder"], optional: ["charge", "workflow", "estimatedCost", "estimatedTurns", "seatCost", "limitTokens", "counts", "project", "projectName"] },
   ReportScope: { required: ["kind"], optional: ["project"] },
   ReportScopeOption: { required: ["scope", "name"], optional: [] },
   ReportScopes: { required: ["scopes", "admin"], optional: [] },
@@ -22244,12 +22289,12 @@ export const Shapes: Record<string, { required: readonly string[]; optional: rea
   UnresolvedSessionRef: { required: ["label", "reason"], optional: [] },
   UntrustedYourPolicy: { required: ["file", "rules", "revision", "changed", "keeper", "keyID", "lines"], optional: [] },
   Usage: { required: ["used", "size", "at"], optional: ["cost"] },
-  UsageBucket: { required: ["cost", "inputTokens", "outputTokens", "thoughtTokens", "cachedReadTokens", "cachedWriteTokens", "turns", "unpricedTurns"], optional: [] },
+  UsageBucket: { required: ["cost", "inputTokens", "outputTokens", "thoughtTokens", "cachedReadTokens", "cachedWriteTokens", "turns", "unpricedTurns"], optional: ["estimatedCost", "estimatedTurns"] },
   UsageHistory: { required: ["hours", "days", "now"], optional: ["timeZone"] },
   UsageReport: { required: ["range", "rows", "admin"], optional: ["spend", "scope", "budgetUSD", "monthSpentUSD"] },
   UsageRollup: { required: ["hours", "days"], optional: ["work"] },
   UsageRollupPeriod: { required: ["at", "rows"], optional: [] },
-  UsageRollupRow: { required: ["runtime", "cost", "inputTokens", "outputTokens", "thoughtTokens", "cachedReadTokens", "cachedWriteTokens", "turns", "unpricedTurns", "workingSeconds", "waitingSeconds", "folder"], optional: ["charge", "workflow", "counts", "limitTokens", "route"] },
+  UsageRollupRow: { required: ["runtime", "cost", "inputTokens", "outputTokens", "thoughtTokens", "cachedReadTokens", "cachedWriteTokens", "turns", "unpricedTurns", "workingSeconds", "waitingSeconds", "folder"], optional: ["charge", "workflow", "estimatedCost", "estimatedTurns", "counts", "limitTokens", "route"] },
   UserAgentConfig: { required: [], optional: ["instructions", "personas", "skills"] },
   UserEnvironment: { required: ["text"], optional: [] },
   UserPartHere: { required: ["part", "value"], optional: ["leftOut"] },

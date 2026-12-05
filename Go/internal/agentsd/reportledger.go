@@ -188,6 +188,8 @@ func addRollupRow(r *wire.UsageRollupRow, o wire.UsageRollupRow) {
 	r.CachedWriteTokens += o.CachedWriteTokens
 	r.Turns += o.Turns
 	r.UnpricedTurns += o.UnpricedTurns
+	r.EstimatedCost = addEstimated(r.EstimatedCost, o.EstimatedCost)
+	r.EstimatedTurns = addCount(r.EstimatedTurns, o.EstimatedTurns)
 	r.WorkingSeconds += o.WorkingSeconds
 	r.WaitingSeconds += o.WaitingSeconds
 	if o.Counts != nil {

@@ -163,8 +163,9 @@ func TestReportsKeepWhatTheAgentsDid(t *testing.T) {
 	var csv wire.ReportExport
 	must(t, json.Unmarshal(call(t, admin, "", "reports/export", wire.ReportQuery{Range: wire.ReportRangeDay}), &csv))
 	lines := strings.Split(strings.TrimSpace(csv.Text), "\n")
-	if !strings.HasSuffix(lines[0], ",workflow,sessions,failedSessions,prsOpened,prsMerged,prsReverted,mergeSeconds,waits,workflowRuns,workflowFailures,chargeMethod,workNode,epic,feature") ||
-		!strings.HasSuffix(lines[1], ",nightly,2,1,1,1,0,3600,1,3,1,,,,") || !strings.HasSuffix(lines[2], ",,,,,,,,,,") {
+	// The estimated and seat parts (#5524) come after the columns before them.
+	if !strings.HasSuffix(lines[0], ",workflow,sessions,failedSessions,prsOpened,prsMerged,prsReverted,mergeSeconds,waits,workflowRuns,workflowFailures,estimatedTurns,estimatedCostUSD,seatCostUSD,chargeMethod,workNode,epic,feature") ||
+		!strings.HasSuffix(lines[1], ",nightly,2,1,1,1,0,3600,1,3,1,0,0,0,,,,") || !strings.HasSuffix(lines[2], ",,,,,,,,,,0,0,0,,,,") {
 		t.Fatalf("%v", lines)
 	}
 }

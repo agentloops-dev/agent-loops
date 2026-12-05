@@ -1,5 +1,7 @@
 // Console ▸ Report Policy (#1804): the organisation's budget a month, which draws a line and a
-// forecast on Reports ▸ Spend. Reports has no group lens, so no group leads (#5278).
+// forecast on Reports ▸ Spend. Reports has no group lens, so no group leads (#5278). And a seat
+// price a month for each runtime (#5524), which Reports spreads over the days of each person
+// who used the runtime that month, marked Seat spread.
 //
 // Edits not saved are kept (#2072): a person joining reloads the policy, not the edits;
 // the edits stay while the admin opens another page and comes back; and closing the tab asks first,
@@ -8,7 +10,8 @@ import { useEffect } from "preact/hooks";
 import { signal, useSignal } from "@preact/signals";
 import type { Store } from "../model/store";
 import type { ReportPolicy } from "../protocol/generated";
-import { budgetInput, budgetValue, failedWords, notSaved, orgKey, policyFoot } from "../model/console";
+import { budgetInput, budgetValue, failedWords, notSaved, orgKey, policyFoot, seatsFoot } from "../model/console";
+import { runtimeIDs, runtimeName } from "../model/orgPolicy";
 import { MessageBanner } from "./MessageKinds";
 
 /** The edits not saved yet, of a store's control plane: kept while the page is closed. */
@@ -16,6 +19,7 @@ interface Draft {
   store: Store;
   policy: ReportPolicy;
   budgets: Record<string, string>;
+  seats: Record<string, string>;
 }
 const draft = signal<Draft | null>(null);
 
@@ -35,17 +39,20 @@ export function policyNotSaved(store: Store): boolean {
 export function ReportPolicyPage({ store, down }: { store: Store; down: boolean }) {
   const loaded = useSignal<ReportPolicy | null>(null);
   const loadedBudgets = useSignal<Record<string, string>>({});
+  const loadedSeats = useSignal<Record<string, string>>({});
   const problem = useSignal<string | null>(null);
   const saved = useSignal(false);
   const busy = useSignal(false);
   const edits = draft.value?.store === store ? draft.value : null;
   const policy = edits?.policy ?? loaded.value;
   const budgets = edits?.budgets ?? loadedBudgets.value;
+  const seats = edits?.seats ?? loadedSeats.value;
   const load = async () => {
     try {
       const p = await store.link.call("reports/policy", {});
       loaded.value = p;
       loadedBudgets.value = Object.fromEntries(Object.entries(p.budgetsUSD).map(([k, v]) => [k, budgetInput(v)]));
+      loadedSeats.value = Object.fromEntries(Object.entries(p.seatsUSD ?? {}).map(([k, v]) => [k, budgetInput(v)]));
       problem.value = null;
     } catch (error) {
       problem.value = failedWords(error);
@@ -56,10 +63,11 @@ export function ReportPolicyPage({ store, down }: { store: Store; down: boolean 
   const shown = policy;
   const edit = (next: Partial<Omit<Draft, "store">>) => {
     if (!shown) return;
-    draft.value = { store, policy: next.policy ?? shown, budgets: next.budgets ?? budgets };
+    draft.value = { store, policy: next.policy ?? shown, budgets: next.budgets ?? budgets, seats: next.seats ?? seats };
     saved.value = false;
   };
   const setBudget = (key: string, text: string) => edit({ budgets: { ...budgets, [key]: text } });
+  const setSeat = (runtime: string, text: string) => edit({ seats: { ...seats, [runtime]: text } });
   const save = async () => {
     if (!shown) return;
     const budgetsUSD: Record<string, number> = {};
@@ -68,11 +76,18 @@ export function ReportPolicyPage({ store, down }: { store: Store; down: boolean 
       if (usd === null) { problem.value = `“${text}” is not an amount of dollars.`; return; }
       if (usd > 0) budgetsUSD[key] = usd;
     }
+    const seatsUSD: Record<string, number> = {};
+    for (const [runtime, text] of Object.entries(seats)) {
+      const usd = budgetValue(text);
+      if (usd === null) { problem.value = `“${text}” is not an amount of dollars.`; return; }
+      if (usd > 0) seatsUSD[runtime] = usd;
+    }
     busy.value = true;
     try {
-      const p = await store.link.call("reports/setPolicy", { ...shown, budgetsUSD });
+      const p = await store.link.call("reports/setPolicy", { ...shown, budgetsUSD, seatsUSD });
       loaded.value = p;
       loadedBudgets.value = Object.fromEntries(Object.entries(p.budgetsUSD).map(([k, v]) => [k, budgetInput(v)]));
+      loadedSeats.value = Object.fromEntries(Object.entries(p.seatsUSD ?? {}).map(([k, v]) => [k, budgetInput(v)]));
       draft.value = null;
       problem.value = null;
       saved.value = true;
@@ -89,6 +104,13 @@ export function ReportPolicyPage({ store, down }: { store: Store; down: boolean 
         value={budgets[key] ?? ""} onInput={(e) => setBudget(key, (e.currentTarget as HTMLInputElement).value)} /> a month</span>
     </label>
   );
+  const seatField = (runtime: string) => (
+    <label class="setting" key={runtime}>
+      <span>{runtimeName(runtime)}</span>
+      <span class="budget-field">$ <input type="text" inputMode="decimal" placeholder="None" aria-label={`${runtimeName(runtime)} seat, US dollars a month`}
+        value={seats[runtime] ?? ""} onInput={(e) => setSeat(runtime, (e.currentTarget as HTMLInputElement).value)} /> a month</span>
+    </label>
+  );
   return (
     <form class="report-policy" onSubmit={(e) => { e.preventDefault(); void save(); }}>
       {problem.value && <MessageBanner tone="failure">{problem.value}</MessageBanner>}
@@ -98,6 +120,11 @@ export function ReportPolicyPage({ store, down }: { store: Store; down: boolean 
           <section aria-labelledby="policy-org">
             <h3 class="section-head" id="policy-org">Organisation</h3>
             {budgetField(orgKey, "Budget")}
+          </section>
+          <section aria-labelledby="policy-seats">
+            <h3 class="section-head" id="policy-seats">Seats</h3>
+            <p class="hint">{seatsFoot}</p>
+            {runtimeIDs.map(seatField)}
           </section>
           <div class="sheet-actions">
             {edits ? <span class="quiet small attention" role="status">{notSaved}</span>
