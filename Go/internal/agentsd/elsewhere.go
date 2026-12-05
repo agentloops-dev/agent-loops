@@ -188,7 +188,9 @@ func (d *Daemon) updateElsewhere(change func(map[string]elsewhereEntry)) {
 		for key, e := range m {
 			over := e.There != nil && e.There.Ended != nil &&
 				(e.There.Ended.Archived != nil || strings.HasPrefix(key, elsewhereWatched+"|"))
-			if over || e.Here != nil && d.Store.Agent(e.Here.Session) == nil {
+			// A start that waits for a place on this machine has no session yet (#8327): its
+			// starter is kept, so that it reaches the session once it starts.
+			if over || e.Here != nil && d.Store.Agent(e.Here.Session) == nil && d.findAdmissionStart(e.Here.Session) == nil {
 				delete(m, key)
 			}
 		}
@@ -590,6 +592,9 @@ func (d *Daemon) tellStarter(session wire.UUID, how wire.WaitEndingHow) {
 // fromStarter is agents/fromStarter: the agent on another machine that started a session
 // here reads, messages, stops or archives it, or asks how it stands. Only that agent.
 func (d *Daemon) fromStarter(r wire.SessionCall) (wire.SessionCallReply, error) {
+	if pending := d.pendingOfStarter(r); pending != nil {
+		return d.pendingFromStarter(*pending, r)
+	}
 	var reply wire.SessionCallReply
 	from := d.startedFromOf(r.Session)
 	t := d.Store.Agent(r.Session)
@@ -646,6 +651,50 @@ func (d *Daemon) fromStarter(r wire.SessionCall) (wire.SessionCallReply, error) 
 		if reply.Ended == nil {
 			reply.Ended = &wire.WaitEndingHow{Finished: &wire.WaitEndingHowFinished{}}
 		}
+	}
+	return reply, nil
+}
+
+// pendingOfStarter is the start that waits for a place here, with no session yet, that the
+// call names, when its asker started it (#8327); else nil.
+func (d *Daemon) pendingOfStarter(r wire.SessionCall) *pendingAdmissionStart {
+	if d.Store.Agent(r.Session) != nil {
+		return nil
+	}
+	from := d.startedFromOf(r.Session)
+	if from == nil || from.Agent != r.From.Agent || !strings.EqualFold(from.Machine, r.From.Machine) {
+		return nil
+	}
+	return d.findAdmissionStart(r.Session)
+}
+
+// pendingFromStarter is agents/fromStarter on a start that waits for a place on this machine
+// (#8327): it has an id and no session yet. Its starter sees that it waits and why; stop or
+// archive cancels it, as stop_session does here.
+func (d *Daemon) pendingFromStarter(pending pendingAdmissionStart, r wire.SessionCall) (wire.SessionCallReply, error) {
+	row := pending.compatibilityRow()
+	reply := wire.SessionCallReply{Title: row.Title}
+	name := quotedTitle(row.Title)
+	d.heardFromStarter(pending.ID)
+	switch r.Op {
+	case "status":
+		reply.Said = "queued, waiting for a place on this machine"
+	case "read":
+		reply.Said = name + " has not started yet: it waits for a place on this machine, and its chat is empty until it starts."
+	case "message":
+		return reply, refusedMessage(name + " has not started yet: it waits for a place on this machine. Send your message once it starts.")
+	case "stop", "archive":
+		if err := d.cancelAdmissionStart(pending.ID, ""); err != nil {
+			if d.Store.Agent(pending.ID) != nil {
+				// It started while this was asked: ask again, and it answers as a session.
+				return d.fromStarter(r)
+			}
+			return reply, err
+		}
+		reply.Said = "Cancelled the start of " + name + ": it had not started, so it holds no place now."
+		reply.Ended = &wire.WaitEndingHow{Archived: &struct{}{}}
+	default:
+		return reply, Invalid("Nothing was done: %s is not something a starter can ask.", r.Op)
 	}
 	return reply, nil
 }
