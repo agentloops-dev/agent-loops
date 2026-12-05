@@ -592,16 +592,13 @@ func (d *Daemon) tellStarter(session wire.UUID, how wire.WaitEndingHow) {
 // fromStarter is agents/fromStarter: the agent on another machine that started a session
 // here reads, messages, stops or archives it, or asks how it stands. Only that agent.
 func (d *Daemon) fromStarter(r wire.SessionCall) (wire.SessionCallReply, error) {
+	if pending := d.pendingOfStarter(r); pending != nil {
+		return d.pendingFromStarter(*pending, r)
+	}
 	var reply wire.SessionCallReply
 	from := d.startedFromOf(r.Session)
 	t := d.Store.Agent(r.Session)
-	isStarter := from != nil && from.Agent == r.From.Agent && strings.EqualFold(from.Machine, r.From.Machine)
-	if t == nil && isStarter {
-		if pending := d.findAdmissionStart(r.Session); pending != nil {
-			return d.pendingFromStarter(*pending, r)
-		}
-	}
-	starter := isStarter && t != nil
+	starter := from != nil && t != nil && from.Agent == r.From.Agent && strings.EqualFold(from.Machine, r.From.Machine)
 	// A session of the asker's project (#3277): status, read and message, not stop or archive.
 	member := !starter && t != nil && r.Project != nil && *r.Project != "" && projectOfFolder(folderPath(t)) == *r.Project
 	if !starter && !member {
@@ -656,6 +653,19 @@ func (d *Daemon) fromStarter(r wire.SessionCall) (wire.SessionCallReply, error) 
 		}
 	}
 	return reply, nil
+}
+
+// pendingOfStarter is the start that waits for a place here, with no session yet, that the
+// call names, when its asker started it (#8327); else nil.
+func (d *Daemon) pendingOfStarter(r wire.SessionCall) *pendingAdmissionStart {
+	if d.Store.Agent(r.Session) != nil {
+		return nil
+	}
+	from := d.startedFromOf(r.Session)
+	if from == nil || from.Agent != r.From.Agent || !strings.EqualFold(from.Machine, r.From.Machine) {
+		return nil
+	}
+	return d.findAdmissionStart(r.Session)
 }
 
 // pendingFromStarter is agents/fromStarter on a start that waits for a place on this machine
