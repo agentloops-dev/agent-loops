@@ -13,7 +13,7 @@ import type { FeatureUsage, LineageForecast, ReportDelivery, LineageForecastAssu
   UsageReport } from "../protocol/generated";
 import { CallFailed } from "../wire/link";
 import { adoption, adoptionLine, rangeAsked, barCaption, adoptionNote, budgetWords, dimensionTitle, empty, exportName, groupViewNote, isGroupView, line, meNote,
-  memberNote, noOutcomes, noWorkflows, outcomeLine, outcomeTotals, outcomesNote, rangeSpan, ranges, reportTotals, runtimeLine,
+  basisNote, memberNote, noOutcomes, noWorkflows, outcomeLine, outcomeTotals, outcomesNote, rangeSpan, ranges, reportTotals, runtimeLine,
   runtimesNote, sameScope, spendBarCaption, tokensBarCaption, scopeKey, lensAsked, lensQuery, dimensionsFor, scopeNote, share, timeLine, timeNote, utcNote, waitingShare, weekTitle, workflowLine,
   workflowRows, workflowsNote, deleteViewWords, digestText, noCopy, noViews, noViewsHere, viewBy, viewWords, viewsNote } from "../model/reports";
 import type { OutcomeGroup, OutcomeOrder, ReportDimension, ReportGroup, ReportMetric } from "../model/reports";
@@ -136,6 +136,7 @@ export function ReportsPane({ store, runtimeName, scope, seesMore, initial, metr
             </ul>
           )}
           {totals.groups.length > 0 && <p class="quiet small">{metric === "tokens" ? tokensBarCaption : spendBarCaption}</p>}
+          {metric === "cost" && basisNote(totals.total) && <p class="quiet small">{basisNote(totals.total)}</p>}
           <p class="quiet small">{`${note(shown, scope, more)} ${utcNote}`}</p>
         </>
       )}

@@ -58,6 +58,10 @@ export interface ReportGroup {
   unpricedTurns: number;
   workingSeconds: number;
   waitingSeconds: number;
+  /** The part of cost from the model price table (#5524), by currency. */
+  estimated: Record<string, number>;
+  /** The part of cost that is a seat's fee spread over use (#5524), by currency. */
+  seat: Record<string, number>;
 }
 
 /** What a page of rows is ordered and drawn by: Cost's tabs Spend and Tokens (#6884). */
@@ -71,10 +75,13 @@ export interface ReportTotals {
   most: number;
 }
 
-const blank = (id: string, name: string): ReportGroup => ({ id, name, cost: {}, tokens: 0, turns: 0, unpricedTurns: 0, workingSeconds: 0, waitingSeconds: 0 });
+const blank = (id: string, name: string): ReportGroup => ({ id, name, cost: {}, tokens: 0, turns: 0, unpricedTurns: 0, workingSeconds: 0, waitingSeconds: 0,
+  estimated: {}, seat: {} });
 
 function add(g: ReportGroup, r: ReportRow) {
   for (const [currency, amount] of Object.entries(r.cost)) g.cost[currency] = (g.cost[currency] ?? 0) + amount;
+  for (const [currency, amount] of Object.entries(r.estimatedCost ?? {})) g.estimated[currency] = (g.estimated[currency] ?? 0) + amount;
+  for (const [currency, amount] of Object.entries(r.seatCost ?? {})) g.seat[currency] = (g.seat[currency] ?? 0) + amount;
   g.tokens += r.inputTokens + r.outputTokens + r.thoughtTokens + r.cachedWriteTokens;
   g.turns += r.turns;
   g.unpricedTurns += r.unpricedTurns;
@@ -128,11 +135,35 @@ export function share(totals: ReportTotals, g: ReportGroup): number {
   return totals.most > 0 ? value / totals.most : 0;
 }
 
-/** The figures under a name: cost (not on Tokens), tokens, turns and working time. */
+/** The figures under a name: cost (not on Tokens), tokens, turns and working time, then the
+ * cost's basis marks (#5524): "At least" before a cost when some turns had no price. */
 export function line(g: ReportGroup, metric: ReportMetric = "cost"): string {
-  const parts = metric === "tokens" ? [] : Object.entries(g.cost).sort(([a], [b]) => a.localeCompare(b)).map(([c, v]) => money(v, c));
+  const atLeast = g.unpricedTurns > 0 ? "At least " : "";
+  const parts = metric === "tokens" ? [] : Object.entries(g.cost).sort(([a], [b]) => a.localeCompare(b)).map(([c, v]) => atLeast + money(v, c));
   parts.push(`${tokenWords(g.tokens)} tokens`, g.turns === 1 ? "1 turn" : `${g.turns} turns`, `${timeWords(g.workingSeconds)} working`);
+  if (metric === "cost") parts.push(...basisMarks(g));
   return parts.join(" · ");
+}
+
+/** The marks of a group's cost (#5524), as the wireframes name them (#5540): Estimated, Seat spread, Not priced (N turns). */
+export function basisMarks(g: Pick<ReportGroup, "estimated" | "seat" | "unpricedTurns">): string[] {
+  const marks: string[] = [];
+  if (Object.values(g.estimated).some((v) => v > 0)) marks.push(markWords.estimated);
+  if (Object.values(g.seat).some((v) => v > 0)) marks.push(markWords.seat);
+  if (g.unpricedTurns > 0) marks.push(`${markWords.unpriced} (${plural(g.unpricedTurns, "turn", "turns")})`);
+  return marks;
+}
+
+export const markWords = { estimated: "Estimated", seat: "Seat spread", unpriced: "Not priced" } as const;
+
+/** What each mark on the page means, for the marks it shows (#5524); empty when it shows none. */
+export function basisNote(total: Pick<ReportGroup, "estimated" | "seat" | "unpricedTurns">): string {
+  const said: string[] = [];
+  const marks = basisMarks(total);
+  if (marks.includes(markWords.estimated)) said.push("Estimated is from a model price table, not the runtime’s bill.");
+  if (marks.includes(markWords.seat)) said.push("Seat spread is a seat’s price a month, spread over the days; final when the month ends.");
+  if (total.unpricedTurns > 0) said.push("Not priced means the runtime reports no price, so the cost reads At least.");
+  return said.join(" ");
 }
 
 const pad = (n: number) => String(n).padStart(2, "0");

@@ -2581,7 +2581,7 @@
     },
     "ReportPolicy": {
       "type": "object",
-      "description": "The organisation's budget in Reports (#1804), set by an admin in Console ▸ Report Policy.",
+      "description": "The organisation's budget and seat prices in Reports (#1804, #5524), set by an admin in Console ▸ Report Policy.",
       "properties": {
         "budgetsUSD": {
           "type": "object",
@@ -2589,6 +2589,13 @@
             "type": "number"
           },
           "description": "A budget for a calendar month in US dollars, by \"org\" for the organisation."
+        },
+        "seatsUSD": {
+          "type": "object",
+          "additionalProperties": {
+            "type": "number"
+          },
+          "description": "A seat price a month in US dollars, by runtime id (#5524), for a runtime that reports no price (Cursor, Antigravity, Grok) or a flat plan. Reports spread it over the days of each month, for each person who used the runtime that month. Absent or empty: no seat is priced."
         }
       },
       "required": [
@@ -2681,6 +2688,28 @@
         },
         "unpricedTurns": {
           "type": "integer"
+        },
+        "estimatedCost": {
+          "type": "object",
+          "additionalProperties": {
+            "type": "number"
+          },
+          "description": "The part of cost that is an estimate (#5524), by currency: turns whose runtime reported tokens and no price, priced from the model price table (Go/internal/modelprices). Spend marks it Estimated. Absent when none is."
+        },
+        "estimatedTurns": {
+          "type": "integer",
+          "description": "How many of turns were priced by the estimate (#5524); absent when none was."
+        },
+        "seatCost": {
+          "type": "object",
+          "additionalProperties": {
+            "type": "number"
+          },
+          "description": "The part of cost that is a seat's fee (#5524), by currency: the seat price a month an admin set for the runtime (ReportPolicy.seatsUSD), spread over the days, and in a day over the person's rows of the runtime by limitTokens (turns when none). A row of only this, with no folder, is idle: a day of the month with no use. Spend marks it Seat spread; final when the month ends."
+        },
+        "limitTokens": {
+          "type": "integer",
+          "description": "The row's tokens as its machine counts them for a limit (UsageRollupRow.limitTokens); absent from an older machine."
         },
         "workingSeconds": {
           "type": "number",
@@ -3533,6 +3562,17 @@
         },
         "unpricedTurns": {
           "type": "integer"
+        },
+        "estimatedCost": {
+          "type": "object",
+          "additionalProperties": {
+            "type": "number"
+          },
+          "description": "The part of cost that is an estimate (#5524), by currency: turns whose runtime reported tokens and no price, priced from the model price table (Go/internal/modelprices). Spend marks it Estimated. Absent when none is."
+        },
+        "estimatedTurns": {
+          "type": "integer",
+          "description": "How many of turns were priced by the estimate (#5524); absent when none was."
         }
       },
       "required": [
@@ -3708,6 +3748,17 @@
         },
         "unpricedTurns": {
           "type": "integer"
+        },
+        "estimatedCost": {
+          "type": "object",
+          "additionalProperties": {
+            "type": "number"
+          },
+          "description": "The part of cost that is an estimate (#5524), by currency: turns whose runtime reported tokens and no price, priced from the model price table (Go/internal/modelprices). Spend marks it Estimated. Absent when none is."
+        },
+        "estimatedTurns": {
+          "type": "integer",
+          "description": "How many of turns were priced by the estimate (#5524); absent when none was."
         },
         "workingSeconds": {
           "type": "number",
