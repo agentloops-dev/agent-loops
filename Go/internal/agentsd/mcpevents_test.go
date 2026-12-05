@@ -89,6 +89,15 @@ func newEventsServer(t *testing.T) *eventsServer {
 			}
 			check(t, json.Unmarshal(m.Params, &p))
 			s.mu.Lock()
+			// A poll that passed dropIfDown before the server went down must not take what
+			// was queued while it was down: check again under the lock that guards queued
+			// (#6992).
+			if s.down {
+				s.downHits++
+				s.mu.Unlock()
+				hangUp(w)
+				return
+			}
 			cursor := ""
 			if p.Cursor != nil {
 				cursor = *p.Cursor
@@ -186,10 +195,15 @@ func (s *eventsServer) dropIfDown(w http.ResponseWriter) bool {
 	if !down {
 		return false
 	}
+	hangUp(w)
+	return true
+}
+
+// hangUp closes the request's connection with no answer.
+func hangUp(w http.ResponseWriter) {
 	if conn, _, err := w.(http.Hijacker).Hijack(); err == nil {
 		_ = conn.Close()
 	}
-	return true
 }
 
 func (s *eventsServer) polled(cursor string) bool {
