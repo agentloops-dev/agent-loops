@@ -9223,6 +9223,22 @@ export interface LockSignature {
   sig: Base64;
 }
 
+/**
+ * What a forge last said is left of one of its rate limits, as its server's events/poll answer
+ * carried it (#6179). The budget is the account's: it falls for every machine and tool that uses
+ * the same account.
+ */
+export interface MCPAPIBudget {
+  /** The limit's name as the forge says it (GitHub's core or graphql), or api when it says none. */
+  resource: string;
+  limit: number;
+  remaining: number;
+  /** When the forge fills it again; absent when it did not say. */
+  resetAt?: WireDate;
+  /** When the forge said it. */
+  at: WireDate;
+}
+
 export interface MCPAddAnswer {
   server?: ManagedMCPServer;
   error?: MCPCatalogError;
@@ -9429,6 +9445,11 @@ export interface MCPServer {
 }
 
 export interface MCPServerHealth {
+  /**
+   * A forge server's rate limits, newest from its last events/poll answer (#6179); absent when it
+   * never said any.
+   */
+  budgets?: MCPAPIBudget[];
   name: string;
   transport: MCPTransportName;
   hosted: boolean;
@@ -21452,6 +21473,7 @@ export const Shapes: Record<string, { required: readonly string[]; optional: rea
   LockJoinStarted: { required: ["request", "expires"], optional: [] },
   LockRecord: { required: ["v", "person", "root", "kind", "subject", "scope", "seq", "content", "key", "sig"], optional: [] },
   LockSignature: { required: ["at", "key", "sig"], optional: ["to"] },
+  MCPAPIBudget: { required: ["resource", "limit", "remaining", "at"], optional: ["resetAt"] },
   MCPAddAnswer: { required: [], optional: ["server", "error"] },
   MCPAddByHandRequest: { required: ["verifyID", "destination"], optional: [] },
   MCPAddRequest: { required: ["previewID", "destination", "secrets", "plain", "replace"], optional: [] },
@@ -21474,7 +21496,7 @@ export const Shapes: Record<string, { required: readonly string[]; optional: rea
   MCPRemoveRequest: { required: ["destination", "name"], optional: ["forgetSecret"] },
   MCPSearchAnswer: { required: ["results"], optional: ["error"] },
   MCPServer: { required: ["name", "transport"], optional: [] },
-  MCPServerHealth: { required: ["name", "transport", "hosted", "check"], optional: ["live", "checkedAt", "lastError", "tools", "levels", "folder"] },
+  MCPServerHealth: { required: ["name", "transport", "hosted", "check"], optional: ["budgets", "live", "checkedAt", "lastError", "tools", "levels", "folder"] },
   MCPSetSecretAnswer: { required: ["set"], optional: [] },
   MCPSetSecretRequest: { required: ["name", "value"], optional: ["needsApproval"] },
   MCPSetToolLevelRequest: { required: ["destination", "name"], optional: ["tool", "level"] },

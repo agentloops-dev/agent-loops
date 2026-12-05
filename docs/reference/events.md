@@ -723,6 +723,13 @@ the account's, so it falls for every machine and tool that uses the same account
 this server's calls. When a budget goes under a fifth, the log says so once:
 `api calls: github graphql budget low: 900 of 5000 left, full again in 12m`.
 
+Each answer to `events/poll` also carries the budgets, as `budgets`: a list of `resource`,
+`limit`, `remaining`, `resetAt` (when the forge said) and `at`, the times in RFC 3339
+(#6179). The daemon keeps the newest of each server's entry, in memory only, and shows them:
+on the server's `mcp/health` row as `budgets` (`MCPAPIBudget`), and to an agent in
+`manage_connectors` list, as `[API budget graphql: 900 of 5000 left, full again in 12 min]`.
+A server that no event subscription polls has none to show.
+
 ## The Events page
 
 On the Mac, **Events** is a row at the foot of the sidebar, above **Resources** and

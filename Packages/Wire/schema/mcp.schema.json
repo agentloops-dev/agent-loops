@@ -1081,6 +1081,37 @@
       ],
       "additionalProperties": false
     },
+    "MCPAPIBudget": {
+      "type": "object",
+      "description": "What a forge last said is left of one of its rate limits, as its server's events/poll answer carried it (#6179). The budget is the account's: it falls for every machine and tool that uses the same account.",
+      "properties": {
+        "resource": {
+          "type": "string",
+          "description": "The limit's name as the forge says it (GitHub's core or graphql), or api when it says none."
+        },
+        "limit": {
+          "type": "integer"
+        },
+        "remaining": {
+          "type": "integer"
+        },
+        "resetAt": {
+          "$ref": "core.schema.json#/definitions/WireDate",
+          "description": "When the forge fills it again; absent when it did not say."
+        },
+        "at": {
+          "$ref": "core.schema.json#/definitions/WireDate",
+          "description": "When the forge said it."
+        }
+      },
+      "required": [
+        "resource",
+        "limit",
+        "remaining",
+        "at"
+      ],
+      "additionalProperties": false
+    },
     "MCPAddAnswer": {
       "type": "object",
       "properties": {
@@ -2149,6 +2180,13 @@
     "MCPServerHealth": {
       "type": "object",
       "properties": {
+        "budgets": {
+          "type": "array",
+          "description": "A forge server's rate limits, newest from its last events/poll answer (#6179); absent when it never said any.",
+          "items": {
+            "$ref": "#/definitions/MCPAPIBudget"
+          }
+        },
         "name": {
           "type": "string"
         },

@@ -9471,6 +9471,22 @@ type LockSignature struct {
 	Sig Data `json:"sig"`
 }
 
+// What a forge last said is left of one of its rate limits, as its server's events/poll answer carried it (#6179). The budget is the account's: it falls for every machine and tool that uses the same account.
+type MCPAPIBudget struct {
+	// The limit's name as the forge says it (GitHub's core or graphql), or api when it says none.
+	Resource string `json:"resource"`
+
+	Limit int64 `json:"limit"`
+
+	Remaining int64 `json:"remaining"`
+
+	// When the forge fills it again; absent when it did not say.
+	ResetAt *Date `json:"resetAt,omitzero"`
+
+	// When the forge said it.
+	At Date `json:"at"`
+}
+
 type MCPAddAnswer struct {
 	Server *ManagedMCPServer `json:"server,omitzero"`
 
@@ -9825,6 +9841,9 @@ type MCPServer struct {
 }
 
 type MCPServerHealth struct {
+	// A forge server's rate limits, newest from its last events/poll answer (#6179); absent when it never said any.
+	Budgets []MCPAPIBudget `json:"budgets,omitzero"`
+
 	Name string `json:"name"`
 
 	Transport MCPTransportName `json:"transport"`
