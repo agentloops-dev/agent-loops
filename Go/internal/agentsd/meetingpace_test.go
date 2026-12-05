@@ -109,38 +109,59 @@ type laterJob struct {
 	run func()
 }
 
-// 100 actions due at once go to GitHub paced, a rate limit refusal goes again after its wait
-// and a lost answer is looked for, with one POST for each issue, also over a restart (#8538).
-func TestMeetingActionsArePacedAndRetried(t *testing.T) {
-	fakeRuntimes(t)
-	d, c, _, _ := forgeDaemon(t)
-	clock := atTime(t, time.Now().Truncate(time.Second))
-	forge := &meetingForge{clock: clock, limitedPost: 3, lostPost: 5, bodies: map[int]string{}}
-	d.newForgeGitHub = func(string) forgeGitHub { return forge }
-	var jobsMu sync.Mutex
-	var jobs []laterJob
-	d.meetingActionLater = func(after time.Duration, run func()) {
-		jobsMu.Lock()
-		defer jobsMu.Unlock()
-		jobs = append(jobs, laterJob{clock.now().Add(after), run})
-	}
-	next := func() (laterJob, bool) {
-		jobsMu.Lock()
-		defer jobsMu.Unlock()
-		if len(jobs) == 0 {
-			return laterJob{}, false
-		}
-		i := 0
-		for j := range jobs {
-			if jobs[j].at.Before(jobs[i].at) {
-				i = j
-			}
-		}
-		job := jobs[i]
-		jobs = slices.Delete(jobs, i, i+1)
-		return job, true
-	}
+// laterJobs are the meeting actions a daemon runs later, run in time order on clock.
+type laterJobs struct {
+	mu    sync.Mutex
+	clock *testClock
+	jobs  []laterJob
+}
 
+func (l *laterJobs) add(after time.Duration, run func()) {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	l.jobs = append(l.jobs, laterJob{l.clock.now().Add(after), run})
+}
+
+// next takes the first job due by until.
+func (l *laterJobs) next(until time.Time) (laterJob, bool) {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	if len(l.jobs) == 0 {
+		return laterJob{}, false
+	}
+	i := 0
+	for j := range l.jobs {
+		if l.jobs[j].at.Before(l.jobs[i].at) {
+			i = j
+		}
+	}
+	job := l.jobs[i]
+	if job.at.After(until) {
+		return laterJob{}, false
+	}
+	l.jobs = slices.Delete(l.jobs, i, i+1)
+	return job, true
+}
+
+// drive runs the jobs due by until, moving the clock to each.
+func (l *laterJobs) drive(until time.Time) {
+	for job, ok := l.next(until); ok; job, ok = l.next(until) {
+		if job.at.After(l.clock.now()) {
+			l.clock.set(job.at)
+		}
+		job.run()
+	}
+}
+
+func (l *laterJobs) forget() {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	l.jobs = nil
+}
+
+// endedMeetingWithActions is an ended meeting in a GitHub folder with n actions due now.
+func endedMeetingWithActions(t *testing.T, d *Daemon, c *conn, clock *testClock, n int) (wire.Meeting, []wire.MeetingActionItem) {
+	t.Helper()
 	folder := gitFolder(t, "https://github.com/example/meeting")
 	c.call(t, 1, "preferences/set", map[string]any{meetingFlag: true})
 	var started wire.MeetingStarted
@@ -148,13 +169,13 @@ func TestMeetingActionsArePacedAndRetried(t *testing.T) {
 		"folder": "file://" + folder, "sources": []string{"mic"}, "runtimeID": "claude",
 	}), &started)
 	meeting := started.Meeting
-	c.call(t, 5, "meetings/append", map[string]any{"meetingID": meeting.ID, "segments": []map[string]any{
+	c.call(t, 3, "meetings/append", map[string]any{"meetingID": meeting.ID, "segments": []map[string]any{
 		{"seq": 1, "source": "mic", "audioStart": 0, "audioEnd": 2, "text": "Quote"},
 	}})
-	c.call(t, 3, "meetings/setState", map[string]any{"meetingID": meeting.ID, "state": "ended"})
+	c.call(t, 4, "meetings/setState", map[string]any{"meetingID": meeting.ID, "state": "ended"})
 	c.drain() // the test reads the records, not the notifications
 	var items []wire.MeetingActionItem
-	for i := range 100 {
+	for i := range n {
 		item, err := d.meetings().SetActionItem(meeting.ID, wire.MeetingActionItem{
 			ID: store.NewUUID(), Text: fmt.Sprintf("Action %d", i), Quote: "Quote", SegmentSeqs: []int64{1},
 			FileAfter: new(wire.DateOf(clock.now().Add(-time.Second))), State: wire.MeetingActionItemStateProposed,
@@ -162,76 +183,31 @@ func TestMeetingActionsArePacedAndRetried(t *testing.T) {
 		must(t, err)
 		items = append(items, item)
 	}
-	start := clock.now()
-	var err error
-	for _, item := range items {
-		d.runMeetingAction(meeting.ID, item.ID, 0)
-	}
-	if len(forge.posts) != 1 {
-		t.Fatalf("%d POSTs at once, want 1", len(forge.posts))
-	}
-	withdrawn := items[60]
-	d.meetingActionMu.Lock()
-	_, err = d.withdrawMeetingAction(meeting.ID, withdrawn.ID)
-	d.meetingActionMu.Unlock()
-	must(t, err)
+	return meeting, items
+}
 
-	drive := func(until time.Time) {
-		for {
-			job, ok := next()
-			if !ok {
-				return
-			}
-			if job.at.After(until) {
-				jobsMu.Lock()
-				jobs = append(jobs, job)
-				jobsMu.Unlock()
-				return
-			}
-			if job.at.After(clock.now()) {
-				clock.set(job.at)
-			}
-			job.run()
-		}
-	}
-	drive(start.Add(150 * time.Second)) // past the reset GitHub gave, which a restart forgets
-	// The daemon restarts: its timers and plan are gone, the records stay.
-	jobsMu.Lock()
-	jobs = nil
-	jobsMu.Unlock()
-	d.meetingActionMu.Lock()
-	d.meetingActionPace = nil
-	d.meetingActionMu.Unlock()
-	d.restoreMeetingActions()
-	drive(start.Add(time.Hour))
-
-	for i, at := range forge.posts {
+// mostInAMinute is the most of times in any minute.
+func mostInAMinute(times []time.Time) int {
+	most := 0
+	for i, at := range times {
 		in := 0
-		for _, other := range forge.posts[i:] {
+		for _, other := range times[i:] {
 			if other.Sub(at) < time.Minute {
 				in++
 			}
 		}
-		if in > 61 { // the restart may give one POST a second time in the same second
-			t.Fatalf("%d POSTs in the minute from %v", in, at.Sub(start))
-		}
+		most = max(most, in)
 	}
-	if len(forge.posts) != 100 { // 99 kept, 1 refused and sent again; the withdrawn one never
-		t.Fatalf("%d POSTs, want 100", len(forge.posts))
-	}
-	for _, at := range forge.posts[forge.limitedPost:] {
-		if at.Before(forge.refusedAt.Add(2 * time.Minute)) {
-			t.Fatalf("POST at %v, before the rate limit's reset at %v", at.Sub(start), forge.refusedAt.Add(2*time.Minute).Sub(start))
-		}
-	}
-	if forge.searches != 1 || forge.detailReads != 1 {
-		t.Fatalf("%d searches and %d detail reads for one lost answer, want 1 each", forge.searches, forge.detailReads)
-	}
-	kept, err := d.meetings().ActionItems(meeting.ID)
-	must(t, err)
+	return most
+}
+
+// checkMeetingFiled fails t unless every item but withdrawn is filed with its own issue, and
+// withdrawn is dismissed with none.
+func checkMeetingFiled(t *testing.T, items []wire.MeetingActionItem, withdrawn wire.UUID) {
+	t.Helper()
 	numbers := map[int64]bool{}
-	for _, item := range kept {
-		if item.ID == withdrawn.ID {
+	for _, item := range items {
+		if item.ID == withdrawn {
 			if item.State != wire.MeetingActionItemStateDismissed || item.Issue != nil {
 				t.Fatalf("withdrawn item: %+v", item)
 			}
@@ -242,6 +218,58 @@ func TestMeetingActionsArePacedAndRetried(t *testing.T) {
 		}
 		numbers[item.Issue.Number] = true
 	}
+}
+
+// 100 actions due at once go to GitHub paced, a rate limit refusal goes again after its wait
+// and a lost answer is looked for, with one POST for each issue, also over a restart (#8538).
+func TestMeetingActionsArePacedAndRetried(t *testing.T) {
+	fakeRuntimes(t)
+	d, c, _, _ := forgeDaemon(t)
+	clock := atTime(t, time.Now().Truncate(time.Second))
+	forge := &meetingForge{clock: clock, limitedPost: 3, lostPost: 5, bodies: map[int]string{}}
+	d.newForgeGitHub = func(string) forgeGitHub { return forge }
+	later := &laterJobs{clock: clock}
+	d.meetingActionLater = later.add
+	meeting, items := endedMeetingWithActions(t, d, c, clock, 100)
+
+	start := clock.now()
+	for _, item := range items {
+		d.runMeetingAction(meeting.ID, item.ID, 0)
+	}
+	if len(forge.posts) != 1 {
+		t.Fatalf("%d POSTs at once, want 1", len(forge.posts))
+	}
+	withdrawn := items[60]
+	d.meetingActionMu.Lock()
+	_, err := d.withdrawMeetingAction(meeting.ID, withdrawn.ID)
+	d.meetingActionMu.Unlock()
+	must(t, err)
+
+	later.drive(start.Add(150 * time.Second)) // past the reset GitHub gave, which a restart forgets
+	// The daemon restarts: its timers and plan are gone, the records stay.
+	later.forget()
+	d.meetingActionMu.Lock()
+	d.meetingActionPace = nil
+	d.meetingActionMu.Unlock()
+	d.restoreMeetingActions()
+	later.drive(start.Add(time.Hour))
+
+	if most := mostInAMinute(forge.posts); most > 61 { // the restart may give one POST a second time in the same second
+		t.Fatalf("%d POSTs in a minute", most)
+	}
+	if len(forge.posts) != 100 { // 99 kept, 1 refused and sent again; the withdrawn one never
+		t.Fatalf("%d POSTs, want 100", len(forge.posts))
+	}
+	reset := forge.refusedAt.Add(2 * time.Minute)
+	if at := slices.MinFunc(forge.posts[forge.limitedPost:], time.Time.Compare); at.Before(reset) {
+		t.Fatalf("POST at %v, before the rate limit's reset at %v", at.Sub(start), reset.Sub(start))
+	}
+	if forge.searches != 1 || forge.detailReads != 1 {
+		t.Fatalf("%d searches and %d detail reads for one lost answer, want 1 each", forge.searches, forge.detailReads)
+	}
+	kept, err := d.meetings().ActionItems(meeting.ID)
+	must(t, err)
+	checkMeetingFiled(t, kept, withdrawn.ID)
 	if len(forge.bodies) != 99 {
 		t.Fatalf("GitHub has %d issues, want 99", len(forge.bodies))
 	}
