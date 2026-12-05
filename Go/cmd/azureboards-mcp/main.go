@@ -51,6 +51,7 @@ func main() {
 	meter.Client(boards.Client)
 	go meter.Run(ctx)
 	front := &azureboardsmcp.Front{
+		Meter: meter,
 		Events:   &azureboardsmcp.Events{Boards: boards, SignedIn: func() bool { return token() != "" }},
 		Upstream: azureboardsmcp.NewServer(buildinfo.Version, boards), Version: buildinfo.Version, Logger: logger,
 	}

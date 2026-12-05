@@ -68,6 +68,7 @@ func main() {
 	meter.Client(gl.Client)
 	go meter.Run(ctx)
 	front := &gitlabmcp.Front{
+		Meter: meter,
 		Events:   &gitlabmcp.Events{GitLab: gl},
 		Upstream: gitlabmcp.NewServer(buildinfo.Version, gl, os.Getenv(gitlabmcp.HostedEnv) == "1"), Version: buildinfo.Version, Logger: logger,
 	}

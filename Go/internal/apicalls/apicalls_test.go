@@ -94,3 +94,22 @@ func TestTheMeterCountsByCallerAndLogsTheBudget(t *testing.T) {
 		t.Errorf("the count starts again: %q", again)
 	}
 }
+
+// Budgets is every budget the forge said, and none for a nil meter (#6179).
+func TestBudgetsAreWhatTheForgeSaid(t *testing.T) {
+	var none *Meter
+	if b := none.Budgets(); b != nil {
+		t.Fatalf("nil meter: %v", b)
+	}
+	m := New("github", nil)
+	req := httptest.NewRequest(http.MethodGet, "https://api.github.com/graphql", nil)
+	res := &http.Response{StatusCode: 200, Header: http.Header{}}
+	res.Header.Set("X-RateLimit-Limit", "5000")
+	res.Header.Set("X-RateLimit-Remaining", "900")
+	res.Header.Set("X-RateLimit-Resource", "graphql")
+	m.record(req, res, time.Unix(1_800_000_000, 0))
+	b := m.Budgets()
+	if len(b) != 1 || b[0].Resource != "graphql" || b[0].Remaining != 900 || b[0].Limit != 5000 {
+		t.Fatalf("budgets %+v", b)
+	}
+}

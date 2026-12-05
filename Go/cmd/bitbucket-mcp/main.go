@@ -69,6 +69,7 @@ func main() {
 	meter.Client(bb.Client)
 	go meter.Run(ctx)
 	front := &bitbucketmcp.Front{
+		Meter: meter,
 		Events:   &bitbucketmcp.Events{Bitbucket: bb},
 		Upstream: bitbucketmcp.NewServer(buildinfo.Version, bb, os.Getenv(bitbucketmcp.HostedEnv) == "1"), Version: buildinfo.Version, Logger: logger,
 	}

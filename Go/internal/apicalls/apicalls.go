@@ -215,6 +215,16 @@ func (m *Meter) Snapshot() (since time.Time, counts []Count, budgets []Budget) {
 	return m.since, counts, budgets
 }
 
+// Budgets is every budget the forge last said, by resource; none for a nil meter. The forge
+// server gives them with each events/poll answer, so the daemon can show them (#6179).
+func (m *Meter) Budgets() []Budget {
+	if m == nil {
+		return nil
+	}
+	_, _, budgets := m.Snapshot()
+	return budgets
+}
+
 // Summary is the summary line for the calls since the last one, and starts the count again.
 // It is empty when there were no calls.
 func (m *Meter) Summary(now time.Time) string {

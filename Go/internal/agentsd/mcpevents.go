@@ -1301,6 +1301,7 @@ func (d *Daemon) mcpPoll(s *mcpSubscription, cursor *string) (mcpPollResult, *mc
 	if e := mcpPollTooLarge(result); e != nil {
 		return mcpPollResult{}, e
 	}
+	d.keepMCPBudgets(s.source, result.Budgets)
 	return result, nil
 }
 

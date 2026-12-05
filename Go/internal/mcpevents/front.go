@@ -7,6 +7,7 @@ import (
 	"encoding/json"
 	"io"
 	"sync"
+	"time"
 
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 
@@ -35,6 +36,9 @@ type Front struct {
 	Name, Title, Version, Instructions string
 	// Context, when set, is the context the server behind runs in, made from Serve's.
 	Context func(context.Context) context.Context
+	// Budgets, when set, is what the forge last said is left of each of its rate limits; each
+	// events/poll answer carries them as `budgets`, so the daemon can show them (#6179).
+	Budgets func() []apicalls.Budget
 }
 
 // maxLine is the longest message read; a longer one ends the connection, as the SDK's does.
@@ -203,6 +207,11 @@ func (f *Front) answer(ctx context.Context, m message) []byte {
 	} else if result, err := f.Events.Poll(pollCaller(ctx, m.Params), m.Params); err != nil {
 		reply["error"] = err
 	} else {
+		if f.Budgets != nil {
+			if b := f.Budgets(); len(b) > 0 && result != nil {
+				result["budgets"] = budgetsOnTheWire(b)
+			}
+		}
 		reply["result"] = result
 	}
 	line, err := json.Marshal(reply)
@@ -211,6 +220,21 @@ func (f *Front) answer(ctx context.Context, m message) []byte {
 			"error": Error{Code: -32603, Message: err.Error()}})
 	}
 	return line
+}
+
+// budgetsOnTheWire is b as events/poll's `budgets`: resource, limit, remaining, resetAt (when
+// the forge said) and at, the times in RFC 3339.
+func budgetsOnTheWire(b []apicalls.Budget) []map[string]any {
+	out := make([]map[string]any, 0, len(b))
+	for _, x := range b {
+		w := map[string]any{"resource": x.Resource, "limit": x.Limit, "remaining": x.Remaining,
+			"at": x.At.UTC().Format(time.RFC3339)}
+		if !x.Reset.IsZero() {
+			w["resetAt"] = x.Reset.UTC().Format(time.RFC3339)
+		}
+		out = append(out, w)
+	}
+	return out
 }
 
 // pollCaller is ctx with the poll's event named as the caller of the forge's API (#6164).
