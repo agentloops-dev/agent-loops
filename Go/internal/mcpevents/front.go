@@ -36,8 +36,9 @@ type Front struct {
 	Name, Title, Version, Instructions string
 	// Context, when set, is the context the server behind runs in, made from Serve's.
 	Context func(context.Context) context.Context
-	// Budgets, when set, is what the forge last said is left of each of its rate limits; each
-	// events/poll answer carries them as `budgets`, so the daemon can show them (#6179).
+	// Budgets is what the forge last said is left of each of its rate limits; each events/poll
+	// answer carries them as `budgets`, so the daemon can show them (#6179). Unset, it is the
+	// budgets of the meters this process made (apicalls.Budgets).
 	Budgets func() []apicalls.Budget
 }
 
@@ -207,10 +208,12 @@ func (f *Front) answer(ctx context.Context, m message) []byte {
 	} else if result, err := f.Events.Poll(pollCaller(ctx, m.Params), m.Params); err != nil {
 		reply["error"] = err
 	} else {
-		if f.Budgets != nil {
-			if b := f.Budgets(); len(b) > 0 && result != nil {
-				result["budgets"] = budgetsOnTheWire(b)
-			}
+		budgets := f.Budgets
+		if budgets == nil {
+			budgets = apicalls.Budgets
+		}
+		if b := budgets(); len(b) > 0 && result != nil {
+			result["budgets"] = budgetsOnTheWire(b)
 		}
 		reply["result"] = result
 	}

@@ -67,7 +67,6 @@ func main() {
 	meter.Client(fj.Client)
 	go meter.Run(ctx)
 	front := &forgejomcp.Front{
-		Meter: meter,
 		Events:   &forgejomcp.Events{Forgejo: fj},
 		Upstream: forgejomcp.NewServer(buildinfo.Version, fj, os.Getenv(forgejomcp.HostedEnv) == "1"), Version: buildinfo.Version, Logger: logger,
 	}

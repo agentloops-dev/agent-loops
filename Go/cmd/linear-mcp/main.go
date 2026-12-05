@@ -61,7 +61,6 @@ func main() {
 	upstream := linearmcp.NewServer(buildinfo.Version)
 	linearmcp.AddViews(upstream, linear)
 	front := &linearmcp.Front{
-		Meter: meter,
 		Events:   &linearmcp.Events{Linear: linear, SignedIn: func() bool { return key() != "" }},
 		Upstream: upstream, Version: buildinfo.Version, Logger: logger,
 	}

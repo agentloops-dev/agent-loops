@@ -60,7 +60,6 @@ func main() {
 	upstream := jiramcp.NewServer(buildinfo.Version)
 	jiramcp.AddViews(upstream, jira)
 	front := &jiramcp.Front{
-		Meter: meter,
 		Events:   &jiramcp.Events{Jira: jira, SignedIn: func() bool { return auth().Header != "" }},
 		Upstream: upstream, Version: buildinfo.Version, Logger: logger,
 	}

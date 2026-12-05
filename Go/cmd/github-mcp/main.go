@@ -74,7 +74,6 @@ func main() {
 	meter.Client(gh.Client)
 	githubmcp.AddViews(upstream, gh, os.Getenv(githubmcp.HostedEnv) == "1")
 	front := &githubmcp.Front{
-		Meter: meter,
 		Events:   &githubmcp.Events{GitHub: gh},
 		Upstream: upstream, Version: buildinfo.Version, Logger: logger,
 	}

@@ -113,3 +113,19 @@ func TestBudgetsAreWhatTheForgeSaid(t *testing.T) {
 		t.Fatalf("budgets %+v", b)
 	}
 }
+
+// The process's Budgets are its meters' (#6179).
+func TestProcessBudgetsAreItsMeters(t *testing.T) {
+	m := New("gitlab", nil)
+	res := &http.Response{StatusCode: 200, Header: http.Header{}}
+	res.Header.Set("RateLimit-Limit", "2000")
+	res.Header.Set("RateLimit-Remaining", "1999")
+	m.record(httptest.NewRequest(http.MethodGet, "https://gitlab.com/api/v4/x", nil), res, time.Now())
+	found := false
+	for _, b := range Budgets() {
+		found = found || (b.Limit == 2000 && b.Remaining == 1999)
+	}
+	if !found {
+		t.Fatalf("process budgets %+v", Budgets())
+	}
+}

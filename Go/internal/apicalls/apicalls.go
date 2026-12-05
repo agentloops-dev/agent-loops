@@ -73,9 +73,33 @@ type Meter struct {
 	since   time.Time
 }
 
-// New is a meter for forge that logs with log.
+// New is a meter for forge that logs with log. The process keeps it, for Budgets.
 func New(forge string, log func(string)) *Meter {
-	return &Meter{Forge: forge, Log: log, since: time.Now()}
+	m := &Meter{Forge: forge, Log: log, since: time.Now()}
+	madeMu.Lock()
+	made = append(made, m)
+	madeMu.Unlock()
+	return m
+}
+
+// made are the meters New made in this process: a forge server makes one.
+var (
+	madeMu sync.Mutex
+	made   []*Meter
+)
+
+// Budgets is every budget the forge said to the meters this process made, by resource. A
+// forge server's events/poll answer carries them (mcpevents), so the daemon can show them
+// (#6179).
+func Budgets() []Budget {
+	madeMu.Lock()
+	meters := slices.Clone(made)
+	madeMu.Unlock()
+	var all []Budget
+	for _, m := range meters {
+		all = append(all, m.Budgets()...)
+	}
+	return all
 }
 
 // Transport is next with every call counted.

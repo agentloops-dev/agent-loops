@@ -49,7 +49,6 @@ func main() {
 	meter.Client(ado.Client)
 	go meter.Run(ctx)
 	front := &azuredevopsmcp.Front{
-		Meter: meter,
 		Events:   &azuredevopsmcp.Events{AzureDevOps: ado},
 		Upstream: azuredevopsmcp.NewServer(buildinfo.Version, ado, os.Getenv(azuredevopsmcp.HostedEnv) == "1"), Version: buildinfo.Version, Logger: logger,
 	}

@@ -5,7 +5,6 @@ import (
 	"io"
 	"log/slog"
 
-	"github.com/agentloops-dev/agent-loops/Go/internal/apicalls"
 	"github.com/agentloops-dev/agent-loops/Go/internal/mcpevents"
 
 	"github.com/modelcontextprotocol/go-sdk/mcp"
@@ -43,8 +42,6 @@ func NewServer(version string, g *RealGitLab, person bool) *mcp.Server {
 
 // Front serves one client over stdio (mcpevents.Front).
 type Front struct {
-	// Meter counts the calls to the forge; its budgets go with each poll answer (#6179).
-	Meter *apicalls.Meter
 	Events   *Events
 	Upstream *mcp.Server
 	Version  string
@@ -53,7 +50,7 @@ type Front struct {
 
 // Serve reads in until it ends and writes to out, then stops the server behind it.
 func (f *Front) Serve(ctx context.Context, in io.Reader, out io.Writer) error {
-	front := mcpevents.Front{Events: f.Events, Budgets: f.Meter.Budgets, List: eventsList, Upstream: f.Upstream,
+	front := mcpevents.Front{Events: f.Events, List: eventsList, Upstream: f.Upstream,
 		Name: "gitlab-mcp", Title: "GitLab", Version: f.Version, Instructions: Instructions}
 	return front.Serve(ctx, in, out)
 }
