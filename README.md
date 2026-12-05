@@ -368,7 +368,7 @@ Nothing the work needs is touched: reading, searching, editing, writing, running
 planning and keeping a to-do list stay, and so does the question tool each runtime raises
 an escalation through — the one thing here it would matter most to break. Nor are a
 runtime's own subagents and background tasks, where the app can show them: Claude keeps
-`Agent`, `TaskOutput` and `TaskStop`, and Codex runs with `multi_agent` on.
+`Agent` and `TaskStop`, and Codex runs with `multi_agent` on.
 
 To re-ask every runtime what it has today, and see anything the policy does not account
 for:
