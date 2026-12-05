@@ -34,6 +34,10 @@ type meetingBook struct {
 	meetingQueue        map[wire.UUID]meetingQueued
 	meetingActionMu     sync.Mutex
 	meetingActionActive map[wire.UUID]bool
+	meetingActionPace   *meetingPace
+	// meetingActionLater runs a meeting action later; nil is time.AfterFunc. A test runs them
+	// on its own clock.
+	meetingActionLater func(after time.Duration, run func())
 	// meetingFileMu orders the writes of the meetings' Markdown files (#8016).
 	meetingFileMu sync.Mutex
 }
