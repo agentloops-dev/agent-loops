@@ -102,9 +102,10 @@ enum Paper {
     static let diffRemovedBar = Color(light: 0xFF8182, dark: 0xF85149)
     static let diffRemovedWord = Color(light: 0xFFCECB, dark: 0x73302C)
 
-    /// Corner radii: code, control (chips, rail), card (rows, wells), and a pill for a
-    /// state badge.
+    /// Corner radii: a chart's bar, code, control (chips, rail), card (rows, wells), and a
+    /// pill for a state badge.
     enum Radius {
+        static let bar: CGFloat = 2
         static let code: CGFloat = 5
         static let control: CGFloat = 7
         static let card: CGFloat = 10

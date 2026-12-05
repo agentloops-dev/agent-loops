@@ -92,7 +92,7 @@ private struct UsageChartBody: View {
             ForEach(chart.bars) { bar in
                 BarMark(x: .value("When", bar.start, unit: ChartRangeParts.unit(chart.range)), y: .value(chart.metric.rawValue, bar.value))
                     .foregroundStyle(Paper.accent.opacity(pickedBar == nil || pickedBar == bar ? 1 : 0.35))
-                    .cornerRadius(Paper.Radius.pill)
+                    .cornerRadius(Paper.Radius.bar)
             }
             if chart.range != .day, pickedBar == nil, chart.average > 0 {
                 RuleMark(y: .value("Average", perBar(chart.average)))
