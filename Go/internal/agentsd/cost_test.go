@@ -140,13 +140,14 @@ func TestTokensOnlyTurnIsEstimated(t *testing.T) {
 	if other := day["cursor"]; other.UnpricedTurns != 1 || len(other.Cost) != 0 || other.EstimatedTurns != nil {
 		t.Fatalf("cursor: %+v", other)
 	}
-	// The rows the control plane gets say the same.
+	// The usage and estimated charge rows the control plane gets say the same.
+	d.lineageSettle(2 * time.Second)
 	d.reportMu.Lock()
 	var row wire.UsageRollupRow
 	for _, rows := range d.reportLocked().Hours {
 		for _, r := range rows {
 			if r.Runtime == "codex" {
-				row = r
+				addRollupRow(&row, r)
 			}
 		}
 	}

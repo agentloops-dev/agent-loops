@@ -392,10 +392,9 @@ func (d *Daemon) bankSessionCost(id wire.UUID, c wire.Cost) {
 		runtime = a.RuntimeID
 	}
 	d.recordUsageLocked(runtime, wire.UsageBucket{Cost: map[string]float64{c.Currency: added}})
-	d.addReport(a, runtime, time.Now(), wire.UsageRollupRow{Cost: map[string]float64{c.Currency: added}})
+	at := time.Now()
 	d.costMu.Unlock()
-	// On the work the session is on now (#2350).
-	d.bankWork(a, wire.LineageCost{Cost: map[string]float64{c.Currency: added}})
+	d.bankCharge(a, runtime, at, wire.LineageCost{Cost: map[string]float64{c.Currency: added}}, false)
 	d.change(id, func(a *wire.Agent) {
 		to := map[string]float64{}
 		for k, v := range a.CostToDate {
@@ -504,11 +503,15 @@ func (d *Daemon) bankTurnUsage(id wire.UUID, u wire.TurnUsage) {
 		}
 	}
 	d.recordUsageLocked(a.RuntimeID, b)
-	d.addReport(a, a.RuntimeID, time.Now(), wire.UsageRollupRow{Route: u.Route, Cost: b.Cost, InputTokens: b.InputTokens,
+	at := time.Now()
+	d.addReport(a, a.RuntimeID, at, wire.UsageRollupRow{Route: u.Route, InputTokens: b.InputTokens,
 		OutputTokens: b.OutputTokens, ThoughtTokens: b.ThoughtTokens, CachedReadTokens: b.CachedReadTokens,
 		CachedWriteTokens: b.CachedWriteTokens, Turns: b.Turns, UnpricedTurns: b.UnpricedTurns, LimitTokens: &counted,
-		EstimatedCost: b.EstimatedCost, EstimatedTurns: estimated})
+		EstimatedTurns: estimated})
 	d.costMu.Unlock()
+	if len(b.EstimatedCost) > 0 {
+		d.bankCharge(a, a.RuntimeID, at, wire.LineageCost{Cost: b.EstimatedCost}, true)
+	}
 	d.bankWork(a, wire.LineageCost{Cost: map[string]float64{}, InputTokens: b.InputTokens, OutputTokens: b.OutputTokens,
 		LimitTokens: &counted, Turns: 1})
 	d.change(id, func(a *wire.Agent) {
@@ -628,6 +631,9 @@ func (d *Daemon) registerCost() {
 	}
 	On(d, wire.CallUsageHistory, func(ctx context.Context, c *Client, _ wire.Empty) (wire.UsageHistory, error) {
 		return d.usageHistory(), nil
+	})
+	On(d, wire.CallUsageSpend, func(_ context.Context, _ *Client, r wire.SpendRequest) (wire.SpendBreakdown, error) {
+		return d.localSpend(r, time.Now())
 	})
 	On(d, wire.CallTimeHistory, func(ctx context.Context, c *Client, _ wire.Empty) (wire.TimeHistory, error) {
 		h := d.timeHistory()

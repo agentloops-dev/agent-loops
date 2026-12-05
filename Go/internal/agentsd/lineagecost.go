@@ -214,18 +214,29 @@ func (d *Daemon) fullLedgerRefsLocked(f *costLedgerFile) {
 
 // bankWork banks add under the work agent a is on now.
 func (d *Daemon) bankWork(a *wire.Agent, add wire.LineageCost) {
+	d.bankWorkWithReport(a, add, nil)
+}
+
+// bankWorkWithReport gives the report the same work and shares as the lineage ledger.
+func (d *Daemon) bankWorkWithReport(a *wire.Agent, add wire.LineageCost, report func([]wire.LineageNode, []wire.LineageCost)) {
 	if a == nil {
+		if report != nil {
+			report(nil, nil)
+		}
 		return
 	}
 	id, folder := a.ID, folderPath(a)
 	at := nowFunc()
-	d.lineageDo(func() {
+	queued := d.lineageDo(func() {
 		work := d.workOf(id)
 		repo := ""
 		if len(work) == 1 && work[0].Kind == lineage.KindSession {
 			repo = d.sessionRepo(folder)
 		}
 		shares := lineage.Split(add, len(work))
+		if report != nil {
+			report(work, shares)
+		}
 		// After the unlock: a merged PR's comment says the new total (#2352), an epic past a
 		// multiple of its estimate gets its notice (#4529), and a milestone past its due date
 		// gets its own (#4654).
@@ -247,6 +258,9 @@ func (d *Daemon) bankWork(a *wire.Agent, add wire.LineageCost) {
 		told = d.overrunsLocked(work)
 		milestones = d.milestonesDueLocked(work, at)
 	})
+	if !queued && report != nil {
+		report(nil, nil)
+	}
 }
 
 // sessionRepo is a session's repo (#4800): its folder's repo, github:repo:#owner/repo, or
@@ -709,6 +723,9 @@ func (d *Daemon) costSent(sent map[string]int64) {
 // lineageCost is lineage/cost: of's cost, rolled up from this machine's totals.
 func (d *Daemon) lineageCost(of wire.LineageNode) wire.LineageCostRollup {
 	d.lineageSettle(2 * time.Second)
+	if of.Kind == lineage.KindEpic || of.Kind == lineage.KindFeature {
+		return d.initiativeCost(of)
+	}
 	d.workMu.Lock()
 	defer d.workMu.Unlock()
 	d.refreshCostLinksLocked()
