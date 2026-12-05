@@ -331,11 +331,12 @@ func (d *Daemon) heardThere(session wire.UUID, machine, title string, ended *wir
 // machine was last listed as offline (#5976). One that is gone, with its machine or on its
 // own, counts in neither limit (#7142): nothing is left there to archive, so it would hold
 // its not-archived place until its starter archived it, and a starter that has ended never
-// does. list_sessions still shows it to its starter, as gone.
+// does. list_sessions still shows it to its starter, as gone. One archived there holds no
+// place either (#8477).
 func (d *Daemon) thereAgents(folder string) []wire.Agent {
 	var out []wire.Agent
 	for _, s := range d.theres(elsewhereStarted) {
-		if s.Folder != folder || (s.Ended != nil && s.Ended.Gone != nil) {
+		if s.Folder != folder || (s.Ended != nil && (s.Ended.Gone != nil || s.Ended.Archived != nil)) {
 			continue
 		}
 		title, starter := s.Title+" (on "+s.Machine+")", s.Starter

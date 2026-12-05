@@ -96,3 +96,54 @@ func TestSessionsOnADownOrDeletedMachineHoldNoRunningPlace(t *testing.T) {
 		t.Fatal(p)
 	}
 }
+
+// #8477: a session started on a machine that is on, and archived there while this machine
+// did not hear it, stayed in Autopilot's places and held its place. The room asks it again.
+func TestASessionArchivedOnAnotherMachineLeavesThePlaces(t *testing.T) {
+	t.Parallel()
+
+	d, _ := start(t, t.TempDir())
+	defer d.Shutdown()
+	dir := t.TempDir()
+	a := seeded(t, d, dir, func(a *wire.Agent) { a.State, a.EndedReason, a.RuntimeID = wire.AgentStateRunning, nil, "claude" })
+
+	var mu sync.Mutex
+	archived := false
+	d.SetControlAsk(func(_ context.Context, _ string, params any) (json.RawMessage, error) {
+		call, _ := params.(wire.MachineWorkspaceCall)
+		mu.Lock()
+		defer mu.Unlock()
+		switch call.Method {
+		case "machines/forAgent":
+			return json.Marshal(wire.AgentMachines{Providers: []wire.AgentMachinesProvider{},
+				Hosts: []wire.AgentMachinesHost{{Name: "pc", State: "online"}}})
+		case "machines/sessionCall":
+			if archived {
+				return json.Marshal(wire.SessionCallReply{Said: "archived", Ended: &wire.WaitEndingHow{Archived: &struct{}{}}})
+			}
+			return json.Marshal(wire.SessionCallReply{Said: "working"})
+		}
+		return nil, &controllink.AskError{Code: -32010, Message: "Dragon Rider can’t ask that of the control plane."}
+	})
+	d.noteStartedThere(startedThere{Machine: "pc", Session: there, Starter: a.ID, Folder: dir, There: "/home/me/app", Title: "on pc", At: now()})
+
+	room := d.autopilotRoomOf(t.Context(), dir)
+	if room.Working != 1 || len(room.Places) != 1 || room.Places[0] != there {
+		t.Fatalf("before: %+v", room)
+	}
+
+	// Archived on pc; this machine was not told.
+	mu.Lock()
+	archived = true
+	mu.Unlock()
+	d.thereMachines.mu.Lock()
+	d.thereMachines.at = d.thereMachines.at.Add(-projectCountFresh) // the last check is old
+	d.thereMachines.mu.Unlock()
+	room = d.autopilotRoomOf(t.Context(), dir)
+	if room.Working != 0 || len(room.Places) != 0 {
+		t.Fatalf("after: %+v", room)
+	}
+	if p := d.helperPlaces(dir); p != "0 of 3 running, 0 of 5 not archived" {
+		t.Fatal(p)
+	}
+}
