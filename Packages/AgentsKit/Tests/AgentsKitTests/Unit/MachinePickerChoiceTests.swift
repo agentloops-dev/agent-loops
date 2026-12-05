@@ -71,6 +71,19 @@ struct MachinePickerChoiceTests {
         #expect(MachinePickerChoice.togglePin(store, "b") == ["mac", "a", "b"])
     }
 
+    /// The first page of 200 is not all the machines: a pin after it stays, and a removal clears it (#8396).
+    @Test func aPinAfterTheListedPageStaysUntilItsMachineIsRemoved() {
+        let store = MemoryDefaults()
+        store.set("a\nlate", forKey: MachinePins.key)
+        let page = (0..<200).map { MachineRef(rawValue: "m\($0)") } + [MachineRef(rawValue: "a")]
+        MachinePins.keep(store, listed: page, complete: false)
+        #expect(store.string(forKey: MachinePins.key) == "a\nlate")
+        MachinePins.drop(store, host: MachineRef(rawValue: "late"))
+        #expect(store.string(forKey: MachinePins.key) == "a")
+        MachinePins.drop(store, host: MachineRef(rawValue: "never"))
+        #expect(store.string(forKey: MachinePins.key) == "a")
+    }
+
     @Test func anOlderControlPlaneIsFilteredByNameIdOrLabel() {
         let all = [made("zeta", "online"), made("alpha", "online", ["gpu"]), made("beta", "online")]
         #expect(MachinePickerChoice.filtered(all, search: "").map(\.name) == ["alpha", "beta", "zeta"])

@@ -4038,7 +4038,8 @@ final class AppModel {
             pruneFolderDefaults(of: id, listed: [])
         }
         localCopy?.listed(machines: listed.map(\.id))
-        MachinePins.keep(WindowDefaults.store, listed: listed.map(\.id))
+        // One page of more removes no pin (#8396): a removal note drops it (`heardHostChange`).
+        MachinePins.keep(WindowDefaults.store, listed: listed.map(\.id), complete: page?.next == nil)
     }
 
     /// A client for one of the control plane's hosts, connected: first directly over its
