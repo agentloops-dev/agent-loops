@@ -2,11 +2,8 @@ package hostsetup
 
 import (
 	"context"
-	"encoding/json"
 	"errors"
 	"fmt"
-	"io"
-	"os"
 	"path/filepath"
 	"slices"
 	"strings"
@@ -28,14 +25,13 @@ var errPersonWait = errors.New("sign-in wait ended")
 func SignIn(ctx context.Context, o Options, d Deps, rep *Reporter, say func(string, ...any)) error {
 	d.defaults()
 	step := wire.MachineSetupStepIDSignIn
-	ids := runtimeIDs(o, d)
+	ids := slices.DeleteFunc(runtimeIDs(o, d), func(id string) bool { return id == "opencode" })
 	if len(ids) == 0 {
 		rep.Say(step, wire.MachineSetupStateDone, "No runtimes to sign in", "")
 		say("Sign in to runtimes: none")
 		return nil
 	}
 	// The person signs in on this machine. A login on the Mac is left where it is.
-	openCode := slices.Contains(ids, "opencode")
 	begun := time.Now()
 	last := ""
 	var asked bool
@@ -60,11 +56,10 @@ func SignIn(ctx context.Context, o Options, d Deps, rep *Reporter, say func(stri
 			}
 			return fail(err)
 		}
-		openCodePath := checkOpenCodeSignIn(all, rep.root, openCode)
 		mine := installedOf(all, ids)
 		waiting, ready := splitSignedIn(all, mine)
 		if len(waiting) == 0 {
-			line := signInDoneLine(ready, slices.Contains(mine, "opencode"))
+			line := strings.Join(ready, ", ") + " signed in"
 			rep.Say(step, wire.MachineSetupStateDone, line, "")
 			say("Sign in to runtimes: %s", line)
 			return nil
@@ -76,7 +71,6 @@ func SignIn(ctx context.Context, o Options, d Deps, rep *Reporter, say func(stri
 		if asked || last != "" && elapsed > d.KeyWait {
 			state, line = wire.MachineSetupStateNeedsYou, "Waiting for you: "+strings.Join(waiting, ", ")
 		}
-		line = signInProgressLine(line, state, rep.root, openCodePath)
 		if state == wire.MachineSetupStateNeedsYou && !asked {
 			asked = true
 			var cancel context.CancelFunc
@@ -104,93 +98,9 @@ func SignIn(ctx context.Context, o Options, d Deps, rep *Reporter, say func(stri
 	}
 }
 
-func signInDoneLine(ready []string, openCode bool) string {
-	line := strings.Join(ready, ", ") + " signed in"
-	if openCode {
-		line += ". Choose an OpenAI model when you start an OpenCode session."
-	}
-	return line
-}
-
-func signInProgressLine(line string, state wire.MachineSetupState, root, openCodePath string) string {
-	if openCodePath == "" {
-		return line
-	}
-	instructions := OpenCodeSignInLine(root, openCodePath)
-	if state == wire.MachineSetupStateNeedsYou {
-		return line + ". " + instructions
-	}
-	return instructions
-}
-
 // OpenCodeDataHome is the XDG_DATA_HOME used by Dragon Rider's OpenCode processes.
 func OpenCodeDataHome(root string) string {
 	return filepath.Join(root, "runtimes", "opencode", "data")
-}
-
-// OpenCodeSignInLine is what a person does to sign Dragon Rider's OpenCode at binary in to
-// their ChatGPT subscription: set-up step 7 says it, and so does a host that installs
-// OpenCode at its first use (#8123).
-func OpenCodeSignInLine(root, binary string) string {
-	return "On this machine, run " + openCodeLoginCommand(root, binary) +
-		"\nChoose OpenAI, then ChatGPT Pro/Plus (headless). Use your existing subscription."
-}
-
-func openCodeLoginCommand(root, binary string) string {
-	quote := func(s string) string { return "'" + strings.ReplaceAll(s, "'", `'\''`) + "'" }
-	return "env -u OPENCODE_AUTH_CONTENT XDG_DATA_HOME=" + quote(OpenCodeDataHome(root)) + " " + quote(binary) + " auth login"
-}
-
-// OpenCodeLoginArgs are OpenCode's own ChatGPT subscription sign-in for a machine with no
-// browser (#8414): it prints a link and a one-time code, as Codex's device code does, and
-// keeps the sign-in in auth.json under its data directory. No API key.
-var OpenCodeLoginArgs = []string{"auth", "login", "--provider", "openai", "--method", "ChatGPT Pro/Plus (headless)"}
-
-// checkOpenCodeSignIn requires the local OpenAI OAuth entry for machine setup.
-// It returns the path used for sign-in instructions while the account is missing.
-func checkOpenCodeSignIn(all []wire.RuntimeStatus, root string, requested bool) string {
-	if !requested {
-		return ""
-	}
-	for i := range all {
-		r := &all[i]
-		if r.Runtime.ID != "opencode" || r.Availability.Available == nil {
-			continue
-		}
-		signedIn := OpenCodeHasSubscription(root)
-		r.SignIn = &wire.RuntimeSignIn{SignedIn: signedIn}
-		if !signedIn {
-			return r.Availability.Available.Path
-		}
-		break
-	}
-	return ""
-}
-
-// OpenCodeHasSubscription says whether Dragon Rider's OpenCode data under root holds the
-// ChatGPT subscription's sign-in.
-func OpenCodeHasSubscription(root string) bool {
-	file, err := os.Open(filepath.Join(OpenCodeDataHome(root), "opencode", "auth.json"))
-	if err != nil {
-		return false
-	}
-	defer file.Close()
-	const maxAuthSize = 1 << 20
-	data, err := io.ReadAll(io.LimitReader(file, maxAuthSize+1))
-	if err != nil || len(data) > maxAuthSize {
-		return false
-	}
-	var auth struct {
-		OpenAI struct {
-			Type    string
-			Access  string
-			Refresh string
-		}
-	}
-	if json.Unmarshal(data, &auth) != nil {
-		return false
-	}
-	return auth.OpenAI.Type == "oauth" && auth.OpenAI.Access != "" && auth.OpenAI.Refresh != ""
 }
 
 func signInRuntimes(ctx context.Context, d Deps, retry *setupRetry, report func(time.Time, string)) ([]wire.RuntimeStatus, error) {

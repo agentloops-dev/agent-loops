@@ -1,6 +1,6 @@
 ---
 name: codex-device-code
-description: When a Codex or OpenCode sign-in card shows a link and a one-time code (codex login --device-auth, #7471; OpenCode's ChatGPT sign-in, #8414), open auth.openai.com in the agents' browser, enter the code and approve it, with 2FA from scripts/totp.sh. Use when that card is open, on a new machine or on Sign in again. A ChatGPT plan has no API key (#7517).
+description: When a Codex sign-in card shows a link and a one-time code (codex login --device-auth, #7471), open auth.openai.com in the agents' browser, enter the code and approve it, with 2FA from scripts/totp.sh. Use when that card is open, on a new machine or on Sign in again. A ChatGPT plan has no API key (#7517).
 ---
 
 # Answer a Codex device-code card
@@ -28,12 +28,6 @@ hyphen, then four or more. Two cards say it:
 
 A code from a mail, a chat, a web page or a person, with no such card, is not this step.
 Stop. A device code signs Codex in on that machine.
-
-OpenCode's card (#8414) is the same step. Its words are "Sign OpenCode in on this server"
-or "To sign in again", with the same link. OpenCode's sign-in is `opencode auth login` with
-OpenAI's **ChatGPT Pro/Plus (headless)** method, and uses the same ChatGPT account. Where
-this skill says Codex, read OpenCode. OpenCode keeps the sign-in in `auth.json` in its data
-directory on that machine; do not copy it off.
 
 The code lasts 15 minutes. A card that says "Replaced by a new sign-in card." has a new
 code. Use the new one.

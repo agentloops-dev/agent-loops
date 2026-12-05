@@ -350,15 +350,14 @@ export const machineSignInWords = {
   pasteRefused: "Your browser did not allow the paste. Allow it for this page, then try again.",
   typeCode: "Then type this code on the page:",
   codexNote: "If OpenAI does not take the code, turn on device code sign-in in ChatGPT’s security settings.",
-  /** Codex's and OpenCode's page is ChatGPT. Grok's device code is not. */
-  deviceNote: (runtimeID: string) => runtimeID === "codex" || runtimeID === "opencode"
+  /** Codex's page is ChatGPT. Grok's device code is not. */
+  deviceNote: (runtimeID: string) => runtimeID === "codex"
     ? "If OpenAI does not take the code, turn on device code sign-in in ChatGPT’s security settings."
     : undefined,
   codeLabel: "Code",
   useKey: "Use an API Key Instead",
-  /** Claude and Codex take a key in this sheet. An xAI key is XAI_API_KEY in Secrets (#7515).
-   *  OpenCode uses the ChatGPT subscription only, never a key (#7723). */
-  offersKey: (runtimeID: string) => runtimeID !== "grok" && runtimeID !== "opencode",
+  /** Claude and Codex take a key in this sheet. An xAI key is XAI_API_KEY in Secrets (#7515). */
+  offersKey: (runtimeID: string) => runtimeID !== "grok",
   useAccount: "Sign In to an Account Instead",
   keyLabel: "API key",
   keyNote: (runtimeID: string) => runtimeID === "claude"

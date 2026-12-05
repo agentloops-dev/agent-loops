@@ -33,11 +33,10 @@ final class MachineSignInDriver {
 
     /// The runtimes that this client can sign in on a machine. Each supports runtimes/signInStart;
     /// only some also support runtimes/signInKey.
-    static let clientSignIn: Set<String> = ["claude", "codex", "grok", "opencode"]
+    static let clientSignIn: Set<String> = ["claude", "codex", "grok"]
 
-    /// These runtimes use account sign-in in setup, not a key from Secrets. OpenCode uses the
-    /// ChatGPT subscription (#7723, #8414).
-    private static let accountSignInOnly: Set<String> = ["grok", "opencode"]
+    /// These runtimes use account sign-in in setup, not a key from Secrets.
+    private static let accountSignInOnly: Set<String> = ["grok"]
 
     /// Called on each list of the control plane's machines: starts the loop for a machine that is at
     /// step 7.
@@ -90,9 +89,7 @@ final class MachineSignInDriver {
         let found: DaemonAPI.SecretSignInKey?
         if Self.accountSignInOnly.contains(id) {
             found = nil
-            card.note = id == "opencode"
-                ? "OpenCode signs in with your ChatGPT subscription. Machine setup does not use an API key."
-                : "Grok signs in with a Grok Build account. Machine setup does not use an API key."
+            card.note = "Grok signs in with a Grok Build account. Machine setup does not use an API key."
         } else {
             found = try? await model.macClient.call(DaemonAPI.Method.secretsSignInKey,
                                                     DaemonAPI.SecretSignInKeyRequest(runtimeID: id),
