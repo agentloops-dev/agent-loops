@@ -274,7 +274,7 @@ func (d *Daemon) saveReportLocked(now time.Time) {
 	}
 	r := d.reportLocked()
 	pruneReport(r, now)
-	// store-bounds: kind=time series; count=569; size=4MiB a period; age=13 months (hours 7d); applied=write (a row past 200 goes on "other")
+	// store-bounds: kind=time series; count=569; size=4MiB a period; age=397d; applied=write (13 calendar months for days, 7 days for hours, excess rows go to "other")
 	if err := writeStore(d.reportPath(), r); err != nil {
 		log.Printf("report-hours.json: could not save: %v", err)
 	}

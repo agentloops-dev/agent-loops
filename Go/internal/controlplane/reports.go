@@ -29,7 +29,7 @@ import (
 const (
 	// store-bounds: kind=time series; count=200_000 hours of all machines; size=1MiB a record; age=7d; applied=on write (a larger period is not kept), the hourly sweep deletes the oldest past the count and those past the age
 	usageHoursPrefix = "v1/usage/hours/"
-	// store-bounds: kind=time series; count=100_000 days of all machines; size=1MiB a record; age=13 months; applied=on write (a larger period is not kept), the hourly sweep deletes the oldest past the count and those past the age
+	// store-bounds: kind=time series; count=100_000 days of all machines; size=1MiB a record; age=397d; applied=on write (13 calendar months, a larger period is not kept), the hourly sweep deletes the oldest past the count and those past the age
 	usageDaysPrefix = "v1/usage/days/"
 	usageHoursKept  = 7 * 24 * time.Hour
 	usageHourLayout = "2006-01-02T15"
