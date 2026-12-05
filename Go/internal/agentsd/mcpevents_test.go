@@ -1339,3 +1339,17 @@ func TestOneWhereForTheAppsEventsAndAServersEvents(t *testing.T) {
 		t.Fatal(text)
 	}
 }
+
+func TestMCPRateLimitHoldsOtherSubscriptionsOnTheConnection(t *testing.T) {
+	d := &Daemon{}
+	d.mcpCooldown("forge", time.Hour)
+	d.mcpCooldown("forge", time.Minute)
+	s := &mcpSubscription{pool: "forge"}
+	_, err, gone := d.pollMCPPages(context.Background(), "another-subscription", s)
+	if gone || err == nil || err.kind != "exhausted" || err.retryAfterMs < int((59*time.Minute).Milliseconds()) {
+		t.Fatalf("poll did not respect the connection reset: err=%+v gone=%v", err, gone)
+	}
+	if remaining := d.mcpCooldown("other-connection", 0); remaining != 0 {
+		t.Fatalf("unrelated connection held for %v", remaining)
+	}
+}

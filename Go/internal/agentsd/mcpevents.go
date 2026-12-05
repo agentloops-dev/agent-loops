@@ -42,6 +42,7 @@ const (
 	mcpPollFloor   = 10 * time.Second
 	mcpPollCeiling = 5 * time.Minute
 	mcpPollDefault = 30 * time.Second
+	mcpArchivePace = 2 * time.Minute
 	// mcpPageLimit is the hasMore pages asked for in a row before waiting.
 	mcpPageLimit = 10
 	// mcpRelistAfter is how often a server's events are listed again, as well as on
@@ -77,6 +78,11 @@ type mcpSubscription struct {
 	// fingerprint is what a stopped subscription waits to see change: the event as the
 	// server lists it, the server's entry, and the workflows' files.
 	fingerprint string
+}
+
+// archiveOnly polls can wait longer. Workflows and remote wants may be time-sensitive.
+func (s *mcpSubscription) archiveOnly() bool {
+	return s.archives && len(s.waits) == 0 && len(s.workflows) == 0 && len(s.wants) == 0
 }
 
 // mcpLine is one line under a trigger: a subscription's, or a fixed one saying why there
@@ -222,14 +228,15 @@ type mcpRecords struct {
 }
 
 type mcpEventsBook struct {
-	mcpEvMu      sync.Mutex
-	mcpEvStarted bool
-	mcpEvStop    context.CancelFunc
-	mcpConns     *mcpEventConns
-	mcpSubs      map[string]*mcpSubscription
-	mcpCancels   map[string]context.CancelFunc
-	mcpLives     map[string]mcpLive
-	mcpListings  map[string]*mcpListing
+	mcpEvMu         sync.Mutex
+	mcpEvStarted    bool
+	mcpEvStop       context.CancelFunc
+	mcpConns        *mcpEventConns
+	mcpSubs         map[string]*mcpSubscription
+	mcpCancels      map[string]context.CancelFunc
+	mcpLives        map[string]mcpLive
+	mcpLimitedUntil map[string]time.Time
+	mcpListings     map[string]*mcpListing
 	// mcpLines are each workflow's lines, by workflowKey, in file order then by server.
 	mcpLines    map[string][]mcpLine
 	mcpRecs     *mcpRecords
@@ -1059,7 +1066,9 @@ func (d *Daemon) applyMCPSubscriptionsLocked(ctx context.Context, wanted map[str
 		d.mcpSubs[id] = s
 		live, hasLive := d.mcpLives[id]
 		stopped := hasLive && live.state == wire.MCPTriggerStatusStateStopped
-		restart := before == nil || (stopped && (live.stoppedFor != s.fingerprint || live.holdsNewWait(s))) ||
+		// Wake a slow archive poll when a foreground consumer starts using it.
+		urgent := before != nil && before.archiveOnly() && !s.archiveOnly()
+		restart := before == nil || urgent || (stopped && (live.stoppedFor != s.fingerprint || live.holdsNewWait(s))) ||
 			before.pool != s.pool
 		if !restart {
 			continue
@@ -1068,6 +1077,12 @@ func (d *Daemon) applyMCPSubscriptionsLocked(ctx context.Context, wanted map[str
 			cancel()
 		}
 		d.mcpLives[id] = mcpLive{state: wire.MCPTriggerStatusStatePending}
+		if urgent {
+			if r := d.mcpRecordsLocked().Subscriptions[id]; r != nil {
+				r.NextPollAt = nil
+				d.mcpUnsaved = true
+			}
+		}
 		holders := append([]string(nil), s.workflows...)
 		for _, w := range s.waits {
 			holders = append(holders, "wait of "+string(w))
@@ -1181,6 +1196,9 @@ func (d *Daemon) mcpStandBy(ctx context.Context, id string) bool {
 func (d *Daemon) pollMCPPages(ctx context.Context, id string, s *mcpSubscription) (wait time.Duration, failed *mcpEventsError, gone bool) {
 	wait = mcpPollDefault
 	for pages := 0; pages < mcpPageLimit; pages++ {
+		if remaining := d.mcpCooldown(s.pool, 0); remaining > 0 {
+			return wait, &mcpEventsError{kind: "exhausted", retryAfterMs: int(remaining.Milliseconds()) + 1}, false
+		}
 		d.mcpEvMu.Lock()
 		var cursor *string
 		if r := d.mcpRecordsLocked().Subscriptions[id]; r != nil {
@@ -1188,6 +1206,14 @@ func (d *Daemon) pollMCPPages(ctx context.Context, id string, s *mcpSubscription
 		}
 		d.mcpEvMu.Unlock()
 		result, err := d.mcpPoll(s, cursor)
+		if err != nil && err.kind == "exhausted" {
+			hold := time.Duration(err.retryAfterMs) * time.Millisecond
+			if hold <= 0 {
+				hold = mcpPollDefault
+				err.retryAfterMs = int(hold.Milliseconds())
+			}
+			d.mcpCooldown(s.pool, hold)
+		}
 		if ctx.Err() != nil || d.mcpSubscription(id) == nil {
 			return wait, nil, true
 		}
@@ -1200,7 +1226,32 @@ func (d *Daemon) pollMCPPages(ctx context.Context, id string, s *mcpSubscription
 			break
 		}
 	}
+	if s.archiveOnly() {
+		wait = max(wait, mcpArchivePace)
+	}
 	return wait, nil, false
+}
+
+// mcpCooldown shares a rate-limit reset across subscriptions on the same connector
+// connection. Keep the longest reset and forget expired entries.
+func (d *Daemon) mcpCooldown(pool string, hold time.Duration) time.Duration {
+	d.mcpEvMu.Lock()
+	defer d.mcpEvMu.Unlock()
+	now := time.Now()
+	if hold > 0 {
+		if d.mcpLimitedUntil == nil {
+			d.mcpLimitedUntil = make(map[string]time.Time)
+		}
+		for key, until := range d.mcpLimitedUntil {
+			if !until.After(now) {
+				delete(d.mcpLimitedUntil, key)
+			}
+		}
+		if until := now.Add(hold); until.After(d.mcpLimitedUntil[pool]) {
+			d.mcpLimitedUntil[pool] = until
+		}
+	}
+	return max(0, d.mcpLimitedUntil[pool].Sub(now))
 }
 
 // mcpSignInPatience is how many polls in a row may say "needs a sign-in" before the
