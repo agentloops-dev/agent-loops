@@ -15,7 +15,7 @@ public final class LocalCopyKeeper {
     public let prefetched = OpeningPrefetch()
     private weak var work: AgentsModel?
     private var pending: [MachineRef: Task<Void, Never>] = [:]
-    /// The machines the control plane last listed; nil before it answers.
+    /// The last complete list from the control plane.
     private var listed: Set<MachineRef>?
     /// How long after a host's last list its machine is written.
     public var writeAfter: Duration = .seconds(1)
@@ -36,7 +36,8 @@ public final class LocalCopyKeeper {
 
     /// The control plane listed its machines: one kept that it no longer lists is gone (#6789), from the copy and from
     /// what was drawn from it. This Mac's own (`.mac`) is the client's to say, not the list's.
-    public func listed(machines: some Sequence<MachineRef>) {
+    public func listed(machines: some Sequence<MachineRef>, complete: Bool = true) {
+        guard complete else { return }
         let hosts = Set(machines).union([.mac])
         listed = hosts
         if let work {
@@ -47,6 +48,14 @@ public final class LocalCopyKeeper {
         }
         let copy = copy
         Task { await copy.dropMachines(except: hosts) }
+    }
+
+    /// A removal notice names one machine, even if it is past the first list page.
+    public func removed(_ host: MachineRef) async {
+        guard host != .mac else { return }
+        listed?.remove(host)
+        pending.removeValue(forKey: host)?.cancel()
+        await copy.dropMachine(host)
     }
 
     /// The chat being opened, drawn from the copy while its host's page is on its way.
