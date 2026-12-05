@@ -364,6 +364,29 @@ struct SidebarModelTests {
         #expect(SidebarSmartRow.needsYou.count(in: model, folders: [key]) == 2)
     }
 
+    /// One row per request (#8190): a folder held at the same path on two machines lists
+    /// each request once, under its asker's machine, and counts it once.
+    @Test func aRequestShowsOnceForAPathOnTwoMachines() {
+        let model = AgentsModel()
+        let other = MachineRef(rawValue: "devbox")
+        let asking = started(api, .waitingOnUser, "asking", at: 1)
+        model.replaceAgents([asking])
+        let request = NeedRequest(id: UUID(), kind: .decide, source: "question", title: "Which port?", folder: api,
+                                  askedBy: asking.id, askedAt: Date(timeIntervalSince1970: 10))
+        var later = NeedRequest(id: UUID(), kind: .decide, source: "question", title: "Which name?", folder: api,
+                                askedBy: asking.id, askedAt: Date(timeIntervalSince1970: 20))
+        later.deferred = .init(until: Date(timeIntervalSince1970: 1000), at: Date(timeIntervalSince1970: 20))
+        model.replaceRequests([request, later])
+        let folders = [key, FolderKey(host: other, folder: api)]
+
+        let rows = SidebarSmartRow.needsYou.requests(in: model, folders: folders)
+        #expect(rows.map(\.request.id) == [request.id])
+        #expect(rows.map(\.folder) == [key])
+        #expect(SidebarSmartRow.needsYou.laterRequests(in: model, folders: folders).map(\.request.id) == [later.id])
+        #expect(SidebarSmartRow.needsYou.count(in: model, folders: folders) == 1)
+        #expect(SidebarSmartRow.needsYou.count(in: model, folders: folders, on: [.needsYou]) == 1)
+    }
+
     /// Later (#4234): a deferred request leaves Needs You's rows, its count and the badge,
     /// and its asker is not a session row there either; it is a row of Later, which keeps
     /// Needs You drawn on its own. Bring back now puts it back.

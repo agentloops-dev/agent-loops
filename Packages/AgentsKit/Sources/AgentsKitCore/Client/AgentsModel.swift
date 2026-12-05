@@ -1107,6 +1107,22 @@ public final class AgentsModel {
         }
     }
 
+    /// One folder's open requests on one machine (#8190): a request is in its asker's place,
+    /// so a path held on two machines lists each request once, under its asker's machine.
+    public func openRequests(in key: FolderKey) -> [NeedRequest] {
+        openRequests(in: key.folder).filter { $0.askedBy.flatMap { byID[$0] }?.host == key.host }
+    }
+
+    /// The same, not deferred: Needs You's rows for one machine's folder (#8190).
+    public func requests(in key: FolderKey) -> [NeedRequest] {
+        openRequests(in: key).filter { !$0.isDeferred }
+    }
+
+    /// The same, deferred: Later's rows for one machine's folder (#8190).
+    public func laterRequests(in key: FolderKey) -> [NeedRequest] {
+        openRequests(in: key).filter(\.isDeferred)
+    }
+
     /// The request that the list's l puts in Later (#4796): the oldest that the session asked
     /// and that is not in Later already; nil when it asked none.
     public func laterRequest(askedBy id: UUID) -> NeedRequest? {
