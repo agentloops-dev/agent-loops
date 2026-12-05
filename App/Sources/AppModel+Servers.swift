@@ -216,7 +216,10 @@ extension AppModel {
         hostCameOnline(params)
         guard let note = HostChange.read(params) else { return }
         hostNotes.heard(host: note.host, state: note.state)
-        guard note.state != "removed" else { return }
+        guard note.state != "removed" else {
+            // A confirmed removal clears its pin, also for a machine after the listed page (#8396).
+            return MachinePins.drop(WindowDefaults.store, host: note.host)
+        }
         if let row = hosts.controlRows[note.host] {
             let next = HostChange.apply(note, to: row)
             hosts.controlRows[note.host] = next
