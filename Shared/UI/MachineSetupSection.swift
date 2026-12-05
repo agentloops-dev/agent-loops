@@ -27,6 +27,7 @@ struct MachineSetupSection<SignIn: View>: View {
     /// its name (`root`, `setup`), for editing and never runs it. The Mac window's; the Remote has
     /// none (Mac + web).
     var onOpenScript: ((String) -> Void)?
+    var foldsReady = true
     /// Under step 7, Sign in to runtimes.
     @ViewBuilder let signIn: () -> SignIn
 
@@ -39,7 +40,7 @@ struct MachineSetupSection<SignIn: View>: View {
 
     var body: some View {
         Section {
-            if let folded = MachineSetupWords.foldedLine(setup) {
+            if let folded = foldedLine {
                 if onRetryStep != nil {
                     DisclosureGroup(isExpanded: $showSteps) {
                         setupRows
@@ -53,7 +54,7 @@ struct MachineSetupSection<SignIn: View>: View {
                 setupRows
             }
         } header: {
-            Text(MachineSetupWords.foldedLine(setup) == nil ? "Set-up" : "Agents")
+            Text(foldedLine == nil ? "Set-up" : "Agents")
         }
         .confirmationDialog("Delete \(row.name)?", isPresented: $deleting, titleVisibility: .visible) {
             Button("Delete", role: .destructive, action: onDelete)
@@ -61,6 +62,10 @@ struct MachineSetupSection<SignIn: View>: View {
         } message: {
             Text(MachineRowActions.deleteMessage(row, sessions: sessions))
         }
+    }
+
+    private var foldedLine: String? {
+        foldsReady ? MachineSetupWords.foldedLine(setup) : nil
     }
 
     @ViewBuilder

@@ -165,7 +165,7 @@ struct ControlPlaneSection: View {
                 .padding(.vertical, 4)
         } header: {
             HStack {
-                Text("Control plane")
+                Text("Capacity figures")
                 Spacer()
                 ControlCapacityFreshness()
             }
