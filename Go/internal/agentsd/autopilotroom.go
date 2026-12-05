@@ -5,6 +5,7 @@ import (
 	"context"
 	"slices"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/agentloops-dev/agent-loops/Go/internal/agentsd/store"
@@ -42,7 +43,15 @@ func (d *Daemon) autopilotStatusFor(ctx context.Context, r wire.AutopilotRequest
 // autopilotRoomOf is what the folder and the machine allow now: the running sessions started by
 // sessions or by Autopilot and the limit on them, the open pull requests and their limit, and
 // the machine's capacity. An open-PR count the forge could not give in time is left out.
+// The other machines' count is asked again when it is old, as for a start (#8477): a session
+// archived on another machine must not stay in places until the next start asks.
 func (d *Daemon) autopilotRoomOf(ctx context.Context, folder string) wire.AutopilotRoom {
+	read, cancel := context.WithTimeout(ctx, autopilotRoomRead)
+	defer cancel()
+	open, limit := -1, 0
+	var prs sync.WaitGroup
+	prs.Go(func() { open, limit = d.autopilotOpenPRs(read, folder) })
+	d.countProject(folder)
 	running := d.runningHelpers(folder)
 	d.queueMu.Lock()
 	reserved := d.reservedInLocked(limitScope(folder))
@@ -59,9 +68,7 @@ func (d *Daemon) autopilotRoomOf(ctx context.Context, folder string) wire.Autopi
 		}
 		room.Places = append(room.Places, a.ID)
 	}
-	read, cancel := context.WithTimeout(ctx, autopilotRoomRead)
-	defer cancel()
-	open, limit := d.autopilotOpenPRs(read, folder)
+	prs.Wait()
 	room.MostOpenPRs = int64(limit)
 	if open >= 0 {
 		n := int64(open)

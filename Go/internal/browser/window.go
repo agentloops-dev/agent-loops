@@ -26,23 +26,56 @@ func (m *Machine) ShowWindow(ctx context.Context, tab string) (int, error) {
 	if err != nil {
 		return 0, err
 	}
+	// The keeper leaves every window where it is until HideWindow (#5313): the person may
+	// open a pop-up for the step, such as a sign-in with another site. The window counts as
+	// shown before it moves, so the keeper cannot put it back below the screen (#8482).
+	unshow := m.markShown(p)
 	c, done := cdpStore{p.ctxOf()}.bound(ctx)
 	defer done()
 	if tab != "" {
 		if _, err := chromedp.CallBrowser(c, target.ActivateTarget, target.ActivateTargetParams{TargetID: target.ID(tab)}); err != nil {
+			unshow()
 			return 0, err
 		}
 	}
 	at := int64(onScreen)
 	if err := setWindow(c, tab, &cdpbrowser.Bounds{Left: &at, Top: &at, WindowState: cdpbrowser.WindowStateNormal}); err != nil {
+		unshow()
 		return 0, err
 	}
-	// The keeper leaves every window where it is until HideWindow (#5313): the person may
-	// open a pop-up for the step, such as a sign-in with another site.
+	return p.pid, nil
+}
+
+// markShown counts p's window shown, after the keeper's look in progress, if any, ends; the
+// keeper moves nothing until it is not. It says what takes the count back.
+func (m *Machine) markShown(p *process) (unshow func()) {
+	p.parking.Lock()
 	m.mu.Lock()
 	p.shown++
 	m.mu.Unlock()
-	return p.pid, nil
+	p.parking.Unlock()
+	return func() {
+		m.mu.Lock()
+		if p.shown > 0 {
+			p.shown--
+		}
+		m.mu.Unlock()
+	}
+}
+
+// keeperLook runs park, one look of the keeper at p's windows, unless a hand-off shows a
+// window now. It says whether park ran. A hand-off waits for a look in progress (markShown).
+func (m *Machine) keeperLook(p *process, park func()) bool {
+	p.parking.Lock()
+	defer p.parking.Unlock()
+	m.mu.Lock()
+	shown := p.shown > 0
+	m.mu.Unlock()
+	if shown {
+		return false
+	}
+	park()
+	return true
 }
 
 // HideWindow puts tab's window back just below the screen, where the browser keeps it.
@@ -147,17 +180,15 @@ func (m *Machine) parkWindows(p *process) {
 		case <-tick.C:
 		case <-opened:
 		}
-		m.mu.Lock()
-		shown := p.shown > 0
-		m.mu.Unlock()
-		if shown {
+		looked := m.keeperLook(p, func() {
+			c, cancel := context.WithTimeout(ctx, keepEvery)
+			parkPageWindows(c, placed)
+			cancel()
+		})
+		if !looked {
 			// The person's window: HideWindow puts it back, and the next look the rest.
 			clear(placed)
-			continue
 		}
-		c, cancel := context.WithTimeout(ctx, keepEvery)
-		parkPageWindows(c, placed)
-		cancel()
 	}
 }
 

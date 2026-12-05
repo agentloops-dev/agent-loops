@@ -118,13 +118,20 @@ func (d *Daemon) showHandOffWindow(agent, request wire.UUID) (string, bool) {
 // only the app in front give the front away, so the Mac app, which the person just used,
 // brings the browser to the front itself.
 func (d *Daemon) showRealWindow(agent, request wire.UUID, mustFront bool) (string, int, bool) {
-	if d.browser == nil || !d.desktopControlAvailable() {
+	// Each way the window stays below the screen says why in the log (#8482): the person
+	// sees only that it did not come.
+	if d.browser == nil {
+		return "", 0, false
+	}
+	if !d.desktopControlAvailable() {
+		log.Printf("browser: the window stays below the screen: agents-drive is not beside agentsd, so nothing can bring it to the front")
 		return "", 0, false
 	}
 	held := d.holdsScreen(agent)
 	if !held {
 		if _, err := d.leaseResource(agent, screenNowArgs); err != nil || !d.holdsScreen(agent) {
 			// Another agent has the screen: the person gets the screencast.
+			log.Printf("browser: the window stays below the screen: the screen lease is not free (%v); the card has Open the page", err)
 			return "", 0, false
 		}
 	}
@@ -140,6 +147,7 @@ func (d *Daemon) showRealWindow(agent, request wire.UUID, mustFront bool) (strin
 	defer cancel()
 	browserPID, err := showBrowserWindow(d, ctx, tab)
 	if err != nil {
+		log.Printf("browser: the window stays below the screen: couldn't move it onto the screen: %v", err)
 		letGo()
 		return "", 0, false
 	}
