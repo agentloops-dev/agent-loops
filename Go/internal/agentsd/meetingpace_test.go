@@ -85,8 +85,11 @@ func (f *meetingForge) CreateIssue(_ context.Context, repo, _, body string, _ []
 func (f *meetingForge) Search(_ context.Context, repos []string, sf githubmcp.SearchFilter, _ string, _ int) (githubmcp.SearchPage, error) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
-	f.searches++
 	marker, _, _ := strings.Cut(sf.Query, " ")
+	if !strings.HasPrefix(marker, "MeetingAction") {
+		return githubmcp.SearchPage{}, nil // the daemon's own reads of the folder, which this test does not count
+	}
+	f.searches++
 	page := githubmcp.SearchPage{}
 	for n, body := range f.bodies {
 		if strings.HasSuffix(body, marker) {
