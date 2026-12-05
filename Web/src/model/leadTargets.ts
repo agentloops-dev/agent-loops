@@ -2,6 +2,7 @@
 // the words and the states of a lead card, the issue lead of each member of a lane, and the
 // members that left a lane since the last read. Behind the person's `lane-leads` flag (#6254).
 import type { AgentState, LeadTarget, UUID, WorkLaneIssue, WorkLead, WorkLeadAnswer, WorkLeadClaim, WorkStartLead } from "../protocol/generated";
+import { agoWords } from "./activity";
 import { leadWords } from "./epicPlan";
 import { routeHash } from "../route";
 import { shortRef } from "./work";
@@ -107,9 +108,21 @@ export const confirmNote = "The other session stays open.";
 export const confirmWords = "Confirm existing lead";
 export const confirmingWords = "Confirming…";
 export const confirmFailedWords = (problem: string) => `Could not confirm the lead. ${problem}`;
-/** "Open session on Mac Studio"; with the chat's title when two claims are on one machine, so the links differ. */
-export const openClaimWords = (machine: string, title?: string) =>
-  title?.trim() ? `Open “${title.trim()}” on ${machine}` : `Open session on ${machine}`;
+/** When a claim's session started and last did anything (#8447): what tells two claims apart when their chats have
+ *  the same title on one machine. */
+export interface ClaimTimes { startedAt: Date; activeAt: Date }
+
+/** "started 3 hours ago · last activity 12 minutes ago". */
+export function claimTimesWords(times: ClaimTimes, now = new Date()): string {
+  return `started ${agoWords(times.startedAt, now)} · last activity ${agoWords(times.activeAt, now)}`;
+}
+
+/** "Open session on Mac Studio"; with the chat's title, and when it started and last did anything, when two claims are
+ *  on one machine, so the links differ (#8447). */
+export function openClaimWords(machine: string, title?: string, times?: ClaimTimes, now = new Date()): string {
+  const open = title?.trim() ? `Open “${title.trim()}” on ${machine}` : `Open session on ${machine}`;
+  return times ? `${open}, ${claimTimesWords(times, now)}` : open;
+}
 
 /** A claim's state in words: the chat's own when this page has it, else the lead record's. */
 export function claimStateWords(claim: WorkLeadClaim, chat: AgentState | undefined): string {
@@ -117,11 +130,13 @@ export function claimStateWords(claim: WorkLeadClaim, chat: AgentState | undefin
   return claim.state === "active" ? "working" : claim.state === "ended" ? "ended" : "queued";
 }
 
-/** "Mac Studio · working": one session that claims an issue; "“Fix the build” · Mac Studio · working" with the chat's
- *  title, when two claims are on one machine. */
-export function claimLine(claim: WorkLeadClaim, machine: string | undefined, chat: AgentState | undefined, title?: string): string {
+/** "Mac Studio · working": one session that claims an issue; "“Fix the build” · Mac Studio · working · started 3 hours
+ *  ago · last activity 12 minutes ago" with the chat's title and times, when two claims are on one machine (#8447). */
+export function claimLine(claim: WorkLeadClaim, machine: string | undefined, chat: AgentState | undefined, title?: string,
+  times?: ClaimTimes, now = new Date()): string {
   const named = title?.trim() ? `“${title.trim()}” · ` : "";
-  return `${named}${machine ?? "Another machine"} · ${claimStateWords(claim, chat)}`;
+  const when = times ? ` · ${claimTimesWords(times, now)}` : "";
+  return `${named}${machine ?? "Another machine"} · ${claimStateWords(claim, chat)}${when}`;
 }
 
 /** The sessions that claim an issue: its lead and the claims another lead already took (#8108). Empty when one

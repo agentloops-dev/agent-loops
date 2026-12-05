@@ -86,6 +86,18 @@ test("a claim says its machine and state (#8107)", () => {
   assert.equal(m.openClaimWords("Mac Studio", " "), "Open session on Mac Studio");
 });
 
+test("two claims with one title on one machine say when each started and last did anything (#8447)", () => {
+  const now = new Date(Date.UTC(2026, 11, 4, 12));
+  const times = { startedAt: new Date(now.getTime() - 3 * 3_600_000), activeAt: new Date(now.getTime() - 12 * 60_000) };
+  assert.equal(m.claimTimesWords(times, now), "started 3 hours ago · last activity 12 minutes ago");
+  assert.equal(m.claimLine(lead("active"), "Mac Studio", "running", "Legacy lead", times, now),
+    "“Legacy lead” · Mac Studio · working · started 3 hours ago · last activity 12 minutes ago");
+  const fresh = { startedAt: new Date(now.getTime() - 61 * 60_000), activeAt: new Date(now.getTime() - 10_000) };
+  assert.equal(m.openClaimWords("Mac Studio", "Legacy lead", fresh, now),
+    "Open “Legacy lead” on Mac Studio, started 1 hour ago · last activity just now");
+  assert.notEqual(m.openClaimWords("Mac Studio", "Legacy lead", times, now), m.openClaimWords("Mac Studio", "Legacy lead", fresh, now));
+});
+
 test("a lead target's name and the Work place it opens (#8107)", () => {
   assert.equal(m.leadTargetName({ kind: "issue", ref: "github:issue:acme/app#12" }), "#12");
   assert.equal(m.leadTargetName({ kind: "lane", ref: "github:lane:acme/app#session-coordination" }), "session-coordination");
