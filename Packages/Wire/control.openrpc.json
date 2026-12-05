@@ -260,6 +260,27 @@
       }
     },
     {
+      "name": "artifacts/search",
+      "x-capability": "artifacts.search/1",
+      "description": "Search a project's artifacts by their name and the text of their head's text files, best first (#5961): a full-text index derived from the store.",
+      "paramStructure": "by-name",
+      "params": [
+        {
+          "name": "params",
+          "required": true,
+          "schema": {
+            "$ref": "schema/artifacts.schema.json#/definitions/ArtifactSearchAsk"
+          }
+        }
+      ],
+      "result": {
+        "name": "result",
+        "schema": {
+          "$ref": "schema/artifacts.schema.json#/definitions/ArtifactListPage"
+        }
+      }
+    },
+    {
       "name": "artifacts/setPolicy",
       "tags": [{"name": "web"}],
       "x-capability": "artifacts.policy/1",
@@ -801,6 +822,43 @@
           "$ref": "schema/workflows.schema.json#/definitions/BusSubscribed"
         }
       }
+    },
+    {
+      "name": "bus/want",
+      "x-capability": "events.relay/1",
+      "description": "A machine, on its channel 0 (#8311, spec 8311-forge-events-on-every-machine): the polls it cannot make itself, as its server wants a sign-in here, for another machine of the person to make. It stands by on each, never takes its lease, and is told who holds it. The control plane passes the wants on (bus/wanted) and delivers the events of each poll to the machines that want it (bus/deliver).",
+      "paramStructure": "by-name",
+      "params": [
+        {
+          "name": "params",
+          "required": true,
+          "schema": {
+            "$ref": "schema/workflows.schema.json#/definitions/BusWant"
+          }
+        }
+      ],
+      "result": {
+        "name": "result",
+        "schema": {
+          "$ref": "schema/workflows.schema.json#/definitions/BusWantAnswer"
+        }
+      }
+    },
+    {
+      "name": "bus/wanted",
+      "x-capability": "events.relay/1",
+      "description": "To a machine, on its channel 0, which only the control plane writes (#8311): every poll the person's other machines want (bus/want), in place of the list before. A machine with a folder of the same project and a server of the same name polls it, as for a wait of its own.",
+      "x-notification": true,
+      "paramStructure": "by-name",
+      "params": [
+        {
+          "name": "params",
+          "required": true,
+          "schema": {
+            "$ref": "schema/workflows.schema.json#/definitions/BusWanted"
+          }
+        }
+      ]
     },
     {
       "name": "clients/announce",
@@ -4153,7 +4211,7 @@
           "name": "web"
         }
       ],
-      "description": "Read a machine group and one page of its members.",
+      "description": "Read a machine group and one page of its members, with every member's install state counted; install and search filter the members before they are paged (#8128).",
       "paramStructure": "by-name",
       "params": [
         {
@@ -6975,6 +7033,32 @@
         "name": "result",
         "schema": {
           "$ref": "schema/reports.schema.json#/definitions/ReportScopes"
+        }
+      }
+    },
+    {
+      "name": "reports/sendStoreSizes",
+      "x-capability": "stores.client-sizes/1",
+      "description": "A client's measurement of its own stores (#7204), kept for the caller only, one record a person with each client store's last measurement. reports/storeSizes answers the client stores with the caller's. A store not in the catalogue is refused.",
+      "tags": [
+        {
+          "name": "web"
+        }
+      ],
+      "paramStructure": "by-name",
+      "params": [
+        {
+          "name": "params",
+          "required": true,
+          "schema": {
+            "$ref": "schema/reports.schema.json#/definitions/ClientStoreSizes"
+          }
+        }
+      ],
+      "result": {
+        "name": "result",
+        "schema": {
+          "$ref": "schema/core.schema.json#/definitions/Empty"
         }
       }
     },

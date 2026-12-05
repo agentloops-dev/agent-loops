@@ -4,7 +4,7 @@ import assert from "node:assert/strict";
 import { load } from "./load.mjs";
 
 const { goalRecord } = await load("src/views/WorkGoalStrip.tsx");
-const { laneRecord } = await load("src/views/WorkLaneBoard.tsx");
+const { laneRecord, readLaneItem, rememberLeads } = await load("src/views/WorkLaneBoard.tsx");
 const { planningLinks } = await load("src/views/WorkPlanningSplit.tsx");
 
 test("a goal shows its outcome, document and open issues in the order the host gave", () => {
@@ -44,4 +44,21 @@ test("a relative link in a goal's or lane's document is read against its path (#
   const record = goalRecord({ ref: "g", title: "Ship", done: 0, total: 0, open: 0, blocked: 0, unresolved: 0, status: "noIssues",
     docRef: "github:doc:example/shop#docs/goals/ship.md" });
   assert.equal(record.docRef, "github:doc:example/shop#docs/goals/ship.md");
+});
+
+test("a paged lane names departed issues with leads and clears the note when they return", () => {
+  const issue = { ref: "github:issue:o/r#1", title: "First", lead: { state: "active" } };
+  const later = { ref: "github:issue:o/r#51", title: "Later", lead: { state: "queued" } };
+  const noLead = { ref: "github:issue:o/r#52", title: "No lead" };
+  const lane = { ref: "l", issues: [issue], page: { total: 100 } };
+  const first = readLaneItem(lane, "host");
+  rememberLeads(first.tracked, [later, noLead]);
+  assert.deepEqual([...first.tracked.keys()], [issue.ref, later.ref]);
+
+  const moved = readLaneItem({ ...lane, issues: [], missingMembers: [] }, "host", false, first);
+  assert.deepEqual(moved.left, []);
+  const departed = readLaneItem({ ...lane, issues: [], missingMembers: [issue.ref, later.ref] }, "host", false, moved);
+  assert.deepEqual(departed.left.map((member) => member.title), ["First", "Later"]);
+  const returned = readLaneItem({ ...lane, issues: [], missingMembers: [issue.ref] }, "host", false, departed);
+  assert.deepEqual(returned.left.map((member) => member.ref), [issue.ref]);
 });

@@ -214,7 +214,7 @@
   {
     "name": "manage_connectors",
     "title": "This folder's connectors",
-    "description": "This folder's connectors: the MCP servers in its .agents/mcp.json, which every folder of the project shares through Git. list gives each server's name, whether it waits for the person's approval, and the secrets it names that this machine does not have. A server added or changed in .agents/mcp.json (by you, in a pull request, or by anyone) does not start until the person approves it in Project Settings ▸ Agent Configuration ▸ Connectors. approve with its name asks them with a Needs you card on their Mac, phone and web page, which names the server and this session; the server is approved only when they approve it there, and only as the entry was when you asked. When the answer says to wait, wait with wait_for_event on the request it names, then call approve again. Ask only for a server that the person or your task asked for, and say in your reply why it is needed.",
+    "description": "This folder's connectors: the MCP servers in its .agents/mcp.json, which every folder of the project shares through Git. list gives each server's name, whether it waits for the person's approval, the secrets it names that this machine does not have, and, for a forge, what is left of each of its API rate limits as its newest event poll heard it (\"API budget graphql: 900 of 5000 left, full again in 12 min\"). A server added or changed in .agents/mcp.json (by you, in a pull request, or by anyone) does not start until the person approves it in Project Settings ▸ Agent Configuration ▸ Connectors. approve with its name asks them with a Needs you card on their Mac, phone and web page, which names the server and this session; the server is approved only when they approve it there, and only as the entry was when you asked. When the answer says to wait, wait with wait_for_event on the request it names, then call approve again. Ask only for a server that the person or your task asked for, and say in your reply why it is needed.",
     "inputSchema": {
       "type": "object",
       "properties": {
@@ -302,6 +302,32 @@
     },
     "name": "ask_question",
     "title": "Ask the person a question"
+  },
+  {
+    "description": "Ask me for help when you are blocked: you tried the ways forward you have, and the work cannot continue until a person helps. It puts one card in Needs you, linked to this conversation, with the blocker and the help you need, on every device I use. The card stays until I answer, also after your turn ends; my reply comes to this conversation and you continue. You can ask for help to find out what is wrong when you cannot name a fix.\n\nDo not call it only because one attempt failed: try the other ways first. For a specific choice that is mine, use ask_question; to tell me that something happened, use notify. The call waits up to 45 seconds, as ask_question does; if I have not answered by then, end your turn, and you are started again with my reply. A second call with the same blocker and help makes no second card. Do not ask again.",
+    "inputSchema": {
+      "properties": {
+        "blocker": {
+          "description": "What stops the work, in plain words: what you tried and what happened.",
+          "type": "string"
+        },
+        "description": {
+          "description": "Why you are making this call, in one short sentence for the person.",
+          "type": "string"
+        },
+        "help_needed": {
+          "description": "What you need the person to do or tell you. This can be help to find out what is wrong.",
+          "type": "string"
+        }
+      },
+      "required": [
+        "blocker",
+        "help_needed"
+      ],
+      "type": "object"
+    },
+    "name": "need_user_help",
+    "title": "Ask the person for help when blocked"
   },
   {
     "description": "Ask me for one secret, such as an API key or a token, when you need it and it is not set. Call list_secrets first: when I have given it already, use it, and do not ask again. I type it into a masked field; it is saved to my secrets file on this machine, and you get its name and where it is, never the value. Never ask for a secret with ask_question or in your reply: what is typed there goes into the chat.\n\nThe call waits up to 45 seconds, as ask_question does; if I have not answered by then, end your turn, and you are started again when I save it or say no. Do not ask again.\n\nUse the secret without printing it: never echo, cat or log it, and never write it into a file in the folder.",
@@ -445,6 +471,10 @@
         },
         "model": {
           "description": "Optional. The model, as a workflow's `model:`. One the runtime does not offer is refused, naming the ones it does.",
+          "type": "string"
+        },
+        "os": {
+          "description": "Optional, with machine \"auto\" only. The operating system the machine must run: darwin, linux or windows (macos is darwin). Leave it out for any. When no machine with this project runs it, nothing starts and the answer names the ones that do.",
           "type": "string"
         },
         "permission_mode": {
@@ -819,7 +849,7 @@
     "title": "Read another session's history"
   },
   {
-    "description": "Say something to another session in this project, on this machine or another of the person's, which it reads as a prompt marked as yours, not the person's; the person sees it in that chat too. A session that is working gets it after its turn; one that is done or asking to be archived is woken by it, within the folder's running limit for sessions started by sessions; one that is stopped waits until it is next started. It never answers a question that session is waiting on. A session that another session started takes messages only from that session: send to its starter instead. A reply comes back the same way, as a message to you. You may have one message waiting for a given session at a time. While it is queued, a second send is refused; pass replace: true to swap the waiting text and keep its place, or take it back with cancel_message. list_sessions and read_session say when your message waits, with its text. Limits: 4000 characters and 30 new messages an hour. Replace and cancel do not count towards the hour.",
+    "description": "Say something to another session in this project, on this machine or another of the person's, which it reads as a prompt marked as yours, not the person's; the person sees it in that chat too. A session that is working gets it after its turn; one that is done or asking to be archived is woken by it, within the folder's running limit for sessions started by sessions; one that is stopped waits until it is next started. It never answers a question that session is waiting on. A session that another session started takes messages only from that session: send to its starter instead. A reply comes back the same way, as a message to you. An acknowledgement (\"thanks, I will wait\") needs no message: send one only when there is something to say. You may have one message waiting for a given session at a time. While it is queued, a second send is refused; pass replace: true to swap the waiting text and keep its place, or take it back with cancel_message. list_sessions and read_session say when your message waits, with its text. Limits: 4000 characters and 30 new messages an hour. Replacing a waiting message and cancel do not count towards the hour.",
     "inputSchema": {
       "properties": {
         "description": {
@@ -831,7 +861,7 @@
           "type": "string"
         },
         "replace": {
-          "description": "When true, swap the text of the message you already have waiting for that session, and keep its place. Refused when nothing is waiting.",
+          "description": "When true, swap the text of the message you already have waiting for that session, and keep its place. When nothing is waiting, it is sent as a new message.",
           "type": "boolean"
         },
         "to": {

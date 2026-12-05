@@ -16,6 +16,14 @@ test("project settings: the Helpers line says running, queued and total from pol
   assert.equal(p.helpersNow({ running: 4, queued: 2, notArchived: 9 }), "4 running, 2 queued, 9 in total");
 });
 
+test("project settings: once the project shares its limits, the Helpers line says the project's (#8321)", () => {
+  const folder = { helperLimits: { running: 10, queued: 5, agentsMayArchive: false } };
+  assert.equal(p.helpersNow(p.helpersOf({ folder })), "10 running, 5 queued, 5 in total");
+  const shared = p.helpersOf({ folder, projectLimits: { working: 3, total: 40, pending: 20 } });
+  assert.equal(p.helpersNow(shared), "3 running, 20 queued, 40 in total");
+  assert.equal(shared.agentsMayArchive, false);
+});
+
 test("project settings: the disk menus offer a number set by hand", () => {
   assert.deepEqual(p.diskChoices([5, 10, 20], 15), [5, 10, 15, 20]);
   assert.deepEqual(p.withDiskLine({ lowPercent: 50 }, "lowPercent", 20, 20), {});

@@ -83,57 +83,10 @@ func newEventsServer(t *testing.T) *eventsServer {
 			}
 			result = s.listResult()
 		case "events/poll":
-			var p struct {
-				Name   string  `json:"name"`
-				Cursor *string `json:"cursor"`
-			}
-			check(t, json.Unmarshal(m.Params, &p))
-			s.mu.Lock()
-			cursor := ""
-			if p.Cursor != nil {
-				cursor = *p.Cursor
-			}
-			s.polls = append(s.polls, cursor)
-			if cursor == "c1" && s.refused {
-				s.mu.Unlock()
-				w.Header().Set("Content-Type", "application/json")
-				check(t, json.NewEncoder(w).Encode(map[string]any{"jsonrpc": "2.0", "id": *m.ID, "error": map[string]any{
-					"code": -32012, "message": "this token may not read alexec/Agents", "data": map[string]any{"reason": "no access"}}}))
+			var ok bool
+			if result, ok = s.poll(t, w, *m.ID, m.Params); !ok {
 				return
 			}
-			if cursor == "c1" && s.internal > 0 {
-				s.internal--
-				s.mu.Unlock()
-				w.Header().Set("Content-Type", "application/json")
-				check(t, json.NewEncoder(w).Encode(map[string]any{"jsonrpc": "2.0", "id": *m.ID, "error": map[string]any{
-					"code": -32603, "message": "dial tcp: lookup api.github.com: no such host"}}))
-				return
-			}
-			if cursor == "c1" && s.notConnected > 0 {
-				s.notConnected--
-				s.mu.Unlock()
-				w.Header().Set("Content-Type", "application/json")
-				check(t, json.NewEncoder(w).Encode(map[string]any{"jsonrpc": "2.0", "id": *m.ID, "error": map[string]any{
-					"code": -32012, "message": "GitHub is not connected, or its sign-in ended", "data": map[string]any{"reason": "not connected"}}}))
-				return
-			}
-			events := []map[string]any{}
-			next := "c1"
-			truncated := false
-			switch {
-			case cursor == "":
-				// The first poll: what came before it is never raised.
-				events = []map[string]any{{"eventId": "before", "name": "pr.merged", "data": map[string]any{}}}
-			case s.byCursor[cursor] != nil:
-				events, next = s.byCursor[cursor], cursor
-			case len(s.queued) > 0:
-				events, truncated, next = s.queued, s.truncated, "c2"
-				s.queued, s.truncated = nil, false
-			default:
-				next = cursor
-			}
-			s.mu.Unlock()
-			result = map[string]any{"events": events, "cursor": next, "truncated": truncated, "hasMore": false, "nextPollMs": 10}
 		default:
 			result = map[string]any{}
 		}
@@ -143,6 +96,71 @@ func newEventsServer(t *testing.T) *eventsServer {
 	}))
 	t.Cleanup(s.Close)
 	return s
+}
+
+// poll answers events/poll. It writes an error answer itself, or hangs up when the server
+// is down, and then says false.
+func (s *eventsServer) poll(t *testing.T, w http.ResponseWriter, id int, params json.RawMessage) (any, bool) {
+	var p struct {
+		Name   string  `json:"name"`
+		Cursor *string `json:"cursor"`
+	}
+	check(t, json.Unmarshal(params, &p))
+	s.mu.Lock()
+	// A poll that passed dropIfDown before the server went down must not take what
+	// was queued while it was down: check again under the lock that guards queued
+	// (#6992).
+	if s.down {
+		s.downHits++
+		s.mu.Unlock()
+		hangUp(w)
+		return nil, false
+	}
+	cursor := ""
+	if p.Cursor != nil {
+		cursor = *p.Cursor
+	}
+	s.polls = append(s.polls, cursor)
+	if cursor == "c1" && s.refused {
+		s.mu.Unlock()
+		w.Header().Set("Content-Type", "application/json")
+		check(t, json.NewEncoder(w).Encode(map[string]any{"jsonrpc": "2.0", "id": id, "error": map[string]any{
+			"code": -32012, "message": "this token may not read alexec/Agents", "data": map[string]any{"reason": "no access"}}}))
+		return nil, false
+	}
+	if cursor == "c1" && s.internal > 0 {
+		s.internal--
+		s.mu.Unlock()
+		w.Header().Set("Content-Type", "application/json")
+		check(t, json.NewEncoder(w).Encode(map[string]any{"jsonrpc": "2.0", "id": id, "error": map[string]any{
+			"code": -32603, "message": "dial tcp: lookup api.github.com: no such host"}}))
+		return nil, false
+	}
+	if cursor == "c1" && s.notConnected > 0 {
+		s.notConnected--
+		s.mu.Unlock()
+		w.Header().Set("Content-Type", "application/json")
+		check(t, json.NewEncoder(w).Encode(map[string]any{"jsonrpc": "2.0", "id": id, "error": map[string]any{
+			"code": -32012, "message": "GitHub is not connected, or its sign-in ended", "data": map[string]any{"reason": "not connected"}}}))
+		return nil, false
+	}
+	events := []map[string]any{}
+	next := "c1"
+	truncated := false
+	switch {
+	case cursor == "":
+		// The first poll: what came before it is never raised.
+		events = []map[string]any{{"eventId": "before", "name": "pr.merged", "data": map[string]any{}}}
+	case s.byCursor[cursor] != nil:
+		events, next = s.byCursor[cursor], cursor
+	case len(s.queued) > 0:
+		events, truncated, next = s.queued, s.truncated, "c2"
+		s.queued, s.truncated = nil, false
+	default:
+		next = cursor
+	}
+	s.mu.Unlock()
+	return map[string]any{"events": events, "cursor": next, "truncated": truncated, "hasMore": false, "nextPollMs": 10}, true
 }
 
 // listResult is events/list's answer: pr.merged, with props as its arguments, and more.
@@ -186,10 +204,15 @@ func (s *eventsServer) dropIfDown(w http.ResponseWriter) bool {
 	if !down {
 		return false
 	}
+	hangUp(w)
+	return true
+}
+
+// hangUp closes the request's connection with no answer.
+func hangUp(w http.ResponseWriter) {
 	if conn, _, err := w.(http.Hijacker).Hijack(); err == nil {
 		_ = conn.Close()
 	}
-	return true
 }
 
 func (s *eventsServer) polled(cursor string) bool {

@@ -18,6 +18,19 @@ const pr = (n, { outcome, failed, at = 0, sessions = [] } = {}) => ({
 const rollup = (n, usd = 0, parts = []) => ({ node: issue(n), own: cost(0), total: cost(usd), waste: cost(0), unlinked: cost(0),
   prsMerged: 0, prsClosed: 0, prsReverted: 0, failedChecks: 0, parts });
 
+test("a plan of 100 children reads their lineage in one call", async () => {
+  const nodes = Array.from({ length: 100 }, (_, i) => issue(i + 1));
+  const children = nodes.map((_, i) => ({ cost: rollup(i + 1), links: [] }));
+  const calls = [];
+  const link = { call: async (...args) => {
+    calls.push(args);
+    return { children };
+  } };
+  const result = await p.readPlanLineage(link, nodes, "host", () => true);
+  assert.deepEqual(calls, [["lineage/plan", { nodes }, "host"]]);
+  assert.deepEqual(result, children.map(({ cost, links }) => ({ ref: cost.node.ref, cost, links })));
+});
+
 test("an issue with sub-issues or labelled epic has a plan", () => {
   assert.equal(p.hasPlan(item(1)), false);
   assert.equal(p.hasPlan(item(1, "open", { progress: { done: 0, total: 2 } })), true);

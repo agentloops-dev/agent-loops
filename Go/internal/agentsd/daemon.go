@@ -21,6 +21,13 @@ import (
 
 // Daemon is one host: its root, the clients connected to it, and what it serves them.
 type Daemon struct {
+	// turnGoesRunning, when set, runs as a turn is about to go running, after its last look
+	// for a stop: a test's archive in that window (#8388).
+	turnGoesRunning func(wire.UUID)
+	// docsFileSearched, when set, runs as docs/search opens a doc file: a test counts the
+	// reads (#7079).
+	docsFileSearched func(path string)
+
 	// assessMu guards the files of the assessments (assessmentFiles).
 	assessMu sync.Mutex
 

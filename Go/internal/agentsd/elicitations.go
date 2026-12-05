@@ -100,19 +100,34 @@ func (l *live) Elicitation(ctx context.Context, params json.RawMessage) (string,
 // down, or ctx: the runtime's own questions are held so.
 func (l *live) holdForm(ctx context.Context, req wire.ElicitationRequest) elicitationReply {
 	d := l.d
+	// The hold is one of the host's jobs (#7179): the runtime's call comes on a goroutine of
+	// the connection's, and when the runtime goes at Shutdown the branch below writes the
+	// request and the chat into the root. Shutdown waits for it, so nothing writes there
+	// after Shutdown returns. Once the host is going, no form is shown.
+	n, ok := d.enterJobAt("held form", callerSite(0))
+	if !ok {
+		return cancelled()
+	}
+	defer d.leaveJob(n)
 	pe := l.showForm(req)
 	select {
 	case r := <-pe.reply:
 		return r
-	case <-ctx.Done():
-		// The runtime went (closeQuestionsOfAGoneRuntime): nothing to say to it.
-		if l.take(req.ID) != nil {
-			d.endRequest(req.ID, wire.RequestStateDropped, nil, wire.RequestEndedWhyAskerEnded, nil)
-			d.record(l.id, wire.TranscriptEntryKind{RuntimeNote: &wire.TranscriptEntryKindRuntimeNote{Value: questionWentUnanswered}})
-			d.formDown(l.id, req.ID)
+	case <-d.hostCtx().Done():
+		// The host goes and the runtime's call is still held: the job ends, and the
+		// request stays open on disk, as when the host went with it held.
+		if ctx.Err() == nil {
+			return cancelled()
 		}
-		return cancelled()
+	case <-ctx.Done():
 	}
+	// The runtime went (closeQuestionsOfAGoneRuntime): nothing to say to it.
+	if l.take(req.ID) != nil {
+		d.endRequest(req.ID, wire.RequestStateDropped, nil, wire.RequestEndedWhyAskerEnded, nil)
+		d.record(l.id, wire.TranscriptEntryKind{RuntimeNote: &wire.TranscriptEntryKindRuntimeNote{Value: questionWentUnanswered}})
+		d.formDown(l.id, req.ID)
+	}
+	return cancelled()
 }
 
 // showForm puts a form in front of the person, on every client.
@@ -134,6 +149,7 @@ func (l *live) showForm(req wire.ElicitationRequest) *pendingElicitation {
 		d.holdFormRequest(r.ID)
 		opened = &c
 	}
+	early := req.ElicitationID != nil && l.takeCompletedEarly(*req.ElicitationID)
 	l.mu.Unlock()
 	if opened != nil {
 		d.requestOpened(*opened)
@@ -141,7 +157,27 @@ func (l *live) showForm(req wire.ElicitationRequest) *pendingElicitation {
 	Broadcast(d, wire.NotifyAgentElicitation, wire.ElicitationNotification{AgentID: l.id, RequestID: req.ID, Request: &req})
 	d.raiseAgentEvent("agent.asked_form", l.id, "is asking for a form to be filled in.", nil)
 	d.reconsider()
+	if early {
+		// The runtime took it down before it was held (#6832): down now, as if it came after.
+		l.ElicitationComplete(*req.ElicitationID)
+	}
 	return pe
+}
+
+// completedEarlyMost bounds live.completedEarly: an id stays only until its form is asked,
+// and a runtime that takes down forms it never asked must not grow it.
+const completedEarlyMost = 16
+
+// takeCompletedEarly says whether the runtime took this form down before it was held, and
+// forgets that it did. l.mu is held.
+func (l *live) takeCompletedEarly(elicitationID string) bool {
+	for i, id := range l.completedEarly {
+		if id == elicitationID {
+			l.completedEarly = append(l.completedEarly[:i], l.completedEarly[i+1:]...)
+			return true
+		}
+	}
+	return false
 }
 
 // holdAskedForm is ask_question's form: held until until (formHoldLimit after the call
@@ -213,6 +249,13 @@ func (l *live) ElicitationComplete(elicitationID string) {
 		if pe.req.ElicitationID != nil && *pe.req.ElicitationID == elicitationID {
 			ids = append(ids, id)
 		}
+	}
+	if len(ids) == 0 {
+		// Not held yet (#6832): the complete passed its create, which showForm finishes.
+		if len(l.completedEarly) == completedEarlyMost {
+			l.completedEarly = l.completedEarly[1:]
+		}
+		l.completedEarly = append(l.completedEarly, elicitationID)
 	}
 	l.mu.Unlock()
 	for _, id := range ids {
@@ -494,5 +537,5 @@ func declinedFormWords(req wire.ElicitationRequest, reason string) string {
 // (AgentState's permissionAsked and permissionAnswered). The test and the move are one
 // change: a turn's end between them would be undone (#6367).
 func (d *Daemon) moveIf(id wire.UUID, from, to wire.AgentState) {
-	d.moveState(id, to, false, &from)
+	d.moveState(id, to, &from)
 }

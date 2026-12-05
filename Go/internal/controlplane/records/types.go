@@ -167,9 +167,36 @@ type MachineRecord struct {
 	Roles       []string
 	Group       *string
 	Environment *wire.MachineEnvironment
-	Extra       Extra
+	// Its os and arch as its host said them (#8195); nil from a host that never did. Read
+	// them with OSArch, which falls back to Platform.
+	OS    *wire.MachineOS
+	Arch  *wire.MachineArch
+	Extra Extra
 	// oldLends marks obsolete credential settings to remove at startup.
 	oldLends bool
+}
+
+// OSArch is the machine's os and arch (#8195): what its host said, else what its platform
+// says, so a record from before #8195 needs no rewrite. "" is not known.
+func (h MachineRecord) OSArch() (string, string) {
+	os, arch := wire.MachineOSArch(h.OS, h.Arch, h.Platform)
+	return string(os), string(arch)
+}
+
+// SetOSArch keeps the os and arch a host said, in their normal form; nil when it said none
+// or one not known.
+func (h *MachineRecord) SetOSArch(os *wire.MachineOS, arch *wire.MachineArch) {
+	h.OS, h.Arch = nil, nil
+	if os != nil {
+		if v := wire.MachineOS(wire.NormalOS(string(*os))); v != "" {
+			h.OS = &v
+		}
+	}
+	if arch != nil {
+		if v := wire.MachineArch(wire.NormalArch(string(*arch))); v != "" {
+			h.Arch = &v
+		}
+	}
 }
 
 // The roles of a machine (#6609, epic #6608).
@@ -184,6 +211,19 @@ func (h MachineRecord) HasRole(role string) bool {
 		return role == RoleAgents
 	}
 	return slices.Contains(h.Roles, role)
+}
+
+// SSHPublicKeyExtra is where a machine's record keeps the ssh public key of its last hello
+// (#8093).
+const SSHPublicKeyExtra = "sshPublicKey"
+
+// SSHPublicKey is the ssh public key the machine said in its last hello, or "" (#8093).
+func (h MachineRecord) SSHPublicKey() string {
+	var key string
+	if raw, ok := h.Extra[SSHPublicKeyExtra]; !ok || json.Unmarshal(raw, &key) != nil {
+		return ""
+	}
+	return key
 }
 
 // ControlOnly says the machine runs the control plane and no agents. Its host, when one
@@ -244,6 +284,8 @@ type hostJSON struct {
 	Roles       []string                 `json:"roles,omitempty"`
 	Group       *string                  `json:"group,omitempty"`
 	Environment *wire.MachineEnvironment `json:"environment,omitempty"`
+	OS          *wire.MachineOS          `json:"os,omitempty"`
+	Arch        *wire.MachineArch        `json:"arch,omitempty"`
 }
 
 // dialOut is MachineReach.dialOut: every host connects out now (058, T073); a record that
@@ -253,7 +295,7 @@ var dialOut = json.RawMessage(`{"dialOut":{}}`)
 func (h MachineRecord) MarshalJSON() ([]byte, error) {
 	return encodeKeeping(hostJSON{h.ID, h.Name, h.PublicKey, dialOut, h.Platform, h.Version, h.Installed, h.MachineID,
 		nil, h.Owner, h.Rev, h.Forgotten, h.ForgottenAt, h.KnownEpoch,
-		h.Workspace, h.Expires, h.Labels, NormalRoles(h.Roles), h.Group, h.Environment}, h.Extra)
+		h.Workspace, h.Expires, h.Labels, NormalRoles(h.Roles), h.Group, h.Environment, h.OS, h.Arch}, h.Extra)
 }
 
 func (h *MachineRecord) UnmarshalJSON(data []byte) error {
@@ -265,7 +307,7 @@ func (h *MachineRecord) UnmarshalJSON(data []byte) error {
 	_, oldSignIn := extra["signInFrom"]
 	delete(extra, "signInFrom")
 	*h = MachineRecord{j.ID, j.Name, j.PublicKey, j.Platform, j.Version, j.Installed, j.MachineID,
-		j.Owner, j.Rev, j.Forgotten, j.ForgottenAt, j.KnownEpoch, j.Workspace, j.Expires, j.Labels, j.Roles, j.Group, j.Environment, extra,
+		j.Owner, j.Rev, j.Forgotten, j.ForgottenAt, j.KnownEpoch, j.Workspace, j.Expires, j.Labels, j.Roles, j.Group, j.Environment, j.OS, j.Arch, extra,
 		j.GitFrom != nil || oldSignIn}
 	return nil
 }

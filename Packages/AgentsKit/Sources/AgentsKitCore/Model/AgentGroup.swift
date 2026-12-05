@@ -51,11 +51,15 @@ public enum AgentGroup: String, Codable, Hashable, Sendable, CaseIterable {
     /// pane say it, and most files shown ask nothing of the person.
     public init(for state: AgentState, report: WorkReport?, outcomeAsked: Bool,
                 waitingOnEvents: Bool = false, waitingForPerson: Bool = false,
-                endedReason: EndedReason? = nil, waitingForAllowance: Bool = false) {
+                endedReason: EndedReason? = nil, waitingForAllowance: Bool = false,
+                waitingForPlace: Bool = false) {
         // A wait only the connected person can settle (#3051) needs them too, as a
         // question does: review.requested or issue.assigned today.
         let wantsAnswer = report?.outcome.needsAPerson == true || waitingForPerson
         switch state {
+        // Its next turn waits for a place (#8418) and runs by itself when one is free,
+        // whatever the last turn said.
+        case .finished where waitingForPlace, .stopped where waitingForPlace: self = .waiting
         // Grouped with the working agents. No heading is added, renamed or removed
         // (FR-006, FR-023).
         case .starting: self = .running
@@ -65,8 +69,9 @@ public enum AgentGroup: String, Codable, Hashable, Sendable, CaseIterable {
             self = Self.settled(wantsAnswer || report == nil, report,
                                 waitingOnEvents: waitingOnEvents)
         case .running: self = .running
-        case .finished: self = Self.settled(wantsAnswer || (outcomeAsked && report == nil), report,
-                                            waitingOnEvents: waitingOnEvents)
+        case .finished:
+            self = Self.settled(wantsAnswer || Self.isMissingOutcome(report, asked: outcomeAsked), report,
+                                waitingOnEvents: waitingOnEvents)
         case .stopped where waitingForAllowance: self = .waiting
         // A spent allowance ended the session in an error. Keep deliberate stops Paused.
         case .stopped: self = [.cancelled, .stoppedByAgent, .stoppedByAdmin].contains(endedReason) ? .stopped : .needsAttention
@@ -75,6 +80,10 @@ public enum AgentGroup: String, Codable, Hashable, Sendable, CaseIterable {
         // anything, which is what Waiting means.
         case .queued: self = .waiting
         }
+    }
+
+    fileprivate static func isMissingOutcome(_ report: WorkReport?, asked: Bool) -> Bool {
+        asked && report == nil
     }
 
     /// A finished turn that asks something, or says nothing when asked, is not Done.
@@ -129,7 +138,8 @@ public extension Agent {
     func group() -> AgentGroup {
         AgentGroup(for: state, report: report, outcomeAsked: outcomeAsked,
                    waitingOnEvents: eventWait?.isOpen == true, waitingForPerson: isWaitingForPerson,
-                   endedReason: endedReason, waitingForAllowance: continueWhenBack != nil)
+                   endedReason: endedReason, waitingForAllowance: continueWhenBack != nil,
+                   waitingForPlace: isWaitingForPlace)
     }
 
     /// Whether only the connected person can carry this open wait on, given its filter
@@ -176,11 +186,9 @@ public extension Agent {
         return group == .needsAttention || group == .blocked
     }
 
-    /// A turn that ended cleanly, was asked how it went, and still said nothing.
-    ///
-    /// Not a completion — nothing vouched for it. It needs review even after being read.
+    /// A finished turn that was asked how it went and gave no report. It needs review.
     var endingIsUnaccountedFor: Bool {
-        state == .finished && endedReason == .endTurn && report == nil && outcomeAsked
+        state == .finished && AgentGroup.isMissingOutcome(report, asked: outcomeAsked)
     }
 
     /// The plan it is working to, if it still stands.

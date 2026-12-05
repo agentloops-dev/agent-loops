@@ -22,7 +22,7 @@ import { doneWords, forgeName, openOnWords, shortRef } from "../model/work";
 import { estimateRangeWords } from "../model/estimate";
 import {
   addChildRequest, blockedByRequest, blockerChoices, childLevels, estimateWords, leadWords, lineWords, markWords, moreWords, namesIssue,
-  phoneWords, planBar, planCostWords, planMark, planPR, planSessions, progressWords, queryRestWords, standingShown,
+  phoneWords, planBar, planCostWords, planMark, planPR, planSessions, progressWords, queryRestWords, readPlanLineage, standingShown,
   standingWords, startsFolded, stepTitle, stepWords, type PlanMark,
 } from "../model/epicPlan";
 import { isMenuKey, openContextMenu, type MenuItem } from "./ContextMenu";
@@ -102,14 +102,7 @@ export function WorkPlan({ store, host, lineageHost, detail, asked, estimates = 
       problem.value = null;
       keepWork("plan", node.ref, got);
       if (!lineageHost) { rollups.value = {}; links.value = {}; return; }
-      // Each child's cost and links: the links name a lane at once, the cost once it banked a turn.
-      const read = await Promise.all(got.children.map(async (c) => {
-        const [cost, walk] = await Promise.all([
-          store.link.call("lineage/cost", { node: c.item.node }, lineageHost).catch(() => undefined),
-          store.link.call("lineage/walk", { node: c.item.node }, lineageHost).catch(() => undefined),
-        ]);
-        return { ref: c.item.node.ref, cost, links: walk?.links ?? [] };
-      }));
+      const read = await readPlanLineage(store.link, got.children.map((c) => c.item.node), lineageHost, () => current);
       if (!current) return;
       rollups.value = Object.fromEntries(read.flatMap((r) => r.cost ? [[r.ref, r.cost]] : []));
       links.value = Object.fromEntries(read.map((r) => [r.ref, r.links]));

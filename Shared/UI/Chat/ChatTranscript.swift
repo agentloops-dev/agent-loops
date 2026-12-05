@@ -23,9 +23,6 @@ struct ChatTranscript: View {
     let entryCount: Int
     /// Whether the daemon is picking this conversation back up after a restart.
     let isComingBack: Bool
-    /// When the conversation last did anything (`AgentsModel.lastEntryAt`). Nil with no
-    /// page in hand: the agent's own last activity is said instead (#1564).
-    var lastEntryAt: Date? = nil
     /// Why the history did not load, or only partly, said at its top with Try Again (#400).
     var loadFailure: TranscriptLoadFailure? = nil
     /// The host's line for a chat whose start the 90-day or size trim took, drawn where the
@@ -622,13 +619,12 @@ struct ChatTranscript: View {
         }
     }
 
-    /// When the chat last did anything, for the line at its foot once it is quiet: none
-    /// while the agent is at work or coming back, where the foot says so already (#1564).
+    /// When the chat last did anything, for the line at its foot once it is quiet: the
+    /// moment its sidebar row says too (#8545). None while the agent is at work or coming
+    /// back, where the foot says so already (#1564). The quiet line takes the Now card's
+    /// place, never sits under it (#5033).
     private var quietSince: Date? {
-        guard !isComingBack, agent.state != .running, agent.state != .starting else { return nil }
-        // The quiet line takes the Now card's place, never sits under it (#5033).
-        guard !nowCard.isShown else { return nil }
-        return lastEntryAt ?? agent.lastActivityAt
+        ActivityWords.quietSince(agent, footTaken: isComingBack || nowCard.isShown)
     }
 
     /// Draw a let-go turn with its steps again: it fetches them as it is drawn.

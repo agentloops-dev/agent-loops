@@ -124,10 +124,16 @@ func (d *Daemon) raiseSignInCard(agent wire.UUID, runtimeID string) {
 	d.signInCards.raising[runtimeID] = true
 	d.headlessMu.Unlock()
 	d.goJob("sign-in card", func() {
+		var kept *headlessSignIn
 		defer func() {
 			d.headlessMu.Lock()
 			delete(d.signInCards.raising, runtimeID)
 			d.headlessMu.Unlock()
+			// Its code ran out before its card was kept: the expiry found no card to replace,
+			// or found this one while it was still being raised (#7989).
+			if kept != nil && kept.expired.Load() {
+				d.replaceExpiredSignInCard(kept.id, runtimeID)
+			}
 		}()
 		// A card left open by a restart: its sign-in is gone with the daemon.
 		for _, form := range d.lostForms("") {
@@ -144,7 +150,7 @@ func (d *Daemon) raiseSignInCard(agent wire.UUID, runtimeID string) {
 			}
 			d.formDown(c.agent, c.req)
 		}
-		step, err := d.startHeadlessSignIn(d.ctx, runtimeID)
+		step, run, err := d.runHeadlessSignIn(d.ctx, runtimeID)
 		if err != nil {
 			log.Printf("sign-in card: %s: %v", runtimeID, err)
 			return
@@ -164,6 +170,7 @@ func (d *Daemon) raiseSignInCard(agent wire.UUID, runtimeID string) {
 		}
 		d.signInCards.cards[req.ID] = signInCard{signInID: step.SignInID, agentID: agent}
 		d.headlessMu.Unlock()
+		kept = run
 		// Not held by a call: it is drawn as a lost form is (#4990), and answered the same way.
 		d.record(agent, wire.TranscriptEntryKind{ElicitationAsked: &wire.TranscriptEntryKindElicitationAsked{Value: req}})
 		opened := d.keepFormRequest(r)
@@ -224,23 +231,6 @@ func (d *Daemon) signInCardWords(runtimeID string, step wire.RuntimeSignInStep, 
 	return msg, mode
 }
 
-// serverName is this machine's name as the clients show it: its entry in the person's lock,
-// which they approved, else its host name, as it told the control plane when it joined.
-// Not ownName, which is the control plane's.
-func (d *Daemon) serverName() string {
-	if state, _ := d.heldLock(); state != nil {
-		if me := d.ownHostID(); me != "" {
-			for _, m := range state.Members(wire.LockEntryKindAddMachine) {
-				if m.ID == me && m.Name != "" {
-					return m.Name
-				}
-			}
-		}
-	}
-	name, _ := os.Hostname()
-	return name
-}
-
 // holdsForSignIn says whether the agent's turn waits for a sign-in on this server (#7609).
 // A server with no sign-in of its own for Claude, Codex or Grok starts the agent
 // all the same: its words stay in its queue, the first sign-in card shows on every client,
@@ -298,7 +288,7 @@ func signInEnded(f *sessionFailure) bool {
 
 // usesOwnSignIn reports whether the agent uses this server's own sign-in.
 func (d *Daemon) usesOwnSignIn(a *wire.Agent) bool {
-	if macToolsHome != "" || a.AccountID != nil {
+	if macToolsHome != "" || a.AccountID != nil || !headlessRuntimes[a.RuntimeID] {
 		return false
 	}
 	// Still signed out: Codex deletes its auth.json once its sign-in fails, so the next turn
@@ -372,7 +362,7 @@ func (d *Daemon) markSignedOut(runtimeID string, out bool) {
 		log.Printf("sign-in: %s signed out: %v", runtimeID, err)
 		return
 	}
-	// store-bounds: kind=key-value; count=3; age=until-deleted; applied=on write: one empty file each for Claude, Codex and Grok, removed on sign-in (#7472)
+	// store-bounds: kind=key-value; count=4; age=until-deleted; applied=on write: one file per runtime, including legacy OpenCode markers (#8486)
 	if err := os.WriteFile(file, nil, 0o600); err != nil {
 		log.Printf("sign-in: %s signed out: %v", runtimeID, err)
 	}

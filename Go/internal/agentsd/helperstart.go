@@ -43,11 +43,17 @@ func modeRank(m string) (int, bool) {
 	return r, ok
 }
 
+// noLooser says if a helper may run in mode wanted when its starter runs in limit. The
+// strictest modes (rank 0, such as plan) are never looser, also than a mode with no rank,
+// such as OpenCode's build (#7141); another mode with no rank must be the starter's own.
 func noLooser(wanted, limit string) bool {
 	if wanted == limit {
 		return true
 	}
 	w, ok1 := modeRank(wanted)
+	if ok1 && w == 0 {
+		return true
+	}
 	l, ok2 := modeRank(limit)
 	return ok1 && ok2 && w <= l
 }
@@ -307,6 +313,9 @@ func (d *Daemon) startSession(caller wire.UUID, args map[string]json.RawMessage)
 		if effortID, effort, why = d.helperEffort(runtimeID, effort); why != "" {
 			return "", Invalid("Nothing was started: %s", why)
 		}
+	}
+	if err := checkAutoOS(args); err != nil {
+		return "", err
 	}
 	// Another machine has runtimes, folders and limits of its own (#2887).
 	if onMachine(args) != "" {
@@ -832,10 +841,8 @@ func helperStatus(a *wire.Agent, queue []wire.Agent) string {
 		return "finished" + said
 	case wire.AgentStateStopped:
 		why := ""
-		if a.EndedReason != nil {
-			if s, ok := endedSummary[*a.EndedReason]; ok {
-				why = " (" + strings.ToLower(s) + ")"
-			}
+		if s, ok := agentEndingSummary(a); ok {
+			why = " (" + strings.ToLower(s) + ")"
 		}
 		return "stopped" + why + said
 	}
@@ -897,6 +904,9 @@ func (d *Daemon) startAutoHelper(me *wire.Agent, args map[string]json.RawMessage
 		}
 		return "", Invalid("Nothing was started: %s would let it do more without asking than you may (%s). Name no mode and it takes yours.",
 			permissionWord(*levels.Permission), ownWords)
+	}
+	if err := checkAutoOS(args); err != nil {
+		return "", err
 	}
 	if onMachine(args) != "" {
 		r := helperRequest(autoRuntimeID, "", prompt, "", nil, nil, labels)
@@ -995,6 +1005,12 @@ func upperFirst(s string) string {
 // startSession does, so a start_session landing between the check and the start cannot take the
 // place (#8112). It returns the refusal as an error when the folder has no place.
 func (d *Daemon) startWithinLimits(folder string, r wire.StartRequest) (wire.UUID, error) {
+	return d.startWithinLimitsBy(folder, r, startedBy{owner: wire.SessionLabelOwnerAgent})
+}
+
+// startWithinLimitsBy is startWithinLimits for the start by (a lead's start through its target
+// carries its reserved ID and target, #8108).
+func (d *Daemon) startWithinLimitsBy(folder string, r wire.StartRequest, by startedBy) (wire.UUID, error) {
 	scope := limitScope(folder)
 	d.queueMu.Lock()
 	if !d.hasProjectAdmission(folder) {
@@ -1013,5 +1029,5 @@ func (d *Daemon) startWithinLimits(folder string, r wire.StartRequest) (wire.UUI
 		d.reservedHelpers[scope]--
 		d.queueMu.Unlock()
 	}()
-	return d.startFor(r, startedBy{owner: wire.SessionLabelOwnerAgent})
+	return d.startFor(r, by)
 }

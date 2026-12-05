@@ -207,7 +207,7 @@ func enrollAs(ctx context.Context, root string, code *Code, private []byte, hell
 	if hello.Name != nil {
 		name = *hello.Name
 	}
-	params, _ := json.Marshal(wire.MachineAnnounce{PublicKey: pub, Name: name, Platform: hello.Platform, Version: hello.Version,
+	params, _ := json.Marshal(wire.MachineAnnounce{PublicKey: pub, Name: name, Platform: hello.Platform, Os: hello.Os, Arch: hello.Arch, Version: hello.Version,
 		MachineID: hello.MachineID, Implementation: hello.Implementation, Roles: roles})
 	req, _ := json.Marshal(map[string]any{"jsonrpc": "2.0", "id": 1, "method": "machines/announce", "params": json.RawMessage(params)})
 	if err := l.Write(ctx, string(req)); err != nil {

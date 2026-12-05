@@ -35,7 +35,11 @@ type live struct {
 	pending map[wire.UUID]*pendingPermission
 	// elicitations is the forms it is waiting on (elicitations.go).
 	elicitations map[wire.UUID]*pendingElicitation
-	stop         context.CancelFunc
+	// completedEarly is the runtime's own ids of forms it took down before the daemon held
+	// them (#6832): elicitation/complete can pass the elicitation/create it follows. At most
+	// completedEarlyMost, the oldest dropped first.
+	completedEarly []string
+	stop           context.CancelFunc
 	// turnDone is closed when the turn in flight is stopped or ends.
 	turnDone <-chan struct{}
 	// inTurn is whether a turn is in flight: a form is asked only in one.
@@ -92,7 +96,10 @@ type live struct {
 	// runtime reported (limits.go); lastSent the turn's prompt, sent again after a rate
 	// limit as resend, which is not recorded twice; rateLimitStreak and rateLimitAttempts
 	// this chat's rate limits; stops counts the person's stops, which end a retry's wait.
-	failure           *sessionFailure
+	failure *sessionFailure
+	// endedMessage is what the runtime's error said, for the agent's endedMessage when
+	// this turn ends with runtimeError (#8308); end takes it.
+	endedMessage      string
 	rateLimit         *wire.RateLimitInfo
 	lastSent          *wire.QueuedPrompt
 	resend            wire.UUID
@@ -223,7 +230,7 @@ func (d *Daemon) change(id wire.UUID, edit func(a *wire.Agent)) *wire.Agent {
 }
 
 // changeFromArchive is change for the one edit that may take an agent out of the archive:
-// an unarchive, or a turn's words sent to an archived agent (moveState, #1611).
+// an unarchive (#1611, #8388).
 func (d *Daemon) changeFromArchive(id wire.UUID, edit func(a *wire.Agent)) *wire.Agent {
 	return d.writeChange(id, true, true, edit)
 }
@@ -341,6 +348,13 @@ func (d *Daemon) startFor(r wire.StartRequest, by startedBy) (wire.UUID, error) 
 			return id, nil
 		}
 	}
+	// A lead's start from an old path goes through its target's one reservation once the
+	// scope has cut over (#8108): the lead already there or queued is the answer.
+	if by.leadTarget == nil && by.queued == nil && by.pending == nil && by.replaces == nil {
+		if id, handled, err := d.fencedLeadStart(r, by); handled {
+			return id, err
+		}
+	}
 	// Auto picks the runtime, and the shared words become the runtime's own settings
 	// (#2658), before anything else reads them.
 	if by.agent != nil && by.replaces == nil {
@@ -425,6 +439,10 @@ func (d *Daemon) materializeStart(r, original wire.StartRequest, by startedBy, p
 	id, admitted, err := d.saveAdmittedStart(&a, r, pending, by, t)
 	if err != nil {
 		if admitted && by.replaces == nil && pendingStartWait(err) && by.pending == nil && by.queued == nil {
+			// As written with why it waits (#8343).
+			if kept := d.findAdmissionStart(pending.ID); kept != nil {
+				pending = *kept
+			}
 			d.tellChanged(pending.compatibilityRow(), nil)
 			return a.ID, nil
 		}
@@ -883,7 +901,16 @@ func (l *live) turn() bool {
 	}
 	l.forgetTools()
 	l.holdBlockForTurn(from)
-	d.moveState(l.id, wire.AgentStateRunning, true, nil)
+	if hook := d.turnGoesRunning; hook != nil {
+		hook(l.id)
+	}
+	d.setState(l.id, wire.AgentStateRunning)
+	// Archived after the turn read it, before halt ended its context (#8388): the archive
+	// stands, and the turn ends as a stop while it got ready.
+	if cur := d.Store.Agent(l.id); cur == nil || cur.State == wire.AgentStateArchived {
+		d.end(l, wire.AgentStateStopped, wire.EndedReasonCancelled)
+		return false
+	}
 	bs = l.turnPrefaceBlocks(bs, q, branch)
 	l.noticeTurn.Store(nil)
 	if notices.text != "" {
@@ -892,7 +919,6 @@ func (l *live) turn() bool {
 	}
 	if a.Purpose == nil && d.flagOn(summaryFlag) {
 		l.beginSummaryTurn(turnEntry)
-		defer l.beginSummaryTurn("")
 		defer l.endSitrepRequest(q.ID)
 		bs = append([]wire.ContentBlock{textBlock("Call update_session_summary with turn " + string(turnEntry) + sitrepBrief)}, bs...)
 	}
@@ -902,16 +928,16 @@ func (l *live) turn() bool {
 		return false
 	}
 	r, refused, err := l.promptRuntime(ctx, a, s, bs)
-	if refused != nil && ctx.Err() == nil {
-		return d.openCodeRefused(l, a, *refused)
-	}
 	if err != nil {
+		if refused != "" && ctx.Err() == nil {
+			return d.openCodeRefused(l, a, refused)
+		}
 		return l.endFailedPrompt(ctx, a, s, err)
 	}
 	// On an org account, the relay's count of the provider's answers goes beside what the
 	// runtime says (#999, FR-019), also from a runtime that says nothing.
 	d.recordTurnUsage(l.id, r)
-	return l.endAnsweredTurn(a, s, r)
+	return l.endAnsweredTurn(a, s, r, refused)
 }
 
 // turnDoneSignal is closed when the turn in flight is stopped or ends; nil outside a turn.
@@ -929,6 +955,7 @@ func (l *live) resetForTurn(cancel context.CancelFunc) (noSession, early bool) {
 	l.stop = cancel
 	l.turnSeq++
 	l.inTurn, l.prompting, l.stopped, l.reported, l.showedFile = true, false, false, false, false
+	l.completedEarly = nil // a complete from an earlier turn takes no form of this one
 	l.heldBlock = nil
 	// A prompt takes over from the runtime's own turn (#4323): its end is this turn's.
 	l.unprompted = false
@@ -970,6 +997,13 @@ func (l *live) takeTurnWords() (wire.QueuedPrompt, turnNotices, bool) {
 				a.HandoffDispatchStarted = &started
 			}
 			told, more = takeNotices(a, tn.entry)
+			// The runtime is up and the turn begins: a pickup has not stopped the app, so
+			// a later restart counts from none again (#8435). Zero, not nil: the agent was
+			// still picked up, for the workflow runs that wait on it.
+			if a.RestartPickUps != nil {
+				var none int64
+				a.RestartPickUps = &none
+			}
 		}
 	}) == nil {
 		taken = false
@@ -1130,21 +1164,32 @@ func (l *live) endWithoutPrompt(ctx context.Context, stopped bool) {
 
 // promptRuntime sends the blocks to the runtime and waits for its answer. It returns
 // the answer, what an OpenCode provider said when it refused the turn, and the error.
-func (l *live) promptRuntime(ctx context.Context, a *wire.Agent, s *acp.Session, bs []wire.ContentBlock) (sdk.PromptResponse, *string, error) {
+func (l *live) promptRuntime(ctx context.Context, a *wire.Agent, s *acp.Session, bs []wire.ContentBlock) (sdk.PromptResponse, string, error) {
 	d := l.d
 	// An OpenCode turn its provider refused never ends by itself (#3736): its log says why.
 	promptCtx, endPrompt := context.WithCancel(ctx)
-	var refused atomic.Pointer[string]
+	var result <-chan string
+	var watchCancelled atomic.Bool
 	if a.RuntimeID == "opencode" {
-		d.goJob("watch OpenCode refusal", func() {
-			watchOpenCodeRefusal(promptCtx, openCodeLog(openCodeLogDir(s.Getenv)), string(s.ID),
-				func() time.Time { return time.Unix(0, l.lastUpdate.Load()) },
-				func(said string) {
-					refused.Store(&said)
-					_ = s.Cancel(promptCtx)
-					endPrompt()
-				})
-		})
+		path := openCodeLog(openCodeLogDir(s.Getenv))
+		if path != "" && s.ID != "" {
+			tail := newOpenCodeLogTail(path)
+			done := make(chan string, 1)
+			if d.goJobAt("watch OpenCode refusal", callerSite(0), func() {
+				defer close(done)
+				done <- watchOpenCodeRefusal(promptCtx, tail, string(s.ID),
+					func() time.Time { return time.Unix(0, l.lastUpdate.Load()) },
+					func(string) {
+						if promptCtx.Err() == nil {
+							watchCancelled.Store(true)
+							_ = s.Cancel(promptCtx)
+							endPrompt()
+						}
+					})
+			}) {
+				result = done
+			}
+		}
 	}
 	r, err := s.Prompt(promptCtx, acpBlocks(bs))
 	endPrompt()
@@ -1160,7 +1205,17 @@ func (l *live) promptRuntime(ctx context.Context, a *wire.Agent, s *acp.Session,
 	}
 	// The turn is over: what a message chunk held back goes now (#1001).
 	l.flushHeld()
-	return r, refused.Load(), err
+	var refused string
+	if result != nil {
+		said := <-result
+		if watchCancelled.Load() && r.StopReason == sdk.StopReasonCancelled {
+			err = context.Canceled
+		}
+		if err == nil || watchCancelled.Load() {
+			refused = said
+		}
+	}
+	return r, refused, err
 }
 
 // endFailedPrompt ends a turn whose prompt the runtime did not answer. It returns
@@ -1205,7 +1260,11 @@ func (l *live) endFailedPrompt(ctx context.Context, a *wire.Agent, s *acp.Sessio
 		d.end(l, wire.AgentStateStopped, wire.EndedReasonSignInRefused)
 		return false
 	}
-	d.record(l.id, notice("error", "The turn failed", err.Error()))
+	said := runtimeErrorWords(err)
+	d.record(l.id, notice("error", "The turn failed", turnFailedDetail(err, said)))
+	l.mu.Lock()
+	l.endedMessage = said
+	l.mu.Unlock()
 	select {
 	case <-s.Done():
 		d.end(l, wire.AgentStateStopped, wire.EndedReasonProcessDied)
@@ -1213,6 +1272,38 @@ func (l *live) endFailedPrompt(ctx context.Context, a *wire.Agent, s *acp.Sessio
 		d.end(l, wire.AgentStateStopped, wire.EndedReasonRuntimeError)
 	}
 	return true
+}
+
+// runtimeErrorWords is what a failed prompt's error says to a person (#8308): the ACP
+// error's own message ("Authentication required"), without its code or its data, which
+// can hold raw diagnostics; one line, its tokens cut out. Empty when it has none.
+func runtimeErrorWords(err error) string {
+	var re *sdk.RequestError
+	if !errors.As(err, &re) {
+		return ""
+	}
+	line, _, _ := strings.Cut(strings.TrimSpace(re.Message), "\n")
+	line = strings.TrimSpace(redact.Text(line))
+	if r := []rune(line); len(r) > runtimeErrorWordsMost {
+		line = strings.TrimSpace(string(r[:runtimeErrorWordsMost-1])) + "…"
+	}
+	return line
+}
+
+// runtimeErrorWordsMost is the longest message runtimeErrorWords keeps, in characters.
+const runtimeErrorWordsMost = 200
+
+// turnFailedDetail is the line under "The turn failed": what the runtime said, else, for
+// an ACP error with no message, its code, else the error as Go says it (#8308).
+func turnFailedDetail(err error, said string) string {
+	if said != "" {
+		return said
+	}
+	var re *sdk.RequestError
+	if errors.As(err, &re) {
+		return fmt.Sprintf("The runtime gave no message (error %d).", re.Code)
+	}
+	return redact.Text(err.Error())
 }
 
 // recordTurnUsage records the turn's tokens, the runtime's and the relay's, and banks
@@ -1247,13 +1338,14 @@ func (d *Daemon) recordTurnUsage(id wire.UUID, r sdk.PromptResponse) {
 
 // endAnsweredTurn ends a turn the runtime answered. It returns whether the queue goes
 // on, as turn does.
-func (l *live) endAnsweredTurn(a *wire.Agent, s *acp.Session, r sdk.PromptResponse) bool {
+func (l *live) endAnsweredTurn(a *wire.Agent, s *acp.Session, r sdk.PromptResponse, providerError string) bool {
 	d := l.d
 	// What the ending says about the runtime's allowance (052): its typed failure, on the
 	// answer or on an update during the turn, paid overage begun, or a refusal said in
 	// words in a turn ended as usual.
 	l.mu.Lock()
 	failure, window, said := l.failure, l.rateLimit, l.lastMessage.String()
+	silent := !l.evidence.replied && len(l.toolCalls) == 0 && !l.reported
 	l.mu.Unlock()
 	failure = failure.supersededBy(failureIn(r.Meta))
 	if r.StopReason != sdk.StopReasonEndTurn {
@@ -1269,6 +1361,20 @@ func (l *live) endAnsweredTurn(a *wire.Agent, s *acp.Session, r sdk.PromptRespon
 	}
 	if failure != nil {
 		d.noteFailure(l.id, a.RuntimeID, failure)
+	}
+	if a.RuntimeID == "opencode" && r.StopReason == sdk.StopReasonEndTurn && silent && !failed {
+		if l.sandboxFailure("") != "" {
+			d.end(l, wire.AgentStateStopped, wire.EndedReasonSandboxFailed)
+			return false
+		}
+		if providerError != "" {
+			return d.openCodeRefused(l, a, providerError)
+		}
+		if failure == nil {
+			d.record(l.id, notice("error", "The turn failed", "OpenCode ended the turn without sending a reply or an error."))
+		}
+		d.end(l, wire.AgentStateStopped, wire.EndedReasonRuntimeError)
+		return true
 	}
 	lim := classifyLimit(a.RuntimeID, failure, window, nil, "", said)
 	if a.RuntimeID == "codex" && lim.kind == limitSpent && codexPremiumRefusal(s, failure) {
@@ -1366,30 +1472,23 @@ func acpBlocks(bs []wire.ContentBlock) []sdk.ContentBlock {
 // answered mid-turn (waiting on the person, then running again) keeps the turn's report:
 // a block reported before the card is still how the turn ends (#1432).
 func (d *Daemon) setState(id wire.UUID, s wire.AgentState) {
-	d.moveState(id, s, false, nil)
+	d.moveState(id, s, nil)
 }
 
-// moveState is setState; only a turn's words sent to an archived agent take it out of the
-// archive (unarchive): a card or an answer in a turn its archive cut off leaves it there
-// (#1611). With from, it moves only an agent in that state, in the same change (#6367).
-func (d *Daemon) moveState(id wire.UUID, s wire.AgentState, fromArchive bool, from *wire.AgentState) {
+// moveState is setState. It never takes an agent out of the archive: only unarchive does
+// (#1611, #8388), so a card, an answer or a turn that began before the archive leaves it
+// there. With from, it moves only an agent in that state, in the same change (#6367).
+func (d *Daemon) moveState(id wire.UUID, s wire.AgentState, from *wire.AgentState) {
 	changed, started := false, false
-	write := d.change
-	if fromArchive {
-		write = d.changeFromArchive
-	}
-	write(id, func(a *wire.Agent) {
-		if a.State == s || a.State == wire.AgentStateArchived && !fromArchive || from != nil && a.State != *from {
+	d.change(id, func(a *wire.Agent) {
+		if a.State == s || a.State == wire.AgentStateArchived || from != nil && a.State != *from {
 			return
 		}
 		changed, started = true, a.State == wire.AgentStateStarting && s == wire.AgentStateRunning
 		answered := a.State == wire.AgentStateWaitingOnUser
 		a.State = s
-		a.EndedReason = nil
+		a.EndedReason, a.EndedMessage = nil, nil
 		a.ArchivedReason = nil
-		if fromArchive {
-			a.ArchiveWhy = nil
-		}
 		if s == wire.AgentStateRunning && !answered {
 			a.Report = nil
 			a.RunningTool = nil // a new turn begins thinking (#1902)
@@ -1413,6 +1512,8 @@ func (d *Daemon) end(l *live, s wire.AgentState, why wire.EndedReason) {
 	last, reported, showedFile, held, sent := l.lastMessage.String(), l.reported, l.showedFile, l.heldBlock, l.lastSent
 	l.heldBlock = nil
 	l.kicksAtEnd = l.kicks
+	said := l.endedMessage
+	l.endedMessage = ""
 	l.mu.Unlock()
 	d.noteDocLinks(l.id, last)
 	// The report says the last message as the transcript does: whole, so a token in it,
@@ -1446,6 +1547,10 @@ func (d *Daemon) end(l *live, s wire.AgentState, why wire.EndedReason) {
 	// not said. A save that failed goes on as before.
 	if d.change(l.id, func(a *wire.Agent) {
 		a.State, a.EndedReason, a.RunningTool = s, reason(why), nil
+		a.EndedMessage = nil
+		if why == wire.EndedReasonRuntimeError && said != "" {
+			a.EndedMessage = &said
+		}
 		if why != wire.EndedReasonDaemonGone {
 			a.RestartPickUps = nil // any ending but the daemon's going clears the count
 		}

@@ -15,6 +15,7 @@ export const featureFlags: readonly FeatureFlagInfo[] = [
   { name: "dashboard", title: "Dashboard", about: "The Dashboard on the Mac: each work item with its sessions. The window opens to it.", issue: 6572 },
   { name: "docs", title: "Docs", about: "Docs in the sidebar, and the Docs section on a work item's page. On the Mac and the web page.", issue: 6572 },
   { name: "labelled-workflows", title: "Labelled workflows", about: "On the Mac: a workflow with agent: labelled sends a message to each session with its labels, until: ends it, and the workflow's page shows it active with End now.", issue: 6951 },
+  { name: "lane-leads", title: "Lane and issue leads", about: "On the web page: start and open a lead for a lane in Work ▸ Lanes, and for an issue on its page, with each member issue's lead.", issue: 7946 },
   { name: "machine-scripts", title: "Machine scripts", about: "On the Mac and web: approve root.sh and setup.sh for new machines. The set-up steps show progress and failures.", issue: 7151 },
   { name: "meeting-mode", title: "Meeting mode", about: "On the Mac: the app listens to a meeting, and an agent keeps the notes and files the action items.", issue: 7327 },
   { name: "session-parents", title: "Session parents", about: "Put a session under a lead or director: in New Session, and by a drag in the sidebar. On the Mac.", issue: 7535 },
@@ -22,5 +23,5 @@ export const featureFlags: readonly FeatureFlagInfo[] = [
   { name: "session-summary", title: "Session summary", about: "On the Mac: a session opens on its summary (what is going on, the goal and plan, the last turn and what waits for you), with the full chat one click away.", issue: 7318 },
   { name: "store-sizes", title: "Store sizes", about: "Reports ▸ Store sizes on the web page: how large each data store is, and how much of its limits it uses.", issue: 6907 },
   { name: "work", title: "Work", about: "Work in the sidebar: issues, pull requests, releases, deploys and the timeline.", issue: 6572 },
-  { name: "work-windows", title: "Work in windows", about: "Open in New Window on Work's pages (Mac and iPad): an issue, a pull request or a release, and on the Mac a doc or a conversation of Messages, in a window of its own.", issue: 5480 },
+  { name: "work-windows", title: "Work in windows", about: "Open in New Window in the menu of Work's rows in the sidebar and of a row or link (Mac and iPad): a list, an issue, a pull request or a release, and on the Mac Docs, a doc, Messages or a conversation, in a window of its own.", issue: 5480 },
 ];

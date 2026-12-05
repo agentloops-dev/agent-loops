@@ -22,6 +22,7 @@ import (
 	"encoding/json"
 	"errors"
 	"io"
+	"log"
 	"os"
 	"path/filepath"
 	"strings"
@@ -605,38 +606,57 @@ func TestConformanceStopWithACardOpen(t *testing.T) {
 	close(sink.released)
 }
 
-// big: a message of 8 MB (a tool result) is read whole. One of 20 MB, over what the SDK reads,
-// is dropped, not the session: the words after it arrive and the turn ends well.
+// big: a message of 2 MiB (a tool result), over the SDK reader's first 1 MiB, is read whole.
+// A line of maxLine, the most the driver hands the SDK, is read too: its bulk is spaces
+// between JSON values, so the SDK reads it all but decodes a short update (#8461: an 8 MiB
+// text, decoded some ten times under -race, took over 30 s on a loaded runner). One of
+// 20 MiB, over what the SDK reads, is dropped, not the session: the words after each arrive
+// and the turn ends well.
 func TestConformanceVeryLargeMessage(t *testing.T) {
+	padded := func(text string) string {
+		head := `{"jsonrpc":"2.0","method":"session/update","params":{"sessionId":"s1","update":{"sessionUpdate":"agent_message_chunk","content":{"type":"text","text":"` + text + `"}}}`
+		return head + strings.Repeat(" ", maxLine-len(head)-2) + "}"
+	}
 	for _, c := range []struct {
-		size int
+		name string
+		say  func(r *run)
 		want string
-	}{{8 << 20, strings.Repeat("x", 8<<20) + "after"}, {20 << 20, "after"}} {
-		sink := &recorder{}
-		big := strings.Repeat("x", c.size)
-		s := start(t, script{on: func(r *run, l line) bool {
-			if l.Method != "session/prompt" {
-				return false
-			}
-			r.say("s1", big)
-			r.say("s1", "after")
-			r.reply(l, map[string]any{"stopReason": "end_turn"})
-			return true
-		}}, sink)
-		finishesIn(t, 30*time.Second, "a turn with a large message", func() {
-			if _, err := s.Prompt(context.Background(), text("go")); err != nil {
-				t.Errorf("%d bytes: %v", c.size, err)
+	}{
+		{"2 MiB", func(r *run) { r.say("s1", strings.Repeat("x", 2<<20)) }, strings.Repeat("x", 2<<20) + "after"},
+		{"maxLine", func(r *run) { r.raw(padded("edge")) }, "edgeafter"},
+		{"over maxLine", func(r *run) { r.raw(padded("edge") + strings.Repeat(" ", 1<<20)) }, "after"},
+		{"20 MiB", func(r *run) { r.say("s1", strings.Repeat("x", 20<<20)) }, "after"},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			sink := &recorder{}
+			s := start(t, script{on: func(r *run, l line) bool {
+				if l.Method != "session/prompt" {
+					return false
+				}
+				c.say(r)
+				r.say("s1", "after")
+				r.reply(l, map[string]any{"stopReason": "end_turn"})
+				return true
+			}}, sink)
+			finishesIn(t, 30*time.Second, "a turn with a large message", func() {
+				if _, err := s.Prompt(context.Background(), text("go")); err != nil {
+					t.Errorf("%.300v", err)
+				}
+			})
+			if got := sink.heard(); got != c.want {
+				t.Errorf("heard %d bytes, want %d", len(got), len(c.want))
 			}
 		})
-		if got := sink.heard(); got != c.want {
-			t.Errorf("%d bytes: heard %d bytes, want %d", c.size, len(got), len(c.want))
-		}
 	}
 }
 
-// big: a runtime that writes 64 MB to stderr does not fill memory: the driver keeps the
-// last 8 KiB, and the error of a later crash has the end of it.
+// big: a runtime that writes 64 MB to stderr does not fill memory or the log: the driver keeps
+// the last 8 KiB, logs each line cut short (#8461), and the error of a later crash has the end
+// of it.
 func TestConformanceVeryLargeStderr(t *testing.T) {
+	var logged countingWriter
+	defer log.SetOutput(log.Writer())
+	log.SetOutput(&logged)
 	dir := t.TempDir()
 	script := `#!/bin/sh
 while read line; do
@@ -669,4 +689,15 @@ done
 			t.Errorf("the error is %d bytes", len(err.Error()))
 		}
 	})
+	if n := logged.n.Load(); n > 256<<10 {
+		t.Errorf("%d bytes were logged", n)
+	}
+}
+
+// countingWriter counts the bytes written to it, and keeps none.
+type countingWriter struct{ n atomic.Int64 }
+
+func (w *countingWriter) Write(b []byte) (int, error) {
+	w.n.Add(int64(len(b)))
+	return len(b), nil
 }

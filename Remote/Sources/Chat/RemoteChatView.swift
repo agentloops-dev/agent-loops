@@ -136,7 +136,6 @@ struct RemoteChatView: View {
                                hasMore: page.hasMoreOfTheConversation,
                                entryCount: page.entries.count + page.turns.count,
                                isComingBack: model.isComingBack(agent),
-                               lastEntryAt: page.lastEntryAt,
                                loadFailure: page.transcriptLoadFailure,
                                removedStart: page.removedStartLine,
                                settleKey: model.chatID(popped),
@@ -728,7 +727,7 @@ struct ChatMenuState: Equatable {
     /// Whether the chat's host can find: on one too old (#1748) the item is greyed, with
     /// the update help, not left out (#1867).
     let findsOnHost: Bool
-    /// In a scene of its own (#888): no Find, Prompts or Open in New Window.
+    /// In a scene of its own (#888): no Find or Prompts.
     let isPopped: Bool
     /// Archive leaves the chat, back to the folder's list (#2090).
     let leavesChat: Bool
@@ -744,8 +743,6 @@ struct ChatMenuState: Equatable {
 private struct ChatMenu: View, Equatable {
     @Environment(RemoteModel.self) private var model
     @Environment(\.horizontalSizeClass) private var sizeClass
-    @Environment(\.supportsMultipleWindows) private var supportsMultipleWindows
-    @Environment(\.openWindow) private var openWindow
     let state: ChatMenuState
     /// Find in Chat (#1532), over the chat.
     let find: () -> Void
@@ -792,13 +789,6 @@ private struct ChatMenu: View, Equatable {
             // One menu in the bar, not two (#2808); Control-` still opens it from a keyboard.
             if let folderTerminal, state.hasFolderTerminal {
                 Button("Folder Terminal", icon: "apple.terminal") { folderTerminal() }
-            }
-            // The main scene's chat, in a scene of its own (#888), where the device has more
-            // than one.
-            if !state.isPopped, supportsMultipleWindows {
-                Button("Open in New Window", icon: "macwindow.badge.plus") {
-                    openWindow(id: PoppedChat.sceneID, value: id)
-                }
             }
             if !state.isArchived {
                 // As the Mac's Session menu has them (#342, #751).

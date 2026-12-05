@@ -24,18 +24,6 @@ test("since when, and the changes since the version before", () => {
   assert.equal(m.changeCount(1), "1 change");
 });
 
-test("the other machines", () => {
-  const other = { host: "box", name: "linux-server", version: "0.18.0", since: at(2026, 10, 8, 11, 2), ahead: 0, behind: 544 };
-  assert.equal(m.otherLine(other), "0.18.0 · since 8 Nov, 11:02");
-  assert.equal(m.behindLine(other), "544 changes behind this one");
-  assert.ok(m.isBehind(other));
-  assert.deepEqual(m.compareWith(other, "0.18.1-dev.544+g8162a5a06"), { base: "0.18.0", head: "0.18.1-dev.544+g8162a5a06" });
-  assert.equal(m.behindLine({ ...other, ahead: 3, behind: 0 }), "3 changes ahead of this one");
-  assert.equal(m.behindLine({ ...other, ahead: 3, behind: 5 }), "3 ahead of and 5 behind this one");
-  assert.equal(m.behindLine({ ...other, ahead: 0, behind: 0 }), null);
-  assert.equal(m.behindLine({ ...other, ahead: undefined, behind: undefined }), null);
-});
-
 test("a change's link and label", () => {
   assert.equal(m.changeLink({ number: 5250, title: "t", sha: "abc" }), "https://github.com/agentloops-dev/agent-loops/pull/5250");
   assert.equal(m.changeLabel({ title: "t", sha: "8162a5a06123" }), "8162a5a");

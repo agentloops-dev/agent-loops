@@ -1,6 +1,7 @@
 package workspacecommands
 
 import (
+	"bytes"
 	"crypto/ed25519"
 	"crypto/rand"
 	"encoding/json"
@@ -19,6 +20,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/agentloops-dev/agent-loops/Go/internal/agentsd/store"
 	"golang.org/x/crypto/ssh"
 )
 
@@ -94,29 +96,38 @@ const (
 	digitalOceanImage = "ubuntu-24-04-x64"
 )
 
-// keyMaking is held while the key pair is read or made, so two makes make one key.
-var keyMaking sync.Mutex
-
-// agentLoopsKey is the key pair in folder, made there the first time (0600 in a 0700
-// folder). It returns the public key.
+// agentLoopsKey reads or makes the key in this provider's data folder. Each process
+// derives the public key from the private key that was first published.
 func agentLoopsKey(folder string) (ssh.PublicKey, error) {
-	keyMaking.Lock()
-	defer keyMaking.Unlock()
 	dir := filepath.Join(folder, agentLoopsKeyFolder)
 	private := filepath.Join(dir, "id_ed25519")
-	if data, err := os.ReadFile(private); err == nil {
-		signer, err := ssh.ParsePrivateKey(data)
-		if err != nil {
-			return nil, fmt.Errorf("its ssh key in %s can't be read: %w", private, err)
-		}
-		return signer.PublicKey(), nil
-	} else if !errors.Is(err, os.ErrNotExist) {
+	data, err := os.ReadFile(private)
+	if errors.Is(err, os.ErrNotExist) {
+		data, err = makeAgentLoopsKey(dir, private)
+	}
+	if err != nil {
 		return nil, err
 	}
+	signer, err := ssh.ParsePrivateKey(data)
+	if err != nil {
+		return nil, fmt.Errorf("its ssh key in %s can't be read: %w", private, err)
+	}
+	key := signer.PublicKey()
+	authorized := append(bytes.TrimSpace(ssh.MarshalAuthorizedKey(key)), []byte(" "+agentLoopsKeyName+"\n")...)
+	if existing, err := os.ReadFile(private + ".pub"); err != nil || !bytes.Equal(existing, authorized) {
+		// store-bounds: kind=key-value; count=1; size=4KiB; age=until-deleted; applied=on write
+		if err := store.WriteAtomically(private+".pub", authorized, 0o600); err != nil {
+			return nil, err
+		}
+	}
+	return key, nil
+}
+
+func makeAgentLoopsKey(dir, private string) ([]byte, error) {
 	if err := os.MkdirAll(dir, 0o700); err != nil {
 		return nil, err
 	}
-	public, secret, err := ed25519.GenerateKey(rand.Reader)
+	_, secret, err := ed25519.GenerateKey(rand.Reader)
 	if err != nil {
 		return nil, err
 	}
@@ -124,21 +135,29 @@ func agentLoopsKey(folder string) (ssh.PublicKey, error) {
 	if err != nil {
 		return nil, err
 	}
-	key, err := ssh.NewPublicKey(public)
+	data := pem.EncodeToMemory(block)
+	// store-bounds: kind=secret; count=1; size=4KiB; age=until-deleted; applied=one key published atomically
+	tmp, err := os.CreateTemp(dir, ".key-*")
 	if err != nil {
 		return nil, err
 	}
-	authorized := strings.TrimSpace(string(ssh.MarshalAuthorizedKey(key))) + " " + agentLoopsKeyName + "\n"
-	// store-bounds: kind=key-value; count=1; size=4KiB; age=until-deleted; applied=made once with its private half
-	if err := os.WriteFile(private+".pub", []byte(authorized), 0o600); err != nil {
+	defer os.Remove(tmp.Name())
+	_, err = tmp.Write(data)
+	if err == nil {
+		err = tmp.Sync()
+	}
+	if closeErr := tmp.Close(); err == nil {
+		err = closeErr
+	}
+	if err != nil {
 		return nil, err
 	}
-	// The private half last: a key pair is there only when both halves are.
-	// store-bounds: kind=secret; count=1; size=4KiB; age=until-deleted; applied=made once, the first time a machine is made on DigitalOcean
-	if err := os.WriteFile(private, pem.EncodeToMemory(block), 0o600); err != nil {
+	if err := os.Link(tmp.Name(), private); errors.Is(err, os.ErrExist) {
+		return os.ReadFile(private)
+	} else if err != nil {
 		return nil, err
 	}
-	return key, nil
+	return data, nil
 }
 
 // digitalOcean is the preset's set-up on the API: its address and headers, and the

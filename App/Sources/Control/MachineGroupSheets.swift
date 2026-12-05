@@ -1,4 +1,5 @@
 import AgentsKitCore
+import AppKit
 import SwiftUI
 
 /// The sheets of a machine group (#7972, the gate 2 wireframes of #7594). Each has a title, a
@@ -146,6 +147,8 @@ struct ApproveMachineGroupInstallSheet: View {
     let group: DaemonAPI.MachineGroupFields
     let provider: String
     let carrier: String
+    /// The carrying machine's ssh public key, which the pool template must let in (#8093).
+    let publicKey: String?
     let members: Int
     let close: () -> Void
 
@@ -174,10 +177,29 @@ struct ApproveMachineGroupInstallSheet: View {
             Text(MachineGroupWords.approvalNote(carrier: carrier, user: user, environment: group.environment))
                 .appText(.supporting).foregroundStyle(.secondary)
                 .fixedSize(horizontal: false, vertical: true)
-            Text(MachineGroupWords.keyNote(carrier: carrier))
-                .appText(.supporting).foregroundStyle(.secondary)
-                .fixedSize(horizontal: false, vertical: true)
+            if let publicKey, !publicKey.isEmpty {
+                Text(MachineGroupWords.keyNote(carrier: carrier))
+                    .appText(.supporting).foregroundStyle(.secondary)
+                    .fixedSize(horizontal: false, vertical: true)
+                HStack(alignment: .firstTextBaseline, spacing: 10) {
+                    Text(publicKey).appText(.fine).monospaced()
+                        .lineLimit(2).truncationMode(.middle)
+                        .textSelection(.enabled)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                    Button(MachineGroupWords.copyPublicKey) { copy(publicKey) }
+                        .buttonStyle(.paper).appText(.fine)
+                }
+            } else {
+                Text(MachineGroupWords.keyMissingNote(carrier: carrier))
+                    .appText(.supporting).foregroundStyle(.secondary)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
         }
+    }
+
+    private func copy(_ key: String) {
+        NSPasteboard.general.clearContents()
+        NSPasteboard.general.setString(key, forType: .string)
     }
 
     private func approve() {

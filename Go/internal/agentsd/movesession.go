@@ -346,8 +346,8 @@ func (d *Daemon) personMovesToMachine(r wire.MoveToMachineRequest) (wire.MoveToM
 	if r.MachineName != nil && strings.TrimSpace(*r.MachineName) != "" {
 		name = strings.TrimSpace(*r.MachineName)
 	}
-	if strings.EqualFold(machine, d.ownName()) || strings.EqualFold(machine, d.ownHostID()) {
-		return wire.MoveToMachineAnswer{}, Invalid("Nothing was moved: the session is on %s already.", d.ownName())
+	if d.isThisMachine(machine) {
+		return wire.MoveToMachineAnswer{}, Invalid("Nothing was moved: the session is on %s already.", d.serverName())
 	}
 	switch {
 	case a.State == wire.AgentStateArchived:

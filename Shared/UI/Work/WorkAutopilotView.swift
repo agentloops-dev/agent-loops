@@ -6,37 +6,51 @@ import SwiftUI
 struct WorkAutopilotHeld: Equatable {
     var status: DaemonAPI.AutopilotStatus
     var folder: WorkNext.Folder
-    var log: DaemonAPI.AutopilotLog?
-    var logRead: Date?
+    /// The activity log, when it was read, and why the last read failed (#8274).
+    var activity = WorkNext.ActivityLog()
+    var log: DaemonAPI.AutopilotLog? { activity.log }
+    var logRead: Date? { activity.read }
 
-    /// The folder whose Autopilot is not off, else the first that answers. A failure gives nil:
-    /// the pages do not depend on it.
-    static func ask(_ model: any WorkModel, _ folders: [WorkNext.Folder]) async -> WorkAutopilotHeld? {
+    /// The folder whose Autopilot is not off, else the first that answers. When none answers, `last`
+    /// stays with why (#8274), if it is one of these folders; else nil: the pages do not depend on it.
+    static func ask(_ model: any WorkModel, _ folders: [WorkNext.Folder], keeping last: WorkAutopilotHeld? = nil) async
+        -> WorkAutopilotHeld? {
         var first: WorkAutopilotHeld?
+        var why: String?
         for folder in folders {
             do {
                 let status = try await model.forge(DaemonAPI.Method.autopilotStatus,
                                                    DaemonAPI.AutopilotRequest(folder: folder.url),
                                                    returning: DaemonAPI.AutopilotStatus.self, on: folder.host)
                 let held = WorkAutopilotHeld(status: status, folder: folder)
-                if status.mode != .off { return await held.withLog(model) }
+                if status.mode != .off { return await held.withLog(model, keeping: last) }
                 if first == nil { first = held }
             } catch {
+                why = why ?? WorkList.failureWords(error)
                 continue
             }
         }
-        return await first?.withLog(model)
+        if let first { return await first.withLog(model, keeping: last) }
+        guard var last, folders.contains(last.folder) else { return nil }
+        last.activity.problem = why ?? WorkNext.activityNotRead
+        return last
     }
 
-    /// The same, with the folder's activity log. An older daemon has none.
-    func withLog(_ model: any WorkModel) async -> WorkAutopilotHeld {
+    /// The same, with the folder's activity log. A failed read keeps `last`'s log of the same folder and
+    /// its time, with why; an older daemon has none (#8274).
+    func withLog(_ model: any WorkModel, keeping last: WorkAutopilotHeld? = nil) async -> WorkAutopilotHeld {
         var held = self
-        if let log = try? await model.forge(DaemonAPI.Method.autopilotLog,
-                                            DaemonAPI.AutopilotRequest(folder: folder.url),
-                                            returning: DaemonAPI.AutopilotLog.self, on: folder.host) {
-            held.log = log
-            held.logRead = Date()
+        let answer: WorkNext.ActivityAnswer
+        do {
+            answer = try await .log(model.forge(DaemonAPI.Method.autopilotLog,
+                                                DaemonAPI.AutopilotRequest(folder: folder.url),
+                                                returning: DaemonAPI.AutopilotLog.self, on: folder.host))
+        } catch let error as JSONRPCError where error.isMethodNotFound {
+            answer = .missing
+        } catch {
+            answer = .failed(WorkList.failureWords(error))
         }
+        held.activity = WorkNext.activityLog(answer, last: last?.folder == folder ? last?.activity : nil)
         return held
     }
 }
@@ -95,8 +109,9 @@ struct WorkAutopilotPage: View {
 
     private func footer(_ projects: [WorkList.Project]) -> WorkLook.FooterState {
         guard !model.forgeMachines.isEmpty, !projects.isEmpty else { return .none }
-        let lines = read && held == nil && !reading ? [WorkNext.activityNotRead] : []
-        return WorkLook.pageFooterState(drawn: held != nil, reading: reading, fromDevice: false, lines: lines)
+        // A failed read says so with Try again; the log on screen stays, with its own time (#8274).
+        let lines = held?.activity.problem.map { [$0] } ?? (read && held == nil && !reading ? [WorkNext.activityNotRead] : [])
+        return WorkLook.pageFooterState(drawn: held?.log != nil, reading: reading, fromDevice: false, lines: lines)
     }
 
     private func bar(_ projects: [WorkList.Project], epics: [String]) -> some View {
@@ -131,8 +146,12 @@ struct WorkAutopilotPage: View {
         } else if held?.log == nil {
             if reading || !read {
                 List { WorkPlaceholderRows() }.listStyle(.inset).disabled(true)
+            } else if held?.activity.missing == true {
+                WorkEmptyState(symbol: WorkList.Kind.autopilot.sidebarIcon, title: WorkNext.activityMissing)
             } else {
-                WorkEmptyState(symbol: WorkList.Kind.autopilot.sidebarIcon, title: WorkNext.activityNotRead)
+                // A failed read, not an empty log nor an older machine (#8274).
+                WorkEmptyState(symbol: "exclamationmark.triangle", title: WorkNext.activityNotRead,
+                               line: held?.activity.problem, action: (WorkLook.tryAgain, { asked += 1 }))
             }
         } else if held?.log?.entries.isEmpty == true {
             WorkEmptyState(symbol: WorkList.Kind.autopilot.sidebarIcon, title: AutopilotWords.never)
@@ -166,9 +185,10 @@ struct WorkAutopilotPage: View {
                         // The same fix as on Next (wireframes v2, #8278), else the session it started.
                         if let fix = WorkNext.activityFix(item.entry, status: held?.status) {
                             FixButtons(fixes: [fix], room: held?.status.room, title: model.workSessionTitle,
-                                       openSession: model.openWorkSession, prominent: false, act: act)
-                        } else if let session = item.entry.session {
-                            Button(WorkNext.sessionTitle) { model.openWorkSession(session) }
+                                       openSession: openSession, prominent: false, act: act)
+                        } else if let session = item.entry.session, model.workSessionState(session) != nil {
+                            // Only a session this app has (#8273): the web leaves the link out the same way.
+                            Button(WorkNext.sessionTitle) { openSession(session) }
                                 .buttonStyle(.borderless)
                                 .help("Open the session Autopilot started")
                         }
@@ -178,6 +198,15 @@ struct WorkAutopilotPage: View {
         }
     }
 
+    /// A session's chat, when this app still has it; else Work stays open and says why (#8273).
+    private func openSession(_ id: UUID) {
+        guard model.workSessionState(id) != nil else {
+            fixProblem = WorkNext.sessionGone
+            return
+        }
+        model.openWorkSession(id)
+    }
+
     /// A line's fix: Raise estimate… opens its sheet; the rest open a place.
     private func act(_ fix: WorkNext.Fix) {
         if case let .raiseEstimate(ref) = fix {
@@ -185,7 +214,10 @@ struct WorkAutopilotPage: View {
             raising = RaiseAsk(ref: ref, title: "", progress: nil, budget: budget)
             return
         }
-        WorkNext.open(fix, model: model, folder: held?.folder, openURL: openURL)
+        switch fix {
+        case let .openFixMain(id), let .lastLead(id), let .openLead(id): openSession(id)
+        default: WorkNext.open(fix, model: model, folder: held?.folder, openURL: openURL)
+        }
     }
 
     private func raise(_ ask: RaiseAsk, _ dollars: Double, _ hours: Double) async {
@@ -209,7 +241,7 @@ struct WorkAutopilotPage: View {
             read = true
         }
         let folders = WorkNext.folders(picked, hosts: model.forgeMachines.map(\.id))
-        if let got = await WorkAutopilotHeld.ask(model, folders), !Task.isCancelled {
+        if let got = await WorkAutopilotHeld.ask(model, folders, keeping: held), !Task.isCancelled {
             held = got
         }
     }

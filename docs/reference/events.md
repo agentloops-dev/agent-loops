@@ -411,6 +411,16 @@ Mac's own control plane.
   without `events.leases/1`, has no lease. Until the bus carries `data` (#4825), only a
   subscription that waits alone hold stands by: one that a workflow or Archive when merged
   holds needs the event's data, so it always polls, and takes the lease when it is free.
+- **Wanted polls (#8311).** A machine whose server cannot poll there, as it wants a sign-in
+  (a cloud machine with no GitHub sign-in), does not stop a wait at once. When only waits
+  hold the subscription, it lets its lease go and asks the control plane for another machine
+  to make the poll (`bus/want`), every 30 seconds. It stands by on the poll and never takes
+  its lease. The control plane tells the person's other machines what is wanted
+  (`bus/wanted`); a machine with a folder of the same project and a server of the same name
+  polls it, and its events wake the wait as for any stand-by. When no machine holds the poll
+  for 5 asks in a row (about 2.5 minutes), the wait ends: "no other machine of yours polls
+  it". Every 10 asks the machine tries a poll of its own again. A control plane without
+  `events.relay/1` has no wants. Spec: `specs/8311-forge-events-on-every-machine/spec.md`.
 - **Best effort.** Usually once, sometimes never, rarely twice. There is no resend and no
   backfill: an event sent while the control link is down is not sent later, and a machine
   that is not connected misses what is delivered meanwhile. A consumer treats an event as
@@ -712,6 +722,13 @@ Linear's `X-RateLimit-Requests-*`); a forge that sends none has no budget part. 
 the account's, so it falls for every machine and tool that uses the same account, not only
 this server's calls. When a budget goes under a fifth, the log says so once:
 `api calls: github graphql budget low: 900 of 5000 left, full again in 12m`.
+
+Each answer to `events/poll` also carries the budgets, as `budgets`: a list of `resource`,
+`limit`, `remaining`, `resetAt` (when the forge said) and `at`, the times in RFC 3339
+(#6179). The daemon keeps the newest of each server's entry, in memory only, and shows them:
+on the server's `mcp/health` row as `budgets` (`MCPAPIBudget`), and to an agent in
+`manage_connectors` list, as `[API budget graphql: 900 of 5000 left, full again in 12 min]`.
+A server that no event subscription polls has none to show.
 
 ## The Events page
 

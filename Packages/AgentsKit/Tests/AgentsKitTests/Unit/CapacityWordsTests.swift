@@ -21,13 +21,13 @@ struct CapacityWordsTests {
 
     /// A machine's row says why (#6596), and only the level when the machine does not say.
     @Test func theRowSaysWhichCapacity() {
-        #expect(CapacityWords.level(.full, reason: .cpu) == "At CPU capacity")
-        #expect(CapacityWords.level(.full, reason: .memory) == "At memory capacity")
-        #expect(CapacityWords.level(.near, reason: .cpu) == "Near CPU capacity")
-        #expect(CapacityWords.level(.near, reason: .memory) == "Near memory capacity")
-        #expect(CapacityWords.level(.near, reason: .disk) == "Near disk capacity")
-        #expect(CapacityWords.level(.full, reason: nil) == "At capacity")
-        #expect(CapacityWords.level(.ok, reason: .cpu) == nil)
+        #expect(CapacityWords.level(.full, reasons: [.cpu]) == "At CPU capacity")
+        #expect(CapacityWords.level(.full, reasons: [.memory]) == "At memory capacity")
+        #expect(CapacityWords.level(.near, reasons: [.cpu]) == "Near CPU capacity")
+        #expect(CapacityWords.level(.near, reasons: [.memory]) == "Near memory capacity")
+        #expect(CapacityWords.level(.near, reasons: [.disk]) == "Near disk capacity")
+        #expect(CapacityWords.level(.full, reasons: []) == "At capacity")
+        #expect(CapacityWords.level(.ok, reasons: [.cpu]) == nil)
     }
 
     @Test func theWarningNamesWhatPutItThere() {

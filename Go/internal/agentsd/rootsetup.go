@@ -43,7 +43,7 @@ func (d *Daemon) registerRootSetup() {
 func (d *Daemon) rootCommand() (wire.SetupRootCommand, error) {
 	file, most, _ := setupScriptFile("root")
 	if f := d.readSetupScript(file, most); !f.present {
-		return wire.SetupRootCommand{}, Invalid("There is no root.sh in ~/.agents/%s on %s.", setupScriptsFolder, d.ownName())
+		return wire.SetupRootCommand{}, Invalid("There is no root.sh in ~/.agents/%s on %s.", setupScriptsFolder, d.serverName())
 	}
 	text, _, err := d.approvedSetupScript("root", machinelock.ScopeMade)
 	if err != nil {
@@ -56,10 +56,10 @@ func (d *Daemon) rootCommand() (wire.SetupRootCommand, error) {
 // after it, as the installer runs them. One run of set-up steps at a time here.
 func (d *Daemon) rootAgain(rest bool) error {
 	if _, err := os.Stat(filepath.Join(rootSetupFolder, "root.sh")); err != nil {
-		return Invalid("root.sh has not run on %s: run the copied root command there first.", d.ownName())
+		return Invalid("root.sh has not run on %s: run the copied root command there first.", d.serverName())
 	}
 	if d.setupRuns.Swap(true) {
-		return Invalid("Set-up runs on %s already.", d.ownName())
+		return Invalid("Set-up runs on %s already.", d.serverName())
 	}
 	d.goJob("root set-up again", func() {
 		defer d.setupRuns.Store(false)

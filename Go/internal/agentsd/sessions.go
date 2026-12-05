@@ -39,8 +39,8 @@ var groupTitles = map[string]string{"needsAttention": "Needs you", "blocked": "B
 // sessionStatus is SessionLookup.status: the group, and for a stopped one why.
 func sessionStatus(a *wire.Agent) string {
 	g := groupTitles[Group(a)]
-	if a.State == wire.AgentStateStopped && a.EndedReason != nil {
-		if why, ok := endedSummary[*a.EndedReason]; ok {
+	if a.State == wire.AgentStateStopped {
+		if why, ok := agentEndingSummary(a); ok {
 			return g + ": " + why
 		}
 	}
@@ -820,9 +820,8 @@ func (d *Daemon) messageSessionCheckTarget(caller wire.UUID, target *wire.Agent,
 		d.replaceWaiting(target.ID, waiting.ID, text)
 		return "Replaced the waiting message to " + name + ".", true, nil
 	}
-	if replace {
-		return "", true, refusedMessage("nothing is waiting for " + name + ". Send a new message with message_session.")
-	}
+	// replace with nothing waiting sends it as a new message: the caller wants the target to
+	// have these words, and the earlier one was read or taken back (#7008).
 	if target.State == wire.AgentStateArchived {
 		return "", true, refusedMessage(name + " is archived. Only the person can unarchive it.")
 	}

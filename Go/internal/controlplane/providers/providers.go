@@ -1065,6 +1065,8 @@ func (p *Providers) summary(r ProviderRecord, l listed, workspaces []MachineInfo
 		s.Machine = optional(wire.MachineRef(machine))
 		if h := p.records.Host(machine); h != nil {
 			s.MachineName = optional(h.Name)
+			// Its machine groups' member installs sign in with this key (#8093).
+			s.MachineSSHPublicKey = optional(h.SSHPublicKey())
 		}
 		if !p.router.Online(machine) {
 			yes := true

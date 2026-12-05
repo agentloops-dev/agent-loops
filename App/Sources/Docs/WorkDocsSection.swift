@@ -3,7 +3,7 @@ import SwiftUI
 
 /// The Docs section of an issue's and a PR's Work page's side panel (#3322, spec 3319; #4400), as the web page's
 /// WorkDocs: the docs its body names, then the docs most like its title (`docs/search`, a search a
-/// word). Each opens the doc's page. Mac + web, so not on the Remote (#2796).
+/// word, in one call a machine). Each opens the doc's page. Mac + web, so not on the Remote (#2796).
 struct WorkDocsSection: View {
     @Environment(AppModel.self) private var model
     @Environment(\.showMainWindow) private var showMainWindow
@@ -81,18 +81,34 @@ struct WorkDocsSection: View {
             }
         }
         guard !Task.isCancelled else { return }
+        // One search a machine for all the title's words, each word alone (#7079), every machine at once.
+        let words = DocsList.searchWords(item.title)
+        let model = model
         var searches: [[DaemonAPI.DocsSearchResult]] = []
-        for word in DocsList.searchWords(item.title) {
-            var results: [DaemonAPI.DocsSearchResult] = []
-            for machine in machines {
-                let got = try? await model.docs(DaemonAPI.Method.docsSearch, DaemonAPI.DocsSearchRequest(query: word, limit: 20),
-                                                returning: DaemonAPI.DocsSearch.self, on: machine.id)
-                for r in got?.results ?? [] where model.docsList.listedOn[r.doc.ref] == nil {
-                    model.docsList.listedOn[r.doc.ref] = machine.id
+        if !words.isEmpty {
+            let request = DaemonAPI.DocsSearchRequest(query: words.joined(separator: " "), limit: 20, each: true)
+            let answers = await withTaskGroup(of: (MachineRef, DaemonAPI.DocsSearch?).self) { group in
+                for machine in machines {
+                    group.addTask {
+                        (machine.id, try? await model.docs(DaemonAPI.Method.docsSearch, request,
+                                                           returning: DaemonAPI.DocsSearch.self, on: machine.id))
+                    }
                 }
-                results += got?.results ?? []
+                var got: [MachineRef: DaemonAPI.DocsSearch] = [:]
+                for await (id, answer) in group { got[id] = answer }
+                return got
             }
-            searches.append(results)
+            for (i, word) in words.enumerated() {
+                var results: [DaemonAPI.DocsSearchResult] = []
+                for machine in machines {
+                    guard let answer = answers[machine.id] else { continue }
+                    // A machine from before #7079 gives no each: its results have every word on a line.
+                    let mine = answer.each?.first { $0.word == word }?.results ?? (i == 0 && answer.each == nil ? answer.results : [])
+                    for r in mine where model.docsList.listedOn[r.doc.ref] == nil { model.docsList.listedOn[r.doc.ref] = machine.id }
+                    results += mine
+                }
+                searches.append(results)
+            }
         }
         guard !Task.isCancelled else { return }
         linked = found

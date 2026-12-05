@@ -240,13 +240,13 @@ func (d *Daemon) autopilotMachineFor(folder string, linux bool, runtime string) 
 			folders[strings.ToLower(m.MachineName)] = m.Folders[0]
 		}
 	}
-	own := strings.ToLower(d.ownName())
+	own, shown := strings.ToLower(d.ownName()), strings.ToLower(d.serverName())
 	pick := ""
 	if linux {
 		if machines, err := d.agentWorkspaces(""); err == nil {
 			for _, h := range machines.Hosts {
 				name := strings.ToLower(h.Name)
-				if name != own && h.State == "online" && folders[name] != "" && h.Platform != nil &&
+				if name != own && name != shown && h.State == "online" && folders[name] != "" && h.Platform != nil &&
 					strings.Contains(strings.ToLower(*h.Platform), "linux") &&
 					(h.Capacity == nil || *h.Capacity == wire.CapacityLevelOk) {
 					pick = h.Name
@@ -256,7 +256,7 @@ func (d *Daemon) autopilotMachineFor(folder string, linux bool, runtime string) 
 		}
 	}
 	if pick == "" && len(listed.Machines) > 1 {
-		if name, _, err := d.autoMachineIn(project, "", runtime); err == nil {
+		if name, _, err := d.autoMachineIn(project, "", runtime, ""); err == nil {
 			pick = name
 		}
 	}

@@ -174,6 +174,10 @@ func TestPendingLeadReservationIsRecovered(t *testing.T) {
 	scope := d.admissionScope(dir)
 	t1 := leadtargets.Target{Kind: target.Kind, Ref: target.Ref}
 	lost, inFlight := store.NewUUID(), store.NewUUID()
+	// The first read brings the old leads in and cuts the scope over (#8108).
+	if got := readLead(t, d, dir, target); got != nil {
+		t.Fatalf("a lead before any start: %+v", got)
+	}
 	answer, err := d.leadCall(scope, leadtargets.Request{Operation: leadtargets.OpReserve, Target: t1, Session: string(lost)})
 	must(t, err)
 	if !answer.Made {

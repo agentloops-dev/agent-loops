@@ -188,7 +188,9 @@ func (d *Daemon) updateElsewhere(change func(map[string]elsewhereEntry)) {
 		for key, e := range m {
 			over := e.There != nil && e.There.Ended != nil &&
 				(e.There.Ended.Archived != nil || strings.HasPrefix(key, elsewhereWatched+"|"))
-			if over || e.Here != nil && d.Store.Agent(e.Here.Session) == nil {
+			// A start that waits for a place on this machine has no session yet (#8327): its
+			// starter is kept, so that it reaches the session once it starts.
+			if over || e.Here != nil && d.Store.Agent(e.Here.Session) == nil && d.findAdmissionStart(e.Here.Session) == nil {
 				delete(m, key)
 			}
 		}
@@ -326,11 +328,15 @@ func (d *Daemon) heardThere(session wire.UUID, machine, title string, ended *wir
 
 // thereAgents is the sessions on other machines that count in folder's helper limits, as
 // records helpersIn can count: running until heard to have ended, and not while their
-// machine was last listed as offline (#5976).
+// machine was last listed as offline (#5976). One that is gone, with its machine or on its
+// own, counts in neither limit (#7142): nothing is left there to archive, so it would hold
+// its not-archived place until its starter archived it, and a starter that has ended never
+// does. list_sessions still shows it to its starter, as gone. One archived there holds no
+// place either (#8477).
 func (d *Daemon) thereAgents(folder string) []wire.Agent {
 	var out []wire.Agent
 	for _, s := range d.theres(elsewhereStarted) {
-		if s.Folder != folder {
+		if s.Folder != folder || (s.Ended != nil && (s.Ended.Gone != nil || s.Ended.Archived != nil)) {
 			continue
 		}
 		title, starter := s.Title+" (on "+s.Machine+")", s.Starter
@@ -479,17 +485,34 @@ func (d *Daemon) waitThere(name string, caller wire.UUID) (*wire.Agent, error) {
 
 // messageThere is message_session to a session caller started on another machine.
 func (d *Daemon) messageThere(me *wire.Agent, s *startedThere, text string, replace bool) (string, error) {
-	if !replace && !d.spendMessage(me.ID) {
+	return d.messageOtherMachine(me.ID, text, replace, func(call wire.SessionCall) (wire.SessionCallReply, error) {
+		return d.callThere(me.ID, s, call, 0)
+	})
+}
+
+// messageOtherMachine sends message_session's words with call to a session on another
+// machine, and counts them against caller's hour unless they replaced a waiting message.
+func (d *Daemon) messageOtherMachine(caller wire.UUID, text string, replace bool, call func(wire.SessionCall) (wire.SessionCallReply, error)) (string, error) {
+	if !replace && !d.spendMessage(caller) {
 		return "", refusedMessage(fmt.Sprintf("this session has sent %d messages in the last hour, the most it may.", messagesPerHour))
 	}
-	reply, err := d.callThere(me.ID, s, wire.SessionCall{Op: "message", Message: &text, Replace: &replace}, 0)
+	reply, err := call(wire.SessionCall{Op: "message", Message: &text, Replace: &replace})
 	if err != nil {
 		if e, ok := err.(*Error); ok && !strings.HasPrefix(e.Message, "Nothing") {
 			return "", refusedMessage(e.Message)
 		}
 		return "", err
 	}
+	d.spendReplaceSent(caller, replace, reply.Said)
 	return reply.Said, nil
+}
+
+// spendReplaceSent counts a replace that found nothing waiting, and so went as a new
+// message (#7008), against the sender's hour.
+func (d *Daemon) spendReplaceSent(caller wire.UUID, replace bool, said string) {
+	if replace && !strings.HasPrefix(said, "Replaced") {
+		d.spendMessage(caller)
+	}
 }
 
 // spendMessage counts one message_session against the sender's hour, false past it.
@@ -570,6 +593,9 @@ func (d *Daemon) tellStarter(session wire.UUID, how wire.WaitEndingHow) {
 // fromStarter is agents/fromStarter: the agent on another machine that started a session
 // here reads, messages, stops or archives it, or asks how it stands. Only that agent.
 func (d *Daemon) fromStarter(r wire.SessionCall) (wire.SessionCallReply, error) {
+	if pending := d.pendingOfStarter(r); pending != nil {
+		return d.pendingFromStarter(*pending, r)
+	}
 	var reply wire.SessionCallReply
 	from := d.startedFromOf(r.Session)
 	t := d.Store.Agent(r.Session)
@@ -630,6 +656,50 @@ func (d *Daemon) fromStarter(r wire.SessionCall) (wire.SessionCallReply, error) 
 	return reply, nil
 }
 
+// pendingOfStarter is the start that waits for a place here, with no session yet, that the
+// call names, when its asker started it (#8327); else nil.
+func (d *Daemon) pendingOfStarter(r wire.SessionCall) *pendingAdmissionStart {
+	if d.Store.Agent(r.Session) != nil {
+		return nil
+	}
+	from := d.startedFromOf(r.Session)
+	if from == nil || from.Agent != r.From.Agent || !strings.EqualFold(from.Machine, r.From.Machine) {
+		return nil
+	}
+	return d.findAdmissionStart(r.Session)
+}
+
+// pendingFromStarter is agents/fromStarter on a start that waits for a place on this machine
+// (#8327): it has an id and no session yet. Its starter sees that it waits and why; stop or
+// archive cancels it, as stop_session does here.
+func (d *Daemon) pendingFromStarter(pending pendingAdmissionStart, r wire.SessionCall) (wire.SessionCallReply, error) {
+	row := pending.compatibilityRow()
+	reply := wire.SessionCallReply{Title: row.Title}
+	name := quotedTitle(row.Title)
+	d.heardFromStarter(pending.ID)
+	switch r.Op {
+	case "status":
+		reply.Said = "queued, waiting for a place on this machine"
+	case "read":
+		reply.Said = name + " has not started yet: it waits for a place on this machine, and its chat is empty until it starts."
+	case "message":
+		return reply, refusedMessage(name + " has not started yet: it waits for a place on this machine. Send your message once it starts.")
+	case "stop", "archive":
+		if err := d.cancelAdmissionStart(pending.ID, ""); err != nil {
+			if d.Store.Agent(pending.ID) != nil {
+				// It started while this was asked: ask again, and it answers as a session.
+				return d.fromStarter(r)
+			}
+			return reply, err
+		}
+		reply.Said = "Cancelled the start of " + name + ": it had not started, so it holds no place now."
+		reply.Ended = &wire.WaitEndingHow{Archived: &struct{}{}}
+	default:
+		return reply, Invalid("Nothing was done: %s is not something a starter can ask.", r.Op)
+	}
+	return reply, nil
+}
+
 // archiveForStarter is archive_session from the starter on another machine, as for a
 // helper here: archived now when this folder lets agents and it is not running, else the
 // person approves it.
@@ -674,9 +744,7 @@ func (d *Daemon) messageFromStarter(t *wire.Agent, from wire.StartedFrom, text s
 		d.replaceWaiting(t.ID, waiting.ID, text)
 		return "Replaced the waiting message to " + name + ".", nil
 	}
-	if replace {
-		return "", refusedMessage("nothing is waiting for " + name + ". Send a new message with message_session.")
-	}
+	// replace with nothing waiting sends it as a new message (#7008).
 	if t.State == wire.AgentStateArchived {
 		return "", refusedMessage(name + " is archived. Only the person can unarchive it.")
 	}

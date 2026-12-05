@@ -130,6 +130,7 @@ public enum DaemonAPI {
         /// The sessions on an issue, its sub-issues and their PRs, for a `#<n>` search (#3899).
         public static let lineageSessions = "lineage/sessions"
         public static let lineageCost = "lineage/cost"
+        public static let lineagePlan = "lineage/plan"
         /// A release's Lineage panel on its Work page (#4427): `LineageNodeRequest` → `LineageFigures`.
         public static let lineageFigures = "lineage/figures"
         /// What an issue or an epic will probably cost and take, from past work (#3559, #3560).
@@ -1150,6 +1151,10 @@ public enum DaemonAPI {
         /// Set when the organisation's policy caps this folder's helper limits (#998, #64):
         /// the lower number is used, and the rows say so. Absent with no cap.
         public var helperLimitsSetBy: PolicySetBy?
+        /// The project's shared session limits once its project admission is on (#8321): they
+        /// apply on every machine, not the folder's own helper rules, and a change to those
+        /// rules in Settings changes them. Absent before, and from an older host.
+        public var projectLimits: ProjectAdmissionLimits?
         /// The project id that `.agents/folder.json` names (#2317). Nil when it names none
         /// or one that is not valid, and from a machine before projects.
         public var project: String?
@@ -1168,15 +1173,17 @@ public enum DaemonAPI {
 
         public var id: URL { folder.folder }
         public var key: FolderKey { FolderKey(host: host, folder: folder.folder) }
-        /// The helper limits enforced here (#64): the person's, or the defaults.
+        /// The helper limits enforced here (#64): the project's shared ones (#8321), else the
+        /// person's, or the defaults.
         public var helperLimits: (running: Int, notArchived: Int, queued: Int) {
+            if let project = projectLimits { return (project.working, project.total, project.pending) }
             let limits = folder.helperLimits ?? HelperLimits()
             return (limits.effective.running, limits.effective.notArchived, limits.effectiveQueued)
         }
 
         enum CodingKeys: String, CodingKey {
             case folder, name, exists, lastActivityAt, counts, costToDate, unmeasuredAgents
-            case guardedChanges, approvals, helperLimitsSetBy, project, projectProblem
+            case guardedChanges, approvals, helperLimitsSetBy, projectLimits, project, projectProblem
         }
 
         /// Whether anything in this folder wants the user.
@@ -1220,6 +1227,7 @@ public enum DaemonAPI {
             approvals = (try? c.decodeIfPresent([LenientApproval].self, forKey: .approvals))
                 .map { $0.compactMap(\.approval) }
             helperLimitsSetBy = try? c.decodeIfPresent(PolicySetBy.self, forKey: .helperLimitsSetBy)
+            projectLimits = try? c.decodeIfPresent(ProjectAdmissionLimits.self, forKey: .projectLimits)
             project = try? c.decodeIfPresent(String.self, forKey: .project)
             projectProblem = try? c.decodeIfPresent(String.self, forKey: .projectProblem)
         }
@@ -2918,6 +2926,9 @@ public enum DaemonAPI {
         /// `forge/image` did not read a host that the person chose, as it is not at a public address
         /// (#7139): reading it again does not help.
         public static let imageNotPublic = -32110
+        /// `forge/image` read an image that is not there (404), is not a PNG, JPEG, GIF or WebP image,
+        /// or is too big (#7276): reading it again does not help.
+        public static let imageUnusable = -32117
         /// A set-up script on the machine that sends it is not the text a client of the lock
         /// approved last, or no approval is in force for where it would go (#7167): the client
         /// shows the change and, on yes, signs a new approval with `setup/approve`.

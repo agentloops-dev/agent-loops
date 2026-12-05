@@ -39,8 +39,25 @@ func TestProjectLeadTargetsAreOneAuthority(t *testing.T) {
 	if _, err := ask(outsider, leadtargets.Request{Operation: leadtargets.OpLookup, Target: target}); err == nil {
 		t.Fatal("a machine with no folder in the project read its leads")
 	}
+	// The project cuts over when both its machines brought their old leads in (#8108): until
+	// the second has (it is offline), a start is deferred and nothing is reserved.
+	a, err := ask(first, leadtargets.Request{Operation: leadtargets.OpImported})
+	must(t, err)
+	if a.Cutover || len(a.Waiting) != 1 || a.Waiting[0] != second.member.Host {
+		t.Fatalf("one machine of two brought its leads in: %+v", a)
+	}
+	a, err = ask(first, leadtargets.Request{Operation: leadtargets.OpReserve, Target: target, Session: records.NewUUID()})
+	must(t, err)
+	if a.Refusal != leadtargets.RefusalDeferred || a.Lead != nil {
+		t.Fatalf("a start before the cutover: %+v", a)
+	}
+	a, err = ask(second, leadtargets.Request{Operation: leadtargets.OpImported})
+	must(t, err)
+	if !a.Cutover {
+		t.Fatalf("both machines brought their leads in: %+v", a)
+	}
 	mine := records.NewUUID()
-	a, err := ask(first, leadtargets.Request{Operation: leadtargets.OpReserve, Target: target, Session: mine, Request: records.NewUUID()})
+	a, err = ask(first, leadtargets.Request{Operation: leadtargets.OpReserve, Target: target, Session: mine, Request: records.NewUUID()})
 	must(t, err)
 	if !a.Made || a.Lead == nil || a.Lead.Machine != first.member.Host {
 		t.Fatalf("the first reservation: %+v", a)

@@ -18,10 +18,14 @@ func issue(n int) Target {
 	return Target{Kind: KindIssue, Ref: fmt.Sprintf("github:issue:acme/app#%d", n)}
 }
 
+// ledger is a scope of one machine that has cut over (#8108).
 func ledger(now *time.Time) Ledger {
 	l := Ledger{Store: store.NewMemory(), Key: "scope.json"}
 	if now != nil {
 		l.Now = func() time.Time { return *now }
+	}
+	if cut, _, err := l.MarkImported(context.Background(), "host-0"); err != nil || !cut {
+		panic(fmt.Sprintf("cutover: %v %v", cut, err))
 	}
 	return l
 }
@@ -91,12 +95,14 @@ func TestReserveRetryAndRelease(t *testing.T) {
 	}
 }
 
-// At the cap a new target is refused and the leads there stay; an ended lead goes after 90 days.
+// At the cap a new target is refused while every record is kept, and the leads there stay; an
+// ended pointer makes room for it (#8445), and an ended lead goes after 90 days.
 func TestCapAndEndedPointer(t *testing.T) {
 	ctx := context.Background()
 	now := time.Date(2026, 12, 1, 0, 0, 0, 0, time.UTC)
-	l := ledger(&now)
-	full := Record{Leads: map[string]Lead{}}
+	l := Ledger{Store: store.NewMemory(), Key: "scope.json", Now: func() time.Time { return now }}
+	cut := now
+	full := Record{Leads: map[string]Lead{}, Cutover: &cut}
 	for n := range MaxLeads {
 		full.Leads[issue(n).key()] = Lead{Target: issue(n), Session: uuid(n + 1), Machine: "host", State: Pending, Version: 1, At: now}
 	}
@@ -110,21 +116,70 @@ func TestCapAndEndedPointer(t *testing.T) {
 	if _, _, err := l.Reserve(ctx, "host", issue(MaxLeads), uuid(MaxLeads+1), ""); !errors.Is(err, ErrFull) {
 		t.Fatalf("over the cap: %v", err)
 	}
-	if lead, ok, err := l.Lookup(ctx, issue(7)); err != nil || !ok || lead.Session != uuid(8) {
-		t.Fatalf("a lead at the cap: %+v %v %v", lead, ok, err)
+	if answer, err := l.Apply(ctx, "host", Request{Operation: OpLookup, Target: issue(7)}); err != nil || answer.Lead == nil || answer.Lead.Session != uuid(8) {
+		t.Fatalf("a lead at the cap: %+v %v", answer, err)
 	}
 	if _, err := l.Set(ctx, issue(7), uuid(8), Ended, ""); err != nil {
 		t.Fatal(err)
 	}
-	if _, _, err := l.Reserve(ctx, "host", issue(MaxLeads), uuid(MaxLeads+1), ""); !errors.Is(err, ErrFull) {
-		t.Fatalf("an ended pointer still counts: %v", err)
+	if _, made, err := l.Reserve(ctx, "host", issue(MaxLeads), uuid(MaxLeads+1), ""); err != nil || !made {
+		t.Fatalf("an ended pointer makes room: %v %v", made, err)
+	}
+	if answer, err := l.Apply(ctx, "host", Request{Operation: OpLookup, Target: issue(7)}); err != nil || answer.Lead != nil {
+		t.Fatal("the ended pointer is kept at the cap")
+	}
+	if answer, err := l.Apply(ctx, "host", Request{Operation: OpLookup, Target: issue(8)}); err != nil || answer.Lead == nil || !answer.Lead.Live() {
+		t.Fatalf("a live lead went at the cap: %+v %v", answer, err)
+	}
+	if _, err := l.Set(ctx, issue(9), uuid(10), Ended, ""); err != nil {
+		t.Fatal(err)
 	}
 	now = now.Add(KeptEnded)
-	if _, ok, _ := l.Lookup(ctx, issue(7)); ok {
+	if answer, err := l.Apply(ctx, "host", Request{Operation: OpLookup, Target: issue(9)}); err != nil || answer.Lead != nil {
 		t.Fatal("an ended lead is kept past 90 days")
 	}
+}
+
+// At a cap full of ended pointers the oldest goes first, and a record with Autopilot's choice
+// or a conflict stays (#8445).
+func TestCapDropsOldestEndedPointer(t *testing.T) {
+	ctx := context.Background()
+	now := time.Date(2026, 12, 1, 0, 0, 0, 0, time.UTC)
+	l := Ledger{Store: store.NewMemory(), Key: "scope.json", Now: func() time.Time { return now }}
+	cut := now
+	full := Record{Leads: map[string]Lead{}, Cutover: &cut}
+	for n := range MaxLeads {
+		lead := Lead{Target: issue(n), Session: uuid(n + 1), Machine: "host", State: Ended, Version: 1,
+			At: now.Add(-time.Duration(MaxLeads-n) * time.Minute)}
+		switch n {
+		case 0:
+			lead.Autopilot = true
+		case 1:
+			lead.Conflicts = []Claim{{Session: uuid(9000), Machine: "host", State: Active}}
+		}
+		full.Leads[issue(n).key()] = lead
+	}
+	data, err := json.Marshal(full)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := l.Store.Put(ctx, l.Key, data, store.Absent); err != nil {
+		t.Fatal(err)
+	}
 	if _, made, err := l.Reserve(ctx, "host", issue(MaxLeads), uuid(MaxLeads+1), ""); err != nil || !made {
-		t.Fatalf("after the ended pointer went: %v %v", made, err)
+		t.Fatalf("at a cap of ended pointers: %v %v", made, err)
+	}
+	r, err := l.Snapshot(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(r.Leads) != MaxLeads {
+		t.Fatalf("%d records, want %d", len(r.Leads), MaxLeads)
+	}
+	for n, want := range map[int]bool{0: true, 1: true, 2: false, 3: true} {
+		if _, ok := r.Leads[issue(n).key()]; ok != want {
+			t.Fatalf("record %d kept %v, want %v", n, ok, want)
+		}
 	}
 }
 
@@ -146,5 +201,68 @@ func TestApplyRefusals(t *testing.T) {
 	a, err = l.Apply(ctx, "other", Request{Operation: OpSnapshot})
 	if err != nil || len(a.Leads) != 1 {
 		t.Fatalf("the host's leads: %+v %v", a, err)
+	}
+}
+
+type countingStore struct {
+	store.Store
+	reads int
+}
+
+func (s *countingStore) Get(ctx context.Context, key string) (*store.Object, error) {
+	s.reads++
+	return s.Store.Get(ctx, key)
+}
+
+func TestLookupReadsLeadAndCutoverOnce(t *testing.T) {
+	ctx := context.Background()
+	l := ledger(nil)
+	host := "host-0"
+	target := issue(1)
+	if _, _, err := l.Reserve(ctx, host, target, uuid(1), ""); err != nil {
+		t.Fatal(err)
+	}
+	if err := l.MarkScheduled(ctx, host); err != nil {
+		t.Fatal(err)
+	}
+	counted := &countingStore{Store: l.Store}
+	l.Store = counted
+
+	answer, err := l.Apply(ctx, host, Request{Operation: OpLookup, Target: target})
+	if err != nil || answer.Lead == nil || answer.Lead.Session != uuid(1) ||
+		!answer.Cutover || !answer.Imported || !answer.Scheduled {
+		t.Fatalf("lookup: %+v, %v", answer, err)
+	}
+	if counted.reads != 1 {
+		t.Fatalf("lookup read the store %d times, want 1", counted.reads)
+	}
+}
+
+// LookupMany reads the live leads of many targets with one read (#8106): an ended lead and a
+// target with none are left out, and more than MaxLookup targets is refused.
+func TestLookupManyGivesLiveLeads(t *testing.T) {
+	ctx := context.Background()
+	l := ledger(nil)
+	for n := 1; n <= 3; n++ {
+		if _, _, err := l.Reserve(ctx, "host", issue(n), uuid(n), uuid(100+n)); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if _, err := l.Set(ctx, issue(2), uuid(2), Ended, ""); err != nil {
+		t.Fatal(err)
+	}
+	answer, err := l.Apply(ctx, "other", Request{Operation: OpLookupMany, Targets: []Target{issue(1), issue(2), issue(3), issue(4)}})
+	if err != nil || answer.Refusal != "" {
+		t.Fatalf("lookup-many: %+v, %v", answer, err)
+	}
+	if len(answer.Leads) != 2 || answer.Leads[0].Target != issue(1) || answer.Leads[1].Target != issue(3) {
+		t.Fatalf("want the live leads of 1 and 3, got %+v", answer.Leads)
+	}
+	many := make([]Target, MaxLookup+1)
+	for n := range many {
+		many[n] = issue(n + 1)
+	}
+	if answer, err := l.Apply(ctx, "host", Request{Operation: OpLookupMany, Targets: many}); err != nil || answer.Refusal != RefusalInvalid {
+		t.Fatalf("over MaxLookup: %+v, %v", answer, err)
 	}
 }

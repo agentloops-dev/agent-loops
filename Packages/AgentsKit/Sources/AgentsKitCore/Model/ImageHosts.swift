@@ -6,6 +6,10 @@ public enum ImageHostsWords {
     public static let symbol = "photo.slash"
     public static let show = "Show image"
     public static let showShort = "Show"
+    /// Show image's name for VoiceOver: which image, and from where (#7276).
+    public static func showFull(_ name: String, host: String) -> String {
+        name.isEmpty ? "Show image from \(host)" : "Show image \(name) from \(host)"
+    }
     public static let reading = "Reading…"
     public static let tryAgain = "Try Again"
     public static let remove = "Remove"
@@ -83,7 +87,9 @@ public enum PageImageAnswer: Sendable {
             guard let blocked = try? error.data?.decode(DaemonAPI.ImageBlocked.self) else { fallthrough }
             self = .blocked(blocked)
         default:
-            self = .failed(error.message, again: error.code != DaemonAPI.Failure.imageNotPublic)
+            // Not public, not there, or not an image: reading it again does not help (#7276).
+            let again = error.code != DaemonAPI.Failure.imageNotPublic && error.code != DaemonAPI.Failure.imageUnusable
+            self = .failed(error.message, again: again)
         }
     }
 }
@@ -131,6 +137,7 @@ public final class PageImages<Picture: Sendable> {
     private var entries: [URL: Entry] = [:]
     /// The hosts allowed from this page, by machine.
     private var allowed: [MachineRef: Set<String>] = [:]
+    @ObservationIgnored private var pendingAllows: [MachineRef: Set<String>] = [:]
     @ObservationIgnored private let read: Read
     @ObservationIgnored private let allowing: Allow
     @ObservationIgnored private let decode: @MainActor (Data) -> Picture?
@@ -167,6 +174,16 @@ public final class PageImages<Picture: Sendable> {
         start(url)
     }
 
+    /// Refresh of the page: each image that failed as it loaded is read again (#7276), as Refresh
+    /// may be what the person does after the host came back.
+    public func reload() {
+        for (url, entry) in entries {
+            guard case .none = entry.phase else { continue }
+            entries[url]?.phase = .loading
+            start(url)
+        }
+    }
+
     /// Show image: this one, this time. One press accepts one host.
     public func show(_ url: URL) {
         guard let entry = entries[url], case .blocked(let blocked, _) = entry.phase else { return }
@@ -183,20 +200,22 @@ public final class PageImages<Picture: Sendable> {
     }
 
     /// Always allow: the host, and then each of the page's images that names it. At once; changed
-    /// back, with why, when the machine refuses.
+    /// back, with why, when the machine refuses. The machine can remove a host while the page is open.
     public func allow(_ imageHost: String, from url: URL, machineName: String) async {
-        guard let machine = entries[url]?.machine, allowed[machine]?.contains(imageHost) != true else { return }
+        guard let machine = entries[url]?.machine,
+              pendingAllows[machine, default: []].insert(imageHost).inserted else { return }
+        defer { pendingAllows[machine]?.remove(imageHost) }
         let waiting = entries.filter { $0.value.machine == machine && $0.value.blockedBy?.host == imageHost }.map(\.key)
         for url in waiting {
             if let blocked = entries[url]?.blockedBy { press(url, blocked) }
         }
         entries[url]?.problem = nil
-        allowed[machine, default: []].insert(imageHost)
+        let added = allowed[machine, default: []].insert(imageHost).inserted
         do {
             try await allowing(imageHost, machine)
             for url in waiting where entries[url]?.machine == machine { start(url) }
         } catch {
-            allowed[machine]?.remove(imageHost)
+            if added { allowed[machine]?.remove(imageHost) }
             let why = ImageHostsWords.notAllowed(imageHost, machine: machineName, why: WorkList.failureWords(error))
             for each in waiting {
                 guard let entry = entries[each], entry.machine == machine, case .reading(let blocked) = entry.phase else { continue }
@@ -228,7 +247,7 @@ public final class PageImages<Picture: Sendable> {
         switch answer {
         case .image(let data):
             if let picture = decode(data) { return .image(picture) }
-            return pressed ? .failed("it is not an image", again: true) : .none
+            return pressed ? .failed("it is not an image", again: false) : .none
         case .blocked(let blocked):
             return .blocked(blocked, problem: nil)
         case .failed(let why, let again):

@@ -13,7 +13,6 @@ import (
 	"time"
 
 	"github.com/agentloops-dev/agent-loops/Go/internal/agentsd/acp"
-	"github.com/agentloops-dev/agent-loops/Go/internal/hostsetup"
 	"github.com/agentloops-dev/agent-loops/Go/wire"
 )
 
@@ -144,7 +143,12 @@ func (r *runtimeDef) locate() (path string, args []string, lookedIn []string) {
 // searchPaths is LoginShellPath.directories: the login shell's PATH, then the usual places.
 // The login shell's PATH is kept for shellPathTTL, so a broadcast that locates each runtime
 // starts one shell at most, not one a row (#2251).
-func searchPaths() []string {
+func searchPaths() []string { return searchPathsContext(context.Background()) }
+
+// searchPathsContext is searchPaths for work the host can stop: when ctx ends while the login
+// shell is read, it does not wait for the shell, and gives the PATH last kept, or the usual
+// places only (#6886). The shell is read on a goroutine of its own, once for all who wait.
+func searchPathsContext(ctx context.Context) []string {
 	shell := os.Getenv("SHELL")
 	if shell == "" {
 		shell = "/bin/sh"
@@ -153,9 +157,33 @@ func searchPaths() []string {
 	key := shell + "\x00" + home
 	shellPath.Lock()
 	if shellPath.key != key || time.Since(shellPath.at) >= shellPathTTL {
-		shellPath.key, shellPath.dirs, shellPath.at = key, loginShellPath(shell), time.Now()
+		read := shellPath.reading
+		if read == nil || shellPath.readingKey != key {
+			read = make(chan struct{})
+			shellPath.reading, shellPath.readingKey = read, key
+			look := loginShellPath // read under the lock: a test swaps it under the lock too
+			go func() {
+				dirs := look(shell)
+				shellPath.Lock()
+				shellPath.key, shellPath.dirs, shellPath.at = key, dirs, time.Now()
+				if shellPath.reading == read {
+					shellPath.reading = nil
+				}
+				shellPath.Unlock()
+				close(read)
+			}()
+		}
+		shellPath.Unlock()
+		select {
+		case <-read:
+		case <-ctx.Done():
+		}
+		shellPath.Lock()
 	}
-	dirs := slices.Clone(shellPath.dirs)
+	var dirs []string
+	if shellPath.key == key {
+		dirs = slices.Clone(shellPath.dirs)
+	}
 	shellPath.Unlock()
 	dirs = append(dirs, "/opt/homebrew/bin", "/usr/local/bin", filepath.Join(home, ".local/bin"), filepath.Join(home, ".grok/bin"),
 		filepath.Join(home, ".bun/bin"), "/usr/bin", "/bin", "/usr/sbin", "/sbin")
@@ -173,20 +201,27 @@ func searchPaths() []string {
 // shellPathTTL is how long searchPaths keeps the login shell's PATH.
 const shellPathTTL = 60 * time.Second
 
-// shellPath is the one PATH searchPaths keeps, for the shell and home it was read with.
+// shellPath is the one PATH searchPaths keeps, for the shell and home it was read with, and
+// the read under way: reading is closed when it ends.
 var shellPath struct {
 	sync.Mutex
 	key  string
 	dirs []string
 	at   time.Time
+	// reading is the read of readingKey under way, nil when none is.
+	reading    chan struct{}
+	readingKey string
 }
 
 // loginShellPath is the PATH the login shell sets, or nothing when it fails; a test
-// replaces it to count the shells.
+// replaces it to count the shells. WaitDelay ends the read when a process the shell started
+// still holds its output after the timeout.
 var loginShellPath = func(shell string) []string {
 	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
 	defer cancel()
-	out, err := exec.CommandContext(ctx, shell, "-lc", `printf %s "$PATH"`).Output()
+	cmd := exec.CommandContext(ctx, shell, "-lc", `printf %s "$PATH"`)
+	cmd.WaitDelay = time.Second
+	out, err := cmd.Output()
 	if err != nil {
 		return nil
 	}
@@ -196,8 +231,11 @@ var loginShellPath = func(shell string) []string {
 // loginEnvironment is LoginShellPath.environment: this process's, with the login shell's
 // PATH and the system's folders. launchd starts agentsd with the system's folders only, so
 // a runtime's `#!/usr/bin/env node` or an `npx` MCP server needs the person's (#1382).
-func loginEnvironment() []string {
-	path := searchPaths()
+func loginEnvironment() []string { return loginEnvironmentContext(context.Background()) }
+
+// loginEnvironmentContext is loginEnvironment for work the host can stop (searchPathsContext).
+func loginEnvironmentContext(ctx context.Context) []string {
+	path := searchPathsContext(ctx)
 	for _, s := range []string{"/usr/bin", "/bin", "/usr/sbin", "/sbin"} {
 		found := false
 		for _, p := range path {
@@ -214,8 +252,8 @@ func loginEnvironment() []string {
 // shipped servers' folder (beside agentsd) first on PATH, so `.agents/mcp.json` names one
 // by its bare name ("github-mcp") on a Mac and a server alike, and a stale copy elsewhere
 // on PATH never answers for it (#1389).
-func mcpServerEnvironment() []string {
-	env := loginEnvironment()
+func mcpServerEnvironment(ctx context.Context) []string {
+	env := loginEnvironmentContext(ctx)
 	self, err := os.Executable()
 	if err != nil {
 		return env
@@ -532,6 +570,16 @@ var toolPolicyArgs = map[string][]string{
 	"copilot": {"--disable-mcp-server", "software-factory", "--disable-builtin-mcps", "--excluded-tools", "session_store_sql", "dynamic_workflows_manage", "run_dynamic_workflow"},
 }
 
+// toolPolicyVars is each runtime's plain variables, the person's own replaced.
+//   - Grok's own memory is off (#7828). Its memory index tells the model to read topic files
+//     in ~/.grok/memory-v2, and over ACP those reads go to the app's file reader, which
+//     serves only the agent's folder and ~/.agents/memory (#6034): every read was refused,
+//     again in each session. An agent keeps its memory in .agents/memory and
+//     ~/.agents/memory, never in the runtime's own (#3949, #3960).
+var toolPolicyVars = map[string]map[string]string{
+	"grok": {"GROK_MEMORY": "0"},
+}
+
 // withToolPolicy is the launch with the runtime's tool policy in its arguments and
 // environment.
 func withToolPolicy(l acp.Launch, runtimeID string) acp.Launch {
@@ -539,6 +587,9 @@ func withToolPolicy(l acp.Launch, runtimeID string) acp.Launch {
 	for k, v := range toolPolicyEnv[runtimeID] {
 		b, _ := json.Marshal(v)
 		l.Env = append(without(l.Env, k), k+"="+string(b))
+	}
+	for k, v := range toolPolicyVars[runtimeID] {
+		l.Env = append(without(l.Env, k), k+"="+v)
 	}
 	return l
 }
@@ -598,16 +649,10 @@ func excludeAntigravitySkills(dir string) {
 }
 
 // notInstalled is why a session cannot start r, which is missing: it is being installed
-// (with, for OpenCode on a server that is not signed in yet, how to sign it in), or where
-// the host looked for it, or that this machine has no way to install it (#8123).
+// where the host looked for it, or that this machine has no way to install it (#8123).
 func (d *Daemon) notInstalled(r *runtimeDef, installing bool, looked []string) string {
 	if installing {
-		said := r.Name + " is being installed on " + thisMachine() + ". Start again when it is ready."
-		if r.ID == "opencode" && macToolsHome == "" && !hostsetup.OpenCodeHasSubscription(d.Store.Loc.Root) {
-			shim := filepath.Join(toolsetFolder(r.ID), "current", "bin", r.Executable)
-			said += "\nThen sign it in to your ChatGPT subscription. " + hostsetup.OpenCodeSignInLine(d.Store.Loc.Root, shim)
-		}
-		return said
+		return r.Name + " is being installed on " + thisMachine() + ". Start again when it is ready."
 	}
 	where := "looked in " + strings.Join(looked, ", ")
 	if len(looked) == 0 {

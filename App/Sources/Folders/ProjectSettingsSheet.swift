@@ -723,8 +723,9 @@ private struct ProjectWorkAtOncePane: View {
                         VStack(alignment: .leading, spacing: 6) {
                             Text(HelperLimitWords.helpersNow(summary.helperLimits))
                                 .monospacedDigit()
-                            if let mark = summary.helperLimitsSetBy { OrgPolicyLine(mark: mark) }
-                            settingsNote(HelperLimitWords.helpersNote)
+                            // The project's shared limits (#8321) are no layer's: the mark would name the wrong one.
+                            if summary.projectLimits == nil, let mark = summary.helperLimitsSetBy { OrgPolicyLine(mark: mark) }
+                            settingsNote(HelperLimitWords.note(summary))
                         }
                     }
                 }

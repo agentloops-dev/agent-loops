@@ -88,6 +88,10 @@ type Claim struct {
 	Total   string    `json:"total"`
 	Working string    `json:"working,omitempty"`
 	At      time.Time `json:"at"`
+	// WorkingAt is the request time of the newest working token given to the session
+	// (#8356). Its older working receipts are dropped, so a late retry of an older token
+	// is refused by its time.
+	WorkingAt time.Time `json:"workingAt,omitzero"`
 }
 
 type Start struct {
@@ -98,7 +102,11 @@ type Start struct {
 }
 
 type Receipt struct {
-	Cancelled bool      `json:"cancelled,omitempty"`
+	Cancelled bool `json:"cancelled,omitempty"`
+	// Working marks the receipt of a working place for a session that has its total place
+	// already: a turn, or a turn woken from a wait (#8356). It is not a start, and only the
+	// newest one of each session is kept.
+	Working bool      `json:"working,omitempty"`
 	Session   string    `json:"session"`
 	Host      string    `json:"host"`
 	At        time.Time `json:"at"`
@@ -264,6 +272,11 @@ type Reserve struct {
 	Working bool      `json:"working,omitempty"`
 	Queue   bool      `json:"queue,omitempty"`
 	Hold    string    `json:"hold,omitempty"`
+	// Override takes the places at once, past the working and total limits, and never
+	// waits or queues: a person's start (#8341, #4580). The host sets it for a start with no
+	// starting agent; the places it takes still count, so helpers wait until the project
+	// is back under its limits.
+	Override bool `json:"override,omitempty"`
 }
 
 // Reserve places together. An admitted session can take a working place at the total limit.
@@ -271,7 +284,8 @@ type Reserve struct {
 func (l Ledger) Reserve(ctx context.Context, host string, req Reserve) (Claim, error) {
 	var result Claim
 	var waiting error
-	if !records.IsUUID(req.Session) || !records.IsUUID(req.Token) || (!req.Total && !req.Working) || (req.Queue && !req.Total) {
+	if !records.IsUUID(req.Session) || !records.IsUUID(req.Token) || (!req.Total && !req.Working) || (req.Queue && !req.Total) ||
+		(req.Override && (req.Queue || !req.Total)) {
 		return result, ErrInvalid
 	}
 	err := l.update(ctx, func(r *Record) (bool, error) {
@@ -290,6 +304,9 @@ func (l Ledger) Reserve(ctx context.Context, host string, req Reserve) (Claim, e
 			var err error
 			result, err = receipt.replay(host, req, claim)
 			return false, err
+		}
+		if !req.Total && req.At.Before(claim.WorkingAt) {
+			return false, ErrStale
 		}
 		current := time.Now().UTC()
 		start, pending := r.Starts[req.Session]
@@ -338,6 +355,8 @@ func (req Reserve) checkPending(host string, start Start, pending bool, current 
 
 func (r *Record) waitForPlaces(req Reserve, claim Claim) error {
 	switch {
+	case req.Override:
+		return nil
 	case req.Total && len(r.Sessions) >= r.Limits.Total:
 		return ErrTotal
 	case req.Working && (claim.Working != "" || r.Working() >= r.Limits.Working):
@@ -364,18 +383,21 @@ func (r *Record) keepPendingStart(host string, req Reserve, start Start, pending
 
 func (r *Record) setClaim(host string, req Reserve, claim *Claim, current time.Time) (bool, error) {
 	r.pruneReceipts(current)
-	if len(r.Receipts) >= maxReceipts {
+	resume := !req.Total
+	if resume {
+		r.dropWorkingReceipts(req.Session)
+	} else if r.startsInWindow() >= maxReceipts {
 		return false, ErrReceipts
 	}
 	if req.Total {
 		claim.Host, claim.Total = host, req.Token
 	}
 	if req.Working {
-		claim.Working = req.Token
+		claim.Working, claim.WorkingAt = req.Token, req.At
 	}
 	claim.At = current
 	r.Sessions[req.Session] = *claim
-	r.Receipts[req.Token] = Receipt{Session: req.Session, Host: host, At: current}
+	r.Receipts[req.Token] = Receipt{Session: req.Session, Host: host, At: current, Working: resume}
 	delete(r.Starts, req.Session)
 	return true, nil
 }
@@ -424,13 +446,37 @@ func (l Ledger) CancelStart(ctx context.Context, host, session, token string) er
 		}
 		current := time.Now().UTC()
 		r.pruneReceipts(current)
-		if len(r.Receipts) >= maxReceipts {
-			return false, ErrReceipts
+		// A full window refuses new starts, never a cancel (#8344): the start goes with no
+		// receipt then. The host removed its intent, so nothing asks for it again.
+		if r.startsInWindow() < maxReceipts {
+			r.Receipts[token] = Receipt{Session: session, Host: host, At: current, Cancelled: true}
 		}
-		r.Receipts[token] = Receipt{Session: session, Host: host, At: current, Cancelled: true}
 		delete(r.Starts, session)
 		return true, nil
 	})
+}
+
+// startsInWindow is how many sessions started, or gave up a pending start, in the last
+// retryWindow. A session counts once, so receipts written before #8356, when each working
+// place had a receipt of its own, do not count as more starts.
+func (r *Record) startsInWindow() int {
+	sessions := make(map[string]struct{}, len(r.Receipts))
+	for _, receipt := range r.Receipts {
+		if !receipt.Working {
+			sessions[receipt.Session] = struct{}{}
+		}
+	}
+	return len(sessions)
+}
+
+// dropWorkingReceipts removes the session's older working receipts before a new one is
+// written, so each session keeps at most one (#8356). Claim.WorkingAt refuses their tokens.
+func (r *Record) dropWorkingReceipts(session string) {
+	for token, receipt := range r.Receipts {
+		if receipt.Working && receipt.Session == session {
+			delete(r.Receipts, token)
+		}
+	}
 }
 
 func (r *Record) pruneReceipts(at time.Time) {

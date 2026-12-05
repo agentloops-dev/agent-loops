@@ -2140,6 +2140,10 @@
           "$ref": "org.schema.json#/definitions/PolicySetBy",
           "description": "Set when the organisation's policy caps this folder's helper limits (#998, #64): the lower number is used."
         },
+        "projectLimits": {
+          "$ref": "#/definitions/ProjectAdmissionLimits",
+          "description": "The project's shared session limits, once its project admission is on (#8321): these apply on every machine in the project, not the folder's helpers.mostRunning, mostNotArchived and mostQueued. A change to those in Settings changes these. Absent before, and while this machine has not read them."
+        },
         "folder": {
           "$ref": "#/definitions/Folder"
         }

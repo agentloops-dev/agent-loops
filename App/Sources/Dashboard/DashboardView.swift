@@ -504,7 +504,7 @@ private struct DashboardSessionLine: View {
         case .paused:
             return "paused"
         case .failed:
-            return agent.endedReason?.summary ?? "failed"
+            return agent.endingSummary ?? "failed"
         case .done:
             return "done"
         }

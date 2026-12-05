@@ -623,6 +623,33 @@
       ],
       "additionalProperties": false
     },
+    "ArtifactSearchAsk": {
+      "type": "object",
+      "description": "Search one project's artifacts by name and text, best first.",
+      "properties": {
+        "topic": {
+          "type": "string"
+        },
+        "text": {
+          "type": "string"
+        },
+        "kind": {
+          "$ref": "#/definitions/ArtifactKind"
+        },
+        "label": {
+          "type": "string",
+          "description": "Only artifacts with this label key, chosen before the best are cut to a page (#8381)."
+        },
+        "limit": {
+          "type": "integer"
+        }
+      },
+      "required": [
+        "topic",
+        "text"
+      ],
+      "additionalProperties": false
+    },
     "ArtifactVersion": {
       "type": "object",
       "description": "One version: its manifest, as the record and the log say it.",

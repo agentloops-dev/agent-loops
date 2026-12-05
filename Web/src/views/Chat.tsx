@@ -11,7 +11,7 @@ import { openTurnsHeld, rememberOpen, type Store } from "../model/store";
 import { backgroundAge, backgroundEnded, backgroundNoun, isRunning, subagentNoSteps, subagentStatus } from "../model/background";
 import { display, isPersonsAsk, isWorking, raisableStop, type ChatTurn, type Item } from "../model/turns";
 import { fromWireDate, toWireDate } from "../protocol/dates";
-import type { Agent, AppViewCall, BackgroundItem, ClientPermissionSettings, FileMentionDTO, FindMatch, FindResult, TranscriptEntry, TurnSummary, UUID } from "../protocol/generated";
+import type { Agent, AppViewCall, BackgroundItem, ClientPermissionSettings, FileMentionDTO, FindMatch, FindResult, TranscriptEntry, UUID } from "../protocol/generated";
 import { go, openTakeOver, replace, route } from "../route";
 import { useWaitingCards, type WaitingCard } from "./Cards";
 import { OfflineStrip } from "./OfflineStrip";
@@ -33,7 +33,7 @@ import { ContextMeter, costLimitApplies, CostLimitStrip, SandboxCapsule } from "
 import { branchFromPrompt, RenameInput, SessionButtons, SessionMenu } from "./SessionMenu";
 import { Beacon } from "./SessionRow";
 import { drawable } from "../model/options";
-import { quietLine } from "../model/activity";
+import { lastActivity, quietLine } from "../model/activity";
 import { cardTitle, carryOnHelp, carryOnPrompt, openBlock } from "../model/block";
 import { sentPrompts } from "../model/promptHistory";
 import { sessionPrompts } from "../model/sessionPrompts";
@@ -72,7 +72,7 @@ import { runningTool } from "../model/sidebar";
 import { composerReason } from "../model/orgPolicy";
 import { autoHeader, autoID, autoWords, cellOf } from "../model/levels";
 import { PageTitle, chatCrumbs } from "./TopBar";
-import { startLineWords } from "../model/capacity";
+import { capacityWaitWords, startLineWords } from "../model/capacity";
 import { Icon } from "./Icon";
 import { RecordLine } from "./chat/RecordLine";
 
@@ -774,7 +774,7 @@ export function Chat({ store, host, session, down: linkDown }: { store: Store; h
         {agent && <NowFoot live={drives} parts={nowParts} head={nowHead} detail={nowDetail} />}
         {/* The quiet line takes the Now card's place, never sits under it (#5033). */}
         {agent && !comingBack && !working && !nowParts.length && !nowHead && !nowDetail && (
-          <QuietLine since={lastEntryAt(store.entries.value, store.turns.value) ?? fromWireDate(agent.lastActivityAt)}
+          <QuietLine since={lastActivity(agent)}
             startedAt={fromWireDate(agent.createdAt)} />
         )}
       </div>
@@ -812,6 +812,8 @@ export function Chat({ store, host, session, down: linkDown }: { store: Store; h
             <>
               <Place store={store} host={host} agent={agent} />
               {r.folder && <Labels store={store} host={host} agent={agent} folder={r.folder} disabled={down} />}
+              {/* Why it waits for a place, in its host's words, as the window's SessionWorkLine (#8318). */}
+              {agent.capacityWait && <span class="capacity-wait">{capacityWaitWords(agent.capacityWait)}</span>}
             </>
           )}
           runtime={agent && <RuntimeLabel store={store} host={host} agent={agent} />}>
@@ -1167,13 +1169,6 @@ function BackgroundRows({ store, host, agent, disabled, steps }: {
       ))}
     </ul>
   );
-}
-
-/** When the conversation last did anything: its last entry, or the last stored turn's (AgentsModel.lastEntryAt). */
-function lastEntryAt(entries: readonly TranscriptEntry[], turns: readonly TurnSummary[]): Date | null {
-  const turn = turns[turns.length - 1];
-  const at = entries[entries.length - 1]?.at ?? turn?.outcome?.[turn.outcome.length - 1]?.at ?? turn?.ask?.at;
-  return at === undefined ? null : fromWireDate(at);
 }
 
 /** How long the chat has been quiet and how old it is, at its foot (QuietLine, #1564). Nothing under five minutes; read again on the minute. */

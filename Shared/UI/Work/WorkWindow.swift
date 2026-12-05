@@ -38,6 +38,8 @@ final class WorkWindowModel: WorkModel, WorkWindowPages {
     @ObservationIgnored private let showSession: @MainActor (UUID) -> Void
     /// Brings forward the window that shows a page already.
     @ObservationIgnored var bringForward: (@MainActor (WorkWindowKey) -> Void)?
+    /// Opened on a list (#7255, from its row in the sidebar): its rows open here, and Back goes to it.
+    @ObservationIgnored private let keepsLists: Bool
 
     var workHistory = LineageHistory<WorkPlace>()
 
@@ -47,11 +49,12 @@ final class WorkWindowModel: WorkModel, WorkWindowPages {
         self.base = base
         self.showMain = showMain
         self.showSession = showSession
+        keepsLists = place.map { $0.ref == nil && !$0.files } ?? false
         if let place { workHistory.go(place) }
     }
 
     /// The page the window shows now.
-    var key: WorkWindowKey? { WorkWindowKey(workPlace) }
+    var key: WorkWindowKey? { workHistory.current.flatMap { WorkWindowKey.page($0) } }
 
     var canGoBack: Bool { workHistory.canGoBack }
     var canGoForward: Bool { workHistory.canGoForward }
@@ -59,9 +62,9 @@ final class WorkWindowModel: WorkModel, WorkWindowPages {
     var isOwnWindow: Bool { true }
 
     /// A link to an item opens in this window, or brings forward the window that shows it already; a
-    /// list is the main window's.
+    /// list is the main window's, unless the window was opened on a list.
     func showWork(_ place: WorkPlace) {
-        guard let key = WorkWindowKey(place) else {
+        guard let key = keepsLists ? WorkWindowKey.page(place) : WorkWindowKey(place) else {
             base.showWork(place)
             return showMain()
         }
@@ -73,7 +76,7 @@ final class WorkWindowModel: WorkModel, WorkWindowPages {
     func step(back: Bool) {
         var history = workHistory
         if back { history.back() } else { history.forward() }
-        guard let place = history.current, let key = WorkWindowKey(place), !shownElsewhere(key) else { return }
+        guard let place = history.current, let key = WorkWindowKey.page(place), !shownElsewhere(key) else { return }
         workHistory = history
     }
 
@@ -219,7 +222,10 @@ struct WorkWindowPage: View {
 
     @ViewBuilder
     private func page(_ model: WorkWindowModel, _ place: WorkPlace) -> some View {
-        if place.files {
+        if place.ref == nil, !place.files {
+            // A list, opened from its row in the sidebar (#7255): as the main window draws it.
+            WorkView(model: model)
+        } else if place.files {
             WorkFilesPage(model: model, place: place).id(place)
         } else if place.kind == .release {
             WorkReleasePage(model: model, place: place).id(place)
@@ -328,20 +334,44 @@ struct WorkWindowButton: View {
     }
 }
 
-/// **Open in New Window** in the toolbar of an item's page; none on a page in a window of its own.
-struct WorkWindowToolbarButton: View {
-    @Environment(\.openWorkWindow) private var openWorkWindow
+/// **Open in New Window** in the menu of a sidebar row (#7255): right-click on the Mac, touch and hold on
+/// an iPad. The row not selected opens its root page; selected, the page the main window shows from it.
+/// Nothing where there is no window. A page has no button of its own.
+struct SidebarWindowButton: View {
+    /// The page to open, or nil for none (the row opens no page this build has a window for).
     let key: WorkWindowKey?
-
-    init(model: any WorkModel, place: WorkPlace) { key = model.isOwnWindow ? nil : WorkWindowKey(place) }
-    init(key: WorkWindowKey) { self.key = key }
+    /// Instead of opening `key` by itself: the row's own way (a doc at its line, a conversation from its row).
+    var open: ((OpenWorkWindow) -> Void)?
 
     var body: some View {
-        if let openWorkWindow, let key {
-            Button { openWorkWindow(key) } label: { Image(toolbarIcon: "macwindow.badge.plus") }
-                .help(OpenWorkWindow.words)
-                .accessibilityLabel(OpenWorkWindow.words)
+        Inner(key: key, open: open).modifier(WorkWindows())
+    }
+
+    private struct Inner: View {
+        @Environment(\.openWorkWindow) private var openWorkWindow
+        let key: WorkWindowKey?
+        let open: ((OpenWorkWindow) -> Void)?
+
+        var body: some View {
+            if let openWorkWindow, let key {
+                #if os(macOS)
+                Button(OpenWorkWindow.words) { run(openWorkWindow, key) }
+                #else
+                Button(OpenWorkWindow.words, icon: "macwindow.badge.plus") { run(openWorkWindow, key) }
+                #endif
+            }
         }
+
+        private func run(_ window: OpenWorkWindow, _ key: WorkWindowKey) {
+            if let open { open(window) } else { window(key) }
+        }
+    }
+}
+
+extension SidebarWindowButton {
+    /// A Work list's row: its list, or, selected, the page the main window shows from it.
+    init(kind: WorkList.Kind, selected: Bool, model: any WorkModel) {
+        self.init(key: WorkWindowKey.page(selected ? model.workPlace : WorkPlace(kind: kind)))
     }
 }
 

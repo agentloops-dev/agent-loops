@@ -257,7 +257,8 @@ func askToolWords(runtimeID string) string {
 // recommended option, and agents waited 65 hours on them. A secret has a tool of its own,
 // so its value stays out of the chat (#2885). A choice said to be the person's, or one
 // that turns on what they want, is asked even when it is easy to undo: Haiku and
-// Antigravity took the assessment's shelf choice as decide-and-tell (#3699).
+// Antigravity took the assessment's shelf choice as decide-and-tell (#3699). A blocked agent
+// asks for help with need_user_help (#8009), not with a turn that ends saying it could not.
 func escalationBrief(runtimeID string) string {
 	named := askToolWords(runtimeID)
 	return "When something is mine to decide (anything hard to undo, money or an outside " +
@@ -273,7 +274,12 @@ func escalationBrief(runtimeID string) string {
 		"about the next step of what I asked for, a report with nothing to choose, anything you " +
 		"can find out yourself, or the same thing twice. Ask for a missing secret (an API key, a " +
 		"token) with ask_secret, never in a question or a reply, where what is typed goes into the chat; " +
-		"call list_secrets first, and use the one I have given when its description fits."
+		"call list_secrets first, and use the one I have given when its description fits. " +
+		"When you are blocked and have tried the ways forward you have, call need_user_help with the " +
+		"blocker and the help you need (help to find out what is wrong is enough), then end your turn, " +
+		"rather than ending it saying you could not do the work: that card stays in Needs you until I " +
+		"answer. One more failed try of the same thing is not a reason to call it. Use " + named +
+		" for a specific choice and notify to tell me something."
 }
 
 // schedulingRemoved is the runtimes whose own scheduling tools the tool policy takes away
@@ -340,7 +346,7 @@ func toolsBrief(browser, screen, bot, github bool) string {
 		"- agents-secret NAME, a command on your PATH: the value of one of my secrets that does not ask before use, for your own command, " +
 			"as in NAME=\"$(agents-secret NAME)\" your-command; never print it. agentsd records each read. " +
 			"A secret with Ask before use is refused: use the tool that puts it where it goes for you.",
-		"- list_machines, then start_session with machine (or machine auto, to let the control plane pick as New Session's Auto does): work on another of my machines. bring_back " +
+		"- list_machines, then start_session with machine (or machine auto, to let the control plane pick as New Session's Auto does, and os darwin, linux or windows when the work needs that OS): work on another of my machines. bring_back " +
 			"brings its branch back here. move_session moves a session there with its unpushed work. " +
 			"start_machine, stop_machine, make_machine and delete_machine control the machines. " +
 			"list_machines and make_machine give a made machine's public addresses, for ssh with the Dragon Rider key.",
@@ -477,8 +483,17 @@ func grokRules() string {
 	}
 	return "These tools are fully specified. Call one with use_tool, setting tool_name to the " +
 		"name given and tool_input to its arguments. Do not call search_tool for these names. " +
-		"Tools from any other server still need a search.\n\n" + strings.Join(cards, "\n\n")
+		"Tools from any other server still need a search.\n\n" + strings.Join(cards, "\n\n") +
+		"\n\n" + grokFileRule
 }
+
+// grokFileRule tells Grok once where its file reader reads (#7828). Over ACP, read_file goes
+// to the app's file reader, which serves only the agent's folder and ~/.agents/memory
+// (#6034), so a read of a SKILL.md in ~/.grok/skills or ~/.grok/bundled was refused, again
+// in each session. Grok's skill tool loads a skill by its name from its own copy.
+const grokFileRule = "Files: read_file reads only this folder and ~/.agents/memory. It refuses every " +
+	"other path, also the skills in ~/.grok. To use a skill, call the skill tool with the skill's " +
+	"name. Do not use read_file on a SKILL.md outside this folder. Do not read a refused path again."
 
 // toolFields is one line per argument, required ones first, objects and arrays of objects
 // one level further, as deep as any of these schemas go.

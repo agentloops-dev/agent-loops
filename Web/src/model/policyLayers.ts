@@ -19,6 +19,19 @@ export const notSet = "Not set";
 export const keptNotUsed = "Kept, not used";
 export const sameAsYours = "Same as yours";
 export const cappedByYours = "Capped by yours";
+/** Under a helper rule that the project decides (#8321): PolicyLayersWords.projectLine. */
+export const projectLine = "The project’s limit, on every machine in it. A change here sets it for the whole project.";
+/** The project's shared limit for a folder's helper rule once its project admission is on (#8321): it applies, not
+ * the rule's own value, and a change to the rule sets it. Undefined for any other rule, or before. */
+export function projectValue(limits: { working: number; total: number; pending: number } | undefined, rule: string): number | undefined {
+  if (!limits) return undefined;
+  switch (rule) {
+    case "helpers.mostRunning": return limits.working;
+    case "helpers.mostNotArchived": return limits.total;
+    case "helpers.mostQueued": return limits.pending;
+    default: return undefined;
+  }
+}
 export const whereFrom = "Where this comes from";
 export const decides = "Decides";
 export const folderFile = "committed with the folder’s code";

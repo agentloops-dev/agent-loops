@@ -3,6 +3,7 @@ package agentsd
 import (
 	"context"
 	"encoding/json"
+	"slices"
 	"sync"
 	"testing"
 
@@ -208,9 +209,39 @@ func TestCapacityReasonOfDiskPressure(t *testing.T) {
 
 	s := capacitySample{load1: 0.4}.withControl(2, capacity.Pressure{IO: 16})
 	level, signal := capacityTarget(s)
-	r := capacityReason(levelSignal(level, level, signal, ""))
+	r := capacityReason(levelSignals(level, level, lookSignals(s, signal), nil)[0])
 	if level != wire.CapacityLevelNear || r == nil || *r != wire.CapacityReasonDisk {
 		t.Errorf("%s %v, want near for disk", level, r)
+	}
+}
+
+// A machine near capacity for several reasons says them all, the one that set the level first (#8191).
+func TestCapacityStateSaysEveryReason(t *testing.T) {
+	set := fakeCapacity(t)
+	d, _ := start(t, t.TempDir())
+	defer d.Shutdown()
+	ctx := context.Background()
+
+	set(capacitySample{load1: 2.2, pressure: wire.MemoryPressureCritical})
+	d.checkCapacity(ctx)
+	st := d.capacityState()
+	want := []wire.CapacityReason{wire.CapacityReasonMemory, wire.CapacityReasonCpu}
+	if st.Level != wire.CapacityLevelFull || st.Reason == nil || *st.Reason != want[0] || !slices.Equal(st.Reasons, want) {
+		t.Fatalf("%s %v %v, want full for %v", st.Level, st.Reason, st.Reasons, want)
+	}
+	// Disk pressure on a machine with both roles is one more reason.
+	s := capacitySample{load1: 2.2}.withControl(2, capacity.Pressure{IO: 16})
+	level, signal := capacityTarget(s)
+	got := capacityReasons(levelSignals(level, level, lookSignals(s, signal), nil))
+	if !slices.Equal(got, []wire.CapacityReason{wire.CapacityReasonCpu, wire.CapacityReasonDisk}) {
+		t.Errorf("%s %v, want cpu and disk", level, got)
+	}
+	// At ok there is none.
+	set(capacitySample{load1: 0.4})
+	d.checkCapacity(ctx)
+	d.checkCapacity(ctx)
+	if st := d.capacityState(); st.Level != wire.CapacityLevelOk || st.Reason != nil || st.Reasons != nil {
+		t.Errorf("%+v, want ok with no reason", st)
 	}
 }
 

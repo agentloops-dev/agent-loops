@@ -1329,11 +1329,13 @@ final class AppModel {
     private(set) var draftAutoPreview: AutoPreview?
     /// Which machine Auto would pick for the draft's project (#5375), from the control plane;
     /// nil with no control plane, one that does not know it, or no project.
-    var draftAutoMachine: (project: String, runtime: String, pick: DaemonAPI.AutoMachinePick)?
+    var draftAutoMachine: (project: String, runtime: String, os: String?, pick: DaemonAPI.AutoMachinePick)?
     /// The folder whose machine the person named by hand in On (#5375): Auto is off for that
     /// form only, and is on again after the next start.
     var draftNamedMachine: FolderKey?
     var backgroundNamedMachine: FolderKey?
+    var draftMachineOS: String?
+    var backgroundMachineOS: String?
     /// What the draft's attachments need its runtime to take (#3162): Auto's preview picks a
     /// runtime that takes them, as the start does.
     private(set) var draftAttachmentNeeds: ACP.PromptCapabilities?
@@ -1479,9 +1481,11 @@ final class AppModel {
     /// The kept starts the New Agent prompt has shown here: the one that reaches its host opens.
     @ObservationIgnored var keptStartsShown: Set<UUID> = []
     @ObservationIgnored var controlWatch: Task<Void, Never>?
-    /// Every host the control plane last listed, this Mac's included. Nil when the
+    /// The first page of hosts the control plane last listed. Nil when the
     /// window is not its client; empty until the first list arrives (058, R11).
     var controlPlaneHosts: [DaemonAPI.ControlMachine]? = ControlConfig.endpoint == nil ? nil : []
+    private(set) var controlPlaneMachineTotal: Int?
+    private(set) var controlPlaneMachineOS: Set<String> = []
     /// `control/status.maturity` (#6579): the levels of the control plane's capabilities that are
     /// not GA. Nil from one older than that, or before its status arrives.
     var controlPlaneMaturity: [String: String]?
@@ -1855,9 +1859,14 @@ final class AppModel {
         host == .mac ? runtimes : serverRuntimes[host] ?? []
     }
 
+    /// The order of each host's runtime reads (#8012): an older answer never lands over a newer one.
+    @ObservationIgnored var runtimeReads = RuntimeListReads<MachineRef>()
+
     func refreshServerRuntimes(_ host: MachineRef) async {
+        let read = runtimeReads.ask(host)
         if let listed = try? await client(for: host).call(DaemonAPI.Method.runtimesList, Optional<String>.none,
-                                                          returning: [RuntimeStatus].self) {
+                                                          returning: [RuntimeStatus].self),
+           runtimeReads.keeps(read, for: host) {
             serverRuntimes[host] = RuntimeCatalog.sortedByName(listed)
         }
     }
@@ -3556,6 +3565,8 @@ final class AppModel {
         controlLink?.disconnect()
         controlLink = nil
         controlPlaneHosts = nil
+        controlPlaneMachineTotal = nil
+        controlPlaneMachineOS = []
         controlPlaneListed = false
         controlPlaneReachable = false
         controlPlaneMissed = false
@@ -3960,11 +3971,17 @@ final class AppModel {
         // A note heard while this list is out keeps its state (#8205).
         let asked = hostNotes.generation
         guard let controlLink,
-              let fetched = try? await control.call(DaemonAPI.Method.hostsList, returning: [DaemonAPI.ControlMachine].self),
-              let status = try? await control.call(DaemonAPI.Method.controlStatus, returning: DaemonAPI.ControlStatus.self)
+              let answer = try? await control.call(DaemonAPI.Method.hostsList, DaemonAPI.MachineListQuery(limit: 200)),
+              let status = try? await control.call(DaemonAPI.Method.controlStatus, returning: DaemonAPI.ControlStatus.self),
+              self.controlLink === controlLink
         else { return }
+        let page = try? answer.decode(DaemonAPI.MachineList.self)
+        // Control planes before machines/2 return a plain array.
+        guard let fetched = page?.machines ?? (try? answer.decode([DaemonAPI.ControlMachine].self)) else { return }
         let listed = hostNotes.merge(listed: fetched, current: Array(hosts.controlRows.values), asked: asked)
         controlPlaneHosts = listed
+        controlPlaneMachineTotal = page?.total
+        controlPlaneMachineOS = Set(page?.counts.os?.filter { $0.value > 0 }.map(\.key) ?? fetched.compactMap(\.os))
         OlderPeer.controlVersion = status.version
         OlderPeer.know(listed, home: ThisMacHost.resolve(listed))
         if let controlKey = Self.controlKey {
@@ -4021,7 +4038,8 @@ final class AppModel {
             pruneFolderDefaults(of: id, listed: [])
         }
         localCopy?.listed(machines: listed.map(\.id))
-        MachinePins.keep(WindowDefaults.store, listed: listed.map(\.id))
+        // One page of more removes no pin (#8396): a removal note drops it (`heardHostChange`).
+        MachinePins.keep(WindowDefaults.store, listed: listed.map(\.id), complete: page?.next == nil)
     }
 
     /// A client for one of the control plane's hosts, connected: first directly over its
@@ -4240,8 +4258,10 @@ final class AppModel {
         async let modes: Void = refreshModes()
         async let display: Void = refreshDisplayPreferences()
         async let auto: Void = refreshAuto()
+        await display
+        await meetings.refresh()
         _ = await (runtimes, accounts, cost, retention, clientPermissions, sandbox, policy, person, runtimeStates, wake,
-                   storeNotes, achievements, leases, hostedMCP, events, modes, display, auto)
+                   storeNotes, achievements, leases, hostedMCP, events, modes, auto)
     }
 
     func refreshEverything() async {
@@ -4285,11 +4305,12 @@ final class AppModel {
         async let transcript: Void = loadTranscript()
         async let popped: Void = loadPoppedTranscripts()
         async let auto: Void = refreshAuto()
-        async let meetingsList: Void = meetings.refresh()
-        _ = await (meetingsList, popped, runtimes, accounts, workflows, pinned, requests, permissions,
+        await display
+        await meetings.refresh()
+        _ = await (popped, runtimes, accounts, workflows, pinned, requests, permissions,
                    elicitations, attention, resuming, cost, retention, clientPermissions, cloning, bringing, moving, wake, leases, events, modes,
                    transcript, runtimeStates, sandbox, person, disk, capacity, storeNotes, hostedMCP, mcpHealth, achievements, multiplier,
-                   display, auto)
+                   auto)
     }
 
     #if DEBUG
@@ -4596,10 +4617,11 @@ final class AppModel {
     }
 
     func refreshRuntimes() async {
+        let read = runtimeReads.ask(.mac)
         let listed = await attempt(quietWhenDown: true) {
-            self.runtimes = RuntimeCatalog.sortedByName(try await self.macClient.call(DaemonAPI.Method.runtimesList,
-                                                                                   Optional<String>.none,
-                                                                                   returning: [RuntimeStatus].self))
+            let listed = try await self.macClient.call(DaemonAPI.Method.runtimesList, Optional<String>.none,
+                                                       returning: [RuntimeStatus].self)
+            if self.runtimeReads.keeps(read, for: .mac) { self.runtimes = RuntimeCatalog.sortedByName(listed) }
         }
         if listed { weighInstallOffer() }
     }
@@ -4618,11 +4640,16 @@ final class AppModel {
             await refreshServerRuntimes(host)
             return
         }
+        // The answer is Installing, said before the install started (#6865). A fast install's
+        // runtime/changed can be read before the answer comes back: the answer is then older,
+        // and kept only when no read asked after it was kept first (#8012).
+        let read = runtimeReads.ask(.mac)
         await attempt {
             let status = try await self.macClient.call(DaemonAPI.Method.runtimesInstall,
                                                     DaemonAPI.RuntimeRequest(runtimeID: runtimeID),
                                                     returning: RuntimeStatus.self)
-            if let index = self.runtimes.firstIndex(where: { $0.id == status.id }) {
+            if self.runtimeReads.keeps(read, for: .mac),
+               let index = self.runtimes.firstIndex(where: { $0.id == status.id }) {
                 self.runtimes[index] = status
             }
         }

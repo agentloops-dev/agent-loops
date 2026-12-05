@@ -992,6 +992,57 @@
       ],
       "additionalProperties": false
     },
+    "ClientStoreSize": {
+      "type": "object",
+      "description": "One client store as the client measured it (#7204): sizes and counts only, never what is stored. id is a client store of the catalogue. A measure that is not known is absent; why says why it could not be measured.",
+      "properties": {
+        "id": {
+          "type": "string",
+          "description": "A client store's id, such as client.work-cache."
+        },
+        "bytes": {
+          "type": "integer",
+          "description": "The whole store's bytes."
+        },
+        "records": {
+          "type": "integer",
+          "description": "The whole store's records."
+        },
+        "largestBytes": {
+          "type": "integer",
+          "description": "The bytes of its largest part, of a store whose limits are for each part."
+        },
+        "largestRecords": {
+          "type": "integer",
+          "description": "The records of its largest part, of a store whose limits are for each part."
+        },
+        "why": {
+          "type": "string",
+          "description": "Why it could not be measured, in words for a person; at most 200 characters."
+        }
+      },
+      "required": [
+        "id"
+      ],
+      "additionalProperties": false
+    },
+    "ClientStoreSizes": {
+      "type": "object",
+      "description": "reports/sendStoreSizes (#7204): a client's measurement of its own stores, at most 100. Each replaces the caller's last measurement of the same store; the control plane stamps the time.",
+      "properties": {
+        "stores": {
+          "type": "array",
+          "maxItems": 100,
+          "items": {
+            "$ref": "#/definitions/ClientStoreSize"
+          }
+        }
+      },
+      "required": [
+        "stores"
+      ],
+      "additionalProperties": false
+    },
     "ConnectReport": {
       "type": "object",
       "description": "Where the Mac's window is in a Connect to Another… a client asked for (#4257), told to the person's clients as control/connectReported. One of step or problem.",
@@ -3753,6 +3804,27 @@
       ],
       "additionalProperties": false
     },
+    "WorkConfirmLeadRequest": {
+      "type": "object",
+      "description": "work/confirm-lead (#8108), Confirm existing lead: make session the target's one lead, the lead it has or a session that claims it. The other claims leave the target's record; their sessions and work stay as they are. folder is a folder on this machine: its project (else the folder) is the scope.",
+      "properties": {
+        "target": {
+          "$ref": "#/definitions/LeadTarget"
+        },
+        "folder": {
+          "$ref": "core.schema.json#/definitions/URLString"
+        },
+        "session": {
+          "$ref": "core.schema.json#/definitions/UUID"
+        }
+      },
+      "required": [
+        "target",
+        "folder",
+        "session"
+      ],
+      "additionalProperties": false
+    },
     "WorkGoalStatus": {
       "type": "string",
       "enum": [
@@ -3900,6 +3972,10 @@
         },
         "resolving": {
           "type": "boolean"
+        },
+        "leadsUnavailable": {
+          "type": "boolean",
+          "description": "The request asked for leads and the project's leads could not be read now (#8106): no column or issue has one."
         }
       },
       "required": [
@@ -3913,6 +3989,34 @@
         "project": {
           "type": "string",
           "description": "The project id."
+        },
+        "lane": {
+          "type": "string",
+          "description": "Only this lane's column (#8106), by its lineage ref. Absent: every lane of the project."
+        },
+        "page": {
+          "type": "integer",
+          "description": "Page each column's member issues (#8106): this page, from 1, in the lane's order with the ref as the last tie-break. Absent: every member, as before."
+        },
+        "pageSize": {
+          "type": "integer",
+          "description": "The members on a page (#8106): 50 when absent, at most 100."
+        },
+        "membership": {
+          "type": "string",
+          "description": "The column's membership from the caller's last page (#8106): when the members changed since, the answer is page 1 again, with restarted."
+        },
+        "checkMembers": {
+          "type": "object",
+          "description": "Issue refs to check against the full membership of each lane, keyed by lane ref.",
+          "additionalProperties": {
+            "type": "array",
+            "items": { "type": "string" }
+          }
+        },
+        "leads": {
+          "type": "boolean",
+          "description": "Join the column and each member issue on the page to its live lead, and give the folder a lead starts in (#8106): one read of the project's leads, no forge call."
         }
       },
       "required": [
@@ -3952,6 +4056,22 @@
         "docRef": {
           "type": "string",
           "description": "The lane's document as Docs names it (`<forge>:doc:<repo>#<path>`, #8175): a relative link in its Markdown is read against the path after `#`. Absent when the host could not read the document."
+        },
+        "lead": {
+          "$ref": "#/definitions/WorkLead",
+          "description": "The lane's live lead, when the request asked for leads (#8106)."
+        },
+        "folder": {
+          "$ref": "core.schema.json#/definitions/URLString",
+          "description": "A folder on this machine in the lane's repo, where work/start-lead starts the lane's and its issues' leads, when the request asked for leads (#8106)."
+        },
+        "page": {
+          "$ref": "#/definitions/WorkLanePage"
+        },
+        "missingMembers": {
+          "type": "array",
+          "description": "Checked issue refs that no longer match this lane, including an empty list when all still match.",
+          "items": { "type": "string" }
         }
       },
       "required": [
@@ -3995,6 +4115,10 @@
           "items": {
             "$ref": "#/definitions/WorkLaneSession"
           }
+        },
+        "lead": {
+          "$ref": "#/definitions/WorkLead",
+          "description": "The issue's live lead, when the request asked for leads (#8106)."
         }
       },
       "required": [
@@ -4016,6 +4140,33 @@
       "required": [
         "ref",
         "title"
+      ]
+    },
+    "WorkLanePage": {
+      "type": "object",
+      "description": "A column's page of member issues (#8106). page is the page given, from 1; total is every member; membership names the members now, to send back with the next page; restarted says the members changed since the caller's membership, so this is page 1.",
+      "properties": {
+        "page": {
+          "type": "integer"
+        },
+        "pageSize": {
+          "type": "integer"
+        },
+        "total": {
+          "type": "integer"
+        },
+        "membership": {
+          "type": "string"
+        },
+        "restarted": {
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "page",
+        "pageSize",
+        "total",
+        "membership"
       ]
     },
     "WorkLaneSession": {
@@ -4073,17 +4224,56 @@
     },
     "WorkLeadAnswer": {
       "type": "object",
-      "description": "work/lead's answer (#8105): the target's lead, or none when the target has none or only an ended one more than 90 days old.",
+      "description": "work/lead's answer (#8105, #8108): the target's lead, or none when the target has none or only an ended one more than 90 days old. autopilot says Autopilot may start and restart this issue's lead: the person chose it (work/set-issue-lead-autopilot), or the old Autopilot's open work was brought in at the cutover; a start by hand needs no such choice. conflicts are other sessions that claim the target, found when the old leads were brought in: the target takes no new start until a person confirms one lead (work/confirm-lead); both sessions and their work stay. cutover says every machine of the scope brought its old leads in, so every start goes through the target records; until then waitingFor names the machines not yet heard from, and a start is deferred.",
       "properties": {
         "lead": {
           "$ref": "#/definitions/WorkLead"
+        },
+        "autopilot": {
+          "type": "boolean"
+        },
+        "conflicts": {
+          "type": "array",
+          "items": {
+            "$ref": "#/definitions/WorkLeadClaim"
+          }
+        },
+        "cutover": {
+          "type": "boolean"
+        },
+        "waitingFor": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
         }
       },
       "additionalProperties": false
     },
+    "WorkLeadClaim": {
+      "type": "object",
+      "description": "A session that claims a target it does not lead (#8108): an old lead session brought in when the target had another lead already. machine is the machine it is on.",
+      "properties": {
+        "session": {
+          "$ref": "core.schema.json#/definitions/UUID"
+        },
+        "machine": {
+          "type": "string"
+        },
+        "state": {
+          "$ref": "#/definitions/WorkLeadState"
+        }
+      },
+      "required": [
+        "session",
+        "machine",
+        "state"
+      ],
+      "additionalProperties": false
+    },
     "WorkLeadRefusal": {
       "type": "object",
-      "description": "Why work/start-lead started nothing (#8105). full: the scope has its 2,000 lead records, and the current leads stay; closed: the target is closed, deleted or not there; unavailable: the scope's authority (the control plane, for a project joined to one) cannot be reached now, so the start is deferred: nothing was reserved, and the same call again (the same request ID) may start it; invalid: the call is not one that can start a lead.",
+      "description": "Why work/start-lead started nothing (#8105). full: the scope has its 2,000 lead records, and the current leads stay; closed: the target is closed, deleted or not there; unavailable: the scope's authority (the control plane, for a project joined to one) cannot be reached now, so the start is deferred: nothing was reserved, and the same call again (the same request ID) may start it; invalid: the call is not one that can start a lead; deferred (#8108): a machine of the project has not brought its old leads in yet, so a start could make a second lead, and nothing was reserved; conflict (#8108): two sessions claim the target, and a person confirms one with work/confirm-lead first.",
       "properties": {
         "code": {
           "type": "string",
@@ -4091,7 +4281,9 @@
             "full",
             "closed",
             "unavailable",
-            "invalid"
+            "invalid",
+            "deferred",
+            "conflict"
           ]
         },
         "message": {
@@ -4161,6 +4353,27 @@
         "outcome",
         "message",
         "at"
+      ],
+      "additionalProperties": false
+    },
+    "WorkSetIssueLeadAutopilotRequest": {
+      "type": "object",
+      "description": "work/set-issue-lead-autopilot (#8108): the person's choice whether Autopilot may start and restart this issue's lead in the background. A label never makes this choice, and a start by hand needs none. target is an issue. folder is a folder on this machine: its project (else the folder) is the scope.",
+      "properties": {
+        "target": {
+          "$ref": "#/definitions/LeadTarget"
+        },
+        "folder": {
+          "$ref": "core.schema.json#/definitions/URLString"
+        },
+        "autopilot": {
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "target",
+        "folder",
+        "autopilot"
       ],
       "additionalProperties": false
     },

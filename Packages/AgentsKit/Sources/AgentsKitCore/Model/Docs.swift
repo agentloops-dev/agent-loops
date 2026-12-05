@@ -152,11 +152,25 @@ public extension DaemonAPI {
         public var query: String
         public var sources: [String]?
         public var limit: Int?
+        /// true (#7079): each word of query searched alone, in one read of each file; the answer's `each`.
+        public var each: Bool?
 
-        public init(query: String, sources: [String]? = nil, limit: Int? = nil) {
+        public init(query: String, sources: [String]? = nil, limit: Int? = nil, each: Bool? = nil) {
             self.query = query
             self.sources = sources
             self.limit = limit
+            self.each = each
+        }
+    }
+
+    /// The docs one word of a docs/search with each found (#7079), the most matches first.
+    struct DocsSearchWord: Codable, Sendable, Hashable {
+        public var word: String
+        public var results: [DocsSearchResult]
+
+        public init(word: String, results: [DocsSearchResult] = []) {
+            self.word = word
+            self.results = results
         }
     }
 
@@ -184,10 +198,13 @@ public extension DaemonAPI {
 
     struct DocsSearch: Codable, Sendable, Hashable {
         public var results: [DocsSearchResult]
+        /// With each in the request (#7079): one list a word, in the order of the query's words.
+        public var each: [DocsSearchWord]?
         public var sources: [DocsSource]
 
-        public init(results: [DocsSearchResult] = [], sources: [DocsSource] = []) {
+        public init(results: [DocsSearchResult] = [], each: [DocsSearchWord]? = nil, sources: [DocsSource] = []) {
             self.results = results
+            self.each = each
             self.sources = sources
         }
     }
@@ -196,16 +213,20 @@ public extension DaemonAPI {
         public var ref: String
         public var from: Int?
         public var to: Int?
+        /// The updated time the caller already has; an unchanged doc answers with no text (#7077).
+        public var unchangedSince: Date?
 
-        public init(ref: String, from: Int? = nil, to: Int? = nil) {
+        public init(ref: String, from: Int? = nil, to: Int? = nil, unchangedSince: Date? = nil) {
             self.ref = ref
             self.from = from
             self.to = to
+            self.unchangedSince = unchangedSince
         }
     }
 
     /// The doc's Markdown from line `from` to line `to`, and its total lines. `next` is the
-    /// `from` of the next read when this one was cut short.
+    /// `from` of the next read when this one was cut short. `unchanged` means no text, the doc
+    /// has not changed since the request's `unchangedSince` (#7077).
     struct DocsReading: Codable, Sendable, Hashable {
         public var doc: Doc
         public var text: String
@@ -213,14 +234,16 @@ public extension DaemonAPI {
         public var to: Int
         public var lines: Int
         public var next: Int?
+        public var unchanged: Bool?
 
-        public init(doc: Doc, text: String, from: Int = 1, to: Int = 0, lines: Int = 0, next: Int? = nil) {
+        public init(doc: Doc, text: String, from: Int = 1, to: Int = 0, lines: Int = 0, next: Int? = nil, unchanged: Bool? = nil) {
             self.doc = doc
             self.text = text
             self.from = from
             self.to = to
             self.lines = lines
             self.next = next
+            self.unchanged = unchanged
         }
     }
 }

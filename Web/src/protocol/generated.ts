@@ -51,6 +51,7 @@ export const enum Failure {
   hostOffline = -32090,
   imageBlocked = -32109,
   imageNotPublic = -32110,
+  imageUnusable = -32117,
   importedAgent = -32096,
   kept = -32067,
   lastOperator = -32092,
@@ -343,6 +344,12 @@ export interface Agent {
   isMuted?: boolean;
   reportSeenAt?: WireDate;
   endedReason?: EndedReason;
+  /**
+   * What the runtime said when its error ended the turn (#8308): the structured message of its
+   * error, beside endedReason runtimeError, shown as 'Runtime error: <message>'. Absent when the
+   * runtime gave none, and cleared when a new turn starts.
+   */
+  endedMessage?: string;
   archivedReason?: AgentArchivedReason;
   usage?: Usage;
   lastTurnUsage?: TurnUsage;
@@ -1199,6 +1206,16 @@ export interface ArtifactRestore {
   branch?: string;
 }
 
+/** Search one project's artifacts by name and text, best first. */
+export interface ArtifactSearchAsk {
+  topic: string;
+  text: string;
+  kind?: ArtifactKind;
+  /** Only artifacts with this label key, chosen before the best are cut to a page (#8381). */
+  label?: string;
+  limit?: number;
+}
+
 /** One version: its manifest, as the record and the log say it. */
 export interface ArtifactVersion {
   /** Its place in the artifact's log, from 1. */
@@ -1471,11 +1488,13 @@ export type AutoField =
   | "sandbox";
 
 /**
- * Why no machine fits: none has the project, none has the runtime installed and signed in, or every
- * machine with the project is offline.
+ * Why no machine fits: none has the project, none with the project runs the os asked for (#8196;
+ * text names the ones that do), none has the runtime installed and signed in, or every machine with
+ * the project is offline.
  */
 export type AutoMachineNone =
   | "noFolder"
+  | "noOS"
   | "noRuntime"
   | "offline";
 
@@ -1488,6 +1507,11 @@ export interface AutoMachinePick {
   /** The machine chosen; absent when none fits. */
   machine?: MachineRef;
   machineName?: string;
+  /**
+   * The chosen machine's operating system, when known (#8196). An asker that gave os checks it: a
+   * control plane older than #8196 ignores os and leaves this out.
+   */
+  os?: MachineOS;
   /** The tier the pick came from. */
   tier?: CapacityLevel;
   reason?: AutoMachineReason;
@@ -1528,6 +1552,12 @@ export interface AutoMachineRequest {
   /** The project id. */
   project: string;
   runtimeID: string;
+  /**
+   * Optional (#8196): only machines with this operating system, darwin, linux or windows (macos and
+   * macOS are darwin). Absent: any machine, as before. A machine whose os is not known never
+   * matches.
+   */
+  os?: string;
 }
 
 /**
@@ -2789,6 +2819,61 @@ export interface BusSubscription {
   subject?: Ref;
 }
 
+/**
+ * bus/want (#8311, spec 8311-forge-events-on-every-machine): the polls a machine cannot make itself
+ * (its server wants a sign-in here), at most 100, each asking another machine of the person to poll
+ * it, and the wants it lets go. A want never takes the poll's lease: the machine stands by on it,
+ * so the holder's events are delivered here (bus/deliver). A want not asked again for 10 minutes
+ * ends.
+ */
+export interface BusWant {
+  wants: BusWantedPoll[];
+  /** The keys of the polls this machine no longer wants. */
+  release?: string[];
+}
+
+/** bus/want's answer (#8311): which machine polls each wanted poll now, in the order asked. */
+export interface BusWantAnswer {
+  polls: BusWantHolder[];
+}
+
+/**
+ * One wanted poll (#8311) and the machine that holds its lease now; no holder when no machine polls
+ * it.
+ */
+export interface BusWantHolder {
+  poll: string;
+  /** The holder's machine id on the control plane. */
+  holder?: string;
+}
+
+/**
+ * bus/wanted (#8311): every poll that the person's other machines want, in place of the list
+ * before. A machine that can make one polls it, as for a wait of its own, and its events go on the
+ * bus with the poll.
+ */
+export interface BusWanted {
+  wants: BusWantedPoll[];
+}
+
+/**
+ * A poll that a machine wants another to make (#8311): its key (BusEvent.poll), and what it is, so
+ * a machine with a folder of the same project and a server of the same name can make it. Routing
+ * data: no token, no event data.
+ */
+export interface BusWantedPoll {
+  /** The poll's key, 1 to 128 bytes. */
+  poll: string;
+  /** The project of the wanting folder. */
+  project: string;
+  /** The MCP server's name in the folder's mcp.json. */
+  server: string;
+  /** The event's name, noun.verbed. */
+  event: string;
+  /** The poll's arguments, as the server's events/poll takes them. */
+  arguments?: Record<string, JSONValue>;
+}
+
 export interface CancelWaitRequest {
   agentID: UUID;
 }
@@ -2846,6 +2931,11 @@ export interface CapacityState {
    */
   words?: string;
   reason?: CapacityReason;
+  /**
+   * Every reason the machine is near or at capacity now (#8191), the one in reason first; a
+   * machine's row names them all. Absent at ok, and from a daemon before #8191 (read reason then).
+   */
+  reasons?: CapacityReason[];
 }
 
 /** An approval of an MCP server or skill (#2019, M5): for a group, or for one person. */
@@ -3294,6 +3384,34 @@ export interface ClientRecord {
 /** clients/forget. */
 export interface ClientRequest {
   client: UUID;
+}
+
+/**
+ * One client store as the client measured it (#7204): sizes and counts only, never what is stored.
+ * id is a client store of the catalogue. A measure that is not known is absent; why says why it
+ * could not be measured.
+ */
+export interface ClientStoreSize {
+  /** A client store's id, such as client.work-cache. */
+  id: string;
+  /** The whole store's bytes. */
+  bytes?: number;
+  /** The whole store's records. */
+  records?: number;
+  /** The bytes of its largest part, of a store whose limits are for each part. */
+  largestBytes?: number;
+  /** The records of its largest part, of a store whose limits are for each part. */
+  largestRecords?: number;
+  /** Why it could not be measured, in words for a person; at most 200 characters. */
+  why?: string;
+}
+
+/**
+ * reports/sendStoreSizes (#7204): a client's measurement of its own stores, at most 100. Each
+ * replaces the caller's last measurement of the same store; the control plane stamps the time.
+ */
+export interface ClientStoreSizes {
+  stores: ClientStoreSize[];
 }
 
 export interface CloneNotification {
@@ -4075,13 +4193,25 @@ export interface ControlCapacityCopy {
   reason: string;
   loadPerCore: number;
   loadPerCore5: number;
-  pressureMemoryFullAvg60: number;
-  pressureIOFullAvg60: number;
+  /**
+   * Linux memory PSI full avg60, in percent. Absent where the kernel does not measure it, as on
+   * macOS (#7365).
+   */
+  pressureMemoryFullAvg60?: number;
+  /**
+   * Linux I/O PSI full avg60, in percent. Absent where the kernel does not measure it, as on macOS
+   * (#7365).
+   */
+  pressureIOFullAvg60?: number;
   memoryAvailableBytes: number;
   swapUsedPercent: number;
   heapInuseBytes: number;
   goroutines: number;
-  openFiles: number;
+  /**
+   * The process's open file descriptors. Absent where the platform does not count them, as on macOS
+   * (#7365).
+   */
+  openFiles?: number;
   storeFiles: number;
   storeBytes: number;
   at: WireDate;
@@ -4203,6 +4333,18 @@ export interface ControlMachine {
   id: MachineRef;
   name: string;
   platform: string;
+  /**
+   * Its operating system (#8195), from its host's hello or read from platform. Absent when not
+   * known: an older host that never said, or an older control plane.
+   */
+  os?: MachineOS;
+  /** Its CPU architecture (#8195), as os. Absent when not known. */
+  arch?: MachineArch;
+  /**
+   * The machine provider that made it (#8195), lower case, read from its provider link. Absent when
+   * no provider made it.
+   */
+  provider?: string;
   version: string;
   state: string;
   reach: string;
@@ -5162,18 +5304,22 @@ export interface DocsMatch {
 
 /**
  * docs/read (#3319): a doc by its ref, lines from to to (1 is the first; both included). Absent
- * from is 1; absent to reads as far as the read's limits allow.
+ * from is 1; absent to reads as far as the read's limits allow. unchangedSince is the updated time
+ * the caller already has; when the doc has not changed since then, the answer is unchanged with no
+ * text.
  */
 export interface DocsReadRequest {
   ref: string;
   from?: number;
   to?: number;
+  unchangedSince?: WireDate;
 }
 
 /**
  * docs/read (#3319): the doc's Markdown from line from to line to, and its total lines. next is the
  * from of the next read when this one was cut short (by to, or by the line or byte limit), absent
- * at the end. A connector doc is its read tool's answer turned into Markdown.
+ * at the end. unchanged is true when the doc has not changed since the request's unchangedSince,
+ * and text is empty. A connector doc is its read tool's answer turned into Markdown.
  */
 export interface DocsReading {
   doc: Doc;
@@ -5182,6 +5328,7 @@ export interface DocsReading {
   to: number;
   lines: number;
   next?: number;
+  unchanged?: boolean;
 }
 
 /**
@@ -5191,6 +5338,11 @@ export interface DocsReading {
  */
 export interface DocsSearch {
   results: DocsSearchResult[];
+  /**
+   * With each in the request (#7079): the docs each word found alone, one list a word, in the order
+   * of the query's words. results is then empty.
+   */
+  each?: DocsSearchWord[];
   sources: DocsSource[];
 }
 
@@ -5203,12 +5355,23 @@ export interface DocsSearchRequest {
   query: string;
   sources?: string[];
   limit?: number;
+  /**
+   * true (#7079): search each word of query alone, in one read of each file, and give the docs of
+   * each word in each, at most limit a word. At most 8 words.
+   */
+  each?: boolean;
 }
 
 /** A doc that docs/search found, with its matches (at most 5). */
 export interface DocsSearchResult {
   doc: Doc;
   matches: DocsMatch[];
+}
+
+/** The docs that one word of a docs/search with each found (#7079), the most matches first. */
+export interface DocsSearchWord {
+  word: string;
+  results: DocsSearchResult[];
 }
 
 /**
@@ -6236,6 +6399,13 @@ export interface FolderSummary {
    * number is used.
    */
   helperLimitsSetBy?: PolicySetBy;
+  /**
+   * The project's shared session limits, once its project admission is on (#8321): these apply on
+   * every machine in the project, not the folder's helpers.mostRunning, mostNotArchived and
+   * mostQueued. A change to those in Settings changes these. Absent before, and while this machine
+   * has not read them.
+   */
+  projectLimits?: ProjectAdmissionLimits;
   folder: Folder;
 }
 
@@ -6657,10 +6827,11 @@ export interface ForgeImage {
  * GitHub: github.com's user-attachments and repo assets, and user-images, private-user-images, raw
  * and avatars on githubusercontent.com), the hosts that the person allowed (imageHosts/list) and
  * those in show are read; another host is the failure imageBlocked, with ImageBlocked as its data.
- * A chosen host that is not at a public address is the failure imageNotPublic (#7139). show (#7138)
- * is the exact hosts that the person accepts for this one read, at most 6, from the person's own
- * clients only. The forge's token goes only to its own hosts, and to none after a hop through a
- * host that the person chose.
+ * A chosen host that is not at a public address is the failure imageNotPublic (#7139). An image
+ * that is not there (404), is not a PNG, JPEG, GIF or WebP image, or is too big is the failure
+ * imageUnusable (#7276): reading it again does not help. show (#7138) is the exact hosts that the
+ * person accepts for this one read, at most 6, from the person's own clients only. The forge's
+ * token goes only to its own hosts, and to none after a hop through a host that the person chose.
  */
 export interface ForgeImageRequest {
   url: string;
@@ -8457,6 +8628,25 @@ export interface LineagePRCI {
 }
 
 /**
+ * lineage/plan (#7074): the cost rollups and direct session links for the requested children, in
+ * request order.
+ */
+export interface LineagePlan {
+  children: LineagePlanChild[];
+}
+
+/** The cost and direct session links of one child. The rollup names the child. */
+export interface LineagePlanChild {
+  cost: LineageCostRollup;
+  links: LineageLink[];
+}
+
+/** lineage/plan (#7074): the issue nodes in an epic's plan, at most 500. */
+export interface LineagePlanRequest {
+  nodes: LineageNode[];
+}
+
+/**
  * A node's title, state and labels from its connector (#3089), resolved and cached on the daemon so
  * a lineage renderer shows "Fix flaky test" rather than its ref. state is open, closed or merged (a
  * pull request's; an issue's is open or closed); absent when the connector does not say. labels is
@@ -9033,6 +9223,22 @@ export interface LockSignature {
   sig: Base64;
 }
 
+/**
+ * What a forge last said is left of one of its rate limits, as its server's events/poll answer
+ * carried it (#6179). The budget is the account's: it falls for every machine and tool that uses
+ * the same account.
+ */
+export interface MCPAPIBudget {
+  /** The limit's name as the forge says it (GitHub's core or graphql), or api when it says none. */
+  resource: string;
+  limit: number;
+  remaining: number;
+  /** When the forge fills it again; absent when it did not say. */
+  resetAt?: WireDate;
+  /** When the forge said it. */
+  at: WireDate;
+}
+
 export interface MCPAddAnswer {
   server?: ManagedMCPServer;
   error?: MCPCatalogError;
@@ -9239,6 +9445,11 @@ export interface MCPServer {
 }
 
 export interface MCPServerHealth {
+  /**
+   * A forge server's rate limits, newest from its last events/poll answer (#6179); absent when it
+   * never said any.
+   */
+  budgets?: MCPAPIBudget[];
   name: string;
   transport: MCPTransportName;
   hosted: boolean;
@@ -9523,6 +9734,13 @@ export interface MachineAnnounce {
   publicKey: Base64;
   name: string;
   platform: string;
+  /**
+   * Its operating system (#8195). Absent from an older host: the control plane reads it from
+   * platform.
+   */
+  os?: MachineOS;
+  /** Its CPU architecture (#8195), as os. */
+  arch?: MachineArch;
   version: string;
   machineID: string;
   implementation?: string;
@@ -9533,6 +9751,14 @@ export interface MachineAnnounce {
    */
   roles?: ("agents" | "control")[];
 }
+
+/**
+ * A machine's CPU architecture (#8195), as Go's GOARCH names it. aarch64 is arm64; x86_64, x86-64
+ * and x64 are amd64.
+ */
+export type MachineArch =
+  | "arm64"
+  | "amd64";
 
 /**
  * machines/botKey through machine/machines (#3950): one of the person's machines gives the bot's
@@ -9609,13 +9835,15 @@ export interface MachineConversation {
 /**
  * For each filter, how many machines have each of its values, among those every other filter lets
  * through (so a chip says what picking it would show). A machine with no value for a filter is not
- * counted in it.
+ * counted in it, except os and arch, which count it as unknown (#8195).
  */
 export interface MachineCounts {
   state: Record<string, number>;
   labels: Record<string, number>;
   provider: Record<string, number>;
   os: Record<string, number>;
+  /** Absent from a control plane older than #8195. */
+  arch?: Record<string, number>;
   version: Record<string, number>;
 }
 
@@ -9753,6 +9981,13 @@ export interface MachineGroup {
   forgottenAt?: WireDate;
   members: MachineGroupMember[];
   next?: string;
+  /**
+   * machineGroups/get (#8128): every member's install state, counted by the control plane, not only
+   * the page's.
+   */
+  installCounts?: MachineGroupInstallCounts;
+  /** machineGroups/get (#8128): how many members the filter matched, of all pages. */
+  matched?: number;
 }
 
 export interface MachineGroupApproveInstall {
@@ -9781,10 +10016,17 @@ export interface MachineGroupDiscovery {
   more?: number;
 }
 
+/**
+ * A group's page of members (#8128): with install, only the members in that install state; with
+ * search, only those whose name has it (any case). The control plane filters before it pages, and
+ * its answer counts every member's install state.
+ */
 export interface MachineGroupGet {
   id: string;
   cursor?: string;
   limit?: number;
+  install?: MachineGroupInstallState;
+  search?: string;
 }
 
 export interface MachineGroupHistory {
@@ -9815,6 +10057,26 @@ export interface MachineGroupInstallApproval {
   newMembers: boolean;
   ssh: MachineGroupSSH;
 }
+
+export interface MachineGroupInstallCounts {
+  installed: number;
+  installing: number;
+  queued: number;
+  failed: number;
+  waiting: number;
+}
+
+/**
+ * A member's install state, as a group's page counts and filters it (#8128): installed (a machine,
+ * ours or linked), installing, queued (running, approved, its install waits), failed (after its
+ * tries), waiting (for approval, an address or the member to run).
+ */
+export type MachineGroupInstallState =
+  | "installed"
+  | "installing"
+  | "queued"
+  | "failed"
+  | "waiting";
 
 export interface MachineGroupLinkMember {
   id: string;
@@ -9905,6 +10167,13 @@ export interface MachineHello {
   host?: MachineRef;
   version: string;
   platform: string;
+  /**
+   * Its operating system (#8195). Absent from an older host: the control plane reads it from
+   * platform.
+   */
+  os?: MachineOS;
+  /** Its CPU architecture (#8195), as os. */
+  arch?: MachineArch;
   machineID: string;
   name?: string;
   implementation?: string;
@@ -9923,6 +10192,12 @@ export interface MachineHello {
    * (agentsd install --control, #6610, #7313). Absent when it has none, and from an older host.
    */
   control?: MachineControlAddress;
+  /**
+   * The public half of the key this machine's own ssh signs in with (~/.ssh/id_ed25519.pub and the
+   * like), one OpenSSH line, so a machine group's pool template can let it in for member installs
+   * (#8093). Absent when it has none, and from an older host.
+   */
+  sshPublicKey?: string;
 }
 
 /**
@@ -10017,6 +10292,13 @@ export interface MachineInstall {
 export interface MachineJoinAsk {
   name: string;
   platform: string;
+  /**
+   * Its operating system (#8195). Absent from an older host: the control plane reads it from
+   * platform.
+   */
+  os?: MachineOS;
+  /** Its CPU architecture (#8195), as os. */
+  arch?: MachineArch;
   version?: string;
   publicKey: Base64;
   machineID?: string;
@@ -10121,9 +10403,11 @@ export interface MachineList {
 /**
  * machines/list (#5283): what to show, as the Machines page asks for it. Every field is optional;
  * with none, the answer is the plain array of up to 200 machines, as before. `query` matches a
- * name, id or label, any case. `state`, `provider`, `os` and `version` each match one value;
- * `labels` matches a machine that has every one. `sort` is name (the default), state, lastSeen
- * (latest first) or version. `limit` is 1 to 200 (default 200); `cursor` is the previous answer's
+ * name, id or label, any case. `state`, `provider`, `os`, `arch` and `version` each match one
+ * value; `labels` matches a machine that has every one. `os` is darwin, linux or windows (macos is
+ * darwin), `arch` arm64 or amd64; unknown matches a machine whose value is not known (#8195).
+ * `sort` is name (the default), state, lastSeen (latest first), version, os, arch or provider;
+ * unknown and none sort last. `limit` is 1 to 200 (default 200); `cursor` is the previous answer's
  * `next`.
  */
 export interface MachineListQuery {
@@ -10134,8 +10418,9 @@ export interface MachineListQuery {
   labels?: string[];
   provider?: string;
   os?: string;
+  arch?: string;
   version?: string;
-  sort?: "name" | "state" | "lastSeen" | "version";
+  sort?: "name" | "state" | "lastSeen" | "version" | "os" | "arch" | "provider";
   limit?: number;
   cursor?: string;
 }
@@ -10149,6 +10434,15 @@ export interface MachineMessagesError {
   machineName: string;
   error: MessagesError;
 }
+
+/**
+ * A machine's operating system (#8195), as Go's GOOS names it. On input macos is accepted as
+ * darwin.
+ */
+export type MachineOS =
+  | "darwin"
+  | "linux"
+  | "windows";
 
 /** machines/setMachineOptions. stopWhenIdleMinutes 0 turns it off. */
 export interface MachineOptions {
@@ -13885,6 +14179,12 @@ export interface ProviderSummary {
    * connection still works. Absent for a pasted token.
    */
   oauth?: ProviderOAuth;
+  /**
+   * The ssh public key of the machine that carries it, as that machine said in its last hello
+   * (#8093): its machine groups' member installs sign in with it, so the pool template must let it
+   * in. Absent when that machine has no key, and from an older machine or control plane.
+   */
+  machineSSHPublicKey?: string;
 }
 
 /**
@@ -18529,6 +18829,18 @@ export type Weekday =
   | "fri"
   | "sat";
 
+/**
+ * work/confirm-lead (#8108), Confirm existing lead: make session the target's one lead, the lead it
+ * has or a session that claims it. The other claims leave the target's record; their sessions and
+ * work stay as they are. folder is a folder on this machine: its project (else the folder) is the
+ * scope.
+ */
+export interface WorkConfirmLeadRequest {
+  target: LeadTarget;
+  folder: URLString;
+  session: UUID;
+}
+
 export type WorkGoalStatus =
   | "noIssues"
   | "unknown"
@@ -18598,11 +18910,37 @@ export interface WorkLaneBlocker {
 export interface WorkLaneBoard {
   lanes: WorkLaneColumn[];
   resolving: boolean;
+  /**
+   * The request asked for leads and the project's leads could not be read now (#8106): no column or
+   * issue has one.
+   */
+  leadsUnavailable?: boolean;
 }
 
 export interface WorkLaneBoardRequest {
   /** The project id. */
   project: string;
+  /** Only this lane's column (#8106), by its lineage ref. Absent: every lane of the project. */
+  lane?: string;
+  /**
+   * Page each column's member issues (#8106): this page, from 1, in the lane's order with the ref
+   * as the last tie-break. Absent: every member, as before.
+   */
+  page?: number;
+  /** The members on a page (#8106): 50 when absent, at most 100. */
+  pageSize?: number;
+  /**
+   * The column's membership from the caller's last page (#8106): when the members changed since,
+   * the answer is page 1 again, with restarted.
+   */
+  membership?: string;
+  /** Issue refs to check against the full membership of each lane, keyed by lane ref. */
+  checkMembers?: Record<string, string[]>;
+  /**
+   * Join the column and each member issue on the page to its live lead, and give the folder a lead
+   * starts in (#8106): one read of the project's leads, no forge call.
+   */
+  leads?: boolean;
 }
 
 export interface WorkLaneColumn {
@@ -18625,6 +18963,19 @@ export interface WorkLaneColumn {
    * document.
    */
   docRef?: string;
+  /** The lane's live lead, when the request asked for leads (#8106). */
+  lead?: WorkLead;
+  /**
+   * A folder on this machine in the lane's repo, where work/start-lead starts the lane's and its
+   * issues' leads, when the request asked for leads (#8106).
+   */
+  folder?: URLString;
+  page?: WorkLanePage;
+  /**
+   * Checked issue refs that no longer match this lane, including an empty list when all still
+   * match.
+   */
+  missingMembers?: string[];
 }
 
 export interface WorkLaneIssue {
@@ -18642,11 +18993,26 @@ export interface WorkLaneIssue {
    * it, as forge/next counts it taken (#8027). Absent when none.
    */
   sessions?: WorkLaneSession[];
+  /** The issue's live lead, when the request asked for leads (#8106). */
+  lead?: WorkLead;
 }
 
 export interface WorkLaneName {
   ref: string;
   title: string;
+}
+
+/**
+ * A column's page of member issues (#8106). page is the page given, from 1; total is every member;
+ * membership names the members now, to send back with the next page; restarted says the members
+ * changed since the caller's membership, so this is page 1.
+ */
+export interface WorkLanePage {
+  page: number;
+  pageSize: number;
+  total: number;
+  membership: string;
+  restarted?: boolean;
 }
 
 /** A session on an issue of Goals or Lanes (#8027): its id, title and state. */
@@ -18674,11 +19040,31 @@ export interface WorkLead {
 }
 
 /**
- * work/lead's answer (#8105): the target's lead, or none when the target has none or only an ended
- * one more than 90 days old.
+ * work/lead's answer (#8105, #8108): the target's lead, or none when the target has none or only an
+ * ended one more than 90 days old. autopilot says Autopilot may start and restart this issue's
+ * lead: the person chose it (work/set-issue-lead-autopilot), or the old Autopilot's open work was
+ * brought in at the cutover; a start by hand needs no such choice. conflicts are other sessions
+ * that claim the target, found when the old leads were brought in: the target takes no new start
+ * until a person confirms one lead (work/confirm-lead); both sessions and their work stay. cutover
+ * says every machine of the scope brought its old leads in, so every start goes through the target
+ * records; until then waitingFor names the machines not yet heard from, and a start is deferred.
  */
 export interface WorkLeadAnswer {
   lead?: WorkLead;
+  autopilot?: boolean;
+  conflicts?: WorkLeadClaim[];
+  cutover?: boolean;
+  waitingFor?: string[];
+}
+
+/**
+ * A session that claims a target it does not lead (#8108): an old lead session brought in when the
+ * target had another lead already. machine is the machine it is on.
+ */
+export interface WorkLeadClaim {
+  session: UUID;
+  machine: string;
+  state: WorkLeadState;
 }
 
 /**
@@ -18686,10 +19072,13 @@ export interface WorkLeadAnswer {
  * current leads stay; closed: the target is closed, deleted or not there; unavailable: the scope's
  * authority (the control plane, for a project joined to one) cannot be reached now, so the start is
  * deferred: nothing was reserved, and the same call again (the same request ID) may start it;
- * invalid: the call is not one that can start a lead.
+ * invalid: the call is not one that can start a lead; deferred (#8108): a machine of the project
+ * has not brought its old leads in yet, so a start could make a second lead, and nothing was
+ * reserved; conflict (#8108): two sessions claim the target, and a person confirms one with
+ * work/confirm-lead first.
  */
 export interface WorkLeadRefusal {
-  code: "full" | "closed" | "unavailable" | "invalid";
+  code: "full" | "closed" | "unavailable" | "invalid" | "deferred" | "conflict";
   message: string;
 }
 
@@ -18723,6 +19112,18 @@ export interface WorkReport {
   message: string;
   at: WireDate;
   block?: Block;
+}
+
+/**
+ * work/set-issue-lead-autopilot (#8108): the person's choice whether Autopilot may start and
+ * restart this issue's lead in the background. A label never makes this choice, and a start by hand
+ * needs none. target is an issue. folder is a folder on this machine: its project (else the folder)
+ * is the scope.
+ */
+export interface WorkSetIssueLeadAutopilotRequest {
+  target: LeadTarget;
+  folder: URLString;
+  autopilot: boolean;
 }
 
 /**
@@ -19711,6 +20112,7 @@ export interface Methods {
   "lineage/figures": { params: LineageNodeRequest; result: LineageFigures };
   "lineage/forecast": { params: LineageForecastRequest; result: LineageForecast };
   "lineage/forecastAll": { params: LineageForecastRequest; result: LineageForecastAll };
+  "lineage/plan": { params: LineagePlanRequest; result: LineagePlan };
   "lineage/sessions": { params: LineageSessionsRequest; result: LineageSessions };
   "lineage/sessionsOn": { params: LineageSessionsOnRequest; result: LineageSessionsOn };
   "lineage/setEpicEstimate": { params: LineageSetEpicEstimateRequest; result: LineageEstimateKept };
@@ -19879,6 +20281,7 @@ export interface Methods {
   "reports/problem": { params: ProblemReportRequest; result: ProblemReport };
   "reports/saveView": { params: ReportView; result: ReportViews };
   "reports/scopes": { params: Empty; result: ReportScopes };
+  "reports/sendStoreSizes": { params: ClientStoreSizes; result: Empty };
   "reports/setPolicy": { params: ReportPolicy; result: ReportPolicy };
   "reports/storeSizes": { params: StoreSizesQuery; result: StoreSizes };
   "reports/usage": { params: ReportQuery; result: UsageReport };
@@ -19971,8 +20374,12 @@ export interface Methods {
   "views/show": { params: ViewShowRequest; result: Empty };
   "wake/set": { params: WakeSettings; result: WakeSettings };
   "wake/settings": { params: Empty; result: WakeSettings };
+  "work/confirm-lead": { params: WorkConfirmLeadRequest; result: WorkLeadAnswer };
   "work/goal-strip": { params: WorkGoalStripRequest; result: WorkGoalStrip };
   "work/lane-board": { params: WorkLaneBoardRequest; result: WorkLaneBoard };
+  "work/lead": { params: WorkLeadRequest; result: WorkLeadAnswer };
+  "work/set-issue-lead-autopilot": { params: WorkSetIssueLeadAutopilotRequest; result: WorkLeadAnswer };
+  "work/start-lead": { params: WorkStartLeadRequest; result: WorkStartLead };
   "work/timeline": { params: WorkTimelineRequest; result: WorkTimeline };
   "workflows/approve": { params: WorkflowApproveRequest; result: WorkflowSummary };
   "workflows/archive": { params: WorkflowArchiveRequest; result: WorkflowSummary };
@@ -20183,6 +20590,7 @@ export const HostMethods = new Set<keyof Methods>([
   "lineage/estimate",
   "lineage/figures",
   "lineage/forecast",
+  "lineage/plan",
   "lineage/sessions",
   "lineage/setEpicEstimate",
   "lineage/walk",
@@ -20296,8 +20704,12 @@ export const HostMethods = new Set<keyof Methods>([
   "views/show",
   "wake/set",
   "wake/settings",
+  "work/confirm-lead",
   "work/goal-strip",
   "work/lane-board",
+  "work/lead",
+  "work/set-issue-lead-autopilot",
+  "work/start-lead",
   "work/timeline",
   "workflows/approve",
   "workflows/archive",
@@ -20415,7 +20827,7 @@ export const Shapes: Record<string, { required: readonly string[]; optional: rea
   AddFolderRequest: { required: ["folder"], optional: ["project"] },
   Admitted: { required: [], optional: ["environment", "client", "host"] },
   AdoptRequest: { required: ["runtimeID", "sessionID", "cwd"], optional: [] },
-  Agent: { required: ["id", "runtimeID", "cwd", "state", "startOptions", "advertisedOptions", "availableCommands", "createdAt", "lastActivityAt"], optional: ["allowanceHandoff", "predecessorID", "logicalChildID", "replacementCount", "handoffNoticeIDs", "handoffAccepted", "handoffDispatchStarted", "revision", "title", "labels", "priority", "prioritySet", "prioritySource", "capacityWait", "runtimeSessionID", "runtimeKeepsCopy", "browserUsedAt", "isUnread", "isMuted", "reportSeenAt", "endedReason", "archivedReason", "usage", "lastTurnUsage", "costToDate", "costCeiling", "tokensToDate", "tokenCeiling", "plans", "background", "additionalDirectories", "mcpServers", "queuedPrompts", "suggestedPrompts", "startedByWorkflow", "purpose", "startedByRun", "startedByAgent", "parent", "parentNotices", "chainDepth", "eventWait", "worktree", "pendingMove", "startingPoint", "startRequestID", "persona", "restartPickUps", "report", "outcomeAsked", "archiveRequest", "afterTurn", "archivedAt", "archiveWhy", "sandboxOverride", "effectiveSandbox", "pendingSandboxFailure", "desktopControlPause", "missingFolder", "listsLeftOut", "titleIsPersons", "runtimeTitle", "madeInRoot", "leadTarget", "queuedStart", "branchedFrom", "movedFrom", "fileToSee", "continueWhenBack", "runningTool", "accountID", "auto", "clientPermission", "levels", "voiceHungUpAt", "goal", "project", "summary", "worksOn", "refsRevision", "unresolvedRefs", "legacyRefScope", "removedWorkRefs"] },
+  Agent: { required: ["id", "runtimeID", "cwd", "state", "startOptions", "advertisedOptions", "availableCommands", "createdAt", "lastActivityAt"], optional: ["allowanceHandoff", "predecessorID", "logicalChildID", "replacementCount", "handoffNoticeIDs", "handoffAccepted", "handoffDispatchStarted", "revision", "title", "labels", "priority", "prioritySet", "prioritySource", "capacityWait", "runtimeSessionID", "runtimeKeepsCopy", "browserUsedAt", "isUnread", "isMuted", "reportSeenAt", "endedReason", "endedMessage", "archivedReason", "usage", "lastTurnUsage", "costToDate", "costCeiling", "tokensToDate", "tokenCeiling", "plans", "background", "additionalDirectories", "mcpServers", "queuedPrompts", "suggestedPrompts", "startedByWorkflow", "purpose", "startedByRun", "startedByAgent", "parent", "parentNotices", "chainDepth", "eventWait", "worktree", "pendingMove", "startingPoint", "startRequestID", "persona", "restartPickUps", "report", "outcomeAsked", "archiveRequest", "afterTurn", "archivedAt", "archiveWhy", "sandboxOverride", "effectiveSandbox", "pendingSandboxFailure", "desktopControlPause", "missingFolder", "listsLeftOut", "titleIsPersons", "runtimeTitle", "madeInRoot", "leadTarget", "queuedStart", "branchedFrom", "movedFrom", "fileToSee", "continueWhenBack", "runningTool", "accountID", "auto", "clientPermission", "levels", "voiceHungUpAt", "goal", "project", "summary", "worksOn", "refsRevision", "unresolvedRefs", "legacyRefScope", "removedWorkRefs"] },
   AgentChanges: { required: ["epoch", "revision", "removed", "all"], optional: [] },
   AgentConfigEditorFile: { required: ["path", "content"], optional: [] },
   AgentConfigEditorRequest: { required: ["kind"], optional: ["folder"] },
@@ -20471,6 +20883,7 @@ export const Shapes: Record<string, { required: readonly string[]; optional: rea
   ArtifactPut: { required: ["topic", "id", "layers"], optional: ["name", "kind", "labels", "subject", "parents", "capture", "tombstone", "resolutionBranch"] },
   ArtifactPutResult: { required: ["artifact", "version"], optional: ["diverged"] },
   ArtifactRestore: { required: ["ref", "version", "expectedHead"], optional: ["branch"] },
+  ArtifactSearchAsk: { required: ["topic", "text"], optional: ["kind", "label", "limit"] },
   ArtifactVersion: { required: ["number", "digest", "ref", "created", "author"], optional: ["parents", "capture", "tombstone", "layers", "retainUntil", "hold", "enforcement", "lockMode", "branch", "revision"] },
   ArtifactVersionPage: { required: ["versions"], optional: ["next"] },
   ArtifactVersionsAsk: { required: ["ref"], optional: ["before", "limit", "projectScoped", "branch"] },
@@ -20498,8 +20911,8 @@ export const Shapes: Record<string, { required: readonly string[]; optional: rea
   AuditSinksState: { required: ["sinks"], optional: [] },
   AuthStatus: { required: ["kind", "label"], optional: [] },
   AuthenticateRequest: { required: ["runtimeID", "methodID"], optional: ["accountID"] },
-  AutoMachinePick: { required: [], optional: ["machine", "machineName", "tier", "reason", "loadPerCore", "commit", "text", "none", "offline", "single"] },
-  AutoMachineRequest: { required: ["project", "runtimeID"], optional: [] },
+  AutoMachinePick: { required: [], optional: ["machine", "machineName", "os", "tier", "reason", "loadPerCore", "commit", "text", "none", "offline", "single"] },
+  AutoMachineRequest: { required: ["project", "runtimeID"], optional: ["os"] },
   AutoMapping: { required: ["runtimeID", "field", "level", "words", "mark"], optional: ["native", "note"] },
   AutoMappings: { required: ["cells", "choices"], optional: [] },
   AutoNativeChoice: { required: ["runtimeID", "field", "native", "words"], optional: [] },
@@ -20591,10 +21004,15 @@ export const Shapes: Record<string, { required: readonly string[]; optional: rea
   BusSubscribe: { required: ["subscriptions"], optional: [] },
   BusSubscribed: { required: ["count"], optional: [] },
   BusSubscription: { required: ["id"], optional: ["provider", "type", "topics", "subject"] },
+  BusWant: { required: ["wants"], optional: ["release"] },
+  BusWantAnswer: { required: ["polls"], optional: [] },
+  BusWantHolder: { required: ["poll"], optional: ["holder"] },
+  BusWanted: { required: ["wants"], optional: [] },
+  BusWantedPoll: { required: ["poll", "project", "server", "event"], optional: ["arguments"] },
   CancelWaitRequest: { required: ["agentID"], optional: [] },
   CapReached: { required: ["user", "name", "spentUSD", "capUSD", "until"], optional: ["group"] },
   CapacityReport: { required: ["level"], optional: ["loadPerCore5"] },
-  CapacityState: { required: ["level"], optional: ["words", "reason"] },
+  CapacityState: { required: ["level"], optional: ["words", "reason", "reasons"] },
   CatalogApproval: { required: ["kind", "name", "by", "at"], optional: ["source", "group", "groupName", "user", "userName"] },
   CatalogApprovalList: { required: ["approvals"], optional: [] },
   CatalogAsk: { required: ["kind", "name"], optional: ["source", "why"] },
@@ -20635,6 +21053,8 @@ export const Shapes: Record<string, { required: readonly string[]; optional: rea
   ClientPermissionSettings: { required: ["cursor", "grok", "opencode"], optional: ["setBy"] },
   ClientRecord: { required: ["id", "name", "kind", "publicKey", "paired", "rev"], optional: ["lastSeen", "mayNotify", "owner", "forgotten", "forgottenAt", "knownEpoch"] },
   ClientRequest: { required: ["client"], optional: [] },
+  ClientStoreSize: { required: ["id"], optional: ["bytes", "records", "largestBytes", "largestRecords", "why"] },
+  ClientStoreSizes: { required: ["stores"], optional: [] },
   CloneNotification: { required: ["clone", "finished"], optional: [] },
   CloneRequest: { required: ["url"], optional: [] },
   CloneSummary: { required: ["id", "url", "folder", "startedAt"], optional: [] },
@@ -20681,7 +21101,7 @@ export const Shapes: Record<string, { required: readonly string[]; optional: rea
   ContinueWhenBack: { required: ["at", "resetKnown"], optional: [] },
   ControlAuth: { required: ["id", "nonce", "mac", "kind"], optional: ["epoch", "capabilities", "page", "publicKey"] },
   ControlCapacityBoard: { required: ["copies"], optional: [] },
-  ControlCapacityCopy: { required: ["copy", "level", "reason", "loadPerCore", "loadPerCore5", "pressureMemoryFullAvg60", "pressureIOFullAvg60", "memoryAvailableBytes", "swapUsedPercent", "heapInuseBytes", "goroutines", "openFiles", "storeFiles", "storeBytes", "at"], optional: ["machine"] },
+  ControlCapacityCopy: { required: ["copy", "level", "reason", "loadPerCore", "loadPerCore5", "memoryAvailableBytes", "swapUsedPercent", "heapInuseBytes", "goroutines", "storeFiles", "storeBytes", "at"], optional: ["machine", "pressureMemoryFullAvg60", "pressureIOFullAvg60", "openFiles"] },
   ControlClientChanged: { required: [], optional: ["client", "removed"] },
   ControlCodeShown: { required: ["text", "expires"], optional: ["command", "setupId"] },
   ControlCutOff: { required: ["why"], optional: ["provider"] },
@@ -20691,7 +21111,7 @@ export const Shapes: Record<string, { required: readonly string[]; optional: rea
   ControlEndpoint: { required: ["url"], optional: ["pin"] },
   ControlHello: { required: ["v", "name", "control", "nonce", "copy"], optional: ["previous"] },
   ControlInstallProgress: { required: ["name", "step"], optional: [] },
-  ControlMachine: { required: ["id", "name", "platform", "version", "state", "reach"], optional: ["group", "environment", "machineID", "tunnel", "workspace", "implementation", "capabilities", "maturity", "missing", "owner", "updateTo", "capacity", "loadPerCore5", "capacityAt", "setup", "roles", "labels", "autoLabels"] },
+  ControlMachine: { required: ["id", "name", "platform", "version", "state", "reach"], optional: ["group", "environment", "os", "arch", "provider", "machineID", "tunnel", "workspace", "implementation", "capabilities", "maturity", "missing", "owner", "updateTo", "capacity", "loadPerCore5", "capacityAt", "setup", "roles", "labels", "autoLabels"] },
   ControlMove: { required: ["id", "from", "to", "toName", "phase", "startedAt", "updatedAt", "by"], optional: ["failedPhase", "address", "copied", "total", "forwardingUntil", "error"] },
   ControlMoveRequest: { required: ["machine"], optional: [] },
   ControlMoveResult: { required: ["move"], optional: [] },
@@ -20767,11 +21187,12 @@ export const Shapes: Record<string, { required: readonly string[]; optional: rea
   DocsListAllRequest: { required: [], optional: ["source", "limit", "cursor"] },
   DocsListRequest: { required: [], optional: ["folder", "source", "cursor", "limit"] },
   DocsMatch: { required: ["snippet"], optional: ["line"] },
-  DocsReadRequest: { required: ["ref"], optional: ["from", "to"] },
-  DocsReading: { required: ["doc", "text", "from", "to", "lines"], optional: ["next"] },
-  DocsSearch: { required: ["results", "sources"], optional: [] },
-  DocsSearchRequest: { required: ["query"], optional: ["sources", "limit"] },
+  DocsReadRequest: { required: ["ref"], optional: ["from", "to", "unchangedSince"] },
+  DocsReading: { required: ["doc", "text", "from", "to", "lines"], optional: ["next", "unchanged"] },
+  DocsSearch: { required: ["results", "sources"], optional: ["each"] },
+  DocsSearchRequest: { required: ["query"], optional: ["sources", "limit", "each"] },
   DocsSearchResult: { required: ["doc", "matches"], optional: [] },
+  DocsSearchWord: { required: ["word", "results"], optional: [] },
   DocsServer: { required: ["name", "state"], optional: ["proof", "message"] },
   DocsSource: { required: ["id", "kind", "name", "state"], optional: ["folder", "message"] },
   DomainClaim: { required: ["domain", "provider", "state", "txtName", "txtValue", "sendHere", "require"], optional: ["lastGood", "failingSince", "claimed"] },
@@ -20852,7 +21273,7 @@ export const Shapes: Record<string, { required: readonly string[]; optional: rea
   FolderPlugin: { required: ["folder", "name", "carries", "folderPath"], optional: ["awaitingApproval"] },
   FolderRemovedNotification: { required: ["folder"], optional: [] },
   FolderRequest: { required: ["folder"], optional: [] },
-  FolderSummary: { required: ["name", "exists", "lastActivityAt", "counts", "costToDate", "unmeasuredAgents", "folder"], optional: ["guardedChanges", "approvals", "project", "projectProblem", "machine", "helperLimitsSetBy"] },
+  FolderSummary: { required: ["name", "exists", "lastActivityAt", "counts", "costToDate", "unmeasuredAgents", "folder"], optional: ["guardedChanges", "approvals", "project", "projectProblem", "machine", "helperLimitsSetBy", "projectLimits"] },
   FolderWorktrees: { required: ["worktrees", "folder"], optional: [] },
   FoldersFindRequest: { required: [], optional: ["paths", "folders"] },
   FoldersListRequest: { required: ["includeArchived"], optional: [] },
@@ -21007,6 +21428,9 @@ export const Shapes: Record<string, { required: readonly string[]; optional: rea
   LineageNodeRequest: { required: ["node"], optional: ["depth"] },
   LineageOverhead: { required: ["windowDays", "linked", "unlinked", "uncounted"], optional: ["currency", "unlinkedRatio", "epicRatio"] },
   LineagePRCI: { required: ["headSha"], optional: ["pushedAt", "greenAt"] },
+  LineagePlan: { required: ["children"], optional: [] },
+  LineagePlanChild: { required: ["cost", "links"], optional: [] },
+  LineagePlanRequest: { required: ["nodes"], optional: [] },
   LineageResolved: { required: ["title"], optional: ["state", "labels", "createdAt", "deploy"] },
   LineageRuntimeCount: { required: ["runtimeID", "sessions"], optional: [] },
   LineageSessionIssue: { required: ["node"], optional: ["title"] },
@@ -21049,6 +21473,7 @@ export const Shapes: Record<string, { required: readonly string[]; optional: rea
   LockJoinStarted: { required: ["request", "expires"], optional: [] },
   LockRecord: { required: ["v", "person", "root", "kind", "subject", "scope", "seq", "content", "key", "sig"], optional: [] },
   LockSignature: { required: ["at", "key", "sig"], optional: ["to"] },
+  MCPAPIBudget: { required: ["resource", "limit", "remaining", "at"], optional: ["resetAt"] },
   MCPAddAnswer: { required: [], optional: ["server", "error"] },
   MCPAddByHandRequest: { required: ["verifyID", "destination"], optional: [] },
   MCPAddRequest: { required: ["previewID", "destination", "secrets", "plain", "replace"], optional: [] },
@@ -21071,7 +21496,7 @@ export const Shapes: Record<string, { required: readonly string[]; optional: rea
   MCPRemoveRequest: { required: ["destination", "name"], optional: ["forgetSecret"] },
   MCPSearchAnswer: { required: ["results"], optional: ["error"] },
   MCPServer: { required: ["name", "transport"], optional: [] },
-  MCPServerHealth: { required: ["name", "transport", "hosted", "check"], optional: ["live", "checkedAt", "lastError", "tools", "levels", "folder"] },
+  MCPServerHealth: { required: ["name", "transport", "hosted", "check"], optional: ["budgets", "live", "checkedAt", "lastError", "tools", "levels", "folder"] },
   MCPSetSecretAnswer: { required: ["set"], optional: [] },
   MCPSetSecretRequest: { required: ["name", "value"], optional: ["needsApproval"] },
   MCPSetToolLevelRequest: { required: ["destination", "name"], optional: ["tool", "level"] },
@@ -21097,7 +21522,7 @@ export const Shapes: Record<string, { required: readonly string[]; optional: rea
   MachineAgents: { required: ["host", "version", "history", "others"], optional: ["since", "previous", "changes", "changesError"] },
   MachineAgentsOther: { required: ["host", "name", "version"], optional: ["since", "ahead", "behind"] },
   MachineAgentsVersion: { required: ["version"], optional: ["since"] },
-  MachineAnnounce: { required: ["publicKey", "name", "platform", "version", "machineID"], optional: ["implementation", "roles"] },
+  MachineAnnounce: { required: ["publicKey", "name", "platform", "version", "machineID"], optional: ["os", "arch", "implementation", "roles"] },
   MachineBotKey: { required: ["host"], optional: ["copy", "drop"] },
   MachineCatalog: { required: ["items"], optional: [] },
   MachineClient: { required: ["id", "kind", "publicKey"], optional: ["person"] },
@@ -21105,7 +21530,7 @@ export const Shapes: Record<string, { required: readonly string[]; optional: rea
   MachineConnections: { required: ["machine", "machineName", "connections"], optional: [] },
   MachineControlAddress: { required: ["port"], optional: ["domain"] },
   MachineConversation: { required: ["machine", "machineName", "conversation"], optional: [] },
-  MachineCounts: { required: ["state", "labels", "provider", "os", "version"], optional: [] },
+  MachineCounts: { required: ["state", "labels", "provider", "os", "version"], optional: ["arch"] },
   MachineCursor: { required: ["machine", "cursor"], optional: [] },
   MachineDoc: { required: ["machine", "machineName", "doc"], optional: [] },
   MachineDocsSource: { required: ["machine", "machineName", "source"], optional: [] },
@@ -21116,17 +21541,18 @@ export const Shapes: Record<string, { required: readonly string[]; optional: rea
   MachineFolderSent: { required: [], optional: ["state", "folder", "facts", "pack", "read", "seed", "partsAtOnce"] },
   MachineForgeBoards: { required: ["machine", "machineName", "boards"], optional: [] },
   MachineForgeList: { required: ["machine", "machineName", "list"], optional: [] },
-  MachineGroup: { required: ["id", "name", "provider", "providerGroup", "environment", "owner", "rev", "members"], optional: ["install", "listedAt", "listProblem", "desired", "min", "max", "forgotten", "forgottenAt", "next"] },
+  MachineGroup: { required: ["id", "name", "provider", "providerGroup", "environment", "owner", "rev", "members"], optional: ["install", "listedAt", "listProblem", "desired", "min", "max", "forgotten", "forgottenAt", "next", "installCounts", "matched"] },
   MachineGroupApproveInstall: { required: ["id", "newMembers", "ssh", "rev"], optional: [] },
   MachineGroupDiscover: { required: ["provider"], optional: [] },
   MachineGroupDiscovered: { required: ["id", "name", "state", "registered"], optional: ["desired", "min", "max"] },
   MachineGroupDiscovery: { required: ["groups"], optional: ["more"] },
-  MachineGroupGet: { required: ["id"], optional: ["cursor", "limit"] },
+  MachineGroupGet: { required: ["id"], optional: ["cursor", "limit", "install", "search"] },
   MachineGroupHistory: { required: ["events"], optional: ["next"] },
   MachineGroupHistoryEvent: { required: ["at", "state"], optional: ["id", "description"] },
   MachineGroupHistoryQuery: { required: ["id"], optional: ["cursor"] },
   MachineGroupInstallAgain: { required: ["id", "member"], optional: [] },
   MachineGroupInstallApproval: { required: ["approvedBy", "approvedAt", "newMembers", "ssh"], optional: [] },
+  MachineGroupInstallCounts: { required: ["installed", "installing", "queued", "failed", "waiting"], optional: [] },
   MachineGroupLinkMember: { required: ["id", "member", "machine"], optional: [] },
   MachineGroupListQuery: { required: [], optional: ["provider", "environment"] },
   MachineGroupMember: { required: ["providerId", "name", "state", "seenAt"], optional: ["address", "machine", "missingSince", "install"] },
@@ -21138,11 +21564,11 @@ export const Shapes: Record<string, { required: readonly string[]; optional: rea
   MachineGroupSSH: { required: ["user"], optional: ["port"] },
   MachineGroupSet: { required: ["id", "rev"], optional: ["confirmRunning", "name", "environment"] },
   MachineGroupSummary: { required: ["id", "name", "provider", "providerGroup", "environment", "owner", "rev", "memberCount", "machineCount"], optional: ["install", "listedAt", "listProblem", "desired", "min", "max", "forgotten", "forgottenAt"] },
-  MachineHello: { required: ["version", "platform", "machineID"], optional: ["host", "name", "implementation", "capabilities", "maturity", "control"] },
+  MachineHello: { required: ["version", "platform", "machineID"], optional: ["host", "os", "arch", "name", "implementation", "capabilities", "maturity", "control", "sshPublicKey"] },
   MachineHelloAnswer: { required: [], optional: ["environment", "capabilities", "address"] },
   MachineInfo: { required: ["id", "name", "state"], optional: ["ssh", "addresses", "tunnel", "hostKeyRenews", "cost", "idleTimeoutMinutes", "host", "reason", "joining", "setupId", "notJoined", "setup"] },
   MachineInstall: { required: ["destination"], optional: ["name", "key", "trust", "tunnel", "provider", "group", "member", "workspace"] },
-  MachineJoinAsk: { required: ["name", "platform", "publicKey"], optional: ["version", "machineID", "person"] },
+  MachineJoinAsk: { required: ["name", "platform", "publicKey"], optional: ["os", "arch", "version", "machineID", "person"] },
   MachineJoinDecision: { required: ["result"], optional: ["host", "controlKey", "name"] },
   MachineJoinStatus: { required: ["member", "connected", "at"], optional: ["problem"] },
   MachineJoinTicket: { required: ["request", "code", "expires"], optional: [] },
@@ -21153,7 +21579,7 @@ export const Shapes: Record<string, { required: readonly string[]; optional: rea
   MachineLineageForecast: { required: ["machine", "machineName", "forecast"], optional: [] },
   MachineLink: { required: ["host", "provider", "workspace"], optional: ["startWhenUsed", "stopWhenIdleMinutes", "trust"] },
   MachineList: { required: ["machines", "total", "counts"], optional: ["next"] },
-  MachineListQuery: { required: [], optional: ["group", "environment", "query", "state", "labels", "provider", "os", "version", "sort", "limit", "cursor"] },
+  MachineListQuery: { required: [], optional: ["group", "environment", "query", "state", "labels", "provider", "os", "arch", "version", "sort", "limit", "cursor"] },
   MachineMessagesError: { required: ["machine", "machineName", "error"], optional: [] },
   MachineOptions: { required: ["host"], optional: ["startWhenUsed", "stopWhenIdleMinutes", "startForSchedules"] },
   MachinePolicy: { required: [], optional: ["policy", "signature", "none"] },
@@ -21451,7 +21877,7 @@ export const Shapes: Record<string, { required: readonly string[]; optional: rea
   ProviderSSH: { required: ["provider", "op", "destination"], optional: ["hostCode", "noRuntimes", "codespace", "knownHosts", "name", "renew", "trust"] },
   ProviderSSHResult: { required: [], optional: ["knownHosts", "needsTrust"] },
   ProviderSecretsKeep: { required: ["provider", "secrets"], optional: [] },
-  ProviderSummary: { required: ["id", "name", "kind", "secrets", "capabilities", "contract", "workspaces", "current"], optional: ["preset", "listedAt", "problem", "group", "mayUse", "default", "machine", "machineName", "machineOffline", "sshToolMissing", "oauth"] },
+  ProviderSummary: { required: ["id", "name", "kind", "secrets", "capabilities", "contract", "workspaces", "current"], optional: ["preset", "listedAt", "problem", "group", "mayUse", "default", "machine", "machineName", "machineOffline", "sshToolMissing", "oauth", "machineSSHPublicKey"] },
   ProviderWorkspaceRequest: { required: ["id", "workspace"], optional: [] },
   PushToken: { required: ["environment"], optional: ["token"] },
   QueuedPrompt: { required: ["id", "text", "attachments", "queuedAt", "from"], optional: ["preface", "sender"] },
@@ -21831,21 +22257,25 @@ export const Shapes: Record<string, { required: readonly string[]; optional: rea
   WebPushSubscription: { required: [], optional: ["endpoint", "p256dh", "auth"] },
   WebRemoteStatus: { required: ["port", "served"], optional: ["reason", "detail"] },
   WebServe: { required: ["on"], optional: [] },
+  WorkConfirmLeadRequest: { required: ["target", "folder", "session"], optional: [] },
   WorkGoalStrip: { required: ["goals", "resolving"], optional: [] },
   WorkGoalStripRequest: { required: ["project"], optional: [] },
   WorkGoalSummary: { required: ["ref", "title", "done", "total", "open", "blocked", "unresolved", "status"], optional: ["issueRefs", "description", "document", "docRef", "readyCount", "issues"] },
   WorkLaneBlocker: { required: ["ref", "lanes", "unresolved"], optional: [] },
-  WorkLaneBoard: { required: ["lanes", "resolving"], optional: [] },
-  WorkLaneBoardRequest: { required: ["project"], optional: [] },
-  WorkLaneColumn: { required: ["ref", "title", "issues", "incomplete"], optional: ["readyCount", "description", "document", "docRef"] },
-  WorkLaneIssue: { required: ["ref", "title", "blockers"], optional: ["priority", "onHold", "blocked", "sessions"] },
+  WorkLaneBoard: { required: ["lanes", "resolving"], optional: ["leadsUnavailable"] },
+  WorkLaneBoardRequest: { required: ["project"], optional: ["lane", "page", "pageSize", "membership", "checkMembers", "leads"] },
+  WorkLaneColumn: { required: ["ref", "title", "issues", "incomplete"], optional: ["readyCount", "description", "document", "docRef", "lead", "folder", "page", "missingMembers"] },
+  WorkLaneIssue: { required: ["ref", "title", "blockers"], optional: ["priority", "onHold", "blocked", "sessions", "lead"] },
   WorkLaneName: { required: ["ref", "title"], optional: [] },
+  WorkLanePage: { required: ["page", "pageSize", "total", "membership"], optional: ["restarted"] },
   WorkLaneSession: { required: ["id", "title", "state"], optional: [] },
   WorkLead: { required: ["target", "session", "machine", "state", "version", "updatedAt"], optional: [] },
-  WorkLeadAnswer: { required: [], optional: ["lead"] },
+  WorkLeadAnswer: { required: [], optional: ["lead", "autopilot", "conflicts", "cutover", "waitingFor"] },
+  WorkLeadClaim: { required: ["session", "machine", "state"], optional: [] },
   WorkLeadRefusal: { required: ["code", "message"], optional: [] },
   WorkLeadRequest: { required: ["target", "folder"], optional: [] },
   WorkReport: { required: ["outcome", "message", "at"], optional: ["block"] },
+  WorkSetIssueLeadAutopilotRequest: { required: ["target", "folder", "autopilot"], optional: [] },
   WorkStartLead: { required: [], optional: ["lead", "started", "refusal"] },
   WorkStartLeadRequest: { required: ["target", "folder", "requestId"], optional: ["start", "runtimeId"] },
   WorkTimeline: { required: ["epics", "releases"], optional: ["timeZone", "backtest", "errors", "partial", "schedule", "scopes"] },

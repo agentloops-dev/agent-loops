@@ -14,6 +14,9 @@ A machine is a candidate when all hold:
 2. The project has a **folder** on it (#2317). Its state does not matter: a folder with uncommitted work, or on another branch, counts. The session starts in a **fresh worktree from the branch's last commit**, and the session says which commit.
 3. The chosen **runtime** is installed and signed in there (`runtimes/list` on that machine).
 4. The person may use it (the machine's owner or a machine they were given, as the picker already lists).
+5. When the start asks for an **OS** (`AutoMachineRequest.os`, #8196: `darwin`, `linux` or `windows`; `macos` and `macOS` are read as `darwin`), the machine runs it. A machine whose OS is not known never matches. With no OS, any machine, as before. An OS that is not one of the three is refused, not read as any.
+
+The OS is checked after the folder and before online and runtime: no machine with the project at all is still `noFolder`; machines with the project but none of that OS is `noOS`, and its sentence names the OSes they do run. There is **no fallback** to another OS: a Linux build must not start on a Mac. The pick carries the chosen machine's `os`, so an asker can tell that an older control plane, which ignores `os`, did not filter by it; the daemon then refuses the start.
 
 ### Tiers and ranking
 
@@ -51,6 +54,7 @@ Auto is selected at **every** start. A machine chosen by name starts there and i
 | No machine has the project | **Auto**, greyed | "No machine has this project. Add a folder on one." (action: Add a Folder on Another Machine) |
 | No machine has the runtime ready | greyed | "No machine with this project has <runtime> installed and signed in." |
 | Every machine with the project is offline | greyed | "Every machine with this project is offline: <names>." |
+| An OS was asked for and no machine with the project runs it | greyed | "No Linux machine has this project. The machines that have it run macOS only." |
 
 - The reason is one line, put in the session's first notice and kept in its details (machine, tier, the load figure, the commit). It uses the capacity sentence words from `capacity/state` where they exist.
 - A greyed Auto is not selected by default: the picker falls back to the first usable machine, if any, and says why Auto is off.
@@ -81,3 +85,4 @@ The control plane decides (it holds the machines, the folders and the person's h
 - Only running machines; Auto never wakes or makes one.
 - A `full` or `near` machine is a last resort, never a refusal.
 - No per-project exclusion in this version.
+- Auto takes an optional OS (Alex, 2026-12-03, gate 1 of #8192): no OS is any machine; an OS no machine has fails with `noOS`, never a fallback. Agents give it as `start_session`'s `os`, with `machine: auto` only.

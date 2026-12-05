@@ -405,3 +405,18 @@ func TestActiveFromIsNotLimitedToTheNewestLinks(t *testing.T) {
 		t.Fatalf("%+v", got)
 	}
 }
+
+// A link starts at the millisecond, so a restart reads the same start (#7175).
+func TestLinkStartsAtTheMillisecond(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "lineage.jsonl")
+	f := openAt(t, path, t0)
+	at := t0.Add(123456789 * time.Nanosecond)
+	l := link(t, f, session("a"), issue("1"), RelWorksOn, at)
+	if l.At != l.At.Millis() {
+		t.Fatalf("start %v is not to the millisecond", l.At)
+	}
+	g := openAt(t, path, t0)
+	if got := g.Links(issue("1")).Links; len(got) != 1 || got[0].At != l.At {
+		t.Fatalf("after a restart: %+v, was %+v", got, l)
+	}
+}

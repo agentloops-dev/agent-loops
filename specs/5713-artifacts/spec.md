@@ -61,6 +61,7 @@ Choices that are not obvious:
 <prefix>/v1/artifacts/blobs/sha256/<hex>          bytes, manifests too (OCI image layout's blobs/)
 <prefix>/v1/artifacts/by-id/<id>/artifact.json    name, kind, labels, policy, head, heads (when diverged)
 <prefix>/v1/artifacts/by-id/<id>/log/<n>.json     one line per version: n, digest, time, author (append-only, conditional create)
+<prefix>/v1/artifacts/by-topic/<topic>/<id>      empty marker: the project index a browse lists (#8382); written before the first record
 ```
 
 The `blobs/sha256/` directory is OCI's image layout, so an export is a copy of the reachable blobs plus an `index.json`. **Plain files, no SQLite** (`local-first`): a folder a person can read. The store belongs to the organisation's prefix (`direction.md`, "Isolation"); the one-person Mac's control plane is a folder.
@@ -191,7 +192,7 @@ Policy is on the artifact, or on a project (inherited by each of its artifacts; 
 
 - **Where the daemon's outbox is bounded** (data bound, `HADR`): size cap and what is shown when full. The capture task sets it.
 - **A person's typed edit versions** show as `settled` every 2 s of pause; the thinning rule's default age (N days) is a setting, `thin settled versions after 7 days` proposed.
-- **Index.** Bleve over the head's text layers, in the daemon or the control plane, derived from the store and rebuildable; not decided here (a story).
+- **Index.** Bleve over the head's text layers, in the daemon or the control plane, derived from the store and rebuildable; not decided here (a story). **Decided in #5961:** in the control plane, in memory (`Go/internal/artifacts/search.go`): built from the store at the first search, updated by each put, built again when older than 15 minutes; each hit's record is read again from the store. It takes the name and the text files of each head, at most 64 KiB an artifact and 64 MiB in all; `artifacts/search` answers one project, best first.
 - **Signatures** (cosign) as referrers: not in the epic; the shape leaves room.
 - **Tier** (Alex, 2026-11-15): viewing artifacts is Core; retention and compliance policy is Web only.
 - **Export as an OCI layout** (so `oras`, `skopeo` read it): a possible small task after versions exist; not filed.

@@ -3,6 +3,7 @@ package controlplane
 import (
 	"context"
 	"encoding/json"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -66,6 +67,47 @@ func poolPlane(t *testing.T) (p *plane, mac *fakeHost, made string, pool *stored
 	return p, mac, made, pool
 }
 
+// A pool member belongs on the pool card until the person claims it (#7110).
+func TestMachinesListOmitsUnclaimedPoolMembers(t *testing.T) {
+	t.Parallel()
+	p, _, made, pool := poolPlane(t)
+	ctx := t.Context()
+	_, window := p.client("window")
+	listed := func() []wire.ControlMachine {
+		t.Helper()
+		var rows []wire.ControlMachine
+		must(t, json.Unmarshal(call(t, window, "", "machines/list", nil), &rows))
+		return rows
+	}
+
+	before := listed()
+	if slices.ContainsFunc(before, func(row wire.ControlMachine) bool { return string(row.ID) == made }) {
+		t.Fatal("the pool machine was listed during set-up")
+	}
+	must(t, p.s.setupStep(ctx, made, rep(wire.MachineSetupStepIDProjects, wire.MachineSetupStateRunning)))
+	must(t, p.s.setupStep(ctx, made, rep(wire.MachineSetupStepIDProjects, wire.MachineSetupStateDone)))
+	backend := poolsBackend{p.s}
+	if backend.Stage(pool.Provider, "ws-1", pool.Machines[0].MadeAt, time.Now()) != stageReady {
+		t.Fatal("the pool machine is not ready")
+	}
+	var page wire.MachineList
+	must(t, json.Unmarshal(call(t, window, "", "machines/list", map[string]int{"limit": 10}), &page))
+	if page.Total != int64(len(before)) || slices.ContainsFunc(page.Machines, func(row wire.ControlMachine) bool { return string(row.ID) == made }) {
+		t.Fatalf("the ready pool machine changed the list: total %d, want %d", page.Total, len(before))
+	}
+
+	_, err := p.s.pools.takeMachine(ctx, pool.ID, "ws-1")
+	must(t, err)
+	_, err = backend.Bind(p.s.localOwner(), pool.Provider, "ws-1", nil, []string{"prj-app"})
+	must(t, err)
+	for _, row := range listed() {
+		if string(row.ID) == made && row.Setup != nil {
+			return
+		}
+	}
+	t.Fatal("the claimed machine and its set-up were not listed")
+}
+
 // #6890, #6896: over the real backend. A pool machine is told the pool's projects and who has
 // them, is ready only once it has them, and after the claim steps 6 to 8 run and end.
 func TestAPoolMachineIsReadyWithItsProjectsAndAClaimRunsTheRest(t *testing.T) {
@@ -101,6 +143,9 @@ func TestAPoolMachineIsReadyWithItsProjectsAndAClaimRunsTheRest(t *testing.T) {
 	if stage() != stageReady {
 		t.Fatal("not ready with its projects")
 	}
+	// #7109: a pool machine takes no schedule, before its claim or while the claim's steps run.
+	start := time.Now().Truncate(time.Minute)
+	assertTakesSchedule(t, p, made, start, false, "a ready machine still in its pool")
 
 	host, err := b.Bind(p.s.localOwner(), "do-1", "ws-1", nil, []string{"prj-app"})
 	if err != nil || host != made {
@@ -110,6 +155,7 @@ func TestAPoolMachineIsReadyWithItsProjectsAndAClaimRunsTheRest(t *testing.T) {
 	if _, err := p.s.pools.takeMachine(ctx, pool.ID, "ws-1"); err != nil {
 		t.Fatal(err)
 	}
+	assertTakesSchedule(t, p, made, start.Add(time.Minute), false, "a claimed machine before its set-up was done")
 	for _, id := range setupSteps[5:] {
 		work = ask()
 		from := work.From
@@ -128,6 +174,7 @@ func TestAPoolMachineIsReadyWithItsProjectsAndAClaimRunsTheRest(t *testing.T) {
 	if work = ask(); !work.Done || b.ReadyAt(made) == nil {
 		t.Fatalf("the claimed machine is not ready: %+v", work)
 	}
+	assertTakesSchedule(t, p, made, start.Add(2*time.Minute), true, "the claimed machine once its set-up was done")
 	for i, step := range p.s.machineSetup(ctx, made).Steps {
 		if step.State != wire.MachineSetupStateDone || (i < 5) != (step.FromPool != nil && *step.FromPool) {
 			t.Fatalf("step %s: %+v", step.ID, step)
@@ -136,6 +183,16 @@ func TestAPoolMachineIsReadyWithItsProjectsAndAClaimRunsTheRest(t *testing.T) {
 	// A machine no pool made has nothing to ask for.
 	if got, err := p.s.setupWork(ctx, mac.member.Host); err != nil || got.Pool || !got.Done {
 		t.Fatalf("%+v %v", got, err)
+	}
+}
+
+// assertTakesSchedule checks whether host wins the claim of a person-level schedule due at at.
+func assertTakesSchedule(t *testing.T, p *plane, host string, at time.Time, want bool, who string) {
+	t.Helper()
+	claim := wire.WorkflowClaim{Workflow: "~/daily-checks", Trigger: wire.ScheduleTriggerID(at)}
+	got, err := p.s.claimRun(context.Background(), host, claim, at)
+	if err != nil || got.Won != want {
+		t.Fatalf("%s: took the schedule %v (want %v), %v", who, got.Won, want, err)
 	}
 }
 

@@ -102,11 +102,12 @@ struct AgentRow: View {
                        outcome: agent.report?.outcome,
                        isWaiting: agent.isWaiting,
                        isUnaccountedFor: agent.endingIsUnaccountedFor,
-                       ending: agent.endedReason?.summary,
+                       ending: agent.endingSummary,
                        endedReason: agent.endedReason,
                        isUnread: agent.isUnread,
                        isWaitingForPerson: agent.isWaitingForPerson,
                        personLine: agent.eventWait?.personLine,
+                       placeWait: agent.isWaitingForPlace ? agent.capacityWait : nil,
                        tool: RunningToolWords.tool(agent),
                        waitKind: WaitKind.of(agent))
                 .frame(width: isCompact ? 16 : nil)
@@ -355,7 +356,7 @@ struct AgentRow: View {
                     .padding(.top, 1)
             } else {
                 // When it last did anything, as the page's row has it (#341).
-                ActivityTime(date: agent.lastActivityAt)
+                ActivityTime(date: ActivityWords.lastActivity(of: agent))
                     .padding(.top, 1)
             }
         }
@@ -602,6 +603,7 @@ private struct SessionMark: View {
         // and why it asks to be archived (#6067).
         .help(kind == .needsYou ? StatusShape.words(row: agent, isComingBack: false)
             : kind == .asksToArchive ? ArchiveRequestWords.detail(agent)
+            : kind == .waiting && agent.isWaitingForPlace ? label
             : tool.map(RunningToolWords.label) ?? "")
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(label)
@@ -612,7 +614,7 @@ private struct SessionMark: View {
         case .needsYou: StatusShape.words(row: agent, isComingBack: false)
         case .working: tool.map(RunningToolWords.label) ?? "Working"
         case .queued: "Queued"
-        case .waiting: "Waiting"
+        case .waiting: agent.isWaitingForPlace ? StatusShape.words(row: agent, isComingBack: false) : "Waiting"
         case .paused: "Paused"
         case .done: "Done"
         case .asksToArchive: ArchiveRequestWords.detail(agent)
@@ -628,7 +630,7 @@ struct StatusIcon: View {
     var outcome: WorkOutcome?
     /// The app will carry it on by itself (`Agent.isWaiting`): Waiting, not Blocked.
     var isWaiting = false
-    /// A turn that ended cleanly, was asked how it went, and still said nothing.
+    /// A finished turn that was asked how it went and gave no report.
     var isUnaccountedFor = false
     /// Why it stopped, where it did, in `EndedReason`'s words.
     var ending: String?
@@ -642,6 +644,8 @@ struct StatusIcon: View {
     var isWaitingForPerson = false
     /// What that wait asks of them, said in place of Finished (`EventWait.personLine`, #3147).
     var personLine: String?
+    /// Why its next turn waits for a place (`Agent.capacityWait`, #8418): Waiting, with the reason.
+    var placeWait: String?
     /// The tool it runs, which tips the working ring (#2044, #2332).
     var tool: String?
     /// What it waits on (#5022), which the waiting beacon draws.
@@ -656,7 +660,8 @@ struct StatusIcon: View {
                     endedReason: endedReason,
                     waitingForAllowance: isWaitingForAllowance,
                     outcomeUnknown: isUnaccountedFor,
-                    waitingForPerson: isWaitingForPerson)
+                    waitingForPerson: isWaitingForPerson,
+                    waitingForPlace: placeWait != nil)
     }
 
     var body: some View {
@@ -686,7 +691,8 @@ struct StatusIcon: View {
     private var description: String {
         StatusShape.words(shape, state: state, isComingBack: isComingBack, outcome: outcome,
                           isUnaccountedFor: isUnaccountedFor, ending: ending, isUnread: isUnread,
-                          isWaitingForAllowance: isWaitingForAllowance, tool: tool, personLine: personLine)
+                          isWaitingForAllowance: isWaitingForAllowance, tool: tool, personLine: personLine,
+                          placeWait: placeWait)
     }
 }
 

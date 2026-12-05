@@ -79,6 +79,8 @@ type mcpPollResult struct {
 	Truncated  bool        `json:"truncated"`
 	HasMore    bool        `json:"hasMore"`
 	NextPollMs *int        `json:"nextPollMs"`
+	// Budgets are what a forge server says is left of its forge's rate limits (#6179).
+	Budgets []mcpPolledBudget `json:"budgets"`
 }
 
 // mcpEventsError is MCPEventsError: what went wrong asking a server for events, as the
@@ -262,7 +264,7 @@ func (p *mcpEventConns) connect(key string, c *mcpEventConn, es eventServer) err
 	switch {
 	case c.c != nil:
 	case s.Stdio != nil:
-		sc, err := startStdioMCP(s.Stdio, es.cwd)
+		sc, err := startStdioMCP(context.Background(), s.Stdio, es.cwd)
 		if err != nil {
 			return err
 		}

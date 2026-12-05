@@ -6,6 +6,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/agentloops-dev/agent-loops/Go/internal/controlplane/records"
 	"github.com/agentloops-dev/agent-loops/Go/wire"
 )
 
@@ -93,6 +94,27 @@ func TestAProviderIsCarriedByOneOfTheCallersMachines(t *testing.T) {
 		"commands": map[string]any{"preset": "doctl"}})
 	if f := failureOf(err); f == nil || !strings.Contains(f.Message, "No machine of yours") {
 		t.Fatalf("%v", err)
+	}
+}
+
+// A provider's row gives the ssh public key its machine said in its last hello, which its
+// machine groups' member installs sign in with (#8093); none when it said none.
+func TestAProviderGivesItsCarriersSSHPublicKey(t *testing.T) {
+	h := newHarness(t)
+	id := h.add()
+	if s := summaryOf(t, h, id); s.MachineSSHPublicKey != nil {
+		t.Fatalf("a key from a machine that said none: %q", *s.MachineSSHPublicKey)
+	}
+	key := "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIExample carrier@example"
+	raw, _ := json.Marshal(key)
+	if err := h.records.ChangeHost(context.Background(), carrier, func(r *records.MachineRecord) bool {
+		r.Extra = records.Extra{records.SSHPublicKeyExtra: raw}
+		return true
+	}); err != nil {
+		t.Fatal(err)
+	}
+	if s := summaryOf(t, h, id); deref(s.MachineSSHPublicKey) != key {
+		t.Fatalf("%+v", s)
 	}
 }
 

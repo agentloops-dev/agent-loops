@@ -177,11 +177,6 @@ public final class AgentsModel {
     /// The prompts the person sent in the page, oldest first: what Up and Down in the
     /// prompt bar give back (#1551).
     public var sentPrompts: [String] { PromptHistory.sent(turns: turns, entries: entries) }
-    /// When the conversation last did anything: its last entry, or the last stored turn's
-    /// when the page holds none. The foot of the chat says it once it is quiet (#1564).
-    public var lastEntryAt: Date? {
-        entries.last?.at ?? turns.last.flatMap { $0.outcome?.last?.at ?? $0.ask?.at }
-    }
     @ObservationIgnored private var display = TranscriptDisplayBuilder()
     /// Everything exchanged in the page, newest first: `Artifact.all(in: entries)`,
     /// folded as each entry lands and moved only when one brings something (#929).
@@ -1105,6 +1100,22 @@ public final class AgentsModel {
             Folder.standardize(request.folder) == key
                 && request.askedBy.flatMap { byID[$0] }.map { $0.state != .archived } ?? false
         }
+    }
+
+    /// One folder's open requests on one machine (#8190): a request is in its asker's place,
+    /// so a path held on two machines lists each request once, under its asker's machine.
+    public func openRequests(in key: FolderKey) -> [NeedRequest] {
+        openRequests(in: key.folder).filter { $0.askedBy.flatMap { byID[$0] }?.host == key.host }
+    }
+
+    /// The same, not deferred: Needs You's rows for one machine's folder (#8190).
+    public func requests(in key: FolderKey) -> [NeedRequest] {
+        openRequests(in: key).filter { !$0.isDeferred }
+    }
+
+    /// The same, deferred: Later's rows for one machine's folder (#8190).
+    public func laterRequests(in key: FolderKey) -> [NeedRequest] {
+        openRequests(in: key).filter(\.isDeferred)
     }
 
     /// The request that the list's l puts in Later (#4796): the oldest that the session asked

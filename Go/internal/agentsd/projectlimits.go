@@ -33,6 +33,9 @@ type projectCount struct {
 	// helpers are those started by an agent, not archived and not a lead; queued are those
 	// waiting for a place. Each title says its machine.
 	helpers, queued []wire.Agent
+	// leads are the leads not archived (#8572): Autopilot starts no lead for an issue that one
+	// of them leads.
+	leads []wire.ProjectSession
 	// counted is false when the control plane did not answer: this machine counts alone.
 	// unreached is the machines it did not hear from, whose helpers are not in it.
 	counted   bool
@@ -134,6 +137,9 @@ func (d *Daemon) countProject(folder string) {
 		}
 		for _, s := range sessions {
 			a := s.Session
+			if a.State != wire.AgentStateArchived && isLead(&a) {
+				c.leads = append(c.leads, s)
+			}
 			if (a.StartedByAgent == nil && !isAutopilotLane(&a)) || a.State == wire.AgentStateArchived || isLead(&a) {
 				continue
 			}

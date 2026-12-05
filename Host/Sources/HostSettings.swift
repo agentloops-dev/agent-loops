@@ -1,9 +1,8 @@
 import AgentsKitCore
 import Foundation
 
-/// What the person chose for this Mac (frame L until #4227), kept in `~/.agents/settings/host.json` under this Mac's
-/// name (#1033), so the launcher (the same program, started by launchd) reads the same
-/// choice, and one file holds the role of each of the person's Macs.
+/// The role that the person chose for this Mac. The app and its launch agents read
+/// the same file in the local host data root.
 struct HostSettings: Codable, Sendable, Equatable {
     enum Role: String, Codable, Sendable {
         /// Nothing chosen yet.
@@ -41,90 +40,93 @@ struct HostSettings: Codable, Sendable, Equatable {
         return movedAt.map { .away(since: $0) } ?? .unknown
     }
 
-    /// This Mac's entry in `host.json`: its Bonjour name, which the person sees in Sharing.
-    private static func key(_ paths: HostPaths) -> String {
-        paths.scratchRoot == nil ? LocalHostName.current : "hostSettings.\(paths.suffix)"
+    private static func localFile(_ paths: HostPaths, aside: Bool) -> URL {
+        let suffix = aside ? ".unreadable" : ""
+        if let root = paths.scratchRoot {
+            return root.appendingPathComponent("hostSettings.\(paths.suffix)\(suffix).json")
+        }
+        return paths.hostRoot.appendingPathComponent("machine-settings", isDirectory: true)
+            .appendingPathComponent("host\(suffix).json")
     }
 
-    /// Where settings that would not decode are kept (#205): a newer build's role,
-    /// say. The first such value is kept and never written over.
-    static func asideKey(_ paths: HostPaths) -> String { "\(key(paths)).unreadable" }
-
-    /// `~/.agents/settings/host.json` (#1033): one entry per Mac, so the file can follow the
-    /// person and each Mac still keeps its own role.
-    static var file: URL {
+    private static var legacyFile: URL {
         StoreLocations.settings(inHome: URL(fileURLWithPath: NSHomeDirectory(), isDirectory: true))
             .appendingPathComponent("host.json")
     }
 
-    /// The ordinary set-up's are in `host.json`. A scratch set-up's are a file in its own
-    /// root (#1029), which goes when the root does, and never touches the real `~/.agents`.
-    private static func read(_ key: String, _ paths: HostPaths) -> Data? {
-        guard let root = paths.scratchRoot else {
-            guard let entry = entries()?[key] else { return nil }
-            return try? JSONSerialization.data(withJSONObject: entry, options: [.fragmentsAllowed])
-        }
-        return try? Data(contentsOf: root.appendingPathComponent("\(key).json"))
+    private static func dataIfPresent(_ file: URL) throws -> Data? {
+        do { return try Data(contentsOf: file) }
+        catch CocoaError.fileReadNoSuchFile { return nil }
     }
 
-    /// The most of one entry, and the entries of `host.json`: a role is the person's choice, so one over either is refused and
-    /// nothing goes to make room (#7252).
+    /// Import only the entry for the current Bonjour name. Keep the shared file for other
+    /// Macs and older builds. Publish the copy only if no launcher or save has put it there.
+    private static func read(_ paths: HostPaths, aside: Bool = false, legacy: URL = legacyFile) throws -> Data? {
+        let file = localFile(paths, aside: aside)
+        if let data = try dataIfPresent(file) { return data }
+        guard paths.scratchRoot == nil, let old = try dataIfPresent(legacy) else { return nil }
+        guard let entries = try JSONSerialization.jsonObject(with: old) as? [String: Any] else {
+            throw CocoaError(.fileReadCorruptFile)
+        }
+        let key = LocalHostName.current + (aside ? ".unreadable" : "")
+        guard let entry = entries[key] else { return nil }
+        let data = try JSONSerialization.data(withJSONObject: entry, options: [.fragmentsAllowed])
+        let stage = file.deletingLastPathComponent().appendingPathComponent(".host-import-\(UUID())")
+        defer { try? FileManager.default.removeItem(at: stage) }
+        do {
+            // store-bounds: not a store: migration copies the existing setting. New writes check its size.
+            try StoreCoding.writeAtomically(data, to: stage, permissions: 0o600)
+            try FileManager.default.linkItem(at: stage, to: file)
+        } catch {
+            // On a read-only volume, keep using the previous role. If another process
+            // saved a local value, use that value.
+            return try dataIfPresent(file) ?? data
+        }
+        return data
+    }
+
     static let entryBytes = 64 * 1024
-    static let entriesMost = 100
 
-    /// Whether it was kept.
-    private static func write(_ data: Data, _ key: String, _ paths: HostPaths) -> Bool {
+    private static func write(_ data: Data, _ paths: HostPaths, aside: Bool = false) -> Bool {
         guard data.count <= entryBytes else { return false }
-        guard let root = paths.scratchRoot else {
-            // A file that will not parse is the person's to mend, never ours to replace.
-            guard var all = entries(), all[key] != nil || all.count < entriesMost else { return false }
-            all[key] = try? JSONSerialization.jsonObject(with: data, options: [.fragmentsAllowed])
-            guard let whole = try? JSONSerialization.data(withJSONObject: all, options: [.prettyPrinted, .sortedKeys])
-            else { return false }
-            try? FileManager.default.createDirectory(at: file.deletingLastPathComponent(), withIntermediateDirectories: true)
-            // store-bounds: kind=document; count=100; age=until-deleted; action=refuse; record=64KiB; applied=on write
-            return (try? whole.write(to: file, options: .atomic)) != nil
-        }
-        // store-bounds: not a store: a scratch root's copy of one entry, which goes with the root
-        return (try? data.write(to: root.appendingPathComponent("\(key).json"), options: .atomic)) != nil
+        // store-bounds: kind=document; count=1 per file; record=64KiB; age=until-deleted; action=refuse; applied=on write
+        return (try? StoreCoding.writeAtomically(data, to: localFile(paths, aside: aside), permissions: 0o600)) != nil
     }
 
-    /// Every Mac's entry: none when there is no file, and nil when there is one that will
-    /// not parse, which `write` then leaves alone.
-    private static func entries() -> [String: Any]? {
-        guard let data = try? Data(contentsOf: file) else { return [:] }
-        return (try? JSONSerialization.jsonObject(with: data)) as? [String: Any]
-    }
-
-    static func load(_ paths: HostPaths) -> HostSettings {
-        read(key(paths), paths).flatMap { try? JSONDecoder().decode(HostSettings.self, from: $0) } ?? HostSettings()
+    static func load(_ paths: HostPaths, legacy: URL = legacyFile) -> HostSettings {
+        (try? read(paths, legacy: legacy)).flatMap { try? JSONDecoder().decode(HostSettings.self, from: $0) } ?? HostSettings()
     }
 
     /// What to tell the person when the saved settings would not decode, or nil.
     static func unreadableNote(_ paths: HostPaths) -> String? {
-        if paths.scratchRoot == nil, entries() == nil {
-            return "\(file.path) could not be read, so this Mac starts with the defaults and leaves the file "
-                + "as it is. Mend it, or remove it to start again."
+        let data: Data?
+        do { data = try read(paths) }
+        catch {
+            return "The host settings could not be read. Dragon Rider starts with the defaults and keeps the file."
         }
-        guard let data = read(key(paths), paths),
-              (try? JSONDecoder().decode(HostSettings.self, from: data)) == nil else { return nil }
-        return "Dragon Rider' settings could not be read (perhaps a newer build saved them), so it starts "
-            + "with the defaults. What was saved is kept aside, under its own name, and never written over."
+        guard let data, (try? JSONDecoder().decode(HostSettings.self, from: data)) == nil else { return nil }
+        return "The host settings could not be read. Dragon Rider starts with the defaults and keeps the earlier settings."
     }
 
-    static let notKept = "Dragon Rider' settings on this Mac could not be saved, so they hold only until it quits. "
-        + "The file holds the settings of \(entriesMost) Macs at most, 64 KB each."
+    static let notKept = "Dragon Rider could not save the host settings. The settings hold until it quits. "
+        + "The file can hold at most 64 KiB."
 
     /// A value that would not decode is copied aside first, so the defaults written now
     /// never take the only copy of what a newer build chose.
     /// One that could not be copied aside stays as it is. Nil when it was kept, else what to tell the person.
     @discardableResult
     func save(_ paths: HostPaths) -> String? {
-        if let old = Self.read(Self.key(paths), paths),
-           (try? JSONDecoder().decode(HostSettings.self, from: old)) == nil,
-           Self.read(Self.asideKey(paths), paths) == nil,
-           !Self.write(old, Self.asideKey(paths), paths) { return Self.notKept }
-        guard let data = try? JSONEncoder().encode(self), Self.write(data, Self.key(paths), paths) else { return Self.notKept }
+        let old: Data?
+        do { old = try Self.read(paths) }
+        catch { return Self.notKept }
+        if let old, (try? JSONDecoder().decode(HostSettings.self, from: old)) == nil {
+            do {
+                if try Self.read(paths, aside: true) == nil, !Self.write(old, paths, aside: true) {
+                    return Self.notKept
+                }
+            } catch { return Self.notKept }
+        }
+        guard let data = try? JSONEncoder().encode(self), Self.write(data, paths) else { return Self.notKept }
         return nil
     }
 }

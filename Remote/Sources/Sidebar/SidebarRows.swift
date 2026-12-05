@@ -73,6 +73,7 @@ struct SidebarSessionRow: View {
                            endedReason: agent.endedReason,
                            outcomeUnknown: agent.endingIsUnaccountedFor,
                            isWaitingForPerson: agent.isWaitingForPerson,
+                           isWaitingForPlace: agent.isWaitingForPlace,
                            tool: RunningToolWords.tool(agent),
                            waitKind: WaitKind.of(agent))
             }
@@ -183,7 +184,7 @@ struct SidebarSessionRow: View {
                 ArchivedTime(date: agent.archivedOrder)
             } else {
                 // When it last did anything, as the page's row has it (#341).
-                ActivityTime(date: agent.lastActivityAt)
+                ActivityTime(date: ActivityWords.lastActivity(of: agent))
             }
         }
         // A child one indent a level in, under its parent's mark (#835, #3553); in a
@@ -322,7 +323,8 @@ private struct SessionMark: View {
         case .needsYou: StatusShape.words(row: agent, isComingBack: false)
         case .working: tool.map(RunningToolWords.label) ?? "Working"
         case .queued: "Queued"
-        case .waiting: "Waiting"
+        // Why its next turn waits for a place (#8418), as the Mac's mark says it.
+        case .waiting: agent.isWaitingForPlace ? StatusShape.words(row: agent, isComingBack: false) : "Waiting"
         case .paused: "Paused"
         case .done: "Done"
         case .asksToArchive: ArchiveRequestWords.detail(agent)

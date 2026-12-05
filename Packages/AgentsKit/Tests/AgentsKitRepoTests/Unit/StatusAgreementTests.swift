@@ -35,11 +35,7 @@ extension WebFixturesTests {
     /// Where the two differ by mistake, with the bug that tracks it. Every row still runs and is
     /// still pinned; the mark only says the difference is known. When the bug is fixed, write the
     /// table again and remove the entry: an entry that marks no row fails.
-    static let knownBugs: [(String, String)] = [
-        ("8314", "A finished session with no report, asked how it went, whose ending is not endTurn: AgentGroup "
-            + "puts it under Needs you (outcomeAsked && report == nil), StatusShape shows Done or Waiting "
-            + "(endingIsUnaccountedFor also needs endTurn)."),
-    ]
+    static let knownBugs: [(String, String)] = []
 
     /// The values of each input, named, with the JSON each puts on the agent.
     static var agreementParts: (reports: [(String, WorkReport?)], waits: [(String, EventWait?)],
@@ -64,9 +60,6 @@ extension WebFixturesTests {
         if agreeing.first(where: { $0.0 == shape })?.1.contains(group) == true { return nil }
         if isComingBack { return "comingBack" }
         if agent.state == .running, agent.outcomeAsked { return "outcomeAsked" }
-        if agent.state == .finished, agent.report == nil, agent.outcomeAsked, agent.endedReason != .endTurn {
-            return "8314"
-        }
         return "mistake"
     }
 

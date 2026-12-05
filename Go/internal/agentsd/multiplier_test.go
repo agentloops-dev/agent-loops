@@ -21,7 +21,7 @@ func TestMultiplierFollowsTheMerges(t *testing.T) {
 	d, c := start(t, t.TempDir())
 	defer d.Shutdown()
 	folder := t.TempDir()
-	d.repos = map[string]forgeRepo{folder: {"github", "alexec/agents"}}
+	setRepos(d, map[string]forgeRepo{folder: {"github", "alexec/agents"}})
 	branch := "agents/7-fix"
 	a := seeded(t, d, folder, func(a *wire.Agent) {
 		a.Worktree = &wire.AgentWorktree{Name: "7-fix", Branch: &branch, Folder: store.FolderURL(folder)}

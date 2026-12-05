@@ -375,6 +375,32 @@ func TestSigningGrokInOnAServer(t *testing.T) {
 	}
 }
 
+// An enrolled server can run OpenCode without a ChatGPT sign-in (#8486).
+func TestAServersOpenCodeRunsWithoutSignIn(t *testing.T) {
+	fakeRuntimes(t)
+	d, c := start(t, t.TempDir())
+	defer d.Shutdown()
+	asAServer(t)
+	d.joinedControl.Store(true)
+	// Older hosts could leave this marker behind after a subscription expired.
+	d.markSignedOut("opencode", true)
+
+	if s := statusFor(t, c, 1, "opencode"); s.SignIn != nil {
+		t.Fatalf("OpenCode advertised sign-in: %+v", s.SignIn)
+	}
+	if e := c.callError(t, 2, "runtimes/signInStart", map[string]any{"runtimeID": "opencode"}); e.Code != CodeNotSupported {
+		t.Fatalf("OpenCode accepted a sign-in request: %+v", e)
+	}
+	var id wire.UUID
+	mustUnmarshal(t, c.call(t, 3, "agents/start", map[string]any{
+		"runtimeID": "opencode", "cwd": "file://" + t.TempDir(), "prompt": "hello",
+	}), &id)
+	c.until(t, "the OpenCode turn to finish", ended(id, wire.AgentStateFinished))
+	if d.usesOwnSignIn(d.Store.Agent(id)) || len(d.pendingElicitations()) != 0 {
+		t.Fatal("OpenCode still uses the server sign-in path")
+	}
+}
+
 // The sign-in tests run only the fakes in their scratch home, never a real claude or
 // codex from the person's own home (#5341).
 func TestSignInTestsRunOnlyTheFakes(t *testing.T) {

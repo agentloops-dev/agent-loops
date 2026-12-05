@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"reflect"
 	"strconv"
 	"strings"
 	"testing"
@@ -16,6 +17,56 @@ import (
 
 func usd(r wire.LineageCost) float64 { return r.Cost["USD"] }
 
+func TestLineagePlanReadsCostsAndLinksFor100Children(t *testing.T) {
+	t.Parallel()
+	d, c := start(t, t.TempDir())
+	defer d.Shutdown()
+	repo := forgeRepo{"github", "alexec/agents"}
+	nodes := make([]wire.LineageNode, 100)
+	for i := range nodes {
+		nodes[i] = repo.issue(i + 1)
+	}
+	pr := wire.LineageNode{Kind: lineage.KindPR, Ref: "github:pr:alexec/agents#120"}
+	session := sessionNode("10000000-0000-0000-0000-000000000001")
+	at := time.Now()
+	c.call(t, 1, "lineage/link", wire.LineageLinkRequest{From: session, To: nodes[0], Rel: lineage.RelWorksOn, Source: "start"})
+	c.call(t, 2, "lineage/link", wire.LineageLinkRequest{From: pr, To: nodes[0], Rel: lineage.RelFixes, Source: "forge"})
+	c.call(t, 3, "lineage/link", wire.LineageLinkRequest{From: pr, To: nodes[1], Rel: lineage.RelFixes, Source: "forge"})
+	c.call(t, 4, "lineage/end", wire.LineageEndRequest{From: pr, To: nodes[1], Rel: lineage.RelFixes})
+	d.workMu.Lock()
+	d.noteCostLocked(nodes[0], at, func(n *wire.LineageCostNode) { n.Banked.Cost["USD"] = 1 })
+	d.noteCostLocked(pr, at.Add(time.Second), func(n *wire.LineageCostNode) {
+		n.Banked.Cost["USD"] = 2
+		n.Outcome = new(lineage.OutcomeClosed)
+	})
+	d.workMu.Unlock()
+
+	var plan wire.LineagePlan
+	mustUnmarshal(t, c.call(t, 5, "lineage/plan", wire.LineagePlanRequest{Nodes: nodes}), &plan)
+	if len(plan.Children) != len(nodes) {
+		t.Fatalf("got %d children, want %d", len(plan.Children), len(nodes))
+	}
+	for i, child := range plan.Children {
+		if got := child.Cost.Node; got != nodes[i] {
+			t.Fatalf("child %d has node %v, want %v", i, got, nodes[i])
+		}
+	}
+	for _, i := range []int{0, 1, 99} {
+		var want wire.LineageCostRollup
+		mustUnmarshal(t, c.call(t, 6+i, "lineage/cost", wire.LineageNodeRequest{Node: nodes[i]}), &want)
+		if got := plan.Children[i].Cost; !reflect.DeepEqual(got, want) {
+			t.Fatalf("child %d rollup = %+v, want %+v", i, got, want)
+		}
+	}
+	links := plan.Children[0].Links
+	if len(links) != 1 || links[0].From != session || links[0].To != nodes[0] {
+		t.Fatalf("first child session links = %+v", links)
+	}
+	if links := plan.Children[1].Links; len(links) != 0 {
+		t.Fatalf("second child has indirect links: %+v", links)
+	}
+}
+
 // #2350: a turn's cost goes under the links active then, split evenly; a label taken off
 // later moves nothing; a turn with no link stays on its session.
 func TestCostGoesOnTheActiveLinks(t *testing.T) {
@@ -24,7 +75,7 @@ func TestCostGoesOnTheActiveLinks(t *testing.T) {
 	d, _ := start(t, t.TempDir())
 	defer d.Shutdown()
 	folder := t.TempDir()
-	d.repos = map[string]forgeRepo{folder: {"github", "alexec/agents"}}
+	setRepos(d, map[string]forgeRepo{folder: {"github", "alexec/agents"}})
 	a := seeded(t, d, folder, func(a *wire.Agent) {
 		a.Labels = []wire.SessionLabel{{Value: "#12", Owner: wire.SessionLabelOwnerPerson}, {Value: "P#40", Owner: wire.SessionLabelOwnerPerson}}
 	})
@@ -70,7 +121,7 @@ func TestAHelpersCostGoesToItsParentsWork(t *testing.T) {
 	d, _ := start(t, t.TempDir())
 	defer d.Shutdown()
 	folder := t.TempDir()
-	d.repos = map[string]forgeRepo{folder: {"github", "alexec/agents"}}
+	setRepos(d, map[string]forgeRepo{folder: {"github", "alexec/agents"}})
 	parent := seeded(t, d, folder, func(a *wire.Agent) {
 		a.Labels = []wire.SessionLabel{{Value: "#7", Owner: wire.SessionLabelOwnerPerson}}
 	})
@@ -101,7 +152,7 @@ func TestAnIssueAddsUpItsPRsAndTheirWaste(t *testing.T) {
 	defer d.Shutdown()
 	d.SettingsDir = t.TempDir()
 	folder := t.TempDir()
-	d.repos = map[string]forgeRepo{folder: {"github", "alexec/agents"}}
+	setRepos(d, map[string]forgeRepo{folder: {"github", "alexec/agents"}})
 	branch := "agents/7-fix"
 	a := seeded(t, d, folder, func(a *wire.Agent) {
 		a.Worktree = &wire.AgentWorktree{Name: "7-fix", Branch: &branch, Folder: store.FolderURL(folder)}
@@ -208,7 +259,7 @@ func TestSentCostSaysSessionsAndResolved(t *testing.T) {
 	d, _ := start(t, t.TempDir())
 	defer d.Shutdown()
 	folder := t.TempDir()
-	d.repos = map[string]forgeRepo{folder: {"github", "alexec/agents"}}
+	setRepos(d, map[string]forgeRepo{folder: {"github", "alexec/agents"}})
 	// The backfill (#3562) asks for an issue with no level: never the real forge.
 	d.resolveLookup = func(context.Context, string, forgeRepo, string, int) (wire.LineageResolved, error) {
 		return wire.LineageResolved{}, errors.New("no forge in tests")
@@ -266,7 +317,7 @@ func TestCostNodeKeepsStartAndLevel(t *testing.T) {
 	d, _ := start(t, t.TempDir())
 	defer d.Shutdown()
 	folder := t.TempDir()
-	d.repos = map[string]forgeRepo{folder: {"github", "alexec/agents"}}
+	setRepos(d, map[string]forgeRepo{folder: {"github", "alexec/agents"}})
 	issue := wire.LineageNode{Kind: "issue", Ref: "github:issue:alexec/agents#12"}
 	epic := wire.LineageNode{Kind: "issue", Ref: "github:issue:alexec/agents#10"}
 	seeded(t, d, folder, nil)
@@ -293,8 +344,8 @@ func TestCostNodeKeepsStartAndLevel(t *testing.T) {
 		return d.costLedgerLocked().Nodes[costKey(issue)]
 	}
 	n := node()
-	if n.StartedAt == nil || *n.StartedAt != wire.DateOf(began) {
-		t.Fatalf("started %v, want %v", n.StartedAt, wire.DateOf(began))
+	if n.StartedAt == nil || *n.StartedAt != wire.DateOf(began).Millis() {
+		t.Fatalf("started %v, want %v", n.StartedAt, wire.DateOf(began).Millis())
 	}
 	// Asked of the forge, as it had no level.
 	select {
@@ -328,7 +379,7 @@ func TestCostNodeKeepsStartAndLevel(t *testing.T) {
 	d.resolveMu.Unlock()
 	d.unlink(s, issue, lineage.RelOpens)
 	n = node()
-	if n.StartedAt == nil || *n.StartedAt != wire.DateOf(began) || n.Level == nil || *n.Level != "story" || n.Parent == nil ||
+	if n.StartedAt == nil || *n.StartedAt != wire.DateOf(began).Millis() || n.Level == nil || *n.Level != "story" || n.Parent == nil ||
 		n.Milestone == nil {
 		t.Fatalf("%+v", n)
 	}
@@ -486,7 +537,7 @@ func TestATurnThatStartsALaneGoesOnItsWork(t *testing.T) {
 	d, _ := start(t, t.TempDir())
 	defer d.Shutdown()
 	folder := t.TempDir()
-	d.repos = map[string]forgeRepo{folder: {"github", "alexec/agents"}}
+	setRepos(d, map[string]forgeRepo{folder: {"github", "alexec/agents"}})
 	sm := seeded(t, d, folder, nil)
 	now := nowFunc()
 	if _, err := d.lineage().SetState(sessionNode(sm.ID), wire.LineageSessionStateNameWorking, now.Add(-time.Hour)); err != nil {
@@ -550,7 +601,7 @@ func TestARunStartedByChecksFailedWorksOnItsPR(t *testing.T) {
 	d, _ := start(t, t.TempDir())
 	defer d.Shutdown()
 	folder := t.TempDir()
-	d.repos = map[string]forgeRepo{folder: {"github", "alexec/agents"}}
+	setRepos(d, map[string]forgeRepo{folder: {"github", "alexec/agents"}})
 	event := func(name string) wire.Event {
 		return wire.Event{Name: name, Details: map[string]string{"payload": `{"pr":{"number":9,"title":"Fix it",` +
 			`"url":"https://github.com/alexec/Agents/pull/9"},"run":{"id":5}}`}}
@@ -582,7 +633,7 @@ func TestAReleaseSessionsCostGoesOnItsRelease(t *testing.T) {
 	d, _ := start(t, t.TempDir())
 	defer d.Shutdown()
 	folder := t.TempDir()
-	d.repos = map[string]forgeRepo{folder: {"github", "alexec/agents"}}
+	setRepos(d, map[string]forgeRepo{folder: {"github", "alexec/agents"}})
 	a := seeded(t, d, folder, func(a *wire.Agent) {
 		a.Labels = []wire.SessionLabel{{Value: "v1.2.0", Owner: wire.SessionLabelOwnerAgent}}
 	})

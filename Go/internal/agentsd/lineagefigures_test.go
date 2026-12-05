@@ -20,7 +20,7 @@ func TestLineageFiguresOfARelease(t *testing.T) {
 	defer d.Shutdown()
 	folder := t.TempDir()
 	repo := forgeRepo{"github", "alexec/agents"}
-	d.repos = map[string]forgeRepo{folder: repo}
+	setRepos(d, map[string]forgeRepo{folder: repo})
 	session := func(runtime string, state wire.AgentState, labels ...string) wire.Agent {
 		a := seeded(t, d, folder, func(a *wire.Agent) {
 			a.RuntimeID, a.State = runtime, state
@@ -87,7 +87,7 @@ func TestLineageFiguresOfARepo(t *testing.T) {
 	defer d.Shutdown()
 	folder := t.TempDir()
 	repo := forgeRepo{"github", "alexec/agents"}
-	d.repos = map[string]forgeRepo{folder: repo}
+	setRepos(d, map[string]forgeRepo{folder: repo})
 	// A session in the folder makes it one of the daemon's, signed in to the repo.
 	seeded(t, d, folder, func(*wire.Agent) {})
 	d.workMu.Lock()

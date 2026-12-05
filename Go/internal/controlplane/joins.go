@@ -53,6 +53,8 @@ type joinRecord struct {
 	Code      string        `json:"code"`
 	Name      string        `json:"name"`
 	Platform  string        `json:"platform"`
+	OS        string        `json:"os,omitempty"`
+	Arch      string        `json:"arch,omitempty"`
 	Version   string        `json:"version,omitempty"`
 	PublicKey []byte        `json:"publicKey"`
 	MachineID string        `json:"machineID,omitempty"`
@@ -216,6 +218,7 @@ func (j *joins) ask(ctx context.Context, a wire.MachineJoinAsk, from string) (*w
 	r := joinRecord{ID: newJoinID(), Code: controllink.JoinCode(a.PublicKey), Name: name, Platform: a.Platform, Version: deref(a.Version),
 		PublicKey: a.PublicKey, MachineID: deref(a.MachineID), Person: person, From: from,
 		Created: now, Expires: records.At(now.Add(joinLifetime))}
+	r.OS, r.Arch = normalOSArch(a.Os, a.Arch)
 	data, err := records.Encode(r)
 	if err != nil {
 		return nil, err
@@ -362,6 +365,8 @@ func (j *joins) decide(ctx context.Context, id, user string, approve bool) (*wir
 	}
 	record := records.MachineRecord{ID: host, Name: r.Name, PublicKey: r.PublicKey, Platform: r.Platform, Version: r.Version,
 		Owner: &owner, Expires: j.s.newExpiry()}
+	saidOS, saidArch := wire.MachineOS(r.OS), wire.MachineArch(r.Arch)
+	record.SetOSArch(&saidOS, &saidArch)
 	if r.MachineID != "" {
 		mid := r.MachineID
 		record.MachineID = &mid
@@ -483,4 +488,11 @@ func (j *joins) serve(w http.ResponseWriter, r *http.Request) {
 	default:
 		answer(http.StatusMethodNotAllowed, map[string]any{"error": "POST /v1/join, or GET /v1/join/<request>."})
 	}
+}
+
+// normalOSArch is the os and arch a machine said (#8195), in their normal form; "" for none.
+func normalOSArch(os *wire.MachineOS, arch *wire.MachineArch) (string, string) {
+	var h records.MachineRecord
+	h.SetOSArch(os, arch)
+	return string(deref(h.OS)), string(deref(h.Arch))
 }

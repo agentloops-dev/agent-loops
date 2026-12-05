@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"log"
 	"os"
+	"strings"
 	"time"
 
 	"github.com/agentloops-dev/agent-loops/Go/internal/controllink"
@@ -101,13 +102,45 @@ func (d *Daemon) sentOnce(params any, deliver *wire.LockDelivery) any {
 	return send
 }
 
-// ownName is this machine's name as the person gave it in its join code, else its host name.
+// serverName is this machine's name as the clients show it: its entry in the person's lock,
+// which they approved, else its host name, as it told the control plane when it joined.
+// Not ownName, which is the control plane's.
+func (d *Daemon) serverName() string {
+	if state, _ := d.heldLock(); state != nil {
+		if me := d.ownHostID(); me != "" {
+			for _, m := range state.Members(wire.LockEntryKindAddMachine) {
+				if m.ID == me && m.Name != "" {
+					return m.Name
+				}
+			}
+		}
+	}
+	name, _ := os.Hostname()
+	return name
+}
+
+// ownName is this machine's name as the person gave it in its join code, else its host name:
+// the control plane's name for it (#7640). It stays where the name is a key, not words for a
+// person: the machine lists the control plane gives (Autopilot), the StartedFrom a session's
+// starter is known by (signedDelivery, which must name it as the control plane's unsigned
+// delivery does, and as it did when the session started), the preface to a moved agent,
+// which knows machines by those lists, and set-up (the host's name and AGENTS_MACHINE).
+// Words a person reads use serverName.
 func (d *Daemon) ownName() string {
 	if m, err := controllink.LoadMembership(d.Store.Loc.Root); err == nil && m.Name != "" {
 		return m.Name
 	}
 	name, _ := os.Hostname()
 	return name
+}
+
+// isThisMachine says whether machine, as an agent named it, is this one: by its id, its
+// control plane's name or the name the clients show.
+func (d *Daemon) isThisMachine(machine string) bool {
+	if id := d.ownHostID(); id != "" && strings.EqualFold(machine, id) {
+		return true
+	}
+	return strings.EqualFold(machine, d.ownName()) || strings.EqualFold(machine, d.serverName())
 }
 
 // ownHostID is this machine's id on the control plane, or "" before it joined one.

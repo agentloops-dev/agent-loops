@@ -8,7 +8,6 @@ import (
 	"time"
 
 	"github.com/agentloops-dev/agent-loops/Go/internal/controllink"
-	"github.com/agentloops-dev/agent-loops/Go/internal/flaky"
 	"github.com/agentloops-dev/agent-loops/Go/internal/machinelock"
 	"github.com/agentloops-dev/agent-loops/Go/wire"
 )
@@ -71,7 +70,6 @@ func TestCodexStartupFailureOnServer(t *testing.T) {
 // so, not with a general error, and shows one Sign in again card; signing in again from it
 // makes the runtime signed in again.
 func TestAServersEndedSignInShowsSignInAgain(t *testing.T) {
-	flaky.UnderLoad(t, "#8222")
 	fakeRuntimes(t)
 	fakeSignInTools(t)
 	d, c := start(t, t.TempDir())
@@ -109,9 +107,18 @@ func TestAServersEndedSignInShowsSignInAgain(t *testing.T) {
 	}
 	// A second turn that fails the same way: still the one card.
 	c.call(t, 3, "agents/prompt", map[string]any{"agentID": id, "text": "signed out", "from": "person"})
+	// The second turn's own notice, then Stopped (#8222): the person's message is recorded
+	// before the turn moves to Running, so two messages and Stopped can still be the first
+	// turn's end, and the second turn would mark Claude signed out after the answer below.
 	waitFor(t, "stopped again", func() bool {
-		users, _ := saidIn(d, id)
-		return len(users) == 2 && d.Store.Agent(id).State == wire.AgentStateStopped
+		ends := 0
+		entries, _, _ := d.Store.Transcript(id, 0)
+		for _, e := range entries {
+			if n := e.Kind.Notice; n != nil && n.Value.Title == want {
+				ends++
+			}
+		}
+		return ends == 2 && d.Store.Agent(id).State == wire.AgentStateStopped
 	})
 	// The person's message does not close it: it is the daemon's card, not the agent's question.
 	waitFor(t, "no card being raised", func() bool {
@@ -303,5 +310,40 @@ func TestASignedOutServerStaysItsOwnAfterTheSignInIsGone(t *testing.T) {
 	d.markSignedOut("claude", true)
 	if !d.usesOwnSignIn(a) {
 		t.Fatal("signed out, with the sign-in gone, is not its own any more")
+	}
+}
+
+// On a server whose control-plane name is not the name the clients show (#7640), the words a
+// person reads name it as the clients do, and an agent that names it either way names this one.
+func TestAServerIsNamedAsTheClientsShowIt(t *testing.T) {
+	d, key, _ := joinedMachine(t)
+	defer d.Shutdown()
+	must(t, (&controllink.Membership{Host: "h-1", Addresses: []string{}, Name: "run-scratch"}).Save(d.Store.Loc.Root))
+	mac := newLockKey(t)
+	root := lockEntry(t, mac, wire.LockEntryKindRoot, mac, nil)
+	h := machinelock.HashOf(root)
+	id, name := "h-1", "devbox-1"
+	add, err := machinelock.Sign(mac, wire.LockBody{Kind: wire.LockEntryKindAddMachine, Person: "sam", Previous: h[:],
+		At: wire.DateOf(time.Now()), Key: key, SealingKey: key, ID: &id, Name: &name})
+	must(t, err)
+	d.TakeLock(wire.Lock{Person: "sam", Entries: []wire.LockEntry{root, add}})
+	if got := d.ownName(); got != "run-scratch" {
+		t.Fatalf("ownName %q, not the control plane's run-scratch", got)
+	}
+	if got := d.driveAsk(wire.SecretUseBrowser, "").Place; got != name {
+		t.Fatalf("the secret's place is %q, not %q", got, name)
+	}
+	for _, m := range []string{"h-1", "run-scratch", "DEVBOX-1"} {
+		if !d.isThisMachine(m) {
+			t.Fatalf("%q is not this machine", m)
+		}
+	}
+	if d.isThisMachine("other") {
+		t.Fatal("other is this machine")
+	}
+	t.Setenv("HOME", t.TempDir())
+	_, err = d.rootCommand()
+	if err == nil || !strings.Contains(err.Error(), name) || strings.Contains(err.Error(), "run-scratch") {
+		t.Fatalf("root set-up says %v, not %q", err, name)
 	}
 }

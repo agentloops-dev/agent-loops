@@ -74,8 +74,10 @@ func TestAllowanceCheckMarksAvailable(t *testing.T) {
 	setProbe(d, func(context.Context, string, *wire.AccountProfile, map[string]bool) bool { return true })
 	at := time.Now()
 	key := ownKey("grok")
-	putOut(d, outState(key, at.Add(-5*time.Hour), at.Add(-time.Minute)))
-	before, _ := allowanceOf(d, key)
+	// The baseline is the seeded state, not a read after putOut: the host's startup
+	// look can ask the credential first, and either look gives the same end state (#8513).
+	before := outState(key, at.Add(-5*time.Hour), at.Add(-time.Minute))
+	putOut(d, before)
 	d.checkDueAllowances(at)
 	waitCheckDone(t, d, key)
 	s, _ := allowanceOf(d, key)
@@ -88,9 +90,9 @@ func TestAllowanceCheckMarksAvailable(t *testing.T) {
 	if s.ChangedAt == before.ChangedAt || s.Since == before.Since {
 		t.Fatal("a pass keeps the old stamps")
 	}
-	if backHow(d, "grok") != "check" {
-		t.Fatalf("allowance back how %q", backHow(d, "grok"))
-	}
+	// The check raises cost.allowance_back after it clears allowChecking and unlocks,
+	// so the entry can come after waitCheckDone returns (#8427).
+	waitFor(t, `cost.allowance_back with how "check"`, func() bool { return backHow(d, "grok") == "check" })
 }
 
 func TestAllowanceCheckDefersOnFail(t *testing.T) {

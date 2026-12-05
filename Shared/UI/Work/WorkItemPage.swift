@@ -123,6 +123,8 @@ struct WorkItemPage: View {
         #endif
         .workWindowTitle(model, title: item?.title ?? row?.title, ref: node.ref)
         .workTask(id: asked) { await loadForge() }
+        // Refresh reads again each image that failed as the page loaded (#7276).
+        .onChange(of: asked) { images.reload() }
         .workTask(id: estimateAsk) { await loadEstimate() }
         .workTask(id: forecastAsk) { await loadForecast() }
         .workTask(id: lineageAsk) { await loadLineage() }
@@ -193,7 +195,6 @@ struct WorkItemPage: View {
         ToolbarSpacer(.flexible)
         ToolbarItemGroup(placement: .primaryAction) {
             stepper
-            WorkWindowToolbarButton(model: model, place: place)
             WorkRefreshButton(running: reading) { asked += 1 }
         }
     }
@@ -229,7 +230,6 @@ struct WorkItemPage: View {
                 .disabled(!model.workHasNext || list.loadingMore)
                 .accessibilityLabel("Next")
             }
-            WorkWindowToolbarButton(model: model, place: place)
             if compact, let url = forgeURL {
                 Button { openURL(url) } label: { Image(toolbarIcon: "arrow.up.right.square") }
                     .accessibilityLabel(WorkList.openOnWords(node.ref))

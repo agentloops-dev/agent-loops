@@ -81,6 +81,7 @@ func appToolCalls() []appTool {
 		{"notify", (*Daemon).notify},
 		{"hang_up", (*Daemon).hangUp},
 		{"ask_question", (*Daemon).askQuestion},
+		{"need_user_help", (*Daemon).needUserHelp},
 		{"ask_secret", (*Daemon).askSecret},
 		{"list_secrets", (*Daemon).listSecrets},
 		{"list_sessions", (*Daemon).listSessions},
@@ -121,7 +122,7 @@ func appToolCalls() []appTool {
 }
 
 // askTools put a question to a person: none on a bot's machine (#1761, FR-032).
-var askTools = map[string]bool{"ask_question": true, "ask_secret": true}
+var askTools = map[string]bool{"ask_question": true, "ask_secret": true, "need_user_help": true}
 
 // startAppTools listens on loopback, once, for every session's tools.
 func (d *Daemon) startAppTools() (int, error) {

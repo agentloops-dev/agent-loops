@@ -51,7 +51,7 @@ struct RemoteMachineSessionsSection: View {
             Text(RuntimeCatalog.runtime(id: agent.runtimeID)?.name ?? agent.runtimeID)
                 .appText(.fine).foregroundStyle(Paper.secondary).lineLimit(1)
             Spacer(minLength: 8)
-            Text(agent.lastActivityAt.formatted(.relative(presentation: .named)))
+            Text(ActivityWords.lastActivity(of: agent).formatted(.relative(presentation: .named)))
                 .appText(.fine).foregroundStyle(Paper.secondary).monospacedDigit()
         }
         .contentShape(Rectangle())

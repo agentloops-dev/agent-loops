@@ -39,6 +39,9 @@ const inProject = signal("");
 const projects = signal<Project[]>([]);
 const query = signal("");
 const asked = signal(0);
+/** A read of the list runs, and when the last one ended (#7095): the footer says Loading…, Updating… and how old it is. */
+const listReading = signal(false);
+const listReadAt = signal<number | undefined>(undefined);
 /** The machine a doc was listed on, so its page reads it there first. */
 const listedOn = new Map<string, string>();
 
@@ -97,7 +100,9 @@ export function DocsList({ store }: { store: Store }) {
   const shown = rows.filter((r) => (!only.value || r.key === only.value) && (!inProject.value || r.project?.id === inProject.value));
   // Read once the link is open and again when it opens again (#7056): a new tab's first read came before it.
   useReadWhenUp(store, `${hostKey}|${asked.value}`, {
-    read: () => readLists(store), take: (l) => { lists.value = l; }, clear: () => { lists.value = null; },
+    read: () => { listReading.value = true; return readLists(store); },
+    take: (l) => { batch(() => { lists.value = l; if (!l.some((h) => h.host === "" && h.problem)) listReadAt.value = Date.now(); listReading.value = false; }); },
+    clear: () => { lists.value = null; },
   });
   // A search waits for the typing to rest, and an older answer landing late is dropped.
   const words = query.value.trim();
@@ -134,7 +139,7 @@ export function DocsList({ store }: { store: Store }) {
   const problems = (l ?? []).filter((h) => h.problem).map((h) => `${h.name}: ${h.problem}`);
 
   return (
-    <div class="work-list docs-list">
+    <div class="work-list docs-list work-footed">
       <div class="work-filters" role="group" aria-label="Filters">
         <input type="search" placeholder="Search docs" aria-label="Search docs" value={query.value}
           onInput={(e) => { query.value = (e.target as HTMLInputElement).value; }} />
@@ -190,6 +195,10 @@ export function DocsList({ store }: { store: Store }) {
             </section>
           );
         })}
+      {/* How old the list is (#7095); a search's matches are read as the words are typed, and say nothing. */}
+      {hosts.length > 0 && !words && (
+        <WorkFooter state={pageFooterState(l !== null, listReading.value, false, [])} at={listReadAt.value} />
+      )}
     </div>
   );
 }
@@ -280,8 +289,9 @@ export function DocPage({ store, docRef }: { store: Store; docRef: string }) {
         try {
           const read = await store.link.call("docs/read", { ref: docRef }, h.id);
           if (!current) return;
-          if (last.current) last.current.fresh = read.text;
-          else last.current = { text: read.text, fresh: read.text };
+          const since = (read.doc.updated as WireDate | undefined);
+          if (last.current) { last.current.fresh = read.text; last.current.since = since; }
+          else last.current = { text: read.text, fresh: read.text, since };
           batch(() => {
             got.value = { host: h.id, reading: read };
             problem.value = null;
@@ -315,6 +325,7 @@ export function DocPage({ store, docRef }: { store: Store; docRef: string }) {
     // The page has gone on to another machine's copy.
     if (got.peek()?.host !== host) return;
     if (!read) { problem.value = why ?? null; return; }
+    if (read.unchanged) { problem.value = null; return; }
     if (JSON.stringify(got.peek()?.reading) !== JSON.stringify(read)) got.value = { host, reading: read };
     problem.value = null;
     readAt.value = Date.now();
@@ -414,7 +425,7 @@ function StartMenu({ store, host, doc, said }: { store: Store; host: string; doc
 }
 
 /** The Docs section on an issue's and a PR's Work page (#3322), as the window's WorkDocsSection: the
- * docs its body names, then the docs most like its title (docs/search, a search a word). Each opens
+ * docs its body names, then the docs most like its title (docs/search with each, a list a word). Each opens
  * the doc's page. */
 export function WorkDocs({ store, itemRef, title, body, asked }: { store: Store; itemRef: string; title: string; body: string; asked: number }) {
   const hosts = docsHosts(store);
@@ -436,15 +447,22 @@ export function WorkDocs({ store, itemRef, title, body, asked }: { store: Store;
           } catch { /* the next machine */ }
         }
       }
-      const searches = await Promise.all(searchWords(title).map(async (word) => (await Promise.all(hosts.map(async (h) => {
+      // One search a machine for all the title's words, each word alone (#7079), every machine at once.
+      const words = searchWords(title);
+      const answers = words.length === 0 ? [] : await Promise.all(hosts.map(async (h) => {
         try {
-          const r = await store.link.call("docs/search", { query: word, limit: 20 }, h.id);
-          for (const x of r.results) if (!listedOn.has(x.doc.ref)) listedOn.set(x.doc.ref, h.id);
-          return r.results;
+          return { host: h.id, got: await store.link.call("docs/search", { query: words.join(" "), limit: 20, each: true }, h.id) };
         } catch {
-          return [];
+          return null;
         }
-      }))).flat()));
+      }));
+      const searches = words.map((word, i) => answers.flatMap((a) => {
+        if (!a) return [];
+        // A machine from before #7079 gives no each: its results have every word on a line.
+        const mine = a.got.each ? a.got.each.find((e) => e.word === word)?.results ?? [] : i === 0 ? a.got.results : [];
+        for (const x of mine) if (!listedOn.has(x.doc.ref)) listedOn.set(x.doc.ref, a.host);
+        return mine;
+      }));
       if (current) got.value = { linked, related: relatedDocs(searches, new Set(linked.map((l) => l.ref))) };
     })();
     return () => { current = false; };
@@ -488,17 +506,19 @@ export function WorkDocs({ store, itemRef, title, body, asked }: { store: Store;
 }
 
 /** A doc's text as its page has it, and what the page itself has just read, which the live page takes next. */
-interface DocText { text: string; fresh?: string | undefined }
+interface DocText { text: string; fresh?: string | undefined; since?: WireDate | undefined }
 
-/** A doc as a live page reads it: docs/read again at each tick, the same text "unchanged". Read only. `said` hears how
- * each read ended. */
+/** A doc as a live page reads it: docs/read again at each tick, "unchanged" with no text when it did not change.
+ * Read only. `said` hears how each read ended. */
 function docSource(store: Store, host: string, ref: string, last: DocText, tick: number,
   said: (read: DocsReading | null, why?: string) => void): PageSource {
-  const read = async () => {
+  const read = async (since?: WireDate): Promise<{ text: string; since?: WireDate | undefined }> => {
     try {
-      const got = await store.link.call("docs/read", { ref }, host);
+      const got = await store.link.call("docs/read", since ? { ref, unchangedSince: since } : { ref }, host);
       said(got);
-      return got.text;
+      if (got.unchanged) return { text: last.text, since: last.since };
+      const nextSince = (got.doc.updated as WireDate | undefined) ?? since;
+      return { text: got.text, since: nextSince };
     } catch (e) {
       said(null, describe(e));
       throw e;
@@ -508,7 +528,14 @@ function docSource(store: Store, host: string, ref: string, last: DocText, tick:
     read: async (stamp) => {
       const fresh = last.fresh;
       last.fresh = undefined;
-      const text = fresh ?? (stamp ? await read() : last.text);
+      let text = last.text;
+      if (fresh !== undefined) {
+        text = fresh;
+      } else if (stamp) {
+        const got = await read(last.since);
+        text = got.text;
+        last.since = got.since;
+      }
       const now: FileReading = text === last.text && stamp
         ? { kind: "unchanged", stamp }
         : { kind: "text", text, stamp: { size: text.length, modifiedAt: Date.now() as WireDate }, isTruncated: false, size: text.length };

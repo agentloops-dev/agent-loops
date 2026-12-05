@@ -102,7 +102,9 @@ public enum MachineIcon: Equatable, Sendable {
 /// web page's. Amber and *Making…* while the control plane waits for one New Machine made;
 /// red with the reason and Delete once the control plane gave up. Grey and *Not joined* for
 /// one Agents did not make, such as a codespace made on github.com, or a stopped one: a click
-/// or a swipe to the right joins it (`MachineJoin`), and Delete deletes it. The web page's machineRow has the same rows.
+/// or a swipe to the right joins it (`MachineJoin`), and Delete deletes it. A make that failed
+/// is red with why, and Delete drops only its row (#6078, #7785: Settings ▸ Machine Providers
+/// lists no machines). The web page's machineRow has the same rows.
 public struct MachineMaking: Equatable, Sendable, Identifiable {
     public var provider: ProviderID
     public var providerName: String
@@ -120,12 +122,16 @@ public struct MachineMaking: Equatable, Sendable, Identifiable {
     public var tunnel: Bool
     /// Whether its provider can delete a machine (`delete` in its capabilities).
     public var deletable: Bool
+    /// A make that failed (#6078): the provider made nothing, so Delete drops only its row.
+    public var madeNothing: Bool
+    /// The set-up to try again for a DigitalOcean machine that did not join (#6577): Retry.
+    public var retrySetup: String?
 
     public var id: String { "\(provider.rawValue)/\(workspace)" }
 
     public init(provider: ProviderID, providerName: String, workspace: String, name: String, notJoined: String? = nil,
                 joinable: Bool = false, state: String = "running", ssh: String? = nil, tunnel: Bool = false,
-                deletable: Bool = true) {
+                deletable: Bool = true, madeNothing: Bool = false, retrySetup: String? = nil) {
         self.provider = provider
         self.providerName = providerName
         self.workspace = workspace
@@ -136,12 +142,14 @@ public struct MachineMaking: Equatable, Sendable, Identifiable {
         self.ssh = ssh
         self.tunnel = tunnel
         self.deletable = deletable
+        self.madeNothing = madeNothing
+        self.retrySetup = retrySetup
     }
 
     /// The rows: each provider's workspaces that no machine is linked to and no machine of the
     /// same name has joined. The ones still making first, then the ones the control plane gave
-    /// up on, then the ones that never joined (#4978), each by name. A failed make is not a
-    /// machine: the New Machine sheet says why.
+    /// up on, then the ones that never joined (#4978), each by name. A failed make is red with
+    /// why, among the ones given up on, so it can be deleted here (#7785).
     /// `pools` are the names of the person's warm pools (#5366): a machine one holds has no row,
     /// as nobody owns it until a claim; the pool's card in Settings shows it.
     public static func rows(_ providers: [DaemonAPI.ProviderSummary], hostNames: Set<String>,
@@ -151,12 +159,21 @@ public struct MachineMaking: Equatable, Sendable, Identifiable {
             for workspace in provider.workspaces
             where workspace.host == nil && !hostNames.contains(workspace.name)
                 && !WarmPoolWords.isPoolMachine(workspace.name, pools: pools) {
-                guard workspace.state != "failed" else { continue }
+                if workspace.state == "failed" {
+                    let why = workspace.reason.flatMap { $0.isEmpty ? nil : $0 }
+                    rows.append(MachineMaking(provider: provider.id, providerName: provider.name, workspace: workspace.id,
+                                              name: workspace.name,
+                                              notJoined: why.map { "Couldn’t make it: \($0)" } ?? "Couldn’t make it",
+                                              state: workspace.state, deletable: true, madeNothing: true))
+                    continue
+                }
                 let making = workspace.joining == true || workspace.notJoined != nil
                 rows.append(MachineMaking(provider: provider.id, providerName: provider.name, workspace: workspace.id,
                                           name: workspace.name, notJoined: workspace.notJoined, joinable: !making,
                                           state: workspace.state, ssh: workspace.ssh, tunnel: workspace.tunnel ?? false,
-                                          deletable: provider.capabilities.contains("delete")))
+                                          deletable: provider.capabilities.contains("delete"),
+                                          retrySetup: workspace.notJoined != nil && provider.preset == "digitalocean-api"
+                                              ? workspace.setupId : nil))
             }
         }
         func rank(_ row: MachineMaking) -> Int { row.joinable ? 2 : row.notJoined == nil ? 0 : 1 }
@@ -221,7 +238,8 @@ public struct MachineMaking: Equatable, Sendable, Identifiable {
     /// Delete's question. Agents installed nothing on a machine it gave up on; one that never
     /// joined, such as a codespace made on github.com, can hold the person's own work.
     public var deleteMessage: String {
-        joinable
+        if madeNothing { return "Only its row goes: \(providerName) never made it, so nothing is deleted there." }
+        return joinable
             ? "\(providerName) deletes \(name) and its disk. It never joined Agents, so it has no backup: work on it that is not pushed is lost."
             : "\(providerName) deletes \(name). Nothing was installed on it, so there is nothing to back up."
     }

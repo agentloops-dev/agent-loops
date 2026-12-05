@@ -13,6 +13,7 @@ struct ImageHostsTests {
         var failures: [URL: PageImageAnswer] = [:]
         var refuses: String?
         private(set) var asked: [(url: URL, show: [String])] = []
+        private(set) var allowRequests: [String] = []
         private var waiting: [CheckedContinuation<Void, Never>] = []
 
         func read(_ url: URL, _ show: [String]) -> PageImageAnswer {
@@ -27,6 +28,7 @@ struct ImageHostsTests {
         }
 
         func allow(_ host: String) throws {
+            allowRequests.append(host)
             if let refuses { throw JSONRPCError(code: -32602, message: refuses) }
             allowed.insert(host)
         }
@@ -127,6 +129,55 @@ struct ImageHostsTests {
         #expect(machine.asked.count == 5)
     }
 
+    @Test func alwaysAllowAddsARemovedRedirectHostAgain() async {
+        let host = "pics.example.com"
+        machine.redirects[graphs] = ["graphs.example.org", host]
+        let page = page()
+        page.load(pics, on: mac)
+        page.load(graphs, on: mac)
+        await settled(2)
+        await page.allow(host, from: pics, machineName: "Desk Mac")
+        await settled(3)
+
+        machine.allowed.remove(host)
+        page.show(graphs)
+        await settled(4)
+        #expect(words(page.phase(graphs)) == "blocked graphs.example.org to pics.example.com")
+        await page.allow(host, from: graphs, machineName: "Desk Mac")
+
+        #expect(machine.allowed.contains(host))
+        #expect(machine.allowRequests == [host, host])
+        await eventually("the redirected image loads") { @MainActor in words(page.phase(graphs)) == "image" }
+    }
+
+    @Test func alwaysAllowRetriesAfterAnOlderBlockedAnswer() async {
+        let host = "pics.example.com"
+        let (release, reply) = AsyncStream<Void>.makeStream()
+        let page = PageImages { [machine, pics2] url, show, _ in
+            let answer = machine.read(url, show)
+            if url == pics2, case .blocked = answer {
+                for await _ in release { break }
+            }
+            return answer
+        } allow: { [machine] host, _ in
+            try machine.allow(host)
+        } decode: { String(decoding: $0, as: UTF8.self) }
+        page.load(pics, on: mac)
+        page.load(pics2, on: mac)
+        await settled(2)
+        #expect(words(page.phase(pics2)) == "loading")
+        await page.allow(host, from: pics, machineName: "Desk Mac")
+
+        reply.finish()
+        await eventually("the older blocked answer appears") { @MainActor in
+            words(page.phase(pics2)) == "blocked pics.example.com"
+        }
+        await page.allow(host, from: pics2, machineName: "Desk Mac")
+
+        #expect(machine.allowRequests == [host, host])
+        await eventually("the second image loads") { @MainActor in words(page.phase(pics2)) == "image" }
+    }
+
     @Test func aRefusedAllowChangesBackAndSaysWhyOnThePressedOne() async {
         machine.refuses = "The list is full (100 hosts)."
         let page = page()
@@ -163,6 +214,19 @@ struct ImageHostsTests {
         #expect(page.shownOnce(pics) == "pics.example.com")
     }
 
+    @Test func refreshReadsAgainAnImageThatFailedAsItLoaded() async {
+        machine.allowed = ["graphs.example.org"]
+        machine.failures[graphs] = .failed("gone", again: true)
+        let page = page()
+        page.load(graphs, on: mac)
+        await settled(1)
+        #expect(words(page.phase(graphs)) == "none")
+        machine.failures[graphs] = nil
+        page.reload()
+        await settled(2)
+        #expect(words(page.phase(graphs)) == "image")
+    }
+
     @Test func theMachinesFailureSaysWhatItIsByItsCode() throws {
         let data = try JSONValue.encoding(DaemonAPI.ImageBlocked(host: "cdn.example.net", from: "pics.example.com"))
         guard case .blocked(let blocked) = PageImageAnswer(JSONRPCError(code: DaemonAPI.Failure.imageBlocked, message: "x", data: data)) else {
@@ -172,6 +236,10 @@ struct ImageHostsTests {
         #expect(blocked == DaemonAPI.ImageBlocked(host: "cdn.example.net", from: "pics.example.com"))
         guard case .failed(_, again: false) = PageImageAnswer(JSONRPCError(code: DaemonAPI.Failure.imageNotPublic, message: "x")) else {
             Issue.record("a private address can be tried again")
+            return
+        }
+        guard case .failed(_, again: false) = PageImageAnswer(JSONRPCError(code: DaemonAPI.Failure.imageUnusable, message: "x")) else {
+            Issue.record("a 404 or a file that is not an image can be tried again (#7276)")
             return
         }
         // An older machine, and any other failure.

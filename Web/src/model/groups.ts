@@ -104,10 +104,13 @@ export function needsAPerson(agent: Agent): boolean {
       && ((agent.report !== undefined && outcomeNeedsAPerson(agent.report.outcome)) || waitingForPerson(agent)));
 }
 
-/** Agent.endingIsUnaccountedFor: ended cleanly, was asked how it went, said nothing. */
+function isMissingOutcome(report: WorkReport | undefined, asked: boolean): boolean {
+  return asked && report === undefined;
+}
+
+/** Agent.endingIsUnaccountedFor: finished, was asked how it went, gave no report. */
 export function endingIsUnaccountedFor(agent: Agent): boolean {
-  return agent.state === "finished" && agent.endedReason === "endTurn" && agent.report === undefined
-    && agent.outcomeAsked === true;
+  return agent.state === "finished" && isMissingOutcome(agent.report, agent.outcomeAsked === true);
 }
 
 function settled(wantsAPerson: boolean, report: WorkReport | undefined, waitingOnEvents: boolean): AgentGroup {
@@ -117,8 +120,18 @@ function settled(wantsAPerson: boolean, report: WorkReport | undefined, waitingO
   return "finished";
 }
 
+/**
+ * Agent.isWaitingForPlace (#8418): its next turn waits for a place that project admission refused
+ * it, and runs by itself when one is free. A stop clears capacityWait.
+ */
+export function isWaitingForPlace(agent: Agent): boolean {
+  return agent.capacityWait !== undefined && (agent.state === "finished" || agent.state === "stopped");
+}
+
 /** Agent.group(). A shown file is never a group (#1057). */
 export function groupOf(agent: Agent): AgentGroup {
+  // Waiting for a place (#8418), whatever the last turn said.
+  if (isWaitingForPlace(agent)) return "waiting";
   const report = agent.report;
   // A wait only the connected person can settle (#3051) needs them too, as a question does.
   const wantsAnswer = (report !== undefined && outcomeNeedsAPerson(report.outcome)) || waitingForPerson(agent);
@@ -131,7 +144,7 @@ export function groupOf(agent: Agent): AgentGroup {
       if (outcomeAsked) return settled(wantsAnswer || report === undefined, report, waitingOnEvents);
       return "running";
     case "finished":
-      return settled(wantsAnswer || (outcomeAsked && report === undefined), report, waitingOnEvents);
+      return settled(wantsAnswer || isMissingOutcome(report, outcomeAsked), report, waitingOnEvents);
     case "stopped":
       // Waiting for its allowance to carry on (#1859), as the Mac's "waiting for an allowance" arm.
       if (agent.continueWhenBack) return "waiting";

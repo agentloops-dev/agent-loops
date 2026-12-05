@@ -14,6 +14,7 @@ import (
 	"sort"
 	"strconv"
 	"strings"
+	"sync"
 	"sync/atomic"
 	"testing"
 	"time"
@@ -42,8 +43,13 @@ func scimOn(t *testing.T, owner *controllink.Session, match wire.SCIMMatch) (str
 
 // scimPlane is a plane with the fake provider as acme-okta, SCIM on, and a token.
 func scimPlane(t *testing.T, join wire.OrgProviderJoin) (*plane, *controllink.Session, *signintest.Provider, string, string) {
+	return scimPlaneOn(t, store.NewMemory(), join)
+}
+
+// scimPlaneOn is scimPlane on the store st.
+func scimPlaneOn(t *testing.T, st store.Store, join wire.OrgProviderJoin) (*plane, *controllink.Session, *signintest.Provider, string, string) {
 	prov := signintest.NewProvider(t, "RS256", "")
-	p, _, owner, _ := orgPlane(t, prov, nil)
+	p, _, owner, _ := orgPlaneOn(t, st, prov, nil)
 	addOrg(t, owner, prov, join)
 	token, base := scimOn(t, owner, wire.SCIMMatchExternalId)
 	return p, owner, prov, token, base
@@ -617,19 +623,20 @@ func (failing) RoundTrip(*http.Request) (*http.Response, error) { return nil, io
 // than at 100 users and 10 groups. The 200 ms is held only in a perf run
 // (AGENTS_RUN_PERF=1, no -race), as scripts/perf-tests.sh runs it.
 func TestSCIMAtSize(t *testing.T) {
-	flaky.UnderLoad(t, "#6931")
 	// Not parallel (#2512): a perf run holds a wall-clock limit, which other tests running beside it would make flaky.
 	if testing.Short() {
 		t.Skip("1,000 users")
 	}
-	small, _ := scimRequestCosts(t, 100, 10)
-	large, took := scimRequestCosts(t, 1000, 500)
+	small, smallKeys, _ := scimRequestCosts(t, 100, 10)
+	large, largeKeys, took := scimRequestCosts(t, 1000, 500)
 	t.Logf("store work of 200 requests: %+v at 100 users and 10 groups, %+v at 1,000 and 500", small, large)
 	// The same records, read and written: only their stamps can differ by a byte or two.
 	slack := func(n int64) int64 { return n + n/50 + 256 }
 	if large.Calls > small.Calls || large.Reads > small.Reads || large.Writes > small.Writes ||
 		large.ReadBytes > slack(small.ReadBytes) || large.WriteBytes > slack(small.WriteBytes) {
 		t.Errorf("the store work grows with the directory: %+v at 100 users and 10 groups, %+v at 1,000 and 500", small, large)
+		// Which writes: by the folder of their key, as the record's ids differ (#7347).
+		t.Errorf("writes by folder: %v at 100 users and 10 groups, %v at 1,000 and 500", smallKeys, largeKeys)
 	}
 	sort.Slice(took, func(i, j int) bool { return took[i] < took[j] })
 	p95 := took[len(took)*95/100]
@@ -644,10 +651,43 @@ type storeCost struct {
 	Calls, Reads, ReadBytes, Writes, WriteBytes, Events int64
 }
 
-// costStore counts the work done on a store.
+// costStore counts the work done on a store. The plane's capacity snapshot, written every
+// controlCapacityEvery by the clock and the machine's load, is not the requests' work and is
+// not counted: a slow window that spans one more tick wrote one more (#7347).
 type costStore struct {
 	store.Store
 	calls, reads, readBytes, writes, writeBytes, events atomic.Int64
+	// written is how many writes went to each folder since mark.
+	mu      sync.Mutex
+	written map[string]int
+}
+
+func (c *costStore) wrote(key string) {
+	folder := key[:strings.LastIndex(key, "/")+1]
+	c.mu.Lock()
+	if c.written == nil {
+		c.written = map[string]int{}
+	}
+	c.written[folder]++
+	c.mu.Unlock()
+}
+
+// mark starts the count of writes by folder again.
+func (c *costStore) mark() {
+	c.mu.Lock()
+	c.written = nil
+	c.mu.Unlock()
+}
+
+// writtenSince is how many writes went to each folder since mark.
+func (c *costStore) writtenSince() map[string]int {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	out := map[string]int{}
+	for k, n := range c.written {
+		out[k] = n
+	}
+	return out
 }
 
 func (c *costStore) Get(ctx context.Context, key string) (*store.Object, error) {
@@ -661,9 +701,13 @@ func (c *costStore) Get(ctx context.Context, key string) (*store.Object, error) 
 }
 
 func (c *costStore) Put(ctx context.Context, key string, data []byte, when store.Condition) (string, error) {
+	if strings.HasPrefix(key, controlCapacityPrefix) {
+		return c.Store.Put(ctx, key, data, when)
+	}
 	c.calls.Add(1)
 	c.writes.Add(1)
 	c.writeBytes.Add(int64(len(data)))
+	c.wrote(key)
 	if strings.HasPrefix(key, "v1/events/") {
 		c.events.Add(1)
 	}
@@ -671,8 +715,12 @@ func (c *costStore) Put(ctx context.Context, key string, data []byte, when store
 }
 
 func (c *costStore) Delete(ctx context.Context, key string) error {
+	if strings.HasPrefix(key, controlCapacityPrefix) {
+		return c.Store.Delete(ctx, key)
+	}
 	c.calls.Add(1)
 	c.writes.Add(1)
+	c.wrote(key)
 	return c.Store.Delete(ctx, key)
 }
 
@@ -693,7 +741,7 @@ func (c storeCost) minus(o storeCost) storeCost {
 // scimRequestCosts seeds users and groups (ten members each), makes 200 SCIM requests of
 // four kinds, and returns their store work, once the work they leave to goroutines (the
 // audit entries, the token's last use) is done, and the time each request took.
-func scimRequestCosts(t *testing.T, users, groups int) (storeCost, []time.Duration) {
+func scimRequestCosts(t *testing.T, users, groups int) (storeCost, map[string]int, []time.Duration) {
 	t.Helper()
 	st := &costStore{Store: store.NewMemory()}
 	prov := signintest.NewProvider(t, "RS256", "")
@@ -705,6 +753,10 @@ func scimRequestCosts(t *testing.T, users, groups int) (storeCost, []time.Durati
 	token, base := scimOn(t, owner, wire.SCIMMatchExternalId)
 	// The time each takes is measured here, not the rate the provider keeps to.
 	p.s.scimServer.PerSecond = 100000
+	// The token's last use is written once, by the warm request below, and not again in the
+	// window: a window longer than the minute between two such writes would count a second
+	// one, which is the clock's, not the requests' (#7347).
+	p.s.scimTokens.lastUseEvery = time.Hour
 	ctx := context.Background()
 	var ids []string
 	for i := range users {
@@ -742,6 +794,7 @@ func scimRequestCosts(t *testing.T, users, groups int) (storeCost, []time.Durati
 	}, "the SCIM token's first last-use write")
 	settle(t, st, st.now().Events)
 	before := st.now()
+	st.mark()
 	var took []time.Duration
 	for i := range 200 {
 		start := time.Now()
@@ -764,7 +817,7 @@ func scimRequestCosts(t *testing.T, users, groups int) (storeCost, []time.Durati
 	}
 	// Each of the 50 PATCHes keeps one audit entry.
 	settle(t, st, before.Events+50)
-	return st.now().minus(before), took
+	return st.now().minus(before), st.writtenSince(), took
 }
 
 // settle waits until the store has kept events audit entries in all and then has had
@@ -884,16 +937,17 @@ func TestSCIMUnknownBearersKeepNothing(t *testing.T) {
 var scimSyncUsers = flag.Int("scim-sync", 1000, "how many users TestAFirstSyncListsNoPeoplePerUser syncs")
 
 func TestAFirstSyncListsNoPeoplePerUser(t *testing.T) {
-	flaky.UnderLoad(t, "#7312")
 	// Not parallel (#2512): it holds a wall-clock limit, which other tests running beside it would make flaky.
 	n := *scimSyncUsers
-	p, _, _, _, _ := scimPlane(t, wire.OrgProviderJoinScim)
-	counted := &countingStore{Store: p.s.records.Store}
-	p.s.records.Store = counted
+	// The plane is made on the counting store, not given it after it starts: a client's
+	// hello writes through the records' store on another goroutine (#7312).
+	counted := &countingStore{Store: store.NewMemory()}
+	p, _, _, _, _ := scimPlaneOn(t, counted, wire.OrgProviderJoinScim)
 	d := scimDirectory{p.s}
 	ctx := context.Background()
 	c := scim.Caller{Provider: "acme-okta"}
 	var took []time.Duration
+	before := counted.lists.Load()
 	for i := range n {
 		userName := fmt.Sprintf("user%05d@acme.example", i)
 		start := time.Now()
@@ -907,7 +961,7 @@ func TestAFirstSyncListsNoPeoplePerUser(t *testing.T) {
 		took = append(took, time.Since(start))
 	}
 	slices.Sort(took)
-	lists := counted.lists.Load()
+	lists := counted.lists.Load() - before
 	t.Logf("a first sync of %d users: median GET+POST %v, slowest %v, %d store Lists", n, took[n/2], took[n-1], lists)
 	// Some Lists come from elsewhere as people change (a reload, a group's roles); one per
 	// user is the cost this bounds.

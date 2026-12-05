@@ -26,6 +26,9 @@ type pendingAdmissionStart struct {
 	Actor   *wire.AuditActor       `json:"actor,omitempty"`
 	// LeadTarget is what the session leads, when work/start-lead reserved it (#8105).
 	LeadTarget *wire.LeadTarget `json:"leadTarget,omitempty"`
+	// Wait is why it waits, as the last reservation answered: what its row says while it
+	// is open (#8343). Empty until a reservation has answered.
+	Wait string `json:"wait,omitempty"`
 	// The host stores the payload before it sends the reservation. A lost response
 	// leaves an intent which can retry with the same ID.
 }
@@ -43,6 +46,62 @@ func (d *Daemon) admissionStartID(request wire.UUID) wire.UUID {
 
 func (d *Daemon) admissionStartPath(id wire.UUID) string {
 	return filepath.Join(d.admissionDir(), "starts", string(id)+".json")
+}
+
+// admissionCancelPath is where a start cancelled with no answer from the control plane
+// waits until the ledger has been told (#8344). It is out of starts/, so no list shows it
+// and no retry starts it.
+func (d *Daemon) admissionCancelPath(id wire.UUID) string {
+	return filepath.Join(d.admissionDir(), "cancels", string(id)+".json")
+}
+
+// keepAdmissionCancel moves a pending start's intent to cancels/, under the admission
+// mutex. At the bound it is removed with no note: the ledger keeps that start until its
+// project's queue is cleared, as it does for a machine that never comes back.
+func (d *Daemon) keepAdmissionCancel(id wire.UUID) error {
+	path := d.admissionCancelPath(id)
+	dir := filepath.Dir(path)
+	if err := os.MkdirAll(dir, 0o700); err != nil {
+		return err
+	}
+	// store-bounds: kind=document; count=1000 cancels a machine; size=1MiB a record; age=until-deleted; applied=on write
+	if entries, err := os.ReadDir(dir); err != nil || len(entries) >= sessionadmission.MaxStarts {
+		return os.Remove(d.admissionStartPath(id))
+	}
+	return os.Rename(d.admissionStartPath(id), path)
+}
+
+// sendAdmissionCancels tells the ledger of each start cancelled while the control plane
+// did not answer, and forgets it once the ledger has its answer (#8344).
+func (d *Daemon) sendAdmissionCancels() {
+	dir := filepath.Join(d.admissionDir(), "cancels")
+	entries, err := os.ReadDir(dir)
+	if err != nil {
+		return
+	}
+	for _, entry := range entries {
+		if d.going() {
+			return
+		}
+		path := filepath.Join(dir, entry.Name())
+		info, err := entry.Info()
+		data, readErr := os.ReadFile(path)
+		var start pendingAdmissionStart
+		if err != nil || !info.Mode().IsRegular() || info.Size() > pendingStartMostBytes || readErr != nil ||
+			json.Unmarshal(data, &start) != nil || string(start.ID)+".json" != entry.Name() {
+			_ = os.Remove(path)
+			continue
+		}
+		d.admission.mu.Lock()
+		_, err = d.admissionCall(d.admissionScope(store.FolderPath(start.Request.Cwd)), sessionadmission.Request{
+			Operation:   sessionadmission.Cancel,
+			Reservation: sessionadmission.Reserve{Session: string(start.ID), Token: string(start.ID)},
+		})
+		if !sessionadmission.LinkLost(err) && !errors.Is(err, sessionadmission.ErrUnavailable) {
+			_ = os.Remove(path)
+		}
+		d.admission.mu.Unlock()
+	}
 }
 
 // reserveStart is called under the admission mutex. It writes the host intent before
@@ -86,29 +145,36 @@ func (d *Daemon) reserveStart(folder string, pending pendingAdmissionStart, retr
 			return true, sessionadmission.ErrQueue
 		}
 	}
-	// store-bounds: kind=document; count=1000 pending intents a machine; size=1MiB a record; age=until-deleted; applied=on write
-	if err := store.WriteAtomically(path, data, 0o600); err != nil {
+	if err := writePendingIntent(path, data); err != nil {
 		return true, err
 	}
 	if linkLost {
+		d.notePendingWait(path, pending, sessionadmission.ErrNotConnected, retry)
 		return true, sessionadmission.ErrNotConnected
 	}
 	token := string(pending.ID)
 	state.Claims[pending.ID] = admissionIntent{Total: token, Working: token, WorkingAt: pending.At}
 	// Pending starts consume only the separate queue. Reserve the durable claim
 	// intent once the ledger has confirmed admission, before writing the session.
+	// A person's start never waits: no hold, no queue, past the limits (#8341).
+	person := pending.byPerson()
 	hold := ""
-	if d.capacityHold() != "" {
+	switch {
+	case person:
+	case d.capacityHold() != "":
 		hold = sessionadmission.ErrMachine.Error()
-	} else if d.broadcastStartHold(folder, pending.Request.Priority != nil && *pending.Request.Priority == wire.SessionPriorityHigh) != "" {
+	case d.broadcastStartHold(folder, pending.Request.Priority != nil && *pending.Request.Priority == wire.SessionPriorityHigh) != "":
 		hold = sessionadmission.ErrWorkflow.Error()
 	}
 	_, err = d.admissionReserve(scope, sessionadmission.Reserve{
-		Session: token, Token: token, At: pending.At, Total: true, Working: true, Queue: true, Hold: hold,
+		Session: token, Token: token, At: pending.At, Total: true, Working: true, Queue: !person, Hold: hold,
+		Override: person,
 	})
 	if err != nil {
 		if errors.Is(err, sessionadmission.ErrQueue) {
 			_ = os.Remove(path)
+		} else if pendingStartWait(err) {
+			d.notePendingWait(path, pending, err, retry)
 		}
 		return true, err
 	}
@@ -116,6 +182,41 @@ func (d *Daemon) reserveStart(folder string, pending pendingAdmissionStart, retr
 		return true, err
 	}
 	return true, nil
+}
+
+// writePendingIntent writes one pending start's intent: reserveStart bounds their count.
+func writePendingIntent(path string, data []byte) error {
+	// store-bounds: kind=document; count=1000 pending intents a machine; size=1MiB a record; age=until-deleted; applied=on write
+	return store.WriteAtomically(path, data, 0o600)
+}
+
+// notePendingWait keeps why a pending start waits in its intent, written again only when
+// the words change, so its row says it with no call to the ledger (#8343). A retry tells
+// the clients; a first start's caller tells them with the new row.
+func (d *Daemon) notePendingWait(path string, pending pendingAdmissionStart, err error, retry bool) {
+	wait := pendingWaitWords(err)
+	if pending.Wait == wait {
+		return
+	}
+	pending.Wait = wait
+	data, err := json.Marshal(pending)
+	if err != nil || len(data) > pendingStartMostBytes {
+		return
+	}
+	if writePendingIntent(path, data) != nil {
+		return
+	}
+	if retry {
+		d.tellChanged(pending.compatibilityRow(), nil)
+	}
+}
+
+// byPerson is a start that a person made in the window, the Remote or the web page: no
+// agent started it, and its labels are a person's (#8341). The host decides it from its own
+// record of the call, never from a field the caller sends. Helpers (an agent's
+// start_session, a lead, Autopilot, a workflow) are owned by an agent.
+func (p pendingAdmissionStart) byPerson() bool {
+	return p.Starter == nil && p.Owner == wire.SessionLabelOwnerPerson
 }
 
 func pendingStartWait(err error) bool {
@@ -171,12 +272,15 @@ func (d *Daemon) retryAdmissionStart(start pendingAdmissionStart) error {
 		_ = os.Remove(d.admissionStartPath(start.ID))
 		return nil
 	}
-	if d.capacityHold() != "" {
-		return &Error{Code: wire.FailureNotAllowed, Message: "Waiting for machine capacity."}
-	}
-	folder := store.FolderPath(start.Request.Cwd)
-	if why := d.broadcastStartHold(folder, start.Request.Priority != nil && *start.Request.Priority == wire.SessionPriorityHigh); why != "" {
-		return &Error{Code: wire.FailureNotAllowed, Message: why}
+	// A person's start queued before #8341 goes at once, as a new one does.
+	if !start.byPerson() {
+		if d.capacityHold() != "" {
+			return &Error{Code: wire.FailureNotAllowed, Message: "Waiting for machine capacity."}
+		}
+		folder := store.FolderPath(start.Request.Cwd)
+		if why := d.broadcastStartHold(folder, start.Request.Priority != nil && *start.Request.Priority == wire.SessionPriorityHigh); why != "" {
+			return &Error{Code: wire.FailureNotAllowed, Message: why}
+		}
 	}
 	_, err := d.startFor(start.Request, startedBy{agent: start.Starter, owner: start.Owner, actor: start.Actor, pending: &start, queued: a,
 		leadTarget: start.LeadTarget})
@@ -211,15 +315,37 @@ func (d *Daemon) pendingStartNamed(name string) *pendingAdmissionStart {
 }
 
 // compatibilityRow lets clients using agents/list read pending starts without
-// putting them in the live session store or the total count.
+// putting them in the live session store or the total count. Opened, it is a queued
+// session (#8343): its prompt is its one queued prompt, with Send Now and Cancel, and
+// capacityWait says why it waits, as a session's turn that waits for a place says it.
 func (p pendingAdmissionStart) compatibilityRow() wire.Agent {
 	t := wire.DateOf(p.At)
+	prompt := firstPrompt(p.Request, t)
+	// The start's own ID: the same prompt on every read, so Cancel names it (#8343).
+	prompt.ID = p.ID
+	wait := p.Wait
+	if wait == "" {
+		wait = "waiting for a place"
+	}
 	return wire.Agent{ID: p.ID, Cwd: p.Request.Cwd, RuntimeID: p.Request.RuntimeID,
 		Title: new(titleFrom(p.Request.Prompt)), State: wire.AgentStateQueued,
 		CreatedAt: t, LastActivityAt: t, StartedByAgent: p.Starter, PrioritySet: p.Request.Priority,
 		AdvertisedOptions: []wire.ConfigOption{}, AvailableCommands: []wire.SlashCommand{},
-		StartOptions: wire.StartOptions{Values: map[string]wire.JSONValue{}, ExtraArguments: []string{}},
+		StartOptions:  wire.StartOptions{Values: map[string]wire.JSONValue{}, ExtraArguments: []string{}},
+		QueuedPrompts: []wire.QueuedPrompt{prompt}, CapacityWait: &wait,
 	}
+}
+
+// pendingWaitWords is why a pending start waits, from its reservation's answer: the
+// words a turn that waits for a place shows (claimTurn), or the cause of a lost link.
+func pendingWaitWords(err error) string {
+	for _, wait := range []error{sessionadmission.ErrWorking, sessionadmission.ErrTotal,
+		sessionadmission.ErrMachine, sessionadmission.ErrWorkflow} {
+		if errors.Is(err, wait) {
+			return wait.Error()
+		}
+	}
+	return sessionadmission.Why(err)
 }
 
 func (d *Daemon) identifyAdmissionStart(a *wire.Agent, request wire.StartRequest, by startedBy) pendingAdmissionStart {

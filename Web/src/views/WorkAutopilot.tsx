@@ -10,7 +10,7 @@ import { sessionHost } from "../model/lineage";
 import { lastUpdateAge } from "../model/lastUpdate";
 import { forgeHosts } from "../model/workLists";
 import {
-  activityClock, activityEmpty, activityEpics, activityItem, activityKindTitle, activityKinds, activityNever, activityNotRead, activityPageLine, activitySession, activityWhat,
+  activityClock, activityEmpty, activityEpics, activityItem, activityKindTitle, activityKinds, activityMissing, activityNever, activityNotRead, activityPageLine, activitySession, activityWhat,
   activityWhy, filteredActivity, itemNumber, nextFolders, noMachine, noProject, noProjectTitle, activityFix, autopilotRowOf, fixFailed,
   type ActivityKind, type Fix,
 } from "../model/workNext";
@@ -71,7 +71,7 @@ async function load(store: Store) {
   if (project.value !== picked.id) project.value = picked.id;
   reading.value = true;
   try {
-    const got = await askAutopilot(store, nextFolders(picked, hosts));
+    const got = await askAutopilot(store, nextFolders(picked, hosts), held.peek());
     if (read === key && got) held.value = got;
   } finally {
     if (read === key) { reading.value = false; tried.value = true; }
@@ -93,9 +93,11 @@ export function WorkAutopilot({ store }: { store: Store }) {
   const entries = log?.entries ?? [];
   const shown = filteredActivity(entries, kind.value, epic.value);
   const epics = activityEpics(entries);
+  const problem = held.value?.logProblem;
   const failed = tried.value && !reading.value && !log;
+  // A failed read says so with Try again; the log on screen stays, with its own time (#8274).
   const footer = hosts.length === 0 || projects.length === 0 ? { kind: "none" as const }
-    : pageFooterState(log !== null, reading.value, false, failed ? [activityNotRead] : []);
+    : pageFooterState(log !== null, reading.value, false, problem ? [problem] : failed && !held.value ? [activityNotRead] : []);
   const columns: Column<AutopilotLogEntry>[] = [
     { id: "when", title: "When", cell: (e) => <span title={activityClock(fromWireDate(e.at).getTime(), Date.now())}>{lastUpdateAge(fromWireDate(e.at).getTime())}</span> },
     { id: "what", title: "What", cell: (e) => e.kind === "skipped" ? activityWhat(e) : <strong>{activityWhat(e)}</strong> },
@@ -150,7 +152,9 @@ export function WorkAutopilot({ store }: { store: Store }) {
       {settingsPane.value && held.value && <SettingsAt store={store} held={held.value} pane={settingsPane.value} close={() => { settingsPane.value = null; }} />}
       {hosts.length === 0 ? <EmptyState kind="issue" title={noMachine} />
         : projects.length === 0 ? <EmptyState kind="issue" title={noProjectTitle} line={noProject} />
-        : !log ? failed ? <EmptyState kind="issue" title={activityNotRead} /> : <PlaceholderRows />
+        : !log ? !failed ? <PlaceholderRows />
+          : held.value?.logMissing ? <EmptyState kind="issue" title={activityMissing} />
+          : <EmptyState kind="issue" title={activityNotRead} line={problem} action={{ words: "Try again", run: refresh }} />
         : entries.length === 0 ? <EmptyState kind="issue" title={activityNever} />
         : (
           <DataTable id="autopilot-activity" label="Autopilot activity" columns={columns} rows={shown}

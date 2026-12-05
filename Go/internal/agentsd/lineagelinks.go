@@ -521,6 +521,16 @@ func (d *Daemon) folderRepo(folder string) forgeRepo {
 		other = r.forge == ""
 	}
 	d.repoMu.Lock()
+	if kept, ok := d.repos[folder]; ok {
+		// Another caller kept this folder's repo while git answered: keep it, not this read,
+		// which a background loop may have started before it (#7104).
+		other = d.otherHost[folder]
+		d.repoMu.Unlock()
+		if other {
+			return d.connectedRepo(folder)
+		}
+		return kept
+	}
 	if d.repos == nil {
 		d.repos = map[string]forgeRepo{}
 	}

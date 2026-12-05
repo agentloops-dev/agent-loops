@@ -291,7 +291,10 @@ struct FolderListView: View {
                     }
                     // The Machines page (#5567): every machine, with a search, filters and actions on many.
                     // Past seven machines it says how many there are (#5286).
-                    Text(rows.bounded ? MachinesGroup.allTitle(rows.total) : "All Machines").activityIcon("list.bullet.rectangle")
+                    let making = model.machinesBeingMade + model.machinesMaking.count
+                    let total = max(rows.total, (model.controlPlaneMachineTotal ?? 0) + making)
+                    Text(total > rows.machines.count + rows.making ? MachinesGroup.allTitle(total) : "All Machines")
+                        .activityIcon("list.bullet.rectangle")
                         .help("Every machine: search, filter, and start, stop or delete many at once")
                         .appText(.supporting).sidebarInk(.allMachines).tag(SidebarItem.allMachines)
                 } header: {
@@ -544,6 +547,8 @@ struct FolderListView: View {
             .help(kind.sidebarHelp)
             .activityIcon(kind.sidebarIcon)
             .appText(.supporting).sidebarInk(.work(kind)).tag(SidebarItem.work(kind))
+            // Open in New Window (#7255): the list, or selected, the page it shows now.
+            .contextMenu { SidebarWindowButton(kind: kind, selected: selection == .work(kind), model: model) }
     }
 
     @ViewBuilder
@@ -566,6 +571,7 @@ struct FolderListView: View {
                 .help("Every folder’s Markdown docs and your docs connectors’ pages, read only")
                 .activityIcon("doc.text")
                 .appText(.supporting).sidebarInk(.docs).tag(SidebarItem.docs)
+                .contextMenu { docsWindowButton }
         }
         // Messages (#4344): the messaging connectors' conversations. Under it in grey, the
         // unread count and what the last message woke (#4934).
@@ -573,6 +579,22 @@ struct FolderListView: View {
             .help(MessagesList.sidebarHelp)
             .activityIcon("bubble.left.and.bubble.right")
             .appText(.supporting).sidebarInk(.messages).tag(SidebarItem.messages)
+            .contextMenu { messagesWindowButton }
+    }
+
+    /// Docs' Open in New Window (#7255): the list, or selected, the doc it shows now, at its line.
+    private var docsWindowButton: SidebarWindowButton {
+        guard selection == .docs, let place = model.docsHistory.current, let ref = place.ref else {
+            return SidebarWindowButton(key: .docs)
+        }
+        return SidebarWindowButton(key: .doc(ref)) { [model] in model.openDocWindow(ref, line: place.line, window: $0) }
+    }
+
+    /// Messages' Open in New Window (#7255): the list, or selected, the conversation it shows now.
+    private var messagesWindowButton: SidebarWindowButton {
+        let list = model.messagesList
+        guard selection == .messages, let row = list.open else { return SidebarWindowButton(key: .messagesList) }
+        return SidebarWindowButton(key: WorkWindowKey(conversation: row.id)) { list.openInWindow(row, $0) }
     }
 
     /// One pick opens that page; several keep what is open only if it is among them.

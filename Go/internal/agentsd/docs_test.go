@@ -1,6 +1,7 @@
 package agentsd
 
 import (
+	"context"
 	"encoding/json"
 	"fmt"
 	"net/http"
@@ -8,6 +9,7 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -171,10 +173,16 @@ func TestDocsListSearchAndRead(t *testing.T) {
 	if page.Text != "# Checkout redesign\n\nOne\nTwo\n" || page.Lines != 4 || page.Next != nil || page.Doc.Title != "Checkout redesign" {
 		t.Fatalf("docs/read of a connector doc: %+v", page)
 	}
+
+	assertDocsReadUnchanged(t, c)
 	for i, ref := range []string{"github:doc:alexec/agents#src/notes.md", "github:doc:alexec/agents#../x.md",
 		"github:doc:alexec/agents#docs/missing.md", "mcp:kb/P9", "notion:abc", "nowhere"} {
-		if e := c.callError(t, 9+i, "docs/read", wire.DocsReadRequest{Ref: ref}); e == nil {
+		err := c.callError(t, 9+i, "docs/read", wire.DocsReadRequest{Ref: ref})
+		if err == nil {
 			t.Fatalf("docs/read %s worked", ref)
+		}
+		if strings.HasPrefix(err.Message, "docs/read:") {
+			t.Errorf("read error for %s includes the method name: %s", ref, err.Message)
 		}
 	}
 
@@ -209,6 +217,27 @@ func TestDocsOfAFolderWithNoForge(t *testing.T) {
 	}
 }
 
+func assertDocsReadUnchanged(t *testing.T, c *conn) {
+	t.Helper()
+	const ref = "github:doc:alexec/agents#specs/3319-docs/spec.md"
+	var first wire.DocsReading
+	mustUnmarshal(t, c.call(t, 30, "docs/read", wire.DocsReadRequest{Ref: ref}), &first)
+	if first.Doc.Updated == nil || first.Text == "" {
+		t.Fatalf("docs/read first: %+v", first)
+	}
+	var same wire.DocsReading
+	mustUnmarshal(t, c.call(t, 31, "docs/read", wire.DocsReadRequest{Ref: ref, UnchangedSince: first.Doc.Updated}), &same)
+	if same.Unchanged == nil || !*same.Unchanged || same.Text != "" || same.Doc.Ref != first.Doc.Ref {
+		t.Fatalf("docs/read unchanged: %+v", same)
+	}
+	changedSince := wire.DateOf(first.Doc.Updated.Time().Add(-time.Second))
+	var changed wire.DocsReading
+	mustUnmarshal(t, c.call(t, 32, "docs/read", wire.DocsReadRequest{Ref: ref, UnchangedSince: &changedSince}), &changed)
+	if changed.Unchanged != nil && *changed.Unchanged || changed.Text == "" {
+		t.Fatalf("docs/read changed since: %+v", changed)
+	}
+}
+
 func TestDocsWindow(t *testing.T) {
 	t.Parallel()
 
@@ -229,8 +258,8 @@ func TestDocsWindow(t *testing.T) {
 	if r.Lines != 0 || r.Text != "" {
 		t.Fatalf("an empty doc: %+v", r)
 	}
-	if _, err := docsWindow(wire.Doc{}, "a\n", 2, 0); err == nil {
-		t.Fatal("from past the end worked")
+	if _, err := docsWindow(wire.Doc{}, "a\n", 2, 0); err == nil || strings.Contains(err.Error(), "docs/read:") {
+		t.Fatalf("unexpected error for a start line past the end: %v", err)
 	}
 }
 
@@ -306,5 +335,57 @@ func TestDocsFindsGoalAndLaneRecords(t *testing.T) {
 	mustUnmarshal(t, c.call(t, 3, "docs/search", wire.DocsSearchRequest{Query: "ready to plan"}), &found)
 	if len(found.Results) != 1 || found.Results[0].Doc.Ref != "github:doc:alexec/agents#docs/lanes/planning.md" {
 		t.Fatalf("docs/search: %+v", found.Results)
+	}
+}
+
+// docs/search with each (#7079): an issue's page searches its title's words in one call, which
+// reads each doc file once, not once a word, and gives the docs of each word alone, in the
+// order asked; a word said twice is searched once; more than eight words are refused.
+func TestDocsSearchEachReadsEveryFileOnce(t *testing.T) {
+	t.Parallel()
+
+	personalHomeFor(t, t.TempDir())
+	d, c := start(t, t.TempDir())
+	defer d.Shutdown()
+	folder := gitFolder(t, "git@github.com:Alexec/Agents.git")
+	c.call(t, 1, "folders/add", map[string]any{"folder": "file://" + folder})
+	writeFile(t, filepath.Join(folder, "README.md"), "# Agents\n\nLeases and windows.\n")
+	writeFile(t, filepath.Join(folder, "docs", "leases.md"), "# Leases\n\nA lease.\nAnother lease.\n")
+	writeFile(t, filepath.Join(folder, "docs", "windows.md"), "# Windows\n\nOne window.\n")
+
+	var reads atomic.Int64
+	d.docsFileSearched = func(string) { reads.Add(1) }
+	got, err := d.docsSearch(context.Background(), wire.DocsSearchRequest{Query: "Lease window lease docks", Each: new(true)})
+	check(t, err)
+	if n := reads.Load(); n != 3 {
+		t.Fatalf("doc files read: %d, want 3 (once each)", n)
+	}
+	if len(got.Results) != 0 || len(got.Each) != 3 {
+		t.Fatalf("each: %+v", got)
+	}
+	var words []string
+	for _, e := range got.Each {
+		var paths []string
+		for _, r := range e.Results {
+			paths = append(paths, *r.Doc.Path)
+		}
+		words = append(words, e.Word+" "+strings.Join(paths, ","))
+	}
+	// The most matches first: leases.md has three lines with "lease", README.md one.
+	want := []string{"lease docs/leases.md,README.md", "window docs/windows.md,README.md", "docks "}
+	if strings.Join(words, "|") != strings.Join(want, "|") {
+		t.Fatalf("each: %q", words)
+	}
+
+	// Without each, every word is on one line, as before.
+	reads.Store(0)
+	got, err = d.docsSearch(context.Background(), wire.DocsSearchRequest{Query: "leases windows"})
+	check(t, err)
+	if reads.Load() != 3 || len(got.Each) != 0 || len(got.Results) != 1 || *got.Results[0].Doc.Path != "README.md" {
+		t.Fatalf("all words: %d reads, %+v", reads.Load(), got)
+	}
+
+	if _, err := d.docsSearch(context.Background(), wire.DocsSearchRequest{Query: "a b c d e f g h i", Each: new(true)}); err == nil {
+		t.Fatal("nine words with each: no error")
 	}
 }

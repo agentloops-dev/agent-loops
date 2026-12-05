@@ -42,6 +42,8 @@ struct BackgroundStartWindow: View {
     @State private var requests = WindowRequests()
 
     private var key: FolderKey? { model.backgroundStartKey }
+    @State private var addingMachine: ControlSettingsModel?
+
     private var summary: DaemonAPI.FolderSummary? { model.liveFolders.first { $0.key == key } }
 
     var body: some View {
@@ -75,6 +77,19 @@ struct BackgroundStartWindow: View {
         .onChange(of: appearsActive) { _, active in
             if active { adopt() }
         }
+        .onChange(of: requests.folderSheet) { _, sheet in
+            guard case .addMachine? = sheet else { return }
+            requests.folderSheet = nil
+            addingMachine = ControlConfig.endpoint.flatMap { ControlSettingsModel(endpoint: $0) }
+        }
+        .sheet(isPresented: Binding(get: { addingMachine != nil }, set: { if !$0 { addingMachine = nil } })) {
+            if let control = addingMachine {
+                AddMachineSheet(control: control)
+                    .task { await control.start() }
+                    .onDisappear { control.stop() }
+                    .paperSheet()
+            }
+        }
         .onDisappear { leave() }
         .onExitCommand { close() }
     }
@@ -93,7 +108,9 @@ struct BackgroundStartWindow: View {
     }
 
     private func leave() {
+        BackgroundStartShortcut.shared.restoreFocus()
         model.backgroundNamedMachine = nil
+        model.backgroundMachineOS = nil
         model.startedInBackground = nil
         if model.composingInBackground {
             model.composingInBackground = false

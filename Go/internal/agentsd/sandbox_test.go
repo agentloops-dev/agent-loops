@@ -8,7 +8,6 @@ import (
 	"testing"
 
 	"github.com/agentloops-dev/agent-loops/Go/internal/agentsd/acp"
-	"github.com/agentloops-dev/agent-loops/Go/internal/flaky"
 	"github.com/agentloops-dev/agent-loops/Go/wire"
 )
 
@@ -53,6 +52,22 @@ func TestEachRuntimesSandboxAsItTakesIt(t *testing.T) {
 	}
 }
 
+// TestPlanStartsFromAModeWithNoRank: a helper in plan starts from OpenCode's build, which has
+// no rank; a mode with no rank is still refused when it is not the starter's own (#7141).
+func TestPlanStartsFromAModeWithNoRank(t *testing.T) {
+	t.Parallel()
+
+	if !noLooser("plan", "build") || !noLooser("opencode#plan", "build") {
+		t.Fatal("refused plan from build")
+	}
+	if !noLooser("build", "build") {
+		t.Fatal("refused the starter's own mode")
+	}
+	if noLooser("build", "plan") || noLooser("build", "agent") || noLooser("default", "build") {
+		t.Fatal("allowed a mode with no rank, or a ranked mode past one")
+	}
+}
+
 func TestAnAgentsSandbox(t *testing.T) {
 	t.Parallel()
 
@@ -92,7 +107,6 @@ func TestAnAgentsSandbox(t *testing.T) {
 
 func TestASandboxThatCouldNotStart(t *testing.T) {
 	t.Parallel()
-	flaky.UnderLoad(t, "#7385")
 
 	if got := sandboxMatch("claude", "\x1b[31mError: run failed. sandbox_apply: Operation not permitted\x1b[0m\nok"); got != "sandbox_apply: Operation not permitted" {
 		t.Fatalf("%q", got)
@@ -105,8 +119,17 @@ func TestASandboxThatCouldNotStart(t *testing.T) {
 	defer d.Shutdown()
 	var id wire.UUID
 	mustUnmarshal(t, c.call(t, 1, "agents/start", map[string]any{"runtimeID": "claude", "cwd": "file://" + t.TempDir(), "prompt": "the sandbox fails"}), &id)
-	c.until(t, "stopped with the card", ended(id, wire.AgentStateStopped))
-	a := d.Store.Agent(id)
+	var a wire.Agent
+	c.until(t, "the first turn to end", func(method string, params json.RawMessage) bool {
+		if !ended(id, wire.AgentStateStopped)(method, params) && !ended(id, wire.AgentStateFinished)(method, params) {
+			return false
+		}
+		mustUnmarshal(t, params, &a)
+		return true
+	})
+	if a.State != wire.AgentStateStopped {
+		t.Fatalf("the first turn ended %s without stopping for the sandbox failure", a.State)
+	}
 	if a.EndedReason == nil || *a.EndedReason != wire.EndedReasonSandboxFailed || a.PendingSandboxFailure == nil ||
 		a.PendingSandboxFailure.Detail != "sandbox_apply: Operation not permitted" || !a.PendingSandboxFailure.RecoveryOffered ||
 		a.PendingSandboxFailure.CompletedToolCalls != 0 {

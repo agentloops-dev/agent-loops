@@ -41,7 +41,7 @@ func (d *Daemon) startBringBack(r wire.BringBackFromRequest) (wire.BringBackSumm
 	if d.askControl.Load() == nil {
 		return wire.BringBackSummary{}, &Error{Code: wire.FailureNotSupported, Message: nothing + "this machine isn’t on a control plane, so it has no other machines."}
 	}
-	if strings.EqualFold(machine, d.ownName()) || strings.EqualFold(machine, d.ownHostID()) {
+	if d.isThisMachine(machine) {
 		return wire.BringBackSummary{}, Invalid("%sthe folder is on this machine.", nothing)
 	}
 	source := strings.TrimSpace(r.Source)

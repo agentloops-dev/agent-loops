@@ -28,6 +28,12 @@ type sessionAdmission struct {
 	// freed is closed when a place may have come free, for turns waiting to resume.
 	freedMu sync.Mutex
 	freed   chan struct{}
+	// limits is each active project ledger's limits, by scope, as it last said them (#8321).
+	limitsMu sync.Mutex
+	limits   map[string]sessionadmission.Limits
+	// rulesMu holds a folder policy write from its change of the project's limits to the
+	// file, so two saves at once leave the file and the project the same (#8321).
+	rulesMu sync.Mutex
 }
 
 type admissionScope struct {
@@ -105,7 +111,11 @@ func (d *Daemon) admissionCall(scope admissionScope, request sessionadmission.Re
 			Store: controlstore.NewFolder(filepath.Join(d.admissionDir(), "local")),
 			Key:   scope.key + ".json",
 		}
-		return ledger.Apply(ctx, host, []string{host}, request)
+		answer, err := ledger.Apply(ctx, host, []string{host}, request)
+		if err == nil {
+			d.rememberProjectLimits(scope, answer)
+		}
+		return answer, err
 	}
 	ask := d.askControl.Load()
 	if ask == nil {
@@ -119,6 +129,7 @@ func (d *Daemon) admissionCall(scope admissionScope, request sessionadmission.Re
 	if json.Unmarshal(data, &answer) != nil {
 		return sessionadmission.Answer{}, sessionadmission.ErrUnavailable
 	}
+	d.rememberProjectLimits(scope, answer)
 	return answer, nil
 }
 
@@ -296,9 +307,12 @@ func (l *live) claimTurn(a *wire.Agent) (func(), bool) {
 	d := l.d
 	release, err := d.beginAdmittedTurn(a)
 	if err == nil {
-		if a.CapacityWait != nil {
+		waited := a.CapacityWait != nil
+		if waited {
 			d.change(a.ID, func(a *wire.Agent) { a.CapacityWait = nil })
 		}
+		// Its leases are used now, and the lines that passed it over serve it (#8360).
+		d.leasesAdmitted(a.ID, waited)
 		return release, true
 	}
 	if d.hasProjectAdmission(folderPath(a)) {
@@ -309,6 +323,8 @@ func (l *live) claimTurn(a *wire.Agent) (func(), bool) {
 		if a.CapacityWait == nil || *a.CapacityWait != wait {
 			d.change(a.ID, func(a *wire.Agent) { a.CapacityWait = &wait })
 		}
+		// A lease that came to it goes on to the next in line; it keeps its place (#8360).
+		d.leasesRefused(a.ID, wait)
 	}
 	return nil, false
 }
@@ -347,7 +363,13 @@ func (d *Daemon) reserveWorkingPlace(scope admissionScope, state *admissionHostS
 		return sessionadmission.ErrMismatch
 	}
 	if intent.Working == "" || claim.Working == "" && time.Since(intent.WorkingAt) > 23*time.Hour {
-		intent.Working, intent.WorkingAt = string(store.NewUUID()), time.Now().UTC()
+		// After the ledger's newest working time, so a clock that stepped back does not
+		// make the new token look like a late retry of an older one (#8356).
+		at := time.Now().UTC()
+		if !at.After(claim.WorkingAt) {
+			at = claim.WorkingAt.Add(time.Millisecond)
+		}
+		intent.Working, intent.WorkingAt = string(store.NewUUID()), at
 		state.Claims[id] = intent
 		if err := d.saveAdmissionState(scope, state); err != nil {
 			return err
@@ -417,9 +439,9 @@ func (d *Daemon) releaseBlockedWorking(folder string, id wire.UUID) bool {
 }
 
 // resumeAdmittedTurn takes a working place again for a turn that blockAdmittedTurn let go,
-// waiting for one as long as the turn lasts. It is false when the turn ended or the host is
-// going first. While it waits, the session says it waits for a working place.
-func (d *Daemon) resumeAdmittedTurn(id wire.UUID, done <-chan struct{}) bool {
+// waiting for one as long as the turn lasts. It is false when the turn ended, cancel closed
+// or the host is going first. While it waits, the session says it waits for a working place.
+func (d *Daemon) resumeAdmittedTurn(id wire.UUID, done, cancel <-chan struct{}) bool {
 	waiting := false
 	defer func() {
 		if waiting {
@@ -432,6 +454,14 @@ func (d *Daemon) resumeAdmittedTurn(id wire.UUID, done <-chan struct{}) bool {
 		ended, err := d.reacquireWorking(id)
 		d.admission.mu.Unlock()
 		if ended || err == nil {
+			waited := waiting
+			if waiting {
+				d.change(id, func(a *wire.Agent) { a.CapacityWait = nil })
+				waiting = false
+			}
+			if !ended {
+				d.leasesAdmitted(id, waited)
+			}
 			return !ended
 		}
 		if !waiting {
@@ -441,10 +471,14 @@ func (d *Daemon) resumeAdmittedTurn(id wire.UUID, done <-chan struct{}) bool {
 				wait = err.Error()
 			}
 			d.change(id, func(a *wire.Agent) { a.CapacityWait = &wait })
+			// A lease the wait was answered with goes on; it keeps its place (#8360).
+			d.leasesRefused(id, wait)
 		}
 		select {
 		case <-freed:
 		case <-done:
+			return false
+		case <-cancel:
 			return false
 		case <-d.ctx.Done():
 			return false
@@ -634,6 +668,7 @@ func (d *Daemon) syncAdmission() {
 	for _, folder := range folders {
 		d.syncAdmissionFolder(folder)
 	}
+	d.sendAdmissionCancels()
 	for _, start := range d.admissionPendingStarts() {
 		if d.going() {
 			return

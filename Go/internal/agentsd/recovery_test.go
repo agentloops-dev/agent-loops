@@ -85,6 +85,74 @@ func TestAnAgentFoundWorkingIsPickedBackUpAndToldWhy(t *testing.T) {
 	waitFor(t, "it left the queue of agents coming back", func() bool { return len(d.resumingNow()) == 0 })
 }
 
+// A session cut off in a wait asked nothing (#8436): it is told it was waiting on an event,
+// whether that was caught up, and to check and wait again; no question went unanswered.
+func TestAnAgentCutOffInAWaitIsNotToldItsQuestionWent(t *testing.T) {
+	t.Parallel()
+
+	fakeRuntimes(t)
+	root := t.TempDir()
+	deadline := wire.DateOf(time.Now().Add(time.Hour))
+	id := leftWorking(t, root, wire.AgentStateWaitingOnUser, "fake-session", func(a *wire.Agent) {
+		a.EventWait = &wire.EventWait{ID: store.NewUUID(), Patterns: []wire.EventPattern{{Name: "pr.merged"}},
+			Deadline: &deadline, Since: now()}
+	})
+	d, _ := start(t, root)
+	defer d.Shutdown()
+	d.PickUpAfterRestart()
+	waitFor(t, "finished", func() bool { return d.Store.Agent(id).State == wire.AgentStateFinished })
+	if got := strings.Join(notes(d, id), " | "); strings.Contains(got, questionWentUnanswered) {
+		t.Fatal(got)
+	}
+	m := userMessages(d, id)
+	if len(m) != 1 || !strings.HasPrefix(m[0], "(The app restarted while you were waiting for ") || strings.Contains(m[0], "question you had asked") ||
+		!strings.Contains(m[0], "was caught up after the restart: pr.merged.") {
+		t.Fatalf("%q", m)
+	}
+}
+
+func TestTheRestartsWordsSayWhatTheAgentWasDoing(t *testing.T) {
+	t.Parallel()
+
+	open := &wire.Agent{EventWait: &wire.EventWait{Patterns: []wire.EventPattern{{Name: "pr.merged"}}}}
+	missed := &wire.Agent{EventWait: &wire.EventWait{Patterns: []wire.EventPattern{{Name: "agent.finished"}}}}
+	resume := store.NewUUID()
+	ended := &wire.Agent{EventWait: &wire.EventWait{Patterns: []wire.EventPattern{{Name: "pr.merged"}},
+		Ending: &wire.EventWaitEnding{TimedOut: &struct{}{}}, ResumePromptID: &resume},
+		QueuedPrompts: []wire.QueuedPrompt{{ID: resume}}}
+	woken := &wire.Agent{EventWait: &wire.EventWait{Patterns: []wire.EventPattern{{Name: "pr.merged"}},
+		Ending: &wire.EventWaitEnding{TimedOut: &struct{}{}}, ResumePromptID: &resume}}
+	for _, c := range []struct {
+		name     string
+		was      wire.AgentState
+		a        *wire.Agent
+		has, not []string
+	}{
+		{"starting", wire.AgentStateStarting, open, []string{"before this conversation had begun"}, []string{"waiting for"}},
+		{"question", wire.AgentStateWaitingOnUser, &wire.Agent{}, []string{"waiting for an answer", "the question you had asked went with it"}, nil},
+		{"working", wire.AgentStateRunning, &wire.Agent{}, []string{"while you were working"}, []string{"question"}},
+		{"wait caught up", wire.AgentStateWaitingOnUser, open,
+			[]string{"waiting for ", "You had asked no question", "was caught up after the restart: pr.merged.", "The wait is still open", "wait again with wait_for_event"},
+			[]string{"waiting for an answer", "went with it"}},
+		{"wait in its call", wire.AgentStateRunning, missed,
+			[]string{"You had asked no question", "may be missing: agent.finished.", "The wait is still open"}, []string{"caught up"}},
+		{"wait ended over the restart", wire.AgentStateWaitingOnUser, ended, []string{"The wait has ended: the next message says how."}, []string{"went with it"}},
+		{"wait woken before", wire.AgentStateRunning, woken, []string{"while you were working"}, []string{"wait"}},
+	} {
+		got := wordsAboutTheRestart(c.was, c.a)
+		for _, h := range c.has {
+			if !strings.Contains(got, h) {
+				t.Errorf("%s: no %q in %s", c.name, h, got)
+			}
+		}
+		for _, n := range c.not {
+			if strings.Contains(got, n) {
+				t.Errorf("%s: %q in %s", c.name, n, got)
+			}
+		}
+	}
+}
+
 // The fresh process a reconnect relaunches hands back its own mode first (here,
 // "default"); the daemon re-pushes the agent's saved mode ("plan") right after, and the
 // mode pill must show that, not the runtime's own default (#3082).
@@ -151,6 +219,52 @@ func TestOneCutOffThreeTimesAndOneCopiedInAreLeft(t *testing.T) {
 	d.resumeMu.Unlock()
 	if n != 0 {
 		t.Fatalf("%d to pick up", n)
+	}
+}
+
+// A run of restarts that each come after the picked-up turn began does not leave the agent
+// alone (#8435): the turn's beginning clears the count, so the fourth start picks it up too.
+func TestRestartsAfterThePickedUpTurnBeganStillPickItUp(t *testing.T) {
+	t.Parallel()
+
+	fakeRuntimes(t)
+	root := t.TempDir()
+	id := leftWorking(t, root, wire.AgentStateRunning, "fake-session", nil)
+	for round := 1; round <= pickUpsBeforeLeavingAlone+1; round++ {
+		d, _ := start(t, root)
+		seen := make(chan int64, 1)
+		d.turnGoesRunning = func(turn wire.UUID) {
+			if turn == id {
+				if a := d.Store.Agent(id); a != nil {
+					select {
+					case seen <- pickUps(a):
+					default:
+					}
+				}
+			}
+		}
+		d.PickUpAfterRestart()
+		var count int64
+		select {
+		case count = <-seen:
+		case <-afterLimit(t):
+			t.Fatalf("restart %d: not picked up: %q", round, notes(d, id))
+		}
+		if count != 0 {
+			t.Fatalf("restart %d: count %d as the turn began, want 0", round, count)
+		}
+		waitFor(t, "finished", func() bool { return d.Store.Agent(id).State == wire.AgentStateFinished })
+		d.Shutdown()
+		// The app stops while that turn runs: the store as a crash then leaves it.
+		s, err := store.Open(root)
+		if err != nil {
+			t.Fatal(err)
+		}
+		a := *s.Agent(id)
+		a.State, a.EndedReason, a.RestartPickUps = wire.AgentStateRunning, nil, &count
+		if err := s.Save(a); err != nil {
+			t.Fatal(err)
+		}
 	}
 }
 

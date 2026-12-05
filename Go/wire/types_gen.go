@@ -253,6 +253,9 @@ type Agent struct {
 
 	EndedReason *EndedReason `json:"endedReason,omitzero"`
 
+	// What the runtime said when its error ended the turn (#8308): the structured message of its error, beside endedReason runtimeError, shown as 'Runtime error: <message>'. Absent when the runtime gave none, and cleared when a new turn starts.
+	EndedMessage *string `json:"endedMessage,omitzero"`
+
 	ArchivedReason *AgentArchivedReason `json:"archivedReason,omitzero"`
 
 	Usage *Usage `json:"usage,omitzero"`
@@ -1295,6 +1298,20 @@ type ArtifactRestore struct {
 	Branch *string `json:"branch,omitzero"`
 }
 
+// Search one project's artifacts by name and text, best first.
+type ArtifactSearchAsk struct {
+	Topic string `json:"topic"`
+
+	Text string `json:"text"`
+
+	Kind *ArtifactKind `json:"kind,omitzero"`
+
+	// Only artifacts with this label key, chosen before the best are cut to a page (#8381).
+	Label *string `json:"label,omitzero"`
+
+	Limit *int64 `json:"limit,omitzero"`
+}
+
 // One version: its manifest, as the record and the log say it.
 type ArtifactVersion struct {
 	// Its place in the artifact's log, from 1.
@@ -1594,10 +1611,11 @@ const AutoFieldPermission AutoField = "permission"
 const AutoFieldPermissionRequests AutoField = "permissionRequests"
 const AutoFieldSandbox AutoField = "sandbox"
 
-// Why no machine fits: none has the project, none has the runtime installed and signed in, or every machine with the project is offline.
+// Why no machine fits: none has the project, none with the project runs the os asked for (#8196; text names the ones that do), none has the runtime installed and signed in, or every machine with the project is offline.
 type AutoMachineNone string
 
 const AutoMachineNoneNoFolder AutoMachineNone = "noFolder"
+const AutoMachineNoneNoOS AutoMachineNone = "noOS"
 const AutoMachineNoneNoRuntime AutoMachineNone = "noRuntime"
 const AutoMachineNoneOffline AutoMachineNone = "offline"
 
@@ -1607,6 +1625,9 @@ type AutoMachinePick struct {
 	Machine *MachineRef `json:"machine,omitzero"`
 
 	MachineName *string `json:"machineName,omitzero"`
+
+	// The chosen machine's operating system, when known (#8196). An asker that gave os checks it: a control plane older than #8196 ignores os and leaves this out.
+	Os *MachineOS `json:"os,omitzero"`
 
 	// The tier the pick came from.
 	Tier *CapacityLevel `json:"tier,omitzero"`
@@ -1644,6 +1665,9 @@ type AutoMachineRequest struct {
 	Project string `json:"project"`
 
 	RuntimeID string `json:"runtimeID"`
+
+	// Optional (#8196): only machines with this operating system, darwin, linux or windows (macos and macOS are darwin). Absent: any machine, as before. A machine whose os is not known never matches.
+	Os *string `json:"os,omitzero"`
 }
 
 // One cell of Settings ▸ Agent Runtimes ▸ Auto ▸ Mappings (#2658): what a level is on one runtime. native is absent when the runtime cannot honour the level.
@@ -2967,6 +2991,50 @@ type BusSubscription struct {
 	Subject *Ref `json:"subject,omitzero"`
 }
 
+// bus/want (#8311, spec 8311-forge-events-on-every-machine): the polls a machine cannot make itself (its server wants a sign-in here), at most 100, each asking another machine of the person to poll it, and the wants it lets go. A want never takes the poll's lease: the machine stands by on it, so the holder's events are delivered here (bus/deliver). A want not asked again for 10 minutes ends.
+type BusWant struct {
+	Wants []BusWantedPoll `json:"wants"`
+
+	// The keys of the polls this machine no longer wants.
+	Release []string `json:"release,omitzero"`
+}
+
+// bus/want's answer (#8311): which machine polls each wanted poll now, in the order asked.
+type BusWantAnswer struct {
+	Polls []BusWantHolder `json:"polls"`
+}
+
+// One wanted poll (#8311) and the machine that holds its lease now; no holder when no machine polls it.
+type BusWantHolder struct {
+	Poll string `json:"poll"`
+
+	// The holder's machine id on the control plane.
+	Holder *string `json:"holder,omitzero"`
+}
+
+// bus/wanted (#8311): every poll that the person's other machines want, in place of the list before. A machine that can make one polls it, as for a wait of its own, and its events go on the bus with the poll.
+type BusWanted struct {
+	Wants []BusWantedPoll `json:"wants"`
+}
+
+// A poll that a machine wants another to make (#8311): its key (BusEvent.poll), and what it is, so a machine with a folder of the same project and a server of the same name can make it. Routing data: no token, no event data.
+type BusWantedPoll struct {
+	// The poll's key, 1 to 128 bytes.
+	Poll string `json:"poll"`
+
+	// The project of the wanting folder.
+	Project string `json:"project"`
+
+	// The MCP server's name in the folder's mcp.json.
+	Server string `json:"server"`
+
+	// The event's name, noun.verbed.
+	Event string `json:"event"`
+
+	// The poll's arguments, as the server's events/poll takes them.
+	Arguments map[string]JSONValue `json:"arguments,omitzero"`
+}
+
 type CancelWaitRequest struct {
 	AgentID UUID `json:"agentID"`
 }
@@ -3015,6 +3083,9 @@ type CapacityState struct {
 	Words *string `json:"words,omitzero"`
 
 	Reason *CapacityReason `json:"reason,omitzero"`
+
+	// Every reason the machine is near or at capacity now (#8191), the one in reason first; a machine's row names them all. Absent at ok, and from a daemon before #8191 (read reason then).
+	Reasons []CapacityReason `json:"reasons,omitzero"`
 }
 
 // An approval of an MCP server or skill (#2019, M5): for a group, or for one person.
@@ -3643,6 +3714,32 @@ type ClientRecord struct {
 // clients/forget.
 type ClientRequest struct {
 	Client UUID `json:"client"`
+}
+
+// One client store as the client measured it (#7204): sizes and counts only, never what is stored. id is a client store of the catalogue. A measure that is not known is absent; why says why it could not be measured.
+type ClientStoreSize struct {
+	// A client store's id, such as client.work-cache.
+	ID string `json:"id"`
+
+	// The whole store's bytes.
+	Bytes *int64 `json:"bytes,omitzero"`
+
+	// The whole store's records.
+	Records *int64 `json:"records,omitzero"`
+
+	// The bytes of its largest part, of a store whose limits are for each part.
+	LargestBytes *int64 `json:"largestBytes,omitzero"`
+
+	// The records of its largest part, of a store whose limits are for each part.
+	LargestRecords *int64 `json:"largestRecords,omitzero"`
+
+	// Why it could not be measured, in words for a person; at most 200 characters.
+	Why *string `json:"why,omitzero"`
+}
+
+// reports/sendStoreSizes (#7204): a client's measurement of its own stores, at most 100. Each replaces the caller's last measurement of the same store; the control plane stamps the time.
+type ClientStoreSizes struct {
+	Stores []ClientStoreSize `json:"stores"`
 }
 
 type CloneNotification struct {
@@ -4368,9 +4465,11 @@ type ControlCapacityCopy struct {
 
 	LoadPerCore5 float64 `json:"loadPerCore5"`
 
-	PressureMemoryFullAvg60 float64 `json:"pressureMemoryFullAvg60"`
+	// Linux memory PSI full avg60, in percent. Absent where the kernel does not measure it, as on macOS (#7365).
+	PressureMemoryFullAvg60 *float64 `json:"pressureMemoryFullAvg60,omitzero"`
 
-	PressureIOFullAvg60 float64 `json:"pressureIOFullAvg60"`
+	// Linux I/O PSI full avg60, in percent. Absent where the kernel does not measure it, as on macOS (#7365).
+	PressureIOFullAvg60 *float64 `json:"pressureIOFullAvg60,omitzero"`
 
 	MemoryAvailableBytes float64 `json:"memoryAvailableBytes"`
 
@@ -4380,7 +4479,8 @@ type ControlCapacityCopy struct {
 
 	Goroutines int64 `json:"goroutines"`
 
-	OpenFiles int64 `json:"openFiles"`
+	// The process's open file descriptors. Absent where the platform does not count them, as on macOS (#7365).
+	OpenFiles *int64 `json:"openFiles,omitzero"`
 
 	StoreFiles int64 `json:"storeFiles"`
 
@@ -4499,6 +4599,15 @@ type ControlMachine struct {
 	Name string `json:"name"`
 
 	Platform string `json:"platform"`
+
+	// Its operating system (#8195), from its host's hello or read from platform. Absent when not known: an older host that never said, or an older control plane.
+	Os *MachineOS `json:"os,omitzero"`
+
+	// Its CPU architecture (#8195), as os. Absent when not known.
+	Arch *MachineArch `json:"arch,omitzero"`
+
+	// The machine provider that made it (#8195), lower case, read from its provider link. Absent when no provider made it.
+	Provider *string `json:"provider,omitzero"`
 
 	Version string `json:"version"`
 
@@ -5481,16 +5590,18 @@ type DocsMatch struct {
 	Snippet string `json:"snippet"`
 }
 
-// docs/read (#3319): a doc by its ref, lines from to to (1 is the first; both included). Absent from is 1; absent to reads as far as the read's limits allow.
+// docs/read (#3319): a doc by its ref, lines from to to (1 is the first; both included). Absent from is 1; absent to reads as far as the read's limits allow. unchangedSince is the updated time the caller already has; when the doc has not changed since then, the answer is unchanged with no text.
 type DocsReadRequest struct {
 	Ref string `json:"ref"`
 
 	From *int64 `json:"from,omitzero"`
 
 	To *int64 `json:"to,omitzero"`
+
+	UnchangedSince *Date `json:"unchangedSince,omitzero"`
 }
 
-// docs/read (#3319): the doc's Markdown from line from to line to, and its total lines. next is the from of the next read when this one was cut short (by to, or by the line or byte limit), absent at the end. A connector doc is its read tool's answer turned into Markdown.
+// docs/read (#3319): the doc's Markdown from line from to line to, and its total lines. next is the from of the next read when this one was cut short (by to, or by the line or byte limit), absent at the end. unchanged is true when the doc has not changed since the request's unchangedSince, and text is empty. A connector doc is its read tool's answer turned into Markdown.
 type DocsReading struct {
 	Doc Doc `json:"doc"`
 
@@ -5503,11 +5614,16 @@ type DocsReading struct {
 	Lines int64 `json:"lines"`
 
 	Next *int64 `json:"next,omitzero"`
+
+	Unchanged *bool `json:"unchanged,omitzero"`
 }
 
 // docs/search (#3319): the docs that match, the most matches first. sources are the sources it searched, each with its state: one that failed is named, and the results of the others still come.
 type DocsSearch struct {
 	Results []DocsSearchResult `json:"results"`
+
+	// With each in the request (#7079): the docs each word found alone, one list a word, in the order of the query's words. results is then empty.
+	Each []DocsSearchWord `json:"each,omitzero"`
 
 	Sources []DocsSource `json:"sources"`
 }
@@ -5519,6 +5635,9 @@ type DocsSearchRequest struct {
 	Sources []string `json:"sources,omitzero"`
 
 	Limit *int64 `json:"limit,omitzero"`
+
+	// true (#7079): search each word of query alone, in one read of each file, and give the docs of each word in each, at most limit a word. At most 8 words.
+	Each *bool `json:"each,omitzero"`
 }
 
 // A doc that docs/search found, with its matches (at most 5).
@@ -5526,6 +5645,13 @@ type DocsSearchResult struct {
 	Doc Doc `json:"doc"`
 
 	Matches []DocsMatch `json:"matches"`
+}
+
+// The docs that one word of a docs/search with each found (#7079), the most matches first.
+type DocsSearchWord struct {
+	Word string `json:"word"`
+
+	Results []DocsSearchResult `json:"results"`
 }
 
 // One docs connector in the Docs slot (#3307): its name in mcp.json, and what its one real search found.
@@ -6705,6 +6831,9 @@ type FolderSummary struct {
 	// Set when the organisation's policy caps this folder's helper limits (#998, #64): the lower number is used.
 	HelperLimitsSetBy *PolicySetBy `json:"helperLimitsSetBy,omitzero"`
 
+	// The project's shared session limits, once its project admission is on (#8321): these apply on every machine in the project, not the folder's helpers.mostRunning, mostNotArchived and mostQueued. A change to those in Settings changes these. Absent before, and while this machine has not read them.
+	ProjectLimits *ProjectAdmissionLimits `json:"projectLimits,omitzero"`
+
 	Folder Folder `json:"folder"`
 }
 
@@ -7092,7 +7221,7 @@ type ForgeImage struct {
 	Keep *bool `json:"keep,omitzero"`
 }
 
-// forge/image (#4009): the url of an image on a forge page. Only a forge's own image hosts (for GitHub: github.com's user-attachments and repo assets, and user-images, private-user-images, raw and avatars on githubusercontent.com), the hosts that the person allowed (imageHosts/list) and those in show are read; another host is the failure imageBlocked, with ImageBlocked as its data. A chosen host that is not at a public address is the failure imageNotPublic (#7139). show (#7138) is the exact hosts that the person accepts for this one read, at most 6, from the person's own clients only. The forge's token goes only to its own hosts, and to none after a hop through a host that the person chose.
+// forge/image (#4009): the url of an image on a forge page. Only a forge's own image hosts (for GitHub: github.com's user-attachments and repo assets, and user-images, private-user-images, raw and avatars on githubusercontent.com), the hosts that the person allowed (imageHosts/list) and those in show are read; another host is the failure imageBlocked, with ImageBlocked as its data. A chosen host that is not at a public address is the failure imageNotPublic (#7139). An image that is not there (404), is not a PNG, JPEG, GIF or WebP image, or is too big is the failure imageUnusable (#7276): reading it again does not help. show (#7138) is the exact hosts that the person accepts for this one read, at most 6, from the person's own clients only. The forge's token goes only to its own hosts, and to none after a hop through a host that the person chose.
 type ForgeImageRequest struct {
 	URL string `json:"url"`
 
@@ -8818,6 +8947,23 @@ type LineagePRCI struct {
 	GreenAt *Date `json:"greenAt,omitzero"`
 }
 
+// lineage/plan (#7074): the cost rollups and direct session links for the requested children, in request order.
+type LineagePlan struct {
+	Children []LineagePlanChild `json:"children"`
+}
+
+// The cost and direct session links of one child. The rollup names the child.
+type LineagePlanChild struct {
+	Cost LineageCostRollup `json:"cost"`
+
+	Links []LineageLink `json:"links"`
+}
+
+// lineage/plan (#7074): the issue nodes in an epic's plan, at most 500.
+type LineagePlanRequest struct {
+	Nodes []LineageNode `json:"nodes"`
+}
+
 // A node's title, state and labels from its connector (#3089), resolved and cached on the daemon so a lineage renderer shows "Fix flaky test" rather than its ref. state is open, closed or merged (a pull request's; an issue's is open or closed); absent when the connector does not say. labels is empty when it has none. Resolved for a GitHub or GitLab issue or pull request only; Linear and releases are not resolved yet.
 type LineageResolved struct {
 	Title string `json:"title"`
@@ -9325,6 +9471,22 @@ type LockSignature struct {
 	Sig Data `json:"sig"`
 }
 
+// What a forge last said is left of one of its rate limits, as its server's events/poll answer carried it (#6179). The budget is the account's: it falls for every machine and tool that uses the same account.
+type MCPAPIBudget struct {
+	// The limit's name as the forge says it (GitHub's core or graphql), or api when it says none.
+	Resource string `json:"resource"`
+
+	Limit int64 `json:"limit"`
+
+	Remaining int64 `json:"remaining"`
+
+	// When the forge fills it again; absent when it did not say.
+	ResetAt *Date `json:"resetAt,omitzero"`
+
+	// When the forge said it.
+	At Date `json:"at"`
+}
+
 type MCPAddAnswer struct {
 	Server *ManagedMCPServer `json:"server,omitzero"`
 
@@ -9679,6 +9841,9 @@ type MCPServer struct {
 }
 
 type MCPServerHealth struct {
+	// A forge server's rate limits, newest from its last events/poll answer (#6179); absent when it never said any.
+	Budgets []MCPAPIBudget `json:"budgets,omitzero"`
+
 	Name string `json:"name"`
 
 	Transport MCPTransportName `json:"transport"`
@@ -10068,6 +10233,12 @@ type MachineAnnounce struct {
 
 	Platform string `json:"platform"`
 
+	// Its operating system (#8195). Absent from an older host: the control plane reads it from platform.
+	Os *MachineOS `json:"os,omitzero"`
+
+	// Its CPU architecture (#8195), as os.
+	Arch *MachineArch `json:"arch,omitzero"`
+
 	Version string `json:"version"`
 
 	MachineID string `json:"machineID"`
@@ -10077,6 +10248,12 @@ type MachineAnnounce struct {
 	// What the machine does (#6609, #7314): agents, control or both, from its install. Absent means agents. A machine with control alone runs no agents: it keeps a link for the store copy and the handover, and the control plane opens no client's channel to it.
 	Roles []string `json:"roles,omitzero"`
 }
+
+// A machine's CPU architecture (#8195), as Go's GOARCH names it. aarch64 is arm64; x86_64, x86-64 and x64 are amd64.
+type MachineArch string
+
+const MachineArchArm64 MachineArch = "arm64"
+const MachineArchAmd64 MachineArch = "amd64"
 
 // machines/botKey through machine/machines (#3950): one of the person's machines gives the bot's key, sealed, to another of theirs (copy), or tells it to forget it (drop). Exactly one of them.
 type MachineBotKey struct {
@@ -10139,7 +10316,7 @@ type MachineConversation struct {
 	Conversation MessagesConversation `json:"conversation"`
 }
 
-// For each filter, how many machines have each of its values, among those every other filter lets through (so a chip says what picking it would show). A machine with no value for a filter is not counted in it.
+// For each filter, how many machines have each of its values, among those every other filter lets through (so a chip says what picking it would show). A machine with no value for a filter is not counted in it, except os and arch, which count it as unknown (#8195).
 type MachineCounts struct {
 	State map[string]int64 `json:"state"`
 
@@ -10148,6 +10325,9 @@ type MachineCounts struct {
 	Provider map[string]int64 `json:"provider"`
 
 	Os map[string]int64 `json:"os"`
+
+	// Absent from a control plane older than #8195.
+	Arch map[string]int64 `json:"arch,omitzero"`
 
 	Version map[string]int64 `json:"version"`
 }
@@ -10305,6 +10485,12 @@ type MachineGroup struct {
 	Members []MachineGroupMember `json:"members"`
 
 	Next *string `json:"next,omitzero"`
+
+	// machineGroups/get (#8128): every member's install state, counted by the control plane, not only the page's.
+	InstallCounts *MachineGroupInstallCounts `json:"installCounts,omitzero"`
+
+	// machineGroups/get (#8128): how many members the filter matched, of all pages.
+	Matched *int64 `json:"matched,omitzero"`
 }
 
 type MachineGroupApproveInstall struct {
@@ -10343,12 +10529,17 @@ type MachineGroupDiscovery struct {
 	More *int64 `json:"more,omitzero"`
 }
 
+// A group's page of members (#8128): with install, only the members in that install state; with search, only those whose name has it (any case). The control plane filters before it pages, and its answer counts every member's install state.
 type MachineGroupGet struct {
 	ID string `json:"id"`
 
 	Cursor *string `json:"cursor,omitzero"`
 
 	Limit *int64 `json:"limit,omitzero"`
+
+	Install *MachineGroupInstallState `json:"install,omitzero"`
+
+	Search *string `json:"search,omitzero"`
 }
 
 type MachineGroupHistory struct {
@@ -10388,6 +10579,27 @@ type MachineGroupInstallApproval struct {
 
 	SSH MachineGroupSSH `json:"ssh"`
 }
+
+type MachineGroupInstallCounts struct {
+	Installed int64 `json:"installed"`
+
+	Installing int64 `json:"installing"`
+
+	Queued int64 `json:"queued"`
+
+	Failed int64 `json:"failed"`
+
+	Waiting int64 `json:"waiting"`
+}
+
+// A member's install state, as a group's page counts and filters it (#8128): installed (a machine, ours or linked), installing, queued (running, approved, its install waits), failed (after its tries), waiting (for approval, an address or the member to run).
+type MachineGroupInstallState string
+
+const MachineGroupInstallStateInstalled MachineGroupInstallState = "installed"
+const MachineGroupInstallStateInstalling MachineGroupInstallState = "installing"
+const MachineGroupInstallStateQueued MachineGroupInstallState = "queued"
+const MachineGroupInstallStateFailed MachineGroupInstallState = "failed"
+const MachineGroupInstallStateWaiting MachineGroupInstallState = "waiting"
 
 type MachineGroupLinkMember struct {
 	ID string `json:"id"`
@@ -10520,6 +10732,12 @@ type MachineHello struct {
 
 	Platform string `json:"platform"`
 
+	// Its operating system (#8195). Absent from an older host: the control plane reads it from platform.
+	Os *MachineOS `json:"os,omitzero"`
+
+	// Its CPU architecture (#8195), as os.
+	Arch *MachineArch `json:"arch,omitzero"`
+
 	MachineID string `json:"machineID"`
 
 	Name *string `json:"name,omitzero"`
@@ -10534,6 +10752,9 @@ type MachineHello struct {
 
 	// Where this machine's own control plane serves, when its install gave it the control role (agentsd install --control, #6610, #7313). Absent when it has none, and from an older host.
 	Control *MachineControlAddress `json:"control,omitzero"`
+
+	// The public half of the key this machine's own ssh signs in with (~/.ssh/id_ed25519.pub and the like), one OpenSSH line, so a machine group's pool template can let it in for member installs (#8093). Absent when it has none, and from an older host.
+	SshPublicKey *string `json:"sshPublicKey,omitzero"`
 }
 
 // The control plane's answer to machine/hello (#4100): what it can do, so the host asks only what it answers, such as machine/accounts with machine.accounts/1. An older control plane answers {}: no list, so the host asks it nothing new.
@@ -10614,6 +10835,12 @@ type MachineJoinAsk struct {
 	Name string `json:"name"`
 
 	Platform string `json:"platform"`
+
+	// Its operating system (#8195). Absent from an older host: the control plane reads it from platform.
+	Os *MachineOS `json:"os,omitzero"`
+
+	// Its CPU architecture (#8195), as os.
+	Arch *MachineArch `json:"arch,omitzero"`
 
 	Version *string `json:"version,omitzero"`
 
@@ -10724,7 +10951,7 @@ type MachineList struct {
 	Counts MachineCounts `json:"counts"`
 }
 
-// machines/list (#5283): what to show, as the Machines page asks for it. Every field is optional; with none, the answer is the plain array of up to 200 machines, as before. `query` matches a name, id or label, any case. `state`, `provider`, `os` and `version` each match one value; `labels` matches a machine that has every one. `sort` is name (the default), state, lastSeen (latest first) or version. `limit` is 1 to 200 (default 200); `cursor` is the previous answer's `next`.
+// machines/list (#5283): what to show, as the Machines page asks for it. Every field is optional; with none, the answer is the plain array of up to 200 machines, as before. `query` matches a name, id or label, any case. `state`, `provider`, `os`, `arch` and `version` each match one value; `labels` matches a machine that has every one. `os` is darwin, linux or windows (macos is darwin), `arch` arm64 or amd64; unknown matches a machine whose value is not known (#8195). `sort` is name (the default), state, lastSeen (latest first), version, os, arch or provider; unknown and none sort last. `limit` is 1 to 200 (default 200); `cursor` is the previous answer's `next`.
 type MachineListQuery struct {
 	Group *string `json:"group,omitzero"`
 
@@ -10739,6 +10966,8 @@ type MachineListQuery struct {
 	Provider *string `json:"provider,omitzero"`
 
 	Os *string `json:"os,omitzero"`
+
+	Arch *string `json:"arch,omitzero"`
 
 	Version *string `json:"version,omitzero"`
 
@@ -10757,6 +10986,13 @@ type MachineMessagesError struct {
 
 	Error MessagesError `json:"error"`
 }
+
+// A machine's operating system (#8195), as Go's GOOS names it. On input macos is accepted as darwin.
+type MachineOS string
+
+const MachineOSDarwin MachineOS = "darwin"
+const MachineOSLinux MachineOS = "linux"
+const MachineOSWindows MachineOS = "windows"
 
 // machines/setMachineOptions. stopWhenIdleMinutes 0 turns it off.
 type MachineOptions struct {
@@ -14595,6 +14831,9 @@ type ProviderSummary struct {
 
 	// It is connected with OAuth (#6072), not a pasted token: whose account, and whether the connection still works. Absent for a pasted token.
 	Oauth *ProviderOAuth `json:"oauth,omitzero"`
+
+	// The ssh public key of the machine that carries it, as that machine said in its last hello (#8093): its machine groups' member installs sign in with it, so the pool template must let it in. Absent when that machine has no key, and from an older machine or control plane.
+	MachineSSHPublicKey *string `json:"machineSSHPublicKey,omitzero"`
 }
 
 // providers/deleteWorkspace (#4610): one of a provider's workspaces that no machine is linked to.
@@ -19664,6 +19903,15 @@ const WeekdayThu Weekday = "thu"
 const WeekdayFri Weekday = "fri"
 const WeekdaySat Weekday = "sat"
 
+// work/confirm-lead (#8108), Confirm existing lead: make session the target's one lead, the lead it has or a session that claims it. The other claims leave the target's record; their sessions and work stay as they are. folder is a folder on this machine: its project (else the folder) is the scope.
+type WorkConfirmLeadRequest struct {
+	Target LeadTarget `json:"target"`
+
+	Folder URL `json:"folder"`
+
+	Session UUID `json:"session"`
+}
+
 type WorkGoalStatus string
 
 const WorkGoalStatusNoIssues WorkGoalStatus = "noIssues"
@@ -19736,11 +19984,32 @@ type WorkLaneBoard struct {
 	Lanes []WorkLaneColumn `json:"lanes"`
 
 	Resolving bool `json:"resolving"`
+
+	// The request asked for leads and the project's leads could not be read now (#8106): no column or issue has one.
+	LeadsUnavailable *bool `json:"leadsUnavailable,omitzero"`
 }
 
 type WorkLaneBoardRequest struct {
 	// The project id.
 	Project string `json:"project"`
+
+	// Only this lane's column (#8106), by its lineage ref. Absent: every lane of the project.
+	Lane *string `json:"lane,omitzero"`
+
+	// Page each column's member issues (#8106): this page, from 1, in the lane's order with the ref as the last tie-break. Absent: every member, as before.
+	Page *int64 `json:"page,omitzero"`
+
+	// The members on a page (#8106): 50 when absent, at most 100.
+	PageSize *int64 `json:"pageSize,omitzero"`
+
+	// The column's membership from the caller's last page (#8106): when the members changed since, the answer is page 1 again, with restarted.
+	Membership *string `json:"membership,omitzero"`
+
+	// Issue refs to check against the full membership of each lane, keyed by lane ref.
+	CheckMembers map[string][]string `json:"checkMembers,omitzero"`
+
+	// Join the column and each member issue on the page to its live lead, and give the folder a lead starts in (#8106): one read of the project's leads, no forge call.
+	Leads *bool `json:"leads,omitzero"`
 }
 
 type WorkLaneColumn struct {
@@ -19763,6 +20032,17 @@ type WorkLaneColumn struct {
 
 	// The lane's document as Docs names it (`<forge>:doc:<repo>#<path>`, #8175): a relative link in its Markdown is read against the path after `#`. Absent when the host could not read the document.
 	DocRef *string `json:"docRef,omitzero"`
+
+	// The lane's live lead, when the request asked for leads (#8106).
+	Lead *WorkLead `json:"lead,omitzero"`
+
+	// A folder on this machine in the lane's repo, where work/start-lead starts the lane's and its issues' leads, when the request asked for leads (#8106).
+	Folder *URL `json:"folder,omitzero"`
+
+	Page *WorkLanePage `json:"page,omitzero"`
+
+	// Checked issue refs that no longer match this lane, including an empty list when all still match.
+	MissingMembers []string `json:"missingMembers,omitzero"`
 }
 
 type WorkLaneIssue struct {
@@ -19783,12 +20063,28 @@ type WorkLaneIssue struct {
 
 	// The sessions on this machine that are not archived and work on the issue or are labelled with it, as forge/next counts it taken (#8027). Absent when none.
 	Sessions []WorkLaneSession `json:"sessions,omitzero"`
+
+	// The issue's live lead, when the request asked for leads (#8106).
+	Lead *WorkLead `json:"lead,omitzero"`
 }
 
 type WorkLaneName struct {
 	Ref string `json:"ref"`
 
 	Title string `json:"title"`
+}
+
+// A column's page of member issues (#8106). page is the page given, from 1; total is every member; membership names the members now, to send back with the next page; restarted says the members changed since the caller's membership, so this is page 1.
+type WorkLanePage struct {
+	Page int64 `json:"page"`
+
+	PageSize int64 `json:"pageSize"`
+
+	Total int64 `json:"total"`
+
+	Membership string `json:"membership"`
+
+	Restarted *bool `json:"restarted,omitzero"`
 }
 
 // A session on an issue of Goals or Lanes (#8027): its id, title and state.
@@ -19815,12 +20111,29 @@ type WorkLead struct {
 	UpdatedAt Date `json:"updatedAt"`
 }
 
-// work/lead's answer (#8105): the target's lead, or none when the target has none or only an ended one more than 90 days old.
+// work/lead's answer (#8105, #8108): the target's lead, or none when the target has none or only an ended one more than 90 days old. autopilot says Autopilot may start and restart this issue's lead: the person chose it (work/set-issue-lead-autopilot), or the old Autopilot's open work was brought in at the cutover; a start by hand needs no such choice. conflicts are other sessions that claim the target, found when the old leads were brought in: the target takes no new start until a person confirms one lead (work/confirm-lead); both sessions and their work stay. cutover says every machine of the scope brought its old leads in, so every start goes through the target records; until then waitingFor names the machines not yet heard from, and a start is deferred.
 type WorkLeadAnswer struct {
 	Lead *WorkLead `json:"lead,omitzero"`
+
+	Autopilot *bool `json:"autopilot,omitzero"`
+
+	Conflicts []WorkLeadClaim `json:"conflicts,omitzero"`
+
+	Cutover *bool `json:"cutover,omitzero"`
+
+	WaitingFor []string `json:"waitingFor,omitzero"`
 }
 
-// Why work/start-lead started nothing (#8105). full: the scope has its 2,000 lead records, and the current leads stay; closed: the target is closed, deleted or not there; unavailable: the scope's authority (the control plane, for a project joined to one) cannot be reached now, so the start is deferred: nothing was reserved, and the same call again (the same request ID) may start it; invalid: the call is not one that can start a lead.
+// A session that claims a target it does not lead (#8108): an old lead session brought in when the target had another lead already. machine is the machine it is on.
+type WorkLeadClaim struct {
+	Session UUID `json:"session"`
+
+	Machine string `json:"machine"`
+
+	State WorkLeadState `json:"state"`
+}
+
+// Why work/start-lead started nothing (#8105). full: the scope has its 2,000 lead records, and the current leads stay; closed: the target is closed, deleted or not there; unavailable: the scope's authority (the control plane, for a project joined to one) cannot be reached now, so the start is deferred: nothing was reserved, and the same call again (the same request ID) may start it; invalid: the call is not one that can start a lead; deferred (#8108): a machine of the project has not brought its old leads in yet, so a start could make a second lead, and nothing was reserved; conflict (#8108): two sessions claim the target, and a person confirms one with work/confirm-lead first.
 type WorkLeadRefusal struct {
 	Code string `json:"code"`
 
@@ -19875,6 +20188,15 @@ type WorkReport struct {
 	At Date `json:"at"`
 
 	Block *Block `json:"block,omitzero"`
+}
+
+// work/set-issue-lead-autopilot (#8108): the person's choice whether Autopilot may start and restart this issue's lead in the background. A label never makes this choice, and a start by hand needs none. target is an issue. folder is a folder on this machine: its project (else the folder) is the scope.
+type WorkSetIssueLeadAutopilotRequest struct {
+	Target LeadTarget `json:"target"`
+
+	Folder URL `json:"folder"`
+
+	Autopilot bool `json:"autopilot"`
 }
 
 // work/start-lead's answer (#8105): the target's lead (started says this call made it; a lead already there or queued, from any start path or any folder of the project, comes back with started false), or why nothing started.

@@ -92,7 +92,10 @@ type userScopeState struct {
 	personMu    sync.Mutex
 	userScopeMu sync.Mutex
 	userMark    *userSettingsSyncState
-	personTZ    atomic.Pointer[string]
+	// userMarkUnread is a sync state that was there and did not read (#8298): what the person
+	// set for each secret is not known until the next delivery.
+	userMarkUnread bool
+	personTZ       atomic.Pointer[string]
 }
 
 // agentConfigName is a persona's or a skill's name, as one folder or file name.
@@ -107,6 +110,10 @@ func (d *Daemon) userMarkLocked() userSettingsSyncState {
 	if d.userMark == nil {
 		var m userSettingsSyncState
 		b, err := os.ReadFile(d.userSettingsSyncPath())
+		if err != nil && !errors.Is(err, os.ErrNotExist) {
+			log.Printf("user settings: could not read the sync state: %v", err)
+			d.userMarkUnread = true
+		}
 		if err != nil {
 			// Read the old metadata once, so its secret names and files survive the upgrade.
 			b, _ = os.ReadFile(filepath.Join(d.Store.Loc.Root, "from-control-plane.json"))
@@ -114,6 +121,7 @@ func (d *Daemon) userMarkLocked() userSettingsSyncState {
 		if len(b) > 0 {
 			if err := json.Unmarshal(b, &m); err != nil {
 				log.Printf("user settings: could not read the sync state: %v", err)
+				d.userMarkUnread = true
 			}
 		}
 		d.userMark = &m
@@ -209,6 +217,7 @@ func (d *Daemon) ApplyUserSettings(u wire.MachineUserSettings) error {
 		_ = os.Remove(filepath.Join(d.Store.Loc.Root, "from-control-plane.json"))
 	}
 	d.userMark = &mark
+	d.userMarkUnread = false
 	zone := mark.TimeZone
 	d.personTZ.Store(&zone)
 	log.Printf("user settings synced from the control plane: %d secrets", len(mark.Secrets))

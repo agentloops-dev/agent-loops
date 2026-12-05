@@ -1,5 +1,16 @@
 // The time in a session row's corner (#341) and the line at a quiet chat's foot (#1564):
 // ActivityWords (Model/ActivityWords.swift), ported by hand and held to Fixtures/web/activity/.
+import type { Agent } from "../protocol/generated";
+import { fromWireDate } from "../protocol/dates";
+
+/**
+ * When a session last did anything: the one moment its row's corner (shortAgo) and its chat's
+ * foot (quietLine) both say, so the two never disagree (#8545). The agent's own record, not the
+ * last entry of a transcript page, which only the open chat has. ActivityWords.lastActivity.
+ */
+export function lastActivity(agent: Pick<Agent, "lastActivityAt">): Date {
+  return fromWireDate(agent.lastActivityAt);
+}
 
 /** "5m", "3h", "2d": when it last did anything, in the corner of the row. */
 export function shortAgo(date: Date, now = new Date()): string {
@@ -38,6 +49,12 @@ function ago(minutes: number): string {
   const hours = Math.floor(minutes / 60);
   const [count, unit] = hours < 1 ? [minutes, "minute"] : hours < 24 ? [hours, "hour"] : [Math.floor(hours / 24), "day"];
   return count === 1 ? `1 ${unit} ago` : `${count} ${unit}s ago`;
+}
+
+/** "12 minutes ago", "just now" under a minute: a time ago in the largest unit (#8447). */
+export function agoWords(date: Date, now = new Date()): string {
+  const minutes = Math.max(0, Math.floor((now.getTime() - date.getTime()) / 60_000));
+  return minutes < 1 ? "just now" : ago(minutes);
 }
 
 /**

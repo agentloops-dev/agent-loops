@@ -3,7 +3,6 @@
 import { test, mock } from "node:test";
 import assert from "node:assert/strict";
 import { load } from "./load.mjs";
-import { flakyUnderLoad } from "./flaky.mjs";
 
 const w = await load("test/wire.ts");
 const wait = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
@@ -11,7 +10,7 @@ const wait = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 // millisecond at a time, each one's promises settled before the next. A test settles after a
 // drop too: the socket closes in a microtask, and the retry's wait starts from then.
 const settle = async () => { for (let i = 0; i < 10; i++) await new Promise((resolve) => setImmediate(resolve)); };
-const advance = async (ms) => { for (let i = 0; i < ms; i++) { mock.timers.tick(1); await settle(); } };
+const advance = async (ms, timers = mock.timers) => { for (let i = 0; i < ms; i++) { timers.tick(1); await settle(); } };
 
 /** Sockets the link opens, each driven by the test. */
 function sockets() {
@@ -337,21 +336,38 @@ test("control/cutOff then 4403 is a suspension whatever the reason says", async 
   l.stop();
 });
 
-test("refused as suspended keeps the key, stays suspended, and opens once it is let back", { skip: flakyUnderLoad("#8176") }, async () => {
+test("refused as suspended keeps the key, stays suspended, and opens once it is let back", async (t) => {
   const net = sockets();
   const keys = paired();
+  const key = keys.record;
+  const states = [];
   let refusals = 2;
-  const l = link(keys, net, { suspendedRetry: 10, authenticate: async () => {
+  const suspendedRetry = 10;
+  const l = link(keys, net, { suspendedRetry, authenticate: async () => {
     if (refusals-- > 0) throw new w.Refused("suspended");
     return { name: "test" };
   } });
-  const states = await opened(l);
-  await wait(60);
-  // Connecting is not said again while it is suspended: the page stays as it is.
-  assert.deepEqual(states, ["connecting", "suspended", "open"]);
-  assert.notEqual(keys.record, null);
-  assert.equal(net.made.length, 3);
-  l.stop();
+  l.onState((state) => states.push(state.kind));
+  t.mock.timers.enable({ apis: ["setTimeout", "setInterval", "Date"] });
+  try {
+    l.start();
+    await settle();
+    assert.deepEqual(states, ["connecting", "suspended"]);
+    assert.equal(keys.record, key);
+    assert.equal(net.made.length, 1);
+
+    await advance(suspendedRetry, t.mock.timers);
+    assert.deepEqual(states, ["connecting", "suspended"]);
+    assert.equal(keys.record, key);
+    assert.equal(net.made.length, 2);
+
+    await advance(suspendedRetry, t.mock.timers);
+    assert.deepEqual(states, ["connecting", "suspended", "open"]);
+    assert.equal(keys.record, key);
+    assert.equal(net.made.length, 3);
+  } finally {
+    l.stop();
+  }
 });
 
 test("refused as crowded is down, says so, keeps the key, and opens once a tab closes (#2194)", async () => {

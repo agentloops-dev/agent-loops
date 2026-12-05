@@ -115,6 +115,9 @@ func (w Workspace) JSON() map[string]any {
 	return o
 }
 
+// DataDirEnv sets the provider data folder independently of the working directory.
+const DataDirEnv = "WORKSPACE_COMMANDS_DATA_DIR"
+
 // Provider is the provider's state: only what a start or stop left, for workspaces nothing
 // else can ask. It keeps nothing on disk. A workspace with no way to ask its state (no
 // status command, no listing) is as its last start or stop left it while the server runs,
@@ -129,8 +132,8 @@ type Provider struct {
 	// os.LookupEnv when nil.
 	Fetch Fetcher
 	Env   Environment
-	// Folder is where it keeps what it makes for itself, such as the Dragon Rider ssh key of
-	// a DigitalOcean provider (#6073): the folder it was started in. None keeps nothing.
+	// Folder holds the provider’s local data, such as its DigitalOcean SSH key.
+	// An empty folder disables local key creation.
 	Folder string
 	// google keeps Google Cloud's access tokens until they end.
 	google googleTokens

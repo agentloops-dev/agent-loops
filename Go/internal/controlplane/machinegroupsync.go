@@ -195,7 +195,7 @@ func (m *Methods) refreshMachineGroup(ctx context.Context, id, person string) (w
 	if now, err := m.s.machineGroups.Get(ctx, id); err == nil && now != nil {
 		listed = now
 	}
-	return machineGroupPage(listed.MachineGroup, nil, nil)
+	return machineGroupPage(listed.MachineGroup, nil, nil, machineGroupFilter{})
 }
 
 // machineGroupHistory is machineGroups/history: the provider's own scaling events, read
@@ -290,8 +290,8 @@ type groupPlan struct {
 // was and says why in listProblem. others is every group as the caller read it, or nil to
 // read them here; a retry after a change reads them again.
 func (s *Service) syncMachineGroup(ctx context.Context, id string, pools []wire.ProviderMachineGroup, poolsErr error, others []records.MachineGroupRecord) (*records.MachineGroupRecord, error) {
-	s.groupSync.Lock()
-	defer s.groupSync.Unlock()
+	s.groupList.Lock()
+	defer s.groupList.Unlock()
 	group, err := s.machineGroups.Get(ctx, id)
 	if err != nil || group == nil {
 		return nil, err
@@ -308,14 +308,14 @@ func (s *Service) syncMachineGroup(ctx context.Context, id string, pools []wire.
 			members, listErr = s.listMembers(ctx, group.Owner, group.Provider, group.ProviderGroup)
 		}
 	}
+	s.groupSync.Lock()
+	defer s.groupSync.Unlock()
 	now := s.now()
-	// A person's change (a name, an environment) can land while the list runs: the list is
-	// laid over the group as it is then.
+	// The owner and provider pool are fixed. Read the group again to keep any changes
+	// made while the provider listed its members.
 	for attempt := 0; ; attempt++ {
-		if attempt > 0 {
-			if group, err = s.machineGroups.Get(ctx, id); err != nil || group == nil {
-				return nil, err
-			}
+		if group, err = s.machineGroups.Get(ctx, id); err != nil || group == nil {
+			return nil, err
 		}
 		var plan groupPlan
 		if listErr != nil {
@@ -561,7 +561,7 @@ func (m *Methods) linkMachineGroupMember(ctx context.Context, request wire.Machi
 	m.s.applyGroupPlan(ctx, *saved, groupPlan{link: []groupLink{{machine: host.ID, member: request.Member}}})
 	m.s.announce("machineGroupMemberLinked", saved.ID, person)
 	m.s.machineGroupChanged(*saved)
-	return machineGroupPage(saved.MachineGroup, nil, nil)
+	return machineGroupPage(saved.MachineGroup, nil, nil, machineGroupFilter{})
 }
 
 // removeMachineGroup is machineGroups/remove: Agent Loops stops listing the pool. Its

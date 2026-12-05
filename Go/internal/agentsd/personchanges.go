@@ -5,6 +5,7 @@ import (
 	"log"
 	"path/filepath"
 	"strings"
+	"time"
 
 	"github.com/agentloops-dev/agent-loops/Go/internal/agentsd/store"
 	"github.com/agentloops-dev/agent-loops/Go/wire"
@@ -37,7 +38,7 @@ func personChangeWaitWords(r wire.RequestSecretUse, id wire.UUID) string {
 		what, call = "approving the connector "+r.Name, "manage_connectors approve"
 	}
 	return "Nothing was changed yet: " + what + " in " + r.Place + " is the person's choice, and they have not answered yet. " +
-		"Wait with wait_for_event, where: {\"request\": \"" + string(id) + "\"}, then call " + call + " again."
+		requestWaitWords(id) + ". Then call " + call + " again."
 }
 
 // errPersonChangeDenied is a change a person denied, or whose request was dropped.
@@ -166,16 +167,7 @@ func (d *Daemon) manageConnectors(caller wire.UUID, args map[string]json.RawMess
 		}
 		lines := []string{}
 		for _, s := range list.Servers {
-			line := "- " + s.Name + ": " + s.Summary
-			if s.Approval.Waiting != nil {
-				line += " [waiting for the person's approval]"
-			} else {
-				line += " [approved]"
-			}
-			if len(s.MissingSecrets) > 0 {
-				line += " [this machine has no secret " + strings.Join(s.MissingSecrets, ", ") + "]"
-			}
-			lines = append(lines, line)
+			lines = append(lines, d.connectorLine(folder, s))
 		}
 		return strings.Join(lines, "\n"), nil
 	case "approve":
@@ -203,6 +195,24 @@ func (d *Daemon) manageConnectors(caller wire.UUID, args map[string]json.RawMess
 		return "", errPersonChangeDenied{ask}
 	}
 	return "", Invalid("Nothing was done: `action` has to be list or approve.")
+}
+
+// connectorLine is one server's line in manage_connectors list: its summary, its approval,
+// the secrets this machine lacks and, for a forge, its API budgets (#6179).
+func (d *Daemon) connectorLine(folder string, s wire.FolderMCPServer) string {
+	line := "- " + s.Name + ": " + s.Summary
+	if s.Approval.Waiting != nil {
+		line += " [waiting for the person's approval]"
+	} else {
+		line += " [approved]"
+	}
+	if len(s.MissingSecrets) > 0 {
+		line += " [this machine has no secret " + strings.Join(s.MissingSecrets, ", ") + "]"
+	}
+	for _, b := range d.mcpBudgets(folder, s.Name) {
+		line += " [API budget " + mcpBudgetWords(b, time.Now()) + "]"
+	}
+	return line
 }
 
 // enableForPerson is manage_workflows enable of a workflow that is the person's to turn on:

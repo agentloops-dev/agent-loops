@@ -370,6 +370,31 @@
       }
     },
     {
+      "name": "lineage/plan",
+      "x-capability": "lineage/1",
+      "tags": [
+        {
+          "name": "web"
+        }
+      ],
+      "paramStructure": "by-name",
+      "params": [
+        {
+          "name": "params",
+          "required": true,
+          "schema": {
+            "$ref": "schema/lineage.schema.json#/definitions/LineagePlanRequest"
+          }
+        }
+      ],
+      "result": {
+        "name": "result",
+        "schema": {
+          "$ref": "schema/lineage.schema.json#/definitions/LineagePlan"
+        }
+      }
+    },
+    {
       "name": "lineage/sessions",
       "x-capability": "lineage.sessions/1",
       "tags": [
@@ -1204,6 +1229,31 @@
       }
     },
     {
+      "name": "work/confirm-lead",
+      "x-capability": "work.lead-migration/1",
+      "tags": [
+        {
+          "name": "web"
+        }
+      ],
+      "paramStructure": "by-name",
+      "params": [
+        {
+          "name": "params",
+          "required": true,
+          "schema": {
+            "$ref": "schema/reports.schema.json#/definitions/WorkConfirmLeadRequest"
+          }
+        }
+      ],
+      "result": {
+        "name": "result",
+        "schema": {
+          "$ref": "schema/reports.schema.json#/definitions/WorkLeadAnswer"
+        }
+      }
+    },
+    {
       "name": "work/goal-strip",
       "x-capability": "work.goal-strip/1",
       "tags": [
@@ -1256,6 +1306,11 @@
     {
       "name": "work/lead",
       "x-capability": "work.lead-targets/1",
+      "tags": [
+        {
+          "name": "web"
+        }
+      ],
       "paramStructure": "by-name",
       "params": [
         {
@@ -1274,8 +1329,38 @@
       }
     },
     {
+      "name": "work/set-issue-lead-autopilot",
+      "x-capability": "work.lead-migration/1",
+      "tags": [
+        {
+          "name": "web"
+        }
+      ],
+      "paramStructure": "by-name",
+      "params": [
+        {
+          "name": "params",
+          "required": true,
+          "schema": {
+            "$ref": "schema/reports.schema.json#/definitions/WorkSetIssueLeadAutopilotRequest"
+          }
+        }
+      ],
+      "result": {
+        "name": "result",
+        "schema": {
+          "$ref": "schema/reports.schema.json#/definitions/WorkLeadAnswer"
+        }
+      }
+    },
+    {
       "name": "work/start-lead",
       "x-capability": "work.lead-targets/1",
+      "tags": [
+        {
+          "name": "web"
+        }
+      ],
       "paramStructure": "by-name",
       "params": [
         {
