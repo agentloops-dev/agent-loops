@@ -844,6 +844,9 @@ func eventPRURL(e wire.Event) string {
 // pr.commented (lineageapproval.go).
 func (d *Daemon) lineageEvent(e wire.Event) {
 	switch e.Name {
+	case "issue.closed":
+		d.noteIssueClosed(e)
+		return
 	case "checks.failed", "checks.passed", "run.completed":
 		d.lineageCIEvent(e)
 		// A run finished: the build timings read it soon (#5177).

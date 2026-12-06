@@ -859,6 +859,7 @@ var CallReportsDeleteView = Method[ReportViewID, ReportViews]{"reports/deleteVie
 var CallReportsExport = Method[ReportQuery, ReportExport]{"reports/export"}
 var CallReportsFeaturesAll = Method[Empty, FeatureUsageAll]{"reports/featuresAll"}
 var CallReportsNodes = Method[ReportNodesQuery, ReportNodes]{"reports/nodes"}
+var CallReportsOutput = Method[OutputQuery, OutputReport]{"reports/output"}
 var CallReportsPolicy = Method[Empty, ReportPolicy]{"reports/policy"}
 var CallReportsSaveView = Method[ReportView, ReportViews]{"reports/saveView"}
 var CallReportsScopes = Method[Empty, ReportScopes]{"reports/scopes"}

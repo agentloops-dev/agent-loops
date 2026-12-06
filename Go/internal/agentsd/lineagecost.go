@@ -388,6 +388,44 @@ func (d *Daemon) noteCostLocked(n wire.LineageNode, at time.Time, change func(*w
 	f.Unsent[k] = f.Seq
 }
 
+// noteIssueClosed updates only issues the machine already tracks. Use the forge's time so
+// a poll after midnight cannot move a close to another day.
+func (d *Daemon) noteIssueClosed(e wire.Event) {
+	if e.Subject == nil || e.Subject.Type != "issue" || e.Time == nil {
+		return
+	}
+	closed := forgeDateOptional(*e.Time)
+	if closed == nil {
+		return
+	}
+	d.lineageDo(func() {
+		d.workMu.Lock()
+		defer d.workMu.Unlock()
+		node := d.lineage().Canon(lineage.NodeOf(lineage.KindIssue, *e.Subject))
+		existing, ok := d.costLedgerLocked().Nodes[costKey(node)]
+		if !ok {
+			return
+		}
+		d.resolveMu.Lock()
+		cached := d.resolveCache[node]
+		if cached.ok {
+			cached.resolved.State, cached.resolved.ClosedAt = new("closed"), closed
+			d.resolveCache[node] = cached
+		}
+		d.resolveMu.Unlock()
+		resolved := wire.LineageResolved{}
+		if existing.Resolved != nil {
+			resolved = *existing.Resolved
+		}
+		if resolved.ClosedAt != nil && *resolved.ClosedAt >= *closed {
+			return
+		}
+		resolved.State, resolved.ClosedAt = new("closed"), closed
+		d.noteCostLocked(node, nowFunc(), func(c *wire.LineageCostNode) { c.Resolved = &resolved })
+		d.costChangedLocked()
+	})
+}
+
 // notePROutcome keeps how a PR ended, and counts its failed CI rounds.
 func (d *Daemon) notePROutcome(pr wire.LineageNode, event, title string) {
 	d.workMu.Lock()
@@ -514,6 +552,9 @@ func (d *Daemon) refreshCostResolvedLocked() {
 		}
 		before := c
 		r := e.resolved
+		if c.Resolved != nil && deref(c.Resolved.State) == deref(r.State) && r.ClosedAt == nil {
+			r.ClosedAt = c.Resolved.ClosedAt
+		}
 		c.Resolved = &r
 		if c.Node.Kind == lineage.KindIssue {
 			keep := func(have **string, v string) {
