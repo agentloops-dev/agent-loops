@@ -233,12 +233,11 @@ struct FilesPane: View {
                                  set: { allowed in
                                      if allowed { state.scriptsAllowed.insert(path) } else { state.scriptsAllowed.remove(path) }
                                  })) {
-                Label("Allow scripts", icon: "curlybraces")
-                    .labelStyle(.iconOnly)
+                Text("Scripts")
             }
-            .toggleStyle(.button)
-            .buttonStyle(.borderless)
+            .toggleStyle(.switch)
             .controlSize(.small)
+            .accessibilityLabel("Allow scripts")
             .help(state.scriptsAllowed.contains(path)
                   ? "Scripts run on this page, with no network. Click to stop them."
                   : "Scripts are off on this page. Click to let them run, with no network.")
