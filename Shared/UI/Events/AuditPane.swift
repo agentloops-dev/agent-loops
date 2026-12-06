@@ -16,6 +16,8 @@ struct AuditPane: View {
 
     @State private var list: DaemonAPI.AuditList?
     @State private var problem: String?
+    @State private var actionProblem: String?
+    @State private var readOlderFailed = false
     @State private var export: ExportFile?
     /// For an admin: the people to narrow the entries to, and whose are shown ("" for everyone).
     @State private var people: [DaemonAPI.PersonRow] = []
@@ -29,7 +31,17 @@ struct AuditPane: View {
     var body: some View {
         List {
             if let problem {
-                Text(problem).appText(.supporting).foregroundStyle(.secondary).paperListRow()
+                PaneBanner(tone: .failure, problem) {
+                    Button("Try Again") {
+                        Task {
+                            if readOlderFailed { await loadOlder() } else { await load() }
+                        }
+                    }
+                }
+                .paperListRow()
+            }
+            if let actionProblem {
+                PaneBanner(tone: .failure, actionProblem).paperListRow()
             }
             if let list {
                 Section {
@@ -52,7 +64,7 @@ struct AuditPane: View {
                         .paperListRow()
                 }
             } else if problem == nil {
-                Text("Loading…").appText(.supporting).foregroundStyle(.secondary).paperListRow()
+                WorkPlaceholderRows().paperListRow()
             }
         }
         #if os(iOS)
@@ -63,7 +75,7 @@ struct AuditPane: View {
         .task(id: Ask(user: user, connected: control != nil)) { await load() }
         .fileExporter(isPresented: $isExporting, document: export, contentType: export?.type ?? AuditFile.type,
                       defaultFilename: export?.name) { result in
-            if case .failure(let error) = result { problem = "Not exported: \(error.localizedDescription)" }
+            if case .failure(let error) = result { actionProblem = "Not exported: \(error.localizedDescription)" }
         }
     }
 
@@ -139,6 +151,7 @@ struct AuditPane: View {
     // MARK: Asking
 
     private func load() async {
+        readOlderFailed = false
         guard let control else {
             problem = "The control plane can’t be reached."
             return
@@ -167,23 +180,28 @@ struct AuditPane: View {
             next.entries += older.entries.filter { !seen.contains($0.id) }
             next.more = older.more
             list = next
+            problem = nil
+            readOlderFailed = false
         } catch {
+            readOlderFailed = true
             problem = Self.sentence(error)
         }
     }
 
     private func setDays(_ days: Int) async {
         guard let control else { return }
+        actionProblem = nil
         do {
             _ = try await control.call(DaemonAPI.Method.controlSetAuditDays, DaemonAPI.AuditDays(days: days))
             await load()
         } catch {
-            problem = Self.sentence(error)
+            actionProblem = Self.sentence(error)
         }
     }
 
     private func exportAll(csv: Bool) async {
         guard let control else { return }
+        actionProblem = nil
         do {
             let got = try await control.call(DaemonAPI.Method.auditExport, query(),
                                              returning: DaemonAPI.AuditExport.self)
@@ -191,7 +209,7 @@ struct AuditPane: View {
                                 format: csv ? .csv : .jsonl, name: AuditWords.exportName(csv: csv))
             isExporting = true
         } catch {
-            problem = Self.sentence(error)
+            actionProblem = Self.sentence(error)
         }
     }
 

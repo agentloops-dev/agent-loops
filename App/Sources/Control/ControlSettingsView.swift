@@ -37,7 +37,9 @@ struct ControlSettingsView: View {
                 if !control.isReachable {
                     // A condition of the pane: a banner, neutral (#4737).
                     PaneBanner(tone: .neutral, symbol: "wifi.slash",
-                               "Can’t reach the control plane at \(control.whereItIs). What it last said is shown.")
+                               "Can’t reach the control plane at \(control.whereItIs). What it last said is shown.") {
+                        Button("Try Again") { Task { await control.refresh() } }
+                    }
                 }
                 switch page {
                 case .overview: ControlOverviewPage(control: control)
@@ -45,7 +47,9 @@ struct ControlSettingsView: View {
                 case .providers: ControlProvidersPage(control: control)
                 case .clients: ControlClientsPage(control: control)
                 }
-                SheetNote(text: control.problem)
+                if let problem = control.problem {
+                    PaneBanner(tone: .failure, problem)
+                }
             }
             .frame(maxWidth: 640, alignment: .leading)
             .padding(20)

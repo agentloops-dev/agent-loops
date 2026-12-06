@@ -9,7 +9,8 @@ import SwiftUI
 struct BrowserSettingsView: View {
     @Environment(AppModel.self) private var model
     @State private var state: BrowserState?
-    @State private var loaded = false
+    @State private var reading = true
+    @State private var readProblem: String?
     @State private var clearing: String?
     @State private var asksClearAll = false
     @State private var control: BrowserControlSettings?
@@ -32,10 +33,14 @@ struct BrowserSettingsView: View {
                 .paperListRow()
             }
             Section {
+                if let problem = readProblem ?? state?.problem {
+                    PaneBanner(tone: .failure, "Could not read browser sites.", detail: problem) {
+                        Button("Try Again") { Task { await load() } }
+                            .disabled(reading)
+                    }
+                }
                 if let state, state.installed {
-                    if let problem = state.problem {
-                        Text(problem).foregroundStyle(.secondary)
-                    } else if state.sites.isEmpty {
+                    if state.sites.isEmpty, readProblem == nil, state.problem == nil {
                         ContentUnavailableView(BrowserSettingsWords.noSites, icon: BrowserSettingsWords.symbol)
                     }
                     ForEach(state.sites) { site in
@@ -55,10 +60,12 @@ struct BrowserSettingsView: View {
                                 .disabled(clearing != nil)
                         }
                     }
-                } else if loaded {
-                    ContentUnavailableView(BrowserSettingsWords.notDownloaded, icon: BrowserSettingsWords.symbol)
-                } else {
-                    ProgressView().controlSize(.small)
+                } else if readProblem == nil, state?.problem == nil {
+                    if reading {
+                        WorkPlaceholderRows(count: 3)
+                    } else {
+                        ContentUnavailableView(BrowserSettingsWords.notDownloaded, icon: BrowserSettingsWords.symbol)
+                    }
                 }
             } header: {
                 Text(BrowserSettingsWords.sitesHeader)
@@ -81,13 +88,23 @@ struct BrowserSettingsView: View {
         .paperForm()
         .task {
             control = await model.browserControl()
-            state = await model.browserState()
-            loaded = true
+            await load()
         }
         .confirmationDialog(BrowserSettingsWords.clearAllQuestion, isPresented: $asksClearAll) {
             Button("Clear All", role: .destructive) { Task { await clear(nil) } }
         } message: {
             Text(BrowserSettingsWords.clearAllDetail)
+        }
+    }
+
+    private func load() async {
+        reading = true
+        defer { reading = false }
+        do {
+            state = try await model.browserState()
+            readProblem = nil
+        } catch {
+            if !Task.isCancelled { readProblem = model.describe(error) }
         }
     }
 

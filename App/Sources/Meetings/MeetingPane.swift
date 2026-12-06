@@ -285,10 +285,7 @@ private struct MeetingActionItemRow: View {
                 }
             }
             if let filingError = item.filingError {
-                Text(filingError)
-                    .appText(.fine)
-                    .foregroundStyle(Paper.lineFailure)
-                    .fixedSize(horizontal: false, vertical: true)
+                PaneBanner(tone: .failure, filingError)
             }
             if !item.editedByPerson.isEmpty {
                 Text(MeetingLines.editedByYou)
@@ -327,7 +324,7 @@ private struct MeetingChip: View {
         Button(action: action) {
             Text(title)
                 .appText(.fine)
-                .foregroundStyle(failed ? Paper.lineFailure : (isEmpty ? Paper.secondary : Paper.ink))
+                .foregroundStyle(isEmpty ? Paper.secondary : Paper.ink)
                 .lineLimit(1)
                 .padding(.horizontal, 8)
                 .padding(.vertical, 4)
@@ -347,21 +344,8 @@ private struct MeetingItemFailureLine: View {
     let retry: () -> Void
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 4) {
-            HStack(alignment: .firstTextBaseline, spacing: 6) {
-                // The tint on the icon, the words in ink (#8618): the pale line colour cannot be read.
-                Image(icon: "xmark.circle.fill")
-                    .appText(.fine)
-                    .foregroundStyle(StateTint.failure.style(or: .secondary))
-                Text(failure.message)
-                    .appText(.fine)
-                    .foregroundStyle(Paper.ink)
-                    .fixedSize(horizontal: false, vertical: true)
-            }
+        PaneBanner(tone: .failure, failure.message) {
             Button(MeetingLines.tryAgain, action: retry)
-                .buttonStyle(.plain)
-                .appText(.fine)
-                .foregroundStyle(Paper.accent)
         }
     }
 }
@@ -402,20 +386,8 @@ private struct MeetingNotesSection: View {
             }
             .buttonStyle(.plain)
             if let failure {
-                VStack(alignment: .leading, spacing: 4) {
-                    HStack(alignment: .firstTextBaseline, spacing: 6) {
-                        Image(icon: "xmark.circle.fill")
-                            .appText(.fine)
-                            .foregroundStyle(Paper.lineFailure)
-                        Text(failure.line)
-                            .appText(.fine)
-                            .foregroundStyle(Paper.lineFailure)
-                            .fixedSize(horizontal: false, vertical: true)
-                    }
+                PaneBanner(tone: .failure, failure.line) {
                     Button(MeetingLines.showMyEdit, action: showEdit)
-                        .buttonStyle(.plain)
-                        .appText(.fine)
-                        .foregroundStyle(Paper.accent)
                 }
             }
             if expanded {
@@ -428,15 +400,7 @@ private struct MeetingNotesSection: View {
                             .foregroundStyle(Paper.secondary)
                     }
                     if let fileError {
-                        HStack(alignment: .firstTextBaseline, spacing: 6) {
-                            Image(icon: "xmark.circle.fill")
-                                .appText(.fine)
-                                .foregroundStyle(Paper.lineFailure)
-                            Text(fileError)
-                                .appText(.fine)
-                                .foregroundStyle(Paper.lineFailure)
-                                .fixedSize(horizontal: false, vertical: true)
-                        }
+                        PaneBanner(tone: .failure, fileError)
                     }
                     HStack {
                         if let file {

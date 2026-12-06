@@ -369,6 +369,16 @@ On the Mac and the Remote, the kinds are `PaneBanner`, `FieldNote`, `SheetNote` 
 (`App/Sources/WindowToast.swift`) and the Remote scene's `RemoteToasts`
 (`Remote/Sources/RemoteToast.swift`, #4739), whose prompt bar says how high to float it.
 
+## Loading and failed reads
+
+On the Mac, show `WorkPlaceholderRows` during the first load of a list. Keep existing rows
+visible during a refresh. For a page that loads as a whole, use a centered `ProgressView`
+with the label “Loading…”.
+
+Show a failed read once in a `PaneBanner` with failure tone and a **Try Again** button.
+The button repeats the failed read. Keep any results from the last successful read visible.
+Use `FieldNote` for a field error and `SheetNote` for a sheet or card action.
+
 ## Where each surface reads it
 
 | Surface | Reads | How it stays the same as `design/tokens.json` |
