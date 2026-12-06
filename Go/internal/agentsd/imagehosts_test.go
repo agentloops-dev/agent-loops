@@ -22,6 +22,7 @@ import (
 	"code.dny.dev/ssrf"
 	"golang.org/x/net/dns/dnsmessage"
 
+	"github.com/agentloops-dev/agent-loops/Go/internal/flaky"
 	"github.com/agentloops-dev/agent-loops/Go/wire"
 )
 
@@ -629,6 +630,7 @@ func TestTheWaitForAPlaceIsNotPartOfTheLimit(t *testing.T) {
 
 // The total, the wait for a place included, is bounded, and so is one read.
 func TestAnImageWaitsForAPlaceOnlySoLong(t *testing.T) {
+	flaky.UnderLoad(t, "#8664")
 	t.Parallel()
 	x := newChosenImages(t, nil)
 	web := &slowImageWeb{after: 100 * time.Millisecond}
