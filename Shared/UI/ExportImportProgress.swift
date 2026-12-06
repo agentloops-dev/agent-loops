@@ -49,22 +49,18 @@ struct ExportImportProgressView: View {
     let progress: ExportImportProgress
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 12) {
-            Text(progress.line).appText(.reading).fontWeight(.semibold)
+        PaperSheet(title: progress.line) {
             if let fraction = progress.fraction, !progress.sent {
                 ProgressView(value: fraction)
             } else {
                 ProgressView().controlSize(.small)
             }
-            HStack {
-                Spacer()
-                Button("Cancel", role: .cancel) { progress.cancel() }
-                    .keyboardShortcut(.cancelAction)
-                    .buttonStyle(.paper)
-            }
+        } actions: {
+            Button("Cancel", role: .cancel) { progress.cancel() }
+                .keyboardShortcut(.cancelAction)
+                .buttonStyle(.paper)
         }
-        .padding(20)
-        .frame(minWidth: 320, idealWidth: 360)
+        .frame(width: Paper.SheetWidth.narrow)
         .accessibilityElement(children: .contain)
     }
 }

@@ -132,9 +132,7 @@ private struct DeclareResourceSheet: View {
     @State private var isSaving = false
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 14) {
-            Text(original == nil ? "Declare a resource" : "Edit \(original!.displayName)")
-                .appText(.reading).fontWeight(.semibold)
+        PaperSheet(title: original == nil ? "Declare a resource" : "Edit \(original!.displayName)") {
             Form {
                 LabeledContent("Name") {
                     TextField("Name", text: $name, prompt: Text("build"))
@@ -168,19 +166,16 @@ private struct DeclareResourceSheet: View {
             }
             .formStyle(.columns)
             SheetNote(text: problem)
-            HStack {
-                Spacer()
-                Button("Cancel", role: .cancel) { dismiss() }
-                    .keyboardShortcut(.cancelAction)
-                    .buttonStyle(.paper)
-                Button(original == nil ? "Declare" : "Save") { Task { await save() } }
-                    .keyboardShortcut(.defaultAction)
-                    .disabled(isSaving || name.trimmingCharacters(in: .whitespaces).isEmpty)
-                    .buttonStyle(.paperProminent)
-            }
+        } actions: {
+            Button("Cancel", role: .cancel) { dismiss() }
+                .keyboardShortcut(.cancelAction)
+                .buttonStyle(.paper)
+            Button(original == nil ? "Declare" : "Save") { Task { await save() } }
+                .keyboardShortcut(.defaultAction)
+                .disabled(isSaving || name.trimmingCharacters(in: .whitespaces).isEmpty)
+                .buttonStyle(.paperProminent)
         }
-        .padding(20)
-        .frame(width: 480)
+        .frame(width: Paper.SheetWidth.regular)
         .onAppear(perform: fill)
     }
 

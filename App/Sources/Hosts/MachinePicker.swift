@@ -54,21 +54,17 @@ struct MachinePickerSheet: View {
     @Environment(\.dismiss) private var dismiss
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 0) {
-            Text(title).appText(.reading).fontWeight(.semibold).padding([.horizontal, .top], 16).padding(.bottom, 4)
+        PaperSheet(title: title) {
             MachinePickerList(label: title, value: nil, keep: keep) { picked in
                 if let picked { onPick(picked) }
                 dismiss()
             }
-            HStack {
-                Spacer()
-                Button("Cancel", role: .cancel) { dismiss() }
-                    .buttonStyle(.paper)
-                    .keyboardShortcut(.cancelAction)
-            }
-            .padding(12)
+        } actions: {
+            Button("Cancel", role: .cancel) { dismiss() }
+                .buttonStyle(.paper)
+                .keyboardShortcut(.cancelAction)
         }
-        .frame(width: 340, height: 440)
+        .frame(width: Paper.SheetWidth.narrow, height: 440)
     }
 }
 
@@ -86,7 +82,7 @@ extension MachinePickerAsk {
 
     static func bringBack(_ sources: [MachineRef], then pick: @escaping (MachineRef) -> Void) -> Self {
         let allowed = Set(sources)
-        return MachinePickerAsk(title: "Bring Back from a Machine", keep: { allowed.contains($0.id) }, onPick: pick)
+        return MachinePickerAsk(title: "Bring back from a machine", keep: { allowed.contains($0.id) }, onPick: pick)
     }
 }
 

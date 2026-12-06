@@ -17,10 +17,7 @@ struct SessionListView: View {
     @State private var deleting: RuntimeSession?
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 12) {
-            Text("Sessions in \(cwd.lastPathComponent)")
-                .appText(.reading).fontWeight(.semibold)
-
+        PaperSheet(title: "Sessions in \(cwd.lastPathComponent)") {
             if isLoading {
                 WorkPlaceholderRows(count: 3)
             } else if let problem {
@@ -43,17 +40,14 @@ struct SessionListView: View {
                 .frame(maxHeight: 320)
             }
 
-            HStack {
-                Spacer()
-                Button("Cancel", role: .cancel) { dismiss() }
-                    .keyboardShortcut(.cancelAction)
-                Button("Done") { dismiss() }
-                    .buttonStyle(.paper)
-                    .keyboardShortcut(.defaultAction)
-            }
+        } actions: {
+            Button("Cancel", role: .cancel) { dismiss() }
+                .keyboardShortcut(.cancelAction)
+            Button("Done") { dismiss() }
+                .buttonStyle(.paperProminent)
+                .keyboardShortcut(.defaultAction)
         }
-        .padding(20)
-        .frame(width: 520)
+        .frame(width: Paper.SheetWidth.regular)
         .task { await load() }
         .confirmationDialog("Delete this session?", isPresented: .init(
             get: { deleting != nil },

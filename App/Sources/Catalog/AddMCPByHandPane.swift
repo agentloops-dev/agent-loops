@@ -44,12 +44,8 @@ struct AddMCPByHandPane: View {
     private var refusedBy: DaemonAPI.PolicySetBy? { OrgPolicyWords.customServersMark(model.policyState?.policy) }
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 12) {
-            HStack {
-                Button("‹ Registry") { onBack() }.buttonStyle(.paper)
-                Text("Add a connector by hand").appText(.title)
-                Spacer()
-            }
+        PaperSheet(title: "Add a connector by hand") {
+            Button("‹ Registry") { onBack() }.buttonStyle(.paper)
             // Refused by the organisation's policy (#998): the form stays, Add does not, and the
             // person can ask an admin for it by the name typed (#2355).
             if let mark = refusedBy {
@@ -66,20 +62,17 @@ struct AddMCPByHandPane: View {
                 }
                 .frame(maxWidth: .infinity, alignment: .leading)
             }
-            HStack {
-                Text(footnote).appText(.fine).foregroundStyle(.secondary)
-                    .fixedSize(horizontal: false, vertical: true)
-                Spacer()
-                Button("Cancel") { onCancel() }.buttonStyle(.paper).keyboardShortcut(.cancelAction)
-                Button(verifying ? "Verifying…" : "Verify") { Task { await verify() } }
-                    .buttonStyle(.paper)
-                    .disabled(verifying || !canVerify)
-                Button(addLabel) { Task { await add() } }
-                    .buttonStyle(.paperProminent)
-                    .disabled(adding || addableID == nil || refusedBy != nil)
-            }
+            Text(footnote).appText(.fine).foregroundStyle(.secondary)
+                .fixedSize(horizontal: false, vertical: true)
+        } actions: {
+            Button("Cancel") { onCancel() }.buttonStyle(.paper).keyboardShortcut(.cancelAction)
+            Button(verifying ? "Verifying…" : "Verify") { Task { await verify() } }
+                .buttonStyle(.paper)
+                .disabled(verifying || !canVerify)
+            Button(addLabel) { Task { await add() } }
+                .buttonStyle(.paperProminent)
+                .disabled(adding || addableID == nil || refusedBy != nil)
         }
-        .padding(18)
         .sheet(item: $signingIn) { target in
             MCPSignInSheet(target: target, onSignedIn: { Task { await verify() } })
         }

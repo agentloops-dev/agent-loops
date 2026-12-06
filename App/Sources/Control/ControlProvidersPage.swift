@@ -64,7 +64,7 @@ struct ControlProvidersPage: View {
         .sheet(item: $editing) { provider in EditProviderSheet(control: control, provider: provider).paperSheet() }
         .sheet(item: $reconnecting) { provider in
             DigitalOceanConnect(control: control, reconnecting: provider, cancel: { reconnecting = nil }) { _ in reconnecting = nil }
-                .padding(28).frame(width: 560).paperSheet()
+                .paperSheet()
         }
         // The same sheet as Settings ▸ Machines' Add a Machine…, at this provider (#2131).
         .sheet(item: $making) { provider in
@@ -386,25 +386,28 @@ struct AddProviderSheet: View {
     }
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 16) {
-            Text(title).appText(.title).fontWeight(.semibold)
+        Group {
             if kind == .digitalOcean {
-                // Guided (#6074): Connect with OAuth, or a token behind a disclosure.
                 DigitalOceanConnect(control: control, back: { kind = nil }, cancel: { dismiss() }) { added in
                     if let onAdded { onAdded(added) } else { dismiss() }
                 }
-            } else if let kind {
-                form(kind)
             } else {
-                grid
+                PaperSheet(title: title) {
+                    if let kind { form(kind) } else { grid }
+                } actions: {
+                    if let kind {
+                        formActions(kind)
+                    } else {
+                        Button("Cancel") { dismiss() }.keyboardShortcut(.cancelAction)
+                    }
+                }
             }
         }
-        .padding(28)
-        .frame(width: 560)
+        .frame(width: Paper.SheetWidth.regular)
         .task { carrier = ProviderCarrier.start(nil, choices: control.carriers) }
     }
 
-    private var title: String { kind.map { "Add \($0.title)" } ?? "Add a Provider" }
+    private var title: String { kind.map { "Add \($0.title)" } ?? "Add a provider" }
 
     // MARK: Pick a kind
 
@@ -429,10 +432,6 @@ struct AddProviderSheet: View {
             .formStyle(.grouped)
             // All four groups at once where the screen has room; it scrolls where it has not.
             .frame(minHeight: 420, idealHeight: 760)
-            HStack {
-                Spacer()
-                Button("Cancel") { dismiss() }.keyboardShortcut(.cancelAction).buttonStyle(.paper)
-            }
         }
     }
 
@@ -613,34 +612,36 @@ struct AddProviderSheet: View {
         // One foot (#6069): where the secrets go, in fine print, then Back, Cancel and Add.
         Text(ProviderCarrier.secretsFoot(control.carriers.first { $0.id == carrier }?.name))
             .appText(.fine).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
-        HStack {
-            Button("Back") {
-                self.kind = nil
-                problem = nil
-            }
-            .disabled(working)
-            .buttonStyle(.paper)
-            Spacer()
-            Button("Cancel") { dismiss() }
-                .keyboardShortcut(.cancelAction)
-                .buttonStyle(.paper)
-            Button { add(kind) } label: {
-                if working {
-                    HStack(spacing: 6) {
-                        ProgressView().controlSize(.small)
-                        Text("Checking…")
-                    }
-                } else {
-                    Text("Add")
-                }
-            }
-            .keyboardShortcut(.defaultAction)
-            .disabled(working || name.trimmingCharacters(in: .whitespaces).isEmpty || carrier == nil
-                      || (kind.hasAPI && !byCLI && token.isEmpty)
-                      || (kind == .aws && (trimmed(accessKey).isEmpty || secretKey.isEmpty || trimmed(region).isEmpty))
-                      || (kind == .compute && (serviceKey.isEmpty || trimmed(folder).isEmpty || trimmed(region).isEmpty)))
-                .buttonStyle(.paperProminent)
+    }
+
+    @ViewBuilder
+    private func formActions(_ kind: Kind) -> some View {
+        Button("Back") {
+            self.kind = nil
+            problem = nil
         }
+        .disabled(working)
+        .buttonStyle(.paper)
+        Spacer()
+        Button("Cancel") { dismiss() }
+            .keyboardShortcut(.cancelAction)
+            .buttonStyle(.paper)
+        Button { add(kind) } label: {
+            if working {
+                HStack(spacing: 6) {
+                    ProgressView().controlSize(.small)
+                    Text("Checking…")
+                }
+            } else {
+                Text("Add")
+            }
+        }
+        .keyboardShortcut(.defaultAction)
+        .disabled(working || name.trimmingCharacters(in: .whitespaces).isEmpty || carrier == nil
+                  || (kind.hasAPI && !byCLI && token.isEmpty)
+                  || (kind == .aws && (trimmed(accessKey).isEmpty || secretKey.isEmpty || trimmed(region).isEmpty))
+                  || (kind == .compute && (serviceKey.isEmpty || trimmed(folder).isEmpty || trimmed(region).isEmpty)))
+            .buttonStyle(.paperProminent)
     }
 
     /// A Google service account's JSON key, read once: only its email is shown.
@@ -915,8 +916,7 @@ struct EditProviderSheet: View {
         let fields = Self.fields(provider.preset)
         let moving = ProviderCarrier.moves(provider, to: carrier)
         let keep = moving ? "Give it again" : "Keep the one it has"
-        VStack(alignment: .leading, spacing: 16) {
-            Text("Edit \(provider.name)").appText(.title).fontWeight(.semibold)
+        PaperSheet(title: "Edit \(provider.name)") {
             Form {
                 Section("Provider") {
                     TextField("Name", text: $name)
@@ -952,18 +952,15 @@ struct EditProviderSheet: View {
                  : "Leave a field empty to keep the one it has. \(ProviderCarrier.secretsFoot(to)) Its machines stay linked.")
                 .appText(.supporting).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
             SheetNote(text: problem)
-            HStack {
-                Spacer()
-                if working { ProgressView().controlSize(.small) }
-                Button("Cancel") { dismiss() }.keyboardShortcut(.cancelAction).buttonStyle(.paper)
-                Button("Save") { save() }
-                    .keyboardShortcut(.defaultAction)
-                    .disabled(working)
-                    .buttonStyle(.paperProminent)
-            }
+        } actions: {
+            if working { ProgressView().controlSize(.small) }
+            Button("Cancel") { dismiss() }.keyboardShortcut(.cancelAction).buttonStyle(.paper)
+            Button("Save") { save() }
+                .keyboardShortcut(.defaultAction)
+                .disabled(working)
+                .buttonStyle(.paperProminent)
         }
-        .padding(28)
-        .frame(width: 480)
+        .frame(width: Paper.SheetWidth.regular)
         .onAppear {
             name = provider.name
             carrier = ProviderCarrier.start(provider, choices: control.carriers)
@@ -1045,8 +1042,7 @@ struct LinkWorkspaceSheet: View {
     }
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 14) {
-            Text("Link \(host.name) to a Provider’s Machine").appText(.title).fontWeight(.semibold)
+        PaperSheet(title: "Link \(host.name) to a provider’s machine") {
             ScrollView {
                 VStack(alignment: .leading, spacing: 10) {
                     ForEach(control.providers) { provider in
@@ -1071,18 +1067,16 @@ struct LinkWorkspaceSheet: View {
                     .appText(.supporting)
                     .fixedSize(horizontal: false, vertical: true)
             }
-            HStack {
-                if working { ProgressView().controlSize(.small) }
-                Spacer()
-                Button("Cancel") { dismiss() }.keyboardShortcut(.cancelAction).buttonStyle(.paper)
-                Button(fingerprint == nil ? "Link" : "Trust and Link") { link() }
-                    .keyboardShortcut(.defaultAction)
-                    .disabled(chosen == nil || working)
-                    .buttonStyle(.paperProminent)
-            }
+        } actions: {
+            if working { ProgressView().controlSize(.small) }
+            Spacer()
+            Button("Cancel") { dismiss() }.keyboardShortcut(.cancelAction).buttonStyle(.paper)
+            Button(fingerprint == nil ? "Link" : "Trust and Link") { link() }
+                .keyboardShortcut(.defaultAction)
+                .disabled(chosen == nil || working)
+                .buttonStyle(.paperProminent)
         }
-        .padding(28)
-        .frame(width: 460)
+        .frame(width: Paper.SheetWidth.regular)
     }
 
     private func key(_ provider: DaemonAPI.ProviderSummary, _ workspace: DaemonAPI.MachineInfo) -> String {

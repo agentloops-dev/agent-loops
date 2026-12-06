@@ -154,77 +154,15 @@ struct NewMachineSheet: View {
     }
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 16) {
+        Group {
             #if os(macOS)
-            Text(title).appText(.title).fontWeight(.semibold)
-            #endif
-            Form {
-                if providers.count > 1 {
-                    Picker("Provider", selection: Binding(get: { provider ?? providers[0].id },
-                                                          set: { chosen in
-                                                              guard chosen != provider else { return }
-                                                              provider = chosen
-                                                              Task { await reload() }
-                                                          })) {
-                        ForEach(providers) { Text($0.name).tag($0.id) }
-                    }
-                    .disabled(working)
-                }
-                if choices == nil {
-                    labeled("Name") {
-                        TextField("Name", text: $name, prompt: Text("machine-1"))
-                            .autocorrectionDisabled()
-                            #if os(iOS)
-                            .textInputAutocapitalization(.never)
-                            #endif
-                    }
-                }
-                if choices != nil, !loading, let pool = matchingPool {
-                    startFrom(pool)
-                }
-                if loading {
-                    ProgressView().controlSize(.small)
-                } else {
-                    ForEach(shownFields) { field in fieldView(field) }
-                    if choices != nil, !pools.filter({ $0.provider == provider }).isEmpty {
-                        Text("A pool has one size: choosing another size starts a new machine.")
-                            .appText(.fine).foregroundStyle(.secondary)
-                    }
-                }
-                if choices != nil {
-                    Picker("Stop when idle", selection: $idleMinutes) {
-                        ForEach(MachineProviderWords.idleChoices, id: \.minutes) { Text($0.label).tag($0.minutes) }
-                    }
-                    MachineProjectsSection(
-                        list: projectList, selection: $selectedProjects, reading: readingProjects,
-                        pool: claimsFromPool ? matchingPool : nil,
-                        restoredSelection: Set(again?.projects ?? []),
-                        note: "The machine pulls the selected projects after Your set-up. Git uses the settings from setup.sh.",
-                        allowsSearch: true
-                    )
-                }
-                if let setup = choices?.scripts(provider) {
-                    scriptsSection(setup)
-                }
-                if showsClones {
-                    TextField("Clone these folders", text: $clones,
-                              prompt: Text("https://github.com/you/folder.git"), axis: .vertical)
-                        .lineLimit(1...5)
-                }
-                #if os(iOS)
-                // The notes under the form, as a footer, where iOS puts a form's words.
-                Section { } footer: { notes }
-                #endif
-            }
-            .formStyle(.grouped)
-            .disabled(working)
-            #if os(macOS)
-            notes
-            HStack {
+            PaperSheet(title: title) {
+                machineForm
+                notes
                 if !cost.isEmpty {
                     Text(cost).appText(.supporting).foregroundStyle(.secondary)
                 }
-                Spacer()
+            } actions: {
                 if working { ProgressView().controlSize(.small) }
                 Button("Cancel") { dismiss() }
                     .buttonStyle(.paper)
@@ -234,21 +172,19 @@ struct NewMachineSheet: View {
                     .keyboardShortcut(.defaultAction)
                     .disabled(!ready)
             }
-            #endif
+            .frame(width: Paper.SheetWidth.regular)
+            #else
+            machineForm
+                .navigationTitle(title)
+                .navigationBarTitleDisplayMode(.inline)
+                .toolbar {
+                    ToolbarItem(placement: .cancellationAction) { Button("Cancel") { dismiss() } }
+                    ToolbarItem(placement: .confirmationAction) {
+                        if working { ProgressView() } else { Button("Create machine") { press() }.disabled(!ready) }
+                    }
+                }
+                #endif
         }
-        #if os(macOS)
-        .padding(28)
-        .frame(width: 480)
-        #else
-        .navigationTitle(title)
-        .navigationBarTitleDisplayMode(.inline)
-        .toolbar {
-            ToolbarItem(placement: .cancellationAction) { Button("Cancel") { dismiss() } }
-            ToolbarItem(placement: .confirmationAction) {
-                if working { ProgressView() } else { Button("Create machine") { press() }.disabled(!ready) }
-            }
-        }
-        #endif
         .task { await reload(keeping: again) }
         // Read when the section first shows, which may be after the sheet opened (the flag
         // reaches the window), and again for another provider, which may have another sender.
@@ -289,6 +225,69 @@ struct NewMachineSheet: View {
             guard let choices, again == nil || again?.fromPool == true else { return }
             pools = await choices.pools()
         }
+    }
+
+    private var machineForm: some View {
+        Form {
+            if providers.count > 1 {
+                Picker("Provider", selection: Binding(get: { provider ?? providers[0].id },
+                                                      set: { chosen in
+                                                          guard chosen != provider else { return }
+                                                          provider = chosen
+                                                          Task { await reload() }
+                                                      })) {
+                    ForEach(providers) { Text($0.name).tag($0.id) }
+                }
+                .disabled(working)
+            }
+            if choices == nil {
+                labeled("Name") {
+                    TextField("Name", text: $name, prompt: Text("machine-1"))
+                        .autocorrectionDisabled()
+                        #if os(iOS)
+                        .textInputAutocapitalization(.never)
+                        #endif
+                }
+            }
+            if choices != nil, !loading, let pool = matchingPool {
+                startFrom(pool)
+            }
+            if loading {
+                ProgressView().controlSize(.small)
+            } else {
+                ForEach(shownFields) { field in fieldView(field) }
+                if choices != nil, !pools.filter({ $0.provider == provider }).isEmpty {
+                    Text("A pool has one size: choosing another size starts a new machine.")
+                        .appText(.fine).foregroundStyle(.secondary)
+                }
+            }
+            if choices != nil {
+                Picker("Stop when idle", selection: $idleMinutes) {
+                    ForEach(MachineProviderWords.idleChoices, id: \.minutes) { Text($0.label).tag($0.minutes) }
+                }
+                MachineProjectsSection(
+                    list: projectList, selection: $selectedProjects, reading: readingProjects,
+                    pool: claimsFromPool ? matchingPool : nil,
+                    restoredSelection: Set(again?.projects ?? []),
+                    note: "The machine pulls the selected projects after Your set-up. Git uses the settings from setup.sh.",
+                    allowsSearch: true
+                )
+            }
+            if let setup = choices?.scripts(provider) {
+                scriptsSection(setup)
+            }
+            if showsClones {
+                TextField("Clone these folders", text: $clones,
+                          prompt: Text("https://github.com/you/folder.git"), axis: .vertical)
+                    .lineLimit(1...5)
+            }
+            #if os(iOS)
+            // The notes under the form, as a footer, where iOS puts a form's words.
+            Section { } footer: { notes }
+            #endif
+        }
+        .formStyle(.grouped)
+        .disabled(working)
     }
 
     /// The pool Start from offers (#5366, board 1): one of this provider and size, with a

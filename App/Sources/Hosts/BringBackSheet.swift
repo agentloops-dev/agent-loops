@@ -207,9 +207,7 @@ struct BringBackSheet: View {
     }
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 12) {
-            Text("Bring back \(name) from \(label)")
-                .appText(.reading).fontWeight(.semibold)
+        PaperSheet(title: "Bring back \(name) from \(label)") {
             LabeledContent("Folder on \(label)") {
                 TextField("~/\(name)", text: $source)
                     .textFieldStyle(.roundedBorder)
@@ -221,19 +219,16 @@ struct BringBackSheet: View {
             if let there { form(there) }
             // The sheet's note (#4737): it failed, or it is under way.
             SheetNote(tone: problem == nil ? .neutral : .failure, text: problem ?? progress)
-            HStack {
-                Spacer()
-                Button("Cancel", role: .cancel) { dismiss() }
-                    .buttonStyle(.paper)
-                    .keyboardShortcut(.cancelAction)
-                Button("Bring Back") { Task { await bringBack() } }
-                    .buttonStyle(.paperProminent)
-                    .keyboardShortcut(.defaultAction)
-                    .disabled(!canBringBack)
-            }
+        } actions: {
+            Button("Cancel", role: .cancel) { dismiss() }
+                .buttonStyle(.paper)
+                .keyboardShortcut(.cancelAction)
+            Button("Bring Back") { Task { await bringBack() } }
+                .buttonStyle(.paperProminent)
+                .keyboardShortcut(.defaultAction)
+                .disabled(!canBringBack)
         }
-        .padding(20)
-        .frame(width: 460)
+        .frame(width: Paper.SheetWidth.regular)
         .task { await load() }
     }
 

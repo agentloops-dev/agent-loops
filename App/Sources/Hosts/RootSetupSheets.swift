@@ -35,8 +35,7 @@ struct RootCommandSheet: View {
     @State private var checking = false
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 12) {
-            Text("Set up \(name) as root").appText(.reading)
+        PaperSheet(title: "Set up \(name) as root") {
             Text(MachineSetupWords.rootCommandLead(name, failed: failed))
             if let command {
                 Text(command.command)
@@ -60,21 +59,18 @@ struct RootCommandSheet: View {
             }
             .appText(.fine)
             .foregroundStyle(StateTint.warning.style(or: .secondary))
-            HStack {
-                Spacer()
-                Button(copied ? "Copied" : "Copy Command", action: copy)
-                    .disabled(command == nil)
-                    .buttonStyle(.paper)
-                Button("Check") { Task { await check() } }
-                    .disabled(command == nil || checking)
-                    .buttonStyle(.paper)
-                Button("Done") { dismiss() }
-                    .keyboardShortcut(.defaultAction)
-                    .buttonStyle(.paperProminent)
-            }
+        } actions: {
+            Button(copied ? "Copied" : "Copy Command", action: copy)
+                .disabled(command == nil)
+                .buttonStyle(.paper)
+            Button("Check") { Task { await check() } }
+                .disabled(command == nil || checking)
+                .buttonStyle(.paper)
+            Button("Done") { dismiss() }
+                .keyboardShortcut(.defaultAction)
+                .buttonStyle(.paperProminent)
         }
-        .padding(20)
-        .frame(width: 520)
+        .frame(width: Paper.SheetWidth.regular)
         .task { await read() }
     }
 
@@ -134,8 +130,7 @@ struct RootLogSheet: View {
     @State private var problem: String?
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 12) {
-            Text("root.log on \(name)").appText(.reading)
+        PaperSheet(title: "root.log on \(name)") {
             if let log {
                 if log.cut { Text("Its last 64 KB.").appText(.fine).foregroundStyle(.secondary) }
                 ScrollView {
@@ -154,13 +149,10 @@ struct RootLogSheet: View {
                 ProgressView().controlSize(.small)
             }
             Spacer(minLength: 0)
-            HStack {
-                Spacer()
-                Button("Done") { dismiss() }.keyboardShortcut(.defaultAction).buttonStyle(.paperProminent)
-            }
+        } actions: {
+            Button("Done") { dismiss() }.keyboardShortcut(.defaultAction).buttonStyle(.paperProminent)
         }
-        .padding(20)
-        .frame(width: 640, height: 420, alignment: .topLeading)
+        .frame(width: Paper.SheetWidth.wide, height: 420, alignment: .topLeading)
         .task {
             guard !model.hosts.isOffline(host) else {
                 problem = "\(name) is offline, so its log cannot be read now."

@@ -351,8 +351,7 @@ struct CodeSheet: View {
     @State private var before: Set<String> = []
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 16) {
-            Text("Add a machine by code").appText(.reading).fontWeight(.semibold)
+        PaperSheet(title: "Add a machine by code") {
             if let joined {
                 Text("\(joined) joined with this code. It cannot be used again.")
                     .appText(.reading)
@@ -362,13 +361,10 @@ struct CodeSheet: View {
             } else {
                 ProgressView().controlSize(.small)
             }
-            HStack {
-                Spacer()
-                Button("Done") { dismiss() }.keyboardShortcut(.defaultAction).buttonStyle(.paperProminent)
-            }
+        } actions: {
+            Button("Done") { dismiss() }.keyboardShortcut(.defaultAction).buttonStyle(.paperProminent)
         }
-        .padding(24)
-        .frame(width: 560)
+        .frame(width: Paper.SheetWidth.regular)
         .task {
             before = Set(control.hosts.map(\.id.rawValue))
             shown = await control.startCode(forHost: true)
@@ -397,13 +393,13 @@ struct HostBackupsSheet: View {
     let host: DaemonAPI.ControlMachine
 
     var body: some View {
-        VStack(alignment: .trailing, spacing: 0) {
+        PaperSheet(title: "Backups on \(host.name)") {
             HostBackupsView(client: model.client(for: host.id), hostName: host.name)
+        } actions: {
             Button("Done") { dismiss() }
                 .keyboardShortcut(.defaultAction)
-                .padding()
                 .buttonStyle(.paperProminent)
         }
-        .frame(width: 520, height: 480)
+        .frame(width: Paper.SheetWidth.regular, height: 480)
     }
 }

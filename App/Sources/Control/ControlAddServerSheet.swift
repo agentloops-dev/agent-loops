@@ -72,28 +72,36 @@ struct ControlAddServerSheet: View {
     @State private var tunnelChosen = false
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 16) {
-            Text(updating.map { "Update \($0.name)" } ?? "Register a machine").appText(.title).fontWeight(.semibold)
-            if updating != nil {
-                sshPage
-            } else if let joinedHost, let joined {
-                Label("\(joined) joined.", icon: "checkmark.circle.fill").appText(.reading).tinted(.vouched)
+        Group {
+            if updating == nil, let joinedHost, let joined {
                 HostFoldersPicker(host: joinedHost, hostName: joined, paths: control.suggestedPaths,
-                                   leaveTitle: "Skip") { dismiss() }
+                                  leaveTitle: "Skip") { dismiss() }
             } else {
-                Picker("How", selection: $way) {
-                    Text("Run a command").tag(Way.command)
-                    Text("Over ssh").tag(Way.ssh)
-                }
-                .pickerStyle(.segmented).labelsHidden().fixedSize()
-                switch way {
-                case .command: commandPage
-                case .ssh: sshPage
+                PaperSheet(title: updating.map { "Update \($0.name)" } ?? "Register a machine") {
+                    if updating != nil {
+                        sshPage
+                    } else {
+                        Picker("How", selection: $way) {
+                            Text("Run a command").tag(Way.command)
+                            Text("Over ssh").tag(Way.ssh)
+                        }
+                        .pickerStyle(.segmented).labelsHidden().fixedSize()
+                        switch way {
+                        case .command: commandPage
+                        case .ssh: sshPage
+                        }
+                    }
+                } actions: {
+                    if updating != nil || way == .ssh {
+                        sshActions
+                    } else {
+                        Button(joined == nil ? "Cancel" : "Done") { dismiss() }
+                            .keyboardShortcut(joined == nil ? .cancelAction : .defaultAction)
+                    }
                 }
             }
         }
-        .padding(28)
-        .frame(width: 620)
+        .frame(width: Paper.SheetWidth.wide)
         // An update makes no join code: the host keeps its membership.
         .task { if updating == nil { await watchForJoin() } }
         .onAppear {
@@ -164,10 +172,6 @@ struct ControlAddServerSheet: View {
             }
         }
         SheetNote(text: control.problem)
-        HStack {
-            Spacer()
-            Button(joined == nil ? "Cancel" : "Done") { dismiss() }.buttonStyle(.paper)
-        }
     }
 
     /// Makes the code once, then watches for a host that was not there before, and goes on
@@ -306,16 +310,17 @@ struct ControlAddServerSheet: View {
         default:
             EmptyView()
         }
-        HStack {
-            Spacer()
-            Button(isDone ? "Done" : "Cancel") { dismiss() }.buttonStyle(.paper)
-            if !isDone {
-                Button(updating != nil ? (fingerprint == nil ? "Update" : "Trust and Update")
-                       : (fingerprint == nil ? "Install" : "Trust and Install")) { install() }
-                    .buttonStyle(.paperProminent)
-                    .keyboardShortcut(.defaultAction)
-                    .disabled(working || destination.trimmingCharacters(in: .whitespaces).isEmpty || (keyPath.isEmpty && !keyOptional))
-            }
+    }
+
+    @ViewBuilder
+    private var sshActions: some View {
+        Button(isDone ? "Done" : "Cancel") { dismiss() }.buttonStyle(.paper)
+        if !isDone {
+            Button(updating != nil ? (fingerprint == nil ? "Update" : "Trust and Update")
+                   : (fingerprint == nil ? "Install" : "Trust and Install")) { install() }
+                .buttonStyle(.paperProminent)
+                .keyboardShortcut(.defaultAction)
+                .disabled(working || destination.trimmingCharacters(in: .whitespaces).isEmpty || (keyPath.isEmpty && !keyOptional))
         }
     }
 

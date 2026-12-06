@@ -136,16 +136,16 @@ struct MachineProcessesSheet: View {
     let host: DaemonAPI.ControlMachine
 
     var body: some View {
-        VStack(alignment: .trailing, spacing: 0) {
+        PaperSheet(title: "Processes on \(host.name)") {
             Form {
                 MachineProcessesSection(client: model.client(for: host.id), hostName: host.name, opened: { dismiss() })
             }
             .paperForm()
+        } actions: {
             Button("Done") { dismiss() }
                 .keyboardShortcut(.defaultAction)
-                .padding()
                 .buttonStyle(.paperProminent)
         }
-        .frame(width: 560, height: 560)
+        .frame(width: Paper.SheetWidth.regular, height: 560)
     }
 }

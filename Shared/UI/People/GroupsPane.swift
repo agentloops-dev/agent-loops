@@ -178,21 +178,16 @@ struct GroupSheet: View {
 
     var body: some View {
         #if os(macOS)
-        VStack(alignment: .leading, spacing: 16) {
-            Text(title).appText(.title)
+        PaperSheet(title: title) {
             form
-            HStack {
-                Spacer()
-                Button("Cancel") { dismiss() }.keyboardShortcut(.cancelAction)
-                Button(editing.group == nil ? "Create group" : "Save") { Task { await save() } }
-                    .keyboardShortcut(.defaultAction)
-                    .disabled(trimmed.isEmpty || isAsking)
-                    .buttonStyle(.paperProminent)
-            }
-            .buttonStyle(.paper)
+        } actions: {
+            Button("Cancel") { dismiss() }.keyboardShortcut(.cancelAction)
+            Button(editing.group == nil ? "Create group" : "Save") { Task { await save() } }
+                .keyboardShortcut(.defaultAction)
+                .disabled(trimmed.isEmpty || isAsking)
+                .buttonStyle(.paperProminent)
         }
-        .padding(24)
-        .frame(width: 420)
+        .frame(width: Paper.SheetWidth.narrow)
         .onAppear(perform: fill)
         #else
         NavigationStack {
@@ -258,14 +253,7 @@ struct GroupSheet: View {
             return
         }
         guard !trimmed.isEmpty, !isAsking else { return }
-        let caps: DaemonAPI.SpendCaps
-        switch BotWords.readCap(cap) {
-        case .none: caps = DaemonAPI.SpendCaps(dailyUSD: nil)
-        case .dollars(let usd): caps = DaemonAPI.SpendCaps(dailyUSD: usd)
-        case .refused(let why):
-            problem = why
-            return
-        }
+        guard let caps = BotWords.spendCaps(cap, problem: &problem) else { return }
         isAsking = true
         defer { isAsking = false }
         // In the order People lists them.

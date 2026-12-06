@@ -86,6 +86,7 @@ start at `Web/src/views`. Some entries use a platform control or a shared CSS pa
 | Stored file preview | On Mac, `StoredArtifactPreview` uses the document and image views, system PDF view, and selectable text. It shows a download message for other formats. | See #5958 for the Mac preview. |
 | Field | A labelled SwiftUI `TextField` or `SecureField`. Reuse `LabelTagField` for labels (`LabelTagField.swift`). | A labelled native `<input>` or `<textarea>` with the `.field` pattern. See `Cards.tsx`. |
 | Field note | `FieldNote` (`Messages.swift`). | `FieldNote` (`MessageKinds.tsx`). Give the note an ID and use the [screen reader rules](#screen-readers) below. |
+| Sheet | Mac sheets use `PaperSheet` (`Paper.swift`) with a sentence-case title, content and one footer. Put Cancel before the primary action. Use `Paper.SheetWidth` for the width. The Remote uses its platform sheet sizes. | Use the shared web dialog styles. |
 | Sheet note | `SheetNote` (`Messages.swift`). | `.sheet-note` in the sheet. See `AddMachineDialog.tsx`. |
 | Banner | `PaneBanner` (`Messages.swift`). | `MessageBanner` (`MessageKinds.tsx`). |
 | Toast | `Toast` (`Messages.swift`). | `Toasts` (`MessageKinds.tsx`). |

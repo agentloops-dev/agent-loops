@@ -109,8 +109,7 @@ struct RaiseEstimateSheet: View {
     var body: some View {
         let b = ask.budget
         let resumes = WorkNext.Raise.resumes(b, dollars: dollars)
-        VStack(alignment: .leading, spacing: 12) {
-            Text(WorkNext.Raise.title(ask.ref, ask.title)).appText(.title)
+        PaperSheet(title: WorkNext.Raise.title(ask.ref, ask.title)) {
             Text(WorkNext.Raise.line(b)).appText(.supporting).foregroundStyle(.secondary)
                 .fixedSize(horizontal: false, vertical: true)
             VStack(alignment: .leading, spacing: 4) {
@@ -124,22 +123,21 @@ struct RaiseEstimateSheet: View {
             }
             .formStyle(.grouped)
             SheetNote(tone: resumes ? .success : .attention, text: WorkNext.Raise.verdict(b, dollars: dollars), reservesSpace: false)
-            HStack {
-                Spacer()
-                Button(WorkNext.Raise.cancel) { dismiss() }
-                    .keyboardShortcut(.cancelAction)
-                    .buttonStyle(.paper)
-                Button(resumes ? WorkNext.Raise.raiseAndResume : WorkNext.Raise.raise) {
-                    raise(dollars, max(0, hours))
-                    dismiss()
-                }
-                .keyboardShortcut(.defaultAction)
-                .buttonStyle(.paperProminent)
-                .disabled(!(dollars > 0) || !(hours >= 0))
+        } actions: {
+            Button(WorkNext.Raise.cancel) { dismiss() }
+                .keyboardShortcut(.cancelAction)
+                .buttonStyle(.paper)
+            Button(resumes ? WorkNext.Raise.raiseAndResume : WorkNext.Raise.raise) {
+                raise(dollars, max(0, hours))
+                dismiss()
             }
+            .keyboardShortcut(.defaultAction)
+            .buttonStyle(.paperProminent)
+            .disabled(!(dollars > 0) || !(hours >= 0))
         }
-        .padding(20)
-        .frame(width: 460)
+        #if os(macOS)
+        .frame(width: Paper.SheetWidth.regular)
+        #endif
     }
 }
 
