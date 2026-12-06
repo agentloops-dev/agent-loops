@@ -251,7 +251,7 @@ struct CardSheet: View {
                 Toggle(UserScopeWords.cardConfirm, isOn: $locked)
                     .accessibilityLabel(UserScopeWords.cardConfirm)
                     #if os(macOS)
-                    .toggleStyle(.checkbox)
+                    .toggleStyle(.switch)
                     #endif
             }
             Section {

@@ -258,6 +258,8 @@ struct ControlAddServerSheet: View {
                 GridRow {
                     Color.clear.frame(width: 1, height: 1)
                     Toggle("Use an ssh tunnel", isOn: Binding(get: { tunnel }, set: { tunnel = $0; tunnelChosen = true }))
+                        .toggleStyle(.switch)
+                        .accessibilityLabel("Use an ssh tunnel")
                         .disabled(working || isDone)
                         .help("For a machine that can’t reach this Mac: it connects through ssh instead.")
                 }

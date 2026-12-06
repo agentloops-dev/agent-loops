@@ -467,9 +467,13 @@ private struct MachineLinkSections: View {
                 Toggle("Start when used", isOn: Binding(
                     get: { workspace.startWhenUsed },
                     set: { on in Task { await model.setMachineOptions(row.id, startWhenUsed: on) } }))
+                    .toggleStyle(.switch)
+                    .accessibilityLabel("Start when used")
                 Toggle("Start for scheduled workflows", isOn: Binding(
                     get: { workspace.startForSchedules ?? true },
                     set: { on in Task { await model.setMachineOptions(row.id, startForSchedules: on) } }))
+                    .toggleStyle(.switch)
+                    .accessibilityLabel("Start for scheduled workflows")
                 Picker("Stop when idle", selection: Binding(
                     get: { workspace.stopWhenIdleMinutes ?? 0 },
                     set: { minutes in Task { await model.setMachineOptions(row.id, stopWhenIdleMinutes: minutes) } })) {

@@ -44,6 +44,10 @@ struct SignInPane: View {
                                 Text(why)
                             }
                         }
+                        #if os(macOS)
+                        .toggleStyle(.switch)
+                        .accessibilityLabel(SignInProviderName.title(row.provider))
+                        #endif
                         .disabled(!row.available || isSaving)
                     }
                 } footer: {

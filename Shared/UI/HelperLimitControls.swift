@@ -70,6 +70,7 @@ struct HelperLimitSwitch: View {
         }))
         .toggleStyle(.switch)
         #if os(macOS)
+        .accessibilityLabel(title)
         .controlSize(.small)
         #endif
         .disabled(disabled)

@@ -93,7 +93,8 @@ struct WorkPrioritySection: View {
             HStack(spacing: 6) {
                 Toggle("On hold", isOn: Binding(get: { onHold }, set: { set(hold: $0) }))
                     #if os(macOS)
-                    .toggleStyle(.checkbox)
+                    .toggleStyle(.switch)
+                    .accessibilityLabel("On hold")
                     #endif
                     .disabled(busy)
                 if settingHold != nil { ProgressView().controlSize(.mini) }

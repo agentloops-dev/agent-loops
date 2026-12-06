@@ -81,6 +81,10 @@ struct PolicyRuleRow: View {
             menu([.bool(true), .bool(false)]) { $0.boolValue == false ? "Off" : "On" }
         case .toggle:
             Toggle(row.title, isOn: Binding(get: { yours?.boolValue ?? true }, set: { set(.bool($0)) }))
+                #if os(macOS)
+                .toggleStyle(.switch)
+                .accessibilityLabel(row.title)
+                #endif
                 .labelsHidden()
                 .disabled(!editable)
         case .list:

@@ -94,6 +94,10 @@ private struct FeatureFlagToggle: View {
         // for VoiceOver), with the line under it.
         VStack(alignment: .leading, spacing: 2) {
             Toggle(flag.title, isOn: $on)
+                #if os(macOS)
+                .toggleStyle(.switch)
+                .accessibilityLabel(flag.title)
+                #endif
             Text(flag.about)
                 .appText(.fine)
                 .foregroundStyle(.secondary)
@@ -122,6 +126,9 @@ private struct EarlyFeatureToggle: View {
                     MaturityBadge(level: feature.level).accessibilityHidden(true)
                 }
             }
+            #if os(macOS)
+            .toggleStyle(.switch)
+            #endif
             .accessibilityLabel(feature.title)
             if let help = feature.level.help {
                 Text(help)

@@ -168,6 +168,8 @@ struct ApproveMachineGroupInstallSheet: View {
                 TextField("SSH user", text: $user, prompt: Text("loops"))
                 TextField("SSH port (optional)", text: $port, prompt: Text("22"))
                 Toggle("Install on new members", isOn: $newMembers)
+                    .toggleStyle(.switch)
+                    .accessibilityLabel("Install on new members")
             }
             .formStyle(.grouped)
             .disabled(working)
@@ -283,7 +285,8 @@ struct RemoveMachineGroupSheet: View {
                 .fixedSize(horizontal: false, vertical: true)
             if machines > 0 {
                 Toggle(MachineGroupWords.removeMachines(machines), isOn: $removeMachines)
-                    .toggleStyle(.checkbox)
+                    .toggleStyle(.switch)
+                    .accessibilityLabel(MachineGroupWords.removeMachines(machines))
             }
             Text(MachineGroupWords.removeProvider(provider)).appText(.supporting).foregroundStyle(.secondary)
         }
