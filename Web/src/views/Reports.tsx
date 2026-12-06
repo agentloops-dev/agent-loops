@@ -9,12 +9,12 @@ import { go, replace, route, routeHash, usageAsked } from "../route";
 import { flagOn } from "../model/featureFlags";
 import { hasPage } from "../model/work";
 import type { Store } from "../model/store";
-import type { FeatureUsage, LineageForecast, ReportDelivery, LineageForecastAssumes, LineageForecastWhatIfEffect, LineageNode, MachineRef, ReportFormat, ReportPage, ReportRange, ReportRow, ReportScope, ReportScopeOption, ReportValue, ReportValueRow, ReportView,
+import type { BudgetStatus, FeatureUsage, LineageForecast, ReportDelivery, LineageForecastAssumes, LineageForecastWhatIfEffect, LineageNode, MachineRef, ReportFormat, ReportPage, ReportRange, ReportRow, ReportScope, ReportScopeOption, ReportValue, ReportValueRow, ReportView,
   UsageReport } from "../protocol/generated";
 import { CallFailed } from "../wire/link";
-import { adoption, adoptionLine, rangeAsked, barCaption, adoptionNote, budgetWords, dimensionTitle, empty, exportName, groupViewNote, isGroupView, line, meNote,
+import { adoption, adoptionLine, rangeAsked, barCaption, adoptionNote, budgetStatusWords, budgetWords, dimensionTitle, empty, exportName, groupViewNote, isGroupView, line, meNote,
   basisNote, memberNote, noOutcomes, noWorkflows, outcomeLine, outcomeTotals, outcomesNote, rangeSpan, ranges, reportTotals, runtimeLine,
-  runtimesNote, sameScope, spendBarCaption, tokensBarCaption, scopeKey, lensAsked, lensQuery, dimensionsFor, scopeNote, share, timeLine, timeNote, utcNote, waitingShare, weekTitle, workflowLine,
+  runtimesNote, sameScope, spendBarCaption, tokensBarCaption, scopeKey, lensAsked, lensQuery, dimensionsFor, spendDimensions, scopeNote, share, timeLine, timeNote, utcNote, waitingShare, weekTitle, workflowLine,
   workflowRows, workflowsNote, deleteViewWords, digestText, noCopy, noViews, noViewsHere, viewBy, viewWords, viewsNote } from "../model/reports";
 import type { OutcomeGroup, OutcomeOrder, ReportDimension, ReportGroup, ReportMetric } from "../model/reports";
 import { featureLine, featureUnused, featuresNote, mergeFeatures, noFeatures } from "../model/features";
@@ -77,7 +77,7 @@ function useReport(store: Store, range: ReportRange, scope: ReportScope | undefi
 export function ReportsPane({ store, runtimeName, scope, seesMore, initial, metric = "cost" }: { store: Store; runtimeName: (id: string) => string;
   scope?: ReportScope | undefined; seesMore?: boolean; initial?: Initial | undefined; metric?: ReportMetric }) {
   const range = useSignal<ReportRange>(initial?.range ?? "week");
-  const by = useSignal<ReportDimension>(initial?.by ?? "person");
+  const by = useSignal<ReportDimension>(initial?.by ?? (metric === "cost" ? "runtime" : "person"));
   const { problem, shown } = useReport(store, range.value, scope);
   const offered = useSignal<boolean>(false);
   const asked = { scope: scope ?? { kind: "me" as const } };
@@ -100,7 +100,7 @@ export function ReportsPane({ store, runtimeName, scope, seesMore, initial, metr
       problem.value = sentence(error);
     }
   };
-  const ways = dimensionsFor(scope);
+  const ways = dimensionsFor(scope, metric === "cost" ? spendDimensions : undefined);
   const way = ways.includes(by.value) ? by.value : ways[0]!;
   // Added up once per report and way, not at each draw (#2057).
   const names = store.runtimes.value;
@@ -108,7 +108,13 @@ export function ReportsPane({ store, runtimeName, scope, seesMore, initial, metr
   const row = (g: ReportGroup, bar: number | null) => (
     <li key={g.id} class={bar === null ? "report-total" : ""}>
       <span class={bar === null ? "strong" : ""}>{g.name}</span>
-      <span class="quiet small">{line(g, metric)}</span>
+      <span class="quiet small">{line(g, metric)}{g.id === ":unassigned" && totals &&
+        Object.keys(g.cost).sort().map((currency) => {
+          const total = totals.total.cost[currency] ?? 0;
+          if (total <= 0) return "";
+          const percent = new Intl.NumberFormat(undefined, { style: "percent", maximumFractionDigits: 1 }).format((g.cost[currency] ?? 0) / total);
+          return ` · ${percent}${Object.keys(g.cost).length > 1 ? ` ${currency}` : ""}`;
+        }).join("")}</span>
       {bar !== null && <span class="report-bar" aria-hidden="true"><span style={{ /* design-token-ignore inline-style: The bar width follows the reported share. */ width: `${Math.max(1, bar * 100)}%` }} /></span>}
     </li>
   );
@@ -124,7 +130,8 @@ export function ReportsPane({ store, runtimeName, scope, seesMore, initial, metr
       </div>
       <Choice label="By" value={way} options={ways.map((d) => [d, dimensionTitle[d]] as const)} onPick={(d) => { by.value = d; }} />
       <p class="quiet small">{rangeSpan[range.value]}</p>
-      {metric === "cost" && scope && shown?.budgetUSD !== undefined && shown.monthSpentUSD !== undefined && <Budget spent={shown.monthSpentUSD} budget={shown.budgetUSD} />}
+      {metric === "cost" && scope && shown?.budgets?.map((st) => <BudgetLine key={st.budget.id} status={st} />)}
+      {metric === "cost" && scope && shown?.budgets === undefined && shown?.budgetUSD !== undefined && shown.monthSpentUSD !== undefined && <Budget spent={shown.monthSpentUSD} budget={shown.budgetUSD} />}
       {problem.value && <p class="hint">{problem.value}</p>}
       {!totals && !problem.value && <p class="hint">Loading…</p>}
       {totals && shown && (
@@ -695,6 +702,19 @@ function Budget({ spent, budget }: { spent: number; budget: number }) {
     <div class="report-budget">
       <span class="strong">{budgetWords(spent, budget)}</span>
       <span class={`report-bar${used >= 1 ? " over" : ""}`} aria-hidden="true"><span style={{ /* design-token-ignore inline-style: The bar width follows the allowance used. */ width: `${Math.max(1, used * 100)}%` }} /></span>
+    </div>
+  );
+}
+
+/** A budget of the lens (#5522): what its scope spent in its period against it, Warn only or Stop, and the
+ * warning it is at. A control plane before #5522 sends only the organisation's (Budget). */
+function BudgetLine({ status }: { status: BudgetStatus }) {
+  const used = Math.min(1, status.budget.amount > 0 ? status.spent / status.budget.amount : 0);
+  const tone = status.state === "reached" ? " over" : status.state === "warning" ? " warning" : "";
+  return (
+    <div class="report-budget">
+      <span class="strong">{budgetStatusWords(status)}</span>
+      <span class={`report-bar${tone}`} aria-hidden="true"><span style={{ /* design-token-ignore inline-style: The bar width follows the budget used. */ width: `${Math.max(1, used * 100)}%` }} /></span>
     </div>
   );
 }

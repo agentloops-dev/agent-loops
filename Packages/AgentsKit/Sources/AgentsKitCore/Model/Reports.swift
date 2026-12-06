@@ -86,6 +86,7 @@ public extension DaemonAPI {
         public var node: LineageNode?
         public var epic: String?
         public var feature: String?
+        public var adjustment: Bool?
     }
 
     /// An empty key means Unassigned.
@@ -94,10 +95,39 @@ public extension DaemonAPI {
         public var cost: [String: Decimal]
     }
 
+    struct ChargeAssignment: Codable, Sendable, Hashable {
+        public var target: LineageNode
+        public var at: Date
+        public var epic: String?
+        public var feature: String?
+    }
+
+    struct ChargeSessionRequest: Codable, Sendable, Hashable {
+        public var agentID: UUID
+        public var target: LineageNode
+
+        public init(agentID: UUID, target: LineageNode) {
+            self.agentID = agentID
+            self.target = target
+        }
+    }
+
+    struct SpendRequest: Codable, Sendable, Hashable {
+        public var range: ReportRange
+        public var exportCSV: Bool?
+
+        public init(range: ReportRange, exportCSV: Bool? = nil) {
+            self.range = range
+            self.exportCSV = exportCSV
+        }
+    }
+
     struct SpendBreakdown: Codable, Sendable, Hashable {
         public var byProject: [SpendTotal]
         public var byEpic: [SpendTotal]
         public var byFeature: [SpendTotal]
+        public var byRuntime: [SpendTotal]?
+        public var csv: String?
     }
 
     /// One hour or day of one machine's folder and runtime, with its person.
@@ -294,6 +324,8 @@ public extension DaemonAPI.Method {
     static let reportsPolicy = "reports/policy"
     /// `ReportPolicy` → `ReportPolicy` (#1804). Admins only.
     static let reportsSetPolicy = "reports/setPolicy"
+    /// `Empty` → `CostCentres` (#5520), which the web page's Report Policy names budgets by (#5522). Admins only.
+    static let reportsCostCentres = "reports/costCentres"
     /// `Empty` → `ReportViews` (#2019).
     static let reportsViews = "reports/views"
     /// `ReportView` → `ReportViews` (#2019).

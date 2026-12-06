@@ -81,6 +81,12 @@ output). At a budget, the machine refuses new turns at once. The control plane a
 spend of all the person's machines, and tells each machine when the person is at a budget
 (`capReachedUntil`). The control plane's count wins.
 
+Budgets of the organisation, a project or a cost centre, a day or a month, are in Console ▸ Report
+Policy (#5522). A **Stop** one, once reached, travels the same road (`machine/user`
+`budgetStops`): each machine refuses a new turn in a folder of a project it covers until the
+period ends, and lets a running turn finish. The control plane counts at most once a minute, from
+the spend machines send each hour, so a turn can run past a budget by what was spent since.
+
 While a budget is set, a runtime that reports neither a cost nor tokens (Cursor,
 Antigravity, Grok) is refused, because the organisation cannot measure its use. An admin
 can allow one by name in `allowUnmetered`.

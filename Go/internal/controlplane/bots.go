@@ -206,6 +206,8 @@ func (s *Service) sendHostUser(host string) {
 			u.CapReachedUntil = &at
 		}
 	}
+	// The Stop budgets reached (#5522), on the same road.
+	u.BudgetStops = s.budgetStopsFor(user, time.Now())
 	if link := providers.LinkOf(h); link != nil {
 		u.Labels = append(u.Labels, link.Provider)
 	}

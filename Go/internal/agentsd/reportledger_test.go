@@ -197,7 +197,7 @@ func TestSpendKeepsBankedInitiatives(t *testing.T) {
 		t.Fatalf("epic total: %+v", got)
 	}
 	spend, err := d.localSpend(wire.SpendRequest{Range: wire.ReportRangeWeek}, time.Now())
-	if err != nil || len(spend.ByFeature) != 3 || spend.ByFeature[0].Key != "" ||
+	if err != nil || len(spend.ByFeature) != 3 || spend.ByFeature[0].Key != ":overhead" ||
 		spend.ByFeature[0].Cost["USD"] != 2 || spend.ByFeature[1].Cost["USD"] != 4 ||
 		spend.ByFeature[2].Cost["USD"] != 1 || spend.ByProject[0].Cost["USD"] != 7 {
 		t.Fatalf("spend: %+v, %v", spend, err)

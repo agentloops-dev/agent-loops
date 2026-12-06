@@ -18,7 +18,7 @@ import (
 // machine, for an admin; a project is its folders on every machine (#5277). There is no group
 // scope (#5278).
 //
-// The policy is the organisation's budget and seat prices (#5524), one object, v1/reports/policy.json, read on each call, so every copy of
+// The policy is the budgets (#5522) and seat prices (#5524), one object, v1/reports/policy.json, read on each call, so every copy of
 // the control plane answers the same.
 
 // scopeMethods are the scopes', their policy's (#1804) and the saved views' (#2019): each
@@ -28,12 +28,12 @@ var scopeMethods = map[string]bool{"reports/scopes": true, "reports/policy": tru
 	"reports/costCentres": true, "reports/setCostCentres": true,
 	"reports/views": true, "reports/saveView": true, "reports/deleteView": true}
 
-// store-bounds: kind=key-value; count=1; size=4KiB a record; age=until-deleted; applied=on write
+// store-bounds: kind=key-value; count=1; size=64KiB a record; age=until-deleted; applied=on write (at most 200 budgets)
 const reportPolicyKey = "v1/reports/policy.json"
 
-// reportPolicyMostBytes is the largest reportPolicyKey record (#6778): one budget and at
-// most mostSeats seat prices.
-const reportPolicyMostBytes = 4 << 10
+// reportPolicyMostBytes is the largest reportPolicyKey record (#6778): at most mostBudgets
+// budgets (#5522) and mostSeats seat prices.
+const reportPolicyMostBytes = 64 << 10
 
 // orgBudget is the organisation's key among the budgets.
 const orgBudget = "org"
@@ -52,14 +52,7 @@ func (s *Service) reportPolicy(ctx context.Context) (wire.ReportPolicy, error) {
 			s.log("reports: the report policy does not read, so it is the default: " + err.Error())
 		}
 	}
-	if policy.BudgetsUSD == nil {
-		policy.BudgetsUSD = map[string]float64{}
-	}
-	for key := range policy.BudgetsUSD {
-		if key != orgBudget {
-			delete(policy.BudgetsUSD, key)
-		}
-	}
+	s.readBudgets(&policy)
 	if seats, err := cleanSeats(policy.SeatsUSD); err == nil {
 		policy.SeatsUSD = seats
 	} else {
@@ -68,21 +61,31 @@ func (s *Service) reportPolicy(ctx context.Context) (wire.ReportPolicy, error) {
 	return policy, nil
 }
 
-// setReportPolicy keeps an admin's policy: the organisation's budget and the seat prices
-// (#5524). A group's budget or lead from before #5278 is dropped.
+// setReportPolicy keeps an admin's policy: the budgets (#5522) and the seat prices (#5524). A
+// group's budget or lead from before #5278 is dropped. A client before #5522 sends only
+// budgetsUSD: its "org" is the organisation's monthly budget, and the other budgets stay.
 func (s *Service) setReportPolicy(ctx context.Context, p wire.ReportPolicy) (wire.ReportPolicy, error) {
 	out := wire.ReportPolicy{BudgetsUSD: map[string]float64{}}
-	for key, usd := range p.BudgetsUSD {
-		if key != orgBudget {
-			continue
-		}
+	budgets := p.Budgets
+	if budgets == nil {
+		usd := p.BudgetsUSD[orgBudget]
 		if math.IsNaN(usd) || usd < 0 || usd > mostBudgetUSD {
 			return out, fail(invalidParams, "A budget is from $0 to $%d a month.", mostBudgetUSD)
 		}
-		if usd > 0 {
-			out.BudgetsUSD[key] = usd
+		kept, err := s.reportPolicy(ctx)
+		if err != nil {
+			return out, err
 		}
+		budgets = withOldOrgBudget(kept.Budgets, usd)
 	}
+	centres, err := s.costCentres(ctx)
+	if err != nil {
+		return out, err
+	}
+	if out.Budgets, err = s.cleanBudgets(budgets, centres); err != nil {
+		return out, err
+	}
+	mirrorOrgBudget(&out)
 	seats, err := cleanSeats(p.SeatsUSD)
 	if err != nil {
 		return out, err
@@ -98,6 +101,8 @@ func (s *Service) setReportPolicy(ctx context.Context, p wire.ReportPolicy) (wir
 	if _, err := s.cfg.Store.Put(ctx, reportPolicyKey, data, store.Always); err != nil {
 		return out, fail(storeUnavailable, "The report policy could not be kept: %v", err)
 	}
+	// A Stop budget may be reached, or no longer, at once.
+	s.checkBudgets(ctx, time.Now())
 	return out, nil
 }
 
@@ -199,11 +204,17 @@ func (s *Service) scopedReport(ctx context.Context, r wire.ReportRange, scope *w
 		if row.Project != nil {
 			project = *row.Project
 		}
-		spend.Add(project, row.Charge, row.Cost)
+		spend.Add(row.Runtime, project, row.Charge, row.Cost)
 		spend.AddCentre(row.At, rowCentre(resolve, row), row.Charge, row.Cost)
 	}
 	totals := spend.Totals()
 	out := wire.UsageReport{Range: r, Rows: rows, Admin: admin, Scope: scope, Spend: &totals}
+	// The lens's budgets (#5522): a holder's are their centres', never the organisation's.
+	if budgets := lensBudgets(policy.Budgets, scope, admin, held); len(budgets) > 0 {
+		if out.Budgets, err = s.budgetStatuses(ctx, budgets, policy, centres, time.Now()); err != nil {
+			return wire.UsageReport{}, err
+		}
+	}
 	// A holder has no organisation budget.
 	if scope.Kind == wire.ReportScopeKindOrg && held == nil {
 		if usd, ok := policy.BudgetsUSD[orgBudget]; ok {

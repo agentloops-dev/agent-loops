@@ -1929,6 +1929,24 @@ public final class AgentsModel {
         agent.state.hasTurnInFlight || agent.state == .queued || !agent.queuedPrompts.isEmpty
     }
 
+    /// The same rule with the agent's cards (#7853): an agent held only by a question that
+    /// the person's message closes takes the message now, as the answer, so it does not wait.
+    /// A permission still holds the turn, and its prompt waits.
+    public nonisolated static func willQueue(_ agent: Agent, permissions: [PermissionRequest],
+                                             elicitations: [ElicitationRequest]) -> Bool {
+        if agent.state == .waitingOnUser, agent.queuedPrompts.isEmpty,
+           !permissions.contains(where: { $0.agentID == agent.id }),
+           elicitations.contains(where: { $0.agentID == agent.id && $0.closesOnMessage }) {
+            return false
+        }
+        return willQueue(agent)
+    }
+
+    /// `willQueue(_:permissions:elicitations:)` with the cards this model holds.
+    public func promptWillQueue(_ agent: Agent) -> Bool {
+        Self.willQueue(agent, permissions: permissions, elicitations: elicitations)
+    }
+
     /// An entry landed in the chat: the person's prompt with the same words is the one on
     /// its way, and any entry after the host took one means that one is in.
     private func landed(_ entry: TranscriptEntry, on agentID: UUID) {

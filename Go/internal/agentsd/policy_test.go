@@ -1029,3 +1029,43 @@ func policyStops(d *Daemon, id wire.UUID) []wire.PolicyRefusal {
 	}
 	return out
 }
+
+// #5522: a Stop budget that the control plane says is reached refuses a new turn in a folder of
+// a project it covers, until its period ends; a folder of another project starts.
+func TestBudgetStopsRefuseNewTurns(t *testing.T) {
+	t.Parallel()
+
+	fakeRuntimes(t)
+	k := newControlKeys(t)
+	d, c := joined(t, t.TempDir(), k)
+	shop, docs := t.TempDir(), t.TempDir()
+	for dir, project := range map[string]string{shop: "p-shop", docs: "p-docs"} {
+		must(t, os.MkdirAll(filepath.Join(dir, ".agents"), 0o750))
+		must(t, os.WriteFile(filepath.Join(dir, ".agents", "folder.json"), []byte(`{"project":"`+project+`"}`), 0o600))
+	}
+	until := wire.DateOf(time.Now().Add(time.Hour))
+	words := "The project Shop has used today's budget of $5, so no new turn starts. It starts again at 00:00 UTC."
+	d.toldHostUser(mustJSON(wire.MachineUser{User: "sam", Kind: "person", Name: "Sam", Labels: []string{},
+		BudgetStops: []wire.BudgetStop{{Budget: "project:p-shop:day", Words: words, Until: until, Projects: []string{"p-shop"}}}}))
+	e := c.callError(t, 1, "agents/start", startParams(shop, "claude", nil))
+	refused(t, e, "budget", "budgets.project:p-shop:day")
+	if !strings.Contains(e.Message, words) {
+		t.Fatal(e.Message)
+	}
+	if err := d.budgetStopRefusal(docs); err != nil {
+		t.Fatal(err)
+	}
+	// The organisation's: every folder. One whose period ended: none.
+	yes := true
+	d.toldHostUser(mustJSON(wire.MachineUser{User: "sam", Kind: "person", Name: "Sam", Labels: []string{},
+		BudgetStops: []wire.BudgetStop{{Budget: "org:month", Words: "x", Until: until, All: &yes}}}))
+	if d.budgetStopRefusal(docs) == nil || d.budgetStopRefusal(t.TempDir()) == nil {
+		t.Fatal("the organisation's Stop budget let a turn start")
+	}
+	ended := wire.DateOf(time.Now().Add(-time.Minute))
+	d.toldHostUser(mustJSON(wire.MachineUser{User: "sam", Kind: "person", Name: "Sam", Labels: []string{},
+		BudgetStops: []wire.BudgetStop{{Budget: "org:month", Words: "x", Until: ended, All: &yes}}}))
+	if err := d.budgetStopRefusal(docs); err != nil {
+		t.Fatal(err)
+	}
+}
