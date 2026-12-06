@@ -83,7 +83,7 @@ struct WorkflowHostsSection: View {
 private extension View {
     @ViewBuilder func hostPinStyle() -> some View {
         #if os(macOS)
-        self.toggleStyle(.checkbox).appText(.fine)
+        self.toggleStyle(.switch).controlSize(.small).appText(.fine)
         #else
         self.toggleStyle(.switch).appText(.reading)
         #endif

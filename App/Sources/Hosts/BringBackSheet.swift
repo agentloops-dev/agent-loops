@@ -241,7 +241,7 @@ struct BringBackSheet: View {
                                          set: { if $0 { chosen.insert(branch) } else { chosen.remove(branch) } })) {
                         Text(branch == there.current ? "\(branch) (checked out on \(label))" : branch)
                     }
-                    .toggleStyle(.checkbox)
+                    .toggleStyle(.switch)
                 }
             }
             .frame(maxWidth: .infinity, alignment: .leading)
