@@ -27,7 +27,7 @@ enum PromptWords {
 
     /// Whether what is typed now will wait rather than go.
     /// An agent held only by a question the message closes takes it now (#7853).
-    static func willQueue(_ agent: Agent, in work: AgentsModel) -> Bool { work.promptWillQueue(agent) }
+    @MainActor static func willQueue(_ agent: Agent, in work: AgentsModel) -> Bool { work.promptWillQueue(agent) }
 
     /// While the host checks out the owned documents of a prompt (#7995).
     static func preparing(_ names: [String]) -> String {
