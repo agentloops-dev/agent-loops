@@ -20422,7 +20422,6 @@ export interface Methods {
   "readApi/make": { params: ReadTokenMake; result: ReadTokenMade };
   "readApi/revoke": { params: ReadTokenRevoke; result: ReadAPI };
   "reports/changes": { params: ReportChangesQuery; result: ReportChanges };
-  "reports/costCentres": { params: Empty; result: CostCentres };
   "reports/deleteView": { params: ReportViewID; result: ReportViews };
   "reports/export": { params: ReportQuery; result: ReportExport };
   "reports/features": { params: Empty; result: FeatureUsage };
@@ -20433,7 +20432,6 @@ export interface Methods {
   "reports/saveView": { params: ReportView; result: ReportViews };
   "reports/scopes": { params: Empty; result: ReportScopes };
   "reports/sendStoreSizes": { params: ClientStoreSizes; result: Empty };
-  "reports/setCostCentres": { params: CostCentres; result: CostCentres };
   "reports/setPolicy": { params: ReportPolicy; result: ReportPolicy };
   "reports/storeSizes": { params: StoreSizesQuery; result: StoreSizes };
   "reports/usage": { params: ReportQuery; result: UsageReport };

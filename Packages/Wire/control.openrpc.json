@@ -6859,11 +6859,6 @@
       "name": "reports/costCentres",
       "x-capability": "reports.cost-centres/1",
       "description": "The organisation's cost centres and their dated rules (#5520). Admins only.",
-      "tags": [
-        {
-          "name": "web"
-        }
-      ],
       "paramStructure": "by-name",
       "params": [
         {
@@ -7092,11 +7087,6 @@
       "name": "reports/setCostCentres",
       "x-capability": "reports.cost-centres/1",
       "description": "Replaces the organisation's cost centres and their dated rules (#5520). Admins only. A rule names a centre that is there, or none.",
-      "tags": [
-        {
-          "name": "web"
-        }
-      ],
       "paramStructure": "by-name",
       "params": [
         {
