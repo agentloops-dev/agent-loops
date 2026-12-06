@@ -198,14 +198,7 @@ func (rt *readTokens) serve(w http.ResponseWriter, r *http.Request) {
 	}
 	report, err := rt.s.scopedReport(r.Context(), period, scope, t.Made.By.User)
 	if err != nil {
-		status, words := http.StatusBadRequest, err.Error()
-		if e, ok := err.(*RPCError); ok {
-			words = e.Message
-			if e.Code == storeUnavailable {
-				status = http.StatusServiceUnavailable
-			}
-		}
-		plain(w, status, words+"\n")
+		readFailed(w, err)
 		return
 	}
 	switch q.Get("format") {
@@ -242,14 +235,7 @@ func (rt *readTokens) serveDelivery(w http.ResponseWriter, r *http.Request, scop
 	}
 	delivery, err := rt.s.deliveryReport(r.Context(), scope, user, now)
 	if err != nil {
-		status, words := http.StatusBadRequest, err.Error()
-		if e, ok := err.(*RPCError); ok {
-			words = e.Message
-			if e.Code == storeUnavailable {
-				status = http.StatusServiceUnavailable
-			}
-		}
-		plain(w, status, words+"\n")
+		readFailed(w, err)
 		return
 	}
 	w.Header().Set("Content-Type", "application/json")
@@ -274,14 +260,7 @@ func (rt *readTokens) serveStatement(w http.ResponseWriter, r *http.Request, sco
 	}
 	statement, err := rt.s.statementReport(r.Context(), query, user, now)
 	if err != nil {
-		status, words := http.StatusBadRequest, err.Error()
-		if e, ok := err.(*RPCError); ok {
-			words = e.Message
-			if e.Code == storeUnavailable {
-				status = http.StatusServiceUnavailable
-			}
-		}
-		plain(w, status, words+"\n")
+		readFailed(w, err)
 		return
 	}
 	switch q.Get("format") {
@@ -296,6 +275,19 @@ func (rt *readTokens) serveStatement(w http.ResponseWriter, r *http.Request, sco
 	default:
 		plain(w, http.StatusBadRequest, "report=statement is json or csv\n")
 	}
+}
+
+// readFailed answers a report the read API could not make: 503 when the store could not be
+// read, else 400 with the reason.
+func readFailed(w http.ResponseWriter, err error) {
+	status, words := http.StatusBadRequest, err.Error()
+	if e, ok := err.(*RPCError); ok {
+		words = e.Message
+		if e.Code == storeUnavailable {
+			status = http.StatusServiceUnavailable
+		}
+	}
+	plain(w, status, words+"\n")
 }
 
 // list is every token, newest first.
