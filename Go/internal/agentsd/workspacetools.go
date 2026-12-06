@@ -713,7 +713,17 @@ func workspacesNoteMachine(w wire.AgentMachinesMachine) string {
 	if w.Cost != nil {
 		cost = ", " + *w.Cost
 	}
-	return "  - " + w.Name + ": " + w.State + host + cost + addressesNote(w.Addresses) + setupNote(w.Setup)
+	return "  - " + w.Name + ": " + w.State + host + cost + addressesNote(w.Addresses) + setupNote(w.Setup) + stoppedNote(w.StoppedThrough)
+}
+
+// stoppedNote is ", stopped by <who> through Dragon Rider" for a machine whose last stop went
+// through the control plane (#8712). A stopped machine without it was stopped by its provider
+// alone: a spot reclaim, a crash or its console.
+func stoppedNote(through *string) string {
+	if through == nil || *through == "" {
+		return ""
+	}
+	return ", stopped by " + *through + " through Dragon Rider"
 }
 
 // setupNote is ", set-up failed at <step>: <error>" for a machine whose set-up has a failed

@@ -2,6 +2,10 @@ package agentsd
 
 import (
 	"context"
+	"encoding/json"
+	"os"
+	"path/filepath"
+	"strings"
 	"testing"
 	"time"
 
@@ -178,4 +182,53 @@ func (d *Daemon) eventsNamed(name string) []wire.Event {
 		}
 	}
 	return out
+}
+
+// A trigger or a wait can narrow a start, a stop, a make or a delete by who made it (#8712):
+// the Recover a stopped machine workflow runs on machine.stopped with by: provider only.
+func TestMachineStoppedFiltersByWhoStoppedIt(t *testing.T) {
+	t.Parallel()
+	for _, name := range []string{machineCreated, machineStarted, machineStopped, machineDeleted} {
+		if p := patternSchemaProblem(map[string][]string{"by": {"provider"}, "machine": {"box-1"}}, name); p != "" {
+			t.Fatalf("%s refused by: provider: %s", name, p)
+		}
+		if p := patternSchemaProblem(map[string][]string{"by": {"person"}}, name); p == "" {
+			t.Fatalf("%s took by: person", name)
+		}
+	}
+	if p := patternSchemaProblem(map[string][]string{"by": {"provider"}}, machineReady); p == "" {
+		t.Fatal("machine.ready took by, which it does not carry")
+	}
+	pattern := waitPattern{name: machineStopped, filters: map[string][]string{"by": {"provider"}}}
+	stopped := func(by string) wire.Event {
+		return wire.Event{Name: machineStopped, Details: map[string]string{"machine": "box-1", "by": by}}
+	}
+	if !pattern.matches(stopped("provider")) {
+		t.Fatal("by: provider did not hear the provider's stop")
+	}
+	if pattern.matches(stopped("agent")) {
+		t.Fatal("by: provider heard an agent's stop")
+	}
+}
+
+// The repo's Recover a stopped machine workflow reads with no problem, and runs on a provider's
+// stop only (#8712).
+func TestRecoverAStoppedMachineWorkflowReads(t *testing.T) {
+	t.Parallel()
+	folder, err := filepath.Abs(filepath.Join("..", "..", ".."))
+	if err != nil {
+		t.Fatal(err)
+	}
+	text, err := os.ReadFile(filepath.Join(folder, ".agents", "workflows", "recover-stopped-machine.md"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	wf := parseWorkflow(string(text), "recover-stopped-machine", folder)
+	if wf.Problem != nil {
+		t.Fatalf("problem: %+v", *wf.Problem)
+	}
+	triggers, _ := json.Marshal(wf.Triggers)
+	if len(wf.Triggers) != 1 || !strings.Contains(string(triggers), `"machine.stopped"`) || !strings.Contains(string(triggers), `"provider"`) {
+		t.Fatalf("triggers %s", triggers)
+	}
 }

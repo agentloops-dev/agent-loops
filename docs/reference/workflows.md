@@ -109,8 +109,9 @@ it, it arrives there, and a workflow that watches that folder runs.
 A run started by an event, such as this one, is told the event at the end of its prompt,
 details and all, so the agent reads the file's `path` there.
 
-Only `branch` on `branch.moved` and `why` on `person.away` and `person.back` narrow an
-event (see [Names and filters](events.md#names-and-filters)). To narrow by more than one
+Each event takes the filters that [Events](events.md#names-and-filters) lists for it, such
+as `branch` on `branch.moved`, `why` on `person.away` and `person.back`, and `machine` and
+`by` on `machine.stopped` (#8712). To narrow by more than one
 value, give a list. This one runs when either of two agents' branches moves (`branch.moved`
 is never raised for the default branch, #702):
 

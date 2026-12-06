@@ -305,6 +305,10 @@ type Providers struct {
 	idleStopping map[string]int
 	// "Stopped by Agents after 30 minutes idle", until it is started again.
 	stoppedBy map[string]string
+	// Who asked for each host's last stop through the control plane, for agents (#8712):
+	// a host stopped with no entry was stopped by its provider alone. Until it is heard
+	// again or a start begins.
+	stoppedThrough map[string]string
 	// Codespaces whose host was started over ssh since they were last seen not running
 	// (#3348): one try each time one starts.
 	broughtBack map[string]bool
@@ -381,7 +385,7 @@ func NewProviders(cfg Config) *Providers {
 		timing: cfg.Timing, hooks: cfg.Hooks, log: cfg.Log,
 		providers: map[string]heldProvider{}, adding: map[string]bool{}, connections: map[string]Provider{}, listed: map[string]*listed{},
 		activities: map[string]*activity{}, problems: map[string]string{}, statuses: map[string]MachineStatus{},
-		idleTimers: map[string]*time.Timer{}, idleStopping: map[string]int{}, stoppedBy: map[string]string{},
+		idleTimers: map[string]*time.Timer{}, idleStopping: map[string]int{}, stoppedBy: map[string]string{}, stoppedThrough: map[string]string{},
 		broughtBack: map[string]bool{}, joining: map[string]*joining{}, failedMakes: map[string][]failedMake{}, makingNow: map[string][]makingRow{}, making: map[string]*sync.Mutex{},
 		deleted: map[deletedWorkspace]time.Time{}, done: make(chan struct{})}
 }
@@ -769,6 +773,9 @@ func (p *Providers) agentWorkspace(w MachineInfo, hosts []records.MachineRecord)
 		if h.ID == string(*w.Host) {
 			aw.Host = &h.Name
 			aw.HostState = new(p.router.HostState(h.ID))
+			p.mu.Lock()
+			aw.StoppedThrough = optional(p.stoppedThrough[h.ID])
+			p.mu.Unlock()
 			if aw.Setup == nil {
 				aw.Setup = p.hooks.Setup(h.ID)
 			}
@@ -1839,6 +1846,9 @@ func (p *Providers) begin(kind activityKind, host, who string) (any, error) {
 		p.activities[host] = &activity{kind: kind, phase: phase, since: time.Now()}
 		delete(p.problems, host)
 		delete(p.stoppedBy, host)
+		if kind == starting {
+			delete(p.stoppedThrough, host)
+		}
 		if t := p.idleTimers[host]; t != nil {
 			t.Stop()
 			delete(p.idleTimers, host)
@@ -1892,19 +1902,34 @@ func (p *Providers) run(kind activityKind, host string, link WorkspaceLink, who 
 	p.Refresh(link.Provider)
 	if kind == stopping {
 		p.log(fmt.Sprintf("workspace: stop %s by %s: ok in %s", what, who, secondsSince(began)))
-		p.stopped(host)
+		p.stopped(host, who)
 		return
 	}
 	p.waitToConnect(host, link, name, what, who, began)
 }
 
+// stoppedThroughWords is who asked for a stop, in an agent's words (#8712), from the who
+// that the stop was logged with.
+func stoppedThroughWords(who string) string {
+	switch {
+	case strings.HasPrefix(who, "client "):
+		return "a person, from the window or the web page"
+	case strings.HasPrefix(who, "agent "):
+		return "an " + who
+	case strings.HasPrefix(who, "idle "):
+		return "Dragon Rider, when it was " + who
+	}
+	return who
+}
+
 // stopped ends a stop that the provider did. It is said on its row and strip until it is
 // started again (US4 AS1).
-func (p *Providers) stopped(host string) {
+func (p *Providers) stopped(host, who string) {
 	if p.hooks.Stopped != nil {
 		p.hooks.Stopped(host)
 	}
 	p.mu.Lock()
+	p.stoppedThrough[host] = stoppedThroughWords(who)
 	if minutes, ok := p.idleStopping[host]; ok {
 		delete(p.idleStopping, host)
 		p.stoppedBy[host] = "Stopped by Dragon Rider after " + minuteWords(minutes) + " idle"
@@ -2726,6 +2751,7 @@ func (p *Providers) Heard(host string, status MachineStatus) {
 	p.mu.Lock()
 	was, hadStatus := p.statuses[host]
 	p.statuses[host] = status
+	delete(p.stoppedThrough, host)
 	p.mu.Unlock()
 	// Kept on its link, for while it is stopped (#1004 FR-003). A host from before #1004
 	// says nothing, and is left as it was (FR-011).

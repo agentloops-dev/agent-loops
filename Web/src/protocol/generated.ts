@@ -612,6 +612,13 @@ export interface AgentMachinesMachine {
    * machine's. The lifecycle watcher raises machine.ready and machine.setup_failed from it.
    */
   setup?: MachineSetup;
+  /**
+   * Who asked the control plane for its last stop (#8712): a person's client (the window or the web
+   * page), an agent, or Dragon Rider after it was idle. Kept until the machine connects again or a
+   * start begins. Not there when the provider stopped it by itself (a spot reclaim, a crash, its
+   * own console), or when the control plane restarted after the stop.
+   */
+  stoppedThrough?: string;
 }
 
 export interface AgentMachinesProvider {
@@ -21369,7 +21376,7 @@ export const Shapes: Record<string, { required: readonly string[]; optional: rea
   AgentConfigFiles: { required: ["files"], optional: ["updated"] },
   AgentMachines: { required: ["providers"], optional: ["hosts"] },
   AgentMachinesHost: { required: ["name", "state"], optional: ["capacity", "loadPerCore5", "capacityAt", "platform"] },
-  AgentMachinesMachine: { required: ["id", "name", "state"], optional: ["host", "hostState", "cost", "reason", "addresses", "setup"] },
+  AgentMachinesMachine: { required: ["id", "name", "state"], optional: ["host", "hostState", "cost", "reason", "addresses", "setup", "stoppedThrough"] },
   AgentMachinesProvider: { required: ["id", "name", "canMake", "canDelete", "workspaces"], optional: ["options"] },
   AgentRemovedNotification: { required: ["agentID"], optional: [] },
   AgentRequest: { required: ["agentID"], optional: [] },
