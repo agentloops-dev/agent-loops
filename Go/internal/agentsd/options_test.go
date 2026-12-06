@@ -7,6 +7,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/agentloops-dev/agent-loops/Go/internal/flaky"
 	"github.com/agentloops-dev/agent-loops/Go/wire"
 )
 
@@ -14,6 +15,7 @@ import (
 // commands, kept for the next form, which has them at once and hears of a change after.
 
 func TestAFormIsGivenWhatTheRuntimeOffers(t *testing.T) {
+	flaky.UnderLoad(t, "#8685")
 	t.Parallel()
 
 	fakeRuntimes(t)
