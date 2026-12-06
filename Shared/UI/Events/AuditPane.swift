@@ -18,6 +18,8 @@ struct AuditPane: View {
     @State private var problem: String?
     @State private var actionProblem: String?
     @State private var readOlderFailed = false
+    /// When the list was last read (#8616): it is read when the pane opens, on a pull, and when Whose changes.
+    @State private var readAt: Date?
     @State private var export: ExportFile?
     /// For an admin: the people to narrow the entries to, and whose are shown ("" for everyone).
     @State private var people: [DaemonAPI.PersonRow] = []
@@ -144,6 +146,8 @@ struct AuditPane: View {
                     .foregroundStyle(.secondary)
                 Spacer()
             }
+            // How old the list is, at the trailing end of the pane's header (#5139, #8616).
+            if let readAt { LastUpdateText(read: readAt) }
         }
         .rowButtons()
     }
@@ -159,6 +163,7 @@ struct AuditPane: View {
         do {
             list = try await control.call(DaemonAPI.Method.auditList, query(limit: Self.page),
                                           returning: DaemonAPI.AuditList.self)
+            readAt = .now
             problem = nil
             if list?.admin == true, people.isEmpty,
                let got = try? await control.call(DaemonAPI.Method.peopleList, returning: DaemonAPI.PeopleList.self) {

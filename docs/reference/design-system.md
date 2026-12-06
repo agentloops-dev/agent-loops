@@ -430,6 +430,11 @@ Alex, 2026-11-12 (#5139): every page that shows cached data says how old it is, 
   words; it sticks to the bottom of the pane. A doc's page and a conversation's page of Messages have it too
   (#7076); a folder doc, read every 5 s, has it only after a read fails. The Docs and Messages lists have the bar
   too (#7095); Docs leaves it out while it shows a search's matches.
+- **One line per page (#8616):** draw it with `LastUpdateText`. A page whose parts are read
+  apart says it once, the oldest read: each part sends its read up with `.lastUpdateRead(_:)`
+  and the header draws it (Cost's tabs: the charts and the totals under them). A section of a
+  form that is read on its own (a machine's Worktrees) has it at the trailing end of the
+  section's header.
 
 The pages and the plan are in `specs/5139-last-update/spec.md`.
 
