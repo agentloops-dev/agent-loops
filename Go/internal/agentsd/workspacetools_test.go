@@ -688,3 +688,20 @@ func TestListMachinesSaysWhichSetUpStepFailed(t *testing.T) {
 		}
 	}
 }
+
+// list_machines says who stopped a machine through Dragon Rider, and nothing when its
+// provider stopped it alone (#8712): the Recover a stopped machine workflow starts only those.
+func TestListMachinesSaysWhoStoppedAMachine(t *testing.T) {
+	listed := wire.AgentMachines{Providers: []wire.AgentMachinesProvider{{ID: "do", Name: "DigitalOcean", Workspaces: []wire.AgentMachinesMachine{
+		{ID: "w1", Name: "m1", State: "stopped", StoppedThrough: new("a person, from the window or the web page")},
+		{ID: "w2", Name: "m2", State: "stopped"}}}}}
+	note := workspacesNote(listed)
+	for _, want := range []string{
+		"  - m1: stopped — not a host, stopped by a person, from the window or the web page through Dragon Rider\n",
+		"  - m2: stopped — not a host\n",
+	} {
+		if !strings.Contains(note, want) {
+			t.Errorf("missing %q in\n%s", want, note)
+		}
+	}
+}

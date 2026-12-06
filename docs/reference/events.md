@@ -238,25 +238,35 @@ recover. The daemon keeps this state across restarts.
 These say what happened to one of your machines at a machine provider (#8710): made, ready,
 failed in its set-up, started, stopped, deleted, or asking to join. Any agent on any of your
 machines can wait for them, and a workflow can trigger on them. Each one has a `machine`
-filter: `where: {"machine": "machine-3"}`.
+filter: `where: {"machine": "machine-3"}`. `machine.created`, `machine.started`,
+`machine.stopped` and `machine.deleted` also have a `by` filter (#8712): `by: provider`
+hears only the changes that no agent's tool call made.
 
 The **Fix machine set-up** workflow (`.agents/workflows/fix-machine-setup.md`, #8711) runs on
 `machine.setup_failed`: it runs the failed step again once with `retry_machine_setup`, and
-asks for help when that fails too.
+asks for help when that fails too. The **Recover a stopped machine** workflow
+(`.agents/workflows/recover-stopped-machine.md`, #8712) runs on `machine.stopped` with
+`by: provider`: when the provider stopped the machine alone (a spot reclaim, a crash), it
+starts it again once, waits until its host is back, and checks that its sessions carry on;
+when it does not come back, it asks for help.
 
 | Event | Filter by | Details | What it means |
 | --- | --- | --- | --- |
-| `machine.created` | machine | machine, id, provider, size, addresses, by, agent, change | A provider made a machine: `make_machine`, a pool, the window or the web page. `id` is the provider's id for it. `size` is the size the make asked for, when its options name one (only from `make_machine`). `addresses` are its public addresses, comma-separated, when the provider has them. A make that failed is no machine and raises nothing. |
+| `machine.created` | machine, by | machine, id, provider, size, addresses, by, agent, change | A provider made a machine: `make_machine`, a pool, the window or the web page. `id` is the provider's id for it. `size` is the size the make asked for, when its options name one (only from `make_machine`). `addresses` are its public addresses, comma-separated, when the provider has them. A make that failed is no machine and raises nothing. |
 | `machine.ready` | machine | machine, host, seconds, change | The machine's set-up is done: every step ended and it joined. `seconds` is the time from the start of the set-up to ready. |
 | `machine.setup_failed` | machine | machine, host, step, error, started_at, change | A set-up step failed: its make, its join, an install, a compare, a sign-in or a set-up script. `step` is the step's id (`create`, `join`, `install`, `compare`, `runtimes`, `projects`, `signIn`, `smoke`, `root`, `user`). `error` is the last 1,000 characters of the step's error. `started_at` is when that attempt of the step started: a retry that fails again is a new event. |
-| `machine.started` | machine | machine, host, by, agent, change | The machine was started: `start_machine`, or the provider started it. |
-| `machine.stopped` | machine | machine, host, by, agent, change | The machine was stopped: `stop_machine`, or the provider stopped it (an idle stop, a spot reclaim, a crash). |
-| `machine.deleted` | machine | machine, id, host, by, agent, change | The machine was deleted: `delete_machine`, or it went from its provider's list (a pool, the window, the provider's console). Deleting the row of a make that failed raises nothing. |
+| `machine.started` | machine, by | machine, host, by, agent, change | The machine was started: `start_machine`, or the provider started it. |
+| `machine.stopped` | machine, by | machine, host, by, agent, change | The machine was stopped: `stop_machine`, or the provider stopped it (an idle stop, a spot reclaim, a crash). |
+| `machine.deleted` | machine, by | machine, id, host, by, agent, change | The machine was deleted: `delete_machine`, or it went from its provider's list (a pool, the window, the provider's console). Deleting the row of a make that failed raises nothing. |
 | `machine.join_requested` | machine | machine, who, kind, change | A machine asks to join your lock, and waits until you approve it on one of your devices. `who` is the name it asks with; `kind` is the kind of client. |
 
 - **`by`** is `agent` when an agent's tool call made the change, with `agent` naming that
   agent ("Claude (fix-login)"), or `provider` when the watcher saw a change that no call on
-  that machine made: the window, the web page, a pool or the provider itself.
+  that machine made: the window, the web page, a pool or the provider itself. To tell a stop
+  that a person or Dragon Rider asked for from one the provider made alone, `list_machines`
+  says `stopped by <who> through Dragon Rider` on a machine whose last stop went through the
+  control plane (a person's client, an agent, or an idle stop; #8712). The control plane keeps
+  that until the machine connects again or a start begins, and forgets it when it restarts.
 - **Two sources.** The control plane cannot raise an event (each event is raised by a machine
   and sealed, [Sealed data](#the-bus)), and a machine that does not boot or is deleted cannot
   raise its own. So:

@@ -319,6 +319,15 @@ too, or the cause needs a person (a sign-in, the digits, the person's set-up scr
 that did not happen), it asks for help with `need_user_help`. It never tries a third time
 (`.agents/skills/fix-machine-setup/SKILL.md`).
 
+**Recover a stopped machine** (`.agents/workflows/recover-stopped-machine.md`, #8712) runs
+on `machine.stopped` with `by: provider`, at most once in 15 minutes. It leaves a machine that
+a person, an agent or an idle stop stopped. When the provider stopped it alone (a spot
+reclaim, a crash), it starts it again once with `start_machine`, waits up to 30 minutes for
+its host to come back, and checks that the sessions that ran there carry on; Dragon Rider picks
+up a cut-off turn by itself. When the machine does not come back, or stops again within 6
+hours of a restart, it asks for help with `need_user_help`
+(`.agents/skills/recover-stopped-machine/SKILL.md`).
+
 **Crash reports** (`.agents/workflows/crash-reports.md`, #392) runs once a day at 07:00. It
 reads the crash reports of Dragon Rider (also under its old names, Agents and Agents Host), `agentsd` and `agents-control` written on
 this Mac since its last run, with the window's crash notes and any of the Remote's reports

@@ -2006,3 +2006,46 @@ func TestForAgentCarriesEachMachinesCapacity(t *testing.T) {
 		t.Errorf("%d with a figure, %d without: %+v", withFigure, without, byName)
 	}
 }
+
+// An agent's list says who asked for a machine's last stop through the control plane, until
+// it is heard again (#8712): the Recover a stopped machine workflow starts again only a
+// machine its provider stopped alone.
+func TestAnAgentsListSaysWhoStoppedAMachine(t *testing.T) {
+	h := newHarness(t)
+	h.link(h.add(), devbox, "agents-devbox")
+	through := func() string {
+		for _, w := range h.providers.forAgent("", false).Providers[0].Workspaces {
+			if w.ID == "agents-devbox" {
+				return deref(w.StoppedThrough)
+			}
+		}
+		t.Fatalf("devbox is not in an agent's list: %+v", h.providers.forAgent("", false))
+		return ""
+	}
+	h.router.setOnline(devbox, true)
+	h.providers.Heard(devbox, MachineStatus{Idle: false, Running: []string{}})
+	h.must(MethodHostsStop, MachineStop{Host: devbox})
+	h.router.setOnline(devbox, false)
+	h.waitFor("stopped", devbox, 5, func(r row) bool { return r.Workspace.CanStart })
+	if got := through(); got != "a person, from the window or the web page" {
+		t.Errorf("after a person's stop: %q", got)
+	}
+	h.router.setOnline(devbox, true)
+	h.providers.Heard(devbox, MachineStatus{Idle: false, Running: []string{}})
+	if got := through(); got != "" {
+		t.Errorf("heard again: %q", got)
+	}
+}
+
+func TestStoppedThroughWords(t *testing.T) {
+	for who, want := range map[string]string{
+		"client 1a2b3c":                     "a person, from the window or the web page",
+		"agent Claude (fix-login) on box-1": "an agent Claude (fix-login) on box-1",
+		"idle (30 min)":                     "Dragon Rider, when it was idle (30 min)",
+		"suspension":                        "suspension",
+	} {
+		if got := stoppedThroughWords(who); got != want {
+			t.Errorf("%q: %q, want %q", who, got, want)
+		}
+	}
+}

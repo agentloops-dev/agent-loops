@@ -541,6 +541,9 @@ type AgentMachinesMachine struct {
 
 	// How its set-up stands (#8710): the workspace's while New Machine waits for it to join, then its machine's. The lifecycle watcher raises machine.ready and machine.setup_failed from it.
 	Setup *MachineSetup `json:"setup,omitzero"`
+
+	// Who asked the control plane for its last stop (#8712): a person's client (the window or the web page), an agent, or Dragon Rider after it was idle. Kept until the machine connects again or a start begins. Not there when the provider stopped it by itself (a spot reclaim, a crash, its own console), or when the control plane restarted after the stop.
+	StoppedThrough *string `json:"stoppedThrough,omitzero"`
 }
 
 type AgentMachinesProvider struct {
