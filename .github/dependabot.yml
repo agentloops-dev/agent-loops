@@ -41,3 +41,15 @@ updates:
       - dependencies
     commit-message:
       prefix: "workspace:"
+
+  # The OpenCost plugin uses the upstream SDK in the Go module.
+  - package-ecosystem: gomod
+    directory: /Go
+    schedule:
+      interval: weekly
+    allow:
+      - dependency-name: github.com/opencost/opencost/core
+      - dependency-name: github.com/hashicorp/go-plugin
+    labels:
+      - dependencies
+      - integration

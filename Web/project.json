@@ -31,6 +31,7 @@
       "{workspaceRoot}/Shared/UI/EarlyFeaturesSection.swift",
       "{workspaceRoot}/design/icons.json",
       "{workspaceRoot}/design/components.json",
+      "{workspaceRoot}/design/machine-page-layout.json",
       "{workspaceRoot}/scripts/perf-budgets.json"
     ]
   },

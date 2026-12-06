@@ -81,6 +81,8 @@ public extension DaemonAPI {
     struct ChargeWork: Codable, Sendable, Hashable {
         public var project: String
         public var method: String
+        /// `ai` or `compute` (#5525): a machine's hour at its provider's list price. Nil is `ai`.
+        public var kind: String?
         public var account: String?
         public var model: String?
         public var node: LineageNode?

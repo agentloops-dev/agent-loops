@@ -2536,6 +2536,41 @@ type BudgetMode string
 const BudgetModeWarn BudgetMode = "warn"
 const BudgetModeStop BudgetMode = "stop"
 
+// A budget at a warning or reached (#5523), sent with machine/user to the machines of the people who work on what it covers, and kept in cost/state for the clients: the machine posts it once as a notice, the prompt bar says it when it stops a turn, and New Session says it for the chosen project.
+type BudgetNotice struct {
+	// The budget's id.
+	Budget string `json:"budget"`
+
+	State BudgetState `json:"state"`
+
+	// How much of the budget is used, in whole percent, at most 999.
+	Percent int64 `json:"percent"`
+
+	// The notice, for the person: the budget, the percent used, its amount and currency, when it starts again, and its holder.
+	Words string `json:"words"`
+
+	// The short line New Session shows: the percent used, the amount and when it starts again.
+	Line string `json:"line"`
+
+	// When the period ends and the count starts again.
+	Until Date `json:"until"`
+
+	// A Stop budget that is reached: no new turn of what it covers starts until then.
+	Stopped *bool `json:"stopped,omitzero"`
+
+	// The name of the person who holds the budget, when it has one.
+	Holder *string `json:"holder,omitzero"`
+
+	// Every turn: the organisation's budget.
+	All *bool `json:"all,omitzero"`
+
+	// The projects it covers that this person works on, by id.
+	Projects []string `json:"projects,omitzero"`
+
+	// The turns in a folder of no project.
+	NoProject *bool `json:"noProject,omitzero"`
+}
+
 // A UTC day or a UTC calendar month.
 type BudgetPeriod string
 
@@ -3683,6 +3718,12 @@ type ChargeAssignment struct {
 	Feature *string `json:"feature,omitzero"`
 }
 
+// What was bought (#5525): ai is a runtime's turns; compute is a machine's hour at its provider's list price, split over the work that ran on it by working time, with the rest idle. Absent means ai.
+type ChargeKind string
+
+const ChargeKindAi ChargeKind = "ai"
+const ChargeKindCompute ChargeKind = "compute"
+
 type ChargeMethod string
 
 const ChargeMethodDirect ChargeMethod = "direct"
@@ -3702,6 +3743,8 @@ type ChargeWork struct {
 	Project string `json:"project"`
 
 	Method ChargeMethod `json:"method"`
+
+	Kind *ChargeKind `json:"kind,omitzero"`
 
 	// The runtime account ID. Absent for the runtime's own sign-in.
 	Account *string `json:"account,omitzero"`
@@ -5069,6 +5112,9 @@ type CostState struct {
 
 	// Set when the organisation's budgets cap this person's own limits, or this person is at a budget today (#998).
 	SetBy *PolicySetBy `json:"setBy,omitzero"`
+
+	// The budgets at a warning or reached that cover this person's work, as the control plane last said (#5523).
+	Budgets []BudgetNotice `json:"budgets,omitzero"`
 }
 
 // The landings in one hour or one day for cycle time (#6648): their samples, and how many merged PRs in it had no recorded start and so cannot be drawn.
@@ -10968,6 +11014,9 @@ type MachineInfo struct {
 
 	Cost *string `json:"cost,omitzero"`
 
+	// Its structured list price (#5525), beside the free-text cost: what the control plane banks as compute spend each hour. Absent when the provider gives none.
+	Price *MachinePrice `json:"price,omitzero"`
+
 	// The provider stops it by itself after this many minutes with no use, as GitHub stops a codespace (#4803): the machine's page says so.
 	IdleTimeoutMinutes *int64 `json:"idleTimeoutMinutes,omitzero"`
 
@@ -11192,6 +11241,19 @@ type MachinePolicy struct {
 	Signature *PolicySignature `json:"signature,omitzero"`
 
 	None *bool `json:"none,omitzero"`
+}
+
+// A machine's list price (#5525): amount in currency for each per, billed while it exists (also when off) or only while running. A list rate, not the invoice.
+type MachinePrice struct {
+	// More than 0.
+	Amount float64 `json:"amount"`
+
+	// ISO 4217, such as USD.
+	Currency string `json:"currency"`
+
+	Per string `json:"per"`
+
+	While string `json:"while"`
 }
 
 // projects/joined's answer and machine/projects (#2669): the projects that this machine's folders name, with their slots, all of them each time.
@@ -11512,6 +11574,9 @@ type MachineUser struct {
 
 	// The Stop budgets that are reached (#5522): this machine starts no new turn of what each covers until its until.
 	BudgetStops []BudgetStop `json:"budgetStops,omitzero"`
+
+	// The budgets at a warning or reached that cover a project this person works on, or every turn (#5523).
+	BudgetNotices []BudgetNotice `json:"budgetNotices,omitzero"`
 
 	// For a person: the names of the bots in their groups (#2027). A runs-on: workflow that names one is heard here, once approved here, and its matches are sent to the control plane, never run here.
 	Bots []string `json:"bots,omitzero"`

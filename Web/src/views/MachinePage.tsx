@@ -1,4 +1,6 @@
 // Machines ▸ <machine> (#3626): one machine's page, the place to go for its status, as the window's MachinePage.
+// One layout on every client (#8547): the header and its one notice, then Now, Capacity, Software, Identity & links and
+// Control plane, in the order of design/machine-page-layout.json (model/machinePageLayout.ts).
 // A summary first (#3743): its CPU, load and capacity (#4582), memory and worst disk on one line. Then the detail, most of it closed until the
 // person opens it: the disk that matters with the others folded, a row per folder's worktrees (#3627), the runtimes
 // installed there (#3629), resources only when one is declared or held, and its processes (#3453). The Dragon Rider version
@@ -34,6 +36,8 @@ import { ControlPlaneSection, runsControlPlane } from "./ControlPlane";
 import { idleChoices, keptAwakeLine } from "../model/machineProviders";
 import { ask } from "./MessageKinds";
 import type { ControlMachine } from "../protocol/generated";
+import type { ComponentChildren } from "preact";
+import { identityLine, machineNotice, machinePageGroup, softwareLine, type MachinePageGroup } from "../model/machinePageLayout";
 
 const disksHelp = "Each disk its agents write to. Low and almost full are the lines set in Folder Settings ▸ Disk Space.";
 
@@ -83,6 +87,24 @@ export function MachinePage({ store, host }: { store: Store; host: string }) {
       <span>{freeWords(disk)} <span class={levelClass(disk) || "faint"}>{levelWords(disk.level)}</span></span>
     </div>
   );
+  // Sections that apply here (#8547): one left out is never moved, and a group with none is left out too.
+  const online = !!answers;
+  const notice = machineNotice(name, online, !!asks);
+  const isMac = host === store.macHostID.value;
+  const showsProcesses = online && hostHas(hosts, host, Capability.processes1);
+  const showsRoot = online && !isMac && !machine.workspace && machine.platform.toLowerCase().startsWith("linux");
+  const showsScripts = !isMac && showsSetupScripts(store, host) &&
+    (!setup || (isReady(setup) && !setup.steps.some((step) => step.id === "user")));
+  const showsMove = movable && !runsControl(machine, copies, hosts.filter(controlRole).length);
+  const showsPlane = runsControlPlane(store, host);
+  // Software and Identity & links fold to a line when there is nothing to act on (Alex, gate 2, 2026-12-05).
+  const runtimes = online ? store.runtimes.value[host]?.filter(isInstalled) : undefined;
+  const signs = store.has(host, Capability.runtimesSignIn1);
+  const softwareActs = (runtimes ?? []).some((s) => (offersMachineSignIn(s) && signs) || offersUpdate(s));
+  const lists = online ? store.worktreeLists.value[host] : undefined;
+  const worktreeCount = lists ? lists.reduce((n, g) => n + g.worktrees.length, 0) : null;
+  const linked = machine.workspace;
+  const identityActs = !!linked?.problem;
   return (
     <>
       <div class="setting">
@@ -93,75 +115,100 @@ export function MachinePage({ store, host }: { store: Store; host: string }) {
         <button type="button" title={`${name}’s sleep, backups and desktop control, in Settings`}
           onClick={() => { chooseSettingsMachine(host); go({ nav: "settings" }); }}>Settings…</button>
       </div>
-      {answers && host !== store.macHostID.value && !machine.workspace && machine.platform.toLowerCase().startsWith("linux") &&
-        <RootSetupActions store={store} row={machine} />}
-      {setup && <MachineSetupSection store={store} row={machine} setup={setup} />}
-      {host !== store.macHostID.value && showsSetupScripts(store, host) &&
-        (!setup || (isReady(setup) && !setup.steps.some((step) => step.id === "user"))) && (
-          <section>
-            <h3 class="section-head">Your set-up</h3>
-            <MachineScriptActions store={store} row={machine} />
+      {/* One notice, once, under the header (#8547): offline, or a Dragon Rider too old to say how it is doing. */}
+      {notice && <p class="hint machine-notice" role="status">{notice}</p>}
+      <MachineGroup id="now">
+        {setup && <MachineSetupSection store={store} row={machine} setup={setup} />}
+        <MachineSessionsSection store={store} host={host} name={name} online={answers} />
+        {online && asks && (
+          <section aria-labelledby="machine-summary">
+            <h3 class="section-head visually-hidden" id="machine-summary">Summary</h3>
+            {!usage && <p class="hint">{failure ?? "Loading…"}</p>}
+            {usage && (
+              <>
+                {warning && <p class={`machine-capacity ${capacityClass(usage.machine.capacity)}`} role="status">{warning}</p>}
+                <div class="setting machine-summary" title={machineCPUWords(usage.machine)}>
+                  <span>
+                    CPU {cpuWords(usage.machine.cpuPercent)}
+                    {usage.machine.loadPerCore != null && <span title={detailWords(usage.machine) ?? undefined}>
+                      {" · "}{loadWords(usage.machine.loadPerCore)}</span>}
+                    {level && <> · <span class={capacityClass(usage.machine.capacity)}>{level}</span></>}
+                    {" · "}Memory {machineMemoryWords(usage.machine)}
+                    {top && <> · <span class={levelClass(top)} title={top.level === "ok" ? top.reading.volume : diskLine(top)}>
+                      {summaryWords(top)}</span></>}
+                  </span>
+                </div>
+                {queued && <p class="hint">{queued}</p>}
+                {failure && <p class="hint">{failure}{readAt !== null && <> <LastUpdate at={readAt} /></>}</p>}
+              </>
+            )}
           </section>
         )}
-      {/* Make This the Control Plane…, on a machine that does not run it, for an admin (#6614): a control-only
-          machine that runs no copy too, the one a team moves to (#7393). */}
-      {movable && !runsControl(machine, copies, hosts.filter(controlRole).length) && <ControlMoveSection store={store} machine={machine} />}
-      {/* The control plane's figures, on a machine that also runs agents (#6592). */}
-      {runsControlPlane(store, host) && <ControlPlaneSection store={store} host={host} />}
-      {machine.workspace && <MachineProviderSection store={store} machine={machine} />}
-      <MachineSessionsSection store={store} host={host} name={name} online={answers} />
-      <MachineLabels store={store} host={host} machine={machine} />
-      {!answers ? <p class="hint">{name} is offline, so it can’t say how it is doing now.</p>
-        : !asks ? <p class="hint">Update Dragon Rider on {name} to see its CPU, memory and disks here.</p>
-        : (
-          <>
-            <section aria-labelledby="machine-summary">
-              <h3 class="section-head visually-hidden" id="machine-summary">Summary</h3>
-              {!usage && <p class="hint">{failure ?? "Loading…"}</p>}
-              {usage && (
-                <>
-                  {warning && <p class={`machine-capacity ${capacityClass(usage.machine.capacity)}`} role="status">{warning}</p>}
-                  <div class="setting machine-summary" title={machineCPUWords(usage.machine)}>
-                    <span>
-                      CPU {cpuWords(usage.machine.cpuPercent)}
-                      {usage.machine.loadPerCore != null && <span title={detailWords(usage.machine) ?? undefined}>
-                        {" · "}{loadWords(usage.machine.loadPerCore)}</span>}
-                      {level && <> · <span class={capacityClass(usage.machine.capacity)}>{level}</span></>}
-                      {" · "}Memory {machineMemoryWords(usage.machine)}
-                      {top && <> · <span class={levelClass(top)} title={top.level === "ok" ? top.reading.volume : diskLine(top)}>
-                        {summaryWords(top)}</span></>}
-                    </span>
-                  </div>
-                  {queued && <p class="hint">{queued}</p>}
-                  {failure && <p class="hint">{failure}{readAt !== null && <> <LastUpdate at={readAt} /></>}</p>}
-                </>
+      </MachineGroup>
+      {((online && asks && usage) || showsProcesses) && (
+        <MachineGroup id="capacity">
+          {online && asks && usage && (
+            <section aria-labelledby="machine-disks">
+              <h3 class="section-head" id="machine-disks" title={disksHelp}>Disks</h3>
+              {usage.disks.length === 0 && <p class="hint">No disk looked at yet. {name} looks every minute.</p>}
+              {shownDisks.map(diskRow)}
+              {otherDisks.length > 0 && (
+                <details class="machine-fold">
+                  <summary>Other disks ({otherDisks.length})</summary>
+                  {otherDisks.map(diskRow)}
+                </details>
               )}
             </section>
-            {usage && (
-              <section aria-labelledby="machine-disks">
-                <h3 class="section-head" id="machine-disks" title={disksHelp}>Disks</h3>
-                {usage.disks.length === 0 && <p class="hint">No disk looked at yet. {name} looks every minute.</p>}
-                {shownDisks.map(diskRow)}
-                {otherDisks.length > 0 && (
-                  <details class="machine-fold">
-                    <summary>Other disks ({otherDisks.length})</summary>
-                    {otherDisks.map(diskRow)}
-                  </details>
-                )}
-              </section>
-            )}
-          </>
+          )}
+          {showsProcesses && <MachineProcesses store={store} host={host} name={name} showsTotals={false} folds />}
+        </MachineGroup>
+      )}
+      <MachineGroup id="software" open={softwareActs} line={softwareLine(runtimes ? runtimes.length : null, worktreeCount)}>
+        {/* What it runs, from the control plane, offline or not (#5273). */}
+        <MachineAgents store={store} host={host} name={name}
+          asksUpdate={answers && hostHas(hosts, host, Capability.hostUpdate1)} />
+        {online && <MachineRuntimes store={store} host={host} name={name} />}
+        {online && <MachineWorktrees store={store} host={host} />}
+        {online && <Resources store={store} host={host} />}
+      </MachineGroup>
+      <MachineGroup id="identityLinks" open={identityActs}
+        line={identityLine(machine.labels ?? [], linked ? `${linked.providerName}: ${linked.workspaceName}` : null)}>
+        <MachineLabels store={store} host={host} machine={machine} />
+        {linked && <MachineProviderSection store={store} machine={machine} />}
+        {(showsRoot || showsScripts) && (
+          <section aria-labelledby="machine-your-setup">
+            <h3 class="section-head" id="machine-your-setup">Your set-up</h3>
+            {showsRoot && <RootSetupActions store={store} row={machine} />}
+            {showsScripts && <MachineScriptActions store={store} row={machine} />}
+          </section>
         )}
-      {/* What it runs, from the control plane, offline or not (#5273). */}
-      <MachineAgents store={store} host={host} name={name}
-        asksUpdate={answers && hostHas(hosts, host, Capability.hostUpdate1)} />
-      {answers && <MachineWorktrees store={store} host={host} />}
-      {answers && <MachineRuntimes store={store} host={host} name={name} />}
-      {answers && <Resources store={store} host={host} />}
-      {answers && hostHas(hosts, host, Capability.processes1) && (
-        <MachineProcesses store={store} host={host} name={name} showsTotals={false} folds />
+      </MachineGroup>
+      {(showsPlane || showsMove) && (
+        <MachineGroup id="controlPlane">
+          {/* The control plane's figures, on a machine that also runs agents (#6592). */}
+          {showsPlane && <ControlPlaneSection store={store} host={host} />}
+          {/* Make This the Control Plane…, on a machine that does not run it, for an admin (#6614): a control-only
+              machine that runs no copy too, the one a team moves to (#7393). */}
+          {showsMove && <ControlMoveSection store={store} machine={machine} />}
+        </MachineGroup>
       )}
     </>
+  );
+}
+
+/** One of the page's groups (#8547): its heading over its sections. A group that folds when quiet is a closed
+ * details with its heading and a summary line until there is something to act on; the person can open it. */
+function MachineGroup({ id, open = true, line, children }: { id: MachinePageGroup["id"]; open?: boolean; line?: string; children: ComponentChildren }) {
+  const group = machinePageGroup(id);
+  const heading = <h2 class="machine-group-head" id={`machine-group-${id}`}>{group.title}</h2>;
+  if (group.fold === "never") {
+    return <div class="machine-group" role="group" aria-labelledby={`machine-group-${id}`}>{heading}{children}</div>;
+  }
+  return (
+    <details class="machine-group machine-group-fold" open={open} role="group" aria-labelledby={`machine-group-${id}`}>
+      <summary>{heading}{line && <span class="quiet small machine-group-line">{line}</span>}</summary>
+      {children}
+    </details>
   );
 }
 

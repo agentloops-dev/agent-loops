@@ -208,6 +208,8 @@ func (s *Service) sendHostUser(host string) {
 	}
 	// The Stop budgets reached (#5522), on the same road.
 	u.BudgetStops = s.budgetStopsFor(user, time.Now())
+	// The budgets at a warning or reached (#5523): the machine posts each once as a notice.
+	u.BudgetNotices = s.budgetNoticesFor(user, time.Now())
 	if link := providers.LinkOf(h); link != nil {
 		u.Labels = append(u.Labels, link.Provider)
 	}
