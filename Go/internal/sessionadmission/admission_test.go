@@ -28,7 +28,7 @@ func TestProjectAdmissionConcurrentClaimsAndRestart(t *testing.T) {
 		t.Fatal(err)
 	}
 	owners := []string{hostA, hostB}
-	limits := Limits{Working: 1, Total: 2, Pending: 1}
+	limits := Limits{Working: 1, Total: 1, Pending: 1}
 	if err := ledger.Enroll(ctx, hostA, owners, limits, nil); err != nil {
 		t.Fatal(err)
 	}
@@ -59,13 +59,14 @@ func TestProjectAdmissionConcurrentClaimsAndRestart(t *testing.T) {
 	if first.err != nil {
 		first, second = second, first
 	}
-	if first.err != nil || !errors.Is(second.err, ErrWorking) {
-		t.Fatalf("one winner and one queued start required, got %v and %v", first.err, second.err)
+	// At the total an agent's start is refused, and nothing is queued (#8542).
+	if first.err != nil || !errors.Is(second.err, ErrTotal) {
+		t.Fatalf("one winner and one refused start required, got %v and %v", first.err, second.err)
 	}
 	ledger = newLedger()
 	state, err := ledger.Snapshot(ctx)
-	if err != nil || state.Limits != limits || len(state.Sessions) != 1 || state.Working() != 1 || len(state.Starts) != 1 {
-		t.Fatalf("limits, active claim and pending start must survive restart: %#v, %v", state, err)
+	if err != nil || state.Limits != limits || len(state.Sessions) != 1 || state.Working() != 1 || len(state.Starts) != 0 {
+		t.Fatalf("limits and the active claim must survive restart, with no pending start: %#v, %v", state, err)
 	}
 	if err := ledger.Release(ctx, second.host, first.req.Session, first.req.Token, false); !errors.Is(err, ErrOwner) {
 		t.Fatalf("another machine tried to release the active claim: %v", err)
@@ -73,11 +74,8 @@ func TestProjectAdmissionConcurrentClaimsAndRestart(t *testing.T) {
 	if err := ledger.Release(ctx, first.host, first.req.Session, first.req.Token, false); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := ledger.Reserve(ctx, second.host, second.req); err != nil {
-		t.Fatalf("queued start could not claim the released place: %v", err)
-	}
-	if err := ledger.Release(ctx, second.host, second.req.Session, second.req.Token, false); err != nil {
-		t.Fatal(err)
+	if _, err := ledger.Reserve(ctx, second.host, second.req); !errors.Is(err, ErrTotal) {
+		t.Fatalf("a free working place must not admit a start past the total: %v", err)
 	}
 	resume := Reserve{Session: first.req.Session, Token: turnC, Working: true, At: time.Now().UTC()}
 	if _, err := ledger.Reserve(ctx, first.host, resume); err != nil {
@@ -271,9 +269,9 @@ func TestProjectAdmissionCancelsWithTheReceiptsWindowFull(t *testing.T) {
 	}
 }
 
-// A person's start (Override) is never queued and never refused for capacity (#8341,
-// #4580): with the working, total and pending places all full it takes its places at once,
-// and the places still count, so a helper's start waits or is refused as before.
+// A person's start (Override) is never queued and never refused (#8341, #8542): with the
+// total full it takes its places at once, and the places still count, so a helper's start
+// is refused at the total, with no queue, and nothing limits how many work.
 func TestProjectAdmissionOverrideStartsPastEveryLimit(t *testing.T) {
 	t.Parallel()
 	ctx := t.Context()
@@ -299,10 +297,11 @@ func TestProjectAdmissionOverrideStartsPastEveryLimit(t *testing.T) {
 		t.Fatalf("the first start must be admitted: %v", err)
 	}
 	if _, err := l.Reserve(ctx, hostA, helper(helperQueued)); !errors.Is(err, ErrTotal) {
-		t.Fatalf("a helper past the total limit must wait: %v", err)
+		t.Fatalf("a helper past the total limit must be refused: %v", err)
 	}
-	if _, err := l.Reserve(ctx, hostA, helper(helperRefused)); !errors.Is(err, ErrQueue) {
-		t.Fatalf("a helper with the queue full must be refused: %v", err)
+	answer, err := l.Apply(ctx, hostA, []string{hostA}, Request{Operation: ReservePlaces, Reservation: helper(helperRefused)})
+	if err != nil || answer.Wait != ErrTotal.Error() || answer.Limits.Total != 1 || answer.Total != 1 {
+		t.Fatalf("the refusal must carry the limit and the count: %#v, %v", answer, err)
 	}
 
 	person := Reserve{Session: sessionB, Token: sessionB, At: time.Now().UTC(), Total: true, Working: true, Override: true}
@@ -311,17 +310,72 @@ func TestProjectAdmissionOverrideStartsPastEveryLimit(t *testing.T) {
 		t.Fatalf("a person's start must take its places with every limit full: %#v, %v", claim, err)
 	}
 	state, err := l.Snapshot(ctx)
-	if err != nil || len(state.Sessions) != 2 || state.Working() != 2 || len(state.Starts) != 1 {
-		t.Fatalf("the person's places must count and the queue keep the helper: %#v, %v", state, err)
+	if err != nil || len(state.Sessions) != 2 || state.Working() != 2 || len(state.Starts) != 0 {
+		t.Fatalf("the person's places must count, and no helper is queued: %#v, %v", state, err)
 	}
 	if _, ok := state.Starts[sessionB]; ok {
 		t.Fatal("a person's start must not be queued")
 	}
-	if _, err := l.Reserve(ctx, hostA, helper(helperLater)); !errors.Is(err, ErrQueue) {
-		t.Fatalf("a helper after the person's start must still be refused with the queue full: %v", err)
+	if _, err := l.Reserve(ctx, hostA, helper(helperLater)); !errors.Is(err, ErrTotal) {
+		t.Fatalf("a helper after the person's start must still be refused at the total: %v", err)
 	}
 	if _, err := l.Reserve(ctx, hostA, Reserve{Session: helperLater, Token: helperLater, At: time.Now().UTC(),
 		Total: true, Working: true, Queue: true, Override: true}); !errors.Is(err, ErrInvalid) {
 		t.Fatalf("an override that also asks to queue must be refused as invalid: %v", err)
+	}
+}
+
+// Nothing limits how many sessions work at once (#8542): with a working limit of 1, a
+// second admitted session takes its working place below the total.
+func TestProjectAdmissionHasNoWorkingLimit(t *testing.T) {
+	t.Parallel()
+	ctx := t.Context()
+	l := Ledger{Store: store.NewFolder(t.TempDir()), Key: "project.json"}
+	if err := l.Configure(ctx, Limits{}); err != nil {
+		t.Fatal(err)
+	}
+	if err := l.Enroll(ctx, hostA, []string{hostA}, Limits{Working: 1, Total: 3, Pending: 1}, nil); err != nil {
+		t.Fatal(err)
+	}
+	for _, session := range []string{sessionA, sessionB} {
+		req := Reserve{Session: session, Token: session, At: time.Now().UTC(), Total: true, Working: true, Queue: true}
+		if _, err := l.Reserve(ctx, hostA, req); err != nil {
+			t.Fatalf("a start below the total must take its working place: %v", err)
+		}
+	}
+	if state, err := l.Snapshot(ctx); err != nil || state.Working() != 2 {
+		t.Fatalf("both sessions must work: %#v, %v", state, err)
+	}
+}
+
+// A start that waited from before #8542 is refused at the total when it is tried again,
+// and its pending start is dropped.
+func TestProjectAdmissionDropsAnOldPendingStartAtTheTotal(t *testing.T) {
+	t.Parallel()
+	ctx := t.Context()
+	l := Ledger{Store: store.NewFolder(t.TempDir()), Key: "project.json"}
+	if err := l.Configure(ctx, Limits{}); err != nil {
+		t.Fatal(err)
+	}
+	if err := l.Enroll(ctx, hostA, []string{hostA}, Limits{Working: 1, Total: 1, Pending: 1}, nil); err != nil {
+		t.Fatal(err)
+	}
+	at := time.Now().UTC()
+	if _, err := l.Reserve(ctx, hostA, Reserve{Session: sessionA, Token: sessionA, At: at, Total: true, Working: true}); err != nil {
+		t.Fatal(err)
+	}
+	err := l.update(ctx, func(r *Record) (bool, error) {
+		r.Starts[sessionB] = Start{Host: hostA, Request: sessionB, At: at, Wait: ErrTotal.Error()}
+		return true, nil
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	old := Reserve{Session: sessionB, Token: sessionB, At: at, Total: true, Working: true, Queue: true}
+	if _, err := l.Reserve(ctx, hostA, old); !errors.Is(err, ErrTotal) {
+		t.Fatalf("the old pending start must be refused: %v", err)
+	}
+	if state, err := l.Snapshot(ctx); err != nil || len(state.Starts) != 0 {
+		t.Fatalf("the old pending start must be dropped: %#v, %v", state, err)
 	}
 }

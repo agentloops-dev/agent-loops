@@ -219,7 +219,7 @@ func (d *Daemon) admissionReserve(scope admissionScope, reservation sessionadmis
 	case sessionadmission.ErrWorking.Error():
 		return sessionadmission.Claim{}, sessionadmission.ErrWorking
 	case sessionadmission.ErrTotal.Error():
-		return sessionadmission.Claim{}, sessionadmission.ErrTotal
+		return sessionadmission.Claim{}, &sessionadmission.LimitReached{Limit: answer.Limits.Total, Count: answer.Total}
 	case sessionadmission.ErrQueue.Error():
 		return sessionadmission.Claim{}, sessionadmission.ErrQueue
 	case sessionadmission.ErrMachine.Error():

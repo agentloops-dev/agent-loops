@@ -63,7 +63,7 @@ func TestTheStarterReachesItsSessionOnAnotherMachine(t *testing.T) {
 	d.noteStartedThere(startedThere{Machine: "pc", Session: there, Starter: a.ID, Folder: dir, There: "/home/me/app", Title: "Check the Windows bug", At: now()})
 
 	// It is counted where its starter is.
-	if p := d.helperPlaces(dir); p != "1 of 3 running, 1 of 5 not archived" {
+	if p := d.helperPlaces(dir); p != "1 running, 1 of 5 not archived" {
 		t.Fatal(p)
 	}
 	if text, _ := m.tool(2, "list_sessions", map[string]any{"started_by": "me"}); !strings.Contains(text,
@@ -101,7 +101,7 @@ func TestTheStarterReachesItsSessionOnAnotherMachine(t *testing.T) {
 		r := d.Store.Agent(a.ID).Report
 		return r != nil && r.Block != nil && len(r.Block.Waits) == 1 && r.Block.Waits[0].Ending != nil
 	})
-	if p := d.helperPlaces(dir); p != "0 of 3 running, 1 of 5 not archived" {
+	if p := d.helperPlaces(dir); p != "0 running, 1 of 5 not archived" {
 		t.Fatal(p)
 	}
 
@@ -113,7 +113,7 @@ func TestTheStarterReachesItsSessionOnAnotherMachine(t *testing.T) {
 		!strings.Contains(text, "on pc (id "+string(there)+"): archived") {
 		t.Fatal(text)
 	}
-	if p := d.helperPlaces(dir); p != "0 of 3 running, 0 of 5 not archived" {
+	if p := d.helperPlaces(dir); p != "0 running, 0 of 5 not archived" {
 		t.Fatal(p)
 	}
 }
@@ -392,12 +392,12 @@ func TestSpendReplaceSentCountsOnlyANewMessage(t *testing.T) {
 // its starter reaches it while it waits and once it runs, and can cancel it.
 func TestTheStarterReachesAQueuedStartFromAnotherMachine(t *testing.T) {
 	fakeRuntimes(t)
-	fakeCapacity(t)
+	set := fakeCapacity(t)
 	d, c := start(t, t.TempDir())
 	defer d.Shutdown()
 	dir := folder(t, c, 1)
 	c.call(t, 2, "policy/setFolder", map[string]any{"folder": "file://" + dir + "/", "rules": map[string]any{
-		"helpers": map[string]any{"mostRunning": 1, "mostNotArchived": 3, "mostQueued": 2},
+		"helpers": map[string]any{"mostNotArchived": 3, "mostQueued": 2},
 	}})
 	_, err := d.configureAdmission(dir, sessionadmission.Limits{})
 	must(t, err)
@@ -407,6 +407,7 @@ func TestTheStarterReachesAQueuedStartFromAnotherMachine(t *testing.T) {
 		a := d.Store.Agent(first)
 		return a != nil && a.State == wire.AgentStateRunning
 	})
+	holdMachine(t, d, set)
 	starter := "AAAAAAAA-BBBB-CCCC-DDDD-EEEEEEEEEEEE"
 	from := map[string]any{"machine": "Alex's Mac", "agent": starter, "who": "Claude (lead)"}
 	queue := func(n int, prompt string) wire.UUID {
@@ -414,7 +415,7 @@ func TestTheStarterReachesAQueuedStartFromAnotherMachine(t *testing.T) {
 		mustUnmarshal(t, c.call(t, n, "agents/start", map[string]any{"runtimeID": "claude", "cwd": "file://" + dir, "prompt": prompt,
 			"startedFrom": from}), &id)
 		if d.Store.Agent(id) != nil || d.findAdmissionStart(id) == nil {
-			t.Fatal("a start from another machine past the limits must wait")
+			t.Fatal("a start from another machine must wait while the machine is held")
 		}
 		if d.startedFromOf(id) == nil {
 			t.Fatal("a queued start must keep who started it")
@@ -438,6 +439,7 @@ func TestTheStarterReachesAQueuedStartFromAnotherMachine(t *testing.T) {
 	}
 
 	c.call(t, 9, "agents/stop", map[string]any{"agentID": first})
+	freeMachine(t, d, set)
 	waitFor(t, "the queued start to run with the same ID", func() bool {
 		a := d.Store.Agent(kept)
 		return a != nil && a.State == wire.AgentStateFinished && d.hasEnded(a) != ""

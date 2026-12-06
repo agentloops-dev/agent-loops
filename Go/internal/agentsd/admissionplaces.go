@@ -28,8 +28,9 @@ func (d *Daemon) admissionSnapshot(folder string) (answer sessionadmission.Answe
 	return answer, answer.Active, nil
 }
 
-// projectPlaces is "1 of 1 working, 2 of 2 total, 1 of 2 pending starts" for a folder
-// that project admission governs; ok is false when the legacy helper limits decide.
+// projectPlaces is "1 working, 2 of 5 total" (and ", 1 pending start" while a hold keeps
+// one) for a folder that project admission governs; ok is false when the legacy helper
+// limits decide. Only the total is a limit (#8542).
 func (d *Daemon) projectPlaces(folder string) (string, bool) {
 	answer, ok, err := d.admissionSnapshot(folder)
 	if !ok {
@@ -42,8 +43,15 @@ func (d *Daemon) projectPlaces(folder string) (string, bool) {
 }
 
 func admissionPlacesWords(a sessionadmission.Answer) string {
-	return fmt.Sprintf("%d of %d working, %d of %d total, %d of %d pending starts",
-		a.Working, a.Limits.Working, a.Total, a.Limits.Total, len(a.Starts), a.Limits.Pending)
+	words := fmt.Sprintf("%d working, %d of %d total", a.Working, a.Total, a.Limits.Total)
+	switch n := len(a.Starts); n {
+	case 0:
+	case 1:
+		words += ", 1 pending start"
+	default:
+		words += fmt.Sprintf(", %d pending starts", n)
+	}
+	return words
 }
 
 // pendingStartWaitWords is why a pending start waits, as the ledger and this machine say.
