@@ -12,9 +12,9 @@ is what each target runs.
 
 | Target | Linter | Fails on | Runs in CI |
 |---|---|---|---|
-| `go:lint` | golangci-lint, every rule in `Go/.golangci.yml` (bugs, security, and gocognit for readability) | a finding not in `Go/.golangci-baseline.txt` | `go` (Linux) |
-| `go:lint` | govulncheck | a known vulnerability that the code calls and that `Go/.govulncheck-excluded.txt` does not name | `go` (Linux) |
-| `go:lint` | deadcode (`golang.org/x/tools/cmd/deadcode`, whole program) | a function that no main package and no test reaches, in all Go code, and that `Go/.deadcode-allowed.txt` does not name; no baseline | `go` (Linux) |
+| `go:lint` | golangci-lint, every rule in `Go/.golangci.yml` (bugs, security, and gocognit for readability) | a finding not in `Go/.golangci-baseline.txt` | `go-lint` (Linux), in the `go` check |
+| `go:lint` | govulncheck | a known vulnerability that the code calls and that `Go/.govulncheck-excluded.txt` does not name | `go-lint` (Linux), in the `go` check |
+| `go:lint` | deadcode (`golang.org/x/tools/cmd/deadcode`, whole program) | a function that no main package and no test reaches, in all Go code, and that `Go/.deadcode-allowed.txt` does not name; no baseline | `go-lint` (Linux), in the `go` check |
 | `web:lint` | tsc, `Web/test/lint.mjs`, the licence list | an error | `go` (Linux) |
 | `web:lint` | Biome, the rules in `Web/biome.json` | an error or a warning | `go` (Linux) |
 | `web:lint` | Knip (`Web/knip.config.js`: the bundles of `Web/build.mjs`, the tests and the walks) | an unused file, export, type or dependency of the web app that `Web/knip.config.js` does not allow; no baseline | `go` (Linux) |
