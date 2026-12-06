@@ -29,7 +29,7 @@ func ownCopy() (string, string) {
 		}
 		text := os.Getenv("AGENTS_CONTROL_URL")
 		if text == "" {
-			text = fmt.Sprintf("https://%s:%d", controlplane.LocalHostName(), port)
+			text = homeURL(port)
 		}
 		u, err := url.Parse(text)
 		if err != nil || u.Hostname() == "" {
