@@ -7,7 +7,6 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/agentloops-dev/agent-loops/Go/internal/flaky"
 	"github.com/agentloops-dev/agent-loops/Go/wire"
 )
 
@@ -15,7 +14,6 @@ import (
 // commands, kept for the next form, which has them at once and hears of a change after.
 
 func TestAFormIsGivenWhatTheRuntimeOffers(t *testing.T) {
-	flaky.UnderLoad(t, "#8685")
 	t.Parallel()
 
 	fakeRuntimes(t)
@@ -26,10 +24,17 @@ func TestAFormIsGivenWhatTheRuntimeOffers(t *testing.T) {
 	var got wire.OptionsResponse
 	mustUnmarshal(t, c.call(t, 1, "agents/options", map[string]any{"runtimeID": "claude", "cwd": "file://" + dir, "mcpServers": []any{}}), &got)
 	// Claude's model, then the app's Use Chrome beside it (#1837).
-	if got.DraftID == "" || len(got.Options) != 2 || got.Options[0].ID != "model" || got.Options[1].ID != "chrome" ||
-		len(got.Commands) != 1 || got.Commands[0].Name != "review" {
+	if got.DraftID == "" || len(got.Options) != 2 || got.Options[0].ID != "model" || got.Options[1].ID != "chrome" {
 		t.Fatalf("%+v", got)
 	}
+	// The command, in the answer or, on a loaded machine, told a moment after (#8685).
+	if len(got.Commands) == 0 {
+		c.until(t, "the late commands", func(m string, p json.RawMessage) bool {
+			var n wire.DraftOptionsNotification
+			return m == "agents/draftOptions" && json.Unmarshal(p, &n) == nil && n.DraftID == got.DraftID && len(n.Commands) > 0
+		})
+	}
+	reviewOnly(t, d, dir)
 	b, _ := os.ReadFile(d.optionCachePath())
 	if !strings.Contains(string(b), "claude\\t"+dir+"\\t") || !strings.Contains(string(b), `"savedAt"`) {
 		t.Fatalf("%s", b)
@@ -56,6 +61,43 @@ func TestAFormIsGivenWhatTheRuntimeOffers(t *testing.T) {
 		t.Fatal("still open")
 	}
 	if e := c.callError(t, 5, "agents/options", map[string]any{"runtimeID": "nope", "cwd": "file://" + dir, "mcpServers": []any{}}); e.Code != CodeRuntimeNotFound {
+		t.Fatalf("%+v", e)
+	}
+}
+
+// A runtime that says its commands after the form has its answer (#8685): the form is told
+// them, and the next form has them at once.
+func TestAFormHearsASlowRuntimesCommands(t *testing.T) {
+	t.Parallel()
+
+	fakeRuntimes(t)
+	said := filepath.Join(t.TempDir(), "say commands")
+	testHooksOf(t).change(func(h *testHooks) { h.opts.runtimeEnv = append(h.opts.runtimeEnv, "AGENTS_FAKE_COMMANDS_AFTER="+said) })
+	d, c := start(t, t.TempDir())
+	defer d.Shutdown()
+	dir := filepath.Join(t.TempDir(), "offers")
+	must(t, os.Mkdir(dir, 0o755)) //nolint:gosec // G301: the mode this folder always had; only its error is new
+	var got wire.OptionsResponse
+	mustUnmarshal(t, c.call(t, 1, "agents/options", map[string]any{"runtimeID": "claude", "cwd": "file://" + dir, "mcpServers": []any{}}), &got)
+	if got.DraftID == "" || len(got.Options) != 2 || len(got.Commands) != 0 {
+		t.Fatalf("%+v", got)
+	}
+	must(t, os.WriteFile(said, nil, 0o600))
+	var n wire.DraftOptionsNotification
+	c.until(t, "the late commands", func(m string, p json.RawMessage) bool {
+		return m == "agents/draftOptions" && json.Unmarshal(p, &n) == nil && n.DraftID == got.DraftID
+	})
+	if n.Failure != nil || len(n.Options) != 2 || len(n.Commands) != 1 || n.Commands[0].Name != "review" {
+		t.Fatalf("%+v", n)
+	}
+	reviewOnly(t, d, dir)
+}
+
+// reviewOnly fails unless the kept offer for claude in dir has the fake runtime's command.
+func reviewOnly(t *testing.T, d *Daemon, dir string) {
+	t.Helper()
+	e, ok := d.remembered(optionKey("claude", wire.URL("file://"+dir), nil))
+	if !ok || len(e.Commands) != 1 || e.Commands[0].Name != "review" {
 		t.Fatalf("%+v", e)
 	}
 }
