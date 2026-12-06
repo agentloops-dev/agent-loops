@@ -105,7 +105,7 @@ struct FolderSettingsSheet: View {
                     HStack(spacing: 8) {
                         Image(icon: each.symbol)
                             .frame(width: 20)
-                            .foregroundStyle(chosen == each ? AnyShapeStyle(Paper.ground) : AnyShapeStyle(.secondary))
+                            .foregroundStyle(.secondary)
                             .accessibilityHidden(true)
                         Text(each.title).lineLimit(1)
                         Spacer()

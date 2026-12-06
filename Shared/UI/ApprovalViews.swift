@@ -12,7 +12,7 @@ struct ApprovalRowLabel: View {
     var place: String?
 
     var body: some View {
-        HStack(alignment: .top, spacing: 10) {
+        HStack(alignment: .top, spacing: Paper.SidebarRow.gap) {
             ApprovalMark(kind: approval.kind)
             VStack(alignment: .leading, spacing: 3) {
                 HStack(alignment: .firstTextBaseline, spacing: 5) {
@@ -56,11 +56,11 @@ struct RequestRowLabel: View {
     var place: String?
 
     var body: some View {
-        HStack(alignment: .top, spacing: 10) {
+        HStack(alignment: .top, spacing: Paper.SidebarRow.gap) {
             // In Later (#4234), grey: nobody is waited on until it comes back.
             Image(icon: request.symbol)
                 .sidebarMark(request.isDeferred ? AnyShapeStyle(.secondary) : StateTint.attention.style(or: .primary))
-                .frame(width: 16)
+                .frame(width: Paper.SidebarRow.mark)
                 .accessibilityHidden(true)
             VStack(alignment: .leading, spacing: 3) {
                 HStack(alignment: .firstTextBaseline, spacing: 5) {
@@ -101,7 +101,7 @@ struct ApprovalMark: View {
     var body: some View {
         Image(icon: kind == .workflowFailed ? "exclamationmark.triangle" : "checkmark.shield")
             .sidebarMark((kind == .workflowFailed ? StateTint.failure : .attention).style(or: .primary))
-            .frame(width: 16)
+            .frame(width: Paper.SidebarRow.mark)
             .accessibilityHidden(true)
     }
 }

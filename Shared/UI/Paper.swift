@@ -148,6 +148,18 @@ enum Paper {
         static let xxxl: CGFloat = 32
     }
 
+    /// A sidebar row's one metric set (#8613), from the Space steps: a session's, a request's
+    /// and an approval's rows put their mark in the same column and their words after the
+    /// same gap, and a row one level in starts where its parent's words do.
+    enum SidebarRow {
+        /// The column the row's leading mark sits in.
+        static let mark: CGFloat = 16
+        /// Between the mark and the words.
+        static let gap: CGFloat = Space.s
+        /// One level in: under the parent's words, past its mark and the gap.
+        static let indent: CGFloat = mark + gap
+    }
+
     /// A sheet's or a dialog's width (#8608); its height comes from its content.
     enum SheetWidth {
         /// Asks one thing: a confirmation, a name, one field.
@@ -488,8 +500,12 @@ extension View {
 /// A picked sidebar row (Paper v2, #4977, #4993): the selection grey with a 3px bar in the
 /// accent at its leading edge, inset as the system's sidebar selection is. The row's text
 /// stays ink. The Mac's sidebar and the Remote's both draw it, in place of the system's
-/// accent fill.
+/// accent fill. Every chosen row draws it (#8613): the sidebars, the settings rails, the
+/// Command Menu and Events. `inset` is how far it sits in from the row's edges: the system's
+/// sidebar inset in a `List`, none where the row's own frame is already inset (a rail).
 struct PaperSelectionRow: View {
+    var inset: CGFloat = 10
+
     var body: some View {
         // The bar is clipped to the row's rounded shape, so its top and bottom follow the
         // row's corners (#5237). A 3px shape cannot have a 7px corner of its own: SwiftUI
@@ -499,7 +515,7 @@ struct PaperSelectionRow: View {
                 Paper.accent.frame(width: 3)
             }
             .clipShape(RoundedRectangle(cornerRadius: Paper.Radius.control))
-            .padding(.horizontal, 10)
+            .padding(.horizontal, inset)
     }
 }
 

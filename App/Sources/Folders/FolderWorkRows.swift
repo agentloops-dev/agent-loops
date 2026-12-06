@@ -44,7 +44,7 @@ struct FolderWorkflowRows: View {
     @ViewBuilder
     private func workflowGroup(_ title: String, rows: [WorkflowSummary]) -> some View {
         SidebarSubheading(title: title, count: rows.count)
-            .padding(.leading, 22)
+            .padding(.leading, Paper.SidebarRow.indent)
         ForEach(FoldedRow.rows(rows, in: .workflows)) { row in
             WorkflowListRow(summary: row.item, folder: folder, isNested: true)
         }
@@ -52,7 +52,7 @@ struct FolderWorkflowRows: View {
 }
 
 /// The Workflows row of a folder's fold (#885), and its Sessions row (#2312): a chevron in
-/// the sidebar's icon column, 16 wide and 6 to the title as a session's mark, then the
+/// the sidebar's icon column (`Paper.SidebarRow`) as a session's mark, then the
 /// subheading. A click anywhere on it folds or unfolds it (#440); VoiceOver has it as one
 /// button that says which.
 struct SidebarFoldRow: View {
@@ -61,12 +61,12 @@ struct SidebarFoldRow: View {
     @Binding var isOpen: Bool
 
     var body: some View {
-        HStack(spacing: 6) {
+        HStack(spacing: Paper.SidebarRow.gap) {
             Image(icon: "chevron.right")
                 .rotationEffect(.degrees(isOpen ? 90 : 0))
                 .appText(.fine)
                 .foregroundStyle(.secondary)
-                .frame(width: 16)
+                .frame(width: Paper.SidebarRow.mark)
             SidebarSubheading(title: title, count: count)
         }
         .frame(maxWidth: .infinity, alignment: .leading)
@@ -133,10 +133,10 @@ private struct WorkRow<Leading: View, Detail: View, Trailing: View>: View {
     var body: some View {
         HStack(alignment: .center, spacing: 8) {
             VStack(alignment: .leading, spacing: 4) {
-                // The sidebar's icon column (#495): 16 wide, 6 to the title.
-                HStack(alignment: .firstTextBaseline, spacing: 6) {
+                // The sidebar's icon column (#495, #8613): `Paper.SidebarRow`.
+                HStack(alignment: .firstTextBaseline, spacing: Paper.SidebarRow.gap) {
                     leading
-                        .frame(width: 16)
+                        .frame(width: Paper.SidebarRow.mark)
                     Text(title)
                         .appText(.supporting).fontWeight(emphasized ? .semibold : .regular)
                         .lineLimit(1)
@@ -184,7 +184,7 @@ struct WorkflowListRow: View {
             if labelledWorkflowsOn, !summary.isUnapproved, WorkflowBroadcastWords.hasStatus(summary) {
                 let words = WorkflowBroadcastWords.row(summary, ending: model.endingWorkflowBroadcasts)
                 Text(words)
-                    .padding(.leading, 22)
+                    .padding(.leading, Paper.SidebarRow.indent)
                     .help(words)
             }
         } trailing: {

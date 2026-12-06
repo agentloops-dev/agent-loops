@@ -196,12 +196,12 @@ private struct LaterRows: View {
 
     var body: some View {
         if !requests.isEmpty {
-            HStack(spacing: 6) {
+            HStack(spacing: Paper.SidebarRow.gap) {
                 Image(icon: "chevron.right")
                     .imageScale(.small)
                     .rotationEffect(.degrees(open ? 90 : 0))
                     .foregroundStyle(.secondary)
-                    .frame(width: 16)
+                    .frame(width: Paper.SidebarRow.mark)
                 Text("Later")
                     .lineLimit(1)
                     .foregroundStyle(.secondary)
@@ -474,10 +474,10 @@ struct FolderPageRow: View {
     var count: Int?
 
     var body: some View {
-        HStack(spacing: 6) {
+        HStack(spacing: Paper.SidebarRow.gap) {
             Image(icon: systemImage)
                 .sidebarMark(warns ? StateTint.failure.style(or: .primary) : AnyShapeStyle(Paper.accent))
-                .frame(width: 16)
+                .frame(width: Paper.SidebarRow.mark)
                 .accessibilityHidden(true)
             // White, as every row's title is (#587); nothing at its end, which is only
             // a session's. The Connectors row has its count after the title, as a
@@ -515,10 +515,10 @@ private struct ActivityIcon: ViewModifier {
     var tint: StateTint = .failure
 
     func body(content: Content) -> some View {
-        HStack(spacing: 6) {
+        HStack(spacing: Paper.SidebarRow.gap) {
             Image(icon: systemImage)
                 .sidebarMark(warns ? tint.style(or: .primary) : AnyShapeStyle(Paper.accent))
-                .frame(width: 16)
+                .frame(width: Paper.SidebarRow.mark)
                 .accessibilityHidden(true)
             content
         }
