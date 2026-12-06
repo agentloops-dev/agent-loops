@@ -475,6 +475,7 @@ func (d *Daemon) releaseResource(agent wire.UUID, args map[string]json.RawMessag
 		display = e.DisplayName
 		if i := holderIndex(e, agent); i >= 0 {
 			l := e.Leases[i]
+			d.forgetUnused(agent, name)
 			e.Leases = append(e.Leases[:i], e.Leases[i+1:]...)
 			events = append(events, leaseEvent{released: true, lease: l, ending: "released"})
 			handed := d.handOn(name, e)
