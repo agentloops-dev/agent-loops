@@ -4935,10 +4935,18 @@
     },
     "PolicyAskForMore": {
       "type": "object",
-      "description": "policy/askForMore (#3262, spec 998 FR-019): a person at their organisation's budget asks an admin to raise it for today.",
+      "description": "policy/askForMore (#3262, spec 998 FR-019): a person at their organisation's budget asks an admin to raise it for today. With budget (#5528), a person at a project's, cost centre's or the organisation's Budget asks its holder for amount more in this period.",
       "properties": {
         "why": {
           "type": "string"
+        },
+        "budget": {
+          "type": "string",
+          "description": "The Budget's id (#5528), as a Stop refusal's rule names it after \"budgets.\". Absent: the person's budget a day."
+        },
+        "amount": {
+          "type": "number",
+          "description": "How much more, in the budget's currency (#5528). Required with budget."
         }
       },
       "additionalProperties": false
@@ -5097,6 +5105,10 @@
           "additionalProperties": {
             "type": "integer"
           }
+        },
+        "request": {
+          "$ref": "reports.schema.json#/definitions/BudgetRequest",
+          "description": "policy/raise of a budget's Ask for More (#5528): the request as answered. policy, rev and machines are absent: a holder does not read the policy."
         }
       },
       "additionalProperties": false
@@ -5130,7 +5142,7 @@
     },
     "PolicyRaiseRequest": {
       "type": "object",
-      "description": "policy/raise (#998): an admin raises a person's budget for today (UTC).",
+      "description": "policy/raise (#998): an admin raises a person's budget for today (UTC). With amount and a budget request's id (#5528), the budget's holder (the admins when it has none) approves amount more of that Budget for its period.",
       "properties": {
         "user": {
           "type": "string"
@@ -5143,6 +5155,10 @@
         },
         "request": {
           "type": "string"
+        },
+        "amount": {
+          "type": "number",
+          "description": "How much more of the request's Budget is approved for this period, in its currency (#5528)."
         }
       },
       "required": [

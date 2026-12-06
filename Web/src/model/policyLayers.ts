@@ -10,6 +10,7 @@ import { moreOf, namesWords } from "./machineNames";
 import type { Route } from "../route";
 import { fromWireDate } from "../protocol/dates";
 import { absolutePath } from "./fileWatch";
+import { money } from "./limits";
 import { dollars } from "./orgPolicy";
 
 export const groupTitle = "Agents";
@@ -358,9 +359,41 @@ export function canAskForMore(refusal: PolicyRefusal): boolean {
   return refusal.reason === "budget" && stopAction(refusal).kind === "spending";
 }
 
+// Ask for More of a budget (#5528): at a project's, cost centre's or the organisation's Stop budget, the card asks the
+// budget's holder for an amount more, with a reason; the holder answers on the web.
+
+export const askBudgetHelp = "Ask the budget's holder for more this period. They answer on the web.";
+export const amountTitle = "How much more";
+export const amountPrompt = "Amount, in the budget's currency";
+export const reasonTitle = "Why";
+export const reasonPrompt = "What the extra is for";
+
+/** The budget a Stop refusal names (#5522): "budgets." and its id, such as budgets.project:p1:month. Undefined for a
+ * person's budget a day (budgets.daily). */
+export function budgetOf(refusal: PolicyRefusal): string | undefined {
+  if (refusal.reason !== "budget" || !refusal.rule?.startsWith("budgets.")) return undefined;
+  const id = refusal.rule.slice("budgets.".length);
+  return id.includes(":") ? id : undefined;
+}
+
+/** The amount typed, when it is more than 0. */
+export function typedAmount(text: string): number | undefined {
+  const value = Number(text.trim().replace(/,/g, "").replace(/^\$/, ""));
+  return text.trim() !== "" && Number.isFinite(value) && value > 0 ? value : undefined;
+}
+
 /** The card's line once asked, by where the request stands. */
 export function askedWords(r: BudgetRequest): string {
   const by = r.decidedBy ? ` by ${r.decidedBy}` : "";
+  if (r.budget !== undefined) {
+    const asked = r.amount !== undefined ? `${money(r.amount, r.currency ?? "USD")} more` : "more";
+    const of = r.budgetName ? ` of ${r.budgetName}'s budget` : "";
+    switch (r.state) {
+      case "raised": return `${r.granted !== undefined ? money(r.granted, r.currency ?? "USD") : "More"} more approved${by}. Send again to go on.`;
+      case "refused": return `Refused${by}.`;
+      default: return `Asked for ${asked}${of}. Its holder answers on the web.`;
+    }
+  }
   switch (r.state) {
     case "raised": return `Raised${r.daily !== undefined ? ` to ${dollars(r.daily)}` : ""} for today${by}. Send again to go on.`;
     case "refused": return `Refused for today${by}.`;

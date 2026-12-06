@@ -182,3 +182,17 @@ test("an Ask for More waits on Requests until it is answered", () => {
   assert.deepEqual(c.withBudgetRequest([sam], bea).map((r) => r.id), ["b", "a"]);
   assert.deepEqual(c.withBudgetRequest([sam, bea], { ...sam, state: "raised" }).map((r) => r.id), ["b"]);
 });
+
+// #5528: a budget's holder answers its asks; a member's own ask is theirs to wait on, not to answer.
+test("a budget's holder answers the asks of it", () => {
+  const ask = { id: "a", user: "sam", userName: "Sam", day: "2026-12-05", at: 2, state: "waiting", budget: "centre:platform:day",
+    budgetName: "Platform", currency: "USD", amount: 500, why: "the release" };
+  const bea = { admin: false, people: [{ id: "bea" }] };
+  assert.equal(c.answersRequest(bea, ask), true);
+  assert.equal(c.answersRequest({ admin: false, people: [{ id: "sam" }] }, ask), false);
+  assert.equal(c.answersRequest(bea, { ...ask, budget: undefined }), false);
+  assert.equal(c.answersRequest(bea, { ...ask, state: "raised" }), false);
+  assert.equal(c.answersRequest({ admin: true, people: [] }, { ...ask, budget: undefined }), true);
+  assert.equal(c.answersRequest(null, ask), false);
+  assert.match(c.budgetAskWords(ask), /^Sam asks for \$500(\.00)? more of Platform's budget: the release$/);
+});

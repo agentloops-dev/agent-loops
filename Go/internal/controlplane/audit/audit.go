@@ -189,9 +189,10 @@ var controlActions = map[string]string{
 	"governance/approved": "Approved an MCP server or skill",
 	"governance/refused":  "Refused an MCP server or skill",
 	"governance/revoked":  "Took back an approval of an MCP server or skill",
-	// Ask for More (#3262): the ask and a refusal write their own entries; a raise is policy/raise's.
-	"policy/askedForMore": "Asked for more of today's budget",
-	"policy/refusedMore":  "Refused more of today's budget",
+	// Ask for More (#3262, #5528): the ask, a raise and a refusal write their own entries.
+	"policy/askedForMore": "Asked for more budget",
+	"policy/raisedMore":   "Approved more of a budget",
+	"policy/refusedMore":  "Refused more budget",
 	// The read API (#2019): each writes its own entry, naming the token, never its value.
 	"readApi/made":    "Made a read API token",
 	"readApi/revoked": "Revoked a read API token",

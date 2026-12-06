@@ -229,6 +229,10 @@ func (s *Service) budgetStatuses(ctx context.Context, budgets []wire.Budget, pol
 	if rows, err = s.withSeats(ctx, rows, usageDaysPrefix, first, all, policy.SeatsUSD, now); err != nil {
 		return nil, err
 	}
+	raised, err := s.budgetRaised(ctx, budgets, now)
+	if err != nil {
+		return nil, err
+	}
 	resolve := spendreport.NewResolver(centres.Rules)
 	centreOf := make([]string, len(rows))
 	for i, row := range rows {
@@ -255,9 +259,16 @@ func (s *Service) budgetStatuses(ctx context.Context, budgets []wire.Budget, pol
 			}
 			spent += row.Cost[b.Currency]
 		}
-		state := budgetState(b, spent)
-		out = append(out, wire.BudgetStatus{Budget: b, Name: s.budgetName(b, centres), Spent: spent, State: state,
-			Until: wire.DateOf(until), Stopped: b.Mode == wire.BudgetModeStop && state == wire.BudgetStateReached})
+		// Ask for More's approved amounts count on top of the budget in this period (#5528).
+		counted := b
+		counted.Amount += raised[b.ID]
+		state := budgetState(counted, spent)
+		status := wire.BudgetStatus{Budget: b, Name: s.budgetName(b, centres), Spent: spent, State: state,
+			Until: wire.DateOf(until), Stopped: b.Mode == wire.BudgetModeStop && state == wire.BudgetStateReached}
+		if more := raised[b.ID]; more > 0 {
+			status.Raised = &more
+		}
+		out = append(out, status)
 	}
 	return out, nil
 }
@@ -403,7 +414,7 @@ func (s *Service) addBudgets(ctx context.Context, now time.Time) bool {
 	defer b.mu.Unlock()
 	changed := !slices.EqualFunc(b.stops, stops, func(x, y budgetStop) bool {
 		return x.status.Budget.ID == y.status.Budget.ID && x.status.Until == y.status.Until && x.status.Name == y.status.Name &&
-			x.status.Budget.Amount == y.status.Budget.Amount
+			x.status.Budget.Amount == y.status.Budget.Amount && deref(x.status.Raised) == deref(y.status.Raised)
 	})
 	// A rule moved a project between centres: what a centre's stop covers moved too.
 	changed = changed || len(stops) > 0 && !slices.Equal(b.rules, centres.Rules)
@@ -490,7 +501,7 @@ func stopWords(st wire.BudgetStatus) string {
 	case wire.BudgetScopeCentre:
 		of = "The cost centre " + st.Name
 	}
-	return fmt.Sprintf("%s has used %s budget of %s, so no new turn starts. It starts again %s.", of, period, moneyWords(b.Amount, b.Currency), when)
+	return fmt.Sprintf("%s has used %s budget of %s, so no new turn starts. It starts again %s.", of, period, moneyWords(b.Amount+deref(st.Raised), b.Currency), when)
 }
 
 // moneyWords is an amount in its currency: $4,000 or 38.20 EUR.

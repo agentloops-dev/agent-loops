@@ -78,6 +78,17 @@ Reports is one of the control plane's three apps on the web page, beside Workspa
   admin, and only their centres' to a holder; Me shows none. The control plane adds them up
   (`UsageReport.budgets`; `budgetUSD` and `monthSpentUSD` stay for a client before #5522, #2057).
   A centre's budget counts its direct spend, not its part of shared overhead.
+- **Ask for More of a budget (#5528):** when a Stop budget refuses a turn, the chat's Stopped by a
+  policy Ask on the Mac, the Remote and the web has two fields, an amount (in the budget's currency)
+  and a reason, and **Ask for More** (`policy/askForMore` with `budget` and `amount`). One ask a
+  person a budget a day. The budget's holder answers it: the budget's own `holder`, else its cost
+  centre's holders, else the admins. A holder answers on the web, under **Asks for More** on
+  Reports ▸ Spend (the Reports section shows a count); an admin also on Console ▸ Requests ▸
+  Budgets. **Approve** (`policy/raise` with the request and an amount) adds that amount to the
+  budget until its period ends (`BudgetStatus.raised`), so a stop it lifts is lifted on every
+  machine; **Deny** is `policy/refuseMore`. The person who asked sees the answer on the chat's stop.
+  Each ask, approval and refusal is an Audit entry naming the amount, the budget and the person.
+  The requests are kept in `v1/policy/requests/` until the budget's period ends (at most 1,000).
 
 There is no group lens (#5278): Reports adds up Me and the organisation only. A saved view of a
 group opens as Me and says so.

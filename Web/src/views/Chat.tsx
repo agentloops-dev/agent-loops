@@ -236,7 +236,7 @@ export function Chat({ store, host, session, down: linkDown }: { store: Store; h
       noteChart: (file) => store.noteChartHint(host, file.path, file.chart),
       readFile: (path) => store.readFile(host, session, path),
       // Ask for More at the organisation's budget (#3262): on the control plane, not the host.
-      askForMore: () => store.link.call("policy/askForMore", {}),
+      askForMore: (ask) => store.link.call("policy/askForMore", ask),
       // Undo These Changes on a turn's card (#3437): never on an archived session, nor on a host too old to undo.
       undoTurn: agent && agent.state !== "archived" && store.has(host, Capability.changesUndo1)
         ? (turn, confirmed) => store.link.call("changes/undoTurn", { agentID: session as UUID, turn: turn as UUID, ...(confirmed ? { confirmed } : {}) }, host)

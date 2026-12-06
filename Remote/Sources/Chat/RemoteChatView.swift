@@ -601,7 +601,7 @@ struct RemoteChatView: View {
             openLease: openLease,
             fromLine: { [model] sender in model.work.fromLine(sender) },
             // Ask for More on a Stopped by a policy card (#3262); the Remote has no Spending.
-            askForMore: { [model] in try await PolicyLayersWords.askForMore(on: model.controlPlane) },
+            askForMore: { [model] ask in try await PolicyLayersWords.askForMore(on: model.controlPlane, ask) },
             undoTurn: undoTurn,
             allowanceOut: allowanceOut)
     }

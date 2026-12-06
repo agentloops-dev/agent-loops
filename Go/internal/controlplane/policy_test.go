@@ -416,7 +416,7 @@ func TestAskForMoreIsAnsweredByARaiseOrARefusal(t *testing.T) {
 	if refused.State != wire.BudgetRequestStateRefused || refused.DecidedBy == nil {
 		t.Fatalf("%+v", refused)
 	}
-	if e := callError(t, window, "", "policy/refuseMore", wire.PolicyRefuseMore{Request: asked.ID}); !strings.Contains(e, "Another admin") {
+	if e := callError(t, window, "", "policy/refuseMore", wire.PolicyRefuseMore{Request: asked.ID}); !strings.Contains(e, "Somebody else") {
 		t.Fatal(e)
 	}
 	if got := requests(window); len(got) != 0 {
