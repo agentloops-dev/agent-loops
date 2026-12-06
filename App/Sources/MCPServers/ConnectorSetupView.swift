@@ -738,8 +738,7 @@ private struct CodespacesSheet: View {
     @State private var pendingStart: DaemonAPI.ConnectorCodespace?
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 14) {
-            Text("GitHub Codespaces").appText(.title).fontWeight(.semibold)
+        PaperSheet(title: "GitHub Codespaces") {
             Text("Use a Codespace for this folder, or create one from \(repository). Connect over SSH; Dragon Rider installs on the Codespace.")
                 .appText(.supporting).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
             Text("Connect prepares the Codespaces entries in ~/.ssh/config with GitHub CLI.")
@@ -777,15 +776,12 @@ private struct CodespacesSheet: View {
                 Button("Create…") { confirmingCreate = true }
                     .buttonStyle(.paperProminent).disabled(working || displayName.trimmingCharacters(in: .whitespaces).isEmpty)
             }
-            HStack {
-                if working { ProgressView().controlSize(.small) }
-                Spacer()
-                Button("Refresh") { Task { await refresh() } }.buttonStyle(.link).disabled(working)
-                Button("Done", action: onClose).buttonStyle(.paper).keyboardShortcut(.cancelAction)
-            }
+        } actions: {
+            if working { ProgressView().controlSize(.small) }
+            Button("Refresh") { Task { await refresh() } }.buttonStyle(.link).disabled(working)
+            Button("Done", action: onClose).buttonStyle(.paper).keyboardShortcut(.cancelAction)
         }
-        .padding(24)
-        .frame(width: 660)
+        .frame(width: Paper.SheetWidth.wide)
         .confirmationDialog("Create a Codespace?", isPresented: $confirmingCreate, titleVisibility: .visible) {
             Button("Create Codespace") { Task { await create() } }
             Button("Cancel", role: .cancel) {}

@@ -605,66 +605,65 @@ private struct EnvironmentAddSheet: View {
     private var refusal: String? { problem ?? EnvironmentPage.refusal(name: trimmed, value: value) }
 
     var body: some View {
-        Form {
-            Section {
-                TextField("Name", text: $name, prompt: Text("DEPLOY_REGION"))
-                    .autocorrectionDisabled()
-                    #if os(iOS)
-                    .textInputAutocapitalization(.characters)
-                    #endif
-                TextField("Value", text: $value, prompt: Text("eu-west-2"))
-                    .autocorrectionDisabled()
-                    #if os(iOS)
-                    .textInputAutocapitalization(.never)
-                    #endif
-                TextField("Description", text: $about, prompt: Text("What it is for"))
-                Picker("Where", selection: $layer) {
-                    Text("Yours  ~/.agents/env, every machine").tag(EnvLayer.yours)
-                    if !folders.isEmpty { Text("A repo  .agents/env").tag(EnvLayer.repo) }
-                }
-                .pickerStyle(.inline)
-                if layer == .repo {
-                    Picker("Repo", selection: Binding(get: { folder ?? folders.first }, set: { folder = $0 })) {
-                        ForEach(folders, id: \.self) { Text(EnvironmentPage.repoName($0)).tag(Optional($0)) }
+        PaperSheet(title: "Add variable") {
+            Form {
+                Section {
+                    TextField("Name", text: $name, prompt: Text("DEPLOY_REGION"))
+                        .autocorrectionDisabled()
+                        #if os(iOS)
+                        .textInputAutocapitalization(.characters)
+                        #endif
+                    TextField("Value", text: $value, prompt: Text("eu-west-2"))
+                        .autocorrectionDisabled()
+                        #if os(iOS)
+                        .textInputAutocapitalization(.never)
+                        #endif
+                    TextField("Description", text: $about, prompt: Text("What it is for"))
+                    Picker("Where", selection: $layer) {
+                        Text("Yours  ~/.agents/env, every machine").tag(EnvLayer.yours)
+                        if !folders.isEmpty { Text("A repo  .agents/env").tag(EnvLayer.repo) }
                     }
-                    Text(EnvironmentPage.repoPublic).appText(.fine).foregroundStyle(.secondary)
-                        .fixedSize(horizontal: false, vertical: true)
-                }
-            } header: {
-                Text(EnvironmentPage.add)
-            } footer: {
-                VStack(alignment: .leading, spacing: 6) {
-                    Text(EnvironmentPage.nextStart)
-                    if let refusal {
-                        Label(refusal, icon: "exclamationmark.triangle").tinted(.warning)
+                    .pickerStyle(.inline)
+                    if layer == .repo {
+                        Picker("Repo", selection: Binding(get: { folder ?? folders.first }, set: { folder = $0 })) {
+                            ForEach(folders, id: \.self) { Text(EnvironmentPage.repoName($0)).tag(Optional($0)) }
+                        }
+                        Text(EnvironmentPage.repoPublic).appText(.fine).foregroundStyle(.secondary)
                             .fixedSize(horizontal: false, vertical: true)
-                        if EnvironmentPage.refusedAsSecret(refusal) {
-                            Button(EnvironmentPage.saveAsSecret) { saveAsSecret(trimmed) }
+                    }
+                } footer: {
+                    VStack(alignment: .leading, spacing: 6) {
+                        Text(EnvironmentPage.nextStart)
+                        if let refusal {
+                            Label(refusal, icon: "exclamationmark.triangle").tinted(.warning)
+                                .fixedSize(horizontal: false, vertical: true)
+                            if EnvironmentPage.refusedAsSecret(refusal) {
+                                Button(EnvironmentPage.saveAsSecret) { saveAsSecret(trimmed) }
+                            }
                         }
                     }
                 }
             }
-        }
-        .paperForm()
-        .onChange(of: name) { _, _ in problem = nil }
-        .onChange(of: value) { _, _ in problem = nil }
-        .toolbar {
-            ToolbarItem(placement: .cancellationAction) { Button("Cancel") { dismiss() } }
-            ToolbarItem(placement: .confirmationAction) {
-                Button("Add") {
-                    Task {
-                        saving = true
-                        let at = layer == .repo ? (folder ?? folders.first) : nil
-                        problem = await save(layer, at, trimmed, value, about.trimmingCharacters(in: .whitespaces))
-                        saving = false
-                        if problem == nil { dismiss() }
-                    }
+            .paperForm()
+            .onChange(of: name) { _, _ in problem = nil }
+            .onChange(of: value) { _, _ in problem = nil }
+        } actions: {
+            Button("Cancel") { dismiss() }.keyboardShortcut(.cancelAction)
+            Button("Add") {
+                Task {
+                    saving = true
+                    let at = layer == .repo ? (folder ?? folders.first) : nil
+                    problem = await save(layer, at, trimmed, value, about.trimmingCharacters(in: .whitespaces))
+                    saving = false
+                    if problem == nil { dismiss() }
                 }
-                .disabled(saving || trimmed.isEmpty || refusal != nil || (layer == .yours && !canAddYours))
             }
+            .disabled(saving || trimmed.isEmpty || refusal != nil || (layer == .yours && !canAddYours))
+                .keyboardShortcut(.defaultAction)
+                .buttonStyle(.paperProminent)
         }
         #if os(macOS)
-        .frame(minWidth: 460, minHeight: 360)
+        .frame(width: Paper.SheetWidth.regular, height: 360)
         #endif
     }
 }
@@ -688,47 +687,46 @@ private struct EnvironmentSessionSheet: View {
     @State private var problem: String?
 
     var body: some View {
-        Form {
-            Section {
-                Picker("Folder or session", selection: $pick) {
-                    Text("Choose…").tag(Pick?.none)
-                    ForEach(folders, id: \.self) { Text(EnvironmentPage.repoName($0)).tag(Pick?.some(.folder($0))) }
-                    ForEach(sessions) { Text("Session: \($0.title)").tag(Pick?.some(.session($0.id))) }
-                }
-            } header: {
-                Text(resolved.map { EnvironmentPage.asSessionTitle($0.folder, machine: machine.name) } ?? EnvironmentPage.asSession)
-            }
-            if let problem {
-                Text(problem).appText(.supporting).tinted(.failure)
-            }
-            if let resolved {
+        PaperSheet(title: resolved.map { EnvironmentPage.asSessionTitle($0.folder, machine: machine.name) } ?? "As a session sees it") {
+            Form {
                 Section {
-                    if resolved.variables.isEmpty {
-                        Text("Neither file sets a variable here.").foregroundStyle(.secondary)
+                    Picker("Folder or session", selection: $pick) {
+                        Text("Choose…").tag(Pick?.none)
+                        ForEach(folders, id: \.self) { Text(EnvironmentPage.repoName($0)).tag(Pick?.some(.folder($0))) }
+                        ForEach(sessions) { Text("Session: \($0.title)").tag(Pick?.some(.session($0.id))) }
                     }
-                    ForEach(resolved.variables) { variable in
-                        HStack(alignment: .firstTextBaseline, spacing: 10) {
-                            Text(variable.name).appText(.code)
-                            Text(variable.value ?? "—").appText(.code).foregroundStyle(.secondary).lineLimit(1)
-                            Spacer()
-                            Text(EnvironmentPage.resolvedSource(variable, repo: EnvironmentPage.repoName(resolved.folder)))
-                                .appText(.fine)
-                                .foregroundStyle(variable.value == nil ? AnyShapeStyle(.primary) : AnyShapeStyle(.secondary))
-                                .tinted(variable.value == nil ? .warning : .none)
+                }
+                if let problem {
+                    Text(problem).appText(.supporting).tinted(.failure)
+                }
+                if let resolved {
+                    Section {
+                        if resolved.variables.isEmpty {
+                            Text("Neither file sets a variable here.").foregroundStyle(.secondary)
+                        }
+                        ForEach(resolved.variables) { variable in
+                            HStack(alignment: .firstTextBaseline, spacing: 10) {
+                                Text(variable.name).appText(.code)
+                                Text(variable.value ?? "—").appText(.code).foregroundStyle(.secondary).lineLimit(1)
+                                Spacer()
+                                Text(EnvironmentPage.resolvedSource(variable, repo: EnvironmentPage.repoName(resolved.folder)))
+                                    .appText(.fine)
+                                    .foregroundStyle(variable.value == nil ? AnyShapeStyle(.primary) : AnyShapeStyle(.secondary))
+                                    .tinted(variable.value == nil ? .warning : .none)
+                            }
                         }
                     }
                 }
             }
-        }
-        .paperForm()
-        // It opens on the first folder, as the web page's does, so it shows a result at once.
-        .onAppear { if pick == nil, let first = folders.first { pick = .folder(first) } }
-        .task(id: pick) { await resolve() }
-        .toolbar {
-            ToolbarItem(placement: .confirmationAction) { Button("Done") { dismiss() } }
+            .paperForm()
+            // It opens on the first folder, as the web page's does, so it shows a result at once.
+            .onAppear { if pick == nil, let first = folders.first { pick = .folder(first) } }
+            .task(id: pick) { await resolve() }
+        } actions: {
+            Button("Done") { dismiss() }.keyboardShortcut(.defaultAction).buttonStyle(.paperProminent)
         }
         #if os(macOS)
-        .frame(minWidth: 520, minHeight: 360)
+        .frame(width: Paper.SheetWidth.regular, height: 360)
         #endif
     }
 

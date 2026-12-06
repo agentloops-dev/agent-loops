@@ -33,8 +33,7 @@ struct ConnectSheet: View {
     }
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 14) {
-            Text("Connect to a control plane").appText(.reading).fontWeight(.semibold)
+        PaperSheet(title: "Connect to a control plane") {
             Text("ON THIS NETWORK").appText(.fine).fontWeight(.semibold).foregroundStyle(.secondary)
             VStack(alignment: .leading, spacing: 0) {
                 if browser.found.isEmpty {
@@ -112,28 +111,25 @@ struct ConnectSheet: View {
                     .fixedSize(horizontal: false, vertical: true)
             }
             SheetNote(text: answer)
-            HStack {
-                Spacer()
-                if joined != nil {
-                    Button("Done") { dismiss() }.keyboardShortcut(.defaultAction).buttonStyle(.paperProminent)
-                } else {
-                    Button("Cancel") {
-                        attempt?.cancel()
-                        dismiss()
-                    }
-                        .buttonStyle(.paper)
-                    if connecting { ProgressView().controlSize(.small) }
-                    if usingCode {
-                        Button(answer == nil ? "Connect" : "Try Again") { connect() }
-                            .keyboardShortcut(.defaultAction)
-                            .disabled(code.trimmingCharacters(in: .whitespaces).isEmpty || connecting || isHostCode)
-                            .buttonStyle(.paperProminent)
-                    }
+        } actions: {
+            if joined != nil {
+                Button("Done") { dismiss() }.keyboardShortcut(.defaultAction).buttonStyle(.paperProminent)
+            } else {
+                Button("Cancel") {
+                    attempt?.cancel()
+                    dismiss()
+                }
+                    .buttonStyle(.paper)
+                if connecting { ProgressView().controlSize(.small) }
+                if usingCode {
+                    Button(answer == nil ? "Connect" : "Try Again") { connect() }
+                        .keyboardShortcut(.defaultAction)
+                        .disabled(code.trimmingCharacters(in: .whitespaces).isEmpty || connecting || isHostCode)
+                        .buttonStyle(.paperProminent)
                 }
             }
         }
-        .padding(24)
-        .frame(width: 520)
+        .frame(width: Paper.SheetWidth.regular)
         .onAppear { browser.start() }
         .onDisappear {
             browser.stop()

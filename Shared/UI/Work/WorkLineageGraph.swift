@@ -27,8 +27,7 @@ struct WorkLineageGraph: View {
     }
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 12) {
-            Text("Lineage graph").appText(.title)
+        PaperSheet(title: "Lineage graph") {
             if !model.lineageMachines.isEmpty {
                 Picker("Machine", selection: machine) {
                     ForEach(model.lineageMachines, id: \.id) { machine in
@@ -58,22 +57,20 @@ struct WorkLineageGraph: View {
             if let graph {
                 results(graph)
             }
-            HStack {
-                if reading {
-                    ProgressView().controlSize(.small).accessibilityLabel("Reading links")
-                }
-                Spacer()
-                Button("Close") { dismiss() }.keyboardShortcut(.cancelAction).buttonStyle(.paper)
-                Button("Inspect", action: inspect)
-                    .keyboardShortcut(.defaultAction)
-                    .disabled(reading || machine.wrappedValue == nil || reference.trimmingCharacters(in: .whitespaces).isEmpty)
-                    .buttonStyle(.paperProminent)
+        } actions: {
+            if reading {
+                ProgressView().controlSize(.small).accessibilityLabel("Reading links")
             }
+            Spacer()
+            Button("Cancel") { dismiss() }.keyboardShortcut(.cancelAction).buttonStyle(.paper)
+            Button("Inspect", action: inspect)
+                .keyboardShortcut(.defaultAction)
+                .disabled(reading || machine.wrappedValue == nil || reference.trimmingCharacters(in: .whitespaces).isEmpty)
+                .buttonStyle(.paperProminent)
         }
         .onChange(of: reference) { clearResult() }
         .onChange(of: machine.wrappedValue) { clearResult() }
-        .padding(20)
-        .frame(width: 620)
+        .frame(width: Paper.SheetWidth.wide)
         .task(id: request) {
             guard let request else { return }
             do {

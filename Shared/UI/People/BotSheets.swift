@@ -23,25 +23,21 @@ struct BotSheet: View {
     @State private var isAsking = false
 
     private var trimmed: String { name.trimmingCharacters(in: .whitespacesAndNewlines) }
-    private var title: String { bot.map { "\($0.name)’s Group and Cap" } ?? "Make a Bot" }
+    private var title: String { bot.map { "\($0.name)’s group and cap" } ?? "Make a bot" }
     private var ready: Bool { (bot != nil || !trimmed.isEmpty) && !group.isEmpty && !isAsking }
 
     var body: some View {
         #if os(macOS)
-        VStack(alignment: .leading, spacing: 16) {
-            Text(title).appText(.title)
+        PaperSheet(title: title) {
             form
-            HStack {
-                Spacer()
-                Button("Cancel") { dismiss() }.keyboardShortcut(.cancelAction).buttonStyle(.paper)
-                Button(bot == nil ? "Make Bot" : "Save") { Task { await save() } }
-                    .keyboardShortcut(.defaultAction)
-                    .disabled(!ready)
-                    .buttonStyle(.paperProminent)
-            }
+        } actions: {
+            Button("Cancel") { dismiss() }.keyboardShortcut(.cancelAction).buttonStyle(.paper)
+            Button(bot == nil ? "Make Bot" : "Save") { Task { await save() } }
+                .keyboardShortcut(.defaultAction)
+                .disabled(!ready)
+                .buttonStyle(.paperProminent)
         }
-        .padding(24)
-        .frame(width: 420)
+        .frame(width: Paper.SheetWidth.narrow)
         .onAppear(perform: fill)
         #else
         NavigationStack {
@@ -137,16 +133,12 @@ struct BotMachineSheet: View {
 
     var body: some View {
         #if os(macOS)
-        VStack(alignment: .leading, spacing: 16) {
-            Text("A Machine for \(bot.name)").appText(.title)
+        PaperSheet(title: "A machine for \(bot.name)") {
             form
-            HStack {
-                Spacer()
-                Button("Done") { dismiss() }.keyboardShortcut(.defaultAction).buttonStyle(.paperProminent)
-            }
+        } actions: {
+            Button("Done") { dismiss() }.keyboardShortcut(.defaultAction).buttonStyle(.paperProminent)
         }
-        .padding(24)
-        .frame(width: 480)
+        .frame(width: Paper.SheetWidth.regular)
         .task { await make() }
         #else
         NavigationStack {

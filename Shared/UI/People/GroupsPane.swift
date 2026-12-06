@@ -174,25 +174,20 @@ struct GroupSheet: View {
     @State private var isAsking = false
 
     private var trimmed: String { name.trimmingCharacters(in: .whitespacesAndNewlines) }
-    private var title: String { editing.group == nil ? "Make a Group" : "Edit \(editing.group?.name ?? "Group")" }
+    private var title: String { editing.group == nil ? "Make a group" : "Edit \(editing.group?.name ?? "Group")" }
 
     var body: some View {
         #if os(macOS)
-        VStack(alignment: .leading, spacing: 16) {
-            Text(title).appText(.title)
+        PaperSheet(title: title) {
             form
-            HStack {
-                Spacer()
-                Button("Cancel") { dismiss() }.keyboardShortcut(.cancelAction)
-                Button(editing.group == nil ? "Make Group" : "Save") { Task { await save() } }
-                    .keyboardShortcut(.defaultAction)
-                    .disabled(trimmed.isEmpty || isAsking)
-                    .buttonStyle(.paperProminent)
-            }
-            .buttonStyle(.paper)
+        } actions: {
+            Button("Cancel") { dismiss() }.keyboardShortcut(.cancelAction)
+            Button(editing.group == nil ? "Make Group" : "Save") { Task { await save() } }
+                .keyboardShortcut(.defaultAction)
+                .disabled(trimmed.isEmpty || isAsking)
+                .buttonStyle(.paperProminent)
         }
-        .padding(24)
-        .frame(width: 420)
+        .frame(width: Paper.SheetWidth.narrow)
         .onAppear(perform: fill)
         #else
         NavigationStack {

@@ -254,26 +254,19 @@ private struct FolderMCPRow: View {
         let digest: String? = if case .waiting(let digest, _) = server.approval { digest } else { nil }
         let approval = Approval(kind: .mcpServer, key: place == .you ? "~|" + server.name : server.name, title: server.name,
                                 digest: digest, line: note ?? "", actions: [.approve])
-        return VStack(spacing: 0) {
-            ReviewPage(approval: approval,
-                       read: { await model.readApproval(approval, for: key) },
-                       answer: { _, digest, _ in
-                           await model.approveMCP(server.name, digest: digest ?? "", at: place.destination, on: key.host)
-                               .map(MCPCatalogWords.sentence)
-                       },
-                       done: {
-                           approving = false
-                           failed(nil)
-                           changed()
-                       })
-            HStack {
-                Spacer()
-                Button("Cancel") { approving = false }.buttonStyle(.paper).keyboardShortcut(.cancelAction)
-            }
-            .padding(.horizontal, 20)
-            .padding(.bottom, 12)
-        }
-        .frame(width: 640, height: 460)
+        return ReviewPage(approval: approval,
+                          read: { await model.readApproval(approval, for: key) },
+                          answer: { _, digest, _ in
+                              await model.approveMCP(server.name, digest: digest ?? "", at: place.destination, on: key.host)
+                                  .map(MCPCatalogWords.sentence)
+                          },
+                          done: {
+                              approving = false
+                              failed(nil)
+                              changed()
+                          },
+                          cancelSheet: { approving = false })
+        .frame(width: Paper.SheetWidth.wide, height: 460)
     }
 
     private var signInTarget: DaemonAPI.MCPSignInTarget {

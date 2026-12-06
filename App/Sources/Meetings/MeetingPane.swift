@@ -440,9 +440,7 @@ private struct MeetingFieldEditor: View {
     @FocusState private var focused: Bool
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 12) {
-            Text(MeetingLines.fieldTitle(edit.field).capitalized)
-                .appText(.title).fontWeight(.semibold)
+        PaperSheet(title: MeetingLines.fieldTitle(edit.field)) {
             TextField(MeetingLines.fieldTitle(edit.field).capitalized, text: $text)
                 .textFieldStyle(.plain)
                 .appText(.reading)
@@ -450,18 +448,15 @@ private struct MeetingFieldEditor: View {
                 .onSubmit(commit)
                 .padding(8)
                 .background(Paper.well, in: RoundedRectangle(cornerRadius: Paper.Radius.control))
-            HStack {
-                Spacer()
-                Button(MeetingLines.cancel) { dismiss() }
-                    .buttonStyle(.borderless)
-                    .appText(.reading)
-                Button(MeetingLines.save, action: commit)
-                    .buttonStyle(.paperProminent)
-                    .appText(.reading)
-            }
+        } actions: {
+            Button(MeetingLines.cancel) { dismiss() }
+                .keyboardShortcut(.cancelAction)
+                .appText(.reading)
+            Button(MeetingLines.save, action: commit)
+                .buttonStyle(.paperProminent)
+                .appText(.reading)
         }
-        .padding(18)
-        .frame(minWidth: 360)
+        .frame(width: Paper.SheetWidth.narrow)
         .onAppear { focused = true }
     }
 
@@ -477,28 +472,23 @@ private struct MeetingNotesEditor: View {
     let save: (String) -> Void
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 12) {
-            Text(MeetingLines.notesTitle)
-                .appText(.title).fontWeight(.semibold)
+        PaperSheet(title: MeetingLines.notesTitle) {
             TextEditor(text: $text)
                 .appText(.reading)
                 .frame(minHeight: 220)
                 .padding(6)
                 .background(Paper.well, in: RoundedRectangle(cornerRadius: Paper.Radius.control))
-            HStack {
-                Spacer()
-                Button(MeetingLines.cancel) { dismiss() }
-                    .buttonStyle(.borderless)
-                    .appText(.reading)
-                Button(MeetingLines.save) {
-                    save(text)
-                    dismiss()
-                }
-                .buttonStyle(.paperProminent)
+        } actions: {
+            Button(MeetingLines.cancel) { dismiss() }
+                .keyboardShortcut(.cancelAction)
                 .appText(.reading)
+            Button(MeetingLines.save) {
+                save(text)
+                dismiss()
             }
+            .buttonStyle(.paperProminent)
+            .appText(.reading)
         }
-        .padding(18)
-        .frame(minWidth: 480, minHeight: 340)
+        .frame(width: Paper.SheetWidth.regular, height: 340)
     }
 }

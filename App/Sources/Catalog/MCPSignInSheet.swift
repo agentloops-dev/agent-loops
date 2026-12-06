@@ -24,8 +24,7 @@ struct MCPSignInSheet: View {
     @State private var clientSecret = ""
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 14) {
-            Text("Sign in to \(target.name)").appText(.title)
+        PaperSheet(title: "Sign in to \(target.name)") {
             switch step {
             case .starting:
                 HStack(spacing: 8) {
@@ -50,23 +49,20 @@ struct MCPSignInSheet: View {
             case .failed(let why):
                 SheetNote(text: why, reservesSpace: false)
             }
-            HStack {
-                Spacer()
-                Button("Cancel") { Task { await cancel() } }.buttonStyle(.paper).keyboardShortcut(.cancelAction)
-                switch step {
-                case .needsClient:
-                    Button("Sign in") { Task { await start() } }
-                        .buttonStyle(.paperProminent)
-                        .disabled(clientID.trimmingCharacters(in: .whitespaces).isEmpty)
-                case .failed:
-                    Button("Try again") { Task { await start() } }.buttonStyle(.paperProminent)
-                default:
-                    EmptyView()
-                }
+        } actions: {
+            Button("Cancel") { Task { await cancel() } }.buttonStyle(.paper).keyboardShortcut(.cancelAction)
+            switch step {
+            case .needsClient:
+                Button("Sign in") { Task { await start() } }
+                    .buttonStyle(.paperProminent)
+                    .disabled(clientID.trimmingCharacters(in: .whitespaces).isEmpty)
+            case .failed:
+                Button("Try again") { Task { await start() } }.buttonStyle(.paperProminent)
+            default:
+                EmptyView()
             }
         }
-        .padding(20)
-        .frame(width: 440)
+        .frame(width: Paper.SheetWidth.narrow)
         .paperSheet()
         .task { await start() }
         .onDisappear {

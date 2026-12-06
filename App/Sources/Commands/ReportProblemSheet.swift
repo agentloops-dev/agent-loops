@@ -17,21 +17,14 @@ struct ReportProblemSheet: View {
     @State private var failure: String?
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 12) {
-            Text("Report a Problem")
-                .appText(.reading).fontWeight(.semibold)
-            if let report {
-                review(report)
-            } else {
-                form
-            }
+        Group {
+            if let report { review(report) } else { form }
         }
-        .padding(20)
-        .frame(width: 520)
+        .frame(width: Paper.SheetWidth.regular)
     }
 
     private var form: some View {
-        VStack(alignment: .leading, spacing: 12) {
+        PaperSheet(title: "Report a problem") {
             Text("This makes a new issue on GitHub, posted from your own account. You see all of it first.")
                 .appText(.fine).foregroundStyle(.secondary)
             field("What happened", id: "report-happened", text: $happened)
@@ -46,16 +39,14 @@ struct ReportProblemSheet: View {
                     .appText(.fine)
                     .foregroundStyle(StateTint.failure.style(or: .secondary))
             }
-            HStack {
-                Spacer()
-                Button("Cancel", role: .cancel) { dismiss() }
-                    .keyboardShortcut(.cancelAction)
-                    .buttonStyle(.paper)
-                Button("Review…", action: make)
-                    .keyboardShortcut(.defaultAction)
-                    .disabled(making || happened.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
-                    .buttonStyle(.paperProminent)
-            }
+        } actions: {
+            Button("Cancel", role: .cancel) { dismiss() }
+                .keyboardShortcut(.cancelAction)
+                .buttonStyle(.paper)
+            Button("Review…", action: make)
+                .keyboardShortcut(.defaultAction)
+                .disabled(making || happened.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+                .buttonStyle(.paperProminent)
         }
     }
 
@@ -75,7 +66,7 @@ struct ReportProblemSheet: View {
     }
 
     private func review(_ report: DaemonAPI.ProblemReport) -> some View {
-        VStack(alignment: .leading, spacing: 12) {
+        PaperSheet(title: "Report a problem") {
             Text("This is what GitHub gets. Change it there before you post it, if you like.")
                 .appText(.fine).foregroundStyle(.secondary)
             Text(report.title).fontWeight(.semibold)
@@ -88,19 +79,17 @@ struct ReportProblemSheet: View {
             }
             .frame(height: 260)
             .background(RoundedRectangle(cornerRadius: Paper.Radius.control).strokeBorder(.separator))
-            HStack {
-                Button("Back") { self.report = nil }.buttonStyle(.paper)
-                Spacer()
-                Button("Cancel", role: .cancel) { dismiss() }
-                    .keyboardShortcut(.cancelAction)
-                    .buttonStyle(.paper)
-                Button("Open on GitHub") {
-                    if let url = URL(string: report.url) { NSWorkspace.shared.open(url) }
-                    dismiss()
-                }
-                .keyboardShortcut(.defaultAction)
-                .buttonStyle(.paperProminent)
+        } actions: {
+            Button("Back") { self.report = nil }.buttonStyle(.paper)
+            Button("Cancel", role: .cancel) { dismiss() }
+                .keyboardShortcut(.cancelAction)
+                .buttonStyle(.paper)
+            Button("Open on GitHub") {
+                if let url = URL(string: report.url) { NSWorkspace.shared.open(url) }
+                dismiss()
             }
+            .keyboardShortcut(.defaultAction)
+            .buttonStyle(.paperProminent)
         }
     }
 

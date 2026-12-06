@@ -35,8 +35,7 @@ struct RemoveMCPServerSheet: View {
     }
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 14) {
-            Text("Remove \(server.name)?").appText(.title)
+        PaperSheet(title: "Remove \(server.name)?") {
             Text(MCPHealthWords.removes(server.name, inFolder: inFolder))
                 .appText(.fine)
                 .foregroundStyle(.secondary)
@@ -62,16 +61,13 @@ struct RemoveMCPServerSheet: View {
             if let failure {
                 Text(failure).appText(.fine).foregroundStyle(SharedInk.warning)
             }
-            HStack {
-                Spacer()
-                Button("Cancel") { dismiss() }.buttonStyle(.paper)
-                Button("Remove") { Task { await remove() } }
-                    .buttonStyle(.paperProminent)
-                    .disabled(removing)
-            }
+        } actions: {
+            Button("Cancel") { dismiss() }.buttonStyle(.paper)
+            Button("Remove") { Task { await remove() } }
+                .buttonStyle(.paperProminent)
+                .disabled(removing)
         }
-        .padding(20)
-        .frame(width: 420)
+        .frame(width: Paper.SheetWidth.narrow)
         .paperSheet()
     }
 

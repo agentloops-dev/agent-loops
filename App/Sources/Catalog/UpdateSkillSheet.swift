@@ -26,12 +26,17 @@ struct UpdateSkillSheet: View {
                                  },
                                  update: answer)
             } else if let error {
-                VStack(spacing: 0) {
+                PaperSheet(title: "Update \(name)") {
                     CatalogProblemView(error: error, retry: { Task { await load() } })
-                    HStack { Spacer(); Button("Close") { dismiss() }.buttonStyle(.paper) }.padding(18)
+                } actions: {
+                    Button("Close") { dismiss() }.keyboardShortcut(.cancelAction)
                 }
             } else {
-                ProgressView("Fetching \(name)…").frame(maxWidth: .infinity, maxHeight: .infinity)
+                PaperSheet(title: "Update \(name)") {
+                    ProgressView("Fetching…").frame(maxWidth: .infinity, maxHeight: .infinity)
+                } actions: {
+                    Button("Cancel") { dismiss() }.keyboardShortcut(.cancelAction)
+                }
             }
         }
         .frame(width: AddSkillSheet.size.width, height: AddSkillSheet.size.height)

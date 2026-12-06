@@ -24,49 +24,39 @@ struct ConnectLinearSheet: View {
     @State private var step: Step = .asking
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 0) {
-            VStack(alignment: .leading, spacing: 14) {
-                HStack(spacing: 12) {
-                    ConnectorMark(letters: ConnectorSetupWords.letters(.linear), filled: true)
-                    VStack(alignment: .leading, spacing: 2) {
-                        Text("Connect Linear").appText(.reading).fontWeight(.semibold)
-                        Text(ConnectorSetupWords.sheetSubtitle(.linear)).appText(.fine).foregroundStyle(.secondary)
-                    }
-                }
-                Text("Dragon Rider will be able to").appText(.fine).fontWeight(.semibold).foregroundStyle(.secondary)
-                    .textCase(.uppercase)
-                VStack(spacing: 0) {
-                    ForEach(Array(ConnectorSetupWords.abilities(.linear).enumerated()), id: \.offset) { index, ability in
-                        if index > 0 { Divider() }
-                        Text(ability).appText(.supporting)
-                            .frame(maxWidth: .infinity, alignment: .leading)
-                            .padding(.horizontal, 12).padding(.vertical, 8)
-                    }
-                }
-                .paperRaised(in: RoundedRectangle(cornerRadius: Paper.Radius.card))
-                Text(ConnectorSetupWords.sheetChoose(.linear)).appText(.fine).foregroundStyle(.secondary)
-                    .fixedSize(horizontal: false, vertical: true)
-                status
+        PaperSheet(title: "Connect Linear") {
+            HStack(spacing: 12) {
+                ConnectorMark(letters: ConnectorSetupWords.letters(.linear), filled: true)
+                Text(ConnectorSetupWords.sheetSubtitle(.linear)).appText(.fine).foregroundStyle(.secondary)
             }
-            .padding(20)
-            Divider()
-            HStack(spacing: 8) {
-                Text(ConnectorSetupWords.sheetFoot).appText(.fine).foregroundStyle(.secondary)
-                Spacer()
-                Button("Cancel") { Task { await cancel() } }.buttonStyle(.paper).keyboardShortcut(.cancelAction)
-                switch step {
-                case .asking:
-                    Button(ConnectorSetupWords.continueButton(.linear)) { Task { await start() } }
-                        .buttonStyle(.paperProminent).keyboardShortcut(.defaultAction)
-                case .failed:
-                    Button("Try Again") { Task { await start() } }.buttonStyle(.paperProminent)
-                default:
-                    EmptyView()
+            Text("Dragon Rider will be able to").appText(.fine).fontWeight(.semibold).foregroundStyle(.secondary)
+                .textCase(.uppercase)
+            VStack(spacing: 0) {
+                ForEach(Array(ConnectorSetupWords.abilities(.linear).enumerated()), id: \.offset) { index, ability in
+                    if index > 0 { Divider() }
+                    Text(ability).appText(.supporting)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                        .padding(.horizontal, 12).padding(.vertical, 8)
                 }
             }
-            .padding(.horizontal, 20).padding(.vertical, 12)
+            .paperRaised(in: RoundedRectangle(cornerRadius: Paper.Radius.card))
+            Text(ConnectorSetupWords.sheetChoose(.linear)).appText(.fine).foregroundStyle(.secondary)
+                .fixedSize(horizontal: false, vertical: true)
+            status
+            Text(ConnectorSetupWords.sheetFoot).appText(.fine).foregroundStyle(.secondary)
+        } actions: {
+            Button("Cancel") { Task { await cancel() } }.buttonStyle(.paper).keyboardShortcut(.cancelAction)
+            switch step {
+            case .asking:
+                Button(ConnectorSetupWords.continueButton(.linear)) { Task { await start() } }
+                    .buttonStyle(.paperProminent).keyboardShortcut(.defaultAction)
+            case .failed:
+                Button("Try Again") { Task { await start() } }.buttonStyle(.paperProminent)
+            default:
+                EmptyView()
+            }
         }
-        .frame(width: 500)
+        .frame(width: Paper.SheetWidth.regular)
         .paperSheet()
         .onDisappear {
             if case .waiting(let flow) = step { Task { await model.cancelSignIn(flow.flowID, on: host) } }

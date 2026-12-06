@@ -25,6 +25,7 @@ struct ReviewPage: View {
     var openAgent: ((UUID) -> Void)?
     /// The answer went: the client leaves the page.
     let done: () -> Void
+    var cancelSheet: (() -> Void)?
 
     @AppStorage(DisplayPreference.reviewDiffLayout, store: WindowDefaults.store) private var layout = FileDiffView.Layout.unified
     @State private var reading: GuardedChangeReading?
@@ -40,6 +41,32 @@ struct ReviewPage: View {
     private var wide: Bool { width >= 820 }
 
     var body: some View {
+        Group {
+            if let cancelSheet {
+                PaperSheet(title: approval.title) {
+                    reviewContent
+                    barNote
+                } actions: {
+                    Button("Cancel", action: cancelSheet).keyboardShortcut(.cancelAction)
+                    reviewActions
+                }
+            } else {
+                reviewContent
+                    .safeAreaInset(edge: .bottom, spacing: 0) { bar }
+                    .navigationTitle(approval.title)
+                    #if os(iOS)
+                    .navigationBarTitleDisplayMode(.inline)
+                    #endif
+            }
+        }
+        .task(id: approval) {
+            reading = await read()
+            rows = reading.map(Self.rows) ?? []
+            loaded = true
+        }
+    }
+
+    private var reviewContent: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 14) {
                 header
@@ -72,30 +99,21 @@ struct ReviewPage: View {
                         .foregroundStyle(.secondary)
                 }
             }
-            .padding(20)
+            .padding(cancelSheet == nil ? Paper.Space.xl : 0)
             .frame(maxWidth: .infinity, alignment: .leading)
         }
         .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { width = $0 }
-        .safeAreaInset(edge: .bottom, spacing: 0) { bar }
-        .navigationTitle(approval.title)
-        #if os(iOS)
-        // The header says the title large; the bar says it once, small.
-        .navigationBarTitleDisplayMode(.inline)
-        #endif
-        .task(id: approval) {
-            reading = await read()
-            rows = reading.map(Self.rows) ?? []
-            loaded = true
-        }
     }
 
     private var header: some View {
         VStack(alignment: .leading, spacing: 6) {
-            HStack(alignment: .firstTextBaseline, spacing: 8) {
-                ApprovalMark(kind: approval.kind)
-                Text(approval.title)
-                    .appText(.title).fontWeight(.semibold)
-                    .lineLimit(2)
+            if cancelSheet == nil {
+                HStack(alignment: .firstTextBaseline, spacing: 8) {
+                    ApprovalMark(kind: approval.kind)
+                    Text(approval.title)
+                        .appText(.title).fontWeight(.semibold)
+                        .lineLimit(2)
+                }
             }
             HStack(spacing: 6) {
                 Text([approval.kindWord, place].compactMap { $0 }.joined(separator: " · "))
@@ -146,46 +164,57 @@ struct ReviewPage: View {
     /// The host's answers, always in reach however far the page is scrolled.
     private var bar: some View {
         VStack(alignment: .leading, spacing: 8) {
-            if let refusal {
-                Text(refusal)
-                    .appText(.supporting)
-                    .foregroundStyle(StateTint.failure.style(or: .primary))
-                    .fixedSize(horizontal: false, vertical: true)
-            }
-            if asking {
-                TextField("What to change, for the agent that made it", text: $note, axis: .vertical)
-                    .lineLimit(2...6)
-                    .textFieldStyle(.roundedBorder)
-            }
+            barNote
             HStack(spacing: 10) {
                 Spacer()
-                if asking {
-                    Button("Cancel") { asking = false }
-                        .buttonStyle(.paper)
-                    Button("Send to the Agent") { send(.requestChanges) }
-                        .buttonStyle(.paperProminent)
-                        .disabled(note.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
-                } else {
-                    if approval.actions.contains(.requestChanges) {
-                        Button(approval.word(for: .requestChanges) + "…") { asking = true }
-                            .buttonStyle(.paper)
-                    }
-                    if approval.actions.contains(.deny) {
-                        Button(approval.word(for: .deny)) { send(.deny) }
-                            .buttonStyle(.paper)
-                    }
-                    if approval.actions.contains(.approve) {
-                        Button(approval.word(for: .approve)) { send(.approve) }
-                            .buttonStyle(.paperProminent)
-                    }
-                }
+                reviewActions
             }
-            .disabled(busy || isOffline || (reading == nil && approval.digest != nil))
         }
         .padding(.horizontal, 20)
         .padding(.vertical, 12)
         .background(.bar)
         .overlay(alignment: .top) { Divider() }
+    }
+
+    @ViewBuilder
+    private var barNote: some View {
+        if let refusal {
+            Text(refusal)
+                .appText(.supporting)
+                .foregroundStyle(StateTint.failure.style(or: .primary))
+                .fixedSize(horizontal: false, vertical: true)
+        }
+        if asking {
+            TextField("What to change, for the agent that made it", text: $note, axis: .vertical)
+                .lineLimit(2...6)
+                .textFieldStyle(.roundedBorder)
+        }
+    }
+
+    private var reviewActions: some View {
+        Group {
+            if asking {
+                Button("Cancel") { asking = false }
+                    .buttonStyle(.paper)
+                Button("Send to the Agent") { send(.requestChanges) }
+                    .buttonStyle(.paperProminent)
+                    .disabled(note.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+            } else {
+                if approval.actions.contains(.requestChanges) {
+                    Button(approval.word(for: .requestChanges) + "…") { asking = true }
+                        .buttonStyle(.paper)
+                }
+                if approval.actions.contains(.deny) {
+                    Button(approval.word(for: .deny)) { send(.deny) }
+                        .buttonStyle(.paper)
+                }
+                if approval.actions.contains(.approve) {
+                    Button(approval.word(for: .approve)) { send(.approve) }
+                        .buttonStyle(.paperProminent)
+                }
+            }
+        }
+        .disabled(busy || isOffline || (reading == nil && approval.digest != nil))
     }
 
     /// The version answered is the one read, so a change since is refused, not approved.

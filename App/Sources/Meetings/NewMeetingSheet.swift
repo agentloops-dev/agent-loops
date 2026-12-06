@@ -35,9 +35,7 @@ struct NewMeetingSheet: View {
     }
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 14) {
-            Text(MeetingLines.sheetTitle)
-                .appText(.title)
+        PaperSheet(title: "New meeting") {
             field("Title") {
                 TextField("Meeting", text: Binding(get: { title }, set: editTitle), prompt: Text("Meeting"))
                     .textFieldStyle(.roundedBorder)
@@ -76,26 +74,20 @@ struct NewMeetingSheet: View {
                 }
                 .labelsHidden()
             }
-            HStack(spacing: 8) {
-                Text(MeetingLines.sheetNote)
-                    .appText(.fine)
-                    .foregroundStyle(Paper.tertiary)
-                    .fixedSize(horizontal: false, vertical: true)
-                    .frame(maxWidth: 250, alignment: .leading)
-                Spacer(minLength: 0)
-                Button("Cancel") { dismiss() }
-                    .buttonStyle(.paper)
-                    .keyboardShortcut(.cancelAction)
-                Button(MeetingLines.startButton) { start() }
-                    .buttonStyle(.paperProminent)
-                    .keyboardShortcut(.defaultAction)
-                    .disabled(folderURL == nil || sources.isEmpty || model.meetings.isStarting)
-            }
-            .padding(.top, 4)
+            Text(MeetingLines.sheetNote)
+                .appText(.fine)
+                .foregroundStyle(Paper.tertiary)
+                .fixedSize(horizontal: false, vertical: true)
+        } actions: {
+            Button("Cancel") { dismiss() }
+                .buttonStyle(.paper)
+                .keyboardShortcut(.cancelAction)
+            Button(MeetingLines.startButton) { start() }
+                .buttonStyle(.paperProminent)
+                .keyboardShortcut(.defaultAction)
+                .disabled(folderURL == nil || sources.isEmpty || model.meetings.isStarting)
         }
-        .padding(.horizontal, 24)
-        .padding(.vertical, 22)
-        .frame(width: 520)
+        .frame(width: Paper.SheetWidth.regular)
         .task {
             chosenFolder = folder.flatMap { key in folders.contains { $0.key == key } ? key : nil } ?? folders.first?.key
             callApps = MeetingDesk.runningCallApps()

@@ -35,7 +35,7 @@ struct DigitalOceanConnect: View {
     @State private var signIn: Task<Void, Never>?
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 16) {
+        PaperSheet(title: reconnecting == nil ? "Add DigitalOcean" : "Reconnect DigitalOcean") {
             header
             Form {
                 Section { connectSection }
@@ -48,14 +48,14 @@ struct DigitalOceanConnect: View {
                 }
             }
             .formStyle(.grouped)
-            HStack {
-                if let back {
-                    Button("Back") { back() }.disabled(busy).buttonStyle(.paper)
-                }
-                Spacer()
-                Button("Cancel") { stop(); cancel() }.keyboardShortcut(.cancelAction).buttonStyle(.paper)
+        } actions: {
+            if let back {
+                Button("Back") { back() }.disabled(busy).buttonStyle(.paper)
             }
+            Spacer()
+            Button("Cancel") { stop(); cancel() }.keyboardShortcut(.cancelAction).buttonStyle(.paper)
         }
+        .frame(width: Paper.SheetWidth.regular)
         .task { carrier = ProviderCarrier.start(reconnecting, choices: control.carriers) }
         .onDisappear { stop() }
     }

@@ -43,8 +43,7 @@ struct PairClientSheet: View {
     }
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 16) {
-            Text("Pair a Client").appText(.title)
+        PaperSheet(title: "Pair a client") {
             Picker("Client", selection: $kind) {
                 ForEach(Kind.allCases) { Text($0.label).tag($0) }
             }
@@ -67,14 +66,14 @@ struct PairClientSheet: View {
             } else {
                 ProgressView().controlSize(.small).frame(maxWidth: .infinity)
             }
-            HStack {
-                Spacer()
-                Button(paired == nil && kind == .device ? "Cancel" : "Done") { dismiss() }
-                    .keyboardShortcut(paired == nil && kind == .device ? .cancelAction : .defaultAction)
+        } actions: {
+            if paired == nil && kind == .device {
+                Button("Cancel") { dismiss() }.keyboardShortcut(.cancelAction)
+            } else {
+                Button("Done") { dismiss() }.keyboardShortcut(.defaultAction).buttonStyle(.paperProminent)
             }
         }
-        .padding(24)
-        .frame(width: 480)
+        .frame(width: Paper.SheetWidth.regular)
         // A change of kind makes a new code: the old one stops first, so it can't stop the new one.
         .task(id: kind) {
             shown = nil

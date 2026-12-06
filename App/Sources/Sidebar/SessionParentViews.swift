@@ -367,16 +367,12 @@ struct MoveUnderLeadSheet: View {
     private var choosable: [SessionPlacement] { (fixed + leads).filter { !$0.refused }.map(\.placement) }
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 8) {
-            VStack(alignment: .leading, spacing: 2) {
-                Text(model.sessionRefsOn ? SessionParents.chooseTitle(SessionParents.title(agent))
-                     : SessionParents.sheetTitle(SessionParents.title(agent)))
-                    .appText(.reading).fontWeight(.semibold)
-                Text(SessionParents.sheetLine(lead: model.lead(of: agent).map(SessionParents.title),
-                                              starter: starter.map(SessionParents.title), anyRole: model.sessionRefsOn))
-                    .appText(.fine)
-                    .foregroundStyle(.secondary)
-            }
+        PaperSheet(title: model.sessionRefsOn ? SessionParents.chooseTitle(SessionParents.title(agent))
+            : SessionParents.sheetTitle(SessionParents.title(agent))) {
+            Text(SessionParents.sheetLine(lead: model.lead(of: agent).map(SessionParents.title),
+                                          starter: starter.map(SessionParents.title), anyRole: model.sessionRefsOn))
+                .appText(.fine)
+                .foregroundStyle(.secondary)
             TextField(model.sessionRefsOn ? SessionParents.searchSessions : SessionParents.searchPrompt, text: $query)
                 .textFieldStyle(.roundedBorder)
                 .focused($searchFocused)
@@ -402,20 +398,17 @@ struct MoveUnderLeadSheet: View {
             if let problem {
                 SheetNote(text: problem, reservesSpace: false)
             }
-            HStack {
-                Spacer()
-                Button("Cancel", role: .cancel) { dismiss() }
-                    .keyboardShortcut(.cancelAction)
-                    .buttonStyle(.paper)
-                Button(model.sessionRefsOn ? "Save Parent" : "Move") { move() }
-                    .keyboardShortcut(.defaultAction)
-                    .disabled(picked == nil || picked == current)
-                    .buttonStyle(.paperProminent)
-            }
+        } actions: {
+            Button("Cancel", role: .cancel) { dismiss() }
+                .keyboardShortcut(.cancelAction)
+                .buttonStyle(.paper)
+            Button(model.sessionRefsOn ? "Save Parent" : "Move") { move() }
+                .keyboardShortcut(.defaultAction)
+                .disabled(picked == nil || picked == current)
+                .buttonStyle(.paperProminent)
         }
         .disabled(moving)
-        .padding(16)
-        .frame(width: 420)
+        .frame(width: Paper.SheetWidth.narrow)
         .onAppear {
             picked = current
             searchFocused = true

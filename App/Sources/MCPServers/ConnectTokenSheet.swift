@@ -35,46 +35,36 @@ struct ConnectTokenSheet: View {
     @State private var token = ""
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 0) {
-            VStack(alignment: .leading, spacing: 14) {
-                HStack(spacing: 12) {
-                    ConnectorMark(letters: ConnectorSetupWords.letters(words.provider), filled: true)
-                    VStack(alignment: .leading, spacing: 2) {
-                        Text(words.title).appText(.reading).fontWeight(.semibold)
-                        Text(ConnectorSetupWords.sheetSubtitle(words.provider)).appText(.fine).foregroundStyle(.secondary)
-                    }
-                }
-                Text("Dragon Rider will be able to").appText(.fine).fontWeight(.semibold).foregroundStyle(.secondary)
-                    .textCase(.uppercase)
-                VStack(spacing: 0) {
-                    ForEach(Array(ConnectorSetupWords.abilities(words.provider).enumerated()), id: \.offset) { index, ability in
-                        if index > 0 { Divider() }
-                        Text(ability).appText(.supporting)
-                            .frame(maxWidth: .infinity, alignment: .leading)
-                            .padding(.horizontal, 12).padding(.vertical, 8)
-                    }
-                }
-                .paperRaised(in: RoundedRectangle(cornerRadius: Paper.Radius.card))
-                tokenFields
-                Text(ConnectorSetupWords.sheetChoose(words.provider)).appText(.fine).foregroundStyle(.secondary)
-                    .fixedSize(horizontal: false, vertical: true)
-                status
+        PaperSheet(title: words.title) {
+            HStack(spacing: 12) {
+                ConnectorMark(letters: ConnectorSetupWords.letters(words.provider), filled: true)
+                Text(ConnectorSetupWords.sheetSubtitle(words.provider)).appText(.fine).foregroundStyle(.secondary)
             }
-            .padding(20)
-            Divider()
-            HStack(spacing: 8) {
-                Text(ConnectorSetupWords.sheetFoot).appText(.fine).foregroundStyle(.secondary)
-                Spacer()
-                Button("Cancel") { dismiss() }.buttonStyle(.paper).keyboardShortcut(.cancelAction)
-                if step != .checking {
-                    Button(ConnectorSetupWords.continueButton(words.provider)) { Task { await connect() } }
-                        .buttonStyle(.paperProminent).keyboardShortcut(.defaultAction)
-                        .disabled(token.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+            Text("Dragon Rider will be able to").appText(.fine).fontWeight(.semibold).foregroundStyle(.secondary)
+                .textCase(.uppercase)
+            VStack(spacing: 0) {
+                ForEach(Array(ConnectorSetupWords.abilities(words.provider).enumerated()), id: \.offset) { index, ability in
+                    if index > 0 { Divider() }
+                    Text(ability).appText(.supporting)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                        .padding(.horizontal, 12).padding(.vertical, 8)
                 }
             }
-            .padding(.horizontal, 20).padding(.vertical, 12)
+            .paperRaised(in: RoundedRectangle(cornerRadius: Paper.Radius.card))
+            tokenFields
+            Text(ConnectorSetupWords.sheetChoose(words.provider)).appText(.fine).foregroundStyle(.secondary)
+                .fixedSize(horizontal: false, vertical: true)
+            status
+            Text(ConnectorSetupWords.sheetFoot).appText(.fine).foregroundStyle(.secondary)
+        } actions: {
+            Button("Cancel") { dismiss() }.buttonStyle(.paper).keyboardShortcut(.cancelAction)
+            if step != .checking {
+                Button(ConnectorSetupWords.continueButton(words.provider)) { Task { await connect() } }
+                    .buttonStyle(.paperProminent).keyboardShortcut(.defaultAction)
+                    .disabled(token.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+            }
         }
-        .frame(width: 500)
+        .frame(width: Paper.SheetWidth.regular)
         .paperSheet()
     }
 

@@ -159,44 +159,42 @@ struct SecretSheet: View {
     private var chosen: String { name ?? typedName.trimmingCharacters(in: .whitespaces) }
 
     var body: some View {
-        Form {
-            Section {
-                if name == nil {
-                    TextField("Name", text: $typedName, prompt: Text("GITHUB_TOKEN"))
-                        .autocorrectionDisabled()
-                        #if os(iOS)
-                        .textInputAutocapitalization(.characters)
-                        #endif
-                }
-                SecureField("Value", text: $value)
-                SecretDescriptionField(text: $about)
-                AskBeforeUseToggle(isOn: $askBeforeUse)
-            } header: {
-                Text(name.map { "Replace \($0)" } ?? "Add a Secret")
-            } footer: {
-                Text(problem ?? UserScopeWords.nameHint).appText(.fine)
-                    .tinted(problem == nil ? .none : .failure)
-            }
-            HStack {
-                Button("Cancel", role: .cancel) { dismiss() }.buttonStyle(.paper)
-                Spacer()
-                Button(name == nil ? "Add" : "Replace") {
-                    Task {
-                        saving = true
-                        problem = await save(chosen, value, askBeforeUse, UserScopeWords.description(about))
-                        saving = false
-                        if problem == nil { dismiss() }
+        PaperSheet(title: name.map { "Replace \($0)" } ?? "Add a secret") {
+            Form {
+                Section {
+                    if name == nil {
+                        TextField("Name", text: $typedName, prompt: Text("GITHUB_TOKEN"))
+                            .autocorrectionDisabled()
+                            #if os(iOS)
+                            .textInputAutocapitalization(.characters)
+                            #endif
                     }
+                    SecureField("Value", text: $value)
+                    SecretDescriptionField(text: $about)
+                    AskBeforeUseToggle(isOn: $askBeforeUse)
+
+                } footer: {
+                    Text(problem ?? UserScopeWords.nameHint).appText(.fine)
+                        .tinted(problem == nil ? .none : .failure)
                 }
-                .keyboardShortcut(.defaultAction)
-                .disabled(saving || value.isEmpty || !UserScopeWords.isSecretName(chosen))
-                .buttonStyle(.paperProminent)
             }
-            .rowButtons()
+            .paperForm()
+        } actions: {
+            Button("Cancel", role: .cancel) { dismiss() }.buttonStyle(.paper)
+            Button(name == nil ? "Add" : "Replace") {
+                Task {
+                    saving = true
+                    problem = await save(chosen, value, askBeforeUse, UserScopeWords.description(about))
+                    saving = false
+                    if problem == nil { dismiss() }
+                }
+            }
+            .keyboardShortcut(.defaultAction)
+            .disabled(saving || value.isEmpty || !UserScopeWords.isSecretName(chosen))
+            .buttonStyle(.paperProminent)
         }
-        .paperForm()
         #if os(macOS)
-        .frame(minWidth: 360)
+        .frame(width: Paper.SheetWidth.narrow)
         #endif
         .onDisappear { value = "" }
     }
@@ -244,81 +242,79 @@ struct CardSheet: View {
     }
 
     var body: some View {
-        Form {
-            Section {
-                Text(UserScopeWords.cardRule).appText(.supporting)
-                    .fixedSize(horizontal: false, vertical: true)
-                Toggle(UserScopeWords.cardConfirm, isOn: $locked)
-                    .accessibilityLabel(UserScopeWords.cardConfirm)
-                    #if os(macOS)
-                    .toggleStyle(.switch)
-                    #endif
-            }
-            Section {
-                if name == nil {
-                    TextField("Name", text: $typedName, prompt: Text("SHOP_CARD"))
+        PaperSheet(title: name.map { "Replace \($0)" } ?? "Add a card") {
+            Form {
+                Section {
+                    Text(UserScopeWords.cardRule).appText(.supporting)
+                        .fixedSize(horizontal: false, vertical: true)
+                    Toggle(UserScopeWords.cardConfirm, isOn: $locked)
+                        .accessibilityLabel(UserScopeWords.cardConfirm)
+                        #if os(macOS)
+                        .toggleStyle(.switch)
+                        #endif
+                }
+                Section {
+                    if name == nil {
+                        TextField("Name", text: $typedName, prompt: Text("SHOP_CARD"))
+                            .autocorrectionDisabled()
+                    }
+                    SecureField("Card number", text: $number, prompt: Text("Digits"))
+                    TextField("Expiry", text: $expiry, prompt: Text("MM/YY"))
                         .autocorrectionDisabled()
+                    SecureField("CVC", text: $cvc, prompt: Text("3 or 4 digits"))
+                    TextField("Name on card", text: $holder, prompt: Text("As on the card"))
+                        .autocorrectionDisabled()
+                    TextField("Billing ZIP", text: $zip, prompt: Text("ZIP or postal code"))
+                        .autocorrectionDisabled()
+
                 }
-                SecureField("Card number", text: $number, prompt: Text("Digits"))
-                TextField("Expiry", text: $expiry, prompt: Text("MM/YY"))
-                    .autocorrectionDisabled()
-                SecureField("CVC", text: $cvc, prompt: Text("3 or 4 digits"))
-                TextField("Name on card", text: $holder, prompt: Text("As on the card"))
-                    .autocorrectionDisabled()
-                TextField("Billing ZIP", text: $zip, prompt: Text("ZIP or postal code"))
-                    .autocorrectionDisabled()
-            } header: {
-                Text(name.map { "Replace \($0)" } ?? "Add a Card")
-            }
-            // The billing address (#5569): optional, for a sign-up that bills. fill_secret fills
-            // each line into its own field.
-            Section {
-                TextField("Address line 1", text: $line1, prompt: Text("Street"))
-                    .autocorrectionDisabled()
-                TextField("Address line 2", text: $line2, prompt: Text("Optional"))
-                    .autocorrectionDisabled()
-                TextField("City", text: $city, prompt: Text("City or town"))
-                    .autocorrectionDisabled()
-                TextField("State", text: $region, prompt: Text("State, province or region"))
-                    .autocorrectionDisabled()
-                TextField("Country", text: $country, prompt: Text("Country"))
-                    .autocorrectionDisabled()
-            } header: {
-                Text(UserScopeWords.cardAddressHeader)
-            } footer: {
-                Text(UserScopeWords.cardAddressHint).appText(.fine)
-            }
-            Section {
-                SecretDescriptionField(text: $about)
-                AskBeforeUseToggle(isOn: $askBeforeUse)
-            } footer: {
-                Text(problem ?? UserScopeWords.nameHint).appText(.fine)
-                    .tinted(problem == nil ? .none : .failure)
-            }
-            HStack {
-                Button("Cancel", role: .cancel) { dismiss() }
-                Spacer()
-                Button(name == nil ? "Add" : "Replace") {
-                    if let wrong = card.problem {
-                        problem = wrong
-                        return
-                    }
-                    Task {
-                        saving = true
-                        problem = await save(chosen, card.value, askBeforeUse, UserScopeWords.description(about))
-                        saving = false
-                        if problem == nil { dismiss() }
-                    }
+                // The billing address (#5569): optional, for a sign-up that bills. fill_secret fills
+                // each line into its own field.
+                Section {
+                    TextField("Address line 1", text: $line1, prompt: Text("Street"))
+                        .autocorrectionDisabled()
+                    TextField("Address line 2", text: $line2, prompt: Text("Optional"))
+                        .autocorrectionDisabled()
+                    TextField("City", text: $city, prompt: Text("City or town"))
+                        .autocorrectionDisabled()
+                    TextField("State", text: $region, prompt: Text("State, province or region"))
+                        .autocorrectionDisabled()
+                    TextField("Country", text: $country, prompt: Text("Country"))
+                        .autocorrectionDisabled()
+                } header: {
+                    Text(UserScopeWords.cardAddressHeader)
+                } footer: {
+                    Text(UserScopeWords.cardAddressHint).appText(.fine)
                 }
-                .keyboardShortcut(.defaultAction)
-                .disabled(saving || !locked || number.isEmpty || cvc.isEmpty || !UserScopeWords.isSecretName(chosen))
-                .buttonStyle(.paperProminent)
+                Section {
+                    SecretDescriptionField(text: $about)
+                    AskBeforeUseToggle(isOn: $askBeforeUse)
+                } footer: {
+                    Text(problem ?? UserScopeWords.nameHint).appText(.fine)
+                        .tinted(problem == nil ? .none : .failure)
+                }
             }
-            .rowButtons()
+            .paperForm()
+        } actions: {
+            Button("Cancel", role: .cancel) { dismiss() }
+            Button(name == nil ? "Add" : "Replace") {
+                if let wrong = card.problem {
+                    problem = wrong
+                    return
+                }
+                Task {
+                    saving = true
+                    problem = await save(chosen, card.value, askBeforeUse, UserScopeWords.description(about))
+                    saving = false
+                    if problem == nil { dismiss() }
+                }
+            }
+            .keyboardShortcut(.defaultAction)
+            .disabled(saving || !locked || number.isEmpty || cvc.isEmpty || !UserScopeWords.isSecretName(chosen))
+            .buttonStyle(.paperProminent)
         }
-        .paperForm()
         #if os(macOS)
-        .frame(minWidth: 400)
+        .frame(width: Paper.SheetWidth.regular)
         #endif
         .onDisappear { number = ""; cvc = ""; line1 = ""; line2 = "" }
     }

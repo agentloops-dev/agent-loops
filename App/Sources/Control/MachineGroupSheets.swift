@@ -16,32 +16,28 @@ private struct MachineGroupSheetFrame<Content: View>: View {
     @ViewBuilder var content: Content
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 14) {
-            Text(title).appText(.title).fontWeight(.semibold)
+        PaperSheet(title: title) {
             content
-            HStack {
-                SheetNote(text: problem)
-                Spacer()
-                if working { ProgressView().controlSize(.small) }
-                Button("Cancel", action: cancel)
+            SheetNote(text: problem)
+        } actions: {
+            if working { ProgressView().controlSize(.small) }
+            Button("Cancel", action: cancel)
+                .buttonStyle(.paper)
+                .keyboardShortcut(.cancelAction)
+            if role == .destructive {
+                // Return never removes: the destructive action is pressed on purpose.
+                Button(action, role: role, action: run)
                     .buttonStyle(.paper)
-                    .keyboardShortcut(.cancelAction)
-                if role == .destructive {
-                    // Return never removes: the destructive action is pressed on purpose.
-                    Button(action, role: role, action: run)
-                        .buttonStyle(.paper)
-                        .tinted(.failure)
-                        .disabled(!enabled || working)
-                } else {
-                    Button(action, role: role, action: run)
-                        .buttonStyle(.paperProminent)
-                        .keyboardShortcut(.defaultAction)
-                        .disabled(!enabled || working)
-                }
+                    .tinted(.failure)
+                    .disabled(!enabled || working)
+            } else {
+                Button(action, role: role, action: run)
+                    .buttonStyle(.paperProminent)
+                    .keyboardShortcut(.defaultAction)
+                    .disabled(!enabled || working)
             }
         }
-        .padding(28)
-        .frame(width: 520)
+        .frame(width: Paper.SheetWidth.regular)
     }
 }
 
@@ -316,8 +312,7 @@ struct MachineGroupHistorySheet: View {
     @State private var problem: String?
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 14) {
-            Text("Scaling history").appText(.title).fontWeight(.semibold)
+        PaperSheet(title: "Scaling history") {
             Text("\(provider) · \(MachineGroupWords.historyNote)").appText(.supporting).foregroundStyle(.secondary)
             ScrollView {
                 ControlCard {
@@ -336,19 +331,16 @@ struct MachineGroupHistorySheet: View {
                 }
             }
             .frame(maxHeight: 360)
-            HStack {
-                SheetNote(text: problem)
-                Spacer()
-                if next != nil {
-                    Button("Show More") { Task { await load(next) } }.buttonStyle(.paper)
-                }
-                Button("Done", action: close)
-                    .buttonStyle(.paperProminent)
-                    .keyboardShortcut(.defaultAction)
+            SheetNote(text: problem)
+        } actions: {
+            if next != nil {
+                Button("Show More") { Task { await load(next) } }.buttonStyle(.paper)
             }
+            Button("Done", action: close)
+                .buttonStyle(.paperProminent)
+                .keyboardShortcut(.defaultAction)
         }
-        .padding(28)
-        .frame(width: 520)
+        .frame(width: Paper.SheetWidth.regular)
         .task { await load(nil) }
     }
 

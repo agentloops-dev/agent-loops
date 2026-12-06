@@ -540,7 +540,7 @@ struct PaperSheet<Content: View, Actions: View>: View {
     @ViewBuilder var actions: Actions
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 12) {
+        VStack(alignment: .leading, spacing: Paper.Space.m) {
             Text(title).appText(.reading).fontWeight(.semibold)
             content
             HStack {
@@ -550,6 +550,6 @@ struct PaperSheet<Content: View, Actions: View>: View {
             // Every action is a paper button; the primary one sets `.paperProminent` itself.
             .buttonStyle(.paper)
         }
-        .padding(20)
+        .padding(Paper.Space.xl)
     }
 }

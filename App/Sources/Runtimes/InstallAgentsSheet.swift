@@ -24,14 +24,14 @@ struct InstallAgentsSheet: View {
             .frame(maxWidth: .infinity, alignment: .leading)
             .paperWell(in: RoundedRectangle(cornerRadius: Paper.Radius.card))
         } actions: {
-            Button("Not now") { model.rememberInstallOffer() }
+            Button("Cancel") { model.rememberInstallOffer() }
                 .keyboardShortcut(.cancelAction)
                 .buttonStyle(.paper)
             Button("Done") { model.rememberInstallOffer() }
                 .keyboardShortcut(.defaultAction)
                 .buttonStyle(.paperProminent)
         }
-        .frame(width: 480)
+        .frame(width: Paper.SheetWidth.regular)
     }
 
     /// Names what is missing rather than saying "these" over a list that also has the

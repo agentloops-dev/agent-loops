@@ -136,10 +136,8 @@ struct AddPersonaSheet: View {
     }
 
     private var searchPane: some View {
-        VStack(alignment: .leading, spacing: 10) {
+        PaperSheet(title: "Add a persona") {
             HStack(spacing: 10) {
-                Text("Add a persona").appText(.title)
-                Spacer()
                 MarketplaceMenu(marketplaces: marketplaces, chosen: $chosen, manage: { managing = true })
                 Text(destination == .personal ? "Adds to ~/.agents" : "Adds to this folder")
                     .appText(.fine).foregroundStyle(.secondary)
@@ -163,14 +161,11 @@ struct AddPersonaSheet: View {
                     ForEach(results) { result in resultRow(result) }
                 }
             }
-            HStack {
-                Text("Personas are personas/<id>.md in a GitHub marketplace's repository. Choose one to read it before adding.")
-                    .appText(.fine).foregroundStyle(.secondary)
-                Spacer()
-                Button("Cancel") { dismiss() }.buttonStyle(.paper).keyboardShortcut(.cancelAction)
-            }
+            Text("Personas are personas/<id>.md in a GitHub marketplace's repository. Choose one to read it before adding.")
+                .appText(.fine).foregroundStyle(.secondary)
+        } actions: {
+            Button("Cancel") { dismiss() }.buttonStyle(.paper).keyboardShortcut(.cancelAction)
         }
-        .padding(18)
         .task { await loadMarketplaces() }
         .task(id: SearchKey(query: query, marketplace: marketplace?.id)) {
             try? await Task.sleep(for: .milliseconds(300))
@@ -251,13 +246,8 @@ struct PersonaPreviewView: View {
     @State private var confirmingReplace = false
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 0) {
-            HStack(spacing: 10) {
-                Button("‹ Results", action: back).buttonStyle(.link)
-                Text(preview.persona.name).appText(.title).lineLimit(1)
-                Spacer(minLength: 12)
-            }
-            .padding(.horizontal, 18).padding(.top, 16).padding(.bottom, 10)
+        PaperSheet(title: preview.persona.name) {
+            Button("‹ Results", action: back).buttonStyle(.link)
             HStack(alignment: .top, spacing: 14) {
                 ScrollView {
                     VStack(alignment: .leading, spacing: 10) {
@@ -269,19 +259,12 @@ struct PersonaPreviewView: View {
                 .frame(width: 300, alignment: .topLeading)
                 PersonaFileReader(path: preview.path, text: preview.markdown)
             }
-            .padding(.horizontal, 18)
-            .padding(.bottom, 12)
             .frame(maxHeight: .infinity)
-            Divider()
-            HStack(spacing: 8) {
-                Text("Taken from github.com/\(preview.result.source) at \(preview.commit.prefix(7)).")
-                    .appText(.fine).foregroundStyle(.secondary).lineLimit(1)
-                Spacer()
-                Button("Cancel") { dismiss() }.buttonStyle(.paper).keyboardShortcut(.cancelAction)
-                addButton
-            }
-            .padding(.horizontal, 18).padding(.vertical, 10)
-            .background(Paper.wash)
+            Text("Taken from github.com/\(preview.result.source) at \(preview.commit.prefix(7)).")
+                .appText(.fine).foregroundStyle(.secondary).lineLimit(1)
+        } actions: {
+            Button("Cancel") { dismiss() }.buttonStyle(.paper).keyboardShortcut(.cancelAction)
+            addButton
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
         .confirmationDialog("Replace \(preview.persona.id)?", isPresented: $confirmingReplace) {
@@ -362,12 +345,17 @@ struct UpdatePersonaSheet: View {
             if let answer {
                 updatePane(answer)
             } else if let error {
-                VStack(spacing: 0) {
+                PaperSheet(title: "Update \(id)") {
                     CatalogProblemView(error: error, retry: { Task { await load() } })
-                    HStack { Spacer(); Button("Close") { dismiss() }.buttonStyle(.paper) }.padding(18)
+                } actions: {
+                    Button("Close") { dismiss() }.keyboardShortcut(.cancelAction)
                 }
             } else {
-                ProgressView("Fetching \(id)…").frame(maxWidth: .infinity, maxHeight: .infinity)
+                PaperSheet(title: "Update \(id)") {
+                    ProgressView("Fetching…").frame(maxWidth: .infinity, maxHeight: .infinity)
+                } actions: {
+                    Button("Cancel") { dismiss() }.keyboardShortcut(.cancelAction)
+                }
             }
         }
         .frame(width: AddSkillSheet.size.width, height: AddSkillSheet.size.height)
@@ -376,9 +364,7 @@ struct UpdatePersonaSheet: View {
     }
 
     private func updatePane(_ answer: DaemonAPI.PersonaUpdatePreviewAnswer) -> some View {
-        VStack(alignment: .leading, spacing: 0) {
-            Text("Update \(id)").appText(.title).lineLimit(1)
-                .padding(.horizontal, 18).padding(.top, 16).padding(.bottom, 10)
+        PaperSheet(title: "Update \(id)") {
             ScrollView {
                 VStack(alignment: .leading, spacing: 10) {
                     ForEach(answer.changes, id: \.key) { change in
@@ -404,21 +390,16 @@ struct UpdatePersonaSheet: View {
                 .padding(.bottom, 12)
                 .frame(maxWidth: .infinity, alignment: .leading)
             }
-            Divider()
-            HStack(spacing: 8) {
-                Text("From github.com/\(answer.preview.result.source) at \(answer.preview.commit.prefix(7)).")
-                    .appText(.fine).foregroundStyle(.secondary).lineLimit(1)
-                Spacer()
-                Button("Cancel") { dismiss() }.buttonStyle(.paper).keyboardShortcut(.cancelAction)
-                Button("Update") {
-                    if answer.edited { confirmingLoss = true } else { Task { await update(answer) } }
-                }
-                .buttonStyle(.paperProminent)
-                .disabled(updating || answer.preview.persona.problem != nil)
-                .keyboardShortcut(.defaultAction)
+            Text("From github.com/\(answer.preview.result.source) at \(answer.preview.commit.prefix(7)).")
+                .appText(.fine).foregroundStyle(.secondary).lineLimit(1)
+        } actions: {
+            Button("Cancel") { dismiss() }.buttonStyle(.paper).keyboardShortcut(.cancelAction)
+            Button("Update") {
+                if answer.edited { confirmingLoss = true } else { Task { await update(answer) } }
             }
-            .padding(.horizontal, 18).padding(.vertical, 10)
-            .background(Paper.wash)
+            .buttonStyle(.paperProminent)
+            .disabled(updating || answer.preview.persona.problem != nil)
+            .keyboardShortcut(.defaultAction)
         }
         .confirmationDialog("Your edits to \(id) will be lost", isPresented: $confirmingLoss) {
             Button("Update anyway", role: .destructive) { Task { await update(answer) } }

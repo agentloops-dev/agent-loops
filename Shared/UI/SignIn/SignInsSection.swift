@@ -161,16 +161,12 @@ private struct AddSignInSheet: View {
             }
         }
         #else
-        VStack(alignment: .leading, spacing: 14) {
-            Text(Self.title).appText(.title)
+        PaperSheet(title: Self.title) {
             content
-            HStack {
-                Spacer()
-                Button("Cancel", role: .cancel) { dismiss() }
-            }
+        } actions: {
+            Button("Cancel", role: .cancel) { dismiss() }
         }
-        .padding(20)
-        .frame(minWidth: 320)
+        .frame(width: Paper.SheetWidth.narrow)
         #endif
     }
 

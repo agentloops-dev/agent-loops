@@ -26,19 +26,8 @@ struct SkillPreviewView: View {
     @State private var confirmingLoss = false
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 0) {
-            HStack(spacing: 10) {
-                if update == nil {
-                    Button("‹ Results", action: back).buttonStyle(.link)
-                    Text(preview.name).appText(.title).lineLimit(1)
-                    Spacer(minLength: 12)
-                } else {
-                    Text("Update \(preview.name)").appText(.title).lineLimit(1)
-                    Spacer(minLength: 12)
-                }
-            }
-            .padding(.horizontal, 18).padding(.top, 16).padding(.bottom, 10)
-
+        PaperSheet(title: update == nil ? preview.name : "Update \(preview.name)") {
+            if update == nil { Button("‹ Results", action: back).buttonStyle(.link) }
             HStack(alignment: .top, spacing: 14) {
                 // Scrolls when the notes run long, rather than cutting them to one line.
                 ScrollView {
@@ -58,20 +47,13 @@ struct SkillPreviewView: View {
                 .frame(width: 300, alignment: .topLeading)
                 reader
             }
-            .padding(.horizontal, 18)
-            .padding(.bottom, 12)
             .frame(maxHeight: .infinity)
 
-            Divider()
-            HStack(spacing: 8) {
-                Text("Taken from github.com/\(preview.result.source) at \(preview.commit.prefix(7)).")
-                    .appText(.fine).foregroundStyle(.secondary).lineLimit(1)
-                Spacer()
-                Button("Cancel") { dismiss() }.buttonStyle(.paper).keyboardShortcut(.cancelAction)
-                primaryButton
-            }
-            .padding(.horizontal, 18).padding(.vertical, 10)
-            .background(Paper.wash)
+            Text("Taken from github.com/\(preview.result.source) at \(preview.commit.prefix(7)).")
+                .appText(.fine).foregroundStyle(.secondary).lineLimit(1)
+        } actions: {
+            Button("Cancel") { dismiss() }.buttonStyle(.paper).keyboardShortcut(.cancelAction)
+            primaryButton
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
         .task {

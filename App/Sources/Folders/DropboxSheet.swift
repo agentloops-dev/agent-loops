@@ -18,9 +18,7 @@ struct DropboxSheet: View {
     @State private var sent: String?
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 12) {
-            Text("Put Files in Drop Box")
-                .appText(.reading).fontWeight(.semibold)
+        PaperSheet(title: "Put files in Drop Box") {
             TextField("Folder (optional)", text: $subfolder)
                 .textFieldStyle(.roundedBorder)
             Text("Inside .agents/dropbox/ in \(folder.folder.lastPathComponent), such as review. Empty puts the files at its top.")
@@ -41,18 +39,16 @@ struct DropboxSheet: View {
                     Task { await send(files) }
                     return true
                 } isTargeted: { isTargeted = $0 }
-            HStack {
-                Button("Choose Files…") { choosing = true }
-                    .disabled(sending)
-                    .buttonStyle(.paper)
-                Spacer()
-                Button("Done") { dismiss() }
-                    .keyboardShortcut(.defaultAction)
-                    .buttonStyle(.paperProminent)
-            }
+        } actions: {
+            Button("Choose Files…") { choosing = true }
+                .disabled(sending)
+                .buttonStyle(.paper)
+            Spacer()
+            Button("Done") { dismiss() }
+                .keyboardShortcut(.defaultAction)
+                .buttonStyle(.paperProminent)
         }
-        .padding(20)
-        .frame(width: 440)
+        .frame(width: Paper.SheetWidth.narrow)
         .fileImporter(isPresented: $choosing, allowedContentTypes: [.item], allowsMultipleSelection: true) { result in
             guard case .success(let urls) = result, !urls.isEmpty else { return }
             Task { await send(urls) }

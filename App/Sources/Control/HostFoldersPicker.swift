@@ -23,7 +23,7 @@ struct HostFoldersPicker: View {
     @State private var adding = false
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 12) {
+        PaperSheet(title: "Choose folders") {
             Text(paths.isEmpty
                  ? "Add folders on \(hostName) as folders."
                  : "Folders found on \(hostName). Tick the ones to add.")
@@ -40,14 +40,12 @@ struct HostFoldersPicker: View {
                     .disabled(typed.trimmingCharacters(in: .whitespaces).isEmpty || adding)
             }
             SheetNote(text: problem)
-            HStack {
-                Spacer()
-                Button(leaveTitle) { done() }.buttonStyle(.paper).disabled(adding)
-                Button(addTitle) { addTicked() }
-                    .buttonStyle(.paperProminent)
-                    .keyboardShortcut(.defaultAction)
-                    .disabled(ticked.isEmpty || adding)
-            }
+        } actions: {
+            Button(leaveTitle) { done() }.buttonStyle(.paper).disabled(adding)
+            Button(addTitle) { addTicked() }
+                .buttonStyle(.paperProminent)
+                .keyboardShortcut(.defaultAction)
+                .disabled(ticked.isEmpty || adding)
         }
         .task { await look() }
     }
@@ -166,18 +164,3 @@ struct HostFoldersPicker: View {
 }
 
 /// Choose Folders… on a host row (#656): the picker in a sheet of its own.
-struct ChooseFoldersSheet: View {
-    @Environment(\.dismiss) private var dismiss
-    let host: MachineRef
-    let hostName: String
-    let paths: [String]
-
-    var body: some View {
-        VStack(alignment: .leading, spacing: 16) {
-            Text("Choose Folders").appText(.title).fontWeight(.semibold)
-            HostFoldersPicker(host: host, hostName: hostName, paths: paths) { dismiss() }
-        }
-        .padding(28)
-        .frame(width: 620)
-    }
-}

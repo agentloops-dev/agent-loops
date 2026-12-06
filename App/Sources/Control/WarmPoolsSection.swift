@@ -238,8 +238,7 @@ struct WarmPoolSheet: View {
     }
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 16) {
-            Text(pool == nil ? "New Warm Pool on \(provider.name)" : "Edit Warm Pool").appText(.title).fontWeight(.semibold)
+        PaperSheet(title: pool == nil ? "New warm pool on \(provider.name)" : "Edit warm pool") {
             Form {
                 TextField("Name", text: $name, prompt: Text("dev-large"))
                 if loading {
@@ -292,20 +291,17 @@ struct WarmPoolSheet: View {
                 Text(WarmPoolWords.formCost(minReady: minReady, maxSize: maxSize, hourly: WarmPoolWords.hourly(costs[size])))
                     .appText(.supporting).foregroundStyle(.secondary)
             }
-            HStack {
-                Spacer()
-                if working { ProgressView().controlSize(.small) }
-                Button("Cancel") { dismiss() }
-                    .buttonStyle(.paper)
-                    .keyboardShortcut(.cancelAction)
-                Button("Save") { save() }
-                    .buttonStyle(.paperProminent)
-                    .keyboardShortcut(.defaultAction)
-                    .disabled(working || loading || projectList == nil || WarmPoolWords.formProblem(name: name, minReady: minReady, maxSize: maxSize) != nil)
-            }
+        } actions: {
+            if working { ProgressView().controlSize(.small) }
+            Button("Cancel") { dismiss() }
+                .buttonStyle(.paper)
+                .keyboardShortcut(.cancelAction)
+            Button("Save") { save() }
+                .buttonStyle(.paperProminent)
+                .keyboardShortcut(.defaultAction)
+                .disabled(working || loading || projectList == nil || WarmPoolWords.formProblem(name: name, minReady: minReady, maxSize: maxSize) != nil)
         }
-        .padding(28)
-        .frame(width: 520)
+        .frame(width: Paper.SheetWidth.regular)
         .task { await load() }
         .task {
             let result = await loadProjects()

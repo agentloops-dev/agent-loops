@@ -309,20 +309,16 @@ struct RemovePersonSheet: View {
 
     var body: some View {
         #if os(macOS)
-        VStack(alignment: .leading, spacing: 16) {
-            Text(PeopleWords.removeTitle(person)).appText(.title)
+        PaperSheet(title: PeopleWords.removeTitle(person)) {
             form
-            HStack {
-                Spacer()
-                Button("Cancel") { dismiss() }.keyboardShortcut(.cancelAction).buttonStyle(.paper)
-                Button("Remove", role: .destructive) { Task { await remove() } }
-                    .keyboardShortcut(.defaultAction)
-                    .disabled(isAsking || isRemoving || checkProblem != nil)
-                    .buttonStyle(.paperProminent)
-            }
+        } actions: {
+            Button("Cancel") { dismiss() }.keyboardShortcut(.cancelAction).buttonStyle(.paper)
+            Button("Remove", role: .destructive) { Task { await remove() } }
+                .keyboardShortcut(.defaultAction)
+                .disabled(isAsking || isRemoving || checkProblem != nil)
+                .buttonStyle(.paperProminent)
         }
-        .padding(24)
-        .frame(width: 460)
+        .frame(width: Paper.SheetWidth.regular)
         .task { await ask() }
         #else
         NavigationStack {
@@ -424,24 +420,20 @@ struct InvitePersonSheet: View {
 
     var body: some View {
         #if os(macOS)
-        VStack(alignment: .leading, spacing: 16) {
-            Text("Invite a Person").appText(.title)
+        PaperSheet(title: "Invite a person") {
             form
-            HStack {
-                Spacer()
-                if invited == nil {
-                    Button("Cancel") { dismiss() }.keyboardShortcut(.cancelAction).buttonStyle(.paper)
-                    Button("Make Invite Code") { Task { await invite() } }
-                        .keyboardShortcut(.defaultAction)
-                        .disabled(trimmed.isEmpty || isAsking)
-                        .buttonStyle(.paperProminent)
-                } else {
-                    Button("Done") { dismiss() }.keyboardShortcut(.defaultAction).buttonStyle(.paperProminent)
-                }
+        } actions: {
+            if invited == nil {
+                Button("Cancel") { dismiss() }.keyboardShortcut(.cancelAction).buttonStyle(.paper)
+                Button("Make Invite Code") { Task { await invite() } }
+                    .keyboardShortcut(.defaultAction)
+                    .disabled(trimmed.isEmpty || isAsking)
+                    .buttonStyle(.paperProminent)
+            } else {
+                Button("Done") { dismiss() }.keyboardShortcut(.defaultAction).buttonStyle(.paperProminent)
             }
         }
-        .padding(24)
-        .frame(width: 420)
+        .frame(width: Paper.SheetWidth.narrow)
         #else
         NavigationStack {
             form

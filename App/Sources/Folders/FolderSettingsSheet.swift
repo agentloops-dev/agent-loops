@@ -40,7 +40,7 @@ struct FolderSettingsSheet: View {
     @Environment(WindowRequests.self) private var requests
     @Binding var ask: FolderSettingsAsk?
 
-    static let size = CGSize(width: 720, height: 460)
+    static let size = CGSize(width: Paper.SheetWidth.wide, height: 460)
 
     private var summary: DaemonAPI.FolderSummary? { ask.flatMap { model.work.folder($0.folder) } }
     private var chosen: FolderSettingsPane { ask?.pane ?? .general }
@@ -49,10 +49,10 @@ struct FolderSettingsSheet: View {
     private var panes: [FolderSettingsPane] { FolderSettingsPane.allCases }
 
     var body: some View {
-        HStack(spacing: 0) {
-            rail
-            Divider()
-            VStack(spacing: 0) {
+        PaperSheet(title: "Folder settings") {
+            HStack(spacing: 0) {
+                rail
+                Divider()
                 ScrollView {
                     VStack(alignment: .leading, spacing: 0) {
                         if let summary {
@@ -69,17 +69,14 @@ struct FolderSettingsSheet: View {
                     .padding(24)
                 }
                 .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
-                HStack {
-                    Button(ProjectSettingsWords.menuItem) { openProjectSettings() }
-                        .buttonStyle(.paper)
-                        .disabled(summary == nil)
-                    Spacer()
-                    Button("Done") { ask = nil }
-                        .buttonStyle(.paperProminent)
-                        .keyboardShortcut(.defaultAction)
-                }
-                .padding(16)
             }
+        } actions: {
+            Button(ProjectSettingsWords.menuItem) { openProjectSettings() }
+                .buttonStyle(.paper)
+                .disabled(summary == nil)
+            Button("Done") { ask = nil }
+                .buttonStyle(.paperProminent)
+                .keyboardShortcut(.defaultAction)
         }
         .frame(minWidth: Self.size.width, idealWidth: Self.size.width, maxWidth: .infinity,
                minHeight: Self.size.height, idealHeight: Self.size.height, maxHeight: .infinity)
