@@ -11,38 +11,16 @@ struct AchievementCard: View {
     let dismiss: () -> Void
 
     var body: some View {
-        HStack(alignment: .firstTextBaseline, spacing: 8) {
-            Image(icon: "checkmark.seal.fill")
-                // Decorative: the card says what it is in words.
-                .glyph(size: 13)
-                .foregroundStyle(Paper.accent)
-                .accessibilityHidden(true)
-            VStack(alignment: .leading, spacing: 2) {
-                Text("Achievement").appText(.fine).foregroundStyle(.secondary)
-                Text(achievement.title)
-                    .fixedSize(horizontal: false, vertical: true)
-                Button("See Achievements", action: open)
-                    .buttonStyle(.borderless)
-                    .tint(Paper.accent)
-                    .appText(.fine)
-                    .padding(.top, 2)
-            }
-            Spacer(minLength: 0)
-            Button(action: dismiss) {
-                Image(icon: "xmark")
-                    // Decorative: the button's label is said below.
-                    .glyph(size: 10, weight: .semibold)
-                    .foregroundStyle(.secondary)
-            }
-            .buttonStyle(.plain)
-            .help("Dismiss")
-            .accessibilityLabel("Dismiss achievement")
+        // An Ask (#5031, #8611): Dismiss on the left, See Achievements last.
+        AskCard(icon: "checkmark.seal.fill", title: achievement.title, asker: "Achievement", size: .sidebar) {
+            EmptyView()
+        } decline: {
+            AskDecline(AskDecline.dismiss, action: dismiss)
+                .accessibilityLabel("Dismiss achievement")
+        } buttons: {
+            Button("See Achievements", action: open)
+                .buttonStyle(.paperProminent)
         }
-        .appText(.supporting)
-        .padding(12)
-        .background(Paper.raised, in: RoundedRectangle(cornerRadius: Paper.Radius.card))
-        .overlay { RoundedRectangle(cornerRadius: Paper.Radius.card).strokeBorder(Paper.rule) }
-        .accessibilityElement(children: .contain)
         .accessibilityLabel("Achievement earned: \(achievement.title)")
     }
 }

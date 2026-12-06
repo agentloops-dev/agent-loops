@@ -14,43 +14,27 @@ struct JoinRequestCard: View {
     let answer: (_ approve: Bool) -> Void
 
     var body: some View {
-        HStack(alignment: .firstTextBaseline, spacing: 8) {
-            Image(icon: "desktopcomputer")
-                // Decorative: the card says what it is in words.
-                .glyph(size: 13)
-                .foregroundStyle(StateTint.attention.style(or: .primary))
-                .accessibilityHidden(true)
-            VStack(alignment: .leading, spacing: 4) {
-                Text("\(Text(request.name).fontWeight(.semibold)) \(PeopleWords.joinWants(request, you: you))")
-                    .fixedSize(horizontal: false, vertical: true)
-                Text(PeopleWords.platform(request.platform))
-                    .appText(.fine)
-                    .foregroundStyle(.secondary)
-                // The code once, in the code face, as the machine prints it.
-                Text("Check that the machine shows \(Text(request.code).monospaced().fontWeight(.semibold)).")
-                    .fixedSize(horizontal: false, vertical: true)
-                    .textSelection(.enabled)
-                    // One element, so the label does not stack on the selectable Text's (#1724).
-                    .accessibilityElement(children: .ignore)
-                    .accessibilityLabel(PeopleWords.joinCode(request))
-                HStack(spacing: 8) {
-                    Button("Approve") { answer(true) }
-                        .buttonStyle(.paperProminent)
-                    Button("Deny") { answer(false) }
-                        .buttonStyle(.paper)
-                    if isAnswering { ProgressView().controlSize(.small) }
-                }
-                .cardButtons()
+        // An Ask (#5031, #8611): the machine and whom it joins as, its platform under it,
+        // Deny on the left, Approve last.
+        AskCard(icon: "desktopcomputer", title: PeopleWords.joinTitle(request, you: you),
+                asker: PeopleWords.platform(request.platform), size: .sidebar) {
+            // The code once, in the code face, as the machine prints it.
+            Text("Check that the machine shows \(Text(request.code).monospaced().fontWeight(.semibold)).")
+                .appText(.supporting)
+                .fixedSize(horizontal: false, vertical: true)
+                .textSelection(.enabled)
+                // One element, so the label does not stack on the selectable Text's (#1724).
+                .accessibilityElement(children: .ignore)
+                .accessibilityLabel(PeopleWords.joinCode(request))
+        } decline: {
+            AskDecline("Deny") { answer(false) }
                 .disabled(isAnswering)
-                .padding(.top, 2)
-            }
-            Spacer(minLength: 0)
+        } buttons: {
+            if isAnswering { ProgressView().controlSize(.small) }
+            Button("Approve") { answer(true) }
+                .buttonStyle(.paperProminent)
+                .disabled(isAnswering)
         }
-        .appText(.supporting)
-        .padding(12)
-        .background(Paper.raised, in: RoundedRectangle(cornerRadius: Paper.Radius.card))
-        .overlay { RoundedRectangle(cornerRadius: Paper.Radius.card).strokeBorder(Paper.rule) }
-        .accessibilityElement(children: .contain)
         .accessibilityLabel(PeopleWords.joinTitle(request, you: you))
     }
 }

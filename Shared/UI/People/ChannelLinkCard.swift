@@ -18,56 +18,38 @@ struct ChannelLinkCard: View {
     @State private var sendTo = ""
 
     var body: some View {
-        HStack(alignment: .firstTextBaseline, spacing: 8) {
-            Image(icon: request.channel == "email" ? "envelope" : "bubble.left")
-                // Decorative: the card says what it is in words.
-                .glyph(size: 13)
-                .foregroundStyle(StateTint.attention.style(or: .primary))
-                .accessibilityHidden(true)
-            VStack(alignment: .leading, spacing: 4) {
-                Text(ChannelLinkWords.ask(request))
-                    .fontWeight(.semibold)
-                    .fixedSize(horizontal: false, vertical: true)
-                if let detail = ChannelLinkWords.detail(request) {
-                    Text(detail)
-                        .appText(.fine)
-                        .foregroundStyle(.secondary)
+        // An Ask (#5031, #8611): Deny on the left, Approve (or Send) last.
+        AskCard(icon: request.channel == "email" ? "envelope" : "bubble.left", title: ChannelLinkWords.ask(request),
+                asker: ChannelLinkWords.detail(request), size: .sidebar) {
+            if request.forUser == nil {
+                Picker("Person", selection: $sendTo) {
+                    Text("Choose…").tag("")
+                    ForEach(people) { person in Text(person.name).tag(person.id) }
                 }
-                if request.forUser == nil {
-                    Picker("Person", selection: $sendTo) {
-                        Text("Choose…").tag("")
-                        ForEach(people) { person in Text(person.name).tag(person.id) }
-                    }
-                    .pickerStyle(.menu)
-                }
-                HStack(spacing: 8) {
-                    if request.forUser == nil {
-                        Button("Send") { answer(true, sendTo) }
-                            .buttonStyle(.paperProminent)
-                            .disabled(sendTo.isEmpty)
-                    } else {
-                        Button("Approve") { answer(true, nil) }
-                            .buttonStyle(.paperProminent)
-                    }
-                    Button("Deny") { answer(false, nil) }
-                        .buttonStyle(.paper)
-                    if isAnswering { ProgressView().controlSize(.small) }
-                }
-                .cardButtons()
-                .disabled(isAnswering)
-                .padding(.top, 2)
-                Text(ChannelLinkWords.explanation(request))
-                    .appText(.fine)
-                    .foregroundStyle(.secondary)
-                    .fixedSize(horizontal: false, vertical: true)
+                .pickerStyle(.menu)
+                .controlSize(.small)
             }
-            Spacer(minLength: 0)
+            Text(ChannelLinkWords.explanation(request))
+                .appText(.fine)
+                .foregroundStyle(.secondary)
+                .fixedSize(horizontal: false, vertical: true)
+        } decline: {
+            AskDecline("Deny") { answer(false, nil) }
+                .disabled(isAnswering)
+        } buttons: {
+            if isAnswering { ProgressView().controlSize(.small) }
+            Group {
+                if request.forUser == nil {
+                    Button("Send") { answer(true, sendTo) }
+                        .buttonStyle(.paperProminent)
+                        .disabled(sendTo.isEmpty)
+                } else {
+                    Button("Approve") { answer(true, nil) }
+                        .buttonStyle(.paperProminent)
+                }
+            }
+            .disabled(isAnswering)
         }
-        .appText(.supporting)
-        .padding(12)
-        .background(Paper.raised, in: RoundedRectangle(cornerRadius: Paper.Radius.card))
-        .overlay { RoundedRectangle(cornerRadius: Paper.Radius.card).strokeBorder(Paper.rule) }
-        .accessibilityElement(children: .contain)
         .accessibilityLabel(ChannelLinkWords.ask(request))
     }
 }
