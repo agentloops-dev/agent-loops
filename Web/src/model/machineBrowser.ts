@@ -4,9 +4,9 @@
 import type { BrowserEditCommand, BrowserInputRequest, BrowserPageState } from "../protocol/generated";
 
 export const words = {
-  stoppedTitle: "The browser isn't running",
+  stoppedTitle: "The browser is not running",
   stopped: "When an agent opens a page on this machine, you see it here and can use it. To open one yourself, type an address above.",
-  failedTitle: "The browser didn't start",
+  failedTitle: "The browser did not start",
   failed: "Try the address again.",
   starting: "Starting the browser",
   loading: "Loading the page",

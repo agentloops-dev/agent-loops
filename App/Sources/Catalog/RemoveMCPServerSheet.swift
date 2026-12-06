@@ -49,6 +49,8 @@ struct RemoveMCPServerSheet: View {
             }
             if let forgettable {
                 Toggle("Also forget \(forgettable)", isOn: $alsoForget)
+                    .toggleStyle(.switch)
+                    .accessibilityLabel("Also forget \(forgettable)")
                     .appText(.fine)
                 Text("Nothing else names it.").appText(.fine).foregroundStyle(.secondary)
             } else if let keptSecret {

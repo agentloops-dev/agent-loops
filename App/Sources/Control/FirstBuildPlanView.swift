@@ -223,7 +223,7 @@ struct FirstBuildPlanView: View {
                         .tinted(.warning)
                         .fixedSize(horizontal: false, vertical: true)
                     Spacer(minLength: 8)
-                    Button("Try Again") { Task { await model.retryFirstBuildStart() } }
+                    Button("Retry") { Task { await model.retryFirstBuildStart() } }
                 }
             } else if model.firstBuildStarting || FirstBuild.canStart(facts) {
                 HStack(spacing: 8) {

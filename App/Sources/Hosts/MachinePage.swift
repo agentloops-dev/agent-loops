@@ -85,7 +85,7 @@ struct MachinePage: View {
             .padding(.top, 24)
 
             if offline {
-                statusNotice("\(name) is offline, so it can’t say how it is doing now.")
+                statusNotice("\(name) is offline, so it cannot say how it is doing now.")
             } else if !answersUsage {
                 statusNotice("Update Dragon Rider on \(name) to see its CPU, memory and disks here.")
             } else if row?.state == "needsUpdate" {
@@ -106,7 +106,7 @@ struct MachinePage: View {
             }
         }
         .navigationTitle(name)
-        .heldProblem("The script can’t be opened", problem: { scriptProblem }, dismiss: { scriptProblem = nil })
+        .heldProblem("The script cannot be opened", problem: { scriptProblem }, dismiss: { scriptProblem = nil })
         .sheet(item: $rootSheet) { shown in
             switch shown {
             case .command(let failed): RootCommandSheet(host: host, name: name, failed: failed).paperSheet()
@@ -449,7 +449,7 @@ struct MachinePage: View {
         } catch let error as JSONRPCError {
             failure = error.message
         } catch {
-            failure = "\(name) can’t be asked now: \(error.localizedDescription)"
+            failure = "\(name) cannot be asked now: \(error.localizedDescription)"
         }
     }
 }
@@ -467,9 +467,13 @@ private struct MachineLinkSections: View {
                 Toggle("Start when used", isOn: Binding(
                     get: { workspace.startWhenUsed },
                     set: { on in Task { await model.setMachineOptions(row.id, startWhenUsed: on) } }))
+                    .toggleStyle(.switch)
+                    .accessibilityLabel("Start when used")
                 Toggle("Start for scheduled workflows", isOn: Binding(
                     get: { workspace.startForSchedules ?? true },
                     set: { on in Task { await model.setMachineOptions(row.id, startForSchedules: on) } }))
+                    .toggleStyle(.switch)
+                    .accessibilityLabel("Start for scheduled workflows")
                 Picker("Stop when idle", selection: Binding(
                     get: { workspace.stopWhenIdleMinutes ?? 0 },
                     set: { minutes in Task { await model.setMachineOptions(row.id, stopWhenIdleMinutes: minutes) } })) {
@@ -479,6 +483,7 @@ private struct MachineLinkSections: View {
             } header: {
                 Text("\(workspace.providerName): \(workspace.workspaceName)")
             } footer: {
+                if let problem = workspace.problem { PaneBanner(tone: .failure, problem) }
                 if let words = footer(workspace) { Text(words) }
             }
             .confirmationDialog("Unlink \(row.name) from \(workspace.workspaceName)?", isPresented: $unlinking,
@@ -495,7 +500,6 @@ private struct MachineLinkSections: View {
     /// not run while stopped (L8), as its row in Settings ▸ Machines said.
     private func footer(_ workspace: DaemonAPI.MachineWorkspace) -> String? {
         var lines: [String] = []
-        if let problem = workspace.problem { lines.append(problem) }
         if row.state != "online", let wake = OfflineWords.wakeLine(workspace) { lines.append(wake) }
         if row.state == "online", let up = OfflineWords.staysUpLine(workspace) { lines.append(up) }
         if let awake = OfflineWords.keptAwakeLine(workspace) { lines.append(awake) }
@@ -505,7 +509,7 @@ private struct MachineLinkSections: View {
             .filter { !$0.isArchived && $0.isEnabled && !$0.workflow.schedules.isEmpty }
             .count
         if scheduled > 0 {
-            lines.append("\(scheduled == 1 ? "1 scheduled workflow here doesn’t" : "\(scheduled) scheduled workflows here don’t") run while it is stopped.")
+            lines.append("\(scheduled == 1 ? "1 scheduled workflow here does not" : "\(scheduled) scheduled workflows here do not") run while it is stopped.")
         }
         return lines.isEmpty ? nil : lines.joined(separator: "\n")
     }

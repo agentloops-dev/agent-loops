@@ -206,7 +206,7 @@ final class ControlSettingsModel {
         } catch let error as JSONRPCError {
             return HostProblem.controlRefusal(error)
         } catch {
-            return "The control plane can’t be reached."
+            return "The control plane cannot be reached."
         }
     }
 
@@ -217,7 +217,7 @@ final class ControlSettingsModel {
     }
 
     private static func oauthRefusal(_ error: any Error) -> OAuthRefusal {
-        guard let error = error as? JSONRPCError else { return OAuthRefusal(words: "The control plane can’t be reached.") }
+        guard let error = error as? JSONRPCError else { return OAuthRefusal(words: "The control plane cannot be reached.") }
         return OAuthRefusal(words: HostProblem.controlRefusal(error), reason: error.data?["reason"]?.stringValue)
     }
 
@@ -270,7 +270,7 @@ final class ControlSettingsModel {
         } catch let error as JSONRPCError {
             problem = HostProblem.controlRefusal(error)
         } catch {
-            problem = "The control plane can’t be reached."
+            problem = "The control plane cannot be reached."
         }
         await refresh()
         return nil
@@ -287,7 +287,7 @@ final class ControlSettingsModel {
         } catch let error as JSONRPCError {
             return .failure(WorkspaceRefusal(error.message))
         } catch {
-            return .failure(WorkspaceRefusal("The control plane can’t be reached."))
+            return .failure(WorkspaceRefusal("The control plane cannot be reached."))
         }
     }
 
@@ -304,13 +304,13 @@ final class ControlSettingsModel {
         } catch let error as JSONRPCError {
             return .failure(WorkspaceRefusal(error.message))
         } catch {
-            return .failure(WorkspaceRefusal("The control plane can’t be reached."))
+            return .failure(WorkspaceRefusal("The control plane cannot be reached."))
         }
     }
 
     /// A refusal from the control plane, in the window's words.
     nonisolated static func refusal(_ error: any Error) -> String {
-        (error as? JSONRPCError).map(HostProblem.controlRefusal) ?? "The control plane can’t be reached."
+        (error as? JSONRPCError).map(HostProblem.controlRefusal) ?? "The control plane cannot be reached."
     }
 
     /// Links a server added from a workspace once it joins under `name` (Add as Host…).
@@ -356,7 +356,7 @@ final class ControlSettingsModel {
             problem = HostProblem.controlRefusal(error)
             return false
         } catch {
-            problem = "The control plane can’t be reached."
+            problem = "The control plane cannot be reached."
             return false
         }
         problem = nil
@@ -408,7 +408,7 @@ final class ControlSettingsModel {
         } catch let error as JSONRPCError {
             return .failed(HostProblem.controlRefusal(error))
         } catch {
-            return .failed("The control plane can’t be reached.")
+            return .failed("The control plane cannot be reached.")
         }
     }
 
@@ -428,7 +428,7 @@ final class ControlSettingsModel {
         } catch let error as JSONRPCError {
             return .failed(HostProblem.controlRefusal(error))
         } catch {
-            return .failed("The control plane can’t be reached.")
+            return .failed("The control plane cannot be reached.")
         }
     }
 
@@ -472,7 +472,7 @@ final class ControlSettingsModel {
         } catch let error as JSONRPCError {
             problem = HostProblem.controlRefusal(error)
         } catch {
-            problem = "The control plane can’t be reached."
+            problem = "The control plane cannot be reached."
         }
         return nil
     }
@@ -493,7 +493,7 @@ final class ControlSettingsModel {
         } catch let error as JSONRPCError {
             problem = HostProblem.controlRefusal(error)
         } catch {
-            problem = "The control plane can’t be reached."
+            problem = "The control plane cannot be reached."
         }
         return nil
     }
@@ -507,7 +507,7 @@ final class ControlSettingsModel {
     /// the page on the control plane's own domain, whose sign-in keeps the address (#4937).
     func openInBrowser(place: String? = nil) async -> String? {
         await refresh()
-        guard isReachable, let status else { return "The control plane can’t be reached." }
+        guard isReachable, let status else { return "The control plane cannot be reached." }
         guard isOnThisMac else {
             if place != nil, let page = BrowserOpening.linkPage(status, onThisMac: false),
                let url = BrowserOpening.pageURL(page, place: place) {
@@ -626,7 +626,7 @@ final class ControlSettingsModel {
         } catch let error as JSONRPCError {
             problem = HostProblem.controlRefusal(error)
         } catch {
-            problem = "The control plane can’t be reached."
+            problem = "The control plane cannot be reached."
         }
         await refresh()
     }

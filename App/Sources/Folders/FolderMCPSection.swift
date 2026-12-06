@@ -123,7 +123,7 @@ private struct FolderMCPRow: View {
                 Image(icon: icon)
                     .appText(.reading)
                     .foregroundStyle((isWaiting || !server.missingSecrets.isEmpty || needsSignIn ? StateTint.attention : StateTint.none).style(or: .secondary))
-                    .accessibilityLabel(isWaiting ? "Waiting for your OK" : "Connector")
+                    .accessibilityLabel(isWaiting ? "Needs you" : "Connector")
                     .padding(.top, 1)
 
                 VStack(alignment: .leading, spacing: 3) {
@@ -210,7 +210,7 @@ private struct FolderMCPRow: View {
                         }
                         .buttonStyle(.paper)
                         .appText(.fine)
-                        .help("Ask Show or Don't Show again the next time one of its views is drawn")
+                        .help("Ask Show or Do not Show again the next time one of its views is drawn")
                     }
                     // Every one (#2154): one written by hand in mcp.json too.
                     Button("Remove…") { removing = true }

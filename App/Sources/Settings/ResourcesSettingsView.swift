@@ -160,10 +160,10 @@ private struct DeclareResourceSheet: View {
                     }
                 }
                 LabeledContent("Usual length") {
-                    minutesField($usual, placeholder: "\(LeaseLimits.defaultMinutes)")
+                    minutesField("Usual length", $usual, placeholder: "\(LeaseLimits.defaultMinutes)")
                 }
                 LabeledContent("Longest") {
-                    minutesField($longest, placeholder: "\(LeaseLimits.maximumMinutes)")
+                    minutesField("Longest", $longest, placeholder: "\(LeaseLimits.maximumMinutes)")
                 }
             }
             .formStyle(.columns)
@@ -184,9 +184,11 @@ private struct DeclareResourceSheet: View {
         .onAppear(perform: fill)
     }
 
-    private func minutesField(_ text: Binding<String>, placeholder: String) -> some View {
+    private func minutesField(_ title: String, _ text: Binding<String>, placeholder: String) -> some View {
         HStack(spacing: 6) {
-            TextField("", text: text, prompt: Text(placeholder))
+            // Titled for VoiceOver; LabeledContent shows the same words beside it.
+            TextField(title, text: text, prompt: Text(placeholder))
+                .labelsHidden()
                 .multilineTextAlignment(.trailing)
                 .monospacedDigit()
                 .frame(width: 60)

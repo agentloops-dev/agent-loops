@@ -1102,7 +1102,7 @@ private struct FolderMenu: View {
         Button("Open in New Window") { openWindow(id: FolderWindowScene.id, value: summary.key) }
             .keyboardShortcut("o", modifiers: [.command, .option])
         Divider()
-        Button("New Session") {
+        Button("New session") {
             model.showFolder(summary.key)
             requests.focusPrompt()
         }
@@ -1208,15 +1208,15 @@ private struct NewMachineItems: View {
         let providers = model.machineProviders
         if providers.count > 1 {
             let chosen = providers.first { $0.default == true } ?? providers[0]
-            Button("New Machine (\(chosen.name))…") { model.newMachine() }
-            Menu("New Machine on") {
+            Button("New machine (\(chosen.name))…") { model.newMachine() }
+            Menu("New machine on") {
                 ForEach(providers) { provider in
                     Toggle(provider.name, isOn: Binding(get: { provider.id == chosen.id },
                                                         set: { _ in model.newMachine(on: provider.id) }))
                 }
             }
         } else {
-            Button("New Machine…") { model.newMachine() }
+            Button("New machine…") { model.newMachine() }
         }
     }
 }
@@ -1254,7 +1254,7 @@ struct NewItemsMenu: View {
 
     var body: some View {
         Menu {
-            Button("New Session") { newSession() }
+            Button("New session") { newSession() }
                 .disabled(model.newSessionFolder == nil)
             // Meeting mode (#7585), under New Session, behind its flag.
             if meetingModeOn {
@@ -1275,8 +1275,8 @@ struct NewItemsMenu: View {
         } primaryAction: {
             newSession()
         }
-        .help("New Session (⌘N). The arrow has "
-              + (meetingModeOn ? "New Meeting…, " : "") + "New App… and New Machine…")
+        .help("New session (⌘N). The arrow has "
+              + (meetingModeOn ? "New meeting…, " : "") + "New app… and New machine…")
         .accessibilityLabel("New")
         .task { await model.loadMachineProviders() }
     }
@@ -1317,9 +1317,7 @@ private struct SidebarFoot: View {
             // A file this Mac keeps that could not be read (#205): why paired devices or
             // folders may have gone from view, and that what they held is kept.
             ForEach(model.storeNotes, id: \.self) { note in
-                Label(note, icon: "exclamationmark.triangle")
-                    .appText(.fine)
-                    .foregroundStyle(.secondary)
+                PaneBanner(tone: .failure, note)
                     .padding(.horizontal, 14)
                     .padding(.vertical, 4)
                     .accessibilityElement(children: .combine)
@@ -1549,7 +1547,7 @@ private struct MacHostDownNotice: View {
         // off this said nothing (the walk on 2026-10-01 saw "Not connected to the daemon.
         // Tr…"): the banner's words wrap.
         PaneBanner(tone: .neutral, symbol: MessageTone.offlineSymbol, notice.title, detail: notice.detail) {
-            Button("Try Again") { model.tryMacHostAgain() }
+            Button("Retry") { model.tryMacHostAgain() }
         }
         .padding(.vertical, 8)
     }

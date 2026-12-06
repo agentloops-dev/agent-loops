@@ -19,6 +19,7 @@ struct MachinesListPage: View {
     @State private var counts: DaemonAPI.MachineCounts?
     @State private var readAt: Date?
     @State private var problem: String?
+    @State private var failedCursor: String?
     @State private var loading = false
     @State private var picked: Set<MachineRef> = []
     @State private var working = false
@@ -42,7 +43,10 @@ struct MachinesListPage: View {
             if !labels.isEmpty { chipRow(labels) }
             if !selected.isEmpty { bulkBar }
             if let problem {
-                Text(problem).appText(.supporting).foregroundStyle(StateTint.failure.style(or: .secondary))
+                PaneBanner(tone: .failure, "Could not read machines.", detail: problem) {
+                    Button("Retry") { Task { await read(choice, cursor: failedCursor) } }
+                        .disabled(loading)
+                }
             }
             table
             footer
@@ -284,15 +288,16 @@ struct MachinesListPage: View {
             if let id = ids.first, ids.count == 1 { model.machinePage = id }
         }
         .overlay {
-            if rows.isEmpty {
+            if rows.isEmpty, problem == nil {
                 if readAt == nil {
-                    Text("Loading…").appText(.supporting).foregroundStyle(.secondary)
+                    VStack(alignment: .leading) { WorkPlaceholderRows() }
+                        .padding()
                 } else {
                     ContentUnavailableView(choice.narrowed ? "No machines match" : "No machines", icon: "desktopcomputer") {
                         if choice.narrowed {
                             Button("Clear Filters") { choice = choice.cleared }
                         }
-                        Button("Add a Machine…") { requests.folderSheet = .addMachine }
+                        Button(AddMachine.Words.menuItem) { requests.folderSheet = .addMachine }
                     }
                 }
             }
@@ -400,17 +405,19 @@ struct MachinesListPage: View {
     // MARK: Reading
 
     private func read(_ asked: MachineListChoice, cursor: String? = nil) async {
-        guard let control = model.controlRequests else {
-            problem = "The control plane can’t be reached."
-            return
-        }
         serial += 1
         let mine = serial
+        guard let control = model.controlRequests else {
+            loading = false
+            failedCursor = cursor
+            problem = "The control plane cannot be reached."
+            return
+        }
         loading = true
         defer { if mine == serial { loading = false } }
         do {
             let answer = try await control.call(DaemonAPI.Method.hostsList, asked.query(cursor: cursor))
-            guard mine == serial else { return }
+            guard mine == serial, !Task.isCancelled else { return }
             if answer.arrayValue != nil {
                 // A control plane before machines/2: every machine, filtered and cut here.
                 let all = try answer.decode([DaemonAPI.ControlMachine].self)
@@ -431,9 +438,15 @@ struct MachinesListPage: View {
             readAt = Date()
             problem = nil
         } catch let error as JSONRPCError {
-            if mine == serial { problem = HostProblem.controlRefusal(error) }
+            if mine == serial, !Task.isCancelled {
+                failedCursor = cursor
+                problem = HostProblem.controlRefusal(error)
+            }
         } catch {
-            if mine == serial { problem = "The control plane can’t be reached." }
+            if mine == serial, !Task.isCancelled {
+                failedCursor = cursor
+                problem = "The control plane cannot be reached."
+            }
         }
     }
 

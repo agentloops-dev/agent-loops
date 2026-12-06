@@ -314,7 +314,7 @@ struct FilesPane: View {
                                 Text(words)
                                     .appText(.fine)
                                     .foregroundStyle(.secondary)
-                                Button("Try Again") { reloadListing(of: folder) }
+                                Button("Retry") { reloadListing(of: folder) }
                                     .appText(.fine)
                                     .buttonStyle(.link)
                             }
@@ -670,7 +670,7 @@ private struct Gone: View {
     var body: some View {
         ContentUnavailableView(message, icon: "questionmark.folder") {
             if let retry {
-                Button("Try Again", action: retry)
+                Button("Retry", action: retry)
                     .padding(.top, 4)
             }
         }

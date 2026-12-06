@@ -69,6 +69,10 @@ struct VoiceSettingsSection: View {
     var body: some View {
         Section {
             Toggle("Voice mode", isOn: $isOn)
+                #if os(macOS)
+                .toggleStyle(.switch)
+                .accessibilityLabel("Voice mode")
+                #endif
         } header: {
             if let header { Text(header) }
         } footer: {
@@ -91,7 +95,7 @@ struct VoiceSettingsSection: View {
         #else
         let ends = "Voice mode ends when you leave the chat."
         #endif
-        return "On, each chat and New Session has a voice button beside the prompt. Say what you want and hear the reply. The voice runs on this device. \(ends) Off, no voice is loaded."
+        return "On, each transcript and New session has a voice button beside the prompt. Say what you want and hear the reply. The voice runs on this device. \(ends) Off, no voice is loaded."
     }
 }
 

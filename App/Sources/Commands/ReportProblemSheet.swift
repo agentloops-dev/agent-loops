@@ -37,6 +37,8 @@ struct ReportProblemSheet: View {
             field("What happened", id: "report-happened", text: $happened)
             field("What you expected", id: "report-expected", text: $expected)
             Toggle("Add this Mac’s recent log lines", isOn: $withLog)
+                .toggleStyle(.switch)
+                .accessibilityLabel("Add this Mac’s recent log lines")
             Text("Tokens and the paths in home folders are cut out.")
                 .appText(.fine).foregroundStyle(.secondary)
             if let failure {

@@ -155,7 +155,7 @@ struct AskDecline: View {
 
 /// The one label over every Ask, in the yellow of needs you (#5016).
 struct WaitingForYouLabel: View {
-    static let words = "Waiting for you"
+    static let words = "Needs you"
 
     var body: some View {
         Text(Self.words.uppercased())

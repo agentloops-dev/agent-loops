@@ -11,7 +11,8 @@ struct AskBeforeUseToggle: View {
         VStack(alignment: .leading, spacing: 2) {
             Toggle(AskBeforeUseWords.toggle, isOn: $isOn)
                 #if os(macOS)
-                .toggleStyle(.checkbox)
+                .toggleStyle(.switch)
+                .accessibilityLabel(AskBeforeUseWords.toggle)
                 #endif
                 .appText(.supporting)
             Text(AskBeforeUseWords.hint(isOn))

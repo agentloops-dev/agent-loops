@@ -160,6 +160,7 @@ final class AppModel {
     var agents: [Agent] { work.agents }
     var folders: [DaemonAPI.FolderSummary] { work.folders }
     var permissions: [PermissionRequest] { work.permissions }
+    private(set) var permissionAnswerProblems: [UUID: String] = [:]
     var elicitations: [ElicitationRequest] { work.elicitations }
     var entries: [TranscriptEntry] { work.entries }
     var filesToShow: [UUID: ShownFile] { work.filesToShow }
@@ -2281,9 +2282,9 @@ final class AppModel {
     }
 
     /// Settings ▸ Browser (#3535): this Mac's browser, its sites with sign-ins and its
-    /// download. Nil from a daemon too old to know the method.
-    func browserState() async -> BrowserState? {
-        try? await macClient.call(DaemonAPI.Method.browserState, DaemonAPI.Empty(), returning: BrowserState.self)
+    /// download.
+    func browserState() async throws -> BrowserState {
+        try await macClient.call(DaemonAPI.Method.browserState, DaemonAPI.Empty(), returning: BrowserState.self)
     }
 
     /// Clear one site's sign-ins in this Mac's browser, or every site's with nil (#3535).
@@ -2298,8 +2299,12 @@ final class AppModel {
 
     /// Status ▸ Secrets (#3548): this Mac's secrets for one session only. Nil from a daemon
     /// too old to know the method.
-    func sessionSecrets() async -> SessionSecrets? {
-        try? await macClient.call(DaemonAPI.Method.secretsSessionList, DaemonAPI.Empty(), returning: SessionSecrets.self)
+    func sessionSecrets() async throws -> SessionSecrets? {
+        do {
+            return try await macClient.call(DaemonAPI.Method.secretsSessionList, DaemonAPI.Empty(), returning: SessionSecrets.self)
+        } catch let error as JSONRPCError where error.code == JSONRPCError.methodNotFound {
+            return nil
+        }
     }
 
     /// Keep a secret for one session on this Mac (#3548): the list after, or why not.
@@ -2320,7 +2325,7 @@ final class AppModel {
             _ = try await macClient.call(DaemonAPI.Method.secretsSetNeedsApproval,
                                          SecretNeedsApprovalRequest(name: secret.name, agentID: secret.agentID, needsApproval: on),
                                          returning: DaemonAPI.Empty.self)
-            return .success(await sessionSecrets())
+            return .success(try await sessionSecrets())
         } catch {
             return .failure(error)
         }
@@ -2410,10 +2415,18 @@ final class AppModel {
 
     /// Every MCP server on a host and how each is doing (#753). A daemon too old to know
     /// the method leaves it to the hosted servers alone.
-    func refreshMCPHealth(_ host: MachineRef = .mac) async {
-        guard let snapshot = try? await client(for: host).call(DaemonAPI.Method.mcpHealth, Optional<String>.none,
-                                                               returning: DaemonAPI.MCPHealthSnapshot.self) else { return }
-        work.replaceMCPHealth(snapshot, from: host)
+    @discardableResult
+    func refreshMCPHealth(_ host: MachineRef = .mac) async -> String? {
+        do {
+            let snapshot = try await client(for: host).call(DaemonAPI.Method.mcpHealth, Optional<String>.none,
+                                                            returning: DaemonAPI.MCPHealthSnapshot.self)
+            if !Task.isCancelled { work.replaceMCPHealth(snapshot, from: host) }
+            return nil
+        } catch let error as JSONRPCError where error.code == JSONRPCError.methodNotFound {
+            return nil
+        } catch {
+            return Task.isCancelled ? nil : describe(error)
+        }
     }
 
     /// Check Now on the person's own servers (no folder) or a folder's (#753).
@@ -2499,43 +2512,50 @@ final class AppModel {
         serverDisks[host] = state
     }
 
-    /// The newest page of events and who is waiting (042), narrowed by `filter`, or as
-    /// the page last narrowed it. A daemon too old to know the method leaves the list
-    /// empty, and the Events page says there is nothing yet.
-    func refreshEvents(_ filter: EventFilter? = nil) async {
+    /// The newest local page and the control plane's events, narrowed by the page's filter.
+    @discardableResult
+    func refreshEvents(_ filter: EventFilter? = nil) async -> (local: String?, bus: String?) {
         let filter = filter ?? work.eventsFilter
         work.eventsFilter = filter
-        async let bus: Void = refreshBusLog(filter)
-        if let page = try? await macClient.call(DaemonAPI.Method.eventsList, DaemonAPI.EventsListRequest(filter),
-                                                returning: DaemonAPI.EventsPage.self) {
+        async let bus = refreshBusLog(filter)
+        let local: String?
+        do {
+            let page = try await macClient.call(DaemonAPI.Method.eventsList, DaemonAPI.EventsListRequest(filter),
+                                                returning: DaemonAPI.EventsPage.self)
             work.takeEvents(page, for: filter)
+            local = nil
+        } catch {
+            local = Task.isCancelled ? nil : describe(error)
         }
-        await bus
+        return (local, await bus)
     }
 
-    /// The newest page of the person's bus log (#4732): every machine's events, for the rows
-    /// this Mac's log does not have. None with no control plane, or one too old for it.
-    func refreshBusLog(_ filter: EventFilter? = nil) async {
-        let filter = filter ?? work.eventsFilter
-        guard let control = controlRequests,
-              let page = try? await control.call(DaemonAPI.Method.busLog, filter.busLogQuery(),
-                                                 returning: DaemonAPI.BusLogPage.self) else { return }
-        work.takeBusLog(page, for: filter)
+    /// The control plane adds events from other machines, when it supports the bus log.
+    func refreshBusLog(_ filter: EventFilter, before: String? = nil) async -> String? {
+        guard let control = controlRequests else { return nil }
+        do {
+            let page = try await control.call(DaemonAPI.Method.busLog, filter.busLogQuery(before: before),
+                                              returning: DaemonAPI.BusLogPage.self)
+            work.takeBusLog(page, for: filter, appending: before != nil)
+            return nil
+        } catch let error as JSONRPCError where error.code == JSONRPCError.methodNotFound {
+            return nil
+        } catch {
+            return Task.isCancelled ? nil : describe(error)
+        }
     }
 
-    /// The page before the oldest event the window has, for scrolling back.
-    func loadOlderEvents() async {
-        let filter = work.eventsFilter
-        if let next = work.busNext, let control = controlRequests,
-           let page = try? await control.call(DaemonAPI.Method.busLog, filter.busLogQuery(before: next),
-                                              returning: DaemonAPI.BusLogPage.self) {
-            work.takeBusLog(page, for: filter, appending: true)
+    /// The page before the oldest local event the window has.
+    func loadOlderEvents(filter: EventFilter) async -> String? {
+        guard work.moreEvents, let oldest = work.recentEvents.last?.position else { return nil }
+        do {
+            let page = try await macClient.call(DaemonAPI.Method.eventsList, DaemonAPI.EventsListRequest(before: oldest, filter),
+                                                returning: DaemonAPI.EventsPage.self)
+            work.takeEvents(page, for: filter, appending: true)
+            return nil
+        } catch {
+            return Task.isCancelled ? nil : describe(error)
         }
-        guard work.moreEvents, let oldest = work.recentEvents.last?.position else { return }
-        guard let page = try? await macClient.call(DaemonAPI.Method.eventsList,
-                                                DaemonAPI.EventsListRequest(before: oldest, filter),
-                                                returning: DaemonAPI.EventsPage.self) else { return }
-        work.takeEvents(page, for: filter, appending: true)
     }
 
     /// The person cancelling an agent's wait (042 FR-013), on the agent's own host: a
@@ -3907,7 +3927,7 @@ final class AppModel {
     /// control plane, which keeps it. What was kept, or nil with `problem` saying why not.
     func keepThroughControl(_ host: MachineRef, _ method: String, _ params: some Encodable) async -> DaemonAPI.KeptRequest? {
         guard let controlRequests, let params = try? JSONValue.encoding(params) else {
-            problem = "Not sent — the control plane can’t be reached."
+            problem = "Not sent — the control plane cannot be reached."
             return nil
         }
         // Signed by this Mac, so a host that holds the lock takes it when it connects (#3492).
@@ -3922,7 +3942,7 @@ final class AppModel {
             problem = error.message
             return nil
         } catch {
-            problem = "Not sent — the control plane can’t be reached."
+            problem = "Not sent — the control plane cannot be reached."
             return nil
         }
     }
@@ -3963,7 +3983,7 @@ final class AppModel {
         } catch let error as JSONRPCError {
             problem = HostProblem.controlRefusal(error)
         } catch {
-            problem = "The control plane can’t be reached."
+            problem = "The control plane cannot be reached."
         }
     }
 
@@ -4261,7 +4281,7 @@ final class AppModel {
         async let achievements: Void = refreshAchievements()
         async let leases: Void = refreshLeases()
         async let hostedMCP: Void = refreshHostedMCP()
-        async let events: Void = refreshEvents()
+        async let events = refreshEvents()
         async let modes: Void = refreshModes()
         async let display: Void = refreshDisplayPreferences()
         async let auto: Void = refreshAuto()
@@ -4303,10 +4323,10 @@ final class AppModel {
         async let multiplier: Void = refreshMultiplier()
         async let leases: Void = refreshLeases()
         async let hostedMCP: Void = refreshHostedMCP()
-        async let mcpHealth: Void = refreshMCPHealth()
+        async let mcpHealth = refreshMCPHealth()
         async let disk: Void = refreshDisk()
         async let capacity: Void = refreshCapacity(.mac)
-        async let events: Void = refreshEvents()
+        async let events = refreshEvents()
         async let modes: Void = refreshModes()
         async let display: Void = refreshDisplayPreferences()
         async let transcript: Void = loadTranscript()
@@ -4584,7 +4604,7 @@ final class AppModel {
                                               DaemonAPI.MCPSignInRequest(target: target, client: client),
                                               returning: DaemonAPI.MCPSignInAnswer.self)
         } catch {
-            return .init(error: "The sign-in couldn't start: the app could not reach its machine.")
+            return .init(error: "The sign-in could not start: the app could not reach its machine.")
         }
     }
 
@@ -4609,7 +4629,7 @@ final class AppModel {
             return try await macClient.call(DaemonAPI.Method.mcpSignOut, DaemonAPI.MCPSignOutRequest(target: target),
                                          returning: DaemonAPI.MCPSignOutAnswer.self).error
         } catch {
-            return "It couldn't be signed out: the app could not reach its machine."
+            return "It could not be signed out: the app could not reach its machine."
         }
     }
 
@@ -5614,22 +5634,30 @@ final class AppModel {
     /// One `sendID` for every try, so the retry through a fresh connection is the same
     /// answer and not a second one (#86).
     @discardableResult
-    func answer(_ request: PermissionRequest, optionID: String) async -> Bool {
+    func answer(_ request: PermissionRequest, optionID: String, inlineFailure: Bool = false) async -> Bool {
+        let pending = Set(work.permissions.map(\.id))
+        permissionAnswerProblems = permissionAnswerProblems.filter { pending.contains($0.key) && $0.key != request.id }
+        var failure: String?
+        let report: ((String) -> Void)? = inlineFailure ? { failure = $0 } : nil
         // The card goes at once, and comes back if the answer did not go (#4786).
-        await work.answering(request) { await sendAnswer(request, optionID: optionID) }
+        let sent = await work.answering(request) { await sendAnswer(request, optionID: optionID, report: report) }
+        if !sent, work.permissions.contains(where: { $0.id == request.id }) {
+            permissionAnswerProblems[request.id] = failure
+        }
+        return sent
     }
 
-    private func sendAnswer(_ request: PermissionRequest, optionID: String) async -> Bool {
+    private func sendAnswer(_ request: PermissionRequest, optionID: String, report: ((String) -> Void)?) async -> Bool {
         let host = work.agent(request.agentID)?.host ?? .mac
         let sendID = UUID()
         if host != .mac {
-            return await sendToServer(host) { client in
+            return await sendToServer(host, report: report) { client in
                 try await client.call(DaemonAPI.Method.permissionsAnswer,
                                       DaemonAPI.AnswerRequest(permissionID: request.id, optionID: optionID,
                                                               sendID: sendID))
             }
         }
-        return await attempt {
+        return await attempt(report: report) {
             try await self.client(forAgent: request.agentID).call(DaemonAPI.Method.permissionsAnswer,
                                        DaemonAPI.AnswerRequest(permissionID: request.id, optionID: optionID,
                                                                sendID: sendID))

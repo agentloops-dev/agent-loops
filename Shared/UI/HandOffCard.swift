@@ -52,7 +52,7 @@ struct HandOffCard: View {
             HStack(spacing: 8) {
                 if sending { Telling(host: host) }
                 if !cannot {
-                    AskDecline("Can't do it") {
+                    AskDecline("Cannot do it") {
                         cannot = true
                         noteFocused = true
                     }

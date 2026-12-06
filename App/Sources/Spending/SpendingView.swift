@@ -57,7 +57,7 @@ struct SpendingView: View {
                 control?.stop()
                 control = nil
             }
-            .heldProblem("Dragon Rider can’t open Reports", problem: { reportsProblem }, dismiss: { reportsProblem = nil })
+            .heldProblem("Dragon Rider cannot open Reports", problem: { reportsProblem }, dismiss: { reportsProblem = nil })
     }
 
     private func openReports() {

@@ -338,7 +338,7 @@ private struct FolderNewSessionButton: View {
             window.pick = .folder(window.key)
             window.requests.focusPrompt()
         } label: {
-            Label("New Session", toolbarIcon: "square.and.pencil")
+            Label("New session", toolbarIcon: "square.and.pencil")
         }
         .help("Start a new session in this folder (⌘N)")
     }

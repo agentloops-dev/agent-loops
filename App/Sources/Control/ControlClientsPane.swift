@@ -20,7 +20,7 @@ struct ControlClientsPage: View {
                     clientRow(client)
                 }
             }
-            Button("Pair a Client…") { pairing = true }.buttonStyle(.paper)
+            Button("Pair a client…") { pairing = true }.buttonStyle(.paper)
             Text("Forgetting cuts a client off at once. To use it again, pair it again.")
                 .appText(.supporting).foregroundStyle(.secondary)
                 .fixedSize(horizontal: false, vertical: true)

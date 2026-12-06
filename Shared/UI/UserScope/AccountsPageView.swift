@@ -405,6 +405,9 @@ private struct AccountDetail: View {
                     }))
                     .labelsHidden()
                     .toggleStyle(.switch)
+                    #if os(macOS)
+                    .accessibilityLabel(AskBeforeUseWords.toggle)
+                    #endif
                     .disabled(control == nil)
                     Text(AccountsWords.askHint(AccountsWords.asks(account))).appText(.fine).foregroundStyle(.secondary)
                         .fixedSize(horizontal: false, vertical: true)
@@ -580,7 +583,8 @@ private struct AccountAskToggle: View {
         VStack(alignment: .leading, spacing: 2) {
             Toggle(AskBeforeUseWords.toggle, isOn: isOn)
                 #if os(macOS)
-                .toggleStyle(.checkbox)
+                .toggleStyle(.switch)
+                .accessibilityLabel(AskBeforeUseWords.toggle)
                 #endif
                 .appText(.supporting)
             Text(AccountsWords.askHint(isOn.wrappedValue))

@@ -16,6 +16,8 @@ final class MessagesListState {
     /// the list is.
     var reading = false
     var readAt: Date?
+    private var listedUnreadOnly: Bool?
+    var moreProblem: String?
     var loadingMore = false
     /// Goes up each time a conversation or all of them were marked read (#5137), so the sidebar row reads its count
     /// again at once.
@@ -51,16 +53,25 @@ final class MessagesListState {
     func load(model: AppModel) async {
         let asked = asked
         let unread = unreadOnly
-        lists = nil
+        if listedUnreadOnly != unread {
+            lists = nil
+            nextCursor = nil
+            readAt = nil
+        }
+        moreProblem = nil
         reading = true
         let (read, cursor) = await Self.read(model: model, unread: unread)
         // A newer Refresh wins.
-        guard asked == self.asked, unread == unreadOnly else { return }
-        lists = read
-        nextCursor = cursor
+        guard asked == self.asked, unread == unreadOnly, !Task.isCancelled else { return }
+        if read.contains(where: { $0.host.rawValue.isEmpty && $0.problem != nil }) {
+            lists = (lists ?? []).filter { !$0.host.rawValue.isEmpty } + read
+        } else {
+            lists = read
+            nextCursor = cursor
+            readAt = .now
+        }
+        listedUnreadOnly = unread
         reading = false
-        // A read that failed has only the control plane's line, and is no newer than the one before.
-        if !read.contains(where: { $0.host.rawValue.isEmpty && $0.problem != nil }) { readAt = .now }
     }
 
     /// A read marked the conversation `key` read (#5137): its count goes to 0 here, and the sidebar's is read again.
@@ -100,14 +111,19 @@ final class MessagesListState {
 
     /// The read's next page, after the pages before.
     func more(model: AppModel) async {
-        guard let lists, let cursor = nextCursor, !loadingMore else { return }
+        guard let lists, let cursor = nextCursor, !loadingMore, !reading else { return }
         loadingMore = true
         defer { loadingMore = false }
         let unread = unreadOnly
-        let (read, next) = await Self.read(model: model, unread: unread, cursor: cursor, into: lists)
-        guard unread == unreadOnly else { return }
-        self.lists = read
-        nextCursor = next
+        let asked = asked
+        let previous = lists.filter { !$0.host.rawValue.isEmpty }
+        let (read, next) = await Self.read(model: model, unread: unread, cursor: cursor, into: previous)
+        guard unread == unreadOnly, asked == self.asked else { return }
+        moreProblem = read.last(where: { $0.host.rawValue.isEmpty })?.problem
+        if moreProblem == nil {
+            self.lists = read
+            nextCursor = next
+        }
     }
 
     /// Every machine's conversations in one call to the control plane (#5571): the first page, or the one after
@@ -227,7 +243,7 @@ struct ConversationWindow: View {
                 Label(line, icon: "exclamationmark.triangle")
             }
             if MessagesList.problems(read).isEmpty { Text(MessagesList.notInList) }
-            Button("Try Again") { tries += 1 }.linkStyle()
+            Button("Retry") { tries += 1 }.linkStyle()
         }
         .appText(.supporting)
         .foregroundStyle(.secondary)
@@ -292,7 +308,8 @@ private struct MessagesListPane: View {
             }
             .fixedSize()
             Toggle("Unread", isOn: $list.unreadOnly)
-                .toggleStyle(.checkbox)
+                .toggleStyle(.switch)
+                .accessibilityLabel("Unread")
             Spacer()
             if !model.messagesMarkMachines.isEmpty {
                 Button(list.markingAll ? MessagesList.markingAllRead : MessagesList.markAllRead) {
@@ -318,10 +335,16 @@ private struct MessagesListPane: View {
             } else {
                 let rows = list.rows
                 List {
-                    ForEach(MessagesList.problems(lists) + list.markProblems, id: \.self) { line in
-                        Label(line, icon: "exclamationmark.triangle").foregroundStyle(.secondary)
+                    let problems = MessagesList.problems(lists)
+                    if !problems.isEmpty {
+                        PaneBanner(tone: .failure, "Could not read sessions.", detail: problems.joined(separator: "\n")) {
+                            Button("Retry") { list.asked += 1 }
+                        }
                     }
-                    if rows.isEmpty {
+                    ForEach(list.markProblems, id: \.self) { line in
+                        PaneBanner(tone: .failure, line)
+                    }
+                    if rows.isEmpty, problems.isEmpty {
                         ContentUnavailableView(list.unreadOnly ? MessagesList.noUnread : MessagesList.noConversations,
                                                icon: "bubble.left.and.bubble.right")
                     }
@@ -330,10 +353,15 @@ private struct MessagesListPane: View {
                             .buttonStyle(.plain)
                             .contextMenu { ConversationWindowButton(row: row, list: list) }
                     }
-                    if list.hasMore {
-                        Button(list.loadingMore ? "Loading…" : "More") { Task { await list.more(model: model) } }
+                    if let problem = list.moreProblem {
+                        PaneBanner(tone: .failure, "Could not read more sessions.", detail: problem) {
+                            Button("Retry") { Task { await list.more(model: model) } }
+                                .disabled(list.loadingMore || list.reading)
+                        }
+                    } else if list.hasMore {
+                        Button("More") { Task { await list.more(model: model) } }
                             .linkStyle()
-                            .disabled(list.loadingMore)
+                            .disabled(list.loadingMore || list.reading)
                     }
                 }
                 .listStyle(.inset)
@@ -416,12 +444,20 @@ private struct ConversationPage: View {
     /// The thread the reply answers in; nil: the conversation itself.
     @State private var thread: String?
     @State private var sending = false
+    @State private var failedReadingOlder = false
     @State private var sendProblem: String?
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
             header.padding(.horizontal, 16).padding(.vertical, 8)
             Divider()
+            if let problem {
+                PaneBanner(tone: .failure, "Could not read messages.", detail: problem) {
+                    Button("Retry") { Task { await read(more: failedReadingOlder) } }
+                        .disabled(loading)
+                }
+                .paneBannerInset()
+            }
             if let messages {
                 List {
                     Label(MessagesList.outside, icon: "exclamationmark.shield").appText(.fine).foregroundStyle(.secondary)
@@ -438,17 +474,17 @@ private struct ConversationPage: View {
                     }
                 }
                 .listStyle(.inset)
-            } else if let problem {
-                Text(problem).foregroundStyle(.secondary).padding(24).frame(maxWidth: .infinity, maxHeight: .infinity)
-            } else {
+            } else if problem == nil {
                 List { WorkPlaceholderRows(count: 4) }.listStyle(.inset).disabled(true)
+            } else {
+                Spacer()
             }
             if let replyAs = row.item.replyAs, messages != nil {
                 Divider()
                 replyField(replyAs).padding(.horizontal, 16).padding(.vertical, 8)
             }
             WorkPageBar(state: WorkLook.pageFooterState(drawn: messages != nil, reading: loading, fromDevice: false,
-                                                        lines: problem.map { [$0] } ?? []),
+                                                        lines: []),
                         count: nil, read: readAt) { refreshes += 1 }
         }
         .toolbar {
@@ -480,7 +516,7 @@ private struct ConversationPage: View {
             }
             Text(MessagesList.sentAs(replyAs)).appText(.fine).foregroundStyle(.secondary)
             if let sendProblem {
-                Label(sendProblem, icon: "exclamationmark.triangle").appText(.fine).foregroundStyle(.secondary)
+                FieldNote(text: sendProblem)
             }
         }
     }
@@ -537,6 +573,7 @@ private struct ConversationPage: View {
             if got.markedRead == true { markedRead() }
         } catch {
             guard mine == generation, !Task.isCancelled else { return }
+            failedReadingOlder = more
             problem = model.describe(error)
         }
     }

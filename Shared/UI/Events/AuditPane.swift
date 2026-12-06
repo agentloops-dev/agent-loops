@@ -16,6 +16,8 @@ struct AuditPane: View {
 
     @State private var list: DaemonAPI.AuditList?
     @State private var problem: String?
+    @State private var actionProblem: String?
+    @State private var readOlderFailed = false
     /// When the list was last read (#8616): it is read when the pane opens, on a pull, and when Whose changes.
     @State private var readAt: Date?
     @State private var export: ExportFile?
@@ -31,7 +33,17 @@ struct AuditPane: View {
     var body: some View {
         List {
             if let problem {
-                Text(problem).appText(.supporting).foregroundStyle(.secondary).paperListRow()
+                PaneBanner(tone: .failure, problem) {
+                    Button("Retry") {
+                        Task {
+                            if readOlderFailed { await loadOlder() } else { await load() }
+                        }
+                    }
+                }
+                .paperListRow()
+            }
+            if let actionProblem {
+                PaneBanner(tone: .failure, actionProblem).paperListRow()
             }
             if let list {
                 Section {
@@ -47,14 +59,14 @@ struct AuditPane: View {
                     }
                 }
                 if list.more {
-                    Button("Show older") { Task { await loadOlder() } }
+                    Button("Show more") { Task { await loadOlder() } }
                         .buttonStyle(.plain)
                         .appText(.fine)
                         .foregroundStyle(.secondary)
                         .paperListRow()
                 }
             } else if problem == nil {
-                Text("Loading…").appText(.supporting).foregroundStyle(.secondary).paperListRow()
+                WorkPlaceholderRows().paperListRow()
             }
         }
         #if os(iOS)
@@ -65,7 +77,7 @@ struct AuditPane: View {
         .task(id: Ask(user: user, connected: control != nil)) { await load() }
         .fileExporter(isPresented: $isExporting, document: export, contentType: export?.type ?? AuditFile.type,
                       defaultFilename: export?.name) { result in
-            if case .failure(let error) = result { problem = "Not exported: \(error.localizedDescription)" }
+            if case .failure(let error) = result { actionProblem = "Not exported: \(error.localizedDescription)" }
         }
     }
 
@@ -143,8 +155,9 @@ struct AuditPane: View {
     // MARK: Asking
 
     private func load() async {
+        readOlderFailed = false
         guard let control else {
-            problem = "The control plane can’t be reached."
+            problem = "The control plane cannot be reached."
             return
         }
         do {
@@ -172,23 +185,28 @@ struct AuditPane: View {
             next.entries += older.entries.filter { !seen.contains($0.id) }
             next.more = older.more
             list = next
+            problem = nil
+            readOlderFailed = false
         } catch {
+            readOlderFailed = true
             problem = Self.sentence(error)
         }
     }
 
     private func setDays(_ days: Int) async {
         guard let control else { return }
+        actionProblem = nil
         do {
             _ = try await control.call(DaemonAPI.Method.controlSetAuditDays, DaemonAPI.AuditDays(days: days))
             await load()
         } catch {
-            problem = Self.sentence(error)
+            actionProblem = Self.sentence(error)
         }
     }
 
     private func exportAll(csv: Bool) async {
         guard let control else { return }
+        actionProblem = nil
         do {
             let got = try await control.call(DaemonAPI.Method.auditExport, query(),
                                              returning: DaemonAPI.AuditExport.self)
@@ -196,7 +214,7 @@ struct AuditPane: View {
                                 format: csv ? .csv : .jsonl, name: AuditWords.exportName(csv: csv))
             isExporting = true
         } catch {
-            problem = Self.sentence(error)
+            actionProblem = Self.sentence(error)
         }
     }
 
@@ -205,7 +223,7 @@ struct AuditPane: View {
             // A control plane before #996 does not know the audit.
             return error.code == -32601 ? "This control plane keeps no audit. Update it to see who did what." : error.message
         }
-        return "The control plane can’t be reached."
+        return "The control plane cannot be reached."
     }
 }
 

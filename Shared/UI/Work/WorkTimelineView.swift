@@ -460,6 +460,7 @@ struct WorkTimelinePane: View {
             // The epics on hold too (#7335), in grey, below the rest of their band; a labelled switch (#8020).
             Toggle(WorkPlan.onHoldWords, isOn: $state.held)
                 .toggleStyle(.switch)
+                .accessibilityLabel(WorkPlan.onHoldWords)
                 .controlSize(.small)
                 .help(WorkTimeline.heldToggleHelp)
             Button("Now") { goToNow() }

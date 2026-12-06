@@ -207,7 +207,7 @@ struct CatalogProblemView: View {
         VStack(spacing: 8) {
             Text(title).appText(.reading).fontWeight(.semibold)
             Text(detail).appText(.supporting).foregroundStyle(.secondary).multilineTextAlignment(.center)
-            if let retry { Button("Try again", action: retry).buttonStyle(.paper) }
+            if let retry { Button("Retry", action: retry).buttonStyle(.paper) }
             if error.policyWords != nil, let refused {
                 AskAdminButton(kind: .skills, name: refused.name, source: refused.source)
             }
@@ -219,17 +219,17 @@ struct CatalogProblemView: View {
 
     private var title: String {
         switch error {
-        case .unreachable(let host): "Can't reach \(host)"
+        case .unreachable(let host): "Cannot reach \(host)"
         case .rateLimited: "GitHub is limiting requests"
         case _ where error.policyWords != nil: "Your organisation does not allow this skill"
-        default: "This skill can't be shown"
+        default: "This skill cannot be shown"
         }
     }
 
     private var detail: String {
         switch error {
         case .unreachable(let host):
-            "The Mac looks to be offline, or \(host) isn't answering. The skills you have are unaffected."
+            "The Mac looks to be offline, or \(host) is not answering. The skills you have are unaffected."
         case .rateLimited:
             "Try again in a few minutes. Signing in to GitHub with gh raises the limit."
         default:
@@ -244,17 +244,17 @@ enum CatalogErrorWords {
         // The organisation's policy says its own words, whole (#2355).
         if let words = error.policyWords { return words }
         return switch error {
-        case .unreachable(let host): "Can't reach \(host)."
+        case .unreachable(let host): "Cannot reach \(host)."
         case .rateLimited: "GitHub is limiting requests. Try again in a few minutes."
-        case .unmanaged(let path): "You already have a skill at \((path as NSString).abbreviatingWithTildeInPath). You made it, so the app won't replace it."
+        case .unmanaged(let path): "You already have a skill at \((path as NSString).abbreviatingWithTildeInPath). You made it, so the app will not replace it."
         case .lockUnreadable(let path): "\((path as NSString).abbreviatingWithTildeInPath) could not be read, so nothing was changed."
         case .noPersonalHome: "This copy of the app has no ~/.agents of its own."
         case .previewExpired: "That preview has expired. Open the skill again."
         case .notAFolder(let path): "\((path as NSString).abbreviatingWithTildeInPath) is not a folder on this Mac."
         case .replaceMismatch: "The skill there has changed since this was opened. Open it again."
-        case .cannotAdd: "This skill can't be added."
-        case .notManaged(let name): "\(name) wasn't added by the app or the skills tool."
-        case .failed(let why): "It couldn't be added: \(why)"
+        case .cannotAdd: "This skill cannot be added."
+        case .notManaged(let name): "\(name) was not added by the app or the skills tool."
+        case .failed(let why): "It could not be added: \(why)"
         }
     }
 }

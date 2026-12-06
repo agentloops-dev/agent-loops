@@ -87,7 +87,7 @@ struct ControlProvidersPage: View {
                 HStack(spacing: 8) {
                 // A DigitalOcean card has New Droplet and Change… below in its place (#6577).
                 if provider.capabilities.contains("create"), !OneClickMake.offers(provider) {
-                    Button("New Machine…") { making = provider }.buttonStyle(.paper)
+                    Button("New machine…") { making = provider }.buttonStyle(.paper)
                         .disabled(!provider.usable)
                         .help(provider.usable ? "" : GroupWords.mayNotUse(provider, groups: control.groups))
                 }
@@ -176,7 +176,7 @@ struct ControlProvidersPage: View {
             if let account = DigitalOceanConnectWords.accountLine(oauth) { parts.append(account) }
         }
         if let problem = provider.problem, !provider.current || provider.listedAt == nil, provider.oauth?.disconnected != true {
-            parts.append("Couldn’t list: \(problem)")
+            parts.append("Could not list: \(problem)")
         }
         if let at = provider.listedAt {
             parts.append("\(provider.current ? "Listed" : "Showing what it listed at") \(at.formatted(date: .omitted, time: .shortened))")
@@ -195,7 +195,7 @@ struct ControlProvidersPage: View {
         }
         // Commands written for it that give no ssh (#975); a preset's own way in is its own.
         if provider.preset == nil, !provider.workspaces.isEmpty, provider.workspaces.allSatisfy({ $0.ssh == nil }) {
-            parts.append("⚠ No ssh destination: these machines can’t join from Machines, and starting agentsd over ssh won’t work for them. Add one by hand: `user@{field}`.")
+            parts.append("⚠ No ssh destination: these machines cannot join from Machines, and starting agentsd over ssh will not work for them. Add one by hand: `user@{field}`.")
         }
         return parts.joined(separator: " · ")
     }
@@ -524,7 +524,7 @@ struct AddProviderSheet: View {
                         TextField("Containers", text: $containers, prompt: Text("agents-devbox, other"))
                     }
                     TextField("ssh", text: $ssh, prompt: Text("alex@127.0.0.1 -p 2222"))
-                    field("Image", help: "For New Machine… and Delete Machine…: an image that keeps running and has curl. Empty: it only lists.") {
+                    field("Image", help: "For New machine… and Delete Machine…: an image that keeps running and has curl. Empty: it only lists.") {
                         TextField("Image", text: $image, prompt: Text("agents-devbox:latest"))
                             .disabled(!trimmed(containers).isEmpty)
                     }
@@ -569,7 +569,7 @@ struct AddProviderSheet: View {
                 }
             case .compute:
                 Section("Access") {
-                    field("Service account key", help: "A role with compute.instances list, start and stop; New Machine… needs more (How to set up).") {
+                    field("Service account key", help: "A role with compute.instances list, start and stop; New machine… needs more (How to set up).") {
                         HStack {
                             Text(serviceAccount.isEmpty ? "None" : serviceAccount).foregroundStyle(.secondary)
                             Button("Choose Key File…") { choosingKey = true }
@@ -649,7 +649,7 @@ struct AddProviderSheet: View {
         defer { if opened { file.stopAccessingSecurityScopedResource() } }
         guard let data = try? Data(contentsOf: file),
               let email = (try? JSONValue.parse(data))?.objectValue?["client_email"]?.stringValue else {
-            problem = "That file isn’t a service account’s JSON key."
+            problem = "That file is not a service account’s JSON key."
             return
         }
         serviceKey = String(decoding: data, as: UTF8.self)
@@ -980,7 +980,7 @@ struct EditProviderSheet: View {
         defer { if opened { file.stopAccessingSecurityScopedResource() } }
         guard let data = try? Data(contentsOf: file),
               let email = (try? JSONValue.parse(data))?.objectValue?["client_email"]?.stringValue else {
-            problem = "That file isn’t a service account’s JSON key."
+            problem = "That file is not a service account’s JSON key."
             return
         }
         values["GOOGLE_SERVICE_ACCOUNT_KEY"] = String(decoding: data, as: UTF8.self)
@@ -1060,6 +1060,8 @@ struct LinkWorkspaceSheet: View {
             }
             .frame(maxHeight: 280)
             Toggle("Start when used", isOn: $startWhenUsed)
+                .toggleStyle(.switch)
+                .accessibilityLabel("Start when used")
             Picker("Stop when idle", selection: $stopWhenIdle) {
                 ForEach(MachineProviderWords.idleChoices, id: \.minutes) { Text($0.label).tag($0.minutes) }
             }

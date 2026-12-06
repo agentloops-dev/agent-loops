@@ -39,7 +39,7 @@
       "shape" : "needsYou",
       "symbol" : "exclamationmark.circle.fill",
       "tinted" : true,
-      "words" : "Waiting on you"
+      "words" : "Needs you"
     },
     "input" : {
       "agent" : {
@@ -259,7 +259,7 @@
       "shape" : "needsYou",
       "symbol" : "exclamationmark.circle.fill",
       "tinted" : true,
-      "words" : "Waiting on your answer"
+      "words" : "Needs you"
     },
     "input" : {
       "agent" : {
@@ -771,7 +771,7 @@
       "shape" : "needsYou",
       "symbol" : "exclamationmark.circle.fill",
       "tinted" : true,
-      "words" : "Waiting on your answer"
+      "words" : "Needs you"
     },
     "input" : {
       "agent" : {

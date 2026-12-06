@@ -116,7 +116,11 @@ struct MakeAgentsBotSheet: View {
                 }
                 .paperRaised(in: RoundedRectangle(cornerRadius: Paper.Radius.card))
                 Text(Words.never).appText(.fine).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
-                Toggle(Words.publicToggle, isOn: $isPublic).appText(.supporting).disabled(step != .asking)
+                Toggle(Words.publicToggle, isOn: $isPublic)
+                    .toggleStyle(.switch)
+                    .accessibilityLabel(Words.publicToggle)
+                    .appText(.supporting)
+                    .disabled(step != .asking)
                 Text(Words.publicHelp).appText(.fine).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
                 status
             }
@@ -131,7 +135,7 @@ struct MakeAgentsBotSheet: View {
                     Button(Words.continueButton) { Task { await start() } }
                         .buttonStyle(.paperProminent).keyboardShortcut(.defaultAction)
                 case .failed:
-                    Button("Try Again") { Task { await start() } }.buttonStyle(.paperProminent)
+                    Button("Retry") { Task { await start() } }.buttonStyle(.paperProminent)
                 default:
                     EmptyView()
                 }

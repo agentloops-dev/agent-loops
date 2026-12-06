@@ -26,10 +26,17 @@ extension AppModel {
 
     /// Every folder's worktrees on a machine, for its page (#790, #3627). Sizes the
     /// daemon has not measured yet come later, on `worktrees/sized`.
-    func loadWorktrees(on host: MachineRef = .mac) async {
-        guard let listed = try? await worktreeClient(host).call(DaemonAPI.Method.worktreesAll, DaemonAPI.Empty(),
-                                                             returning: [DaemonAPI.FolderWorktrees].self) else { return }
-        work.replaceWorktrees(listed, from: host)
+    @discardableResult
+    func loadWorktrees(on host: MachineRef = .mac) async -> String? {
+        do {
+            let listed = try await worktreeClient(host).call(DaemonAPI.Method.worktreesAll, DaemonAPI.Empty(),
+                                                            returning: [DaemonAPI.FolderWorktrees].self)
+            guard !Task.isCancelled else { return nil }
+            work.replaceWorktrees(listed, from: host)
+            return nil
+        } catch {
+            return Task.isCancelled ? nil : describe(error)
+        }
     }
 
     /// The machine a worktree is on: this Mac's own host for This Mac (#1496), else the machine's.
@@ -481,7 +488,7 @@ extension AppModel {
         // A stopped workspace that starts when used: kept by the control plane (#691 US3).
         if host != .mac, hosts.isOffline(host), startsWhenUsed(host) {
             guard attachments.isEmpty else {
-                problem = "Attachments can’t wait for \(hosts.label(host)) to start. Send the words alone, or start it first."
+                problem = "Attachments cannot wait for \(hosts.label(host)) to start. Send the words alone, or start it first."
                 return false
             }
             return await keepThroughControl(host, DaemonAPI.Method.agentsPrompt,
