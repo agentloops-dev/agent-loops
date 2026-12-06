@@ -1,9 +1,10 @@
 package agentsd
 
 import (
+	"context"
 	"testing"
-	"time"
 
+	"github.com/agentloops-dev/agent-loops/Go/internal/agentsd/store"
 	"github.com/agentloops-dev/agent-loops/Go/wire"
 )
 
@@ -20,14 +21,25 @@ func admitTurn(d *Daemon, id wire.UUID) {
 	d.change(id, func(a *wire.Agent) { a.CapacityWait = nil })
 }
 
+func leaseAdmissionDaemon(t *testing.T) (*Daemon, string) {
+	t.Helper()
+	st, err := store.Open(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	// The test drives admission itself. Do not let lease events start real turns.
+	ctx, cancel := context.WithCancel(context.Background())
+	cancel()
+	return &Daemon{Store: st, ctx: ctx, jobBook: jobBook{jobsDone: true}}, t.TempDir()
+}
+
 func buildLine(d *Daemon, ids ...wire.UUID) *leaseEntry {
-	at := now()
 	d.leaseMu.Lock()
 	defer d.leaseMu.Unlock()
 	d.loadLeases()
 	e := &leaseEntry{Kind: "named", DisplayName: "build", Rules: standardRules, Line: []waiter{}}
 	for i, id := range ids {
-		e.Line = append(e.Line, waiter{AgentID: id, AskedAt: wire.DateOf(at.Time().Add(-time.Duration(len(ids)-i) * 30 * time.Second))})
+		e.Line = append(e.Line, waiter{AgentID: id, AskedAt: wire.Date(i + 1)})
 	}
 	d.book.Entries["build"] = e
 	return e
@@ -36,7 +48,7 @@ func buildLine(d *Daemon, ids ...wire.UUID) *leaseEntry {
 func TestARefusedSessionIsPassedOverAndKeepsItsPlace(t *testing.T) {
 	t.Parallel()
 
-	d, folder := lineDaemon(t)
+	d, folder := leaseAdmissionDaemon(t)
 	first := savePrioritised(t, d, folder, wire.AgentStateRunning, 1, nil)
 	second := savePrioritised(t, d, folder, wire.AgentStateRunning, 2, nil)
 	refuseTurn(d, first)
@@ -72,7 +84,7 @@ func TestARefusedSessionIsPassedOverAndKeepsItsPlace(t *testing.T) {
 func TestALeaseGoesOnWhenItsHoldersTurnIsRefused(t *testing.T) {
 	t.Parallel()
 
-	d, folder := lineDaemon(t)
+	d, folder := leaseAdmissionDaemon(t)
 	first := savePrioritised(t, d, folder, wire.AgentStateRunning, 1, nil)
 	second := savePrioritised(t, d, folder, wire.AgentStateRunning, 2, nil)
 	third := savePrioritised(t, d, folder, wire.AgentStateRunning, 3, nil)
@@ -96,10 +108,23 @@ func TestALeaseGoesOnWhenItsHoldersTurnIsRefused(t *testing.T) {
 	}
 
 	// A grant the holder had a turn with stays with it.
+	d.leaseMu.Lock()
+	secondGrant := d.unused[second]["build"]
+	secondLease := e.Leases[0]
+	d.leaseMu.Unlock()
+	if secondGrant == nil {
+		t.Fatal("the second grant must be unused before admission")
+	}
 	d.leasesAdmitted(second, false)
 	refuseTurn(d, second)
 	d.leasesRefused(second, refusedWords)
 	if got := holdersOf(d, "build"); len(got) != 1 || got[0] != second {
 		t.Fatalf("holders %v, want the second to keep a lease it used", got)
+	}
+
+	// A failed wake for that grant can arrive after another turn used it.
+	d.passOnFailedWake(secondLease, secondGrant, "wake refused")
+	if got := holdersOf(d, "build"); len(got) != 1 || got[0] != second {
+		t.Fatalf("holders %v, want the second to keep its used lease after the failed wake", got)
 	}
 }
