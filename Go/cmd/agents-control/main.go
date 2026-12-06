@@ -48,6 +48,8 @@
 //	                            which the page's MCP Apps views are drawn (#1484), when
 //	                            --views-url is not given; none draws no views there
 //	AGENTS_CONTROL_URL          the one address clients and hosts are given
+//	                            (with --home and none: a Mac's <name>.local, a Linux
+//	                            machine's own IP address, #7494)
 //	AGENTS_CONTROL_KEY_FILE     the control plane's private key, raw, 0600 (made if missing)
 //	AGENTS_CONTROL_KEY          or the key itself, base64url
 //	AGENTS_CONTROL_KMS          or sealed in the store by a keeper, never on the disk in clear
@@ -604,7 +606,7 @@ func serveAddress() (string, *url.URL, int) {
 	}
 	text := os.Getenv("AGENTS_CONTROL_URL")
 	if text == "" && home() != "" {
-		text = fmt.Sprintf("https://%s:%d", controlplane.LocalHostName(), homePort)
+		text = homeURL(homePort)
 	}
 	u, err := url.Parse(text)
 	if text == "" || err != nil || u.Hostname() == "" {
