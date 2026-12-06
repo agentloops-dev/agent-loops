@@ -142,11 +142,11 @@ struct BringingBackRow: View {
                 Spacer(minLength: 4)
                 if bringBack.state.problem != nil, bringBack.request != nil {
                     Button("Retry") { Task { await model.retryBringBack(bringBack) } }
-                        .buttonStyle(.link)
+                        .buttonStyle(.paper)
                         .appText(.fine)
                 }
                 Button { model.putAwayBringBack(bringBack) } label: { Image(icon: "xmark") }
-                    .buttonStyle(.plain)
+                    .paperIconButton()
                     .foregroundStyle(.secondary)
                     .help("Put away")
                     .accessibilityLabel("Put away")

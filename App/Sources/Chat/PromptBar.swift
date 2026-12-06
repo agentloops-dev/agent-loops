@@ -1055,14 +1055,10 @@ struct PromptBar: View {
                     .glyph(size: 8, weight: .semibold)
                     .foregroundStyle(.secondary)
             }
-            .padding(.horizontal, 10)
-            .padding(.vertical, 4)
-            .contentShape(Capsule())
         }
-        .buttonStyle(.plain)
+        .buttonStyle(.paper)
         .appText(.fine)
         .fixedSize()
-        .paperRaised(in: .capsule)
         .help("Folders and connectors this agent may reach")
     }
 

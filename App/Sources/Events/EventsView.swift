@@ -175,7 +175,7 @@ struct EventsView: View {
                         if model.work.moreEventsAnywhere {
                             Button("Show more") { Task { await loadOlder(filter) } }
                                 .disabled(readingOlder)
-                                .buttonStyle(.plain)
+                                .paperLink()
                                 .appText(.fine)
                                 .foregroundStyle(.secondary)
                                 .padding(.top, 20)
@@ -197,7 +197,7 @@ struct EventsView: View {
                         Button("\(newCount) new") {
                             withAnimation(ResponseMotion.response) { proxy.scrollTo(Self.top, anchor: .top) }
                         }
-                        .buttonStyle(.plain)
+                        .buttonStyle(.paper)
                         .appText(.fine)
                         .padding(.horizontal, 12)
                         .padding(.vertical, 5)
@@ -261,7 +261,7 @@ struct EventsView: View {
                 .padding(.horizontal, 14)
                 .background { if picked == event.position { PaperSelectionRow(inset: Paper.Space.xs) } }
         }
-        .buttonStyle(.plain)
+        .paperRowButton()
         .contextMenu {
             if let ref = event.ref {
                 Button("Copy Ref") { EventsView.copy(ref) }
@@ -321,7 +321,7 @@ struct EventsView: View {
                     .paperRaised(in: Capsule())
                     .contentShape(Capsule())
             }
-            .buttonStyle(.plain)
+            .paperRowButton()
         }
     }
 
@@ -452,14 +452,14 @@ private struct WaitingNow: View {
                             .frame(maxWidth: .infinity, alignment: .leading)
                             .contentShape(Rectangle())
                         }
-                        .buttonStyle(.plain)
+                        .paperRowButton()
                         if agent.status.cancellable {
                             Button {
                                 Task { await model.cancelWait(of: agent.agentID) }
                             } label: {
                                 Image(icon: "xmark").glyph(.caption) // decorative glyph
                             }
-                            .buttonStyle(.plain)
+                            .paperIconButton()
                             .foregroundStyle(.secondary)
                             .help("End this wait. Nothing will start the agent again for it.")
                         }

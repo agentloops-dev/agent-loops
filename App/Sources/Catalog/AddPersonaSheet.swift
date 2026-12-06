@@ -248,7 +248,7 @@ struct PersonaPreviewView: View {
 
     var body: some View {
         PaperSheet(title: preview.persona.name) {
-            Button("‹ Results", action: back).buttonStyle(.link)
+            Button("‹ Results", action: back).paperLink()
             HStack(alignment: .top, spacing: 14) {
                 ScrollView {
                     VStack(alignment: .leading, spacing: 10) {

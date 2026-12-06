@@ -151,7 +151,7 @@ struct AddMCPSheet: View {
             .frame(maxWidth: .infinity, alignment: .leading)
             .background(Paper.raised, in: RoundedRectangle(cornerRadius: Paper.Radius.control))
         }
-        .buttonStyle(.plain)
+        .paperRowButton()
         .disabled(opening?.id == result.id)
     }
 

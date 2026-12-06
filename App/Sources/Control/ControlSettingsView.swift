@@ -167,7 +167,7 @@ struct ControlOverviewPage: View {
                     Divider()
                     ControlRow(dot: .attention, title: "This Mac as a machine",
                                detail: "It is not running, so it has not joined. Settings ▸ Machines ▸ This Mac says why, and Repair there starts it again.") {
-                        Button("Show") { model.settingsPaneAsked = .machines }.buttonStyle(.link)
+                        Button("Show") { model.settingsPaneAsked = .machines }.paperLink()
                     }
                 }
             }
@@ -197,7 +197,7 @@ struct ControlOverviewPage: View {
                            title: count(control.clients.count, "client"),
                            detail: control.clients.map { $0.id == control.status?.you ? "This window" : $0.name }
                                .joined(separator: ", ")) {
-                    Button("Show") { model.settingsPaneAsked = .clients }.buttonStyle(.link)
+                    Button("Show") { model.settingsPaneAsked = .clients }.paperLink()
                 }
             }
         }

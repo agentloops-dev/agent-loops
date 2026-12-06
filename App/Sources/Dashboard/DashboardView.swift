@@ -127,7 +127,7 @@ struct DashboardView: View {
                     .overlay(RoundedRectangle(cornerRadius: Paper.Radius.control).strokeBorder(Paper.rule))
                     .contentShape(Rectangle())
                 }
-                .buttonStyle(.plain)
+                .paperRowButton()
                 .appText(.supporting)
                 .help(only == section ? "Show every section" : "Show only \(section.title)")
             }
@@ -293,7 +293,7 @@ private struct DashboardEpicCard: View {
             .overlay(RoundedRectangle(cornerRadius: Paper.Radius.card).strokeBorder(Paper.rule))
             .contentShape(Rectangle())
         }
-        .buttonStyle(.plain)
+        .paperRowButton()
         .help("Open epic #\(epic.number)")
     }
 }
@@ -381,11 +381,11 @@ private struct DashboardRow: View {
         // With Work off (#6572) an item has no page to open.
         if model.flags.isOn(.work), let node = item.node {
             Button { open(node) } label: { Text(item.title).lineLimit(1) }
-                .buttonStyle(.plain)
+                .paperRowButton()
                 .help("Open \(item.refText ?? item.title) in Work")
         } else if item.subject == .session, let session = item.sessions.first {
             Button { model.openSessionFromDashboard(session.agent.id, ownWindow: showMainWindow != nil, opening: openWindow) } label: { Text(item.title).lineLimit(1) }
-                .buttonStyle(.plain)
+                .paperRowButton()
                 .help("Open its chat")
         } else {
             Text(item.title).lineLimit(1)
@@ -416,7 +416,7 @@ private struct DashboardPullChip: View {
         .background(Paper.well, in: RoundedRectangle(cornerRadius: Paper.Radius.control))
         if model.flags.isOn(.work), let node = pr.node {
             Button { open(node) } label: { chip }
-                .buttonStyle(.plain)
+                .paperRowButton()
                 .help(help)
         } else {
             chip.help(help)
@@ -471,7 +471,7 @@ private struct DashboardSessionLine: View {
             .appText(.fine)
             .contentShape(Rectangle())
         }
-        .buttonStyle(.plain)
+        .paperRowButton()
         .padding(.leading, 24)
         .help("Open its chat")
     }
@@ -685,7 +685,7 @@ private struct DashboardRowActions: View {
         Button(action: run) {
             Image(icon: icon).frame(width: 22, height: 22).contentShape(Rectangle())
         }
-        .buttonStyle(.plain)
+        .paperIconButton()
         .help(help)
         .accessibilityLabel(name)
     }
@@ -773,7 +773,7 @@ private struct DashboardPeek: View {
                 }
                 .buttonStyle(.paper)
                 Button(action: close) { Image(icon: "xmark").frame(width: 22, height: 22) }
-                    .buttonStyle(.plain)
+                    .paperIconButton()
                     .help("Close the drawer")
                     .accessibilityLabel("Close")
             }

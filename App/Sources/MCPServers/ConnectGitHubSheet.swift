@@ -106,7 +106,7 @@ struct ConnectGitHubSheet: View {
                     .onSubmit { Task { await connectWithToken() } }
             }
             Button(Tokens.newTokenButton) { open(Tokens.newTokenURL) }
-                .buttonStyle(.link).appText(.fine)
+                .paperLink().appText(.fine)
         }
         .disabled(isBusy)
     }
@@ -140,7 +140,7 @@ struct ConnectGitHubSheet: View {
                         .fixedSize(horizontal: false, vertical: true)
                 }
                 Button("Open github.com Again") { open(flow.verificationURL) }
-                    .buttonStyle(.link).appText(.fine)
+                    .paperLink().appText(.fine)
             }
             .padding(12)
             .frame(maxWidth: .infinity, alignment: .leading)

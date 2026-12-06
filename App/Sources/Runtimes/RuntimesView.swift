@@ -44,7 +44,7 @@ struct RuntimesView: View {
                     Spacer(minLength: 16)
                     if let readAt { LastUpdateText(read: readAt) }
                     Button("Refresh") { Task { await reload() } }
-                        .buttonStyle(.link)
+                        .buttonStyle(.paper)
                         .disabled(refreshing)
                         .help("Read the runtimes again")
                 }
@@ -152,7 +152,7 @@ struct RuntimesView: View {
                     Spacer()
                     if detailed {
                         Button(open.wrappedValue ? "Hide Details" : "Details") { open.wrappedValue.toggle() }
-                            .buttonStyle(.link)
+                            .paperLink()
                             .appText(.fine)
                     }
                 }

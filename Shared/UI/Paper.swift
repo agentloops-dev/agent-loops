@@ -491,6 +491,23 @@ extension ButtonStyle where Self == PaperProminentButtonStyle<RoundedRectangle> 
 }
 
 extension View {
+    /// Keep the row label's hit area and selection treatment when a Button opens the row.
+    func paperRowButton() -> some View {
+        buttonStyle(.plain)
+    }
+
+    #if os(macOS)
+    /// An inline link with a local action, such as opening a pane or showing more rows.
+    func paperLink() -> some View {
+        buttonStyle(.link)
+    }
+
+    /// An icon control keeps its own label, hit area and accessibility modifiers.
+    func paperIconButton(_ appearance: PaperIconButton = .plain) -> some View {
+        modifier(appearance)
+    }
+    #endif
+
     /// For buttons that share one Form or List row (#2065). On iOS a tap anywhere in a row with
     /// automatic-style buttons fires every one of them, so here each is borderless and takes only
     /// its own taps. A Mac row takes no taps, so its buttons stay as they are.
@@ -513,6 +530,22 @@ extension View {
         #endif
     }
 }
+
+#if os(macOS)
+enum PaperIconButton: ViewModifier {
+    case plain
+    case borderless
+
+    func body(content: Content) -> some View {
+        switch self {
+        case .plain:
+            content.buttonStyle(.plain)
+        case .borderless:
+            content.buttonStyle(.borderless)
+        }
+    }
+}
+#endif
 
 /// A picked sidebar row (Paper v2, #4977, #4993): the selection grey with a 3px bar in the
 /// accent at its leading edge, inset as the system's sidebar selection is. The row's text

@@ -107,7 +107,7 @@ struct ConnectAzureDevOpsSheet: View {
                         .onSubmit { Task { await connectWithToken() } }
                 }
                 Button(Words.newTokenButton) { open(Words.newTokenURL(organization)) }
-                    .buttonStyle(.link).appText(.fine)
+                    .paperLink().appText(.fine)
             }
         }
         .disabled(isBusy)
@@ -142,7 +142,7 @@ struct ConnectAzureDevOpsSheet: View {
                         .fixedSize(horizontal: false, vertical: true)
                 }
                 Button(Words.openAgain) { open(flow.verificationURL) }
-                    .buttonStyle(.link).appText(.fine)
+                    .paperLink().appText(.fine)
             }
             .padding(12)
             .frame(maxWidth: .infinity, alignment: .leading)

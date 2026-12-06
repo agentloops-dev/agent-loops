@@ -422,7 +422,7 @@ struct AddProviderSheet: View {
                     Section(group.rawValue) {
                         ForEach(group.kinds) { each in
                             Button { choose(each) } label: { kindRow(each) }
-                                .buttonStyle(.plain)
+                                .paperRowButton()
                                 .accessibilityLabel(each.title)
                                 .accessibilityHint(each.summary)
                         }
@@ -714,7 +714,7 @@ struct AddProviderSheet: View {
                         } label: {
                             Image(icon: "minus.circle")
                         }
-                        .buttonStyle(.borderless)
+                        .paperIconButton(.borderless)
                         .accessibilityLabel("Remove \(secret.name.isEmpty ? "this secret" : secret.name)")
                     }
                 }
@@ -1099,7 +1099,7 @@ struct LinkWorkspaceSheet: View {
             }
             .contentShape(Rectangle())
         }
-        .buttonStyle(.plain)
+        .paperRowButton()
         .disabled(other != nil)
         .accessibilityAddTraits(selected ? .isSelected : [])
         .padding(.leading, 12)

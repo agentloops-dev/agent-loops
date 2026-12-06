@@ -179,7 +179,7 @@ struct MachinesListPage: View {
             }
             if choice.narrowed {
                 Button("Clear Filters") { choice = choice.cleared }
-                    .buttonStyle(.link)
+                    .buttonStyle(.paper)
             }
         }
     }
@@ -247,7 +247,7 @@ struct MachinesListPage: View {
             .disabled(working || actions.delete.isEmpty)
             .buttonStyle(.paper)
             Button("Clear Selection") { picked = [] }
-                .buttonStyle(.link)
+                .buttonStyle(.paper)
             Spacer()
         }
         .accessibilityElement(children: .contain)
@@ -343,7 +343,7 @@ struct MachinesListPage: View {
                 Button(MachineListChoice.showMoreWords(shown: rows.count, total: total)) {
                     Task { await read(choice, cursor: next) }
                 }
-                .buttonStyle(.link)
+                .paperLink()
                 .disabled(loading)
             }
         }

@@ -144,7 +144,7 @@ struct AddMCPByHandPane: View {
                         } label: {
                             Image(icon: "minus.circle")
                         }
-                        .buttonStyle(.plain)
+                        .paperIconButton()
                         .accessibilityLabel("Remove \(row.name.isEmpty ? (header ? "header" : "variable") : row.name)")
                     }
                     if row.secret, !row.name.isEmpty {

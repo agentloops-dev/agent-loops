@@ -48,7 +48,7 @@ struct RuntimeAccountsSection: View {
                             .buttonStyle(.paper)
                     }
                     Button("Remove…") { removing = account }
-                        .buttonStyle(.plain)
+                        .buttonStyle(.paper)
                         .appText(.fine)
                         .foregroundStyle(.secondary)
                 }

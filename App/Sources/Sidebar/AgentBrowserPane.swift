@@ -87,7 +87,7 @@ struct AgentBrowserPane: View {
             } label: {
                 Text(browser.state.holderTitle ?? "Another session").truncationMode(.middle)
             }
-            .buttonStyle(.link)
+            .paperLink()
             .help("Go to this session")
             Text("is using the browser")
                 .foregroundStyle(.secondary)
@@ -103,15 +103,15 @@ struct AgentBrowserPane: View {
     private var bar: some View {
         HStack(spacing: 6) {
             Button { Task { await browser.navigate(.back) } } label: { Image(icon: "chevron.left") }
-                .buttonStyle(.borderless)
+                .paperIconButton(.borderless)
                 .disabled(!running)
                 .help("Back")
             Button { Task { await browser.navigate(.forward) } } label: { Image(icon: "chevron.right") }
-                .buttonStyle(.borderless)
+                .paperIconButton(.borderless)
                 .disabled(!running)
                 .help("Forward")
             Button { Task { await browser.navigate(.reload) } } label: { Image(icon: "arrow.clockwise") }
-                .buttonStyle(.borderless)
+                .paperIconButton(.borderless)
                 .disabled(!running)
                 .help("Reload")
             TextField("Address", text: $typed)

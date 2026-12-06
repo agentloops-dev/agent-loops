@@ -350,7 +350,7 @@ private struct MessagesListPane: View {
                     }
                     ForEach(rows) { row in
                         Button { open(row) } label: { ConversationRow(row: row) }
-                            .buttonStyle(.plain)
+                            .paperRowButton()
                             .contextMenu { ConversationWindowButton(row: row, list: list) }
                     }
                     if let problem = list.moreProblem {

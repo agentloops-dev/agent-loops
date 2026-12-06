@@ -107,7 +107,7 @@ struct ConnectJiraSheet: View {
                     .onSubmit { Task { await connectWithToken() } }
             }
             Button(Words.newTokenButton) { open(Words.newTokenURL) }
-                .buttonStyle(.link).appText(.fine)
+                .paperLink().appText(.fine)
         }
         .disabled(isBusy)
     }
@@ -121,7 +121,7 @@ struct ConnectJiraSheet: View {
             }
             Text(Words.proof(c)).appText(.fine).fixedSize(horizontal: false, vertical: true)
             if let address = c.newest?.url {
-                Button("Open in Jira") { open(address) }.buttonStyle(.link).appText(.fine)
+                Button("Open in Jira") { open(address) }.paperLink().appText(.fine)
             }
         }
         .padding(12)

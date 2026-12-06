@@ -108,7 +108,7 @@ struct AddMachineSheet: View {
             }
             .contentShape(Rectangle())
         }
-        .buttonStyle(.plain)
+        .paperRowButton()
         .accessibilityAddTraits(way == each ? [.isButton, .isSelected] : .isButton)
     }
 
@@ -132,7 +132,7 @@ struct AddMachineSheet: View {
                 }
                 .fixedSize()
                 if control.isAdmin {
-                    Button(Words.addProvider) { step = .addProvider }.buttonStyle(.link)
+                    Button(Words.addProvider) { step = .addProvider }.paperLink()
                 }
             }
             existing

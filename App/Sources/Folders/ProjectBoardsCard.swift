@@ -65,7 +65,7 @@ struct ProjectBoardsCard: View {
             Spacer(minLength: 8)
             if read?.mayChange == true {
                 Button(ProjectBoardWords.remove) { save(boards.filter { $0.url != board.url }) }
-                    .buttonStyle(.link).appText(.fine)
+                    .buttonStyle(.paper).appText(.fine)
                     .disabled(isAsking)
             }
         }

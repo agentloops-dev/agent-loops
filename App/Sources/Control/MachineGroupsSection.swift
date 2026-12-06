@@ -45,7 +45,7 @@ struct MachineGroupRows: View {
                 }
                 .contentShape(Rectangle())
             }
-            .buttonStyle(.plain)
+            .paperRowButton()
             .accessibilityHint("Opens the machine group")
         }
     }
@@ -93,7 +93,7 @@ struct MachineGroupPage: View {
             Button { close() } label: {
                 Label("\(ControlPage.providers.title) / \(providerName)", icon: "chevron.left")
             }
-            .buttonStyle(.link)
+            .paperLink()
             .appText(.supporting)
             if let group {
                 content(group)
@@ -221,7 +221,7 @@ struct MachineGroupPage: View {
             if groups.cache.next[id] != nil {
                 Divider()
                 Button("Show More") { Task { await groups.more(id) } }
-                    .buttonStyle(.link)
+                    .paperLink()
                     .padding(12)
             }
         }

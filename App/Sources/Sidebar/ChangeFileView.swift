@@ -202,7 +202,7 @@ struct ChangeFileView: View {
             .accessibilityLabel("Next change")
             .disabled(current == stops.count - 1)
         }
-        .buttonStyle(.borderless)
+        .paperIconButton(.borderless)
     }
 
     private func go(to row: Int) {
@@ -219,7 +219,7 @@ struct ChangeFileView: View {
             } label: {
                 Image(icon: "chevron.left")
             }
-            .buttonStyle(.borderless)
+            .paperIconButton(.borderless)
             .help("All changed files")
             .accessibilityLabel("All changed files")
 
@@ -247,7 +247,7 @@ struct ChangeFileView: View {
             }
             if file?.state != .deleted {
                 Button("Open in Files") { openInFiles() }
-                    .buttonStyle(.borderless)
+                    .buttonStyle(.paper)
                     .appText(.fine)
             }
         }

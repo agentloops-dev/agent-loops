@@ -306,7 +306,7 @@ private struct FolderWindowSidebar: View {
                 } label: {
                     Label(ProjectSettingsWords.menuItem, icon: "gearshape")
                 }
-                .buttonStyle(.plain)
+                .buttonStyle(.paper)
                 .foregroundStyle(.secondary)
                 Spacer()
             }

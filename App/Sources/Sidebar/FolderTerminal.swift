@@ -148,7 +148,7 @@ struct FolderTerminalPanel: View {
             } label: {
                 Image(icon: "chevron.down")
             }
-            .buttonStyle(.borderless)
+            .paperIconButton(.borderless)
             .help("Hide the folder’s shells (⌃`). They keep running.")
         }
         .padding(.leading, 10)

@@ -178,13 +178,13 @@ struct ConnectorSetupView: View {
                         model.settingsPaneAsked = .connectors
                         openSettings()
                     }
-                        .buttonStyle(.link).appText(.fine)
+                        .paperLink().appText(.fine)
                 }
                 if setup.installed == false, let repository = setup.repository {
                     HStack(spacing: 6) {
                         FieldNote(tone: .attention, text: ConnectorSetupWords.notInstalled(repository)).fixedSize()
                         Button("Install on github.com") { open(setup.installURL ?? ConnectorSetupWords.installURL) }
-                            .buttonStyle(.link).appText(.fine)
+                            .paperLink().appText(.fine)
                     }
                 }
             }
@@ -262,7 +262,7 @@ struct ConnectorSetupView: View {
                         Button(workflow.name + (index < events.workflows.count - 1 ? "," : ".")) {
                             model.sidebarItem = .workflow(folder.folder.path + "/" + workflow.id, in: folder)
                         }
-                        .buttonStyle(.link).appText(.fine)
+                        .paperLink().appText(.fine)
                     }
                 }
             }
@@ -404,7 +404,7 @@ private struct SlotCard: View {
                     .foregroundStyle(.secondary).textCase(.uppercase)
                 Spacer(minLength: 4)
                 if canChange {
-                    Button("Change\u{2026}", action: change).buttonStyle(.link).appText(.fine)
+                    Button("Change\u{2026}", action: change).paperLink().appText(.fine)
                         .accessibilityIdentifier("change-\(slot.slot.rawValue)")
                 }
             }
@@ -452,7 +452,7 @@ private struct SlotCard: View {
                 Text(ConnectorSetupWords.proofLead(slot.slot) + ":").foregroundStyle(.secondary)
                 if let number = proof.number {
                     if let url = proof.url {
-                        Button("#\(number)") { act(.open(url)) }.buttonStyle(.link)
+                        Button("#\(number)") { act(.open(url)) }.paperLink()
                     } else {
                         Text("#\(number)")
                     }
@@ -472,19 +472,19 @@ private struct SlotCard: View {
     }
 
     @ViewBuilder private var actions: some View {
-        let skip = Button("Skip") { act(.skip(slot.slot)) }.buttonStyle(.link).foregroundStyle(.secondary)
+        let skip = Button("Skip") { act(.skip(slot.slot)) }.paperLink().foregroundStyle(.secondary)
         HStack(spacing: 10) {
             switch slot.state {
             case .notConnected:
                 if slot.slot == .tasks {
-                    Button("Use Linear instead\u{2026}") { act(.linear) }.buttonStyle(.link)
+                    Button("Use Linear instead\u{2026}") { act(.linear) }.paperLink()
                 }
                 if !slot.isFromProject { skip }
             case .noRemote:
                 if slot.slot == .tasks {
                     Button("Linear\u{2026}") { act(.linear) }.buttonStyle(.paper)
                     Button("Jira\u{2026}") { act(.jira) }.buttonStyle(.paper)
-                    Button("From a catalogue\u{2026}") { act(.catalogue) }.buttonStyle(.link)
+                    Button("From a catalogue\u{2026}") { act(.catalogue) }.paperLink()
                 }
                 if !slot.isFromProject { skip }
             case .failed:
@@ -497,9 +497,9 @@ private struct SlotCard: View {
                 // None, with no connector yet (#1787): the ways to add one.
                 Button("Slack\u{2026}") { act(.search(ConnectorSetupWords.Messaging.slackSearch)) }.buttonStyle(.paper)
                 Button("Email\u{2026}") { act(.email) }.buttonStyle(.paper)
-                Button("From a catalogue\u{2026}") { act(.catalogue) }.buttonStyle(.link)
+                Button("From a catalogue\u{2026}") { act(.catalogue) }.paperLink()
             case .skipped where !slot.isFromProject:
-                Button("Set Up") { act(.setUp(slot.slot)) }.buttonStyle(.link)
+                Button("Set Up") { act(.setUp(slot.slot)) }.buttonStyle(.paper)
             case .skipped:
                 EmptyView()
             case .read, .notRead:
@@ -595,7 +595,7 @@ private struct SlotChange: View {
                         .overlay(RoundedRectangle(cornerRadius: Paper.Radius.control)
                             .strokeBorder(choice.chosen ? Paper.accent : Paper.rule, lineWidth: choice.chosen ? 2 : 1))
                     }
-                    .buttonStyle(.plain)
+                    .paperRowButton()
                     .accessibilityAddTraits(choice.chosen ? .isSelected : [])
                 }
             }
@@ -762,7 +762,7 @@ private struct CodespacesSheet: View {
                     Button(isRunning(codespace) ? "Stop" : (isStarting(codespace) ? "Starting…" : "Start")) {
                         startOrStop(codespace)
                     }
-                    .buttonStyle(.link).disabled(working || isStarting(codespace))
+                    .buttonStyle(.paper).disabled(working || isStarting(codespace))
                     Button(isRunning(codespace) ? "Connect over SSH" : "Start to connect") { connectOrStart(codespace) }
                         .buttonStyle(.paper).disabled(working || isStarting(codespace))
                 }
@@ -778,7 +778,7 @@ private struct CodespacesSheet: View {
             }
         } actions: {
             if working { ProgressView().controlSize(.small) }
-            Button("Refresh") { Task { await refresh() } }.buttonStyle(.link).disabled(working)
+            Button("Refresh") { Task { await refresh() } }.buttonStyle(.paper).disabled(working)
             Button("Done", action: onClose).buttonStyle(.paper).keyboardShortcut(.cancelAction)
         }
         .frame(width: Paper.SheetWidth.wide)

@@ -436,7 +436,7 @@ struct MoveUnderLeadSheet: View {
             .contentShape(Rectangle())
             .background(picked == option.placement ? Paper.wash : .clear, in: .rect(cornerRadius: Paper.Radius.control))
         }
-        .buttonStyle(.plain)
+        .paperRowButton()
         .disabled(option.refused)
         .opacity(option.refused ? 0.5 : 1)
         .id(option.id)

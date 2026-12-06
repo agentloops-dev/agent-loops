@@ -117,7 +117,7 @@ struct YourConnectionsView: View {
                 Button("Connect Again\u{2026}") { again = c; connecting = c.provider }.buttonStyle(.paper).appText(.fine)
             } else if c.provider == .github {
                 Button("Repositories on github.com") { open(ConnectorSetupWords.installationsURL) }
-                    .buttonStyle(.link).appText(.fine)
+                    .paperLink().appText(.fine)
             }
             Button("Disconnect") { disconnecting = c }
                 .buttonStyle(.paper).appText(.fine).tinted(.failure)

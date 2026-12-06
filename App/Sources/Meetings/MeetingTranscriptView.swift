@@ -211,7 +211,7 @@ private struct SpeakerName: View {
             } label: {
                 label
             }
-            .buttonStyle(.plain)
+            .paperRowButton()
             .help(MeetingLines.namingTitle(speaker))
             .popover(isPresented: $naming, arrowEdge: .trailing) {
                 SpeakerNamePopover(title: MeetingLines.namingTitle(speaker), name: speaker.name ?? "") { name in

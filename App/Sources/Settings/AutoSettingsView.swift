@@ -315,7 +315,7 @@ private struct MappingCell: View {
                     Text(cell.words).lineLimit(1)
                 }
                 .menuStyle(.button)
-                .buttonStyle(.plain)
+                .buttonStyle(.paper)
                 .fixedSize()
                 .accessibilityLabel("\(PromptWords.runtimeName(runtimeID)), \(LevelWords.level(field, level))")
                 .accessibilityValue(cell.words)

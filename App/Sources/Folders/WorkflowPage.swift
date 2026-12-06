@@ -418,7 +418,7 @@ struct WorkflowPage: View {
                         Image(icon: "arrow.right")
                     }
                 }
-                .buttonStyle(.link)
+                .paperLink()
                 .appText(.fine)
             }
         }
@@ -873,7 +873,7 @@ struct WorkflowPage: View {
                     Image(icon: "arrow.right")
                 }
             }
-            .buttonStyle(.link)
+            .paperLink()
             .appText(.fine)
             .lineLimit(1)
         } else {
@@ -1209,7 +1209,7 @@ struct WorkflowPage: View {
                         .contentShape(RoundedRectangle(cornerRadius: Paper.Radius.card))
                         .paperRow()
                 }
-                .buttonStyle(.plain)
+                .paperRowButton()
             }
             if started.count > shownRuns {
                 Button("Show more (\(started.count - shownRuns) more)") {
