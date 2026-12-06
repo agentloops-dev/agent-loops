@@ -33,3 +33,19 @@ test("limits: the day's token limit is reached on the same word as the money", (
   assert.ok(!l.dayTokenLimitReached({ limits: { dailyTokens: 100 }, tokensToday: 99, today: {}, day: "" }));
   assert.ok(!l.dayTokenLimitReached({ limits: {}, tokensToday: 1e9, today: {}, day: "" }));
 });
+
+test("limits: a budget covers its projects, every turn, or turns in no project; the stopping one and the most used are named (#5523)", () => {
+  const shop = { budget: "project:shop:month", state: "warning", percent: 82, words: "w", line: "82%", until: 0, projects: ["shop"] };
+  const centre = { budget: "centre:p:day", state: "reached", percent: 120, words: "Stopped", line: "used", until: 0, stopped: true, projects: ["docs"], noProject: true };
+  const org = { budget: "org:month", state: "warning", percent: 90, words: "o", line: "90%", until: 0, all: true };
+  const costs = { limits: {}, today: {}, day: "2026-12-05", tokensToday: 0, budgets: [shop, centre] };
+  assert.ok(l.budgetCovers(shop, "shop") && !l.budgetCovers(shop, "docs") && !l.budgetCovers(shop, undefined));
+  assert.ok(l.budgetCovers(centre, undefined) && l.budgetCovers(org, "anything"));
+  assert.equal(l.budgetStopping(costs, "shop"), undefined);
+  assert.equal(l.budgetStopping(costs, "docs"), centre);
+  assert.equal(l.budgetStopping(costs, undefined), centre);
+  assert.equal(l.budgetNotice(costs, "shop"), shop);
+  assert.equal(l.budgetNotice({ ...costs, budgets: [shop, org] }, "shop"), org, "the most used");
+  assert.equal(l.budgetNotice({ ...costs, budgets: [org, centre] }, "docs"), centre, "a stop first");
+  assert.equal(l.budgetNotice({ limits: {}, today: {}, day: "", tokensToday: 0 }, "shop"), undefined, "a host before #5523");
+});

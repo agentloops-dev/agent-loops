@@ -3103,3 +3103,39 @@ func errorWords(err error) string {
 func trimSpaces(s string) string {
 	return strings.TrimFunc(s, func(r rune) bool { return r == '\t' || unicode.Is(unicode.Zs, r) })
 }
+
+// PricedMachine is a listed workspace with a structured list price that is linked to a
+// machine (#5525): what the control plane banks as compute spend each hour.
+type PricedMachine struct {
+	Provider, Workspace, Host string
+	Price                     MachinePrice
+	Running                   bool
+}
+
+// Priced is every linked workspace whose provider's last list was good and gave it a
+// price, by host.
+func (p *Providers) Priced() []PricedMachine {
+	linked := map[string]string{}
+	for _, h := range p.records.Hosts() {
+		if link := LinkOf(&h); link != nil {
+			linked[link.Provider+"/"+link.Workspace] = h.ID
+		}
+	}
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	var out []PricedMachine
+	for id, l := range p.listed {
+		if !l.current || l.listedAt == nil {
+			continue
+		}
+		for _, w := range l.workspaces {
+			host := linked[id+"/"+w.ID]
+			if w.Price == nil || host == "" {
+				continue
+			}
+			out = append(out, PricedMachine{Provider: id, Workspace: w.ID, Host: host, Price: *w.Price, Running: w.State == "running"})
+		}
+	}
+	sort.Slice(out, func(i, j int) bool { return out[i].Host < out[j].Host })
+	return out
+}

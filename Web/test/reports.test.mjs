@@ -243,3 +243,19 @@ test("a group's line marks Estimated, Seat spread and Not priced", () => {
   assert.match(note, /Not priced/);
   assert.equal(r.basisNote(r.reportTotals([row({ cost: { USD: 1 } })], "runtime").total), "");
 });
+
+// #5525: total spend is AI plus Compute, a machine's hours at its provider's list price.
+test("a group's line splits its cost into AI and Compute", () => {
+  const compute = (usd, method = "direct") => row({ runtime: "", cost: { USD: usd }, charge: { project: "p", method, kind: "compute" } });
+  const t = r.reportTotals([row({ cost: { USD: 3 } }), compute(1.5), compute(0.5, "idle")], "person");
+  assert.equal(t.total.compute.USD, 2);
+  assert.match(r.line(t.total), /^\$5\.00 · AI \$3\.00 · Compute \$2\.00 · /);
+  assert.doesNotMatch(r.line(t.total, "tokens"), /Compute/);
+  assert.match(r.basisNote(t.total), /provider’s list price/);
+  const byRuntime = r.reportTotals([row({ cost: { USD: 3 } }), compute(1.5)], "runtime");
+  assert.deepEqual(byRuntime.groups.map((g) => g.name), ["claude", "Compute"]);
+  // With no machine priced, the line is as before.
+  const none = r.reportTotals([row({ cost: { USD: 3 } })], "person");
+  assert.deepEqual(r.kindParts(none.total), []);
+  assert.equal(r.basisNote(none.total), "");
+});

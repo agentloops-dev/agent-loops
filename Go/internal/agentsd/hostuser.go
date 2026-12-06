@@ -81,6 +81,8 @@ func (d *Daemon) toldHostUser(params json.RawMessage) {
 		// Which workflows run here may have changed.
 		d.tellEveryWorkflow()
 	}
+	// The budgets at a warning or reached (#5523): a notice for each new crossing.
+	d.noteBudgetNotices()
 }
 
 // keepHostUser writes host-user.json. The bots' names and the labels are the parts that grow: one

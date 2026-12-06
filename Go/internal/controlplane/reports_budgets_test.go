@@ -103,6 +103,10 @@ func TestBudgets(t *testing.T) {
 		t.Fatalf("%+v", stop)
 	}
 
+	// The notices (#5523): the shop's budget reached and stopped, docs' at a warning (88%); the
+	// organisation's and Platform's are under, so not said.
+	expectShopAndDocsNotices(t, u.BudgetNotices, shop.ID, docs.ID)
+
 	usage := func(s *controllink.Session, scope wire.ReportScope) []wire.BudgetStatus {
 		t.Helper()
 		var r wire.UsageReport
@@ -151,6 +155,9 @@ func TestBudgets(t *testing.T) {
 		u, _ := users.of(host)
 		return len(u.BudgetStops) == 1 && slices.Equal(u.BudgetStops[0].Projects, []string{shop.ID}) && u.BudgetStops[0].NoProject == nil
 	}, "told Platform's projects are stopped")
+	// Bea holds Platform: the refusal and the notice name her.
+	u, _ = users.of(host)
+	expectHolderNamed(t, u, "centre:platform:day", "Bea")
 	call(t, admin, "", "reports/setCostCentres", wire.CostCentres{
 		Centres: []wire.CostCentre{{ID: "platform", Name: "Platform", Holders: []string{bea.id}}},
 		Rules: []wire.CostCentreRule{{From: today, Match: wire.CostCentreMatchProject, Value: shop.ID, Centre: "platform"},
@@ -159,6 +166,30 @@ func TestBudgets(t *testing.T) {
 		u, _ := users.of(host)
 		return len(u.BudgetStops) == 1 && len(u.BudgetStops[0].Projects) == 2 && u.BudgetStops[0].NoProject != nil && *u.BudgetStops[0].NoProject
 	}, "told Bea's own turns are stopped")
+}
+
+// expectShopAndDocsNotices checks the notices (#5523) when the shop's day budget is reached and
+// stopped (120%) and docs' month budget is at a warning (88%).
+func expectShopAndDocsNotices(t *testing.T, n []wire.BudgetNotice, shop, docs string) {
+	t.Helper()
+	if len(n) != 2 || n[0].Budget != "project:"+shop+":day" || n[0].State != wire.BudgetStateReached ||
+		n[0].Stopped == nil || !*n[0].Stopped || n[0].Percent != 120 || !slices.Equal(n[0].Projects, []string{shop}) ||
+		n[1].Budget != "project:"+docs+":month" || n[1].State != wire.BudgetStateWarning || n[1].Stopped != nil || n[1].Percent != 88 {
+		t.Fatalf("%+v", n)
+	}
+	if w := n[1].Words; !strings.HasPrefix(w, "The project Docs has used 88% of this month's budget of $9. It starts again on ") ||
+		!strings.HasSuffix(w, "It has no holder: an admin can raise it.") {
+		t.Fatal(w)
+	}
+}
+
+// expectHolderNamed checks that a Stop budget's refusal and its notice name its holder (#5523).
+func expectHolderNamed(t *testing.T, u wire.MachineUser, budget, holder string) {
+	t.Helper()
+	if len(u.BudgetStops) == 0 || !strings.HasSuffix(u.BudgetStops[0].Words, "Its holder is "+holder+".") ||
+		!slices.ContainsFunc(u.BudgetNotices, func(n wire.BudgetNotice) bool { return n.Budget == budget && deref(n.Holder) == holder }) {
+		t.Fatalf("%+v", u)
+	}
 }
 
 // A budget's state and the words a refused turn shows (#5522).
@@ -181,7 +212,21 @@ func TestBudgetStateAndWords(t *testing.T) {
 	}
 	b.Scope, b.Amount = wire.BudgetScopeCentre, 4000
 	st := wire.BudgetStatus{Budget: b, Name: "Platform", Until: wire.DateOf(until)}
-	if w := stopWords(st); w != "The cost centre Platform has used this month's budget of $4,000, so no new turn starts. It starts again on 1 January at 00:00 UTC." {
+	if w := stopWords(st, "Bea"); w != "The cost centre Platform has used this month's budget of $4,000, so no new turn starts. It starts again on 1 January at 00:00 UTC. Its holder is Bea." {
+		t.Fatal(w)
+	}
+	st.Spent, st.State = 3300, wire.BudgetStateWarning
+	if w := noticeWords(st, "Bea and Cal"); w != "The cost centre Platform has used 82% of this month's budget of $4,000. It starts again on 1 January at 00:00 UTC. Its holder is Bea and Cal." {
+		t.Fatal(w)
+	}
+	if w := noticeLine(st); w != "82% of this month's budget of $4,000 is used. It starts again on 1 January at 00:00 UTC." {
+		t.Fatal(w)
+	}
+	st.Spent, st.State, st.Stopped, st.Budget.Period = 4100, wire.BudgetStateReached, true, wire.BudgetPeriodDay
+	if w := noticeLine(st); w != "Today's budget of $4,000 is used: no new turn starts until 00:00 UTC." {
+		t.Fatal(w)
+	}
+	if w := andWords([]string{"Ann", "Bea", "Cal"}); w != "Ann, Bea and Cal" {
 		t.Fatal(w)
 	}
 	if w := moneyWords(1234567.5, "EUR"); w != "1,234,567.50 EUR" {

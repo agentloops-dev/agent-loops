@@ -3230,6 +3230,10 @@
         "cost": {
           "type": "string"
         },
+        "price": {
+          "$ref": "#/definitions/MachinePrice",
+          "description": "Its structured list price (#5525), beside the free-text cost: what the control plane banks as compute spend each hour. Absent when the provider gives none."
+        },
         "idleTimeoutMinutes": {
           "type": "integer",
           "description": "The provider stops it by itself after this many minutes with no use, as GitHub stops a codespace (#4803): the machine's page says so."
@@ -3449,6 +3453,30 @@
       "required": [
         "host"
       ],
+      "additionalProperties": false
+    },
+    "MachinePrice": {
+      "type": "object",
+      "description": "A machine's list price (#5525): amount in currency for each per, billed while it exists (also when off) or only while running. A list rate, not the invoice.",
+      "properties": {
+        "amount": {
+          "type": "number",
+          "description": "More than 0."
+        },
+        "currency": {
+          "type": "string",
+          "description": "ISO 4217, such as USD."
+        },
+        "per": {
+          "type": "string",
+          "enum": ["hour", "month"]
+        },
+        "while": {
+          "type": "string",
+          "enum": ["exists", "running"]
+        }
+      },
+      "required": ["amount", "currency", "per", "while"],
       "additionalProperties": false
     },
     "MachineProjects": {

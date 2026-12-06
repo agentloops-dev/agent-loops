@@ -187,6 +187,10 @@ func (rt *readTokens) serve(w http.ResponseWriter, r *http.Request) {
 		rt.serveDelivery(w, r, scope, t.Made.By.User, now)
 		return
 	}
+	if q.Get("report") == "charges" {
+		rt.serveCharges(w, r, scope, t.Made.By.User, now)
+		return
+	}
 	report, err := rt.s.scopedReport(r.Context(), period, scope, t.Made.By.User)
 	if err != nil {
 		status, words := http.StatusBadRequest, err.Error()

@@ -185,12 +185,17 @@ func (s *Service) monthSpentUSD(ctx context.Context, keep func(person string) bo
 
 // reportFrom is the rows under prefix from the period first on, oldest first.
 func (s *Service) reportFrom(ctx context.Context, prefix, first string, keep func(person string) bool) ([]wire.ReportRow, error) {
+	return s.reportBetween(ctx, prefix, first, "", keep)
+}
+
+// reportBetween reads periods from first up to, but excluding, end. An empty end is open.
+func (s *Service) reportBetween(ctx context.Context, prefix, first, end string, keep func(person string) bool) ([]wire.ReportRow, error) {
 	keys, err := s.cfg.Store.List(ctx, prefix)
 	if err != nil {
 		return nil, fail(storeUnavailable, "The reports could not be read: %v", err)
 	}
 	// The keys of the range and the people kept, then their objects, read once each.
-	read, meta := s.reportKeys(keys, prefix, first, keep)
+	read, meta := s.reportKeys(keys, prefix, first, end, keep)
 	objects, err := s.storeReads.read(ctx, s.cfg.Store, prefix, keys, read)
 	if err != nil {
 		return nil, fail(storeUnavailable, "The reports could not be read: %v", err)
@@ -221,7 +226,7 @@ type reportWanted struct {
 
 // reportKeys is the keys under prefix from the period first on whose people keep says, and
 // what each says.
-func (s *Service) reportKeys(keys []store.Key, prefix, first string, keep func(person string) bool) ([]store.Key, []reportWanted) {
+func (s *Service) reportKeys(keys []store.Key, prefix, first, end string, keep func(person string) bool) ([]store.Key, []reportWanted) {
 	hosts := map[string]records.MachineRecord{}
 	for _, h := range s.records.Hosts() {
 		hosts[strings.ToLower(h.ID)] = h
@@ -230,10 +235,11 @@ func (s *Service) reportKeys(keys []store.Key, prefix, first string, keep func(p
 	var meta []reportWanted
 	for _, k := range keys {
 		at, file, _ := strings.Cut(strings.TrimPrefix(k.Key, prefix), "/")
-		if at < first {
+		if at < first || end != "" && at >= end {
 			continue
 		}
-		hostKey := strings.TrimSuffix(file, ".json")
+		// A machine's compute spend (#5525) is its own object, of the same machine.
+		hostKey, _, _ := strings.Cut(strings.TrimSuffix(file, ".json"), computeSuffix)
 		host, known := hosts[hostKey]
 		if !known {
 			// A machine removed since: its person is not known, so only an admin sees it.
