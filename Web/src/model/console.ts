@@ -2,7 +2,7 @@
 // audit, team workflows) and of Reports (everyone, scoped by role), each a page in its section of the
 // bar since #2141 (model/nav.ts). The Mac window and the Remote draw the Me scope of Reports already
 // (Cost, Time, Pool), and leave the admins' pages to the web.
-import type { BudgetRequest, ChannelLinkRequest, FleetMachine, LiveAgent, LiveBoard, TeamBot, TeamBotRun } from "../protocol/generated";
+import type { Budget, BudgetMode, BudgetPeriod, BudgetRequest, BudgetScope, ChannelLinkRequest, FleetMachine, LiveAgent, LiveBoard, ReportPolicy, TeamBot, TeamBotRun } from "../protocol/generated";
 import { dollars } from "./teamGroups";
 import { money } from "./limits";
 import { CallFailed } from "../wire/link";
@@ -124,7 +124,56 @@ export function runningWords(m: FleetMachine): string {
 // Console ▸ Report Policy: the organisation's budget.
 
 export const orgKey = "org";
-export const policyFoot = "A budget is for a calendar month in US dollars, drawn with a forecast on Reports ▸ Spend.";
+export const policyFoot = "Amounts are in US dollars. A day or a month is UTC.";
+/** Console ▸ Report Policy ▸ Budgets (#5522). */
+export const reportBudgetsFoot = "Warn only draws a budget on Reports ▸ Spend, with a warning at 80% and at 100%. " +
+  "Stop also makes machines refuse new turns of what it covers until the day or month ends. A turn already running finishes.";
+export const noBudgets = "No budgets. Add one for the organisation, a project or a cost centre.";
+export const budgetModes = [["warn", "Warn only"], ["stop", "Stop"]] as const;
+export const budgetPeriods = [["month", "A month"], ["day", "A day"]] as const;
+
+/** A budget as the page edits it: what it is of ("org", "project:<id>", "centre:<id>"), the amount as typed. */
+export interface BudgetDraft {
+  of: string;
+  amount: string;
+  period: BudgetPeriod;
+  mode: BudgetMode;
+}
+
+/** What a budget is of, as BudgetDraft.of says it. */
+export function budgetTarget(b: Pick<Budget, "scope" | "of">): string {
+  return b.scope === "org" ? "org" : `${b.scope}:${b.of ?? ""}`;
+}
+
+/** The page's rows for the kept budgets (#5522); with none, the organisation's from budgetsUSD (before #5522). */
+export function budgetDrafts(p: ReportPolicy): BudgetDraft[] {
+  const budgets = p.budgets ?? (p.budgetsUSD[orgKey] ? [{ id: "org:month", scope: "org" as const, amount: p.budgetsUSD[orgKey]!, currency: "USD", period: "month" as const, mode: "warn" as const }] : []);
+  return budgets.map((b) => ({ of: budgetTarget(b), amount: budgetInput(b.amount), period: b.period, mode: b.mode }));
+}
+
+/** A new row: the first of the choices that has no budget a month yet, Warn only. */
+export function newBudgetDraft(rows: readonly BudgetDraft[], choices: readonly string[]): BudgetDraft {
+  const of = choices.find((c) => !rows.some((r) => r.of === c && r.period === "month")) ?? choices[0] ?? "org";
+  return { of, amount: "", period: "month", mode: "warn" };
+}
+
+/** The budgets the rows say, for reports/setPolicy, or why they cannot be kept. A row with no amount is left out. */
+export function budgetsOf(rows: readonly BudgetDraft[]): { budgets: Budget[] } | { problem: string } {
+  const budgets: Budget[] = [];
+  const seen = new Set<string>();
+  for (const row of rows) {
+    const usd = budgetValue(row.amount);
+    if (usd === null) return { problem: `“${row.amount}” is not an amount of dollars.` };
+    if (usd === 0) continue;
+    const [scope, ...rest] = row.of.split(":");
+    const of = rest.join(":");
+    const id = scope === "org" ? `org:${row.period}` : `${scope}:${of}:${row.period}`;
+    if (seen.has(id)) return { problem: `There are two budgets ${row.period === "day" ? "a day" : "a month"} for the same thing. Keep one.` };
+    seen.add(id);
+    budgets.push({ id, scope: scope as BudgetScope, ...(scope === "org" ? {} : { of }), amount: usd, currency: "USD", period: row.period, mode: row.mode });
+  }
+  return { budgets };
+}
 /** Console ▸ Report Policy ▸ Seats (#5524). */
 export const seatsFoot = "A seat price a month, per person, for a runtime that reports no price or a flat plan. Reports spread it over the days of each person who used the runtime that month, marked Seat spread.";
 export const notSaved = "Not saved. Your changes stay here until you save or revert them.";
