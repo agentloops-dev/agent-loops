@@ -17,7 +17,7 @@ export function ToneIcon({ tone }: { tone: Tone }) {
 
 /** A note next to a field. The field can refer to it with aria-describedby. */
 export function FieldNote({ as: Tag = "p", tone = "failure", name, id, role, children }: {
-  as?: "p" | "span"; tone?: "failure" | "attention"; name?: string; id?: string; role?: "status" | "alert";
+  as?: "p" | "span"; tone?: "failure" | "attention" | "neutral"; name?: string; id?: string; role?: "status" | "alert";
   children: ComponentChildren;
 }) {
   return <Tag class={`field-note${name ? ` ${name}` : ""}`} id={id} role={role}>
@@ -122,16 +122,29 @@ export function Toasts({ store }: { store: Store }) {
   return (
     <div class="toasts" aria-live="polite" aria-atomic="true" style={above.value === null ? undefined : { bottom: `${above.value}px` }}>
       {toast && (
-        <div key={toast.key} class={`message-toast tone-${toast.tone}${toast.name ? ` ${toast.name}` : ""}`} role={toneRole(toast.tone)}
-          onMouseEnter={() => { hovering.value = true; }} onMouseLeave={() => { hovering.value = false; }}
-          onFocusIn={() => { focused.value = true; }} onFocusOut={() => { focused.value = false; }}>
-          <ToneIcon tone={toast.tone} />
-          <span class="message-words">{toast.words}</span>
-          {toast.actions?.map((a) => <button key={a.words} type="button" class="link" onClick={a.run}>{a.words}</button>)}
-          {toastMillis(toast.tone, toast.undo === true) === null
-            && <button type="button" class="message-close" aria-label="Close" onClick={toast.close}>✕</button>}
-        </div>
+        <Toast key={toast.key} toast={toast}
+          onHoldPointer={(held) => { hovering.value = held; }}
+          onHoldFocus={(held) => { focused.value = held; }} />
       )}
+    </div>
+  );
+}
+
+/** The toast's visible content. Toasts controls its placement and lifetime. */
+export function Toast({ toast, onHoldPointer, onHoldFocus }: {
+  toast: Omit<ToastShown, "key">;
+  onHoldPointer?: (held: boolean) => void;
+  onHoldFocus?: (held: boolean) => void;
+}) {
+  return (
+    <div class={`message-toast tone-${toast.tone}${toast.name ? ` ${toast.name}` : ""}`} role={toneRole(toast.tone)}
+      onMouseEnter={() => { onHoldPointer?.(true); }} onMouseLeave={() => { onHoldPointer?.(false); }}
+      onFocusIn={() => { onHoldFocus?.(true); }} onFocusOut={() => { onHoldFocus?.(false); }}>
+      <ToneIcon tone={toast.tone} />
+      <span class="message-words">{toast.words}</span>
+      {toast.actions?.map((a) => <button key={a.words} type="button" class="link" onClick={a.run}>{a.words}</button>)}
+      {toastMillis(toast.tone, toast.undo === true) === null
+        && <button type="button" class="message-close" aria-label="Close" onClick={toast.close}>✕</button>}
     </div>
   );
 }

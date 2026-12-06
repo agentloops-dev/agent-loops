@@ -30,6 +30,7 @@
       "{workspaceRoot}/Shared/UI/Chat/TranscriptRows.swift",
       "{workspaceRoot}/Shared/UI/EarlyFeaturesSection.swift",
       "{workspaceRoot}/design/icons.json",
+      "{workspaceRoot}/design/components.json",
       "{workspaceRoot}/scripts/perf-budgets.json"
     ]
   },

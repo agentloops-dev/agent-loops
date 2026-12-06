@@ -1,0 +1,16 @@
+.gallery { max-width: 1050px; margin: 0 auto; padding: 24px; }
+.gallery header { display: flex; align-items: baseline; justify-content: space-between; gap: 16px; }
+.gallery nav { display: flex; gap: 12px; }
+.gallery nav [aria-current] { font-weight: bold; }
+.gallery-entry { padding: 16px; border: 1px solid var(--paper-rule); margin-bottom: 12px; }
+.gallery-entry h2 { margin: 0 0 12px; font-size: var(--type-body); }
+.gallery-samples { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(260px, 100%), 1fr)); gap: 12px; }
+.gallery-sample { min-width: 0; padding: 12px; border: 1px solid var(--paper-rule); }
+.gallery-sample h3 { margin: 0 0 12px; font-size: var(--type-supporting); color: var(--paper-secondary); }
+.gallery-preview { display: flow-root; min-height: 30px; }
+.gallery-preview dialog.sheet { position: static; width: auto; margin: 0; }
+.gallery-preview .chat.empty { min-height: 5rem; }
+.gallery-preview iframe { display: block; width: 100%; height: 210px; border: 0; }
+.gallery-wrap { width: 8em; white-space: normal; }
+/* The browser gives a focused button an automatic outline. Show it in a static sample too. */
+.gallery-preview button:where([data-gallery-focus]) { outline-style: auto; }
