@@ -17,7 +17,7 @@ They only show figures. To set a limit, see [Limit what agents spend](limit-spen
   (Option-Command-S). Then choose the tab **Spend**, **Tokens** or **Time**.
 - **Web page:** open **Reports ▸ Cost**, then choose a tab. Your own charts are under
   **On your machines**.
-- **iPhone and iPad:** they do not have this report.
+- **iPhone and iPad:** open **Reports ▸ Cost** for the spend breakdown.
 
 Hover over the **Cost** row on the Mac to see today's cost and tokens, and what is left of
 a daily limit. Near a daily limit, the row's icon turns red. This tells you to look
@@ -42,6 +42,11 @@ Under the bars, each runtime has its share of the range, largest first. Work fro
 the record began shows as **Earlier**.
 
 ## What Spend shows
+
+On the Mac and Remote, choose **By** on the Cost page to see spend by **Runtime**,
+**Project**, **Feature** or **Epic**. On the web, use **Reports ▸ Cost ▸ Spend**.
+**Unassigned** shows spend without an assignment in the selected breakdown. The Mac
+and web can export the breakdown as CSV.
 
 The chart shows money, in the currency that most was spent in. Under the chart:
 
@@ -122,6 +127,7 @@ at the foot of the **Cost** page.
 ## See also
 
 - [Limit what agents spend](limit-spending.md)
+- [Show what agents cost to finance](show-what-agents-cost-to-finance.md)
 - [Keep going when a runtime runs out](keep-going-when-a-runtime-runs-out.md)
 - [Reports](../reference/reports.md)
 - [Runtimes](../reference/runtimes.md)
