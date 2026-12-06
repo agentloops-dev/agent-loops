@@ -26,6 +26,7 @@ struct EventDetailView: View {
                     .buttonStyle(.plain)
                     .foregroundStyle(.secondary)
                     .help("Close")
+                    .accessibilityLabel("Close")
                 }
                 Text(event.sentence).appText(.reading)
                 detailGrid

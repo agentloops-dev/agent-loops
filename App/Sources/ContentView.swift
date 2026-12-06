@@ -268,9 +268,11 @@ struct ContentView: View {
             Button { model.goBack() } label: { Image(toolbarIcon: "chevron.left") }
                 .disabled(!model.canGoBack)
                 .help("Back")
+                .accessibilityLabel("Back")
             Button { model.goForward() } label: { Image(toolbarIcon: "chevron.right") }
                 .disabled(!model.canGoForward)
                 .help("Forward")
+                .accessibilityLabel("Forward")
         }
         // A meeting's Transcript | Chat (#7585, gate 2): the transcript, or the session's own
         // chat with the gap prompts and the agent's turns.

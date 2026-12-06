@@ -55,9 +55,11 @@ struct WorkView: View {
                     Button { model.workHistory.back() } label: { Image(toolbarIcon: "chevron.left") }
                         .disabled(!model.workHistory.canGoBack)
                         .help("Back")
+                        .accessibilityLabel("Back")
                     Button { model.workHistory.forward() } label: { Image(toolbarIcon: "chevron.right") }
                         .disabled(!model.workHistory.canGoForward)
                         .help("Forward")
+                        .accessibilityLabel("Forward")
                 }
             }
         }

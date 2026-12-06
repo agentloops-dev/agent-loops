@@ -550,7 +550,7 @@ private struct ProjectGeneralPane: View {
     /// the tokens and time, or the cost too.
     private var prCostComment: some View {
         let current = summary.folder.prCostComment ?? .off
-        return Picker("", selection: Binding(get: { current }, set: { chosen in
+        return Picker("Cost on pull requests", selection: Binding(get: { current }, set: { chosen in
             Task { await model.setPRCostComment(chosen, for: summary.key) }
         })) {
             ForEach(PRCostComment.allCases, id: \.self) { choice in
@@ -595,7 +595,7 @@ private struct ProjectAutopilotPane: View {
                 Grid(alignment: .leadingFirstTextBaseline, horizontalSpacing: 14, verticalSpacing: 12) {
                     settingsRow(AutopilotWords.title) {
                         VStack(alignment: .leading, spacing: 8) {
-                            Picker("", selection: Binding(get: { mode }, set: { choose($0) })) {
+                            Picker(AutopilotWords.title, selection: Binding(get: { mode }, set: { choose($0) })) {
                                 ForEach(DaemonAPI.AutopilotMode.allCases, id: \.self) { each in
                                     Text(AutopilotWords.title(of: each)).tag(each)
                                 }

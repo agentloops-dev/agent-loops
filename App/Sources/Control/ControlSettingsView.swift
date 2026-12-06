@@ -70,7 +70,19 @@ struct ControlCard<Content: View>: View {
 }
 
 /// One row: a dot, a title with its line under it, and what may be done at the end.
-enum ControlDot { case online, offline, attention, none }
+enum ControlDot {
+    case online, offline, attention, none
+
+    /// The dot's state in words, so it is not in colour only (#8620).
+    var word: String? {
+        switch self {
+        case .online: "online"
+        case .offline: "offline"
+        case .attention: "needs attention"
+        case .none: nil
+        }
+    }
+}
 
 struct ControlRow<Trailing: View>: View {
     let dot: ControlDot
@@ -82,7 +94,7 @@ struct ControlRow<Trailing: View>: View {
 
     var body: some View {
         HStack(alignment: .center, spacing: 12) {
-            dotView.frame(width: 10)
+            dotView.frame(width: 10).accessibilityHidden(true)
             VStack(alignment: .leading, spacing: 3) {
                 HStack(spacing: 6) {
                     Text(title).appText(.reading).fontWeight(.semibold)
@@ -92,7 +104,7 @@ struct ControlRow<Trailing: View>: View {
                     .fixedSize(horizontal: false, vertical: true)
             }
             .accessibilityElement(children: .ignore)
-            .accessibilityLabel([title, chip, detail].compactMap { $0 }.joined(separator: ", "))
+            .accessibilityLabel([title, dot.word, chip, detail].compactMap { $0 }.joined(separator: ", "))
             Spacer(minLength: 12)
             trailing
         }
