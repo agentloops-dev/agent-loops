@@ -1147,6 +1147,10 @@
         },
         "feature": {
           "type": "string"
+        },
+        "adjustment": {
+          "type": "boolean",
+          "description": "A correction that transfers spend without editing the original charge."
         }
       },
       "required": [
@@ -3480,6 +3484,15 @@
             "$ref": "#/definitions/SpendTotal"
           }
         },
+        "byRuntime": {
+          "type": "array",
+          "items": {
+            "$ref": "#/definitions/SpendTotal"
+          }
+        },
+        "csv": {
+          "type": "string"
+        },
         "byCostCentre": {
           "type": "array",
           "items": {
@@ -3511,6 +3524,9 @@
       "properties": {
         "range": {
           "$ref": "#/definitions/ReportRange"
+        },
+        "exportCSV": {
+          "type": "boolean"
         }
       },
       "required": [

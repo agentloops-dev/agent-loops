@@ -1,3 +1,4 @@
+import { showsUnassignedCharge } from "../model/sessionCharge";
 // One session in the sidebar, as the Mac's AgentRow draws it (071 FR-018, #251): the status
 // mark (Coming back after a restart too), the title with who or what started it, the agent's own
 // last report, labels and the worktree, what it holds or waits for, what runs in the background,
@@ -255,6 +256,7 @@ export function SessionRow({ agent, chosen, onPick, going, extras, inSidebar = f
           {extras?.startedByAgent && (
             <span class="started-by" role="img" title={extras.startedByAgent} aria-label={extras.startedByAgent}>⇆</span>
           )}
+          {showsUnassignedCharge(agent) && <span class="quiet small"> · Unassigned</span>}
           {/* High or low (#5849), as the Work rows mark an issue's (#5690): medium and none show nothing. */}
           <SessionPriorityChip agent={agent} />
           {/* Mute Notifications (#2003): a bell with a slash, as the window's row has it. */}

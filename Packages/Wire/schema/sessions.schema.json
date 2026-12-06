@@ -345,6 +345,9 @@
             "$ref": "#/definitions/SessionWorkRef"
           }
         },
+        "chargeAssignment": {
+          "$ref": "#/definitions/ChargeAssignment"
+        },
         "refsRevision": {
           "type": "integer"
         },
@@ -687,6 +690,26 @@
         "stopped",
         "disconnected"
       ]
+    },
+    "ChargeAssignment": {
+      "type": "object",
+      "properties": {
+        "target": { "$ref": "lineage.schema.json#/definitions/LineageNode" },
+        "at": { "$ref": "core.schema.json#/definitions/WireDate" },
+        "epic": { "type": "string" },
+        "feature": { "type": "string" }
+      },
+      "required": ["target", "at"],
+      "additionalProperties": false
+    },
+    "ChargeSessionRequest": {
+      "type": "object",
+      "properties": {
+        "agentID": { "$ref": "core.schema.json#/definitions/UUID" },
+        "target": { "$ref": "lineage.schema.json#/definitions/LineageNode" }
+      },
+      "required": ["agentID", "target"],
+      "additionalProperties": false
     },
     "ChartHint": {
       "type": "object",

@@ -477,6 +477,7 @@ export interface Agent {
    */
   summary?: SessionSummary;
   worksOn?: SessionWorkRef[];
+  chargeAssignment?: ChargeAssignment;
   refsRevision?: number;
   unresolvedRefs?: UnresolvedSessionRef[];
   legacyRefScope?: SessionRefScope;
@@ -3421,12 +3422,24 @@ export interface ChannelSender {
   dkim?: ChannelDKIM;
 }
 
+export interface ChargeAssignment {
+  target: LineageNode;
+  at: WireDate;
+  epic?: string;
+  feature?: string;
+}
+
 export type ChargeMethod =
   | "direct"
   | "overhead"
   | "idle"
   | "unassigned"
   | "other";
+
+export interface ChargeSessionRequest {
+  agentID: UUID;
+  target: LineageNode;
+}
 
 /**
  * Work at the time spend was banked. An empty project means Unassigned. Other holds spend above the
@@ -3441,6 +3454,8 @@ export interface ChargeWork {
   node?: LineageNode;
   epic?: string;
   feature?: string;
+  /** A correction that transfers spend without editing the original charge. */
+  adjustment?: boolean;
 }
 
 export interface ChartHint {
@@ -17590,6 +17605,8 @@ export interface SpendBreakdown {
   byProject: SpendTotal[];
   byEpic: SpendTotal[];
   byFeature: SpendTotal[];
+  byRuntime?: SpendTotal[];
+  csv?: string;
   /**
    * Spend by cost centre id (#5520), from the control plane only. Each share takes the centre of
    * the rule of its own day. An empty key means no cost centre. shared spreads the overhead and
@@ -17608,6 +17625,7 @@ export interface SpendCaps {
 
 export interface SpendRequest {
   range: ReportRange;
+  exportCSV?: boolean;
 }
 
 /** Spend by currency. An empty key means Unassigned. */
@@ -20174,6 +20192,7 @@ export interface Methods {
   "agents/archive": { params: AgentRequest; result: Empty };
   "agents/branchFrom": { params: BranchFromRequest; result: UUID };
   "agents/cancelContinue": { params: AgentRequest; result: Agent };
+  "agents/charge": { params: ChargeSessionRequest; result: Agent };
   "agents/continueInFolder": { params: ContinueInFolderRequest; result: UUID };
   "agents/continueInNew": { params: ContinueInNewRequest; result: UUID };
   "agents/continueInNewSession": { params: ContinueInNewSessionRequest; result: UUID };
@@ -20577,6 +20596,7 @@ export interface Methods {
   "reports/saveView": { params: ReportView; result: ReportViews };
   "reports/scopes": { params: Empty; result: ReportScopes };
   "reports/sendStoreSizes": { params: ClientStoreSizes; result: Empty };
+  "reports/setCostCentres": { params: CostCentres; result: CostCentres };
   "reports/setPolicy": { params: ReportPolicy; result: ReportPolicy };
   "reports/storeSizes": { params: StoreSizesQuery; result: StoreSizes };
   "reports/usage": { params: ReportQuery; result: UsageReport };
@@ -20705,6 +20725,7 @@ export const HostMethods = new Set<keyof Methods>([
   "agents/archive",
   "agents/branchFrom",
   "agents/cancelContinue",
+  "agents/charge",
   "agents/continueInFolder",
   "agents/continueInNew",
   "agents/continueInNewSession",
@@ -21122,7 +21143,7 @@ export const Shapes: Record<string, { required: readonly string[]; optional: rea
   AddFolderRequest: { required: ["folder"], optional: ["project"] },
   Admitted: { required: [], optional: ["environment", "client", "host"] },
   AdoptRequest: { required: ["runtimeID", "sessionID", "cwd"], optional: [] },
-  Agent: { required: ["id", "runtimeID", "cwd", "state", "startOptions", "advertisedOptions", "availableCommands", "createdAt", "lastActivityAt"], optional: ["allowanceHandoff", "predecessorID", "logicalChildID", "replacementCount", "handoffNoticeIDs", "handoffAccepted", "handoffDispatchStarted", "revision", "title", "labels", "priority", "prioritySet", "prioritySource", "capacityWait", "runtimeSessionID", "runtimeKeepsCopy", "browserUsedAt", "isUnread", "isMuted", "reportSeenAt", "endedReason", "endedMessage", "archivedReason", "usage", "lastTurnUsage", "costToDate", "costCeiling", "tokensToDate", "tokenCeiling", "plans", "background", "additionalDirectories", "mcpServers", "queuedPrompts", "suggestedPrompts", "startedByWorkflow", "purpose", "startedByRun", "startedByAgent", "parent", "parentNotices", "chainDepth", "eventWait", "worktree", "pendingMove", "startingPoint", "startRequestID", "persona", "restartPickUps", "report", "outcomeAsked", "archiveRequest", "afterTurn", "archivedAt", "archiveWhy", "sandboxOverride", "effectiveSandbox", "pendingSandboxFailure", "desktopControlPause", "missingFolder", "listsLeftOut", "titleIsPersons", "runtimeTitle", "madeInRoot", "leadTarget", "queuedStart", "branchedFrom", "movedFrom", "fileToSee", "continueWhenBack", "runningTool", "accountID", "auto", "clientPermission", "levels", "voiceHungUpAt", "goal", "project", "summary", "worksOn", "refsRevision", "unresolvedRefs", "legacyRefScope", "removedWorkRefs"] },
+  Agent: { required: ["id", "runtimeID", "cwd", "state", "startOptions", "advertisedOptions", "availableCommands", "createdAt", "lastActivityAt"], optional: ["allowanceHandoff", "predecessorID", "logicalChildID", "replacementCount", "handoffNoticeIDs", "handoffAccepted", "handoffDispatchStarted", "revision", "title", "labels", "priority", "prioritySet", "prioritySource", "capacityWait", "runtimeSessionID", "runtimeKeepsCopy", "browserUsedAt", "isUnread", "isMuted", "reportSeenAt", "endedReason", "endedMessage", "archivedReason", "usage", "lastTurnUsage", "costToDate", "costCeiling", "tokensToDate", "tokenCeiling", "plans", "background", "additionalDirectories", "mcpServers", "queuedPrompts", "suggestedPrompts", "startedByWorkflow", "purpose", "startedByRun", "startedByAgent", "parent", "parentNotices", "chainDepth", "eventWait", "worktree", "pendingMove", "startingPoint", "startRequestID", "persona", "restartPickUps", "report", "outcomeAsked", "archiveRequest", "afterTurn", "archivedAt", "archiveWhy", "sandboxOverride", "effectiveSandbox", "pendingSandboxFailure", "desktopControlPause", "missingFolder", "listsLeftOut", "titleIsPersons", "runtimeTitle", "madeInRoot", "leadTarget", "queuedStart", "branchedFrom", "movedFrom", "fileToSee", "continueWhenBack", "runningTool", "accountID", "auto", "clientPermission", "levels", "voiceHungUpAt", "goal", "project", "summary", "worksOn", "chargeAssignment", "refsRevision", "unresolvedRefs", "legacyRefScope", "removedWorkRefs"] },
   AgentChanges: { required: ["epoch", "revision", "removed", "all"], optional: [] },
   AgentConfigEditorFile: { required: ["path", "content"], optional: [] },
   AgentConfigEditorRequest: { required: ["kind"], optional: ["folder"] },
@@ -21345,7 +21366,9 @@ export const Shapes: Record<string, { required: readonly string[]; optional: rea
   ChannelLinkRequest: { required: ["request", "channel", "identity", "expires"], optional: ["name", "email", "for", "forName"] },
   ChannelOpen: { required: ["client"], optional: ["device", "fanOut", "fanOutLock", "actor"] },
   ChannelSender: { required: ["channel", "identity"], optional: ["name", "email", "dkim"] },
-  ChargeWork: { required: ["project", "method"], optional: ["account", "model", "node", "epic", "feature"] },
+  ChargeAssignment: { required: ["target", "at"], optional: ["epic", "feature"] },
+  ChargeSessionRequest: { required: ["agentID", "target"], optional: [] },
+  ChargeWork: { required: ["project", "method"], optional: ["account", "model", "node", "epic", "feature", "adjustment"] },
   ChartHint: { required: ["mark", "x", "y"], optional: ["color", "title"] },
   ClientAnnounce: { required: ["id", "publicKey", "name", "kind"], optional: [] },
   ClientConnection: { required: ["client"], optional: [] },
@@ -22456,9 +22479,9 @@ export const Shapes: Record<string, { required: readonly string[]; optional: rea
   SkillsListAnswer: { required: ["skills"], optional: [] },
   SkillsListRequest: { required: ["destination"], optional: [] },
   SlashCommand: { required: ["name"], optional: ["description", "inputHint"] },
-  SpendBreakdown: { required: ["byProject", "byEpic", "byFeature"], optional: ["byCostCentre"] },
+  SpendBreakdown: { required: ["byProject", "byEpic", "byFeature"], optional: ["byRuntime", "csv", "byCostCentre"] },
   SpendCaps: { required: [], optional: ["dailyUSD"] },
-  SpendRequest: { required: ["range"], optional: [] },
+  SpendRequest: { required: ["range"], optional: ["exportCSV"] },
   SpendTotal: { required: ["key", "cost"], optional: ["shared"] },
   StartOptions: { required: ["values", "extraArguments"], optional: [] },
   StartRequest: { required: ["runtimeID", "cwd", "prompt", "attachments", "startOptions", "additionalDirectories", "mcpServers", "labels"], optional: ["draftID", "worktree", "requestID", "sandbox", "priority", "persona", "levels", "purpose", "accountID", "voice", "startedFrom", "startedVia", "autoChose", "parentID", "worksOn"] },

@@ -634,6 +634,7 @@ func (d *Daemon) registerCost() {
 	On(d, wire.CallUsageHistory, func(ctx context.Context, c *Client, _ wire.Empty) (wire.UsageHistory, error) {
 		return d.usageHistory(), nil
 	})
+	On(d, wire.CallAgentsCharge, d.chargeSession)
 	On(d, wire.CallUsageSpend, func(_ context.Context, _ *Client, r wire.SpendRequest) (wire.SpendBreakdown, error) {
 		return d.localSpend(r, time.Now())
 	})

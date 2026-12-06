@@ -92,6 +92,9 @@ struct SidebarSessionRow: View {
                                 .lineLimit(1)
                         }
                     }
+                    if agent.showsUnassignedCharge {
+                        Text("Unassigned").appText(.fine).foregroundStyle(.secondary)
+                    }
                     // Started by a workflow (the Mac row's mark), then by another agent.
                     if let workflowName = startedByWorkflowName {
                         Image(icon: "flowchart")
