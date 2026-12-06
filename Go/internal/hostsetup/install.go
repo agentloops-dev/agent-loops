@@ -567,21 +567,28 @@ func installRuntimes(ctx context.Context, o Options, d Deps, rep *Reporter, say 
 		// No runtime to run a session with: the set-up stops here (#8307).
 		return fmt.Errorf("%s", strings.Join(problems, "; "))
 	}
-	detail := line()
-	others := otherRuntimes(d, ids)
-	if len(problems) > 0 {
-		// Some runtimes are ready: the set-up goes on with them, with a warning that names the
-		// others and why (#8307).
-		detail = runtimesWarning(installed, problems)
-		if len(others) > 0 {
-			detail += ". Others: " + strings.Join(others, " · ")
-		}
-	} else if len(others) > 0 {
-		detail += " · " + strings.Join(others, " · ")
-	}
+	detail := runtimesDetail(line(), installed, problems, otherRuntimes(d, ids))
 	rep.ranRuntimes(detail, len(problems) > 0)
 	say("Install runtimes: %s", detail)
 	return nil
+}
+
+// runtimesDetail is step 5's done line: the installed runtimes, or a warning that names the
+// ones that did not install (#8307), then every other runtime the host knows (#8553).
+func runtimesDetail(line string, installed, problems, others []string) string {
+	if len(problems) > 0 {
+		// Some runtimes are ready: the set-up goes on with them, with a warning that names the
+		// others and why (#8307).
+		line = runtimesWarning(installed, problems)
+		if len(others) > 0 {
+			return line + ". Others: " + strings.Join(others, " · ")
+		}
+		return line
+	}
+	if len(others) > 0 {
+		return line + " · " + strings.Join(others, " · ")
+	}
+	return line
 }
 
 // otherRuntimes names each runtime the host knows that step 5 did not install, with its
