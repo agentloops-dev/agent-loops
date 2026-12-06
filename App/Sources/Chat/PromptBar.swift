@@ -1272,7 +1272,7 @@ struct PromptBar: View {
     /// Whether what is typed now will wait rather than go.
     private var willQueue: Bool {
         guard let agent else { return false }
-        return PromptWords.willQueue(agent)
+        return PromptWords.willQueue(agent, in: model.work)
     }
 
     /// A new agent's runtime would not start because of its sandbox (064): what it said,
