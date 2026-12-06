@@ -380,6 +380,7 @@ var writes = methodSet(
 	"providers/setGroup",
 	"readApi/make",
 	"readApi/revoke",
+	"reports/setCostCentres",
 	"reports/setPolicy",
 	"scim/set",
 	"scim/tokens/make",

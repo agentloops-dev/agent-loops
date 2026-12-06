@@ -242,6 +242,7 @@ public enum Capability {
     public static let providers2 = "providers/2"
     public static let readapi1 = "readapi/1"
     public static let reportsChanges1 = "reports.changes/1"
+    public static let reportsCostCentres1 = "reports.cost-centres/1"
     public static let reportsNodes2 = "reports.nodes/2"
     public static let reportsProblem1 = "reports.problem/1"
     public static let reportsScope1 = "reports.scope/1"
@@ -1068,6 +1069,7 @@ public enum Capability {
         "readApi/make": "readapi/1",
         "readApi/revoke": "readapi/1",
         "reports/changes": "reports.changes/1",
+        "reports/costCentres": "reports.cost-centres/1",
         "reports/deleteView": "reports.views/1",
         "reports/export": "reports/2",
         "reports/featuresAll": "machines.all/1",
@@ -1076,6 +1078,7 @@ public enum Capability {
         "reports/saveView": "reports.views/2",
         "reports/scopes": "reports.scope/1",
         "reports/sendStoreSizes": "stores.client-sizes/1",
+        "reports/setCostCentres": "reports.cost-centres/1",
         "reports/setPolicy": "reports.scope/2",
         "reports/storeSizes": "stores.sizes/1",
         "reports/usage": "reports/2",

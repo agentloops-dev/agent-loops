@@ -6856,6 +6856,27 @@
       }
     },
     {
+      "name": "reports/costCentres",
+      "x-capability": "reports.cost-centres/1",
+      "description": "The organisation's cost centres and their dated rules (#5520). Admins only.",
+      "paramStructure": "by-name",
+      "params": [
+        {
+          "name": "params",
+          "required": true,
+          "schema": {
+            "$ref": "schema/core.schema.json#/definitions/Empty"
+          }
+        }
+      ],
+      "result": {
+        "name": "result",
+        "schema": {
+          "$ref": "schema/reports.schema.json#/definitions/CostCentres"
+        }
+      }
+    },
+    {
       "name": "reports/deleteView",
       "x-capability": "reports.views/1",
       "description": "Deletes one of the caller's saved views of Reports (#2019).",
@@ -7059,6 +7080,27 @@
         "name": "result",
         "schema": {
           "$ref": "schema/core.schema.json#/definitions/Empty"
+        }
+      }
+    },
+    {
+      "name": "reports/setCostCentres",
+      "x-capability": "reports.cost-centres/1",
+      "description": "Replaces the organisation's cost centres and their dated rules (#5520). Admins only. A rule names a centre that is there, or none.",
+      "paramStructure": "by-name",
+      "params": [
+        {
+          "name": "params",
+          "required": true,
+          "schema": {
+            "$ref": "schema/reports.schema.json#/definitions/CostCentres"
+          }
+        }
+      ],
+      "result": {
+        "name": "result",
+        "schema": {
+          "$ref": "schema/reports.schema.json#/definitions/CostCentres"
         }
       }
     },

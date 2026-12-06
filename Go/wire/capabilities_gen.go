@@ -241,6 +241,7 @@ const CapProviders1 = "providers/1"
 const CapProviders2 = "providers/2"
 const CapReadapi1 = "readapi/1"
 const CapReportsChanges1 = "reports.changes/1"
+const CapReportsCostCentres1 = "reports.cost-centres/1"
 const CapReportsNodes2 = "reports.nodes/2"
 const CapReportsProblem1 = "reports.problem/1"
 const CapReportsScope1 = "reports.scope/1"
@@ -1129,6 +1130,7 @@ var ControlCapabilities = pairs([][2]string{
 	{"readApi/make", "readapi/1"},
 	{"readApi/revoke", "readapi/1"},
 	{"reports/changes", "reports.changes/1"},
+	{"reports/costCentres", "reports.cost-centres/1"},
 	{"reports/deleteView", "reports.views/1"},
 	{"reports/export", "reports/2"},
 	{"reports/featuresAll", "machines.all/1"},
@@ -1137,6 +1139,7 @@ var ControlCapabilities = pairs([][2]string{
 	{"reports/saveView", "reports.views/2"},
 	{"reports/scopes", "reports.scope/1"},
 	{"reports/sendStoreSizes", "stores.client-sizes/1"},
+	{"reports/setCostCentres", "reports.cost-centres/1"},
 	{"reports/setPolicy", "reports.scope/2"},
 	{"reports/storeSizes", "stores.sizes/1"},
 	{"reports/usage", "reports/2"},

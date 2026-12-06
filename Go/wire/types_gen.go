@@ -4889,6 +4889,49 @@ type Cost struct {
 	Currency string `json:"currency"`
 }
 
+// A cost centre (#5520, spec #5519): finance's place for spend, named by an admin. holders are the people (person ids) who see the shares that resolve to it in the organisation's lens; showPeople lets them see the people's names too.
+type CostCentre struct {
+	// The control plane's id: letters, digits, '-' and '_', at most 64.
+	ID string `json:"id"`
+
+	Name string `json:"name"`
+
+	// Finance's own id for the centre, such as P-1042.
+	Code *string `json:"code,omitzero"`
+
+	Holders []string `json:"holders"`
+
+	ShowPeople bool `json:"showPeople"`
+}
+
+// What a cost centre rule matches on a share. A share takes the first that a rule matches: feature, then project, then person.
+type CostCentreMatch string
+
+const CostCentreMatchFeature CostCentreMatch = "feature"
+const CostCentreMatchProject CostCentreMatch = "project"
+const CostCentreMatchPerson CostCentreMatch = "person"
+
+// From the UTC day from on, the shares whose feature, project or person is value go to centre (#5520). Rules apply when spend is read: a share takes the rule of its own day, so a later rule does not move past spend. An empty centre ends an earlier rule.
+type CostCentreRule struct {
+	// A UTC day, 2006-01-02.
+	From string `json:"from"`
+
+	Match CostCentreMatch `json:"match"`
+
+	// The feature label, the project id or the person id.
+	Value string `json:"value"`
+
+	// A cost centre's id, or empty for no cost centre.
+	Centre string `json:"centre"`
+}
+
+// reports/costCentres and reports/setCostCentres (#5520): the organisation's cost centres and their dated rules, set as a whole by an admin. At most 200 centres and 2,000 rules.
+type CostCentres struct {
+	Centres []CostCentre `json:"centres"`
+
+	Rules []CostCentreRule `json:"rules"`
+}
+
 type CostLimits struct {
 	PerAgent *Cost `json:"perAgent,omitzero"`
 
@@ -15456,6 +15499,9 @@ type ReportScopes struct {
 	Scopes []ReportScopeOption `json:"scopes"`
 
 	Admin bool `json:"admin"`
+
+	// The cost centres the caller holds (#5520). A holder who is not an admin also has the organisation's scope, whose rows are the shares of those centres.
+	HolderOf []string `json:"holderOf,omitzero"`
 }
 
 // reports/value (#2351): what the work in a scope cost and what it delivered, from the lineage nodes that the scope's machines send (#2350). A node is in the range when it last changed in it, with its whole cost. total is the work on issues, PRs and releases (a release session's own, #4524); waste is the PRs closed without a merge and merged reverts; unlinked is the turns with no issue or PR. perMergedPR is total by the PRs merged, by currency. leadTimeSeconds is the median of the issues' lead times. issues and releases (#3023) are the most costly first, at most 100 each; limited says there are more.
@@ -18225,6 +18271,9 @@ type SpendBreakdown struct {
 	ByEpic []SpendTotal `json:"byEpic"`
 
 	ByFeature []SpendTotal `json:"byFeature"`
+
+	// Spend by cost centre id (#5520), from the control plane only. Each share takes the centre of the rule of its own day. An empty key means no cost centre. shared spreads the overhead and idle spend of no centre over the centres by their direct spend in the same period.
+	ByCostCentre []SpendTotal `json:"byCostCentre,omitzero"`
 }
 
 // Spend caps (#1761, spec 736 FR-033): a bot or a group stops starting work once its spend today (UTC) reaches one. None is no cap.
@@ -18241,6 +18290,9 @@ type SpendTotal struct {
 	Key string `json:"key"`
 
 	Cost map[string]float64 `json:"cost"`
+
+	// For byCostCentre only: the share of spread cost by currency. A centre's is what it takes; the empty key's is minus what it gives, so cost plus shared adds up to the same total.
+	Shared map[string]float64 `json:"shared,omitzero"`
 }
 
 type StartOptions struct {

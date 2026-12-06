@@ -344,6 +344,8 @@ func (m *Methods) reportMethod(ctx context.Context, method string, params json.R
 	switch method {
 	case "reports/scopes":
 		return m.s.reportScopes(ctx, user)
+	case "reports/costCentres", "reports/setCostCentres":
+		return m.costCentresMethod(ctx, method, params, user)
 	case "reports/views", "reports/saveView", "reports/deleteView":
 		return m.viewMethod(ctx, method, params, user)
 	case "reports/policy", "reports/setPolicy":
