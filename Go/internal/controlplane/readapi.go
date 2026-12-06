@@ -20,7 +20,8 @@ import (
 
 // The read API (#2019, #1804 decision 4): a BI tool reads the organisation's reports with a
 // token an admin made, GET /v1/read/reports?range=month[&format=json|csv|jsonl],
-// the same rows as reports/usage and reports/export; with report=delivery, Reports ▸
+// the same rows as reports/usage and reports/export; with report=statement, a month's statement
+// (#5526); with report=delivery, Reports ▸
 // Planning's delivery figures instead (#4555). A token reads that and nothing else:
 // no socket, no method, no write. It is shown once; the store keeps its SHA-256 only, as its
 // key. Each token may ask readPerMinute times a minute, and works only while the admin who
@@ -183,8 +184,12 @@ func (rt *readTokens) serve(w http.ResponseWriter, r *http.Request) {
 	if project := q.Get("project"); project != "" {
 		scope = &wire.ReportScope{Kind: wire.ReportScopeKindProject, Project: &project}
 	}
-	if q.Get("report") == "delivery" {
+	switch q.Get("report") {
+	case "delivery":
 		rt.serveDelivery(w, r, scope, t.Made.By.User, now)
+		return
+	case "statement":
+		rt.serveStatement(w, r, scope, t.Made.By.User, now)
 		return
 	}
 	if q.Get("report") == "charges" {
@@ -193,14 +198,7 @@ func (rt *readTokens) serve(w http.ResponseWriter, r *http.Request) {
 	}
 	report, err := rt.s.scopedReport(r.Context(), period, scope, t.Made.By.User)
 	if err != nil {
-		status, words := http.StatusBadRequest, err.Error()
-		if e, ok := err.(*RPCError); ok {
-			words = e.Message
-			if e.Code == storeUnavailable {
-				status = http.StatusServiceUnavailable
-			}
-		}
-		plain(w, status, words+"\n")
+		readFailed(w, err)
 		return
 	}
 	switch q.Get("format") {
@@ -237,19 +235,59 @@ func (rt *readTokens) serveDelivery(w http.ResponseWriter, r *http.Request, scop
 	}
 	delivery, err := rt.s.deliveryReport(r.Context(), scope, user, now)
 	if err != nil {
-		status, words := http.StatusBadRequest, err.Error()
-		if e, ok := err.(*RPCError); ok {
-			words = e.Message
-			if e.Code == storeUnavailable {
-				status = http.StatusServiceUnavailable
-			}
-		}
-		plain(w, status, words+"\n")
+		readFailed(w, err)
 		return
 	}
 	w.Header().Set("Content-Type", "application/json")
 	// The client has gone; there is nobody to tell.
 	_ = json.NewEncoder(w).Encode(map[string]any{"delivery": delivery})
+}
+
+// serveStatement is GET /v1/read/reports?report=statement (#5526): a month's statement, of
+// the organisation or a project, or of one cost centre (centre=<id>; centre= alone is no
+// centre). month is 2006-01, last month when absent. format=csv is its FOCUS CSV; json, the
+// default, is reports/statement's answer.
+func (rt *readTokens) serveStatement(w http.ResponseWriter, r *http.Request, scope *wire.ReportScope, user string, now time.Time) {
+	q := r.URL.Query()
+	month := q.Get("month")
+	if month == "" {
+		month = now.UTC().AddDate(0, 0, -now.UTC().Day()+1).AddDate(0, -1, 0).Format("2006-01")
+	}
+	query := wire.ReportStatementQuery{Month: month, Scope: scope}
+	if q.Has("centre") {
+		centre := q.Get("centre")
+		query.Centre = &centre
+	}
+	statement, err := rt.s.statementReport(r.Context(), query, user, now)
+	if err != nil {
+		readFailed(w, err)
+		return
+	}
+	switch q.Get("format") {
+	case "", "json":
+		w.Header().Set("Content-Type", "application/json")
+		// The client has gone; there is nobody to tell.
+		_ = json.NewEncoder(w).Encode(statement)
+	case "csv":
+		w.Header().Set("Content-Type", "text/csv; charset=utf-8")
+		// The client has gone; there is nobody to tell.
+		_, _ = w.Write([]byte(statement.Csv))
+	default:
+		plain(w, http.StatusBadRequest, "report=statement is json or csv\n")
+	}
+}
+
+// readFailed answers a report the read API could not make: 503 when the store could not be
+// read, else 400 with the reason.
+func readFailed(w http.ResponseWriter, err error) {
+	status, words := http.StatusBadRequest, err.Error()
+	if e, ok := err.(*RPCError); ok {
+		words = e.Message
+		if e.Code == storeUnavailable {
+			status = http.StatusServiceUnavailable
+		}
+	}
+	plain(w, status, words+"\n")
 }
 
 // list is every token, newest first.

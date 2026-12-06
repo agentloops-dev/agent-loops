@@ -74,6 +74,7 @@ set -- HOME="$HOME" USER="${USER:-}" LOGNAME="${LOGNAME:-}" \
 	${GOLANGCI_LINT_CACHE:+GOLANGCI_LINT_CACHE="$GOLANGCI_LINT_CACHE"} ${cgo:+CGO_ENABLED="$cgo"} \
 	${AGENTS_RUN_PERF:+AGENTS_RUN_PERF="$AGENTS_RUN_PERF"} ${GOOS:+GOOS="$GOOS"} ${GOARCH:+GOARCH="$GOARCH"} ${GOFLAGS:+GOFLAGS="$GOFLAGS"} ${GOBIN:+GOBIN="$GOBIN"} \
 	${GODEBUG:+GODEBUG="$GODEBUG"} \
+	${FOCUS_VALIDATOR:+FOCUS_VALIDATOR="$FOCUS_VALIDATOR"} ${FOCUS_VALIDATOR_DIR:+FOCUS_VALIDATOR_DIR="$FOCUS_VALIDATOR_DIR"} ${FOCUS_RULES:+FOCUS_RULES="$FOCUS_RULES"} \
 	${DEVELOPER_DIR:+DEVELOPER_DIR="$DEVELOPER_DIR"} go "$@"
 # Not exec: scripts/build-cache.sh prune sees Go running by this script's name, and the
 # run's TMPDIR is removed after Go ends. Under the lock, the inner sh writes this run's token

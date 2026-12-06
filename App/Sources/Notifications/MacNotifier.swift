@@ -110,7 +110,11 @@ final class MacNotifier: NSObject, UNUserNotificationCenterDelegate {
         note("notifier: showing \(token) alert=\(alert) answers=\(headline.answers?.count ?? 0)")
         Task { [weak self, center] in
             // Its buttons first (#1170): a category must be known before the banner is.
-            await BannerAnswers.apply(headline.answers, to: content)
+            if NeedID.reachedBudget(fromToken: token) != nil {
+                await BannerAnswers.applyBudgetAction(to: content)
+            } else {
+                await BannerAnswers.apply(headline.answers, to: content)
+            }
             do {
                 try await center.add(UNNotificationRequest(identifier: token, content: content, trigger: nil))
             } catch {
@@ -172,7 +176,13 @@ final class MacNotifier: NSObject, UNUserNotificationCenterDelegate {
             return
         }
         let request = response.notification.request
-        if let text = request.content.userInfo["agentID"] as? String, let agentID = UUID(uuidString: text) {
+        if let budget = NeedID.reachedBudget(fromToken: request.identifier) {
+            let words = request.content.body
+            await MainActor.run {
+                NSApp.activate()
+                PolicyStopAsks.shared.openBudget = BudgetAskTarget(budget: budget.id, until: budget.until, words: words)
+            }
+        } else if let text = request.content.userInfo["agentID"] as? String, let agentID = UUID(uuidString: text) {
             let line = NeedID.noticeEntry(fromToken: request.identifier)
             await MainActor.run {
                 NSApp.activate()

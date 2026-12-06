@@ -136,3 +136,15 @@
 .cost-centre-rule p { flex-basis: 100%; margin: 0; }
 .cost-centre-field { display: inline-flex; align-items: center; gap: 6px; }
 .chip .chip-remove { border: none; background: none; box-shadow: none; padding: 0 2px; min-height: 0; font: inherit; color: inherit; cursor: pointer; }
+
+/* Reports ▸ Cost ▸ Statement (#5526): a table a currency; Print or save as PDF prints the statement alone. */
+.statement-table { margin-top: 16px; }
+.statement-table h3 { font-size: var(--type-reading); margin: 0 0 8px; }
+.statement-table .data-table-wrap + .data-table-wrap { margin-top: 12px; }
+.statement-actions { margin: 8px 0; }
+@media print {
+  body:has(.statement-pane) * { visibility: hidden; }
+  .statement-pane, .statement-pane * { visibility: visible; }
+  .statement-pane { position: absolute; inset: 0 auto auto 0; width: 100%; }
+  .statement-pane .reports-head, .statement-pane .statement-actions { display: none; }
+}

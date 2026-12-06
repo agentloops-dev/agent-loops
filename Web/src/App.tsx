@@ -1,4 +1,5 @@
 // What the page shows for each state of its connection (071 US1).
+import { BudgetAskDialog } from "./views/chat/PolicyStopCard";
 import type { Store } from "./model/store";
 import type { Session } from "./session";
 import { Columns } from "./views/Columns";
@@ -43,7 +44,10 @@ export function App({ session, store }: { session: Session; store: Store }) {
       if (showsFirstBuild(store)) {
         return firstBuild.sent.value ? <PlanPage store={store} down={state.kind === "down"} /> : <QuestionPage />;
       }
-      return <Columns session={session} store={store} />;
+      return <>
+        <Columns session={session} store={store} />
+        <BudgetAskDialog send={(ask) => store.link.call("policy/askForMore", ask)} />
+      </>;
     }
   }
 }

@@ -343,7 +343,7 @@ func (s *Service) reportProjects(ctx context.Context) map[string]map[string]*rec
 }
 
 // reportMethod answers reports/usage, reports/export, reports/value (#2351), reports/nodes
-// (#3118) and reports/changes (#6350) for a scope (#1804), and the scopes and their policy. With no scope, a member sees
+// (#3118), reports/changes (#6350) and reports/statement (#5526) for a scope (#1804), and the scopes and their policy. With no scope, a member sees
 // their own machines and an admin every person's.
 func (m *Methods) reportMethod(ctx context.Context, method string, params json.RawMessage, from Caller) (any, error) {
 	user := m.s.actorFor(from.Client).User
@@ -390,6 +390,12 @@ func (m *Methods) reportMethod(ctx context.Context, method string, params json.R
 			return nil, err
 		}
 		return m.s.changesReport(ctx, request, user)
+	case "reports/statement":
+		request, err := require[wire.ReportStatementQuery](params, "ReportStatementQuery")
+		if err != nil {
+			return nil, err
+		}
+		return m.s.statementReport(ctx, request, user, time.Now())
 	case "reports/nodes":
 		request, err := require[wire.ReportNodesQuery](params, "ReportNodesQuery")
 		if err != nil {

@@ -61,6 +61,9 @@ struct RemoteApp: App {
                 // The scene's toast (#4737): a failure, or Undo after Archive (#1534), above
                 // the prompt bar.
                 .modifier(RemoteToasts())
+                .modifier(BudgetAskPresentation { [model] ask in
+                    try await PolicyLayersWords.askForMore(on: model.controlPlane, ask)
+                })
                 .modifier(MoveToMachineAsk())
                 .modifier(RuntimeSignInAsk())
                 .modifier(ProjectSettingsAsk())

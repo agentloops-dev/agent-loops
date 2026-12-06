@@ -37,7 +37,7 @@ page.
 ## Reports' pages, by question (#5280)
 
 The list groups Reports' pages by the question each answers (spec #5276, option A): **Cost**
-(Cost, with the tabs Spend, Tokens and Time, #6884), **Output** (Outcomes, Delivery), **Plan** (Forecast, Estimates), **Use**
+(Cost, with the tabs Spend, Tokens, Time and Statement, #6884, #5526), **Output** (Outcomes, Delivery), **Plan** (Forecast, Estimates), **Use**
 (Adoption, Runtimes, Workflows), **Storage** (Store sizes, behind a flag) and **Saved** (Saved Views); Audit is under Records, for admins.
 Usage and Multiplier are no longer pages: in the Me lens, Spend, Time and Outcomes end with **On
 your machines**, the charts of the pane each repeats (Spend on Spend, Tokens on Tokens, Time on Time, the
@@ -81,8 +81,10 @@ Reports is one of the control plane's three apps on the web page, beside Workspa
 - **Notices (#5523):** at a budget's warning and at 100%, the people who work on what it covers get
   a notice on every client with the percent used, the amount and currency, when it starts again
   and its holder (the budget's own, else its cost centre's holders). At a Stop budget the prompt
-  bar says why it refuses a new turn and who holds the budget; New Session says the chosen
-  project's budget in one line. `docs/explanation/organisation-policy.md` says how they travel.
+  bar says why it refuses a new turn and who holds the budget. New Session shows the chosen
+  project's budget in one line. At 100%, select **Ask for More** on the notice or the Stop budget
+  line. Enter the amount in the budget's currency and say why you need it. The line shows the
+  request status. `docs/explanation/organisation-policy.md` explains how notices reach each client.
 - **Ask for More of a budget (#5528):** when a Stop budget refuses a turn, the chat's Stopped by a
   policy Ask on the Mac, the Remote and the web has two fields, an amount (in the budget's currency)
   and a reason, and **Ask for More** (`policy/askForMore` with `budget` and `amount`). One ask a
@@ -166,6 +168,64 @@ rows **Compute**.
 On a machine, call `usage/spend` with the same range to read its spend breakdown.
 For a Lineage total, call `lineage/cost` with node kind `epic` and the full issue
 ref, or kind `feature` and the name after `feature:`.
+
+### Monthly statement (#5526)
+
+Reports ▸ Cost ▸ **Statement** is a month's spend for finance (showback). Pick a month (this
+month or one of the 12 before it; older records are not kept) and, in the organisation's lens, a
+cost centre: **All**, one centre or **No cost centre**. A holder who is not an admin picks only
+their own centres. In the Me lens it is one person's spend, by project and epic, so a person on
+their own (a contractor) can send it. It works with one person on a Mac too.
+
+The page shows one table a currency (no conversion): the spend by what was bought (**AI** by
+provider and runtime, **Compute** by machine, **Seats**, **Corrections**, **Overhead**,
+**Unassigned**), then by project and epic, each with a total. Only a cost centre's statement
+has a **Shared** column: its part of the overhead and idle spend with no cost centre, spread
+by its share of direct spend each day, as in By ▸ Cost centre. A holder gets no Unassigned,
+and no person or machine unless the centre has `showPeople`. **Download CSV (FOCUS 1.3)**
+saves the lines; **Print or save as PDF** prints the statement alone, for a budget holder to
+forward.
+
+A month is open until the 5th day after it (spec #5519): **Open until 5 Dec. Figures can
+still change.** After that it says **Closed 5 Dec. Final.** A seat line is final at the close.
+The control plane makes the statement from the days it keeps (13 months) each time it is
+asked, and keeps no copy (Principle 7).
+
+`reports/statement` takes a `month` (`2006-01`), a `scope` as `reports/usage` does, and, for
+the organisation's scope, a `centre` (an id, or empty for no cost centre). It answers the
+`tables` and the `csv`.
+
+The CSV is a [FOCUS 1.3](https://focus.finops.org/) Cost and Usage dataset, made with Go's
+`encoding/csv` (no Go FOCUS library was found). It has every FOCUS 1.3 column, empty where a
+statement has nothing (commitment discounts, capacity reservations, contracts, regions, unit
+prices), then ours:
+
+| Column | What it says |
+|---|---|
+| `BillingAccountId`, `BillingAccountName`, `BillingAccountType` | This control plane's id, the organisation's name, `Organisation` |
+| `BillingPeriodStart`, `BillingPeriodEnd` | The month |
+| `ChargePeriodStart`, `ChargePeriodEnd` | The UTC day |
+| `ChargeCategory`, `ChargeClass`, `ChargeFrequency` | `Usage`, `Usage-Based`; a seat fee is `Recurring`; a correction is `Adjustment`, `Correction`, `One-Time` |
+| `ServiceCategory`, `ServiceSubcategory`, `ServiceName` | `AI and Machine Learning`, `Generative AI`, the runtime; or `Compute`, `Virtual Machines`, `Machines` |
+| `ServiceProviderName` and the other provider names | The runtime's maker (Anthropic, OpenAI, Google…) or `Machine provider` |
+| `ListCost`, `BilledCost`, `EffectiveCost`, `ContractedCost`, `PricingCurrencyEffectiveCost` | The line's amount, in `BillingCurrency` |
+| `SubAccountId`, `SubAccountName` | The runtime account, empty for the runtime's own sign-in |
+| `ResourceId`, `ResourceName`, `ResourceType` | The machine (`Machine`) |
+| `SkuId`, `SkuMeter` | The model, `Tokens` |
+| `AllocatedMethodId`, `AllocatedMethodDetails`, `AllocatedResourceId`, `AllocatedTags` | Only on a cost centre's part of a shared line: `shared-by-direct-spend`, its `AllocatedRatio`, the centre |
+| `Tags` | `x_Project`, `x_Feature`, `x_Epic`, `x_CostCentre` |
+| `x_Method` | `direct`, `overhead`, `idle`, `unassigned` or `other` |
+| `x_WorkNode`, `x_Project`, `x_ProjectName`, `x_Feature`, `x_Epic` | The work, as banked |
+| `x_CostCentre` | The share's cost centre on its day |
+| `x_Basis` | `reported`, `estimated`, `seat-spread` or `idle` |
+| `x_Kind` | `ai`, `compute` or `seat` |
+| `x_PersonId`, `x_Folder`, `x_Runtime`, `x_Workflow`, `x_Tokens` | Who, where, which runtime and workflow, and the tokens |
+| `x_CostClass` | Empty for now: build or run has no source yet |
+
+`scripts/focus-validator.sh` checks the CSV with the FinOps Foundation's
+[FOCUS validator](https://github.com/finopsfoundation/focus_validator) (`focus-validator`
+2.2.1, MIT) against FOCUS 1.3. Two of its 1.3 rules are wrong for every dataset with no
+capacity reservation or SKU price, and the test lists them (`validatorBug`).
 
 ## Reports ▸ Outcomes and Time, on the web page
 
@@ -371,6 +431,8 @@ machines' copies of one node add up, as each banked its own turns.
   `forecastScore` and `openEpics` (#4528), and `delivery` (#4555): a `ReportDelivery` a repo.
 - `reports/costCentres` and `reports/setCostCentres` (#5520): the organisation's cost
   centres and their dated rules. Admins only.
+- `reports/statement` (#5526) with a month, a scope and, for the organisation, a centre: the
+  month's statement and its FOCUS CSV ([Monthly statement](#monthly-statement-5526)).
 - `reports/views`, `reports/saveView` (a view with no `id` is new) and `reports/deleteView`
   (#2019): the caller's saved views.
 
@@ -391,6 +453,10 @@ curl -H "Authorization: Bearer agread_…" \
   (the same as `reports/export`).
 - `report=delivery` (#4555) reads Reports ▸ Delivery's DORA figures instead, in JSON only:
   `{"delivery": [ReportDelivery, …]}`, a repo each.
+- `report=statement` (#5526) reads a month's statement: `month=2026-11` (last month when
+  absent), `centre=<id>` for one cost centre (`centre=` alone for no cost centre) and
+  `project=<id>` for a project. `format=csv` is the FOCUS CSV; `json`, the default, is
+  `reports/statement`'s answer. Finance can pull it on a schedule.
 - **A token reads these reports and nothing else.** It opens no socket and calls no
   method.
 - **The control plane keeps only the token's SHA-256.** The value is shown once.

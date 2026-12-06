@@ -238,8 +238,9 @@ export const usagePaneTitle: Record<UsagePane, string> = { spending: "Spend", to
 /** The report whose Me lens draws each of Usage's panes (#5280): Spend, Tokens and Time on the Cost report's tabs (#6884), Velocity and Cycle time on Outcomes. */
 export const usageReport: Record<UsagePane, string> = { spending: "spend", tokens: "tokens", time: "time", velocity: "outcomes", cycletime: "outcomes" };
 
-/** The Cost report's tabs (#6884), each a page of Reports with its own address: Spend, Tokens and Time. */
-export const costTabs: readonly (readonly [id: string, title: string])[] = [["spend", "Spend"], ["tokens", "Tokens"], ["time", "Time"]];
+/** The Cost report's tabs (#6884), each a page of Reports with its own address: Spend, Tokens, Time and the month's
+ * Statement for finance (#5526). */
+export const costTabs: readonly (readonly [id: string, title: string])[] = [["spend", "Spend"], ["tokens", "Tokens"], ["time", "Time"], ["statement", "Statement"]];
 
 /** The panes of Usage that a report's Me lens draws (#5280), in Usage's order. */
 export function usagePanesOf(report: string): UsagePane[] {

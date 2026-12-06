@@ -337,6 +337,8 @@ public extension DaemonAPI.Method {
     static let reportsOutput = "reports/output"
     /// `CostCentres` → `CostCentres` (#5520): the web's Settings ▸ Cost Centres (#5521). Admins only.
     static let reportsSetCostCentres = "reports/setCostCentres"
+    /// `ReportStatementQuery` → `ReportStatement` (#5526): the web's Reports ▸ Cost ▸ Statement. No Swift type: web only.
+    static let reportsStatement = "reports/statement"
     /// `Empty` → `ReportViews` (#2019).
     static let reportsViews = "reports/views"
     /// `ReportView` → `ReportViews` (#2019).

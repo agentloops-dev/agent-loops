@@ -141,14 +141,7 @@ func (s *Service) reportScopes(ctx context.Context, user string) (wire.ReportSco
 		out.HolderOf = append(out.HolderOf, slices.Sorted(maps.Keys(held))...)
 	}
 	if admin || len(held) > 0 {
-		name := s.cfg.Name
-		if settings := s.records.Settings(); settings != nil && settings.Name != "" {
-			name = settings.Name
-		}
-		if name == "" {
-			name = "Everyone"
-		}
-		out.Scopes = append(out.Scopes, wire.ReportScopeOption{Scope: wire.ReportScope{Kind: wire.ReportScopeKindOrg}, Name: name})
+		out.Scopes = append(out.Scopes, wire.ReportScopeOption{Scope: wire.ReportScope{Kind: wire.ReportScopeKindOrg}, Name: s.orgName()})
 	}
 	return out, nil
 }

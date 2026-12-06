@@ -7167,6 +7167,32 @@
       }
     },
     {
+      "name": "reports/statement",
+      "x-capability": "reports.statement/1",
+      "description": "A month's statement of a scope's spend, or of one cost centre's, for finance (#5526): the figures and a FOCUS 1.3 CSV, made when asked and not kept.",
+      "tags": [
+        {
+          "name": "web"
+        }
+      ],
+      "paramStructure": "by-name",
+      "params": [
+        {
+          "name": "params",
+          "required": true,
+          "schema": {
+            "$ref": "schema/reports.schema.json#/definitions/ReportStatementQuery"
+          }
+        }
+      ],
+      "result": {
+        "name": "result",
+        "schema": {
+          "$ref": "schema/reports.schema.json#/definitions/ReportStatement"
+        }
+      }
+    },
+    {
       "name": "reports/storeSizes",
       "x-capability": "stores.sizes/1",
       "description": "The last measurement of the control plane's declared stores, for an admin, and the client stores, for anyone (#6906), in pages of at most 100 by id. It measures nothing when it is read. Reports joins it with each machine's stores/list.",

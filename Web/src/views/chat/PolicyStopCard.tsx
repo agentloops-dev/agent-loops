@@ -4,7 +4,11 @@
 // More asks an admin to raise it for today (#3262), as an Ask at the end of the chat (#5031), and the card then says where the request stands. The window's is
 // Shared/UI/Chat/PolicyStopCard.swift.
 import { useSignal } from "@preact/signals";
-import { askedFor } from "../../model/policyAsks";
+import type { ComponentChildren } from "preact";
+import { askedFor, budgetNotices, openBudgetAsk, reachedBudget, requestForBudget } from "../../model/policyAsks";
+import { fromWireDate } from "../../protocol/dates";
+import { Modal } from "../Modal";
+import { Strip } from "../Strip";
 import type { BudgetRequest, PolicyAskForMore, PolicyRefusal } from "../../protocol/generated";
 import { amountPrompt, amountTitle, askBudgetHelp, askedWords, askForMoreHelp, askForMoreTitle, askRefusal, budgetOf, canAskForMore, reasonPrompt, reasonTitle, typedAmount, organisationItem, policyItem, stopAction, stoppedTitle,
   stopLayerLine, stopRuleTitle, type StopAction } from "../../model/policyLayers";
@@ -66,7 +70,59 @@ export function canRaise(refusal: PolicyRefusal, entryID: string, send: unknown)
 export function PolicyStopAsk({ refusal, entryID, send }: { refusal: PolicyRefusal; entryID: string; send: (ask: PolicyAskForMore) => Promise<BudgetRequest> }) {
   const rule = stopRuleTitle(refusal.rule);
   const action = stopAction(refusal);
-  const budget = budgetOf(refusal);
+  return <BudgetAskForm title={stoppedTitle} words={refusal.words} rule={rule} budget={budgetOf(refusal)}
+    decline={<button class="link" onClick={() => open(action)}>{action.label}</button>}
+    send={send} accepted={(request) => (askedFor.value = { ...askedFor.value, [entryID]: request })} />;
+}
+
+export function ReachedBudgetNotices() {
+  return <>{Object.entries(budgetNotices.value).map(([id, target]) => {
+    const request = requestForBudget(target);
+    const dismiss = () => {
+      const next = { ...budgetNotices.value };
+      delete next[id];
+      budgetNotices.value = next;
+    };
+    return <Strip key={id} tone="warning" name="budget-notice" icon="coins" line={target.title}
+      detail={request ? askedWords(request) : target.words ?? null}
+      primary={request ? null : { label: askForMoreTitle, title: askBudgetHelp, run: () => (openBudgetAsk.value = target) }}
+      second={{ label: "Dismiss", run: dismiss }} />;
+  })}</>;
+}
+
+/** Open a notice from Web Push after the workspace is ready, or open the session strip's Ask. */
+export function BudgetAskDialog({ send }: { send: (ask: PolicyAskForMore) => Promise<BudgetRequest> }) {
+  const target = openBudgetAsk.value;
+  if (!target) return null;
+  const close = () => (openBudgetAsk.value = null);
+  const request = requestForBudget(target);
+  const status = request ? askedWords(request)
+    : fromWireDate(target.until).getTime() <= Date.now() ? "This budget period ended." : null;
+  return <Modal label={askForMoreTitle} close={close}>
+    {status ? <Ask glyph="coins" title={askForMoreTitle} label={askForMoreTitle}
+      buttons={<button type="button" class="prominent" onClick={close}>Done</button>}>
+      <p role="status">{status}</p>
+    </Ask> : <BudgetAskForm key={`${target.budget}#${target.until}`} title={askForMoreTitle}
+      words={target.words} budget={target.budget} send={send}
+      decline={<button type="button" class="link" onClick={close}>Cancel</button>}
+      accepted={(answer) => (askedFor.value = { ...askedFor.value, [answer.id]: answer })} />}
+  </Modal>;
+}
+
+export function openPushedBudgetAsk(): void {
+  const url = new URL(location.href);
+  const notice = url.searchParams.get("budgetNotice");
+  if (notice === null) return;
+  url.searchParams.delete("budgetNotice");
+  history.replaceState(history.state, "", url);
+  openBudgetAsk.value = reachedBudget(notice) ?? null;
+}
+
+function BudgetAskForm({ title, words, rule, budget, decline, send, accepted }: {
+  title: string; words: string | undefined; rule?: string | undefined; budget: string | undefined;
+  decline: ComponentChildren; send: (ask: PolicyAskForMore) => Promise<BudgetRequest>;
+  accepted: (request: BudgetRequest) => void;
+}) {
   const asking = useSignal(false);
   const problem = useSignal<string | null>(null);
   const amount = useSignal("");
@@ -79,7 +135,7 @@ export function PolicyStopAsk({ refusal, entryID, send }: { refusal: PolicyRefus
     const reason = why.value.trim();
     try {
       const request = await send({ ...(reason ? { why: reason } : {}), ...(budget !== undefined && more !== undefined ? { budget, amount: more } : {}) });
-      askedFor.value = { ...askedFor.value, [entryID]: request };
+      accepted(request);
       problem.value = null;
     } catch (error) {
       problem.value = askRefusal(error) ?? failedWords(error);
@@ -88,12 +144,12 @@ export function PolicyStopAsk({ refusal, entryID, send }: { refusal: PolicyRefus
     }
   };
   return (
-    <Ask glyph="ban" title={stoppedTitle} label={stoppedTitle} alert extra="policy-ask"
-      decline={<button class="link" onClick={() => open(action)}>{action.label}</button>}
+    <Ask glyph={title === stoppedTitle ? "ban" : "coins"} title={title} label={title} alert extra="policy-ask"
+      decline={decline}
       buttons={<button class="prominent" title={budget === undefined ? askForMoreHelp : askBudgetHelp} disabled={!canSend} data-default=""
         onClick={() => void ask()}>{askForMoreTitle}</button>}>
       {rule && <p>{rule}</p>}
-      <p class="quiet small">{refusal.words}</p>
+      {words && <p class="quiet small">{words}</p>}
       {budget !== undefined && <>
         <label class="field">
           <input type="text" inputMode="decimal" autocomplete="off" disabled={asking.value} aria-label={amountTitle} placeholder={amountPrompt}
