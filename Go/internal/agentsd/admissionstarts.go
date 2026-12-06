@@ -171,6 +171,14 @@ func (d *Daemon) reserveStart(folder string, pending pendingAdmissionStart, retr
 		Override: person,
 	})
 	if err != nil {
+		if errors.Is(err, sessionadmission.ErrTotal) {
+			// Refused at the total limit (#8542): nothing waits.
+			_ = os.Remove(path)
+			if retry {
+				d.dropRefusedStart(pending)
+			}
+			return true, &Error{Code: wire.FailureNotAllowed, Message: err.Error() + "."}
+		}
 		if errors.Is(err, sessionadmission.ErrQueue) {
 			_ = os.Remove(path)
 		} else if pendingStartWait(err) {
@@ -219,8 +227,17 @@ func (p pendingAdmissionStart) byPerson() bool {
 	return p.Starter == nil && p.Owner == wire.SessionLabelOwnerPerson
 }
 
+// dropRefusedStart takes away the row of a start that waited from before #8542 and is
+// refused now at the total limit, and ends the waits on it: it will never run.
+func (d *Daemon) dropRefusedStart(pending pendingAdmissionStart) {
+	Broadcast(d, wire.NotifyAgentRemoved, wire.AgentRemovedNotification{AgentID: pending.ID})
+	d.goAfterTurn("close waits", func() { d.closeWaits(pending.ID, wire.WaitEndingHow{Gone: &struct{}{}}) })
+}
+
+// pendingStartWait is a start that waits and tries again. The total limit is a refusal,
+// not a wait (#8542).
 func pendingStartWait(err error) bool {
-	return errors.Is(err, sessionadmission.ErrWorking) || errors.Is(err, sessionadmission.ErrTotal) ||
+	return errors.Is(err, sessionadmission.ErrWorking) ||
 		errors.Is(err, sessionadmission.ErrMachine) || errors.Is(err, sessionadmission.ErrWorkflow) ||
 		sessionadmission.LinkLost(err)
 }
@@ -339,7 +356,7 @@ func (p pendingAdmissionStart) compatibilityRow() wire.Agent {
 // pendingWaitWords is why a pending start waits, from its reservation's answer: the
 // words a turn that waits for a place shows (claimTurn), or the cause of a lost link.
 func pendingWaitWords(err error) string {
-	for _, wait := range []error{sessionadmission.ErrWorking, sessionadmission.ErrTotal,
+	for _, wait := range []error{sessionadmission.ErrWorking,
 		sessionadmission.ErrMachine, sessionadmission.ErrWorkflow} {
 		if errors.Is(err, wait) {
 			return wait.Error()

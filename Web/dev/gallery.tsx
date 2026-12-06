@@ -1,9 +1,10 @@
 import { render } from "preact";
 import { useLayoutEffect, useRef } from "preact/hooks";
-import catalog from "../../design/components.json";
+import { webComponents } from "./catalog";
 import { samples } from "./samples";
 
-const components = catalog.components.filter((component) => component.web.symbol);
+// A component with no sample yet is a known gap in test/gallery-coverage.test.mjs.
+const components = webComponents.filter(({ name }) => samples[name]);
 const slug = (name: string) => name.toLowerCase().replaceAll(" ", "-");
 const app = document.getElementById("app")!;
 const query = new URLSearchParams(location.search);
@@ -55,8 +56,5 @@ document.title = preview ? "Alert preview" : "Component gallery";
 if (preview) {
   render(samples.Alert!("open"), app);
 } else {
-  for (const { name } of components) {
-    if (!samples[name]) throw new Error(`Add a gallery sample for ${name}`);
-  }
   render(<Gallery />, app);
 }

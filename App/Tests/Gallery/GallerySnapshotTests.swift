@@ -20,18 +20,27 @@ import Testing
 struct GallerySnapshotTests {
     init() { PaperFonts.register() }
 
-    /// Every component and state in `design/components.json` has one entry in the gallery,
-    /// and every entry is one of them, so a component added there is drawn here too.
-    @Test func everyComponentStateHasOneEntry() throws {
-        let listed = try Self.listedStates()
+    /// Every component and state that `design/components.json` lists for the Mac has one entry
+    /// in the gallery, and every entry is one of them, so a component added there is drawn
+    /// here too (#8631). A component's tier says which clients draw it.
+    @Test func everyMacComponentStateHasOneEntry() throws {
         let drawn = ComponentGallery.entries.map(\.id)
         #expect(Set(drawn).count == drawn.count, "an entry is in the gallery twice")
-        #if os(macOS)
+        try expectSame(drawn: drawn, listed: Self.listedStates(for: "mac"), client: "Mac")
+    }
+
+    /// The same for the Remote, whose gallery is the Mac's without `ComponentGallery.macOnly`.
+    @Test func everyRemoteComponentStateHasOneEntry() throws {
+        let macOnly = Set(ComponentGallery.macOnly.map(\.id))
+        let drawn = ComponentGallery.entries.map(\.id).filter { !macOnly.contains($0) }
+        try expectSame(drawn: drawn, listed: Self.listedStates(for: "remote"), client: "Remote")
+    }
+
+    private func expectSame(drawn: [String], listed: [String], client: String) {
         let missing = listed.filter { !drawn.contains($0) }
-        #expect(missing.isEmpty, "components.json states with no gallery entry: \(missing)")
-        #endif
+        #expect(missing.isEmpty, "components.json states for the \(client) with no gallery entry: \(missing)")
         let extra = drawn.filter { !listed.contains($0) }
-        #expect(extra.isEmpty, "gallery entries that components.json does not list: \(extra)")
+        #expect(extra.isEmpty, "\(client) gallery entries that components.json does not list for it: \(extra)")
     }
 
     /// Every stored picture belongs to an entry: a renamed state leaves no old picture behind.
@@ -100,8 +109,19 @@ struct GallerySnapshotTests {
     }()
     static let snapshots = repository.appending(path: "App/Tests/Gallery/Snapshots")
 
-    /// "Component/state" for each state of each component that has an Apple view.
-    static func listedStates() throws -> [String] {
+    /// The clients each parity tier (#2796) draws a component on. A web+link component is drawn
+    /// on the web only: the Mac shows a link to it. Keep in step with Web/dev/catalog.ts.
+    static let tierClients: [String: Set<String>] = [
+        "core": ["mac", "remote", "web"],
+        "mac+web": ["mac", "web"],
+        "web+link": ["web"],
+        "mac": ["mac"],
+        "web": ["web"],
+        "remote": ["remote"],
+    ]
+
+    /// "Component/state" for each state of each component whose tier names `client`.
+    static func listedStates(for client: String) throws -> [String] {
         struct Catalogue: Decodable {
             struct Component: Decodable {
                 let name: String
@@ -112,7 +132,9 @@ struct GallerySnapshotTests {
         }
         let data = try Data(contentsOf: repository.appending(path: "design/components.json"))
         let catalogue = try JSONDecoder().decode(Catalogue.self, from: data)
-        return catalogue.components.filter { $0.tier != "web" }.flatMap { component in
+        let unknown = catalogue.components.filter { tierClients[$0.tier] == nil }.map(\.tier)
+        #expect(unknown.isEmpty, "components.json tiers with no clients in GallerySnapshotTests.tierClients: \(unknown)")
+        return catalogue.components.filter { tierClients[$0.tier]?.contains(client) == true }.flatMap { component in
             component.states.map { "\(component.name)/\($0)" }
         }
     }

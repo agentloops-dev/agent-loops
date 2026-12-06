@@ -269,8 +269,9 @@ extension ComponentGallery {
         ]
     }
 
-    /// The Mac + web components (#2796): the Remote does not draw them.
-    @MainActor private static var macOnly: [GalleryEntry] {
+    /// The Mac + web components (#2796): the Remote does not draw them. The tests take these
+    /// from `entries` to get the Remote's, so they check the Remote's tiers on the Mac too.
+    @MainActor static var macOnly: [GalleryEntry] {
         #if os(macOS)
         let projects = ["payments-api", "shop-web", "data-pipeline"].enumerated().map { index, name in
             DaemonAPI.Project(id: "p\(index + 1)", name: name,

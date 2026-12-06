@@ -8,14 +8,30 @@ import (
 	"os"
 	"strings"
 	"testing"
-	"time"
 
 	"github.com/agentloops-dev/agent-loops/Go/internal/sessionadmission"
 	"github.com/agentloops-dev/agent-loops/Go/wire"
 )
 
+// holdMachine puts this machine near capacity, so a helper's start waits (#4580); a
+// person's never does (#8341). The session limits never make a start wait (#8542).
+func holdMachine(t *testing.T, d *Daemon, set func(capacitySample)) {
+	t.Helper()
+	set(capacitySample{load1: 2.4})
+	d.checkCapacity(context.Background())
+}
+
+// freeMachine brings this machine back to ok, and has the pending starts try again.
+func freeMachine(t *testing.T, d *Daemon, set func(capacitySample)) {
+	t.Helper()
+	set(capacitySample{load1: 0.4})
+	d.checkCapacity(context.Background())
+	d.checkCapacity(context.Background())
+	d.syncAdmission()
+}
+
 // queueHelperStart has the session parent start a helper with start_session, and gives its
-// ID. A helper's start waits for a place; a person's never does (#8341).
+// ID. A helper's start waits while the machine is held; a person's never does (#8341).
 func queueHelperStart(t *testing.T, d *Daemon, parent wire.UUID, prompt string) wire.UUID {
 	t.Helper()
 	m := appClient(t, d, parent)
@@ -27,9 +43,9 @@ func queueHelperStart(t *testing.T, d *Daemon, parent wire.UUID, prompt string) 
 	return helperID(text)
 }
 
-// A session that a person starts always starts, also with the project's working, total and
-// pending places all full (#8341, #4580). Its places count: a helper's start after it is
-// still refused while the queue is full.
+// A session that a person starts always starts, also at the project's total (#8341,
+// #8542). A helper's start at the total is refused, never queued, and the refusal names
+// the limit and the count. The person's places count.
 func TestAPersonsStartStartsAtCapacity(t *testing.T) {
 	fakeRuntimes(t)
 	fakeCapacity(t)
@@ -37,7 +53,7 @@ func TestAPersonsStartStartsAtCapacity(t *testing.T) {
 	defer d.Shutdown()
 	dir := folder(t, c, 1)
 	c.call(t, 2, "policy/setFolder", map[string]any{"folder": "file://" + dir + "/", "rules": map[string]any{
-		"helpers": map[string]any{"mostRunning": 1, "mostNotArchived": 1, "mostQueued": 1},
+		"helpers": map[string]any{"mostNotArchived": 1},
 	}})
 	_, err := d.configureAdmission(dir, sessionadmission.Limits{})
 	must(t, err)
@@ -47,14 +63,14 @@ func TestAPersonsStartStartsAtCapacity(t *testing.T) {
 		a := d.Store.Agent(first)
 		return a != nil && a.State == wire.AgentStateRunning
 	})
-	queued := queueHelperStart(t, d, first, "answer")
-	if d.Store.Agent(queued) != nil || d.findAdmissionStart(queued) == nil {
-		t.Fatal("a helper's start past the limits must wait")
-	}
 	m := appClient(t, d, first)
 	m.post("initialize", map[string]any{}, 1)
-	if text, isErr, err := m.tryTool(3, "start_session", map[string]any{"prompt": "answer"}); err != nil || !isErr {
-		t.Fatalf("a helper's start with the queue full must be refused: %s, %v", text, err)
+	text, isErr, err := m.tryTool(3, "start_session", map[string]any{"prompt": "answer"})
+	if err != nil || !isErr || !strings.Contains(text, "has 1 sessions that are not archived, and its limit is 1 (helpers.mostNotArchived)") {
+		t.Fatalf("a helper's start at the total must be refused, with the limit and the count: %s, %v", text, err)
+	}
+	if len(d.admissionPendingStarts()) != 0 {
+		t.Fatal("a refused start must not wait")
 	}
 
 	person := startAgent(t, c, 4, dir, "wait for me")
@@ -69,8 +85,8 @@ func TestAPersonsStartStartsAtCapacity(t *testing.T) {
 	confirm, err := d.admissionCall(d.admissionScope(dir), sessionadmission.Request{Operation: sessionadmission.Snapshot})
 	d.admission.mu.Unlock()
 	must(t, err)
-	if confirm.Total != 2 || confirm.Working != 2 || len(confirm.Starts) != 1 || confirm.Claims[string(person)].Working == "" {
-		t.Fatalf("the person's places must count, past the limits: %#v", confirm)
+	if confirm.Total != 2 || confirm.Working != 2 || len(confirm.Starts) != 0 || confirm.Claims[string(person)].Working == "" {
+		t.Fatalf("the person's places must count, past the limit: %#v", confirm)
 	}
 	if text, isErr, err := m.tryTool(5, "start_session", map[string]any{"prompt": "answer"}); err != nil || !isErr {
 		t.Fatalf("a helper's start must still be refused after the person's: %s, %v", text, err)
@@ -79,12 +95,12 @@ func TestAPersonsStartStartsAtCapacity(t *testing.T) {
 
 func TestProjectAdmissionWakesPendingStartAndKeepsItsID(t *testing.T) {
 	fakeRuntimes(t)
-	fakeCapacity(t)
+	set := fakeCapacity(t)
 	d, c := start(t, t.TempDir())
 	defer d.Shutdown()
 	dir := folder(t, c, 1)
 	c.call(t, 2, "policy/setFolder", map[string]any{"folder": "file://" + dir + "/", "rules": map[string]any{
-		"helpers": map[string]any{"mostRunning": 1, "mostNotArchived": 2, "mostQueued": 1},
+		"helpers": map[string]any{"mostNotArchived": 2},
 	}})
 	_, err := d.configureAdmission(dir, sessionadmission.Limits{})
 	must(t, err)
@@ -94,14 +110,16 @@ func TestProjectAdmissionWakesPendingStartAndKeepsItsID(t *testing.T) {
 		a := d.Store.Agent(first)
 		return a != nil && a.State == wire.AgentStateRunning
 	})
+	holdMachine(t, d, set)
 	second := queueHelperStart(t, d, first, "answer")
 	if d.Store.Agent(second) != nil || d.findAdmissionStart(second) == nil {
 		t.Fatal("the pending start must have an ID and no live session")
 	}
-	if err := d.startNow(second); !errors.Is(err, sessionadmission.ErrWorking) {
-		t.Fatalf("Start now bypassed the working limit: %v", err)
+	if err := d.startNow(second); err == nil || !strings.Contains(err.Error(), "Waiting for machine capacity.") {
+		t.Fatalf("Start now bypassed the machine's hold: %v", err)
 	}
 	c.call(t, 5, "agents/stop", map[string]any{"agentID": first})
+	freeMachine(t, d, set)
 	waitFor(t, "the pending start with the same ID", func() bool {
 		a := d.Store.Agent(second)
 		return a != nil && a.State == wire.AgentStateFinished
@@ -110,7 +128,7 @@ func TestProjectAdmissionWakesPendingStartAndKeepsItsID(t *testing.T) {
 	confirm, err := d.admissionCall(d.admissionScope(dir), sessionadmission.Request{Operation: sessionadmission.Snapshot})
 	d.admission.mu.Unlock()
 	must(t, err)
-	if confirm.Total != 2 || confirm.Limits.Working != 1 || confirm.Limits.Total != 2 || confirm.Limits.Pending != 1 {
+	if confirm.Total != 2 || confirm.Limits.Total != 2 {
 		t.Fatalf("the stopped session must keep its total place: %#v", confirm)
 	}
 }
@@ -119,12 +137,12 @@ func TestProjectAdmissionWakesPendingStartAndKeepsItsID(t *testing.T) {
 // "no agent", and once it runs with the same ID the same read gives its entries (#8342).
 func TestAQueuedStartHasAnEmptyTranscriptUntilItRuns(t *testing.T) {
 	fakeRuntimes(t)
-	fakeCapacity(t)
+	set := fakeCapacity(t)
 	d, c := start(t, t.TempDir())
 	defer d.Shutdown()
 	dir := folder(t, c, 1)
 	c.call(t, 2, "policy/setFolder", map[string]any{"folder": "file://" + dir + "/", "rules": map[string]any{
-		"helpers": map[string]any{"mostRunning": 1, "mostNotArchived": 2, "mostQueued": 1},
+		"helpers": map[string]any{"mostNotArchived": 2},
 	}})
 	_, err := d.configureAdmission(dir, sessionadmission.Limits{})
 	must(t, err)
@@ -134,6 +152,7 @@ func TestAQueuedStartHasAnEmptyTranscriptUntilItRuns(t *testing.T) {
 		a := d.Store.Agent(first)
 		return a != nil && a.State == wire.AgentStateRunning
 	})
+	holdMachine(t, d, set)
 	second := queueHelperStart(t, d, first, "answer")
 	if d.Store.Agent(second) != nil || d.findAdmissionStart(second) == nil {
 		t.Fatal("the second start must wait for a place")
@@ -147,6 +166,7 @@ func TestAQueuedStartHasAnEmptyTranscriptUntilItRuns(t *testing.T) {
 		t.Fatalf("a queued start's transcript is an empty page: %+v", page)
 	}
 	c.call(t, 6, "agents/stop", map[string]any{"agentID": first})
+	freeMachine(t, d, set)
 	waitFor(t, "the admitted start's turn", func() bool {
 		a := d.Store.Agent(second)
 		return a != nil && a.State == wire.AgentStateFinished
@@ -164,12 +184,12 @@ func TestAQueuedStartHasAnEmptyTranscriptUntilItRuns(t *testing.T) {
 // queued prompt's Cancel takes it off the queue for good (#8343).
 func TestOpeningAQueuedStartShowsItQueued(t *testing.T) {
 	fakeRuntimes(t)
-	fakeCapacity(t)
+	set := fakeCapacity(t)
 	d, c := start(t, t.TempDir())
 	defer d.Shutdown()
 	dir := folder(t, c, 1)
 	c.call(t, 2, "policy/setFolder", map[string]any{"folder": "file://" + dir + "/", "rules": map[string]any{
-		"helpers": map[string]any{"mostRunning": 1, "mostNotArchived": 2, "mostQueued": 1},
+		"helpers": map[string]any{"mostNotArchived": 2},
 	}})
 	_, err := d.configureAdmission(dir, sessionadmission.Limits{})
 	must(t, err)
@@ -179,6 +199,7 @@ func TestOpeningAQueuedStartShowsItQueued(t *testing.T) {
 		a := d.Store.Agent(first)
 		return a != nil && a.State == wire.AgentStateRunning
 	})
+	holdMachine(t, d, set)
 	second := queueHelperStart(t, d, first, "answer the question")
 	if d.Store.Agent(second) != nil || d.findAdmissionStart(second) == nil {
 		t.Fatal("the second start must wait for a place")
@@ -197,7 +218,7 @@ func TestOpeningAQueuedStartShowsItQueued(t *testing.T) {
 	if len(row.QueuedPrompts) != 1 || row.QueuedPrompts[0].Text != "answer the question" || row.QueuedPrompts[0].ID != second {
 		t.Fatalf("its prompt is its one queued prompt, by the start's ID: %+v", row.QueuedPrompts)
 	}
-	if row.CapacityWait == nil || *row.CapacityWait != sessionadmission.ErrWorking.Error() {
+	if row.CapacityWait == nil || *row.CapacityWait != sessionadmission.ErrMachine.Error() {
 		t.Fatalf("it says why it waits: %v", row.CapacityWait)
 	}
 	c.call(t, 6, "agents/unqueue", map[string]any{"agentID": second, "promptID": second})
@@ -209,7 +230,7 @@ func TestOpeningAQueuedStartShowsItQueued(t *testing.T) {
 		a := d.Store.Agent(first)
 		return a != nil && a.State != wire.AgentStateRunning
 	})
-	d.syncAdmission()
+	freeMachine(t, d, set)
 	if d.Store.Agent(second) != nil {
 		t.Fatal("a cancelled start never runs")
 	}
@@ -224,12 +245,12 @@ func TestOpeningAQueuedStartShowsItQueued(t *testing.T) {
 // ledger is told on the next pass.
 func TestArchivingAQueuedStartCancelsIt(t *testing.T) {
 	fakeRuntimes(t)
-	fakeCapacity(t)
+	set := fakeCapacity(t)
 	d, c := start(t, t.TempDir())
 	defer d.Shutdown()
 	dir := folder(t, c, 1)
 	c.call(t, 2, "policy/setFolder", map[string]any{"folder": "file://" + dir + "/", "rules": map[string]any{
-		"helpers": map[string]any{"mostRunning": 1, "mostNotArchived": 8, "mostQueued": 6},
+		"helpers": map[string]any{"mostNotArchived": 8, "mostQueued": 6},
 	}})
 	_, err := d.configureAdmission(dir, sessionadmission.Limits{})
 	must(t, err)
@@ -239,6 +260,7 @@ func TestArchivingAQueuedStartCancelsIt(t *testing.T) {
 		a := d.Store.Agent(first)
 		return a != nil && a.State == wire.AgentStateRunning
 	})
+	holdMachine(t, d, set)
 	queued := map[string]wire.UUID{}
 	for _, name := range []string{"archive", "stop", "delete", "stop_session", "archive_session", "offline"} {
 		queued[name] = queueHelperStart(t, d, first, "queued to "+name)
@@ -307,7 +329,7 @@ func TestArchivingAQueuedStartCancelsIt(t *testing.T) {
 		a := d.Store.Agent(first)
 		return a != nil && a.State != wire.AgentStateRunning
 	})
-	d.syncAdmission()
+	freeMachine(t, d, set)
 	for name, id := range queued {
 		if d.Store.Agent(id) != nil {
 			t.Fatalf("%s: a cancelled start never runs", name)
@@ -320,12 +342,12 @@ func TestArchivingAQueuedStartCancelsIt(t *testing.T) {
 // the admitted child ends, or when the start is cancelled (#8080).
 func TestAWaitOnAQueuedStartWakesWhenItEnds(t *testing.T) {
 	fakeRuntimes(t)
-	fakeCapacity(t)
+	set := fakeCapacity(t)
 	d, c := start(t, t.TempDir())
 	defer d.Shutdown()
 	dir := folder(t, c, 1)
 	c.call(t, 2, "policy/setFolder", map[string]any{"folder": "file://" + dir + "/", "rules": map[string]any{
-		"helpers": map[string]any{"mostRunning": 1, "mostNotArchived": 6, "mostQueued": 2},
+		"helpers": map[string]any{"mostNotArchived": 6, "mostQueued": 2},
 	}})
 	title := func(s string) *string { return &s }
 	lead := seeded(t, d, dir, func(a *wire.Agent) { a.Title = title("Lead") })
@@ -339,6 +361,7 @@ func TestAWaitOnAQueuedStartWakesWhenItEnds(t *testing.T) {
 		a := d.Store.Agent(first)
 		return a != nil && a.State == wire.AgentStateRunning
 	})
+	holdMachine(t, d, set)
 	m := appClient(t, d, lead.ID)
 	m.post("initialize", map[string]any{}, 1)
 	text := m.mustTool(t, 4, "start_session", map[string]any{"prompt": "answer"})
@@ -395,6 +418,7 @@ func TestAWaitOnAQueuedStartWakesWhenItEnds(t *testing.T) {
 	// The closed wait resumes the lead, and the lead's next turn puts a new report in
 	// place of the block (#8121): after that, its resume prompt says how the child ended.
 	c.call(t, 7, "agents/stop", map[string]any{"agentID": first})
+	freeMachine(t, d, set)
 	finished := "(id " + string(child) + "): finished"
 	waitFor(t, "the admitted child's end to close the wait", func() bool {
 		if w := waits(lead.ID); len(w) == 1 && w[0].Ending != nil && w[0].Ending.How.Finished != nil {
@@ -420,7 +444,7 @@ func TestAWaitOnAQueuedStartWakesWhenItEnds(t *testing.T) {
 // with why it waits (#8082). A folder with no admission keeps the helper limits.
 func TestListSessionsShowsProjectPlacesAndPendingStarts(t *testing.T) {
 	fakeRuntimes(t)
-	fakeCapacity(t)
+	set := fakeCapacity(t)
 	d, c := start(t, t.TempDir())
 	defer d.Shutdown()
 	dir := folder(t, c, 1)
@@ -428,7 +452,7 @@ func TestListSessionsShowsProjectPlacesAndPendingStarts(t *testing.T) {
 	lead := seeded(t, d, dir, func(a *wire.Agent) { a.Title = title("Lead") })
 	m := appClient(t, d, lead.ID)
 	m.post("initialize", map[string]any{}, 1)
-	if text := m.mustTool(t, 2, "list_sessions", map[string]any{"started_by": "me"}); !strings.Contains(text, "0 of 3 running, 0 of 5 not archived") {
+	if text := m.mustTool(t, 2, "list_sessions", map[string]any{"started_by": "me"}); !strings.Contains(text, "0 running, 0 of 5 not archived") {
 		t.Fatalf("with no admission the helper limits stay: %s", text)
 	}
 
@@ -443,21 +467,22 @@ func TestListSessionsShowsProjectPlacesAndPendingStarts(t *testing.T) {
 		a := d.Store.Agent(first)
 		return a != nil && a.State == wire.AgentStateRunning
 	})
+	holdMachine(t, d, set)
 	text := m.mustTool(t, 4, "start_session", map[string]any{"prompt": "answer the pending question"})
-	if !strings.HasPrefix(text, "Queued a start (id ") || !strings.Contains(text, "waiting for a working place") ||
-		!strings.Contains(text, "of 1 working") {
+	if !strings.HasPrefix(text, "Queued a start (id ") || !strings.Contains(text, "waiting for machine capacity") ||
+		!strings.Contains(text, "1 working, ") || !strings.Contains(text, " of 3 total") {
 		t.Fatal(text)
 	}
 	child := helperID(text)
 
 	text = m.mustTool(t, 5, "list_sessions", map[string]any{"started_by": "me"})
-	if strings.Contains(text, "of 3 running") || strings.Contains(text, "not archived") {
+	if strings.Contains(text, " running") || strings.Contains(text, "not archived") {
 		t.Fatalf("the helper limits must not show under project admission: %s", text)
 	}
-	if !strings.Contains(text, "1 of 1 working") || !strings.Contains(text, "of 3 total") || !strings.Contains(text, "1 of 2 pending starts") {
+	if !strings.Contains(text, "1 working") || !strings.Contains(text, " of 3 total") || !strings.Contains(text, "1 pending start") {
 		t.Fatalf("the project's places are missing: %s", text)
 	}
-	if !strings.Contains(text, "- "+string(child)+": ") || !strings.Contains(text, "pending start, waiting for a working place") {
+	if !strings.Contains(text, "- "+string(child)+": ") || !strings.Contains(text, "pending start, waiting for machine capacity") {
 		t.Fatalf("the pending start is missing: %s", text)
 	}
 	if strings.Contains(text, "You have not started any sessions") {
@@ -466,19 +491,16 @@ func TestListSessionsShowsProjectPlacesAndPendingStarts(t *testing.T) {
 	c.call(t, 6, "agents/stop", map[string]any{"agentID": first})
 }
 
-// A turn held in wait_for_event gives back its working place for the wait, so a queued
-// child starts, and takes one again (#8081). With no place free, the call still answers
-// inside its hold, and the place is taken once one is free (#8355).
-func TestEventWaitGivesBackTheWorkingPlace(t *testing.T) {
+// Nothing limits how many sessions work at once (#8542): with helpers.mostRunning at 1, a
+// helper's start below the total starts at once while its parent works.
+func TestAHelperStartsWhileItsParentWorks(t *testing.T) {
 	fakeRuntimes(t)
 	fakeCapacity(t)
-	setFor(t, &eventHoldLimit, 300*time.Millisecond)
-	setFor(t, &retakeMinimum, 100*time.Millisecond)
 	d, c := start(t, t.TempDir())
 	defer d.Shutdown()
 	dir := folder(t, c, 1)
 	c.call(t, 2, "policy/setFolder", map[string]any{"folder": "file://" + dir + "/", "rules": map[string]any{
-		"helpers": map[string]any{"mostRunning": 1, "mostNotArchived": 2, "mostQueued": 1},
+		"helpers": map[string]any{"mostRunning": 1, "mostNotArchived": 3},
 	}})
 	_, err := d.configureAdmission(dir, sessionadmission.Limits{})
 	must(t, err)
@@ -491,54 +513,19 @@ func TestEventWaitGivesBackTheWorkingPlace(t *testing.T) {
 	m := appClient(t, d, parent)
 	m.post("initialize", map[string]any{}, 1)
 	text := m.mustTool(t, 3, "start_session", map[string]any{"prompt": "wait for me"})
-	if !strings.HasPrefix(text, "Queued a start (id ") {
+	if !strings.HasPrefix(text, "Started ") {
 		t.Fatal(text)
 	}
 	child := helperID(text)
-	if d.Store.Agent(child) != nil {
-		t.Fatal("the child must wait for the only working place")
-	}
-	answered := make(chan string, 1)
-	go func() {
-		text, _, err := m.tryTool(2, "wait_for_event", map[string]any{"events": "agent.messaged", "until_minutes": 60})
-		if err != nil {
-			text = err.Error()
-		}
-		answered <- text
-	}()
-	waitFor(t, "the child's turn while the parent waits", func() bool {
+	waitFor(t, "the child's turn while the parent works", func() bool {
 		a := d.Store.Agent(child)
 		return a != nil && a.State == wire.AgentStateRunning
 	})
-	waitFor(t, "the parent waiting for a working place", func() bool {
-		a := d.Store.Agent(parent)
-		return a != nil && a.CapacityWait != nil && *a.CapacityWait == sessionadmission.ErrWorking.Error()
-	})
-	// The call answers inside its hold with no place free, as the client gives up on a call
-	// held longer (#8355); the place is taken in the background.
-	select {
-	case text := <-answered:
-		if !strings.HasPrefix(text, "Still waiting for ") || !strings.HasSuffix(text, noPlaceYetWords) {
-			t.Fatal(text)
-		}
-	case <-afterLimit(t):
-		t.Fatal("the wait did not answer while the project had no working place free")
-	}
-	if a := d.Store.Agent(parent); a.CapacityWait == nil {
-		t.Fatal("the parent must still say it waits for a working place")
+	if a := d.Store.Agent(parent); a.CapacityWait != nil {
+		t.Fatalf("the parent must not wait for a working place: %s", *a.CapacityWait)
 	}
 	c.call(t, 5, "agents/stop", map[string]any{"agentID": child})
-	waitFor(t, "the parent's working place again", func() bool {
-		a := d.Store.Agent(parent)
-		return a != nil && a.CapacityWait == nil
-	})
-	d.admission.mu.Lock()
-	confirm, err := d.admissionCall(d.admissionScope(dir), sessionadmission.Request{Operation: sessionadmission.Snapshot})
-	d.admission.mu.Unlock()
-	must(t, err)
-	if confirm.Working != 1 || confirm.Claims[string(parent)].Working == "" || confirm.Claims[string(child)].Working != "" {
-		t.Fatalf("the parent must hold the one working place again: %#v", confirm)
-	}
+	c.call(t, 6, "agents/stop", map[string]any{"agentID": parent})
 }
 
 // A control link that drops during a start is a wait, not a failure (#8224). A refusal

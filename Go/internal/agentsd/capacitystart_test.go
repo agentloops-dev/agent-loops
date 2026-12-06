@@ -54,36 +54,42 @@ func TestAHelperStartWaitsWhileTheMachineIsNear(t *testing.T) {
 	waitFor(t, "the queue to move", func() bool { return d.Store.Agent(queued).State == wire.AgentStateFinished })
 }
 
-// While the machine is ok the queue starts one helper a look above the running limit, up to
-// the total (#4580).
-func TestTheQueueStartsAboveTheRunningLimitOneALookWhileOK(t *testing.T) {
+// With no project admission, an agent's start is refused only at the total, never queued,
+// and nothing limits how many run (#8542).
+func TestALocalHelperStartIsRefusedOnlyAtTheTotal(t *testing.T) {
 	fakeRuntimes(t)
 	fakeCapacity(t)
 	d, c := start(t, t.TempDir())
 	defer d.Shutdown()
-	ctx := context.Background()
 	dir := folder(t, c, 1)
-	c.call(t, 2, "policy/setFolder", map[string]any{"folder": "file://" + dir + "/", "rules": map[string]any{"helpers": map[string]any{"mostRunning": 1}}})
+	c.call(t, 2, "policy/setFolder", map[string]any{"folder": "file://" + dir + "/", "rules": map[string]any{
+		"helpers": map[string]any{"mostRunning": 1, "mostNotArchived": 2}}})
 	lead := seeded(t, d, dir, nil)
 	m := appClient(t, d, lead.ID)
 	m.post("initialize", map[string]any{}, 1)
-	first := helperID(m.mustTool(t, 3, "start_session", map[string]any{"prompt": "wait for me"}))
-	waitFor(t, "the first working", func() bool { return d.Store.Agent(first).State == wire.AgentStateRunning })
-	var queued []wire.UUID
+	var started []wire.UUID
 	for i := range 2 {
-		text := m.mustTool(t, 4+i, "start_session", map[string]any{"prompt": "wait for me"})
-		if !strings.HasPrefix(text, "Queued ") {
+		text := m.mustTool(t, 3+i, "start_session", map[string]any{"prompt": "wait for me"})
+		if !strings.HasPrefix(text, "Started ") {
 			t.Fatal(text)
 		}
-		queued = append(queued, helperID(text))
+		id := helperID(text)
+		waitFor(t, "the helper working", func() bool { return d.Store.Agent(id).State == wire.AgentStateRunning })
+		started = append(started, id)
 	}
-	d.checkCapacity(ctx)
-	waitFor(t, "one above the limit", func() bool { return d.Store.Agent(queued[0]).State == wire.AgentStateRunning })
-	if s := d.Store.Agent(queued[1]).State; s != wire.AgentStateQueued {
-		t.Fatalf("two in one look: %s", s)
+	text, isErr := m.tool(5, "start_session", map[string]any{"prompt": "wait for me"})
+	if !isErr || !strings.HasPrefix(text, "Nothing was started: ") || !strings.Contains(text, "2 of 2 sessions started by sessions not yet archived (helpers.mostNotArchived)") {
+		t.Fatal(text)
 	}
-	d.checkCapacity(ctx)
-	waitFor(t, "the next look's", func() bool { return d.Store.Agent(queued[1]).State == wire.AgentStateRunning })
+	if q := d.helperQueue(dir); len(q) != 0 {
+		t.Fatalf("a refused start must not queue: %+v", q)
+	}
+	// A person is never refused.
+	mine := startAgent(t, c, 6, dir, "mine")
+	waitFor(t, "the person's start", func() bool { a := d.Store.Agent(mine); return a != nil && a.State != wire.AgentStateQueued })
+	for i, id := range started {
+		c.call(t, 7+i, "agents/stop", map[string]any{"agentID": id})
+	}
 }
 
 func (m *mcpClient) mustTool(t *testing.T, id int, name string, args map[string]any) string {

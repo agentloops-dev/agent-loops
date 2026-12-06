@@ -7,9 +7,9 @@ import (
 	"github.com/agentloops-dev/agent-loops/Go/wire"
 )
 
-// Start now (#5156): the person starts a queued session past the running limit, never past
+// Start now (#5156): the person starts a queued session past the machine's hold, never past
 // the total, and the rest of the queue keeps its order and waits.
-func TestStartNowGoesPastTheRunningLimitButNotTheTotal(t *testing.T) {
+func TestStartNowGoesPastTheHoldButNotTheTotal(t *testing.T) {
 	t.Parallel()
 
 	fakeRuntimes(t)
@@ -30,6 +30,7 @@ func TestStartNowGoesPastTheRunningLimitButNotTheTotal(t *testing.T) {
 	}
 	first := helperID(text)
 	waitFor(t, "the first working", func() bool { return d.Store.Agent(first).State == wire.AgentStateRunning })
+	holdHelperStarts(d, true)
 	var queued []wire.UUID
 	for i, prompt := range []string{"second", "third"} {
 		text, isErr = m.tool(4+i, "start_session", map[string]any{"prompt": prompt})
@@ -38,7 +39,7 @@ func TestStartNowGoesPastTheRunningLimitButNotTheTotal(t *testing.T) {
 		}
 		queued = append(queued, helperID(text))
 	}
-	// The third, past the queue's oldest: running goes to 2 of 1.
+	// The third, past the queue's oldest and the hold.
 	c.call(t, 10, "agents/startNow", map[string]any{"agentID": queued[1]})
 	waitFor(t, "the third out of the queue", func() bool { return d.Store.Agent(queued[1]).State != wire.AgentStateQueued })
 	if a := d.Store.Agent(queued[1]); a.State == wire.AgentStateStopped {

@@ -146,16 +146,16 @@ func (d *Daemon) runningHelpers(folder string) []wire.Agent {
 	return out
 }
 
-// helperPlaces is "1 of 3 running, 2 of 5 not archived", and the queue once there is one;
-// for a project, and what its count could not reach. Running can read over its limit: a
-// session that wakes from a wait always runs (#4377). Where project admission governs,
+// helperPlaces is "1 running, 2 of 5 not archived", and the queue once there is one;
+// for a project, and what its count could not reach. Only the total is a limit (#8542).
+// Where project admission governs,
 // it is the project's working, total and pending starts instead (#8082).
 func (d *Daemon) helperPlaces(folder string) string {
 	if s, ok := d.projectPlaces(folder); ok {
 		return s
 	}
-	running, notArchived, queued := d.helperLimitsIn(folder)
-	s := fmt.Sprintf("%d of %d running, %d of %d not archived", len(d.runningHelpers(folder)), running, len(d.helpersIn(folder)), notArchived)
+	_, notArchived, queued := d.helperLimitsIn(folder)
+	s := fmt.Sprintf("%d running, %d of %d not archived", len(d.runningHelpers(folder)), len(d.helpersIn(folder)), notArchived)
 	if q := d.queuedCount(folder); q > 0 {
 		s += fmt.Sprintf(", %d of %d queued", q, queued)
 	}

@@ -203,6 +203,7 @@ func TestAQueuedHelperInheritsWhenItStarts(t *testing.T) {
 			f.c.call(t, 2, "policy/setFolder", map[string]any{"folder": "file://" + f.dir + "/", "rules": map[string]any{"helpers": map[string]any{"mostRunning": 1}}})
 			lead := f.lead("opencode", "build", nil)
 			busy := seeded(t, f.d, f.dir, func(a *wire.Agent) { a.State = wire.AgentStateRunning; a.StartedByAgent = &lead.ID })
+			holdHelperStarts(f.d, true)
 			queued := f.startSession(lead, map[string]any{})
 			if f.d.Store.Agent(queued).State != wire.AgentStateQueued {
 				t.Fatal("not queued")
@@ -211,6 +212,7 @@ func TestAQueuedHelperInheritsWhenItStarts(t *testing.T) {
 				c.change(f, lead.ID, queued)
 			}
 			f.d.change(busy.ID, func(a *wire.Agent) { a.State = wire.AgentStateFinished })
+			holdHelperStarts(f.d, false)
 			f.d.startFromQueue(f.dir)
 			waitFor(t, "the queued helper started", func() bool { return f.d.Store.Agent(queued).State != wire.AgentStateQueued })
 			if f.approves(queued) != c.want {
@@ -228,6 +230,7 @@ func TestAQueuedHelpersChoiceAfterThePassTookItsListIsKept(t *testing.T) {
 	f.c.call(t, 2, "policy/setFolder", map[string]any{"folder": "file://" + f.dir + "/", "rules": map[string]any{"helpers": map[string]any{"mostRunning": 1}}})
 	lead := f.lead("opencode", "build", nil)
 	seeded(t, f.d, f.dir, func(a *wire.Agent) { a.State = wire.AgentStateRunning; a.StartedByAgent = &lead.ID })
+	holdHelperStarts(f.d, true)
 	queued := f.startSession(lead, map[string]any{})
 	listed := *f.d.Store.Agent(queued)
 	f.c.call(t, 5, "agents/setClientPermission", map[string]any{"agentID": queued, "mode": "default"})
