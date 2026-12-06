@@ -558,7 +558,10 @@ func (p *Providers) AgentCall(host, agent, method string, params json.RawMessage
 	// No client: the host's own channel.
 	caller := Caller{Session: records.NewUUID(), Client: records.NewUUID(), Kind: "unknown", Person: p.hooks.OwnerOf(host)}
 	if method == MethodWorkspacesAgent {
-		return p.forAgent(caller.Person), nil
+		var request wire.AgentMachinesRequest
+		// Params that do not read are the defaults: an older daemon sends {}.
+		_ = decodeJSON(params, &request)
+		return p.forAgent(caller.Person, request.WithoutOptions == nil || !*request.WithoutOptions), nil
 	}
 	var given map[string]any
 	if decodeJSON(params, &given) != nil || given == nil {
@@ -674,7 +677,7 @@ func (p *Providers) agentProvider(given map[string]any) error {
 func (p *Providers) agentSees(person string, given map[string]any) bool {
 	id, _ := str(given["id"])
 	workspace, _ := str(given["workspace"])
-	for _, provider := range p.forAgent(person).Providers {
+	for _, provider := range p.forAgent(person, false).Providers {
 		if string(provider.ID) != id {
 			continue
 		}
@@ -688,8 +691,10 @@ func (p *Providers) agentSees(person string, given map[string]any) bool {
 }
 
 // forAgent is what an agent is shown (US6 AS1): every provider's workspaces and their
-// hosts, and what a new one could be, never a secret or its name.
-func (p *Providers) forAgent(person string) AgentMachines {
+// hosts, and what a new one could be, never a secret or its name. Without withOptions, what a
+// new one could be is left out: asking each provider is slow, and the lifecycle watcher
+// (#8710) looks often.
+func (p *Providers) forAgent(person string, withOptions bool) AgentMachines {
 	hosts := p.records.Hosts()
 	out := AgentMachines{Providers: []AgentProvider{}}
 	for _, summary := range p.SummariesFor(person) {
@@ -699,19 +704,12 @@ func (p *Providers) forAgent(person string) AgentMachines {
 		}
 		canMake, canDelete := contains(summary.Capabilities, "create"), contains(summary.Capabilities, "delete")
 		var options any
-		if canMake {
+		if canMake && withOptions {
 			options, _ = p.providerCall(string(summary.ID), func(c Provider) (any, error) { return c.Options() })
 		}
 		workspaces := []AgentWorkspace{}
 		for _, w := range summary.Workspaces {
-			aw := AgentWorkspace{ID: w.ID, Name: w.Name, State: w.State, Cost: w.Cost, Reason: w.Reason, Addresses: w.Addresses}
-			for _, h := range hosts {
-				if w.Host != nil && *w.Host != "" && h.ID == string(*w.Host) {
-					aw.Host = &h.Name
-					aw.HostState = new(p.router.HostState(h.ID))
-				}
-			}
-			workspaces = append(workspaces, aw)
+			workspaces = append(workspaces, p.agentWorkspace(w, hosts))
 		}
 		out.Providers = append(out.Providers, AgentProvider{ID: summary.ID, Name: summary.Name, CanMake: canMake,
 			CanDelete: canDelete, Options: jsonValue(options), Workspaces: workspaces})
@@ -733,6 +731,26 @@ func (p *Providers) forAgent(person string) AgentMachines {
 		}
 	}
 	return out
+}
+
+// agentWorkspace is one workspace as an agent is shown it, with its host's name and state,
+// and how its set-up stands (#8710): once it joined, its set-up is its machine's (#6073).
+func (p *Providers) agentWorkspace(w MachineInfo, hosts []records.MachineRecord) AgentWorkspace {
+	aw := AgentWorkspace{ID: w.ID, Name: w.Name, State: w.State, Cost: w.Cost, Reason: w.Reason, Addresses: w.Addresses,
+		Setup: w.Setup}
+	if w.Host == nil || *w.Host == "" {
+		return aw
+	}
+	for _, h := range hosts {
+		if h.ID == string(*w.Host) {
+			aw.Host = &h.Name
+			aw.HostState = new(p.router.HostState(h.ID))
+			if aw.Setup == nil {
+				aw.Setup = p.hooks.Setup(h.ID)
+			}
+		}
+	}
+	return aw
 }
 
 func contains(list []string, s string) bool {

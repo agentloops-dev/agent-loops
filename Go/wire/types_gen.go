@@ -538,6 +538,9 @@ type AgentMachinesMachine struct {
 
 	// Its public addresses, IPv4 then IPv6, from the provider's own record (#7466).
 	Addresses []string `json:"addresses,omitzero"`
+
+	// How its set-up stands (#8710): the workspace's while New Machine waits for it to join, then its machine's. The lifecycle watcher raises machine.ready and machine.setup_failed from it.
+	Setup *MachineSetup `json:"setup,omitzero"`
 }
 
 type AgentMachinesProvider struct {
@@ -552,6 +555,11 @@ type AgentMachinesProvider struct {
 	Options JSONValue `json:"options,omitzero"`
 
 	Workspaces []AgentMachinesMachine `json:"workspaces"`
+}
+
+// machines/forAgent's params. withoutOptions leaves out each provider's options, which the control plane asks the provider for: the lifecycle watcher (#8710) looks every 30 seconds and needs none.
+type AgentMachinesRequest struct {
+	WithoutOptions *bool `json:"withoutOptions,omitzero"`
 }
 
 type AgentPurpose struct {

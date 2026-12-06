@@ -168,7 +168,7 @@ func (d *Daemon) listMachines(agent wire.UUID, _ map[string]json.RawMessage) (st
 
 // startMachine is start_machine.
 func (d *Daemon) startMachine(agent wire.UUID, args map[string]json.RawMessage) (string, error) {
-	host, err := d.machineHost(agent, args, "started")
+	host, machine, err := d.machineHost(agent, args, "started")
 	if err != nil {
 		return "", err
 	}
@@ -183,13 +183,15 @@ func (d *Daemon) startMachine(agent wire.UUID, args map[string]json.RawMessage) 
 		return host + " is running already.", nil
 	}
 	d.earnNow(firstCloudHost)
+	d.raiseMachineByAgent(agent, machineStarted, machine, machineWindowKey(nowFunc()), d.agentWho(agent)+" started the machine "+machine+".",
+		map[string]string{"host": host})
 	return "Starting " + host + ". It is up when it connects: wait for the server.online event " +
 		"(with wait_for_event) before you start anything there.", nil
 }
 
 // stopMachine is stop_machine.
 func (d *Daemon) stopMachine(agent wire.UUID, args map[string]json.RawMessage) (string, error) {
-	host, err := d.machineHost(agent, args, "stopped")
+	host, machine, err := d.machineHost(agent, args, "stopped")
 	if err != nil {
 		return "", err
 	}
@@ -201,6 +203,8 @@ func (d *Daemon) stopMachine(agent wire.UUID, args map[string]json.RawMessage) (
 	if _, err := d.askWorkspaces(agent, hostsStop, params); err != nil {
 		return "", err
 	}
+	d.raiseMachineByAgent(agent, machineStopped, machine, machineWindowKey(nowFunc()), d.agentWho(agent)+" stopped the machine "+machine+".",
+		map[string]string{"host": host})
 	return "Stopping " + host + ".", nil
 }
 
@@ -276,6 +280,7 @@ func (d *Daemon) makeMachine(agent wire.UUID, args map[string]json.RawMessage) (
 		if err := json.Unmarshal(out, &made); err != nil {
 			return "", err
 		}
+		d.raiseMade(agent, made.Workspace, found.Name, options)
 		at := " list_machines gives its public addresses once its provider has them."
 		if len(made.Workspace.Addresses) > 0 {
 			at = " Its public addresses: " + strings.Join(made.Workspace.Addresses, ", ") + "."
@@ -325,6 +330,8 @@ func (d *Daemon) deleteMachine(agent wire.UUID, args map[string]json.RawMessage)
 				if _, err := d.askWorkspaces(agent, providersDeleteWS, params); err != nil {
 					return "", err
 				}
+				d.raiseMachineByAgent(agent, machineDeleted, machine.Name, machine.ID,
+					d.agentWho(agent)+" deleted the machine "+machine.Name+" at "+provider.Name+".", map[string]string{"id": machine.ID})
 				return "Deleted the machine " + machine.Name + " at " + provider.Name + ".", nil
 			})
 	}
@@ -341,31 +348,34 @@ func (d *Daemon) deleteMachine(agent wire.UUID, args map[string]json.RawMessage)
 			if _, err := d.askWorkspaces(agent, hostsDeleteMachine, map[string]any{"host": host}); err != nil {
 				return "", err
 			}
+			d.raiseMachineByAgent(agent, machineDeleted, machine.Name, machine.ID,
+				d.agentWho(agent)+" deleted the machine "+machine.Name+" at "+provider.Name+".", map[string]string{"id": machine.ID, "host": host})
 			return "Deleted the machine " + host + " ran on, and removed the machine.", nil
 		})
 }
 
 // machineHost is the host that start_machine or stop_machine asks for (#6080): the machine
 // the agent named, by its name in list_machines or by its host's name, or what it gave when
-// no provider lists it (a host's id), for the control plane to find.
-func (d *Daemon) machineHost(agent wire.UUID, args map[string]json.RawMessage, done string) (string, error) {
+// no provider lists it (a host's id), for the control plane to find. Then the machine's
+// name, as its lifecycle events name it (#8710).
+func (d *Daemon) machineHost(agent wire.UUID, args map[string]json.RawMessage, done string) (string, string, error) {
 	given, err := named(args, "host", "host")
 	if err != nil {
-		return "", err
+		return "", "", err
 	}
 	listed, err := d.agentWorkspaces(agent)
 	if err != nil {
-		return "", err
+		return "", "", err
 	}
 	provider, machine, err := findMachine(given, argString(args, "provider"), listed, done)
 	if err != nil || provider == nil {
-		return given, err
+		return given, given, err
 	}
 	if machine.Host == nil {
-		return "", &Error{Code: wire.FailureNoSuchHost, Message: "Nothing was " + done + ": the machine " + machine.Name + " at " +
+		return "", "", &Error{Code: wire.FailureNoSuchHost, Message: "Nothing was " + done + ": the machine " + machine.Name + " at " +
 			provider.Name + " has no host, so Dragon Rider does not run there. list_machines says why."}
 	}
-	return *machine.Host, nil
+	return *machine.Host, machine.Name, nil
 }
 
 // findMachine is the machine an agent named (#6080): by the provider's name for it, as

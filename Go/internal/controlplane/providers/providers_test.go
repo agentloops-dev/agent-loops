@@ -810,7 +810,7 @@ func TestAMakeThatFailsStaysAsAFailedRow(t *testing.T) {
 	}
 	// An agent's list_machines says why too (#4706).
 	var said *AgentWorkspace
-	for _, w := range h.providers.forAgent("").Providers[0].Workspaces {
+	for _, w := range h.providers.forAgent("", true).Providers[0].Workspaces {
 		if w.State == "failed" {
 			said = &w
 		}
@@ -835,6 +835,16 @@ func TestAMakeSaysTheFirstSetUpSteps(t *testing.T) {
 	want := []string{"h-made create running", "h-made create done", "h-made join running"}
 	if got := h.madeSteps(); !reflect.DeepEqual(got, want) {
 		t.Fatalf("steps %v, want %v", got, want)
+	}
+	// An agent's list carries the set-up too, for the lifecycle watcher (#8710).
+	var setup *wire.MachineSetup
+	for _, w := range h.providers.forAgent("", false).Providers[0].Workspaces {
+		if w.Setup != nil {
+			setup = w.Setup
+		}
+	}
+	if setup == nil || len(setup.Steps) == 0 || setup.Steps[len(setup.Steps)-1].ID != wire.MachineSetupStepIDJoin {
+		t.Errorf("an agent's list: set-up %+v", setup)
 	}
 
 	h = newHarness(t)
@@ -1975,7 +1985,7 @@ func TestForAgentCarriesEachMachinesCapacity(t *testing.T) {
 		return wire.CapacityLevelFull, &load, heard, host == devbox
 	}
 	byName := map[string]AgentHost{}
-	for _, host := range h.providers.forAgent("kim").Hosts {
+	for _, host := range h.providers.forAgent("kim", true).Hosts {
 		byName[host.Name] = host
 	}
 	var withFigure, without int
