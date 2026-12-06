@@ -22,7 +22,6 @@ import (
 	"code.dny.dev/ssrf"
 	"golang.org/x/net/dns/dnsmessage"
 
-	"github.com/agentloops-dev/agent-loops/Go/internal/flaky"
 	"github.com/agentloops-dev/agent-loops/Go/wire"
 )
 
@@ -543,12 +542,15 @@ func TestTheImageGuard(t *testing.T) {
 }
 
 // slowImageWeb answers each request after a while, and counts the reads that are open at once:
-// from the request until the body is closed.
+// from the request until the body is closed. With gate, it answers nothing until gate is true
+// once (#8664): then it is open for good.
 type slowImageWeb struct {
-	after time.Duration
-	mu    sync.Mutex
-	open  int
-	most  int
+	after  time.Duration
+	gate   func() bool
+	mu     sync.Mutex
+	open   int
+	most   int
+	opened bool
 }
 
 func (w *slowImageWeb) RoundTrip(req *http.Request) (*http.Response, error) {
@@ -560,6 +562,10 @@ func (w *slowImageWeb) RoundTrip(req *http.Request) (*http.Response, error) {
 		w.mu.Lock()
 		w.open--
 		w.mu.Unlock()
+	}
+	if err := w.waitForGate(req.Context()); err != nil {
+		closed()
+		return nil, err
 	}
 	// The host's own time to answer, not a wait of the test's.
 	answer := time.NewTimer(w.after)
@@ -574,6 +580,25 @@ func (w *slowImageWeb) RoundTrip(req *http.Request) (*http.Response, error) {
 	res.Body = &closeNotice{ReadCloser: res.Body, closed: closed}
 	res.Request = req
 	return res, nil
+}
+
+// waitForGate looks at the gate each millisecond until it is true or ctx ends. Nothing tells a
+// host's places when a read asks for one, so the test looks.
+func (w *slowImageWeb) waitForGate(ctx context.Context) error {
+	for {
+		w.mu.Lock()
+		if w.gate == nil || w.opened || w.gate() {
+			w.opened = true
+			w.mu.Unlock()
+			return nil
+		}
+		w.mu.Unlock()
+		select {
+		case <-ctx.Done():
+			return ctx.Err()
+		case <-time.After(time.Millisecond):
+		}
+	}
 }
 
 type closeNotice struct {
@@ -628,14 +653,21 @@ func TestTheWaitForAPlaceIsNotPartOfTheLimit(t *testing.T) {
 	}
 }
 
-// The total, the wait for a place included, is bounded, and so is one read.
+// The total, the wait for a place included, is bounded, and so is one read. The host answers
+// nothing until all 16 reads ask for a place (#8664), so each read's 500 ms start before the
+// first answer: 4 at a time, 200 ms each, the third and fourth 4 end after 600 ms and fail.
 func TestAnImageWaitsForAPlaceOnlySoLong(t *testing.T) {
-	flaky.UnderLoad(t, "#8664")
 	t.Parallel()
 	x := newChosenImages(t, nil)
-	web := &slowImageWeb{after: 100 * time.Millisecond}
+	web := &slowImageWeb{after: 200 * time.Millisecond}
+	web.gate = func() bool {
+		x.d.imagePlaces.mu.Lock()
+		defer x.d.imagePlaces.mu.Unlock()
+		h := x.d.imagePlaces.hosts["pics.example.com"]
+		return h != nil && h.users == 16
+	}
 	x.d.publicImageTransport = web
-	x.d.imageWait, x.d.imageWaitMost = 10*time.Second, 250*time.Millisecond
+	x.d.imageWait, x.d.imageWaitMost = 10*time.Second, 500*time.Millisecond
 	x.change(t, "imageHosts/allow", "pics.example.com")
 	failed := readAtOnce(t, x, 16)
 	if len(failed) < 4 || len(failed) > 12 {
