@@ -108,6 +108,7 @@ struct SessionListView: View {
             .buttonStyle(.plain)
             .foregroundStyle(.secondary)
             .help("Delete this conversation from \(name)")
+            .accessibilityLabel("Delete this conversation from \(name)")
         }
         .padding(.vertical, 10)
     }
