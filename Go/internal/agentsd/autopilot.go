@@ -76,9 +76,31 @@ func (d *Daemon) autopilotStatus(r wire.AutopilotRequest) (wire.AutopilotStatus,
 	}
 	if e, ok := entries[folder]; ok {
 		st.LastRunAt = e.LastRunAt
-		st.Rows = append(st.Rows, e.Rows...)
+		st.Rows = append(st.Rows, d.autopilotRowsNotEnded(e.Rows)...)
 	}
 	return st, nil
+}
+
+// autopilotRowsNotEnded is rows without the started rows whose session is archived, asked to be
+// archived, or no longer kept here (#8555). Autopilot starts its leads and lanes on this machine,
+// so its store has each one; a started row stays in the file until the next run looks at its
+// epic, and one whose epic closed is never looked at again, so every client would show it as
+// Running for ever.
+func (d *Daemon) autopilotRowsNotEnded(rows []wire.AutopilotRow) []wire.AutopilotRow {
+	out := make([]wire.AutopilotRow, 0, len(rows))
+	for _, r := range rows {
+		if r.State == wire.AutopilotRowStateStarted && r.Session != nil && sessionEnded(d.Store.Agent(*r.Session)) {
+			continue
+		}
+		out = append(out, r)
+	}
+	return out
+}
+
+// sessionEnded says a holds no place any more: it is not kept, it is archived, or it was asked
+// to be archived.
+func sessionEnded(a *wire.Agent) bool {
+	return a == nil || a.State == wire.AgentStateArchived || a.ArchiveRequest != nil && a.ArchiveRequest.Requested != nil
 }
 
 func clientSetBy(c *Client) string {
