@@ -100,6 +100,21 @@ func (d *Daemon) projectCountOf(folder string) (c projectCount, ok bool) {
 	return c, heard
 }
 
+// forgetCounted takes session out of every project's last count (#8555): it was heard
+// archived or gone on its machine, and a count up to projectCountFresh old must not keep it
+// running in the helper limits and Autopilot's room until the next ask.
+func (d *Daemon) forgetCounted(session wire.UUID) {
+	d.projectCounts.mu.Lock()
+	defer d.projectCounts.mu.Unlock()
+	for project, c := range d.projectCounts.last {
+		kept := slices.DeleteFunc(slices.Clone(c.helpers), func(a wire.Agent) bool { return strings.EqualFold(string(a.ID), string(session)) })
+		if len(kept) != len(c.helpers) {
+			c.helpers = kept
+			d.projectCounts.last[project] = c
+		}
+	}
+}
+
 // countProject asks the control plane for the other machines' helpers of folder's project
 // when the last count is older than projectCountFresh, and for the machines of the
 // sessions started elsewhere (checkThereMachines, #5976). Call it before counting, never with
