@@ -233,7 +233,7 @@ struct ProjectArtifactBrowser: View {
             Table(rows) {
                 TableColumn("Name") { row in
                     Button(row.name) { selected = Selection(artifact: row) }
-                        .buttonStyle(.link)
+                        .paperLink()
                 }
                 TableColumn("Kind") { Text($0.kind.capitalized) }.width(min: 75, ideal: 95)
                 TableColumn("Size") { row in

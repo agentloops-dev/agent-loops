@@ -113,7 +113,7 @@ struct SessionListView: View {
             } label: {
                 Image(icon: "trash")
             }
-            .buttonStyle(.plain)
+            .paperIconButton()
             .foregroundStyle(.secondary)
             .help("Delete this session from \(name)")
             .accessibilityLabel("Delete this session from \(name)")

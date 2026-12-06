@@ -38,7 +38,7 @@ struct MachineRuntimesSection: View {
                 }
             }
             Button("Every runtime, your accounts and allowances, in Status") { model.showRuntimes() }
-                .buttonStyle(.link)
+                .paperLink()
                 .appText(.supporting)
         } header: {
             Text("Runtimes")

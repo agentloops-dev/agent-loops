@@ -162,7 +162,7 @@ struct FilesPane: View {
                     Label("Back", icon: "chevron.left")
                         .labelStyle(.iconOnly)
                 }
-                .buttonStyle(.borderless)
+                .paperIconButton(.borderless)
             } else if root != agent.cwd {
                 Button {
                     state.folder = nil
@@ -170,7 +170,7 @@ struct FilesPane: View {
                     Label("The agent's folder", icon: "house")
                         .labelStyle(.iconOnly)
                 }
-                .buttonStyle(.borderless)
+                .paperIconButton(.borderless)
                 .help("The agent's folder")
             }
 
@@ -208,14 +208,14 @@ struct FilesPane: View {
             Button { Task { await model.unpin(path, in: folder) } } label: {
                 Label("Unpin", icon: "pin.fill").labelStyle(.iconOnly)
             }
-            .buttonStyle(.borderless)
+            .paperIconButton(.borderless)
             .help("Pinned under the folder. Click to unpin it.")
         } else {
             let full = pins.count >= PinLimits.perFolder
             Button { Task { await model.pin(path, in: folder) } } label: {
                 Label("Pin to Folder", icon: "pin").labelStyle(.iconOnly)
             }
-            .buttonStyle(.borderless)
+            .paperIconButton(.borderless)
             .disabled(full)
             .help(full ? "This folder already has \(PinLimits.perFolder) pinned pages, the most it can have. Unpin one first."
                        : "Pin to Folder: under the folder in the sidebar.")
@@ -315,7 +315,7 @@ struct FilesPane: View {
                                     .foregroundStyle(.secondary)
                                 Button("Retry") { reloadListing(of: folder) }
                                     .appText(.fine)
-                                    .buttonStyle(.link)
+                                    .buttonStyle(.paper)
                             }
                             .padding(.leading, indent(depth))
                         }

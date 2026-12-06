@@ -46,7 +46,7 @@ struct ConnectSheet: View {
                             Text(name).appText(.reading)
                             Spacer()
                             Button(chosen == name ? "Chosen" : "Choose") { chosen = name }
-                                .buttonStyle(.link)
+                                .buttonStyle(.paper)
                                 .disabled(chosen == name)
                         }
                         .padding(12)
@@ -83,7 +83,7 @@ struct ConnectSheet: View {
                     noneOn = false
                     usingCode = true
                 }
-                .buttonStyle(.link)
+                .paperLink()
             } else {
                 Text("CODE").appText(.fine).fontWeight(.semibold).foregroundStyle(.secondary)
                 if noneOn {
@@ -97,7 +97,7 @@ struct ConnectSheet: View {
                     .appText(.supporting).foregroundStyle(.secondary)
                 if joined == nil {
                     Button(SignInWords.useSignIn) { usingCode = false }
-                        .buttonStyle(.link)
+                        .paperLink()
                 }
             }
             if isHostCode, joined == nil {

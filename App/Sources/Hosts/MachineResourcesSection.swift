@@ -75,7 +75,7 @@ struct MachineResourcesSection: View {
                 }
                 if folded > 0 {
                     Button("Show \(folded) more free") { unfolded.insert(group.title) }
-                        .buttonStyle(.plain)
+                        .paperLink()
                         .appText(.fine)
                         .foregroundStyle(.secondary)
                 }
@@ -234,7 +234,7 @@ private struct ResourceRow: View {
                     } label: {
                         Image(icon: "xmark")
                     }
-                    .buttonStyle(.plain)
+                    .paperIconButton()
                     .foregroundStyle(.tertiary)
                     .help("Take this agent out of the line")
                     .accessibilityLabel("Take \(name(member.agentID)) out of the line for \(state.displayName)")
@@ -248,7 +248,7 @@ private struct ResourceRow: View {
     /// An agent's name that opens its chat (US3-AS5).
     private func agentLink(_ agentID: UUID) -> some View {
         Button(name(agentID)) { model.openAgent(agentID) }
-            .buttonStyle(.plain)
+            .paperLink()
             .underline()
             .foregroundStyle(.primary)
             .help("Open this agent's chat")

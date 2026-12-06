@@ -661,7 +661,7 @@ struct RailButton<Content: View>: View {
                 .background { if lit { PaperSelectionRow(inset: 0) } }
                 .contentShape(RoundedRectangle(cornerRadius: Paper.Radius.control))
         }
-        .buttonStyle(.plain)
+        .paperRowButton()
         // A button is already one element: `children: .ignore` would swap it for one
         // that cannot be pressed. No Text inside carries a label of its own (memory).
         .accessibilityLabel(label)

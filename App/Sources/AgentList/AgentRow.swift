@@ -530,7 +530,7 @@ private struct FoldCount: View {
             .foregroundStyle(Paper.secondary)
             .contentShape(Rectangle())
         }
-        .buttonStyle(.plain)
+        .paperRowButton()
         // "Started" only for the rows it started: a lead holds moved ones too (#7980).
         .help(tree.foldHelp)
         // One element with one label: a label over the Text's own crashes AppKit.

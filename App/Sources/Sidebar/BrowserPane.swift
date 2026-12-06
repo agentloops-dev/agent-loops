@@ -50,13 +50,13 @@ struct BrowserPane: View {
     private var bar: some View {
         HStack(spacing: 6) {
             Button { web.goBack() } label: { Image(icon: "chevron.left") }
-                .buttonStyle(.borderless)
+                .paperIconButton(.borderless)
                 .disabled(!web.canGoBack)
             Button { web.goForward() } label: { Image(icon: "chevron.right") }
-                .buttonStyle(.borderless)
+                .paperIconButton(.borderless)
                 .disabled(!web.canGoForward)
             Button { web.reload() } label: { Image(icon: "arrow.clockwise") }
-                .buttonStyle(.borderless)
+                .paperIconButton(.borderless)
                 .disabled(state.browserURL == nil)
 
             TextField("localhost:3000", text: $typed)

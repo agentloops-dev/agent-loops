@@ -27,7 +27,7 @@ struct SkillPreviewView: View {
 
     var body: some View {
         PaperSheet(title: update == nil ? preview.name : "Update \(preview.name)") {
-            if update == nil { Button("‹ Results", action: back).buttonStyle(.link) }
+            if update == nil { Button("‹ Results", action: back).paperLink() }
             HStack(alignment: .top, spacing: 14) {
                 // Scrolls when the notes run long, rather than cutting them to one line.
                 ScrollView {

@@ -346,7 +346,7 @@ struct FolderListView: View {
                 // A host had more matches than its page: the next page, on asking (#176).
                 if !searched.isEmpty, model.searchHasMore {
                     Button("More matches…") { Task { await model.searchMore() } }
-                        .buttonStyle(.plain)
+                        .paperLink()
                         .appText(.fine)
                         .foregroundStyle(.secondary)
                 }
@@ -895,7 +895,7 @@ struct FolderFold: View {
         }
         if fold.archived.count > shown.count {
             Button("Show all \(fold.archived.count)", action: showAllMatches)
-                .buttonStyle(.plain)
+                .paperLink()
                 .appText(.fine)
                 .foregroundStyle(.secondary)
         }

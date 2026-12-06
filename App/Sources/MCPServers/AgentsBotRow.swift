@@ -32,7 +32,7 @@ struct AgentsBotRow: View {
             Spacer(minLength: 8)
             if let bot, bot.made {
                 if let install = bot.installURL {
-                    Button(ConnectorSetupWords.Bot.installButton) { open(install) }.buttonStyle(.link).appText(.fine)
+                    Button(ConnectorSetupWords.Bot.installButton) { open(install) }.paperLink().appText(.fine)
                 }
                 Button(ConnectorSetupWords.Bot.removeButton) { forgetting = true }
                     .buttonStyle(.paper).appText(.fine).tinted(.failure)

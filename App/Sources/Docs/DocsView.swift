@@ -257,7 +257,7 @@ struct DocsListPane: View {
                                 Button { open(DocsPlace(ref: doc.ref)) } label: {
                                     DocRow(doc: doc, name: DocsList.underShelf(doc, shelf.dir))
                                 }
-                                .buttonStyle(.plain)
+                                .paperRowButton()
                                 .padding(.leading, shelf.dir.isEmpty ? 0 : 16)
                                 .help(doc.ref)
                                 .docWindowMenu(doc.ref)
@@ -320,7 +320,7 @@ struct DocsListPane: View {
                             }
                             .contentShape(Rectangle())
                         }
-                        .buttonStyle(.plain)
+                        .paperRowButton()
                         .help(found.result.doc.ref)
                         .docWindowMenu(found.result.doc.ref)
                         ForEach(Array(found.result.matches.enumerated()), id: \.offset) { _, match in
@@ -334,7 +334,7 @@ struct DocsListPane: View {
                                 }
                                 .contentShape(Rectangle())
                             }
-                            .buttonStyle(.plain)
+                            .paperRowButton()
                             .padding(.leading, 16)
                             .docWindowMenu(found.result.doc.ref, line: match.line)
                         }

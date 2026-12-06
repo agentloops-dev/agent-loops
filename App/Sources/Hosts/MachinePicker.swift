@@ -191,7 +191,7 @@ struct MachinePickerList: View {
             .padding(.horizontal, 10).padding(.vertical, 5)
             .contentShape(Rectangle())
         }
-        .buttonStyle(.plain)
+        .paperRowButton()
         .disabled(any.disabled)
         .accessibilityAddTraits(value == nil ? .isSelected : [])
     }
@@ -210,14 +210,14 @@ struct MachinePickerList: View {
                 }
                 .contentShape(Rectangle())
             }
-            .buttonStyle(.plain)
+            .paperRowButton()
             .accessibilityAddTraits(machine.id == value ? .isSelected : [])
             Button {
                 MachinePickerChoice.togglePin(WindowDefaults.store, machine.id, pinned: &pinned, problem: &problem)
             } label: {
                 MachinePickerPin(isPinned: isPinned)
             }
-            .buttonStyle(.plain)
+            .paperIconButton()
             .help(isPinned ? MachinePickerChoice.unpinWords(name) : MachinePickerChoice.pinWords(name))
             .accessibilityLabel(isPinned ? MachinePickerChoice.unpinWords(name) : MachinePickerChoice.pinWords(name))
         }

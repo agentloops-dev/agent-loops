@@ -336,7 +336,7 @@ struct SharedRow<Content: View>: View {
                     .strokeBorder(chosen ? SharedInk.reach : .clear, lineWidth: chosen ? 2 : 0))
                 .contentShape(RoundedRectangle(cornerRadius: Paper.Radius.control))
         }
-        .buttonStyle(.plain)
+        .paperRowButton()
         .accessibilityLabel(label)
         .accessibilityAddTraits(chosen ? [.isButton, .isSelected] : .isButton)
     }

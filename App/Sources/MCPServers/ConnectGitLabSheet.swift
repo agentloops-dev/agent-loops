@@ -102,7 +102,7 @@ struct ConnectGitLabSheet: View {
                     .onSubmit { Task { await connectWithToken() } }
             }
             Button("Make a Token on GitLab") { open(ConnectorSetupWords.GitLab.newTokenURL(address)) }
-                .buttonStyle(.link).appText(.fine)
+                .paperLink().appText(.fine)
         }
         .disabled(isBusy)
     }
@@ -136,7 +136,7 @@ struct ConnectGitLabSheet: View {
                         .fixedSize(horizontal: false, vertical: true)
                 }
                 Button("Open gitlab.com Again") { open(flow.verificationURL) }
-                    .buttonStyle(.link).appText(.fine)
+                    .paperLink().appText(.fine)
             }
             .padding(12)
             .frame(maxWidth: .infinity, alignment: .leading)

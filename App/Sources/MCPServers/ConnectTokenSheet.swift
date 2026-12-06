@@ -82,7 +82,7 @@ struct ConnectTokenSheet: View {
                     .onSubmit { Task { await connect() } }
             }
             Button(words.newTokenButton) { open(words.newTokenURL(field)) }
-                .buttonStyle(.link).appText(.fine)
+                .paperLink().appText(.fine)
         }
         .disabled(step == .checking)
     }

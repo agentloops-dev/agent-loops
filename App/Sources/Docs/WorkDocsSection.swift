@@ -61,7 +61,7 @@ struct WorkDocsSection: View {
             }
             .contentShape(Rectangle())
         }
-        .buttonStyle(.plain)
+        .paperRowButton()
         .help(doc.ref)
         .docWindowMenu(doc.ref)
     }

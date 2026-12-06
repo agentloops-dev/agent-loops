@@ -120,7 +120,7 @@ struct NewSessionHeading: View {
                     move(key)
                 }
             }
-            .buttonStyle(.plain)
+            .buttonStyle(.paper)
             .fixedSize()
             .help(AutoMachine.offWords(pick) ?? "Start the session on another machine")
             // Asked again when the project, the machine or the runtime moves (#5375).
@@ -239,7 +239,7 @@ private extension View {
     /// A `Menu` drawn as New Session's title: no button frame, no indicator, its own size.
     func titleMenu() -> some View {
         menuStyle(.button)
-            .buttonStyle(.plain)
+            .buttonStyle(.paper)
             .menuIndicator(.hidden)
             .fixedSize()
     }

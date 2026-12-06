@@ -65,7 +65,7 @@ private struct SessionLine: View {
                     .appText(.fine).foregroundStyle(Paper.secondary).monospacedDigit()
             }
         }
-        .buttonStyle(.plain)
+        .paperRowButton()
     }
 
     private static func tint(_ agent: Agent) -> AnyShapeStyle {

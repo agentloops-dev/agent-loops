@@ -141,7 +141,7 @@ struct RuntimeAccountView: View {
                                     }
                                 }
                             }
-                            .buttonStyle(.plain)
+                            .paperRowButton()
                             Spacer()
                             // Only where the runtime can take it: one it marks required
                             // stays on, and one it has not configured has nothing to stop.
@@ -149,7 +149,7 @@ struct RuntimeAccountView: View {
                                 Button("Turn off") {
                                     Task { await model.disableProvider(runtimeID: runtimeID, providerID: provider.id) }
                                 }
-                                .buttonStyle(.plain)
+                                .buttonStyle(.paper)
                                 .appText(.fine)
                                 .foregroundStyle(.secondary)
                             }

@@ -88,7 +88,7 @@ struct MachineProcessesSection: View {
                         opened()
                         model.showInMainWindow(agent, opening: openWindow)
                     }
-                    .buttonStyle(.link)
+                    .paperLink()
                     .appText(.supporting)
                 }
             }

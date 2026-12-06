@@ -204,7 +204,7 @@ struct FirstBuildQuestionView: View {
                     .appText(.supporting).foregroundStyle(.secondary)
                     .textSelection(.enabled)
                     .fixedSize(horizontal: false, vertical: true)
-                Button("Show Logs") { firstOpen.showLogs() }.buttonStyle(.link)
+                Button("Show Logs") { firstOpen.showLogs() }.paperLink()
             }
         }
     }

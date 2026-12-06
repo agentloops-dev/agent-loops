@@ -34,7 +34,7 @@ struct RemoteFolderSheet: View {
                               ? "/" : listing.url.deletingLastPathComponent().lastPathComponent,
                               icon: "chevron.left")
                     }
-                    .buttonStyle(.plain)
+                    .paperLink()
                     .foregroundStyle(.secondary)
                 }
                 ForEach(entries) { entry in

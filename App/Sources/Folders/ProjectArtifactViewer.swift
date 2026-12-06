@@ -326,7 +326,7 @@ struct ProjectArtifactViewer: View {
                     .frame(maxWidth: .infinity, alignment: .leading)
                     .paperRow()
                 }
-                .buttonStyle(.plain)
+                .paperRowButton()
                 .listRowBackground(entry.digest == version?.digest ? Paper.selection : Color.clear)
                 .accessibilityAddTraits(entry.digest == version?.digest ? .isSelected : [])
                 .disabled(restoring)

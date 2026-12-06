@@ -138,7 +138,7 @@ private struct MeetingDisclosure<Content: View>: View {
                 }
                 .contentShape(Rectangle())
             }
-            .buttonStyle(.plain)
+            .paperRowButton()
             if expanded { content }
         }
     }
@@ -258,7 +258,7 @@ private struct MeetingActionItemRow: View {
                     } label: {
                         Image(icon: "xmark")
                     }
-                    .buttonStyle(.borderless)
+                    .paperIconButton(.borderless)
                     .help(withdrawTitle)
                     .accessibilityLabel(withdrawTitle)
                     .disabled(sendingWithdrawal)
@@ -337,7 +337,7 @@ private struct MeetingChip: View {
                                 style: StrokeStyle(lineWidth: 1, dash: isEmpty ? [3, 3] : []))
                 }
         }
-        .buttonStyle(.plain)
+        .paperRowButton()
     }
 }
 
@@ -386,7 +386,7 @@ private struct MeetingNotesSection: View {
                 }
                 .contentShape(Rectangle())
             }
-            .buttonStyle(.plain)
+            .paperRowButton()
             if let failure {
                 PaneBanner(tone: .failure, failure.line) {
                     Button(MeetingLines.showMyEdit, action: showEdit)
@@ -415,7 +415,7 @@ private struct MeetingNotesSection: View {
                         }
                         Spacer()
                         Button(MeetingLines.edit, action: edit)
-                            .buttonStyle(.borderless)
+                            .buttonStyle(.paper)
                             .appText(.fine)
                     }
                 }

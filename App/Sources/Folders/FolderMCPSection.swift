@@ -151,7 +151,7 @@ private struct FolderMCPRow: View {
                             Label("Tools", icon: showingTools ? "chevron.down" : "chevron.right")
                                 .appText(.supporting)
                         }
-                        .buttonStyle(.plain)
+                        .paperLink()
                         .foregroundStyle(.secondary)
                         .help("Allow, Ask or Off for each of its tools")
                     }

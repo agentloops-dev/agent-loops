@@ -35,7 +35,7 @@ struct AgentReachView: View {
                         } label: {
                             Image(icon: "xmark")
                         }
-                        .buttonStyle(.plain)
+                        .paperIconButton()
                         .foregroundStyle(.secondary)
                         .help("Remove \(folder.lastPathComponent)")
                         .accessibilityLabel("Remove \(folder.lastPathComponent)")
@@ -59,7 +59,7 @@ struct AgentReachView: View {
                         } label: {
                             Image(icon: "xmark")
                         }
-                        .buttonStyle(.plain)
+                        .paperIconButton()
                         .foregroundStyle(.secondary)
                         .help("Remove \(server.name)")
                         .accessibilityLabel("Remove \(server.name)")

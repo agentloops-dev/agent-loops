@@ -178,7 +178,7 @@ private struct ArchivedFooter: View {
                 if let loadMore {
                     Text("·")
                     Button("Load more", action: loadMore)
-                        .buttonStyle(.link)
+                        .paperLink()
                 }
             }
             Spacer(minLength: 0)

@@ -270,7 +270,7 @@ struct SessionWorkLine: View {
             let n = agent.worksOn?.count ?? 0
             if model.canEditRefs(agent) {
                 Button(SessionWorkRefs.summary(n)) { model.editingRefs = agent.id }
-                    .buttonStyle(.link)
+                    .paperLink()
                     .appText(.fine)
                     .help(SessionWorkRefs.editTitle)
             } else if n > 0 {

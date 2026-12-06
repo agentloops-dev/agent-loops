@@ -603,7 +603,7 @@ private struct ProjectAutopilotPane: View {
                             HStack(spacing: 6) {
                                 Text(AutopilotWords.limitsLine(HelperLimitWords.helpersNow(summary.helperLimits)))
                                 Text("·")
-                                Button(AutopilotWords.changeLimits, action: openLimits).buttonStyle(.link)
+                                Button(AutopilotWords.changeLimits, action: openLimits).paperLink()
                             }
                             .foregroundStyle(.secondary)
                             if let problem {
