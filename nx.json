@@ -58,6 +58,7 @@
     ],
     "design-source": [
       "{workspaceRoot}/design/tokens.json",
+      "{workspaceRoot}/design/components.json",
       "{workspaceRoot}/scripts/design.py"
     ],
     "generator-sources": [
