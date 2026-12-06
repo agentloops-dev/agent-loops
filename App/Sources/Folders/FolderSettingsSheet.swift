@@ -156,6 +156,12 @@ private struct FolderGeneralPane: View {
                         await model.setProject(id, for: summary.key)
                     }
                 }
+                settingsRow(HelperLimitWords.helpers) {
+                    VStack(alignment: .leading, spacing: 6) {
+                        Text(HelperLimitWords.helpersNow(summary)).monospacedDigit()
+                        settingsNote(HelperLimitWords.source(summary))
+                    }
+                }
                 settingsRow("Spent") { spent }
             }
             .appText(.supporting)

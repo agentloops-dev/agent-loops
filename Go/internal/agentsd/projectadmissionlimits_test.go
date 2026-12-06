@@ -15,8 +15,10 @@ func TestAHelperLimitSetInSettingsChangesTheProjectsLimits(t *testing.T) {
 	d, c := start(t, t.TempDir())
 	defer d.Shutdown()
 	dir := folder(t, c, 1)
-	if s, _ := d.folderSummary(dir); s.ProjectLimits != nil {
-		t.Fatalf("no project limits before admission is on: %+v", s.ProjectLimits)
+	if s, _ := d.folderSummary(dir); s.ProjectLimits != nil || s.EffectiveHelperTotal == nil ||
+		*s.EffectiveHelperTotal != defaultHelpersNotArchived || s.HelperLimitsSetBy != nil {
+		t.Fatalf("the default applies before admission is on: project=%+v, total=%v, source=%+v",
+			s.ProjectLimits, s.EffectiveHelperTotal, s.HelperLimitsSetBy)
 	}
 	_, err := d.configureAdmission(dir, sessionadmission.Limits{})
 	must(t, err)

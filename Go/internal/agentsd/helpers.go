@@ -19,13 +19,18 @@ const defaultHelpersNotArchived = 5
 
 // helperTotalIn reads the total from the effective policy. The tightest layer wins.
 func (d *Daemon) helperTotalIn(folder string) int64 {
+	total, _ := d.helperTotalAndSource(folder)
+	return total
+}
+
+func (d *Daemon) helperTotalAndSource(folder string) (int64, *wire.PolicySetBy) {
 	if r := effectiveRule(d.effective(folder), wire.PolicyRuleNameHelpersMostNotArchived); r != nil && r.Decides != nil {
 		var total int64
 		if json.Unmarshal(r.Value, &total) == nil {
-			return total
+			return total, setBy(*r.Decides, string(r.Rule), r.Words)
 		}
 	}
-	return defaultHelpersNotArchived
+	return defaultHelpersNotArchived, nil
 }
 
 // helpersIn is HelperLimit.helpers: started by an agent or by Autopilot as a lane (#8110), not archived, not queued, oldest first.
