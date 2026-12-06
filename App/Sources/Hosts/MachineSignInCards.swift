@@ -51,7 +51,7 @@ private struct MachineSignInCard: View {
                     if card.busy { ProgressView().controlSize(.small) }
                 }
             } else if card.problem != nil, MachineSignInDriver.clientSignIn.contains(card.runtimeID) {
-                Button("Try Again") { Task { await model.machineSignIn.restart(card.runtimeID, on: host, model: model) } }
+                Button("Retry") { Task { await model.machineSignIn.restart(card.runtimeID, on: host, model: model) } }
             }
             if let problem = card.problem {
                 Text(problem).foregroundStyle(StateTint.failure.style(or: .primary))

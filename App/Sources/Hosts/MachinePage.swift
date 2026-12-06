@@ -85,7 +85,7 @@ struct MachinePage: View {
             .padding(.top, 24)
 
             if offline {
-                statusNotice("\(name) is offline, so it can’t say how it is doing now.")
+                statusNotice("\(name) is offline, so it cannot say how it is doing now.")
             } else if !answersUsage {
                 statusNotice("Update Dragon Rider on \(name) to see its CPU, memory and disks here.")
             } else if row?.state == "needsUpdate" {
@@ -106,7 +106,7 @@ struct MachinePage: View {
             }
         }
         .navigationTitle(name)
-        .heldProblem("The script can’t be opened", problem: { scriptProblem }, dismiss: { scriptProblem = nil })
+        .heldProblem("The script cannot be opened", problem: { scriptProblem }, dismiss: { scriptProblem = nil })
         .sheet(item: $rootSheet) { shown in
             switch shown {
             case .command(let failed): RootCommandSheet(host: host, name: name, failed: failed).paperSheet()
@@ -449,7 +449,7 @@ struct MachinePage: View {
         } catch let error as JSONRPCError {
             failure = error.message
         } catch {
-            failure = "\(name) can’t be asked now: \(error.localizedDescription)"
+            failure = "\(name) cannot be asked now: \(error.localizedDescription)"
         }
     }
 }
@@ -505,7 +505,7 @@ private struct MachineLinkSections: View {
             .filter { !$0.isArchived && $0.isEnabled && !$0.workflow.schedules.isEmpty }
             .count
         if scheduled > 0 {
-            lines.append("\(scheduled == 1 ? "1 scheduled workflow here doesn’t" : "\(scheduled) scheduled workflows here don’t") run while it is stopped.")
+            lines.append("\(scheduled == 1 ? "1 scheduled workflow here does not" : "\(scheduled) scheduled workflows here do not") run while it is stopped.")
         }
         return lines.isEmpty ? nil : lines.joined(separator: "\n")
     }

@@ -17,7 +17,7 @@ struct TakeOverWindow: View {
             if let key, let agent {
                 content(key.source, agent: agent)
             } else {
-                ContentUnavailableView("This session is gone", icon: "questionmark.folder",
+                ContentUnavailableView("This session no longer exists", icon: "questionmark.folder",
                                        description: Text("Close this window."))
             }
         }

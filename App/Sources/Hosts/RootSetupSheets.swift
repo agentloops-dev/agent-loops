@@ -88,7 +88,7 @@ struct RootCommandSheet: View {
                 ? "root.sh changed since you approved it. Approve it when you make a new machine, then copy the command again."
                 : error.message
         } catch {
-            problem = "This Mac can’t give the command now: \(error.localizedDescription)"
+            problem = "This Mac cannot give the command now: \(error.localizedDescription)"
         }
     }
 
@@ -117,7 +117,7 @@ struct RootCommandSheet: View {
             problem = error.message
             command = nil
         } catch {
-            problem = "\(name) can’t be asked now: \(error.localizedDescription)"
+            problem = "\(name) cannot be asked now: \(error.localizedDescription)"
             command = nil
         }
     }
@@ -163,7 +163,7 @@ struct RootLogSheet: View {
         .frame(width: 640, height: 420, alignment: .topLeading)
         .task {
             guard !model.hosts.isOffline(host) else {
-                problem = "\(name) is offline, so its log can’t be read now."
+                problem = "\(name) is offline, so its log cannot be read now."
                 return
             }
             do {
@@ -172,7 +172,7 @@ struct RootLogSheet: View {
             } catch let error as JSONRPCError {
                 problem = error.message
             } catch {
-                problem = "\(name) can’t be asked now: \(error.localizedDescription)"
+                problem = "\(name) cannot be asked now: \(error.localizedDescription)"
             }
         }
     }

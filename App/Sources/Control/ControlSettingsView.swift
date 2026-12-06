@@ -37,7 +37,7 @@ struct ControlSettingsView: View {
                 if !control.isReachable {
                     // A condition of the pane: a banner, neutral (#4737).
                     PaneBanner(tone: .neutral, symbol: "wifi.slash",
-                               "Can’t reach the control plane at \(control.whereItIs). What it last said is shown.")
+                               "Cannot reach the control plane at \(control.whereItIs). What it last said is shown.")
                 }
                 switch page {
                 case .overview: ControlOverviewPage(control: control)
@@ -150,7 +150,7 @@ struct ControlOverviewPage: View {
                 } else if control.isOnThisMac, control.thisMacHost == nil, control.status?.thisMacHost == nil {
                     Divider()
                     ControlRow(dot: .attention, title: "This Mac as a machine",
-                               detail: "It isn’t running, so it has not joined. Settings ▸ Machines ▸ This Mac says why, and Repair there starts it again.") {
+                               detail: "It is not running, so it has not joined. Settings ▸ Machines ▸ This Mac says why, and Repair there starts it again.") {
                         Button("Show") { model.settingsPaneAsked = .machines }.buttonStyle(.link)
                     }
                 }
@@ -257,7 +257,7 @@ struct ControlBrowserCard: View {
 
     private var detail: String {
         guard let web, !web.isOff else { return BrowserOpening.offWords }
-        return web.served ? "\(web.summary) The first time, it pairs that browser too." : "\(web.summary) Try Again is beside Serve Dragon Rider to browsers on this Mac."
+        return web.served ? "\(web.summary) The first time, it pairs that browser too." : "\(web.summary) Retry is beside Serve Dragon Rider to browsers on this Mac."
     }
 }
 
@@ -336,7 +336,7 @@ struct CodeSheet: View {
         VStack(alignment: .leading, spacing: 16) {
             Text("Add a machine by code").appText(.reading).fontWeight(.semibold)
             if let joined {
-                Text("\(joined) joined with this code. It can’t be used again.")
+                Text("\(joined) joined with this code. It cannot be used again.")
                     .appText(.reading)
                     .fixedSize(horizontal: false, vertical: true)
             } else if let shown {

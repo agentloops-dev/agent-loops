@@ -292,7 +292,7 @@ struct MachinesListPage: View {
                         if choice.narrowed {
                             Button("Clear Filters") { choice = choice.cleared }
                         }
-                        Button("Add a Machine…") { requests.folderSheet = .addMachine }
+                        Button(AddMachine.Words.menuItem) { requests.folderSheet = .addMachine }
                     }
                 }
             }
@@ -401,7 +401,7 @@ struct MachinesListPage: View {
 
     private func read(_ asked: MachineListChoice, cursor: String? = nil) async {
         guard let control = model.controlRequests else {
-            problem = "The control plane can’t be reached."
+            problem = "The control plane cannot be reached."
             return
         }
         serial += 1
@@ -433,7 +433,7 @@ struct MachinesListPage: View {
         } catch let error as JSONRPCError {
             if mine == serial { problem = HostProblem.controlRefusal(error) }
         } catch {
-            if mine == serial { problem = "The control plane can’t be reached." }
+            if mine == serial { problem = "The control plane cannot be reached." }
         }
     }
 

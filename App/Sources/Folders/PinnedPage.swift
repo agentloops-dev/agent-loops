@@ -155,14 +155,14 @@ struct PinnedPage: View {
             case .unchanged:
                 problem = nil
             case .image, .other:
-                problem = "\(path) can't be shown as a page."
+                problem = "\(path) cannot be shown as a page."
             }
         } catch let error as JSONRPCError where error.code == DaemonAPI.Failure.fileGone {
-            problem = "\(path) isn't in the folder. It may have been moved or deleted, "
-                + "or be on a branch that hasn't landed."
+            problem = "\(path) is not in the folder. It may have been moved or deleted, "
+                + "or be on a branch that has not landed."
             stamp = nil
         } catch {
-            problem = "\(path) can't be read: \((error as? JSONRPCError)?.message ?? error.localizedDescription)"
+            problem = "\(path) cannot be read: \((error as? JSONRPCError)?.message ?? error.localizedDescription)"
         }
     }
 

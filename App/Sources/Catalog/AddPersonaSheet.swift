@@ -51,8 +51,8 @@ struct MarketplacePersonasSection: View {
             }
         } message: {
             Text(place == .you
-                 ? "New sessions can't pick it after that. You can take it back out of the Trash."
-                 : "New sessions in this folder can't pick it after that. The removal shows in the folder's changes, uncommitted.")
+                 ? "New sessions cannot pick it after that. You can take it back out of the Trash."
+                 : "New sessions in this folder cannot pick it after that. The removal shows in the folder's changes, uncommitted.")
         }
     }
 
@@ -295,11 +295,11 @@ struct PersonaPreviewView: View {
     private var notes: some View {
         if let failure { PersonaNote(text: CatalogErrorWords.sentence(failure), attention: true) }
         if let problem = preview.persona.problem {
-            PersonaNote(text: "Its front matter can't be read (\(problem)), so it can't be added.", attention: true)
+            PersonaNote(text: "Its front matter cannot be read (\(problem)), so it cannot be added.", attention: true)
         }
         switch preview.destinationState {
         case .unmanaged(let path):
-            PersonaNote(text: "You already have a persona called \(preview.persona.id) in \(SharedFiles.tilde(URL(filePath: path).deletingLastPathComponent().path)). You made it, so the app won't replace it.",
+            PersonaNote(text: "You already have a persona called \(preview.persona.id) in \(SharedFiles.tilde(URL(filePath: path).deletingLastPathComponent().path)). You made it, so the app will not replace it.",
                         attention: true)
         case .managedOther(let source):
             PersonaNote(text: "A persona of this name from \(source) is there already. Adding this one replaces it.", attention: false)
@@ -385,12 +385,12 @@ struct UpdatePersonaSheet: View {
                         PersonaNote(text: Self.warning(change), attention: true)
                     }
                     if answer.edited {
-                        PersonaNote(text: "You've edited this persona since it was added. Updating replaces your edits; the copy with them goes to the Trash.",
+                        PersonaNote(text: "You have edited this persona since it was added. Updating replaces your edits; the copy with them goes to the Trash.",
                                     attention: true)
                     }
                     if let error { PersonaNote(text: CatalogErrorWords.sentence(error), attention: true) }
                     if let problem = answer.preview.persona.problem {
-                        PersonaNote(text: "The new file's front matter can't be read (\(problem)), so it can't be taken.", attention: true)
+                        PersonaNote(text: "The new file's front matter cannot be read (\(problem)), so it cannot be taken.", attention: true)
                     }
                     if answer.installed == answer.preview.markdown {
                         Text("The file is the same; only the commit moves on.").appText(.supporting)

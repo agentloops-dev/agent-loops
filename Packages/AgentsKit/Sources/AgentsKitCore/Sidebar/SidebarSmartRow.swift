@@ -28,7 +28,7 @@ public enum SidebarSmartRow: String, CaseIterable, Hashable, Sendable {
     public var title: String {
         switch self {
         case .pinned: "Pinned"
-        case .needsYou: "Needs You"
+        case .needsYou: "Needs you"
         case .forReview: "For Review"
         case .working: "Working"
         case .unread: "Unread"

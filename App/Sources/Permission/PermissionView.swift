@@ -110,7 +110,7 @@ struct PermissionView: View {
     private var plan: some View {
         if let file = request.toolCall.planFile {
             HStack(spacing: 8) {
-                Text("The plan is open beside this conversation.")
+                Text("The plan is open beside this transcript.")
                     .appText(.fine).foregroundStyle(Paper.secondary)
                 Button("Show plan") { show(file) }
                     .buttonStyle(.paper)

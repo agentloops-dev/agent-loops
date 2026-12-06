@@ -171,7 +171,7 @@ struct SkillPreviewView: View {
             }
         }
         if update?.edited == true {
-            note("You've edited this skill since it was added. Updating replaces your edits; the copy with them goes to the Trash.",
+            note("You have edited this skill since it was added. Updating replaces your edits; the copy with them goes to the Trash.",
                  attention: true)
         }
         if !preview.canAdd {
@@ -179,7 +179,7 @@ struct SkillPreviewView: View {
         }
         switch state {
         case .unmanaged(let path)?:
-            note("You already have a skill called \(preview.name) in \(Self.tilde(URL(filePath: path).deletingLastPathComponent().path)). You made it (it didn't come from here), so the app won't replace it.",
+            note("You already have a skill called \(preview.name) in \(Self.tilde(URL(filePath: path).deletingLastPathComponent().path)). You made it (it did not come from here), so the app will not replace it.",
                  attention: true)
         case .managedOther(let source)?:
             note("A skill of this name from \(source) is there already. Adding this one replaces it.", attention: false)
@@ -285,13 +285,13 @@ struct SkillPreviewView: View {
         for problem in preview.problems where problem.blocksAdding {
             switch problem {
             case .noSkillFile: return "Its SKILL.md has no name or description, so no agent would pick it up."
-            case .notFoundInRepo: return "The skill isn't where the catalogue says it is in that repository."
+            case .notFoundInRepo: return "The skill is not where the catalogue says it is in that repository."
             case .tooLarge(let bytes, let files):
-                return "It's too large to add: \(ByteCountFormatter.string(fromByteCount: Int64(bytes), countStyle: .file)) in \(files) files."
+                return "It is too large to add: \(ByteCountFormatter.string(fromByteCount: Int64(bytes), countStyle: .file)) in \(files) files."
             case .skipped: continue
             }
         }
-        return "This skill can't be added."
+        return "This skill cannot be added."
     }
 
     /// Every runtime gets a skill in `~/.agents/skills` or a folder's `.agents/skills` (054).

@@ -182,7 +182,7 @@ struct PeoplePane: View {
     @discardableResult
     private func load() async -> Bool {
         guard let control else {
-            problem = "The control plane can’t be reached."
+            problem = "The control plane cannot be reached."
             return true
         }
         problem = nil
@@ -362,7 +362,7 @@ struct RemovePersonSheet: View {
                 Section {
                     Text(checkProblem).appText(.supporting).tinted(.failure)
                         .fixedSize(horizontal: false, vertical: true)
-                    Button("Try Again") { Task { await ask() } }
+                    Button("Retry") { Task { await ask() } }
                 }
                 .paperListRow()
             }
@@ -380,7 +380,7 @@ struct RemovePersonSheet: View {
         checkProblem = nil
         defer { isAsking = false }
         guard let control else {
-            checkProblem = PeopleWords.checkFailed(person, why: "The control plane can’t be reached.")
+            checkProblem = PeopleWords.checkFailed(person, why: "The control plane cannot be reached.")
             return
         }
         do {
@@ -431,7 +431,7 @@ struct InvitePersonSheet: View {
                 Spacer()
                 if invited == nil {
                     Button("Cancel") { dismiss() }.keyboardShortcut(.cancelAction).buttonStyle(.paper)
-                    Button("Make Invite Code") { Task { await invite() } }
+                    Button("Create invite code") { Task { await invite() } }
                         .keyboardShortcut(.defaultAction)
                         .disabled(trimmed.isEmpty || isAsking)
                         .buttonStyle(.paperProminent)
@@ -451,7 +451,7 @@ struct InvitePersonSheet: View {
                     if invited == nil {
                         ToolbarItem(placement: .cancellationAction) { Button("Cancel") { dismiss() } }
                         ToolbarItem(placement: .confirmationAction) {
-                            Button("Make Code") { Task { await invite() } }
+                            Button("Create invite code") { Task { await invite() } }
                                 .disabled(trimmed.isEmpty || isAsking)
                         }
                     } else {
@@ -502,7 +502,7 @@ struct InvitePersonSheet: View {
 
     private func invite() async {
         guard let control else {
-            problem = "The control plane can’t be reached."
+            problem = "The control plane cannot be reached."
             return
         }
         guard !trimmed.isEmpty, !isAsking else { return }

@@ -47,7 +47,7 @@ struct AuditPane: View {
                     }
                 }
                 if list.more {
-                    Button("Show older") { Task { await loadOlder() } }
+                    Button("Show more") { Task { await loadOlder() } }
                         .buttonStyle(.plain)
                         .appText(.fine)
                         .foregroundStyle(.secondary)
@@ -144,7 +144,7 @@ struct AuditPane: View {
 
     private func load() async {
         guard let control else {
-            problem = "The control plane can’t be reached."
+            problem = "The control plane cannot be reached."
             return
         }
         do {
@@ -205,7 +205,7 @@ struct AuditPane: View {
             // A control plane before #996 does not know the audit.
             return error.code == -32601 ? "This control plane keeps no audit. Update it to see who did what." : error.message
         }
-        return "The control plane can’t be reached."
+        return "The control plane cannot be reached."
     }
 }
 

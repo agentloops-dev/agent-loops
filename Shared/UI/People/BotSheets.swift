@@ -6,7 +6,7 @@ import AppKit
 import UIKit
 #endif
 
-/// Make a Bot… and Group and Cap… (#1761, spec 736 FR-030, FR-033): a bot's name (when it
+/// New bot… and Group and Cap… (#1761, spec 736 FR-030, FR-033): a bot's name (when it
 /// is made), its group and its daily cap. An admin's, in Settings ▸ People.
 struct BotSheet: View {
     @Environment(\.dismiss) private var dismiss
@@ -23,7 +23,7 @@ struct BotSheet: View {
     @State private var isAsking = false
 
     private var trimmed: String { name.trimmingCharacters(in: .whitespacesAndNewlines) }
-    private var title: String { bot.map { "\($0.name)’s Group and Cap" } ?? "Make a Bot" }
+    private var title: String { bot.map { "\($0.name)’s Group and Cap" } ?? "New bot" }
     private var ready: Bool { (bot != nil || !trimmed.isEmpty) && !group.isEmpty && !isAsking }
 
     var body: some View {
@@ -34,7 +34,7 @@ struct BotSheet: View {
             HStack {
                 Spacer()
                 Button("Cancel") { dismiss() }.keyboardShortcut(.cancelAction).buttonStyle(.paper)
-                Button(bot == nil ? "Make Bot" : "Save") { Task { await save() } }
+                Button(bot == nil ? "Create bot" : "Save") { Task { await save() } }
                     .keyboardShortcut(.defaultAction)
                     .disabled(!ready)
                     .buttonStyle(.paperProminent)
@@ -51,7 +51,7 @@ struct BotSheet: View {
                 .toolbar {
                     ToolbarItem(placement: .cancellationAction) { Button("Cancel") { dismiss() } }
                     ToolbarItem(placement: .confirmationAction) {
-                        Button(bot == nil ? "Make" : "Save") { Task { await save() } }.disabled(!ready)
+                        Button(bot == nil ? "Create bot" : "Save") { Task { await save() } }.disabled(!ready)
                     }
                 }
         }
@@ -94,7 +94,7 @@ struct BotSheet: View {
 
     private func save() async {
         guard let control else {
-            problem = "The control plane can’t be reached."
+            problem = "The control plane cannot be reached."
             return
         }
         guard ready else { return }
@@ -182,7 +182,7 @@ struct BotMachineSheet: View {
 
     private func make() async {
         guard let control else {
-            problem = "The control plane can’t be reached."
+            problem = "The control plane cannot be reached."
             return
         }
         do {

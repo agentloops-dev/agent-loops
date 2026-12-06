@@ -133,9 +133,9 @@ struct VoiceSpeechPrompt: View {
                 .frame(maxWidth: .infinity, alignment: .leading)
             // While an answer waits two seconds for a "no", a touch can stop it too (#2443).
             if voice.confirmLine != nil {
-                Button("Don't Send") { voice.dontSend() }
+                Button("Do not Send") { voice.dontSend() }
                     .buttonStyle(.paper)
-                    .help("Don't send this answer; the question is asked again")
+                    .help("Do not send this answer; the question is asked again")
             }
         }
         .background {

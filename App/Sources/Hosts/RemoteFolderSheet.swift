@@ -53,7 +53,7 @@ struct RemoteFolderSheet: View {
             if let problem {
                 FieldNote(text: problem)
             } else {
-                Text("Type a path or click into a folder. Files are shown but can’t be chosen.")
+                Text("Type a path or click into a folder. Files are shown but cannot be chosen.")
                     .appText(.fine).foregroundStyle(.secondary)
             }
             if !projects.isEmpty {

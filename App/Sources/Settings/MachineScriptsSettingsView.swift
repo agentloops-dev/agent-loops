@@ -156,7 +156,7 @@ struct MachineScriptsSettingsView: View {
         } catch let error as JSONRPCError {
             failure = error.message
         } catch {
-            failure = "\(sender) is offline, so its scripts can’t be read now."
+            failure = "\(sender) is offline, so its scripts cannot be read now."
         }
     }
 }

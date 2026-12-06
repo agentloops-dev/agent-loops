@@ -155,7 +155,7 @@ struct PolicyPane: View {
 
     private func load() async {
         guard let host else {
-            problem = "This Mac’s host can’t be reached."
+            problem = "This Mac’s host cannot be reached."
             return
         }
         do {

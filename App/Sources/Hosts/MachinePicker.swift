@@ -265,7 +265,7 @@ struct MachinePickerList: View {
         } catch let error as JSONRPCError {
             if mine == serial { problem = HostProblem.controlRefusal(error) }
         } catch {
-            if mine == serial { problem = "The control plane can’t be reached." }
+            if mine == serial { problem = "The control plane cannot be reached." }
         }
     }
 }

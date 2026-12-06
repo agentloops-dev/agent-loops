@@ -105,7 +105,7 @@ struct SignInsSection: View {
 
     /// Nil once added; else why not.
     private func add(_ answer: ControlSignIn.Answer) async -> String? {
-        guard let control else { return "The control plane can’t be reached." }
+        guard let control else { return "The control plane cannot be reached." }
         do {
             // Told as control/peopleChanged: the list loads then.
             switch answer {

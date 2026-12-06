@@ -227,7 +227,7 @@ struct ConversationWindow: View {
                 Label(line, icon: "exclamationmark.triangle")
             }
             if MessagesList.problems(read).isEmpty { Text(MessagesList.notInList) }
-            Button("Try Again") { tries += 1 }.linkStyle()
+            Button("Retry") { tries += 1 }.linkStyle()
         }
         .appText(.supporting)
         .foregroundStyle(.secondary)

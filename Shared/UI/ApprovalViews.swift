@@ -88,7 +88,7 @@ struct RequestRowLabel: View {
         }
         .contentShape(Rectangle())
         .accessibilityElement(children: .combine)
-        .accessibilityValue(request.isDeferred ? "in Later" : "waiting for your answer")
+        .accessibilityValue(request.isDeferred ? "in Later" : "Needs you")
     }
 }
 

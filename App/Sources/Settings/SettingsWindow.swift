@@ -265,7 +265,7 @@ struct SettingsWindow: View {
             // The Console's admin pages the window does not draw open on the web page (#4939).
             FormColumn { OrgPolicyPane(control: model.controlRequests, people: model.people) }
                 .environment(\.openWebPlace, OpenWebPlace { [control] place in
-                    guard let control else { return "The control plane can’t be reached." }
+                    guard let control else { return "The control plane cannot be reached." }
                     return await control.openInBrowser(place: place)
                 })
         }
@@ -371,7 +371,7 @@ enum SettingsPane: String, Hashable, CaseIterable {
         case .machineScripts: "Machine scripts"
         case .runtimes: "Agent Runtimes"
         case .agentConfiguration: "Agent Configuration"
-        case .spending: "Spending"
+        case .spending: "Cost"
         case .resources: "Resources"
         case .browser: BrowserSettingsWords.title
         case .imageHosts: ImageHostsWords.title

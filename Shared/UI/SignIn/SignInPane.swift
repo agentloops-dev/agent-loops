@@ -99,7 +99,7 @@ struct SignInPane: View {
     @discardableResult
     private func load() async -> Bool {
         guard let control else {
-            problem = "The control plane can’t be reached."
+            problem = "The control plane cannot be reached."
             return true
         }
         do {

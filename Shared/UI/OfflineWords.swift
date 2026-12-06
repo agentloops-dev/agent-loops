@@ -8,7 +8,7 @@ enum OfflineWords {
     static func line(host: MachineRef, name: String, since: String?) -> String {
         let since = since.map { " since \($0)" } ?? ""
         return host == .mac
-            ? "This Mac hasn’t answered\(since). Nothing here can change until it’s back. Trying again…"
+            ? "This Mac has not answered\(since). Nothing here can change until it is back. Trying again…"
             : "\(name) is offline\(since). Agents there keep working."
     }
 
@@ -19,7 +19,7 @@ enum OfflineWords {
         if state == "starting" {
             return switch workspace.phase {
             case "connecting": "Waiting for \(name) to connect…"
-            case "sshStart": "\(name) started but agentsd didn’t connect; starting it over ssh…"
+            case "sshStart": "\(name) started but agentsd did not connect; starting it over ssh…"
             default: "Starting \(name)…"
             }
         }
@@ -66,7 +66,7 @@ enum OfflineWords {
 
     /// Under a chat's history that did not load because its server is down (#963): the strip
     /// above already says why, so this says only what the page shows. The web's words.
-    static let lastHeard = "That machine is offline. What's shown is from when it was last heard."
+    static let lastHeard = "That machine is offline. What is shown is from when it was last heard."
 
     /// Whether a call failed because its host is down, not because of what it asked: the
     /// host refused as offline, or its channel closed under it (#963).

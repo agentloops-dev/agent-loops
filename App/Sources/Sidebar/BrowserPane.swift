@@ -103,7 +103,7 @@ private struct Failed: View {
 
     var body: some View {
         ContentUnavailableView(message, icon: "exclamationmark.triangle") {
-            Button("Try again", action: retry)
+            Button("Retry", action: retry)
                 .buttonStyle(.paper)
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)

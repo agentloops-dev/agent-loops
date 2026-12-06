@@ -159,7 +159,7 @@ struct MachineGroupPage: View {
             }
         }
         if let problem = group.listProblem, !problem.isEmpty {
-            PaneBanner(tone: .attention, "Couldn’t list \(providerName)’s members.", detail: problem)
+            PaneBanner(tone: .attention, "Could not list \(providerName)’s members.", detail: problem)
         }
         ControlCard {
             ControlRow(dot: .none, title: MachineGroupWords.title(group.environment),
@@ -315,7 +315,7 @@ struct MachineGroupPage: View {
                         matches: [DaemonAPI.ControlMachine]) -> some View {
         switch state {
         case .failed:
-            Button("Try Again") { Task { await act { await groups.installAgain(id, member: member.providerID) } } }
+            Button("Retry") { Task { await act { await groups.installAgain(id, member: member.providerID) } } }
                 .buttonStyle(.paper).disabled(working)
         case .possibleMatch:
             Button("Link…") { sheet = .link(member, matches) }.buttonStyle(.paper).disabled(working)

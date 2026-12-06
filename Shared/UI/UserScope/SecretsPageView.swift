@@ -304,7 +304,7 @@ struct SecretsPageView<Source: LocalSecretsSource>: View {
                             remove: { removing = item },
                             setAsk: { on in await setAsk(item, on) },
                             save: { value, ask, description in
-                                guard let row else { return "This secret is gone." }
+                                guard let row else { return "This secret no longer exists." }
                                 return await state.setSecret(row.name, value: value, kind: row.kind, replacing: row,
                                                              askBeforeUse: ask, description: description, on: control)
                             })

@@ -140,7 +140,7 @@ struct EventsView: View {
                             }
                         }
                         if model.work.moreEventsAnywhere {
-                            Button("Show older") { Task { await model.loadOlderEvents() } }
+                            Button("Show more") { Task { await model.loadOlderEvents() } }
                                 .buttonStyle(.plain)
                                 .appText(.fine)
                                 .foregroundStyle(.secondary)

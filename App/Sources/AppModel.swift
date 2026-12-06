@@ -3907,7 +3907,7 @@ final class AppModel {
     /// control plane, which keeps it. What was kept, or nil with `problem` saying why not.
     func keepThroughControl(_ host: MachineRef, _ method: String, _ params: some Encodable) async -> DaemonAPI.KeptRequest? {
         guard let controlRequests, let params = try? JSONValue.encoding(params) else {
-            problem = "Not sent — the control plane can’t be reached."
+            problem = "Not sent — the control plane cannot be reached."
             return nil
         }
         // Signed by this Mac, so a host that holds the lock takes it when it connects (#3492).
@@ -3922,7 +3922,7 @@ final class AppModel {
             problem = error.message
             return nil
         } catch {
-            problem = "Not sent — the control plane can’t be reached."
+            problem = "Not sent — the control plane cannot be reached."
             return nil
         }
     }
@@ -3963,7 +3963,7 @@ final class AppModel {
         } catch let error as JSONRPCError {
             problem = HostProblem.controlRefusal(error)
         } catch {
-            problem = "The control plane can’t be reached."
+            problem = "The control plane cannot be reached."
         }
     }
 
@@ -4584,7 +4584,7 @@ final class AppModel {
                                               DaemonAPI.MCPSignInRequest(target: target, client: client),
                                               returning: DaemonAPI.MCPSignInAnswer.self)
         } catch {
-            return .init(error: "The sign-in couldn't start: the app could not reach its machine.")
+            return .init(error: "The sign-in could not start: the app could not reach its machine.")
         }
     }
 
@@ -4609,7 +4609,7 @@ final class AppModel {
             return try await macClient.call(DaemonAPI.Method.mcpSignOut, DaemonAPI.MCPSignOutRequest(target: target),
                                          returning: DaemonAPI.MCPSignOutAnswer.self).error
         } catch {
-            return "It couldn't be signed out: the app could not reach its machine."
+            return "It could not be signed out: the app could not reach its machine."
         }
     }
 

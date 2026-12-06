@@ -69,7 +69,7 @@ struct MCPServersView: View {
                     if host == .mac {
                         Button("Add Connector\u{2026}") { adding = CatalogueSearch(words: "") }.buttonStyle(.paper)
                     }
-                    Button("Check Now") {
+                    Button("Refresh") {
                         checking = true
                         Task {
                             await model.checkMCPHealth(folder: folder)
