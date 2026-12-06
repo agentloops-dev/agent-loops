@@ -105,15 +105,7 @@ func TestBudgets(t *testing.T) {
 
 	// The notices (#5523): the shop's budget reached and stopped, docs' at a warning (88%); the
 	// organisation's and Platform's are under, so not said.
-	if n := u.BudgetNotices; len(n) != 2 || n[0].Budget != "project:"+shop.ID+":day" || n[0].State != wire.BudgetStateReached ||
-		n[0].Stopped == nil || !*n[0].Stopped || n[0].Percent != 120 || !slices.Equal(n[0].Projects, []string{shop.ID}) ||
-		n[1].Budget != "project:"+docs.ID+":month" || n[1].State != wire.BudgetStateWarning || n[1].Stopped != nil || n[1].Percent != 88 {
-		t.Fatalf("%+v", n)
-	}
-	if w := u.BudgetNotices[1].Words; !strings.HasPrefix(w, "The project Docs has used 88% of this month's budget of $9. It starts again on ") ||
-		!strings.HasSuffix(w, "It has no holder: an admin can raise it.") {
-		t.Fatal(w)
-	}
+	expectShopAndDocsNotices(t, u.BudgetNotices, shop.ID, docs.ID)
 
 	usage := func(s *controllink.Session, scope wire.ReportScope) []wire.BudgetStatus {
 		t.Helper()
@@ -165,10 +157,7 @@ func TestBudgets(t *testing.T) {
 	}, "told Platform's projects are stopped")
 	// Bea holds Platform: the refusal and the notice name her.
 	u, _ = users.of(host)
-	if !strings.HasSuffix(u.BudgetStops[0].Words, "Its holder is Bea.") ||
-		!slices.ContainsFunc(u.BudgetNotices, func(n wire.BudgetNotice) bool { return n.Budget == "centre:platform:day" && deref(n.Holder) == "Bea" }) {
-		t.Fatalf("%+v", u)
-	}
+	expectHolderNamed(t, u, "centre:platform:day", "Bea")
 	call(t, admin, "", "reports/setCostCentres", wire.CostCentres{
 		Centres: []wire.CostCentre{{ID: "platform", Name: "Platform", Holders: []string{bea.id}}},
 		Rules: []wire.CostCentreRule{{From: today, Match: wire.CostCentreMatchProject, Value: shop.ID, Centre: "platform"},
@@ -177,6 +166,30 @@ func TestBudgets(t *testing.T) {
 		u, _ := users.of(host)
 		return len(u.BudgetStops) == 1 && len(u.BudgetStops[0].Projects) == 2 && u.BudgetStops[0].NoProject != nil && *u.BudgetStops[0].NoProject
 	}, "told Bea's own turns are stopped")
+}
+
+// expectShopAndDocsNotices checks the notices (#5523) when the shop's day budget is reached and
+// stopped (120%) and docs' month budget is at a warning (88%).
+func expectShopAndDocsNotices(t *testing.T, n []wire.BudgetNotice, shop, docs string) {
+	t.Helper()
+	if len(n) != 2 || n[0].Budget != "project:"+shop+":day" || n[0].State != wire.BudgetStateReached ||
+		n[0].Stopped == nil || !*n[0].Stopped || n[0].Percent != 120 || !slices.Equal(n[0].Projects, []string{shop}) ||
+		n[1].Budget != "project:"+docs+":month" || n[1].State != wire.BudgetStateWarning || n[1].Stopped != nil || n[1].Percent != 88 {
+		t.Fatalf("%+v", n)
+	}
+	if w := n[1].Words; !strings.HasPrefix(w, "The project Docs has used 88% of this month's budget of $9. It starts again on ") ||
+		!strings.HasSuffix(w, "It has no holder: an admin can raise it.") {
+		t.Fatal(w)
+	}
+}
+
+// expectHolderNamed checks that a Stop budget's refusal and its notice name its holder (#5523).
+func expectHolderNamed(t *testing.T, u wire.MachineUser, budget, holder string) {
+	t.Helper()
+	if len(u.BudgetStops) == 0 || !strings.HasSuffix(u.BudgetStops[0].Words, "Its holder is "+holder+".") ||
+		!slices.ContainsFunc(u.BudgetNotices, func(n wire.BudgetNotice) bool { return n.Budget == budget && deref(n.Holder) == holder }) {
+		t.Fatalf("%+v", u)
+	}
 }
 
 // A budget's state and the words a refused turn shows (#5522).
