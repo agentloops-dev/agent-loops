@@ -1380,6 +1380,13 @@
         "setBy": {
           "$ref": "org.schema.json#/definitions/PolicySetBy",
           "description": "Set when the organisation's budgets cap this person's own limits, or this person is at a budget today (#998)."
+        },
+        "budgets": {
+          "type": "array",
+          "description": "The budgets at a warning or reached that cover this person's work, as the control plane last said (#5523).",
+          "items": {
+            "$ref": "org.schema.json#/definitions/BudgetNotice"
+          }
         }
       },
       "required": [

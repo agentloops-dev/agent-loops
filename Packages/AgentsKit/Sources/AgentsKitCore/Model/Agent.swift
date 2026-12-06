@@ -311,6 +311,9 @@ public struct Agent: Codable, Hashable, Sendable, Identifiable {
     /// The goal its runtime keeps working towards over many turns (#2742), the card over
     /// the plan's; nil when the runtime reports none or cleared it.
     public var goal: Goal?
+    /// The project its folder is in (#3276), as the host read it; nil for a folder in no
+    /// project. A budget that covers it says so in the prompt bar (#5523).
+    public var project: String?
     /// What is going on in the session (#7321), written by a short call to the runtime's
     /// fastest model when a client opens the session in summary mode, not by the agent;
     /// nil until one is written.
@@ -506,6 +509,7 @@ public struct Agent: Codable, Hashable, Sendable, Identifiable {
         fileToSee = (try? c.decodeIfPresent(ShownFile.self, forKey: .fileToSee)) ?? nil
         runningTool = (try? c.decodeIfPresent(String.self, forKey: .runningTool)) ?? nil
         goal = (try? c.decodeIfPresent(Goal.self, forKey: .goal)) ?? nil
+        project = (try? c.decodeIfPresent(String.self, forKey: .project)) ?? nil
         summary = (try? c.decodeIfPresent(SessionSummary.self, forKey: .summary)) ?? nil
         allowanceHandoff = try c.decodeIfPresent(AllowanceHandoff.self, forKey: .allowanceHandoff)
         predecessorID = try c.decodeIfPresent(UUID.self, forKey: .predecessorID)
@@ -613,6 +617,7 @@ public struct Agent: Codable, Hashable, Sendable, Identifiable {
         try c.encodeIfPresent(fileToSee, forKey: .fileToSee)
         try c.encodeIfPresent(runningTool, forKey: .runningTool)
         try c.encodeIfPresent(goal, forKey: .goal)
+        try c.encodeIfPresent(project, forKey: .project)
         try c.encodeIfPresent(summary, forKey: .summary)
         try c.encodeIfPresent(allowanceHandoff, forKey: .allowanceHandoff)
         try c.encodeIfPresent(predecessorID, forKey: .predecessorID)
@@ -672,6 +677,7 @@ public struct Agent: Codable, Hashable, Sendable, Identifiable {
         case fileToSee
         case runningTool
         case goal
+        case project
         case summary
         case allowanceHandoff, predecessorID, logicalChildID, replacementCount, handoffAccepted, handoffDispatchStarted, handoffNoticeIDs
         case continueWhenBack
