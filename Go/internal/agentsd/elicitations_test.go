@@ -227,6 +227,35 @@ func aWithdrawnForm(t *testing.T, prompt string) {
 	}
 }
 
+// A complete that comes while showForm still says the form (#6832) does not take it down
+// then: a client would hear it taken down before it hears it, and keep it up for ever.
+func TestACompleteBeforeTheFormIsSaidWaitsForIt(t *testing.T) {
+	t.Parallel()
+
+	d, _ := start(t, t.TempDir())
+	defer d.Shutdown()
+	l := d.live("8C1F6A1E-0000-4000-8000-000000000002")
+	e1 := "e1"
+	pe := &pendingElicitation{req: wire.ElicitationRequest{ID: "8C1F6A1E-0000-4000-8000-0000000000F1", ElicitationID: &e1},
+		reply: make(chan elicitationReply, 1)}
+	l.mu.Lock()
+	l.elicitations[pe.req.ID] = pe
+	l.mu.Unlock()
+	l.ElicitationComplete(e1)
+	l.mu.Lock()
+	_, held := l.elicitations[pe.req.ID]
+	withdrawn := pe.withdrawn
+	l.mu.Unlock()
+	if !held || !withdrawn || len(pe.reply) != 0 {
+		t.Fatalf("held %v, withdrawn %v, replies %d", held, withdrawn, len(pe.reply))
+	}
+	pe.shown = true
+	l.ElicitationComplete(e1)
+	if r := <-pe.reply; r.action != wire.AnswerElicitationRequestActionCancel {
+		t.Fatalf("%+v", r)
+	}
+}
+
 func TestAFormOutsideATurnIsNotHeld(t *testing.T) {
 	t.Parallel()
 
