@@ -125,8 +125,12 @@ func (f *fakeServer) listing() any {
 	switch f.mode {
 	case "no-contract":
 		return map[string]any{"workspaces": []any{fakeItem(nil)}}
-	case "contract-2":
-		return map[string]any{"contract": 2, "workspaces": []any{fakeItem(nil)}}
+	case "contract-2", "contract-3":
+		contract := 2
+		if f.mode == "contract-3" {
+			contract = 3
+		}
+		return map[string]any{"contract": contract, "workspaces": []any{fakeItem(nil)}}
 	case "odd-items":
 		return map[string]any{"contract": 1, "workspaces": []any{fakeItem(map[string]any{"state": "Hibernating"}),
 			map[string]any{"name": "no-id", "state": "running"}, fakeItem(map[string]any{"id": "", "name": "empty-id"}),
@@ -274,8 +278,12 @@ func TestAListWithoutItsContractOrWithAnUnknownOneIsRefused(t *testing.T) {
 	if _, err := fake(t, "no-contract", fiveSeconds).Check(); said(err) != "Its workspaces_list doesn’t say which contract it follows." {
 		t.Errorf("%v", err)
 	}
-	if _, err := fake(t, "contract-2", fiveSeconds).Check(); said(err) != "It follows contract 2; this control plane reads 1." {
+	if _, err := fake(t, "contract-3", fiveSeconds).Check(); said(err) != "It follows contract 3; this control plane reads 1, 2." {
 		t.Errorf("%v", err)
+	}
+	// Contract 2 adds a workspace's price (#5525).
+	if checked, err := fake(t, "contract-2", fiveSeconds).Check(); err != nil || checked.Contract != 2 {
+		t.Errorf("%v %+v", err, checked)
 	}
 }
 

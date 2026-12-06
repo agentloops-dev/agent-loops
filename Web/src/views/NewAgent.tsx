@@ -52,6 +52,8 @@ import { autoIsChosen, autoOffWords, autoOffered, autoRowWords, autoUsable, name
 import type { AutoMachinePick } from "../protocol/generated";
 import { GuardedChangeCards } from "./GuardedChange";
 import { KeptBubbles } from "./Kept";
+import { Icon } from "./Icon";
+import { budgetNotice } from "../model/limits";
 import { composerReason, line, markTitle } from "../model/orgPolicy";
 import { optionLabel } from "./OrgPolicyLine";
 import { fileURL } from "../model/completions";
@@ -214,6 +216,8 @@ export function NewAgent({ store, host, folder, folderName, down, inBackground }
   // The project's draft (#5376): On ▾ moves the form to another machine and the words stay.
   const project = (store.folders.value[host] ?? []).find((p) => folderKey(p.folder.folder) === folderKey(folder))?.project;
   const draftKey = newSessionDraftKey(host, folderKey(folder), project);
+  // The chosen project's budget, past its warning (#5523), as the window's and the Remote's.
+  const newSessionBudget = budgetNotice(store.costs.value[host], project);
   // Which machine Auto would pick (#5375); the control plane decides, this draws what it says.
   const autoMachine = useSignal<AutoMachinePick | null>(null);
   const previewRuntime = (chosenRuntime === autoID ? autoPreview.value?.runtimeID : chosenRuntime) ?? undefined;
@@ -571,6 +575,11 @@ export function NewAgent({ store, host, folder, folderName, down, inBackground }
           </div>
         )}
         <p class="quiet" title={path}>{path} · {machine}</p>
+        {newSessionBudget && (
+          <p class={`${newSessionBudget.state === "reached" ? "failure" : "warning"} small`} role="status" title={newSessionBudget.words}>
+            <Icon name="coins" />{" "}{newSessionBudget.line}
+          </p>
+        )}
         <button type="button" disabled={down} onClick={() => { pickingCharge.value = true; }}>
           Charge to · {chargePreview(workRefs.value, labels.value, chargePrompt.value)}
         </button>

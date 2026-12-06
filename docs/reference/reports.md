@@ -78,6 +78,11 @@ Reports is one of the control plane's three apps on the web page, beside Workspa
   admin, and only their centres' to a holder; Me shows none. The control plane adds them up
   (`UsageReport.budgets`; `budgetUSD` and `monthSpentUSD` stay for a client before #5522, #2057).
   A centre's budget counts its direct spend, not its part of shared overhead.
+- **Notices (#5523):** at a budget's warning and at 100%, the people who work on what it covers get
+  a notice on every client with the percent used, the amount and currency, when it starts again
+  and its holder (the budget's own, else its cost centre's holders). At a Stop budget the prompt
+  bar says why it refuses a new turn and who holds the budget; New Session says the chosen
+  project's budget in one line. `docs/explanation/organisation-policy.md` says how they travel.
 - **Ask for More of a budget (#5528):** when a Stop budget refuses a turn, the chat's Stopped by a
   policy Ask on the Mac, the Remote and the web has two fields, an amount (in the budget's currency)
   and a reason, and **Ask for More** (`policy/askForMore` with `budget` and `amount`). One ask a
@@ -128,11 +133,35 @@ no centre over the centres by their direct spend in the same period. The empty
 key's `shared` is minus what it gave, so `cost` plus `shared` adds up to the same
 total. Unassigned spend is never spread.
 
+On the web page, Spend's Organisation lens adds up **By ▸ Cost centre** (#5521): each
+centre's Direct, Shared and Total, with No cost centre last. A holder who reads no
+centres sees their ids. An admin makes the centres and rules in Settings ▸ Cost Centres
+([the Console](console.md#cost-centres)).
+
 A holder who is not an admin has the organisation's scope in `reports/scopes`
 (`holderOf` names the centres). In `reports/usage`, `reports/export` and the Read
 API it keeps only the shares of the holder's centres, with no Unassigned and no
 organisation budget. The rows show no person or machine unless the centre has
 `showPeople`. The other reports refuse the organisation's scope to a holder.
+
+### Compute spend (#5525)
+
+Total spend is **AI** plus **Compute**. Compute is a machine's hours at its provider's
+list price (`price` in [the machine provider contract](machine-providers.md)), banked by
+the control plane, never by a provider's credential on it. Each hour that ended, the
+control plane meters every listed, linked machine that has a price: one billed while it
+exists is metered also when it is off, and one billed while it runs only when it runs.
+It then splits the hour over the machine's own usage of that hour, by working time
+(over the whole working time when parallel agents worked more than the hour). Each part
+keeps that work's project, epic and feature. The rest is `idle`. Idle keeps the project
+when all the hour's work was in one; otherwise it has none, and `byCostCentre` spreads it
+by direct spend. The split is done again for the hour before, as a machine sends an
+hour's usage after it ends. A machine's compute lines are rows of its own, with `charge.kind`
+`compute`, no runtime, no tokens and no working time, under the same hours (7 days) and
+days (13 months) as its usage. An hour when the control plane was not running is not
+banked. The person's daily budget and the OTLP export count AI only. The web's Spend line
+says **AI** and **Compute** when some of the cost is compute, and By ▸ Runtime names its
+rows **Compute**.
 
 On a machine, call `usage/spend` with the same range to read its spend breakdown.
 For a Lineage total, call `lineage/cost` with node kind `epic` and the full issue
@@ -347,6 +376,53 @@ curl -H "Authorization: Bearer agread_…" \
   `Retry-After`.
 - **A token stops** when an admin revokes it, or when the admin who made it is no longer
   an admin. At most 10 tokens are live, and 50 are kept, revoked ones too.
+
+### OpenCost
+
+Run the Agent Loops plugin in the OpenCost pod. Make a Read API token for the plugin
+in **Console ▸ Read API** on a control plane that serves the charge report.
+
+1. Build the executable for the architecture of the OpenCost pod. For Linux on amd64,
+   run this command from the Agent Loops checkout:
+
+   ```sh
+   GOOS=linux GOARCH=amd64 Go/scripts/go.sh build -trimpath \
+     -o out/agentloops.ocplugin.linux.amd64 ./cmd/agentloops-ocplugin
+   ```
+
+   For arm64, replace both instances of `amd64` with `arm64`. Add the executable
+   to the pod's plugin binary directory. OpenCost uses `/opt/opencost/plugin/bin` by default.
+2. Mount `agentloops_config.json` from a Kubernetes Secret in OpenCost's plugin config
+   directory. The default is `/opt/opencost/plugin/config`. Use the HTTPS address shown in
+   **Console ▸ Read API**. Each plugin instance sends one billing currency. The default is USD.
+
+   ```json
+   {
+     "url": "https://control.example.com/v1/read/reports",
+     "token": "agread_…",
+     "currency": "USD"
+   }
+   ```
+
+3. Set `CUSTOM_COST_ENABLED=true` in the OpenCost container and roll out the deployment.
+   With Helm, you can set this variable through `opencost.exporter.extraEnv` and add the
+   executable and Secret mounts with `extraVolumes` and `opencost.exporter.extraVolumeMounts`.
+4. Query `/customCost/total?window=today&aggregate=domain,resourceType,resourceName`
+   on OpenCost. The domain is `agentloops`. Use the default blended cost type to include
+   both reported and estimated AI spend. The resource name shows the allocation.
+   The plugin response also supplies the FOCUS tags `x_Project`, `x_Feature`,
+   `x_Epic` and `x_CostCentre`.
+
+The plugin requests `/v1/read/reports?report=charges` with a bearer token and
+`start`, `end`, `resolution` and `currency` query parameters. The UTC window includes
+the start and excludes the end. Use RFC 3339 timestamps on hour or day boundaries,
+according to the resolution (`hour` or `day`). The window can span up to 400 days.
+Agent Loops keeps hourly data for seven days and daily data for 13 months.
+OpenCost has its own retention settings.
+
+The report resolves each charge's cost centre on the date of the charge. It includes AI
+usage and the allocation of configured seat fees. Machine provider compute charges are
+tracked in #5525.
 
 ### OTLP metrics
 

@@ -70,28 +70,38 @@ Use the standard component for each need. Use Paper tokens when you style it.
 If you need a new component, add it to the shared design system, list it here,
 and explain the need in the pull request.
 
-Swift file paths below start at `Shared/UI` unless given in full. Web file paths
-start at `Web/src/views`. Some entries use a platform control or a shared CSS pattern.
+The table is made from `design/components.json` by `scripts/design.sh gen`: change the file,
+not the table. Swift file paths start at `Shared/UI` and web file paths at `Web/src/views`
+unless given in full. An entry with no file uses a platform control. The tier is the
+parity tier (#2796).
 
-| Need | Mac and Remote | Web |
-|---|---|---|
-| Button | SwiftUI `Button` with `.buttonStyle(.paper)` or `.buttonStyle(.paperProminent)` for the primary action. For labels that wrap, use `.paperCard` or `.paperProminentCard` (`Paper.swift`). | Native `<button>` with the shared button styles. Use `.prominent` for the primary action. See `Ask.tsx` and `Cards.tsx`. |
-| Row | Use `.paperRow()` for a Paper row and `PaperSelectionRow` for every chosen row: the sidebars, the settings rails (`PaperSelectionRow(inset: 0)`), the Command Menu and Events (`Paper.swift`). A sidebar row's mark column, gap and one level's indent are `Paper.SidebarRow`. Reuse `RequestRowLabel` for a request (`ApprovalViews.swift`). | Reuse `SessionRow` (`SessionRow.tsx`) for sessions and `RequestRow` (`RequestRow.tsx`) for requests. |
-| Card | `AskCard` for a question or an approval (`Chat/AskCard.swift`); `size: .sidebar` for a request card at the top of the sidebar (#8611). Ways to say no are `AskDecline` links on the left; the primary button is last. | `Ask` (`Ask.tsx`). See the question and approval cards in `Cards.tsx`. |
-| Section | SwiftUI `Section` in a `Form` or `List`. See `SignIn/SignInsSection.swift`. | A labelled `<section>` with a `.section-head` heading. See `MachineSetup.tsx`. |
-| Picker | SwiftUI `Picker` for a set of choices. Reuse `ProjectPicker` for projects (`ProjectPicker.swift`). | A labelled `<select>` for a set of choices. Reuse `MachinePicker` for machines (`MachinePicker.tsx`) and `ProjectModal` for projects (`ProjectPicker.tsx`). |
-| Switch | SwiftUI `Toggle` with `.toggleStyle(.switch)` and its label shown (on the Remote, the default style). See the On hold switch in `Work/WorkTimelineView.swift`. | `<label class="switch-row"><input type="checkbox" role="switch">` and the label's words. `base.css` draws it as a track and a knob, the accent when it is on (#8020). See `WorkTimeline.tsx`. |
-| Machine project choices | `MachineProjectsSection` in the New machine and Warm pool forms. It uses native checkboxes and `LastUpdateText`. New Machine also has a name filter and shows up to eight project rows at a time. Press Return in the filter to select or clear a single available match. | See #7625. |
-| Empty state | `ContentUnavailableView` with the shared `icon:` initializer (`PaperIcon.swift`). | Use the `.chat.empty` pattern for an empty pane (see `Review.tsx`). Reuse `EmptyFolders` for the folder list (`NewFolder.tsx`). |
-| Stored file preview | On Mac, `StoredArtifactPreview` uses the document and image views, system PDF view, and selectable text. It shows a download message for other formats. | See #5958 for the Mac preview. |
-| Field | A labelled SwiftUI `TextField` or `SecureField`. Reuse `LabelTagField` for labels (`LabelTagField.swift`). | A labelled native `<input>` or `<textarea>` with the `.field` pattern. See `Cards.tsx`. |
-| Field note | `FieldNote` (`Messages.swift`). | `FieldNote` (`MessageKinds.tsx`). Give the note an ID and use the [screen reader rules](#screen-readers) below. |
-| Sheet | Mac sheets use `PaperSheet` (`Paper.swift`) with a sentence-case title, content and one footer. Put Cancel before the primary action. Use `Paper.SheetWidth` for the width. The Remote uses its platform sheet sizes. | Use the shared web dialog styles. |
-| Sheet note | `SheetNote` (`Messages.swift`). | `.sheet-note` in the sheet. See `AddMachineDialog.tsx`. |
-| Banner | `PaneBanner` (`Messages.swift`). | `MessageBanner` (`MessageKinds.tsx`). |
-| Toast | `Toast` (`Messages.swift`). | `Toasts` (`MessageKinds.tsx`). |
-| Alert | `.heldAlert` (`Shared/UI/HeldAlert.swift`), which uses SwiftUI’s native alert. | `Alerts` and `ask` (`MessageKinds.tsx`), which use a native `<dialog>`. |
-| Notice or transcript row | `TranscriptRow` and `TurnView` (`Chat/TranscriptRows.swift`). | `EntryRow` and `TurnView` (`chat/Rows.tsx`). |
+<!-- design.sh gen: components -->
+| Component | For | Mac and Remote | Web | States | Tier |
+|---|---|---|---|---|---|
+| Button | An action. | `paper` (`Paper.swift`). SwiftUI `Button` with `.buttonStyle(.paper)`. | `button` (`Web/src/styles/base.css`). Native `<button>` with the shared button styles. See `Ask.tsx` and `Cards.tsx`. | normal, hover, pressed, disabled, focused | Core |
+| Prominent button | The primary action; one in each place. | `paperProminent` (`Paper.swift`). `.buttonStyle(.paperProminent)`. | `button.prominent` (`Web/src/styles/base.css`). `<button class="prominent">`. | normal, hover, pressed, disabled, focused | Core |
+| Card button | A button whose label wraps. | `paperCard` (`Paper.swift`). `.buttonStyle(.paperCard)`, or `.paperProminentCard` for the primary action. | `button` (`Web/src/styles/base.css`). The same `<button>`: its label wraps. | normal, hover, pressed, disabled, focused | Core |
+| Row | One item in a list. | `paperRow` (`Paper.swift`). `.paperRow()`. Reuse `RequestRowLabel` for a request (`ApprovalViews.swift`). | `SessionRow` (`SessionRow.tsx`). Reuse `SessionRow` for sessions and `RequestRow` (`RequestRow.tsx`) for requests. | normal, hover | Core |
+| Selection row | A row that the person chooses: the sidebars, the settings rails, the Command Menu and Events. | `PaperSelectionRow` (`Paper.swift`). `PaperSelectionRow(inset: 0)` in a settings rail. A sidebar row's mark column, gap and one level's indent are `Paper.SidebarRow`. | `SessionRow` (`SessionRow.tsx`). `chosen` marks the chosen row. | normal, hover, chosen, focused | Core |
+| Request card | A question or an approval. | `AskCard` (`Chat/AskCard.swift`). `size: .sidebar` at the top of the sidebar (#8611). Ways to say no are `AskDecline` links on the left; the primary button is last. | `Ask` (`Ask.tsx`). See the question and approval cards in `Cards.tsx`. | waiting, answered, inert | Core |
+| Section | A group of fields or rows with a heading. | SwiftUI `Section` in a `Form` or `List`. See `SignIn/SignInsSection.swift`. | `.section-head` (`Web/src/styles/status-marks.css`). A labelled `<section>` with a `.section-head` heading. See `MachineSetup.tsx`. | normal | Core |
+| Sheet | A form or a choice over the window. | `PaperSheet` (`Paper.swift`). On the Mac, a sentence-case title, content and one footer; Cancel before the primary action; `Paper.SheetWidth` for the width. The Remote uses its platform sheet sizes. | `dialog` (`Web/src/styles/sheets.css`). The shared web dialog styles. | open, busy | Core |
+| Banner | A message about a whole pane. | `PaneBanner` (`Messages.swift`). | `MessageBanner` (`MessageKinds.tsx`). | info, success, warning, failure, busy | Core |
+| Field note | A message about one field. | `FieldNote` (`Messages.swift`). | `FieldNote` (`MessageKinds.tsx`). Give the note an ID and use the [screen reader rules](#screen-readers) below. | info, warning, failure | Core |
+| Sheet note | A message about a sheet's or a card's action. | `SheetNote` (`Messages.swift`). | `.sheet-note` (`Web/src/styles/sheets.css`). `.sheet-note` in the sheet. See `AddMachineDialog.tsx`. | info, warning, failure | Core |
+| Toast | A short message that goes away by itself. | `Toast` (`Messages.swift`). | `Toasts` (`MessageKinds.tsx`). | info, success, failure | Core |
+| Alert | A message that stops the person until they answer. | `heldAlert` (`HeldAlert.swift`). `.heldAlert`, which uses SwiftUI's native alert. | `Alerts` (`MessageKinds.tsx`). `Alerts` and `ask`, which use a native `<dialog>`. | open | Core |
+| Empty state | A pane or a list with nothing in it. | `ContentUnavailableView` (`PaperIcon.swift`). `ContentUnavailableView` with the shared `icon:` initializer. | `.chat.empty` (`Web/src/styles/chat.css`). The `.chat.empty` pattern for an empty pane (see `Review.tsx`). Reuse `EmptyFolders` for the folder list (`NewFolder.tsx`). | empty | Core |
+| Loading | Data that is not here yet. See [Loading and failed reads](#loading-and-failed-reads). | `WorkPlaceholderRows` (`Work/WorkListStates.swift`). `WorkPlaceholderRows` for a list's first load; a centered `ProgressView` with "Loading…" for a whole page; `SyncedSpinner` (`SyncedSpinner.swift`) for a working mark. | `.spinner` (`Web/src/theme/paper.css`). `<span class="spinner">` beside the words. | first load, refresh | Core |
+| Switch | One setting that is on or off. | SwiftUI `Toggle` with `.toggleStyle(.switch)` and its label shown (on the Remote, the default style). See the On hold switch in `Work/WorkTimelineView.swift`. | `.switch-row` (`Web/src/styles/sheets.css`). `<label class="switch-row"><input type="checkbox" role="switch">` and the label's words, drawn as a track and a knob, the accent when it is on (#8020). See `WorkTimeline.tsx`. | on, off, disabled | Core |
+| Picker | One choice from a set. | `ProjectPicker` (`ProjectPicker.swift`). SwiftUI `Picker` for a set of choices. Reuse `ProjectPicker` for projects. | `MachinePicker` (`MachinePicker.tsx`). A labelled `<select>` for a set of choices. Reuse `MachinePicker` for machines and `ProjectModal` for projects (`ProjectPicker.tsx`). | normal, disabled | Core |
+| Field | Words or a value that the person types. | `LabelTagField` (`LabelTagField.swift`). A labelled SwiftUI `TextField` or `SecureField`. Reuse `LabelTagField` for labels. | `class="field"` (`Cards.tsx`). A labelled native `<input>` or `<textarea>` in a `<label class="field">`; `base.css` draws it. | normal, focused, disabled, failure | Core |
+| Chip | A short tag on a row: a label, a state or a count. | `LabelChip` (`LabelTagField.swift`). `PageChip` (`UserScope/PageParts.swift`) for a filter chip with its count. | `.chip` (`Web/src/styles/columns.css`). `<span class="chip">`. | normal, attention | Core |
+| Last update | How fresh a page's data is. See [How fresh the data is](#how-fresh-the-data-is). | `LastUpdateText` (`LastUpdateText.swift`). | `LastUpdate` (`LastUpdate.tsx`). `HeadWithUpdate` for a page's heading. | just now, minutes, hours, days | Core |
+| Machine project choices | The projects a machine gets. | `MachineProjectsSection` (`MachineProjectsSection.swift`). In the New machine and Warm pool forms, with native checkboxes and `LastUpdateText`. New Machine also has a name filter and shows up to eight project rows at a time. Press Return in the filter to select or clear a single available match. | See #7625. | normal, filtered | Mac + web |
+| Stored file preview | A file that the project keeps. | `StoredArtifactPreview` (`Page/StoredArtifactPreview.swift`). On Mac, the document and image views, system PDF view, and selectable text. It shows a download message for other formats. | See #5958 for the Mac preview. | document, image, PDF, text, other | Mac + web |
+| Notice or transcript row | One entry in a chat. | `TranscriptRow` (`Chat/TranscriptRows.swift`). `TranscriptRow` and `TurnView`. | `EntryRow` (`chat/Rows.tsx`). `EntryRow` and `TurnView`. | normal, working, failure | Core |
+<!-- /design.sh gen -->
 
 ## Colour
 

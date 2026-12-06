@@ -52,6 +52,9 @@ type eventState struct {
 	BranchTips    map[string]map[string]string `json:"branchTips"`
 	CostCrossings map[string][]string          `json:"costCrossings"`
 	DiskLevels    map[string]string            `json:"diskLevels,omitempty"`
+	// BudgetNotices is a budget's id → the crossing whose notice was posted (#5523), for the
+	// budgets the control plane tells now.
+	BudgetNotices map[string]string `json:"budgetNotices,omitempty"`
 	// PersonAway is how the person stood when a Mac's host last heard (#1219): kept as
 	// the Swift host wrote it.
 	PersonAway *string `json:"personAway,omitempty"`
@@ -446,9 +449,11 @@ func boundEventState(s eventState) eventState {
 	parts := map[string]int{}
 	parts["waitRestarts"] = len(s.WaitRestarts)
 	parts["diskLevels"] = len(s.DiskLevels)
+	parts["budgetNotices"] = len(s.BudgetNotices)
 	parts["costCrossings"] = len(s.CostCrossings)
 	parts["branchTips"] = len(s.BranchTips)
 	s.WaitRestarts, s.DiskLevels = maps.Clone(s.WaitRestarts), maps.Clone(s.DiskLevels)
+	s.BudgetNotices = maps.Clone(s.BudgetNotices)
 	s.CostCrossings, s.BranchTips = maps.Clone(s.CostCrossings), maps.Clone(s.BranchTips)
 	for size() > eventStateMost {
 		var largest string
@@ -466,6 +471,8 @@ func boundEventState(s eventState) eventState {
 			keepFirst(s.WaitRestarts, keep)
 		case "diskLevels":
 			keepFirst(s.DiskLevels, keep)
+		case "budgetNotices":
+			keepFirst(s.BudgetNotices, keep)
 		case "costCrossings":
 			keepFirst(s.CostCrossings, keep)
 		case "branchTips":

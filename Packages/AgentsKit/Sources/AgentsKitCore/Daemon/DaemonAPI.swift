@@ -2107,9 +2107,13 @@ public enum DaemonAPI {
         /// Set when the organisation's budgets cap this person's own limits, or this person
         /// is at a budget today (#998).
         public var setBy: PolicySetBy?
+        /// The budgets at a warning or reached that cover this person's work (#5523), as the
+        /// control plane last said. Empty with none, or from a host before it.
+        public var budgets: [BudgetNotice]
 
         public init(limits: CostLimits, today: [String: Decimal], day: String, note: String? = nil,
-                    tokensToday: Int = 0, organisation: CostLimits? = nil, setBy: PolicySetBy? = nil) {
+                    tokensToday: Int = 0, organisation: CostLimits? = nil, setBy: PolicySetBy? = nil,
+                    budgets: [BudgetNotice] = []) {
             self.limits = limits
             self.today = today
             self.day = day
@@ -2117,9 +2121,10 @@ public enum DaemonAPI {
             self.tokensToday = tokensToday
             self.organisation = organisation
             self.setBy = setBy
+            self.budgets = budgets
         }
 
-        enum CodingKeys: String, CodingKey { case limits, today, day, note, tokensToday, organisation, setBy }
+        enum CodingKeys: String, CodingKey { case limits, today, day, note, tokensToday, organisation, setBy, budgets }
 
         public init(from decoder: any Decoder) throws {
             let c = try decoder.container(keyedBy: CodingKeys.self)
@@ -2130,6 +2135,20 @@ public enum DaemonAPI {
             tokensToday = try c.decodeIfPresent(Int.self, forKey: .tokensToday) ?? 0
             organisation = try c.decodeIfPresent(CostLimits.self, forKey: .organisation)
             setBy = try c.decodeIfPresent(PolicySetBy.self, forKey: .setBy)
+            budgets = try c.decodeIfPresent([BudgetNotice].self, forKey: .budgets) ?? []
+        }
+
+        /// The Stop budget that refuses a new turn in a session of `project` (#5523), nil
+        /// when none does. `project` is nil for a folder in no project.
+        public func budgetStopping(project: String?) -> BudgetNotice? {
+            budgets.first { $0.isStopped && $0.covers(project: project) }
+        }
+
+        /// The budget New Session names for `project` (#5523): one that stops it first, then the
+        /// most used. Nil when none covers it.
+        public func budgetNotice(project: String?) -> BudgetNotice? {
+            budgets.filter { $0.covers(project: project) }
+                .max { ($0.isStopped ? 1 : 0, $0.percent) < ($1.isStopped ? 1 : 0, $1.percent) }
         }
 
         /// Derived here rather than sent, so there is one place the rule lives.
@@ -2153,6 +2172,49 @@ public enum DaemonAPI {
         public var dayTokensAreCloseToFull: Bool {
             guard let dailyTokens = limits.dailyTokens, dailyTokens > 0 else { return false }
             return Double(tokensToday) / Double(dailyTokens) >= Usage.closeToFull
+        }
+    }
+
+    /// A budget at a warning or reached (#5523): the control plane's words for its notice, the
+    /// short line New Session shows, and what it covers of this person's turns.
+    public struct BudgetNotice: Codable, Sendable, Hashable {
+        public var budget: String
+        /// `warning` or `reached`.
+        public var state: String
+        public var percent: Int
+        public var words: String
+        public var line: String
+        public var until: Date
+        public var stopped: Bool?
+        public var holder: String?
+        public var all: Bool?
+        public var projects: [String]?
+        public var noProject: Bool?
+
+        public init(budget: String, state: String, percent: Int, words: String, line: String, until: Date,
+                    stopped: Bool? = nil, holder: String? = nil, all: Bool? = nil, projects: [String]? = nil,
+                    noProject: Bool? = nil) {
+            self.budget = budget
+            self.state = state
+            self.percent = percent
+            self.words = words
+            self.line = line
+            self.until = until
+            self.stopped = stopped
+            self.holder = holder
+            self.all = all
+            self.projects = projects
+            self.noProject = noProject
+        }
+
+        /// A Stop budget that is reached: no new turn of what it covers starts.
+        public var isStopped: Bool { stopped == true }
+
+        /// Whether it covers a session of `project`; nil is a folder in no project.
+        public func covers(project: String?) -> Bool {
+            if all == true { return true }
+            guard let project, !project.isEmpty else { return noProject == true }
+            return projects?.contains(project) == true
         }
     }
 

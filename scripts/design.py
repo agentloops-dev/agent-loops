@@ -23,7 +23,10 @@ and the colours as Go, for the terminal client (#6446):
 
 and the token tables on the docs' design-system page (#4604), docs/reference/design-system.md:
 gen writes each table between its `<!-- design.sh gen: NAME -->` and `<!-- /design.sh gen -->`
-lines and leaves the rest of the page as it is.
+lines and leaves the rest of the page as it is. The same page's Components table comes from
+design/components.json (#8627): each standard component, the file and symbol that draw it on the
+Mac and Remote and on the web, its states and its tier. check also fails when a component's file
+is gone or no longer names its symbol.
 
 Our own code rather than Style Dictionary: every output needs a format of its own (the
 web page's must stay byte-equal to what paper.css held, the docs' dark follows Material's
@@ -36,6 +39,7 @@ import sys
 
 ROOT = pathlib.Path(__file__).resolve().parent.parent
 SOURCE = ROOT / "design" / "tokens.json"
+COMPONENTS = ROOT / "design" / "components.json"
 DARK = "dev.agentloops.dark"
 ALPHA = "dev.agentloops.alpha"
 HEADER = "/* Made by scripts/design.sh gen from design/tokens.json (#4602). Do not edit: change the\n   JSON and run gen again. */\n"
@@ -277,6 +281,66 @@ def tables(source):
     return {"colour": colour, "shape": shape, "space": space, "font": fonts, "type": steps, "spacing": spacing}
 
 
+# A component's file as the Components table shows it: these folders are named once above it.
+SHORT = ("Shared/UI/", "Web/src/views/")
+TIERS = {"core": "Core", "mac+web": "Mac + web", "web+link": "Web + Mac link", "mac": "Mac only",
+         "web": "Web only", "remote": "Remote only"}
+CLIENTS = ("apple", "web")
+
+
+def component_errors(source, exists=lambda path: (ROOT / path).exists(),
+                     read=lambda path: (ROOT / path).read_text(encoding="utf-8")):
+    """What is wrong in design/components.json: a missing field, an unknown tier, or a file that is
+    gone or no longer names its symbol."""
+    errors = []
+    for component in source["components"]:
+        name = component.get("name") or "a component"
+        for field in ("name", "need", "states", "tier") + CLIENTS:
+            if not component.get(field):
+                errors.append(f"design/components.json: {name} has no {field}")
+        if component.get("tier") and component["tier"] not in TIERS:
+            errors.append(f"design/components.json: {name} has tier {component['tier']!r}, not one of "
+                          f"{', '.join(TIERS)}")
+        for client in CLIENTS:
+            part = component.get(client) or {}
+            if not part.get("symbol") and not part.get("note"):
+                errors.append(f"design/components.json: {name} has neither a symbol nor a note for {client}")
+            path = part.get("file")
+            if not path:
+                continue
+            if not part.get("symbol"):
+                errors.append(f"design/components.json: {name} names {path} but no symbol in it")
+            elif not exists(path):
+                errors.append(f"design/components.json: {name}'s {path} does not exist")
+            elif part["symbol"] not in read(path):
+                errors.append(f"design/components.json: {name}'s {path} does not name {part['symbol']}")
+    return errors
+
+
+def component_cell(part):
+    words = []
+    if part.get("file"):
+        path = part["file"]
+        for prefix in SHORT:
+            if path.startswith(prefix):
+                path = path[len(prefix):]
+        words.append(f"`{part['symbol']}` (`{path}`).")
+    elif part.get("symbol") and not part.get("note"):
+        words.append(f"`{part['symbol']}`.")
+    if part.get("note"):
+        words.append(part["note"])
+    return cell(" ".join(words))
+
+
+def components_table(source):
+    rows = ["| Component | For | Mac and Remote | Web | States | Tier |", "|---|---|---|---|---|---|"]
+    for component in source["components"]:
+        rows.append(f"| {cell(component['name'])} | {cell(component['need'])} | "
+                    f"{component_cell(component['apple'])} | {component_cell(component['web'])} | "
+                    f"{cell(', '.join(component['states']))} | {TIERS[component['tier']]} |")
+    return rows
+
+
 def splice(text, blocks):
     """The page with each marked block replaced by its table; a marker gen does not know, or a
     start with no end, is an error."""
@@ -310,8 +374,13 @@ def outputs():
     source = json.loads(SOURCE.read_text(encoding="utf-8"))
     made = {path: render(source, spec) for path, spec in OUTPUTS.items()}
     made[GO_OUTPUT] = render_go(source)
+    components = json.loads(COMPONENTS.read_text(encoding="utf-8"))
+    errors = component_errors(components)
+    if errors:
+        raise ValueError("\n".join(errors))
     page = ROOT / PAGE
-    made[PAGE] = splice(page.read_text(encoding="utf-8"), tables(source))
+    made[PAGE] = splice(page.read_text(encoding="utf-8"),
+                        {**tables(source), "components": components_table(components)})
     return made
 
 
@@ -365,6 +434,27 @@ def selftest():
         except ValueError:
             continue
         raise AssertionError(bad)
+    parts = {"components": [
+        {"name": "Banner", "need": "A message | a pane.", "states": ["info", "failure"], "tier": "core",
+         "apple": {"symbol": "PaneBanner", "file": "Shared/UI/Messages.swift"},
+         "web": {"symbol": "MessageBanner", "file": "Web/src/views/MessageKinds.tsx", "note": "See `Cards.tsx`."}},
+        {"name": "Switch", "need": "On or off.", "states": ["on"], "tier": "mac+web",
+         "apple": {"symbol": "Toggle", "note": "SwiftUI `Toggle`."},
+         "web": {"symbol": ".switch-row", "file": "Web/src/styles/sheets.css"}}]}
+    files = {"Shared/UI/Messages.swift": "struct PaneBanner", "Web/src/views/MessageKinds.tsx": "MessageBanner",
+             "Web/src/styles/sheets.css": ".switch-row {"}
+    assert component_errors(parts, files.__contains__, files.get) == [], component_errors(parts, files.__contains__, files.get)
+    rows = components_table(parts)
+    assert rows[2] == ("| Banner | A message \\| a pane. | `PaneBanner` (`Messages.swift`). | "
+                       "`MessageBanner` (`MessageKinds.tsx`). See `Cards.tsx`. | info, failure | Core |"), rows
+    assert rows[3] == ("| Switch | On or off. | SwiftUI `Toggle`. | `.switch-row` (`Web/src/styles/sheets.css`). | "
+                       "on | Mac + web |"), rows
+    files["Shared/UI/Messages.swift"] = "struct Banner"
+    del files["Web/src/styles/sheets.css"]
+    parts["components"][1]["tier"] = "everywhere"
+    errors = component_errors(parts, files.__contains__, files.get)
+    assert len(errors) == 3 and "does not name PaneBanner" in errors[0] and "tier" in errors[1] \
+        and "does not exist" in errors[2], errors
     print("design.py: selftest passed")
 
 
@@ -395,8 +485,8 @@ def main(argv):
             stale.append(path)
     if stale:
         for path in stale:
-            print(f"design.sh: {path} is not what design/tokens.json makes; run scripts/design.sh gen "
-                  "and commit it", file=sys.stderr)
+            print(f"design.sh: {path} is not what design/tokens.json and design/components.json make; "
+                  "run scripts/design.sh gen and commit it", file=sys.stderr)
         return 1
     return 0
 

@@ -35,6 +35,14 @@ struct NewSessionHeading: View {
                     .tinted(.failure)
                     .lineLimit(1)
             }
+            // The chosen project's budget, past its warning (#5523).
+            if let budget = model.costState?.budgetNotice(project: summary.project) {
+                Label(budget.line, icon: "dollarsign.circle")
+                    .appText(.supporting)
+                    .tinted(budget.state == "reached" ? .failure : .warning)
+                    .lineLimit(2)
+                    .help(budget.words)
+            }
         }
         .multilineTextAlignment(.center)
         .chatColumn()

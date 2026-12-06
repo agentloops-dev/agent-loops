@@ -3,6 +3,7 @@ package controlplane
 import (
 	"context"
 	"fmt"
+	"maps"
 	"math"
 	"regexp"
 	"slices"
@@ -10,6 +11,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/agentloops-dev/agent-loops/Go/internal/controlplane/records"
 	"github.com/agentloops-dev/agent-loops/Go/internal/spendreport"
 	"github.com/agentloops-dev/agent-loops/Go/wire"
 )
@@ -23,6 +25,10 @@ import (
 // capReachedUntil: the control plane resolves it to the projects it covers, and a machine
 // refuses a new turn in one of them until the period ends. A running turn finishes. The control
 // plane's count wins, as for a bot's cap: it adds up every machine's rows.
+//
+// Every budget at a warning or reached goes the same road (#5523), with the words of its notice
+// and its holder: a machine posts it once as a notice when the person works on what it covers
+// there, and its clients say it in the prompt bar and in New Session.
 
 const (
 	// mostBudgets bounds the budgets in the report policy.
@@ -332,13 +338,28 @@ type budgetStops struct {
 	checked time.Time
 	// later says a check waits for budgetsCheckEvery to pass.
 	later bool
-	// stops are the reached Stop budgets; rules are the cost centre rules they were resolved with.
-	stops []budgetStop
-	rules []wire.CostCentreRule
+	// stops are the reached Stop budgets; notices are every budget at a warning or reached
+	// (#5523); rules are the cost centre rules they were resolved with; holders are the
+	// holders' names, by budget id.
+	stops   []budgetStop
+	notices []budgetStop
+	rules   []wire.CostCentreRule
+	holders map[string]string
 }
 
 type budgetStop struct {
 	status wire.BudgetStatus
+}
+
+// sameBudgetStops says two lists of budgets tell a machine the same: the same budgets, state,
+// period, name and amount, and percent used to the ten (so a notice's figure is not sent again
+// for each dollar).
+func sameBudgetStops(x, y []budgetStop) bool {
+	return slices.EqualFunc(x, y, func(x, y budgetStop) bool {
+		return x.status.Budget.ID == y.status.Budget.ID && x.status.Until == y.status.Until && x.status.Name == y.status.Name &&
+			countedAmount(x.status) == countedAmount(y.status) && x.status.State == y.status.State &&
+			x.status.Stopped == y.status.Stopped && budgetPercent(x.status)/10 == budgetPercent(y.status)/10
+	})
 }
 
 // checkBudgetsNow is checkBudgets at most once each budgetsCheckEvery: each machine's rollup
@@ -373,8 +394,8 @@ func (s *Service) checkBudgetsNow(ctx context.Context, now time.Time) {
 	})
 }
 
-// checkBudgets adds the Stop budgets up, and tells the machines held here when which are
-// reached changed.
+// checkBudgets adds the budgets up, and tells the machines held here when which are at a
+// warning or reached changed.
 func (s *Service) checkBudgets(ctx context.Context, now time.Time) {
 	if !s.addBudgets(ctx, now) {
 		return
@@ -384,8 +405,8 @@ func (s *Service) checkBudgets(ctx context.Context, now time.Time) {
 	}
 }
 
-// addBudgets adds the Stop budgets up and keeps which are reached; it says whether that
-// changed what a machine is told.
+// addBudgets adds the budgets up and keeps which are at a warning or reached, and which Stop
+// budgets are reached; it says whether that changed what a machine is told.
 func (s *Service) addBudgets(ctx context.Context, now time.Time) bool {
 	b := &s.budgetStops
 	b.adding.Lock()
@@ -398,27 +419,32 @@ func (s *Service) addBudgets(ctx context.Context, now time.Time) bool {
 	if err != nil {
 		return false
 	}
-	stopping := slices.DeleteFunc(slices.Clone(policy.Budgets), func(b wire.Budget) bool { return b.Mode != wire.BudgetModeStop })
-	statuses, err := s.budgetStatuses(ctx, stopping, policy, centres, now)
+	// Every budget, Warn only too: the people who work on what it covers get a notice (#5523).
+	statuses, err := s.budgetStatuses(ctx, policy.Budgets, policy, centres, now)
 	if err != nil {
-		s.log("reports: the Stop budgets could not be added up: " + err.Error())
+		s.log("reports: the budgets could not be added up: " + err.Error())
 		return false
 	}
-	var stops []budgetStop
+	var stops, notices []budgetStop
+	holders := map[string]string{}
 	for _, st := range statuses {
+		if st.State == wire.BudgetStateUnder {
+			continue
+		}
+		notices = append(notices, budgetStop{status: st})
+		if h := s.budgetHolders(st.Budget, centres); h != "" {
+			holders[st.Budget.ID] = h
+		}
 		if st.Stopped {
 			stops = append(stops, budgetStop{status: st})
 		}
 	}
 	b.mu.Lock()
 	defer b.mu.Unlock()
-	changed := !slices.EqualFunc(b.stops, stops, func(x, y budgetStop) bool {
-		return x.status.Budget.ID == y.status.Budget.ID && x.status.Until == y.status.Until && x.status.Name == y.status.Name &&
-			x.status.Budget.Amount == y.status.Budget.Amount && deref(x.status.Raised) == deref(y.status.Raised)
-	})
-	// A rule moved a project between centres: what a centre's stop covers moved too.
-	changed = changed || len(stops) > 0 && !slices.Equal(b.rules, centres.Rules)
-	b.checked, b.stops, b.rules = now, stops, centres.Rules
+	changed := !sameBudgetStops(b.stops, stops) || !sameBudgetStops(b.notices, notices) || !maps.Equal(b.holders, holders)
+	// A rule moved a project between centres: what a centre's budget covers moved too.
+	changed = changed || len(notices) > 0 && !slices.Equal(b.rules, centres.Rules)
+	b.checked, b.stops, b.notices, b.rules, b.holders = now, stops, notices, centres.Rules, holders
 	if changed {
 		for _, st := range stops {
 			s.log(fmt.Sprintf("reports: Stop budget %s reached: %.2f of %.2f %s", st.status.Budget.ID, st.status.Spent, st.status.Budget.Amount, st.status.Budget.Currency))
@@ -432,76 +458,228 @@ func (s *Service) addBudgets(ctx context.Context, now time.Time) bool {
 // rule names it, the user's turns in no project or in a project with no rule. A feature rule is
 // not resolved here: a machine does not know a turn's feature before it is charged.
 func (s *Service) budgetStopsFor(user string, now time.Time) []wire.BudgetStop {
-	b := &s.budgetStops
-	b.mu.Lock()
-	checked := !b.checked.IsZero()
-	b.mu.Unlock()
-	if !checked {
-		// A copy that just started: add them up before the first machine is told, so a restart
-		// does not lift a stop. The machine being told is told here, not again.
-		ctx, cancel := context.WithTimeout(context.Background(), userDeliveryTimeout)
-		s.addBudgets(ctx, now)
-		cancel()
-	}
-	b.mu.Lock()
-	stops, rules := b.stops, b.rules
-	b.mu.Unlock()
+	stops, _, rules, holders := s.budgetsTold(now)
 	resolve := spendreport.NewResolver(rules)
+	projects := s.records.Projects()
 	var out []wire.BudgetStop
-	day := now.UTC().Format(usageDayLayout)
 	for _, st := range stops {
-		until := st.status.Until.Time()
-		if !now.Before(until) {
+		if !now.Before(st.status.Until.Time()) {
 			continue
 		}
-		stop := wire.BudgetStop{Budget: st.status.Budget.ID, Words: stopWords(st.status), Until: st.status.Until}
-		switch st.status.Budget.Scope {
-		case wire.BudgetScopeOrg:
-			yes := true
-			stop.All = &yes
-		case wire.BudgetScopeProject:
-			stop.Projects = []string{deref(st.status.Budget.Of)}
-		case wire.BudgetScopeCentre:
-			centre := deref(st.status.Budget.Of)
-			own := resolve.Centre(day, "", "", user) == centre
-			for _, p := range s.records.Projects() {
-				switch resolve.Centre(day, "", p.ID, "") {
-				case centre:
-					stop.Projects = append(stop.Projects, p.ID)
-				case "":
-					if own {
-						stop.Projects = append(stop.Projects, p.ID)
-					}
-				}
-			}
-			if own {
-				yes := true
-				stop.NoProject = &yes
-			}
-			if len(stop.Projects) == 0 && !own {
-				continue
-			}
+		all, covered, noProject, ok := budgetCovers(st.status.Budget, user, resolve, projects, now)
+		if !ok {
+			continue
+		}
+		stop := wire.BudgetStop{Budget: st.status.Budget.ID, Words: stopWords(st.status, holders[st.status.Budget.ID]), Until: st.status.Until,
+			Projects: covered}
+		if all {
+			stop.All = &all
+		}
+		if noProject {
+			stop.NoProject = &noProject
 		}
 		out = append(out, stop)
 	}
 	return out
 }
 
-// stopWords is why a machine refuses a new turn at a Stop budget.
-func stopWords(st wire.BudgetStatus) string {
-	b := st.Budget
-	period, when := "this month's", "on "+st.Until.Time().UTC().Format("2 January")+" at 00:00 UTC"
-	if b.Period == wire.BudgetPeriodDay {
-		period, when = "today's", "at 00:00 UTC"
+// budgetsTold is what the machines are told: the reached Stop budgets, the budgets at a warning
+// or reached, the cost centre rules and the holders' names. A copy that just started adds them
+// up first, so a restart does not lift a stop; the machine being told is told then, not again.
+func (s *Service) budgetsTold(now time.Time) (stops, notices []budgetStop, rules []wire.CostCentreRule, holders map[string]string) {
+	b := &s.budgetStops
+	b.mu.Lock()
+	checked := !b.checked.IsZero()
+	b.mu.Unlock()
+	if !checked {
+		ctx, cancel := context.WithTimeout(context.Background(), userDeliveryTimeout)
+		s.addBudgets(ctx, now)
+		cancel()
 	}
-	of := st.Name
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	return b.stops, b.notices, b.rules, b.holders
+}
+
+// budgetCovers is what a budget covers of a user's turns: every turn (the organisation's), the
+// projects, and their turns in no project. A cost centre covers the projects whose rule names it
+// today and, when the user's own rule names it, the user's turns in no project or in a project
+// with no rule. ok is false when it covers none of theirs.
+func budgetCovers(b wire.Budget, user string, resolve spendreport.Resolver, projects []records.Project, now time.Time) (all bool, covered []string, noProject, ok bool) {
 	switch b.Scope {
+	case wire.BudgetScopeOrg:
+		return true, nil, false, true
 	case wire.BudgetScopeProject:
-		of = "The project " + st.Name
+		return false, []string{deref(b.Of)}, false, true
 	case wire.BudgetScopeCentre:
-		of = "The cost centre " + st.Name
+		day := now.UTC().Format(usageDayLayout)
+		centre := deref(b.Of)
+		own := resolve.Centre(day, "", "", user) == centre
+		for _, p := range projects {
+			switch resolve.Centre(day, "", p.ID, "") {
+			case centre:
+				covered = append(covered, p.ID)
+			case "":
+				if own {
+					covered = append(covered, p.ID)
+				}
+			}
+		}
+		return false, covered, own, len(covered) > 0 || own
 	}
-	return fmt.Sprintf("%s has used %s budget of %s, so no new turn starts. It starts again %s.", of, period, moneyWords(b.Amount+deref(st.Raised), b.Currency), when)
+	return false, nil, false, false
+}
+
+// budgetNoticesFor is the budgets at a warning or reached for a user's machines (#5523), each
+// with what it covers of the user's turns. A machine posts the notice when it has a folder of a
+// project it covers (the person works on it there), or for every turn.
+func (s *Service) budgetNoticesFor(user string, now time.Time) []wire.BudgetNotice {
+	_, notices, rules, holders := s.budgetsTold(now)
+	resolve := spendreport.NewResolver(rules)
+	projects := s.records.Projects()
+	var out []wire.BudgetNotice
+	for _, st := range notices {
+		if !now.Before(st.status.Until.Time()) {
+			continue
+		}
+		all, covered, noProject, ok := budgetCovers(st.status.Budget, user, resolve, projects, now)
+		if !ok {
+			continue
+		}
+		holder := holders[st.status.Budget.ID]
+		n := wire.BudgetNotice{Budget: st.status.Budget.ID, State: st.status.State, Percent: int64(budgetPercent(st.status)),
+			Words: noticeWords(st.status, holder), Line: noticeLine(st.status), Until: st.status.Until, Projects: covered}
+		if st.status.Stopped {
+			n.Stopped = &st.status.Stopped
+		}
+		if holder != "" {
+			n.Holder = &holder
+		}
+		if all {
+			n.All = &all
+		}
+		if noProject {
+			n.NoProject = &noProject
+		}
+		out = append(out, n)
+	}
+	return out
+}
+
+// countedAmount is a budget's amount with what Ask for More approved for this period (#5528).
+func countedAmount(st wire.BudgetStatus) float64 {
+	return st.Budget.Amount + deref(st.Raised)
+}
+
+// budgetPercent is how much of a budget is used, in whole percent, at most 999.
+func budgetPercent(st wire.BudgetStatus) int {
+	amount := countedAmount(st)
+	if amount <= 0 {
+		return 0
+	}
+	return min(int(math.Floor(st.Spent*100/amount+1e-9)), 999)
+}
+
+// budgetHolders is the names of who holds a budget: its own holder, else its cost centre's
+// holders. "" with none, or none with a name.
+func (s *Service) budgetHolders(b wire.Budget, centres wire.CostCentres) string {
+	ids := []string{}
+	if h := deref(b.Holder); h != "" {
+		ids = append(ids, h)
+	} else if b.Scope == wire.BudgetScopeCentre {
+		for _, c := range centres.Centres {
+			if c.ID == deref(b.Of) {
+				ids = c.Holders
+			}
+		}
+	}
+	var names []string
+	for _, id := range ids {
+		if name := s.personName(id); name != "" {
+			names = append(names, name)
+		}
+	}
+	return andWords(names)
+}
+
+// andWords is names as a list in words: "Bea", "Bea and Cal", "Ann, Bea and Cal".
+func andWords(names []string) string {
+	switch len(names) {
+	case 0:
+		return ""
+	case 1:
+		return names[0]
+	}
+	return strings.Join(names[:len(names)-1], ", ") + " and " + names[len(names)-1]
+}
+
+// budgetOfWords is what a budget is of, to start a sentence: "The project Shop".
+func budgetOfWords(st wire.BudgetStatus) string {
+	switch st.Budget.Scope {
+	case wire.BudgetScopeProject:
+		return "The project " + st.Name
+	case wire.BudgetScopeCentre:
+		return "The cost centre " + st.Name
+	}
+	return st.Name
+}
+
+// budgetPeriodWords is the period and when it starts again: "this month's" and "on 1 January at
+// 00:00 UTC".
+func budgetPeriodWords(st wire.BudgetStatus) (period, when string) {
+	if st.Budget.Period == wire.BudgetPeriodDay {
+		return "today's", "at 00:00 UTC"
+	}
+	return "this month's", "on " + st.Until.Time().UTC().Format("2 January") + " at 00:00 UTC"
+}
+
+// untilWords is when a budget starts again after "until": "00:00 UTC", "1 January at 00:00 UTC".
+func untilWords(when string) string {
+	return strings.TrimPrefix(strings.TrimPrefix(when, "on "), "at ")
+}
+
+// holderWords is the sentence that names who holds a budget.
+func holderWords(holder string) string {
+	if holder == "" {
+		return "It has no holder: an admin can raise it."
+	}
+	return "Its holder is " + holder + "."
+}
+
+// noticeWords is the notice for a budget at a warning or reached (#5523).
+func noticeWords(st wire.BudgetStatus, holder string) string {
+	period, when := budgetPeriodWords(st)
+	words := fmt.Sprintf("%s has used %d%% of %s budget of %s.", budgetOfWords(st), budgetPercent(st), period, moneyWords(countedAmount(st), st.Budget.Currency))
+	if st.Stopped {
+		words += " No new turn starts until " + untilWords(when) + "."
+	} else {
+		words += " It starts again " + when + "."
+	}
+	return words + " " + holderWords(holder)
+}
+
+// noticeLine is New Session's short line for a budget at a warning or reached (#5523).
+func noticeLine(st wire.BudgetStatus) string {
+	period, when := budgetPeriodWords(st)
+	if st.Stopped {
+		return fmt.Sprintf("%s budget of %s is used: no new turn starts until %s.", upperFirst(period), moneyWords(countedAmount(st), st.Budget.Currency), untilWords(when))
+	}
+	return fmt.Sprintf("%d%% of %s budget of %s is used. It starts again %s.", budgetPercent(st), period, moneyWords(countedAmount(st), st.Budget.Currency), when)
+}
+
+// upperFirst is words with a capital first letter.
+func upperFirst(words string) string {
+	if words == "" {
+		return words
+	}
+	return strings.ToUpper(words[:1]) + words[1:]
+}
+
+// stopWords is why a machine refuses a new turn at a Stop budget, and who holds it (#5523).
+func stopWords(st wire.BudgetStatus, holder string) string {
+	period, when := budgetPeriodWords(st)
+	return fmt.Sprintf("%s has used %s budget of %s, so no new turn starts. It starts again %s. %s", budgetOfWords(st), period,
+		moneyWords(countedAmount(st), st.Budget.Currency), when, holderWords(holder))
 }
 
 // moneyWords is an amount in its currency: $4,000 or 38.20 EUR.

@@ -409,3 +409,26 @@ func TestTheServersMakeSaysWhatItDid(t *testing.T) {
 		t.Errorf("%v %v", err, options)
 	}
 }
+
+// A droplet's list price is read from the list, by the hour while it exists, so a
+// stopped one has it too (#5525); a listing with no rate gives no price.
+func TestDigitalOceanListsAStoppedDropletsHourlyPrice(t *testing.T) {
+	_, text := fakeDigitalOcean(t)
+	p, _ := apiProvider(t, text, DigitalOceanSecret, token)
+	all, err := p.List()
+	if err != nil || len(all) != 1 || all[0].State != Stopped {
+		t.Fatalf("%v %+v", err, all)
+	}
+	got := all[0].JSON()["price"]
+	want := map[string]any{"amount": 0.03571, "currency": "USD", "per": "hour", "while": "exists"}
+	if fmt.Sprint(got) != fmt.Sprint(want) {
+		t.Errorf("price %v, want %v", got, want)
+	}
+	for _, rate := range []string{"", "0", "-1", "NaN", "free"} {
+		w := all[0]
+		w.Values = map[string]string{"priceHourly": rate}
+		if price := w.JSON()["price"]; price != nil {
+			t.Errorf("%q: price %v", rate, price)
+		}
+	}
+}

@@ -8,6 +8,7 @@ import (
 	"io"
 	"net/http"
 	"net/url"
+	"slices"
 	"sort"
 	"strconv"
 	"strings"
@@ -212,6 +213,8 @@ func (s *Service) otlpBody(ctx context.Context, now time.Time) ([]byte, error) {
 	if err != nil {
 		return nil, err
 	}
+	// The agents' turns only: a machine's compute hour (#5525) is no turn.
+	rows = slices.DeleteFunc(rows, func(r wire.ReportRow) bool { return isCompute(r.Charge) })
 	series := func(name, unit, about string) *otlpSeries {
 		return &otlpSeries{name: name, unit: unit, about: about, points: map[string]*otlpPoint{}}
 	}

@@ -1,0 +1,189 @@
+{
+  "$description": "The standard components of each client (#8627). scripts/design.sh gen writes the Components table of docs/reference/design-system.md from this file, and scripts/design.sh check fails when the table or a file below differs. apple is what the Mac window and the Remote draw (Shared/UI unless the path says otherwise); web is what Web/src draws. symbol is a name that the file declares; a platform control has no file. tier is the parity tier (#2796): core, mac+web, web+link, mac, web or remote.",
+  "components": [
+    {
+      "name": "Button",
+      "need": "An action.",
+      "states": ["normal", "hover", "pressed", "disabled", "focused"],
+      "tier": "core",
+      "apple": {"symbol": "paper", "file": "Shared/UI/Paper.swift", "note": "SwiftUI `Button` with `.buttonStyle(.paper)`."},
+      "web": {"symbol": "button", "file": "Web/src/styles/base.css", "note": "Native `<button>` with the shared button styles. See `Ask.tsx` and `Cards.tsx`."}
+    },
+    {
+      "name": "Prominent button",
+      "need": "The primary action; one in each place.",
+      "states": ["normal", "hover", "pressed", "disabled", "focused"],
+      "tier": "core",
+      "apple": {"symbol": "paperProminent", "file": "Shared/UI/Paper.swift", "note": "`.buttonStyle(.paperProminent)`."},
+      "web": {"symbol": "button.prominent", "file": "Web/src/styles/base.css", "note": "`<button class=\"prominent\">`."}
+    },
+    {
+      "name": "Card button",
+      "need": "A button whose label wraps.",
+      "states": ["normal", "hover", "pressed", "disabled", "focused"],
+      "tier": "core",
+      "apple": {"symbol": "paperCard", "file": "Shared/UI/Paper.swift", "note": "`.buttonStyle(.paperCard)`, or `.paperProminentCard` for the primary action."},
+      "web": {"symbol": "button", "file": "Web/src/styles/base.css", "note": "The same `<button>`: its label wraps."}
+    },
+    {
+      "name": "Row",
+      "need": "One item in a list.",
+      "states": ["normal", "hover"],
+      "tier": "core",
+      "apple": {"symbol": "paperRow", "file": "Shared/UI/Paper.swift", "note": "`.paperRow()`. Reuse `RequestRowLabel` for a request (`ApprovalViews.swift`)."},
+      "web": {"symbol": "SessionRow", "file": "Web/src/views/SessionRow.tsx", "note": "Reuse `SessionRow` for sessions and `RequestRow` (`RequestRow.tsx`) for requests."}
+    },
+    {
+      "name": "Selection row",
+      "need": "A row that the person chooses: the sidebars, the settings rails, the Command Menu and Events.",
+      "states": ["normal", "hover", "chosen", "focused"],
+      "tier": "core",
+      "apple": {"symbol": "PaperSelectionRow", "file": "Shared/UI/Paper.swift", "note": "`PaperSelectionRow(inset: 0)` in a settings rail. A sidebar row's mark column, gap and one level's indent are `Paper.SidebarRow`."},
+      "web": {"symbol": "SessionRow", "file": "Web/src/views/SessionRow.tsx", "note": "`chosen` marks the chosen row."}
+    },
+    {
+      "name": "Request card",
+      "need": "A question or an approval.",
+      "states": ["waiting", "answered", "inert"],
+      "tier": "core",
+      "apple": {"symbol": "AskCard", "file": "Shared/UI/Chat/AskCard.swift", "note": "`size: .sidebar` at the top of the sidebar (#8611). Ways to say no are `AskDecline` links on the left; the primary button is last."},
+      "web": {"symbol": "Ask", "file": "Web/src/views/Ask.tsx", "note": "See the question and approval cards in `Cards.tsx`."}
+    },
+    {
+      "name": "Section",
+      "need": "A group of fields or rows with a heading.",
+      "states": ["normal"],
+      "tier": "core",
+      "apple": {"symbol": "Section", "note": "SwiftUI `Section` in a `Form` or `List`. See `SignIn/SignInsSection.swift`."},
+      "web": {"symbol": ".section-head", "file": "Web/src/styles/status-marks.css", "note": "A labelled `<section>` with a `.section-head` heading. See `MachineSetup.tsx`."}
+    },
+    {
+      "name": "Sheet",
+      "need": "A form or a choice over the window.",
+      "states": ["open", "busy"],
+      "tier": "core",
+      "apple": {"symbol": "PaperSheet", "file": "Shared/UI/Paper.swift", "note": "On the Mac, a sentence-case title, content and one footer; Cancel before the primary action; `Paper.SheetWidth` for the width. The Remote uses its platform sheet sizes."},
+      "web": {"symbol": "dialog", "file": "Web/src/styles/sheets.css", "note": "The shared web dialog styles."}
+    },
+    {
+      "name": "Banner",
+      "need": "A message about a whole pane.",
+      "states": ["info", "success", "warning", "failure", "busy"],
+      "tier": "core",
+      "apple": {"symbol": "PaneBanner", "file": "Shared/UI/Messages.swift"},
+      "web": {"symbol": "MessageBanner", "file": "Web/src/views/MessageKinds.tsx"}
+    },
+    {
+      "name": "Field note",
+      "need": "A message about one field.",
+      "states": ["info", "warning", "failure"],
+      "tier": "core",
+      "apple": {"symbol": "FieldNote", "file": "Shared/UI/Messages.swift"},
+      "web": {"symbol": "FieldNote", "file": "Web/src/views/MessageKinds.tsx", "note": "Give the note an ID and use the [screen reader rules](#screen-readers) below."}
+    },
+    {
+      "name": "Sheet note",
+      "need": "A message about a sheet's or a card's action.",
+      "states": ["info", "warning", "failure"],
+      "tier": "core",
+      "apple": {"symbol": "SheetNote", "file": "Shared/UI/Messages.swift"},
+      "web": {"symbol": ".sheet-note", "file": "Web/src/styles/sheets.css", "note": "`.sheet-note` in the sheet. See `AddMachineDialog.tsx`."}
+    },
+    {
+      "name": "Toast",
+      "need": "A short message that goes away by itself.",
+      "states": ["info", "success", "failure"],
+      "tier": "core",
+      "apple": {"symbol": "Toast", "file": "Shared/UI/Messages.swift"},
+      "web": {"symbol": "Toasts", "file": "Web/src/views/MessageKinds.tsx"}
+    },
+    {
+      "name": "Alert",
+      "need": "A message that stops the person until they answer.",
+      "states": ["open"],
+      "tier": "core",
+      "apple": {"symbol": "heldAlert", "file": "Shared/UI/HeldAlert.swift", "note": "`.heldAlert`, which uses SwiftUI's native alert."},
+      "web": {"symbol": "Alerts", "file": "Web/src/views/MessageKinds.tsx", "note": "`Alerts` and `ask`, which use a native `<dialog>`."}
+    },
+    {
+      "name": "Empty state",
+      "need": "A pane or a list with nothing in it.",
+      "states": ["empty"],
+      "tier": "core",
+      "apple": {"symbol": "ContentUnavailableView", "file": "Shared/UI/PaperIcon.swift", "note": "`ContentUnavailableView` with the shared `icon:` initializer."},
+      "web": {"symbol": ".chat.empty", "file": "Web/src/styles/chat.css", "note": "The `.chat.empty` pattern for an empty pane (see `Review.tsx`). Reuse `EmptyFolders` for the folder list (`NewFolder.tsx`)."}
+    },
+    {
+      "name": "Loading",
+      "need": "Data that is not here yet. See [Loading and failed reads](#loading-and-failed-reads).",
+      "states": ["first load", "refresh"],
+      "tier": "core",
+      "apple": {"symbol": "WorkPlaceholderRows", "file": "Shared/UI/Work/WorkListStates.swift", "note": "`WorkPlaceholderRows` for a list's first load; a centered `ProgressView` with \"Loading…\" for a whole page; `SyncedSpinner` (`SyncedSpinner.swift`) for a working mark."},
+      "web": {"symbol": ".spinner", "file": "Web/src/theme/paper.css", "note": "`<span class=\"spinner\">` beside the words."}
+    },
+    {
+      "name": "Switch",
+      "need": "One setting that is on or off.",
+      "states": ["on", "off", "disabled"],
+      "tier": "core",
+      "apple": {"symbol": "Toggle", "note": "SwiftUI `Toggle` with `.toggleStyle(.switch)` and its label shown (on the Remote, the default style). See the On hold switch in `Work/WorkTimelineView.swift`."},
+      "web": {"symbol": ".switch-row", "file": "Web/src/styles/sheets.css", "note": "`<label class=\"switch-row\"><input type=\"checkbox\" role=\"switch\">` and the label's words, drawn as a track and a knob, the accent when it is on (#8020). See `WorkTimeline.tsx`."}
+    },
+    {
+      "name": "Picker",
+      "need": "One choice from a set.",
+      "states": ["normal", "disabled"],
+      "tier": "core",
+      "apple": {"symbol": "ProjectPicker", "file": "Shared/UI/ProjectPicker.swift", "note": "SwiftUI `Picker` for a set of choices. Reuse `ProjectPicker` for projects."},
+      "web": {"symbol": "MachinePicker", "file": "Web/src/views/MachinePicker.tsx", "note": "A labelled `<select>` for a set of choices. Reuse `MachinePicker` for machines and `ProjectModal` for projects (`ProjectPicker.tsx`)."}
+    },
+    {
+      "name": "Field",
+      "need": "Words or a value that the person types.",
+      "states": ["normal", "focused", "disabled", "failure"],
+      "tier": "core",
+      "apple": {"symbol": "LabelTagField", "file": "Shared/UI/LabelTagField.swift", "note": "A labelled SwiftUI `TextField` or `SecureField`. Reuse `LabelTagField` for labels."},
+      "web": {"symbol": "class=\"field\"", "file": "Web/src/views/Cards.tsx", "note": "A labelled native `<input>` or `<textarea>` in a `<label class=\"field\">`; `base.css` draws it."}
+    },
+    {
+      "name": "Chip",
+      "need": "A short tag on a row: a label, a state or a count.",
+      "states": ["normal", "attention"],
+      "tier": "core",
+      "apple": {"symbol": "LabelChip", "file": "Shared/UI/LabelTagField.swift", "note": "`PageChip` (`UserScope/PageParts.swift`) for a filter chip with its count."},
+      "web": {"symbol": ".chip", "file": "Web/src/styles/columns.css", "note": "`<span class=\"chip\">`."}
+    },
+    {
+      "name": "Last update",
+      "need": "How fresh a page's data is. See [How fresh the data is](#how-fresh-the-data-is).",
+      "states": ["just now", "minutes", "hours", "days"],
+      "tier": "core",
+      "apple": {"symbol": "LastUpdateText", "file": "Shared/UI/LastUpdateText.swift"},
+      "web": {"symbol": "LastUpdate", "file": "Web/src/views/LastUpdate.tsx", "note": "`HeadWithUpdate` for a page's heading."}
+    },
+    {
+      "name": "Machine project choices",
+      "need": "The projects a machine gets.",
+      "states": ["normal", "filtered"],
+      "tier": "mac+web",
+      "apple": {"symbol": "MachineProjectsSection", "file": "Shared/UI/MachineProjectsSection.swift", "note": "In the New machine and Warm pool forms, with native checkboxes and `LastUpdateText`. New Machine also has a name filter and shows up to eight project rows at a time. Press Return in the filter to select or clear a single available match."},
+      "web": {"note": "See #7625."}
+    },
+    {
+      "name": "Stored file preview",
+      "need": "A file that the project keeps.",
+      "states": ["document", "image", "PDF", "text", "other"],
+      "tier": "mac+web",
+      "apple": {"symbol": "StoredArtifactPreview", "file": "Shared/UI/Page/StoredArtifactPreview.swift", "note": "On Mac, the document and image views, system PDF view, and selectable text. It shows a download message for other formats."},
+      "web": {"note": "See #5958 for the Mac preview."}
+    },
+    {
+      "name": "Notice or transcript row",
+      "need": "One entry in a chat.",
+      "states": ["normal", "working", "failure"],
+      "tier": "core",
+      "apple": {"symbol": "TranscriptRow", "file": "Shared/UI/Chat/TranscriptRows.swift", "note": "`TranscriptRow` and `TurnView`."},
+      "web": {"symbol": "EntryRow", "file": "Web/src/views/chat/Rows.tsx", "note": "`EntryRow` and `TurnView`."}
+    }
+  ]
+}

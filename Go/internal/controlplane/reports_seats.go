@@ -47,7 +47,9 @@ func (s *Service) withSeats(ctx context.Context, rows []wire.ReportRow, prefix, 
 		return rows, nil
 	}
 	// Who used a seated runtime in each month the range touches, from the months' days.
-	used, err := s.reportFrom(ctx, usageDaysPrefix, first[:7]+"-01", keep)
+	utc := now.UTC()
+	nextMonth := time.Date(utc.Year(), utc.Month()+1, 1, 0, 0, 0, 0, time.UTC)
+	used, err := s.reportBetween(ctx, usageDaysPrefix, first[:7]+"-01", nextMonth.Format(usageDayLayout), keep)
 	if err != nil {
 		return nil, err
 	}

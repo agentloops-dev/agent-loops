@@ -10,7 +10,7 @@ import { go, replace, route, routeHash, usageAsked } from "../route";
 import { flagOn } from "../model/featureFlags";
 import { hasPage } from "../model/work";
 import type { Store } from "../model/store";
-import type { BudgetStatus, FeatureUsage, LineageForecast, ReportDelivery, LineageForecastAssumes, LineageForecastWhatIfEffect, LineageNode, MachineRef, ReportFormat, ReportPage, ReportRange, ReportRow, ReportScope, ReportScopeOption, ReportValue, ReportValueRow, ReportView,
+import type { BudgetStatus, CostCentre, FeatureUsage, LineageForecast, ReportDelivery, LineageForecastAssumes, LineageForecastWhatIfEffect, LineageNode, MachineRef, ReportFormat, ReportPage, ReportRange, ReportRow, ReportScope, ReportScopeOption, ReportValue, ReportValueRow, ReportView,
   UsageReport } from "../protocol/generated";
 import { CallFailed } from "../wire/link";
 import { adoption, adoptionLine, rangeAsked, barCaption, adoptionNote, budgetStatusWords, budgetWords, dimensionTitle, empty, exportName, groupViewNote, isGroupView, line, meNote,
@@ -37,6 +37,9 @@ import { MultiplierPage } from "./Multiplier";
 import { Choice } from "./Choice";
 import { StoreSizesPage } from "./StoreSizes";
 import { ask } from "./MessageKinds";
+import { DataTable } from "./DataTable";
+import { addCentreLink, amountWords, centreIDsNote, centreTotals, sharedKey } from "../model/costCentres";
+import type { CentreTotal } from "../model/costCentres";
 
 function sentence(error: unknown): string {
   if (error instanceof CallFailed) {
@@ -101,8 +104,10 @@ export function ReportsPane({ store, runtimeName, scope, seesMore, initial, metr
       problem.value = sentence(error);
     }
   };
-  const ways = dimensionsFor(scope, metric === "cost" ? spendDimensions : undefined);
+  // Spend's organisation lens adds up by cost centre too (#5521), from the answer's spend.byCostCentre.
+  const ways = dimensionsFor(scope, metric === "cost" ? spendDimensions : undefined, metric === "cost");
   const way = ways.includes(by.value) ? by.value : ways[0]!;
+  const centres = useCentreNames(store, way === "costCentre");
   // Added up once per report and way, not at each draw (#2057).
   const names = store.runtimes.value;
   const totals = useMemo(() => shown ? reportTotals(shown.rows, way, runtimeName, metric) : null, [shown, way, names, metric]);
@@ -139,18 +144,52 @@ export function ReportsPane({ store, runtimeName, scope, seesMore, initial, metr
       {!totals && !problem.value && <p class="hint">Loading…</p>}
       {totals && shown && (
         <>
-          {totals.groups.length === 0 ? <p class="hint">{empty}</p> : (
+          {way === "costCentre" ? <CentreTable store={store} rows={centreTotals(shown.spend?.byCostCentre, centres.value ?? [])}
+            named={centres.value !== null} /> : totals.groups.length === 0 ? <p class="hint">{empty}</p> : (
             <ul class="report-list">
               {row(totals.total, null)}
               {totals.groups.map((g) => row(g, share(totals, g)))}
             </ul>
           )}
-          {totals.groups.length > 0 && <p class="quiet small">{metric === "tokens" ? tokensBarCaption : spendBarCaption}</p>}
+          {way !== "costCentre" && totals.groups.length > 0 && <p class="quiet small">{metric === "tokens" ? tokensBarCaption : spendBarCaption}</p>}
           {metric === "cost" && basisNote(totals.total) && <p class="quiet small">{basisNote(totals.total)}</p>}
           <p class="quiet small">{`${note(shown, scope, more)} ${utcNote}`}</p>
         </>
       )}
     </div>
+  );
+}
+
+/** The organisation's cost centres, to name By ▸ Cost centre's rows: null when the caller may not read them
+ * (a holder who is not an admin sees ids) or the control plane has none. */
+function useCentreNames(store: Store, wanted: boolean) {
+  const centres = useSignal<CostCentre[] | null>(null);
+  useEffect(() => {
+    if (!wanted || !store.planeHas(Capability.reportsCostCentres1)) return;
+    void store.link.call("reports/costCentres", {}).then((c) => { centres.value = c.centres; }, () => { centres.value = null; });
+  }, [wanted]);
+  return centres;
+}
+
+/** Spend ▸ By ▸ Cost centre (#5521): each centre's direct spend, the shared cost it takes, and the two;
+ * No cost centre last, so the totals add up. */
+function CentreTable({ store, rows, named }: { store: Store; rows: CentreTotal[]; named: boolean }) {
+  const onlyNone = rows.every((r) => r.id === "");
+  return (
+    <>
+      {rows.length === 0 ? <p class="hint">{empty}</p> : (
+        <DataTable id="spend-centres" label="Spend by cost centre" rows={rows} rowKey={(r) => r.id} order={{ column: "total", dir: "desc" }}
+          empty={empty} columns={[
+            { id: "name", title: "Cost centre", sort: (r) => r.name, cell: (r) => <span class={r.id === "" ? "quiet" : "strong"}>{r.name}</span> },
+            { id: "direct", title: "Direct", num: true, first: "desc", sort: (r) => Object.values(r.direct)[0] ?? 0, cell: (r) => amountWords(r.direct) },
+            { id: "shared", title: "Shared", num: true, first: "desc", sort: (r) => Object.values(r.shared)[0] ?? 0, cell: (r) => amountWords(r.shared) },
+            { id: "total", title: "Total", num: true, first: "desc", sort: (r) => Object.values(r.total)[0] ?? 0, cell: (r) => <span class="strong">{amountWords(r.total)}</span> },
+          ]} />
+      )}
+      <p class="quiet small">{sharedKey}</p>
+      {onlyNone && store.people.value?.admin && <p class="quiet small"><a href="#/settings/costCentres">{addCentreLink}</a></p>}
+      {!named && !onlyNone && <p class="quiet small">{centreIDsNote}</p>}
+    </>
   );
 }
 

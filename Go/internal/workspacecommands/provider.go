@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"log"
+	"math"
 	"strconv"
 	"strings"
 	"sync"
@@ -93,6 +94,20 @@ func (w Workspace) Addresses() []any {
 	return out
 }
 
+// Price is the workspace's structured list price (#5525), or nil when its listing gave no
+// amount, or one that is not a positive number.
+func (w Workspace) Price() map[string]any {
+	p := w.Commands.Price
+	if p == nil {
+		return nil
+	}
+	amount, err := strconv.ParseFloat(strings.TrimSpace(w.Values[p.Amount]), 64)
+	if err != nil || math.IsNaN(amount) || math.IsInf(amount, 0) || amount <= 0 {
+		return nil
+	}
+	return map[string]any{"amount": amount, "currency": p.Currency, "per": p.Per, "while": p.While}
+}
+
 // JSON is the workspace as the contract gives it.
 func (w Workspace) JSON() map[string]any {
 	o := map[string]any{"id": w.ID, "name": w.Name, "state": string(w.State), "tunnel": w.Commands.Tunnel}
@@ -107,6 +122,9 @@ func (w Workspace) JSON() map[string]any {
 	}
 	if w.Commands.Cost != nil {
 		o["cost"] = Fill(*w.Commands.Cost, w.Values, false)
+	}
+	if price := w.Price(); price != nil {
+		o["price"] = price
 	}
 	// The provider's own idle timeout, as a codespace's list says it (#4803).
 	if n, err := strconv.Atoi(w.Values["idleTimeoutMinutes"]); err == nil && n > 0 {

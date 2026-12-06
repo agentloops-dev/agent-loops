@@ -1122,6 +1122,14 @@
       ],
       "additionalProperties": false
     },
+    "ChargeKind": {
+      "type": "string",
+      "description": "What was bought (#5525): ai is a runtime's turns; compute is a machine's hour at its provider's list price, split over the work that ran on it by working time, with the rest idle. Absent means ai.",
+      "enum": [
+        "ai",
+        "compute"
+      ]
+    },
     "ChargeMethod": {
       "type": "string",
       "enum": [
@@ -1141,6 +1149,9 @@
         },
         "method": {
           "$ref": "#/definitions/ChargeMethod"
+        },
+        "kind": {
+          "$ref": "#/definitions/ChargeKind"
         },
         "account": {
           "type": "string",
@@ -1390,6 +1401,13 @@
         "setBy": {
           "$ref": "org.schema.json#/definitions/PolicySetBy",
           "description": "Set when the organisation's budgets cap this person's own limits, or this person is at a budget today (#998)."
+        },
+        "budgets": {
+          "type": "array",
+          "description": "The budgets at a warning or reached that cover this person's work, as the control plane last said (#5523).",
+          "items": {
+            "$ref": "org.schema.json#/definitions/BudgetNotice"
+          }
         }
       },
       "required": [
