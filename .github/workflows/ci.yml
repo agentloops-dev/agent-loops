@@ -650,7 +650,8 @@ jobs:
           RESERVE: 3
         run: bash scripts/ci-time-left.sh
       # mac:build and remote:build, one at a time (they share build/DerivedData), and the tasks
-      # they depend on (wire:gen, design:gen, web:build). A build that fails on a restored
+      # they depend on (wire:gen, design:gen, web:build); then mac:test, the component gallery's
+      # snapshot tests (#8629). A build that fails on a restored
       # DerivedData gets one more go from clean (scripts/ci-clean-retry.sh says why); a task that
       # passed is in the Nx cache, so the retry runs only what failed.
       - name: Nx affected
@@ -665,12 +666,21 @@ jobs:
           source scripts/ci-clean-retry.sh
           nx_apps() {
             if [[ -n "$BASE" ]] && git cat-file -e "$BASE^{commit}" 2>/dev/null; then
-              scripts/nx.sh affected -t build --exclude='*,!mac,!remote' --base="$BASE" --head=HEAD --parallel=1 --output-style=stream
+              scripts/nx.sh affected -t build,test --exclude='*,!mac,!remote' --base="$BASE" --head=HEAD --parallel=1 --output-style=stream
             else
-              scripts/nx.sh run-many -t build --projects=mac,remote --parallel=1 --output-style=stream
+              scripts/nx.sh run-many -t build,test --projects=mac,remote --parallel=1 --output-style=stream
             fi
           }
           clean_retry "$RESTORED" build/DerivedData -- nx_apps
+      # A gallery picture that differs (#8629): the new one beside the stored one, to look at or
+      # to commit after Alex approves.
+      - name: Keep the gallery's pictures
+        if: ${{ env.APPS != 'skip' && failure() && hashFiles('build/gallery-snapshots/*.png') != '' }}
+        uses: actions/upload-artifact@v5
+        with:
+          name: gallery-snapshots-${{ github.run_attempt }}
+          path: build/gallery-snapshots
+          retention-days: 7
       - name: Save the Nx cache
         if: ${{ (env.APPS != 'skip' && (always() && !cancelled())) && !inputs.sha }}
         uses: actions/cache/save@v5

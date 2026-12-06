@@ -22,6 +22,14 @@ struct RemoteSettings: View {
                     // The feature flags in work, then the features that are not GA, a switch each, on every
                     // client (#6052, #6604, Core).
                     SettingsPageLink(EarlyFeaturesSection.title, systemImage: "sparkles") { EarlyFeaturesSection(said: model.partsMaturity) }
+                    #if DEBUG
+                    // Each standard component in each state, light and dark (#8629). Debug builds only.
+                    NavigationLink {
+                        ComponentGalleryView().navigationBarTitleDisplayMode(.inline)
+                    } label: {
+                        Label(ComponentGallery.title, icon: "square.grid.2x2")
+                    }
+                    #endif
                 }
                 .paperListRow()
                 // Agents ▸ Policy is Core (#2957, FR-027): every rule and where it comes from,
