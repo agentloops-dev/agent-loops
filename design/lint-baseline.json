@@ -99,9 +99,6 @@
   "App/Sources/Folders/FolderWorkRows.swift": {
     "confirmation-dialog": 1
   },
-  "App/Sources/Folders/HoursControls.swift": {
-    "toggle-style": 1
-  },
   "App/Sources/Folders/NewSessionHeading.swift": {
     "button-style": 2
   },
@@ -128,8 +125,7 @@
     "confirmation-dialog": 1
   },
   "App/Sources/Hosts/BringBackSheet.swift": {
-    "button-style": 2,
-    "toggle-style": 1
+    "button-style": 2
   },
   "App/Sources/Hosts/ControlMoveSection.swift": {
     "colour-opacity": 1
@@ -251,9 +247,8 @@
     "colour-opacity": 1
   },
   "App/Sources/Sidebar/FilesPane.swift": {
-    "button-style": 6,
-    "colour-opacity": 1,
-    "toggle-style": 1
+    "button-style": 5,
+    "colour-opacity": 1
   },
   "App/Sources/Sidebar/FolderTerminal.swift": {
     "button-style": 1
@@ -590,9 +585,6 @@
   },
   "Shared/UI/Work/WorkView.swift": {
     "button-style": 3
-  },
-  "Shared/UI/WorkflowHostsSection.swift": {
-    "toggle-style": 1
   },
   "Web/src/render/ImageViewer.tsx": {
     "dialog": 1
