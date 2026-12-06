@@ -45,8 +45,9 @@ struct AgentsBotRow: View {
         .sheet(isPresented: $making) {
             MakeAgentsBotSheet(host: host) { made in bot = made; Task { await load() } }
         }
-        .confirmationDialog(ConnectorSetupWords.Bot.removeTitle, isPresented: $forgetting, titleVisibility: .visible) {
+        .heldAlert(ConnectorSetupWords.Bot.removeTitle, isPresented: $forgetting) {
             Button("Forget", role: .destructive) { Task { await forget() } }
+            Button("Cancel", role: .cancel) {}
         } message: {
             Text(ConnectorSetupWords.Bot.removeMessage)
         }

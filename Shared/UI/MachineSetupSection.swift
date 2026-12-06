@@ -56,7 +56,7 @@ struct MachineSetupSection<SignIn: View>: View {
         } header: {
             Text(foldedLine == nil ? "Set-up" : "Agents")
         }
-        .confirmationDialog("Delete \(row.name)?", isPresented: $deleting, titleVisibility: .visible) {
+        .heldAlert("Delete \(row.name)?", isPresented: $deleting) {
             Button("Delete", role: .destructive, action: onDelete)
             Button("Cancel", role: .cancel) {}
         } message: {

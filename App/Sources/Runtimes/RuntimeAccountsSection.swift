@@ -63,12 +63,13 @@ struct RuntimeAccountsSection: View {
             if takesMore { adding }
             if choices.shows { reachesTheModelBy }
         }
-        .confirmationDialog("Remove \(removing?.name ?? "this account")?", isPresented: Binding(
-            get: { removing != nil }, set: { if !$0 { removing = nil } })) {
+        .heldAlert("Remove \(removing?.name ?? "this account")?", isPresented: Binding(
+   get: { removing != nil }, set: { if !$0 { removing = nil } })) {
             Button("Remove", role: .destructive) {
                 guard let account = removing else { return }
                 Task { await model.removeAccount(account) }
             }
+            Button("Cancel", role: .cancel) {}
         } message: {
             Text(AccountWords.removeMessage(stopping: removing.map(model.agentsHolding(account:))?.count ?? 0,
                                             from: "this Mac"))

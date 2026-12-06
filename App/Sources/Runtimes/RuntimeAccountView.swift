@@ -174,10 +174,11 @@ struct RuntimeAccountView: View {
         }
         .frame(width: Paper.SheetWidth.narrow)
         .task { await model.refreshAccounts() }
-        .confirmationDialog("Sign out of \(name)?", isPresented: $isConfirmingSignOut) {
+        .heldAlert("Sign out of \(name)?", isPresented: $isConfirmingSignOut) {
             Button("Sign out", role: .destructive) {
                 Task { await model.signOut(runtimeID: runtimeID) }
             }
+            Button("Cancel", role: .cancel) {}
         } message: {
             let stopped = model.agentsHolding(runtimeID: runtimeID)
             Text(stopped.isEmpty

@@ -66,7 +66,7 @@ struct AgentRow: View {
                 await model.loadLeadProgress(agent)
             }
             .sheet(isPresented: $movingToMachine) { MoveToMachineSheet(agent: agent).paperSheet() }
-            .confirmationDialog(DeletionWords.confirmTitle(agent.title), isPresented: $deleting) {
+            .heldAlert(DeletionWords.confirmTitle(agent.title), isPresented: $deleting) {
                 Button("Delete", role: .destructive) {
                     Task {
                         if case .failure(let refusal) = await model.delete(agent.id) { cannotDelete = refusal.message }

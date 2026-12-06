@@ -49,9 +49,9 @@ struct SessionListView: View {
         }
         .frame(width: Paper.SheetWidth.regular)
         .task { await load() }
-        .confirmationDialog("Delete this session?", isPresented: .init(
-            get: { deleting != nil },
-            set: { if !$0 { deleting = nil } })) {
+        .heldAlert("Delete this session?", isPresented: .init(
+   get: { deleting != nil },
+   set: { if !$0 { deleting = nil } })) {
             Button("Delete", role: .destructive) {
                 guard let session = deleting else { return }
                 Task {
@@ -60,6 +60,7 @@ struct SessionListView: View {
                     deleting = nil
                 }
             }
+            Button("Cancel", role: .cancel) {}
         } message: {
             Text("This removes it from \(name) as well as from here. It cannot be undone.")
         }

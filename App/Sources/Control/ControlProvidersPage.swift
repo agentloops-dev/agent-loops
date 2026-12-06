@@ -70,9 +70,9 @@ struct ControlProvidersPage: View {
         .sheet(item: $making) { provider in
             AddMachineSheet(control: control, start: .provider(provider.id)).paperSheet()
         }
-        .confirmationDialog(removing.map { "Remove \($0.name)?" } ?? "",
-                            isPresented: Binding(get: { removing != nil }, set: { if !$0 { removing = nil } }),
-                            titleVisibility: .visible, presenting: removing) { provider in
+        .heldAlert(removing.map { "Remove \($0.name)?" } ?? "",
+                   isPresented: Binding(get: { removing != nil }, set: { if !$0 { removing = nil } }),
+                   presenting: removing) { provider in
             Button("Remove", role: .destructive) { Task { await control.removeProvider(provider.id) } }
             Button("Cancel", role: .cancel) {}
         } message: { provider in

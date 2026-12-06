@@ -782,13 +782,13 @@ private struct CodespacesSheet: View {
             Button("Done", action: onClose).buttonStyle(.paper).keyboardShortcut(.cancelAction)
         }
         .frame(width: Paper.SheetWidth.wide)
-        .confirmationDialog("Create a Codespace?", isPresented: $confirmingCreate, titleVisibility: .visible) {
+        .heldAlert("Create a Codespace?", isPresented: $confirmingCreate) {
             Button("Create Codespace") { Task { await create() } }
             Button("Cancel", role: .cancel) {}
         } message: {
             Text("GitHub may charge for Codespaces compute. The Codespace will use \(repository).")
         }
-        .confirmationDialog("Start a Codespace?", isPresented: $confirmingStart, titleVisibility: .visible) {
+        .heldAlert("Start a Codespace?", isPresented: $confirmingStart) {
             Button("Start Codespace") {
                 if let pendingStart { Task { await start(pendingStart) } }
             }

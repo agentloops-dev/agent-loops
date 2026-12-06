@@ -36,8 +36,8 @@ struct MarketplacePersonasSection: View {
         .sheet(item: Binding(get: { updating.map(UpdateTarget.init) }, set: { updating = $0?.name })) { target in
             UpdatePersonaSheet(id: target.name, destination: place.destination, onUpdated: { Task { await reload() } })
         }
-        .confirmationDialog("Move \(removing?.id ?? "persona").md to the Trash?",
-                            isPresented: Binding(get: { removing != nil }, set: { if !$0 { removing = nil } })) {
+        .heldAlert("Move \(removing?.id ?? "persona").md to the Trash?",
+                   isPresented: Binding(get: { removing != nil }, set: { if !$0 { removing = nil } })) {
             Button("Move to Trash", role: .destructive) {
                 guard let persona = removing else { return }
                 Task {
@@ -49,6 +49,7 @@ struct MarketplacePersonasSection: View {
                     }
                 }
             }
+            Button("Cancel", role: .cancel) {}
         } message: {
             Text(place == .you
                  ? "New sessions cannot pick it after that. You can take it back out of the Trash."
@@ -267,8 +268,9 @@ struct PersonaPreviewView: View {
             addButton
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
-        .confirmationDialog("Replace \(preview.persona.id)?", isPresented: $confirmingReplace) {
+        .heldAlert("Replace \(preview.persona.id)?", isPresented: $confirmingReplace) {
             Button("Replace") { Task { await add(replace: true) } }
+            Button("Cancel", role: .cancel) {}
         } message: {
             Text("The copy there now goes to the Trash.")
         }
@@ -391,8 +393,9 @@ struct UpdatePersonaSheet: View {
             .disabled(updating || answer.preview.persona.problem != nil)
             .keyboardShortcut(.defaultAction)
         }
-        .confirmationDialog("Your edits to \(id) will be lost", isPresented: $confirmingLoss) {
+        .heldAlert("Your edits to \(id) will be lost", isPresented: $confirmingLoss) {
             Button("Update anyway", role: .destructive) { Task { await update(answer) } }
+            Button("Cancel", role: .cancel) {}
         } message: {
             Text("The file there was changed since it was added. Updating puts it in the Trash and takes the new one.")
         }

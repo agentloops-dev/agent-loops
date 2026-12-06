@@ -88,9 +88,9 @@ struct AccountsPageView: View {
             }
             .paperSheet()
         }
-        .confirmationDialog(removing.map { "Remove \(AccountsPage.name($0))?" } ?? "",
-                            isPresented: Binding(get: { removing != nil }, set: { if !$0 { removing = nil } }),
-                            titleVisibility: .visible, presenting: removing) { account in
+        .heldAlert(removing.map { "Remove \(AccountsPage.name($0))?" } ?? "",
+                   isPresented: Binding(get: { removing != nil }, set: { if !$0 { removing = nil } }),
+                   presenting: removing) { account in
             Button("Remove", role: .destructive) {
                 Task {
                     problem = await save(adding: nil, replacing: account)

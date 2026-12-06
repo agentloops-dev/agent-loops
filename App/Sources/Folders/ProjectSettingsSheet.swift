@@ -497,9 +497,9 @@ private struct ProjectGeneralPane: View {
                 settingsNote(ProjectSettingsWords.noControlPlane)
             }
         }
-        .confirmationDialog(removing.map { ProjectSettingsWords.removeQuestion(FolderPlace.path($0.folder.folder, on: $0.host)) } ?? "",
-                            isPresented: Binding(get: { removing != nil }, set: { if !$0 { removing = nil } }),
-                            presenting: removing) { folder in
+        .heldAlert(removing.map { ProjectSettingsWords.removeQuestion(FolderPlace.path($0.folder.folder, on: $0.host)) } ?? "",
+                   isPresented: Binding(get: { removing != nil }, set: { if !$0 { removing = nil } }),
+                   presenting: removing) { folder in
             Button(ProjectSettingsWords.removeButton) {
                 Task {
                     removeProblem = await model.removeFromProject(folder)
@@ -630,9 +630,9 @@ private struct ProjectAutopilotPane: View {
             }
         }
         .task(id: summary.key) { await read() }
-        .confirmationDialog(AutopilotWords.askTitle,
-                            isPresented: Binding(get: { asking != nil }, set: { if !$0 { asking = nil } }),
-                            presenting: asking) { next in
+        .heldAlert(AutopilotWords.askTitle,
+                   isPresented: Binding(get: { asking != nil }, set: { if !$0 { asking = nil } }),
+                   presenting: asking) { next in
             Button(AutopilotWords.turnOn) { Task { await set(next) } }
             Button("Cancel", role: .cancel) {}
         } message: { _ in

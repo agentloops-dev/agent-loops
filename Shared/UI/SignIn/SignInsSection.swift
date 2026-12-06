@@ -56,9 +56,9 @@ struct SignInsSection: View {
         .sheet(item: $adding) { adding in
             AddSignInSheet(adding: adding, add: { answer in await add(answer) })
         }
-        .confirmationDialog(removing.map(SignInWords.removeTitle) ?? "",
-                            isPresented: Binding(get: { removing != nil }, set: { if !$0 { removing = nil } }),
-                            titleVisibility: .visible, presenting: removing) { signIn in
+        .heldAlert(removing.map(SignInWords.removeTitle) ?? "",
+                   isPresented: Binding(get: { removing != nil }, set: { if !$0 { removing = nil } }),
+                   presenting: removing) { signIn in
             Button("Remove", role: .destructive) { Task { await remove(signIn) } }
             Button("Cancel", role: .cancel) {}
         } message: { _ in

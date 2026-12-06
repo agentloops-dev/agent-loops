@@ -129,7 +129,7 @@ struct LevelPill: View, Equatable {
         .accessibilityLabel(LevelWords.field(field))
         .accessibilityValue(title)
         // A dialog, not a second step in the menu: a Menu closes when an item is chosen.
-        .confirmationDialog(LevelWords.bypassConfirmTitle, isPresented: $isConfirming, titleVisibility: .visible) {
+        .heldAlert(LevelWords.bypassConfirmTitle, isPresented: $isConfirming) {
             Button(LevelWords.bypassConfirmButton, role: .destructive) { choose(PermissionLevel.bypassPermissions.rawValue) }
             Button("Cancel", role: .cancel) {}
         } message: {

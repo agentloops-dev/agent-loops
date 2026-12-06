@@ -120,7 +120,7 @@ struct MachineGroupPage: View {
                 sheetView(sheet, group).paperSheet()
             }
         }
-        .confirmationDialog(MachineGroupWords.stopTitle(group?.name ?? ""), isPresented: $stopping, titleVisibility: .visible) {
+        .heldAlert(MachineGroupWords.stopTitle(group?.name ?? ""), isPresented: $stopping) {
             Button("Stop Installs") { Task { await act { await groups.stopInstall(id) } } }
             Button("Cancel", role: .cancel) {}
         } message: {

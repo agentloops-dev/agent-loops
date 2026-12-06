@@ -96,9 +96,9 @@ struct BackupsSection: View {
             .foregroundStyle(.secondary)
         }
         .paperListRow()
-        .confirmationDialog(confirming.map(Self.confirmTitle) ?? "",
-                            isPresented: Binding(get: { confirming != nil }, set: { if !$0 { confirming = nil } }),
-                            titleVisibility: .visible, presenting: confirming) { backup in
+        .heldAlert(confirming.map(Self.confirmTitle) ?? "",
+                   isPresented: Binding(get: { confirming != nil }, set: { if !$0 { confirming = nil } }),
+                   presenting: confirming) { backup in
             Button("Restore") {
                 run { said = Self.restored(try await restore(backup)) }
             }

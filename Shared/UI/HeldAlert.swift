@@ -60,6 +60,68 @@ extension View {
     }
 }
 
+/// A question that a held alert shows from a flag, and the value it asks about (#8697).
+private struct HeldQuestion<Data>: Identifiable {
+    let title: String
+    let data: Data
+    var id: String { title }
+}
+
+extension View {
+    /// A held alert that asks a question while `isPresented` is true, about `data` when it is
+    /// not nil (#8697). It takes the arguments of SwiftUI's `confirmationDialog`, which the
+    /// design system replaces with this alert. Give it a button with the cancel role: an
+    /// alert adds none. Closing it, by a button or by Escape, sets `isPresented` to false.
+    func heldAlert<Data, Actions: View, Message: View>(
+        _ title: String,
+        isPresented: Binding<Bool>,
+        presenting data: Data?,
+        @ViewBuilder actions: @escaping (Data) -> Actions,
+        @ViewBuilder message: @escaping (Data) -> Message
+    ) -> some View {
+        heldAlert({ $0.title }, item: {
+            isPresented.wrappedValue ? data.map { HeldQuestion(title: title, data: $0) } : nil
+        }, dismiss: { _ in
+            isPresented.wrappedValue = false
+        }) { question in
+            actions(question.data)
+        } message: { question in
+            message(question.data)
+        }
+    }
+
+    /// A held alert about `data`, with no message. See `heldAlert(_:isPresented:presenting:actions:message:)`.
+    func heldAlert<Data, Actions: View>(
+        _ title: String,
+        isPresented: Binding<Bool>,
+        presenting data: Data?,
+        @ViewBuilder actions: @escaping (Data) -> Actions
+    ) -> some View {
+        heldAlert(title, isPresented: isPresented, presenting: data, actions: actions) { _ in EmptyView() }
+    }
+
+    /// A held alert that asks a question while `isPresented` is true. See
+    /// `heldAlert(_:isPresented:presenting:actions:message:)`.
+    func heldAlert<Actions: View, Message: View>(
+        _ title: String,
+        isPresented: Binding<Bool>,
+        @ViewBuilder actions: @escaping () -> Actions,
+        @ViewBuilder message: @escaping () -> Message
+    ) -> some View {
+        heldAlert(title, isPresented: isPresented, presenting: (), actions: { _ in actions() },
+                  message: { _ in message() })
+    }
+
+    /// A held alert with no message. See `heldAlert(_:isPresented:presenting:actions:message:)`.
+    func heldAlert<Actions: View>(
+        _ title: String,
+        isPresented: Binding<Bool>,
+        @ViewBuilder actions: @escaping () -> Actions
+    ) -> some View {
+        heldAlert(title, isPresented: isPresented, actions: actions) { EmptyView() }
+    }
+}
+
 /// Words an alert holds, as an item to present (#101). Two the same in a row are one.
 struct AlertWords: Identifiable, Equatable {
     let text: String

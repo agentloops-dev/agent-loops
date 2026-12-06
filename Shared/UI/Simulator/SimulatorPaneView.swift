@@ -152,7 +152,7 @@ struct SimulatorPaneView: View {
         }
         .appText(.supporting)
         .buttonStyle(.borderless)
-        .confirmationDialog(
+        .heldAlert(
             "Shut down \(askingShutDown?.name ?? "the simulator")?",
             isPresented: Binding(get: { askingShutDown != nil }, set: { if !$0 { askingShutDown = nil } }),
             presenting: askingShutDown

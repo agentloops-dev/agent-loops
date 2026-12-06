@@ -152,9 +152,9 @@ struct OrgPolicyPane: View {
         }
         .refreshable { await load() }
         .task(id: people.governanceRevision) { await loadRequests() }
-        .confirmationDialog(asking.map { $0.on ? OrgPolicyWords.stopTitle : OrgPolicyWords.resumeTitle } ?? "",
-                            isPresented: Binding(get: { asking != nil }, set: { if !$0 { asking = nil } }),
-                            titleVisibility: .visible, presenting: asking) { ask in
+        .heldAlert(asking.map { $0.on ? OrgPolicyWords.stopTitle : OrgPolicyWords.resumeTitle } ?? "",
+                   isPresented: Binding(get: { asking != nil }, set: { if !$0 { asking = nil } }),
+                   presenting: asking) { ask in
             Button(ask.on ? OrgPolicyWords.stopAll : OrgPolicyWords.resumeAll, role: ask.on ? .destructive : nil) {
                 Task { await stopAll(ask.on) }
             }

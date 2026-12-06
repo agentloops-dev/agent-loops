@@ -143,11 +143,12 @@ struct ProjectArtifactViewer: View {
             }
         }
         .onChange(of: lineageRef) { linkedNode = nil }
-        .confirmationDialog("Restore this version?", isPresented: $confirmRestore) {
+        .heldAlert("Restore this version?", isPresented: $confirmRestore) {
             Button("Restore") {
                 guard let version = visibleVersion else { return }
                 Task { await restore(version) }
             }
+            Button("Cancel", role: .cancel) {}
         } message: {
             if let branch {
                 Text("This adds a version on \(branch) for checkout. A checkout with local edits keeps its file.")
@@ -155,11 +156,12 @@ struct ProjectArtifactViewer: View {
                 Text("This adds a new version with the selected content.")
             }
         }
-        .confirmationDialog(resolution?.title ?? "Resolve competing versions?", isPresented: $confirmResolution) {
+        .heldAlert(resolution?.title ?? "Resolve competing versions?", isPresented: $confirmResolution) {
             Button("Resolve") {
                 guard let resolution else { return }
                 Task { await resolve(resolution) }
             }
+            Button("Cancel", role: .cancel) {}
         } message: {
             Text("This adds a version with the selected content. The competing versions stay in history.")
         }

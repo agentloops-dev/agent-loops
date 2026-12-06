@@ -179,8 +179,9 @@ struct ControlPlaneMoveButton: View {
                         .buttonStyle(.paper)
                         .disabled(goingBack)
                 }
-                .confirmationDialog(Words.backTitle, isPresented: $askingBack) {
+                .heldAlert(Words.backTitle, isPresented: $askingBack) {
                     Button(Words.useThisMacOnly) { goBack(host, firstOpen) }
+                    Button("Cancel", role: .cancel) {}
                 } message: {
                     Text(Words.back(control.status?.name ?? control.whereItIs))
                 }

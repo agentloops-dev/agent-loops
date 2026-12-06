@@ -90,8 +90,9 @@ struct BrowserSettingsView: View {
             control = await model.browserControl()
             await load()
         }
-        .confirmationDialog(BrowserSettingsWords.clearAllQuestion, isPresented: $asksClearAll) {
+        .heldAlert(BrowserSettingsWords.clearAllQuestion, isPresented: $asksClearAll) {
             Button("Clear All", role: .destructive) { Task { await clear(nil) } }
+            Button("Cancel", role: .cancel) {}
         } message: {
             Text(BrowserSettingsWords.clearAllDetail)
         }
