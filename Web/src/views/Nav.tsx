@@ -20,6 +20,7 @@ import { ActivityPageView } from "./Activity";
 import { useArtifactPolicyFlag } from "./ConsoleArtifactPolicy";
 import { ConsoleSection, MachinesPage, roleProblemOf } from "./ConsoleApp";
 import { requestCount } from "./ConsoleRecords";
+import { budgetAsks } from "./BudgetAsks";
 import { policyNotSaved } from "./ConsolePolicy";
 import { orgPolicyNotSaved } from "./ConsoleOrgPolicy";
 import { ReportsPage, lensName } from "./Reports";
@@ -87,6 +88,8 @@ export function needsYouCount(store: Store): number {
 function countOf(store: Store, section: NavSection, admin: boolean | null): number {
   if (section === "agents") return needsYouCount(store);
   if (section === "requests" && admin === true) return requestCount(store);
+  // A budget's holder who is not an admin answers Ask for More on Reports ▸ Spend (#5528).
+  if (section === "reports" && admin !== true) return budgetAsks(store).length;
   return 0;
 }
 
@@ -167,6 +170,7 @@ function PageMark({ store, page }: { store: Store; page: NavPage }) {
     if (low) return <span class="small attention" title={low.detail} aria-hidden="true">●</span>;
   }
   if (page.id === "requests" && requestCount(store) > 0) return <span class="sub-app-count">{requestCount(store)}</span>;
+  if (page.id === "spend" && store.people.value?.admin !== true && budgetAsks(store).length > 0) return <span class="sub-app-count">{budgetAsks(store).length}</span>;
   if (page.id === "reportPolicy" && policyNotSaved(store)) return <span class="quiet small attention">Not saved</span>;
   if (page.id === "policy" && orgPolicyNotSaved(store)) return <span class="quiet small attention">Not saved</span>;
   // Connectors: a connector of the person's that does not answer, or a connection that ended (#3407), as the window's red icon.
