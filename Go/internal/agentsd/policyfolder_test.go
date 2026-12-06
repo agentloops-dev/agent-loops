@@ -33,8 +33,8 @@ func TestSetFolderPolicyWritesAStableOrder(t *testing.T) {
 	d, c := start(t, t.TempDir())
 	defer d.Shutdown()
 	dir := folder(t, c, 1)
-	running := int64(2)
-	rules := wire.PolicyRules{Helpers: &wire.PolicyHelpers{MostNotArchived: &running}}
+	total := int64(2)
+	rules := wire.PolicyRules{Helpers: &wire.PolicyHelpers{MostNotArchived: &total}}
 	var got wire.PolicyRules
 	mustUnmarshal(t, c.call(t, 2, "policy/setFolder", map[string]any{"folder": store.FolderURL(dir), "rules": rules}), &got)
 	if got.Helpers == nil || got.Helpers.MostNotArchived == nil || *got.Helpers.MostNotArchived != 2 {
@@ -61,9 +61,9 @@ func TestAFolderPolicyThatOnlyTightensAppliesAtOnce(t *testing.T) {
 	d, c := start(t, t.TempDir())
 	defer d.Shutdown()
 	dir := folder(t, c, 1)
-	running := int64(5)
+	total := int64(5)
 	c.call(t, 2, "policy/setFolder", map[string]any{"folder": store.FolderURL(dir),
-		"rules": wire.PolicyRules{Helpers: &wire.PolicyHelpers{MostNotArchived: &running}}})
+		"rules": wire.PolicyRules{Helpers: &wire.PolicyHelpers{MostNotArchived: &total}}})
 	// From outside the app, tighter: 5 -> 2.
 	must(t, os.WriteFile(filepath.Join(dir, folderPolicyFile), []byte(`{"helpers":{"mostNotArchived":2}}`), 0o644)) //nolint:gosec // G306: the mode this file always had; only its error is new
 	var state wire.PolicyFolderState
@@ -85,9 +85,9 @@ func TestAFolderPolicyThatLoosensWaits(t *testing.T) {
 	d, c := start(t, t.TempDir())
 	defer d.Shutdown()
 	dir := folder(t, c, 1)
-	running := int64(2)
+	total := int64(2)
 	c.call(t, 2, "policy/setFolder", map[string]any{"folder": store.FolderURL(dir),
-		"rules": wire.PolicyRules{Helpers: &wire.PolicyHelpers{MostNotArchived: &running}}})
+		"rules": wire.PolicyRules{Helpers: &wire.PolicyHelpers{MostNotArchived: &total}}})
 	approved := readPolicyJSON(t, dir)
 	// From outside the app, looser: 2 -> 5.
 	must(t, os.WriteFile(filepath.Join(dir, folderPolicyFile), []byte(`{"helpers":{"mostNotArchived":5}}`), 0o644)) //nolint:gosec // G306: the mode this file always had; only its error is new
@@ -101,7 +101,7 @@ func TestAFolderPolicyThatLoosensWaits(t *testing.T) {
 	}
 	// The card says which rule it loosens, from what to what (frame D, GuardedChange.policy).
 	if p := state.Pending.Policy; p == nil || len(p.Looser) != 1 || p.Looser[0] != wire.PolicyRuleNameHelpersMostNotArchived ||
-		!strings.HasPrefix(p.Words, "Helpers running in each project: ") || !strings.Contains(p.Words, " → ") || p.Was == nil {
+		!strings.HasPrefix(p.Words, "Helpers in total in each project: ") || !strings.Contains(p.Words, " → ") || p.Was == nil {
 		t.Fatalf("pending policy = %+v", state.Pending.Policy)
 	}
 	// The guarded-file actions behave as any other guarded file's do.
