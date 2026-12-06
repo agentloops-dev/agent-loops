@@ -54,3 +54,21 @@ func TestCustomCostsUseTheRequestedWindows(t *testing.T) {
 		t.Fatalf("unexpected custom cost: %v", cost)
 	}
 }
+
+// Compute work and idle compute of the same allocation are two resources in the Compute
+// category (#8671).
+func TestComputeLinesAreComputeAndIdleStaysApart(t *testing.T) {
+	t.Parallel()
+	tags := map[string]string{"x_Project": "shop", "x_Feature": "", "x_Epic": "", "x_CostCentre": ""}
+	work := customCost(chargetransfer.Charge{Kind: "compute", Category: "Usage", Basis: "list-price", Service: "compute",
+		ListCost: 0.018, EffectiveCost: 0.018, Tags: tags})
+	idle := customCost(chargetransfer.Charge{Kind: "compute", Category: "Usage", Basis: "idle", Service: "compute",
+		ListCost: 0.018, EffectiveCost: 0.018, Tags: tags})
+	if work.GetResourceType() != "compute" || work.GetExtendedAttributes().GetServiceCategory() != "Compute" ||
+		work.GetListCost() != 0.018 || work.GetBilledCost() != 0 || work.Labels["x_Basis"] != "list-price" {
+		t.Fatalf("unexpected compute cost: %v", work)
+	}
+	if idle.GetResourceName() == work.GetResourceName() || idle.Labels["x_Basis"] != "idle" {
+		t.Fatalf("idle compute shares the work's resource: %q", idle.GetResourceName())
+	}
+}

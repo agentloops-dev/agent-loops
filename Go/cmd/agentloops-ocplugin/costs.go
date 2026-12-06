@@ -122,13 +122,20 @@ func customCost(line chargetransfer.Charge) *pb.CustomCost {
 	}
 	// OpenCost's custom-cost query exposes ResourceName but drops the FOCUS labels.
 	// Include the allocation there so separate charge groups stay visible in that query.
+	// Idle seat and compute time stays its own resource, apart from the work of the same allocation.
+	if line.Basis == "idle" {
+		resource += " idle"
+	}
 	resource = fmt.Sprintf("%s | project=%q | feature=%q | epic=%q | cost centre=%q",
 		resource, tags["x_Project"], tags["x_Feature"], tags["x_Epic"], tags["x_CostCentre"])
 	attrs := &pb.CustomCostExtendedAttributes{
 		ServiceName: &line.Service, EffectiveCost: new(float32(line.EffectiveCost)),
 	}
-	if line.Kind == "ai" {
+	switch line.Kind {
+	case "ai":
 		attrs.ServiceCategory = new("AI and Machine Learning")
+	case "compute":
+		attrs.ServiceCategory = new("Compute")
 	}
 	if line.Model != "" {
 		attrs.SkuId = &line.Model

@@ -2404,13 +2404,16 @@ export interface BudgetRaise {
 
 /**
  * A person's Ask for More (#3262, spec 998 FR-019): at their organisation's budget, they ask an
- * admin to raise it for today (UTC). One a person a day; it goes the day after.
+ * admin to raise it for today (UTC). One a person a day; it goes the day after. With budget
+ * (#5528), it asks a Budget's holder for amount more in the budget's period; one a person a budget
+ * a day, kept until the period ends, and a raised one counts in the budget (the BudgetChange of
+ * spec #5519).
  */
 export interface BudgetRequest {
   id: string;
   user: string;
   userName: string;
-  /** The UTC day it asks for, YYYY-MM-DD. */
+  /** The UTC day it asks for, YYYY-MM-DD; with budget, the day it was asked. */
   day: string;
   at: WireDate;
   why?: string;
@@ -2421,6 +2424,18 @@ export interface BudgetRequest {
   dailyTokens?: number;
   decidedBy?: string;
   decidedAt?: WireDate;
+  /** The Budget's id it asks more of (#5528); absent for the person's budget a day. */
+  budget?: string;
+  /** What the budget is of: a project's, a cost centre's or the organisation's name. */
+  budgetName?: string;
+  /** The budget's currency, ISO 4217. */
+  currency?: string;
+  /** How much more the person asked for. */
+  amount?: number;
+  /** How much more the holder approved for the period, once raised. */
+  granted?: number;
+  /** When the budget's period ends: an approved amount counts until then. */
+  until?: WireDate;
 }
 
 /**
@@ -2461,6 +2476,11 @@ export interface BudgetStatus {
   until: WireDate;
   /** A Stop budget that is reached: machines refuse new turns of what it covers until then. */
   stopped: boolean;
+  /**
+   * How much more its holders approved for this period by Ask for More (#5528), counted on top of
+   * the budget's amount.
+   */
+  raised?: number;
 }
 
 /**
@@ -13358,10 +13378,18 @@ export interface PolicyApplyYoursResult {
 
 /**
  * policy/askForMore (#3262, spec 998 FR-019): a person at their organisation's budget asks an admin
- * to raise it for today.
+ * to raise it for today. With budget (#5528), a person at a project's, cost centre's or the
+ * organisation's Budget asks its holder for amount more in this period.
  */
 export interface PolicyAskForMore {
   why?: string;
+  /**
+   * The Budget's id (#5528), as a Stop refusal's rule names it after "budgets.". Absent: the
+   * person's budget a day.
+   */
+  budget?: string;
+  /** How much more, in the budget's currency (#5528). Required with budget. */
+  amount?: number;
 }
 
 /**
@@ -13472,6 +13500,11 @@ export interface PolicyKept {
   policy?: OrgPolicy;
   rev?: string;
   machines?: Record<string, number>;
+  /**
+   * policy/raise of a budget's Ask for More (#5528): the request as answered. policy, rev and
+   * machines are absent: a holder does not read the policy.
+   */
+  request?: BudgetRequest;
 }
 
 /**
@@ -13514,12 +13547,18 @@ export interface PolicyNotices {
   antigravityTerms?: "show" | "accepted" | "refuse";
 }
 
-/** policy/raise (#998): an admin raises a person's budget for today (UTC). */
+/**
+ * policy/raise (#998): an admin raises a person's budget for today (UTC). With amount and a budget
+ * request's id (#5528), the budget's holder (the admins when it has none) approves amount more of
+ * that Budget for its period.
+ */
 export interface PolicyRaiseRequest {
   user: string;
   daily?: number;
   dailyTokens?: number;
   request?: string;
+  /** How much more of the request's Budget is approved for this period, in its currency (#5528). */
+  amount?: number;
 }
 
 /** A way a runtime reaches the model (#999): the person's own sign-in, an org key, or a gateway. */
@@ -21316,9 +21355,9 @@ export const Shapes: Record<string, { required: readonly string[]; optional: rea
   Budget: { required: ["id", "scope", "amount", "currency", "period", "mode"], optional: ["of", "warnAt", "holder"] },
   BudgetNotice: { required: ["budget", "state", "percent", "words", "line", "until"], optional: ["stopped", "holder", "all", "projects", "noProject"] },
   BudgetRaise: { required: ["user", "day", "by"], optional: ["daily", "dailyTokens", "request"] },
-  BudgetRequest: { required: ["id", "user", "userName", "day", "at", "state"], optional: ["why", "daily", "dailyTokens", "decidedBy", "decidedAt"] },
+  BudgetRequest: { required: ["id", "user", "userName", "day", "at", "state"], optional: ["why", "daily", "dailyTokens", "decidedBy", "decidedAt", "budget", "budgetName", "currency", "amount", "granted", "until"] },
   BudgetRequestList: { required: ["requests"], optional: [] },
-  BudgetStatus: { required: ["budget", "name", "spent", "state", "until", "stopped"], optional: [] },
+  BudgetStatus: { required: ["budget", "name", "spent", "state", "until", "stopped"], optional: ["raised"] },
   BudgetStop: { required: ["budget", "words", "until"], optional: ["all", "projects", "noProject"] },
   BuildOutputRemoved: { required: ["removed", "freed"], optional: [] },
   BuildsBetween: { required: ["run", "ran"], optional: ["jobRun"] },
@@ -22141,7 +22180,7 @@ export const Shapes: Record<string, { required: readonly string[]; optional: rea
   PluginsListRequest: { required: ["folder"], optional: [] },
   PolicyApplied: { required: ["version"], optional: [] },
   PolicyApplyYoursResult: { required: ["revision"], optional: [] },
-  PolicyAskForMore: { required: [], optional: ["why"] },
+  PolicyAskForMore: { required: [], optional: ["why", "budget", "amount"] },
   PolicyBehindMachine: { required: ["host", "name"], optional: [] },
   PolicyBudgets: { required: ["allowUnmetered", "raises"], optional: ["daily", "dailyTokens", "perAgent", "perAgentTokens"] },
   PolicyConnectorRule: { required: [], optional: ["writes", "tools"] },
@@ -22152,12 +22191,12 @@ export const Shapes: Record<string, { required: readonly string[]; optional: rea
   PolicyFolderWithRules: { required: ["folder", "name", "count"], optional: [] },
   PolicyHelpers: { required: [], optional: ["mostRunning", "mostNotArchived", "mostQueued"] },
   PolicyKeeper: { required: ["host", "name"], optional: [] },
-  PolicyKept: { required: [], optional: ["policy", "rev", "machines"] },
+  PolicyKept: { required: [], optional: ["policy", "rev", "machines", "request"] },
   PolicyLayerRef: { required: ["kind", "name"], optional: ["folder"] },
   PolicyMarketplaces: { required: ["allowed", "customServers"], optional: [] },
   PolicyNoticeLimits: { required: [], optional: ["burst", "waitMinutes"] },
   PolicyNotices: { required: [], optional: ["antigravityTerms"] },
-  PolicyRaiseRequest: { required: ["user"], optional: ["daily", "dailyTokens", "request"] },
+  PolicyRaiseRequest: { required: ["user"], optional: ["daily", "dailyTokens", "request", "amount"] },
   PolicyRefusal: { required: ["reason", "words"], optional: ["rule", "until", "layer", "value"] },
   PolicyRefuseMore: { required: ["request"], optional: [] },
   PolicyRuleBudgets: { required: [], optional: ["perAgent", "daily", "perAgentTokens", "dailyTokens"] },

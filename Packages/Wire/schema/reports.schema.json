@@ -390,19 +390,25 @@
     },
     "BudgetRequest": {
       "type": "object",
-      "description": "A person's Ask for More (#3262, spec 998 FR-019): at their organisation's budget, they ask an admin to raise it for today (UTC). One a person a day; it goes the day after.",
+      "description": "A person's Ask for More (#3262, spec 998 FR-019): at their organisation's budget, they ask an admin to raise it for today (UTC). One a person a day; it goes the day after. With budget (#5528), it asks a Budget's holder for amount more in the budget's period; one a person a budget a day, kept until the period ends, and a raised one counts in the budget (the BudgetChange of spec #5519).",
       "properties": {
         "id": { "type": "string" },
         "user": { "type": "string" },
         "userName": { "type": "string" },
-        "day": { "type": "string", "description": "The UTC day it asks for, YYYY-MM-DD." },
+        "day": { "type": "string", "description": "The UTC day it asks for, YYYY-MM-DD; with budget, the day it was asked." },
         "at": { "$ref": "core.schema.json#/definitions/WireDate" },
         "why": { "type": "string" },
         "state": { "$ref": "#/definitions/BudgetRequestState" },
         "daily": { "type": "number", "description": "The budget a day in dollars the admin raised it to." },
         "dailyTokens": { "type": "integer", "description": "The tokens a day the admin raised it to." },
         "decidedBy": { "type": "string" },
-        "decidedAt": { "$ref": "core.schema.json#/definitions/WireDate" }
+        "decidedAt": { "$ref": "core.schema.json#/definitions/WireDate" },
+        "budget": { "type": "string", "description": "The Budget's id it asks more of (#5528); absent for the person's budget a day." },
+        "budgetName": { "type": "string", "description": "What the budget is of: a project's, a cost centre's or the organisation's name." },
+        "currency": { "type": "string", "description": "The budget's currency, ISO 4217." },
+        "amount": { "type": "number", "description": "How much more the person asked for." },
+        "granted": { "type": "number", "description": "How much more the holder approved for the period, once raised." },
+        "until": { "$ref": "core.schema.json#/definitions/WireDate", "description": "When the budget's period ends: an approved amount counts until then." }
       },
       "required": ["id", "user", "userName", "day", "at", "state"],
       "additionalProperties": false
@@ -462,6 +468,10 @@
         "stopped": {
           "type": "boolean",
           "description": "A Stop budget that is reached: machines refuse new turns of what it covers until then."
+        },
+        "raised": {
+          "type": "number",
+          "description": "How much more its holders approved for this period by Ask for More (#5528), counted on top of the budget's amount."
         }
       },
       "required": [

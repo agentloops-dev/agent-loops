@@ -7,7 +7,7 @@ import { createContext } from "preact";
 import { useContext, useEffect, useRef, useState } from "preact/hooks";
 import type {
   AgentState, BackgroundItem, BudgetRequest, ContentBlock, EndedReason, FileReading, JSONValue, MessageSender, Plan, ToolCall, ToolCallContent, ToolCallLocation,
-  PolicySetBy, SandboxFailureRecord, TranscriptEntry, UndoTurnResult, WorkReport,
+  PolicyAskForMore, PolicySetBy, SandboxFailureRecord, TranscriptEntry, UndoTurnResult, WorkReport,
 } from "../../protocol/generated";
 import { lineDiff } from "../../model/diff";
 import { fromLine } from "../../model/asker";
@@ -163,8 +163,9 @@ export interface CallActions {
   branchNeedsUpdate?: boolean | undefined;
   /** "From" another agent's message (ChatActions.fromLine, #3240): its sender by its title as it is now. */
   fromLine?: ((sender: MessageSender | undefined) => string) | undefined;
-  /** Ask for More on a Stopped by a policy card at the organisation's budget (ChatActions.askForMore, #3262). */
-  askForMore?: (() => Promise<BudgetRequest>) | undefined;
+  /** Ask for More on a Stopped by a policy card at the organisation's budget (ChatActions.askForMore, #3262), or at a
+   * Stop budget with an amount and a reason (#5528). */
+  askForMore?: ((ask: PolicyAskForMore) => Promise<BudgetRequest>) | undefined;
   /** Open the Changes pane at a file, or at its list for null: a turn's Changed files card (ChatActions.showChanges, #5035). */
   showChanges?: ((path: string | null) => void) | undefined;
   /** Undo These Changes on a turn's card (ChatActions.undoTurn, #3437). Not on an archived session, nor a host too old. */

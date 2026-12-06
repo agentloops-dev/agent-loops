@@ -235,6 +235,10 @@ func (s *Service) budgetStatuses(ctx context.Context, budgets []wire.Budget, pol
 	if rows, err = s.withSeats(ctx, rows, usageDaysPrefix, first, all, policy.SeatsUSD, now); err != nil {
 		return nil, err
 	}
+	raised, err := s.budgetRaised(ctx, budgets, now)
+	if err != nil {
+		return nil, err
+	}
 	resolve := spendreport.NewResolver(centres.Rules)
 	centreOf := make([]string, len(rows))
 	for i, row := range rows {
@@ -261,9 +265,16 @@ func (s *Service) budgetStatuses(ctx context.Context, budgets []wire.Budget, pol
 			}
 			spent += row.Cost[b.Currency]
 		}
-		state := budgetState(b, spent)
-		out = append(out, wire.BudgetStatus{Budget: b, Name: s.budgetName(b, centres), Spent: spent, State: state,
-			Until: wire.DateOf(until), Stopped: b.Mode == wire.BudgetModeStop && state == wire.BudgetStateReached})
+		// Ask for More's approved amounts count on top of the budget in this period (#5528).
+		counted := b
+		counted.Amount += raised[b.ID]
+		state := budgetState(counted, spent)
+		status := wire.BudgetStatus{Budget: b, Name: s.budgetName(b, centres), Spent: spent, State: state,
+			Until: wire.DateOf(until), Stopped: b.Mode == wire.BudgetModeStop && state == wire.BudgetStateReached}
+		if more := raised[b.ID]; more > 0 {
+			status.Raised = &more
+		}
+		out = append(out, status)
 	}
 	return out, nil
 }
@@ -346,7 +357,7 @@ type budgetStop struct {
 func sameBudgetStops(x, y []budgetStop) bool {
 	return slices.EqualFunc(x, y, func(x, y budgetStop) bool {
 		return x.status.Budget.ID == y.status.Budget.ID && x.status.Until == y.status.Until && x.status.Name == y.status.Name &&
-			x.status.Budget.Amount == y.status.Budget.Amount && x.status.State == y.status.State &&
+			countedAmount(x.status) == countedAmount(y.status) && x.status.State == y.status.State &&
 			x.status.Stopped == y.status.Stopped && budgetPercent(x.status)/10 == budgetPercent(y.status)/10
 	})
 }
@@ -555,12 +566,18 @@ func (s *Service) budgetNoticesFor(user string, now time.Time) []wire.BudgetNoti
 	return out
 }
 
+// countedAmount is a budget's amount with what Ask for More approved for this period (#5528).
+func countedAmount(st wire.BudgetStatus) float64 {
+	return st.Budget.Amount + deref(st.Raised)
+}
+
 // budgetPercent is how much of a budget is used, in whole percent, at most 999.
 func budgetPercent(st wire.BudgetStatus) int {
-	if st.Budget.Amount <= 0 {
+	amount := countedAmount(st)
+	if amount <= 0 {
 		return 0
 	}
-	return min(int(math.Floor(st.Spent*100/st.Budget.Amount+1e-9)), 999)
+	return min(int(math.Floor(st.Spent*100/amount+1e-9)), 999)
 }
 
 // budgetHolders is the names of who holds a budget: its own holder, else its cost centre's
@@ -632,7 +649,7 @@ func holderWords(holder string) string {
 // noticeWords is the notice for a budget at a warning or reached (#5523).
 func noticeWords(st wire.BudgetStatus, holder string) string {
 	period, when := budgetPeriodWords(st)
-	words := fmt.Sprintf("%s has used %d%% of %s budget of %s.", budgetOfWords(st), budgetPercent(st), period, moneyWords(st.Budget.Amount, st.Budget.Currency))
+	words := fmt.Sprintf("%s has used %d%% of %s budget of %s.", budgetOfWords(st), budgetPercent(st), period, moneyWords(countedAmount(st), st.Budget.Currency))
 	if st.Stopped {
 		words += " No new turn starts until " + untilWords(when) + "."
 	} else {
@@ -645,9 +662,9 @@ func noticeWords(st wire.BudgetStatus, holder string) string {
 func noticeLine(st wire.BudgetStatus) string {
 	period, when := budgetPeriodWords(st)
 	if st.Stopped {
-		return fmt.Sprintf("%s budget of %s is used: no new turn starts until %s.", upperFirst(period), moneyWords(st.Budget.Amount, st.Budget.Currency), untilWords(when))
+		return fmt.Sprintf("%s budget of %s is used: no new turn starts until %s.", upperFirst(period), moneyWords(countedAmount(st), st.Budget.Currency), untilWords(when))
 	}
-	return fmt.Sprintf("%d%% of %s budget of %s is used. It starts again %s.", budgetPercent(st), period, moneyWords(st.Budget.Amount, st.Budget.Currency), when)
+	return fmt.Sprintf("%d%% of %s budget of %s is used. It starts again %s.", budgetPercent(st), period, moneyWords(countedAmount(st), st.Budget.Currency), when)
 }
 
 // upperFirst is words with a capital first letter.
@@ -662,7 +679,7 @@ func upperFirst(words string) string {
 func stopWords(st wire.BudgetStatus, holder string) string {
 	period, when := budgetPeriodWords(st)
 	return fmt.Sprintf("%s has used %s budget of %s, so no new turn starts. It starts again %s. %s", budgetOfWords(st), period,
-		moneyWords(st.Budget.Amount, st.Budget.Currency), when, holderWords(holder))
+		moneyWords(countedAmount(st), st.Budget.Currency), when, holderWords(holder))
 }
 
 // moneyWords is an amount in its currency: $4,000 or 38.20 EUR.

@@ -9,7 +9,8 @@ import type { FolderGoneAsk } from "./missingFolder";
 import { describe } from "./errors";
 import { addCap } from "./teamGroups";
 import { withGovernanceRequest } from "./governance";
-import { withBudgetRequest } from "./console";
+import { answersRequest, withBudgetRequest } from "./console";
+import { heardBudgetRequest } from "./policyAsks";
 import { type EnvelopeFilter } from "./eventBus";
 import { Drafts } from "./drafts";
 import { WatchCounts } from "./fileWatch";
@@ -161,7 +162,12 @@ export class Store extends Work {
       }
       if (method === "control/budgetRequested") {
         const request = params as BudgetRequest | null;
-        if (request?.id && this.people.value?.admin) this.budgetRequests.value = withBudgetRequest(this.budgetRequests.value, request);
+        if (!request?.id) return;
+        // To who answers it: waiting, or answered elsewhere (#5528). To who asked: the answer, on the chat's stop.
+        if (answersRequest(this.people.value, request) || request.state !== "waiting") {
+          this.budgetRequests.value = withBudgetRequest(this.budgetRequests.value, request);
+        }
+        heardBudgetRequest(request);
         return;
       }
       if (method === "control/governanceRequested") {

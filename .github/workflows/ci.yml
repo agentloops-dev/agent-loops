@@ -325,6 +325,14 @@ jobs:
           else
             scripts/nx.sh run-many -t "$targets" --exclude='tag:xcode' --parallel=1 --output-style=stream
           fi
+      - name: Upload changed web gallery pictures
+        if: ${{ failure() && hashFiles('Web/node_modules/.cache/gallery-actual/**/*.png') != '' }}
+        uses: actions/upload-artifact@v5
+        with:
+          name: web-gallery-actual
+          path: Web/node_modules/.cache/gallery-actual/
+          include-hidden-files: true
+          retention-days: 7
       # Nx can cut a task's output before its end (#6008): how each go:test shard ended, from
       # outside Nx, and the shard logs as an artifact.
       - name: Go test summary

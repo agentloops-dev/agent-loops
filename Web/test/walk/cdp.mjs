@@ -19,14 +19,14 @@ export const chromePath = "/Applications/Google Chrome.app/Contents/MacOS/Google
 /** `args` are Chrome's own flags beside these, such as a test certificate's
  *  `--ignore-certificate-errors-spki-list=<pin>` for the public page on Pebble (#1459).
  *  `push` keeps Chrome's background networking on: Web Push subscribes through it (#3418). */
-export async function launch({ profile, headed = false, push = false, path = chromePath, args: extra = [] } = {}) {
+export async function launch({ profile, headed = false, push = false, path = chromePath, args: extra = [], stderr = "ignore" } = {}) {
   if (!profile) throw new Error("say which throwaway profile folder to use");
   mkdirSync(profile, { recursive: true });
   rmSync(`${profile}/DevToolsActivePort`, { force: true });
   const args = [`--user-data-dir=${profile}`, "--remote-debugging-port=0", "--no-first-run", "--no-default-browser-check",
     ...(push ? [] : ["--disable-background-networking"]), "--disable-sync", "--hide-scrollbars", ...extra, "about:blank"];
   if (!headed) args.unshift("--headless=new");
-  const child = spawn(path, args, { stdio: "ignore" });
+  const child = spawn(path, args, { stdio: ["ignore", "ignore", stderr] });
   // A walk that throws, calls process.exit or is stopped ends its Chrome too: a Chrome left
   // running keeps a code-sign clone of the app of up to 3 GB until a restart (#1796).
   const end = () => { if (child.exitCode === null) child.kill(); };
@@ -42,6 +42,10 @@ export async function launch({ profile, headed = false, push = false, path = chr
   let next = 1;
   const waiting = new Map();
   const listeners = new Map();
+  socket.onclose = () => {
+    for (const { reject } of waiting.values()) reject(new Error("Chrome disconnected"));
+    waiting.clear();
+  };
   socket.onmessage = (event) => {
     const message = JSON.parse(event.data);
     if (message.id && waiting.has(message.id)) {
@@ -52,6 +56,7 @@ export async function launch({ profile, headed = false, push = false, path = chr
     for (const listener of listeners.get(message.sessionId ?? "") ?? []) listener(message);
   };
   const send = (method, params = {}, sessionId) => new Promise((resolve, reject) => {
+    if (socket.readyState !== WebSocket.OPEN) return reject(new Error("Chrome is not connected"));
     const id = next++;
     waiting.set(id, { resolve, reject });
     socket.send(JSON.stringify({ id, method, params, ...(sessionId ? { sessionId } : {}) }));

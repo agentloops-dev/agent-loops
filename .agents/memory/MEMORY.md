@@ -101,3 +101,7 @@ What agents learnt about this repo: its code, tools, process and decisions. One 
 - [Second scratch host by a second root](second-scratch-host-by-a-second-root.md) — an online second machine for a walk: agentsd on its own root, real HOME, --control-code + --host-name; set-up records are store files (#7558)
 - [Control calls through the scratch web page](control-calls-through-the-scratch-web-page.md) — rpc.py reaches only the host; send providers/add (a preset's api) or machineGroups/* over the paired page's WebSocket
 - [Xcode tests see a mapped #filePath](xcode-tests-see-a-mapped-filepath.md) — build-cache.sh maps it to /^worktree; pass the root by TEST_RUNNER_ env (#8629)
+- [set_session_refs item kinds](set-session-refs-item-kind.md) — `itemKind` is `issue` or `pullRequest`; `pr` and `pull_request` are refused as an unknown kind
+- [Helper limits refuse another machine's start](helper-limits-refuse-another-machine-start.md) — start_session refuses at the project's 5 of 5 total and 3 of 3 running, on every machine; the policy ceiling is not the limit that applies
+- [show_file opens only inside the agent's folders](show-file-opens-only-inside-the-agent-folders.md) — a draft under /tmp is refused "Outside this agent's folders"; write it in the worktree
+- [wait_for_event names its subject](wait-for-event-names-its-subject.md) — a wait needs `where` for each event (`pr`, `branch`, `fixes`, `agent`, `issue`) or `any: true`; `agent.ended` alone
