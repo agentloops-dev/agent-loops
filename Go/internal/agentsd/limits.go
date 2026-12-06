@@ -245,8 +245,12 @@ func wordsLimit(runtimeID string, code *int, message, said string) limitKind {
 			return limitSpent
 		}
 	case "opencode":
-		// Its provider's refusal, read from OpenCode's log (#3736).
-		if says(func(s string) bool { return strings.HasPrefix(s, "Free usage limit reached") }) {
+		// OpenCode can wrap the provider's refusal in an ACP or SDK error.
+		if says(func(s string) bool {
+			s = strings.TrimPrefix(s, "Internal error: ")
+			s = strings.TrimPrefix(s, "AI_APICallError: ")
+			return strings.HasPrefix(s, "Free usage limit reached")
+		}) {
 			return limitSpent
 		}
 	}
