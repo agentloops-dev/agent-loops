@@ -2594,7 +2594,7 @@ type BudgetRaise struct {
 	Request *string `json:"request,omitzero"`
 }
 
-// A person's Ask for More (#3262, spec 998 FR-019): at their organisation's budget, they ask an admin to raise it for today (UTC). One a person a day; it goes the day after.
+// A person's Ask for More (#3262, spec 998 FR-019): at their organisation's budget, they ask an admin to raise it for today (UTC). One a person a day; it goes the day after. With budget (#5528), it asks a Budget's holder for amount more in the budget's period; one a person a budget a day, kept until the period ends, and a raised one counts in the budget (the BudgetChange of spec #5519).
 type BudgetRequest struct {
 	ID string `json:"id"`
 
@@ -2602,7 +2602,7 @@ type BudgetRequest struct {
 
 	UserName string `json:"userName"`
 
-	// The UTC day it asks for, YYYY-MM-DD.
+	// The UTC day it asks for, YYYY-MM-DD; with budget, the day it was asked.
 	Day string `json:"day"`
 
 	At Date `json:"at"`
@@ -2620,6 +2620,24 @@ type BudgetRequest struct {
 	DecidedBy *string `json:"decidedBy,omitzero"`
 
 	DecidedAt *Date `json:"decidedAt,omitzero"`
+
+	// The Budget's id it asks more of (#5528); absent for the person's budget a day.
+	Budget *string `json:"budget,omitzero"`
+
+	// What the budget is of: a project's, a cost centre's or the organisation's name.
+	BudgetName *string `json:"budgetName,omitzero"`
+
+	// The budget's currency, ISO 4217.
+	Currency *string `json:"currency,omitzero"`
+
+	// How much more the person asked for.
+	Amount *float64 `json:"amount,omitzero"`
+
+	// How much more the holder approved for the period, once raised.
+	Granted *float64 `json:"granted,omitzero"`
+
+	// When the budget's period ends: an approved amount counts until then.
+	Until *Date `json:"until,omitzero"`
 }
 
 // policy/requests (#3262): to an admin, today's Ask for More requests waiting; to anyone, their own of today.
@@ -2663,6 +2681,9 @@ type BudgetStatus struct {
 
 	// A Stop budget that is reached: machines refuse new turns of what it covers until then.
 	Stopped bool `json:"stopped"`
+
+	// How much more its holders approved for this period by Ask for More (#5528), counted on top of the budget's amount.
+	Raised *float64 `json:"raised,omitzero"`
 }
 
 // A Stop budget that is reached (#5522), sent with machine/user: until when this machine starts no new turn of what it covers. A turn already running finishes.
@@ -14102,9 +14123,15 @@ type PolicyApplyYoursResult struct {
 	Revision int64 `json:"revision"`
 }
 
-// policy/askForMore (#3262, spec 998 FR-019): a person at their organisation's budget asks an admin to raise it for today.
+// policy/askForMore (#3262, spec 998 FR-019): a person at their organisation's budget asks an admin to raise it for today. With budget (#5528), a person at a project's, cost centre's or the organisation's Budget asks its holder for amount more in this period.
 type PolicyAskForMore struct {
 	Why *string `json:"why,omitzero"`
+
+	// The Budget's id (#5528), as a Stop refusal's rule names it after "budgets.". Absent: the person's budget a day.
+	Budget *string `json:"budget,omitzero"`
+
+	// How much more, in the budget's currency (#5528). Required with budget.
+	Amount *float64 `json:"amount,omitzero"`
 }
 
 // A machine of the person's that does not say host.policy-layers/1 (#2957, EffectivePolicy.behind, Edge Cases "A machine of an older version").
@@ -14199,6 +14226,9 @@ type PolicyKept struct {
 	Rev *string `json:"rev,omitzero"`
 
 	Machines map[string]int64 `json:"machines,omitzero"`
+
+	// policy/raise of a budget's Ask for More (#5528): the request as answered. policy, rev and machines are absent: a holder does not read the policy.
+	Request *BudgetRequest `json:"request,omitzero"`
 }
 
 // Which layer sets or decides a rule (#2957, data-model.md "PolicyLayerRef"): the organisation, the person ("You"), or a folder.
@@ -14232,7 +14262,7 @@ type PolicyNotices struct {
 	AntigravityTerms *string `json:"antigravityTerms,omitzero"`
 }
 
-// policy/raise (#998): an admin raises a person's budget for today (UTC).
+// policy/raise (#998): an admin raises a person's budget for today (UTC). With amount and a budget request's id (#5528), the budget's holder (the admins when it has none) approves amount more of that Budget for its period.
 type PolicyRaiseRequest struct {
 	User string `json:"user"`
 
@@ -14241,6 +14271,9 @@ type PolicyRaiseRequest struct {
 	DailyTokens *int64 `json:"dailyTokens,omitzero"`
 
 	Request *string `json:"request,omitzero"`
+
+	// How much more of the request's Budget is approved for this period, in its currency (#5528).
+	Amount *float64 `json:"amount,omitzero"`
 }
 
 // A way a runtime reaches the model (#999): the person's own sign-in, an org key, or a gateway.

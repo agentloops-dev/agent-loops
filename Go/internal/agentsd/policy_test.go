@@ -1055,6 +1055,11 @@ func TestBudgetStopsRefuseNewTurns(t *testing.T) {
 	if err := d.budgetStopRefusal(docs); err != nil {
 		t.Fatal(err)
 	}
+	// It names the organisation's layer, so the chat draws a Stopped by a policy card with Ask
+	// for More (#5528), not a plain line.
+	if r, ok := d.budgetStopRefusal(shop).(*Error).Data.(wire.PolicyRefusal); !ok || r.Layer == nil || r.Layer.Kind != "organisation" {
+		t.Fatalf("%+v", r)
+	}
 	// The organisation's: every folder. One whose period ended: none.
 	yes := true
 	d.toldHostUser(mustJSON(wire.MachineUser{User: "sam", Kind: "person", Name: "Sam", Labels: []string{},

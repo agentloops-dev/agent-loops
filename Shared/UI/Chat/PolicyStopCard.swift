@@ -46,6 +46,14 @@ final class PolicyStopAsks {
     static let shared = PolicyStopAsks()
     var asked: [UUID: DaemonAPI.BudgetRequest] = [:]
 
+    /// A request as the control plane last said it (#5528): its holder's answer reaches the
+    /// stop that asked it, so the line says it was approved or refused.
+    func heard(_ request: DaemonAPI.BudgetRequest) {
+        for (entry, asked) in asked where asked.id == request.id {
+            self.asked[entry] = request
+        }
+    }
+
     /// The policy stop the agent is still stopped by: the last one, with no message of the
     /// person's after it, while the agent does not run, at the organisation's budget, not asked
     /// yet from here.
@@ -67,16 +75,22 @@ final class PolicyStopAsks {
 }
 
 /// A policy stop that can be raised (#3262), as an Ask (#5031): Ask for More the primary, and
-/// where to change the rule on the left. The web page's is `PolicyStopAsk` in `PolicyStopCard.tsx`.
+/// where to change the rule on the left. At a project's, cost centre's or the organisation's
+/// Stop budget (#5528) it asks the budget's holder for an amount more, with a reason, so the
+/// card has those two fields. The web page's is `PolicyStopAsk` in `PolicyStopCard.tsx`.
 struct PolicyStopAsk: View {
     let refusal: DaemonAPI.PolicyRefusal
     let entryID: UUID
-    let askForMore: @MainActor () async throws -> DaemonAPI.BudgetRequest
+    let askForMore: @MainActor (DaemonAPI.PolicyAskForMore) async throws -> DaemonAPI.BudgetRequest
     let openPolicy: (@MainActor (PolicyLayersWords.StopAction) -> Void)?
     @State private var asking = false
     @State private var problem: String?
+    @State private var amount = ""
+    @State private var why = ""
 
     private var action: PolicyLayersWords.StopAction { PolicyLayersWords.stopAction(refusal) }
+    private var budget: String? { PolicyLayersWords.budgetOf(refusal) }
+    private var canSend: Bool { !asking && (budget == nil || PolicyLayersWords.amount(amount) != nil) }
 
     var body: some View {
         AskCard(icon: PolicyLayersWords.stopSymbol, title: PolicyLayersWords.stopTitle) {
@@ -87,6 +101,18 @@ struct PolicyStopAsk: View {
                 .appText(.supporting)
                 .foregroundStyle(.secondary)
                 .fixedSize(horizontal: false, vertical: true)
+            if budget != nil {
+                TextField(PolicyLayersWords.amountTitle, text: $amount, prompt: Text(PolicyLayersWords.amountPrompt))
+                    .textFieldStyle(.roundedBorder)
+                    #if os(iOS)
+                    .keyboardType(.decimalPad)
+                    #endif
+                    .disabled(asking)
+                TextField(PolicyLayersWords.reasonTitle, text: $why, prompt: Text(PolicyLayersWords.reasonPrompt))
+                    .textFieldStyle(.roundedBorder)
+                    .onSubmit { if canSend { Task { await ask() } } }
+                    .disabled(asking)
+            }
             if let problem {
                 Text(problem).appText(.fine).tinted(.failure)
                     .fixedSize(horizontal: false, vertical: true)
@@ -98,8 +124,8 @@ struct PolicyStopAsk: View {
         } buttons: {
             Button(PolicyLayersWords.askForMore) { Task { await ask() } }
                 .buttonStyle(.paperProminent)
-                .help(PolicyLayersWords.askForMoreHelp)
-                .disabled(asking)
+                .help(budget == nil ? PolicyLayersWords.askForMoreHelp : PolicyLayersWords.askBudgetHelp)
+                .disabled(!canSend)
         }
     }
 
@@ -107,7 +133,10 @@ struct PolicyStopAsk: View {
         asking = true
         defer { asking = false }
         do {
-            PolicyStopAsks.shared.asked[entryID] = try await askForMore()
+            let reason = why.trimmingCharacters(in: .whitespacesAndNewlines)
+            let ask = DaemonAPI.PolicyAskForMore(why: reason.isEmpty ? nil : reason, budget: budget,
+                                                 amount: budget == nil ? nil : PolicyLayersWords.amount(amount))
+            PolicyStopAsks.shared.asked[entryID] = try await askForMore(ask)
             problem = nil
         } catch {
             problem = PolicyLayersWords.askRefusal(error)

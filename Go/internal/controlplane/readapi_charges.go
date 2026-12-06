@@ -11,7 +11,8 @@ import (
 	"github.com/agentloops-dev/agent-loops/Go/wire"
 )
 
-// serveCharges exports the same spend as Reports in a half-open UTC window.
+// serveCharges exports the same spend as Reports in a half-open UTC window: AI, seats
+// and machine compute.
 // OpenCost keeps separate repositories for day and hour windows.
 func (rt *readTokens) serveCharges(w http.ResponseWriter, r *http.Request, scope *wire.ReportScope, user string, now time.Time) {
 	q := r.URL.Query()
@@ -107,6 +108,19 @@ func appendRowCharges(out []chargetransfer.Charge, row wire.ReportRow, start tim
 		line.Account, line.Model = chargeTag(work.Account), chargeTag(work.Model)
 		line.Tags["x_Project"], line.Tags["x_Epic"], line.Tags["x_Feature"] = work.Project, chargeTag(work.Epic), chargeTag(work.Feature)
 		line.Tags["AllocatedMethodId"] = string(work.Method)
+	}
+	// A machine's compute hour (#5525, #8671) is its own row, never an agent's turn, so
+	// its line stands beside the AI and seat lines of the same hour and adds nothing to them.
+	if isCompute(row.Charge) {
+		if cost := row.Cost[currency]; cost > 0 {
+			line.Kind, line.Category, line.Basis, line.Service = "compute", "Usage", "list-price", "compute"
+			if row.Charge.Method == wire.ChargeMethodIdle {
+				line.Basis = "idle"
+			}
+			line.ListCost, line.EffectiveCost = cost, cost
+			out = append(out, line)
+		}
+		return out
 	}
 	seat, estimate := row.SeatCost[currency], row.EstimatedCost[currency]
 	if reported := row.Cost[currency] - seat - estimate; reported > 0 {

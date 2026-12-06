@@ -136,8 +136,9 @@ type leaseState struct {
 	declared  []wire.DeclaredResource
 	leaseTick *time.Timer
 	// unused is each grant from a line that its holder has not had a turn with yet, with
-	// the place it came from (#8360). Not kept over a restart.
-	unused map[wire.UUID]map[wire.ResourceName]waiter
+	// the place it came from (#8360). The pointer identifies that grant to its wake job.
+	// This map is not kept over a restart.
+	unused map[wire.UUID]map[wire.ResourceName]*waiter
 	capacityState
 }
 
@@ -279,7 +280,7 @@ func (d *Daemon) grantNext(name wire.ResourceName, e *leaseEntry) leaseEvent {
 	i := d.nextInLine(e)
 	next := e.Line[i]
 	e.Line = append(e.Line[:i:i], e.Line[i+1:]...)
-	d.noteUnused(name, next)
+	d.noteUnused(name, &next)
 	length, _ := e.Rules.length(next.Minutes)
 	t := now()
 	l := wire.Lease{Resource: name, DisplayName: e.DisplayName, Holder: next.AgentID, GrantedAt: t,
@@ -308,6 +309,7 @@ func (d *Daemon) lapse(at time.Time) []leaseEvent {
 		var kept []wire.Lease
 		for _, l := range e.Leases {
 			if !l.ExpiresAt.Time().After(at) {
+				d.forgetUnused(l.Holder, name)
 				// It keeps its place for a while, as of when it ran out (#4041).
 				d.keepPlace(l.Holder, keptPlace{Resource: name, AskedAt: l.ExpiresAt, Until: wire.DateOf(at.Add(leaseKeptWindow))})
 				d.leaveNotice(leaseNotice{Resource: name, DisplayName: l.DisplayName, Kind: noticeKind{Expired: &struct{}{}}, At: wire.DateOf(at)}, l.Holder)
@@ -404,7 +406,7 @@ func (d *Daemon) settle(events []leaseEvent) {
 		case e.granted && e.waiter != nil && !waited && raised != nil:
 			d.record(l.Holder, runtimeNote("Leased "+l.DisplayName+" until "+clock(l.ExpiresAt)+"."))
 			ev := *raised
-			d.goJob("lease wake", func() { d.wake(l, ev) })
+			d.goJob("lease wake", func() { d.wake(l, e.waiter, ev) })
 		case e.extended:
 			d.record(l.Holder, runtimeNote("Extended the lease on "+l.DisplayName+" to "+clock(l.ExpiresAt)+"."))
 		case e.granted:
@@ -441,7 +443,7 @@ func heldNowWords(l wire.Lease) string {
 
 // wake starts an agent whose turn came while nothing waited for it, with the event as a
 // wait's wake says it. One that cannot be started passes the lease on.
-func (d *Daemon) wake(l wire.Lease, e wire.Event) {
+func (d *Daemon) wake(l wire.Lease, grant *waiter, e wire.Event) {
 	err := d.promptFromApp(l.Holder, wakeWords(e, 0)+"\n\n"+heldNowWords(l))
 	if err == nil {
 		return
@@ -450,19 +452,24 @@ func (d *Daemon) wake(l wire.Lease, e wire.Event) {
 	if e, ok := err.(*Error); ok {
 		reason = e.Message
 	}
+	d.passOnFailedWake(l, grant, reason)
+}
+
+// passOnFailedWake releases the original grant only if it is still unused.
+func (d *Daemon) passOnFailedWake(l wire.Lease, grant *waiter, reason string) {
 	d.leaseMu.Lock()
-	var events []leaseEvent
-	if e := d.book.Entries[l.Resource]; e != nil {
-		for i, held := range e.Leases {
-			if held.Holder == l.Holder {
-				e.Leases = append(e.Leases[:i], e.Leases[i+1:]...)
-				events = append(events, leaseEvent{released: true, lease: held, ending: "couldNotStart"})
-				events = append(events, d.handOn(l.Resource, e)...)
-				d.store(l.Resource, e)
-				break
-			}
-		}
+	if grant == nil || d.unused[l.Holder][l.Resource] != grant {
+		d.leaseMu.Unlock()
+		return
 	}
+	e := d.book.Entries[l.Resource]
+	i := holderIndex(e, l.Holder)
+	held := e.Leases[i]
+	d.forgetUnused(l.Holder, l.Resource)
+	e.Leases = append(e.Leases[:i], e.Leases[i+1:]...)
+	events := []leaseEvent{{released: true, lease: held, ending: "couldNotStart"}}
+	events = append(events, d.handOn(l.Resource, e)...)
+	d.store(l.Resource, e)
 	d.leasesChanged()
 	d.leaseMu.Unlock()
 	d.record(l.Holder, runtimeNote(l.DisplayName+" came to this agent but it could not be started ("+reason+"), so it was passed on."))
@@ -493,6 +500,7 @@ func (d *Daemon) dropLeases(agent wire.UUID, ending string) {
 		}
 		for i, l := range e.Leases {
 			if l.Holder == agent {
+				d.forgetUnused(agent, name)
 				e.Leases = append(e.Leases[:i], e.Leases[i+1:]...)
 				events = append(events, leaseEvent{released: true, lease: l, ending: ending})
 				events = append(events, d.handOn(name, e)...)
@@ -768,6 +776,7 @@ func (d *Daemon) endHeldLeasesLocked(name wire.ResourceName, e *leaseEntry, hold
 	var kept []wire.Lease
 	for _, l := range e.Leases {
 		if holder == "" || l.Holder == holder {
+			d.forgetUnused(l.Holder, name)
 			d.leaveNotice(leaseNotice{Resource: name, DisplayName: l.DisplayName, Kind: noticeKind{EndedByPerson: &struct{}{}}, At: now()}, l.Holder)
 			events = append(events, leaseEvent{released: true, lease: l, ending: "endedByPerson"})
 		} else {

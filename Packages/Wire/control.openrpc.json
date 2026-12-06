@@ -5947,7 +5947,7 @@
     {
       "name": "policy/askForMore",
       "x-capability": "policy.ask/1",
-      "description": "Any person's (#3262, spec 998 FR-019): at the organisation's budget, ask an admin to raise it for today. Asking again the same day answers the same request.",
+      "description": "Any person's (#3262, spec 998 FR-019): at the organisation's budget, ask an admin to raise it for today. With a budget and an amount (#5528), ask the Budget's holder (its cost centre's holders, else the admins) for more in its period. Asking again the same day answers the same request.",
       "tags": [
         {
           "name": "web"
@@ -6025,7 +6025,7 @@
     {
       "name": "policy/raise",
       "x-capability": "policy/1",
-      "description": "An admin's: raise a person's budget for today, UTC (#998, FR-019).",
+      "description": "An admin's: raise a person's budget for today, UTC (#998, FR-019). With an amount and a budget request (#5528), the Budget's holder's, or an admin's when it has none: approve that much more for the budget's period.",
       "tags": [
         {
           "name": "web"

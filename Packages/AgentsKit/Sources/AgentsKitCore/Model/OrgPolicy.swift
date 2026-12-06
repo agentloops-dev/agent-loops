@@ -171,6 +171,8 @@ public extension DaemonAPI {
         public var policy: OrgPolicy?
         public var rev: String?
         public var machines: [String: Int]?
+        /// `policy/raise` of a budget's Ask for More (#5528): the request as answered.
+        public var request: BudgetRequest?
     }
 
     /// `policy/set`: the rules, and the tag the admin read.
@@ -195,28 +197,38 @@ public extension DaemonAPI {
         }
     }
 
-    /// `policy/raise`: an admin raises a person's budget for today (UTC).
+    /// `policy/raise`: an admin raises a person's budget for today (UTC). With `amount` and a
+    /// budget request (#5528), the budget's holder approves that much more for its period.
     struct PolicyRaiseRequest: Codable, Sendable, Hashable {
         public var user: String
         public var daily: Double?
         public var dailyTokens: Int?
         public var request: String?
+        public var amount: Double?
 
-        public init(user: String, daily: Double? = nil, dailyTokens: Int? = nil, request: String? = nil) {
+        public init(user: String, daily: Double? = nil, dailyTokens: Int? = nil, request: String? = nil, amount: Double? = nil) {
             self.user = user
             self.daily = daily
             self.dailyTokens = dailyTokens
             self.request = request
+            self.amount = amount
         }
     }
 
     /// `policy/askForMore`: a person at the organisation's budget asks an admin to raise it
     /// for today (#3262, FR-019).
+    /// With `budget` (#5528): a person at a Stop budget asks its holder for `amount` more.
     struct PolicyAskForMore: Codable, Sendable, Hashable {
         public var why: String?
+        /// The budget's id, as a Stop refusal's rule names it after "budgets.".
+        public var budget: String?
+        /// How much more, in the budget's currency.
+        public var amount: Double?
 
-        public init(why: String? = nil) {
+        public init(why: String? = nil, budget: String? = nil, amount: Double? = nil) {
             self.why = why
+            self.budget = budget
+            self.amount = amount
         }
     }
 
@@ -251,10 +263,22 @@ public extension DaemonAPI {
         public var dailyTokens: Int?
         public var decidedBy: String?
         public var decidedAt: Date?
+        /// The budget it asks more of (#5528); nil for the person's budget a day.
+        public var budget: String?
+        /// What the budget is of: a project's, a cost centre's or the organisation's name.
+        public var budgetName: String?
+        public var currency: String?
+        /// How much more was asked for.
+        public var amount: Double?
+        /// How much more the holder approved for the period.
+        public var granted: Double?
+        /// When the budget's period ends.
+        public var until: Date?
 
         public init(id: String, user: String, userName: String, day: String, at: Date, why: String? = nil,
                     state: BudgetRequestState = .waiting, daily: Double? = nil, dailyTokens: Int? = nil,
-                    decidedBy: String? = nil, decidedAt: Date? = nil) {
+                    decidedBy: String? = nil, decidedAt: Date? = nil, budget: String? = nil, budgetName: String? = nil,
+                    currency: String? = nil, amount: Double? = nil, granted: Double? = nil, until: Date? = nil) {
             self.id = id
             self.user = user
             self.userName = userName
@@ -266,6 +290,12 @@ public extension DaemonAPI {
             self.dailyTokens = dailyTokens
             self.decidedBy = decidedBy
             self.decidedAt = decidedAt
+            self.budget = budget
+            self.budgetName = budgetName
+            self.currency = currency
+            self.amount = amount
+            self.granted = granted
+            self.until = until
         }
     }
 
