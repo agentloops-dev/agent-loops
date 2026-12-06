@@ -1117,6 +1117,99 @@
       ],
       "additionalProperties": false
     },
+    "CostCentre": {
+      "type": "object",
+      "description": "A cost centre (#5520, spec #5519): finance's place for spend, named by an admin. holders are the people (person ids) who see the shares that resolve to it in the organisation's lens; showPeople lets them see the people's names too.",
+      "properties": {
+        "id": {
+          "type": "string",
+          "description": "The control plane's id: letters, digits, '-' and '_', at most 64."
+        },
+        "name": {
+          "type": "string"
+        },
+        "code": {
+          "type": "string",
+          "description": "Finance's own id for the centre, such as P-1042."
+        },
+        "holders": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "showPeople": {
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "id",
+        "name",
+        "holders",
+        "showPeople"
+      ],
+      "additionalProperties": false
+    },
+    "CostCentreMatch": {
+      "type": "string",
+      "enum": [
+        "feature",
+        "project",
+        "person"
+      ],
+      "description": "What a cost centre rule matches on a share. A share takes the first that a rule matches: feature, then project, then person."
+    },
+    "CostCentreRule": {
+      "type": "object",
+      "description": "From the UTC day from on, the shares whose feature, project or person is value go to centre (#5520). Rules apply when spend is read: a share takes the rule of its own day, so a later rule does not move past spend. An empty centre ends an earlier rule.",
+      "properties": {
+        "from": {
+          "type": "string",
+          "description": "A UTC day, 2006-01-02."
+        },
+        "match": {
+          "$ref": "#/definitions/CostCentreMatch"
+        },
+        "value": {
+          "type": "string",
+          "description": "The feature label, the project id or the person id."
+        },
+        "centre": {
+          "type": "string",
+          "description": "A cost centre's id, or empty for no cost centre."
+        }
+      },
+      "required": [
+        "from",
+        "match",
+        "value",
+        "centre"
+      ],
+      "additionalProperties": false
+    },
+    "CostCentres": {
+      "type": "object",
+      "description": "reports/costCentres and reports/setCostCentres (#5520): the organisation's cost centres and their dated rules, set as a whole by an admin. At most 200 centres and 2,000 rules.",
+      "properties": {
+        "centres": {
+          "type": "array",
+          "items": {
+            "$ref": "#/definitions/CostCentre"
+          }
+        },
+        "rules": {
+          "type": "array",
+          "items": {
+            "$ref": "#/definitions/CostCentreRule"
+          }
+        }
+      },
+      "required": [
+        "centres",
+        "rules"
+      ],
+      "additionalProperties": false
+    },
     "CostLimits": {
       "type": "object",
       "properties": {
@@ -2857,6 +2950,13 @@
         },
         "admin": {
           "type": "boolean"
+        },
+        "holderOf": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "description": "The cost centres the caller holds (#5520). A holder who is not an admin also has the organisation's scope, whose rows are the shares of those centres."
         }
       },
       "required": [
@@ -3245,6 +3345,13 @@
           "items": {
             "$ref": "#/definitions/SpendTotal"
           }
+        },
+        "byCostCentre": {
+          "type": "array",
+          "items": {
+            "$ref": "#/definitions/SpendTotal"
+          },
+          "description": "Spend by cost centre id (#5520), from the control plane only. Each share takes the centre of the rule of its own day. An empty key means no cost centre. shared spreads the overhead and idle spend of no centre over the centres by their direct spend in the same period."
         }
       },
       "required": [
@@ -3289,6 +3396,13 @@
           "additionalProperties": {
             "type": "number"
           }
+        },
+        "shared": {
+          "type": "object",
+          "additionalProperties": {
+            "type": "number"
+          },
+          "description": "For byCostCentre only: the share of spread cost by currency. A centre's is what it takes; the empty key's is minus what it gives, so cost plus shared adds up to the same total."
         }
       },
       "required": [

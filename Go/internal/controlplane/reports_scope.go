@@ -3,6 +3,7 @@ package controlplane
 import (
 	"context"
 	"encoding/json"
+	"maps"
 	"math"
 	"slices"
 	"time"
@@ -24,6 +25,7 @@ import (
 // names no machine and checks its caller itself; reports/policy and reports/setPolicy are
 // an admin's.
 var scopeMethods = map[string]bool{"reports/scopes": true, "reports/policy": true, "reports/setPolicy": true,
+	"reports/costCentres": true, "reports/setCostCentres": true,
 	"reports/views": true, "reports/saveView": true, "reports/deleteView": true}
 
 // store-bounds: kind=key-value; count=1; size=4KiB a record; age=until-deleted; applied=on write
@@ -99,7 +101,8 @@ func (s *Service) setReportPolicy(ctx context.Context, p wire.ReportPolicy) (wir
 	return out, nil
 }
 
-// reportScopes is reports/scopes: Me, and the organisation for an admin.
+// reportScopes is reports/scopes: Me, every project, and the organisation for an admin or a
+// cost centre's holder.
 func (s *Service) reportScopes(ctx context.Context, user string) (wire.ReportScopes, error) {
 	admin := s.isAdmin(user)
 	out := wire.ReportScopes{Admin: admin, Scopes: []wire.ReportScopeOption{{Scope: wire.ReportScope{Kind: wire.ReportScopeKindMe}, Name: "Me"}}}
@@ -108,7 +111,13 @@ func (s *Service) reportScopes(ctx context.Context, user string) (wire.ReportSco
 		id := p.ID
 		out.Scopes = append(out.Scopes, wire.ReportScopeOption{Scope: wire.ReportScope{Kind: wire.ReportScopeKindProject, Project: &id}, Name: p.Name})
 	}
-	if admin {
+	// A cost centre's holder sees the organisation's lens, of their centres only (#5520).
+	var held map[string]wire.CostCentre
+	if centres, err := s.costCentres(ctx); err == nil {
+		held = heldCentres(centres, user)
+		out.HolderOf = append(out.HolderOf, slices.Sorted(maps.Keys(held))...)
+	}
+	if admin || len(held) > 0 {
 		name := s.cfg.Name
 		if settings := s.records.Settings(); settings != nil && settings.Name != "" {
 			name = settings.Name
@@ -155,7 +164,19 @@ func (s *Service) reportScope(ctx context.Context, scope *wire.ReportScope, user
 // the organisation for an admin.
 func (s *Service) scopedReport(ctx context.Context, r wire.ReportRange, scope *wire.ReportScope, user string) (wire.UsageReport, error) {
 	admin := s.isAdmin(user)
-	scope, keep, err := s.reportScope(ctx, scope, user, admin)
+	centres, err := s.costCentres(ctx)
+	if err != nil {
+		return wire.UsageReport{}, err
+	}
+	// A holder who is not an admin sees the organisation's shares of their centres (#5520):
+	// every person's rows are read, then all but those shares are let go.
+	var held map[string]wire.CostCentre
+	if !admin && scope != nil && scope.Kind == wire.ReportScopeKindOrg {
+		if held = heldCentres(centres, user); len(held) == 0 {
+			held = nil
+		}
+	}
+	scope, keep, err := s.reportScope(ctx, scope, user, admin || held != nil)
 	if err != nil {
 		return wire.UsageReport{}, err
 	}
@@ -168,17 +189,23 @@ func (s *Service) scopedReport(ctx context.Context, r wire.ReportRange, scope *w
 		return wire.UsageReport{}, err
 	}
 	rows = projectRows(rows, scope)
-	spend := spendreport.New()
+	resolve := spendreport.NewResolver(centres.Rules)
+	if held != nil {
+		rows = holderRows(rows, resolve, held)
+	}
+	spend := spendreport.NewWithCentres()
 	for _, row := range rows {
 		var project string
 		if row.Project != nil {
 			project = *row.Project
 		}
 		spend.Add(project, row.Charge, row.Cost)
+		spend.AddCentre(row.At, rowCentre(resolve, row), row.Charge, row.Cost)
 	}
 	totals := spend.Totals()
 	out := wire.UsageReport{Range: r, Rows: rows, Admin: admin, Scope: scope, Spend: &totals}
-	if scope.Kind == wire.ReportScopeKindOrg {
+	// A holder has no organisation budget.
+	if scope.Kind == wire.ReportScopeKindOrg && held == nil {
 		if usd, ok := policy.BudgetsUSD[orgBudget]; ok {
 			out.BudgetUSD = &usd
 			if spent, err := s.monthSpentUSD(ctx, keep, policy.SeatsUSD, time.Now()); err == nil {

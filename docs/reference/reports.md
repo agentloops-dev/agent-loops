@@ -92,6 +92,32 @@ future charges. Older report rows have no epic or feature stamp. They count as
 Unassigned in those breakdowns. For project, the control plane uses the
 machine's last reported folder mapping for those older rows.
 
+### Spend by cost centre (#5520)
+
+An admin sets the organisation's cost centres and their rules with
+`reports/setCostCentres` (the whole set at a time) and reads them with
+`reports/costCentres`. A cost centre has an id, a name, an optional `code` (the
+finance team's own id), its `holders` (person ids) and `showPeople`. A rule says:
+from this UTC day on, the shares of this feature, project or person go to this
+centre. An empty centre ends an earlier rule. At most 200 centres and 2,000 rules.
+
+The control plane applies the rules when it reads spend, for each share, on the
+share's own day. It tries the share's feature first, then its project, then its
+person. A share keeps no centre, so a new rule changes future spend only: moving
+a project to another centre from today does not move yesterday's spend.
+
+`reports/usage` and the Read API add `byCostCentre` to the spend breakdown. An
+empty key means no cost centre. `shared` spreads overhead and idle spend that has
+no centre over the centres by their direct spend in the same period. The empty
+key's `shared` is minus what it gave, so `cost` plus `shared` adds up to the same
+total. Unassigned spend is never spread.
+
+A holder who is not an admin has the organisation's scope in `reports/scopes`
+(`holderOf` names the centres). In `reports/usage`, `reports/export` and the Read
+API it keeps only the shares of the holder's centres, with no Unassigned and no
+organisation budget. The rows show no person or machine unless the centre has
+`showPeople`. The other reports refuse the organisation's scope to a holder.
+
 On a machine, call `usage/spend` with the same range to read its spend breakdown.
 For a Lineage total, call `lineage/cost` with node kind `epic` and the full issue
 ref, or kind `feature` and the name after `feature:`.
@@ -255,6 +281,7 @@ machines' copies of one node add up, as each banked its own turns.
 - **The cost on links** (#2350): one file for each machine, `v1/lineage/<host>.json`. A
   node sent replaces that machine's copy of it. It keeps 90 days after a node's last
   change, at most 5,000 nodes. The sweep deletes the file of a removed machine.
+- **The cost centres** (#5520): one file, `v1/reports/cost-centres.json`, at most 512 KiB.
 - **The person is the machine's owner** (#994). Each machine belongs to one user. A row of
   a machine that was removed has no person. Only an admin sees it.
 
@@ -275,6 +302,8 @@ machines' copies of one node add up, as each banked its own turns.
 
 - `reports/value` (#2351) with a range and a scope: Reports ▸ Delivery, Forecast and Estimates (`ReportValue`), with
   `forecastScore` and `openEpics` (#4528), and `delivery` (#4555): a `ReportDelivery` a repo.
+- `reports/costCentres` and `reports/setCostCentres` (#5520): the organisation's cost
+  centres and their dated rules. Admins only.
 - `reports/views`, `reports/saveView` (a view with no `id` is new) and `reports/deleteView`
   (#2019): the caller's saved views.
 
