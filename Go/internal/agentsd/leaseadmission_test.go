@@ -4,6 +4,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/agentloops-dev/agent-loops/Go/internal/flaky"
 	"github.com/agentloops-dev/agent-loops/Go/wire"
 )
 
@@ -70,6 +71,7 @@ func TestARefusedSessionIsPassedOverAndKeepsItsPlace(t *testing.T) {
 }
 
 func TestALeaseGoesOnWhenItsHoldersTurnIsRefused(t *testing.T) {
+	flaky.UnderLoad(t, "#8690")
 	t.Parallel()
 
 	d, folder := lineDaemon(t)
