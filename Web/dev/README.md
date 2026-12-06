@@ -9,14 +9,16 @@ the catalog, add its sample to `Web/dev/samples.tsx`. The gallery uses the
 app stylesheet and the app components. Its development server stays on
 loopback, and the production build does not include the gallery.
 
-The web test suite uses Docker to run the pinned Chromium image. To compare
+The web test suite uses Docker to run the pinned Chromium image. Each renderer architecture has its own
+references because some controls draw slightly differently. To compare
 the gallery pictures on their own, build the app and run this from `Web`.
 
 ```sh
 node --test test/gallery.test.mjs
 ```
 
-If the comparison fails, look at the new pictures in
+On CI, download the `web-gallery-actual` artifact when the comparison fails.
+On a local run, look at the new pictures in
 `Web/node_modules/.cache/gallery-actual`. To update the references after an
 intended change, run this from `Web`.
 

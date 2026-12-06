@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
-import { mkdir, mkdtemp, rename, rm } from "node:fs/promises";
+import { mkdir, mkdtemp, readdir, rename, rm } from "node:fs/promises";
 import { basename, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { test } from "node:test";
@@ -9,7 +9,7 @@ import { buildGallery } from "../dev/build-gallery.mjs";
 const web = fileURLToPath(new URL("../", import.meta.url));
 const image = "mcr.microsoft.com/playwright:v1.60.0-noble@sha256:9bd26ad900bb5e0f4dee75839e957a89ae89c2b7ab1e76050e559790e946b948";
 
-test("the web gallery matches the light and dark reference pictures", async () => {
+test("the web gallery matches the light and dark reference pictures", { timeout: 150_000 }, async () => {
   const cache = join(web, "node_modules/.cache");
   await mkdir(cache, { recursive: true });
   const out = await mkdtemp(join(cache, "gallery-"));
@@ -31,9 +31,12 @@ test("the web gallery matches the light and dark reference pictures", async () =
     }
     assert.equal(result.status, 0, result.stdout + result.stderr);
     if (update) {
-      const snapshots = join(web, "test/Gallery/Snapshots");
+      const actual = join(out, "actual");
+      const [architecture] = await readdir(actual);
+      assert(architecture, "No pictures were captured");
+      const snapshots = join(web, "test/Gallery/Snapshots", architecture);
       await rm(snapshots, { recursive: true, force: true });
-      await rename(join(out, "actual"), snapshots);
+      await rename(join(actual, architecture), snapshots);
     }
   } catch (error) {
     const actual = join(out, "actual");

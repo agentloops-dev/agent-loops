@@ -6,8 +6,9 @@ import { launch } from "../walk/cdp.mjs";
 
 const update = process.argv.includes("--update");
 const gallery = "/gallery";
-const snapshots = "/web/test/Gallery/Snapshots";
-const actual = join(gallery, "actual");
+const architecture = process.arch === "x64" ? "amd64" : process.arch;
+const snapshots = join("/web/test/Gallery/Snapshots", architecture);
+const actual = join(gallery, "actual", architecture);
 const browsers = await readdir("/ms-playwright");
 const chromium = browsers.find((name) => /^chromium-\d+$/.test(name));
 assert(chromium, "The image must contain Chromium");
@@ -19,7 +20,7 @@ const chrome = await launch({
   args: ["--no-sandbox", "--disable-dev-shm-usage", "--disable-gpu", "--force-color-profile=srgb"],
 });
 try {
-  await mkdir(actual);
+  await mkdir(actual, { recursive: true });
   const page = await chrome.page(undefined, { width: 1120, height: 800 });
   await page.cdp("Emulation.setDeviceMetricsOverride", { width: 1120, height: 800, deviceScaleFactor: 1, mobile: false });
   await page.cdp("Emulation.setTimezoneOverride", { timezoneId: "UTC" });
@@ -86,7 +87,7 @@ try {
     });
     const extra = stored.filter(file => !files.includes(file));
     assert(changed.length === 0 && extra.length === 0, [
-      `Changed or missing pictures: ${changed.join(", ")}`,
+      `Changed or missing ${architecture} pictures: ${changed.join(", ")}`,
       `Unused pictures: ${extra.join(", ")}`,
       "Review Web/node_modules/.cache/gallery-actual. To accept changes, run UPDATE_GALLERY=1 node --test test/gallery.test.mjs from Web.",
     ].join("\n"));
