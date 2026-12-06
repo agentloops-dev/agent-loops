@@ -109,9 +109,10 @@ export function MachinePage({ store, host }: { store: Store; host: string }) {
     <>
       <div class="setting">
         {/* While it sets itself up, the chip (#5354): Setting up · 7 of 8, Set-up failed, Ready · 3 min 42 s. */}
-        {setup && !foldedLine(setup)
-          ? <span class={failedStep(setup) ? "failure" : "quiet"}>{setupChip(setup)}</span>
-          : <span>{answers ? "Online" : <span class="failure">Offline</span>}</span>}
+        {!online ? <span class="failure">Offline</span>
+          : setup && !foldedLine(setup)
+            ? <span class={failedStep(setup) ? "failure" : "quiet"}>{setupChip(setup)}</span>
+            : <span>Online</span>}
         <button type="button" title={`${name}’s sleep, backups and desktop control, in Settings`}
           onClick={() => { chooseSettingsMachine(host); go({ nav: "settings" }); }}>Settings…</button>
       </div>
