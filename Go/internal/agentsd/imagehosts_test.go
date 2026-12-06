@@ -585,6 +585,8 @@ func (w *slowImageWeb) RoundTrip(req *http.Request) (*http.Response, error) {
 // waitForGate looks at the gate each millisecond until it is true or ctx ends. Nothing tells a
 // host's places when a read asks for one, so the test looks.
 func (w *slowImageWeb) waitForGate(ctx context.Context) error {
+	tick := time.NewTicker(time.Millisecond)
+	defer tick.Stop()
 	for {
 		w.mu.Lock()
 		if w.gate == nil || w.opened || w.gate() {
@@ -596,7 +598,7 @@ func (w *slowImageWeb) waitForGate(ctx context.Context) error {
 		select {
 		case <-ctx.Done():
 			return ctx.Err()
-		case <-time.After(time.Millisecond):
+		case <-tick.C:
 		}
 	}
 }
