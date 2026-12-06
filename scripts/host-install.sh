@@ -179,14 +179,14 @@ ln -sfn "agentsd-$sha" "$d/bin/current"
 done
 
 # The toolsets the control plane carries (#1312): the Go host installs Claude from them by
-# itself, and Codex and OpenCode when asked or at a session's first use (#8123), into
-# ~/.agents-server/tools. OpenCode's is an archive's manifest alone.
+# itself, and Codex, OpenCode and Antigravity when asked or at a session's first use (#8123,
+# #8306), into ~/.agents-server/tools. OpenCode's and Antigravity's are an archive's manifest alone.
 offered=
-[ -n "$noruntimes" ] || for runtime in claude codex opencode; do
+[ -n "$noruntimes" ] || for runtime in claude codex opencode antigravity; do
     mkdir -p "$tmp/toolsets/$runtime"
     ok=1
     files="manifest.json package.json package-lock.json"
-    [ "$runtime" = opencode ] && files=manifest.json
+    case $runtime in opencode|antigravity) files=manifest.json ;; esac
     for file in $files; do
         fetch "/v1/toolsets/$runtime/$file" "$tmp/toolsets/$runtime/$file" 2>/dev/null || { ok=0; break; }
     done
