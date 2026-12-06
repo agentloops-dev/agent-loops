@@ -10,6 +10,7 @@ import (
 
 	"github.com/agentloops-dev/agent-loops/Go/internal/chargetransfer"
 	"github.com/agentloops-dev/agent-loops/Go/internal/controllink"
+	"github.com/agentloops-dev/agent-loops/Go/internal/controlplane/providers"
 	"github.com/agentloops-dev/agent-loops/Go/internal/controlplane/store"
 	"github.com/agentloops-dev/agent-loops/Go/wire"
 )
@@ -75,5 +76,69 @@ func TestReadAPIChargesKeepAllocationAndSplitSeatCost(t *testing.T) {
 	call(t, admin, "", "readApi/revoke", wire.ReadTokenRevoke{ID: token.Token.ID})
 	if code, _ := readReports(t, p, token.Value, "?"+q.Encode()); code != http.StatusUnauthorized {
 		t.Fatalf("revoked token got HTTP %d", code)
+	}
+}
+
+// A machine's compute hour is exported beside the AI spend of the same hour, as its own
+// work and idle lines, and adds nothing to the AI line (#8671).
+func TestReadAPIChargesGiveComputeBesideAIOnce(t *testing.T) {
+	t.Parallel()
+	p := startPlane(t, store.NewMemory(), controllink.NewPrivateKey())
+	box := p.host("DEVBOX")
+	_, admin := p.client("Owner's window")
+	ctx := t.Context()
+	var project wire.Project
+	must(t, json.Unmarshal(call(t, admin, "", "projects/set", wire.ProjectSet{Name: "Example"}), &project))
+	var token wire.ReadTokenMade
+	must(t, json.Unmarshal(call(t, admin, "", "readApi/make", wire.ReadTokenMake{Name: "OpenCost"}), &token))
+
+	now := time.Now().UTC()
+	hour := now.Truncate(time.Hour).Add(-time.Hour)
+	at := hour.Format(usageHourLayout)
+	priced := []providers.PricedMachine{{Provider: "do", Workspace: "123", Host: box.member.Host, Price: dropletPrice}}
+	must(t, p.s.meterCompute(ctx, at, priced, now))
+	feature, epic := "feature:cost", "github:issue:example/repo#12"
+	work := wire.UsageRollupRow{Folder: "agents", Runtime: "claude", Cost: map[string]float64{"USD": 2}, Turns: 1, WorkingSeconds: 1800,
+		Charge: &wire.ChargeWork{Project: project.ID, Feature: &feature, Epic: &epic, Method: wire.ChargeMethodDirect}}
+	params, _ := json.Marshal(wire.UsageRollup{Hours: []wire.UsageRollupPeriod{{At: at, Rows: []wire.UsageRollupRow{work}}}})
+	if _, err := p.s.methods.HostSaid(box.member.Host, "usage/rollup", params); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := p.s.splitComputeHour(ctx, at, now); err != nil {
+		t.Fatal(err)
+	}
+
+	q := url.Values{"report": {"charges"}, "resolution": {"hour"}, "currency": {"USD"},
+		"start": {hour.Format(time.RFC3339)}, "end": {hour.Add(time.Hour).Format(time.RFC3339)}}
+	code, body := readReports(t, p, token.Value, "?"+q.Encode())
+	var report chargetransfer.Report
+	if code != http.StatusOK || json.Unmarshal([]byte(body), &report) != nil || len(report.Charges) != 3 {
+		t.Fatalf("%d %s", code, body)
+	}
+	total := 0.0
+	for _, line := range report.Charges {
+		total += line.EffectiveCost
+		switch line.Kind + "/" + line.Basis {
+		case "ai/reported":
+			if line.EffectiveCost != 2 {
+				t.Errorf("the AI line counts compute: %+v", line)
+			}
+		case "compute/list-price":
+			if !near(line.EffectiveCost, 0.018) || line.BilledCost != 0 || line.Service != "compute" ||
+				line.Tags["x_Project"] != project.ID || line.Tags["x_Feature"] != feature || line.Tags["x_Epic"] != epic ||
+				line.Tags["AllocatedMethodId"] != string(wire.ChargeMethodDirect) {
+				t.Errorf("compute work %+v", line)
+			}
+		case "compute/idle":
+			if !near(line.EffectiveCost, 0.018) || line.Tags["x_Project"] != project.ID || line.Tags["x_Epic"] != "" ||
+				line.Tags["AllocatedMethodId"] != string(wire.ChargeMethodIdle) {
+				t.Errorf("compute idle %+v", line)
+			}
+		default:
+			t.Errorf("unexpected charge: %+v", line)
+		}
+	}
+	if !near(total, 2.036) {
+		t.Errorf("total %v, want 2.036", total)
 	}
 }
