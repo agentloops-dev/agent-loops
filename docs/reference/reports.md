@@ -78,6 +78,11 @@ Reports is one of the control plane's three apps on the web page, beside Workspa
   admin, and only their centres' to a holder; Me shows none. The control plane adds them up
   (`UsageReport.budgets`; `budgetUSD` and `monthSpentUSD` stay for a client before #5522, #2057).
   A centre's budget counts its direct spend, not its part of shared overhead.
+- **Notices (#5523):** at a budget's warning and at 100%, the people who work on what it covers get
+  a notice on every client with the percent used, the amount and currency, when it starts again
+  and its holder (the budget's own, else its cost centre's holders). At a Stop budget the prompt
+  bar says why it refuses a new turn and who holds the budget; New Session says the chosen
+  project's budget in one line. `docs/explanation/organisation-policy.md` says how they travel.
 
 There is no group lens (#5278): Reports adds up Me and the organisation only. A saved view of a
 group opens as Me and says so.

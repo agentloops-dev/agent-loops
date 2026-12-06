@@ -87,6 +87,15 @@ Policy (#5522). A **Stop** one, once reached, travels the same road (`machine/us
 period ends, and lets a running turn finish. The control plane counts at most once a minute, from
 the spend machines send each hour, so a turn can run past a budget by what was spent since.
 
+Every budget at a warning (80% unless it says otherwise) or reached goes the same road too
+(`machine/user` `budgetNotices`, #5523), with what it covers of the person's turns, the words of its
+notice and its holder's name. A machine posts it once a crossing (80%, then 100%) as a notice, as a
+full disk's notice: no chat, not taken from the person's notice bucket, and withdrawn when the
+budget is raised or its period ends. It posts it only when the person works there on what it
+covers: every turn, their turns in no project, or a project one of its folders is in. The clients
+read the same list from `cost/state`: the prompt bar says why a Stop budget refuses the session's
+next turn and who holds the budget, and New Session says the chosen project's budget in one line.
+
 While a budget is set, a runtime that reports neither a cost nor tokens (Cursor,
 Antigravity, Grok) is refused, because the organisation cannot measure its use. An admin
 can allow one by name in `allowUnmetered`.

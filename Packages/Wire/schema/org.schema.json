@@ -711,6 +711,67 @@
       ],
       "additionalProperties": false
     },
+    "BudgetNotice": {
+      "type": "object",
+      "description": "A budget at a warning or reached (#5523), sent with machine/user to the machines of the people who work on what it covers, and kept in cost/state for the clients: the machine posts it once as a notice, the prompt bar says it when it stops a turn, and New Session says it for the chosen project.",
+      "properties": {
+        "budget": {
+          "type": "string",
+          "description": "The budget's id."
+        },
+        "state": {
+          "$ref": "reports.schema.json#/definitions/BudgetState"
+        },
+        "percent": {
+          "type": "integer",
+          "description": "How much of the budget is used, in whole percent, at most 999."
+        },
+        "words": {
+          "type": "string",
+          "description": "The notice, for the person: the budget, the percent used, its amount and currency, when it starts again, and its holder."
+        },
+        "line": {
+          "type": "string",
+          "description": "The short line New Session shows: the percent used, the amount and when it starts again."
+        },
+        "until": {
+          "$ref": "core.schema.json#/definitions/WireDate",
+          "description": "When the period ends and the count starts again."
+        },
+        "stopped": {
+          "type": "boolean",
+          "description": "A Stop budget that is reached: no new turn of what it covers starts until then."
+        },
+        "holder": {
+          "type": "string",
+          "description": "The name of the person who holds the budget, when it has one."
+        },
+        "all": {
+          "type": "boolean",
+          "description": "Every turn: the organisation's budget."
+        },
+        "projects": {
+          "type": "array",
+          "description": "The projects it covers that this person works on, by id.",
+          "items": {
+            "type": "string"
+          }
+        },
+        "noProject": {
+          "type": "boolean",
+          "description": "The turns in a folder of no project."
+        }
+      },
+      "required": [
+        "budget",
+        "state",
+        "percent",
+        "words",
+        "line",
+        "until"
+      ],
+      "additionalProperties": false
+    },
     "BudgetStop": {
       "type": "object",
       "description": "A Stop budget that is reached (#5522), sent with machine/user: until when this machine starts no new turn of what it covers. A turn already running finishes.",
@@ -3459,6 +3520,13 @@
           "description": "The Stop budgets that are reached (#5522): this machine starts no new turn of what each covers until its until.",
           "items": {
             "$ref": "#/definitions/BudgetStop"
+          }
+        },
+        "budgetNotices": {
+          "type": "array",
+          "description": "The budgets at a warning or reached that cover a project this person works on, or every turn (#5523).",
+          "items": {
+            "$ref": "#/definitions/BudgetNotice"
           }
         },
         "bots": {

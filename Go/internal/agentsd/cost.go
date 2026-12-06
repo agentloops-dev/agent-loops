@@ -320,6 +320,8 @@ func (d *Daemon) costStateLocked() wire.CostState {
 			st.SetBy = setBy(orgLayerRef(p), "budgets", budgetWords(*org))
 		}
 	}
+	// The budgets at a warning or reached that cover the person's work (#5523).
+	st.Budgets = d.budgetNotices(time.Now())
 	var notes []string
 	for _, n := range []string{d.spendNote} {
 		if n != "" {

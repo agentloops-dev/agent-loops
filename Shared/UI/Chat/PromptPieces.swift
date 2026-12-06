@@ -85,9 +85,11 @@ struct CostLimitStrip: View {
     let goOn: () -> Void
     var raise: (() -> Void)?
 
-    /// Whether the agent, or the day, is at its limit.
+    /// Whether the agent, or the day, is at its limit, or a Stop budget refuses its next turn
+    /// (#5523).
     static func isShown(agent: Agent, limits: CostLimits, costState: DaemonAPI.CostState?) -> Bool {
         agent.isAtCostLimit(under: limits) || costState?.dayLimitReached == true
+            || costState?.budgetStopping(project: agent.project) != nil
     }
 
     var body: some View {
@@ -107,6 +109,11 @@ struct CostLimitStrip: View {
                       ? CostLimitWords.dayTokens : CostLimitWords.daySpending,
                   detail: CostLimitWords.dayDetail(raisesHere: raise != nil),
                   primary: raiseButton)
+        } else if let budget = costState?.budgetStopping(project: agent.project) {
+            // A Stop budget (#5523): why no new turn starts, and who holds the budget. Only its
+            // holder or an admin raises it, so the strip has no button.
+            PaneBanner(tone: .failure, symbol: "dollarsign.circle", line: CostLimitWords.budgetStopped,
+                       detail: budget.words)
         }
     }
 }
@@ -119,6 +126,8 @@ enum CostLimitWords {
     static let raiseHelp = "Opens Settings ▸ Agents ▸ Policy, where the limits are."
     static let dayTokens = "The day's token limit has been reached"
     static let daySpending = "The day's spending limit has been reached"
+    /// A Stop budget refuses a new turn (#5523); its words say which, and who holds it.
+    static let budgetStopped = "A budget stops new turns"
     /// Where a client with no limits page of its own says they are changed.
     static let raiseOnTheMac = "Change the limit in Settings on your Mac."
 

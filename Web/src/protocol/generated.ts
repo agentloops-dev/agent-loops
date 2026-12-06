@@ -2348,6 +2348,39 @@ export type BudgetMode =
   | "warn"
   | "stop";
 
+/**
+ * A budget at a warning or reached (#5523), sent with machine/user to the machines of the people
+ * who work on what it covers, and kept in cost/state for the clients: the machine posts it once as
+ * a notice, the prompt bar says it when it stops a turn, and New Session says it for the chosen
+ * project.
+ */
+export interface BudgetNotice {
+  /** The budget's id. */
+  budget: string;
+  state: BudgetState;
+  /** How much of the budget is used, in whole percent, at most 999. */
+  percent: number;
+  /**
+   * The notice, for the person: the budget, the percent used, its amount and currency, when it
+   * starts again, and its holder.
+   */
+  words: string;
+  /** The short line New Session shows: the percent used, the amount and when it starts again. */
+  line: string;
+  /** When the period ends and the count starts again. */
+  until: WireDate;
+  /** A Stop budget that is reached: no new turn of what it covers starts until then. */
+  stopped?: boolean;
+  /** The name of the person who holds the budget, when it has one. */
+  holder?: string;
+  /** Every turn: the organisation's budget. */
+  all?: boolean;
+  /** The projects it covers that this person works on, by id. */
+  projects?: string[];
+  /** The turns in a folder of no project. */
+  noProject?: boolean;
+}
+
 /** A UTC day or a UTC calendar month. */
 export type BudgetPeriod =
   | "day"
@@ -4782,6 +4815,11 @@ export interface CostState {
    * today (#998).
    */
   setBy?: PolicySetBy;
+  /**
+   * The budgets at a warning or reached that cover this person's work, as the control plane last
+   * said (#5523).
+   */
+  budgets?: BudgetNotice[];
 }
 
 /**
@@ -10955,6 +10993,11 @@ export interface MachineUser {
    * until its until.
    */
   budgetStops?: BudgetStop[];
+  /**
+   * The budgets at a warning or reached that cover a project this person works on, or every turn
+   * (#5523).
+   */
+  budgetNotices?: BudgetNotice[];
   /**
    * For a person: the names of the bots in their groups (#2027). A runs-on: workflow that names one
    * is heard here, once approved here, and its matches are sent to the control plane, never run
@@ -21222,6 +21265,7 @@ export const Shapes: Record<string, { required: readonly string[]; optional: rea
   BrowserWindowRequest: { required: ["agent", "show"], optional: [] },
   BrowserWindowResult: { required: ["shown"], optional: ["window", "pid"] },
   Budget: { required: ["id", "scope", "amount", "currency", "period", "mode"], optional: ["of", "warnAt", "holder"] },
+  BudgetNotice: { required: ["budget", "state", "percent", "words", "line", "until"], optional: ["stopped", "holder", "all", "projects", "noProject"] },
   BudgetRaise: { required: ["user", "day", "by"], optional: ["daily", "dailyTokens", "request"] },
   BudgetRequest: { required: ["id", "user", "userName", "day", "at", "state"], optional: ["why", "daily", "dailyTokens", "decidedBy", "decidedAt"] },
   BudgetRequestList: { required: ["requests"], optional: [] },
@@ -21387,7 +21431,7 @@ export const Shapes: Record<string, { required: readonly string[]; optional: rea
   CostCentreRule: { required: ["from", "match", "value", "centre"], optional: [] },
   CostCentres: { required: ["centres", "rules"], optional: [] },
   CostLimits: { required: [], optional: ["perAgent", "daily", "perAgentTokens", "dailyTokens"] },
-  CostState: { required: ["limits", "today", "day", "tokensToday"], optional: ["note", "organisation", "setBy"] },
+  CostState: { required: ["limits", "today", "day", "tokensToday"], optional: ["note", "organisation", "setBy", "budgets"] },
   CycleTimeBucket: { required: ["samples", "noStart"], optional: [] },
   CycleTimeHistory: { required: ["hours", "days", "now"], optional: ["timeZone"] },
   CycleTimeSample: { required: ["cycle", "level", "repo"], optional: ["coding", "pr"] },
@@ -21867,7 +21911,7 @@ export const Shapes: Record<string, { required: readonly string[]; optional: rea
   MachineUpdate: { required: ["host", "destination"], optional: ["key", "trust"] },
   MachineUsage: { required: ["cpuPercent", "cpuCount", "memoryUsed", "memoryTotal"], optional: ["loadPerCore", "loadPerCore5", "memoryPressure", "swapUsedPercent", "capacity"] },
   MachineUsageState: { required: ["machine", "disks"], optional: [] },
-  MachineUser: { required: ["user", "kind", "name", "labels"], optional: ["capReachedUntil", "budgetStops", "bots"] },
+  MachineUser: { required: ["user", "kind", "name", "labels"], optional: ["capReachedUntil", "budgetStops", "budgetNotices", "bots"] },
   MachineUserSettings: { required: ["user", "settings", "secrets"], optional: ["waiting", "offersWaiting"] },
   MachineVersions: { required: ["host", "version", "deploys"], optional: ["firstSeen", "seen", "previous"] },
   MachineWorkspace: { required: ["provider", "providerName", "workspace", "workspaceName", "workspaceState", "canStart", "canStop", "startWhenUsed", "current"], optional: ["hostState", "phase", "since", "problem", "stoppedBy", "stopWhenIdleMinutes", "cost", "idleTimeoutMinutes", "startForSchedules", "tellsSchedule", "nextWorkflow", "nextWorkflowAt", "wakeAt"] },
