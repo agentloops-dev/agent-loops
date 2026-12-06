@@ -347,8 +347,12 @@ func (f *fakeRuntime) ResumeSession(_ context.Context, r sdk.ResumeSessionReques
 	return out, nil
 }
 
+// heldCommands holds back a fake runtime's commands: AGENTS_FAKE_COMMANDS_AFTER names a
+// channel here, and the commands come once it is closed (#8685).
+var heldCommands sync.Map
+
 // NewSession in a folder called offers offers a model, and a command a moment after (once
-// AGENTS_FAKE_COMMANDS_AFTER is a file, when it is set); in
+// the channel AGENTS_FAKE_COMMANDS_AFTER names is closed, when it is set); in
 // one called signedout it wants a sign-in, as Cursor and Antigravity do (#1430).
 func (f *fakeRuntime) NewSession(_ context.Context, r sdk.NewSessionRequest) (sdk.NewSessionResponse, error) {
 	var out sdk.NewSessionResponse
@@ -379,9 +383,9 @@ func (f *fakeRuntime) NewSession(_ context.Context, r sdk.NewSessionRequest) (sd
 	go func() {
 		<-f.ready
 		time.Sleep(50 * time.Millisecond)
-		// A slow runtime: its commands come only once the test has made this file (#8685).
-		for i := 0; after != "" && !fileExists(after) && i < 6000; i++ {
-			time.Sleep(10 * time.Millisecond)
+		// A slow runtime: its commands come only once the test lets them go (#8685).
+		if held, ok := heldCommands.Load(after); ok {
+			<-held.(chan struct{})
 		}
 		var u sdk.SessionUpdate
 		if err := json.Unmarshal([]byte(`{"sessionUpdate":"available_commands_update","availableCommands":[{"name":"review","description":"Review the change"}]}`), &u); err != nil {

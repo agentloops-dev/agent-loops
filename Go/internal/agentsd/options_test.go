@@ -5,6 +5,7 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+	"sync"
 	"testing"
 
 	"github.com/agentloops-dev/agent-loops/Go/wire"
@@ -71,8 +72,11 @@ func TestAFormHearsASlowRuntimesCommands(t *testing.T) {
 	t.Parallel()
 
 	fakeRuntimes(t)
-	said := filepath.Join(t.TempDir(), "say commands")
-	testHooksOf(t).change(func(h *testHooks) { h.opts.runtimeEnv = append(h.opts.runtimeEnv, "AGENTS_FAKE_COMMANDS_AFTER="+said) })
+	say := make(chan struct{})
+	var said sync.Once
+	heldCommands.Store(t.Name(), say)
+	t.Cleanup(func() { said.Do(func() { close(say) }); heldCommands.Delete(t.Name()) })
+	testHooksOf(t).change(func(h *testHooks) { h.opts.runtimeEnv = append(h.opts.runtimeEnv, "AGENTS_FAKE_COMMANDS_AFTER="+t.Name()) })
 	d, c := start(t, t.TempDir())
 	defer d.Shutdown()
 	dir := filepath.Join(t.TempDir(), "offers")
@@ -82,7 +86,7 @@ func TestAFormHearsASlowRuntimesCommands(t *testing.T) {
 	if got.DraftID == "" || len(got.Options) != 2 || len(got.Commands) != 0 {
 		t.Fatalf("%+v", got)
 	}
-	must(t, os.WriteFile(said, nil, 0o600))
+	said.Do(func() { close(say) })
 	var n wire.DraftOptionsNotification
 	c.until(t, "the late commands", func(m string, p json.RawMessage) bool {
 		return m == "agents/draftOptions" && json.Unmarshal(p, &n) == nil && n.DraftID == got.DraftID
