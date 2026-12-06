@@ -20553,6 +20553,7 @@ export interface Methods {
   "reports/saveView": { params: ReportView; result: ReportViews };
   "reports/scopes": { params: Empty; result: ReportScopes };
   "reports/sendStoreSizes": { params: ClientStoreSizes; result: Empty };
+  "reports/setCostCentres": { params: CostCentres; result: CostCentres };
   "reports/setPolicy": { params: ReportPolicy; result: ReportPolicy };
   "reports/storeSizes": { params: StoreSizesQuery; result: StoreSizes };
   "reports/usage": { params: ReportQuery; result: UsageReport };

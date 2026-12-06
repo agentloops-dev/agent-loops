@@ -34,7 +34,7 @@ var reportPages = map[wire.ReportPage]bool{wire.ReportPageSpend: true, wire.Repo
 var reportWays = map[string]bool{"person": true, "folder": true, "machine": true, "runtime": true, "workflow": true}
 
 func reportViewWay(page wire.ReportPage, by string) bool {
-	return reportWays[by] || page == wire.ReportPageSpend && slices.Contains([]string{"project", "feature", "epic"}, by)
+	return reportWays[by] || page == wire.ReportPageSpend && slices.Contains([]string{"project", "feature", "epic", "costCentre"}, by)
 }
 
 func reportViewsKey(user string) string { return reportViewsPrefix + strings.ToLower(user) + ".json" }
