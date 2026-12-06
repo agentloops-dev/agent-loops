@@ -25,6 +25,7 @@ requests and cap notices come to them as cards.
 | **Sign-In** | The built-in providers (Apple, Google, GitHub), and your organisation's own (`signIn/orgProviders/list`, #1002): each one's kind, issuer, client ID, who may join, the secret's fingerprint and the redirect URI to copy. Under each, its claimed domains with their TXT records, and its SCIM with the base URL and its tokens. | **Add Provider…** (Okta, Microsoft Entra ID, Google Workspace, Other OIDC), **Check**, **Edit…**, **Replace Secret…**, **Move Up**, **Move Down**, **Turn Off**, **Remove…**; **Claim Domain**, **Check**, **Send people here**, **Require this provider** (with a preview first), **Remove…**; **Turn On SCIM**, the match attribute, **Make Token** (shown once), **Revoke…**. See [Sign in with your organisation](../how-to/sign-in-with-your-organisation.md). |
 | **Live Now** | Every agent that runs now on every machine (`console/live`, #2019): its runtime and workflow, whose machine it is, its state (working, waiting for its person, waiting on others), when it started and its cost so far. The most costly agent comes first. No title and nothing it said. | **Stop** ends one agent (`console/stopAgent`). **Stop All on This Machine…** asks first, then stops each agent on that machine. For an incident, **Stop All Agent Work** in Policy stops everything. |
 | **Report Policy** | The organisation's budget a month (`reports/policy`). | Change them and select **Save** (`reports/setPolicy`). |
+| **Cost Centres** | The organisation's cost centres (`reports/costCentres`, #5521): each one's name, code, holders, rules and spend in the last 30 days, and a **No cost centre** row so the totals add up. Under the open centre, its dated rules. On the web page, at Settings ▸ Cost Centres. | **Add cost centre**, rename it or change its code, add or remove a holder, **Totals only** or **Let holders see each person's spend**, **Remove cost centre** (refused while it has rules), and **Add a rule**, **Edit** or **Remove** a project or person rule (`reports/setCostCentres`). |
 | **Team Workflows** | Each bot (`console/teamWorkflows`): its group, its machines online, its spend today against its cap, the workflows it ran in the last 7 days, and the agents that run on its machines now. | **Stop** an agent that runs on a bot's machine (`bots/stopRun`). |
 | **Catalogue** | **Who Uses What**: each MCP server and skill that machines have from a catalogue, at each version, on how many machines and whose (`governance/usage`, #2019). Each machine sends this list each hour. **Approved**: each approval, for a group or a person (`governance/approvals`). | **Take Back** an approval (`governance/revoke`). |
 | **Requests** | Machines that ask to join, channel identities that ask to be linked (`links/requests`), each bot that stopped at its cap, and people who ask for an MCP server or skill (`governance/requests`). The count beside **Requests** includes them all. | Approve or refuse a join or a link. **Change Cap…** opens the bot's sheet. Approve an MCP server or skill for the person or for a group, or refuse it (`governance/decide`). |
@@ -37,6 +38,13 @@ requests and cap notices come to them as cards.
 - **Edits not saved stay (#2072).** The page says "Not saved" until you select **Save**
   or **Revert**. A person who joins does not reset your edits. The edits stay when you open
   another page and come back. If you close the tab, the browser asks first.
+
+## Cost Centres
+
+- **A rule** says: from this UTC day on, this project's (or person's) spend goes to this centre. A rule pays to a centre or to No cost centre. The first matching rule wins: feature, then project, then person. A feature rule has no screen; one set by the API is shown and kept.
+- **A date in the past** changes the reports from that day. The page says so before you add the rule: "Spend since 1 Oct 2026 moves to Platform in reports. Last month's statement changes only if it is not closed."
+- **Shared cost:** the page says the allocation key. Overhead and idle spend of no centre is spread over the centres by each centre's share of direct spend in the same period; Unassigned spend is never spread.
+- Reports ▸ Spend ▸ Organisation adds up **By ▸ Cost centre**: each centre's Direct, Shared and Total, and No cost centre last.
 
 ## Asking for an MCP server or skill
 

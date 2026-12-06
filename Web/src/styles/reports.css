@@ -126,3 +126,13 @@
 .stores-empty { text-align: center; padding: 48px 20px; border: 1px solid var(--paper-rule); border-radius: var(--radius-card); background: var(--paper-raised); }
 .stores-page .message-banner { margin-left: 0; margin-right: 0; }
 .stores-status { white-space: nowrap; }
+
+/* Settings ▸ Cost Centres (#5521): the centre open below the list, its holders and its rule row. */
+.cost-centres tr.cost-centre-open { background: color-mix(in srgb, var(--accent) 8%, transparent); }
+.cost-centres .cost-centre { margin-top: 16px; }
+.cost-centre-holders { align-items: center; }
+.cost-centre-holders .chip { display: inline-flex; align-items: center; gap: 4px; }
+.cost-centre-rule { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin-top: 8px; }
+.cost-centre-rule p { flex-basis: 100%; margin: 0; }
+.cost-centre-field { display: inline-flex; align-items: center; gap: 6px; }
+.chip .chip-remove { border: none; background: none; box-shadow: none; padding: 0 2px; min-height: 0; font: inherit; color: inherit; cursor: pointer; }

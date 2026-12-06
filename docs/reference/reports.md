@@ -112,6 +112,11 @@ no centre over the centres by their direct spend in the same period. The empty
 key's `shared` is minus what it gave, so `cost` plus `shared` adds up to the same
 total. Unassigned spend is never spread.
 
+On the web page, Spend's Organisation lens adds up **By ▸ Cost centre** (#5521): each
+centre's Direct, Shared and Total, with No cost centre last. A holder who reads no
+centres sees their ids. An admin makes the centres and rules in Settings ▸ Cost Centres
+([the Console](console.md#cost-centres)).
+
 A holder who is not an admin has the organisation's scope in `reports/scopes`
 (`holderOf` names the centres). In `reports/usage`, `reports/export` and the Read
 API it keeps only the shares of the holder's centres, with no Unassigned and no

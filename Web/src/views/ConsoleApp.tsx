@@ -1,5 +1,5 @@
 // The pages that were the Console's (#1804), each in its section since #2141 (model/nav.ts): People,
-// Machines, Projects, Sign-In, Live Now, Policy, Model Access, Report Policy, Requests, Team Workflows,
+// Machines, Projects, Sign-In, Live Now, Policy, Model Access, Report Policy, Cost Centres, Requests, Team Workflows,
 // Catalogue, Read API and Audit. They are the admins'; a member who opens one sees why not. The
 // control plane checks each call's role itself; the page only leaves out what would be refused.
 import { useEffect } from "preact/hooks";
@@ -18,6 +18,7 @@ import { DataTable } from "./DataTable";
 import { BotsSection, PeopleSection } from "./People";
 import { GroupsSection } from "./Groups";
 import { ReportPolicyPage } from "./ConsolePolicy";
+import { CostCentresPage } from "./ConsoleCostCentres";
 import { ArtifactPolicyPage } from "./ConsoleArtifactPolicy";
 import { OrgPolicyPage } from "./ConsoleOrgPolicy";
 import { ModelAccessPage } from "./ConsoleModelAccess";
@@ -48,6 +49,7 @@ export function ConsoleSection({ store, id, down }: { store: Store; id: string; 
     case "artifactPolicy": return <ArtifactPolicyPage store={store} down={down} />;
     case "modelAccess": return <ModelAccessPage store={store} down={down} />;
     case "reportPolicy": return <ReportPolicyPage store={store} down={down} />;
+    case "costCentres": return <CostCentresPage store={store} down={down} />;
     case "requests": return <RequestsPage store={store} down={down} />;
     case "workflows": return <TeamWorkflowsPage store={store} down={down} />;
     case "catalogue": return <CataloguePage store={store} down={down} />;
