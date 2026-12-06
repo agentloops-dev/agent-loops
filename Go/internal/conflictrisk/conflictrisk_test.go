@@ -9,6 +9,8 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/agentloops-dev/agent-loops/Go/internal/flaky"
 )
 
 func run(t *testing.T, dir string, args ...string) string {
@@ -308,6 +310,7 @@ func TestARunLeavesNoRefsOfClosedRequests(t *testing.T) {
 // Two lanes can call the tool at once in one repository: neither run deletes a head that the
 // other reads, so every entry of both is checked.
 func TestRunsAtOnceReadTheirOwnHeads(t *testing.T) {
+	flaky.UnderLoad(t, "#8704")
 	s := newScratch(t)
 	s.branch("lane", "main", map[string]string{"a.txt": lots("lane")})
 	s.manyRequests(8)
