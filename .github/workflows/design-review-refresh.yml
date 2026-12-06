@@ -1,0 +1,81 @@
+# Refresh the original CI check suite. A second run with its own required jobs leaves
+# GitHub looking at both suites, so a green review run cannot clear the original failure.
+name: design-review-refresh
+
+on:
+  workflow_call:
+    inputs:
+      review_run:
+        type: string
+        required: true
+      head_sha:
+        type: string
+        required: true
+      head_branch:
+        type: string
+        required: true
+      head_repo:
+        type: string
+        required: true
+  workflow_run:
+    workflows: [design-review-event]
+    types: [completed]
+
+permissions: {}
+
+concurrency:
+  group: design-review-refresh-${{ inputs.head_sha || github.event.workflow_run.head_sha }}-${{ inputs.review_run || github.event.workflow_run.display_title }}
+  cancel-in-progress: true
+
+jobs:
+  refresh:
+    if: >-
+      inputs.review_run != '' ||
+      (github.event.workflow_run.event == 'pull_request_review' &&
+      github.event.workflow_run.head_repository.full_name != github.repository &&
+      github.event.workflow_run.conclusion == 'success' &&
+      startsWith(github.event.workflow_run.display_title, 'Design review PR '))
+    runs-on: ubuntu-latest
+    timeout-minutes: 35
+    permissions:
+      actions: write
+      pull-requests: read
+    steps:
+      # For forks this runs from the default branch. It never checks out the review's
+      # head. The rerun uses the original CI run's permissions.
+      - name: Refresh the original design review job
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REVIEW_RUN: ${{ inputs.review_run || github.event.workflow_run.display_title }}
+          HEAD_SHA: ${{ inputs.head_sha || github.event.workflow_run.head_sha }}
+          HEAD_BRANCH: ${{ inputs.head_branch || github.event.workflow_run.head_branch }}
+          HEAD_REPO: ${{ inputs.head_repo || github.event.workflow_run.head_repository.full_name }}
+        run: |
+          set -euo pipefail
+
+          [[ "$REVIEW_RUN" =~ ^Design\ review\ PR\ ([0-9]+)$ ]] || exit 1
+          pr=${BASH_REMATCH[1]}
+          pulls="repos/$GITHUB_REPOSITORY/pulls"
+          current=$(gh api "$pulls/$pr" --jq '[.state, .head.sha, .head.repo.full_name, .head.ref] | @tsv')
+          [[ "$current" == "$(printf 'open\t%s\t%s\t%s' "$HEAD_SHA" "$HEAD_REPO" "$HEAD_BRANCH")" ]] || exit 0
+
+          run=$(gh run list --repo "$GITHUB_REPOSITORY" --workflow ci.yml --event pull_request \
+            --branch "$HEAD_BRANCH" --commit "$HEAD_SHA" --limit 1 --json databaseId --jq '.[0].databaseId // empty')
+          if [[ -z "$run" ]]; then
+            echo "::error::The pull request's CI run was not found."
+            exit 1
+          fi
+
+          while [[ "$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$run" --jq '.status')" != completed ]]; do
+            sleep 15
+          done
+          [[ "$(gh api "$pulls/$pr" --jq '[.state, .head.sha] | @tsv')" == "$(printf 'open\t%s' "$HEAD_SHA")" ]] || exit 0
+
+          job=$(gh api --paginate "repos/$GITHUB_REPOSITORY/actions/runs/$run/jobs?per_page=100" \
+            --jq '.jobs[] | select(.name == "design-review" and .conclusion != "skipped") | .id')
+          if [[ ! "$job" =~ ^[0-9]+$ ]]; then
+            echo "::error::The CI run has no design-review job."
+            exit 1
+          fi
+          gh api --method POST "repos/$GITHUB_REPOSITORY/actions/jobs/$job/rerun"

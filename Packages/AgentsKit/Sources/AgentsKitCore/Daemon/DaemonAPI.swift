@@ -467,6 +467,8 @@ public enum DaemonAPI {
         public static let costState = "cost/state"
         /// What the work used by hour and by day, per runtime (#823). No params.
         public static let usageHistory = "usage/history"
+        public static let usageSpend = "usage/spend"
+        public static let agentsCharge = "agents/charge"
         /// Where the time of running chats went by hour and by day, per runtime (#852).
         /// No params.
         public static let timeHistory = "time/history"

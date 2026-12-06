@@ -453,8 +453,20 @@ struct RemoteView: View {
         case .achievements: RemoteAchievementsPage().paperGround()
         case .velocity: RemoteVelocityPage().paperGround()
         case .cycletime: RemoteCycleTimePage().paperGround()
+        case .spending:
+            ScrollView {
+                UsageChartsSection(metric: .cost, load: { await model.usageHistory() }, refresh: model.work.costStateReadAt,
+                                   loadSpend: { await model.usageSpend($0) },
+                                   projectName: { model.projectNames.name(of: $0) ?? $0 })
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .padding(16)
+            }
+            .staleBanner()
+            .paperGround()
+            .navigationTitle("Cost")
+            .toolbarTitleDisplayMode(.inline)
         case .work: WorkView(model: model).staleBanner().paperGround()
-        // Cost, Tokens, Time and connectors are Mac + web (#2798): nothing opens them here.
+        // Tokens, Time and connectors are Mac + web (#2798): nothing opens them here.
         default: NothingPickedPage()
         }
     }

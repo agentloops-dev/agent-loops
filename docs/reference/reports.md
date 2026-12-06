@@ -70,9 +70,14 @@ Reports is one of the control plane's three apps on the web page, beside Workspa
 
 - **Me:** your own machines, as the Cost page's Reports pane on all three clients.
 - **The organisation:** everyone, for an admin only.
-- **A budget:** when the scope has one (Console ▸ Report Policy), the page shows the spend
-  of this calendar month (UTC) against it, with a forecast to the end of the month. The
-  control plane adds up the month (`monthSpentUSD`, #2057).
+- **Budgets (#5522):** the lens's budgets from Console ▸ Report Policy, each with what its scope
+  spent in its day or calendar month (UTC), Warn only or Stop, and where it is: a warning at 80%,
+  reached at 100%, and for a Stop budget "New turns stopped until …". A month's budget in US dollars
+  under its first warning has a forecast to the end of the month. A project's lens shows the
+  project's budgets; the organisation's lens shows the organisation's and every cost centre's to an
+  admin, and only their centres' to a holder; Me shows none. The control plane adds them up
+  (`UsageReport.budgets`; `budgetUSD` and `monthSpentUSD` stay for a client before #5522, #2057).
+  A centre's budget counts its direct spend, not its part of shared overhead.
 
 There is no group lens (#5278): Reports adds up Me and the organisation only. A saved view of a
 group opens as Me and says so.
@@ -111,6 +116,11 @@ empty key means no cost centre. `shared` spreads overhead and idle spend that ha
 no centre over the centres by their direct spend in the same period. The empty
 key's `shared` is minus what it gave, so `cost` plus `shared` adds up to the same
 total. Unassigned spend is never spread.
+
+On the web page, Spend's Organisation lens adds up **By ▸ Cost centre** (#5521): each
+centre's Direct, Shared and Total, with No cost centre last. A holder who reads no
+centres sees their ids. An admin makes the centres and rules in Settings ▸ Cost Centres
+([the Console](console.md#cost-centres)).
 
 A holder who is not an admin has the organisation's scope in `reports/scopes`
 (`holderOf` names the centres). In `reports/usage`, `reports/export` and the Read

@@ -163,6 +163,7 @@ public extension DaemonAPI {
                     kind: .hostRequest),
                 Row(Method.costState, params: Empty.self, result: CostState.self, kind: .hostRequest),
                 // The usage charts on Cost (#823).
+                Row(Method.agentsCharge, params: ChargeSessionRequest.self, result: Agent.self, kind: .hostRequest),
                 Row(Method.usageHistory, params: Empty.self, result: UsageHistory.self, kind: .hostRequest),
                 // The Time page (#852).
                 Row(Method.timeHistory, params: Empty.self, result: TimeHistory.self, kind: .hostRequest),
@@ -692,6 +693,8 @@ public extension DaemonAPI {
                     kind: .controlRequest),
                 Row(Method.reportsPolicy, params: Empty.self, result: ReportPolicy.self, kind: .controlRequest),
                 Row(Method.reportsSetPolicy, params: ReportPolicy.self, result: ReportPolicy.self, kind: .controlRequest),
+                Row(Method.reportsCostCentres, params: Empty.self, result: JSONValue.self, kind: .controlRequest),
+                Row(Method.reportsSetCostCentres, params: JSONValue.self, result: JSONValue.self, kind: .controlRequest),
                 // Saved views of Reports (#2019).
                 Row(Method.reportsViews, params: Empty.self, result: ReportViews.self, kind: .controlRequest),
                 Row(Method.reportsSaveView, params: ReportView.self, result: ReportViews.self, kind: .controlRequest),

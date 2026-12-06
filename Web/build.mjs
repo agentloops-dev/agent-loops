@@ -64,13 +64,12 @@ await esbuild.build({
   jsx: "automatic",
   jsxImportSource: "preact",
 });
-// Compress the main module again to keep its gzip budget. Leave names that esbuild chose.
+// Compress the main module again to keep its gzip budget. Mangle names again after compression.
 const app = join(dist, "app.js");
 const compressed = await minify(readFileSync(app, "utf8"), {
   module: true,
-  mangle: false,
   // Keep constructed addresses in their original parts for the web address audit.
-  compress: { evaluate: false },
+  compress: { evaluate: false, passes: 2 },
   format: { comments: "some" },
 });
 writeFileSync(app, compressed.code);

@@ -10,6 +10,7 @@ var CallAgentsAnswerSandbox = Method[AnswerSandboxRequest, Agent]{"agents/answer
 var CallAgentsArchive = Method[AgentRequest, Empty]{"agents/archive"}
 var CallAgentsBranchFrom = Method[BranchFromRequest, UUID]{"agents/branchFrom"}
 var CallAgentsCancelContinue = Method[AgentRequest, Agent]{"agents/cancelContinue"}
+var CallAgentsCharge = Method[ChargeSessionRequest, Agent]{"agents/charge"}
 var CallAgentsContinueInFolder = Method[ContinueInFolderRequest, UUID]{"agents/continueInFolder"}
 var CallAgentsContinueInNew = Method[ContinueInNewRequest, UUID]{"agents/continueInNew"}
 var CallAgentsContinueInNewSession = Method[ContinueInNewSessionRequest, UUID]{"agents/continueInNewSession"}

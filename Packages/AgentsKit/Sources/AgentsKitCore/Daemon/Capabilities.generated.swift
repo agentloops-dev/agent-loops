@@ -6,6 +6,7 @@
 public enum Capability {
     public static let achievements1 = "achievements/1"
     public static let agent1 = "agent/1"
+    public static let agentsCharge1 = "agents.charge/1"
     public static let agentsEditQueued1 = "agents.edit-queued/1"
     public static let agentsExport1 = "agents.export/1"
     public static let agentsFind1 = "agents.find/1"
@@ -317,6 +318,7 @@ public enum Capability {
         "agents/archive": "agents/1",
         "agents/branchFrom": "chat.branch/1",
         "agents/cancelContinue": "chat.continue-when-back/1",
+        "agents/charge": "agents.charge/1",
         "agents/continueInFolder": "agents/1",
         "agents/continueInNew": "host.org-routes/1",
         "agents/continueInNewSession": "chat.continue-in-new-session/1",

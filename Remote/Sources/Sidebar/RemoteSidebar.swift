@@ -273,11 +273,13 @@ struct RemoteSidebar: View {
                 }
 
                 // Reports (#5454), after Machines, as the window has them: the pages that report
-                // on the work. Cost, Tokens and Time are the Mac's and the web's (their tier).
+                // on the work. Tokens and Time are the Mac's and the web's (their tier).
                 Section(isExpanded: $showsReports) {
                     // The Achievements page (#4116), first, as the window has it.
                     AchievementsRow().accessibilityHint(AchievementsRow.help)
                         .activityIcon("multiply.circle").appText(.supporting).paperTag(SidebarItem.achievements)
+                    HStack { Text("Cost"); Spacer() }
+                        .activityIcon("dollarsign.circle").appText(.supporting).paperTag(SidebarItem.spending)
                     // Velocity (#4758): the Multiplier's PRs over time (tier Core).
                     HStack { Text("Velocity"); Spacer() }
                         .accessibilityHint("The pull requests that landed, over time")

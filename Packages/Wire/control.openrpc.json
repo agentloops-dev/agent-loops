@@ -7118,6 +7118,11 @@
       "name": "reports/setCostCentres",
       "x-capability": "reports.cost-centres/1",
       "description": "Replaces the organisation's cost centres and their dated rules (#5520). Admins only. A rule names a centre that is there, or none.",
+      "tags": [
+        {
+          "name": "web"
+        }
+      ],
       "paramStructure": "by-name",
       "params": [
         {
@@ -7138,7 +7143,7 @@
     {
       "name": "reports/setPolicy",
       "x-capability": "reports.scope/2",
-      "description": "Changes the organisation budget in Reports (#1804). Admins only.",
+      "description": "Changes the budgets (#5522) and seat prices in Reports (#1804). Admins only.",
       "tags": [
         {
           "name": "web"

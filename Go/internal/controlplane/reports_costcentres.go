@@ -95,6 +95,8 @@ func (s *Service) setCostCentres(ctx context.Context, c wire.CostCentres) (wire.
 	if _, err := s.cfg.Store.Put(ctx, costCentresKey, data, store.Always); err != nil {
 		return wire.CostCentres{}, fail(storeUnavailable, "The cost centres could not be kept: %v", err)
 	}
+	// A rule moved a project to or from a centre at its Stop budget (#5522).
+	s.checkBudgets(ctx, time.Now())
 	return c, nil
 }
 

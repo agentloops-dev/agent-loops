@@ -13,11 +13,7 @@ import (
 
 const outputMonth = "2006-01"
 
-func (s *Service) checkOutputBaselines(ctx context.Context, baselines map[string]wire.OutputBaseline) error {
-	centres, err := s.costCentres(ctx)
-	if err != nil {
-		return err
-	}
+func checkOutputBaselines(centres wire.CostCentres, baselines map[string]wire.OutputBaseline) error {
 	ids := map[string]bool{}
 	for _, centre := range centres.Centres {
 		ids[centre.ID] = true

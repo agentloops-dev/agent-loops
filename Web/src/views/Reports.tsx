@@ -9,12 +9,12 @@ import { go, replace, route, routeHash, usageAsked } from "../route";
 import { flagOn } from "../model/featureFlags";
 import { hasPage } from "../model/work";
 import type { Store } from "../model/store";
-import type { FeatureUsage, LineageForecast, ReportDelivery, LineageForecastAssumes, LineageForecastWhatIfEffect, LineageNode, MachineRef, ReportFormat, ReportPage, ReportRange, ReportRow, ReportScope, ReportScopeOption, ReportValue, ReportValueRow, ReportView,
+import type { BudgetStatus, CostCentre, FeatureUsage, LineageForecast, ReportDelivery, LineageForecastAssumes, LineageForecastWhatIfEffect, LineageNode, MachineRef, ReportFormat, ReportPage, ReportRange, ReportRow, ReportScope, ReportScopeOption, ReportValue, ReportValueRow, ReportView,
   UsageReport } from "../protocol/generated";
 import { CallFailed } from "../wire/link";
-import { adoption, adoptionLine, rangeAsked, barCaption, adoptionNote, budgetWords, dimensionTitle, empty, exportName, groupViewNote, isGroupView, line, meNote,
+import { adoption, adoptionLine, rangeAsked, barCaption, adoptionNote, budgetStatusWords, budgetWords, dimensionTitle, empty, exportName, groupViewNote, isGroupView, line, meNote,
   basisNote, memberNote, noOutcomes, noWorkflows, outcomeLine, outcomeTotals, outcomesNote, rangeSpan, ranges, reportTotals, runtimeLine,
-  runtimesNote, sameScope, spendBarCaption, tokensBarCaption, scopeKey, lensAsked, lensQuery, dimensionsFor, scopeNote, share, timeLine, timeNote, utcNote, waitingShare, weekTitle, workflowLine,
+  runtimesNote, sameScope, spendBarCaption, tokensBarCaption, scopeKey, lensAsked, lensQuery, dimensionsFor, spendDimensions, scopeNote, share, timeLine, timeNote, utcNote, waitingShare, weekTitle, workflowLine,
   workflowRows, workflowsNote, deleteViewWords, digestText, noCopy, noViews, noViewsHere, viewBy, viewWords, viewsNote } from "../model/reports";
 import type { OutcomeGroup, OutcomeOrder, ReportDimension, ReportGroup, ReportMetric } from "../model/reports";
 import { featureLine, featureUnused, featuresNote, mergeFeatures, noFeatures } from "../model/features";
@@ -37,6 +37,9 @@ import { Choice } from "./Choice";
 import { StoreSizesPage } from "./StoreSizes";
 import { ask } from "./MessageKinds";
 import { OutputCosts } from "./OutputCosts";
+import { DataTable } from "./DataTable";
+import { addCentreLink, amountWords, centreIDsNote, centreTotals, sharedKey } from "../model/costCentres";
+import type { CentreTotal } from "../model/costCentres";
 
 function sentence(error: unknown): string {
   if (error instanceof CallFailed) {
@@ -78,7 +81,7 @@ function useReport(store: Store, range: ReportRange, scope: ReportScope | undefi
 export function ReportsPane({ store, runtimeName, scope, seesMore, initial, metric = "cost" }: { store: Store; runtimeName: (id: string) => string;
   scope?: ReportScope | undefined; seesMore?: boolean; initial?: Initial | undefined; metric?: ReportMetric }) {
   const range = useSignal<ReportRange>(initial?.range ?? "week");
-  const by = useSignal<ReportDimension>(initial?.by ?? "person");
+  const by = useSignal<ReportDimension>(initial?.by ?? (metric === "cost" ? "runtime" : "person"));
   const { problem, shown } = useReport(store, range.value, scope);
   const offered = useSignal<boolean>(false);
   const asked = { scope: scope ?? { kind: "me" as const } };
@@ -101,15 +104,23 @@ export function ReportsPane({ store, runtimeName, scope, seesMore, initial, metr
       problem.value = sentence(error);
     }
   };
-  const ways = dimensionsFor(scope);
+  // Spend's organisation lens adds up by cost centre too (#5521), from the answer's spend.byCostCentre.
+  const ways = dimensionsFor(scope, metric === "cost" ? spendDimensions : undefined, metric === "cost");
   const way = ways.includes(by.value) ? by.value : ways[0]!;
+  const centres = useCentreNames(store, way === "costCentre");
   // Added up once per report and way, not at each draw (#2057).
   const names = store.runtimes.value;
   const totals = useMemo(() => shown ? reportTotals(shown.rows, way, runtimeName, metric) : null, [shown, way, names, metric]);
   const row = (g: ReportGroup, bar: number | null) => (
     <li key={g.id} class={bar === null ? "report-total" : ""}>
       <span class={bar === null ? "strong" : ""}>{g.name}</span>
-      <span class="quiet small">{line(g, metric)}</span>
+      <span class="quiet small">{line(g, metric)}{g.id === ":unassigned" && totals &&
+        Object.keys(g.cost).sort().map((currency) => {
+          const total = totals.total.cost[currency] ?? 0;
+          if (total <= 0) return "";
+          const percent = new Intl.NumberFormat(undefined, { style: "percent", maximumFractionDigits: 1 }).format((g.cost[currency] ?? 0) / total);
+          return ` · ${percent}${Object.keys(g.cost).length > 1 ? ` ${currency}` : ""}`;
+        }).join("")}</span>
       {bar !== null && <span class="report-bar" aria-hidden="true"><span style={{ /* design-token-ignore inline-style: The bar width follows the reported share. */ width: `${Math.max(1, bar * 100)}%` }} /></span>}
     </li>
   );
@@ -125,23 +136,58 @@ export function ReportsPane({ store, runtimeName, scope, seesMore, initial, metr
       </div>
       <Choice label="By" value={way} options={ways.map((d) => [d, dimensionTitle[d]] as const)} onPick={(d) => { by.value = d; }} />
       <p class="quiet small">{rangeSpan[range.value]}</p>
-      {metric === "cost" && scope && shown?.budgetUSD !== undefined && shown.monthSpentUSD !== undefined && <Budget spent={shown.monthSpentUSD} budget={shown.budgetUSD} />}
+      {metric === "cost" && scope && shown?.budgets?.map((st) => <BudgetLine key={st.budget.id} status={st} />)}
+      {metric === "cost" && scope && shown?.budgets === undefined && shown?.budgetUSD !== undefined && shown.monthSpentUSD !== undefined && <Budget spent={shown.monthSpentUSD} budget={shown.budgetUSD} />}
       {problem.value && <p class="hint">{problem.value}</p>}
       {!totals && !problem.value && <p class="hint">Loading…</p>}
       {totals && shown && (
         <>
-          {totals.groups.length === 0 ? <p class="hint">{empty}</p> : (
+          {way === "costCentre" ? <CentreTable store={store} rows={centreTotals(shown.spend?.byCostCentre, centres.value ?? [])}
+            named={centres.value !== null} /> : totals.groups.length === 0 ? <p class="hint">{empty}</p> : (
             <ul class="report-list">
               {row(totals.total, null)}
               {totals.groups.map((g) => row(g, share(totals, g)))}
             </ul>
           )}
-          {totals.groups.length > 0 && <p class="quiet small">{metric === "tokens" ? tokensBarCaption : spendBarCaption}</p>}
+          {way !== "costCentre" && totals.groups.length > 0 && <p class="quiet small">{metric === "tokens" ? tokensBarCaption : spendBarCaption}</p>}
           {metric === "cost" && basisNote(totals.total) && <p class="quiet small">{basisNote(totals.total)}</p>}
           <p class="quiet small">{`${note(shown, scope, more)} ${utcNote}`}</p>
         </>
       )}
     </div>
+  );
+}
+
+/** The organisation's cost centres, to name By ▸ Cost centre's rows: null when the caller may not read them
+ * (a holder who is not an admin sees ids) or the control plane has none. */
+function useCentreNames(store: Store, wanted: boolean) {
+  const centres = useSignal<CostCentre[] | null>(null);
+  useEffect(() => {
+    if (!wanted || !store.planeHas(Capability.reportsCostCentres1)) return;
+    void store.link.call("reports/costCentres", {}).then((c) => { centres.value = c.centres; }, () => { centres.value = null; });
+  }, [wanted]);
+  return centres;
+}
+
+/** Spend ▸ By ▸ Cost centre (#5521): each centre's direct spend, the shared cost it takes, and the two;
+ * No cost centre last, so the totals add up. */
+function CentreTable({ store, rows, named }: { store: Store; rows: CentreTotal[]; named: boolean }) {
+  const onlyNone = rows.every((r) => r.id === "");
+  return (
+    <>
+      {rows.length === 0 ? <p class="hint">{empty}</p> : (
+        <DataTable id="spend-centres" label="Spend by cost centre" rows={rows} rowKey={(r) => r.id} order={{ column: "total", dir: "desc" }}
+          empty={empty} columns={[
+            { id: "name", title: "Cost centre", sort: (r) => r.name, cell: (r) => <span class={r.id === "" ? "quiet" : "strong"}>{r.name}</span> },
+            { id: "direct", title: "Direct", num: true, first: "desc", sort: (r) => Object.values(r.direct)[0] ?? 0, cell: (r) => amountWords(r.direct) },
+            { id: "shared", title: "Shared", num: true, first: "desc", sort: (r) => Object.values(r.shared)[0] ?? 0, cell: (r) => amountWords(r.shared) },
+            { id: "total", title: "Total", num: true, first: "desc", sort: (r) => Object.values(r.total)[0] ?? 0, cell: (r) => <span class="strong">{amountWords(r.total)}</span> },
+          ]} />
+      )}
+      <p class="quiet small">{sharedKey}</p>
+      {onlyNone && store.people.value?.admin && <p class="quiet small"><a href="#/settings/costCentres">{addCentreLink}</a></p>}
+      {!named && !onlyNone && <p class="quiet small">{centreIDsNote}</p>}
+    </>
   );
 }
 
@@ -698,6 +744,19 @@ function Budget({ spent, budget }: { spent: number; budget: number }) {
     <div class="report-budget">
       <span class="strong">{budgetWords(spent, budget)}</span>
       <span class={`report-bar${used >= 1 ? " over" : ""}`} aria-hidden="true"><span style={{ /* design-token-ignore inline-style: The bar width follows the allowance used. */ width: `${Math.max(1, used * 100)}%` }} /></span>
+    </div>
+  );
+}
+
+/** A budget of the lens (#5522): what its scope spent in its period against it, Warn only or Stop, and the
+ * warning it is at. A control plane before #5522 sends only the organisation's (Budget). */
+function BudgetLine({ status }: { status: BudgetStatus }) {
+  const used = Math.min(1, status.budget.amount > 0 ? status.spent / status.budget.amount : 0);
+  const tone = status.state === "reached" ? " over" : status.state === "warning" ? " warning" : "";
+  return (
+    <div class="report-budget">
+      <span class="strong">{budgetStatusWords(status)}</span>
+      <span class={`report-bar${tone}`} aria-hidden="true"><span style={{ /* design-token-ignore inline-style: The bar width follows the budget used. */ width: `${Math.max(1, used * 100)}%` }} /></span>
     </div>
   );
 }

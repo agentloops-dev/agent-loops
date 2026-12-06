@@ -1228,24 +1228,40 @@ jobs:
           STATUS: ${{ job.status }}
         run: bash scripts/ci-step-times.sh
 
-  # The check main requires (#5645): it passes when test-swift and test-go each passed or were
-  # skipped, and fails when either failed or was cancelled (a job that reaches its limit ends
-  # Cancelled, #5609). A skipped job satisfies a required check, so with both skipped this passes
-  # too. The failing job's own log says what failed.
+  design-review:
+    if: github.event.pull_request != null
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      pull-requests: read
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          ref: ${{ github.event.pull_request.head.sha }}
+      - name: History
+        run: bash scripts/ci-history.sh
+      - name: Check Alex's review
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: python3 scripts/check-design-review.py
+
+  # The check main requires (#5645). Each dependency must pass or be skipped.
   test:
-    needs: [changes, test-swift, test-go]
+    needs: [changes, test-swift, test-go, design-review]
     if: ${{ always() && !cancelled() && (!inputs.jobs || contains(format(' {0} ', inputs.jobs), ' test ')) }}
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:
-      - name: test-swift and test-go
+      - name: Check test and design review results
         env:
+          DESIGN: ${{ needs.design-review.result }}
           SWIFT: ${{ needs.test-swift.result }}
           GO: ${{ needs.test-go.result }}
         run: |
-          echo "test-swift: $SWIFT, test-go: $GO"
+          echo "test-swift: $SWIFT, test-go: $GO, design-review: $DESIGN"
           failed=0
-          for job in "test-swift:$SWIFT" "test-go:$GO"; do
+          for job in "test-swift:$SWIFT" "test-go:$GO" "design-review:$DESIGN"; do
             case ${job#*:} in
               success | skipped) ;;
               *) echo "::error::${job%%:*} ended ${job#*:}: its own log says why."; failed=1 ;;
