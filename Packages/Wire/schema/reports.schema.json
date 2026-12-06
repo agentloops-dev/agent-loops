@@ -3114,6 +3114,174 @@
       ],
       "additionalProperties": false
     },
+    "ReportStatement": {
+      "type": "object",
+      "description": "reports/statement's answer (#5526): one calendar month (UTC) of a scope's spend, or of one cost centre's, for finance. tables add it up, one table a currency (no conversion); csv is every line as a FOCUS 1.3 Cost and Usage dataset. It is made when asked and not kept (Principle 7).",
+      "properties": {
+        "month": {
+          "type": "string",
+          "description": "The calendar month, YYYY-MM (UTC)."
+        },
+        "scope": {
+          "$ref": "#/definitions/ReportScope"
+        },
+        "centre": {
+          "type": "string",
+          "description": "The cost centre the statement is of, as asked; empty for no cost centre. Absent for all the scope's spend."
+        },
+        "centreName": {
+          "type": "string",
+          "description": "The centre's name and code as finance knows them, absent for no cost centre or all spend."
+        },
+        "centreCode": {
+          "type": "string"
+        },
+        "closed": {
+          "type": "boolean",
+          "description": "The month is final: past closesOn. Until then figures can still change (a seat spread, a late send, a correction)."
+        },
+        "closesOn": {
+          "type": "string",
+          "description": "The UTC day the month becomes final, YYYY-MM-DD: the 5th day after it (spec #5519)."
+        },
+        "tables": {
+          "type": "array",
+          "items": {
+            "$ref": "#/definitions/ReportStatementTable"
+          }
+        },
+        "csv": {
+          "type": "string",
+          "description": "The lines as FOCUS 1.3 CSV, one a charge line or its part of shared cost; the header only when there is no spend."
+        },
+        "count": {
+          "type": "integer",
+          "description": "How many lines csv has, without its header."
+        },
+        "focusVersion": {
+          "type": "string",
+          "description": "The FOCUS version of csv: 1.3."
+        }
+      },
+      "required": [
+        "month",
+        "scope",
+        "closed",
+        "closesOn",
+        "tables",
+        "csv",
+        "count",
+        "focusVersion"
+      ],
+      "additionalProperties": false
+    },
+    "ReportStatementKind": {
+      "type": "string",
+      "enum": [
+        "ai",
+        "compute",
+        "seat",
+        "correction",
+        "overhead",
+        "unassigned",
+        "work"
+      ],
+      "description": "What a statement line adds up (#5526): AI turns of a provider, machine hours, a seat fee spread over use, corrections (ChargeClass Correction), overhead (no issue, started by a workflow or a lead), Unassigned (a person's own work with no issue), or a project and its epic (work)."
+    },
+    "ReportStatementLine": {
+      "type": "object",
+      "description": "One line of a statement's table (#5526): direct is the spend charged to it; shared its part of the overhead and idle spend with no cost centre, spread by direct spend (only in a cost centre's statement); total the two.",
+      "properties": {
+        "key": {
+          "type": "string"
+        },
+        "kind": {
+          "$ref": "#/definitions/ReportStatementKind"
+        },
+        "name": {
+          "type": "string",
+          "description": "As the page shows it, such as \"AI: Anthropic (claude)\"."
+        },
+        "direct": {
+          "type": "number"
+        },
+        "shared": {
+          "type": "number"
+        },
+        "total": {
+          "type": "number"
+        },
+        "estimated": {
+          "type": "boolean",
+          "description": "Part of it is priced from the model price table (#5524)."
+        },
+        "seatSpread": {
+          "type": "boolean",
+          "description": "It is a seat fee spread over use; final when the month closes."
+        }
+      },
+      "required": [
+        "key",
+        "kind",
+        "name",
+        "direct",
+        "shared",
+        "total"
+      ],
+      "additionalProperties": false
+    },
+    "ReportStatementQuery": {
+      "type": "object",
+      "description": "reports/statement (#5526). With no scope, as reports/usage: an admin's is the organisation, a member's Me. centre is only for the organisation's scope: a cost centre's id, or empty for the spend of no cost centre; a holder who is not an admin may ask only for a centre they hold, and with no centre gets all of theirs.",
+      "properties": {
+        "month": {
+          "type": "string",
+          "description": "A calendar month, YYYY-MM (UTC), of the last 13: older records are not kept."
+        },
+        "scope": {
+          "$ref": "#/definitions/ReportScope"
+        },
+        "centre": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "month"
+      ],
+      "additionalProperties": false
+    },
+    "ReportStatementTable": {
+      "type": "object",
+      "description": "A statement's figures in one currency (#5526): lines by what was bought, then work by project and epic; each adds up to total.",
+      "properties": {
+        "currency": {
+          "type": "string",
+          "description": "ISO 4217."
+        },
+        "lines": {
+          "type": "array",
+          "items": {
+            "$ref": "#/definitions/ReportStatementLine"
+          }
+        },
+        "work": {
+          "type": "array",
+          "items": {
+            "$ref": "#/definitions/ReportStatementLine"
+          }
+        },
+        "total": {
+          "$ref": "#/definitions/ReportStatementLine"
+        }
+      },
+      "required": [
+        "currency",
+        "lines",
+        "work",
+        "total"
+      ],
+      "additionalProperties": false
+    },
     "ReportValue": {
       "type": "object",
       "description": "reports/value (#2351): what the work in a scope cost and what it delivered, from the lineage nodes that the scope's machines send (#2350). A node is in the range when it last changed in it, with its whole cost. total is the work on issues, PRs and releases (a release session's own, #4524); waste is the PRs closed without a merge and merged reverts; unlinked is the turns with no issue or PR. perMergedPR is total by the PRs merged, by currency. leadTimeSeconds is the median of the issues' lead times. issues and releases (#3023) are the most costly first, at most 100 each; limited says there are more.",

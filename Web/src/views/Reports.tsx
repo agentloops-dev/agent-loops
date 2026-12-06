@@ -37,6 +37,7 @@ import { Choice } from "./Choice";
 import { StoreSizesPage } from "./StoreSizes";
 import { ask } from "./MessageKinds";
 import { DataTable } from "./DataTable";
+import { StatementPane } from "./Statement";
 import { addCentreLink, amountWords, centreIDsNote, centreTotals, sharedKey } from "../model/costCentres";
 import type { CentreTotal } from "../model/costCentres";
 
@@ -856,6 +857,7 @@ export function ReportsPage({ store, section, down }: { store: Store; section: S
         : section.id in valueParts ? <ValuePane key={`${section.id}:${view?.id ?? ""}:${wanted}`} store={store} scope={lens}
           part={section.id as ValuePart} initial={initial} />
         : section.id === "adoption" ? <AdoptionPane key={`${view?.id ?? ""}:${wanted}`} store={store} scope={lens} initial={initial} />
+        : section.id === "statement" ? <StatementPane key={wanted} store={store} scope={lens} lensName={option?.name ?? "Me"} />
         : <ReportsPane key={`${section.id}:${view?.id ?? asked ?? ""}:${wanted}`} metric={section.id === "tokens" ? "tokens" : "cost"} store={store} runtimeName={runtimeNameIn(store)} scope={lens} seesMore={list.length > 1} initial={initial} />)}
       {scopes.value !== null && (!lens || lens.kind === "me") && usagePanesOf(section.id).length > 0 && <YoursPart key={section.id} store={store} section={section.id} />}
     </>

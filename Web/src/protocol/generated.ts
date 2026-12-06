@@ -15030,6 +15030,100 @@ export interface ReportScopes {
 }
 
 /**
+ * reports/statement's answer (#5526): one calendar month (UTC) of a scope's spend, or of one cost
+ * centre's, for finance. tables add it up, one table a currency (no conversion); csv is every line
+ * as a FOCUS 1.3 Cost and Usage dataset. It is made when asked and not kept (Principle 7).
+ */
+export interface ReportStatement {
+  /** The calendar month, YYYY-MM (UTC). */
+  month: string;
+  scope: ReportScope;
+  /**
+   * The cost centre the statement is of, as asked; empty for no cost centre. Absent for all the
+   * scope's spend.
+   */
+  centre?: string;
+  /** The centre's name and code as finance knows them, absent for no cost centre or all spend. */
+  centreName?: string;
+  centreCode?: string;
+  /**
+   * The month is final: past closesOn. Until then figures can still change (a seat spread, a late
+   * send, a correction).
+   */
+  closed: boolean;
+  /** The UTC day the month becomes final, YYYY-MM-DD: the 5th day after it (spec #5519). */
+  closesOn: string;
+  tables: ReportStatementTable[];
+  /**
+   * The lines as FOCUS 1.3 CSV, one a charge line or its part of shared cost; the header only when
+   * there is no spend.
+   */
+  csv: string;
+  /** How many lines csv has, without its header. */
+  count: number;
+  /** The FOCUS version of csv: 1.3. */
+  focusVersion: string;
+}
+
+/**
+ * What a statement line adds up (#5526): AI turns of a provider, machine hours, a seat fee spread
+ * over use, corrections (ChargeClass Correction), overhead (no issue, started by a workflow or a
+ * lead), Unassigned (a person's own work with no issue), or a project and its epic (work).
+ */
+export type ReportStatementKind =
+  | "ai"
+  | "compute"
+  | "seat"
+  | "correction"
+  | "overhead"
+  | "unassigned"
+  | "work";
+
+/**
+ * One line of a statement's table (#5526): direct is the spend charged to it; shared its part of
+ * the overhead and idle spend with no cost centre, spread by direct spend (only in a cost centre's
+ * statement); total the two.
+ */
+export interface ReportStatementLine {
+  key: string;
+  kind: ReportStatementKind;
+  /** As the page shows it, such as "AI: Anthropic (claude)". */
+  name: string;
+  direct: number;
+  shared: number;
+  total: number;
+  /** Part of it is priced from the model price table (#5524). */
+  estimated?: boolean;
+  /** It is a seat fee spread over use; final when the month closes. */
+  seatSpread?: boolean;
+}
+
+/**
+ * reports/statement (#5526). With no scope, as reports/usage: an admin's is the organisation, a
+ * member's Me. centre is only for the organisation's scope: a cost centre's id, or empty for the
+ * spend of no cost centre; a holder who is not an admin may ask only for a centre they hold, and
+ * with no centre gets all of theirs.
+ */
+export interface ReportStatementQuery {
+  /** A calendar month, YYYY-MM (UTC), of the last 13: older records are not kept. */
+  month: string;
+  scope?: ReportScope;
+  centre?: string;
+}
+
+/**
+ * A statement's figures in one currency (#5526): lines by what was bought, then work by project and
+ * epic; each adds up to total.
+ */
+export interface ReportStatementTable {
+  /** ISO 4217. */
+  currency: string;
+  lines: ReportStatementLine[];
+  work: ReportStatementLine[];
+  total: ReportStatementLine;
+}
+
+/**
  * reports/value (#2351): what the work in a scope cost and what it delivered, from the lineage
  * nodes that the scope's machines send (#2350). A node is in the range when it last changed in it,
  * with its whole cost. total is the work on issues, PRs and releases (a release session's own,
@@ -20626,6 +20720,7 @@ export interface Methods {
   "reports/sendStoreSizes": { params: ClientStoreSizes; result: Empty };
   "reports/setCostCentres": { params: CostCentres; result: CostCentres };
   "reports/setPolicy": { params: ReportPolicy; result: ReportPolicy };
+  "reports/statement": { params: ReportStatementQuery; result: ReportStatement };
   "reports/storeSizes": { params: StoreSizesQuery; result: StoreSizes };
   "reports/usage": { params: ReportQuery; result: UsageReport };
   "reports/value": { params: ReportQuery; result: ReportValue };
@@ -22276,6 +22371,10 @@ export const Shapes: Record<string, { required: readonly string[]; optional: rea
   ReportScope: { required: ["kind"], optional: ["project"] },
   ReportScopeOption: { required: ["scope", "name"], optional: [] },
   ReportScopes: { required: ["scopes", "admin"], optional: ["holderOf"] },
+  ReportStatement: { required: ["month", "scope", "closed", "closesOn", "tables", "csv", "count", "focusVersion"], optional: ["centre", "centreName", "centreCode"] },
+  ReportStatementLine: { required: ["key", "kind", "name", "direct", "shared", "total"], optional: ["estimated", "seatSpread"] },
+  ReportStatementQuery: { required: ["month"], optional: ["scope", "centre"] },
+  ReportStatementTable: { required: ["currency", "lines", "work", "total"], optional: [] },
   ReportValue: { required: ["range", "scope", "total", "waste", "unlinked", "perMergedPR", "prsMerged", "prsClosed", "prsReverted", "failedChecks", "issues", "releases"], optional: ["loaded", "overhead", "leadTimeSeconds", "cycleTimeSeconds", "estimateError", "forecastScore", "openEpics", "delivery", "limited"] },
   ReportValueRow: { required: ["node", "total", "waste", "prsMerged", "prsClosed", "prsReverted", "failedChecks"], optional: ["leadTimeSeconds", "cycleTimeSeconds", "level"] },
   ReportView: { required: ["id", "name", "page", "scope", "range"], optional: ["by"] },
