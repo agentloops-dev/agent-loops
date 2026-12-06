@@ -16,6 +16,7 @@ import (
 	"os/exec"
 	"path"
 	"path/filepath"
+	"slices"
 	"sort"
 	"strconv"
 	"strings"
@@ -243,7 +244,8 @@ func leftOver(rest string, now time.Time) bool {
 // for it, so four runs at once on a loaded machine lost it twice in a row (#8454). Then it
 // reads the refs again and deletes only this run's, which no other run touches (another run
 // may have deleted a left-over one first), and tries again until they are gone or its
-// 30 seconds end. A folder that stays all the same is deleted by a later run once it is stale.
+// 30 seconds end. A folder that stays all the same is deleted by a later run once it is stale;
+// so is one that a pack-refs of another git command in the repository wrote back (#8704).
 func cleanRefs(ctx context.Context, r runner, refs string, now func() time.Time) {
 	ctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), 30*time.Second)
 	defer cancel()
@@ -296,6 +298,13 @@ func deleteRefs(ctx context.Context, r runner, names []string) error {
 	return err
 }
 
+// fetchArgs start each fetch of a run. --no-auto-maintenance: a fetch otherwise starts a
+// detached `git maintenance run --auto`, whose `pack-refs --all --prune --auto` counts the
+// loose refs (and so reads them) before it takes the packed-refs lock, and then packs what it
+// read. A run that deleted its refs in that moment (cleanRefs, with no error) got them all
+// back in packed-refs, where they stayed until a later run found them stale (#8704).
+var fetchArgs = []string{"fetch", "--no-auto-maintenance", "--no-tags", "--quiet", "--no-write-fetch-head"}
+
 // fetchAll gets every head in one fetch; when that fails (one is gone), one by one.
 func fetchAll(ctx context.Context, r runner, remote, refs string, prs []PR) {
 	var specs []string
@@ -307,14 +316,14 @@ func fetchAll(ctx context.Context, r runner, remote, refs string, prs []PR) {
 	if len(specs) == 0 {
 		return
 	}
-	args := append([]string{"fetch", "--no-tags", "--quiet", "--no-write-fetch-head", remote}, specs...)
+	args := append(append(slices.Clone(fetchArgs), remote), specs...)
 	if _, _, err := r.git(ctx, args...); err == nil {
 		return
 	}
 	for _, s := range specs {
 		// One by one, so one request whose ref is gone does not stop the others; a ref
 		// that did not come is missing later, where its entry says so.
-		_, _, _ = r.git(ctx, "fetch", "--no-tags", "--quiet", "--no-write-fetch-head", remote, s)
+		_, _, _ = r.git(ctx, append(slices.Clone(fetchArgs), remote, s)...)
 	}
 }
 
