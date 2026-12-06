@@ -178,7 +178,7 @@ struct SecretSheet: View {
                     .tinted(problem == nil ? .none : .failure)
             }
             HStack {
-                Button("Cancel", role: .cancel) { dismiss() }
+                Button("Cancel", role: .cancel) { dismiss() }.buttonStyle(.paper)
                 Spacer()
                 Button(name == nil ? "Add" : "Replace") {
                     Task {
@@ -190,6 +190,7 @@ struct SecretSheet: View {
                 }
                 .keyboardShortcut(.defaultAction)
                 .disabled(saving || value.isEmpty || !UserScopeWords.isSecretName(chosen))
+                .buttonStyle(.paperProminent)
             }
             .rowButtons()
         }
@@ -250,7 +251,7 @@ struct CardSheet: View {
                 Toggle(UserScopeWords.cardConfirm, isOn: $locked)
                     .accessibilityLabel(UserScopeWords.cardConfirm)
                     #if os(macOS)
-                    .toggleStyle(.checkbox)
+                    .toggleStyle(.switch)
                     #endif
             }
             Section {
@@ -311,6 +312,7 @@ struct CardSheet: View {
                 }
                 .keyboardShortcut(.defaultAction)
                 .disabled(saving || !locked || number.isEmpty || cvc.isEmpty || !UserScopeWords.isSecretName(chosen))
+                .buttonStyle(.paperProminent)
             }
             .rowButtons()
         }

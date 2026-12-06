@@ -31,6 +31,6 @@ struct JumpToEnd: View {
         .fixedSize()
         .paperRaised(in: .capsule)
         .help("Go to the end")
-        .accessibilityLabel("Go to the end of the conversation")
+        .accessibilityLabel("Go to the end of the transcript")
     }
 }

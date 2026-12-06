@@ -37,6 +37,8 @@ struct ReportProblemSheet: View {
             field("What happened", id: "report-happened", text: $happened)
             field("What you expected", id: "report-expected", text: $expected)
             Toggle("Add this Mac’s recent log lines", isOn: $withLog)
+                .toggleStyle(.switch)
+                .accessibilityLabel("Add this Mac’s recent log lines")
             Text("Tokens and the paths in home folders are cut out.")
                 .appText(.fine).foregroundStyle(.secondary)
             if let failure {
@@ -48,9 +50,11 @@ struct ReportProblemSheet: View {
                 Spacer()
                 Button("Cancel", role: .cancel) { dismiss() }
                     .keyboardShortcut(.cancelAction)
+                    .buttonStyle(.paper)
                 Button("Review…", action: make)
                     .keyboardShortcut(.defaultAction)
                     .disabled(making || happened.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+                    .buttonStyle(.paperProminent)
             }
         }
     }
@@ -85,15 +89,17 @@ struct ReportProblemSheet: View {
             .frame(height: 260)
             .background(RoundedRectangle(cornerRadius: Paper.Radius.control).strokeBorder(.separator))
             HStack {
-                Button("Back") { self.report = nil }
+                Button("Back") { self.report = nil }.buttonStyle(.paper)
                 Spacer()
                 Button("Cancel", role: .cancel) { dismiss() }
                     .keyboardShortcut(.cancelAction)
+                    .buttonStyle(.paper)
                 Button("Open on GitHub") {
                     if let url = URL(string: report.url) { NSWorkspace.shared.open(url) }
                     dismiss()
                 }
                 .keyboardShortcut(.defaultAction)
+                .buttonStyle(.paperProminent)
             }
         }
     }

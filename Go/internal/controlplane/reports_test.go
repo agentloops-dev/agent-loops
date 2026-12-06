@@ -38,8 +38,13 @@ func TestReportsAddUpWhatMachinesSend(t *testing.T) {
 	}
 	send(owner.member.Host, row("agents", 1, 100))
 	// A second send of the same hour replaces the first.
-	send(owner.member.Host, row("agents", 2, 200), row("site", 0.5, 50))
-	send(beas.member.Host, row("agents", 3, 300))
+	stamped := func(usd float64, tokens int64) wire.UsageRollupRow {
+		r := row("agents", usd, tokens)
+		r.Charge = &wire.ChargeWork{Project: "p-charged", Epic: new("github:issue:o/r#1"), Feature: new("cost"), Method: wire.ChargeMethodDirect}
+		return r
+	}
+	send(owner.member.Host, stamped(2, 200), row("site", 0.5, 50))
+	send(beas.member.Host, stamped(3, 300))
 
 	var day1 wire.UsageReport
 	must(t, json.Unmarshal(call(t, admin, "", "reports/usage", wire.ReportQuery{Range: wire.ReportRangeDay}), &day1))
@@ -59,9 +64,16 @@ func TestReportsAddUpWhatMachinesSend(t *testing.T) {
 		t.Fatalf("%v %v", total, people)
 	}
 
+	if b := day1.Spend; b == nil || len(b.ByFeature) != 2 || b.ByFeature[0].Key != "" ||
+		b.ByFeature[0].Cost["USD"] != 0.5 || b.ByFeature[1].Cost["USD"] != 5 ||
+		b.ByProject[1].Key != "p-charged" || b.ByProject[1].Cost["USD"] != 5 || b.ByEpic[1].Cost["USD"] != 5 {
+		t.Fatalf("spend: %+v", b)
+	}
+
 	var month wire.UsageReport
 	must(t, json.Unmarshal(call(t, bea.window, "", "reports/usage", wire.ReportQuery{Range: wire.ReportRangeMonth}), &month))
-	if month.Admin || len(month.Rows) != 1 || month.Rows[0].At != day || month.Rows[0].Person != bea.id || month.Rows[0].InputTokens != 300 {
+	if month.Admin || len(month.Rows) != 1 || month.Rows[0].At != day || month.Rows[0].Person != bea.id || month.Rows[0].InputTokens != 300 ||
+		month.Spend == nil || month.Spend.ByFeature[0].Cost["USD"] != 3 {
 		t.Fatalf("%+v", month)
 	}
 
@@ -111,8 +123,8 @@ func TestReportsAreBounded(t *testing.T) {
 	for _, k := range []string{
 		usageKey(usageHoursPrefix, now.Add(-6*24*time.Hour).Format(usageHourLayout), "h"),
 		usageKey(usageHoursPrefix, now.Add(-8*24*time.Hour).Format(usageHourLayout), "h"),
-		usageKey(usageDaysPrefix, now.AddDate(0, 0, -89).Format(usageDayLayout), "h"),
-		usageKey(usageDaysPrefix, now.AddDate(0, 0, -91).Format(usageDayLayout), "h"),
+		usageKey(usageDaysPrefix, now.AddDate(0, -13, 1).Format(usageDayLayout), "h"),
+		usageKey(usageDaysPrefix, now.AddDate(0, -13, -1).Format(usageDayLayout), "h"),
 	} {
 		if _, err := st.Put(ctx, k, []byte(`{"rows":[]}`), store.Always); err != nil {
 			t.Fatal(err)
@@ -151,8 +163,9 @@ func TestReportsKeepWhatTheAgentsDid(t *testing.T) {
 	var csv wire.ReportExport
 	must(t, json.Unmarshal(call(t, admin, "", "reports/export", wire.ReportQuery{Range: wire.ReportRangeDay}), &csv))
 	lines := strings.Split(strings.TrimSpace(csv.Text), "\n")
-	if !strings.HasSuffix(lines[0], ",workflow,sessions,failedSessions,prsOpened,prsMerged,prsReverted,mergeSeconds,waits,workflowRuns,workflowFailures") ||
-		!strings.HasSuffix(lines[1], ",nightly,2,1,1,1,0,3600,1,3,1") || !strings.HasSuffix(lines[2], ",,,,,,,,,,") {
+	// The estimated and seat parts (#5524) come after the columns before them.
+	if !strings.HasSuffix(lines[0], ",workflow,sessions,failedSessions,prsOpened,prsMerged,prsReverted,mergeSeconds,waits,workflowRuns,workflowFailures,estimatedTurns,estimatedCostUSD,seatCostUSD,chargeMethod,workNode,epic,feature") ||
+		!strings.HasSuffix(lines[1], ",nightly,2,1,1,1,0,3600,1,3,1,0,0,0,,,,") || !strings.HasSuffix(lines[2], ",,,,,,,,,,0,0,0,,,,") {
 		t.Fatalf("%v", lines)
 	}
 }

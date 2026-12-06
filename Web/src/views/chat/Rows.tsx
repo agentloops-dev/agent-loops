@@ -89,7 +89,7 @@ function stateWords(state: AgentState, reason: EndedReason | undefined): string 
   switch (state) {
     case "running": return "Working";
     case "starting": return startingLabel;
-    case "waitingOnUser": return "Waiting on you";
+    case "waitingOnUser": return "Needs you";
     case "finished": return "Finished";
     case "stopped": return (reason && stopWords[reason]) ?? "Stopped";
     case "archived": return "Archived";

@@ -60,6 +60,7 @@ struct ExportImportProgressView: View {
                 Spacer()
                 Button("Cancel", role: .cancel) { progress.cancel() }
                     .keyboardShortcut(.cancelAction)
+                    .buttonStyle(.paper)
             }
         }
         .padding(20)

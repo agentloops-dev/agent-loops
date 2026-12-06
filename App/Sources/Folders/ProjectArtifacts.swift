@@ -27,6 +27,8 @@ struct ProjectArtifactsSetting: View {
     var body: some View {
         Section {
             Toggle("Artifacts", isOn: Binding(get: { model.artifactFeaturesOn }, set: set))
+                .toggleStyle(.switch)
+                .accessibilityLabel("Artifacts")
                 .disabled(saving || model.userScope.settings == nil)
             if let problem { Text(problem).foregroundStyle(Paper.secondary) }
         } footer: {

@@ -140,7 +140,7 @@ private struct AppViewFailure: View {
         VStack(alignment: .leading, spacing: 8) {
             Text(words).appText(.supporting).foregroundStyle(.secondary)
             if host.canRetry {
-                Button("Try Again") { host.retry() }.buttonStyle(.paper)
+                Button("Retry") { host.retry() }.buttonStyle(.paper)
             }
         }
     }
@@ -160,7 +160,7 @@ struct AppViewShowAsk: View {
                 .appText(.supporting).foregroundStyle(.secondary)
             HStack(spacing: 8) {
                 Button("Show") { host.answerShow(true) }.buttonStyle(.paperProminent)
-                Button("Don't Show") { host.answerShow(false) }.buttonStyle(.paper)
+                Button("Do not Show") { host.answerShow(false) }.buttonStyle(.paper)
             }
         }
         .frame(maxWidth: .infinity, minHeight: 60, alignment: .leading)
@@ -173,7 +173,7 @@ struct AppViewAsk: View {
     let host: AppViewHost
 
     /// What a view's row says while its ask waits at the end of the chat.
-    static let waitsWords = "Waiting for you, at the end of the chat."
+    static let waitsWords = "Needs you. See the end of the transcript."
 
     var body: some View {
         if case .asking(let ask) = host.phase {
@@ -183,7 +183,7 @@ struct AppViewAsk: View {
                 Text("It is drawn in a sandbox, and reaches only what it declared.")
                     .appText(.supporting).foregroundStyle(.secondary)
             } decline: {
-                AskDecline("Don't Show") { host.answerShow(false) }
+                AskDecline("Do not Show") { host.answerShow(false) }
             } buttons: {
                 Button("Show") { host.answerShow(true) }.buttonStyle(.paperProminent)
             }
@@ -193,7 +193,7 @@ struct AppViewAsk: View {
                     asker: host.title) {
                 Text(message).appText(.reading).textSelection(.enabled)
             } decline: {
-                AskDecline("Don't Send") { host.answerMessage(send: false) }
+                AskDecline("Do not Send") { host.answerMessage(send: false) }
             } buttons: {
                 Button("Send") { host.answerMessage(send: true) }.buttonStyle(.paperProminent)
             }
@@ -323,7 +323,7 @@ private struct AppViewAsks: View {
                 Text("With your next message the agent is told: \(context)")
                     .appText(.fine).foregroundStyle(.secondary).lineLimit(2)
                 Spacer(minLength: 0)
-                Button("Don't Tell") { host.dropContext() }.buttonStyle(.plain).appText(.fine).foregroundStyle(.secondary)
+                Button("Do not Tell") { host.dropContext() }.buttonStyle(.plain).appText(.fine).foregroundStyle(.secondary)
             }
         }
     }

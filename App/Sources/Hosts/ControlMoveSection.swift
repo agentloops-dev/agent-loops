@@ -43,7 +43,7 @@ struct ControlMoveSection: View {
             }
         } header: {
             HStack {
-                Text(ControlMoveWords.section)
+                Text("Move the control plane")
                 Spacer()
                 if checks?.checking == true {
                     ProgressView().controlSize(.small).accessibilityLabel("Checking")
@@ -67,7 +67,7 @@ struct ControlMoveSection: View {
             Button(ControlMoveWords.make) { asking = true }
                 .disabled(!ok)
                 .help(ok ? "Move the control plane, its store and its key, to \(record.name)"
-                         : "\(record.name) can’t take the control plane now")
+                         : "\(record.name) cannot take the control plane now")
             if let failure = checks?.failure {
                 Text(failure).appText(.supporting).foregroundStyle(StateTint.warning.style(or: .secondary))
             }
@@ -177,9 +177,11 @@ struct ControlMoveSheet: View {
                 Spacer()
                 Button("Cancel", role: .cancel) { dismiss() }
                     .keyboardShortcut(.cancelAction)
+                    .buttonStyle(.paper)
                 Button(ControlMoveWords.confirm) { Task { await start() } }
                     .keyboardShortcut(.defaultAction)
                     .disabled(starting)
+                    .buttonStyle(.paperProminent)
             }
         }
         .padding(20)
@@ -188,7 +190,7 @@ struct ControlMoveSheet: View {
 
     private func start() async {
         guard let control = model.controlRequests else {
-            refused = "The control plane can’t be reached."
+            refused = "The control plane cannot be reached."
             return
         }
         starting = true

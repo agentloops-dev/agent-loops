@@ -37,6 +37,8 @@ struct AgentReachView: View {
                         }
                         .buttonStyle(.plain)
                         .foregroundStyle(.secondary)
+                        .help("Remove \(folder.lastPathComponent)")
+                        .accessibilityLabel("Remove \(folder.lastPathComponent)")
                     }
                 }
                 Button("Add a folder", action: addFolder)
@@ -59,6 +61,8 @@ struct AgentReachView: View {
                         }
                         .buttonStyle(.plain)
                         .foregroundStyle(.secondary)
+                        .help("Remove \(server.name)")
+                        .accessibilityLabel("Remove \(server.name)")
                     }
                 }
                 HStack(spacing: 8) {

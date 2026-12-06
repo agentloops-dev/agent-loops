@@ -208,3 +208,24 @@ test("Cost's Tokens tab orders and says tokens, not cost (#6884)", async () => {
   assert.equal(r.share(t, t.groups[1]), 0.01);
   assert.ok(!r.line(t.groups[0], "tokens").includes("$"));
 });
+
+// #5524: a priced figure says its basis; "At least" only when some turns still have no price.
+test("a group's line marks Estimated, Seat spread and Not priced", () => {
+  const rows = [
+    row({ runtime: "codex", cost: { USD: 2 }, estimatedCost: { USD: 2 }, estimatedTurns: 3, turns: 3 }),
+    row({ runtime: "cursor", cost: { USD: 1 }, seatCost: { USD: 1 }, turns: 2, unpricedTurns: 2 }),
+    row({ runtime: "claude", cost: { USD: 4 }, turns: 1 }),
+  ];
+  const t = r.reportTotals(rows, "runtime");
+  const by = Object.fromEntries(t.groups.map((g) => [g.id, g]));
+  assert.match(r.line(by.codex), /Estimated$/);
+  assert.doesNotMatch(r.line(by.codex), /At least/);
+  assert.match(r.line(by.cursor), /^At least .*Seat spread · Not priced \(2 turns\)$/);
+  assert.deepEqual(r.basisMarks(by.claude), []);
+  assert.doesNotMatch(r.line(by.claude, "tokens"), /Estimated|Seat/);
+  const note = r.basisNote(t.total);
+  assert.match(note, /^Estimated is from a model price table/);
+  assert.match(note, /Seat spread/);
+  assert.match(note, /Not priced/);
+  assert.equal(r.basisNote(r.reportTotals([row({ cost: { USD: 1 } })], "runtime").total), "");
+});

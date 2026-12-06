@@ -150,7 +150,7 @@ struct ImageViewer: View {
                     .accessibilityLabel("Zoom In")
                 Button("Done") { dismiss() }
                     .keyboardShortcut(.cancelAction)
-                    .buttonStyle(.bordered)
+                    .buttonStyle(.paper)
                     .padding(.leading, 6)
             }
             .buttonStyle(.borderless)
@@ -194,8 +194,7 @@ struct ImageViewer: View {
                 }
             }
             Button("Done") { dismiss() }
-                .buttonStyle(.borderedProminent)
-                .tint(.white.opacity(0.2))
+                .buttonStyle(.paperProminent)
                 .padding()
         })
         .statusBarHidden()

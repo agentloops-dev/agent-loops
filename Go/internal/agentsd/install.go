@@ -466,7 +466,7 @@ func (d *Daemon) installRuntime(c *Client, id string) (wire.RuntimeStatus, error
 // button, so one that failed is tried again at the next start.
 func (d *Daemon) installOnFirstUse(r *runtimeDef, found string) bool {
 	server := macToolsHome == "" && serverToolsets
-	if !server && (!r.prefersAppCopy || macToolsHome == "") || d.recipe(r.ID) == nil {
+	if testRuntimes() != "" || !server && (!r.prefersAppCopy || macToolsHome == "") || d.recipe(r.ID) == nil {
 		return false
 	}
 	d.instMu.Lock()

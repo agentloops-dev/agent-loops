@@ -224,18 +224,8 @@ enum ChangeMark {
 /// The pane before the agent has changed anything. A statement, not an empty space.
 private struct NothingChanged: View {
     var body: some View {
-        VStack(spacing: 8) {
-            Image(icon: "plusminus")
-                .appText(.title)
-                .foregroundStyle(.tertiary)
-            Text("Nothing changed yet")
-                .appText(.reading).fontWeight(.semibold)
-            Text("Each file this agent edits appears here, with what changed in it, as soon as the edit is made.")
-                .appText(.supporting)
-                .foregroundStyle(.secondary)
-                .multilineTextAlignment(.center)
-        }
-        .padding(24)
+        ContentUnavailableView("Nothing changed yet", icon: "plusminus",
+                               description: Text("Each file this agent edits appears here, with what changed in it, as soon as the edit is made."))
         .frame(maxWidth: .infinity, maxHeight: .infinity)
     }
 }
@@ -247,29 +237,17 @@ private struct NothingToShow: View {
     let why: ChangesUnavailable
 
     var body: some View {
-        VStack(spacing: 8) {
-            Image(icon: "plusminus")
-                .appText(.title)
-                .foregroundStyle(.tertiary)
-            Text("Nothing to show")
-                .appText(.reading).fontWeight(.semibold)
-            // True of every runtime: some never report, and one that does may simply
-            // not have edited yet. What cannot be seen is a change made another way.
-            Text("\(runtime.capitalized) hasn't reported any edits, and \(reason), so a change made any other way, by a command say, can't be shown here.")
-                .appText(.supporting)
-                .foregroundStyle(.secondary)
-                .multilineTextAlignment(.center)
-        }
-        .padding(24)
+        ContentUnavailableView("Nothing to show", icon: "plusminus",
+                               description: Text("\(runtime.capitalized) has not reported any edits, and \(reason), so a change made any other way, by a command say, cannot be shown here."))
         .frame(maxWidth: .infinity, maxHeight: .infinity)
     }
 
     private var reason: String {
         switch why {
-        case .notARepository: return "this folder isn't tracked by git"
-        case .gitNotInstalled: return "git isn't installed on this Mac"
+        case .notARepository: return "this folder is not tracked by git"
+        case .gitNotInstalled: return "git is not installed on this Mac"
         case .folderGone: return "its folder is no longer there"
-        case .failed(let message): return "git couldn't be asked (\(message))"
+        case .failed(let message): return "git could not be asked (\(message))"
         }
     }
 }

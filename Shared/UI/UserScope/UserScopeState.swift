@@ -54,7 +54,7 @@ final class UserScopeState {
 
     func load(_ control: DaemonClient?) async {
         guard let control else {
-            problem = "The control plane can’t be reached."
+            problem = "The control plane cannot be reached."
             return
         }
         do {
@@ -92,7 +92,7 @@ final class UserScopeState {
 
     /// Why the answer failed, or nil once it is done and the offers are read again.
     private func answer(_ offer: DaemonAPI.SecretOffer, useTheAgents: Bool, on control: DaemonClient?) async -> String? {
-        guard let control else { return "The control plane can’t be reached." }
+        guard let control else { return "The control plane cannot be reached." }
         do {
             if useTheAgents {
                 guard let (key, client) = sealing?() else { return SecretOfferWords.noKey }
@@ -132,7 +132,7 @@ final class UserScopeState {
     /// Sets a part at the user scope, or with `.null` gives it back to each machine. Nil
     /// once done, else why not.
     func set(_ part: DaemonAPI.UserSettingsPartName, to value: JSONValue, on control: DaemonClient?) async -> String? {
-        guard let control else { return "The control plane can’t be reached." }
+        guard let control else { return "The control plane cannot be reached." }
         do {
             _ = try await control.call(DaemonAPI.Method.userSetSettings, DaemonAPI.UserSettingsPart(part: part, value: value))
             await load(control)
@@ -145,7 +145,7 @@ final class UserScopeState {
     var auto: AutoSettings? { try? settings?.auto?.decode(AutoSettings.self) }
 
     func patchAuto(_ value: JSONValue, on control: DaemonClient?) async -> String? {
-        guard let control else { return "The control plane can’t be reached." }
+        guard let control else { return "The control plane cannot be reached." }
         let request = DaemonAPI.UserSettingsPart(part: .auto, value: value, expectedRevision: auto?.selectionRevision ?? 0)
         do {
             let result = try await control.call(DaemonAPI.Method.userSetSettings, request,
@@ -169,7 +169,7 @@ final class UserScopeState {
     /// cannot change it. `description` (#4167) goes beside the name, in clear.
     func setSecret(_ name: String, value: String, kind: String? = nil, replacing: DaemonAPI.UserSecretRow? = nil,
                    askBeforeUse: Bool = false, description: String? = nil, on control: DaemonClient?) async -> String? {
-        guard let control else { return "The control plane can’t be reached." }
+        guard let control else { return "The control plane cannot be reached." }
         do {
             let to = try await control.call(DaemonAPI.Method.userSecretRecipients, DaemonAPI.Empty(),
                                             returning: DaemonAPI.SealRecipients.self)
@@ -189,7 +189,7 @@ final class UserScopeState {
     }
 
     func removeSecret(_ name: String, on control: DaemonClient?) async -> String? {
-        guard let control else { return "The control plane can’t be reached." }
+        guard let control else { return "The control plane cannot be reached." }
         do {
             _ = try await control.call(DaemonAPI.Method.userRemoveSecret, DaemonAPI.UserSecretRequest(name: name))
             await load(control)

@@ -54,10 +54,14 @@ struct NewMeetingSheet: View {
             }
             field("Listen to") {
                 Toggle(MeetingLines.microphone, isOn: $listensToMic)
+                    .toggleStyle(.switch)
+                    .accessibilityLabel(MeetingLines.microphone)
                 ForEach(callApps, id: \.bundleID) { app in
                     Toggle(MeetingLines.callAppLine(app.name), isOn: Binding(
                         get: { listensTo.contains(app.bundleID) },
                         set: { on in if on { listensTo.insert(app.bundleID) } else { listensTo.remove(app.bundleID) } }))
+                        .toggleStyle(.switch)
+                        .accessibilityLabel(MeetingLines.callAppLine(app.name))
                 }
                 if callApps.isEmpty {
                     hint("No call app is open. Open Zoom, Teams or FaceTime first to hear the others on the call.")

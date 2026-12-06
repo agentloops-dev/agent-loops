@@ -7,15 +7,10 @@ import os
 extension AppModel {
     // MARK: Sessions the app did not start
 
-    func runtimeSessions(runtimeID: String, cwd: URL) async -> [RuntimeSession] {
-        do {
-            return try await selectedHostClient.call(DaemonAPI.Method.sessionsList,
-                                         DaemonAPI.SessionsListRequest(runtimeID: runtimeID, cwd: cwd),
-                                         returning: [RuntimeSession].self)
-        } catch {
-            problem = describe(error)
-            return []
-        }
+    func runtimeSessions(runtimeID: String, cwd: URL) async throws -> [RuntimeSession] {
+        try await selectedHostClient.call(DaemonAPI.Method.sessionsList,
+                                          DaemonAPI.SessionsListRequest(runtimeID: runtimeID, cwd: cwd),
+                                          returning: [RuntimeSession].self)
     }
 
     func adopt(runtimeID: String, session: RuntimeSession) async {
@@ -164,7 +159,7 @@ extension AppModel {
         } catch let error as JSONRPCError {
             problem = "Not paired — " + HostProblem.controlRefusal(error)
         } catch {
-            problem = "Not paired — the control plane can’t be reached."
+            problem = "Not paired — the control plane cannot be reached."
         }
         return nil
     }
@@ -290,7 +285,7 @@ extension AppModel {
     /// the retry as it did, and acts once. A transport error is retried as the server
     /// comes back, for up to 30 seconds; a refusal from the daemon is its answer and is
     /// not retried.
-    func sendToServer(_ host: MachineRef,
+    func sendToServer(_ host: MachineRef, report: ((String) -> Void)? = nil,
                               _ work: @escaping (DaemonClient) async throws -> Void) async -> Bool {
         let deadline = ContinuousClock.now.advanced(by: .seconds(30))
         while true {
@@ -302,11 +297,12 @@ extension AppModel {
                 noteKept(refused)
                 return true
             } catch let refused as JSONRPCError {
-                fail(refused, on: host)
+                if let report { report(describe(refused)) } else { fail(refused, on: host) }
                 return false
             } catch {
                 guard ContinuousClock.now < deadline else {
-                    problem = "Not sent — \(hosts.label(host)) went offline."
+                    let words = "Not sent — \(hosts.label(host)) went offline."
+                    if let report { report(words) } else { problem = words }
                     return false
                 }
                 try? await Task.sleep(for: .seconds(1))
@@ -317,17 +313,21 @@ extension AppModel {
     @discardableResult
     /// `quietWhenDown`: a server the offline strip already explains raises no alert (#963),
     /// and neither does this Mac's own refresh with no host on this Mac (#1503).
-    func attempt(on host: MachineRef = .mac, quietWhenDown: Bool = false, _ work: () async throws -> Void) async -> Bool {
+    func attempt(on host: MachineRef = .mac, quietWhenDown: Bool = false, report: ((String) -> Void)? = nil,
+                 _ work: () async throws -> Void) async -> Bool {
         // Already known to be quiet: said now, naming why, not after waiting out a
         // connect the reconnect loop is already making (#83, #303). The strip has Try Again.
         // With no host on this Mac, nothing is asked: a pane's own refresh (quiet) says
         // nothing, as the pane says it; what a person asked for says there is none (#1503).
         if host == .mac, noHostOnThisMac {
-            if !quietWhenDown { problem = HostSet.noMacHostProblem }
+            if !quietWhenDown {
+                if let report { report(HostSet.noMacHostProblem) } else { problem = HostSet.noMacHostProblem }
+            }
             return false
         }
         if host == .mac, !controlPlaneAway, hosts.isOffline(macHostElsewhere ?? .mac) || macHostNotice != nil {
-            problem = macHostNotice?.action ?? HostSet.macDownProblem
+            let words = macHostNotice?.action ?? HostSet.macDownProblem
+            if let report { report(words) } else { problem = words }
             return false
         }
         do {
@@ -341,7 +341,7 @@ extension AppModel {
                 if isConnected, (try? await work()) != nil { return true }
             }
             if quietWhenDown, host != .mac, hosts.isOffline(host) || OfflineWords.hostDown(error) { return false }
-            fail(error, on: host)
+            if let report { report(describe(error)) } else { fail(error, on: host) }
             return false
         }
     }

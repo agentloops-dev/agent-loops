@@ -74,8 +74,8 @@ struct HostFoldersPicker: View {
                 .padding(10)
             }
             .frame(maxHeight: 240)
-            .background(.background, in: RoundedRectangle(cornerRadius: Paper.Radius.control))
-            .overlay { RoundedRectangle(cornerRadius: Paper.Radius.control).strokeBorder(Color.secondary.opacity(0.3)) }
+            .background(Paper.raised, in: RoundedRectangle(cornerRadius: Paper.Radius.control))
+            .overlay { RoundedRectangle(cornerRadius: Paper.Radius.control).strokeBorder(Paper.rule) }
         }
     }
 

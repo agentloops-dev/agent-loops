@@ -535,9 +535,11 @@ struct ElicitationView: View {
                     .textFieldStyle(.roundedBorder)
                     .onChange(of: values[property.name]) { _, _ in coerceNumber(property) }
             case .boolean:
-                Toggle("", isOn: Binding(
+                Toggle(property.title ?? property.name, isOn: Binding(
                     get: { values[property.name]?.boolValue ?? false },
                     set: { values[property.name] = .bool($0) }))
+                    .toggleStyle(.switch)
+                    .accessibilityLabel(property.title ?? property.name)
                     .labelsHidden()
             case .multiSelect(let items, _, _):
                 VStack(alignment: .leading, spacing: 2) {

@@ -566,7 +566,7 @@ private struct EnvironmentDetail: View {
             Text(EnvironmentPage.writeNote(item.layer)).appText(.fine).foregroundStyle(.secondary)
                 .fixedSize(horizontal: false, vertical: true)
             HStack {
-                Button("Cancel", role: .cancel) { edit(false) }
+                Button("Cancel", role: .cancel) { edit(false) }.buttonStyle(.paper)
                 Spacer()
                 Button("Save") {
                     Task {
@@ -578,6 +578,7 @@ private struct EnvironmentDetail: View {
                 }
                 .keyboardShortcut(.defaultAction)
                 .disabled(saving)
+                .buttonStyle(.paperProminent)
             }
         }
     }

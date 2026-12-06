@@ -89,7 +89,9 @@ struct MarketplacesPane: View {
             Toggle(marketplace.name, isOn: Binding(
                 get: { marketplace.enabled },
                 set: { on in Task { await setEnabled(marketplace, on) } }))
-                .toggleStyle(.switch).labelsHidden()
+                .toggleStyle(.switch)
+                .labelsHidden()
+                .accessibilityLabel(marketplace.name)
             VStack(alignment: .leading, spacing: 2) {
                 HStack(spacing: 6) {
                     Text(marketplace.name).fontWeight(.semibold)

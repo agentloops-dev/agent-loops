@@ -15,6 +15,8 @@ struct SelfUpdateSection: View {
                 Toggle(SelfUpdateWords.automatic, isOn: Binding(
                     get: { model.selfUpdate?.autoUpdate ?? false },
                     set: { on in Task { await model.setAutoUpdate(on) } }))
+                .toggleStyle(.switch)
+                .accessibilityLabel(SelfUpdateWords.automatic)
                 .disabled(update.state == .cannot)
                 LabeledContent("Version", value: update.running)
                 Text(SelfUpdateWords.line(update))

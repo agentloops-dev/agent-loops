@@ -18,6 +18,7 @@ WINDOW=1
 FIRST_RUN=0
 LAN=0
 HOST_FIRST=0
+REAL_RUNTIMES=0
 EXTRA_ENV=()
 WINDOW_ENV=()
 CONTROL_ARGS=()
@@ -48,7 +49,8 @@ while [ $# -gt 0 ]; do
     --fake-azure-devops) FAKE_AZURE_DEVOPS=1 ;;  # Azure Repos and Azure Boards for the host (scripts/fake-azure-devops.py, #4063)
     --fake-bitbucket) FAKE_BITBUCKET=1 ;;  # Bitbucket Cloud for the host (scripts/fake-bitbucket.py, #4136)
     --fake-forgejo) FAKE_FORGEJO=1 ;;      # a Forgejo for the host (scripts/fake-forgejo.py, #4136)
-    *) echo "usage: launch.sh [--slug NAME] [--config Debug|Live] [--seeded] [--no-build] [--front] [--place WHERE] [--no-window] [--first-run] [--lan] [--host-first] [--web-port N] [--env KEY=VALUE]… [--window-env KEY=VALUE]… [--control-env KEY=VALUE]… [--control-arg ARG]… [--appearance light|dark] [--app-arg ARG]… [--outside-checkout] [--person NAME] [--fake-azure-devops] [--fake-bitbucket] [--fake-forgejo]" >&2; exit 2 ;;
+    --real-runtimes) REAL_RUNTIMES=1 ;;    # the host may start real, paid runtimes (the app's own copy, the PATH); default: fakes only (#8289)
+    *) echo "usage: launch.sh [--slug NAME] [--config Debug|Live] [--seeded] [--no-build] [--front] [--place WHERE] [--no-window] [--first-run] [--lan] [--host-first] [--web-port N] [--env KEY=VALUE]… [--window-env KEY=VALUE]… [--control-env KEY=VALUE]… [--control-arg ARG]… [--appearance light|dark] [--app-arg ARG]… [--outside-checkout] [--person NAME] [--fake-azure-devops] [--fake-bitbucket] [--fake-forgejo] [--real-runtimes]" >&2; exit 2 ;;
   esac
   shift
 done
@@ -224,7 +226,22 @@ for name in $(env | grep -oE '^(CLAUDE[A-Z_]*|AGENTS_[A-Z_]*)='); do STRIP+=(-u 
 if [ "$HOST_FIRST" = 1 ]; then HOST_ARGS=(--control-network); else HOST_ARGS=(--control-code "$(code --host)"); fi
 # HOST_NAME names the scratch machine in place of this Mac's own name, for pictures (#3491).
 if [ -n "${HOST_NAME:-}" ]; then HOST_ARGS+=(--host-name "$HOST_NAME"); fi
-env ${STRIP[@]+"${STRIP[@]}"} AGENTS_ROOT="$ROOT" ${EXTRA_ENV[@]+"${EXTRA_ENV[@]}"} \
+# Fakes only (#8289): the host starts every runtime from <root>/fake-runtimes, never its own
+# copy of Claude in <root>/cache/tools nor one on the PATH, so Autopilot, a lead or any start
+# on a scratch root costs nothing. A turn's behaviour is <root>/fake-runtimes/<name>.behaviour
+# (scripts/fake-acp-runtime.py; npx is Claude). --env AGENTS_TEST_RUNTIMES=<dir> names another
+# folder; --real-runtimes lets real ones start.
+RUNTIMES=""
+HOST_RUNTIMES=()
+if [ "$REAL_RUNTIMES" = 0 ]; then
+  RUNTIMES="$ROOT/fake-runtimes"
+  "$REPO/scripts/install-fake-runtimes.sh" "$RUNTIMES" 2>/dev/null
+  HOST_RUNTIMES=(AGENTS_TEST_RUNTIMES="$RUNTIMES")
+  for kv in ${EXTRA_ENV[@]+"${EXTRA_ENV[@]}"}; do
+    case "$kv" in AGENTS_TEST_RUNTIMES=*) RUNTIMES="${kv#AGENTS_TEST_RUNTIMES=}" ;; esac
+  done
+fi
+env ${STRIP[@]+"${STRIP[@]}"} AGENTS_ROOT="$ROOT" ${HOST_RUNTIMES[@]+"${HOST_RUNTIMES[@]}"} ${EXTRA_ENV[@]+"${EXTRA_ENV[@]}"} \
   nohup "$AGENTSD" "${HOST_ARGS[@]}" >"$ROOT/host.out" 2>&1 &
 JOINED="uplink: connected to the control plane"
 [ "$HOST_FIRST" = 1 ] && JOINED="uplink: could not join the control plane yet"
@@ -309,6 +326,7 @@ WEB_URL=http://localhost:$WEB_PORT/
 PAIR_CODE=${PAIR_CODE:-}
 SOCK=$ROOT/daemon.sock
 LOG=$ROOT/logs/daemon.log
+RUNTIMES=${RUNTIMES:-real}
 EOF
 [ -z "$AZURE_DEVOPS_URL" ] || cat <<EOF
 AZURE_DEVOPS_URL=$AZURE_DEVOPS_URL

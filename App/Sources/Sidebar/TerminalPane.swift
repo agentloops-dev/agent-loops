@@ -247,7 +247,7 @@ private struct Trouble: View {
                 .appText(.supporting)
                 .foregroundStyle(.secondary)
                 .multilineTextAlignment(.center)
-            Button("Try again") { Task { await retry() } }
+            Button("Retry") { Task { await retry() } }
                 .controlSize(.small)
         }
         .padding(20)

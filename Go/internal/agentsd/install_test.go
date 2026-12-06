@@ -750,3 +750,39 @@ func TestUnzipStaysInItsFolder(t *testing.T) {
 		}
 	}
 }
+
+// A scratch host started with AGENTS_TEST_RUNTIMES (run-app's launch.sh) starts runtimes from
+// that folder only (#8289): never the app's own Claude in <cache>/tools nor the person's npx on
+// the PATH, and nothing installs at its first use, so Autopilot on a scratch root costs nothing.
+func TestAScratchHostStartsOnlyItsFakeRuntimes(t *testing.T) {
+	executable := func(path string) {
+		must(t, os.MkdirAll(filepath.Dir(path), 0o755))           //nolint:gosec // G301: a test folder
+		must(t, os.WriteFile(path, []byte("#!/bin/sh\n"), 0o755)) //nolint:gosec // G306: a test runtime
+	}
+	own, tools, fakes := t.TempDir(), t.TempDir(), t.TempDir()
+	executable(filepath.Join(own, "npx"))
+	executable(filepath.Join(own, "grok"))
+	executable(filepath.Join(tools, "claude", "current", "bin", "npx"))
+	must(t, os.WriteFile(filepath.Join(tools, "claude", "current", "ok"), nil, 0o644)) //nolint:gosec // G306: a test file
+	executable(filepath.Join(fakes, "npx"))
+	oldShell, oldMac := loginShellPath, macToolsHome
+	loginShellPath, macToolsHome = func(string) []string { return []string{own} }, tools
+	resetShellPath := func() { shellPath.Lock(); shellPath.key = ""; shellPath.Unlock() }
+	resetShellPath()
+	t.Cleanup(func() { loginShellPath, macToolsHome = oldShell, oldMac; resetShellPath() })
+	claude, grok := runtimeByID("claude"), runtimeByID("grok")
+
+	if path, _, _ := claude.locate(); path != filepath.Join(tools, "claude", "current", "bin", "npx") {
+		t.Fatalf("with no AGENTS_TEST_RUNTIMES, Claude is %q: want the app's copy", path)
+	}
+	t.Setenv("AGENTS_TEST_RUNTIMES", fakes)
+	if path, args, _ := claude.locate(); path != filepath.Join(fakes, "npx") || len(args) == 0 {
+		t.Fatalf("a scratch host's Claude is %q %v: want the fake npx", path, args)
+	}
+	if path, _, looked := grok.locate(); path != "" || len(looked) != 1 || looked[0] != fakes {
+		t.Fatalf("a scratch host with no fake grok found %q (looked in %v): want none, in %s only", path, looked, fakes)
+	}
+	if (&Daemon{}).installOnFirstUse(claude, "") {
+		t.Fatal("a scratch host installed the app's Claude at its first use")
+	}
+}

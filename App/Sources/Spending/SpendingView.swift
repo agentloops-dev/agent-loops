@@ -57,7 +57,7 @@ struct SpendingView: View {
                 control?.stop()
                 control = nil
             }
-            .heldProblem("Dragon Rider can’t open Reports", problem: { reportsProblem }, dismiss: { reportsProblem = nil })
+            .heldProblem("Dragon Rider cannot open Reports", problem: { reportsProblem }, dismiss: { reportsProblem = nil })
     }
 
     private func openReports() {
@@ -77,7 +77,7 @@ struct SpendingView: View {
                 }
                 // Over time, as Health draws it (#823).
                 UsageChartsSection(metric: .cost, load: { await model.usageHistory() }, refresh: model.costState, shown: $range,
-                                   alsoRead: model.work.costStateReadAt)
+                                   alsoRead: model.work.costStateReadAt, showsEmptyRange: !spending.isEmpty)
                     .padding(.bottom, 8)
                 if spending.isEmpty {
                     nothingSpent
@@ -131,12 +131,8 @@ struct SpendingView: View {
     /// Said in a sentence rather than as a row of zeroes: nothing has been spent is a
     /// different fact from everything costing nothing.
     private var nothingSpent: some View {
-        VStack(alignment: .leading, spacing: 6) {
-            Text("Nothing has been spent yet")
-                .appText(.title).fontWeight(.semibold)
-            Text("What the work costs appears here once a runtime reports a price for it.")
-                .foregroundStyle(.secondary)
-        }
+        ContentUnavailableView("Nothing has been spent yet", icon: SettingsPane.spending.symbol,
+                               description: Text("What the work costs appears here once a runtime reports a price for it."))
     }
 
     /// So the grand total reads as a floor rather than as the whole.

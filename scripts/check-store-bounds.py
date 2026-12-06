@@ -17,7 +17,8 @@ Each one must do one of these:
 - declare its kind, its size or count, its age and when they are applied, in a comment on its
   line or just above it:
       // store-bounds: kind=log; size=1GiB; age=90d; applied=hourly sweep
-  `age` is at most 90 days, or `until-deleted` for a kind that holds current state;
+  `age` is at most 90 days, or `until-deleted` for a kind that holds current state.
+  Spend reports have an approved limit of 13 calendar months on their daily rows (#5531);
 - say why it is not a store (a temporary file, a script, a file in the person's project):
       // store-bounds: not a store: <why>
 - be in scripts/store-bounds-baseline.txt, the stores not moved yet: a count per file and
@@ -79,7 +80,15 @@ NOTE = re.compile(r"//\s*store-bounds:\s*(.*)$")
 LITERAL = re.compile(r"\b(?:store\.)?(Spec|Bounds)\{")
 
 
-def note_problem(note):
+# The two openings that keep daily spend for 13 calendar months (#5531).
+DAILY_SPEND = {
+    "Go/internal/agentsd/reportledger.go": "writeStore(d.reportPath(), r)",
+    "Go/internal/controlplane/reports.go": 'usageDaysPrefix = "v1/usage/days/"',
+}
+DAILY_SPEND_MAX_DAYS = 397
+
+
+def note_problem(note, max_days=90):
     """Why a store-bounds comment does not declare a store, or None."""
     if note.startswith("not a store"):
         return None if re.match(r"not a store: \S", note) else "`not a store` needs a reason"
@@ -99,8 +108,9 @@ def note_problem(note):
     age = fields.get("age", "")
     m = re.match(r"([1-9]\d*)([dh])$", age)
     if m:
-        if int(m[1]) > (90 if m[2] == "d" else 2160):
-            return "age must be at most 90d"
+        permitted_days = max_days if fields["kind"] == "time series" else 90
+        if int(m[1]) > permitted_days * (1 if m[2] == "d" else 24):
+            return f"age must be at most {permitted_days}d"
     elif not (age == "until-deleted" and fields["kind"] in STATE_KINDS):
         return "age must be <n>d or <n>h, or until-deleted for current state"
     if "applied" not in fields:
@@ -158,8 +168,11 @@ def openings(rel, source):
             j -= 1
         if not note:
             bare += [(h, i + 1) for h in hits]
-        elif problem := note_problem(note[1].strip()):
-            bad.append(f"{rel}:{i + 1}: store-bounds: {problem}")
+        else:
+            spend_opening = DAILY_SPEND.get(rel)
+            max_days = DAILY_SPEND_MAX_DAYS if spend_opening and spend_opening in line else 90
+            if problem := note_problem(note[1].strip(), max_days):
+                bad.append(f"{rel}:{i + 1}: store-bounds: {problem}")
     return bare, bad
 
 
@@ -307,6 +320,13 @@ def selftest():
                           ("; applied=hourly sweep", "")):
         assert problems(good.replace(part, instead) + write), (part, instead)
     assert not problems(good.replace("log", "document").replace("90d", "until-deleted") + write)
+    spend_note = good.replace("log", "time series").replace("90d", "397d")
+    for path, opening in DAILY_SPEND.items():
+        assert not problems(spend_note + opening, path)
+        assert problems(spend_note.replace("397d", "398d") + opening, path)
+        assert problems(spend_note + write, path)
+        assert problems(spend_note.replace("time series", "log") + opening, path)
+
     assert problems('const p = "v1/new/"', "Go/internal/controlplane/a.go")
     assert problems('func Key(id string) string { return "v1/new/" + id }', "Go/internal/controlplane/a.go")
     assert not problems("func writeAtomically(p string, data []byte) error {")

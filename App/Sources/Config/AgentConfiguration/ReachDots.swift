@@ -39,7 +39,7 @@ struct ReachDots: View {
                 .background(isGets ? SharedInk.reach.opacity(0.14) : (isNo ? Paper.wash : .clear), in: Circle())
                 .overlay {
                     if isUnchecked {
-                        Circle().strokeBorder(Color.secondary.opacity(0.6), style: StrokeStyle(lineWidth: 1, dash: [2, 2]))
+                        Circle().strokeBorder(Paper.edge, style: StrokeStyle(lineWidth: 1, dash: [2, 2]))
                     }
                 }
                 .opacity(isNo ? 0.55 : 1)

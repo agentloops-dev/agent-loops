@@ -12,17 +12,8 @@ struct MeetingPane: View {
             if let meeting {
                 MeetingDetails(meeting: meeting)
             } else {
-                VStack(spacing: 8) {
-                    Image(icon: "waveform")
-                        .appText(.title)
-                        .foregroundStyle(.tertiary)
-                    Text(MeetingLines.noMeeting)
-                        .appText(.supporting)
-                        .foregroundStyle(Paper.secondary)
-                        .multilineTextAlignment(.center)
-                }
-                .frame(maxWidth: .infinity, maxHeight: .infinity)
-                .padding(24)
+                ContentUnavailableView(MeetingLines.noMeeting, icon: "waveform")
+                    .frame(maxWidth: .infinity, maxHeight: .infinity)
             }
         }
     }
@@ -49,7 +40,9 @@ private struct MeetingDetails: View {
         ScrollView {
             VStack(alignment: .leading, spacing: 12) {
                 if let readAt {
-                    LastUpdateText(read: readAt)
+                    // How old the notes and items are, at the top of the pane (#5139), at its trailing end as on
+                    // every pane with no header or banner (#8616).
+                    LastUpdateText(read: readAt).frame(maxWidth: .infinity, alignment: .trailing)
                 }
                 MeetingActionItemsSection(items: items, failed: failedItem) { item in
                     await desk.withdrawActionItem(item)
@@ -294,10 +287,7 @@ private struct MeetingActionItemRow: View {
                 }
             }
             if let filingError = item.filingError {
-                Text(filingError)
-                    .appText(.fine)
-                    .foregroundStyle(Paper.lineFailure)
-                    .fixedSize(horizontal: false, vertical: true)
+                PaneBanner(tone: .failure, filingError)
             }
             if !item.editedByPerson.isEmpty {
                 Text(MeetingLines.editedByYou)
@@ -336,7 +326,7 @@ private struct MeetingChip: View {
         Button(action: action) {
             Text(title)
                 .appText(.fine)
-                .foregroundStyle(failed ? Paper.lineFailure : (isEmpty ? Paper.secondary : Paper.ink))
+                .foregroundStyle(isEmpty ? Paper.secondary : Paper.ink)
                 .lineLimit(1)
                 .padding(.horizontal, 8)
                 .padding(.vertical, 4)
@@ -356,20 +346,8 @@ private struct MeetingItemFailureLine: View {
     let retry: () -> Void
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 4) {
-            HStack(alignment: .firstTextBaseline, spacing: 6) {
-                Image(icon: "xmark.circle.fill")
-                    .appText(.fine)
-                    .foregroundStyle(Paper.lineFailure)
-                Text(failure.message)
-                    .appText(.fine)
-                    .foregroundStyle(Paper.lineFailure)
-                    .fixedSize(horizontal: false, vertical: true)
-            }
+        PaneBanner(tone: .failure, failure.message) {
             Button(MeetingLines.tryAgain, action: retry)
-                .buttonStyle(.plain)
-                .appText(.fine)
-                .foregroundStyle(Paper.accent)
         }
     }
 }
@@ -410,20 +388,8 @@ private struct MeetingNotesSection: View {
             }
             .buttonStyle(.plain)
             if let failure {
-                VStack(alignment: .leading, spacing: 4) {
-                    HStack(alignment: .firstTextBaseline, spacing: 6) {
-                        Image(icon: "xmark.circle.fill")
-                            .appText(.fine)
-                            .foregroundStyle(Paper.lineFailure)
-                        Text(failure.line)
-                            .appText(.fine)
-                            .foregroundStyle(Paper.lineFailure)
-                            .fixedSize(horizontal: false, vertical: true)
-                    }
+                PaneBanner(tone: .failure, failure.line) {
                     Button(MeetingLines.showMyEdit, action: showEdit)
-                        .buttonStyle(.plain)
-                        .appText(.fine)
-                        .foregroundStyle(Paper.accent)
                 }
             }
             if expanded {
@@ -436,15 +402,7 @@ private struct MeetingNotesSection: View {
                             .foregroundStyle(Paper.secondary)
                     }
                     if let fileError {
-                        HStack(alignment: .firstTextBaseline, spacing: 6) {
-                            Image(icon: "xmark.circle.fill")
-                                .appText(.fine)
-                                .foregroundStyle(Paper.lineFailure)
-                            Text(fileError)
-                                .appText(.fine)
-                                .foregroundStyle(Paper.lineFailure)
-                                .fixedSize(horizontal: false, vertical: true)
-                        }
+                        PaneBanner(tone: .failure, fileError)
                     }
                     HStack {
                         if let file {
@@ -498,7 +456,7 @@ private struct MeetingFieldEditor: View {
                     .buttonStyle(.borderless)
                     .appText(.reading)
                 Button(MeetingLines.save, action: commit)
-                    .buttonStyle(.borderedProminent)
+                    .buttonStyle(.paperProminent)
                     .appText(.reading)
             }
         }
@@ -536,7 +494,7 @@ private struct MeetingNotesEditor: View {
                     save(text)
                     dismiss()
                 }
-                .buttonStyle(.borderedProminent)
+                .buttonStyle(.paperProminent)
                 .appText(.reading)
             }
         }

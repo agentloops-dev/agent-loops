@@ -50,10 +50,10 @@ struct DigitalOceanConnect: View {
             .formStyle(.grouped)
             HStack {
                 if let back {
-                    Button("Back") { back() }.disabled(busy)
+                    Button("Back") { back() }.disabled(busy).buttonStyle(.paper)
                 }
                 Spacer()
-                Button("Cancel") { stop(); cancel() }.keyboardShortcut(.cancelAction)
+                Button("Cancel") { stop(); cancel() }.keyboardShortcut(.cancelAction).buttonStyle(.paper)
             }
         }
         .task { carrier = ProviderCarrier.start(reconnecting, choices: control.carriers) }

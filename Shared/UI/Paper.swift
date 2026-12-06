@@ -102,14 +102,60 @@ enum Paper {
     static let diffRemovedBar = Color(light: 0xFF8182, dark: 0xF85149)
     static let diffRemovedWord = Color(light: 0xFFCECB, dark: 0x73302C)
 
-    /// Corner radii: code, control (chips, rail), card (rows, wells), and a pill for a
-    /// state badge.
+    /// A feature's colour on Work ▸ Timeline (`design/tokens.json`'s `color.timeline.feature`,
+    /// #8618): the system hues as the light appearance draws them; grey for an epic with none.
+    /// A feature is not a state. The pane darkens each until white text on it has 4.5:1.
+    static let timelineBlue = Color(light: 0x007AFF, dark: 0x007AFF)
+    static let timelinePurple = Color(light: 0xAF52DE, dark: 0xAF52DE)
+    static let timelinePink = Color(light: 0xFF2D55, dark: 0xFF2D55)
+    static let timelineOrange = Color(light: 0xFF9500, dark: 0xFF9500)
+    static let timelineGreen = Color(light: 0x34C759, dark: 0x34C759)
+    static let timelineTeal = Color(light: 0x30B0C7, dark: 0x30B0C7)
+    static let timelineIndigo = Color(light: 0x5856D6, dark: 0x5856D6)
+    static let timelineMint = Color(light: 0x00C7BE, dark: 0x00C7BE)
+    static let timelineBrown = Color(light: 0xA2845E, dark: 0xA2845E)
+    static let timelineCyan = Color(light: 0x32ADE6, dark: 0x32ADE6)
+    static let timelineRed = Color(light: 0xFF3B30, dark: 0xFF3B30)
+    static let timelineGrey = Color(light: 0x8E8E93, dark: 0x8E8E93)
+
+    /// Corner radii: a chart's bar, code, control (chips, rail), card (rows, wells), and a
+    /// pill for a state badge.
     enum Radius {
+        static let bar: CGFloat = 2
         static let code: CGFloat = 5
         static let control: CGFloat = 7
         static let card: CGFloat = 10
         static let floating: CGFloat = 16
         static let pill: CGFloat = 99
+    }
+
+    /// Padding and gaps (#8608): steps of 4. Use the step the design system's Space table
+    /// names, or the nearest one, not a number of the screen's own.
+    enum Space {
+        /// Between an icon and its words; inside a chip.
+        static let xs: CGFloat = 4
+        /// Between the parts of a row or a control group.
+        static let s: CGFloat = 8
+        /// Inside a row or a small card (a sidebar card).
+        static let m: CGFloat = 12
+        /// Inside a card or a toast; between the groups of a pane.
+        static let l: CGFloat = 16
+        /// Inside a sheet or a dialog: its edge to its content.
+        static let xl: CGFloat = 20
+        /// Between the sections of a sheet or a pane.
+        static let xxl: CGFloat = 24
+        /// Around an empty state; the edge of a wide page.
+        static let xxxl: CGFloat = 32
+    }
+
+    /// A sheet's or a dialog's width (#8608); its height comes from its content.
+    enum SheetWidth {
+        /// Asks one thing: a confirmation, a name, one field.
+        static let narrow: CGFloat = 420
+        /// A form: set-up, a connector, a new session.
+        static let regular: CGFloat = 520
+        /// A list or a long form: settings pages, a picker of many items.
+        static let wide: CGFloat = 640
     }
 
     /// Depth. Only what floats over the page casts a shadow; cards, buttons and rows have
@@ -433,7 +479,8 @@ extension View {
         #if os(macOS)
         controlSize(.small)
         #else
-        controlSize(.large)
+        // A paper button ignores the control size: its tap area grows to 44 pt instead.
+        controlSize(.large).environment(\.paperTapTargets, true)
         #endif
     }
 }
@@ -500,6 +547,8 @@ struct PaperSheet<Content: View, Actions: View>: View {
                 Spacer(minLength: 0)
                 actions
             }
+            // Every action is a paper button; the primary one sets `.paperProminent` itself.
+            .buttonStyle(.paper)
         }
         .padding(20)
     }

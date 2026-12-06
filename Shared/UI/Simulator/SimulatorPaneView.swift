@@ -168,11 +168,11 @@ struct SimulatorPaneView: View {
     private var content: some View {
         if let listProblem {
             VStack(spacing: 8) {
-                Text("Couldn't list the simulators: \(listProblem)")
+                Text("Could not list the simulators: \(listProblem)")
                     .appText(.supporting)
                     .foregroundStyle(.secondary)
                     .multilineTextAlignment(.center)
-                Button("Try Again") { Task { await reload() } }
+                Button("Retry") { Task { await reload() } }
             }
         } else if list == nil {
             ProgressView().controlSize(.small)

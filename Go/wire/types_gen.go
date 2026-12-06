@@ -3581,6 +3581,32 @@ type ChannelSender struct {
 	Dkim *ChannelDKIM `json:"dkim,omitzero"`
 }
 
+type ChargeMethod string
+
+const ChargeMethodDirect ChargeMethod = "direct"
+const ChargeMethodOverhead ChargeMethod = "overhead"
+const ChargeMethodIdle ChargeMethod = "idle"
+const ChargeMethodUnassigned ChargeMethod = "unassigned"
+const ChargeMethodOther ChargeMethod = "other"
+
+// Work at the time spend was banked. An empty project means Unassigned. Other holds spend above the line count limit.
+type ChargeWork struct {
+	Project string `json:"project"`
+
+	Method ChargeMethod `json:"method"`
+
+	// The runtime account ID. Absent for the runtime's own sign-in.
+	Account *string `json:"account,omitzero"`
+
+	Model *string `json:"model,omitzero"`
+
+	Node *LineageNode `json:"node,omitzero"`
+
+	Epic *string `json:"epic,omitzero"`
+
+	Feature *string `json:"feature,omitzero"`
+}
+
 type ChartHint struct {
 	Mark ChartMark `json:"mark"`
 
@@ -15308,10 +15334,13 @@ const ReportPageAdoption ReportPage = "adoption"
 const ReportPageWorkflows ReportPage = "workflows"
 const ReportPageValue ReportPage = "value"
 
-// The organisation's budget in Reports (#1804), set by an admin in Console ▸ Report Policy.
+// The organisation's budget and seat prices in Reports (#1804, #5524), set by an admin in Console ▸ Report Policy.
 type ReportPolicy struct {
 	// A budget for a calendar month in US dollars, by "org" for the organisation.
 	BudgetsUSD map[string]float64 `json:"budgetsUSD"`
+
+	// A seat price a month in US dollars, by runtime id (#5524), for a runtime that reports no price (Cursor, Antigravity, Grok) or a flat plan. Reports spread it over the days of each month, for each person who used the runtime that month. Absent or empty: no seat is priced.
+	SeatsUSD map[string]float64 `json:"seatsUSD,omitzero"`
 }
 
 // reports/usage and reports/export (#1811). With no scope, an admin sees every person and a member their own machines; a scope (#1804) is one the caller may see (reports/scopes).
@@ -15335,6 +15364,8 @@ const ReportRangeThreeMonths ReportRange = "threeMonths"
 
 // One hour or day of one machine's folder and runtime, with its person (#1811).
 type ReportRow struct {
+	Charge *ChargeWork `json:"charge,omitzero"`
+
 	// The UTC hour ("2026-10-21T15") or day ("2026-10-21").
 	At string `json:"at"`
 
@@ -15367,6 +15398,18 @@ type ReportRow struct {
 	Turns int64 `json:"turns"`
 
 	UnpricedTurns int64 `json:"unpricedTurns"`
+
+	// The part of cost that is an estimate (#5524), by currency: turns whose runtime reported tokens and no price, priced from the model price table (Go/internal/modelprices). Spend marks it Estimated. Absent when none is.
+	EstimatedCost map[string]float64 `json:"estimatedCost,omitzero"`
+
+	// How many of turns were priced by the estimate (#5524); absent when none was.
+	EstimatedTurns *int64 `json:"estimatedTurns,omitzero"`
+
+	// The part of cost that is a seat's fee (#5524), by currency: the seat price a month an admin set for the runtime (ReportPolicy.seatsUSD), spread over the days, and in a day over the person's rows of the runtime by limitTokens (turns when none). A row of only this, with no folder, is idle: a day of the month with no use. Spend marks it Seat spread; final when the month ends.
+	SeatCost map[string]float64 `json:"seatCost,omitzero"`
+
+	// The row's tokens as its machine counts them for a limit (UsageRollupRow.limitTokens); absent from an older machine.
+	LimitTokens *int64 `json:"limitTokens,omitzero"`
 
 	// The agent, its tools and waiting on others: TimeBucket's agent + tools + others.
 	WorkingSeconds float64 `json:"workingSeconds"`
@@ -18176,9 +18219,28 @@ type SlashCommand struct {
 	InputHint *string `json:"inputHint,omitzero"`
 }
 
+type SpendBreakdown struct {
+	ByProject []SpendTotal `json:"byProject"`
+
+	ByEpic []SpendTotal `json:"byEpic"`
+
+	ByFeature []SpendTotal `json:"byFeature"`
+}
+
 // Spend caps (#1761, spec 736 FR-033): a bot or a group stops starting work once its spend today (UTC) reaches one. None is no cap.
 type SpendCaps struct {
 	DailyUSD *float64 `json:"dailyUSD,omitzero"`
+}
+
+type SpendRequest struct {
+	Range ReportRange `json:"range"`
+}
+
+// Spend by currency. An empty key means Unassigned.
+type SpendTotal struct {
+	Key string `json:"key"`
+
+	Cost map[string]float64 `json:"cost"`
 }
 
 type StartOptions struct {
@@ -19083,6 +19145,12 @@ type UsageBucket struct {
 	Turns int64 `json:"turns"`
 
 	UnpricedTurns int64 `json:"unpricedTurns"`
+
+	// The part of cost that is an estimate (#5524), by currency: turns whose runtime reported tokens and no price, priced from the model price table (Go/internal/modelprices). Spend marks it Estimated. Absent when none is.
+	EstimatedCost map[string]float64 `json:"estimatedCost,omitzero"`
+
+	// How many of turns were priced by the estimate (#5524); absent when none was.
+	EstimatedTurns *int64 `json:"estimatedTurns,omitzero"`
 }
 
 type UsageHistory struct {
@@ -19098,6 +19166,8 @@ type UsageHistory struct {
 
 // reports/usage's answer (#1811): rows oldest first, by the hour for D and by the day otherwise.
 type UsageReport struct {
+	Spend *SpendBreakdown `json:"spend,omitzero"`
+
 	Range ReportRange `json:"range"`
 
 	Rows []ReportRow `json:"rows"`
@@ -19115,7 +19185,7 @@ type UsageReport struct {
 	MonthSpentUSD *float64 `json:"monthSpentUSD,omitzero"`
 }
 
-// usage/rollup (#1811): a machine's hours and days that changed since it last sent them, sent each hour on its channel 0. The control plane keeps hours 7 days and days 90.
+// usage/rollup (#1811): a machine's hours and days that changed since it last sent them, sent each hour on its channel 0. The control plane keeps hours 7 days and days 13 months.
 type UsageRollup struct {
 	Hours []UsageRollupPeriod `json:"hours"`
 
@@ -19134,6 +19204,8 @@ type UsageRollupPeriod struct {
 
 // One folder and runtime's usage in an hour or a day (#1811), as a machine adds it up.
 type UsageRollupRow struct {
+	Charge *ChargeWork `json:"charge,omitzero"`
+
 	Runtime string `json:"runtime"`
 
 	// The workflow that started the agents of this row (#2019), by its id; absent for agents a person or another agent started.
@@ -19155,6 +19227,12 @@ type UsageRollupRow struct {
 	Turns int64 `json:"turns"`
 
 	UnpricedTurns int64 `json:"unpricedTurns"`
+
+	// The part of cost that is an estimate (#5524), by currency: turns whose runtime reported tokens and no price, priced from the model price table (Go/internal/modelprices). Spend marks it Estimated. Absent when none is.
+	EstimatedCost map[string]float64 `json:"estimatedCost,omitzero"`
+
+	// How many of turns were priced by the estimate (#5524); absent when none was.
+	EstimatedTurns *int64 `json:"estimatedTurns,omitzero"`
 
 	// The agent, its tools and waiting on others: TimeBucket's agent + tools + others.
 	WorkingSeconds float64 `json:"workingSeconds"`

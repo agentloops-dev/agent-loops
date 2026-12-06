@@ -1,21 +1,15 @@
 import AgentsKitCore
 import SwiftUI
 
-/// One machine's page in the main window (#3626): the place to go for its status. A summary
-/// first (#3743): its CPU, load and capacity (#4582), memory and worst disk on one line. Then the detail, most of it
-/// closed until the person opens it: the disk that matters with the others folded, a row
-/// per folder's worktrees (#3627), the runtimes installed there (#3629), resources only
-/// when one is declared or held, and its processes (#3453). The Dragon Rider version it runs, since
-/// when and with what changes, comes after the summary (#5273). Read with
-/// `machine/usage` when it opens and every few seconds while it is open, never otherwise.
-/// A machine a provider made has its provider's options and Unlink here (#3975: Settings ▸
-/// Machines lists no machines now). This Mac's own
-/// settings stay in Settings ▸ Machines ▸ This Mac; Settings… goes there. The web page draws the same in Web/src/views/MachinePage.tsx.
+/// Status, sessions and controls for one machine, in the order shared by all clients.
 struct MachinePage: View {
     @Environment(AppModel.self) private var model
     @Environment(\.openSettings) private var openSettings
+    @Environment(\.openWindow) private var openWindow
     let host: MachineRef
 
+    @State private var softwareExpanded: Bool?
+    @State private var identityExpanded: Bool?
     @State private var usage: DaemonAPI.MachineUsageState?
     @State private var failure: String?
     /// When the last `machine/usage` read worked (#5146): a read that fails then says how old the page is.
@@ -30,13 +24,44 @@ struct MachinePage: View {
     private var offline: Bool { model.hosts.isOffline(host) }
     private var answersUsage: Bool { model.host(host, has: Capability.machineUsage1) }
 
+    private var row: DaemonAPI.ControlMachine? { model.hosts.controlRows[host] }
+    private var activeSetup: DaemonAPI.MachineSetup? {
+        guard let setup = row?.setup,
+              MachineSetupWords.isSettingUp(setup) || MachineSetupWords.failedStep(setup) != nil else { return nil }
+        return setup
+    }
+    private var showsUsage: Bool { !offline && answersUsage }
+    private var showsProcesses: Bool { !offline && model.host(host, has: Capability.processes1) }
+    private var showsOwnRoot: Bool {
+        guard scriptsOn, host != .mac, !offline, let row else { return false }
+        return row.workspace == nil && row.platform.lowercased().hasPrefix("linux")
+            && model.host(host, has: Capability.machineRootSetup1)
+    }
+    private var moveRecord: DaemonAPI.ControlMachine? {
+        guard model.showsControlPlaneMove, let record = model.controlRecord(host),
+              !model.runsControlCopy(record) else { return nil }
+        return record
+    }
+    private var softwareNeedsAttention: Bool {
+        if row?.offersUpdate == true { return true }
+        guard !offline else { return false }
+        return model.runtimes(on: host).contains { $0.needsSignIn || $0.outdated || $0.availability.isInstalling }
+    }
+    private var softwareIsOpen: Bool {
+        (host == .mac && model.resourcesAsked != nil) || (softwareExpanded ?? softwareNeedsAttention)
+    }
+
+    private var identityIsOpen: Bool {
+        identityExpanded ?? (row?.workspace?.problem != nil || showsOwnRoot)
+    }
+
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
             HStack(alignment: .firstTextBaseline, spacing: 16) {
                 VStack(alignment: .leading, spacing: 4) {
                     Text(name).appText(.reading)
-                    if let setup = model.hosts.controlRows[host]?.setup, !MachineSetupWords.foldedAway(setup) {
-                        // The chip (#5357): Setting up · 7 of 8, Set-up failed, Ready · 3 min 42 s.
+                    if let setup = activeSetup {
+                        // The chip (#5357): Setting up · 7 of 8 or Set-up failed.
                         Text(MachineSetupWords.chip(setup))
                             .appText(.supporting)
                             .foregroundStyle(MachineSetupWords.failedStep(setup) != nil
@@ -59,93 +84,38 @@ struct MachinePage: View {
             .padding(.horizontal, 24)
             .padding(.top, 24)
 
+            if offline {
+                statusNotice("\(name) is offline, so it cannot say how it is doing now.")
+            } else if !answersUsage {
+                statusNotice("Update Dragon Rider on \(name) to see its CPU, memory and disks here.")
+            } else if row?.state == "needsUpdate" {
+                statusNotice("Update Dragon Rider on \(name).")
+            }
+
             ScrollViewReader { proxy in
                 Form {
-                    if let row = model.hosts.controlRows[host], let setup = row.setup {
-                        MachineSetupSection(row: row, setup: setup,
-                                            onRetry: { Task { await retry(setup) } },
-                                            onRetryStep: model.canRetryMachineSetupStep ? { step in
-                                                await model.retrySetup(host, step: step)
-                                            } : nil,
-                                            readAt: model.machineSetupReadAt,
-                                            onDelete: { Task { await model.deleteMachine(host) } },
-                                            onRootCommand: { rootSheet = .command(failed: true) },
-                                            onRootLog: { rootSheet = .log },
-                                            userSetup: model.showsMachineScripts(host) ? {
-                                                AnyView(MachineScriptsSection(host: host, row: row))
-                                            } : nil,
-                                            onOpenScript: model.showsMachineScriptsSettings && host != .mac ? { name in
-                                                Task { scriptProblem = await model.openSetupScript(name) }
-                                            } : nil) {
-                            MachineSignInCards(host: host)
-                        }
-                        // From a warm pool, or a claim that found it empty (#5366, board 4).
-                        if let note = model.machinePoolNotes[row.name], !MachineSetupWords.foldedAway(setup) {
-                            Section { Text(note).appText(.supporting).foregroundStyle(.secondary) }
-                        }
-                    }
-                    // A Linux machine no provider made: root.sh by hand (#7159).
-                    if scriptsOn, host != .mac, !offline, let row = model.hosts.controlRows[host],
-                       row.workspace == nil, row.platform.lowercased().hasPrefix("linux"), model.host(host, has: Capability.machineRootSetup1) {
-                        OwnServerRootSection(name: name) { rootSheet = .command(failed: false) }
-                    }
-                    if let row = model.hosts.controlRows[host], model.showsMachineScripts(host),
-                       MachineScriptWords.step(row.setup) == nil, row.setup.map(MachineSetupWords.isReady) ?? true {
-                        Section("Your set-up") { MachineScriptsSection(host: host, row: row) }
-                    }
-                    // It runs the control plane too: its level and figures, for an admin (#6591).
-                    if model.runsControlPlane(host) { ControlPlaneSection(host: host) }
-                    // Make This the Control Plane…, on a machine that does not run it, for an admin (#6614).
-                    if model.showsControlPlaneMove, let record = model.controlRecord(host),
-                       !model.runsControlCopy(record) {
-                        ControlMoveSection(host: host, record: record)
-                    }
-                    MachineSessionsSection(host: host)
-                    if offline {
-                        Section {
-                            Text("\(name) is offline, so it can’t say how it is doing now.")
-                                .foregroundStyle(.secondary)
-                        }
-                    } else if !answersUsage {
-                        Section {
-                            Text("Update Dragon Rider on \(name) to see its CPU, memory and disks here.")
-                                .foregroundStyle(.secondary)
-                        }
-                    } else {
-                        summarySection
-                        disksSection
-                    }
-                    // What it runs, from the control plane, offline or not (#5273).
-                    MachineAgentsSections(host: host, read: model.machineAgentsReader, changes: model.agentsChanges,
-                                          name: name, readUpdate: model.selfUpdateReader(host))
-                    if let row = model.hosts.controlRows[host] {
-                        MachineLabelsSection(row: row) { labels in Task { await model.setMachineLabels(host, labels) } }
-                    }
-                    if let row = model.hosts.controlRows[host] {
-                        MachineLinkSections(row: row)
-                    }
-                    if !offline {
-                        MachineWorktreesSections(host: host)
-                        MachineRuntimesSection(host: host)
-                        MachineResourcesSection(host: host)
-                    }
-                    if !offline, model.host(host, has: Capability.processes1) {
-                        MachineProcessesSection(client: model.client(for: host), hostName: name, showsTotals: false, folds: true)
+                    ForEach(MachinePageLayout.groups) { group in
+                        pageGroup(group)
                     }
                 }
                 .paperForm()
                 .onAppear { scroll(proxy) }
                 .onChange(of: model.resourcesAsked) { scroll(proxy) }
+                .onChange(of: softwareIsOpen) { scroll(proxy) }
                 .onChange(of: model.leases(on: host)?.resources.count) { scroll(proxy) }
             }
         }
         .navigationTitle(name)
-        .heldProblem("The script can’t be opened", problem: { scriptProblem }, dismiss: { scriptProblem = nil })
+        .heldProblem("The script cannot be opened", problem: { scriptProblem }, dismiss: { scriptProblem = nil })
         .sheet(item: $rootSheet) { shown in
             switch shown {
             case .command(let failed): RootCommandSheet(host: host, name: name, failed: failed).paperSheet()
             case .log: RootLogSheet(host: host, name: name).paperSheet()
             }
+        }
+        .task(id: offline ? nil : host) {
+            guard !offline else { return }
+            await refreshRuntimes()
         }
         .task(id: offline ? nil : host) {
             guard !offline else { return }
@@ -159,6 +129,164 @@ struct MachinePage: View {
             while !Task.isCancelled {
                 if !offline { await read() }
                 try? await Task.sleep(for: .seconds(3))
+            }
+        }
+    }
+
+    private func statusNotice(_ message: String) -> some View {
+        Text(message)
+            .foregroundStyle(.secondary)
+            .padding(.horizontal, 24)
+            .padding(.top, 8)
+    }
+
+    @ViewBuilder
+    private func pageGroup(_ group: MachinePageLayout.Group) -> some View {
+        switch group.id {
+        case .now:
+            Section("Now") { groupSections(group) }
+        case .capacity:
+            if (showsUsage && usage != nil) || showsProcesses {
+                Section("Capacity") { groupSections(group) }
+            }
+        case .software:
+            Section("Software") {
+                DisclosureGroup(isExpanded: Binding(
+                    get: { softwareIsOpen },
+                    set: { softwareExpanded = $0 }
+                )) {
+                    EmptyView()
+                } label: {
+                    Text(softwareSummary)
+                }
+                if softwareIsOpen { groupSections(group) }
+            }
+        case .identityLinks:
+            if row != nil {
+                Section("Identity & links") {
+                    DisclosureGroup(isExpanded: Binding(
+                        get: { identityIsOpen },
+                        set: { identityExpanded = $0 }
+                    )) {
+                        EmptyView()
+                    } label: {
+                        Text(identitySummary)
+                    }
+                    if identityIsOpen { groupSections(group) }
+                }
+            }
+        case .controlPlane:
+            if model.runsControlPlane(host) || moveRecord != nil {
+                Section(ControlMoveWords.section) { groupSections(group) }
+            }
+        }
+    }
+
+    private var softwareSummary: String {
+        var parts = [String(localized: "Agents")]
+        if let version = row?.version, !version.isEmpty {
+            parts[0] = String(localized: "Agents \(AgentsVersionWords.short(version))")
+        }
+        if !offline {
+            parts.append(contentsOf: model.runtimes(on: host).filter(\.isInstalled).map(\.runtime.name))
+        }
+        return parts.formatted()
+    }
+
+    private var identitySummary: String {
+        let labels = row?.labels ?? []
+        let labelSummary = labels.isEmpty ? String(localized: "No labels") : labels.prefix(3).formatted()
+        if let workspace = row?.workspace {
+            return "\(labelSummary) · \(workspace.workspaceName)"
+        }
+        return labelSummary
+    }
+
+    private func groupSections(_ group: MachinePageLayout.Group) -> some View {
+        ForEach(group.sections, id: \.self) { pageSection($0) }
+    }
+
+    @ViewBuilder
+    private func pageSection(_ section: MachinePageLayout.SectionID) -> some View {
+        switch section {
+        case .setup:
+            setupSection
+        case .sessions:
+            MachineSessionsSection(host: host)
+        case .summary:
+            if showsUsage { summarySection }
+        case .disks:
+            if showsUsage { disksSection }
+        case .processes:
+            if showsProcesses {
+                MachineProcessesSection(client: model.client(for: host), hostName: name, showsTotals: false, folds: true)
+            }
+        case .agents:
+            MachineAgentsSections(host: host, read: model.machineAgentsReader, changes: model.agentsChanges,
+                                  name: name, readUpdate: model.selfUpdateReader(host))
+        case .runtimes:
+            if !offline { MachineRuntimesSection(host: host) }
+        case .worktrees:
+            if !offline { MachineWorktreesSections(host: host) }
+        case .resources:
+            if !offline { MachineResourcesSection(host: host) }
+        case .labels:
+            if let row {
+                MachineLabelsSection(row: row) { labels in Task { await model.setMachineLabels(host, labels) } }
+            }
+        case .providerLink:
+            if let row { MachineLinkSections(row: row) }
+        case .yourSetup:
+            if showsOwnRoot {
+                OwnServerRootSection(name: name) { rootSheet = .command(failed: false) }
+            }
+            if let row, model.showsMachineScripts(host), activeSetup == nil {
+                Section("Your set-up") { MachineScriptsSection(host: host, row: row) }
+            }
+        case .controlFigures:
+            if model.runsControlPlane(host) { ControlPlaneSection(host: host) }
+        case .controlMove:
+            if let moveRecord { ControlMoveSection(host: host, record: moveRecord) }
+        }
+    }
+
+    @ViewBuilder
+    private var setupSection: some View {
+        if let row, let setup = activeSetup {
+            MachineSetupSection(row: row, setup: setup,
+                                onRetry: { Task { await retry(setup) } },
+                                onRetryStep: model.canRetryMachineSetupStep ? { step in
+                                    await model.retrySetup(host, step: step)
+                                } : nil,
+                                readAt: model.machineSetupReadAt,
+                                onDelete: { Task { await model.deleteMachine(host) } },
+                                onRootCommand: { rootSheet = .command(failed: true) },
+                                onRootLog: { rootSheet = .log },
+                                userSetup: model.showsMachineScripts(host) ? {
+                                    AnyView(MachineScriptsSection(host: host, row: row))
+                                } : nil,
+                                onOpenScript: model.showsMachineScriptsSettings && host != .mac ? { name in
+                                    Task { scriptProblem = await model.openSetupScript(name) }
+                                } : nil,
+                                foldsReady: false) {
+                MachineSignInCards(host: host)
+            }
+            // From a warm pool, or a claim that found it empty (#5366, board 4).
+            if let note = model.machinePoolNotes[row.name] {
+                Section { Text(note).appText(.supporting).foregroundStyle(.secondary) }
+            }
+        }
+    }
+
+    private func refreshRuntimes() async {
+        if host == .mac {
+            await model.refreshRuntimes()
+        } else {
+            await model.refreshServerRuntimes(host)
+            // The machine's sidebar line can lead straight to the runtime's sign-in.
+            if case .signIn = model.need(of: host),
+               let first = model.runtimes(on: host).first(where: { model.offersServerSignIn($0, on: host) }) {
+                openWindow(id: ServerSignInScene.id, value: ServerSignInKey(host: host, runtime: first.runtime))
             }
         }
     }
@@ -296,14 +424,20 @@ struct MachinePage: View {
     /// This Mac's page is asked; the leases may arrive after the page does.
     private func scroll(_ proxy: ScrollViewProxy) {
         guard host == .mac, let asked = model.resourcesAsked, model.leases != nil else { return }
-        withAnimation(ResponseMotion.response) {
-            if let name = asked.name, model.leases?.resources.contains(where: { $0.name == name }) == true {
-                proxy.scrollTo(name, anchor: .top)
-            } else {
-                proxy.scrollTo(MachineResourcesSection.top, anchor: .top)
+        softwareExpanded = true
+        Task { @MainActor in
+            // Give the disclosure group time to lay out the rows before scrolling.
+            await Task.yield()
+            guard model.resourcesAsked == asked else { return }
+            withAnimation(ResponseMotion.response) {
+                if let name = asked.name, model.leases?.resources.contains(where: { $0.name == name }) == true {
+                    proxy.scrollTo(name, anchor: .top)
+                } else {
+                    proxy.scrollTo(MachineResourcesSection.top, anchor: .top)
+                }
             }
+            model.resourcesAsked = nil
         }
-        model.resourcesAsked = nil
     }
 
     private func read() async {
@@ -315,7 +449,7 @@ struct MachinePage: View {
         } catch let error as JSONRPCError {
             failure = error.message
         } catch {
-            failure = "\(name) can’t be asked now: \(error.localizedDescription)"
+            failure = "\(name) cannot be asked now: \(error.localizedDescription)"
         }
     }
 }
@@ -333,9 +467,13 @@ private struct MachineLinkSections: View {
                 Toggle("Start when used", isOn: Binding(
                     get: { workspace.startWhenUsed },
                     set: { on in Task { await model.setMachineOptions(row.id, startWhenUsed: on) } }))
+                    .toggleStyle(.switch)
+                    .accessibilityLabel("Start when used")
                 Toggle("Start for scheduled workflows", isOn: Binding(
                     get: { workspace.startForSchedules ?? true },
                     set: { on in Task { await model.setMachineOptions(row.id, startForSchedules: on) } }))
+                    .toggleStyle(.switch)
+                    .accessibilityLabel("Start for scheduled workflows")
                 Picker("Stop when idle", selection: Binding(
                     get: { workspace.stopWhenIdleMinutes ?? 0 },
                     set: { minutes in Task { await model.setMachineOptions(row.id, stopWhenIdleMinutes: minutes) } })) {
@@ -345,6 +483,7 @@ private struct MachineLinkSections: View {
             } header: {
                 Text("\(workspace.providerName): \(workspace.workspaceName)")
             } footer: {
+                if let problem = workspace.problem { PaneBanner(tone: .failure, problem) }
                 if let words = footer(workspace) { Text(words) }
             }
             .confirmationDialog("Unlink \(row.name) from \(workspace.workspaceName)?", isPresented: $unlinking,
@@ -361,7 +500,6 @@ private struct MachineLinkSections: View {
     /// not run while stopped (L8), as its row in Settings ▸ Machines said.
     private func footer(_ workspace: DaemonAPI.MachineWorkspace) -> String? {
         var lines: [String] = []
-        if let problem = workspace.problem { lines.append(problem) }
         if row.state != "online", let wake = OfflineWords.wakeLine(workspace) { lines.append(wake) }
         if row.state == "online", let up = OfflineWords.staysUpLine(workspace) { lines.append(up) }
         if let awake = OfflineWords.keptAwakeLine(workspace) { lines.append(awake) }
@@ -371,7 +509,7 @@ private struct MachineLinkSections: View {
             .filter { !$0.isArchived && $0.isEnabled && !$0.workflow.schedules.isEmpty }
             .count
         if scheduled > 0 {
-            lines.append("\(scheduled == 1 ? "1 scheduled workflow here doesn’t" : "\(scheduled) scheduled workflows here don’t") run while it is stopped.")
+            lines.append("\(scheduled == 1 ? "1 scheduled workflow here does not" : "\(scheduled) scheduled workflows here do not") run while it is stopped.")
         }
         return lines.isEmpty ? nil : lines.joined(separator: "\n")
     }

@@ -97,6 +97,13 @@ func toolsetShim(folder, executable string) string {
 // that uses the app's copy, is looked for first for one that prefers it (#4512), and after
 // the person's PATH for the others.
 func (r *runtimeDef) locate() (path string, args []string, lookedIn []string) {
+	if dir := testRuntimes(); dir != "" {
+		p := filepath.Join(dir, filepath.Base(r.Executable))
+		if fi, err := os.Stat(p); err == nil && !fi.IsDir() && fi.Mode()&0o111 != 0 {
+			return p, r.Arguments, nil
+		}
+		return "", nil, []string{dir}
+	}
 	mac := macToolsHome != ""
 	if !mac {
 		if shim := toolsetShim(toolsetFolder(r.ID), r.Executable); shim != "" {
@@ -334,6 +341,13 @@ func (d *Daemon) runtimeStatuses() []wire.RuntimeStatus {
 	wg.Wait()
 	return out
 }
+
+// testRuntimes is AGENTS_TEST_RUNTIMES: the only folder a scratch host (run-app's launch.sh)
+// starts runtimes from, by their executables' names (scripts/install-fake-runtimes.sh). With
+// it, no runtime comes from the app's own copy in <cache>/tools or from the login shell's
+// PATH, and none installs at its first use, so Autopilot or any other start on a scratch
+// root never runs a real, paid runtime (#8289).
+func testRuntimes() string { return os.Getenv("AGENTS_TEST_RUNTIMES") }
 
 // locateFor finds a runtime; a test sets it to start a fake one.
 var locateFor = func(r *runtimeDef) (string, []string, []string) { return r.locate() }

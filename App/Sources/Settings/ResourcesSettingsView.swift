@@ -26,8 +26,7 @@ struct ResourcesSettingsView: View {
         Form {
             Section {
                 if declared.isEmpty {
-                    Text("Nothing declared yet.")
-                        .foregroundStyle(.secondary)
+                    ContentUnavailableView("Nothing declared yet.", icon: SettingsPane.resources.symbol)
                 }
                 ForEach(declared) { resource in
                     DeclaredRow(resource: resource,
@@ -161,10 +160,10 @@ private struct DeclareResourceSheet: View {
                     }
                 }
                 LabeledContent("Usual length") {
-                    minutesField($usual, placeholder: "\(LeaseLimits.defaultMinutes)")
+                    minutesField("Usual length", $usual, placeholder: "\(LeaseLimits.defaultMinutes)")
                 }
                 LabeledContent("Longest") {
-                    minutesField($longest, placeholder: "\(LeaseLimits.maximumMinutes)")
+                    minutesField("Longest", $longest, placeholder: "\(LeaseLimits.maximumMinutes)")
                 }
             }
             .formStyle(.columns)
@@ -173,9 +172,11 @@ private struct DeclareResourceSheet: View {
                 Spacer()
                 Button("Cancel", role: .cancel) { dismiss() }
                     .keyboardShortcut(.cancelAction)
+                    .buttonStyle(.paper)
                 Button(original == nil ? "Declare" : "Save") { Task { await save() } }
                     .keyboardShortcut(.defaultAction)
                     .disabled(isSaving || name.trimmingCharacters(in: .whitespaces).isEmpty)
+                    .buttonStyle(.paperProminent)
             }
         }
         .padding(20)
@@ -183,9 +184,11 @@ private struct DeclareResourceSheet: View {
         .onAppear(perform: fill)
     }
 
-    private func minutesField(_ text: Binding<String>, placeholder: String) -> some View {
+    private func minutesField(_ title: String, _ text: Binding<String>, placeholder: String) -> some View {
         HStack(spacing: 6) {
-            TextField("", text: text, prompt: Text(placeholder))
+            // Titled for VoiceOver; LabeledContent shows the same words beside it.
+            TextField(title, text: text, prompt: Text(placeholder))
+                .labelsHidden()
                 .multilineTextAlignment(.trailing)
                 .monospacedDigit()
                 .frame(width: 60)

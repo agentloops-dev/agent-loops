@@ -48,23 +48,12 @@ struct WorkEmptyState: View {
     var also: (title: String, run: () -> Void)?
 
     var body: some View {
-        VStack(spacing: 8) {
-            Image(icon: symbol)
-                // The empty state's own glyph, larger than any text step: a marked decorative glyph.
-                .glyph(size: 28)
-                .foregroundStyle(.tertiary)
-                .accessibilityHidden(true)
-            Text(title).appText(.reading).fontWeight(.semibold)
-            if let line {
-                Text(line).appText(.supporting).foregroundStyle(.secondary).multilineTextAlignment(.center)
-            }
+        ContentUnavailableView(title, icon: symbol, description: line.map { Text($0) }) {
             HStack(spacing: 8) {
                 if let action { Button(action.title, action: action.run).buttonStyle(.paper) }
                 if let also { Button(also.title, action: also.run).buttonStyle(.paper) }
             }
-            .padding(.top, 4)
         }
-        .padding(24)
         .frame(maxWidth: .infinity, maxHeight: .infinity)
     }
 }

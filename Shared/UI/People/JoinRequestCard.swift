@@ -37,7 +37,7 @@ struct JoinRequestCard: View {
                     Button("Approve") { answer(true) }
                         .buttonStyle(.paperProminent)
                     Button("Deny") { answer(false) }
-                        .buttonStyle(.bordered)
+                        .buttonStyle(.paper)
                     if isAnswering { ProgressView().controlSize(.small) }
                 }
                 .cardButtons()

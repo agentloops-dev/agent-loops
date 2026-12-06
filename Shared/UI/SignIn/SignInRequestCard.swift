@@ -57,7 +57,7 @@ struct SignInRequestCard: View {
                         .buttonStyle(.paperProminent)
                         .disabled(request.needsCode && typedCode.isEmpty)
                     Button("Deny") { answer(false, nil) }
-                        .buttonStyle(.bordered)
+                        .buttonStyle(.paper)
                     if isAnswering { ProgressView().controlSize(.small) }
                 }
                 .cardButtons()

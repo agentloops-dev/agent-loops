@@ -164,7 +164,7 @@ extension AppModel {
                         case DaemonAPI.Notification.controlKeptChanged, DaemonAPI.Notification.controlKeptDelivered:
                             await self?.heardKept(note.method, note.params)
                         case DaemonAPI.Notification.controlHostChanged:
-                            self?.heardHostChange(note.params)
+                            await self?.heardHostChange(note.params)
                             await self?.syncControlHosts(control)
                         case DaemonAPI.Notification.controlProvidersChanged:
                             // The Machines header's New Machine on ▸ and its default (#3979), and the
@@ -212,13 +212,15 @@ extension AppModel {
 
     /// `control/hostChanged` shows on the row at once (#8205). The list that follows
     /// can be one asked earlier; `hostNotes` keeps this note's state when it is.
-    func heardHostChange(_ params: JSONValue?) {
+    func heardHostChange(_ params: JSONValue?) async {
         hostCameOnline(params)
         guard let note = HostChange.read(params) else { return }
         hostNotes.heard(host: note.host, state: note.state)
         guard note.state != "removed" else {
-            // A confirmed removal clears its pin, also for a machine after the listed page (#8396).
-            return MachinePins.drop(WindowDefaults.store, host: note.host)
+            MachinePins.drop(WindowDefaults.store, host: note.host)
+            await forgetControlHost(note.host)
+            await localCopy?.removed(note.host)
+            return
         }
         if let row = hosts.controlRows[note.host] {
             let next = HostChange.apply(note, to: row)
@@ -283,7 +285,7 @@ extension AppModel {
         } catch let error as JSONRPCError {
             problem = HostProblem.controlRefusal(error)
         } catch {
-            problem = "The control plane can’t be reached, so \(hosts.label(host)) can’t be started."
+            problem = "The control plane cannot be reached, so \(hosts.label(host)) cannot be started."
         }
     }
 
@@ -301,7 +303,7 @@ extension AppModel {
         } catch let error as JSONRPCError {
             problem = HostProblem.controlRefusal(error)
         } catch {
-            problem = "The control plane can’t be reached, so \(hosts.label(host)) can’t be stopped."
+            problem = "The control plane cannot be reached, so \(hosts.label(host)) cannot be stopped."
         }
         return nil
     }
@@ -340,7 +342,7 @@ extension AppModel {
         } catch let error as JSONRPCError {
             problem = HostProblem.controlRefusal(error)
         } catch {
-            problem = "The control plane can’t be reached."
+            problem = "The control plane cannot be reached."
         }
     }
 
@@ -353,14 +355,14 @@ extension AppModel {
 
     /// The New Machine sheet's form (#4634): the provider's schema and the values to start with.
     func newMachineForm(_ provider: ProviderID?) async -> Result<DaemonAPI.ProviderOptions, NewMachineRefusal> {
-        guard let controlRequests else { return .failure(.init("The control plane can’t be reached.")) }
+        guard let controlRequests else { return .failure(.init("The control plane cannot be reached.")) }
         do {
             return .success(try await controlRequests.call(DaemonAPI.Method.providersOptions, DaemonAPI.ProviderRequest(id: provider),
                                                            returning: DaemonAPI.ProviderOptions.self))
         } catch let error as JSONRPCError {
             return .failure(.init(HostProblem.controlRefusal(error)))
         } catch {
-            return .failure(.init("The control plane can’t be reached, so no machine can be made."))
+            return .failure(.init("The control plane cannot be reached, so no machine can be made."))
         }
     }
 
@@ -375,7 +377,7 @@ extension AppModel {
     }
 
     func machineProjects() async -> Result<MachineProjectList, NewMachineRefusal> {
-        guard let controlRequests else { return .failure(.init("The control plane can’t be reached.")) }
+        guard let controlRequests else { return .failure(.init("The control plane cannot be reached.")) }
         do {
             async let list = controlRequests.call(DaemonAPI.Method.projectsList, DaemonAPI.Empty(),
                                                   returning: DaemonAPI.ProjectList.self)
@@ -466,7 +468,7 @@ extension AppModel {
             } catch let error as JSONRPCError {
                 refused = HostProblem.controlRefusal(error)
             } catch {
-                refused = "The control plane can’t be reached, so no machine can be made."
+                refused = "The control plane cannot be reached, so no machine can be made."
             }
             if let refused { newMachineAsk = NewMachineAsk(provider: draft.provider, again: draft, problem: refused) }
             await loadMachineProviders()
@@ -489,7 +491,7 @@ extension AppModel {
         } catch let error as JSONRPCError {
             problem = HostProblem.controlRefusal(error)
         } catch {
-            problem = "The control plane can’t be reached, so the machine wasn’t deleted."
+            problem = "The control plane cannot be reached, so the machine was not deleted."
         }
         await loadMachineProviders()
     }
@@ -526,7 +528,7 @@ extension AppModel {
         } catch let error as JSONRPCError {
             machineJoins[row.id] = .failed(HostProblem.controlRefusal(error))
         } catch {
-            machineJoins[row.id] = .failed("The control plane can’t be reached.")
+            machineJoins[row.id] = .failed("The control plane cannot be reached.")
         }
         await loadMachineProviders()
     }

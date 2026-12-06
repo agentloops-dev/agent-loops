@@ -37,7 +37,9 @@ struct ControlSettingsView: View {
                 if !control.isReachable {
                     // A condition of the pane: a banner, neutral (#4737).
                     PaneBanner(tone: .neutral, symbol: "wifi.slash",
-                               "Can’t reach the control plane at \(control.whereItIs). What it last said is shown.")
+                               "Cannot reach the control plane at \(control.whereItIs). What it last said is shown.") {
+                        Button("Retry") { Task { await control.refresh() } }
+                    }
                 }
                 switch page {
                 case .overview: ControlOverviewPage(control: control)
@@ -45,7 +47,9 @@ struct ControlSettingsView: View {
                 case .providers: ControlProvidersPage(control: control)
                 case .clients: ControlClientsPage(control: control)
                 }
-                SheetNote(text: control.problem)
+                if let problem = control.problem {
+                    PaneBanner(tone: .failure, problem)
+                }
             }
             .frame(maxWidth: 640, alignment: .leading)
             .padding(20)
@@ -70,7 +74,19 @@ struct ControlCard<Content: View>: View {
 }
 
 /// One row: a dot, a title with its line under it, and what may be done at the end.
-enum ControlDot { case online, offline, attention, none }
+enum ControlDot {
+    case online, offline, attention, none
+
+    /// The dot's state in words, so it is not in colour only (#8620).
+    var word: String? {
+        switch self {
+        case .online: "online"
+        case .offline: "offline"
+        case .attention: "needs attention"
+        case .none: nil
+        }
+    }
+}
 
 struct ControlRow<Trailing: View>: View {
     let dot: ControlDot
@@ -82,7 +98,7 @@ struct ControlRow<Trailing: View>: View {
 
     var body: some View {
         HStack(alignment: .center, spacing: 12) {
-            dotView.frame(width: 10)
+            dotView.frame(width: 10).accessibilityHidden(true)
             VStack(alignment: .leading, spacing: 3) {
                 HStack(spacing: 6) {
                     Text(title).appText(.reading).fontWeight(.semibold)
@@ -92,7 +108,7 @@ struct ControlRow<Trailing: View>: View {
                     .fixedSize(horizontal: false, vertical: true)
             }
             .accessibilityElement(children: .ignore)
-            .accessibilityLabel([title, chip, detail].compactMap { $0 }.joined(separator: ", "))
+            .accessibilityLabel([title, dot.word, chip, detail].compactMap { $0 }.joined(separator: ", "))
             Spacer(minLength: 12)
             trailing
         }
@@ -150,7 +166,7 @@ struct ControlOverviewPage: View {
                 } else if control.isOnThisMac, control.thisMacHost == nil, control.status?.thisMacHost == nil {
                     Divider()
                     ControlRow(dot: .attention, title: "This Mac as a machine",
-                               detail: "It isn’t running, so it has not joined. Settings ▸ Machines ▸ This Mac says why, and Repair there starts it again.") {
+                               detail: "It is not running, so it has not joined. Settings ▸ Machines ▸ This Mac says why, and Repair there starts it again.") {
                         Button("Show") { model.settingsPaneAsked = .machines }.buttonStyle(.link)
                     }
                 }
@@ -257,7 +273,7 @@ struct ControlBrowserCard: View {
 
     private var detail: String {
         guard let web, !web.isOff else { return BrowserOpening.offWords }
-        return web.served ? "\(web.summary) The first time, it pairs that browser too." : "\(web.summary) Try Again is beside Serve Dragon Rider to browsers on this Mac."
+        return web.served ? "\(web.summary) The first time, it pairs that browser too." : "\(web.summary) Retry is beside Serve Dragon Rider to browsers on this Mac."
     }
 }
 
@@ -280,6 +296,8 @@ struct FolderDetectionCard: View {
                 Toggle("Suggest folders on a machine", isOn: Binding(
                     get: { detection.enabled },
                     set: { on in Task { await control.setFolderDetection(FolderDetection(enabled: on, paths: detection.paths)) } }))
+                    .toggleStyle(.switch)
+                    .accessibilityLabel("Suggest folders on a machine")
                 TextField("Paths", text: $text, axis: .vertical)
                     .lineLimit(3...10)
                     .textFieldStyle(.roundedBorder).appText(.code)
@@ -336,7 +354,7 @@ struct CodeSheet: View {
         VStack(alignment: .leading, spacing: 16) {
             Text("Add a machine by code").appText(.reading).fontWeight(.semibold)
             if let joined {
-                Text("\(joined) joined with this code. It can’t be used again.")
+                Text("\(joined) joined with this code. It cannot be used again.")
                     .appText(.reading)
                     .fixedSize(horizontal: false, vertical: true)
             } else if let shown {
@@ -346,7 +364,7 @@ struct CodeSheet: View {
             }
             HStack {
                 Spacer()
-                Button("Done") { dismiss() }.keyboardShortcut(.defaultAction)
+                Button("Done") { dismiss() }.keyboardShortcut(.defaultAction).buttonStyle(.paperProminent)
             }
         }
         .padding(24)
@@ -384,6 +402,7 @@ struct HostBackupsSheet: View {
             Button("Done") { dismiss() }
                 .keyboardShortcut(.defaultAction)
                 .padding()
+                .buttonStyle(.paperProminent)
         }
         .frame(width: 520, height: 480)
     }

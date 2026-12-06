@@ -124,13 +124,16 @@ def comment(token, indent):
 OUTPUTS = {
     # The :root blocks paper.css held before #4602, and the two lines it always had; since #4608
     # also the colours app.css named itself.
-    "Web/src/theme/tokens.css": {"groups": ("color", "shadow", "focus", "radius", "font", "type", "web"), "dark": "media", "web": True},
-    "www/tokens.css": {"groups": ("color", "shadow", "focus", "radius", "font", "type"), "dark": "media"},
-    "docs/stylesheets/tokens.css": {"groups": ("color", "shadow", "focus", "radius", "font", "type"), "dark": "material"},
-    "Go/internal/forgepages/tokens.css": {"groups": ("color", "shadow", "focus", "radius", "font", "type"), "dark": "light-dark"},
+    "Web/src/theme/tokens.css": {"groups": ("color", "shadow", "focus", "radius", "space", "sheet-width", "font", "type", "web"), "dark": "media", "web": True,
+                                 # The timeline's feature colours (#8618): the page draws its own on a
+                                 # canvas (WorkTimeline.tsx), so they would only add to its budget (#4784).
+                                 "skip": ("color.timeline.feature",)},
+    "www/tokens.css": {"groups": ("color", "shadow", "focus", "radius", "space", "sheet-width", "font", "type"), "dark": "media"},
+    "docs/stylesheets/tokens.css": {"groups": ("color", "shadow", "focus", "radius", "space", "sheet-width", "font", "type"), "dark": "material"},
+    "Go/internal/forgepages/tokens.css": {"groups": ("color", "shadow", "focus", "radius", "space", "sheet-width", "font", "type"), "dark": "light-dark"},
     # Pages a person opens in any browser, so the dark is a media query, not light-dark() (#4617).
-    "Go/internal/paperpage/tokens.css": {"groups": ("color", "shadow", "focus", "radius", "font", "type"), "dark": "media"},
-    "deploy/site/www/oauth/tokens.css": {"groups": ("color", "shadow", "focus", "radius", "font", "type"), "dark": "media"},
+    "Go/internal/paperpage/tokens.css": {"groups": ("color", "shadow", "focus", "radius", "space", "sheet-width", "font", "type"), "dark": "media"},
+    "deploy/site/www/oauth/tokens.css": {"groups": ("color", "shadow", "focus", "radius", "space", "sheet-width", "font", "type"), "dark": "media"},
 }
 
 
@@ -164,7 +167,9 @@ def render_go(source):
 
 
 def render(source, spec):
-    chosen = [t for t in tokens(source) if t[0][0] in spec["groups"]]
+    skip = spec.get("skip", ())
+    chosen = [t for t in tokens(source) if t[0][0] in spec["groups"]
+              and not any(".".join(t[0]).startswith(prefix) for prefix in skip)]
     out = [HEADER, "\n"]
     light_selector = ':root, [data-md-color-scheme="default"]' if spec["dark"] == "material" else ":root"
     out.append(light_selector + " {\n  color-scheme: light dark;\n")
@@ -235,6 +240,11 @@ def tables(source):
         swift = token.get("$extensions", {}).get("dev.agentloops.swift")
         colour.append(f"| {'.'.join(path[1:])} | `{name(path)}` | {code(swift)} | {swatch(token)} | "
                       f"{swatch(token, dark=True)} | {cell(token.get('$description', ''))} |")
+    space = ["| Token | CSS | Swift | Value | For |", "|---|---|---|---|---|"]
+    for path, token in group("space") + group("sheet-width"):
+        swift = token.get("$extensions", {}).get("dev.agentloops.swift")
+        space.append(f"| {'.'.join(path)} | `{name(path)}` | {code(swift)} | {size(token)} | "
+                     f"{cell(token.get('$description', ''))} |")
     shape = ["| Token | CSS | Swift | Value | For |", "|---|---|---|---|---|"]
     for path, token in group("radius"):
         swift = token.get("$extensions", {}).get("dev.agentloops.swift")
@@ -264,7 +274,7 @@ def tables(source):
         steps.append(f"| {'.'.join(path[1:])} | `{name(path)}` | {code(extensions.get('dev.agentloops.mac'))} | "
                      f"{code(extensions.get('dev.agentloops.ios'))} | {size(token)} | "
                      f"{cell(token.get('$description', ''))} |")
-    return {"colour": colour, "shape": shape, "font": fonts, "type": steps, "spacing": spacing}
+    return {"colour": colour, "shape": shape, "space": space, "font": fonts, "type": steps, "spacing": spacing}
 
 
 def splice(text, blocks):
@@ -317,12 +327,14 @@ def selftest():
                    "blur": {"value": 12, "unit": "px"}, "spread": {"value": 0, "unit": "px"}},
                    "$extensions": {DARK: {"color": "#000000", "alpha": 0.4}}}},
         "radius": {"$type": "dimension", "card": {"$value": {"value": 10, "unit": "px"}}},
+        "space": {"$type": "dimension", "m": {"$value": {"value": 12, "unit": "px"}}},
+        "sheet-width": {"$type": "dimension", "narrow": {"$value": {"value": 420, "unit": "px"}}},
         "type": {"leading": {"reading": {"$type": "number", "$value": 1.5}}},
         "font": {"$type": "fontFamily", "mono": {"$value": ["ui-monospace", "SF Mono"]}},
     }
     web = render(source, OUTPUTS["Web/src/theme/tokens.css"])
     for want in ("--paper-ground: #ffffff;", "--paper-shadow: rgb(32 36 42 / 10%);",
-                 "--tint-failure: #f08086;", "--forge-fill-open: #238636;", "--radius-card: 10px;", '--font-mono: ui-monospace, "SF Mono";',
+                 "--tint-failure: #f08086;", "--forge-fill-open: #238636;", "--radius-card: 10px;", "--space-m: 12px;", "--sheet-width-narrow: 420px;", '--font-mono: ui-monospace, "SF Mono";',
                  "--shadow-floating: 0 4px 12px rgb(26 25 24 / 10%);", "--shadow-floating: 0 4px 12px rgb(0 0 0 / 40%);",
                  "--type-leading-reading: 1.5;", "@media (prefers-color-scheme: dark)"):
         assert want in web, (want, web)
@@ -341,6 +353,8 @@ def selftest():
     assert "| ground | `--paper-ground` | — | `#ffffff` | `#000000` |  |" in blocks["colour"], blocks
     assert "| shadow | `--paper-shadow` | — | `#20242a` at 10% | `#000000` at 10% |  |" in blocks["colour"], blocks
     assert "| card | `--radius-card` | — | `10px` |  |" in blocks["shape"], blocks
+    assert "| space.m | `--space-m` | — | `12px` |  |" in blocks["space"], blocks
+    assert "| sheet-width.narrow | `--sheet-width-narrow` | — | `420px` |  |" in blocks["space"], blocks
     page = "# P\n<!-- design.sh gen: colour -->\nold\n<!-- /design.sh gen -->\nafter\n"
     small = {"colour": ["| new |"]}
     assert splice(page, small) == "# P\n<!-- design.sh gen: colour -->\n| new |\n<!-- /design.sh gen -->\nafter\n"

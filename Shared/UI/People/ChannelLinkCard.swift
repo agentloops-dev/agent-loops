@@ -50,7 +50,7 @@ struct ChannelLinkCard: View {
                             .buttonStyle(.paperProminent)
                     }
                     Button("Deny") { answer(false, nil) }
-                        .buttonStyle(.bordered)
+                        .buttonStyle(.paper)
                     if isAnswering { ProgressView().controlSize(.small) }
                 }
                 .cardButtons()

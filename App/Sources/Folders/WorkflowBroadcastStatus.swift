@@ -123,7 +123,7 @@ struct WorkflowBroadcastStatusRows: View {
                     }
                 }
             } label: {
-                Text(error == nil ? "End Now" : "Try Again")
+                Text(error == nil ? "End Now" : "Retry")
             }
             .buttonStyle(.paper)
             .disabled(ending)
