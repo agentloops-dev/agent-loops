@@ -37,6 +37,7 @@ import { MultiplierPage } from "./Multiplier";
 import { Choice } from "./Choice";
 import { StoreSizesPage } from "./StoreSizes";
 import { ask } from "./MessageKinds";
+import { OutputCosts } from "./OutputCosts";
 import { DataTable } from "./DataTable";
 import { StatementPane } from "./Statement";
 import { addCentreLink, amountWords, centreIDsNote, centreTotals, sharedKey } from "../model/costCentres";
@@ -454,7 +455,8 @@ type ValuePart = "delivery" | "forecast" | "estimates";
  * waste and lead time), the DORA figures of each repo (#4555), then each issue and release (#3023), the most costly first.
  * Forecast: what comes next, from lineage/forecast (#4526): the burn against each allowance, the spend at this pace, the
  * service levels and when each open epic lands, and What if (#4531). Estimates: how the estimates and the forecasts scored. */
-function ValuePane({ store, scope, part, initial }: { store: Store; scope: ReportScope | undefined; part: ValuePart; initial?: Initial | undefined }) {
+function ValuePane({ store, scope, part, initial, admin, down }: { store: Store; scope: ReportScope | undefined; part: ValuePart;
+  initial?: Initial | undefined; admin: boolean; down: boolean }) {
   const range = useSignal<ReportRange>(initial?.range ?? "month");
   const value = useSignal<ReportValue | null>(null);
   const problem = useSignal<string | null>(null);
@@ -493,6 +495,7 @@ function ValuePane({ store, scope, part, initial }: { store: Store; scope: Repor
   const empty = shown && shown.issues.length === 0 && shown.prsMerged + shown.prsClosed === 0;
   return (
     <div class="reports-pane">
+      {part === "delivery" && <OutputCosts store={store} scope={asked.scope} admin={admin} down={down} />}
       {/* What comes next is the machines' last 14 days, whatever the range: Forecast has none to pick. */}
       {part !== "forecast" && (
         <div class="reports-head">
@@ -807,13 +810,14 @@ const valueParts: Record<ValuePart, true> = { delivery: true, forecast: true, es
  * or the organisation, as reports/scopes offers them (#5279). */
 export function ReportsPage({ store, section, down }: { store: Store; section: Section; down: boolean }) {
   const scopes = useSignal<ReportScopeOption[] | null>(null);
+  const admin = useSignal(false);
   // The runtimes' names, from each machine that answers.
   useEffect(() => { if (!down) for (const host of store.hosts.value) void store.loadRuntimes(host.id); }, [down]);
   const changes = store.peopleChanges.value;
   useEffect(() => {
     if (down) return;
     // A control plane before scopes: Me, as Cost ▸ Reports has it.
-    void store.link.call("reports/scopes", {}).then((r) => { scopes.value = r.scopes; }, () => { scopes.value = []; });
+    void store.link.call("reports/scopes", {}).then((r) => { scopes.value = r.scopes; admin.value = r.admin; }, () => { scopes.value = []; admin.value = false; });
   }, [down, changes]);
   const setLens = (lens: ReportScope) => {
     lastLens.value = lens;
@@ -858,7 +862,7 @@ export function ReportsPage({ store, section, down }: { store: Store; section: S
         ? <CountsPane key={`${section.id}:${view?.id ?? ""}:${wanted}`} store={store} runtimeName={runtimeNameIn(store)} scope={lens}
           kind={section.id as CountsKind} initial={initial} />
         : section.id in valueParts ? <ValuePane key={`${section.id}:${view?.id ?? ""}:${wanted}`} store={store} scope={lens}
-          part={section.id as ValuePart} initial={initial} />
+          part={section.id as ValuePart} initial={initial} admin={admin.value} down={down} />
         : section.id === "adoption" ? <AdoptionPane key={`${view?.id ?? ""}:${wanted}`} store={store} scope={lens} initial={initial} />
         : section.id === "statement" ? <StatementPane key={wanted} store={store} scope={lens} lensName={option?.name ?? "Me"} />
         : <ReportsPane key={`${section.id}:${view?.id ?? asked ?? ""}:${wanted}`} metric={section.id === "tokens" ? "tokens" : "cost"} store={store} runtimeName={runtimeNameIn(store)} scope={lens} seesMore={list.length > 1} initial={initial} />)}

@@ -32,7 +32,7 @@ var scopeMethods = map[string]bool{"reports/scopes": true, "reports/policy": tru
 const reportPolicyKey = "v1/reports/policy.json"
 
 // reportPolicyMostBytes is the largest reportPolicyKey record (#6778): at most mostBudgets
-// budgets (#5522) and mostSeats seat prices.
+// budgets (#5522), mostSeats seat prices and one baseline per cost centre.
 const reportPolicyMostBytes = 64 << 10
 
 // orgBudget is the organisation's key among the budgets.
@@ -91,6 +91,24 @@ func (s *Service) setReportPolicy(ctx context.Context, p wire.ReportPolicy) (wir
 		return out, err
 	}
 	out.SeatsUSD = seats
+	object, err := s.cfg.Store.Get(ctx, reportPolicyKey)
+	if err != nil {
+		return out, fail(storeUnavailable, "The report policy could not be read: %v", err)
+	}
+	when := store.Absent
+	if object != nil {
+		when = store.Matching(object.ETag)
+		var previous wire.ReportPolicy
+		if p.OutputBaselines == nil && json.Unmarshal(object.Data, &previous) == nil {
+			out.OutputBaselines = previous.OutputBaselines
+		}
+	}
+	if p.OutputBaselines != nil {
+		if err := checkOutputBaselines(centres, p.OutputBaselines); err != nil {
+			return out, err
+		}
+		out.OutputBaselines = p.OutputBaselines
+	}
 	data, err := records.Encode(out)
 	if err != nil {
 		return out, err
@@ -98,7 +116,7 @@ func (s *Service) setReportPolicy(ctx context.Context, p wire.ReportPolicy) (wir
 	if err := records.Fits(ctx, s.cfg.Store, reportPolicyKey, "The report policy", data, reportPolicyMostBytes); err != nil {
 		return out, err
 	}
-	if _, err := s.cfg.Store.Put(ctx, reportPolicyKey, data, store.Always); err != nil {
+	if _, err := s.cfg.Store.Put(ctx, reportPolicyKey, data, when); err != nil {
 		return out, fail(storeUnavailable, "The report policy could not be kept: %v", err)
 	}
 	// A Stop budget may be reached, or no longer, at once.

@@ -1119,7 +1119,7 @@ func (d *Daemon) resolvedFromForgeLocked(items []wire.ForgeItem) (priorityChange
 		if priority != had.priority {
 			priorityChanged = true
 		}
-		d.resolveCache[i.Node] = resolvedEntry{resolved: wire.LineageResolved{Title: i.Title, State: &state, Labels: labels}, ok: true, at: now,
+		d.resolveCache[i.Node] = resolvedEntry{resolved: wire.LineageResolved{Title: i.Title, State: &state, Labels: labels, CreatedAt: i.CreatedAt, ClosedAt: i.ClosedAt}, ok: true, at: now,
 			parent: parent, milestone: milestone, priority: priority}
 	}
 	return priorityChanged
