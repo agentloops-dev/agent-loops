@@ -8,22 +8,32 @@ import SwiftUI
 /// the tab before.
 struct CostView: View {
     @Environment(AppModel.self) private var model
+    /// The oldest read of what the tab shows, sent up by its parts (`LastUpdateRead`, #8616).
+    @State private var read: Date?
 
     var body: some View {
         VStack(spacing: 0) {
-            Picker("Show", selection: tab) {
-                ForEach(CostTab.allCases) { Text($0.title).tag($0) }
+            // The page's header: the tabs, and how old what the tab shows is at its trailing end (#5139, #8616),
+            // one line for the charts and the totals under them.
+            HStack(spacing: 12) {
+                Picker("Show", selection: tab) {
+                    ForEach(CostTab.allCases) { Text($0.title).tag($0) }
+                }
+                .pickerStyle(.segmented)
+                .labelsHidden()
+                .fixedSize()
+                Spacer(minLength: 0)
+                if let read { LastUpdateText(read: read) }
             }
-            .pickerStyle(.segmented)
-            .labelsHidden()
-            .fixedSize()
-            .frame(maxWidth: .infinity, alignment: .leading)
             .padding([.horizontal, .top], 24)
-            switch tab.wrappedValue {
-            case .spend: SpendingView()
-            case .tokens: TokensView()
-            case .time: TimeView()
+            Group {
+                switch tab.wrappedValue {
+                case .spend: SpendingView()
+                case .tokens: TokensView()
+                case .time: TimeView()
+                }
             }
+            .onPreferenceChange(LastUpdateRead.self) { read = $0 }
         }
         .navigationTitle("Cost")
     }

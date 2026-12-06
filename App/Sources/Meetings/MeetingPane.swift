@@ -40,7 +40,9 @@ private struct MeetingDetails: View {
         ScrollView {
             VStack(alignment: .leading, spacing: 12) {
                 if let readAt {
-                    LastUpdateText(read: readAt)
+                    // How old the notes and items are, at the top of the pane (#5139), at its trailing end as on
+                    // every pane with no header or banner (#8616).
+                    LastUpdateText(read: readAt).frame(maxWidth: .infinity, alignment: .trailing)
                 }
                 MeetingActionItemsSection(items: items, failed: failedItem) { item in
                     await desk.withdrawActionItem(item)

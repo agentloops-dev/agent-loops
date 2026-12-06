@@ -32,10 +32,6 @@ struct UsageChartsSection<Refresh: Equatable>: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
-            if let read = pageRead {
-                // How old what the page shows is (#5144): the oldest of its reads, at the top.
-                LastUpdateText(read: read).frame(maxWidth: .infinity, alignment: .trailing)
-            }
             Picker("Range", selection: rangeBinding) {
                 ForEach(UsageChart.Range.allCases) { Text($0.rawValue).tag($0) }
             }
@@ -48,6 +44,9 @@ struct UsageChartsSection<Refresh: Equatable>: View {
                 ProgressView().frame(maxWidth: .infinity, minHeight: 200)
             }
         }
+        // How old what the page shows is (#5144): the oldest of its reads, said once at the trailing end of
+        // the page's header (#8616).
+        .lastUpdateRead(pageRead)
         .onChange(of: range) { picked = nil }
         .task(id: refresh) {
             if let loaded = await load() {
