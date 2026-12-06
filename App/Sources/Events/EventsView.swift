@@ -32,6 +32,11 @@ struct EventsView: View {
     @State private var provider: String?
     @State private var type: String?
     @State private var topic: String?
+    @State private var localProblem: String?
+    @State private var busProblem: String?
+    @State private var olderProblems: [String] = []
+    @State private var readingOlder = false
+    @State private var retryCount = 0
 
     private var filter: EventFilter {
         EventFilter(scope: scope, groups: groups, provider: provider, type: type, topic: topic)
@@ -95,6 +100,23 @@ struct EventsView: View {
         }
     }
 
+    private struct ReadKey: Equatable {
+        let filter: EventFilter
+        let retryCount: Int
+    }
+
+    private func loadOlder(_ asked: EventFilter) async {
+        guard !readingOlder else { return }
+        readingOlder = true
+        defer { readingOlder = false }
+        let next = model.work.busNext
+        let bus = if let next { await model.refreshBusLog(asked, before: next) } else { nil as String? }
+        guard asked == filter else { return }
+        let local = await model.loadOlderEvents(filter: asked)
+        guard asked == filter else { return }
+        olderProblems = [local, bus].compactMap { $0 }
+    }
+
     private var events: some View {
         let shown = self.shown
         return HStack(spacing: 0) {
@@ -112,14 +134,25 @@ struct EventsView: View {
                         }
                         filters
                             .padding(.top, 20)
-                        if shown.events.isEmpty {
+                        let failures = Set([localProblem, busProblem].compactMap { $0 } + olderProblems).sorted()
+                        if !failures.isEmpty {
+                            PaneBanner(tone: .failure, "Could not read events.", detail: failures.joined(separator: "\n")) {
+                                Button("Try Again") {
+                                    if localProblem != nil || busProblem != nil {
+                                        retryCount += 1
+                                    } else {
+                                        Task { await loadOlder(filter) }
+                                    }
+                                }
+                                .disabled(readingOlder)
+                            }
+                            .padding(.top, 20)
+                        }
+                        if shown.events.isEmpty, failures.isEmpty {
                             if model.work.eventsLoaded {
                                 ContentUnavailableView(emptyWords, icon: "clock")
                             } else {
-                                Text("Loading…")
-                                    .appText(.supporting)
-                                    .foregroundStyle(.secondary)
-                                    .padding(.top, 20)
+                                WorkPlaceholderRows().padding(.top, 20)
                             }
                         }
                         ForEach(shown.days, id: \.day) { day in
@@ -140,7 +173,8 @@ struct EventsView: View {
                             }
                         }
                         if model.work.moreEventsAnywhere {
-                            Button("Show older") { Task { await model.loadOlderEvents() } }
+                            Button("Show older") { Task { await loadOlder(filter) } }
+                                .disabled(readingOlder)
                                 .buttonStyle(.plain)
                                 .appText(.fine)
                                 .foregroundStyle(.secondary)
@@ -180,15 +214,23 @@ struct EventsView: View {
                     .frame(width: 300)
             }
         }
-        .task(id: filter) {
-            await model.refreshEvents(filter)
+        .task(id: ReadKey(filter: filter, retryCount: retryCount)) {
+            let asked = filter
+            localProblem = nil
+            busProblem = nil
+            olderProblems = []
+            let problems = await model.refreshEvents(asked)
+            guard !Task.isCancelled else { return }
+            localProblem = problems.local
+            busProblem = problems.bus
             seenHead = model.work.recentEvents.first?.position ?? 0
             // Other machines' events come from the bus log, which tells no one when it
             // grows: read it again while the page is open (#4732).
             while !Task.isCancelled {
                 try? await Task.sleep(for: .seconds(30))
                 if Task.isCancelled { break }
-                await model.refreshBusLog(filter)
+                let problem = await model.refreshBusLog(asked)
+                if !Task.isCancelled { busProblem = problem }
             }
         }
     }

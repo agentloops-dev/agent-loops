@@ -1317,9 +1317,7 @@ private struct SidebarFoot: View {
             // A file this Mac keeps that could not be read (#205): why paired devices or
             // folders may have gone from view, and that what they held is kept.
             ForEach(model.storeNotes, id: \.self) { note in
-                Label(note, icon: "exclamationmark.triangle")
-                    .appText(.fine)
-                    .foregroundStyle(.secondary)
+                PaneBanner(tone: .failure, note)
                     .padding(.horizontal, 14)
                     .padding(.vertical, 4)
                     .accessibilityElement(children: .combine)

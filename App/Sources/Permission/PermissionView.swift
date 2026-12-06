@@ -44,6 +44,9 @@ struct PermissionView: View {
                 title: request.toolCall.title,
                 asker: model.work.askerLine(request.agentID, subagent: request.subagent)) {
             question
+            if let problem = model.permissionAnswerProblems[request.id] {
+                SheetNote(text: "Could not send the answer. \(problem)", reservesSpace: false)
+            }
             if stacks {
                 VStack(alignment: .leading, spacing: 6) {
                     ForEach(allowing, id: \.option.id) { optionButton($0.option, index: $0.index) }
@@ -188,7 +191,7 @@ struct PermissionView: View {
         Task {
             // Left showing what was sent: what becomes of it arrives as the daemon
             // withdrawing the question, which takes this card away.
-            if !(await model.answer(request, optionID: option.optionID)) { chosen = nil }
+            if !(await model.answer(request, optionID: option.optionID, inlineFailure: true)) { chosen = nil }
         }
     }
 }

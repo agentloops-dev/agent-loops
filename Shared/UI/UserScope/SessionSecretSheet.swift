@@ -6,7 +6,7 @@ import SwiftUI
 @MainActor
 protocol SessionSecretsSource: AnyObject {
     /// Nil from a host too old to know the method.
-    func sessionSecrets() async -> SessionSecrets?
+    func sessionSecrets() async throws -> SessionSecrets?
     func setSessionSecret(_ request: SessionSecretSetRequest) async -> Result<SessionSecrets, Error>
     func setSessionSecretAsksBeforeUse(_ secret: SessionSecret, _ on: Bool) async -> Result<SessionSecrets?, Error>
     func removeSessionSecret(_ secret: SessionSecret) async -> SessionSecrets?
