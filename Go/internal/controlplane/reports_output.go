@@ -166,16 +166,7 @@ func outputOf(q wire.OutputQuery, month time.Time, rows []wire.ReportRow, nodes 
 	for _, id := range slices.Sorted(maps.Keys(centres)) {
 		out.Centres = append(out.Centres, wire.OutputCentre{ID: id, Name: centres[id]})
 	}
-	dates := map[wire.LineageNode]string{}
-	epics := map[string]string{}
-	for _, n := range nodes {
-		if done := outputEnd(n); done != nil {
-			dates[n.Node] = done.Time().UTC().Format(time.DateOnly)
-		}
-		if n.Resolved != nil {
-			epics[n.Node.Ref] = n.Resolved.Title
-		}
-	}
+	dates, epics := outputNodeDetails(nodes)
 	selected := deref(q.Centre)
 	if q.Scope.Kind == wire.ReportScopeKindMe {
 		baselines = nil
@@ -231,6 +222,21 @@ func outputOf(q wire.OutputQuery, month time.Time, rows []wire.ReportRow, nodes 
 	}
 	out.Summary = total.row("")
 	return out
+}
+
+// outputNodeDetails indexes completion dates and known titles by their Lineage refs.
+func outputNodeDetails(nodes []wire.LineageCostNode) (map[wire.LineageNode]string, map[string]string) {
+	dates := map[wire.LineageNode]string{}
+	epics := map[string]string{}
+	for _, n := range nodes {
+		if done := outputEnd(n); done != nil {
+			dates[n.Node] = done.Time().UTC().Format(time.DateOnly)
+		}
+		if n.Resolved != nil {
+			epics[n.Node.Ref] = n.Resolved.Title
+		}
+	}
+	return dates, epics
 }
 
 func outputGroupName(by string, share wire.ReportRow, centre string, centres, projects, epics map[string]string) (key, name string) {

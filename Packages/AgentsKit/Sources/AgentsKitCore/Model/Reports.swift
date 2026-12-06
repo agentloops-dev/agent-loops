@@ -334,6 +334,7 @@ public extension DaemonAPI.Method {
     static let reportsSetPolicy = "reports/setPolicy"
     /// `Empty` → `CostCentres` (#5520), which the web page's Report Policy names budgets by (#5522). Admins only.
     static let reportsCostCentres = "reports/costCentres"
+    static let reportsOutput = "reports/output"
     /// `CostCentres` → `CostCentres` (#5520): the web's Settings ▸ Cost Centres (#5521). Admins only.
     static let reportsSetCostCentres = "reports/setCostCentres"
     /// `Empty` → `ReportViews` (#2019).
