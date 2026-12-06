@@ -7,6 +7,7 @@ import (
 	"net/http"
 	"net/url"
 	"os"
+	"path/filepath"
 	"strings"
 	"time"
 
@@ -26,7 +27,18 @@ type config struct {
 
 func loadConfig(file string) (config, error) {
 	var cfg config
-	data, err := os.ReadFile(file)
+	// OpenCost selects the config directory. Read only this plugin's file
+	// inside it, including when Kubernetes supplies it through a symlink.
+	const name = domain + "_config.json"
+	if filepath.Base(file) != name {
+		return cfg, errors.New("the config file must be named " + name)
+	}
+	root, err := os.OpenRoot(filepath.Dir(file))
+	if err != nil {
+		return cfg, errors.New("cannot open the Agent Loops plugin config directory")
+	}
+	defer root.Close()
+	data, err := root.ReadFile(name)
 	if err != nil {
 		return cfg, errors.New("cannot read the Agent Loops plugin config")
 	}
