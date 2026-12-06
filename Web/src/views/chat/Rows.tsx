@@ -200,6 +200,10 @@ export function EditDiff({ diff }: { diff: Extract<ToolCallContent, { type: "dif
   );
 }
 
+function toolCallWords(call: ToolCall, words: string) {
+  return call.status === "failed" ? `Failed · ${words}` : words;
+}
+
 /** One tool call: its line, and what it did once asked (ToolCallLine). Gone to from elsewhere, opened (#1315). */
 export function ToolCallLine({ call, text, focused = false, background, onClick }: {
   call: ToolCall; text?: string; focused?: boolean; background: readonly BackgroundItem[]; onClick?: () => void;
@@ -210,11 +214,12 @@ export function ToolCallLine({ call, text, focused = false, background, onClick 
     ? " · running in the background" : "";
   const hasDetail = (call.content ?? []).length > 0 || (call.locations ?? []).length > 0
     || call.rawInput !== undefined || call.rawOutput !== undefined;
-  const words = (text ?? callLine(call)) + runsOn;
-  if (onClick) return <RecordLine detail={words} oneLine onClick={onClick} clickTitle="Show the whole run" extra="call" />;
-  if (!hasDetail) return <RecordLine detail={words} oneLine extra="call" />;
+  const failed = call.status === "failed";
+  const words = toolCallWords(call, text ?? callLine(call)) + runsOn;
+  if (onClick) return <RecordLine detail={words} failure={failed} oneLine onClick={onClick} clickTitle="Show the whole run" extra="call" />;
+  if (!hasDetail) return <RecordLine detail={words} failure={failed} oneLine extra="call" />;
   return (
-    <RecordLine detail={words} oneLine focused={focused} extra="call"
+    <RecordLine detail={words} failure={failed} oneLine focused={focused} extra="call"
       openTitles={["Show the argument and the return", "Hide the argument and the return"]}
       more={
             <div class="call-detail">
@@ -442,7 +447,7 @@ function entryBody(entry: TranscriptEntry, from: (sender: MessageSender | undefi
     case "toolCallUpdate":
       {
         const call = (fields(entry, "toolCall") ?? fields(entry, "toolCallUpdate"))!._0;
-        return <RecordLine detail={callLine(call)} oneLine />;
+        return <RecordLine detail={toolCallWords(call, callLine(call))} failure={call.status === "failed"} oneLine />;
       }
     case "planUpdated":
       // One line that opens to the steps (#5033): the plan as it is now is in the top Now card.
@@ -556,7 +561,7 @@ function ThoughtLine({ text }: { text: string }) {
 
 /** A running turn's latest call, in one line, until the turn has its outcome (LiveLine). */
 function LiveRunLine({ call }: { call: ToolCall }) {
-  return <RecordLine detail={turnLine(call)} oneLine extra="live" />;
+  return <RecordLine detail={toolCallWords(call, turnLine(call))} failure={call.status === "failed"} oneLine extra="live" />;
 }
 
 /**
