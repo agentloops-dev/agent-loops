@@ -129,6 +129,37 @@ extension ComponentGallery {
         ]
     }
 
+    @MainActor private static var compactButtons: [GalleryEntry] {
+        #if os(macOS)
+        func icons() -> some View {
+            HStack(spacing: Paper.Space.m) {
+                Button(action: nothing) {
+                    Label("Close", icon: "xmark").labelStyle(.iconOnly)
+                }
+                .paperIconButton()
+                Button(action: nothing) {
+                    Label("Reload", icon: "arrow.clockwise").labelStyle(.iconOnly)
+                }
+                .paperIconButton(.borderless)
+            }
+        }
+        func link() -> some View {
+            Button("Show Logs", action: nothing).paperLink()
+        }
+        return [
+            GalleryEntry("Icon button", "normal") { icons() },
+            GalleryEntry.system("Icon button", "pressed", "The system draws the icon while pressed."),
+            GalleryEntry("Icon button", "disabled") { icons().disabled(true) },
+            GalleryEntry.system("Icon button", "focused", "The system draws focus."),
+            GalleryEntry("Inline link", "normal") { link() },
+            GalleryEntry("Inline link", "disabled") { link().disabled(true) },
+            GalleryEntry.system("Inline link", "focused", "The system draws focus."),
+        ]
+        #else
+        []
+        #endif
+    }
+
     @MainActor private static var requestCards: [GalleryEntry] {
         func card(answered: Bool) -> some View {
             AskCard(icon: "questionmark.circle", title: "Which retry policy should the webhooks use?",
@@ -269,7 +300,7 @@ extension ComponentGallery {
         ]
     }
 
-    /// The Mac + web components (#2796): the Remote does not draw them. The tests take these
+    /// Components with a gallery entry on the Mac only. The tests take these
     /// from `entries` to get the Remote's, so they check the Remote's tiers on the Mac too.
     @MainActor static var macOnly: [GalleryEntry] {
         #if os(macOS)
@@ -285,7 +316,7 @@ extension ComponentGallery {
             }
             .paperForm()
         }
-        return [
+        return compactButtons + [
             GalleryEntry("Machine project choices", "normal", width: 420, height: 300) { section(search: false) },
             GalleryEntry("Machine project choices", "filtered", width: 420, height: 380) { section(search: true) },
             preview("document", type: "text/markdown", title: "README.md", Data("# Payments API\n\nRetries failed **Stripe** webhooks.".utf8)),
