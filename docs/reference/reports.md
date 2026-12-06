@@ -398,7 +398,8 @@ in **Console ▸ Read API** on a control plane that serves the charge report.
    executable and Secret mounts with `extraVolumes` and `opencost.exporter.extraVolumeMounts`.
 4. Query `/customCost/total?window=today&aggregate=domain,resourceType,resourceName`
    on OpenCost. The domain is `agentloops`. Use the default blended cost type to include
-   both reported and estimated AI spend. The resource name shows the allocation.
+   both reported and estimated AI spend and compute at list price. The resource name
+   shows the allocation.
    The plugin response also supplies the FOCUS tags `x_Project`, `x_Feature`,
    `x_Epic` and `x_CostCentre`.
 
@@ -410,8 +411,13 @@ Agent Loops keeps hourly data for seven days and daily data for 13 months.
 OpenCost has its own retention settings.
 
 The report resolves each charge's cost centre on the date of the charge. It includes AI
-usage and the allocation of configured seat fees. Machine provider compute charges are
-tracked in #5525.
+usage, the allocation of configured seat fees, and machine provider compute (#5525,
+#8671). A compute line has `kind` `compute` and the service `compute`. It is a machine's
+hour at its provider's list price, split over the work on the machine by project, feature,
+epic and cost centre (`basis` `list-price`, list and effective cost, no billed cost). The
+rest of the hour is its own line with `basis` `idle`. A compute line is never part of an AI
+line of the same hour. In OpenCost, compute has the service category `Compute`, and an idle
+line's resource name has `idle` after the service.
 
 ### OTLP metrics
 
