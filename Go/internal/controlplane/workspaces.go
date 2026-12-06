@@ -103,7 +103,13 @@ func (s *Service) makeProviders() *providers.Providers {
 			PendingJoin:  s.pendingJoinForOwner,
 			CancelJoin:   s.cancelProviderJoin,
 			Setup:        func(host string) *wire.MachineSetup { return s.machineSetup(context.Background(), host) },
-			BackUp:       s.backUpBeforeDelete,
+			RetrySetup: func(host string, step wire.MachineSetupStepID) error {
+				if step == "" {
+					return s.retrySetup(context.Background(), host)
+				}
+				return s.retrySetup(context.Background(), host, step)
+			},
+			BackUp: s.backUpBeforeDelete,
 			Capacity: func(host string) (wire.CapacityLevel, *float64, time.Time, bool) {
 				n, ok := s.capacityOf(host)
 				return n.level, n.load5, n.at, ok

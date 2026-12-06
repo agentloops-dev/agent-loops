@@ -103,6 +103,7 @@ var appToolMethods = map[string]string{
 	"list_machines":          "machines/list",
 	"start_machine":          "machines/start",
 	"stop_machine":           "machines/stop",
+	"retry_machine_setup":    "machines/retrySetup",
 	"make_machine":           "machines/make",
 	"delete_machine":         "machines/delete",
 	"bring_back":             "branches/bringBack",

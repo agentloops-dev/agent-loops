@@ -171,6 +171,9 @@ type Hooks struct {
 	PreviewStart func(request wire.AutoMachineRequest, caller Caller) (wire.AutoMachinePick, error)
 	// HasTool says this machine has a CLI on its PATH (#3367). Nil: exec.LookPath.
 	HasTool func(name string) bool
+	// RetrySetup is machines/retrySetup for an agent's own machine (#8711): its failed set-up
+	// step, or step when it is not "", runs again, as Try Again does. Nil: refused.
+	RetrySetup func(host string, step wire.MachineSetupStepID) error
 }
 
 // Config is what NewProviders is given.
@@ -590,6 +593,8 @@ func (p *Providers) AgentCall(host, agent, method string, params json.RawMessage
 		return p.projectSessions(host, rawOf(given), caller)
 	case MethodPreviewStart:
 		return p.previewStart(rawOf(given), caller)
+	case MethodHostsRetrySetup:
+		return p.retrySetup(hostName, agent, given)
 	}
 	if method == MethodProvidersCreate || method == MethodProvidersOptions || method == MethodProvidersDeleteWorkspace {
 		if err := p.agentProvider(given); err != nil {
@@ -607,6 +612,24 @@ func (p *Providers) AgentCall(host, agent, method string, params json.RawMessage
 		}
 	}
 	return p.answer(method, rawOf(given), caller, "agent "+agent+" on "+hostName)
+}
+
+// retrySetup is machines/retrySetup for an agent (#8711): a step of its own person's machine
+// runs again, as the window's Try Again. agentHost has already checked the host is theirs.
+func (p *Providers) retrySetup(from, agent string, given map[string]any) (any, error) {
+	if p.hooks.RetrySetup == nil {
+		return nil, fail(CodeNotPermitted, "Dragon Rider can’t ask that of the control plane.")
+	}
+	host, ok := str(given["host"])
+	if !ok || host == "" {
+		return nil, invalid("Name the machine.")
+	}
+	step, _ := str(given["step"])
+	if err := p.hooks.RetrySetup(host, wire.MachineSetupStepID(step)); err != nil {
+		return nil, err
+	}
+	p.log(fmt.Sprintf("agent %s on %s: tried the set-up of %s again", agent, from, host))
+	return map[string]any{}, nil
 }
 
 // agentHost writes the host given names by its id, as an agent names hosts as it saw

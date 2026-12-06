@@ -348,7 +348,7 @@ func toolsBrief(browser, screen, bot, github bool) string {
 			"A secret with Ask before use is refused: use the tool that puts it where it goes for you.",
 		"- list_machines, then start_session with machine (or machine auto, to let the control plane pick as New Session's Auto does, and os darwin, linux or windows when the work needs that OS): work on another of my machines. bring_back " +
 			"brings its branch back here. move_session moves a session there with its unpushed work. " +
-			"start_machine, stop_machine, make_machine and delete_machine control the machines. " +
+			"start_machine, stop_machine, make_machine and delete_machine control the machines; retry_machine_setup runs a failed set-up step again. " +
 			"list_machines and make_machine give a made machine's public addresses, for ssh with the Dragon Rider key.",
 	}
 	if github {

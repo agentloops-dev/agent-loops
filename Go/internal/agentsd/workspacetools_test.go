@@ -604,3 +604,87 @@ func TestListMachinesGivesAMachinesPublicAddresses(t *testing.T) {
 		t.Fatal(note)
 	}
 }
+
+// retry_machine_setup asks the control plane to run the machine's failed set-up step again,
+// by its host, with the step when one is named (#8711); a control plane older than the tool
+// refuses, and the agent is told to ask the person.
+func TestRetryMachineSetupAsksForTheMachinesHost(t *testing.T) {
+	t.Parallel()
+
+	d, _ := start(t, t.TempDir())
+	defer d.Shutdown()
+	title := "fix-machine-setup"
+	a := seeded(t, d, t.TempDir(), func(a *wire.Agent) {
+		a.State, a.EndedReason, a.RuntimeID, a.Title = wire.AgentStateRunning, nil, "claude", &title
+	})
+	m := appClient(t, d, a.ID)
+	m.post("initialize", map[string]any{}, 1)
+	listed := wire.AgentMachines{Providers: []wire.AgentMachinesProvider{{ID: "do", Name: "DigitalOcean", Workspaces: []wire.AgentMachinesMachine{
+		{ID: "d1", Name: "machine-3", State: "running", Host: new("h-3"), HostState: new("online")}}}}}
+	var mu sync.Mutex
+	var asked []string
+	old := false
+	d.SetControlAsk(func(_ context.Context, method string, params any) (json.RawMessage, error) {
+		if method == wire.CallUserSetPolicy.Name {
+			return json.RawMessage(`{}`), nil
+		}
+		call := params.(wire.MachineWorkspaceCall)
+		if call.Method == "machines/forAgent" {
+			b, _ := json.Marshal(listed)
+			return b, nil
+		}
+		mu.Lock()
+		defer mu.Unlock()
+		asked = append(asked, call.Method+" "+string(call.Params))
+		if old {
+			return nil, &controllink.AskError{Code: wire.FailureNotPermitted, Message: "Dragon Rider can’t ask that of the control plane."}
+		}
+		return json.RawMessage(`{}`), nil
+	})
+
+	text, isErr := m.tool(2, "retry_machine_setup", map[string]any{"host": "machine-3"})
+	if isErr || text != `Trying its failed set-up step again on machine-3. Wait for machine.ready or machine.setup_failed, with where {"machine": "machine-3"}, before you do anything more with it.` {
+		t.Fatal(text)
+	}
+	if text, isErr := m.tool(3, "retry_machine_setup", map[string]any{"host": "h-3", "step": "runtimes"}); isErr || !strings.HasPrefix(text, "Trying its set-up step runtimes again on machine-3.") {
+		t.Fatal(text)
+	}
+	old = true
+	if text, isErr := m.tool(4, "retry_machine_setup", map[string]any{"host": "machine-3"}); !isErr ||
+		text != "Nothing was tried again: this control plane is older than retry_machine_setup. Ask the person to choose Try Again on the machine's set-up." {
+		t.Fatal(text)
+	}
+	mu.Lock()
+	defer mu.Unlock()
+	if want := []string{`machines/retrySetup {"host":"h-3"}`, `machines/retrySetup {"host":"h-3","step":"runtimes"}`, `machines/retrySetup {"host":"h-3"}`}; !slices.Equal(asked, want) {
+		t.Fatalf("asked %v, want %v", asked, want)
+	}
+}
+
+// list_machines says which set-up step failed, with the end of its error on one line, and
+// that a retry waits; nothing for a set-up that is ready or has not failed (#8711).
+func TestListMachinesSaysWhichSetUpStepFailed(t *testing.T) {
+	failed := wire.MachineSetupStateFailed
+	long := strings.Repeat("x", 300) + "\nno space left on device"
+	listed := wire.AgentMachines{Providers: []wire.AgentMachinesProvider{{ID: "do", Name: "DigitalOcean", Workspaces: []wire.AgentMachinesMachine{
+		{ID: "w1", Name: "m1", State: "running", Setup: &wire.MachineSetup{Steps: []wire.MachineSetupStep{
+			{ID: wire.MachineSetupStepIDInstall, State: wire.MachineSetupStateDone},
+			{ID: wire.MachineSetupStepIDRuntimes, State: failed, Error: new("npm ERR! network\n  timed out")}}}},
+		{ID: "w2", Name: "m2", State: "running", Setup: &wire.MachineSetup{Steps: []wire.MachineSetupStep{
+			{ID: wire.MachineSetupStepIDRoot, State: failed, Error: &long}}}},
+		{ID: "w3", Name: "m3", State: "running", Setup: &wire.MachineSetup{Steps: []wire.MachineSetupStep{
+			{ID: wire.MachineSetupStepIDSmoke, State: failed, RetryQueued: new(true)}}}},
+		{ID: "w4", Name: "m4", State: "running", Setup: &wire.MachineSetup{ReadyAt: new(wire.DateOf(time.Now())), Steps: []wire.MachineSetupStep{
+			{ID: wire.MachineSetupStepIDSmoke, State: failed}}}}}}}}
+	note := workspacesNote(listed)
+	for _, want := range []string{
+		"  - m1: running — not a host, set-up failed at runtimes: npm ERR! network timed out\n",
+		"  - m2: running — not a host, set-up failed at root: …" + strings.Repeat("x", 176) + " no space left on device\n",
+		"  - m3: running — not a host, set-up trying smoke again\n",
+		"  - m4: running — not a host\n",
+	} {
+		if !strings.Contains(note, want) {
+			t.Errorf("missing %q in\n%s", want, note)
+		}
+	}
+}

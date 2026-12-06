@@ -28,6 +28,8 @@ const (
 	hostsDeleteMachine = "machines/deleteMachine"
 	// A provider's machine that no host is linked to, or a failed make's row (#4610, #6078, #6080).
 	providersDeleteWS = "providers/deleteWorkspace"
+	// Try Again on a machine's failed set-up step (#8711).
+	hostsRetrySetup = "machines/retrySetup"
 )
 
 // askControl is a request of the control plane on channel 0, and its answer.
@@ -206,6 +208,35 @@ func (d *Daemon) stopMachine(agent wire.UUID, args map[string]json.RawMessage) (
 	d.raiseMachineByAgent(agent, machineStopped, machine, machineWindowKey(nowFunc()), d.agentWho(agent)+" stopped the machine "+machine+".",
 		map[string]string{"host": host})
 	return "Stopping " + host + ".", nil
+}
+
+// retryMachineSetup is retry_machine_setup (#8711): the machine's failed set-up step, or the
+// step named, runs again, as Try Again does in the window. The step's next end raises
+// machine.ready or machine.setup_failed.
+func (d *Daemon) retryMachineSetup(agent wire.UUID, args map[string]json.RawMessage) (string, error) {
+	host, machine, err := d.machineHost(agent, args, "tried again")
+	if err != nil {
+		return "", err
+	}
+	params := map[string]any{"host": host}
+	step := strings.TrimSpace(argString(args, "step"))
+	if step != "" {
+		params["step"] = step
+	}
+	if _, err := d.askWorkspaces(agent, hostsRetrySetup, params); err != nil {
+		var refused *Error
+		if errors.As(err, &refused) && refused.Code == wire.FailureNotPermitted {
+			return "", &Error{Code: refused.Code, Message: "Nothing was tried again: this control plane is older than retry_machine_setup. " +
+				"Ask the person to choose Try Again on the machine's set-up."}
+		}
+		return "", err
+	}
+	what := "its failed set-up step"
+	if step != "" {
+		what = "its set-up step " + step
+	}
+	return "Trying " + what + " again on " + machine + ". Wait for machine.ready or machine.setup_failed, " +
+		"with where {\"machine\": \"" + machine + "\"}, before you do anything more with it.", nil
 }
 
 // makeMachine is make_machine.
@@ -682,7 +713,34 @@ func workspacesNoteMachine(w wire.AgentMachinesMachine) string {
 	if w.Cost != nil {
 		cost = ", " + *w.Cost
 	}
-	return "  - " + w.Name + ": " + w.State + host + cost + addressesNote(w.Addresses)
+	return "  - " + w.Name + ": " + w.State + host + cost + addressesNote(w.Addresses) + setupNote(w.Setup)
+}
+
+// setupNote is ", set-up failed at <step>: <error>" for a machine whose set-up has a failed
+// step, or ", set-up trying <step> again" while a retry waits (#8711): what
+// retry_machine_setup acts on. Nothing for a set-up that is ready, or runs with no failure.
+func setupNote(setup *wire.MachineSetup) string {
+	if setup == nil || setup.ReadyAt != nil {
+		return ""
+	}
+	for _, step := range setup.Steps {
+		if step.RetryQueued != nil && *step.RetryQueued {
+			return ", set-up trying " + string(step.ID) + " again"
+		}
+		if step.State != wire.MachineSetupStateFailed {
+			continue
+		}
+		note := ", set-up failed at " + string(step.ID)
+		if step.Error != nil && *step.Error != "" {
+			text := strings.Join(strings.Fields(*step.Error), " ")
+			if r := []rune(text); len(r) > 200 {
+				text = "…" + string(r[len(r)-200:])
+			}
+			note += ": " + text
+		}
+		return note
+	}
+	return ""
 }
 
 // addressesNote is ", addresses …" for a machine's public addresses, or nothing (#7466).
