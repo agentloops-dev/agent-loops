@@ -31,7 +31,11 @@ const (
 var reportPages = map[wire.ReportPage]bool{wire.ReportPageSpend: true, wire.ReportPageOutcomes: true, wire.ReportPageTime: true,
 	wire.ReportPageRuntimes: true, wire.ReportPageAdoption: true, wire.ReportPageWorkflows: true}
 
-var reportWays = map[string]bool{"person": true, "folder": true, "machine": true, "runtime": true, "workflow": true, "costCentre": true}
+var reportWays = map[string]bool{"person": true, "folder": true, "machine": true, "runtime": true, "workflow": true}
+
+func reportViewWay(page wire.ReportPage, by string) bool {
+	return reportWays[by] || page == wire.ReportPageSpend && slices.Contains([]string{"project", "feature", "epic", "costCentre"}, by)
+}
 
 func reportViewsKey(user string) string { return reportViewsPrefix + strings.ToLower(user) + ".json" }
 
@@ -75,8 +79,8 @@ func (s *Service) saveReportView(ctx context.Context, user string, v wire.Report
 		wire.ReportRangeThreeMonths: true}[v.Range]; !ok {
 		return wire.ReportViews{}, fail(invalidParams, "Say a range: day, week, month or threeMonths.")
 	}
-	if v.By != nil && !reportWays[*v.By] {
-		return wire.ReportViews{}, fail(invalidParams, "Say a way to add up: person, folder, machine, runtime, workflow or costCentre.")
+	if v.By != nil && !reportViewWay(v.Page, *v.By) {
+		return wire.ReportViews{}, fail(invalidParams, "Choose a way to add up this report.")
 	}
 	scopes, err := s.reportScopes(ctx, user)
 	if err != nil {

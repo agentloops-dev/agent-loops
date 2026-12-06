@@ -163,6 +163,7 @@ public extension DaemonAPI {
                     kind: .hostRequest),
                 Row(Method.costState, params: Empty.self, result: CostState.self, kind: .hostRequest),
                 // The usage charts on Cost (#823).
+                Row(Method.agentsCharge, params: ChargeSessionRequest.self, result: Agent.self, kind: .hostRequest),
                 Row(Method.usageHistory, params: Empty.self, result: UsageHistory.self, kind: .hostRequest),
                 // The Time page (#852).
                 Row(Method.timeHistory, params: Empty.self, result: TimeHistory.self, kind: .hostRequest),

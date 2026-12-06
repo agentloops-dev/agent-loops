@@ -340,7 +340,7 @@ struct PromptBar: View {
     }
 
     /// Whether what is typed now will wait for the turn to end rather than go.
-    private var willQueue: Bool { PromptWords.willQueue(agent) }
+    private var willQueue: Bool { PromptWords.willQueue(agent, in: model.work) }
 
     private func send() {
         guard canSend else { return }

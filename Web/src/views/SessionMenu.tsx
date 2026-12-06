@@ -1,3 +1,5 @@
+import { canAssignCharge, showsUnassignedCharge } from "../model/sessionCharge";
+import { ChargePicker } from "./ChargePicker";
 // A session's actions (071 FR-027): Carry on while it sits in an open block (#250), Stop while it
 // holds a runtime or a block, Branch (#342), Move to Machine… (#3790), and Archive, with Keep Session while an agent asks to
 // have it archived (#773), or Unarchive and Delete (#398). In the chat header's ··· menu, and the
@@ -207,6 +209,7 @@ export function findInChatItem(hostFinds: boolean): { disabled: boolean; title: 
 
 export function SessionMenu({ store, host, agent, disabled, find, findsOnHost = true, prompts, openFile, inChat, narrow = [] }:
   { store: Store; host: string; agent: Agent | undefined; disabled: boolean; find?: (() => void) | undefined; findsOnHost?: boolean; prompts?: () => void; openFile?: () => void; inChat?: boolean; narrow?: NarrowItem[] }) {
+  const charging = useSignal(false);
   const open = useSignal(false);
   const anchor = useRef<HTMLSpanElement>(null);
   useEffect(() => {
@@ -219,6 +222,11 @@ export function SessionMenu({ store, host, agent, disabled, find, findsOnHost = 
   }, [open.value]);
   return (
     <span class="menu-anchor session-menu" ref={anchor}>
+      {inChat && agent && showsUnassignedCharge(agent) && <span class="quiet small">Unassigned</span>}
+      {agent && charging.value && <ChargePicker store={store} host={host} folder={folderPath(agent)} forSession
+        close={() => { charging.value = false; }} choose={async (target) => {
+          await store.link.call("agents/charge", { agentID: agent.id, target }, host);
+        }} />}
       <button class="icon" aria-label="More" title="More" aria-haspopup="menu" aria-expanded={open.value}
         disabled={!agent || disabled || (agent && !!store.onItsWay.value[agent.id])} onClick={() => (open.value = !open.value)}>···</button>
       {open.value && agent && (
@@ -260,6 +268,8 @@ export function SessionMenu({ store, host, agent, disabled, find, findsOnHost = 
                 setShowsThoughts(!showsThoughts.value);
               }}>{thoughtsItem(showsThoughts.value).label}</button>
           )}
+          {canAssignCharge(agent) && store.has(host, Capability.agentsCharge1) &&
+            <button role="menuitem" onClick={() => { open.value = false; charging.value = true; }}>Charge to…</button>}
           {sessionActions(agent, store.sessionPinsIn(host, folderPath(agent)).includes(agent.id), startedBy(store, host, agent),
             store.has(host, Capability.mute1), canMoveOn(store, host), store.has(host, Capability.agentsStartNow1)).map(({ action, label, help, shortcut }) => (
             <button key={action} role="menuitem" title={help}

@@ -14,7 +14,7 @@ import type { BudgetStatus, CostCentre, FeatureUsage, LineageForecast, ReportDel
 import { CallFailed } from "../wire/link";
 import { adoption, adoptionLine, rangeAsked, barCaption, adoptionNote, budgetStatusWords, budgetWords, dimensionTitle, empty, exportName, groupViewNote, isGroupView, line, meNote,
   basisNote, memberNote, noOutcomes, noWorkflows, outcomeLine, outcomeTotals, outcomesNote, rangeSpan, ranges, reportTotals, runtimeLine,
-  runtimesNote, sameScope, spendBarCaption, tokensBarCaption, scopeKey, lensAsked, lensQuery, dimensionsFor, scopeNote, share, timeLine, timeNote, utcNote, waitingShare, weekTitle, workflowLine,
+  runtimesNote, sameScope, spendBarCaption, tokensBarCaption, scopeKey, lensAsked, lensQuery, dimensionsFor, spendDimensions, scopeNote, share, timeLine, timeNote, utcNote, waitingShare, weekTitle, workflowLine,
   workflowRows, workflowsNote, deleteViewWords, digestText, noCopy, noViews, noViewsHere, viewBy, viewWords, viewsNote } from "../model/reports";
 import type { OutcomeGroup, OutcomeOrder, ReportDimension, ReportGroup, ReportMetric } from "../model/reports";
 import { featureLine, featureUnused, featuresNote, mergeFeatures, noFeatures } from "../model/features";
@@ -80,7 +80,7 @@ function useReport(store: Store, range: ReportRange, scope: ReportScope | undefi
 export function ReportsPane({ store, runtimeName, scope, seesMore, initial, metric = "cost" }: { store: Store; runtimeName: (id: string) => string;
   scope?: ReportScope | undefined; seesMore?: boolean; initial?: Initial | undefined; metric?: ReportMetric }) {
   const range = useSignal<ReportRange>(initial?.range ?? "week");
-  const by = useSignal<ReportDimension>(initial?.by ?? "person");
+  const by = useSignal<ReportDimension>(initial?.by ?? (metric === "cost" ? "runtime" : "person"));
   const { problem, shown } = useReport(store, range.value, scope);
   const offered = useSignal<boolean>(false);
   const asked = { scope: scope ?? { kind: "me" as const } };
@@ -104,7 +104,7 @@ export function ReportsPane({ store, runtimeName, scope, seesMore, initial, metr
     }
   };
   // Spend's organisation lens adds up by cost centre too (#5521), from the answer's spend.byCostCentre.
-  const ways = dimensionsFor(scope, undefined, metric === "cost");
+  const ways = dimensionsFor(scope, metric === "cost" ? spendDimensions : undefined, metric === "cost");
   const way = ways.includes(by.value) ? by.value : ways[0]!;
   const centres = useCentreNames(store, way === "costCentre");
   // Added up once per report and way, not at each draw (#2057).
@@ -113,7 +113,13 @@ export function ReportsPane({ store, runtimeName, scope, seesMore, initial, metr
   const row = (g: ReportGroup, bar: number | null) => (
     <li key={g.id} class={bar === null ? "report-total" : ""}>
       <span class={bar === null ? "strong" : ""}>{g.name}</span>
-      <span class="quiet small">{line(g, metric)}</span>
+      <span class="quiet small">{line(g, metric)}{g.id === ":unassigned" && totals &&
+        Object.keys(g.cost).sort().map((currency) => {
+          const total = totals.total.cost[currency] ?? 0;
+          if (total <= 0) return "";
+          const percent = new Intl.NumberFormat(undefined, { style: "percent", maximumFractionDigits: 1 }).format((g.cost[currency] ?? 0) / total);
+          return ` · ${percent}${Object.keys(g.cost).length > 1 ? ` ${currency}` : ""}`;
+        }).join("")}</span>
       {bar !== null && <span class="report-bar" aria-hidden="true"><span style={{ /* design-token-ignore inline-style: The bar width follows the reported share. */ width: `${Math.max(1, bar * 100)}%` }} /></span>}
     </li>
   );

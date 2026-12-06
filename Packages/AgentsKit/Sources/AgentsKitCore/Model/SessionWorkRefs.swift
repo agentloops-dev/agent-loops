@@ -301,3 +301,31 @@ public enum ProjectCapacityWords {
         return nil
     }
 }
+
+public extension Agent {
+    var canAssignCharge: Bool {
+        state != .archived && purpose == nil && startedByWorkflow == nil && chargeAssignment == nil
+            && !(worksOn ?? []).contains { $0.ref.key.itemKind == "issue" }
+            && !labels.contains { $0.value == "lead" || $0.value.hasPrefix("feature:") || $0.value.range(of: #"^#\d+$"#, options: .regularExpression) != nil }
+    }
+
+    var showsUnassignedCharge: Bool {
+        canAssignCharge && costToDate.values.contains { $0 > 0 }
+    }
+}
+
+public extension SessionWorkRefs {
+    static func chargePreview(refs: [SessionRefInput]?, labels: [String], prompt: String) -> String {
+        if let ref = refs?.first(where: { $0.key.itemKind == "issue" }) {
+            return ref.itemKey ?? (Int(ref.key.itemID) == nil ? ref.key.itemID : "#" + ref.key.itemID)
+        }
+        if let label = labels.first(where: { $0.hasPrefix("feature:") || $0.range(of: #"^#\d+$"#, options: .regularExpression) != nil }) {
+            return label
+        }
+        if let range = prompt.range(of: #"https?://[^\s/]+/[^\s]+/(?:issues|workitems/edit)/\d+"#, options: .regularExpression),
+           let number = prompt[range].split(separator: "/").last {
+            return "#" + number
+        }
+        return "Unassigned"
+    }
+}
