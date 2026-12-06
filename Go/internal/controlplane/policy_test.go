@@ -140,7 +140,7 @@ func TestAnAdminSavesASignedPolicy(t *testing.T) {
 		{Environment: &wire.PolicyEnvironment{PassThrough: []string{"NOT A NAME"}}},
 		{Runtimes: map[string]wire.PolicyRuntimeRule{"claude": {Models: []string{"claude-*-x*"}}}},
 		{Marketplaces: &wire.PolicyMarketplaces{Allowed: []string{"github"}, CustomServers: "maybe"}},
-		{Helpers: &wire.PolicyHelpers{MostRunning: optional(int64(5000))}},
+		{Helpers: &wire.PolicyHelpers{MostNotArchived: optional(int64(5000))}},
 		{Runtimes: map[string]wire.PolicyRuntimeRule{strings.Repeat("r", 70_000): {}}},
 	} {
 		if e := callError(t, window, "", "policy/set", wire.PolicySet{Policy: bad}); !strings.Contains(e, "-32602") {
@@ -554,4 +554,13 @@ func TestPolicySendsToOneMachineGoInOrder(t *testing.T) {
 	<-second
 	other()
 	waitFor(t, func() bool { return book.sending.inUse() == 0 })
+}
+
+func TestOrgHelperTotalRange(t *testing.T) {
+	t.Parallel()
+	for _, total := range []int64{0, 40, 1000} {
+		if err := checkPolicy(wire.OrgPolicy{Helpers: &wire.PolicyHelpers{MostNotArchived: &total}}); err != nil {
+			t.Errorf("total %d: %v", total, err)
+		}
+	}
 }

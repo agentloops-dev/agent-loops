@@ -42,7 +42,7 @@ func (d *Daemon) startNow(id wire.UUID) error {
 // not. Nil with no error when the queue is starting it already.
 func (d *Daemon) holdStartNow(a wire.Agent, folder string) (*wire.Agent, error) {
 	d.countProject(folder)
-	_, notArchived, _ := d.helperLimitsIn(folder)
+	notArchived := d.helperTotalIn(folder)
 	d.queueMu.Lock()
 	defer d.queueMu.Unlock()
 	if _, starting := d.startingFromQueue[a.ID]; starting {

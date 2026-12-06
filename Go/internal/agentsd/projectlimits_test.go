@@ -81,7 +81,7 @@ func TestHelperLimitsCountAcrossTheProject(t *testing.T) {
 	})
 	d.countProject(mine)
 	d.countProject(clone) // the same project: the count is fresh, so not asked again
-	if p := d.helperPlaces(mine); p != "2 running, 2 of 5 not archived, 1 of 5 queued (laptop did not answer, so its helpers are not in it)" {
+	if p := d.helperPlaces(mine); p != "2 running, 2 of 5 not archived, 1 queued (laptop did not answer, so its helpers are not in it)" {
 		t.Fatal(p)
 	}
 	if asked != 1 {
@@ -92,11 +92,12 @@ func TestHelperLimitsCountAcrossTheProject(t *testing.T) {
 	}
 
 	// A start past the old running limit starts (#8542), and says the project's places.
+	// Keep its fake turn open so the running count stays stable as the control plane goes away.
 	helper(mine, "lane here", wire.AgentStateRunning)
 	m := appClient(t, d, me.ID)
 	m.post("initialize", map[string]any{}, 1)
-	text, _ := m.tool(2, "start_session", map[string]any{"prompt": "One more"})
-	if !strings.HasPrefix(text, "Started “One more” (id ") || !strings.Contains(text, "This project now has 4 running, 4 of 5 not archived, 1 of 5 queued "+
+	text, _ := m.tool(2, "start_session", map[string]any{"prompt": "wait for me"})
+	if !strings.HasPrefix(text, "Started “wait for me” (id ") || !strings.Contains(text, "This project now has 4 running, 4 of 5 not archived, 1 queued "+
 		"(laptop did not answer, so its helpers are not in it).") {
 		t.Fatal(text)
 	}

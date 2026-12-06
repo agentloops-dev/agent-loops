@@ -220,7 +220,7 @@ export function OrgPolicyPage({ store, down }: { store: Store; down: boolean }) 
         <h3 class="section-head" id="org-policy-helpers">Helpers and Workflows in a Folder</h3>
         <label class="setting">
           <span>Most running</span>
-          <span class="budget-field"><input type="text" inputMode="numeric" placeholder="None" aria-label="Most running" value={form.mostRunning} onInput={text("mostRunning")} /></span>
+          <span class="budget-field"><input type="text" inputMode="numeric" placeholder="No limit" aria-label="Most running" disabled /></span>
         </label>
         <label class="setting">
           <span>Most not archived</span>

@@ -74,11 +74,11 @@ func TestLooserRulesNamesOnlyTheLooserRules(t *testing.T) {
 	two, three := int64(2), int64(3)
 	approved := wire.PolicyRules{
 		PermissionMode: permissionLevel(wire.PermissionLevelAsk),
-		Helpers:        &wire.PolicyHelpers{MostRunning: &three},
+		Helpers:        &wire.PolicyHelpers{MostNotArchived: &three},
 	}
 	next := wire.PolicyRules{
 		PermissionMode: permissionLevel(wire.PermissionLevelBypassPermissions),
-		Helpers:        &wire.PolicyHelpers{MostRunning: &two},
+		Helpers:        &wire.PolicyHelpers{MostNotArchived: &two},
 	}
 	got := LooserRules(approved, next)
 	if len(got) != 1 || got[0] != wire.PolicyRuleNamePermissionMode {

@@ -8,14 +8,8 @@ import (
 	"github.com/agentloops-dev/agent-loops/Go/wire"
 )
 
-// One place for a project's session limits (#8321). Once a project's admission is on, its
-// ledger's own limits apply on every machine in the project, and the folders'
-// helpers.mostRunning, mostNotArchived and mostQueued no longer change anything. So:
-//
-//   - every answer from the ledger keeps its limits here, and a folder's summary says them
-//     (projectLimits), so each client shows the limits that apply, with no call of its own;
-//   - a change to those three rules made in Settings (policy/setFolder, folders/setHelperLimits)
-//     goes to the project first (configureProjectAdmission), then to the folder's file.
+// The project ledger sets the total on every machine in a project (#8321).
+// A change to helpers.mostNotArchived goes to the ledger before the folder file.
 
 // rememberProjectLimits keeps an active ledger's limits for its scope, and tells the clients
 // of the scope's folders when they changed.
@@ -77,15 +71,13 @@ func (d *Daemon) sendHelperRulesToProject(folder string, was, now *wire.PolicyHe
 	if now != nil {
 		h = *now
 	}
-	pick := func(v *int64, project int) int64 {
-		if v != nil {
-			return *v
-		}
-		return int64(project)
+	total := int64(answer.Limits.Total)
+	if h.MostNotArchived != nil {
+		total = *h.MostNotArchived
 	}
-	running, total, pending, _ := d.helperCaps(pick(h.MostRunning, answer.Limits.Working),
-		pick(h.MostNotArchived, answer.Limits.Total), pick(h.MostQueued, answer.Limits.Pending))
-	limits := sessionadmission.Limits{Working: int(running), Total: int(total), Pending: int(pending)}
+	total, _ = d.helperCap(total)
+	limits := answer.Limits
+	limits.Total = int(total)
 	if limits == answer.Limits {
 		return nil
 	}
@@ -111,6 +103,5 @@ func helperRulesEqual(a, b *wire.PolicyHelpers) bool {
 	if b != nil {
 		y = *b
 	}
-	return sameInt(x.MostRunning, y.MostRunning) && sameInt(x.MostNotArchived, y.MostNotArchived) &&
-		sameInt(x.MostQueued, y.MostQueued)
+	return sameInt(x.MostNotArchived, y.MostNotArchived)
 }

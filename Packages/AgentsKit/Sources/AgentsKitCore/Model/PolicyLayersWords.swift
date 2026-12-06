@@ -219,9 +219,7 @@ public enum PolicyLayersWords {
     public static func projectValue(_ limits: DaemonAPI.ProjectAdmissionLimits?, rule: String) -> Int? {
         guard let limits else { return nil }
         switch rule {
-        case "helpers.mostRunning": return limits.working
         case "helpers.mostNotArchived": return limits.total
-        case "helpers.mostQueued": return limits.pending
         default: return nil
         }
     }
@@ -284,9 +282,9 @@ public enum PolicyLayersWords {
         Row(rule: "budgets.daily", title: "Per day", section: .money, kind: .money, unset: "No limit"),
         Row(rule: "budgets.dailyTokens", title: "Tokens per day", section: .money, kind: .tokens, unset: "No limit"),
         Row(rule: "helpers.mostRunning", title: "Helpers running in each project", section: .workAtOnce,
-            kind: .count(Array(1...10), higherIsTighter: false), unset: "3"),
+            kind: .count(Array(1...10), higherIsTighter: false), unset: "No limit"),
         Row(rule: "helpers.mostQueued", title: "Helpers queued in each project", section: .workAtOnce,
-            kind: .count(Array(1...20), higherIsTighter: false), unset: "5"),
+            kind: .count(Array(1...20), higherIsTighter: false), unset: "No limit"),
         Row(rule: "helpers.mostNotArchived", title: "Helpers in total in each project", section: .workAtOnce,
             kind: .count(Array(1...20), higherIsTighter: false), unset: "5"),
         Row(rule: "workflows.mostOn", title: "Workflows turned on in each folder", section: .workAtOnce,
@@ -305,6 +303,11 @@ public enum PolicyLayersWords {
         Row(rule: "connectorTools", title: "Connector tools", section: .tools, kind: .list,
             unset: "Ask before a tool that writes"),
     ]
+
+    /// Kept visible until the Settings update in #8544.
+    public static func retired(_ rule: String) -> Bool {
+        rule == "helpers.mostRunning" || rule == "helpers.mostQueued"
+    }
 
     public static func rows(in section: Section) -> [Row] { rows.filter { $0.section == section } }
 
@@ -412,9 +415,7 @@ public enum PolicyLayersWords {
         case "budgets.daily": rules.budgets?.daily.map(money)
         case "budgets.perAgentTokens": rules.budgets?.perAgentTokens.map { .int($0) }
         case "budgets.dailyTokens": rules.budgets?.dailyTokens.map { .int($0) }
-        case "helpers.mostRunning": rules.helpers?.mostRunning.map { .int($0) }
         case "helpers.mostNotArchived": rules.helpers?.mostNotArchived.map { .int($0) }
-        case "helpers.mostQueued": rules.helpers?.mostQueued.map { .int($0) }
         case "workflows.mostOn": rules.workflows?.mostOn.map { .int($0) }
         case "noticeLimits.burst": rules.noticeLimits?.burst.map { .int($0) }
         case "noticeLimits.waitMinutes": rules.noticeLimits?.waitMinutes.map { .int($0) }
@@ -442,9 +443,7 @@ public enum PolicyLayersWords {
         case "budgets.daily": budgets.daily = value.flatMap(cost)
         case "budgets.perAgentTokens": budgets.perAgentTokens = value?.intValue
         case "budgets.dailyTokens": budgets.dailyTokens = value?.intValue
-        case "helpers.mostRunning": helpers.mostRunning = value?.intValue
         case "helpers.mostNotArchived": helpers.mostNotArchived = value?.intValue
-        case "helpers.mostQueued": helpers.mostQueued = value?.intValue
         case "workflows.mostOn": r.workflows = value?.intValue.map { DaemonAPI.PolicyWorkflows(mostOn: $0) }
         case "noticeLimits.burst": notices.burst = value?.intValue
         case "noticeLimits.waitMinutes": notices.waitMinutes = value?.intValue

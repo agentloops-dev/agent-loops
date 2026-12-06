@@ -19,6 +19,7 @@ import (
 	"github.com/agentloops-dev/agent-loops/Go/internal/controlplane/records"
 	"github.com/agentloops-dev/agent-loops/Go/internal/controlplane/store"
 	"github.com/agentloops-dev/agent-loops/Go/internal/policylayers"
+	"github.com/agentloops-dev/agent-loops/Go/internal/sessionadmission"
 	"github.com/agentloops-dev/agent-loops/Go/wire"
 )
 
@@ -51,7 +52,6 @@ const (
 	mostPolicyNote     = 500
 	mostPolicyDailyUSD = 1_000_000
 	mostPolicyTokens   = 1_000_000_000_000
-	mostPolicyHelpers  = 1000
 	policyVersionsKept = 100
 	// policyVersionAge is how long a version is kept after the next one replaced it (#6765).
 	policyVersionAge    = 90 * 24 * time.Hour
@@ -365,10 +365,8 @@ func checkPolicy(p wire.OrgPolicy) error {
 		}
 	}
 	if h := p.Helpers; h != nil {
-		for _, n := range []*int64{h.MostRunning, h.MostNotArchived, h.MostQueued} {
-			if n != nil && (*n < 0 || *n > mostPolicyHelpers) {
-				return fail(invalidParams, "A helper limit is from 0 to %d.", mostPolicyHelpers)
-			}
+		if total := h.MostNotArchived; total != nil && (*total < 0 || *total > sessionadmission.MaxSessions) {
+			return fail(invalidParams, "A helper limit is from 0 to %d.", sessionadmission.MaxSessions)
 		}
 	}
 	if e := p.Environment; e != nil {

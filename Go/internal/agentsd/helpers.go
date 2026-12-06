@@ -15,30 +15,17 @@ import (
 // host: counted against the folder's helper limits, and stopped or archived only by the
 // agents above them.
 
-const (
-	defaultHelpersRunning     = 3
-	defaultHelpersNotArchived = 5
-	defaultHelpersQueued      = 5
-)
+const defaultHelpersNotArchived = 5
 
-// helperLimitsIn is the folder's limits as enforced: running, notArchived (total) and
-// queued are rules (#2957, FR-015, #4377), read from the effective policy (the
-// organisation's, the person's and the folder's own layer, tightest wins), not from
-// .agents/folder.json's old helperLimits, which is no longer read for them.
-func (d *Daemon) helperLimitsIn(folder string) (running, notArchived, queued int64) {
-	eff := d.effective(folder)
-	limit := func(rule wire.PolicyRuleName, def int64) int64 {
-		if r := effectiveRule(eff, rule); r != nil && r.Decides != nil {
-			var v int64
-			if json.Unmarshal(r.Value, &v) == nil {
-				return v
-			}
+// helperTotalIn reads the total from the effective policy. The tightest layer wins.
+func (d *Daemon) helperTotalIn(folder string) int64 {
+	if r := effectiveRule(d.effective(folder), wire.PolicyRuleNameHelpersMostNotArchived); r != nil && r.Decides != nil {
+		var total int64
+		if json.Unmarshal(r.Value, &total) == nil {
+			return total
 		}
-		return def
 	}
-	return limit(wire.PolicyRuleNameHelpersMostRunning, defaultHelpersRunning),
-		limit(wire.PolicyRuleNameHelpersMostNotArchived, defaultHelpersNotArchived),
-		limit(wire.PolicyRuleNameHelpersMostQueued, defaultHelpersQueued)
+	return defaultHelpersNotArchived
 }
 
 // helpersIn is HelperLimit.helpers: started by an agent or by Autopilot as a lane (#8110), not archived, not queued, oldest first.
@@ -166,10 +153,10 @@ func (d *Daemon) helperPlaces(folder string) string {
 	if s, ok := d.projectPlaces(folder); ok {
 		return s
 	}
-	_, notArchived, queued := d.helperLimitsIn(folder)
+	notArchived := d.helperTotalIn(folder)
 	s := fmt.Sprintf("%d running, %d of %d not archived", len(d.runningHelpers(folder)), len(d.helpersIn(folder)), notArchived)
 	if q := d.queuedCount(folder); q > 0 {
-		s += fmt.Sprintf(", %d of %d queued", q, queued)
+		s += fmt.Sprintf(", %d queued", q)
 	}
 	return s + d.countedHereWords(folder)
 }

@@ -1,6 +1,7 @@
 package policylayers
 
 import (
+	"os"
 	"strings"
 	"testing"
 )
@@ -33,10 +34,8 @@ func TestValidateRejectsANumberOutOfRange(t *testing.T) {
 	cases := []string{
 		`{"budgets":{"perAgentTokens":0}}`,
 		`{"budgets":{"dailyTokens":-1}}`,
-		`{"helpers":{"mostRunning":0}}`,
-		`{"helpers":{"mostRunning":11}}`,
-		`{"helpers":{"mostNotArchived":21}}`,
-		`{"helpers":{"mostQueued":21}}`,
+		`{"helpers":{"mostNotArchived":0}}`,
+		`{"helpers":{"mostNotArchived":1001}}`,
 		`{"workflows":{"mostOn":0}}`,
 		`{"workflows":{"mostOn":101}}`,
 		`{"noticeLimits":{"burst":0}}`,
@@ -50,7 +49,7 @@ func TestValidateRejectsANumberOutOfRange(t *testing.T) {
 		}
 	}
 	valid := []string{
-		`{"helpers":{"mostRunning":1,"mostNotArchived":20,"mostQueued":20}}`,
+		`{"helpers":{"mostNotArchived":1000}}`,
 		`{"workflows":{"mostOn":100}}`,
 		`{"noticeLimits":{"burst":20,"waitMinutes":1440}}`,
 		`{"budgets":{"perAgentTokens":1,"dailyTokens":1}}`,
@@ -92,5 +91,28 @@ func TestValidateIgnoresAndLogsAnUnknownFieldOnce(t *testing.T) {
 func TestValidateRejectsNotJSON(t *testing.T) {
 	if _, err := Validate([]byte(`not json`)); err == nil {
 		t.Fatal("invalid JSON must be rejected")
+	}
+}
+
+func TestValidateCommittedHelperTotal(t *testing.T) {
+	raw, err := os.ReadFile("../../../.agents/policy.json")
+	if err != nil {
+		t.Fatal(err)
+	}
+	rules, err := Validate(raw)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if rules.Helpers == nil || rules.Helpers.MostNotArchived == nil || *rules.Helpers.MostNotArchived != 40 {
+		t.Fatalf("committed helper total must be 40: %+v", rules.Helpers)
+	}
+
+	legacy := []byte(`{"helpers":{"mostRunning":"ignored","mostQueued":-1,"mostNotArchived":40}}`)
+	rules, err = Validate(legacy)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if rules.Helpers == nil || rules.Helpers.MostNotArchived == nil || *rules.Helpers.MostNotArchived != 40 {
+		t.Fatalf("retired limits must be ignored: %+v", rules.Helpers)
 	}
 }

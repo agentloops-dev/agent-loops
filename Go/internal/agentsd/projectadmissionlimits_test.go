@@ -32,15 +32,15 @@ func TestAHelperLimitSetInSettingsChangesTheProjectsLimits(t *testing.T) {
 	}
 	before := snapshot()
 
-	// Folder Settings ▸ Policy: only the queue is raised; the others keep the project's.
+	// Folder Settings ▸ Policy sets the project total.
 	c.call(t, 2, "policy/setFolder", map[string]any{"folder": "file://" + dir + "/", "rules": map[string]any{
-		"helpers": map[string]any{"mostQueued": 12},
+		"helpers": map[string]any{"mostNotArchived": 12},
 	}})
-	if got := snapshot(); got != (sessionadmission.Limits{Working: before.Working, Total: before.Total, Pending: 12}) {
-		t.Fatalf("the project's limits = %+v, want the pending raised to 12 from %+v", got, before)
+	if got := snapshot(); got != (sessionadmission.Limits{Working: before.Working, Total: 12, Pending: before.Pending}) {
+		t.Fatalf("the project's limits = %+v, want the total raised to 12 from %+v", got, before)
 	}
 	s, _ := d.folderSummary(dir)
-	if s.ProjectLimits == nil || *s.ProjectLimits != (wire.ProjectAdmissionLimits{Working: int64(before.Working), Total: int64(before.Total), Pending: 12}) {
+	if s.ProjectLimits == nil || *s.ProjectLimits != (wire.ProjectAdmissionLimits{Working: int64(before.Working), Total: 12, Pending: int64(before.Pending)}) {
 		t.Fatalf("the summary's project limits = %+v", s.ProjectLimits)
 	}
 
@@ -48,8 +48,8 @@ func TestAHelperLimitSetInSettingsChangesTheProjectsLimits(t *testing.T) {
 	c.call(t, 3, "folders/setHelperLimits", map[string]any{"folder": "file://" + dir + "/", "limits": map[string]any{
 		"running": 4, "notArchived": 9, "queued": 12,
 	}})
-	if got := snapshot(); got != (sessionadmission.Limits{Working: 4, Total: 9, Pending: 12}) {
-		t.Fatalf("the project's limits = %+v, want 4, 9 and 12", got)
+	if got := snapshot(); got != (sessionadmission.Limits{Working: before.Working, Total: 9, Pending: before.Pending}) {
+		t.Fatalf("the project's limits = %+v, want a total of 9 with the other values from %+v", got, before)
 	}
 
 	// A change made on another machine (Session capacity) shows in the summary too.
@@ -75,16 +75,16 @@ func TestHelperLimitSavesAtOnceLeaveTheFileAndTheProjectTheSame(t *testing.T) {
 		wg.Add(1)
 		go func() {
 			defer wg.Done()
-			queued := n
+			total := n
 			_, _ = d.setFolderPolicy(wire.SetFolderPolicyRequest{Folder: store.FolderURL(dir),
-				Rules: wire.PolicyRules{Helpers: &wire.PolicyHelpers{MostQueued: &queued}}})
+				Rules: wire.PolicyRules{Helpers: &wire.PolicyHelpers{MostNotArchived: &total}}})
 		}()
 	}
 	wg.Wait()
 	a, err := d.admissionCall(d.admissionScope(dir), sessionadmission.Request{Operation: sessionadmission.Snapshot})
 	must(t, err)
 	file := d.folderApprovedRules(dir).Helpers
-	if file == nil || file.MostQueued == nil || int(*file.MostQueued) != a.Limits.Pending {
-		t.Fatalf("the file says %+v, the project %d pending", file, a.Limits.Pending)
+	if file == nil || file.MostNotArchived == nil || int(*file.MostNotArchived) != a.Limits.Total {
+		t.Fatalf("the file says %+v, the project a total of %d", file, a.Limits.Total)
 	}
 }

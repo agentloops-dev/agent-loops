@@ -250,7 +250,7 @@ func TestArchivingAQueuedStartCancelsIt(t *testing.T) {
 	defer d.Shutdown()
 	dir := folder(t, c, 1)
 	c.call(t, 2, "policy/setFolder", map[string]any{"folder": "file://" + dir + "/", "rules": map[string]any{
-		"helpers": map[string]any{"mostNotArchived": 8, "mostQueued": 6},
+		"helpers": map[string]any{"mostNotArchived": 8},
 	}})
 	_, err := d.configureAdmission(dir, sessionadmission.Limits{})
 	must(t, err)
@@ -347,7 +347,7 @@ func TestAWaitOnAQueuedStartWakesWhenItEnds(t *testing.T) {
 	defer d.Shutdown()
 	dir := folder(t, c, 1)
 	c.call(t, 2, "policy/setFolder", map[string]any{"folder": "file://" + dir + "/", "rules": map[string]any{
-		"helpers": map[string]any{"mostNotArchived": 6, "mostQueued": 2},
+		"helpers": map[string]any{"mostNotArchived": 6},
 	}})
 	title := func(s string) *string { return &s }
 	lead := seeded(t, d, dir, func(a *wire.Agent) { a.Title = title("Lead") })
@@ -402,6 +402,23 @@ func TestAWaitOnAQueuedStartWakesWhenItEnds(t *testing.T) {
 		t.Fatalf("a queued start closed the wait: %+v", w)
 	}
 
+	// A completed wait is recorded in the block until the next turn replaces it.
+	resumeMentions := func(id, target wire.UUID, outcome string) bool {
+		words := "(id " + string(target) + "): " + outcome
+		said := userMessages(d, id)
+		if a := d.Store.Agent(id); a != nil {
+			for _, p := range a.QueuedPrompts {
+				said = append(said, p.Text)
+			}
+		}
+		for _, u := range said {
+			if strings.HasPrefix(u, "The wait you reported has cleared") && strings.Contains(u, words) {
+				return true
+			}
+		}
+		return false
+	}
+
 	// A cancelled start ends the wait on it.
 	text = m.mustTool(t, 6, "start_session", map[string]any{"prompt": "answer"})
 	cancelled := helperID(text)
@@ -411,7 +428,8 @@ func TestAWaitOnAQueuedStartWakesWhenItEnds(t *testing.T) {
 	must(t, d.cancelAdmissionStart(cancelled, dir))
 	waitFor(t, "the cancelled start's wait to close", func() bool {
 		w := waits(other.ID)
-		return len(w) == 1 && w[0].Ending != nil && w[0].Ending.How.Gone != nil
+		return len(w) == 1 && w[0].AgentID == cancelled && w[0].Ending != nil && w[0].Ending.How.Gone != nil ||
+			resumeMentions(other.ID, cancelled, "gone")
 	})
 
 	// Once a place is free the child runs with the same ID, and its end closes the wait.
@@ -419,23 +437,10 @@ func TestAWaitOnAQueuedStartWakesWhenItEnds(t *testing.T) {
 	// place of the block (#8121): after that, its resume prompt says how the child ended.
 	c.call(t, 7, "agents/stop", map[string]any{"agentID": first})
 	freeMachine(t, d, set)
-	finished := "(id " + string(child) + "): finished"
 	waitFor(t, "the admitted child's end to close the wait", func() bool {
-		if w := waits(lead.ID); len(w) == 1 && w[0].Ending != nil && w[0].Ending.How.Finished != nil {
-			return true
-		}
-		said := userMessages(d, lead.ID)
-		if a := d.Store.Agent(lead.ID); a != nil {
-			for _, p := range a.QueuedPrompts {
-				said = append(said, p.Text)
-			}
-		}
-		for _, u := range said {
-			if strings.HasPrefix(u, "The wait you reported has cleared") && strings.Contains(u, finished) {
-				return true
-			}
-		}
-		return false
+		w := waits(lead.ID)
+		return len(w) == 1 && w[0].AgentID == child && w[0].Ending != nil && w[0].Ending.How.Finished != nil ||
+			resumeMentions(lead.ID, child, "finished")
 	})
 }
 
@@ -491,7 +496,7 @@ func TestListSessionsShowsProjectPlacesAndPendingStarts(t *testing.T) {
 	c.call(t, 6, "agents/stop", map[string]any{"agentID": first})
 }
 
-// Nothing limits how many sessions work at once (#8542): with helpers.mostRunning at 1, a
+// Nothing limits how many sessions work at once (#8542). Even with the retired policy key, a
 // helper's start below the total starts at once while its parent works.
 func TestAHelperStartsWhileItsParentWorks(t *testing.T) {
 	fakeRuntimes(t)

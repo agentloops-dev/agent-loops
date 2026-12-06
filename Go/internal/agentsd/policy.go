@@ -1044,46 +1044,26 @@ func (d *Daemon) customServerRefusal() error {
 
 // MARK: helpers
 
-// helperCaps caps a folder's helper limits by the organisation's and your layer's (#2957,
-// FR-002: helpers.mostRunning/mostNotArchived/mostQueued are a new rule of your layer too),
-// tightest wins, and marks them with whichever layer decided.
-func (d *Daemon) helperCaps(running, notArchived, queued int64) (int64, int64, int64, *wire.PolicySetBy) {
+// helperCap applies the organisation and personal caps to the folder's total.
+func (d *Daemon) helperCap(total int64) (int64, *wire.PolicySetBy) {
 	var mark *wire.PolicySetBy
 	tighten := func(who string, ref wire.PolicyLayerRef, h *wire.PolicyHelpers) {
-		if v := h.MostRunning; v != nil && *v < running {
-			running = *v
-			mark = setBy(ref, "helpers.mostRunning", helperWords(who, h))
-		}
-		if v := h.MostNotArchived; v != nil && *v < notArchived {
-			notArchived = *v
-			mark = setBy(ref, "helpers.mostNotArchived", helperWords(who, h))
-		}
-		if v := h.MostQueued; v != nil && *v < queued {
-			queued = *v
-			mark = setBy(ref, "helpers.mostQueued", helperWords(who, h))
+		if v := h.MostNotArchived; v != nil && *v < total {
+			total = *v
+			mark = setBy(ref, "helpers.mostNotArchived", helperWords(who, total))
 		}
 	}
 	if p := d.orgPolicy(); p != nil && p.Helpers != nil {
 		tighten("Your organisation", orgLayerRef(p), p.Helpers)
 	}
-	if yh := d.yourPolicyRules().Helpers; yh != nil {
-		tighten("Your policy", youLayerRef(), yh)
+	if h := d.yourPolicyRules().Helpers; h != nil {
+		tighten("Your policy", youLayerRef(), h)
 	}
-	return running, notArchived, queued, mark
+	return total, mark
 }
 
-func helperWords(who string, h *wire.PolicyHelpers) string {
-	var parts []string
-	if h.MostRunning != nil {
-		parts = append(parts, fmt.Sprintf("%d running", *h.MostRunning))
-	}
-	if h.MostQueued != nil {
-		parts = append(parts, fmt.Sprintf("%d queued", *h.MostQueued))
-	}
-	if h.MostNotArchived != nil {
-		parts = append(parts, fmt.Sprintf("%d in total", *h.MostNotArchived))
-	}
-	return who + " allows at most " + strings.Join(parts, " and ") + " helper sessions in a folder."
+func helperWords(who string, total int64) string {
+	return fmt.Sprintf("%s allows at most %d helper sessions in a folder.", who, total)
 }
 
 // markHelperLimits shows the folder's helper limits as its own policy layer keeps them
@@ -1100,7 +1080,7 @@ func (d *Daemon) markHelperLimits(s *wire.FolderSummary) {
 		if l != nil {
 			limits = *l
 		}
-		limits.Running, limits.NotArchived, limits.Queued = own.MostRunning, own.MostNotArchived, own.MostQueued
+		limits.Running, limits.NotArchived, limits.Queued = nil, own.MostNotArchived, nil
 		s.Folder.HelperLimits = &limits
 	}
 	or := func(v *int64, def int64) int64 {
@@ -1109,25 +1089,15 @@ func (d *Daemon) markHelperLimits(s *wire.FolderSummary) {
 		}
 		return def
 	}
-	_, _, _, s.HelperLimitsSetBy = d.helperCaps(or(own.MostRunning, defaultHelpersRunning),
-		or(own.MostNotArchived, defaultHelpersNotArchived), or(own.MostQueued, defaultHelpersQueued))
+	_, s.HelperLimitsSetBy = d.helperCap(or(own.MostNotArchived, defaultHelpersNotArchived))
 }
 
 // helperLimitsRefusal is why the folder's own helper limits may not be set this high, by
 // the organisation's or your own layer, whichever is tighter.
 func (d *Daemon) helperLimitsRefusal(l wire.HelperLimits) error {
 	over := func(who string, ref wire.PolicyLayerRef, h *wire.PolicyHelpers) error {
-		for _, c := range []struct {
-			rule      string
-			cap, want *int64
-		}{
-			{"helpers.mostRunning", h.MostRunning, l.Running},
-			{"helpers.mostNotArchived", h.MostNotArchived, l.NotArchived},
-			{"helpers.mostQueued", h.MostQueued, l.Queued},
-		} {
-			if c.cap != nil && c.want != nil && *c.want > *c.cap {
-				return policyRefusal("policy", c.rule, helperWords(who, h), nil, ref)
-			}
+		if cap := h.MostNotArchived; cap != nil && l.NotArchived != nil && *l.NotArchived > *cap {
+			return policyRefusal("policy", "helpers.mostNotArchived", helperWords(who, *cap), nil, ref)
 		}
 		return nil
 	}

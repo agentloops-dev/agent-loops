@@ -71,7 +71,7 @@ const policy = {
   runtimes: { claude: { models: ["claude-sonnet-*"] }, codex: {} },
   marketplaces: { allowed: [], customServers: "refuse" },
   budgets: { daily: 40, dailyTokens: 50000, allowUnmetered: [], raises: [] },
-  helpers: { mostRunning: 2, mostNotArchived: 5 },
+  helpers: { mostNotArchived: 5 },
   environment: { passThrough: ["AWS_*"] },
 };
 const kept = await admin.ask("policy/get");

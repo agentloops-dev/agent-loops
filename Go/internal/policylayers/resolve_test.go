@@ -78,15 +78,9 @@ func TestResolveNeverLooserThanTheTightestLayer(t *testing.T) {
 		{"budgets.dailyTokens", wire.PolicyRuleNameBudgetsDailyTokens,
 			wire.PolicyRules{Budgets: &wire.PolicyRuleBudgets{DailyTokens: i64(1000)}},
 			wire.PolicyRules{Budgets: &wire.PolicyRuleBudgets{DailyTokens: i64(100000)}}},
-		{"helpers.mostRunning", wire.PolicyRuleNameHelpersMostRunning,
-			wire.PolicyRules{Helpers: &wire.PolicyHelpers{MostRunning: i64(1)}},
-			wire.PolicyRules{Helpers: &wire.PolicyHelpers{MostRunning: i64(10)}}},
 		{"helpers.mostNotArchived", wire.PolicyRuleNameHelpersMostNotArchived,
 			wire.PolicyRules{Helpers: &wire.PolicyHelpers{MostNotArchived: i64(1)}},
 			wire.PolicyRules{Helpers: &wire.PolicyHelpers{MostNotArchived: i64(20)}}},
-		{"helpers.mostQueued", wire.PolicyRuleNameHelpersMostQueued,
-			wire.PolicyRules{Helpers: &wire.PolicyHelpers{MostQueued: i64(1)}},
-			wire.PolicyRules{Helpers: &wire.PolicyHelpers{MostQueued: i64(20)}}},
 		{"workflows.mostOn", wire.PolicyRuleNameWorkflowsMostOn,
 			wire.PolicyRules{Workflows: &wire.PolicyWorkflows{MostOn: i64(1)}},
 			wire.PolicyRules{Workflows: &wire.PolicyWorkflows{MostOn: i64(100)}}},
@@ -145,8 +139,8 @@ func TestResolveRuleNoLayerSetsHasNoDecides(t *testing.T) {
 			}
 		}
 	}
-	if len(ep.Rules) != 20+len(Trailers) {
-		t.Fatalf("got %d rules, want %d (FR-002, #4099, #4377, #6365, #7968)", len(ep.Rules), 20+len(Trailers))
+	if len(ep.Rules) != 18+len(Trailers) {
+		t.Fatalf("got %d rules, want %d (FR-002, #4099, #6365, #7968, #8543)", len(ep.Rules), 18+len(Trailers))
 	}
 }
 

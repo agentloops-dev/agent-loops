@@ -25,7 +25,7 @@ func TestAutopilotLaneLimitTrace(t *testing.T) {
 	folder := agentsFolder(t, d)
 	d.SettingsDir = t.TempDir()
 
-	_, notArchived, _ := d.helperLimitsIn(folder)
+	notArchived := d.helperTotalIn(folder)
 	runs := int(notArchived) + 1
 	gh.mu.Lock()
 	for n := 0; n < runs; n++ {
@@ -85,7 +85,7 @@ func TestAutopilotStartRechecksLimit(t *testing.T) {
 		t.Fatalf("the folder starts with room, got %q", why)
 	}
 	// Another starter takes every place between the check and the start.
-	_, notArchived, _ := d.helperLimitsIn(folder)
+	notArchived := d.helperTotalIn(folder)
 	d.queueMu.Lock()
 	d.reservedHelpers = map[string]int{limitScope(folder): int(notArchived)}
 	d.queueMu.Unlock()

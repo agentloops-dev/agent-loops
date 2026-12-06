@@ -4,7 +4,7 @@ What agents learnt about this repo: its code, tools, process and decisions. One 
 
 - [Team/enterprise roadmap (#733)](733-team-enterprise-roadmap.md) — T1–T10 = #994–#1003 (labels team/enterprise/hosted), self-hosted first…
 - [829-usage-by-label-parked](829-usage-by-label-parked.md) — #829 usage charts by label — Alex parked it twice (2026-10-13, 2026-10-15); do not restart it without Alex s
-- [Waits hold no running place](approval-waits-hold-places.md) — since #4377 a lane in wait_for_event holds no running place; a woken one always runs; total bounds open work
+- [Waits hold no running place](approval-waits-hold-places.md) — A lane waiting on an event still counts toward the total until it is archived
 - [auto-approve-not-planned](auto-approve-not-planned.md) — Issue #46 Auto-approve (model judges Cursor/Grok permission requests) closed as won't do 2026-09-29; spike res
 - [Bound data, not concurrency](bound-data-not-concurrency.md) — performance fixes bound what is held/returned; every store has a controlle…
 - [Data principles](data-principles.md) — Alex 2026-11-21: stores bounded by size/count, 90-day age-out, config in .agents, roll-ups allowed

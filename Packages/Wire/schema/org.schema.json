@@ -5127,16 +5127,11 @@
     },
     "PolicyHelpers": {
       "type": "object",
-      "description": "The ceiling over each folder's helper limits (#998, #64).",
+      "description": "The total limit for starts by agents and automation (#8543).",
       "properties": {
-        "mostRunning": {
-          "type": "integer"
-        },
         "mostNotArchived": {
-          "type": "integer"
-        },
-        "mostQueued": {
-          "type": "integer"
+          "type": "integer",
+          "description": "The total number of sessions that may be open before a start by an agent or automation is refused. Organisation policy accepts 0 to 1000. Zero refuses every such start. Personal and folder policy accept 1 to 1000."
         }
       },
       "additionalProperties": false
@@ -5324,9 +5319,7 @@
         "budgets.daily",
         "budgets.perAgentTokens",
         "budgets.dailyTokens",
-        "helpers.mostRunning",
         "helpers.mostNotArchived",
-        "helpers.mostQueued",
         "workflows.mostOn",
         "noticeLimits.burst",
         "noticeLimits.waitMinutes",

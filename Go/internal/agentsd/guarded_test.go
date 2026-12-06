@@ -235,7 +235,7 @@ func TestACheckReadsTheFileUnderTheLock(t *testing.T) {
 	defer d.Shutdown()
 	for _, tc := range []struct{ path, first, next string }{
 		{".agents/folder.json", `{"diskSpace":{"lowPercent":30}}`, `{"diskSpace":{"lowPercent":50}}`},
-		{folderPolicyFile, `{"helpers":{"mostRunning":2}}`, `{"helpers":{"mostRunning":1}}`}, // tighter: applies at once
+		{folderPolicyFile, `{"helpers":{"mostNotArchived":2}}`, `{"helpers":{"mostNotArchived":1}}`}, // tighter: applies at once
 	} {
 		// Not a repository, with nothing running: the person's own edit is approved at once.
 		dir := t.TempDir()

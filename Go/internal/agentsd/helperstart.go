@@ -210,7 +210,7 @@ func (d *Daemon) helperLimitRefusal(folder string) string {
 
 // helperLimitRefusalLocked is helperLimitRefusal with queueMu held.
 func (d *Daemon) helperLimitRefusalLocked(folder string) string {
-	_, notArchived, _ := d.helperLimitsIn(folder)
+	notArchived := d.helperTotalIn(folder)
 	reserved := d.reservedInLocked(limitScope(folder))
 	quotedList := func(as []wire.Agent) string {
 		if len(as) == 0 {
@@ -506,24 +506,9 @@ func (d *Daemon) queueHelper(caller *wire.Agent, prompt, runtimeID, model, effor
 	folder := folderPath(caller)
 	busy := hold.reason
 	why := busy
-	queue := d.helperQueue(folder)
-	_, _, limit := d.helperLimitsIn(folder)
-	if waiting := d.queuedCount(folder); int64(waiting) >= limit {
-		names := ""
-		if len(queue) > 0 {
-			var each []string
-			for _, a := range queue {
-				each = append(each, quotedTitle(a.Title))
-			}
-			names = " — " + strings.Join(each, ", ")
-		}
-		behind := scopeTitle(folder) + "'s"
-		if busy != "" {
-			behind = upperFirst(busy) + ". And " + scopeWords(folder) + "'s"
-		}
-		return "", &Error{Code: wire.FailureNotYours, Message: fmt.Sprintf("Nothing was started: %s queue is full too: %d of %d sessions queued%s. "+
-			"Stop one of yours that is queued with stop_session if it is no longer wanted, or wait for the queue to move. "+
-			"The person sets these limits in Project Settings.", behind, waiting, limit, names)}
+	waiting := d.queuedCount(folder)
+	if waiting >= sessionadmission.MaxStarts {
+		return "", &Error{Code: wire.FailureNotYours, Message: "Nothing was started: the machine's start queue is full. Wait for a start or stop a queued session."}
 	}
 	given, err := changeLabelsAs(wire.SessionLabelOwnerAgent, nil, labels, nil, vocabulary(folder, d.Store.Agents()))
 	if err != nil {
@@ -570,7 +555,7 @@ func (d *Daemon) queueHelper(caller *wire.Agent, prompt, runtimeID, model, effor
 	} else {
 		d.record(a.ID, runtimeNote("Queued by "+d.holderName(caller.ID)+". It starts by itself when "+scopeWords(folder)+" has a place free."))
 	}
-	position := len(queue) + 1
+	position := waiting + 1
 	for i, q := range d.helperQueue(folder) {
 		if q.ID == a.ID {
 			position = i + 1
@@ -657,7 +642,7 @@ func (d *Daemon) nextFromQueue(folder string) *wire.Agent {
 	if d.capacityHold() != "" {
 		return nil
 	}
-	_, notArchived, _ := d.helperLimitsIn(folder)
+	notArchived := d.helperTotalIn(folder)
 	d.queueMu.Lock()
 	defer d.queueMu.Unlock()
 	scope := limitScope(folder)

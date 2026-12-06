@@ -22,7 +22,7 @@ test("each rule set is said in its order, as on the Mac and the Remote", () => {
     runtimes: { codex: {}, claude: { models: ["claude-sonnet-*"] } },
     marketplaces: { allowed: ["acme", "github"], customServers: "refuse" },
     budgets: { daily: 40, dailyTokens: 50000, perAgent: 2.5, allowUnmetered: ["cursor"], raises: [] },
-    helpers: { mostRunning: 3, mostNotArchived: 10 },
+    helpers: { mostNotArchived: 10 },
     environment: { passThrough: ["OPENAI_*", "ANTHROPIC_*"] },
     notices: { antigravityTerms: "refuse" },
     requireFollowing: true,
@@ -31,7 +31,7 @@ test("each rule set is said in its order, as on the Mac and the Remote", () => {
     "Budget", "Unmetered runtimes", "Helper sessions", "Variables passed to runtimes", "Antigravity’s terms", "Machines"]);
   assert.deepEqual(rules.map((r) => r.words), [
     "Up to Approve for me", "Required", "Only Claude (claude-sonnet-*), Codex", "Only acme, github", "Not allowed",
-    "$40 a day, 50,000 tokens a day, $2.50 an agent", "Allowed: Cursor", "At most 3 running and 10 in total in a folder",
+    "$40 a day, 50,000 tokens a day, $2.50 an agent", "Allowed: Cursor", "At most 10 in total in a folder",
     "Only ANTHROPIC_*, OPENAI_*", "Antigravity is not allowed", "A machine that does not follow this policy starts no agent",
   ]);
 });
@@ -97,7 +97,7 @@ test("a policy goes to the form and back unchanged, keeping what the form does n
     runtimes: { claude: { models: ["claude-sonnet-*"], reach: ["orgKey", "gateway"] }, codex: {} },
     marketplaces: { allowed: ["acme"], customServers: "allow" },
     budgets: { daily: 40, dailyTokens: 50000, allowUnmetered: ["grok"], raises: [{ user: "u-sam", day: "2026-10-22", daily: 60, by: priya }] },
-    helpers: { mostRunning: 3 },
+    helpers: { mostNotArchived: 0 },
     environment: { passThrough: ["OPENAI_*"] },
     stopAll: { on: true, by: priya, at: 700000100 },
     notices: { antigravityTerms: "accepted" },

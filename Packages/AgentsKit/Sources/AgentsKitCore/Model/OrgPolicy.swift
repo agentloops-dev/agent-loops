@@ -64,14 +64,10 @@ public extension DaemonAPI {
 
     /// The ceiling over each folder's helper limits (#64).
     struct PolicyHelpers: Codable, Sendable, Hashable {
-        public var mostRunning: Int?
         public var mostNotArchived: Int?
-        public var mostQueued: Int?
 
-        public init(mostRunning: Int? = nil, mostNotArchived: Int? = nil, mostQueued: Int? = nil) {
-            self.mostRunning = mostRunning
+        public init(mostNotArchived: Int? = nil) {
             self.mostNotArchived = mostNotArchived
-            self.mostQueued = mostQueued
         }
     }
 
@@ -647,13 +643,9 @@ public enum OrgPolicyWords {
         return parts.isEmpty ? nil : parts.joined(separator: ", ")
     }
 
-    /// "At most 3 running and 10 in total in a folder"; nil when none is set.
+    /// The total helper limit, when set.
     public static func helperWords(_ h: DaemonAPI.PolicyHelpers) -> String? {
-        var parts: [String] = []
-        if let n = h.mostRunning { parts.append("\(n) running") }
-        if let n = h.mostQueued { parts.append("\(n) queued") }
-        if let n = h.mostNotArchived { parts.append("\(n) in total") }
-        return parts.isEmpty ? nil : "At most \(parts.joined(separator: " and ")) in a folder"
+        h.mostNotArchived.map { "At most \($0) in total in a folder" }
     }
 
     /// Console ▸ Policy on the web page, for **Edit in Console**: on the control plane's own domain
