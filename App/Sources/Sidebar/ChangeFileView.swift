@@ -307,7 +307,7 @@ struct ChangeFileView: View {
                         // By weight, not colour (FR-013): a frame, gone in a moment.
                         if outlined == edit.id {
                             RoundedRectangle(cornerRadius: Paper.Radius.card)
-                                .strokeBorder(.primary.opacity(0.45), lineWidth: 1.5)
+                                .strokeBorder(Paper.edge, lineWidth: 1.5)
                         }
                     }
                     .id(edit.id)

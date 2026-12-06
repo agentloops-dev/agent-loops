@@ -77,9 +77,9 @@ struct ImageViewer: View {
 
     /// Dark over the Mac's sheet, light over the Remote's black, as its Done is.
     #if os(macOS)
-    private static let arrowFill = Color.black.opacity(0.45)
+    private static let arrowFill = Color.black.opacity(0.45) // design-token-ignore colour-opacity: the scrim token over the viewer
     #else
-    private static let arrowFill = Color.white.opacity(0.2)
+    private static let arrowFill = Color.white.opacity(0.2) // design-token-ignore colour-opacity: on-fill over the viewer's black, as its Done is
     #endif
 
     /// The previous and the next arrows. An arrow at an end is not there.
@@ -180,9 +180,9 @@ struct ImageViewer: View {
                 arrows.frame(maxHeight: .infinity)
                 if let counter {
                     Text(counter).appText(.supporting).monospacedDigit()
-                        .foregroundStyle(.white.opacity(0.8))
+                        .foregroundStyle(.white)
                         .padding(.horizontal, 10).padding(.vertical, 6)
-                        .background(.black.opacity(0.45), in: Capsule())
+                        .background(.black.opacity(0.45), in: Capsule()) // design-token-ignore colour-opacity: the scrim token over the image
                         .padding()
                         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
                 }

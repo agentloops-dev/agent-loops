@@ -146,7 +146,7 @@ struct ConnectAzureDevOpsSheet: View {
             }
             .padding(12)
             .frame(maxWidth: .infinity, alignment: .leading)
-            .background(Paper.accent.opacity(0.1), in: RoundedRectangle(cornerRadius: Paper.Radius.control))
+            .background(Paper.well, in: RoundedRectangle(cornerRadius: Paper.Radius.control))
         case .failed(let why):
             SheetNote(text: why, reservesSpace: false)
         }

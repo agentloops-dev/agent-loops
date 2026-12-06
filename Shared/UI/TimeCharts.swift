@@ -59,8 +59,8 @@ extension TimeKind {
     var style: AnyShapeStyle {
         switch self {
         case .agent: AnyShapeStyle(Paper.accent)
-        case .tools: AnyShapeStyle(Paper.accent.opacity(0.5))
-        case .others: AnyShapeStyle(Color.secondary.opacity(0.5))
+        case .tools: AnyShapeStyle(Paper.lineAccent)
+        case .others: AnyShapeStyle(Paper.edge)
         case .person: StateTint.attention.style(or: Color.secondary)
         }
     }

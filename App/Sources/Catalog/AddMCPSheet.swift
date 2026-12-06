@@ -128,7 +128,8 @@ struct AddMCPSheet: View {
                     Text(result.title).fontWeight(.semibold)
                     if result.known {
                         Text("known").appText(.fine).padding(.horizontal, 6)
-                            .background(Paper.accent.opacity(0.15), in: Capsule())
+                            .background(Paper.well, in: Capsule())
+                            .overlay(Capsule().strokeBorder(Paper.lineAccent))
                     }
                     Text(result.publisher.label).appText(.fine).foregroundStyle(.secondary)
                     Spacer()
@@ -139,7 +140,7 @@ struct AddMCPSheet: View {
                     ConnectorLevels(levels: result.levels)
                     ForEach(result.runs, id: \.self) { run in
                         Text(run.rawValue).appText(.fine)
-                            .padding(.horizontal, 6).background(Color.secondary.opacity(0.12), in: Capsule())
+                            .padding(.horizontal, 6).background(Paper.well, in: Capsule())
                     }
                     if let host = result.remoteHost {
                         Text("remote · \(host)").appText(.fine).tinted(.warning)

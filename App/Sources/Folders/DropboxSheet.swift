@@ -31,8 +31,8 @@ struct DropboxSheet: View {
                 .frame(maxWidth: .infinity, minHeight: 64)
                 .multilineTextAlignment(.center)
                 .padding(.horizontal, 12)
-                .background(isTargeted ? Paper.accent.opacity(0.18) : .clear, in: .rect(cornerRadius: Paper.Radius.control))
-                .overlay(RoundedRectangle(cornerRadius: Paper.Radius.control).strokeBorder(.secondary.opacity(0.4), style: .init(dash: [4])))
+                .background(isTargeted ? Paper.selection : .clear, in: .rect(cornerRadius: Paper.Radius.control))
+                .overlay(RoundedRectangle(cornerRadius: Paper.Radius.control).strokeBorder(isTargeted ? Paper.accent : Paper.edge, style: .init(dash: [4])))
                 .dropDestination(for: URL.self) { urls, _ in
                     let files = urls.filter { !$0.hasDirectoryPath }
                     guard !files.isEmpty, !sending else { return false }

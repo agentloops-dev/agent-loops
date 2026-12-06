@@ -54,7 +54,7 @@ struct FileDiffView: View {
                         .padding(.horizontal, 8)
                         .padding(.vertical, 2)
                         .frame(maxWidth: .infinity, alignment: .leading)
-                        .background(.quaternary.opacity(0.3))
+                        .background(Paper.well)
                         // One element of its own: a label on the selectable Text sent the
                         // first accessibility query round SwiftUI and AppKit until the
                         // stack ran out (#1724, as #71).
@@ -78,7 +78,7 @@ struct FileDiffView: View {
         } else {
             Color.clear
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
-                .background(.quaternary.opacity(0.25))
+                .background(Paper.well)
                 .accessibilityHidden(true)
         }
     }

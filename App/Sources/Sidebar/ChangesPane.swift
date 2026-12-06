@@ -151,7 +151,7 @@ struct ChangesPane: View {
                     .listRowBackground(Group {
                         if case .file(let file) = line.node, file.path == state.changesMarked {
                             RoundedRectangle(cornerRadius: Paper.Radius.code)
-                                .fill(Paper.accent.opacity(0.18))
+                                .fill(Paper.selection)
                                 .padding(.horizontal, 10)
                         }
                     })

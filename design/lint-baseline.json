@@ -4,12 +4,10 @@
     "confirmation-dialog": 1
   },
   "App/Sources/Catalog/AddMCPByHandPane.swift": {
-    "button-style": 1,
-    "colour-opacity": 1
+    "button-style": 1
   },
   "App/Sources/Catalog/AddMCPSheet.swift": {
-    "button-style": 1,
-    "colour-opacity": 2
+    "button-style": 1
   },
   "App/Sources/Catalog/AddPersonaSheet.swift": {
     "button-style": 1,
@@ -82,12 +80,8 @@
   "App/Sources/Folders/ArchivedPages.swift": {
     "button-style": 1
   },
-  "App/Sources/Folders/DropboxSheet.swift": {
-    "colour-opacity": 2
-  },
   "App/Sources/Folders/FolderListView.swift": {
     "button-style": 2,
-    "colour-opacity": 1,
     "confirmation-dialog": 1
   },
   "App/Sources/Folders/FolderMCPSection.swift": {
@@ -121,14 +115,10 @@
   },
   "App/Sources/Folders/WorkflowPage.swift": {
     "button-style": 3,
-    "colour-opacity": 1,
     "confirmation-dialog": 1
   },
   "App/Sources/Hosts/BringBackSheet.swift": {
     "button-style": 2
-  },
-  "App/Sources/Hosts/ControlMoveSection.swift": {
-    "colour-opacity": 1
   },
   "App/Sources/Hosts/MachinePage.swift": {
     "confirmation-dialog": 6
@@ -155,32 +145,21 @@
   "App/Sources/Hosts/RemoteFolderSheet.swift": {
     "button-style": 1
   },
-  "App/Sources/Hosts/RootSetupSheets.swift": {
-    "colour-opacity": 2
-  },
   "App/Sources/MCPServers/AgentsBotRow.swift": {
     "button-style": 1,
-    "colour-opacity": 1,
     "confirmation-dialog": 1
   },
   "App/Sources/MCPServers/ConnectAzureDevOpsSheet.swift": {
-    "button-style": 2,
-    "colour-opacity": 1
+    "button-style": 2
   },
   "App/Sources/MCPServers/ConnectGitHubSheet.swift": {
-    "button-style": 2,
-    "colour-opacity": 3
+    "button-style": 2
   },
   "App/Sources/MCPServers/ConnectGitLabSheet.swift": {
-    "button-style": 2,
-    "colour-opacity": 1
+    "button-style": 2
   },
   "App/Sources/MCPServers/ConnectJiraSheet.swift": {
-    "button-style": 2,
-    "colour-opacity": 2
-  },
-  "App/Sources/MCPServers/ConnectLinearSheet.swift": {
-    "colour-opacity": 1
+    "button-style": 2
   },
   "App/Sources/MCPServers/ConnectTokenSheet.swift": {
     "button-style": 1
@@ -240,15 +219,10 @@
     "button-style": 3
   },
   "App/Sources/Sidebar/ChangeFileView.swift": {
-    "button-style": 3,
-    "colour-opacity": 1
-  },
-  "App/Sources/Sidebar/ChangesPane.swift": {
-    "colour-opacity": 1
+    "button-style": 3
   },
   "App/Sources/Sidebar/FilesPane.swift": {
-    "button-style": 5,
-    "colour-opacity": 1
+    "button-style": 5
   },
   "App/Sources/Sidebar/FolderTerminal.swift": {
     "button-style": 1
@@ -357,9 +331,6 @@
     "button-style": 1,
     "confirmation-dialog": 1
   },
-  "Shared/UI/Chat/LiveTile.swift": {
-    "colour-opacity": 1
-  },
   "Shared/UI/Chat/ModelPill.swift": {
     "button-style": 1
   },
@@ -396,21 +367,14 @@
   "Shared/UI/Code/DiffFilesView.swift": {
     "button-style": 3
   },
-  "Shared/UI/Code/FileDiffView.swift": {
-    "colour-opacity": 2
-  },
   "Shared/UI/Code/FoldRow.swift": {
     "button-style": 1
   },
   "Shared/UI/CommandMenuView.swift": {
-    "button-style": 1,
-    "colour-opacity": 1
+    "button-style": 1
   },
   "Shared/UI/CommitTrailersSection.swift": {
     "button-style": 3
-  },
-  "Shared/UI/ConnectorLevels.swift": {
-    "colour-opacity": 2
   },
   "Shared/UI/Events/AuditPane.swift": {
     "button-style": 1,
@@ -418,9 +382,6 @@
   },
   "Shared/UI/Events/EventRow.swift": {
     "button-style": 2
-  },
-  "Shared/UI/Files/FileSearch.swift": {
-    "colour-opacity": 1
   },
   "Shared/UI/Files/FileTreeRow.swift": {
     "button-style": 1
@@ -439,11 +400,7 @@
   },
   "Shared/UI/MachineSetupSection.swift": {
     "button-style": 2,
-    "colour-opacity": 1,
     "confirmation-dialog": 1
-  },
-  "Shared/UI/MermaidView.swift": {
-    "colour-opacity": 4
   },
   "Shared/UI/MovingLine.swift": {
     "button-style": 1
@@ -455,8 +412,7 @@
     "button-style": 1
   },
   "Shared/UI/Page/ImageViewer.swift": {
-    "button-style": 2,
-    "colour-opacity": 4
+    "button-style": 2
   },
   "Shared/UI/Page/LivePage.swift": {
     "button-style": 1
@@ -484,9 +440,6 @@
   "Shared/UI/PolicyRuleRow.swift": {
     "button-style": 2
   },
-  "Shared/UI/PolicySourcePopover.swift": {
-    "colour-opacity": 1
-  },
   "Shared/UI/ProjectSlotsCard.swift": {
     "button-style": 1
   },
@@ -506,9 +459,6 @@
   },
   "Shared/UI/Terminal/ShellTabs.swift": {
     "button-style": 3
-  },
-  "Shared/UI/TimeCharts.swift": {
-    "colour-opacity": 2
   },
   "Shared/UI/UserScope/AccountsPageView.swift": {
     "button-style": 3,
@@ -544,8 +494,7 @@
     "button-style": 5
   },
   "Shared/UI/Work/WorkItemPage.swift": {
-    "button-style": 1,
-    "colour-opacity": 1
+    "button-style": 1
   },
   "Shared/UI/Work/WorkItemRow.swift": {
     "button-style": 1
@@ -557,8 +506,7 @@
     "button-style": 7
   },
   "Shared/UI/Work/WorkPlanSection.swift": {
-    "button-style": 4,
-    "colour-opacity": 2
+    "button-style": 4
   },
   "Shared/UI/Work/WorkPlanningSplit.swift": {
     "button-style": 2
@@ -570,12 +518,10 @@
     "button-style": 4
   },
   "Shared/UI/Work/WorkSidePanel.swift": {
-    "button-style": 4,
-    "colour-opacity": 1
+    "button-style": 4
   },
   "Shared/UI/Work/WorkStateIcon.swift": {
-    "button-style": 1,
-    "colour-opacity": 6
+    "button-style": 1
   },
   "Shared/UI/Work/WorkTimelineView.swift": {
     "button-style": 1

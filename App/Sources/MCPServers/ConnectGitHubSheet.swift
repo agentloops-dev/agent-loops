@@ -144,7 +144,7 @@ struct ConnectGitHubSheet: View {
             }
             .padding(12)
             .frame(maxWidth: .infinity, alignment: .leading)
-            .background(Paper.accent.opacity(0.1), in: RoundedRectangle(cornerRadius: Paper.Radius.control))
+            .background(Paper.well, in: RoundedRectangle(cornerRadius: Paper.Radius.control))
         case .install(let login, let repository):
             VStack(alignment: .leading, spacing: 6) {
                 Text("Connected as \(login).").appText(.supporting).fontWeight(.semibold)
@@ -153,7 +153,7 @@ struct ConnectGitHubSheet: View {
             }
             .padding(12)
             .frame(maxWidth: .infinity, alignment: .leading)
-            .background(Paper.accent.opacity(0.1), in: RoundedRectangle(cornerRadius: Paper.Radius.control))
+            .background(Paper.well, in: RoundedRectangle(cornerRadius: Paper.Radius.control))
         case .failed(let why):
             SheetNote(text: why, reservesSpace: false)
         }
@@ -277,7 +277,7 @@ struct ConnectorMark: View {
             .glyph(size: 13, weight: .bold)
             .foregroundStyle(filled ? Color.white : Paper.accent)
             .frame(width: 34, height: 34)
-            .background(filled ? AnyShapeStyle(Paper.forgeMark) : AnyShapeStyle(Paper.accent.opacity(0.15)), in: Circle())
+            .background(filled ? AnyShapeStyle(Paper.forgeMark) : AnyShapeStyle(Paper.selection), in: Circle())
             .accessibilityHidden(true)
     }
 }
