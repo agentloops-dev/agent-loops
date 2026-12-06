@@ -9,11 +9,9 @@ import (
 	"strings"
 	"sync"
 	"testing"
-	"time"
 
 	"github.com/agentloops-dev/agent-loops/Go/internal/agentsd/store"
 	"github.com/agentloops-dev/agent-loops/Go/internal/controllink"
-	"github.com/agentloops-dev/agent-loops/Go/internal/flaky"
 	"github.com/agentloops-dev/agent-loops/Go/wire"
 )
 
@@ -22,38 +20,30 @@ import (
 // bringBack/changed; a window that connects mid-way finds it with folders/bringingBack. An
 // offline machine, or a branch it does not have, refuses at once, and nothing comes.
 
-// nextBringBack is the next bringBack/changed c hears, or nil after wait. It takes first
-// those that the last call read past (#7341): the bring-back's job tells how far it is while
-// folders/bringBackFrom answers, so a part's notification can come before the answer. Read
-// only from c.out, that one was lost, and with the last part held no other came.
-func nextBringBack(c *conn, wait time.Duration) *wire.BringBackNotification {
-	bringBack := func(m message) *wire.BringBackNotification {
-		var n wire.BringBackNotification
-		if m.Method != wire.NotifyBringBackChanged.Name || json.Unmarshal(m.Params, &n) != nil {
-			return nil
-		}
-		return &n
+// waitBringBack waits for progress or completion of this transfer. The notification
+// can arrive before the RPC reply, so use the client's saved notifications too.
+func waitBringBack(t *testing.T, c *conn, id wire.UUID, finished bool) wire.BringBackNotification {
+	t.Helper()
+	want := "bring-back progress after the first part"
+	if finished {
+		want = "bring-back completion"
 	}
-	for m, some := c.nextHeard(); some; m, some = c.nextHeard() {
-		if n := bringBack(m); n != nil {
-			return n
+	var n wire.BringBackNotification
+	c.until(t, want, func(method string, params json.RawMessage) bool {
+		if method != wire.NotifyBringBackChanged.Name {
+			return false
 		}
-	}
-	deadline := time.After(wait)
-	for {
-		select {
-		case line := <-c.out:
-			var m message
-			if json.Unmarshal([]byte(line), &m) != nil {
-				continue
-			}
-			if n := bringBack(m); n != nil {
-				return n
-			}
-		case <-deadline:
-			return nil
+		n = wire.BringBackNotification{}
+		mustUnmarshal(t, params, &n)
+		if n.BringBack.ID != id {
+			return false
 		}
-	}
+		if n.Finished && !finished {
+			t.Fatalf("finished before the last part was released: %+v", n)
+		}
+		return n.Finished || !finished && n.Total > 0 && n.Read >= int64(sendPartSize)
+	})
+	return n
 }
 
 // bringBackPeer is the other machine of a bring-back test: this host, which
@@ -68,7 +58,7 @@ type bringBackPeer struct {
 }
 
 // ask is the control plane's ask for the bring-back's steps.
-func (p *bringBackPeer) ask(_ context.Context, method string, params any) (json.RawMessage, error) {
+func (p *bringBackPeer) ask(ctx context.Context, _ string, params any) (json.RawMessage, error) {
 	// Only the bring-back's steps: the host's other calls to the control plane go nowhere.
 	call, ok := params.(wire.MachineWorkspaceCall)
 	if !ok || call.Method != sendFolderMethod {
@@ -86,7 +76,7 @@ func (p *bringBackPeer) ask(_ context.Context, method string, params any) (json.
 	if err := json.Unmarshal(b, &s); err != nil {
 		return nil, err
 	}
-	out, step, err := p.step(s)
+	out, step, err := p.step(ctx, s)
 	p.mu.Lock()
 	p.steps = append(p.steps, step)
 	p.mu.Unlock()
@@ -99,7 +89,7 @@ func (p *bringBackPeer) ask(_ context.Context, method string, params any) (json.
 }
 
 // step does one step of the bring-back on this host, and says its name.
-func (p *bringBackPeer) step(s wire.MachineFolderSend) (wire.MachineFolderSent, string, error) {
+func (p *bringBackPeer) step(ctx context.Context, s wire.MachineFolderSend) (wire.MachineFolderSent, string, error) {
 	var out wire.MachineFolderSent
 	var err error
 	step := ""
@@ -117,8 +107,12 @@ func (p *bringBackPeer) step(s wire.MachineFolderSend) (wire.MachineFolderSent, 
 		r, e := p.d.sendRead(*s.Read)
 		out.Read, err = &r, e
 		// The last part is held until the test has seen the bring-back under way.
-		if e == nil && r.End && len(r.Data) > 0 && len(r.Data) < sendPartSize && s.Read.Offset > 0 {
-			<-p.held
+		if e == nil && r.End && s.Read.Offset > 0 {
+			select {
+			case <-p.held:
+			case <-ctx.Done():
+				err = ctx.Err()
+			}
 		}
 	}
 	return out, step, err
@@ -129,6 +123,7 @@ func (p *bringBackPeer) step(s wire.MachineFolderSend) (wire.MachineFolderSent, 
 func (p *bringBackPeer) checkAsked(t *testing.T, want string) {
 	t.Helper()
 	p.mu.Lock()
+	defer p.mu.Unlock()
 	if strings.Join(p.steps, ",") != want {
 		t.Fatalf("steps %v", p.steps)
 	}
@@ -137,23 +132,9 @@ func (p *bringBackPeer) checkAsked(t *testing.T, want string) {
 			t.Fatalf("asked as %q", w)
 		}
 	}
-	p.mu.Unlock()
-}
-
-// waitBringBackFinished waits, from last, for the bringBack/changed that says
-// the bring-back is finished.
-func waitBringBackFinished(t *testing.T, c *conn, last *wire.BringBackNotification) *wire.BringBackNotification {
-	t.Helper()
-	for last == nil || !last.Finished {
-		if last = nextBringBack(c, 10*time.Second); last == nil {
-			t.Fatal("no finished bringBack/changed")
-		}
-	}
-	return last
 }
 
 func TestFoldersBringBackFromBringsOnItsOwn(t *testing.T) {
-	flaky.UnderLoad(t, "#8675")
 	t.Parallel()
 
 	d, c := start(t, t.TempDir())
@@ -210,16 +191,8 @@ func TestFoldersBringBackFromBringsOnItsOwn(t *testing.T) {
 		t.Fatalf("%+v", s)
 	}
 	// The parts come, and each says how far it is.
-	var last *wire.BringBackNotification
-	for last == nil || last.Total == 0 || last.Read < int64(sendPartSize) {
-		if last = nextBringBack(c, 10*time.Second); last == nil {
-			t.Fatal("no bringBack/changed")
-		}
-		if last.Finished {
-			t.Fatalf("finished before the last part: %+v", last)
-		}
-	}
-	if last.BringBack.ID != s.ID || last.Total < int64(len(big)) {
+	last := waitBringBack(t, c, s.ID, false)
+	if last.Total < int64(len(big)) {
 		t.Fatalf("%+v", last)
 	}
 	// A window that connects now finds it, and a second bring-back into the same folder is
@@ -233,7 +206,7 @@ func TestFoldersBringBackFromBringsOnItsOwn(t *testing.T) {
 		t.Fatal(e.Message)
 	}
 	close(peer.held)
-	last = waitBringBackFinished(t, c, last)
+	last = waitBringBack(t, c, s.ID, true)
 	if last.Problem != nil || last.Result == nil || strings.Join(last.Result.Moved, ",") != "fix-login" || !last.Result.Applied {
 		t.Fatalf("%+v", last)
 	}
@@ -256,7 +229,7 @@ func TestFoldersBringBackFromBringsOnItsOwn(t *testing.T) {
 
 	// Now uncommitted changes here: the bring-back stops, says why, and changes nothing.
 	mustUnmarshal(t, c.call(t, 7, "folders/bringBackFrom", from), &s)
-	last = waitBringBackFinished(t, c, nil)
+	last = waitBringBack(t, c, s.ID, true)
 	if last.Problem == nil || !strings.HasPrefix(*last.Problem, "Nothing came back into "+filepath.Base(src)+" from pc: ") {
 		t.Fatalf("%+v", last)
 	}
