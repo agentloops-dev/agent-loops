@@ -7,7 +7,6 @@ import (
 	"testing"
 	"time"
 
-	"github.com/agentloops-dev/agent-loops/Go/internal/flaky"
 	"github.com/agentloops-dev/agent-loops/Go/wire"
 )
 
@@ -193,12 +192,8 @@ func TestStoppingAnAgentTakesItsFormDownWithIt(t *testing.T) {
 func TestAWithdrawnFormTakesTheAgentOutOfWaiting(t *testing.T) {
 	t.Parallel()
 	// The complete can pass the create because the SDK dispatches them on separate queues.
-	const early = "a form, and withdraw it before it is asked"
-	for _, prompt := range []string{"a form, then withdraw it", early} {
+	for _, prompt := range []string{"a form, then withdraw it", "a form, and withdraw it before it is asked"} {
 		t.Run(prompt, func(t *testing.T) {
-			if prompt == early {
-				flaky.UnderLoad(t, "#6832")
-			}
 			t.Parallel()
 			aWithdrawnForm(t, prompt)
 		})
