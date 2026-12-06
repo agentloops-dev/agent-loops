@@ -69,7 +69,7 @@ func (d *Daemon) autopilotLanes(ctx context.Context, folder string, mode wire.Au
 		return
 	}
 	// The recorded pause, not a fresh read of CI: it holds across a restart, as the leads read it.
-	room := autopilotRoom{limit: d.helperLimitRefusal(folder) != "", capacity: d.capacityLevel(),
+	room := autopilotRoom{limit: d.autopilotLimitRefusal(folder) != "", capacity: d.capacityLevel(),
 		mainRed: d.autopilotRowState(folder, autopilotMainRef) == wire.AutopilotRowStatePaused}
 	if !room.mainRed {
 		room.openPRs, room.prLimit = d.autopilotOpenPRs(ctx, folder)

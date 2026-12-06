@@ -140,7 +140,7 @@ func (d *Daemon) autopilotLeads(ctx context.Context, folder string, mode wire.Au
 			epics = append(epics, e)
 		}
 	}
-	room := autopilotRoom{limit: d.helperLimitRefusal(folder) != "", capacity: d.capacityLevel(), mainRed: red}
+	room := autopilotRoom{limit: d.autopilotLimitRefusal(folder) != "", capacity: d.capacityLevel(), mainRed: red}
 	// The open-PR count is read only when an epic could start.
 	if !red && autopilotCanStart(epics, mode) {
 		room.openPRs, room.prLimit = d.autopilotOpenPRs(ctx, folder)
