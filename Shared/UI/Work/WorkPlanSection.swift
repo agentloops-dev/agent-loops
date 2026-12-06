@@ -588,7 +588,7 @@ private struct WorkPlanRow<BlockedBy: View>: View {
             }
         }
         .padding(.horizontal, 12).padding(.vertical, 7)
-        .background(hovered ? Paper.well.opacity(0.6) : .clear)
+        .background(hovered ? Paper.wash : .clear)
         .onHover { hovered = $0 }
         #if os(iOS)
         // A long press (note 9): the menu, with the row as its preview.
@@ -709,7 +709,7 @@ struct WorkLeadState: View {
         switch state {
         case .waitingOnUser: Paper.forgeWaiting
         case .starting, .running: WorkLook.Tone.green.color
-        default: Color.secondary.opacity(0.5)
+        default: Paper.edge
         }
     }
 }

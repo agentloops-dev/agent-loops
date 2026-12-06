@@ -38,7 +38,7 @@ struct CommandMenuView: View {
         let found = found
         ZStack(alignment: .top) {
             // A click anywhere else closes it, as a menu would.
-            Color.black.opacity(0.08)
+            Color.black.opacity(0.08) // design-token-ignore colour-opacity: the scrim token, mixed to the strength it needs
                 .ignoresSafeArea()
                 .contentShape(Rectangle())
                 .onTapGesture { dismiss() }

@@ -114,19 +114,21 @@ struct ControlMoveSteps: View {
                 .foregroundStyle(state == .todo ? AnyShapeStyle(.tertiary) : AnyShapeStyle(.primary))
                 .frame(maxWidth: .infinity)
                 .padding(.vertical, 3)
-                .background(Self.fill(state), in: RoundedRectangle(cornerRadius: Paper.Radius.code))
+                .background(Paper.well, in: RoundedRectangle(cornerRadius: Paper.Radius.code))
+                .overlay(RoundedRectangle(cornerRadius: Paper.Radius.code).strokeBorder(Self.line(state)))
                 .accessibilityElement(children: .ignore)
                 .accessibilityLabel("\(step.title): \(Self.spoken(state))")
             }
         }
     }
 
-    static func fill(_ state: ControlMoveWords.StepState) -> AnyShapeStyle {
+    /// The step's state is its line's colour, on the well (#8696): colour in lines, not fills.
+    static func line(_ state: ControlMoveWords.StepState) -> Color {
         switch state {
-        case .done: AnyShapeStyle(StateTint.vouched.style(or: .secondary).opacity(0.25))
-        case .current: AnyShapeStyle(Color.accentColor.opacity(0.25))
-        case .failed: AnyShapeStyle(StateTint.failure.style(or: .secondary).opacity(0.25))
-        case .todo: AnyShapeStyle(.quaternary)
+        case .done: Paper.lineVouched
+        case .current: Paper.lineAccent
+        case .failed: Paper.lineFailure
+        case .todo: Paper.rule
         }
     }
 

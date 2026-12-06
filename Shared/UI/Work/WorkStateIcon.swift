@@ -199,8 +199,8 @@ struct WorkLabelChip: View {
         let white = prominence == .increased
         let colours = white ? nil : WorkLook.chip(label.color, dark: scheme == .dark)
         let text: Color = white ? .white : colours?.text.color ?? .secondary
-        let fill: Color = white ? .white.opacity(0.2) : colours?.fill.color ?? Paper.well
-        let border: Color = white ? .white.opacity(0.6) : colours?.border.color ?? Paper.rule
+        let fill: Color = white ? .clear : colours?.fill.color ?? Paper.well
+        let border: Color = white ? .white : colours?.border.color ?? Paper.rule
         let parts = WorkLook.scoped(label.name)
         var words = Text(parts.rest).fontWeight(.medium)
         if let scope = parts.scope { words = Text("\(Text(scope).fontWeight(.regular))\(words)") }
@@ -284,8 +284,8 @@ struct WorkPriorityChip: View {
             .padding(.horizontal, 6)
             .frame(minHeight: 18)
             .foregroundStyle(white ? AnyShapeStyle(.white) : tint.style(or: .secondary))
-            .background(Capsule().fill(white ? .white.opacity(0.2) : Paper.well))
-            .overlay(Capsule().strokeBorder(white ? .white.opacity(0.6) : line))
+            .background(Capsule().fill(white ? .clear : Paper.well))
+            .overlay(Capsule().strokeBorder(white ? .white : line))
             .fixedSize()
             // One element with one label: a label stacked on a Text's own crashes AppKit's accessibility.
             .accessibilityElement(children: .ignore)
@@ -317,8 +317,8 @@ struct WorkOnHoldChip: View {
         .padding(.horizontal, 6)
         .frame(minHeight: 18)
         .foregroundStyle(white ? AnyShapeStyle(.white) : AnyShapeStyle(.secondary))
-        .background(Capsule().fill(white ? .white.opacity(0.2) : Paper.well))
-        .overlay(Capsule().strokeBorder(white ? .white.opacity(0.6) : Paper.rule))
+        .background(Capsule().fill(white ? .clear : Paper.well))
+        .overlay(Capsule().strokeBorder(white ? .white : Paper.rule))
         .fixedSize()
         // One element with one label: a label stacked on a Text's own crashes AppKit's accessibility.
         .accessibilityElement(children: .ignore)

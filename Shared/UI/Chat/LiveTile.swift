@@ -180,7 +180,7 @@ struct LiveTile: View {
         .foregroundStyle(.secondary)
         .padding(20)
         .frame(maxWidth: .infinity, minHeight: 120)
-        .background(.quaternary.opacity(0.5), in: RoundedRectangle(cornerRadius: Paper.Radius.control))
+        .background(Paper.well, in: RoundedRectangle(cornerRadius: Paper.Radius.control))
     }
 
     /// The picture's tallest, in points; the web page's is `.live-tile .desktop-tile-picture`.

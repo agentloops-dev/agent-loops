@@ -407,7 +407,7 @@ struct WorkItemPage: View {
         switch state {
         case .waitingOnUser: Paper.forgeWaiting
         case .starting, .running: WorkLook.Tone.green.color
-        default: Color.secondary.opacity(0.5)
+        default: Paper.edge
         }
     }
 

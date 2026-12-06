@@ -380,7 +380,7 @@ struct FilesPane: View {
         .listRowBackground(Group {
             if isMarked {
                 RoundedRectangle(cornerRadius: Paper.Radius.code)
-                    .fill(Paper.accent.opacity(0.18))
+                    .fill(Paper.selection)
                     .padding(.horizontal, 10)
             }
         })

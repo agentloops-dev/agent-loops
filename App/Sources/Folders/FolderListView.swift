@@ -1052,7 +1052,7 @@ private struct DropboxDrop: ViewModifier {
                         .transition(.opacity)
                 }
             }
-            .background(isTargeted || note != nil ? Paper.accent.opacity(0.18) : .clear, in: .rect(cornerRadius: Paper.Radius.code))
+            .background(isTargeted || note != nil ? Paper.selection : .clear, in: .rect(cornerRadius: Paper.Radius.code))
             .dropDestination(for: URL.self) { urls, _ in
                 let isFolder: (URL) -> Bool = {
                     $0.hasDirectoryPath || (try? $0.resourceValues(forKeys: [.isDirectoryKey]).isDirectory) == true

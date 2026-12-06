@@ -662,7 +662,7 @@ struct WorkflowPage: View {
                             .foregroundStyle(.secondary)
                             .padding(.horizontal, 6)
                             .padding(.vertical, 1)
-                            .overlay(Capsule().strokeBorder(.secondary.opacity(0.5)))
+                            .overlay(Capsule().strokeBorder(Paper.rule))
                             .help("This version does not know this trigger, so it never runs the workflow")
                     }
                 }

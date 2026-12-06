@@ -133,7 +133,7 @@ struct WorkSideSession: View {
         let runs = model.workSessionState(id)?.holdsRuntime == true
         return Button { model.openWorkSession(id) } label: {
             HStack(spacing: 6) {
-                Circle().fill(runs ? WorkLook.Tone.green.color : Color.secondary.opacity(0.4)).frame(width: 7, height: 7)
+                Circle().fill(runs ? WorkLook.Tone.green.color : Paper.edge).frame(width: 7, height: 7)
                     .accessibilityHidden(true)
                 Text(title ?? "A session on another machine").lineLimit(1).truncationMode(.tail)
                     .foregroundStyle(title == nil ? AnyShapeStyle(.secondary) : AnyShapeStyle(.tint))
