@@ -104,3 +104,4 @@ What agents learnt about this repo: its code, tools, process and decisions. One 
 - [Helper limits refuse another machine's start](helper-limits-refuse-another-machine-start.md) — start_session refuses at the project's 5 of 5 total and 3 of 3 running, on every machine; the policy ceiling is not the limit that applies
 - [show_file opens only inside the agent's folders](show-file-opens-only-inside-the-agent-folders.md) — a draft under /tmp is refused "Outside this agent's folders"; write it in the worktree
 - [wait_for_event names its subject](wait-for-event-names-its-subject.md) — a wait needs `where` for each event (`pr`, `branch`, `fixes`, `agent`, `issue`) or `any: true`; `agent.ended` alone
+- [Docs pages cannot link the repo](docs-pages-cannot-link-the-repo.md) — docs-check refuses github.com/agentloops-dev/agent-loops links (#1064); cite "#N comment <id>" as text
