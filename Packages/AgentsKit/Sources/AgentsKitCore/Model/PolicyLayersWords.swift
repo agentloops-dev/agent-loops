@@ -176,7 +176,8 @@ public enum PolicyLayersWords {
     /// A rule's name on the card: the row's title, or "Budget" for the organisation's whole
     /// budget across machines.
     public static func ruleTitle(_ rule: String) -> String {
-        if rule == "budgets" { return "Budget" }
+        // Or a Stop budget by its id (#5528): budgets.project:p1:month.
+        if rule == "budgets" || rule.hasPrefix("budgets.") && rule.contains(":") { return "Budget" }
         return rows.first { $0.rule == rule }?.title ?? rule
     }
 

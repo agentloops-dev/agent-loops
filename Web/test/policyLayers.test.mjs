@@ -182,3 +182,9 @@ test("the stop card asks a budget's holder for an amount more", () => {
   assert.match(p.askedWords({ ...r, state: "raised", granted: 8, decidedBy: "Bea" }), /^\$8(\.00)? more approved by Bea\. Send again to go on\.$/);
   assert.equal(p.askedWords({ ...r, state: "refused", decidedBy: "Bea" }), "Refused by Bea.");
 });
+
+test("a Stop budget's rule is called Budget on the card (#5528)", () => {
+  assert.equal(p.stopRuleTitle("budgets.org:day"), "Budget");
+  assert.equal(p.stopRuleTitle("budgets.project:p1:month"), "Budget");
+  assert.equal(p.stopRuleTitle("budgets.daily"), "Per day");
+});

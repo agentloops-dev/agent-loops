@@ -315,7 +315,8 @@ export const stoppedTitle = "Stopped by a policy";
  * by its name. */
 export function stopRuleTitle(rule: string | undefined): string | undefined {
   if (rule === undefined) return undefined;
-  if (rule === "budgets") return "Budget";
+  // The organisation's whole budget across machines, or a Stop budget by its id (#5528): budgets.project:p1:month.
+  if (rule === "budgets" || rule.startsWith("budgets.") && rule.includes(":")) return "Budget";
   return rows.find((r) => r.rule === rule)?.title ?? rule;
 }
 
