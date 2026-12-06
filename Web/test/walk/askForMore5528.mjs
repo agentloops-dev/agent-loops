@@ -4,7 +4,7 @@
 //
 //   node Web/test/walk/askForMore5528.mjs <WEB_URL> set <browser code>
 //   node Web/test/walk/askForMore5528.mjs <WEB_URL> status <browser code>
-//   node Web/test/walk/askForMore5528.mjs <WEB_URL> answer <browser code> - <out dir>
+//   node Web/test/walk/askForMore5528.mjs <WEB_URL> answer <browser code> <out dir>
 //
 // The ask itself is made from the scratch window (walk.py), where the chat is: a new browser first waits for the
 // machine lock.
@@ -14,7 +14,7 @@ import { load } from "../load.mjs";
 import { launch } from "./cdp.mjs";
 
 const w = await load("test/wire.ts");
-const [webURL, phase, code, title, out] = process.argv.slice(2);
+const [webURL, phase, code, out] = process.argv.slice(2);
 
 /** Pairs as a browser at `base`, then connects again as itself; returns a raw line client. */
 async function paired(base, codeText, name) {
