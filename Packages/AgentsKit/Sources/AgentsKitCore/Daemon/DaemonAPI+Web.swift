@@ -692,7 +692,6 @@ public extension DaemonAPI {
                     kind: .controlRequest),
                 Row(Method.reportsPolicy, params: Empty.self, result: ReportPolicy.self, kind: .controlRequest),
                 Row(Method.reportsSetPolicy, params: ReportPolicy.self, result: ReportPolicy.self, kind: .controlRequest),
-                // Cost centres (#5521): web only (Admin), so no Swift model of their own.
                 Row(Method.reportsCostCentres, params: Empty.self, result: JSONValue.self, kind: .controlRequest),
                 Row(Method.reportsSetCostCentres, params: JSONValue.self, result: JSONValue.self, kind: .controlRequest),
                 // Saved views of Reports (#2019).

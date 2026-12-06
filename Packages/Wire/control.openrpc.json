@@ -7117,7 +7117,7 @@
     {
       "name": "reports/setPolicy",
       "x-capability": "reports.scope/2",
-      "description": "Changes the organisation budget in Reports (#1804). Admins only.",
+      "description": "Changes the budgets (#5522) and seat prices in Reports (#1804). Admins only.",
       "tags": [
         {
           "name": "web"
