@@ -338,9 +338,24 @@ extension View {
     }
 }
 
+/// How the component gallery (#8629) draws a paper control that a picture cannot point at
+/// or press: its hover or pressed state. Nil, as everywhere outside the gallery, draws the
+/// control as the pointer has it.
+enum PaperInteraction: Sendable {
+    case hover, pressed
+}
+
+extension EnvironmentValues {
+    /// Set only by the component gallery (#8629).
+    @Entry var paperInteraction: PaperInteraction?
+}
+
 private struct PaperRow: ViewModifier {
     let cornerRadius: CGFloat
-    @State private var isHovered = false
+    @State private var hovering = false
+    @Environment(\.paperInteraction) private var interaction
+
+    private var isHovered: Bool { hovering || interaction == .hover }
 
     func body(content: Content) -> some View {
         content
@@ -354,7 +369,7 @@ private struct PaperRow: ViewModifier {
                     .opacity(isHovered ? 0 : 1)
             }
             .contentShape(RoundedRectangle(cornerRadius: cornerRadius))
-            .onHover { isHovered = $0 }
+            .onHover { hovering = $0 }
             .animation(.easeOut(duration: 0.12), value: isHovered)
     }
 }
@@ -366,12 +381,13 @@ struct PaperButtonStyle<Outline: InsettableShape>: ButtonStyle {
     /// Dimmed when it can't be used, as the prominent style is: a style of our own does
     /// not get the system's greying.
     @Environment(\.isEnabled) private var isEnabled
+    @Environment(\.paperInteraction) private var interaction
 
     func makeBody(configuration: Configuration) -> some View {
         configuration.label
             .padding(.horizontal, 12)
             .padding(.vertical, 5)
-            .background(configuration.isPressed ? Paper.wash : Paper.raised, in: outline)
+            .background(configuration.isPressed || interaction == .pressed ? Paper.wash : Paper.raised, in: outline)
             .overlay(outline.paperButtonEdge(Paper.rule, lineWidth: 1))
             .contentShape(outline)
             .paperTapTarget()
@@ -445,6 +461,7 @@ extension ButtonStyle where Self == PaperButtonStyle<RoundedRectangle> {
 struct PaperProminentButtonStyle<Outline: InsettableShape>: ButtonStyle {
     let outline: Outline
     @Environment(\.isEnabled) private var isEnabled
+    @Environment(\.paperInteraction) private var interaction
 
     func makeBody(configuration: Configuration) -> some View {
         configuration.label
@@ -454,7 +471,7 @@ struct PaperProminentButtonStyle<Outline: InsettableShape>: ButtonStyle {
             // to attach and dictate — is the same size as they are.
             .padding(.horizontal, 12)
             .padding(.vertical, 5)
-            .background(configuration.isPressed ? Paper.wash : Paper.raised, in: outline)
+            .background(configuration.isPressed || interaction == .pressed ? Paper.wash : Paper.raised, in: outline)
             .overlay(outline.paperButtonEdge(Paper.accent, lineWidth: 1.5))
             .opacity(isEnabled ? 1 : 0.4)
             .contentShape(outline)

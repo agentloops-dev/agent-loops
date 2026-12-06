@@ -1,0 +1,384 @@
+#if DEBUG
+import AgentsKitCore
+import SwiftUI
+
+/// The component gallery (#8629, epic #8625): each standard component of
+/// `design/components.json` in each of its states, light and dark, drawn from the real views
+/// with made-up data. The Mac (Window ▸ Component Gallery) and the Remote (Settings ▸ Component
+/// Gallery) show it in a Debug build only; a release build has none of it.
+///
+/// `AgentsHostTests` draws each entry to a picture and compares it with the one stored in
+/// `App/Tests/Gallery/Snapshots`, so a change to a token or a standard component fails until
+/// its picture is drawn again and Alex approves the change (#8626). It reads no model and
+/// changes nothing: every button here does nothing.
+enum ComponentGallery {
+    static let id = "component-gallery"
+    static let title = "Component Gallery"
+
+    /// Every entry, in the order of `design/components.json`. The tests check that each
+    /// component and state there has exactly one entry here.
+    @MainActor static var entries: [GalleryEntry] {
+        buttons + rows + requestCards + containers + messages + states + controls + macOnly + transcript
+    }
+}
+
+/// One state of one component: the view, and the size its picture is drawn at.
+struct GalleryEntry: Identifiable {
+    /// The component's `name` in `design/components.json`.
+    let component: String
+    /// One of its `states` there.
+    let state: String
+    var width: CGFloat = 360
+    var height: CGFloat = 64
+    /// Why this state has no picture: the system draws it only while the person uses the
+    /// control. Nil for every state that has one.
+    var notDrawn: String?
+    /// False for a state the system draws: the gallery shows only why there is no picture.
+    var hasView = true
+    let view: AnyView
+
+    var id: String { "\(component)/\(state)" }
+
+    /// The stored picture's name, without the look and the extension: `prominent-button--hover`.
+    var fileName: String { "\(Self.slug(component))--\(Self.slug(state))" }
+
+    private static func slug(_ words: String) -> String {
+        words.lowercased().map { $0.isLetter || $0.isNumber ? $0 : "-" }.reduce(into: "") { out, next in
+            if next == "-", out.hasSuffix("-") { return }
+            out.append(next)
+        }
+    }
+
+    init(_ component: String, _ state: String, width: CGFloat = 360, height: CGFloat = 64, notDrawn: String? = nil,
+         @ViewBuilder _ view: () -> some View) {
+        self.component = component
+        self.state = state
+        self.width = width
+        self.height = height
+        self.notDrawn = notDrawn
+        self.view = AnyView(view())
+    }
+
+    /// A state the system draws only while the control is used.
+    static func system(_ component: String, _ state: String, _ why: String) -> GalleryEntry {
+        var entry = GalleryEntry(component, state, notDrawn: why) { EmptyView() }
+        entry.hasView = false
+        return entry
+    }
+}
+
+/// The light and dark looks every entry is drawn in.
+enum GalleryLook: String, CaseIterable, Identifiable, Sendable {
+    case light, dark
+    var id: String { rawValue }
+    var scheme: ColorScheme { self == .light ? .light : .dark }
+}
+
+/// Nothing in the gallery does anything when pressed.
+@MainActor private func nothing() {}
+
+/// A fixed moment, so a time in a picture is the same on every run.
+private let galleryNow = Date(timeIntervalSinceReferenceDate: 818_000_000)
+
+// MARK: - The entries
+
+extension ComponentGallery {
+    private static let pressedOrHoverNote = "Paper buttons draw no hover look; the system draws focus."
+
+    @MainActor private static var buttons: [GalleryEntry] {
+        func button(_ name: String, _ draw: @escaping () -> some View, height: CGFloat = 52) -> [GalleryEntry] {
+            [
+                GalleryEntry(name, "normal", height: height) { draw() },
+                GalleryEntry.system(name, "hover", pressedOrHoverNote),
+                GalleryEntry(name, "pressed", height: height) { draw().environment(\.paperInteraction, .pressed) },
+                GalleryEntry(name, "disabled", height: height) { draw().disabled(true) },
+                GalleryEntry.system(name, "focused", pressedOrHoverNote),
+            ]
+        }
+        return button("Button") {
+            HStack(spacing: Paper.Space.s) {
+                Button("Compare Digits", action: nothing)
+                Button("Cancel", action: nothing)
+            }
+            .buttonStyle(.paper)
+        }
+            + button("Prominent button") { Button("Approve", action: nothing).buttonStyle(.paperProminent) }
+            + button("Card button", {
+                HStack(alignment: .top, spacing: Paper.Space.s) {
+                    Button("Open the pull request on GitHub and ask for a review", action: nothing)
+                        .buttonStyle(.paperCard).frame(width: 160)
+                    Button("Approve this machine and let it join", action: nothing)
+                        .buttonStyle(.paperProminentCard).frame(width: 160)
+                }
+            }, height: 88)
+    }
+
+    @MainActor private static var rows: [GalleryEntry] {
+        let row = Text("Retry failed Stripe webhooks").frame(maxWidth: .infinity, alignment: .leading)
+            .padding(.horizontal, Paper.Space.m).padding(.vertical, Paper.Space.s).paperRow()
+        let selection = Text("Fix the checkout total rounding")
+            .padding(.horizontal, 20).padding(.vertical, 6)
+            .frame(maxWidth: .infinity, alignment: .leading)
+        return [
+            GalleryEntry("Row", "normal") { row },
+            GalleryEntry("Row", "hover") { row.environment(\.paperInteraction, .hover) },
+            GalleryEntry("Selection row", "normal") { selection },
+            GalleryEntry.system("Selection row", "hover", "The system list draws the pointer's row."),
+            GalleryEntry("Selection row", "chosen") { selection.background { PaperSelectionRow() } },
+            GalleryEntry.system("Selection row", "focused", "The system list draws the focused row."),
+        ]
+    }
+
+    @MainActor private static var requestCards: [GalleryEntry] {
+        func card(answered: Bool) -> some View {
+            AskCard(icon: "questionmark.circle", title: "Which retry policy should the webhooks use?",
+                    asker: "Asked by “Webhook retry policy” (Claude)") {
+                if answered {
+                    Text("Answered: Exponential backoff").appText(.supporting).foregroundStyle(Paper.secondary)
+                }
+            } decline: {
+                AskDecline("No thanks", action: nothing)
+            } buttons: {
+                Button("Fixed 30 s", action: nothing).buttonStyle(.paper)
+                Button("Exponential backoff", action: nothing).buttonStyle(.paperProminent)
+            }
+        }
+        return [
+            GalleryEntry("Request card", "waiting", width: 480, height: 150) { card(answered: false) },
+            GalleryEntry("Request card", "answered", width: 480, height: 170) { card(answered: true).disabled(true) },
+            GalleryEntry("Request card", "inert", width: 480, height: 150) { card(answered: false).disabled(true) },
+        ]
+    }
+
+    @MainActor private static var containers: [GalleryEntry] {
+        func sheet(busy: Bool) -> some View {
+            PaperSheet(title: "Declare a resource") {
+                Text("A resource is something only one agent may use at a time, such as a simulator or a port.")
+                    .appText(.supporting).foregroundStyle(Paper.secondary)
+                    .fixedSize(horizontal: false, vertical: true)
+                if busy { SheetNote(tone: .neutral, text: "Declaring…") }
+            } actions: {
+                Button("Cancel", action: nothing)
+                Button("Declare", action: nothing).buttonStyle(.paperProminent).disabled(busy)
+            }
+        }
+        return [
+            GalleryEntry("Section", "normal", width: 420, height: 150) {
+                Form {
+                    Section("Machines") {
+                        LabeledContent("Name", value: "Fake machine 0001")
+                        LabeledContent("Provider", value: "DigitalOcean")
+                    }
+                }
+                .paperForm()
+            },
+            GalleryEntry("Sheet", "open", width: 460, height: 150) { sheet(busy: false) },
+            GalleryEntry("Sheet", "busy", width: 460, height: 180) { sheet(busy: true) },
+        ]
+    }
+
+    @MainActor private static var messages: [GalleryEntry] {
+        let tones: [(String, MessageTone)] = [("info", .neutral), ("warning", .attention), ("failure", .failure)]
+        var entries: [GalleryEntry] = [
+            GalleryEntry("Banner", "info", width: 480) { PaneBanner(tone: .neutral, "This Mac is offline.", detail: "Last update 5 min ago") },
+            GalleryEntry("Banner", "success", width: 480) { PaneBanner(tone: .success, "Fake machine 0001 joined.") },
+            GalleryEntry("Banner", "warning", width: 480) {
+                PaneBanner(tone: .attention, "The control plane is near capacity.") {
+                    Button("Show Control Plane", action: nothing).buttonStyle(.paper)
+                }
+            },
+            GalleryEntry("Banner", "failure", width: 480) {
+                PaneBanner(tone: .failure, "Could not read issues.", detail: "GitHub: not found") {
+                    Button("Try Again", action: nothing).buttonStyle(.paper)
+                }
+            },
+            GalleryEntry("Banner", "busy", width: 480) {
+                PaneBanner(tone: .neutral, symbol: nil, busy: true, announcement: "Reading issues…") {
+                    Text("Reading issues…").appText(.supporting)
+                } actions: {
+                    EmptyView()
+                }
+            },
+        ]
+        entries += tones.map { name, tone in
+            GalleryEntry("Field note", name, height: 44) { FieldNote(tone: tone, text: "A name has letters, digits and - only.") }
+        }
+        entries += tones.map { name, tone in
+            GalleryEntry("Sheet note", name, height: 44) { SheetNote(tone: tone, text: "Could not make the machine: the token was refused.") }
+        }
+        entries += [("info", MessageTone.neutral), ("success", .success), ("failure", .failure)].map { name, tone in
+            GalleryEntry("Toast", name, width: 420, height: 72) {
+                Toast(tone: tone, text: "Archived “Fix the checkout total rounding”.", id: name, dismiss: nothing)
+            }
+        }
+        entries.append(.system("Alert", "open", "SwiftUI's native alert (.heldAlert), drawn by the system."))
+        return entries
+    }
+
+    @MainActor private static var states: [GalleryEntry] {
+        [
+            GalleryEntry("Empty state", "empty", width: 360, height: 200) {
+                ContentUnavailableView("No sessions", icon: "bubble.left.and.bubble.right",
+                                       description: Text("A session you start in this folder shows here."))
+            },
+            GalleryEntry("Loading", "first load", width: 420, height: 110) {
+                VStack(alignment: .leading, spacing: 0) { WorkPlaceholderRows(count: 3) }
+                    .transaction { $0.animation = nil }
+            },
+            GalleryEntry.system("Loading", "refresh", "A spinning ProgressView or SyncedSpinner, which moves."),
+            GalleryEntry("Last update", "just now", height: 36) { LastUpdateText(read: Date()) },
+            GalleryEntry("Last update", "minutes", height: 36) { LastUpdateText(read: Date().addingTimeInterval(-5 * 60)) },
+            GalleryEntry("Last update", "hours", height: 36) { LastUpdateText(read: Date().addingTimeInterval(-3 * 3_600)) },
+            GalleryEntry("Last update", "days", height: 36) { LastUpdateText(read: Date().addingTimeInterval(-2 * 86_400)) },
+        ]
+    }
+
+    @MainActor private static var controls: [GalleryEntry] {
+        let field = TextField("Name", text: .constant("fake-machine-0001"))
+            .frame(width: 240)
+        let picker = Picker("Region", selection: .constant("nyc3")) {
+            Text("New York 3").tag("nyc3")
+            Text("Amsterdam 3").tag("ams3")
+        }
+        .frame(width: 260)
+        let person = SessionLabel(value: "payments", owner: .person, addedAt: galleryNow)
+        let agent = SessionLabel(value: "#8629", owner: .agent, addedAt: galleryNow)
+        return [
+            GalleryEntry("Switch", "on", height: 44) { Toggle("On hold", isOn: .constant(true)).switchStyle() },
+            GalleryEntry("Switch", "off", height: 44) { Toggle("On hold", isOn: .constant(false)).switchStyle() },
+            GalleryEntry("Switch", "disabled", height: 44) { Toggle("On hold", isOn: .constant(true)).switchStyle().disabled(true) },
+            GalleryEntry("Picker", "normal", height: 44) { picker },
+            GalleryEntry("Picker", "disabled", height: 44) { picker.disabled(true) },
+            GalleryEntry("Field", "normal", height: 44) { field },
+            GalleryEntry.system("Field", "focused", "The system draws the focus ring while the person types."),
+            GalleryEntry("Field", "disabled", height: 44) { field.disabled(true) },
+            GalleryEntry("Field", "failure", height: 64) {
+                VStack(alignment: .leading, spacing: Paper.Space.xs) {
+                    field
+                    FieldNote(text: "A name has letters, digits and - only.")
+                }
+            },
+            GalleryEntry("Chip", "normal", height: 36) {
+                HStack(spacing: Paper.Space.xs) { LabelChip(label: person); LabelChip(label: agent) }
+            },
+            GalleryEntry("Chip", "attention", height: 40) {
+                PageChip(title: "Failing", count: 3, warns: true, on: false, action: nothing)
+            },
+        ]
+    }
+
+    /// The Mac + web components (#2796): the Remote does not draw them.
+    @MainActor private static var macOnly: [GalleryEntry] {
+        #if os(macOS)
+        let projects = ["payments-api", "shop-web", "data-pipeline"].enumerated().map { index, name in
+            DaemonAPI.Project(id: "p\(index + 1)", name: name,
+                              repository: DaemonAPI.ProjectRepository(url: "https://github.com/example/\(name).git", branch: "main"))
+        }
+        let list = MachineProjectList(projects: projects, readAt: Date().addingTimeInterval(-60))
+        func section(search: Bool) -> some View {
+            Form {
+                MachineProjectsSection(list: .success(list), selection: .constant(["p1"]),
+                                       note: "The machine pulls these projects after its set-up.", allowsSearch: search)
+            }
+            .paperForm()
+        }
+        return [
+            GalleryEntry("Machine project choices", "normal", width: 420, height: 300) { section(search: false) },
+            GalleryEntry("Machine project choices", "filtered", width: 420, height: 380) { section(search: true) },
+            preview("document", type: "text/markdown", title: "README.md", Data("# Payments API\n\nRetries failed **Stripe** webhooks.".utf8)),
+            preview("image", type: "image/png", title: "chart.png", GalleryPictures.png),
+            // PDFKit draws a page after the view is laid out, so a picture of it is blank or not
+            // as it happens: the gallery draws it, the tests do not.
+            preview("PDF", type: "application/pdf", title: "report.pdf", GalleryPictures.pdf,
+                    notDrawn: "PDFKit draws its pages later than a picture is taken; see it in the gallery."),
+            preview("text", type: "application/json", title: "plan.json", Data(#"{"steps":["read","fix","test"]}"#.utf8)),
+            preview("other", type: "application/zip", title: "build.zip", Data([0x50, 0x4B, 0x03, 0x04])),
+        ]
+        #else
+        return []
+        #endif
+    }
+
+    #if os(macOS)
+    @MainActor private static func preview(_ state: String, type: String, title: String, _ data: Data,
+                                           notDrawn: String? = nil) -> GalleryEntry {
+        let layer = GalleryPictures.layer(type: type, title: title, data: data)
+        return GalleryEntry("Stored file preview", state, width: 360, height: 180, notDrawn: notDrawn) {
+            if let layer { StoredArtifactPreview(layer: layer) } else { Text("No layer") }
+        }
+    }
+    #endif
+
+    @MainActor private static var transcript: [GalleryEntry] {
+        let reply = TranscriptEntry(id: GalleryPictures.id(1), at: galleryNow,
+                                    kind: .agentMessage(messageID: "m1", text: "The webhooks now retry with exponential backoff, up to five times."))
+        func run(_ status: String, id: Int) -> TranscriptItem {
+            .toolRun(id: GalleryPictures.id(id), calls: [
+                ToolCall(toolCallID: "t\(id)", title: "Run swift test", kind: "execute", status: status),
+            ])
+        }
+        return [
+            GalleryEntry("Notice or transcript row", "normal", width: 480, height: 72) { TranscriptRow(item: .entry(reply)) },
+            GalleryEntry("Notice or transcript row", "working", width: 480, height: 56) { TranscriptRow(item: run("in_progress", id: 2)) },
+            GalleryEntry("Notice or transcript row", "failure", width: 480, height: 56) { TranscriptRow(item: run("failed", id: 3)) },
+        ]
+    }
+}
+
+private extension View {
+    /// A switch with its label shown, as `design/components.json` asks; the Remote's default.
+    @ViewBuilder func switchStyle() -> some View {
+        #if os(macOS)
+        toggleStyle(.switch)
+        #else
+        self
+        #endif
+    }
+}
+
+/// Made-up files for the previews: drawn here, so the gallery reads nothing from disk.
+enum GalleryPictures {
+    static func id(_ n: Int) -> UUID {
+        UUID(uuidString: String(format: "00000000-0000-0000-0000-%012d", n)) ?? UUID()
+    }
+
+    #if os(macOS)
+    /// A stored layer from its parts: the type has no public initialiser, as the wire decodes it.
+    static func layer(type: String, title: String, data: Data) -> DaemonAPI.StoredArtifactLayer? {
+        let json: [String: Any] = ["mediaType": type, "digest": "sha256:0", "title": title, "size": data.count,
+                                   "data": data.base64EncodedString()]
+        guard let encoded = try? JSONSerialization.data(withJSONObject: json) else { return nil }
+        return try? JSONDecoder().decode(DaemonAPI.StoredArtifactLayer.self, from: encoded)
+    }
+
+    /// Three bars, as a chart's picture.
+    @MainActor static var png: Data {
+        let image = NSImage(size: CGSize(width: 120, height: 80), flipped: false) { rect in
+            NSColor(srgbRed: 0.92, green: 0.91, blue: 0.89, alpha: 1).setFill()
+            rect.fill()
+            NSColor(srgbRed: 0.2, green: 0.4, blue: 0.7, alpha: 1).setFill()
+            for (index, height) in [30.0, 55, 42].enumerated() {
+                NSRect(x: 15 + Double(index) * 35, y: 10, width: 20, height: height).fill()
+            }
+            return true
+        }
+        guard let tiff = image.tiffRepresentation, let bitmap = NSBitmapImageRep(data: tiff) else { return Data() }
+        return bitmap.representation(using: .png, properties: [:]) ?? Data()
+    }
+
+    /// One page with one line on it.
+    @MainActor static var pdf: Data {
+        let data = NSMutableData()
+        var box = CGRect(x: 0, y: 0, width: 200, height: 120)
+        guard let consumer = CGDataConsumer(data: data as CFMutableData),
+              let context = CGContext(consumer: consumer, mediaBox: &box, nil) else { return Data() }
+        context.beginPDFPage(nil)
+        context.setFillColor(CGColor(srgbRed: 0.2, green: 0.4, blue: 0.7, alpha: 1))
+        context.fill(CGRect(x: 20, y: 50, width: 160, height: 20))
+        context.endPDFPage()
+        context.closePDF()
+        return data as Data
+    }
+    #endif
+}
+#endif

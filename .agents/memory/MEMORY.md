@@ -100,3 +100,4 @@ What agents learnt about this repo: its code, tools, process and decisions. One 
 - [autopilot-lead-restart](autopilot-lead-restart.md) — Autopilot replaces a stalled lead; cancelled = person's stop, never restarted
 - [Second scratch host by a second root](second-scratch-host-by-a-second-root.md) — an online second machine for a walk: agentsd on its own root, real HOME, --control-code + --host-name; set-up records are store files (#7558)
 - [Control calls through the scratch web page](control-calls-through-the-scratch-web-page.md) — rpc.py reaches only the host; send providers/add (a preset's api) or machineGroups/* over the paired page's WebSocket
+- [Xcode tests see a mapped #filePath](xcode-tests-see-a-mapped-filepath.md) — build-cache.sh maps it to /^worktree; pass the root by TEST_RUNNER_ env (#8629)
