@@ -241,7 +241,7 @@ struct ProjectSettingsSheet: View {
             HStack(spacing: 8) {
                 Image(icon: symbol)
                     .frame(width: 20)
-                    .foregroundStyle(lit ? AnyShapeStyle(Paper.ground) : AnyShapeStyle(.secondary))
+                    .foregroundStyle(.secondary)
                     .accessibilityHidden(true)
                 Text(title)
                     .lineLimit(1)

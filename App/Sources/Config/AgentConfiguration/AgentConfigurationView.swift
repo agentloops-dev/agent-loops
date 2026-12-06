@@ -390,13 +390,13 @@ struct AgentConfigurationPageList: View {
                         action: { choose(each) }) {
             if warns {
                 Image(icon: "exclamationmark.triangle")
-                    .foregroundStyle(lit ? .white : SharedInk.warning)
+                    .foregroundStyle(SharedInk.warning)
             }
             if waiting.contains(each) {
                 Circle().fill(StateTint.attention.style(or: .secondary)).frame(width: 7, height: 7)
                     .accessibilityHidden(true)
             }
-            PageCount(count: count, lit: lit)
+            PageCount(count: count)
         }
     }
 }

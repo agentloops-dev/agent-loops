@@ -76,7 +76,7 @@ start at `Web/src/views`. Some entries use a platform control or a shared CSS pa
 | Need | Mac and Remote | Web |
 |---|---|---|
 | Button | SwiftUI `Button` with `.buttonStyle(.paper)` or `.buttonStyle(.paperProminent)` for the primary action. For labels that wrap, use `.paperCard` or `.paperProminentCard` (`Paper.swift`). | Native `<button>` with the shared button styles. Use `.prominent` for the primary action. See `Ask.tsx` and `Cards.tsx`. |
-| Row | Use `.paperRow()` for a Paper row and `PaperSelectionRow` for the selected sidebar background (`Paper.swift`). Reuse `RequestRowLabel` for a request (`ApprovalViews.swift`). | Reuse `SessionRow` (`SessionRow.tsx`) for sessions and `RequestRow` (`RequestRow.tsx`) for requests. |
+| Row | Use `.paperRow()` for a Paper row and `PaperSelectionRow` for every chosen row: the sidebars, the settings rails (`PaperSelectionRow(inset: 0)`), the Command Menu and Events (`Paper.swift`). A sidebar row's mark column, gap and one level's indent are `Paper.SidebarRow`. Reuse `RequestRowLabel` for a request (`ApprovalViews.swift`). | Reuse `SessionRow` (`SessionRow.tsx`) for sessions and `RequestRow` (`RequestRow.tsx`) for requests. |
 | Card | `AskCard` for a question or an approval (`Chat/AskCard.swift`). | `Ask` (`Ask.tsx`). See the question and approval cards in `Cards.tsx`. |
 | Section | SwiftUI `Section` in a `Form` or `List`. See `SignIn/SignInsSection.swift`. | A labelled `<section>` with a `.section-head` heading. See `MachineSetup.tsx`. |
 | Picker | SwiftUI `Picker` for a set of choices. Reuse `ProjectPicker` for projects (`ProjectPicker.swift`). | A labelled `<select>` for a set of choices. Reuse `MachinePicker` for machines (`MachinePicker.tsx`) and `ProjectModal` for projects (`ProjectPicker.tsx`). |

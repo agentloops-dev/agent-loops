@@ -915,7 +915,7 @@ private struct IssueGroupHeading: View {
         }
         .appText(.fine)
         .foregroundStyle(.secondary)
-        .padding(.leading, 22)
+        .padding(.leading, Paper.SidebarRow.indent)
         .padding(.top, 2)
         .help(title)
         // One label, over children it ignores: one stacked on a child's crashes AppKit.
