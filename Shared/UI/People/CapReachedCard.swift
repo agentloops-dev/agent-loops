@@ -15,37 +15,19 @@ struct CapReachedCard: View {
     private var bot: DaemonAPI.PersonRow? { people.list?.people.first { $0.id == reached.user } }
 
     var body: some View {
-        HStack(alignment: .firstTextBaseline, spacing: 8) {
-            Image(icon: "dollarsign.circle")
-                // Decorative: the card says what it is in words.
-                .glyph(size: 13)
-                // A cap that stopped the work is a failure, not a warning (#8618).
-                .foregroundStyle(StateTint.failure.style(or: .primary))
-                .accessibilityHidden(true)
-            VStack(alignment: .leading, spacing: 4) {
-                Text(BotWords.capReachedTitle(reached)).fontWeight(.semibold)
-                    .fixedSize(horizontal: false, vertical: true)
-                Text(BotWords.capReached(reached))
-                    .appText(.fine)
-                    .foregroundStyle(.secondary)
-                    .fixedSize(horizontal: false, vertical: true)
-                HStack(spacing: 8) {
-                    Button(BotWords.setCap) { isChanging = true }
-                        .buttonStyle(.paperProminent)
-                        .disabled(bot == nil || control == nil)
-                    Button("OK") { people.dismissCap(reached) }
-                        .buttonStyle(.paper)
-                }
-                .cardButtons()
-                .padding(.top, 2)
-            }
-            Spacer(minLength: 0)
+        // An Ask (#5031, #8611): Dismiss on the left, Set Cap… last.
+        AskCard(icon: "dollarsign.circle", title: BotWords.capReachedTitle(reached), size: .sidebar) {
+            Text(BotWords.capReached(reached))
+                .appText(.supporting)
+                .foregroundStyle(.secondary)
+                .fixedSize(horizontal: false, vertical: true)
+        } decline: {
+            AskDecline(AskDecline.dismiss) { people.dismissCap(reached) }
+        } buttons: {
+            Button(BotWords.setCap) { isChanging = true }
+                .buttonStyle(.paperProminent)
+                .disabled(bot == nil || control == nil)
         }
-        .appText(.supporting)
-        .padding(12)
-        .background(Paper.raised, in: RoundedRectangle(cornerRadius: Paper.Radius.card))
-        .overlay { RoundedRectangle(cornerRadius: Paper.Radius.card).strokeBorder(Paper.rule) }
-        .accessibilityElement(children: .contain)
         .accessibilityLabel(BotWords.capReachedTitle(reached))
         .sheet(isPresented: $isChanging) {
             if let bot {

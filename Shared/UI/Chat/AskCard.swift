@@ -6,6 +6,15 @@ import SwiftUI
 /// The yellow left edge is the one mark of "needs you" (#5016). The window and the Remote both
 /// draw it; the web page's is `Ask.tsx`.
 struct AskCard<Content: View, Decline: View, Buttons: View>: View {
+    /// Where the card is drawn: the chat's width, or the sidebar's narrow column (#8611).
+    enum Size {
+        /// In a transcript or a page: the reading face, padding 14.
+        case chat
+        /// A request at the top of the sidebar (a machine that asks to join, a sign-in, a
+        /// lock): the supporting face, the small card's padding, and the card's small buttons.
+        case sidebar
+    }
+
     /// An SF Symbol's name, drawn as its Lucide icon (`Image(icon:)`, #4976).
     let icon: String
     let title: String
@@ -15,34 +24,37 @@ struct AskCard<Content: View, Decline: View, Buttons: View>: View {
     var accessory: AnyView?
     /// False for a form that draws its own answers under its fields (a paged form, a secret).
     var hasFoot = true
+    var size = Size.chat
     let content: Content
     let decline: Decline
     let buttons: Buttons
 
     init(icon: String, title: String, asker: String? = nil, accessory: AnyView? = nil, hasFoot: Bool = true,
+         size: Size = .chat,
          @ViewBuilder content: () -> Content, @ViewBuilder decline: () -> Decline, @ViewBuilder buttons: () -> Buttons) {
         self.icon = icon
         self.title = title
         self.asker = asker
         self.accessory = accessory
         self.hasFoot = hasFoot
+        self.size = size
         self.content = content()
         self.decline = decline()
         self.buttons = buttons()
     }
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 8) {
+        VStack(alignment: .leading, spacing: Paper.Space.s) {
             // The question has the card's whole width (#5670): the asker goes on a line of its
             // own under it, and Later goes to the card's foot.
-            HStack(alignment: .firstTextBaseline, spacing: 8) {
+            HStack(alignment: .firstTextBaseline, spacing: Paper.Space.s) {
                 Image(icon: icon)
                     .tinted(.attention)
                     .accessibilityHidden(true)
                 VStack(alignment: .leading, spacing: 2) {
                     // An agent's question may be markdown (**bold**, `code`).
                     Text((try? AttributedString(markdown: title)) ?? AttributedString(title))
-                        .appText(.reading).fontWeight(.semibold)
+                        .appText(size == .sidebar ? .supporting : .reading).fontWeight(.semibold)
                         .fixedSize(horizontal: false, vertical: true)
                     if let asker {
                         Text(asker)
@@ -62,7 +74,9 @@ struct AskCard<Content: View, Decline: View, Buttons: View>: View {
                 accessory
             }
         }
-        .padding(14)
+        // A sidebar's rows are one line; a card's words wrap.
+        .lineLimit(nil)
+        .padding(size == .sidebar ? Paper.Space.m : 14)
         .frame(maxWidth: .infinity, alignment: .leading)
         .background(Paper.raised, in: RoundedRectangle(cornerRadius: Paper.Radius.floating))
         .overlay(RoundedRectangle(cornerRadius: Paper.Radius.floating).strokeBorder(Paper.rule))
@@ -74,8 +88,9 @@ struct AskCard<Content: View, Decline: View, Buttons: View>: View {
 
     @ViewBuilder private var foot: some View {
         Divider().overlay(Paper.rule)
-        // A narrow column (the phone, a large text size) puts the buttons under the words.
-        ViewThatFits(in: .horizontal) {
+        // A narrow column (the phone, the sidebar, a large text size) puts the buttons under
+        // the words.
+        let row = ViewThatFits(in: .horizontal) {
             HStack(spacing: 10) {
                 HStack(spacing: 4) { decline }
                     .appText(.fine)
@@ -91,21 +106,28 @@ struct AskCard<Content: View, Decline: View, Buttons: View>: View {
                 HStack(spacing: 10) { buttons }
             }
         }
+        if size == .sidebar {
+            // The sidebar's small buttons on the Mac, and 44 pt taps on the Remote.
+            row.cardButtons()
+        } else {
+            row
+        }
     }
 }
 
 extension AskCard where Decline == EmptyView {
-    init(icon: String, title: String, asker: String? = nil,
+    init(icon: String, title: String, asker: String? = nil, size: Size = .chat,
          @ViewBuilder content: () -> Content, @ViewBuilder buttons: () -> Buttons) {
-        self.init(icon: icon, title: title, asker: asker, content: content, decline: { EmptyView() }, buttons: buttons)
+        self.init(icon: icon, title: title, asker: asker, size: size, content: content, decline: { EmptyView() },
+                  buttons: buttons)
     }
 }
 
 extension AskCard where Decline == EmptyView, Buttons == EmptyView {
     /// An Ask whose body draws its own answers (a form, a secret, a hand-off): no foot.
-    init(icon: String, title: String, asker: String? = nil, accessory: AnyView? = nil,
+    init(icon: String, title: String, asker: String? = nil, accessory: AnyView? = nil, size: Size = .chat,
          @ViewBuilder content: () -> Content) {
-        self.init(icon: icon, title: title, asker: asker, accessory: accessory, hasFoot: false,
+        self.init(icon: icon, title: title, asker: asker, accessory: accessory, hasFoot: false, size: size,
                   content: content, decline: { EmptyView() }, buttons: { EmptyView() })
     }
 }
