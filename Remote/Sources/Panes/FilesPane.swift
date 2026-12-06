@@ -309,7 +309,7 @@ struct FilesPane: View {
                                 Text(words)
                                     .appText(.fine)
                                     .foregroundStyle(Paper.secondary)
-                                Button("Try Again") {
+                                Button("Retry") {
                                     reads.read(folder, agentID: agent.id, files: model.files) { readUnread() }
                                 }
                                 .appText(.fine)
@@ -763,7 +763,7 @@ private struct Said: View {
                 .foregroundStyle(Paper.secondary)
                 .multilineTextAlignment(.center)
             if let retry {
-                Button("Try Again", action: retry)
+                Button("Retry", action: retry)
                     .padding(.top, 4)
             }
         }

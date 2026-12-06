@@ -69,7 +69,7 @@ final class DocsListState {
         } else {
             failed = true
             read = (lists ?? []).filter { !$0.host.rawValue.isEmpty }
-            read.append(.init(host: MachineRef(rawValue: ""), name: "Control plane", problem: "The control plane can’t be reached."))
+            read.append(.init(host: MachineRef(rawValue: ""), name: "Control plane", problem: "The control plane cannot be reached."))
         }
         await readProjectNames(model: model)
         // A newer Refresh wins.
@@ -234,7 +234,7 @@ struct DocsListPane: View {
             List {
                 ForEach(lists.compactMap { l in l.problem.map { "\(l.name): \($0)" } }, id: \.self) { line in
                     PaneBanner(tone: .failure, line) {
-                        Button("Try Again") { list.asked += 1 }
+                        Button("Retry") { list.asked += 1 }
                     }
                 }
                 if groups.isEmpty, !lists.contains(where: { $0.problem != nil }) {
@@ -244,7 +244,7 @@ struct DocsListPane: View {
                     Section {
                         if group.row.source.kind == .folder, let problem = DocsList.problem(group.row.source) {
                             PaneBanner(tone: .failure, problem) {
-                                Button("Try Again") { list.asked += 1 }
+                                Button("Retry") { list.asked += 1 }
                             }
                         } else if group.row.source.state == .read, group.shelves.isEmpty {
                             Text("No docs.").appText(.fine).foregroundStyle(.secondary)
@@ -304,7 +304,7 @@ struct DocsListPane: View {
             List {
                 if !list.searchProblems.isEmpty {
                     PaneBanner(tone: .failure, "Could not search docs.", detail: list.searchProblems.joined(separator: "\n")) {
-                        Button("Try Again") { list.searchAttempts += 1 }
+                        Button("Retry") { list.searchAttempts += 1 }
                     }
                 }
                 ForEach(matches) { found in
@@ -415,7 +415,7 @@ struct DocPage: View {
             Divider()
             if let problem {
                 PaneBanner(tone: .failure, "Could not read this document.", detail: problem) {
-                    Button("Try Again") { asked += 1 }
+                    Button("Retry") { asked += 1 }
                 }
                 .paneBannerInset()
             }

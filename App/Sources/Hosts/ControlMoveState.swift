@@ -75,7 +75,7 @@ final class ControlMoveState {
         } catch let error as JSONRPCError {
             checks[page]?.failure = HostProblem.controlRefusal(error)
         } catch {
-            checks[page]?.failure = "The control plane can’t be reached."
+            checks[page]?.failure = "The control plane cannot be reached."
         }
     }
 
@@ -91,7 +91,7 @@ final class ControlMoveState {
         } catch let error as JSONRPCError {
             return HostProblem.controlRefusal(error)
         } catch {
-            return "The control plane can’t be reached."
+            return "The control plane cannot be reached."
         }
     }
 }

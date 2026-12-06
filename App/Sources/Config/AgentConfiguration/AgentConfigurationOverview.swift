@@ -69,7 +69,7 @@ struct AgentConfigurationOverview: View {
         switch kind {
         case .overview: return ""
         case .instructions: return snapshot.instructions?.exists == true ? "AGENTS.md" : "No AGENTS.md yet"
-        case .mcp where snapshot.mcp.problem != nil: return "mcp.json can't be read"
+        case .mcp where snapshot.mcp.problem != nil: return "mcp.json cannot be read"
         case .workflows where workflows == nil: return ""
         default:
             let count = kind.count(in: snapshot, workflows: workflows) ?? 0
@@ -187,7 +187,7 @@ struct AgentConfigurationOverview: View {
             case "✓": "gets it"
             case "—": "has no way to take it"
             case "?": "not checked yet"
-            case "⚠": "mcp.json can't be read"
+            case "⚠": "mcp.json cannot be read"
             default: text
             }
         }
@@ -227,7 +227,7 @@ struct LookRow: View {
         case .leftOut: "left out"
         case .noWay: "no way in"
         case .noFile: "no file"
-        case .problem: "can't read"
+        case .problem: "cannot read"
         }
     }
 }

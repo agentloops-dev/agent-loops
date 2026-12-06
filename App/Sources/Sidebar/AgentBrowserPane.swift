@@ -156,10 +156,10 @@ struct AgentBrowserPane: View {
         case .starting:
             Waiting(words: browser.state.detail ?? "Starting the browser")
         case .failed:
-            Note(symbol: "exclamationmark.triangle", title: "The browser didn't start",
+            Note(symbol: "exclamationmark.triangle", title: "The browser did not start",
                  words: browser.state.detail ?? "Try the address again.")
         case .stopped:
-            Note(symbol: "cursorarrow.rays", title: "The browser isn't running",
+            Note(symbol: "cursorarrow.rays", title: "The browser is not running",
                  words: "When an agent opens a page on this machine, you see it here and can use it. To open one yourself, type an address above.")
         }
     }

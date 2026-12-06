@@ -203,7 +203,7 @@ struct ArtifactsPane: View {
 private struct Nothing: View {
     var body: some View {
         ContentUnavailableView("Nothing exchanged yet", icon: "tray",
-                               description: Text("A file you attach to a prompt, or one an agent hands back by name, appears here, so you can find it again without scrolling back through the conversation.\n\nFiles the agent merely changed are marked in Files instead."))
+                               description: Text("A file you attach to a prompt, or one an agent hands back by name, appears here, so you can find it again without scrolling back through the transcript.\n\nFiles the agent merely changed are marked in Files instead."))
         .frame(maxWidth: .infinity, maxHeight: .infinity)
     }
 }

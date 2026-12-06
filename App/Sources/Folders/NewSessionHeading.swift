@@ -147,7 +147,7 @@ struct NewSessionHeading: View {
         if let text = pick?.text {
             if pick?.none != nil {
                 PaneBanner(tone: .attention, text) {
-                    Button("Add a Machine…") { requests.folderSheet = .addMachine }
+                    Button(AddMachine.Words.menuItem) { requests.folderSheet = .addMachine }
                     Button("Choose Any") { machineOS.wrappedValue = nil }
                 }
             } else {

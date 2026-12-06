@@ -12,7 +12,7 @@ import SwiftUI
 /// and the main window takes it back when it comes to the front.
 enum BackgroundStartScene {
     static let id = "background-start"
-    static let title = "New Session in Background"
+    static let title = "New session in background"
 }
 
 extension EnvironmentValues {

@@ -34,7 +34,7 @@ struct MachineWorktreesSections: View {
             }
             if let problem {
                 PaneBanner(tone: .failure, "Could not read worktrees.", detail: problem) {
-                    Button("Try Again") { Task { await load() } }
+                    Button("Retry") { Task { await load() } }
                         .disabled(loading)
                 }
             } else if loading, groups.isEmpty {

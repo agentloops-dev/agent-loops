@@ -73,7 +73,7 @@ struct ControlAddServerSheet: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 16) {
-            Text(updating.map { "Update \($0.name)" } ?? "Add a Machine").appText(.title).fontWeight(.semibold)
+            Text(updating.map { "Update \($0.name)" } ?? "Register a machine").appText(.title).fontWeight(.semibold)
             if updating != nil {
                 sshPage
             } else if let joinedHost, let joined {
@@ -261,7 +261,7 @@ struct ControlAddServerSheet: View {
                         .toggleStyle(.switch)
                         .accessibilityLabel("Use an ssh tunnel")
                         .disabled(working || isDone)
-                        .help("For a machine that can’t reach this Mac: it connects through ssh instead.")
+                        .help("For a machine that cannot reach this Mac: it connects through ssh instead.")
                 }
             }
         }
@@ -280,7 +280,7 @@ struct ControlAddServerSheet: View {
         }
         if let fingerprint {
             VStack(alignment: .leading, spacing: 6) {
-                Text("This machine’s key isn’t in your known_hosts. Its key is:").appText(.supporting)
+                Text("This machine’s key is not in your known_hosts. Its key is:").appText(.supporting)
                 Text(fingerprint).appText(.code).textSelection(.enabled)
                 Text("Install only if this is the key the machine shows (ssh-keygen -lf on its host key).")
                     .appText(.supporting).foregroundStyle(.secondary)

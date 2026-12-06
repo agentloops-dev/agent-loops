@@ -86,7 +86,7 @@ public enum PolicyLayersWords {
         switch action {
         case .changeYours: "Change in \(groupTitle) ▸ \(title)"
         case .changeFolder: "Change in Project Settings ▸ \(title)"
-        case .openSpending: "Open Spending"
+        case .openSpending: "Open Cost"
         case .seeOrganisation: "See \(organisationTitle)"
         }
     }

@@ -137,7 +137,7 @@ struct EventsView: View {
                         let failures = Set([localProblem, busProblem].compactMap { $0 } + olderProblems).sorted()
                         if !failures.isEmpty {
                             PaneBanner(tone: .failure, "Could not read events.", detail: failures.joined(separator: "\n")) {
-                                Button("Try Again") {
+                                Button("Retry") {
                                     if localProblem != nil || busProblem != nil {
                                         retryCount += 1
                                     } else {
@@ -173,7 +173,7 @@ struct EventsView: View {
                             }
                         }
                         if model.work.moreEventsAnywhere {
-                            Button("Show older") { Task { await loadOlder(filter) } }
+                            Button("Show more") { Task { await loadOlder(filter) } }
                                 .disabled(readingOlder)
                                 .buttonStyle(.plain)
                                 .appText(.fine)

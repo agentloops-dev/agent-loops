@@ -340,7 +340,7 @@ enum ProjectSettingsWords {
     }
 
     static let addOnAnotherMachine = "Add on Another Machine…"
-    static let noOtherMachine = "Every machine you have has a folder of this project. Add a machine under Machines in the sidebar first."
+    static let noOtherMachine = "Every machine you have has a folder of this project. Open Machine setup under Machines in the sidebar."
     static let notConnected = "not connected to this Mac"
     static let noControlPlane = "Connect to a control plane to see the project's folders on your other machines."
 

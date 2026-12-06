@@ -354,7 +354,7 @@ private struct Trouble: View {
                 .appText(.supporting)
                 .foregroundStyle(Paper.secondary)
                 .multilineTextAlignment(.center)
-            Button("Try again") { Task { await retry() } }
+            Button("Retry") { Task { await retry() } }
                 .buttonStyle(.paper)
         }
         .padding(20)

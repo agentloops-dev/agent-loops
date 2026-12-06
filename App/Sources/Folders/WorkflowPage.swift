@@ -272,7 +272,7 @@ struct WorkflowPage: View {
                         } label: {
                             Label("Deny", toolbarIcon: "hand.raised.slash")
                         }
-                        .help("Don't run it on this machine. Other machines still see it waiting; Approve takes this back")
+                        .help("Do not run it on this machine. Other machines still see it waiting; Approve takes this back")
                     }
                 } else if summary.runsHere {
                     // Offered even on a workflow that cannot fire on its own. Being able to

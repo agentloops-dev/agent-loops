@@ -990,7 +990,7 @@ private struct LoadFailureLine: View {
 
     var body: some View {
         RecordLine(detail: sentence,
-                   action: StripButton(title: "Try Again", disabled: retrying) {
+                   action: StripButton(title: "Retry", disabled: retrying) {
                        retrying = true
                        Task {
                            await retry()

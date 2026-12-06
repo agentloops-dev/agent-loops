@@ -59,7 +59,7 @@ struct ConnectLinearSheet: View {
                     Button(ConnectorSetupWords.continueButton(.linear)) { Task { await start() } }
                         .buttonStyle(.paperProminent).keyboardShortcut(.defaultAction)
                 case .failed:
-                    Button("Try Again") { Task { await start() } }.buttonStyle(.paperProminent)
+                    Button("Retry") { Task { await start() } }.buttonStyle(.paperProminent)
                 default:
                     EmptyView()
                 }

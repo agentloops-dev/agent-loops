@@ -35,7 +35,7 @@ struct BrowserSettingsView: View {
             Section {
                 if let problem = readProblem ?? state?.problem {
                     PaneBanner(tone: .failure, "Could not read browser sites.", detail: problem) {
-                        Button("Try Again") { Task { await load() } }
+                        Button("Retry") { Task { await load() } }
                             .disabled(reading)
                     }
                 }

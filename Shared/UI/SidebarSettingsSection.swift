@@ -29,7 +29,7 @@ struct SidebarSettingsSection: View {
             Text("Smart groups")
         } footer: {
             Text("A group that is off is not shown. Its sessions go to the next group they fit, or under their folder. "
-                 + "Needs You and For Review are always shown. The same on every client of yours.")
+                 + "Needs you and For Review are always shown. The same on every client of yours.")
                 .appText(.fine)
                 .foregroundStyle(.secondary)
         }

@@ -44,7 +44,7 @@ struct WorkflowStatusIcon: View {
 
     private var label: String {
         if summary.isArchived { return "Archived" }
-        if summary.awaitingApproval != nil { return "Waiting for your OK" }
+        if summary.awaitingApproval != nil { return "Needs you" }
         if summary.deniedHere != nil { return "Denied on this machine" }
         if !summary.isEnabled { return "Turned off" }
         if summary.overLimit != nil { return "Over the limit" }

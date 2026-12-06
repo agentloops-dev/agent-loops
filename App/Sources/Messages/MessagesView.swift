@@ -243,7 +243,7 @@ struct ConversationWindow: View {
                 Label(line, icon: "exclamationmark.triangle")
             }
             if MessagesList.problems(read).isEmpty { Text(MessagesList.notInList) }
-            Button("Try Again") { tries += 1 }.linkStyle()
+            Button("Retry") { tries += 1 }.linkStyle()
         }
         .appText(.supporting)
         .foregroundStyle(.secondary)
@@ -337,8 +337,8 @@ private struct MessagesListPane: View {
                 List {
                     let problems = MessagesList.problems(lists)
                     if !problems.isEmpty {
-                        PaneBanner(tone: .failure, "Could not read conversations.", detail: problems.joined(separator: "\n")) {
-                            Button("Try Again") { list.asked += 1 }
+                        PaneBanner(tone: .failure, "Could not read sessions.", detail: problems.joined(separator: "\n")) {
+                            Button("Retry") { list.asked += 1 }
                         }
                     }
                     ForEach(list.markProblems, id: \.self) { line in
@@ -354,8 +354,8 @@ private struct MessagesListPane: View {
                             .contextMenu { ConversationWindowButton(row: row, list: list) }
                     }
                     if let problem = list.moreProblem {
-                        PaneBanner(tone: .failure, "Could not read more conversations.", detail: problem) {
-                            Button("Try Again") { Task { await list.more(model: model) } }
+                        PaneBanner(tone: .failure, "Could not read more sessions.", detail: problem) {
+                            Button("Retry") { Task { await list.more(model: model) } }
                                 .disabled(list.loadingMore || list.reading)
                         }
                     } else if list.hasMore {
@@ -453,7 +453,7 @@ private struct ConversationPage: View {
             Divider()
             if let problem {
                 PaneBanner(tone: .failure, "Could not read messages.", detail: problem) {
-                    Button("Try Again") { Task { await read(more: failedReadingOlder) } }
+                    Button("Retry") { Task { await read(more: failedReadingOlder) } }
                         .disabled(loading)
                 }
                 .paneBannerInset()

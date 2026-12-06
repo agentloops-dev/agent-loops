@@ -18,14 +18,14 @@ struct SessionListView: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
-            Text("Conversations in \(cwd.lastPathComponent)")
+            Text("Sessions in \(cwd.lastPathComponent)")
                 .appText(.reading).fontWeight(.semibold)
 
             if isLoading {
                 WorkPlaceholderRows(count: 3)
             } else if let problem {
                 SheetNote(text: problem, reservesSpace: false)
-                Button("Try Again") { Task { await load() } }
+                Button("Retry") { Task { await load() } }
                     .buttonStyle(.paper)
             } else if sessions.isEmpty {
                 Text("\(name) is holding nothing here.")
@@ -55,7 +55,7 @@ struct SessionListView: View {
         .padding(20)
         .frame(width: 520)
         .task { await load() }
-        .confirmationDialog("Delete this conversation?", isPresented: .init(
+        .confirmationDialog("Delete this session?", isPresented: .init(
             get: { deleting != nil },
             set: { if !$0 { deleting = nil } })) {
             Button("Delete", role: .destructive) {
@@ -120,8 +120,8 @@ struct SessionListView: View {
             }
             .buttonStyle(.plain)
             .foregroundStyle(.secondary)
-            .help("Delete this conversation from \(name)")
-            .accessibilityLabel("Delete this conversation from \(name)")
+            .help("Delete this session from \(name)")
+            .accessibilityLabel("Delete this session from \(name)")
         }
         .padding(.vertical, 10)
     }

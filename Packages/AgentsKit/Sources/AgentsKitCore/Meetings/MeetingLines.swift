@@ -224,7 +224,7 @@ public enum MeetingLines {
     public static let edit = "Edit"
     public static let save = "Save"
     public static let cancel = "Cancel"
-    public static let tryAgain = "Try Again"
+    public static let tryAgain = "Retry"
     public static let filedLabel = "filed"
 
     public static let actionItemsTitle = "Action items"
@@ -320,7 +320,7 @@ public enum MeetingLines {
 
     // MARK: New Meeting
 
-    public static let sheetTitle = "New Meeting"
+    public static let sheetTitle = "New meeting"
     public static let startButton = "Start Listening"
     public static let sheetNote = "A rising tone plays when the Mac starts to listen. Audio is never kept."
     public static let microphone = "The microphone"

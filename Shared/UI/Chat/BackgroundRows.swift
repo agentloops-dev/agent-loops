@@ -192,7 +192,7 @@ struct SubagentStepsView: View {
                                                showsThoughts: showsThoughts)
                 if steps.isEmpty {
                     Text(item.isRunning ? "Nothing yet. Its steps appear here as it takes them."
-                                        : "Its steps are further back in the conversation than is loaded.")
+                                        : "Its steps are in an earlier part of the transcript.")
                         .appText(.fine)
                         .foregroundStyle(.tertiary)
                 }

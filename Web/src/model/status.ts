@@ -11,7 +11,7 @@ export type StatusShape = "working" | "needsYou" | "waiting" | "done" | "stopped
 export const outcomeHeadings: Record<WorkOutcome, string> = {
   done: "Complete",
   nothing_to_do: "Nothing to do",
-  needs_answer: "Waiting on your answer",
+  needs_answer: "Needs you",
   waiting: "Waiting",
 };
 
@@ -104,7 +104,7 @@ export function statusWords(agent: Agent, isComingBack = false): string {
     // A running tool is named, as the cog draws it (#2261).
     case "running": return agent.runningTool ? runningToolLabel(agent.runningTool) : "Working";
     case "starting": return startingLabel;
-    case "waitingOnUser": return "Waiting on you";
+    case "waitingOnUser": return "Needs you";
     case "finished": return "Finished";
     case "stopped": return endingSummaryOf(agent) ?? "Stopped";
     case "archived": return "Archived";

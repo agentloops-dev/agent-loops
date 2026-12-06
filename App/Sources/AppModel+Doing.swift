@@ -488,7 +488,7 @@ extension AppModel {
         // A stopped workspace that starts when used: kept by the control plane (#691 US3).
         if host != .mac, hosts.isOffline(host), startsWhenUsed(host) {
             guard attachments.isEmpty else {
-                problem = "Attachments can’t wait for \(hosts.label(host)) to start. Send the words alone, or start it first."
+                problem = "Attachments cannot wait for \(hosts.label(host)) to start. Send the words alone, or start it first."
                 return false
             }
             return await keepThroughControl(host, DaemonAPI.Method.agentsPrompt,

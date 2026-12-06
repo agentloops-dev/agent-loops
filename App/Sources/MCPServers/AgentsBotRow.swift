@@ -135,7 +135,7 @@ struct MakeAgentsBotSheet: View {
                     Button(Words.continueButton) { Task { await start() } }
                         .buttonStyle(.paperProminent).keyboardShortcut(.defaultAction)
                 case .failed:
-                    Button("Try Again") { Task { await start() } }.buttonStyle(.paperProminent)
+                    Button("Retry") { Task { await start() } }.buttonStyle(.paperProminent)
                 default:
                     EmptyView()
                 }
