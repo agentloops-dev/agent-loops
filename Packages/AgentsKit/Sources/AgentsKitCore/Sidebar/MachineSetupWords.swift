@@ -42,7 +42,7 @@ public enum MachineSetupWords {
     /// once, on the first boot, so a fixed one needs a new machine.
     public static func rootFailedAdvice(_ machine: String) -> String {
         "Fix root.sh, then make a new machine: \(machine) can’t run it again by itself. "
-            + "Or copy a command that you run as root there, then press Try Again. You can start sessions here."
+            + "Or copy a command that you run as root there, then press Retry. You can start sessions here."
     }
 
     /// The root command sheet (#7159, gate 2's *own server*): why the person runs it, for a machine
@@ -160,7 +160,7 @@ public enum MachineSetupWords {
             if step.id == "projects", waitingForUserSetup { return "Waiting for Your set-up." }
             return step.detail ?? "Not yet"
         case .needsYou:
-            return step.detail ?? "Waiting for you"
+            return step.detail ?? "Needs you"
         case .running:
             let words = step.detail ?? "Working…"
             return step.slower == true ? "\(words) · Slower than usual" : words

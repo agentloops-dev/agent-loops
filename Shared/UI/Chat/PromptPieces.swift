@@ -165,7 +165,7 @@ struct OptionsNote: View {
                     .foregroundStyle(.secondary)
                     .lineLimit(2)
                 if let retry {
-                    Button("Try again", action: retry)
+                    Button("Retry", action: retry)
                         .buttonStyle(.paper)
                         .appText(.fine)
                 }

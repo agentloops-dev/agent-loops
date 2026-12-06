@@ -1017,7 +1017,7 @@ struct SessionSidebarRow: View {
                     SwipeAction("Archive", systemImage: "archivebox") {
                         await model.archive(agent.id, andLeave: true)
                     }
-                    .tint(.gray)
+                    .tint(Paper.edge)
                 }
             }
     }
@@ -1102,7 +1102,7 @@ private struct FolderMenu: View {
         Button("Open in New Window") { openWindow(id: FolderWindowScene.id, value: summary.key) }
             .keyboardShortcut("o", modifiers: [.command, .option])
         Divider()
-        Button("New Session") {
+        Button("New session") {
             model.showFolder(summary.key)
             requests.focusPrompt()
         }
@@ -1208,15 +1208,15 @@ private struct NewMachineItems: View {
         let providers = model.machineProviders
         if providers.count > 1 {
             let chosen = providers.first { $0.default == true } ?? providers[0]
-            Button("New Machine (\(chosen.name))…") { model.newMachine() }
-            Menu("New Machine on") {
+            Button("New machine (\(chosen.name))…") { model.newMachine() }
+            Menu("New machine on") {
                 ForEach(providers) { provider in
                     Toggle(provider.name, isOn: Binding(get: { provider.id == chosen.id },
                                                         set: { _ in model.newMachine(on: provider.id) }))
                 }
             }
         } else {
-            Button("New Machine…") { model.newMachine() }
+            Button("New machine…") { model.newMachine() }
         }
     }
 }
@@ -1254,7 +1254,7 @@ struct NewItemsMenu: View {
 
     var body: some View {
         Menu {
-            Button("New Session") { newSession() }
+            Button("New session") { newSession() }
                 .disabled(model.newSessionFolder == nil)
             // Meeting mode (#7585), under New Session, behind its flag.
             if meetingModeOn {
@@ -1275,8 +1275,8 @@ struct NewItemsMenu: View {
         } primaryAction: {
             newSession()
         }
-        .help("New Session (⌘N). The arrow has "
-              + (meetingModeOn ? "New Meeting…, " : "") + "New App… and New Machine…")
+        .help("New session (⌘N). The arrow has "
+              + (meetingModeOn ? "New meeting…, " : "") + "New app… and New machine…")
         .accessibilityLabel("New")
         .task { await model.loadMachineProviders() }
     }
@@ -1317,9 +1317,7 @@ private struct SidebarFoot: View {
             // A file this Mac keeps that could not be read (#205): why paired devices or
             // folders may have gone from view, and that what they held is kept.
             ForEach(model.storeNotes, id: \.self) { note in
-                Label(note, icon: "exclamationmark.triangle")
-                    .appText(.fine)
-                    .foregroundStyle(.secondary)
+                PaneBanner(tone: .failure, note)
                     .padding(.horizontal, 14)
                     .padding(.vertical, 4)
                     .accessibilityElement(children: .combine)
@@ -1340,19 +1338,14 @@ private struct EmptyFolderList: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
             if model.macRuntimesAvailable.isEmpty {
-                Text("No agent runtime found")
-                    .appText(.reading).fontWeight(.semibold)
-                Text("Dragon Rider runs the coding CLIs on this Mac. Install one here, or from its own page.")
-                    .foregroundStyle(.secondary)
-                    .fixedSize(horizontal: false, vertical: true)
+                ContentUnavailableView("No agent runtime found", icon: SettingsPane.runtimes.symbol,
+                                       description: Text("Dragon Rider runs the coding CLIs on this Mac. Install one here, or from its own page."))
                 ForEach(model.runtimes) { status in
                     RuntimeMissingLine(status: status)
                 }
             } else {
-                Text("No folders yet")
-                    .appText(.reading).fontWeight(.semibold)
-                Text("Pick a folder and say what you want done.")
-                    .foregroundStyle(.secondary)
+                ContentUnavailableView("No folders yet", icon: "folder",
+                                       description: Text("Pick a folder and say what you want done."))
                 HStack {
                     Button("Add Folder…") { isChoosingFolder = true }
                         .buttonStyle(.paperProminent)
@@ -1554,7 +1547,7 @@ private struct MacHostDownNotice: View {
         // off this said nothing (the walk on 2026-10-01 saw "Not connected to the daemon.
         // Tr…"): the banner's words wrap.
         PaneBanner(tone: .neutral, symbol: MessageTone.offlineSymbol, notice.title, detail: notice.detail) {
-            Button("Try Again") { model.tryMacHostAgain() }
+            Button("Retry") { model.tryMacHostAgain() }
         }
         .padding(.vertical, 8)
     }

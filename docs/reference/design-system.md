@@ -43,6 +43,27 @@ tables agree with it.
 - **Marketing is a size of the system, not a second look.** The website keeps its hero
   title with the two `display` type steps.
 
+## Copy
+
+Use sentence case for app menu items, sheet titles, headings and actions. Keep the
+capitalization of proper names and system menu items. Use full words in app copy,
+such as *cannot*, *could not* and *has not*.
+
+| Words | When to use them |
+|---|---|
+| Retry | Run the same action again after a failure. |
+| Needs you | A question, approval or other state that needs the person to act. Use *Waiting* for a wait that can end without their action. |
+| Session | The record of work with an agent. Use *agent* for the worker and *transcript* for the messages and tool calls in a session. |
+| Sidebar | The list on the left. Use *inspector* for the files, shell and other panes on the right. |
+| Dragon Rider | The name of the app. |
+| Cost | The report and its related settings. The *Spend* tab shows money spent. |
+| New machine | Open the form to provision a machine. *Machine setup* opens the chooser for all methods. *Register a machine* connects an existing machine to the control plane. |
+| New | Open a form for a new item. Use *Create* to submit it, and *Add* to include an existing item. |
+| Show more | Load or reveal more items in the same list. |
+| Refresh | Read the latest data again. |
+| Dismiss | Clear a notice or card. Use *OK* to acknowledge an alert. |
+| No longer exists | Say that a record is no longer available after a successful lookup. Use an error with *Retry* when the lookup fails. |
+
 ## Components
 
 Use the standard component for each need. Use Paper tokens when you style it.
@@ -60,7 +81,7 @@ start at `Web/src/views`. Some entries use a platform control or a shared CSS pa
 | Section | SwiftUI `Section` in a `Form` or `List`. See `SignIn/SignInsSection.swift`. | A labelled `<section>` with a `.section-head` heading. See `MachineSetup.tsx`. |
 | Picker | SwiftUI `Picker` for a set of choices. Reuse `ProjectPicker` for projects (`ProjectPicker.swift`). | A labelled `<select>` for a set of choices. Reuse `MachinePicker` for machines (`MachinePicker.tsx`) and `ProjectModal` for projects (`ProjectPicker.tsx`). |
 | Switch | SwiftUI `Toggle` with `.toggleStyle(.switch)` and its label shown (on the Remote, the default style). See the On hold switch in `Work/WorkTimelineView.swift`. | `<label class="switch-row"><input type="checkbox" role="switch">` and the label's words. `base.css` draws it as a track and a knob, the accent when it is on (#8020). See `WorkTimeline.tsx`. |
-| Machine project choices | `MachineProjectsSection` in the New Machine and Warm Pool forms. It uses native checkboxes and `LastUpdateText`. New Machine also has a name filter and shows up to eight project rows at a time. Press Return in the filter to select or clear a single available match. | See #7625. |
+| Machine project choices | `MachineProjectsSection` in the New machine and Warm pool forms. It uses native checkboxes and `LastUpdateText`. New Machine also has a name filter and shows up to eight project rows at a time. Press Return in the filter to select or clear a single available match. | See #7625. |
 | Empty state | `ContentUnavailableView` with the shared `icon:` initializer (`PaperIcon.swift`). | Use the `.chat.empty` pattern for an empty pane (see `Review.tsx`). Reuse `EmptyFolders` for the folder list (`NewFolder.tsx`). |
 | Stored file preview | On Mac, `StoredArtifactPreview` uses the document and image views, system PDF view, and selectable text. It shows a download message for other formats. | See #5958 for the Mac preview. |
 | Field | A labelled SwiftUI `TextField` or `SecureField`. Reuse `LabelTagField` for labels (`LabelTagField.swift`). | A labelled native `<input>` or `<textarea>` with the `.field` pattern. See `Cards.tsx`. |
@@ -136,6 +157,18 @@ Mac window and the iPhone and iPad app hold the same value.
 | timeline.trunk | `--timeline-trunk` | `none: WorkTimelinePane's trunk` | `#999999` | `#e7e8ea` | The trunk every feature leaves from. |
 | timeline.release | `--timeline-release` | `none: WorkTimelinePane's release` | `#000000` | `#ffffff` | A release's ring on the trunk. |
 | timeline.now | `--timeline-now` | `none: WorkTimelinePane.nowGrey` | `#8c8c8c` | `#8c8c8c` | The Now line. |
+| timeline.feature.blue | `--timeline-feature-blue` | `Paper.timelineBlue` | `#007aff` | `#007aff` | A feature's blue. |
+| timeline.feature.purple | `--timeline-feature-purple` | `Paper.timelinePurple` | `#af52de` | `#af52de` | A feature's purple. |
+| timeline.feature.pink | `--timeline-feature-pink` | `Paper.timelinePink` | `#ff2d55` | `#ff2d55` | A feature's pink. |
+| timeline.feature.orange | `--timeline-feature-orange` | `Paper.timelineOrange` | `#ff9500` | `#ff9500` | A feature's orange. |
+| timeline.feature.green | `--timeline-feature-green` | `Paper.timelineGreen` | `#34c759` | `#34c759` | A feature's green. |
+| timeline.feature.teal | `--timeline-feature-teal` | `Paper.timelineTeal` | `#30b0c7` | `#30b0c7` | A feature's teal. |
+| timeline.feature.indigo | `--timeline-feature-indigo` | `Paper.timelineIndigo` | `#5856d6` | `#5856d6` | A feature's indigo. |
+| timeline.feature.mint | `--timeline-feature-mint` | `Paper.timelineMint` | `#00c7be` | `#00c7be` | A feature's mint. |
+| timeline.feature.brown | `--timeline-feature-brown` | `Paper.timelineBrown` | `#a2845e` | `#a2845e` | A feature's brown. |
+| timeline.feature.cyan | `--timeline-feature-cyan` | `Paper.timelineCyan` | `#32ade6` | `#32ade6` | A feature's cyan. |
+| timeline.feature.red | `--timeline-feature-red` | `Paper.timelineRed` | `#ff3b30` | `#ff3b30` | A feature's red. |
+| timeline.feature.grey | `--timeline-feature-grey` | `Paper.timelineGrey` | `#8e8e93` | `#8e8e93` | An epic with no feature, or on hold. |
 <!-- /design.sh gen -->
 
 ## Shape
@@ -147,6 +180,7 @@ Mac window and the iPhone and iPad app hold the same value.
 | control | `--radius-control` | `Paper.Radius.control` | `7px` | Chips, the rail, inputs. |
 | card | `--radius-card` | `Paper.Radius.card` | `10px` | Rows, wells, cards. |
 | floating | `--radius-floating` | `Paper.Radius.floating` | `16px` | Sheets, menus, and the prompt bar. |
+| bar | `--radius-bar` | `Paper.Radius.bar` | `2px` | A bar in a chart: a little round at the corners, square in shape. |
 | pill | `--radius-pill` | `Paper.Radius.pill` | `99px` | A state badge: round ends. |
 | shadow.floating | `--shadow-floating` | `Paper.Shadow.floating` | `0 4px 12px rgb(26 25 24 / 10%)`; dark `0 4px 12px rgb(0 0 0 / 40%)` | Menus, the prompt bar, toasts, with a rule line. |
 | shadow.sheet | `--shadow-sheet` | `Paper.Shadow.sheet` | `0 12px 32px rgb(26 25 24 / 18%)`; dark `0 12px 32px rgb(0 0 0 / 55%)` | Sheets and dialogs, over a dimmed page. |
@@ -169,6 +203,29 @@ a 3px bar cannot have the card's radius, so it stops before the corners.
 
 A picked row (`selection`) keeps its accent bar clipped to the row's shape (#5237): a row
 is not a card, and its radius is small.
+
+## Space
+
+Padding, gaps and a sheet's width come from these tokens (#8608), in place of a number of
+the screen's own: Swift `Paper.Space` and `Paper.SheetWidth`, CSS `var(--space-…)` and
+`var(--sheet-width-…)`. The space scale is in steps of 4px. Use the step the row says; when
+no row says it, use the nearest step. A sheet takes one of the three widths; its height comes
+from its content.
+
+<!-- design.sh gen: space -->
+| Token | CSS | Swift | Value | For |
+|---|---|---|---|---|
+| space.xs | `--space-xs` | `Paper.Space.xs` | `4px` | Between an icon and its words; inside a chip. |
+| space.s | `--space-s` | `Paper.Space.s` | `8px` | Between the parts of a row or a control group. |
+| space.m | `--space-m` | `Paper.Space.m` | `12px` | Inside a row or a small card (a sidebar card). |
+| space.l | `--space-l` | `Paper.Space.l` | `16px` | Inside a card or a toast; between the groups of a pane. |
+| space.xl | `--space-xl` | `Paper.Space.xl` | `20px` | Inside a sheet or a dialog: its edge to its content. |
+| space.xxl | `--space-xxl` | `Paper.Space.xxl` | `24px` | Between the sections of a sheet or a pane. |
+| space.xxxl | `--space-xxxl` | `Paper.Space.xxxl` | `32px` | Around an empty state; the edge of a wide page. |
+| sheet-width.narrow | `--sheet-width-narrow` | `Paper.SheetWidth.narrow` | `420px` | A sheet that asks one thing: a confirmation, a name, one field. |
+| sheet-width.regular | `--sheet-width-regular` | `Paper.SheetWidth.regular` | `520px` | A sheet with a form: set-up, a connector, a new session. |
+| sheet-width.wide | `--sheet-width-wide` | `Paper.SheetWidth.wide` | `640px` | A sheet with a list or a long form: settings pages, a picker of many items. |
+<!-- /design.sh gen -->
 
 ## Depth and focus
 
@@ -333,6 +390,16 @@ On the Mac and the Remote, the kinds are `PaneBanner`, `FieldNote`, `SheetNote` 
 (`App/Sources/WindowToast.swift`) and the Remote scene's `RemoteToasts`
 (`Remote/Sources/RemoteToast.swift`, #4739), whose prompt bar says how high to float it.
 
+## Loading and failed reads
+
+On the Mac, show `WorkPlaceholderRows` during the first load of a list. Keep existing rows
+visible during a refresh. For a page that loads as a whole, use a centered `ProgressView`
+with the label “Loading…”.
+
+Show a failed read once in a `PaneBanner` with failure tone and a **Try Again** button.
+The button repeats the failed read. Keep any results from the last successful read visible.
+Use `FieldNote` for a field error and `SheetNote` for a sheet or card action.
+
 ## Where each surface reads it
 
 | Surface | Reads | How it stays the same as `design/tokens.json` |
@@ -384,6 +451,11 @@ Alex, 2026-11-12 (#5139): every page that shows cached data says how old it is, 
   words; it sticks to the bottom of the pane. A doc's page and a conversation's page of Messages have it too
   (#7076); a folder doc, read every 5 s, has it only after a read fails. The Docs and Messages lists have the bar
   too (#7095); Docs leaves it out while it shows a search's matches.
+- **One line per page (#8616):** draw it with `LastUpdateText`. A page whose parts are read
+  apart says it once, the oldest read: each part sends its read up with `.lastUpdateRead(_:)`
+  and the header draws it (Cost's tabs: the charts and the totals under them). A section of a
+  form that is read on its own (a machine's Worktrees) has it at the trailing end of the
+  section's header.
 
 The pages and the plan are in `specs/5139-last-update/spec.md`.
 

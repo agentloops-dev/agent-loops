@@ -53,7 +53,7 @@ struct RemoteFolderSheet: View {
             if let problem {
                 FieldNote(text: problem)
             } else {
-                Text("Type a path or click into a folder. Files are shown but can’t be chosen.")
+                Text("Type a path or click into a folder. Files are shown but cannot be chosen.")
                     .appText(.fine).foregroundStyle(.secondary)
             }
             if !projects.isEmpty {
@@ -61,7 +61,7 @@ struct RemoteFolderSheet: View {
             }
             HStack {
                 Spacer()
-                Button("Cancel", role: .cancel) { dismiss() }.keyboardShortcut(.cancelAction)
+                Button("Cancel", role: .cancel) { dismiss() }.keyboardShortcut(.cancelAction).buttonStyle(.paper)
                 Button("Add as folder") {
                     let folder = chosen ?? listing?.url
                     dismiss()
@@ -69,6 +69,7 @@ struct RemoteFolderSheet: View {
                 }
                 .keyboardShortcut(.defaultAction)
                 .disabled(listing == nil)
+                .buttonStyle(.paperProminent)
             }
         }
         .padding(20)

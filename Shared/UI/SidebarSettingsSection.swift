@@ -20,12 +20,16 @@ struct SidebarSettingsSection: View {
                         if isOn { on.insert(row) } else { on.remove(row) }
                         off = SidebarSmartRow.off(on: on)
                     }))
+                    #if os(macOS)
+                    .toggleStyle(.switch)
+                    .accessibilityLabel(row.title)
+                    #endif
             }
         } header: {
             Text("Smart groups")
         } footer: {
             Text("A group that is off is not shown. Its sessions go to the next group they fit, or under their folder. "
-                 + "Needs You and For Review are always shown. The same on every client of yours.")
+                 + "Needs you and For Review are always shown. The same on every client of yours.")
                 .appText(.fine)
                 .foregroundStyle(.secondary)
         }

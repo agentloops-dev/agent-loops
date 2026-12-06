@@ -53,6 +53,9 @@ struct AgentRow: View {
     /// times a row (#135).
     private var agent: Agent { model.work.agent(given.id) ?? given }
 
+    /// The dimmed row's state in words, for VoiceOver (#8620).
+    static let lastKnown = "last known, its machine is not answering"
+
     var body: some View {
         rowContent
             // Last known, not current: its host is not answering (037), or the control
@@ -137,8 +140,11 @@ struct AgentRow: View {
                             .fontWeight(agent.drawsUnread ? .semibold : .regular)
                             .foregroundStyle(.primary)
                             .lineLimit(1)
-                            // Its real level in the tree (#7980): the indent stops at three.
-                            .accessibilityValue([agent.drawsUnread ? "unread" : nil, tree?.spokenLevel]
+                            // Its real level in the tree (#7980): the indent stops at three. The
+                            // row's dimming for an unreachable host (#8620) is said in words too.
+                            .accessibilityValue([agent.drawsUnread ? "unread" : nil,
+                                                 model.hostUnreachable(agent.host) ? Self.lastKnown : nil,
+                                                 tree?.spokenLevel]
                                 .compactMap(\.self).joined(separator: ", "))
                         if let place {
                             Text(place)

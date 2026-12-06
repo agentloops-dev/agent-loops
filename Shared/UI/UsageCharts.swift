@@ -17,6 +17,8 @@ struct UsageChartsSection<Refresh: Equatable>: View {
     var shown: Binding<UsageChart.Range>?
     /// When the page's other part was read (Cost's and Tokens' day, #5144): the line says the older.
     var alsoRead: Date?
+    /// The page already explains why its totals are empty.
+    var showsEmptyRange = true
     var loadSpend: ((DaemonAPI.ReportRange) async -> [DaemonAPI.SpendBreakdown])?
     var projectName: (String) -> String = { $0 }
 
@@ -49,17 +51,14 @@ struct UsageChartsSection<Refresh: Equatable>: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
-            if let read = pageRead {
-                // How old what the page shows is (#5144): the oldest of its reads, at the top.
-                LastUpdateText(read: read).frame(maxWidth: .infinity, alignment: .trailing)
-            }
             Picker("Range", selection: rangeBinding) {
                 ForEach(UsageChart.Range.allCases) { Text($0.rawValue).tag($0) }
             }
             .pickerStyle(.segmented)
             .labelsHidden()
             if let history {
-                UsageChartBody(chart: UsageChart(history, range: range, metric: metric), picked: $picked,
+                UsageChartBody(chart: UsageChart(history, range: range, metric: metric),
+                               showsEmptyRange: showsEmptyRange, picked: $picked,
                                showsRuntimeShares: loadSpend == nil || (by == .runtime && !spend.contains { $0.byRuntime != nil }))
             } else {
                 ProgressView().frame(maxWidth: .infinity, minHeight: 200)
@@ -78,6 +77,9 @@ struct UsageChartsSection<Refresh: Equatable>: View {
                 spendRange = requested
             }
         }
+        // How old what the page shows is (#5144): the oldest of its reads, said once at the trailing end of
+        // the page's header (#8616).
+        .lastUpdateRead(pageRead)
         .onChange(of: range) { picked = nil }
         .task(id: refresh) {
             if let loaded = await load() {
@@ -163,6 +165,7 @@ extension UsageChart.Range {
 
 private struct UsageChartBody: View {
     let chart: UsageChart
+    let showsEmptyRange: Bool
     @Binding var picked: Date?
     let showsRuntimeShares: Bool
 
@@ -173,12 +176,14 @@ private struct UsageChartBody: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
-            headline
             if chart.isEmpty {
-                Text(chart.metric == .cost ? "Nothing was spent in this range." : "No tokens were used in this range.")
-                    .foregroundStyle(.secondary)
-                    .frame(maxWidth: .infinity, minHeight: 160)
+                if showsEmptyRange {
+                    ContentUnavailableView(chart.metric == .cost ? "Nothing was spent in this range." : "No tokens were used in this range.",
+                                           icon: chart.metric == .cost ? "dollarsign.circle" : "chart.bar")
+                        .frame(maxWidth: .infinity, minHeight: 160)
+                }
             } else {
+                headline
                 bars
                 if showsRuntimeShares { shares }
             }
@@ -199,7 +204,7 @@ private struct UsageChartBody: View {
             ForEach(chart.bars) { bar in
                 BarMark(x: .value("When", bar.start, unit: ChartRangeParts.unit(chart.range)), y: .value(chart.metric.rawValue, bar.value))
                     .foregroundStyle(Paper.accent.opacity(pickedBar == nil || pickedBar == bar ? 1 : 0.35))
-                    .cornerRadius(Paper.Radius.pill)
+                    .cornerRadius(Paper.Radius.bar)
             }
             if chart.range != .day, pickedBar == nil, chart.average > 0 {
                 RuleMark(y: .value("Average", perBar(chart.average)))

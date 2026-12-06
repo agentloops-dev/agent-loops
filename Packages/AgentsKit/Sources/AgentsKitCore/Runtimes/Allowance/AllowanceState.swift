@@ -10,7 +10,7 @@ public struct AllowanceState: Codable, Hashable, Sendable {
     public var entryID: UUID
     public var status: Status
     /// When it last became available, rate limited or out: the time the words show
-    /// ("Out since …"). An out marked out again keeps its first time (#334).
+    /// ("Out for …"). An out marked out again keeps its first time (#334).
     public var since: Date
     /// When anything last changed the status, a re-mark while it stays out included: the
     /// freshness stamp. The newer shared word wins by it, a check's result is dropped

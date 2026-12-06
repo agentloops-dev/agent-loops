@@ -140,7 +140,7 @@ struct TurnView: View, Equatable {
                 if detail.showsSteps, stepCount != 0 {
                     if waiting, fetchFailed {
                         RecordLine(detail: "These steps did not load.",
-                                   action: StripButton(title: "Try Again") { Task { await fetch() } })
+                                   action: StripButton(title: "Retry") { Task { await fetch() } })
                     } else if waiting {
                         ProgressView().controlSize(.small)
                     } else {
@@ -1088,8 +1088,13 @@ private struct StateLine: View {
         RecordLine(head: text, tone: isFailure ? .failure : .plain)
     }
 
+    /// A crash, and a cost or allowance limit that stopped the work: the design system says a
+    /// limit that stopped the work is a failure (#8618).
     private var isFailure: Bool {
-        reason == .processDied || reason == .daemonGone
+        switch reason {
+        case .processDied, .daemonGone, .allowanceSpent, .costLimit: true
+        default: false
+        }
     }
 
     private var text: String {
@@ -1097,7 +1102,7 @@ private struct StateLine: View {
         case .running: return "Working"
         case .starting: return AgentState.startingLabel
         case .queued: return HelperLimit.queuedLabel(position: nil)
-        case .waitingOnUser: return "Waiting on you"
+        case .waitingOnUser: return "Needs you"
         // Never "Complete": that word is now reserved for an agent that said `done`
         // itself, and a turn handing itself back says nothing about the work (FR-012).
         case .finished: return "Finished"

@@ -131,7 +131,7 @@ public extension StatusShape {
         switch state {
         case .running: return tool.map(runningLabel) ?? "Working"
         case .starting: return AgentState.startingLabel
-        case .waitingOnUser: return "Waiting on you"
+        case .waitingOnUser: return "Needs you"
         case .finished: return "Finished"
         case .stopped: return ending ?? "Stopped"
         case .archived: return "Archived"

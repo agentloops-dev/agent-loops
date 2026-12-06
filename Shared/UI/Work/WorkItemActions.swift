@@ -191,7 +191,7 @@ struct WorkMergeBox: View {
                     }
                     .disabled(busy != nil)
                     #if os(iOS)
-                    .buttonStyle(.bordered)
+                    .buttonStyle(.paper)
                     #endif
                     if asking, let head = detail.head { requestField(head) }
                 }
@@ -255,7 +255,7 @@ struct WorkMergeBox: View {
                 if busy != nil { ProgressView().controlSize(.small) }
             }
             .disabled(busy != nil)
-            .buttonStyle(.bordered)
+            .buttonStyle(.paper)
             .controlSize(.large)
             if asking, let head = detail.head { requestField(head) }
         }
@@ -378,7 +378,7 @@ struct WorkMergeBox: View {
             .accessibilityLabel("More ways to merge")
             .disabled(methods.count < 2 && waits)
         }
-        .buttonStyle(.borderedProminent)
+        .buttonStyle(.paperProminent)
         .tint(waits ? Paper.accent : WorkLook.Glyph.prOpen.tone.color)
         .fixedSize(horizontal: !full, vertical: true)
     }
@@ -486,7 +486,7 @@ struct WorkFilesChanged: View {
             Button { showFiles() } label: {
                 Label(WorkLook.filesChanged(detail.filesChanged), icon: "doc.on.doc")
             }
-            .buttonStyle(.bordered)
+            .buttonStyle(.paper)
             .help("The pull request's files changed")
         }
     }
@@ -743,7 +743,7 @@ private struct WorkLogSheet: View {
             HStack {
                 Text(log.title).appText(.reading).fontWeight(.semibold)
                 Spacer()
-                Button("Done") { dismiss() }.keyboardShortcut(.defaultAction)
+                Button("Done") { dismiss() }.keyboardShortcut(.defaultAction).buttonStyle(.paperProminent)
             }
             ScrollView {
                 Text(log.text)
@@ -799,7 +799,7 @@ struct WorkChecksPage: View {
                         }
                         .frame(maxWidth: .infinity)
                     }
-                    .buttonStyle(.bordered)
+                    .buttonStyle(.paper)
                     .controlSize(.large)
                     .disabled(busy != nil)
                 }

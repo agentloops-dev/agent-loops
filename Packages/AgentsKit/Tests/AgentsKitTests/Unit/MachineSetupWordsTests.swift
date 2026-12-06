@@ -163,7 +163,7 @@ struct MachineSetupWordsTests {
 
     /// #7159: the root command sheet's words, and what its calls answer.
     @Test func rootByHand() throws {
-        #expect(MachineSetupWords.rootFailedAdvice("dev-3").contains("Or copy a command that you run as root there, then press Try Again."))
+        #expect(MachineSetupWords.rootFailedAdvice("dev-3").contains("Or copy a command that you run as root there, then press Retry."))
         #expect(MachineSetupWords.rootCommandLead("nas", failed: false).hasPrefix("No provider makes nas, so Agent Loops can’t be root there."))
         #expect(MachineSetupWords.rootCommandLead("dev-3", failed: true) == "Run this as root, or with sudo, on dev-3:")
         #expect(MachineSetupWords.rootSudoWarning("nas").contains("agents there can become root"))

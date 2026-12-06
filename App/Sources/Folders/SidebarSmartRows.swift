@@ -174,6 +174,9 @@ private struct RequestListRow: View {
             RequestRowLabel(request: request, place: place)
                 .help(request.line(asker: nil))
                 .modifier(SecretUseAnswers(request: request))
+                // No session to open, so no tag: VoiceOver answers it with the menu's
+                // actions, which a pointer reaches by its menu and swipes (#8620).
+                .accessibilityActions { SecretUseMenu(request: request) }
                 .contextMenu {
                     SecretUseMenu(request: request)
                     Divider()
@@ -349,7 +352,7 @@ private struct ReviewPullListRow: View {
             .onTapGesture(perform: open)
             .swipeActions(edge: .trailing) {
                 SwipeAction("Dismiss", systemImage: "xmark") { await dismissNow() }
-                    .tint(.gray)
+                    .tint(Paper.edge)
             }
             .contextMenu {
                 Button("Open Pull Request", action: open)

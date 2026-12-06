@@ -55,7 +55,7 @@ private struct PluginRow: View {
             Image(icon: plugin.awaitingApproval == nil ? "puzzlepiece.extension" : "hand.raised")
                 .appText(.reading)
                 .foregroundStyle((plugin.awaitingApproval == nil ? StateTint.none : .attention).style(or: .secondary))
-                .accessibilityLabel(plugin.awaitingApproval == nil ? "Approved" : "Waiting for your OK")
+                .accessibilityLabel(plugin.awaitingApproval == nil ? "Approved" : "Needs you")
                 .padding(.top, 1)
 
             VStack(alignment: .leading, spacing: 3) {

@@ -98,15 +98,11 @@ struct DashboardView: View {
 
     @ViewBuilder
     private var empty: some View {
-        VStack(alignment: .leading, spacing: 10) {
-            Text("Nothing is being worked on").appText(.reading)
-            Text("The sessions on this Mac show here, one row for each issue or pull request they work on.")
-                .appText(.supporting).foregroundStyle(Paper.secondary)
+        ContentUnavailableView("Nothing is being worked on", icon: "rectangle.grid.2x2",
+                               description: Text("The sessions on this Mac show here, one row for each issue or pull request they work on.")) {
             if model.selectedFolderKey != nil {
-                Button("New Session") {
-                    model.composing = true
-                }
-                .buttonStyle(.paperProminent)
+                Button("New session") { model.composing = true }
+                    .buttonStyle(.paperProminent)
             }
         }
         .padding(.top, 40)
@@ -256,7 +252,7 @@ struct DashboardMark: View {
             case .queued: Image(icon: "list.number").foregroundStyle(Paper.accent)
             case .paused: Image(icon: "pause.circle").foregroundStyle(Paper.accent)
             case .failed: Image(icon: "xmark.circle").foregroundStyle(StateTint.failure.style(or: .secondary))
-            case .done: Image(icon: "checkmark").foregroundStyle(Paper.accent)
+            case .done: Image(icon: "checkmark").foregroundStyle(StateTint.vouched.style(or: .secondary))
             }
         }
         .frame(width: 16 * scale, height: 16 * scale)

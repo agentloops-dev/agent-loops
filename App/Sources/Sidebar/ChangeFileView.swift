@@ -93,7 +93,7 @@ struct ChangeFileView: View {
     private func fetchWhole() async {
         do {
             whole = try await model.changeDetail(for: agent.id, path: selection.path, whole: true).whole
-            wholeProblem = whole == nil ? "The whole file can't be shown." : nil
+            wholeProblem = whole == nil ? "The whole file cannot be shown." : nil
             wholeRows = whole.map { WholeRows($0, path: selection.path) }
         } catch {
             if whole == nil { wholeProblem = "The whole file could not be read." }
@@ -103,7 +103,7 @@ struct ChangeFileView: View {
     /// FR-007: the reported edits are not the whole story, and the file says so.
     private var beyondReported: some View {
         HStack(alignment: .firstTextBaseline, spacing: 6) {
-            Text("This file has changed since the agent's last edit, in ways it didn't report.")
+            Text("This file has changed since the agent's last edit, in ways it did not report.")
                 .appText(.fine)
                 .foregroundStyle(.secondary)
                 .fixedSize(horizontal: false, vertical: true)
@@ -191,6 +191,7 @@ struct ChangeFileView: View {
                 Image(icon: "chevron.up")
             }
             .help("Previous change")
+            .accessibilityLabel("Previous change")
             .disabled(current == nil || current == 0)
             Button {
                 go(to: current.map { stops[min($0 + 1, stops.count - 1)] } ?? stops[0])
@@ -198,6 +199,7 @@ struct ChangeFileView: View {
                 Image(icon: "chevron.down")
             }
             .help("Next change")
+            .accessibilityLabel("Next change")
             .disabled(current == stops.count - 1)
         }
         .buttonStyle(.borderless)
@@ -219,6 +221,7 @@ struct ChangeFileView: View {
             }
             .buttonStyle(.borderless)
             .help("All changed files")
+            .accessibilityLabel("All changed files")
 
             VStack(alignment: .leading, spacing: 1) {
                 HStack(alignment: .firstTextBaseline, spacing: 6) {

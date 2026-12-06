@@ -70,7 +70,7 @@ extension AppModel {
     func sendSetup(_ host: MachineRef, script: DaemonAPI.SetupScript) async -> String? {
         guard let hash = script.hash, let size = script.size,
               let content = try? JSONEncoder().encode(DaemonAPI.SetupScriptApproval(hash: hash, size: size)) else {
-            return "setup.sh can’t be read on \(hosts.label(.mac)) now."
+            return "setup.sh cannot be read on \(hosts.label(.mac)) now."
         }
         guard let approval = lock.signRecord(kind: "setup.script", subject: "setup", scope: "m:" + host.rawValue,
                                              seq: script.nextSeq, content: content) else {
@@ -99,7 +99,7 @@ extension AppModel {
             return .refused(error.message)
         } catch {
             // Not a wait: this Mac's daemon did not answer at all (#7547).
-            return .refused("\(hosts.label(.mac)) can’t be asked now: \(error.localizedDescription)")
+            return .refused("\(hosts.label(.mac)) cannot be asked now: \(error.localizedDescription)")
         }
     }
 
@@ -110,7 +110,7 @@ extension AppModel {
         for script in scripts {
             guard let hash = script.hash, let size = script.size,
                   let content = try? JSONEncoder().encode(DaemonAPI.SetupScriptApproval(hash: hash, size: size)) else {
-                return "\(script.file) can’t be read on \(hosts.label(.mac)) now."
+                return "\(script.file) cannot be read on \(hosts.label(.mac)) now."
             }
             guard let approval = lock.signRecord(kind: "setup.script", subject: script.name, scope: scope,
                                                  seq: script.nextSeq, content: content) else {
@@ -125,7 +125,7 @@ extension AppModel {
                     ? "\(script.file) changed again while you read it. Cancel, and look at it again."
                     : error.message
             } catch {
-                return "\(hosts.label(.mac)) can’t keep the approval now: \(error.localizedDescription)"
+                return "\(hosts.label(.mac)) cannot keep the approval now: \(error.localizedDescription)"
             }
         }
         return nil
@@ -149,7 +149,7 @@ extension AppModel {
                                      do { return .success(try await self.readSetupScripts().scripts) } catch let error as JSONRPCError {
                                          return .failure(NewMachineRefusal(error.message))
                                      } catch {
-                                         return .failure(NewMachineRefusal("\(self.hosts.label(.mac))’s scripts can’t be read now."))
+                                         return .failure(NewMachineRefusal("\(self.hosts.label(.mac))’s scripts cannot be read now."))
                                      }
                                  },
                                  approve: { [weak self] scripts in
@@ -173,7 +173,7 @@ extension AppModel {
         } catch let error as JSONRPCError {
             show(problem: error.message)
         } catch {
-            show(problem: "\(hosts.label(host)) can’t be asked now: \(error.localizedDescription)")
+            show(problem: "\(hosts.label(host)) cannot be asked now: \(error.localizedDescription)")
         }
     }
 
@@ -204,7 +204,7 @@ extension AppModel {
         } catch let error as JSONRPCError {
             return error.message
         } catch {
-            return "\(sender) is offline, so its scripts can’t be read now."
+            return "\(sender) is offline, so its scripts cannot be read now."
         }
         guard let folder = scripts.folder else { return "\(sender) has no home folder for scripts." }
         if scripts.script(name)?.present != true,
@@ -232,7 +232,7 @@ extension AppModel {
         } catch CocoaError.fileWriteFileExists {
             return "\(name).sh is there already."
         } catch {
-            return "\(name).sh can’t be written: \(error.localizedDescription)"
+            return "\(name).sh cannot be written: \(error.localizedDescription)"
         }
     }
 }

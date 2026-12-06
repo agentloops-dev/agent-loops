@@ -44,14 +44,14 @@ struct PairClientSheet: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 16) {
-            Text("Pair a Client").appText(.title)
+            Text("Pair a client").appText(.title)
             Picker("Client", selection: $kind) {
                 ForEach(Kind.allCases) { Text($0.label).tag($0) }
             }
             .pickerStyle(.segmented)
             .labelsHidden()
             if let paired {
-                Label(kind == .device ? "\(paired.name) is paired" : "\(paired.name) joined with this code. It can’t be used again.",
+                Label(kind == .device ? "\(paired.name) is paired" : "\(paired.name) joined with this code. It cannot be used again.",
                       icon: "checkmark.circle")
                     .appText(.reading)
                     .fixedSize(horizontal: false, vertical: true)
@@ -85,7 +85,7 @@ struct PairClientSheet: View {
             let code = await control.startCode(forHost: false, browser: kind == .browser)
             guard !Task.isCancelled else { return }
             shown = code
-            if code == nil { problem = control.problem ?? "Couldn't make a pairing code." }
+            if code == nil { problem = control.problem ?? "Could not make a pairing code." }
         }
         .onDisappear { Task { await control.stopCodes() } }
     }
@@ -93,7 +93,7 @@ struct PairClientSheet: View {
     /// An iPhone or iPad: a QR code to scan with Agent Loops.
     private func scan(_ shown: DaemonAPI.ControlCodeShown) -> some View {
         VStack(spacing: 16) {
-            Text("Open Agent Loops on your iPhone or iPad and scan this code.")
+            Text("Open Dragon Rider on your iPhone or iPad and scan this code.")
                 .multilineTextAlignment(.center)
                 .foregroundStyle(.secondary)
                 // Wrapped, not cut short: this is the instruction.
@@ -140,7 +140,7 @@ struct PairClientSheet: View {
             return "Turn on Serve Dragon Rider to browsers on this Mac in Settings ▸ Control plane first."
         }
         let here = web.served ? "On this Mac, open \(web.address) and paste it in."
-            : "\(web.summary) Press Try Again beside Serve Dragon Rider to browsers on this Mac in Settings ▸ Control plane, then open \(web.address) on this Mac and paste it in."
+            : "\(web.summary) Press Retry beside Serve Dragon Rider to browsers on this Mac in Settings ▸ Control plane, then open \(web.address) on this Mac and paste it in."
         guard let anywhere else { return here }
         return "In any browser, open \(anywhere) and paste it in. \(here)"
     }

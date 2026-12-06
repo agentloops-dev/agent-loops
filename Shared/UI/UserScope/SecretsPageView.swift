@@ -33,6 +33,8 @@ struct SecretsPageView<Source: LocalSecretsSource>: View {
     @State private var sessions: SessionSecrets?
     @State private var local: LocalSecrets?
     @State private var problem: String?
+    @State private var readProblems: [String] = []
+    @State private var reading = true
     @State private var adding: Adding?
     @State private var replacing: DaemonAPI.UserSecretRow?
     @State private var removing: SecretsPage.Item?
@@ -161,10 +163,14 @@ struct SecretsPageView<Source: LocalSecretsSource>: View {
     private func list(_ items: [SecretsPage.Item]) -> some View {
         let groups = SecretsPage.groups(items, search: search, chip: chip, project: project, sort: sort)
         return List(selection: $selection) {
-            if let problem = problem ?? state.problem {
-                Text(problem).appText(.supporting).tinted(.failure)
-                    .fixedSize(horizontal: false, vertical: true)
+            let failures = Set([state.problem].compactMap { $0 } + readProblems).sorted()
+            if !failures.isEmpty {
+                PaneBanner(tone: .failure, "Could not read secrets.", detail: failures.joined(separator: "\n")) {
+                    Button("Retry") { Task { await reload() } }
+                        .disabled(reading)
+                }
             }
+            if let problem { PaneBanner(tone: .failure, problem) }
             if let left = state.left {
                 VStack(alignment: .leading, spacing: 4) {
                     Text(UserScopeWords.secretsLeft(left)).appText(.supporting).tinted(.warning)
@@ -184,7 +190,11 @@ struct SecretsPageView<Source: LocalSecretsSource>: View {
                     .fixedSize(horizontal: false, vertical: true)
             }
             if groups.isEmpty {
-                emptyList(items)
+                if reading {
+                    WorkPlaceholderRows()
+                } else if failures.isEmpty {
+                    emptyList(items)
+                }
             }
             ForEach(groups) { group in
                 Section {
@@ -204,12 +214,10 @@ struct SecretsPageView<Source: LocalSecretsSource>: View {
 
     @ViewBuilder private func emptyList(_ items: [SecretsPage.Item]) -> some View {
         if items.isEmpty {
-            Text(SecretsPage.none).appText(.supporting).foregroundStyle(.secondary)
-                .fixedSize(horizontal: false, vertical: true)
+            ContentUnavailableView(SecretsPage.none, icon: "key")
                 .selectionDisabled()
         } else if !search.isEmpty {
-            VStack(alignment: .leading, spacing: 6) {
-                Text(SecretsPage.noMatch(search)).appText(.supporting).foregroundStyle(.secondary)
+            ContentUnavailableView(SecretsPage.noMatch(search), icon: "magnifyingglass") {
                 Button(SecretsPage.clearSearch) { search = "" }
             }
             .selectionDisabled()
@@ -306,7 +314,7 @@ struct SecretsPageView<Source: LocalSecretsSource>: View {
                             remove: { removing = item },
                             setAsk: { on in await setAsk(item, on) },
                             save: { value, ask, description in
-                                guard let row else { return "This secret is gone." }
+                                guard let row else { return "This secret no longer exists." }
                                 return await state.setSecret(row.name, value: value, kind: row.kind, replacing: row,
                                                              askBeforeUse: ask, description: description, on: control)
                             })
@@ -372,15 +380,26 @@ struct SecretsPageView<Source: LocalSecretsSource>: View {
     // MARK: Changes
 
     private func reload() async {
+        reading = true
+        defer { if !Task.isCancelled { reading = false } }
         await state.load(control)
-        sessions = await source.sessionSecrets()
+        guard !Task.isCancelled else { return }
+        var problems: [String] = []
         do {
-            local = try await source.localSecrets()
+            let loaded = try await source.sessionSecrets()
+            guard !Task.isCancelled else { return }
+            sessions = loaded
         } catch {
-            // An empty list would hide what agents here still use (#6335): say why instead.
-            local = nil
-            problem = LocalSecretWords.didNotLoad(UserScopeWords.refusal(error))
+            problems.append(UserScopeWords.refusal(error))
         }
+        do {
+            let loaded = try await source.localSecrets()
+            guard !Task.isCancelled else { return }
+            local = loaded
+        } catch {
+            problems.append(LocalSecretWords.didNotLoad(UserScopeWords.refusal(error)))
+        }
+        if !Task.isCancelled { readProblems = problems }
     }
 
     /// Whether Remove is offered: one of Yours and a session's always; one on a machine when its host takes it out (#6335).
@@ -543,6 +562,9 @@ private struct SecretDetail: View {
                         }))
                         .labelsHidden()
                         .toggleStyle(.switch)
+                        #if os(macOS)
+                        .accessibilityLabel(AskBeforeUseWords.toggle)
+                        #endif
                         .disabled(control == nil && item.place == .yours)
                         Text(AskBeforeUseWords.hint(item.asksBeforeUse)).appText(.fine).foregroundStyle(.secondary)
                             .fixedSize(horizontal: false, vertical: true)
@@ -599,7 +621,7 @@ private struct SecretDetail: View {
             Text(SecretsPage.editNote).appText(.fine).foregroundStyle(.secondary)
                 .fixedSize(horizontal: false, vertical: true)
             HStack {
-                Button("Cancel", role: .cancel) { edit(false) }
+                Button("Cancel", role: .cancel) { edit(false) }.buttonStyle(.paper)
                 Spacer()
                 Button("Save") {
                     Task {
@@ -614,6 +636,7 @@ private struct SecretDetail: View {
                 }
                 .keyboardShortcut(.defaultAction)
                 .disabled(saving || value.isEmpty)
+                .buttonStyle(.paperProminent)
             }
         }
         .onDisappear { value = "" }

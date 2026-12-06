@@ -17,6 +17,8 @@ final class DocsListState {
     var query = ""
     var results: [DocsList.Result]?
     var searching = false
+    var searchProblems: [String] = []
+    var searchAttempts = 0
     var asked = 0
     /// A read of the list runs, and when the last one that worked ended (#7095): the footer says Loading… and how old
     /// the list is.
@@ -36,7 +38,6 @@ final class DocsListState {
     /// mostPages, as the web page reads them.
     func load(model: AppModel) async {
         let asked = asked
-        lists = nil
         reading = true
         var read: [DocsList.HostDocs] = []
         var failed = false
@@ -62,12 +63,17 @@ final class DocsListState {
                 }
             } catch {
                 failed = true
-                read = [.init(host: MachineRef(rawValue: ""), name: "Control plane", problem: error.localizedDescription)]
+                read = (read.isEmpty ? lists ?? [] : read).filter { !$0.host.rawValue.isEmpty }
+                read.append(.init(host: MachineRef(rawValue: ""), name: "Control plane", problem: model.describe(error)))
             }
+        } else {
+            failed = true
+            read = (lists ?? []).filter { !$0.host.rawValue.isEmpty }
+            read.append(.init(host: MachineRef(rawValue: ""), name: "Control plane", problem: "The control plane cannot be reached."))
         }
         await readProjectNames(model: model)
         // A newer Refresh wins.
-        guard asked == self.asked else { return }
+        guard asked == self.asked, !Task.isCancelled else { return }
         lists = read
         reading = false
         // A read that failed is no newer than the one before.
@@ -103,6 +109,7 @@ final class DocsListState {
 
     func search(model: AppModel) async {
         let words = query.trimmingCharacters(in: .whitespacesAndNewlines)
+        searchProblems = []
         guard !words.isEmpty else { results = nil; searching = false; return }
         searching = true
         // The typing rests first; a newer search cancels this one.
@@ -113,17 +120,24 @@ final class DocsListState {
         let row = rows.first { $0.key == only }
         let shown = rows.filter { (only.isEmpty || $0.key == only) && (inProject.isEmpty || $0.project?.id == inProject) }
         var got: [(host: MachineRef, results: [DaemonAPI.DocsSearchResult])] = []
+        var problems: [String] = []
         for machine in model.docsMachines {
             let sources = row.map { DocsList.searchSources($0, on: machine.id) }
             if sources?.isEmpty == true { continue }
-            let found = try? await model.docs(DaemonAPI.Method.docsSearch,
-                                              DaemonAPI.DocsSearchRequest(query: words, sources: sources, limit: 50),
-                                              returning: DaemonAPI.DocsSearch.self, on: machine.id)
-            got.append((machine.id, found?.results ?? []))
+            do {
+                let found = try await model.docs(DaemonAPI.Method.docsSearch,
+                                                 DaemonAPI.DocsSearchRequest(query: words, sources: sources, limit: 50),
+                                                 returning: DaemonAPI.DocsSearch.self, on: machine.id)
+                got.append((machine.id, found.results))
+            } catch {
+                guard !Task.isCancelled else { return }
+                problems.append("\(machine.name): \(model.describe(error))")
+            }
         }
         guard !Task.isCancelled else { return }
         for list in got { for r in list.results where listedOn[r.doc.ref] == nil { listedOn[r.doc.ref] = list.host } }
         results = DocsList.results(DocsList.merged(got), in: shown)
+        searchProblems = problems
         searching = false
     }
 }
@@ -171,7 +185,7 @@ struct DocsListPane: View {
             }
         }
         .task(id: list.ask) { await list.load(model: model) }
-        .task(id: [list.query, list.only, list.inProject]) { await list.search(model: model) }
+        .task(id: [list.query, list.only, list.inProject, String(list.searchAttempts)]) { await list.search(model: model) }
     }
 
     private var filters: some View {
@@ -219,15 +233,19 @@ struct DocsListPane: View {
                                          project: list.inProject)
             List {
                 ForEach(lists.compactMap { l in l.problem.map { "\(l.name): \($0)" } }, id: \.self) { line in
-                    Label(line, icon: "exclamationmark.triangle").foregroundStyle(.secondary)
+                    PaneBanner(tone: .failure, line) {
+                        Button("Retry") { list.asked += 1 }
+                    }
                 }
-                if groups.isEmpty {
+                if groups.isEmpty, !lists.contains(where: { $0.problem != nil }) {
                     Text(DocsList.noDocs).foregroundStyle(.secondary)
                 }
                 ForEach(groups) { group in
                     Section {
                         if group.row.source.kind == .folder, let problem = DocsList.problem(group.row.source) {
-                            Text(problem).foregroundStyle(.secondary)
+                            PaneBanner(tone: .failure, problem) {
+                                Button("Retry") { list.asked += 1 }
+                            }
                         } else if group.row.source.state == .read, group.shelves.isEmpty {
                             Text("No docs.").appText(.fine).foregroundStyle(.secondary)
                         }
@@ -252,7 +270,7 @@ struct DocsListPane: View {
             }
             .listStyle(.inset)
         } else {
-            ProgressView().frame(maxWidth: .infinity, maxHeight: .infinity)
+            List { WorkPlaceholderRows() }.listStyle(.inset).disabled(true)
         }
     }
 
@@ -281,9 +299,15 @@ struct DocsListPane: View {
 
     @ViewBuilder
     private var results: some View {
-        if let results = list.results, !results.isEmpty {
+        let matches = list.results ?? []
+        if !matches.isEmpty || !list.searchProblems.isEmpty {
             List {
-                ForEach(results) { found in
+                if !list.searchProblems.isEmpty {
+                    PaneBanner(tone: .failure, "Could not search docs.", detail: list.searchProblems.joined(separator: "\n")) {
+                        Button("Retry") { list.searchAttempts += 1 }
+                    }
+                }
+                ForEach(matches) { found in
                     // Give each match its own list row so its menu uses the match's line.
                     Group {
                         Button { open(DocsPlace(ref: found.result.doc.ref)) } label: {
@@ -319,8 +343,10 @@ struct DocsListPane: View {
                 }
             }
             .listStyle(.inset)
+        } else if list.searching || list.results == nil {
+            List { WorkPlaceholderRows() }.listStyle(.inset).disabled(true)
         } else {
-            message(list.searching || list.results == nil ? "Searching…" : DocsList.noResults)
+            message(DocsList.noResults)
         }
     }
 
@@ -387,6 +413,12 @@ struct DocPage: View {
         VStack(alignment: .leading, spacing: 0) {
             header.padding(.horizontal, 16).padding(.vertical, 10)
             Divider()
+            if let problem {
+                PaneBanner(tone: .failure, "Could not read this document.", detail: problem) {
+                    Button("Retry") { asked += 1 }
+                }
+                .paneBannerInset()
+            }
             if let reading {
                 if reading.reading.from > 1 || reading.reading.next != nil {
                     Text("Showing lines \(reading.reading.from)–\(reading.reading.to) of \(reading.reading.lines).")
@@ -397,16 +429,15 @@ struct DocPage: View {
                 }
                 LivePage(text: reading.reading.text, url: pageURL(reading.reading.doc), line: match)
                     .environment(\.pageActions, pageActions(reading.reading.doc, on: reading.host))
-            } else if let problem {
-                Text(problem).foregroundStyle(.secondary).padding(16)
-                Spacer()
+            } else if problem == nil {
+                ProgressView("Loading…").frame(maxWidth: .infinity, maxHeight: .infinity)
             } else {
-                ProgressView().frame(maxWidth: .infinity, maxHeight: .infinity)
+                Spacer()
             }
             // A folder doc whose last read worked is seconds old, and says nothing.
             if !follows || problem != nil {
-                WorkPageBar(state: WorkLook.pageFooterState(drawn: reading != nil, reading: fetching, fromDevice: false,
-                                                            lines: problem.map { [$0] } ?? []),
+                WorkPageBar(state: WorkLook.pageFooterState(drawn: reading != nil, reading: fetching && reading != nil, fromDevice: false,
+                                                            lines: []),
                             count: nil, read: readAt) { asked += 1 }
             }
         }

@@ -64,7 +64,7 @@ private struct HostMenu: View {
             app.bringMainWindowForward(opening: openWindow)
         }
         if host.settings.role == .runHere {
-            Button("Pair a Phone or iPad…") {
+            Button("Pair a phone or iPad…") {
                 app.settingsPaneAsked = .clients
                 app.pairDeviceAsked = true
                 showSettings()

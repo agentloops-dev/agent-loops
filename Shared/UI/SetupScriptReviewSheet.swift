@@ -22,13 +22,13 @@ struct ScriptDiffView: View {
             .padding(8)
         }
         .frame(minHeight: 80, maxHeight: 280)
-        .background(.quaternary.opacity(0.5), in: RoundedRectangle(cornerRadius: Paper.Radius.control))
+        .background(Paper.well, in: RoundedRectangle(cornerRadius: Paper.Radius.control))
     }
 
     static func tint(_ mark: Character) -> Color {
         switch mark {
-        case "+": StateTint.vouched.color?.opacity(0.15) ?? .clear
-        case "-": StateTint.failure.color?.opacity(0.15) ?? .clear
+        case "+": Paper.diffAddedWash
+        case "-": Paper.diffRemovedWash
         default: .clear
         }
     }
@@ -73,7 +73,7 @@ struct SetupScriptReviewSheet: View {
                 }
                 .padding(10)
                 .frame(maxWidth: .infinity, alignment: .leading)
-                .overlay(RoundedRectangle(cornerRadius: Paper.Radius.control).stroke(StateTint.failure.color?.opacity(0.4) ?? .secondary))
+                .overlay(RoundedRectangle(cornerRadius: Paper.Radius.control).stroke(Paper.lineFailure))
             }
             ForEach(scripts) { script in
                 VStack(alignment: .leading, spacing: 6) {
@@ -90,9 +90,9 @@ struct SetupScriptReviewSheet: View {
             HStack {
                 Spacer()
                 if working { ProgressView().controlSize(.small) }
-                Button("Cancel", role: .cancel) { dismiss() }.keyboardShortcut(.cancelAction)
+                Button("Cancel", role: .cancel) { dismiss() }.keyboardShortcut(.cancelAction).buttonStyle(.paper)
                 if tokenAt == nil {
-                    Button(action) { press() }.keyboardShortcut(.defaultAction).disabled(working)
+                    Button(action) { press() }.keyboardShortcut(.defaultAction).disabled(working).buttonStyle(.paperProminent)
                 } else {
                     // A token is not refused, but Return does not approve it.
                     Button("\(action) Anyway") { press() }.disabled(working)

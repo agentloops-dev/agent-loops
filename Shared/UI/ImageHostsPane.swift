@@ -48,7 +48,7 @@ struct ImageHostsPane<Picker: View>: View {
             }
             .task(id: machine) { await load(machine) }
         } else {
-            Text("No machine keeps image hosts yet. Update Agent Loops on a machine to see them.")
+            Text("No machine keeps image hosts yet. Update Dragon Rider on a machine to see them.")
                 .foregroundStyle(.secondary)
                 .padding(20)
                 .frame(maxWidth: .infinity, alignment: .leading)
@@ -116,12 +116,8 @@ struct ImageHostsPane<Picker: View>: View {
     }
 
     private var empty: some View {
-        VStack(spacing: 3) {
-            Text(ImageHostsWords.none).fontWeight(.semibold)
-            Text(ImageHostsWords.noneDetail).foregroundStyle(.secondary).multilineTextAlignment(.center)
-        }
-        .frame(maxWidth: .infinity)
-        .padding(.vertical, 14)
+        ContentUnavailableView(ImageHostsWords.none, icon: ImageHostsWords.symbol,
+                               description: Text(ImageHostsWords.noneDetail))
     }
 
     private func row(_ host: DaemonAPI.ImageHost, _ list: ImageHostsList, _ machine: ImageHostsMachine) -> some View {

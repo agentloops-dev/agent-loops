@@ -115,7 +115,7 @@ struct MachineProcessesSection: View {
         } catch let error as JSONRPCError {
             failure = error.message
         } catch {
-            failure = "\(hostName) can’t be asked now: \(error.localizedDescription)"
+            failure = "\(hostName) cannot be asked now: \(error.localizedDescription)"
         }
     }
 }
@@ -144,6 +144,7 @@ struct MachineProcessesSheet: View {
             Button("Done") { dismiss() }
                 .keyboardShortcut(.defaultAction)
                 .padding()
+                .buttonStyle(.paperProminent)
         }
         .frame(width: 560, height: 560)
     }

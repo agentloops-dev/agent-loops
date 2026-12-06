@@ -314,7 +314,7 @@ struct FilesPane: View {
                                 Text(words)
                                     .appText(.fine)
                                     .foregroundStyle(.secondary)
-                                Button("Try Again") { reloadListing(of: folder) }
+                                Button("Retry") { reloadListing(of: folder) }
                                     .appText(.fine)
                                     .buttonStyle(.link)
                             }
@@ -668,20 +668,12 @@ private struct Gone: View {
     var retry: (() -> Void)?
 
     var body: some View {
-        VStack(spacing: 6) {
-            Image(icon: "questionmark.folder")
-                .appText(.title)
-                .foregroundStyle(.tertiary)
-            Text(message)
-                .appText(.supporting)
-                .foregroundStyle(.secondary)
-                .multilineTextAlignment(.center)
+        ContentUnavailableView(message, icon: "questionmark.folder") {
             if let retry {
-                Button("Try Again", action: retry)
+                Button("Retry", action: retry)
                     .padding(.top, 4)
             }
         }
-        .padding(20)
         .frame(maxWidth: .infinity, maxHeight: .infinity)
     }
 }

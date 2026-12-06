@@ -24,6 +24,7 @@ struct BackupsSection: View {
 
     @State private var confirming: DaemonAPI.Backup?
     @State private var said: String?
+    @State private var problem: String?
 
     var body: some View {
         Section {
@@ -82,9 +83,10 @@ struct BackupsSection: View {
             }
         } footer: {
             VStack(alignment: .leading, spacing: 4) {
-                if let error = said ?? state.lastError {
-                    Text(error)
+                if let problem = problem ?? state.lastError {
+                    PaneBanner(tone: .failure, problem)
                 }
+                if let said { Text(said) }
                 if let words = Self.sameDiskWords(state, choosesHere: chooseFolder != nil) {
                     Text(words).foregroundStyle(StateTint.warning.style(or: .secondary))
                 }
@@ -118,10 +120,11 @@ struct BackupsSection: View {
     private func run(_ work: @escaping () async throws -> Void) {
         Task {
             said = nil
+            problem = nil
             do { try await work() } catch let error as JSONRPCError {
-                said = error.message
+                problem = error.message
             } catch {
-                said = "That did not work: \(error.localizedDescription)"
+                problem = "That did not work: \(error.localizedDescription)"
             }
         }
     }

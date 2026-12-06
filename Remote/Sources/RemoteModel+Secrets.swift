@@ -8,8 +8,12 @@ import UIKit
 extension RemoteModel {
     // MARK: Secrets for one session (#3548, #4032), on the Mac's host
 
-    func sessionSecrets() async -> SessionSecrets? {
-        try? await client.call(DaemonAPI.Method.secretsSessionList, DaemonAPI.Empty(), returning: SessionSecrets.self)
+    func sessionSecrets() async throws -> SessionSecrets? {
+        do {
+            return try await client.call(DaemonAPI.Method.secretsSessionList, DaemonAPI.Empty(), returning: SessionSecrets.self)
+        } catch let error as JSONRPCError where error.code == JSONRPCError.methodNotFound {
+            return nil
+        }
     }
 
     func setSessionSecret(_ request: SessionSecretSetRequest) async -> Result<SessionSecrets, Error> {
@@ -27,7 +31,7 @@ extension RemoteModel {
             _ = try await client.call(DaemonAPI.Method.secretsSetNeedsApproval,
                                       SecretNeedsApprovalRequest(name: secret.name, agentID: secret.agentID, needsApproval: on),
                                       returning: DaemonAPI.Empty.self)
-            return .success(await sessionSecrets())
+            return .success(try await sessionSecrets())
         } catch {
             return .failure(error)
         }

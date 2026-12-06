@@ -142,7 +142,10 @@ struct AddMCPByHandPane: View {
                         } else {
                             TextField("value", text: $row.value).textFieldStyle(.roundedBorder)
                         }
-                        Toggle("Secret", isOn: $row.secret).toggleStyle(.checkbox).appText(.fine)
+                        Toggle("Secret", isOn: $row.secret)
+                            .toggleStyle(.switch)
+                            .accessibilityLabel("Secret")
+                            .appText(.fine)
                         Button {
                             rows.wrappedValue.removeAll { $0.id == row.id }
                         } label: {

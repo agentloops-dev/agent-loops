@@ -63,10 +63,11 @@ struct WorkLineageGraph: View {
                     ProgressView().controlSize(.small).accessibilityLabel("Reading links")
                 }
                 Spacer()
-                Button("Close") { dismiss() }.keyboardShortcut(.cancelAction)
+                Button("Close") { dismiss() }.keyboardShortcut(.cancelAction).buttonStyle(.paper)
                 Button("Inspect", action: inspect)
                     .keyboardShortcut(.defaultAction)
                     .disabled(reading || machine.wrappedValue == nil || reference.trimmingCharacters(in: .whitespaces).isEmpty)
+                    .buttonStyle(.paperProminent)
             }
         }
         .onChange(of: reference) { clearResult() }

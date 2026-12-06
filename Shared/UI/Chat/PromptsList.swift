@@ -121,7 +121,7 @@ struct PromptsList: View {
     /// The prompts before the page are not in hand: said, with the way to bring them.
     private var earlierRow: some View {
         HStack {
-            Text("Earlier prompts aren't loaded")
+            Text("Earlier prompts are not loaded")
                 .foregroundStyle(.secondary)
             Spacer(minLength: 8)
             if isLoadingEarlier {

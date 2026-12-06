@@ -17,7 +17,7 @@ enum HelperLimitWords {
     static let helpersNote = "Set in Settings ▸ Agents ▸ Policy, or for this project in Policy. "
         + "Running counts sessions in a turn: one that waits for an event holds no place, and runs again "
         + "when it wakes. A start past running waits in the queue; a start past queued or total is refused. "
-        + "They count across all the project's folders, on every machine. A lead doesn't count; "
+        + "They count across all the project's folders, on every machine. A lead does not count; "
         + "the sessions it starts do."
     /// Under the Helpers line once the project shares its limits (#8321): the numbers are the
     /// project's, on every machine, and Policy changes them for the whole project.
@@ -70,6 +70,7 @@ struct HelperLimitSwitch: View {
         }))
         .toggleStyle(.switch)
         #if os(macOS)
+        .accessibilityLabel(title)
         .controlSize(.small)
         #endif
         .disabled(disabled)

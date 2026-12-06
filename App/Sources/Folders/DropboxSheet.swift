@@ -44,9 +44,11 @@ struct DropboxSheet: View {
             HStack {
                 Button("Choose Files…") { choosing = true }
                     .disabled(sending)
+                    .buttonStyle(.paper)
                 Spacer()
                 Button("Done") { dismiss() }
                     .keyboardShortcut(.defaultAction)
+                    .buttonStyle(.paperProminent)
             }
         }
         .padding(20)

@@ -117,4 +117,28 @@ var paletteTokens = []paletteToken{
 	{"timeline.release", "#000000", "#ffffff"},
 	// The Now line.
 	{"timeline.now", "#8c8c8c", "#8c8c8c"},
+	// A feature's blue.
+	{"timeline.feature.blue", "#007aff", "#007aff"},
+	// A feature's purple.
+	{"timeline.feature.purple", "#af52de", "#af52de"},
+	// A feature's pink.
+	{"timeline.feature.pink", "#ff2d55", "#ff2d55"},
+	// A feature's orange.
+	{"timeline.feature.orange", "#ff9500", "#ff9500"},
+	// A feature's green.
+	{"timeline.feature.green", "#34c759", "#34c759"},
+	// A feature's teal.
+	{"timeline.feature.teal", "#30b0c7", "#30b0c7"},
+	// A feature's indigo.
+	{"timeline.feature.indigo", "#5856d6", "#5856d6"},
+	// A feature's mint.
+	{"timeline.feature.mint", "#00c7be", "#00c7be"},
+	// A feature's brown.
+	{"timeline.feature.brown", "#a2845e", "#a2845e"},
+	// A feature's cyan.
+	{"timeline.feature.cyan", "#32ade6", "#32ade6"},
+	// A feature's red.
+	{"timeline.feature.red", "#ff3b30", "#ff3b30"},
+	// An epic with no feature, or on hold.
+	{"timeline.feature.grey", "#8e8e93", "#8e8e93"},
 }

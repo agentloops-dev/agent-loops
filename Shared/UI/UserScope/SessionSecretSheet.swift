@@ -6,7 +6,7 @@ import SwiftUI
 @MainActor
 protocol SessionSecretsSource: AnyObject {
     /// Nil from a host too old to know the method.
-    func sessionSecrets() async -> SessionSecrets?
+    func sessionSecrets() async throws -> SessionSecrets?
     func setSessionSecret(_ request: SessionSecretSetRequest) async -> Result<SessionSecrets, Error>
     func setSessionSecretAsksBeforeUse(_ secret: SessionSecret, _ on: Bool) async -> Result<SessionSecrets?, Error>
     func removeSessionSecret(_ secret: SessionSecret) async -> SessionSecrets?
@@ -64,7 +64,7 @@ struct SessionSecretSheet: View {
                     .fixedSize(horizontal: false, vertical: true)
             }
             HStack {
-                Button("Cancel", role: .cancel) { dismiss() }
+                Button("Cancel", role: .cancel) { dismiss() }.buttonStyle(.paper)
                 Spacer()
                 Button("Add") {
                     guard let session else { return }
@@ -79,6 +79,7 @@ struct SessionSecretSheet: View {
                 }
                 .keyboardShortcut(.defaultAction)
                 .disabled(saving || session == nil || value.isEmpty || !UserScopeWords.isSecretName(chosen))
+                .buttonStyle(.paperProminent)
             }
             .rowButtons()
         }

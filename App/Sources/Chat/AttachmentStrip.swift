@@ -32,6 +32,8 @@ struct AttachmentStrip: View {
                         }
                         .buttonStyle(.plain)
                         .foregroundStyle(.secondary)
+                        .help("Remove \(attachment.displayName)")
+                        .accessibilityLabel("Remove \(attachment.displayName)")
                     }
                     .appText(.supporting)
                     .padding(.horizontal, 10)

@@ -115,6 +115,30 @@
   --timeline-release: #000000;
   /* The Now line. */
   --timeline-now: #8c8c8c;
+  /* A feature's blue. */
+  --timeline-feature-blue: #007aff;
+  /* A feature's purple. */
+  --timeline-feature-purple: #af52de;
+  /* A feature's pink. */
+  --timeline-feature-pink: #ff2d55;
+  /* A feature's orange. */
+  --timeline-feature-orange: #ff9500;
+  /* A feature's green. */
+  --timeline-feature-green: #34c759;
+  /* A feature's teal. */
+  --timeline-feature-teal: #30b0c7;
+  /* A feature's indigo. */
+  --timeline-feature-indigo: #5856d6;
+  /* A feature's mint. */
+  --timeline-feature-mint: #00c7be;
+  /* A feature's brown. */
+  --timeline-feature-brown: #a2845e;
+  /* A feature's cyan. */
+  --timeline-feature-cyan: #32ade6;
+  /* A feature's red. */
+  --timeline-feature-red: #ff3b30;
+  /* An epic with no feature, or on hold. */
+  --timeline-feature-grey: #8e8e93;
   /* Menus, the prompt bar, toasts, with a rule line. */
   --shadow-floating: 0 4px 12px rgb(26 25 24 / 10%);
   /* Sheets and dialogs, over a dimmed page. */
@@ -131,8 +155,30 @@
   --radius-card: 10px;
   /* Sheets, menus, and the prompt bar. */
   --radius-floating: 16px;
+  /* A bar in a chart: a little round at the corners, square in shape. */
+  --radius-bar: 2px;
   /* A state badge: round ends. */
   --radius-pill: 99px;
+  /* Between an icon and its words; inside a chip. */
+  --space-xs: 4px;
+  /* Between the parts of a row or a control group. */
+  --space-s: 8px;
+  /* Inside a row or a small card (a sidebar card). */
+  --space-m: 12px;
+  /* Inside a card or a toast; between the groups of a pane. */
+  --space-l: 16px;
+  /* Inside a sheet or a dialog: its edge to its content. */
+  --space-xl: 20px;
+  /* Between the sections of a sheet or a pane. */
+  --space-xxl: 24px;
+  /* Around an empty state; the edge of a wide page. */
+  --space-xxxl: 32px;
+  /* A sheet that asks one thing: a confirmation, a name, one field. */
+  --sheet-width-narrow: 420px;
+  /* A sheet with a form: set-up, a connector, a new session. */
+  --sheet-width-regular: 520px;
+  /* A sheet with a list or a long form: settings pages, a picker of many items. */
+  --sheet-width-wide: 640px;
   /* Atkinson Hyperlegible Next (SIL OFL 1.1, design/fonts/), for everything a person reads; the system's sans-serif where it is not loaded. Nothing is loaded from another origin (#4975). */
   --font-text: "Atkinson Hyperlegible Next", -apple-system, BlinkMacSystemFont, system-ui, sans-serif;
   /* Atkinson Hyperlegible Mono (SIL OFL 1.1, design/fonts/), for code; the system's monospace where it is not loaded. */
@@ -216,6 +262,18 @@
   --timeline-trunk: #e7e8ea;
   --timeline-release: #ffffff;
   --timeline-now: #8c8c8c;
+  --timeline-feature-blue: #007aff;
+  --timeline-feature-purple: #af52de;
+  --timeline-feature-pink: #ff2d55;
+  --timeline-feature-orange: #ff9500;
+  --timeline-feature-green: #34c759;
+  --timeline-feature-teal: #30b0c7;
+  --timeline-feature-indigo: #5856d6;
+  --timeline-feature-mint: #00c7be;
+  --timeline-feature-brown: #a2845e;
+  --timeline-feature-cyan: #32ade6;
+  --timeline-feature-red: #ff3b30;
+  --timeline-feature-grey: #8e8e93;
   --shadow-floating: 0 4px 12px rgb(0 0 0 / 40%);
   --shadow-sheet: 0 12px 32px rgb(0 0 0 / 55%);
 }
