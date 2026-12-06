@@ -607,6 +607,11 @@ export interface AgentMachinesMachine {
   reason?: string;
   /** Its public addresses, IPv4 then IPv6, from the provider's own record (#7466). */
   addresses?: string[];
+  /**
+   * How its set-up stands (#8710): the workspace's while New Machine waits for it to join, then its
+   * machine's. The lifecycle watcher raises machine.ready and machine.setup_failed from it.
+   */
+  setup?: MachineSetup;
 }
 
 export interface AgentMachinesProvider {
@@ -21364,7 +21369,7 @@ export const Shapes: Record<string, { required: readonly string[]; optional: rea
   AgentConfigFiles: { required: ["files"], optional: ["updated"] },
   AgentMachines: { required: ["providers"], optional: ["hosts"] },
   AgentMachinesHost: { required: ["name", "state"], optional: ["capacity", "loadPerCore5", "capacityAt", "platform"] },
-  AgentMachinesMachine: { required: ["id", "name", "state"], optional: ["host", "hostState", "cost", "reason", "addresses"] },
+  AgentMachinesMachine: { required: ["id", "name", "state"], optional: ["host", "hostState", "cost", "reason", "addresses", "setup"] },
   AgentMachinesProvider: { required: ["id", "name", "canMake", "canDelete", "workspaces"], optional: ["options"] },
   AgentRemovedNotification: { required: ["agentID"], optional: [] },
   AgentRequest: { required: ["agentID"], optional: [] },

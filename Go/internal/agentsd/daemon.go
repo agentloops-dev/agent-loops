@@ -377,6 +377,8 @@ func newWith(ctx context.Context, root string, opts startOptions) (*Daemon, erro
 	d.scheduleBroadcastEnds()
 	// The machine's capacity, ok, near or full (#4578).
 	d.watchCapacity()
+	// The person's machines made, ready, started, stopped and deleted elsewhere (#8710).
+	d.watchMachines()
 	// Autopilot starts a lead for the top epic with no lead (#5899).
 	d.startAutopilot()
 	// The counts on the servers' list view rows (#2033).

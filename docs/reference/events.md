@@ -233,6 +233,54 @@ runtime's own sign-in. `left` is a fraction from 0 to 1. `resets_at` is the prov
 reset time, when given. A low credential emits one warning until all its low windows
 recover. The daemon keeps this state across restarts.
 
+### Machine lifecycle
+
+These say what happened to one of your machines at a machine provider (#8710): made, ready,
+failed in its set-up, started, stopped, deleted, or asking to join. Any agent on any of your
+machines can wait for them, and a workflow can trigger on them. Each one has a `machine`
+filter: `where: {"machine": "machine-3"}`.
+
+| Event | Filter by | Details | What it means |
+| --- | --- | --- | --- |
+| `machine.created` | machine | machine, id, provider, size, addresses, by, agent, change | A provider made a machine: `make_machine`, a pool, the window or the web page. `id` is the provider's id for it. `size` is the size the make asked for, when its options name one (only from `make_machine`). `addresses` are its public addresses, comma-separated, when the provider has them. A make that failed is no machine and raises nothing. |
+| `machine.ready` | machine | machine, host, seconds, change | The machine's set-up is done: every step ended and it joined. `seconds` is the time from the start of the set-up to ready. |
+| `machine.setup_failed` | machine | machine, host, step, error, started_at, change | A set-up step failed: its make, its join, an install, a compare, a sign-in or a set-up script. `step` is the step's id (`create`, `join`, `install`, `compare`, `runtimes`, `projects`, `signIn`, `smoke`, `root`, `user`). `error` is the last 1,000 characters of the step's error. `started_at` is when that attempt of the step started: a retry that fails again is a new event. |
+| `machine.started` | machine | machine, host, by, agent, change | The machine was started: `start_machine`, or the provider started it. |
+| `machine.stopped` | machine | machine, host, by, agent, change | The machine was stopped: `stop_machine`, or the provider stopped it (an idle stop, a spot reclaim, a crash). |
+| `machine.deleted` | machine | machine, id, host, by, agent, change | The machine was deleted: `delete_machine`, or it went from its provider's list (a pool, the window, the provider's console). Deleting the row of a make that failed raises nothing. |
+| `machine.join_requested` | machine | machine, who, kind, change | A machine asks to join your lock, and waits until you approve it on one of your devices. `who` is the name it asks with; `kind` is the kind of client. |
+
+- **`by`** is `agent` when an agent's tool call made the change, with `agent` naming that
+  agent ("Claude (fix-login)"), or `provider` when the watcher saw a change that no call on
+  that machine made: the window, the web page, a pool or the provider itself.
+- **Two sources.** The control plane cannot raise an event (each event is raised by a machine
+  and sealed, [Sealed data](#the-bus)), and a machine that does not boot or is deleted cannot
+  raise its own. So:
+  1. **The caller.** The daemon that runs `make_machine`, `start_machine`, `stop_machine` or
+     `delete_machine` raises the event when the control plane says it is done.
+  2. **The watcher.** One of your machines holds the producer lease `machines-lifecycle`
+     (as for server polls, [The bus](#the-bus)). Every 30 seconds it reads your machines
+     (`machines/forAgent`; the control plane keeps what each provider says a new machine could be for 5 minutes, so the watcher does not ask a slow provider every time)
+     and compares them with its last look. It raises what changed: a new or a gone machine,
+     a state that went from stopped to running or back, a set-up step that failed, a set-up
+     that got to ready. Its first look, and the first look after it takes the lease over,
+     raises nothing: what happened before is missed. A control plane without
+     `events.leases/1` has no watcher, so only the caller's events come.
+  3. **The machine that asks to join** raises `machine.join_requested` itself, once per
+     request. It is in no lock yet, so the other machines get its envelope only.
+- **One id from both.** The id is `agents:machine:#<machine>@<event>/<change>`, where
+  `change` (also in the details) is the provider's id for the machine (`created`,
+  `deleted`), the start time of the set-up (`ready`), the step and its start time
+  (`setup_failed`), the join request (`join_requested`), or, for `started` and `stopped`, the
+  5-minute window (UTC) in which the change was asked for or seen: the provider gives no time
+  for the change. The bus keeps the first copy of an id, so the caller's and the watcher's
+  copies are one event. A start that the caller asks for in one window and the watcher sees in
+  the next can be kept twice. On one machine, the watcher does not raise what the caller
+  raised there in the last 10 minutes.
+- **The subject and topic** are the machine the event is about
+  (`agents:machine:#machine-3`, topic `machine-3`), not the machine that raised it: the
+  `producer` says that one.
+
 ## Requests
 
 What an agent asks a person for (#3863, spec 3862): an `ask_question`, `ask_secret` or
@@ -343,7 +391,9 @@ Every event, the app's own and every MCP server's, has the same envelope: the
   (`agents:session:<project>#<agent>`), the workflow, the request, the branch, the folder,
   the lease (`agents:lease:<machine>#<resource>`), the server or the machine
   (`agents:machine:#<machine>`). Only the machine that raises one has it, so its key is the
-  event's position on that machine.
+  event's position on that machine. The [machine lifecycle](#machine-lifecycle) events are about
+  another machine: their subject and topic are that machine, and their key comes from the
+  change, so the same on every machine (#8710).
 - **An MCP server's event** takes its subject and key from the server, which says them in
   `events/poll` beside each event's `eventId`, as `subject` (a ref in the full form) and
   `key`. A server that says none, or a subject that is not a ref, gets the provider
