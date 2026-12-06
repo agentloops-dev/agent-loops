@@ -695,6 +695,8 @@ public extension DaemonAPI {
                 Row(Method.reportsSetPolicy, params: ReportPolicy.self, result: ReportPolicy.self, kind: .controlRequest),
                 Row(Method.reportsCostCentres, params: Empty.self, result: JSONValue.self, kind: .controlRequest),
                 Row(Method.reportsSetCostCentres, params: JSONValue.self, result: JSONValue.self, kind: .controlRequest),
+                // The month's statement for finance (#5526): web only.
+                Row(Method.reportsStatement, params: JSONValue.self, result: JSONValue.self, kind: .controlRequest),
                 // Saved views of Reports (#2019).
                 Row(Method.reportsViews, params: Empty.self, result: ReportViews.self, kind: .controlRequest),
                 Row(Method.reportsSaveView, params: ReportView.self, result: ReportViews.self, kind: .controlRequest),
