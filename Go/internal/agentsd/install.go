@@ -2,6 +2,7 @@ package agentsd
 
 import (
 	"archive/tar"
+	"archive/zip"
 	"context"
 	"crypto/sha256"
 	"encoding/hex"
@@ -252,14 +253,15 @@ var serverPlatform = sync.OnceValue(func() string {
 })
 
 // platform is the archive's entry for this Mac or this server, or why there is none. A
-// server unpacks only a tar.gz: it has no ditto, and no unzip for certain (#8123).
+// server has no ditto and no unzip for certain (#8123), so the host unpacks a zip itself
+// (#8306): Google ships Antigravity's Linux builds as zips.
 func (t *macToolset) platform() (archivePlatform, string) {
 	key := macPlatform()
 	if serverToolsets {
 		key = serverPlatform()
 	}
 	p, ok := t.manifest.Platforms[key]
-	if !ok || serverToolsets && archiveFormat(p.URL) != "tarGz" {
+	if !ok {
 		return archivePlatform{}, fmt.Sprintf("%s publishes no %s for %s.", vendorOf(t), runtimeName(t.runtimeID), thisMachine())
 	}
 	if p.KnownBroken != nil {
@@ -950,20 +952,8 @@ func (t *macToolset) installArchive(progress func(string)) error {
 			return err
 		}
 		progress("Unpacking " + name)
-		var out string
-		var err error
-		if tarGz {
-			// A Mac's tar is /usr/bin/tar; a Linux server's may be /bin/tar, so it goes by PATH.
-			tar := "/usr/bin/tar"
-			if serverToolsets {
-				tar = "tar"
-			}
-			out, err = step(installTimeout, part, loginEnvironment(), tar, "-xzf", archive, "-C", part)
-		} else {
-			out, err = step(installTimeout, part, loginEnvironment(), "/usr/bin/ditto", "-x", "-k", archive, part)
-		}
-		if err != nil {
-			return unpackProblem(out, "Installing "+name+" failed: couldn’t unpack it: "+tail(out, 1))
+		if err := unpackArchive(tarGz, archive, part, name); err != nil {
+			return err
 		}
 		os.Remove(archive)
 		if fi, err := os.Stat(filepath.Join(part, p.Command)); err != nil || fi.Mode()&0o111 == 0 {
@@ -978,6 +968,34 @@ func (t *macToolset) installArchive(progress func(string)) error {
 			`d=$(cd "$(dirname "$0")/.." && pwd -P)`,
 			`exec "$d/` + p.Command + `"` + args + ` "$@"`})
 	})
+}
+
+// unpackArchive unpacks a vendor's archive into part: a tar.gz with tar, a zip with ditto
+// on a Mac and with the host itself on a server (#8306).
+func unpackArchive(tarGz bool, archive, part, name string) error {
+	var out string
+	var err error
+	switch {
+	case tarGz:
+		// A Mac's tar is /usr/bin/tar; a Linux server's may be /bin/tar, so it goes by PATH.
+		tar := "/usr/bin/tar"
+		if serverToolsets {
+			tar = "tar"
+		}
+		out, err = step(installTimeout, part, loginEnvironment(), tar, "-xzf", archive, "-C", part)
+	case serverToolsets:
+		if err = unzip(archive, part); errors.Is(err, syscall.ENOSPC) {
+			return err
+		} else if err != nil {
+			out = err.Error()
+		}
+	default:
+		out, err = step(installTimeout, part, loginEnvironment(), "/usr/bin/ditto", "-x", "-k", archive, part)
+	}
+	if err != nil {
+		return unpackProblem(out, "Installing "+name+" failed: couldn’t unpack it: "+tail(out, 1))
+	}
+	return nil
 }
 
 func megabytes(n int64) string { return fmt.Sprintf("%d MB", max(1, (n+500_000)/1_000_000)) }
@@ -1093,6 +1111,74 @@ func glibcAtLeast(libc string, major, minor int) bool {
 		have[i] = n
 	}
 	return have[0] > major || have[0] == major && have[1] >= minor
+}
+
+// unzip unpacks a vendor's zip into dest on a server (#8306), which has no ditto and no
+// unzip for certain: files with their modes, folders and links. Nothing may land outside
+// dest.
+func unzip(file, dest string) error {
+	r, err := zip.OpenReader(file)
+	if err != nil {
+		return err
+	}
+	defer r.Close()
+	root := filepath.Clean(dest) + string(filepath.Separator)
+	for _, f := range r.File {
+		name := strings.TrimSuffix(strings.TrimPrefix(f.Name, "./"), "/")
+		if name == "" {
+			continue
+		}
+		target := filepath.Join(dest, name)
+		if filepath.IsAbs(name) || !strings.HasPrefix(target, root) {
+			return fmt.Errorf("%s is outside the archive", f.Name)
+		}
+		if err := unzipEntry(f, target, root); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+// unzipEntry writes one entry of a zip to target; a link may not point outside root.
+func unzipEntry(f *zip.File, target, root string) error {
+	mode := f.Mode()
+	if mode.IsDir() {
+		return os.MkdirAll(target, 0o750)
+	}
+	if err := os.MkdirAll(filepath.Dir(target), 0o750); err != nil {
+		return err
+	}
+	in, err := f.Open()
+	if err != nil {
+		return err
+	}
+	defer in.Close()
+	if mode&os.ModeSymlink != 0 {
+		link, err := io.ReadAll(io.LimitReader(in, 4096))
+		if err != nil {
+			return err
+		}
+		to := string(link)
+		if filepath.IsAbs(to) || !strings.HasPrefix(filepath.Join(filepath.Dir(target), to), root) {
+			return fmt.Errorf("%s links outside the archive", f.Name)
+		}
+		_ = os.Remove(target)
+		return os.Symlink(to, target)
+	}
+	// store-bounds: not a store: an install: a file from the runtime's archive.
+	out, err := os.OpenFile(target, os.O_CREATE|os.O_WRONLY|os.O_TRUNC, mode.Perm()&0o755|0o600)
+	if err != nil {
+		return err
+	}
+	// The zip reader fails an entry longer than its header says, so the size bounds it.
+	_, err = io.CopyN(out, in, int64(f.UncompressedSize64)) //nolint:gosec // G115: a zip64 size fits an int64
+	if err == io.EOF {
+		err = io.ErrUnexpectedEOF
+	}
+	if cerr := out.Close(); err == nil {
+		err = cerr
+	}
+	return err
 }
 
 // untarXZ unpacks Node's tar.xz into dest, dropping its first folder (tar

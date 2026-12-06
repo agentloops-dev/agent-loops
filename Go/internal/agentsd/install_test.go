@@ -2,6 +2,7 @@ package agentsd
 
 import (
 	"archive/tar"
+	"archive/zip"
 	"bytes"
 	"compress/gzip"
 	"crypto/sha256"
@@ -10,6 +11,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"strconv"
 	"strings"
@@ -615,10 +617,10 @@ func TestAServerInstallsOpenCodeAtItsFirstUse(t *testing.T) {
 	}
 
 	d.serveServerInstall(toolsets)
-	// A server unpacks no zip: a platform whose build is one has no recipe.
+	// A server unpacks a zip itself (#8306): a platform whose build is one has a recipe.
 	platform = "linux-test-zip"
-	if d.recipe("opencode") != nil {
-		t.Fatal("a zip is a recipe on a server")
+	if d.recipe("opencode") == nil {
+		t.Fatal("no recipe for a zip on a server")
 	}
 	platform = "linux-test"
 	if d.recipe("opencode") == nil {
@@ -642,6 +644,110 @@ func TestAServerInstallsOpenCodeAtItsFirstUse(t *testing.T) {
 	}
 	if d.installOnFirstUse(r, filepath.Join(bin, "opencode")) {
 		t.Fatal("an installed OpenCode installed again")
+	}
+}
+
+// zipOf makes a .zip of files, as tarGz; a name starting with @ is a link: "@name": "target".
+func zipOf(t *testing.T, files map[string]string) []byte {
+	var b bytes.Buffer
+	w := zip.NewWriter(&b)
+	for name, text := range files {
+		h := &zip.FileHeader{Name: name, Method: zip.Deflate}
+		switch {
+		case strings.HasPrefix(name, "@"):
+			h.Name = strings.TrimPrefix(name, "@")
+			h.SetMode(os.ModeSymlink | 0o777)
+		case strings.HasSuffix(name, "*"):
+			h.Name = strings.TrimSuffix(name, "*")
+			h.SetMode(0o755)
+		default:
+			h.SetMode(0o644)
+		}
+		f, err := w.CreateHeader(h)
+		must(t, err)
+		must(t, errOnly(f.Write([]byte(text))))
+	}
+	must(t, w.Close())
+	return b.Bytes()
+}
+
+// Cloud setup installs Antigravity on a Linux server (#8306): the control plane hands out
+// its manifest, and the host unpacks Google's Linux zip itself, with no unzip on the server.
+func TestAServerInstallsAntigravityFromItsZip(t *testing.T) {
+	archive := zipOf(t, map[string]string{"agy_acp_server.par*": "#!/bin/sh\necho \"$@\"\n", "lib/data.txt": "x", "@lib/link": "data.txt"})
+	vendor := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		check(t, errOnly(w.Write(archive)))
+	}))
+	t.Cleanup(vendor.Close)
+	toolsets := t.TempDir()
+	ag := filepath.Join(toolsets, "antigravity")
+	must(t, os.MkdirAll(ag, 0o750))
+	m, _ := json.Marshal(map[string]any{"kind": "archive", "runtimeID": "antigravity", "version": "1", "minFreeBytes": 1,
+		"platforms": map[string]any{
+			"linux-test": map[string]any{"url": vendor.URL + "/agy.zip", "sha256": sha(archive), "size": len(archive),
+				"command": "agy_acp_server.par", "arguments": []string{"--uid="}},
+		}})
+	must(t, os.WriteFile(filepath.Join(ag, "manifest.json"), m, 0o600))
+
+	home := t.TempDir()
+	t.Setenv("HOME", home)
+	d, c := start(t, t.TempDir())
+	oldMac, oldPlatform := macToolsHome, serverPlatform
+	macToolsHome = ""
+	serverPlatform = func() string { return "linux-test" }
+	t.Cleanup(func() {
+		macToolsHome, serverPlatform = oldMac, oldPlatform
+		toolsHome, serverToolsets = "", false
+	})
+	d.serveServerInstall(toolsets)
+	if d.recipe("antigravity") == nil {
+		t.Fatal("no recipe for Antigravity's zip on a server")
+	}
+	end := install(t, c, 2, "antigravity")
+	if end.Availability.Available == nil {
+		t.Fatalf("installed as %+v", end.Availability)
+	}
+	out, err := exec.Command(end.Availability.Available.Path, "x").CombinedOutput() //nolint:gosec // G204: the shim this test installed
+	if err != nil || strings.TrimSpace(string(out)) != "--uid= x" {
+		t.Fatalf("the shim ran %q, %v", out, err)
+	}
+	dir := filepath.Dir(filepath.Dir(end.Availability.Available.Path))
+	if to, err := os.Readlink(filepath.Join(dir, "lib", "link")); err != nil || to != "data.txt" {
+		t.Fatalf("the link is %q, %v", to, err)
+	}
+}
+
+// The bundle's Antigravity has a build a glibc server on arm64 and on an x86_64 with AVX2
+// can install (#8306); elsewhere its recipe is missing, and the reason names it.
+func TestTheBundlesAntigravityServesLinux(t *testing.T) {
+	ts := loadToolsets("../../../App/Resources/toolsets")
+	setFor(t, &serverToolsets, true)
+	old := serverPlatform
+	t.Cleanup(func() { serverPlatform = old })
+	for platform, want := range map[string]bool{"linux-aarch64": true, "linux-x86_64": true, "linux-x86_64-baseline": false, "linux-aarch64-musl": false} {
+		serverPlatform = func() string { return platform }
+		_, why := ts["antigravity"].platform()
+		if (why == "") != want {
+			t.Fatalf("%s: %q", platform, why)
+		}
+		if !want && !strings.Contains(why, "Google publishes no Antigravity for") {
+			t.Fatalf("%s: the reason is %q", platform, why)
+		}
+	}
+}
+
+// A zip may put nothing outside its folder, by a name or by a link.
+func TestUnzipStaysInItsFolder(t *testing.T) {
+	for name, files := range map[string]map[string]string{
+		"name": {"../out": "x"},
+		"link": {"@in": "../../out"},
+	} {
+		file := filepath.Join(t.TempDir(), "a.zip")
+		must(t, os.WriteFile(file, zipOf(t, files), 0o600))
+		dest := filepath.Join(t.TempDir(), "d")
+		if err := unzip(file, dest); err == nil || !strings.Contains(err.Error(), "outside the archive") {
+			t.Fatalf("%s: %v", name, err)
+		}
 	}
 }
 
