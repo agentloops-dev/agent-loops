@@ -75,6 +75,17 @@ not the table. Swift file paths start at `Shared/UI` and web file paths at `Web/
 unless given in full. An entry with no file uses a platform control. The tier is the
 parity tier (#2796).
 
+`scripts/lint.sh design-tokens` (`scripts/check-design-tokens.py`) allows only the standard
+components (#8628). The `lint` block of `design/components.json` gives each rule's allow-list:
+a button style that is not a Paper one, a toggle style that is not `.switch`, a
+`.confirmationDialog` (use `.heldAlert`), a literal `.opacity(` on a colour, and a raw web
+`<dialog>` (use `Modal` or `Alerts`). The files that draw a standard component are not checked.
+`design/lint-baseline.json` holds the uses that `main` had, as a count per file and rule, and the
+count only goes down: CI fails when a count goes up or a new file has one, and when a count goes
+down, until you lower it in the same pull request with `scripts/lint.sh --baseline design-tokens`.
+Each child of #8607 lowers it for what it moves. A `design-token-ignore <rule>: <reason>` comment
+lets one use through; it is a design-system change, so Alex reviews it (#8626).
+
 <!-- design.sh gen: components -->
 | Component | For | Mac and Remote | Web | States | Tier |
 |---|---|---|---|---|---|

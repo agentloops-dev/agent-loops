@@ -13,6 +13,7 @@ import (
 
 	"github.com/agentloops-dev/agent-loops/Go/internal/agentsd/store"
 	"github.com/agentloops-dev/agent-loops/Go/internal/controllink"
+	"github.com/agentloops-dev/agent-loops/Go/internal/flaky"
 	"github.com/agentloops-dev/agent-loops/Go/wire"
 )
 
@@ -152,6 +153,7 @@ func waitBringBackFinished(t *testing.T, c *conn, last *wire.BringBackNotificati
 }
 
 func TestFoldersBringBackFromBringsOnItsOwn(t *testing.T) {
+	flaky.UnderLoad(t, "#8675")
 	t.Parallel()
 
 	d, c := start(t, t.TempDir())

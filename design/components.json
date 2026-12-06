@@ -185,5 +185,16 @@
       "apple": {"symbol": "TranscriptRow", "file": "Shared/UI/Chat/TranscriptRows.swift", "note": "`TranscriptRow` and `TurnView`."},
       "web": {"symbol": "EntryRow", "file": "Web/src/views/chat/Rows.tsx", "note": "`EntryRow` and `TurnView`."}
     }
-  ]
+  ],
+  "lint": {
+    "$description": "What scripts/check-design-tokens.py allows outside the files above (#8628). Each rule finds a use that is not the standard component; allow lists the values that are. files are more files that draw a standard component, so no rule checks them. design/lint-baseline.json holds the uses that main had, as a count per file and rule, and that count only goes down (#8607).",
+    "files": ["Web/src/views/Modal.tsx"],
+    "rules": {
+      "button-style": {"component": "Button", "use": "`.buttonStyle(.paper)`, `.paperProminent`, `.paperCard` or `.paperProminentCard`", "allow": ["paper", "paperProminent", "paperCard", "paperProminentCard"]},
+      "toggle-style": {"component": "Switch", "use": "`Toggle` with `.toggleStyle(.switch)`", "allow": ["switch"]},
+      "confirmation-dialog": {"component": "Alert", "use": "`.heldAlert`"},
+      "colour-opacity": {"component": "Colour", "use": "a colour token from `Paper` or `StateTint`, not a literal `.opacity(` on a colour"},
+      "dialog": {"component": "Sheet", "use": "`Modal` (`Web/src/views/Modal.tsx`) or `Alerts`, not a raw `<dialog>`"}
+    }
+  }
 }
