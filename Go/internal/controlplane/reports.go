@@ -233,7 +233,8 @@ func (s *Service) reportKeys(keys []store.Key, prefix, first string, keep func(p
 		if at < first {
 			continue
 		}
-		hostKey := strings.TrimSuffix(file, ".json")
+		// A machine's compute spend (#5525) is its own object, of the same machine.
+		hostKey, _, _ := strings.Cut(strings.TrimSuffix(file, ".json"), computeSuffix)
 		host, known := hosts[hostKey]
 		if !known {
 			// A machine removed since: its person is not known, so only an admin sees it.

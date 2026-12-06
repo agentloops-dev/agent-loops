@@ -47,6 +47,8 @@ type Listing struct {
 	Tunnel        string
 	HostKeyRenews string
 	Cost          string
+	// Price is where its structured list price is (#5525): amount, currency, per, while.
+	Price string
 	// IdleTimeout is where the provider's own idle timeout in minutes is (#4803).
 	IdleTimeout string
 	// Its words for a state, lower-cased, to a contract state.
@@ -64,7 +66,7 @@ var ContractMapping = ToolMapping{
 		"name": "{name}", "options": "{options}", "firstBoot": "{firstBoot}", "rootBoot": "{rootBoot}"}},
 	Delete: &Call{Tool: "workspace_delete", Arguments: map[string]any{"id": "{id}"}},
 	Listing: Listing{Items: "workspaces", ID: "id", Name: "name", State: "state", SSH: "ssh", Addresses: "addresses",
-		Tunnel: "tunnel", HostKeyRenews: "hostKeyRenews", Cost: "cost", IdleTimeout: "idleTimeoutMinutes", States: map[string]string{}},
+		Tunnel: "tunnel", HostKeyRenews: "hostKeyRenews", Cost: "cost", Price: "price", IdleTimeout: "idleTimeoutMinutes", States: map[string]string{}},
 	Native: true,
 }
 
@@ -250,12 +252,38 @@ func (m ToolMapping) Workspace(item any) *MachineInfo {
 			w.Cost = optional(cost)
 		}
 	}
+	if m.Listing.Price != "" {
+		w.Price = machinePrice(pathValue(m.Listing.Price, item))
+	}
 	if m.Listing.IdleTimeout != "" {
 		if n, ok := integer(pathValue(m.Listing.IdleTimeout, item)); ok && n > 0 {
 			w.IdleTimeoutMinutes = new(int64(n))
 		}
 	}
 	return w
+}
+
+// machinePrice is a workspace's structured list price (#5525), or nil when any part of it is
+// missing or not what the contract allows: a positive, finite amount, an ISO 4217 code,
+// per hour or month, while it exists or runs. A price the control plane cannot read is not
+// banked, so it is dropped whole, never guessed.
+func machinePrice(v any) *MachinePrice {
+	o, ok := obj(v)
+	if !ok {
+		return nil
+	}
+	amount, ok := float(o["amount"])
+	if !ok || amount <= 0 || amount > 1e9 {
+		return nil
+	}
+	currency, per, while := strOr(o["currency"]), strOr(o["per"]), strOr(o["while"])
+	if len(currency) != 3 || strings.ToUpper(currency) != currency || strings.ContainsFunc(currency, func(r rune) bool { return r < 'A' || r > 'Z' }) {
+		return nil
+	}
+	if (per != "hour" && per != "month") || (while != "exists" && while != "running") {
+		return nil
+	}
+	return &MachinePrice{Amount: amount, Currency: currency, Per: per, While: while}
 }
 
 // addresses is a list's text items, at most eight of them, each at most 64 runes: a

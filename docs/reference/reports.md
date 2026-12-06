@@ -133,6 +133,25 @@ API it keeps only the shares of the holder's centres, with no Unassigned and no
 organisation budget. The rows show no person or machine unless the centre has
 `showPeople`. The other reports refuse the organisation's scope to a holder.
 
+### Compute spend (#5525)
+
+Total spend is **AI** plus **Compute**. Compute is a machine's hours at its provider's
+list price (`price` in [the machine provider contract](machine-providers.md)), banked by
+the control plane, never by a provider's credential on it. Each hour that ended, the
+control plane meters every listed, linked machine that has a price: one billed while it
+exists is metered also when it is off, and one billed while it runs only when it runs.
+It then splits the hour over the machine's own usage of that hour, by working time
+(over the whole working time when parallel agents worked more than the hour). Each part
+keeps that work's project, epic and feature. The rest is `idle`. Idle keeps the project
+when all the hour's work was in one; otherwise it has none, and `byCostCentre` spreads it
+by direct spend. The split is done again for the hour before, as a machine sends an
+hour's usage after it ends. A machine's compute lines are rows of its own, with `charge.kind`
+`compute`, no runtime, no tokens and no working time, under the same hours (7 days) and
+days (13 months) as its usage. An hour when the control plane was not running is not
+banked. The person's daily budget and the OTLP export count AI only. The web's Spend line
+says **AI** and **Compute** when some of the cost is compute, and By ▸ Runtime names its
+rows **Compute**.
+
 On a machine, call `usage/spend` with the same range to read its spend breakdown.
 For a Lineage total, call `lineage/cost` with node kind `epic` and the full issue
 ref, or kind `feature` and the name after `feature:`.

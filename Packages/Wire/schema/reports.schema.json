@@ -1112,6 +1112,14 @@
       ],
       "additionalProperties": false
     },
+    "ChargeKind": {
+      "type": "string",
+      "description": "What was bought (#5525): ai is a runtime's turns; compute is a machine's hour at its provider's list price, split over the work that ran on it by working time, with the rest idle. Absent means ai.",
+      "enum": [
+        "ai",
+        "compute"
+      ]
+    },
     "ChargeMethod": {
       "type": "string",
       "enum": [
@@ -1131,6 +1139,9 @@
         },
         "method": {
           "$ref": "#/definitions/ChargeMethod"
+        },
+        "kind": {
+          "$ref": "#/definitions/ChargeKind"
         },
         "account": {
           "type": "string",

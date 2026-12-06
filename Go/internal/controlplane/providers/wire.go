@@ -228,6 +228,9 @@ func MakeProviderID(name string) string {
 // host it is linked to.
 type MachineInfo = wire.MachineInfo
 
+// MachinePrice is a workspace's structured list price (#5525).
+type MachinePrice = wire.MachinePrice
+
 // MayBe is MachineInfo.mayBe(hostNamed:) (#976): whether a host added by hand may be
 // this workspace.
 func MayBe(w MachineInfo, hostName string) bool {
