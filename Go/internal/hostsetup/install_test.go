@@ -162,6 +162,38 @@ func TestInstallRuntimesInstallsGrokWhenSetupNamesIt(t *testing.T) {
 	}
 }
 
+func TestInstallRuntimesNamesEveryRuntimeWithItsVersion(t *testing.T) {
+	o, l := options(t)
+	o.Runtimes = []string{"claude", "codex"}
+	rep, err := NewReporter(l.Root)
+	must(t, err)
+	d := Deps{Poll: time.Millisecond, RuntimeWait: time.Second, Call: func(method string, params any) (json.RawMessage, error) {
+		switch method {
+		case wire.CallRuntimesInstall.Name:
+			id := params.(wire.RuntimeRequest).RuntimeID
+			v := "1.2." + id
+			return json.Marshal(wire.RuntimeStatus{Runtime: wire.Runtime{ID: id}, Version: &v,
+				Availability: wire.RuntimeAvailability{Available: &wire.RuntimeAvailabilityAvailable{Path: "/x"}}})
+		case wire.CallRuntimesList.Name:
+			grok, claude, codex := "0.9", "1.2.claude", "1.2.codex"
+			return json.Marshal([]wire.RuntimeStatus{
+				{Runtime: wire.Runtime{ID: "claude"}, Version: &claude, Availability: wire.RuntimeAvailability{Available: &wire.RuntimeAvailabilityAvailable{Path: "/x"}}},
+				{Runtime: wire.Runtime{ID: "codex"}, Version: &codex, Availability: wire.RuntimeAvailability{Available: &wire.RuntimeAvailabilityAvailable{Path: "/x"}}},
+				{Runtime: wire.Runtime{ID: "grok"}, Version: &grok, Availability: wire.RuntimeAvailability{NeedsSignIn: &wire.RuntimeAvailabilityNeedsSignIn{}}},
+				{Runtime: wire.Runtime{ID: "gemini"}, Availability: wire.RuntimeAvailability{Missing: &wire.RuntimeAvailabilityMissing{}}},
+			})
+		}
+		t.Fatalf("unexpected call %s", method)
+		return nil, nil
+	}}
+	d.defaults()
+	must(t, installRuntimes(t.Context(), o, d, rep, func(string, ...any) {}))
+	want := "claude 1.2.claude · codex 1.2.codex · grok 0.9 · gemini not installed"
+	if got := *lastOf(reports(t, l), wire.MachineSetupStepIDRuntimes).Detail; got != want {
+		t.Fatalf("detail = %q, want %q", got, want)
+	}
+}
+
 func TestRunWithAnAlreadyJoinedHostSetsUpAndIsSafeToRunAgain(t *testing.T) {
 	o, l := options(t)
 	must(t, os.MkdirAll(l.Root, 0o700))
