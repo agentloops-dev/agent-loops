@@ -332,6 +332,53 @@ curl -H "Authorization: Bearer agread_…" \
 - **A token stops** when an admin revokes it, or when the admin who made it is no longer
   an admin. At most 10 tokens are live, and 50 are kept, revoked ones too.
 
+### OpenCost
+
+Run the Agent Loops plugin in the OpenCost pod. Make a Read API token for the plugin
+in **Console ▸ Read API** on a control plane that serves the charge report.
+
+1. Build the executable for the architecture of the OpenCost pod. For Linux on amd64,
+   run this command from the Agent Loops checkout:
+
+   ```sh
+   GOOS=linux GOARCH=amd64 Go/scripts/go.sh build -trimpath \
+     -o out/agentloops.ocplugin.linux.amd64 ./cmd/agentloops-ocplugin
+   ```
+
+   For arm64, replace both instances of `amd64` with `arm64`. Add the executable
+   to the pod's plugin binary directory. OpenCost uses `/opt/opencost/plugin/bin` by default.
+2. Mount `agentloops_config.json` from a Kubernetes Secret in OpenCost's plugin config
+   directory. The default is `/opt/opencost/plugin/config`. Use the HTTPS address shown in
+   **Console ▸ Read API**. Each plugin instance sends one billing currency. The default is USD.
+
+   ```json
+   {
+     "url": "https://control.example.com/v1/read/reports",
+     "token": "agread_…",
+     "currency": "USD"
+   }
+   ```
+
+3. Set `CUSTOM_COST_ENABLED=true` in the OpenCost container and roll out the deployment.
+   With Helm, you can set this variable through `opencost.exporter.extraEnv` and add the
+   executable and Secret mounts with `extraVolumes` and `opencost.exporter.extraVolumeMounts`.
+4. Query `/customCost/total?window=today&aggregate=domain,resourceType,resourceName`
+   on OpenCost. The domain is `agentloops`. Use the default blended cost type to include
+   both reported and estimated AI spend. The resource name shows the allocation.
+   The plugin response also supplies the FOCUS tags `x_Project`, `x_Feature`,
+   `x_Epic` and `x_CostCentre`.
+
+The plugin requests `/v1/read/reports?report=charges` with a bearer token and
+`start`, `end`, `resolution` and `currency` query parameters. The UTC window includes
+the start and excludes the end. Use RFC 3339 timestamps on hour or day boundaries,
+according to the resolution (`hour` or `day`). The window can span up to 400 days.
+Agent Loops keeps hourly data for seven days and daily data for 13 months.
+OpenCost has its own retention settings.
+
+The report resolves each charge's cost centre on the date of the charge. It includes AI
+usage and the allocation of configured seat fees. Machine provider compute charges are
+tracked in #5525.
+
 ### OTLP metrics
 
 agents-control sends today's figures to an OpenTelemetry collector over OTLP/HTTP (JSON)
