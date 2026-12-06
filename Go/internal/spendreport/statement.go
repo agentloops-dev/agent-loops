@@ -262,6 +262,9 @@ func lineName(p statementPart) string {
 
 // workKey and workName are a part's line of work: its project and epic.
 func workKey(p statementPart) string {
+	if p.shared {
+		return ":shared"
+	}
 	if lineKind(p) == wire.ReportStatementKindUnassigned {
 		return ":unassigned"
 	}
@@ -270,6 +273,10 @@ func workKey(p statementPart) string {
 }
 
 func workName(p statementPart) string {
+	if p.shared {
+		// It was for no one work: overhead and idle of no cost centre, spread.
+		return "Shared cost"
+	}
 	if lineKind(p) == wire.ReportStatementKindUnassigned {
 		return "Unassigned"
 	}
@@ -355,8 +362,8 @@ func statementTables(parts []statementPart) []wire.ReportStatementTable {
 			return cmp.Or(cmp.Compare(slices.Index(kindOrder, a.Kind), slices.Index(kindOrder, b.Kind)), cmp.Compare(a.Name, b.Name))
 		})
 		work := slices.SortedFunc(maps.Values(s.work), func(a, b *wire.ReportStatementLine) int {
-			// Unassigned last, the rest by what they cost.
-			return cmp.Or(cmp.Compare(boolInt(a.Key == ":unassigned"), boolInt(b.Key == ":unassigned")), cmp.Compare(b.Total, a.Total), cmp.Compare(a.Name, b.Name))
+			// Shared cost, then Unassigned last, the rest by what they cost.
+			return cmp.Or(cmp.Compare(workRank(a.Key), workRank(b.Key)), cmp.Compare(b.Total, a.Total), cmp.Compare(a.Name, b.Name))
 		})
 		t := wire.ReportStatementTable{Currency: currency, Total: s.total}
 		for _, l := range lines {
@@ -385,9 +392,12 @@ func addTo(l *wire.ReportStatementLine, p statementPart) {
 	}
 }
 
-func boolInt(b bool) int {
-	if b {
+func workRank(key string) int {
+	switch key {
+	case ":shared":
 		return 1
+	case ":unassigned":
+		return 2
 	}
 	return 0
 }

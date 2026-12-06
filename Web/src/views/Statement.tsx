@@ -99,7 +99,7 @@ function StatementTable({ st, table, lensName }: { st: ReportStatement; table: R
   const amount = (n: number) => money(n, table.currency);
   const columns = (title: string) => [
     { id: "name", title, cell: (l: ReportStatementLine) => <span class={l.key === "total" ? "strong" : l.key === "unassigned" || l.key === ":unassigned" ? "quiet" : ""}>{l.name}</span> },
-    { id: "direct", title: "Direct", num: true, cell: (l: ReportStatementLine) => amount(l.direct) },
+    { id: "direct", title: "Direct", num: true, cell: (l: ReportStatementLine) => shared ? amountOrDash(l.direct, table.currency) : amount(l.direct) },
     ...shared ? [{ id: "shared", title: "Shared", num: true, cell: (l: ReportStatementLine) => amountOrDash(l.shared, table.currency) }] : [],
     { id: "total", title: "Total", num: true, cell: (l: ReportStatementLine) => <span class={l.key === "total" ? "strong" : ""}>{amount(l.total)}</span> },
     { id: "basis", title: "", cell: (l: ReportStatementLine) => <span class="quiet small">{lineCaption(l, st.closed) ?? ""}</span> },

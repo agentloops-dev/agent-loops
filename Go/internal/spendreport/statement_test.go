@@ -142,6 +142,9 @@ func TestCentreStatementTakesItsPartOfSharedSpend(t *testing.T) {
 	if o := line(t, usd.Lines, "overhead"); o.Direct != 0 || !near(o.Shared, 8*10.0/41) {
 		t.Errorf("overhead = %+v", o)
 	}
+	if s := line(t, usd.Work, ":shared"); s.Name != "Shared cost" || !near(s.Shared, 10*10.0/41) {
+		t.Errorf("shared work = %+v", s)
+	}
 	if strings.Contains(text, "ann-mac") || strings.Contains(text, "lead-box") || strings.Contains(text, ",u1,") {
 		t.Errorf("a centre with totals only names people:\n%s", text)
 	}
