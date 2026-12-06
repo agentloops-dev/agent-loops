@@ -1296,6 +1296,10 @@
             "type": "string"
           }
         },
+        "closedAt": {
+          "$ref": "core.schema.json#/definitions/WireDate",
+          "description": "When the forge closed the issue or merged the pull request (#5527)."
+        },
         "createdAt": {
           "$ref": "core.schema.json#/definitions/WireDate",
           "description": "When the forge says the issue or PR was made (#4552): a bug's filing, for the change failure rate."

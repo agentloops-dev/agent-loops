@@ -245,6 +245,7 @@ public enum Capability {
     public static let reportsChanges1 = "reports.changes/1"
     public static let reportsCostCentres1 = "reports.cost-centres/1"
     public static let reportsNodes2 = "reports.nodes/2"
+    public static let reportsOutput1 = "reports.output/1"
     public static let reportsProblem1 = "reports.problem/1"
     public static let reportsScope1 = "reports.scope/1"
     public static let reportsScope2 = "reports.scope/2"
@@ -1077,6 +1078,7 @@ public enum Capability {
         "reports/export": "reports/2",
         "reports/featuresAll": "machines.all/1",
         "reports/nodes": "reports.nodes/2",
+        "reports/output": "reports.output/1",
         "reports/policy": "reports.scope/1",
         "reports/saveView": "reports.views/2",
         "reports/scopes": "reports.scope/1",

@@ -11,7 +11,7 @@
 import { useEffect } from "preact/hooks";
 import { signal, useSignal } from "@preact/signals";
 import type { Store } from "../model/store";
-import type { CostCentres, ReportPolicy } from "../protocol/generated";
+import type { CostCentre, CostCentres, OutputBaseline, ReportPolicy } from "../protocol/generated";
 import { budgetDrafts, budgetInput, budgetModes, budgetPeriods, budgetsOf, reportBudgetsFoot, budgetValue, failedWords, newBudgetDraft, noBudgets, notSaved,
   policyFoot, seatsFoot } from "../model/console";
 import type { BudgetDraft } from "../model/console";
@@ -45,6 +45,7 @@ export function ReportPolicyPage({ store, down }: { store: Store; down: boolean 
   const loadedBudgets = useSignal<BudgetDraft[]>([]);
   // What a budget can be of: the organisation, each project, each cost centre, as [BudgetDraft.of, name].
   const targets = useSignal<readonly (readonly [string, string])[]>([["org", "Organisation"]]);
+  const centres = useSignal<CostCentre[] | null>(null);
   const loadedSeats = useSignal<Record<string, string>>({});
   const problem = useSignal<string | null>(null);
   const saved = useSignal(false);
@@ -55,11 +56,12 @@ export function ReportPolicyPage({ store, down }: { store: Store; down: boolean 
   const seats = edits?.seats ?? loadedSeats.value;
   const load = async () => {
     try {
-      const [p, scopes, centres] = await Promise.all([store.link.call("reports/policy", {}), store.link.call("reports/scopes", {}),
-        store.link.call("reports/costCentres", {}).catch((): CostCentres => ({ centres: [], rules: [] }))]);
+      const [p, scopes, centreList] = await Promise.all([store.link.call("reports/policy", {}), store.link.call("reports/scopes", {}),
+        store.link.call("reports/costCentres", {}).catch((): CostCentres | null => null)]);
       targets.value = [["org", "Organisation"],
         ...scopes.scopes.filter((o) => o.scope.kind === "project").map((o) => [`project:${o.scope.project ?? ""}`, `Project ${o.name}`] as const),
-        ...centres.centres.map((c) => [`centre:${c.id}`, `Cost centre ${c.name}`] as const)];
+        ...(centreList?.centres ?? []).map((c) => [`centre:${c.id}`, `Cost centre ${c.name}`] as const)];
+      centres.value = centreList?.centres ?? null;
       loaded.value = p;
       loadedBudgets.value = budgetDrafts(p);
       loadedSeats.value = Object.fromEntries(Object.entries(p.seatsUSD ?? {}).map(([k, v]) => [k, budgetInput(v)]));
@@ -80,6 +82,14 @@ export function ReportPolicyPage({ store, down }: { store: Store; down: boolean 
   const addBudget = () => edit({ budgets: [...budgets, newBudgetDraft(budgets, targets.value.map(([of]) => of))] });
   const removeBudget = (i: number) => edit({ budgets: budgets.filter((_, j) => j !== i) });
   const setSeat = (runtime: string, text: string) => edit({ seats: { ...seats, [runtime]: text } });
+  const setBaseline = (centre: string, day: keyof OutputBaseline, value: string) => {
+    if (!shown) return;
+    const outputBaselines = { ...shown.outputBaselines };
+    const period = { ...(outputBaselines[centre] ?? { from: "", through: "" }), [day]: value };
+    if (period.from || period.through) outputBaselines[centre] = period;
+    else delete outputBaselines[centre];
+    edit({ policy: { ...shown, outputBaselines } });
+  };
   const save = async () => {
     if (!shown) return;
     const asked = budgetsOf(budgets);
@@ -90,9 +100,15 @@ export function ReportPolicyPage({ store, down }: { store: Store; down: boolean 
       if (usd === null) { problem.value = `“${text}” is not an amount of dollars.`; return; }
       if (usd > 0) seatsUSD[runtime] = usd;
     }
+    const outputBaselines = centres.value && shown.outputBaselines
+      ? Object.fromEntries(centres.value.flatMap(({ id }) => {
+        const period = shown.outputBaselines?.[id];
+        return period ? [[id, period]] : [];
+      }))
+      : shown.outputBaselines;
     busy.value = true;
     try {
-      const p = await store.link.call("reports/setPolicy", { ...shown, budgets: asked.budgets, seatsUSD });
+      const p = await store.link.call("reports/setPolicy", { ...shown, budgets: asked.budgets, seatsUSD, ...(outputBaselines ? { outputBaselines } : {}) });
       loaded.value = p;
       loadedBudgets.value = budgetDrafts(p);
       loadedSeats.value = Object.fromEntries(Object.entries(p.seatsUSD ?? {}).map(([k, v]) => [k, budgetInput(v)]));
@@ -147,6 +163,21 @@ export function ReportPolicyPage({ store, down }: { store: Store; down: boolean 
             <p class="hint">{seatsFoot}</p>
             {runtimeIDs.map(seatField)}
           </section>
+          {centres.value && <section aria-labelledby="policy-baselines">
+            <h3 class="section-head" id="policy-baselines">Baselines</h3>
+            {centres.value.length === 0 && <p class="hint">Add a cost centre to set its baseline.</p>}
+            {centres.value.length > 0 && <p class="hint">Select the first and last UTC day to compare with Reports ▸ Output.</p>}
+            {centres.value.map(({ id, name }) => {
+              const period = shown.outputBaselines?.[id];
+              return <fieldset class="setting" key={id} disabled={busy.value}>
+                <legend>{name}</legend>
+                <label>From <input type="date" value={period?.from ?? ""} required={!!period?.through}
+                  aria-label={`${name} baseline from`} onInput={(e) => setBaseline(id, "from", e.currentTarget.value)} /></label>
+                <label>Through <input type="date" value={period?.through ?? ""} required={!!period?.from} min={period?.from || undefined}
+                  aria-label={`${name} baseline through`} onInput={(e) => setBaseline(id, "through", e.currentTarget.value)} /></label>
+              </fieldset>;
+            })}
+          </section>}
           <div class="sheet-actions">
             {edits ? <span class="quiet small attention" role="status">{notSaved}</span>
               : saved.value && <span class="quiet small" role="status">Saved.</span>}

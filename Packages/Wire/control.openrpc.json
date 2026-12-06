@@ -6985,6 +6985,32 @@
       }
     },
     {
+      "name": "reports/output",
+      "x-capability": "reports.output/1",
+      "description": "Cost of merged pull requests and closed issues against their baseline (#5527).",
+      "tags": [
+        {
+          "name": "web"
+        }
+      ],
+      "paramStructure": "by-name",
+      "params": [
+        {
+          "name": "params",
+          "required": true,
+          "schema": {
+            "$ref": "schema/reports.schema.json#/definitions/OutputQuery"
+          }
+        }
+      ],
+      "result": {
+        "name": "result",
+        "schema": {
+          "$ref": "schema/reports.schema.json#/definitions/OutputReport"
+        }
+      }
+    },
+    {
       "name": "reports/policy",
       "x-capability": "reports.scope/1",
       "description": "Who sees what in Reports (#1804). Admins only.",

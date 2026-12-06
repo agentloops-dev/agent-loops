@@ -67,10 +67,16 @@ public extension DaemonAPI {
         }
     }
 
+    struct OutputBaseline: Codable, Sendable, Hashable {
+        public var from: String
+        public var through: String
+    }
+
     /// The organisation's budget in Reports (#1804), an admin's to set in Console ▸ Report Policy.
     struct ReportPolicy: Codable, Sendable, Hashable {
         /// A budget for a calendar month in US dollars, by "org" for the organisation.
         public var budgetsUSD: [String: Double]
+        public var outputBaselines: [String: OutputBaseline]?
 
         public init(budgetsUSD: [String: Double] = [:]) {
             self.budgetsUSD = budgetsUSD
@@ -328,6 +334,7 @@ public extension DaemonAPI.Method {
     static let reportsSetPolicy = "reports/setPolicy"
     /// `Empty` → `CostCentres` (#5520), which the web page's Report Policy names budgets by (#5522). Admins only.
     static let reportsCostCentres = "reports/costCentres"
+    static let reportsOutput = "reports/output"
     /// `CostCentres` → `CostCentres` (#5520): the web's Settings ▸ Cost Centres (#5521). Admins only.
     static let reportsSetCostCentres = "reports/setCostCentres"
     /// `ReportStatementQuery` → `ReportStatement` (#5526): the web's Reports ▸ Cost ▸ Statement. No Swift type: web only.
