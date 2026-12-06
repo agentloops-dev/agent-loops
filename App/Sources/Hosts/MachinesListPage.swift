@@ -48,7 +48,11 @@ struct MachinesListPage: View {
                         .disabled(loading)
                 }
             }
-            table
+            if rows.isEmpty, problem == nil, readAt != nil {
+                emptyState
+            } else {
+                table
+            }
             footer
         }
         .padding(24)
@@ -196,7 +200,8 @@ struct MachinesListPage: View {
             }
         }
         .accessibilityIdentifier("machine-filter-\(filter.rawValue)")
-        .frame(maxWidth: 156)
+        // Its own width: a cap cut the chosen value short ("DigitalO…", #8387); the row scrolls sideways.
+        .fixedSize()
     }
 
     /// Older control planes include reserved machine properties in their label counts.
@@ -288,22 +293,25 @@ struct MachinesListPage: View {
             if let id = ids.first, ids.count == 1 { model.machinePage = id }
         }
         .overlay {
-            if rows.isEmpty, problem == nil {
-                if readAt == nil {
-                    VStack(alignment: .leading) { WorkPlaceholderRows() }
-                        .padding()
-                } else {
-                    ContentUnavailableView(choice.narrowed ? "No machines match" : "No machines", icon: "desktopcomputer") {
-                        if choice.narrowed {
-                            Button("Clear Filters") { choice = choice.cleared }
-                        }
-                        Button(AddMachine.Words.menuItem) { requests.folderSheet = .addMachine }
-                    }
-                }
+            if rows.isEmpty, problem == nil, readAt == nil {
+                VStack(alignment: .leading) { WorkPlaceholderRows() }
+                    .padding()
             }
         }
         .accessibilityLabel("Machines")
         .frame(minHeight: 160, maxHeight: .infinity)
+    }
+
+    /// No rows once read: drawn in the table's place, not over it, so no table stripes cross the words and
+    /// VoiceOver reads them and their actions (#8387).
+    private var emptyState: some View {
+        ContentUnavailableView(choice.narrowed ? "No machines match" : "No machines", icon: "desktopcomputer") {
+            if choice.narrowed {
+                Button("Clear Filters") { choice = choice.cleared }
+            }
+            Button(AddMachine.Words.menuItem) { requests.folderSheet = .addMachine }
+        }
+        .frame(maxWidth: .infinity, minHeight: 160, maxHeight: .infinity)
     }
 
     @ViewBuilder
