@@ -182,6 +182,24 @@ struct DesignTokensTests {
         }
     }
 
+    @Test("Paper's space steps and sheet widths are the tokens' (#8608)")
+    func spaceAndSheetWidths() throws {
+        let paper = try Self.source("Shared/UI/Paper.swift")
+        var checked = 0
+        for token in try Self.tokens() where token.path.hasPrefix("space.") || token.path.hasPrefix("sheet-width.") {
+            let swift = try #require(token.string("dev.agentloops.swift"),
+                                     "design/tokens.json: \(token.path) names no Swift home (dev.agentloops.swift)")
+            let parts = swift.split(separator: ".").map(String.init)
+            let value = try #require((token.fields["$value"] as? [String: Any])?["value"] as? Int)
+            let home = try #require(parts.count == 3 ? parts[1] : nil, "\(swift) is not Paper.<Enum>.<name>")
+            let block = Self.block(paper, from: "enum \(home) {", to: "}")
+            #expect(block?.contains("static let \(parts[2]): CGFloat = \(value)\n") == true,
+                    "Shared/UI/Paper.swift: \(swift) is not design/tokens.json's \(token.path), \(value)")
+            checked += 1
+        }
+        #expect(checked == 10, "the scan found \(checked) space and sheet-width tokens")
+    }
+
     /// The text style a step draws in on one platform, from TypeScale's `font` switch:
     /// `.system(.title3)`, `.paperText(.title3)`, `.body.monospaced()` and
     /// `.paperMono(.body)` are `.title3` and `.body`.

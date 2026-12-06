@@ -33,10 +33,11 @@ struct BotSheet: View {
             form
             HStack {
                 Spacer()
-                Button("Cancel") { dismiss() }.keyboardShortcut(.cancelAction)
+                Button("Cancel") { dismiss() }.keyboardShortcut(.cancelAction).buttonStyle(.paper)
                 Button(bot == nil ? "Make Bot" : "Save") { Task { await save() } }
                     .keyboardShortcut(.defaultAction)
                     .disabled(!ready)
+                    .buttonStyle(.paperProminent)
             }
         }
         .padding(24)
@@ -141,7 +142,7 @@ struct BotMachineSheet: View {
             form
             HStack {
                 Spacer()
-                Button("Done") { dismiss() }.keyboardShortcut(.defaultAction)
+                Button("Done") { dismiss() }.keyboardShortcut(.defaultAction).buttonStyle(.paperProminent)
             }
         }
         .padding(24)

@@ -177,9 +177,11 @@ struct ControlMoveSheet: View {
                 Spacer()
                 Button("Cancel", role: .cancel) { dismiss() }
                     .keyboardShortcut(.cancelAction)
+                    .buttonStyle(.paper)
                 Button(ControlMoveWords.confirm) { Task { await start() } }
                     .keyboardShortcut(.defaultAction)
                     .disabled(starting)
+                    .buttonStyle(.paperProminent)
             }
         }
         .padding(20)

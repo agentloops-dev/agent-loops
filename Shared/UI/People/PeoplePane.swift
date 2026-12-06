@@ -75,9 +75,8 @@ struct PeoplePane: View {
             }
             if let list {
                 if shown.isEmpty {
-                    Text(kind == .bot ? BotWords.empty : "No people yet.")
-                        .appText(.supporting).foregroundStyle(.secondary)
-                        .fixedSize(horizontal: false, vertical: true)
+                    ContentUnavailableView(kind == .bot ? BotWords.empty : "No people yet.",
+                                           icon: kind == .bot ? "gearshape.2" : "person.2")
                         .paperListRow()
                 }
                 ForEach(shown) { person in
@@ -315,10 +314,11 @@ struct RemovePersonSheet: View {
             form
             HStack {
                 Spacer()
-                Button("Cancel") { dismiss() }.keyboardShortcut(.cancelAction)
+                Button("Cancel") { dismiss() }.keyboardShortcut(.cancelAction).buttonStyle(.paper)
                 Button("Remove", role: .destructive) { Task { await remove() } }
                     .keyboardShortcut(.defaultAction)
                     .disabled(isAsking || isRemoving || checkProblem != nil)
+                    .buttonStyle(.paperProminent)
             }
         }
         .padding(24)
@@ -430,12 +430,13 @@ struct InvitePersonSheet: View {
             HStack {
                 Spacer()
                 if invited == nil {
-                    Button("Cancel") { dismiss() }.keyboardShortcut(.cancelAction)
+                    Button("Cancel") { dismiss() }.keyboardShortcut(.cancelAction).buttonStyle(.paper)
                     Button("Make Invite Code") { Task { await invite() } }
                         .keyboardShortcut(.defaultAction)
                         .disabled(trimmed.isEmpty || isAsking)
+                        .buttonStyle(.paperProminent)
                 } else {
-                    Button("Done") { dismiss() }.keyboardShortcut(.defaultAction)
+                    Button("Done") { dismiss() }.keyboardShortcut(.defaultAction).buttonStyle(.paperProminent)
                 }
             }
         }

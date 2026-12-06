@@ -67,8 +67,7 @@ struct RuntimesView: View {
         .navigationTitle("Runtimes")
         .overlay {
             if runtimes.isEmpty {
-                Text("No runtimes known yet.")
-                    .foregroundStyle(.secondary)
+                ContentUnavailableView("No runtimes known yet.", icon: SettingsPane.runtimes.symbol)
             }
         }
         .task { await reload() }

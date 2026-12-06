@@ -12,17 +12,8 @@ struct MeetingPane: View {
             if let meeting {
                 MeetingDetails(meeting: meeting)
             } else {
-                VStack(spacing: 8) {
-                    Image(icon: "waveform")
-                        .appText(.title)
-                        .foregroundStyle(.tertiary)
-                    Text(MeetingLines.noMeeting)
-                        .appText(.supporting)
-                        .foregroundStyle(Paper.secondary)
-                        .multilineTextAlignment(.center)
-                }
-                .frame(maxWidth: .infinity, maxHeight: .infinity)
-                .padding(24)
+                ContentUnavailableView(MeetingLines.noMeeting, icon: "waveform")
+                    .frame(maxWidth: .infinity, maxHeight: .infinity)
             }
         }
     }
@@ -498,7 +489,7 @@ private struct MeetingFieldEditor: View {
                     .buttonStyle(.borderless)
                     .appText(.reading)
                 Button(MeetingLines.save, action: commit)
-                    .buttonStyle(.borderedProminent)
+                    .buttonStyle(.paperProminent)
                     .appText(.reading)
             }
         }
@@ -536,7 +527,7 @@ private struct MeetingNotesEditor: View {
                     save(text)
                     dismiss()
                 }
-                .buttonStyle(.borderedProminent)
+                .buttonStyle(.paperProminent)
                 .appText(.reading)
             }
         }

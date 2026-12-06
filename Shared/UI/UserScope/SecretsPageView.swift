@@ -204,12 +204,10 @@ struct SecretsPageView<Source: LocalSecretsSource>: View {
 
     @ViewBuilder private func emptyList(_ items: [SecretsPage.Item]) -> some View {
         if items.isEmpty {
-            Text(SecretsPage.none).appText(.supporting).foregroundStyle(.secondary)
-                .fixedSize(horizontal: false, vertical: true)
+            ContentUnavailableView(SecretsPage.none, icon: "key")
                 .selectionDisabled()
         } else if !search.isEmpty {
-            VStack(alignment: .leading, spacing: 6) {
-                Text(SecretsPage.noMatch(search)).appText(.supporting).foregroundStyle(.secondary)
+            ContentUnavailableView(SecretsPage.noMatch(search), icon: "magnifyingglass") {
                 Button(SecretsPage.clearSearch) { search = "" }
             }
             .selectionDisabled()
@@ -599,7 +597,7 @@ private struct SecretDetail: View {
             Text(SecretsPage.editNote).appText(.fine).foregroundStyle(.secondary)
                 .fixedSize(horizontal: false, vertical: true)
             HStack {
-                Button("Cancel", role: .cancel) { edit(false) }
+                Button("Cancel", role: .cancel) { edit(false) }.buttonStyle(.paper)
                 Spacer()
                 Button("Save") {
                     Task {
@@ -614,6 +612,7 @@ private struct SecretDetail: View {
                 }
                 .keyboardShortcut(.defaultAction)
                 .disabled(saving || value.isEmpty)
+                .buttonStyle(.paperProminent)
             }
         }
         .onDisappear { value = "" }

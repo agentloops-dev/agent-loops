@@ -92,7 +92,7 @@ struct MachineSetupSection<SignIn: View>: View {
                 Button("Delete Machine…", role: .destructive) { deleting = true }
             }
             #if os(iOS)
-            .buttonStyle(.bordered)
+            .buttonStyle(.paper)
             #endif
         }
     }

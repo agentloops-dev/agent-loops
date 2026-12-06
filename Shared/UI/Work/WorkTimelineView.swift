@@ -463,7 +463,7 @@ struct WorkTimelinePane: View {
                 .controlSize(.small)
                 .help(WorkTimeline.heldToggleHelp)
             Button("Now") { goToNow() }
-                .buttonStyle(.bordered)
+                .buttonStyle(.paper)
                 .help("Back to now")
         }
     }

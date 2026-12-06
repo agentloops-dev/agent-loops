@@ -1340,19 +1340,14 @@ private struct EmptyFolderList: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
             if model.macRuntimesAvailable.isEmpty {
-                Text("No agent runtime found")
-                    .appText(.reading).fontWeight(.semibold)
-                Text("Dragon Rider runs the coding CLIs on this Mac. Install one here, or from its own page.")
-                    .foregroundStyle(.secondary)
-                    .fixedSize(horizontal: false, vertical: true)
+                ContentUnavailableView("No agent runtime found", icon: SettingsPane.runtimes.symbol,
+                                       description: Text("Dragon Rider runs the coding CLIs on this Mac. Install one here, or from its own page."))
                 ForEach(model.runtimes) { status in
                     RuntimeMissingLine(status: status)
                 }
             } else {
-                Text("No folders yet")
-                    .appText(.reading).fontWeight(.semibold)
-                Text("Pick a folder and say what you want done.")
-                    .foregroundStyle(.secondary)
+                ContentUnavailableView("No folders yet", icon: "folder",
+                                       description: Text("Pick a folder and say what you want done."))
                 HStack {
                     Button("Add Folder…") { isChoosingFolder = true }
                         .buttonStyle(.paperProminent)

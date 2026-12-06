@@ -25,16 +25,8 @@ struct BackgroundPane: View {
                                   entries: popped?.id == agent.id ? popped?.work.entries ?? [] : model.selection == agent.id ? model.entries : [],
                                   back: { state.subagent = nil })
             } else if agent.background.isEmpty {
-                VStack(spacing: 8) {
-                    Text("Nothing in the background")
-                        .appText(.supporting)
-                        .foregroundStyle(.secondary)
-                    Text("Shells and subagents the agent starts while it works are listed here.")
-                        .appText(.fine)
-                        .foregroundStyle(.tertiary)
-                        .multilineTextAlignment(.center)
-                }
-                .padding(24)
+                ContentUnavailableView("Nothing in the background", icon: SidebarPane.background.symbol,
+                                       description: Text("Shells and subagents the agent starts while it works are listed here."))
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
             } else {
                 List {

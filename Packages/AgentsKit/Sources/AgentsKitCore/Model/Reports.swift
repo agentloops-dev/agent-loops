@@ -77,6 +77,29 @@ public extension DaemonAPI {
         }
     }
 
+    /// The project and work at the time the machine banked the spend.
+    struct ChargeWork: Codable, Sendable, Hashable {
+        public var project: String
+        public var method: String
+        public var account: String?
+        public var model: String?
+        public var node: LineageNode?
+        public var epic: String?
+        public var feature: String?
+    }
+
+    /// An empty key means Unassigned.
+    struct SpendTotal: Codable, Sendable, Hashable {
+        public var key: String
+        public var cost: [String: Decimal]
+    }
+
+    struct SpendBreakdown: Codable, Sendable, Hashable {
+        public var byProject: [SpendTotal]
+        public var byEpic: [SpendTotal]
+        public var byFeature: [SpendTotal]
+    }
+
     /// One hour or day of one machine's folder and runtime, with its person.
     struct ReportRow: Codable, Sendable, Hashable {
         /// The UTC hour ("2026-10-21T15") or day ("2026-10-21").
@@ -111,6 +134,7 @@ public extension DaemonAPI {
         /// What the agents did (#2019): sessions, pull requests and waits. Nil from a machine
         /// before #2019, whose rows count as nothing done.
         public var counts: ReportCounts?
+        public var charge: ChargeWork?
 
         public init(at: String, person: String, personName: String, host: String, hostName: String,
                     folder: String, project: String? = nil, projectName: String? = nil, runtime: String,
@@ -118,7 +142,7 @@ public extension DaemonAPI {
                     inputTokens: Int = 0, outputTokens: Int = 0, thoughtTokens: Int = 0, cachedReadTokens: Int = 0,
                     cachedWriteTokens: Int = 0, turns: Int = 0, unpricedTurns: Int = 0,
                     workingSeconds: Double = 0, waitingSeconds: Double = 0,
-                    counts: ReportCounts? = nil) {
+                    counts: ReportCounts? = nil, charge: ChargeWork? = nil) {
             self.at = at
             self.person = person
             self.personName = personName
@@ -140,6 +164,7 @@ public extension DaemonAPI {
             self.workingSeconds = workingSeconds
             self.waitingSeconds = waitingSeconds
             self.counts = counts
+            self.charge = charge
         }
     }
 
@@ -194,16 +219,18 @@ public extension DaemonAPI {
         public var budgetUSD: Double?
         /// What the scope spent this calendar month (UTC), in US dollars, beside the budget.
         public var monthSpentUSD: Double?
+        public var spend: SpendBreakdown?
 
         public init(range: ReportRange, rows: [ReportRow], admin: Bool, scope: ReportScope? = nil,
                     budgetUSD: Double? = nil,
-                    monthSpentUSD: Double? = nil) {
+                    monthSpentUSD: Double? = nil, spend: SpendBreakdown? = nil) {
             self.range = range
             self.rows = rows
             self.admin = admin
             self.scope = scope
             self.budgetUSD = budgetUSD
             self.monthSpentUSD = monthSpentUSD
+            self.spend = spend
         }
     }
 

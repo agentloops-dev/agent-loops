@@ -83,7 +83,8 @@ func spreadSeats(rows, used []wire.ReportRow, hourly bool, first string, seats m
 			}
 			u := users[k]
 			idle = append(idle, wire.ReportRow{At: at, Person: k.person, PersonName: names[k.person], Host: u.host, HostName: u.hostName,
-				Runtime: k.runtime, Cost: map[string]float64{"USD": part}, SeatCost: map[string]float64{"USD": part}})
+				Runtime: k.runtime, Cost: map[string]float64{"USD": part}, SeatCost: map[string]float64{"USD": part},
+				Charge: &wire.ChargeWork{Method: wire.ChargeMethodIdle}})
 		}
 	}
 	if len(idle) > 0 {

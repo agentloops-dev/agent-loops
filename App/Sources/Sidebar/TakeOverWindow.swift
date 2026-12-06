@@ -91,14 +91,12 @@ private struct BrowserOwnWindow: View {
                 ProgressView()
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
             case .ownWindow(let window):
-                ContentUnavailableView {
-                    Label("The page is in its own window", icon: "safari")
-                } description: {
-                    Text(Self.words(window))
-                } actions: {
+                ContentUnavailableView("The page is in its own window", icon: "safari", description: Text(Self.words(window))) {
                     Button("Bring to Front") { Task { await show() } }
                         .keyboardShortcut(.defaultAction)
+                        .buttonStyle(.paperProminent)
                     Button("Show Here") { Task { await showHere() } }
+                        .buttonStyle(.paper)
                 }
             case .here:
                 AgentBrowserPane(agent: agent, isVisible: true)

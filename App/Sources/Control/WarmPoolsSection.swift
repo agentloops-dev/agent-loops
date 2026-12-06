@@ -140,7 +140,7 @@ struct WarmPoolsSection: View {
             }
             if model.carriedHere(provider) {
                 Button("Review root.sh") { Task { await review(pool) } }
-                    .buttonStyle(.borderedProminent)
+                    .buttonStyle(.paperProminent)
                     .help("Look at what changed in root.sh, and approve it for new machines")
             } else {
                 Text("Review it in Dragon Rider on \(provider.machineName ?? "the machine that carries \(provider.name)").")

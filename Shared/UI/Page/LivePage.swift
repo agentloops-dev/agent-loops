@@ -340,7 +340,7 @@ struct LivePage: View {
                 }
                 Button("Keep mine") { page.keepMine() }
             }
-            .buttonStyle(.bordered)
+            .buttonStyle(.paper)
             .controlSize(.small)
         }
         .padding(8)

@@ -61,7 +61,7 @@ struct RemoteFolderSheet: View {
             }
             HStack {
                 Spacer()
-                Button("Cancel", role: .cancel) { dismiss() }.keyboardShortcut(.cancelAction)
+                Button("Cancel", role: .cancel) { dismiss() }.keyboardShortcut(.cancelAction).buttonStyle(.paper)
                 Button("Add as folder") {
                     let folder = chosen ?? listing?.url
                     dismiss()
@@ -69,6 +69,7 @@ struct RemoteFolderSheet: View {
                 }
                 .keyboardShortcut(.defaultAction)
                 .disabled(listing == nil)
+                .buttonStyle(.paperProminent)
             }
         }
         .padding(20)

@@ -228,14 +228,17 @@ struct MachinesListPage: View {
                 Task { await start(actions.start.map(\.id)) }
             }
             .disabled(working || actions.start.isEmpty)
+            .buttonStyle(.paper)
             Button(MachineBulkActions.label("Stop", reached: actions.stop.count, selected: selected.count)) {
                 Task { await stop(actions.stop.map(\.id)) }
             }
             .disabled(working || actions.stop.isEmpty)
+            .buttonStyle(.paper)
             Button(MachineBulkActions.label("Delete…", reached: actions.delete.count, selected: selected.count)) {
                 Task { await askDelete(actions.delete) }
             }
             .disabled(working || actions.delete.isEmpty)
+            .buttonStyle(.paper)
             Button("Clear Selection") { picked = [] }
                 .buttonStyle(.link)
             Spacer()
@@ -285,9 +288,7 @@ struct MachinesListPage: View {
                 if readAt == nil {
                     Text("Loading…").appText(.supporting).foregroundStyle(.secondary)
                 } else {
-                    ContentUnavailableView {
-                        Label(choice.narrowed ? "No machines match" : "No machines", icon: "desktopcomputer")
-                    } actions: {
+                    ContentUnavailableView(choice.narrowed ? "No machines match" : "No machines", icon: "desktopcomputer") {
                         if choice.narrowed {
                             Button("Clear Filters") { choice = choice.cleared }
                         }

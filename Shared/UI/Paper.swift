@@ -102,14 +102,44 @@ enum Paper {
     static let diffRemovedBar = Color(light: 0xFF8182, dark: 0xF85149)
     static let diffRemovedWord = Color(light: 0xFFCECB, dark: 0x73302C)
 
-    /// Corner radii: code, control (chips, rail), card (rows, wells), and a pill for a
-    /// state badge.
+    /// Corner radii: a chart's bar, code, control (chips, rail), card (rows, wells), and a
+    /// pill for a state badge.
     enum Radius {
+        static let bar: CGFloat = 2
         static let code: CGFloat = 5
         static let control: CGFloat = 7
         static let card: CGFloat = 10
         static let floating: CGFloat = 16
         static let pill: CGFloat = 99
+    }
+
+    /// Padding and gaps (#8608): steps of 4. Use the step the design system's Space table
+    /// names, or the nearest one, not a number of the screen's own.
+    enum Space {
+        /// Between an icon and its words; inside a chip.
+        static let xs: CGFloat = 4
+        /// Between the parts of a row or a control group.
+        static let s: CGFloat = 8
+        /// Inside a row or a small card (a sidebar card).
+        static let m: CGFloat = 12
+        /// Inside a card or a toast; between the groups of a pane.
+        static let l: CGFloat = 16
+        /// Inside a sheet or a dialog: its edge to its content.
+        static let xl: CGFloat = 20
+        /// Between the sections of a sheet or a pane.
+        static let xxl: CGFloat = 24
+        /// Around an empty state; the edge of a wide page.
+        static let xxxl: CGFloat = 32
+    }
+
+    /// A sheet's or a dialog's width (#8608); its height comes from its content.
+    enum SheetWidth {
+        /// Asks one thing: a confirmation, a name, one field.
+        static let narrow: CGFloat = 420
+        /// A form: set-up, a connector, a new session.
+        static let regular: CGFloat = 520
+        /// A list or a long form: settings pages, a picker of many items.
+        static let wide: CGFloat = 640
     }
 
     /// Depth. Only what floats over the page casts a shadow; cards, buttons and rows have
@@ -433,7 +463,8 @@ extension View {
         #if os(macOS)
         controlSize(.small)
         #else
-        controlSize(.large)
+        // A paper button ignores the control size: its tap area grows to 44 pt instead.
+        controlSize(.large).environment(\.paperTapTargets, true)
         #endif
     }
 }
@@ -500,6 +531,8 @@ struct PaperSheet<Content: View, Actions: View>: View {
                 Spacer(minLength: 0)
                 actions
             }
+            // Every action is a paper button; the primary one sets `.paperProminent` itself.
+            .buttonStyle(.paper)
         }
         .padding(20)
     }

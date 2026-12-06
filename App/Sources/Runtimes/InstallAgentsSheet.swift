@@ -26,8 +26,10 @@ struct InstallAgentsSheet: View {
         } actions: {
             Button("Not now") { model.rememberInstallOffer() }
                 .keyboardShortcut(.cancelAction)
+                .buttonStyle(.paper)
             Button("Done") { model.rememberInstallOffer() }
                 .keyboardShortcut(.defaultAction)
+                .buttonStyle(.paperProminent)
         }
         .frame(width: 480)
     }

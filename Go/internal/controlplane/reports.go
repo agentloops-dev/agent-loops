@@ -14,13 +14,14 @@ import (
 	"github.com/agentloops-dev/agent-loops/Go/internal/controlplane/audit"
 	"github.com/agentloops-dev/agent-loops/Go/internal/controlplane/records"
 	"github.com/agentloops-dev/agent-loops/Go/internal/controlplane/store"
+	"github.com/agentloops-dev/agent-loops/Go/internal/spendreport"
 	"github.com/agentloops-dev/agent-loops/Go/wire"
 )
 
 // Reports (#1811): usage, cost and time by person, folder, machine and runtime, added up
 // here from what each machine sends each hour (usage/rollup). One object per machine and
 // UTC hour, under v1/usage/hours/<hour>/<host>.json, kept 7 days; and per machine and UTC
-// day, under v1/usage/days/<day>/<host>.json, kept 90. A machine sends the whole of a
+// day, under v1/usage/days/<day>/<host>.json, kept 13 months. A machine sends the whole of a
 // period, so a send replaces the one before: only that machine writes its objects.
 //
 // The person is the machine's owner (#994): each machine is one user's.
@@ -28,10 +29,9 @@ import (
 const (
 	// store-bounds: kind=time series; count=200_000 hours of all machines; size=1MiB a record; age=7d; applied=on write (a larger period is not kept), the hourly sweep deletes the oldest past the count and those past the age
 	usageHoursPrefix = "v1/usage/hours/"
-	// store-bounds: kind=time series; count=100_000 days of all machines; size=1MiB a record; age=90d; applied=on write (a larger period is not kept), the hourly sweep deletes the oldest past the count and those past the age
+	// store-bounds: kind=time series; count=100_000 days of all machines; size=1MiB a record; age=397d; applied=on write (13 calendar months, a larger period is not kept), the hourly sweep deletes the oldest past the count and those past the age
 	usageDaysPrefix = "v1/usage/days/"
 	usageHoursKept  = 7 * 24 * time.Hour
-	usageDaysKept   = 90 * 24 * time.Hour
 	usageHourLayout = "2006-01-02T15"
 	usageDayLayout  = "2006-01-02"
 	// mostRollupRows bounds one period of one machine: folders × runtimes.
@@ -63,17 +63,17 @@ func (s *Service) keepRollup(ctx context.Context, host string, rollup wire.Usage
 	}
 	type period struct {
 		prefix, layout string
-		kept           time.Duration
+		oldest         string
 		list           []wire.UsageRollupPeriod
 	}
-	for _, p := range []period{{usageHoursPrefix, usageHourLayout, usageHoursKept, rollup.Hours}, {usageDaysPrefix, usageDayLayout, usageDaysKept, rollup.Days}} {
+	for _, p := range []period{{usageHoursPrefix, usageHourLayout, now.Add(-usageHoursKept).UTC().Format(usageHourLayout), rollup.Hours}, {usageDaysPrefix, usageDayLayout, usageDayCutoff(now), rollup.Days}} {
 		for _, at := range p.list {
 			t, err := time.Parse(p.layout, at.At)
 			if err != nil {
 				return fail(invalidParams, "%q is not a UTC hour or day.", at.At)
 			}
 			// Too old to keep, or more than a day ahead of this clock: let go.
-			if t.Before(now.Add(-p.kept)) || t.After(now.Add(24*time.Hour)) {
+			if at.At < p.oldest || t.After(now.Add(24*time.Hour)) {
 				continue
 			}
 			if len(at.Rows) > mostRollupRows {
@@ -97,7 +97,7 @@ func (s *Service) keepRollup(ctx context.Context, host string, rollup wire.Usage
 	return nil
 }
 
-// sweepUsage deletes hours older than 7 days and days older than 90, at most most.
+// sweepUsage deletes hours older than 7 days and days older than 13 months, at most most.
 func sweepUsage(ctx context.Context, s store.Store, now time.Time, most int) (int, error) {
 	return sweepUsageTo(ctx, s, now, most, usageHoursMost, usageDaysMost)
 }
@@ -110,7 +110,7 @@ func sweepUsageTo(ctx context.Context, s store.Store, now time.Time, most, hours
 		oldest string
 		most   int
 	}{{usageHoursPrefix, now.Add(-usageHoursKept).UTC().Format(usageHourLayout), hours},
-		{usageDaysPrefix, now.Add(-usageDaysKept).UTC().Format(usageDayLayout), days}} {
+		{usageDaysPrefix, usageDayCutoff(now), days}} {
 		keys, err := s.List(ctx, p.prefix)
 		if err != nil {
 			return n, err
@@ -134,20 +134,20 @@ func sweepUsageTo(ctx context.Context, s store.Store, now time.Time, most, hours
 	return n, nil
 }
 
-// reportSpan is a range's unit and its first period: D by the hour, the rest by the day.
+func usageDayCutoff(now time.Time) string {
+	return now.UTC().AddDate(0, -13, 0).Format(usageDayLayout)
+}
+
+// reportSpan is a range's unit and its first period.
 func reportSpan(r wire.ReportRange, now time.Time) (prefix, first string, ok bool) {
-	now = now.UTC()
-	switch r {
-	case wire.ReportRangeDay:
-		return usageHoursPrefix, now.Add(-23 * time.Hour).Format(usageHourLayout), true
-	case wire.ReportRangeWeek:
-		return usageDaysPrefix, now.AddDate(0, 0, -6).Format(usageDayLayout), true
-	case wire.ReportRangeMonth:
-		return usageDaysPrefix, now.AddDate(0, 0, -29).Format(usageDayLayout), true
-	case wire.ReportRangeThreeMonths:
-		return usageDaysPrefix, now.AddDate(0, 0, -89).Format(usageDayLayout), true
+	first, hours, ok := spendreport.Span(r, now)
+	if !ok {
+		return "", "", false
 	}
-	return "", "", false
+	if hours {
+		return usageHoursPrefix, first, true
+	}
+	return usageDaysPrefix, first, true
 }
 
 // report is the range's rows, oldest first, of the people keep says (reports_scope.go), with
@@ -271,10 +271,18 @@ func (s *Service) appendReportRows(out []wire.ReportRow, stored storedUsage, w r
 			InputTokens: row.InputTokens, OutputTokens: row.OutputTokens, ThoughtTokens: row.ThoughtTokens,
 			CachedReadTokens: row.CachedReadTokens, CachedWriteTokens: row.CachedWriteTokens, Turns: row.Turns,
 			UnpricedTurns: row.UnpricedTurns, WorkingSeconds: row.WorkingSeconds, WaitingSeconds: row.WaitingSeconds,
-			Workflow: row.Workflow, Counts: row.Counts, EstimatedCost: row.EstimatedCost, EstimatedTurns: row.EstimatedTurns,
-			LimitTokens: row.LimitTokens})
-		if p := projects[row.Folder]; p != nil {
-			out[len(out)-1].Project, out[len(out)-1].ProjectName = &p.ID, &p.Name
+			Workflow: row.Workflow, Counts: row.Counts, Charge: row.Charge, EstimatedCost: row.EstimatedCost,
+			EstimatedTurns: row.EstimatedTurns, LimitTokens: row.LimitTokens})
+		report := &out[len(out)-1]
+		if row.Charge == nil {
+			if p := projects[row.Folder]; p != nil {
+				report.Project, report.ProjectName = &p.ID, &p.Name
+			}
+		} else if row.Charge.Project != "" {
+			report.Project = &row.Charge.Project
+			if p := s.records.Project(row.Charge.Project); p != nil {
+				report.ProjectName = &p.Name
+			}
 		}
 	}
 	return out
@@ -437,6 +445,7 @@ func reportCSV(rows []wire.ReportRow) string {
 	for _, c := range codes {
 		header = append(header, "estimatedCost"+c, "seatCost"+c)
 	}
+	header = append(header, "chargeMethod", "workNode", "epic", "feature")
 	var b bytes.Buffer
 	w := csv.NewWriter(&b)
 	// A csv.Writer to a bytes.Buffer does not fail.
@@ -445,8 +454,11 @@ func reportCSV(rows []wire.ReportRow) string {
 	f := func(n float64) string { return strconv.FormatFloat(n, 'f', -1, 64) }
 	for _, r := range rows {
 		project, projectName := "", ""
-		if r.Project != nil && r.ProjectName != nil {
-			project, projectName = *r.Project, *r.ProjectName
+		if r.Project != nil {
+			project = *r.Project
+		}
+		if r.ProjectName != nil {
+			projectName = *r.ProjectName
 		}
 		line := []string{r.At, r.Person, r.PersonName, string(r.Host), r.HostName, r.Folder, project, projectName, r.Runtime}
 		for _, c := range codes {
@@ -474,9 +486,29 @@ func reportCSV(rows []wire.ReportRow) string {
 		for _, c := range codes {
 			line = append(line, f(r.EstimatedCost[c]), f(r.SeatCost[c]))
 		}
+		line = append(line, csvChargeFields(r.Charge)...)
 		// A csv.Writer to a bytes.Buffer does not fail.
 		_ = w.Write(line)
 	}
 	w.Flush()
 	return b.String()
+}
+
+// csvChargeFields keeps the charge columns blank for older usage rows.
+func csvChargeFields(charge *wire.ChargeWork) []string {
+	fields := make([]string, 4)
+	if charge == nil {
+		return fields
+	}
+	fields[0] = string(charge.Method)
+	if charge.Node != nil {
+		fields[1] = charge.Node.Ref
+	}
+	if charge.Epic != nil {
+		fields[2] = *charge.Epic
+	}
+	if charge.Feature != nil {
+		fields[3] = *charge.Feature
+	}
+	return fields
 }

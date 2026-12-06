@@ -406,9 +406,11 @@ struct MoveUnderLeadSheet: View {
                 Spacer()
                 Button("Cancel", role: .cancel) { dismiss() }
                     .keyboardShortcut(.cancelAction)
+                    .buttonStyle(.paper)
                 Button(model.sessionRefsOn ? "Save Parent" : "Move") { move() }
                     .keyboardShortcut(.defaultAction)
                     .disabled(picked == nil || picked == current)
+                    .buttonStyle(.paperProminent)
             }
         }
         .disabled(moving)

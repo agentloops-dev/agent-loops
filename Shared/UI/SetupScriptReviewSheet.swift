@@ -90,9 +90,9 @@ struct SetupScriptReviewSheet: View {
             HStack {
                 Spacer()
                 if working { ProgressView().controlSize(.small) }
-                Button("Cancel", role: .cancel) { dismiss() }.keyboardShortcut(.cancelAction)
+                Button("Cancel", role: .cancel) { dismiss() }.keyboardShortcut(.cancelAction).buttonStyle(.paper)
                 if tokenAt == nil {
-                    Button(action) { press() }.keyboardShortcut(.defaultAction).disabled(working)
+                    Button(action) { press() }.keyboardShortcut(.defaultAction).disabled(working).buttonStyle(.paperProminent)
                 } else {
                     // A token is not refused, but Return does not approve it.
                     Button("\(action) Anyway") { press() }.disabled(working)

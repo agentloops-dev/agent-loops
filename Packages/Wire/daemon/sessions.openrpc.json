@@ -2748,6 +2748,27 @@
       }
     },
     {
+      "name": "usage/spend",
+      "x-capability": "usage-spend/1",
+      "description": "Spend by project, epic and feature on this machine. Day uses UTC hours. Longer ranges use UTC days.",
+      "paramStructure": "by-name",
+      "params": [
+        {
+          "name": "params",
+          "required": true,
+          "schema": {
+            "$ref": "schema/reports.schema.json#/definitions/SpendRequest"
+          }
+        }
+      ],
+      "result": {
+        "name": "result",
+        "schema": {
+          "$ref": "schema/reports.schema.json#/definitions/SpendBreakdown"
+        }
+      }
+    },
+    {
       "name": "velocity/history",
       "x-capability": "velocity/1",
       "tags": [

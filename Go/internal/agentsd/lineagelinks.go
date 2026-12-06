@@ -799,6 +799,9 @@ func (d *Daemon) noteLineageLabels(s wire.LineageNode, folder string, added []wi
 		}
 		d.link(s, to, lineage.RelWorksOn, source)
 		d.lineageReportsHealth(s, to)
+		if to.Kind == lineage.KindIssue {
+			d.resolveSoon(to)
+		}
 		if repo, n, ok := issueOfNode(to); ok {
 			d.noteIssueParent(folder, repo, n)
 		}
@@ -954,6 +957,7 @@ func (d *Daemon) linkPRFixes(repo forgeRepo, pr wire.LineageNode, fixes []string
 	for _, f := range fixes {
 		if issue, ok := fixedIssue(repo, f); ok {
 			d.link(pr, issue, lineage.RelFixes, lineage.SourcePRBody)
+			d.resolveSoon(issue)
 			if r, n, ok := issueOfNode(issue); ok {
 				d.noteIssueParent(folder, r, n)
 			}

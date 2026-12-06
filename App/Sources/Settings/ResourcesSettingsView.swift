@@ -26,8 +26,7 @@ struct ResourcesSettingsView: View {
         Form {
             Section {
                 if declared.isEmpty {
-                    Text("Nothing declared yet.")
-                        .foregroundStyle(.secondary)
+                    ContentUnavailableView("Nothing declared yet.", icon: SettingsPane.resources.symbol)
                 }
                 ForEach(declared) { resource in
                     DeclaredRow(resource: resource,
@@ -173,9 +172,11 @@ private struct DeclareResourceSheet: View {
                 Spacer()
                 Button("Cancel", role: .cancel) { dismiss() }
                     .keyboardShortcut(.cancelAction)
+                    .buttonStyle(.paper)
                 Button(original == nil ? "Declare" : "Save") { Task { await save() } }
                     .keyboardShortcut(.defaultAction)
                     .disabled(isSaving || name.trimmingCharacters(in: .whitespaces).isEmpty)
+                    .buttonStyle(.paperProminent)
             }
         }
         .padding(20)

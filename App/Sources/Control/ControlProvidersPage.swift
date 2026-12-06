@@ -431,7 +431,7 @@ struct AddProviderSheet: View {
             .frame(minHeight: 420, idealHeight: 760)
             HStack {
                 Spacer()
-                Button("Cancel") { dismiss() }.keyboardShortcut(.cancelAction)
+                Button("Cancel") { dismiss() }.keyboardShortcut(.cancelAction).buttonStyle(.paper)
             }
         }
     }
@@ -619,9 +619,11 @@ struct AddProviderSheet: View {
                 problem = nil
             }
             .disabled(working)
+            .buttonStyle(.paper)
             Spacer()
             Button("Cancel") { dismiss() }
                 .keyboardShortcut(.cancelAction)
+                .buttonStyle(.paper)
             Button { add(kind) } label: {
                 if working {
                     HStack(spacing: 6) {
@@ -637,6 +639,7 @@ struct AddProviderSheet: View {
                       || (kind.hasAPI && !byCLI && token.isEmpty)
                       || (kind == .aws && (trimmed(accessKey).isEmpty || secretKey.isEmpty || trimmed(region).isEmpty))
                       || (kind == .compute && (serviceKey.isEmpty || trimmed(folder).isEmpty || trimmed(region).isEmpty)))
+                .buttonStyle(.paperProminent)
         }
     }
 
@@ -952,10 +955,11 @@ struct EditProviderSheet: View {
             HStack {
                 Spacer()
                 if working { ProgressView().controlSize(.small) }
-                Button("Cancel") { dismiss() }.keyboardShortcut(.cancelAction)
+                Button("Cancel") { dismiss() }.keyboardShortcut(.cancelAction).buttonStyle(.paper)
                 Button("Save") { save() }
                     .keyboardShortcut(.defaultAction)
                     .disabled(working)
+                    .buttonStyle(.paperProminent)
             }
         }
         .padding(28)
@@ -1068,10 +1072,11 @@ struct LinkWorkspaceSheet: View {
             HStack {
                 if working { ProgressView().controlSize(.small) }
                 Spacer()
-                Button("Cancel") { dismiss() }.keyboardShortcut(.cancelAction)
+                Button("Cancel") { dismiss() }.keyboardShortcut(.cancelAction).buttonStyle(.paper)
                 Button(fingerprint == nil ? "Link" : "Trust and Link") { link() }
                     .keyboardShortcut(.defaultAction)
                     .disabled(chosen == nil || working)
+                    .buttonStyle(.paperProminent)
             }
         }
         .padding(28)
