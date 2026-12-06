@@ -3,6 +3,7 @@ import { useEffect, useRef } from "preact/hooks";
 import type { ForgeItem, LineageNode } from "../protocol/generated";
 import { absolutePath } from "../model/fileWatch";
 import type { Store } from "../model/store";
+import { FieldNote } from "./MessageKinds";
 
 export function ChargePicker({ store, host, folder, forSession, close, choose }: {
   store: Store; host: string; folder: string; forSession: boolean;
@@ -59,7 +60,7 @@ export function ChargePicker({ store, host, folder, forSession, close, choose }:
         {options.map(({ node, title }) => <option key={node.ref}>{title}</option>)}
       </select>
     ) : !problem.value && <p class="quiet">No open issues match.</p>}
-    {problem.value && <p class="hint" role="alert">{problem.value}</p>}
+    {problem.value && <FieldNote role="alert">{problem.value}</FieldNote>}
     {forSession && <p class="quiet">This also moves Unassigned spend in open months.</p>}
     <div class="sheet-actions">
       <button type="button" onClick={close}>Cancel</button>

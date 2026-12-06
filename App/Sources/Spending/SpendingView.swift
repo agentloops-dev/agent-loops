@@ -80,6 +80,7 @@ struct SpendingView: View {
             file.firstIndex(of: "\n").map { String(file[file.index(after: $0)...]) }
         }
         do {
+            // store-bounds: not a store: a CSV export goes to the file the person chose.
             try (first + rest.joined()).write(to: url, atomically: true, encoding: .utf8)
         } catch {
             exportProblem = error.localizedDescription
