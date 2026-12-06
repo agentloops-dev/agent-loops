@@ -15719,6 +15719,94 @@ type ReportScopes struct {
 	HolderOf []string `json:"holderOf,omitzero"`
 }
 
+// reports/statement's answer (#5526): one calendar month (UTC) of a scope's spend, or of one cost centre's, for finance. tables add it up, one table a currency (no conversion); csv is every line as a FOCUS 1.3 Cost and Usage dataset. It is made when asked and not kept (Principle 7).
+type ReportStatement struct {
+	// The calendar month, YYYY-MM (UTC).
+	Month string `json:"month"`
+
+	Scope ReportScope `json:"scope"`
+
+	// The cost centre the statement is of, as asked; empty for no cost centre. Absent for all the scope's spend.
+	Centre *string `json:"centre,omitzero"`
+
+	// The centre's name and code as finance knows them, absent for no cost centre or all spend.
+	CentreName *string `json:"centreName,omitzero"`
+
+	CentreCode *string `json:"centreCode,omitzero"`
+
+	// The month is final: past closesOn. Until then figures can still change (a seat spread, a late send, a correction).
+	Closed bool `json:"closed"`
+
+	// The UTC day the month becomes final, YYYY-MM-DD: the 5th day after it (spec #5519).
+	ClosesOn string `json:"closesOn"`
+
+	Tables []ReportStatementTable `json:"tables"`
+
+	// The lines as FOCUS 1.3 CSV, one a charge line or its part of shared cost; the header only when there is no spend.
+	Csv string `json:"csv"`
+
+	// How many lines csv has, without its header.
+	Count int64 `json:"count"`
+
+	// The FOCUS version of csv: 1.3.
+	FocusVersion string `json:"focusVersion"`
+}
+
+// What a statement line adds up (#5526): AI turns of a provider, machine hours, a seat fee spread over use, corrections (ChargeClass Correction), overhead (no issue, started by a workflow or a lead), Unassigned (a person's own work with no issue), or a project and its epic (work).
+type ReportStatementKind string
+
+const ReportStatementKindAi ReportStatementKind = "ai"
+const ReportStatementKindCompute ReportStatementKind = "compute"
+const ReportStatementKindSeat ReportStatementKind = "seat"
+const ReportStatementKindCorrection ReportStatementKind = "correction"
+const ReportStatementKindOverhead ReportStatementKind = "overhead"
+const ReportStatementKindUnassigned ReportStatementKind = "unassigned"
+const ReportStatementKindWork ReportStatementKind = "work"
+
+// One line of a statement's table (#5526): direct is the spend charged to it; shared its part of the overhead and idle spend with no cost centre, spread by direct spend (only in a cost centre's statement); total the two.
+type ReportStatementLine struct {
+	Key string `json:"key"`
+
+	Kind ReportStatementKind `json:"kind"`
+
+	// As the page shows it, such as "AI: Anthropic (claude)".
+	Name string `json:"name"`
+
+	Direct float64 `json:"direct"`
+
+	Shared float64 `json:"shared"`
+
+	Total float64 `json:"total"`
+
+	// Part of it is priced from the model price table (#5524).
+	Estimated *bool `json:"estimated,omitzero"`
+
+	// It is a seat fee spread over use; final when the month closes.
+	SeatSpread *bool `json:"seatSpread,omitzero"`
+}
+
+// reports/statement (#5526). With no scope, as reports/usage: an admin's is the organisation, a member's Me. centre is only for the organisation's scope: a cost centre's id, or empty for the spend of no cost centre; a holder who is not an admin may ask only for a centre they hold, and with no centre gets all of theirs.
+type ReportStatementQuery struct {
+	// A calendar month, YYYY-MM (UTC), of the last 13: older records are not kept.
+	Month string `json:"month"`
+
+	Scope *ReportScope `json:"scope,omitzero"`
+
+	Centre *string `json:"centre,omitzero"`
+}
+
+// A statement's figures in one currency (#5526): lines by what was bought, then work by project and epic; each adds up to total.
+type ReportStatementTable struct {
+	// ISO 4217.
+	Currency string `json:"currency"`
+
+	Lines []ReportStatementLine `json:"lines"`
+
+	Work []ReportStatementLine `json:"work"`
+
+	Total ReportStatementLine `json:"total"`
+}
+
 // reports/value (#2351): what the work in a scope cost and what it delivered, from the lineage nodes that the scope's machines send (#2350). A node is in the range when it last changed in it, with its whole cost. total is the work on issues, PRs and releases (a release session's own, #4524); waste is the PRs closed without a merge and merged reverts; unlinked is the turns with no issue or PR. perMergedPR is total by the PRs merged, by currency. leadTimeSeconds is the median of the issues' lead times. issues and releases (#3023) are the most costly first, at most 100 each; limited says there are more.
 type ReportValue struct {
 	Range ReportRange `json:"range"`
