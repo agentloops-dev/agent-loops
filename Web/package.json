@@ -5,6 +5,7 @@
   "license": "UNLICENSED",
   "type": "module",
   "scripts": {
+    "dev": "node dev/index.mjs",
     "build": "node build.mjs",
     "check": "tsc --noEmit -p . && node test/lint.mjs && node test/licences.mjs",
     "test": "node --test --test-timeout=60000 --test-force-exit test/*.test.mjs"
