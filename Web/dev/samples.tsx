@@ -1,0 +1,95 @@
+import type { ComponentChild } from "preact";
+import { signal } from "@preact/signals";
+import { useEffect } from "preact/hooks";
+import type { Tone } from "../src/model/messageKinds";
+import type { Store } from "../src/model/store";
+import { toWireDate } from "../src/protocol/dates";
+import type { Agent, ControlMachine, MachineRef, TranscriptEntryKind, URLString, UUID } from "../src/protocol/generated";
+import { Ask } from "../src/views/Ask";
+import { EntryRow } from "../src/views/chat/Rows";
+import { LastUpdate } from "../src/views/LastUpdate";
+import { MachinePicker } from "../src/views/MachinePicker";
+import { Alerts, ask, FieldNote, MessageBanner, Toast } from "../src/views/MessageKinds";
+import { SessionRow } from "../src/views/SessionRow";
+
+const nothing = () => {};
+const time = Date.now();
+const id = "00000000-0000-4000-8000-000000000001" as UUID;
+const at = toWireDate(new Date(time));
+const agent: Agent = {
+  id, title: "Review the draft", runtimeID: "codex", cwd: "file:///Projects/Example" as URLString,
+  state: "finished", createdAt: at, lastActivityAt: at,
+  availableCommands: [], advertisedOptions: [], startOptions: { values: {}, extraArguments: [] },
+};
+const machine: ControlMachine = {
+  id: "local:example" as MachineRef, name: "Build machine", platform: "linux", version: "1", state: "online", reach: "local",
+};
+const pickerStore = {
+  hosts: signal([machine]),
+  planeHas: () => true,
+  link: { call: async () => ({ machines: [machine], total: 1 }) },
+} satisfies Record<string, unknown>;
+
+const tones: Record<string, Tone> = { info: "neutral", busy: "neutral", warning: "warning", failure: "failure", success: "success" };
+const words: Record<string, string> = {
+  info: "The draft is ready to review.", success: "Changes saved.", warning: "Storage is nearly full.",
+  failure: "Could not save changes.", busy: "Saving changes…",
+};
+const ages: Record<string, number> = { "just now": 0, minutes: 5, hours: 2 * 60, days: 3 * 24 * 60 };
+const entries: Record<string, TranscriptEntryKind> = {
+  normal: { agentMessage: { text: "The draft is ready to review." } },
+  working: { stateChanged: { _0: "running" } },
+  failure: { notice: { _0: { title: "Could not read the draft", detail: "The file is missing.", severity: "error" } } },
+};
+
+function AlertSample() {
+  useEffect(() => { void ask("Delete the draft?\n\nThis removes the draft from the project."); }, []);
+  return <Alerts />;
+}
+
+export const samples: Record<string, (state: string) => ComponentChild> = {
+  Button: (state) => <button disabled={state === "disabled"}>Save draft</button>,
+  "Prominent button": (state) => <button class="prominent" disabled={state === "disabled"}>Save draft</button>,
+  "Card button": (state) => <button class="gallery-wrap" disabled={state === "disabled"}>Save a copy of the draft</button>,
+  Row: () => <SessionRow agent={agent} onPick={nothing} chosen={false} />,
+  "Selection row": (state) => <SessionRow agent={agent} onPick={nothing} chosen={state === "chosen"} inSidebar />,
+  "Request card": (state) => (
+    <Ask glyph="hand" title="Continue with the draft?" label="Draft approval" asker="Review the draft · Codex"
+      inert={state !== "waiting"} decline={<button class="link" disabled={state !== "waiting"}>Decline</button>}
+      buttons={<button class="prominent" disabled={state !== "waiting"}>Continue</button>}>
+      <div class="question"><p>Review the draft before it is shared.</p></div>
+      {state === "answered" && <p class="answered" role="status">Answered on another device.</p>}
+      {state === "inert" && <p class="answered" role="status">The session stopped before this was answered.</p>}
+    </Ask>
+  ),
+  Section: () => <section aria-labelledby="gallery-section"><h3 class="section-head" id="gallery-section">Connection</h3><p>Connected to the build machine.</p></section>,
+  Sheet: (state) => (
+    <dialog class="sheet" open>
+      <h2>New draft</h2>
+      <div class="sheet-body"><label class="field">Name <input type="text" value="Release notes" disabled={state === "busy"} /></label></div>
+      <div class="sheet-actions">
+        <button disabled={state === "busy"}>Cancel</button>
+        <button class="prominent" disabled={state === "busy"}>{state === "busy" ? "Creating…" : "Create"}</button>
+      </div>
+    </dialog>
+  ),
+  Banner: (state) => <MessageBanner tone={tones[state]!} busy={state === "busy"}>{words[state]}</MessageBanner>,
+  "Field note": (state) => <FieldNote tone={state === "info" ? "neutral" : state === "warning" ? "attention" : "failure"}>{words[state]}</FieldNote>,
+  "Sheet note": (state) => <p class={`sheet-note ${state === "warning" ? "attention" : state}`}>{words[state]}</p>,
+  Toast: (state) => <Toast toast={{ tone: tones[state]!, words: words[state]!, close: nothing }} />,
+  Alert: () => <AlertSample />,
+  "Empty state": () => <section class="chat empty"><p>No drafts yet.</p></section>,
+  Loading: (state) => <span role="status"><span class="spinner" aria-hidden="true" /> {state === "refresh" ? "Refreshing…" : "Loading…"}</span>,
+  Switch: (state) => <label class="switch-row"><input type="checkbox" role="switch" defaultChecked={state === "on"} disabled={state === "disabled"} /> On hold</label>,
+  Picker: (state) => <MachinePicker store={pickerStore as unknown as Store} value={machine.id} label="Machine" onPick={nothing} disabled={state === "disabled"} />,
+  Field: (state) => (
+    <div class="card"><label class="field">Name
+      <input value={state === "failure" ? "" : "Release notes"} disabled={state === "disabled"}
+        aria-invalid={state === "failure"} aria-describedby={state === "failure" ? "gallery-name-error" : undefined} />
+      {state === "failure" && <FieldNote id="gallery-name-error">Enter a name.</FieldNote>}
+    </label></div>
+  ),
+  Chip: (state) => <span class={state === "attention" ? "chip attention" : "chip"}>{state === "attention" ? "Update" : "Draft"}</span>,
+  "Last update": (state) => <LastUpdate at={time - ages[state]! * 60_000} />,
+  "Notice or transcript row": (state) => <EntryRow entry={{ id, at, kind: entries[state]! }} />,
+};
