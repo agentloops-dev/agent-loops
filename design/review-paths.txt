@@ -27,5 +27,7 @@ scripts/design.sh
 scripts/check-colour-tokens.py
 scripts/check-design-tokens.py
 scripts/check-design-review.py
+.github/workflows/design-review-event.yml
+.github/workflows/design-review-refresh.yml
 # Store gallery reference pictures in a Gallery/Snapshots directory in the test suite.
 :(glob)**/[Gg]allery/[Ss]napshots/**

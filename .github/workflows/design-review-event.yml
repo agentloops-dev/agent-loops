@@ -1,0 +1,36 @@
+# Refresh CI directly for a branch in this repository. A review on a fork sends a
+# read-only signal to the default-branch refresh workflow.
+name: design-review-event
+run-name: ${{ github.event.review.user.login == 'alexec' && github.event.review.state != 'commented' && format('Design review #{0}', github.event.pull_request.number) || 'Other review' }}
+
+on:
+  pull_request_review:
+    types: [submitted, dismissed]
+
+permissions: {}
+
+jobs:
+  refresh:
+    if: >-
+      github.event.pull_request.head.repo.full_name == github.repository &&
+      github.event.review.user.login == 'alexec' &&
+      github.event.review.state != 'commented'
+    permissions:
+      actions: write
+      pull-requests: read
+    uses: ./.github/workflows/design-review-refresh.yml
+    with:
+      review_run: ${{ format('Design review #{0}', github.event.pull_request.number) }}
+      head_sha: ${{ github.event.pull_request.head.sha }}
+      head_branch: ${{ github.event.pull_request.head.ref }}
+      head_repo: ${{ github.event.pull_request.head.repo.full_name }}
+
+  review-event:
+    if: >-
+      github.event.pull_request.head.repo.full_name != github.repository &&
+      github.event.review.user.login == 'alexec' &&
+      github.event.review.state != 'commented'
+    runs-on: ubuntu-latest
+    timeout-minutes: 2
+    steps:
+      - run: echo "Refresh the review decision in the pull request's CI run."
