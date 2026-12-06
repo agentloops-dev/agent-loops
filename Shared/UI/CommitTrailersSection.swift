@@ -97,6 +97,9 @@ private struct CommitTrailerRow: View {
                 Toggle(trailer.key, isOn: Binding(get: { isOn }, set: { set($0) }))
                     .labelsHidden()
                     .toggleStyle(.switch)
+                    #if os(macOS)
+                    .accessibilityLabel(trailer.key)
+                    #endif
                     .disabled(!editable || capped)
                     // A disabled switch kept its old drawing when a cap above changed its value:
                     // a new one for each value and cap draws the one in force.

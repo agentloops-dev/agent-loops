@@ -308,7 +308,8 @@ private struct MessagesListPane: View {
             }
             .fixedSize()
             Toggle("Unread", isOn: $list.unreadOnly)
-                .toggleStyle(.checkbox)
+                .toggleStyle(.switch)
+                .accessibilityLabel("Unread")
             Spacer()
             if !model.messagesMarkMachines.isEmpty {
                 Button(list.markingAll ? MessagesList.markingAllRead : MessagesList.markAllRead) {

@@ -200,6 +200,7 @@ struct AutoSettingsView: View {
                 label
                 Spacer(minLength: 8)
                 Toggle(LevelWords.include, isOn: included)
+                    .toggleStyle(.switch)
                     .labelsHidden()
                     .accessibilityLabel("\(LevelWords.include) \(name)")
                 weightControls(runtimeID)
@@ -208,6 +209,7 @@ struct AutoSettingsView: View {
                     .foregroundStyle(.tertiary)
                     .accessibilityHidden(true)
                 Toggle(isOn: included) { label }
+                    .toggleStyle(.switch)
                     .accessibilityLabel("\(LevelWords.include) \(name)")
             }
         }

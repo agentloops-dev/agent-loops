@@ -69,6 +69,10 @@ struct VoiceSettingsSection: View {
     var body: some View {
         Section {
             Toggle("Voice mode", isOn: $isOn)
+                #if os(macOS)
+                .toggleStyle(.switch)
+                .accessibilityLabel("Voice mode")
+                #endif
         } header: {
             if let header { Text(header) }
         } footer: {

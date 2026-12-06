@@ -380,6 +380,10 @@ struct NewMachineSheet: View {
         case "boolean":
             Toggle(field.title, isOn: Binding(get: { values[field.id]?.boolValue ?? false },
                                               set: { values[field.id] = .bool($0) }))
+                #if os(macOS)
+                .toggleStyle(.switch)
+                .accessibilityLabel(field.title)
+                #endif
         case "integer", "number":
             labeled(field.title) {
                 TextField(field.title, text: Binding(get: { values[field.id].map { $0.intValue.map(String.init) ?? "" } ?? "" },

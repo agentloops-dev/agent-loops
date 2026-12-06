@@ -20,6 +20,10 @@ struct SidebarSettingsSection: View {
                         if isOn { on.insert(row) } else { on.remove(row) }
                         off = SidebarSmartRow.off(on: on)
                     }))
+                    #if os(macOS)
+                    .toggleStyle(.switch)
+                    .accessibilityLabel(row.title)
+                    #endif
             }
         } header: {
             Text("Smart groups")

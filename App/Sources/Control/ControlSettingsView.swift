@@ -296,6 +296,8 @@ struct FolderDetectionCard: View {
                 Toggle("Suggest folders on a machine", isOn: Binding(
                     get: { detection.enabled },
                     set: { on in Task { await control.setFolderDetection(FolderDetection(enabled: on, paths: detection.paths)) } }))
+                    .toggleStyle(.switch)
+                    .accessibilityLabel("Suggest folders on a machine")
                 TextField("Paths", text: $text, axis: .vertical)
                     .lineLimit(3...10)
                     .textFieldStyle(.roundedBorder).appText(.code)

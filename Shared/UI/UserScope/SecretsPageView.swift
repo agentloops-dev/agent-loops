@@ -562,6 +562,9 @@ private struct SecretDetail: View {
                         }))
                         .labelsHidden()
                         .toggleStyle(.switch)
+                        #if os(macOS)
+                        .accessibilityLabel(AskBeforeUseWords.toggle)
+                        #endif
                         .disabled(control == nil && item.place == .yours)
                         Text(AskBeforeUseWords.hint(item.asksBeforeUse)).appText(.fine).foregroundStyle(.secondary)
                             .fixedSize(horizontal: false, vertical: true)

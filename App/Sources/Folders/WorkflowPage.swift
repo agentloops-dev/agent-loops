@@ -520,6 +520,7 @@ struct WorkflowPage: View {
                 }))
                 .labelsHidden()
                 .toggleStyle(.switch)
+                .accessibilityLabel(ContinueWhenBackWords.workflowSwitch)
                 .controlSize(.small)
                 .disabled(summary.workflow.settingsLocked)
             }

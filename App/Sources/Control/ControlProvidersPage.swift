@@ -1060,6 +1060,8 @@ struct LinkWorkspaceSheet: View {
             }
             .frame(maxHeight: 280)
             Toggle("Start when used", isOn: $startWhenUsed)
+                .toggleStyle(.switch)
+                .accessibilityLabel("Start when used")
             Picker("Stop when idle", selection: $stopWhenIdle) {
                 ForEach(MachineProviderWords.idleChoices, id: \.minutes) { Text($0.label).tag($0.minutes) }
             }
