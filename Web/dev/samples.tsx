@@ -38,8 +38,8 @@ const words: Record<string, string> = {
 const ages: Record<string, number> = { "just now": 0, minutes: 5, hours: 2 * 60, days: 3 * 24 * 60 };
 const entries: Record<string, TranscriptEntryKind> = {
   normal: { agentMessage: { text: "The draft is ready to review." } },
-  working: { stateChanged: { _0: "running" } },
-  failure: { notice: { _0: { title: "Could not read the draft", detail: "The file is missing.", severity: "error" } } },
+  working: { toolCall: { _0: { title: "Run swift test", status: "in_progress", content: [], locations: [] } } },
+  failure: { toolCall: { _0: { title: "Run swift test", status: "failed", content: [], locations: [] } } },
 };
 
 function AlertSample() {
