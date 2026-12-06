@@ -143,12 +143,12 @@ extension RemoteModel {
             case .machine:
                 // A machine's page (#4034), as the window's Machines group opens it.
                 openActivity = newValue
-            case .achievements, .velocity, .cycletime:
+            case .achievements, .velocity, .cycletime, .spending:
                 // The Achievements page (#4116), Velocity (#4758) and Cycle time (#6648).
                 openActivity = newValue
-            case .spending, .tokens, .time,
+            case .tokens, .time,
                  .folderMCPServers, .docs, .messages, .dashboard, .allMachines, .projectArtifacts:
-                // Cost, Tokens, Time, a folder's connectors and Docs are Mac + web (#2798,
+                // Tokens, Time, a folder's connectors and Docs are Mac + web (#2798,
                 // #3321): the Remote opens none of them. The Dashboard is the Mac's PoC (#5534; #5537).
                 // The Machines page comes to the Remote in #5568.
                 break

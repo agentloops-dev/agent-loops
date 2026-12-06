@@ -794,7 +794,7 @@ export function Chat({ store, host, session, down: linkDown }: { store: Store; h
           disabled={(down && !keeps) || !agent || refusedHere !== null}
           stop={agent && hasTurnInFlight(agent) ? () => void store.perform(host, agent.id, "agents/stop") : undefined}
           acting={agent && store.onItsWay.value[agent.id]}
-          queues={willQueue(agent)} suggestion={agent?.suggestedPrompts?.[0]}
+          queues={willQueue(agent, store.permissionsFor(host, session), store.elicitationsFor(host, session))} suggestion={agent?.suggestedPrompts?.[0]}
           carryOn={agent ? carryOnStop(agent) : undefined}
           recipient={store.recipient(host)}
           capabilities={agent ? store.account(host, agent.runtimeID)?.promptCapabilities : undefined}

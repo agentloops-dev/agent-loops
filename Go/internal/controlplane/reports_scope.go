@@ -204,7 +204,7 @@ func (s *Service) scopedReport(ctx context.Context, r wire.ReportRange, scope *w
 		if row.Project != nil {
 			project = *row.Project
 		}
-		spend.Add(project, row.Charge, row.Cost)
+		spend.Add(row.Runtime, project, row.Charge, row.Cost)
 		spend.AddCentre(row.At, rowCentre(resolve, row), row.Charge, row.Cost)
 	}
 	totals := spend.Totals()

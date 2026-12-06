@@ -743,6 +743,7 @@ struct ChatMenuState: Equatable {
 private struct ChatMenu: View, Equatable {
     @Environment(RemoteModel.self) private var model
     @Environment(\.horizontalSizeClass) private var sizeClass
+    @State private var charging = false
     let state: ChatMenuState
     /// Find in Chat (#1532), over the chat.
     let find: () -> Void
@@ -791,6 +792,9 @@ private struct ChatMenu: View, Equatable {
                 Button("Folder Terminal", icon: "apple.terminal") { folderTerminal() }
             }
             if !state.isArchived {
+                if let agent = model.work.agent(id), agent.canAssignCharge, model.agent(id, has: Capability.agentsCharge1) {
+                    Button("Charge to…") { charging = true }.disabled(state.isStale)
+                }
                 // As the Mac's Session menu has them (#342, #751).
                 Button("Rename…", icon: "pencil") {
                     if let agent = model.work.agent(id) { model.askToRename(agent) }
@@ -844,6 +848,18 @@ private struct ChatMenu: View, Equatable {
             }
         } label: {
             Label("Actions", icon: "ellipsis.circle")
+        }
+        .sheet(isPresented: $charging) {
+            if let agent = model.work.agent(id) {
+                ChargePicker(cost: Cost.total(of: agent.costToDate), offersFeatures: true) { query in
+                    try await model.forgeList(.issue, .init(folder: agent.folderPath.path, state: "open", query: query, limit: 50),
+                                              on: agent.host)
+                } choose: { target, _ in
+                    let request = DaemonAPI.ChargeSessionRequest(agentID: id, target: target)
+                    _ = try await model.client(for: request).call(DaemonAPI.Method.agentsCharge, request, returning: Agent.self)
+                }
+                .paperSheet()
+            }
         }
     }
 }

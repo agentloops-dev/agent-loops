@@ -95,16 +95,21 @@ func addReportRow(rows map[string]wire.UsageRollupRow, folder, runtime, workflow
 	addReportPeriodRow(rows, folder, runtime, workflow, route, add, reportRows, reportRowsMost)
 }
 
-func addReportPeriodRow(rows map[string]wire.UsageRollupRow, folder, runtime, workflow, route string, add wire.UsageRollupRow, regular, most int) {
-	k := reportKey(folder, runtime, workflow, route)
-	charge := add.Charge
-	if charge != nil {
-		encoded, _ := json.Marshal(charge)
-		k = reportKey(folder, runtime, workflow, "") + "\tcharge:" + string(encoded)
-		if route != "" {
-			k += "\troute:" + route
-		}
+func chargeReportKey(folder, runtime, workflow, route string, charge *wire.ChargeWork) string {
+	if charge == nil {
+		return reportKey(folder, runtime, workflow, route)
 	}
+	encoded, _ := json.Marshal(charge)
+	key := reportKey(folder, runtime, workflow, "") + "\tcharge:" + string(encoded)
+	if route != "" {
+		key += "\troute:" + route
+	}
+	return key
+}
+
+func addReportPeriodRow(rows map[string]wire.UsageRollupRow, folder, runtime, workflow, route string, add wire.UsageRollupRow, regular, most int) {
+	charge := add.Charge
+	k := chargeReportKey(folder, runtime, workflow, route, charge)
 	if !boundmap.Fits(rows, k, regular, reportKeyBytes) {
 		if charge != nil || regular == most {
 			overflow := rows[boundmap.Other]

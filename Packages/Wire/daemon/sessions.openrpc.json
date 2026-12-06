@@ -293,6 +293,30 @@
       }
     },
     {
+      "name": "agents/charge",
+      "x-capability": "agents.charge/1",
+      "tags": [
+        { "name": "web" }
+      ],
+      "description": "Charge an Unassigned session to an open issue, epic or feature.",
+      "paramStructure": "by-name",
+      "params": [
+        {
+          "name": "params",
+          "required": true,
+          "schema": {
+            "$ref": "schema/sessions.schema.json#/definitions/ChargeSessionRequest"
+          }
+        }
+      ],
+      "result": {
+        "name": "result",
+        "schema": {
+          "$ref": "schema/sessions.schema.json#/definitions/Agent"
+        }
+      }
+    },
+    {
       "name": "agents/continueInFolder",
       "x-capability": "agents/1",
       "tags": [

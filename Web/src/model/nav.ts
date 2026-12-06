@@ -159,6 +159,8 @@ export const navPages: Record<NavSection, readonly NavPage[]> = {
     adminPage("policy", "Policy", "Organisation"),
     adminPage("modelAccess", "Model Access", "Organisation"),
     adminPage("reportPolicy", "Report Policy", "Organisation"),
+    // The organisation's cost centres, their holders and dated rules (#5521): web only (Admin, #3224).
+    adminPage("costCentres", "Cost Centres", "Organisation"),
     adminPage("catalogue", "Catalogue", "Organisation"),
     adminPage("readApi", "Read API", "Organisation"),
   ],

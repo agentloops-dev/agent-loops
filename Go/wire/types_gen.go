@@ -390,6 +390,8 @@ type Agent struct {
 
 	WorksOn []SessionWorkRef `json:"worksOn,omitzero"`
 
+	ChargeAssignment *ChargeAssignment `json:"chargeAssignment,omitzero"`
+
 	RefsRevision *int64 `json:"refsRevision,omitzero"`
 
 	UnresolvedRefs []UnresolvedSessionRef `json:"unresolvedRefs,omitzero"`
@@ -3671,6 +3673,16 @@ type ChannelSender struct {
 	Dkim *ChannelDKIM `json:"dkim,omitzero"`
 }
 
+type ChargeAssignment struct {
+	Target LineageNode `json:"target"`
+
+	At Date `json:"at"`
+
+	Epic *string `json:"epic,omitzero"`
+
+	Feature *string `json:"feature,omitzero"`
+}
+
 // What was bought (#5525): ai is a runtime's turns; compute is a machine's hour at its provider's list price, split over the work that ran on it by working time, with the rest idle. Absent means ai.
 type ChargeKind string
 
@@ -3684,6 +3696,12 @@ const ChargeMethodOverhead ChargeMethod = "overhead"
 const ChargeMethodIdle ChargeMethod = "idle"
 const ChargeMethodUnassigned ChargeMethod = "unassigned"
 const ChargeMethodOther ChargeMethod = "other"
+
+type ChargeSessionRequest struct {
+	AgentID UUID `json:"agentID"`
+
+	Target LineageNode `json:"target"`
+}
 
 // Work at the time spend was banked. An empty project means Unassigned. Other holds spend above the line count limit.
 type ChargeWork struct {
@@ -3703,6 +3721,9 @@ type ChargeWork struct {
 	Epic *string `json:"epic,omitzero"`
 
 	Feature *string `json:"feature,omitzero"`
+
+	// A correction that transfers spend without editing the original charge.
+	Adjustment *bool `json:"adjustment,omitzero"`
 }
 
 type ChartHint struct {
@@ -18392,6 +18413,10 @@ type SpendBreakdown struct {
 
 	ByFeature []SpendTotal `json:"byFeature"`
 
+	ByRuntime []SpendTotal `json:"byRuntime,omitzero"`
+
+	Csv *string `json:"csv,omitzero"`
+
 	// Spend by cost centre id (#5520), from the control plane only. Each share takes the centre of the rule of its own day. An empty key means no cost centre. shared spreads the overhead and idle spend of no centre over the centres by their direct spend in the same period.
 	ByCostCentre []SpendTotal `json:"byCostCentre,omitzero"`
 }
@@ -18403,6 +18428,8 @@ type SpendCaps struct {
 
 type SpendRequest struct {
 	Range ReportRange `json:"range"`
+
+	ExportCSV *bool `json:"exportCSV,omitzero"`
 }
 
 // Spend by currency. An empty key means Unassigned.

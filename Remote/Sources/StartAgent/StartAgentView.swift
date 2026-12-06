@@ -20,6 +20,7 @@ struct StartAgentView: View {
     let key: FolderKey
     private var folder: URL { key.folder }
 
+    @State private var pickingCharge = false
     @State private var text = ""
     @State private var attachments: [Attachment] = []
     /// Where the cursor is in `text`, so dictation writes there (#427), as in the chat's bar.
@@ -111,6 +112,12 @@ struct StartAgentView: View {
         Form {
             // Project, then On (#3279): not in a folder's own scene, which is the folder.
             if sceneFolder == nil { ProjectRows(folder: key) }
+            Menu {
+                Button("Search issues and epics…") { pickingCharge = true }
+                Button("Clear choice") { draftWorkRefs = nil }
+            } label: {
+                LabeledContent("Charge to", value: SessionWorkRefs.chargePreview(refs: draftWorkRefs, labels: draftLabels, prompt: text))
+            }
             personaHeading
             // Starts kept for this folder's stopped workspace (#691 US3, layouts.md L6a): the
             // agent each makes opens once the host is up.
@@ -156,6 +163,15 @@ struct StartAgentView: View {
             }
         }
         .safeAreaInset(edge: .bottom, spacing: 0) { promptBar.liftsRemoteToasts() }
+        .sheet(isPresented: $pickingCharge) {
+            ChargePicker(cost: nil, offersFeatures: false) { query in
+                try await model.forgeList(.issue, .init(folder: key.folder.path, state: "open", query: query, limit: 50),
+                                          on: key.host)
+            } choose: { _, item in
+                if let item, let ref = SessionWorkRefs.input(of: item) { draftWorkRefs = [ref] }
+            }
+            .paperSheet()
+        }
         .sheet(isPresented: $showingMore) {
             MoreSheet(folder: folder, labels: $draftLabels, atLabels: moreAtLabels)
                 .environment(model)

@@ -400,6 +400,9 @@ func (d *Daemon) startFor(r wire.StartRequest, by startedBy) (wire.UUID, error) 
 func (d *Daemon) materializeStart(r, original wire.StartRequest, by startedBy, pick *wire.AutoPick,
 	client *wire.ClientPermissionMode, policyNote, path string) (wire.UUID, error) {
 	edit := wire.SetRefsRequest{Add: r.WorksOn}
+	if len(edit.Add) == 0 && by.agent == nil && by.owner == wire.SessionLabelOwnerPerson {
+		edit.Add = d.promptChargeRefs(r.Prompt, r.Labels)
+	}
 	add, remove, err := refChanges(edit)
 	if err != nil {
 		return "", err
