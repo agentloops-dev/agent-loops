@@ -145,16 +145,17 @@ jobs:
           gomac=$go
           printf 'apps=%s\nswift=%s\ngo=%s\ngomac=%s\nmarks=%s\nswiftlint=%s\n' "$apps" "$swift" "$go" "$gomac" "$marks" "$swiftlint" | tee -a "$GITHUB_OUTPUT"
 
-  # The Linux job (#5645), on every change, beside `apps` and `test` (#5677): Nx over the Go
-  # module, the web app, the Wire code generation and the design tokens (#5628, epic #5627):
-  # go:build, go:vet, go:test (-race), web:build, web:lint (tsc, the lint that keeps agent output
-  # inert, the licence list, Biome), web:test (which holds the build to its MANIFEST), wire:gen,
-  # design:gen, go:lint (golangci-lint, govulncheck, deadcode) and repo-lint:lint (shellcheck, zsh -n, our
-  # text checks, jscpd; #5672), each linter failing on a finding. Then the Wire compat check and
-  # the mixed-versions test (#1767). Each project's project.json names the inputs of its tasks; a
-  # lane runs the same with scripts/nx.sh. The Xcode projects (tag xcode) are `apps` and `test`'s.
-  # Each step's `if:` reads `changes`'s outputs.
-  go:
+  # The Linux jobs (#5645), on every change, beside `apps` and `test` (#5677): Nx over the Go
+  # module, the web app, the Wire code generation and the design tokens (#5628, epic #5627).
+  # `go-tasks`: go:build, go:vet, go:test (-race), web:build, web:lint (tsc, the lint that keeps
+  # agent output inert, the licence list, Biome), web:test (which holds the build to its
+  # MANIFEST), wire:gen, design:gen and repo-lint:lint (shellcheck, zsh -n, our text checks,
+  # jscpd; #5672), each linter failing on a finding. Then the Wire compat check and the
+  # mixed-versions test (#1767). `go-lint`, beside it: go:lint (golangci-lint, govulncheck,
+  # deadcode). The check main requires is `go`, which needs both. Each project's project.json
+  # names the inputs of its tasks; a lane runs the same with scripts/nx.sh. The Xcode projects
+  # (tag xcode) are `apps` and `test`'s. Each step's `if:` reads `changes`'s outputs.
+  go-tasks:
     needs: changes
     # `always()` so a failed `changes` still runs this job, with every step.
     if: ${{ always() && !cancelled() && (!inputs.jobs || contains(format(' {0} ', inputs.jobs), ' go ')) }}
@@ -275,22 +276,13 @@ jobs:
           scripts/pnpm.sh install --frozen-lockfile --prefer-offline
           scripts/ci-pnpm-signatures.sh
       # The pinned linters (scripts/lint.sh --tools), on the PATH for the lint targets in Nx
-      # (#5672): go:lint (golangci-lint, govulncheck, deadcode), web:lint (Biome) and repo-lint:lint
-      # (shellcheck, zsh -n, our text checks, jscpd). Each fails on a finding. The binaries are
-      # cached, and golangci-lint's analysis with them.
+      # (#5672): web:lint (Biome) and repo-lint:lint (shellcheck, zsh -n, our text checks, jscpd).
+      # Each fails on a finding. The binaries are cached. The list is `go-lint`'s too, so either
+      # job's save of this key holds every tool the other needs.
       - uses: actions/cache@v5
         with:
           path: ~/.cache/lint-tools
           key: lint-tools-${{ hashFiles('scripts/lint.sh') }}
-      # golangci-lint's analysis, warm from main's newest; only a push to main that changed Go
-      # saves one.
-      - uses: actions/cache/restore@v5
-        id: golangci-cache
-        if: env.GO != 'skip'
-        with:
-          path: ~/.cache/golangci-lint
-          key: golangci-lint-${{ hashFiles('Go/**/*.go', 'Go/go.sum', 'Go/.golangci.yml') }}
-          restore-keys: golangci-lint-
       - name: Lint tools
         run: |
           scripts/lint.sh --tools ~/.cache/lint-tools shellcheck golangci-lint govulncheck deadcode biome jscpd
@@ -317,14 +309,21 @@ jobs:
           LINT_BASE: ${{ github.event.pull_request.base.sha || github.event.before }}
         run: |
           git cat-file -e "$LINT_BASE^{commit}" 2>/dev/null || LINT_BASE=
-          targets=gen,build,vet,lint,test
           # One task at a time: go:test -race beside web:test made both fail under load (#5632),
-          # as they did not when each had a job of its own.
-          if [[ -n "$BASE" ]] && git cat-file -e "$BASE^{commit}" 2>/dev/null; then
-            scripts/nx.sh affected -t "$targets" --exclude='tag:xcode' --base="$BASE" --head=HEAD --parallel=1 --output-style=stream
-          else
-            scripts/nx.sh run-many -t "$targets" --exclude='tag:xcode' --parallel=1 --output-style=stream
-          fi
+          # as they did not when each had a job of its own. go:lint is `go-lint`'s (#8705): with
+          # it here, a change that affects every task (go:test 8.5 minutes, go:lint 3.7) did not
+          # fit in this step's budget. Both runs go to the end, as one run did.
+          nx() { # targets, then --exclude's projects
+            if [[ -n "$BASE" ]] && git cat-file -e "$BASE^{commit}" 2>/dev/null; then
+              scripts/nx.sh affected -t "$1" --exclude="$2" --base="$BASE" --head=HEAD --parallel=1 --output-style=stream
+            else
+              scripts/nx.sh run-many -t "$1" --exclude="$2" --parallel=1 --output-style=stream
+            fi
+          }
+          failed=0
+          nx gen,build,vet,test 'tag:xcode' || failed=1
+          nx lint 'tag:xcode,go' || failed=1
+          exit "$failed"
       - name: Upload changed web gallery pictures
         if: ${{ failure() && hashFiles('Web/node_modules/.cache/gallery-actual/**/*.png') != '' }}
         uses: actions/upload-artifact@v5
@@ -355,11 +354,6 @@ jobs:
             echo "::error::A generated file is not what its source makes: run scripts/wire.sh gen and scripts/design.sh gen, and commit what they write."
             exit 1
           fi
-      - if: ${{ (always() && github.event_name == 'push' && env.GO != 'skip' && steps.golangci-cache.outputs.cache-hit != 'true') && !inputs.sha }}
-        uses: actions/cache/save@v5
-        with:
-          path: ~/.cache/golangci-lint
-          key: golangci-lint-${{ hashFiles('Go/**/*.go', 'Go/go.sum', 'Go/.golangci.yml') }}
       # What a caller sends changed since the last release tag with the same capability
       # number (#4095): an older server refuses it, and the caller cannot know.
       - name: Wire compat
@@ -440,6 +434,151 @@ jobs:
           JOB_MINUTES: 20
           STATUS: ${{ job.status }}
         run: bash scripts/ci-step-times.sh
+
+  # go:lint (golangci-lint, govulncheck, deadcode; #5672) beside `go-tasks`, when the change
+  # affects the Go project (#8705): in `go-tasks`, after go:test, it took 3.7 of the step's 14
+  # minutes, and a change that affected every task ran out of time. Each linter fails on a
+  # finding, as before. It reads the caches and saves only golangci-lint's analysis.
+  go-lint:
+    needs: changes
+    if: ${{ always() && !cancelled() && (!inputs.jobs || contains(format(' {0} ', inputs.jobs), ' go ')) && needs.changes.outputs.go != 'skip' }}
+    runs-on: ubuntu-latest
+    # The limit of every job (#5673); JOB_MINUTES below reads the same number.
+    timeout-minutes: 20
+    permissions:
+      contents: read
+      actions: write
+    env:
+      NX_NO_CLOUD: "true"
+      NX_DAEMON: "false"
+      NX_LOAD_DOT_ENV_FILES: "false"
+      NX_TUI: "false"
+    steps:
+      - name: Start the clock
+        id: clock
+        run: echo "start=$(date +%s)" >> "$GITHUB_OUTPUT"
+      - name: Nx's folders
+        run: |
+          echo "NX_CACHE_DIRECTORY=$RUNNER_TEMP/nx/cache" >> "$GITHUB_ENV"
+          echo "NX_WORKSPACE_DATA_DIRECTORY=$RUNNER_TEMP/nx/data" >> "$GITHUB_ENV"
+      - uses: actions/checkout@v6
+        with:
+          fetch-depth: 1
+          ref: ${{ inputs.sha || github.event.pull_request.head.sha || github.sha }}
+      # The base commit, for the lint's LINT_BASE (the findings in this change's files).
+      - name: History
+        run: bash scripts/ci-history.sh
+      - uses: actions/setup-node@v5
+        with:
+          node-version-file: Web/.node-version
+          package-manager-cache: false
+      - uses: actions/setup-go@v6
+        with:
+          go-version-file: Go/go.mod
+          cache: false
+      # `go-tasks`'s Go build cache, read only: the linters load the compiled packages.
+      - name: Go build cache key
+        id: go-key
+        run: bash scripts/ci-go-cache-key.sh go-race "${{ hashFiles('Go/go.mod', 'Go/go.sum') }}"
+      - name: Restore Go build cache
+        uses: actions/cache/restore@v5
+        with:
+          path: |
+            ~/.cache/go-build
+            ~/go/pkg/mod
+          key: ${{ steps.go-key.outputs.prefix }}-full
+          restore-keys: |
+            ${{ steps.go-key.outputs.prefix }}-full-
+            ${{ steps.go-key.outputs.prefix }}-
+            go-race-${{ runner.os }}-${{ hashFiles('Go/go.mod', 'Go/go.sum') }}-
+            go-race-${{ runner.os }}-
+      # Read only, for wire:gen and design:gen, which go:lint depends on.
+      - name: Restore the Nx cache
+        uses: actions/cache/restore@v5
+        with:
+          path: ${{ runner.temp }}/nx
+          key: nx-linux-${{ inputs.sha || github.event.pull_request.head.sha || github.sha }}
+          restore-keys: nx-linux-
+      - name: pnpm's store and metadata
+        uses: actions/cache@v5
+        with:
+          path: |
+            ~/.local/share/pnpm/store
+            ~/.cache/pnpm
+            ~/.cache/agents-pnpm
+          key: pnpm-${{ runner.os }}-${{ hashFiles('pnpm-lock.yaml', 'package.json', 'pnpm-workspace.yaml') }}
+          restore-keys: pnpm-${{ runner.os }}-
+      - name: Install from the lockfile
+        timeout-minutes: 5
+        run: |
+          scripts/pnpm.sh install --frozen-lockfile --prefer-offline
+          scripts/ci-pnpm-signatures.sh
+      # The same list as `go-tasks`, which shares this cache key.
+      - uses: actions/cache@v5
+        with:
+          path: ~/.cache/lint-tools
+          key: lint-tools-${{ hashFiles('scripts/lint.sh') }}
+      # golangci-lint's analysis, warm from main's newest; only a push to main saves one.
+      - uses: actions/cache/restore@v5
+        id: golangci-cache
+        with:
+          path: ~/.cache/golangci-lint
+          key: golangci-lint-${{ hashFiles('Go/**/*.go', 'Go/go.sum', 'Go/.golangci.yml') }}
+          restore-keys: golangci-lint-
+      - name: Lint tools
+        run: |
+          scripts/lint.sh --tools ~/.cache/lint-tools shellcheck golangci-lint govulncheck deadcode biome jscpd
+          echo "$HOME/.cache/lint-tools" >> "$GITHUB_PATH"
+      - name: Time left for go:lint
+        id: budget
+        env:
+          START: ${{ steps.clock.outputs.start }}
+          JOB_MINUTES: 20
+          RESERVE: 2
+        run: bash scripts/ci-time-left.sh
+      - name: go:lint
+        timeout-minutes: ${{ fromJSON(steps.budget.outputs.minutes) }}
+        shell: bash
+        env:
+          LINT_BASE: ${{ github.event.pull_request.base.sha || github.event.before }}
+        run: |
+          git cat-file -e "$LINT_BASE^{commit}" 2>/dev/null || LINT_BASE=
+          scripts/nx.sh run go:lint --output-style=stream
+      - if: ${{ (always() && github.event_name == 'push' && steps.golangci-cache.outputs.cache-hit != 'true') && !inputs.sha }}
+        uses: actions/cache/save@v5
+        with:
+          path: ~/.cache/golangci-lint
+          key: golangci-lint-${{ hashFiles('Go/**/*.go', 'Go/go.sum', 'Go/.golangci.yml') }}
+      - name: Step times
+        if: always()
+        env:
+          GH_TOKEN: ${{ github.token }}
+          START: ${{ steps.clock.outputs.start }}
+          JOB_MINUTES: 20
+          STATUS: ${{ job.status }}
+        run: bash scripts/ci-step-times.sh
+
+  # The check main requires (#8705): `go-tasks` and `go-lint` both passed (or `go-lint` had no
+  # Go to lint). As `test` is for its jobs.
+  go:
+    needs: [changes, go-tasks, go-lint]
+    if: ${{ always() && !cancelled() && (!inputs.jobs || contains(format(' {0} ', inputs.jobs), ' go ')) }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Check the Go job results
+        env:
+          TASKS: ${{ needs.go-tasks.result }}
+          LINT: ${{ needs.go-lint.result }}
+        run: |
+          echo "go-tasks: $TASKS, go-lint: $LINT"
+          failed=0
+          [[ $TASKS == success ]] || { echo "::error::go-tasks ended $TASKS: its own log says why."; failed=1; }
+          case $LINT in
+            success | skipped) ;;
+            *) echo "::error::go-lint ended $LINT: its own log says why."; failed=1 ;;
+          esac
+          exit "$failed"
 
   # The Mac app and the Remote, as Nx's mac:build and remote:build (#5631): each an xcodebuild
   # through scripts/build-cache.sh, as a lane runs it, and the Blob's marks (#4615). A check main
