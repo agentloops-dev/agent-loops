@@ -34,7 +34,7 @@ jobs:
       (github.event.workflow_run.event == 'pull_request_review' &&
       github.event.workflow_run.head_repository.full_name != github.repository &&
       github.event.workflow_run.conclusion == 'success' &&
-      startsWith(github.event.workflow_run.display_title, 'Design review #'))
+      startsWith(github.event.workflow_run.display_title, 'Design review PR '))
     runs-on: ubuntu-latest
     timeout-minutes: 35
     permissions:
@@ -54,7 +54,7 @@ jobs:
         run: |
           set -euo pipefail
 
-          [[ "$REVIEW_RUN" =~ ^Design\ review\ \#([0-9]+)$ ]] || exit 1
+          [[ "$REVIEW_RUN" =~ ^Design\ review\ PR\ ([0-9]+)$ ]] || exit 1
           pr=${BASH_REMATCH[1]}
           pulls="repos/$GITHUB_REPOSITORY/pulls"
           current=$(gh api "$pulls/$pr" --jq '[.state, .head.sha, .head.repo.full_name, .head.ref] | @tsv')
