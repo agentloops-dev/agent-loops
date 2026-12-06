@@ -77,7 +77,7 @@ struct ControlAddServerSheet: View {
                 HostFoldersPicker(host: joinedHost, hostName: joined, paths: control.suggestedPaths,
                                   leaveTitle: "Skip") { dismiss() }
             } else {
-                PaperSheet(title: updating.map { "Update \($0.name)" } ?? "Add a machine") {
+                PaperSheet(title: updating.map { "Update \($0.name)" } ?? "Register a machine") {
                     if updating != nil {
                         sshPage
                     } else {
@@ -265,7 +265,7 @@ struct ControlAddServerSheet: View {
                         .toggleStyle(.switch)
                         .accessibilityLabel("Use an ssh tunnel")
                         .disabled(working || isDone)
-                        .help("For a machine that can’t reach this Mac: it connects through ssh instead.")
+                        .help("For a machine that cannot reach this Mac: it connects through ssh instead.")
                 }
             }
         }
@@ -284,7 +284,7 @@ struct ControlAddServerSheet: View {
         }
         if let fingerprint {
             VStack(alignment: .leading, spacing: 6) {
-                Text("This machine’s key isn’t in your known_hosts. Its key is:").appText(.supporting)
+                Text("This machine’s key is not in your known_hosts. Its key is:").appText(.supporting)
                 Text(fingerprint).appText(.code).textSelection(.enabled)
                 Text("Install only if this is the key the machine shows (ssh-keygen -lf on its host key).")
                     .appText(.supporting).foregroundStyle(.secondary)

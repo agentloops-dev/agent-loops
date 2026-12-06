@@ -44,7 +44,7 @@ struct MachinesListPage: View {
             if !selected.isEmpty { bulkBar }
             if let problem {
                 PaneBanner(tone: .failure, "Could not read machines.", detail: problem) {
-                    Button("Try Again") { Task { await read(choice, cursor: failedCursor) } }
+                    Button("Retry") { Task { await read(choice, cursor: failedCursor) } }
                         .disabled(loading)
                 }
             }
@@ -297,7 +297,7 @@ struct MachinesListPage: View {
                         if choice.narrowed {
                             Button("Clear Filters") { choice = choice.cleared }
                         }
-                        Button("Add a Machine…") { requests.folderSheet = .addMachine }
+                        Button(AddMachine.Words.menuItem) { requests.folderSheet = .addMachine }
                     }
                 }
             }
@@ -410,7 +410,7 @@ struct MachinesListPage: View {
         guard let control = model.controlRequests else {
             loading = false
             failedCursor = cursor
-            problem = "The control plane can’t be reached."
+            problem = "The control plane cannot be reached."
             return
         }
         loading = true
@@ -445,7 +445,7 @@ struct MachinesListPage: View {
         } catch {
             if mine == serial, !Task.isCancelled {
                 failedCursor = cursor
-                problem = "The control plane can’t be reached."
+                problem = "The control plane cannot be reached."
             }
         }
     }

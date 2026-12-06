@@ -32,7 +32,7 @@ struct MCPSignInSheet: View {
                     Text("Finding where \(target.name) signs in…").appText(.fine).foregroundStyle(.secondary)
                 }
             case .needsClient(let issuer, let callback):
-                Text("\(issuer) doesn't let apps register themselves. Register an OAuth app there with the callback URL \(callback), then give its client ID here. The ID and secret are kept with your sign-ins in ~/.agents, not shown again.")
+                Text("\(issuer) does not let apps register themselves. Register an OAuth app there with the callback URL \(callback), then give its client ID here. The ID and secret are kept with your sign-ins in ~/.agents, not shown again.")
                     .appText(.fine).foregroundStyle(.secondary)
                     .fixedSize(horizontal: false, vertical: true)
                     .textSelection(.enabled)
@@ -57,7 +57,7 @@ struct MCPSignInSheet: View {
                     .buttonStyle(.paperProminent)
                     .disabled(clientID.trimmingCharacters(in: .whitespaces).isEmpty)
             case .failed:
-                Button("Try again") { Task { await start() } }.buttonStyle(.paperProminent)
+                Button("Retry") { Task { await start() } }.buttonStyle(.paperProminent)
             default:
                 EmptyView()
             }
@@ -84,7 +84,7 @@ struct MCPSignInSheet: View {
             return
         }
         guard let flowID = answer.flowID, let address = answer.authorizationURL, let page = URL(string: address) else {
-            step = .failed(answer.error ?? "The sign-in couldn't start.")
+            step = .failed(answer.error ?? "The sign-in could not start.")
             return
         }
         step = .waiting(flowID: flowID, page: page)

@@ -71,7 +71,7 @@ struct MCPServersView: View {
                     if host == .mac {
                         Button("Add Connector\u{2026}") { adding = CatalogueSearch(words: "") }.buttonStyle(.paper)
                     }
-                    Button("Check Now") {
+                    Button("Refresh") {
                         checking = true
                         Task {
                             await model.checkMCPHealth(folder: folder)
@@ -86,7 +86,7 @@ struct MCPServersView: View {
                 .padding(.top, 6)
                 if let problem {
                     PaneBanner(tone: .failure, "Could not read connectors.", detail: problem) {
-                        Button("Try Again") { Task { await load() } }
+                        Button("Retry") { Task { await load() } }
                             .disabled(reading)
                     }
                 }

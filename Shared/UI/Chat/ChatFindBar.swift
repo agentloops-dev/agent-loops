@@ -10,7 +10,7 @@ import SwiftUI
 struct ChatFindBar: View {
     /// Said in the count's place when the host could not search (#1680): away, or too old
     /// for `agents/find`. The page says the same (`findFailed` in `Web/src/views/Chat.tsx`).
-    static let failed = "Couldn't search this chat"
+    static let failed = "Could not search this chat"
 
     let agentID: UUID
     let search: @MainActor (String) async -> DaemonAPI.FindResult?

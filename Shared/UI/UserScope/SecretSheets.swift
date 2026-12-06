@@ -161,7 +161,7 @@ struct SecretSheet: View {
     var body: some View {
         PaperSheet(title: name.map { "Replace \($0)" } ?? "Add a secret") {
             Form {
-                Section {
+                SecretDetailsSection(about: $about, askBeforeUse: $askBeforeUse, problem: problem) {
                     if name == nil {
                         TextField("Name", text: $typedName, prompt: Text("GITHUB_TOKEN"))
                             .autocorrectionDisabled()
@@ -170,12 +170,6 @@ struct SecretSheet: View {
                             #endif
                     }
                     SecureField("Value", text: $value)
-                    SecretDescriptionField(text: $about)
-                    AskBeforeUseToggle(isOn: $askBeforeUse)
-
-                } footer: {
-                    Text(problem ?? UserScopeWords.nameHint).appText(.fine)
-                        .tinted(problem == nil ? .none : .failure)
                 }
             }
             .paperForm()
@@ -286,12 +280,8 @@ struct CardSheet: View {
                 } footer: {
                     Text(UserScopeWords.cardAddressHint).appText(.fine)
                 }
-                Section {
-                    SecretDescriptionField(text: $about)
-                    AskBeforeUseToggle(isOn: $askBeforeUse)
-                } footer: {
-                    Text(problem ?? UserScopeWords.nameHint).appText(.fine)
-                        .tinted(problem == nil ? .none : .failure)
+                SecretDetailsSection(about: $about, askBeforeUse: $askBeforeUse, problem: problem) {
+                    EmptyView()
                 }
             }
             .paperForm()
@@ -335,6 +325,25 @@ struct SecretDescriptionField: View {
                 #endif
             Text(UserScopeWords.descriptionHint).appText(.fine).foregroundStyle(.secondary)
                 .fixedSize(horizontal: false, vertical: true)
+        }
+    }
+}
+
+
+private struct SecretDetailsSection<Fields: View>: View {
+    @Binding var about: String
+    @Binding var askBeforeUse: Bool
+    let problem: String?
+    @ViewBuilder var fields: Fields
+
+    var body: some View {
+        Section {
+            fields
+            SecretDescriptionField(text: $about)
+            AskBeforeUseToggle(isOn: $askBeforeUse)
+        } footer: {
+            Text(problem ?? UserScopeWords.nameHint).appText(.fine)
+                .tinted(problem == nil ? .none : .failure)
         }
     }
 }

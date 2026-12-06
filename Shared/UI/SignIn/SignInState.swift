@@ -66,7 +66,7 @@ final class SignInState {
 
     /// Approve or Deny on a card. Nil once answered; else why not, and the card stays.
     func answer(_ request: DaemonAPI.SignInRequest, approve: Bool, code: String? = nil, on control: DaemonClient?) async -> String? {
-        guard let control else { return "The control plane can’t be reached, so the sign-in was not answered." }
+        guard let control else { return "The control plane cannot be reached, so the sign-in was not answered." }
         guard answering.insert(request.request).inserted else { return nil }
         defer { answering.remove(request.request) }
         do {

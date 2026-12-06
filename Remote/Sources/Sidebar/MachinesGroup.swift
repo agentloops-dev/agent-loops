@@ -12,8 +12,8 @@ struct NewMachineItems: View {
         let providers = model.machineProviders
         if let chosen = providers.first(where: { $0.default == true }) ?? providers.first {
             if providers.count > 1 {
-                Button("New Machine (\(chosen.name))…", icon: "plus") { model.newMachine() }
-                Menu("New Machine on") {
+                Button("New machine (\(chosen.name))…", icon: "plus") { model.newMachine() }
+                Menu("New machine on") {
                     ForEach(providers) { provider in
                         if provider.id == chosen.id {
                             Button(provider.name, icon: "checkmark") { model.newMachine(on: provider.id) }
@@ -23,7 +23,7 @@ struct NewMachineItems: View {
                     }
                 }
             } else {
-                Button("New Machine…", icon: "plus") { model.newMachine() }
+                Button("New machine…", icon: "plus") { model.newMachine() }
             }
         }
     }

@@ -48,7 +48,7 @@ struct ImageHostsPane<Picker: View>: View {
             }
             .task(id: machine) { await load(machine) }
         } else {
-            Text("No machine keeps image hosts yet. Update Agent Loops on a machine to see them.")
+            Text("No machine keeps image hosts yet. Update Dragon Rider on a machine to see them.")
                 .foregroundStyle(.secondary)
                 .padding(20)
                 .frame(maxWidth: .infinity, alignment: .leading)

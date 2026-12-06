@@ -72,7 +72,7 @@ struct RegisterMachineGroupSheet: View {
     @State private var problem: String?
 
     var body: some View {
-        MachineGroupSheetFrame(title: "Register a machine group", action: "Register Group",
+        MachineGroupSheetFrame(title: "Add a machine group", action: "Register Group",
                                enabled: pool != nil && environment != nil && MachineGroupWords.nameProblem(name) == nil,
                                working: working, problem: problem, cancel: { done(nil) }, run: register) {
             HStack(spacing: 8) {

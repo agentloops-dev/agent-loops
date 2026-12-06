@@ -33,7 +33,7 @@ struct ArchiveSettingsSection: View {
             } header: {
                 Text("Archived agents")
             } footer: {
-                Text("An archived agent is deleted this long after it was archived: its conversation and "
+                Text("An archived session is deleted after this time, along with its transcript and "
                      + "record are removed. Nothing is deleted on the day it was archived, and an agent "
                      + "whose worktree still has work in it is kept until that work is committed and merged."
                      + (model.hosts.isEmpty ? "" : " Each server keeps to the same setting."))

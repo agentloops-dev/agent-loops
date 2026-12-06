@@ -186,7 +186,7 @@ final class PeopleState {
     /// Approve or Deny on a card. Nil once answered; else why not, in the control plane's
     /// words, and the card stays.
     func answer(_ request: DaemonAPI.JoinRequest, approve: Bool, on control: DaemonClient?) async -> String? {
-        guard let control else { return "The control plane can’t be reached, so the machine was not answered." }
+        guard let control else { return "The control plane cannot be reached, so the machine was not answered." }
         guard answering.insert(request.request).inserted else { return nil }
         defer { answering.remove(request.request) }
         do {
@@ -207,7 +207,7 @@ final class PeopleState {
     /// request that names nobody on to. Nil once answered; else why not, and the card stays.
     func answerLink(_ request: DaemonAPI.ChannelLinkRequest, approve: Bool, to person: String? = nil,
                     on control: DaemonClient?) async -> String? {
-        guard let control else { return "The control plane can’t be reached, so the link was not answered." }
+        guard let control else { return "The control plane cannot be reached, so the link was not answered." }
         guard answering.insert(request.request).inserted else { return nil }
         defer { answering.remove(request.request) }
         do {

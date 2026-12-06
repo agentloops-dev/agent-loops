@@ -371,7 +371,7 @@ private struct RuntimeStatusRow<Actions: View>: View {
             switch status.availability {
             case .available: break
             case .missing: return "Not on this Mac"
-            case .needsSignIn, .failed: return status.unavailableReason ?? "Can’t be used"
+            case .needsSignIn, .failed: return status.unavailableReason ?? "Cannot be used"
             case .installing(let progress): return progress.map { "\($0)…" } ?? "Starting…"
             case .installFailed(let reason): return reason
             }
@@ -380,7 +380,7 @@ private struct RuntimeStatusRow<Actions: View>: View {
         switch status.availability {
         case .available: return "Available · no plan of its own"
         case .missing: return "Not on this Mac"
-        case .needsSignIn, .failed: return status.unavailableReason ?? "Can’t be used"
+        case .needsSignIn, .failed: return status.unavailableReason ?? "Cannot be used"
         case .installing(let progress): return progress.map { "\($0)…" } ?? "Starting…"
         case .installFailed(let reason): return reason
         }

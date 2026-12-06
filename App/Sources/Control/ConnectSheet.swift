@@ -29,7 +29,7 @@ struct ConnectSheet: View {
     private var isHostCode: Bool { if case .host = parsed?.purpose { true } else { false } }
 
     private var hostCodeWords: String {
-        "This is a code for a machine. Give it to the Mac or Linux machine that should run the agents. To connect this window, use a Mac code from Pair a Client…."
+        "This is a code for a machine. Give it to the Mac or Linux machine that should run the agents. To connect this window, use a Mac code from Pair a client…."
     }
 
     var body: some View {
@@ -122,7 +122,7 @@ struct ConnectSheet: View {
                     .buttonStyle(.paper)
                 if connecting { ProgressView().controlSize(.small) }
                 if usingCode {
-                    Button(answer == nil ? "Connect" : "Try Again") { connect() }
+                    Button(answer == nil ? "Connect" : "Retry") { connect() }
                         .keyboardShortcut(.defaultAction)
                         .disabled(code.trimmingCharacters(in: .whitespaces).isEmpty || connecting || isHostCode)
                         .buttonStyle(.paperProminent)
@@ -139,7 +139,7 @@ struct ConnectSheet: View {
 
     private func connect() {
         guard let parsed else {
-            answer = "That isn’t a control plane’s code. It starts with agents-control:."
+            answer = "That is not a control plane’s code. It starts with agents-control:."
             return
         }
         if case .host = parsed.purpose {

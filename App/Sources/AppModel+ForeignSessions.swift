@@ -159,7 +159,7 @@ extension AppModel {
         } catch let error as JSONRPCError {
             problem = "Not paired — " + HostProblem.controlRefusal(error)
         } catch {
-            problem = "Not paired — the control plane can’t be reached."
+            problem = "Not paired — the control plane cannot be reached."
         }
         return nil
     }

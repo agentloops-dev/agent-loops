@@ -238,16 +238,16 @@ private struct NothingToShow: View {
 
     var body: some View {
         ContentUnavailableView("Nothing to show", icon: "plusminus",
-                               description: Text("\(runtime.capitalized) hasn't reported any edits, and \(reason), so a change made any other way, by a command say, can't be shown here."))
+                               description: Text("\(runtime.capitalized) has not reported any edits, and \(reason), so a change made any other way, by a command say, cannot be shown here."))
         .frame(maxWidth: .infinity, maxHeight: .infinity)
     }
 
     private var reason: String {
         switch why {
-        case .notARepository: return "this folder isn't tracked by git"
-        case .gitNotInstalled: return "git isn't installed on this Mac"
+        case .notARepository: return "this folder is not tracked by git"
+        case .gitNotInstalled: return "git is not installed on this Mac"
         case .folderGone: return "its folder is no longer there"
-        case .failed(let message): return "git couldn't be asked (\(message))"
+        case .failed(let message): return "git could not be asked (\(message))"
         }
     }
 }

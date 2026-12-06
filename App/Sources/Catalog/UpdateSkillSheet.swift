@@ -25,18 +25,8 @@ struct UpdateSkillSheet: View {
                                      dismiss()
                                  },
                                  update: answer)
-            } else if let error {
-                PaperSheet(title: "Update \(name)") {
-                    CatalogProblemView(error: error, retry: { Task { await load() } })
-                } actions: {
-                    Button("Close") { dismiss() }.keyboardShortcut(.cancelAction)
-                }
             } else {
-                PaperSheet(title: "Update \(name)") {
-                    ProgressView("Fetching…").frame(maxWidth: .infinity, maxHeight: .infinity)
-                } actions: {
-                    Button("Cancel") { dismiss() }.keyboardShortcut(.cancelAction)
-                }
+                CatalogUpdateStatusSheet(name: name, error: error) { await load() }
             }
         }
         .frame(width: AddSkillSheet.size.width, height: AddSkillSheet.size.height)
@@ -51,6 +41,28 @@ struct UpdateSkillSheet: View {
         switch await model.skillUpdatePreview(name, at: destination) {
         case .success(let fresh): answer = fresh
         case .failure(let failure): error = failure
+        }
+    }
+}
+
+/// The progress and error states while the catalogue reads an update.
+struct CatalogUpdateStatusSheet: View {
+    let name: String
+    let error: DaemonAPI.CatalogError?
+    let retry: () async -> Void
+
+    @Environment(\.dismiss) private var dismiss
+
+    var body: some View {
+        PaperSheet(title: "Update \(name)") {
+            if let error {
+                CatalogProblemView(error: error, retry: { Task { await retry() } })
+            } else {
+                ProgressView("Fetching…").frame(maxWidth: .infinity, maxHeight: .infinity)
+            }
+        } actions: {
+            Button(error == nil ? "Cancel" : "Close") { dismiss() }
+                .keyboardShortcut(.cancelAction)
         }
     }
 }

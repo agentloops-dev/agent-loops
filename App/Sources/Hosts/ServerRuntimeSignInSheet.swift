@@ -114,7 +114,7 @@ struct ServerRuntimeSignInSheet: View {
             Section {
                 SheetNote(text: problem, reservesSpace: false)
                 if !byKey && step == nil {
-                    Button("Try Again") { Task { await start() } }
+                    Button("Retry") { Task { await start() } }
                 }
             }
         }

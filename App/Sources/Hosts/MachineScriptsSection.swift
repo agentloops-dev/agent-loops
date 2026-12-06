@@ -86,7 +86,7 @@ struct MachineScriptsSection: View {
         } catch let error as JSONRPCError {
             failure = error.message
         } catch {
-            failure = "\(sender)’s scripts can’t be read now: \(error.localizedDescription)"
+            failure = "\(sender)’s scripts cannot be read now: \(error.localizedDescription)"
         }
     }
 }

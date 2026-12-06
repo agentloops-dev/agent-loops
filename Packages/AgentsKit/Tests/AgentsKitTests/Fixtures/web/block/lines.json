@@ -482,7 +482,7 @@
       "lines" : [
         "Carries on when any of these finishes",
         "No outcome — finished without saying how it went",
-        "Asked — finished: waiting on your answer",
+        "Asked — finished: needs you",
         "Stopped — rate limited, and still limited after retrying",
         "Stopped, no reason — stopped",
         "Stopped, ended its turn — stopped",

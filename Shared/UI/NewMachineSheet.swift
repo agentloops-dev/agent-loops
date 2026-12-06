@@ -167,7 +167,7 @@ struct NewMachineSheet: View {
                 Button("Cancel") { dismiss() }
                     .buttonStyle(.paper)
                     .keyboardShortcut(.cancelAction)
-                Button("Make") { press() }
+                Button("Create machine") { press() }
                     .buttonStyle(.paperProminent)
                     .keyboardShortcut(.defaultAction)
                     .disabled(!ready)
@@ -180,7 +180,7 @@ struct NewMachineSheet: View {
                 .toolbar {
                     ToolbarItem(placement: .cancellationAction) { Button("Cancel") { dismiss() } }
                     ToolbarItem(placement: .confirmationAction) {
-                        if working { ProgressView() } else { Button("Make") { press() }.disabled(!ready) }
+                        if working { ProgressView() } else { Button("Create machine") { press() }.disabled(!ready) }
                     }
                 }
                 #endif

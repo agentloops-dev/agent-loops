@@ -43,6 +43,27 @@ tables agree with it.
 - **Marketing is a size of the system, not a second look.** The website keeps its hero
   title with the two `display` type steps.
 
+## Copy
+
+Use sentence case for app menu items, sheet titles, headings and actions. Keep the
+capitalization of proper names and system menu items. Use full words in app copy,
+such as *cannot*, *could not* and *has not*.
+
+| Words | When to use them |
+|---|---|
+| Retry | Run the same action again after a failure. |
+| Needs you | A question, approval or other state that needs the person to act. Use *Waiting* for a wait that can end without their action. |
+| Session | The record of work with an agent. Use *agent* for the worker and *transcript* for the messages and tool calls in a session. |
+| Sidebar | The list on the left. Use *inspector* for the files, shell and other panes on the right. |
+| Dragon Rider | The name of the app. |
+| Cost | The report and its related settings. The *Spend* tab shows money spent. |
+| New machine | Open the form to provision a machine. *Machine setup* opens the chooser for all methods. *Register a machine* connects an existing machine to the control plane. |
+| New | Open a form for a new item. Use *Create* to submit it, and *Add* to include an existing item. |
+| Show more | Load or reveal more items in the same list. |
+| Refresh | Read the latest data again. |
+| Dismiss | Clear a notice or card. Use *OK* to acknowledge an alert. |
+| No longer exists | Say that a record is no longer available after a successful lookup. Use an error with *Retry* when the lookup fails. |
+
 ## Components
 
 Use the standard component for each need. Use Paper tokens when you style it.
@@ -60,7 +81,7 @@ start at `Web/src/views`. Some entries use a platform control or a shared CSS pa
 | Section | SwiftUI `Section` in a `Form` or `List`. See `SignIn/SignInsSection.swift`. | A labelled `<section>` with a `.section-head` heading. See `MachineSetup.tsx`. |
 | Picker | SwiftUI `Picker` for a set of choices. Reuse `ProjectPicker` for projects (`ProjectPicker.swift`). | A labelled `<select>` for a set of choices. Reuse `MachinePicker` for machines (`MachinePicker.tsx`) and `ProjectModal` for projects (`ProjectPicker.tsx`). |
 | Switch | SwiftUI `Toggle` with `.toggleStyle(.switch)` and its label shown (on the Remote, the default style). See the On hold switch in `Work/WorkTimelineView.swift`. | `<label class="switch-row"><input type="checkbox" role="switch">` and the label's words. `base.css` draws it as a track and a knob, the accent when it is on (#8020). See `WorkTimeline.tsx`. |
-| Machine project choices | `MachineProjectsSection` in the New Machine and Warm Pool forms. It uses native checkboxes and `LastUpdateText`. New Machine also has a name filter and shows up to eight project rows at a time. Press Return in the filter to select or clear a single available match. | See #7625. |
+| Machine project choices | `MachineProjectsSection` in the New machine and Warm pool forms. It uses native checkboxes and `LastUpdateText`. New Machine also has a name filter and shows up to eight project rows at a time. Press Return in the filter to select or clear a single available match. | See #7625. |
 | Empty state | `ContentUnavailableView` with the shared `icon:` initializer (`PaperIcon.swift`). | Use the `.chat.empty` pattern for an empty pane (see `Review.tsx`). Reuse `EmptyFolders` for the folder list (`NewFolder.tsx`). |
 | Stored file preview | On Mac, `StoredArtifactPreview` uses the document and image views, system PDF view, and selectable text. It shows a download message for other formats. | See #5958 for the Mac preview. |
 | Field | A labelled SwiftUI `TextField` or `SecureField`. Reuse `LabelTagField` for labels (`LabelTagField.swift`). | A labelled native `<input>` or `<textarea>` with the `.field` pattern. See `Cards.tsx`. |

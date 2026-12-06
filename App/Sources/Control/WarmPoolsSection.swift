@@ -33,15 +33,15 @@ struct WarmPoolsSection: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
             HStack(alignment: .firstTextBaseline) {
-                Text("Warm Pools").appText(.supporting).fontWeight(.semibold).foregroundStyle(.secondary)
+                Text("Warm pools").appText(.supporting).fontWeight(.semibold).foregroundStyle(.secondary)
                 if let read = control.poolsReadAt { LastUpdateText(read: read) }
                 Spacer()
-                Button("New Warm Pool…") { editing = PoolEdit() }
+                Button("New warm pool…") { editing = PoolEdit() }
                     .buttonStyle(.paper)
                     .disabled(!provider.usable)
             }
             if pools.isEmpty {
-                Text("A warm pool keeps machines ready: made, joined, with Agents, runtimes and the projects you choose, and signed in to nothing. New Machine takes one in seconds, and the pool makes another.")
+                Text("A warm pool keeps machines ready: made, joined, with Agents, runtimes and the projects you choose, and signed in to nothing. New machine takes one in seconds, and the pool makes another.")
                     .appText(.supporting).foregroundStyle(.secondary)
                     .fixedSize(horizontal: false, vertical: true)
             }
@@ -167,7 +167,7 @@ struct WarmPoolsSection: View {
         } catch let error as JSONRPCError {
             reviewProblem[pool.id] = error.message
         } catch {
-            reviewProblem[pool.id] = "\(model.hosts.label(.mac))’s root.sh can’t be read now."
+            reviewProblem[pool.id] = "\(model.hosts.label(.mac))’s root.sh cannot be read now."
         }
     }
 

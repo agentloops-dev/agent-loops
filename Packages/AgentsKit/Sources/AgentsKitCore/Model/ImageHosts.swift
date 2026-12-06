@@ -11,7 +11,7 @@ public enum ImageHostsWords {
         name.isEmpty ? "Show image from \(host)" : "Show image \(name) from \(host)"
     }
     public static let reading = "Reading…"
-    public static let tryAgain = "Try Again"
+    public static let tryAgain = "Retry"
     public static let remove = "Remove"
     public static let none = "No allowed hosts"
     public static let noneDetail = "Open a Work page with a blocked image and press Always allow."

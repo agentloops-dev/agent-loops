@@ -101,7 +101,7 @@ struct DashboardView: View {
         ContentUnavailableView("Nothing is being worked on", icon: "rectangle.grid.2x2",
                                description: Text("The sessions on this Mac show here, one row for each issue or pull request they work on.")) {
             if model.selectedFolderKey != nil {
-                Button("New Session") { model.composing = true }
+                Button("New session") { model.composing = true }
                     .buttonStyle(.paperProminent)
             }
         }

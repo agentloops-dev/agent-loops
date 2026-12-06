@@ -72,7 +72,7 @@ struct GroupsPane: View {
                 }
                 Section {
                     if admin {
-                        Button("Make a Group…") { editing = .init(group: nil) }
+                        Button("New group…") { editing = .init(group: nil) }
                     } else if groups.isEmpty {
                         Text("You are in no group.").appText(.supporting).foregroundStyle(.secondary)
                     }
@@ -115,7 +115,7 @@ struct GroupsPane: View {
     @discardableResult
     private func load() async -> Bool {
         guard let control else {
-            problem = "The control plane can’t be reached."
+            problem = "The control plane cannot be reached."
             return true
         }
         // A control plane with several copies has no providers: the groups still show.
@@ -152,7 +152,7 @@ private struct GroupLine: View {
     }
 }
 
-/// Make a Group… and Edit…: a name, and everyone or the people named.
+/// New group… and Edit…: a name, and everyone or the people named.
 struct GroupSheet: View {
     struct Editing: Identifiable {
         var group: DaemonAPI.Group?
@@ -174,7 +174,7 @@ struct GroupSheet: View {
     @State private var isAsking = false
 
     private var trimmed: String { name.trimmingCharacters(in: .whitespacesAndNewlines) }
-    private var title: String { editing.group == nil ? "Make a group" : "Edit \(editing.group?.name ?? "Group")" }
+    private var title: String { editing.group == nil ? "New group" : "Edit \(editing.group?.name ?? "Group")" }
 
     var body: some View {
         #if os(macOS)
@@ -182,7 +182,7 @@ struct GroupSheet: View {
             form
         } actions: {
             Button("Cancel") { dismiss() }.keyboardShortcut(.cancelAction)
-            Button(editing.group == nil ? "Make Group" : "Save") { Task { await save() } }
+            Button(editing.group == nil ? "Create group" : "Save") { Task { await save() } }
                 .keyboardShortcut(.defaultAction)
                 .disabled(trimmed.isEmpty || isAsking)
                 .buttonStyle(.paperProminent)
@@ -197,7 +197,7 @@ struct GroupSheet: View {
                 .toolbar {
                     ToolbarItem(placement: .cancellationAction) { Button("Cancel") { dismiss() } }
                     ToolbarItem(placement: .confirmationAction) {
-                        Button(editing.group == nil ? "Make" : "Save") { Task { await save() } }
+                        Button(editing.group == nil ? "Create group" : "Save") { Task { await save() } }
                             .disabled(trimmed.isEmpty || isAsking)
                     }
                 }
@@ -249,18 +249,11 @@ struct GroupSheet: View {
 
     private func save() async {
         guard let control else {
-            problem = "The control plane can’t be reached."
+            problem = "The control plane cannot be reached."
             return
         }
         guard !trimmed.isEmpty, !isAsking else { return }
-        let caps: DaemonAPI.SpendCaps
-        switch BotWords.readCap(cap) {
-        case .none: caps = DaemonAPI.SpendCaps(dailyUSD: nil)
-        case .dollars(let usd): caps = DaemonAPI.SpendCaps(dailyUSD: usd)
-        case .refused(let why):
-            problem = why
-            return
-        }
+        guard let caps = BotWords.spendCaps(cap, problem: &problem) else { return }
         isAsking = true
         defer { isAsking = false }
         // In the order People lists them.

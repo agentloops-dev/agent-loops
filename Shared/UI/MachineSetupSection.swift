@@ -84,7 +84,7 @@ struct MachineSetupSection<SignIn: View>: View {
                     .foregroundStyle(StateTint.failure.style(or: .primary))
             }
             HStack {
-                if onRetryStep == nil { Button("Try Again", action: onRetry) }
+                if onRetryStep == nil { Button("Retry", action: onRetry) }
                 if scriptsOn, failed.id == "root" {
                     if let onRootCommand { Button("Copy Root Command…", action: onRootCommand) }
                     if let onRootLog { Button("Show Log", action: onRootLog) }

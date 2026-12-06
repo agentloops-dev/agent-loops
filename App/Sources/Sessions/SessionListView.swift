@@ -17,12 +17,12 @@ struct SessionListView: View {
     @State private var deleting: RuntimeSession?
 
     var body: some View {
-        PaperSheet(title: "Conversations in \(cwd.lastPathComponent)") {
+        PaperSheet(title: "Sessions in \(cwd.lastPathComponent)") {
             if isLoading {
                 WorkPlaceholderRows(count: 3)
             } else if let problem {
                 SheetNote(text: problem, reservesSpace: false)
-                Button("Try Again") { Task { await load() } }
+                Button("Retry") { Task { await load() } }
                     .buttonStyle(.paper)
             } else if sessions.isEmpty {
                 Text("\(name) is holding nothing here.")
@@ -49,7 +49,7 @@ struct SessionListView: View {
         }
         .frame(width: Paper.SheetWidth.regular)
         .task { await load() }
-        .confirmationDialog("Delete this conversation?", isPresented: .init(
+        .confirmationDialog("Delete this session?", isPresented: .init(
             get: { deleting != nil },
             set: { if !$0 { deleting = nil } })) {
             Button("Delete", role: .destructive) {
@@ -114,8 +114,8 @@ struct SessionListView: View {
             }
             .buttonStyle(.plain)
             .foregroundStyle(.secondary)
-            .help("Delete this conversation from \(name)")
-            .accessibilityLabel("Delete this conversation from \(name)")
+            .help("Delete this session from \(name)")
+            .accessibilityLabel("Delete this session from \(name)")
         }
         .padding(.vertical, 10)
     }

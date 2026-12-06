@@ -42,7 +42,7 @@ struct InstallAgentsSheet: View {
         guard let names = ListFormatter.localizedString(byJoining: missing).nilIfEmpty else {
             return "\(lead) Everything it knows is here."
         }
-        let verb = missing.count == 1 ? "isn’t" : "aren’t"
+        let verb = missing.count == 1 ? "is not" : "are not"
         let them = missing.count == 1 ? "it" : "them"
         return "\(lead) \(names) \(verb) here yet. Install \(them) now, or later from Settings ▸ Agent Runtimes."
     }
@@ -96,7 +96,7 @@ struct RuntimeInstallRow: View {
                 .appText(.supporting).foregroundStyle(.secondary)
                 .lineLimit(1)
         case .needsSignIn, .failed:
-            Text(status.unavailableReason ?? "Can’t be used")
+            Text(status.unavailableReason ?? "Cannot be used")
                 .appText(.supporting).foregroundStyle(.secondary)
                 .fixedSize(horizontal: false, vertical: true)
         }
@@ -198,7 +198,7 @@ struct RuntimeStatusIcon: View {
         case .missing: "Not installed"
         case .installing: "Installing"
         case .needsSignIn: "Signed out"
-        case .failed: "Can’t be used"
+        case .failed: "Cannot be used"
         case .installFailed: "Install failed"
         }
     }

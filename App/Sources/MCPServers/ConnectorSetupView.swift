@@ -488,11 +488,11 @@ private struct SlotCard: View {
                 }
                 if !slot.isFromProject { skip }
             case .failed:
-                Button("Try Again") { act(.tryAgain) }.buttonStyle(.paper)
+                Button("Retry") { act(.tryAgain) }.buttonStyle(.paper)
             case .refused:
                 Button(ConnectorSetupWords.grantButton(setup)) { act(.open(ConnectorSetupWords.grantURL(setup))) }
                     .buttonStyle(.paper)
-                Button("Try Again") { act(.tryAgain) }.buttonStyle(.paper)
+                Button("Retry") { act(.tryAgain) }.buttonStyle(.paper)
             case .skipped where slot.slot == .messaging && (slot.servers ?? []).isEmpty:
                 // None, with no connector yet (#1787): the ways to add one.
                 Button("Slack\u{2026}") { act(.search(ConnectorSetupWords.Messaging.slackSearch)) }.buttonStyle(.paper)
@@ -543,7 +543,7 @@ private struct SlotMark: View {
     private var label: String {
         switch state {
         case .read: "Read"
-        case .failed: "Couldn't read"
+        case .failed: "Could not read"
         case .refused: "Refused"
         case .skipped: "Skipped"
         case .notRead: "Reading"
@@ -657,7 +657,7 @@ private struct SlotChange: View {
                        pick: { act(.jira) }),
                 Choice(title: "From a catalogue\u{2026}", note: "Another tracker's connector.", chosen: false,
                        pick: { act(.catalogue) }),
-                Choice(title: "None", note: "Skip: agents won't use a tracker here.", chosen: skipped,
+                Choice(title: "None", note: "Skip: agents will not use a tracker here.", chosen: skipped,
                        pick: { act(.skip(.tasks)) }),
             ]
         case .docs:
