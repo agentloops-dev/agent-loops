@@ -1,3 +1,5 @@
+import { chargePreview } from "../model/sessionCharge";
+import { ChargePicker } from "./ChargePicker";
 // A new session (071 FR-026): the folder's empty pane is the new chat, as in the window (066):
 // the folder's name and folder in the middle, and the prompt bar at the foot (#108). Over the
 // input, where it works (the folder, a new worktree, or one already there), what else it
@@ -141,7 +143,9 @@ export function NewAgent({ store, host, folder, folderName, down, inBackground }
   const promptText = useRef("");
   /** The folder the personas came for, when they came: asked again once the host answers if not (#1096). */
   const personasFor = useRef("");
-  const workRefs = useRef<SessionRefInput[] | undefined>(undefined);
+  const workRefs = useSignal<SessionRefInput[] | undefined>(undefined);
+  const pickingCharge = useSignal(false);
+  const chargePrompt = useSignal("");
   /** A new worktree a view named (#834), or a branch it named (#837), made the place once the folder is
    *  known to be a repository. */
   const offeredWorktree = useRef<Where | undefined>(undefined);
@@ -164,7 +168,7 @@ export function NewAgent({ store, host, folder, folderName, down, inBackground }
     where.value = { kind: "folder" };
     folders.value = keptForm(storage).folders;
     labels.value = [];
-    workRefs.current = undefined;
+    workRefs.value = undefined;
     offeredWorktree.current = undefined;
     listedFor.current = "";
     refusal.value = null;
@@ -227,7 +231,7 @@ export function NewAgent({ store, host, folder, folderName, down, inBackground }
     filled.value += 1;
     // Added to those on the form, held to what a session takes, as a label typed here is.
     labels.value = [...labels.value, ...accepted(offered.start.labels, labels.value)];
-    workRefs.current = offered.start.worksOn;
+    workRefs.value = offered.start.worksOn;
     offeredWorktree.current = offered.start.branch ? { kind: "branch", name: offered.start.branch }
       : offered.start.worktree ? { kind: "named", name: offered.start.worktree } : undefined;
     if (listedFor.current === `${host}|${folderKey(folder)}`) placeOffered();
@@ -337,6 +341,7 @@ export function NewAgent({ store, host, folder, folderName, down, inBackground }
   // The live pick (#4559): the persona the prompt's words name, picked as a hand pick is, as it is typed.
   const pickAuto = (text: string) => {
     promptText.current = text;
+    chargePrompt.value = text;
     if (!personaAuto.peek()) return;
     const pick = autoPersona(text, personas.peek());
     autoPick.value = pick;
@@ -461,10 +466,10 @@ export function NewAgent({ store, host, folder, folderName, down, inBackground }
         if (pick.text) request.autoChose = pick.text;
       } else if (pick?.text && pick.machine) request.autoChose = pick.text;
     }
-    if (workRefs.current && store.has(target.host, Capability.agentsRefs1)) request.worksOn = workRefs.current;
+    if (workRefs.value && store.has(target.host, Capability.agentsRefs1)) request.worksOn = workRefs.value;
     const id = await store.start(target.host, request);
     if (!id) return false;
-    workRefs.current = undefined;
+    workRefs.value = undefined;
     // Kept for a stopped workspace (#691 US3): shown here until the agent it makes opens.
     if (typeof id === "object" && "kept" in id) {
       store.finishStartRequest(host, folder);
@@ -566,6 +571,16 @@ export function NewAgent({ store, host, folder, folderName, down, inBackground }
           </div>
         )}
         <p class="quiet" title={path}>{path} · {machine}</p>
+        <button type="button" disabled={down} onClick={() => { pickingCharge.value = true; }}>
+          Charge to · {chargePreview(workRefs.value, labels.value, chargePrompt.value)}
+        </button>
+        {workRefs.value?.length ? <button type="button" onClick={() => { workRefs.value = undefined; }}>Clear charge choice</button> : null}
+        {pickingCharge.value && <ChargePicker store={store} host={host} folder={folder} forSession={false}
+          close={() => { pickingCharge.value = false; }} choose={async (node) => {
+            const answer = await store.link.call("forge/issue", { node }, host);
+            if (!answer.start?.worksOn?.length) throw new Error("This issue has no work ref.");
+            workRefs.value = answer.start.worksOn;
+          }} />}
         <KeptBubbles store={store} kept={keptStarts} />
       </div>
       <footer class="foot"

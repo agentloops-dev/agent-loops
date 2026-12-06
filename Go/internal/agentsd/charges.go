@@ -1,7 +1,11 @@
 package agentsd
 
 import (
+	"bytes"
+	"encoding/csv"
+	"maps"
 	"slices"
+	"strconv"
 	"strings"
 	"time"
 
@@ -27,6 +31,8 @@ func (d *Daemon) bankCharge(a *wire.Agent, runtime string, at time.Time, cost wi
 	base.Method = wire.ChargeMethodUnassigned
 	if workflow != "" {
 		base.Method = wire.ChargeMethodOverhead
+	} else if a != nil {
+		base.Node = new(d.sessionNode(a.ID))
 	}
 	folder, route, hour := reportFolder(a), reportRoute(a), utcHour(at)
 	d.bankWorkWithReport(a, cost, func(work []wire.LineageNode, shares []wire.LineageCost) {
@@ -41,7 +47,7 @@ func (d *Daemon) bankCharge(a *wire.Agent, runtime string, at time.Time, cost wi
 		for i, node := range work {
 			issues := d.chargeIssues(node)
 			line := base
-			if node.Kind != lineage.KindSession {
+			if len(issues) > 0 && node.Kind != lineage.KindSession {
 				line.Node = &node
 			}
 			if len(issues) == 0 {
@@ -56,7 +62,17 @@ func (d *Daemon) bankCharge(a *wire.Agent, runtime string, at time.Time, cost wi
 		}
 		d.reportMu.Lock()
 		defer d.reportMu.Unlock()
+		if a != nil {
+			if current := d.Store.Agent(a.ID); current != nil && current.ChargeAssignment != nil {
+				lines = []spendShare{{charge: assignedCharge(base, current.ChargeAssignment), cost: cost.Cost}}
+			}
+		}
 		for _, line := range lines {
+			if line.charge.Method == wire.ChargeMethodUnassigned {
+				if feature := chargeFeature(a); feature != nil {
+					line.charge.Method, line.charge.Node, line.charge.Feature = wire.ChargeMethodDirect, nil, feature
+				}
+			}
 			row := wire.UsageRollupRow{Charge: &line.charge, Cost: line.cost}
 			if estimated {
 				row.EstimatedCost = line.cost
@@ -149,14 +165,34 @@ func (d *Daemon) localSpend(r wire.SpendRequest, now time.Time) (wire.SpendBreak
 		periods, last = f.Hours, utcHour(now)
 	}
 	b := spendreport.New()
-	for at, rows := range periods {
-		if at >= first && at <= last {
-			for _, row := range rows {
-				b.Add("", row.Charge, row.Cost)
+	var buf bytes.Buffer
+	var export *csv.Writer
+	if r.ExportCSV != nil && *r.ExportCSV {
+		export = csv.NewWriter(&buf)
+		_ = export.Write([]string{"Period (UTC)", "Runtime", "Project", "Feature", "Epic", "Allocation", "Adjustment", "Currency", "Cost"})
+	}
+	for _, at := range slices.Sorted(maps.Keys(periods)) {
+		if at < first || at > last {
+			continue
+		}
+		for _, row := range rows(periods[at]) {
+			b.Add(row.Runtime, "", row.Charge, row.Cost)
+			if export != nil && row.Charge != nil {
+				c := row.Charge
+				for _, currency := range slices.Sorted(maps.Keys(row.Cost)) {
+					_ = export.Write([]string{at, row.Runtime, c.Project, deref(c.Feature), deref(c.Epic),
+						string(c.Method), strconv.FormatBool((c.Adjustment != nil && *c.Adjustment)), currency,
+						strconv.FormatFloat(row.Cost[currency], 'f', -1, 64)})
+				}
 			}
 		}
 	}
-	return b.Totals(), nil
+	result := b.Totals()
+	if export != nil {
+		export.Flush()
+		result.Csv = new(buf.String())
+	}
+	return result, nil
 }
 
 func (d *Daemon) initiativeCost(of wire.LineageNode) wire.LineageCostRollup {

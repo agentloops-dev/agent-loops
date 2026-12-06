@@ -390,6 +390,8 @@ type Agent struct {
 
 	WorksOn []SessionWorkRef `json:"worksOn,omitzero"`
 
+	ChargeAssignment *ChargeAssignment `json:"chargeAssignment,omitzero"`
+
 	RefsRevision *int64 `json:"refsRevision,omitzero"`
 
 	UnresolvedRefs []UnresolvedSessionRef `json:"unresolvedRefs,omitzero"`
@@ -3581,6 +3583,16 @@ type ChannelSender struct {
 	Dkim *ChannelDKIM `json:"dkim,omitzero"`
 }
 
+type ChargeAssignment struct {
+	Target LineageNode `json:"target"`
+
+	At Date `json:"at"`
+
+	Epic *string `json:"epic,omitzero"`
+
+	Feature *string `json:"feature,omitzero"`
+}
+
 type ChargeMethod string
 
 const ChargeMethodDirect ChargeMethod = "direct"
@@ -3588,6 +3600,12 @@ const ChargeMethodOverhead ChargeMethod = "overhead"
 const ChargeMethodIdle ChargeMethod = "idle"
 const ChargeMethodUnassigned ChargeMethod = "unassigned"
 const ChargeMethodOther ChargeMethod = "other"
+
+type ChargeSessionRequest struct {
+	AgentID UUID `json:"agentID"`
+
+	Target LineageNode `json:"target"`
+}
 
 // Work at the time spend was banked. An empty project means Unassigned. Other holds spend above the line count limit.
 type ChargeWork struct {
@@ -3605,6 +3623,9 @@ type ChargeWork struct {
 	Epic *string `json:"epic,omitzero"`
 
 	Feature *string `json:"feature,omitzero"`
+
+	// A correction that transfers spend without editing the original charge.
+	Adjustment *bool `json:"adjustment,omitzero"`
 }
 
 type ChartHint struct {
@@ -18225,6 +18246,10 @@ type SpendBreakdown struct {
 	ByEpic []SpendTotal `json:"byEpic"`
 
 	ByFeature []SpendTotal `json:"byFeature"`
+
+	ByRuntime []SpendTotal `json:"byRuntime,omitzero"`
+
+	Csv *string `json:"csv,omitzero"`
 }
 
 // Spend caps (#1761, spec 736 FR-033): a bot or a group stops starting work once its spend today (UTC) reaches one. None is no cap.
@@ -18234,6 +18259,8 @@ type SpendCaps struct {
 
 type SpendRequest struct {
 	Range ReportRange `json:"range"`
+
+	ExportCSV *bool `json:"exportCSV,omitzero"`
 }
 
 // Spend by currency. An empty key means Unassigned.

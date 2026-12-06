@@ -2439,6 +2439,18 @@ final class AppModel {
         return histories.isEmpty ? nil : .merged(histories)
     }
 
+    func usageSpend(_ range: DaemonAPI.ReportRange, exportCSV: Bool? = nil) async -> [DaemonAPI.SpendBreakdown] {
+        let request = DaemonAPI.SpendRequest(range: range, exportCSV: exportCSV)
+        var reports: [DaemonAPI.SpendBreakdown] = []
+        for host in chartHosts {
+            if let report = try? await client(for: host).call(DaemonAPI.Method.usageSpend, request,
+                                                               returning: DaemonAPI.SpendBreakdown.self) {
+                reports.append(report)
+            }
+        }
+        return reports
+    }
+
     /// Where the time of running chats went (#852), for the Time page, from every host as
     /// `usageHistory` is. The recap is this Mac's. Nil when no host knows the method.
     func timeHistory() async -> TimeHistory? {
@@ -5499,6 +5511,7 @@ final class AppModel {
     var movingUnderLead: UUID?
     /// The session whose Edit Work Refs sheet is open (#7938).
     var editingRefs: UUID?
+    var chargingSession: UUID?
     /// What a drop where the pointer is would do, or why not, while a row is dragged (#7539).
     var parentDropTip: ParentDropTip?
 

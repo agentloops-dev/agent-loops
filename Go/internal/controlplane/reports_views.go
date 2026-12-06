@@ -75,8 +75,8 @@ func (s *Service) saveReportView(ctx context.Context, user string, v wire.Report
 		wire.ReportRangeThreeMonths: true}[v.Range]; !ok {
 		return wire.ReportViews{}, fail(invalidParams, "Say a range: day, week, month or threeMonths.")
 	}
-	if v.By != nil && !reportWays[*v.By] {
-		return wire.ReportViews{}, fail(invalidParams, "Say a way to add up: person, folder, machine, runtime or workflow.")
+	if v.By != nil && !reportWays[*v.By] && !(v.Page == wire.ReportPageSpend && slices.Contains([]string{"project", "feature", "epic"}, *v.By)) {
+		return wire.ReportViews{}, fail(invalidParams, "Choose a way to group this report.")
 	}
 	scopes, err := s.reportScopes(ctx, user)
 	if err != nil {

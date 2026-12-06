@@ -103,6 +103,31 @@ extension RemoteModel {
         return .merged([history])
     }
 
+    func usageHistory() async -> UsageHistory? {
+        var histories: [UsageHistory] = []
+        for host in Set(otherHosts.keys).intersection(reachableHosts).union([.mac]) {
+            if let connection = try? client(for: DaemonAPI.Empty(), on: host),
+               let history = try? await connection.call(DaemonAPI.Method.usageHistory, DaemonAPI.Empty(),
+                                                        returning: UsageHistory.self) {
+                histories.append(history)
+            }
+        }
+        return histories.isEmpty ? nil : .merged(histories)
+    }
+
+    func usageSpend(_ range: DaemonAPI.ReportRange) async -> [DaemonAPI.SpendBreakdown] {
+        let request = DaemonAPI.SpendRequest(range: range)
+        var reports: [DaemonAPI.SpendBreakdown] = []
+        for host in Set(otherHosts.keys).intersection(reachableHosts).union([.mac]) {
+            if let connection = try? client(for: request, on: host),
+               let report = try? await connection.call(DaemonAPI.Method.usageSpend, request,
+                                                       returning: DaemonAPI.SpendBreakdown.self) {
+                reports.append(report)
+            }
+        }
+        return reports
+    }
+
     func cycleTimeHistory() async -> CycleTimeHistory? {
         guard let history = try? await client.call(DaemonAPI.Method.cycletimeHistory, Optional<String>.none,
                                                    returning: CycleTimeHistory.self) else { return nil }

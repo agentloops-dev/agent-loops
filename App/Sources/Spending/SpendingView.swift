@@ -1,4 +1,5 @@
 import AgentsKitCore
+import AppKit
 import SwiftUI
 
 /// What all of the work has cost, and where it went.
@@ -27,6 +28,7 @@ struct SpendingView: View {
     /// Its own link to the control plane, while the page is open; nil with none.
     @State private var control: ControlSettingsModel?
     @State private var reportsProblem: String?
+    @State private var exportProblem: String?
 
     private var spending: Spending { Spending(model.folders) }
 
@@ -39,6 +41,9 @@ struct SpendingView: View {
     var body: some View {
         cost
             .toolbar {
+                ToolbarItem {
+                    Button("Export CSV", icon: "square.and.arrow.up") { Task { await exportSpend() } }
+                }
                 if reportsShown {
                     ToolbarItem {
                         Button(ReportsLink.title, icon: "chart.bar.doc.horizontal") { openReports() }
@@ -58,6 +63,27 @@ struct SpendingView: View {
                 control = nil
             }
             .heldProblem("Dragon Rider can’t open Reports", problem: { reportsProblem }, dismiss: { reportsProblem = nil })
+            .heldProblem("Dragon Rider can’t export cost", problem: { exportProblem }, dismiss: { exportProblem = nil })
+    }
+
+    private func exportSpend() async {
+        let reports = await model.usageSpend(range.reportRange, exportCSV: true)
+        let files = reports.compactMap(\.csv)
+        guard let first = files.first else {
+            exportProblem = "Couldn’t read the cost to export."
+            return
+        }
+        let panel = NSSavePanel()
+        panel.nameFieldStringValue = "Cost.csv"
+        guard panel.runModal() == .OK, let url = panel.url else { return }
+        let rest = files.dropFirst().compactMap { file in
+            file.firstIndex(of: "\n").map { String(file[file.index(after: $0)...]) }
+        }
+        do {
+            try (first + rest.joined()).write(to: url, atomically: true, encoding: .utf8)
+        } catch {
+            exportProblem = error.localizedDescription
+        }
     }
 
     private func openReports() {
@@ -77,7 +103,8 @@ struct SpendingView: View {
                 }
                 // Over time, as Health draws it (#823).
                 UsageChartsSection(metric: .cost, load: { await model.usageHistory() }, refresh: model.costState, shown: $range,
-                                   alsoRead: model.work.costStateReadAt)
+                                   alsoRead: model.work.costStateReadAt, loadSpend: { await model.usageSpend($0) },
+                                   projectName: { model.projectNames.name(of: $0) ?? $0 })
                     .padding(.bottom, 8)
                 if spending.isEmpty {
                     nothingSpent

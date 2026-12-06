@@ -507,6 +507,19 @@ struct ContentView: View {
                 SessionRefsSheet(agent: agent).paperSheet()
             }
         }
+        .sheet(isPresented: Binding(get: { model.chargingSession != nil },
+                                    set: { if !$0 { model.chargingSession = nil } })) {
+            if let id = model.chargingSession, let agent = model.work.agent(id) {
+                ChargePicker(cost: Cost.total(of: agent.costToDate), offersFeatures: true) { query in
+                    try await model.forgeList(.issue, .init(folder: agent.folderPath.path, state: "open", query: query, limit: 50),
+                                              on: agent.host)
+                } choose: { target, _ in
+                    let request = DaemonAPI.ChargeSessionRequest(agentID: id, target: target)
+                    _ = try await model.client(forAgent: id).call(DaemonAPI.Method.agentsCharge, request, returning: Agent.self)
+                }
+                .paperSheet()
+            }
+        }
         // An agent that needs its runtime signed in gets the sign-in, not an error.
         .sheet(isPresented: Binding(get: { model.signInRuntimeID != nil },
                                     set: { if !$0 { model.putAwaySignIn() } })) {

@@ -35,6 +35,7 @@ struct PromptBar: View {
     private var sentPrompts: [String] { agent == nil ? [] : (popped?.work ?? model.work).sentPrompts }
     @State private var selectedCommand = 0
     @State private var attachments: [Attachment] = []
+    @State private var pickingCharge = false
     @State private var draftLabels: [String] = []
     @State private var draftWorkRefs: [SessionRefInput]?
     @State private var mentions: [FileMention] = []
@@ -189,6 +190,17 @@ struct PromptBar: View {
         // at every width (FR-021).
         .chatColumn()
         .padding(.vertical, 20)
+        .sheet(isPresented: $pickingCharge) {
+            if let key = model.selectedFolderKey {
+                ChargePicker(cost: nil, offersFeatures: false) { query in
+                    try await model.forgeList(.issue, .init(folder: key.folder.path, state: "open", query: query, limit: 50),
+                                              on: key.host)
+                } choose: { _, item in
+                    if let item, let ref = SessionWorkRefs.input(of: item) { draftWorkRefs = [ref] }
+                }
+                .paperSheet()
+            }
+        }
         .sheet(isPresented: $isShowingRuntimeAccount) {
             if let runtimeID = agent?.runtimeID ?? model.draftRuntimeID {
                 RuntimeAccountView(runtimeID: runtimeID)
@@ -335,6 +347,10 @@ struct PromptBar: View {
                                 .lineLimit(1)
                                 .padding(.top, TouchTarget.capsuleVertical)
                         }
+                        if agent.showsUnassignedCharge {
+                            Button("Unassigned · Charge to…") { model.chargingSession = agent.id }
+                                .appText(.fine)
+                        }
                         // Its work refs and why it waits for a place (#7938, flag session-refs).
                         if model.sessionRefsOn {
                             SessionWorkLine(agent: agent)
@@ -351,6 +367,7 @@ struct PromptBar: View {
                 }
                 leadChooser
                 reachButton
+                draftCharge
                 labelDraft
                     .fixedSize(horizontal: true, vertical: false)
 
@@ -1296,6 +1313,23 @@ struct PromptBar: View {
         }
         .padding(10)
         .background(StateTint.warning.color?.opacity(0.07) ?? .clear, in: RoundedRectangle(cornerRadius: Paper.Radius.control))
+    }
+
+    private var draftCharge: some View {
+        VStack(alignment: .leading, spacing: 2) {
+            Menu {
+                Button("Search issues and epics…") { pickingCharge = true }
+                Button("Clear choice") { draftWorkRefs = nil }
+            } label: {
+                Text("Charge to · \(SessionWorkRefs.chargePreview(refs: draftWorkRefs, labels: draftLabels, prompt: text))")
+            }
+            if let key = model.selectedFolderKey, let folder = model.work.folder(key) {
+                Text(model.projectNames.name(of: folder.project) ?? folder.name)
+                    .appText(.fine)
+                    .foregroundStyle(.secondary)
+                    .lineLimit(1)
+            }
+        }
     }
 
     private var labelDraft: some View {

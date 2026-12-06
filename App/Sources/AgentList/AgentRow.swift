@@ -206,6 +206,9 @@ struct AgentRow: View {
                     }
                 }
 
+                if agent.showsUnassignedCharge {
+                    Text("Unassigned").appText(.fine).foregroundStyle(.secondary)
+                }
                 // The agent's own account of its last turn, and nothing else. This line
                 // used to be whichever of five things was true — a plan step, the
                 // report, "Waiting for your answer", why it stopped — with the runtime
@@ -431,6 +434,9 @@ struct AgentRow: View {
                 Button("Branch") { Task { await model.fork(agent.id) } }
                 // Under a lead (#7539): the sheet with every placement, and the top at once.
                 // The issues and pull requests it works on (#7938, flag session-refs).
+                if agent.canAssignCharge, model.agent(agent.id, has: Capability.agentsCharge1) {
+                    Button("Charge to…") { model.chargingSession = agent.id }
+                }
                 if model.canEditRefs(agent) {
                     Button(SessionWorkRefs.editTitle) { model.editingRefs = agent.id }
                 }

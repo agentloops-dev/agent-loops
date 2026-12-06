@@ -6,6 +6,7 @@
 export const enum Capability {
   achievements1 = "achievements/1",
   agent1 = "agent/1",
+  agentsCharge1 = "agents.charge/1",
   agentsEditQueued1 = "agents.edit-queued/1",
   agentsExport1 = "agents.export/1",
   agentsFind1 = "agents.find/1",
@@ -316,6 +317,7 @@ export const HostCapabilities: Readonly<Record<string, Capability>> = {
   "agents/archive": Capability.agents1,
   "agents/branchFrom": Capability.chatBranch1,
   "agents/cancelContinue": Capability.chatContinueWhenBack1,
+  "agents/charge": Capability.agentsCharge1,
   "agents/continueInFolder": Capability.agents1,
   "agents/continueInNew": Capability.hostOrgRoutes1,
   "agents/continueInNewSession": Capability.chatContinueInNewSession1,
