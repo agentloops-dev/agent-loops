@@ -131,10 +131,11 @@ struct MCPServersView: View {
         }
         .navigationTitle(folderName.map { "\($0) \u{2014} Connectors" } ?? "Connectors")
         .task(id: host) { await load() }
-        .confirmationDialog(removing.map { "Remove \($0.name)?" } ?? "",
-                            isPresented: Binding(get: { removing != nil }, set: { if !$0 { removing = nil } }),
-                            presenting: removing) { server in
+        .heldAlert(removing.map { "Remove \($0.name)?" } ?? "",
+                   isPresented: Binding(get: { removing != nil }, set: { if !$0 { removing = nil } }),
+                   presenting: removing) { server in
             Button("Remove", role: .destructive) { Task { await remove(server) } }
+            Button("Cancel", role: .cancel) {}
         } message: { server in
             Text(MCPHealthWords.removes(server.name, inFolder: folder != nil,
                                         on: host == .mac ? nil : model.hosts.label(host))

@@ -60,13 +60,15 @@ struct SkillPreviewView: View {
             // The preview came with the state for where Add points.
             state = preview.destinationState
         }
-        .confirmationDialog("Your edits to \(preview.name) will be lost", isPresented: $confirmingLoss) {
+        .heldAlert("Your edits to \(preview.name) will be lost", isPresented: $confirmingLoss) {
             Button("Update anyway", role: .destructive) { Task { await add(replace: true) } }
+            Button("Cancel", role: .cancel) {}
         } message: {
             Text("The copy there was changed since it was added. Updating puts it in the Trash and takes the new one.")
         }
-        .confirmationDialog("Replace \(preview.name)?", isPresented: $confirmingReplace) {
+        .heldAlert("Replace \(preview.name)?", isPresented: $confirmingReplace) {
             Button("Replace") { Task { await add(replace: true) } }
+            Button("Cancel", role: .cancel) {}
         } message: {
             Text("The copy there now goes to the Trash.")
         }

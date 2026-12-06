@@ -257,7 +257,7 @@ private struct SetupSkillRow: View {
         .paperRow()
         .help(skill.folder)
         .accessibilityElement(children: .contain)
-        .confirmationDialog("Move \(skill.name) to the Trash?", isPresented: $confirmingRemove) {
+        .heldAlert("Move \(skill.name) to the Trash?", isPresented: $confirmingRemove) {
             Button("Move to Trash", role: .destructive) {
                 Task {
                     if let error = await model.removeSkill(skill.name, at: place.destination) {
@@ -267,6 +267,7 @@ private struct SetupSkillRow: View {
                     }
                 }
             }
+            Button("Cancel", role: .cancel) {}
         } message: {
             Text(place == .you
                  ? "No agent you start will have it after that. You can take it back out of the Trash."

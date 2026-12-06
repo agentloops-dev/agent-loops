@@ -101,9 +101,9 @@ struct GroupsPane: View {
             GroupSheet(control: control, editing: editing, people: people.filter { $0.kind == .person }) {}
             .paperSheet()
         }
-        .confirmationDialog(removing.map(GroupWords.removeTitle) ?? "",
-                            isPresented: Binding(get: { removing != nil }, set: { if !$0 { removing = nil } }),
-                            titleVisibility: .visible, presenting: removing) { group in
+        .heldAlert(removing.map(GroupWords.removeTitle) ?? "",
+                   isPresented: Binding(get: { removing != nil }, set: { if !$0 { removing = nil } }),
+                   presenting: removing) { group in
             Button("Remove", role: .destructive) { Task { await remove(group) } }
             Button("Cancel", role: .cancel) {}
         } message: { _ in

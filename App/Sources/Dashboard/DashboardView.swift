@@ -664,8 +664,8 @@ private struct DashboardRowActions: View {
             menu
         }
         .foregroundStyle(Paper.secondary)
-        .confirmationDialog(stoppable.count == 1 ? "Stop this session?" : "Stop \(stoppable.count) sessions?",
-                            isPresented: $confirmingStop) {
+        .heldAlert(stoppable.count == 1 ? "Stop this session?" : "Stop \(stoppable.count) sessions?",
+                   isPresented: $confirmingStop) {
             Button("Stop", role: .destructive) {
                 Task { for agent in stoppable { await model.stop(agent.id) } }
             }
@@ -673,7 +673,7 @@ private struct DashboardRowActions: View {
         } message: {
             Text("\(item.title) stops where it is. You can send a message to carry on.")
         }
-        .confirmationDialog("Archive this work?", isPresented: $confirmingArchive) {
+        .heldAlert("Archive this work?", isPresented: $confirmingArchive) {
             Button("Archive") { Task { await model.archive(sessions: archivable, workflows: []) } }
             Button("Cancel", role: .cancel) {}
         } message: {

@@ -120,8 +120,9 @@ struct ThisDeviceLockCard: View {
                 EmptyView()
             }
         }
-        .confirmationDialog(LockWords.newLockTitle, isPresented: $confirmsNewLock, titleVisibility: .visible) {
+        .heldAlert(LockWords.newLockTitle, isPresented: $confirmsNewLock) {
             Button(LockWords.startNewLock, role: .destructive, action: startNewLock)
+            Button("Cancel", role: .cancel) {}
         } message: {
             Text(LockWords.newLockMessage)
         }

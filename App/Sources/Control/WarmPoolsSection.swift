@@ -60,9 +60,9 @@ struct WarmPoolsSection: View {
             }
             .paperSheet()
         }
-        .confirmationDialog(deleting.map { "Delete \($0.name)?" } ?? "",
-                            isPresented: Binding(get: { deleting != nil }, set: { if !$0 { deleting = nil } }),
-                            titleVisibility: .visible, presenting: deleting) { pool in
+        .heldAlert(deleting.map { "Delete \($0.name)?" } ?? "",
+                   isPresented: Binding(get: { deleting != nil }, set: { if !$0 { deleting = nil } }),
+                   presenting: deleting) { pool in
             Button("Delete", role: .destructive) { Task { await control.deletePool(pool.id) } }
             Button("Cancel", role: .cancel) {}
         } message: { _ in

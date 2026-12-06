@@ -1,7 +1,6 @@
 {
   "App/Sources/AgentList/AgentRow.swift": {
-    "button-style": 1,
-    "confirmation-dialog": 1
+    "button-style": 1
   },
   "App/Sources/Catalog/AddMCPByHandPane.swift": {
     "button-style": 1
@@ -10,12 +9,10 @@
     "button-style": 1
   },
   "App/Sources/Catalog/AddPersonaSheet.swift": {
-    "button-style": 1,
-    "confirmation-dialog": 3
+    "button-style": 1
   },
   "App/Sources/Catalog/SkillPreviewView.swift": {
-    "button-style": 1,
-    "confirmation-dialog": 2
+    "button-style": 1
   },
   "App/Sources/Chat/AttachmentStrip.swift": {
     "button-style": 1
@@ -26,24 +23,14 @@
   "App/Sources/Config/AgentConfiguration/AgentConfigurationView.swift": {
     "button-style": 1
   },
-  "App/Sources/Config/AgentsSetup.swift": {
-    "confirmation-dialog": 1
-  },
   "App/Sources/Control/AddMachineSheet.swift": {
     "button-style": 2
-  },
-  "App/Sources/Control/ConnectAnotherSheet.swift": {
-    "confirmation-dialog": 1
   },
   "App/Sources/Control/ConnectSheet.swift": {
     "button-style": 3
   },
-  "App/Sources/Control/ControlClientsPane.swift": {
-    "confirmation-dialog": 2
-  },
   "App/Sources/Control/ControlProvidersPage.swift": {
-    "button-style": 3,
-    "confirmation-dialog": 1
+    "button-style": 3
   },
   "App/Sources/Control/ControlSettingsView.swift": {
     "button-style": 2
@@ -55,15 +42,10 @@
     "button-style": 1
   },
   "App/Sources/Control/MachineGroupsSection.swift": {
-    "button-style": 3,
-    "confirmation-dialog": 1
-  },
-  "App/Sources/Control/WarmPoolsSection.swift": {
-    "confirmation-dialog": 1
+    "button-style": 3
   },
   "App/Sources/Dashboard/DashboardView.swift": {
-    "button-style": 8,
-    "confirmation-dialog": 2
+    "button-style": 8
   },
   "App/Sources/Docs/DocsView.swift": {
     "button-style": 3
@@ -81,17 +63,13 @@
     "button-style": 1
   },
   "App/Sources/Folders/FolderListView.swift": {
-    "button-style": 2,
-    "confirmation-dialog": 1
+    "button-style": 2
   },
   "App/Sources/Folders/FolderMCPSection.swift": {
     "button-style": 1
   },
   "App/Sources/Folders/FolderWindow.swift": {
     "button-style": 1
-  },
-  "App/Sources/Folders/FolderWorkRows.swift": {
-    "confirmation-dialog": 1
   },
   "App/Sources/Folders/NewSessionHeading.swift": {
     "button-style": 2
@@ -100,8 +78,7 @@
     "button-style": 1
   },
   "App/Sources/Folders/ProjectArtifactViewer.swift": {
-    "button-style": 1,
-    "confirmation-dialog": 2
+    "button-style": 1
   },
   "App/Sources/Folders/ProjectArtifacts.swift": {
     "button-style": 1
@@ -110,18 +87,13 @@
     "button-style": 1
   },
   "App/Sources/Folders/ProjectSettingsSheet.swift": {
-    "button-style": 1,
-    "confirmation-dialog": 2
+    "button-style": 1
   },
   "App/Sources/Folders/WorkflowPage.swift": {
-    "button-style": 3,
-    "confirmation-dialog": 1
+    "button-style": 3
   },
   "App/Sources/Hosts/BringBackSheet.swift": {
     "button-style": 2
-  },
-  "App/Sources/Hosts/MachinePage.swift": {
-    "confirmation-dialog": 6
   },
   "App/Sources/Hosts/MachinePicker.swift": {
     "button-style": 3
@@ -139,15 +111,13 @@
     "button-style": 1
   },
   "App/Sources/Hosts/MachinesListPage.swift": {
-    "button-style": 3,
-    "confirmation-dialog": 2
+    "button-style": 3
   },
   "App/Sources/Hosts/RemoteFolderSheet.swift": {
     "button-style": 1
   },
   "App/Sources/MCPServers/AgentsBotRow.swift": {
-    "button-style": 1,
-    "confirmation-dialog": 1
+    "button-style": 1
   },
   "App/Sources/MCPServers/ConnectAzureDevOpsSheet.swift": {
     "button-style": 2
@@ -165,15 +135,10 @@
     "button-style": 1
   },
   "App/Sources/MCPServers/ConnectorSetupView.swift": {
-    "button-style": 13,
-    "confirmation-dialog": 2
-  },
-  "App/Sources/MCPServers/MCPServersView.swift": {
-    "confirmation-dialog": 1
+    "button-style": 13
   },
   "App/Sources/MCPServers/YourConnectionsView.swift": {
-    "button-style": 1,
-    "confirmation-dialog": 1
+    "button-style": 1
   },
   "App/Sources/Meetings/MeetingPane.swift": {
     "button-style": 5
@@ -185,29 +150,22 @@
     "button-style": 1
   },
   "App/Sources/Runtimes/RuntimeAccountView.swift": {
-    "button-style": 2,
-    "confirmation-dialog": 1
+    "button-style": 2
   },
   "App/Sources/Runtimes/RuntimeAccountsSection.swift": {
-    "button-style": 1,
-    "confirmation-dialog": 1
+    "button-style": 1
   },
   "App/Sources/Runtimes/RuntimesView.swift": {
-    "button-style": 2,
-    "confirmation-dialog": 1
+    "button-style": 2
   },
   "App/Sources/Sessions/SessionListView.swift": {
-    "button-style": 1,
-    "confirmation-dialog": 1
+    "button-style": 1
   },
   "App/Sources/Sessions/SessionRefsSheet.swift": {
     "button-style": 1
   },
   "App/Sources/Settings/AutoSettingsView.swift": {
     "button-style": 1
-  },
-  "App/Sources/Settings/BrowserSettingsView.swift": {
-    "confirmation-dialog": 1
   },
   "App/Sources/Settings/SettingsWindow.swift": {
     "button-style": 1
@@ -303,17 +261,11 @@
   "Remote/Sources/StartAgent/PhoneAttachments.swift": {
     "button-style": 1
   },
-  "Shared/UI/AgentConfigFileEditor.swift": {
-    "confirmation-dialog": 2
-  },
   "Shared/UI/AppView/AppViewRow.swift": {
     "button-style": 3
   },
   "Shared/UI/ArchivedFolderRow.swift": {
     "button-style": 2
-  },
-  "Shared/UI/BackupsSection.swift": {
-    "confirmation-dialog": 1
   },
   "Shared/UI/Chat/ChatFindBar.swift": {
     "button-style": 1
@@ -328,8 +280,7 @@
     "button-style": 1
   },
   "Shared/UI/Chat/LevelPill.swift": {
-    "button-style": 1,
-    "confirmation-dialog": 1
+    "button-style": 1
   },
   "Shared/UI/Chat/ModelPill.swift": {
     "button-style": 1
@@ -358,12 +309,6 @@
   "Shared/UI/Chat/SessionSummaryPage.swift": {
     "button-style": 1
   },
-  "Shared/UI/Chat/TurnChangesCard.swift": {
-    "confirmation-dialog": 1
-  },
-  "Shared/UI/Chat/WaitCard.swift": {
-    "confirmation-dialog": 2
-  },
   "Shared/UI/Code/DiffFilesView.swift": {
     "button-style": 3
   },
@@ -377,8 +322,7 @@
     "button-style": 3
   },
   "Shared/UI/Events/AuditPane.swift": {
-    "button-style": 1,
-    "confirmation-dialog": 1
+    "button-style": 1
   },
   "Shared/UI/Events/EventRow.swift": {
     "button-style": 2
@@ -395,18 +339,11 @@
   "Shared/UI/MachineLabelsSection.swift": {
     "button-style": 1
   },
-  "Shared/UI/MachineLock/LockJoinCard.swift": {
-    "confirmation-dialog": 1
-  },
   "Shared/UI/MachineSetupSection.swift": {
-    "button-style": 2,
-    "confirmation-dialog": 1
+    "button-style": 2
   },
   "Shared/UI/MovingLine.swift": {
     "button-style": 1
-  },
-  "Shared/UI/OrgPolicyPane.swift": {
-    "confirmation-dialog": 1
   },
   "Shared/UI/Page/BlockedImage.swift": {
     "button-style": 1
@@ -424,15 +361,10 @@
     "button-style": 1
   },
   "Shared/UI/People/ChannelsPane.swift": {
-    "button-style": 1,
-    "confirmation-dialog": 1
+    "button-style": 1
   },
   "Shared/UI/People/GroupsPane.swift": {
-    "button-style": 2,
-    "confirmation-dialog": 1
-  },
-  "Shared/UI/People/PeoplePane.swift": {
-    "confirmation-dialog": 1
+    "button-style": 2
   },
   "Shared/UI/PolicyPane.swift": {
     "button-style": 1
@@ -450,23 +382,19 @@
     "button-style": 2
   },
   "Shared/UI/SignIn/SignInsSection.swift": {
-    "button-style": 1,
-    "confirmation-dialog": 1
+    "button-style": 1
   },
   "Shared/UI/Simulator/SimulatorPaneView.swift": {
-    "button-style": 1,
-    "confirmation-dialog": 1
+    "button-style": 1
   },
   "Shared/UI/Terminal/ShellTabs.swift": {
     "button-style": 3
   },
   "Shared/UI/UserScope/AccountsPageView.swift": {
-    "button-style": 3,
-    "confirmation-dialog": 1
+    "button-style": 3
   },
   "Shared/UI/UserScope/EnvironmentPageView.swift": {
-    "button-style": 3,
-    "confirmation-dialog": 1
+    "button-style": 3
   },
   "Shared/UI/UserScope/PageParts.swift": {
     "button-style": 2
@@ -475,8 +403,7 @@
     "button-style": 3
   },
   "Shared/UI/UserScope/SecretsPageView.swift": {
-    "button-style": 2,
-    "confirmation-dialog": 1
+    "button-style": 2
   },
   "Shared/UI/Voice/VoiceSettingsSection.swift": {
     "button-style": 1

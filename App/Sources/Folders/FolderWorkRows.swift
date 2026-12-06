@@ -266,8 +266,8 @@ struct WorkflowListRow: View {
             Divider()
             Button("Delete…", role: .destructive) { confirmsDelete = true }
         }
-        .confirmationDialog("Delete \"\(summary.workflow.name)\"? Its file is removed from disk.",
-                            isPresented: $confirmsDelete, titleVisibility: .visible) {
+        .heldAlert("Delete \"\(summary.workflow.name)\"? Its file is removed from disk.",
+                   isPresented: $confirmsDelete) {
             Button("Delete", role: .destructive) { Task { await model.deleteWorkflow(summary, on: folder.host) } }
             Button("Cancel", role: .cancel) {}
         } message: {

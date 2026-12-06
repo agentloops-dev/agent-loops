@@ -84,8 +84,8 @@ struct WorkflowPage: View {
                 }
             }
         }
-        .confirmationDialog("Delete \"\(summary?.workflow.name ?? "workflow")\"? Its file is removed from disk.",
-                            isPresented: $confirmsDelete, titleVisibility: .visible) {
+        .heldAlert("Delete \"\(summary?.workflow.name ?? "workflow")\"? Its file is removed from disk.",
+                   isPresented: $confirmsDelete) {
             if let summary {
                 Button("Delete", role: .destructive) {
                     Task {

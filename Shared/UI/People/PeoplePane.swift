@@ -168,7 +168,7 @@ struct PeoplePane: View {
             RemovePersonSheet(control: control, person: person)
                 .paperSheet()
         }
-        .confirmationDialog(PeopleWords.rotateTitle, isPresented: $isRotating, titleVisibility: .visible) {
+        .heldAlert(PeopleWords.rotateTitle, isPresented: $isRotating) {
             Button("Rotate") { Task { await rotate() } }
             Button("Cancel", role: .cancel) {}
         } message: {

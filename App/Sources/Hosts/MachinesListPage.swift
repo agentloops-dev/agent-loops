@@ -71,8 +71,7 @@ struct MachinesListPage: View {
         }
         // A selected machine that is no longer in the list is let go.
         .onChange(of: rows.map(\.id)) { _, ids in picked.formIntersection(ids) }
-        .confirmationDialog(stopTitle, isPresented: Binding(get: { stopping != nil }, set: { if !$0 { stopping = nil } }),
-                            titleVisibility: .visible) {
+        .heldAlert(stopTitle, isPresented: Binding(get: { stopping != nil }, set: { if !$0 { stopping = nil } })) {
             Button("Stop") { if let hosts = stopping?.hosts { Task { await stopConfirmed(hosts) } } }
             Button("Cancel", role: .cancel) {}
         } message: {
@@ -80,9 +79,8 @@ struct MachinesListPage: View {
                 Text("\(MachineRow.list(names)) \(names.count == 1 ? "is" : "are") working there. Stopping the machines stops them.")
             }
         }
-        .confirmationDialog(MachineBulkActions.deleteTitle(deleting?.hosts.count ?? 0),
-                            isPresented: Binding(get: { deleting != nil }, set: { if !$0 { deleting = nil } }),
-                            titleVisibility: .visible) {
+        .heldAlert(MachineBulkActions.deleteTitle(deleting?.hosts.count ?? 0),
+                   isPresented: Binding(get: { deleting != nil }, set: { if !$0 { deleting = nil } })) {
             Button("Delete", role: .destructive) { if let hosts = deleting?.hosts { Task { await deleteConfirmed(hosts) } } }
             Button("Cancel", role: .cancel) {}
         } message: {

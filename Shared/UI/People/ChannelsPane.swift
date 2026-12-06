@@ -73,9 +73,9 @@ struct ChannelsPane: View {
             }
         }
         .refreshable { await load() }
-        .confirmationDialog(removing.map(ChannelLinkWords.removeTitle) ?? "",
-                            isPresented: Binding(get: { removing != nil }, set: { if !$0 { removing = nil } }),
-                            titleVisibility: .visible, presenting: removing) { link in
+        .heldAlert(removing.map(ChannelLinkWords.removeTitle) ?? "",
+                   isPresented: Binding(get: { removing != nil }, set: { if !$0 { removing = nil } }),
+                   presenting: removing) { link in
             Button("Unlink", role: .destructive) { Task { await remove(link) } }
             Button("Cancel", role: .cancel) {}
         } message: { _ in

@@ -32,15 +32,15 @@ struct ControlClientsPage: View {
             model.pairDeviceAsked = false
             pairing = true
         }
-        .confirmationDialog(forgettingClient.map { "Forget \($0.name)?" } ?? "",
-                            isPresented: Binding(get: { forgettingClient != nil }, set: { if !$0 { forgettingClient = nil } }),
-                            titleVisibility: .visible, presenting: forgettingClient) { client in
+        .heldAlert(forgettingClient.map { "Forget \($0.name)?" } ?? "",
+                   isPresented: Binding(get: { forgettingClient != nil }, set: { if !$0 { forgettingClient = nil } }),
+                   presenting: forgettingClient) { client in
             Button("Forget", role: .destructive) { Task { await control.forget(client.id) } }
             Button("Cancel", role: .cancel) {}
         } message: { _ in
             Text("It is cut off at once, at home and away, until it is paired again.")
         }
-        .confirmationDialog("Forget this window?", isPresented: $forgettingThisWindow, titleVisibility: .visible) {
+        .heldAlert("Forget this window?", isPresented: $forgettingThisWindow) {
             Button("Forget", role: .destructive) {
                 Task { if await control.forgetThisWindow() { await model.leaveControlPlane(forgetLocalData: true) } }
             }

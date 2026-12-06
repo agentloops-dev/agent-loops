@@ -75,9 +75,9 @@ struct SecretsPageView<Source: LocalSecretsSource>: View {
         .hidesShownSecret(show, secrets: state.secrets)
         .sheet(item: $adding) { kind in addSheet(kind) }
         .sheet(item: $replacing) { row in replaceSheet(row) }
-        .confirmationDialog(removing.map { "Remove \($0.name)?" } ?? "",
-                            isPresented: Binding(get: { removing != nil }, set: { if !$0 { removing = nil } }),
-                            titleVisibility: .visible, presenting: removing) { item in
+        .heldAlert(removing.map { "Remove \($0.name)?" } ?? "",
+                   isPresented: Binding(get: { removing != nil }, set: { if !$0 { removing = nil } }),
+                   presenting: removing) { item in
             Button("Remove", role: .destructive) { Task { await remove(item) } }
             Button("Cancel", role: .cancel) {}
         } message: { item in

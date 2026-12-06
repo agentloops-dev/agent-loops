@@ -106,9 +106,8 @@ struct AuditPane: View {
                 .appText(.fine)
                 .fixedSize()
                 .help("How long the control plane keeps who did what")
-                .confirmationDialog(AuditWords.shorterTitle(shorter ?? list.days),
-                                    isPresented: Binding(get: { shorter != nil }, set: { if !$0 { shorter = nil } }),
-                                    titleVisibility: .visible) {
+                .heldAlert(AuditWords.shorterTitle(shorter ?? list.days),
+                           isPresented: Binding(get: { shorter != nil }, set: { if !$0 { shorter = nil } })) {
                     Button(AuditWords.shorterConfirm, role: .destructive) {
                         if let days = shorter { Task { await setDays(days) } }
                     }

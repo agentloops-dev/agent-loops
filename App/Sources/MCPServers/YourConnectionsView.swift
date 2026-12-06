@@ -80,12 +80,12 @@ struct YourConnectionsView: View {
                 }
             }
         }
-        .confirmationDialog(disconnectTitle, isPresented: Binding(get: { disconnecting != nil },
-                                                                   set: { if !$0 { disconnecting = nil } }),
-                            titleVisibility: .visible) {
+        .heldAlert(disconnectTitle, isPresented: Binding(get: { disconnecting != nil },
+                                                          set: { if !$0 { disconnecting = nil } })) {
             Button("Disconnect", role: .destructive) {
                 if let c = disconnecting { Task { await disconnect(c) } }
             }
+            Button("Cancel", role: .cancel) {}
         } message: {
             Text(disconnectMessage)
         }

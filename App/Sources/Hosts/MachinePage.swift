@@ -486,8 +486,7 @@ private struct MachineLinkSections: View {
                 if let problem = workspace.problem { PaneBanner(tone: .failure, problem) }
                 if let words = footer(workspace) { Text(words) }
             }
-            .confirmationDialog("Unlink \(row.name) from \(workspace.workspaceName)?", isPresented: $unlinking,
-                                titleVisibility: .visible) {
+            .heldAlert("Unlink \(row.name) from \(workspace.workspaceName)?", isPresented: $unlinking) {
                 Button("Unlink") { Task { await model.unlinkMachine(row.id) } }
                 Button("Cancel", role: .cancel) {}
             } message: {
@@ -641,7 +640,7 @@ struct MachineRow: View {
                 }
             }
         }
-        .confirmationDialog("Delete \(name)?", isPresented: $deleting, titleVisibility: .visible) {
+        .heldAlert("Delete \(name)?", isPresented: $deleting) {
             Button("Delete", role: .destructive) { Task { await model.deleteMachine(host) } }
             Button("Cancel", role: .cancel) {}
         } message: {
@@ -653,15 +652,14 @@ struct MachineRow: View {
         .sheet(item: $sheet, onDismiss: { control?.stop(); control = nil }) { shown in
             sheetView(shown).paperSheet()
         }
-        .confirmationDialog("Remove \(name)?", isPresented: $removing, titleVisibility: .visible) {
+        .heldAlert("Remove \(name)?", isPresented: $removing) {
             Button("Remove", role: .destructive) { Task { await model.removeMachine(host) } }
             Button("Cancel", role: .cancel) {}
         } message: {
             Text("It stops connecting, and every window and device stops seeing it. Its agents are left running where they are.")
         }
-        .confirmationDialog("Stop \(name)?", isPresented: Binding(get: { !stoppingNames.isEmpty },
-                                                                  set: { if !$0 { stoppingNames = [] } }),
-                            titleVisibility: .visible) {
+        .heldAlert("Stop \(name)?", isPresented: Binding(get: { !stoppingNames.isEmpty },
+                                                         set: { if !$0 { stoppingNames = [] } })) {
             Button("Stop") { Task { _ = await model.stopHost(host, confirmed: true) } }
             Button("Cancel", role: .cancel) {}
         } message: {
@@ -836,16 +834,15 @@ struct MakingMachineRow: View {
                 Button("Delete \(name)…", role: .destructive) { deleting = true }
             }
         }
-        .confirmationDialog("Trust \(name)’s host key?",
-                            isPresented: Binding(get: { joined?.fingerprint != nil },
-                                                 set: { if !$0, let making, joined?.fingerprint != nil { model.cancelJoin(making) } }),
-                            titleVisibility: .visible) {
+        .heldAlert("Trust \(name)’s host key?",
+                   isPresented: Binding(get: { joined?.fingerprint != nil },
+                                        set: { if !$0, let making, joined?.fingerprint != nil { model.cancelJoin(making) } })) {
             Button("Trust and Join") { join(trust: joined?.fingerprint) }
             Button("Cancel", role: .cancel) { if let making { model.cancelJoin(making) } }
         } message: {
             Text("The control plane has not seen this key before: \(joined?.fingerprint ?? ""). Join only if it is \(name)’s.")
         }
-        .confirmationDialog("Delete \(name)?", isPresented: $deleting, titleVisibility: .visible) {
+        .heldAlert("Delete \(name)?", isPresented: $deleting) {
             Button("Delete", role: .destructive) {
                 if let making { Task { await model.deleteWorkspace(making.provider, workspace: making.workspace) } }
             }

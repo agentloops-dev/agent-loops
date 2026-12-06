@@ -426,10 +426,10 @@ struct FolderListView: View {
             await model.searchSessions(words)
         }
         .searchFocused($searchFocused)
-        .confirmationDialog(DeletionWords.folderConfirmTitle(deletingFolder.map(label) ?? ""),
-                            isPresented: Binding(get: { deletingFolder != nil },
-                                                 set: { if !$0 { deletingFolder = nil } }),
-                            presenting: deletingFolder) { summary in
+        .heldAlert(DeletionWords.folderConfirmTitle(deletingFolder.map(label) ?? ""),
+                   isPresented: Binding(get: { deletingFolder != nil },
+                                        set: { if !$0 { deletingFolder = nil } }),
+                   presenting: deletingFolder) { summary in
             Button("Delete", role: .destructive) {
                 Task {
                     if case .failure(let refusal) = await model.deleteFolder(summary.key) {
