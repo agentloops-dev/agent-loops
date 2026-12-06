@@ -356,9 +356,9 @@ enum GalleryPictures {
     /// Three bars, as a chart's picture.
     @MainActor static var png: Data {
         let image = NSImage(size: CGSize(width: 120, height: 80), flipped: false) { rect in
-            NSColor(srgbRed: 0.92, green: 0.91, blue: 0.89, alpha: 1).setFill()
+            NSColor.paperSelection.setFill()
             rect.fill()
-            NSColor(srgbRed: 0.2, green: 0.4, blue: 0.7, alpha: 1).setFill()
+            NSColor.paperInk.setFill()
             for (index, height) in [30.0, 55, 42].enumerated() {
                 NSRect(x: 15 + Double(index) * 35, y: 10, width: 20, height: height).fill()
             }
@@ -375,7 +375,7 @@ enum GalleryPictures {
         guard let consumer = CGDataConsumer(data: data as CFMutableData),
               let context = CGContext(consumer: consumer, mediaBox: &box, nil) else { return Data() }
         context.beginPDFPage(nil)
-        context.setFillColor(CGColor(srgbRed: 0.2, green: 0.4, blue: 0.7, alpha: 1))
+        context.setFillColor(NSColor.paperInk.cgColor)
         context.fill(CGRect(x: 20, y: 50, width: 160, height: 20))
         context.endPDFPage()
         context.closePDF()
