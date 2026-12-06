@@ -3,13 +3,14 @@
 import type { BudgetStatus, ReportFormat, ReportPage, ReportRange, ReportRow, ReportScope, ReportView, UsageReport } from "../protocol/generated";
 import { money } from "./limits";
 import { fromWireDate } from "../protocol/dates";
+import { noCostCentre } from "./costCentres";
 import { timeWords } from "./time";
 import { tokenWords } from "./usage";
 
-export type ReportDimension = "person" | "project" | "folder" | "machine" | "runtime" | "workflow" | "feature" | "epic";
+export type ReportDimension = "person" | "project" | "folder" | "machine" | "runtime" | "workflow" | "feature" | "epic" | "costCentre";
 export const dimensions: readonly ReportDimension[] = ["person", "project", "folder", "machine", "runtime"];
 export const dimensionTitle: Record<ReportDimension, string> = { person: "Person", project: "Project", folder: "Folder", machine: "Machine", runtime: "Runtime",
-  workflow: "Workflow", feature: "Feature", epic: "Epic" };
+  workflow: "Workflow", feature: "Feature", epic: "Epic", costCentre: "Cost centre" };
 export const spendDimensions: readonly ReportDimension[] = ["runtime", "project", "feature", "epic"];
 export const ranges: readonly ReportRange[] = ["day", "week", "month", "threeMonths"];
 
@@ -106,6 +107,8 @@ function key(r: ReportRow, by: ReportDimension, runtimeName: (id: string) => str
     case "folder": return [r.folder, r.folder || noFolder];
     case "machine": return [r.host, r.hostName || r.host];
     case "runtime": return [r.runtime, r.runtime ? runtimeName(r.runtime) : noRuntime];
+    // A row keeps no centre (#5520): Spend draws By ▸ Cost centre from the answer's spend.byCostCentre.
+    case "costCentre": return ["", noCostCentre];
   }
 }
 
@@ -220,9 +223,11 @@ export function lensTitle(title: string, lens: ReportScope, name: string | undef
   }
 }
 
-/** The ways to add up, leaving out the lens's own dimension: no By ▸ Project in a project lens (#5279). */
-export function dimensionsFor(lens: ReportScope | undefined, all: readonly ReportDimension[] = dimensions): ReportDimension[] {
-  return all.filter((d) => !(lens?.kind === "project" && d === "project"));
+/** The ways to add up, leaving out the lens's own dimension: no By ▸ Project in a project lens (#5279). With
+ * `centres`, Spend's organisation lens has By ▸ Cost centre first (#5521). */
+export function dimensionsFor(lens: ReportScope | undefined, all: readonly ReportDimension[] = dimensions, centres = false): ReportDimension[] {
+  const ways = all.filter((d) => !(lens?.kind === "project" && d === "project"));
+  return centres && lens?.kind === "org" ? ["costCentre", ...ways] : ways;
 }
 
 /** A saved view of a group lens, from before #5278, opens as Me, and says so. */
@@ -511,7 +516,7 @@ export const pageTitle: Record<ReportPage, string> = { spend: "Spend", outcomes:
   adoption: "Adoption", workflows: "Workflows", value: "Delivery" };
 
 const isDimension = (by: string | undefined): by is ReportDimension =>
-  by !== undefined && ["person", "project", "folder", "machine", "runtime", "workflow", "feature", "epic"].includes(by);
+  by !== undefined && ["person", "project", "folder", "machine", "runtime", "workflow", "feature", "epic", "costCentre"].includes(by);
 
 /** A view's way to add up, when it says one this build knows. */
 export function viewBy(view: Pick<ReportView, "by">): ReportDimension | undefined {
